@@ -17,9 +17,7 @@
 (require 'cl-lib)
 (require 'json)
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                           (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defconst zettel-workspace-test-eb--vector-file
   (expand-file-name "../proto/vocab/elisp-build.json"
@@ -117,9 +115,13 @@ clears every list variable holding a retired symbol, this one included.")
 
 (defun zettel-workspace-test-eb--confined-undefined-functions ()
   "Answer the real collector's functions that are
-`zettel-workspace-test-eb--retirable'."
-  (seq-filter (lambda (symbol) (seq-contains-p zettel-workspace-test-eb--retirable symbol #'eq))
-              (funcall zettel-workspace-test-eb--real-undefined-functions)))
+`zettel-workspace-test-eb--retirable'.
+A case that lets none be retired is answered nil without asking the
+collector, whose walk of the whole obarray was 69% of this file's CPU
+\(2026-12-23)."
+  (unless (seq-empty-p zettel-workspace-test-eb--retirable)
+    (seq-filter (lambda (symbol) (seq-contains-p zettel-workspace-test-eb--retirable symbol #'eq))
+                (funcall zettel-workspace-test-eb--real-undefined-functions))))
 
 (defmacro zettel-workspace-test-eb--with-retirable (symbols &rest body)
   "Run BODY with the retirement confined to SYMBOLS, each unbound afterwards."

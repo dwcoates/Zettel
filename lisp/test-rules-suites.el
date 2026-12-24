@@ -17,9 +17,7 @@
 (require 'cl-lib)
 (require 'url-util)
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 ;;;; ---- integration-host.el ----
 
@@ -76,7 +74,58 @@
     (should (>= checked 4))
     (should-not bare)))
 
+;;;; ---- test-zettel.el ----
+
+(ert-deftest zettel-workspace-test-suites-every-file-of-tests-is-run ()
+  "test-zettel.el loads every `test-*.el' but the rule files, itself and the
+integration suites' helpers, which hold no tests.
+The runner runs what it loads, and `test-rules-*.el' by name
+\(testrun/roster), so a file it leaves out runs nowhere and fails nothing."
+  ;; Arrange
+  (let ((loaded nil)
+        (unrun nil))
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name "test-zettel.el" zettel-workspace-test--module-dir))
+      (while (re-search-forward "^  (load (expand-file-name \"\\([^\"]+\\)\" dir)" nil t)
+        (push (match-string 1) loaded)))
+    ;; Act
+    (dolist (file (directory-files zettel-workspace-test--module-dir t "\\`test-.*\\.el\\'"))
+      (let ((name (file-name-nondirectory file)))
+        (unless (or (member name loaded)
+                    (string-prefix-p "test-rules-" name)
+                    (member name '("test-zettel.el" "test-integration-helpers.el")))
+          (push name unrun))))
+    ;; Assert
+    (should loaded)
+    (should-not unrun)))
+
 ;;;; ---- test-helpers.el ----
+
+(ert-deftest zettel-workspace-test-helpers-module-sources-leaves-out-every-suite ()
+  "`zettel-workspace-test--module-sources' lists module sources and no `test-*.el'."
+  ;; Act
+  (let ((names (mapcar #'file-name-nondirectory (zettel-workspace-test--module-sources))))
+    ;; Assert
+    (should (member "bytecode.el" names))
+    (should-not (cl-some (lambda (n) (string-prefix-p "test-" n)) names))))
+
+(ert-deftest zettel-workspace-test-helpers-every-suite-requires-the-shared-harness-once ()
+  "No suite `load's a shared helper file or loader.el, which would load every
+module again and undo what the harness put over them.
+test-helpers.el is the one load of loader.el, test-zettel.el is the
+aggregator, whose load list is the roster, and test-test-helpers.el reloads
+the helpers as its subject."
+  ;; Arrange
+  (let ((loading nil))
+    ;; Act
+    (dolist (file (directory-files zettel-workspace-test--module-dir t "\\`test-.*\\.el\\'"))
+      (unless (member (file-name-nondirectory file) '("test-helpers.el" "test-zettel.el" "test-test-helpers.el"))
+        (with-temp-buffer
+          (insert-file-contents file)
+          (when (re-search-forward "^[^;\n]*(load \\(?:(expand-file-name \\)?\"\\(?:[^\"]*/\\)?\\(?:test-\\(?:integration-\\)?helpers\\|loader\\)\\(?:\\.el\\)?\"" nil t)
+            (push (file-name-nondirectory file) loading)))))
+    ;; Assert
+    (should-not loading)))
 
 (ert-deftest zettel-workspace-test-helpers-quit-deferral-sites-use-the-shared-macros ()
   "No suite hand-rolls the quit-deferral recipe beside the shared macros.

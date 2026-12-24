@@ -357,7 +357,9 @@ func TestCheck(t *testing.T) {
 		{"negative least units", Suite{Name: "s", Kind: SplitScript, Reuse: &Reuse{}, MinUnits: -1},
 			"s declares MinUnits -1: a floor is at least 2 units"},
 		{"a batching on a suite that is not batched", Suite{Name: "s", Kind: GoModule, Reuse: &Reuse{}, Batch: &Batching{Max: 24, Min: 6}},
-			"s declares a Batch, but only a vitest or ERT suite's files are batched"},
+			"s declares a Batch, but only a vitest or ERT suite's files are batched together"},
+		{"a batching on an elisp compile suite", Suite{Name: "s", Kind: ElispCompile, Reuse: &Reuse{}, Batch: &Batching{Max: 24, Min: 6}},
+			"s declares a Batch, but only a vitest or ERT suite's files are batched together"},
 		{"a batching whose max is below one", Suite{Name: "s", Kind: Vitest, Reuse: &Reuse{}, Batch: &Batching{Max: 0, Min: 1}},
 			"s declares Batch max 0 min 1"},
 		{"a batching whose min is below one", Suite{Name: "s", Kind: Vitest, Reuse: &Reuse{}, Batch: &Batching{Max: 4, Min: 0}},
@@ -559,6 +561,7 @@ func TestSuiteBatching(t *testing.T) {
 		label string
 	}{
 		{"a suite declaring none takes the default", Suite{Kind: Vitest}, DefaultBatching, "max48-min12"},
+		{"an elisp source is a batch of its own", Suite{Kind: ElispCompile}, Batching{Max: 1, Min: 1}, "max1-min1"},
 		{"a suite declaring its own takes it", Suite{Kind: ERT, Batch: &Batching{Max: 20, Min: 5}}, Batching{Max: 20, Min: 5}, "max20-min5"},
 	}
 	for _, tt := range tests {
@@ -610,8 +613,9 @@ func TestTheShimsIntegrationEntriesAreItsBundlesEntryAndBuildScript(t *testing.T
 	if !bundles {
 		t.Fatal("the shim's build.mjs no longer names src/main.ts as its entry")
 	}
-	if !slices.Equal(s.IntegrationEntries, []string{"build.mjs", "src/main.ts"}) {
-		t.Fatalf("shim IntegrationEntries = %v, want [build.mjs src/main.ts]", s.IntegrationEntries)
+	want := []string{"test/integration-support/build-hosted-shim.mjs", "src/main.ts"}
+	if !slices.Equal(s.IntegrationEntries, want) {
+		t.Fatalf("shim IntegrationEntries = %v, want %v", s.IntegrationEntries, want)
 	}
 }
 
@@ -898,6 +902,24 @@ func TestTheRepoScansReadSourcesAloneAndDeclareTheirTrees(t *testing.T) {
 				t.Errorf("%s declares the whole repository, so every landing reruns it", tt.unit)
 			}
 		})
+	}
+}
+
+// A batch's sandbox holds what every file of it may read, so an ERT file that
+// may read or list the whole suite directory would let the files batched with
+// it do what their keys do not hold. The rule suite is keyed on the directory
+// whole, so files that list it live there.
+func TestNoBatchedERTFileMayReadItsWholeSuiteDirectory(t *testing.T) {
+	for _, s := range Suites {
+		if s.Kind != ERT || s.Reuse == nil {
+			continue
+		}
+		for file, inputs := range s.Reuse.Units {
+			// Act / Assert
+			if slices.Contains(inputs, s.Path) || slices.Contains(inputs, s.Path+"/") {
+				t.Errorf("%s: %s declares the directory %s; move its test that lists the directory to lisp/test-rules-suites.el", s.Name, file, s.Path)
+			}
+		}
 	}
 }
 

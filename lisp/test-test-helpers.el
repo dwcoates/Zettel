@@ -20,9 +20,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defconst zettel-workspace-test-helpers--dir
   (file-name-directory (or load-file-name buffer-file-name))
@@ -120,12 +118,12 @@ runs."
     (should (= (funcall zettel-workspace--log-level-clock) (- until 300)))))
 
 (ert-deftest zettel-workspace-test-helpers-batch-global-log-is-process-isolated ()
-  "Each batch process writes load-time records inside its PID-scoped state dir."
+  "Each batch process writes load-time records in a state dir under its own temp
+root."
   (let ((state-dir (file-name-as-directory (getenv "ZETTEL_STATE_DIR"))))
     (should (string-prefix-p state-dir
                              (expand-file-name zettel-workspace-log-file-name)))
-    (should (string-match-p (format "zettel-workspace-test-state-%d" (emacs-pid))
-                            zettel-workspace-log-file-name))))
+    (should (string-prefix-p (file-name-as-directory zettel-workspace-test--temp-root) state-dir))))
 
 (ert-deftest zettel-workspace-test-helpers-interactive-load-adds-no-merge-advice ()
   "Interactive load must not advise `zettel-workspace--workspace-merge-async'."
@@ -524,6 +522,191 @@ every vocabulary assertion built on it pass vacuously."
     ;; Assert
     (should (equal temporary-file-directory before))))
 
+;;;; ---- The preloaded image ----
+
+(ert-deftest zettel-workspace-test-helpers-a-root-is-found-wherever-it-is-reachable ()
+  "Every structure an image could carry a path in is looked into."
+  (let ((cyclic (list "elsewhere")))
+    (setcdr cyclic cyclic)
+    (pcase-dolist (`(,label ,object ,expected)
+                   `(("a string under the root" "/root-of-image/state" t)
+                     ("a string beside it" "/other/state" nil)
+                     ("a list" (a (b . "/root-of-image/x")) t)
+                     ("a vector" [1 "/root-of-image/x"] t)
+                     ("a record" ,(record 'thing "/root-of-image/x") t)
+                     ("a hash table's key" ,(let ((h (make-hash-table :test 'equal)))
+                                              (puthash "/root-of-image/x" 1 h) h) t)
+                     ("a hash table's value" ,(let ((h (make-hash-table)))
+                                                (puthash 'x "/root-of-image/x" h) h) t)
+                     ("a closure's own variable" ,(let ((x "/root-of-image/x")) (lambda () x)) t)
+                     ("a list that is its own tail" ,cyclic nil)
+                     ("a symbol of that name" ,(intern "/root-of-image/x") nil)
+                     ("nothing" nil nil)))
+      (ert-info (label)
+        ;; Act / Assert
+        (should (eq (zettel-workspace-test--names-root-p object "/root-of-image") expected))))))
+
+(defvar zettel-workspace-test-helpers--image-probe nil
+  "A variable the image tests put a path in.")
+
+(ert-deftest zettel-workspace-test-helpers-an-image-tells-what-it-can-move-from-what-it-cannot ()
+  "A variable that is a string moves; a path anywhere else is stuck."
+  (let ((root "/root-of-image-probe")
+        (variable 'zettel-workspace-test-helpers--image-probe)
+        (function (make-symbol "probe-function")))
+    (fset function (let ((x (concat root "/x"))) (lambda () x)))
+    (put function 'path (concat root "/x"))
+    (pcase-dolist (`(,label ,value ,symbols ,expected)
+                   `(("a string" ,(concat root "/x") (,variable) ((,variable)))
+                     ("inside a structure" (,(concat root "/x")) (,variable)
+                      (nil "the value of zettel-workspace-test-helpers--image-probe"))
+                     ("nowhere" "/elsewhere" (,variable) (nil))
+                     ("a function and a property" nil (,variable ,function)
+                      (nil "the properties of probe-function" "the function probe-function"))))
+      (ert-info (label)
+        (let ((zettel-workspace-test-helpers--image-probe value))
+          ;; Act / Assert
+          (should (equal (zettel-workspace-test--root-references root symbols) expected)))))))
+
+(ert-deftest zettel-workspace-test-helpers-an-image-is-checked-over-every-symbol ()
+  "With no symbols named, every one is looked at; the environment is not, since
+Emacs reads it anew."
+  (let ((zettel-workspace-test-helpers--image-probe (concat "/a-root-no-code-spells" "-out/x"))
+        (process-environment (cons (concat "PROBE=/a-root-no-code-spells" "-out/x") process-environment)))
+    ;; The walk inside a value has its own cases; over the whole state it
+    ;; costs a second, so only the environment is walked here.
+    (cl-letf* ((walk (symbol-function 'zettel-workspace-test--names-root-p))
+               ((symbol-function 'zettel-workspace-test--names-root-p)
+                (lambda (object &rest rest)
+                  (and (eq object process-environment) (apply walk object rest)))))
+      (should (equal (zettel-workspace-test--root-references (concat "/a-root-no-code-spells" "-out"))
+                     '((zettel-workspace-test-helpers--image-probe)))))))
+
+(ert-deftest zettel-workspace-test-helpers-an-image-forgets-the-logs-its-maker-proved ()
+  "The maker's proven log files are gone before its state is looked over."
+  (let ((zettel-workspace--log-files-taken-up (make-hash-table :test #'equal))
+        (zettel-workspace-test--image-files nil)
+        (zettel-workspace-test--image-variables nil)
+        (zettel-workspace-test--image-primitives nil)
+        (zettel-workspace-test--image-made-at nil)
+        (looked-over nil))
+    ;; Arrange: a log file proven under the maker's root.
+    (puthash (expand-file-name "x.log" zettel-workspace-test--temp-root) '(1 2 "-rw-------")
+             zettel-workspace--log-files-taken-up)
+    (cl-letf (((symbol-function 'zettel-workspace-test--root-references)
+               (lambda (_root)
+                 (setq looked-over (hash-table-count zettel-workspace--log-files-taken-up))
+                 nil)))
+      ;; Act
+      (zettel-workspace-test--prepare-image nil))
+    ;; Assert
+    (should (equal looked-over 0))))
+
+(ert-deftest zettel-workspace-test-helpers-an-image-with-a-stuck-path-is-refused ()
+  "Preparing an image names what it cannot move, and prepares nothing."
+  (let ((zettel-workspace-test--image-files nil)
+        (zettel-workspace-test--image-variables nil))
+    (cl-letf (((symbol-function 'zettel-workspace-test--root-references)
+               (lambda (_root) '((fine) "the function b" "the value of a"))))
+      ;; Act
+      (let ((err (should-error (zettel-workspace-test--prepare-image nil))))
+        ;; Assert
+        (should (string-match-p "the function b, the value of a" (error-message-string err)))
+        (should-not zettel-workspace-test--image-files)))))
+
+(defmacro zettel-workspace-test-helpers--with-own-process-state (&rest body)
+  "Run BODY with this process's private environment its own to replace."
+  (declare (indent 0))
+  `(let ((zettel-workspace-test--temp-root zettel-workspace-test--temp-root)
+         (temporary-file-directory temporary-file-directory)
+         (process-environment (copy-sequence process-environment))
+         (kill-emacs-hook nil)
+         (zettel-workspace--log-level-clock zettel-workspace--log-level-clock)
+         (timer-list nil)
+         (zettel-workspace-test--image-files nil)
+         (zettel-workspace-test--image-variables nil)
+         (zettel-workspace-test--image-primitives nil)
+         (zettel-workspace-test--image-made-at nil))
+     ,@body))
+
+(ert-deftest zettel-workspace-test-helpers-adopting-an-image-moves-it-to-a-root-of-its-own ()
+  "The process gets its own root, environment, moved paths, the root's files and trampolines."
+  (zettel-workspace-test-helpers--with-own-process-state
+    ;; Arrange: an image whose root held a directory and a file of raw bytes.
+    (let* ((installed nil)
+           (image-root (make-temp-file "image-root-" t))
+           (zettel-workspace-test-helpers--image-probe (expand-file-name "dir/file" image-root)))
+      (make-directory (expand-file-name "dir" image-root))
+      (let ((coding-system-for-write 'no-conversion))
+        (write-region (unibyte-string 104 255 10) nil zettel-workspace-test-helpers--image-probe nil 'silent))
+      (setq zettel-workspace-test--temp-root image-root)
+      (cl-letf (((symbol-function 'zettel-workspace-test--root-references)
+                 (lambda (_root) '((zettel-workspace-test-helpers--image-probe)))))
+        (zettel-workspace-test--prepare-image
+         `((set-window-buffer . ,(advice--cd*r (symbol-function 'set-window-buffer))))))
+      (delete-directory image-root t)
+      ;; The image's temporary directory was its maker's, gone too.
+      (setq temporary-file-directory (file-name-as-directory image-root))
+      ;; Act
+      (let ((native-comp-enable-subr-trampolines t))
+        (cl-letf (((symbol-function 'comp-subr-trampoline-install)
+                   (lambda (name) (push name installed))))
+          (zettel-workspace-test--adopt-image)))
+      ;; Assert
+      (when (featurep 'native-compile)
+        (should (equal installed '(set-window-buffer))))
+      (let ((root zettel-workspace-test--temp-root))
+        (should-not (equal root image-root))
+        (should (equal (getenv "TMPDIR") (file-name-as-directory root)))
+        (should (string-prefix-p (file-name-as-directory root) (getenv "ZETTEL_STATE_DIR")))
+        (should (equal zettel-workspace-test-helpers--image-probe (expand-file-name "dir/file" root)))
+        (should (equal (with-temp-buffer
+                         (set-buffer-multibyte nil)
+                         (insert-file-contents-literally zettel-workspace-test-helpers--image-probe)
+                         (buffer-string))
+                       (unibyte-string 104 255 10)))
+        (should (memq #'zettel-workspace-test--delete-temp-root kill-emacs-hook))
+        (should-not (file-exists-p image-root))))))
+
+(ert-deftest zettel-workspace-test-helpers-an-images-timers-start-with-its-process ()
+  "A timer the load armed falls due as long after the adoption as after the load."
+  (zettel-workspace-test-helpers--with-own-process-state
+    ;; Arrange: a timer due 60s after an image made an hour ago.
+    (let* ((made (- (float-time) 3600))
+           (timer (timer-create)))
+      (timer-set-time timer (seconds-to-time (+ made 60)) 60)
+      (push timer timer-list)
+      (setq zettel-workspace-test--image-files (list (list ""))
+            zettel-workspace-test--image-made-at made)
+      ;; Act
+      (let ((before (float-time)))
+        (zettel-workspace-test--adopt-image)
+        ;; Assert: the clock's own rounding is the only slack.
+        (let ((due (float-time (timer--time timer))))
+          (should (<= (+ before 59.999) due (+ (float-time) 60.001))))))))
+
+(ert-deftest zettel-workspace-test-helpers-an-image-gives-redefined-primitives-their-trampolines ()
+  "Each primitive the load left redefined is replaced once more, ending as it was."
+  (skip-unless (featurep 'native-compile))
+  (let ((advised (symbol-function 'set-window-buffer))
+        (kept (symbol-function 'point))
+        (native-comp-enable-subr-trampolines t)
+        (installed nil))
+    (cl-letf (((symbol-function 'comp-subr-trampoline-install)
+               (lambda (name) (push name installed))))
+      ;; Act: the panel's advice stands on the first, nothing on the second.
+      (zettel-workspace-test--redefine-primitives
+       `((set-window-buffer . ,(advice--cd*r advised)) (point . ,kept))))
+    ;; Assert
+    (should (equal installed '(set-window-buffer)))
+    (should (eq (symbol-function 'set-window-buffer) advised))
+    (should (eq (symbol-function 'point) kept))))
+
+(ert-deftest zettel-workspace-test-helpers-only-a-prepared-image-is-adopted ()
+  "A process that started from no image has nothing to adopt, and says so."
+  (zettel-workspace-test-helpers--with-own-process-state
+    (should-error (zettel-workspace-test--adopt-image))))
+
 ;;;; ---- Reaping a subprocess with its children ----
 
 (defun zettel-workspace-test-helpers--spawn-parent-of-sleep ()
@@ -623,14 +806,6 @@ A zombie awaiting its reaper counts as gone: it holds no fds."
     (should-not (file-exists-p seen))))
 
 ;;;; ---- Source scans ----
-
-(ert-deftest zettel-workspace-test-helpers-module-sources-leaves-out-every-suite ()
-  "`zettel-workspace-test--module-sources' lists module sources and no `test-*.el'."
-  ;; Act
-  (let ((names (mapcar #'file-name-nondirectory (zettel-workspace-test--module-sources))))
-    ;; Assert
-    (should (member "bytecode.el" names))
-    (should-not (cl-some (lambda (n) (string-prefix-p "test-" n)) names))))
 
 (ert-deftest zettel-workspace-test-helpers-file-forms-reads-every-top-level-form ()
   "`zettel-workspace-test--file-forms' answers each form as data, comments skipped."

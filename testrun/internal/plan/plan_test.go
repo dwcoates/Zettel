@@ -2,6 +2,7 @@ package plan
 
 import (
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -150,6 +151,38 @@ func TestBuildChunksASplitAndBuildsEachChunksSpec(t *testing.T) {
 	sort.Strings(all)
 	if want := []string{"a", "b", "c", "d"}; !reflect.DeepEqual(all, want) {
 		t.Fatalf("items across chunks = %v, want each exactly once", all)
+	}
+}
+
+func TestBuildStartsEnoughSplitsFromTheirSharedStart(t *testing.T) {
+	// Arrange
+	prepared := &suites.Prepared{Unit: atomic("s:image", "s"), Chunk: func(id string, items []string) run.Spec {
+		s := atomic(id, "s")
+		s.Argv = append([]string{"prepared"}, items...)
+		return s
+	}}
+	var splits []suites.Split
+	for _, g := range []string{"s/a", "s/b", "s/c"} {
+		sp := split(g, "x")
+		sp.Prepared = prepared
+		splits = append(splits, sp)
+	}
+
+	// Act
+	p, err := Build(estimates{}, []suites.Units{{Splits: splits}}, 2, false)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	specs := specByID(p)
+	if _, ok := specs["s:image"]; !ok {
+		t.Fatalf("the plan %v holds no shared start", specs)
+	}
+	for _, id := range []string{"s/a#00", "s/b#00", "s/c#00"} {
+		if s := specs[id]; s.Argv[0] != "prepared" || !slices.Contains(s.Deps, "s:image") {
+			t.Errorf("%s runs %v after %v, want it started from s:image", id, s.Argv, s.Deps)
+		}
 	}
 }
 

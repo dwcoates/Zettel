@@ -8,9 +8,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defmacro zettel-workspace-test-splash--with-splash (&rest body)
   "Run BODY with no splash buffer open and no release pushed; kill it after."

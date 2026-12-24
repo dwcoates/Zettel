@@ -36,6 +36,25 @@ func TestConfinedEnvKeepsOnlyWhatTheKeyCoversOrTheRunOwns(t *testing.T) {
 	}
 }
 
+// A unit's own directory may be one its profile does not let it read, so it is
+// told where it is, never where the runner was, and no key holds it.
+func TestAConfinedUnitIsToldItsDirectory(t *testing.T) {
+	// Arrange
+	c := ConfineArgs{Keep: map[string]bool{"ZETTEL_TEST_PROGRAMS": true, "PWD": true}}
+	environ := []string{"HOME=/h", "PWD=/where/the/runner/was", "ZETTEL_TEST_PROGRAMS=/p"}
+
+	// Act
+	got := startEnv(c, environ, "/repo/lisp")
+
+	// Assert
+	if want := append(ConfinedEnv([]string{"HOME=/h", "ZETTEL_TEST_PROGRAMS=/p"}, c.Keep), "PWD=/repo/lisp"); !slices.Equal(got, want) {
+		t.Errorf("startEnv = %v, want %v", got, want)
+	}
+	if _, keyed := KeyedEnv(got)["PWD"]; keyed {
+		t.Error("the key holds PWD, which names the checkout")
+	}
+}
+
 // The scrub drops what the runner put in a unit's environment, so the setting
 // that keeps bash from blocking on its own here-document is set again after it.
 func TestAConfinedUnitsBashWritesHereDocumentsToRegularFiles(t *testing.T) {

@@ -20,9 +20,7 @@
 (require 'ert)
 (require 'cl-lib)
 
-(load (expand-file-name "test-integration-helpers.el"
-                        (file-name-directory (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-integration-helpers (expand-file-name "test-integration-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 ;; Production names this suite depends on (host.el, §7; status.el, §8;
 ;; frontend.el, §12; popup.el, §12; daemon-link.el, §6).
@@ -108,7 +106,6 @@ external boundaries, so each view is a live temp buffer standing for it."
 (defvar zettel-workspace-host-update-functions)
 (defvar zettel-workspace-host-last-selected-id)
 (defvar zettel-workspace-host-handover-retry-delay)
-(defvar zettel-workspace-connect-unary-timeout-seconds)
 (defvar zettel-workspace-link-up-functions)
 (defvar zettel-workspace-link-down-functions)
 (defvar zettel-workspace-link-handover-functions)
@@ -1586,8 +1583,8 @@ is useless without its `registry_dir'."
 (ert-deftest zettel-workspace-itest-host-adopt-transport-failure-keeps-the-old-stream ()
   "A TRANSPORT failure of AdoptHostWorkspace keeps the OLD stream and `:conn'.
 host.el: the old stream is \"kept standing on every failure path\" -- a
-gated call the client gives up on (a shrunk unary timeout) is a transport
-failure, distinct from every scripted `error' arm covered above.
+held call whose connection drops is a transport failure, distinct from
+every scripted `error' arm covered above.
 
 AMENDED: THE PAGE IS PUT BACK RATHER THAN NEVER MOVED.  The webview is
 now redialed BEFORE the adopt is issued, because the reloaded page is the
@@ -1611,10 +1608,7 @@ successor stream makes it, and the assertions read the walk\='s end."
         (let* ((successor-conn (zettel-workspace-connect-open
                                 (zettel-workspace-itest-daemon-address successor)))
                (standing successor-conn)
-               (conn-at-reload nil)
-               (zettel-workspace-connect-unary-timeout-seconds 0.3)
-               ;; The adopt runs under its own bound, so it is shrunk too.
-               (zettel-workspace-host-adopt-timeout-seconds 0.3))
+               (conn-at-reload nil))
           (unwind-protect
               (cl-letf (((symbol-function 'zettel-workspace-link-successor)
                          (lambda () standing))
@@ -1628,10 +1622,21 @@ successor stream makes it, and the assertions read the walk\='s end."
                 (unwind-protect
                     (progn
                       ;; Act.
-                      (zettel-workspace-itest--push primary "host" '((transferred . ()))
-                                              (plist-get ref :id))
-                      (zettel-workspace-itest--await-log primary "elisp.host.adopt-failed" "error")
+                      (zettel-workspace-itest--sever-call
+                       successor "AdoptHostWorkspace"
+                       (lambda ()
+                         (zettel-workspace-itest--push primary "host" '((transferred . ()))
+                                                 (plist-get ref :id))))
                       (setq standing nil)
+                      ;; The first failure scheduled one retry, which is cut
+                      ;; as well; its own failure finds no successor and stops.
+                      (zettel-workspace-itest--sever-call
+                       successor "AdoptHostWorkspace" #'ignore 2)
+                      (zettel-workspace-itest--wait-until
+                       (lambda ()
+                         (= 2 (length (zettel-workspace-itest--log-entries
+                                       primary "elisp.host.adopt-failed" "error"))))
+                       nil "both adopts' failures to be logged")
                       ;; Assert.
                       (zettel-workspace-itest--wait-until
                        (lambda () (not (eq (zettel-workspace-host--recorded-conn
@@ -1650,22 +1655,24 @@ successor stream makes it, and the assertions read the walk\='s end."
 ;; audit-3 #22
 (ert-deftest zettel-workspace-itest-host-register-transport-failure-answers-on-done-nil ()
   "RegisterWorkspace's TRANSPORT failure calls ON-DONE with nil too.
-audit-1 #33 pinned the scripted `error' ARM only; a gated call the client
-gives up on is a different fact and reaches ON-DONE through `:on-failure'
+audit-1 #33 pinned the scripted `error' ARM only; a call whose
+connection drops is a different fact and reaches ON-DONE through `:on-failure'
 instead."
   ;; Arrange.
   (zettel-workspace-itest--with-fake-daemon daemon
     (zettel-workspace-itest--gate daemon "RegisterWorkspace")
     (let ((conn (zettel-workspace-connect-open (zettel-workspace-itest-daemon-address daemon)))
-          (done-called nil) (result :never)
-          (zettel-workspace-connect-unary-timeout-seconds 0.3))
+          (done-called nil) (result :never))
       (unwind-protect
           (progn
             (zettel-workspace--ws-put zettel-workspace-itest-host--ws :project-dir (zettel-workspace-itest--fixture-dir "itest-host-ws"))
             ;; Act.
-            (zettel-workspace-host-register
-             conn (zettel-workspace-itest--fixture-dir "itest-host-ws")
-             (lambda (ref) (setq done-called t result ref)))
+            (zettel-workspace-itest--sever-call
+             daemon "RegisterWorkspace"
+             (lambda ()
+               (zettel-workspace-host-register
+                conn (zettel-workspace-itest--fixture-dir "itest-host-ws")
+                (lambda (ref) (setq done-called t result ref)))))
             ;; Assert.
             (zettel-workspace-itest--wait-until (lambda () done-called) nil
                                           "RegisterWorkspace to answer via the failure path")

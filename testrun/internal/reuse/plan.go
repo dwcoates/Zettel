@@ -82,7 +82,7 @@ func SuiteKind(s roster.Suite) string {
 	switch {
 	case s.Kind == roster.E2E:
 		return "e2e"
-	case s.Kind == roster.Script || s.Kind == roster.SplitScript:
+	case s.RunsScript():
 		return "harness"
 	}
 	return "unit+integration"

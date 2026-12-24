@@ -12,7 +12,7 @@
 (require 'cl-lib)
 
 (let ((dir (file-name-directory (or load-file-name buffer-file-name))))
-  (load (expand-file-name "test-helpers.el" dir) nil t))
+  (require 'test-helpers (expand-file-name "test-helpers.el" dir)))
 
 (defmacro zettel-workspace-test--with-open-progress (&rest body)
   "Run BODY over a private pending-open registry with display stubbed.

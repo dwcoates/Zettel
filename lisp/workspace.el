@@ -63,6 +63,7 @@
 ;; Cross-file forward declarations.  These sources load in the dependency
 ;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
+(declare-function zettel-workspace--log-forget-file "core" (path))
 (declare-function zettel-workspace--git-string-quiet "core")
 (declare-function zettel-workspace--now "core" ())
 (declare-function zettel-workspace--kill-cause-str "core")
@@ -223,6 +224,8 @@ future workspace reusing WS establish a fresh runtime-owned target."
       (zettel-workspace--log ws "ws-forget-emacs-log-target: ws={ws} reason={reason} targets={targets}"
                        :ws ws :reason reason :targets (length stale))
       (dolist (key stale)
+        (zettel-workspace--log-forget-file
+         (plist-get (gethash key zettel-workspace--workspace-log-targets) :target))
         (remhash key zettel-workspace--workspace-log-targets)))))
 
 (defun zettel-workspace--ws-get (ws key)

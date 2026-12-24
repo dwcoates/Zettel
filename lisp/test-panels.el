@@ -9,9 +9,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 ;; persp-mode's hook, bound dynamically by the snapshot-count tests that
 ;; drive its deactivation protocol; persp-mode itself is not loaded here.

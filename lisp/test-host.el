@@ -15,9 +15,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                           (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 ;;;; ---- Fixtures ----
 
@@ -564,6 +562,20 @@ ON-FAILURE).")
       ;; Assert
       (should (zettel-workspace-test-host--logged-p :info "elisp.host.register-refused"))
       (should-not (zettel-workspace-test-host--logged-p :error "elisp.host.register-refused")))))
+
+(ert-deftest zettel-workspace-test-host-register-waits-no-longer-than-any-call ()
+  "A lone registration names no bound of its own, so the default one ends it."
+  (zettel-workspace-test-host--with-harness
+    ;; Arrange
+    (let ((calls nil))
+      (cl-letf (((symbol-function 'zettel-workspace-rpc-register-workspace)
+                 (lambda (_conn _request &rest keys) (push keys calls))))
+        ;; Act
+        (zettel-workspace-host-register (zettel-workspace-connect-open "127.0.0.1:9000")
+                                  "/tmp/ws-1" #'ignore))
+      ;; Assert
+      (should (= (length calls) 1))
+      (should-not (plist-member (car calls) :timeout)))))
 
 (ert-deftest zettel-workspace-test-host-register-transport-failure-answers-nil ()
   "A transport failure and a daemon error arm are different facts, same outcome."

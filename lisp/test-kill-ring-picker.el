@@ -11,9 +11,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                           (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defvar zettel-workspace-test-kill--errors nil "Error records, oldest first.")
 (defvar zettel-workspace-test-kill--tables nil "Tables `completing-read' was handed.")

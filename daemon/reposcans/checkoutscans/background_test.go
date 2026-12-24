@@ -24,14 +24,16 @@ var (
 	// prologue is the line that re-execs a script through the helper it names.
 	prologue = regexp.MustCompile(`^\[\[ -n \$\{ZETTEL_BACKGROUND_PRIORITY:-\} \]\] \|\| exec "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)/([^"]+)" bash "\$\{BASH_SOURCE\[0\]\}" "\$@"$`)
 	// backgroundDef is a Makefile's one definition of $(BACKGROUND).
-	backgroundDef  = regexp.MustCompile(`^BACKGROUND := \$\(abspath \$\(dir \$\(lastword \$\(MAKEFILE_LIST\)\)\)([^)]+)\)$`)
-	buildScript    = regexp.MustCompile(`^(pre)?(build|dev)(:.*)?$`)
-	testScript     = regexp.MustCompile(`^(pre)?(test|coverage|smoke)(:.*)?$`)
-	wrappedWhole   = regexp.MustCompile(`^sh -c '[^']*'$`)
-	guardImport    = regexp.MustCompile(`(?m)^import "([^"]*require-background\.mjs)";$`)
-	demotesItself  = regexp.MustCompile(`background\.sh|nice -n|"nice"|taskpolicy|require-background`)
-	ertGateCall    = regexp.MustCompile(`(?m)^\(zettel-workspace-test--require-background-priority$`)
-	ertHarnessLoad = regexp.MustCompile(`\(load \(expand-file-name "test-(integration-)?helpers\.el"`)
+	backgroundDef = regexp.MustCompile(`^BACKGROUND := \$\(abspath \$\(dir \$\(lastword \$\(MAKEFILE_LIST\)\)\)([^)]+)\)$`)
+	buildScript   = regexp.MustCompile(`^(pre)?(build|dev)(:.*)?$`)
+	testScript    = regexp.MustCompile(`^(pre)?(test|coverage|smoke)(:.*)?$`)
+	wrappedWhole  = regexp.MustCompile(`^sh -c '[^']*'$`)
+	guardImport   = regexp.MustCompile(`(?m)^import "([^"]*require-background\.mjs)";$`)
+	demotesItself = regexp.MustCompile(`background\.sh|nice -n|"nice"|taskpolicy|require-background`)
+	ertGateCall   = regexp.MustCompile(`(?m)^\(zettel-workspace-test--require-background-priority$`)
+	// ertHarnessLoad is a suite loading the gated harness, by either spelling:
+	// a suite requires it, and the aggregator loads it.
+	ertHarnessLoad = regexp.MustCompile(`\((load|require 'test-(integration-)?helpers) \(expand-file-name "test-(integration-)?helpers\.el"`)
 	blankOrComment = regexp.MustCompile(`^[[:space:]]*(#|$)`)
 )
 
@@ -461,7 +463,8 @@ func cleanEntryPoints() map[string]string {
 		"daemon/internal/deploy/builder.go":  "package deploy\n",
 		"lisp/daemon.el":                     ";;; daemon.el\n",
 		"lisp/test-helpers.el":               "(defun zettel-workspace-test--require-background-priority (m b))\n(zettel-workspace-test--require-background-priority\n (getenv \"X\") noninteractive)\n",
-		"lisp/test-daemon.el":                "(load (expand-file-name \"test-helpers.el\" dir) nil t)\n",
+		"lisp/test-zettel.el":                "(load (expand-file-name \"test-helpers.el\" dir) nil t)\n",
+		"lisp/test-daemon.el":                "(require 'test-helpers (expand-file-name \"test-helpers.el\" dir))\n",
 		"daemon/internal/deploy/x_test.go":   "package deploy // names bin/background.sh\n",
 		"bin/testdata/test-not-a-harness.sh": "#!/bin/sh\n",
 	}
@@ -538,6 +541,8 @@ func TestScanBackground(t *testing.T) {
 			want: "bin/build-frontend.sh: live runtime or deploy path references the test background helper"},
 		{name: "a live-runtime spawn demoting the daemon", edit: put("lisp/daemon.el", "(list \"nice\" \"-n\" \"19\" daemon)\n"),
 			want: "lisp/daemon.el: live runtime or deploy path references the test background helper"},
+		{name: "an ERT suite that requires the harness from nowhere", edit: put("lisp/test-daemon.el", "(require 'test-helpers)\n"),
+			want: "lisp/test-daemon.el: does not load the gated batch harness"},
 		{name: "an ERT suite that does not load test-helpers.el", edit: put("lisp/test-daemon.el", "(require (quote ert))\n"),
 			want: "lisp/test-daemon.el: does not load the gated batch harness"},
 		{name: "a batch harness that no longer calls its gate",
@@ -580,7 +585,7 @@ func TestScanBackgroundCountsEachKindOfTheCleanTree(t *testing.T) {
 	scan, err := scanBackground(root, slices.Sorted(maps.Keys(tree)))
 
 	// Assert
-	want := map[entryKind]int{testScripts: 1, hookScripts: 1, makefiles: 1, packageScripts: 3, vitestConfigs: 1, runtimeFiles: 2, ertSuites: 2}
+	want := map[entryKind]int{testScripts: 1, hookScripts: 1, makefiles: 1, packageScripts: 3, vitestConfigs: 1, runtimeFiles: 2, ertSuites: 3}
 	if err != nil || !maps.Equal(scan.read, want) {
 		t.Fatalf("read = %v, %v; want %v", scan.read, err, want)
 	}

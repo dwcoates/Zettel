@@ -8,7 +8,7 @@
 ;;; Code:
 
 (require 'ert)
-(load (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defun zettel-test-home--platform (name)
   "Return the `system-type' of the contract's platform NAME."

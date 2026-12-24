@@ -18,9 +18,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                           (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 ;; wire-common.el owns this error; it is being written concurrently, so
 ;; define it here when it has not landed yet.  The tests below need a
@@ -572,6 +570,23 @@ ON-FAILURE."
         (zettel-workspace-rpc-daemon-health-sync nil nil 3))
       ;; Assert
       (should (= seen 3)))))
+
+(ert-deftest zettel-workspace-test-rpc-async-forwards-the-caller-timeout ()
+  "A call hands the transport its bound, and nil, the default one, when it names
+none."
+  (dolist (case '((nil nil) ((:timeout 3) 3)))
+    ;; Arrange
+    (zettel-workspace-test-rpc--with-logs
+      (let ((seen nil))
+        (cl-letf (((symbol-function 'zettel-workspace-connect-unary)
+                   (lambda (_conn _method _json &rest keys)
+                     (push (plist-get keys :timeout) seen)))
+                  ((symbol-function 'zettel-workspace-wire-encode-daemon-health-request)
+                   (lambda (_r) nil)))
+          ;; Act
+          (apply #'zettel-workspace-rpc-daemon-health nil nil (car case)))
+        ;; Assert
+        (should (equal seen (cdr case)))))))
 
 ;;;; ---- Tests: streams ----
 

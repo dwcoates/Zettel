@@ -19,42 +19,14 @@
 
 ;; Load shared stubs first so `loader.el' can be loaded in -Q.
 (let ((dir (file-name-directory (or load-file-name buffer-file-name))))
-  (load (expand-file-name "test-helpers.el" dir) nil t))
+  (require 'test-helpers (expand-file-name "test-helpers.el" dir)))
 
-(defvar zettel-workspace-config-test--harness-load-errors nil
-  "`zettel-workspace--load-errors' as the harness='s REAL load of loader.el left
-it.
-test-helpers.el, loaded just above, loads loader.el and with it every
-module loader.el names, for real.  Captured here, before this file='s own
-stubbed reload of loader.el (below) resets the accumulator.")
-(setq zettel-workspace-config-test--harness-load-errors zettel-workspace--load-errors)
-
-;; `loader.el' calls `zettel-workspace--load-module' for every sub-file; stub it
-;; to a no-op so we get the early defuns without re-loading the full module.
-;;
-;; This was previously spelled `(unless (fboundp 'load!) (defmacro load! ...))',
-;; which NEVER fired: test-helpers.el (loaded above) already defines `load!'
-;; as a real loader.  So this load re-loaded every production sub-module and
-;; re-`defun'-ed their external-boundary wrappers, DISARMING the guards
-;; test-helpers.el had installed — for the rest of the batch session, and
-;; therefore for every test file the aggregate loads after this one.  That is
-;; how `zettel-workspace-test-daemon-stop-deletes-and-clears' came to HTTP-GET the
-;; developer's real `zettel'.  The guards are re-armed below regardless,
-;; since `loader.el' itself defines the `--early-git-string' wrapper.
-;;
-;; The elisp build record is BOUND around the load: loader.el resets it (as
-;; it must on every real load) and re-records whatever this load reaches, so
-;; the binding keeps the harness's record exactly what the harness itself
-;; loaded, whatever this reload does or does not get to.
-(cl-letf (((symbol-function 'message) #'ignore)
-          ((symbol-function 'zettel-workspace--load-module) (lambda (&rest _args) nil)))
-  (let ((dir (file-name-directory (or load-file-name buffer-file-name)))
-        (zettel-workspace--elisp-module-builds zettel-workspace--elisp-module-builds))
-    (load (expand-file-name "loader.el" dir) nil t)))
-
-;; Re-arm the boundary guards over the wrappers this load re-`defun'-ed.
-(when noninteractive
-  (zettel-workspace-test--reinstall-external-guards))
+;; test-helpers.el loads loader.el, and with it every module, for real, and
+;; these tests read what that load left.  NEVER load loader.el again here: it
+;; defines `zettel-workspace--load-module' itself, so no stub of that macro
+;; holds through its load, and every module's functions would replace the
+;; overrides test-helpers.el put over them for the rest of the process
+;; (`test-rules-suites.el' holds every suite to this).
 
 ;;;; ---- Tests: the `zettel' feature ----
 
@@ -212,9 +184,8 @@ SHA is nil."
 ;; boundary: delegating to the ladder once it exists, and degrading to a
 ;; correctly-pitched bare `message' when it does not.
 ;;
-;; Note this file loads loader.el with `load!' stubbed out, so core.el is
-;; genuinely absent here — the fallback branch is the default state, and the
-;; delegating branch is the one that must be simulated.
+;; The harness has loaded core.el, so the ladder is there: every case of the
+;; fallback branch runs in `zettel-workspace-test-config--without-ladder'.
 
 (defun zettel-workspace-test-config--capture-emission (thunk)
   "Run THUNK with `message' stubbed; return a plist (:text T :echoed BOOL).
@@ -228,17 +199,32 @@ i.e. only when the line actually reached the echo area / modeline."
       (funcall thunk))
     (list :text text :echoed echoed)))
 
+(defun zettel-workspace-test-config--without-ladder (thunk)
+  "Call THUNK as before core.el loads, and answer what it answers.
+The ladder's record builder, whose presence `zettel-workspace--boot-emit' asks,
+is unbound for the call."
+  (let ((orig (symbol-function 'zettel-workspace--emit-log-record)))
+    (unwind-protect
+        (progn
+          (fmakunbound 'zettel-workspace--emit-log-record)
+          (funcall thunk))
+      (fset 'zettel-workspace--emit-log-record orig))))
+
 (ert-deftest zettel-workspace-config-test-boot-info/fallback-never-echoes ()
   "Pre-core, `--boot-info' still emits but must NOT reach the echo area."
-  (let ((res (zettel-workspace-test-config--capture-emission
-              (lambda () (zettel-workspace--boot-info "starting up")))))
+  (let ((res (zettel-workspace-test-config--without-ladder
+              (lambda ()
+                (zettel-workspace-test-config--capture-emission
+                 (lambda () (zettel-workspace--boot-info "starting up")))))))
     (should (string-match-p "\\[zettel\\] starting up" (plist-get res :text)))
     (should-not (plist-get res :echoed))))
 
 (ert-deftest zettel-workspace-config-test-boot-info/fallback-expands-format-args ()
   "Pre-core, `--boot-info' expands its &rest ARGS into FMT."
-  (let ((res (zettel-workspace-test-config--capture-emission
-              (lambda () (zettel-workspace--boot-info "loaded {value} of {value_2}" :value 3 :value_2 7)))))
+  (let ((res (zettel-workspace-test-config--without-ladder
+              (lambda ()
+                (zettel-workspace-test-config--capture-emission
+                 (lambda () (zettel-workspace--boot-info "loaded {value} of {value_2}" :value 3 :value_2 7)))))))
     (should (string-match-p "loaded 3 of 7" (plist-get res :text)))))
 
 (ert-deftest zettel-workspace-config-test-boot-info/delegates-once-core-loaded ()
@@ -257,19 +243,13 @@ i.e. only when the line actually reached the echo area / modeline."
 (ert-deftest zettel-workspace-config-test-boot-warn/fallback-reaches-echo-area ()
   "Pre-core (ladder undefined), `--boot-warn' MUST still reach the echo area —
 core.el failing to load breaks the whole logging system, which is exactly the
-genuine fatal condition the user has to see.  The harness loads core.el, so
-`zettel-workspace--emit-log-record', the ladder's record builder whose presence
-`zettel-workspace--boot-emit' asks, is unbound here to force the true fallback
-branch."
-  (let ((orig (symbol-function 'zettel-workspace--emit-log-record)))
-    (unwind-protect
-        (progn
-          (fmakunbound 'zettel-workspace--emit-log-record)
-          (let ((res (zettel-workspace-test-config--capture-emission
-                      (lambda () (zettel-workspace--boot-warn "core.el exploded")))))
-            (should (plist-get res :echoed))
-            (should (string-match-p "WARNING: core.el exploded" (plist-get res :text)))))
-      (fset 'zettel-workspace--emit-log-record orig))))
+genuine fatal condition the user has to see."
+  (let ((res (zettel-workspace-test-config--without-ladder
+              (lambda ()
+                (zettel-workspace-test-config--capture-emission
+                 (lambda () (zettel-workspace--boot-warn "core.el exploded")))))))
+    (should (plist-get res :echoed))
+    (should (string-match-p "WARNING: core.el exploded" (plist-get res :text)))))
 
 (ert-deftest zettel-workspace-config-test-boot-warn/delegated-is-quiet ()
   "Post-core, `--boot-warn' delegates to the now-quiet `zettel-workspace--warn', so
@@ -293,17 +273,21 @@ delegated boot-warning is recorded but must NOT reach the echo area / modeline."
       ;; Assert.
       (should (equal delegated '(:test-central-scope "bad thing"))))))
 
-(ert-deftest zettel-workspace-config-test-boundary-guards-survive-the-config-reload ()
-  "This file's `loader.el' load leaves the external-boundary guards armed.
-Regression guard: the load used to re-`defun' the production wrappers and
-disarm every guard for the rest of the batch session, so tests in files
-loaded after this one silently reached the real `git' / `gh' / daemon."
+(ert-deftest zettel-workspace-config-test-boundary-guards-are-armed-over-the-real-load ()
+  "Every module the harness loaded has its external-boundary wrappers guarded,
+loader.el's own included, so no test reaches the real `git', `gh' or daemon."
   ;; Arrange / Act / Assert
   (should-error (zettel-workspace--early-git-string "rev-parse" "HEAD")
                 :type 'error)
   (should-error (zettel-workspace--frontend-artifact-exists-p "list")
                 :type 'error))
 
+(ert-deftest zettel-workspace-config-test-the-harness-overrides-stand-over-the-real-load ()
+  "What the harness put over the modules still stands when the tests run.
+A file whose top level loads the modules again undoes it for every file of
+its process (2026-12-23: this one did)."
+  ;; Arrange / Act / Assert
+  (should (eq (symbol-function 'zettel-perspectives-switch) #'ignore)))
 
 ;;;; ---- The elisp build record ----
 
@@ -455,7 +439,7 @@ module); stubbed so here, the failing module is still recorded."
 A module whose load fails is reported only at boot, so without this a
 broken module surfaced only as whatever downstream symptom it caused
 \(2026-11-02: a bytecode `module-not-loaded' record)."
-  (should (null zettel-workspace-config-test--harness-load-errors)))
+  (should (null zettel-workspace--load-errors)))
 
 ;;;; ---- What runs once every module had its turn ----
 

@@ -49,6 +49,40 @@ The rest is process start, module loading, builds and teardown.
 
 ### 1. `ert-suite`: ert, ert-rules, byte-compile (3,025 CPU-s)
 
+What the team measured on 2026-12-23, and its ranked work:
+
+| Rank | Cause, proven | Cost | Fix | State |
+| --- | --- | --- | --- | --- |
+| 1 | 109 test files each `load` the helpers, and so every module again, 0.70 s at the median | 83 s of the 162 s a full run's files cost | `require` them, once per process | with this change |
+| 2 | Every process compiles a native trampoline for each built-in its tests stub, 0.24 to 0.34 s each, and deletes them | 94 of them in a run | keep them in `$ZETTEL_HOME/test-eln-cache` | with this change |
+| 3 | Two terminal tests sleep through fixed windows | 9.4 s | wait for the shell's own output | with this change |
+| 4 | Each of 11 to 21 processes still loads the module once from source, 0.7 to 1.2 s, about a third of it expanding log macros | about 20 s | one Emacs of the run loads it and dumps an image, 2.3 s; each chunk starts from that in 0.01 s | with this change |
+| 5 | `test-elisp-build.el` scans every symbol for retired functions after each reload, even when none can be retired | 9.3 s, 2.7 s after | skip the scan where nothing can be retired | with this change |
+| 6 | `byte-compile` starts one Emacs per source file, 0.2 CPU-s each and 0.17 of it Emacs starting, for all 96 whenever anything in `lisp/` changes | about 20 CPU-s a run | each source has its own verdict, reused while it, what it requires and the prelude are unchanged. One Emacs for all would hide a missing `require`. Over the 192 commits since 2026-12-09 that touched these files, a commit compiles 4 sources on average, 1 at the median and none in 44 of them. Every source compiled alone inside its own sandbox profile (2026-12-24) | with this change. Each compiles in a sandbox of its own, so none reads a file its key does not name |
+| 7 | `ert-rules` parses the same sources in six scans and builds a fake daemon | about 5 s a run | the two costly scans run once each; no build where no file takes its harness | with this change |
+| 8 | Integration files, 18 s of tests, with real waits in the link, daemon, host and connect ones | 18 s | the link's four bounce tests step a still clock. The others bring a deadline forward or cut a held call, and one arrangement carries its assertions together: the daemon file's 31 scenarios are 18 | with this change |
+| 9 | Writing log records is 41 to 57% of the CPU of the three largest integration files (profile, 2026-12-23): each record checks its log's path again and makes a lock file | about 12 s of a full run's 58 s | `core.el` proves a log file once, and again only when it changes underneath, and makes no lock file. A record costs 44 µs centrally and 60 µs in a workspace's log, from 120 and 155; three integration files take 5.9 s, from 16.9 s in an earlier run under other load. The live editor gains too. | with this change |
+| 10 | Every ERT file is keyed on the names in `lisp/`: its command line lists all test files, and its inputs hold the directory's listing. A file added or removed there reruns all 115 | 15 of about 194 commits since 2026-12-09 did that | each chunk is given its own files only, and no file is keyed on the listing: Emacs starts in a directory it may not list (tried in a sandbox, 2026-12-24), and of the test files only those that declare `lisp/` whole list it | with this change |
+
+Weighed and left alone, against the gates' own records (three days up to
+2026-12-24, 26 runs of `ert`: 3,840 CPU-s, 148 a run, of about 61,000 for
+every suite):
+
+- Moving integration scenarios to unit tests for speed. Once a record's cost and
+  the waits are gone (ranks 8 and 9), the three largest integration files take
+  5.9 s together, so all of them moved would save well under 1% of the gates'
+  CPU. A scenario goes only when `ert-redundancy` shows by fault that a unit test
+  catches what it catches.
+- Rerunning only the test files a changed module can reach. Each file runs with
+  every module loaded, so a change to one source reruns all of them: 45 of the
+  last 150 merges changed a source, 2 at the median. Ranks 1 to 9 should leave a
+  full run at 20 to 40 CPU-s, so it could save at most about 1,000 CPU-s of
+  those 61,000. It would need each file to load only what it tests, and a file
+  that reached a module by a path nobody declared would pass untested. To be
+  weighed again once the landings are measured.
+
+The leads this list started from:
+
 - 56% of `ert` is outside any test. A gate runs up to about 20 batch Emacs
   processes. Each loads `lisp/test-helpers.el`, which loads the whole module from
   `.el` source. Many units cost 7 to 10 CPU-s, whatever tests they hold. That
@@ -58,7 +92,6 @@ The rest is process start, module loading, builds and teardown.
   dumped Emacs image, which every chunk starts from; loading only the modules a
   file tests; fewer processes. Tests that replace functions behave differently
   against compiled or inlined code, so prove nothing is hidden.
-- `bin/byte-compile.sh` starts one Emacs per source file, about 15 CPU-s a run.
 - `ert-rules` spends about 3 CPU-s of six scans re-reading the same sources, and
   more on building a fake daemon that its rule tests may not need.
 - Five files hold 2,963 of the tests: `test-wire-verbs.el` (830), `test-core.el`,
@@ -145,12 +178,14 @@ The ranked list, largest saving first:
 
 1. **Integration: a node process per shim.** A run starts about 160 shims, and
    most cases never look at the process. Only about 8 kill it with SIGKILL, and a
-   few more read its descriptors, signals or exit. The plan is to run the shim
+   few more read its descriptors, signals or exit. The next change runs the shim
    inside the test process: the same `src/main.ts`, its own copy of every module
    that holds state, the real sockets, files and lock holder. The generated
    protobuf modules, which hold no state, are shared. Cases about the process
    itself keep a real one, and one whole conversation runs through the real
-   bundle.
+   bundle. One named run of all 11 files on the finished change cost 25.8 CPU-s
+   over five processes (2026-12-23), against 49 to 59 for the unit in the day's
+   gates. The figure from the gate that lands it is still to come.
 2. **Units: a process and a module graph per file.** vitest gave each of the 205
    files its own. They now share one per worker (`isolate: false`). The leaks this
    exposed are closed at their source: `test/worker-hygiene.ts` hands every file
@@ -159,12 +194,24 @@ The ranked list, largest saving first:
    run of every file on the finished change cost 44 CPU-s (2026-12-23, load 25 to
    47). The figure to compare with the baseline is still to come, from the gate
    that lands the change and the ones after it.
-3. **The golden replays.** `convert/goldens`, `fake/goldens` and
-   `fake/golden-conformance` replay the same recordings, and `carry-shape` runs a
-   TypeScript program per case. Prune with fault evidence, once
-   `zettel test redundancy vitest` is validated.
-4. **Waits for real time.** Five cases of `test/integration/record.test.ts` wait
-   out the store's retry delay, whose last step is 300 ms and repeats.
+3. **Units: a process per batch.** In that run 13 processes cost 44 CPU-s, and
+   only about 13 s of it was inside tests. With one module graph per process a
+   larger batch costs nothing more, so the next change takes batches of up to 256
+   files and pools areas under 64 (`testrun/roster/roster.go`, proposed to
+   `test-reuse`, which owns it).
+4. **Units: setup repeated per case.** Each of these did the same work for every
+   case, and does it once from the next change on: `carry-shape` made a
+   TypeScript program per case (2.1 s of the 13, now 0.5); `profiling` took a real CPU and heap profile per case
+   (1.6 s, now 0.2), and keeps two real ones; `capture` ran the same refused command
+   several times (1.9 s); the golden suites folded each vendor capture about ten
+   times.
+5. **The golden suites' overlap.** `convert/goldens`, `fake/goldens` and
+   `fake/golden-conformance` cost about 2 s of the 13. Prune with fault evidence,
+   once `zettel test redundancy vitest` is validated.
+
+Weighed and left alone: five cases of `test/integration/record.test.ts` wait out
+the store's retry delay, whose last step is 300 ms. The wait uses no CPU, and a
+shorter step leaves less time to restore the store before the retries run out.
 
 ### 5. `webapp-webkit-rules`: webapp-webkit, webapp-rules, knip (about 1,470 CPU-s)
 
@@ -185,6 +232,103 @@ The ranked list, largest saving first:
   `test-pruning`; agree the interface with it first).
 - Then it prunes the 10,508 ERT tests, largest files first. It tells `ert-suite`
   before editing a file that team is changing.
+
+## `webapp-suite`: what is measured, and the ranked list
+
+Source: the metrics store's merge gate series over the three days to 2026-12-23,
+and vitest's own time breakdown in the archived gate logs. The host was
+overloaded from 20:35 to 21:20 on 2026-12-23, and its timings are not to be
+trusted: at most the last six minutes of the three days fall in that stretch.
+
+Where the suite's 1,843 CPU-s go:
+
+| Part | CPU-s |
+| --- | --- |
+| Integration, two units | 542 |
+| Unit, fourteen batches with the typecheck and knip left out | about 1,098 |
+| Typecheck | 143 |
+| knip | 60 |
+
+Where a vitest process's wall time goes, over 524 archived processes: test bodies
+71%, importing modules 14%, transforming them 8%, standing jsdom up 5%, setup
+files 1%. So the bodies come first, and process count second.
+
+- The CPU charged to a single test is not reliable for the first test of a unit.
+  `sidebar/section-classes.test.ts` compares three constants and is charged 7.7
+  CPU-s a run, which is its process's loading. Rank by unit, then by profile.
+- `failures`, `lifecycle`, `streams` and `merge-queue-offer` boot a whole app for
+  nearly every case. The shared mount made `feed-kinds` 2.5 times cheaper.
+
+A CPU profile of the test bodies (one run, 2026-12-23 at 21:23, the first that
+recorded vitest's worker) shows where they go:
+
+- Five integration files: 2.3 of 7.8 CPU-s compute a whole style for every
+  element of the sidebar at every draw, to read that it runs no animation.
+- `sidebar/row.test.ts`: 0.8 of 3.0 CPU-s parse the stylesheet, once a case.
+- `main.test.ts`: 1.6 of 4.0 CPU-s decode the generated protobuf descriptors
+  again for each case.
+- Every process pays about 0.5 CPU-s to load jsdom.
+
+The list:
+
+1. Integration cases that boot the app each: done, all sent with this landing
+   (`failures`, `merge-queue-offer`, `lifecycle`, `streams`, `refusals`,
+   `feed-routing` and `page-mux`). What is left is moving what a unit test
+   proves out of the integration files.
+2. The computed styles, the stylesheet parse and the protobuf descriptors above:
+   done, sent with this landing. A draw on a page with no stylesheet computes no
+   style for them, and the sheet and the descriptors are read once a process.
+3. Fewer processes: a batch size of the webapp's own, at most 72 files and areas
+   under 24 pooled. That is 8 unit batches in place of 14 and 1 integration batch
+   in place of 2, and nearly every gate runs all of them. At 2.9 CPU-s a process
+   that is an estimated 20 CPU-s a gate at most, and less where the runner cuts a
+   batch into several processes to end sooner. One run each on a loaded host once
+   put 96/24 above 48/12 (428 against 364 CPU-s, 2026-11-20, before reuse was per
+   file), so it is judged by the gates' CPU and goes back if that is not lower.
+   Agreed with `test-reuse`, whose value it is, and sent with the next landing.
+   - The gate that lands it is the first run to hold 47 to 65 files in one process. A
+     named run of one batch is cut into several processes to end sooner, so none
+     before it could.
+   - A failure in that gate is most likely one file leaking into another. It is fixed
+     where the leak starts, never by isolating files.
+4. No DOM for the files that need none: not worth doing. 332 of 428 unit files ask
+   for jsdom and 53 of those never name it, though many of the 53 reach it through
+   an import. Loading jsdom is 5% of a process's time and is saved only when every
+   file of a process does without.
+5. Redundant cases, by injected faults, once `shim-suite` has a vitest measurement
+   that holds. First module: `src/sidebar/row.ts`.
+6. The guessed waits: done, sent with the next landing. 80 unit test files waited
+   through a zero-delay timer or 2 to 40 empty turns; they share one `settle()`
+   (`test/settled.ts`), which waits for the work itself, and a rule refuses a
+   hand-made one. What it saves is small: a turn costs 0.01 CPU-ms under a fake
+   clock, and 1.4 ms of wall on a real timer.
+7. `vite-config.test.ts` built the whole production app three times, twice only to
+   prove that its recorder sees a warning: done, those two build a two-module page.
+   The file cost 2.9 CPU-s a gate.
+8. Integration cases a unit test can prove: held until the first landing's gates are
+   read. On a shared page a case costs a few milliseconds, as it would in a unit
+   test, so the process it runs in weighs more than the case.
+9. Booting the app again for each case, which evaluates every module afresh.
+   `main-boot-logger.test.ts` booted the same failing page four times, 1.3 s of
+   cases, to read four facts off it: done, it boots once. `main.test.ts` boots 49
+   times in 1.8 s of cases, 36 ms each: set aside. About 16 of its cases read the
+   same ordinary page, so sharing that boot would save about 0.5 s a gate, and each
+   case would stop arranging its own page.
+10. The app's stylesheet left on the page the files of a process share: done, sent
+   with the next landing. The file that boots the real app put it there, and every
+   later file computed its styles against it, 3.9 ms a read against 0.42. Each file
+   now starts with an empty head.
+11. What a file of a shared process leaves for the next, read for before the larger
+   batches: done, sent with the next landing. A booted page's listeners on the window
+   and the document, its link to Emacs, mounted topbar layers and a changed window
+   size outlived their files. The boot's teardown now ends its own, and each file
+   starts from a page torn down.
+
+Measured and set aside: a gate transforms modules another worktree already
+transformed, because vitest keys its module cache by the worktree's path.
+Transforms are 9% of vitest's wall over 39 gates, and between 4% and 19% of any one,
+so a cache shared by every worktree could save about 5% at most, and vitest offers
+no way to key it otherwise.
 
 # Team 2: `shell-harnesses`
 

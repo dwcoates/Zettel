@@ -40,6 +40,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"zettel/testrun/internal/gobuild"
@@ -73,6 +74,10 @@ type Split struct {
 	Suite string
 	Items []string
 	Deps  []string
+	// ItemDeps are the units of Deps that only some items wait for, by item;
+	// every item waits for each other unit of Deps. A chunk waits for them all:
+	// this is what a file's key holds of them (Planned).
+	ItemDeps map[string][]string
 	// OverheadCap bounds history's per-process estimate when the suite can
 	// prove a tighter startup bound. Zero leaves the measured value unbounded.
 	OverheadCap float64
@@ -99,18 +104,80 @@ type Split struct {
 	// ItemNames are the names a selection narrowed each item to (Named's
 	// NAMES), nil when every item runs whole. Chunk already runs them.
 	ItemNames map[string][]string
+	// Prepared is a cheaper way to run chunks of whole items, nil where the
+	// suite has none; UsePrepared decides per run whether it pays.
+	Prepared *Prepared
 	// Slots is every chunk's width; zero is one slot.
 	Slots int
 	// Overlap is how many of its items a chunk runs side by side; zero runs
 	// them one after another.
 	Overlap int
-	// Planned is the split's group in the whole suite's plan (Planned), under
-	// which Units.Invocations holds it: a selection renames Group.
-	Planned string
 	// Package and Tags are a Go package split's package, relative to its
 	// module, and the build tags it runs under; Package is "" for every other
 	// split.
 	Package, Tags string
+}
+
+// depsOf is what one item waits for: Deps without the units only other items
+// do (ItemDeps).
+func (sp Split) depsOf(item string) []string {
+	others := map[string]bool{}
+	for _, deps := range sp.ItemDeps {
+		for _, d := range deps {
+			others[d] = true
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(sp.Deps), func(d string) bool {
+		return others[d] && !slices.Contains(sp.ItemDeps[item], d)
+	})
+}
+
+// Prepared is a start that several splits of a suite share: once Unit has run,
+// each of their chunks starts from what it made.
+type Prepared struct {
+	// Unit makes the shared start. It is named here alone, never among the
+	// suite's Atomic units, so a run that does not use it never holds it.
+	Unit run.Spec
+	// Chunk is Split.Chunk from the shared start.
+	Chunk func(id string, items []string) run.Spec
+}
+
+// PreparedMin is how many splits make a shared start pay. The one there is,
+// ERT's image, costs 2.3 CPU-seconds to make and spares a chunk 0.9
+// (2026-12-23, on a busy host; the ratio is what decides).
+const PreparedMin = 3
+
+// UsePrepared runs a suite's whole-item splits from their shared start when
+// enough of them are left to run, after selection and reuse took theirs out.
+// A split narrowed to names keeps its own start: it is a targeted run's, whose
+// few chunks are to begin at once.
+func UsePrepared(u Units) Units {
+	uses := func(sp Split) bool { return sp.Prepared != nil && sp.ItemNames == nil }
+	n := 0
+	for _, sp := range u.Splits {
+		if uses(sp) {
+			n++
+		}
+	}
+	if n < PreparedMin {
+		return u
+	}
+	out := u
+	out.Atomic = slices.Clone(u.Atomic)
+	out.Splits = slices.Clone(u.Splits)
+	made := map[string]bool{}
+	for i, sp := range out.Splits {
+		if !uses(sp) {
+			continue
+		}
+		if unit := sp.Prepared.Unit; !made[unit.ID] {
+			made[unit.ID] = true
+			out.Atomic = append(out.Atomic, unit)
+		}
+		out.Splits[i].Chunk = sp.Prepared.Chunk
+		out.Splits[i].Deps = append(slices.Clone(sp.Deps), sp.Prepared.Unit.ID)
+	}
+	return out
 }
 
 // Units is everything one suite contributes.
@@ -126,7 +193,8 @@ type Units struct {
 	// GoVets are a Go suite's module vets, already placed in Atomic over the
 	// packages whose check units Atomic holds (Finish).
 	GoVets []GoVet
-	// Invocations are how each unit of the WHOLE suite runs (Planned),
+	// Invocations are how each unit of the WHOLE suite runs (Planned), each
+	// file of a batched suite being one,
 	// which a selection narrowing the units leaves whole.
 	Invocations Invocations
 }
@@ -149,6 +217,8 @@ func buildKind(l Layout, s roster.Suite) (Units, error) {
 		return scriptUnits(l, s)
 	case roster.SplitScript:
 		return splitScriptUnits(l, s)
+	case roster.ElispCompile:
+		return elispCompileUnits(l, s)
 	case roster.ERT:
 		return ertUnits(l, s)
 	case roster.GoModule:

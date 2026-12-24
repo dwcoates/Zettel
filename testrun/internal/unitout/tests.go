@@ -256,6 +256,33 @@ func OfItems(suite string, items map[string]float64, outcome string) []Test {
 	return tests
 }
 
+// compileFailMarker opens the line bin/byte-compile.sh writes for a source
+// that warned or did not compile: "FAIL: <file>".
+const compileFailMarker = "FAIL: "
+
+// ParseCompiled reads an elisp compile chunk's report: each source of WANT is
+// one test, its own file, failed when its marker line says so.
+func ParseCompiled(suite string, out []byte, want []string) ([]Test, error) {
+	items, err := ParseItemLines(out, want)
+	if err != nil {
+		return nil, err
+	}
+	failed := map[string]bool{}
+	for line := range strings.SplitSeq(string(out), "\n") {
+		if f, ok := strings.CutPrefix(line, compileFailMarker); ok {
+			failed[f] = true
+		}
+	}
+	tests := OfItems(suite, items, Pass)
+	for i := range tests {
+		tests[i].File = tests[i].Name
+		if failed[tests[i].Name] {
+			tests[i].Outcome = Fail
+		}
+	}
+	return tests, nil
+}
+
 // Timed reports whether TESTS say when they started. A test that never ran (a
 // skipped vitest test) says no start and took no time, and counts as neither;
 // tests of which some that ran say and others do not broke their runner's

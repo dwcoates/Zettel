@@ -21,9 +21,7 @@
 (require 'ert)
 (require 'cl-lib)
 
-(load (expand-file-name "test-integration-helpers.el"
-                        (file-name-directory (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-integration-helpers (expand-file-name "test-integration-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 ;; Production names this suite depends on (daemon-link.el, §6; host.el, §7).
 (declare-function zettel-workspace-link-connect "daemon-link")
@@ -81,8 +79,8 @@ loop's own timing is not what a test spends its deadline on."
          (zettel-workspace-link-no-daemon-functions nil)
          (zettel-workspace-link-drain nil)
          (zettel-workspace-link-drain-segment nil)
-         (zettel-workspace-link-reconnect-interval-seconds 0.05)
-         (zettel-workspace-link-reconnect-max-interval-seconds 0.2))
+         (zettel-workspace-link-reconnect-interval-seconds 0.01)
+         (zettel-workspace-link-reconnect-max-interval-seconds 0.02))
      (unwind-protect
          (progn
            (zettel-workspace-link-connect)
@@ -101,8 +99,8 @@ is what findings 16-18 need — \"host.el's link-up hook doing the work, not
 the test\" and \"roster.el re-subscribes\" mean production code reacting to
 the seam, never the test driving it by hand."
   (declare (indent 1) (debug (form body)))
-  `(let ((zettel-workspace-link-reconnect-interval-seconds 0.05)
-         (zettel-workspace-link-reconnect-max-interval-seconds 0.2))
+  `(let ((zettel-workspace-link-reconnect-interval-seconds 0.01)
+         (zettel-workspace-link-reconnect-max-interval-seconds 0.02))
      (unwind-protect
          (progn
            (zettel-workspace-link-connect)
@@ -110,32 +108,65 @@ the seam, never the test driving it by hand."
            ,@body)
        (ignore-errors (zettel-workspace-link-teardown)))))
 
-(defun zettel-workspace-itest-link--announce (daemon &optional address cause outage-ms)
+(defun zettel-workspace-itest-link--announce (daemon &optional address cause)
   "Push `shutdown_announced' on DAEMON, optionally naming ADDRESS.
 CAUSE defaults to the self-merge rollout arm.  Without an address this is
 a plain bounce: the same daemon is coming back, so nothing dual-attaches.
 
-THE OUTAGE IS THE SCENARIO'S OWN WALL-CLOCK COST: every bounce scenario
-that reconnects has to let the announced window elapse first, and the
-window's LENGTH is a parameter of the fixture, never of the contract.
-500ms is an order of magnitude above the 50ms poll tolerance the one
-scenario that asserts against the deadline allows itself, so a client
-that ignored the window entirely still cannot pass -- and three
-scenarios stop spending 1.5s each waiting to prove it.
+A scenario that reconnects announces through
+`zettel-workspace-itest-link--announce-bounce' instead, whose outage it ends
+itself, so no scenario lives through one.
 
-OUTAGE-MS overrides that window for a scenario that asserts on what the
-STANDING announcement draws: the indicator is computed only while the
-window stands, so such a scenario passes a window longer than its own
-wait bound, and the window cannot lapse before the assertion has had its
-whole bound to hold (a 500ms window lapsed under a full-suite load before
-the push was even read, and the indicator then drew nothing to assert on)."
+The announced outage outlasts any wait of the scenario: the indicator is
+drawn only while it stands (a 500ms one lapsed under a full-suite load
+before the push was even read, and nothing was drawn to assert on)."
   (zettel-workspace-itest--push
    daemon "daemon"
    `((shutdownAnnounced
       . ,(append (when address `((address . ,address)))
                  `((cause . ,(or cause '((selfMergeRollout . ()))))
-                   (expectedOutageMs . ,(format "%d" (or outage-ms 500)))
+                   (expectedOutageMs . ,(format "%d" (* 2 1000 zettel-workspace-itest-default-timeout)))
                    (mintedAtMs . ,(format "%d" (truncate (* 1000 (float-time)))))))))))
+
+(defvar zettel-workspace-itest-link--now-ms 0
+  "The instant `zettel-workspace--now-unix-ms' answers inside
+`zettel-workspace-itest-link--with-still-clock'.")
+
+(defmacro zettel-workspace-itest-link--with-still-clock (&rest body)
+  "Run BODY with the link's wall clock standing at the present instant.
+An announced outage then lasts until BODY ends it, however slowly the host
+runs, and costs no time."
+  (declare (indent 0) (debug (body)))
+  `(let ((zettel-workspace-itest-link--now-ms (zettel-workspace--now-unix-ms)))
+     (cl-letf (((symbol-function 'zettel-workspace--now-unix-ms)
+                (lambda () zettel-workspace-itest-link--now-ms)))
+       ,@body)))
+
+(defun zettel-workspace-itest-link--announce-bounce (daemon &optional minted-at-ms)
+  "Announce a 1500ms plain bounce of DAEMON, minted at MINTED-AT-MS or now.
+Returns once the link has sized its quiet window from it."
+  (zettel-workspace-itest--push
+   daemon "daemon"
+   `((shutdownAnnounced
+      . ((cause . ((selfMergeRollout . ())))
+         (expectedOutageMs . "1500")
+         (mintedAtMs . ,(format "%d" (or minted-at-ms (zettel-workspace--now-unix-ms))))))))
+  (zettel-workspace-itest--wait-until
+   (lambda () zettel-workspace-link--quiet-until-ms)
+   nil "the announcement to size the quiet window"))
+
+(defun zettel-workspace-itest-link--await-quiet-poll (daemon)
+  "Block until the reconnect loop, polling from now on, found DAEMON's outage
+standing."
+  (let* ((quiet (lambda () (length (zettel-workspace-itest--log-entries daemon "elisp.link.reconnect-quiet"))))
+         (before (funcall quiet)))
+    (zettel-workspace-itest--wait-until
+     (lambda () (> (funcall quiet) before))
+     nil "a reconnect poll inside the quiet window")))
+
+(defun zettel-workspace-itest-link--end-outage ()
+  "Step the still clock to the instant the announced outage ends."
+  (setq zettel-workspace-itest-link--now-ms zettel-workspace-link--quiet-until-ms))
 
 (defun zettel-workspace-itest-link--boom-up-hook (&rest _)
   "A link-up consumer that always signals, for pinning hook containment.
@@ -182,8 +213,8 @@ input is the header block."
           (zettel-workspace-link-no-daemon-functions nil)
           (zettel-workspace-link-drain nil)
           (zettel-workspace-link-drain-segment nil)
-          (zettel-workspace-link-reconnect-interval-seconds 0.05)
-          (zettel-workspace-link-reconnect-max-interval-seconds 0.2))
+          (zettel-workspace-link-reconnect-interval-seconds 0.01)
+          (zettel-workspace-link-reconnect-max-interval-seconds 0.02))
       (add-hook 'zettel-workspace-link-up-functions (lambda (&rest _) (setq up t)))
       (unwind-protect
           (progn
@@ -519,26 +550,28 @@ is coming back\" — PRESENCE, NEVER SENTINELS."
 The quiet window is `minted_at_ms + expected_outage_ms', an INSTANT on
 the wire that the client ticks against its own clock."
   ;; Arrange.
-  (zettel-workspace-itest--with-fake-daemon primary
-    (zettel-workspace-itest-link--with-link primary
-      (let ((state-dir (zettel-workspace-itest-daemon-state-dir primary)))
-        (zettel-workspace-itest-link--announce primary nil)
-        ;; Act: the bounce actually happens.
-        (zettel-workspace-itest--stop-daemon primary t)
-        (let ((successor (zettel-workspace-itest--start-daemon state-dir)))
-          (unwind-protect
-              (progn
-                ;; Assert.  The subscriber appearing daemon-side STRICTLY
-                ;; PRECEDES acceptance reaching Emacs (the handler registers,
-                ;; then flushes the 200 headers the link keys `up' on), so
-                ;; `up-p' is waited for rather than sampled the instant the
-                ;; daemon says it has a subscriber.
-                (zettel-workspace-itest--await-subscriber successor "daemon")
-                (zettel-workspace-itest--wait-until
-                 #'zettel-workspace-link-up-p nil
-                 "the reconnected link to be ACCEPTED on the successor")
-                (should (zettel-workspace-link-up-p)))
-            (zettel-workspace-itest--stop-daemon successor t)))))))
+  (zettel-workspace-itest-link--with-still-clock
+    (zettel-workspace-itest--with-fake-daemon primary
+      (zettel-workspace-itest-link--with-link primary
+        (let ((state-dir (zettel-workspace-itest-daemon-state-dir primary)))
+          (zettel-workspace-itest-link--announce-bounce primary)
+          ;; Act: the bounce actually happens.
+          (zettel-workspace-itest--stop-daemon primary t)
+          (let ((successor (zettel-workspace-itest--start-daemon state-dir)))
+            (unwind-protect
+                (progn
+                  (zettel-workspace-itest-link--end-outage)
+                  ;; Assert.  The subscriber appearing daemon-side STRICTLY
+                  ;; PRECEDES acceptance reaching Emacs (the handler registers,
+                  ;; then flushes the 200 headers the link keys `up' on), so
+                  ;; `up-p' is waited for rather than sampled the instant the
+                  ;; daemon says it has a subscriber.
+                  (zettel-workspace-itest--await-subscriber successor "daemon")
+                  (zettel-workspace-itest--wait-until
+                   #'zettel-workspace-link-up-p nil
+                   "the reconnected link to be ACCEPTED on the successor")
+                  (should (zettel-workspace-link-up-p)))
+              (zettel-workspace-itest--stop-daemon successor t))))))))
 
 (ert-deftest zettel-workspace-itest-link-late-announcement-shortens-the-quiet-window ()
   "A LATE `shutdown_announced' shortens the quiet window by the elapsed
@@ -548,72 +581,54 @@ late receiver SHORTENS its quiet window by the time already elapsed
 rather than restarting it.\"  The window is asserted as the deadline the
 client computed: minted 1400ms ago with a 1500ms outage, it ends at
 `minted_at_ms' + 1500, while a client that restarted the window from
-receipt would end it at least 1400ms later.  No wall-clock bound: how
-long a successor takes to start says nothing about the window (2026-10-23:
-a 1.0s bound over the successor's spawn failed under a loaded run).  The
-reconnect then reaching the successor shows the shortened window is the
-one the reconnect loop obeys
+receipt would end it 1400ms later.  The reconnect then reaching the
+successor shows the shortened window is the one the reconnect loop obeys
 \(`zettel-workspace-itest-link-bounce-reconnect-does-not-poll-before-the-deadline'
 pins that it waits for it)."
   ;; Arrange.
-  (zettel-workspace-itest--with-fake-daemon primary
-    (zettel-workspace-itest-link--with-link primary
-      (let* ((state-dir (zettel-workspace-itest-daemon-state-dir primary))
-             (minted-at-ms (- (truncate (* 1000 (float-time))) 1400)))
-        ;; Act: minted 1400ms in the past, a 1500ms outage.
-        (zettel-workspace-itest--push
-         primary "daemon"
-         `((shutdownAnnounced
-            . ((cause . ((selfMergeRollout . ())))
-               (expectedOutageMs . "1500")
-               (mintedAtMs . ,(format "%d" minted-at-ms))))))
-        (zettel-workspace-itest--wait-until
-         (lambda () zettel-workspace-link--quiet-until-ms)
-         zettel-workspace-itest-default-timeout
-         "the announcement to size the quiet window")
-        ;; Assert: the window ends where the announcement put it.
-        (should (equal zettel-workspace-link--quiet-until-ms (+ minted-at-ms 1500)))
-        (zettel-workspace-itest--stop-daemon primary t)
-        (let ((successor (zettel-workspace-itest--start-daemon state-dir)))
-          (unwind-protect
-              (zettel-workspace-itest--await-call successor "WatchDaemon")
-            (zettel-workspace-itest--stop-daemon successor t)))))))
+  (zettel-workspace-itest-link--with-still-clock
+    (zettel-workspace-itest--with-fake-daemon primary
+      (zettel-workspace-itest-link--with-link primary
+        (let* ((state-dir (zettel-workspace-itest-daemon-state-dir primary))
+               (minted-at-ms (- (zettel-workspace--now-unix-ms) 1400)))
+          ;; Act: minted 1400ms in the past, a 1500ms outage.
+          (zettel-workspace-itest-link--announce-bounce primary minted-at-ms)
+          ;; Assert: the window ends where the announcement put it.
+          (should (equal zettel-workspace-link--quiet-until-ms (+ minted-at-ms 1500)))
+          (zettel-workspace-itest--stop-daemon primary t)
+          (let ((successor (zettel-workspace-itest--start-daemon state-dir)))
+            (unwind-protect
+                (progn
+                  (zettel-workspace-itest-link--end-outage)
+                  (zettel-workspace-itest--await-call successor "WatchDaemon"))
+              (zettel-workspace-itest--stop-daemon successor t))))))))
 
 (ert-deftest zettel-workspace-itest-link-bounce-reconnect-does-not-poll-before-the-deadline ()
   "The reconnect loop waits UNTIL `minted_at_ms + expected_outage_ms'
 before polling at all.
-fanout §6: \"the reconnect loop waits until then before polling.\"  A
-1.5s outage announced NOW, with the successor already up, must not see a
-WatchDaemon call land before that instant — the timestamp at first
-acceptance is compared against the announced deadline, not sampled with a
-sleep."
+fanout §6: \"the reconnect loop waits until then before polling.\"  With the
+successor already up, a poll one millisecond before that instant dials
+nothing, and at the instant itself the loop reaches it."
   ;; Arrange.
-  (zettel-workspace-itest--with-fake-daemon primary
-    (zettel-workspace-itest-link--with-link primary
-      (let* ((state-dir (zettel-workspace-itest-daemon-state-dir primary))
-             (minted-at-ms (truncate (* 1000 (float-time))))
-             ;; 500ms, not 1500: the assertion's 50ms tolerance still has an
-             ;; order of magnitude of room, and a client that did not wait at
-             ;; all would accept ~450ms early -- nine times the tolerance.
-             (deadline-ms (+ minted-at-ms 500)))
-        ;; Act: an ordinary bounce; the successor is started immediately,
-        ;; racing the quiet window rather than waiting it out first.
-        (zettel-workspace-itest--push
-         primary "daemon"
-         `((shutdownAnnounced
-            . ((cause . ((selfMergeRollout . ())))
-               (expectedOutageMs . "500")
-               (mintedAtMs . ,(format "%d" minted-at-ms))))))
-        (zettel-workspace-itest--stop-daemon primary t)
-        (let ((successor (zettel-workspace-itest--start-daemon state-dir)))
-          (unwind-protect
-              (progn
-                (zettel-workspace-itest--await-subscriber successor "daemon")
-                ;; Assert: first acceptance is AT OR AFTER the announced
-                ;; deadline (a small tolerance absorbs poll granularity),
-                ;; never meaningfully before it.
-                (should (>= (+ (truncate (* 1000 (float-time))) 50) deadline-ms)))
-            (zettel-workspace-itest--stop-daemon successor t)))))))
+  (zettel-workspace-itest-link--with-still-clock
+    (zettel-workspace-itest--with-fake-daemon primary
+      (zettel-workspace-itest-link--with-link primary
+        (let ((state-dir (zettel-workspace-itest-daemon-state-dir primary)))
+          (zettel-workspace-itest-link--announce-bounce primary)
+          (zettel-workspace-itest--stop-daemon primary t)
+          (let ((successor (zettel-workspace-itest--start-daemon state-dir)))
+            (unwind-protect
+                (progn
+                  ;; Act: a poll in the outage's last millisecond.
+                  (setq zettel-workspace-itest-link--now-ms (1- zettel-workspace-link--quiet-until-ms))
+                  (zettel-workspace-itest-link--await-quiet-poll successor)
+                  ;; Assert.
+                  (should (null (zettel-workspace-itest--calls successor "WatchDaemon")))
+                  ;; Act: the outage ends.
+                  (zettel-workspace-itest-link--end-outage)
+                  ;; Assert.
+                  (zettel-workspace-itest--await-subscriber successor "daemon"))
+              (zettel-workspace-itest--stop-daemon successor t))))))))
 
 (ert-deftest zettel-workspace-itest-link-bounce-indicator-names-the-cause ()
   "The bounce indicator reads \"daemon restarting (<cause>)\", naming the
@@ -659,7 +674,7 @@ indicator at all, which is how a decode failure would show up here."
             ;; Act.
             ;; The window outlasts the wait below; see the helper.
             (zettel-workspace-itest-link--announce
-             daemon nil cause (* 2 1000 zettel-workspace-itest-default-timeout))
+             daemon nil cause)
             ;; Assert.
             (zettel-workspace-itest--wait-until
              (lambda () (and zettel-workspace-link-drain-segment
@@ -1302,26 +1317,28 @@ fanout §6 \"daemon restarting (<cause>)\"; the existing
 `zettel-workspace-itest-link-bounce-reconnects-once-the-addr-returns' asserts
 only `zettel-workspace-link-up-p' — a regression that left the segment drawn
 forever after a successful reconnect would still pass it."
-  (zettel-workspace-itest--with-fake-daemon primary
-    (zettel-workspace-itest-link--with-link primary
-      (let ((state-dir (zettel-workspace-itest-daemon-state-dir primary)))
-        (zettel-workspace-itest-link--announce primary nil)
-        (zettel-workspace-itest--wait-until
-         (lambda () zettel-workspace-link-drain-segment) nil
-         "the bounce indicator to be drawn")
-        (should zettel-workspace-link-drain-segment)
-        ;; Act: the bounce actually happens.
-        (zettel-workspace-itest--stop-daemon primary t)
-        (let ((successor (zettel-workspace-itest--start-daemon state-dir)))
-          (unwind-protect
-              (progn
-                (zettel-workspace-itest--await-subscriber successor "daemon")
-                (zettel-workspace-itest--wait-until
-                 #'zettel-workspace-link-up-p nil
-                 "the reconnected link to be ACCEPTED on the successor")
-                ;; Assert: the indicator is taken down.
-                (should (null zettel-workspace-link-drain-segment)))
-            (zettel-workspace-itest--stop-daemon successor t)))))))
+  (zettel-workspace-itest-link--with-still-clock
+    (zettel-workspace-itest--with-fake-daemon primary
+      (zettel-workspace-itest-link--with-link primary
+        (let ((state-dir (zettel-workspace-itest-daemon-state-dir primary)))
+          (zettel-workspace-itest-link--announce-bounce primary)
+          (zettel-workspace-itest--wait-until
+           (lambda () zettel-workspace-link-drain-segment) nil
+           "the bounce indicator to be drawn")
+          (should zettel-workspace-link-drain-segment)
+          ;; Act: the bounce actually happens.
+          (zettel-workspace-itest--stop-daemon primary t)
+          (let ((successor (zettel-workspace-itest--start-daemon state-dir)))
+            (unwind-protect
+                (progn
+                  (zettel-workspace-itest-link--end-outage)
+                  (zettel-workspace-itest--await-subscriber successor "daemon")
+                  (zettel-workspace-itest--wait-until
+                   #'zettel-workspace-link-up-p nil
+                   "the reconnected link to be ACCEPTED on the successor")
+                  ;; Assert: the indicator is taken down.
+                  (should (null zettel-workspace-link-drain-segment)))
+              (zettel-workspace-itest--stop-daemon successor t))))))))
 
 ;; audit-3 #11
 (ert-deftest zettel-workspace-itest-link-drain-scheduled-with-a-blank-operator-note-is-a-breach ()
@@ -1360,9 +1377,7 @@ reached only via the bounce indicator's own recompute."
     (zettel-workspace-itest-link--with-link daemon
       ;; Act.
       (zettel-workspace-itest-link--announce
-       daemon nil '((immediate . ((reason . ((operator . ()))))))
-       ;; The window outlasts the wait below; see the helper.
-       (* 2 1000 zettel-workspace-itest-default-timeout))
+       daemon nil '((immediate . ((reason . ((operator . ())))))))
       ;; Assert.
       (zettel-workspace-itest--await-log
        daemon "elisp.link.drain-operator-note-blank" "error")

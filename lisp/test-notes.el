@@ -9,9 +9,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                           (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defmacro zettel-workspace-test-notes--with-dir (&rest body)
   "Run BODY with `zettel-workspace--notes-dir' pointing at a fresh temp directory.

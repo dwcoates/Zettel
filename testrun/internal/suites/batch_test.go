@@ -74,6 +74,25 @@ func TestBatchFilesCutsAnAreaTooLargeIntoNearEqualNumberedBatches(t *testing.T) 
 	}
 }
 
+func TestBatchFilesNamesEachBatchOfOneFileByItsFile(t *testing.T) {
+	// Arrange
+	files := []string{"feed/b", "feed/a", "sidebar/c"}
+
+	// Act
+	got := BatchFiles(files, byDir, nil, PooledArea, roster.Batching{Max: 1, Min: 1})
+
+	// Assert: no name counts the files before it, so a file added leaves
+	// every other batch as it was.
+	if want := []string{"feed/a", "feed/b", "sidebar/c"}; !slices.Equal(names(got), want) {
+		t.Fatalf("batches = %v, want %v", names(got), want)
+	}
+	for _, b := range got {
+		if !slices.Equal(b.Files, []string{b.Name}) {
+			t.Errorf("%s holds %v, want its own file alone", b.Name, b.Files)
+		}
+	}
+}
+
 func TestBatchFilesPoolsAreasTooSmallForABatchOfTheirOwn(t *testing.T) {
 	// Arrange: two small areas and one large enough.
 	files := append(append(numbered("login", 1), numbered("held", sizes.Min-1)...), numbered("sidebar", sizes.Min)...)

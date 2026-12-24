@@ -2623,16 +2623,17 @@ using the logging ladder here would recurse."
   (when (file-exists-p path)
     (rename-file path (zettel-workspace--log-generation-path path 1))))
 
-(defun zettel-workspace--log-rotate-before-write (path bytes)
-  "Rotate PATH when appending BYTES would cross the configured size cap."
+(defun zettel-workspace--log-rotate-before-write (path bytes size)
+  "Rotate PATH, SIZE bytes long, when BYTES more would cross the size cap.
+A nil SIZE is a file that is not there.  Return non-nil when it rotated."
   (unless (> zettel-workspace-log-size-cap-bytes 0)
     (error "zettel: log size cap must be positive, got %S"
            zettel-workspace-log-size-cap-bytes))
-  (let* ((attrs (file-attributes path))
-         (size (if attrs (file-attribute-size attrs) 0)))
-    (when (and (> size 0)
-               (> (+ size bytes) zettel-workspace-log-size-cap-bytes))
-      (zettel-workspace--log-rotate-generations path))))
+  (when (and size
+             (> size 0)
+             (> (+ size bytes) zettel-workspace-log-size-cap-bytes))
+    (zettel-workspace--log-rotate-generations path)
+    t))
 
 (defun zettel-workspace--log-warnings-level-p (level)
   "Return non-nil when a record at LEVEL belongs in its log's warnings file.
@@ -2669,30 +2670,134 @@ Never logs: this runs inside the file sink (see
           (zettel-workspace--install-workspace-log-link canonical warnings))))
     warnings))
 
+;; A LOG FILE IS CHECKED WHEN IT IS TAKEN UP, NOT AT EVERY RECORD.  Resolving
+;; and proving a log's path cost up to five more file operations per record,
+;; nearly half of what the record cost (2026-12-23, SCRIPT-SUITES.md).  A file
+;; proven once is remembered by its inode, device and mode, and a record looks
+;; at its path once: while the path still holds that same regular file, below
+;; the cap, the record goes to it.
+;;
+;; WHATEVER CHANGES UNDERNEATH BRINGS THE FULL CHECK BACK, by what the one look
+;; finds and never by a length of time.  A file that was deleted (either
+;; retention sweep) is not there; one replaced, or rotated by another Emacs,
+;; or reached through a directory that was deleted or became a symlink, is
+;; another inode; a symlink or a directory in its place is no regular file; a
+;; file that got a deleted one's inode, or that others were let into, has
+;; another mode unless it is as private as ours, and is made private.  A
+;; workspace's canonical links are read at every record, because nothing about
+;; the target says that a link stopped naming it.
+(defvar zettel-workspace--log-files-taken-up (make-hash-table :test #'equal)
+  "The identity of each log file this Emacs proved, by path.
+An identity is what `zettel-workspace--log-file-identity' answers.")
+
+(defun zettel-workspace--log-file-identity (attrs)
+  "Return the (INODE DEVICE MODES) of the regular file ATTRS describe, or nil."
+  (when (and attrs (null (file-attribute-type attrs)))
+    (list (file-attribute-inode-number attrs) (file-attribute-device-number attrs)
+          (file-attribute-modes attrs))))
+
+(defun zettel-workspace--log-take-up-file (path)
+  "Remember the regular file at PATH as proven, or that PATH holds none.
+The file is made private first, whoever made it."
+  (if (zettel-workspace--log-file-identity (file-attributes path))
+      (progn
+        (zettel-workspace--secure-log-file-mode path)
+        (puthash path (zettel-workspace--log-file-identity (file-attributes path))
+                 zettel-workspace--log-files-taken-up))
+    (remhash path zettel-workspace--log-files-taken-up)))
+
+(defun zettel-workspace--log-forget-file (path)
+  "Forget the log at PATH and its warnings file, so each is proven again."
+  (remhash path zettel-workspace--log-files-taken-up)
+  (remhash (zettel-workspace--log-warnings-path path) zettel-workspace--log-files-taken-up))
+
+(defun zettel-workspace--log-taken-up-size (path)
+  "Return the size of the file at PATH when it is the one taken up, else nil."
+  (when-let* ((identity (gethash path zettel-workspace--log-files-taken-up)))
+    (let ((attrs (file-attributes path)))
+      (when (equal identity (zettel-workspace--log-file-identity attrs))
+        (file-attribute-size attrs)))))
+
+(defun zettel-workspace--workspace-log-target-linked (ws warnings)
+  "Return WS's open log target while its canonical links name it, else nil.
+WARNINGS says that the warnings file's link is needed too.  Nothing is opened
+or repaired here: that is `zettel-workspace--workspace-emacs-log-target'."
+  (let* ((identity (zettel-workspace--workspace-log-identity ws))
+         (entry (gethash (zettel-workspace--workspace-log-target-key identity)
+                         zettel-workspace--workspace-log-targets))
+         (target (plist-get entry :target))
+         (canonical (zettel-workspace--workspace-emacs-log-path (plist-get identity :project-dir))))
+    (and target
+         (equal (plist-get entry :project-dir) (plist-get identity :project-dir))
+         (equal (plist-get entry :workspace-dir-hash) (plist-get identity :workspace-dir-hash))
+         (or (zettel-workspace--log-workspace-detached-p ws)
+             (and (zettel-workspace--workspace-log-link-current-p canonical target)
+                  (or (not warnings)
+                      (zettel-workspace--workspace-log-link-current-p
+                       (zettel-workspace--log-warnings-path canonical)
+                       (zettel-workspace--log-warnings-path target)))))
+         target)))
+
+(defun zettel-workspace--log-path-taken-up (ws warnings)
+  "Return (PATH . SIZE) of the file WS's next record goes to, or nil.
+WS nil is the central sink; WARNINGS asks for the warnings file.  nil means the
+file must be proven first (`zettel-workspace--log-path-proven')."
+  (when-let* ((log-path (if ws
+                            (zettel-workspace--workspace-log-target-linked ws warnings)
+                          (expand-file-name zettel-workspace-log-file-name)))
+              (path (if warnings (zettel-workspace--log-warnings-path log-path) log-path))
+              (size (zettel-workspace--log-taken-up-size path)))
+    (cons path size)))
+
+(defun zettel-workspace--log-path-proven (ws warnings)
+  "Return the file WS's next record goes to, after every check on its path.
+WS nil is the central sink; WARNINGS asks for the warnings file.  A missing
+directory, target or link is made on the way."
+  (let ((log-path (if ws
+                      (zettel-workspace--workspace-emacs-log-target ws)
+                    (zettel-workspace--logfile-path))))
+    (if warnings
+        (zettel-workspace--log-warnings-target log-path ws)
+      log-path)))
+
+(defun zettel-workspace--log-append (path line &optional size)
+  "Append LINE to the log at PATH, rotating it first when LINE crosses the cap.
+SIZE is the size of the file already taken up, when the caller has just looked;
+without it PATH is looked at here and its file taken up after the append.  The
+size is known before every append, so a record is never split across
+generations.
+
+A file this creates is private from its first byte.  No lock file is made:
+an append is one write at the end of the file, two Emacsen share the central
+log, and a lock would have one of them ask its user about the other."
+  (let* ((bytes (encode-coding-string line 'utf-8 t))
+         (standing (or size
+                       (when-let* ((attrs (file-attributes path)))
+                         (file-attribute-size attrs))))
+         (new (or (zettel-workspace--log-rotate-before-write path (length bytes) standing)
+                  (null standing)))
+         (create-lockfiles nil)
+         (coding-system-for-write 'no-conversion))
+    (with-file-modes #o600
+      (write-region bytes nil path t 'silent))
+    (when new
+      (zettel-workspace--secure-log-file-mode path))
+    (when (or new (null size))
+      (zettel-workspace--log-take-up-file path))))
+
 (defun zettel-workspace--do-log-to-file (text level &optional ws)
   "Append TEXT, a record at LEVEL, as a line to its logfile.
 Does nothing unless `zettel-workspace-log-to-file' is non-nil.  A warn or error
 record goes ONLY to the log's warnings file
 \(`zettel-workspace--log-warnings-level-p'), every other only to the log.
 Sink failures, including rotation failures, emit the emergency diagnostic and
-signal an error; persistence must never silently degrade.
-The size check runs before every append so a record is never split across
-generations."
+signal an error; persistence must never silently degrade."
   (when zettel-workspace-log-to-file
-    (let* ((log-path (if ws
-                         (zettel-workspace--workspace-emacs-log-target ws)
-                       (zettel-workspace--logfile-path)))
-           (path (if (zettel-workspace--log-warnings-level-p level)
-                     (zettel-workspace--log-warnings-target log-path ws)
-                   log-path)))
+    (let* ((warnings (zettel-workspace--log-warnings-level-p level))
+           (taken-up (zettel-workspace--log-path-taken-up ws warnings))
+           (path (or (car taken-up) (zettel-workspace--log-path-proven ws warnings))))
       (condition-case err
-          (let* ((line (concat text "\n"))
-                 (bytes (string-bytes (encode-coding-string line 'utf-8 t))))
-            (zettel-workspace--log-rotate-before-write path bytes)
-            (let ((new-file (not (file-exists-p path))))
-              (write-region line nil path t 'silent)
-              (when new-file
-                (zettel-workspace--secure-log-file-mode path))))
+          (zettel-workspace--log-append path (concat text "\n") (cdr taken-up))
         (error
          ;; Sink failure cannot enter its own failed sink.  This emergency
          ;; message is therefore the sole permitted alternate output channel.

@@ -62,7 +62,9 @@ func Derive(d Deps, s roster.Suite, u suites.Units, whole bool) (SuiteUnits, err
 	case roster.Vitest:
 		su.Units, su.Infra, err = deriveVitest(k, u, env)
 	case roster.ERT:
-		su.Units, su.Infra, err = deriveERT(k, u)
+		su.Units, su.Infra, su.Start, err = deriveERT(k, u)
+	case roster.ElispCompile:
+		su.Units, err = deriveElispCompile(k, u)
 	default:
 		return SuiteUnits{}, fmt.Errorf("reuse: %s is a kind of suite this runner cannot cut into units", s.Name)
 	}
@@ -81,6 +83,11 @@ func Derive(d Deps, s roster.Suite, u suites.Units, whole bool) (SuiteUnits, err
 			}
 			if err := unit.Set.Refuse(d.Ignored); err != nil {
 				return SuiteUnits{}, fmt.Errorf("reuse: %s's unit %s: %w", s.Name, unit.Name, err)
+			}
+		}
+		if su.Start != nil {
+			if err := su.Start.Refuse(d.Ignored); err != nil {
+				return SuiteUnits{}, fmt.Errorf("reuse: %s's shared start: %w", s.Name, err)
 			}
 		}
 	}
@@ -148,10 +155,12 @@ type unitBuilder struct {
 	order []string
 	units map[string]*Unit
 	infra []string
+	// batchOf is the batch that runs each file.
+	batchOf map[string]string
 }
 
 func newUnitBuilder(s roster.Suite) *unitBuilder {
-	return &unitBuilder{suite: s, units: map[string]*Unit{}}
+	return &unitBuilder{suite: s, units: map[string]*Unit{}, batchOf: map[string]string{}}
 }
 
 // own gives spec id to the unit named name.
@@ -164,6 +173,48 @@ func (b *unitBuilder) own(name, id string) *Unit {
 	}
 	u.Specs = append(u.Specs, id)
 	return u
+}
+
+// batch gives split sp to the batch named name, whose members are its files. A
+// file has one key and one record whichever batch runs it, so one that two
+// batches run is refused.
+func (b *unitBuilder) batch(name string, sp suites.Split) error {
+	if _, dup := b.units[name]; dup {
+		return fmt.Errorf("reuse: %s cuts two splits into the batch %s", b.suite.Name, name)
+	}
+	for _, f := range sp.Items {
+		if other, dup := b.batchOf[f]; dup {
+			return fmt.Errorf("reuse: %s runs %s in two batches, %s and %s", b.suite.Name, f, other, name)
+		}
+		b.batchOf[f] = name
+	}
+	b.own(name, sp.Group).Members = append([]string(nil), sp.Items...)
+	return nil
+}
+
+// keyMembers keys each member of a batch on its own: what every member reads
+// (common), what the roster declares it reads, what reads adds, and how it
+// runs. The batch's set is them all.
+func (b *unitBuilder) keyMembers(k unitKeyer, unit *Unit, common *confine.InputSet, reads func(own *confine.InputSet, member string) error) error {
+	set := confine.NewInputSet()
+	set.AddAll(common)
+	unit.MemberSets, unit.MemberDescs = map[string]*confine.InputSet{}, map[string]string{}
+	for _, m := range unit.Members {
+		own, err := memberBase(k.d, k.s, m, common)
+		if err != nil {
+			return err
+		}
+		if err := reads(own, m); err != nil {
+			return err
+		}
+		unit.MemberSets[m] = own
+		if unit.MemberDescs[m], err = k.member(own, m); err != nil {
+			return err
+		}
+		set.AddAll(own)
+	}
+	unit.Set = set
+	return nil
 }
 
 // list is the units, in first-seen order.
@@ -222,10 +273,10 @@ type placeGo func(set *confine.InputSet, repo string, pkgs []GoPackage) error
 // what it declares the unit named name does.
 func declaredSet(d Deps, s roster.Suite, name string) (*confine.InputSet, error) {
 	set := confine.NewInputSet()
-	if err := addDeclared(d, set, s.Reuse); err != nil {
+	if err := addDeclared(d, set, s.Kind, s.Reuse); err != nil {
 		return nil, fmt.Errorf("reuse: %s: %w", s.Name, err)
 	}
-	if err := addInputs(d, set, s.Reuse.Units[name]); err != nil {
+	if err := addInputs(d, set, s.Kind, s.Reuse.Units[name]); err != nil {
 		return nil, fmt.Errorf("reuse: %s's unit %s: %w", s.Name, name, err)
 	}
 	return set, nil
@@ -524,7 +575,7 @@ func addProgramGraphs(d Deps, set *confine.InputSet, s roster.Suite, names []str
 func memberBase(d Deps, s roster.Suite, member string, common *confine.InputSet) (*confine.InputSet, error) {
 	own := confine.NewInputSet()
 	own.AddAll(common)
-	if err := addInputs(d, own, s.Reuse.Units[member]); err != nil {
+	if err := addInputs(d, own, s.Kind, s.Reuse.Units[member]); err != nil {
 		return nil, fmt.Errorf("reuse: %s's file %s: %w", s.Name, member, err)
 	}
 	return own, nil
@@ -532,10 +583,10 @@ func memberBase(d Deps, s roster.Suite, member string, common *confine.InputSet)
 
 // member keys one member of a batch (unit), by its file: never by its batch's
 // name or its batch-mates, so moving a file between batches, or resizing the
-// suite's batches, leaves its key as it was. The batch's own invocation names
-// no item (suites.Invocation).
-func (k unitKeyer) member(set *confine.InputSet, file, planned string) (string, error) {
-	return k.unit(set, "file:"+file, []string{planned})
+// suite's batches, leaves its key as it was. The file's invocation is its own
+// (suites.FileInvocation).
+func (k unitKeyer) member(set *confine.InputSet, file string) (string, error) {
+	return k.unit(set, "file:"+file, []string{suites.FileInvocation(file)})
 }
 
 // addVitestGraph adds to set the import closure of roots, the directory of
@@ -649,24 +700,16 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 		return nil, nil, err
 	}
 	b := newUnitBuilder(s)
-	configOf, planned := map[string]string{}, map[string]string{}
-	seenFile := map[string]string{}
+	configOf := map[string]string{}
 	for _, sp := range u.Splits {
 		batch, config, err := suites.VitestBatchOfGroup(s, sp.Group)
 		if err != nil {
 			return nil, nil, err
 		}
-		if _, dup := configOf[batch]; dup {
-			return nil, nil, fmt.Errorf("reuse: %s cuts two splits into the batch %s", s.Name, batch)
+		if err := b.batch(batch, sp); err != nil {
+			return nil, nil, err
 		}
-		for _, f := range sp.Items {
-			if other, dup := seenFile[f]; dup {
-				return nil, nil, fmt.Errorf("reuse: %s runs %s in two batches, %s and %s", s.Name, f, other, batch)
-			}
-			seenFile[f] = batch
-		}
-		b.own(batch, sp.Group).Members = append([]string(nil), sp.Items...)
-		configOf[batch], planned[batch] = config, sp.Planned
+		configOf[batch] = config
 	}
 	var checks []string
 	for _, a := range u.Atomic {
@@ -744,32 +787,21 @@ func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, [
 				}
 			}
 		}
-		common := confine.NewInputSet()
-		common.AddAll(set)
-		unit.MemberSets, unit.MemberDescs = map[string]*confine.InputSet{}, map[string]string{}
-		for _, m := range unit.Members {
-			own, err := memberBase(d, s, m, common)
-			if err != nil {
-				return nil, nil, err
+		if err := b.keyMembers(k, unit, set, func(own *confine.InputSet, m string) error {
+			file := path.Join(pkgRel, m)
+			if _, err := addVitestGraph(graph, own, []string{file}, s.Name, name, []string{m}); err != nil {
+				return err
 			}
-			if _, err := addVitestGraph(graph, own, []string{path.Join(pkgRel, m)}, s.Name, name, []string{m}); err != nil {
-				return nil, nil, err
+			snapshot := snapshotOf(file)
+			held, err := graph.isFile(snapshot)
+			if err != nil || !held {
+				return err
 			}
-			if held, err := graph.isFile(snapshotOf(path.Join(pkgRel, m))); err != nil {
-				return nil, nil, err
-			} else if held {
-				if err := own.AddFile(snapshotOf(path.Join(pkgRel, m))); err != nil {
-					return nil, nil, err
-				}
-			}
-			unit.MemberSets[m] = own
-			if unit.MemberDescs[m], err = k.member(own, m, planned[name]); err != nil {
-				return nil, nil, err
-			}
-			set.AddAll(own)
+			return own.AddFile(snapshot)
+		}); err != nil {
+			return nil, nil, err
 		}
-		unit.Set = set
-		all.AddAll(set)
+		all.AddAll(unit.Set)
 	}
 	for _, check := range checks {
 		if b.units[check].Never != "" {
@@ -865,35 +897,35 @@ func packageListings(repo, pkgRel string, env *confine.InputSet) ([]string, erro
 // frontend contract, so while every file was keyed on it any change to a
 // message reran them all, and 8 of 115 start a daemon (2026-12-23).
 
-func deriveERT(k unitKeyer, u suites.Units) ([]Unit, []string, error) {
+func deriveERT(k unitKeyer, u suites.Units) ([]Unit, []string, *confine.InputSet, error) {
 	d, s := k.d, k.s
 	lispRel, _, err := RepoPath(d, s.Path)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	driver, _, err := RepoPath(d, "testrun/ert")
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	b := newUnitBuilder(s)
-	planned := map[string]string{}
 	for _, sp := range u.Splits {
 		batch, ok := strings.CutPrefix(sp.Group, s.Name+"/")
 		if !ok || batch == "" {
-			return nil, nil, fmt.Errorf("reuse: %q is no batch group of %s", sp.Group, s.Name)
+			return nil, nil, nil, fmt.Errorf("reuse: %q is no batch group of %s", sp.Group, s.Name)
 		}
-		b.own(batch, sp.Group).Members = append([]string(nil), sp.Items...)
-		planned[batch] = sp.Planned
+		if err := b.batch(batch, sp); err != nil {
+			return nil, nil, nil, err
+		}
 	}
 	for _, a := range u.Atomic {
 		if a.ID != s.Name+":fakedaemon" {
-			return nil, nil, fmt.Errorf("reuse: %s's unit %s is no file's or the fake daemon's build", s.Name, a.ID)
+			return nil, nil, nil, fmt.Errorf("reuse: %s's unit %s is no file's or the fake daemon's build", s.Name, a.ID)
 		}
 		b.infra = append(b.infra, a.ID)
 	}
 	loaded, err := ERTModuleSources(d.Repo, lispRel)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	// place adds the files, the generated Go files they read as text, and the
 	// fake daemon where they start it.
@@ -921,50 +953,37 @@ func deriveERT(k unitKeyer, u suites.Units) ([]Unit, []string, error) {
 		}
 		return nil
 	}
-	every := confine.NewInputSet()
-	if err := place(every, loaded); err != nil {
-		return nil, nil, err
+	// START IS WHAT EVERY FILE READS: the image a run's batches start from
+	// (suites.Prepared) reads nothing else.
+	start, err := declaredSet(d, s, "")
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if err := start.AddFlatDir(driver); err != nil {
+		return nil, nil, nil, err
+	}
+	if err := place(start, loaded); err != nil {
+		return nil, nil, nil, err
 	}
 	for _, name := range b.order {
 		unit := b.units[name]
 		if unit.Never != "" {
 			continue
 		}
-		set, err := declaredSet(d, s, name)
+		// What the roster declares the batch itself reads, every member reads.
+		common, err := memberBase(d, s, name, start)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
-		if err := set.AddFlatDir(driver); err != nil {
-			return nil, nil, err
-		}
-		// Emacs starts in the suite's directory and reads it as its
-		// default directory.
-		if err := set.AddDir(lispRel); err != nil {
-			return nil, nil, err
-		}
-		set.AddAll(every)
-		common := confine.NewInputSet()
-		common.AddAll(set)
-		unit.MemberSets, unit.MemberDescs = map[string]*confine.InputSet{}, map[string]string{}
-		for _, m := range unit.Members {
-			own, err := memberBase(d, s, m, common)
-			if err != nil {
-				return nil, nil, err
-			}
+		if err := b.keyMembers(k, unit, common, func(own *confine.InputSet, m string) error {
 			loads, err := ERTFileLoads(d.Repo, lispRel, m, loaded)
 			if err != nil {
-				return nil, nil, err
+				return err
 			}
-			if err := place(own, loads); err != nil {
-				return nil, nil, err
-			}
-			unit.MemberSets[m] = own
-			if unit.MemberDescs[m], err = k.member(own, m, planned[name]); err != nil {
-				return nil, nil, err
-			}
-			set.AddAll(own)
+			return place(own, loads)
+		}); err != nil {
+			return nil, nil, nil, err
 		}
-		unit.Set = set
 	}
-	return b.list(), b.infra, nil
+	return b.list(), b.infra, start, nil
 }

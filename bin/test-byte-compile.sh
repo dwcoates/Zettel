@@ -149,6 +149,83 @@ test_a_test_file_is_not_compiled() {
   fi
 }
 
+# run_gate_args MODULE ARG...: run_gate with arguments.
+run_gate_args() {
+  local module="$1"
+  shift
+  mkdir -p "$module/tmp"
+  RC=0
+  OUT="$(TMPDIR="$module/tmp" "$module/bin/byte-compile.sh" "$@" 2>&1)" || RC=$?
+}
+
+test_list_names_the_sources_and_compiles_none() {
+  local module
+  module="$(fixture "warns.el=$WARNS" "clean.el=$CLEAN" "test-warns.el=$WARNS")"
+  mkdir "$module/emacs"; printf '%s\n' "$CLEAN" >"$module/emacs/init.el"
+  run_gate_args "$module" --list
+  if [ "$RC" -eq 0 ] && [ "$OUT" = $'lisp/clean.el\nlisp/warns.el\nemacs/init.el' ]; then
+    pass "--list names every source, no test file, and compiles none"
+  else
+    fail "--list names every source, no test file, and compiles none" "rc=$RC" "$OUT"
+  fi
+}
+
+test_only_compiles_the_named_sources_and_ends_each_with_its_item_line() {
+  local module
+  module="$(fixture "clean.el=$CLEAN" "warns.el=$WARNS" "other.el=$WARNS")"
+  run_gate_args "$module" --only lisp/clean.el,lisp/warns.el
+  if [ "$RC" -eq 1 ] && [ "$(grep -cE '^TESTRUN-ITEM lisp/(clean|warns)\.el [0-9]+\.[0-9]{6}$' <<<"$OUT")" -eq 2 ] \
+    && [ "$(grep '^FAIL: ' <<<"$OUT")" = "FAIL: lisp/warns.el" ] && ! grep -qF other.el <<<"$OUT"; then
+    pass "--only compiles the named sources alone, times each, and names the one that warned"
+  else
+    fail "--only compiles the named sources alone, times each, and names the one that warned" "rc=$RC" "$OUT"
+  fi
+}
+
+test_what_is_no_source_is_refused() {
+  local module arg refused=1 seen=""
+  module="$(fixture "clean.el=$CLEAN" "test-clean.el=$CLEAN")"
+  mkdir "$module/lisp/deep"; printf '%s\n' "$CLEAN" >"$module/lisp/deep/clean.el"
+  for arg in lisp/gone.el lisp/test-clean.el lisp/deep/clean.el bin/compile-prelude.el lisp/clean.el,lisp/gone.el; do
+    run_gate_args "$module" --only "$arg"
+    seen+="$arg: rc=$RC $OUT"$'\n'
+    if [ "$RC" -ne 2 ] || ! grep -qF 'is no source it compiles' <<<"$OUT" || grep -qF TESTRUN-ITEM <<<"$OUT"; then refused=0; fi
+  done
+  if [ "$refused" -eq 1 ]; then
+    pass "--only refuses a name that is no source, and compiles nothing beside it"
+  else
+    fail "--only refuses a name that is no source, and compiles nothing beside it" "$seen"
+  fi
+}
+
+test_arguments_it_does_not_know_are_refused() {
+  local module arg refused=1 seen=""
+  module="$(fixture "clean.el=$CLEAN")"
+  for arg in --all --only; do
+    run_gate_args "$module" "$arg"
+    seen+="$arg: rc=$RC $OUT"$'\n'
+    if [ "$RC" -ne 2 ] || grep -qF 'compile with no warning' <<<"$OUT"; then refused=0; fi
+  done
+  if [ "$refused" -eq 1 ]; then
+    pass "an unknown argument, and --only with no source, exit 2"
+  else
+    fail "an unknown argument, and --only with no source, exit 2" "$seen"
+  fi
+}
+
+test_a_source_never_takes_the_place_of_a_library_of_emacs() {
+  local module
+  # map.el is a library of Emacs's own, which lisp/ here holds a broken one of.
+  module="$(fixture "map.el=(error \"the wrong map\")" "clean.el=$CLEAN
+(require 'map)")"
+  run_gate_args "$module" --only lisp/clean.el
+  if [ "$RC" -eq 0 ]; then
+    pass "a source sharing a library's name is not loaded in its place"
+  else
+    fail "a source sharing a library's name is not loaded in its place" "rc=$RC" "$OUT"
+  fi
+}
+
 test_no_elc_is_left_in_lisp_or_the_temporary_directory() {
   local module left
   module="$(fixture "clean.el=$CLEAN" "warns.el=$WARNS")"

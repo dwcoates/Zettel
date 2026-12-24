@@ -261,7 +261,7 @@ func (p *pruning) locateERT(f *testrunv1.TestSelectionErtFile) (string, func() s
 		return err.Error(), nil, nil
 	}
 	lispDir := roster.Resolve(p.l.Repo, s.Path)
-	_, files, err := suites.ERTFiles(lispDir, s)
+	files, err := suites.ERTFiles(lispDir, s)
 	if err != nil {
 		return "", nil, fmt.Errorf("list the ERT roster for %s: %w", what, err)
 	}
@@ -296,7 +296,7 @@ func (p *pruning) locateHarness(h *testrunv1.TestSelectionHarness) (string, func
 		return "", nil, nil
 	}
 	group := h.GetNamed().GetNames()[0]
-	if s.Kind != roster.SplitScript {
+	if !s.ListsItems() {
 		return fmt.Sprintf("%s: it no longer lists groups, so it has no group %s", what, group), nil, nil
 	}
 	groups, err := p.list.HarnessGroups(p.l, s)

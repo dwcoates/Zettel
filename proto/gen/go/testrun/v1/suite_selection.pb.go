@@ -47,6 +47,9 @@ const (
 	SuiteSelectionKind_SUITE_SELECTION_KIND_VITEST SuiteSelectionKind = 3
 	// A shell harness.
 	SuiteSelectionKind_SUITE_SELECTION_KIND_SCRIPT SuiteSelectionKind = 4
+	// The byte-compiler over the elisp sources: a script whose failure lines
+	// name the sources, each of which it compiles alone.
+	SuiteSelectionKind_SUITE_SELECTION_KIND_ELISP_COMPILE SuiteSelectionKind = 5
 )
 
 // Enum value maps for SuiteSelectionKind.
@@ -57,13 +60,15 @@ var (
 		2: "SUITE_SELECTION_KIND_ERT",
 		3: "SUITE_SELECTION_KIND_VITEST",
 		4: "SUITE_SELECTION_KIND_SCRIPT",
+		5: "SUITE_SELECTION_KIND_ELISP_COMPILE",
 	}
 	SuiteSelectionKind_value = map[string]int32{
-		"SUITE_SELECTION_KIND_UNSPECIFIED": 0,
-		"SUITE_SELECTION_KIND_GO":          1,
-		"SUITE_SELECTION_KIND_ERT":         2,
-		"SUITE_SELECTION_KIND_VITEST":      3,
-		"SUITE_SELECTION_KIND_SCRIPT":      4,
+		"SUITE_SELECTION_KIND_UNSPECIFIED":   0,
+		"SUITE_SELECTION_KIND_GO":            1,
+		"SUITE_SELECTION_KIND_ERT":           2,
+		"SUITE_SELECTION_KIND_VITEST":        3,
+		"SUITE_SELECTION_KIND_SCRIPT":        4,
+		"SUITE_SELECTION_KIND_ELISP_COMPILE": 5,
 	}
 )
 
@@ -457,13 +462,14 @@ const file_testrun_v1_suite_selection_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x122\n" +
 	"\x04kind\x18\x03 \x01(\x0e2\x1e.testrun.v1.SuiteSelectionKindR\x04kind\x12\x14\n" +
-	"\x05rules\x18\x04 \x01(\bR\x05rules*\xb7\x01\n" +
+	"\x05rules\x18\x04 \x01(\bR\x05rules*\xdf\x01\n" +
 	"\x12SuiteSelectionKind\x12$\n" +
 	" SUITE_SELECTION_KIND_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17SUITE_SELECTION_KIND_GO\x10\x01\x12\x1c\n" +
 	"\x18SUITE_SELECTION_KIND_ERT\x10\x02\x12\x1f\n" +
 	"\x1bSUITE_SELECTION_KIND_VITEST\x10\x03\x12\x1f\n" +
-	"\x1bSUITE_SELECTION_KIND_SCRIPT\x10\x04B#Z!zettel/proto/testrun/v1;testrunv1b\x06proto3"
+	"\x1bSUITE_SELECTION_KIND_SCRIPT\x10\x04\x12&\n" +
+	"\"SUITE_SELECTION_KIND_ELISP_COMPILE\x10\x05B#Z!zettel/proto/testrun/v1;testrunv1b\x06proto3"
 
 var (
 	file_testrun_v1_suite_selection_proto_rawDescOnce sync.Once

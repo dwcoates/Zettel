@@ -3,7 +3,7 @@
 ;;; Code:
 
 (require 'ert)
-(load (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 (load (expand-file-name "../emacs/zettel-packages.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 
 (defmacro zettel-test-packages--with-files (files &rest body)

@@ -9,9 +9,7 @@
 (require 'ert)
 (require 'cl-lib)
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defmacro zettel-perspectives-test--with (names current &rest body)
   "Run BODY with perspectives NAMES, standing on CURRENT.

@@ -161,6 +161,42 @@ func TestParseERTGivesEachTestTheFileWhoseItemLineFollowsIt(t *testing.T) {
 	}
 }
 
+func TestParseCompiledFailsOnlyTheSourcesItNames(t *testing.T) {
+	tests := []struct {
+		name    string
+		lines   []string
+		want    []Test
+		wantErr string
+	}{
+		{name: "one source warns", lines: []string{
+			"TESTRUN-ITEM lisp/a.el 0.200000",
+			"=== lisp/b.el", "b.el:3:1: Warning: FAIL: lisp/a.el is only quoted here", "FAIL: lisp/b.el",
+			"TESTRUN-ITEM lisp/b.el 0.300000",
+		}, want: []Test{
+			{Suite: "bc", Name: "lisp/a.el", File: "lisp/a.el", Outcome: Pass, Seconds: 0.2},
+			{Suite: "bc", Name: "lisp/b.el", File: "lisp/b.el", Outcome: Fail, Seconds: 0.3},
+		}},
+		{name: "a source with no report", lines: []string{"TESTRUN-ITEM lisp/a.el 0.200000"}, wantErr: "no timing reported for [lisp/b.el]"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got, err := ParseCompiled("bc", []byte(strings.Join(tt.lines, "\n")), []string{"lisp/a.el", "lisp/b.el"})
+
+			// Assert
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q in it", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("ParseCompiled = %+v, %v; want %+v", got, err, tt.want)
+			}
+		})
+	}
+}
+
 func TestParseERTGivesEachTestTheStartTheDriverWrote(t *testing.T) {
 	// Arrange: the driver writes six decimals.
 	out := []byte(strings.Join([]string{

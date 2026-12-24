@@ -301,12 +301,20 @@ its merge lands), ONE rule decides what Emacs selects:
 ## Verification
 
 Tests run through the daemon, naming only the tests the change added or changed (`zettel test run`); the `zettel-tests` skill says how, and the full suite is the merge queue's gate. A bare `emacs -batch`
-load of `test-helpers.el` refuses to start. Byte-compile from
-the repository root:
+load of `test-helpers.el` refuses to start. Byte-compile the sources you
+changed, named from the repository root:
 
 ```bash
-bin/byte-compile.sh
+zettel test run -harness bin/byte-compile.sh=lisp/core.el,lisp/link.el
 ```
+
+The merge gate compiles a source again only when it, a source it requires, or
+what every compile goes through (the prelude, the script, the tools) changed.
+It finds the sources by reading `require` forms, and compiles in a sandbox
+where nothing else of the checkout is there. So a `require` names its feature
+literally (`(require 'log-site)`), and code that runs at compile time reads no
+other file. A named run like the one above has no sandbox: what breaks this
+passes there and fails at the gate.
 
 Every changed source has its matching `test-<source>.el` suite. Tests are
 table-driven where cases share a contract, use Arrange/Act/Assert structure,
@@ -356,3 +364,7 @@ and its commit (or the open item). Test-performance lessons also go into the
 - What a garbage collection costs hardly depends on how much garbage there is, up to 64MB of it (23ms with 5MB, 28ms with 64MB, over a 104MB heap, 2026-12-24), so what is felt is how many there are: 3,434 and 222s of standing still on 2026-12-21 from 10:00 to 20:00, one for each 6MB. `collect.el` holds one limit of 64MB and collects early in a pause; no other file sets `gc-cons-threshold` for longer than a `let`.
 - Every workspace switch spends 80-180ms of elisp before the webview swap starts; ~118ms of it in the slowest case is covered by no record (first-switch investigation). Add records, then cut it.
 - Tests: an ERT integration file that takes 3.4s alone took 28s inside a loaded full run; bound waits by what is observed under realistic concurrency. The itest fixture's process-global host selection slot is scoped per scenario (efff6f77c).
+- Tests: a suite `require`s `test-helpers.el` and never `load`s it. Loading it loads every module, 0.70s of CPU at the median, and 109 files each did so: 83s of a full run's 162s (2026-12-23). A process loads all its files before it runs any test, so a file's top level never redefines what the harness or a module defined: it would hold for every other file's tests.
+- Tests: stubbing a built-in function costs a native trampoline compile, 0.24s to 0.34s, the first time any Emacs of the build does it, and 0.002s after. The ERT driver keeps them in `$ZETTEL_HOME/test-eln-cache` (`testrun/ert/driver.el`); it used to throw them away with every process.
+- A log record is one look at the log's path and one append (`core.el`, "A LOG FILE IS CHECKED WHEN IT IS TAKEN UP"): 44 µs in the central log, 60 µs in a workspace's. It was 120 and 155 µs while each record proved its path again and `write-region` made and removed a lock file (2026-12-23). Bind `create-lockfiles` to nil around any frequent `write-region` that appends to a file of Zettel's own: the lock was half of the append.
+- Tests: in a run of three or more chunks, a chunk starts from an Emacs image that already holds every module (`testrun/ert/image.el`), so a module's top level ran in another process. `test-helpers.el`, "The preloaded image", gives the chunk its own paths, its timers' due times and its advice on primitives; a top level that starts a process or reads the clock must be put back there too. The dump fails on a path it cannot move.

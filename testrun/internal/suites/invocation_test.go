@@ -58,11 +58,51 @@ func TestPlannedSpellsAUnitAndEverythingItWaitsFor(t *testing.T) {
 	if !reflect.DeepEqual(got.Invocations["m:a"], want) {
 		t.Fatalf("invocation = %+v\nwant %+v", got.Invocations["m:a"], want)
 	}
-	if got.Splits[0].Planned != "m:a" || u.Splits[0].Planned != "" {
-		t.Errorf("planned = %q, and the plan's own %q; want the group told to the answer alone", got.Splits[0].Planned, u.Splits[0].Planned)
-	}
 	if all := got.Invocations.All(); !slices.Equal(all, []string{"m:a", "m:build", "m:check", "m:other"}) {
 		t.Errorf("All = %v", all)
+	}
+}
+
+func TestPlannedSpellsASharedStartBesideThePlainOne(t *testing.T) {
+	// Arrange: a split whose chunks may start from an image, made one way or
+	// another.
+	planned := func(dump string) Units {
+		return Units{Splits: []Split{{
+			Group: "m:a", Items: []string{"a"},
+			Chunk: func(id string, _ []string) run.Spec { return plannedSpec(id, []string{"plain"}) },
+			Prepared: &Prepared{
+				Unit:  plannedSpec("m:image", []string{dump}),
+				Chunk: func(id string, _ []string) run.Spec { return plannedSpec(id, []string{"from-image"}) },
+			},
+		}}}
+	}
+	files := roster.Suite{Name: "m", Kind: roster.ERT}
+	specs := func(u Units) []string {
+		t.Helper()
+		got, err := Planned(plannedLayout, files, u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if all := got.Invocations.All(); !slices.Equal(all, []string{FileInvocation("a")}) {
+			t.Fatalf("All = %v, want the plan's one file alone", all)
+		}
+		return got.Invocations[FileInvocation("a")].Specs
+	}
+
+	// Act
+	one, other := specs(planned("dump")), specs(planned("dump-anew"))
+
+	// Assert
+	want := []string{
+		`argv=["dump"] dir="<repo>/m" env=[] reads=[]`,
+		`argv=["from-image"] dir="<repo>/m" env=[] reads=[]`,
+		`argv=["plain"] dir="<repo>/m" env=[] reads=[]`,
+	}
+	if !slices.Equal(one, want) {
+		t.Errorf("specs = %q\nwant %q", one, want)
+	}
+	if slices.Equal(one, other) {
+		t.Error("an image made another way leaves its split's invocation as it was")
 	}
 }
 
@@ -78,13 +118,14 @@ func TestPlannedHoldsWhatThePlanFoundToRunInEachUnit(t *testing.T) {
 	tests := []struct {
 		name       string
 		suite      roster.Suite
+		unit       string
 		a, b       Units
 		wantTheOne bool
 	}{
-		{name: "a test found that was missed before is another unit", suite: plannedSuite, a: split("TestA"), b: split("TestA", "TestB")},
-		{name: "the order they were found in is not", suite: plannedSuite, a: split("TestA", "TestB"), b: split("TestB", "TestA"), wantTheOne: true},
-		{name: "the least number of units it is placed in is not", suite: plannedSuite, a: split("TestA", "TestB"), b: placedInFour, wantTheOne: true},
-		{name: "a batch's other files are not a file's", suite: files, a: split("a.test.ts"), b: split("a.test.ts", "b.test.ts"), wantTheOne: true},
+		{name: "a test found that was missed before is another unit", suite: plannedSuite, unit: "m:a", a: split("TestA"), b: split("TestA", "TestB")},
+		{name: "the order they were found in is not", suite: plannedSuite, unit: "m:a", a: split("TestA", "TestB"), b: split("TestB", "TestA"), wantTheOne: true},
+		{name: "the least number of units it is placed in is not", suite: plannedSuite, unit: "m:a", a: split("TestA", "TestB"), b: placedInFour, wantTheOne: true},
+		{name: "a batch's other files are not a file's", suite: files, unit: FileInvocation("a.test.ts"), a: split("a.test.ts"), b: split("a.test.ts", "b.test.ts"), wantTheOne: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -96,10 +137,51 @@ func TestPlannedHoldsWhatThePlanFoundToRunInEachUnit(t *testing.T) {
 			if errA != nil || errB != nil {
 				t.Fatal(errA, errB)
 			}
-			if got := reflect.DeepEqual(a.Invocations, b.Invocations); got != tt.wantTheOne {
+			if got := reflect.DeepEqual(a.Invocations[tt.unit], b.Invocations[tt.unit]); got != tt.wantTheOne || len(a.Invocations[tt.unit].Specs) == 0 {
 				t.Fatalf("the same = %v, want %v: %+v and %+v", got, tt.wantTheOne, a.Invocations, b.Invocations)
 			}
 		})
+	}
+}
+
+func TestPlannedSpellsWhatABatchedSuitesUnitsWaitFor(t *testing.T) {
+	// Arrange: two files of one batch wait for a shared build, one of them for
+	// a daemon's too, and a report waits for the batch.
+	files := roster.Suite{Name: "m", Kind: roster.Vitest}
+	u := Units{
+		Atomic: []run.Spec{
+			plannedSpec("m:build", []string{"build"}),
+			plannedSpec("m:daemon", []string{"daemon"}),
+			plannedSpec("m:coverage", []string{"report"}, "m/pooled"),
+		},
+		Splits: []Split{{
+			Group: "m/pooled", Items: []string{"a", "b"},
+			Deps: []string{"m:build", "m:daemon"}, ItemDeps: map[string][]string{"b": {"m:daemon"}},
+			Chunk: func(id string, items []string) run.Spec {
+				return plannedSpec(id, append([]string{"run"}, items...))
+			},
+		}},
+	}
+
+	// Act
+	got, err := Planned(plannedLayout, files, u)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := func(argv string) string { return "argv=[" + argv + `] dir="<repo>/m" env=[] reads=[]` }
+	for id, want := range map[string][]string{
+		FileInvocation("a"): {line(`"build"`), line(`"run" "a"`)},
+		FileInvocation("b"): {line(`"build"`), line(`"daemon"`), line(`"run" "b"`)},
+		"m:coverage":        {line(`"build"`), line(`"daemon"`), line(`"report"`), line(`"run" "a"`), line(`"run" "b"`)},
+	} {
+		if specs := got.Invocations[id].Specs; !slices.Equal(specs, want) {
+			t.Errorf("%s is spelled %q\nwant %q", id, specs, want)
+		}
+	}
+	if _, held := got.Invocations["m/pooled"]; held {
+		t.Error("the batch itself is spelled, though its files are the units")
 	}
 }
 

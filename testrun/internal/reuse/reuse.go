@@ -135,6 +135,17 @@ func SuiteInputs(d Deps, s roster.Suite) (*confine.InputSet, error) {
 	}
 	set := confine.NewInputSet()
 	switch s.Kind {
+	case roster.ElispCompile:
+		for _, p := range []string{s.Path, elispCompilePrelude} {
+			if err := placeRosterPath(d, set, p, false); err != nil {
+				return nil, err
+			}
+		}
+		for _, dir := range elispSourceDirs {
+			if err := addSuiteTree(d, set, dir); err != nil {
+				return nil, err
+			}
+		}
 	case roster.Script, roster.SplitScript:
 		// A script suite reads its script, the scripts it names
 		// (addScriptGraph) and what its Reuse declares.
@@ -151,7 +162,7 @@ func SuiteInputs(d Deps, s roster.Suite) (*confine.InputSet, error) {
 				Inputs:    []string{s.NpmDeps + "/package-lock.json"},
 				Generated: []string{s.NpmDeps + "/node_modules/"},
 			}
-			if err := addDeclared(d, set, deps); err != nil {
+			if err := addDeclared(d, set, s.Kind, deps); err != nil {
 				return nil, fmt.Errorf("reuse: %s's npm deps: %w", s.Name, err)
 			}
 		}
@@ -222,14 +233,14 @@ func SuiteInputs(d Deps, s roster.Suite) (*confine.InputSet, error) {
 	if err := addPrograms(d, set, s); err != nil {
 		return nil, err
 	}
-	if err := addDeclared(d, set, s.Reuse); err != nil {
+	if err := addDeclared(d, set, s.Kind, s.Reuse); err != nil {
 		return nil, fmt.Errorf("reuse: %s: %w", s.Name, err)
 	}
 	if err := addDeclaredImports(d, set, s.Reuse.Imports); err != nil {
 		return nil, fmt.Errorf("reuse: %s's imports: %w", s.Name, err)
 	}
 	for _, unit := range sortedKeys(s.Reuse.Units) {
-		if err := addInputs(d, set, s.Reuse.Units[unit]); err != nil {
+		if err := addInputs(d, set, s.Kind, s.Reuse.Units[unit]); err != nil {
 			return nil, fmt.Errorf("reuse: %s's unit %s: %w", s.Name, unit, err)
 		}
 	}
@@ -294,10 +305,10 @@ func RepoPath(d Deps, p string) (string, bool, error) {
 	return c, tree, nil
 }
 
-// addDeclared places what r declares every unit reads: its Inputs, hashed,
-// and its Generated subtrees, readable.
-func addDeclared(d Deps, set *confine.InputSet, r *roster.Reuse) error {
-	if err := addInputs(d, set, r.Inputs); err != nil {
+// addDeclared places what r declares every unit of a suite of kind reads: its
+// Inputs, hashed, and its Generated subtrees, readable.
+func addDeclared(d Deps, set *confine.InputSet, kind roster.Kind, r *roster.Reuse) error {
+	if err := addInputs(d, set, kind, r.Inputs); err != nil {
 		return err
 	}
 	for _, p := range r.Generated {
@@ -315,12 +326,14 @@ func addDeclared(d Deps, set *confine.InputSet, r *roster.Reuse) error {
 	return nil
 }
 
-// addInputs places declared input paths. A module resolver (esbuild, node)
-// lists a file's directory to find it, so a declared file's directory
-// listing is read too, and hashed.
-func addInputs(d Deps, set *confine.InputSet, paths []string) error {
+// addInputs places the input paths a suite of kind declares. A module resolver
+// (esbuild, node) lists a file's directory to find it, so a declared file's
+// directory listing is read too, and hashed. Emacs opens a file by its name:
+// an ERT suite that lists a directory declares it, so a file added beside a
+// declared one reruns nothing, and a listing nobody declared is refused.
+func addInputs(d Deps, set *confine.InputSet, kind roster.Kind, paths []string) error {
 	for _, p := range paths {
-		if err := placeRosterPath(d, set, p, true); err != nil {
+		if err := placeRosterPath(d, set, p, kind != roster.ERT); err != nil {
 			return err
 		}
 	}

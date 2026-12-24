@@ -74,11 +74,12 @@ func TestAnswerStatesTheWholeRoster(t *testing.T) {
 		t.Fatalf("roster = %v with rules %v, want %v with rules %v", names, rules, roster.Names(), roster.RuleSuites())
 	}
 	for name, want := range map[string]testrunv1.SuiteSelectionKind{
-		"daemon":     testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_GO,
-		"e2e":        testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_GO,
-		"ert":        testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_ERT,
-		"webapp":     testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_VITEST,
-		"shellcheck": testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SCRIPT,
+		"daemon":       testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_GO,
+		"e2e":          testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_GO,
+		"ert":          testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_ERT,
+		"webapp":       testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_VITEST,
+		"shellcheck":   testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SCRIPT,
+		"byte-compile": testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_ELISP_COMPILE,
 	} {
 		if kinds[name] != want {
 			t.Errorf("suite %s is stated as %v, want %v", name, kinds[name], want)

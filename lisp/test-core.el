@@ -11,9 +11,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 ;;;; ---- Tests: Workspace ID / root resolution ----
 
@@ -1296,7 +1294,7 @@ directory."
          (logpath (expand-file-name ".zettel.log" tmpdir))
          (zettel-workspace-log-to-file t))
     (unwind-protect
-        (cl-letf (((symbol-function 'zettel-workspace--logfile-path) (lambda () logpath)))
+        (let ((zettel-workspace-log-file-name logpath))
           (zettel-workspace--do-log-to-file "first line" "info")
           (zettel-workspace--do-log-to-file "second line" "info")
           (should (= (logand (file-modes logpath) #o777) #o600))
@@ -1314,7 +1312,7 @@ directory."
          (logpath (expand-file-name ".zettel.log" tmpdir))
          (zettel-workspace-log-to-file nil))
     (unwind-protect
-        (cl-letf (((symbol-function 'zettel-workspace--logfile-path) (lambda () logpath)))
+        (let ((zettel-workspace-log-file-name logpath))
           (zettel-workspace--do-log-to-file "should not appear" "info")
           (should-not (file-exists-p logpath)))
       (delete-directory tmpdir t))))
@@ -1326,7 +1324,7 @@ directory."
          (zettel-workspace-log-to-file t)
          (zettel-debug t))
     (unwind-protect
-        (cl-letf (((symbol-function 'zettel-workspace--logfile-path) (lambda () logpath))
+        (cl-letf ((zettel-workspace-log-file-name logpath)
                   ((symbol-function 'message) (lambda (&rest _args) nil)))
           (zettel-workspace--log nil "hello {value}" :value "world")
           (let ((contents (with-temp-buffer
@@ -1388,10 +1386,13 @@ directory."
 
 (ert-deftest zettel-workspace-test-do-log-to-file-signals-write-error ()
   "A sink failure is loud because persistence cannot silently degrade."
-  (let ((zettel-workspace-log-to-file t))
-    (cl-letf (((symbol-function 'zettel-workspace--logfile-path)
-               (lambda () "/nonexistent/dir/impossible.log")))
-      (should-error (zettel-workspace--do-log-to-file "test" "info")))))
+  (zettel-workspace-test--with-temp-dir dir "test-log-unwritable-"
+    ;; A directory stands where the log should be, so the append itself fails.
+    (let ((zettel-workspace-log-to-file t)
+          (zettel-workspace-log-file-name (expand-file-name "taken" dir)))
+      (make-directory zettel-workspace-log-file-name)
+      (cl-letf (((symbol-function 'message) #'ignore))
+        (should-error (zettel-workspace--do-log-to-file "test" "info"))))))
 
 ;;;; ---- Tests: JSONL workspace logging contract ----
 
@@ -3089,6 +3090,264 @@ The master kill-switch overrides the always-on file-write decoupling."
       ;; Assert
       (should (equal (zettel-workspace-test--read-file path) "oversize\n"))
       (should-not (file-exists-p (concat path ".1"))))))
+
+;;;; ---- Tests: a log file is proven once, and again when it changes ----
+
+(defmacro zettel-workspace-test--with-proofs-counted (count &rest body)
+  "Run BODY with COUNT the number of times a log's path was proven in full."
+  (declare (indent 1))
+  `(let ((,count 0)
+         (proven (symbol-function 'zettel-workspace--log-path-proven)))
+     (cl-letf (((symbol-function 'zettel-workspace--log-path-proven)
+                (lambda (&rest args) (cl-incf ,count) (apply proven args))))
+       ,@body)))
+
+(defun zettel-workspace-test--log-mode (path)
+  "Return PATH's permission bits."
+  (logand (file-modes path) #o777))
+
+(ert-deftest zettel-workspace-test-log-second-record-proves-nothing-again ()
+  "The records after the first go to the file it proved, each file its own."
+  ;; Arrange
+  (zettel-workspace-test--with-temp-logfile path
+    (zettel-workspace-test--with-proofs-counted proofs
+      ;; Act
+      (dolist (record '(("a" "info") ("b" "debug") ("c" "warn") ("d" "error") ("e" "info")))
+        (apply #'zettel-workspace--do-log-to-file record))
+      ;; Assert: once for the log and once for its warnings file.
+      (should (= proofs 2))
+      (should (equal (zettel-workspace-test--read-file path) "a\nb\ne\n"))
+      (should (equal (zettel-workspace-test--read-file (zettel-workspace--log-warnings-path path)) "c\nd\n")))))
+
+(ert-deftest zettel-workspace-test-log-file-changed-underneath-is-proven-again ()
+  "A path that no longer holds the file taken up is proven before the append."
+  (pcase-dolist
+      (`(,label ,change ,expected)
+       `(("deleted, as a retention sweep does" ,#'delete-file "after\n")
+         ("replaced by another file"
+          ,(lambda (path) (write-region "new\n" nil (concat path ".tmp") nil 'silent)
+             (rename-file (concat path ".tmp") path t))
+          "new\nafter\n")
+         ("rotated by another Emacs"
+          ,(lambda (path) (rename-file path (concat path ".1")) (write-region "theirs\n" nil path nil 'silent))
+          "theirs\nafter\n")))
+    (ert-info (label)
+      ;; Arrange
+      (zettel-workspace-test--with-temp-logfile path
+        (zettel-workspace--do-log-to-file "before" "info")
+        (funcall change path)
+        (zettel-workspace-test--with-proofs-counted proofs
+          ;; Act
+          (zettel-workspace--do-log-to-file "after" "info")
+          ;; Assert
+          (should (= proofs 1))
+          (should (equal (zettel-workspace-test--read-file path) expected))
+          ;; And the file found there is the one taken up.
+          (zettel-workspace--do-log-to-file "last" "info")
+          (should (= proofs 1)))))))
+
+(ert-deftest zettel-workspace-test-log-deleted-file-comes-back-private ()
+  "A log created again after a deletion is private, whatever the umask."
+  ;; Arrange
+  (zettel-workspace-test--with-temp-logfile path
+    (zettel-workspace--do-log-to-file "before" "info")
+    (delete-file path)
+    ;; Act
+    (with-file-modes #o644 (zettel-workspace--do-log-to-file "after" "info"))
+    ;; Assert
+    (should (= (zettel-workspace-test--log-mode path) #o600))))
+
+(ert-deftest zettel-workspace-test-log-file-others-may-read-is-made-private ()
+  "A log whose mode was loosened, or that another program put in its place, is
+proven again by the next record and private after it."
+  (dolist (change (list (lambda (path) (set-file-modes path #o644))
+                        (lambda (path)
+                          (delete-file path)
+                          (with-file-modes #o644 (write-region "theirs\n" nil path nil 'silent)))))
+    ;; Arrange
+    (zettel-workspace-test--with-temp-logfile path
+      (zettel-workspace--do-log-to-file "before" "info")
+      (funcall change path)
+      (zettel-workspace-test--with-proofs-counted proofs
+        ;; Act
+        (zettel-workspace--do-log-to-file "after" "info")
+        (zettel-workspace--do-log-to-file "last" "info")
+        ;; Assert
+        (should (= proofs 1))
+        (should (= (zettel-workspace-test--log-mode path) #o600))
+        (should (string-suffix-p "after\nlast\n" (zettel-workspace-test--read-file path)))))))
+
+(ert-deftest zettel-workspace-test-log-append-creates-a-file-private-from-the-start ()
+  "The file is private while it is written, before its mode is checked."
+  ;; Arrange
+  (zettel-workspace-test--with-temp-logfile path
+    (delete-file path)
+    (let (at-check)
+      (cl-letf (((symbol-function 'zettel-workspace--secure-log-file-mode)
+                 (lambda (p) (unless at-check (setq at-check (zettel-workspace-test--log-mode p))))))
+        ;; Act
+        (with-file-modes #o644 (zettel-workspace--log-append path "x\n"))
+        ;; Assert
+        (should (= at-check #o600))))))
+
+(ert-deftest zettel-workspace-test-log-append-makes-no-lock-and-restores-the-umask ()
+  "An append makes no lock file, and leaves the default modes as they were."
+  ;; Arrange
+  (zettel-workspace-test--with-temp-logfile path
+    (delete-file path)
+    (let ((create-lockfiles t) (locking 'unset) (modes (default-file-modes)))
+      ;; The check of a new file runs under the settings the append ran under.
+      (cl-letf (((symbol-function 'zettel-workspace--secure-log-file-mode)
+                 (lambda (_path) (setq locking create-lockfiles))))
+        ;; Act
+        (zettel-workspace--log-append path "x\n"))
+      ;; Assert
+      (should-not locking)
+      (should (= (default-file-modes) modes)))))
+
+(ert-deftest zettel-workspace-test-log-append-writes-utf-8 ()
+  "A record's text is written as UTF-8, counted against the cap in bytes."
+  ;; Arrange
+  (zettel-workspace-test--with-temp-logfile path
+    (let ((zettel-workspace-log-size-cap-bytes 6))
+      ;; Act: three characters are five bytes, so the next record must rotate.
+      (zettel-workspace--do-log-to-file "é—" "info")
+      (zettel-workspace--do-log-to-file "b" "info")
+      ;; Assert
+      (should (equal (zettel-workspace-test--read-file (concat path ".1")) "é—\n"))
+      (should (equal (zettel-workspace-test--read-file path) "b\n")))))
+
+(ert-deftest zettel-workspace-test-log-taken-up-file-still-rotates-at-the-cap ()
+  "The file taken up rotates before the record that crosses the cap, as others'
+appends count too."
+  ;; Arrange
+  (zettel-workspace-test--with-temp-logfile path
+    (let ((zettel-workspace-log-size-cap-bytes 12))
+      (zettel-workspace--do-log-to-file "one" "info")
+      (write-region "theirs\n" nil path t 'silent)
+      ;; Act
+      (zettel-workspace--do-log-to-file "two" "info")
+      ;; Assert
+      (should (equal (zettel-workspace-test--read-file (concat path ".1")) "one\ntheirs\n"))
+      (should (equal (zettel-workspace-test--read-file path) "two\n"))
+      (should (= (zettel-workspace-test--log-mode path) #o600)))))
+
+(ert-deftest zettel-workspace-test-log-directory-that-became-a-symlink-is-refused ()
+  "The state `logs/' directory is proven again when it changes after a record."
+  ;; Arrange
+  (zettel-workspace-test--with-temp-dir state "test-log-state-"
+    (let* ((process-environment (cons (concat zettel-home-state-env "=" state) process-environment))
+           (logs (expand-file-name "logs" state))
+           (elsewhere (expand-file-name "elsewhere" state))
+           (zettel-workspace-log-to-file t)
+           (zettel-workspace-log-file-name (expand-file-name "emacs.central.log" logs)))
+      (zettel-workspace--do-log-to-file "before" "info")
+      (delete-directory logs t)
+      (make-directory elsewhere)
+      (write-region "" nil (expand-file-name "emacs.central.log" elsewhere) nil 'silent)
+      (make-symbolic-link elsewhere logs)
+      ;; Act / Assert
+      (should-error (zettel-workspace--do-log-to-file "after" "info"))
+      (should (equal (zettel-workspace-test--read-file (expand-file-name "emacs.central.log" elsewhere)) "")))))
+
+(ert-deftest zettel-workspace-test-log-symlink-in-place-of-the-file-is-never-taken-up ()
+  "A path that is a symlink or a directory is no file taken up."
+  ;; Arrange
+  (zettel-workspace-test--with-temp-dir dir "test-log-kind-"
+    (let ((real (expand-file-name "real" dir)) (link (expand-file-name "link" dir)))
+      (write-region "x" nil real nil 'silent)
+      (make-symbolic-link real link)
+      ;; Act / Assert
+      (zettel-workspace--log-take-up-file real)
+      (should (= (zettel-workspace--log-taken-up-size real) 1))
+      (dolist (path (list link dir (expand-file-name "absent" dir)))
+        (puthash path '(1 1 "-rw-------") zettel-workspace--log-files-taken-up)
+        (zettel-workspace--log-take-up-file path)
+        (should-not (gethash path zettel-workspace--log-files-taken-up))
+        (should-not (zettel-workspace--log-taken-up-size path)))
+      (zettel-workspace--log-forget-file real)
+      (should-not (zettel-workspace--log-taken-up-size real)))))
+
+(defmacro zettel-workspace-test--with-logged-workspace (project ws &rest body)
+  "Run BODY with WS registered at a fresh PROJECT, its log and warnings open."
+  (declare (indent 2))
+  `(zettel-workspace-test--with-clean-state
+     (zettel-workspace-test--with-temp-dir ,project "test-log-workspace-"
+       (let ((,ws "ws")
+             (zettel-workspace-log-to-file t)
+             (zettel-workspace--pending-sink-opened nil)
+             (zettel-workspace--workspace-log-targets (make-hash-table :test #'equal)))
+         (cl-letf (((symbol-function 'run-with-idle-timer) #'ignore))
+           (let ((zettel-workspace-log-to-file nil))
+             (zettel-workspace--ws-put ,ws :project-dir ,project))
+           (zettel-workspace--do-log-to-file "first" "info" ,ws)
+           (zettel-workspace--do-log-to-file "first" "warn" ,ws)
+           ,@body)))))
+
+(ert-deftest zettel-workspace-test-log-workspace-records-prove-their-target-once ()
+  "A workspace's later records go to its open target while its links stand."
+  ;; Arrange
+  (zettel-workspace-test--with-logged-workspace project ws
+    (zettel-workspace-test--with-proofs-counted proofs
+      ;; Act
+      (zettel-workspace--do-log-to-file "second" "info" ws)
+      (zettel-workspace--do-log-to-file "second" "error" ws)
+      ;; Assert
+      (should (= proofs 0))
+      (let ((canonical (zettel-workspace--workspace-emacs-log-path project)))
+        (should (equal (zettel-workspace-test--read-file canonical) "first\nsecond\n"))
+        (should (equal (zettel-workspace-test--read-file (zettel-workspace--log-warnings-path canonical))
+                       "first\nsecond\n"))))))
+
+(ert-deftest zettel-workspace-test-log-workspace-link-is-put-back-by-the-next-record ()
+  "A canonical link that is missing or names another file is repaired at the
+next record of its file."
+  (dolist (level '("info" "error"))
+    (dolist (change (list #'delete-file (lambda (link) (make-symbolic-link "/elsewhere.log" link t))))
+      (ert-info ((format "%s %S" level change))
+        ;; Arrange
+        (zettel-workspace-test--with-logged-workspace project ws
+          (let* ((canonical (zettel-workspace--workspace-emacs-log-path project))
+                 (link (if (equal level "error") (zettel-workspace--log-warnings-path canonical) canonical)))
+            (funcall change link)
+            ;; Act
+            (zettel-workspace--do-log-to-file "second" level ws)
+            ;; Assert
+            (should (equal (zettel-workspace-test--read-file link) "first\nsecond\n"))))))))
+
+(ert-deftest zettel-workspace-test-log-workspace-target-deleted-is-opened-again ()
+  "A target a retention sweep deleted is minted again by the next record."
+  ;; Arrange
+  (zettel-workspace-test--with-logged-workspace project ws
+    (let ((canonical (zettel-workspace--workspace-emacs-log-path project)))
+      (delete-file (file-symlink-p canonical))
+      ;; Act
+      (zettel-workspace--do-log-to-file "second" "info" ws)
+      ;; Assert
+      (should (equal (zettel-workspace-test--read-file canonical) "second\n"))
+      (should (= (zettel-workspace-test--log-mode (file-symlink-p canonical)) #o600)))))
+
+(ert-deftest zettel-workspace-test-log-workspace-forgotten-forgets-its-files ()
+  "Forgetting a workspace's target forgets that its files were proven."
+  ;; Arrange
+  (zettel-workspace-test--with-logged-workspace project ws
+    (let ((target (file-symlink-p (zettel-workspace--workspace-emacs-log-path project))))
+      (should (zettel-workspace--log-taken-up-size target))
+      ;; Act
+      (zettel-workspace--ws-forget-emacs-log-target ws "probe")
+      ;; Assert
+      (should-not (zettel-workspace--log-taken-up-size target))
+      (should-not (zettel-workspace--log-taken-up-size (zettel-workspace--log-warnings-path target))))))
+
+(ert-deftest zettel-workspace-test-log-workspace-tree-gone-signals ()
+  "A record for a workspace whose directory went is refused, never sent on."
+  ;; Arrange
+  (zettel-workspace-test--with-logged-workspace project ws
+    (delete-directory project t)
+    ;; Act / Assert
+    (unwind-protect
+        (should-error (zettel-workspace--do-log-to-file "second" "info" ws))
+      (make-directory project))))
 
 ;;;; ---- Tests: buffer-owner accessor ----
 
@@ -5381,7 +5640,7 @@ name -- but it never claims the unregistered workspace as its sink."
          (logpath (expand-file-name ".zettel.log" tmpdir))
          (zettel-workspace-log-to-file t))
     (unwind-protect
-        (cl-letf (((symbol-function 'zettel-workspace--logfile-path) (lambda () logpath))
+        (cl-letf ((zettel-workspace-log-file-name logpath)
                   ((symbol-function 'zettel-workspace--emit-message) #'ignore))
           ;; Act
           (zettel-workspace--user-message nil "prompt refused — queued for a merge" nil

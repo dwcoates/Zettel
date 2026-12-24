@@ -19,9 +19,7 @@
 (require 'ert)
 (require 'cl-lib)
 
-(load (expand-file-name "test-integration-helpers.el"
-                        (file-name-directory (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-integration-helpers (expand-file-name "test-integration-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 ;; Production names this suite depends on (verbs.el, §9; host.el, §7).
 (declare-function zettel-workspace-verb-kill "verbs")

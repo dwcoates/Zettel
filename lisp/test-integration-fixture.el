@@ -23,9 +23,7 @@
 (require 'cl-lib)
 (require 'json)
 
-(load (expand-file-name "test-integration-helpers.el"
-                        (file-name-directory (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-integration-helpers (expand-file-name "test-integration-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (declare-function zettel-workspace-connect-open "connect")
 (declare-function zettel-workspace-connect-close "connect")

@@ -139,6 +139,7 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 	var atomicSpecs []run.Spec
 	var splits []suites.Split
 	for _, u := range all {
+		u = suites.UsePrepared(u)
 		atomicSpecs = append(atomicSpecs, u.Atomic...)
 		splits = append(splits, u.Splits...)
 	}

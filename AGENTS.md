@@ -253,8 +253,8 @@ skill's.
   (`daemon/integration`), and `webapp` and
   `shim` run their default vitest config and their
   `vitest.integration.config.ts` (formerly only `npm run test:integration`;
-  the shim's builds the bundle and lock helper its files spawn first, as its
-  `pretest:integration` always did).
+  the shim's builds what its files spawn first, with its
+  `build:integration`).
   The store's and the sidecar's `integration` packages are untagged and were
   always in their suites; the webapp layer runs in `e2e`. `test:webkit` is the one suite outside the roster.
 - The repository's own harnesses are suites too: `install-harness`
@@ -347,7 +347,8 @@ unit".
 
 - **The unit** is what the runner records one pass for: a Go package (unit
   or integration; a tagged pass's is `<package>[<tags>]`), a vitest test file,
-  an ERT test file, a suite-wide check (the e2e suite's `vet` and
+  an ERT test file, an elisp source `bin/byte-compile.sh` compiles, a
+  suite-wide check (the e2e suite's `vet` and
   `vet[<tag>]`, a GoModule suite's `VetTags` vets, `typecheck`), or a whole
   script or e2e suite. Vitest and ERT files run in BATCHES, one
   process per batch (`suites.BatchFiles`), but a batch is only how its files
@@ -363,6 +364,9 @@ unit".
   Module builds, module vets, the ERT fake daemon's build and an integration
   bundle are infra: each runs only while a unit that needs it runs, under the
   suite's envelope (every unit's inputs together), and is never recorded.
+  The ERT image (`testrun/ert/image.el`), which batches may start from, is infra
+  too, under a profile of its own: what every ERT file reads before its own
+  (`<suite>.start`).
 - **A GoModule suite's packages are vetted by their own units.** A pass's one
   vet (`<suite>:vet`, `testrun vet-module`, `testrun/internal/govet`) writes
   each package's verdict, and the package's check unit (`<group>:vet`,
@@ -386,7 +390,9 @@ unit".
   integration build compiles the bundle it spawns from (the roster's
   `IntegrationEntries`), since its own imports never reach that code; an ERT file, the helpers and the modules `lisp/loader.el`
   loads, what the file loads, and the generated Go files it reads as text
-  (`ertloads.go`); a script suite's script.
+  (`ertloads.go`); an elisp source's compile, that source, the compiler's
+  prelude and script, every source it requires or loads, and the directory
+  settings over it (`elispcompile.go`); a script suite's script.
   Every unit adds what its suite's `Reuse` declares (`Inputs` for every unit,
   `Units["<unit>"]` for one). Its toolchain (each tool
   the suites run, by resolved path and version) and environment complete it. No checkout
@@ -442,7 +448,9 @@ unit".
   test can behave differently on, and keys their values (`HOME`, `PATH`,
   `USER`, `LOGNAME`, `SHELL`, and the `GO*` and `CGO_*` build settings), sets
   `confine`'s `canonicalEnv` (`GOENV=off`, so the go env file never changes a build
-  unseen) over them, and drops everything else, the module-fetch settings
+  unseen) over them, tells the unit its own directory in `PWD`, which is keyed
+  nowhere since it names the checkout, keeps the run's own places (its temp
+  root, its logs), and drops everything else, the module-fetch settings
   (`GOPRIVATE`, `GOPROXY`, ...) and the locale and zone included
   (`testrun/internal/confine/confine.go`). Before it, every gate whose records
   a workspace made reran every unit on `@env GOPRIVATE` (2026-11-20). A unit
@@ -1155,9 +1163,7 @@ number).
 | bound | site | old | new | basis |
 |---|---|---|---|---|
 | `zettel-workspace-itest-default-timeout` | shared default for every unadorned `wait-until`/`await-*` call | 15s | 14s | slowest healthy wait observed anywhere in the suite run was the link suite's own handover/reconnect scenarios (~4.7s); 3x ≈ 14s |
-| boot-timeout logged/surfaced (3 sites, `test-integration-daemon.el`) | `zettel-workspace-itest--wait-until` after `zettel-workspace-daemon-boot-timeout-seconds` fires | 5s | 4s | those scenarios' own boot-timeout fixtures run 1.0–2.0s; observed wait tops out at ~1.4s; 3x ≈ 4.2s |
-| restart's own ensure build/start-ran (4 sites, `test-integration-daemon.el`) | file-flag checks after a restart's cold-start ensure | 5s | 3s | the flag file is touched synchronously once `zettel-workspace-daemon-ensure` proceeds; no observed case needs more than a fraction of a second |
-| restart-abandonment message (`test-integration-daemon.el`) | echo-area message after a refused stop | 5s | 3s | same shape as the build/start-ran checks above |
+| restart-abandonment message (`test-integration-daemon.el`) | echo-area message after a refused stop | 5s | 3s | the message is written as soon as the refusal is answered; no observed case needs more than a fraction of a second |
 | indicator-names-the-cause loop (`test-integration-link.el`) | per-case wait inside a `dolist` whose whole multi-case test runs in ~0.2s | 2s | 1s | still >3x any single case's real share of that 0.2s |
 | fake-daemon exit on teardown (`test-integration-helpers.el`) | `zettel-workspace-itest--stop-daemon`, runs after EVERY scenario in every suite | 5s | 5s (unchanged) | genuinely needs longer: this reclaims a REAL OS process via its own graceful-shutdown path after every single test, and a slow CI machine is exactly the case a bound exists to tolerate — a spurious failure here still falls through to `delete-process` |
 | fake daemon's own HTTP graceful-shutdown grace (`lisp/testsupport/fakedaemon/main.go`) | `context.WithTimeout` around `httpServer.Shutdown` | 2s | 2s (never reached) | the exit path now aborts every standing stream first (`abortAllStreams`), so `Shutdown` returns on its own rather than waiting this out; the bound survives as the backstop it was always meant to be |

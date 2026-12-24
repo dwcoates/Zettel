@@ -6,9 +6,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defvar zettel-workspace-test-bc--infos nil "Every info record, newest first.")
 (defvar zettel-workspace-test-bc--errors nil "Every error record, newest first.")

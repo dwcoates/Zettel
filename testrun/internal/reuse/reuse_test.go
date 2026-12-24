@@ -576,6 +576,56 @@ func TestConfineWrapsEachSpecInItsUnitsProfile(t *testing.T) {
 	}
 }
 
+func TestConfineRunsASharedStartUnderAProfileOfItsOwn(t *testing.T) {
+	// Arrange
+	su, u := infraUnits()
+	start := u.Splits[0].Chunk("s:image", nil)
+	for i := range u.Splits {
+		u.Splits[i].Prepared = &suites.Prepared{Unit: start, Chunk: u.Splits[i].Chunk}
+	}
+	v := SuiteVerdict{SuiteUnits: su, Confined: true, EnvelopeProfile: "/p/s.sb", StartProfile: "/p/start.sb", Units: []UnitVerdict{
+		{Unit: su.Units[0], Keyed: true, Profile: "/p/a.sb", Key: Key{Digest: "aaaa"}},
+		{Unit: su.Units[1]},
+	}}
+
+	// Act
+	got := Confine("/bin/testrun", "/repo", v, u)
+
+	// Assert
+	p := got.Splits[0].Prepared
+	want := func(profile string) []string {
+		return []string{"/bin/testrun", "confine", "--profile", profile, "--keep", "GOMAXPROCS", "--", "go", "test"}
+	}
+	if !slices.Equal(p.Unit.Argv, want("/p/start.sb")) || p.Unit.InputsDigest != "" {
+		t.Errorf("the shared start runs %v with digest %q, want its own profile and none", p.Unit.Argv, p.Unit.InputsDigest)
+	}
+	if c := p.Chunk("s/a#00", nil); !slices.Equal(c.Argv, want("/p/a.sb")) || c.InputsDigest != "aaaa" {
+		t.Errorf("a chunk from it runs %v with digest %q, want its split's own", c.Argv, c.InputsDigest)
+	}
+	if got.Splits[1].Prepared != nil {
+		t.Error("a never-reused split, which runs unconfined, kept the confined start")
+	}
+}
+
+func TestConfineRefusesASharedStartWithNoProfile(t *testing.T) {
+	// Arrange
+	su, u := infraUnits()
+	u.Splits[0].Prepared = &suites.Prepared{Unit: u.Splits[0].Chunk("s:image", nil), Chunk: u.Splits[0].Chunk}
+	v := SuiteVerdict{SuiteUnits: su, Confined: true, EnvelopeProfile: "/p/s.sb", Units: []UnitVerdict{
+		{Unit: su.Units[0], Keyed: true, Profile: "/p/a.sb"},
+		{Unit: su.Units[1]},
+	}}
+
+	// Act
+	defer func() {
+		// Assert
+		if got := fmt.Sprint(recover()); !strings.Contains(got, "s:image has no profile") {
+			t.Fatalf("panic = %s, want one naming the start", got)
+		}
+	}()
+	Confine("/bin/testrun", "/repo", v, u)
+}
+
 func TestConfineStampsOnlyAConfinedKeyedUnitsSpecsWithItsDigest(t *testing.T) {
 	// Arrange
 	su, u := infraUnits()

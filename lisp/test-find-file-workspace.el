@@ -15,9 +15,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                           (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 ;; Declared special so this file byte-compiles standalone: every one of these
 ;; is defined by a production module `test-helpers.el' loads at RUN time, which
