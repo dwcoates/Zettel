@@ -3823,6 +3823,83 @@ func TestAWorkspaceThatFinishesAfterItWasHandedOver(t *testing.T) {
 	}
 }
 
+// TestATakeBackThatIsNotMadeEndsTheHoldNobodyWasHanded: a hold no carry names
+// is this daemon's to end whatever became of the claim, and a handed-off one is
+// its carry's reader's.
+func TestATakeBackThatIsNotMadeEndsTheHoldNobodyWasHanded(t *testing.T) {
+	tests := []struct {
+		name      string
+		handedOff bool
+		claimErr  error
+		wantHeld  bool
+	}{
+		{name: "the claim is lost with the hold kept here"},
+		{name: "the claim is lost with the hold handed off", handedOff: true, wantHeld: true},
+		{name: "the claim fails with the hold kept here", claimErr: errFake},
+		{name: "the claim fails with the hold handed off", claimErr: errFake, handedOff: true, wantHeld: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, func(d *Deps) {
+				if tt.claimErr != nil {
+					d.DB = claimFailingDB{DB: d.DB, err: tt.claimErr}
+				}
+			})
+			ws, _ := h.workspace(t)
+			if err := h.db.ClaimServing(context.Background(), ws, "daemon-successor"); err != nil {
+				t.Fatalf("ClaimServing: %v", err)
+			}
+			hold, err := h.db.AcquireLease(context.Background(), ws, wsm.HolderRestart, wsm.PolicyHold)
+			if err != nil {
+				t.Fatalf("AcquireLease: %v", err)
+			}
+			if tt.handedOff {
+				h.db.HandOffLease(hold.ID)
+			}
+
+			// Act
+			reclaimed, err := h.c.reclaim(context.Background(), ws, hold.ID, false, false, nil, dlog.Context{})
+
+			// Assert
+			if reclaimed || !errors.Is(err, tt.claimErr) {
+				t.Fatalf("reclaim = (%v, %v), want (false, %v)", reclaimed, err, tt.claimErr)
+			}
+			if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held != tt.wantHeld {
+				t.Fatalf("Lease = (held %v, %v), want held %v", held, err, tt.wantHeld)
+			}
+		})
+	}
+}
+
+// TestATransferOfAWorkspaceTheSuccessorAlreadyOwnedLeavesNothingBehind: its
+// adoption was over before the carry was written, so nobody would drain the
+// hold or retire the carry.
+func TestATransferOfAWorkspaceTheSuccessorAlreadyOwnedLeavesNothingBehind(t *testing.T) {
+	// Arrange: the successor takes the row while the merge is suspended.
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	h.merges.suspended = func(ws ids.WorkspaceID) {
+		if err := h.db.ClaimServing(context.Background(), ws, "daemon-successor"); err != nil {
+			t.Errorf("ClaimServing: %v", err)
+		}
+	}
+
+	// Act
+	if _, err := h.c.HandOver(context.Background(), unforcedAsk); err != nil {
+		t.Fatalf("HandOver: %v", err)
+	}
+	awaitExit(t, h)
+
+	// Assert
+	if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held {
+		t.Fatalf("Lease = (held %v, %v), want the transfer's hold released", held, err)
+	}
+	if exists(t, h.c.carryPath(ws)) {
+		t.Fatal("the carry is still on disk, want it retired unread")
+	}
+}
+
 // TestALiveSessionWhoseWorkspaceFinishesAsItIsListedIsStoodDown: its claim is
 // refused, which abandons no handover.
 func TestALiveSessionWhoseWorkspaceFinishesAsItIsListedIsStoodDown(t *testing.T) {

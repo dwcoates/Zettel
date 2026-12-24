@@ -315,6 +315,14 @@ func (s *store) TakeBackLease(id LeaseID) {
 		dlog.Context{"lease": string(id)})
 }
 
+// LeaseHandedOff reports whether a lease this handle took stands handed off
+// (HandOffLease) and was not taken back: its release is another process's.
+func (s *store) LeaseHandedOff(id LeaseID) bool {
+	s.leaseMu.Lock()
+	defer s.leaseMu.Unlock()
+	return s.handedOff[id]
+}
+
 // AdoptMergeLease takes ownership of a MERGE lease a previous process left
 // held, for the merge this process resumes under it: the lease becomes this
 // handle's, so the boot's orphan sweep (ForeignLeases) leaves it standing and

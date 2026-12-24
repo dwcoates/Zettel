@@ -4663,3 +4663,53 @@ func TestAFinishedWorkspaceIsTakenUpOnItsRecordAlone(t *testing.T) {
 		})
 	}
 }
+
+// TestAnAdoptionWhoseDrainFails covers the three ends of the carried hold's
+// release: the carry is kept exactly when the hold it names still stands.
+func TestAnAdoptionWhoseDrainFails(t *testing.T) {
+	tests := []struct {
+		name      string
+		finished  bool
+		err       error
+		wantCarry bool
+		wantOwned bool
+		wantError string
+	}{
+		{name: "the hold still stands, so the carry that names it is kept", err: errFake, wantCarry: true,
+			wantError: "could not drain the held intake; the carry that names its hold is kept for the retry"},
+		{name: "the hold of an open workspace is gone, so its carry goes too", err: wsm.ErrNotFound,
+			wantError: "the hold the carry names was already released"},
+		{name: "the incumbent released the finished workspace's hold first", finished: true, err: wsm.ErrNotFound, wantOwned: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, func(d *Deps) {
+				d.DrainIntake = func(context.Context, ids.WorkspaceID, *ids.LeaseID) error {
+					return fmt.Errorf("release the hold: %w", tt.err)
+				}
+			})
+			ws, _ := h.linkedWorkspace(t)
+			hold := ids.LeaseID("abe49b83e6aa4b00")
+			carryFor(t, h, ws, Carry{Hold: &hold})
+			if tt.finished {
+				finishAsALandingDoes(t, h, ws)
+			}
+			releaseServing(t, h, ws)
+
+			// Act
+			err := h.c.adopt(context.Background(), ws, "test")
+
+			// Assert
+			if (err == nil) != tt.wantOwned {
+				t.Fatalf("adopt = %v, want adopted %v", err, tt.wantOwned)
+			}
+			if got := exists(t, h.c.carryPath(ws)); got != tt.wantCarry {
+				t.Fatalf("the carry is on disk %v, want %v", got, tt.wantCarry)
+			}
+			if tt.wantError != "" && !hasRecord(h, opAdopt, "error", tt.wantError) {
+				t.Fatalf("records = %+v, want %q at ERROR", records(h.log, opAdopt), tt.wantError)
+			}
+		})
+	}
+}

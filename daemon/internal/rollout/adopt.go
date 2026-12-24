@@ -1171,10 +1171,18 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 		// NOTHING ARBITRATES A FINISHED WORKSPACE BUT ITS HOLD, whose release
 		// exactly one daemon makes. The incumbent took this one back first.
 		c.log.Info(opAdopt, "the incumbent already released the finished workspace's hold", dlog.WithCause(fields, err))
-	default:
-		c.log.Error(opAdopt, "could not drain the held intake", dlog.WithCause(fields, err))
+	case errors.Is(err, wsm.ErrNotFound):
+		// THE HOLD IS GONE, so the carry that names it is retired: kept, it
+		// would fail every retry on a hold nobody can drain.
+		c.log.Error(opAdopt, "the hold the carry names was already released", dlog.WithCause(fields, err))
 		return errors.Join(dialErr, carryErr, c.consumeCarry(ws, carried),
 			fmt.Errorf("rollout: adopt %q: drain the held intake: %w", ws, err))
+	default:
+		// THE CARRY IS KEPT, because it is what names the hold still standing.
+		// Retired here, the retry found no carry, drained nothing, and left
+		// the workspace refusing every prompt under a hold nobody released.
+		c.log.Error(opAdopt, "could not drain the held intake; the carry that names its hold is kept for the retry", dlog.WithCause(fields, err))
+		return errors.Join(dialErr, carryErr, fmt.Errorf("rollout: adopt %q: drain the held intake: %w", ws, err))
 	}
 	if carried && dialErr == nil && carryErr == nil {
 		if err := c.deps.Bounces.RejudgeHeld(ctx, ws); err != nil {

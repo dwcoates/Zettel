@@ -1073,7 +1073,10 @@ func (c *controller) takeBack(ctx context.Context, ws ids.WorkspaceID, lease ids
 	// resumes the registry's dispatch; there is no kept drain to end. The
 	// replacements it was carrying are asked for again while it still runs,
 	// and its failure leaves them registered here.
-	_, err := c.reclaim(ctx, ws, lease, hadShim, false, move, fields)
+	reclaimed, err := c.reclaim(ctx, ws, lease, hadShim, false, move, fields)
+	if !reclaimed && err == nil {
+		handedAcross(move)
+	}
 	return err
 }
 
@@ -1099,6 +1102,10 @@ func (c *controller) takeBack(ctx context.Context, ws ids.WorkspaceID, lease ids
 // A shim that will not re-attach leaves the workspace served without a
 // session, which its next prompt's revival adopts or replaces.
 //
+// A HOLD THAT WAS NEVER HANDED OFF IS RELEASED HERE ON EVERY OTHER PATH TOO
+// (releaseKeptHold): no carry names it, so no other daemon ever would. A
+// handed-off one is its carry's reader's to drain.
+//
 // It runs on a context the handover's own cancellation cannot refuse: the
 // release it owes is exactly what must not be skipped.
 //
@@ -1115,11 +1122,13 @@ func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.
 	if err != nil {
 		c.log.Error(opTransfer, "could not take the workspace back: its serving ownership could not be claimed; a hold it handed off stays until a successor or a later boot releases it",
 			dlog.WithCause(fields, err))
+		c.releaseKeptHold(ctx, ws, lease, fields)
 		return false, fmt.Errorf("rollout: reclaim %q: claim serving: %w", ws, err)
 	}
 	if !claim.Claimed && !claim.Finished {
 		c.log.Info(opTransfer, "the successor already owns the workspace; nothing to take back",
 			dlog.Merge(fields, dlog.Context{"owner": string(claim.Holder)}))
+		c.releaseKeptHold(ctx, ws, lease, fields)
 		return false, nil
 	}
 	defer c.beginTakeBack(ws)()
@@ -1215,6 +1224,24 @@ func (c *controller) awaitReattachedFacts(ctx context.Context, ws ids.WorkspaceI
 	return nil
 }
 
+// releaseKeptHold releases the hold of a transfer whose workspace is not taken
+// back, unless it was handed off with a carry (wsm.HandOffLease), whose reader
+// drains it. Its failure is recorded by releaseHold and changes nothing for
+// the caller: the hold then ends with this process.
+func (c *controller) releaseKeptHold(ctx context.Context, ws ids.WorkspaceID, lease ids.LeaseID, fields dlog.Context) {
+	if lease == "" {
+		c.log.Debug(opTransfer, "the transfer took no hold of its own; none is released", fields)
+		return
+	}
+	if c.deps.DB.LeaseHandedOff(lease) {
+		c.log.Debug(opTransfer, "the transfer's hold went with its carry; the carry's reader drains it", fields)
+		return
+	}
+	if c.releaseHold(ctx, ws, lease, fields) != nil {
+		c.log.Debug(opTransfer, "the hold of the workspace not taken back is left to end with this daemon", fields)
+	}
+}
+
 // releaseHold releases the quiesce hold a transfer took -- by its own id, never
 // another holder's -- and tells the queue, which is what drains the intake it
 // held, and the host view, whose composer arm the hold is.
@@ -1293,8 +1320,16 @@ func (c *controller) releaseServing(ctx context.Context, ws ids.WorkspaceID, fie
 // (offerAgain); the fault is not opened, because nothing failed: an old
 // shim is simply moved the old way.
 //
+// A HOLD NOBODY WILL DRAIN ENDS BEFORE THE WAIT: one taken over a workspace
+// the successor already owned (handedHold empty with a lease taken), whose
+// adoption was over before the carry naming the hold was written.
+//
 // It answers whether the workspace ends this daemon's again.
 func (c *controller) timeAdoption(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, lease, handedHold ids.LeaseID, detached bool, move *sealedMove, windows *sync.WaitGroup, fields dlog.Context) bool {
+	if lease != "" && handedHold == "" {
+		c.endUnreadCarry(ctx, ws.ID, lease, fields)
+		lease = ""
+	}
 	switch c.awaitAdoption(ctx, ws.ID, lease, handedHold, detached, move, fields) {
 	case adoptionLanded:
 		handedAcross(move)
@@ -1315,6 +1350,24 @@ func (c *controller) timeAdoption(ctx context.Context, ws wsm.Workspace, plan *h
 		return true
 	default:
 		return false
+	}
+}
+
+// endUnreadCarry ends what a transfer took of a workspace the successor
+// already owned: its LEASE, handed off with a carry the finished adoption
+// never read, is taken back and released, and the carry is retired. Left, the
+// hold refused the workspace every prompt on the successor until a later boot.
+// Each failure is recorded where it is met, and the hold is then this
+// process's to end.
+func (c *controller) endUnreadCarry(ctx context.Context, ws ids.WorkspaceID, lease ids.LeaseID, fields dlog.Context) {
+	ctx = context.WithoutCancel(ctx)
+	c.log.Info(opTransfer, "the successor adopted the workspace before this transfer took it; the transfer's hold is released and its carry retired unread", fields)
+	c.deps.DB.TakeBackLease(lease)
+	if c.releaseHold(ctx, ws, lease, fields) != nil {
+		c.log.Debug(opTransfer, "the hold of the workspace the successor already owned is left to end with this daemon", fields)
+	}
+	if c.removeCarry(ws) != nil {
+		c.log.Debug(opTransfer, "the unread carry of the workspace the successor already owned is left on disk; the next transfer replaces it", fields)
 	}
 }
 

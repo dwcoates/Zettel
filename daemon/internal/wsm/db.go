@@ -447,6 +447,9 @@ type DB interface {
 	HandOffLease(id LeaseID)
 	// TakeBackLease undoes HandOffLease.
 	TakeBackLease(id LeaseID)
+	// LeaseHandedOff reports whether a lease this handle took stands handed
+	// off, so its release is another process's.
+	LeaseHandedOff(id LeaseID) bool
 	// SetLeasePolicy changes what a held lease projects onto new submissions
 	// (a merge moving from refusing to parked).
 	SetLeasePolicy(ctx context.Context, leaseID LeaseID, p LeasePolicy) error
