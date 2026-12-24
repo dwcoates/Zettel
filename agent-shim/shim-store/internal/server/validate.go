@@ -118,6 +118,8 @@ const (
 	// WatchBashRun answers it with a transport NotFound (it has no failure
 	// arm), and the caller that announced the run re-asks until the rows land.
 	classUnknownRun
+	// refusalClassCount is how many classes there are. It stays last.
+	refusalClassCount
 )
 
 // armName is the WIRE ARM this class becomes, spelled as the proto spells it.

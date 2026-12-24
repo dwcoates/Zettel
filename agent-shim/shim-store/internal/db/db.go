@@ -201,6 +201,8 @@ type DB struct {
 	// goroutine against this one DB, so the windows are shared state.
 	budgetMu sync.Mutex
 	budgets  map[string]*budgetWindow
+	// metrics is the database's own series (metrics.go), made with the DB.
+	metrics *storeMetrics
 	// path is the database file, which the checkpoint job's WAL-index reading
 	// sits beside (checkpoint.go).
 	path string
@@ -598,6 +600,7 @@ func readThrough(path string) error {
 // and the post-nuke attempt take.
 func finishOpen(d *DB, log *logging.Logger, path string, opts Options) (*DB, error) {
 	d.wal.kick = make(chan struct{}, 1)
+	d.beginWALCount()
 	log.Log(logging.Fields{Operation: "store.db.open", DatabasePath: path},
 		"SQLite database ready schema_version={schema_version} slow_query_threshold_ms={slow_query_threshold_ms} bulk_base_ms={bulk_base_ms} bulk_per_row_ms={bulk_per_row_ms}",
 		logging.Values{"schema_version": SchemaVersion, "slow_query_threshold_ms": opts.SlowQuery.Milliseconds(), "bulk_base_ms": d.bulkBase.Milliseconds(), "bulk_per_row_ms": d.bulkPerRow.Milliseconds()})
@@ -648,6 +651,7 @@ func openAt(dsns poolDSNs, path string, log *logging.Logger, opts Options, clock
 		bulk:       resolveBulkBounds(opts),
 
 		ledgerRetention: ledgerRetention,
+		metrics:         newStoreMetrics(),
 		path:            path,
 	}
 	if err := d.ensureSchema(context.Background(), path); err != nil {
@@ -1310,12 +1314,13 @@ func (d *DB) createSchema(ctx context.Context) error {
 	// open, so this never queues; it goes through beginWrite anyway so that
 	// "every write transaction in this package is opened by beginWrite" is a
 	// property anyone can check by grepping for BeginTx rather than a habit.
-	tx, release, err := d.beginWrite(ctx, WriteBulk)
+	fields := logging.Fields{Operation: "store.db.schema", DatabasePath: d.path, Table: "sqlite_master"}
+	tx, release, err := d.beginTimedBulkWrite(ctx, StatementSchemaBuild, fields, 0)
 	if err != nil {
 		return storagef(err, "begin schema creation")
 	}
 	defer release()
-	defer d.endTx(tx, logging.Fields{Operation: "store.db.schema", DatabasePath: d.path, Table: "sqlite_master"})
+	defer d.endTx(tx, fields)
 
 	if _, err := tx.ExecContext(ctx, schemaDDL); err != nil {
 		return storagef(err, "creating the schema")
@@ -1374,7 +1379,7 @@ func (d *DB) ensureIndexes(ctx context.Context, path string) error {
 	}
 
 	started := d.mono()
-	tx, release, err := d.beginWrite(ctx, WriteBulk)
+	tx, release, err := d.beginTimedBulkWrite(ctx, StatementSchemaBuild, fields, 0)
 	if err != nil {
 		return fail(storagef(err, "begin the lineage index build"))
 	}
@@ -1421,7 +1426,7 @@ func (d *DB) ensureInPlaceTables(ctx context.Context, path string, present []str
 		return &indexMigrationError{err: err}
 	}
 	started := d.mono()
-	tx, release, err := d.beginWrite(ctx, WriteBulk)
+	tx, release, err := d.beginTimedBulkWrite(ctx, StatementSchemaBuild, fields, 0)
 	if err != nil {
 		return fail(storagef(err, "begin the in-place table build"))
 	}

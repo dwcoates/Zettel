@@ -106,6 +106,14 @@ const (
 	// record at all, because a sweep that removed nothing was only ever
 	// narrated at verbose.
 	StatementLedgerSweep = "ledger_sweep"
+	// StatementHookSweep is one transaction of the hook sweep.
+	StatementHookSweep = "hook_sweep"
+	// StatementSchemaBuild is a transaction that creates the schema, or builds
+	// a missing index or in-place table, as the database opens.
+	StatementSchemaBuild = "schema_build"
+	// StatementPageCounts is the read of the file's free and used page counts
+	// (zettel_db_pages).
+	StatementPageCounts = "page_counts"
 )
 
 // SlowQueryFromEnv resolves the slow-query threshold from the environment.
@@ -349,7 +357,8 @@ const WriteTimingOperation = "store.db.write-timing"
 // interactive write that waited 40ms behind a bulk transaction is within every
 // budget and is exactly the number the two-tier queue exists to keep small.
 // It is VERBOSE because it is per-operation narration on the hot path, like
-// the statement trace beside it.
+// the statement trace beside it. The same two readings feed the store's write
+// series (metrics.go), which are on whatever the log level.
 func (d *DB) traceWriteTiming(statement string, fields logging.Fields, started time.Time, rows int64, transaction int) {
 	elapsed := d.mono().Sub(started)
 	fields.Operation = WriteTimingOperation
@@ -358,6 +367,7 @@ func (d *DB) traceWriteTiming(statement string, fields logging.Fields, started t
 	fields.Duration = elapsed
 	fields.Exec = elapsed - fields.LockWait
 	fields.Rows = rows
+	d.metrics.observeWrite(fields.WriteClass, statement, fields.LockWait, fields.Exec)
 	d.log.LogVerbose(fields, "write timed statement={statement} write_class={write_class} transaction={transaction} queue_wait_ms={queue_wait_ms} exec_ms={exec_ms} rows={rows}",
 		logging.Values{"statement": statement, "write_class": fields.WriteClass, "transaction": transaction, "queue_wait_ms": fields.LockWait.Milliseconds(), "exec_ms": fields.Exec.Milliseconds(), "rows": rows})
 }

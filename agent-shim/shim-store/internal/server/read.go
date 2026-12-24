@@ -16,6 +16,7 @@ import (
 	"zettel/shim-store/internal/logging"
 
 	"connectrpc.com/connect"
+	"github.com/prometheus/client_golang/prometheus"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/http2/h2c"
 )
@@ -43,6 +44,8 @@ type ReadServer struct {
 	store ReadStore
 	log   *logging.Logger
 	http  *http.Server
+	// rpcs times every request (metrics.go).
+	rpcs *rpcMetrics
 }
 
 var _ storereadv1connect.StoreReadHandler = (*ReadServer)(nil)
@@ -55,14 +58,17 @@ func NewRead(store ReadStore, log *logging.Logger) *ReadServer {
 	if log == nil {
 		panic("shim-store server: nil logger")
 	}
-	s := &ReadServer{store: store, log: log}
+	s := &ReadServer{store: store, log: log, rpcs: newRPCMetrics(storereadv1.File_storeread_v1_service_proto.Services().ByName("StoreRead"))}
 	mux := http.NewServeMux()
-	path, handler := storereadv1connect.NewStoreReadHandler(s)
+	path, handler := storereadv1connect.NewStoreReadHandler(s, connect.WithInterceptors(s.rpcs))
 	mux.Handle(path, handler)
 	s.http = &http.Server{Handler: h2c.NewHandler(mux, &http2.Server{}), ReadHeaderTimeout: 10 * time.Second}
 	log.Log(logging.Fields{Operation: "store.read.new"}, "storeread.v1.StoreRead ready", nil)
 	return s
 }
+
+// Metrics is the collector of the read-only face's request series.
+func (s *ReadServer) Metrics() prometheus.Collector { return s.rpcs }
 
 // Handler exposes the routed handler so an in-process test can mount it on an
 // httptest server instead of a socket.
@@ -130,7 +136,7 @@ func (s *ReadServer) ReadHistoryPage(ctx context.Context, req *connect.Request[s
 			ref = refuseClass(classStorage, SiteDatabaseFailure, "", err.Error())
 			logOwnFailure(log, opReadHistoryPage, ref, logging.Fields{AgentID: agentID})
 		} else {
-			ref = storeFailure(log, opReadHistoryPage, err, logging.Fields{AgentID: agentID, Position: msg.GetAfter().GetValue()})
+			ref = storeFailure(ctx, log, opReadHistoryPage, err, logging.Fields{AgentID: agentID, Position: msg.GetAfter().GetValue()})
 		}
 		return readHistoryPageFailure(ref), nil
 	}

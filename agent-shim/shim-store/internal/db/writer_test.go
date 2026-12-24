@@ -248,6 +248,71 @@ func TestTheWriteSlotIsReleasedByEveryOutcome(t *testing.T) {
 	}
 }
 
+// ---- the store's own upkeep is timed ----
+
+func TestABulkUpkeepTransactionIsTimedToItsEnd(t *testing.T) {
+	const wait, exec = 40 * time.Millisecond, 7 * time.Millisecond
+	tests := []struct {
+		name string
+		// leaves says the caller goes away while it is queued, so the
+		// transaction never begins.
+		leaves   bool
+		wantExec float64
+	}{
+		{name: "from the queue to its release", wantExec: 7},
+		{name: "to its failed begin", leaves: true, wantExec: 0},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange: a writer holds the slot, so the upkeep queues behind it.
+			clock := &fakeClock{}
+			d, s := newBoundedStore(t, clock, 0, 0, 0)
+			held, err := d.acquireWrite(ctx(), WriteInteractive)
+			if err != nil {
+				t.Fatalf("acquireWrite: %v", err)
+			}
+			callCtx, cancel := context.WithCancel(ctx())
+			defer cancel()
+			queued := make(chan struct{})
+			d.queuedForWrite = func(WriteClass) {
+				clock.advance(wait)
+				close(queued)
+			}
+			s.file.Reset()
+
+			// Act
+			done := make(chan error, 1)
+			go func() {
+				tx, release, err := d.beginTimedBulkWrite(callCtx, StatementHookSweep, logging.Fields{Table: "entry"}, 3)
+				if err == nil {
+					clock.advance(exec)
+					err = tx.Rollback()
+					release()
+				}
+				done <- err
+			}()
+			<-queued
+			if test.leaves {
+				cancel()
+				err = <-done
+				held()
+			} else {
+				held()
+				err = <-done
+			}
+
+			// Assert
+			if test.leaves != errors.Is(err, context.Canceled) || (!test.leaves && err != nil) {
+				t.Fatalf("err = %v, want canceled = %v", err, test.leaves)
+			}
+			record, _ := recordFor(t, s, WriteTimingOperation, StatementHookSweep)
+			if record["write_class"] != "bulk" || record["lock_wait_ms"] != float64(40) || record["exec_ms"] != test.wantExec || record["rows"] != float64(3) {
+				t.Fatalf("timing record = %v, want bulk, 40ms queued, %vms executing, 3 rows", record, test.wantExec)
+			}
+		})
+	}
+}
+
 // ---- harness ----
 
 // fakeClock is a monotonic clock a test moves by hand, so a duration is
@@ -588,8 +653,10 @@ func TestEndTxFailedRollbackRecordNamesTheCause(t *testing.T) {
 
 // Every transaction this package opens is ended through endTx, so no site can
 // quietly drop a failed rollback again. The source is the evidence: exactly one
-// Rollback call (endTx's own), and one deferred endTx per beginRead or
-// beginWrite call site.
+// Rollback call (endTx's own), and one deferred endTx per site that begins a
+// transaction: beginRead, beginWrite or beginTimedBulkWrite. The one beginWrite
+// with no endTx beside it is beginTimedBulkWrite's own, whose caller ends the
+// transaction it is handed.
 func TestEveryTransactionEndsThroughEndTx(t *testing.T) {
 	// Arrange
 	files, err := filepath.Glob("*.go")
@@ -609,7 +676,8 @@ func TestEveryTransactionEndsThroughEndTx(t *testing.T) {
 
 		// Act
 		rollbacks += strings.Count(src, ".Rollback()")
-		begins += strings.Count(src, "= d.beginRead(") + strings.Count(src, "= d.beginWrite(")
+		begins += strings.Count(src, "= d.beginRead(") + strings.Count(src, "= d.beginWrite(") + strings.Count(src, "= d.beginTimedBulkWrite(")
+		begins -= strings.Count(src, ") beginTimedBulkWrite(")
 		ends += strings.Count(src, "defer d.endTx(tx, ")
 	}
 

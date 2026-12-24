@@ -620,7 +620,8 @@ caused by a sibling.
   on the owner's loaded host with no record of their own.
 - **EVERY WRITE IS TIMED BY CLASS.** `store.db.write-timing` (verbose) records
   each write transaction's `write_class`, `lock_wait_ms` (the queue) and
-  `exec_ms` (the rest), for `write_batch` and `ledger_sweep` alike; the
+  `exec_ms` (the rest), whatever its statement family (`timedWrites`,
+  `internal/db/metrics.go`); the
   slow-query record carries the same three and names the class in its message,
   and its budget window is kept per class so a bulk backlog cannot make an
   interactive spike read as persistent.
@@ -1352,6 +1353,29 @@ arms are derived from, and each one is logged once with `refusal_site`.
 Read store records and harvest run windows through `../../bin/logs.sh`; the
 full path, rotation, attribution, and level-switch table is in
 `../../AGENTS.md`.
+
+## The store's own metrics
+
+The metrics surface (`metrics.go`) serves the store's own series, and
+`../../skills/zettel-metrics/CATALOG.md` documents each one. The requests' are
+in `internal/server/metrics.go`, the database's in `internal/db/metrics.go`.
+
+- RECORDING TAKES NO LOCK AND DOES NO I/O. Every series is resolved when its
+  owner is made and kept in a map nothing writes again. A new kind of write
+  transaction, checkpoint outcome or row outcome declares its series there; an
+  undeclared one panics.
+- Every request is timed by its face's Connect interceptor, so a new handler
+  needs nothing. A new WATCH must open its tail through `openStream`, which ends
+  the timing of its replay.
+- The write queue's series do not show one producer's batch waiting for
+  another's: `server.WriteBatch` holds `commitOrder` across the whole batch, so
+  two batches never meet in the writer's queue. That wait is only in
+  `zettel_store_rpc_seconds{rpc="WriteBatch"}`.
+- Every write transaction reaches `traceWriteTiming`, which feeds the write
+  series the numbers of its own record. The store's own bulk upkeep begins
+  through `beginTimedBulkWrite`.
+- Only `zettel_db_bytes`, `zettel_db_pages` and `zettel_peer_messages` are read
+  at scrape time. NEVER count rows with a scan there.
 
 ## Suites
 

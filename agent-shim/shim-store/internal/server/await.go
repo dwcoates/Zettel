@@ -38,7 +38,7 @@ func (s *Server) AwaitAgentByVendorTask(ctx context.Context, req *connect.Reques
 		committed := s.commits.next()
 		rec, err := s.recordedAgentAndCommission(rctx, session, task)
 		if err != nil {
-			ref := storeFailure(log, op, err, fields)
+			ref := storeFailure(ctx, log, op, err, fields)
 			return awaitAgentByVendorTaskFailure(ref), nil
 		}
 		agent, commission := rec.agent, rec.commission

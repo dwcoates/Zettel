@@ -8,7 +8,9 @@ import (
 	"zettel/logging/causelog"
 	"zettel/logging/logsite"
 	"zettel/logging/metrics"
+	"zettel/shim-store/internal/db"
 	"zettel/shim-store/internal/logging"
+	"zettel/shim-store/internal/server"
 
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -125,12 +127,91 @@ func (p *peerMessages) Collect(ch chan<- prometheus.Metric) {
 // registerPeerMessages serves zettel_peer_messages on an open surface from
 // the opened database. The off surface (nil) serves nothing.
 func registerPeerMessages(surface *metrics.Server, ends peerMessageEnds, log *logging.Logger) error {
+	return registerMetric(surface, peerMessagesName, newPeerMessages(ends, log, peerMessagesTimeout), log)
+}
+
+// registerMetric serves one collector, named METRIC in the record of a refusal,
+// on an open surface. The off surface (nil) serves nothing.
+func registerMetric(surface *metrics.Server, metric string, c prometheus.Collector, log *logging.Logger) error {
 	if surface == nil {
 		return nil
 	}
-	if err := surface.Registry().Register(newPeerMessages(ends, log, peerMessagesTimeout)); err != nil {
-		log.Log(logging.Fields{Operation: "store.metrics", Level: "error"}, "could not register {metric}: {cause}", logging.Values{"metric": peerMessagesName, "cause": err.Error()})
-		return fmt.Errorf("register %s: %w", peerMessagesName, err)
+	if err := surface.Registry().Register(c); err != nil {
+		log.Log(logging.Fields{Operation: "store.metrics", Level: "error"}, "could not register {metric}: {cause}", logging.Values{"metric": metric, "cause": err.Error()})
+		return fmt.Errorf("register %s: %w", metric, err)
 	}
 	return nil
+}
+
+// registerDatabaseMetrics serves the opened database's own series and its page
+// counts.
+func registerDatabaseMetrics(surface *metrics.Server, database *db.DB, log *logging.Logger) error {
+	if err := registerMetric(surface, "the database's series", database.Metrics(), log); err != nil {
+		return err
+	}
+	return registerMetric(surface, dbPagesName, newDBPages(database, log, dbPagesTimeout), log)
+}
+
+// registerRequestMetrics serves both faces' request series.
+func registerRequestMetrics(surface *metrics.Server, srv *server.Server, readSrv *server.ReadServer, log *logging.Logger) error {
+	if err := registerMetric(surface, "the producers' face's request series", srv.Metrics(), log); err != nil {
+		return err
+	}
+	return registerMetric(surface, "the read-only face's request series", readSrv.Metrics(), log)
+}
+
+// dbPagesName is how many pages of the database file are in each `state`: free
+// (on SQLite's freelist, reused before the file grows) or used. `db` names the
+// database, as zettel_db_bytes does. Read at scrape time.
+const dbPagesName = "zettel_db_pages"
+
+// dbPagesTimeout bounds one scrape's page counts. It is the peer message
+// count's bound for the peer message count's reason: both are one short read on
+// the store's read pool inside the same scrape, and peerMessagesMeasured is what
+// such a read was measured to wait on a loaded host, not what either statement
+// costs. This one reads the file's header alone, so it is the cheaper of the
+// two.
+const dbPagesTimeout = peerMessagesTimeout
+
+// pageCounter is the database's page counts (db.DB.PageCounts).
+type pageCounter interface {
+	PageCounts(ctx context.Context) (db.PageCounts, error)
+}
+
+// dbPages is the collector of zettel_db_pages. It fails as peerMessages does:
+// only its own series is missing from the scrape, recorded once per cause.
+type dbPages struct {
+	pages   pageCounter
+	log     *logging.Logger
+	timeout time.Duration
+	desc    *prometheus.Desc
+	causes  causelog.Tracker
+}
+
+func newDBPages(pages pageCounter, log *logging.Logger, timeout time.Duration) *dbPages {
+	return &dbPages{pages: pages, log: log, timeout: timeout, desc: prometheus.NewDesc(dbPagesName,
+		"Pages of a SQLite database a runtime owns, by db and state (free, used).", []string{"db", "state"}, nil)}
+}
+
+// Describe implements prometheus.Collector.
+func (p *dbPages) Describe(ch chan<- *prometheus.Desc) { ch <- p.desc }
+
+// Collect implements prometheus.Collector.
+func (p *dbPages) Collect(ch chan<- prometheus.Metric) {
+	ctx, cancel := context.WithTimeout(context.Background(), p.timeout)
+	defer cancel()
+	counts, err := p.pages.PageCounts(ctx)
+	answered := p.causes.Note("pages", err, func(cause string) {
+		p.log.Log(logging.Fields{Operation: "store.metrics.db-pages", Level: "error"},
+			"reading the database's page counts failed; the scrape omits {metric} until it answers timeout_ms={timeout_ms} cause={cause}",
+			logging.Values{"metric": dbPagesName, "timeout_ms": p.timeout.Milliseconds(), "cause": cause})
+	}, func() {
+		p.log.Log(logging.Fields{Operation: "store.metrics.db-pages", Level: "info"},
+			"the database's page counts answer again; the scrape serves {metric}", logging.Values{"metric": dbPagesName})
+	})
+	if !answered {
+		return
+	}
+	ch <- prometheus.MustNewConstMetric(p.desc, prometheus.GaugeValue, float64(counts.Free), "events", "free")
+	ch <- prometheus.MustNewConstMetric(p.desc, prometheus.GaugeValue, float64(counts.Used), "events", "used")
 }

@@ -192,6 +192,9 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 	if err := registerPeerMessages(metricsSurface, database, log); err != nil {
 		return err
 	}
+	if err := registerDatabaseMetrics(metricsSurface, database, log); err != nil {
+		return err
+	}
 	// THE METRICS SURFACE CLOSES BEFORE THE DATABASE. Its close pushes every
 	// series one last time and ends the scrapes it serves, and the
 	// cross-session message count is read from this database; closed after
@@ -246,6 +249,9 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 	}
 	srv := server.New(database, log.With(logging.Fields{Component: "server"}), watchBuffer)
 	readSrv := server.NewRead(database.ReadOnly(), readLog)
+	if err := registerRequestMetrics(metricsSurface, srv, readSrv, log); err != nil {
+		return err
+	}
 
 	// BOTH SERVERS SEND THEIR END HERE, and the store stands or falls as one:
 	// either one ending (a signal, or a serve error) shuts the other down too,
