@@ -7,7 +7,8 @@
 // that one. The daemon holding Emacs's own WatchDaemon stream (the HOLDER)
 // opens this stream on every other live daemon (the PEER): the peer then holds
 // the editor exactly as a WatchDaemon would stand it there (its focus, its
-// recency reach, its process), and every event the peer has for Emacs crosses
+// recency reach, its process), told each change as it is reported
+// (RelayEditorFocus, and ReportRecencyReach sent on), and every event the peer has for Emacs crosses
 // here to the holder, which writes it to Emacs once.
 //
 // THE STREAM STANDS AS LONG AS EMACS'S OWN DOES on the holder, and Emacs is
@@ -37,7 +38,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_relay_editor.proto.
  */
 export const file_zettel_v1_endpoint_relay_editor: GenFile = /*@__PURE__*/
-  fileDesc("CiV6ZXR0ZWwvdjEvZW5kcG9pbnRfcmVsYXlfZWRpdG9yLnByb3RvEgl6ZXR0ZWwudjEiywEKElJlbGF5RWRpdG9yUmVxdWVzdBIpCgZlZGl0b3IYASABKAsyGS56ZXR0ZWwudjEuRWRpdG9ySW5zdGFuY2USJQoFZm9jdXMYAiABKAsyFi56ZXR0ZWwudjEuRWRpdG9yRm9jdXMSLgoHcHJvY2VzcxgDIAEoCzIYLnpldHRlbC52MS5FZGl0b3JQcm9jZXNzSACIAQESJwoGaG9sZGVyGAQgASgLMhcuemV0dGVsLnYxLkVkaXRvckhvbGRlckIKCghfcHJvY2VzcyIwCgxFZGl0b3JIb2xkZXISEAoIaW5zdGFuY2UYASABKAkSDgoGZWxkZXJzGAIgAygJItgEChNSZWxheUVkaXRvclJlc3BvbnNlEjIKCGF0dGFjaGVkGAEgASgLMh4uemV0dGVsLnYxLlJlbGF5RWRpdG9yQXR0YWNoZWRIABJBChFtdXRhdGlvbl9wcm9ncmVzcxgCIAEoCzIkLnpldHRlbC52MS5Xb3Jrc3BhY2VNdXRhdGlvblByb2dyZXNzSAASTQoUbm90aWZpY2F0aW9uX2NsaWNrZWQYAyABKAsyLS56ZXR0ZWwudjEuRGFlbW9uV29ya3NwYWNlTm90aWZpY2F0aW9uQ2xpY2tlZEgAEkUKEHNlbGVjdF9yZXF1ZXN0ZWQYBCABKAsyKS56ZXR0ZWwudjEuRGFlbW9uV29ya3NwYWNlU2VsZWN0UmVxdWVzdGVkSAASLQoIZXZhbHVhdGUYBSABKAsyGS56ZXR0ZWwudjEuRGFlbW9uRXZhbHVhdGVIABJDChRuZXdfdGhyZWFkX3JlcXVlc3RlZBgHIAEoCzIjLnpldHRlbC52MS5EYWVtb25OZXdUaHJlYWRSZXF1ZXN0ZWRIABI6Cg9wcm9qZWN0X2NyZWF0ZWQYCCABKAsyHy56ZXR0ZWwudjEuRGFlbW9uUHJvamVjdENyZWF0ZWRIABJLChhhZGRfcmVwb3NpdG9yeV9yZXF1ZXN0ZWQYCSABKAsyJy56ZXR0ZWwudjEuRGFlbW9uQWRkUmVwb3NpdG9yeVJlcXVlc3RlZEgAEi8KBmVuZGluZxgGIAEoCzIdLnpldHRlbC52MS5EYWVtb25TdHJlYW1FbmRpbmdIAEIGCgRwdXNoIhUKE1JlbGF5RWRpdG9yQXR0YWNoZWRCIVofemV0dGVsL3Byb3RvL3pldHRlbC92MTt6ZXR0ZWx2MWIGcHJvdG8z", [file_zettel_v1_daemon_stream_ending, file_zettel_v1_editor_focus, file_zettel_v1_editor_instance, file_zettel_v1_endpoint_watch_daemon, file_zettel_v1_workspace_mutation_progress]);
+  fileDesc("CiV6ZXR0ZWwvdjEvZW5kcG9pbnRfcmVsYXlfZWRpdG9yLnByb3RvEgl6ZXR0ZWwudjEiywEKElJlbGF5RWRpdG9yUmVxdWVzdBIpCgZlZGl0b3IYASABKAsyGS56ZXR0ZWwudjEuRWRpdG9ySW5zdGFuY2USJQoFZm9jdXMYAiABKAsyFi56ZXR0ZWwudjEuRWRpdG9yRm9jdXMSLgoHcHJvY2VzcxgDIAEoCzIYLnpldHRlbC52MS5FZGl0b3JQcm9jZXNzSACIAQESJwoGaG9sZGVyGAQgASgLMhcuemV0dGVsLnYxLkVkaXRvckhvbGRlckIKCghfcHJvY2VzcyJACgxFZGl0b3JIb2xkZXISEAoIaW5zdGFuY2UYASABKAkSDgoGZWxkZXJzGAIgAygJEg4KBnN0cmVhbRgDIAEoBCLYBAoTUmVsYXlFZGl0b3JSZXNwb25zZRIyCghhdHRhY2hlZBgBIAEoCzIeLnpldHRlbC52MS5SZWxheUVkaXRvckF0dGFjaGVkSAASQQoRbXV0YXRpb25fcHJvZ3Jlc3MYAiABKAsyJC56ZXR0ZWwudjEuV29ya3NwYWNlTXV0YXRpb25Qcm9ncmVzc0gAEk0KFG5vdGlmaWNhdGlvbl9jbGlja2VkGAMgASgLMi0uemV0dGVsLnYxLkRhZW1vbldvcmtzcGFjZU5vdGlmaWNhdGlvbkNsaWNrZWRIABJFChBzZWxlY3RfcmVxdWVzdGVkGAQgASgLMikuemV0dGVsLnYxLkRhZW1vbldvcmtzcGFjZVNlbGVjdFJlcXVlc3RlZEgAEi0KCGV2YWx1YXRlGAUgASgLMhkuemV0dGVsLnYxLkRhZW1vbkV2YWx1YXRlSAASQwoUbmV3X3RocmVhZF9yZXF1ZXN0ZWQYByABKAsyIy56ZXR0ZWwudjEuRGFlbW9uTmV3VGhyZWFkUmVxdWVzdGVkSAASOgoPcHJvamVjdF9jcmVhdGVkGAggASgLMh8uemV0dGVsLnYxLkRhZW1vblByb2plY3RDcmVhdGVkSAASSwoYYWRkX3JlcG9zaXRvcnlfcmVxdWVzdGVkGAkgASgLMicuemV0dGVsLnYxLkRhZW1vbkFkZFJlcG9zaXRvcnlSZXF1ZXN0ZWRIABIvCgZlbmRpbmcYBiABKAsyHS56ZXR0ZWwudjEuRGFlbW9uU3RyZWFtRW5kaW5nSABCBgoEcHVzaCIVChNSZWxheUVkaXRvckF0dGFjaGVkQiFaH3pldHRlbC9wcm90by96ZXR0ZWwvdjE7emV0dGVsdjFiBnByb3RvMw", [file_zettel_v1_daemon_stream_ending, file_zettel_v1_editor_focus, file_zettel_v1_editor_instance, file_zettel_v1_endpoint_watch_daemon, file_zettel_v1_workspace_mutation_progress]);
 
 /**
  * @generated from message zettel.v1.RelayEditorRequest
@@ -104,6 +105,16 @@ export type EditorHolder = Message<"zettel.v1.EditorHolder"> & {
    * @generated from field: repeated string elders = 2;
    */
   elders: string[];
+
+  /**
+   * Which of the holder's own streams the relay serves, numbered from 1 in the
+   * order they arrived there. REQUIRED. Of two relays of one Emacs from one
+   * holder, the higher number is the current one, whichever arrived last: an
+   * Emacs that reconnected leaves the older stream to end by itself.
+   *
+   * @generated from field: uint64 stream = 3;
+   */
+  stream: bigint;
 };
 
 /**

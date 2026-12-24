@@ -207,7 +207,7 @@ func (s *server) PushReloadElisp(streams []string, moduleRoot, build string) int
 		want[id] = true
 	}
 	push := reloadElispPush(moduleRoot, build)
-	return s.pushToEditors("daemon.server.reload_elisp", push,
+	return s.pushToEditors(push,
 		func(w *daemonWatcher) bool { return want[w.id] },
 		func(w *daemonWatcher) {
 			s.log.Info("daemon.server.reload_elisp", "pushed the elisp reload to an Emacs", dlog.Context{
@@ -239,23 +239,23 @@ func directEditor(w *daemonWatcher) bool { return w.standsEditor() && !w.relayed
 
 // pushToEditors hands PUSH to every Emacs WatchDaemon stream WANT names, on
 // the stream's own addressed queue, and answers how many it reached. REACHED,
-// when set, runs for each stream reached, under the server's lock. A full
-// queue is recorded at ERROR under OP and the stream is not reached.
-func (s *server) pushToEditors(op string, push *zettelv1.WatchDaemonResponse, want func(*daemonWatcher) bool, reached func(*daemonWatcher)) int {
+// when set, runs for each stream reached, under the server's lock.
+func (s *server) pushToEditors(push *zettelv1.WatchDaemonResponse, want func(*daemonWatcher) bool, reached func(*daemonWatcher)) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.pushToEditorsLocked(op, push, want, reached)
+	return s.pushToEditorsLocked(push, want, reached)
 }
 
 // pushToEditorsLocked is pushToEditors for a caller holding the server's lock.
-func (s *server) pushToEditorsLocked(op string, push *zettelv1.WatchDaemonResponse, want func(*daemonWatcher) bool, reached func(*daemonWatcher)) int {
+func (s *server) pushToEditorsLocked(push *zettelv1.WatchDaemonResponse, want func(*daemonWatcher) bool, reached func(*daemonWatcher)) int {
 	count := 0
 	for w := range s.daemonWatchers {
 		// A SUPERSEDED STREAM TAKES NOTHING MORE: the one that superseded it
 		// is told instead (attachEditor).
-		if !w.emacs || w.superseded || !want(w) || !s.queuePush(op, w, push) {
+		if !w.emacs || w.superseded || !want(w) {
 			continue
 		}
+		s.queuePush(w, push)
 		count++
 		if reached != nil {
 			reached(w)
@@ -264,21 +264,10 @@ func (s *server) pushToEditorsLocked(op string, push *zettelv1.WatchDaemonRespon
 	return count
 }
 
-// queuePush queues PUSH on W's own addressed queue, answering whether it had
-// room; a full queue is recorded at ERROR under OP. The caller holds the
-// server's lock.
-func (s *server) queuePush(op string, w *daemonWatcher, push *zettelv1.WatchDaemonResponse) bool {
-	sent := s.addressedPushes.Begin()
-	select {
-	case w.elisp <- addressedPush{push: push, sent: sent}:
-		return true
-	default:
-		sent()
-		s.log.Error(op, "an Emacs stream's push queue is full; the push did not reach it", dlog.Context{
-			"stream": w.id, "push": pushArm(push),
-		})
-		return false
-	}
+// queuePush queues PUSH on W's own addressed queue. The caller holds the
+// server's lock, or is one of W's own relays, which end before its queue does.
+func (s *server) queuePush(w *daemonWatcher, push *zettelv1.WatchDaemonResponse) {
+	w.elisp.put(addressedPush{push: push, sent: s.addressedPushes.Begin()})
 }
 
 // pushArm names a WatchDaemon push's arm for a log record.
@@ -373,12 +362,11 @@ func (s *server) holdWebhostPage(id string, page *zettelv1.WebhostPage) func() {
 // PushReloadWebhost pushes reload_webhost to every Emacs stream, naming the
 // webapp build to reload the web view host onto, and answers how many it
 // reached. Emacs owns the host, so a webview's WatchDaemon never carries it.
-// A stream whose queue is full is reported loudly rather than blocked on.
 func (s *server) PushReloadWebhost(build string) int {
 	push := &zettelv1.WatchDaemonResponse{Push: &zettelv1.WatchDaemonResponse_ReloadWebhost{
 		ReloadWebhost: &zettelv1.DaemonReloadWebhost{Build: build},
 	}}
-	return s.pushToEditors("daemon.server.reload_webhost", push, directEditor, func(w *daemonWatcher) {
+	return s.pushToEditors(push, directEditor, func(w *daemonWatcher) {
 		s.log.Info("daemon.server.reload_webhost", "pushed the web view host's reload to an Emacs", dlog.Context{
 			"stream": w.id, "build": build,
 		})

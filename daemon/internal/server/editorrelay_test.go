@@ -17,6 +17,7 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
+	"zettel/daemon/internal/daemonpeers"
 	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -83,7 +84,7 @@ func emacsOf(focus *zettelv1.EditorFocus, pid int32) *zettelv1.WatchDaemonEmacs 
 func relayRequest(holder string, elders ...string) *zettelv1.RelayEditorRequest {
 	return &zettelv1.RelayEditorRequest{
 		Editor: testEditorInstance(), Focus: unfocusedEditor(),
-		Holder: &zettelv1.EditorHolder{Instance: holder, Elders: elders},
+		Holder: &zettelv1.EditorHolder{Instance: holder, Elders: elders, Stream: 1},
 	}
 }
 
@@ -173,11 +174,145 @@ func TestASuccessorThatJoinsIsToldOfTheEditorAlreadyHere(t *testing.T) {
 	// Act
 	holder.Server.(*server).RelayEditors()
 
-	// Assert
-	awaitRelayRecord(t, log, standsElsewhere)
+	// Assert: known as soon as the call answers.
 	if !successor.Focus.Focused() {
-		t.Fatal("the successor does not know the editor before Emacs dials it")
+		t.Fatal("the successor does not know the editor once the handover goes on")
 	}
+	if errs := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "error"}); len(errs) != 0 {
+		t.Fatalf("errors = %+v, want none", errs)
+	}
+}
+
+func TestADaemonThatNeverStandsTheEditorHoldsNoHandover(t *testing.T) {
+	cases := []struct {
+		name string
+		peer func(t *testing.T) string
+		// message is the record the relay's end leaves.
+		message string
+	}{
+		{name: "one that no longer runs", peer: goneAddress, message: "the daemon the editor was to stand on no longer runs"},
+		{name: "one that drops the relay", peer: func(t *testing.T) string {
+			return brokenDaemon(t, func(http.ResponseWriter) { panic(http.ErrAbortHandler) })
+		}, message: relayBroke},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			holder, log := liveDaemon(t, "daemon-holder")
+			dialEmacsDaemon(t, holder, testStreamContext(t), emacsDaemonRequest)
+			holder.Peers.set(tc.peer(t))
+
+			// Act
+			holder.Server.(*server).RelayEditors()
+
+			// Assert: the relay's end answered it, not the bound.
+			awaitRelayRecord(t, log, tc.message)
+			if _, late := dlog.FindRecord(log.Records(), dlog.RecordQuery{Operation: opEditorRelay, Message: editorNotStoodYet}); late {
+				t.Fatal("the handover waited out its bound for a relay that had already ended")
+			}
+		})
+	}
+}
+
+// editorNotStoodYet is the record of a daemon that outlasted the handover's
+// wait for it.
+const editorNotStoodYet = "another daemon has not stood the editor within the bound; the handover goes on, and that daemon has no editor until it does"
+
+// hangingRelay gives H an Emacs whose relay to TARGET never settles.
+func hangingRelay(h *harness, target string) {
+	h.Peers.set(target)
+	w := emacsWatcher(h.Server.(*server))
+	w.relaying = map[string]*editorRelay{target: {target: target, settled: make(chan struct{})}}
+}
+
+func TestADaemonThatStandsNoEditorWithinTheBoundIsRecorded(t *testing.T) {
+	// Arrange
+	h, log := liveDaemon(t, "daemon-holder")
+	hangingRelay(h, "h:1")
+
+	// Act
+	h.Server.(*server).RelayEditors()
+
+	// Assert
+	record, late := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opEditorRelay, Message: editorNotStoodYet})
+	if !late || record.Context["target"] != "h:1" || record.Context["bound"] != daemonpeers.CallBound.String() {
+		t.Fatalf("records = %+v, want one ERROR naming the daemon and the bound", log.Records())
+	}
+}
+
+func TestADaemonThatStandsDownWaitsForNoEditorToStand(t *testing.T) {
+	// Arrange
+	h, log := liveDaemon(t, "daemon-holder")
+	hangingRelay(h, "h:1")
+	if err := h.Server.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Act
+	h.Server.(*server).RelayEditors()
+
+	// Assert
+	awaitRelayRecord(t, log, "this daemon's streams ended before another daemon stood the editor")
+	if errs := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "error"}); len(errs) != 0 {
+		t.Fatalf("errors = %+v, want none for a daemon that stands down", errs)
+	}
+}
+
+func TestADaemonThatLostTheEditorIsStoodItAgain(t *testing.T) {
+	cases := []struct {
+		name   string
+		report func(t *testing.T, h *harness)
+		// has says whether PEER holds what the report said.
+		has func(peer *harness) bool
+	}{
+		{name: "a focus report", report: func(t *testing.T, h *harness) {
+			if _, err := reportFocus(t, h, focusedEditor()); err != nil {
+				t.Fatalf("ReportEditorFocus: %v", err)
+			}
+		}, has: func(peer *harness) bool { return peer.Focus.Focused() }},
+		{name: "a recency reach", report: func(t *testing.T, h *harness) {
+			if _, err := reportRecencyReach(t, h, olderReach("a", 1)); err != nil {
+				t.Fatalf("ReportRecencyReach: %v", err)
+			}
+		}, has: func(peer *harness) bool {
+			reach, _ := peer.Sidebar.heldRecencyReach()
+			return reach["a"].GetOlder().GetPresses() == 1
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the peer runs, and the editor stands there by no relay.
+			holder, _ := liveDaemon(t, "daemon-holder")
+			dialEmacsDaemon(t, holder, testStreamContext(t), emacsDaemonRequest)
+			peer, _ := liveDaemon(t, "daemon-peer")
+			holder.Peers.set(hostOf(t, peer))
+
+			// Act
+			tc.report(t, holder)
+
+			// Assert: the relay the report opened is settled once it carried it.
+			for _, relay := range openRelays(holder) {
+				<-relay.settled
+			}
+			if !tc.has(peer) {
+				t.Fatal("the daemon that had no editor never took the report")
+			}
+		})
+	}
+}
+
+// openRelays is every relay H's Emacs streams hold now.
+func openRelays(h *harness) []*editorRelay {
+	s := h.Server.(*server)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var open []*editorRelay
+	for w := range s.daemonWatchers {
+		for _, relay := range w.relaying {
+			open = append(open, relay)
+		}
+	}
+	return open
 }
 
 func TestAnEditorIsRelayedOnceToEachDaemon(t *testing.T) {
@@ -261,7 +396,7 @@ func TestEveryEventOfAnotherDaemonReachesEmacsOnItsOneStream(t *testing.T) {
 			_, _, stream := holderWith(t, peer, emacsOf(unfocusedEditor(), 77))
 
 			// Act
-			reached := peer.Server.(*server).pushToEditors("daemon.test.push", push, everyEditor, nil)
+			reached := peer.Server.(*server).pushToEditors(push, everyEditor, nil)
 
 			// Assert
 			if got := nextEmacsPush(t, stream); reached != 1 || !proto.Equal(got, push) {
@@ -321,20 +456,23 @@ func TestAFrameThisBuildDoesNotNameIsRecordedAndTheRelayStands(t *testing.T) {
 }
 
 func TestAnEventForAStreamThatEndedIsNoLongerCounted(t *testing.T) {
-	// Arrange: a full queue, and a stream that ended.
+	// Arrange: a relay's event waits on a stream whose client left.
 	h, _ := liveDaemon(t, "daemon-holder")
 	s := h.Server.(*server)
 	s.addressedPushes = &inflight.Tracker{}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	sink := &editorRelaySink{s: s, w: &daemonWatcher{elisp: make(chan addressedPush), ctx: ctx}}
+	w := emacsWatcher(s)
+	sink := &editorRelaySink{s: s, w: w}
+	if err := sink.Send(&zettelv1.RelayEditorResponse{Push: &zettelv1.RelayEditorResponse_Evaluate{Evaluate: &zettelv1.DaemonEvaluate{}}}); err != nil {
+		t.Fatalf("Send = %v, want the event queued", err)
+	}
+	queued := s.addressedPushes.InFlight()
 
 	// Act
-	err := sink.Send(&zettelv1.RelayEditorResponse{Push: &zettelv1.RelayEditorResponse_Evaluate{Evaluate: &zettelv1.DaemonEvaluate{}}})
+	s.removeDaemonWatcher(w)
 
 	// Assert
-	if !errors.Is(err, context.Canceled) || s.addressedPushes.InFlight() != 0 {
-		t.Fatalf("(Send = %v, counted %d), want the relay ended and nothing counted", err, s.addressedPushes.InFlight())
+	if queued != 1 || s.addressedPushes.InFlight() != 0 {
+		t.Fatalf("counted (while queued %d, after the stream ended %d), want (1, 0)", queued, s.addressedPushes.InFlight())
 	}
 }
 
@@ -380,6 +518,11 @@ func TestAnOlderDaemonsRelayGivesWayToTheNewerStreamStanding(t *testing.T) {
 			req.Focus = focusedEditor()
 			relayedStream(t, h, req)
 		}},
+		{name: "the relay of a later stream of the same daemon", stand: func(t *testing.T, h *harness) {
+			req := relayRequest("daemon-elder")
+			req.Holder.Stream, req.Focus = 2, focusedEditor()
+			relayedStream(t, h, req)
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -401,6 +544,26 @@ func TestAnOlderDaemonsRelayGivesWayToTheNewerStreamStanding(t *testing.T) {
 				t.Fatal("the elder's relay took the focus of the stream that stands")
 			}
 		})
+	}
+}
+
+func TestARelayOfALaterStreamOfTheSameDaemonTakesTheEditorOver(t *testing.T) {
+	// Arrange: Emacs reconnected to the holder, whose earlier relay still stands.
+	h, _ := liveDaemon(t, "daemon-here")
+	earlier := relayedStream(t, h, relayRequest("daemon-holder"))
+	req := relayRequest("daemon-holder")
+	req.Holder.Stream = 2
+
+	// Act
+	later := relayedStream(t, h, req)
+	h.Server.(*server).MutationProgress(&zettelv1.WorkspaceMutationProgress{OpId: "op-1"})
+
+	// Assert
+	if !later.Receive() || later.Msg().GetMutationProgress().GetOpId() != "op-1" {
+		t.Fatalf("the later relay was told %v (%v), want the event", later.Msg(), later.Err())
+	}
+	if !earlier.Receive() || earlier.Msg().GetEnding() == nil {
+		t.Fatalf("the earlier relay was told %v (%v), want only its ending", earlier.Msg(), earlier.Err())
 	}
 }
 
@@ -504,7 +667,7 @@ func TestAnEvaluationOutlivesTheMoveOfTheStreamItWasPushedOn(t *testing.T) {
 	h := newHarness(t)
 	push, from, answers := evaluating(t, h, "(sleep-for 60)")
 	s := h.Server.(*server)
-	to := &daemonWatcher{sent: make(chan struct{}), elisp: make(chan addressedPush, editorPushQueue), emacs: true}
+	to := &daemonWatcher{sent: make(chan struct{}), elisp: newEditorQueue(), emacs: true}
 	s.addDaemonWatcher(to)
 	s.evals.editorMoved(from, to)
 
@@ -528,7 +691,7 @@ func TestAnEvaluationEndsWithTheStreamItMovedTo(t *testing.T) {
 	h := newHarness(t)
 	_, from, answers := evaluating(t, h, "(sleep-for 60)")
 	s := h.Server.(*server)
-	to := &daemonWatcher{sent: make(chan struct{}), elisp: make(chan addressedPush, editorPushQueue), emacs: true}
+	to := &daemonWatcher{sent: make(chan struct{}), elisp: newEditorQueue(), emacs: true}
 	s.addDaemonWatcher(to)
 	s.evals.editorMoved(from, to)
 	s.removeDaemonWatcher(from)
@@ -606,6 +769,10 @@ func TestEmacsIsToldToDialTheSuccessorOnceItAccepts(t *testing.T) {
 			if got := nextEmacsPush(t, stream); got.GetSuccessorAccepting() == nil {
 				t.Fatalf("Emacs was told %v, want successor_accepting", got)
 			}
+			h.Server.(*server).MutationProgress(&zettelv1.WorkspaceMutationProgress{OpId: "op-1"})
+			if got := nextEmacsPush(t, stream); got.GetMutationProgress() == nil {
+				t.Fatalf("Emacs was then told %v, want successor_accepting told once", got)
+			}
 		})
 	}
 }
@@ -622,6 +789,97 @@ func TestTheMoveIsNotToldThroughARelay(t *testing.T) {
 	// Assert
 	if !relay.Receive() || relay.Msg().GetMutationProgress().GetOpId() != "op-1" {
 		t.Fatalf("the relay was told %v (%v), want the event alone", relay.Msg(), relay.Err())
+	}
+}
+
+// ---- a push that cannot be written ----
+
+// scriptedSink takes frames until the one numbered FAILS_AT, counted from 1,
+// which it refuses; zero refuses none.
+type scriptedSink[R any] struct {
+	failsAt int
+	taken   []*R
+}
+
+func (s *scriptedSink[R]) Send(frame *R) error {
+	if s.failsAt == len(s.taken)+1 {
+		return errors.New("the stream is gone")
+	}
+	s.taken = append(s.taken, frame)
+	return nil
+}
+
+func TestARelayWhoseHolderLeftIsRecorded(t *testing.T) {
+	cases := []struct {
+		name    string
+		failsAt int
+		// level and message are the record the failed write leaves.
+		level, message string
+	}{
+		{name: "before it was told the editor stands", failsAt: 1, level: "info",
+			message: "the daemon holding the editor's stream went away before it was told the editor stands here"},
+		{name: "with a push unwritten", failsAt: 2, level: "error",
+			message: "the daemon holding the editor's stream went away with a push unwritten; the push did not reach the editor"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a push waits for the editor as it stands.
+			h, log := liveDaemon(t, "daemon-peer")
+			s := h.Server.(*server)
+			s.MutationProgress(&zettelv1.WorkspaceMutationProgress{OpId: "op-1"})
+
+			// Act
+			err := s.relayEditor(context.Background(), relayRequest("daemon-holder"), &scriptedSink[zettelv1.RelayEditorResponse]{failsAt: tc.failsAt})
+
+			// Assert
+			record, recorded := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: tc.level, Operation: opEditorRelay, Message: tc.message})
+			if err != nil || !recorded || record.Context["holder"] != "daemon-holder" {
+				t.Fatalf("(relayEditor = %v) records = %+v, want one %s naming the holder", err, log.Records(), tc.level)
+			}
+		})
+	}
+}
+
+func TestASupersededStreamWhoseEmacsLeftSendsNoEnding(t *testing.T) {
+	left := errors.New("the stream is gone")
+	cases := []struct {
+		name string
+		// arrange readies W, whose relays still cross when crossing is set.
+		crossing bool
+		arrange  func(w *daemonWatcher)
+	}{
+		{name: "its context ended while a relay was crossing", crossing: true, arrange: func(w *daemonWatcher) { w.cancel() }},
+		{name: "a push that was crossing cannot be written", crossing: true, arrange: func(w *daemonWatcher) {
+			w.elisp.put(addressedPush{push: reloadPush(), sent: func() {}})
+		}},
+		{name: "a push it was owed cannot be written", arrange: func(w *daemonWatcher) {
+			w.elisp.put(addressedPush{push: reloadPush(), sent: func() {}})
+			// Its signal is gone, so only the drain finds it.
+			<-w.elisp.ready
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h, _ := liveDaemon(t, "daemon-here")
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			w := newEditorWatcher(ctx, cancel, testEditorInstance(), nil, editorHolder{})
+			if tc.crossing {
+				w.relays.Add(1)
+				defer w.relays.Done()
+			}
+			tc.arrange(w)
+			out := &scriptedSink[zettelv1.RelayEditorResponse]{}
+
+			// Act
+			err := endMoved(h.Server.(*server), w, "RelayEditor", out, relayEnding(), func(addressedPush) error { return left })
+
+			// Assert
+			if err != nil || len(out.taken) != 0 {
+				t.Fatalf("(endMoved = %v) sent %v, want nothing to a client that left", err, out.taken)
+			}
+		})
 	}
 }
 
@@ -789,14 +1047,14 @@ func TestADaemonThatCannotTakeTheFocusLeavesTheReportStanding(t *testing.T) {
 		// level and message are the record the failed telling leaves.
 		level, message string
 	}{
-		{name: "one that no longer runs", peer: goneAddress, level: "info", message: "a daemon to tell the focus to no longer runs"},
+		{name: "one that no longer runs", peer: goneAddress, level: "info", message: "a daemon to tell what Emacs reported no longer runs"},
 		{name: "one that fails", peer: func(t *testing.T) string {
 			return brokenDaemon(t, func(w http.ResponseWriter) { w.WriteHeader(http.StatusInternalServerError) })
-		}, level: "error", message: "another daemon was not told Emacs's focus; it decides banners on the focus it had, and none it holds is claimed"},
+		}, level: "error", message: "another daemon was not told what Emacs reported; it goes on with what it had"},
 		{name: "one the editor does not stand on yet", peer: func(t *testing.T) string {
 			peer, _ := liveDaemon(t, "daemon-peer")
 			return hostOf(t, peer)
-		}, level: "debug", message: "a daemon told the focus has no editor standing yet"},
+		}, level: "info", message: "another daemon has no editor to take what Emacs reported; the editor is stood there unless it already is being"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -820,6 +1078,23 @@ func TestADaemonThatCannotTakeTheFocusLeavesTheReportStanding(t *testing.T) {
 				t.Fatalf("records = %+v, want one %s naming the daemon", log.Records(), tc.level)
 			}
 		})
+	}
+}
+
+func TestAFocusGainedWhileTheStreamMovedIsStillClaimed(t *testing.T) {
+	// Arrange: the elder stood Emacs here unfocused, and Emacs gained the
+	// focus before its own stream arrived.
+	h, _ := liveDaemon(t, "daemon-here", "daemon-elder")
+	relayedStream(t, h, relayRequest("daemon-elder"))
+	dialEmacsDaemon(t, h, testStreamContext(t), &zettelv1.WatchDaemonRequest{Client: &zettelv1.WatchDaemonRequest_Emacs{Emacs: emacsOf(focusedEditor(), 77)}})
+	h.Banners.claim = desktopnotify.Claim{Held: true, Target: desktopnotify.Target{ID: testWorkspaceID, Dir: testWorkspaceDir}}
+
+	// Act: Emacs reports its focus as it links.
+	resp, err := reportFocus(t, h, focusedEditor())
+
+	// Assert
+	if err != nil || resp.GetSuccess().GetBanner().GetWorkspace().GetId() != string(testWorkspaceID) {
+		t.Fatalf("ReportEditorFocus = (%v, %v), want the banner held for the gain", resp, err)
 	}
 }
 
@@ -862,10 +1137,17 @@ func TestAFocusThatMovedWhileTheRelayWasOpeningIsRestated(t *testing.T) {
 			holder, _ := liveDaemon(t, "daemon-holder")
 			dialEmacsDaemon(t, holder, testStreamContext(t), emacsDaemonRequest)
 
+			relay := &editorRelay{target: hostOf(t, peer), settled: make(chan struct{})}
+			sink := &editorRelaySink{s: holder.Server.(*server), w: &daemonWatcher{ctx: context.Background()}, relay: relay, focused: tc.opened}
+
 			// Act
-			holder.Server.(*server).restateFocus(context.Background(), hostOf(t, peer), tc.opened)
+			err := sink.Send(&zettelv1.RelayEditorResponse{Push: &zettelv1.RelayEditorResponse_Attached{Attached: &zettelv1.RelayEditorAttached{}}})
 
 			// Assert
+			if err != nil {
+				t.Fatalf("Send = %v, want the relay kept", err)
+			}
+			<-relay.settled
 			if got := peer.Focus.Focused(); got != tc.want {
 				t.Fatalf("the peer's focus = %v, want %v", got, tc.want)
 			}
@@ -957,6 +1239,7 @@ func TestARelayRequestMissingARequiredFieldIsRefused(t *testing.T) {
 		{name: "no Emacs", field: "editor", spoil: func(r *zettelv1.RelayEditorRequest) { r.Editor = nil }},
 		{name: "no focus", field: "focus", spoil: func(r *zettelv1.RelayEditorRequest) { r.Focus = nil }},
 		{name: "a process with no pid", field: "process.pid", spoil: func(r *zettelv1.RelayEditorRequest) { r.Process = &zettelv1.EditorProcess{} }},
+		{name: "no stream of the holder's", field: "holder.stream", spoil: func(r *zettelv1.RelayEditorRequest) { r.Holder.Stream = 0 }},
 		{name: "no holder", field: "holder.instance", spoil: func(r *zettelv1.RelayEditorRequest) { r.Holder = nil }},
 	}
 	for _, tc := range cases {

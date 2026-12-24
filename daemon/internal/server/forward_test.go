@@ -687,7 +687,7 @@ func TestPipeStreamAnswersATargetThatNoLongerAcceptsAsGone(t *testing.T) {
 		t.Fatalf("pipeStream = %v (accepted %v), want errTargetGone and nothing accepted", err, accepted)
 	}
 	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: "daemon.server.forward",
-		Message: "the daemon a stream was forwarded to no longer accepts connections; the stream is served here"}); !ok {
+		Message: "the daemon a stream was forwarded to no longer accepts connections"}); !ok {
 		t.Fatalf("records = %v, want the refused stream recorded", log.Records())
 	}
 }

@@ -7,7 +7,8 @@
 // that one. The daemon holding Emacs's own WatchDaemon stream (the HOLDER)
 // opens this stream on every other live daemon (the PEER): the peer then holds
 // the editor exactly as a WatchDaemon would stand it there (its focus, its
-// recency reach, its process), and every event the peer has for Emacs crosses
+// recency reach, its process), told each change as it is reported
+// (RelayEditorFocus, and ReportRecencyReach sent on), and every event the peer has for Emacs crosses
 // here to the holder, which writes it to Emacs once.
 //
 // THE STREAM STANDS AS LONG AS EMACS'S OWN DOES on the holder, and Emacs is
@@ -50,6 +51,11 @@ message EditorHolder {
   // newer one, so of two that meet the newer daemon's is the current one,
   // whichever arrived last.
   repeated string elders = 2;
+  // Which of the holder's own streams the relay serves, numbered from 1 in the
+  // order they arrived there. REQUIRED. Of two relays of one Emacs from one
+  // holder, the higher number is the current one, whichever arrived last: an
+  // Emacs that reconnected leaves the older stream to end by itself.
+  uint64 stream = 3;
 }
 
 // EVERY EVENT THE PEER WOULD HAND EMACS CROSSES; NO STANDING OF THE PEER'S
