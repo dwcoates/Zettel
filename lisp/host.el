@@ -3286,8 +3286,10 @@ on that daemon, on a connection the link does not close
 `transferred' push says so; the daemon\='s exit ends it, which walks the
 workspace onto the live daemon (`zettel-workspace-host--handle-close').
 
-Only a stream standing on OLD\='s daemon is kept: none under a walk, and
-none opened past OLD\='s yield (`zettel-workspace-host--standing-on')."
+Only a stream standing on OLD\='s daemon is kept: none under a walk, none
+of a workspace already adopted by the successor, whose stream's move the
+promotion still owes, and none opened past OLD\='s yield
+\(`zettel-workspace-host--standing-on')."
   (let ((kept (zettel-workspace-host--standing-on old nil)))
     (when kept
       (let ((home (zettel-workspace-link-keep-streams
@@ -3311,7 +3313,10 @@ nil asks for those standing on CONN\='s own daemon."
                           (eq (and (plist-get entry :past-yield) t) past-yield)
                           (not (or (plist-get entry :reattach)
                                    (plist-get entry :detached)
-                                   (plist-get entry :adopt-pending))))
+                                   (plist-get entry :adopt-pending)
+                                   ;; Its workspace has moved already: only
+                                   ;; the stream is owed to the promotion.
+                                   (plist-get entry :stream-due))))
                  (push ws standing)))
              zettel-workspace-host--by-name)
     standing))
