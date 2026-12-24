@@ -483,7 +483,8 @@ func firstPageSites(t *testing.T, root string, watched map[string][]string) map[
 		if d.IsDir() {
 			// PRODUCTION ONLY: the integration suite's harness is test support
 			// that scripts a shim's requests, not a daemon path that sends one.
-			if name := d.Name(); name == "integration" || name == "testdata" {
+			// The turn path's in-memory driver opens a session the same way.
+			if name := d.Name(); name == "integration" || name == "testdata" || name == "turnpathtest" {
 				return filepath.SkipDir
 			}
 			return nil

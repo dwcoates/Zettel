@@ -31,9 +31,10 @@ var ownWaits = map[string]string{
 	"daemon/integration/":                       "the daemon's integration harness, which keeps its bounds on grantedclock",
 	"daemon/internal/heldlistenertest/":         "helpers of tests",
 	"daemon/internal/sessionwatcher/watchtest/": "helpers of tests",
-	"e2e/":               "the end-to-end harness and the realtests",
-	"lisp/testsupport/":  "the fake daemon of the elisp tests",
-	"bin/logs-reader.go": "built as one file outside every module, so it can import nothing of the repository",
+	"daemon/internal/turnpath/turnpathtest/":    "helpers of tests",
+	"e2e/":                                      "the end-to-end harness and the realtests",
+	"lisp/testsupport/":                         "the fake daemon of the elisp tests",
+	"bin/logs-reader.go":                        "built as one file outside every module, so it can import nothing of the repository",
 }
 
 // waitsOnTime answers each reference to a refused wait in SRC, a call or not,
