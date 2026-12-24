@@ -2,7 +2,11 @@
 
 package activate
 
-import "os"
+import (
+	"os"
+
+	"zettel/logging/clock"
+)
 
 // Sockets answers every socket systemd passed this process, by name, and binds
 // each of BINDS that systemd does not keep yet. NAMES is unused on Linux, where
@@ -13,6 +17,6 @@ func Sockets(names []string, binds []Bind) ([]Socket, error) {
 		return nil, err
 	}
 	return bindMissing(passed, binds, func(name string, f *os.File) error {
-		return keepInSystemd(os.Getenv("NOTIFY_SOCKET"), name, f)
+		return keepInSystemd(clock.System{}, os.Getenv("NOTIFY_SOCKET"), name, f)
 	})
 }
