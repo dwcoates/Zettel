@@ -70,6 +70,8 @@ func (f *fakeStore) RecordMainSyncTold(_ context.Context, repo ids.RepoID, t wsm
 type fakeGit struct {
 	ffErr error
 	ffs   []string
+	// during, when set, runs inside each fast-forward.
+	during func()
 }
 
 func (g *fakeGit) ResolveRef(_ context.Context, _, ref string) (string, error) {
@@ -78,6 +80,9 @@ func (g *fakeGit) ResolveRef(_ context.Context, _, ref string) (string, error) {
 
 func (g *fakeGit) FastForward(_ context.Context, dir, commit string) error {
 	g.ffs = append(g.ffs, dir+" "+commit)
+	if g.during != nil {
+		g.during()
+	}
 	return g.ffErr
 }
 
@@ -267,12 +272,21 @@ func TestAClosedMainWorkspaceIsFastForwardedWithoutItsTurnHold(t *testing.T) {
 // putOffMessage is the record of a sync another daemon's serving puts off.
 const putOffMessage = "the main workspace is served by another daemon, or moving to one; its checkout waits for the first sweep after this daemon serves it"
 
-// putOffs answers the daemon each record of a put-off sync names, in order.
+// repairPutOffMessage is the record of a repair prompt refused while the main
+// workspace moves between daemons.
+const repairPutOffMessage = "the main workspace is moving between daemons and could not be told; the next sweep tells it"
+
+// putOffs answers the daemon each record of a put-off sync names, in order,
+// one of a repair prompt marked so.
 func (r *rig) putOffs() []string {
 	var out []string
 	for _, rec := range r.log.Records() {
-		if rec.Message == putOffMessage {
-			out = append(out, fmt.Sprint(rec.Level, " ", rec.Context["workspace"], " ", rec.Context["serving_daemon"]))
+		named := fmt.Sprint(rec.Level, " ", rec.Context["workspace"], " ", rec.Context["serving_daemon"])
+		switch rec.Message {
+		case putOffMessage:
+			out = append(out, named)
+		case repairPutOffMessage:
+			out = append(out, "repair "+named)
 		}
 	}
 	return out
@@ -295,13 +309,13 @@ func TestASyncOfAWorkspaceServedElsewhereIsPutOff(t *testing.T) {
 			r.store.main.Finished = true
 			r.store.rereads = func() (wsm.Workspace, error) { r.elsewhere = "newer"; return r.store.main, nil }
 		}, m: behind(0, 3), want: "info main-ws newer"},
-		{name: "the repair prompt is refused as moved away", arrange: func(r *rig) { r.prompts.refusals = []error{bounce.ErrMovedAway} }, m: behind(1, 3), want: "info main-ws " + movingAway},
+		{name: "the repair prompt is refused as moved away", arrange: func(r *rig) { r.prompts.refusals = []error{bounce.ErrMovedAway} }, m: behind(1, 3), want: "repair info main-ws " + movingAway},
 		{name: "no daemon asked takes the repair prompt", arrange: func(r *rig) {
 			r.prompts.refusals = []error{fmt.Errorf("submit: %w: not_yet_adopted", promptroute.ErrServedElsewhere)}
-		}, m: behind(1, 3), want: "info main-ws " + movingAway},
+		}, m: behind(1, 3), want: "repair info main-ws " + movingAway},
 		{name: "the reopening is refused on the serving standing", arrange: func(r *rig) {
 			r.store.main.Finished, r.openErr = true, &workspace.Refusal{Arm: workspace.ArmTransferringAway}
-		}, m: behind(1, 3), want: "info main-ws " + movingAway},
+		}, m: behind(1, 3), want: "repair info main-ws " + movingAway},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -427,23 +441,67 @@ func TestASyncThatFailedToReadIsMadeOnTheNextSweep(t *testing.T) {
 }
 
 func TestASyncCutByTheDaemonsStopIsNoError(t *testing.T) {
-	// Arrange
+	tests := []struct {
+		name string
+		// arrange has the sync end as the daemon's stop, which STOP makes, ends
+		// it.
+		arrange func(r *rig, stop func())
+	}{
+		{name: "in the wait for the hold", arrange: func(r *rig, stop func()) {
+			r.turns.before = func() { stop(); r.turns.refused = context.Canceled }
+		}},
+		{name: "in git's fast-forward", arrange: func(r *rig, stop func()) {
+			r.git.during, r.git.ffErr = stop, context.Canceled
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r := newRig(t)
+			ctx, stop := context.WithCancel(context.Background())
+			defer stop()
+			tt.arrange(r, stop)
+
+			// Act
+			r.s.Sync(ctx, r.prompts, repoID, behind(0, 3))
+
+			// Assert
+			if len(r.prompts.got) != 0 || len(r.store.told) != 0 {
+				t.Fatalf("told %q, recorded %v; want nobody told", r.prompts.got, r.store.told)
+			}
+			if rec, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "error", Operation: opSync}); ok {
+				t.Fatalf("a stop recorded an error: %+v", rec)
+			}
+			if _, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "debug", Operation: opSync, Message: "the daemon stopped before the main checkout was fast-forwarded; its next start sweeps again"}); !ok {
+				t.Fatalf("no record of the cut sync: %+v", r.log.Records())
+			}
+		})
+	}
+}
+
+func TestARepairPromptPutOffIsRecordedOnceAndToldOnTheNextSweep(t *testing.T) {
+	// Arrange: two sweeps are refused while the workspace moves, the third is
+	// taken, and a later failure is refused again.
 	r := newRig(t)
-	ctx, stop := context.WithCancel(context.Background())
-	r.turns.before = func() { stop(); r.turns.refused = context.Canceled }
+	moved := bounce.ErrMovedAway
+	r.prompts.refusals = []error{moved, moved}
+	again := behind(1, 3)
+	again.Fetched = "refs/zettel/origin/later"
 
 	// Act
-	r.s.Sync(ctx, r.prompts, repoID, behind(0, 3))
+	for range 3 {
+		r.sync(behind(1, 3))
+	}
+	r.prompts.refusals = []error{moved}
+	r.sync(again)
 
 	// Assert
-	if len(r.git.ffs) != 0 || len(r.prompts.got) != 0 {
-		t.Fatalf("fast-forwards %v, told %q; want neither", r.git.ffs, r.prompts.got)
+	if len(r.prompts.got) != 1 {
+		t.Fatalf("told %q, want the one repair prompt the third sweep got through", r.prompts.got)
 	}
-	if rec, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "error", Operation: opSync}); ok {
-		t.Fatalf("a stop recorded an error: %+v", rec)
-	}
-	if _, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "debug", Operation: opSync, Message: "the daemon stopped before the main checkout was fast-forwarded; its next start sweeps again"}); !ok {
-		t.Fatalf("no record of the cut sync: %+v", r.log.Records())
+	want := []string{"repair info main-ws " + movingAway, "repair info main-ws " + movingAway}
+	if got := r.putOffs(); !slices.Equal(got, want) {
+		t.Fatalf("put-off records = %q, want one for each time it began to wait", got)
 	}
 }
 

@@ -141,9 +141,9 @@ type Syncer struct {
 	latest map[ids.RepoID]repodivergence.Counted
 	order  []ids.RepoID
 	// putOffTo is, for each repository whose sync is put off because another
-	// daemon serves its main workspace, the daemon last recorded as serving
-	// it, so the sweeps of one put-off leave one record.
-	putOffTo map[ids.RepoID]string
+	// daemon serves its main workspace, the put-off last recorded, so the
+	// sweeps of one leave one record.
+	putOffTo map[ids.RepoID]putOffRecord
 	wake     chan struct{}
 }
 
@@ -154,7 +154,7 @@ func New(deps Deps) (*Syncer, error) {
 		return nil, errors.New("mainsync: every collaborator is required")
 	}
 	return &Syncer{deps: deps, gate: intakegate.NewFor(deps.Serves, deps.Log, opGate, "the main checkouts' syncs"),
-		latest: map[ids.RepoID]repodivergence.Counted{}, putOffTo: map[ids.RepoID]string{}, wake: make(chan struct{}, 1)}, nil
+		latest: map[ids.RepoID]repodivergence.Counted{}, putOffTo: map[ids.RepoID]putOffRecord{}, wake: make(chan struct{}, 1)}, nil
 }
 
 // Observe is the divergence sweep's sink: it takes a repository's measure
@@ -280,18 +280,20 @@ func (s *Syncer) Sync(ctx context.Context, prompts prompthandler.Submitter, repo
 	var refused *fastForwardError
 	switch {
 	case putOff:
-		s.recordPutOff(repo.ID, elsewhere, fields)
+		s.recordPutOff(repo.ID, putOffRecord{daemon: elsewhere}, fields)
 	case errors.Is(ffErr, errHandingOver):
 		s.deps.Log.Debug(opSync, "this daemon began handing its workspaces over; the sync is its successor's", fields)
 	case errors.Is(ffErr, errTurnMayRun):
 		s.deps.Log.Debug(opSync, "a turn runs in the main workspace, or may; the sync waits for the next sweep", fields)
 	case ffErr == nil:
 		s.deps.Log.Info(opSync, "fast-forwarded the main checkout to its upstream", fields)
+	case ctx.Err() != nil:
+		// ASKED BEFORE GIT'S FAILURE IS READ: git runs under this context, so
+		// the stop ends it as a failure of its own.
+		s.deps.Log.Debug(opSync, "the daemon stopped before the main checkout was fast-forwarded; its next start sweeps again", dlog.WithCause(fields, ffErr))
 	case errors.As(ffErr, &refused):
 		failure.Cause = causeOf(refused.err, m.Fetched)
 		s.tell(ctx, prompts, main, failure, fields)
-	case ctx.Err() != nil:
-		s.deps.Log.Debug(opSync, "the daemon stopped before the main checkout was fast-forwarded; its next start sweeps again", dlog.WithCause(fields, ffErr))
 	default:
 		// THE CHECKOUT WAS NEVER TOUCHED, so there is nothing in it for an
 		// agent to repair.
@@ -399,28 +401,48 @@ func (s *Syncer) servedHere(main ids.WorkspaceID) error {
 func (s *Syncer) putOff(repo ids.RepoID, main ids.WorkspaceID, fields dlog.Context) bool {
 	daemon, here := s.deps.WhoServes(main)
 	if here {
-		s.mu.Lock()
-		delete(s.putOffTo, repo)
-		s.mu.Unlock()
+		s.forgetPutOff(repo)
 		return false
 	}
-	s.recordPutOff(repo, daemon, fields)
+	s.recordPutOff(repo, putOffRecord{daemon: daemon}, fields)
 	return true
 }
 
-// recordPutOff records that REPO's sync waits for this daemon to serve its
-// main workspace, which DAEMON serves, once per daemon serving it: the sweep
-// comes every minute, and an older daemon may serve a workspace for hours.
-func (s *Syncer) recordPutOff(repo ids.RepoID, daemon string, fields dlog.Context) {
+// forgetPutOff forgets REPO's put-off, so the next one is recorded.
+func (s *Syncer) forgetPutOff(repo ids.RepoID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.putOffTo, repo)
+}
+
+// putOffRecord is what a put-off's record says.
+type putOffRecord struct {
+	// daemon names the daemon serving the main workspace.
+	daemon string
+	// repair reports that what waits is the repair prompt, not the
+	// fast-forward.
+	repair bool
+}
+
+// recordPutOff records that REPO's sync waits because another daemon serves its
+// main workspace, once per change of PUT: the sweep comes every minute, and an
+// older daemon may serve a workspace for hours. A fast-forward waits until this
+// daemon serves the workspace; a repair prompt is routed to the daemon that
+// does, so only the instant it moves refuses it.
+func (s *Syncer) recordPutOff(repo ids.RepoID, put putOffRecord, fields dlog.Context) {
 	s.mu.Lock()
 	before, recorded := s.putOffTo[repo]
-	s.putOffTo[repo] = daemon
+	s.putOffTo[repo] = put
 	s.mu.Unlock()
-	if recorded && before == daemon {
+	if recorded && before == put {
 		return
 	}
-	s.deps.Log.Info(opSync, "the main workspace is served by another daemon, or moving to one; its checkout waits for the first sweep after this daemon serves it",
-		dlog.Merge(fields, dlog.Context{"serving_daemon": daemon}))
+	fields = dlog.Merge(fields, dlog.Context{"serving_daemon": put.daemon})
+	if put.repair {
+		s.deps.Log.Info(opSync, "the main workspace is moving between daemons and could not be told; the next sweep tells it", fields)
+		return
+	}
+	s.deps.Log.Info(opSync, "the main workspace is served by another daemon, or moving to one; its checkout waits for the first sweep after this daemon serves it", fields)
 }
 
 // causeOf is a failed fast-forward's cause: local changes git refused to
@@ -488,7 +510,7 @@ func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main
 	if main.Finished {
 		if err := s.deps.Open(ctx, main.ID); err != nil {
 			if daemon, putOff := servedElsewhere(err); putOff {
-				s.recordPutOff(repo, daemon, fields)
+				s.recordPutOff(repo, putOffRecord{daemon: daemon, repair: true}, fields)
 				return
 			}
 			s.deps.Log.Error(opSync, "could not reopen the main workspace to tell it the failed sync; it is told on a later sweep", dlog.WithCause(fields, err))
@@ -514,12 +536,13 @@ func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main
 			return
 		}
 		if daemon, putOff := servedElsewhere(err); putOff {
-			s.recordPutOff(repo, daemon, fields)
+			s.recordPutOff(repo, putOffRecord{daemon: daemon, repair: true}, fields)
 			return
 		}
 		s.deps.Log.Log(prompthandler.FailureLevel(err), opSync, logsite.Msg("could not submit the repair prompt to the main workspace; it is told on a later sweep"), dlog.WithCause(fields, err))
 		return
 	}
+	s.forgetPutOff(repo)
 	fields["turn"] = string(turn)
 	if err := s.deps.Store.RecordMainSyncTold(ctx, repo, wsm.MainSyncTold{UpstreamSHA: f.GetUpstreamSha(), Cause: kind, At: s.deps.Clock.Now()}); err != nil {
 		s.deps.Log.Error(opSync, "told the main workspace but could not record it; the next sweep may tell it again", dlog.WithCause(fields, err))
