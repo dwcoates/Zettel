@@ -197,6 +197,46 @@ no unregistered chain to leave armed across a reload."
 
 (zettel-workspace--cancel-all-timers)
 
+;;;; ---- Asking again after a refusal ----
+;;
+;; A REFUSED ASK IS SENT AGAIN ONLY ON AN EVENT OR AFTER A GROWING DELAY.  A
+;; refusal the editor cannot act on itself stands for as long as the daemon
+;; needs, which a busy workspace's handover makes hours, and one tab asked
+;; for again at once cost half a core for half an hour (2026-12-23).  THE ONE
+;; RULE FOR THAT DELAY is here, for every caller: the record it answers is the
+;; caller's to keep, beside whatever was refused.
+
+(defconst zettel-workspace-ask-again-min-seconds 0.2
+  "Seconds the second ask of a row of refusals waits at the least.")
+
+(defconst zettel-workspace-ask-again-max-seconds 10
+  "Seconds any ask after a refusal waits at the most.
+An event that may have ended the refusal is what asks again soon.  This
+bounds the wait when no event says so: each ask costs the editor about 8 ms
+\(measured 2026-12-23), so a refusal that stands for hours costs a tenth of
+a percent of its time.")
+
+(defconst zettel-workspace-ask-again-quiet-seconds 60
+  "Seconds past a due ask after which a refusal starts a new row of its own.
+Twice the longest an ask waits for its answer, the adopt's 30s
+\(`zettel-workspace-host-adopt-timeout-seconds'), so a refusal that took its
+whole bound to arrive still grows the delay.")
+
+(defun zettel-workspace--ask-again-next (was first now-ms &optional longest)
+  "Return (DELAY . DUE-MS), when to ask again after a refusal at NOW-MS.
+DELAY is in seconds, and DUE-MS is NOW-MS plus it, in Unix milliseconds.
+WAS is what this answered at the refusal before, or nil at the first one,
+which waits FIRST seconds (0 asks at once).  Each later one waits twice as
+long as the one before, between `zettel-workspace-ask-again-min-seconds' and
+LONGEST, `zettel-workspace-ask-again-max-seconds' by default.  A refusal
+`zettel-workspace-ask-again-quiet-seconds' past WAS's due is a first one."
+  (let ((delay (if (and was (< (- now-ms (cdr was))
+                               (* 1000 zettel-workspace-ask-again-quiet-seconds)))
+                   (min (or longest zettel-workspace-ask-again-max-seconds)
+                        (max zettel-workspace-ask-again-min-seconds (* 2 (car was))))
+                 first)))
+    (cons delay (+ now-ms (round (* 1000 delay))))))
+
 ;;;; ---- Serialized reports ----
 ;;
 ;; A REPORT OF STATE TO THE DAEMON is sent ONE AT A TIME.  Two unary calls in
