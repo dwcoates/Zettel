@@ -101,19 +101,18 @@ func TestAnotherPackagesFaultIsHeldOnlyWhileUncaught(t *testing.T) {
 func TestAHoldOutCountsWhatTheChoiceMissesOfItsKind(t *testing.T) {
 	// Arrange: only A catches the one query fault, B the rest.
 	_, p, x := bench(t, &binary{}, 2, time.Millisecond, "TestA", "TestB")
-	x.Faults[0].Op, x.Faults[0].Killers = "SQL: AND -> OR", []int{0}
-	x.Faults[1].Op, x.Faults[1].Killers = "remove call", []int{1}
+	x.Faults[0].Kind, x.Faults[0].Killers = "queries", []int{0}
+	x.Faults[1].Kind, x.Faults[1].Killers = "statements", []int{1}
+	p.Checks = []Check{{Name: "the adapter's own", Held: func(f redundancy.Fault) bool { return f.ID == 2 }}}
 	x.Faults[0].Func, x.Faults[1].Func = "f", "f"
 
 	// Act
-	got := map[string]HoldOut{}
-	for _, h := range x.holdOuts(p) {
-		got[h.Kind] = h
-	}
+	got := x.holdOuts(p)
 
 	// Assert
-	if got["queries"] != (HoldOut{"queries", 1, 1}) || got["statements"] != (HoldOut{"statements", 1, 1}) || got["values"].Caught != 0 {
-		t.Fatalf("checks %+v", got)
+	want := []HoldOut{{"queries", 1, 1}, {"statements", 1, 1}, {"the adapter's own", 1, 1}}
+	if len(got) != 4 || !slices.Equal(got[:3], want) || got[3].Caught != 2 {
+		t.Fatalf("checks %+v, want %+v and one of whole functions", got, want)
 	}
 }
 

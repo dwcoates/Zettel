@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -280,29 +281,6 @@ type HoldOut struct {
 	Missed int
 }
 
-// kindOf groups the fault operators by what they break.
-func kindOf(op string) string {
-	switch {
-	case strings.HasPrefix(op, "SQL:"):
-		return "queries"
-	case strings.HasPrefix(op, "range:"), strings.HasPrefix(op, "loop:"), strings.HasSuffix(op, "= -> ="):
-		return "repetition"
-	case strings.HasPrefix(op, "remove"):
-		return "statements"
-	case op == "value -> zero", op == "call -> its argument", op == "zero a result", op == "constant -> 0", op == "0 -> 1", strings.HasPrefix(op, "literal"), strings.HasPrefix(op, "string"), strings.HasPrefix(op, `""`), op == "nil -> error", op == "flip constant":
-		return "values"
-	case op == "negate", op == "drop !", strings.HasPrefix(op, "&&"), strings.HasPrefix(op, "||"):
-		return "conditions"
-	}
-	return "operators"
-}
-
-// retired says this tool's predecessor could make the fault. Its choice is
-// checked too, since tests were once proposed for removal on it.
-func retired(op string) bool {
-	return kindOf(op) == "operators" || kindOf(op) == "conditions" && op != "negate" || op == "remove call" || op == "flip constant"
-}
-
 // randomFolds is how many parts the random check holds out in turn.
 const randomFolds = 10
 
@@ -322,10 +300,16 @@ func (x *Matrix) holdOuts(p *Pack) []HoldOut {
 		return h
 	}
 	var out []HoldOut
-	for _, kind := range []string{"queries", "statements", "values", "conditions", "operators", "repetition"} {
-		out = append(out, check(kind, func(f redundancy.Fault) bool { return kindOf(f.Op) == kind }))
+	kinds := map[string]bool{}
+	for _, f := range x.Faults {
+		kinds[f.Kind] = true
 	}
-	out = append(out, check("everything the retired tool could not break", func(f redundancy.Fault) bool { return !retired(f.Op) }))
+	for _, kind := range slices.Sorted(maps.Keys(kinds)) {
+		out = append(out, check(kind, func(f redundancy.Fault) bool { return f.Kind == kind }))
+	}
+	for _, c := range p.Checks {
+		out = append(out, check(c.Name, c.Held))
+	}
 	// Whole functions are held out, not single faults: a fault's neighbors
 	// in its own function would all but answer for it.
 	random := HoldOut{Kind: "one function in ten, each tenth in turn"}

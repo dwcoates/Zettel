@@ -111,6 +111,14 @@ func TestMeasure(t *testing.T) {
 	if got := kept(xs["cart"]); got != "TestTotal TestTotalRounds" {
 		t.Errorf("cart keeps %q, want what alone catches price.Round's faults kept too", got)
 	}
+	checks := map[string]int{}
+	for _, h := range xs["price"].Checks {
+		checks[h.Kind] = h.Caught
+	}
+	// Every fault price catches is of an operator, which the retired tool had.
+	if n, there := checks["everything the retired tool could not break"]; checks["operators"] != 4 || !there || n != 0 {
+		t.Errorf("price's choice was checked by %v", checks)
+	}
 	var skipped measure.TestResult
 	for _, r := range xs["price"].Tests {
 		if r.Name == "TestSkips" {
