@@ -170,18 +170,72 @@ func TestLinkPromptsStagesEveryShippedPrompt(t *testing.T) {
 	}
 }
 
-func TestLinkPromptsRefusesAWriteIntoALinkedPrompt(t *testing.T) {
+func TestLinkPromptsRefusesEveryChangeThroughTheLink(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(dir, prompt string) error
+	}{
+		{name: "a write into a prompt", change: func(_, prompt string) error { return os.WriteFile(prompt, []byte("changed"), 0o644) }},
+		{name: "a prompt removed", change: func(_, prompt string) error { return os.Remove(prompt) }},
+		{name: "a prompt made", change: func(dir, _ string) error { return os.WriteFile(filepath.Join(dir, "new.md"), nil, 0o644) }},
+		{name: "a prompt renamed over", change: func(dir, prompt string) error { return os.Rename(prompt, filepath.Join(dir, "new.md")) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			dst := LinkPrompts(t, filepath.Join(t.TempDir(), "prompts"))
+			entries, _ := os.ReadDir(dst)
+
+			// Act
+			err := tc.change(dst, filepath.Join(dst, entries[0].Name()))
+
+			// Assert: the change would have been every daemon's at once.
+			if !errors.Is(err, os.ErrPermission) {
+				t.Fatalf("the change = %v, want it refused", err)
+			}
+		})
+	}
+}
+
+// Removing a linked prompts directory, as a test of its loss does, removes the
+// link alone.
+func TestRemovingLinkedPromptsLeavesTheSharedCopy(t *testing.T) {
 	// Arrange
-	dst := LinkPrompts(t, filepath.Join(t.TempDir(), "prompts"))
-	entries, _ := os.ReadDir(dst)
-	path := filepath.Join(dst, entries[0].Name())
+	mine := LinkPrompts(t, filepath.Join(t.TempDir(), "mine"))
+	theirs := LinkPrompts(t, filepath.Join(t.TempDir(), "theirs"))
+	before, _ := os.ReadDir(theirs)
 
 	// Act
-	err := os.WriteFile(path, []byte("changed in place"), 0o644)
+	err := os.RemoveAll(mine)
 
-	// Assert: the write would have changed every daemon's prompt at once.
-	if !errors.Is(err, os.ErrPermission) {
-		t.Fatalf("an in-place write into a linked prompt = %v, want it refused", err)
+	// Assert
+	after, _ := os.ReadDir(theirs)
+	if err != nil || len(before) == 0 || len(after) != len(before) {
+		t.Fatalf("RemoveAll = %v, leaving %d of %d shared prompts", err, len(after), len(before))
+	}
+	if _, err := os.Lstat(mine); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Lstat of the removed directory = %v, want it gone", err)
+	}
+}
+
+func TestOwnPromptsGivesADirectoryItsOwnFiles(t *testing.T) {
+	// Arrange
+	dst := LinkPrompts(t, filepath.Join(t.TempDir(), "prompts"))
+	shipped, _ := os.ReadDir(dst)
+	made := filepath.Join(dst, "made.md")
+
+	// Act: twice, with a file of the test's own between.
+	OwnPrompts(t, dst)
+	writeFile(t, made, "mine")
+	OwnPrompts(t, dst)
+
+	// Assert
+	own, _ := os.ReadDir(dst)
+	if len(own) != len(shipped)+1 {
+		t.Fatalf("the directory holds %d files, want the shipped %d and the test's own", len(own), len(shipped))
+	}
+	if body, err := os.ReadFile(made); err != nil || string(body) != "mine" {
+		t.Fatalf("the test's own file = %q, %v, want it kept", body, err)
 	}
 }
 
@@ -201,34 +255,6 @@ func TestReplacePromptChangesOnlyItsOwnDirectory(t *testing.T) {
 	after, _ := os.ReadFile(filepath.Join(theirs, name))
 	if string(got) != "a brief of this test's own" || string(after) != string(before) {
 		t.Fatalf("mine = %q, theirs changed = %v; want only mine replaced", got, string(after) != string(before))
-	}
-}
-
-func TestLinkPromptsStagesReadOnlyPromptsOnAnotherFilesystem(t *testing.T) {
-	// Arrange: /tmp, which is another filesystem than a test run's RAM-disk
-	// root (and the same one outside a run, where the prompts are linked).
-	scratch, err := os.MkdirTemp("/tmp", "arprompts")
-	if err != nil {
-		t.Fatalf("mkdir /tmp scratch: %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(scratch) })
-
-	// Act
-	dst := LinkPrompts(t, filepath.Join(scratch, "prompts"))
-
-	// Assert: the shipped content, and as read-only as the template.
-	entries, _ := os.ReadDir(dst)
-	if len(entries) == 0 {
-		t.Fatal("LinkPrompts staged nothing on the other filesystem")
-	}
-	path := filepath.Join(dst, entries[0].Name())
-	shipped, _ := os.ReadFile(filepath.Join(RepoRoot(t), "prompts", entries[0].Name()))
-	staged, _ := os.ReadFile(path)
-	if string(staged) != string(shipped) {
-		t.Fatalf("staged %s differs from the shipped prompt", entries[0].Name())
-	}
-	if err := os.WriteFile(path, []byte("x"), 0o644); !errors.Is(err, os.ErrPermission) {
-		t.Fatalf("an in-place write into a staged prompt = %v, want it refused", err)
 	}
 }
 

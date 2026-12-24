@@ -156,13 +156,45 @@ func (s runRootSpace) reclaimDeadRunsLocked() error {
 			errs = append(errs, err)
 			continue
 		}
-		if err := os.RemoveAll(root); err != nil {
-			errs = append(errs, fmt.Errorf("remove the dead run root %s: %w", root, err))
+		if err := removeRunRoot(root); err != nil {
+			errs = append(errs, err)
 			continue
 		}
 		fmt.Fprintf(os.Stderr, "harness: reclaimed the dead run root %s (killed %d leftover processes)\n", root, killed)
 	}
 	return errors.Join(errs...)
+}
+
+// removeRunRoot removes a run root and everything in it. The prompts template
+// is a read-only directory (promptsTemplateDir), whose entries nothing may
+// remove until it is made writable.
+//
+// TWO PROCESSES MAY REMOVE ONE ROOT AT ONCE: a run that ends lets its owner
+// lock go before its root is removed, and a reclaim of that moment reads the
+// root as dead. So what is already gone is no failure in either.
+func removeRunRoot(root string) error {
+	templates, err := filepath.Glob(filepath.Join(root, promptsTemplatePrefix+"*", promptsTemplateName))
+	if err != nil {
+		return fmt.Errorf("list the prompts templates of the run root %s: %w", root, err)
+	}
+	for _, dir := range templates {
+		if err := makeRemovable(dir); err != nil {
+			return fmt.Errorf("remove the run root %s: %w", root, err)
+		}
+	}
+	if err := os.RemoveAll(root); err != nil {
+		return fmt.Errorf("remove the run root %s: %w", root, err)
+	}
+	return nil
+}
+
+// makeRemovable lets the entries of the read-only directory DIR be removed.
+// One already gone is as removable as it needs to be.
+func makeRemovable(dir string) error {
+	if err := os.Chmod(dir, 0o755); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("make %s removable: %w", dir, err)
+	}
+	return nil
 }
 
 // runIsDead reports whether a run root's owner lock is free. A root with no
