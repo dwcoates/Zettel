@@ -1114,8 +1114,9 @@ describe("a slot holding a tree paints once the bubble is laid out", () => {
     vi.useFakeTimers({ toFake: ["requestAnimationFrame"] });
     const { bubble, slot } = slotted(TREE);
     const column = mount(bubble);
+    let broken = true;
     const mark = vi.fn(() => {
-      throw new Error("the mark cannot draw");
+      if (broken) throw new Error("the mark cannot draw");
     });
     addSlotMark(slot, mark);
     bubble.hidden = true;
@@ -1123,7 +1124,8 @@ describe("a slot holding a tree paints once the bubble is laid out", () => {
     bubble.hidden = false;
     fireResize(column);
     expect(() => vi.runOnlyPendingTimers()).toThrow("the mark cannot draw");
-    mark.mockReset();
+    broken = false;
+    mark.mockClear();
     // Act: the column resizes by nothing, so only an owed paint draws.
     fireResize(column);
     vi.runOnlyPendingTimers();
