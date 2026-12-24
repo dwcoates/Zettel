@@ -1052,6 +1052,7 @@ type UpdateProductionCheckError struct {
 	//	*UpdateProductionCheckError_NotFoldable
 	//	*UpdateProductionCheckError_ChildRefused
 	//	*UpdateProductionCheckError_Paused
+	//	*UpdateProductionCheckError_NotYetAdopted
 	Cause         isUpdateProductionCheckError_Cause `protobuf_oneof:"cause"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1175,6 +1176,15 @@ func (x *UpdateProductionCheckError) GetPaused() *UpdateProductionCheckPaused {
 	return nil
 }
 
+func (x *UpdateProductionCheckError) GetNotYetAdopted() *UpdateProductionCheckNotYetAdopted {
+	if x != nil {
+		if x, ok := x.Cause.(*UpdateProductionCheckError_NotYetAdopted); ok {
+			return x.NotYetAdopted
+		}
+	}
+	return nil
+}
+
 type isUpdateProductionCheckError_Cause interface {
 	isUpdateProductionCheckError_Cause()
 }
@@ -1190,7 +1200,9 @@ type UpdateProductionCheckError_WorkspaceRefMismatch struct {
 }
 
 type UpdateProductionCheckError_TransferringAway struct {
-	// This daemon released the workspace to a successor; dial `address`.
+	// A fold naming a workspace this daemon released to a successor. Nothing
+	// was folded: a fold acts on both its workspaces, so the lead folds again
+	// once one daemon serves both.
 	TransferringAway *UpdateProductionCheckTransferringAway `protobuf:"bytes,3,opt,name=transferring_away,json=transferringAway,proto3,oneof"`
 }
 
@@ -1230,6 +1242,12 @@ type UpdateProductionCheckError_Paused struct {
 	Paused *UpdateProductionCheckPaused `protobuf:"bytes,9,opt,name=paused,proto3,oneof"`
 }
 
+type UpdateProductionCheckError_NotYetAdopted struct {
+	// A fold naming a workspace an older daemon still serves. Nothing was
+	// folded: the lead folds again once the handover is over.
+	NotYetAdopted *UpdateProductionCheckNotYetAdopted `protobuf:"bytes,10,opt,name=not_yet_adopted,json=notYetAdopted,proto3,oneof"`
+}
+
 func (*UpdateProductionCheckError_UnknownWorkspace) isUpdateProductionCheckError_Cause() {}
 
 func (*UpdateProductionCheckError_WorkspaceRefMismatch) isUpdateProductionCheckError_Cause() {}
@@ -1247,6 +1265,8 @@ func (*UpdateProductionCheckError_NotFoldable) isUpdateProductionCheckError_Caus
 func (*UpdateProductionCheckError_ChildRefused) isUpdateProductionCheckError_Cause() {}
 
 func (*UpdateProductionCheckError_Paused) isUpdateProductionCheckError_Cause() {}
+
+func (*UpdateProductionCheckError_NotYetAdopted) isUpdateProductionCheckError_Cause() {}
 
 // The unknown-workspace refusal. No fields: the caller holds the ref it sent.
 type UpdateProductionCheckUnknownWorkspace struct {
@@ -1377,6 +1397,55 @@ func (x *UpdateProductionCheckTransferringAway) GetAddress() string {
 	return ""
 }
 
+// Adoption of a workspace the fold names is still in progress. Nothing was
+// folded; the lead folds again once it is adopted.
+type UpdateProductionCheckNotYetAdopted struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The `127.0.0.1:<port>` of the daemon that serves the workspace until this
+	// one adopts it. UNSET when both share one address, or when no live daemon
+	// serves the workspace.
+	Address       *string `protobuf:"bytes,1,opt,name=address,proto3,oneof" json:"address,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateProductionCheckNotYetAdopted) Reset() {
+	*x = UpdateProductionCheckNotYetAdopted{}
+	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateProductionCheckNotYetAdopted) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateProductionCheckNotYetAdopted) ProtoMessage() {}
+
+func (x *UpdateProductionCheckNotYetAdopted) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateProductionCheckNotYetAdopted.ProtoReflect.Descriptor instead.
+func (*UpdateProductionCheckNotYetAdopted) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_update_production_check_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *UpdateProductionCheckNotYetAdopted) GetAddress() string {
+	if x != nil && x.Address != nil {
+		return *x.Address
+	}
+	return ""
+}
+
 // The not-the-lead refusal. No fields: the caller knows who it is.
 type UpdateProductionCheckNotRepositoryLead struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1386,7 +1455,7 @@ type UpdateProductionCheckNotRepositoryLead struct {
 
 func (x *UpdateProductionCheckNotRepositoryLead) Reset() {
 	*x = UpdateProductionCheckNotRepositoryLead{}
-	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[19]
+	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1398,7 +1467,7 @@ func (x *UpdateProductionCheckNotRepositoryLead) String() string {
 func (*UpdateProductionCheckNotRepositoryLead) ProtoMessage() {}
 
 func (x *UpdateProductionCheckNotRepositoryLead) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[19]
+	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1411,7 +1480,7 @@ func (x *UpdateProductionCheckNotRepositoryLead) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use UpdateProductionCheckNotRepositoryLead.ProtoReflect.Descriptor instead.
 func (*UpdateProductionCheckNotRepositoryLead) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_update_production_check_proto_rawDescGZIP(), []int{19}
+	return file_zettel_v1_endpoint_update_production_check_proto_rawDescGZIP(), []int{20}
 }
 
 // The no-check-owed refusal. No fields.
@@ -1423,7 +1492,7 @@ type UpdateProductionCheckNoCheckOwed struct {
 
 func (x *UpdateProductionCheckNoCheckOwed) Reset() {
 	*x = UpdateProductionCheckNoCheckOwed{}
-	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[20]
+	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1435,7 +1504,7 @@ func (x *UpdateProductionCheckNoCheckOwed) String() string {
 func (*UpdateProductionCheckNoCheckOwed) ProtoMessage() {}
 
 func (x *UpdateProductionCheckNoCheckOwed) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[20]
+	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1448,7 +1517,7 @@ func (x *UpdateProductionCheckNoCheckOwed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateProductionCheckNoCheckOwed.ProtoReflect.Descriptor instead.
 func (*UpdateProductionCheckNoCheckOwed) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_update_production_check_proto_rawDescGZIP(), []int{20}
+	return file_zettel_v1_endpoint_update_production_check_proto_rawDescGZIP(), []int{21}
 }
 
 // A site that cannot be dispatched.
@@ -1469,7 +1538,7 @@ type UpdateProductionCheckSiteOwned struct {
 
 func (x *UpdateProductionCheckSiteOwned) Reset() {
 	*x = UpdateProductionCheckSiteOwned{}
-	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[21]
+	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1481,7 +1550,7 @@ func (x *UpdateProductionCheckSiteOwned) String() string {
 func (*UpdateProductionCheckSiteOwned) ProtoMessage() {}
 
 func (x *UpdateProductionCheckSiteOwned) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[21]
+	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1494,7 +1563,7 @@ func (x *UpdateProductionCheckSiteOwned) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateProductionCheckSiteOwned.ProtoReflect.Descriptor instead.
 func (*UpdateProductionCheckSiteOwned) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_update_production_check_proto_rawDescGZIP(), []int{21}
+	return file_zettel_v1_endpoint_update_production_check_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *UpdateProductionCheckSiteOwned) GetSite() *LogSiteKey {
@@ -1562,7 +1631,7 @@ type UpdateProductionCheckNotFoldable struct {
 
 func (x *UpdateProductionCheckNotFoldable) Reset() {
 	*x = UpdateProductionCheckNotFoldable{}
-	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[22]
+	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1574,7 +1643,7 @@ func (x *UpdateProductionCheckNotFoldable) String() string {
 func (*UpdateProductionCheckNotFoldable) ProtoMessage() {}
 
 func (x *UpdateProductionCheckNotFoldable) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[22]
+	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1587,7 +1656,7 @@ func (x *UpdateProductionCheckNotFoldable) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateProductionCheckNotFoldable.ProtoReflect.Descriptor instead.
 func (*UpdateProductionCheckNotFoldable) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_update_production_check_proto_rawDescGZIP(), []int{22}
+	return file_zettel_v1_endpoint_update_production_check_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *UpdateProductionCheckNotFoldable) GetWorkspace() *v1.WorkspaceRef {
@@ -1617,7 +1686,7 @@ type UpdateProductionCheckChildRefused struct {
 
 func (x *UpdateProductionCheckChildRefused) Reset() {
 	*x = UpdateProductionCheckChildRefused{}
-	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[23]
+	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1629,7 +1698,7 @@ func (x *UpdateProductionCheckChildRefused) String() string {
 func (*UpdateProductionCheckChildRefused) ProtoMessage() {}
 
 func (x *UpdateProductionCheckChildRefused) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[23]
+	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1642,7 +1711,7 @@ func (x *UpdateProductionCheckChildRefused) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use UpdateProductionCheckChildRefused.ProtoReflect.Descriptor instead.
 func (*UpdateProductionCheckChildRefused) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_update_production_check_proto_rawDescGZIP(), []int{23}
+	return file_zettel_v1_endpoint_update_production_check_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *UpdateProductionCheckChildRefused) GetChild() uint32 {
@@ -1670,7 +1739,7 @@ type UpdateProductionCheckPaused struct {
 
 func (x *UpdateProductionCheckPaused) Reset() {
 	*x = UpdateProductionCheckPaused{}
-	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[24]
+	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1682,7 +1751,7 @@ func (x *UpdateProductionCheckPaused) String() string {
 func (*UpdateProductionCheckPaused) ProtoMessage() {}
 
 func (x *UpdateProductionCheckPaused) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[24]
+	mi := &file_zettel_v1_endpoint_update_production_check_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1695,7 +1764,7 @@ func (x *UpdateProductionCheckPaused) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateProductionCheckPaused.ProtoReflect.Descriptor instead.
 func (*UpdateProductionCheckPaused) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_update_production_check_proto_rawDescGZIP(), []int{24}
+	return file_zettel_v1_endpoint_update_production_check_proto_rawDescGZIP(), []int{25}
 }
 
 var File_zettel_v1_endpoint_update_production_check_proto protoreflect.FileDescriptor
@@ -1751,7 +1820,7 @@ const file_zettel_v1_endpoint_update_production_check_proto_rawDesc = "" +
 	"\x1dProductionCheckDecidedNothing\"S\n" +
 	"\x19ProductionCheckDispatched\x126\n" +
 	"\bchildren\x18\x01 \x03(\v2\x1a.workspace.v1.WorkspaceRefR\bchildren\"\x17\n" +
-	"\x15ProductionCheckFolded\"\xc6\x06\n" +
+	"\x15ProductionCheckFolded\"\x9f\a\n" +
 	"\x1aUpdateProductionCheckError\x12_\n" +
 	"\x11unknown_workspace\x18\x01 \x01(\v20.zettel.v1.UpdateProductionCheckUnknownWorkspaceH\x00R\x10unknownWorkspace\x12l\n" +
 	"\x16workspace_ref_mismatch\x18\x02 \x01(\v24.zettel.v1.UpdateProductionCheckWorkspaceRefMismatchH\x00R\x14workspaceRefMismatch\x12_\n" +
@@ -1762,13 +1831,19 @@ const file_zettel_v1_endpoint_update_production_check_proto_rawDesc = "" +
 	"site_owned\x18\x06 \x01(\v2).zettel.v1.UpdateProductionCheckSiteOwnedH\x00R\tsiteOwned\x12P\n" +
 	"\fnot_foldable\x18\a \x01(\v2+.zettel.v1.UpdateProductionCheckNotFoldableH\x00R\vnotFoldable\x12S\n" +
 	"\rchild_refused\x18\b \x01(\v2,.zettel.v1.UpdateProductionCheckChildRefusedH\x00R\fchildRefused\x12@\n" +
-	"\x06paused\x18\t \x01(\v2&.zettel.v1.UpdateProductionCheckPausedH\x00R\x06pausedB\a\n" +
+	"\x06paused\x18\t \x01(\v2&.zettel.v1.UpdateProductionCheckPausedH\x00R\x06paused\x12W\n" +
+	"\x0fnot_yet_adopted\x18\n" +
+	" \x01(\v2-.zettel.v1.UpdateProductionCheckNotYetAdoptedH\x00R\rnotYetAdoptedB\a\n" +
 	"\x05cause\"'\n" +
 	"%UpdateProductionCheckUnknownWorkspace\"N\n" +
 	")UpdateProductionCheckWorkspaceRefMismatch\x12!\n" +
 	"\fregistry_dir\x18\x01 \x01(\tR\vregistryDir\"A\n" +
 	"%UpdateProductionCheckTransferringAway\x12\x18\n" +
-	"\aaddress\x18\x01 \x01(\tR\aaddress\"(\n" +
+	"\aaddress\x18\x01 \x01(\tR\aaddress\"O\n" +
+	"\"UpdateProductionCheckNotYetAdopted\x12\x1d\n" +
+	"\aaddress\x18\x01 \x01(\tH\x00R\aaddress\x88\x01\x01B\n" +
+	"\n" +
+	"\b_address\"(\n" +
 	"&UpdateProductionCheckNotRepositoryLead\"\"\n" +
 	" UpdateProductionCheckNoCheckOwed\"\xc0\x01\n" +
 	"\x1eUpdateProductionCheckSiteOwned\x12)\n" +
@@ -1797,7 +1872,7 @@ func file_zettel_v1_endpoint_update_production_check_proto_rawDescGZIP() []byte 
 	return file_zettel_v1_endpoint_update_production_check_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_update_production_check_proto_msgTypes = make([]protoimpl.MessageInfo, 25)
+var file_zettel_v1_endpoint_update_production_check_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
 var file_zettel_v1_endpoint_update_production_check_proto_goTypes = []any{
 	(*UpdateProductionCheckRequest)(nil),              // 0: zettel.v1.UpdateProductionCheckRequest
 	(*ProductionCheckDecision)(nil),                   // 1: zettel.v1.ProductionCheckDecision
@@ -1818,17 +1893,18 @@ var file_zettel_v1_endpoint_update_production_check_proto_goTypes = []any{
 	(*UpdateProductionCheckUnknownWorkspace)(nil),     // 16: zettel.v1.UpdateProductionCheckUnknownWorkspace
 	(*UpdateProductionCheckWorkspaceRefMismatch)(nil), // 17: zettel.v1.UpdateProductionCheckWorkspaceRefMismatch
 	(*UpdateProductionCheckTransferringAway)(nil),     // 18: zettel.v1.UpdateProductionCheckTransferringAway
-	(*UpdateProductionCheckNotRepositoryLead)(nil),    // 19: zettel.v1.UpdateProductionCheckNotRepositoryLead
-	(*UpdateProductionCheckNoCheckOwed)(nil),          // 20: zettel.v1.UpdateProductionCheckNoCheckOwed
-	(*UpdateProductionCheckSiteOwned)(nil),            // 21: zettel.v1.UpdateProductionCheckSiteOwned
-	(*UpdateProductionCheckNotFoldable)(nil),          // 22: zettel.v1.UpdateProductionCheckNotFoldable
-	(*UpdateProductionCheckChildRefused)(nil),         // 23: zettel.v1.UpdateProductionCheckChildRefused
-	(*UpdateProductionCheckPaused)(nil),               // 24: zettel.v1.UpdateProductionCheckPaused
-	(*v1.WorkspaceRef)(nil),                           // 25: workspace.v1.WorkspaceRef
-	(*LogSiteKey)(nil),                                // 26: zettel.v1.LogSiteKey
+	(*UpdateProductionCheckNotYetAdopted)(nil),        // 19: zettel.v1.UpdateProductionCheckNotYetAdopted
+	(*UpdateProductionCheckNotRepositoryLead)(nil),    // 20: zettel.v1.UpdateProductionCheckNotRepositoryLead
+	(*UpdateProductionCheckNoCheckOwed)(nil),          // 21: zettel.v1.UpdateProductionCheckNoCheckOwed
+	(*UpdateProductionCheckSiteOwned)(nil),            // 22: zettel.v1.UpdateProductionCheckSiteOwned
+	(*UpdateProductionCheckNotFoldable)(nil),          // 23: zettel.v1.UpdateProductionCheckNotFoldable
+	(*UpdateProductionCheckChildRefused)(nil),         // 24: zettel.v1.UpdateProductionCheckChildRefused
+	(*UpdateProductionCheckPaused)(nil),               // 25: zettel.v1.UpdateProductionCheckPaused
+	(*v1.WorkspaceRef)(nil),                           // 26: workspace.v1.WorkspaceRef
+	(*LogSiteKey)(nil),                                // 27: zettel.v1.LogSiteKey
 }
 var file_zettel_v1_endpoint_update_production_check_proto_depIdxs = []int32{
-	25, // 0: zettel.v1.UpdateProductionCheckRequest.lead:type_name -> workspace.v1.WorkspaceRef
+	26, // 0: zettel.v1.UpdateProductionCheckRequest.lead:type_name -> workspace.v1.WorkspaceRef
 	1,  // 1: zettel.v1.UpdateProductionCheckRequest.decide:type_name -> zettel.v1.ProductionCheckDecision
 	9,  // 2: zettel.v1.UpdateProductionCheckRequest.fold:type_name -> zettel.v1.ProductionCheckFold
 	8,  // 3: zettel.v1.UpdateProductionCheckRequest.dispatch_approved:type_name -> zettel.v1.ProductionCheckApprovedDispatch
@@ -1838,33 +1914,34 @@ var file_zettel_v1_endpoint_update_production_check_proto_depIdxs = []int32{
 	5,  // 7: zettel.v1.ProductionChild.remediation:type_name -> zettel.v1.ProductionChildRemediation
 	6,  // 8: zettel.v1.ProductionChild.investigation:type_name -> zettel.v1.ProductionChildInvestigation
 	7,  // 9: zettel.v1.ProductionChild.findings:type_name -> zettel.v1.ProductionFinding
-	26, // 10: zettel.v1.ProductionFinding.sites:type_name -> zettel.v1.LogSiteKey
+	27, // 10: zettel.v1.ProductionFinding.sites:type_name -> zettel.v1.LogSiteKey
 	3,  // 11: zettel.v1.ProductionCheckApprovedDispatch.dispatch:type_name -> zettel.v1.ProductionCheckDispatch
-	25, // 12: zettel.v1.ProductionCheckFold.folded:type_name -> workspace.v1.WorkspaceRef
-	25, // 13: zettel.v1.ProductionCheckFold.surviving:type_name -> workspace.v1.WorkspaceRef
+	26, // 12: zettel.v1.ProductionCheckFold.folded:type_name -> workspace.v1.WorkspaceRef
+	26, // 13: zettel.v1.ProductionCheckFold.surviving:type_name -> workspace.v1.WorkspaceRef
 	11, // 14: zettel.v1.UpdateProductionCheckResponse.success:type_name -> zettel.v1.UpdateProductionCheckSuccess
 	15, // 15: zettel.v1.UpdateProductionCheckResponse.error:type_name -> zettel.v1.UpdateProductionCheckError
 	12, // 16: zettel.v1.UpdateProductionCheckSuccess.decided_nothing:type_name -> zettel.v1.ProductionCheckDecidedNothing
 	13, // 17: zettel.v1.UpdateProductionCheckSuccess.dispatched:type_name -> zettel.v1.ProductionCheckDispatched
 	14, // 18: zettel.v1.UpdateProductionCheckSuccess.folded:type_name -> zettel.v1.ProductionCheckFolded
-	25, // 19: zettel.v1.ProductionCheckDispatched.children:type_name -> workspace.v1.WorkspaceRef
+	26, // 19: zettel.v1.ProductionCheckDispatched.children:type_name -> workspace.v1.WorkspaceRef
 	16, // 20: zettel.v1.UpdateProductionCheckError.unknown_workspace:type_name -> zettel.v1.UpdateProductionCheckUnknownWorkspace
 	17, // 21: zettel.v1.UpdateProductionCheckError.workspace_ref_mismatch:type_name -> zettel.v1.UpdateProductionCheckWorkspaceRefMismatch
 	18, // 22: zettel.v1.UpdateProductionCheckError.transferring_away:type_name -> zettel.v1.UpdateProductionCheckTransferringAway
-	19, // 23: zettel.v1.UpdateProductionCheckError.not_repository_lead:type_name -> zettel.v1.UpdateProductionCheckNotRepositoryLead
-	20, // 24: zettel.v1.UpdateProductionCheckError.no_check_owed:type_name -> zettel.v1.UpdateProductionCheckNoCheckOwed
-	21, // 25: zettel.v1.UpdateProductionCheckError.site_owned:type_name -> zettel.v1.UpdateProductionCheckSiteOwned
-	22, // 26: zettel.v1.UpdateProductionCheckError.not_foldable:type_name -> zettel.v1.UpdateProductionCheckNotFoldable
-	23, // 27: zettel.v1.UpdateProductionCheckError.child_refused:type_name -> zettel.v1.UpdateProductionCheckChildRefused
-	24, // 28: zettel.v1.UpdateProductionCheckError.paused:type_name -> zettel.v1.UpdateProductionCheckPaused
-	26, // 29: zettel.v1.UpdateProductionCheckSiteOwned.site:type_name -> zettel.v1.LogSiteKey
-	25, // 30: zettel.v1.UpdateProductionCheckSiteOwned.open_child:type_name -> workspace.v1.WorkspaceRef
-	25, // 31: zettel.v1.UpdateProductionCheckNotFoldable.workspace:type_name -> workspace.v1.WorkspaceRef
-	32, // [32:32] is the sub-list for method output_type
-	32, // [32:32] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	20, // 23: zettel.v1.UpdateProductionCheckError.not_repository_lead:type_name -> zettel.v1.UpdateProductionCheckNotRepositoryLead
+	21, // 24: zettel.v1.UpdateProductionCheckError.no_check_owed:type_name -> zettel.v1.UpdateProductionCheckNoCheckOwed
+	22, // 25: zettel.v1.UpdateProductionCheckError.site_owned:type_name -> zettel.v1.UpdateProductionCheckSiteOwned
+	23, // 26: zettel.v1.UpdateProductionCheckError.not_foldable:type_name -> zettel.v1.UpdateProductionCheckNotFoldable
+	24, // 27: zettel.v1.UpdateProductionCheckError.child_refused:type_name -> zettel.v1.UpdateProductionCheckChildRefused
+	25, // 28: zettel.v1.UpdateProductionCheckError.paused:type_name -> zettel.v1.UpdateProductionCheckPaused
+	19, // 29: zettel.v1.UpdateProductionCheckError.not_yet_adopted:type_name -> zettel.v1.UpdateProductionCheckNotYetAdopted
+	27, // 30: zettel.v1.UpdateProductionCheckSiteOwned.site:type_name -> zettel.v1.LogSiteKey
+	26, // 31: zettel.v1.UpdateProductionCheckSiteOwned.open_child:type_name -> workspace.v1.WorkspaceRef
+	26, // 32: zettel.v1.UpdateProductionCheckNotFoldable.workspace:type_name -> workspace.v1.WorkspaceRef
+	33, // [33:33] is the sub-list for method output_type
+	33, // [33:33] is the sub-list for method input_type
+	33, // [33:33] is the sub-list for extension type_name
+	33, // [33:33] is the sub-list for extension extendee
+	0,  // [0:33] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_update_production_check_proto_init() }
@@ -1905,8 +1982,10 @@ func file_zettel_v1_endpoint_update_production_check_proto_init() {
 		(*UpdateProductionCheckError_NotFoldable)(nil),
 		(*UpdateProductionCheckError_ChildRefused)(nil),
 		(*UpdateProductionCheckError_Paused)(nil),
+		(*UpdateProductionCheckError_NotYetAdopted)(nil),
 	}
-	file_zettel_v1_endpoint_update_production_check_proto_msgTypes[21].OneofWrappers = []any{
+	file_zettel_v1_endpoint_update_production_check_proto_msgTypes[19].OneofWrappers = []any{}
+	file_zettel_v1_endpoint_update_production_check_proto_msgTypes[22].OneofWrappers = []any{
 		(*UpdateProductionCheckSiteOwned_OpenChild)(nil),
 		(*UpdateProductionCheckSiteOwned_RepeatedInChild)(nil),
 	}
@@ -1916,7 +1995,7 @@ func file_zettel_v1_endpoint_update_production_check_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_update_production_check_proto_rawDesc), len(file_zettel_v1_endpoint_update_production_check_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   25,
+			NumMessages:   26,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
