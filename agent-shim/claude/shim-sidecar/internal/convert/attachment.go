@@ -146,7 +146,7 @@ func (c *Converter) diagnosticsAttachment(attachment map[string]any, at Attribut
 			LogVerbose("IDE diagnostics follow no write or edit this reader observed; stored as vendor_specific rather than attached by guess", nil)
 		return []*storev1.StoreEntry{VendorSpecificEntry(at, "attachment/diagnostics", attachment)}
 	}
-	if c.lastChangeInherited && !c.recordInherited {
+	if c.ownRecordOfInheritedUnit(c.lastChangeUnit) {
 		// THE LAST CHANGE IS THE PARENT'S, and its row lives in the parent's
 		// book: a fork that has made no write or edit of its own still remembers
 		// the last one its copied context settled. A frame of the fork's own

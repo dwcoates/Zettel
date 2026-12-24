@@ -451,6 +451,13 @@ func TestDiagnosticsNeverJoinAChangeAcrossTheForkBoundary(t *testing.T) {
 			wantResidue: true,
 		},
 		{
+			name: "the fork's own report after an inherited edit the fork itself saw interrupted is kept whole",
+			lines: func(t *testing.T) []string {
+				return []string{inheritedEditLines(t)[0], interruptedResultLine("u9", "toolu_parent_edit"), diag}
+			},
+			wantResidue: true,
+		},
+		{
 			name: "the fork's own report after the fork's own edit joins that edit",
 			lines: func(t *testing.T) []string {
 				return append(inheritedEditLines(t), ownCall, ownResult, diag)

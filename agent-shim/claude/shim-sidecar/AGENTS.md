@@ -1476,6 +1476,12 @@ the suite rather than quietly shrinking what the feed can show.
   converts them (joins stay warm) and withholds their entries, exactly as it
   does a keep-alive's (`internal/convert/fork.go`). The fork's file books
   under its own id.
+- NOR DOES A FORK'S OWN RECORD WRITE A UNIT THE FORK COPIED. A fork taken while
+  the parent's calls run opens with the vendor's own "[Tool call interrupted]"
+  result for each, unstamped. The unit's row is the parent's, so
+  `Converter.Line` withholds any entry on it, whichever join minted it
+  (`withholdInheritedUnits`); the fork's feed reads the row from the parent's
+  book.
 - A ROTATION DOES NOT MOVE THE BOOK. A `/clear` mints a new vendor session id
   and a new transcript file, and NOTHING IN EITHER FILE LINKS THEM. The shim writes the link the files lack, under `--state-dir`:
   `shim/<workspace-key>/agent-id.json` names the conversation's
