@@ -11,6 +11,7 @@ import (
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/daemon/internal/wsm/wsmtest"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -654,11 +655,7 @@ func newHarness(t *testing.T, adjust ...func(*Deps)) *harness {
 	t.Helper()
 	t.Setenv(IdleCutoffEnv, "")
 	log := dlog.NewTestSurfaces()
-	db, err := wsm.OpenInMemory(context.Background(), wsm.WithLogger(log.Global()), wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
-	if err != nil {
-		t.Fatalf("wsm.OpenInMemory: %v", err)
-	}
-	t.Cleanup(func() { db.Close() })
+	db := wsmtest.OpenMemory(t, wsm.WithLogger(log.Global()), wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
 
 	h := &harness{
 		db:        db,

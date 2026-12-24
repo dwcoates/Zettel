@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/daemon/internal/wsm/wsmtest"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -56,11 +57,7 @@ func doorAgent() *conversationv1.AgentId { return &conversationv1.AgentId{Value:
 func newDoorWorld(t *testing.T) *doorWorld {
 	t.Helper()
 	ctx := context.Background()
-	db, err := wsm.OpenInMemory(ctx, wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
-	if err != nil {
-		t.Fatalf("wsm.OpenInMemory: %v", err)
-	}
-	t.Cleanup(func() { db.Close() })
+	db := wsmtest.OpenMemory(t, wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
 	dir := t.TempDir()
 	record, _, err := db.RegisterWorkspace(ctx, dir, wsm.RegisterFacts{Name: "door", Branch: "feature", ParentBranch: "master", RepoDir: dir})
 	if err != nil {

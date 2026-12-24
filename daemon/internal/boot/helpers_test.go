@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/daemon/internal/wsm/wsmtest"
 
 	conversationv1 "zettel/proto/conversation/v1"
 
@@ -439,17 +440,13 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps, *harness)) *h
 		t.Fatalf("temp state root: %v", err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	opts := []wsm.Option{wsm.WithLogger(log.Global()), wsm.WithUnsyncedWrites(), wsm.WithTemporaryGuard(tempdirstest.Guard(t))}
+	opts := []wsm.Option{wsm.WithLogger(log.Global()), wsm.WithTemporaryGuard(tempdirstest.Guard(t))}
 	var db wsm.DB
 	if onFile {
-		db, err = wsm.Open(context.Background(), filepath.Join(root, "wsm.db"), opts...)
+		db = wsmtest.OpenFile(t, filepath.Join(root, "wsm.db"), opts...)
 	} else {
-		db, err = wsm.OpenInMemory(context.Background(), opts...)
+		db = wsmtest.OpenMemory(t, opts...)
 	}
-	if err != nil {
-		t.Fatalf("open the test's state client: %v", err)
-	}
-	t.Cleanup(func() { db.Close() })
 
 	layout, err := stateroot.Root(root, "")
 	if err != nil {
@@ -760,11 +757,7 @@ func (h *harness) previousProcessLease(t *testing.T, ws wsm.WorkspaceID, holder 
 	if !h.onFile {
 		t.Fatal("boot test: a previous process's lease is taken on the harness's wsm.db, and this harness's state lives in memory; build it with newFileHarness")
 	}
-	previous, err := wsm.Open(context.Background(), h.deps.Layout.DB(), wsm.WithUnsyncedWrites(), wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
-	if err != nil {
-		t.Fatalf("wsm.Open for the previous process: %v", err)
-	}
-	t.Cleanup(func() { previous.Close() })
+	previous := wsmtest.OpenFile(t, h.deps.Layout.DB(), wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
 	lease, err := previous.AcquireLease(context.Background(), ws, holder, wsm.PolicyHold)
 	if err != nil {
 		t.Fatalf("AcquireLease by the previous process: %v", err)

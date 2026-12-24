@@ -41,6 +41,7 @@ import (
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/testcases"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 // This file holds the merge orchestrator's fakes.
@@ -134,7 +135,7 @@ type fakeDB struct {
 	drainOwed map[wsm.RepoKey]bool
 	// checks answers a real in-memory store every deploy check and remediation
 	// finish call goes to, so the harness keeps the store's own rules, opened
-	// at the first such call (checksOnDemand);
+	// at the first such call (wsmtest.MemoryOnDemand);
 	// deployCheckErr fails a check's read, dispatchErr a dispatch's record,
 	// and finishErr a remediation finish's record.
 	checks func() wsm.DB
@@ -462,40 +463,8 @@ func newFakeDB(t *testing.T) *fakeDB {
 		// reached its fixer.
 		delivered:    map[wsm.TurnID]bool{aFixerTurn.ID: true},
 		drainOwed:    map[wsm.RepoKey]bool{},
-		checks:       checksOnDemand(t),
+		checks:       wsmtest.MemoryOnDemand(t, wsm.WithLogger(dlog.NewTestLogger())),
 		contextUsage: map[ids.WorkspaceID]wsm.ContextUsageRecord{},
-	}
-}
-
-// checksOnDemand answers the real in-memory store the deploy checks' calls go
-// to, opened once at the first call that needs it and closed with the test. A
-// store left open holds its whole database until the test binary ends. One that
-// cannot open is a broken test build, and any goroutine may be the first to
-// ask, so it panics.
-func checksOnDemand(t *testing.T) func() wsm.DB {
-	var mu sync.Mutex
-	var db wsm.DB
-	t.Cleanup(func() {
-		mu.Lock()
-		defer mu.Unlock()
-		if db == nil {
-			return
-		}
-		if err := db.Close(); err != nil {
-			t.Errorf("close the in-memory store: %v", err)
-		}
-	})
-	return func() wsm.DB {
-		mu.Lock()
-		defer mu.Unlock()
-		if db == nil {
-			opened, err := wsm.OpenInMemory(context.Background(), wsm.WithLogger(dlog.NewTestLogger()))
-			if err != nil {
-				panic(fmt.Sprintf("merge test: open the in-memory store: %v", err))
-			}
-			db = opened
-		}
-		return db
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/daemon/internal/wsm/wsmtest"
 
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -54,11 +55,7 @@ func newIntake(t *testing.T) (*Intake, *fakeQueue, wsm.DB, ids.WorkspaceID) {
 func newIntakeLogged(t *testing.T) (*Intake, *fakeQueue, wsm.DB, ids.WorkspaceID, *dlog.TestLogger) {
 	t.Helper()
 	log := dlog.NewTestSurfaces()
-	db, err := wsm.OpenInMemory(context.Background(), wsm.WithLogger(log.Global()), wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
-	if err != nil {
-		t.Fatalf("wsm.OpenInMemory: %v", err)
-	}
-	t.Cleanup(func() { db.Close() })
+	db := wsmtest.OpenMemory(t, wsm.WithLogger(log.Global()), wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
 	dir := t.TempDir()
 	ws, _, err := db.RegisterWorkspace(context.Background(), dir, wsm.RegisterFacts{
 		Name: filepath.Base(dir), Branch: "feature", ParentBranch: "master", RepoDir: dir,
