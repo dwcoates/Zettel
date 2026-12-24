@@ -179,7 +179,7 @@ func bench(t *testing.T, b *binary, faults int, cost time.Duration, names ...str
 	for i := range faults {
 		m.schema.Faults = append(m.schema.Faults, gofault.Fault{ID: i + 1, Pkg: "p", File: "a.go", Line: i + 1, Op: "negate"})
 	}
-	p := &pack{importPath: "p", byName: map[string]int{}}
+	p := &pack{importPath: "p", byName: map[string]int{}, journal: &journal{}}
 	for i, n := range names {
 		c := &candidate{name: n, file: "a_test.go", lines: 10, cost: cost, reached: redundancy.NewIndexSet(faults), changed: redundancy.NewIndexSet(faults)}
 		for f := range faults {

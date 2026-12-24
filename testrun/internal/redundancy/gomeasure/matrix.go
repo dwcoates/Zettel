@@ -96,8 +96,10 @@ type Matrix struct {
 	// Residue, of a suite that spawns programs, is what it reaches that no
 	// unit test measured in the same run catches, per test.
 	Residue []Residue `json:",omitempty"`
-	Wall    time.Duration
-	CPU     time.Duration
+	// Wall is the last stretch's, for one that went on where another stopped;
+	// CPU is the whole of its faults'.
+	Wall time.Duration
+	CPU  time.Duration
 	// standIns are, for each removed test and each caught fault that changes
 	// something in its run, the kept test seen to catch it, or that no test
 	// caught it twice: removed.tsv.

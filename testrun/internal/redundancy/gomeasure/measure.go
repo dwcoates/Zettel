@@ -19,7 +19,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -152,6 +151,7 @@ type pack struct {
 	// package variables and TestMain, the same in every test's own run.
 	started candidate
 	byName  map[string]int
+	journal *journal
 }
 
 func newMeasurer(cfg Config, exec, fenced proc.Exec, log *run.Log) *measurer {
@@ -173,7 +173,8 @@ func ProgramsDir(scratch string) string { return filepath.Join(scratch, "program
 func (m *measurer) used() time.Duration { return m.counter.Used() + m.tests.Used() }
 
 // Measure runs the whole measurement, writing each package's outputs as it
-// is done, so an interrupted one keeps what it finished.
+// is done and keeping a journal of the one under way, so an interrupted one
+// goes on where it stopped.
 //
 // exec runs the go command; fenced runs the rewritten test binaries, and must
 // let them write beneath TraceDir and ProgramsDir and hold every fault to its own run.
@@ -523,7 +524,14 @@ func (m *measurer) pack(ctx context.Context, s Suite) (_ *Matrix, err error) {
 		}
 	}
 	m.log.Infof("redundancy: %s: %d tests, built in %s", s.Package, len(p.tests), time.Since(start).Round(time.Millisecond))
-	if err := m.trace(ctx, p); err != nil {
+	if p.journal, err = openJournal(outDir(m.cfg.Out, p.importPath, p.Tags, len(p.Programs) > 0), inputs); err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, p.journal.close()) }()
+	if held := p.journal.held(); held > 0 {
+		m.log.Infof("redundancy: %s: going on where a measurement stopped, %d processes in", s.Package, held)
+	}
+	if err := m.traceOnce(ctx, p); err != nil {
 		return nil, err
 	}
 	x := newMatrix(p, m.schema, func(f gofault.Fault) bool {
@@ -542,8 +550,23 @@ func (m *measurer) pack(ctx context.Context, s Suite) (_ *Matrix, err error) {
 		}
 		m.note(x)
 	}
-	x.Wall, x.CPU = time.Since(start), m.used()-cpu
-	return x, x.write(m.cfg.Out)
+	x.Wall, x.CPU = time.Since(start), m.used()-cpu+p.journal.cpu
+	if err := x.write(m.cfg.Out); err != nil {
+		return x, err
+	}
+	return x, p.journal.drop()
+}
+
+// traceOnce traces p's tests unless a measurement this one goes on from did:
+// what each costs decides which processes are asked for.
+func (m *measurer) traceOnce(ctx context.Context, p *pack) error {
+	if done, err := p.journal.answerTraces(p); done || err != nil {
+		return err
+	}
+	if err := m.trace(ctx, p); err != nil {
+		return err
+	}
+	return p.journal.recordTraces(p)
 }
 
 // note records what a measured package's kept tests were proved to catch. Its
@@ -683,10 +706,33 @@ func (m *measurer) runTests(ctx context.Context, p *pack, names []string, timeou
 	return m.runMatching(ctx, p, gotest.TopPattern(names), timeout, env...)
 }
 
+// runFaulted is runTests with the faults active, answered by the journal
+// where it holds that run.
+func (m *measurer) runFaulted(ctx context.Context, p *pack, ids []int, names []string, timeout time.Duration) (proc.Result, reading, error) {
+	env := gofault.EnvMutant + "=" + joinIDs(ids)
+	name := processName(testArgs(gotest.TopPattern(names), timeout), []string{env})
+	res, ran, err := p.journal.answer(name)
+	if err != nil {
+		return res, reading{}, err
+	}
+	if ran {
+		return res, readOutput(res.Lines), nil
+	}
+	res, rd, err := m.runTests(ctx, p, names, timeout, env)
+	if err != nil {
+		return res, rd, err
+	}
+	return res, rd, p.journal.record(name, res)
+}
+
+// testArgs are a test process's arguments, as go test gives them: an exit in
+// mid-test is a panic, not a pass.
+func testArgs(pattern string, timeout time.Duration) []string {
+	return []string{"-test.run", pattern, "-test.v", "-test.paniconexit0", "-test.parallel=1", "-test.timeout", timeout.String()}
+}
+
 func (m *measurer) runMatching(ctx context.Context, p *pack, pattern string, timeout time.Duration, env ...string) (proc.Result, reading, error) {
-	// As go test runs it: an exit in mid-test is a panic, not a pass.
-	res, err := m.tests.Run(ctx, proc.Cmd{Dir: p.dir, Path: p.bin, Timeout: timeout + startSlack, Env: m.testEnv(p, env...),
-		Args: []string{"-test.run", pattern, "-test.v", "-test.paniconexit0", "-test.parallel=1", "-test.timeout", timeout.String()}})
+	res, err := m.tests.Run(ctx, proc.Cmd{Dir: p.dir, Path: p.bin, Timeout: timeout + startSlack, Env: m.testEnv(p, env...), Args: testArgs(pattern, timeout)})
 	if err != nil {
 		return res, reading{}, err
 	}
@@ -809,5 +855,7 @@ func excerpt(res proc.Result) string {
 func DefaultJobs() int { return max(1, runtime.NumCPU()/2) }
 
 func sortByCost(p *pack, tests []int) {
-	sort.SliceStable(tests, func(a, b int) bool { return p.tests[tests[a]].cost < p.tests[tests[b]].cost })
+	// By index where they cost the same, so a measurement that goes on asks
+	// for the processes the one it goes on from recorded.
+	slices.SortFunc(tests, func(a, b int) int { return cmp.Or(cmp.Compare(p.tests[a].cost, p.tests[b].cost), a-b) })
 }
