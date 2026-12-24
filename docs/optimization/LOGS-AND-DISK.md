@@ -117,8 +117,20 @@ the sizes `du` prints overstate what a deletion frees.
   and it must skip every log the daemon still holds. The rule belongs in the
   daemon, which has both.
 - **Emacs's 144 log files under the former name (69 MB) are removed by nobody.**
-  Emacs can still write to three of them, so the daemon may not. Its own sweep
-  matches only the new name (`zettel-workspace--emacs-log-file-re`). For `perf-emacs`.
+  Emacs can still write to three of them, so the daemon may not. `perf-emacs` is
+  adding their name to Emacs's own sweep.
+
+## Next: folding in Emacs's log writer
+
+`perf-emacs` agreed on 2026-12-24 that this team builds it in `lisp/core.el`, once
+`fold-repeated-records` has landed. The branch is cut from `land-collect-while-idle`
+or later. Its conditions, and it reviews the diff:
+
+- A written record costs under 5 microseconds and 200 bytes of garbage more, and a
+  folded one less.
+- The table is bounded.
+- No repeating timer: one armed only while a count waits is fine.
+- A count still waiting is written when Emacs exits.
 
 ## Goals
 
