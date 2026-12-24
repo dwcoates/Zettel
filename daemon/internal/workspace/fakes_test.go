@@ -4446,8 +4446,10 @@ func (b *fakeBrowser) Open(_ context.Context, log dlog.Logger, gaps unconfigured
 // workspace a registration told it was created here.
 type fakeOwnership struct {
 	standing Standing
-	err      error
-	created  []ids.WorkspaceID
+	// others is the standing of each workspace it names, in place of standing.
+	others  map[ids.WorkspaceID]Standing
+	err     error
+	created []ids.WorkspaceID
 	// servingClaimed is every registration's claim told, in order.
 	servingClaimed []ids.WorkspaceID
 	// awaitAdopted, when set, answers AwaitAdopted; unset, the wait answers
@@ -4455,7 +4457,10 @@ type fakeOwnership struct {
 	awaitAdopted func(ws ids.WorkspaceID) (Standing, error)
 }
 
-func (o *fakeOwnership) Standing(context.Context, ids.WorkspaceID) (Standing, error) {
+func (o *fakeOwnership) Standing(_ context.Context, ws ids.WorkspaceID) (Standing, error) {
+	if other, named := o.others[ws]; named {
+		return other, o.err
+	}
 	return o.standing, o.err
 }
 
