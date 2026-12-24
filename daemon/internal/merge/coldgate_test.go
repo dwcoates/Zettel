@@ -359,15 +359,17 @@ func pausedWithMerge(t *testing.T, admitted bool) *harness {
 
 func TestAGateRaisedWhileAPauseHoldsTheMergeMarksItAtItsTakeBackOnlyWhileItStands(t *testing.T) {
 	tests := []struct {
-		name      string
-		admitted  bool
-		passed    bool
-		wantGated bool
+		name       string
+		admitted   bool
+		passed     bool
+		wantState  wsm.MergeQueueState
+		wantGated  bool
+		wantResume bool
 	}{
-		{name: "a merge worked on whose gate still stands is marked", admitted: true, wantGated: true},
-		{name: "a merge worked on whose gate the queue's own answer passed is not", admitted: true, passed: true},
-		{name: "a waiting merge whose gate still stands is marked", wantGated: true},
-		{name: "a waiting merge whose gate the queue's own answer passed is not", passed: true},
+		{name: "a merge worked on whose gate still stands goes back in line, marked", admitted: true, wantState: wsm.MergeQueued, wantGated: true},
+		{name: "a merge worked on whose gate the queue's own answer passed resumes where it stood", admitted: true, passed: true, wantState: wsm.MergeAdmitted, wantResume: true},
+		{name: "a waiting merge whose gate still stands is marked", wantState: wsm.MergeQueued, wantGated: true},
+		{name: "a waiting merge whose gate the queue's own answer passed is not", passed: true, wantState: wsm.MergeQueued},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -391,8 +393,114 @@ func TestAGateRaisedWhileAPauseHoldsTheMergeMarksItAtItsTakeBackOnlyWhileItStand
 			if err != nil {
 				t.Fatalf("AdoptWorkspace: %v", err)
 			}
-			if entry := entryIn(t, h, theWorkspace); entry.State != wsm.MergeQueued || entry.ColdGated != tc.wantGated {
-				t.Fatalf("entry = %s, cold gated %v; want waiting, marked %v", entry.State, entry.ColdGated, tc.wantGated)
+			if entry := entryIn(t, h, theWorkspace); entry.State != tc.wantState || entry.ColdGated != tc.wantGated {
+				t.Fatalf("entry = %s, cold gated %v; want %s, marked %v", entry.State, entry.ColdGated, tc.wantState, tc.wantGated)
+			}
+			if got := h.o.pendingResume(theWorkspace); got != tc.wantResume {
+				t.Fatalf("pending its resume = %v, want %v", got, tc.wantResume)
+			}
+			if got := loggedLike(h, logLike{level: "info", op: "daemon.merge.adopt", text: "was passed before its take-back; the merge goes on where it stood",
+				context: map[string]string{"workspace": string(theWorkspace), "cause": string(CauseColdGate)}}); got != tc.passed {
+				t.Fatalf("recorded as passed before the take-back = %v, want %v: %v", got, tc.passed, h.logs.Records())
+			}
+		})
+	}
+}
+
+// TestAGatePassedAsItsMergeGoesBackInLineIsNotMarked pins the order of a
+// retirement and a mark: the retirement lands after the raise's handling chose
+// to put the merge back in line and before its write took the line.
+func TestAGatePassedAsItsMergeGoesBackInLineIsNotMarked(t *testing.T) {
+	// Arrange: the retirement is applied as the requeue waits for the line,
+	// the second line write of the raise, after the one that read the entry.
+	h := pendingResume(t)
+	writes := 0
+	h.o.onLineWait = func(wsm.RepoKey) {
+		if writes++; writes == 2 {
+			h.o.ColdGateRetired(theWorkspace)
+		}
+	}
+
+	// Act
+	h.o.ColdGateRaised(theWorkspace)
+
+	// Assert
+	if entry := entryIn(t, h, theWorkspace); entry.State != wsm.MergeQueued || entry.ColdGated {
+		t.Fatalf("entry = %s, cold gated %v; want waiting and unmarked", entry.State, entry.ColdGated)
+	}
+	if rec, ok := h.recordFor("info", "daemon.merge.drop_pending_resume"); !ok || rec.Context["gated"] != false {
+		t.Fatalf("the requeue was recorded as %+v (found %v), want it to say the gate stands no more", rec, ok)
+	}
+}
+
+func TestHidingAWorkspaceWhoseGatesRaiseWaitsForTheTakeBackTakesItsMergeOffThere(t *testing.T) {
+	// Arrange: the gate stands, its answer abandoned, while a pause holds the
+	// merge.
+	h := pausedWithMerge(t, true)
+	h.mu.Lock()
+	h.compactGateAbandoned = true
+	h.mu.Unlock()
+	h.o.ColdGateRaised(theWorkspace)
+
+	// Act
+	h.o.OnBacklogged(theWorkspace)
+	err := h.o.AdoptWorkspace(context.Background(), theWorkspace)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("AdoptWorkspace: %v", err)
+	}
+	if got := queueOrderOf(t, h); len(got) != 0 {
+		t.Fatalf("queue = %v, want the hidden workspace's merge off it", got)
+	}
+}
+
+func TestAGateRaisedOnAMergeOutOfLineOnItsRepairLeavesItThere(t *testing.T) {
+	tests := []struct {
+		name string
+		// aside brings the merge out of line on its repair.
+		aside func(t *testing.T) *chain
+		// raise raises the gate.
+		raise func(t *testing.T, c *chain)
+	}{
+		{name: "fixing its tests", aside: stepAsideScenario, raise: func(_ *testing.T, c *chain) { c.h.o.ColdGateRaised(theWorkspace) }},
+		{name: "resolving its conflicts", aside: conflictAsideScenario, raise: func(_ *testing.T, c *chain) { c.h.o.ColdGateRaised(theWorkspace) }},
+		{name: "taken back from a suspension the raise met", aside: stepAsideScenario, raise: func(t *testing.T, c *chain) {
+			forgetTakeBackAtCleanup(t, c.h, theWorkspace)
+			c.h.o.ColdGateRaised(theWorkspace)
+			c.h.o.mu.Lock()
+			c.h.o.forgetRemediationLocked(theWorkspace)
+			c.h.o.takenAway[theWorkspace] = suspendPause
+			c.h.o.abandonsAtTakeBack[theWorkspace] = CauseColdGate
+			c.h.o.mu.Unlock()
+			if err := c.h.o.AdoptWorkspace(context.Background(), theWorkspace); err != nil {
+				t.Fatalf("AdoptWorkspace: %v", err)
+			}
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			c := tc.aside(t)
+			before, _ := c.entryOf(t, theWorkspace)
+
+			// Act
+			tc.raise(t, c)
+
+			// Assert
+			entry, found := c.entryOf(t, theWorkspace)
+			if !found || entry.State != wsm.MergeRemediating || entry.Slot != before.Slot || entry.ColdGated {
+				t.Fatalf("entry = %+v (found %v), want it left out of line on its repair in the %s slot", entry, found, before.Slot)
+			}
+			c.h.o.mu.Lock()
+			standing, registered := c.h.o.remediating[theWorkspace]
+			armed := registered && standing.armed
+			c.h.o.mu.Unlock()
+			if !armed || !c.h.o.pendingResume(theWorkspace) {
+				t.Fatalf("repair registered %v and armed %v, pending its resume %v; want its repair still at work", registered, armed, c.h.o.pendingResume(theWorkspace))
+			}
+			if _, failed := c.h.recordFor("error", opColdGate); failed {
+				t.Fatalf("the gate's raise was recorded as an error: %v", c.h.logs.Records())
 			}
 		})
 	}

@@ -523,6 +523,14 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 	cause, abandoned := o.abandonsAtTakeBack[ws]
 	delete(o.abandonsAtTakeBack, ws)
 	o.mu.Unlock()
+	// A GATE PASSED BEFORE THE TAKE-BACK TAKES NOTHING FROM THE MERGE: it
+	// resumes where the suspension stopped it. A gate raised after this has an
+	// edge of its own.
+	if abandoned && cause.requeues() && !o.standsAtColdGate(ws) {
+		o.deps.Log.Global().Info(op, "the cold gate raised while a suspension held the merge was passed before its take-back; the merge goes on where it stood", dlog.Context{
+			"workspace": string(ws), "cause": string(cause)})
+		abandoned = false
+	}
 	if abandoned {
 		o.deps.Log.Global().Info(op, "an abandonment that reached the merge while a suspension held it ends the merge at its take-back", dlog.Context{
 			"workspace": string(ws), "cause": string(cause)})

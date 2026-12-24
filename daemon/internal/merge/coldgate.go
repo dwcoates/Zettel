@@ -21,7 +21,8 @@ import (
 //     marked (wsm.SetMergeColdGated), and every admission decision reads the
 //     line through admissible, so merges behind it overtake it. A merge
 //     being worked on when the gate rises is taken off its run and put back
-//     at its own place, marked, under a new bubble (wsm.RequeueColdGatedMerge):
+//     at its own place, marked while the gate stands, under a new bubble
+//     (wsm.RequeueColdGatedMerge):
 //     it runs again from its start once it heads the queue again.
 //   - THE QUEUE ANSWERS THE GATE ITSELF (owner ruling, 2026-11-21). A gate
 //     stands on a queued merge's workspace whether it was raised live or
@@ -66,11 +67,12 @@ import (
 // taken off may itself be what is bringing the session up.
 //
 // A MARK IS WRITTEN ONLY WHILE THE GATE STANDS (standsAtColdGate, read under
-// the line lock in the step that writes the mark). A raise that meets a merge
-// a pause or a restart holds is applied at the merge's take-back, and the
-// queue's own answer may have passed the gate by then: its retirement found
-// nothing marked, so a mark written after it would never be retired and the
-// merge would be skipped until the next boot.
+// the line lock in the step that writes the mark). A retirement that found
+// nothing marked retires nothing later, so a mark written after it would leave
+// the merge skipped until the next boot. A raise that meets a merge a pause or
+// a restart holds waits for the merge's take-back, and the queue's own answer
+// may have passed the gate by then: the merge then resumes where it stood
+// (adoptWorkspace).
 
 // opColdGate is every record of a merge at its workspace's cold gate.
 const opColdGate = "daemon.merge.cold_gate"
@@ -231,6 +233,11 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) b
 		// still waiting, and is marked where it stands.
 		background := running && r.background
 		o.mu.Unlock()
+		// A MERGE OUT OF LINE ON ITS REPAIR holds a pending resume too, and is
+		// left to its repairing turn, which passes the gate (passColdGate).
+		if entry.State == wsm.MergeRemediating {
+			return nil
+		}
 		// A MERGE BACK IN LINE FROM ITS REPAIR waits like any merge: its
 		// pending resume is no run, and it is marked where it stands.
 		if (running && !background) || away || (pending && entry.State != wsm.MergeQueued) {
@@ -581,8 +588,10 @@ func (o *orchestrator) OnBacklogged(ws ids.WorkspaceID) {
 
 // backloggedAtColdGate takes WS's merge off its queue when WS was backlogged while
 // its merge stood at its cold gate (CauseBackloggedAtColdGate): hiding the
-// workspace is passing its gate without an answer. A workspace with no merge,
-// or whose merge is not at a cold gate, is left as it is.
+// workspace is passing its gate without an answer. A merge whose gate's raise
+// waits for its take-back stands at its gate unmarked, and leaves its queue
+// there. A workspace with no merge, or whose merge is not at a cold gate, is
+// left as it is.
 func (o *orchestrator) backloggedAtColdGate(ctx context.Context, ws ids.WorkspaceID) {
 	repo, ok := o.coldGateQueue(ctx, ws, "backlogged")
 	if !ok {
@@ -596,7 +605,10 @@ func (o *orchestrator) backloggedAtColdGate(ctx context.Context, ws ids.Workspac
 		o.log(ctx, ws).Error(opColdGate, "could not read the queue entry of the backlogged workspace", dlog.Context{"workspace": string(ws), "repo": string(repo), "error": err.Error()})
 		return
 	}
-	if !entry.ColdGated {
+	o.mu.Lock()
+	atTakeBack := o.abandonsAtTakeBack[ws].requeues()
+	o.mu.Unlock()
+	if !entry.ColdGated && !atTakeBack {
 		return
 	}
 	if err := o.dequeue(ctx, ws, CauseBackloggedAtColdGate); err != nil {

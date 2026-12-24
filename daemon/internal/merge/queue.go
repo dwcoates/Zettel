@@ -906,6 +906,18 @@ func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause Ab
 			"workspace": string(ws), "cause": string(cause), "by": why.by})
 		return nil
 	}
+	// A MERGE OUT OF LINE ON ITS REPAIR IS NOT PUT BACK IN LINE BY ITS COLD
+	// GATE: the repairing turn it waits on passes the gate (passColdGate). It
+	// is reached here at a take-back, and by a raise that met the run stepping
+	// aside. Its wait was once withdrawn and its entry, which is not admitted,
+	// refused the requeue, so it stood out of line holding its repair slot
+	// with no turn running.
+	if cause.requeues() && o.isRemediatingLocked(ws) {
+		o.mu.Unlock()
+		o.log(ctx, ws).Debug(op, "the merge is out of line on its repair, whose turn passes its workspace's cold gate; it is left there", dlog.Context{
+			"workspace": string(ws), "cause": string(cause)})
+		return nil
+	}
 	// A MERGE A RESTART TOOK BACK BUT HAS NOT RESUMED is admitted, holds its
 	// merge lease and has no run: it ends as an admitted merge, never as a
 	// waiting one, or its lease would outlive its entry (dropPendingResume).
@@ -951,7 +963,8 @@ func (o *orchestrator) dropPendingResume(ctx context.Context, ws ids.WorkspaceID
 	// A MERGE BACK IN LINE FROM ITS REPAIR WAITS, holding no lease (wsm.
 	// ReturnRemediatedMerge): it ends as a waiting merge does, its record
 	// leaving with its entry (wsm.RemoveMergeQueueEntry), and a cause that
-	// requeues leaves it where it stands, marked (coldGateRaised).
+	// requeues leaves it where it stands, marked while its gate stands
+	// (coldGateRaised).
 	if entry.State == wsm.MergeQueued {
 		if cause.requeues() {
 			putBack()
@@ -1033,8 +1046,8 @@ func (o *orchestrator) dropQueued(ctx context.Context, ws ids.WorkspaceID, cause
 		return err
 	}
 	// A MERGE WAITING IN LINE IS NOT ENDED BY A CAUSE THAT REQUEUES it: the
-	// take-back that found it waiting leaves it where it stands, and the
-	// gate's raise marks it (coldGateRaised).
+	// take-back that found it waiting leaves it where it stands, marked while
+	// its gate stands (coldGateRaised).
 	if cause.requeues() {
 		o.coldGateRaised(ctx, ws)
 		return nil

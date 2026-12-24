@@ -521,7 +521,8 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func()) {
 	// merge's hidden merge workspace on every end but an eviction (settle), so
 	// only an evicted one stands off the queue to be requeued. A RUN TAKEN OFF
 	// AT ITS WORKSPACE'S COLD GATE leaves it only to stand at its own place
-	// again, waiting and skipped, under a new bubble (coldgate.go).
+	// again, waiting, and skipped while the gate stands, under a new bubble
+	// (coldgate.go).
 	// THE LANDING DEPLOYING IS RECORDED IN THE WRITE THAT TAKES IT OUT OF
 	// ITS LINE (deployingExit), so the queue draws it in one place or the
 	// other at every instant. A landing that leaves still deploying is never
