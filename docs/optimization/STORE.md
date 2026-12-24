@@ -120,8 +120,52 @@ committed nothing, and each single row takes a number of its own.
 A handover between shims flushes first and is refused while the store lacks a row,
 so the next shim can start a writer of its own at 1.
 
-Moving the live database over is its own problem. On a copy, on a loaded machine,
-dropping `write_ledger_upsert_key` alone held the writer for 56 s, so neither a
-`DROP` nor a rewrite of the file can run in one step while the store serves.
-Deleting in small batches took about 1 s each under the same load, for few rows.
-Both need timing again on a quiet machine before one is chosen.
+The rows already in the ledger stay readable and are absorbed as before. Clearing
+them is the next section's work.
+
+## Design: the store rewrites its own file while it serves
+
+Measured on a private copy, 2026-12-23, load average 52 to 59, the file read into
+memory first:
+
+| Step | Time |
+| --- | --- |
+| Drop `write_ledger_upsert_key`, 397 MB | 1.3 s |
+| Drop `write_ledger_source` and `entry_run_write_seq` | 0.4 s each |
+| Copy the ledger rows worth keeping, 421,669 of 7.6 million | 15 s |
+| Drop the old ledger | 3.3 s |
+| `VACUUM INTO` a new file, 1,688 MB | 41 s |
+
+An earlier drop of the first index took 56 s: its pages were not in memory. Each
+drop would still hold the writer for seconds, and dropping alone leaves the file at
+3.6 GB. So nothing is dropped in the live file:
+
+- **Build a second file from a read snapshot**, beside the live one, with no hold on
+  the writer. Tables are copied in key order and indexes are built after, and only
+  what is worth keeping is copied.
+- **Leave behind**: `entry_run_write_seq` and `write_ledger_upsert_key`, which
+  nothing reads; a ledger row whose id an entry names; and a stream ledger row whose
+  entry is a response or a thinking block, because all of those ids come from vendor
+  message uuids. Every other ledger row is copied.
+- **Record what changes meanwhile.** From the moment of the snapshot the one write
+  connection notes the key of each row it inserts, updates or deletes, in memory,
+  through SQLite's pre-update hook. Rounds then copy those rows until a round is
+  small.
+- **Swap under the write slot.** Reads are paused, the last round is copied, the new
+  file is flushed, every connection to the old file is closed so that SQLite
+  checkpoints and removes its WAL, and the new file is renamed over the old one. A
+  WAL of the old file must never sit beside the new one: the rename happens only
+  once that WAL is gone, so a crash at any point leaves one whole database.
+- **A rewrite cut short leaves nothing behind.** The half-built file is deleted at
+  the next start, and the live one was never touched.
+- **When it runs**: when the file would shrink by at least a third, judged from free
+  pages and from the retired tables and indexes still in it. That is once for the
+  live database, and again only if it is ever needed.
+
+To settle before it is built: how long the swap holds reads and writes on a copy,
+and how far the WAL grows behind the snapshot, since it cannot restart until the
+copy ends.
+
+What is left after it is about 1.7 GB, short of the goal. Entries are 1,275 MB of
+that, 980 MB of it frames. Two thirds of the frame bytes are in the 7% of rows over
+4 KB, so compressing large frames is the step that reaches the goal.
