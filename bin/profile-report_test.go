@@ -510,6 +510,26 @@ func TestTheReportSaysHowManySwitchesItCouldNotMeasure(t *testing.T) {
 	}
 }
 
+func TestASwitchToAWorkspaceWithNoTabIsCountedApart(t *testing.T) {
+	// Arrange: one switch measured, and one Emacs could not name.
+	base := time.Unix(2000, 0)
+	records := append([]record{{Runtime: "emacs", Message: "elisp.host.editor-switch ws=nil origin=cycle count=1 started-ms=nil", at: base}},
+		shownSwitch(base.Add(100*time.Millisecond), "A", "2")...)
+	var latencies, phases strings.Builder
+
+	// Act
+	latencyTable(&latencies, records, map[string]budget{"switch_repeat": {name: "switch", limit: time.Second}})
+	switchPhaseTable(&phases, records)
+
+	// Assert
+	if want := "1 more switches went to a workspace this Emacs held no tab for."; !strings.Contains(latencies.String(), want) {
+		t.Errorf("the latency table does not say %q:\n%s", want, latencies.String())
+	}
+	if all := latencies.String() + phases.String(); strings.Contains(all, "missing from the logs") || strings.Contains(all, "in neither table") {
+		t.Errorf("a switch nothing could pair is said to have lost its record:\n%s", all)
+	}
+}
+
 func TestTheReportIsSilentWhenEverySwitchIsMeasured(t *testing.T) {
 	// Arrange
 	records := shownSwitch(time.Unix(2000, 0), "A", "1")

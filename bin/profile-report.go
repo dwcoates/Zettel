@@ -617,15 +617,34 @@ func shownBy(records []record, i int) (record, bool) {
 	return nextFor(records, i+1, sw.WorkspaceID, sw.at, ofSwitch(sw, isWebviewOnSwitch))
 }
 
-// switchesUnseen answers how many editor switches in RECORDS have no record of
-// what they put on screen, so that nothing says which kind of switch each was,
-// and how many switch passes were superseded, whose switches never have one.
+// isTablessSwitch is an editor switch to a workspace this Emacs held no tab
+// for: the daemon makes the tab later, so the record names neither the
+// workspace nor when the switch began, and nothing can be paired with it.
+func isTablessSwitch(r record) bool {
+	return isEditorSwitch(r) && messageField(r.Message, "ws") == "nil"
+}
+
+// countOf answers how many of RECORDS match.
+func countOf(records []record, match func(record) bool) int {
+	n := 0
+	for _, r := range records {
+		if match(r) {
+			n++
+		}
+	}
+	return n
+}
+
+// switchesUnseen answers how many editor switches in RECORDS, tabless ones
+// aside, have no record of what they put on screen, so that nothing says which
+// kind of switch each was, and how many switch passes were superseded, whose
+// switches never have one.
 func switchesUnseen(records []record) (unseen, superseded int) {
 	for i, r := range records {
 		switch {
 		case isActivationSuperseded(r):
 			superseded++
-		case isEditorSwitch(r):
+		case isEditorSwitch(r) && !isTablessSwitch(r):
 			if _, ok := shownBy(records, i); !ok {
 				unseen++
 			}
@@ -729,12 +748,8 @@ func latencyTable(w io.Writer, records []record, budgets map[string]budget) {
 	for _, l := range pairLatencies(records) {
 		byKind[l.kind] = append(byKind[l.kind], l.took)
 	}
-	switches := 0
-	for _, r := range records {
-		if isEditorSwitch(r) {
-			switches++
-		}
-	}
+	tabless := countOf(records, isTablessSwitch)
+	switches := countOf(records, isEditorSwitch) - tabless
 	type row struct {
 		kind string
 		spread
@@ -766,6 +781,9 @@ func latencyTable(w io.Writer, records []record, budgets map[string]budget) {
 	}
 	if unmeasured := switches - len(byKind["switch_first"]) - len(byKind["switch_repeat"]); unmeasured > 0 {
 		fmt.Fprintf(w, "\n%d of %d switches are in no row above: the record that would end them is missing from the logs.\n", unmeasured, switches)
+	}
+	if tabless > 0 {
+		fmt.Fprintf(w, "\n%d more switches went to a workspace this Emacs held no tab for. Their records do not name the workspace, so they cannot be measured.\n", tabless)
 	}
 	fmt.Fprintln(w)
 }

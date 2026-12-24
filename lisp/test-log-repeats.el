@@ -1098,6 +1098,32 @@ DIR is bound to a directory of the test's own, which holds the central log."
           (should (= 0 (hash-table-count zettel-workspace-log-repeats--files)))
           (should-not zettel-workspace-test-log-repeats--timers))))))
 
+(ert-deftest zettel-workspace-test-log-repeats-a-refusal-hides-neither-a-quit-nor-a-defect ()
+  "What a caller may not pass over is signalled, whatever was refused beside it.
+Two counts in one file go one way through the writer, two files' another."
+  (pcase-dolist (`(,signals ,passed-on)
+                 '(((zettel-workspace-log-repeats-unwritten quit) quit)
+                   ((quit zettel-workspace-log-repeats-unwritten) quit)
+                   ((zettel-workspace-log-repeats-unwritten wrong-type-argument) wrong-type-argument)
+                   ((wrong-type-argument quit) quit)
+                   ((zettel-workspace-log-repeats-unwritten zettel-workspace-log-repeats-unwritten) nil)))
+    (dolist (names '(("one.log" "one.log") ("one.log" "two.log")))
+      (ert-info ((format "%S in %S" signals names))
+        (zettel-workspace-test-log-repeats--with-writer
+          ;; Arrange
+          (cl-loop for name in names for path in '("a" "b")
+                   do (let ((zettel-workspace-log-file-name (expand-file-name name dir)))
+                        (dotimes (_ 2) (zettel-workspace-test-log-repeats--central path 1))))
+          (let* ((left signals)
+                 (zettel-workspace-log-repeats-write-function (lambda (_count) (signal (pop left) nil))))
+            ;; Act
+            (let ((met (condition-case err
+                           (progn (zettel-workspace-log-repeats-flush-all) nil)
+                         ((error quit) (car err)))))
+              ;; Assert
+              (should (eq met passed-on))
+              (should-not left))))))))
+
 (ert-deftest zettel-workspace-test-log-repeats-a-quit-as-a-table-opens-loses-no-count ()
   "A quit while the table written to longest ago goes waits for its last count."
   (zettel-workspace-test-log-repeats--with-writer

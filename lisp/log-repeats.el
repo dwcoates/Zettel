@@ -341,18 +341,28 @@ two times in the clock's microseconds; and `:path' and `:ws', FILE's."
                      :path (zettel-workspace-log-repeats--file-path file)
                      :ws (zettel-workspace-log-repeats--file-ws file))))))
 
+(defun zettel-workspace-log-repeats--graver (one other)
+  "Return which of the signals ONE, met first and maybe nil, and OTHER to pass on.
+Only one can be, and a count that could not be written is the one a caller may
+pass over, having been said on the terminal.  So any other error goes before
+it, and a quit, which is the user's, before both.  Of two alike the first does."
+  (cl-flet ((weight (signal)
+              (pcase (car signal)
+                ('nil 0) ('zettel-workspace-log-repeats-unwritten 1) ('quit 3) (_ 2))))
+    (if (> (weight other) (weight one)) other one)))
+
 (defmacro zettel-workspace-log-repeats--end-while (file more)
   "End FILE's oldest record as long as one is open and the form MORE holds.
 Every one of them is ended, whatever became of the count before it, and the
-first failure to write one, a quit among them, is signalled after the last.  A
-macro, so that the record a full table takes in for every one it lets go of
-costs no closure."
+gravest failure (`zettel-workspace-log-repeats--graver') is signalled after the
+last.  A macro, so that the record a full table takes in for every one it lets
+go of costs no closure."
   (cl-assert (symbolp file))
   `(let ((failure nil))
      (while (and (> (zettel-workspace-log-repeats--file-open ,file) 0) ,more)
        (condition-case err
            (zettel-workspace-log-repeats--end ,file)
-         ((error quit) (unless failure (setq failure err)))))
+         ((error quit) (setq failure (zettel-workspace-log-repeats--graver failure err)))))
      (when failure
        (signal (car failure) (cdr failure)))))
 
@@ -520,12 +530,13 @@ When there is no room for one more, the table written to longest ago goes."
 
 (defun zettel-workspace-log-repeats--each (files function)
   "Call FUNCTION with each of FILES, whatever became of the one before.
-The first failure, a quit among them, is signalled after the last."
+The gravest failure (`zettel-workspace-log-repeats--graver') is signalled after
+the last."
   (let ((failure nil))
     (dolist (file files)
       (condition-case err
           (funcall function file)
-        ((error quit) (unless failure (setq failure err)))))
+        ((error quit) (setq failure (zettel-workspace-log-repeats--graver failure err)))))
     (when failure
       (signal (car failure) (cdr failure)))))
 
@@ -587,7 +598,7 @@ again before a failure to write a count is signalled."
 
 (defun zettel-workspace-log-repeats--flush (files)
   "Write every count of FILES and drop their tables.
-A quit waits for the last count.  Signals the first failure after it."
+A quit waits for the last count.  Signals the gravest failure after it."
   (let ((inhibit-quit t))
     (zettel-workspace-log-repeats--each files #'zettel-workspace-log-repeats--drop)))
 
