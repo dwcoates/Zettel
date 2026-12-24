@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"zettel/protohelpers/keepalivelines"
@@ -165,11 +166,13 @@ func TestAKeepAliveReplyAfterATaskNotificationStaysUnstoredAcrossARestart(t *tes
 
 // TestTheStoredCursorSaysWhereTheKeepAliveLinesAreAcrossARestart reads the
 // cursor back from the real store after the second process has resumed from it:
-// the lines both processes met, and no other.
+// the lines both processes met, and no other. The second process was primed from
+// the line the first one stated, and did not read the prefix.
 func TestTheStoredCursorSaysWhereTheKeepAliveLinesAreAcrossARestart(t *testing.T) {
 	t.Parallel()
 	// Arrange.
 	p := newRestartProbe(t, "/work/keepalive-lines-probe", "f7f7f7f7-f7f7-4f7f-8f7f-f7f7f7f7f7f7")
+	p.opts = debugLogging(p.opts)
 	keepalive := setUserText(t, p.line(t, 3), keepaliveMarker+"cache ping")
 	real := p.prompt(t, "the real question", "f7f7f7f7-0000-4000-8000-000000000001", "f7f7f7f7-0000-4000-8000-0000000000aa")
 	reply := chained(t, keepalive, p.line(t, 7))[1:]
@@ -191,6 +194,14 @@ func TestTheStoredCursorSaysWhereTheKeepAliveLinesAreAcrossARestart(t *testing.T
 	starts := lineStarts(t, p.g.Path())
 	if want := []int64{starts[0], starts[2]}; !slices.Equal(got, want) {
 		t.Fatalf("keep-alive lines = %v, want the prompt's and the reply's %v", got, want)
+	}
+	// The first process read the file from byte 0 and primed nothing, so the first
+	// prime is the second's, and it says which form it took.
+	prime := awaitLog(ctx, t, p.opts.LogPath, "the second process's prime", func(r logRecord) bool {
+		return r.Operation == "keepalive-seed"
+	})
+	if !strings.Contains(prime.Message, "classified the 1 stated keep-alive line(s)") {
+		t.Fatalf("the second process was primed by %q, want the line the cursor stated", prime.Message)
 	}
 }
 

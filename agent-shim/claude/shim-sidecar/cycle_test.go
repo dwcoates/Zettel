@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -3336,5 +3337,33 @@ func TestACursorUnderAnEarlierSpellingOfItsFileIdentity(t *testing.T) {
 				t.Fatalf("the tailer holds identity %q, want the file's current %q", got, identityOf(t, path))
 			}
 		})
+	}
+}
+
+// TestARekeyedCursorsKeepaliveLinesAreStatedUnderTheNewIdentity: the store keeps
+// a set under the identity that stated it, so the first advance under the new one
+// states the whole set, and never that it is unchanged.
+func TestARekeyedCursorsKeepaliveLinesAreStatedUnderTheNewIdentity(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", healKeepaliveLine, promptLine, assistantLine)
+	h.store.cursors = []*storev1.CursorState{statingLines(t, &storev1.CursorState{
+		FileId: earlierSpelling(t, path, 0), Path: path, Offset: fileSizeOf(t, path), Conversion: currentConversion(),
+	}, 0)}
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	h.write(t, path, strings.Join([]string{healKeepaliveLine, promptLine, assistantLine, assistantLine, ""}, "\n"))
+
+	// Act.
+	h.sc.pollAll()
+
+	// Assert.
+	advance := firstAdvance(t, h.store)
+	if advance.GetFileId() != identityOf(t, path) {
+		t.Errorf("the first advance names identity %q, want the current %q", advance.GetFileId(), identityOf(t, path))
+	}
+	if got := statedLines(t, advance); !slices.Equal(got, []int64{0}) {
+		t.Errorf("the first advance states lines at %v, want the carried one at 0", got)
 	}
 }
