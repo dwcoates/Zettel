@@ -535,6 +535,13 @@ func TestWhoServesNamesTheDaemonServingAWorkspace(t *testing.T) {
 			c.rendezvous = map[ids.WorkspaceID]*entry{ws: {}}
 		}, want: UnknownDaemon},
 		{name: "a workspace handed here with no rendezvous armed", arrange: func(c *controller) { c.joining = map[ids.WorkspaceID]bool{ws: true} }, want: UnknownDaemon},
+		{name: "a daemon not known yet, for one no manifest named while joining", arrange: func(c *controller) {
+			c.joiningMode, c.manifestSeen = true, true
+			c.joining, c.owned = map[ids.WorkspaceID]bool{"ws-handed": true}, map[ids.WorkspaceID]bool{"ws-handed": true}
+		}, want: UnknownDaemon},
+		{name: "this daemon, for one it created while joining", arrange: func(c *controller) {
+			c.joiningMode, c.created = true, map[ids.WorkspaceID]bool{ws: true}
+		}, want: "self", wantHere: true},
 		{name: "this daemon once it adopted it", arrange: func(c *controller) {
 			c.joining, c.owned = map[ids.WorkspaceID]bool{ws: true}, map[ids.WorkspaceID]bool{ws: true}
 		}, want: "self", wantHere: true},

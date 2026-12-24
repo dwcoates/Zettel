@@ -231,7 +231,8 @@ type Controller interface {
 	// ServesQueue's answer.
 	QueueChanged() <-chan struct{}
 	// ServesWorkspace reports whether THIS daemon serves WS now: it did not
-	// hand it to a successor, and, as a successor, it finished adopting it.
+	// hand it to a successor, and, as a successor, it finished adopting it,
+	// created it, or took over with no older daemon serving it.
 	ServesWorkspace(ws ids.WorkspaceID) bool
 	// WhoServes answers whether THIS daemon serves WS now (ServesWorkspace,
 	// the same answer) and names the daemon that does, for a record that says

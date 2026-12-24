@@ -2072,6 +2072,8 @@ workspace.
 - `rollout.Controller.WhoServes` is the one answer: whether this daemon serves
   the workspace, and the name of the daemon that does. `ServesWorkspace` is its
   yes or no.
+  - A successor still joining knows of no older daemon but the outgoing one, so
+    it answers no for every workspace it neither adopted nor created.
 - It is asked under what keeps the workspace here for the length of the act,
   never before it: a move away is a bounce, and a bounce waits for the turn
   sequence `promptqueue.Queue.Exclusively` holds.

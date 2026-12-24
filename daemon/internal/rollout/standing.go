@@ -295,15 +295,16 @@ func (c *controller) QueueChanged() <-chan struct{} {
 }
 
 // ServesWorkspace implements Controller: false for a workspace this daemon
-// handed to a successor, and, while joining, for one it was handed and has
-// not finished adopting.
+// handed to a successor, and, while joining, for every one it neither finished
+// adopting nor created.
 func (c *controller) ServesWorkspace(ws ids.WorkspaceID) bool {
 	_, here := c.WhoServes(ws)
 	return here
 }
 
 // UnknownDaemon is WhoServes' name for a daemon it was not told: a workspace
-// handed here by a manifest that named no outgoing daemon.
+// handed here by a manifest that named no outgoing daemon, or one no manifest
+// named while this daemon is still joining.
 const UnknownDaemon = "unknown"
 
 // WhoServes implements Controller.
@@ -313,7 +314,11 @@ func (c *controller) WhoServes(ws ids.WorkspaceID) (daemon string, here bool) {
 	if successor, gone := c.transferred[ws]; gone {
 		return namedDaemon(successor), false
 	}
-	if c.owned[ws] {
+	// UNTIL THE TAKEOVER THIS DAEMON KNOWS OF NO ELDER, so every workspace it
+	// neither adopted nor created may be another's (servedByOlderLocked): the
+	// queue runs from the first adoption on, and read as this daemon's, a
+	// workspace an elder ran a turn in could lose its worktree to a landing.
+	if !c.servedByOlderLocked(ws) {
 		return string(c.deps.Instance), true
 	}
 	// A WORKSPACE HANDED HERE AND NOT ADOPTED YET is still its outgoing
@@ -324,14 +329,11 @@ func (c *controller) WhoServes(ws ids.WorkspaceID) (daemon string, here bool) {
 	if elder, ok := c.elderServed[ws]; ok {
 		return namedDaemon(string(elder)), false
 	}
-	if c.joining[ws] {
-		var outgoing string
-		if e, armed := c.rendezvous[ws]; armed {
-			outgoing = string(e.outgoing)
-		}
-		return namedDaemon(outgoing), false
+	var outgoing string
+	if e, armed := c.rendezvous[ws]; armed {
+		outgoing = string(e.outgoing)
 	}
-	return string(c.deps.Instance), true
+	return namedDaemon(outgoing), false
 }
 
 // namedDaemon is NAME, or UnknownDaemon for an empty one.

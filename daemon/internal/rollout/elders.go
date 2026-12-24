@@ -385,5 +385,10 @@ func (c *controller) awaitElderRelease(ws ids.WorkspaceID, elder ids.InstanceID,
 func (c *controller) servedByOlder(ws ids.WorkspaceID) bool {
 	c.mu.Lock()
 	defer c.unlock()
+	return c.servedByOlderLocked(ws)
+}
+
+// servedByOlderLocked is servedByOlder under the held lock.
+func (c *controller) servedByOlderLocked(ws ids.WorkspaceID) bool {
 	return !c.owned[ws] && !c.created[ws] && c.unadoptedLocked(ws)
 }
