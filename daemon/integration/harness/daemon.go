@@ -1501,6 +1501,7 @@ func (d *Daemon) Kill() {
 	for _, peer := range rootPeers.others(d) {
 		peer.ExpectWarnings(opPredecessorDied)
 	}
+	d.finishOwnExitProfile()
 	if !d.killGroup() {
 		return
 	}
@@ -2277,6 +2278,7 @@ const maxReapRounds = 8
 // it left running.
 func (d *Daemon) ReapStrays() {
 	d.t.Helper()
+	d.finishStrayExitProfiles()
 	for round, again := 0, true; again && round < maxReapRounds; round++ {
 		killed, err := d.freezeStrays()
 		// A freeze that failed (a listing that could not be read, a stop the

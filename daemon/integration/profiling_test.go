@@ -63,3 +63,27 @@ func TestATestsDaemonIsProfiledAndCountedUnderItsTest(t *testing.T) {
 		t.Errorf("counts = %v, want one positive count for %s", counts, inner)
 	}
 }
+
+// A KILLED DAEMON KEEPS ITS PROFILE (harness/profile.go): Go writes nothing of
+// a CPU profile before its stop, so a kill used to leave an empty file.
+//
+// Not parallel, as above.
+func TestAProfilingRunKeepsTheProfileOfADaemonItKills(t *testing.T) {
+	// Arrange
+	root := t.TempDir()
+	t.Setenv(testenv.ProfileDir, root)
+	d := harness.StartDaemon(t, harness.Opts{})
+
+	// Act
+	d.Kill()
+
+	// Assert
+	dir := filepath.Join(root, testenv.ProfileName(t.Name()))
+	profile := filepath.Join(dir, fmt.Sprintf("daemon-%d.cpu.pprof", d.PID()))
+	if info, err := os.Stat(profile); err != nil || info.Size() == 0 {
+		t.Fatalf("the killed daemon's whole-life profile %s: %v, want a written profile", profile, err)
+	}
+	if left, err := filepath.Glob(filepath.Join(dir, "daemon-*.unfinished")); err != nil || len(left) != 0 {
+		t.Fatalf("unfinished profiles left: %v, %v, want none", left, err)
+	}
+}
