@@ -158,6 +158,8 @@ outlive its 18s bound over 10 GB of logs (2026-11-17).
   warnings files; below warn they read each log and its warnings file as one
   stream. A warnings file that is absent beside a log is the empty sink of a
   runtime that never warned, never a finding.
+- A warnings file never holds a count of repeated records: each warning and
+  error is written ("Repeated records").
 
 ## Retention
 
@@ -293,7 +295,9 @@ Required fields:
 - `message`: concise human-readable description: the call's template
   rendered from its named values
 - `site`: the key of the log call that wrote the record ("Log sites" below)
-- `template`: the call's unrendered message, the site's summary
+- `template`: the call's unrendered message, the site's summary. A record
+  with a `site` and no `template` says its `message` is its template, and
+  every reader takes it so; every writer still writes the field
 - `context`: JSON object containing operation-specific structured evidence
 
 Process runtimes include `pid`. The browser webapp includes `connection_id`
@@ -469,7 +473,77 @@ answer a window of time from those rows, not from the logs
   the hourly pass well before their three-day retention, and before their
   cap rotation drops a generation: the busiest sink measured (`daemon.run.log`,
   2026-11-21) took over twelve hours to roll through its five generations.
+- A count of repeated records adds its `repeats` to its site, in the bucket and
+  deploy of its `last_repeat`, and nothing for itself ("Repeated records").
 - The store keeps the rows of the three most recent deploys.
+
+## Repeated records
+
+A record that says what one written less than a minute ago said tells a reader
+nothing but that it happened again, so a writer that folds counts it instead of
+writing it.
+
+- A RECORD REPEATS ANOTHER when both come from one site at one level, for one
+  workspace, session, request and process, and every field of their contexts is
+  equal. The records of two workspaces, two sessions or two pages are never
+  folded together.
+- THE FIRST IS WRITTEN IN FULL, AT ONCE. Its repeats of the next 60 seconds are
+  counted, not written. When those 60 seconds end, one more record of the same
+  site says how many there were; with no repeat there is no such record.
+  The window is measured from the record written, so a site that never
+  stops repeating writes one record and one count a minute.
+- WARN AND ERROR RECORDS ARE NEVER FOLDED, held or delayed.
+- NO COUNT IS LOST BUT TO A KILL. A sink's open counts are written into its file
+  before that file rolls or closes, so an orderly exit and a handover write them
+  all. A process killed outright loses at most the counts of its last minute,
+  never a record that was the first to say something.
+- A writer keeps a bounded table of open records for each sink. When it is full
+  the oldest is let go of, its count written first, so what no longer fits is
+  written in full again rather than lost.
+
+A count record has the repeated record's own top-level fields, stamped when it
+is written, and its context with three fields added:
+
+- `repeats`: how many records were not written. The one written in full is not
+  among them.
+- `first_repeat`, `last_repeat`: when the first and the last of them were said,
+  in the shared timestamp representation.
+
+### A field that only measures is declared by its call
+
+A duration or a byte count differs in every record and would keep two records
+that say the same thing apart. A call whose field is only such a measurement
+says so where it logs, through its logger's `Measuring(name...)`; no list of
+field names decides it anywhere. That field's values then need not match, and in
+a count record the field holds `{"least": ..., "greatest": ...}` over the
+repeats, and the message shows both (`took 3..9 ms`). It must be a number.
+
+Declare a field only when no reader ever needs one record's own value of it: a
+value that is summed, or that names which thing happened, is evidence, and stays
+part of what must match. Declaring none is the default.
+
+### What a reader does with a count
+
+- A context with all of `repeats`, `first_repeat` and `last_repeat` is a count.
+  One that lacks any of them is a call's own context that uses one of the names.
+- A reader that COUNTS records adds `repeats` for a count record and nothing for
+  the record itself, dated at `last_repeat`: `bin/logs.sh --tally` and
+  `--harvest`, and the site tally above.
+- A reader that SHOWS records says how many and from when to when, as
+  `bin/logs.sh` does: `(repeated 4 more times, from 10:00:10 to 10:00:50)`.
+- A reader that PAIRS records (a start with its end) or waits for the next one
+  must not expect a debug or info record that repeats another within a minute.
+  Records meant to be paired carry the id that pairs them, so they differ and are
+  never folded.
+- A window of time selects a count by its own `timestamp`, up to a minute after
+  the repeats it stands for.
+
+`agent-shim/logging/go/repeats` folds for every Go writer: the store, the
+sidecar, the daemon (the records it writes for the webapp and the sidecar
+included, each under its own page's or process's identity) and every runtime on
+`recordlog`. The shim, the webapp and Emacs do not fold yet.
+`proto/vocab/log-repeats.json` is the contract each writer asserts itself
+against, with the cases a new one must pass.
 
 ## Operation queries
 

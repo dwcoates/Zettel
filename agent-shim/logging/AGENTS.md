@@ -52,6 +52,15 @@ stops by itself. Go asserts from `go/profiling/profiling_test.go`,
 TypeScript from `agent-shim/claude/shim/test/profile-session.test.ts`, and
 elisp from `test-profiling.el`; `bin/profile-zettel.sh` is the collector.
 
+`proto/vocab/log-repeats.json` does the same for counting repeated records
+(`go/repeats`, `../../logging-contract.md` "Repeated records"): the window, what
+must match, a count record's fields, and cases a writer replays. Go asserts from
+`go/repeats/repeats_test.go`; the TypeScript and elisp writers do not fold yet
+and are held to it when they do. A Go writer hands its records to a
+`repeats.Folder` and its file to `logging.BeforeRelease`, so a count is written
+under the same lock its file rolls and closes under. It renders a record before
+handing it over, so a template that cannot render fails its own call.
+
 Changing the representation means changing the fixture and all three corners
 together. Changing one corner alone fails that corner's test rather than
 producing a log nobody can interleave.
@@ -81,4 +90,5 @@ and its commit (or the open item). Test-performance lessons also go into the
 `/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
 `/zettel-profile`.
 
+- A record that repeats one of the last minute is counted, not marshaled or written (`go/repeats`). The key it is found by is written by hand into one reused buffer, never a second `json.Marshal`.
 - Every record costs a marshal and a write; per-render or per-event repeats at debug dominate test volume (see the daemon's lesson on log-on-change). Prefer logging a decision when it changes over lowering its level.
