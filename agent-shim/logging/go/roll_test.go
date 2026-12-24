@@ -418,21 +418,18 @@ func TestAReplacementHasTheModeOfTheFileItReplaces(t *testing.T) {
 	}
 }
 
-func TestAReplacementIsNoLog(t *testing.T) {
-	// Arrange
-	dir := t.TempDir()
-	path := filepath.Join(dir, "svc.log")
-	writeAged(t, ReplacementPath(path), "x\n", expired)
-
-	// Act
-	report, err := PruneDirectory(dir, retentionNow, DefaultRetention, func(base string) bool { return base == "svc.log" })
-
-	// Assert
-	if err != nil || report.Families != 0 {
-		t.Errorf("PruneDirectory = %+v, %v; want no family found", report, err)
-	}
-	if !IsReplacement("svc.log.next") || IsReplacement("svc.log") || IsReplacement("svc.log.1") {
-		t.Error("IsReplacement does not tell a replacement from a log")
+func TestIsReplacement(t *testing.T) {
+	tests := []struct {
+		name string
+		want bool
+	}{{"svc.log.next", true}, {"svc.log", false}, {"svc.log.1", false}}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act / Assert
+			if got := IsReplacement(tt.name); got != tt.want {
+				t.Errorf("IsReplacement(%q) = %v, want %v", tt.name, got, tt.want)
+			}
+		})
 	}
 }
 

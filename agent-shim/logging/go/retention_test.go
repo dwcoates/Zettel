@@ -321,8 +321,35 @@ func TestPruneDirectory(t *testing.T) {
 			wantHeld:    []string{"a.log.1"},
 		},
 		{
+			name:        "an expired replacement goes with its family",
+			files:       []file{{"a.log", expired}, {"a.log.1", expired}, {"a.log.next", expired}},
+			wantRemoved: []string{"a.log", "a.log.1", "a.log.next"},
+		},
+		{
+			name:        "an expired replacement whose log is gone is removed",
+			files:       []file{{"a.log.next", expired}},
+			wantRemoved: []string{"a.log.next"},
+		},
+		{
+			name:     "a fresh replacement is kept",
+			files:    []file{{"a.log.next", fresh}},
+			wantKept: 1,
+		},
+		{
+			name:     "the replacement of a held family is left to its next roll",
+			files:    []file{{"a.log", expired}, {"a.log.next", expired}},
+			hold:     "a.log",
+			wantHeld: []string{"a.log"},
+		},
+		{
+			name:       "a replacement another process holds is left to it",
+			files:      []file{{"a.log.next", expired}},
+			holdShared: "a.log.next",
+			wantHeld:   []string{"a.log.next"},
+		},
+		{
 			name:  "a family owned answers false about is never touched",
-			files: []file{{"a.txt", expired}, {"a.txt.1", expired}},
+			files: []file{{"a.txt", expired}, {"a.txt.1", expired}, {"a.txt.next", expired}},
 		},
 	}
 	for _, tc := range cases {
@@ -498,6 +525,11 @@ func TestRemoveFamilies(t *testing.T) {
 			hold:        "a.log",
 			wantHeld:    []string{"a.log"},
 			wantPresent: []string{"a.log", "a.log.1"},
+		},
+		{
+			name:        "a replacement goes with its family",
+			files:       []file{{"a.log", "x\n", fresh}, {"a.log.next", "", fresh}},
+			wantRemoved: []string{"a.log", "a.log.next"},
 		},
 		{
 			name:        "a family owned answers false about is never touched",

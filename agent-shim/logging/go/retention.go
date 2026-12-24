@@ -224,12 +224,13 @@ func NamesFile(path string, f *os.File) (bool, error) { return namesFile(path, f
 // PruneDirectory removes, from every log family in dir that owned names and no
 // writer holds, each file whose last write is older than retention.
 //
-// A FAMILY is a current file `<base>` and its generations `<base>.<n>`. owned
-// is asked about the base, and must name only families whose every writer is a
-// RotatingFile: the shared lock a RotatingFile holds is the ONLY thing that
-// tells this pruner a family is in use. A file written by anything else (a
-// launchd-held stdout, an editor that opens per write) is never owned here; its
-// writer ages it.
+// A FAMILY is a current file `<base>`, its generations `<base>.<n>` and the
+// replacement a roll cut off by a crash left (ReplacementPath), which the
+// family's next roll would have used. owned is asked about the base, and must
+// name only families whose every writer is a RotatingFile: the shared lock a
+// RotatingFile holds is the ONLY thing that tells this pruner a family is in
+// use. A file written by anything else (a launchd-held stdout, an editor that
+// opens per write) is never owned here; its writer ages it.
 //
 // THE PROOF THAT NOBODY HOLDS A FAMILY is the exclusive flock on its current
 // file, held for as long as any of the family is being removed. A holder's
@@ -284,16 +285,29 @@ func pruneFamilies(dir string, owned func(base string) bool, rule pruneRule) (Pr
 	if err != nil {
 		return PruneReport{}, fmt.Errorf("read log directory %q to prune it: %w", dir, err)
 	}
-	families := map[string][]int{}
+	families := map[string]*familyFiles{}
 	for _, entry := range entries {
 		if !entry.Type().IsRegular() {
 			continue
 		}
 		base, gen := splitGeneration(entry.Name())
+		replacement := IsReplacement(entry.Name())
+		if replacement {
+			base = strings.TrimSuffix(base, replacementSuffix)
+		}
 		if !owned(base) {
 			continue
 		}
-		families[base] = append(families[base], gen)
+		f := families[base]
+		if f == nil {
+			f = &familyFiles{}
+			families[base] = f
+		}
+		if replacement {
+			f.replacement = true
+			continue
+		}
+		f.gens = append(f.gens, gen)
 	}
 	bases := make([]string, 0, len(families))
 	for base := range families {
@@ -305,18 +319,27 @@ func pruneFamilies(dir string, owned func(base string) bool, rule pruneRule) (Pr
 	var errs []error
 	for _, base := range bases {
 		report.Families++
-		gens := families[base]
-		sort.Ints(gens)
-		if err := pruneFamily(filepath.Join(dir, base), gens, rule, &report); err != nil {
+		f := families[base]
+		sort.Ints(f.gens)
+		if err := pruneFamily(filepath.Join(dir, base), *f, rule, &report); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return report, errors.Join(errs...)
 }
 
-// pruneFamily ages one family under the exclusive lock on its current file.
-// gens lists the generation numbers present, 0 being the current file.
-func pruneFamily(current string, gens []int, rule pruneRule, report *PruneReport) error {
+// familyFiles is what one listing of a directory found of a log.
+type familyFiles struct {
+	// gens are the generation numbers present, 0 being the current file.
+	gens []int
+	// replacement says a roll's replacement is present.
+	replacement bool
+}
+
+// pruneFamily ages the files f of the log at current under the exclusive lock on
+// its current file.
+func pruneFamily(current string, f familyFiles, rule pruneRule, report *PruneReport) error {
+	gens := f.gens
 	var lock *os.File
 	if len(gens) > 0 && gens[0] == 0 {
 		f, outcome, err := lockExclusive(current)
@@ -335,6 +358,12 @@ func pruneFamily(current string, gens []int, rule pruneRule, report *PruneReport
 	var errs []error
 	for _, gen := range gens {
 		if err := pruneGeneration(generationPath(current, gen), lock, rule, report); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	// A process rolling the log holds the replacement locked, so it is left.
+	if f.replacement {
+		if err := pruneAlone(ReplacementPath(current), rule, report); err != nil {
 			errs = append(errs, err)
 		}
 	}
