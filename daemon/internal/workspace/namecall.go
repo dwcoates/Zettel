@@ -108,9 +108,9 @@ type rejectedName struct {
 //
 // The answer is VALIDATED, never repaired: it offers a name and a shorter
 // second, and the first of them that keeps the rule is taken (pickName). A
-// rejected answer is handed back
-// to the model to shorten (BriefWorkspaceNameShorten); a call that did not
-// answer at all is asked the naming question again. Once both attempts are
+// rejected answer is handed back to the model to shorten
+// (BriefWorkspaceNameShorten); a call that did not answer at all is asked the
+// naming question again. Once both attempts are
 // spent, the LAST answer that had the slug's shape is taken even over the
 // limits; only when no attempt produced one is it a namingFailure the caller
 // turns into the create's refusal.
@@ -195,8 +195,9 @@ func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir string, r
 			continue
 		}
 
-		answer, err := pickName(resp.Text)
-		if err != nil {
+		picked := pickName(resp.Text)
+		answer := picked.name
+		if err := picked.broken; err != nil {
 			last = namingFailure{
 				Cause: NamingCauseInvalidAnswer, Detail: err.Error(),
 				Attempts: uint32(attempt), Answer: answer,
@@ -215,6 +216,7 @@ func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir string, r
 		log.Info(opNaming, "the workspace naming call answered", dlog.Context{
 			"model": headless.ModelHaiku, "duration_ms": resp.Duration.Milliseconds(),
 			"name": answer, "attempt": attempt, "process": process,
+			"passed_over": picked.passedOver, "passed_over_reason": picked.passedOverReason,
 		})
 		return answer, nil
 	}
@@ -235,8 +237,18 @@ func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir string, r
 	return "", &failure
 }
 
-// pickName takes the name out of a naming answer: the first of its lines that
-// keeps the naming rule, or its first line and what that breaks.
+// pickedName is what a naming answer came to.
+type pickedName struct {
+	name string
+	// broken is what name breaks of the naming rule, nil for a legal one.
+	broken error
+	// passedOver is the first name when a legal second was taken in its place,
+	// and passedOverReason what it breaks; both empty otherwise.
+	passedOver, passedOverReason string
+}
+
+// pickName takes the name out of a naming answer: the first of its two lines
+// that keeps the naming rule, and with neither the one a retry is to shorten.
 //
 // THE BRIEF ASKS FOR A NAME AND A SHORTER SECOND, because the model counts
 // words badly and a name of five would otherwise cost a whole second call.
@@ -244,18 +256,28 @@ func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir string, r
 // were over the limit (17 once the rule's own examples were counted right);
 // asked for two, 3 first names were, and every second name kept the rule.
 // An answer of more lines than two is prose, not names, and is judged whole.
-func pickName(answer string) (string, error) {
+//
+// WITH NEITHER LEGAL the second is kept when it has the slug's shape, since it
+// is the shorter and may be taken over the limits once the retry is spent
+// (mintName); the first otherwise.
+func pickName(answer string) pickedName {
 	answer = strings.TrimSpace(answer)
 	lines := strings.FieldsFunc(answer, func(r rune) bool { return r == '\n' || r == '\r' })
 	if len(lines) != 2 {
-		return answer, ValidateSlug(answer)
+		return pickedName{name: answer, broken: ValidateSlug(answer)}
 	}
 	first, second := strings.TrimSpace(lines[0]), strings.TrimSpace(lines[1])
 	broken := ValidateSlug(first)
-	if broken != nil && ValidateSlug(second) == nil {
-		return second, nil
+	if broken == nil {
+		return pickedName{name: first}
 	}
-	return first, broken
+	if ValidateSlugShape(second) != nil {
+		return pickedName{name: first, broken: broken}
+	}
+	if over := ValidateSlug(second); over != nil {
+		return pickedName{name: second, broken: over}
+	}
+	return pickedName{name: second, passedOver: first, passedOverReason: broken.Error()}
 }
 
 // namingQuestion composes one attempt's question: the naming brief spliced

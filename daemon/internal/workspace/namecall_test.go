@@ -446,12 +446,16 @@ func TestPickName(t *testing.T) {
 		want   string
 		// breaks is part of what the taken name breaks, empty for a legal one.
 		breaks string
+		// passedOver is the first name a legal second replaced.
+		passedOver string
 	}{
 		{name: "the first of two legal names", answer: "flaky-login-test\nflaky-login", want: "flaky-login-test"},
-		{name: "the second when the first is over the limit", answer: "fix-the-flaky-login-test\nflaky-login-test\n", want: "flaky-login-test"},
-		{name: "the second when the first has no slug's shape", answer: "Flaky Login\nflaky-login", want: "flaky-login"},
-		{name: "a blank line between them", answer: "fix-the-flaky-login-test\r\n\r\nflaky-login-test", want: "flaky-login-test"},
-		{name: "the first, refused, when both break the rule", answer: "fix-the-flaky-login-test\nfix-that-flaky-login-test", want: "fix-the-flaky-login-test", breaks: "5 words"},
+		{name: "the second when the first is over the limit", answer: "fix-the-flaky-login-test\nflaky-login-test\n", want: "flaky-login-test", passedOver: "fix-the-flaky-login-test"},
+		{name: "the second when the first has no slug's shape", answer: "Flaky Login\nflaky-login", want: "flaky-login", passedOver: "Flaky Login"},
+		{name: "a blank line between them", answer: "fix-the-flaky-login-test\r\n\r\nflaky-login-test", want: "flaky-login-test", passedOver: "fix-the-flaky-login-test"},
+		{name: "the shorter second, refused, when both are over the limit", answer: "please-fix-the-flaky-login-test\nfix-the-flaky-login-test", want: "fix-the-flaky-login-test", breaks: "5 words"},
+		{name: "a well-shaped second, refused, over a first of no slug's shape", answer: "Fix The Flaky Login Test\nfix-the-flaky-login-test", want: "fix-the-flaky-login-test", breaks: "5 words"},
+		{name: "the first, refused, when the second has no slug's shape", answer: "fix-the-flaky-login-test\nFlaky Login", want: "fix-the-flaky-login-test", breaks: "5 words"},
 		{name: "one name alone", answer: " flaky-login ", want: "flaky-login"},
 		{name: "prose around a name is judged whole", answer: "Sure.\nflaky-login\nis the name", want: "Sure.\nflaky-login\nis the name", breaks: "hyphen-separated"},
 		{name: "nothing", answer: " \n ", breaks: "empty"},
@@ -459,13 +463,36 @@ func TestPickName(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act.
-			got, err := pickName(tt.answer)
+			got := pickName(tt.answer)
 
 			// Assert.
-			if got != tt.want || (err != nil) != (tt.breaks != "") || (err != nil && !strings.Contains(err.Error(), tt.breaks)) {
-				t.Fatalf("pickName = %q, %v; want %q breaking %q", got, err, tt.want, tt.breaks)
+			if got.name != tt.want || (got.broken != nil) != (tt.breaks != "") || (got.broken != nil && !strings.Contains(got.broken.Error(), tt.breaks)) {
+				t.Fatalf("pickName = %+v; want %q breaking %q", got, tt.want, tt.breaks)
+			}
+			if got.passedOver != tt.passedOver || (got.passedOverReason != "") != (tt.passedOver != "") {
+				t.Fatalf("pickName = %+v; want %q passed over", got, tt.passedOver)
 			}
 		})
+	}
+}
+
+// TestCreateSettlesForAWellShapedSecondNameWhenItsRetryFails pins that a create
+// is refused only when no answer held a usable name, on either line.
+func TestCreateSettlesForAWellShapedSecondNameWhenItsRetryFails(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	t.Setenv(PrefixEnv, "")
+	t.Setenv(LegacyPrefixEnv, "")
+	script(f, headlessAnswer{text: "Fix The Flaky Login Test\nfix-the-flaky-login-test"}, headlessAnswer{text: "Sorry, no."})
+
+	// Act.
+	if _, err := f.verbs.Create(context.Background(), standardSpec(t, f)); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	// Assert.
+	if got := f.git.created[0].Branch; got != "fix-the-flaky-login-test" {
+		t.Fatalf("branch = %q, want the well-shaped second name", got)
 	}
 }
 
@@ -486,6 +513,10 @@ func TestCreateTakesTheShorterSecondNameWithNoRetry(t *testing.T) {
 	// Assert.
 	if f.git.created[0].Branch != "flaky-login-test" || len(f.headless.calls) != 1 {
 		t.Fatalf("branch = %q after %d calls, want the second name after one", f.git.created[0].Branch, len(f.headless.calls))
+	}
+	r, _ := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Operation: opNaming, Message: "the workspace naming call answered"})
+	if r.Context["passed_over"] != "fix-the-flaky-login-test" || !strings.Contains(fmt.Sprint(r.Context["passed_over_reason"]), "5 words") {
+		t.Fatalf("answer record = %+v, want the name passed over and why", r)
 	}
 }
 
