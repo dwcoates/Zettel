@@ -636,3 +636,111 @@ func TestARequestForABranchEndsTheOtherRequestsOffTheQueueForIt(t *testing.T) {
 		})
 	}
 }
+
+// The queue was held while the merge ahead gave up and was requeued
+// (2026-12-24 05:15:42Z, `test-ram-disk-admission` behind
+// `ram-disk-seat-sizing`): the merge behind it was failed once the queue ran,
+// for a departure twenty minutes over.
+func TestRequeueOffQueueMergeResumesTheWaitsOnIt(t *testing.T) {
+	tests := []struct {
+		name string
+		// arrange builds on AHEAD off its queue and BEHIND placed behind it,
+		// answering where AHEAD is requeued.
+		arrange  func(t *testing.T, s *store, repo RepoKey, behind WorkspaceID) RequeuePlacement
+		wantHeld bool
+		wantLeft string
+	}{
+		{name: "the merge ahead gave up", wantHeld: true,
+			arrange: func(*testing.T, *store, RepoKey, WorkspaceID) RequeuePlacement { return RequeuePlacement{} }},
+		{name: "the merge ahead is requeued behind the merge waiting on it", wantLeft: "gave_up",
+			arrange: func(_ *testing.T, _ *store, _ RepoKey, behind WorkspaceID) RequeuePlacement {
+				return RequeuePlacement{Behind: behind, BehindName: "behind"}
+			}},
+		{name: "the merge ahead is requeued behind a merge held behind the merge waiting on it", wantLeft: "gave_up",
+			arrange: func(t *testing.T, s *store, repo RepoKey, behind WorkspaceID) RequeuePlacement {
+				last := testWorkspace(t, s)
+				behindRequested(t, s, repo, last.ID, behind)
+				return RequeuePlacement{Behind: last.ID, BehindName: "last"}
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, logs := testStore(t)
+			repo := RepoKey(t.TempDir())
+			ahead, behind := testWorkspace(t, s), testWorkspace(t, s)
+			queued(t, s, repo, ahead.ID, instant)
+			behindRequested(t, s, repo, behind.ID, ahead.ID)
+			if err := s.RemoveMergeQueueEntry(context.Background(), repo, ahead.ID, "gave_up"); err != nil {
+				t.Fatalf("RemoveMergeQueueEntry: %v", err)
+			}
+			place := tt.arrange(t, s, repo, behind.ID)
+
+			// Act
+			_, err := s.RequeueOffQueueMerge(context.Background(), repo, ahead.ID, place, "", instant)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("RequeueOffQueueMerge: %v", err)
+			}
+			entry := entryNamed(t, s, repo, behind.ID)
+			if entry.WaitsOn != ahead.ID || entry.HeldBehind() != tt.wantHeld || entry.WaitsOnLeft != tt.wantLeft {
+				t.Fatalf("entry = %+v; want held %v, left %q", entry, tt.wantHeld, tt.wantLeft)
+			}
+			want := int64(0)
+			if tt.wantHeld {
+				want = 1
+			}
+			record, ok := dlog.FindRecord(logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.wsm.requeue_off_queue_merge"})
+			if !ok || record.Context["waits_resumed"] != want {
+				t.Fatalf("requeue record = %+v, %v; want %d waits resumed", record, ok, want)
+			}
+		})
+	}
+}
+
+func TestAMergeIsFailedForItsMergeAheadOnlyWhileThatMergeIsGone(t *testing.T) {
+	tests := []struct {
+		name     string
+		requeued bool
+		wantErr  error
+	}{
+		{name: "the merge ahead is off the queue"},
+		{name: "the merge ahead was requeued", requeued: true, wantErr: ErrMergeAheadReturned},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, logs := testStore(t)
+			repo := RepoKey(t.TempDir())
+			ahead, behind := testWorkspace(t, s), testWorkspace(t, s)
+			queued(t, s, repo, ahead.ID, instant)
+			behindRequested(t, s, repo, behind.ID, ahead.ID)
+			if err := s.RemoveMergeQueueEntry(context.Background(), repo, ahead.ID, "gave_up"); err != nil {
+				t.Fatalf("RemoveMergeQueueEntry: %v", err)
+			}
+			if tt.requeued {
+				if _, err := s.RequeueOffQueueMerge(context.Background(), repo, ahead.ID, RequeuePlacement{}, "", instant); err != nil {
+					t.Fatalf("RequeueOffQueueMerge: %v", err)
+				}
+			}
+
+			// Act
+			err := s.RemoveMergeQueueEntry(context.Background(), repo, behind.ID, MergeLeftAheadDidNotLand)
+
+			// Assert
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("RemoveMergeQueueEntry = %v, want %v", err, tt.wantErr)
+			}
+			if _, off, _ := s.OffQueueMergeOf(context.Background(), behind.ID); off == tt.requeued {
+				t.Fatalf("the merge behind stands off its queue: %v, want %v", off, !tt.requeued)
+			}
+			if tt.requeued && !entryNamed(t, s, repo, behind.ID).HeldBehind() {
+				t.Fatal("the merge behind no longer waits on the requeued merge")
+			}
+			if records := dlog.FilterRecords(logs.Records(), dlog.RecordQuery{Level: dlog.LevelError}); len(records) != 0 {
+				t.Fatalf("error records = %+v, want none", records)
+			}
+		})
+	}
+}

@@ -364,7 +364,7 @@ func causeWords(cause string) string {
 		return "its workspace was closed over it"
 	case "gave_up":
 		return "its agent gave it up"
-	case "ahead_did_not_land":
+	case wsm.MergeLeftAheadDidNotLand:
 		return "the merge ahead of it did not land"
 	case "daemon_shutdown":
 		return "the daemon shut down under it"

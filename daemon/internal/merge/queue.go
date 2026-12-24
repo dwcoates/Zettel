@@ -487,7 +487,7 @@ const (
 	// CauseAheadDidNotLand is the merge this one was placed behind leaving the
 	// queue without landing (wsm.MergeQueueEntry.AheadFailed): a merge placed
 	// behind another depends on it, so it never runs without it.
-	CauseAheadDidNotLand AbandonCause = "ahead_did_not_land"
+	CauseAheadDidNotLand AbandonCause = wsm.MergeLeftAheadDidNotLand
 	// CauseAgentGaveUp is the merge's own agent giving it up from a repair
 	// turn the queue gave it (GiveUp).
 	CauseAgentGaveUp AbandonCause = "gave_up"
@@ -1139,6 +1139,9 @@ func (o *orchestrator) takeOffQueue(ctx context.Context, repo wsm.RepoKey, ws id
 	err = o.deps.DB.RemoveMergeQueueEntry(ctx, repo, ws, string(cause))
 	if errors.Is(err, wsm.ErrNotFound) {
 		return wsm.MergeQueueEntry{}, &entryGone{found: err}
+	}
+	if errors.Is(err, wsm.ErrMergeAheadReturned) {
+		return wsm.MergeQueueEntry{}, err
 	}
 	if err != nil {
 		log.Error(op, "could not drop a queued merge", dlog.Context{"workspace": string(ws), "repo": string(repo), "cause": string(cause), "error": err.Error()})
@@ -2259,7 +2262,18 @@ func (o *orchestrator) failBehind(ctx context.Context, repo wsm.RepoKey, entry w
 	o.mu.Lock()
 	o.repoOf[entry.Workspace] = repo
 	o.mu.Unlock()
-	if err := o.dropQueued(ctx, entry.Workspace, CauseAheadDidNotLand); err != nil {
+	err := o.dropQueued(ctx, entry.Workspace, CauseAheadDidNotLand)
+	if errors.Is(err, wsm.ErrMergeAheadReturned) {
+		// REQUEUED SINCE THE PUMP READ THE QUEUE: the store kept the entry, so
+		// its queue tab, settled for the drop, is drawn in line again.
+		o.log(ctx, entry.Workspace).Info(op, "the merge this one was placed behind was requeued before this one failed; this merge keeps its place and waits on it again", fields)
+		if err := o.republishQueue(ctx, repo); err != nil {
+			o.log(ctx, entry.Workspace).Error(op, "could not republish the queue of a merge kept behind its requeued merge ahead", withField(fields, "error", err.Error()))
+		}
+		o.kick(repo)
+		return
+	}
+	if err != nil {
 		o.log(ctx, entry.Workspace).Error(op, "could not fail a merge whose merge ahead left the queue without landing", withField(fields, "error", err.Error()))
 	}
 }
