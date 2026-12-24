@@ -2738,8 +2738,8 @@ REQUEST is (:workspace REF :said SAID :idempotency-key STRING :origin
 KEYWORD) plus the OPTIONAL :delivery KEYWORD
 \(`zettel-workspace-wire-submit-prompt-deliveries'; absent is the ordinary
 delivery, so it is appended only when set) and the OPTIONAL
-:submitted-at-unix-ms INTEGER, the instant the person submitted, which the
-page times the prompt's echo from (absent on a retry).  The first
+:submitted-at-unix-ms INTEGER, the instant the person's send command began,
+which the page times the prompt's echo from (absent on a retry).  The first
 four are required: the workspace names WHICH workspace the submission
 belongs to and is echoed verbatim like every other per-workspace request
 (it is required even though `feed' is not, because the root feed has no id

@@ -1308,26 +1308,63 @@ ring (owner ruling overrides the old keep-the-text contract)."
     (should (stringp (plist-get (car zettel-workspace-test-input--submitted)
                                 :idempotency-key)))))
 
-(ert-deftest zettel-workspace-input-a-first-send-carries-its-submit-instant ()
-  "A person's send carries the instant it was submitted, for the echo timing."
+(ert-deftest zettel-workspace-input-a-first-submit-carries-its-commands-instant ()
+  "A first submission carries the instant its send command began."
   (zettel-workspace-test-input--with
-    ;; Arrange
-    (cl-letf (((symbol-function 'zettel-workspace--now-unix-ms) (lambda () 1700000000123)))
-      ;; Act
-      (zettel-workspace--input-submit "ws-1" (list :content (list :blocks nil))
-                                :user-sent "hello"))
+    ;; Act
+    (zettel-workspace--input-submit "ws-1" (list :content (list :blocks nil))
+                              :user-sent "hello" nil nil nil nil 1700000000123)
     ;; Assert
     (should (equal (plist-get (car zettel-workspace-test-input--submitted) :submitted-at-unix-ms)
                    1700000000123))))
+
+(ert-deftest zettel-workspace-input-a-submit-no-command-timed-carries-no-instant ()
+  "A submission handed no instant states none, rather than one taken late."
+  (zettel-workspace-test-input--with
+    ;; Act
+    (zettel-workspace--input-submit "ws-1" (list :content (list :blocks nil))
+                              :user-sent "hello")
+    ;; Assert
+    (should-not (plist-member (car zettel-workspace-test-input--submitted) :submitted-at-unix-ms))))
 
 (ert-deftest zettel-workspace-input-a-retry-carries-no-submit-instant ()
   "A retry's wait is not the prompt's echo, so it carries no submit instant."
   (zettel-workspace-test-input--with
     ;; Act
     (zettel-workspace--input-submit "ws-1" (list :content (list :blocks nil))
-                              :deferred-prompt "hello" "key-failed")
+                              :deferred-prompt "hello" "key-failed" nil nil nil 1700000000123)
     ;; Assert
     (should-not (plist-member (car zettel-workspace-test-input--submitted) :submitted-at-unix-ms))))
+
+(ert-deftest zettel-workspace-input-a-send-is-timed-from-its-start ()
+  "A send carries the instant it began, before the composer is read.
+The clock moves with every step of the send, so an instant taken anywhere
+later would read higher than the first."
+  (zettel-workspace-test-input--with
+    ;; Arrange
+    (zettel-workspace-test-input--type "my draft")
+    (let* ((clock 1000)
+           (read-parts (symbol-function 'zettel-workspace--read-input-parts)))
+      (cl-letf (((symbol-function 'zettel-workspace--now-unix-ms) (lambda () clock))
+                ((symbol-function 'zettel-workspace--read-input-parts)
+                 (lambda (ws) (setq clock (+ clock 14)) (funcall read-parts ws))))
+        ;; Act
+        (zettel-workspace--send :user-sent)))
+    ;; Assert
+    (should (equal (plist-get (car zettel-workspace-test-input--submitted) :submitted-at-unix-ms)
+                   1000))))
+
+(ert-deftest zettel-workspace-input-a-metaprompt-read-carries-its-instant ()
+  "The standalone metaprompt read carries the instant it began."
+  (zettel-workspace-test-input--with
+    ;; Arrange
+    (cl-letf (((symbol-function 'zettel-workspace--now-unix-ms) (lambda () 1700000000123)))
+      (let ((zettel-workspace-command-prefix "read it"))
+        ;; Act
+        (zettel-workspace--fire-metaprompt-read "ws-one")))
+    ;; Assert
+    (should (equal (plist-get (car zettel-workspace-test-input--submitted) :submitted-at-unix-ms)
+                   1700000000123))))
 
 (ert-deftest zettel-workspace-input-a-first-send-closes-the-news-digest ()
   "Sending a prompt closes a standing news digest on the workspace's page."
