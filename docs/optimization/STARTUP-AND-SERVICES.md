@@ -83,7 +83,8 @@ process table over the service's life. Load on the machine was high.
    of the configuration, Zettel loaded and the first page drawn added.
 2. **Start the daemon when the app opens**, beside Emacs's loading instead of after it.
    Saves about 1.5 to 2.5 s of each start that finds none.
-3. **A sweep keeps its day across restarts.** Saves about 4 GB of reading a day.
+3. **A sweep keeps its day across restarts.** Built, with a cheaper build cache trim
+   beside it ("Item 3" below).
 4. **The plain Zettel Emacs before Zettel**: no garbage collection while it loads, its
    interpreted init compiled, and packages loaded when first used. An Emacs image with the
    packages already in it is judged against that.
@@ -132,6 +133,65 @@ Built 2026-12-24.
 - Before: over 3 starts without a daemon, Emacs linked 2.1 to 2.7 s after its own start
   ended, where 0.5 to 1.1 s is usual with a daemon running. After: to be read from the
   next such starts (`zettel_restart_seconds{restart="editor_start"}`, `spawned`).
+
+## Item 3: the sweeps' day, and the build cache's trim
+
+Built 2026-12-24. How it works is `daemon/AGENTS.md`, "The storage sweep".
+
+- Each sweep keeps when it last completed under `<state root>/sweeps`, so a restart
+  repeats none of them. The pass over closed workspaces' worktrees at every start
+  stays: it takes 0.01 to 0.2 s.
+- **All a quiet hour reads is one trim of the Go build cache.** Over 24 hours the
+  service read 5.3 GB: 23 to 25 MB in each quiet hour, and 80 to 1,520 MB in the
+  busy ones, where the sweeps and the trim's own cost both show.
+- The trim read the size and time of every entry. It now remembers them, lists the
+  names, and reads only the entries it does not know.
+
+One trim of this machine's real cache (230,000 to 241,000 entries, 95 GB), deleting
+nothing, the old and the new code in turn, each run a process of its own, at a load
+average of 82 to 128:
+
+| Run | Read from disk | Processor | Took | Peak memory |
+| --- | --- | --- | --- | --- |
+| Before, 1 | 1,218 MB | 15.1 s | 135 s | 57 MB |
+| After, 1: nothing remembered yet | 507 MB | 6.6 s | 45 s | 87 MB |
+| Before, 2 | 1,385 MB | 14.4 s | 109 s | 101 MB |
+| After, 2 | 59 MB | 0.8 s | 3.9 s | 109 MB |
+| Before, 3 | 1,246 MB | 14.0 s | 81 s | 103 MB |
+| After, 3 | 59 MB | 0.7 s | 2.7 s | 135 MB |
+
+- "Before" is the trim as it stands once the cache's size bound runs every hour
+  (`bb7f1047f0`): two walks, one for each rule. With one walk an hour the live service
+  read less than that, so the table is not the 5.3 GB's own saving.
+- 24 trims at 59 MB are 1.4 GB, over the goal of 1 GB, on a day that is busy
+  throughout; a second trial of the new code in a quieter spell read 16 MB on its third
+  trim, 0.4 GB a day. **Whether the goal is met is read from the live service after a day.**
+- The trim also runs before its hour once the cache may have grown to its bound
+  (`daemon/internal/storagesweep/growth.go`), so a day of heavy building has more than
+  24 trims.
+- Peak memory is the cost: up to 135 MB for the seconds a trim lasts.
+
+The live figure, a day and hour by hour:
+
+```bash
+~/.claude/skills/zettel-metrics/run.sh --query 'sum(increase(zettel_process_disk_read_bytes_total{process="resources"}[1d]))/1048576'
+```
+
+```bash
+~/.claude/skills/zettel-metrics/run.sh --range 'sum(increase(zettel_process_disk_read_bytes_total{process="resources"}[1h]))/1048576' 24 3600
+```
+
+The trial builds a throwaway test into `storagesweep` through an overlay, so nothing is
+added to the tree: a `TestMeasure` that makes a `Sweeper` over `MEASURE_CACHE` with a
+bound of `1 << 50` and a `Remove` that always fails, runs `TrimBuildCache` once, and
+prints `procmetrics.Kernel{}.Usage(os.Getpid()).DiskReadBytes` and `getrusage`. The new
+code runs for real, since a dry run remembers nothing, and keeps its memory under
+`MEASURE_ROOT` between runs; the old one runs as a dry run, over an overlay that puts the
+package's files at `bb7f1047f0` in place.
+
+```bash
+cd daemon && go test -overlay "$OVERLAY" -c -o /tmp/measure ./internal/storagesweep && MEASURE_ROOT=/tmp/measure-root MEASURE_CACHE="$(go env GOCACHE)" /tmp/measure -test.run '^TestMeasure$'
+```
 
 ## Item 1: measuring the whole start
 
