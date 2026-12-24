@@ -2478,7 +2478,7 @@ func (f *fakeDB) queueLocked(repo wsm.RepoKey) []wsm.MergeQueueEntry {
 		if effects == nil || effects.CloseAfter == "" {
 			continue
 		}
-		entries[i].CloseAfter = effects.CloseAfter
+		entries[i].CloseAfter, entries[i].CloseAfterName = effects.CloseAfter, f.workspaces[effects.CloseAfter].Name
 		entries[i].CloseAfterFinished = f.workspaces[effects.CloseAfter].Finished || f.closed[effects.CloseAfter]
 	}
 	return entries

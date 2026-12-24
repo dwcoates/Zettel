@@ -1706,11 +1706,13 @@ type MergeQueueEntry struct {
 	// (mergeresolvedrebase.go); nil when the merge has none.
 	Resolved *ResolvedRebase
 	// CloseAfter is the other workspace the merge's one-shot was created to
-	// close once it lands (LandingEffects.CloseAfter), "" for none, and
+	// close once it lands (LandingEffects.CloseAfter), "" for none.
+	// CloseAfterName is its name, "" for one with no record, and
 	// CloseAfterFinished reports that it has finished already, so the landing
-	// closes nothing of it. Both are read from the workspaces' own records with
+	// closes nothing of it. All are read from the workspaces' own records with
 	// the entry, never stored on it.
 	CloseAfter         WorkspaceID
+	CloseAfterName     string
 	CloseAfterFinished bool
 }
 

@@ -1,7 +1,6 @@
 package merge
 
 import (
-	"context"
 	"fmt"
 
 	"zettel/daemon/internal/dlog"
@@ -144,27 +143,27 @@ func (o *orchestrator) awaitClosingLandings(ws ids.WorkspaceID, op string) error
 // WaitElsewhere is why a merge in line waits though its place would admit it:
 // another daemon serves a workspace it touches.
 type WaitElsewhere struct {
-	// Workspace is that workspace, the merge's own or one its landing closes,
-	// and Name its name.
+	// Workspace is that workspace, the merge's own or one its landing closes.
 	Workspace ids.WorkspaceID
-	Name      string
+	// Name is its name, "" when the queue's read found none: no record of it is
+	// left.
+	Name string
 	// Daemon names the daemon serving it, as Standing.WhoServes does.
 	Daemon string
 }
 
-// waitElsewhereOf answers ENTRY's WaitElsewhere, nil for a merge that waits for
-// no other daemon.
-func (o *orchestrator) waitElsewhereOf(ctx context.Context, entry wsm.MergeQueueEntry) (*WaitElsewhere, error) {
+// waitElsewhereOf answers the WaitElsewhere of ENTRY, whose own workspace is
+// named NAME, nil for a merge that waits for no other daemon.
+func (o *orchestrator) waitElsewhereOf(entry wsm.MergeQueueEntry, name string) *WaitElsewhere {
 	if entry.State != wsm.MergeQueued {
-		return nil, nil
+		return nil
 	}
 	a, waits := o.awayOf(entry)
 	if !waits || a.suspendedBy != "" {
-		return nil, nil
+		return nil
 	}
-	record, err := o.deps.DB.Workspace(ctx, a.ws)
-	if err != nil {
-		return nil, fmt.Errorf("merge: reading the workspace %s the merge of %s waits for: %w", a.ws, entry.Workspace, err)
+	if a.ws != entry.Workspace {
+		name = entry.CloseAfterName
 	}
-	return &WaitElsewhere{Workspace: a.ws, Name: record.Name, Daemon: a.daemon}, nil
+	return &WaitElsewhere{Workspace: a.ws, Name: name, Daemon: a.daemon}
 }

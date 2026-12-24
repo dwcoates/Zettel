@@ -1404,11 +1404,12 @@ func (s *store) AllMergeQueues(ctx context.Context) (map[RepoKey][]MergeQueueEnt
 
 // mergeQueueColumns are the merge_queue columns every queue read selects, in
 // the order scanMergeQueue scans them: the one list, so a read cannot select
-// columns its scan does not expect. The two before the request's are read from
+// columns its scan does not expect. The three before the request's are read from
 // the workspaces' records: the workspace the entry's own closes once it lands,
-// and whether that one has finished.
+// that one's name, and whether it has finished.
 const mergeQueueColumns = `repo_key, workspace_id, state, enqueued_at, ledger_id, source_front, source_behind, slot, slot_since, aside, clock_phase, clock_since, clock_waited, clock_held, waits_on, waits_on_name, waits_on_left, cold_gated, ` + mergeWorkspaceDisabled + `, resolved_tip, resolved_branch_head, resolved_turn, resolved_already_landed, ` +
 	`(SELECT r.landing_close_after FROM workspaces r WHERE r.id = merge_queue.workspace_id), ` +
+	`(SELECT c.name FROM workspaces r JOIN workspaces c ON c.id = r.landing_close_after WHERE r.id = merge_queue.workspace_id), ` +
 	`(SELECT c.closed FROM workspaces r JOIN workspaces c ON c.id = r.landing_close_after WHERE r.id = merge_queue.workspace_id), ` + requestColumns
 
 // mergeWorkspaceDisabled reads whether an entry's workspace is disabled.
@@ -1457,10 +1458,11 @@ func scanMergeQueue(ctx context.Context, q sqlrows.Querier, tail string, args ..
 			resTurn   sql.NullString
 			resLanded sql.NullString
 			closes    sql.NullString
+			closesAs  sql.NullString
 			closed    sql.NullBool
 			req       requestScan
 		)
-		if err := rows.Scan(append([]any{&entry.Repo, &entry.Workspace, &state, &enqueued, &ledger, &front, &behind, &slot, &slotSince, &aside, &phase, &since, &waited, &held, &waitsOn, &waitsName, &waitsLeft, &entry.ColdGated, &entry.Disabled, &resTip, &resHead, &resTurn, &resLanded, &closes, &closed}, req.targets()...)...); err != nil {
+		if err := rows.Scan(append([]any{&entry.Repo, &entry.Workspace, &state, &enqueued, &ledger, &front, &behind, &slot, &slotSince, &aside, &phase, &since, &waited, &held, &waitsOn, &waitsName, &waitsLeft, &entry.ColdGated, &entry.Disabled, &resTip, &resHead, &resTurn, &resLanded, &closes, &closesAs, &closed}, req.targets()...)...); err != nil {
 			return nil, err
 		}
 		row := fmt.Sprintf("%s/%s", entry.Repo, entry.Workspace)
@@ -1494,9 +1496,10 @@ func scanMergeQueue(ctx context.Context, q sqlrows.Querier, tail string, args ..
 		if since != 0 {
 			entry.Clock.Since = sqlrows.FromNanos(since)
 		}
-		// NO RECORD OF THE CLOSE-AFTER WORKSPACE (it was purged) reads as not
-		// finished: the landing's own read of it says what it found.
-		entry.CloseAfter, entry.CloseAfterFinished = WorkspaceID(closes.String), closed.Bool
+		// NO RECORD OF THE CLOSE-AFTER WORKSPACE (it was purged) reads as
+		// nameless and not finished: the landing's own read of it says what it
+		// found.
+		entry.CloseAfter, entry.CloseAfterName, entry.CloseAfterFinished = WorkspaceID(closes.String), closesAs.String, closed.Bool
 		entry.WaitsOn, entry.WaitsOnName, entry.WaitsOnLeft = WorkspaceID(waitsOn.String), waitsName.String, waitsLeft.String
 		if entry.WaitsOnLeft != "" && entry.WaitsOn == "" {
 			return nil, &DecodeError{Table: "merge_queue", Row: row, Field: "waits_on_left", Err: fmt.Errorf("records the cause %q a merge ahead left for, but waits on no merge", entry.WaitsOnLeft)}

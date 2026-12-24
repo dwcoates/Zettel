@@ -1313,8 +1313,9 @@ func TestAQueueEntryNamesTheWorkspaceItsOneShotCloses(t *testing.T) {
 				closed := registerIn(t, s, repoDir, "closed", nil)
 				facts := RegisterFacts{Name: "m", Branch: "m", ParentBranch: "master", RepoDir: repoDir, OneShot: true}
 				var want WorkspaceID
+				var wantName string
 				if state.closes {
-					want, facts.Effects = closed.ID, &LandingEffects{CloseAfter: closed.ID}
+					want, wantName, facts.Effects = closed.ID, closed.Name, &LandingEffects{CloseAfter: closed.ID}
 				}
 				ws, _, err := s.RegisterWorkspace(context.Background(), t.TempDir(), facts)
 				if err != nil {
@@ -1335,8 +1336,9 @@ func TestAQueueEntryNamesTheWorkspaceItsOneShotCloses(t *testing.T) {
 				if err != nil || len(got) != 1 {
 					t.Fatalf("read = %+v, %v; want the one entry", got, err)
 				}
-				if got[0].CloseAfter != want || got[0].CloseAfterFinished != state.finished {
-					t.Fatalf("closes %q (finished %v), want %q (finished %v)", got[0].CloseAfter, got[0].CloseAfterFinished, want, state.finished)
+				if got[0].CloseAfter != want || got[0].CloseAfterName != wantName || got[0].CloseAfterFinished != state.finished {
+					t.Fatalf("closes %q named %q (finished %v), want %q named %q (finished %v)",
+						got[0].CloseAfter, got[0].CloseAfterName, got[0].CloseAfterFinished, want, wantName, state.finished)
 				}
 			})
 		}

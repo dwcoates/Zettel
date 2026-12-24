@@ -114,9 +114,7 @@ func (o *orchestrator) readQueueToAnswer(ctx context.Context, repo wsm.RepoKey) 
 	}
 	// THE LINE'S MEMBERS ARE ITS ENTRIES, IN ORDER (snapshotOf).
 	for i, entry := range inLine(stored) {
-		if queue.Members[i].Elsewhere, err = o.waitElsewhereOf(ctx, entry); err != nil {
-			return QueueSnapshot{}, err
-		}
+		queue.Members[i].Elsewhere = o.waitElsewhereOf(entry, queue.Members[i].Name)
 	}
 	return queue, nil
 }

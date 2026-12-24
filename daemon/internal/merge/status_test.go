@@ -108,8 +108,8 @@ func TestStatusSaysWhichWorkspaceAWaitingMergeWaitsFor(t *testing.T) {
 	}
 }
 
-func TestStatusFailsHardWhenTheWorkspaceAMergeWaitsForCannotBeRead(t *testing.T) {
-	// Arrange: the workspace the landing closes has no record.
+func TestStatusAnswersThoughTheWorkspaceAMergeWaitsForHasNoRecord(t *testing.T) {
+	// Arrange: the workspace the landing closes was purged.
 	h := statusHarness(t)
 	setRecord(h, otherWorkspace, func(record *wsm.Workspace) {
 		record.Effects = &wsm.LandingEffects{CloseAfter: "ws-gone"}
@@ -117,14 +117,15 @@ func TestStatusFailsHardWhenTheWorkspaceAMergeWaitsForCannotBeRead(t *testing.T)
 	h.standing.serve("ws-gone", false)
 
 	// Act
-	_, err := h.o.Status(context.Background(), nil)
+	got, err := h.o.Status(context.Background(), nil)
 
 	// Assert
-	if !errors.Is(err, wsm.ErrNotFound) {
-		t.Fatalf("Status = %v, want the read's own failure", err)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("Status = %+v, %v; want the one queue", got, err)
 	}
-	if !loggedLike(h, logLike{level: "error", op: "daemon.merge.status", text: "could not read a repository's merge queue"}) {
-		t.Errorf("no error record: %+v", h.logs.Records())
+	want := &WaitElsewhere{Workspace: "ws-gone", Daemon: olderDaemon}
+	if wait := got[0].Queue.Members[1].Elsewhere; !reflect.DeepEqual(wait, want) {
+		t.Fatalf("waits = %+v, want %+v", wait, want)
 	}
 }
 

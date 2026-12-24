@@ -201,6 +201,8 @@ func TestRenderAMergeWaitingForAWorkspaceAnotherDaemonServes(t *testing.T) {
 			"1. mover (waiting until this daemon serves its workspace, which another daemon still does)"},
 		{"the one it closes", merge.WaitElsewhere{Workspace: "ws-two", Name: "old-fix", Daemon: "elder"},
 			"1. mover (waiting until this daemon serves workspace old-fix, which it closes and another daemon still serves)"},
+		{"the one it closes, with no record left", merge.WaitElsewhere{Workspace: "ws-two", Daemon: "elder"},
+			"1. mover (waiting until this daemon serves workspace ws-two, which it closes and another daemon still serves)"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

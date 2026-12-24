@@ -187,7 +187,13 @@ func elsewhereWords(member merge.QueueMember, w merge.WaitElsewhere) string {
 	if w.Workspace == member.Workspace {
 		return "waiting until this daemon serves its workspace, which another daemon still does"
 	}
-	return "waiting until this daemon serves workspace " + w.Name + ", which it closes and another daemon still serves"
+	name := w.Name
+	if name == "" {
+		// ONLY A WORKSPACE WITH NO RECORD LEFT HAS NO NAME: its id is all there
+		// is to say.
+		name = string(w.Workspace)
+	}
+	return "waiting until this daemon serves workspace " + name + ", which it closes and another daemon still serves"
 }
 
 // stepWords says a merge's step as the summary names it.
