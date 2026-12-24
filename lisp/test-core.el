@@ -7886,6 +7886,8 @@ route it."
 Nothing else ages one minted before a rename (144 stood on 2026-12-24)."
   (let ((re (zettel-workspace--emacs-log-file-re)))
     (dolist (mine '("zettel-0123456789abcdef-emacs-Ab12Cd.log"
+                    "zettel-01234567-emacs-Ab12Cd.log"
+                    "zettel-01234567-emacs-Ab12Cd.warn.log"
                     "former-name-0123456789abcdef-emacs-Ab12Cd.log"
                     "former-name-0123456789abcdef-emacs-Ab12Cd.warn.log"
                     "former-name-0123456789abcdef-emacs-Ab12Cd.log.3"))

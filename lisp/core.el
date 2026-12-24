@@ -2348,12 +2348,14 @@ directory (`zettel-emacs-*'), a durable workspace target
 under whatever name `zettel-workspace-log-file-name' gives it.  The product's
 own name is not looked at in a target, only its shape: the targets minted
 under a name it had before are Emacs's to age as well, and nothing else would.
-A target\='s
-warnings file (`zettel-workspace--log-warnings-path') matches its target's
-shape.  The daemon's targets share the durable directory and NEVER match:
-the daemon ages its own."
+<id> is the workspace's 16 digits, or its directory's shorter hash in a target
+minted before the workspace had an id.  A target\='s warnings file
+\(`zettel-workspace--log-warnings-path') matches its target's shape.  The
+daemon's targets share the durable directory and NEVER match: the daemon ages
+its own."
   (concat "\\`\\(" (regexp-quote zettel-workspace--emacs-log-target-prefix) ".*\\.log"
           "\\|[a-z]+\\(?:-[a-z]+\\)*-[0-9a-f]\\{16\\}-emacs-[^-.]+\\(?:\\.warn\\)?\\.log"
+          "\\|zettel-[0-9a-f]+-emacs-[^-.]+\\(?:\\.warn\\)?\\.log"
           "\\|" (regexp-quote (file-name-nondirectory
                                (expand-file-name zettel-workspace-log-file-name)))
           "\\|" (regexp-quote (file-name-nondirectory
