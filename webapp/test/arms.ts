@@ -7,4 +7,17 @@
  * the contract can send. Enumerating from the schema is what makes an arm added
  * to the proto fail the existing tests instead of quietly going undrawn.
  */
-export { oneofArms } from "../src/rpc/oneof.js";
+import type { DescMessage } from "@bufbuild/protobuf";
+import { oneofArms } from "../src/rpc/oneof.js";
+import { CROSS_CUTTING_REFUSAL_ARMS } from "../src/rpc/refusal.js";
+
+export { oneofArms };
+
+/**
+ * The refusal arms of SCHEMA (an `<Rpc>Error`) that are the rpc's OWN: every
+ * arm of its cause but the cross-cutting four, which `rpc/refusal.ts` words
+ * for every call site.
+ */
+export function ownRefusalArms(schema: DescMessage): readonly string[] {
+  return oneofArms(schema, "cause").filter((arm) => !CROSS_CUTTING_REFUSAL_ARMS.includes(arm));
+}

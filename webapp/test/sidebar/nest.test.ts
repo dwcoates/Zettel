@@ -15,8 +15,7 @@ import {
 import type { ArrangeChange } from "../../src/sidebar/arrange.js";
 import { createArrangeHold } from "../../src/sidebar/arrange.js";
 import { spyLog } from "../log-spy.js";
-import { refusalSentence } from "../../src/rpc/refusal.js";
-import { oneofArms } from "../arms.js";
+import { ownRefusalArms } from "../arms.js";
 import { appContext, roster, sidebarContext } from "./harness.js";
 
 const CHILD = create(WorkspaceRefSchema, { id: "ws-child", dir: "/w/child" });
@@ -56,9 +55,7 @@ describe("the nesting request", () => {
 });
 
 describe("a refused nesting's words", () => {
-  const own = oneofArms(SetWorkspaceParentErrorSchema, "cause").filter(
-    (arm) => refusalSentence("SetWorkspaceParent", { case: arm, value: { registryDir: "/d", address: "a" } }) === undefined,
-  );
+  const own = ownRefusalArms(SetWorkspaceParentErrorSchema);
 
   it.each(own)("words the %s arm", (arm) => {
     const value =
