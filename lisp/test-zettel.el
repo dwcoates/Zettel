@@ -96,6 +96,7 @@
   (load (expand-file-name "test-log-site.el" dir) nil t)
   (load (expand-file-name "test-stale-sink.el" dir) nil t)
   (load (expand-file-name "test-heap-census.el" dir) nil t)
+  (load (expand-file-name "test-collect.el" dir) nil t)
   (load (expand-file-name "test-stall.el" dir) nil t)
   (load (expand-file-name "test-stall-culprit.el" dir) nil t)
   (load (expand-file-name "test-open-tabs.el" dir) nil t)

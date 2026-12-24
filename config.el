@@ -24,6 +24,7 @@
 (zettel-workspace--load-module "core")
 (zettel-workspace--load-module "keys")
 (zettel-workspace--load-module "stall-culprit")
+(zettel-workspace--load-module "collect")
 (zettel-workspace--load-module "wire-common")
 (zettel-workspace--load-module "wire-host")
 (zettel-workspace--load-module "wire-roster")

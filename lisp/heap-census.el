@@ -32,7 +32,7 @@
 ;; `zettel-workspace-heap-census-interval-seconds'.  The census forces a full
 ;; collection, which costs what any collection costs (about 68ms at 145MB);
 ;; on an idle timer no command waits on it, and once per half hour it adds
-;; one collection to the editor's roughly nine a minute.  An editor never
+;; one collection to the editor's own (collect.el).  An editor never
 ;; idle long enough takes no census.
 
 ;;; Code:
