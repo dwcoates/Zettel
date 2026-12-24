@@ -569,7 +569,7 @@ func (s *sidecar) listRecordDirs() {
 		// all the same: the kernel's own refusal is stated and asked about again
 		// every second (watches.go).
 		links := filepath.Join(dir, linksDir)
-		if info, err := os.Stat(links); os.IsNotExist(err) || err == nil && !info.IsDir() {
+		if disk.NoDir(os.Stat(links)) {
 			continue
 		}
 		dirs = append(dirs, links)
