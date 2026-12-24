@@ -50,13 +50,13 @@ func (p Pool) Open(i int) (*os.File, error) {
 // seat at once; when every seat is held it says so through waiting, then
 // waits for the first seat its holder lets go, or until cut closes.
 //
-// THE WAIT IS THE KERNEL'S. One goroutine per seat blocks in flock on it; the
-// first to hold one wins, and every other, whenever it gets its seat, lets it
-// go again at once, so a waiter never holds more than the one seat it won.
+// THE WAIT IS THE KERNEL'S. One goroutine per seat blocks in flock on it, for
+// every Take of the process that waits (waits); the seat it gets goes to the
+// Take that has waited longest, or back at once when none waits, so a waiter
+// never holds more than the one seat it won.
 //
-// A CUT RUN STOPS WAITING. When cut closes first, Take answers ErrCut, and
-// every seat a goroutine still blocked in flock wins afterwards goes back at
-// once, so a run whose caller is gone neither waits on nor takes a seat
+// A CUT RUN STOPS WAITING. When cut closes first, Take answers ErrCut and leaves
+// the wait, so a run whose caller is gone neither waits on nor takes a seat
 // (2026-11-09: five runs whose callers had died kept waiting for the host's
 // one RAM disk seat, behind a merge gate that held it for 40 minutes). A nil
 // cut never closes.
@@ -80,49 +80,31 @@ func (p Pool) Take(cut <-chan struct{}, waiting func(held int)) (*os.File, int, 
 		}
 	}
 	waiting(p.N)
-	first := make(chan won, 1)
-	// decided is set once a seat won or the wait was abandoned; after it,
-	// every seat a goroutine gets goes straight back.
-	var mu sync.Mutex
-	decided := false
-	for i := range p.N {
-		go func() {
-			f, err := p.Open(i)
-			if err == nil {
-				err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
-				if err != nil {
-					err = errors.Join(fmt.Errorf("lock the %s seat %s: %w", p.What, p.Path(i), err), f.Close())
-				}
-			}
-			mu.Lock()
-			defer mu.Unlock()
-			if decided {
-				if err == nil {
-					// Another seat won, or the run was cut: this one goes
-					// back at once. Closing the file drops the lock, so a
-					// failed close holds nothing.
-					_ = f.Close()
-				}
-				return
-			}
-			decided = true
-			first <- won{f: f, i: i, err: err}
-		}()
-	}
+	taker := processWaits.join(p)
 	select {
-	case w := <-first:
+	case w := <-taker:
 		if w.err != nil {
 			return nil, 0, w.err
 		}
 		return w.f, w.i, nil
 	case <-cut:
-		mu.Lock()
-		decided = true
-		mu.Unlock()
-		// Whatever was won or failed just before the cut is already in first.
-		_, err := p.afterCut(first)
+		processWaits.leave(p, taker)
+		// Whatever was won or failed just before the cut is already in taker.
+		_, err := p.afterCut(taker)
 		return nil, 0, err
 	}
+}
+
+// awaitSeat holds seat i, waiting on the kernel's lock for its holder to let go.
+func (p Pool) awaitSeat(i int) (*os.File, error) {
+	f, err := p.Open(i)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		return nil, errors.Join(fmt.Errorf("lock the %s seat %s: %w", p.What, p.Path(i), err), f.Close())
+	}
+	return f, nil
 }
 
 // ErrCut is a seat wait that ended because its run was cut.
