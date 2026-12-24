@@ -819,13 +819,17 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 	}()
 	// AN ADOPTION THAT ENDS, BY ANY PATH, HOLDS NO LOWER RANK BACK.
 	defer c.order.end(ws)
-	outgoing, err := c.outgoingDaemon(ws)
-	if err != nil {
-		c.log.Error(opAdopt, "could not resolve the incumbent serving owner", dlog.WithCause(fields, err))
+	if _, err := c.nameOutgoing(ws, fields); err != nil {
 		return err
 	}
-	fields["outgoing_daemon"] = string(outgoing)
-	if err := c.awaitServingRelease(ctx, ws, outgoing, fields); err != nil {
+	if err := c.awaitServingRelease(ctx, ws, fields); err != nil {
+		return err
+	}
+	// THE DAEMON THAT RELEASED IT IS READ AGAIN: another older daemon may have
+	// claimed the workspace, or announced its move here, while this waited
+	// (takeFromLocked), and the carry read below is that daemon's.
+	outgoing, err := c.nameOutgoing(ws, fields)
+	if err != nil {
 		return err
 	}
 	// THE RELEASED ADOPTION WAITS ITS TURN (adoptorder.go): no adoption of a
@@ -1309,12 +1313,31 @@ func (c *controller) outgoingDaemon(ws ids.WorkspaceID) (ids.InstanceID, error) 
 	return e.outgoing, nil
 }
 
+// nameOutgoing answers the daemon WS's adoption takes it from (outgoingDaemon)
+// and names it in FIELDS. A workspace that names none is recorded.
+func (c *controller) nameOutgoing(ws ids.WorkspaceID, fields dlog.Context) (ids.InstanceID, error) {
+	outgoing, err := c.outgoingDaemon(ws)
+	if err != nil {
+		c.log.Error(opAdopt, "could not resolve the incumbent serving owner", dlog.WithCause(fields, err))
+		return "", err
+	}
+	fields["outgoing_daemon"] = string(outgoing)
+	return outgoing, nil
+}
+
 // awaitServingRelease holds adoption behind the incumbent's durable freeness
 // edge. The successor may be asked to adopt as soon as the shutdown
 // announcement arrives, while the incumbent is still waiting for the turn to
 // finish. Claiming before the serving row clears lets the successor race the
 // incumbent's release and can strand every transfer notice behind that error.
-func (c *controller) awaitServingRelease(ctx context.Context, ws ids.WorkspaceID, outgoing ids.InstanceID, fields dlog.Context) error {
+//
+// WHICHEVER OTHER DAEMON THE ROW NAMES IS THE ONE THAT RELEASES IT. With three
+// daemons running, the middle one can claim a workspace the oldest or the
+// outgoing one released, and it then serves it until its own release. Read as
+// a failure, that owner was met again by a retry every two seconds for as long
+// as it served (2026-12-24T03:47, two workspaces), so the rendezvous follows
+// the row's owner and waits for it instead.
+func (c *controller) awaitServingRelease(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) error {
 	// ONE WATCH ANSWERS EVERY WAITING ADOPTION (servingWatch), which takes
 	// its change watch before its first read, so a release in between is
 	// reported.
@@ -1349,10 +1372,9 @@ func (c *controller) awaitServingRelease(ctx context.Context, ws ids.WorkspaceID
 				dlog.Merge(fields, dlog.Context{"serving_daemon": string(*owner)}))
 			return nil
 		}
-		if *owner != outgoing {
-			err := fmt.Errorf("rollout: adopt %q: workspace is served by unexpected daemon %q, want incumbent %q", ws, *owner, outgoing)
-			c.log.Error(opAdopt, "an unexpected daemon owns the workspace at the adoption boundary", dlog.WithCause(dlog.Merge(fields, dlog.Context{"serving_daemon": string(*owner)}), err))
-			return err
+		if c.takeFrom(ws, *owner) {
+			c.log.Info(opAdopt, "another daemon serves the workspace now; its adoption waits for that daemon's release",
+				dlog.Merge(fields, dlog.Context{"serving_daemon": string(*owner)}))
 		}
 		if !waiting {
 			c.log.Info(opAdopt, "waiting for the incumbent to release serving ownership at freeness",
@@ -1522,9 +1544,7 @@ func (c *controller) becomeIncumbent(fields dlog.Context) {
 	// queue stood still until someone paused and resumed it again (2026-10-25,
 	// unexpected-page-waits-land). Offered to this daemon's pump, each queue is
 	// judged from its durable rows, whichever daemon wrote them.
-	if err := c.deps.Merges.ReviewQueues(c.lifetime(context.Background()), c.adoptionHandsMerges); err != nil {
-		c.log.Error(opAdopt, "the merge queues could not be read again at the takeover; a queue change the outgoing daemon made waits for its queue's next change", dlog.WithCause(fields, err))
-	}
+	c.reviewQueues(logsite.Msg("the merge queues could not be read again at the takeover; a queue change the outgoing daemon made waits for its queue's next change"), fields)
 	// THE WORKSPACES THE TAKEOVER MADE OWNED ARE TOLD TO THE MERGE QUEUE,
 	// after they are owned: joining mode ended above, and with no elder the
 	// stragglers were marked owned (lastDaemonsDuties), neither through an
@@ -1548,6 +1568,15 @@ func (c *controller) becomeIncumbent(fields dlog.Context) {
 	c.settleTakeover(fields)
 	if len(elders) > 0 {
 		inflight.Standing(func() { c.afterElders(elders, promoted, fields) })
+	}
+}
+
+// reviewQueues offers every merge queue to this daemon's pump, leaving the
+// merges still coming here (adoptionHandsMerges). A review that fails is
+// recorded as FAILED.
+func (c *controller) reviewQueues(failed logsite.Message, fields dlog.Context) {
+	if err := c.deps.Merges.ReviewQueues(c.lifetime(context.Background()), c.adoptionHandsMerges); err != nil {
+		c.log.Log(dlog.LevelError, opAdopt, failed, dlog.WithCause(fields, err))
 	}
 }
 
@@ -1838,9 +1867,13 @@ func (c *controller) hasHandedMerges(ws ids.WorkspaceID) bool {
 }
 
 // adoptionHandsMerges reports whether WS's merges are still coming to this
-// daemon through an adoption of the handover being joined: WS is one the
-// intent manifest named (joining), and no adoption of it has handed its
-// merges yet (AdoptWorkspace). The takeover's queue review leaves such a
+// daemon: WS is one the intent manifest named (joining) and no adoption of it
+// has handed its merges yet (AdoptWorkspace), or an older daemon still serves
+// it (elderServed), whose merges are that daemon's until it moves WS here or
+// lets it go, when the queues are reviewed again (awaitElderRelease). Taken up
+// while the older daemon served them, four merges had their workspaces'
+// sessions started here, which was refused, and their prompts were held
+// (2026-12-24T03:47). The takeover's queue review leaves such a
 // merge alone: taken up there, it was resumed before the workspace's
 // session had arrived, its wait on the repairing turn found no session,
 // and the merge returned to line while its repairing turn still ran
@@ -1848,7 +1881,8 @@ func (c *controller) hasHandedMerges(ws ids.WorkspaceID) bool {
 func (c *controller) adoptionHandsMerges(ws ids.WorkspaceID) bool {
 	c.mu.Lock()
 	defer c.unlock()
-	return c.joining[ws] && !c.mergesHanded[ws]
+	_, elder := c.elderServed[ws]
+	return (elder || c.joining[ws]) && !c.mergesHanded[ws]
 }
 
 // adoptStragglers takes every workspace that was being handed over but never

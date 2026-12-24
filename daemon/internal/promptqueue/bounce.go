@@ -1342,9 +1342,19 @@ func (p *pendingBounce) registerStage(s *bounceStage) {
 // this daemon took the workspace back, the drain would otherwise stand for the
 // rest of this process's life -- nothing dispatched, every prompt queued
 // behind a bounce that finished long ago.
+//
+// A MOVE STILL FINISHING IS WAITED OUT. The new owner can refuse the workspace
+// before the move's own run has been finished here (finishStage). Read then,
+// no drain was kept yet, so nothing was ended; the move then finished and kept
+// the workspace drained for an owner that had refused it, and the next
+// transfer, which had joined that move, never ran (2026-12-24T02:48, four
+// workspaces refused every prompt until their daemon ended).
 func (q *queue) EndKeptDrain(ws ids.WorkspaceID) {
 	log := q.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
-	d := q.lockDelivery(ws)
+	d := q.lockDeliveryPastMove(ws, log)
+	if d == nil {
+		return
+	}
 	defer d.unlock()
 	state := d.state
 	q.mu.Lock()
@@ -1362,6 +1372,34 @@ func (q *queue) EndKeptDrain(ws ids.WorkspaceID) {
 		"reason": pending.reason(), "state": "draining", "before": true, "after": false,
 	})
 	q.resumeDispatchLocked(context.Background(), d, log)
+}
+
+// lockDeliveryPastMove answers the workspace's delivery lock, held, once no
+// move of it is still running, or nil when the daemon ends first. The lock is
+// released while it waits, so the move can finish.
+func (q *queue) lockDeliveryPastMove(ws ids.WorkspaceID, log dlog.Logger) *delivery {
+	for {
+		d := q.lockDelivery(ws)
+		q.mu.Lock()
+		pending := d.state.bounce
+		if pending == nil || !pending.draining || pending.kept || pending.move == nil || !pending.move.started {
+			q.mu.Unlock()
+			return d
+		}
+		ended := pending.drainEnded
+		q.mu.Unlock()
+		d.unlock()
+		log.Info(opBounce, "the move being taken back is still finishing; its drain is ended once it has", nil)
+		if q.onDrainWait != nil {
+			q.onDrainWait()
+		}
+		select {
+		case <-ended:
+		case <-q.life.Done():
+			log.Info(opBounce, "the daemon ended while a move being taken back was still finishing", nil)
+			return nil
+		}
+	}
 }
 
 // resumeDispatchLocked delivers what the drain held, in order, exactly as a

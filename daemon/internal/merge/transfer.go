@@ -570,11 +570,14 @@ func (o *orchestrator) isTakenAwayLocked(ws ids.WorkspaceID) bool {
 // ReviewQueues offers every repository with a merge queue to this daemon's
 // pump, which judges each from its durable rows: its pause flag, the merges a
 // restart or a transfer suspended, and its line. The takeover asks it once
-// the outgoing daemon is gone (rollout.MergeMover). HANDEDLATER names the
-// workspaces whose merges an adoption of the handover still brings here
-// (AdoptWorkspace); the review leaves their entries to it.
+// the outgoing daemon is gone (rollout.MergeMover), and again as each older
+// daemon lets a workspace go. HANDEDLATER names the workspaces whose merges
+// are still another daemon's or an adoption's to bring here (AdoptWorkspace);
+// the review leaves their entries alone.
 func (o *orchestrator) ReviewQueues(ctx context.Context, handedLater func(ids.WorkspaceID) bool) error {
 	const op = "daemon.merge.review"
+	o.reviews.Lock()
+	defer o.reviews.Unlock()
 	queues, err := o.deps.DB.AllMergeQueues(ctx)
 	if err != nil {
 		o.deps.Log.Global().Error(op, "could not read the merge queues to review them", dlog.Context{"error": err.Error()})
@@ -602,7 +605,7 @@ func (o *orchestrator) ReviewQueues(ctx context.Context, handedLater func(ids.Wo
 				continue
 			}
 			if handedLater(entry.Workspace) {
-				o.deps.Log.Global().Info(op, "leaves a merge to the adoption still handing its workspace to this daemon", dlog.Context{
+				o.deps.Log.Global().Info(op, "leaves a merge whose workspace is still to come to this daemon", dlog.Context{
 					"workspace": string(entry.Workspace), "repo": repo, "state": entry.State.String()})
 				continue
 			}

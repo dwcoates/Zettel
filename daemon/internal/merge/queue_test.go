@@ -2109,12 +2109,44 @@ func TestReviewQueuesLeavesAMergeToTheAdoptionHandingItsWorkspace(t *testing.T) 
 		switch r.Message {
 		case "takes up a merge no handover gave this daemon":
 			t.Fatalf("the merge was taken up: %+v", r)
-		case "leaves a merge to the adoption still handing its workspace to this daemon":
+		case "leaves a merge whose workspace is still to come to this daemon":
 			left = r.Level == "info" && r.Operation == "daemon.merge.review"
 		}
 	}
 	if !left {
 		t.Fatalf("the merge left to its adoption was not recorded at INFO: %+v", h.logs.Records())
+	}
+}
+
+// TestReviewsAtOnceTakeUpAMergeOnce: every workspace an older daemon lets go
+// has the queues reviewed, and its end lets several go together.
+func TestReviewsAtOnceTakeUpAMergeOnce(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	enqueue(t, h)
+	interruptMerge(t, h)
+	h.o.forgetMoved(theWorkspace)
+	reviewed := make(chan error, 2)
+
+	// Act
+	for range cap(reviewed) {
+		go func() { reviewed <- h.o.ReviewQueues(context.Background(), nothingHanded) }()
+	}
+
+	// Assert
+	for range cap(reviewed) {
+		if err := <-reviewed; err != nil {
+			t.Fatalf("ReviewQueues: %v", err)
+		}
+	}
+	taken := 0
+	for _, r := range h.logs.Records() {
+		if r.Message == "takes up a merge no handover gave this daemon" {
+			taken++
+		}
+	}
+	if taken != 1 {
+		t.Fatalf("the merge was taken up %d times, want once", taken)
 	}
 }
 

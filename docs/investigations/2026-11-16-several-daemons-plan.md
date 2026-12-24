@@ -65,6 +65,10 @@ daemons running. What holds then (2026-12-24, `rollout/elders.go`):
 - The newest reads, at its takeover, which workspaces older daemons serve. Its
   predecessor's manifest names only the predecessor's own. A call for one is
   forwarded to the daemon serving it until that daemon lets it go or ends.
+- The merges of a workspace an older daemon serves stay that daemon's. The
+  newest takes them up when the workspace moves to it or is let go.
+- An adoption waits for whichever daemon the serving row names, even when a
+  third daemon claimed the workspace after the manifest named another.
 - `AcceptHandedWorkspace` is answered by the daemon it is sent to and never
   forwarded: the workspace's serving row still names the announcer.
 

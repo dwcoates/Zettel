@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
@@ -266,11 +267,46 @@ func forwardUnary[Req, Resp any](ctx context.Context, s *server, rpc, target str
 // A RELAYED STREAM ENDS WITH THIS DAEMON'S SERVING LIFE (Close), as every
 // standing stream it serves does: the client re-opens it on the shared
 // address, which the daemon that accepts next answers. Kept open, it held
-// this daemon's exit until the client gave up.
+// this daemon's exit until the client gave up. It ends as they do, on the
+// planned ending where its response has one (plannedEnding): ended by its
+// cancelled context instead, it reached Emacs as a stream lost to an error
+// (tests-output-on-demand, 2026-12-24T03:47).
 func forwardStream[Req, Resp any](ctx context.Context, s *server, rpc, target string, req *connect.Request[Req], stream *connect.ServerStream[Resp]) error {
-	ctx, release := ctxend.WithLife(ctx, s.life)
+	relayCtx, release := ctxend.WithLife(ctx, s.life)
 	defer release()
-	return pipeStream[Req, Resp](ctx, s, rpc, target, req.Spec().Procedure, forwardRequest(req), stream, func() { s.acceptStream(ctx, rpc) })
+	relay := func() error {
+		err := pipeStream[Req, Resp](relayCtx, s, rpc, target, req.Spec().Procedure, forwardRequest(req), stream, func() { s.acceptStream(relayCtx, rpc) })
+		if s.life.Err() != nil && ctx.Err() == nil && connect.CodeOf(err) == connect.CodeCanceled {
+			return nil
+		}
+		return err
+	}
+	if ending, has := plannedEnding[Resp](); has {
+		return serveThenEnd(s, rpc, stream, ending, relay)
+	}
+	return relay()
+}
+
+// plannedEnding answers the frame of a standing stream's response that says
+// its daemon ended it as planned, and whether RESP has one: the arm holding a
+// DaemonStreamEnding.
+func plannedEnding[Resp any]() (*Resp, bool) {
+	response := new(Resp)
+	message, ok := any(response).(proto.Message)
+	if !ok {
+		panic(fmt.Sprintf("server: a stream's response %T is not a protobuf message", response))
+	}
+	reflected := message.ProtoReflect()
+	fields := reflected.Descriptor().Fields()
+	ending := (&zettelv1.DaemonStreamEnding{}).ProtoReflect()
+	for i := range fields.Len() {
+		field := fields.Get(i)
+		if field.Message() != nil && !field.IsList() && field.Message().FullName() == ending.Descriptor().FullName() {
+			reflected.Set(field, protoreflect.ValueOfMessage(ending))
+			return response, true
+		}
+	}
+	return nil, false
 }
 
 // pipeStream opens the server-streaming rpc at PROCEDURE on the daemon at

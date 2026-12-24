@@ -1789,7 +1789,8 @@ func (c *controller) transferTarget(ctx context.Context, ws wsm.Workspace, plan 
 // 2026-11-16-several-daemons-plan.md, phase 3). It arms the rendezvous for
 // WS as a manifest session would, so the adoption that follows the older
 // daemon's transfer is the one every handover runs. A workspace already
-// armed is left as it is. While this daemon hands over itself it is no
+// armed keeps its rendezvous, which takes it from the announcing daemon from
+// now on: the carry that daemon seals next is the one the adoption reads. While this daemon hands over itself it is no
 // longer the newest, and the workspace goes to the daemon that is.
 func (c *controller) AcceptHanded(ctx context.Context, ws ids.WorkspaceID, outgoing ids.InstanceID, expected Participants) error {
 	fields := dlog.Context{"workspace": string(ws), "outgoing_daemon": string(outgoing),
@@ -1810,6 +1811,7 @@ func (c *controller) AcceptHanded(ctx context.Context, ws ids.WorkspaceID, outgo
 		Workspace: ws, Dir: record.Dir, Intent: IntentPreserve,
 		ExpectedHost: expected.Host, ExpectedWeb: expected.Web,
 	}})
+	c.takeFrom(ws, outgoing)
 	c.log.Info(opJoin, "an older daemon announced it is moving a workspace here; its rendezvous is armed",
 		dlog.Merge(fields, dlog.Context{"newly_armed": added == 1}))
 	return nil

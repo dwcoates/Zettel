@@ -251,8 +251,25 @@ func TestARelayedStreamEndsWithTheForwardingDaemonsLife(t *testing.T) {
 	endLife()
 
 	// Assert: the relayed stream ends, so the client re-opens it elsewhere.
-	if stream.Receive() {
-		t.Fatal("the relayed stream sent again after the forwarding daemon's life ended, want it ended")
+	if !stream.Receive() || stream.Msg().GetEnding() == nil {
+		t.Fatalf("the relayed stream ended on %v (%v), want the planned ending", stream.Msg(), stream.Err())
+	}
+	if stream.Receive() || stream.Err() != nil {
+		t.Fatalf("the relayed stream went on after its ending (%v), want it ended cleanly", stream.Err())
+	}
+}
+
+func TestPlannedEndingIsTheResponsesOwnArm(t *testing.T) {
+	// Act
+	host, hostHas := plannedEnding[zettelv1.WatchHostWorkspaceResponse]()
+	feed, feedHas := plannedEnding[zettelv1.WatchFeedResponse]()
+
+	// Assert
+	if !hostHas || host.GetEnding() == nil {
+		t.Fatalf("host ending = %v (%v), want its ending arm set", host, hostHas)
+	}
+	if feedHas || feed != nil {
+		t.Fatalf("feed ending = %v (%v), want none: its response has no such arm", feed, feedHas)
 	}
 }
 

@@ -3,9 +3,12 @@ package rollout
 import (
 	"context"
 	"errors"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
 )
@@ -318,5 +321,176 @@ func TestSealingEndsWithItsCaller(t *testing.T) {
 	// Assert
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("sealAdoptions = %v, want its caller's end", err)
+	}
+}
+
+func TestAnAdoptionWaitsForAThirdDaemonThatClaimedTheWorkspace(t *testing.T) {
+	// Arrange: the manifest names one daemon, and a third claimed the row.
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	if err := h.db.ClaimServing(context.Background(), ws, elderInstance); err != nil {
+		t.Fatalf("ClaimServing: %v", err)
+	}
+	writeHandoverManifest(t, h, ws, Participants{Host: true})
+
+	// Act
+	if err := h.c.Join(context.Background()); err != nil {
+		t.Fatalf("Join: %v", err)
+	}
+	awaitRecord(t, h, opAdopt, "another daemon serves the workspace now; its adoption waits for that daemon's release")
+
+	// Assert: it waits, taking the workspace from the daemon that serves it.
+	if got, err := h.c.outgoingDaemon(ws); err != nil || got != elderInstance {
+		t.Fatalf("outgoing = %q, %v; want the daemon serving it", got, err)
+	}
+	if got := h.c.Standing(ws); got != StandingNotYetAdopted {
+		t.Fatalf("standing = %v, want not_yet_adopted while the third daemon serves it", got)
+	}
+
+	// Act
+	releaseServing(t, h, ws)
+
+	// Assert
+	awaitStanding(t, h, ws, StandingOwned)
+	for _, r := range records(h.log, opJoin) {
+		if r.Message == "a workspace could not be adopted; retrying" {
+			t.Fatalf("the adoption failed and retried: %+v", r)
+		}
+	}
+}
+
+func TestTakeFromMovesOnlyAnUnfinishedAdoption(t *testing.T) {
+	tests := []struct {
+		name string
+		e    *entry
+		want bool
+	}{
+		{name: "an adoption from another daemon", e: &entry{outgoing: previousInstance}, want: true},
+		{name: "one already from that daemon", e: &entry{outgoing: elderInstance}},
+		{name: "an adopted workspace", e: &entry{outgoing: previousInstance, adopted: true}},
+		{name: "this daemon's own announcement", e: &entry{servedHere: true}},
+		{name: "a workspace not armed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			if tt.e != nil {
+				tt.e.run = newAdoptionRun()
+				h.c.rendezvous["ws-1"] = tt.e
+			}
+
+			// Act
+			got := h.c.takeFrom("ws-1", elderInstance)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("takeFrom = %v, want %v", got, tt.want)
+			}
+			if tt.want && tt.e.outgoing != elderInstance {
+				t.Fatalf("outgoing = %q, want %q", tt.e.outgoing, elderInstance)
+			}
+		})
+	}
+}
+
+func TestAnAnnouncedMoveTakesAnArmedWorkspaceFromItsAnnouncer(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	h.c.rendezvous[ws] = &entry{outgoing: previousInstance, run: newAdoptionRun()}
+
+	// Act
+	err := h.c.AcceptHanded(context.Background(), ws, elderInstance, Participants{})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("AcceptHanded = %v", err)
+	}
+	if got, err := h.c.outgoingDaemon(ws); err != nil || got != elderInstance {
+		t.Fatalf("outgoing = %q, %v; want the announcing daemon", got, err)
+	}
+}
+
+func TestAnElderServedWorkspacesMergesWaitForTheElder(t *testing.T) {
+	tests := []struct {
+		name      string
+		reviewErr error
+	}{
+		{name: "the queues are reviewed again once it is let go"},
+		{name: "a review that fails is recorded", reviewErr: errFake},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			end := make(chan struct{})
+			h := newHarness(t, withElder(end))
+			t.Cleanup(func() { close(end) })
+			ws := tookOverBesideAnElder(t, h)
+			handed, reviewed := h.merges.handedLater()
+			if !reviewed || !handed(ws) {
+				t.Fatalf("reviewed %v; want the takeover's review to leave the elder's merges", reviewed)
+			}
+			h.merges.mu.Lock()
+			h.merges.reviewErr = tt.reviewErr
+			h.merges.calls = nil
+			h.merges.mu.Unlock()
+			widened := make(chan struct{})
+			// Told again at the elder's end, which the cleanup makes.
+			h.merges.widened = sync.OnceFunc(func() { close(widened) })
+
+			// Act
+			releaseServing(t, h, ws)
+			select {
+			case <-widened:
+			case <-time.After(10 * time.Second):
+				t.Fatal("the merge queue was never told the workspace is served here")
+			}
+
+			// Assert
+			h.merges.mu.Lock()
+			calls := slices.Clone(h.merges.calls)
+			h.merges.mu.Unlock()
+			if !slices.Contains(calls, "review") || handed(ws) {
+				t.Fatalf("calls = %v, still handed later %v; want the merges taken up here", calls, handed(ws))
+			}
+			failed := loggedError(h.log, opAdopt, "the merge queues could not be read again once an older daemon let a workspace go; its merges wait for the next boot or handover")
+			if failed != (tt.reviewErr != nil) {
+				t.Fatalf("recorded the failed review: %v, want %v", failed, tt.reviewErr != nil)
+			}
+		})
+	}
+}
+
+func TestNameOutgoingRecordsAWorkspaceThatNamesNoDaemon(t *testing.T) {
+	tests := []struct {
+		name    string
+		e       *entry
+		wantErr bool
+	}{
+		{name: "an armed workspace", e: &entry{outgoing: elderInstance, run: newAdoptionRun()}},
+		{name: "an entry with no outgoing daemon", e: &entry{run: newAdoptionRun()}, wantErr: true},
+		{name: "a workspace not armed", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			if tt.e != nil {
+				h.c.rendezvous["ws-1"] = tt.e
+			}
+			fields := dlog.Context{"workspace": "ws-1"}
+
+			// Act
+			got, err := h.c.nameOutgoing("ws-1", fields)
+
+			// Assert
+			if (err != nil) != tt.wantErr || loggedError(h.log, opAdopt, "could not resolve the incumbent serving owner") != tt.wantErr {
+				t.Fatalf("nameOutgoing = %q, %v; want an error %v, recorded", got, err, tt.wantErr)
+			}
+			if !tt.wantErr && (got != elderInstance || fields["outgoing_daemon"] != string(elderInstance)) {
+				t.Fatalf("nameOutgoing = %q with fields %v, want the entry's daemon named", got, fields)
+			}
+		})
 	}
 }

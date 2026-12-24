@@ -10,6 +10,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // SEVERAL DAEMONS RUN AT ONCE when a deploy lands while an older daemon still
@@ -34,6 +35,24 @@ import (
 // two seconds until it exited (2026-12-24T03:30).
 func (e *entry) claimable() bool {
 	return !e.servedHere && !e.adopted && !e.adoptionClaimed
+}
+
+// takeFrom makes OWNER the daemon WS's unfinished adoption takes it from,
+// answering whether that changed.
+func (c *controller) takeFrom(ws ids.WorkspaceID, owner ids.InstanceID) bool {
+	c.mu.Lock()
+	defer c.unlock()
+	return c.takeFromLocked(ws, owner)
+}
+
+// takeFromLocked is takeFrom under the held lock.
+func (c *controller) takeFromLocked(ws ids.WorkspaceID, owner ids.InstanceID) bool {
+	e, armed := c.rendezvous[ws]
+	if !armed || e.adopted || e.servedHere || e.outgoing == owner {
+		return false
+	}
+	e.outgoing = owner
+	return true
 }
 
 // admitAdoption admits one adoption of WS to claim it, counting it until the
@@ -223,6 +242,9 @@ func (c *controller) awaitElderRelease(ws ids.WorkspaceID, elder ids.InstanceID,
 	c.log.Info(opAdopt, "the older daemon no longer serves the workspace", dlog.Merge(fields, dlog.Context{"handed_here": handed}))
 	c.mirrorOwnershipChanged()
 	if !handed {
+		// ITS MERGES ARE THIS DAEMON'S FROM HERE: no adoption brings them, and
+		// the takeover's review left them to the older daemon.
+		c.reviewQueues(logsite.Msg("the merge queues could not be read again once an older daemon let a workspace go; its merges wait for the next boot or handover"), fields)
 		c.deps.Merges.ServingWidened(lifetime)
 	}
 }
