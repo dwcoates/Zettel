@@ -175,6 +175,12 @@ var (
 		by:        "the daemon's exit",
 		resumes:   "the next boot resumes it at the step it recorded",
 		gateRerun: "its run goes on on the test service, and the next boot's merge watches it again", keepsGateRun: true}
+	// suspendReturned is a workspace that came back to this daemon while its
+	// merges could not be taken back (adoptMerges). It took no run, so it
+	// says nothing of one: it stands so that a restart or a hold, which take
+	// nothing of a workspace another daemon has, takes these back.
+	suspendReturned = suspension{op: "daemon.merge.adopt", by: "its return from a transfer",
+		resumes: "it resumes at the step it recorded once a restart, a hold or another adoption takes the workspace's merges back"}
 )
 
 // suspendLocked marks R suspending for WHY. It is the ONE way a run starts
@@ -447,8 +453,9 @@ type ownEnd struct {
 
 // awaitOwnEnd waits, within BOUND, for a run a suspension leaves to end by
 // itself -- one in its terminal, or abandoned, or a merge queue lead's finish
-// (awaitFinishLetGo) -- and forgets what this daemon remembers of its merges once it has. A run
-// still going at the bound refuses the suspension, recorded at ERROR.
+// (awaitFinishLetGo) -- and forgets what this daemon remembers of its merges
+// once it has. A run still going at the bound refuses the suspension, recorded
+// at ERROR.
 func (o *orchestrator) awaitOwnEnd(log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, bound time.Duration, says ownEnd) error {
 	select {
 	case <-done:
@@ -499,7 +506,28 @@ func (o *orchestrator) adoptMerges(ctx context.Context, ws ids.WorkspaceID) erro
 	// THE LEAD'S FINISH COMES BACK WITH THE WORKSPACE, whether or not its
 	// merges can be read: this daemon alone serves it from here.
 	o.finishCameBack(ws)
-	return o.adoptWorkspace(ctx, ws)
+	err := o.adoptWorkspace(ctx, ws)
+	if err != nil {
+		o.keepReturned(ws)
+	}
+	return err
+}
+
+// keepReturned makes a transfer's mark on WS, whose merges came back and could
+// not be read, one this daemon takes back itself (suspendReturned). Left as
+// the transfer's, it would refuse every later restart of WS here.
+func (o *orchestrator) keepReturned(ws ids.WorkspaceID) {
+	o.mu.Lock()
+	prior, away := o.takenAway[ws]
+	returned := away && !prior.takenBack()
+	if returned {
+		o.takenAway[ws] = suspendReturned
+	}
+	o.mu.Unlock()
+	if returned {
+		o.deps.Log.Global().Info(suspendReturned.op, "the workspace came back but its merges could not be taken; its next restart, hold or adoption here takes them",
+			dlog.Context{"workspace": string(ws)})
+	}
 }
 
 // adoptWorkspace is AdoptWorkspace under WS's move lock, which the caller
