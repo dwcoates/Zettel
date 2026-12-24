@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
 
+	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/briefprompt/briefprompttest"
 	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
@@ -82,9 +84,21 @@ func (t *fakeTarget) HoldTargetForSync(context.Context, string) (func(), bool, e
 	return func() { t.released++ }, true, nil
 }
 
-type fakeTurns struct{ held []string }
+type fakeTurns struct {
+	held []string
+	// before runs once the hold is asked for and before it is taken; refused,
+	// when set, is the hold's answer in place of taking it.
+	before  func()
+	refused error
+}
 
 func (f *fakeTurns) Exclusively(ctx context.Context, ws ids.WorkspaceID, what string, perform func(context.Context) error) error {
+	if f.before != nil {
+		f.before()
+	}
+	if f.refused != nil {
+		return f.refused
+	}
 	f.held = append(f.held, string(ws)+" "+what)
 	return perform(ctx)
 }
@@ -119,7 +133,18 @@ type rig struct {
 	prompts *fakePrompts
 	log     *dlog.TestLogger
 	running bool
-	opened  []ids.WorkspaceID
+	// elsewhere names the other daemon serving the main workspace, empty
+	// while this one does.
+	elsewhere string
+	opened    []ids.WorkspaceID
+}
+
+// whoServes is Deps.WhoServes: the faked rollout's answer.
+func (r *rig) whoServes(ids.WorkspaceID) (string, bool) {
+	if r.elsewhere != "" {
+		return r.elsewhere, false
+	}
+	return "this-daemon", true
 }
 
 func newRig(t *testing.T) *rig {
@@ -134,7 +159,7 @@ func newRig(t *testing.T) *rig {
 		Briefs: func(name string, v map[string]string) (string, error) {
 			return name + "|" + v["branch"] + "|" + v["upstream_sha"] + "|" + v["cause"], nil
 		},
-		MintKey: func(p string) (string, error) { return p, nil }, Serves: func() bool { return true }, Clock: clocktest.New(t0), Log: r.log})
+		MintKey: func(p string) (string, error) { return p, nil }, Serves: func() bool { return true }, WhoServes: r.whoServes, Clock: clocktest.New(t0), Log: r.log})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,6 +236,108 @@ func TestAClosedMainWorkspaceIsFastForwardedWithoutItsTurnHold(t *testing.T) {
 	// Assert
 	if len(r.git.ffs) != 1 || len(r.turns.held) != 0 {
 		t.Fatalf("fast-forwards %v, turns held %v; want the fast-forward with no turn to hold", r.git.ffs, r.turns.held)
+	}
+}
+
+// putOffMessage is the record of a sync another daemon's serving puts off.
+const putOffMessage = "another daemon serves the main workspace; its checkout is synced by the first sweep after this daemon serves it"
+
+// putOffs answers the daemon each record of a put-off sync names, in order.
+func (r *rig) putOffs() []string {
+	var out []string
+	for _, rec := range r.log.Records() {
+		if rec.Message == putOffMessage {
+			out = append(out, fmt.Sprint(rec.Level, " ", rec.Context["workspace"], " ", rec.Context["serving_daemon"]))
+		}
+	}
+	return out
+}
+
+func TestASyncOfAWorkspaceServedElsewhereIsPutOff(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(r *rig)
+		m       repodivergence.Counted
+		want    string
+	}{
+		{name: "before the hold is asked for", arrange: func(r *rig) { r.elsewhere = "elder" }, m: behind(0, 3), want: "info main-ws elder"},
+		{name: "a finished main workspace", arrange: func(r *rig) { r.elsewhere, r.store.main.Finished = "elder", true }, m: behind(0, 3), want: "info main-ws elder"},
+		{name: "a diverged branch asks for no repair", arrange: func(r *rig) { r.elsewhere = "elder" }, m: behind(1, 3), want: "info main-ws elder"},
+		{name: "it left before the hold was taken", arrange: func(r *rig) { r.turns.before = func() { r.elsewhere = "newer" } }, m: behind(0, 3), want: "info main-ws newer"},
+		{name: "the hold refuses it as moved away", arrange: func(r *rig) {
+			r.turns.before = func() { r.elsewhere = "newer" }
+			r.turns.refused = fmt.Errorf("promptqueue: main-ws: %w", bounce.ErrMovedAway)
+		}, m: behind(0, 3), want: "info main-ws newer"},
+		{name: "the hold refuses it as moving, before the move says where", arrange: func(r *rig) { r.turns.refused = bounce.ErrMovedAway }, m: behind(0, 3), want: "info main-ws " + movingAway},
+		{name: "the repair prompt is refused as moved away", arrange: func(r *rig) { r.prompts.refusals = []error{bounce.ErrMovedAway} }, m: behind(1, 3), want: "info main-ws " + movingAway},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r := newRig(t)
+			tt.arrange(r)
+
+			// Act
+			r.sync(tt.m)
+
+			// Assert
+			if len(r.git.ffs) != 0 || len(r.prompts.got) != 0 || len(r.store.told) != 0 {
+				t.Fatalf("fast-forwards %v, told %q, recorded %v; want none", r.git.ffs, r.prompts.got, r.store.told)
+			}
+			if got := r.putOffs(); len(got) != 1 || got[0] != tt.want {
+				t.Fatalf("put-off records = %q, want one %q", got, tt.want)
+			}
+			if rec, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "error", Operation: opSync}); ok {
+				t.Fatalf("a put-off sync recorded an error: %+v", rec)
+			}
+		})
+	}
+}
+
+func TestAPutOffSyncRunsOnTheFirstSweepAfterItsWorkspaceArrives(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+	r.elsewhere = "elder"
+	r.sync(behind(0, 3))
+	r.elsewhere = ""
+
+	// Act
+	r.sync(behind(0, 3))
+
+	// Assert
+	if len(r.git.ffs) != 1 || len(r.prompts.got) != 0 {
+		t.Fatalf("fast-forwards %v, told %q; want the one fast-forward", r.git.ffs, r.prompts.got)
+	}
+}
+
+func TestAPutOffSyncIsRecordedOncePerChange(t *testing.T) {
+	tests := []struct {
+		name string
+		// sweeps are who serves the main workspace at each sweep, empty for
+		// this daemon.
+		sweeps []string
+		want   []string
+	}{
+		{name: "the same daemon at every sweep", sweeps: []string{"elder", "elder", "elder"}, want: []string{"info main-ws elder"}},
+		{name: "another daemon takes it", sweeps: []string{"elder", "newer", "newer"}, want: []string{"info main-ws elder", "info main-ws newer"}},
+		{name: "it was served here in between", sweeps: []string{"elder", "", "elder"}, want: []string{"info main-ws elder", "info main-ws elder"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r := newRig(t)
+
+			// Act
+			for _, daemon := range tt.sweeps {
+				r.elsewhere = daemon
+				r.sync(behind(0, 3))
+			}
+
+			// Assert
+			if got := r.putOffs(); !slices.Equal(got, tt.want) {
+				t.Fatalf("put-off records = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -358,7 +485,7 @@ func TestNothingIsDoneWithoutTheWorkspaceOrTheServingRole(t *testing.T) {
 		{name: "a daemon that does not serve", arrange: func(t *testing.T, r *rig) {
 			s, err := New(Deps{Store: r.store, Git: r.git, Target: r.target, Turns: r.turns, Running: func(context.Context, ids.WorkspaceID) (bool, error) { return false, nil },
 				Open: func(context.Context, ids.WorkspaceID) error { return nil }, Notices: &briefprompttest.Meter{}, Briefs: func(string, map[string]string) (string, error) { return "", nil },
-				MintKey: func(string) (string, error) { return "", nil }, Serves: func() bool { return false }, Clock: clocktest.New(t0), Log: r.log})
+				MintKey: func(string) (string, error) { return "", nil }, Serves: func() bool { return false }, WhoServes: r.whoServes, Clock: clocktest.New(t0), Log: r.log})
 			if err != nil {
 				t.Fatal(err)
 			}

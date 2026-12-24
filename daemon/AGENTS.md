@@ -2061,6 +2061,26 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   fails after its quiesce is taken back the same way. A handover with any
   reclaimed or failed workspace does not exit.
 
+## A workspace's files are its serving daemon's
+
+Outside a landing, a daemon never changes the files of a workspace it does not
+serve. While several daemons run, an older one keeps serving what is busy on
+it, and a turn running there is one this daemon's fleet cannot see: "no session
+here" is not "no turn". The act is put off until this daemon serves the
+workspace.
+
+- `rollout.Controller.WhoServes` is the one answer: whether this daemon serves
+  the workspace, and the name of the daemon that does. `ServesWorkspace` is its
+  yes or no.
+- It is asked under what keeps the workspace here for the length of the act,
+  never before it: a move away is a bounce, and a bounce waits for the turn
+  sequence `promptqueue.Queue.Exclusively` holds.
+- An act put off is recorded once per serving daemon, never once per try, and
+  is no failure: nobody is told to repair it.
+- The main sync (`internal/mainsync`) puts off the fast-forward, and the repair
+  prompt of a diverged branch, until the first sweep after the main workspace
+  is served here.
+
 ## A dead vendor query is restarted by the daemon
 
 Nothing in the shim restarts a vendor query it lost (a crash, an EOF), and

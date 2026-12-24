@@ -2125,12 +2125,13 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			activity := status.GetStanding().GetOpen().GetActivity()
 			return activity.GetTurnRunning() != nil || activity.GetNeedsInput() != nil, nil
 		},
-		Open:    func(ctx context.Context, ws ids.WorkspaceID) error { return verbs.Open(ctx, ws, silentOpenProgress{}) },
-		Briefs:  merge.BriefsFrom(paths.PromptsDir),
-		MintKey: prompthandler.MintKey,
-		Serves:  rolloutController.ServesIntake,
-		Clock:   clock.System{},
-		Log:     log,
+		Open:      func(ctx context.Context, ws ids.WorkspaceID) error { return verbs.Open(ctx, ws, silentOpenProgress{}) },
+		Briefs:    merge.BriefsFrom(paths.PromptsDir),
+		MintKey:   prompthandler.MintKey,
+		Serves:    rolloutController.ServesIntake,
+		WhoServes: rolloutController.WhoServes,
+		Clock:     clock.System{},
+		Log:       log,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the main sync: %w", err)
