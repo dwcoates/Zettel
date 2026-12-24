@@ -332,8 +332,9 @@ message SessionUpdate {
     SessionTitle title = 29;
     // A COMPACTION'S PHASE, as it happens. The shim states one of these at
     // every edge of a compaction it runs — the cold gate's `compact`
-    // remediation included, which runs INSIDE StartSession and so has no
-    // turn of its own to narrate through. A consumer that draws progress
+    // remediation included, which runs in shim.v1.SummarizeConversation,
+    // before StartSession, and so has no turn of its own to narrate through.
+    // A consumer that draws progress
     // draws this; nothing else states it. Additive, 2026-09-14: before it
     // the cold gate's compaction ran for a minute with nothing anywhere
     // saying so.
@@ -418,6 +419,10 @@ message SessionUpdate {
     // whenever it changes and restated on every WatchSession open. See
     // SessionResponseWait, which carries the level's whole contract.
     SessionResponseWait response_wait = 44;
+    // THE SUMMARIZER THE NEXT START WAITS ON IS UP: its vendor process has
+    // opened and only the model's answer is outstanding. See
+    // SessionSummarizerRunning, which carries the arm's whole contract.
+    SessionSummarizerRunning summarizer_running = 45;
   }
   // Tag 6 (`account_usage`, the account's sampled usage allowance, with its
   // outcomes, unavailability reasons and seat spend) is RETIRED: its sample
@@ -481,6 +486,33 @@ message SessionResponseWaitAwaiting {}
 // The vendor's servers have started answering the turn's current request: its
 // first streamed event (`message_start`) has arrived.
 message SessionResponseWaitAnswered {}
+
+// THE SUMMARIZER OF A shim.v1.SummarizeConversation HAS STARTED, AND WAITS ON
+// THE MODEL.
+//
+// WHY IT IS STATED. A consumer caps how many vendor processes START at once,
+// because starting is what loads the machine. A summarizer starts one, then
+// waits 10 seconds and more for the model to write, using next to no processor.
+// This says where the first ends and the second begins, which the call's own
+// answer cannot: the answer comes only after both.
+//
+// PRODUCER OBLIGATIONS (the shim):
+//   - Stated once per SummarizeConversation, `compact` and `carry` alike, the
+//     moment the first vendor process it starts reports that it has opened
+//     (the vendor's `system/init`), and never before.
+//   - Restated on every WatchSession opened while that summary is still being
+//     written, so a watch that attaches late misses nothing.
+//   - NEVER stated for a summary that needed no process or whose process never
+//     opened, and nothing is stated when a summary ends: the
+//     SummarizeConversation answer is its end.
+//
+// A conversation read in several parts starts one process per part, one after
+// another, and only the first is reported.
+//
+// A CONSUMER THAT HEARS NOTHING ASSUMES THE PROCESS IS STILL STARTING until the
+// SummarizeConversation answers, which is also how it reads a shim that
+// predates this arm.
+message SessionSummarizerRunning {}
 
 // A JOINING PROMPT AN ASK OVERTOOK, TAKEN BACK (owner ruling, 2026-10-23).
 //

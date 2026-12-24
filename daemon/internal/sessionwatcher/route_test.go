@@ -1213,6 +1213,13 @@ func TestRouteSessionUpdateArms(t *testing.T) {
 			want: []string{"footer.OnSessionUpdate"},
 		},
 		{
+			// The start that asked for the summary reads it on its own watch.
+			name: "a summarizer that is up reaches no view",
+			update: &conversationv1.SessionUpdate{Update: &conversationv1.SessionUpdate_SummarizerRunning{
+				SummarizerRunning: &conversationv1.SessionSummarizerRunning{}}},
+			want: nil,
+		},
+		{
 			name: "a compaction's progress is the footer's",
 			update: &conversationv1.SessionUpdate{Update: &conversationv1.SessionUpdate_CompactionProgress{
 				CompactionProgress: &conversationv1.SessionCompactionProgress{}}},
@@ -3337,6 +3344,12 @@ func TestSessionArmNamesTheCompactionAndNetworkResumeArms(t *testing.T) {
 		{name: "the vendor's effort", update: effortChangedUpdate(), want: "effort_changed"},
 		{name: "Zettel's vendor-error retry", update: vendorErrorRetryUpdate(), want: "vendor_error_retry"},
 		{name: "a joining prompt withdrawn", update: joinWithdrawnUpdate("turn-2", "turn-1"), want: "join_withdrawn"},
+		{
+			name: "a summarizer that is up",
+			update: &conversationv1.SessionUpdate{Update: &conversationv1.SessionUpdate_SummarizerRunning{
+				SummarizerRunning: &conversationv1.SessionSummarizerRunning{}}},
+			want: "summarizer_running",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

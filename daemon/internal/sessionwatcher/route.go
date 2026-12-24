@@ -290,6 +290,14 @@ func (w *watcher) routeSessionUpdateArmLocked(update *conversationv1.SessionUpda
 		})
 		w.sinks.Footer.OnSessionUpdate(w.ws, update)
 
+	case *conversationv1.SessionUpdate_SummarizerRunning:
+		// THE SUMMARIZER A START WAITS ON IS UP: the start's own watch reads it
+		// (workspace.Fleet's yieldSlotWhileSummarizing), before any session
+		// exists for a view to draw, so nothing is routed.
+		w.log.Debug("daemon.sessionwatcher.session_update", "a summarizer's start is its session start's alone; routed to no view", dlog.Context{
+			"arm": sessionArm(update),
+		})
+
 	case *conversationv1.SessionUpdate_JoinWithdrawn:
 		// A PROMPT SENT TO JOIN THE RUNNING TURN WAS GIVEN BACK before the
 		// vendor took it in: its own turn ends unrun, and the lifecycle sink
@@ -404,6 +412,8 @@ func sessionArm(update *conversationv1.SessionUpdate) string {
 		return "keepalive_failed"
 	case *conversationv1.SessionUpdate_ResponseWait:
 		return "response_wait"
+	case *conversationv1.SessionUpdate_SummarizerRunning:
+		return "summarizer_running"
 	default:
 		return "unset"
 	}
