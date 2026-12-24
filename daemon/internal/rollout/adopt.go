@@ -394,7 +394,8 @@ func (c *controller) retryAdoption(ctx context.Context, ws ids.WorkspaceID) {
 		case <-c.deps.Clock.After(delay):
 		}
 		if !c.reclaimArmed(ws) {
-			// Adopted in the meantime, or no longer armed.
+			// Adopted in the meantime, no longer armed, or handed over by
+			// this daemon now.
 			return
 		}
 		fields := dlog.Context{"workspace": string(ws), "attempt": attempt}
@@ -419,11 +420,12 @@ func (c *controller) retryAdoption(ctx context.Context, ws ids.WorkspaceID) {
 
 // reclaimArmed takes the adoption claim for ONE workspace, and reports
 // whether this caller now holds it. It answers false for a workspace that has
-// since been adopted, is claimed by somebody else, or is no longer armed.
+// since been adopted, is claimed by somebody else, is no longer armed, or is
+// this daemon's own to hand over (entry.claimable).
 func (c *controller) reclaimArmed(ws ids.WorkspaceID) bool {
 	c.mu.Lock()
 	e, ok := c.rendezvous[ws]
-	if !ok || e.adopted || e.adoptionClaimed {
+	if !ok || !e.claimable() {
 		c.unlock()
 		return false
 	}
@@ -516,7 +518,7 @@ func (c *controller) claimArmed() []ids.WorkspaceID {
 	c.mu.Lock()
 	claimed := make([]ids.WorkspaceID, 0, len(c.rendezvous))
 	for ws, e := range c.rendezvous {
-		if e.adopted || e.adoptionClaimed || e.retrying {
+		if !e.claimable() || e.retrying {
 			continue
 		}
 		e.claim()
@@ -832,6 +834,25 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 		c.log.Error(opAdopt, "the adoption lifetime ended while the adoption waited its turn", dlog.WithCause(fields, err))
 		return fmt.Errorf("rollout: adopt %q: wait for its turn: %w", ws, err)
 	}
+	// FROM HERE TO OWNERSHIP THE ADOPTION IS COUNTED (admitAdoption), and it is
+	// admitted only while this daemon takes workspaces at all: one that hands
+	// over itself lists what it serves once, and a workspace adopted after that
+	// would be in no daemon's transfers. daemon.addr waits for the count too
+	// (awaitClaimedOwned): the serving claim below is what lets the incumbent
+	// exit, and a client that dials the address the exit writes must find the
+	// workspace served, never refused not_yet_adopted.
+	if err := c.admitAdoption(ws, fields); err != nil {
+		return err
+	}
+	claimEnded := false
+	defer func() {
+		if claimEnded {
+			return
+		}
+		c.mu.Lock()
+		c.endClaimedLocked()
+		c.unlock()
+	}()
 	// A REFUSED MID-WORK ADOPTION IS THE INCUMBENT'S TO TAKE BACK, and its
 	// take-back retires the marker. Until then the released row is the one
 	// the incumbent is about to claim, and no attempt here may race it.
@@ -946,22 +967,6 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 			dlog.WithCause(dlog.Merge(fields, dlog.Context{"serving_daemon": string(holder)}), err))
 		return err
 	}
-	// FROM THE CLAIM UNTIL THE WORKSPACE IS OWNED HERE, daemon.addr waits for
-	// this adoption (awaitClaimedOwned): the claim is what lets the incumbent
-	// exit, and a client that dials the address the exit writes must find the
-	// workspace served, never refused not_yet_adopted.
-	c.mu.Lock()
-	c.beginClaimedLocked()
-	c.unlock()
-	claimEnded := false
-	defer func() {
-		if claimEnded {
-			return
-		}
-		c.mu.Lock()
-		c.endClaimedLocked()
-		c.unlock()
-	}()
 	// FROM THE CLAIM ON, THE HANDOVER HOLD IS THIS DAEMON'S TO DRAIN, and it
 	// is drained whether or not the shim answers: a workspace this daemon
 	// serves with the incumbent's hold still standing refuses every prompt
@@ -1460,10 +1465,12 @@ func (c *controller) becomeIncumbent(fields dlog.Context) {
 	// and a not_yet_adopted named no address to act on it at (merge gate
 	// 2026-11-19, TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous).
 	elders := c.probeElders(fields)
+	served := c.readElderServed(elders, fields)
 	c.mu.Lock()
 	was := c.joiningMode
 	if was && len(elders) > 0 {
 		c.eldersRunning = true
+		c.holdElderServedLocked(served)
 	}
 	c.joiningMode = false
 	if !was {
@@ -1505,6 +1512,7 @@ func (c *controller) becomeIncumbent(fields dlog.Context) {
 	} else {
 		c.log.Info(opAdopt, "older daemons still serve workspaces busy on them; this daemon takes over now, and does what only the last daemon may once they have ended",
 			dlog.Merge(fields, dlog.Context{"elders": elders}))
+		c.followElderServed(fields)
 	}
 	c.bounceStaleAdopted(fields)
 	// THE QUEUES ARE READ AGAIN NOW THAT ONE DAEMON WRITES THEM. While both
@@ -1873,6 +1881,9 @@ func (c *controller) adoptionHandsMerges(ws ids.WorkspaceID) bool {
 // whose join-time adoption was still in flight at the takeover).
 func (c *controller) adoptStragglers(wg *sync.WaitGroup, fields dlog.Context) {
 	c.mu.Lock()
+	// NO OLDER DAEMON SERVES ANYTHING ANY MORE, so what one served and never
+	// moved is this daemon's too.
+	c.elderServed = nil
 	var stragglers []ids.WorkspaceID
 	midAdoption := map[ids.WorkspaceID]*adoptionRun{}
 	if c.owned == nil {
@@ -2133,7 +2144,8 @@ func (c *controller) writeDaemonAddrOnce(ctx context.Context, fields dlog.Contex
 	return true, nil
 }
 
-// beginClaimedLocked counts one adoption past its serving claim. The caller
+// beginClaimedLocked counts one adoption admitted to claim its workspace
+// (admitAdoption). The caller
 // holds c.mu.
 func (c *controller) beginClaimedLocked() {
 	if c.claimedAdoptions == 0 {
@@ -2155,7 +2167,7 @@ func (c *controller) endClaimedLocked() {
 	}
 }
 
-// awaitClaimedOwned waits until every adoption past its serving claim has
+// awaitClaimedOwned waits until every adoption admitted to claim has
 // made its workspace owned here (or failed), or for ctx. An adoption still
 // waiting for the incumbent's release is not waited on: the incumbent is
 // gone, and the takeover's straggler pass takes that workspace up.
@@ -2213,7 +2225,7 @@ func (c *controller) startRosterMirror(lifetime context.Context) {
 		Incumbent: c.deps.IncumbentAddress,
 		Dial:      c.deps.DialIncumbentRoster,
 		NotYetAdopted: func(ws ids.WorkspaceID) bool {
-			return c.Standing(ws) == StandingNotYetAdopted
+			return c.servedByOlder(ws)
 		},
 		Sink:            c.deps.IncumbentArms,
 		NextPublication: c.deps.NextRosterPublication,

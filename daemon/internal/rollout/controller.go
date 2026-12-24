@@ -192,6 +192,10 @@ type controller struct {
 	// running until the last of them ended: what this daemon has not adopted
 	// is theirs meanwhile (IncumbentAddress).
 	eldersRunning bool
+	// elderServed names, for each workspace an older daemon still served at
+	// this daemon's takeover that no manifest handed here, the daemon serving
+	// it (elders.go). Guarded by mu.
+	elderServed map[ids.WorkspaceID]ids.InstanceID
 	// takeoverOwned marks that a becomeIncumbent call has flipped joining
 	// mode off and so OWNS the takeover: it alone closes tookOver, once its
 	// takeover has run. Two boot-claim waiters (awaitIncumbentExit,

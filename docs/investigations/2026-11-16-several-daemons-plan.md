@@ -53,6 +53,21 @@ to it directly (`AcceptHandedWorkspace`), arming its adopt rendezvous for that o
 workspace, and then transfers it there exactly as it would to its own
 successor.
 
+## Three daemons at once
+
+A deploy that lands while the first daemon still serves holdouts leaves three
+daemons running. What holds then (2026-12-24, `rollout/elders.go`):
+
+- The middle daemon adopts nothing from the moment it lists what it serves.
+  Its own adoptions of the oldest's holdouts still wait on their release, and
+  each release is meant for the newest: claimed by the middle one, the
+  workspace was in no daemon's transfers.
+- The newest reads, at its takeover, which workspaces older daemons serve. Its
+  predecessor's manifest names only the predecessor's own. A call for one is
+  forwarded to the daemon serving it until that daemon lets it go or ends.
+- `AcceptHandedWorkspace` is answered by the daemon it is sent to and never
+  forwarded: the workspace's serving row still names the announcer.
+
 ## Closed questions
 
 - A FRESH boot that finds the boot claim free while a yielded older daemon
@@ -61,7 +76,6 @@ successor.
   lock is held (`daemonaddr.Alive`) is left to that daemon
   (`workspace.Fleet.servedByElder`), refused as `not_yet_adopted` and
   recorded at INFO.
-- `acceptHandedBound` is 50ms: measured 2026-11-16 13:31 under a load average
-  of 10 with three test runs going, a loopback unary's worst was 18ms over 60
-  calls, and a call that reads the workspace's row as this one does peaked
-  at 9ms.
+- `acceptHandedBound` is 210ms: measured 2026-12-24T03:33, three minutes after
+  a deploy with three test runs going, one announcement took 85ms from the call
+  to the workspace armed, 44ms of it in the handler.

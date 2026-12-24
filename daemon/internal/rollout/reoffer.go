@@ -97,7 +97,7 @@ func (c *controller) followCarriesOnce() []ids.WorkspaceID {
 	c.mu.Lock()
 	var candidates []ids.WorkspaceID
 	for ws, e := range c.rendezvous {
-		if !e.adopted && !e.adopting && !e.adoptionClaimed {
+		if e.claimable() && !e.adopting {
 			candidates = append(candidates, ws)
 		}
 	}
@@ -116,7 +116,7 @@ func (c *controller) followCarriesOnce() []ids.WorkspaceID {
 			continue
 		}
 		c.mu.Lock()
-		if e, armed := c.rendezvous[ws]; armed && !e.adoptionClaimed {
+		if e, armed := c.rendezvous[ws]; armed && e.claimable() {
 			c.followCarriedLocked(ws, e, carried, sealedBy)
 		}
 		c.unlock()
