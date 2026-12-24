@@ -74,6 +74,10 @@ const (
 // branch's name. The tree is Head's whatever a hook stages, because that is
 // the tree the caller tested.
 //
+// A HOOK IS A FILE of the repository's hooks directory, the one kind the
+// installed git (2.45) knows: one that a later git let its config define would
+// not be run here.
+//
 // NO MERGE DRIVER AND NO CONFLICT CAN ARISE, under `git merge` either: the
 // merge base is Base itself, so every path is taken from Head.
 func (c *client) CommitMerge(ctx context.Context, merge MergeCommit) (string, error) {

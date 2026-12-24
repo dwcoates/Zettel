@@ -4317,7 +4317,9 @@ outlived every daemon generation and exhausted the kernel's network buffers
 
 The git client's tests pin argv, env scrubbing, `-C` selection and output
 parsing against a scripted fake `git`; they can no longer prove git's OWN
-behavior: that a `--no-ff` merge yields a two-parent commit, that the
+behavior: that `commit-tree` records the parents and the tree it is given,
+that `git hook run` gives a merge hook what `git merge` would, that
+`verify-commit` honors `gpg.minTrustLevel`, that the
 landed range equals the source branch, that a conflicted merge leaves
 unmerged index entries and MERGE_HEAD, that a revert removes the content
 in one commit, that `worktree prune` clears a stale registration, the
@@ -4326,7 +4328,7 @@ exact `status --porcelain` markers, that git honors GIT_DIR over `-C`, that
 branch's own tree, that `update-ref -d <ref> <old>` refuses a moved ref, and
 real-git version compatibility (`rev-list --no-commit-header` needs
 git >= 2.33, `merge-tree --write-tree` needs git >= 2.38, `worktree list -z`
-needs git >= 2.36). Those are e2e facts now (the project lead's suite).
+and `hook run` need git >= 2.36). Those are e2e facts now (the project lead's suite).
 
 ## Performance lessons (living document)
 

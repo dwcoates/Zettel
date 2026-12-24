@@ -1858,7 +1858,8 @@ func TestTheMergeCommitIsMadeOfTheGatedHeadOntoTheTip(t *testing.T) {
 
 // TestALandingChecksNothingOutButItsFastForward pins what a landing asks of
 // git from its gated head on, in order: one merge commit made of objects and
-// one fast-forward, and no worktree made or removed for it.
+// one fast-forward, with no worktree made or removed for them. The one removal
+// after them is the landed workspace's own worktree.
 func TestALandingChecksNothingOutButItsFastForward(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
