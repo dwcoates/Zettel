@@ -37,7 +37,7 @@ import { ScriptedHeldChild } from "./scripted-held-child.js";
 import { contextCutUpsertKey } from "../../src/store/keys.js";
 import { compactionPrompt } from "../../src/engine/compaction.js";
 import { SUMMARY_PART_CHARS } from "../../src/engine/conversation-text.js";
-import { agentIdPath } from "../../src/engine/identity.js";
+import { agentIdPath, vendorLinkPath } from "../../src/engine/identity.js";
 import { settleable } from "../../src/engine/settleable.js";
 import { backupPath } from "../../src/engine/backup.js";
 import { LockHeldError, LockHolderUnavailableError, workspaceLockKey, type LockRelease } from "../../src/locks.js";
@@ -20514,6 +20514,26 @@ describe("RollBackSession", () => {
 
       // Assert
       expect(await retryStated(h)).toEqual({ arm: "abandoned", failedTurn: "turn-2" });
+    });
+
+    it("ends the retry when the emptied conversation's new id cannot be linked", async () => {
+      // Arrange: a directory stands where the new id's link is written.
+      const over = { stateDir: scratch(), configDir: scratch() };
+      const h = await retryWaiting({
+        over,
+        onQueryCreated: (_query, spec, index) => {
+          if (index === 1) mkdirSync(vendorLinkPath(over.stateDir, workspaceLockKey("/ws"), freshSessionId(spec)), { recursive: true });
+        },
+      });
+
+      // Act
+      await settleRollBack(h, rollBack("turn-0", ["turn-0", "turn-1", "turn-2"]));
+
+      // Assert: the vendor runs without the failed turn all the same.
+      expect({ settled: lastSettle(h)?.outcome.case, stated: await retryStated(h) }).toEqual({
+        settled: "failed",
+        stated: { arm: "abandoned", failedTurn: "turn-2" },
+      });
     });
 
     it("ends the retry of a turn the vendor started, which no dropped turn names", async () => {

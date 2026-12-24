@@ -6036,11 +6036,12 @@ export function createEngine(deps: EngineDeps): SessionEngine {
           rewind.settled();
           rewindWatch = undefined;
           for (const turn of droppedTurns) rolledBackTurns.add(turn);
+          // ONLY A CUT THAT STANDS ENDS A RETRY: a refused or failed one
+          // resumes the conversation whole, its failed turn included. BEFORE
+          // THE ROTATION, whose failure does not bring the dropped turns back.
+          vendorErrorRetry.rolledBack(toBefore);
           if (fresh === undefined) forkPoints.noteRolledBack();
           else await rotate(fresh);
-          // ONLY A CUT THAT STANDS ENDS A RETRY: a refused or failed one
-          // resumes the conversation whole, its failed turn included.
-          vendorErrorRetry.rolledBack(toBefore);
           LOGGER.info(
             { ...cut, resume_drops_turn: dropsTurn ?? "", outcome: "success", restored_paths: restored ?? [], vendor_session_id: fresh ?? current.vendorSessionId },
             fresh === undefined

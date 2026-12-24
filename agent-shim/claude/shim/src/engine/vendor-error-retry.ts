@@ -88,7 +88,9 @@
  *   conversation no longer holds that place. The abandonment is stated, so the
  *   daemon stops awaiting the retry. A rollback that keeps the failed turn (it
  *   cuts before a turn that opened after it), and one that was refused or
- *   failed, leaves the chain as it was.
+ *   failed, leaves a waiting chain as it was. A retry already running as a
+ *   turn is interrupted by the rollback before the vendor judges the cut, and
+ *   that end is the chain's.
  * - THE CHAIN ENDS on the first retry turn that ends any other way (answered,
  *   interrupted, a failure neither rule retries), on a prompt someone else
  *   submits and the vendor takes (the session is theirs again; a prompt of
