@@ -41,9 +41,12 @@ reads the page the daemon asked for. The two are separate calls to the store.
 
 ## Measured after
 
-- 2026-12-24, the branch's own store and shim, 200 rounds taken in turn at a load
-  average of about 120: write then read 15.9 ms at the median and 98.7 ms at
-  p90; the one call 6.0 ms and 28.4 ms.
+2026-12-24, the branch's own store and shim, 200 rounds of each taken in turn.
+
+| Load average | Write then read, p50 and p90 | The one call, p50 and p90 |
+| --- | --- | --- |
+| about 120 | 15.9 ms, 98.7 ms | 6.0 ms, 28.4 ms |
+| about 126 | 42.2 ms, 173.2 ms | 17.3 ms, 102.4 ms |
 
 ## Considered and refused
 
