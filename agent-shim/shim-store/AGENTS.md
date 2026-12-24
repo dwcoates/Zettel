@@ -798,13 +798,30 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   every frame copied, and under writes that never pause one long copy never
   ends at such a moment (788 MB on 2026-12-23). Each short copy moves only what
   arrived during the one before, so one soon ends between two commits. They stop
-  at a copy that moved nothing, since a reader holds the log.
+  at a copy that reached the log's end, since the next write then restarts the log
+  by itself, and at one that moved nothing, since a reader holds the log.
 - **THE BOUND.** At `CheckpointBoundFactor` (4) times the growth trigger, 256 MB,
   the last short copy holds the writer. It is the ONE case in which a write
   waits for a copy, and an `info` record says so with the frames copied and the
   time the writer was held. It is taken only when the copy before it left
   nothing it saw behind, so the writer never waits for a backlog. A pinned log
   therefore never takes the writer, and ends in the pin's report.
+  - The job syncs the database file first, beside the writer, through a descriptor
+    of its own (`DB.dbFile`). SQLite syncs that file after a pass only when no
+    commit landed during it, so the copy at the bound would otherwise sync what
+    every earlier one wrote: the writer was held 436 and 443ms without the sync,
+    and 4 and 1ms with it (2026-12-24, 65,365 frames copied before it).
+  - A sync that fails is an `error` record. The writer is not taken, and the next
+    trigger tries again.
+- **EVERY PASS STARTS FROM ITS OWN READING UNDER THE WRITER, AND NOTHING ELSE
+  CHECKPOINTS.** A pass that finds nothing waiting is skipped. This is what keeps
+  out the WAL-reset bug of the bundled SQLite 3.51.2
+  (https://www.sqlite.org/wal.html, section 11), in which a commit restarts the
+  log as a checkpoint starts and a later checkpoint skips pages, so the database is
+  corrupt. The log restarts only when every frame is copied, so it cannot restart
+  under a pass that found frames waiting while this job alone copies them. Never
+  checkpoint this database beside the job
+  (`TestOnlyTheCheckpointJobsStatementCheckpoints`).
 - **IDLE TRIGGER.** The job also runs once no writer has released for
   `DefaultCheckpointIdle` (1 minute) with frames still waiting. The log is
   durable without the copy, and a shorter wait copies pages the next burst logs
@@ -862,13 +879,14 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   transaction. Every transaction ends through `endTx`, which records a failed
   rollback at `error`, since a connection left inside its transaction keeps its
   snapshot. `TestEveryTransactionEndsThroughEndTx` holds every begin site to it.
-- **THE `-shm` DESCRIPTOR IS NEVER CLOSED WHILE SQLITE HOLDS THE FILE.**
-  SQLite locks `-shm` with POSIX fcntl locks, and closing any descriptor a
-  process holds on a file drops every fcntl lock that process holds on it. The
-  store opens the descriptor once, on first use after the database is fully
-  open, and `Close` closes it only after all three handles have closed.
+- **THE STORE'S OWN DESCRIPTORS ON `-shm` AND THE DATABASE FILE ARE NEVER CLOSED
+  WHILE SQLITE HOLDS THE FILES.** SQLite locks both with POSIX fcntl locks, and
+  closing any descriptor a process holds on a file drops every fcntl lock that
+  process holds on it. The store opens each once, on first use after the database
+  is fully open, and `Close` closes them only after all three handles have closed.
 - Test seams: `runCheckpoint` makes a checkpoint fail and then succeed, or
-  holds it inside its pass, `checkpointDone` is what a test waits on, and `newCheckpointTimer` fires the
+  holds it inside its pass, `syncDatabase` stands in for the sync before the copy
+  at the bound, `checkpointDone` is what a test waits on, and `newCheckpointTimer` fires the
   idle trigger by hand. None of them sleeps.
 
 ### The page cache and the map are sized, and this is what they cost

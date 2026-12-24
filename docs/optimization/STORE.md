@@ -480,11 +480,25 @@ chosen below leaves 2 to 3 points more than deflate, about 0.03 GB.
   - It holds the writer only when the copy before it left nothing it saw behind.
     Otherwise a reader's backlog, seconds of copying, would be copied with every
     write waiting. The next growth checkpoint tries again.
+  - The database file is synced before the writer is taken. SQLite syncs it after a
+    copy only when no commit landed during that copy, so the earlier copies leave
+    their pages unsynced and the last one would sync them all while every write
+    waits: 436 and 443 ms with 65,365 frames copied before it. Synced first, beside
+    the writer, for 614 and 444 ms, the writer was held 4 and 1 ms.
+  - A sync that fails is an error record, and the writer is not taken that time.
+- **Every copy starts from its own reading under the writer, and is skipped when
+  nothing waits.** That keeps out the WAL-reset bug of the bundled SQLite 3.51.2
+  (https://www.sqlite.org/wal.html, section 11), in which a commit restarts the log
+  as a checkpoint starts and a later checkpoint skips pages. The log restarts only
+  when every frame is copied, and only this job copies them, so nothing else may
+  checkpoint the database beside it. The short copies end at one that reached the
+  log's end, since the next write then restarts the log by itself.
 - **Growth is counted by the log's salt.** The job told a restarted log only by its
   frame count having fallen. A new log already past the old mark was counted from
   that mark, so its checkpoint came at up to twice the trigger.
 - A reader that pins the log is reported as today, about a minute after the first
-  checkpoint that meets it. Writes do not put that check off. On a store written to
+  checkpoint that meets it: the pin has a check of its own a minute on, which
+  writes do not put off. On a store written to
   at least once a minute, the first checkpoint is a growth one, so the log can reach
   64 MB before the pin is seen.
 - A read in progress when a write begins also keeps the log from restarting at that

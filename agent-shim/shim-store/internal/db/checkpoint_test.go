@@ -5,6 +5,9 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/token"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1430,6 +1433,8 @@ func TestAGrowthCheckpointIsFollowedByShortOnes(t *testing.T) {
 			// Arrange
 			d, _ := newFileStore(t)
 			log := newScriptedLog(t, d, test.first, test.passes...)
+			syncs := 0
+			d.syncDatabase = func() error { syncs++; return nil }
 
 			// Act
 			_, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
@@ -1443,6 +1448,13 @@ func TestAGrowthCheckpointIsFollowedByShortOnes(t *testing.T) {
 			// Assert
 			if !slices.Equal(log.held, test.held) {
 				t.Fatalf("the writer was held during the passes %v, want %v", log.held, test.held)
+			}
+			want := 0
+			if slices.Contains(test.held, true) {
+				want = 1
+			}
+			if syncs != want {
+				t.Fatalf("the database file was synced %d times, want %d: only before a copy that holds the writer", syncs, want)
 			}
 		})
 	}
@@ -1654,6 +1666,164 @@ func TestAWriteWaitsForTheCopyAtTheBoundAndThenRestartsTheLog(t *testing.T) {
 	}
 	if records := writerHeldRecords(t, s); len(records) != 1 {
 		t.Fatalf("got %d records of the writer being held, want one: %v", len(records), records)
+	}
+}
+
+// logAtItsBound scripts a log of a growth trigger of 100 whose last short copy
+// is due to hold the writer.
+func logAtItsBound(t *testing.T, d *DB) *scriptedLog {
+	t.Helper()
+	return newScriptedLog(t, d, logState{390, 0, 1},
+		scriptedPass{390, 390, logState{395, 390, 1}},
+		scriptedPass{395, 395, logState{398, 395, 1}},
+		scriptedPass{398, 398, logState{400, 398, 1}},
+		scriptedPass{400, 400, logState{400, 400, 1}})
+}
+
+func TestTheDatabaseFileIsSyncedBesideTheWriterBeforeTheCopyAtTheBound(t *testing.T) {
+	// Arrange
+	d, s := newFileStore(t)
+	log := logAtItsBound(t, d)
+	passesBefore, heldDuringSync := -1, true
+	d.syncDatabase = func() error {
+		passesBefore = len(log.held)
+		d.writes.mu.Lock()
+		defer d.writes.mu.Unlock()
+		heldDuringSync = d.writes.held
+		return nil
+	}
+
+	// Act
+	_, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
+	for range log.passes {
+		<-runs
+	}
+	log.settle()
+
+	// Assert
+	if passesBefore != ShortCopies || heldDuringSync {
+		t.Fatalf("the file was synced after %d passes with the writer held=%v, want after %d and not held", passesBefore, heldDuringSync, ShortCopies)
+	}
+	if !slices.Equal(log.held, []bool{false, false, false, true}) {
+		t.Fatalf("the writer was held during the passes %v, want the last alone", log.held)
+	}
+	s.assertLogged(t, "info", "database file synced beside the writer before the checkpoint at the log's bound duration_ms=")
+}
+
+func TestTheWriterIsNotTakenWhenTheDatabaseFileCannotBeSynced(t *testing.T) {
+	// Arrange
+	d, s := newFileStore(t)
+	log := logAtItsBound(t, d)
+	d.syncDatabase = func() error { return errors.New("the disk refused") }
+	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
+	<-timers.made
+
+	// Act: the job tries again at the next trigger, which holds no writer.
+	for range ShortCopies {
+		<-runs
+	}
+	(<-timers.made).fire()
+	next := <-runs
+	log.settle()
+
+	// Assert
+	if next.err != nil || next.result.Trigger != TriggerIdle {
+		t.Fatalf("the run after the failed sync = %+v, want an idle checkpoint", next)
+	}
+	if !slices.Equal(log.held, []bool{false, false, false, false}) {
+		t.Fatalf("the writer was held during the passes %v, want never", log.held)
+	}
+	var failures []string
+	for _, record := range checkpointRecords(t, s) {
+		if record["level"] == "error" {
+			failures = append(failures, fmt.Sprint(record["message"]))
+		}
+	}
+	if len(failures) != 1 || !strings.Contains(failures[0], "syncing the database file before the checkpoint at the log's bound") || !strings.Contains(failures[0], "the disk refused") {
+		t.Fatalf("error records = %q, want one naming the sync and its cause", failures)
+	}
+}
+
+func TestTheDatabaseFileIsSyncedThroughOneDescriptorThatCloseReleases(t *testing.T) {
+	// Arrange
+	_, log := newSink(t)
+	d, err := OpenWithOptions(filepath.Join(t.TempDir(), "store.db"), log, Options{unsynced: true, Now: func() int64 { return testNow }})
+	if err != nil {
+		t.Fatalf("OpenWithOptions: %v", err)
+	}
+
+	// Act
+	first := d.syncDatabaseFile()
+	opened := d.dbFile
+	second := d.syncDatabaseFile()
+	reused := d.dbFile == opened
+	closed := d.Close()
+
+	// Assert
+	if first != nil || second != nil || closed != nil {
+		t.Fatalf("syncs = %v, %v and Close = %v, want all to succeed", first, second, closed)
+	}
+	if opened == nil || !reused {
+		t.Fatalf("the second sync used another descriptor, whose close would drop SQLite's locks")
+	}
+	if _, err := opened.Stat(); !errors.Is(err, os.ErrClosed) {
+		t.Fatalf("the descriptor is still open after Close: %v", err)
+	}
+}
+
+func TestASyncReportsADatabaseFileItCannotOpen(t *testing.T) {
+	// Arrange
+	d := &DB{path: filepath.Join(t.TempDir(), "missing.db")}
+
+	// Act
+	err := d.syncDatabaseFile()
+
+	// Assert
+	if !errors.Is(err, os.ErrNotExist) || d.dbFile != nil {
+		t.Fatalf("syncDatabaseFile = %v with descriptor %v, want the open's failure and none kept", err, d.dbFile)
+	}
+}
+
+func TestCloseReportsADatabaseDescriptorThatWillNotClose(t *testing.T) {
+	// Arrange: a descriptor already closed, so closing it again fails.
+	s, log := newSink(t)
+	d, err := OpenWithOptions(filepath.Join(t.TempDir(), "store.db"), log, Options{unsynced: true, Now: func() int64 { return testNow }})
+	if err != nil {
+		t.Fatalf("OpenWithOptions: %v", err)
+	}
+	d.dbFile = openBytes(t, nil)
+	d.dbFile.Close() //nolint:errcheck // closed early on purpose
+
+	// Act
+	err = d.Close()
+
+	// Assert
+	if !errors.Is(err, ErrStorage) {
+		t.Fatalf("Close = %v, want a storage failure", err)
+	}
+	s.assertLogged(t, "error", "closing the database file's descriptor failed")
+}
+
+// A second path that checkpoints would let the log restart under a pass, which
+// is SQLite's WAL-reset bug (see the top of checkpoint.go).
+func TestOnlyTheCheckpointJobsStatementCheckpoints(t *testing.T) {
+	// Arrange
+	want := map[string]int{"internal/db/checkpoint.go": 1}
+
+	// Act
+	got := map[string]int{}
+	eachProductionFile(t, func(rel string, file *ast.File) {
+		ast.Inspect(file, func(node ast.Node) bool {
+			if text, ok := node.(*ast.BasicLit); ok && text.Kind == token.STRING && strings.Contains(strings.ToLower(text.Value), "pragma wal_checkpoint") {
+				got[rel]++
+			}
+			return true
+		})
+	})
+
+	// Assert
+	if !maps.Equal(got, want) {
+		t.Fatalf("the checkpoint statement is written in %v, want %v", got, want)
 	}
 }
 

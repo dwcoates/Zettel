@@ -222,6 +222,12 @@ type DB struct {
 	// the seam a test uses to make a checkpoint FAIL and then succeed — the
 	// retry path — which a real WAL will not do on demand. Nil in production.
 	runCheckpoint func(context.Context) (busy int, frames, checkpointed int64, err error)
+	// dbFile is the descriptor the checkpoint job syncs the database file
+	// through, opened at the first copy at the log's bound (syncDatabaseFile).
+	dbFile *os.File
+	// syncDatabase, when set, replaces that sync. It is the seam a test uses to
+	// make it fail and to see when it runs. Nil in production.
+	syncDatabase func() error
 	// checkpointDone, when set, is called by the checkpoint job after every
 	// checkpoint it runs, with what it returned. It is the seam a test waits
 	// on instead of sleeping. Nil in production.
@@ -746,20 +752,32 @@ func (d *DB) Close() error {
 		keep(d.closePool(d.ckpt, logsite.Msg("closing the SQLite checkpoint connection failed: {cause}"), "closing the checkpoint connection"))
 	}
 	keep(d.closePool(d.sql, logsite.Msg("closing SQLite database failed: {cause}"), "closing the database"))
-	// THE -shm DESCRIPTOR CLOSES LAST, after every SQLite connection has, so
-	// its close cannot release a lock SQLite still holds (see readWAL).
+	// THE STORE'S OWN DESCRIPTORS CLOSE LAST, after every SQLite connection
+	// has, so their close cannot release a lock SQLite still holds (see readWAL
+	// and syncDatabaseFile).
 	if d.wal.shm != nil {
-		if err := d.wal.shm.Close(); err != nil {
-			d.log.Log(logging.Fields{Operation: "store.db.close", Level: "error", ErrorCause: err.Error()},
-				"closing the WAL-index descriptor failed: {cause}", logging.Values{"cause": err.Error()})
-			keep(storagef(err, "closing the WAL-index descriptor"))
-		}
+		keep(d.closeDescriptor(d.wal.shm, logsite.Msg("closing the WAL-index descriptor failed: {cause}"), "closing the WAL-index descriptor"))
 		d.wal.shm = nil
+	}
+	if d.dbFile != nil {
+		keep(d.closeDescriptor(d.dbFile, logsite.Msg("closing the database file's descriptor failed: {cause}"), "closing the database file's descriptor"))
+		d.dbFile = nil
 	}
 	if firstErr != nil {
 		return firstErr
 	}
 	d.log.Log(logging.Fields{Operation: "store.db.close"}, "SQLite database closed", nil)
+	return nil
+}
+
+// closeDescriptor closes one of the store's own descriptors on SQLite's files,
+// recording a failure as closePool does.
+func (d *DB) closeDescriptor(f *os.File, logged logsite.Message, wrapped string) error {
+	if err := f.Close(); err != nil {
+		d.log.LogMessage(logging.Fields{Operation: "store.db.close", Level: "error", ErrorCause: err.Error()},
+			logged, logging.Values{"cause": err.Error()})
+		return storagef(err, "%s", wrapped)
+	}
 	return nil
 }
 
