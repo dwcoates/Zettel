@@ -6,8 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 
+	kinds "zettel/daemon/internal/detachedkindtest"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
@@ -292,6 +294,74 @@ func TestFindRowFindsAMergeTabsRowOnTheRootsPages(t *testing.T) {
 	}
 	if _, ok := h.resolver.CardText(testWorkspace, row); !ok {
 		t.Fatal("the row's text does not read once the row was found")
+	}
+}
+
+// activityEntry is one activity on AGENT's book.
+func activityEntry(agent *conversationv1.AgentId, activity *conversationv1.AgentActivity) bookEntry {
+	return bookEntry{entry: frameEntry(agent, &conversationv1.AgentUpdate{Update: &conversationv1.AgentUpdate_Activity{Activity: activity}})}
+}
+
+// nestedShell arranges a detached shell with output, started by a subagent of a
+// subagent, with no page of any book loaded. It answers the books and the
+// shell's output row.
+func nestedShell(h *harness) (*fakeHistory, *frontendv1.FeedId) {
+	sub, nested := &conversationv1.AgentId{Value: "agent-sub"}, &conversationv1.AgentId{Value: "agent-nested"}
+	store := h.mainBook(2, append([]bookEntry{activityEntry(mainAgent(), spawnCall("toolu_spawn", sub))}, promptsBook(4)...))
+	store.books["agent-sub"] = newestFirst([]bookEntry{activityEntry(sub, spawnCall("toolu_spawn_nested", nested))})
+	store.books["agent-nested"] = newestFirst([]bookEntry{activityEntry(nested, bashCall("toolu_bash", "npm test"))})
+	h.bashUnplaced("toolu_bash", tailOf("compiling"))
+	h.announceDetachment(mainAgent(), nil, "toolu_bash", "toolu_bash", kinds.Bash())
+	return store, testEncode(feedid.Ref{WS: testWorkspace, Feed: shellSubFeed("toolu_bash"), Row: feedid.RowKey{Kind: feedid.KindDetachedShell, ID: "toolu_bash"}})
+}
+
+func TestFindRowFindsAShellsOutputOnThePagesOfTheAgentThatStartedIt(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	_, row := nestedShell(h)
+	if _, ok := h.resolver.CardText(testWorkspace, row); ok {
+		t.Fatal("arrange: the shell's output already reads")
+	}
+
+	// Act
+	err := h.resolver.FindRow(context.Background(), testWorkspace, row)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("FindRow: %v", err)
+	}
+	if _, ok := h.resolver.CardText(testWorkspace, row); !ok {
+		t.Fatal("the shell's output does not read once its row was found")
+	}
+}
+
+func TestFindRowTellsAShellThatIsGoneFromOneItCouldNotLookFor(t *testing.T) {
+	absent := testEncode(feedid.Ref{WS: testWorkspace, Feed: shellSubFeed("toolu_absent"), Row: feedid.RowKey{Kind: feedid.KindDetachedShell, ID: "toolu_absent"}})
+	tests := []struct {
+		name string
+		// failFrom is the first read that fails, 0 for none. The main agent's
+		// five entries are read in three pages.
+		failFrom int
+		want     error
+	}{
+		{name: "every agent's pages were read", want: ErrTargetNotFound},
+		{name: "a subagent's pages could not be", failFrom: 4, want: ErrHistoryUnavailable},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			store, _ := nestedShell(h)
+			store.failFrom = tc.failFrom
+
+			// Act
+			err := h.resolver.FindRow(context.Background(), testWorkspace, absent)
+
+			// Assert
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("FindRow = %v, want %v", err, tc.want)
+			}
+		})
 	}
 }
 

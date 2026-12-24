@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	frontendv1 "zettel/proto/frontend/v1"
 
@@ -45,9 +47,12 @@ func (r *resolver) LoadThrough(ctx context.Context, ws ids.WorkspaceID, oldestHe
 // ErrHistoryUnavailable that it could not be told, because a page could not be
 // read or no source is up to read one from.
 //
-// A FEED THAT IS NO AGENT'S BOOK is loaded by the root's pages: every row of a
-// merge tab is a turn of the main agent's drawn at another address, and it is
-// drawn there when the root's page holding the turn is read (planOpening).
+// A FEED THAT IS NO AGENT'S BOOK is loaded by the pages that draw its rows. Every
+// row of a merge tab is a turn of the main agent's drawn at another address, and
+// it is drawn there when the root's page holding the turn is read (planOpening).
+// A detached shell's output is drawn when the page holding the call that started
+// it is read (publishShell), and that call may be any agent's, so the root's
+// pages are read first and then each agent's.
 func (r *resolver) FindRow(ctx context.Context, ws ids.WorkspaceID, row *frontendv1.FeedId) error {
 	ref, err := r.deps.Decode(row)
 	if err != nil {
@@ -56,13 +61,54 @@ func (r *resolver) FindRow(ctx context.Context, ws ids.WorkspaceID, row *fronten
 	if ref.WS != ws {
 		return fmt.Errorf("%w: %q is a row of workspace %q, not %q", ErrTargetNotFound, row.GetValue(), ref.WS, ws)
 	}
-	walked := ref.Feed
-	if _, isBook := bookTarget(walked); !isBook {
-		walked = feedid.Feed{Root: true}
-	}
 	held := func(*walk) bool { return r.rowDelivered(ws, ref.Feed, row) }
-	_, err = r.walkThrough(ctx, ws, walked, nil, row, held, func(*frontendv1.FeedPage) error { return nil })
-	return err
+	walk := func(book feedid.Feed) error {
+		_, err := r.walkThrough(ctx, ws, book, nil, row, held, func(*frontendv1.FeedPage) error { return nil })
+		return err
+	}
+	if _, isBook := bookTarget(ref.Feed); isBook {
+		return walk(ref.Feed)
+	}
+	err = walk(feedid.Feed{Root: true})
+	if ref.Feed.Shell == nil {
+		return err
+	}
+	// AN AGENT'S BOOK NAMES THE AGENTS IT STARTED, so the agents are read again
+	// after each one, until every agent known has been walked. One book that
+	// could not be read leaves the row untold rather than gone.
+	unread, walked := error(nil), map[string]bool{}
+	for {
+		switch {
+		case err == nil:
+			return nil
+		case !errors.Is(err, ErrTargetNotFound):
+			unread = errors.Join(unread, err)
+		}
+		book, more := r.nextAgentBook(ws, walked)
+		if !more {
+			break
+		}
+		err = walk(book)
+	}
+	if unread != nil {
+		return unread
+	}
+	return ErrTargetNotFound
+}
+
+// nextAgentBook answers the feed of an agent of WS not yet in WALKED, by the
+// agents' ids in order, and marks it walked; false when none is left.
+func (r *resolver) nextAgentBook(ws ids.WorkspaceID, walked map[string]bool) (feedid.Feed, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.state(ws)
+	for _, agent := range slices.Sorted(maps.Keys(s.agentFeeds)) {
+		if !walked[agent] {
+			walked[agent] = true
+			return s.feedAddrs[s.agentFeeds[agent]], true
+		}
+	}
+	return feedid.Feed{}, false
 }
 
 // walkThrough is LoadThrough's walk of the feed ADDR, which ends once SERVED
