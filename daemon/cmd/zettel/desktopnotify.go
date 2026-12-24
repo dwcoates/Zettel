@@ -10,6 +10,7 @@ import (
 	"zettel/daemon/internal/desktopnotify"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/latebound"
 	"zettel/daemon/internal/wsm"
 	zettelv1 "zettel/proto/zettel/v1"
 )
@@ -71,14 +72,14 @@ func speechPlatform(selfExe string) desktopnotify.SpeechPlatform {
 // controller exists, so the controller's topic is bound late, exactly as the
 // click forwarder's server is.
 type wifiStandingForwarder struct {
-	lateBound[desktopnotify.WifiStanding]
+	latebound.Ref[desktopnotify.WifiStanding]
 }
 
 // Latest answers the controller's last published standing. A banner is only
 // made once the daemon serves, after the controller is bound, so an unbound
 // forwarder is a broken boot order.
 func (f *wifiStandingForwarder) Latest() (*zettelv1.PersistentWifiState, bool) {
-	target, ok := f.load()
+	target, ok := f.Load()
 	if !ok {
 		panic("zettel: a banner was read aloud before the persistent-wifi controller was bound")
 	}
@@ -137,13 +138,13 @@ func (w bannerWorkspaces) Workspace(ctx context.Context, ws ids.WorkspaceID) (de
 // notifier is built before the server exists, so the server is bound late,
 // exactly as the host relay is.
 type clickForwarder struct {
-	lateBound[desktopnotify.ClickSink]
+	latebound.Ref[desktopnotify.ClickSink]
 }
 
 // NotificationClicked relays the click. A click can only follow a banner the
 // serving daemon posted, so an unbound forwarder is a broken boot order.
 func (f *clickForwarder) NotificationClicked(ws ids.WorkspaceID) {
-	target, ok := f.load()
+	target, ok := f.Load()
 	if !ok {
 		panic("zettel: a banner click arrived before the server was bound")
 	}

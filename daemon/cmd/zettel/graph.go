@@ -731,7 +731,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the sidebar resolver: %w", err)
 	}
-	statusChanged.bind(sidebarResolver)
+	statusChanged.Bind(sidebarResolver)
 	// POSTED: the topbar states a context fill under its own lock, which
 	// must never wait on the roster's render (sidebar combine.go).
 	topbarResolver.BindContextFill(sidebarResolver.Posting().SetContextFill)
@@ -974,7 +974,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: build the feed resolver: %w", err)
 	}
 	networkFaultsOnFeed := faultSurfaces.attachFeed(feedResolver)
-	childrenRef.bind(children.New(children.Deps{
+	childrenRef.Bind(children.New(children.Deps{
 		Feed: feedResolver, Footer: footerResolver, Topbar: topbarResolver,
 		Now: time.Now, Log: log,
 	}))
@@ -1143,7 +1143,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: build the cache keeper: %w", err)
 	}
 	lifecycle.caches = cacheKeeper
-	shimHolds.bind(cacheKeeper)
+	shimHolds.Bind(cacheKeeper)
 	// A LONG OUTAGE PULLS THE NEAR KEEP-ALIVES FORWARD (cachelapse.outage.go):
 	// the restore edge tells the keeper how long the network was down.
 	network.OnRestored(func(outage netstate.Outage) { cacheKeeper.NetworkRestored(outage) })
@@ -1328,7 +1328,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the session fleet: %w", err)
 	}
-	history.bind(fleet)
+	history.Bind(fleet)
 	// WHY EACH SESSION IS UP is read from one census: the fleet's live
 	// sessions and what runs in them, with the keeper's and the drain's facts
 	// (zettel_sessions_up).
@@ -1458,8 +1458,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: build the prompt queue: %w", err)
 	}
 	lifecycle.queue = queue
-	vendorServes.bind(queue)
-	deliveries.bind(queue)
+	vendorServes.Bind(queue)
+	deliveries.Bind(queue)
 
 	// ---- the handover halves ----
 
@@ -1498,7 +1498,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the persistent-wifi client: %w", err)
 	}
-	wifiStanding.bind(wifi.Topic())
+	wifiStanding.Bind(wifi.Topic())
 	// THE WEB CONTENT PROCESS UNDER MEMORY PRESSURE, read from the webhost's
 	// stalls: a stall on every beat of WebKit's 30-second memory-pressure poll
 	// is raised as an error (internal/stallbeat), naming the web content
@@ -1685,7 +1685,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the rollout controller: %w", err)
 	}
-	rolloutRef.bind(rolloutController)
+	rolloutRef.Bind(rolloutController)
 	// A FORK OF A WORKSPACE ANOTHER DAEMON SERVES is pointed and held there.
 	forks, err := forkpeer.New(forkpeer.Deps{
 		Serving: rolloutController,
@@ -1701,7 +1701,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the fork peers: %w", err)
 	}
-	forkPeers.bind(forks)
+	forkPeers.Bind(forks)
 	addressOf := func(instance ids.InstanceID) (string, bool, error) {
 		return instanceAddress(p.Layout.DaemonAddr(), instance)
 	}
@@ -1712,7 +1712,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	})
 	// ONLY THE DAEMON THAT SERVES A SUBSCRIBER RETIRES ITS WAITING NOTICE.
 	servedHolds := promptroute.NewHolds(queue, rolloutController, log)
-	holdsRef.bind(servedHolds)
+	holdsRef.Bind(servedHolds)
 	lastDaemon = func() <-chan struct{} {
 		if p.Opts.joining == "" {
 			return noElders
@@ -1925,12 +1925,12 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: build the merge orchestrator: %w", err)
 	}
 	deployCheck.bind(mergeOrchestrator)
-	judgingRef.bind(mergeOrchestrator)
+	judgingRef.Bind(mergeOrchestrator)
 
 	// Every merge's test log is aged by the daemon's log retention pass, like
 	// every other log the daemon writes.
 	p.Surfaces.RetainDirectory(merge.LogsDir(p.Layout.Dir()), merge.IsLog)
-	mergeMover.bind(mergeOrchestrator)
+	mergeMover.Bind(mergeOrchestrator)
 	coldGates = mergeOrchestrator
 
 	// ---- health, login, the verbs ----
@@ -2042,13 +2042,13 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the workspace verbs: %w", err)
 	}
-	moves.bind(verbs)
-	verbsRef.bind(verbs)
+	moves.Bind(verbs)
+	verbsRef.Bind(verbs)
 	foldSweeper, err := foldsweep.New(foldsweep.Deps{DB: p.DB, Folder: verbs, Log: p.Surfaces})
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the fold sweeper: %w", err)
 	}
-	foldSweepRef.bind(foldSweeper)
+	foldSweepRef.Bind(foldSweeper)
 
 	// ---- the three ingresses ----
 
@@ -2087,7 +2087,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the prompt router: %w", err)
 	}
-	enqueueCompactions.bind(handler)
+	enqueueCompactions.Bind(handler)
 	// THE WATCHER'S HOST SERVICE: what the Watcher tells a workspace is
 	// submitted here, under its request id, and what it reports the daemon
 	// draws (watcherpass.Host).
@@ -2105,14 +2105,14 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the Watcher's host service: %w", err)
 	}
-	reportsRef.bind(landingreports.New(landingreports.Deps{
+	reportsRef.Bind(landingreports.New(landingreports.Deps{
 		DB:      p.DB,
 		Prompts: routed,
 		Briefs:  merge.BriefsFrom(paths.PromptsDir),
 		MintKey: prompthandler.MintKey,
 		Log:     p.Surfaces,
 	}))
-	queuedCreates.bind(verbs)
+	queuedCreates.Bind(verbs)
 	// THE RETARGET pairs the verb that records a new merge target with the
 	// notice queued through the same handler every prompt takes, as one
 	// operation.
@@ -2509,11 +2509,11 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			return nil
 		},
 		Bind: func(srv server.Server) {
-			createProgress.bind(srv)
-			pushes.bind(srv)
-			relay.bind(srv.Relay())
-			clicks.bind(srv)
-			clients.bind(srv)
+			createProgress.Bind(srv)
+			pushes.Bind(srv)
+			relay.Bind(srv.Relay())
+			clicks.Bind(srv)
+			clients.Bind(srv)
 		},
 		Background:        background,
 		CloseWatchers:     fleet.CloseWatchers,

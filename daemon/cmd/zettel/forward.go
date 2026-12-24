@@ -19,6 +19,7 @@ import (
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingreports"
+	"zettel/daemon/internal/latebound"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/feed"
@@ -46,35 +47,10 @@ import (
 // pretending the push happened — but nothing reaches these before `server.New`
 // returns, because nothing serves until then.
 
-// lateBound is the one collaborator a forwarder carries to a part of the
-// graph built after it: bound once that part exists, and read by every call
-// through the forwarder. What a call does while it is still unbound is each
-// forwarder's own (drop, answer none, refuse, record, or panic).
-type lateBound[T any] struct {
-	mu     sync.RWMutex
-	target T
-	set    bool
-}
-
-// bind installs the collaborator. The composition root calls it once, as soon
-// as the collaborator is built.
-func (b *lateBound[T]) bind(target T) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	b.target, b.set = target, true
-}
-
-// load answers the collaborator, and false while it is unbound.
-func (b *lateBound[T]) load() (T, bool) {
-	b.mu.RLock()
-	defer b.mu.RUnlock()
-	return b.target, b.set
-}
-
 // serverForwarder carries the rollout's and the drain's pushes to the server,
 // which is built after both of them.
 type serverForwarder struct {
-	lateBound[serverPushTarget]
+	latebound.Ref[serverPushTarget]
 	// droppedMu guards dropped.
 	droppedMu sync.Mutex
 	// dropped counts pushes that arrived before the server existed. It is a
@@ -96,7 +72,7 @@ type serverPushTarget interface {
 
 // bound answers the target, false while the server does not exist yet.
 func (f *serverForwarder) bound() (serverPushTarget, bool) {
-	target, ok := f.load()
+	target, ok := f.Load()
 	if !ok {
 		f.droppedMu.Lock()
 		f.dropped++
@@ -192,11 +168,11 @@ func (f *serverForwarder) SeedSidebarTextScale(scale float64) {
 // relayForwarder carries the workspace verbs' host pushes to the server's
 // relay, which is built after the verbs.
 type relayForwarder struct {
-	lateBound[workspace.HostRelay]
+	latebound.Ref[workspace.HostRelay]
 }
 
 func (f *relayForwarder) relay() (workspace.HostRelay, bool) {
-	return f.load()
+	return f.Load()
 }
 
 func (f *relayForwarder) OpenInEditor(ws ids.WorkspaceID, path string, line *uint32) {
@@ -238,11 +214,11 @@ func (f *relayForwarder) ReturnFeedToTail(ws ids.WorkspaceID) {
 // verbsForwarder carries a reference to the workspace verbs for the lifecycle
 // hooks the fleet is wired with before the verbs exist.
 type verbsForwarder struct {
-	lateBound[workspace.Verbs]
+	latebound.Ref[workspace.Verbs]
 }
 
 func (f *verbsForwarder) verbs() (workspace.Verbs, bool) {
-	return f.load()
+	return f.Load()
 }
 
 // bound answers the workspace verbs for a call made through the forwarder. One
@@ -665,7 +641,7 @@ func (d deployChecks) Resume(ctx context.Context, ws ids.WorkspaceID) error {
 // healthForwarder carries the session watcher's diagnostics verdict to the
 // health reporter, which is built after the fleet the watchers live in.
 type healthForwarder struct {
-	bound lateBound[health.Reporter]
+	bound latebound.Ref[health.Reporter]
 }
 
 // bind installs the reporter. THE REPORTER OPENS THE NETWORK FAULTS, which the
@@ -675,21 +651,18 @@ func (f *healthForwarder) bind(reporter health.Reporter, attached feedAttached) 
 	if attached.feed == nil {
 		panic("zettel: the health reporter was bound before the feed was attached to the fault surfaces")
 	}
-	f.bound.bind(reporter)
+	f.bound.Bind(reporter)
 }
 
 func (f *healthForwarder) reporter() (health.Reporter, bool) {
-	return f.bound.load()
+	return f.bound.Load()
 }
 
 // historyForwarder is the feed resolver's history source, which is the session
 // fleet's: the fleet is built after the feed resolver (it routes into it), so
 // the source is bound once the fleet exists.
 type historyForwarder struct {
-	mu    sync.RWMutex
-	fleet feed.HistorySource
-	peers feed.PeerDeliverySource
-	tasks feed.VendorTaskSource
+	latebound.Ref[historyAndPeers]
 }
 
 // historyAndPeers is what the fleet serves the feed: its history, the ends of
@@ -700,23 +673,12 @@ type historyAndPeers interface {
 	feed.VendorTaskSource
 }
 
-// bind installs the fleet.
-func (h *historyForwarder) bind(fleet historyAndPeers) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.fleet = fleet
-	h.peers = fleet
-	h.tasks = fleet
-}
-
 // ResolveVendorTask asks through the fleet which agent of a session one vendor
 // task id names. A lookup before the fleet exists is a boot-order defect and
 // fails loudly.
 func (h *historyForwarder) ResolveVendorTask(ctx context.Context, ws ids.WorkspaceID, session, vendorTaskID string) (feed.VendorTaskAgent, error) {
-	h.mu.RLock()
-	fleet := h.tasks
-	h.mu.RUnlock()
-	if fleet == nil {
+	fleet, ok := h.Load()
+	if !ok {
 		return feed.VendorTaskAgent{}, errors.New("zettel: a vendor task was resolved before the session fleet was built")
 	}
 	return fleet.ResolveVendorTask(ctx, ws, session, vendorTaskID)
@@ -725,10 +687,8 @@ func (h *historyForwarder) ResolveVendorTask(ctx context.Context, ws ids.Workspa
 // ReadHistory reads through the fleet. A read before the fleet exists is a
 // boot-order defect and fails loudly rather than reading as "no session".
 func (h *historyForwarder) ReadHistory(ctx context.Context, ws ids.WorkspaceID, target *conversationv1.AgentId, after *conversationv1.HistoryPointer) (*conversationv1.HistoryPage, error) {
-	h.mu.RLock()
-	fleet := h.fleet
-	h.mu.RUnlock()
-	if fleet == nil {
+	fleet, ok := h.Load()
+	if !ok {
 		return nil, errors.New("zettel: history was read before the session fleet was built")
 	}
 	return fleet.ReadHistory(ctx, ws, target, after)
@@ -737,10 +697,8 @@ func (h *historyForwarder) ReadHistory(ctx context.Context, ws ids.WorkspaceID, 
 // ReadInherited reads a fork's inherited past through the fleet. A read before
 // the fleet exists is a boot-order defect and fails loudly.
 func (h *historyForwarder) ReadInherited(ctx context.Context, ws ids.WorkspaceID, book *conversationv1.AgentId, after *conversationv1.HistoryPointer, throughMs int64) (*conversationv1.HistoryPage, error) {
-	h.mu.RLock()
-	fleet := h.fleet
-	h.mu.RUnlock()
-	if fleet == nil {
+	fleet, ok := h.Load()
+	if !ok {
 		return nil, errors.New("zettel: history was read before the session fleet was built")
 	}
 	return fleet.ReadInherited(ctx, ws, book, after, throughMs)
@@ -750,10 +708,8 @@ func (h *historyForwarder) ReadInherited(ctx context.Context, ws ids.WorkspaceID
 // of one cross-session message. A lookup before the fleet exists is a
 // boot-order defect and fails loudly.
 func (h *historyForwarder) ResolvePeerDelivery(ctx context.Context, ws ids.WorkspaceID, deliveryID string) (feed.PeerDeliveryEnds, error) {
-	h.mu.RLock()
-	fleet := h.peers
-	h.mu.RUnlock()
-	if fleet == nil {
+	fleet, ok := h.Load()
+	if !ok {
 		return feed.PeerDeliveryEnds{}, errors.New("zettel: a peer delivery was resolved before the session fleet was built")
 	}
 	return fleet.ResolvePeerDelivery(ctx, ws, deliveryID)
@@ -765,12 +721,12 @@ func (h *historyForwarder) ResolvePeerDelivery(ctx context.Context, ws ids.Works
 // is a boot-order defect and fails loudly rather than forking a parent whose
 // deliveries nothing holds.
 type deliveryForwarder struct {
-	lateBound[promptqueue.Queue]
+	latebound.Ref[promptqueue.Queue]
 }
 
 // Exclusively runs PERFORM while the queue delivers nothing to WS.
 func (d *deliveryForwarder) Exclusively(ctx context.Context, ws ids.WorkspaceID, what string, perform func(context.Context) error) error {
-	queue, ok := d.load()
+	queue, ok := d.Load()
 	if !ok {
 		return errors.New("zettel: a fork was made before the prompt queue was built")
 	}
@@ -782,14 +738,14 @@ func (d *deliveryForwarder) Exclusively(ctx context.Context, ws ids.WorkspaceID,
 // is built after the fleet, and a fork is made only at a create or a bring-up,
 // after both exist. One asked for earlier is a boot-order defect and fails.
 type forkPeersForwarder struct {
-	lateBound[workspace.ForkPeers]
+	latebound.Ref[workspace.ForkPeers]
 }
 
 var errForkPeersUnbound = errors.New("zettel: a fork was made before the fork peers were built")
 
 // ServedBy answers the other daemon that serves WS, empty for this one.
 func (f *forkPeersForwarder) ServedBy(ctx context.Context, ws ids.WorkspaceID) (string, error) {
-	peers, ok := f.load()
+	peers, ok := f.Load()
 	if !ok {
 		return "", errForkPeersUnbound
 	}
@@ -798,7 +754,7 @@ func (f *forkPeersForwarder) ServedBy(ctx context.Context, ws ids.WorkspaceID) (
 
 // Probe asks the daemon at ADDRESS whether a fork of PARENT could be made.
 func (f *forkPeersForwarder) Probe(ctx context.Context, address string, parent ids.WorkspaceID) error {
-	peers, ok := f.load()
+	peers, ok := f.Load()
 	if !ok {
 		return errForkPeersUnbound
 	}
@@ -807,7 +763,7 @@ func (f *forkPeersForwarder) Probe(ctx context.Context, address string, parent i
 
 // Hold runs USE while the daemon at ADDRESS holds PARENT.
 func (f *forkPeersForwarder) Hold(ctx context.Context, address string, parent ids.WorkspaceID, use workspace.ForkUse) error {
-	peers, ok := f.load()
+	peers, ok := f.Load()
 	if !ok {
 		return errForkPeersUnbound
 	}
@@ -816,7 +772,7 @@ func (f *forkPeersForwarder) Hold(ctx context.Context, address string, parent id
 
 // Await returns once the daemon at ADDRESS has seen PARENT finish a turn.
 func (f *forkPeersForwarder) Await(ctx context.Context, address string, parent ids.WorkspaceID) error {
-	peers, ok := f.load()
+	peers, ok := f.Load()
 	if !ok {
 		return errForkPeersUnbound
 	}
@@ -828,13 +784,13 @@ func (f *forkPeersForwarder) Await(ctx context.Context, address string, parent i
 // footer. An edge before the queue is bound is a wiring defect, said at ERROR:
 // the prompts held after reconnect would wait for the next edge.
 type vendorServesForwarder struct {
-	lateBound[promptqueue.Queue]
+	latebound.Ref[promptqueue.Queue]
 	log dlog.Logger
 }
 
 // VendorServes tells the queue the workspace's vendor serves again.
 func (f *vendorServesForwarder) VendorServes(ws ids.WorkspaceID, was string) {
-	queue, ok := f.load()
+	queue, ok := f.Load()
 	if !ok {
 		f.log.Error("daemon.cmd.vendor_serves", "the vendor served again before the prompt queue was wired; its after-reconnect holds were not released", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "vendor_block": was, "invariant_violation": "the queue is bound before any footer edge",
@@ -848,13 +804,13 @@ func (f *vendorServesForwarder) VendorServes(ws ids.WorkspaceID, was string) {
 // which is built after the footer because it takes the footer as its status
 // source.
 type statusChangedForwarder struct {
-	lateBound[sidebar.Resolver]
+	latebound.Ref[sidebar.Resolver]
 	log dlog.Logger
 }
 
 // StatusChanged tells the roster the workspace's footer status moved.
 func (f *statusChangedForwarder) StatusChanged(ws ids.WorkspaceID) {
-	roster, ok := f.load()
+	roster, ok := f.Load()
 	if !ok {
 		f.log.Error("daemon.cmd.status_changed", "the footer's status moved before the roster was wired; the row did not re-project it", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "invariant_violation": "the roster is bound before any footer edge",
@@ -867,13 +823,13 @@ func (f *statusChangedForwarder) StatusChanged(ws ids.WorkspaceID) {
 // shimHoldForwarder carries the roster's shim hold changes to the cache
 // keeper, which is built after the roster.
 type shimHoldForwarder struct {
-	lateBound[*cachelapse.Keeper]
+	latebound.Ref[*cachelapse.Keeper]
 	log dlog.Logger
 }
 
 // ShimHoldChanged tells the keeper workspace WS's shim hold moved.
 func (f *shimHoldForwarder) ShimHoldChanged(ws ids.WorkspaceID) {
-	keeper, ok := f.load()
+	keeper, ok := f.Load()
 	if !ok {
 		f.log.Error("daemon.cmd.shim_hold_changed", "a shim hold moved before the cache keeper was wired; its stand-down was not reconciled", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "invariant_violation": "the cache keeper is bound before any roster render",
@@ -902,7 +858,7 @@ type mergeTarget interface {
 // forwarder is the same defect, and the drain has no error to answer it with,
 // so it panics.
 type mergeForwarder struct {
-	lateBound[mergeTarget]
+	latebound.Ref[mergeTarget]
 }
 
 var (
@@ -911,7 +867,7 @@ var (
 )
 
 func (f *mergeForwarder) mover() (mergeTarget, error) {
-	target, ok := f.load()
+	target, ok := f.Load()
 	if !ok {
 		return nil, errMergeMoverUnbound
 	}
@@ -973,7 +929,7 @@ func (f *mergeForwarder) Drain(ctx context.Context) {
 // front waiting on it is offered again. Before the orchestrator is bound no
 // merge exists to wait on a lease, so a change then concerns none.
 func (f *mergeForwarder) LeaseChanged(ws ids.WorkspaceID) {
-	if target, ok := f.load(); ok {
+	if target, ok := f.Load(); ok {
 		target.LeaseChanged(ws)
 	}
 }
@@ -981,7 +937,7 @@ func (f *mergeForwarder) LeaseChanged(ws ids.WorkspaceID) {
 // TakeRequestingTurn asks the orchestrator whether a turn asked for a merge.
 // Before the orchestrator is bound no merge was asked for, so none was.
 func (f *mergeForwarder) TakeRequestingTurn(ws ids.WorkspaceID, turn ids.TurnID) bool {
-	target, ok := f.load()
+	target, ok := f.Load()
 	return ok && target.TakeRequestingTurn(ws, turn)
 }
 
@@ -990,7 +946,7 @@ func (f *mergeForwarder) TakeRequestingTurn(ws ids.WorkspaceID, turn ids.TurnID)
 // holds a run on the service, and none is held: the release has nothing to
 // let go.
 func (f *mergeForwarder) TakeTestRunsOff(ctx context.Context) (func(answered error), error) {
-	if target, ok := f.load(); ok {
+	if target, ok := f.Load(); ok {
 		return target.TakeTestRunsOff(ctx)
 	}
 	return func(error) {}, nil
@@ -1005,11 +961,11 @@ var errMergeMoverUnbound = errors.New("zettel: the merge orchestrator is not bou
 // reports submit through. A report reaching it before the service is bound is
 // a defect in the boot order, answered as an error.
 type reportsForwarder struct {
-	lateBound[*landingreports.Service]
+	latebound.Ref[*landingreports.Service]
 }
 
 func (f *reportsForwarder) service() (*landingreports.Service, error) {
-	target, ok := f.load()
+	target, ok := f.Load()
 	if !ok {
 		return nil, fmt.Errorf("zettel: a landing report was asked for before the landing reports existed")
 	}
@@ -1051,12 +1007,12 @@ func (f *reportsForwarder) HandBack(ctx context.Context, ws ids.WorkspaceID, rec
 // promptroute.Holds), and refusing,
 // loudly, a supersession that arrives before it.
 type holdsForwarder struct {
-	lateBound[untoldnotice.Holds]
+	latebound.Ref[untoldnotice.Holds]
 }
 
 // Supersede implements untoldnotice.Holds through the bound queue.
 func (f *holdsForwarder) Supersede(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (bool, error) {
-	target, ok := f.load()
+	target, ok := f.Load()
 	if !ok {
 		return false, fmt.Errorf("zettel: a notice was superseded before the prompt queue existed")
 	}
@@ -1067,13 +1023,13 @@ func (f *holdsForwarder) Supersede(ctx context.Context, ws ids.WorkspaceID, turn
 // notifier built before the orchestrator (workspacesubs): bound once the
 // orchestrator exists, and refusing, loudly, a question that arrives before it.
 type judgingForwarder struct {
-	lateBound[merge.Orchestrator]
+	latebound.Ref[merge.Orchestrator]
 }
 
 // LandingAwaitsJudgment implements workspacesubs.Judging through the bound
 // orchestrator.
 func (f *judgingForwarder) LandingAwaitsJudgment(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
-	target, ok := f.load()
+	target, ok := f.Load()
 	if !ok {
 		return false, fmt.Errorf("zettel: a landing's verdict was asked about before the merge orchestrator existed")
 	}
@@ -1085,12 +1041,12 @@ func (f *judgingForwarder) LandingAwaitsJudgment(ctx context.Context, ws ids.Wor
 // taken up only once the server is bound (Prime, the takeover), so a reporter
 // asked for before then is a wiring defect.
 type createProgressForwarder struct {
-	lateBound[server.Server]
+	latebound.Ref[server.Server]
 }
 
 // For answers OPID's reporter.
 func (f *createProgressForwarder) For(opID string) workspace.CreateProgress {
-	target, ok := f.load()
+	target, ok := f.Load()
 	if !ok {
 		panic("zettel: a held create's op was answered before the server was bound")
 	}
@@ -1101,12 +1057,12 @@ func (f *createProgressForwarder) For(opID string) workspace.CreateProgress {
 // verbs, which are built after the rollout controller that asks at its
 // takeover.
 type queuedCreatesForwarder struct {
-	lateBound[workspace.Verbs]
+	latebound.Ref[workspace.Verbs]
 }
 
 // RecoverQueuedCreates takes up the held creates.
 func (f *queuedCreatesForwarder) RecoverQueuedCreates(ctx context.Context) error {
-	target, ok := f.load()
+	target, ok := f.Load()
 	if !ok {
 		return fmt.Errorf("zettel: the held creates were taken up before the workspace verbs existed")
 	}
@@ -1117,7 +1073,7 @@ func (f *queuedCreatesForwarder) RecoverQueuedCreates(ctx context.Context) error
 // the fold sweeper, which is built after the workspace verbs it folds with,
 // and the deploy is built before them.
 type foldSweepForwarder struct {
-	lateBound[deploy.FoldSweeper]
+	latebound.Ref[deploy.FoldSweeper]
 	log dlog.Logger
 }
 
@@ -1126,7 +1082,7 @@ var _ deploy.FoldSweeper = (*foldSweepForwarder)(nil)
 // Sweep runs the sweeper. A sweep asked for before the verbs are bound is a
 // wiring defect, recorded and answered as an error.
 func (f *foldSweepForwarder) Sweep(ctx context.Context) error {
-	target, ok := f.load()
+	target, ok := f.Load()
 	if !ok {
 		err := errors.New("zettel: the sidebar was swept for a deploy before the workspace verbs existed")
 		f.log.Error("daemon.foldsweep.sweep", "the deploy's sweep ran before the fold sweeper was bound; nothing was folded", dlog.WithCause(nil, err))
@@ -1138,7 +1094,7 @@ func (f *foldSweepForwarder) Sweep(ctx context.Context) error {
 // moveForwarder carries the rollout's rename moves to the workspace verbs,
 // which are built after the rollout controller.
 type moveForwarder struct {
-	lateBound[rollout.MoveApplier]
+	latebound.Ref[rollout.MoveApplier]
 }
 
 var _ rollout.MoveApplier = (*moveForwarder)(nil)
@@ -1147,7 +1103,7 @@ var _ rollout.MoveApplier = (*moveForwarder)(nil)
 var errMoveApplierUnbound = errors.New("zettel: the workspace verbs are not bound; a rename's move cannot run")
 
 func (f *moveForwarder) ApplyOwedMove(ctx context.Context, ws ids.WorkspaceID) error {
-	m, ok := f.load()
+	m, ok := f.Load()
 	if !ok {
 		return errMoveApplierUnbound
 	}
@@ -1155,7 +1111,7 @@ func (f *moveForwarder) ApplyOwedMove(ctx context.Context, ws ids.WorkspaceID) e
 }
 
 func (f *moveForwarder) MoveOwed(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
-	m, ok := f.load()
+	m, ok := f.Load()
 	if !ok {
 		return false, errMoveApplierUnbound
 	}
@@ -1169,11 +1125,11 @@ func (f *moveForwarder) MoveOwed(ctx context.Context, ws ids.WorkspaceID) (bool,
 // the graph that binds the tracker, so a fact reaching it unbound is a defect
 // in the graph's order, and panics.
 type childrenForwarder struct {
-	lateBound[*children.Tracker]
+	latebound.Ref[*children.Tracker]
 }
 
 func (f *childrenForwarder) tracker() *children.Tracker {
-	target, ok := f.load()
+	target, ok := f.Load()
 	if !ok {
 		panic("zettel: a child's fact arrived before the children tracker existed")
 	}

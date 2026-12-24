@@ -7,6 +7,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/latebound"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/wsm"
 )
@@ -14,7 +15,7 @@ import (
 // enqueuePrompts carries the merge orchestrator's enqueue compaction to the
 // prompt handler, which is built after the orchestrator.
 type enqueuePrompts struct {
-	lateBound[prompthandler.Submitter]
+	latebound.Ref[prompthandler.Submitter]
 	// awaitTurnEnd waits for the compaction's turn (workspace.Fleet.AwaitTurnEnd).
 	awaitTurnEnd func(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (wsm.TurnClose, error)
 }
@@ -25,7 +26,7 @@ type enqueuePrompts struct {
 // submitted or waited for; one asked for before the handler is bound is a
 // wiring defect, answered as an error.
 func (p *enqueuePrompts) compactForQueue(ctx context.Context, ws ids.WorkspaceID, instructions string) (wsm.TurnClose, error) {
-	prompts, ok := p.load()
+	prompts, ok := p.Load()
 	if !ok {
 		return 0, fmt.Errorf("zettel: a merge's enqueue compaction was asked for before the prompt handler existed")
 	}

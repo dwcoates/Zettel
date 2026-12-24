@@ -84,7 +84,7 @@ func newDiagnosticsSink(t *testing.T, reporter health.Reporter) *lifecycleSink {
 	ref := &healthForwarder{}
 	ref.bind(reporter, feedAttached{feed: &recordingFeed{}})
 	builds := &rolloutForwarder{}
-	builds.bind(&fakeBuildJudge{})
+	builds.Bind(&fakeBuildJudge{})
 	return &lifecycleSink{health: ref, builds: builds, log: dlog.NewTestLogger()}
 }
 
@@ -426,7 +426,7 @@ func TestCloseOnEdgeClosesTheWorkspacesFaultsTheEdgeEnds(t *testing.T) {
 func TestADiagnosticsPushWithNoBoundReporterIsRecordedNotDropped(t *testing.T) {
 	// Arrange
 	builds := &rolloutForwarder{}
-	builds.bind(&fakeBuildJudge{})
+	builds.Bind(&fakeBuildJudge{})
 	sink := &lifecycleSink{health: &healthForwarder{}, builds: builds, log: dlog.NewTestLogger()}
 
 	// Act / Assert: an unbound forwarder must not panic; the boot-order defect
@@ -455,7 +455,7 @@ func TestEveryDiagnosticsPushRecordNamesItsWorkspace(t *testing.T) {
 				forwarder.bind(&fakeReporter{}, feedAttached{feed: &recordingFeed{}})
 			}
 			builds := &rolloutForwarder{}
-			builds.bind(&fakeBuildJudge{})
+			builds.Bind(&fakeBuildJudge{})
 			sink := &lifecycleSink{health: forwarder, builds: builds, log: log}
 
 			// Act
@@ -588,7 +588,7 @@ func TestEveryDiagnosticsFrameReportsItsShimBuild(t *testing.T) {
 			// Arrange
 			judge := &fakeBuildJudge{}
 			builds := &rolloutForwarder{}
-			builds.bind(judge)
+			builds.Bind(judge)
 			sink := &lifecycleSink{health: &healthForwarder{}, builds: builds, log: dlog.NewTestLogger()}
 
 			// Act
@@ -664,7 +664,7 @@ func TestAHostNotificationIsRaisedThroughTheWorkspaceVerbs(t *testing.T) {
 	// roster's attention marker.
 	verbs := &noticingVerbs{}
 	forwarder := &verbsForwarder{}
-	forwarder.bind(verbs)
+	forwarder.Bind(verbs)
 	sink := &lifecycleSink{verbs: forwarder, log: dlog.NewTestLogger()}
 	note := sessionwatcher.HostNotification{Kind: sessionwatcher.NotificationPermissionRequested}
 
@@ -681,7 +681,7 @@ func TestSettledAsksClearTheAttentionMarkerThroughTheWorkspaceVerbs(t *testing.T
 	// Arrange.
 	verbs := &noticingVerbs{}
 	forwarder := &verbsForwarder{}
-	forwarder.bind(verbs)
+	forwarder.Bind(verbs)
 	sink := &lifecycleSink{verbs: forwarder, log: dlog.NewTestLogger()}
 
 	// Act.
@@ -807,7 +807,7 @@ func (f *fakeShimBouncer) BounceShim(_ context.Context, ws ids.WorkspaceID, reas
 func queryDiedSink(bouncer *fakeShimBouncer) (*lifecycleSink, *dlog.TestLogger) {
 	log := dlog.NewTestLogger()
 	builds := &rolloutForwarder{}
-	builds.bind(bouncer)
+	builds.Bind(bouncer)
 	return &lifecycleSink{health: &healthForwarder{}, builds: builds, log: log}, log
 }
 

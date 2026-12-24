@@ -381,14 +381,14 @@ func TestEveryForwardedVerbsReadGoesThroughBound(t *testing.T) {
 
 // TestEveryForwarderCarriesItsCollaboratorThroughLateBound pins the shared
 // shape: no forwarder guards its one late-bound collaborator with a mutex of
-// its own. historyForwarder binds three sources at once and deployCheckHook's
-// lock guards its owed deploy too, so each keeps its own.
+// its own. deployCheckHook's lock guards its owed deploy too, so it keeps its
+// own.
 func TestEveryForwarderCarriesItsCollaboratorThroughLateBound(t *testing.T) {
 	sourcescan.InPackage(t, cmdZetteldDir)
 	// Arrange
 	forwarder := regexp.MustCompile(`type (\w+(?:Forwarder|Hook)) struct \{\n\tmu +sync\.RWMutex`)
-	allowed := map[string]bool{"historyForwarder": true, "deployCheckHook": true}
-	embedded := regexp.MustCompile(`\tlateBound\[`)
+	allowed := map[string]bool{"deployCheckHook": true}
+	embedded := regexp.MustCompile(`\tlatebound\.Ref\[`)
 
 	// Act
 	var handRolled []string
@@ -404,10 +404,10 @@ func TestEveryForwarderCarriesItsCollaboratorThroughLateBound(t *testing.T) {
 
 	// Assert
 	if len(handRolled) != 0 {
-		t.Fatalf("forwarders guarding their collaborator by hand: %v; embed lateBound", handRolled)
+		t.Fatalf("forwarders guarding their collaborator by hand: %v; embed latebound.Ref", handRolled)
 	}
 	if carried < 16 {
-		t.Fatalf("found %d forwarders embedding lateBound, want the 16 the extraction moved", carried)
+		t.Fatalf("found %d forwarders embedding latebound.Ref, want the 16 the extraction moved", carried)
 	}
 }
 

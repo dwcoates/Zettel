@@ -55,7 +55,7 @@ func TestRelayForwarderCarriesReturnFeedToTailToTheBoundRelay(t *testing.T) {
 	// Arrange.
 	target := &recordingRelay{}
 	var f relayForwarder
-	f.bind(target)
+	f.Bind(target)
 
 	// Act.
 	f.ReturnFeedToTail("w1")
@@ -70,7 +70,7 @@ func TestRelayForwarderCarriesOpenCommitLogToTheBoundRelay(t *testing.T) {
 	// Arrange.
 	target := &recordingRelay{}
 	var f relayForwarder
-	f.bind(target)
+	f.Bind(target)
 	log := &zettelv1.OpenInEditorCommitLog{RepositoryDir: "/repo", Branch: "master", Commit: "abc123"}
 
 	// Act.
@@ -86,7 +86,7 @@ func TestRelayForwarderCarriesRunInTerminalToTheBoundRelay(t *testing.T) {
 	// Arrange.
 	target := &recordingRelay{}
 	var f relayForwarder
-	f.bind(target)
+	f.Bind(target)
 	command := &zettelv1.OpenInEditorTerminalCommand{Command: "ls -la"}
 
 	// Act.
@@ -120,7 +120,7 @@ func (f fixedHistory) ResolveVendorTask(context.Context, ids.WorkspaceID, string
 func TestHistoryForwarderResolvesAVendorTaskThroughTheBoundFleet(t *testing.T) {
 	// Arrange.
 	var f historyForwarder
-	f.bind(fixedHistory{})
+	f.Bind(fixedHistory{})
 
 	// Act.
 	got, err := f.ResolveVendorTask(context.Background(), "w1", "agent-main", "a47cd")
@@ -147,7 +147,7 @@ func TestHistoryForwarderResolvingAVendorTaskBeforeTheFleetIsAnError(t *testing.
 func TestHistoryForwarderResolvesAPeerDeliveryThroughTheBoundFleet(t *testing.T) {
 	// Arrange.
 	var f historyForwarder
-	f.bind(fixedHistory{})
+	f.Bind(fixedHistory{})
 
 	// Act.
 	got, err := f.ResolvePeerDelivery(context.Background(), "w1", "m-1")
@@ -175,7 +175,7 @@ func TestHistoryForwarderReadsThroughTheBoundFleet(t *testing.T) {
 	// Arrange.
 	want := &conversationv1.HistoryPage{}
 	var f historyForwarder
-	f.bind(fixedHistory{page: want})
+	f.Bind(fixedHistory{page: want})
 
 	// Act.
 	got, err := f.ReadHistory(context.Background(), "w1", nil, nil)
@@ -203,7 +203,7 @@ func TestHistoryForwarderReadsInheritedThroughTheBoundFleet(t *testing.T) {
 	// Arrange.
 	want := &conversationv1.HistoryPage{}
 	var f historyForwarder
-	f.bind(fixedHistory{page: want})
+	f.Bind(fixedHistory{page: want})
 
 	// Act.
 	got, err := f.ReadInherited(context.Background(), "w1", &conversationv1.AgentId{Value: "book"}, nil, 1)
@@ -242,7 +242,7 @@ func TestDeliveryForwarderHoldsThroughTheBoundQueue(t *testing.T) {
 	// Arrange.
 	queue := &exclusiveQueue{}
 	var d deliveryForwarder
-	d.bind(queue)
+	d.Bind(queue)
 	ran := false
 
 	// Act.
@@ -280,7 +280,7 @@ func TestVendorServesForwarderCarriesTheEdgeToTheBoundQueue(t *testing.T) {
 	// Arrange
 	queue := &servedQueue{}
 	f := &vendorServesForwarder{log: dlog.NewTestLogger()}
-	f.bind(queue)
+	f.Bind(queue)
 
 	// Act
 	f.VendorServes("ws-1", "usage_limit")
@@ -381,7 +381,7 @@ func TestTheMergeForwarderCarriesTheTestServicesHold(t *testing.T) {
 			f := &mergeForwarder{}
 			target := &recordingMover{}
 			if tc.bound {
-				f.bind(target)
+				f.Bind(target)
 			}
 
 			// Act.
@@ -413,7 +413,7 @@ func TestTheMergeForwarderCarriesALeaseChange(t *testing.T) {
 			f := &mergeForwarder{}
 			target := &recordingMover{}
 			if tc.bound {
-				f.bind(target)
+				f.Bind(target)
 			}
 
 			// Act.
@@ -446,7 +446,7 @@ func TestTheMergeForwarderCarriesARequestingTurnQuestion(t *testing.T) {
 			// Arrange.
 			f := &mergeForwarder{}
 			if tc.bound {
-				f.bind(&recordingMover{})
+				f.Bind(&recordingMover{})
 			}
 
 			// Act.
@@ -464,7 +464,7 @@ func TestABoundMergeMoverCarriesBothMoves(t *testing.T) {
 	// Arrange.
 	f := &mergeForwarder{}
 	target := &recordingMover{}
-	f.bind(target)
+	f.Bind(target)
 
 	// Act.
 	errs := errors.Join(f.SuspendForTransfer(context.Background(), "ws-1"), f.AdoptWorkspace(context.Background(), "ws-1"))
@@ -479,7 +479,7 @@ func TestABoundMergeForwarderCarriesTheDrain(t *testing.T) {
 	// Arrange.
 	f := &mergeForwarder{}
 	target := &recordingMover{}
-	f.bind(target)
+	f.Bind(target)
 
 	// Act.
 	f.Drain(context.Background())
@@ -522,7 +522,7 @@ func TestTheMergeForwarderCarriesServingWidened(t *testing.T) {
 			f := &mergeForwarder{}
 			target := &recordingMover{}
 			if tc.bound {
-				f.bind(target)
+				f.Bind(target)
 			}
 			defer func() {
 				// Assert.
@@ -572,7 +572,7 @@ func TestVerbsForwarderPublishRegistryReachesTheBoundVerbs(t *testing.T) {
 			target := &publishingVerbs{err: tc.err}
 			f := &verbsForwarder{}
 			publish := f.publishRegistry("a test ran")
-			f.bind(target)
+			f.Bind(target)
 
 			// Act.
 			err := publish(context.Background())
@@ -625,7 +625,7 @@ func TestVerbsForwarderRepublishRosterReachesTheBoundVerbsNamingItsCause(t *test
 			target := &rosterVerbs{err: tc.err}
 			f := &verbsForwarder{}
 			republish := f.republishRoster("a branch was recounted")
-			f.bind(target)
+			f.Bind(target)
 
 			// Act.
 			err := republish(context.Background())
@@ -678,7 +678,7 @@ func TestVerbsForwarderBound(t *testing.T) {
 			f := &verbsForwarder{}
 			target := &mergeVerbs{}
 			if tc.bind {
-				f.bind(target)
+				f.Bind(target)
 			}
 
 			// Act.
@@ -723,7 +723,7 @@ func TestVerbsForwarderMergeReachesTheBoundVerbs(t *testing.T) {
 	// Arrange.
 	f := &verbsForwarder{}
 	target := &mergeVerbs{}
-	f.bind(target)
+	f.Bind(target)
 
 	// Act.
 	running, interruptErr := f.interruptTurn(context.Background(), "ws-1")
@@ -768,7 +768,7 @@ func TestVerbsForwarderStatus(t *testing.T) {
 			f := &verbsForwarder{}
 			target := &statusVerbs{status: tc.want, err: tc.err}
 			if tc.bind {
-				f.bind(target)
+				f.Bind(target)
 			}
 
 			// Act.
@@ -795,7 +795,7 @@ func boundReports(t *testing.T) (*reportsForwarder, wsm.DB, *dlog.TestSurfaces) 
 	db := wsmtest.OpenMemory(t)
 	logs := dlog.NewTestSurfaces()
 	f := &reportsForwarder{}
-	f.bind(landingreports.New(landingreports.Deps{DB: db, Log: logs}))
+	f.Bind(landingreports.New(landingreports.Deps{DB: db, Log: logs}))
 	return f, db, logs
 }
 
@@ -934,7 +934,7 @@ func TestHoldsForwarderSupersedesThroughTheBoundQueue(t *testing.T) {
 	// Arrange
 	f := &holdsForwarder{}
 	q := &supersedingQueue{retired: true}
-	f.bind(q)
+	f.Bind(q)
 
 	// Act
 	retired, err := f.Supersede(context.Background(), "ws-a", "turn-1")
@@ -971,7 +971,7 @@ func (o judgingOrchestrator) LandingAwaitsJudgment(context.Context, ids.Workspac
 func TestJudgingForwarderAnswersThroughTheBoundOrchestrator(t *testing.T) {
 	// Arrange
 	f := &judgingForwarder{}
-	f.bind(judgingOrchestrator{awaits: true})
+	f.Bind(judgingOrchestrator{awaits: true})
 
 	// Act
 	awaits, err := f.LandingAwaitsJudgment(context.Background(), "ws-a")
@@ -999,7 +999,7 @@ func TestABoundMergeForwarderCarriesAQueueReview(t *testing.T) {
 	// Arrange.
 	f := &mergeForwarder{}
 	target := &recordingMover{}
-	f.bind(target)
+	f.Bind(target)
 
 	// Act.
 	err := f.ReviewQueues(context.Background(), func(ws ids.WorkspaceID) bool { return ws == "handed" })
@@ -1049,7 +1049,7 @@ func TestVerbsForwarderAnswerColdGateReachesTheBoundVerbs(t *testing.T) {
 			// Arrange.
 			target := &answeringVerbs{err: tc.err}
 			f := &verbsForwarder{}
-			f.bind(target)
+			f.Bind(target)
 			pay := &zettelv1.AnswerColdGateRequest{Choice: &zettelv1.AnswerColdGateRequest_Pay{Pay: &zettelv1.AnswerColdGatePay{}}}
 
 			// Act.
@@ -1088,7 +1088,7 @@ func TestVerbsForwarderPassesASignInToTheVerbs(t *testing.T) {
 	// Arrange.
 	verbs := &signingVerbs{}
 	f := &verbsForwarder{}
-	f.bind(verbs)
+	f.Bind(verbs)
 
 	// Act.
 	err := f.OnSignedIn("w1")
@@ -1128,7 +1128,7 @@ func TestTheMergeForwarderCarriesAPausedMergesReturn(t *testing.T) {
 			f := &mergeForwarder{}
 			target := &recordingMover{}
 			if tc.bound {
-				f.bind(target)
+				f.Bind(target)
 			}
 
 			// Act.
@@ -1139,50 +1139,6 @@ func TestTheMergeForwarderCarriesAPausedMergesReturn(t *testing.T) {
 				t.Fatalf("ReturnPausedMerges = %v, calls %v; want %v and %v", err, target.calls, tc.wantErr, tc.want)
 			}
 		})
-	}
-}
-
-func TestLateBound(t *testing.T) {
-	cases := []struct {
-		name   string
-		bind   bool
-		want   string
-		wantOK bool
-	}{
-		{name: "unbound answers the zero value and false", bind: false, want: "", wantOK: false},
-		{name: "bound answers the collaborator", bind: true, want: "target", wantOK: true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			var b lateBound[string]
-			if tc.bind {
-				b.bind("target")
-			}
-
-			// Act
-			got, ok := b.load()
-
-			// Assert
-			if got != tc.want || ok != tc.wantOK {
-				t.Fatalf("load = %q, %v, want %q, %v", got, ok, tc.want, tc.wantOK)
-			}
-		})
-	}
-}
-
-func TestLateBoundAnswersTheLastBinding(t *testing.T) {
-	// Arrange
-	var b lateBound[string]
-	b.bind("first")
-	b.bind("second")
-
-	// Act
-	got, ok := b.load()
-
-	// Assert
-	if got != "second" || !ok {
-		t.Fatalf("load = %q, %v, want the last binding", got, ok)
 	}
 }
 
@@ -1202,7 +1158,7 @@ func TestFoldSweepForwarderCarriesTheSweepToTheBoundSweeper(t *testing.T) {
 	failed := errors.New("fold subsection: holds_current")
 	target := &recordingSweeper{err: failed}
 	f := &foldSweepForwarder{log: dlog.NewTestLogger()}
-	f.bind(target)
+	f.Bind(target)
 
 	// Act
 	err := f.Sweep(context.Background())
@@ -1252,7 +1208,7 @@ func TestChildrenForwarderCarriesARegistryToTheBoundTracker(t *testing.T) {
 	// Arrange
 	feed := &childRowsFeed{}
 	f := &childrenForwarder{}
-	f.bind(children.New(children.Deps{Feed: feed, Footer: discardOpenChildren{}, Topbar: discardClosedChildren{},
+	f.Bind(children.New(children.Deps{Feed: feed, Footer: discardOpenChildren{}, Topbar: discardClosedChildren{},
 		Now: time.Now, Log: dlog.NewTestLogger()}))
 	parent := ids.WorkspaceID("ws-parent")
 
@@ -1341,7 +1297,7 @@ func TestABoundForkPeersForwarderPassesEveryCallOn(t *testing.T) {
 	// Arrange
 	peers := &recordingForkPeers{}
 	f := &forkPeersForwarder{}
-	f.bind(peers)
+	f.Bind(peers)
 
 	// Act
 	errs := forkPeerCalls(f)

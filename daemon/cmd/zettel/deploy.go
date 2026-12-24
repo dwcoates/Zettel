@@ -21,6 +21,7 @@ import (
 	"zettel/daemon/internal/holderensure"
 	"zettel/daemon/internal/hotreload"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/latebound"
 	"zettel/daemon/internal/persistentwifi"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rollout"
@@ -409,11 +410,11 @@ func buildDeployer(ctx context.Context, p deployerParams) (*deploy.Deployer, *de
 // rolloutForwarder carries the session watcher's build reports to the rollout
 // controller, which is built after the fleet the watchers live in.
 type rolloutForwarder struct {
-	lateBound[rollout.Controller]
+	latebound.Ref[rollout.Controller]
 }
 
 func (f *rolloutForwarder) controller() (rollout.Controller, bool) {
-	return f.load()
+	return f.Load()
 }
 
 // deployClientsForwarder carries the deploy's reads of the connected clients'
@@ -421,13 +422,13 @@ func (f *rolloutForwarder) controller() (rollout.Controller, bool) {
 // deploy. With no server yet no client can be connected, so the reads answer
 // none — the truth rather than a stand-in for it — and a push reaches nobody.
 type deployClientsForwarder struct {
-	lateBound[deploy.Clients]
+	latebound.Ref[deploy.Clients]
 }
 
 var _ deploy.Clients = (*deployClientsForwarder)(nil)
 
 func (f *deployClientsForwarder) bound() (deploy.Clients, bool) {
-	return f.load()
+	return f.Load()
 }
 
 func (f *deployClientsForwarder) EmacsBuilds() []deploy.EmacsClient {

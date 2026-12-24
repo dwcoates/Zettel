@@ -60,7 +60,7 @@ func TestEnqueuePromptsCompactForQueue(t *testing.T) {
 				return tt.closed, tt.awaitErr
 			}}
 			if tt.bind {
-				p.bind(submitter)
+				p.Bind(submitter)
 			}
 
 			// Act
@@ -87,7 +87,7 @@ func TestEnqueuePromptsCompactForQueueSubmitsTheEnqueueCompaction(t *testing.T) 
 	p := &enqueuePrompts{awaitTurnEnd: func(context.Context, ids.WorkspaceID, ids.TurnID) (wsm.TurnClose, error) {
 		return wsm.CloseCompleted, nil
 	}}
-	p.bind(submitter)
+	p.Bind(submitter)
 
 	// Act
 	if _, err := p.compactForQueue(context.Background(), "ws-1", "keep the purpose"); err != nil {
