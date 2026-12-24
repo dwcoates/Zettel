@@ -25,6 +25,7 @@ import (
 	"math"
 	"testing"
 	"time"
+	"zettel/e2e/kit/perfphase"
 	"zettel/e2e/kit/stack"
 
 	"zettel/daemon/integration/grantedclock"
@@ -64,35 +65,15 @@ const (
 	wlPerfWorkspaceDirBEnv = "ZETTEL_E2E_WORKSPACE_DIR_B"
 )
 
-// wlPerfRow is one shipped assertion and the budget it meets.
-type wlPerfRow struct {
-	name      string
-	p50Budget time.Duration
-	p95Budget time.Duration
-}
-
-// wlPerfRows is the area's five assertions, in one place.
-//
-// ONE TABLE, TWO READERS: the subtests below assert against it, and
-// `wlPerfAssertions` names the same rows to `perfDeclineArea` when the
-// calibration guard declines before the child is started. A declined area that
-// summarized a different set of names than the one it would have measured
-// would be reporting on assertions that do not exist.
-var wlPerfRows = []wlPerfRow{
-	{"perf-prompt-bubble", perfBudgetPromptBubbleP50, perfBudgetPromptBubbleP95},
-	{"perf-response-bubble", perfBudgetResponseBubbleP50, perfBudgetResponseBubbleP95},
-	{"perf-interrupt-footer", perfBudgetInterruptFooterP50, perfBudgetInterruptFooterP95},
-	{"perf-question-card", perfBudgetQuestionCardP50, perfBudgetQuestionCardP95},
-	{"perf-sidebar-selected", perfBudgetSidebarSelectedP50, perfBudgetSidebarSelectedP95},
-}
-
-// wlPerfAssertions names every assertion this area owns.
-func wlPerfAssertions() []string {
-	names := make([]string, 0, len(wlPerfRows))
-	for _, row := range wlPerfRows {
-		names = append(names, row.name)
-	}
-	return names
+// wlPerfRows is the area's five shipped assertions, in one place: the subtests
+// below assert against it, and it is what a decline is summarized by when the
+// calibration guard declines before the child is started.
+var wlPerfRows = []perfphase.Assertion{
+	{Name: "perf-prompt-bubble", P50Budget: perfBudgetPromptBubbleP50, P95Budget: perfBudgetPromptBubbleP95},
+	{Name: "perf-response-bubble", P50Budget: perfBudgetResponseBubbleP50, P95Budget: perfBudgetResponseBubbleP95},
+	{Name: "perf-interrupt-footer", P50Budget: perfBudgetInterruptFooterP50, P95Budget: perfBudgetInterruptFooterP95},
+	{Name: "perf-question-card", P50Budget: perfBudgetQuestionCardP50, P95Budget: perfBudgetQuestionCardP95},
+	{Name: "perf-sidebar-selected", P50Budget: perfBudgetSidebarSelectedP50, P95Budget: perfBudgetSidebarSelectedP95},
 }
 
 // TestPerfWebappLayer drives the perf area and asserts its shipped numbers.
@@ -119,10 +100,10 @@ func TestPerfWebappLayer(t *testing.T) {
 	// would assert nothing. §D2 says a decline is neither a pass nor a
 	// failure, so it must not be able to produce one.
 	//
-	// The five assertions below are named to `perfDeclineArea` so the phase
-	// summary carries the same DECLINED rows the subtests would have recorded.
-	if perfDeclined() {
-		perfDeclineArea(t, wlPerfAssertions()...)
+	// It is given the five assertions below, so the phase summary carries the
+	// same DECLINED rows the subtests would have recorded.
+	if phase.Calibration().Declined {
+		phase.DeclineArea(t, wlPerfRows...)
 	}
 
 	// THE HOST PARTICIPANT, WHICH EMACS WOULD BE — the same hold the
@@ -160,8 +141,8 @@ func TestPerfWebappLayer(t *testing.T) {
 	for _, tc := range wlPerfRows {
 		// ONE SUBTEST EACH, so a DECLINED calibration's skip scopes to one
 		// assertion instead of abandoning the four after it.
-		t.Run(tc.name, func(t *testing.T) {
-			wlShipped(t, shipped, tc.name).Assert(t, tc.p50Budget, tc.p95Budget)
+		t.Run(tc.Name, func(t *testing.T) {
+			wlShipped(t, shipped, tc.Name).Assert(t, tc.P50Budget, tc.P95Budget)
 		})
 	}
 

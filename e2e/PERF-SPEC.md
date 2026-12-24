@@ -899,11 +899,12 @@ time — it has a vitest child that drives 80 real chain traversals under
 guard DECLINED, the area started the child anyway, the child did not finish
 inside the 60 s bound, and the area FAILED on `child.WaitFor` — a red reported
 by a phase that had already decided it would assert nothing. A decline that can
-produce a failure is not a decline. So `perfDeclineArea` (`perf_harness_test.go`)
+produce a failure is not a decline. So `Phase.DeclineArea` (`kit/perfphase`)
 ends such an area at the calibration, before the child is started: it records
 one `DECLINED` summary row per assertion the area owns — so the phase summary
 says exactly what it would have said had the child run — and skips with the
-probe numbers in the reason. Covered by `perf_decline_test.go`.
+probe numbers in the reason. Covered by `kit/perfphase/phase_test.go`, which
+the merge gate runs.
 
 ### D3. Baselines and the regression check
 

@@ -43,6 +43,7 @@ The module-wide rule "Tests NEVER run real git or a real vendor" applies here in
 - `kit/` is its own Go module (`zettel/e2e/kit`, replaced into this one) and its own roster suite, `e2e-kit`, reused per package on the inputs each reads:
   - `kit/stack`: the world every scenario builds (`stack.World`, `stack.SharedWorld`, the webapp layer's driver, the suite's layout and programs, `stack.RunSuite`), with its own tests. Its unit takes the run's programs and declares the trees the layout checks.
   - `kit/scenario`: the scenario runner `scenario` calls.
+  - `kit/perfphase`: a perf phase's calibration, its summary and the decline of an area; the measurements stay in this package under the `perf` tag.
   - `kit/scans`: every scan of this package's sources and of `kit/stack`'s (the scenario inventory and seam lints, the scenario matrix, and the lints pinning each shared helper as the one place its shape is spelled). It runs in this directory and declares `e2e/` as its input.
   - `kit`: harness helpers that build nothing, with their tests.
 - A new harness test goes in `kit/`, beside its subject. A confined `e2e-kit` unit cannot run the real shim (its installed `node_modules` and built bundle come from the e2e suite's prebuild), so a harness test that needs a daemon takes one with the daemon suite's fake shim (`kit/stack/worldworkspace_test.go`, `helpersWorld`).
