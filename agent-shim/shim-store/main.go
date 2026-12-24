@@ -73,7 +73,7 @@ func main() {
 	logPath := flag.String("log", filepath.Join(zettel.Log(), "shim-store.log"), "log file path (size-capped, rotated into N generations)")
 	pprofAddr := flag.String("pprof", envStr(pprofEnvAddr, ""), "OPT-IN Go profiling surface: a unix socket path, or an explicitly loopback host:port (127.0.0.1:6061). Empty = OFF, which is the default; there is no always-on listener. The resolved surface is named in the store.pprof.enabled record at startup")
 	metricsRoot := flag.String("metrics-root", "", "ALWAYS-ON metrics surface root: the store listens on an ephemeral loopback port and advertises it in targets/store.json under it. Empty = OFF; the launchd plist passes it")
-	watchBuffer := flag.Int("watch-buffer", server.DefaultWatchBuffer, "per-subscriber WatchAgentSession frame buffer; a subscriber that overflows it is ended and must re-open with known_through")
+	watchBuffer := flag.Int("watch-buffer", server.DefaultWatchBuffer, "per-subscriber WatchAgentSession frame buffer; a subscriber that overflows it is ended and must re-open")
 	holderPath := flag.String("holder", "", "the socket holder's control socket: the store takes both its listeners from it instead of binding them, so its sockets outlive every restart. Empty = the store binds its own sockets (a test harness's private store)")
 	readSocketPath := flag.String("read-socket", "", "UDS path to serve storeread.v1.StoreRead, the read-only face, on; empty = beside --socket (store.sock → store-read.sock), which is where the daemon dials it")
 	flag.Parse()

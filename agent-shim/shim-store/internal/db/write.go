@@ -680,7 +680,7 @@ func (d *DB) refuse(fields logging.Fields, err error) error {
 	if fields.Operation == "" {
 		fields.Operation = "store.db"
 	}
-	if errors.Is(err, ErrInvalid) || errors.Is(err, ErrStalePointer) || errors.Is(err, ErrUnknownAgent) {
+	if errors.Is(err, ErrInvalid) || errors.Is(err, ErrStalePointer) || errors.Is(err, ErrStaleWriteMark) || errors.Is(err, ErrUnknownAgent) {
 		fields.Level = "debug"
 		if site := RefusalSite(err); site != "" {
 			fields.RefusalSite = site
@@ -718,7 +718,7 @@ func (d *DB) refuse(fields logging.Fields, err error) error {
 // it and before every write that commits after.
 func (d *DB) currentWriteSeq(ctx context.Context, tx *sql.Tx) (uint64, error) {
 	var seq uint64
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(write_seq), 0) FROM entry`).Scan(&seq); err != nil {
+	if err := tx.QueryRowContext(ctx, newestWriteSQL).Scan(&seq); err != nil {
 		return 0, storagef(err, "reading the current write ordinal")
 	}
 	return seq, nil

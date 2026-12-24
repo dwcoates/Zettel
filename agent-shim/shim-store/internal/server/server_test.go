@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -154,6 +155,10 @@ type fakeStore struct {
 	// sinceRelease, when non-nil, blocks LinesSince until the test closes it.
 	sinceRelease chan struct{}
 
+	// markErr fails WriteMark at every ordinal from markErrFrom on.
+	markErr     error
+	markErrFrom uint64
+
 	bashRun    BashRunReplay
 	bashRunErr error
 	// bashRunEntered is closed the first time BashRun is called, which is the
@@ -293,6 +298,19 @@ func (f *fakeStore) ReadPageThrough(_ context.Context, _ string, throughAtMs int
 	f.throughAtMs = throughAtMs
 	f.mu.Unlock()
 	return f.page, f.pageErr
+}
+
+// fakeMark is the mark fakeStore mints: the book and the ordinal in the clear,
+// so a test reads back which write a frame states.
+func fakeMark(agentID string, seq uint64) string { return fmt.Sprintf("%s@%d", agentID, seq) }
+
+func (f *fakeStore) WriteMark(_ context.Context, agentID string, seq uint64) (*storev1.StoreWriteMark, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.markErr != nil && seq >= f.markErrFrom {
+		return nil, f.markErr
+	}
+	return &storev1.StoreWriteMark{Value: fakeMark(agentID, seq)}, nil
 }
 
 func (f *fakeStore) LinesSince(context.Context, string, uint64) ([]LineWritten, error) {
@@ -1068,6 +1086,12 @@ func TestOpenAgentSessionPassesTheRequestsOpeningToTheStore(t *testing.T) {
 				Opening: &storev1.OpenAgentSessionRequest_TailOnly{TailOnly: &storev1.AgentSessionTailOnly{}}},
 			want: "tail_only+vouched",
 		},
+		{
+			name: "written_through is the resume",
+			req: &storev1.OpenAgentSessionRequest{Agent: agentID("a1"),
+				Opening: &storev1.OpenAgentSessionRequest_WrittenThrough{WrittenThrough: &storev1.StoreWriteMark{Value: "m7"}}},
+			want: "written_through",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -1124,6 +1148,73 @@ func TestOpenAgentSessionAnswersTheBooksNewestItem(t *testing.T) {
 				t.Fatalf("newest = %q, want %q", got, "p7")
 			}
 		})
+	}
+}
+
+func TestOpenAgentSessionStatesTheMarkItsTailBeginsAt(t *testing.T) {
+	tests := []struct {
+		name     string
+		pageOnly bool
+		want     string
+	}{
+		{name: "a watched open states its pin's mark", want: fakeMark("a1", 7)},
+		{name: "a page-only open has no tail and states none", pageOnly: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange.
+			store := newFakeStore()
+			store.opened.PinSeq = 7
+			h := newHarness(t, store, 0)
+
+			// Act.
+			res, err := h.client.OpenAgentSession(context.Background(), connect.NewRequest(&storev1.OpenAgentSessionRequest{
+				Agent: agentID("a1"), PageOnly: test.pageOnly,
+			}))
+
+			// Assert.
+			if err != nil || res.Msg.GetSuccess() == nil {
+				t.Fatalf("OpenAgentSession = %v, %v; want success", res, err)
+			}
+			if got := res.Msg.GetSuccess().GetWrittenThrough().GetValue(); got != test.want {
+				t.Fatalf("written_through = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestOpenAgentSessionFailsWhenItsMarkCannotBeMinted(t *testing.T) {
+	// Arrange.
+	store := newFakeStore()
+	store.markErr = fmt.Errorf("%w: read failed", ErrStorage)
+	h := newHarness(t, store, 0)
+
+	// Act.
+	res, err := h.client.OpenAgentSession(context.Background(), connect.NewRequest(&storev1.OpenAgentSessionRequest{Agent: agentID("a1")}))
+
+	// Assert.
+	if err != nil || res.Msg.GetFailure().GetStorageFailure() == nil {
+		t.Fatalf("OpenAgentSession = %v, %v; want storage_failure", res, err)
+	}
+}
+
+func TestOpenAgentSessionRecordsAStaleWriteMarkAtInfo(t *testing.T) {
+	// Arrange.
+	store := newFakeStore()
+	store.openErr = fmt.Errorf("%w: another database", ErrStaleWriteMark)
+	h := newHarness(t, store, 0)
+
+	// Act.
+	res, err := h.client.OpenAgentSession(context.Background(), connect.NewRequest(&storev1.OpenAgentSessionRequest{Agent: agentID("a1"),
+		Opening: &storev1.OpenAgentSessionRequest_WrittenThrough{WrittenThrough: &storev1.StoreWriteMark{Value: "m7"}}}))
+
+	// Assert.
+	if err != nil || res.Msg.GetFailure().GetStaleWriteMark() == nil {
+		t.Fatalf("OpenAgentSession = %v, %v; want stale_write_mark", res, err)
+	}
+	rec, ok := findRecord(t, h.logs, "store.rpc.open-agent-session", "info")
+	if !ok || rec.Context["refusal_site"] != SiteStaleWriteMark || rec.Context["refusal_kind"] != "stale_write_mark" {
+		t.Fatalf("records = %+v, want an info record at site %q", records(t, h.logs), SiteStaleWriteMark)
 	}
 }
 
@@ -1746,6 +1837,78 @@ func TestWatchDeliversALineWrittenBetweenOpenAndWatchExactlyOnce(t *testing.T) {
 	}
 	if got := stream.Msg().GetLine().GetAt().GetValue(); got != "p2" {
 		t.Fatalf("second pointer = %q, want %q (p1 was delivered twice)", got, "p2")
+	}
+}
+
+func TestWatchStatesAMarkOnlyWhereEveryEarlierWriteWasSent(t *testing.T) {
+	// Arrange. The replay runs in first-insert order, so its first line was
+	// written after its second: a mark on the first would claim the second.
+	store := newFakeStore()
+	retired := line("a1", "p2", 6)
+	retired.Retired = true
+	store.since = []LineWritten{line("a1", "p1", 8), retired}
+	h := newHarness(t, store, 0)
+	token := openSession(t, h, "a1")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stream := startWatch(h, ctx, token).open(t)
+	liveRetired := line("a1", "p1", 10)
+	liveRetired.Retired = true
+
+	// Act.
+	store.mu.Lock()
+	store.writeResult = WriteResult{Written: 2, Lines: []LineWritten{line("a1", "p3", 9), liveRetired}}
+	store.mu.Unlock()
+	writeOne(t, h)
+	var got []string
+	for range 4 {
+		if !stream.Receive() {
+			t.Fatalf("Receive = false after %v: %v", got, stream.Err())
+		}
+		got = append(got, stream.Msg().GetWrittenThrough().GetValue())
+	}
+
+	// Assert. None on the replay's first line, the replay's newest write on its
+	// last, and each live frame's own.
+	want := []string{"", fakeMark("a1", 8), fakeMark("a1", 9), fakeMark("a1", 10)}
+	if !slices.Equal(got, want) {
+		t.Fatalf("marks = %q, want %q", got, want)
+	}
+}
+
+func TestWatchEndsWhenAFramesMarkCannotBeMinted(t *testing.T) {
+	tests := []struct {
+		name   string
+		replay []LineWritten
+		live   bool
+	}{
+		{name: "on the replay", replay: []LineWritten{line("a1", "p1", 8)}},
+		{name: "on a live line", live: true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange. The open's own mark is minted; every later one fails.
+			store := newFakeStore()
+			store.since = test.replay
+			store.markErr, store.markErrFrom = fmt.Errorf("%w: read failed", ErrStorage), 1
+			h := newHarness(t, store, 0)
+			w := startWatch(h, context.Background(), openSession(t, h, "a1"))
+			<-store.sinceEntered
+
+			// Act.
+			if test.live {
+				store.mu.Lock()
+				store.writeResult = WriteResult{Written: 1, Lines: []LineWritten{line("a1", "p9", 9)}}
+				store.mu.Unlock()
+				writeOne(t, h)
+			}
+			err := w.refusal(t)
+
+			// Assert.
+			if connect.CodeOf(err) != connect.CodeInternal {
+				t.Fatalf("code = %v (err %v), want %v", connect.CodeOf(err), err, connect.CodeInternal)
+			}
+		})
 	}
 }
 
@@ -3757,7 +3920,7 @@ func TestASendThatFailsIsAWarningUnlessTheWatcherLeft(t *testing.T) {
 			line := LineWritten{AgentID: "a1", WriteSeq: 7, Line: &storev1.StoreLineAt{}}
 
 			// Act
-			err := srv.send(ctx, logging.New(sink, io.Discard, true), deliver, line)
+			err := srv.send(ctx, logging.New(sink, io.Discard, true), deliver, line, nil)
 
 			// Assert
 			if (err != nil) != tc.wantErr {
