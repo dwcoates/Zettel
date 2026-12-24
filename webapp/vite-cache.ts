@@ -27,6 +27,9 @@ import { fileURLToPath } from "node:url";
  *   * ON THE HOST, `webapp/node_modules` points into the shared node-store
  *     that bin/build-frontend.sh garbage-collects, so the cache was shared
  *     between worktrees and could be collected out from under a live run.
+ *     Since 2026-12-24 that store's trees are read-only as well
+ *     (bin/lib-node-store.sh, node_store_seal). The shim's own vite-cache.ts
+ *     exists for the same reasons.
  *
  * WHY HERE, and not a copy of node_modules or a temp directory. Copying the
  * baked tree per run (`SANDBOX_NODE_MODULES=copy`) buys the write back at the

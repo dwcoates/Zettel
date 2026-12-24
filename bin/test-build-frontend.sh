@@ -51,7 +51,13 @@ SCRIPT_UNDER_TEST="$THIS_DIR/build-frontend.sh"
 # It is named by its physical path, as build-frontend.sh names its checkout.
 HARNESS_TMP="$(mktemp -d "${TMPDIR:-/tmp}/test-build-frontend.XXXXXX")"
 HARNESS_TMP="$(cd "$HARNESS_TMP" && pwd -P)"
-trap 'rm -rf "$HARNESS_TMP"' EXIT
+# scrap PATH... — remove fixtures, whose store trees are read-only
+# (lib-node-store.sh's node_store_remove).
+scrap() {
+    local path
+    for path in "$@"; do ( . "$THIS_DIR/lib-node-store.sh"; node_store_remove "$path" ); done
+}
+trap 'scrap "$HARNESS_TMP"' EXIT
 export TMPDIR="$HARNESS_TMP"
 
 # The fake git, first on PATH for the whole run. Every invocation's argv is
@@ -566,7 +572,7 @@ t_deps_linked_from_store() {
     else
         fail "deps: node_modules symlinked at store" "stub.log: $(cat "$root/stub.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_deps_links_every_npm_package() {
@@ -586,7 +592,7 @@ t_deps_links_every_npm_package() {
     else
         fail "deps: every npm package's node_modules is linked into the store" "unlinked:$bad"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # --- Test 6: a second worktree reuses the store without reinstalling ----------
@@ -608,7 +614,7 @@ t_deps_store_shared_across_worktrees() {
     else
         fail "deps: second worktree reuses store" "stub.log: $(cat "$second/stub.log")"
     fi
-    rm -rf "$first" "$second" "$store"
+    scrap "$first" "$second" "$store"
 }
 
 # --- Test 7: a lockfile change keys a fresh store entry -----------------------
@@ -629,7 +635,7 @@ t_deps_lockfile_change_rekeys_store() {
     else
         fail "deps: lockfile change rekeys store" "entries: $(find "$store" -maxdepth 1 -name 'webapp-*')"
     fi
-    rm -rf "$root" "$store"
+    scrap "$root" "$store"
 }
 
 # --- Test 8: gc collects a stranded entry, keeps the referenced one ----------
@@ -651,7 +657,7 @@ t_gc_collects_stranded_keeps_referenced() {
     else
         fail "gc: stranded collected / referenced kept" "$(cat "$root/gc.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # --- Test 9: an entry referenced only by a SYMLINK survives -------------------
@@ -677,7 +683,7 @@ t_gc_protects_symlink_target() {
     else
         fail "gc: symlink target protected" "$(cat "$root/gc.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # --- Test 10: another worktree's lockfile protects an entry -------------------
@@ -705,7 +711,7 @@ t_gc_protects_other_worktrees() {
     else
         fail "gc: other worktree protected" "$(cat "$first/gc.log")"
     fi
-    rm -rf "$first" "$second" "$store"
+    scrap "$first" "$second" "$store"
 }
 
 # --- Test 11: a held lock makes the sweep skip (concurrency guard) ------------
@@ -726,7 +732,7 @@ t_gc_skips_when_lock_held() {
     else
         fail "gc: held lock skips sweep" "$(cat "$root/gc.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # --- Test 12: the lock is released so a later sweep can run ------------------
@@ -747,7 +753,7 @@ t_gc_releases_lock() {
     else
         fail "gc: lock released" "$(cat "$root/gc2.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # --- Test 13: --dry-run reports but deletes nothing ---------------------------
@@ -766,7 +772,7 @@ t_gc_dry_run_deletes_nothing() {
     else
         fail "gc: dry-run deletes nothing" "$(cat "$root/gc.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # --- Test 14: an entry inside the grace window survives -----------------------
@@ -784,7 +790,7 @@ t_gc_respects_grace_window() {
     else
         fail "gc: grace window respected" "$(cat "$root/gc.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # A removal that fails is said, and the sweep it is part of still ends well.
@@ -796,18 +802,19 @@ t_gc_goes_on_past_a_tree_it_cannot_remove() {
     seed_repaired_entry "$store" "$key"
     seed_entry "$store" "webapp-zzzzzzzzzzzzzzzz"; age_entries "$store"
     stuck="$store/$key/.trees/old/node_modules"
-    touch "$stuck/file"; chmod a-w "$stuck"
+    # A removal gives a read-only tree its permission back first, so only a
+    # chmod that refuses makes it fail.
+    touch "$stuck/file"; chmod a-w "$stuck"; seal_failing_chmod "$root/stubs"
 
     WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1 || rc=$?
 
-    chmod u+w "$stuck"
     if [ "$rc" -eq 0 ] && grep -q "gc: could not remove $store/$key/.trees/old" "$root/gc.log" &&
            [ ! -d "$store/webapp-zzzzzzzzzzzzzzzz" ] && [ ! -e "$store/.gc.lock" ] && grep -q "in 1 removal$" "$root/gc.log"; then
         pass "gc: a tree that cannot be removed is said, the sweep goes on, and its lock is released"
     else
         fail "gc: a tree that cannot be removed is said and the sweep goes on" "rc=$rc $(cat "$root/gc.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # seed_repaired_entry STORE NAME — an entry a repair has swapped: its link names
@@ -835,7 +842,7 @@ t_gc_removes_only_old_retired_trees() {
     else
         fail "gc: a kept entry loses its trees retired over a day ago" "trees: $trees $(cat "$root/gc.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_gc_dry_run_keeps_retired_trees() {
@@ -852,7 +859,7 @@ t_gc_dry_run_keeps_retired_trees() {
     else
         fail "gc: --dry-run names an old retired tree and keeps it" "$(cat "$root/gc.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # --- Test 15: minting a new entry triggers a sweep ---------------------------
@@ -873,7 +880,7 @@ t_gc_runs_after_minting_an_entry() {
     else
         fail "gc: sweep on mint" "$(cat "$root/gc.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # --- Test 16: a run that mints nothing does not sweep ------------------------
@@ -893,7 +900,7 @@ t_gc_not_run_when_nothing_minted() {
     else
         fail "gc: no sweep without a mint" "$(cat "$root/gc.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # --- built-sha stamps -------------------------------------------------------
@@ -2126,7 +2133,7 @@ t_out_creates_an_absent_dir() {
     else
         fail "staging: an absent --out dir is created" "no $root/not/yet/there"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # ---------------------------------------------------------------------------
@@ -2193,7 +2200,7 @@ t_ensure_deps_leaves_a_satisfied_link_alone() {
     else
         fail "ensure-deps: a link whose tree satisfies the package is left alone" "$(cat "$root/npm.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_ensure_deps_never_empties_the_store_through_a_link() {
@@ -2207,7 +2214,7 @@ t_ensure_deps_never_empties_the_store_through_a_link() {
     else
         fail "ensure-deps: an unsatisfied link never has its store entry emptied" "the store entry was wiped"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_ensure_deps_installs_privately_in_place_of_an_unsatisfied_link() {
@@ -2221,7 +2228,7 @@ t_ensure_deps_installs_privately_in_place_of_an_unsatisfied_link() {
     else
         fail "ensure-deps: an unsatisfied link is replaced by a private install, loudly" "$(cat "$root/stderr")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_ensure_deps_links_an_absent_tree_into_the_store() {
@@ -2233,7 +2240,7 @@ t_ensure_deps_links_an_absent_tree_into_the_store() {
     else
         fail "ensure-deps: an absent node_modules is installed once in the store and linked" "$(cat "$root/stderr")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_ensure_deps_links_a_second_checkout_without_installing() {
@@ -2247,7 +2254,7 @@ t_ensure_deps_links_a_second_checkout_without_installing() {
     else
         fail "ensure-deps: a second checkout links without installing" "$(cat "$root/npm.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_ensure_deps_fails_loudly_when_the_store_install_fails() {
@@ -2260,7 +2267,7 @@ t_ensure_deps_fails_loudly_when_the_store_install_fails() {
     else
         fail "ensure-deps: a failed store install fails loudly" "rc=$rc $(cat "$root/stderr")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # ed_hung_npm ROOT — an npm stub whose install never ends: it reads a fifo
@@ -2282,7 +2289,7 @@ t_ensure_deps_kills_an_install_past_its_bound() {
     else
         fail "ensure-deps: an install past its bound is killed" "rc=$rc $(cat "$root/stderr")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_a_store_install_past_its_bound_fails_and_links_nothing() {
@@ -2295,7 +2302,7 @@ t_a_store_install_past_its_bound_fails_and_links_nothing() {
     else
         fail "store: an install past its bound fails the link" "rc=$rc $(cat "$root/stderr")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_ensure_deps_installs_nothing_a_lock_holder_already_installed() {
@@ -2317,7 +2324,7 @@ t_ensure_deps_installs_nothing_a_lock_holder_already_installed() {
     else
         fail "ensure-deps: a caller waiting on the install lock installs nothing the holder installed" "rc=$rc $(cat "$root/npm.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_ensure_deps_fails_at_once_when_the_install_lock_cannot_be_made() {
@@ -2334,7 +2341,7 @@ t_ensure_deps_fails_at_once_when_the_install_lock_cannot_be_made() {
     else
         fail "ensure-deps: a lock that cannot be made fails at once" "rc=$rc $(cat "$root/stderr")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_ensure_deps_reinstalls_a_tree_an_install_was_cut_short_in() {
@@ -2350,7 +2357,7 @@ t_ensure_deps_reinstalls_a_tree_an_install_was_cut_short_in() {
     else
         fail "ensure-deps: a tree an install was cut short in is reinstalled" "$(cat "$root/npm.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_ensure_deps_releases_the_install_lock() {
@@ -2361,7 +2368,7 @@ t_ensure_deps_releases_the_install_lock() {
     else
         fail "ensure-deps: the install lock is released once the install ends" "$(ls -a "$root/pkg")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_ensure_deps_releases_the_install_lock_when_the_install_fails() {
@@ -2373,7 +2380,7 @@ t_ensure_deps_releases_the_install_lock_when_the_install_fails() {
     else
         fail "ensure-deps: a failed install releases the install lock" "$(ls -a "$root/pkg")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_ensure_deps_fails_when_the_install_fails() {
@@ -2388,7 +2395,7 @@ t_ensure_deps_fails_when_the_install_fails() {
     else
         fail "ensure-deps: a failed install fails with npm's own status" "rc=$rc"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # ---------------------------------------------------------------------------
@@ -2437,7 +2444,7 @@ t_ensure_e2e_deps_ensures_every_e2e_package() {
     else
         fail "ensure-e2e-deps: the shim and the webapp are both ensured through ensure-deps.sh" "rc=$rc log=$(cat "$root/log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_ensure_e2e_deps_fails_naming_the_package() {
@@ -2452,7 +2459,7 @@ t_ensure_e2e_deps_fails_naming_the_package() {
     else
         fail "ensure-e2e-deps: a failed package fails with its status, named, and stops there" "rc=$rc stderr=$(cat "$root/stderr")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_test_e2e_ensures_deps_before_the_suite() {
@@ -2465,7 +2472,7 @@ t_test_e2e_ensures_deps_before_the_suite() {
     else
         fail "test-e2e: the suite's npm deps are ensured before go test runs" "rc=$rc log=$(cat "$root/log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_test_e2e_never_runs_the_suite_without_its_deps() {
@@ -2478,7 +2485,7 @@ t_test_e2e_never_runs_the_suite_without_its_deps() {
     else
         fail "test-e2e: deps that cannot be ensured fail the suite before go test runs" "rc=$rc log=$(cat "$root/log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # Every unsandboxed e2e runner provisions deps through the one helper, never
@@ -2564,7 +2571,7 @@ t_heal_empty_entry_repaired() {
     else
         fail "heal: an EMPTY store entry is repaired in place" "err: $(cat "$root/err") log: $(cat "$root/stub.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_heal_partial_entry_repaired() {
@@ -2577,7 +2584,7 @@ t_heal_partial_entry_repaired() {
     else
         fail "heal: a PARTIAL store entry is repaired" "err: $(cat "$root/err") trees: $(ls -a "$entry/.trees" 2>&1)"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_heal_never_installs_through_a_link() {
@@ -2588,7 +2595,7 @@ t_heal_never_installs_through_a_link() {
     else
         fail "heal: the repair never installs through a symlink" "log: $(cat "$root/stub.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_heal_keeps_a_replaced_tree_for_a_day() {
@@ -2597,7 +2604,7 @@ t_heal_keeps_a_replaced_tree_for_a_day() {
     old="$(cd -P "$entry/node_modules/.." && pwd)"
     # The swapped-in tree breaks too; the second repair replaces the LINK. The
     # tree is long installed, so only its retirement can make it young.
-    rm "$entry/node_modules/.ok"; echo lazy > "$old/node_modules/imported-lazily"
+    chmod u+w "$old/node_modules"; rm "$entry/node_modules/.ok"; echo lazy > "$old/node_modules/imported-lazily"
     touch -t 202001010000 "$old"
     run_script "$root" deps >/dev/null 2>"$root/err"
     if [ -L "$entry/node_modules" ] && [ -f "$entry/node_modules/.ok" ] &&
@@ -2607,7 +2614,7 @@ t_heal_keeps_a_replaced_tree_for_a_day() {
     else
         fail "heal: a tree a repair replaces is kept for what still runs on it" "err: $(cat "$root/err") trees: $(ls -a "$entry/.trees" 2>&1)"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_heal_removes_a_tree_retired_over_a_day_ago() {
@@ -2621,7 +2628,7 @@ t_heal_removes_a_tree_retired_over_a_day_ago() {
     else
         fail "heal: the next repair of an entry removes its trees retired over a day ago" "err: $(cat "$root/err") trees: $(ls -a "$entry/.trees" 2>&1)"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # heal_lockfile_entry ROOT — give heal_fixture's webapp a lockfile of one
@@ -2651,18 +2658,20 @@ t_heal_repairs_a_record_of_another_lockfile() {
     else
         fail "heal: an entry whose record is another lockfile's is repaired" "err: $(cat "$root/err") log: $(cat "$root/stub.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_heal_leaves_a_record_of_its_lockfile_alone() {
     local root entry; root="$(heal_fixture)"; entry="$(heal_lockfile_entry "$root")"
+    # The first run only makes the tree read-only (the read-only group's).
+    run_script "$root" deps >/dev/null 2>&1
     run_script "$root" deps >/dev/null 2>"$root/err"
     if [ -f "$entry/node_modules/sentinel" ] && ! grep -qE 'npm (ci|install)' "$root/stub.log" && [ ! -s "$root/err" ]; then
         pass "heal: an entry whose record is its lockfile's is left alone"
     else
         fail "heal: an entry whose record is its lockfile's is left alone" "err: $(cat "$root/err") log: $(cat "$root/stub.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # What npm has just installed is never judged damaged: each check that did
@@ -2680,7 +2689,7 @@ t_heal_a_fresh_install_is_complete_on_the_next_check() {
     else
         fail "heal: a tree npm has just installed is complete, and a second ensure-deps installs nothing" "installs: $installs err: $(cat "$root/err") log: $(cat "$root/stub.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # An install that comes out wrong never takes the place of the tree there.
@@ -2695,7 +2704,7 @@ t_heal_an_incomplete_fresh_install_is_not_swapped_in() {
     else
         fail "heal: a fresh install that does not satisfy the lockfile replaces nothing" "rc=$rc err: $(cat "$root/err") trees: $(ls -a "$entry/.trees")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # Another worktree's repair may land between any two of ensure-deps' checks. The
@@ -2719,7 +2728,7 @@ NPM
         if [ ! -L "$root/webapp/node_modules" ] || [ ! -f "$root/webapp/node_modules/.ok" ]; then
             bad="$bad [after check $at: $(cat "$root/err")]"
         fi
-        rm -rf "$root"
+        scrap "$root"
     done
     if [ -z "$bad" ]; then
         pass "ensure-deps: another worktree's repair landing between two checks never sends the package private"
@@ -2766,7 +2775,7 @@ t_heal_record_rule_agrees_with_the_test_runners() {
     else
         fail "heal: the store judges every case of the test runner's record rule as the runner does" "$count cases:$bad"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_heal_a_changed_lockfile_relinks() {
@@ -2785,7 +2794,7 @@ t_heal_a_changed_lockfile_relinks() {
     else
         fail "deps: a changed lockfile links its own entry" "err: $(cat "$root/err") out: $(cat "$root/out") log: $(cat "$root/stub.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_heal_a_changed_lockfile_links_an_entry_already_there() {
@@ -2799,7 +2808,7 @@ t_heal_a_changed_lockfile_links_an_entry_already_there() {
     else
         fail "deps: a changed lockfile links an entry another checkout installed" "err: $(cat "$root/err") log: $(cat "$root/stub.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_heal_a_changed_lockfile_that_cannot_install_keeps_the_link() {
@@ -2812,7 +2821,7 @@ t_heal_a_changed_lockfile_that_cannot_install_keeps_the_link() {
     else
         fail "deps: a changed lockfile whose entry cannot be installed fails loudly" "rc=$rc err: $(cat "$root/err")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_heal_a_link_outside_the_store_is_left_alone() {
@@ -2825,13 +2834,15 @@ t_heal_a_link_outside_the_store_is_left_alone() {
     else
         fail "deps: a link to a tree outside the store is left alone" "err: $(cat "$root/err")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_heal_healthy_entry_untouched() {
     local root entry; root="$(heal_fixture)"; entry="$(heal_entry "$root")"
     ed_complete_tree "$entry/node_modules"
     echo mine > "$entry/node_modules/sentinel"
+    # The first run only makes the tree read-only (the read-only group's).
+    run_script "$root" deps >/dev/null 2>&1
     run_script "$root" deps >/dev/null 2>"$root/err"
     if [ -f "$entry/node_modules/sentinel" ] && [ ! -L "$entry/node_modules" ] &&
            ! grep -qE 'npm (ci|install)' "$root/stub.log" && ! grep -q 'node-store' "$root/err"; then
@@ -2839,7 +2850,7 @@ t_heal_healthy_entry_untouched() {
     else
         fail "heal: a healthy store entry is untouched" "err: $(cat "$root/err") log: $(cat "$root/stub.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_heal_waits_for_a_concurrent_repair_then_skips() {
@@ -2868,7 +2879,7 @@ t_heal_waits_for_a_concurrent_repair_then_skips() {
     else
         fail "heal: a concurrent repair waits then skips" "saw=$saw rc=$rc err: $(cat "$root/err")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_heal_breaks_a_dead_holders_lock() {
@@ -2883,7 +2894,7 @@ t_heal_breaks_a_dead_holders_lock() {
     else
         fail "heal: a dead holder's lock is broken" "err: $(cat "$root/err")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_heal_gives_up_a_wait_that_times_out() {
@@ -2896,7 +2907,7 @@ t_heal_gives_up_a_wait_that_times_out() {
     else
         fail "heal: a timed-out wait fails loudly" "rc=$rc err: $(cat "$root/err")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_heal_failed_repair_fails_the_build_loudly() {
@@ -2911,7 +2922,7 @@ t_heal_failed_repair_fails_the_build_loudly() {
     else
         fail "heal: a failed repair fails loudly" "rc=$rc err: $(cat "$root/err")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # heal_ensure_deps ROOT — ensure-deps over heal_fixture: the package is the
@@ -2931,7 +2942,7 @@ t_ensure_deps_repairs_a_broken_entry_keeping_the_link() {
     else
         fail "ensure-deps: a broken store entry is repaired keeping the link" "err: $(cat "$root/err")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_ensure_deps_falls_back_loudly_when_the_repair_fails() {
@@ -2944,7 +2955,7 @@ t_ensure_deps_falls_back_loudly_when_the_repair_fails() {
     else
         fail "ensure-deps: a failed repair falls back loudly" "err: $(cat "$root/err")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 # heal_lock_aware_npm ROOT — an npm stub whose `npm ls` passes only when the
@@ -2989,7 +3000,7 @@ t_ensure_deps_links_the_changed_lockfiles_entry() {
         else
             fail "ensure-deps: a changed lockfile links its own store entry, the old one $state" "err: $(cat "$root/err") log: $(cat "$root/stub.log")"
         fi
-        rm -rf "$root"
+        scrap "$root"
     done
 }
 
@@ -3018,7 +3029,7 @@ NPM
     else
         fail "ensure-deps: a new link whose tree does not satisfy the package goes private" "err: $(cat "$root/err") log: $(cat "$root/stub.log")"
     fi
-    rm -rf "$root"
+    scrap "$root"
 }
 
 t_ensure_deps_goes_private_when_its_own_lockfiles_entry_does_not_satisfy_it() {
@@ -3050,7 +3061,240 @@ NPM
     else
         fail "ensure-deps: an entry of this lockfile that does not satisfy the package goes private" "err: $(cat "$root/err")"
     fi
-    rm -rf "$root"
+    scrap "$root"
+}
+
+# --- read-only trees ----------------------------------------------------------
+#
+# A finished tree of the store takes no write through a checkout's link
+# (lib-node-store.sh's node_store_seal), but in the directories tools keep there.
+
+# seal_fixture — heal_fixture with its webapp linked to its lockfile's whole
+# entry (heal_lockfile_entry), a package `dep` and an old vitest cache in it, as
+# one installed before trees were read-only. Echoes the root.
+seal_fixture() {
+    local root entry; root="$(heal_fixture)"; entry="$(heal_lockfile_entry "$root")"
+    mkdir -p "$entry/node_modules/dep/lib" "$entry/node_modules/.vitest-cache/old"
+    echo v1 > "$entry/node_modules/dep/lib/index.js"
+    echo "$root"
+}
+
+# seal_entry_of ROOT — the store entry ROOT's webapp lockfile keys.
+seal_entry_of() {
+    echo "$1/store/webapp-$(store_key_of "$1/webapp/package-lock.json")"
+}
+
+# seal_unlocked TREE — print what of node_modules TREE may still be written,
+# outside the directories that stay writable. A TREE that is not there is said,
+# so an absent tree never reads as a locked one.
+seal_unlocked() {
+    if [ ! -f "$1/.package-lock.json" ]; then echo "no tree at $1"; return; fi
+    ( cd "$1" && find . -path ./.cache -prune -o -path ./.vite -prune -o -path ./.vite-temp -prune -o \
+        -path ./.vitest-cache -prune -o ! -type l -perm -u+w -print )
+}
+
+# seal_state TREE — every path of TREE with its mode, and its record's text.
+seal_state() {
+    ( cd "$1" && find . -exec ls -ld {} + | awk '{print $1, $5, $NF}' && cat .package-lock.json dep/lib/index.js )
+}
+
+# seal_failing_chmod BINDIR — a chmod that refuses, as one on another user's
+# files would.
+seal_failing_chmod() {
+    printf '#!/usr/bin/env bash\necho "chmod: refused" >&2\nexit 1\n' > "$1/chmod"
+    /bin/chmod +x "$1/chmod"
+}
+
+# What npm does through a link: rewrite the record, empty a package, replace a
+# file, add a package.
+t_seal_a_write_through_a_link_changes_nothing() {
+    local root link before after bad=""; root="$(seal_fixture)"; link="$root/webapp/node_modules"
+    run_script "$root" deps >/dev/null 2>"$root/err"
+    before="$(seal_state "$link/")"
+    ( echo '{}' > "$link/.package-lock.json" ) 2>/dev/null && bad="$bad record"
+    rm -rf "$link/dep" 2>/dev/null && bad="$bad package"
+    ( echo v2 > "$link/dep/lib/index.js" ) 2>/dev/null && bad="$bad file"
+    mkdir "$link/added" 2>/dev/null && bad="$bad added"
+    after="$(seal_state "$link/")"
+    if [ -z "$bad" ] && [ "$before" = "$after" ]; then
+        pass "read-only: a write through a checkout's link fails and changes nothing"
+    else
+        fail "read-only: a write through a checkout's link fails and changes nothing" "written:$bad before: $before after: $after"
+    fi
+    scrap "$root"
+}
+
+t_seal_a_fresh_install_is_read_only() {
+    local root entry left; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
+    rm -rf "$entry" "$root/webapp/node_modules"
+    run_script "$root" deps >/dev/null 2>"$root/err"
+    left="$(seal_unlocked "$entry/node_modules/")"
+    if [ -f "$entry/node_modules/.ok" ] && [ -z "$left" ]; then
+        pass "read-only: a tree the store installs is read-only once it is linked"
+    else
+        fail "read-only: a tree the store installs is read-only" "writable: $left err: $(cat "$root/err")"
+    fi
+    scrap "$root"
+}
+
+t_seal_the_listed_directories_stay_writable() {
+    local root entry name bad="" names; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
+    names="$(. "$THIS_DIR/lib-node-store.sh" && echo "${NODE_STORE_WRITABLE_DIRS[*]}")"
+    run_script "$root" deps >/dev/null 2>"$root/err"
+    for name in $names; do
+        ( echo x > "$entry/node_modules/$name/made" && mkdir "$entry/node_modules/$name/sub" ) 2>/dev/null || bad="$bad $name"
+    done
+    ( echo x > "$entry/node_modules/.vitest-cache/old/made" ) 2>/dev/null || bad="$bad .vitest-cache/old"
+    if [ "$names" = ".cache .vite .vite-temp .vitest-cache" ] && [ -z "$bad" ]; then
+        pass "read-only: the directories tools write to are made and stay writable, what they hold included"
+    else
+        fail "read-only: the directories tools write to stay writable" "list: $names refused:$bad"
+    fi
+    scrap "$root"
+}
+
+t_seal_deps_locks_an_entry_installed_before() {
+    local root entry left; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
+    run_script "$root" deps >/dev/null 2>"$root/err"
+    left="$(seal_unlocked "$entry/node_modules/")"
+    if [ -z "$left" ] && [ -f "$entry/node_modules/sentinel" ] && grep -q "making $entry read-only" "$root/err" &&
+           ! grep -qE 'npm (ci|install)' "$root/stub.log" && [ ! -e "$(heal_lock "$entry")" ]; then
+        pass "read-only: deps makes a whole entry installed before read-only, in place, and says so"
+    else
+        fail "read-only: deps makes a whole entry installed before read-only" "writable: $left err: $(cat "$root/err")"
+    fi
+    scrap "$root"
+}
+
+t_seal_ensure_deps_locks_an_entry_installed_before() {
+    local root entry left again; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
+    heal_ensure_deps "$root"
+    left="$(seal_unlocked "$entry/node_modules/")"
+    heal_ensure_deps "$root"; again="$(cat "$root/err")"
+    if [ -z "$left" ] && [ -z "$again" ] && [ -L "$root/webapp/node_modules" ] && ! grep -qE 'npm (ci|install)' "$root/stub.log"; then
+        pass "read-only: ensure-deps makes a whole entry installed before read-only, once"
+    else
+        fail "read-only: ensure-deps makes a whole entry installed before read-only, once" "writable: $left second run: $again"
+    fi
+    scrap "$root"
+}
+
+t_seal_a_lock_cut_short_is_finished() {
+    local root entry left; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
+    # Killed after the directories were made and the top one was locked.
+    mkdir -p "$entry/node_modules/.cache" "$entry/node_modules/.vite" "$entry/node_modules/.vite-temp"
+    chmod a-w "$entry/node_modules"
+    heal_ensure_deps "$root"
+    left="$(seal_unlocked "$entry/node_modules/")"
+    if [ -z "$left" ]; then
+        pass "read-only: a tree whose locking was cut short is locked whole by the next check"
+    else
+        fail "read-only: a tree whose locking was cut short is locked whole by the next check" "writable: $left err: $(cat "$root/err")"
+    fi
+    scrap "$root"
+}
+
+t_seal_a_private_install_stays_writable() {
+    local root; root="$(seal_fixture)"
+    rm "$root/webapp/node_modules"
+    ed_complete_tree "$root/webapp/node_modules"
+    heal_ensure_deps "$root"
+    if ( echo mine > "$root/webapp/node_modules/added" ) 2>/dev/null && [ -w "$root/webapp/node_modules/.package-lock.json" ]; then
+        pass "read-only: a checkout's private install is left writable"
+    else
+        fail "read-only: a checkout's private install is left writable" "err: $(cat "$root/err")"
+    fi
+    scrap "$root"
+}
+
+t_seal_a_changed_lockfile_installs_beside_a_locked_entry() {
+    local root old new before; root="$(seal_fixture)"; old="$(seal_entry_of "$root")"
+    run_script "$root" deps >/dev/null 2>"$root/err"
+    before="$(seal_state "$old/node_modules/")"
+    sed -i.bak 's/1\.0\.0/2.0.0/' "$root/webapp/package-lock.json"; new="$(seal_entry_of "$root")"
+    run_script "$root" deps >/dev/null 2>"$root/err"
+    if [ "$new" != "$old" ] && [ "$(readlink "$root/webapp/node_modules")" = "$new/node_modules" ] &&
+           grep -q '"version":"2.0.0"' "$new/node_modules/.package-lock.json" && [ -z "$(seal_unlocked "$new/node_modules/")" ] &&
+           [ "$(seal_state "$old/node_modules/")" = "$before" ]; then
+        pass "read-only: a changed lockfile installs and links its own entry beside a locked one"
+    else
+        fail "read-only: a changed lockfile installs and links its own entry beside a locked one" "link: $(readlink "$root/webapp/node_modules") err: $(cat "$root/err")"
+    fi
+    scrap "$root"
+}
+
+# A locked tree can still break (a person gives the permission back), in either
+# shape an entry has: its node_modules a directory, or a link to a tree.
+t_seal_a_broken_locked_entry_is_repaired() {
+    local root entry shape bad=""; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
+    run_script "$root" deps >/dev/null 2>"$root/err"
+    for shape in directory link; do
+        chmod u+w "$entry/node_modules/"; rm -f "$entry/node_modules/.ok"; chmod a-w "$entry/node_modules/"
+        run_script "$root" deps >/dev/null 2>"$root/err" || bad="$bad $shape(failed)"
+        [ -f "$entry/node_modules/.ok" ] && [ -L "$entry/node_modules" ] && [ -z "$(seal_unlocked "$entry/node_modules/")" ] || bad="$bad $shape"
+    done
+    if [ -z "$bad" ]; then
+        pass "read-only: a locked entry that broke is repaired, whichever shape it has"
+    else
+        fail "read-only: a locked entry that broke is repaired" "bad:$bad err: $(cat "$root/err")"
+    fi
+    scrap "$root"
+}
+
+t_seal_gc_removes_a_locked_entry() {
+    local root dead; root="$(seal_fixture)"; dead="$root/store/webapp-deadbeefdeadbeef"
+    run_script "$root" deps >/dev/null 2>"$root/err"
+    cp -Rp "$(seal_entry_of "$root")" "$dead"
+    age_entries "$root/store"
+    WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
+    if [ ! -e "$dead" ] && [ -d "$(seal_entry_of "$root")" ] && grep -q 'collecting webapp-deadbeefdeadbeef' "$root/gc.log"; then
+        pass "read-only: gc removes a locked entry nothing references"
+    else
+        fail "read-only: gc removes a locked entry nothing references" "$(cat "$root/gc.log")"
+    fi
+    scrap "$root"
+}
+
+t_seal_gc_removes_a_locked_retired_tree() {
+    local root entry; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
+    run_script "$root" deps >/dev/null 2>"$root/err"
+    mkdir -p "$entry/.trees/old"
+    cp -Rp "$entry/node_modules/" "$entry/.trees/old/node_modules"
+    touch -t 202001010000 "$entry/.trees/old"
+    WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
+    if [ ! -e "$entry/.trees/old" ] && [ -f "$entry/node_modules/.ok" ]; then
+        pass "read-only: gc removes a locked tree retired over a day ago"
+    else
+        fail "read-only: gc removes a locked tree retired over a day ago" "$(cat "$root/gc.log")"
+    fi
+    scrap "$root"
+}
+
+t_seal_an_install_that_cannot_be_locked_links_nothing() {
+    local root entry rc=0; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
+    rm -rf "$entry" "$root/webapp/node_modules"
+    seal_failing_chmod "$root/stubs"
+    run_script "$root" deps >/dev/null 2>"$root/err" || rc=$?
+    if [ "$rc" -ne 0 ] && [ ! -e "$root/webapp/node_modules" ] && [ ! -e "$entry/node_modules" ] &&
+           [ -z "$(ls -A "$entry/.trees")" ] && [ ! -e "$(heal_lock "$entry")" ] && grep -q 'could not make the fresh tree .* read-only' "$root/err"; then
+        pass "read-only: an install that cannot be locked fails loudly and links nothing"
+    else
+        fail "read-only: an install that cannot be locked fails loudly and links nothing" "rc=$rc err: $(cat "$root/err")"
+    fi
+    scrap "$root"
+}
+
+t_seal_an_old_entry_that_cannot_be_locked_fails_loudly() {
+    local root entry rc=0; root="$(seal_fixture)"; entry="$(seal_entry_of "$root")"
+    seal_failing_chmod "$root/stubs"
+    heal_ensure_deps "$root" || rc=$?
+    if [ "$rc" -ne 0 ] && grep -q "could not make $entry read-only" "$root/err" && [ -f "$entry/node_modules/sentinel" ] &&
+           [ ! -e "$(heal_lock "$entry")" ]; then
+        pass "read-only: an entry that cannot be locked fails ensure-deps loudly and keeps its tree"
+    else
+        fail "read-only: an entry that cannot be locked fails ensure-deps loudly" "rc=$rc err: $(cat "$root/err")"
+    fi
+    scrap "$root"
 }
 
 build_group_core() {
@@ -3153,6 +3397,22 @@ build_group_healing() {
     t_ensure_deps_goes_private_when_its_own_lockfiles_entry_does_not_satisfy_it
     t_ensure_deps_links_the_changed_lockfiles_entry
     t_ensure_deps_goes_private_when_the_entry_it_linked_does_not_satisfy_it
+}
+
+build_group_read_only() {
+    t_seal_a_write_through_a_link_changes_nothing
+    t_seal_a_fresh_install_is_read_only
+    t_seal_the_listed_directories_stay_writable
+    t_seal_deps_locks_an_entry_installed_before
+    t_seal_ensure_deps_locks_an_entry_installed_before
+    t_seal_a_lock_cut_short_is_finished
+    t_seal_a_private_install_stays_writable
+    t_seal_a_changed_lockfile_installs_beside_a_locked_entry
+    t_seal_a_broken_locked_entry_is_repaired
+    t_seal_gc_removes_a_locked_entry
+    t_seal_gc_removes_a_locked_retired_tree
+    t_seal_an_install_that_cannot_be_locked_links_nothing
+    t_seal_an_old_entry_that_cannot_be_locked_fails_loudly
 }
 
 build_group_dependencies() {
@@ -3514,6 +3774,7 @@ test_split_run stamps build_group_stamps
 test_split_run components build_group_components
 test_split_run revision-staleness build_group_revision_staleness
 test_split_run healing build_group_healing
+test_split_run read-only build_group_read_only
 test_split_run dependencies build_group_dependencies
 test_split_run staging build_group_staging
 test_split_run proto build_group_proto

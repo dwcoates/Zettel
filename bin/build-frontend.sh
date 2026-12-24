@@ -756,7 +756,7 @@ gc_collect() {
         echo "[build-frontend] gc: WOULD collect $name ($(human_kb "$size"))"
     else
         echo "[build-frontend] gc: collecting $name ($(human_kb "$size"))"
-        if ! rm -rf "$path"; then
+        if ! node_store_remove "$path"; then
             echo "[build-frontend] gc: could not remove $path" >&2
             return 0
         fi

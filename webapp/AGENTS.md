@@ -291,6 +291,24 @@ hand any more:
     reader of the link never sees a half tree;
   - announced on stderr with the `[node-store]` prefix.
 - NOTHING EVER RUNS `npm ci` THROUGH A SYMLINK: that is what emptied the entry.
+- AN ENTRY'S TREE IS READ-ONLY (`node_store_seal`), so an npm command that
+  would change it through a checkout's link fails with `EACCES`. Only the
+  directories tools write to stay writable (`NODE_STORE_WRITABLE_DIRS`). Never
+  `chmod` a tree back: every worktree on that lockfile runs on it.
+- TO CHANGE A LOCKFILE, run npm away from the link, in a scratch directory,
+  and copy the result back. From the package's directory, with npm's own
+  arguments in place of `<package>`:
+
+  ```text
+  scratch="$(mktemp -d)"
+  cp package.json package-lock.json "$scratch"
+  (cd "$scratch" && npm install --package-lock-only <package>)
+  cp "$scratch/package.json" "$scratch/package-lock.json" .
+  ```
+
+  The next `bin/ensure-deps.sh` (every `pre*` hook runs it) installs the new
+  lockfile's own entry and links it; the old entry stays as it is for the
+  checkouts still on it.
 - `ensure-deps.sh` keeps the link when the repair works. A link to ANOTHER
   lockfile's entry is replaced by one to this lockfile's own, installed in the
   store when it is not there yet. It removes the link (never the entry) and
