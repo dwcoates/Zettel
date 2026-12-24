@@ -852,3 +852,84 @@ func TestTheAnswersRowIsTakenAfterTheOpeningIsLowered(t *testing.T) {
 		t.Fatalf("revision = %d, want the roster that no longer marks the workspace opening", ready.GetRosterRevision())
 	}
 }
+
+// carried is a workspace whose serving daemon sends FRAMES and ends its open
+// with ERR.
+func carried(id string, err error, frames ...*zettelv1.OpenTabsResponse) Workspace {
+	ws := loading(id)
+	ws.Carry = func(_ context.Context, relay Emit) error {
+		for _, f := range frames {
+			if err := relay(f); err != nil {
+				return err
+			}
+		}
+		return err
+	}
+	return ws
+}
+
+// openedFrame is the serving daemon's answer for workspace ID.
+func openedFrame(id string, opened *zettelv1.OpenTabsOpened) *zettelv1.OpenTabsResponse {
+	opened.Workspace = &workspacev1.WorkspaceRef{Id: id}
+	return &zettelv1.OpenTabsResponse{Frame: &zettelv1.OpenTabsResponse_Opened{Opened: opened}}
+}
+
+func TestAWorkspaceAnotherDaemonServesIsAnsweredAsThatDaemonAnswers(t *testing.T) {
+	step := &zettelv1.OpenTabsStep{Workspace: &workspacev1.WorkspaceRef{Id: "a"}}
+	pageDrawnStep(step)
+	drawn := &zettelv1.OpenTabsResponse{Frame: &zettelv1.OpenTabsResponse_Step{Step: step}}
+	finished := &zettelv1.OpenTabsResponse{Frame: &zettelv1.OpenTabsResponse_Finished{Finished: &zettelv1.OpenTabsFinished{Total: 1}}}
+	tests := []struct {
+		name string
+		ws   Workspace
+		want []string
+	}{
+		{name: "ready, its steps told", ws: carried("a", nil, drawn, openedFrame("a", &zettelv1.OpenTabsOpened{Outcome: &zettelv1.OpenTabsOpened_Ready{Ready: &zettelv1.OpenTabsOpenedReady{}}}), finished),
+			want: []string{"a page_drawn", "a ready", "finished 1/1 failed="}},
+		{name: "failed", ws: carried("a", nil, openedFrame("a", &zettelv1.OpenTabsOpened{Outcome: &zettelv1.OpenTabsOpened_Failed{Failed: &zettelv1.OpenTabsOpenedFailed{Reason: "unreadable"}}})),
+			want: []string{"a failed unreadable", "finished 0/1 failed=a"}},
+		{name: "hidden", ws: carried("a", nil, openedFrame("a", &zettelv1.OpenTabsOpened{Outcome: &zettelv1.OpenTabsOpened_Hidden{Hidden: &zettelv1.OpenTabsOpenedHidden{}}})),
+			want: []string{"a backlogged", "finished 0/1 failed="}},
+		{name: "refused, having let it go", ws: carried("a", nil, openedFrame("a", &zettelv1.OpenTabsOpened{Outcome: &zettelv1.OpenTabsOpened_Refused{Refused: &zettelv1.OpenTabsOpenedRefused{
+			Cause: &zettelv1.OpenTabsOpenedRefused_TransferringAway{TransferringAway: &zettelv1.OpenTabsRefusedTransferringAway{}}}}})),
+			want: []string{"a refused not_yet_adopted", "finished 0/1 failed="}},
+		{name: "an open ended with no answer", ws: carried("a", nil), want: []string{"a refused not_yet_adopted", "finished 0/1 failed="}},
+		{name: "a daemon that is gone", ws: carried("a", errors.New("gone")), want: []string{"a refused not_yet_adopted", "finished 0/1 failed="}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			w := newWorld(t)
+
+			// Act
+			cancel, returned := w.start(tt.ws)
+			defer cancel()
+
+			// Assert: the frames, nothing read here, and the marker lowered.
+			w.expect(t, tt.want...)
+			awaitReturned(t, returned)
+			if w.reads["a"] != 0 {
+				t.Fatalf("this daemon read the conversation %d times, want the serving daemon's read alone", w.reads["a"])
+			}
+			if got := w.openingEdges(); !slices.Equal(got, []string{"a:true", "a:false"}) {
+				t.Fatalf("opening edges = %v, want raised then lowered", got)
+			}
+		})
+	}
+}
+
+func TestACarriedOpenIsAnsweredWithThisDaemonsRow(t *testing.T) {
+	// Arrange
+	w := newWorld(t)
+	theirs := &zettelv1.OpenTabsOpenedReady{RosterRevision: 900, Listing: &zettelv1.OpenTabsOpenedReady_Row{Row: &frontendv1.RosterRow{Name: &frontendv1.RosterRowName{Text: "theirs"}}}}
+
+	// Act
+	cancel, _ := w.start(carried("a", nil, openedFrame("a", &zettelv1.OpenTabsOpened{Outcome: &zettelv1.OpenTabsOpened_Ready{Ready: theirs}})))
+	defer cancel()
+
+	// Assert
+	ready := w.nextOpened(t).GetReady()
+	if ready.GetRow().GetName().GetText() != "a@2" || ready.GetRosterRevision() != 2 {
+		t.Fatalf("ready = %v, want this daemon's row at its own revision", ready)
+	}
+}

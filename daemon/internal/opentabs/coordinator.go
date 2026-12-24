@@ -62,6 +62,11 @@ type Workspace struct {
 	// Hidden is a workspace that is not visible (backlogged, or in a collapsed
 	// repository section): it is answered `hidden` at once, nothing started.
 	Hidden bool
+	// Carry, when set, opens the workspace on the older daemon that still
+	// serves it, handing over each frame that daemon sends, until its open
+	// ends. That daemon holds the workspace's conversation and page facts, so
+	// this one reads nothing of its own.
+	Carry func(ctx context.Context, relay Emit) error
 	// Page is the editor loading the workspace's web page
 	// (OpenTabsWorkspace.page.loading): `ready` then waits for an attached
 	// page of it to have drawn. False is `page.none`: `ready` once its
@@ -326,6 +331,11 @@ type note struct {
 	// read is the conversation read having returned, with its error.
 	read    bool
 	readErr error
+	// carried is one frame of an open carried to the daemon serving the
+	// workspace; carryEnded is that open's end, with its error.
+	carried    *zettelv1.OpenTabsResponse
+	carryEnded bool
+	carryErr   error
 }
 
 // run is one open, for one stream.
@@ -406,7 +416,7 @@ func (c *Coordinator) Run(ctx context.Context, workspaces []Workspace, emit Emit
 		index[id] = sl
 		sl.tracked = true
 		c.raiseLocked(id)
-		if w.Page {
+		if w.Page && w.Carry == nil {
 			sl.connected, sl.drawn = c.pageFactsLocked(id)
 		}
 	}
@@ -509,6 +519,10 @@ func (c *Coordinator) begin(out *sender, work *openWork, sl *slot) {
 		})
 		return
 	}
+	if sl.ws.Carry != nil {
+		c.startCarry(work, sl)
+		return
+	}
 	c.startRead(work, sl)
 	if sl.connected || sl.drawn {
 		sl.connected = true
@@ -523,6 +537,10 @@ func (c *Coordinator) begin(out *sender, work *openWork, sl *slot) {
 // apply folds one note into a slot, relaying the steps the editor prints.
 func (c *Coordinator) apply(out *sender, sl *slot, n note) {
 	ref := sl.ws.Ref
+	if sl.ws.Carry != nil {
+		c.applyCarried(out, sl, n)
+		return
+	}
 	switch {
 	case n.step != nil:
 		switch {
@@ -583,6 +601,72 @@ func (c *Coordinator) startRead(work *openWork, sl *slot) {
 		err := c.deps.ReadConversation(work.ctx, ws)
 		work.run.post(note{ws: ws, read: true, readErr: err})
 	})
+}
+
+// startCarry opens the workspace on the daemon serving it, off the run's
+// goroutine, posting each frame that daemon sends to the run.
+func (c *Coordinator) startCarry(work *openWork, sl *slot) {
+	ws := ids.WorkspaceID(sl.ws.Ref.GetId())
+	inflight.Go(func() {
+		err := sl.ws.Carry(work.ctx, func(frame *zettelv1.OpenTabsResponse) error {
+			work.run.post(note{ws: ws, carried: frame})
+			return nil
+		})
+		work.run.post(note{ws: ws, carryEnded: true, carryErr: err})
+	})
+}
+
+// applyCarried folds one note into a slot whose open is carried: the serving
+// daemon's steps are told as they are, and its answer becomes this open's. The
+// row stays THIS daemon's (answerIfOpen), whose roster and revisions are the
+// ones the editor holds. This daemon's own steps say nothing of a workspace
+// another daemon runs.
+//
+// AN OPEN THE SERVING DAEMON DOES NOT ANSWER IS A MOVE UNDER WAY: it refused,
+// having let the workspace go, or it ended. The editor is told the workspace
+// is not adopted yet, with no daemon named, and waits for the adoption.
+func (c *Coordinator) applyCarried(out *sender, sl *slot, n note) {
+	switch {
+	case n.carried != nil:
+		if step := n.carried.GetStep(); step != nil {
+			out.send(n.carried)
+			return
+		}
+		switch outcome := n.carried.GetOpened().GetOutcome().(type) {
+		case *zettelv1.OpenTabsOpened_Ready:
+			sl.read, sl.drawn = true, true
+		case *zettelv1.OpenTabsOpened_Failed:
+			sl.fault = outcome.Failed.GetReason()
+		case *zettelv1.OpenTabsOpened_Hidden:
+			c.settleCarried(out, sl, "hidden", &zettelv1.OpenTabsOpened{Outcome: outcome})
+		case *zettelv1.OpenTabsOpened_Refused:
+			c.settleCarried(out, sl, "refused: "+refusedCause(outcome.Refused), notYetAdopted())
+		}
+	case n.carryEnded:
+		why := "ended without an answer"
+		if n.carryErr != nil {
+			why = n.carryErr.Error()
+		}
+		c.settleCarried(out, sl, why, notYetAdopted())
+	}
+}
+
+// notYetAdopted is the answer for a workspace no daemon can open now: it is
+// refused `not_yet_adopted`, naming no daemon to ask instead.
+func notYetAdopted() *zettelv1.OpenTabsOpened {
+	return &zettelv1.OpenTabsOpened{Outcome: &zettelv1.OpenTabsOpened_Refused{Refused: &zettelv1.OpenTabsOpenedRefused{
+		Cause: &zettelv1.OpenTabsOpenedRefused_NotYetAdopted{NotYetAdopted: &zettelv1.OpenTabsRefusedNotYetAdopted{}}}}}
+}
+
+// settleCarried answers a carried open with ANSWER's outcome, the serving
+// daemon having answered WHY.
+func (c *Coordinator) settleCarried(out *sender, sl *slot, why string, answer *zettelv1.OpenTabsOpened) {
+	sl.answered = true
+	c.lower(ids.WorkspaceID(sl.ws.Ref.GetId()))
+	c.deps.Log.Info(op, "the daemon serving a workspace did not open it; its tab waits", dlog.Context{
+		dlog.KeyWorkspaceID: sl.ws.Ref.GetId(), "name": sl.ws.Name, "answer": why,
+	})
+	out.opened(sl.ws.Ref, func(o *zettelv1.OpenTabsOpened) { o.Outcome = answer.Outcome })
 }
 
 // answerIfOpen sends the workspace's `opened` once it is open: its
