@@ -6,6 +6,11 @@
 // channels are distinct types). Its pushed facts: the graceful-rollout
 // shutdown announcement, the standing drain schedule, a deploy's elisp
 // reload, and (to Emacs) the daemon's standing faults it surfaces loudly.
+//
+// EMACS HOLDS ONE OF THESE, WITH THE DAEMON THAT ACCEPTS ON THE SHARED
+// ADDRESS, and moves it at a handover the moment the successor accepts there
+// (successor_accepting). Every other live daemon knows Emacs through that one
+// (endpoint_relay_editor.proto).
 
 syntax = "proto3";
 
@@ -213,8 +218,21 @@ message WatchDaemonResponse {
     // never replayed to a late subscriber, because a click belongs to the
     // moment it was made.
     DaemonAddRepositoryRequested add_repository_requested = 18;
+    // THE SUCCESSOR ACCEPTS ON THE SHARED ADDRESS NOW, and this daemon on it
+    // no more, though it goes on serving the workspaces still busy here: dial
+    // the shared address again, KEEPING THIS STREAM until the new one is
+    // accepted. Once the successor stands the editor here (RelayEditor) this
+    // stream ends with `ending`, after every push it was owed, and the new
+    // stream is Emacs's only one. Sent ONLY on an Emacs stream, and to one
+    // that connects after the fact as well.
+    DaemonSuccessorAccepting successor_accepting = 19;
   }
 }
+
+// The handover's promotion (WatchDaemonResponse.successor_accepting).
+// DELIBERATELY EMPTY: the daemons share one address, the one this stream was
+// dialed on.
+message DaemonSuccessorAccepting {}
 
 // A workspace's desktop banner was clicked (WatchDaemonResponse.notification_clicked).
 message DaemonWorkspaceNotificationClicked {

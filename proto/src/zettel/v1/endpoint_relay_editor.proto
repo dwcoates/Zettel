@@ -1,0 +1,89 @@
+// endpoint_relay_editor.proto — RelayEditor: one daemon stands Emacs on
+// another. HOST section, daemon to daemon.
+//
+// EVERY LIVE DAEMON KNOWS THE EDITOR, AND EMACS HOLDS ONE STREAM. During a
+// handover two or more daemons of one state root serve workspaces, on one
+// shared address that only one of them accepts on, so Emacs can reach only
+// that one. The daemon holding Emacs's own WatchDaemon stream (the HOLDER)
+// opens this stream on every other live daemon (the PEER): the peer then holds
+// the editor exactly as a WatchDaemon would stand it there (its focus, its
+// recency reach, its process), and every event the peer has for Emacs crosses
+// here to the holder, which writes it to Emacs once.
+//
+// THE STREAM STANDS AS LONG AS EMACS'S OWN DOES on the holder, and Emacs is
+// gone from the peer the instant it ends.
+//
+// Design: docs/investigations/2026-12-23-editor-across-a-handover.md.
+
+syntax = "proto3";
+
+package zettel.v1;
+
+import "zettel/v1/daemon_stream_ending.proto";
+import "zettel/v1/editor_focus.proto";
+import "zettel/v1/editor_instance.proto";
+import "zettel/v1/endpoint_watch_daemon.proto";
+import "zettel/v1/workspace_mutation_progress.proto";
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+message RelayEditorRequest {
+  // The Emacs whose stream the holder holds. REQUIRED.
+  EditorInstance editor = 1;
+  // Whether that Emacs is focused as the relay opens. REQUIRED; every later
+  // change is a RelayEditorFocus.
+  EditorFocus focus = 2;
+  // The operating-system process that Emacs runs as, as its own WatchDaemon
+  // stated it. Unset when it stated none.
+  optional EditorProcess process = 3;
+  // The daemon holding Emacs's own stream. REQUIRED.
+  EditorHolder holder = 4;
+}
+
+// The daemon that holds an Emacs's own WatchDaemon stream.
+message EditorHolder {
+  // Its instance id. REQUIRED.
+  string instance = 1;
+  // The instance ids of the daemons that already ran when it booted. A stream
+  // the holder relays supersedes one held or relayed by a daemon named here,
+  // and never the reverse: Emacs's stream moves only from an older daemon to a
+  // newer one, so of two that meet the newer daemon's is the current one,
+  // whichever arrived last.
+  repeated string elders = 2;
+}
+
+// EVERY EVENT THE PEER WOULD HAND EMACS CROSSES; NO STANDING OF THE PEER'S
+// DOES. An event (a click, an evaluation, a mutation's progress, a sidebar
+// button) is pushed by the one daemon it happened on, so Emacs is told it
+// once whichever daemon that is, the moment between a successor accepting on
+// the shared address and Emacs's own dial to it included. What a daemon states
+// of itself (its drain, its faults, its elisp verdict, its web view host's
+// build) is the holder's own to tell, so no arm here carries one.
+message RelayEditorResponse {
+  oneof push {
+    // The peer holds the editor now. The stream's first frame unless a newer
+    // daemon's stream already superseded it, when `ending` is the only one.
+    RelayEditorAttached attached = 1;
+    // As WatchDaemonResponse.mutation_progress.
+    WorkspaceMutationProgress mutation_progress = 2;
+    // As WatchDaemonResponse.notification_clicked.
+    DaemonWorkspaceNotificationClicked notification_clicked = 3;
+    // As WatchDaemonResponse.select_requested.
+    DaemonWorkspaceSelectRequested select_requested = 4;
+    // As WatchDaemonResponse.evaluate. Emacs's answer names the workspace, so
+    // it reaches the peer on its own.
+    DaemonEvaluate evaluate = 5;
+    // As WatchDaemonResponse.new_thread_requested.
+    DaemonNewThreadRequested new_thread_requested = 7;
+    // As WatchDaemonResponse.project_created.
+    DaemonProjectCreated project_created = 8;
+    // As WatchDaemonResponse.add_repository_requested.
+    DaemonAddRepositoryRequested add_repository_requested = 9;
+    // The peer is done with this stream and it is the last frame: the peer is
+    // exiting, or a newer daemon now stands the editor on it.
+    DaemonStreamEnding ending = 6;
+  }
+}
+
+// Presence is the fact: the peer holds the editor.
+message RelayEditorAttached {}

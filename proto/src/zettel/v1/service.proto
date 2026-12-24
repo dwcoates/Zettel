@@ -117,6 +117,8 @@ import "zettel/v1/endpoint_register_workspace.proto";
 import "zettel/v1/endpoint_register_workspaces.proto";
 import "zettel/v1/endpoint_report_chat_sightings.proto";
 import "zettel/v1/endpoint_report_composer_entries.proto";
+import "zettel/v1/endpoint_relay_editor.proto";
+import "zettel/v1/endpoint_relay_editor_focus.proto";
 import "zettel/v1/endpoint_report_editor_focus.proto";
 import "zettel/v1/endpoint_report_recency_reach.proto";
 import "zettel/v1/endpoint_report_latencies.proto";
@@ -771,6 +773,16 @@ service Zettel {
 
   // Ends a hold HoldForkPoint took. See endpoint_release_fork_point.proto.
   rpc ReleaseForkPoint(ReleaseForkPointRequest) returns (ReleaseForkPointResponse);
+
+  // The daemon holding Emacs's WatchDaemon stands that Emacs on another live
+  // daemon, and carries back what that daemon tells it. See
+  // endpoint_relay_editor.proto.
+  rpc RelayEditor(RelayEditorRequest) returns (stream RelayEditorResponse);
+
+  // Emacs's desktop focus moved, told to every other live daemon by the one it
+  // was reported to; a gain answers its newest held banner. See
+  // endpoint_relay_editor_focus.proto.
+  rpc RelayEditorFocus(RelayEditorFocusRequest) returns (RelayEditorFocusResponse);
 
   // Every slash command the workspace's agent runtime answers, for the
   // composer's completion. See endpoint_list_slash_commands.proto.
