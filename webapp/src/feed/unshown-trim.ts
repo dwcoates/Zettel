@@ -9,7 +9,7 @@
  *     daemon page (`FeedController.freeOlderThanNewestPage`).
  *   - Its stream stays open, so every update made while it is hidden is drawn
  *     within about a second of it (draw-pace.ts), and what still waits
- *     when the reader switches back is drawn from the first frame on.
+ *     when the reader switches back is drawn over the first frames.
  *
  * The hidden page parks at its tail once the rows go, and a switch back lands
  * at the tail (the switch ruling), so the freed history is never on screen
