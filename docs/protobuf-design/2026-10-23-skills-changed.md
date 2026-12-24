@@ -36,3 +36,19 @@ Every proto change here is pre-approved by the owner's standing ruling
   in the set it loaded. A change during a replacement lands either before the
   successor's vendor starts (it loads it) or after its watch is armed (it
   states it).
+
+## 2026-12-24: the shim loads a changed skill set in place
+
+The vendor's `reload_skills` control request (claude-agent-sdk 0.3.354) loads
+the skills on disk into the running process. Measured against a local server:
+7 to 99ms, idle or midway through a turn; the catalog, descriptions and bodies
+are then current; and the next request keeps its tools, system prompt and every
+earlier message, naming only the new and changed skills at its end.
+
+- The shim answers a change with it (`agent-shim/claude/shim/src/engine/skill-reload.ts`),
+  so a change replaces no shim. It had replaced 123 in one day.
+- `skills_changed` keeps its shape and tag, and is now stated only when asking
+  cannot help: a watch that broke, or a vendor that could not load the skills.
+  The daemon's answer to it is unchanged.
+- This reverses the deferral of `reloadSkills` in `final-audit/deferred-gaps.md`
+  (CTRL-16), which held that a full relaunch subsumes it.

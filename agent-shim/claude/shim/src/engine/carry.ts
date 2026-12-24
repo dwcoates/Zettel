@@ -51,6 +51,7 @@ import type { RemoteControl } from "./remote-control.js";
 import type { OwnSends } from "./replays.js";
 import type { ResponseWait } from "./response-wait.js";
 import type { SendLedger } from "./sends.js";
+import type { SkillReload } from "./skill-reload.js";
 import type { SkillSetWatch } from "./skill-watch.js";
 import type { Join, RemotePrompt } from "./session.js";
 import type { OpenTurn, TurnEngine } from "./turn.js";
@@ -92,6 +93,7 @@ export interface CarriedParts {
   readonly networkResume: ReturnType<NetworkResume["carry"]>;
   readonly vendorErrorRetry: ReturnType<VendorErrorRetry["carry"]>;
   readonly skillWatch: ReturnType<SkillSetWatch["carry"]>;
+  readonly skillReload: ReturnType<SkillReload["carry"]>;
   readonly gate: ReturnType<PermissionGate["carry"]>;
   readonly turns: ReturnType<TurnEngine["carry"]>;
   readonly liveCompaction: ReturnType<CompactionTracker["carry"]>;

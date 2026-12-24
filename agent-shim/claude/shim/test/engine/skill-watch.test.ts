@@ -17,7 +17,7 @@ function arrange(): { fsys: FakeFs; changes: string[]; watch: SkillSetWatch } {
   fsys.link(`${ROOT}/alpha`, `${SHARED}/alpha`);
   fsys.mkdir(CWD);
   const changes: string[] = [];
-  const watch = new SkillSetWatch([ROOT], fsys, (changed) => changes.push(changed));
+  const watch = new SkillSetWatch([ROOT], fsys, { changed: (at) => changes.push(at), broken: (at) => changes.push(`broken ${at}`) });
   return { fsys, changes, watch };
 }
 
@@ -128,7 +128,7 @@ describe("SkillSetWatch", () => {
     const fsys = new FakeFs();
     fsys.mkdir(CWD);
     const changes: string[] = [];
-    const watch = new SkillSetWatch([`${CWD}/.claude/skills`], fsys, (changed) => changes.push(changed));
+    const watch = new SkillSetWatch([`${CWD}/.claude/skills`], fsys, { changed: (at) => changes.push(at), broken: (at) => changes.push(`broken ${at}`) });
     watch.start();
     expect(fsys.watching(CWD)).toBe(true);
 
@@ -148,7 +148,7 @@ describe("SkillSetWatch", () => {
     const fsys = new FakeFs();
     fsys.mkdir(CWD);
     const changes: string[] = [];
-    const watch = new SkillSetWatch([`${CWD}/.claude/skills`], fsys, (changed) => changes.push(changed));
+    const watch = new SkillSetWatch([`${CWD}/.claude/skills`], fsys, { changed: (at) => changes.push(at), broken: (at) => changes.push(`broken ${at}`) });
     watch.start();
     fsys.mkdir(`${CWD}/.claude`);
     fsys.onWatchBegins.set(`${CWD}/.claude`, () => fsys.mkdir(`${CWD}/.claude/skills/gamma`));
@@ -171,7 +171,7 @@ describe("SkillSetWatch", () => {
     const fsys = new FakeFs();
     fsys.mkdir(CWD);
     const changes: string[] = [];
-    const watch = new SkillSetWatch([`${CWD}/.claude/skills`], fsys, (changed) => changes.push(changed));
+    const watch = new SkillSetWatch([`${CWD}/.claude/skills`], fsys, { changed: (at) => changes.push(at), broken: (at) => changes.push(`broken ${at}`) });
     fsys.onWatchBegins.set(CWD, () => fsys.mkdir(`${CWD}/.claude/skills`));
 
     // Act
@@ -185,7 +185,7 @@ describe("SkillSetWatch", () => {
     const fsys = new FakeFs();
     fsys.mkdir(CWD);
     const changes: string[] = [];
-    new SkillSetWatch([`${CWD}/.claude/skills`], fsys, (changed) => changes.push(changed)).start();
+    new SkillSetWatch([`${CWD}/.claude/skills`], fsys, { changed: (at) => changes.push(at), broken: (at) => changes.push(`broken ${at}`) }).start();
 
     fsys.mkdir(`${CWD}/src`);
     fsys.fire(CWD, "src");
@@ -203,27 +203,27 @@ describe("SkillSetWatch", () => {
     expect([changes, fsys.watching(CONFIG)]).toEqual([[ROOT], true]);
   });
 
-  it("reports a watch that cannot start as a change, at ERROR", () => {
+  it("reports a watch that cannot start broken, at ERROR", () => {
     const fsys = new FakeFs();
     fsys.mkdir(ROOT);
     fsys.unwatchable.add(ROOT);
     const changes: string[] = [];
 
-    const records = logRecordsDuring(() => new SkillSetWatch([ROOT], fsys, (changed) => changes.push(changed)).start());
+    const records = logRecordsDuring(() => new SkillSetWatch([ROOT], fsys, { changed: (at) => changes.push(at), broken: (at) => changes.push(`broken ${at}`) }).start());
 
-    expect(changes).toEqual([ROOT]);
+    expect(changes).toEqual([`broken ${ROOT}`]);
     expect(
       records.some((r) => r.level === "error" && r["operation"] === "shim.engine.skill_watch" && r.context["watched"] === ROOT),
     ).toBe(true);
   });
 
-  it("reports a watch that fails after it began as a change", () => {
+  it("reports a watch that fails after it began broken", () => {
     const { fsys, changes, watch } = arrange();
     watch.start();
 
     for (const w of fsys.watches.get(ROOT) ?? []) w.onError(new Error("watch broke"));
 
-    expect(changes).toEqual([ROOT]);
+    expect(changes).toEqual([`broken ${ROOT}`]);
   });
 
   it("arms once however often it is started", () => {
@@ -307,7 +307,7 @@ describe("SkillSetWatch", () => {
     const fsys = new FakeFs();
     fsys.mkdir(CWD);
     const changes: string[] = [];
-    const watch = new SkillSetWatch([`${CWD}/.claude/skills`], fsys, (changed) => changes.push(changed));
+    const watch = new SkillSetWatch([`${CWD}/.claude/skills`], fsys, { changed: (at) => changes.push(at), broken: (at) => changes.push(`broken ${at}`) });
     watch.start();
     watch.abandon();
     fsys.mkdir(`${CWD}/.claude/skills`);
@@ -515,7 +515,7 @@ describe("SkillSetWatch coming live", () => {
     expect(fsys.probesWritten).toBe(written);
   });
 
-  it("reports every root at ERROR when it is not live within its bound", () => {
+  it("reports every root broken, at ERROR when it is not live within its bound", () => {
     // Arrange
     const { fsys, changes, watch } = arrangeInGap();
     watch.start();
@@ -528,7 +528,7 @@ describe("SkillSetWatch coming live", () => {
       changes,
       records.find((r) => r.level === "error")?.context,
       fsys.probe,
-    ]).toEqual([[ROOT], expect.objectContaining({ bound_ms: LIVE_BOUND_MS, expected_ms: 3542, roots: [ROOT] }), undefined]);
+    ]).toEqual([[`broken ${ROOT}`], expect.objectContaining({ bound_ms: LIVE_BOUND_MS, expected_ms: 3542, roots: [ROOT] }), undefined]);
   });
 
   it("comes live without complaint when its first probe is seen after the earlier 4000ms bound but before LIVE_BOUND_MS", () => {
@@ -563,7 +563,7 @@ describe("SkillSetWatch coming live", () => {
     expect([ratio >= 2, ratio <= 3]).toEqual([true, true]);
   });
 
-  it("reports every root at ERROR when its probe directory cannot be made", () => {
+  it("reports every root broken, at ERROR when its probe directory cannot be made", () => {
     // Arrange
     const { fsys, changes, watch } = arrange();
     fsys.probeUnavailable = true;
@@ -573,12 +573,12 @@ describe("SkillSetWatch coming live", () => {
 
     // Assert
     expect([changes, records.find((r) => r.level === "error")?.context]).toEqual([
-      [ROOT],
+      [`broken ${ROOT}`],
       expect.objectContaining({ when: "making its directory", roots: [ROOT] }),
     ]);
   });
 
-  it("reports every root at ERROR when its probe directory cannot be watched", () => {
+  it("reports every root broken, at ERROR when its probe directory cannot be watched", () => {
     // Arrange
     const { fsys, changes, watch } = arrange();
     fsys.unwatchable.add("/tmp/zettel-skill-probe-1");
@@ -588,7 +588,7 @@ describe("SkillSetWatch coming live", () => {
 
     // Assert
     expect([changes, records.find((r) => r.level === "error")?.context, fsys.probe]).toEqual([
-      [ROOT],
+      [`broken ${ROOT}`],
       expect.objectContaining({ when: "watching its directory" }),
       undefined,
     ]);
@@ -699,7 +699,7 @@ describe("a watch carried between shims", () => {
   /** The watch the next shim starts over the same directories, given what the last one handed on. */
   function next(arranged: ReturnType<typeof arrange>, carried: ReturnType<SkillSetWatch["carry"]>): { changes: string[]; watch: SkillSetWatch } {
     const changes: string[] = [];
-    const watch = new SkillSetWatch([ROOT], arranged.fsys, (changed) => changes.push(changed));
+    const watch = new SkillSetWatch([ROOT], arranged.fsys, { changed: (at) => changes.push(at), broken: (at) => changes.push(`broken ${at}`) });
     watch.adopt(overTheWire(carried));
     watch.start();
     return { changes, watch };

@@ -845,12 +845,10 @@ export type SessionUpdate = Message<"conversation.v1.SessionUpdate"> & {
     case: "vendorErrorRetry";
   } | {
     /**
-     * THE VENDOR'S SKILL SET IS STALE: a skill directory it loads from changed
-     * on disk after its process started. A STANDING LEVEL: stated once, at the
-     * first change the shim sees, and restated on every WatchSession open, so a
-     * daemon that attaches later still learns it. It is never withdrawn: only a
-     * new vendor process loads the current set, and the shim that sees the
-     * change is replaced for it. See SessionSkillsChanged.
+     * THE VENDOR'S SKILL SET IS STALE, and the shim cannot cure it itself. A
+     * STANDING LEVEL: stated once, and restated on every WatchSession open, so a
+     * daemon that attaches later still learns it. It is never withdrawn: the
+     * shim that states it is replaced for it. See SessionSkillsChanged.
      *
      * @generated from field: conversation.v1.SessionSkillsChanged skills_changed = 39;
      */
@@ -1146,25 +1144,25 @@ export const SessionJoinWithdrawnSchema: GenMessage<SessionJoinWithdrawn> = /*@_
   messageDesc(file_conversation_v1_session, 17);
 
 /**
- * THE VENDOR LOADS ITS SKILLS ONCE, AT ITS PROCESS'S START (measured
- * 2026-10-23, claude-agent-sdk 0.3.280: a skill written into the account's or
- * the worktree's skills directory after the start is not listed by
- * supportedCommands() 2s or 10s later), so re-reading the command catalog can
- * never surface a skill installed, changed or removed since. The shim watches
- * the directories its vendor loads skills from -- the account root's
- * `skills/` and the worktree's `.claude/skills/`, each skill followed through
- * its link -- and states this at the first change. The daemon answers it by
- * replacing the shim at the session's next idle point, through the same
- * bounce a stale build takes; the replacement's vendor loads the current set
- * and its StartSession states the new catalog.
+ * THE VENDOR LOADS ITS SKILLS AT ITS PROCESS'S START AND WHEN THE SHIM ASKS IT
+ * TO (reload_skills). The shim watches the directories its vendor loads skills
+ * from -- the account root's `skills/` and the worktree's `.claude/skills/`,
+ * each skill followed through its link -- and answers a change by asking, which
+ * brings the running session to the skills on disk with no statement here: the
+ * new command catalog is all the daemon hears.
+ *
+ * This is stated only when asking cannot help: a watch that broke, which may
+ * have missed a change and will miss the next, or a vendor that could not load
+ * its skills again. The daemon answers it by replacing the shim at the
+ * session's next idle point, through the same bounce a stale build takes; the
+ * replacement arms a new watch over a new vendor process.
  *
  * @generated from message conversation.v1.SessionSkillsChanged
  */
 export type SessionSkillsChanged = Message<"conversation.v1.SessionSkillsChanged"> & {
   /**
-   * The paths whose change made the set stale, as the shim saw them at the
-   * first change: a skills directory whose entries changed, or a skill's
-   * SKILL.md. At least one.
+   * What went stale at the first statement: the directory whose watch broke, or
+   * the paths whose change the vendor could not load. At least one.
    *
    * @generated from field: repeated string paths = 1;
    */

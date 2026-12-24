@@ -282,6 +282,7 @@ import {
   vendorErrorRetryUpdate,
   type RateLimitReading,
 } from "./vendor-error-retry.js";
+import { SkillReload, type SkillReloadOutcome } from "./skill-reload.js";
 import { REAL_SKILL_WATCH_FS, SkillSetWatch, skillDirsOf, type SkillWatchFs } from "./skill-watch.js";
 import { networkReach, type NetworkReach } from "./network-reach.js";
 import {
@@ -1129,9 +1130,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   });
 
   /**
-   * The vendor's skill set gone stale on disk, once the watch first saw a
-   * change, and never withdrawn: only a new vendor process loads the current
-   * set, and the daemon answers the statement by replacing this shim.
+   * The vendor's skill set gone stale where nothing here can cure it: the watch
+   * broke, or the vendor refused to load its skills again. Never withdrawn:
+   * only a new shim arms a new watch over a new vendor process, and the daemon
+   * answers the statement by replacing this one.
    */
   let skillsStale: conversationv1.SessionSkillsChanged | undefined;
   /**
@@ -1140,27 +1142,52 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * loaded its skills is then always seen, and one before is in what it
    * loaded, so no change can fall between the two.
    */
-  const skillWatch = new SkillSetWatch(
-    skillDirsOf(deps.env.configDir, deps.env.cwd),
-    deps.skillWatchFs ?? REAL_SKILL_WATCH_FS,
-    (changed) => noteSkillsChanged(changed),
-  );
+  const skillWatchFs = deps.skillWatchFs ?? REAL_SKILL_WATCH_FS;
+  const skillWatch = new SkillSetWatch(skillDirsOf(deps.env.configDir, deps.env.cwd), skillWatchFs, {
+    changed: (at) => skillReload.noteChange(at),
+    broken: (at) => stateSkillsStale([at], "the watch on them broke"),
+  });
+  /** Loads a changed skill set into the running vendor (engine/skill-reload.ts). */
+  const skillReload = new SkillReload({
+    after: (ms, fn) => skillWatchFs.after(ms, fn),
+    reload: reloadSkills,
+    refused: (paths) => stateSkillsStale(paths, "the vendor could not load them again"),
+  });
+
+  /** Ask the running vendor to load its skills again, then restate the catalog they make. */
+  async function reloadSkills(): Promise<SkillReloadOutcome> {
+    const active = query;
+    if (!started || active === undefined) return { kind: "no_query" };
+    let skills: number;
+    try {
+      const answer = await withinBound(active.reloadSkills(), deps.liveSignalTimeoutMs ?? LIVE_SIGNAL_TIMEOUT_MS, "reloadSkills");
+      skills = answer.skills.length;
+    } catch (err) {
+      if (closedBySession(active)) return { kind: "closed" };
+      return { kind: "refused", cause: err instanceof Error ? err.message : String(err) };
+    }
+    await pushCommandCatalog();
+    // THE CONTEXT READING NAMES EACH SKILL'S FILE, which the catalog joins. Its
+    // time is the API's, so nothing here waits for it.
+    void pushContextUsage();
+    return { kind: "reloaded", skills };
+  }
 
   /**
-   * A change on a skills directory the vendor loads from: the first one makes
-   * the set stale and states it; a later one only adds to the record, since
-   * the replacement owed is already asked for.
+   * The running vendor cannot be brought to the skills on disk, for CAUSE: the
+   * first time states it, and a later one only adds to the record, since the
+   * replacement owed is already asked for.
    */
-  function noteSkillsChanged(changed: string): void {
-    const context = { changed, vendor_session_id: identity?.vendorSessionId ?? "" };
+  function stateSkillsStale(paths: readonly string[], cause: string): void {
+    const context = { changed: paths, cause, vendor_session_id: identity?.vendorSessionId ?? "" };
     if (skillsStale !== undefined) {
-      LOGGER.debug(context, "another change to the vendor's skills; the replacement is already owed");
+      LOGGER.debug(context, "the vendor's skills are stale again; the replacement is already owed");
       return;
     }
-    skillsStale = create(conversationv1.SessionSkillsChangedSchema, { paths: [changed] });
+    skillsStale = create(conversationv1.SessionSkillsChangedSchema, { paths: [...paths] });
     LOGGER.info(
       context,
-      "the vendor's skill set changed on disk; the vendor loaded its skills at its start, so the session is owed a new vendor process at its next idle point",
+      "the running vendor cannot be brought to the skills on disk; the session is owed a new shim at its next idle point",
     );
     pushes.push(create(conversationv1.SessionUpdateSchema, { update: { case: "skillsChanged", value: skillsStale } }));
   }
@@ -2723,9 +2750,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     await pushModelCatalog();
     // THE COMMAND CATALOG IS RE-READ WITH THE REST; an unchanged one pushes
     // nothing. A skill installed mid-session does NOT reach it this way: the
-    // vendor loads its skills once, at its start (measured 2026-10-23), so
-    // that change arrives through the skill watch and a new vendor process
-    // (`skillWatch`, SessionSkillsChanged).
+    // vendor lists the skills it last loaded, and it loads them again only when
+    // the skill watch has it asked (`skillReload`), which re-reads this too.
     await pushCommandCatalog();
     // The level the vendor sends can move under a turn (a vendor-side model
     // fallback), so it is re-read with the rest.
@@ -6350,6 +6376,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     const park: LoopPark = { at: "vendor", message: "", sinceMs: deps.nowMs() };
     loopPark = park;
     loop = runLoop(created, park, released.signal);
+    if (started) skillReload.opened();
     // THE BRIDGE IN FORCE IS PUT BACK ON EVERY NEW VENDOR PROCESS, re-binding
     // the same claude.ai session (engine/remote-control.ts). Not awaited: the
     // bridge is the vendor's own connection, and nothing the query does next
@@ -7144,6 +7171,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     }
     timeline.ended("context_cuts");
     started = true;
+    skillReload.opened();
     // THE CATALOG IS ALREADY IN HAND: `proveLive` pulled it, because that pull
     // IS the round-trip the start settled on. Pulling it a second time here
     // would spend a control call to learn what the opening already knows.
@@ -9809,6 +9837,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // teardown ends the process, and the exit releases every watch in under
     // 20ms, so the teardown only stops the watch reporting (skill-watch.ts).
     skillWatch.abandon();
+    skillReload.abandon();
     pushes.standDown();
     await releaseClaims();
   }
@@ -10236,6 +10265,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         networkResume: networkResume.carry(),
         vendorErrorRetry: vendorErrorRetry.carry(),
         skillWatch: skillWatch.carry(),
+        skillReload: skillReload.carry(),
         gate: gate.carry(),
         turns: turns.carry(),
         liveCompaction: liveCompaction.carry(),
@@ -10310,6 +10340,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     networkResume.adopt(parts.networkResume);
     vendorErrorRetry.adopt(parts.vendorErrorRetry);
     skillWatch.adopt(parts.skillWatch);
+    skillReload.adopt(parts.skillReload);
     gate.adopt(parts.gate);
     turns.adopt(parts.turns);
     liveCompaction.adopt(parts.liveCompaction);
@@ -10351,6 +10382,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // opens it again on the next shim from there.
     await concludeWatchers();
     skillWatch.abandon();
+    skillReload.abandon();
     pushes.standDown();
     await releaseClaims();
   }
@@ -10421,6 +10453,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       await new Promise((resolve) => setImmediate(resolve));
       const withdrawn = gate.rejoined("the vendor put every ask it still waits on to this shim");
       started = true;
+      skillReload.opened();
       LOGGER.info(
         {
           vendor_session_id: carry.identity.vendorSessionId,

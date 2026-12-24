@@ -649,6 +649,13 @@ export function convertSessionMessage(
       LOGGER.logVerbose({ uuid, state: record.state }, "session state relayed by the turn's own frames; consumed");
       return [];
 
+    case "commands_changed":
+      // THE VENDOR LOADED ITS SKILLS AGAIN, and restates its whole command list.
+      // The session states its catalog from its own reading after the reload it
+      // asked for (engine/skill-reload.ts), so a row would hold a second copy.
+      LOGGER.logVerbose({ uuid }, "the vendor restated its commands; the catalog reading carries them, consumed");
+      return [];
+
     case "task_summary":
       // THE VENDOR'S ONE-LINE STATUS FOR ITS REMOTE CLIENTS, restated around
       // every tool call and at each turn's end. Its `detail` paraphrases work

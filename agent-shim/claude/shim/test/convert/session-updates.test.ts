@@ -574,6 +574,10 @@ describe("records relayed by other frames", () => {
     expect(convert({ type: "system", subtype: "session_state_changed", state: "idle" })).toEqual([]);
   });
 
+  it("consumes the vendor's restated command list, which the session's own catalog reading carries", () => {
+    expect(convert({ type: "system", subtype: "commands_changed", commands: [{ name: "alpha" }] })).toEqual([]);
+  });
+
   it("consumes the vendor's task summary, which restates work the conversation's entries carry", () => {
     expect(convert({ type: "system", subtype: "task_summary", detail: "Reading files" })).toEqual([]);
   });

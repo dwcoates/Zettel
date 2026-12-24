@@ -361,5 +361,7 @@ independent of the deferred item.
   prefix into daemon / shim / elisp / webapp only, and shim changes are
   handled by a full process relaunch, which subsumes any in-process reload.
   No rollout path needs a vendor reload verb.
+  (Superseded for `reloadSkills` on 2026-12-24: the shim answers a changed skill
+  with it, `../2026-10-23-skills-changed.md`.)
 - **`reports/merge-variants-2026-08-27.md`** — old-tree code-reading
   evidence; touches no deferred surface.
