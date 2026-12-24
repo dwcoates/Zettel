@@ -63,8 +63,11 @@ type shellWatch struct {
 	done bool
 	// reopens counts how many times this shell's stream ended before the
 	// shell settled and was opened again. It is BOUNDED: a shim that ends the
-	// stream the instant it is opened must sever rather than spin.
+	// stream the instant it is opened must sever rather than spin. A stream
+	// that stood for shellReopenPeriod ended no loop, and starts it again.
 	reopens int
+	// openedAt is when the stream was installed, which the count is judged by.
+	openedAt time.Time
 	// refusals counts refused OPENs, as on agentWatch.
 	refusals int
 	// opening is the open in flight, as on agentWatch.
@@ -78,6 +81,14 @@ type shellWatch struct {
 // after its stream ends early before the failure is treated as the link being
 // severed.
 const shellReopenLimit = 3
+
+// shellReopenPeriod is how long a shell's stream stands before its end is no
+// longer counted with the ends before it. The count bounds a LOOP, and a watch
+// that lives for days meets a store restart every few hours: a shell concluded
+// LOST keeps its watch for as long as its session is open, and its fourth
+// restart would sever the link. It is reopenPace, one store restart's measured
+// length: a re-open cut by the same outage falls inside it.
+const shellReopenPeriod = reopenPace
 
 // openRefusalLimit is how many of one watch's REFUSED opens are taken as the
 // bring-up race before the refusal is reported as a fault. Reporting never
@@ -2205,6 +2216,7 @@ func (w *watcher) openShell(t *openTicket, s *shellWatch) {
 	w.refusalsEndedLocked("watch_bash", key, s.refusals)
 	s.refusals = 0
 	s.stream = installed
+	s.openedAt = w.clock.Now()
 	w.log.Debug("daemon.sessionwatcher.watch_bash", "shell watch opened", dlog.Context{
 		"work_id": key,
 	})
@@ -3223,6 +3235,9 @@ func (w *watcher) shellStreamEnded(gen uint64, s *shellWatch, err error) {
 			"work_id": key, "watch": watch,
 		})
 		return
+	}
+	if w.clock.Now().Sub(s.openedAt) >= shellReopenPeriod {
+		s.reopens = 0
 	}
 	if s.reopens >= shellReopenLimit {
 		w.severedLocked("watch_bash", "a detached shell's stream kept ending before the shell settled", err)
