@@ -691,16 +691,13 @@ func TestAQuestionsHandOffEndsWithTheDaemon(t *testing.T) {
 	}
 }
 
-func TestAPromptIsRecordedAQuestionBeforeItIsHandedOver(t *testing.T) {
+func TestAPromptIsRecordedAQuestionBeforeItsKeyIsClaimed(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	withAskable(h)
 	withQuestionIntake(h)
 	recorded := false
-	h.Verbs.duringIntakeQuestion = func(context.Context) error {
-		recorded = h.Verbs.questionsBegun["k1"]
-		return nil
-	}
+	h.Prompts.onHandOff = func(key string) { recorded = h.Verbs.questionsBegun[key] }
 	ask(t, h, "row-1")
 
 	// Act
@@ -708,7 +705,7 @@ func TestAPromptIsRecordedAQuestionBeforeItIsHandedOver(t *testing.T) {
 
 	// Assert
 	if err != nil || !recorded {
-		t.Fatalf("SubmitPrompt = %v with the question recorded %v, want it recorded as the hand-off began", err, recorded)
+		t.Fatalf("SubmitPrompt = %v with the question recorded %v, want it recorded as the key was claimed", err, recorded)
 	}
 }
 
@@ -717,13 +714,15 @@ func TestAPromptThatCannotBeRecordedAQuestionIsNotHandedOver(t *testing.T) {
 	h := newHarness(t)
 	withAskable(h)
 	h.Verbs.beginQuestionErr = errors.New("the store is gone")
+	claimed := false
+	h.Prompts.onHandOff = func(string) { claimed = true }
 	ask(t, h, "row-1")
 
 	// Act
 	_, err := h.Server.(*server).SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
 
 	// Assert
-	if !errors.Is(err, h.Verbs.beginQuestionErr) || len(h.Verbs.intakeQuestions) != 0 || len(h.Prompts.handOffs) != 0 {
-		t.Fatalf("SubmitPrompt = %v with questions %+v and keys %v, want the failure and nothing begun", err, h.Verbs.intakeQuestions, h.Prompts.handOffs)
+	if !errors.Is(err, h.Verbs.beginQuestionErr) || len(h.Verbs.intakeQuestions) != 0 || claimed {
+		t.Fatalf("SubmitPrompt = %v with questions %+v and the key claimed %v, want the failure and nothing begun", err, h.Verbs.intakeQuestions, claimed)
 	}
 }

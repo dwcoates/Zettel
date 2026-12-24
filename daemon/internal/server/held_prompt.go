@@ -119,7 +119,9 @@ func (s *server) submitHeldSaid(ctx context.Context, subject resolved, p helding
 // which claims its key without stepping in, never comes back here
 // (workspace.Verbs.BeginCardQuestion). So a send whose key is claimed has
 // stepped in, and a later try changes nothing: a finish or a one-shot the person
-// asked for since is newer than the prompt.
+// asked for since is newer than the prompt. A revision claims its key without
+// stepping in too (handRevision), and its later tries are revisions, whose entry
+// names the highlighted words.
 func (s *server) personStepsIn(ctx context.Context, subject resolved, key string) error {
 	ws := subject.Record.ID
 	tried, err := s.deps.DB.SubmissionClaimed(ctx, ws, key)

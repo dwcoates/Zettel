@@ -1579,6 +1579,8 @@ type fakePrompts struct {
 	// claim does. handOffErr answers every hand-off without running it.
 	handOffs   map[handOffKey]bool
 	handOffErr error
+	// onHandOff, when set, runs as a hand-off claims its key.
+	onHandOff func(key string)
 	// threadSubmissions records every SubmitThreadQuestion.
 	threadSubmissions []threadSubmission
 }
@@ -1601,6 +1603,9 @@ func (f *fakePrompts) EarlierTry(_ context.Context, ws ids.WorkspaceID, key stri
 func (f *fakePrompts) HandOff(_ context.Context, ws ids.WorkspaceID, key string, send func() (bool, error)) error {
 	if f.handOffErr != nil {
 		return f.handOffErr
+	}
+	if f.onHandOff != nil {
+		f.onHandOff(key)
 	}
 	k := handOffKey{ws, key}
 	if f.handOffs[k] {

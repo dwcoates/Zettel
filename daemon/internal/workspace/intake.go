@@ -196,6 +196,14 @@ func (v *verbs) AskAboutCard(ctx context.Context, card wsm.IntakeCard, key, ques
 		}
 	}
 	defer release()
+	if shut != nil {
+		// THE ASKER MAY HAVE MOVED to the daemon that was taking over, which has
+		// the question then: an intake it is making would read here as one never
+		// handed its question, and be undone under it.
+		if _, _, err := v.owned(ctx, "SubmitPrompt", card.Asker); err != nil {
+			return CardQuestionAnswer{}, err
+		}
+	}
 	return v.tryCardQuestion(ticket, log, q)
 }
 
@@ -226,7 +234,8 @@ var errNeedsCreateGate = errors.New("workspace: the question's hand-off needs a 
 const DefaultCardQuestionBound = 4 * time.Minute
 
 // tryCardQuestion is handCardQuestion under its bound, whose overrun is
-// recorded here.
+// recorded here. The overrun's error is no context's end: a caller still
+// waiting reads one as its own leaving.
 func (v *verbs) tryCardQuestion(ctx context.Context, log dlog.Logger, q cardQuestion) (CardQuestionAnswer, error) {
 	bounded, cancel := context.WithTimeout(ctx, v.cardQuestionBound)
 	defer cancel()
@@ -235,6 +244,7 @@ func (v *verbs) tryCardQuestion(ctx context.Context, log dlog.Logger, q cardQues
 		log.Error(opIntake, "handing the card's question over ran past its bound; it was stopped", dlog.WithCause(dlog.Context{
 			"bound_ms": v.cardQuestionBound.Milliseconds(),
 		}, err))
+		return answer, fmt.Errorf("ask about a card of %s: stopped after %s: %v", q.card.Asker, v.cardQuestionBound, err)
 	}
 	return answer, err
 }
@@ -577,7 +587,7 @@ const (
 	// handedToAddressee: the question is with its addressee, or was refused by it.
 	handedToAddressee
 	// unsettledIntake: the addressee is an open intake that was not settled,
-	// because the card's work closed after settleOpenIntake looked.
+	// because the card's work, or the intake settled, closed since.
 	unsettledIntake
 )
 
@@ -604,7 +614,7 @@ func (v *verbs) handToAddressee(ctx context.Context, log dlog.Logger, q cardQues
 	if to == nil {
 		to, by = addressees.OpenIntake, "intake"
 		if to != nil && (settled == nil || *settled != *to) {
-			log.Info(opIntake, "the workspace doing the card's work closed as the question was handed over; its open intake is settled first", dlog.Context{"intake": string(*to)})
+			log.Info(opIntake, "the workspace that was to take the card's question closed as it was handed over; the card's open intake is settled first", dlog.Context{"intake": string(*to)})
 			return CardQuestionAnswer{}, unsettledIntake, nil
 		}
 	}

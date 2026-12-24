@@ -13,6 +13,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
+	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
@@ -830,7 +831,7 @@ func TestAskAboutCardNeverHandsAQuestionToAnIntakeItDidNotSettle(t *testing.T) {
 	if len(sent.to) != 0 || !slices.Contains(f.db.forgotten, first.ID) || answer.Recipient.ID == first.ID {
 		t.Fatalf("answered %s, sent to %+v, undone %v; want the unsettled intake %s undone and another made", answer.Recipient.ID, sent.to, f.db.forgotten, first.ID)
 	}
-	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opIntake, Message: "the workspace doing the card's work closed as the question was handed over; its open intake is settled first"}); !ok {
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opIntake, Message: "the workspace that was to take the card's question closed as it was handed over; the card's open intake is settled first"}); !ok {
 		t.Fatalf("want the late close recorded, got %+v", f.log.logger.Records())
 	}
 }
@@ -902,6 +903,31 @@ func TestAskAboutCardStartsOverOnceTheCreateGateLetsItIn(t *testing.T) {
 	}
 }
 
+func TestAskAboutCardLeavesTheQuestionToTheDaemonItsAskerMovedToMeanwhile(t *testing.T) {
+	// Arrange: the asker moves away while the question waits for the gate, with
+	// an intake the other daemon is still making.
+	f, _ := questionFixture(t)
+	made := askOnce(t, f)
+	delete(f.db.keyClaims, claimKey{made.ID, intakePromptKey})
+	f.creates.Close("")
+	f.db.onServiceRequestRead = func() {
+		f.owner.standing = StandingTransferringAway
+		f.creates.Reopen()
+	}
+
+	// Act
+	_, err := f.verbs.AskAboutCard(context.Background(), questionCard, "k1", "why", (&cardSend{}).send)
+
+	// Assert
+	asRefusal(t, err, ArmTransferringAway)
+	if len(f.db.forgotten) != 0 || len(f.git.created) != 1 {
+		t.Fatalf("undone %v with %d creates, want the other daemon's intake left alone and none made", f.db.forgotten, len(f.git.created))
+	}
+	if got := f.creates.InFlight(); got != 0 {
+		t.Fatalf("%d tickets held after the hand-off, want none", got)
+	}
+}
+
 func TestAskAboutCardMakesAndUndoesNothingInADaemonThatStoodDown(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -968,6 +994,9 @@ func TestAskAboutCardIsStopped(t *testing.T) {
 			// Assert
 			if err == nil {
 				t.Fatal("AskAboutCard succeeded")
+			}
+			if ended := ctxend.Is(err); ended == tt.wantRecord {
+				t.Fatalf("AskAboutCard = %v, read as a context's end: %v, want %v", err, ended, !tt.wantRecord)
 			}
 			if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opIntake, Message: "handing the card's question over ran past its bound; it was stopped"}); ok != tt.wantRecord {
 				t.Fatalf("the overrun recorded %v, want %v; records = %+v", ok, tt.wantRecord, f.log.logger.Records())
