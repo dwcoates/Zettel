@@ -394,6 +394,47 @@ func TestRunNeverExceedsItsSlots(t *testing.T) {
 	}
 }
 
+func TestRunOrdersItsUnitsByTheSlotsItWasPlannedOn(t *testing.T) {
+	// Arrange: a build with sixteen seconds of units behind it, against a
+	// lone unit of eight. Two slots leave the build nine seconds of run, four
+	// leave it five.
+	tests := []struct {
+		name  string
+		plan  int
+		first string
+	}{
+		{"on two slots the work behind the build outweighs the lone unit", 2, "build"},
+		{"on four slots the lone unit is the longer", 4, "alone"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			alone, build := spec("alone", "s"), spec("build", "s")
+			alone.Est = 8
+			specs := []Spec{alone, build}
+			for _, id := range []string{"a", "b", "c", "d"} {
+				s := spec(id, "s", "build")
+				s.Est = 4
+				specs = append(specs, s)
+			}
+			e := &fakeExec{}
+			r, _, _ := newRunner(4, e)
+			r.PlanSlots = tt.plan
+
+			// Act
+			_, _, err := r.Run(context.Background(), specs)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(e.started) != len(specs) || e.started[0] != tt.first {
+				t.Fatalf("started %v; want all %d units, %s first", e.started, len(specs), tt.first)
+			}
+		})
+	}
+}
+
 func TestRunCancelsTheDependentsOfAFailedUnit(t *testing.T) {
 	// Arrange
 	specs := []Spec{spec("build", "e2e"), spec("e2e#00", "e2e", "build"), spec("other", "o")}

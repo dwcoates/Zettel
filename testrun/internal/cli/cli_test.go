@@ -603,6 +603,38 @@ func TestRunPlansOnTheSeatsOpenToIt(t *testing.T) {
 	}
 }
 
+func TestRunOrdersItsUnitsAndReportsItsUseByTheSeatsOpenToIt(t *testing.T) {
+	// Arrange: a pool of four seats, two of them withheld, and two builds of
+	// unmeasured units (60s each): a chain of three waits on one, eight units
+	// on the other. On two seats the eight leave the run 300s against the
+	// chain's 240; on four they would leave it 180.
+	h := newHarness(t, nil, nil)
+	h.deps.Slots, h.deps.PlanSlots = 4, 2
+	h.deps.Build = func(_ suites.Layout, s roster.Suite) (suites.Units, error) {
+		unit := func(id string, deps ...string) run.Spec {
+			sp := run.Spec{Argv: []string{id}}
+			sp.ID, sp.Suite, sp.Deps = id, s.Name, deps
+			return sp
+		}
+		us := suites.Units{Atomic: []run.Spec{unit("chain"), unit("chain-1", "chain"), unit("chain-2", "chain-1"), unit("chain-3", "chain-2"), unit("fan")}}
+		for i := range 8 {
+			us.Atomic = append(us.Atomic, unit(fmt.Sprintf("fan-%d", i), "fan"))
+		}
+		return us, nil
+	}
+
+	// Act
+	code := h.run(t, "--suites", "testrun")
+
+	// Assert
+	if code != 0 || len(h.exec.ran) != 13 || h.exec.ran[0] != "fan" {
+		t.Fatalf("exit %d, ran %v; want all 13 units, fan first", code, h.exec.ran)
+	}
+	if want := "unit-seconds on 2 slots"; !strings.Contains(h.out.String(), want) {
+		t.Fatalf("log = %s; want %q", h.out, want)
+	}
+}
+
 func TestRunEverySuitePassing(t *testing.T) {
 	// Arrange
 	h := newHarness(t, nil, nil)

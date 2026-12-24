@@ -125,9 +125,12 @@ func PlanFor(getenv func(string) string, numCPU int, sharedDir, ownDir string) (
 
 // OpenSeats is how many of the plan's seats the tests may hold on a host of
 // numCPU cores, off being whether the user has turned the CPU governor off:
-// a governed run's pool then keeps the seats past OffSeats withheld, and
-// every other pool opens them all. A run is planned on these: planned on
-// withheld seats, it cuts and orders its units for a width no run has.
+// a governed run's pool then keeps the seats past OffSeats withheld for as
+// long as it is off, and every other pool opens them all. A run is planned on
+// these: planned on seats withheld for its whole length, it would cut and
+// order its units for a width it never has. Seats the governor holds back
+// while it is on are counted: how many is its answer to each second's CPU, so
+// no plan can know it.
 func (p Plan) OpenSeats(numCPU int, off bool) int {
 	if p.Governed && off {
 		return OffSeats(numCPU, p.Budget)

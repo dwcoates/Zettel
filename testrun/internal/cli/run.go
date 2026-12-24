@@ -501,7 +501,7 @@ func settleRun(ctx context.Context, d Deps, a Args, in settleInputs) (int, strin
 	}
 	reuse.Summarize(log, in.verdicts)
 
-	printUnitSummary(log, in.results, d.Slots, in.times.start, in.times.end, in.times.predicted)
+	printUnitSummary(log, in.results, d.PlanSlots, in.times.start, in.times.end, in.times.predicted)
 	passed, failed := partition(in.suiteResults)
 	printSuiteSummaries(log, passed, failed)
 	if len(failed) > 0 {
@@ -691,8 +691,8 @@ func partition(rs []run.SuiteResult) (passed, failed []run.SuiteResult) {
 	return
 }
 
-// printUnitSummary is the distribution report: how well the run used its
-// slots, and the units that set its length.
+// printUnitSummary is the distribution report: how well the run used the
+// slots it was planned on, and the units that set its length.
 func printUnitSummary(log *run.Log, results []run.Result, slots int, start, end time.Time, predicted float64) {
 	wall := end.Sub(start).Seconds()
 	busy, cpu := 0.0, 0.0

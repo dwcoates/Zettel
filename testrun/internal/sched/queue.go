@@ -26,7 +26,9 @@
 //     behind it) was admitted 134s into a 177s gate (2026-12-23).
 //
 // The same Queue drives both the real run and Simulate, so the planner's
-// predicted makespan is the makespan of exactly the policy the runner uses.
+// predicted makespan is the makespan of the runner's own policy. One thing is
+// the runner's alone: it takes its next unit before that unit's seats are free
+// on the host, so a unit that becomes ready during the wait runs after it.
 package sched
 
 import (
