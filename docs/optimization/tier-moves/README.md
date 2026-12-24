@@ -22,7 +22,18 @@ Which Go integration and e2e tests stay, and where the rest go. Led by
 In a published suite, a test that is not in `STAY.tsv` is leaving: do not convert
 it, share its setup or tune its waits.
 
-## Once the first two joint landings are on master
+## At work since 2026-12-24, without waiting for the queue
 
-1. The sidecar movers, from `audit-store-sidecar.tsv`.
-2. The CPU of the tests that stay, measured in the gates, and the scoreboard.
+All of it is built on `deploy-tests-to-units`, which joins the first five groups,
+and lands behind it.
+
+| Work | Workspace |
+| --- | --- |
+| The sidecar's tests, from `audit-store-sidecar.tsv`, around the new loop of `sidecar-kernel-events` | `e2e-tests-to-units` |
+| The two tests that wait for `internal/turnpath`; `TestAStandingFinishIsCarriedOutOnceItsChildFinishes`; the test-only variables nothing sets any more; the daemon's exit order as one declared list in `cmd/zettel`, with a test | `merge-tests-to-units` |
+| An audit of `e2e/realtest` and of the tests outside this tier that start real processes | `test-tier-moves` |
+| A second reading of `STAY.tsv` across suites, and what the e2e suites cost besides their steps | `test-tier-moves` |
+
+After the landings: the CPU of the tests that stay, measured in the gates, and
+the scoreboard. Their mean before, over three days of merge gates, was about 36
+CPU-seconds a gate for the daemon's.
