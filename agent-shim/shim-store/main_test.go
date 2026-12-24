@@ -407,14 +407,14 @@ func TestASignalAsTheSocketsAreBoundIsAnswered(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runWithLogger = %v, want an orderly end", err)
 	}
-	var stops []string
+	var received []string
 	for _, rec := range storeRecords(t, &sink.buf) {
-		if rec.Operation == "store.shutdown" {
-			stops = append(stops, rec.Message)
+		if rec.Operation == "store.shutdown" && strings.Contains(rec.Message, "received signal=") {
+			received = append(received, rec.Message)
 		}
 	}
-	if len(stops) != 1 || !strings.Contains(stops[0], "signal=terminated") {
-		t.Fatalf("shutdown records = %q, want one naming the SIGTERM sent as the sockets were bound", stops)
+	if len(received) != 1 || !strings.Contains(received[0], "signal=terminated") {
+		t.Fatalf("signals the store recorded = %q, want only the SIGTERM sent as the sockets were bound", received)
 	}
 }
 

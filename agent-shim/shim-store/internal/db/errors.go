@@ -220,9 +220,9 @@ var errAmbiguousLocator = errors.New("one vendor task locator is paired with mor
 // THE DRIVER'S "INTERRUPTED" IS THE SAME THING. Nothing in this package
 // interrupts a statement: only the driver does, when the statement's own
 // context ends. It usually answers the context's error itself, but a context
-// that ends just as a statement returns reaches the caller as SQLITE_INTERRUPT
-// (from BEGIN, from COMMIT, or from the next step of an open read), and a
-// caller that hung up at that instant was recorded as a failing database.
+// that ends during a BEGIN, or just as a read returns its rows, reaches the
+// caller as SQLITE_INTERRUPT, and a caller that hung up at that instant was
+// recorded as a failing database.
 func isContextError(err error) bool {
 	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || isInterrupted(err)
 }
