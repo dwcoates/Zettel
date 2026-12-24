@@ -5043,6 +5043,89 @@ func TestAStoreOutageKeepsTheLinkConnected(t *testing.T) {
 	}
 }
 
+// storeOutageMidRun is what a standing watch's receive returns once the shim
+// ends it on the store's outage, as shimclient classifies it (receiveFailure).
+func storeOutageMidRun() error {
+	return fmt.Errorf("%w: %w", shimclient.ErrStoreUnreachable,
+		connect.NewError(connect.CodeUnavailable, errors.New("WatchAgent(main): the store is unreachable")))
+}
+
+// TestAnAgentStreamEndingMidRunSeversOnlyWhenTheLinkIsAtFault covers what a
+// standing agent stream's end means for the link: the shim's own answer that
+// the store is unreachable came over a whole link, so it is recorded at INFO
+// and nothing is drawn severed; any other end is the severing it always was.
+// Both arm the one paced re-open that mends the fleet.
+func TestAnAgentStreamEndingMidRunSeversOnlyWhenTheLinkIsAtFault(t *testing.T) {
+	tests := []struct {
+		name          string
+		err           error
+		wantLevel     string
+		wantConnected bool
+	}{
+		{name: "the shim answered that the store is unreachable", err: storeOutageMidRun(), wantLevel: "info", wantConnected: true},
+		{name: "the stream broke", err: errors.New("connection reset"), wantLevel: "error", wantConnected: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, Session{Started: sessionStarted("")})
+			h.quiet()
+
+			// Act.
+			h.main.Fail(tt.err)
+
+			// Assert: the pace is armed last, so every verdict before it is in.
+			if pace := h.clock.awaitArmed(t); pace != reopenPace {
+				t.Fatalf("armed %s, want the re-open pace %s", pace, reopenPace)
+			}
+			h.awaitRecord(t, tt.wantLevel, "daemon.sessionwatcher.watch_agent")
+			if got := h.w.Connected(); got != tt.wantConnected {
+				t.Fatalf("Connected() = %v, want %v", got, tt.wantConnected)
+			}
+			if got := len(linkFaultsIn(h.rec.drain())) == 0; got != tt.wantConnected {
+				t.Fatalf("no link fault raised = %v, want %v", got, tt.wantConnected)
+			}
+		})
+	}
+}
+
+// TestAnAgentStreamCutByAStoreOutageReopensFromItsLastPointer covers the
+// recovery: the paced re-open opens the main watch again, catching up from the
+// newest pointer the ended stream served.
+func TestAnAgentStreamCutByAStoreOutageReopensFromItsLastPointer(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, Session{Started: sessionStarted("")})
+	h.quiet()
+	h.route(h.main, pageFrame(cutEntryAt("ptr-last", compactedCut())))
+	h.main.Fail(storeOutageMidRun())
+	h.clock.awaitArmed(t)
+
+	// Act.
+	h.clock.fireLast()
+
+	// Assert.
+	h.client.NextSessionOpen(t)
+	if got := h.client.NextAgentOpen(t).Req.GetKnownThrough().GetValue(); got != "ptr-last" {
+		t.Fatalf("the main watch re-opened from %q, want ptr-last", got)
+	}
+}
+
+// TestAStoreOutageThatCutsAStreamAndRefusesAnOpenArmsOnePacedReopen: one
+// outage is one re-open, whether it is met on a standing stream or an open.
+func TestAStoreOutageThatCutsAStreamAndRefusesAnOpenArmsOnePacedReopen(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, Session{Started: sessionStarted("")})
+	h.quiet()
+	h.main.Fail(storeOutageMidRun())
+	h.clock.awaitArmed(t)
+
+	// Act.
+	refuseAgentOnStoreOutage(t, h)
+
+	// Assert.
+	h.clock.noneArmed(t)
+}
+
 // TestWorkFirstAnnouncedAtItsConclusionSaysWhetherItsShellWasOpened pins the
 // record's `record_read`: it said "opened" even when the open was skipped
 // (2026-11-18, send-slack-link-formatting), so a reader could not tell the

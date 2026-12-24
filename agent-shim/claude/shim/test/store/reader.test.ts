@@ -1239,6 +1239,26 @@ function standingWatch(
   };
 }
 
+/** A watch that pushes `frames` and then raises, as a stream that failed does. */
+function raisingWatch(
+  frames: storev1.WatchAgentSessionResponse[],
+  raise: () => unknown,
+): AsyncIterable<storev1.WatchAgentSessionResponse> {
+  return {
+    async *[Symbol.asyncIterator]() {
+      for (const frame of frames) yield frame;
+      throw raise();
+    },
+  };
+}
+
+/** One pushed line at a pointer, carrying a read unit's frame. */
+function linePush(pointerValue: string, unitValue: string): storev1.WatchAgentSessionResponse {
+  return create(storev1.WatchAgentSessionResponseSchema, {
+    frame: { case: "line", value: storedLine(pointerValue, unitValue) },
+  });
+}
+
 describe("a malformed opening page", () => {
   it("refuses a line whose pointer is the empty string, which names no position", async () => {
     // Arrange.
@@ -1691,6 +1711,194 @@ describe("the tail against a malformed or ending watch", () => {
           "gave up re-opening an agent's tail: the store keeps ending a standing watch nothing asked it to end",
       }),
     );
+  });
+
+  /** Every end the stream can raise that the tail absorbs by re-opening, and its record. */
+  const RAISED_ENDS = [
+    {
+      name: "the store says it overflowed",
+      raise: () => new ConnectError("the subscriber fell too far behind", Code.ResourceExhausted),
+      end: "overflowed",
+      message:
+        "the store ended a standing watch that fell behind its buffer; re-opening the book from the last served pointer",
+    },
+    {
+      name: "a crashed store cut the connection",
+      raise: () => new ConnectError("aborted", Code.Aborted),
+      end: "broken",
+      message: "a standing watch broke under this tail; re-opening the book from the last served pointer",
+    },
+    {
+      name: "a crashed store left no end of stream",
+      raise: () => new ConnectError("protocol error: missing EndStreamResponse", Code.InvalidArgument),
+      end: "broken",
+      message: "a standing watch broke under this tail; re-opening the book from the last served pointer",
+    },
+    {
+      name: "the socket raised an error of its own",
+      raise: () => new Error("read ECONNRESET"),
+      end: "broken",
+      message: "a standing watch broke under this tail; re-opening the book from the last served pointer",
+    },
+  ];
+
+  /**
+   * A store whose first watch serves `unit-a` at 7 and then raises, and whose
+   * re-open carries that line again under `unit-b` at 8, written meanwhile;
+   * the re-opened watch serves `unit-c` at 9 and stands. `marks` records each
+   * open's `known_through`.
+   */
+  function raisingMidRun(raise: () => unknown): { reader: ReturnType<typeof readerOver>; marks: (string | undefined)[] } {
+    const marks: (string | undefined)[] = [];
+    const reader = readerOver({
+      openAgentSession: async (request) => {
+        marks.push(request.opening.case === "knownThrough" ? request.opening.value.value : undefined);
+        return marks.length === 1
+          ? opened(floorPage([]), WATCH)
+          : opened(floorPage([storedLine("8", "unit-b"), storedLine("7", "unit-a")]), WATCH_2);
+      },
+      watchAgentSession: (request) =>
+        request.watch?.value === "watch-1"
+          ? raisingWatch([linePush("7", "unit-a")], raise)
+          : standingWatch([linePush("9", "unit-c")]),
+    });
+    return { reader, marks };
+  }
+
+  /** The units of the next `count` entries a tail serves. */
+  async function nextUnits(tail: AsyncIterable<AgentTailFrame>, count: number): Promise<(string | undefined)[]> {
+    const units: (string | undefined)[] = [];
+    for await (const frame of tail) {
+      units.push(unitOf(entryOf(frame)));
+      if (units.length === count) break;
+    }
+    return units;
+  }
+
+  it.each(RAISED_ENDS)("serves the lines before, during and after the gap, each once, when $name", async (tt) => {
+    // Arrange.
+    const { reader, marks } = raisingMidRun(tt.raise);
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+
+    // Act.
+    const units = await nextUnits(session.tail, 3);
+    session.close();
+
+    // Assert.
+    expect(units).toEqual(["unit-a", "unit-b", "unit-c"]);
+    expect(marks).toEqual([undefined, "7"]);
+  });
+
+  it.each(RAISED_ENDS)("records the re-open at info, with what was raised, when $name", async (tt) => {
+    // Arrange.
+    const { reader } = raisingMidRun(tt.raise);
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+    const before = logSinkMark();
+
+    // Act.
+    await nextUnits(session.tail, 2);
+    session.close();
+
+    // Assert.
+    const raised = tt.raise();
+    expect(logRecordsSince(before)).toContainEqual(
+      expect.objectContaining({
+        level: "info",
+        message: tt.message,
+        context: containing({ served_through: "7", attempt: 1, budget: 3, detail: raised.message }),
+      }),
+    );
+  });
+
+  it.each(RAISED_ENDS)("gives up past the budget, saying so at error, when every watch ends because $name", async (tt) => {
+    // Arrange.
+    let opens = 0;
+    const reader = readerOver({
+      openAgentSession: async () => {
+        opens += 1;
+        return opened(floorPage([]), WATCH);
+      },
+      watchAgentSession: () => raisingWatch([], tt.raise),
+    });
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+    const before = logSinkMark();
+
+    // Act.
+    const next = session.tail[Symbol.asyncIterator]().next();
+
+    // Assert. The opening open, plus one re-open per end the budget admitted.
+    await expect(next).rejects.toMatchObject({ kind: "store_unavailable" });
+    expect(opens).toBe(1 + 3);
+    expect(logRecordsSince(before)).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        message:
+          "gave up re-opening an agent's tail: the store keeps ending a standing watch nothing asked it to end",
+        context: containing({ attempts: 4, last_end: tt.end, last_raised: tt.raise().message }),
+      }),
+    );
+  });
+
+  it("spends no budget on a watch that overflowed after serving a line", async () => {
+    // Arrange. More overflows than the budget admits, each after a new line.
+    let watches = 0;
+    const reader = readerOver({
+      openAgentSession: async () => opened(floorPage([]), WATCH),
+      watchAgentSession: () => {
+        watches += 1;
+        return raisingWatch(
+          [linePush(String(watches), `unit-${String(watches)}`)],
+          () => new ConnectError("the subscriber fell too far behind", Code.ResourceExhausted),
+        );
+      },
+    });
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+
+    // Act.
+    const units = await nextUnits(session.tail, 6);
+    session.close();
+
+    // Assert.
+    expect(units).toEqual(["unit-1", "unit-2", "unit-3", "unit-4", "unit-5", "unit-6"]);
+  });
+
+  it("raises store_unavailable when a crashed store stays down through the re-open's schedule", async () => {
+    // Arrange.
+    let opens = 0;
+    const reader = readerOver({
+      openAgentSession: async () => {
+        opens += 1;
+        if (opens > 1) throw new Error("connect ENOENT store.sock");
+        return opened(floorPage([]), WATCH);
+      },
+      watchAgentSession: () => raisingWatch([], () => new ConnectError("aborted", Code.Aborted)),
+    });
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+
+    // Act, Assert.
+    await expect(session.tail[Symbol.asyncIterator]().next()).rejects.toMatchObject({
+      kind: "store_unavailable",
+      message: "connect ENOENT store.sock",
+    });
+  });
+
+  it("does not re-open for a frame it cannot relay: the book would hold the same line", async () => {
+    // Arrange.
+    let opens = 0;
+    const reader = readerOver({
+      openAgentSession: async () => {
+        opens += 1;
+        return opened(floorPage([]), WATCH);
+      },
+      watchAgentSession: () => standingWatch([create(storev1.WatchAgentSessionResponseSchema, {})]),
+    });
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+
+    // Act.
+    await expect(session.tail[Symbol.asyncIterator]().next()).rejects.toBeInstanceOf(PersistenceError);
+
+    // Assert.
+    expect(opens).toBe(1);
   });
 
   it("ends the tail on the very entry the teardown concluded it through", async () => {

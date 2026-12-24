@@ -757,6 +757,17 @@ way a refusal does.
      restart under a live shim does not sever every consumer's tail. It is
      bounded by `UNASKED_END_BUDGET` consecutive ends that delivered nothing,
      after which the tail throws `store_unavailable` rather than spinning.
+   - A watch the store ended because it OVERFLOWED (`ResourceExhausted`), and
+     one that broke with its connection (a store that crashed), take that same
+     recovery on that same budget; only the INFO record differs. A frame this
+     shim cannot relay is never re-opened for.
+   - A `WatchAgent` the store could not serve, at the open or mid-run, closes as
+     `Code.Unavailable`, never `NotFound` (a refusal the daemon does not retry)
+     nor `Internal` (which it reads as a severed link). The session then stands
+     on a `store_unreachable` fault under `store-agent-watch` until a watch is
+     served: the writer's fault covers writes alone, and an idle session makes
+     none. `SessionPushes` states one outage as ONE fault, whichever sides met
+     it, until the last of them recovers.
    - `engine/turn.ts` names how EVERY `WatchAgent` ended: `concluded` (the
      teardown's, at info), the consumer's own departure or a throw the route
      already recorded (debug), and a tail that simply ran out — the daemon's

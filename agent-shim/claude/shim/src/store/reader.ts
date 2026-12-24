@@ -21,7 +21,8 @@
  * the frame), so the refusal arrives as a Connect `NotFound` and the answer is
  * to RE-OPEN with `known_through` set to the last pointer actually served. That
  * is why the tail tracks its high-water mark: it is the only thing that makes
- * the re-open lossless.
+ * the re-open lossless. Every other end nobody on this side asked for takes the
+ * same recovery ({@link TailEnd}).
  */
 import { createHash } from "node:crypto";
 import { create, toBinary } from "@bufbuild/protobuf";
@@ -337,12 +338,32 @@ function toHistoryTurnHead(
  * it: the store forgot the watch, the book still exists, and the recovery is to
  * re-open from the last pointer actually served. The budget bounds the one case
  * that recovery cannot fix — a store that accepts a token and immediately ends
- * the stream again — so a shim cannot spin re-opening against it. Three,
+ * the stream again — so a shim cannot spin re-opening against it. An overflowed
+ * watch and a broken one ({@link TailEnd}) spend the same budget. Three,
  * because a store restarting under a live shim ends each watch ONCE; a second
  * and third are the retry schedule's own attempts landing mid-restart, and a
  * fourth is no longer a restart.
  */
 const UNASKED_END_BUDGET = 3;
+
+/**
+ * How one attempt at a standing watch ended with nothing on this side asking
+ * it to. EVERY ONE TAKES THE SAME RECOVERY, a re-open from the last served
+ * pointer; what differs is the record, and what bounds it.
+ *
+ *   - `unasked`: a clean end of stream, the store shutting down.
+ *   - `refused`: the store does not know the token. Bounded by the read
+ *     schedule its re-open runs on, never by {@link UNASKED_END_BUDGET}.
+ *   - `overflowed`: this tail fell behind the store's buffer, and the store
+ *     asks for exactly this re-open in the refusal it ends the watch with.
+ *   - `broken`: anything else the stream raised, in practice the connection
+ *     of a store that died without closing it. A crash is a restart without
+ *     the clean end, so it is absorbed as one. The status code is recorded and
+ *     never switched on: a cut connection surfaces under several (aborted,
+ *     internal, a missing end of stream), and none of them says the book can
+ *     no longer be read. The re-open is what finds that out.
+ */
+type TailEnd = "unasked" | "refused" | "overflowed" | "broken";
 
 // ---------------------------------------------------------------------------
 // Failure translation
@@ -425,6 +446,18 @@ export function transportFailure(error: unknown): PersistenceError {
 /** Whether a thrown error is the store's "I do not know this token" refusal. */
 function isNotFound(error: unknown): boolean {
   return error instanceof ConnectError && error.code === Code.NotFound;
+}
+
+/**
+ * How a raised error ended a standing watch, or absence when no re-open could
+ * help: a {@link PersistenceError} is this reader's own verdict on a frame it
+ * cannot relay, and the re-opened book would hold the same line.
+ */
+function tailEndOf(error: unknown): TailEnd | undefined {
+  if (error instanceof PersistenceError) return undefined;
+  if (isNotFound(error)) return "refused";
+  if (error instanceof ConnectError && error.code === Code.ResourceExhausted) return "overflowed";
+  return "broken";
 }
 
 // ---------------------------------------------------------------------------
@@ -837,16 +870,18 @@ export function createReader(options: ReaderOptions): Reader {
     const tail: AsyncIterable<AgentTailFrame> = {
       async *[Symbol.asyncIterator]() {
         /**
-         * Consecutive UNASKED ends of the store's stream that delivered
-         * nothing. Any entry served resets it, because a tail that is still
-         * carrying rows is not the wedged case {@link UNASKED_END_BUDGET}
-         * bounds.
+         * Consecutive ends of the store's stream, refusals aside, that
+         * delivered nothing. Any entry served resets it, because a tail that
+         * is still carrying rows is not the wedged case
+         * {@link UNASKED_END_BUDGET} bounds.
          */
         let barrenEnds = 0;
         for (;;) {
           if (stopped) return;
-          /** Whether this attempt ended in the store's refused-token refusal. */
-          let refused = false;
+          /** How this attempt ended; a clean end of stream unless it raised. */
+          let end: TailEnd = "unasked";
+          /** What the attempt raised, for the records; absent for a clean end. */
+          let raised: string | undefined;
           try {
             for await (const push of client.watchAgentSession(
               create(storev1.WatchAgentSessionRequestSchema, { watch: token }),
@@ -907,10 +942,12 @@ export function createReader(options: ReaderOptions): Reader {
             if (stopped) return;
           } catch (error) {
             if (stopped) return;
-            if (!isNotFound(error)) throw transportFailure(error);
-            refused = true;
+            const ended = tailEndOf(error);
+            if (ended === undefined) throw error;
+            end = ended;
+            raised = transportFailure(error).message;
           }
-          if (refused) {
+          if (end === "refused") {
             // THE REFUSED-OPEN CONVENTION: an unknown token means the store
             // forgot the session (a restart, a consumed token). Re-open from
             // the last pointer actually served — the only thing that makes
@@ -944,8 +981,9 @@ export function createReader(options: ReaderOptions): Reader {
           } else {
             // AN END NOBODY ASKED FOR TAKES THE SAME RECOVERY, AND SAYS SO.
             // Nothing on this side stopped the tail — `stopped` is false — so
-            // the store ended a standing watch of its own accord. See
-            // {@link UNASKED_END_BUDGET} for what that silence used to cost.
+            // the store ended a standing watch of its own accord, or died
+            // under it. See {@link UNASKED_END_BUDGET} for what that silence
+            // used to cost.
             barrenEnds += 1;
             if (barrenEnds > UNASKED_END_BUDGET) {
               LOGGER.error(
@@ -954,6 +992,8 @@ export function createReader(options: ReaderOptions): Reader {
                   served_through: servedThrough?.value,
                   attempts: barrenEnds,
                   budget: UNASKED_END_BUDGET,
+                  last_end: end,
+                  last_raised: raised,
                   detail:
                     "the store ended each re-opened watch without delivering a line",
                 },
@@ -962,24 +1002,43 @@ export function createReader(options: ReaderOptions): Reader {
               throw new PersistenceError(
                 "store_unavailable",
                 `the store ended the standing watch on ${agent.value} ${String(barrenEnds)} times in a row ` +
-                  "without delivering a line; the tail cannot be kept standing",
+                  "without delivering a line; the tail cannot be kept standing" +
+                  (raised === undefined ? "" : ` (the last end: ${raised})`),
               );
             }
-            // info: an ordered store restart ends every standing watch once,
-            // and this side recovers from it on its own budget. The record is
-            // the lifecycle of that recovery -- the store went away, the book
-            // is being re-opened from the last served pointer, attempt N of M
-            // -- and it is a fault only once the budget above is spent, which
-            // the ERROR there says.
-            LOGGER.info(
-              {
-                agent: agent.value,
-                served_through: servedThrough?.value,
-                attempt: barrenEnds,
-                budget: UNASKED_END_BUDGET,
-              },
-              "the store ended a standing watch that nothing asked it to end; re-opening the book from the last served pointer",
-            );
+            const recovery = {
+              agent: agent.value,
+              served_through: servedThrough?.value,
+              attempt: barrenEnds,
+              budget: UNASKED_END_BUDGET,
+            };
+            // info: each is the lifecycle of a recovery this side makes on its
+            // own budget -- the watch went away, the book is being re-opened
+            // from the last served pointer, attempt N of M -- and it is a
+            // fault only once the budget above or the re-open's own schedule
+            // is spent, which an ERROR says there.
+            switch (end) {
+              case "unasked":
+                // An ordered store restart ends every standing watch once.
+                LOGGER.info(
+                  recovery,
+                  "the store ended a standing watch that nothing asked it to end; re-opening the book from the last served pointer",
+                );
+                break;
+              case "overflowed":
+                // The store records the overflow itself, at WARN.
+                LOGGER.info(
+                  { ...recovery, detail: raised },
+                  "the store ended a standing watch that fell behind its buffer; re-opening the book from the last served pointer",
+                );
+                break;
+              case "broken":
+                LOGGER.info(
+                  { ...recovery, detail: raised },
+                  "a standing watch broke under this tail; re-opening the book from the last served pointer",
+                );
+                break;
+            }
           }
           // ON THE READ HALF'S OWN SCHEDULE. A store that ended every watch
           // because it is RESTARTING will refuse this open for as long as it is

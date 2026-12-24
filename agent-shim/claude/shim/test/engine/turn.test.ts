@@ -16,7 +16,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it, vi } from "vitest";
 import { logRecordsSince, logSinkMark, type LogRecord } from "../log-records.js";
 import { conversationv1, shimv1 } from "../../src/proto.js";
-import { PersistenceError, type AgentPageSession, type OpenBashRunOptions, type PersistEntry } from "../../src/store/persistence.js";
+import { PersistenceError, type AgentPageSession, type AgentTailFrame, type OpenBashRunOptions, type PersistEntry } from "../../src/store/persistence.js";
 import { ForegroundUnitTable } from "../../src/engine/foreground.js";
 import { PermissionGate } from "../../src/engine/permission-gate.js";
 import { LiveWorkTable } from "../../src/engine/detached.js";
@@ -92,6 +92,10 @@ interface Harness {
   readonly watchers: AgentPageSession[];
   /** How many of those registrations the engine has dropped. */
   watchersEnded: number;
+  /** Every store outage a `WatchAgent` reported to the session, by its detail, in order. */
+  readonly watchOutages: string[];
+  /** How many times a `WatchAgent` reported that the store served it. */
+  watchesServed: number;
   /** Every `WatchBash` stream registered, and whether the engine dropped it. */
   readonly bashWatches: { readonly watch: BashWatch; ended: boolean }[];
   /** What `SessionContext.shellRunStart` answers, by run value. */
@@ -159,6 +163,8 @@ async function harness(persistence: RecordingPersistence = new RecordingPersiste
     context: undefined as unknown as Harness["context"],
     watchers: [] as AgentPageSession[],
     watchersEnded: 0,
+    watchOutages: [],
+    watchesServed: 0,
     bashWatches: [],
     stopCommands: [],
     stopsIssued: [],
@@ -188,6 +194,10 @@ async function harness(persistence: RecordingPersistence = new RecordingPersiste
       return () => {
         state.watchersEnded++;
       };
+    },
+    agentWatchUnserved: (detail) => state.watchOutages.push(detail),
+    agentWatchServed: () => {
+      state.watchesServed++;
     },
     bashWatcherOpened: (_work, watch) => {
       const entry = { watch, ended: false };
@@ -4221,6 +4231,159 @@ describe("WatchAgent's non-persistence failures", () => {
         }
       })(),
     ).rejects.toBe("the store threw a string");
+  });
+});
+
+describe("WatchAgent against a store that cannot serve it", () => {
+  const served: AgentTailFrame = {
+    case: "entry",
+    value: create(conversationv1.HistoryEntryAtSchema, {
+      at: create(conversationv1.HistoryPointerSchema, { value: "p-7" }),
+    }),
+  };
+
+  /** Every frame one watch served, and what it raised, if it raised. */
+  const watched = async (h: Harness, signal?: AbortSignal): Promise<{ frames: string[]; raised: unknown }> => {
+    const frames: string[] = [];
+    try {
+      for await (const response of h.turns.watchAgent(create(shimv1.WatchAgentRequestSchema, {}), signal)) {
+        frames.push(response.frame.case ?? "");
+      }
+    } catch (raised) {
+      return { frames, raised };
+    }
+    return { frames, raised: undefined };
+  };
+
+  it.each([
+    { kind: "store_unavailable" as const, code: Code.Unavailable, outages: ["WatchAgent(agent-1): refused"] },
+    { kind: "unknown_agent" as const, code: Code.NotFound, outages: [] },
+    { kind: "stale_pointer" as const, code: Code.NotFound, outages: [] },
+  ])("answers an open that failed as $kind under its own code, reporting only an outage", async (tt) => {
+    // Arrange.
+    const h = await harness();
+    h.persistence.openError = new PersistenceError(tt.kind, "refused");
+
+    // Act.
+    const { raised } = await watched(h);
+
+    // Assert.
+    expect(raised).toBeInstanceOf(ConnectError);
+    expect(raised).toMatchObject({ code: tt.code });
+    expect(h.watchOutages).toEqual(tt.outages);
+  });
+
+  it("answers a tail the store stopped serving mid-run with Unavailable, after the lines it served", async () => {
+    // Arrange.
+    const h = await harness();
+    h.persistence.tail = [served];
+    h.persistence.tailRaises = new PersistenceError("store_unavailable", "connect ENOENT store.sock");
+
+    // Act.
+    const { frames, raised } = await watched(h);
+
+    // Assert.
+    expect(frames).toEqual(["page", "entry"]);
+    expect(raised).toMatchObject({ code: Code.Unavailable });
+  });
+
+  it("reports a mid-run outage to the session once", async () => {
+    // Arrange.
+    const h = await harness();
+    h.persistence.tailRaises = new PersistenceError("store_unavailable", "connect ENOENT store.sock");
+
+    // Act.
+    await watched(h);
+
+    // Assert.
+    expect(h.watchOutages).toEqual(["WatchAgent(agent-1): connect ENOENT store.sock"]);
+  });
+
+  it("lets a mid-run failure that is no outage out as itself, reporting none", async () => {
+    // Arrange.
+    const h = await harness();
+    const refusal = new PersistenceError("stale_pointer", "the mark names no line");
+    h.persistence.tailRaises = refusal;
+
+    // Act.
+    const { raised } = await watched(h);
+
+    // Assert.
+    expect(raised).toBe(refusal);
+    expect(h.watchOutages).toEqual([]);
+  });
+
+  it("drops its registration when the store stops serving it", async () => {
+    // Arrange.
+    const h = await harness();
+    h.persistence.tailRaises = new PersistenceError("store_unavailable", "down");
+
+    // Act.
+    await watched(h);
+
+    // Assert.
+    expect([h.watchers.length, h.watchersEnded]).toEqual([1, 1]);
+  });
+
+  it("records the outage at info: the session's fault is its error", async () => {
+    // Arrange.
+    const h = await harness();
+    h.persistence.openError = new PersistenceError("store_unavailable", "down");
+    const before = logSinkMark();
+
+    // Act.
+    await watched(h);
+
+    // Assert.
+    expect(logRecordsSince(before)).toContainEqual(
+      expect.objectContaining({
+        level: "info",
+        message: "WatchAgent could not be served: the store could not answer its reads",
+        context: expect.objectContaining({ detail: "down", departed: false }) as unknown,
+      }),
+    );
+  });
+
+  it("reports no outage for a consumer that already left: nobody would open the watch that ends it", async () => {
+    // Arrange.
+    const h = await harness();
+    h.persistence.openError = new PersistenceError("store_unavailable", "down");
+
+    // Act.
+    const { raised } = await watched(h, AbortSignal.abort());
+
+    // Assert.
+    expect(raised).toMatchObject({ code: Code.Unavailable });
+    expect(h.watchOutages).toEqual([]);
+  });
+
+  it.each([
+    { name: "the store answered the open, whatever its tail serves", deferred: false, tail: [served, served], want: 1 },
+    { name: "a deferred book's first line came from the store", deferred: true, tail: [served, served], want: 1 },
+    { name: "a deferred book served no line, so the store said nothing", deferred: true, tail: [], want: 0 },
+  ])("reports the store serving again when $name", async (tt) => {
+    // Arrange.
+    const h = await harness();
+    h.persistence.openDeferred = tt.deferred;
+    h.persistence.tail = tt.tail;
+
+    // Act.
+    await watched(h);
+
+    // Assert.
+    expect(h.watchesServed).toBe(tt.want);
+  });
+
+  it("does not report the store serving for an open it could not answer", async () => {
+    // Arrange.
+    const h = await harness();
+    h.persistence.openError = new PersistenceError("store_unavailable", "down");
+
+    // Act.
+    await watched(h);
+
+    // Assert.
+    expect(h.watchesServed).toBe(0);
   });
 });
 
