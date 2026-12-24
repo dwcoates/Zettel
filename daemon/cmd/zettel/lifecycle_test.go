@@ -105,6 +105,7 @@ type fakeFreeQueue struct {
 	departures []departedAt
 	unobserved map[ids.WorkspaceID][]ids.TurnID
 	adopted    []string
+	held       []string
 	restored   []string
 }
 
@@ -114,6 +115,10 @@ func (f *fakeFreeQueue) OnJoiningRestored(ws ids.WorkspaceID, turn, into ids.Tur
 
 func (f *fakeFreeQueue) OnTurnAdopted(ws ids.WorkspaceID, adopted sessionwatcher.AdoptedTurn) {
 	f.adopted = append(f.adopted, string(ws)+"/"+string(adopted.Turn))
+}
+
+func (f *fakeFreeQueue) OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionwatcher.AdoptedTurn) {
+	f.held = append(f.held, string(ws)+"/"+string(held.Turn))
 }
 
 func (f *fakeFreeQueue) OnTurnsEndedUnobserved(ws ids.WorkspaceID, turns []ids.TurnID) {
@@ -709,6 +714,20 @@ func TestAVendorStartedTurnTheWatcherAdoptedReachesTheQueue(t *testing.T) {
 	// Assert
 	if len(queue.adopted) != 1 || queue.adopted[0] != "ws-1/turn-v" {
 		t.Fatalf("adopted turns handed to the queue = %v, want [ws-1/turn-v]", queue.adopted)
+	}
+}
+
+func TestATurnTheWatcherFoundHeldAtAttachReachesTheQueue(t *testing.T) {
+	// Arrange
+	queue := &fakeFreeQueue{}
+	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: queue, log: dlog.NewTestLogger()}
+
+	// Act
+	sink.OnTurnHeldAtAttach("ws-1", sessionwatcher.AdoptedTurn{Turn: "turn-v"})
+
+	// Assert
+	if len(queue.held) != 1 || queue.held[0] != "ws-1/turn-v" {
+		t.Fatalf("held turns handed to the queue = %v, want [ws-1/turn-v]", queue.held)
 	}
 }
 

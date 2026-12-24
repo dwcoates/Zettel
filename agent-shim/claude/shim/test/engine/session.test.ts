@@ -2867,6 +2867,49 @@ describe("a turn the vendor started on its own", () => {
     }).toEqual({ inFlight: inFlight(h), waiting });
   });
 
+  it.each([
+    {
+      name: "a turn the vendor started runs",
+      arrange: async (h: Harness) => {
+        await h.engine.onSdkMessage(assistantMessage("reply"));
+      },
+    },
+    {
+      name: "a StartTurn's send waits behind a turn the vendor started",
+      arrange: async (h: Harness) => {
+        await h.engine.onSdkMessage(assistantMessage("reply"));
+        await startDuring(h, "turn-1");
+      },
+    },
+  ])("re-announces what the adopted turn's prompt row stated, and no other turn's, when $name", async ({ arrange }) => {
+    // Arrange
+    const h = harness();
+    await started(h);
+    await arrange(h);
+
+    // Act
+    const start = await reannounced(h);
+
+    // Assert
+    const row = adoptions(h)[0];
+    expect(start?.adoptedTurns.map((t) => ({ turn: t.turn?.value, origin: t.origin, said: t.said, dated: t.startedAtMs > 0n }))).toEqual([
+      { turn: row?.id?.value, origin: conversationv1.PromptOrigin.VENDOR_STARTED, said: row?.said, dated: true },
+    ]);
+  });
+
+  it("re-announces no adopted turn when a StartTurn's turn runs alone", async () => {
+    // Arrange
+    const h = harness();
+    await started(h);
+    await startDuring(h, "turn-1");
+
+    // Act
+    const start = await reannounced(h);
+
+    // Assert
+    expect(start?.adoptedTurns).toEqual([]);
+  });
+
   /** A harness whose daemon turn `turn-1` runs, its reply carrying the send's uuid; answers that uuid. */
   async function runningTurn(h: Harness): Promise<string> {
     await started(h);

@@ -612,6 +612,16 @@ func TestTheReannouncementStatesTheTurnWaitingBehindTheAdoptedTurn(t *testing.T)
 				t.Fatalf("re-announced (turn_in_flight, turns_waiting) = (%q, %v), want (%q, %v)",
 					got.GetTurnInFlight().GetValue(), waiting, tt.wantInFlight, tt.wantWaiting)
 			}
+			var adopted, wantAdopted []string
+			for _, turn := range got.GetAdoptedTurns() {
+				adopted = append(adopted, turn.GetTurn().GetValue()+"|"+turn.GetOrigin().String())
+			}
+			if tt.wantInFlight == "turn-v" {
+				wantAdopted = []string{"turn-v|PROMPT_ORIGIN_VENDOR_STARTED"}
+			}
+			if !slices.Equal(adopted, wantAdopted) {
+				t.Fatalf("re-announced adopted_turns = %v, want %v", adopted, wantAdopted)
+			}
 		})
 	}
 }

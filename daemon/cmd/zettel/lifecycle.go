@@ -398,6 +398,12 @@ func (s *lifecycleSink) OnTurnAdopted(ws ids.WorkspaceID, adopted sessionwatcher
 	s.queue.OnTurnAdopted(ws, adopted)
 }
 
+// OnTurnHeldAtAttach records, through the queue that owns the turn rows, a
+// turn the shim adopted while no daemon watched.
+func (s *lifecycleSink) OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionwatcher.AdoptedTurn) {
+	s.queue.OnTurnHeldAtAttach(ws, held)
+}
+
 // OnTurnsEndedUnobserved closes, through the queue that owns the turn rows,
 // the turns an adoption found open that the adopted shim no longer runs.
 func (s *lifecycleSink) OnTurnsEndedUnobserved(ws ids.WorkspaceID, turns []ids.TurnID) {

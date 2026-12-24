@@ -99,6 +99,12 @@ export interface OpenTurn {
    * in every respect.
    */
   readonly adopted?: boolean;
+  /**
+   * What an {@link adopted} turn's prompt row states. The row is written once,
+   * and a daemon attaching after it is told the same from here
+   * (`SessionStarted.adopted_turns`).
+   */
+  readonly announced?: { readonly origin: conversationv1.PromptOrigin; readonly said: conversationv1.UserSaid };
   /** True when no user attends this turn: its prompt's origin is a merge remediation's. */
   readonly unattended?: boolean;
   readonly startedAtMs: number;
@@ -109,6 +115,9 @@ export interface OpenTurn {
    */
   readonly spendCause: conversationv1.VendorCallCause;
 }
+
+/** A turn no StartTurn stands behind, which always holds what its prompt row states. */
+export type AdoptedOpenTurn = OpenTurn & Required<Pick<OpenTurn, "adopted" | "announced">>;
 
 /**
  * The prompt origins of turns no user attends, each one a turn the whole merge
