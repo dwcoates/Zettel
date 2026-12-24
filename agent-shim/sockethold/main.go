@@ -79,13 +79,19 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	fromManager := func(names []string) ([]activate.Socket, error) { return activate.Sockets(names, bind) }
-	err = run(ctx, *control, hold, fromManager, log, os.Getenv)
-	// CLOSED ON EVERY EXIT: a deferred close is skipped by os.Exit, and with it
-	// the counts of repeated records the log still holds.
+	os.Exit(exitCode(run(ctx, *control, hold, fromManager, log, os.Getenv), closeLog))
+}
+
+// exitCode closes the log and answers what the holder exits with once run
+// ended with ERR. CLOSED ON EVERY EXIT: a deferred close is skipped by os.Exit,
+// and with it the counts of repeated records the log still holds. Nothing else
+// is left to say what a close refused: recordlog says it on the terminal.
+func exitCode(err error, closeLog func() error) int {
 	_ = closeLog()
 	if err != nil {
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }
 
 // run takes the control socket CONTROL and every socket of HOLD from ACTIVATE

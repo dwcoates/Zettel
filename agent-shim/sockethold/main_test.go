@@ -306,3 +306,28 @@ func TestRunReportsTheHoldersBuild(t *testing.T) {
 		t.Fatalf("records = %v, want the report recorded", records(t, &sink))
 	}
 }
+
+func TestTheLogIsClosedOnEveryExit(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"a clean end", nil, 0},
+		{"a failure", errors.New("no sockets"), 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			closed := 0
+
+			// Act
+			code := exitCode(tt.err, func() error { closed++; return errors.New("already said on the terminal") })
+
+			// Assert
+			if code != tt.want || closed != 1 {
+				t.Errorf("exit = %d with the log closed %d times, want %d and once", code, closed, tt.want)
+			}
+		})
+	}
+}
