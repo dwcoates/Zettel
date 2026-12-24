@@ -2592,6 +2592,21 @@ func ownedPR(number uint32, end *wsm.PullRequestEnd) wsm.WorkspaceLink {
 		Follow: &wsm.LinkFollow{Ended: end}}
 }
 
+// assertEnded fails unless a landing ended workspace WS, whose worktree is DIR,
+// as WANT says: its session stopped and its worktree removed, or both kept.
+func assertEnded(t *testing.T, h *harness, ws ids.WorkspaceID, dir string, want bool) {
+	t.Helper()
+	h.mu.Lock()
+	stopped := slices.Contains(h.stoppedSessions, ws)
+	h.mu.Unlock()
+	h.git.mu.Lock()
+	removed := slices.Contains(h.git.removedWorktrees, dir)
+	h.git.mu.Unlock()
+	if stopped != want || removed != want {
+		t.Fatalf("the session of %s stopped = %v and its worktree removed = %v, want both %v", ws, stopped, removed, want)
+	}
+}
+
 func TestALandingClosesTheWorkspaceOnlyWhenItsOwnedPullRequestsHaveMerged(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -2620,10 +2635,12 @@ func TestALandingClosesTheWorkspaceOnlyWhenItsOwnedPullRequestsHaveMerged(t *tes
 
 			// Assert
 			h.db.mu.Lock()
-			defer h.db.mu.Unlock()
-			if h.db.closed[theWorkspace] != tt.wantClosed {
-				t.Fatalf("closed = %v, want %v", h.db.closed[theWorkspace], tt.wantClosed)
+			closed := h.db.closed[theWorkspace]
+			h.db.mu.Unlock()
+			if closed != tt.wantClosed {
+				t.Fatalf("closed = %v, want %v", closed, tt.wantClosed)
 			}
+			assertEnded(t, h, theWorkspace, h.sourceD, tt.wantClosed)
 		})
 	}
 }
@@ -2682,6 +2699,7 @@ func TestALandingWhoseOwnedPullRequestsCannotBeReadLeavesTheWorkspaceOpen(t *tes
 	if closed {
 		t.Fatal("the workspace was closed though its owned pull requests could not be read")
 	}
+	assertEnded(t, h, theWorkspace, h.sourceD, false)
 	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Message: "could not read whether the merged workspace's owned pull requests have merged; it is left open"}); !ok {
 		t.Fatal("the failed read was not recorded at error")
 	}
@@ -3028,7 +3046,44 @@ func TestALandingWhoseStampFailsLeavesTheWorkspaceOpen(t *testing.T) {
 	if closed {
 		t.Fatal("a landing whose stamp failed finished the workspace")
 	}
+	assertEnded(t, h, theWorkspace, h.sourceD, false)
 	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Message: "could not stamp the merge's landing; the workspace is left open"}); !ok {
 		t.Fatalf("records = %+v, want the failed stamp recorded at error", h.logs.Records())
 	}
+}
+
+func TestALandingWhoseFinishCannotBeWrittenKeepsTheWorkspacesSessionAndWorktree(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"daemon/x.go"}
+	h.gatePasses("daemon")
+	h.db.markClosedErr = errors.New("disk gone")
+	enqueue(t, h)
+
+	// Act
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert
+	assertEnded(t, h, theWorkspace, h.sourceD, false)
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Message: "could not finish the merged workspace"}); !ok {
+		t.Fatalf("records = %+v, want the failed finish recorded at error", h.logs.Records())
+	}
+}
+
+func TestAOneShotLandingEndsOnlyTheWorkspaceItFinished(t *testing.T) {
+	// Arrange: the workspace the one-shot closes waits for its own pull request.
+	h := newHarness(t)
+	dir := h.registerOther(otherWorkspace, "ws-two", "other-branch")
+	h.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{otherWorkspace: {ownedPR(1, nil)}}
+
+	// Act
+	landOneShot(t, h, &wsm.LandingEffects{CloseAfter: otherWorkspace}, nil)
+
+	// Assert
+	assertEnded(t, h, otherWorkspace, dir, false)
+	assertEnded(t, h, theWorkspace, h.sourceD, true)
 }

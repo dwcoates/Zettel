@@ -570,6 +570,35 @@ func TestAMergeResumedAfterItsFastForwardHasLanded(t *testing.T) {
 	}
 }
 
+func TestALandingResumedAfterARestartEndsOnlyAWorkspaceItFinishes(t *testing.T) {
+	tests := []struct {
+		name      string
+		links     []wsm.WorkspaceLink
+		wantEnded bool
+	}{
+		{name: "a workspace that finishes is ended", wantEnded: true},
+		{name: "a workspace waiting for its owned pull request keeps its session and worktree", links: []wsm.WorkspaceLink{ownedPR(1, nil)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the target already stands at the recorded merge commit.
+			h := newHarness(t)
+			interruptedAt(t, h, atCommit)
+			h.git.refs["HEAD"] = mergeSHA
+			h.db.links = map[ids.WorkspaceID][]wsm.WorkspaceLink{theWorkspace: tt.links}
+
+			// Act
+			resume(t, h)
+
+			// Assert
+			if facts := h.footer.last(); facts.State != StateMerged {
+				t.Fatalf("the merge stands at %q, want %q", facts.State, StateMerged)
+			}
+			assertEnded(t, h, theWorkspace, h.sourceD, tt.wantEnded)
+		})
+	}
+}
+
 func TestAMergeResumedBeforeItsFastForwardCommitsAgain(t *testing.T) {
 	// Arrange: the target still stands at the tip.
 	h := newHarness(t)
