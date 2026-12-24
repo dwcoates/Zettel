@@ -690,7 +690,10 @@ func (r *fakeReports) payments() []reportPayment {
 
 // fakeFleet is the shim fleet.
 type fakeFleet struct {
-	mu sync.Mutex
+	// onTakeUp, when set, runs inside every TakeUp, where the fresh shim's
+	// own reports arrive.
+	onTakeUp func(ws ids.WorkspaceID)
+	mu       sync.Mutex
 	// db is where RecordEndedUnlessHeld records an end, as the fleet does;
 	// terminalErr fails that write.
 	db          wsm.DB
@@ -795,6 +798,9 @@ func (f *fakeFleet) TakeUp(ctx context.Context, ws ids.WorkspaceID, c shimclient
 	defer f.mu.Unlock()
 	f.takenUp = append(f.takenUp, detached)
 	f.takeUpCtxErr = append(f.takeUpCtxErr, ctx.Err())
+	if f.onTakeUp != nil {
+		f.onTakeUp(ws)
+	}
 	if f.takeUpErr != nil {
 		return f.takeUpErr
 	}

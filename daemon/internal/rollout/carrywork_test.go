@@ -457,3 +457,34 @@ func TestTheRefusalOfASessionIsNamedForItsRecord(t *testing.T) {
 		})
 	}
 }
+
+// TestATakeOverKeepsTheFreshShimsReportedBuild covers the one report a shim
+// makes while it is taken up: forgotten with the old shim's, no later handover
+// carried a build and its successor refused the workspace mid-work.
+func TestATakeOverKeepsTheFreshShimsReportedBuild(t *testing.T) {
+	// Arrange
+	c := newCarry(t)
+	c.c.reported[c.ws] = "0ldbu1ld"
+	var known bool
+	c.fleet.onTakeUp = func(ws ids.WorkspaceID) {
+		c.c.mu.Lock()
+		_, known = c.c.reported[ws]
+		c.c.unlock()
+		c.c.ShimReported(ws, "installed-build")
+	}
+
+	// Act
+	c.run(t, ReasonBuildStale)
+	c.c.staleChecks.Wait()
+
+	// Assert
+	if err := c.ended(t); err != nil {
+		t.Fatalf("done = %v, want the bounce finished", err)
+	}
+	c.c.mu.Lock()
+	got := c.c.reported[c.ws]
+	c.c.unlock()
+	if known || got != "installed-build" {
+		t.Fatalf("old report standing at the take-up = %v, report after it = %q; want it gone and the fresh shim's kept", known, got)
+	}
+}

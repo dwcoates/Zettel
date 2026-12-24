@@ -339,7 +339,8 @@ func (c *controller) relaunchOnce(ctx context.Context, ws ids.WorkspaceID, reaso
 			var outcome carried
 			outcome, err = c.carryWork(ctx, ws, reason, old, fresh, live, fields)
 			if err == nil && outcome == takenUp {
-				c.forgetReported(ws)
+				// THE REPORT ON RECORD IS THE FRESH SHIM'S BY NOW: carryWork
+				// forgot the old one's before the fresh shim could report.
 				return fresh, Resumed{}, nil
 			}
 			if outcome == lost {
