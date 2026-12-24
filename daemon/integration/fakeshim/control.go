@@ -24,11 +24,9 @@ const (
 	// OpPushRetired delivers WatchAgentResponse.retired: its payload is the
 	// conversation.v1 HistoryEntryAt as last served, at its own pointer.
 	OpPushRetired = "push_retired"
-	OpPushBash    = "push_bash"
 	OpAnswer      = "answer"
 	OpExpect      = "expect"
 	OpExit        = "exit"
-	OpDropStream  = "drop_stream"
 	OpInfo        = "info"
 	OpCount       = "count"
 	// OpSetLiveWork states the live membership later re-announcements carry;
@@ -43,13 +41,6 @@ const (
 	// total: the recorder's own signal, so a test waits for a call rather
 	// than re-reading a count.
 	OpAwaitCount = "await_count"
-)
-
-// Stream names accepted by drop_stream.
-const (
-	StreamSession = "session"
-	StreamAgent   = "agent"
-	StreamBash    = "bash"
 )
 
 // Command is one scripted control instruction.
@@ -80,10 +71,6 @@ type Command struct {
 	// for every entry it serves. Zero delivers it with no place, which is how
 	// a serving side that states none reaches the daemon.
 	PlaceMs int64 `json:"place_ms,omitempty"`
-	// Work addresses push_bash (a DetachedWorkId value).
-	Work string `json:"work,omitempty"`
-	// Stream names the stream family drop_stream severs.
-	Stream string `json:"stream,omitempty"`
 	// Code is the process exit status for `exit`.
 	Code int `json:"code,omitempty"`
 	// Payload is the base64 of a binary-encoded protobuf message whose type is
@@ -167,13 +154,6 @@ func ParseCommand(line []byte) (Command, error) {
 		if c.Payload == "" {
 			return Command{}, fmt.Errorf("%s: payload is required", c.Op)
 		}
-	case OpPushBash:
-		if c.Work == "" {
-			return Command{}, fmt.Errorf("%s: work is required", c.Op)
-		}
-		if c.Payload == "" {
-			return Command{}, fmt.Errorf("%s: payload is required", c.Op)
-		}
 	case OpAnswer:
 		if c.RPC == "" {
 			return Command{}, fmt.Errorf("%s: rpc is required", c.Op)
@@ -193,12 +173,6 @@ func ParseCommand(line []byte) (Command, error) {
 		}
 		if c.Op == OpAwaitCount && c.N <= 0 {
 			return Command{}, fmt.Errorf("%s: n must be positive, got %d", c.Op, c.N)
-		}
-	case OpDropStream:
-		switch c.Stream {
-		case StreamSession, StreamAgent, StreamBash:
-		default:
-			return Command{}, fmt.Errorf("%s: unknown stream %q", c.Op, c.Stream)
 		}
 	case OpSetLiveWork:
 		// An EMPTY payload is a well-formed SessionStarted naming nothing

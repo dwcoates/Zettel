@@ -52,20 +52,3 @@ func feedRowLabeledResponse(i int) *conversationv1.AgentFrame {
 		}}},
 	})
 }
-
-// feedResponseFrames builds the start+success frame pair for one settled
-// response unit, so callers can push a whole row in two calls.
-func feedResponseFrames(activityIDValue, markdown string) [2]*conversationv1.AgentFrame {
-	return [2]*conversationv1.AgentFrame{
-		activityFrame(mainAgent, &conversationv1.AgentActivity{
-			ActivityId: activityID(activityIDValue),
-			Item:       &conversationv1.AgentActivity_Response{Response: &conversationv1.AgentResponse{Result: &conversationv1.AgentResponse_Start{Start: &conversationv1.AgentResponseStart{}}}},
-		}),
-		activityFrame(mainAgent, &conversationv1.AgentActivity{
-			ActivityId: activityID(activityIDValue),
-			Item: &conversationv1.AgentActivity_Response{Response: &conversationv1.AgentResponse{Result: &conversationv1.AgentResponse_Success{
-				Success: &conversationv1.AgentResponseSuccess{Prose: &conversationv1.AgentResponseProse{Markdown: markdown}},
-			}}},
-		}),
-	}
-}

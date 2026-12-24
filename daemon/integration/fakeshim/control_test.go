@@ -55,11 +55,6 @@ func TestParseCommandAcceptsWellFormedOps(t *testing.T) {
 			want: Command{Op: OpPushRetired, Agent: "sub-1", Payload: payload},
 		},
 		{
-			name: "push_bash addresses a detached work id",
-			line: `{"op":"push_bash","work":"w-1","payload":"` + payload + `"}`,
-			want: Command{Op: OpPushBash, Work: "w-1", Payload: payload},
-		},
-		{
 			name: "answer queues a response for a verb",
 			line: `{"op":"answer","rpc":"StartTurn","payload":"` + payload + `"}`,
 			want: Command{Op: OpAnswer, RPC: RPCStartTurn, Payload: payload},
@@ -73,11 +68,6 @@ func TestParseCommandAcceptsWellFormedOps(t *testing.T) {
 			name: "expect names a stream verb",
 			line: `{"op":"expect","rpc":"WatchSession","timeout_ms":250}`,
 			want: Command{Op: OpExpect, RPC: RPCWatchSession, TimeoutMS: 250},
-		},
-		{
-			name: "drop_stream names a stream family",
-			line: `{"op":"drop_stream","stream":"session"}`,
-			want: Command{Op: OpDropStream, Stream: StreamSession},
 		},
 		{
 			name: "exit carries a status and evidence",
@@ -137,7 +127,6 @@ func TestParseCommandRejectsMalformedOps(t *testing.T) {
 		{name: "await_count without an rpc", line: `{"op":"await_count","n":1}`, wantSub: "rpc is required"},
 		{name: "push_user_prompt without payload", line: `{"op":"push_user_prompt"}`, wantSub: "payload is required"},
 		{name: "push_retired without payload", line: `{"op":"push_retired"}`, wantSub: "payload is required"},
-		{name: "push_bash without work", line: `{"op":"push_bash","payload":"AA=="}`, wantSub: "work is required"},
 		{name: "file_agent_frame without a book", line: `{"op":"file_agent_frame","payload":"AA=="}`, wantSub: "agent is required"},
 		{name: "file_user_prompt without a book", line: `{"op":"file_user_prompt","payload":"AA=="}`, wantSub: "agent is required"},
 		{name: "file_agent_frame without payload", line: `{"op":"file_agent_frame","agent":"b"}`, wantSub: "payload is required"},
@@ -145,7 +134,6 @@ func TestParseCommandRejectsMalformedOps(t *testing.T) {
 		{name: "answer for a stream verb", line: `{"op":"answer","rpc":"WatchSession","payload":"AA=="}`, wantSub: "takes no scripted answer"},
 		{name: "answer without a body", line: `{"op":"answer","rpc":"StartTurn"}`, wantSub: "payload or fail is required"},
 		{name: "expect an unknown verb", line: `{"op":"expect","rpc":"Teleport"}`, wantSub: "unknown rpc"},
-		{name: "drop an unknown stream", line: `{"op":"drop_stream","stream":"webapp"}`, wantSub: "unknown stream"},
 		{name: "exit out of range", line: `{"op":"exit","code":900}`, wantSub: "out of range"},
 	}
 

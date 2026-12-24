@@ -40,19 +40,6 @@ func TestShimInfoFlagReportsAnAbsentFlag(t *testing.T) {
 	}
 }
 
-func TestShimInfoHasFlagFindsABareFlag(t *testing.T) {
-	// Arrange
-	info := ShimInfo{Argv: []string{"fakeshim", "main.js", "--fake"}}
-
-	// Act / Assert
-	if !info.HasFlag("--fake") {
-		t.Fatal("HasFlag(--fake) = false, want true")
-	}
-	if info.HasFlag("--real") {
-		t.Fatal("HasFlag(--real) = true, want false")
-	}
-}
-
 func TestWorkspaceLockPathMatchesTheShimContract(t *testing.T) {
 	// Arrange / Act
 	got := WorkspaceLockPath("/locks", "/w/one")

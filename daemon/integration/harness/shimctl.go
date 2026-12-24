@@ -162,13 +162,6 @@ const (
 	RPCForkSession              = "ForkSession"
 )
 
-// Stream families drop_stream severs.
-const (
-	StreamSession = "session"
-	StreamAgent   = "agent"
-	StreamBash    = "bash"
-)
-
 // ShimInfo reports the fake's spawn facts.
 type ShimInfo struct {
 	Argv            []string          `json:"argv"`
@@ -198,16 +191,6 @@ func (i ShimInfo) Flag(name string) (string, bool) {
 	return "", false
 }
 
-// HasFlag reports whether a bare flag was passed.
-func (i ShimInfo) HasFlag(name string) bool {
-	for _, a := range i.Argv {
-		if a == name {
-			return true
-		}
-	}
-	return false
-}
-
 // controlCommand is one line of the fake's control protocol.
 type controlCommand struct {
 	Op        string `json:"op"`
@@ -216,8 +199,6 @@ type controlCommand struct {
 	Pointer   string `json:"pointer,omitempty"`
 	Turn      string `json:"turn,omitempty"`
 	PlaceMs   int64  `json:"place_ms,omitempty"`
-	Work      string `json:"work,omitempty"`
-	Stream    string `json:"stream,omitempty"`
 	Code      int    `json:"code,omitempty"`
 	Payload   string `json:"payload,omitempty"`
 	Fail      string `json:"fail,omitempty"`
@@ -597,15 +578,6 @@ func (s *ShimControl) FileUserPrompt(agent string, p *conversationv1.AgentPrompt
 	s.send(controlCommand{Op: "file_user_prompt", Agent: agent, Payload: encode(s.t, p)})
 }
 
-// PushUserPrompt delivers one DELIVERED PROMPT on the matching WatchAgent
-// stream — the history entry the vendor lays down when a turn's prompt is
-// delivered, and the only path by which a prompt's own content blocks reach
-// the feed resolver. An empty agent addresses the prompt's own recipient.
-func (s *ShimControl) PushUserPrompt(agent string, p *conversationv1.AgentPrompt) {
-	s.t.Helper()
-	s.PushUserPromptStamped(agent, EntryStamp{}, p)
-}
-
 // PushUserPromptStamped delivers one DELIVERED PROMPT as an entry stamped AT:
 // its pointer, its turn and its recorded place, as the real shim serves the
 // prompt of the turn it opens.
@@ -620,12 +592,6 @@ func (s *ShimControl) PushUserPromptStamped(agent string, at EntryStamp, p *conv
 func (s *ShimControl) PushRetired(agent string, at *conversationv1.HistoryEntryAt) {
 	s.t.Helper()
 	s.send(controlCommand{Op: "push_retired", Agent: agent, Payload: encode(s.t, at)})
-}
-
-// PushBash delivers one bash frame on the detached shell's WatchBash stream.
-func (s *ShimControl) PushBash(work string, b *conversationv1.AgentBash) {
-	s.t.Helper()
-	s.send(controlCommand{Op: "push_bash", Work: work, Payload: encode(s.t, b)})
 }
 
 // Answer queues the next response for a verb.
@@ -773,21 +739,6 @@ func (s *ShimControl) ExpectSetSessionEffort() *shimv1.SetSessionEffortRequest {
 	msg := &shimv1.SetSessionEffortRequest{}
 	s.expect(RPCSetSessionEffort, msg)
 	return msg
-}
-
-// ExpectWatchAgent pops the next WatchAgent open.
-func (s *ShimControl) ExpectWatchAgent() *shimv1.WatchAgentRequest {
-	s.t.Helper()
-	msg := &shimv1.WatchAgentRequest{}
-	s.expect(RPCWatchAgent, msg)
-	return msg
-}
-
-// DropStream severs every open stream of a family, which the daemon must read
-// as a link failure.
-func (s *ShimControl) DropStream(name string) {
-	s.t.Helper()
-	s.send(controlCommand{Op: "drop_stream", Stream: name})
 }
 
 // SetLiveWork states the live membership every later WatchSession

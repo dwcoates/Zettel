@@ -42,10 +42,9 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   StartSession assigns one), writes JSONL to fd 3, serves shim.v1 on the
   UDS, and opens a CONTROL listener at `<uds>.ctl` (a tiny line-JSON
   protocol) through which the test SCRIPTS it: `push_session_update {…}`,
-  `push_agent_frame {agent, frame}`, `push_bash {work, frame}`, `answer
-  <rpc> {response}` (queue the next answer for a verb), `expect <rpc>`
-  (returns the next received request), `exit <code>` (die), `hang` (stop
-  answering), `drop_stream <name>`. Default behaviors: StartSession answers
+  `push_agent_frame {agent, frame}`, `answer <rpc> {response}` (queue the
+  next answer for a verb), `expect <rpc>` (returns the next received
+  request), `exit <code>` (die). Default behaviors: StartSession answers
   `success{SessionStarted{vendor_session_id: fresh uuid, runtime{shim_build_sha:
   <env SHIM_BUILD_SHA or "fake">}, effective_model, permission_mode,
   model_catalog:[opus, sonnet, haiku]}}`; WatchSession immediately pushes

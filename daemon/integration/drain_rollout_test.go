@@ -657,11 +657,6 @@ func adoptBothParticipants(d *harness.Daemon, successor zettelv1connect.ZettelCl
 
 // ---- drain/rollout helpers (prefixed drain* so they cannot collide) ----
 
-// drainReasonDeploy builds the deploy-tooling drain reason.
-func drainReasonDeploy() *zettelv1.DrainReason {
-	return &zettelv1.DrainReason{Kind: &zettelv1.DrainReason_Deploy{Deploy: &zettelv1.DrainReasonDeploy{}}}
-}
-
 // drainReasonOperator builds an operator-supplied drain reason.
 func drainReasonOperator(note string) *zettelv1.DrainReason {
 	return &zettelv1.DrainReason{Kind: &zettelv1.DrainReason_Operator{Operator: &zettelv1.DrainReasonOperator{Note: note}}}

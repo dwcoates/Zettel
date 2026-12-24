@@ -500,25 +500,6 @@ func (p *process) apply(line []byte) Reply {
 		p.srv.publishAgent(agentFrame{agent: cmd.Agent, retired: at})
 		return Reply{OK: true, Count: p.srv.agents.count()}
 
-	case OpPushBash:
-		b := &conversationv1.AgentBash{}
-		if err := proto.Unmarshal(payload, b); err != nil {
-			return Reply{Error: fmt.Sprintf("fakeshim: decode bash frame: %v", err)}
-		}
-		p.srv.rememberBashStart(cmd.Work, b)
-		return Reply{OK: true, Count: p.srv.publishBash(cmd.Work, b)}
-
-	case OpDropStream:
-		switch cmd.Stream {
-		case StreamSession:
-			p.srv.sessions.dropAll()
-		case StreamAgent:
-			p.srv.agents.dropAll()
-		case StreamBash:
-			p.srv.dropBashStreams()
-		}
-		return Reply{OK: true}
-
 	case OpSetLiveWork:
 		started := &conversationv1.SessionStarted{}
 		if err := proto.Unmarshal(payload, started); err != nil {

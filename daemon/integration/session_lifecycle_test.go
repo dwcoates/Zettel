@@ -13,23 +13,6 @@ import (
 	"connectrpc.com/connect"
 )
 
-// startRaw opens the fixture's workspace and starts its session through the
-// restart verb (an open starts no shim, owner ruling 2026-10-28), answering
-// the restart's own outcome. It does not attach to the fake's control socket,
-// for a shim that never opens one.
-func (f *fixture) startRaw() (*zettelv1.RestartWorkspaceResponse, error) {
-	f.t.Helper()
-	opened, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: f.ws}))
-	if err != nil || opened.Msg.GetSuccess() == nil {
-		f.t.Fatalf("OpenWorkspace = (%v, %v), want a success", opened, err)
-	}
-	resp, err := f.d.Client().RestartWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: f.ws}))
-	if err != nil {
-		return nil, err
-	}
-	return resp.Msg, nil
-}
-
 // TestCrashBootAdoptsARunningShimWithoutASecondSpawn is a boot after a crash:
 // the daemon was SIGKILLed, so it handed nothing over and wrote no intent
 // manifest. One workspace's shim survived it, its turn still running, and is

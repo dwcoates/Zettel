@@ -77,18 +77,6 @@ func TestResendingInterruptWithConfirmAgentsStopsThem(t *testing.T) {
 // prompt_test.go helpers
 // ---------------------------------------------------------------------------
 
-// promptRestartDaemon stops the fixture's daemon and starts a fresh one on
-// the same state root (so wsm.db, and this test's fake-git world, persist),
-// updating the fixture's own daemon in place. EXPECT are the warnings the new
-// daemon writes as it boots (harness.Opts.ExpectWarnings).
-func promptRestartDaemon(t *testing.T, f *fixture, expect ...string) *harness.Daemon {
-	t.Helper()
-	f.d.Stop()
-	nd := harness.StartDaemon(t, harness.Opts{StateDir: f.d.StateDir, ExpectWarnings: expect})
-	f.d = nd
-	return nd
-}
-
 // awaitView is AwaitView bound to the fixture's daemon context.
 func awaitView[T any](t *testing.T, f *fixture, s *harness.Stream[T], what string, pred func(T) bool) T {
 	t.Helper()

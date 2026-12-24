@@ -825,37 +825,6 @@ func ShimLoggedRequest(t testing.TB, workspaceDir, rpc string, into proto.Messag
 	return found
 }
 
-// AwaitShimLoggedRequestMatching waits for the LAST request the fake shim
-// recorded for a verb to satisfy the predicate, leaving it decoded in `into`.
-//
-// It exists for the verbs a workspace sees TWICE — a session started, parked,
-// and started again — where "a request was logged" is already true of the
-// EARLIER one, and only the request's own content tells the two apart. Waiting
-// on the durable log rather than on a live control socket is also what makes
-// such a wait survive a shim whose second life the daemon may end at any
-// moment.
-func (d *Daemon) AwaitShimLoggedRequestMatching(workspaceDir, rpc, what string, into proto.Message, pred func() bool) {
-	d.t.Helper()
-	wait, cancelWait := d.waitCtx()
-	defer cancelWait()
-	check := func() bool { return ShimLoggedRequest(d.t, workspaceDir, rpc, into) && pred() }
-	if !awaitChange(d.t, wait, check, followLog(WorkspaceLogPath(workspaceDir, "shim"))) {
-		d.t.Fatalf("waiting for %s (the shim's last logged %s request): %v", what, rpc, grantedclock.Explain(wait))
-	}
-}
-
-// AwaitShimLoggedRequest waits for the fake shim to have logged one request for
-// a verb, and decodes the last one.
-func (d *Daemon) AwaitShimLoggedRequest(workspaceDir, rpc string, into proto.Message) {
-	d.t.Helper()
-	wait, cancelWait := d.waitCtx()
-	defer cancelWait()
-	check := func() bool { return ShimLoggedRequest(d.t, workspaceDir, rpc, into) }
-	if !awaitChange(d.t, wait, check, followLog(WorkspaceLogPath(workspaceDir, "shim"))) {
-		d.t.Fatalf("waiting for the shim to log a %s request: %v", rpc, grantedclock.Explain(wait))
-	}
-}
-
 // ClientLogPath is the sink ClientLog persists a webview's records to.
 func ClientLogPath(ws *workspacev1.WorkspaceRef) string {
 	return WorkspaceLogPath(ws.GetDir(), "webapp")

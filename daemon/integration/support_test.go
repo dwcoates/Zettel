@@ -186,13 +186,6 @@ func (f *fixture) openFeed(feed *frontendv1.FeedId) (*frontendv1.FeedPage, *zett
 	return success.GetPage(), success.GetWatch()
 }
 
-// openFeedOnceCarrying answers the root feed's page and token once the page
-// satisfies the predicate (openFeedUntil).
-func (f *fixture) openFeedOnceCarrying(what string, pred func(*frontendv1.FeedPage) bool) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
-	f.t.Helper()
-	return openFeedUntil(f.t, f.d, f.d.Client(), func() (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) { return f.openFeed(nil) }, what, pred)
-}
-
 // openFeedUntil opens a feed (open) until its page satisfies pred, and
 // answers that page and its token. A fake shim push is fire-and-forget:
 // nothing tells a test when the daemon has finished routing a frame. Every
@@ -364,25 +357,6 @@ func awaitLiveWork(t *testing.T, f *fixture, want int) {
 // shim's separate agent and session streams. With no turn in flight, the
 // status moves with the set: background while it holds work, idle once empty.
 
-// awaitDetachedRunLive waits for the footer push where one detached run stands
-// in the live-work set, no turn in flight: the agents chip counting it, drawn
-// background.
-func awaitDetachedRunLive(t *testing.T, f *fixture, footer *harness.Stream[*frontendv1.FooterView]) *frontendv1.FooterView {
-	t.Helper()
-	return awaitFooter(t, f, footer, "the agents chip counting the detached run, drawn background", func(v *frontendv1.FooterView) bool {
-		return v.GetStrip().GetLiveWork().GetAgents().GetCount() == 1 && v.GetStrip().GetStatus().GetBackground() != nil
-	})
-}
-
-// awaitDetachedRunsSettled waits for the footer push where the live-work set
-// emptied, no turn in flight: no agents chip, drawn idle.
-func awaitDetachedRunsSettled(t *testing.T, f *fixture, footer *harness.Stream[*frontendv1.FooterView]) *frontendv1.FooterView {
-	t.Helper()
-	return awaitFooter(t, f, footer, "the agents chip retired at the run's terminal, drawn idle", func(v *frontendv1.FooterView) bool {
-		return v.GetStrip().GetLiveWork().GetAgents() == nil && v.GetStrip().GetStatus().GetIdle() != nil
-	})
-}
-
 // mainAgent is the agent id the fake shim answers StartTurn with.
 const mainAgent = "main"
 
@@ -408,19 +382,6 @@ func awaitRow(t *testing.T, f *fixture, s *harness.Stream[*frontendv1.FeedRow], 
 	ctx, cancel := f.d.WaitCtx()
 	defer cancel()
 	return harness.AwaitView(t, ctx, s, what, pred)
-}
-
-// awaitShellHead answers a detached shell's HEAD row on the feed being tailed.
-//
-// THE SHELL BUBBLE IS A FEED, exactly as a subagent's is (feed.proto,
-// FeedRow.shell_head): the HEAD carries the command, the clock and the state
-// and rides the PARENT feed, while the spool is a separate BODY row
-// (FeedRow.detached_shell) on the shell's own sub-feed, which the head's own
-// FeedId addresses. `detached_shell` is therefore NEVER a top-level row, and a
-// test that waits for one on the root feed waits until its bound expires.
-func awaitShellHead(t *testing.T, f *fixture, s *harness.Stream[*frontendv1.FeedRow], what string) *frontendv1.FeedRow {
-	t.Helper()
-	return awaitRow(t, f, s, what, func(r *frontendv1.FeedRow) bool { return r.GetShellHead() != nil })
 }
 
 // awaitFooter reads footer pushes until one satisfies the predicate.
@@ -551,19 +512,6 @@ func reportScrolled(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRe
 	}
 }
 
-// sameOrder reports whether `want` appears in `got` in exactly that order.
-func sameOrder(got, want []string) bool {
-	if len(got) != len(want) {
-		return false
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			return false
-		}
-	}
-	return true
-}
-
 // openPermission is a permission ask in its opening state.
 func openPermission(id, gated string) *conversationv1.AgentPermission {
 	return &conversationv1.AgentPermission{
@@ -574,21 +522,6 @@ func openPermission(id, gated string) *conversationv1.AgentPermission {
 			StartedAt: startedAt(1_700_000_000_000),
 		}},
 	}
-}
-
-// standingPermission is a permission ask that also offers a standing rule.
-func standingPermission(id, gated string) *conversationv1.AgentPermission {
-	p := openPermission(id, gated)
-	p.GetStart().OfferedStanding = &conversationv1.AgentPermissionStanding{
-		Changes: []*conversationv1.AgentPermissionChange{{
-			Destination: conversationv1.AgentPermissionDestination_AGENT_PERMISSION_DESTINATION_LOCAL_SETTINGS,
-			Change: &conversationv1.AgentPermissionChange_AddRules{AddRules: &conversationv1.AgentPermissionRulesAdded{
-				Rules:    []*conversationv1.AgentPermissionRule{{ToolName: "Bash", RuleContent: strPtr("ls:*")}},
-				Behavior: conversationv1.AgentPermissionBehavior_AGENT_PERMISSION_BEHAVIOR_ALLOW,
-			}},
-		}},
-	}
-	return p
 }
 
 // answeredPermission is a permission ask that has been allowed once.
@@ -700,34 +633,6 @@ func movedSubagent(unit string) *conversationv1.AgentDetachedWork {
 	}
 }
 
-// ftSubagentSpawn is a spawn on the CALLER's own activity stream.
-func ftSubagentSpawn(unit, created, label string) *conversationv1.AgentActivity {
-	return &conversationv1.AgentActivity{
-		ActivityId: activityID(unit),
-		Item: &conversationv1.AgentActivity_Subagent{Subagent: &conversationv1.AgentSubagent{
-			Result: &conversationv1.AgentSubagent_Start{Start: &conversationv1.AgentSubagentStart{
-				CreatedAgentId: &conversationv1.AgentId{Value: created},
-				Prompt:         &conversationv1.AgentSubagentPrompt{Text: label},
-				StartedAt:      startedAt(1_700_000_000_000),
-			}},
-		}},
-	}
-}
-
-// ftSubagentSettled is a spawn's terminal, whichever unit id carries it. The
-// terminal names the created agent so the fixture does not also manufacture a
-// producer-fault warning unrelated to the chip lifecycle under test.
-func ftSubagentSettled(unit, created string) *conversationv1.AgentActivity {
-	return &conversationv1.AgentActivity{
-		ActivityId: activityID(unit),
-		Item: &conversationv1.AgentActivity_Subagent{Subagent: &conversationv1.AgentSubagent{
-			Result: &conversationv1.AgentSubagent_Success{Success: &conversationv1.AgentSubagentSuccess{
-				CreatedAgentId: &conversationv1.AgentId{Value: created},
-			}},
-		}},
-	}
-}
-
 // restarted stops a fixture's daemon, writes the shim profile its successor's
 // bring-up spawns the shim under — the book it resumes is the profile's own
 // ResumeHistory — and boots the successor on the same state and account
@@ -761,10 +666,4 @@ func restarted(f *fixture, profile harness.ShimProfile, expect ...string) *fixtu
 	f2.host = d2.WatchHost(f.ws)
 	f2.web = d2.WatchWeb(f.ws)
 	return f2
-}
-
-// pageCarriesTheConversation reports whether a page carries the store's turn:
-// its prompt and its settled answer.
-func pageCarriesTheConversation(p *frontendv1.FeedPage) bool {
-	return pagePrompt(p, relaunchTurnID) && pageProse(p, relaunchAnswer)
 }

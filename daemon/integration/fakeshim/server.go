@@ -143,12 +143,6 @@ func (f agentFrame) entry() *conversationv1.HistoryEntry {
 	}
 }
 
-// bashFrame is one pushed frame addressed to a detached shell's stream.
-type bashFrame struct {
-	work string
-	bash *conversationv1.AgentBash
-}
-
 // server implements shim.v1 against scripted answers and pushed frames.
 type server struct {
 	rec     *Recorder
@@ -162,35 +156,13 @@ type server struct {
 	vendorFailures   int
 	vendorRejections int
 
-	// bashMu serializes a bash push against a WatchBash subscription, which is
-	// what makes a pushed frame IMPOSSIBLE to lose. A test pushes as soon as
-	// the daemon has drawn the shell's head row, but the daemon opens the
-	// WatchBash stream on its own goroutine: without this seam the push can
-	// land while the hub has no subscriber for the work handle at all, and the
-	// frame is dropped rather than delayed. Under GOMAXPROCS=1 that is the
-	// ordinary outcome, not a rare one.
-	bashMu sync.Mutex
-	// bashLog is every frame pushed for a work handle, in publication order.
-	// A WatchBash stream replays it from the snapshot taken atomically with
-	// its own subscription, so each frame is delivered exactly once whether it
-	// was pushed before the stream opened or after.
-	bashLog map[string][]*conversationv1.AgentBash
-	// bashEndings is HOW EACH RUN ENDED, once it has: the terminal frame that
-	// was published for the handle.
-	//
-	// IT SURVIVES A STREAM DROP, unlike the log, because a redial does not
-	// un-end a run. The real shim answers WatchBash out of its store, which
-	// holds every row the run ever wrote, so a watch opened after the run
-	// finished is handed the ending; a fake that answered a bare `start`
-	// instead would report a finished command as one still going, and no test
-	// here could see the difference.
-	bashEndings map[string]*conversationv1.AgentBash
-
 	sessions            *hub[*conversationv1.SessionUpdate]
 	sessionStreamOpened bool
 
 	agents *hub[agentFrame]
-	bashes *hub[bashFrame]
+	// bashes holds every open WatchBash stream, which says nothing after its
+	// opening frame: a drop is all it is ever told.
+	bashes *hub[struct{}]
 	// book is the fake store's history of every agent (book.go).
 	book *book
 
@@ -281,10 +253,8 @@ func newServer(rec *Recorder, p Profile, log *logSink) *server {
 		sessions:        newHub[*conversationv1.SessionUpdate](),
 		agents:          newHub[agentFrame](),
 		book:            b,
-		bashes:          newHub[bashFrame](),
+		bashes:          newHub[struct{}](),
 		answers:         map[string][]scriptedAnswer{},
-		bashLog:         map[string][]*conversationv1.AgentBash{},
-		bashEndings:     map[string]*conversationv1.AgentBash{},
 		bashStarts:      map[string]*conversationv1.AgentBash{},
 		openPermissions: map[string]openPermission{},
 	}
@@ -846,7 +816,7 @@ func (s *server) WatchAgent(ctx context.Context, req *connect.Request[shimv1.Wat
 func (s *server) WatchBash(ctx context.Context, req *connect.Request[shimv1.WatchBashRequest], stream *connect.ServerStream[shimv1.WatchBashResponse]) error {
 	s.enter(RPCWatchBash, req.Msg)
 	work := req.Msg.GetWork().GetValue()
-	id, ch, backlog := s.subscribeBash(work)
+	id, dropped := s.bashes.subscribe()
 	defer s.bashes.unsubscribe(id)
 
 	// THE OPENING FRAME IS THE CONTRACT'S: a WatchBash stream opens with the
@@ -856,30 +826,11 @@ func (s *server) WatchBash(ctx context.Context, req *connect.Request[shimv1.Watc
 	if err := stream.Send(&shimv1.WatchBashResponse{Bash: s.bashStart(work)}); err != nil {
 		return err
 	}
-	// THE BACKLOG COMES FIRST, in publication order: it is the frames that
-	// were pushed before this subscription existed. Nothing in it can also
-	// arrive on the channel -- the snapshot and the subscription were taken
-	// under one lock -- so no frame is sent twice.
-	for _, bash := range backlog {
-		if err := stream.Send(&shimv1.WatchBashResponse{Bash: bash}); err != nil {
-			return err
-		}
-	}
-	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case f, ok := <-ch:
-			if !ok {
-				return connect.NewError(connect.CodeUnavailable, errors.New("fakeshim: bash stream dropped"))
-			}
-			if f.work != work {
-				continue
-			}
-			if err := stream.Send(&shimv1.WatchBashResponse{Bash: f.bash}); err != nil {
-				return err
-			}
-		}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-dropped:
+		return connect.NewError(connect.CodeUnavailable, errors.New("fakeshim: bash stream dropped"))
 	}
 }
 
@@ -1338,73 +1289,6 @@ const NotImplementedMessage = "intended arm: %sError.not_implemented: workflow i
 
 func notImplemented(rpc string) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New(sprintf(NotImplementedMessage, rpc)))
-}
-
-// publishBash records a pushed frame in the work handle's log and hands it to
-// every live stream, under the one lock a subscription also takes. It answers
-// how many bash streams are open, which is what the control reply reports.
-func (s *server) publishBash(work string, bash *conversationv1.AgentBash) int {
-	s.bashMu.Lock()
-	defer s.bashMu.Unlock()
-	s.bashLog[work] = append(s.bashLog[work], bash)
-	if bashEnds(bash) {
-		s.bashEndings[work] = bash
-	}
-	s.bashes.publish(bashFrame{work: work, bash: bash})
-	return s.bashes.count()
-}
-
-// subscribeBash opens a bash subscription together with the snapshot of what
-// was published to the work handle before it existed. Taking both under
-// bashMu is the whole guarantee: a frame is in the snapshot or on the channel,
-// never in neither and never in both.
-func (s *server) subscribeBash(work string) (int, chan bashFrame, []*conversationv1.AgentBash) {
-	s.bashMu.Lock()
-	defer s.bashMu.Unlock()
-	id, ch := s.bashes.subscribe()
-	backlog := append([]*conversationv1.AgentBash(nil), s.bashLog[work]...)
-	// A RUN THAT HAS ENDED IS HANDED ITS ENDING, whatever the log still holds.
-	// The log is severed on a redial and the ending is not, so this is the one
-	// thing that keeps a reopened watch from reporting a finished command as
-	// one still going -- which is what the real shim's store-backed replay
-	// does. Appended only when the backlog does not already carry it, so no
-	// frame is ever sent twice.
-	if ending, ok := s.bashEndings[work]; ok && !endsWithTerminal(backlog) {
-		backlog = append(backlog, ending)
-	}
-	return id, ch, backlog
-}
-
-// bashEnds reports whether a frame is a run's TERMINAL: the two arms that
-// conclude it, and no other.
-func bashEnds(bash *conversationv1.AgentBash) bool {
-	return bash.GetSuccess() != nil || bash.GetFailure() != nil
-}
-
-// endsWithTerminal reports whether a backlog already concludes the run.
-func endsWithTerminal(backlog []*conversationv1.AgentBash) bool {
-	for _, bash := range backlog {
-		if bashEnds(bash) {
-			return true
-		}
-	}
-	return false
-}
-
-// dropBashStreams severs every open bash stream AND forgets what was pushed
-// to them. A redial is a fresh observer of a shell that has kept running, not
-// a replay of the frames the severed stream already carried: handing it the
-// log again would feed the daemon the same deltas twice and read as a spool
-// gap.
-//
-// THE ENDINGS ARE NOT FORGOTTEN. A run that finished stays finished across a
-// redial, and the real shim's store says so to every watch opened afterwards;
-// dropping that here would make the fake report an ended command as live.
-func (s *server) dropBashStreams() {
-	s.bashMu.Lock()
-	defer s.bashMu.Unlock()
-	s.bashLog = map[string][]*conversationv1.AgentBash{}
-	s.bashes.dropAll()
 }
 
 // rememberBashStart files a shell's start under a key (its detached-work

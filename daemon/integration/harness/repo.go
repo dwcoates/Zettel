@@ -402,15 +402,6 @@ func (r *Repo) ScriptConflict(worktreeDir, branch string, paths ...string) {
 	})
 }
 
-// ScriptRebaseConflict makes replaying branch's commit at the 1-based place
-// commit stop on these paths, the first time the merge queue's rebase meets it.
-func (r *Repo) ScriptRebaseConflict(branch string, commit int, paths ...string) {
-	r.t.Helper()
-	r.edit(func(s *fakegit.State) {
-		s.Conflicts = append(s.Conflicts, &fakegit.Conflict{Dir: r.Dir, Branch: branch, Paths: paths, RebaseCommit: commit})
-	})
-}
-
 // RebaseInProgress reports whether a rebase stands in one worktree.
 func (r *Repo) RebaseInProgress(worktreeDir string) bool {
 	r.t.Helper()
