@@ -185,6 +185,66 @@ func TestAwaitTurnSettledIsReleasedByTheRetry(t *testing.T) {
 	}
 }
 
+// TestAwaitTurnSettledIsAnsweredAfterARefusedPrompt covers a prompt the vendor
+// refuses while a wait stands on a promised failure: the refused prompt moves
+// nothing, and what the shim then does with its still-standing retry answers
+// the wait.
+func TestAwaitTurnSettledIsAnsweredAfterARefusedPrompt(t *testing.T) {
+	tests := []struct {
+		name  string
+		steps []retryStep
+		want  wsm.TurnClose
+	}{
+		{
+			name: "by the retry's end",
+			steps: []retryStep{
+				{main: entryVendorPrompt("turn-3", "main-1")},
+				{main: entryFrameAt(frameSuccess("main-1", completed()), "ptr-refused-1")},
+			},
+			want: wsm.CloseCompleted,
+		},
+		{
+			name:  "by the retry's abandonment",
+			steps: []retryStep{{session: retryAbandoned("turn-1")}},
+			want:  wsm.CloseFailed,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, Session{Started: sessionStarted("turn-1")})
+			h.w.SetMainAgent(agentID("main-1"))
+			h.quiet()
+			h.route(h.main, entryFrameAt(frameFailed("main-1", true), "ptr-refused-0"))
+			type answer struct {
+				how wsm.TurnClose
+				err error
+			}
+			answered := make(chan answer, 1)
+			go func() {
+				how, err := h.w.AwaitTurnSettled(context.Background(), ids.TurnID("turn-1"))
+				answered <- answer{how, err}
+			}()
+			h.w.OnTurnOpening("ws-1", "turn-2")
+			h.w.OnTurnOpenFailed("ws-1", "turn-2")
+
+			// Act.
+			for _, step := range tt.steps {
+				if step.main != nil {
+					h.route(h.main, step.main)
+					continue
+				}
+				h.routeNow(func(w *watcher) { w.routeSessionUpdateLocked(step.session) })
+			}
+
+			// Assert.
+			if got := <-answered; got.err != nil || got.how != tt.want {
+				t.Fatalf("AwaitTurnSettled = (%v, %v), want %v", got.how, got.err, tt.want)
+			}
+		})
+	}
+}
+
 // TestAwaitTurnSettledAnswersACloseUnderAnOpenChain covers the watcher torn
 // down while the chain awaits its retry: the wait answers loudly.
 func TestAwaitTurnSettledAnswersACloseUnderAnOpenChain(t *testing.T) {

@@ -1798,10 +1798,18 @@ network resume uses.
   (`src/engine/vendor-error-retry-prompt.ts`, `<!--zettel:vendor-error-retry-->`)
   asking the main agent to continue where it left off. It is delivered only on
   an idle main agent; a busy one makes it ask again five seconds later.
+- **A prompt takes the retry's place only once the vendor took the prompt.**
+  `VendorErrorRetry.yieldTo` wraps every submission of someone else's prompt
+  (a `StartTurn`'s, and one joining a running turn): the chain is held while
+  it is awaited, ends when the vendor takes the prompt, and goes on when the
+  vendor refuses it. The daemon awaits the promised retry
+  (`daemon/internal/sessionwatcher/retrychain.go`) until a turn ends or the
+  retry is abandoned, so a chain dropped at the submission left it waiting on
+  a retry nobody would make.
 - **A chain ends** on a retry turn that ends any other way, on a `StartTurn`
-  or a prompt typed on claude.ai (someone else's prompt; one that fails the same way opens a fresh chain),
-  and at stand-down or the vendor query dying. A keep-alive turn is never
-  counted.
+  the vendor took or a prompt typed on claude.ai (someone else's prompt; one
+  that fails the same way opens a fresh chain), and at stand-down or the vendor
+  query dying. A keep-alive turn is never counted.
 - **An answer in another turn withdraws the schedule, never the work**
   (2026-12-23). A turn the vendor started itself, or the shim's network
   resume, submits no prompt, so it does not end the chain. Its first answer to

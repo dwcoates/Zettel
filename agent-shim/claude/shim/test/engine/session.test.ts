@@ -4727,31 +4727,10 @@ describe("the keep-alive turn serves nothing", () => {
     await new Promise((resolve) => setImmediate(resolve));
     const before = sends.length;
     const missing = path.join(scratch(), "gone.png");
-    const said = create(conversationv1.UserSaidSchema, {
-      content: create(conversationv1.UserContentSchema, {
-        blocks: [
-          create(conversationv1.UserContentBlockSchema, {
-            block: {
-              case: "image",
-              value: create(conversationv1.ImageBlockSchema, {
-                mediaType: "image/png",
-                location: { case: "path", value: create(conversationv1.ImageBlockPathSchema, { path: missing }) },
-              }),
-            },
-          }),
-        ],
-      }),
-    });
     const mark = logSinkMark();
 
     // Act
-    const response = await h.engine.startTurn(
-      create(shimv1.StartTurnRequestSchema, {
-        turn: create(conversationv1.TurnIdSchema, { value: "turn-missing-image" }),
-        said,
-        origin: conversationv1.PromptOrigin.USER_SENT,
-      }),
-    );
+    const response = await startWithImage(h, "turn-missing-image", missing);
     await new Promise((resolve) => setImmediate(resolve));
 
     // Assert
@@ -11215,6 +11194,31 @@ function answering(h: Harness, message: SdkMessage): SdkMessage {
   const send = h.minted.at(-1);
   if (send === undefined) throw new Error("no send was minted a client uuid");
   return { ...message, user_message_uuid: send, user_message_uuids: [send] } as SdkMessage;
+}
+
+/** Start TURN_ID with a prompt of the one image at IMAGE_PATH; the vendor is sent nothing when it cannot be read. */
+function startWithImage(h: Harness, turnId: string, imagePath: string): Promise<shimv1.StartTurnResponse> {
+  return h.engine.startTurn(
+    create(shimv1.StartTurnRequestSchema, {
+      turn: create(conversationv1.TurnIdSchema, { value: turnId }),
+      said: create(conversationv1.UserSaidSchema, {
+        content: create(conversationv1.UserContentSchema, {
+          blocks: [
+            create(conversationv1.UserContentBlockSchema, {
+              block: {
+                case: "image",
+                value: create(conversationv1.ImageBlockSchema, {
+                  mediaType: "image/png",
+                  location: { case: "path", value: create(conversationv1.ImageBlockPathSchema, { path: imagePath }) },
+                }),
+              },
+            }),
+          ],
+        }),
+      }),
+      origin: conversationv1.PromptOrigin.USER_SENT,
+    }),
+  );
 }
 
 /** A real StartTurn, left pending: the caller decides when to await it. */
@@ -22251,36 +22255,47 @@ describe("GetForkPoint and ForkSession", () => {
   });
 });
 
+const terminalFailure = (failed: conversationv1.AgentFailure["failure"]): conversationv1.AgentFrame["result"] => ({
+  case: "failure",
+  value: create(conversationv1.AgentFailureSchema, { failure: failed }),
+});
+
+const OVERLOADED = terminalFailure({
+  case: "apiRequestFailed",
+  value: create(conversationv1.ApiRequestFailedSchema, {
+    message: "API Error: overloaded",
+    kind: { case: "overloaded", value: create(conversationv1.ApiOverloadedSchema, {}) },
+  }),
+});
+
+/** A real turn whose records end in RESULT. */
+async function failedTurn(
+  h: Harness,
+  turnId: string,
+  records: SdkMessage[],
+  result: conversationv1.AgentFrame["result"],
+): Promise<void> {
+  h.fold.resultFor = () => result;
+  await realTurn(h, turnId, records);
+  await drainTurns();
+}
+
+/** The latest vendor-error retry schedule a fresh session watch replays. */
+async function replayedSchedule(h: Harness): Promise<conversationv1.SessionVendorErrorRetry | undefined> {
+  const stream = h.engine.pushes.subscribe()[Symbol.asyncIterator]();
+  for (let index = 0; index < 16; index++) {
+    const step = await stream.next();
+    if (step.done === true) return undefined;
+    if (step.value.update.case === "vendorErrorRetry") return step.value.update.value;
+  }
+  return undefined;
+}
+
 describe("the vendor-error retry", () => {
-  const failure = (failed: conversationv1.AgentFailure["failure"]): conversationv1.AgentFrame["result"] => ({
-    case: "failure",
-    value: create(conversationv1.AgentFailureSchema, { failure: failed }),
-  });
-
-  const OVERLOADED = failure({
-    case: "apiRequestFailed",
-    value: create(conversationv1.ApiRequestFailedSchema, {
-      message: "API Error: overloaded",
-      kind: { case: "overloaded", value: create(conversationv1.ApiOverloadedSchema, {}) },
-    }),
-  });
-
-  const BLOCKING_LIMIT = failure({
+  const BLOCKING_LIMIT = terminalFailure({
     case: "blockingLimit",
     value: create(conversationv1.AgentStoppedAtBlockingLimitSchema, {}),
   });
-
-  /** A real turn whose records end in RESULT. */
-  async function failedTurn(
-    h: Harness,
-    turnId: string,
-    records: SdkMessage[],
-    result: conversationv1.AgentFrame["result"],
-  ): Promise<void> {
-    h.fold.resultFor = () => result;
-    await realTurn(h, turnId, records);
-    await drainTurns();
-  }
 
   /** An unforced KillSession's refusal as cause and the activity it names, or the outcome when not refused. */
   async function unforcedKill(h: Harness): Promise<{ cause: string; activity: string }> {
@@ -22361,7 +22376,7 @@ describe("the vendor-error retry", () => {
     const promises = promisesAtWrite(h);
 
     // Act
-    await failedTurn(h, "turn-1", [], failure({
+    await failedTurn(h, "turn-1", [], terminalFailure({
       case: "apiRequestFailed",
       value: create(conversationv1.ApiRequestFailedSchema, {
         message: "API Error: invalid request",
@@ -22501,7 +22516,7 @@ describe("the vendor-error retry", () => {
     expect([delivered.filter(isVendorErrorRetryPrompt).length, h.retryScheduler.pendingTimeout()]).toEqual([1, undefined]);
   });
 
-  const UNREACHABLE = failure({
+  const UNREACHABLE = terminalFailure({
     case: "apiRequestFailed",
     value: create(conversationv1.ApiRequestFailedSchema, {
       message: "API Error: Can't reach the API server (ENOTFOUND)",
@@ -22806,6 +22821,39 @@ describe("the vendor-error retry", () => {
     expect(h.retryScheduler.pendingTimeout()).toBeUndefined();
   });
 
+  it("keeps the retry at its instant when the vendor refuses the prompt submitted before it", async () => {
+    // Arrange
+    const h = harness({ nowMs: 1_000_100 });
+    await started(h);
+    await failedTurn(h, "turn-1", [], OVERLOADED);
+
+    // Act
+    const response = await startWithImage(h, "turn-2", path.join(scratch(), "gone.png"));
+
+    // Assert
+    const stated = (await replayedSchedule(h))?.stated;
+    expect([
+      response.result.case === "failure" ? response.result.value.kind.case : response.result.case,
+      stated?.case === "scheduled" ? stated.value.nextAttemptAtMs : stated?.case,
+    ]).toEqual(["vendorRefused", BigInt(1_000_100 + VENDOR_ERROR_RETRY_INTERVAL_MS)]);
+  });
+
+  it("makes the retry a refused prompt left standing", async () => {
+    // Arrange
+    const delivered: string[] = [];
+    const h = harness({ drainPrompts: delivered });
+    await started(h);
+    await failedTurn(h, "turn-1", [], OVERLOADED);
+    await startWithImage(h, "turn-2", path.join(scratch(), "gone.png"));
+
+    // Act
+    h.retryScheduler.fireTimeout();
+    await settledUntil(() => delivered.some(isVendorErrorRetryPrompt));
+
+    // Assert
+    expect(delivered.filter(isVendorErrorRetryPrompt)).toHaveLength(1);
+  });
+
   it("does not retry a keep-alive's failed API call", async () => {
     // Arrange
     const h = harness();
@@ -22840,17 +22888,6 @@ describe("the vendor-error retry", () => {
     // Assert
     expect(h.retryScheduler.pendingTimeout()?.delayMs).toBe(resetsAtS * 1_000 - 1_000_100);
   });
-
-  /** The latest vendor-error retry schedule a fresh session watch replays. */
-  async function replayedSchedule(h: Harness): Promise<conversationv1.SessionVendorErrorRetry | undefined> {
-    const stream = h.engine.pushes.subscribe()[Symbol.asyncIterator]();
-    for (let index = 0; index < 16; index++) {
-      const step = await stream.next();
-      if (step.done === true) return undefined;
-      if (step.value.update.case === "vendorErrorRetry") return step.value.update.value;
-    }
-    return undefined;
-  }
 
   it("states the scheduled retry on the session stream", async () => {
     // Arrange
@@ -23110,6 +23147,85 @@ describe("an agent's prompt delivered as a peer message", () => {
     // Assert
     const response = await starting;
     expect(response.result.case === "failure" ? response.result.value.kind.case : "accepted").toBe("vendorRefused");
+  });
+
+  describe("submitted while a failed turn waits for its retry", () => {
+    /** An agent's prompt the vendor has not answered yet, over a scheduled retry. */
+    async function pendingOverRetry(): Promise<{ h: Harness; starting: Promise<shimv1.StartTurnResponse>; uuid: string }> {
+      const sends: SdkUserMessage[] = [];
+      const h = harness({ drainSends: sends });
+      await started(h);
+      await failedTurn(h, "turn-1", [], OVERLOADED);
+      const starting = agentPrompt(h, "turn-2");
+      return { h, starting, uuid: await untilSent(sends, "turn-2") };
+    }
+
+    it("states no retry while the vendor has not answered", async () => {
+      // Act
+      const { h } = await pendingOverRetry();
+
+      // Assert
+      expect([h.retryScheduler.pendingTimeout(), (await replayedSchedule(h))?.stated.case]).toEqual([undefined, undefined]);
+    });
+
+    it("states the retry scheduled again once the vendor held the message", async () => {
+      // Arrange
+      const { h, starting, uuid } = await pendingOverRetry();
+
+      // Act
+      await h.engine.onSdkMessage(held(uuid));
+      await starting;
+
+      // Assert
+      expect((await replayedSchedule(h))?.stated.case).toBe("scheduled");
+    });
+
+    it("yields the retry once the vendor queued the message", async () => {
+      // Arrange
+      const { h, starting, uuid } = await pendingOverRetry();
+
+      // Act
+      await h.engine.onSdkMessage(lifecycle("queued", uuid));
+      await starting;
+
+      // Assert
+      expect([h.retryScheduler.pendingTimeout(), (await replayedSchedule(h))?.stated.case]).toEqual([undefined, undefined]);
+    });
+
+    it("states the retry abandoned when the query dies before the vendor answers", async () => {
+      // Arrange
+      const { h, starting } = await pendingOverRetry();
+
+      // Act
+      h.queries[0]?.query.end();
+      await starting;
+
+      // Assert
+      const stated = (await replayedSchedule(h))?.stated;
+      expect(stated?.case === "abandoned" ? stated.value.failedTurn?.value : stated?.case).toBe("turn-1");
+    });
+
+    it("keeps the running retry's chain when the vendor held a message sent to join it", async () => {
+      // Arrange: the retry was delivered, and its turn runs.
+      const sends: SdkUserMessage[] = [];
+      const h = harness({ drainSends: sends });
+      await started(h);
+      await failedTurn(h, "turn-1", [], OVERLOADED);
+      h.retryScheduler.fireTimeout();
+      await drainTurns();
+      const before = logSinkMark();
+      const joining = agentPrompt(h, "turn-2", { join: true });
+
+      // Act
+      await h.engine.onSdkMessage(held(await untilSent(sends, "turn-2")));
+      await joining;
+
+      // Assert
+      const record = logRecordsSince(before).find(
+        (entry) => entry.message === "the vendor refused the prompt submitted in the retry's place; the retry chain goes on",
+      );
+      expect(record?.context.turn_id).toBe("turn-2");
+    });
   });
 
   it("charges the peer turn's unstamped replies to its own turn, adopting no vendor turn", async () => {

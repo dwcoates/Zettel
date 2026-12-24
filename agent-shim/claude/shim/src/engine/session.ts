@@ -1124,8 +1124,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * THE ONE VENDOR-ERROR RETRY STATE of this process
    * (engine/vendor-error-retry.ts). Fed every non-keep-alive SDK message and
    * every non-keep-alive turn's terminal; delivers through
-   * {@link deliverShimPrompt}; told when a StartTurn opens; stopped with the
-   * session.
+   * {@link deliverShimPrompt}; held while a StartTurn's prompt is submitted;
+   * stopped with the session.
    */
   const vendorErrorRetry = new VendorErrorRetry({
     deliver: (prompt, stillOwed) => deliverShimPrompt(prompt, VENDOR_ERROR_RETRY_SOURCE, stillOwed),
@@ -3504,8 +3504,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       );
     }
     sends.foreign(replay.uuid);
-    // SOMEONE ELSE'S PROMPT TAKES THE SESSION, as a StartTurn's does.
-    vendorErrorRetry.promptSubmitted(replay.uuid);
+    // SOMEONE ELSE'S PROMPT TAKES THE SESSION, as a StartTurn's does, and the
+    // vendor's transcript already holds this one: nothing is held for it.
+    vendorErrorRetry.promptTaken(replay.uuid);
     const prompt: RemotePrompt = { uuid: replay.uuid, said: replay.said, message };
     const running = sends.current();
     const into = running.kind === "send" || running.kind === "vendor" ? turnFor(false, running) : undefined;
@@ -4392,13 +4393,15 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       throw err;
     }
     // A PROMPT JOINING A TURN IS A PROMPT SUBMITTED, as one opening its own
-    // turn is (setOpenTurn): the vendor-error retry chain yields to it, so no
-    // retry continues a failed turn after the user's prompt was taken in.
-    vendorErrorRetry.promptSubmitted(turn.id.value);
-    return admitted.catch((err: unknown) => {
-      withdrawRefusedJoin(join, err instanceof Error ? err.message : String(err));
-      throw err;
-    });
+    // turn is (the context's submit): the vendor-error retry chain yields to
+    // it once the vendor took it, so no retry continues a failed turn after
+    // the user's prompt was taken in, and a refused one costs no retry.
+    return vendorErrorRetry.yieldTo(turn.id.value, () =>
+      admitted.catch((err: unknown) => {
+        withdrawRefusedJoin(join, err instanceof Error ? err.message : String(err));
+        throw err;
+      }),
+    );
   }
 
   /**
@@ -8872,13 +8875,14 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     adoptedTurn: () => adopted,
     shimTurnEnded,
     keepaliveYieldBudgetMs: deps.keepaliveYieldBudgetMs ?? KEEPALIVE_YIELD_BUDGET_MS,
-    submit,
+    // THE RETRY CHAIN YIELDS TO THE PROMPT FOR THE WHOLE SUBMISSION, and is
+    // ended only by a prompt the vendor took (engine/vendor-error-retry.ts).
+    submit: (said, turn, sentBy) => vendorErrorRetry.yieldTo(turn.id.value, () => submit(said, turn, sentBy)),
     setOpenTurn: (turn) => {
       if (!turn.keepalive) {
         retireStopCommand("a real turn opened");
         stopConcluded.clear();
         failedCompactionError = undefined;
-        vendorErrorRetry.promptSubmitted(turn.id.value);
       }
       setOpen(turn);
       cadence?.pause();
