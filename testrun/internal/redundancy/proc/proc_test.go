@@ -3,6 +3,7 @@ package proc
 import (
 	"context"
 	"io"
+	"net"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -74,6 +75,34 @@ func TestOSExecEndsTheWholeGroupAtItsTimeout(t *testing.T) {
 	}
 }
 
+// A PROCESS THAT LEFT ITS GROUP ENDS AT ITS TIMEOUT all the same.
+func TestOSExecEndsAProcessThatLeftItsGroup(t *testing.T) {
+	// Arrange: it joins its child's group, says how that went, calls here and
+	// hangs. The call ends its time.
+	const script = `$| = 1; pipe(R, W); my $c = fork; if (!$c) { close W; <R>; exit } setpgid($c, $c);
+		print setpgid(0, $c) ? "left\n" : "held\n"; IO::Socket::INET->new($ARGV[0]) or die $@; sleep 600`
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		defer cancel()
+		if c, err := l.Accept(); err == nil {
+			c.Close()
+		}
+	}()
+
+	// Act
+	res, err := OSExec(ctx, Cmd{Path: "/usr/bin/perl", Args: []string{"-MPOSIX", "-MIO::Socket::INET", "-e", script, l.Addr().String()}, Timeout: 30 * time.Second})
+
+	// Assert
+	if err != nil || !res.TimedOut || res.Text() != "left\n" {
+		t.Fatalf("%+v (%v)", res, err)
+	}
+}
+
 // WHAT LEFT THE PROCESS'S GROUP MAY HOLD ITS OUTPUT OPEN FOREVER, and the
 // read ends all the same, saying so.
 func TestOSExecEndsThoughAStrayHoldsItsOutput(t *testing.T) {
@@ -97,19 +126,22 @@ func TestOSExecEndsThoughAStrayHoldsItsOutput(t *testing.T) {
 }
 
 func TestReadLinesKeepsNoMoreThanItsLimit(t *testing.T) {
+	const three, block = "ab\ncd\nef\n", 4096 // a buffered read's worth
 	cases := []struct {
 		name  string
+		in    string
 		limit int64
 		want  string
 	}{
-		{"under it, everything", 100, "ab\ncd\nef\n"},
-		{"exactly it", 9, "ab\ncd\nef\n"},
-		{"past it, how much is gone", 4, "ab\nc\nproc: 5 more bytes of output are not kept\n"},
+		{"under it, everything", three, 1000, three},
+		{"exactly it", three, 9, three},
+		{"past it, how much is gone", three, 4, "ab\nc\nproc: 5 more bytes of output are not kept\n"},
+		{"empty lines fill it too", strings.Repeat("\n", 3*block), 2 * block, strings.Repeat("\n", block) + "proc: 8192 more bytes of output are not kept\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			got := readLines(strings.NewReader("ab\ncd\nef\n"), time.Now(), tc.limit)
+			got := readLines(strings.NewReader(tc.in), time.Now(), tc.limit)
 
 			// Assert
 			if text := (Result{Lines: got.lines}).Text(); got.err != nil || text != tc.want {
