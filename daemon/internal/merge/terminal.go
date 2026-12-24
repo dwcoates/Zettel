@@ -1474,9 +1474,17 @@ func (r *run) endedRequeued() bool {
 // it and the other waits for it, so a raise never answers the gate of a merge
 // about to leave, a merge requeued after its eviction is never dropped by the
 // raise's own, and an eviction whose caller went away is still carried out.
+// A merge another drop took off since the run left it in line is off, which is
+// what was asked.
 func (r *run) dropRequeued(ctx context.Context, cause AbandonCause) error {
 	r.requeuedDrop.Do(func() {
-		r.requeuedDropErr = r.o.dequeue(context.WithoutCancel(ctx), r.ws, cause)
+		err := r.o.dequeue(context.WithoutCancel(ctx), r.ws, cause)
+		if refusal, refused := Refused(err); refused && refusal.Arm == ArmNoSuchQueuedMerge {
+			r.o.log(ctx, r.ws).Info("daemon.merge.abandon", "the merge its cold gate put back in line had left its queue before its abandonment took it off", dlog.Context{
+				"workspace": string(r.ws), "cause": string(cause), "refusal": err.Error()})
+			return
+		}
+		r.requeuedDropErr = err
 	})
 	return r.requeuedDropErr
 }

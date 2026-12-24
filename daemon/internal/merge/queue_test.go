@@ -1879,7 +1879,9 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 			if tc.backInLine {
 				// The raise ends on the same drop: a merge requeued since is
 				// not its to take off.
-				enqueue(t, h)
+				if _, err := h.o.Requeue(context.Background(), Requeue{Workspace: theWorkspace, By: RequestedByUser}); err != nil {
+					t.Fatalf("Requeue: %v", err)
+				}
 				if err := r.dropRequeued(context.Background(), CauseUserDrop); err != nil {
 					t.Fatalf("dropRequeued: %v", err)
 				}
