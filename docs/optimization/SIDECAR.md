@@ -311,6 +311,25 @@ What the design left open:
 - Nothing in production reads `tail-pickup` records. Of the integration tests,
   `sigterm_batch_test.go` read them at the default level, and now asks for debug.
 
+## What the log should hold after rows 4, 5 and 7
+
+An estimate, not a measurement: the 274,437 records of the day before
+2026-12-24 01:25, with the finished changes applied to them by arithmetic.
+
+| Records | That day | Expected |
+| --- | --- | --- |
+| `spool-claim` | 198,394 | about 700, one for each spool |
+| `tail-pickup`, and the new `pickup-burst` | 34,054 | about 6,300: 1,031 files, 5,300 bursts |
+| `identity-resolve` | 13,563, of which 13,473 for one session dropped and taken back | about 100 |
+| `hold-spool` | 11,291 | at most 2,880, two a minute |
+| `watched-set` and `rescan` | 5,195 | fewer, as most told of files taken back |
+| everything else | 11,940 | the same |
+
+That is 21,900 to 27,100, so the goal is just missed if `watched-set` and `rescan`
+stay as they are, and met as they fall. Forwarding records was 6% of the busy
+CPU, and falls with their number, so it gets no change of its own. The live count
+after the landings decides.
+
 ## Goals
 
 | What | From | Goal |
