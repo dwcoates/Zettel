@@ -27,8 +27,8 @@ type waits struct {
 
 // poolWaits is what a process waits for in one pool.
 type poolWaits struct {
-	// takers is the Takes that wait, longest first. Each is answered once, and
-	// has left the list by then.
+	// takers is the Takes that wait, longest first. Each is answered at most once,
+	// and leaves the list as it is.
 	takers []chan won
 	// blocked is the seats a goroutine is blocked on.
 	blocked map[int]bool
