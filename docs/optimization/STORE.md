@@ -135,9 +135,26 @@ What the build showed:
   over a row and concluding a unit again are the only two ways an id is dropped.
 - The writer table grows by one small row per shim process, and nothing removes
   them. Each holds an id, a number and one answer, which is nearly always empty.
-- An older store build does not know the writer table, reads the database as
-  another shape and recreates it. That has been true of every table added in place,
-  so the store is never rolled back past this change onto a database it must keep.
+- **A failed deploy would have deleted the live database, so this lands in two.** A
+  deploy that fails after its store restart puts the previous store build back, and
+  that build read any table it did not know as another shape and recreated the
+  database. Every table added in place before this one carried that risk.
+  - First, the store keeps a database at its own schema version that holds tables
+    it does not know, and names them in its log. It also asks `entry.write_id` when
+    absorbing, and records a replaced write the ledger lacks, while still recording
+    every write as it lands. That build adds no table, so rolling it back is safe.
+  - Second, once that build has deployed, the writer table and the numbered batches.
+    A rollback then lands on a build that keeps the file and absorbs what this one
+    left out of the ledger.
+- **One rollback case is accepted.** A tool call's row can go back from its start to
+  an older beat, until the next beat or the conclusion replaces it. The start stays
+  in the ledger, and a beat over a start is that row's ordinary state. It takes
+  three things together:
+  - this build is rolled back;
+  - the reply to a shim's batch holding the beat is lost at that moment;
+  - the sidecar lands the call's start before the shim resends the batch.
+- What a rolled-back build writes is all in the ledger, so the numbers it did not
+  see need no repair when this build returns.
 
 Why numbers, and not "a later batch has landed": the shim's store client speaks
 HTTP/1.1, so requests do not share one ordered connection. An attempt the shim
