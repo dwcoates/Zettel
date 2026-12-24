@@ -603,6 +603,44 @@ func TestARepositoryForgottenDuringItsFillingKeepsNoTree(t *testing.T) {
 	}
 }
 
+func TestAFillingCutShortInAForgottenRepositoryLeavesNoTree(t *testing.T) {
+	// Arrange: the daemon ends while git writes a tree of a repository another
+	// daemon has just forgotten.
+	h := newHarness(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	h.git.during["add"] = func(context.Context) {
+		h.db.forget()
+		cancel()
+	}
+
+	// Act
+	h.p.keepAll(ctx)
+
+	// Assert
+	if h.git.made("add") != 1 || len(h.ids(stateFilling)) != 0 || len(h.leftovers()) != 0 {
+		t.Fatalf("calls %v, filling %v, left %v; want the half-written tree removed", h.git.calls, h.ids(stateFilling), h.leftovers())
+	}
+}
+
+func TestAForgottenRepositorysTreeThatWillNotGoIsAnErrorThoughTheDaemonEnds(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	h.git.during["add"] = func(context.Context) {
+		h.db.forget()
+		cancel()
+	}
+	h.git.fail["remove"] = errors.New("git exploded")
+
+	// Act
+	h.p.keepAll(ctx)
+
+	// Assert
+	if _, ok := h.logged("error", opFill, "could not make sure that a forgotten repository keeps no ready worktree"); !ok {
+		t.Fatalf("records = %+v, want the tree left behind at ERROR", h.logs.Records())
+	}
+}
+
 func TestARegistryThatCannotBeReadAgainIsRecorded(t *testing.T) {
 	exploded := errors.New("store exploded")
 	for _, tc := range []struct {

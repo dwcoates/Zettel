@@ -294,6 +294,7 @@ func TestWorktreeRegisteredKnowsAMissingWorktreeByItsPath(t *testing.T) {
 	}{
 		{"by git's own path", filepath.Join(real, "gone"), true},
 		{"through a link", filepath.Join(link, "gone"), true},
+		{"in another case", filepath.Join(real, "Gone"), true},
 		{"another directory", filepath.Join(real, "fix"), false},
 		{"in a directory that does not stand", filepath.Join(real, "absent", "gone"), false},
 	} {
@@ -318,12 +319,27 @@ func TestWorktreeRegisteredThatCannotBeToldIsAnError(t *testing.T) {
 	if _, err := git.WorktreeRegistered(context.Background(), "/repo", filepath.Join(t.TempDir(), "fix")); err == nil {
 		t.Fatal("git's refusal was answered as an answer")
 	}
-	loop := filepath.Join(t.TempDir(), "loop")
-	if err := os.Symlink(loop, loop); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := git.WorktreeRegistered(context.Background(), "/repo", filepath.Join(loop, "fix")); err == nil {
-		t.Fatal("a directory that does not resolve was answered as an answer")
+}
+
+func TestWorktreeRegisteredWithAPathThatCannotBeComparedIsAnError(t *testing.T) {
+	listing := "worktree /repo\x00HEAD aa\x00branch refs/heads/main\x00\x00worktree elsewhere/fix\x00HEAD aa\x00detached\x00\x00"
+	for _, tc := range []struct{ name, dir string }{
+		{"the directory asked about is relative", "elsewhere/fix"},
+		{"git's own answer is relative", filepath.Join(t.TempDir(), "fix")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			git, surfaces := newTestClient(t)
+			newFakeGit(t, ok(listing))
+
+			// Act
+			got, err := git.WorktreeRegistered(context.Background(), "/repo", tc.dir)
+
+			// Assert
+			if _, logged := recordFor(surfaces.records(), "error", "daemon.gitclient.worktree_registered"); err == nil || got || !logged {
+				t.Fatalf("WorktreeRegistered = %v, %v, logged %v; want an error on record", got, err, logged)
+			}
+		})
 	}
 }
 
@@ -706,6 +722,9 @@ func TestRemoveReadyWorktreeRemovesATreeInAnyState(t *testing.T) {
 		}, 1},
 		{"never registered", func(string) []gitFixture {
 			return []gitFixture{fails(128, "fatal: '/x' is not a working tree\n", remove...)}
+		}, 1},
+		{"of a repository whose git directory is broken", func(string) []gitFixture {
+			return []gitFixture{fails(128, "fatal: not a git repository (or any of the parent directories): .git\n", remove...)}
 		}, 1},
 	}
 	for _, tc := range tests {

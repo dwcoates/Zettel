@@ -324,10 +324,7 @@ func (p *Pool) vacate(ctx context.Context, repoDir string) error {
 	if err != nil || why != "" {
 		return err
 	}
-	if err := p.clearDead(ctx, repoDir, home); err != nil {
-		return err
-	}
-	return p.drain(ctx, repoDir, home, "the repository is being forgotten")
+	return p.clearAll(ctx, repoDir, home, "the repository is being forgotten")
 }
 
 // isGone reports whether the repository whose main worktree is MAIN is no longer

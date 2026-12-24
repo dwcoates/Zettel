@@ -331,15 +331,18 @@ func (c *client) SwitchToBranch(ctx context.Context, dir, branch string) error {
 
 // WorktreeRegistered reports whether git holds a worktree at DIR, whether or not
 // its directory stands, or the directory that one is in. Git and the daemon may
-// spell one path differently, so an entry of DIR's name is compared by its
-// canonical spelling.
+// spell one path differently, so the directories the two are in are compared by
+// their canonical spelling, and their own names whatever their case: a missing
+// one's case cannot be read off the disk, and git ignores it on a volume that
+// does. Where case counts, a name in another case is answered as registered
+// too, which costs its caller only a worktree made the ordinary way.
 func (c *client) WorktreeRegistered(ctx context.Context, repoDir, dir string) (bool, error) {
 	const operation = "daemon.gitclient.worktree_registered"
 	fail := func(cause error) (bool, error) {
 		c.log.Global().Error(operation, "could not tell whether git holds a worktree at a directory", dlog.Context{"dir": repoDir, "worktree_dir": dir, "cause": cause.Error()})
 		return false, cause
 	}
-	want, err := dirpath.Canonical(dir)
+	parent, err := dirpath.Canonical(filepath.Dir(dir))
 	if err != nil {
 		return fail(err)
 	}
@@ -348,14 +351,14 @@ func (c *client) WorktreeRegistered(ctx context.Context, repoDir, dir string) (b
 		return false, err
 	}
 	for _, wt := range worktrees {
-		if !strings.EqualFold(filepath.Base(wt.Dir), filepath.Base(want)) {
+		if !strings.EqualFold(filepath.Base(wt.Dir), filepath.Base(dir)) {
 			continue
 		}
-		have, err := dirpath.Canonical(wt.Dir)
+		in, err := dirpath.Canonical(filepath.Dir(wt.Dir))
 		if err != nil {
 			return fail(err)
 		}
-		if have == want {
+		if in == parent {
 			return true, nil
 		}
 	}
@@ -466,6 +469,9 @@ func (c *client) FinishReadyWorktreeMove(dir string) error {
 // git's own delete can end on "Directory not empty" with the registration
 // already gone. The directory is then removed here, and git is asked once more
 // for a registration it may still hold.
+//
+// A REPOSITORY GIT NO LONGER READS AS ONE holds no registration to remove, so
+// there too the tree is gone once its directory is.
 func (c *client) RemoveReadyWorktree(ctx context.Context, repoDir, dir string) error {
 	const operation = "daemon.gitclient.remove_ready_worktree"
 	var last invocation
@@ -479,7 +485,7 @@ func (c *client) RemoveReadyWorktree(ctx context.Context, repoDir, dir string) e
 			c.log.Global().Error(operation, "a ready worktree's directory could not be removed", dlog.Context{"dir": repoDir, "worktree_dir": dir, "stderr": in.stderr, "cause": err.Error()})
 			return err
 		}
-		if in.exitCode == 0 || strings.Contains(in.stderr, "is not a working tree") {
+		if in.exitCode == 0 || strings.Contains(in.stderr, "is not a working tree") || strings.Contains(in.stderr, "not a git repository") {
 			return nil
 		}
 		last = in

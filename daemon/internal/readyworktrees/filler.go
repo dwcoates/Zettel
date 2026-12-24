@@ -216,17 +216,19 @@ func (p *Pool) used(log dlog.Logger, repoDir string) {
 
 // keepNoneOfTheForgotten ends a filling: when the registry let REPO go during it,
 // another daemon's Vacate may have looked before this one's last tree was
-// offered, and nothing would lead anybody to that tree again. It outlives CTX,
-// whose end changes nothing about that.
+// offered, or while this one still wrote it, and nothing would lead anybody to
+// that tree again. It outlives CTX, whose end leaves a tree half written
+// (abandon), and a failure here is one whether or not CTX ended.
 func (p *Pool) keepNoneOfTheForgotten(ctx context.Context, repo workspacestate.Repository, home string, fields dlog.Context) {
-	lasting, cancel := context.WithTimeout(context.WithoutCancel(ctx), p.deps.Bound)
+	lasting := context.WithoutCancel(ctx)
+	bounded, cancel := context.WithTimeout(lasting, p.deps.Bound)
 	defer cancel()
-	held, err := p.registered(lasting, repo.ID)
+	held, err := p.registered(bounded, repo.ID)
 	if err == nil && !held {
-		err = p.drain(lasting, repo.Dir, home, "the repository was forgotten")
+		err = p.clearAll(bounded, repo.Dir, home, "the repository was forgotten")
 	}
 	if err != nil {
-		p.unreadable(ctx, logsite.Msg("could not make sure that a forgotten repository keeps no ready worktree"), fields, err)
+		p.unreadable(lasting, logsite.Msg("could not make sure that a forgotten repository keeps no ready worktree"), fields, err)
 	}
 }
 
@@ -309,6 +311,15 @@ func (p *Pool) clear(ctx context.Context, repoDir string, t *tree) error {
 	}
 	p.discarded(repoDir, t.id, "the work on it never finished")
 	return nil
+}
+
+// clearAll removes every tree of HOME nobody is at work on: the ready ones,
+// recording WHY, and what dead work left.
+func (p *Pool) clearAll(ctx context.Context, repoDir, home, why string) error {
+	if err := p.clearDead(ctx, repoDir, home); err != nil {
+		return err
+	}
+	return p.drain(ctx, repoDir, home, why)
 }
 
 // drain removes every ready tree of HOME, recording WHY.
