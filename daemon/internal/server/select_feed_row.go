@@ -680,8 +680,12 @@ func (s *server) setNoSelection(ws ids.WorkspaceID, none *frontendv1.FeedSelecti
 // root feed's watches and Emacs's host watch both read. The caller holds
 // selectionMu, so the store and the publication are one step and the topic's
 // order is the order the changes were made: no client can be handed an older
-// selection after a newer one.
+// selection after a newer one. A released workspace's selection is its
+// successor's, so a call still under way at the release changes nothing here.
 func (s *server) setSelection(ws ids.WorkspaceID, state *selectionState) {
+	if s.lateChange(opSelectFeedRow, ws) {
+		return
+	}
 	row, _, held := selectedRow(state.selection)
 	if held {
 		s.selections[ws] = state

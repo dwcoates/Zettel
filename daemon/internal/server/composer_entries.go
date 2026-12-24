@@ -85,8 +85,11 @@ func (s *server) ReportComposerEntries(
 	report := composerReport{labels: slices.Clone(req.Msg.GetLabels()), atPoint: req.Msg.GetAtPoint().GetEntry().GetLabel(), edits: req.Msg.GetEdits()}
 	s.composerMu.Lock()
 	last, reported := s.composerReports[ws]
-	typed := reported && report.edits > 0 && report.edits != last.edits
-	s.composerReports[ws] = report
+	late := s.lateChange(opComposerEntries, ws)
+	typed := !late && reported && report.edits > 0 && report.edits != last.edits
+	if !late {
+		s.composerReports[ws] = report
+	}
 	s.composerMu.Unlock()
 	if typed {
 		s.deps.Queue.ComposerEdited(ws)
@@ -216,8 +219,12 @@ func (s *server) followComposerEntries(ctx context.Context, own <-chan ids.Works
 
 // restateComposerEntries publishes what WS's reported composer entries
 // answer: the node point's entry answers on the root feed's watch, and, when
-// they moved, the labels that answer nothing on the host view.
+// they moved, the labels that answer nothing on the host view. A released
+// workspace's composer is its successor's to answer.
 func (s *server) restateComposerEntries(ctx context.Context, ws ids.WorkspaceID) {
+	if s.lateChange(opComposerEntries, ws) {
+		return
+	}
 	s.composerMu.Lock()
 	report := s.composerReports[ws]
 	s.composerMu.Unlock()
@@ -230,7 +237,7 @@ func (s *server) restateComposerEntries(ctx context.Context, ws ids.WorkspaceID)
 	unanswered := unansweredLabels(report, answers, targets)
 	s.composerEntryTopic(ws).Publish(entry)
 	s.composerMu.Lock()
-	moved := !slices.Equal(s.composerUnanswered[ws], unanswered)
+	moved := !s.isReleased(ws) && !slices.Equal(s.composerUnanswered[ws], unanswered)
 	if moved {
 		s.composerUnanswered[ws] = unanswered
 	}

@@ -123,6 +123,9 @@ func (s *server) hostStateTopic(ws ids.WorkspaceID) *publish.Topic[*zettelv1.Hos
 // to decide whether its edge actually moved the view.
 func (s *server) PublishHostWorkspace(ctx context.Context, ws ids.WorkspaceID) {
 	const op = "daemon.server.publish_host_workspace"
+	if s.isReleased(ws) && s.nobodyReads(op, ws, s.hostStateTopic(ws), s.webStateTopic(ws)) {
+		return
+	}
 	log, err := s.workspaceLog(ctx, "WatchHostWorkspace", ws)
 	if errors.Is(err, wsm.ErrNotFound) {
 		// A FORGOTTEN WORKSPACE HAS NO HOST VIEW. An edge that fires off the

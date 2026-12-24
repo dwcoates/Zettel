@@ -85,11 +85,15 @@ func (s *server) watchResponseHighlight(ctx context.Context, ws ids.WorkspaceID)
 }
 
 // setResponseHighlight holds HIGHLIGHT for WS, or clears it when HIGHLIGHT is
-// nil, and publishes the state it leaves.
+// nil, and publishes the state it leaves. Nothing changes for a released
+// workspace, whose highlight is its successor's.
 func (s *server) setResponseHighlight(ws ids.WorkspaceID, highlight *responseHighlight) {
 	topic := s.responseHighlightTopic(ws)
 	s.highlights.mu.Lock()
 	defer s.highlights.mu.Unlock()
+	if s.lateChange("daemon.server.response_highlight", ws) {
+		return
+	}
 	s.highlights.set(ws, highlight)
 	if highlight == nil {
 		topic.Publish(feedHighlightNone())

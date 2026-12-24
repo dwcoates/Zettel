@@ -163,14 +163,20 @@ func (s *server) watchChat(ctx context.Context, msg *zettelv1.WatchChatRequest, 
 	// LOADED AND PUBLISHED BEFORE SUBSCRIBING, so the topic's latest value is
 	// the opening push. The chat service logged a failure where it happened.
 	if err := s.deps.Chat.Open(ctx, subject.Record.ID); err != nil {
+		if refused, ok := s.asRefusal(err); ok {
+			return refuseStream(subject.Log, rpc, refused)
+		}
 		return connect.NewError(connect.CodeUnavailable, fmt.Errorf("open the thread's chat view: %w", err))
+	}
+	if err := s.releasedRefusal(rpc, subject.Record.ID); err != nil {
+		return err
 	}
 	// AN ANSWER THE DAEMON NEVER RECORDED -- one that came while it was down,
 	// or before it could reach learn -- is learned again from the newest
 	// page's replay, which tells the chat service every concluded answer it
 	// draws (feed.ChatSink.TurnAnswered, recorded idempotently by turn).
 	inflight.Go(func() { s.replayThreadAnswers(ctx, subject) })
-	return serveTopic(s, ctx, rpc, subject.Log, s.deps.Chat.Topic(subject.Record.ID), out,
+	return serveWorkspaceTopic(s, ctx, rpc, subject, s.deps.Chat.Topic(subject.Record.ID), out,
 		func(view *frontendv1.ChatView) *zettelv1.WatchChatResponse {
 			return &zettelv1.WatchChatResponse{View: view}
 		})

@@ -134,6 +134,12 @@ func (s *server) AskAboutResponse(
 		}))
 	}
 	change := s.questions.toggle(ws, row)
+	if s.lateChange(opResponseQuestion, ws) {
+		// The release already took what stood; what this toggle left goes too,
+		// and the question is the successor's to ask.
+		s.questions.take(ws)
+		return answer(resp, s.refuse(subject.Log, rpc, resp, s.transferringAway(ws)))
+	}
 	success := &zettelv1.AskAboutResponseSuccess{}
 	switch change {
 	case questionAsked, questionMoved:

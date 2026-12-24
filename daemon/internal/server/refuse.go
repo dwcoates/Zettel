@@ -190,6 +190,12 @@ func (s *server) asRefusal(err error) (refusal, bool) {
 	case errors.Is(err, promptqueue.ErrThreadQuestion):
 		return s.fill(refusal{Arm: "thread_question", Reason: err.Error()}), true
 
+	// A VIEW LET GO OF its workspace: the transfer became final after the
+	// call resolved it, and the call is refused as one made now is
+	// (resolveRef).
+	case errors.Is(err, chat.ErrReleased):
+		return s.fill(refusal{Arm: workspace.ArmTransferringAway, Reason: err.Error(), Info: true}), true
+
 	// The chat service's refusals.
 	case errors.Is(err, chat.ErrUnknownNode):
 		return s.fill(refusal{Arm: "unknown_node", Reason: err.Error(), NotFound: true}), true
@@ -565,11 +571,7 @@ func (s *server) resolveRef(ctx context.Context, rpc string, ref *workspacev1.Wo
 	switch standing {
 	case workspace.StandingOwned:
 	case workspace.StandingTransferringAway:
-		r := s.fill(refusal{
-			Arm:    workspace.ArmTransferringAway,
-			Reason: fmt.Sprintf("workspace %q has been handed to a successor daemon", id),
-			Info:   true,
-		})
+		r := s.transferringAway(id)
 		return resolved{}, &r, nil
 	case workspace.StandingNotYetAdopted:
 		r := s.fill(refusal{

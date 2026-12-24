@@ -107,6 +107,22 @@ func serveTopic[T comparable, R any](
 	return serveTopicWith(s, ctx, rpc, log, topic, out, wrap, topicHooks[T]{})
 }
 
+// serveWorkspaceTopic is serveTopic for a topic of SUBJECT's own, which
+// refuses the stream when SUBJECT was released before it subscribed.
+func serveWorkspaceTopic[T comparable, R any](
+	s *server,
+	ctx context.Context,
+	rpc string,
+	subject resolved,
+	topic *publish.Topic[T],
+	out streamSink[R],
+	wrap func(T) *R,
+) error {
+	return serveTopicWith(s, ctx, rpc, subject.Log, topic, out, wrap, topicHooks[T]{
+		refused: func() error { return s.releasedRefusal(rpc, subject.Record.ID) },
+	})
+}
+
 // topicHooks are the optional edges one stream family can take on the pump.
 // WatchDaemon is the only family that needs them: the stand-down announcement
 // must be PROVEN onto every live stream before the orderly exit cancels
@@ -114,6 +130,9 @@ func serveTopic[T comparable, R any](
 // an announcer never waits on a stream that cannot yet receive) and the
 // instant a view has actually been sent.
 type topicHooks[T any] struct {
+	// refused runs once the subscription exists and before the stream is
+	// accepted: an error it answers refuses the stream (releasedRefusal).
+	refused func() error
 	// attached runs once the subscription exists; the func it returns runs
 	// when the stream ends.
 	attached func() func()
@@ -137,6 +156,11 @@ func serveTopicWith[T comparable, R any](
 	// EVERY VIEW COUNTS AS WORK IN FLIGHT UNTIL IT IS WRITTEN (ack, below):
 	// a push still on its way to the client is never "nothing in flight".
 	views, ack := topic.SubscribeStream(streamCtx)
+	if hooks.refused != nil {
+		if err := hooks.refused(); err != nil {
+			return err
+		}
+	}
 	if hooks.attached != nil {
 		detach := hooks.attached()
 		defer detach()
@@ -417,7 +441,7 @@ func (s *server) watchFooter(
 	if r != nil {
 		return refuseStream(s.log, rpc, *r)
 	}
-	return serveTopic(s, ctx, rpc, subject.Log, s.deps.Footer.Topic(subject.Record.ID), out,
+	return serveWorkspaceTopic(s, ctx, rpc, subject, s.deps.Footer.Topic(subject.Record.ID), out,
 		func(view *frontendFooter) *zettelv1.WatchFooterResponse {
 			return &zettelv1.WatchFooterResponse{Footer: view}
 		})
@@ -449,7 +473,7 @@ func (s *server) watchTopbar(
 	if r != nil {
 		return refuseStream(s.log, rpc, *r)
 	}
-	return serveTopic(s, ctx, rpc, subject.Log, s.deps.Topbar.Topic(subject.Record.ID), out,
+	return serveWorkspaceTopic(s, ctx, rpc, subject, s.deps.Topbar.Topic(subject.Record.ID), out,
 		func(view *frontendTopbar) *zettelv1.WatchTopbarResponse {
 			return &zettelv1.WatchTopbarResponse{Topbar: view}
 		})
@@ -557,6 +581,9 @@ func (s *server) serveHost(
 		return &zettelv1.WatchHostWorkspaceResponse{
 			Push: &zettelv1.WatchHostWorkspaceResponse_MentionTargets{MentionTargets: set},
 		}
+	}
+	if err := s.releasedRefusal(rpc, ws); err != nil {
+		return err
 	}
 	s.acceptStream(ctx, rpc)
 	log.Debug(rpc, "accepted a standing stream", nil)
@@ -741,6 +768,9 @@ func (s *server) serveWeb(
 	events, ackEvent := s.webTopic(ws).SubscribeStream(streamCtx)
 	echoes, ackEcho := s.webEventStream(ws).SubscribeStream(streamCtx)
 	reveals, ackReveal, pending := s.subscribeReveals(streamCtx, ws)
+	if err := s.releasedRefusal(rpc, ws); err != nil {
+		return err
+	}
 	s.acceptStream(ctx, rpc)
 	log.Debug(rpc, "accepted a standing stream", nil)
 	// A REVEAL ASKED WHILE NO PAGE LISTENED is this page's first push: the

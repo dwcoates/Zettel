@@ -4,12 +4,13 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/publish"
 )
 
 func TestPerWorkspaceMintsAnEntryOnFirstUse(t *testing.T) {
 	// Arrange.
 	s := &server{}
-	m := map[ids.WorkspaceID]*int{}
+	m := map[ids.WorkspaceID]*publish.Topic[string]{}
 
 	// Act.
 	got := perWorkspace(s, m, "w1")
@@ -23,7 +24,7 @@ func TestPerWorkspaceMintsAnEntryOnFirstUse(t *testing.T) {
 func TestPerWorkspaceAnswersTheSameEntryAgain(t *testing.T) {
 	// Arrange.
 	s := &server{}
-	m := map[ids.WorkspaceID]*int{}
+	m := map[ids.WorkspaceID]*publish.Topic[string]{}
 	first := perWorkspace(s, m, "w1")
 
 	// Act.
@@ -38,7 +39,7 @@ func TestPerWorkspaceAnswersTheSameEntryAgain(t *testing.T) {
 func TestPerWorkspaceKeepsWorkspacesApart(t *testing.T) {
 	// Arrange.
 	s := &server{}
-	m := map[ids.WorkspaceID]*int{}
+	m := map[ids.WorkspaceID]*publish.Topic[string]{}
 	first := perWorkspace(s, m, "w1")
 
 	// Act.

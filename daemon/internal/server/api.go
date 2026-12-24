@@ -53,6 +53,7 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
+	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/retarget"
 	"zettel/daemon/internal/rollout"
@@ -379,6 +380,9 @@ type Server interface {
 	// ParticipantSource answers which of a workspace's two per-workspace
 	// streams are held, which is what terminates the adoption rendezvous.
 	rollout.ParticipantSource
+	// ReleaseWorkspace drops what the server holds for a workspace another
+	// daemon serves for good (rollout.Deps.ReleaseWorkspace).
+	ReleaseWorkspace(ws ids.WorkspaceID)
 	// Announcer publishes the daemon-scoped pushes onto every WatchDaemon
 	// stream. It also satisfies rollout.Announcer, whose one method it shares.
 	drain.Announcer
@@ -549,6 +553,9 @@ type server struct {
 	// its connectivity: they are counted, never published (holdParticipant).
 	// Guarded by mu.
 	movedAway map[ids.WorkspaceID]bool
+	// released is every workspace whose transfer is final (ReleaseWorkspace):
+	// nothing is kept for one again.
+	released viewbind.Released
 	// evals correlates the evaluations pushed to editors with their answers
 	// (evaluate.go).
 	evals *editorEvals
@@ -932,6 +939,7 @@ func New(deps Deps) (Server, error) {
 		webSeen:                 make(map[ids.WorkspaceID]bool),
 		hostSeen:                make(map[ids.WorkspaceID]bool),
 		movedAway:               make(map[ids.WorkspaceID]bool),
+		released:                viewbind.Released{},
 		watchTokens:             make(map[string]tokenTarget),
 		pages:                   make(map[string]*pageStream),
 		pagePresence:            make(map[string]int),
@@ -1009,16 +1017,6 @@ func (s *server) Close() error {
 		s.log.Info("daemon.server.close", "every open stream was ended", nil)
 	})
 	return nil
-}
-
-// perWorkspace answers the workspace's entry in m, minting a zero one on first
-// use. It is the one lazy accessor every per-workspace topic and event source
-// goes through, under the server's mu.
-func perWorkspace[V any](s *server, m map[ids.WorkspaceID]*V, ws ids.WorkspaceID) *V {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	v, _ := entryOf(m, ws)
-	return v
 }
 
 // entryOf answers the workspace's entry in m, minting a zero one on first use,
@@ -1239,6 +1237,9 @@ func (s *server) pushLoadPageRequested(ws ids.WorkspaceID) int {
 // record, a window that expired could not say whether anyone was told
 // (2026-10-12).
 func (s *server) PushTransferred(ws ids.WorkspaceID, successorAddress string) {
+	if s.releasedAlready("daemon.server.transferred", ws) {
+		return
+	}
 	// THE MARK PRECEDES THE NOTICE, so every stream edge the notice causes
 	// finds it: the participants leaving now are the workspace moving to its
 	// successor, and drawing them as a hop down painted every row severed on
@@ -1276,6 +1277,9 @@ func (s *server) PushTransferred(ws ids.WorkspaceID, successorAddress string) {
 // next transfer's notice, identical to it, was dropped as a repeat -- so no
 // participant heard of it and that adoption window expired too (2026-10-12).
 func (s *server) RetractTransferred(ws ids.WorkspaceID) {
+	if s.releasedAlready("daemon.server.transfer_retracted", ws) {
+		return
+	}
 	hostTopic := s.hostNoticeTopic(ws)
 	host := hostTopic.ClearIf(func(push *zettelv1.WatchHostWorkspaceResponse) bool {
 		return push.GetTransferred() != nil

@@ -303,6 +303,9 @@ func (s *server) watchFeed(
 	if target.pageRoot() {
 		highlights, ackHighlight = s.watchResponseHighlight(streamCtx, target.WS)
 	}
+	if err := s.releasedRefusal(rpc, target.WS); err != nil {
+		return err
+	}
 
 	s.acceptStream(ctx, rpc)
 	log.Debug(rpc, "accepted a feed tail", dlog.Context{"token": token.GetValue()})
