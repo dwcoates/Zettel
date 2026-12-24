@@ -485,7 +485,8 @@ func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r 
 		// and output; the stream plane's says only that the run ended. The
 		// stored row is kept, this entry lands nothing (no upsert, no ledger
 		// row, no watcher row), and the writer is answered success: this is an
-		// expected precedence decision, not a fault.
+		// expected precedence decision, not a fault. A LOST terminal says
+		// neither, so only another LOST is held by one.
 		result.Absorbed++
 		info := fields
 		info.Level = "info"
@@ -1202,6 +1203,11 @@ const upsertConversionSQL = `INSERT INTO cursor_conversion (file_id, version, he
 // plane outranks the stream plane, never the reverse. Every other write —
 // any non-bash row, any non-terminal arm, a file-plane write, a stream write
 // over a stream-plane or non-terminal row — supersedes as usual.
+//
+// A LOST TERMINAL OUTRANKS NO ENDING, whichever plane wrote it. It says "we
+// stopped seeing it", so a stream-plane ending, such as the stop a stand-down
+// makes, replaces it. Holding it kept a run a person stopped drawn as lost for
+// good. A stream-plane LOST over it says nothing new and is held.
 func (d *DB) fileTerminalHeld(ctx context.Context, tx *sql.Tx, r routed) (bool, error) {
 	if r.kind != kindBash || r.plane != planeStream || !BashRowIsTerminal(r.bashRow) {
 		return false, nil
@@ -1222,5 +1228,6 @@ func (d *DB) fileTerminalHeld(ctx context.Context, tx *sql.Tx, r routed) (bool, 
 	if err := proto.Unmarshal(stored, entry); err != nil {
 		return false, storagef(err, "the stored frame of bash row %q cannot be decoded", r.upsertKey)
 	}
-	return BashRowIsTerminal(entry.GetAgentUpdate().GetBash()), nil
+	held := entry.GetAgentUpdate().GetBash()
+	return BashRowEndsRun(held) || (BashRowIsTerminal(held) && bashIsLost(r.bashRow.GetFrame())), nil
 }

@@ -886,6 +886,8 @@ and not something this change touches.
   absorbed — counted in `Absorbed`, no upsert, no ledger row, no watcher row —
   and recorded ONCE per refused write at INFO. The sidecar's terminal carries
   the spool's exit code and output; the shim's says only that the run ended.
+  A file-plane LOST terminal outranks no ending: a stream-plane terminal that is
+  not itself LOST replaces it (2026-12-24).
   A file-plane terminal still supersedes a stream-plane one, file supersedes
   file, stream supersedes stream, and every non-terminal or non-bash row is
   unchanged.
