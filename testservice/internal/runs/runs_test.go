@@ -93,16 +93,16 @@ func (h *harness) open() {
 func (h *harness) endRuns(reg *Registry) {
 	h.t.Helper()
 	reg.mu.Lock()
-	left := slices.Collect(maps.Values(reg.live))
+	left := slices.Collect(maps.Keys(reg.live))
 	reg.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), waitBound)
 	defer cancel()
-	for _, r := range left {
-		if err := childgroup.KillGroup(r.pgid); err != nil && !errors.Is(err, os.ErrProcessDone) {
-			h.t.Errorf("run %s, left by the test, could not be killed: %v", r.id, err)
+	for _, id := range left {
+		if err := reg.Stop(id); err != nil {
+			h.t.Errorf("run %s, left by the test, could not be stopped: %v", id, err)
 		}
-		if err := reg.Watch(ctx, r.id, 0, func(Event) error { return nil }); err != nil {
-			h.t.Errorf("run %s, left by the test, recorded no end: %v", r.id, err)
+		if err := reg.Watch(ctx, id, 0, func(Event) error { return nil }); err != nil {
+			h.t.Errorf("run %s, left by the test, recorded no end: %v", id, err)
 		}
 	}
 }

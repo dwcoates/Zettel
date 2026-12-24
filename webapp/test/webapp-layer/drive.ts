@@ -52,8 +52,9 @@ export const TURN_TEST_MS = TURN_BUDGET_MS + BOOT_BUDGET_MS;
 /**
  * The timeout of a test that waits on something the Go side drives: none.
  *
- * THE DRIVER'S BOUND IS THE ONLY ONE. The Go side makes the handover happen,
- * bounds each of its steps and then this child's exit in time the host granted
+ * THE DRIVER'S BOUND IS THE ONLY ONE. The Go side bounds the page's mount,
+ * makes the handover happen, and bounds each of its steps and then this child's
+ * exit, all in time the host granted
  * (grantedclock), and kills the child when any of them fails or runs out
  * (`e2e/kit/stack/webapplayer_driver.go`). A second bound in here counted wall
  * time over the same chain, so a loaded host failed a handover its driver was

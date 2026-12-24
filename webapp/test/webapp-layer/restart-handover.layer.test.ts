@@ -35,9 +35,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { type MountedApp } from "../integration/harness";
 import {
-  BOOT_BUDGET_MS,
   DRIVEN_TEST_MS,
-  awaitDrawn,
   awaitDriven,
   bootLayer,
   drawn,
@@ -57,11 +55,11 @@ let app: MountedApp;
 
 beforeAll(async () => {
   app = await bootLayer();
-}, BOOT_BUDGET_MS);
+}, DRIVEN_TEST_MS);
 
 afterAll(async () => {
   await app?.stop();
-});
+}, DRIVEN_TEST_MS);
 
 it(
   "adopts its workspace in place and attaches again at the successor when its daemon hands the workspace over, never going quiet",
@@ -70,15 +68,16 @@ it(
     // mounts opened is standing (that is what `bootLayer` returning means),
     // so the marker below is the honest signal that a handover fired now will
     // be observed rather than missed.
-    await awaitDrawn(app, "the footer, so the page's streams are standing", () =>
-      textOf(app.$(".footer-status")) !== "",
+    await awaitDriven(
+      app,
+      "the footer, so the page's streams are standing",
+      drawn(() => textOf(app.$(".footer-status")) !== ""),
     );
-    // A page told its daemon moved goes quiet and never attaches again, so that
-    // ends the wait too.
+    // A page that goes quiet never attaches again, so that ends the wait too.
     const reattached = new Promise<void>((resolve, reject) => {
       app.ctx.streams.onAttached(resolve);
-      app.ctx.onDaemonMoved(() => {
-        reject(new Error("the page was told its daemon moved, instead of attaching at the successor"));
+      app.ctx.onQuiesced(() => {
+        reject(new Error("the page went quiet, instead of attaching at the successor"));
       });
     });
     let moved = 0;

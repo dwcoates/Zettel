@@ -440,25 +440,13 @@ handover itself is the suite's existing machinery, reused verbatim from
 `adoption_e2e_test.go` (`adSelfRepoWorld`, `adTriggerDeploy`, `adDial`,
 `adAwaitAddrFileChange`) — there is no second way to replace a daemon here.
 
-WHAT THE PAGE ASSERTS: the `transferred{address}` push draws the terminal
-"workspace moved to <address>" notice naming a DIFFERENT origin than the one
-it booted against; the page then goes quiet, and the refusal it draws for a
-further submission is the LOCAL one (`callUnary` refuses before the wire,
-drawn at the composer as its `transport` pseudo-arm with
-`unary.ts`'s own sentence); and the RELOAD Emacs would perform — a fresh page
-at the address this banner named — boots, adopts the workspace on the
-successor itself through `adoptAtBoot`, and draws a resolved footer status and
-its root feed again.
-
-WHAT IT IS NOT HELD TO, and why: the page NEVER REDIALS
-(`webapp/src/lifecycle/lifecycle.ts:12-21`, project lead, final), so the
-adopts on the successor are issued by the Go side, playing the lagging client
-exactly as §C #50 does — concurrently, because every expected participant
-succeeds together. And the `transferring_away` refusal ARM is unreachable from
-the page: it is the same fact arriving as an answer, and the old daemon starts
-answering it one line before it pushes `transferred`
-(`daemon/internal/rollout/handover.go:129-130`), which quiesces the page — so
-reaching the arm from here would mean racing the two. The Go suite pins it.
+WHAT THE PAGE ASSERTS: it adopts its workspace in place, keeps its streams
+where they stand until the promotion, and attaches again once, at the
+successor. It never goes quiet and never draws the moved notice, and its footer
+status and root feed are drawn again with no failure filed. The host half of
+the adoption is issued by the Go side, playing the lagging client exactly as
+§C #50 does, concurrently, because every expected participant succeeds
+together.
 
 TWO DAEMON-SIDE FACTS THIS AREA SURFACED, both recorded under Findings: the
 successor RE-ARMS the adopt rendezvous from the stand-down intent manifest

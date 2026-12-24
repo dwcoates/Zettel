@@ -901,9 +901,8 @@ so it steers no later return to Emacs.
   drawn before a restart resolves before any board does. Boards themselves hold no
   durable state; the daemon's re-ask rebuilds them.
 - The bounds on the daemon's asks (`chessboardrpc.DefaultAskBound`, `BundleBound`)
-  and on the service's stop (`shutdownGrace`) are not yet measured on a live deploy:
-  each call records its `took_ms` and each stop its `drain_us`, and the bounds are
-  re-sized from those records.
+  are not yet measured on a live deploy: each call records its `took_ms`, and the
+  bounds are re-sized from those records.
 
 ## The Resource Manager is its own service (`cmd/zettel-resources`, `internal/resourcesrpc`, `internal/resourcesclient`)
 

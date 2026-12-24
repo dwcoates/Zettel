@@ -23,8 +23,8 @@ import (
 // service outlives each of those daemons.
 
 // chessboardServiceStopBound bounds the service's exit on SIGTERM: its
-// orderly drain (cmd/zettel-chessboard's shutdownGrace) and the process's
-// own exit, the bound the persistent-wifi service's stop holds on the same
+// orderly drain and its loops' end (servicemain's bounds) and the process's own
+// exit, the bound the persistent-wifi service's stop holds on the same
 // server.
 const chessboardServiceStopBound = 2 * 5 * time.Second
 
