@@ -6165,6 +6165,41 @@ describe("resetKeepalives (the manual keep-alive reset)", () => {
     expect(viaCadence.queries.at(-1)?.spec.resumeSessionAt).toBe("real-uuid");
     expect(viaReset.queries.at(-1)?.spec.resumeSessionAt).toBe("real-uuid");
   });
+
+  describe("asked for while a prompt's own rewind replaces the query", () => {
+    /** A reset asked for under turn-1's rewind, whose query then opens: the session, the start's answer, and the log's mark before the reset. */
+    async function resetUnderRewind(): Promise<{ h: Harness; response: shimv1.StartTurnResponse; before: number }> {
+      const held = heldReplacement();
+      const h = harness({ createQueryWaits: held.waits });
+      await started(h);
+      await realTurn(h, "turn-0", [assistantMessage("real-uuid")]);
+      await keepaliveTurn(h, []);
+      const starting = startDuring(h, "turn-1");
+      await settledUntil(() => h.queries.length === 2);
+      const before = logSinkMark();
+      await h.engine.resetKeepalives();
+      held.release();
+      return { h, before, response: await starting };
+    }
+
+    it("opens no second query beside the prompt's", async () => {
+      // Act
+      const { h, response } = await resetUnderRewind();
+
+      // Assert
+      expect([h.queries.length, response.result.case]).toEqual([2, "success"]);
+    });
+
+    it("records what kept it from resetting, at info", async () => {
+      // Act
+      const { before } = await resetUnderRewind();
+
+      // Assert
+      expect(
+        logRecordsSince(before).find((record) => record.message.startsWith("keep-alive reset requested while turn turn-1 is open;"))?.level,
+      ).toBe("info");
+    });
+  });
 });
 
 /**

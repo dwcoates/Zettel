@@ -5627,6 +5627,12 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * prompt here — there is none in flight for this call — so on success there
    * is nothing further to watch. A no-op (no keep-alive debt, or no bound
    * session) is safe and logged as such.
+   *
+   * ONLY ON AN IDLE MAIN AGENT ({@link mainAgentBusy}). A turn being sent may be
+   * replacing the query for the same debt, and a second replacement beside it
+   * finds no query bound, waits for no child's exit, and leaves two vendor
+   * processes writing one transcript. Whatever takes the agent next discards
+   * the same keep-alive turns before it is sent, so nothing is lost.
    */
   async function resetKeepalives(): Promise<void> {
     const owed = rewind.obligation();
@@ -5637,6 +5643,15 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     const current = identity;
     if (current === undefined) {
       LOGGER.info({}, "keep-alive reset requested: no vendor session is bound; nothing to do");
+      return;
+    }
+    const busy = mainAgentBusy();
+    if (busy !== undefined) {
+      LOGGER.info(
+        { resume_session_at: owed.resumeSessionAt, discarded_keepalive_turns: owed.discardedKeepaliveTurns },
+        "keep-alive reset requested while {busy}; nothing is reset now, and the next prompt sent discards the same turns",
+        { busy },
+      );
       return;
     }
     LOGGER.info(

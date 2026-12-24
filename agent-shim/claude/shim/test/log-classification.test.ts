@@ -115,6 +115,11 @@ const RECLASSIFIED_SITES: readonly ExpectedSite[] = [
   },
   {
     file: "engine/session.ts",
+    message: "keep-alive reset requested while {busy}; nothing is reset now, and the next prompt sent discards the same turns",
+    level: "info",
+  },
+  {
+    file: "engine/session.ts",
     message: "RESETTING all outstanding keep-alive turns back to the last real record on request",
     level: "info",
   },
