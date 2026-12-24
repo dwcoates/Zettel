@@ -290,6 +290,10 @@ func TestAHoldWhoseOpeningCouldNotBeReadIsExaminedEverySecond(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
 	h.begin(t)
+	// NO RECORD NAMES IT, so it is a backfill request that has it offered at all.
+	h.requestBackfill(t, "req", bookRotated+"\n")
+	h.report(t, h.sc.backfillDir())
+	h.settle(t)
 	if !h.sc.rotationUnread[path] || h.sc.nextLook.IsZero() {
 		t.Fatalf("unread holds = %v, next look %s, want the hold among them and a look due", h.sc.rotationUnread, h.sc.nextLook)
 	}
