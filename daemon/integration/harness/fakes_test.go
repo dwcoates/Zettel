@@ -261,6 +261,57 @@ func TestFakeAudioOutputIsADeviceTheDaemonReads(t *testing.T) {
 	}
 }
 
+// TestFakeHostToolsReadBackWhatWasWrittenWithNoHelperProgram runs the tools
+// that keep state with an empty PATH, so one that starts a helper program
+// (`dirname`, `cat`) fails here.
+func TestFakeHostToolsReadBackWhatWasWrittenWithNoHelperProgram(t *testing.T) {
+	settings := func(sleepDisabled, mode string) string {
+		return "System-wide power settings:\n SleepDisabled\t\t" + sleepDisabled +
+			"\nCurrently in use:\n standby 1\n powermode            " + mode + "\n"
+	}
+	cases := []struct {
+		name  string
+		tool  string
+		write []string
+		read  []string
+		want  string
+	}{
+		{name: "pmset before anything is written", tool: "pmset", read: []string{"-g"}, want: settings("0", FakeEnergyMode)},
+		{name: "pmset after disablesleep", tool: "pmset", write: []string{"-a", "disablesleep", "1"}, read: []string{"-g"}, want: settings("1", FakeEnergyMode)},
+		{name: "pmset after powermode", tool: "pmset", write: []string{"-a", "powermode", "1"}, read: []string{"-g"}, want: settings("0", "1")},
+		{name: "mac-brightness before anything is written", tool: "mac-brightness", want: FakeBrightness + "\n"},
+		{name: "mac-brightness after a level is set", tool: "mac-brightness", write: []string{"0.25"}, want: "0.25\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			tool := filepath.Join(t.TempDir(), tc.tool)
+			writeExecutable(t, tool, fakeHostTools[tc.tool])
+			run := func(args ...string) string {
+				t.Helper()
+				cmd := exec.Command(tool, args...)
+				cmd.Env = []string{"PATH="}
+				out, err := cmd.CombinedOutput()
+				if err != nil {
+					t.Fatalf("%s %v = %v:\n%s", tc.tool, args, err, out)
+				}
+				return string(out)
+			}
+			if tc.write != nil {
+				run(tc.write...)
+			}
+
+			// Act
+			got := run(tc.read...)
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("%s %v = %q, want %q", tc.tool, tc.read, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestFakeRequirementsScriptAnswersEachVerbADeployRuns(t *testing.T) {
 	const label = "com.example.svc"
 	cases := []struct {

@@ -486,17 +486,25 @@ const FakeHotspot = "Harness Hotspot"
 // mode starting at FakeEnergyMode), through the fake `sudo`, which runs
 // the command it is handed. No test ever touches the real machine's power or
 // network settings, and `mac-brightness` keeps the level it was set to.
+//
+// A TOOL STARTS NO PROCESS OF ITS OWN: `${0%/*}` and `read`, never `dirname`
+// and `cat`. The persistent-wifi service reads `pmset -g` at every boot and
+// every change, so a tool's helpers multiply every read (2026-12-24: a read
+// was a shell and four more processes).
 var fakeHostTools = map[string]string{
 	"sudo": `#!/bin/sh
 [ "$1" = "-n" ] && shift
 exec "$@"
 `,
 	"pmset": `#!/bin/sh
-state="$(dirname "$0")/pmset.state"
-energy="$(dirname "$0")/powermode.state"
+state="${0%/*}/pmset.state"
+energy="${0%/*}/powermode.state"
 case "$1" in
-  -g) printf 'System-wide power settings:\n SleepDisabled\t\t%s\nCurrently in use:\n standby 1\n powermode            %s\n' \
-        "$(cat "$state" 2>/dev/null || echo 0)" "$(cat "$energy" 2>/dev/null || echo ` + FakeEnergyMode + `)" ;;
+  -g) awake=0 mode=` + FakeEnergyMode + `
+      [ ! -f "$state" ] || read -r awake < "$state"
+      [ ! -f "$energy" ] || read -r mode < "$energy"
+      printf 'System-wide power settings:\n SleepDisabled\t\t%s\nCurrently in use:\n standby 1\n powermode            %s\n' \
+        "$awake" "$mode" ;;
   -a) case "$2" in
         disablesleep) printf '%s\n' "$3" > "$state" ;;
         powermode) printf '%s\n' "$3" > "$energy" ;;
@@ -554,9 +562,11 @@ printf '{"SPBluetoothDataType":[{"controller_properties":{"controller_state":"at
 	// The display's level, read with no argument and set with one; it starts
 	// at FakeBrightness.
 	"mac-brightness": `#!/bin/sh
-state="$(dirname "$0")/brightness.state"
+state="${0%/*}/brightness.state"
 if [ $# -eq 0 ]; then
-  cat "$state" 2>/dev/null || echo ` + FakeBrightness + `
+  level=` + FakeBrightness + `
+  [ ! -f "$state" ] || read -r level < "$state"
+  printf '%s\n' "$level"
 else
   printf '%s\n' "$1" > "$state"
 fi

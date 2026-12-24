@@ -826,7 +826,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	if opts.GitHub != nil {
 		watcher = WatcherServiceBinary(t)
 	}
-	d.Deploy = NewFakeDeployBuilder(t, fakeBin, DeploySources{
+	sources := DeploySources{
 		ShimMain: mainJS, WebappDist: d.WebappDir,
 		Store: opts.ServiceBinaries.Store, Sidecar: opts.ServiceBinaries.Sidecar,
 		Tests:      TestServiceBinary(t),
@@ -836,7 +836,10 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		NewsDigest: NewsDigestServiceBinary(t),
 		Resources:  ResourcesServiceBinary(t),
 		Watcher:    watcher,
-	})
+	}
+	d.Deploy = NewFakeDeployBuilder(t, fakeBin, sources)
+	launchAgents, units := filepath.Join(root, "LaunchAgents"), filepath.Join(root, "systemd-user")
+	installServices(t, root, launchAgents, units, sources)
 	fakeClaude := NewFakeClaude(t, fakeBin)
 	d.LoginSocket = ensureLoginService(t, d, fakeClaude)
 	// The scripted `git` goes first on the daemon's PATH, so every git fact the
@@ -941,8 +944,8 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		"ZETTEL_AUDIO_OUTPUT_CMD="+d.AudioOutput.Path,
 		"ZETTEL_BLUETOOTH_CMD="+d.Bluetooth.Path,
 		"ZETTEL_PERSISTENT_WIFI_TOOLS_DIR="+d.HostToolsDir,
-		"ZETTEL_LAUNCH_AGENTS_DIR="+filepath.Join(root, "LaunchAgents"),
-		"ZETTEL_SYSTEMD_USER_DIR="+filepath.Join(root, "systemd-user"),
+		"ZETTEL_LAUNCH_AGENTS_DIR="+launchAgents,
+		"ZETTEL_SYSTEMD_USER_DIR="+units,
 		// The launcher a macOS deploy installs and registers: a directory
 		// of the test's and a recorder, never ~/Applications or LaunchServices.
 		"ZETTEL_APPLICATIONS_DIR="+filepath.Join(root, "Applications"),
