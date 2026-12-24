@@ -284,20 +284,24 @@ type reachability struct {
 	down   bool
 	since  time.Time
 	failed int
+	// missing is whether the outage was recorded as gh not being on PATH.
+	missing bool
 }
 
-// fail records a call at NOW that did not reach GitHub, answering whether
-// it began an outage, when the outage began, and how many calls have failed
-// in it.
-func (r *reachability) fail(now time.Time) (began bool, since time.Time, failed int) {
+// fail records a call at NOW that did not reach GitHub, MISSING when gh is not
+// on PATH. It answers whether the call says something new, by beginning an
+// outage or by finding gh missing in one that began otherwise, when the outage
+// began, and how many calls have failed in it.
+func (r *reachability) fail(now time.Time, missing bool) (news bool, since time.Time, failed int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	began = !r.down
-	if began {
+	news = !r.down || (missing && !r.missing)
+	if !r.down {
 		r.down, r.since, r.failed = true, now, 0
 	}
+	r.missing = r.missing || missing
 	r.failed++
-	return began, r.since, r.failed
+	return news, r.since, r.failed
 }
 
 // reach records a call that GitHub answered, answering whether it ended an
@@ -306,7 +310,7 @@ func (r *reachability) reach() (ended bool, since time.Time, failed int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	ended, since, failed = r.down, r.since, r.failed
-	r.down, r.since, r.failed = false, time.Time{}, 0
+	r.down, r.since, r.failed, r.missing = false, time.Time{}, 0, false
 	return ended, since, failed
 }
 
@@ -320,14 +324,15 @@ func (r *reachability) reach() (ended bool, since time.Time, failed int) {
 // from GitHub, and said only that GitHub could not be reached.
 func (c *client) unreached(op string, f *Failure, runErr error, fields dlog.Context) {
 	now := c.cfg.Now()
-	began, since, failed := c.reach.fail(now)
+	missing := errors.Is(runErr, exec.ErrNotFound)
+	news, since, failed := c.reach.fail(now, missing)
 	fields = dlog.Merge(fields, dlog.Context{"kind": string(f.Kind), "stderr": f.Message})
-	if !began {
+	if !news {
 		c.cfg.Log.Debug(op, "GitHub still cannot be reached; the outage stands", dlog.Merge(fields, dlog.Context{
 			"failed": failed, "since": since.UTC().Format(time.RFC3339Nano)}))
 		return
 	}
-	if errors.Is(runErr, exec.ErrNotFound) {
+	if missing {
 		c.cfg.Log.Warn(op, "gh is not on this process's PATH; nothing is read from GitHub until it is", dlog.Merge(fields, dlog.Context{
 			"binary": c.cfg.Binary, "search_path": os.Getenv("PATH")}))
 		return

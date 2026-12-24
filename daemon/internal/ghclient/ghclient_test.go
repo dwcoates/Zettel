@@ -498,6 +498,25 @@ func TestAMissingGhIsToldApartFromAnOutageThatPasses(t *testing.T) {
 	}
 }
 
+func TestAGhThatGoesMissingDuringAnOutageIsRecorded(t *testing.T) {
+	// Arrange: the network is out.
+	down, _ := fakeGH(t, "", "error connecting to api.github.com\n", 1)
+	c, log := newClient(t, down)
+	_, _ = c.Get(context.Background(), "repos/o/r/pulls/1", "")
+
+	// Act: gh goes missing, for two calls.
+	t.Setenv("PATH", t.TempDir())
+	c.(*client).cfg.Binary = "gh"
+	_, _ = c.Get(context.Background(), "repos/o/r/pulls/2", "")
+	_, _ = c.Get(context.Background(), "repos/o/r/pulls/3", "")
+
+	// Assert
+	warns := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "warn", Operation: "daemon.ghclient.get"})
+	if len(warns) != 2 || warns[0].Message != "GitHub could not be reached" || warns[1].Message != "gh is not on this process's PATH; nothing is read from GitHub until it is" {
+		t.Fatalf("warns = %+v, want the outage once, then the missing gh once", warns)
+	}
+}
+
 func TestAnAnswerWithNoOutageRecordsNoEnd(t *testing.T) {
 	// Arrange
 	bin, _ := fakeGH(t, answer("200 OK", nil, "{}"), "", 0)
