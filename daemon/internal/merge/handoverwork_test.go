@@ -143,17 +143,25 @@ func TestADirectoryWhoseLockCannotBeReadIsLeft(t *testing.T) {
 }
 
 // TestAnEndedCheckLeavesNoFileOfItsWork covers the directory and its lock's
-// file both.
+// file both, and a sweep that listed the directory before the check ended: it
+// leaves no file either, and claims no removal.
 func TestAnEndedCheckLeavesNoFileOfItsWork(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 
 	// Act
 	_, err := checkOf(h)
+	sweepOneHandoverWork(h.o.log(context.Background(), theWorkspace), "lease", h.handover.asked()[0].WorkDir)
 
 	// Assert
 	if err != nil {
 		t.Fatalf("runHandoverCheck: %v", err)
+	}
+	if got := len(h.recordsFor("info", opHandoverCheck, "removed the work directory of a dead handover check")); got != 0 {
+		t.Errorf("%d records of a removal, want none", got)
+	}
+	if errs := recordsAtLevel(h, "error"); len(errs) != 0 {
+		t.Errorf("errors = %+v, want none", errs)
 	}
 	entries, err := os.ReadDir(LogsDir(h.stateDir))
 	if err != nil {

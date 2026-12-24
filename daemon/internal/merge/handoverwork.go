@@ -25,9 +25,15 @@ import (
 // workspace that moves to a successor has its remediation taken up there while
 // the outgoing daemon may still be in its check.
 
-// The endings of a work directory's name and of its lock's.
+// A lock's empty file outlives a daemon killed between taking the lock and
+// making the directory. No sweep takes a lock file alone: it may be one a check
+// has made and not locked yet.
+
+// The endings of a work directory's name and of its lock's. The directory's was
+// .d in builds that took no lock (before 2026-12-24), so no sweep here takes
+// one from such a build's check.
 const (
-	handoverWorkExt = ".d"
+	handoverWorkExt = ".work"
 	handoverLockExt = ".lock"
 )
 
@@ -66,9 +72,16 @@ func newHandoverWork(stateDir, key string) (*handoverWork, error) {
 	return work, nil
 }
 
-// remove removes the directory and its lock's file, then lets the lock go.
+// remove removes the lock's file and the directory, then lets the lock go. Its
+// check ended, so a sweep that locks a new file meanwhile removes the same
+// directory, and the file may be gone already. THE FILE GOES FIRST: a daemon
+// killed between the two leaves the directory, which a sweep finds.
 func (w *handoverWork) remove() error {
-	return errors.Join(os.RemoveAll(w.dir), os.Remove(w.lock.Path()), w.lock.Release())
+	unlock := os.Remove(w.lock.Path())
+	if errors.Is(unlock, os.ErrNotExist) {
+		unlock = nil
+	}
+	return errors.Join(unlock, os.RemoveAll(w.dir), w.lock.Release())
 }
 
 // sweepHandoverWork removes, recording through LOG, every work directory a
@@ -83,20 +96,33 @@ func (o *orchestrator) sweepHandoverWork(log dlog.Logger, key string) {
 		return
 	}
 	for _, dir := range left {
-		fields := dlog.Context{"key": key, "work_dir": dir}
-		lock, held, err := recordlock.Hold(handoverWorkLock(dir))
-		if err != nil {
-			log.Error(opHandoverCheck, "could not tell whether a handover check still uses its work directory", withField(fields, "error", err.Error()))
-			continue
-		}
-		if !held {
-			log.Info(opHandoverCheck, "left the work directory of a handover check that goes on in another daemon", fields)
-			continue
-		}
-		if err := (&handoverWork{dir: dir, lock: lock}).remove(); err != nil {
-			log.Error(opHandoverCheck, "could not remove the work directory of a dead handover check", withField(fields, "error", err.Error()))
-			continue
-		}
-		log.Info(opHandoverCheck, "removed the work directory of a dead handover check", fields)
+		sweepOneHandoverWork(log, key, dir)
 	}
+}
+
+// sweepOneHandoverWork is sweepHandoverWork for the one directory DIR, listed
+// a moment ago.
+func sweepOneHandoverWork(log dlog.Logger, key, dir string) {
+	fields := dlog.Context{"key": key, "work_dir": dir}
+	lock, held, err := recordlock.Hold(handoverWorkLock(dir))
+	if err != nil {
+		log.Error(opHandoverCheck, "could not tell whether a handover check still uses its work directory", withField(fields, "error", err.Error()))
+		return
+	}
+	if !held {
+		log.Info(opHandoverCheck, "left the work directory of a handover check that goes on in another daemon", fields)
+		return
+	}
+	// ITS CHECK MAY HAVE ENDED SINCE IT WAS LISTED and removed it itself: only
+	// the lock file made just now is left to remove.
+	_, gone := os.Lstat(dir)
+	if err := (&handoverWork{dir: dir, lock: lock}).remove(); err != nil {
+		log.Error(opHandoverCheck, "could not remove the work directory of a dead handover check", withField(fields, "error", err.Error()))
+		return
+	}
+	if errors.Is(gone, os.ErrNotExist) {
+		log.Debug(opHandoverCheck, "a handover check removed its work directory before the sweep reached it", fields)
+		return
+	}
+	log.Info(opHandoverCheck, "removed the work directory of a dead handover check", fields)
 }
