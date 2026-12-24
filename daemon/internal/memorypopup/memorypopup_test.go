@@ -239,7 +239,8 @@ func TestTheOverviewSumsEveryLine(t *testing.T) {
 		group(restarttiming.ProcessShim, "b"):            150,
 		group(restarttiming.ProcessDaemon, ""):           300,
 		group(restarttiming.ProcessDaemonTools, ""):      10,
-		group(restarttiming.ProcessEmacs, ""):            400,
+		group(restarttiming.ProcessEmacs, ""):            390,
+		group("emacs_tools", ""):                         10,
 	}))
 
 	// Act

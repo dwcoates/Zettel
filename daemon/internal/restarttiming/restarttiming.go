@@ -23,6 +23,7 @@ package restarttiming
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"zettel/daemon/internal/ids"
@@ -474,34 +475,68 @@ func (b BootTimer) Reached(phase BootPhase) {
 
 // The process groups Zettel's processes are measured in, the `process`
 // label of every process series (procmetrics) and what a resource window
-// watches.
+// watches. Each names a process of Zettel's ALONE: what it runs is its tools'
+// group, ToolsOf.
 const (
+	// ProcessDaemon is the daemon that serves now.
 	ProcessDaemon      = "daemon"
 	ProcessDaemonTools = "daemon_tools"
-	ProcessStore       = "store"
-	ProcessSidecar     = "sidecar"
-	// ProcessPersistentWifi is the persistent-wifi service and every tool it
-	// runs (pmset, the Wi-Fi helper, the application freeze).
+	// ProcessDaemonOutgoing is a daemon a successor took over from, until it
+	// exits. Its tools are ProcessDaemonTools.
+	ProcessDaemonOutgoing = "daemon_outgoing"
+	ProcessStore          = "store"
+	ProcessSidecar        = "sidecar"
+	// ProcessPersistentWifi is the persistent-wifi service. Its tools are
+	// pmset, the Wi-Fi helper and the application freeze.
 	ProcessPersistentWifi = "persistent_wifi"
-	// ProcessWatcher is the Watcher service and every tool it runs (gns).
+	// ProcessWatcher is the Watcher service. Its tools are gns.
 	ProcessWatcher = "watcher"
-	// ProcessChessboard is the chess board service and every command it runs
-	// (npm, go, gns, cee-webapp's launcher).
+	// ProcessChessboard is the chess board service. Its tools are npm, go,
+	// gns and cee-webapp's launcher.
 	ProcessChessboard = "chessboard"
-	// ProcessNewsDigest is the news digest service and the vendor CLI runs it
-	// starts for the digest's model calls.
+	// ProcessNewsDigest is the news digest service. Its tools are the vendor
+	// CLI runs of the digest's model calls.
 	ProcessNewsDigest = "news_digest"
-	// ProcessResources is the Resource Manager service and every tool it
-	// runs (the worktree reaper's git).
+	// ProcessResources is the Resource Manager service. Its tools are the
+	// worktree reaper's git.
 	ProcessResources = "resources"
-	ProcessShim      = "shim"
-	ProcessShimTools = "shim_tools"
-	ProcessEmacs     = "emacs"
+	// ProcessLogin is the Login service. Its tools are the login terminals.
+	ProcessLogin = "login"
+	// ProcessTests is the test service. Its tools are the merge gates' runs.
+	ProcessTests = "tests"
+	// ProcessLearn is the knowledge graph service.
+	ProcessLearn = "learn"
+	// ProcessLauncher is Zettel.app, the macOS launcher.
+	ProcessLauncher = "launcher"
+	// ProcessMetricsStore is VictoriaMetrics.
+	ProcessMetricsStore = "metrics_store"
+	// ProcessSocketHolders is every service's socket holder together.
+	ProcessSocketHolders = "socket_holders"
+	ProcessShim          = "shim"
+	ProcessShimTools     = "shim_tools"
+	ProcessEmacs         = "emacs"
 	// The WebKit processes Emacs is responsible for, by role.
 	ProcessWebKitWebContent = "webkit_webcontent"
 	ProcessWebKitNetworking = "webkit_networking"
 	ProcessWebKitGPU        = "webkit_gpu"
 )
+
+// toolsSuffix ends the name of every tools group.
+const toolsSuffix = "_tools"
+
+// ToolsOf answers the group of the processes that process's group runs: every
+// descendant of it that is in no group of its own, alive or already reaped. A
+// tool's tools are the same group's.
+func ToolsOf(process string) string {
+	switch {
+	case process == ProcessDaemonOutgoing:
+		return ProcessDaemonTools
+	case strings.HasSuffix(process, toolsSuffix):
+		return process
+	default:
+		return process + toolsSuffix
+	}
+}
 
 // Watched is one process group a resource window watches: its `process`
 // (procmetrics' group names: daemon, store, sidecar, shim, emacs,

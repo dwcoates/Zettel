@@ -74,19 +74,20 @@ func New(deps Deps) (*Popups, error) {
 // the service; each logged its own cause.
 var ErrMeasurementFailed = errors.New("memorypopup: the latest process sample measured nothing")
 
-// labelled is one listed process: its line's label and the groups it sums.
+// labelled is one listed process: its line's label and its group, whose tools
+// are summed with it.
 type labelled struct {
-	label  string
-	groups []string
+	label   string
+	process string
 }
 
 // listed is the overview's process lines, in drawn order. A process's tools
 // (its child processes) count as the process.
 var listed = []labelled{
-	{"daemon", []string{restarttiming.ProcessDaemon, restarttiming.ProcessDaemonTools}},
-	{"Emacs", []string{restarttiming.ProcessEmacs}},
-	{"store", []string{restarttiming.ProcessStore}},
-	{"sidecar", []string{restarttiming.ProcessSidecar}},
+	{"daemon", restarttiming.ProcessDaemon},
+	{"Emacs", restarttiming.ProcessEmacs},
+	{"store", restarttiming.ProcessStore},
+	{"sidecar", restarttiming.ProcessSidecar},
 }
 
 // isShim reports whether a group is a workspace's shim or its vendor child.
@@ -133,7 +134,7 @@ func (p *Popups) Overview(open []ids.WorkspaceID) (*frontendv1.SidebarMemoryOver
 		line := &frontendv1.SidebarMemoryProcess{Label: l.label}
 		var sum uint64
 		measured := false
-		for _, process := range l.groups {
+		for _, process := range []string{l.process, restarttiming.ToolsOf(l.process)} {
 			if bytes, ok := sumOf(snap, process); ok {
 				sum += bytes
 				measured = true

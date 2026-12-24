@@ -27,9 +27,9 @@ const (
 // WindowSampleEvery is how often the watched processes are read while any
 // window is open. One read is one proc_pid_rusage per watched process
 // (measured 2026-11-20: 1.4µs of CPU each), and every
-// windowClassifyEvery-th read also lists and classifies the host's processes
-// (1.45ms of CPU over 739 processes), so the reads cost about 0.08% of a core
-// while a window is open and nothing while none is.
+// windowClassifyEvery-th read is also a whole sample of the host's processes
+// (measured 2026-12-23: about 15ms of CPU over 1,850 processes), so the reads
+// cost under 1% of a core while a window is open and nothing while none is.
 const WindowSampleEvery = 500 * time.Millisecond
 
 // windowClassifyEvery is how many window reads share one classification of
@@ -211,7 +211,7 @@ func (ws *Windows) Sample(ctx context.Context) bool {
 	var usageErr error
 	ws.mu.Lock()
 	for pid, s := range seen {
-		if !watchedByAny(windows, s.group) {
+		if s.unmeasured || s.exited || !watchedByAny(windows, s.group) {
 			continue
 		}
 		u, err := ws.c.deps.Reader.Usage(pid)

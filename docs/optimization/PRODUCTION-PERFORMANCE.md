@@ -15,20 +15,25 @@ to seven times. `perf-shim` found it.
 
 ## What was found first
 
-- **The CPU attributed to the daemon is mostly not the daemon.** The `daemon`
-  process group counts the CPU of children that exit between two samples. One
+- **The CPU attributed to the daemon was mostly not the daemon.** The `daemon`
+  process group counted the CPU of children that exit between two samples. One
   daemon's group stood at 175 s while its own process had used 29 s. In a 45 s
   window the daemon itself used 3.5 s, about 0.08 cores.
 - **The tools the daemon starts are mostly tests.** In that window, test
   binaries, `testrun`, `go` builds and the linker used nearly all of it, and git
   about 1 s. Both groups sit near zero in hours without tests. The daemon's group
   of 0.66 cores and its tools' 0.86 are therefore mainly the test areas' work.
-  This is one 45 s sample plus hourly history: the split has to be measured, which
-  is the first change below.
+  This is one 45 s sample plus hourly history.
+- **Fixed 2026-12-23 (`perf-cpu-attribution`):** every group is now its process
+  alone, and what a process runs is in its `_tools` group, the daemon's split by
+  the `tool` label into tests, builds, git, other and unsampled. The old figures
+  also counted part of a tree twice when it ended between two samples. History
+  before the fix stays inflated: `skills/zettel-metrics/CATALOG.md`, "Process
+  groups", says what may be compared.
 - **More than half of the store's database is a write ledger**, 2.2 of 3.8 GB.
 - **88% of the daemon's state database is free pages**, 2,957 of 3,355 MB.
-- **The metrics store is outside every process group** and holds 2.1 GB, of which
-  1.5 GB can be reclaimed.
+- **The metrics store was outside every process group** (now `metrics_store`) and
+  holds 2.1 GB, of which 1.5 GB can be reclaimed.
 - **Already fixed, not to be repeated:** a page reopened its stream over 100 times
   a second during a handover, which made 1.3 million `ClientLog` calls in one hour
   (`handover-page-reopen-loop`, landed 2026-12-23).
@@ -67,7 +72,7 @@ meet in a file, the owner of the system reviews.
   `perf-shim`, `perf-daemon-state`, `perf-store`.
 - **Second wave**: `perf-webapp-memory`, `perf-daemon-views`, `perf-sidecar`,
   `perf-merge-and-tools`. The first two share files with the first wave, and the
-  last needs the corrected CPU attribution before it can rank anything.
+  last ranks from the corrected CPU attribution, once it holds a day of data.
 
 Files each team owns. Anyone else asks its lead first.
 

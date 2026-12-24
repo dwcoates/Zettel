@@ -26,6 +26,8 @@ type fakeReader struct {
 	usageErr map[int]error
 	// identityErr fails a pid's identity read.
 	identityErr map[int]error
+	// order is every pid whose usage was read, in turn.
+	order []int
 	// onUsage runs as a pid's usage is read, before it answers: a process
 	// exiting, or its pid being reused, between the listing and the read.
 	onUsage map[int]func(f *fakeReader)
@@ -81,6 +83,7 @@ func (f *fakeReader) Args(pid int) ([]string, error) {
 func (f *fakeReader) Usage(pid int) (Usage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.order = append(f.order, pid)
 	if hook := f.onUsage[pid]; hook != nil {
 		hook(f)
 	}
@@ -118,6 +121,17 @@ func (f *fakeReader) removeProcess(pid int) {
 	defer f.mu.Unlock()
 	delete(f.ids, pid)
 	delete(f.usage, pid)
+}
+
+// exitProcess leaves pid exited and unreaped, its usage final.
+func (f *fakeReader) exitProcess(pid int, final Usage) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	id := f.ids[pid]
+	id.Exited = true
+	f.ids[pid] = id
+	f.usage[pid] = final
+	delete(f.argv, pid)
 }
 
 // newWorld is a daemon with one shim (pid 30) running one tool (pid 40).
@@ -302,7 +316,7 @@ func TestAProcessNewToItsGroupAddsAllItUsed(t *testing.T) {
 	mustValue(t, get, 2, "zettel_process_count", shimTools()...)
 }
 
-func TestAProcessTheLastSampleListedTakesItsBaselineWhenItJoinsAGroup(t *testing.T) {
+func TestAProcessThatPredatesTheCollectorTakesItsBaselineWhenItJoinsAGroup(t *testing.T) {
 	webContent := Identity{PID: 20, PPID: 1, Name: "com.apple.WebKit.WebContent", Responsible: testEmacs, StartUnixMicros: 5}
 	tests := []struct {
 		name string
@@ -448,22 +462,27 @@ func TestASampledChildIsNotCountedAgainWhenItsParentReapsIt(t *testing.T) {
 	mustValue(t, get, 5, "zettel_process_cpu_seconds_total", shimTools()...)
 }
 
-func TestWhatAnExitedChildWasCountedWaitsForItsReap(t *testing.T) {
-	// Arrange: the child (41) leaves the listing a scrape before its parent's
-	// child time shows the reap.
+func TestAnExitedChildIsMeasuredItselfUntilItsReap(t *testing.T) {
+	// Arrange: the child (41) is sampled at 4s, exits at 6s, and is reaped
+	// only after the next scrape.
 	h := newHarness(t, newWorld())
 	h.scrape(t)
-	h.reader.addProcess(Identity{PID: 41, PPID: 40, Name: "bash", StartUnixMicros: 9}, Usage{CPUSeconds: 4})
+	h.reader.addProcess(Identity{PID: 41, PPID: 40, Name: "bash", StartUnixMicros: 9}, Usage{CPUSeconds: 4, ResidentBytes: 30})
 	h.scrape(t)
+	h.reader.exitProcess(41, Usage{CPUSeconds: 6, ResidentBytes: 30})
+	exited := h.scrape(t)
 	h.reader.removeProcess(41)
-	h.scrape(t)
 	h.reader.setUsage(40, Usage{CPUSeconds: 7, ChildCPUSeconds: 6})
 
 	// Act
-	get := h.scrape(t)
+	reaped := h.scrape(t)
 
-	// Assert: 4s at 41's sample, then the 2s it ran after it.
-	mustValue(t, get, 6, "zettel_process_cpu_seconds_total", shimTools()...)
+	// Assert: its last 2s count at once, the reap adds nothing, and an
+	// exited process is in no gauge.
+	mustValue(t, exited, 6, cpuSeries, shimTools()...)
+	mustValue(t, exited, 1, "zettel_process_count", shimTools()...)
+	mustValue(t, exited, 70, "zettel_process_resident_bytes", shimTools()...)
+	mustValue(t, reaped, 6, cpuSeries, shimTools()...)
 }
 
 func TestAChildWhoseParentLeftOwesNothingToItsPidsNextHolder(t *testing.T) {
@@ -997,7 +1016,7 @@ func TestAZettelGroupWithNoProcessLeftStillReadsZero(t *testing.T) {
 	mustValue(t, get, 0, "zettel_process_count", shimTools()...)
 }
 
-func TestTheServiceAndItsToolsAreTheResourcesGroup(t *testing.T) {
+func TestTheServiceAndItsToolsAreMeasuredApart(t *testing.T) {
 	// Arrange
 	reader := newWorld()
 	reader.ids[testService] = Identity{PID: testService, PPID: 1, Name: "zettel-resources", StartUnixMicros: 9}
@@ -1010,8 +1029,8 @@ func TestTheServiceAndItsToolsAreTheResourcesGroup(t *testing.T) {
 	get := h.scrape(t)
 
 	// Assert
-	mustValue(t, get, 100, "zettel_process_resident_bytes", "process", ProcessResources)
-	mustValue(t, get, 2, "zettel_process_count", "process", ProcessResources)
+	mustValue(t, get, 70, "zettel_process_resident_bytes", "process", ProcessResources)
+	mustValue(t, get, 30, "zettel_process_resident_bytes", "process", "resources_tools", "tool", "git")
 }
 
 func TestADaemonThatIsDownIsNoGroup(t *testing.T) {
@@ -1028,4 +1047,506 @@ func TestADaemonThatIsDownIsNoGroup(t *testing.T) {
 		t.Fatalf("the daemon group counts %v processes with no daemon stated", got)
 	}
 	mustValue(t, get, 1, "zettel_process_count", shim()...)
+}
+
+const cpuSeries = "zettel_process_cpu_seconds_total"
+
+func daemonOnly() []string { return []string{"process", ProcessDaemon} }
+func daemonTools(tool Tool) []string {
+	return []string{"process", ProcessDaemonTools, "tool", string(tool)}
+}
+
+// total sums a series over every label set matching pairs.
+func (h *harness) total(t *testing.T, name string, pairs ...string) float64 {
+	t.Helper()
+	families, err := h.reg.Gather()
+	if err != nil {
+		t.Fatalf("Gather: %v", err)
+	}
+	sum := 0.0
+	for _, f := range families {
+		if f.GetName() != name {
+			continue
+		}
+		for _, m := range f.GetMetric() {
+			if matches(m, pairs) {
+				sum += m.GetCounter().GetValue()
+			}
+		}
+	}
+	return sum
+}
+
+// startTestRun adds a test run (pid 60) under the daemon and scrapes it at 4s
+// of its own.
+func startTestRun(t *testing.T, h *harness) {
+	t.Helper()
+	h.reader.argv[60] = []string{"bash", "/w/bin/test-all.sh"}
+	h.reader.addProcess(Identity{PID: 60, PPID: testSelf, Name: "bash", StartUnixMicros: 60}, Usage{CPUSeconds: 4})
+	h.scrape(t)
+}
+
+func TestTheDaemonsReapedChildrenAreItsToolsNeverItself(t *testing.T) {
+	// Arrange: a child no scrape saw ran for 3s, and the daemon for 1s.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 11, ChildCPUSeconds: 3})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 1, cpuSeries, daemonOnly()...)
+	mustValue(t, get, 3, cpuSeries, daemonTools(ToolUnsampled)...)
+}
+
+func TestAShimsReapedChildrenAreItsWorkspacesTools(t *testing.T) {
+	// Arrange
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.reader.setUsage(30, Usage{CPUSeconds: 6, ChildCPUSeconds: 2})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 1, cpuSeries, shim()...)
+	mustValue(t, get, 2, cpuSeries, append(shimTools(), "tool", "")...)
+}
+
+func TestANewServiceCountsWhatItAlreadyReapedAsItsTools(t *testing.T) {
+	// Arrange
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.reader.addProcess(Identity{PID: 16, PPID: 1, Name: "zettel-watcher", StartUnixMicros: 16}, Usage{CPUSeconds: 1, ChildCPUSeconds: 2})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 1, cpuSeries, "process", ProcessWatcher)
+	mustValue(t, get, 2, cpuSeries, "process", "watcher_tools", "tool", "unsampled")
+}
+
+func TestASampledTestRunsLastStretchIsTheTestRuns(t *testing.T) {
+	// Arrange: the run is sampled at 4s, ends at 9s and is reaped.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	startTestRun(t, h)
+	h.reader.removeProcess(60)
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 9})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 9, cpuSeries, daemonTools(ToolTests)...)
+	mustValue(t, get, 0, cpuSeries, daemonOnly()...)
+	if got, ok := get(cpuSeries, daemonTools(ToolUnsampled)...); ok {
+		t.Fatalf("%v s of the test run were counted as unsampled", got)
+	}
+}
+
+func TestATestRunsUnsampledGrandchildIsTheTestRuns(t *testing.T) {
+	// Arrange: the run reaps a child of its own no scrape saw.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	startTestRun(t, h)
+	h.reader.setUsage(60, Usage{CPUSeconds: 4, ChildCPUSeconds: 6})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 10, cpuSeries, daemonTools(ToolTests)...)
+}
+
+func TestATreeThatEndsBetweenTwoScrapesIsCountedOnce(t *testing.T) {
+	// Arrange: the run (4s) and its git (7s) are both sampled, then the run
+	// reaps git at 8s, ends at 5s of its own, and the daemon reaps it.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.reader.addProcess(Identity{PID: 61, PPID: 60, Name: "git", StartUnixMicros: 61}, Usage{CPUSeconds: 7})
+	startTestRun(t, h)
+	h.reader.removeProcess(60)
+	h.reader.removeProcess(61)
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 13})
+
+	// Act
+	h.scrape(t)
+
+	// Assert: 13s in all, every one of them the test run's.
+	if got := h.total(t, cpuSeries, daemonTools(ToolTests)...); got != 13 {
+		t.Fatalf("the test run used %v s, want 13", got)
+	}
+	if got := h.total(t, cpuSeries, "process", ProcessDaemonTools); got != 13 {
+		t.Fatalf("the daemon's tools used %v s, want 13", got)
+	}
+}
+
+func TestWhatAnEndedParentWasStillOwedPassesToItsOwnParent(t *testing.T) {
+	// Arrange: git (7s) is reaped while the run cannot be read, and the run
+	// ends before it can be, so only the daemon's time shows both.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.reader.addProcess(Identity{PID: 61, PPID: 60, Name: "git", StartUnixMicros: 61}, Usage{CPUSeconds: 7})
+	startTestRun(t, h)
+	h.reader.removeProcess(61)
+	h.reader.usageErr[60] = errors.New("proc_pid_rusage: operation not permitted")
+	h.scrape(t)
+	delete(h.reader.usageErr, 60)
+	h.reader.removeProcess(60)
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 11})
+
+	// Act
+	h.scrape(t)
+
+	// Assert
+	if got := h.total(t, cpuSeries, "process", ProcessDaemonTools); got != 11 {
+		t.Fatalf("the daemon's tools used %v s, want 11", got)
+	}
+}
+
+func TestAnOrphanOwesNothingToTheParentThatNeverReapsIt(t *testing.T) {
+	// Arrange: the run ends and is reaped while its child lives on under
+	// launchd, and exits later.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.reader.addProcess(Identity{PID: 61, PPID: 60, Name: "sleep", StartUnixMicros: 61}, Usage{CPUSeconds: 50})
+	startTestRun(t, h)
+	h.reader.removeProcess(60)
+	h.reader.addProcess(Identity{PID: 61, PPID: 1, Name: "sleep", StartUnixMicros: 61}, Usage{CPUSeconds: 50})
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 4})
+	h.scrape(t)
+	h.reader.removeProcess(61)
+	h.scrape(t)
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 7})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert: the 3s the daemon reaped since are not swallowed by the 50.
+	mustValue(t, get, 54, cpuSeries, daemonTools(ToolTests)...)
+	mustValue(t, get, 3, cpuSeries, daemonTools(ToolUnsampled)...)
+}
+
+func TestAProcessWhoseUsageReadFailedOnceIsStillOwedWhenItEnds(t *testing.T) {
+	// Arrange: the run is counted at 4s, cannot be read once, then ends.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	startTestRun(t, h)
+	h.reader.usageErr[60] = errors.New("proc_pid_rusage: operation not permitted")
+	h.scrape(t)
+	delete(h.reader.usageErr, 60)
+	h.reader.removeProcess(60)
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 5})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 5, cpuSeries, daemonTools(ToolTests)...)
+}
+
+func TestAReusedPidOwesItsPredecessorToTheParentAndCountsAfresh(t *testing.T) {
+	// Arrange: the run (4s) ends, is reaped, and git takes its pid.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	startTestRun(t, h)
+	h.reader.addProcess(Identity{PID: 60, PPID: testSelf, Name: "git", StartUnixMicros: 99}, Usage{CPUSeconds: 2})
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 4})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 4, cpuSeries, daemonTools(ToolTests)...)
+	mustValue(t, get, 2, cpuSeries, daemonTools(ToolGit)...)
+}
+
+func TestAChildReapedDuringTheSampleIsCountedOnce(t *testing.T) {
+	// Arrange: the daemon reaps the run just after its own usage is read.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	startTestRun(t, h)
+	h.reader.onUsage = map[int]func(f *fakeReader){60: func(f *fakeReader) {
+		delete(f.ids, 60)
+		delete(f.usage, 60)
+		f.usage[testSelf] = Usage{CPUSeconds: 10, ChildCPUSeconds: 4}
+	}}
+	h.scrape(t)
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 4, cpuSeries, daemonTools(ToolTests)...)
+	if got, ok := get(cpuSeries, daemonTools(ToolUnsampled)...); ok {
+		t.Fatalf("%v s of the test run were counted again as unsampled", got)
+	}
+}
+
+func TestAParentIsReadBeforeItsChildren(t *testing.T) {
+	// Arrange
+	reader := newWorld()
+	h := newHarness(t, reader)
+
+	// Act
+	h.scrape(t)
+
+	// Assert
+	at := map[int]int{}
+	for i, pid := range reader.order {
+		at[pid] = i
+	}
+	if !(at[testSelf] < at[30] && at[30] < at[40]) {
+		t.Fatalf("usages were read in the order %v, want the daemon, its shim, then the shim's tool", reader.order)
+	}
+}
+
+func TestADaemonItsSuccessorReplacedIsMeasuredUntilItExits(t *testing.T) {
+	// Arrange: pid 600 takes over while the old daemon drains.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.reader.addProcess(Identity{PID: 600, PPID: 1, Name: "zettel", StartUnixMicros: 600}, Usage{CPUSeconds: 1})
+	h.host.processes.Daemon = 600
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 12})
+	h.scrape(t)
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 15})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 1, cpuSeries, daemonOnly()...)
+	mustValue(t, get, 5, cpuSeries, "process", ProcessDaemonOutgoing)
+	mustValue(t, get, 1, "zettel_process_count", daemonOnly()...)
+}
+
+func TestAPidTheOldDaemonLeftIsNoOutgoingDaemon(t *testing.T) {
+	// Arrange: the old daemon exits and another program takes its pid.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.reader.addProcess(Identity{PID: 600, PPID: 1, Name: "zettel", StartUnixMicros: 600}, Usage{CPUSeconds: 1})
+	h.reader.addProcess(Identity{PID: testSelf, PPID: 1, Name: "vim", StartUnixMicros: 700}, Usage{CPUSeconds: 1})
+	h.host.processes.Daemon = 600
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	if got, ok := get("zettel_process_count", "process", ProcessDaemonOutgoing); ok {
+		t.Fatalf("the reused pid is counted as %v outgoing daemons", got)
+	}
+}
+
+func TestTheSnapshotSumsAToolsGroupOverItsTools(t *testing.T) {
+	// Arrange
+	reader := newWorld()
+	reader.addProcess(Identity{PID: 70, PPID: testSelf, Name: "git", StartUnixMicros: 70}, Usage{FootprintBytes: 5})
+	reader.addProcess(Identity{PID: 71, PPID: testSelf, Name: "go", StartUnixMicros: 71}, Usage{FootprintBytes: 7})
+	h := newHarness(t, reader)
+
+	// Act
+	h.scrape(t)
+	snap, _ := h.collector.Latest()
+
+	// Assert
+	if got := snap.Footprints[Group{Process: ProcessDaemonTools}]; got != 12 {
+		t.Fatalf("the daemon's tools hold %d, want 12 in one group: %+v", got, snap.Footprints)
+	}
+}
+
+func TestATreeAwaitingItsReapIsNotPaidByOtherChildren(t *testing.T) {
+	// Arrange: a killed test run (4s) and its git (7s) are gone from the
+	// table but for the run, which the daemon has yet to reap, while the
+	// daemon reaps 20s of children no scrape saw.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.reader.addProcess(Identity{PID: 61, PPID: 60, Name: "git", StartUnixMicros: 61}, Usage{CPUSeconds: 7})
+	startTestRun(t, h)
+	h.reader.removeProcess(61)
+	h.reader.exitProcess(60, Usage{CPUSeconds: 4, ChildCPUSeconds: 7})
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 20})
+	h.scrape(t)
+	h.reader.removeProcess(60)
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 31})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 11, cpuSeries, daemonTools(ToolTests)...)
+	mustValue(t, get, 20, cpuSeries, daemonTools(ToolUnsampled)...)
+}
+
+func TestAnExitedTestRunKeepsItsKind(t *testing.T) {
+	// Arrange: its argv, which alone names it, is gone once it exits.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	startTestRun(t, h)
+	h.reader.exitProcess(60, Usage{CPUSeconds: 9})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 9, cpuSeries, daemonTools(ToolTests)...)
+	mustValue(t, get, 0, "zettel_process_count", daemonTools(ToolTests)...)
+}
+
+func TestAWrappersTestRunTakesItsOwnLastStretch(t *testing.T) {
+	// Arrange: a script (70) that used next to nothing runs a test run (71),
+	// and both end between two scrapes.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.reader.addProcess(Identity{PID: 70, PPID: testSelf, Name: "gh", StartUnixMicros: 70}, Usage{})
+	h.reader.addProcess(Identity{PID: 71, PPID: 70, Name: "testrun", StartUnixMicros: 71}, Usage{CPUSeconds: 4})
+	h.scrape(t)
+	h.reader.removeProcess(70)
+	h.reader.removeProcess(71)
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 9})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 9, cpuSeries, daemonTools(ToolTests)...)
+	mustValue(t, get, 0, cpuSeries, daemonTools(ToolOther)...)
+}
+
+func TestAShimTheDaemonReapsNeverGainsItsChildrensTime(t *testing.T) {
+	// Arrange: a shim is counted at 6s, then ends having reaped 35s of tools.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.reader.argv[31] = []string{"node", "main.js", "--listen", "/state/sock/ws2.sock"}
+	h.reader.addProcess(Identity{PID: 31, PPID: testSelf, Name: "node", StartUnixMicros: 31}, Usage{CPUSeconds: 6})
+	h.scrape(t)
+	h.reader.removeProcess(31)
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 10, ChildCPUSeconds: 41})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 6, cpuSeries, "process", ProcessShim, "workspace", "ws2")
+	mustValue(t, get, 35, cpuSeries, "process", ProcessShimTools, "workspace", "ws2")
+}
+
+func TestGrowthAcrossAGapIsCounted(t *testing.T) {
+	tests := []struct {
+		name string
+		// gap makes one scrape unable to measure the daemon, and end undoes
+		// it.
+		gap, end func(h *harness)
+	}{
+		{
+			name: "its usage read failed",
+			gap: func(h *harness) {
+				h.reader.usageErr[testSelf] = errors.New("proc_pid_rusage: operation not permitted")
+			},
+			end: func(h *harness) { delete(h.reader.usageErr, testSelf) },
+		},
+		{
+			name: "the daemon did not answer",
+			gap:  func(h *harness) { h.host.processes.Daemon = 0 },
+			end:  func(h *harness) { h.host.processes.Daemon = testSelf },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: over the gap the daemon uses 2s and reaps the test
+			// run (4s counted, 5s in all).
+			h := newHarness(t, newWorld())
+			h.scrape(t)
+			startTestRun(t, h)
+			tt.gap(h)
+			h.reader.removeProcess(60)
+			h.reader.setUsage(testSelf, Usage{CPUSeconds: 12, ChildCPUSeconds: 5})
+			h.scrape(t)
+			tt.end(h)
+
+			// Act
+			get := h.scrape(t)
+
+			// Assert
+			mustValue(t, get, 2, cpuSeries, daemonOnly()...)
+			mustValue(t, get, 5, cpuSeries, daemonTools(ToolTests)...)
+		})
+	}
+}
+
+func TestAProcessStartedSinceTheFirstSampleCountsItsWholeLifetime(t *testing.T) {
+	// Arrange: a successor daemon is listed one scrape before it answers.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.host.processes.Daemon = 0
+	h.reader.addProcess(Identity{PID: 600, PPID: 1, Name: "zettel", StartUnixMicros: 600}, Usage{CPUSeconds: 3})
+	h.scrape(t)
+	h.host.processes.Daemon = 600
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 3, cpuSeries, daemonOnly()...)
+}
+
+func TestAPidOfAProcessThatPredatedTheCollectorCountsAfresh(t *testing.T) {
+	// Arrange: an unmeasured process of the first sample leaves, and a new
+	// service takes its pid.
+	h := newHarness(t, newWorld())
+	h.reader.addProcess(Identity{PID: 16, PPID: 1, Name: "vim", StartUnixMicros: 5}, Usage{CPUSeconds: 100})
+	h.scrape(t)
+	h.reader.addProcess(Identity{PID: 16, PPID: 1, Name: "zettel-watcher", StartUnixMicros: 16}, Usage{CPUSeconds: 2})
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 2, cpuSeries, "process", ProcessWatcher)
+}
+
+func TestAReplacedDaemonStaysOutgoingWhileNoDaemonAnswers(t *testing.T) {
+	// Arrange: pid 600 took over, then stops answering for one scrape in
+	// which both daemons use 1s.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.reader.addProcess(Identity{PID: 600, PPID: 1, Name: "zettel", StartUnixMicros: 600}, Usage{CPUSeconds: 1})
+	h.host.processes.Daemon = 600
+	h.scrape(t)
+	h.host.processes.Daemon = 0
+	h.reader.setUsage(testSelf, Usage{CPUSeconds: 11})
+	h.reader.setUsage(600, Usage{CPUSeconds: 2})
+	h.scrape(t)
+	h.host.processes.Daemon = 600
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 2, cpuSeries, daemonOnly()...)
+	mustValue(t, get, 1, cpuSeries, "process", ProcessDaemonOutgoing)
+}
+
+func TestParentsThatNameEachOtherOweNobody(t *testing.T) {
+	// Arrange: two shims, each listed as the other's parent, end together.
+	h := newHarness(t, newWorld())
+	h.scrape(t)
+	h.reader.argv[70] = []string{"node", "main.js", "--listen", "/state/sock/ws7.sock"}
+	h.reader.argv[71] = []string{"node", "main.js", "--listen", "/state/sock/ws7.sock"}
+	h.reader.addProcess(Identity{PID: 70, PPID: 71, Name: "node", StartUnixMicros: 70}, Usage{CPUSeconds: 1})
+	h.reader.addProcess(Identity{PID: 71, PPID: 70, Name: "node", StartUnixMicros: 71}, Usage{CPUSeconds: 2})
+	h.scrape(t)
+	h.reader.removeProcess(70)
+	h.reader.removeProcess(71)
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 3, cpuSeries, "process", ProcessShim, "workspace", "ws7")
+	if len(h.collector.owed) != 0 {
+		t.Fatalf("owed = %v, want nothing", h.collector.owed)
+	}
 }

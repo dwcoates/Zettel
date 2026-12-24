@@ -1,6 +1,7 @@
 package procmetrics
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"sort"
@@ -23,8 +24,7 @@ const Operation = "daemon.metrics.process"
 // Deps are the collector's collaborators, every one required.
 type Deps struct {
 	Reader Reader
-	// Self is the Resource Manager's own pid, measured with the tools it
-	// runs (ProcessResources).
+	// Self is the Resource Manager's own pid (ProcessResources).
 	Self int
 	// Host answers the processes only the daemon knows, read once per
 	// sample: the daemon itself, and the Emacs whose WatchDaemon stream
@@ -61,26 +61,26 @@ type DaemonPeer interface {
 	Processes(ctx context.Context) HostProcesses
 }
 
-// pidState is what the last sample read for one process.
+// pidState is what the last sample to measure a process read for it.
 type pidState struct {
 	group Group
 	start int64
 	ppid  int
 	usage Usage
+	// exited is a process that exited and awaits its reap: its CPU is
+	// counted, and it is in no gauge.
+	exited bool
+	// unmeasured is a process a later sample still found but did not measure
+	// (it left its group, or its usage read failed): kept so that its growth
+	// since is counted when it is measured again, or owed when it leaves.
+	unmeasured bool
 }
 
 // lifetime is the CPU a process and every child it reaped had used when it
-// was read: what its parent's ChildCPUSeconds grows by once it is reaped.
+// was read: what its parent's ChildCPUSeconds grows by at least once it is
+// reaped.
 func (s pidState) lifetime() float64 {
 	return s.usage.CPUSeconds + s.usage.ChildCPUSeconds
-}
-
-// counted is CPU already counted for a parent's children that have exited
-// but whose reap the parent's ChildCPUSeconds has not yet shown: the next
-// child-time growth of that same process (its start) consumes it first.
-type counted struct {
-	start   int64
-	seconds float64
 }
 
 // totals are a group's monotonic counters.
@@ -93,27 +93,33 @@ type totals struct {
 // COUNTERS STAY MONOTONIC ACROSS PROCESS CHURN. A group's CPU, disk and
 // energy are not the sum of its live processes' lifetimes (a process exiting
 // would make that sum fall, which a rate reads as a reset and a spike).
-// Each sample (a scrape, or the daemon's own, Run) adds every live process's
-// growth since the last sample; a process new to the group adds all it has
-// used, except at the first sample, which only takes the baseline, so a
-// daemon restart starts every counter from zero rather than from the
-// lifetimes of processes that predate it. A reused pid is told from its
-// predecessor by its start time.
+// Each sample (a scrape, or the daemon's own, Run) adds every process's
+// growth since it was last measured, in the group it is in now. A reused pid
+// is told from its predecessor by its start time.
 //
-// ONLY A PROCESS STARTED SINCE THE LAST SAMPLE COUNTS ITS LIFETIME. A process
-// the last sample listed but measured in no group (an Emacs whose stream
-// stood only after it, its WebKit processes, a process whose usage read
-// failed) used its lifetime before that sample, so it takes its baseline
-// when it joins a group: counting it would put hours of CPU from before the
-// daemon started into the window that holds a takeover. A measured process
-// that moves to another group carries only its growth there.
+// ONLY WHAT PREDATES THE COLLECTOR IS NOT COUNTED. A process here at the
+// first sample takes a baseline when it is first measured, then or later (an
+// Emacs whose stream stood only after it, its WebKit processes), so every
+// counter starts from zero. Any other process counts all it has used when it
+// is first measured, and a process some samples could not measure counts its
+// growth over that gap when it is measured again.
 //
-// A CHILD EXITING BETWEEN SAMPLES IS COUNTED THROUGH ITS PARENT. A process's
-// CPU here is its own and its reaped children's (Usage.ChildCPUSeconds), so a
-// tool that starts and exits between two samples still counts, in its
-// parent's group. A child that WAS sampled is already counted up to its last
-// read, so when it leaves, that last read's lifetime is owed against its
-// parent's next child-time growth (reaped) and only the remainder counts.
+// A GROUP'S CPU IS ITS PROCESSES' OWN. What a process's reaped children used
+// (Usage.ChildCPUSeconds) is its tools', never its own, so `daemon` is the
+// daemon alone. That time is read because a tool that starts and exits
+// between two samples is known only from it.
+//
+// NOTHING IS COUNTED TWICE. A process is measured itself until its parent
+// reaps it, and an exited one keeps its group until then. Once it is reaped,
+// what was counted for it is owed (ledger) against its parent's
+// reaped-children time, which holds it from the same sample on (measurement),
+// and only the remainder is new.
+//
+// WHAT NO PARENT OF OURS REAPED IS ONLY COUNTED UP TO ITS LAST SAMPLE. An
+// orphan is reaped by the service manager, and a process killed before it
+// reaped its children never shows their time. What was counted for one that
+// left in the same sample as its parent is then owed though it was not
+// reaped, so as much of that sample's growth is taken for it and not counted.
 type Collector struct {
 	deps   Deps
 	causes causelog.Tracker
@@ -125,15 +131,16 @@ type Collector struct {
 	// to stop leaves the wait for another's read (sample).
 	sampling chan struct{}
 
-	mu     sync.Mutex
-	primed bool
-	seen   map[int]pidState
-	reaped map[int]counted
-	// listed is every process the last sample listed, by pid, with its start
-	// (unknownStart when its identity read failed): what tells a process
-	// that predates that sample from one started since (account).
-	listed map[int]int64
-	totals map[Group]*totals
+	mu sync.Mutex
+	// seen is every process measured that is still here.
+	seen map[int]pidState
+	// owed is what was counted for the children of each process that left
+	// while it could not be measured, or since it last was.
+	owed map[int]ledger
+	// predates is every process here at the first sample and still here;
+	// nil before that sample.
+	predates presence
+	totals   map[Group]*totals
 	// latest is the last sample's per-group footprints, for the rail's memory
 	// popups (memorypopup), which read it between samples.
 	latest Snapshot
@@ -158,15 +165,16 @@ func New(deps Deps) (*Collector, error) {
 	if deps.Reader == nil || deps.Self <= 0 || deps.Peer == nil || deps.SockDir == "" || deps.HolderDir == "" || deps.DiskPath == "" || deps.OnBattery == nil || deps.Log == nil {
 		return nil, errors.New("procmetrics: a reader, the service's own pid, the host, the socket directory, a disk path, a power source and a logger are required")
 	}
-	labels := []string{"process", "workspace"}
+	labels := []string{"process", "workspace", "tool"}
 	desc := func(name, help string, l []string) *prometheus.Desc { return prometheus.NewDesc(name, help, l, nil) }
 	return &Collector{
 		deps:            deps,
 		sampling:        make(chan struct{}, 1),
 		seen:            map[int]pidState{},
+		owed:            map[int]ledger{},
 		totals:          map[Group]*totals{},
 		hostBase:        map[string]float64{},
-		cpu:             desc("zettel_process_cpu_seconds_total", "CPU seconds (user and system) a group of Zettel processes, and every child they reaped, used since the daemon started.", labels),
+		cpu:             desc("zettel_process_cpu_seconds_total", "CPU seconds (user and system) a group of Zettel processes used themselves; what children they reaped used is their tools' group's.", labels),
 		read:            desc("zettel_process_disk_read_bytes_total", "Bytes a group read from disk since the daemon started.", labels),
 		write:           desc("zettel_process_disk_written_bytes_total", "Bytes a group wrote to disk since the daemon started.", labels),
 		energy:          desc("zettel_process_energy_joules_total", "Energy the kernel attributes to a group since the daemon started (macOS only: Linux attributes none).", labels),
@@ -210,23 +218,11 @@ type gauges struct {
 	threads, fds, count int
 }
 
-// goneSince answers whether the process listed as WAS has gone since: a
-// failed usage read of a process that exited meanwhile is the race of a
-// process exiting, not a failure. The kernel need not answer ESRCH for it (a
-// process mid-exit answered EPERM, 2026-10-22), so the process is asked for
-// again, and gone, or replaced by another process under its pid, is gone.
-func (c *Collector) goneSince(pid int, was Identity) bool {
-	now, err := c.deps.Reader.Identity(pid)
-	if errors.Is(err, ErrGone) {
-		return true
-	}
-	return err == nil && now.StartUnixMicros != was.StartUnixMicros
-}
-
 // Snapshot is one sample's physical footprint per group: what the rail's
 // memory popups draw.
 type Snapshot struct {
-	// Footprints holds every group a live process was in, summed.
+	// Footprints holds every group a live process was in, summed. A tools
+	// group is one figure here, its Tool left empty.
 	Footprints map[Group]uint64
 	// Failed is set when the sample could not list the host's processes, so
 	// it measured nothing; Footprints is then empty.
@@ -265,12 +261,13 @@ func (c *Collector) collectProcesses(ch chan<- prometheus.Metric) {
 		groups = append(groups, g)
 	}
 	sort.Slice(groups, func(i, j int) bool {
-		return groups[i].Process+"/"+groups[i].Workspace < groups[j].Process+"/"+groups[j].Workspace
+		a, b := groups[i], groups[j]
+		return cmp.Or(cmp.Compare(a.Process, b.Process), cmp.Compare(a.Workspace, b.Workspace), cmp.Compare(a.Tool, b.Tool)) < 0
 	})
 	measuresEnergy := c.deps.Reader.Platform().MeasuresEnergy
 	for _, g := range groups {
 		t, s := snapshot[g], sums[g]
-		lv := []string{g.Process, g.Workspace}
+		lv := []string{g.Process, g.Workspace, string(g.Tool)}
 		ch <- prometheus.MustNewConstMetric(c.cpu, prometheus.CounterValue, t.cpu, lv...)
 		ch <- prometheus.MustNewConstMetric(c.read, prometheus.CounterValue, t.read, lv...)
 		ch <- prometheus.MustNewConstMetric(c.write, prometheus.CounterValue, t.write, lv...)
@@ -306,6 +303,12 @@ func (c *Collector) sample(ctx context.Context) (map[Group]gauges, map[Group]tot
 	case <-ctx.Done():
 		return nil, nil, false
 	}
+	// The daemon can take long to answer, so it is asked before the listing:
+	// the kernel's reads below then stand close together.
+	host := c.deps.Peer.Processes(ctx)
+	if ctx.Err() != nil {
+		return nil, nil, false
+	}
 	pids, err := c.deps.Reader.PIDs()
 	if !c.note("list", err) {
 		c.mu.Lock()
@@ -314,7 +317,7 @@ func (c *Collector) sample(ctx context.Context) (map[Group]gauges, map[Group]tot
 		return nil, nil, false
 	}
 	ids := make(map[int]Identity, len(pids))
-	listed := make(map[int]int64, len(pids))
+	here := make(presence, len(pids))
 	var identityErr error
 	for _, pid := range pids {
 		if ctx.Err() != nil {
@@ -324,42 +327,34 @@ func (c *Collector) sample(ctx context.Context) (map[Group]gauges, map[Group]tot
 		switch {
 		case err == nil:
 			ids[pid] = id
-			listed[pid] = id.StartUnixMicros
+			here[pid] = id.StartUnixMicros
 		case !errors.Is(err, ErrGone):
 			identityErr = err
-			listed[pid] = unknownStart
+			here[pid] = unknownStart
 		}
 	}
 	c.note("identity", identityErr)
-	host := c.deps.Peer.Processes(ctx)
-	if ctx.Err() != nil {
-		return nil, nil, false
-	}
-	classified := classify(c.deps.Reader.Platform(), ids, c.deps.Self, host.Daemon, host.Emacs, c.deps.SockDir, c.deps.HolderDir, c.deps.Reader.Args)
+	classified := classify(c.deps.Reader.Platform(), ids, roots{
+		self: c.deps.Self, daemon: host.Daemon, emacs: host.Emacs, known: c.knownGroups(host.Daemon, ids),
+		sockDir: c.deps.SockDir, holderDir: c.deps.HolderDir,
+	}, c.deps.Reader.Args)
 	c.note("argv", errors.Join(classified.errs...))
 	c.noteUnknownWebKit(classified.unknownWebKit)
 
-	live := map[int]pidState{}
-	var usageErr error
-	for pid, group := range classified.groups {
-		if ctx.Err() != nil {
-			return nil, nil, false
-		}
-		u, err := c.deps.Reader.Usage(pid)
-		switch {
-		case err == nil:
-			live[pid] = pidState{group: group, start: ids[pid].StartUnixMicros, ppid: ids[pid].PPID, usage: u}
-		case !errors.Is(err, ErrGone) && !c.goneSince(pid, ids[pid]):
-			usageErr = err
-		}
+	m := measure(ctx, c.deps.Reader, ids, classified.groups)
+	if ctx.Err() != nil {
+		return nil, nil, false
 	}
-	c.note("usage", usageErr)
+	c.note("usage", m.err)
+	for pid := range m.gone {
+		delete(here, pid)
+	}
 
 	c.mu.Lock()
-	sums := c.account(live, listed)
+	sums := c.account(m.live, here, ids)
 	footprints := make(map[Group]uint64, len(sums))
 	for g, s := range sums {
-		footprints[g] = s.footprint
+		footprints[Group{Process: g.Process, Workspace: g.Workspace}] += s.footprint
 	}
 	c.latest, c.sampled = Snapshot{Footprints: footprints}, true
 	snapshot := make(map[Group]totals, len(c.totals))
@@ -370,108 +365,175 @@ func (c *Collector) sample(ctx context.Context) (map[Group]gauges, map[Group]tot
 	return sums, snapshot, true
 }
 
-// unknownStart is a listed process whose identity read failed: it was alive,
+// presence is the processes here at one sample, by pid, each with its start.
+type presence map[int]int64
+
+// unknownStart is a process here whose identity read failed: it was alive,
 // but its start is unknown.
 const unknownStart = -1
 
-// account folds one scrape's live processes into the counters and answers
-// each group's gauges; listed is every process the scrape listed. A group
-// keeps its counters after its last process leaves (its gauges read zero, or
-// are absent: absentWhenGone), so a workspace's shim restarting continues one
-// series. Called with c.mu held.
-func (c *Collector) account(live map[int]pidState, listed map[int]int64) map[Group]gauges {
-	c.oweLeavers(live)
+// holds answers whether the process pid started at start is here: a pid here
+// with an unknown start counts as the same process, so a failed identity read
+// never takes one for gone, nor counts a lifetime again.
+func (p presence) holds(pid int, start int64) bool {
+	at, ok := p[pid]
+	return ok && (at == start || at == unknownStart)
+}
+
+// knownGroups answers the group of every process measured before that the
+// process table no longer tells: an exited one, whose argv is gone, keeps its
+// group until it is reaped, and a daemon that still runs though another now
+// answers as the daemon is an outgoing one. While no daemon answers, none is
+// known to have been replaced. Called with c.sampling held.
+func (c *Collector) knownGroups(daemon int, ids map[int]Identity) map[int]Group {
+	known := map[int]Group{}
+	for pid, was := range c.seen {
+		id, listed := ids[pid]
+		if !listed || id.StartUnixMicros != was.start {
+			continue
+		}
+		wasDaemon := was.group.Process == ProcessDaemon || was.group.Process == ProcessDaemonOutgoing
+		switch {
+		case wasDaemon && daemon != 0 && pid != daemon:
+			known[pid] = Group{Process: ProcessDaemonOutgoing}
+		case id.Exited:
+			known[pid] = was.group
+		}
+	}
+	return known
+}
+
+// account folds one sample's measured processes into the counters and answers
+// each group's gauges; here is every process still here, and ids the
+// identities read. A group keeps its counters after its last process leaves
+// (its gauges read zero, or are absent: absentWhenGone), so a workspace's shim
+// restarting continues one series. Called with c.mu held.
+func (c *Collector) account(live map[int]pidState, here presence, ids map[int]Identity) map[Group]gauges {
+	c.agePredates(here)
+	c.oweLeavers(here)
 	sums := map[Group]gauges{}
 	for pid, now := range live {
-		t := c.totals[now.group]
-		if t == nil {
-			t = &totals{}
-			c.totals[now.group] = t
-		}
+		t := c.total(now.group)
 		prev, known := c.seen[pid]
-		switch {
-		case !c.primed:
-			// The baseline: nothing counted.
-		case known && prev.start == now.start:
+		known = known && prev.start == now.start
+		if !known {
+			// It counts from nothing used.
+			prev = pidState{}
+		}
+		if known || !c.predates.holds(pid, now.start) {
 			t.cpu += nonNegative(now.usage.CPUSeconds - prev.usage.CPUSeconds)
-			t.cpu += c.unowed(pid, now.start, nonNegative(now.usage.ChildCPUSeconds-prev.usage.ChildCPUSeconds))
 			t.read += nonNegative(float64(now.usage.DiskReadBytes) - float64(prev.usage.DiskReadBytes))
 			t.write += nonNegative(float64(now.usage.DiskWriteBytes) - float64(prev.usage.DiskWriteBytes))
 			t.energy += nonNegative(now.usage.EnergyJoules - prev.usage.EnergyJoules)
-		case c.listedBefore(pid, now.start):
-			// Alive at the last sample, measured in no group then: its
-			// lifetime predates that sample, so it takes its baseline.
-		default:
-			t.cpu += now.lifetime()
-			t.read += float64(now.usage.DiskReadBytes)
-			t.write += float64(now.usage.DiskWriteBytes)
-			t.energy += now.usage.EnergyJoules
+			reaped := now.usage.ChildCPUSeconds - prev.usage.ChildCPUSeconds
+			for group, seconds := range c.owed[pid].settle(reaped, unsampledOf(now.group)) {
+				c.total(group).cpu += seconds
+			}
+			delete(c.owed, pid)
 		}
 		s := sums[now.group]
-		s.resident += now.usage.ResidentBytes
-		s.footprint += now.usage.FootprintBytes
-		s.threads += now.usage.Threads
-		s.fds += now.usage.OpenFDs
-		s.count++
+		if !now.exited {
+			s.resident += now.usage.ResidentBytes
+			s.footprint += now.usage.FootprintBytes
+			s.threads += now.usage.Threads
+			s.fds += now.usage.OpenFDs
+			s.count++
+		}
 		sums[now.group] = s
 	}
-	c.seen = live
-	c.listed = listed
-	c.primed = true
+	c.seen = c.withUnmeasured(live, here, ids)
 	return sums
 }
 
-// listedBefore answers whether the last sample listed the process pid
-// started at start: a pid it listed with an unknown start counts as the same
-// process, so a failed identity read never counts a lifetime. Called with
-// c.mu held.
-func (c *Collector) listedBefore(pid int, start int64) bool {
-	was, ok := c.listed[pid]
-	return ok && (was == start || was == unknownStart)
-}
-
-// oweLeavers records, for every sampled process that has left since the last
-// sample, its last lifetime against the live parent that will reap it, and
-// drops what is owed by a process that has itself left. A child whose parent
-// is no process of Zettel's (reparented to launchd) is reaped elsewhere,
-// so nothing is owed. Called with c.mu held.
-func (c *Collector) oweLeavers(live map[int]pidState) {
-	if c.reaped == nil {
-		c.reaped = map[int]counted{}
+// agePredates drops from predates every process that left, and takes all of
+// here at the first sample. Called with c.mu held.
+func (c *Collector) agePredates(here presence) {
+	if c.predates == nil {
+		c.predates = make(presence, len(here))
+		for pid, start := range here {
+			c.predates[pid] = start
+		}
+		return
 	}
-	for pid, owed := range c.reaped {
-		if now, ok := live[pid]; !ok || now.start != owed.start {
-			delete(c.reaped, pid)
+	for pid, start := range c.predates {
+		at, still := here[pid]
+		switch {
+		case !still, start != unknownStart && !here.holds(pid, start):
+			delete(c.predates, pid)
+		case start == unknownStart:
+			c.predates[pid] = at
 		}
 	}
+}
+
+// total answers group's counters, made at its first use. Called with c.mu
+// held.
+func (c *Collector) total(group Group) *totals {
+	t := c.totals[group]
+	if t == nil {
+		t = &totals{}
+		c.totals[group] = t
+	}
+	return t
+}
+
+// withUnmeasured answers live and, beside it, every process measured before
+// that is still here but was not measured now. Called with c.mu held.
+func (c *Collector) withUnmeasured(live map[int]pidState, here presence, ids map[int]Identity) map[int]pidState {
 	for pid, prev := range c.seen {
-		if now, ok := live[pid]; ok && now.start == prev.start {
+		if _, measured := live[pid]; measured || !here.holds(pid, prev.start) {
 			continue
 		}
-		parent, ok := c.seen[prev.ppid]
-		if now, alive := live[prev.ppid]; !ok || !alive || now.start != parent.start {
-			continue
+		prev.unmeasured = true
+		if id, read := ids[pid]; read {
+			prev.ppid = id.PPID
 		}
-		owed := c.reaped[prev.ppid]
-		c.reaped[prev.ppid] = counted{start: parent.start, seconds: owed.seconds + prev.lifetime()}
+		live[pid] = prev
 	}
+	return live
 }
 
-// unowed answers how much of a process's child-time growth is new CPU: the
-// growth less what its exited children were already counted for, which the
-// growth consumes. Called with c.mu held.
-func (c *Collector) unowed(pid int, start int64, growth float64) float64 {
-	owed, ok := c.reaped[pid]
-	if !ok || owed.start != start {
-		return growth
+// oweLeavers records what was counted for every process that has left since
+// the last sample against the parent that reaped it, each in the group it is
+// reaped as, and drops the ledger of every parent that has itself left.
+//
+// A PARENT THAT LEFT TOO PASSES ITS CHILDREN ON: what was counted for a whole
+// tree that ended between two samples is owed by the nearest ancestor still
+// here. A tree that hung from no process measured is reaped elsewhere, so
+// nothing is owed. Called with c.mu held.
+func (c *Collector) oweLeavers(here presence) {
+	left := func(pid int) bool {
+		was, seen := c.seen[pid]
+		return seen && !here.holds(pid, was.start)
 	}
-	paid := min(owed.seconds, growth)
-	if owed.seconds -= paid; owed.seconds > 0 {
-		c.reaped[pid] = owed
-	} else {
-		delete(c.reaped, pid)
+	owed := make(map[int]ledger, len(c.owed))
+	for pid, l := range c.owed {
+		if !left(pid) {
+			owed[pid] = l
+		}
 	}
-	return growth - paid
+	for pid, was := range c.seen {
+		if !left(pid) {
+			continue
+		}
+		parent := was.ppid
+		// Every step leads to a process that left; the bound ends a loop of
+		// parents a reused pid can close.
+		for steps := 0; left(parent) && steps < len(c.seen); steps++ {
+			parent = c.seen[parent].ppid
+		}
+		if _, seen := c.seen[parent]; !seen || left(parent) {
+			continue
+		}
+		if owed[parent] == nil {
+			owed[parent] = ledger{}
+		}
+		owed[parent].owe(reapedAs(was.group), was.lifetime())
+		for group, seconds := range c.owed[pid] {
+			owed[parent].owe(group, seconds)
+		}
+	}
+	c.owed = owed
 }
 
 func nonNegative(v float64) float64 {

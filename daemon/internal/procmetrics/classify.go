@@ -14,6 +14,7 @@ import (
 const (
 	ProcessDaemon         = restarttiming.ProcessDaemon
 	ProcessDaemonTools    = restarttiming.ProcessDaemonTools
+	ProcessDaemonOutgoing = restarttiming.ProcessDaemonOutgoing
 	ProcessStore          = restarttiming.ProcessStore
 	ProcessSidecar        = restarttiming.ProcessSidecar
 	ProcessPersistentWifi = restarttiming.ProcessPersistentWifi
@@ -21,6 +22,12 @@ const (
 	ProcessChessboard     = restarttiming.ProcessChessboard
 	ProcessNewsDigest     = restarttiming.ProcessNewsDigest
 	ProcessResources      = restarttiming.ProcessResources
+	ProcessLogin          = restarttiming.ProcessLogin
+	ProcessTests          = restarttiming.ProcessTests
+	ProcessLearn          = restarttiming.ProcessLearn
+	ProcessLauncher       = restarttiming.ProcessLauncher
+	ProcessMetricsStore   = restarttiming.ProcessMetricsStore
+	ProcessSocketHolders  = restarttiming.ProcessSocketHolders
 	ProcessShim           = restarttiming.ProcessShim
 	ProcessShimTools      = restarttiming.ProcessShimTools
 	ProcessEmacs          = restarttiming.ProcessEmacs
@@ -52,57 +59,88 @@ var absentWhenGone = map[string]bool{
 	ProcessWebKitGPU:        true,
 }
 
-// The binaries' process names (buildreport.ServiceStore and ServiceSidecar
-// name the same binaries).
+// serviceNames maps the process name of every service the platform's service
+// manager runs to its group. It is a service only when that manager is its
+// parent: one a test started is not Zettel's own. The Resource Manager is not
+// here: it is this process, known by its pid.
+var serviceNames = map[string]string{
+	"shim-store":          ProcessStore,
+	"shim-claude-sidecar": ProcessSidecar,
+	"zettel-wifi":         ProcessPersistentWifi,
+	"zettel-watcher":      ProcessWatcher,
+	"zettel-chessboard":   ProcessChessboard,
+	"zettel-newsdigest":   ProcessNewsDigest,
+	"zettel-login":        ProcessLogin,
+	"zettel-tests":        ProcessTests,
+	"learn":               ProcessLearn,
+	"sockethold":          ProcessSocketHolders,
+	// Zettel.app's executable; the daemon's own is "zettel".
+	"Zettel": ProcessLauncher,
+	// Homebrew's name, and the publisher's in its Linux release.
+	"victoria-metrics":      ProcessMetricsStore,
+	"victoria-metrics-prod": ProcessMetricsStore,
+}
+
 const (
-	storeName   = "shim-store"
-	sidecarName = "shim-claude-sidecar"
-	// wifiName is the persistent-wifi service's binary (buildreport.ServicePersistentWifi
-	// names the same one).
-	wifiName = "zettel-wifi"
-	// watcherName is the Watcher service's binary (buildreport.ServiceWatcher
-	// names the same one).
-	watcherName = "zettel-watcher"
-	// chessboardName is the chess board service's binary
-	// (buildreport.ServiceChessboard names the same one).
-	chessboardName = "zettel-chessboard"
-	// newsDigestName is the news digest service's binary
-	// (buildreport.ServiceNewsDigest names the same one).
-	newsDigestName = "zettel-newsdigest"
-	nodeName       = "node"
+	nodeName = "node"
 	// holderName is the vendor holder's binary (deploy.VendorHolderBinary
 	// names the same one).
 	holderName = "vendor-holder"
 )
 
 // Group is a set of processes measured together. Workspace is set for a
-// shim and its tools only.
+// shim and its tools only, and Tool for every tools group but the shims'
+// (toolOfChild).
 type Group struct {
 	Process   string
 	Workspace string
+	Tool      Tool
 }
 
-// classification is one scrape's answer: each Zettel process's group,
-// the argv reads that failed for a reason other than the process exiting,
-// and the names of Emacs's WebKit processes whose role webkitRoles does not
-// name, which are measured in no group.
+// roots are what classify is told of the processes it cannot tell from the
+// process table alone.
+type roots struct {
+	// self is the Resource Manager, daemon the daemon (0 while it is down),
+	// and emacs the Emacs whose stream stands (0 for none).
+	self, daemon, emacs int
+	// known are the groups of processes measured before that the process
+	// table no longer tells (Collector.knownGroups).
+	known map[int]Group
+	// sockDir is the directory the daemon's shims listen in, and holderDir
+	// the one their vendor holders listen in.
+	sockDir, holderDir string
+}
+
+// classification is one scrape's answer: each Zettel process's group, the
+// argv reads that failed for a reason other than the process exiting, and the
+// names of Emacs's WebKit processes whose role webkitRoles does not name,
+// which are measured in no group.
 type classification struct {
 	groups        map[int]Group
 	errs          []error
 	unknownWebKit []string
 }
 
-// classify sorts the host's processes into Zettel's groups (see the
-// package comment for the rules). self is the Resource Manager, daemon the
-// daemon (0 while it is down), emacs the pid of the
-// Emacs whose stream stands (0 for none), sockDir the directory its shims
-// listen in, holderDir the one their vendor holders listen in, and platform the rules of the kernel the identities came from.
-func classify(platform Platform, ids map[int]Identity, self, daemon, emacs int, sockDir, holderDir string, args func(int) ([]string, error)) classification {
+// classify sorts the host's processes into Zettel's groups (see the package
+// comment for the rules); platform is the rules of the kernel the identities
+// came from.
+func classify(platform Platform, ids map[int]Identity, r roots, args func(int) ([]string, error)) classification {
 	out := classification{groups: map[int]Group{}}
 	// AN EMACS THAT HAS EXITED IS NOBODY: its stream's end has not been
 	// observed yet, and a pid it no longer holds names no process of ours.
-	if _, alive := ids[emacs]; !alive {
+	emacs := r.emacs
+	if id, listed := ids[emacs]; !listed || id.Exited {
 		emacs = 0
+	}
+	argv := func(pid int) []string {
+		a, err := args(pid)
+		if err != nil {
+			if !errors.Is(err, ErrGone) {
+				out.errs = append(out.errs, err)
+			}
+			return nil
+		}
+		return a
 	}
 	children := map[int][]int{}
 	pids := make([]int, 0, len(ids))
@@ -111,94 +149,76 @@ func classify(platform Platform, ids map[int]Identity, self, daemon, emacs int, 
 		children[id.PPID] = append(children[id.PPID], pid)
 	}
 	sort.Ints(pids)
-	// shims are the shims and the vendor holders, whose descendants are both
-	// their workspace's tools.
-	var shims, services []int
-	// services are the auxiliary services' pids, whose descendants are
-	// their own; servicesGroup is each one's group.
-	servicesGroup := map[int]Group{}
+	c := claims{groups: out.groups, children: children, ids: ids, argv: argv, unnamed: map[int]bool{}}
+	var found []int
 	for _, pid := range pids {
 		id := ids[pid]
 		role, webkit := platform.WebKitRole(ids, id, emacs)
+		service := serviceNames[id.Name]
+		known, isKnown := r.known[pid]
 		switch {
-		case pid == self:
+		case pid == r.self:
 			out.groups[pid] = Group{Process: ProcessResources}
-		case daemon != 0 && pid == daemon:
+		case r.daemon != 0 && pid == r.daemon:
 			out.groups[pid] = Group{Process: ProcessDaemon}
-		case pid == emacs:
+		case isKnown:
+			out.groups[pid] = known
+		case emacs != 0 && pid == emacs:
 			out.groups[pid] = Group{Process: ProcessEmacs}
-		case id.Name == storeName && platform.ServiceParent(ids, id.PPID):
-			out.groups[pid] = Group{Process: ProcessStore}
-		case id.Name == sidecarName && platform.ServiceParent(ids, id.PPID):
-			out.groups[pid] = Group{Process: ProcessSidecar}
-		case id.Name == wifiName && platform.ServiceParent(ids, id.PPID):
-			out.groups[pid] = Group{Process: ProcessPersistentWifi}
-			services = append(services, pid)
-			servicesGroup[pid] = out.groups[pid]
-		case id.Name == watcherName && platform.ServiceParent(ids, id.PPID):
-			out.groups[pid] = Group{Process: ProcessWatcher}
-			services = append(services, pid)
-			servicesGroup[pid] = out.groups[pid]
-		case id.Name == chessboardName && platform.ServiceParent(ids, id.PPID):
-			out.groups[pid] = Group{Process: ProcessChessboard}
-		case id.Name == newsDigestName && platform.ServiceParent(ids, id.PPID):
-			out.groups[pid] = Group{Process: ProcessNewsDigest}
-			services = append(services, pid)
-			servicesGroup[pid] = out.groups[pid]
+		case service != "" && platform.ServiceParent(ids, id.PPID):
+			out.groups[pid] = Group{Process: service}
 		case emacs != 0 && webkit:
 			group, ok := webkitRoles[role]
 			if !ok {
 				out.unknownWebKit = append(out.unknownWebKit, id.Name)
+				c.unnamed[pid] = true
 				continue
 			}
 			out.groups[pid] = Group{Process: group}
 		case id.Name == nodeName || id.Name == holderName:
-			argv, err := args(pid)
-			if err != nil {
-				if !errors.Is(err, ErrGone) {
-					out.errs = append(out.errs, err)
-				}
-				continue
-			}
-			if ws, ok := shimWorkspace(argv, sockDir); ok {
+			a := argv(pid)
+			if ws, ok := shimWorkspace(a, r.sockDir); ok {
 				out.groups[pid] = Group{Process: ProcessShim, Workspace: ws}
-				shims = append(shims, pid)
-			} else if ws, ok := socketWorkspace(argv, "--socket", holderDir, ""); ok {
+			} else if ws, ok := socketWorkspace(a, "--socket", r.holderDir, ""); ok {
 				out.groups[pid] = Group{Process: ProcessShimTools, Workspace: ws}
-				shims = append(shims, pid)
 			}
 		}
+		if _, classified := out.groups[pid]; classified {
+			found = append(found, pid)
+		}
 	}
-	// A SHIM'S DESCENDANTS ARE ITS TOOLS, the daemon's other descendants are
-	// the daemon's: shims first, so a shim the daemon spawned keeps its own.
-	for _, shim := range shims {
-		claimDescendants(out.groups, children, shim, Group{Process: ProcessShimTools, Workspace: out.groups[shim].Workspace})
-	}
-	// AN AUXILIARY SERVICE'S DESCENDANTS ARE ITS OWN: the tools the
-	// persistent-wifi, Watcher, chess board and news digest services run are measured with each, not
-	// with the daemon.
-	for _, service := range services {
-		claimDescendants(out.groups, children, service, servicesGroup[service])
-	}
-	// THE RESOURCE MANAGER'S DESCENDANTS ARE ITS OWN (the git its reaper
-	// runs), as the persistent-wifi service's are.
-	claimDescendants(out.groups, children, self, Group{Process: ProcessResources})
-	if daemon != 0 {
-		claimDescendants(out.groups, children, daemon, Group{Process: ProcessDaemonTools})
+	// EVERY OTHER DESCENDANT IS A TOOL OF ITS NEAREST ANCESTOR found above:
+	// a shim the daemon spawned keeps its own tools, whichever is claimed
+	// first, because no claim descends into a classified process.
+	for _, pid := range found {
+		c.descendantsOf(pid)
 	}
 	return out
 }
 
-// claimDescendants puts every unclassified descendant of root in group,
-// without descending into an already classified one (a shim under the
-// daemon).
-func claimDescendants(groups map[int]Group, children map[int][]int, root int, group Group) {
-	for _, child := range children[root] {
-		if _, classified := groups[child]; classified {
+// claims puts descendants in their ancestors' tools groups.
+type claims struct {
+	groups   map[int]Group
+	children map[int][]int
+	ids      map[int]Identity
+	argv     func(int) []string
+	// unnamed are the WebKit processes whose role no group names: they and
+	// what they run are measured in no group, so none is claimed.
+	unnamed map[int]bool
+}
+
+// descendantsOf puts every unclassified descendant of parent in the group of
+// its tools, without descending into an already classified one (a shim under
+// the daemon).
+func (c claims) descendantsOf(parent int) {
+	for _, child := range c.children[parent] {
+		if _, classified := c.groups[child]; classified || c.unnamed[child] {
 			continue
 		}
-		groups[child] = group
-		claimDescendants(groups, children, child, group)
+		group := toolsOf(c.groups[parent])
+		group.Tool = toolOfChild(c.groups[parent], func() Tool { return toolOf(c.ids[child], c.argv) })
+		c.groups[child] = group
+		c.descendantsOf(child)
 	}
 }
 

@@ -80,6 +80,6 @@ series a day), the same queries on each:
 - The daemon only: `zettel_deployed_version_info{version}`
   (`daemon/internal/runtimemetrics`).
 - The Resource Manager only (program `resources`,
-  `daemon/cmd/zettel-resources`): `zettel_process_*{process, workspace}`,
+  `daemon/cmd/zettel-resources`): `zettel_process_*{process, workspace, tool}`,
   `zettel_host_*` and the restart windows' series
   (`daemon/internal/procmetrics`), read from the kernel at scrape time.
