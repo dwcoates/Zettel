@@ -62,9 +62,16 @@ its whole run, so its output would go unreported. A vnode watch reports each wri
 
 ## The tests
 
-- The in-process fake store signals each write it takes, and the helpers that poll
-  it (`awaitCursorAtLeast`, `awaitBookLines` and the rest) wait on that signal.
-  Waits for a log record follow the log file.
+`test-tier-moves` keeps 4 of the 134 sidecar integration tests
+(`tier-moves/STAY.tsv`); the rest become unit tests or go. So the 97 waiting tests
+above leave with them, and this change is justified by the delay the user sees.
+
+- The loop's new parts get unit tests of their own: which paths changed, the next
+  deadline, the held record, the spacing of a burst. The changes are handed in and
+  the clock is the fake, so none waits.
+- One unit test covers the real kernel watch per kind of change.
+- The four that stay wait on the fake store's own signal for each write it takes,
+  and on the log file's changes, never on a ticker.
 - Every helper keeps its failure bound and also ends when the sidecar exits.
 
 ## Goals
@@ -72,10 +79,10 @@ its whole run, so its output would go unreported. A vnode watch reports each wri
 - Median pickup under 0.05 s, measured the same way on the live sidecar.
 - No more sidecar CPU than today (0.03 cores averaged over a day), and no more
   store writes than one per change when a file is quiet.
-- No sidecar integration test waits 0.15 s or more, except those whose subject is
-  a real signal to a real process, each with its reason.
+- None of the four staying integration tests waits on a poll.
 
 ## What it waits for
 
 `shared-clock`, which rewrites the same loop's tickers, and `cheap-test-harness`,
-which is editing `kernelevent`.
+which is editing `kernelevent`. The movers' sidecar tests must also have landed, or
+agreed to drive a read directly and not through the poll.

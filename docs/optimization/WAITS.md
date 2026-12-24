@@ -134,9 +134,9 @@ decided on the census's evidence.
 2. Together, once it lands:
    - the unit waits in the table above. DONE 2026-12-23
    - every hand-written fake clock replaced by `clocktest.Fake`
-   - the sidecar: 97 of its 134 integration tests wait on polls. Production polls
-     each transcript once a second, a delay the user sees too, so the fix is
-     settled with `production-performance` first
-   - the polls in the daemon harness and the e2e stack, with `test-shared-setup`
-3. What the census ranks first in integration and e2e. Individual tests are
-   converted only once `test-tier-moves` lists them as staying.
+   - the sidecar's one-second poll, which delays every answer the user reads:
+     `WAITS-SIDECAR.md`
+3. What the tests that stay still wait on, once their movers have landed: the
+   polls in the harnesses they use, and what the census ranks first. Only tests in
+   `tier-moves/STAY.tsv` are touched: 32 of 275 daemon integration tests, 8 e2e
+   scenario steps and 6 e2e measurements, 10 store, 4 sidecar and 1 learn. The rest are leaving.
