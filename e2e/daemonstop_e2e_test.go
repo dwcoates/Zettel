@@ -23,7 +23,11 @@ package e2e
 
 import (
 	"context"
+	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -73,6 +77,7 @@ func testHostRequestedStopLeavesNoProcessBehind(t *testing.T) {
 		return r.GetPermission().GetOpen() != nil
 	})
 	before := w.StrayPIDs()
+	holders := lockHolders(t, w)
 	if len(before) < 2 {
 		t.Fatalf("only %d process(es) name this world's state root before the stop (%v); the daemon and at least one shim were expected, so this test could pass without reclaiming anything", len(before), before)
 	}
@@ -106,6 +111,14 @@ func testHostRequestedStopLeavesNoProcessBehind(t *testing.T) {
 	if left := awaitWorldStraysGone(t, w, straySettleBound); len(left) > 0 {
 		t.Fatalf("the host's stop left %d process(es) alive: %v — a shim outliving its daemon keeps ~95 MiB resident and holds the workspace lock that refuses the next session", len(left), left)
 	}
+	// THE LOCK HOLDERS ARE NO STRAY: they name the lock directory, which is
+	// beside the state root and not in it, so the listing above cannot see one
+	// that outlived its shim.
+	settling, cancelSettling := grantedclock.WithBound(context.Background(), straySettleBound)
+	defer cancelSettling()
+	if err := stack.AwaitPIDsGone(settling, holders); err != nil {
+		t.Fatalf("the host's stop left a lock holder of the shim's alive, which refuses the next session: %v", err)
+	}
 	// The store and the sidecar are the test's OWN and were spared from the
 	// stray key, so their survival has to be stated separately: a stop that
 	// reclaimed them too would be over-broad in exactly the way the exemption
@@ -118,6 +131,27 @@ func testHostRequestedStopLeavesNoProcessBehind(t *testing.T) {
 	}
 	assertNoConclusionBudgetSpent(t, w)
 	assertNoWarningInAnySystemLog(t, w)
+}
+
+// lockHolders answers the `shim-lock` processes holding W's kernel locks: the
+// real shim's children, one for its workspace and one for its session.
+func lockHolders(t *testing.T, w *stack.World) []int {
+	t.Helper()
+	var pids []int
+	for _, lock := range []string{"workspace", "session"} {
+		out, err := exec.Command("pgrep", "-f", regexp.QuoteMeta(w.LockDir)+"/"+lock+"-").Output()
+		if err != nil {
+			t.Fatalf("no process holds the %s lock of a live session in %s: %v", lock, w.LockDir, err)
+		}
+		for _, field := range strings.Fields(string(out)) {
+			pid, err := strconv.Atoi(field)
+			if err != nil {
+				t.Fatalf("pgrep answered %q, want pids: %v", out, err)
+			}
+			pids = append(pids, pid)
+		}
+	}
+	return pids
 }
 
 // assertNoWarningInAnySystemLog fails the test on every WARN or worse in ANY
