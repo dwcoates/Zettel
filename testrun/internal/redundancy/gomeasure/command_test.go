@@ -154,8 +154,8 @@ func TestFencedMeasureFencesEveryTestRun(t *testing.T) {
 	_, err := fencedMeasure(context.Background(), Config{Module: module, Suites: []Suite{{Package: "./cart"}}, Mutate: []string{"./..."}, Runs: 1,
 		Out: t.TempDir(), Scratch: scratch, Go: "go", MaxLoad: 1e9, QuietWait: time.Minute, Procs: proc.DefaultProcs, Jobs: 1}, exec, log)
 
-	// Assert
-	if err != nil || fenced != 3 || len(bare) != 0 {
+	// Assert: the process with no test in it, and one a test.
+	if err != nil || fenced != 4 || len(bare) != 0 {
 		t.Fatalf("%d fenced runs, others %q (%v)\n%s", fenced, bare, err, said)
 	}
 }

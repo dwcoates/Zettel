@@ -46,6 +46,10 @@ read as redundant.
   there proves nothing and stays. One whose catches did not all repeat must
   repeat each it proves three times more.
 - A test no fault changes is kept, since the measure has nothing to say of it.
+  What starts every process, such as a package variable, does not count.
+- A process that dies is not always the running test's doing. A fault no blamed
+  test catches again is tried on every test whose verdict that process hid. Where
+  tests fail the process only together, all of them stay.
 - Packages are measured dependencies first. A fault a package's own kept tests
   miss is asked of the packages that use it, so a test there that alone catches
   it stays.
