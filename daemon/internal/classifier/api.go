@@ -109,7 +109,7 @@ type Judge interface {
 	Judge(ctx context.Context, running, incoming string) (Verdict, error)
 	// Prepare says ws's person is typing while turn runs, so a prompt to judge
 	// is likely: a process is started ahead of it, or the one already waiting
-	// is kept longer (standby). It returns at once.
+	// is kept longer (headless.Standby). It returns at once.
 	Prepare(ws ids.WorkspaceID, turn ids.TurnID)
 	// Unprepare stops the process waiting behind turn, which has closed or
 	// left this daemon.
@@ -121,7 +121,7 @@ type Judge interface {
 // New builds the real judge: a headless vendor run, refused by guard when
 // vendor calls are forbidden. runner is the shared internal/headless client,
 // which resolves the binary. promptsDir is where the routing brief is read AT
-// USE TIME. log and sched are the ready process's (standby).
+// USE TIME. log and sched are the ready process's (headless.Standby).
 func New(guard envc.VendorGuard, runner headless.Preparer, promptsDir string, log dlog.Logger, sched clock.Scheduler) (Judge, error) {
 	switch {
 	case runner == nil:

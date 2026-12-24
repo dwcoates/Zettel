@@ -10,7 +10,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
-	"zettel/logging/clock"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -158,106 +157,20 @@ func TestTheIdleClockOfATakenProcessStopsNothing(t *testing.T) {
 	j.Prepare("a", "t1")
 
 	// Act
-	taken := j.ready.take()
+	taken := j.ready.Take()
 	sched.Advance(readyIdleBound)
 
 	// Assert
 	if taken == nil || runner.started[0].discarded != 0 {
-		t.Fatalf("take = %v with %d discards, want the process, left alone", taken, runner.started[0].discarded)
-	}
-}
-
-// TestAnIdleClockThatFiresLateLeavesTheNextProcess pins the bound's callback
-// that was already running when its process was taken.
-func TestAnIdleClockThatFiresLateLeavesTheNextProcess(t *testing.T) {
-	// Arrange
-	j, runner, sched, _ := readyJudge(t)
-	j.Prepare("a", "t1")
-	first := j.ready.held
-	j.ready.take()
-	sched.Advance(readyIdleBound)
-	j.Prepare("a", "t1")
-
-	// Act
-	j.ready.idled(first)
-
-	// Assert
-	if runner.started[1].discarded != 0 {
-		t.Fatal("the first process's clock stopped the second")
-	}
-}
-
-// TestAProcessThatDiesWaitingIsNotReplacedWithinItsTurn pins that a CLI that
-// cannot stay up fails once a turn, not once an edit, and that the next turn
-// tries again.
-func TestAProcessThatDiesWaitingIsNotReplacedWithinItsTurn(t *testing.T) {
-	// Arrange
-	j, runner, _, _ := readyJudge(t)
-	j.Prepare("a", "t1")
-	w := j.ready.held
-
-	// Act: what the process's end calls, called here so its order is known.
-	j.ready.ended(w)
-	left := j.ready.take()
-	j.Prepare("a", "t1")
-	within := len(runner.started)
-	j.Prepare("a", "t2")
-
-	// Assert
-	if left != nil || within != 1 || len(runner.started) != 2 {
-		t.Fatalf("take = %v, then %d and %d started; want none waiting, 1 and 2", left, within, len(runner.started))
-	}
-}
-
-// stopSignal is a scheduler whose timers say when they are stopped.
-type stopSignal struct {
-	clock.Scheduler
-	stopped chan struct{}
-}
-
-func (s stopSignal) AfterFunc(d time.Duration, f func()) clock.Callback {
-	return signaledTimer{Callback: s.Scheduler.AfterFunc(d, f), stopped: s.stopped}
-}
-
-type signaledTimer struct {
-	clock.Callback
-	stopped chan struct{}
-}
-
-func (t signaledTimer) Stop() bool {
-	close(t.stopped)
-	return t.Callback.Stop()
-}
-
-// TestAProcessThatDiesWaitingLeavesTheSlot pins that the end is watched for.
-func TestAProcessThatDiesWaitingLeavesTheSlot(t *testing.T) {
-	// Arrange: the slot's emptying stops its idle clock, which the test awaits.
-	runner, stopped := &scriptedPreparer{}, make(chan struct{})
-	sched := stopSignal{Scheduler: clocktest.NewManual(time.Unix(0, 0)), stopped: stopped}
-	j := newVendorJudge(permissiveGuard(t), runner, "unused", dlog.NewTestLogger(), sched)
-	j.Prepare("a", "t1")
-
-	// Act
-	runner.started[0].die()
-
-	// Assert
-	select {
-	case <-stopped:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the ended process still holds the slot after 5s")
-	}
-	j.ready.mu.Lock()
-	defer j.ready.mu.Unlock()
-	if j.ready.held != nil || j.ready.failed != "t1" {
-		t.Fatalf("held = %v and failed = %q, want nothing and t1", j.ready.held, j.ready.failed)
+		t.Fatalf("Take = %v with %d discards, want the process, left alone", taken, runner.started[0].discarded)
 	}
 }
 
 // TestAProcessThatCannotBePreparedIsRecordedOnceATurn pins the level each
 // refusal earns, and that a refusal starts nothing else for that turn.
 func TestAProcessThatCannotBePreparedIsRecordedOnceATurn(t *testing.T) {
-	const refused = "vendor calls are forbidden here, so no classifier process is kept ready"
-	const failed = "could not start a classifier process ahead of the next prompt; that prompt starts its own"
+	const refused = "vendor calls are forbidden here, so no process is kept ready"
+	const failed = "could not start a vendor process ahead of its question; the question starts its own"
 	tests := []struct {
 		name      string
 		forbidden bool
@@ -288,7 +201,7 @@ func TestAProcessThatCannotBePreparedIsRecordedOnceATurn(t *testing.T) {
 			if len(runner.prepared) != tt.wantAsked || len(records) != 1 || records[0].Level != tt.level || records[0].Message != tt.message {
 				t.Fatalf("the runner was asked %d times with records %+v; want %d and one %s record", len(runner.prepared), records, tt.wantAsked, tt.level)
 			}
-			if j.ready.take() != nil {
+			if j.ready.Take() != nil {
 				t.Fatal("a process waits after the refusal")
 			}
 		})
@@ -318,8 +231,8 @@ func TestTheReadyProcessIsRecorded(t *testing.T) {
 
 			// Assert
 			records := log.Records()
-			if len(records) != 2 || records[0].Message != "started a classifier process ahead of the next prompt" ||
-				records[1].Message != "stopped the classifier process no prompt asked" || records[1].Context["reason"] != tt.want {
+			if len(records) != 2 || records[0].Message != "started a vendor process ahead of its question" ||
+				records[1].Message != "stopped the vendor process no question reached" || records[1].Context["reason"] != tt.want {
 				t.Fatalf("records = %+v, want the start and the stop because %q", records, tt.want)
 			}
 		})
