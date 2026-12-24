@@ -69,9 +69,9 @@ the status fields. Every response keeps its existing outcome oneof.
   the shim is started for it, as every topbar pick on a sessionless workspace
   already does (owner request, 2026-10-29). A shim gone or unreachable is no
   session either.
-- A request answered with a failure changes nothing: the level is only tried in
-  memory while a session that may have just started is asked, and is recorded
-  once it stands. Otherwise a refused level came into force at the next start.
+- The pick is recorded before the shim is asked, and a level the session refuses
+  is taken back (`RetractPickedEffort`), so a refused level never comes into
+  force at the next start.
 - `capabilities_unknown` and not `no_session`: a live session whose model never
   stated its capabilities is the same case.
 
@@ -87,8 +87,8 @@ the status fields. Every response keeps its existing outcome oneof.
   made with no session live.
 - A fork not made yet answers no model unless one was recorded for it: it will
   run on its source's conversation, never on the login's default.
-- A shim that confirms another level than the pick it was put back at is logged
-  at ERROR with both levels; the status then answers what the shim pushed.
+- Every session start states the recorded pick. A level the vendor lowers is
+  stated by the shim's push, which the status then answers.
 
 ## Implementation notes
 
