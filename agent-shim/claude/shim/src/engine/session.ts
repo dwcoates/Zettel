@@ -1391,6 +1391,14 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   const shimDeliveries = new Set<Promise<void>>();
   /**
+   * The query replacements no turn's submission makes, each until it settled:
+   * the manual keep-alive reset, and the reopening after a refused rewind. With
+   * {@link shimDeliveries} they are what a `StartTurn` waits out
+   * ({@link queryReplaced}). Each spans its WHOLE operation, so a rewind that
+   * failed and the plain resume after it are one. None rejects.
+   */
+  const queryReopenings = new Set<Promise<void>>();
+  /**
    * THE RESTART A ROLLBACK ANSWERED BEFORE, settling; resolved when none is
    * under way. RollBackSession answers once its cut is made and restarts the
    * vendor at the fork point behind the answer (a vendor boot, some 1.7s,
@@ -5230,7 +5238,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
           // A QUERY THAT DIED BECAUSE ITS REWIND ANCHOR WAS REFUSED IS NOT A
           // LOST SESSION. The child exits 1 having said so on stderr; the
           // recovery reopens plainly and re-delivers the prompt.
-          if (await recoverFromRewindRefusal("the vendor query ended without being asked to")) return;
+          if (await heldUntilSettled(queryReopenings, recoverFromRewindRefusal("the vendor query ended without being asked to"))) return;
           onQueryLost(
             create(conversationv1.SessionQueryDiedSchema, {
               cause: {
@@ -5258,7 +5266,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
           );
           return;
         }
-        if (await recoverFromRewindRefusal(cause)) return;
+        if (await heldUntilSettled(queryReopenings, recoverFromRewindRefusal(cause))) return;
         onQueryLost(
           create(conversationv1.SessionQueryDiedSchema, {
             cause: {
@@ -5634,6 +5642,13 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     current: SessionIdentity,
     detail: string,
   ): Promise<boolean> {
+    if (standingDown) {
+      LOGGER.info(
+        { resume_session_at: owed.resumeSessionAt, anchor_turn_id: owed.anchorTurnId, cause: detail },
+        "the session stood down under a keep-alive rewind; no query is reopened",
+      );
+      return false;
+    }
     LOGGER.error(
       {
         resume_session_at: owed.resumeSessionAt,
@@ -5739,7 +5754,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     }
     const words = resultErrorWords(message);
     if (words === undefined) return false;
-    return recoverFromRewindRefusal(words);
+    return heldUntilSettled(queryReopenings, recoverFromRewindRefusal(words));
   }
 
   /** The prompt the watched rewind was performed for, sent under CLIENT_UUID, is not sent after all. */
@@ -6410,6 +6425,36 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     rewindWatch = undefined;
   }
 
+  /**
+   * Hold WORK in UNDER_WAY until it settled, and answer WORK itself. Settled
+   * either way: a failure is its caller's to record.
+   */
+  function heldUntilSettled<T>(underWay: Set<Promise<void>>, work: Promise<T>): Promise<T> {
+    const settled = work.then(
+      () => undefined,
+      () => undefined,
+    );
+    underWay.add(settled);
+    void settled.then(() => underWay.delete(settled));
+    return work;
+  }
+
+  /**
+   * The promise a `StartTurn` waits on while the query is being replaced with no
+   * turn holding the send slot; absence when none is (engine/turn.ts
+   * `waitOutReplacement`).
+   *
+   * A SHIM PROMPT'S WHOLE DELIVERY IS WAITED OUT, not only its rewind: it finds
+   * the start in flight, withdraws, and leaves the rewind's watch to carry the
+   * start's prompt instead ({@link yieldObligation}). A replacement that began
+   * meanwhile is waited out too.
+   */
+  function queryReplaced(): Promise<void> | undefined {
+    const underWay = [...shimDeliveries, ...queryReopenings];
+    if (underWay.length === 0) return undefined;
+    return Promise.all(underWay).then(() => queryReplaced());
+  }
+
   /** End the bound query and bind a new one, held as {@link replacing} while neither is bound. */
   function replaceQuery(options: QueryReplacement): Promise<QueryLike> {
     return replacing.run(() => runReplaceQuery(options), (outcome) => outcome.kind);
@@ -6428,7 +6473,14 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // re-appends the checkpoint the new child's loader starts from
     // (VENDOR_EXIT_BOUND_MS).
     if (previous !== undefined) await awaitChildExit(previous);
-    return startQuery(options.binding, options);
+    // A SESSION STOOD DOWN MEANWHILE GETS NO NEW QUERY: the teardown found none
+    // to close, so one bound now would outlive it, and a prompt waiting for the
+    // replacement would be sent into a session that is gone.
+    if (standingDown) throw new Error("shim session: the session stood down while its query was being replaced");
+    const created = await startQuery(options.binding, options);
+    if (!standingDown) return created;
+    closeBoundQuery("the session stood down while its query was being replaced");
+    throw new Error("shim session: the session stood down while its replacement query was being opened");
   }
 
   async function startQuery(
@@ -8836,18 +8888,11 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * the prompt must not build on keep-alive context.
    *
    * A CONVERSATION ROLLBACK WAITS FOR IT ({@link shimDeliveries}), so the two
-   * never replace the query at once.
+   * never replace the query at once, and so does a `StartTurn`
+   * ({@link queryReplaced}).
    */
   function deliverShimPrompt(text: string, source: ShimPromptSource, stillWanted: () => boolean = () => true): Promise<ShimPromptDelivery> {
-    const delivery = submitShimPrompt(text, source, stillWanted);
-    // SETTLED EITHER WAY: a failed delivery is its caller's to record.
-    const settled = delivery.then(
-      () => undefined,
-      () => undefined,
-    );
-    shimDeliveries.add(settled);
-    void settled.then(() => shimDeliveries.delete(settled));
-    return delivery;
+    return heldUntilSettled(shimDeliveries, submitShimPrompt(text, source, stillWanted));
   }
 
   /** The delivery {@link deliverShimPrompt} makes. */
@@ -8933,6 +8978,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     openTurn: () => open,
     adoptedTurn: () => adopted,
     shimTurnEnded,
+    queryReplaced,
     keepaliveYieldBudgetMs: deps.keepaliveYieldBudgetMs ?? KEEPALIVE_YIELD_BUDGET_MS,
     // THE RETRY CHAIN YIELDS TO THE PROMPT FOR THE WHOLE SUBMISSION, and is
     // ended only by a prompt the vendor took (engine/vendor-error-retry.ts).
@@ -10846,7 +10892,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     },
     reviseResponse: afterRestart(reviseSettledResponse),
     forkSession: afterRestart(forkSession),
-    resetKeepalives: afterRestart(resetKeepalives),
+    resetKeepalives: afterRestart(() => heldUntilSettled(queryReopenings, resetKeepalives()), "resetKeepalives"),
     standDown: async (reason: string) => {
       if (restartSettling !== undefined) await restartSettling;
       // A DETACH UNDER WAY SETTLES FIRST: past its outcome the session is

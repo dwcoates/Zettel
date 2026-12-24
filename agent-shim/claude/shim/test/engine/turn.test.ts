@@ -77,6 +77,8 @@ interface Harness {
   queryDead: boolean;
   /** What `SessionContext.shimTurnEnded()` answers; set by {@link openKeepalive}. */
   keepaliveEnd: Promise<void> | undefined;
+  /** What `SessionContext.queryReplaced()` answers; set by {@link replacingQuery}. */
+  replaced: Promise<void> | undefined;
   /** What `SessionContext.keepaliveYieldBudgetMs` answers. */
   yieldBudgetMs: number;
   /** What `SessionContext.nowMs()` answers. */
@@ -158,6 +160,7 @@ async function harness(persistence: RecordingPersistence = new RecordingPersiste
     knows: true,
     queryDead: false,
     keepaliveEnd: undefined,
+    replaced: undefined,
     yieldBudgetMs: 60_000,
     clockMs: 1,
     context: undefined as unknown as Harness["context"],
@@ -186,6 +189,7 @@ async function harness(persistence: RecordingPersistence = new RecordingPersiste
     adoptedTurn: () => state.adopted,
     shimTurnEnded: () =>
       state.open?.keepalive === true || state.open?.adopted === true ? state.keepaliveEnd : undefined,
+    queryReplaced: () => state.replaced,
     get keepaliveYieldBudgetMs() {
       return state.yieldBudgetMs;
     },
@@ -270,6 +274,23 @@ function openKeepalive(h: Harness): () => void {
   return () => {
     h.open = undefined;
     h.keepaliveEnd = undefined;
+    release();
+  };
+}
+
+/** Ends the replacement {@link replacingQuery} began, with a query bound or with none. */
+type SettleReplacement = (how: "bound" | "failed") => void;
+
+/** Put the vendor query under replacement: none is bound until the returned callback settles it. */
+function replacingQuery(h: Harness): SettleReplacement {
+  let release = (): void => {};
+  h.queryDead = true;
+  h.replaced = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return (how) => {
+    h.queryDead = how === "failed";
+    h.replaced = undefined;
     release();
   };
 }
@@ -719,6 +740,245 @@ describe("StartTurn behind the shim's own keep-alive", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("StartTurn while the vendor query is being replaced", () => {
+  it("does not answer while the replacement is under way", async () => {
+    // Arrange
+    const h = await harness();
+    replacingQuery(h);
+
+    // Act
+    const starting = h.turns.startTurn(startTurn());
+
+    // Assert
+    expect(await settled(starting)).toBe(false);
+  });
+
+  it("delivers the prompt once the new query is bound", async () => {
+    // Arrange
+    const h = await harness();
+    const settle = replacingQuery(h);
+    const starting = h.turns.startTurn(startTurn());
+
+    // Act
+    settle("bound");
+    const response = await starting;
+
+    // Assert
+    expect([response.result.case, h.submitted.length]).toEqual(["success", 1]);
+  });
+
+  it("answers query_dead when the replacement failed", async () => {
+    // Arrange
+    const h = await harness();
+    const settle = replacingQuery(h);
+    const starting = h.turns.startTurn(startTurn());
+
+    // Act
+    settle("failed");
+    const response = await starting;
+
+    // Assert
+    expect([failureKind(response), h.submitted.length]).toEqual(["queryDead", 0]);
+  });
+
+  it("refuses a second StartTurn that arrives while the first waits", async () => {
+    // Arrange
+    const h = await harness();
+    const settle = replacingQuery(h);
+    const first = h.turns.startTurn(startTurn());
+
+    // Act
+    const second = await h.turns.startTurn(startTurn(OTHER_TURN));
+    settle("bound");
+    await first;
+
+    // Assert
+    expect([failureKind(second), h.submitted.length]).toEqual(["turnAlreadyOpen", 1]);
+  });
+
+  it("judges a turn found open once the replacement settled", async () => {
+    // Arrange
+    const h = await harness();
+    const settle = replacingQuery(h);
+    const starting = h.turns.startTurn(startTurn());
+    h.open = { id: OTHER_TURN, keepalive: false, startedAtMs: 1, spendCause: conversationv1.VendorCallCause.USER_PROMPT };
+
+    // Act
+    settle("bound");
+    const response = await starting;
+
+    // Assert
+    expect([failureKind(response), h.submitted.length]).toEqual(["turnAlreadyOpen", 0]);
+  });
+
+  it("joins the running turn once the new query is bound", async () => {
+    // Arrange: the running turn's own query is the one being replaced.
+    const h = await harness();
+    h.open = { id: TURN, keepalive: false, startedAtMs: 1, spendCause: conversationv1.VendorCallCause.USER_PROMPT };
+    const settle = replacingQuery(h);
+    const starting = h.turns.startTurn(joinTurn());
+
+    // Act
+    settle("bound");
+    const response = await starting;
+
+    // Assert
+    expect([response.result.case, h.joins.map((join) => join.into)]).toEqual(["success", ["turn-1"]]);
+  });
+
+  it("writes no prompt row while it waits", async () => {
+    // Arrange
+    const h = await harness();
+    replacingQuery(h);
+
+    // Act
+    await settled(h.turns.startTurn(startTurn()));
+
+    // Assert
+    expect(h.persistence.durable).toEqual([]);
+  });
+
+  it("lets a KillTurn for the waiting turn interrupt it once it opens", async () => {
+    // Arrange
+    const h = await harness();
+    const settle = replacingQuery(h);
+    const starting = h.turns.startTurn(startTurn());
+    const killing = h.turns.killTurn(create(shimv1.KillTurnRequestSchema, { turn: TURN }));
+
+    // Act
+    settle("bound");
+    const [, killed] = await Promise.all([starting, killing]);
+
+    // Assert
+    expect([killed.result.case, h.query.calls.includes("interrupt"), h.open]).toEqual(["success", true, undefined]);
+  });
+
+  it("keeps a KillTurn for the waiting turn waiting past the ordinary start budget", async () => {
+    // Arrange
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const h = await harness();
+      replacingQuery(h);
+      void h.turns.startTurn(startTurn());
+      const killing = h.turns.killTurn(create(shimv1.KillTurnRequestSchema, { turn: TURN }));
+
+      // Act
+      vi.advanceTimersByTime(1_500);
+
+      // Assert
+      expect(await settled(killing)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses undelivered when the caller aborts while it waits", async () => {
+    // Arrange
+    const h = await harness();
+    replacingQuery(h);
+    const caller = new AbortController();
+    const starting = h.turns.startTurn(startTurn(), caller.signal);
+
+    // Act
+    caller.abort();
+    const response = await starting;
+
+    // Assert
+    expect([failureKind(response), h.submitted.length]).toEqual(["vendorRefused", 0]);
+  });
+
+  it("refuses vendor_refused when the replacement outlasts the bound", async () => {
+    // Arrange
+    const h = await harness();
+    replacingQuery(h);
+    h.yieldBudgetMs = 1;
+
+    // Act
+    const response = await h.turns.startTurn(startTurn());
+
+    // Assert
+    expect([failureKind(response), h.submitted.length]).toEqual(["vendorRefused", 0]);
+  });
+
+  it("holds a start that waited behind a keep-alive to the one bound", async () => {
+    // Arrange: a keep-alive takes most of the bound, then the query is replaced.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const h = await harness();
+      const leave = openKeepalive(h);
+      const starting = h.turns.startTurn(startTurn());
+      await settled(starting);
+      vi.advanceTimersByTime(40_000);
+      replacingQuery(h);
+      leave();
+      await settled(starting);
+
+      // Act
+      vi.advanceTimersByTime(20_000);
+
+      // Assert
+      expect(failureKind(await starting)).toBe("vendorRefused");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    {
+      when: "it begins to wait",
+      level: "info",
+      message: "a StartTurn arrived while the vendor query is being replaced; it waits for the replacement, then opens its turn",
+      end: (): void => undefined,
+    },
+    {
+      when: "the replacement settles",
+      level: "debug",
+      message: "the replacement of the vendor query settled; the waiting StartTurn is judged on what it left",
+      end: (settle: SettleReplacement): void => settle("bound"),
+    },
+    {
+      when: "the caller abandons it",
+      level: "info",
+      message: "the caller abandoned a StartTurn while it waited for the vendor query being replaced; nothing was delivered",
+      end: (_settle: SettleReplacement, caller: AbortController): void => caller.abort(),
+    },
+  ])("records at $level that $when", async ({ level, message, end }) => {
+    // Arrange
+    const h = await harness();
+    const settle = replacingQuery(h);
+    const caller = new AbortController();
+    const before = logSinkMark();
+
+    // Act
+    const starting = h.turns.startTurn(startTurn(), caller.signal);
+    await settled(starting);
+    end(settle, caller);
+    await settled(starting);
+
+    // Assert
+    expect(logRecordsSince(before)).toContainEqual(expect.objectContaining({ level, message }));
+  });
+
+  it("records the expired bound at error", async () => {
+    // Arrange
+    const h = await harness();
+    replacingQuery(h);
+    h.yieldBudgetMs = 1;
+    const before = logSinkMark();
+
+    // Act
+    await h.turns.startTurn(startTurn());
+
+    // Assert
+    expect(logRecordsSince(before)).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        message: "a StartTurn waited out its budget for the vendor query being replaced; refusing the turn undelivered",
+      }),
+    );
   });
 });
 

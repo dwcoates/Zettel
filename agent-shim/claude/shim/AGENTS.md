@@ -1799,7 +1799,10 @@ network resume uses.
   asking the main agent to continue where it left off. It is delivered only on
   an idle main agent; a busy one makes it ask again five seconds later. A query
   being replaced (a rollback, a keep-alive's rewind) counts as busy, never as a
-  session that cannot take the prompt, which would end the chain.
+  session that cannot take the prompt, which would end the chain. A `StartTurn`
+  that lands meanwhile waits for the replacement
+  (`TurnEngine.waitOutReplacement`), and the retry whose rewind it was
+  withdraws.
 - **A prompt takes the retry's place only once the vendor took the prompt.**
   `VendorErrorRetry.yieldTo` wraps every submission of someone else's prompt
   (a `StartTurn`'s, and one joining a running turn): the chain is held while

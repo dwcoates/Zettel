@@ -22629,14 +22629,209 @@ async function replayedSchedule(h: Harness): Promise<conversationv1.SessionVendo
   return undefined;
 }
 
-/** Holds a session's first query replacement, its new query not yet bound, until `release`. */
-function heldReplacement(): { waits: (index: number) => Promise<void> | undefined; release: () => void } {
+/**
+ * Holds one query replacement of a session, its new query not yet bound: the
+ * creation at `index`, the first replacement's unless stated, until `release`
+ * binds it or `fail` refuses it.
+ */
+function heldReplacement(index = 1): { waits: (index: number) => Promise<void> | undefined; release: () => void; fail: () => void } {
   let release: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => {
+  let fail: () => void = () => undefined;
+  const held = new Promise<void>((resolve, reject) => {
     release = resolve;
+    fail = () => reject(new Error("the vendor refused the replacement query"));
   });
-  return { waits: (index) => (index === 1 ? held : undefined), release: () => release() };
+  return { waits: (created) => (created === index ? held : undefined), release: () => release(), fail: () => fail() };
 }
+
+describe("a real prompt that arrives while the vendor query is being replaced", () => {
+  /** One way the query is replaced: which replacement of the session it is, and what begins it. */
+  interface Replacement {
+    readonly name: string;
+    readonly replaces: number;
+    readonly replace: (h: Harness) => Promise<void>;
+  }
+
+  /** The replacements that hold no turn of the shim's own in the send slot. */
+  const RETRY_REWIND: Replacement = {
+    name: "the rewind before a retry",
+    replaces: 1,
+    replace: (h) => {
+      h.retryScheduler.fireTimeout();
+      return Promise.resolve();
+    },
+  };
+  const REPLACEMENTS: Replacement[] = [
+    RETRY_REWIND,
+    {
+      name: "the manual keep-alive reset",
+      replaces: 1,
+      replace: (h) => {
+        void h.engine.resetKeepalives();
+        return Promise.resolve();
+      },
+    },
+    {
+      name: "the reopening after a refused rewind whose own prompt was withdrawn",
+      replaces: 2,
+      replace: async (h) => {
+        h.retryScheduler.fireTimeout();
+        await h.engine.onSdkMessage(remoteEcho("and this"));
+        await drainTurns();
+        void h.engine.onSdkMessage(errorResultMessage({ errors: ["No message found with message.uuid of: a1"] }));
+      },
+    },
+  ];
+
+  /** A session owing a keep-alive's rewind and a retry, whose query REPLACE is replacing: the new one is held. */
+  async function replacing(
+    { replaces, replace }: Replacement,
+    options: Parameters<typeof harness>[0] = {},
+  ): Promise<{ h: Harness; held: ReturnType<typeof heldReplacement> }> {
+    const held = heldReplacement(replaces);
+    const h = harness({ ...options, createQueryWaits: held.waits });
+    await started(h);
+    await failedTurn(h, "turn-1", [assistantMessage("a1")], OVERLOADED);
+    await keepaliveTurn(h, []);
+    await replace(h);
+    await settledUntil(() => h.queries.length === replaces + 1);
+    return { h, held };
+  }
+
+  it.each(REPLACEMENTS)("does not answer it during $name", async (replacement) => {
+    // Arrange
+    const { h } = await replacing(replacement);
+
+    // Act
+    const starting = startDuring(h, "turn-2");
+
+    // Assert
+    expect(await settledSoon(starting)).toBe(false);
+  });
+
+  it.each(REPLACEMENTS)("delivers it, and nothing else, once $name bound its query", async (replacement) => {
+    // Arrange
+    const delivered: string[] = [];
+    const { h, held } = await replacing(replacement, { drainPrompts: delivered });
+    await drainTurns();
+    const before = delivered.length;
+    const starting = startDuring(h, "turn-2");
+    await drainTurns();
+
+    // Act
+    held.release();
+    const response = await starting;
+    await drainTurns();
+
+    // Assert
+    expect([response.result.case, delivered.slice(before)]).toEqual(["success", ["go"]]);
+  });
+
+  it.each(REPLACEMENTS)("refuses it query_dead when neither $name nor the plain resume after it bound a query", async (replacement) => {
+    // Arrange
+    const { h, held } = await replacing(replacement, { createQueryFailsFrom: replacement.replaces + 1 });
+    const starting = startDuring(h, "turn-2");
+    await drainTurns();
+
+    // Act
+    held.fail();
+    const response = await starting;
+
+    // Assert
+    expect(response.result.case === "failure" ? response.result.value.kind.case : undefined).toBe("queryDead");
+  });
+
+  it("delivers it when the retry's rewind failed and the plain resume after it bound a query", async () => {
+    // Arrange
+    const { h, held } = await replacing(RETRY_REWIND);
+    const starting = startDuring(h, "turn-2");
+    await drainTurns();
+
+    // Act
+    held.fail();
+    const response = await starting;
+
+    // Assert
+    expect([response.result.case, h.queries.length]).toEqual(["success", 3]);
+  });
+
+  it("ends the retry whose rewind it waited for once the vendor took it", async () => {
+    // Arrange
+    const { h, held } = await replacing(RETRY_REWIND);
+    const starting = startDuring(h, "turn-2");
+    await drainTurns();
+
+    // Act
+    held.release();
+    await starting;
+    await drainTurns();
+
+    // Assert
+    expect(h.retryScheduler.pendingTimeout()).toBeUndefined();
+  });
+
+  it("re-delivers it when the vendor refuses the rewind it waited for", async () => {
+    // Arrange
+    const delivered: string[] = [];
+    const { h, held } = await replacing(RETRY_REWIND, { drainPrompts: delivered });
+    const starting = startDuring(h, "turn-2");
+    await drainTurns();
+    held.release();
+    await starting;
+    await drainTurns();
+    const before = delivered.length;
+
+    // Act
+    await h.engine.onSdkMessage(errorResultMessage({ errors: ["No message found with message.uuid of: a1"] }));
+    await drainTurns();
+
+    // Assert
+    expect(delivered.slice(before).filter((text) => text !== "<end>")).toEqual(["go"]);
+  });
+
+  describe("and the session stands down", () => {
+    /** The answer to a StartTurn waiting for the retry's rewind when the session is killed, then the rewind's query opens. */
+    async function killedWhileReplacing(): Promise<{ h: Harness; answered: string | undefined; before: number }> {
+      const { h, held } = await replacing(RETRY_REWIND);
+      const starting = startDuring(h, "turn-2");
+      await drainTurns();
+      const before = logSinkMark();
+      await h.engine.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
+      held.release();
+      const response = await starting;
+      await drainTurns();
+      return { h, before, answered: response.result.case === "failure" ? response.result.value.kind.case : response.result.case };
+    }
+
+    it("refuses it query_dead", async () => {
+      // Act
+      const { answered } = await killedWhileReplacing();
+
+      // Assert
+      expect(answered).toBe("queryDead");
+    });
+
+    it("closes the replacement's query and opens no other", async () => {
+      // Act
+      const { h } = await killedWhileReplacing();
+
+      // Assert
+      expect([h.queries.length, h.queries[1]?.query.calls.includes("close")]).toEqual([2, true]);
+    });
+
+    it("records the rewind it cut short at info, and nothing at error", async () => {
+      // Act
+      const { before } = await killedWhileReplacing();
+
+      // Assert
+      const records = logRecordsSince(before);
+      expect([
+        records.find((record) => record.message === "the session stood down under a keep-alive rewind; no query is reopened")?.level,
+        records.filter((record) => record.level === "error").map((record) => record.message),
+      ]).toEqual(["info", []]);
+    });
+  });
+});
 
 describe("the vendor-error retry", () => {
   const BLOCKING_LIMIT = terminalFailure({
