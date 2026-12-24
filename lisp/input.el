@@ -162,6 +162,7 @@
 (declare-function zettel-workspace-host-route-handover "zettel-workspace-host" (ws arm slug))
 (declare-function zettel-workspace-interrupt-turn "zettel-workspace-verbs" (&optional ws))
 (declare-function zettel-workspace-held-ingress-write "held-ingress" (ws said origin key sent-at &optional delivery reference))
+(declare-function zettel-workspace-host-stream "host" (ws))
 (declare-function zettel-workspace-host-next-prompt-reference "host" (ws))
 (declare-function zettel-workspace-host-spend-next-prompt-reference "host" (ws reference))
 (declare-function zettel-workspace-host-give-back-next-prompt-reference "host" (ws reference))
@@ -892,19 +893,24 @@ an entry in: recorded, and nothing changes."
 
 (defun zettel-workspace--input-resend (ws)
   "Return what WS's composer resends in a rollback's place, or nil when empty.
-A plist (:raw RAW :said SAID :key KEY :origin :user-sent :edit EDIT): the
-composer's words RAW (as a send prepares them, SAID), a fresh idempotency
-KEY, and EDIT, the whole SAID.  Nil when the composer holds nothing to
-send, so `RET' only rolls back."
+A plist (:raw RAW :said SAID :key KEY :origin :user-sent :edit EDIT
+:reference REFERENCE): the composer's words RAW (as a send prepares them,
+SAID), a fresh idempotency KEY, EDIT, the whole SAID, and REFERENCE, what the
+words refer to (`zettel-workspace-host-next-prompt-reference'), which they
+are held with if the daemon does not take them.  A reply is none: the
+selected bubble is the prompt being rolled back, and goes with it.  Nil when
+the composer holds nothing to send, so `RET' only rolls back."
   (let* ((parts (zettel-workspace--read-input-parts ws))
          (raw (zettel-workspace--input-parts-text parts))
          (images (zettel-workspace--input-parts-images parts)))
     (unless (and (string-empty-p (string-trim raw)) (null images))
       (zettel-workspace--input-refuse-missing-images ws parts)
-      (let ((said (zettel-workspace--input-said (zettel-workspace--prepare-input-parts ws parts nil))))
+      (let ((said (zettel-workspace--input-said (zettel-workspace--prepare-input-parts ws parts nil)))
+            (reference (zettel-workspace-host-next-prompt-reference ws)))
         (list :raw raw :said said :key (zettel-workspace--uuid)
               :sent-at (zettel-workspace--now) :origin :user-sent
-              :edit (list :arm :whole :value (list :said said)))))))
+              :edit (list :arm :whole :value (list :said said))
+              :reference (unless (assq 'reply reference) reference))))))
 
 (with-eval-after-load 'evil
   (zettel-workspace--input-selection-bind-keys))
@@ -1352,7 +1358,7 @@ request carried a resend, so the answer must."
        (message "rollback: done, the prompt was sent again"))
       (:error
        (zettel-workspace--input-on-error ws (plist-get resend :said) origin raw (plist-get answer :value)
-                                   (plist-get resend :key) (plist-get resend :sent-at) snapshot))
+                                   (plist-get resend :key) (plist-get resend :sent-at) snapshot nil (plist-get resend :reference)))
       (other
        (zettel-workspace--input-restore ws snapshot)
        (zettel-workspace--error ws "elisp.input.rollback-resend-unanswered ws={ws} key={key} arm={arm}"
@@ -2645,7 +2651,13 @@ value Emacs constructs from a path."
           (zettel-workspace--with-log-context
            ws key
            (lambda ()
-             (zettel-workspace-host-give-back-next-prompt-reference ws reference)
+             ;; A PROMPT THE DAEMON TOOK MOSTLY ENDS THE REFERENCE, but not
+             ;; always (a typed answer to an ask leaves the selection).  Only
+             ;; the host stream says which: with none standing it is not given
+             ;; back, and the next subscription states it.
+             (when (or (not (eq (plist-get response :arm) :success))
+                       (zettel-workspace-host-stream ws))
+               (zettel-workspace-host-give-back-next-prompt-reference ws reference))
              (pcase (plist-get response :arm)
                (:success (zettel-workspace--input-on-success
                           ws raw origin (plist-get response :value) from-buffer))

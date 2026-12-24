@@ -67,6 +67,7 @@
 (declare-function zettel-workspace-wire--raw "wire-common")
 (declare-function zettel-workspace-wire--present-p "wire-common")
 (declare-function zettel-workspace-wire-decode-feed-id "wire-common")
+(declare-function zettel-workspace-wire-decode-learn-node-id "wire-roster" (value))
 (declare-function zettel-workspace-wire-decode-session-fault-bounce-died "wire-common")
 (declare-function zettel-workspace-wire-decode-session-fault-bounce-unknown "wire-common")
 (declare-function zettel-workspace-wire-decode-session-fault-adoption-window-expired "wire-common")

@@ -1008,7 +1008,7 @@ only."
                         "zettel/v1/endpoint_watch_host_workspace.pb.go"
                         "HostWorkspaceNextPromptReference")
                        #'string<)
-                 '("chat_node" "none" "question" "reply" "response_words"))))
+                 '("chatNode" "none" "question" "reply" "responseWords"))))
 
 ;;;; ---- The final-response click push ----
 

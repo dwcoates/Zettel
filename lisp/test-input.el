@@ -5354,7 +5354,8 @@ is."
                    (list nil zettel-workspace-test-input--reference)))))
 
 (ert-deftest zettel-workspace-input-a-prompt-that-was-not-held-leaves-the-reference ()
-  "A refusal, an acceptance and a hold that failed leave the daemon's last word."
+  "A refusal, an acceptance and a hold that failed leave the daemon's last word.
+The host stream stands, so a reference the acceptance ended is said to have."
   (pcase-dolist (`(,answer . ,hold-error)
                  '(((:response (:arm :error :value (:reason (:arm :merging :value nil)))))
                    (nil)
@@ -5364,12 +5365,48 @@ is."
       (zettel-workspace-test-input--say-reference zettel-workspace-test-input--reference)
       (when answer (setq zettel-workspace-test-input--answer answer))
       (setq zettel-workspace-test-input--hold-error hold-error)
+      (zettel-workspace-host--put "ws-one" :stream 'a-stream)
       ;; Act
       (zettel-workspace--send :user-sent "hello" "ws-one")
       ;; Assert
       (should-not zettel-workspace-test-input--held-references)
       (should (equal (zettel-workspace-host-next-prompt-reference "ws-one")
                      zettel-workspace-test-input--reference)))))
+
+(ert-deftest zettel-workspace-input-a-taken-prompts-reference-is-not-held-with-the-next ()
+  "With no host stream to say it ended, an accepted prompt keeps its reference."
+  (zettel-workspace-test-input--with
+    ;; Arrange
+    (zettel-workspace-test-input--say-reference zettel-workspace-test-input--reference)
+    (zettel-workspace--send :user-sent "first" "ws-one")
+    (setq zettel-workspace-test-input--answer '(:failure (:kind :transport :message "gone")))
+    ;; Act
+    (zettel-workspace--send :user-sent "second" "ws-one")
+    ;; Assert
+    (should (equal zettel-workspace-test-input--held-references '(nil)))))
+
+(ert-deftest zettel-workspace-input-a-held-resend-carries-what-its-words-referred-to ()
+  "A rollback's resend is held with its question or highlight, never with a
+reply to the prompt it replaced."
+  (pcase-dolist (`(,standing . ,held)
+                 '((((question . ((row . ((value . "r1"))))))
+                    . ((question . ((row . ((value . "r1")))))))
+                   (((responseWords . ((row . ((value . "r1"))) (words . "these"))))
+                    . ((responseWords . ((row . ((value . "r1"))) (words . "these")))))
+                   (((reply . ((row . ((value . "r1")))))) . nil)
+                   (nil . nil)))
+    (zettel-workspace-test-input--with
+      ;; Arrange
+      (zettel-workspace-test-input--say-reference standing)
+      (with-current-buffer zettel-workspace-test-input--buffer (insert "new words"))
+      (let ((resend (zettel-workspace--input-resend "ws-one")))
+        ;; Act
+        (zettel-workspace--input-resent
+         "ws-one"
+         '(:resend (:arm :error :value (:reason (:arm :not-yet-adopted :value nil))))
+         resend nil))
+      ;; Assert
+      (should (equal zettel-workspace-test-input--held-references (list held))))))
 
 (ert-deftest zettel-workspace-input-an-older-daemon-says-no-reference-and-the-hold-has-none ()
   "A daemon that never says what the next prompt refers to is held as before."

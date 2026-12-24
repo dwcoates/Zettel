@@ -3194,6 +3194,26 @@ workspace, once recorded."
         ;; Assert
         (should (equal (zettel-workspace-host-next-prompt-reference "ws-1") newer))))))
 
+(ert-deftest zettel-workspace-test-host-an-accepted-subscription-forgets-the-last-reference ()
+  "What an earlier subscription said, spent or not, is dropped once the daemon
+accepts a new one, and stands until then."
+  (dolist (spent '(nil t))
+    (zettel-workspace-test-host--with-harness
+      ;; Arrange
+      (zettel-workspace-test-host--subscribe "ws-1")
+      (zettel-workspace-test-host--say-reference zettel-workspace-test-host--reference)
+      (let ((sent (zettel-workspace-host-next-prompt-reference "ws-1")))
+        (when spent (zettel-workspace-host-spend-next-prompt-reference "ws-1" sent))
+        (zettel-workspace-test-host--subscribe "ws-1")
+        (let ((before (zettel-workspace-host-next-prompt-reference "ws-1")))
+          ;; Act
+          (funcall (plist-get (zettel-workspace-host-stream "ws-1") :on-open))
+          ;; Assert
+          (should (equal before (unless spent sent)))
+          (should-not (zettel-workspace-host-next-prompt-reference "ws-1"))
+          (zettel-workspace-host-give-back-next-prompt-reference "ws-1" sent)
+          (should-not (zettel-workspace-host-next-prompt-reference "ws-1")))))))
+
 ;;;; ---- The notification click ----
 
 (ert-deftest zettel-workspace-test-host-notification-click-activates-the-workspace-it-names ()
