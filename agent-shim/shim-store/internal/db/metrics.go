@@ -143,9 +143,10 @@ func (m *storeMetrics) countRows(result WriteResult) {
 }
 
 // observeCheckpoint records one checkpoint that had frames to copy, or failed
-// before it could tell. A skip ran no checkpoint and is not one.
+// before it could tell. A skip ran no checkpoint and is not one, and neither is
+// a run that SQLite answered it could not make.
 func (m *storeMetrics) observeCheckpoint(result CheckpointResult, err error, took time.Duration) {
-	if result.Skipped {
+	if result.Skipped || result.Collided {
 		return
 	}
 	outcome := checkpointCopied

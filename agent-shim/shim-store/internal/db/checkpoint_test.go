@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -1516,12 +1517,16 @@ func TestTheGrowthTriggerIsSixteenThousandFramesByDefault(t *testing.T) {
 			// Act: below the trigger the job arms the idle timer instead.
 			timers, runs := startCheckpoints(t, d, CheckpointPolicy{})
 			<-timers.made
-			if test.want == TriggerIdle {
-				(<-timers.made).fire()
+			var run checkpointRun
+			select {
+			case idle := <-timers.made:
+				idle.fire()
+				run = <-runs
+			case run = <-runs:
 			}
 
 			// Assert
-			if run := <-runs; run.err != nil || run.result.Trigger != test.want {
+			if run.err != nil || run.result.Trigger != test.want {
 				t.Fatalf("run = %+v, want a checkpoint by %s", run, test.want)
 			}
 		})
@@ -1621,7 +1626,8 @@ func TestTheLogRestartsUnderWritesThatNeverPause(t *testing.T) {
 
 func TestAWriteWaitsForTheCopyAtTheBoundAndThenRestartsTheLog(t *testing.T) {
 	// Arrange: the log is at its bound, commits land during every copy that
-	// does not hold the writer, and one queues during the copy that does.
+	// does not hold the writer and during the sync, and one queues during the
+	// copy that does.
 	d, s := newFileStore(t)
 	for i := range 40 {
 		writeOne(t, d, fmt.Sprint("before-", i))
@@ -1631,6 +1637,11 @@ func TestAWriteWaitsForTheCopyAtTheBoundAndThenRestartsTheLog(t *testing.T) {
 	d.queuedForWrite = func(class WriteClass) { queued <- class }
 	wrote := make(chan error, 1)
 	pass, wroteDuringHold := 0, false
+	d.syncDatabase = func() error {
+		entry := pageEntry("w-syncs", "u-syncs", "agent-1", frameItem(activityFrame("agent-1", "act-syncs", prose())))
+		_, err := d.WriteBatch(ctx(), "test-producer", WriteInteractive, batch(entry), nil)
+		return err
+	}
 	d.runCheckpoint = func(c context.Context) (int, int64, int64, error) {
 		pass++
 		if pass <= ShortCopies {
@@ -1752,14 +1763,30 @@ func TestTheDatabaseFileIsSyncedThroughOneDescriptorThatCloseReleases(t *testing
 		t.Fatalf("OpenWithOptions: %v", err)
 	}
 
+	writeOne(t, d, "a")
+	shm := d.wal.shm
+
 	// Act
 	first := d.syncDatabaseFile()
 	opened := d.dbFile
 	second := d.syncDatabaseFile()
 	reused := d.dbFile == opened
+	handles, closedEarly := 0, false
+	d.closeHandle = func(pool *sql.DB) error {
+		handles++
+		for _, own := range []*os.File{opened, shm} {
+			if _, err := own.Stat(); err != nil {
+				closedEarly = true
+			}
+		}
+		return pool.Close()
+	}
 	closed := d.Close()
 
 	// Assert
+	if handles != 3 || closedEarly {
+		t.Fatalf("a descriptor closed before SQLite's %d handles had = %v, want 3 handles closed first", handles, closedEarly)
+	}
 	if first != nil || second != nil || closed != nil {
 		t.Fatalf("syncs = %v, %v and Close = %v, want all to succeed", first, second, closed)
 	}
@@ -1814,8 +1841,10 @@ func TestOnlyTheCheckpointJobsStatementCheckpoints(t *testing.T) {
 	got := map[string]int{}
 	eachProductionFile(t, func(rel string, file *ast.File) {
 		ast.Inspect(file, func(node ast.Node) bool {
-			if text, ok := node.(*ast.BasicLit); ok && text.Kind == token.STRING && strings.Contains(strings.ToLower(text.Value), "pragma wal_checkpoint") {
-				got[rel]++
+			if text, ok := node.(*ast.BasicLit); ok && text.Kind == token.STRING {
+				if statement := strings.ToLower(text.Value); strings.Contains(statement, "pragma") && strings.Contains(statement, "wal_checkpoint") {
+					got[rel]++
+				}
 			}
 			return true
 		})
@@ -1878,6 +1907,120 @@ func TestAPinIsReportedThoughWritesKeepComing(t *testing.T) {
 
 	// Assert
 	s.assertLogged(t, "warn", "a reader has pinned the WAL for at least 1m0s")
+}
+
+func TestAReaderThatCutACopyShortIsCheckedAgainThoughWritesKeepComing(t *testing.T) {
+	// Arrange: an idle checkpoint copies up to a reader's snapshot.
+	clock := &fakeClock{}
+	d, s := newClockedFileStore(t, clock)
+	writeOne(t, d, "a")
+	holdReadSnapshot(t, d)
+	writeOne(t, d, "b")
+	timers, runs := startCheckpoints(t, d, CheckpointPolicy{})
+	<-timers.made
+	(<-timers.made).fire() // armed for the writes before the job began
+	cut := <-runs
+	check := <-timers.made
+
+	// Act: a write lands before the check is due, and before the one after it.
+	writeOne(t, d, "c")
+	awaitJob(d)
+	if len(timers.made) != 0 {
+		t.Fatal("a write put the check of the reader off")
+	}
+	check.fire()
+	pinned := <-runs
+	again := <-timers.made
+	clock.advance(time.Minute)
+	again.fire()
+	<-runs
+
+	// Assert
+	if cut.result.Copied == 0 || cut.result.Checkpointed >= cut.result.WALFrames {
+		t.Fatalf("first run = %+v, want a copy a reader cut short", cut)
+	}
+	if pinned.result.Copied != 0 || pinned.result.Checkpointed >= pinned.result.WALFrames {
+		t.Fatalf("second run = %+v, want one that found nothing it could copy", pinned)
+	}
+	s.assertLogged(t, "warn", "a reader has pinned the WAL for at least 1m0s")
+}
+
+// ---- a pass SQLite could not make ----
+
+func TestACheckpointThatMeetsACommitWritingTheHeaderDidNotRun(t *testing.T) {
+	for _, holdWriter := range []bool{false, true} {
+		t.Run(fmt.Sprint("holding the writer: ", holdWriter), func(t *testing.T) {
+			// Arrange: what SQLite answers when it cannot read the header.
+			d, s := newFileStore(t)
+			writeOne(t, d, "a")
+			d.runCheckpoint = func(context.Context) (int, int64, int64, error) { return 1, -1, -1, nil }
+
+			// Act
+			result, err := d.checkpoint(ctx(), TriggerGrowth, holdWriter)
+
+			// Assert
+			if err != nil || !result.Collided || result.Copied != 0 || result.WALFrames != int64(d.wal.last.frames) {
+				t.Fatalf("checkpoint = %+v err=%v, want a run that did not happen over %d frames", result, err, d.wal.last.frames)
+			}
+			if records := checkpointRecords(t, s); len(records) != 1 {
+				t.Fatalf("records = %v, want one", records)
+			}
+			s.assertLogged(t, "info", "the checkpoint did not run, because a commit was writing the log's header as it began")
+			assertWriterFree(t, d)
+		})
+	}
+}
+
+func TestTheJobTriesACollidedCheckpointAgainAndLeavesTheReportedPinOpen(t *testing.T) {
+	// Arrange: a reported pin.
+	clock := &fakeClock{}
+	d, s, _, timers, runs := runPinnedJob(t, clock)
+	clock.advance(time.Minute)
+	(<-timers.made).fire()
+	<-runs
+	s.assertLogged(t, "warn", "a reader has pinned the WAL for at least 1m0s")
+	next := <-timers.made
+	d.runCheckpoint = func(context.Context) (int, int64, int64, error) { return 1, -1, -1, nil }
+
+	// Act
+	next.fire()
+	collided := <-runs
+	<-timers.made // re-armed, so the next trigger tries again
+
+	// Assert
+	if collided.err != nil || !collided.result.Collided {
+		t.Fatalf("run = %+v, want one that did not happen", collided)
+	}
+	for _, record := range walPinRecords(t, s) {
+		if strings.Contains(fmt.Sprint(record["message"]), "pin ended") {
+			t.Fatalf("a run that did not happen ended the pin: %v", record)
+		}
+	}
+}
+
+func TestACollidedGrowthCheckpointRunsAgainAtTheNextWrite(t *testing.T) {
+	// Arrange
+	d, _ := newFileStore(t)
+	pass := 0
+	d.runCheckpoint = func(c context.Context) (int, int64, int64, error) {
+		pass++
+		if pass == 1 {
+			return 1, -1, -1, nil
+		}
+		return d.passiveCheckpoint(c)
+	}
+	_, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 1})
+	writeOne(t, d, "a")
+	collided := <-runs
+
+	// Act
+	writeOne(t, d, "b")
+	again := <-runs
+
+	// Assert
+	if !collided.result.Collided || again.err != nil || again.result.Trigger != TriggerGrowth || again.result.Copied == 0 {
+		t.Fatalf("runs = %+v then %+v, want one that did not happen and then a growth checkpoint", collided, again)
+	}
 }
 
 // writerHeldRecords is every record of a checkpoint that held the writer.

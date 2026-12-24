@@ -26,7 +26,9 @@ import (
 // THE CHECKPOINT DOES NOT HOLD THE WRITER, but for the one short copy that
 // keeps the log bounded (THE BOUND, below). It runs on its own connection
 // (DB.ckpt), and a PASSIVE checkpoint takes SQLite's checkpointer lock alone,
-// never the WAL write lock, so producers keep committing while it copies. It
+// never the WAL write lock, so producers keep committing while it copies. (Should
+// it read the WAL-index header in the instant a commit is writing it, SQLite tries
+// that lock once, to read it again; see CheckpointResult.Collided.) It
 // used to take the one writer through the bulk tier for its whole pass: on a
 // host at a load average of 33 an idle checkpoint of 114 frames took 3123ms,
 // and the sidecar's batch committing a turn's transcript waited out all of it,
@@ -60,17 +62,20 @@ import (
 // last short copy holds the writer, so nothing arrives while it runs. That is
 // the one case in which a write waits for a copy, and it is always recorded. It
 // is taken only after a copy that left no frame it saw behind, so the writer
-// waits for the frames of one short copy and never for a backlog. A reader's
+// waits for the frames of one short copy, and those that landed during the sync
+// below, and never for a backlog. A reader's
 // snapshot can still keep the log from restarting; the next growth checkpoint
 // then tries again.
 //
 // THE DATABASE FILE IS SYNCED BEFORE THE WRITER IS TAKEN. SQLite syncs it after
-// a pass only when no commit landed during that pass, so the copies before this
-// one synced nothing, and the copy at the bound, during which nothing can land,
-// would sync everything they wrote. Measured 2026-12-24 with 65,365 frames
-// copied before it, at a load average of 50: the writer was held 436 and 443ms
-// without the sync, and 4 and 1ms after one, which took 614 and 444ms beside the
-// writer. A sync that fails is recorded, and the writer is not taken.
+// a pass only when no commit landed while it copied, so the copies before this one
+// have as a rule synced nothing, and the copy at the bound, during which nothing
+// can land, would sync everything they wrote. Measured 2026-12-24 with 65,365
+// frames copied before it, at a load average of 50: the writer was held 436 and
+// 443ms without the sync, and 4 and 1ms after one, which took 614 and 444ms
+// beside the writer. No write landed during those syncs; what does land is copied
+// while the writer is held. A sync that fails is recorded, and the writer is not
+// taken.
 //
 // NO PASS STARTS ON A LOG THAT IS COPIED WHOLE, and that keeps out the WAL-reset
 // bug of the bundled SQLite 3.51.2 (https://www.sqlite.org/wal.html, section
@@ -81,8 +86,11 @@ import (
 // at the bound included, begins with its own reading under the writer and is
 // skipped when nothing waits (copyWAL), and nothing but this job copies frames
 // while a writer lives, so from that reading until the pass has copied them no
-// commit can restart the log. A second path that checkpoints this database beside
-// the job would break that, so there is none and none may be added.
+// commit of this store can restart the log. A second path that checkpoints this
+// database beside the job would break that, so there is none and none may be added.
+// A WRITER OUTSIDE THE STORE IS NOT COVERED: a `sqlite3` shell that writes to the
+// file checkpoints it by itself once the log passes 1,000 pages. The live database
+// is opened from outside read-only.
 //
 // WHY PASSIVE, ALWAYS. A PASSIVE checkpoint copies what it can and NEVER waits
 // on a reader: FULL, RESTART and TRUNCATE all run the busy handler until every
@@ -195,6 +203,10 @@ type CheckpointResult struct {
 	ReadMarks []uint32
 	// Skipped is true when there was nothing to copy, so no checkpoint ran.
 	Skipped bool
+	// Collided is true when SQLite copied nothing because it read the WAL-index
+	// header in the instant a commit was writing it. The run says nothing about
+	// the log or its readers, and the next trigger tries again.
+	Collided bool
 	// before and after are the readings of the log on each side of the pass.
 	before, after walIndex
 }
@@ -430,6 +442,13 @@ func (d *DB) checkpoint(ctx context.Context, trigger CheckpointTrigger, holdWrit
 			logging.Values{"trigger": string(trigger), "wal_frames": pass.before.frames, "checkpointed": pass.before.backfilled})
 		return result, nil
 	}
+	if pass.collided {
+		result.Collided = true
+		result.WALFrames, result.Checkpointed = int64(pass.before.frames), int64(pass.before.backfilled)
+		d.log.Log(base, "the checkpoint did not run, because a commit was writing the log's header as it began; the next trigger tries again trigger={trigger} held_ms={held_ms} busy={busy}",
+			logging.Values{"trigger": string(trigger), "held_ms": pass.held.Milliseconds(), "busy": pass.busy})
+		return result, nil
+	}
 	result.WALFrames, result.Checkpointed = pass.frames, pass.checkpointed
 	// A LOG THAT RESTARTED WAS COPIED WHOLE. The pass reports the backfill
 	// mark it reads once it is done, and a producer's commit may restart the
@@ -487,6 +506,9 @@ type walPass struct {
 	frames, checkpointed int64
 	// skipped is true when the first reading found nothing to copy.
 	skipped bool
+	// collided is true when SQLite answered that it did not run: it counts no
+	// frames, which is -1, when it could not read the WAL-index header.
+	collided bool
 	// holding is true once the pass has taken the writer for its whole length.
 	holding bool
 	// lockWait is how long the pass queued for the writer, and held how long
@@ -539,6 +561,10 @@ func (d *DB) copyWAL(ctx context.Context, trigger CheckpointTrigger, holdWriter 
 	pass.busy, pass.frames, pass.checkpointed, err = run(ctx)
 	if err != nil {
 		return pass, storagef(err, "running the %s-triggered checkpoint", trigger)
+	}
+	if pass.frames < 0 {
+		pass.collided = true
+		return pass, nil
 	}
 	pass.after, waited, err = read(ctx)
 	pass.lockWait += waited
@@ -611,6 +637,10 @@ func (d *DB) syncBeforeHold() error {
 // IT IS NEVER CLOSED WHILE SQLITE HOLDS THE FILE, for the reason readWAL's is
 // not: SQLite's locks on the database file are fcntl locks too, and closing any
 // descriptor on the file would release them. Close closes it last.
+//
+// On macOS Go's Sync also flushes the drive's own cache, which SQLite's does not
+// by default. No write waits for it, and a stop waits for it to end, as it waits
+// for a copy.
 func (d *DB) syncDatabaseFile() error {
 	if d.dbFile == nil {
 		f, err := os.Open(d.path)
@@ -660,10 +690,12 @@ func newRealTimer(d time.Duration) checkpointTimer { return realTimer{clock.Syst
 // dropped. A sync that fails before the copy at the bound counts as that copy's
 // failure.
 //
-// A PIN ONCE SEEN IS CHECKED AGAIN AN IDLE INTERVAL LATER, WHATEVER IS WRITTEN
-// MEANWHILE. Releases re-arm the idle timer, so on a store that is written to
-// more often than that the next checkpoint would be the next growth one, hours
-// away under light writes, and the pin's warning with it.
+// A LOG A READER CUT A CHECKPOINT SHORT OF IS CHECKED AGAIN AN IDLE INTERVAL
+// LATER, WHATEVER IS WRITTEN MEANWHILE. Releases re-arm the idle timer, so on a
+// store that is written to more often than that the next checkpoint would be the
+// next growth one, hours away under light writes, and a pin's warning with it.
+// A checkpoint that copied up to the reader's snapshot counts too: the one after
+// it is the first that can find nothing to copy, which is what opens the pin.
 func (d *DB) RunCheckpoints(ctx context.Context, policy CheckpointPolicy) {
 	policy = policy.resolve()
 	newTimer := d.newCheckpointTimer
@@ -689,11 +721,13 @@ func (d *DB) RunCheckpoints(ctx context.Context, policy CheckpointPolicy) {
 
 	var mark walIndex
 	var pin walPinWatch
+	// readerCut says the last checkpoint that ran left frames a reader pinned.
+	readerCut := false
 	// once runs one checkpoint and folds its result into the job's state. It
-	// reports false when the checkpoint failed.
+	// reports false when the checkpoint failed or did not run.
 	once := func(trigger CheckpointTrigger, holdWriter bool) (CheckpointResult, bool) {
 		result, err := d.checkpoint(ctx, trigger, holdWriter)
-		if err == nil {
+		if err == nil && !result.Collided {
 			d.reportWALPin(&pin, result, policy.PinWarnAfter)
 		}
 		if d.checkpointDone != nil {
@@ -705,7 +739,12 @@ func (d *DB) RunCheckpoints(ctx context.Context, policy CheckpointPolicy) {
 			}
 			return result, false
 		}
+		if result.Collided {
+			arm()
+			return result, false
+		}
 		mark = result.mark()
+		readerCut = !result.Skipped && result.Checkpointed < result.WALFrames
 		return result, true
 	}
 	run := func(trigger CheckpointTrigger) {
@@ -754,8 +793,8 @@ func (d *DB) RunCheckpoints(ctx context.Context, policy CheckpointPolicy) {
 			switch {
 			case index.pending() <= 0:
 				disarm()
-			case pin.open && idleC != nil:
-				// The pin's own check is already due; a write does not put it off.
+			case readerCut && idleC != nil:
+				// The reader's own check is already due; a write does not put it off.
 			default:
 				arm()
 			}

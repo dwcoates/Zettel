@@ -810,7 +810,8 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
     of its own (`DB.dbFile`). SQLite syncs that file after a pass only when no
     commit landed during it, so the copy at the bound would otherwise sync what
     every earlier one wrote: the writer was held 436 and 443ms without the sync,
-    and 4 and 1ms with it (2026-12-24, 65,365 frames copied before it).
+    and 4 and 1ms with it (2026-12-24, 65,365 frames copied before it, no write
+    landing during the sync). What does land then is copied while the writer is held.
   - A sync that fails is an `error` record. The writer is not taken, and the next
     trigger tries again.
 - **EVERY PASS STARTS FROM ITS OWN READING UNDER THE WRITER, AND NOTHING ELSE
@@ -822,6 +823,13 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   under a pass that found frames waiting while this job alone copies them. Never
   checkpoint this database beside the job
   (`TestOnlyTheCheckpointJobsStatementCheckpoints`).
+  - A writer outside the store is not covered. A `sqlite3` shell that writes to the
+    file checkpoints it by itself once the log passes 1,000 pages, so open the live
+    database from outside with `-readonly` only.
+- **A PASS SQLITE COULD NOT MAKE IS NO RESULT.** A pass that reads the header in the
+  instant a commit is writing it copies nothing and answers -1 frames. It is one
+  `info` record (`CheckpointResult.Collided`), moves no mark, ends no pin, and the
+  next trigger tries again.
 - **IDLE TRIGGER.** The job also runs once no writer has released for
   `DefaultCheckpointIdle` (1 minute) with frames still waiting. The log is
   durable without the copy, and a shorter wait copies pages the next burst logs
@@ -869,10 +877,12 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   never ended. On 2026-09-28 that went on for four hours with nothing above
   verbose: modernc.org/sqlite before v1.40.1 leaked a stepped statement when
   its context ended mid-query.
-- **A PIN ONCE SEEN IS CHECKED AGAIN AN IDLE INTERVAL LATER**, and writes do not
-  put that check off, so the warning comes about a minute after the first
-  checkpoint that met the pin. On a store written to at least once a minute that
-  first checkpoint is a growth one, so the log can reach 64 MB before it.
+- **A LOG A READER CUT A CHECKPOINT SHORT OF IS CHECKED AGAIN AN IDLE INTERVAL
+  LATER**, and writes do not put that check off. So the warning comes about a minute
+  after the first checkpoint that found nothing it could copy, and that one comes at
+  most a minute after one that copied up to the reader's snapshot. On a store written
+  to at least once a minute the first checkpoint is a growth one, so the log can reach
+  64 MB before the reader is seen.
 - **A READ'S SNAPSHOT ENDS BEFORE THE READ RETURNS.** `beginRead` begins on
   `context.WithoutCancel(ctx)`, so the rollback is always the caller's own
   deferred one, not database/sql's asynchronous rollback of a cancelled
