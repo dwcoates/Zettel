@@ -596,6 +596,24 @@ func (g *gatedGit) CountCommits(ctx context.Context, dir, base, tip string) (uin
 	return g.inner.CountCommits(ctx, dir, base, tip)
 }
 
+func (g *gatedGit) ReplayCommits(ctx context.Context, dir, onto string, commits []string) (gitclient.Replay, error) {
+	ctx, err := g.enter(ctx, "ReplayCommits")
+	if err != nil {
+		return gitclient.Replay{}, err
+	}
+	defer g.leave()
+	return g.inner.ReplayCommits(ctx, dir, onto, commits)
+}
+
+func (g *gatedGit) MoveToReplay(ctx context.Context, dir string, replay gitclient.Replay) (gitclient.Replay, error) {
+	ctx, err := g.enter(ctx, "MoveToReplay")
+	if err != nil {
+		return gitclient.Replay{}, err
+	}
+	defer g.leave()
+	return g.inner.MoveToReplay(ctx, dir, replay)
+}
+
 func (g *gatedGit) StartRebase(ctx context.Context, dir, onto string, commits []string) (gitclient.RebaseStep, error) {
 	ctx, err := g.enter(ctx, "StartRebase")
 	if err != nil {

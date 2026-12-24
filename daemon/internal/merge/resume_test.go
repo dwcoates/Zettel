@@ -374,8 +374,10 @@ func TestAMergeResumedAfterItsRebaseFinishedGoesToItsTests(t *testing.T) {
 	resume(t, h)
 
 	// Assert.
-	if slices.Contains(h.git.calls, "start_rebase") || slices.Contains(h.git.calls, "continue_rebase") {
-		t.Fatalf("calls = %v, want no rebase command for a finished rebase", h.git.calls)
+	for _, never := range []string{"start_rebase", "continue_rebase", "replay_commits", "move_to_replay"} {
+		if slices.Contains(h.git.calls, never) {
+			t.Fatalf("calls = %v, want no rebase command for a finished rebase", h.git.calls)
+		}
 	}
 	if len(h.runner.argv) != 1 {
 		t.Fatalf("the gate ran %d times, want once", len(h.runner.argv))
@@ -394,6 +396,35 @@ func TestAMergeResumedBeforeItsRebaseBeganBeginsIt(t *testing.T) {
 	// Assert.
 	if !slices.Contains(h.git.calls, "start_rebase") {
 		t.Fatalf("calls = %v, want the recorded rebase begun", h.git.calls)
+	}
+}
+
+// TestAMergeResumedBeforeItsOneMoveReplaysAgain covers a stop anywhere before
+// the move of a rebase worked out whole: the record is the rebase's first, and
+// the branch stands where it stood.
+func TestAMergeResumedBeforeItsOneMoveReplaysAgain(t *testing.T) {
+	// Arrange: the target still stands at the recorded tip, so nothing but the
+	// resume itself could replay a second time.
+	h := newHarness(t)
+	interruptedAt(t, h, atStep(TabRebasing, 1))
+	h.git.refs["feature"] = branchHead
+	h.git.refs["HEAD"] = resumeTip
+	h.git.replaysTogether()
+	h.landsCleanly(mergeSHA)
+	h.gatePasses("daemon")
+
+	// Act.
+	resume(t, h)
+
+	// Assert: the recorded commits onto the recorded tip, moved once.
+	if want := append([]string{resumeTip}, shasOf(commits(3))...); len(h.git.replays) != 1 || !slices.Equal(h.git.replays[0], want) {
+		t.Fatalf("replays = %v, want the one of %v", h.git.replays, want)
+	}
+	if len(h.git.moves) != 1 || h.git.seen("start_rebase") {
+		t.Fatalf("calls = %v, want the one move and no rebase in the worktree", h.git.calls)
+	}
+	if !loggedLike(h, logLike{level: "info", op: "daemon.merge.resume", text: "the rebase had not begun before the restart; it begins now"}) {
+		t.Fatalf("records = %+v, want the resume read as a rebase that had not begun", h.logs.Records())
 	}
 }
 

@@ -349,10 +349,12 @@ type replay struct {
 	continued bool
 }
 
-// rebase replays the branch onto tip, commit by commit, in the branch's
-// worktree. It answers the failed outcome when a conflict's resolution gave
-// up, and an error when a rebase command failed outright; in both cases the
-// rebase is left exactly where git left it.
+// rebase replays the branch onto tip: in git's object database, the branch and
+// its worktree moved once at the end, or commit by commit in the branch's
+// worktree when only a real rebase will do (startRebase). It answers the
+// failed outcome when a conflict's resolution gave up, and an error when a
+// rebase command failed outright; in both cases the rebase is left exactly
+// where git left it.
 func (r *run) rebase(ctx context.Context, tip, targetBranch string) (*outcome, error) {
 	return r.untilCommitted(ctx, tip, targetBranch, func() (*outcome, error) { return r.rebaseOnce(ctx, tip, targetBranch) })
 }
@@ -513,7 +515,7 @@ func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved
 	}
 	r.setStep(ctx, footer.StepRebasing, func(f *footer.MergeFacts) {
 		f.Total = len(commits)
-		f.Line = rebaseCommandLine(pickLine(commits[0]))
+		f.Line = rebaseCommandLine(replayCommand)
 	})
 	r.rebasing.Lines = append(r.rebasing.Lines, replaying)
 	r.rebasing.reachCommit(0, r.o.nowMS())
@@ -523,7 +525,67 @@ func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved
 	}
 	r.o.log(ctx, r.ws).Info(op, "rebasing the branch onto the target's tip", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "branch": branch, "worktree": dir, "onto": tip, "commits": len(commits)})
-	step, err := r.git.StartRebase(ctx, dir, tip, shasOf(commits))
+	return r.startRebase(ctx, p, tip, targetBranch)
+}
+
+// The two ways a rebase runs, as its record and its count name them.
+const (
+	// RebaseInObjects is a rebase worked out in git's object database, with
+	// one move of the branch and its worktree at the end.
+	RebaseInObjects = "in_objects"
+	// RebaseInWorktree is a rebase git ran commit by commit in the worktree.
+	RebaseInWorktree = "in_worktree"
+	// RebaseNoReason is the reason a RebaseInObjects is counted under; a
+	// RebaseInWorktree's is a gitclient.ReplayReason.
+	RebaseNoReason = "none"
+)
+
+// startRebase replays P's commits onto TIP from the start, the record of the
+// rebase already written, and follows the rebase to its end.
+//
+// A CLEAN REBASE NEVER TOUCHES THE WORKTREE UNTIL ITS ONE MOVE
+// (gitclient.ReplayCommits, MoveToReplay). Only a rebase the replay refuses, a
+// conflict above all, runs commit by commit in the worktree, from the start:
+// that is the rebase a session can resolve, a later run can continue, and an
+// abandonment can abort.
+//
+// NOTHING IS RECORDED BETWEEN THE REPLAY AND ITS MOVE, because nothing has
+// happened to the branch: a stop before the move is read back as a rebase that
+// had not begun, and one after it as a rebase that finished (resumeRebase).
+//
+// WHICH WAY IT RAN IS COUNTED AND RECORDED, once per rebase, with the reason
+// when it ran in the worktree: otherwise nobody would see every rebase go back
+// to the slow way.
+func (r *run) startRebase(ctx context.Context, p *replay, tip, targetBranch string) (ended *outcome, err error) {
+	dir, began := r.subject.dir, r.o.deps.Now()
+	replayed, err := r.git.ReplayCommits(ctx, dir, tip, shasOf(p.commits))
+	if err == nil && replayed.Refused == "" {
+		r.drawRebaseCommand(moveCommand(replayed))
+		replayed, err = r.git.MoveToReplay(ctx, dir, replayed)
+	}
+	if err != nil {
+		return r.replayLoop(ctx, p, gitclient.RebaseStep{}, err, tip, targetBranch)
+	}
+	path, reason := RebaseInObjects, RebaseNoReason
+	if replayed.Refused != "" {
+		path, reason = RebaseInWorktree, string(replayed.Refused)
+	}
+	r.o.deps.Meter.CountRebase(r.repoName, path, reason)
+	defer func() {
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "branch": r.subject.branch, "worktree": dir, "onto": tip,
+			"path": path, "reason": reason, "detail": replayed.Detail, "commits": len(p.commits), "batches": replayed.Batches,
+			"duration_ms": r.o.deps.Now().Sub(began).Milliseconds()}
+		if err != nil {
+			fields["error"] = err.Error()
+		}
+		r.o.log(ctx, r.ws).Info("daemon.merge.rebase_path", "the rebase ended", fields)
+	}()
+	if replayed.Refused == "" {
+		r.replayedTogether(p)
+		return r.replayLoop(ctx, p, gitclient.RebaseStep{Done: true}, nil, tip, targetBranch)
+	}
+	r.drawRebaseCommand(pickLine(p.commits[0]))
+	step, err := r.git.StartRebase(ctx, dir, tip, shasOf(p.commits))
 	return r.replayLoop(ctx, p, step, err, tip, targetBranch)
 }
 
@@ -833,8 +895,8 @@ func (r *run) resumeRebase(ctx context.Context, p *replay, tip, targetBranch, br
 		return r.untilCommitted(ctx, tip, targetBranch, func() (*outcome, error) {
 			r.resumeReplay(p)
 			r.publishReplay()
-			step, err := r.git.StartRebase(ctx, dir, tip, shasOf(p.commits))
-			return r.replayLoop(ctx, p, step, err, tip, targetBranch)
+			r.drawRebaseCommand(replayCommand)
+			return r.startRebase(ctx, p, tip, targetBranch)
 		})
 	}
 	return r.contradiction(ctx, fmt.Sprintf("no rebase stands in %s, and %s is at %s: neither on %s's tip %s nor at %s, where it stood before the recorded rebase",
@@ -871,12 +933,7 @@ func (r *run) replayed(ctx context.Context, p *replay, done bool) {
 		p.done = len(p.commits)
 	}
 	now := r.o.nowMS()
-	current := &r.rebasing.Commits[i]
-	current.Lines = append(current.Lines, fmt.Sprintf("replayed %d/%d", p.done, len(p.commits)))
-	if !current.Span.begun() {
-		current.Span.StartedMS = now
-	}
-	current.Span.settle(now, "")
+	r.rebasing.commitReplayed(i, p.done, now)
 	if done {
 		r.rebasing.reachCommit(len(p.commits), now)
 		r.rebasing.Span.settle(now, "")
@@ -891,6 +948,22 @@ func (r *run) replayed(ctx context.Context, p *replay, done bool) {
 	r.publishRebasing(false)
 	r.publishCommit(i, false)
 	r.publishCommit(p.done, false)
+}
+
+// replayedTogether stands every commit of P but the last on the tip, each with
+// its own line: the one move that finished the rebase put them there at once.
+// The last is the finished rebase's to record (replayed).
+func (r *run) replayedTogether(p *replay) {
+	now := r.o.nowMS()
+	p.done = len(p.commits) - 1
+	for i := range p.done {
+		r.rebasing.commitReplayed(i, i+1, now)
+	}
+}
+
+// drawRebaseCommand draws TEXT as the rebase command running now.
+func (r *run) drawRebaseCommand(text string) {
+	r.updateFacts(func(f *footer.MergeFacts) { f.Line = rebaseCommandLine(text) })
 }
 
 // rebaseFailed settles the rebasing tab and the footer's line on a rebase
@@ -1921,6 +1994,16 @@ func stillWanted(ctx context.Context) error {
 // commit in one, and a merge such a daemon left behind may still hold one,
 // which the recovery and a requeue remove (sweepTrees).
 const mergeTreesDir = "merge-trees"
+
+// replayCommand is the command that works a rebase out in the object database,
+// as the footer draws it (gitclient.ReplayCommits).
+const replayCommand = "git merge-tree --write-tree --stdin"
+
+// moveCommand is the command that moves the branch and its worktree to REPLAY,
+// as the footer draws it (gitclient.MoveToReplay).
+func moveCommand(replay gitclient.Replay) string {
+	return "git rebase --onto " + short(replay.Replayed) + " " + short(replay.Head)
+}
 
 // pickLine is the rebase command replaying one commit, as the footer draws it.
 func pickLine(c gitclient.Commit) string {

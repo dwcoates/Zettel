@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"zettel/daemon/internal/gitclient"
 )
 
 // counter is a sequence for a bare fake git.
@@ -139,6 +141,58 @@ func TestAnOpenGatePassesCountCommitsThrough(t *testing.T) {
 	// Assert.
 	if err != nil || !slices.Contains(inner.calls, "count_commits") {
 		t.Fatalf("CountCommits = %v with calls %v, want the inner git asked", err, inner.calls)
+	}
+}
+
+// replayCalls are the two commands of a rebase worked out in the object
+// database, through a gate.
+var replayCalls = []struct {
+	name, call string
+	run        func(g *gatedGit) (gitclient.Replay, error)
+}{
+	{name: "ReplayCommits", call: "replay_commits", run: func(g *gatedGit) (gitclient.Replay, error) {
+		return g.ReplayCommits(context.Background(), "/repo", "tip", []string{"a"})
+	}},
+	{name: "MoveToReplay", call: "move_to_replay", run: func(g *gatedGit) (gitclient.Replay, error) {
+		return g.MoveToReplay(context.Background(), "/repo", scriptedReplay)
+	}},
+}
+
+func TestAStoppedGateReplaysAndMovesNothing(t *testing.T) {
+	for _, tt := range replayCalls {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			inner := newFakeGit(counter())
+			gate := newGatedGit(inner, time.Now)
+			gate.stop()
+
+			// Act.
+			got, err := tt.run(gate)
+
+			// Assert.
+			if got != (gitclient.Replay{}) || !errors.Is(err, errMergeStopping) || len(inner.calls) != 0 {
+				t.Fatalf("%s = (%+v, %v) with calls %v, want errMergeStopping and no git", tt.name, got, err, inner.calls)
+			}
+		})
+	}
+}
+
+func TestAnOpenGatePassesAReplayAndItsMoveThrough(t *testing.T) {
+	for _, tt := range replayCalls {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			inner := newFakeGit(counter())
+			inner.replaysTogether()
+			gate := newGatedGit(inner, time.Now)
+
+			// Act.
+			got, err := tt.run(gate)
+
+			// Assert.
+			if err != nil || got != scriptedReplay || !slices.Equal(inner.calls, []string{tt.call}) {
+				t.Fatalf("%s = (%+v, %v) with calls %v, want the inner git's answer", tt.name, got, err, inner.calls)
+			}
+		})
 	}
 }
 
