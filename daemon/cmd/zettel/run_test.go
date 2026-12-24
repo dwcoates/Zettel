@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
 	"zettel/daemon/internal/holderensure"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/procmetrics"
@@ -2539,6 +2540,8 @@ func TestABootRefusalNamesTheProcessHoldingTheLock(t *testing.T) {
 // TestServeWaitsForTheCreatesBeforeAnyAnswerOrStreamIsEnded pins where the
 // exit's wait for creates sits: after the withdrawal, and before the grace
 // waits and the stream ends, so a create's outcome still reaches its client.
+// The unanswered editor evaluations are ended between the two: a create an
+// evaluation asked for is still finished, and no evaluation holds the grace.
 func TestServeWaitsForTheCreatesBeforeAnyAnswerOrStreamIsEnded(t *testing.T) {
 	// Arrange.
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -2561,6 +2564,7 @@ func TestServeWaitsForTheCreatesBeforeAnyAnswerOrStreamIsEnded(t *testing.T) {
 		served <- serve(ctx, listener, gate, serveExit{
 			OnShuttingDown: record("withdraw"),
 			AwaitCreates:   record("await_creates"),
+			EndEvaluations: record("end_evaluations"),
 			Log:            dlog.NewTestLogger(),
 		})
 	}()
@@ -2571,7 +2575,7 @@ func TestServeWaitsForTheCreatesBeforeAnyAnswerOrStreamIsEnded(t *testing.T) {
 
 	// Assert.
 	got := gate.recorded()
-	want := []string{"withdraw", "await_creates", "AwaitQuiet", "AwaitPushesSent"}
+	want := []string{"withdraw", "await_creates", "end_evaluations", "AwaitQuiet", "AwaitPushesSent"}
 	if !slices.Equal(got[:min(len(got), len(want))], want) {
 		t.Fatalf("the exit's steps = %v, want %v first", got, want)
 	}

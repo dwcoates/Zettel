@@ -906,6 +906,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	serveErr := h.Serve(serving, accept, server.H2C(srv, log), serveExit{
 		OnShuttingDown: beginShutdown(claim, accept, withdrawal, log),
 		AwaitCreates:   built.AwaitCreates,
+		EndEvaluations: srv.EndEvaluations,
 		EndStreams:     endStreams,
 		Mark:           teardown.mark,
 		Log:            log,
@@ -1068,6 +1069,10 @@ type serveExit struct {
 	// before any answer or stream is ended, so a create's outcome still
 	// reaches its client.
 	AwaitCreates func()
+	// EndEvaluations, when non-nil, ends the editor evaluations nobody has
+	// answered; the shutdown runs it right before it waits for the calls being
+	// answered, each of which such an evaluation is.
+	EndEvaluations func()
 	// EndStreams, when non-nil, ends every standing stream the surface serves
 	// (the server's Close); the shutdown runs it once the pushes owed were
 	// sent, and waits for every stream's end -- each answer and each end
@@ -1193,6 +1198,13 @@ func serve(ctx context.Context, l net.Listener, h http.Handler, exit serveExit) 
 		// stream had been ended 211 microseconds later, so the caller read
 		// `unexpected EOF` from a stop the daemon had performed. This waits
 		// for the handlers; the last wait below waits for their bytes.
+		//
+		// AN UNANSWERED EDITOR EVALUATION IS ENDED FIRST. Its handler returns
+		// only once the editor has run the text, which may take any time, so
+		// it would hold this wait for the whole grace.
+		if exit.EndEvaluations != nil {
+			exit.EndEvaluations()
+		}
 		start := time.Now()
 		gate.AwaitQuiet(time.Until(deadline))
 		mark("serve_await_quiet", start)

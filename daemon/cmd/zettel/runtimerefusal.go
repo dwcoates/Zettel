@@ -122,6 +122,8 @@ func describeEvalRefusal(ws string, e *zettelv1.EvaluateInEditorError) (string, 
 		return fmt.Sprintf("no editor serves %s, so nothing can evaluate the text", ws), nil
 	case *zettelv1.EvaluateInEditorError_TimedOut:
 		return fmt.Sprintf("the editor did not answer within %dms", r.TimedOut.GetDeadlineMs()), nil
+	case *zettelv1.EvaluateInEditorError_StandingDown:
+		return "the daemon is standing down and waited no longer for the editor's answer; the text may still have been evaluated", nil
 	}
 	return "", undescribed("evaluating in "+ws+"'s editor", e)
 }

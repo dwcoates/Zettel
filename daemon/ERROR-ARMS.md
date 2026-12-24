@@ -288,3 +288,16 @@ registration at ERROR. RegisterWorkspaces answers the same arm per dir in its
 | rpc | arm | daemon-side refusal | package |
 | --- | --- | --- | --- |
 | RegisterWorkspace / RegisterWorkspaces | `transferring_away` (tag 4) | the registered row's standing is transferring_away; `address` is the successor the workspace registers at | workspace |
+
+## `EvaluateInEditorError.standing_down` landed, 2026-12-23
+
+An editor evaluation holds its call until the editor has run the text, so one
+nobody answered held the daemon's exit for its whole grace. The exit now ends
+every evaluation still unanswered before it waits for the calls being answered
+(`Server.EndEvaluations`), and refuses one asked for after that before the
+editor is sent anything. The text of an evaluation ended this way may still
+have run.
+
+| rpc | arm | daemon-side refusal | package |
+| --- | --- | --- | --- |
+| EvaluateInEditor | `standing_down` (tag 4) | the daemon is exiting and waits on no editor | server |

@@ -155,6 +155,8 @@ enqueue until its stream sent it (`publish.StreamPushes`).
 No client stream ends without an end frame, on ANY exit path: a handover's
 last transfer, a layout restart's stand-down, a drain, a signal, a state-root
 loss. `serve` (cmd/zettel/run.go) takes ONE deadline, the exit's grace,
+ends every editor evaluation nobody answered (`EndEvaluations`, whose caller
+reads `standing_down`; its handler would otherwise hold the whole grace),
 and waits on events up to it: every unary handler returned (`AwaitQuiet`),
 every push owed to a standing stream sent (`AwaitPushesSent`), then
 `Serving.EndStreams` with the surface's `Close` (idempotent), which ends every

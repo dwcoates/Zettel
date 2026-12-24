@@ -97,6 +97,7 @@ var runtimeRefusals = func() []describedRefusal {
 				{name: "unknown_workspace", err: armed(eval, "unknown_workspace", nil), want: "the daemon has no workspace ws"},
 				{name: "no_editor", err: armed(eval, "no_editor", nil), want: "no editor serves ws, so nothing can evaluate the text"},
 				{name: "timed_out", err: armedWith(eval, "timed_out", map[string]any{"deadline_ms": uint32(5000)}), want: "the editor did not answer within 5000ms"},
+				{name: "standing_down", err: armed(eval, "standing_down", nil), want: "the daemon is standing down and waited no longer for the editor's answer; the text may still have been evaluated"},
 			},
 			describe: func(e proto.Message) (string, error) {
 				return describeEvalRefusal("ws", e.(*zettelv1.EvaluateInEditorError))

@@ -399,6 +399,11 @@ type Server interface {
 	// to decide whether its edge actually changed anything.
 	PublishHostWorkspace(ctx context.Context, ws ids.WorkspaceID)
 
+	// EndEvaluations ends every editor evaluation still waiting on its answer,
+	// and refuses every later one. The exit calls it before it waits for the
+	// calls being answered, which an unanswered evaluation would hold open.
+	EndEvaluations()
+
 	// Daemon pushes a daemon-scoped fact onto every WatchDaemon stream — the
 	// graceful rollout's stand-down announcement. It serves Emacs AND every
 	// webview alike (R3).
