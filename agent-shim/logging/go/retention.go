@@ -100,9 +100,7 @@ func (r *RotatingFile) expireGenerationsLocked(now time.Time) ([]string, error) 
 	cutoff := now.Add(-r.retention)
 	var removed []string
 	var errs []error
-	// One slot past the last holds the oldest generation while a roll that
-	// failed has yet to be made good (roll.go).
-	for i := 1; i <= r.backups+1; i++ {
+	for i := 1; i <= LastSlot(r.backups); i++ {
 		path := generationPath(r.path, i)
 		info, err := os.Lstat(path)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -260,7 +258,7 @@ func PruneGenerations(current string, backups int, now time.Time, retention time
 	rule := agedPast(now, retention)
 	report := PruneReport{Sizes: map[string]int64{}}
 	var errs []error
-	for i := 1; i <= backups; i++ {
+	for i := 1; i <= LastSlot(backups); i++ {
 		if err := pruneAlone(generationPath(current, i), rule, &report); err != nil {
 			errs = append(errs, err)
 		}

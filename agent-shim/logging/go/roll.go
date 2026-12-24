@@ -293,7 +293,7 @@ func (r *RotatingFile) rollLocked() (RollOutcome, error) {
 	retired := r.f
 	r.f, r.size, r.limit = next, size, r.cap
 
-	dropped := r.disk.remove(generationPath(r.path, r.backups+1))
+	dropped := r.disk.remove(generationPath(r.path, LastSlot(r.backups)))
 	if errors.Is(dropped, fs.ErrNotExist) {
 		dropped = nil
 	}

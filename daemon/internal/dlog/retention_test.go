@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"zettel/logging"
+	"zettel/logging/rolltest"
 
 	"golang.org/x/sys/unix"
 )
@@ -226,6 +227,36 @@ func TestRetainOnceLeavesABusyStdioLogToTheOtherDaemon(t *testing.T) {
 	}
 	if ctx := f.passRecord(t)["context"].(map[string]any); ctx["failures"] != float64(0) {
 		t.Errorf("pass context %v, want no failures", ctx)
+	}
+}
+
+func TestRetainOnceRecordsAStdioLogThatCannotRoll(t *testing.T) {
+	// Arrange: a stdio log past the retention that cannot roll.
+	f := newRetentionFixture(t)
+	std := newStdioFixtureIn(t, f.logsDir)
+	f.s.stdio = std.adopt(t)
+	std.writeThroughFd(t, "old\n")
+	age(t, std.path, f.stale())
+	rolltest.Block(t, std.path)
+
+	// Act.
+	f.s.retainOnce(f.now)
+
+	// Assert: one record of it, one failure counted, and no roll claimed.
+	var rolls []map[string]any
+	for _, rec := range readRecords(t, f.runLog) {
+		switch rec["operation"] {
+		case "daemon.dlog.roll_failed":
+			rolls = append(rolls, rec)
+		case "daemon.dlog.retention_failed":
+			t.Errorf("record %v, want the failed roll recorded once", rec)
+		}
+	}
+	if len(rolls) != 1 || rolls[0]["level"] != "error" || rolls[0]["context"].(map[string]any)["log"] != std.path {
+		t.Errorf("roll_failed records %v, want one of the stdio log", rolls)
+	}
+	if ctx := f.passRecord(t)["context"].(map[string]any); ctx["failures"] != float64(1) || ctx["stdio_rolled"] != false {
+		t.Errorf("pass context %v, want one failure and no roll", ctx)
 	}
 }
 

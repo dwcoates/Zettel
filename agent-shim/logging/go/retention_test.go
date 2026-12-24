@@ -383,8 +383,10 @@ func TestPruneGenerations(t *testing.T) {
 			files: map[string]time.Time{"a.log.1": fresh, "a.log.2": expired}, wantRemoved: []string{"a.log.2"}, wantKept: 1},
 		{name: "a generation a writer still holds is kept",
 			files: map[string]time.Time{"a.log.1": expired}, holdShared: "a.log.1", wantHeld: []string{"a.log.1"}},
-		{name: "a slot past the retained ones is not looked at",
-			files: map[string]time.Time{"a.log.4": expired}},
+		{name: "the oldest generation is expired one slot past the last, where a failed roll left it",
+			files: map[string]time.Time{"a.log.3": fresh, "a.log.4": expired}, wantRemoved: []string{"a.log.4"}, wantKept: 1},
+		{name: "a slot no roll reaches is not looked at",
+			files: map[string]time.Time{"a.log.5": expired}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

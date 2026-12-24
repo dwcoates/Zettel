@@ -294,6 +294,11 @@ func (r *RotatingFile) Close() error {
 	return errors.Join(errs...)
 }
 
+// LastSlot answers the highest slot a generation of a log that keeps BACKUPS of
+// them can be in. It is one past the last retained one, where the oldest stands
+// while a roll that could not remove it has yet to be made good (roll.go).
+func LastSlot(backups int) int { return backups + 1 }
+
 // generationPath names the i-th retained generation.
 func generationPath(path string, i int) string { return path + "." + strconv.Itoa(i) }
 
