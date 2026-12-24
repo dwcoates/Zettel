@@ -1,15 +1,19 @@
 package fence
 
 import (
+	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -90,24 +94,42 @@ func TestAFencedProcessWritesOnlyInItsOwnPlaces(t *testing.T) {
 	}
 }
 
+// A FAULTED PID MAY COME OUT AS -1, every process there is. The signal is one
+// nothing dies of, should it get out.
 func TestAFencedProcessSignalsOnlyItsOwn(t *testing.T) {
-	// Arrange
-	other := exec.Command("/bin/cat")
+	// Arrange: a process outside, saying what it gets.
+	const listener = `$| = 1; $SIG{URG} = sub { print "got\n" }; print "up\n"; while (sysread STDIN, my $b, 1) { print "still\n" }`
+	other := exec.Command("/usr/bin/perl", "-e", listener)
 	in, err := other.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := other.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := other.Start(); err != nil {
 		t.Fatal(err)
 	}
+	said := bufio.NewReader(out)
+	if up, err := said.ReadString('\n'); up != "up\n" {
+		t.Fatalf("the process outside said %q: %v", up, err)
+	}
 	f := up(t)
 
 	// Act
-	out, code := sh(t, f, fmt.Sprintf(`cat </dev/zero >/dev/null & kill $! && echo own; kill %d && echo other; exit 0`, other.Process.Pid))
+	got, code := sh(t, f, fmt.Sprintf(`cat </dev/zero >/dev/null & kill $! && echo own; kill -URG %d && echo other; perl -e 'kill "URG", -1'; exit 0`, other.Process.Pid))
 
 	// Assert
-	if code != 0 || !strings.Contains(out, "own") || strings.Contains(out, "other\n") || strings.HasSuffix(out, "other") {
-		t.Errorf("exit %d: %s", code, out)
+	if code != 0 || !strings.Contains(got, "own") || regexp.MustCompile(`(?m)^other$`).MatchString(got) {
+		t.Errorf("exit %d: %s", code, got)
+	}
+	// It would have printed the signal before answering what came after.
+	if _, err := in.Write([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	if line, err := said.ReadString('\n'); line != "still\n" {
+		t.Errorf("the process outside said %q: %v", line, err)
 	}
 	in.Close()
 	if err := other.Wait(); err != nil {
@@ -117,36 +139,55 @@ func TestAFencedProcessSignalsOnlyItsOwn(t *testing.T) {
 
 func TestAFencedProcessReachesNoServiceOfTheHost(t *testing.T) {
 	// Arrange
-	listen := func() net.Listener {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
+	listen := func(network, address string) net.Listener {
+		l, err := net.Listen(network, address)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { l.Close() })
 		return l
 	}
-	before := listen()
+	local := func() net.Listener { return listen("tcp", "127.0.0.1:0") }
+	udp, err := net.ListenPacket("udp", "0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { udp.Close() })
+	dir, err := os.MkdirTemp("/tmp", "zf-") // a socket's path is short
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	socket := listen("unix", filepath.Join(dir, "s"))
+	before := local()
 	f := up(t)
-	between := listen()
+	between := local()
 	if err := f.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	after := listen()
+	after := local()
 	connect := func(a net.Addr) string {
 		return fmt.Sprintf("/usr/bin/nc -z 127.0.0.1 %d", a.(*net.TCPAddr).Port)
 	}
+	perl := func(open string) string { return "/usr/bin/perl -MSocket -e '" + open + " or die $!'" }
+	const refused = "not permitted"
 	cases := []struct {
 		name, script string
-		ok           bool
+		// refused is the kernel's word for it, "" where it goes through.
+		refused string
 	}{
-		{"a port opened since", connect(after.Addr()), true},
-		{"a port something else listened on", connect(before.Addr()), false},
-		{"a port opened before the last refresh", connect(between.Addr()), false},
-		{"another host", "/usr/bin/nc -z -G 1 192.0.2.1 80", false},
-		{"the service manager", "/bin/launchctl list", false},
-		{"keeping the host awake", "/usr/bin/caffeinate /usr/bin/true", false},
-		{"the Go toolchain", "go version", true},
-		{"reading the process table", "/bin/ps -p 1", true},
+		{"a port opened since", connect(after.Addr()), ""},
+		{"a port something else listened on", connect(before.Addr()), refused},
+		{"a port opened before the last refresh", connect(between.Addr()), refused},
+		{"a UDP port something else listened on", perl(fmt.Sprintf(`socket(S, PF_INET, SOCK_DGRAM, 0) && send(S, "x", 0, sockaddr_in(%d, INADDR_LOOPBACK))`, udp.LocalAddr().(*net.UDPAddr).Port)), refused},
+		{"another host", perl(`socket(S, PF_INET, SOCK_STREAM, 0) && connect(S, sockaddr_in(80, inet_aton("192.0.2.1")))`), refused},
+		{"a unix socket elsewhere", perl(`socket(S, PF_UNIX, SOCK_STREAM, 0) && connect(S, sockaddr_un("` + socket.Addr().String() + `"))`), refused},
+		{"a unix socket of its own", perl(`chdir $ENV{ZETTEL_TEST_SHORT_BASE}; socket(L, PF_UNIX, SOCK_STREAM, 0) && bind(L, sockaddr_un("own")) && listen(L, 1) && socket(S, PF_UNIX, SOCK_STREAM, 0) && connect(S, sockaddr_un("own"))`), ""},
+		{"the service manager", "/bin/launchctl list", refused},
+		{"keeping the host awake", "/usr/bin/caffeinate /usr/bin/true", refused},
+		{"the Go toolchain", "go version", ""},
+		{"Apple's own compiler", "/usr/bin/clang --version", ""},
+		{"reading the process table", "/bin/ps -p 1", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -154,10 +195,48 @@ func TestAFencedProcessReachesNoServiceOfTheHost(t *testing.T) {
 			out, code := sh(t, f, tc.script)
 
 			// Assert
-			if (code == 0) != tc.ok {
-				t.Fatalf("exit %d, want success %t: %s", code, tc.ok, out)
+			if (code == 0) != (tc.refused == "") || strings.Contains(out, refused) != (tc.refused != "") {
+				t.Fatalf("exit %d, want it to say %q: %s", code, tc.refused, out)
 			}
 		})
+	}
+}
+
+// A TERMINAL OF THE USER'S IS WRITTEN TO BY NO FENCED PROCESS, though one it
+// opens itself is.
+func TestAFencedProcessWritesToNoTerminalButItsOwn(t *testing.T) {
+	// Arrange: a terminal opened out here stands for the user's.
+	theirs := exec.Command("/usr/bin/perl", "-MIO::Pty", "-e", `$| = 1; my $p = IO::Pty->new; print $p->ttyname, "\n"; <STDIN>`)
+	in, err := theirs.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	said, err := theirs.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := theirs.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		in.Close()
+		if err := theirs.Wait(); err != nil {
+			t.Error(err)
+		}
+	})
+	name, err := bufio.NewReader(said).ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	const script = `$| = 1; my $p = IO::Pty->new; open(X, ">", $p->ttyname) or die "its own: $!"; print "own\n"; open(X, ">", $ARGV[0]) or die $!`
+	f := up(t)
+
+	// Act
+	out, code := sh(t, f, "/usr/bin/perl -MIO::Pty -e '"+script+"' "+strings.TrimSpace(name))
+
+	// Assert
+	if code == 0 || !strings.Contains(out, "own") || !strings.Contains(out, "not permitted") {
+		t.Fatalf("exit %d: %s", code, out)
 	}
 }
 
@@ -179,22 +258,54 @@ func TestAFencedProcessSeesOnlyItsOwnEnvironment(t *testing.T) {
 // not reach, and prints its pid.
 const stray = `/usr/bin/perl -MPOSIX -e 'pipe(R, W); if (fork) { close W; <R>; exit } close R; setsid; $| = 1; print "$$\n"; open STDOUT, ">/dev/null"; open STDERR, ">/dev/null"; close W; sleep 600' "$TMPDIR/stray"`
 
-// A PROCESS THAT CRASHED HAS WHAT IT LEFT RUNNING ENDED AT ONCE, not when
-// the measurement ends hours later.
-func TestAProcessThatCrashedLeavesNothingRunning(t *testing.T) {
-	// Arrange
-	f := up(t)
-
-	// Act
-	out, code := sh(t, f, stray+"; exit 2")
-
-	// Assert
+// checkEnded fails the test unless the process a script printed the pid of
+// has ended: gone, or a zombie nobody has collected yet.
+func checkEnded(t *testing.T, printed string) {
+	t.Helper()
 	var pid int
-	if _, err := fmt.Sscan(out, &pid); err != nil || code != 2 {
-		t.Fatalf("exit %d, no stray to end: %s", code, out)
+	if _, err := fmt.Sscan(printed, &pid); err != nil {
+		t.Fatalf("no stray to end: %s", printed)
 	}
-	if err := syscall.Kill(pid, 0); err != syscall.ESRCH {
-		t.Errorf("the stray %d outlived the process: %v", pid, err)
+	state, err := exec.Command("/bin/ps", "-o", "state=", "-p", strconv.Itoa(pid)).Output()
+	var gone *exec.ExitError
+	if err != nil && !errors.As(err, &gone) {
+		t.Fatal(err)
+	}
+	if s := strings.TrimSpace(string(state)); s != "" && !strings.HasPrefix(s, "Z") {
+		t.Errorf("the stray %d is still running, in state %s", pid, s)
+	}
+}
+
+// WHAT A PROCESS LEFT RUNNING ENDS LONG BEFORE THE MEASUREMENT, which goes on
+// for hours: at once when it crashed, else at the next refresh.
+func TestAProcessLeavesNothingRunning(t *testing.T) {
+	cases := []struct {
+		name, exit string
+		code       int
+		refresh    bool
+	}{
+		{"one that crashed", "; exit 2", 2, false},
+		{"one that ended well", "", 0, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := up(t)
+
+			// Act
+			out, code := sh(t, f, stray+tc.exit)
+			if tc.refresh {
+				if err := f.Refresh(context.Background()); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// Assert
+			if code != tc.code {
+				t.Fatalf("exit %d, want %d: %s", code, tc.code, out)
+			}
+			checkEnded(t, out)
+		})
 	}
 }
 
@@ -211,9 +322,8 @@ func TestAFencedProcessLeavesNothingBehind(t *testing.T) {
 	left, _ := os.ReadDir(f.base)
 
 	// Assert
-	var pid int
-	if _, err := fmt.Sscan(out, &pid); err != nil || code != 0 {
-		t.Fatalf("exit %d, no stray to end: %s", code, out)
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
 	}
 	if len(left) != 0 {
 		t.Errorf("the process's root is left: %v", left)
@@ -221,11 +331,26 @@ func TestAFencedProcessLeavesNothingBehind(t *testing.T) {
 	if err := f.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Kill(pid, 0); err != syscall.ESRCH {
-		t.Errorf("the stray %d outlived the fence: %v", pid, err)
-	}
+	checkEnded(t, out)
 	if _, err := os.Stat(f.base); !os.IsNotExist(err) {
 		t.Errorf("%s is left: %v", f.base, err)
+	}
+}
+
+func TestToolchain(t *testing.T) {
+	refused := refusedUnder("/Users/someone")
+	cases := []struct{ name, path, want string }{
+		{"in a directory of its own", "/opt/homebrew/Cellar/go/1.24/bin/go", within("/opt/homebrew/Cellar/go/1.24")},
+		{"loose in a refused tree", "/usr/local/bin/node", exactly("/usr/local/bin/node")},
+		{"in a directory above one", "/Users/someone/bin/node", exactly("/Users/someone/bin/node")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act and assert
+			if got := toolchain(tc.path, refused); got != tc.want {
+				t.Fatalf("may start %s, want %s", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -237,21 +362,26 @@ tcp4       0      0  127.0.0.1.61022        127.0.0.1.50111        ESTABLISHED
 tcp46      0      0  *.8428                 *.*                    LISTEN
 tcp4       0      0  127.0.0.1.443          *.*                    LISTEN
 tcp6       0      0  ::1.443                *.*                    LISTEN
+udp4       0      0  192.168.1.2.65495      192.0.2.1.443                     
+udp4       0      0  *.5353                 *.*                               
 `
 	// Act
 	got := listening(netstat)
 
 	// Assert
-	if want := []int{443, 8428}; !reflect.DeepEqual(got, want) {
+	if want := []int{443, 5353, 8428}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("listening = %v, want %v", got, want)
 	}
 }
 
 // NO APPLICATION AND NO PROGRAM THE USER INSTALLED STARTS, but a toolchain's
-// own: read off the profile, since starting one is what must not happen.
-func TestTheProfileRefusesInstalledProgramsButTheToolchains(t *testing.T) {
+// own, Apple's and Emacs's, and nothing asks the pasteboard or the window server: read
+// off the profile, since doing one is what must not happen.
+func TestTheProfileRefusesWhatActsForTheUser(t *testing.T) {
 	// Arrange
-	f := &Fence{tools: []string{"/opt/homebrew/Cellar/go/1"}}
+	const app = "/Applications/An Emacs.app/Contents/MacOS"
+	trees := refusedUnder("/Users/someone")
+	f := &Fence{refused: trees, tools: slices.Concat(emacsPrograms(app+"/emacs"), developerTools("/Applications/Xcode.app/D"), []string{within("/opt/homebrew/Cellar/go/1")})}
 
 	// Act
 	p, err := f.profile([]string{t.TempDir()})
@@ -260,10 +390,30 @@ func TestTheProfileRefusesInstalledProgramsButTheToolchains(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	allowed := strings.Index(p, `(allow process-exec (subpath "/opt/homebrew/Cellar/go/1"))`)
-	for _, dir := range refusedTrees {
-		if at := strings.Index(p, `(deny process-exec (subpath "`+dir+`"))`); at < 0 || at > allowed {
-			t.Errorf("%s: refused at %d, the toolchain allowed at %d\n%s", dir, at, allowed, p)
+	for _, name := range []string{"com.apple.pasteboard", "com.apple.pboard", "com.apple.windowserver"} {
+		if !strings.Contains(p, `(global-name-prefix "`+name+`")`) {
+			t.Errorf("%s may be asked for\n%s", name, p)
 		}
+	}
+	// The last rule to match a program decides it.
+	refused := 0
+	for _, dir := range trees {
+		at := strings.Index(p, `(deny process-exec (subpath "`+dir+`"))`)
+		if at < 0 {
+			t.Errorf("%s is not refused\n%s", dir, p)
+		}
+		refused = max(refused, at)
+	}
+	var allowed []string
+	for _, line := range strings.Split(p[refused:], "\n") {
+		if rule, ok := strings.CutPrefix(line, "(allow process-exec "); ok && !strings.Contains(rule, "no-sandbox") {
+			allowed = append(allowed, strings.TrimSuffix(rule, ")"))
+		}
+	}
+	want := []string{exactly(app + "/Emacs"), exactly(app + "/emacs"), within(app + "/libexec"),
+		within("/Applications/Xcode.app/D/usr"), within("/Applications/Xcode.app/D/Toolchains"), within("/Applications/Xcode.app/D/Library/Frameworks"),
+		within("/opt/homebrew/Cellar/go/1")}
+	if !reflect.DeepEqual(allowed, want) {
+		t.Errorf("of what the user installed, %q may start, want %q", allowed, want)
 	}
 }
