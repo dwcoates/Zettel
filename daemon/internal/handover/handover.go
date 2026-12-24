@@ -114,7 +114,8 @@ func (i *Intake) Quiesce(ctx context.Context, ws ids.WorkspaceID) (wsm.LeaseID, 
 //
 // An EMPTY hold is success: the incumbent's quiesce found the intake already
 // held by another lease and took none, so nothing here is the handover's to
-// let go, and any lease standing is its own holder's.
+// let go. A restart hold still standing then is the adoption's to judge
+// (rollout.drainAdopted): an earlier daemon may have left it.
 //
 // A NIL hold is a carry from an incumbent that predates the field, which
 // names no hold: its quiesce hold is found by its holder as before

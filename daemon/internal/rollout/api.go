@@ -286,6 +286,10 @@ type Controller interface {
 	// registration): it is owned here from that moment, so no standing a
 	// rollout derives ever answers it not_yet_adopted on its own daemon.
 	Created(ws ids.WorkspaceID)
+	// ServingClaimed records that a registration claimed WS's serving row for
+	// this daemon, which releases a restart hold a daemon that served it
+	// before left on it (strandedholds.go). A failure is recorded here.
+	ServingClaimed(ctx context.Context, ws ids.WorkspaceID)
 	// IncumbentAddress answers the address of the daemon that serves the
 	// workspaces this joining daemon has not adopted yet, which is
 	// `not_yet_adopted{address}`'s only field. It is empty once the incumbent

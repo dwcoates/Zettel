@@ -27,6 +27,8 @@ func (o stubOwnership) AwaitAdopted(context.Context, ids.WorkspaceID) (workspace
 
 func (stubOwnership) Created(ids.WorkspaceID) {}
 
+func (stubOwnership) ServingClaimed(context.Context, ids.WorkspaceID) {}
+
 func TestTheMergeQueueReadsTheStandingTheVerbsRefuseOn(t *testing.T) {
 	tests := []struct {
 		name      string

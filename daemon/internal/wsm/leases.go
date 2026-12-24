@@ -9,6 +9,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/sqlrows"
+	"zettel/logging/logsite"
 )
 
 // scanLease decodes one lease row all-or-nothing: an undeclared holder or
@@ -68,6 +69,11 @@ func (s *store) AcquireLeaseAs(ctx context.Context, id WorkspaceID, lease LeaseI
 		s.log.Error(op, "refused an undeclared lease holder or policy", withError(fields, err))
 		return Lease{}, err
 	}
+	// THE LEASE IS THIS HANDLE'S BEFORE ITS ROW IS WRITTEN. Recorded only
+	// afterwards, the row stood for an instant as a lease of no known owner, and
+	// a release of the holds another daemon left (ReleaseStrandedHold) could
+	// take a relaunch's own.
+	reserved := s.reserve(Lease{ID: lease, Workspace: id, Holder: holder, Policy: policy})
 	var out Lease
 	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		// A WORKSPACE FORGOTTEN MEANWHILE IS ANSWERED, NOT FAILED: the store
@@ -104,10 +110,73 @@ func (s *store) AcquireLeaseAs(ctx context.Context, id WorkspaceID, lease LeaseI
 		return err
 	})
 	if err != nil {
+		if reserved {
+			s.disown(lease)
+		}
 		return Lease{}, err
 	}
 	s.own(out)
 	return out, nil
+}
+
+// ReleaseStrandedHold releases HOLD, a restart hold another daemon left on a
+// workspace DAEMON serves, answering whether it released it. UNSERVED also
+// releases one on a workspace no daemon serves, which only a caller that knows
+// no running daemon is handing it over may ask for.
+//
+// THE HOLD FOLLOWS THE SERVING ROW. Only the daemon serving a workspace takes
+// a restart hold on it, so one this handle did not take, on a workspace DAEMON
+// serves, was left by a daemon that no longer serves it. Everything that makes
+// that so is read in the transaction that deletes the row, so a hold on a
+// workspace another daemon serves cannot be released here, however the two
+// daemons' steps interleave. The one hold a former owner still means to be
+// released by name is the one an adoption's carry names, which the caller
+// leaves to that adoption.
+//
+// A HOLD THAT IS NOT SUCH A ONE IS AN ANSWER, NOT A FAILURE: it is recorded at
+// DEBUG with why it stands, and answered false.
+func (s *store) ReleaseStrandedHold(ctx context.Context, hold LeaseID, daemon InstanceID, unserved bool) (bool, error) {
+	const op = "daemon.wsm.release_stranded_hold"
+	fields := dlog.Context{"lease": string(hold), "instance": string(daemon), "unserved": unserved}
+	if err := s.requireInstance(op, fields, daemon, logsite.Msg("refused a release of a stranded hold with no instance")); err != nil {
+		return false, err
+	}
+	var stands string
+	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
+		stands = ""
+		lease, err := scanLease(tx.QueryRowContext(ctx, `SELECT `+leaseColumns+` FROM leases WHERE id = ?`, hold))
+		if errors.Is(err, sql.ErrNoRows) {
+			stands = "it was already released"
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var owner sql.NullString
+		if err := scanWorkspaceRow(ctx, tx, lease.Workspace, "serving_instance", &owner); err != nil {
+			return err
+		}
+		switch {
+		case lease.Holder != HolderRestart:
+			stands = "it is not a restart hold"
+		case s.owns(hold):
+			stands = "this daemon took it"
+		case owner.String == string(daemon), owner.String == "" && unserved:
+			_, err := tx.ExecContext(ctx, `DELETE FROM leases WHERE id = ?`, hold)
+			return err
+		default:
+			stands = "this daemon does not serve the workspace"
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	if stands != "" {
+		s.log.Debug(op, "the hold is not one a former owner left on a workspace this daemon serves; nothing was released",
+			dlog.Merge(fields, dlog.Context{"because": stands}))
+	}
+	return stands == "", nil
 }
 
 // ReleaseLease releases one acquisition. Releasing a lease that is not held is
@@ -137,6 +206,30 @@ func (s *store) own(l Lease) {
 	s.owned[l.ID] = l
 }
 
+// reserve records L as this handle's before its row is written, answering
+// whether it was not already: a second acquisition under an identity this
+// handle holds must not disown the first when it is refused.
+func (s *store) reserve(l Lease) bool {
+	s.leaseMu.Lock()
+	defer s.leaseMu.Unlock()
+	if _, mine := s.owned[l.ID]; mine {
+		return false
+	}
+	if s.owned == nil {
+		s.owned = map[LeaseID]Lease{}
+	}
+	s.owned[l.ID] = l
+	return true
+}
+
+// owns reports whether this handle took the lease and has not released it.
+func (s *store) owns(id LeaseID) bool {
+	s.leaseMu.Lock()
+	defer s.leaseMu.Unlock()
+	_, mine := s.owned[id]
+	return mine
+}
+
 // disown forgets a lease this handle no longer holds.
 func (s *store) disown(id LeaseID) {
 	s.leaseMu.Lock()
@@ -151,8 +244,8 @@ func (s *store) disown(id LeaseID) {
 // A HANDOVER'S HOLD OUTLIVES THE DAEMON THAT TOOK IT. The successor drains the
 // hold its carry names, and an incumbent that exited before that drain
 // released the hold under it, which failed the adoption (2026-12-23). A hold
-// no successor ever drains is an orphan the next boot releases
-// (ForeignLeases).
+// no successor ever drains is released by the newest daemon once it serves the
+// workspace (ReleaseStrandedHold), or by the next boot (ForeignLeases).
 func (s *store) HandOffLease(id LeaseID) {
 	s.leaseMu.Lock()
 	if s.handedOff == nil {

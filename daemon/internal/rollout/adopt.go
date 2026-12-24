@@ -1041,8 +1041,8 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 	}
 	// THE DRAIN RELEASES THE HOLD THE INCUMBENT CARRIED, by its identity: a
 	// relaunch this daemon began meanwhile holds a lease of the same holder,
-	// which is that relaunch's to release. With no carry the incumbent sealed
-	// no move, so its quiesce took no hold this adoption drains.
+	// which is that relaunch's to release. With no carry, or one naming no
+	// hold, what an earlier daemon left standing is released (drainAdopted).
 	var hold *ids.LeaseID
 	if carried {
 		hold = carry.Hold
@@ -1050,7 +1050,7 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 		none := ids.LeaseID("")
 		hold = &none
 	}
-	if err := c.deps.DrainIntake(ctx, ws, hold); err != nil {
+	if err := c.drainAdopted(ctx, ws, hold, fields); err != nil {
 		c.log.Error(opAdopt, "could not drain the held intake", dlog.WithCause(fields, err))
 		return errors.Join(dialErr, carryErr, c.consumeCarry(ws, carried),
 			fmt.Errorf("rollout: adopt %q: drain the held intake: %w", ws, err))
@@ -1583,7 +1583,7 @@ func (c *controller) becomeIncumbent(fields dlog.Context) {
 	// before it delivers anything queued. So a report reaches its requester on
 	// the build that carries the landing it reports.
 	c.deps.Reports.DeployEnded(c.lifetime(context.Background()), true, nil)
-	c.settleTakeover(promoted && len(elders) == 0, fields)
+	c.settleTakeover(promoted, len(elders) == 0, fields)
 	if len(elders) > 0 {
 		inflight.Standing(func() { c.afterElders(elders, promoted, fields) })
 	}
@@ -1720,13 +1720,22 @@ func (c *controller) afterElders(elders []string, promoted bool, fields dlog.Con
 	c.deps.Merges.ServingWidened(lifetime)
 	c.recoverQueuedCreates(fields)
 	stragglers.Wait()
-	if promoted {
-		c.releaseStrandedHolds(lifetime, nil, fields)
-	}
 	c.mu.Lock()
 	c.eldersRunning = false
 	c.unlock()
 	c.closeEldersGone()
+	if !promoted {
+		return
+	}
+	// ADMITTED AGAIN, because a handover of this daemon's own may have begun
+	// since: its successor may be moving a workspace on, whose row then names
+	// nobody and whose hold is that move's.
+	if err := c.admitClaims(logsite.Msg("this daemon is handing over itself, so the holds left on workspaces nobody serves are the newest daemon's to release"), fields); err != nil {
+		c.log.Debug(opReleaseGone, "the daemon's lifetime ended before it released the holds left on workspaces nobody serves", dlog.WithCause(fields, err))
+		return
+	}
+	defer c.endClaimed()
+	c.releaseStrandedHolds(lifetime, holdsOf{unserved: true}, fields)
 }
 
 // eldersGoneSignalLocked answers the channel that closes once no older
@@ -1780,17 +1789,19 @@ func (c *controller) enterJoiningLocked() {
 // in flight has ended, a failed one's merges handed (adoptStragglers watches
 // each on stragglerAdoptions). Every Add to those counts was
 // made above, on this goroutine, before the join below starts, so the join
-// cannot race an Add. LAST says this daemon runs alone and writes, so the holds
-// other daemons left are let go before the latch closes (releaseStrandedHolds).
-func (c *controller) settleTakeover(last bool, fields dlog.Context) {
+// cannot race an Add. PROMOTED says this daemon writes, so the restart holds
+// other daemons left on what it serves are let go before the latch closes,
+// whatever older daemons run (releaseStrandedHolds); LAST says none does, so
+// those on a workspace nobody serves are too.
+func (c *controller) settleTakeover(promoted, last bool, fields dlog.Context) {
 	c.mu.Lock()
 	latch := c.settled
 	c.unlock()
 	inflight.Go(func() {
 		c.stragglerAdoptions.Wait()
 		c.bringUps.Wait()
-		if last {
-			c.releaseStrandedHolds(c.lifetime(context.Background()), nil, fields)
+		if promoted {
+			c.releaseStrandedHolds(c.lifetime(context.Background()), holdsOf{unserved: last}, fields)
 		}
 		c.log.Info(opAdopt, "the takeover settled: every adoption and session bring-up it started has finished", fields)
 		close(latch)

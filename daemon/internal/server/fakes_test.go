@@ -515,6 +515,8 @@ func (f *fakeOwnership) AwaitAdopted(context.Context, ids.WorkspaceID) (workspac
 
 func (f *fakeOwnership) Created(ids.WorkspaceID) {}
 
+func (f *fakeOwnership) ServingClaimed(context.Context, ids.WorkspaceID) {}
+
 // retargetCall is one Retarget the operation received.
 type retargetCall struct {
 	ws     ids.WorkspaceID

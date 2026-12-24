@@ -15,6 +15,7 @@ type fakeRolloutStanding struct {
 	standing rollout.Standing
 	awaitErr error
 	created  []ids.WorkspaceID
+	claimed  []ids.WorkspaceID
 }
 
 func (f *fakeRolloutStanding) Standing(ids.WorkspaceID) rollout.Standing { return f.standing }
@@ -25,6 +26,23 @@ func (f *fakeRolloutStanding) AwaitAdopted(context.Context, ids.WorkspaceID) (ro
 }
 
 func (f *fakeRolloutStanding) Created(ws ids.WorkspaceID) { f.created = append(f.created, ws) }
+
+func (f *fakeRolloutStanding) ServingClaimed(_ context.Context, ws ids.WorkspaceID) {
+	f.claimed = append(f.claimed, ws)
+}
+
+func TestOwnershipHandsAServingClaimToTheRollout(t *testing.T) {
+	// Arrange
+	r := &fakeRolloutStanding{}
+
+	// Act
+	NewOwnership(r).ServingClaimed(context.Background(), "ws-1")
+
+	// Assert
+	if len(r.claimed) != 1 || r.claimed[0] != "ws-1" {
+		t.Fatalf("claimed = %v, want ws-1 once", r.claimed)
+	}
+}
 
 // TestOwnershipTranslatesEveryStanding covers the whole translation: the two
 // packages keep separate vocabularies, so every arm must be carried across.

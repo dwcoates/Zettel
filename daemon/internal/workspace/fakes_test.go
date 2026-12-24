@@ -4448,6 +4448,8 @@ type fakeOwnership struct {
 	standing Standing
 	err      error
 	created  []ids.WorkspaceID
+	// servingClaimed is every registration's claim told, in order.
+	servingClaimed []ids.WorkspaceID
 	// awaitAdopted, when set, answers AwaitAdopted; unset, the wait answers
 	// the fixed standing at once.
 	awaitAdopted func(ws ids.WorkspaceID) (Standing, error)
@@ -4465,6 +4467,10 @@ func (o *fakeOwnership) AwaitAdopted(_ context.Context, ws ids.WorkspaceID) (Sta
 }
 
 func (o *fakeOwnership) Created(ws ids.WorkspaceID) { o.created = append(o.created, ws) }
+
+func (o *fakeOwnership) ServingClaimed(_ context.Context, ws ids.WorkspaceID) {
+	o.servingClaimed = append(o.servingClaimed, ws)
+}
 
 // fakeCards is the served-card store the answer verbs echo against.
 type fakeCards struct {

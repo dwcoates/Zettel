@@ -400,6 +400,11 @@ type DB interface {
 	// daemon holds one handle for its whole life, so on an incumbent's boot
 	// each of them is an orphan whose owning process is gone.
 	ForeignLeases(ctx context.Context) ([]Lease, error)
+	// ReleaseStrandedHold releases a restart hold another daemon left on a
+	// workspace daemon serves (or, with unserved, one no daemon serves),
+	// answering whether it did. Whose hold it is and who serves the workspace
+	// are decided in the transaction that releases it.
+	ReleaseStrandedHold(ctx context.Context, hold LeaseID, daemon InstanceID, unserved bool) (bool, error)
 	// HandOffLease leaves a lease this handle took for the process a handover
 	// gives it to: Close no longer releases it.
 	HandOffLease(id LeaseID)
