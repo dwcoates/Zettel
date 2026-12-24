@@ -7,6 +7,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"io/fs"
 	"maps"
 	"path/filepath"
@@ -69,6 +70,7 @@ func TestAStoredFrameIsReadInEitherForm(t *testing.T) {
 		{"plain and large", marshaled(t, large), large},
 		{"compressed", compressFrame(t, marshaled(t, small)), small},
 		{"compressed and large", compressFrame(t, marshaled(t, large)), large},
+		{"compressed and tiny", compressFrame(t, marshaled(t, &storev1.StoreEntry{WriteId: "w"})), &storev1.StoreEntry{WriteId: "w"}},
 		{"plain and empty", nil, &storev1.StoreEntry{}},
 	}
 	for _, test := range tests {
@@ -93,6 +95,10 @@ func TestADamagedCompressedFrameIsRefused(t *testing.T) {
 	flipped := slices.Clone(whole)
 	flipped[len(flipped)/2] ^= 0xff
 	garbled := compressFrame(t, []byte{compressedFrameLead})
+	claimsMore, err := (&zstd.Header{SingleSegment: true, HasFCS: true, FrameContentSize: 900_000_000}).AppendTo(binary.AppendUvarint([]byte{compressedFrameLead}, 10_000))
+	if err != nil {
+		t.Fatalf("AppendTo: %v", err)
+	}
 	tests := []struct {
 		name   string
 		stored []byte
@@ -103,7 +109,10 @@ func TestADamagedCompressedFrameIsRefused(t *testing.T) {
 		{"a length no value can have", compressedFrameStating(t, maxPlainFrameBytes+1, plain), errFrameLengthDamaged},
 		{"a length that never ends", append([]byte{compressedFrameLead}, 0xff, 0xff, 0xff), errFrameLengthDamaged},
 		{"a length past 64 bits", append([]byte{compressedFrameLead}, slices.Repeat([]byte{0xff}, 11)...), errFrameLengthDamaged},
-		{"nothing after the length", binary.AppendUvarint([]byte{compressedFrameLead}, uint64(len(plain))), errFrameLengthDisagrees},
+		{"a length of zero with nothing after it", []byte{compressedFrameLead, 0}, errFrameLengthDamaged},
+		{"a length of zero over an empty frame", compressFrame(t, nil), errFrameLengthDamaged},
+		{"nothing after the length", binary.AppendUvarint([]byte{compressedFrameLead}, uint64(len(plain))), io.ErrUnexpectedEOF},
+		{"compressed bytes that claim far more than was stated", claimsMore, errFrameLengthDisagrees},
 		{"bytes that are not zstd's", append([]byte{compressedFrameLead, 4}, "text"...), zstd.ErrMagicMismatch},
 		{"a changed byte", flipped, nil},
 		{"a second compressed frame after it", append(slices.Clone(whole), whole[3:]...), errFrameLengthDisagrees},
@@ -256,7 +265,7 @@ func TestAPageHoldingADamagedCompressedRowFailsLoudly(t *testing.T) {
 	if !errors.Is(err, ErrStorage) {
 		t.Fatalf("OpenPage = %v, want a storage failure", err)
 	}
-	s.assertTracedRefusal(t, "cannot be decoded")
+	s.assertLogged(t, "error", "cannot be decoded")
 }
 
 // ---- the one reader ----

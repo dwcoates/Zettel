@@ -36,8 +36,8 @@ const compressedFrameLead = 0x00
 
 // maxPlainFrameBytes is the longest plain frame a compressed one may state. It
 // is SQLite's own limit on a value, which every plain frame has always met, so
-// only a damaged length is above it. It bounds what reading a damaged frame can
-// allocate.
+// only a damaged length is above it. It is also the most that reading a damaged
+// frame can allocate.
 const maxPlainFrameBytes = 1_000_000_000
 
 var (
@@ -77,10 +77,21 @@ func plainFrame(stored []byte) ([]byte, error) {
 		return stored, nil
 	}
 	length, n := binary.Uvarint(stored[1:])
-	if n <= 0 || length > maxPlainFrameBytes {
+	// No frame is empty, so a stated length of zero is damage too.
+	if n <= 0 || length == 0 || length > maxPlainFrameBytes {
 		return nil, errFrameLengthDamaged
 	}
-	plain, err := frameDecoder.DecodeAll(stored[1+n:], nil)
+	compressed := stored[1+n:]
+	// THE DECODER ALLOCATES WHAT THE COMPRESSED BYTES CLAIM before it decodes
+	// any of them, so their claim is held to the stated length first.
+	var header zstd.Header
+	if err := header.Decode(compressed); err != nil {
+		return nil, fmt.Errorf("reading the compressed frame's header: %w", err)
+	}
+	if header.HasFCS && header.FrameContentSize != length {
+		return nil, fmt.Errorf("%w: stated %d bytes, and its compressed bytes claim %d", errFrameLengthDisagrees, length, header.FrameContentSize)
+	}
+	plain, err := frameDecoder.DecodeAll(compressed, nil)
 	if err != nil {
 		return nil, fmt.Errorf("decompressing the frame: %w", err)
 	}

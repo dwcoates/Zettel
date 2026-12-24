@@ -76,7 +76,7 @@ import (
 //
 // WHY NO DEADLINE. SQLite has no page limit on a checkpoint, and an
 // interrupted one keeps NONE of its progress: the backfill mark is advanced
-// only after the whole pass has been copied and synced. A deadline would
+// only after the whole pass has been copied. A deadline would
 // therefore turn a slow checkpoint into one that is retried forever against a
 // WAL that only grows, which is the 119 MB -wal this job exists to end. The
 // bound SQLite allows is the one used: PASSIVE never waits on a lock, and the
@@ -397,6 +397,9 @@ func (d *DB) checkpoint(ctx context.Context, trigger CheckpointTrigger, holdWrit
 	// written while the writer is held.
 	pass, err = d.copyWAL(ctx, trigger, holdWriter)
 	if err != nil {
+		if pass.holding {
+			err = fmt.Errorf("%w; the writer was held for %dms", err, pass.held.Milliseconds())
+		}
 		return result, d.refuse(base, err)
 	}
 	result.before, result.after = pass.before, pass.after
@@ -464,6 +467,8 @@ type walPass struct {
 	frames, checkpointed int64
 	// skipped is true when the first reading found nothing to copy.
 	skipped bool
+	// holding is true once the pass has taken the writer for its whole length.
+	holding bool
 	// lockWait is how long the pass queued for the writer, and held how long
 	// it then kept it: zero unless it held the writer throughout.
 	lockWait, held time.Duration
@@ -483,6 +488,7 @@ func (d *DB) copyWAL(ctx context.Context, trigger CheckpointTrigger, holdWriter 
 		if err != nil {
 			return pass, walReadingFailure(err, "taking the writer for the %s-triggered checkpoint", trigger)
 		}
+		pass.holding = true
 		// The scheduler's own release, as readWALUnderWriter's is.
 		defer func() {
 			pass.held = d.mono().Sub(taken)
@@ -586,9 +592,16 @@ func newRealTimer(d time.Duration) checkpointTimer { return realTimer{clock.Syst
 // of this file). They stop at one that copied nothing: a reader holds the log,
 // and copying again at once would meet the same reader.
 //
-// A FAILED CHECKPOINT IS RETRIED AT THE NEXT TRIGGER. Its mark does not move,
-// so the very next release re-runs it, and the idle timer is re-armed so a
-// quiet store retries too. Nothing is dropped.
+// A FAILED CHECKPOINT IS RETRIED AT THE NEXT TRIGGER. It moves no mark, so when
+// a growth checkpoint fails the very next release re-runs it; a short copy that
+// fails leaves the mark of the copy before it, so growth is counted from there.
+// Either way the idle timer is re-armed so a quiet store retries too. Nothing is
+// dropped.
+//
+// A PIN ONCE SEEN IS CHECKED AGAIN AN IDLE INTERVAL LATER, WHATEVER IS WRITTEN
+// MEANWHILE. Releases re-arm the idle timer, so on a store that is written to
+// more often than that the next checkpoint would be the next growth one, hours
+// away under light writes, and the pin's warning with it.
 func (d *DB) RunCheckpoints(ctx context.Context, policy CheckpointPolicy) {
 	policy = policy.resolve()
 	newTimer := d.newCheckpointTimer
@@ -671,10 +684,13 @@ func (d *DB) RunCheckpoints(ctx context.Context, policy CheckpointPolicy) {
 				run(TriggerGrowth)
 				continue
 			}
-			if index.pending() > 0 {
-				arm()
-			} else {
+			switch {
+			case index.pending() <= 0:
 				disarm()
+			case pin.open && idleC != nil:
+				// The pin's own check is already due; a write does not put it off.
+			default:
+				arm()
 			}
 		case <-idleC:
 			idle, idleC = nil, nil
@@ -692,7 +708,7 @@ const WALPinOperation = "store.db.wal-pin"
 // anything, or finds nothing waiting.
 //
 // A PIN IS ONLY REPORTED ONCE IT OUTLASTS ANY READ. A checkpoint that meets a
-// read in progress copies nothing and is followed, a moment later, by one
+// read in progress copies nothing and is followed, at the next trigger, by one
 // that copies it all; that is SQLite working as designed. The owner's store
 // instead ran four hours of checkpoints that each copied 0 of up to 47,506
 // frames, and said so only at verbose level, so the WAL passed 137 MB and every

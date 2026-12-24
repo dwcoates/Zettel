@@ -414,7 +414,8 @@ Measured on 9,000 rows picked at random, with deflate at its middle level:
 | 4 KB | 16% | 42% |
 
 A frame of 1 KB or more is compressed. That leaves about 0.55 GB of the frames'
-1.2 GB, and brings the rewritten file from about 1.7 GB to about 1.05 GB.
+1.2 GB, and brings the rewritten file from about 1.7 GB to about 1.05 GB. The code
+chosen below leaves 2 to 3 points more than deflate, about 0.03 GB.
 
 - **What a stored frame is says so itself.** A compressed frame starts with a zero
   byte, then its plain length, then the compressed bytes. No protobuf message
@@ -482,7 +483,12 @@ A frame of 1 KB or more is compressed. That leaves about 0.55 GB of the frames'
 - **Growth is counted by the log's salt.** The job told a restarted log only by its
   frame count having fallen. A new log already past the old mark was counted from
   that mark, so its checkpoint came at up to twice the trigger.
-- A reader that pins the log is reported as today.
+- A reader that pins the log is reported as today, about a minute after the first
+  checkpoint that meets it. Writes do not put that check off. On a store written to
+  at least once a minute, the first checkpoint is a growth one, so the log can reach
+  64 MB before the pin is seen.
+- A read in progress when a write begins also keeps the log from restarting at that
+  write. The next complete copy gives it another chance.
 - Opening the store after a crash reads the whole log once: 25 to 76 ms at 64 MB,
   and 121 to 185 ms at 256 MB. It is not felt, so the trigger stands.
 - **An orderly stop pays more.** SQLite copies what still waits when the store

@@ -819,7 +819,7 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   averages of 40 to 80): opening after a crash took 25 to 76ms, one copy 376 to
   645ms, and an orderly close, which copies what still waits, 352 to 368ms.
 - **NO DEADLINE, on purpose.** SQLite advances `nBackfill` only after a whole
-  pass has been copied and synced. An interrupted checkpoint therefore keeps
+  pass has been copied. An interrupted checkpoint therefore keeps
   none of its progress, and a deadline would retry it forever against a WAL
   that only grows.
 - **`journal_size_limit` (16 MiB) is what shrinks the `-wal` file.** SQLite
@@ -834,8 +834,10 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   copied nothing because a reader pinned the frames, and a trigger that found
   nothing waiting, are both verbose; a copy that held the writer is `info`
   whatever it moved. A failed checkpoint is one `error` record
-  and is retried at the next trigger: its mark does not move, so the next
-  release re-runs it, and the idle trigger is re-armed. A failed WAL-index read
+  and is retried at the next trigger: it moves no mark, so the next release
+  re-runs a failed growth checkpoint, and the idle trigger is re-armed, which is
+  what retries a failed short copy. A failed copy that held the writer says for
+  how long. A failed WAL-index read
   is also one `error` record, and the idle trigger retries it.
 - **A PIN THAT OUTLASTS ANY READ IS A WARNING (`store.db.wal-pin`).** One
   pass that copies nothing is a read in progress. An unbroken run of them that
@@ -850,6 +852,10 @@ checkpoint inline (p50 28ms, p99 ~90ms), paying for bulk pages.
   never ended. On 2026-09-28 that went on for four hours with nothing above
   verbose: modernc.org/sqlite before v1.40.1 leaked a stepped statement when
   its context ended mid-query.
+- **A PIN ONCE SEEN IS CHECKED AGAIN AN IDLE INTERVAL LATER**, and writes do not
+  put that check off, so the warning comes about a minute after the first
+  checkpoint that met the pin. On a store written to at least once a minute that
+  first checkpoint is a growth one, so the log can reach 64 MB before it.
 - **A READ'S SNAPSHOT ENDS BEFORE THE READ RETURNS.** `beginRead` begins on
   `context.WithoutCancel(ctx)`, so the rollback is always the caller's own
   deferred one, not database/sql's asynchronous rollback of a cancelled

@@ -1303,24 +1303,19 @@ func (l *scriptedLog) run(context.Context) (int, int64, int64, error) {
 	return 0, p.frames, p.checkpointed, l.set(p.leaves)
 }
 
-// settle waits until the job has finished reacting to the scripted passes: it
-// commits one more frame, too few to trigger anything, and waits for the idle
-// timer the job arms for it. The job armed one at its start, and one more when
-// its last pass left frames waiting.
-func (l *scriptedLog) settle(timers *fakeTimers) {
-	l.t.Helper()
-	last := l.passes[len(l.passes)-1].leaves
-	armed := 2
-	if last.frames > last.backfilled {
-		armed++
-	}
-	if err := l.set(logState{last.frames + 1, last.backfilled, last.salt}); err != nil {
-		l.t.Fatalf("committing one more frame: %v", err)
-	}
+// settle reads the log as the last pass left it, as a commit's release would,
+// and waits until the job has finished with that reading.
+func (l *scriptedLog) settle() {
 	l.d.observeWAL()
-	for range armed {
-		<-timers.made
-	}
+	awaitJob(l.d)
+}
+
+// awaitJob returns once the job has handled every wake sent before. The job
+// takes a wake only when it has finished with the one before, and the signal
+// holds one, so the second of these is accepted after all of them.
+func awaitJob(d *DB) {
+	d.wal.kick <- struct{}{}
+	d.wal.kick <- struct{}{}
 }
 
 func TestAGrowthCheckpointIsFollowedByShortOnes(t *testing.T) {
@@ -1437,13 +1432,13 @@ func TestAGrowthCheckpointIsFollowedByShortOnes(t *testing.T) {
 			log := newScriptedLog(t, d, test.first, test.passes...)
 
 			// Act
-			timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
+			_, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
 			for i := range test.passes {
 				if run := <-runs; run.err != nil || run.result.Trigger != TriggerGrowth {
 					t.Fatalf("run %d = %+v, want a growth checkpoint", i, run)
 				}
 			}
-			log.settle(timers)
+			log.settle()
 
 			// Assert
 			if !slices.Equal(log.held, test.held) {
@@ -1463,7 +1458,9 @@ func TestAFailedShortCopyIsNotFollowedByAnother(t *testing.T) {
 	timers, runs := startCheckpoints(t, d, CheckpointPolicy{Pages: 100})
 	<-runs
 	failed := <-runs
-	log.settle(timers) // the failure armed the idle trigger, which retries it
+	<-timers.made // at start
+	<-timers.made // for the failure, which the idle trigger retries
+	log.settle()
 
 	// Assert
 	if failed.err == nil || len(log.held) != 2 {
@@ -1487,6 +1484,35 @@ func TestAnIdleCheckpointIsNotFollowedByAnother(t *testing.T) {
 	// Assert
 	if run.err != nil || run.result.Trigger != TriggerIdle || len(log.held) != 1 {
 		t.Fatalf("run = %+v after %d passes, want one idle checkpoint", run, len(log.held))
+	}
+}
+
+func TestTheGrowthTriggerIsSixteenThousandFramesByDefault(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		frames uint32
+		want   CheckpointTrigger
+	}{
+		{"at the trigger", 16000, TriggerGrowth},
+		{"a frame below it", 15999, TriggerIdle},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange
+			d, _ := newFileStore(t)
+			newScriptedLog(t, d, logState{test.frames, 0, 1}, scriptedPass{int64(test.frames), int64(test.frames), logState{test.frames, test.frames, 1}})
+
+			// Act: below the trigger the job arms the idle timer instead.
+			timers, runs := startCheckpoints(t, d, CheckpointPolicy{})
+			<-timers.made
+			if test.want == TriggerIdle {
+				(<-timers.made).fire()
+			}
+
+			// Assert
+			if run := <-runs; run.err != nil || run.result.Trigger != test.want {
+				t.Fatalf("run = %+v, want a checkpoint by %s", run, test.want)
+			}
+		})
 	}
 }
 
@@ -1661,6 +1687,29 @@ func TestAPinnedLogPastItsBoundIsReportedAndNeverHoldsTheWriter(t *testing.T) {
 	s.assertLogged(t, "warn", "a reader has pinned the WAL for at least 1m0s")
 }
 
+// TestAPinIsReportedThoughWritesKeepComing: the store is written to more often
+// than the idle interval and far below the growth trigger, so only the pin's own
+// check can report it.
+func TestAPinIsReportedThoughWritesKeepComing(t *testing.T) {
+	// Arrange
+	clock := &fakeClock{}
+	d, s, _, timers, runs := runPinnedJob(t, clock)
+	check := <-timers.made
+	writeOne(t, d, "c")
+	awaitJob(d)
+	clock.advance(time.Minute)
+
+	// Act
+	if len(timers.made) != 0 {
+		t.Fatal("a write put the pin's check off")
+	}
+	check.fire()
+	<-runs
+
+	// Assert
+	s.assertLogged(t, "warn", "a reader has pinned the WAL for at least 1m0s")
+}
+
 // writerHeldRecords is every record of a checkpoint that held the writer.
 func writerHeldRecords(t *testing.T, s *sink) []map[string]any {
 	t.Helper()
@@ -1710,6 +1759,38 @@ func TestACopyThatHoldsTheWriterIsRecordedWithItsFramesAndItsHold(t *testing.T) 
 	}
 }
 
+func TestACopyThatHoldsTheWriterReportsItsWaitApartFromItsHold(t *testing.T) {
+	// Arrange: an interactive writer holds the writer.
+	clock := &fakeClock{}
+	d, s := newClockedFileStore(t, clock)
+	log := newScriptedLog(t, d, logState{500, 480, 1}, scriptedPass{500, 500, logState{500, 500, 1}})
+	log.during = func(int) { clock.advance(40 * time.Millisecond) }
+	queued := make(chan WriteClass, 1)
+	d.queuedForWrite = func(class WriteClass) { queued <- class }
+	release, err := d.acquireWrite(ctx(), WriteInteractive)
+	if err != nil {
+		t.Fatalf("acquireWrite: %v", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := d.checkpoint(ctx(), TriggerGrowth, true)
+		done <- err
+	}()
+	<-queued
+
+	// Act
+	clock.advance(30 * time.Millisecond)
+	release()
+	err = <-done
+
+	// Assert
+	if err != nil {
+		t.Fatalf("checkpoint: %v", err)
+	}
+	s.assertLogged(t, "info", "holding the writer for 40ms")
+	s.assertLogged(t, "info", "duration_ms=70 lock_wait_ms=30")
+}
+
 func assertWriterFree(t *testing.T, d *DB) {
 	t.Helper()
 	d.writes.mu.Lock()
@@ -1752,6 +1833,7 @@ func TestACopyThatHoldsTheWriterReleasesItWhenItFails(t *testing.T) {
 				t.Fatalf("records = %v, want exactly one error", records)
 			}
 			s.assertLogged(t, "error", test.want)
+			s.assertLogged(t, "error", "; the writer was held for ")
 			assertWriterFree(t, d)
 		})
 	}
