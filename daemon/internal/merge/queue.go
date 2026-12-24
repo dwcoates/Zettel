@@ -453,7 +453,7 @@ func (o *orchestrator) scopedRepository(ctx context.Context, op, what string, sc
 // queueNamed answers the one registered repository ID, DIR or both name
 // (wsm.RepositoryNamed) with its queue's key, and whether one is registered.
 // It resolves that repository alone, never the others registered: every
-// lookup of a single repository's queue goes through it.
+// lookup of a queue by its repository's id or directory goes through it.
 func (o *orchestrator) queueNamed(ctx context.Context, id ids.RepoID, dir string) (registeredQueue, bool, error) {
 	repos, err := o.deps.DB.ListRepositories(ctx)
 	if err != nil {
