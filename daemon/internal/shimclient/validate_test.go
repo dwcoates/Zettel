@@ -928,6 +928,12 @@ func TestValidateForkSessionRequest(t *testing.T) {
 			}},
 			field: "ForkSessionRequest.point.before_record.record",
 		},
+		{
+			name: "a rolled-back turn with no id",
+			req: &shimv1.ForkSessionRequest{ParentVendorSessionId: "v", ParentWorkspaceDir: "/p", ParentAccountRoot: "/a", Point: whole,
+				RolledBackTurns: []*conversationv1.TurnId{{Value: "turn-1"}, {}}},
+			field: "ForkSessionRequest.rolled_back_turns[1]",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -945,7 +951,7 @@ func TestValidateForkRequestsAcceptLegalShapes(t *testing.T) {
 	// Arrange.
 	fork := &shimv1.ForkSessionRequest{ParentVendorSessionId: "v", ParentWorkspaceDir: "/p", ParentAccountRoot: "/a", Point: &conversationv1.ForkPoint{
 		Extent: &conversationv1.ForkPoint_ThroughRecord{ThroughRecord: &conversationv1.ForkPointThroughRecord{Record: &conversationv1.ForkRecordToken{Value: "r"}}},
-	}}
+	}, RolledBackTurns: []*conversationv1.TurnId{{Value: "turn-1"}}}
 
 	// Act, Assert.
 	if err := validateForkSessionRequest(fork); err != nil {

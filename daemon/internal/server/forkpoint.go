@@ -16,6 +16,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/workspace"
@@ -29,7 +30,7 @@ type ForkPoints interface {
 	HoldForkPoint(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, use workspace.ForkUse) error
 	LocalProbeForkPoint(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID) error
 	LocalAwaitForkable(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, ends workspace.TurnEnds) error
-	ServesForkParent(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID) error
+	ForkPointStands(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, cut *conversationv1.ForkCut) error
 }
 
 // forkHolds are the holds standing for other daemons, by id.
@@ -42,26 +43,35 @@ type forkHolds struct {
 	holds map[string]forkHold
 }
 
-// forkHold is one standing hold: the parent held, and what its release closes.
+// forkHold is one standing hold: the parent held, the point it was held at, and
+// what its release closes.
 type forkHold struct {
 	parent   ids.WorkspaceID
+	cut      *conversationv1.ForkCut
 	released chan struct{}
 }
 
-func (h *forkHolds) add(parent ids.WorkspaceID) (string, <-chan struct{}) {
+func (h *forkHolds) add(parent ids.WorkspaceID, cut *conversationv1.ForkCut) (string, <-chan struct{}) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.holds == nil {
 		h.holds = map[string]forkHold{}
 	}
 	id, released := rand.Text(), make(chan struct{})
-	h.holds[id] = forkHold{parent: parent, released: released}
+	h.holds[id] = forkHold{parent: parent, cut: cut, released: released}
 	return id, released
 }
 
-// release ends the standing hold ID, answering the parent it held, and false when
-// none stands.
-func (h *forkHolds) release(id string) (ids.WorkspaceID, bool) {
+// standing answers the hold ID, and false when none stands.
+func (h *forkHolds) standing(id string) (forkHold, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	hold, ok := h.holds[id]
+	return hold, ok
+}
+
+// release ends the standing hold ID, answering false when none stands.
+func (h *forkHolds) release(id string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	hold, ok := h.holds[id]
@@ -69,7 +79,7 @@ func (h *forkHolds) release(id string) (ids.WorkspaceID, bool) {
 		delete(h.holds, id)
 		close(hold.released)
 	}
-	return hold.parent, ok
+	return ok
 }
 
 // HoldForkPoint answers where a fork of a workspace this daemon serves ends,
@@ -139,7 +149,7 @@ func (s *server) HoldForkPoint(
 // standHeld hands the held point to the caller and keeps the parent held until
 // it releases, goes away, or the bound passes.
 func (s *server) standHeld(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, cut *conversationv1.ForkCut, stream *connect.ServerStream[zettelv1.HoldForkPointResponse]) error {
-	id, released := s.forkHolds.add(parent)
+	id, released := s.forkHolds.add(parent, cut)
 	// Taken out before the parent is let go, so no release succeeds after.
 	defer s.forkHolds.release(id)
 	err := stream.Send(&zettelv1.HoldForkPointResponse{Result: &zettelv1.HoldForkPointResponse_Success{Success: &zettelv1.HoldForkPointSuccess{
@@ -167,6 +177,9 @@ func (s *server) standHeld(ctx context.Context, log dlog.Logger, parent ids.Work
 }
 
 // ReleaseForkPoint ends a hold HoldForkPoint took.
+//
+// THE POINT IS CHECKED WHILE THE HOLD STANDS, AND THE RELEASE PROVES IT STOOD: a
+// hold that lapsed during the check is not there to release.
 func (s *server) ReleaseForkPoint(
 	ctx context.Context,
 	req *connect.Request[zettelv1.ReleaseForkPointRequest],
@@ -174,22 +187,26 @@ func (s *server) ReleaseForkPoint(
 	if req.Msg.GetHoldId() == "" {
 		return nil, invalid("hold_id", "the hold to release is required")
 	}
-	parent, stood := s.forkHolds.release(req.Msg.GetHoldId())
-	fields := dlog.Context{"hold_id": req.Msg.GetHoldId(), "parent": string(parent)}
-	if stood {
-		// THE HOLD STOOD, AND WAS IT THIS DAEMON'S PARENT ALL ALONG? A handover
-		// that gave up on offering the workspace whole waits for no hold.
-		err := s.deps.ForkPoints.ServesForkParent(ctx, s.log, parent)
-		if err != nil && !errors.Is(err, workspace.ErrForkParentMoved) {
+	id := req.Msg.GetHoldId()
+	hold, stands := s.forkHolds.standing(id)
+	fields := dlog.Context{"hold_id": id, "parent": string(hold.parent)}
+	if stands {
+		err := s.deps.ForkPoints.ForkPointStands(ctx, s.log, hold.parent, hold.cut)
+		if ctxend.Is(err) {
 			return nil, fail(s.log, "ReleaseForkPoint", err)
 		}
+		if err != nil && !errors.Is(err, workspace.ErrForkPointPassed) {
+			// Recorded at ERROR where it was found (Fleet.ForkPointStands).
+			return nil, connect.NewError(connect.CodeInternal, err)
+		}
+		// Its caller is done with the hold whatever the check said.
+		stands = s.forkHolds.release(id) && err == nil
 		if err != nil {
-			stood = false
 			fields = dlog.WithCause(fields, err)
 		}
 	}
-	if !stood {
-		s.log.Info(opForkPoint, "a release named a hold that no longer stands, or whose parent was handed on", fields)
+	if !stands {
+		s.log.Info(opForkPoint, "a release named a hold that no longer stands, or whose point no longer does", fields)
 		return connect.NewResponse(&zettelv1.ReleaseForkPointResponse{Result: &zettelv1.ReleaseForkPointResponse_Error{
 			Error: &zettelv1.ReleaseForkPointError{Cause: &zettelv1.ReleaseForkPointError_Lapsed{Lapsed: &zettelv1.ReleaseForkPointLapsed{}}},
 		}}), nil

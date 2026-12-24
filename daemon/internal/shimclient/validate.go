@@ -708,6 +708,11 @@ func validateForkSessionRequest(req *shimv1.ForkSessionRequest) error {
 	if req.GetParentAccountRoot() == "" {
 		return invalid(m, m+".parent_account_root", "is empty")
 	}
+	for i, turn := range req.GetRolledBackTurns() {
+		if turn.GetValue() == "" {
+			return invalid(m, fmt.Sprintf("%s.rolled_back_turns[%d]", m, i), "is empty")
+		}
+	}
 	point := req.GetPoint()
 	if point == nil {
 		return invalid(m, m+".point", "is unset")

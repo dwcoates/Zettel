@@ -35,10 +35,21 @@ const op = "daemon.forkpeer"
 
 // DefaultAnswerBound bounds one answer from the serving daemon, which may first
 // wait out, each within its own bound, its adoption of the parent, its connection
-// to the parent's shim, and another fork's hold on the parent.
+// to the parent's shim, and another fork's hold on the parent. What else keeps the
+// answer (a bounce, a prompt being delivered, the parent's vendor restarting at a
+// rollback's cut, which its shim waits out before it names a point) is not in the sum:
+// a parent held longer than this by any of them refuses the fork, which the next
+// bring-up asks for again.
 const DefaultAnswerBound = rollout.DefaultAdoptionWaitBound + workspace.DefaultForkConnectBound + workspace.DefaultForkHoldBound
 
-// Deps are the peers' collaborators. All are required but AnswerBound.
+// DefaultLeaveBound bounds the wait for a daemon that stopped serving to exit,
+// after which its serving rows name nobody. Over the 9 daemon exits logged in the
+// 5 days to 2026-12-24 (daemon.cmd.teardown, since_serving_stopped_ms) it took
+// 2.5s at the median and 2.8s at the worst, so the bound is about 3 times the
+// worst.
+const DefaultLeaveBound = 8 * time.Second
+
+// Deps are the peers' collaborators. All are required but the bounds.
 type Deps struct {
 	// Serving answers this daemon's standing toward each workspace.
 	Serving promptroute.Serving
@@ -46,11 +57,16 @@ type Deps struct {
 	// workspace's serving row names, false when it names none, one that no
 	// longer runs, or this one.
 	ServingElsewhere func(ctx context.Context, ws ids.WorkspaceID) (address string, ok bool, err error)
+	// AwaitLeft returns once the daemon at ADDRESS, which stopped serving, has
+	// exited or WS's serving row no longer names it.
+	AwaitLeft func(ctx context.Context, ws ids.WorkspaceID, address string) error
 	// Client dials another daemon's private address.
 	Client *http.Client
 	Log    dlog.Logger
 	// AnswerBound bounds one answer; zero means DefaultAnswerBound.
 	AnswerBound time.Duration
+	// LeaveBound bounds one AwaitLeft; zero means DefaultLeaveBound.
+	LeaveBound time.Duration
 }
 
 // Peers is workspace.ForkPeers over the daemons' own API.
@@ -65,6 +81,8 @@ func New(deps Deps) (*Peers, error) {
 		return nil, errors.New("forkpeer: the serving standing is required")
 	case deps.ServingElsewhere == nil:
 		return nil, errors.New("forkpeer: the serving row's read is required")
+	case deps.AwaitLeft == nil:
+		return nil, errors.New("forkpeer: the wait for a daemon's exit is required")
 	case deps.Client == nil:
 		return nil, errors.New("forkpeer: the client is required")
 	case deps.Log == nil:
@@ -72,6 +90,9 @@ func New(deps Deps) (*Peers, error) {
 	}
 	if deps.AnswerBound <= 0 {
 		deps.AnswerBound = DefaultAnswerBound
+	}
+	if deps.LeaveBound <= 0 {
+		deps.LeaveBound = DefaultLeaveBound
 	}
 	return &Peers{deps: deps}, nil
 }
@@ -155,8 +176,9 @@ func (p *Peers) Hold(ctx context.Context, address string, parent ids.WorkspaceID
 // release ends the hold HOLDID, answering nil only when it stood until now. The
 // fork is made by then, so a caller that leaves does not cut it.
 func (p *Peers) release(ctx context.Context, address string, parent ids.WorkspaceID, holdID string) error {
-	ctx, cancel := context.WithTimeoutCause(context.WithoutCancel(ctx), p.deps.AnswerBound, unanswered(p.deps.AnswerBound))
-	defer cancel()
+	ctx, cancel, arrived := bounded(context.WithoutCancel(ctx), p.deps.AnswerBound)
+	defer cancel(nil)
+	defer arrived()
 	client := connect.NewClient[zettelv1.ReleaseForkPointRequest, zettelv1.ReleaseForkPointResponse](
 		p.deps.Client, "http://"+address+zettelv1connect.ZettelReleaseForkPointProcedure)
 	req := connect.NewRequest(&zettelv1.ReleaseForkPointRequest{HoldId: holdID})
@@ -166,7 +188,7 @@ func (p *Peers) release(ctx context.Context, address string, parent ids.Workspac
 		return refused(parent, fmt.Sprintf("it could not be asked whether the parent stayed held at %s: %v", address, endOf(ctx, err)))
 	}
 	if resp.Msg.GetSuccess() == nil {
-		return refused(parent, "the parent's hold lapsed while the fork was being made, so the fork may carry an unfinished turn")
+		return refused(parent, "the parent's hold or its fork point lapsed while the fork was being made, so the fork may carry an unfinished turn")
 	}
 	return nil
 }
@@ -187,8 +209,20 @@ func (c *call) end() {
 	}
 }
 
-// unanswered is the cause of a call BOUND ended.
-func unanswered(bound time.Duration) error { return fmt.Errorf("it did not answer within %s", bound) }
+// bounded is CTX for one call that is cut, saying so, when BOUND passes before
+// ARRIVED is called; zero is a wait with no expected time.
+//
+// THE BOUND IS NO DEADLINE: Connect states a context's deadline to the daemon it
+// calls, which then fails the call at the same instant with an error that names
+// neither the bound nor whose it was.
+func bounded(ctx context.Context, bound time.Duration) (context.Context, context.CancelCauseFunc, func()) {
+	callCtx, cancel := context.WithCancelCause(ctx)
+	if bound <= 0 {
+		return callCtx, cancel, func() {}
+	}
+	arrival := time.AfterFunc(bound, func() { cancel(fmt.Errorf("it did not answer within %s", bound)) })
+	return callCtx, cancel, func() { arrival.Stop() }
+}
 
 // endOf is what ended a call that failed with ERR: the bound CTX ran out on, or
 // ERR itself.
@@ -208,15 +242,13 @@ func (p *Peers) open(ctx context.Context, address string, parent ids.WorkspaceID
 		p.deps.Client, "http://"+address+zettelv1connect.ZettelHoldForkPointProcedure)
 	req := connect.NewRequest(msg)
 	req.Header().Set(promptroute.ForwardedHeader, "1")
-	callCtx, cancel := context.WithCancelCause(ctx)
-	if bound > 0 {
-		arrival := time.AfterFunc(bound, func() { cancel(unanswered(bound)) })
-		defer arrival.Stop()
-	}
+	callCtx, cancel, arrived := bounded(ctx, bound)
+	defer arrived()
 	stream, err := client.CallServerStream(callCtx, req)
 	if err != nil {
+		err = p.unasked(ctx, callCtx, address, parent, err)
 		cancel(nil)
-		return nil, nil, unasked(ctx, callCtx, address, parent, err)
+		return nil, nil, err
 	}
 	standing := &call{stream: stream, cancel: cancel, log: p.deps.Log.With(dlog.Context{"address": address, "parent": string(parent)})}
 	if !stream.Receive() {
@@ -224,7 +256,7 @@ func (p *Peers) open(ctx context.Context, address string, parent ids.WorkspaceID
 		if err == nil {
 			err = errors.New("it ended the call without an answer")
 		}
-		err = unasked(ctx, callCtx, address, parent, err)
+		err = p.unasked(ctx, callCtx, address, parent, err)
 		standing.end()
 		return nil, nil, err
 	}
@@ -237,7 +269,7 @@ func (p *Peers) open(ctx context.Context, address string, parent ids.WorkspaceID
 	case *zettelv1.HoldForkPointError_NotServedHere:
 		return nil, nil, fmt.Errorf("%w: the daemon at %s does not serve %q", workspace.ErrForkParentMoved, address, parent)
 	case *zettelv1.HoldForkPointError_NothingFinished:
-		return nil, nil, fmt.Errorf("%w: %w: the parent %q is in its conversation's first turn", workspace.ErrForkRefused, workspace.ErrForkNothingFinished, parent)
+		return nil, nil, fmt.Errorf("%w: %w: the conversation of the parent %q holds no finished turn", workspace.ErrForkRefused, workspace.ErrForkNothingFinished, parent)
 	case *zettelv1.HoldForkPointError_NoPoint:
 		return nil, nil, refused(parent, cause.NoPoint.GetDetail())
 	default:
@@ -251,25 +283,40 @@ func (p *Peers) open(ctx context.Context, address string, parent ids.WorkspaceID
 
 // unasked is the error of a call to the daemon at ADDRESS that ended with ERR
 // and no answer.
-func unasked(ctx, callCtx context.Context, address string, parent ids.WorkspaceID, err error) error {
+func (p *Peers) unasked(ctx, callCtx context.Context, address string, parent ids.WorkspaceID, err error) error {
 	switch {
 	case errors.Is(ctx.Err(), context.Canceled):
 		return callerLeft(ctx, parent)
 	case promptroute.TargetGone(err):
-		// A daemon that ended serves nothing, so where the parent went is read
-		// again; a row still naming the ended daemon refuses the fork.
-		return fmt.Errorf("%w: the daemon at %s, which served %q, no longer runs: %w", workspace.ErrForkParentMoved, address, parent, err)
+		return p.left(ctx, address, parent, err)
 	case context.Cause(callCtx) != nil:
 		return unreached(address, parent, context.Cause(callCtx))
 	case connect.CodeOf(err) == connect.CodeCanceled:
 		// Its caller is still here, so it is that daemon's serving that ended.
-		return fmt.Errorf("%w: the daemon at %s stopped serving while it was asked about %q: %w", workspace.ErrForkParentMoved, address, parent, err)
+		return p.left(ctx, address, parent, err)
 	case connect.CodeOf(err) == connect.CodeUnavailable:
 		return unreached(address, parent, err)
 	case connect.CodeOf(err) == connect.CodeUnimplemented:
 		return refused(parent, "it runs an older version of Zettel that cannot name a fork point; fork again once the workspace has moved off it")
 	}
 	return fmt.Errorf("%w: the daemon serving %q at %s failed to answer: %w", workspace.ErrForkRefused, parent, address, err)
+}
+
+// left is a parent whose daemon at ADDRESS stopped serving, which ERR told: it
+// serves nothing any more, so where the parent went is read again.
+//
+// A DAEMON STOPS SERVING BEFORE IT EXITS, and its serving rows name it until then,
+// so its exit is waited out first: read sooner, the row names the same daemon.
+func (p *Peers) left(ctx context.Context, address string, parent ids.WorkspaceID, err error) error {
+	waitCtx, cancel := context.WithTimeoutCause(ctx, p.deps.LeaveBound, fmt.Errorf("it stopped serving and did not exit within %s", p.deps.LeaveBound))
+	defer cancel()
+	if waitErr := p.deps.AwaitLeft(waitCtx, parent, address); waitErr != nil {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return callerLeft(ctx, parent)
+		}
+		return unreached(address, parent, errors.Join(err, endOf(waitCtx, waitErr)))
+	}
+	return fmt.Errorf("%w: the daemon at %s, which served %q, stopped serving: %w", workspace.ErrForkParentMoved, address, parent, err)
 }
 
 // callerLeft is a call whose caller, whose context is CTX, went away.

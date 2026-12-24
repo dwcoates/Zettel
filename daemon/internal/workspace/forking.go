@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -76,8 +77,8 @@ const forkCall = "fork"
 // again.
 var ErrForkRefused = errors.New("workspace: the fork could not be made")
 
-// ErrForkNothingFinished is the parent's shim answering that the turn in
-// flight is its conversation's first (shim.v1.GetForkPointNothingFinished):
+// ErrForkNothingFinished is the parent's shim answering that its conversation
+// holds no finished turn (shim.v1.GetForkPointNothingFinished):
 // a fork carries only finished turns, so this one would carry nothing. The
 // create asks first (ProbeForkPoint) and refuses on it, before anything is
 // made; at a bring-up it wraps ErrForkRefused as every other reason does.
@@ -87,6 +88,10 @@ var ErrForkNothingFinished = errors.New("workspace: the fork's parent has no fin
 // parent: nothing was held or read, and the daemon that does is asked.
 var ErrForkParentMoved = errors.New("workspace: the fork's parent is served by another daemon")
 
+// ErrForkPointPassed is a held fork point that no longer bounds the parent's
+// finished turns: a fork made through it is not used.
+var ErrForkPointPassed = errors.New("workspace: the fork's point no longer stands")
+
 // errForkParentUnconnected is a parent this daemon serves whose shim runs and
 // is not connected here: it is being adopted, handed on, or stopped.
 var errForkParentUnconnected = errors.New("workspace: a shim runs the fork's parent and this daemon is not connected to it")
@@ -94,7 +99,8 @@ var errForkParentUnconnected = errors.New("workspace: a shim runs the fork's par
 // DefaultForkConnectBound bounds a fork's wait for this daemon to connect to its
 // parent's running shim, or to see it gone. Two things put a held lock beside no
 // connection: a survivor being adopted, and a shim being stopped; the bound is
-// one of each at its own bound. A shim being spawned is not one of them: it
+// one of each at its own bound. A shim this daemon let go for another to adopt is
+// waited out within the same bound. A shim being spawned is not one of them: it
 // takes the lock in StartSession, which this daemon calls connected.
 const DefaultForkConnectBound = shimclient.DefaultAdoptBound + shimclient.GracefulKillBound
 
@@ -126,7 +132,7 @@ func (f *Fleet) makeFork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceI
 		if err != nil {
 			return err
 		}
-		made, err = forkThrough(ctx, log, client, ws, pending.Parent, source.dir, source.root, source.vendorSessionID, cut)
+		made, err = forkThrough(ctx, log, client, ws, pending.Parent, source, cut)
 		return err
 	})
 	if err != nil {
@@ -146,8 +152,12 @@ func (f *Fleet) makeFork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceI
 }
 
 // forkSource is the conversation a fork copies: the vendor's id for it, the
-// directory it ran in, and the account root it is filed under.
-type forkSource struct{ vendorSessionID, dir, root string }
+// directory it ran in, the account root it is filed under, and every turn of the
+// workspace that held it that this daemon's record says was rolled back.
+type forkSource struct {
+	vendorSessionID, dir, root string
+	rolledBack                 []ids.TurnID
+}
 
 // forkSource answers PARENT's conversation as its record names it now.
 func (f *Fleet) forkSource(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID) (forkSource, error) {
@@ -175,7 +185,23 @@ func (f *Fleet) forkSource(ctx context.Context, log dlog.Logger, parent ids.Work
 		})
 		return forkSource{}, fmt.Errorf("%w: workspace %q records no account root for its conversation", ErrForkRefused, parent)
 	}
-	return forkSource{vendorSessionID: conv.session.VendorSessionID, dir: record.Dir, root: conv.session.ConfigDir}, nil
+	rolledBack, err := f.forkRolledBack(ctx, log, parent)
+	if err != nil {
+		return forkSource{}, err
+	}
+	return forkSource{vendorSessionID: conv.session.VendorSessionID, dir: record.Dir, root: conv.session.ConfigDir, rolledBack: rolledBack}, nil
+}
+
+// forkRolledBack answers every turn rolled back in WS, whose conversation is
+// being forked: the vendor never rewrites its transcript, so without them a fork
+// would carry the turns a rollback dropped, and its feed would show them.
+func (f *Fleet) forkRolledBack(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) ([]ids.TurnID, error) {
+	rolledBack, err := f.deps.DB.RolledBackTurns(ctx, ws)
+	if err != nil {
+		log.Error(opBringUp, "the rolled-back turns of the conversation being forked could not be read", dlog.Context{"cause": err.Error()})
+		return nil, fmt.Errorf("%w: read the rolled-back turns of %q: %w", ErrForkRefused, ws, err)
+	}
+	return rolledBack, nil
 }
 
 // makeOwnFork makes WS's fork of one of its own conversations, the one
@@ -191,7 +217,9 @@ func (f *Fleet) forkSource(ctx context.Context, log dlog.Logger, parent ids.Work
 // A TRANSCRIPT FILE IS FORKED THE SAME WAY (pending.Transcript): no workspace
 // drives the conversation it holds, so it too is forked whole, under no hold,
 // and only where it is filed differs: the directory it ran in and the root it
-// is filed under, which the create read from the file.
+// is filed under, which the create read from the file. What was rolled back in
+// it no record here says, so a file whose end a rollback dropped, with nothing
+// sent since, is forked with that end.
 func (f *Fleet) makeOwnFork(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, pending wsm.PendingFork) (string, error) {
 	log = log.With(dlog.Context{"parent_vendor_session_id": pending.ParentVendorSessionID})
 	settled := context.WithoutCancel(ctx) // see start
@@ -199,8 +227,12 @@ func (f *Fleet) makeOwnFork(ctx context.Context, log dlog.Logger, ws ids.Workspa
 	if err != nil {
 		return "", err
 	}
-	point := wholeForkPoint(f.now().UnixMilli())
-	made, err := forkThrough(ctx, log, client, ws, ws, dir, root, pending.ParentVendorSessionID, point)
+	rolledBack, err := f.forkRolledBack(settled, log, ws)
+	if err != nil {
+		return "", err
+	}
+	source := forkSource{vendorSessionID: pending.ParentVendorSessionID, dir: dir, root: root, rolledBack: rolledBack}
+	made, err := forkThrough(ctx, log, client, ws, ws, source, wholeForkPoint(f.now().UnixMilli()))
 	if err != nil {
 		return "", err
 	}
@@ -256,30 +288,57 @@ func wholeForkPoint(at int64) *conversationv1.ForkCut {
 // daemon serving PARENT holds its turn sequence.
 func (f *Fleet) withParentHeld(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, use ForkUse) error {
 	return f.askForkParent(ctx, log, parent,
-		func() error { return f.HoldForkPoint(ctx, log, parent, f.servedThroughout(log, parent, use)) },
+		func() error { return f.HoldForkPoint(ctx, log, parent, f.whileStanding(log, parent, use)) },
 		func(address string) error {
 			log.Info(opBringUp, "another daemon serves the fork's parent; it holds the parent and names the fork point", dlog.Context{"address": address})
 			return f.deps.ForkPeers.Hold(ctx, address, parent, use)
 		})
 }
 
-// servedThroughout is USE, refusing what it made when this daemon stopped serving
-// PARENT meanwhile. A move waits for the hold to end, but a handover that gave up
-// on offering the workspace whole hands it over without waiting, and the daemon
-// that has it then delivers its prompts.
-func (f *Fleet) servedThroughout(log dlog.Logger, parent ids.WorkspaceID, use ForkUse) ForkUse {
+// whileStanding is USE, refusing what it made when the point did not stand until
+// USE returned.
+func (f *Fleet) whileStanding(log dlog.Logger, parent ids.WorkspaceID, use ForkUse) ForkUse {
 	return func(ctx context.Context, cut *conversationv1.ForkCut) error {
 		if err := use(ctx, cut); err != nil {
 			return err
 		}
-		err := f.ServesForkParent(ctx, log, parent)
-		if errors.Is(err, ErrForkParentMoved) {
-			log.Error(opBringUp, "the fork's parent was handed to another daemon while the fork was made; the fork is not used", dlog.Context{"cause": err.Error()})
-			// NOT ErrForkParentMoved, which says nothing was made.
-			return fmt.Errorf("%w: the parent %q was handed to another daemon while the fork was made: %s", ErrForkRefused, parent, err)
+		err := f.ForkPointStands(ctx, log, parent, cut)
+		if errors.Is(err, ErrForkPointPassed) {
+			log.Error(opBringUp, "the fork's point stopped standing while the fork was made; the fork is not used", dlog.Context{"cause": err.Error()})
+			return fmt.Errorf("%w: %w", ErrForkRefused, err)
 		}
 		return err
 	}
+}
+
+// ForkPointStands tells, while PARENT is still held, whether CUT, the point named
+// when the hold began, still ends on a finished turn: ErrForkPointPassed when it
+// does not. The hold keeps every prompt out but not two other things, so both are
+// looked at again:
+//   - A handover that gave up on offering the workspace whole hands it over
+//     without waiting for the hold, and the daemon that has it then delivers its
+//     prompts.
+//   - A `whole` cut names no record to end at, so a turn that began since would be
+//     copied with the rest. No shim ran the conversation, or it held no record.
+func (f *Fleet) ForkPointStands(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, cut *conversationv1.ForkCut) error {
+	err := f.servesForkParent(ctx, log, parent)
+	if errors.Is(err, ErrForkParentMoved) {
+		// NOT ErrForkParentMoved, which says nothing was made.
+		return fmt.Errorf("%w: the parent %q was handed to another daemon while it was held: %s", ErrForkPointPassed, parent, err)
+	}
+	if err != nil || cut.GetPoint().GetWhole() == nil {
+		return err
+	}
+	now, err := f.forkPointHere(ctx, log, parent)
+	switch {
+	case errors.Is(err, errForkParentUnconnected), errors.Is(err, ErrForkNothingFinished):
+		return fmt.Errorf("%w: the whole conversation of %q was being copied when a session of it started: %s", ErrForkPointPassed, parent, err)
+	case err != nil:
+		return err
+	case now.GetPoint().GetWhole() == nil:
+		return fmt.Errorf("%w: the whole conversation of %q was being copied when a session of it started, or a turn of it began", ErrForkPointPassed, parent)
+	}
+	return nil
 }
 
 // askForkParent asks the daemon serving PARENT: HERE when this one does, and
@@ -296,7 +355,7 @@ func (f *Fleet) askForkParent(ctx context.Context, log dlog.Logger, parent ids.W
 			return err
 		}
 		if first, moved := trail.Ask(address); !first {
-			log.Error(opBringUp, "no daemon asked serves the fork's parent; no fork is made", dlog.Context{"address": address, "cause": moved.Error()})
+			log.Error(opBringUp, "no daemon asked serves the fork's parent", dlog.Context{"address": address, "cause": moved.Error()})
 			return fmt.Errorf("%w: no daemon asked serves the parent %q: %w", ErrForkRefused, parent, moved)
 		}
 		if address == "" {
@@ -331,9 +390,9 @@ func (f *Fleet) forkParentDaemon(ctx context.Context, log dlog.Logger, parent id
 	return address, nil
 }
 
-// ServesForkParent refuses, with ErrForkParentMoved, a parent another daemon
+// servesForkParent refuses, with ErrForkParentMoved, a parent another daemon
 // serves.
-func (f *Fleet) ServesForkParent(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID) error {
+func (f *Fleet) servesForkParent(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID) error {
 	address, err := f.forkParentDaemon(ctx, log, parent)
 	if err != nil {
 		return err
@@ -357,14 +416,14 @@ func (f *Fleet) HoldForkPoint(ctx context.Context, log dlog.Logger, parent ids.W
 	}
 	// ASKED BEFORE THE HOLD TOO: an adoption under way is waited out while the
 	// parent's deliveries, which that adoption may bring, are free to run.
-	if err := f.ServesForkParent(ctx, log, parent); err != nil {
+	if err := f.servesForkParent(ctx, log, parent); err != nil {
 		return err
 	}
 	return f.onceConnected(ctx, log, parent, func() error {
 		return f.deps.Deliveries.Exclusively(ctx, parent, forkCall, func(ctx context.Context) error {
 			// ASKED UNDER THE HOLD: a move waits until no call stands on the
 			// workspace, so none is under way from here on.
-			if err := f.ServesForkParent(ctx, log, parent); err != nil {
+			if err := f.servesForkParent(ctx, log, parent); err != nil {
 				return err
 			}
 			cut, err := f.forkPointHere(ctx, log, parent)
@@ -440,6 +499,12 @@ func shimForkPoint(ctx context.Context, log dlog.Logger, client shimclient.Clien
 		if cut := startCut(ctx, log, "the parent shim's fork point", err); cut != nil {
 			return nil, fmt.Errorf("%w: ask the parent's shim for the fork point: %w", ErrForkRefused, cut)
 		}
+		if errors.Is(err, shimclient.ErrDetached) || errors.Is(err, shimclient.ErrStandDownOrdered) {
+			// THIS DAEMON LET THE SHIM GO WHILE IT WAS ASKED, to hand the parent on
+			// or to stop it: neither says anything of the conversation.
+			log.Info(opBringUp, "this daemon let the fork's parent's shim go while it was asked for the fork point", dlog.Context{"cause": err.Error()})
+			return nil, fmt.Errorf("%w: %w", errForkParentUnconnected, err)
+		}
 		log.Error(opBringUp, "the fork's parent shim could not be asked for the fork point", dlog.Context{"cause": err.Error()})
 		return nil, fmt.Errorf("%w: ask the parent's shim for the fork point: %w", ErrForkRefused, err)
 	}
@@ -448,7 +513,7 @@ func shimForkPoint(ctx context.Context, log dlog.Logger, client shimclient.Clien
 		return result.Success, nil
 	case *shimv1.GetForkPointResponse_Failure:
 		if result.Failure.GetNothingFinished() != nil {
-			log.Info(opBringUp, "the fork's parent is in its conversation's first turn; there is no finished turn to fork", dlog.Context{
+			log.Info(opBringUp, "the fork's parent's conversation holds no finished turn to fork", dlog.Context{
 				"cause": result.Failure.GetDetail(),
 			})
 			return nil, fmt.Errorf("%w: %w: %s", ErrForkRefused, ErrForkNothingFinished, result.Failure.GetDetail())
@@ -489,7 +554,7 @@ func (f *Fleet) unconnectedForkPoint(ctx context.Context, log dlog.Logger, paren
 
 // ProbeForkPoint asks whether a fork of PARENT taken now could be made,
 // answering the error the fork's own point would: ErrForkNothingFinished for a
-// parent in its conversation's first turn. The create asks it before anything is
+// parent whose conversation holds no finished turn. The create asks it before anything is
 // named, recorded or materialized, and the bring-up still names the point it
 // forks at under the parent's hold.
 func (f *Fleet) ProbeForkPoint(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID) error {
@@ -501,16 +566,18 @@ func (f *Fleet) ProbeForkPoint(ctx context.Context, log dlog.Logger, parent ids.
 // LocalProbeForkPoint is ProbeForkPoint for a parent this daemon serves:
 // ErrForkParentMoved when it does not.
 //
-// IT HOLDS NOTHING WHEN THE PARENT'S SHIM IS CONNECTED. A move detaches the shim
+// IT HOLDS NOTHING WHEN THE PARENT'S SHIM IS CONNECTED and answers. A move detaches the shim
 // before this daemon's standing changes, and only the hold, which waits a move
 // out, tells that from a parent no shim runs.
 func (f *Fleet) LocalProbeForkPoint(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID) error {
-	if err := f.ServesForkParent(ctx, log, parent); err != nil {
+	if err := f.servesForkParent(ctx, log, parent); err != nil {
 		return err
 	}
 	if client, live := f.Client(parent); live {
 		_, err := shimForkPoint(ctx, log, client)
-		return err
+		if !errors.Is(err, errForkParentUnconnected) {
+			return err
+		}
 	}
 	return f.HoldForkPoint(ctx, log, parent, func(context.Context, *conversationv1.ForkCut) error { return nil })
 }
@@ -568,14 +635,26 @@ func (f *Fleet) LocalAwaitForkable(ctx context.Context, log dlog.Logger, parent 
 	}
 }
 
-// forkThrough asks the child's shim for the vendor's fork at POINT of the
-// parent filed under PARENTROOT and answers what it made.
-func forkThrough(ctx context.Context, log dlog.Logger, client shimclient.Client, ws, parent ids.WorkspaceID, parentDir, parentRoot, parentVendorSessionID string, point *conversationv1.ForkCut) (madeFork, error) {
+// forkThrough asks the child's shim for the vendor's fork at POINT of SOURCE,
+// PARENT's conversation, and answers what it made.
+//
+// A ROLLED-BACK TURN IS UNINHERITED: the fork's conversation does not hold it,
+// and the parent's book, which the fork's past is read from, still does. The
+// point's own account of the turns rolled back is what the conversation is cut
+// by, because the record trails it; the record stands in where the point has
+// none (conversation.v1.ForkCut.rolled_back). The rows left out are those either
+// names: the parent's feed draws neither.
+func forkThrough(ctx context.Context, log dlog.Logger, client shimclient.Client, ws, parent ids.WorkspaceID, source forkSource, point *conversationv1.ForkCut) (madeFork, error) {
+	rolledBack := turnIDs(source.rolledBack)
+	if stated := point.GetRolledBack(); stated != nil {
+		rolledBack = stated.GetTurns()
+	}
 	resp, err := client.ForkSession(ctx, &shimv1.ForkSessionRequest{
-		ParentVendorSessionId: parentVendorSessionID,
-		ParentWorkspaceDir:    parentDir,
-		ParentAccountRoot:     parentRoot,
+		ParentVendorSessionId: source.vendorSessionID,
+		ParentWorkspaceDir:    source.dir,
+		ParentAccountRoot:     source.root,
 		Point:                 point.GetPoint(),
+		RolledBackTurns:       rolledBack,
 	})
 	if err != nil {
 		if cut := startCut(ctx, log, "the child shim's fork", err); cut != nil {
@@ -586,9 +665,11 @@ func forkThrough(ctx context.Context, log dlog.Logger, client shimclient.Client,
 	}
 	switch result := resp.GetResult().(type) {
 	case *shimv1.ForkSessionResponse_Success:
-		uninherited := make([]ids.TurnID, 0, len(point.GetUninheritedTurns()))
-		for _, turn := range point.GetUninheritedTurns() {
-			uninherited = append(uninherited, ids.TurnID(turn.GetValue()))
+		uninherited := make([]ids.TurnID, 0, len(point.GetUninheritedTurns())+len(rolledBack)+len(source.rolledBack))
+		for _, turn := range slices.Concat(point.GetUninheritedTurns(), rolledBack, turnIDs(source.rolledBack)) {
+			if id := ids.TurnID(turn.GetValue()); !slices.Contains(uninherited, id) {
+				uninherited = append(uninherited, id)
+			}
 		}
 		return madeFork{
 			vendorSessionID: result.Success.GetVendorSessionId(),
@@ -603,13 +684,22 @@ func forkThrough(ctx context.Context, log dlog.Logger, client shimclient.Client,
 	case *shimv1.ForkSessionResponse_Failure:
 		log.Error(opBringUp, "the child's shim refused the fork", dlog.Context{
 			"cause": result.Failure.GetDetail(), "arm": fmt.Sprintf("%T", result.Failure.GetCause()),
-			"parent_vendor_session_id": parentVendorSessionID, "parent_dir": parentDir, "parent_account_root": parentRoot,
+			"parent_vendor_session_id": source.vendorSessionID, "parent_dir": source.dir, "parent_account_root": source.root,
 		})
 		return madeFork{}, fmt.Errorf("%w: the child's shim refused it: %s", ErrForkRefused, result.Failure.GetDetail())
 	default:
 		log.Error(opBringUp, "the child's shim answered the fork with no outcome", nil)
 		return madeFork{}, fmt.Errorf("%w: the child's shim answered ForkSession with no outcome", ErrForkRefused)
 	}
+}
+
+// turnIDs is TURNS as a shim request names them.
+func turnIDs(turns []ids.TurnID) []*conversationv1.TurnId {
+	named := make([]*conversationv1.TurnId, 0, len(turns))
+	for _, turn := range turns {
+		named = append(named, &conversationv1.TurnId{Value: string(turn)})
+	}
+	return named
 }
 
 // noteLineage tells the feed where WS's inherited past is read from, from the

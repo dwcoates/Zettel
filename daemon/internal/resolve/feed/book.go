@@ -388,7 +388,7 @@ func (r *resolver) load(ctx context.Context, plan loadPlan) (loaded, error) {
 		var dropped int
 		if page, dropped = inheritedEntries(page, plan.inherited.Uninherited); dropped > 0 {
 			log.Debug("daemon.feed.uninherited_entries_dropped",
-				"entries of turns that were open in the parent when the fork was taken are not the fork's; they were left out of its page",
+				"entries of turns the fork did not inherit were left out of its page",
 				dlog.Context{"book": plan.target.GetValue(), "dropped": dropped})
 		}
 	}

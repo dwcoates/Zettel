@@ -1574,6 +1574,11 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A DEATH A WAIT FOR ANOTHER DAEMON'S EXIT REAPS is recorded and checked as a
+	// boot's is.
+	recordDeath := func(death daemonaddr.Death) {
+		deathsReaped(p.Layout.LogsDir(), deployCheck, log, p.HostBoot, death)
+	}
 	rolloutController, err := rollout.New(rollout.Deps{
 		HotReload:               hotReload,
 		Creates:                 creates,
@@ -1654,9 +1659,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			return live, err
 		},
 		AwaitElders: func(ctx context.Context, elders []string) error {
-			return daemonaddr.AwaitGone(ctx, p.Layout.DaemonAddr(), elders, func(death daemonaddr.Death) {
-				deathsReaped(p.Layout.LogsDir(), deployCheck, log, p.HostBoot, death)
-			})
+			return daemonaddr.AwaitGone(ctx, p.Layout.DaemonAddr(), elders, recordDeath)
 		},
 		ShimBuild: shimBundle.Build,
 		ColdGate:  fleet.RaiseColdGate,
@@ -1686,6 +1689,9 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Serving: rolloutController,
 		ServingElsewhere: func(ctx context.Context, ws ids.WorkspaceID) (string, bool, error) {
 			return servingElsewhere(ctx, p.DB, p.Layout.DaemonAddr(), p.Instance, ws)
+		},
+		AwaitLeft: func(ctx context.Context, ws ids.WorkspaceID, address string) error {
+			return awaitServingLeft(ctx, p.DB, p.Layout.DaemonAddr(), ws, address, recordDeath)
 		},
 		Client: h2cclient.Client(),
 		Log:    log,

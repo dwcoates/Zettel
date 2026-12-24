@@ -46,6 +46,7 @@ func daemonDeps() Deps {
 	return Deps{
 		Serving:          &fakeServing{standing: rollout.StandingOwned},
 		ServingElsewhere: elsewhere("", false, nil),
+		AwaitLeft:        func(context.Context, ids.WorkspaceID, string) error { return nil },
 		Client:           http.DefaultClient,
 		Log:              dlog.NewTestLogger(),
 	}
@@ -72,6 +73,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	}{
 		{name: "standing", strip: func(d *Deps) { d.Serving = nil }},
 		{name: "serving row", strip: func(d *Deps) { d.ServingElsewhere = nil }},
+		{name: "wait for an exit", strip: func(d *Deps) { d.AwaitLeft = nil }},
 		{name: "client", strip: func(d *Deps) { d.Client = nil }},
 		{name: "logger", strip: func(d *Deps) { d.Log = nil }},
 	}
@@ -455,6 +457,85 @@ func TestADaemonThatStopsServingWhileAskedServesTheParentNoMore(t *testing.T) {
 	}
 }
 
+// stopping is a daemon that stops serving as it is asked, and peers whose wait
+// for its exit is AWAITLEFT.
+func stopping(t *testing.T, awaitLeft func(context.Context, ids.WorkspaceID, string) error) (*Peers, *dlog.TestLogger, string) {
+	t.Helper()
+	s, _ := newServer(t, nil)
+	s.holdErr = connect.NewError(connect.CodeCanceled, context.Canceled)
+	deps, log := daemonDeps(), dlog.NewTestLogger()
+	deps.Log, deps.AwaitLeft = log, awaitLeft
+	return newPeers(t, deps), log, s.address
+}
+
+func TestADaemonThatStoppedServingIsWaitedOutBeforeTheParentIsLookedForAgain(t *testing.T) {
+	// Arrange
+	var waited []string
+	p, _, address := stopping(t, func(_ context.Context, ws ids.WorkspaceID, address string) error {
+		waited = append(waited, address+" "+string(ws))
+		return nil
+	})
+
+	// Act
+	err := p.Probe(context.Background(), address, parent)
+
+	// Assert
+	if !errors.Is(err, workspace.ErrForkParentMoved) || !slices.Equal(waited, []string{address + " " + string(parent)}) {
+		t.Fatalf("Probe = %v after waiting for %v, want the daemon's exit waited for once", err, waited)
+	}
+}
+
+func TestADaemonThatStoppedServingAndDoesNotExitRefusesTheFork(t *testing.T) {
+	cases := []struct {
+		name string
+		wait func(ctx context.Context) error
+		text string
+	}{
+		{name: "within the bound", text: "did not exit within 20ms", wait: func(ctx context.Context) error {
+			<-ctx.Done()
+			return ctx.Err()
+		}},
+		{name: "as far as can be told", text: "database locked", wait: func(context.Context) error { return errors.New("database locked") }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			p, log, address := stopping(t, func(ctx context.Context, _ ids.WorkspaceID, _ string) error { return tc.wait(ctx) })
+			p.deps.LeaveBound = 20 * time.Millisecond
+
+			// Act
+			err := p.Probe(context.Background(), address, parent)
+
+			// Assert
+			if !errors.Is(err, workspace.ErrForkRefused) || errors.Is(err, workspace.ErrForkParentMoved) || !strings.Contains(err.Error(), tc.text) {
+				t.Fatalf("Probe = %v, want a refusal saying %q", err, tc.text)
+			}
+			if records := log.Records(); len(records) != 1 || records[0].Level != "error" {
+				t.Fatalf("records = %+v, want one error", records)
+			}
+		})
+	}
+}
+
+func TestACallerThatLeavesWhileADaemonExitsIsNoFailure(t *testing.T) {
+	// Arrange
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	p, _, address := stopping(t, func(ctx context.Context, _ ids.WorkspaceID, _ string) error {
+		leave()
+		<-ctx.Done()
+		return ctx.Err()
+	})
+
+	// Act
+	err := p.Probe(ctx, address, parent)
+
+	// Assert
+	if !errors.Is(err, context.Canceled) || errors.Is(err, workspace.ErrForkRefused) || errors.Is(err, workspace.ErrForkParentMoved) {
+		t.Fatalf("Probe = %v, want the caller's own leaving", err)
+	}
+}
+
 // olderServer is a daemon of a version without the fork point calls.
 func olderServer(t *testing.T) string {
 	t.Helper()
@@ -546,7 +627,7 @@ func TestHoldRefusesAForkWhoseReleaseDidNotProveTheHold(t *testing.T) {
 			s.releaseAnswer = &zettelv1.ReleaseForkPointResponse{Result: &zettelv1.ReleaseForkPointResponse_Error{
 				Error: &zettelv1.ReleaseForkPointError{Cause: &zettelv1.ReleaseForkPointError_Lapsed{Lapsed: &zettelv1.ReleaseForkPointLapsed{}}},
 			}}
-		}, text: "hold lapsed"},
+		}, text: "the parent's hold or its fork point lapsed"},
 		{name: "the release could not be made", arrange: func(s *server) {
 			s.releaseErr = connect.NewError(connect.CodeUnavailable, errors.New("going away"))
 		}, text: "going away"},

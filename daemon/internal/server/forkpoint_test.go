@@ -395,26 +395,44 @@ func TestNewRefusesASurfaceWithoutForkCollaborators(t *testing.T) {
 	}
 }
 
-func TestAReleaseOfAParentHandedOnProvesNothing(t *testing.T) {
+func TestAReleaseProvesNothingUnlessThePointStoodUnderTheHold(t *testing.T) {
 	cases := []struct {
-		name   string
-		serves error
-		code   connect.Code
+		name string
+		// arrange sets what the check of the held point answers.
+		arrange func(h *harness, leave func())
+		code    connect.Code
 	}{
-		{name: "handed to another daemon", serves: fmt.Errorf("%w: gone", workspace.ErrForkParentMoved)},
-		{name: "its serving daemon cannot be told", serves: errors.New("database locked"), code: connect.CodeInternal},
+		{name: "the point no longer stands", arrange: func(h *harness, leave func()) {
+			h.ForkPoints.standsErr = fmt.Errorf("%w: handed on", workspace.ErrForkPointPassed)
+		}},
+		{name: "the hold lapses while the point is checked", arrange: func(h *harness, leave func()) {
+			h.ForkPoints.onStands = func() {
+				leave()
+				<-h.ForkPoints.returned
+			}
+		}},
+		{name: "the point cannot be checked", code: connect.CodeInternal, arrange: func(h *harness, leave func()) {
+			h.ForkPoints.standsErr = errors.New("database locked")
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t, holdsForLong)
-			point := held(t, context.Background(), h)
-			h.ForkPoints.servesErr = tc.serves
+			h.ForkPoints.returned = make(chan error, 1)
+			h.ForkPoints.cut = &conversationv1.ForkCut{Through: &conversationv1.ConversationThrough{AtMs: 42}}
+			ctx, leave := context.WithCancel(context.Background())
+			defer leave()
+			point := held(t, ctx, h)
+			tc.arrange(h, leave)
 
 			// Act
 			resp, err := h.Client.ReleaseForkPoint(context.Background(), connect.NewRequest(&zettelv1.ReleaseForkPointRequest{HoldId: point.GetHoldId()}))
 
 			// Assert
+			if got := h.ForkPoints.checked.GetThrough().GetAtMs(); got != 42 {
+				t.Fatalf("the point checked is at %d, want the held one", got)
+			}
 			if tc.code != 0 {
 				if connectCode(t, err) != tc.code {
 					t.Fatalf("err = %v, want %v", err, tc.code)
@@ -443,6 +461,7 @@ func peersOf(t *testing.T, h *harness) (*forkpeer.Peers, string) {
 	peers, err := forkpeer.New(forkpeer.Deps{
 		Serving:          serves{},
 		ServingElsewhere: func(context.Context, ids.WorkspaceID) (string, bool, error) { return "", false, nil },
+		AwaitLeft:        func(context.Context, ids.WorkspaceID, string) error { return nil },
 		Client:           h2cclient.Client(),
 		Log:              dlog.NewTestLogger(),
 	})
@@ -464,11 +483,11 @@ func TestAnotherDaemonsForkIsProvenByTheHold(t *testing.T) {
 		saying string
 	}{
 		{name: "held throughout", bound: time.Hour, use: func(*harness, func()) {}},
-		{name: "the hold lapsed first", bound: time.Millisecond, want: workspace.ErrForkRefused, saying: "hold lapsed", use: func(h *harness, _ func()) {
+		{name: "the hold lapsed first", bound: time.Millisecond, want: workspace.ErrForkRefused, saying: "lapsed while the fork was being made", use: func(h *harness, _ func()) {
 			<-h.ForkPoints.returned
 		}},
-		{name: "the parent was handed on meanwhile", bound: time.Hour, want: workspace.ErrForkRefused, saying: "hold lapsed", use: func(h *harness, _ func()) {
-			h.ForkPoints.servesErr = workspace.ErrForkParentMoved
+		{name: "the point stopped standing meanwhile", bound: time.Hour, want: workspace.ErrForkRefused, saying: "lapsed while the fork was being made", use: func(h *harness, _ func()) {
+			h.ForkPoints.standsErr = workspace.ErrForkPointPassed
 		}},
 		{name: "the caller left meanwhile", bound: time.Hour, want: context.Canceled, saying: "the caller went away", use: func(h *harness, leave func()) {
 			leave()

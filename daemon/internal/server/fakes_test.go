@@ -4715,8 +4715,11 @@ type fakeForkPoints struct {
 	latch    chan struct{}
 	awaitErr error
 	holdErr  error
-	// servesErr answers ServesForkParent.
-	servesErr error
+	// standsErr answers ForkPointStands, onStands runs as it is asked, and
+	// checked is the point it was asked about.
+	standsErr error
+	onStands  func()
+	checked   *conversationv1.ForkCut
 	// afterUse is what a hold answers once its use returned.
 	afterUse error
 	returned chan error
@@ -4756,6 +4759,10 @@ func (f *fakeForkPoints) LocalAwaitForkable(ctx context.Context, _ dlog.Logger, 
 	}
 }
 
-func (f *fakeForkPoints) ServesForkParent(context.Context, dlog.Logger, ids.WorkspaceID) error {
-	return f.servesErr
+func (f *fakeForkPoints) ForkPointStands(_ context.Context, _ dlog.Logger, _ ids.WorkspaceID, cut *conversationv1.ForkCut) error {
+	f.checked = cut
+	if f.onStands != nil {
+		f.onStands()
+	}
+	return f.standsErr
 }

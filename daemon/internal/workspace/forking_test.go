@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionlock"
+	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/turnlatch"
 	"zettel/daemon/internal/wsm"
 )
@@ -211,6 +213,69 @@ func TestAForkNamesTheRootTheParentWasSpawnedUnderNotItsSelection(t *testing.T) 
 	}
 }
 
+// rolledBackPoint is RESP naming TURNS as rolled back in the parent.
+func rolledBackPoint(resp *shimv1.GetForkPointResponse, turns ...ids.TurnID) *shimv1.GetForkPointResponse {
+	resp.GetSuccess().RolledBack = &conversationv1.ForkCutRolledBack{Turns: turnIDs(turns)}
+	return resp
+}
+
+func TestAForkLeavesOutTheTurnsItsParentRolledBack(t *testing.T) {
+	cases := []struct {
+		name string
+		// point is what the parent's running shim names; nil when no shim runs it.
+		point *shimv1.GetForkPointResponse
+		// recorded is the daemon's record; turn-7 and turn-8 when nil.
+		recorded []ids.TurnID
+		// asked is what the child's shim is told; the record when nil.
+		asked []string
+		want  []ids.TurnID
+	}{
+		{name: "no shim runs the parent", want: []ids.TurnID{"turn-7", "turn-8"}},
+		{name: "a shim that says nothing of them", point: forkPointResponse("rec-9", 777, "turn-open"), want: []ids.TurnID{"turn-open", "turn-7", "turn-8"}},
+		{name: "a rollback its shim knows and no record holds yet", recorded: []ids.TurnID{"turn-7"}, asked: []string{"turn-7", "turn-8"},
+			point: rolledBackPoint(forkPointResponse("rec-9", 777, "turn-open"), "turn-7", "turn-8"), want: []ids.TurnID{"turn-open", "turn-7", "turn-8"}},
+		{name: "a rollback recorded whose cut the vendor refused", asked: []string{},
+			point: rolledBackPoint(forkPointResponse("rec-9", 777)), want: []ids.TurnID{"turn-7", "turn-8"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := newFleetFixture(t)
+			parent, child := pendingFork(f)
+			if tc.recorded == nil {
+				tc.recorded = []ids.TurnID{"turn-7", "turn-8"}
+			}
+			if tc.asked == nil {
+				tc.asked = []string{"turn-7", "turn-8"}
+			}
+			f.db.rolledBack = map[ids.WorkspaceID][]ids.TurnID{parent.ID: tc.recorded, child.ID: {"turn-child"}}
+			if tc.point != nil {
+				f.client.forkPoint = tc.point
+				f.fleet.remember(parent.ID, &live{client: f.client})
+			}
+			f.client.response = startedResponse("forked-1")
+
+			// Act
+			err := f.fleet.Start(context.Background(), child.ID)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("Start: %v", err)
+			}
+			asked := []string{}
+			for _, turn := range f.client.forkSessionAsked[0].GetRolledBackTurns() {
+				asked = append(asked, turn.GetValue())
+			}
+			if !slices.Equal(asked, tc.asked) {
+				t.Fatalf("ForkSession rolled_back_turns = %v, want %v", asked, tc.asked)
+			}
+			if got := f.db.resolvedForks[0].lineage.Uninherited; !slices.Equal(got, tc.want) {
+				t.Fatalf("uninherited = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestAForkOfARunningParentCutsWhereTheParentsShimSays(t *testing.T) {
 	// Arrange: the parent's shim runs and names a cut with a turn in flight.
 	f := newFleetFixture(t)
@@ -271,6 +336,13 @@ func TestAForkThatCannotBeMadeLeavesItOwedAndSaysWhy(t *testing.T) {
 				f.client.forkPointErr = errors.New("socket closed")
 			},
 			message: "the fork's parent shim could not be asked for the fork point",
+		},
+		{
+			name: "the parent's rolled-back turns cannot be read",
+			arrange: func(f *fleetFixture, _ wsm.Workspace) {
+				f.db.rolledBackErr = errors.New("database is locked")
+			},
+			message: "the rolled-back turns of the conversation being forked could not be read",
 		},
 		{
 			name: "the child's shim refuses the fork",
@@ -495,7 +567,7 @@ func TestAForkOfAParentInItsFirstTurnIsRefusedAsNothingFinished(t *testing.T) {
 	if len(f.client.forkSessionAsked) != 0 {
 		t.Fatalf("ForkSession asked %d times, want the child's shim never asked", len(f.client.forkSessionAsked))
 	}
-	if !fleetLogged(f, "info", opBringUp, "the fork's parent is in its conversation's first turn; there is no finished turn to fork") {
+	if !fleetLogged(f, "info", opBringUp, "the fork's parent's conversation holds no finished turn to fork") {
 		t.Fatalf("records = %+v, want the first turn recorded at info", f.log.logger.Records())
 	}
 }
@@ -579,6 +651,49 @@ func TestAnOwnForksBringUpForksTheWholeConversationUnderNoHold(t *testing.T) {
 	}
 	if got := f.client.requests[len(f.client.requests)-1].GetResume().GetVendorSessionId(); got != "forked-1" {
 		t.Fatalf("StartSession resumed %q, want the fork", got)
+	}
+}
+
+func TestAnOwnForkLeavesOutTheTurnsTheWorkspaceRolledBack(t *testing.T) {
+	// Arrange
+	f := newFleetFixture(t)
+	ws := ownPendingFork(f)
+	f.db.rolledBack = map[ids.WorkspaceID][]ids.TurnID{ws.ID: {"turn-7"}}
+	f.client.response = startedResponse("forked-1")
+
+	// Act
+	err := f.fleet.Start(context.Background(), ws.ID)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if asked := f.client.forkSessionAsked[0].GetRolledBackTurns(); len(asked) != 1 || asked[0].GetValue() != "turn-7" {
+		t.Fatalf("ForkSession rolled_back_turns = %v, want the workspace's", asked)
+	}
+	if got := f.db.resolvedForks[0].lineage.Uninherited; !slices.Equal(got, []ids.TurnID{"turn-7"}) {
+		t.Fatalf("uninherited = %v, want the rolled-back turn", got)
+	}
+}
+
+func TestAnOwnForkWhoseRolledBackTurnsCannotBeReadIsRefused(t *testing.T) {
+	// Arrange
+	f := newFleetFixture(t)
+	ws := ownPendingFork(f)
+	f.db.rolledBackErr = errors.New("database is locked")
+
+	// Act
+	err := f.fleet.Start(context.Background(), ws.ID)
+
+	// Assert
+	if !errors.Is(err, ErrForkRefused) {
+		t.Fatalf("Start = %v, want ErrForkRefused", err)
+	}
+	if _, owed := f.db.pendingForks[ws.ID]; !owed || len(f.client.forkSessionAsked) != 0 {
+		t.Fatalf("pending %v asked %d, want the fork still owed and nothing made", owed, len(f.client.forkSessionAsked))
+	}
+	if !fleetLogged(f, "error", opBringUp, "the rolled-back turns of the conversation being forked could not be read") {
+		t.Fatalf("records = %+v, want the failed read at error", f.log.logger.Records())
 	}
 }
 
@@ -1055,8 +1170,77 @@ func TestAForkIsNotUsedWhenItsParentWasHandedOnMeanwhile(t *testing.T) {
 	if len(f.client.forkSessionAsked) != 1 || len(f.db.resolvedForks) != 0 {
 		t.Fatalf("forks made = %d, recorded = %v, want one made and none recorded", len(f.client.forkSessionAsked), f.db.resolvedForks)
 	}
-	if !fleetLogged(f, "error", opBringUp, "the fork's parent was handed to another daemon while the fork was made; the fork is not used") {
+	if !fleetLogged(f, "error", opBringUp, "the fork's point stopped standing while the fork was made; the fork is not used") {
 		t.Fatalf("records = %+v, want the refusal recorded", f.log.logger.Records())
+	}
+}
+
+// wholeForkPointResponse is a parent shim whose conversation holds no record.
+func wholeForkPointResponse() *shimv1.GetForkPointResponse {
+	return &shimv1.GetForkPointResponse{Result: &shimv1.GetForkPointResponse_Success{Success: wholeForkPoint(1)}}
+}
+
+func TestForkPointStands(t *testing.T) {
+	record := forkPointResponse("rec-9", 777).GetSuccess()
+	cases := []struct {
+		name string
+		cut  *conversationv1.ForkCut
+		// arrange sets what became of the parent since the point was named.
+		arrange func(f *fleetFixture, parent ids.WorkspaceID)
+		want    error
+		saying  string
+	}{
+		{name: "a record, whatever the parent does since", cut: record, arrange: func(f *fleetFixture, _ ids.WorkspaceID) {
+			f.client.forkPoint = nothingFinishedResponse()
+		}},
+		{name: "a record of a parent handed on", cut: record, want: ErrForkPointPassed, saying: "handed to another daemon", arrange: func(f *fleetFixture, _ ids.WorkspaceID) {
+			f.forkPeers.served = []string{"successor:1"}
+		}},
+		{name: "the whole of a parent still driven by nothing", cut: wholeForkPoint(1), arrange: func(*fleetFixture, ids.WorkspaceID) {}},
+		{name: "the whole of a conversation still without a record", cut: wholeForkPoint(1), arrange: func(f *fleetFixture, parent ids.WorkspaceID) {
+			f.fleet.remember(parent, &live{client: f.client})
+			f.client.forkPoint = wholeForkPointResponse()
+		}},
+		{name: "the whole of a parent whose session started", cut: wholeForkPoint(1), want: ErrForkPointPassed, saying: "or a turn of it began", arrange: func(f *fleetFixture, parent ids.WorkspaceID) {
+			f.fleet.remember(parent, &live{client: f.client})
+			f.client.forkPoint = forkPointResponse("rec-9", 777, "turn-9")
+		}},
+		{name: "the whole of a parent whose session started and rests", cut: wholeForkPoint(1), want: ErrForkPointPassed, saying: "a session of it started", arrange: func(f *fleetFixture, parent ids.WorkspaceID) {
+			f.fleet.remember(parent, &live{client: f.client})
+			f.client.forkPoint = forkPointResponse("rec-9", 777)
+		}},
+		{name: "the whole of a parent in its first turn now", cut: wholeForkPoint(1), want: ErrForkPointPassed, saying: "a session of it started", arrange: func(f *fleetFixture, parent ids.WorkspaceID) {
+			f.fleet.remember(parent, &live{client: f.client})
+			f.client.forkPoint = nothingFinishedResponse()
+		}},
+		{name: "the whole of a parent whose shim is coming up", cut: wholeForkPoint(1), want: ErrForkPointPassed, saying: "a session of it started", arrange: func(f *fleetFixture, _ ids.WorkspaceID) {
+			f.probeState = sessionlock.StateHeld
+		}},
+		{name: "the whole of a parent that cannot be looked at", cut: wholeForkPoint(1), want: ErrForkRefused, saying: "permission denied", arrange: func(f *fleetFixture, _ ids.WorkspaceID) {
+			f.probeErr = errors.New("permission denied")
+		}},
+		{name: "a parent whose daemon cannot be told", cut: record, want: ErrForkRefused, saying: "database locked", arrange: func(f *fleetFixture, _ ids.WorkspaceID) {
+			f.forkPeers.servedErr = errors.New("database locked")
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := newFleetFixture(t)
+			parent, _ := pendingFork(f)
+			tc.arrange(f, parent.ID)
+
+			// Act
+			err := f.fleet.ForkPointStands(context.Background(), f.log.logger, parent.ID, tc.cut)
+
+			// Assert
+			if !errors.Is(err, tc.want) || err != nil && !strings.Contains(err.Error(), tc.saying) {
+				t.Fatalf("ForkPointStands = %v, want %v saying %q", err, tc.want, tc.saying)
+			}
+			if tc.want == ErrForkRefused && errors.Is(err, ErrForkPointPassed) || errors.Is(err, ErrForkParentMoved) {
+				t.Fatalf("ForkPointStands = %v, want neither a lapse it could not see nor a parent to ask for again", err)
+			}
+		})
 	}
 }
 
@@ -1186,6 +1370,56 @@ func TestAForkWaitsForTheParentsShimToConnect(t *testing.T) {
 				t.Fatalf("holds = %v, want one before the connection and one after", f.deliveries.held)
 			}
 		})
+	}
+}
+
+func TestAShimLetGoWhileItIsAskedIsWaitedOut(t *testing.T) {
+	asks := map[string]func(f *fleetFixture, parent ids.WorkspaceID) error{
+		"hold": func(f *fleetFixture, parent ids.WorkspaceID) error {
+			return f.fleet.HoldForkPoint(context.Background(), f.log.logger, parent, func(context.Context, *conversationv1.ForkCut) error { return nil })
+		},
+		"probe": func(f *fleetFixture, parent ids.WorkspaceID) error {
+			return f.fleet.LocalProbeForkPoint(context.Background(), f.log.logger, parent)
+		},
+	}
+	cases := []struct {
+		name string
+		err  error
+		// then is what became of the parent, once the shim was let go.
+		then func(f *fleetFixture, parent ids.WorkspaceID)
+		want error
+	}{
+		{name: "handed on", err: shimclient.ErrDetached, want: ErrForkParentMoved, then: func(f *fleetFixture, parent ids.WorkspaceID) { f.stopServing(parent) }},
+		{name: "stopped", err: shimclient.ErrStandDownOrdered, then: func(f *fleetFixture, parent ids.WorkspaceID) {
+			f.fleet.mu.Lock()
+			defer f.fleet.mu.Unlock()
+			f.fleet.removeStoodDownLocked(parent)
+		}},
+	}
+	for ask, call := range asks {
+		for _, tc := range cases {
+			t.Run(ask+" "+tc.name, func(t *testing.T) {
+				// Arrange
+				f := newFleetFixture(t)
+				parent, _ := pendingFork(f)
+				f.fleet.remember(parent.ID, &live{client: f.client})
+				f.client.forkPointErr = fmt.Errorf("%w: connection closed", tc.err)
+				f.client.onFork = func(string) { tc.then(f, parent.ID) }
+
+				// Act
+				err := call(f, parent.ID)
+
+				// Assert
+				if !errors.Is(err, tc.want) {
+					t.Fatalf("%s = %v, want %v", ask, err, tc.want)
+				}
+				for _, record := range f.log.logger.Records() {
+					if record.Level == "error" {
+						t.Fatalf("records = %+v, want no error", f.log.logger.Records())
+					}
+				}
+			})
+		}
 	}
 }
 

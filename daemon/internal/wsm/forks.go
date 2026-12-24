@@ -21,8 +21,8 @@ import (
 //     the fork point and the child's shim for the fork, and resolves it.
 //   - fork_lineage (+ fork_uninherited_turns): a fork that was made — the
 //     parent, the parent's book, the instant bounding the inherited rows, and
-//     the parent's turns that were open at the fork, whose rows are not the
-//     fork's however they are placed.
+//     the parent's turns that were open at the fork or rolled back before it,
+//     whose rows are not the fork's however they are placed.
 //
 // THE PARENT IS NAMED, NOT REFERENCED. A forgotten parent's workspace row goes,
 // but its book stays in the store, and the fork's inherited past is still read
@@ -209,8 +209,8 @@ type ForkLineage struct {
 	// ThroughMs is the inclusive upper bound, epoch ms, on the places of the
 	// parent book's inherited rows.
 	ThroughMs int64
-	// Uninherited are the parent's turns open at the fork: their rows are not
-	// the fork's, wherever they are placed.
+	// Uninherited are the parent's turns open at the fork, and those rolled
+	// back before it: their rows are not the fork's, wherever they are placed.
 	Uninherited []TurnID
 }
 

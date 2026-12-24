@@ -3140,9 +3140,7 @@ func (f *Fleet) startSessionRequest(ctx context.Context, log dlog.Logger, ws ids
 				dlog.Context{"cause": err.Error()})
 			return nil, fmt.Errorf("read the rolled-back turns of %q: %w", ws, err)
 		}
-		for _, turn := range rolledBack {
-			resume.RolledBackTurns = append(resume.RolledBackTurns, &conversationv1.TurnId{Value: string(turn)})
-		}
+		resume.RolledBackTurns = turnIDs(rolledBack)
 		// A FORK IS TOLD THE BOOKS ITS PAST CAME FROM: the vendor reports the
 		// background tasks its parent's records left running as concluded, and
 		// only the books the shim is told of let it recognize such a task as an

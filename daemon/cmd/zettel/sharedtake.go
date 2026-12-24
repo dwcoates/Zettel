@@ -213,6 +213,31 @@ type servingRows interface {
 	Serving(ctx context.Context, id ids.WorkspaceID) (*ids.InstanceID, error)
 }
 
+// awaitServingLeft returns once the daemon at ADDRESS no longer holds WS's
+// serving row, or has exited, when the row counts for nothing: at once when the
+// row names another daemon or none. A death its wait reaps is told to REAPED
+// (daemonaddr.AwaitGone).
+func awaitServingLeft(ctx context.Context, db servingRows, addrPath string, ws ids.WorkspaceID, address string, reaped func(daemonaddr.Death)) error {
+	owner, err := db.Serving(ctx, ws)
+	if err != nil {
+		return fmt.Errorf("read %q's serving row: %w", ws, err)
+	}
+	if owner == nil {
+		return nil
+	}
+	at, alive, err := instanceAddress(addrPath, *owner)
+	// AN EXITING DAEMON REMOVES ITS ADDRESS BEFORE IT LETS ITS LIFE LOCK GO, so one
+	// that runs with none is on its way out, and is waited for.
+	exiting := errors.Is(err, daemonaddr.ErrNoInstanceAddress)
+	if err != nil && !exiting {
+		return fmt.Errorf("%q's serving daemon %s: %w", ws, *owner, err)
+	}
+	if !exiting && (!alive || at != address) {
+		return nil
+	}
+	return daemonaddr.AwaitGone(ctx, addrPath, []string{string(*owner)}, reaped)
+}
+
 // servingElsewhere answers the private address of the other live daemon
 // whose serving row holds WS, with ok true; ok false when the row names this
 // daemon, stands released, or names one that no longer runs (docs/
@@ -220,8 +245,9 @@ type servingRows interface {
 // serving left its rows behind, and nobody serves those workspaces: this
 // daemon answers for them, as not adopted yet, and the registration that
 // answer asks for claims the row (workspace.Fleet.ServedByElder reads it the
-// same way). A live daemon with no recorded address is an invariant
-// violation: every one records its address at boot.
+// same way). A live daemon with no recorded address is an error: every one
+// records its address at boot, and one that is exiting has removed it only for
+// the instant before it lets its life lock go.
 func servingElsewhere(ctx context.Context, db servingRows, addrPath string, self ids.InstanceID, ws ids.WorkspaceID) (string, bool, error) {
 	owner, err := db.Serving(ctx, ws)
 	if err != nil {
