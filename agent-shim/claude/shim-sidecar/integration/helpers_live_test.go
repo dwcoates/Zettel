@@ -19,6 +19,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // liveRoot is one state root and the sessions a subject made live in it.
@@ -103,10 +104,17 @@ func (r *liveRoot) activate(t *testing.T, session string) {
 	r.hold(t, key)
 }
 
-// mint writes a workspace's agent-id.json by tmp-and-rename, as
-// engine/identity.ts does, and holds the workspace's lock: a shim that minted
-// an identity is a live one.
+// mint records a workspace's identity and holds the workspace's lock: a shim
+// that minted an identity is a live one.
 func (r *liveRoot) mint(t *testing.T, key, original string) {
+	t.Helper()
+	r.record(t, key, original)
+	r.hold(t, key)
+}
+
+// record writes a workspace's agent-id.json by tmp-and-rename, as
+// engine/identity.ts does, and no more: on its own it is a closed workspace's.
+func (r *liveRoot) record(t *testing.T, key, original string) {
 	t.Helper()
 	dir := filepath.Join(r.state, "shim", key)
 	mustMkdirAll(t, dir)
@@ -123,7 +131,6 @@ func (r *liveRoot) mint(t *testing.T, key, original string) {
 	r.mu.Lock()
 	r.recorded[original] = key
 	r.mu.Unlock()
-	r.hold(t, key)
 }
 
 // link writes the pointer file a rotation leaves behind, by tmp-and-rename.
@@ -162,5 +169,25 @@ func (r *liveRoot) hold(t *testing.T, key string) {
 	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		t.Fatalf("taking the workspace lock %s: %v", path, err)
 	}
+	// AS shim-lock DOES, for the kernel says nothing of a lock taken.
+	now := time.Now()
+	if err := os.Chtimes(path, now, now); err != nil {
+		t.Fatalf("setting the times of the workspace lock %s: %v", path, err)
+	}
 	r.held[key] = file
+}
+
+// release lets a workspace's lock go, as the death of its shim does.
+func (r *liveRoot) release(t *testing.T, key string) {
+	t.Helper()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	file, ok := r.held[key]
+	if !ok {
+		t.Fatalf("workspace %s's lock is not held", key)
+	}
+	delete(r.held, key)
+	if err := file.Close(); err != nil {
+		t.Fatalf("releasing workspace %s's lock: %v", key, err)
+	}
 }

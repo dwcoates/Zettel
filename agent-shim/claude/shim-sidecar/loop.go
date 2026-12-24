@@ -19,13 +19,21 @@ package main
 // lost re-arm of a timer once silenced the recovery ladder for good after a
 // store bounce. Work that is still pending makes the instant now.
 //
-// THE LOOK, once a second, is what the kernel cannot tell or would not:
+// THE LOOK, a second after something needs it and once a second while it does, is
+// for what can change with no event (needsLook):
 //
-//   - whether each workspace's lock is held. A lock taken or released raises no
-//     event, and a resumed session's shim writes no file that would;
-//   - the backfill requests, whose directory need not exist;
-//   - every path the kernel refused to watch (watches.go);
-//   - a hold found at once, stated if it still stands (discover/change.go).
+//   - a path the kernel refused to watch (watches.go);
+//   - what could not be read or asked about when its event came: a directory, an
+//     identity record, a workspace's lock, the opening of a held transcript, the
+//     backfill requests;
+//   - a transcript held as it was found, whose hold is stated if it still stands
+//     (discover/change.go);
+//   - a change the rescan found, stated if its report never comes (stateMissed);
+//   - a lock that was still held when its event came (locks.go).
+//
+// WITH NONE OF THOSE NOTHING IS DUE BUT THE RESCAN AND THE SWEEP, so a machine
+// nobody writes on wakes this process twice a minute. A session's start and end
+// are events like any other (locks.go).
 //
 // A BURST DOES NOT FLOOD THE STORE. A quiet file's first change is read at
 // once. After a write, that file is read again no sooner than writeSpacing
@@ -54,7 +62,7 @@ import (
 )
 
 const (
-	// lookInterval is how often what raises no event is looked at, and how long
+	// lookInterval is how long after something needs a look it gets one, and how long
 	// whatever is retried or redelivered waits: a file that vanished or could
 	// not be read, and a held record nothing has followed.
 	lookInterval = time.Second
@@ -113,7 +121,8 @@ func (r *readState) due() (time.Time, bool) {
 
 // loopState is what the turns of the loop hand to one another.
 type loopState struct {
-	// nextLook, nextRescan and nextSweep are when each periodic step is due.
+	// nextRescan and nextSweep are when each periodic step is due, and nextLook
+	// when the look is; zero while nothing needs one (armLook).
 	nextLook   time.Time
 	nextRescan time.Time
 	nextSweep  time.Time
@@ -138,6 +147,9 @@ type loopState struct {
 	awaitingCWD map[string]bool
 	// holdsMoved says a rotation hold may have ended, or a book moved.
 	holdsMoved bool
+	// activeMoved says a workspace lock is to be asked about, or a backfill
+	// request may have come (active.go's takeActiveChanges).
+	activeMoved bool
 	// healNotBefore spaces the steps of the re-derivations (heal.go).
 	healNotBefore time.Time
 	// again are the directories whose look could not read them. The kernel may
@@ -229,13 +241,14 @@ func (s *sidecar) turn() {
 			s.producing(s.sweep)
 			s.nextSweep = s.now().Add(s.options.RescanInterval)
 		}
-		if !now.Before(s.nextLook) {
+		if !s.nextLook.IsZero() && !now.Before(s.nextLook) {
 			s.producing(s.look)
 		}
 	}
 	// DISCOVERY FIRST, THEN THE READ, so a file found on this turn has its first
 	// records picked up on this same turn.
 	s.producing(s.takeRecordChanges)
+	s.producing(s.takeActiveChanges)
 	s.producing(s.discoverChanged)
 	s.producing(s.offerPaths)
 	s.producing(s.moveHolds)
@@ -247,7 +260,25 @@ func (s *sidecar) turn() {
 	s.producing(s.healStep)
 	s.producing(s.noteReadSet)
 	s.endCatchupOnFirstDrainedPass()
+	s.armLook()
 	s.noteAtRest()
+}
+
+// armLook sets the look a second ahead when something begins to need one, and
+// off when nothing does.
+func (s *sidecar) armLook() {
+	if !s.needsLook() {
+		s.nextLook = time.Time{}
+	} else if s.nextLook.IsZero() {
+		s.nextLook = s.now().Add(lookInterval)
+	}
+}
+
+// needsLook says whether anything waits for what no event will report.
+func (s *sidecar) needsLook() bool {
+	return s.paths.needLook() || len(s.again) > 0 || len(s.missed) > 0 ||
+		len(s.disc.UnstatedHolds()) > 0 || len(s.rotationUnread) > 0 ||
+		s.identity.Unread() || s.backfillFailure != "" || s.doubtsALock()
 }
 
 // untilNext is how long the loop may wait for a report: until the earliest
@@ -257,17 +288,19 @@ func (s *sidecar) untilNext() time.Duration {
 	if s.cursors == nil {
 		return max(s.nextAttemptAt.Sub(now), 0)
 	}
-	if len(s.offered) > 0 || s.holdsMoved {
+	if len(s.offered) > 0 || s.holdsMoved || s.activeMoved {
 		return 0
 	}
-	next := s.nextLook
+	next := s.nextRescan
 	sooner := func(at time.Time) {
 		if at.Before(next) {
 			next = at
 		}
 	}
-	sooner(s.nextRescan)
 	sooner(s.nextSweep)
+	if !s.nextLook.IsZero() {
+		sooner(s.nextLook)
+	}
 	if len(s.dirs) > 0 {
 		sooner(s.dirsNotBefore)
 	}
@@ -308,8 +341,26 @@ func rest(took time.Duration) time.Duration {
 
 // takeReports takes what the kernel reported since the last take.
 func (s *sidecar) takeReports() {
-	for _, path := range s.paths.take() {
+	changed, gone := s.paths.take()
+	for _, path := range changed {
 		s.noteChange(path, true)
+	}
+	for _, path := range gone {
+		s.noteGone(path)
+	}
+}
+
+// noteGone records that the kernel said a path is no longer there.
+//
+// A WATCHED FILE IS READ A SECOND LATER, NOT AT ONCE: one on its way to a new
+// name is not a loss, and reading it now would state one. Anything else that is
+// gone is a change like any other.
+func (s *sidecar) noteGone(path string) {
+	s.noteChange(path, true)
+	if w := s.watchers[path]; w != nil {
+		if back := s.now().Add(lookInterval); w.notBefore.Before(back) {
+			w.notBefore = back
+		}
 	}
 }
 
@@ -333,6 +384,13 @@ func (s *sidecar) noteChange(path string, reported bool) {
 		s.records[path] = s.records[path] || reported
 		return
 	}
+	if s.noteLock(path, reported) {
+		return
+	}
+	if path == s.backfillDir() {
+		s.activeMoved = true
+		return
+	}
 	if _, held := s.rotationHeld[path]; held {
 		s.holdsMoved = true
 		return
@@ -350,7 +408,7 @@ func (s *sidecar) noteChange(path string, reported bool) {
 // path asked about for the first time is looked at once afterwards: what became
 // of it before that, nothing reported.
 func (s *sidecar) watchPaths() {
-	want := make(map[string]bool, len(s.watchers)+len(s.recordDirs))
+	want := make(map[string]bool, len(s.watchers)+len(s.recordDirs)+len(s.locks))
 	for path := range s.watchers {
 		if !s.parked[path] {
 			want[path] = true
@@ -361,6 +419,15 @@ func (s *sidecar) watchPaths() {
 	}
 	for _, dir := range s.recordDirs {
 		want[dir] = true
+	}
+	// THE LOCKS' DIRECTORY IS WANTED FOR THE LOCK FILES THAT ARE NOT THERE YET:
+	// the first claim of a workspace makes its own (watches.go's find).
+	want[filepath.Clean(s.options.LockDir)] = true
+	for path := range s.locks {
+		want[path] = true
+	}
+	if s.options.StateDir != "" {
+		want[s.backfillDir()] = true
 	}
 	for path := range s.rotationHeld {
 		want[path] = true
@@ -386,10 +453,11 @@ func (s *sidecar) lookAnew(path string) {
 	}
 }
 
-// look is what raises no event, once a second.
+// look goes over everything that can have changed with no event (needsLook). It
+// is armed again at the end of the turn, if something still needs it.
 func (s *sidecar) look() {
 	now := s.now()
-	s.nextLook = now.Add(lookInterval)
+	s.nextLook = time.Time{}
 	for _, path := range s.paths.retry() {
 		s.noteChange(path, false)
 	}
@@ -398,14 +466,22 @@ func (s *sidecar) look() {
 	}
 	s.again = map[string]bool{}
 	s.stateMissed(now)
-	// THE IDENTITY RECORDS ARE LOOKED AT AS WELL AS WATCHED: a refresh the
-	// kernel prompted can fail to read one, and nothing reports that it can be
-	// read again. Asking costs a few stats when nothing moved.
-	s.refreshActive(now)
-	if s.cursors == nil {
-		return
+	s.askDoubtfulLocks()
+	if s.backfillFailure != "" {
+		s.activeMoved = true
 	}
-	s.holdsMoved = true
+	if s.identity.Unread() {
+		// A REFRESH THE KERNEL PROMPTED COULD NOT READ A RECORD, and nothing
+		// reports that it can be read again.
+		s.refreshActive(now)
+		if s.cursors == nil {
+			return
+		}
+		s.holdsMoved = true
+	}
+	if len(s.rotationUnread) > 0 {
+		s.holdsMoved = true
+	}
 	if released := s.disc.RecheckHolds(); len(released) > 0 {
 		_, _ = s.watchTargets(released, now)
 	}
@@ -460,7 +536,7 @@ func (s *sidecar) isRecordDir(path string) bool {
 // listRecordDirs lists the identity-record directories there are now.
 //
 // THE ROOT IS WANTED WHETHER OR NOT IT EXISTS: no shim may have run yet, and
-// the look finds it the second one has.
+// until one has the look asks for it once a second.
 func (s *sidecar) listRecordDirs() {
 	if s.options.StateDir == "" {
 		// No state root was configured: the index resolves nothing.
@@ -791,12 +867,13 @@ func (s *sidecar) stateMissed(now time.Time) {
 		}
 		delete(s.missed, path)
 		if !s.paths.reports(path) {
-			// The path itself is gone since, or is looked at once a second.
+			// The path itself is gone since, or is looked at every second.
 			continue
 		}
 		s.log.With(logging.Context{Operation: "path-watch", Path: path, Level: "warn"}).Log(
 			"the kernel did not report a change to this path; the full rescan found it, and the path is watched anew", nil)
-		s.paths.renew(path)
-		s.noteChange(path, false)
+		for _, renewed := range s.paths.renew(path) {
+			s.noteChange(renewed, false)
+		}
 	}
 }

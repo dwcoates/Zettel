@@ -212,6 +212,76 @@ func TestABackfillRequestStillBeingWrittenIsNotRead(t *testing.T) {
 	}
 }
 
+func TestABackfillRequestIsTakenUpOnceItsDirectoryIsReported(t *testing.T) {
+	// Arrange: nobody had made the directory.
+	h := newHarness(t, &fakeStore{})
+	h.closedWorkspace(t, "sess-idle")
+	h.inactiveTranscript(t, "sess-idle", typed(1))
+	h.begin(t)
+	requireTaken(t, h.store)
+
+	// Act: no time passes.
+	h.requestBackfill(t, "req", "sess-idle\n")
+	h.report(t, h.sc.backfillDir())
+	h.settle(t)
+
+	// Assert.
+	requireTaken(t, h.store, "line-1")
+}
+
+func TestABackfillDirectoryThatCannotBeUsedIsTriedEverySecond(t *testing.T) {
+	tests := []struct {
+		name string
+		// refuse has the directory be of no use, and answers what ends that.
+		refuse func(t *testing.T, h *harness) func()
+	}{
+		{name: "it cannot be read", refuse: func(t *testing.T, h *harness) func() {
+			h.write(t, h.sc.backfillDir(), "")
+			return func() {
+				if err := os.Remove(h.sc.backfillDir()); err != nil {
+					t.Fatalf("removing the file in its place: %v", err)
+				}
+			}
+		}},
+		{name: "it cannot be made", refuse: func(t *testing.T, h *harness) func() {
+			if os.Geteuid() == 0 {
+				t.Skip("root makes a directory in one that refuses it")
+			}
+			if err := os.Chmod(h.state, 0o555); err != nil {
+				t.Fatalf("chmod: %v", err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(h.state, 0o755) })
+			return func() { h.listable(t, h.state) }
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, &fakeStore{})
+			restore := tt.refuse(t, h)
+			h.begin(t)
+			h.advance(lookInterval)
+			h.settle(t)
+
+			// Act.
+			restore()
+			h.advance(lookInterval)
+			h.settle(t)
+
+			// Assert.
+			if got := ctxString(t, h.requireOnce(t, "backfill-request", "error"), "path"); got != h.sc.backfillDir() {
+				t.Fatalf("the failure names %q, want %q", got, h.sc.backfillDir())
+			}
+			if info, err := os.Stat(h.sc.backfillDir()); err != nil || !info.IsDir() {
+				t.Fatalf("the directory was not made once it could be: %v, %v", info, err)
+			}
+			if h.sc.backfillFailure != "" {
+				t.Fatalf("the failure still stands: %s", h.sc.backfillFailure)
+			}
+		})
+	}
+}
+
 func TestParseBackfillRequest(t *testing.T) {
 	tests := []struct {
 		name    string

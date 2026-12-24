@@ -21,7 +21,11 @@ package main
 // A writer creates the request under a name ending in `.tmp` and renames it, so
 // a half-written request is never read. A request is consumed by removing it;
 // one that cannot be read or parsed is renamed with `.rejected` and stated at
-// ERROR, so it is neither retried every tick nor dropped silently.
+// ERROR, so it is neither retried again and again nor dropped silently.
+//
+// THE KERNEL REPORTS THE DIRECTORY (loop.go), so a request is taken up as it is
+// renamed into place. The sidecar makes the directory itself, and looks at it
+// once a second only while it cannot be made or read.
 
 import (
 	"bufio"
@@ -76,12 +80,18 @@ func parseBackfillRequest(body []byte) ([]string, error) {
 // as draining, consumes each request, and answers how many conversations it
 // newly entered.
 func (s *sidecar) consumeBackfillRequests() int {
+	if s.options.StateDir == "" {
+		// No state root was configured: there is nowhere to drop a request.
+		return 0
+	}
 	dir := s.backfillDir()
 	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		// THE DIRECTORY IS MADE HERE, so it is there to be watched: one nobody
+		// had made yet would have to be looked for once a second.
+		err = os.MkdirAll(dir, 0o755)
+	}
 	if err != nil {
-		if os.IsNotExist(err) {
-			return 0
-		}
 		s.stateBackfillDirFailure(dir, err)
 		return 0
 	}
@@ -113,7 +123,7 @@ func (s *sidecar) consumeBackfillRequest(path string) int {
 			entered, already := s.enterBackfill(sessions)
 			if removeErr := os.Remove(path); removeErr != nil {
 				bound.With(logging.Context{Level: "error"}).Log(
-					"the backfill request was applied but could not be removed, so it will be applied again next tick: {remove_cause}", logging.Values{"remove_cause": removeErr.Error()})
+					"the backfill request was applied but could not be removed, so it is applied again whenever the requests are next read: {remove_cause}", logging.Values{"remove_cause": removeErr.Error()})
 			}
 			bound.Log("backfilling {entered} conversation(s) named by {sessions_length} session id(s); {already} were already watched", logging.Values{"entered": entered, "sessions_length": len(sessions), "already": already})
 			return entered

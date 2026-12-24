@@ -275,6 +275,40 @@ func TestAnUnreadableOpeningIsHeldAndWarned(t *testing.T) {
 	}
 }
 
+// TestAHoldWhoseOpeningCouldNotBeReadIsExaminedEverySecond: nothing reports that
+// a file can be read again, so the look asks, and stops once it was read.
+func TestAHoldWhoseOpeningCouldNotBeReadIsExaminedEverySecond(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	recordedSibling(t, h)
+	path := h.inactiveTranscript(t, bookRotated, promptLine)
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a 0o000 file, so the refusal this subject needs cannot be staged")
+	}
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	h.begin(t)
+	if !h.sc.rotationUnread[path] || h.sc.nextLook.IsZero() {
+		t.Fatalf("unread holds = %v, next look %s, want the hold among them and a look due", h.sc.rotationUnread, h.sc.nextLook)
+	}
+
+	// Act.
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	h.advance(lookInterval)
+	h.settle(t)
+
+	// Assert: it opens with no /clear, so nothing holds it any more.
+	if _, held := h.sc.rotationHeld[path]; held || h.sc.rotationUnread[path] {
+		t.Fatalf("held = %v, unread = %v, want neither", held, h.sc.rotationUnread[path])
+	}
+	h.requireOnce(t, "rotation-hold", "warn")
+	h.requireOnce(t, "rotation-hold", "info")
+}
+
 // scannedTarget is the discovered target for a written transcript, as the scan
 // produces it.
 func scannedTarget(t *testing.T, h *harness, path string) discover.Target {

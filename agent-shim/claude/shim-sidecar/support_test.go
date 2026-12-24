@@ -532,11 +532,18 @@ func (h *harness) readAll() {
 	h.readTurn()
 }
 
+// refreshActive brings the active set up to date as if every lock had just been
+// reported.
+func (h *harness) refreshActive() {
+	h.sc.askEveryLock()
+	h.sc.refreshActive(h.sc.now())
+}
+
 // lookEverywhere is one look at everything that says what is to be read: the
 // identity records, the locks and every candidate directory, each by its mtime.
 func (h *harness) lookEverywhere() {
 	h.sc.batch++
-	h.sc.refreshActive(h.sc.now())
+	h.refreshActive()
 	h.sc.producing(func() {
 		for _, dir := range h.sc.disc.Dirs() {
 			if _, reported := h.sc.dirs[dir]; !reported {

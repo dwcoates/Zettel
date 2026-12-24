@@ -499,6 +499,31 @@ func TestAnEndedWorkspaceWithNoFileIsRetiredAfterAFullScan(t *testing.T) {
 	}
 }
 
+// TestARescanRetiresWhatHasDrained: between two rescans nothing may happen that
+// would ask whether an ended conversation is owed anything.
+func TestARescanRetiresWhatHasDrained(t *testing.T) {
+	// Arrange: the session ends, and its transcript has been silent past its
+	// window when the rescan comes.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-ending", promptLine, assistantLine)
+	h.begin(t)
+	h.release(t, workspaceKeyOf("sess-ending"))
+	h.report(t, h.lockPath("sess-ending"))
+	h.settle(t)
+	h.advance(h.sc.tracker.Windows().AgentSilence + time.Minute)
+
+	// Act: the rescan alone.
+	h.sc.rescan()
+
+	// Assert.
+	if _, watched := h.sc.watchers[path]; watched {
+		t.Fatal("the drained transcript is still watched")
+	}
+	if _, draining := h.sc.draining["sess-ending"]; draining {
+		t.Fatal("the drained conversation was not retired by the rescan that covered it")
+	}
+}
+
 func TestATranscriptDiscoveredOnTheTickItsWorkspaceEndedIsWatched(t *testing.T) {
 	// Arrange: the session wrote its transcript and ended before any discovery
 	// pass found it (a fast turn, then the idle sweep's stand-down).
@@ -530,7 +555,7 @@ func TestATranscriptOnlyTheFullScanFindsIsWatched(t *testing.T) {
 	// full scan's enumeration can find the transcript.
 	h := newHarness(t, &fakeStore{})
 	endedBeforeDiscovery(t, h)
-	h.sc.refreshActive(h.clock)
+	h.refreshActive()
 	path := h.inactiveTranscript(t, "sess-fast", promptLine, assistantLine)
 
 	// Act.
@@ -553,7 +578,7 @@ func TestAnEndedWorkspacesUnreadBytesKeepItWatched(t *testing.T) {
 	}
 
 	// Act: only the active-set half of the tick, so nothing reads the bytes.
-	h.sc.refreshActive(h.clock)
+	h.refreshActive()
 
 	// Assert.
 	if _, watched := h.sc.watchers[path]; !watched {
@@ -1035,7 +1060,7 @@ func TestAWatchedFileOfAnEndedWorkspaceThatShrankIsNotDroppedUnread(t *testing.T
 	h.advance(2 * h.sc.tracker.Windows().AgentSilence)
 
 	// Act: only the active-set half of the tick, so nothing reads the file.
-	h.sc.refreshActive(h.clock)
+	h.refreshActive()
 
 	// Assert.
 	if _, watched := h.sc.watchers[path]; !watched {
@@ -1058,7 +1083,7 @@ func TestAWatchedFileOfAnEndedWorkspaceThatWasReplacedIsNotDroppedUnread(t *test
 	h.advance(2 * h.sc.tracker.Windows().AgentSilence)
 
 	// Act: only the active-set half of the tick, so nothing reads the file.
-	h.sc.refreshActive(h.clock)
+	h.refreshActive()
 
 	// Assert.
 	if _, watched := h.sc.watchers[path]; !watched {

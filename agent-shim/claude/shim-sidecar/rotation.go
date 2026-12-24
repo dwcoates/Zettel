@@ -40,8 +40,8 @@ package main
 // in a directory a shim conversation also lives in stays held for as long as
 // nothing links it, which is stated once, at INFO, when the hold begins.
 //
-// It is re-examined at every look, and when it or a record changes (loop.go's
-// moveHolds) — after `rekeyRotations` has asked the link directories whether
+// It is re-examined when it or a record changes, at every rescan, and once a
+// second while what the verdict needs cannot be read (loop.go's moveHolds) — after `rekeyRotations` has asked the link directories whether
 // anything changed — so a link that lands is honored
 // by the next read, not by the next rescan.
 
@@ -179,6 +179,10 @@ func (s *sidecar) projectRecorded(target discover.Target) (bool, error) {
 func (s *sidecar) awaitsRotationLink(target discover.Target) bool {
 	path := target.Path
 	held, why, readErr := s.rotationHoldVerdict(target)
+	delete(s.rotationUnread, path)
+	if readErr != nil {
+		s.rotationUnread[path] = true
+	}
 	if !held {
 		if _, was := s.rotationHeld[path]; was {
 			delete(s.rotationHeld, path)
@@ -199,7 +203,7 @@ func (s *sidecar) awaitsRotationLink(target discover.Target) bool {
 	if readErr != nil {
 		s.log.With(logging.Context{
 			Operation: "rotation-hold", Path: path, VendorSessionID: target.SessionID, Level: "warn",
-		}).Log("held unread: {why}, so whether it continues a cleared conversation is unknown; it is examined again on every poll: {read_cause}", logging.Values{"why": why, "read_cause": readErr.Error()})
+		}).Log("held unread: {why}, so whether it continues a cleared conversation is unknown; it is examined again every second: {read_cause}", logging.Values{"why": why, "read_cause": readErr.Error()})
 		return true
 	}
 	s.log.With(logging.Context{
