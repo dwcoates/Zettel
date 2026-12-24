@@ -2,6 +2,7 @@ package dlog
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -23,11 +24,19 @@ type stdioFixture struct {
 	path    string
 	std     *os.File
 	target  *os.File
+	// stranger is a file of the logs directory that is not the stdio log, for
+	// the cases that arrange one.
+	stranger *os.File
 }
 
 func newStdioFixture(t *testing.T) stdioFixture {
 	t.Helper()
-	logsDir := t.TempDir()
+	return newStdioFixtureIn(t, t.TempDir())
+}
+
+// newStdioFixtureIn is the fixture over a logs directory of the caller's.
+func newStdioFixtureIn(t *testing.T, logsDir string) stdioFixture {
+	t.Helper()
 	path := filepath.Join(logsDir, StdioLogName)
 	std, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -44,12 +53,45 @@ func newStdioFixture(t *testing.T) stdioFixture {
 
 func (f stdioFixture) adopt(t *testing.T) *stdioLog {
 	t.Helper()
-	l, err := adoptStdio(f.logsDir, f.std, []int{int(f.target.Fd())}, unix.Dup2)
+	l, _, err := adoptStdio(f.logsDir, f.std, []int{int(f.target.Fd())}, unix.Dup2)
 	if err != nil || l == nil {
 		t.Fatalf("adoptStdio = (%v, %v), want the stdio log taken over", l, err)
 	}
 	t.Cleanup(func() { _ = l.close() })
 	return l
+}
+
+// createIn creates the file name under dir and answers it open for writing.
+func createIn(t *testing.T, dir, name string) *os.File {
+	t.Helper()
+	file, err := os.Create(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatalf("create %s: %v", name, err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	return file
+}
+
+// moveTo renames the stdio log to its generation-th generation, as a
+// predecessor's rolls do.
+func (f stdioFixture) moveTo(t *testing.T, generation int) {
+	t.Helper()
+	if err := os.Rename(f.path, fmt.Sprintf("%s.%d", f.path, generation)); err != nil {
+		t.Fatalf("roll the stdio log away: %v", err)
+	}
+}
+
+// lockDirectory holds the maintenance lock on dir as another daemon would.
+func lockDirectory(t *testing.T, dir string) {
+	t.Helper()
+	held, err := os.Open(dir)
+	if err != nil {
+		t.Fatalf("open %s: %v", dir, err)
+	}
+	t.Cleanup(func() { _ = held.Close() })
+	if err := syscall.Flock(int(held.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatalf("lock %s: %v", dir, err)
+	}
 }
 
 // writeThroughFd writes s through the stand-in fd, as the daemon's stderr would.
@@ -65,8 +107,34 @@ func TestAdoptStdioTakesOverOnlyTheStdioLog(t *testing.T) {
 		name string
 		std  func(t *testing.T, f stdioFixture) *os.File
 		want bool
+		// wantName is the name stderr's file is found under.
+		wantName string
 	}{
-		{name: "stderr is the stdio log", std: func(_ *testing.T, f stdioFixture) *os.File { return f.std }, want: true},
+		{name: "stderr is the stdio log", std: func(_ *testing.T, f stdioFixture) *os.File { return f.std }, want: true, wantName: StdioLogName},
+		{name: "a predecessor rolled it once, and the path names its fresh file", std: func(t *testing.T, f stdioFixture) *os.File {
+			f.moveTo(t, 1)
+			createIn(t, f.logsDir, StdioLogName)
+			return f.std
+		}, want: true, wantName: StdioLogName + ".1"},
+		{name: "it was rolled to the last generation", std: func(t *testing.T, f stdioFixture) *os.File {
+			f.moveTo(t, logging.DefaultBackups)
+			createIn(t, f.logsDir, StdioLogName)
+			return f.std
+		}, want: true, wantName: fmt.Sprintf("%s.%d", StdioLogName, logging.DefaultBackups)},
+		{name: "it was rolled and the path names nothing yet", std: func(t *testing.T, f stdioFixture) *os.File {
+			f.moveTo(t, 1)
+			return f.std
+		}, want: true, wantName: StdioLogName + ".1"},
+		{name: "it was removed and the path names another file", std: func(t *testing.T, f stdioFixture) *os.File {
+			if err := os.Remove(f.path); err != nil {
+				t.Fatalf("remove: %v", err)
+			}
+			createIn(t, f.logsDir, StdioLogName)
+			return f.std
+		}, want: true, wantName: removedStdio},
+		{name: "stderr is another file of the logs directory", std: func(t *testing.T, f stdioFixture) *os.File {
+			return createIn(t, f.logsDir, "stranger.log")
+		}, want: false, wantName: "stranger.log"},
 		{name: "stderr is another regular file", std: func(t *testing.T, _ stdioFixture) *os.File {
 			other, err := os.CreateTemp(t.TempDir(), "other-*")
 			if err != nil {
@@ -83,12 +151,12 @@ func TestAdoptStdioTakesOverOnlyTheStdioLog(t *testing.T) {
 			t.Cleanup(func() { _ = r.Close(); _ = w.Close() })
 			return w
 		}, want: false},
-		{name: "the stdio log is absent", std: func(t *testing.T, f stdioFixture) *os.File {
+		{name: "it was removed and the path names nothing", std: func(t *testing.T, f stdioFixture) *os.File {
 			if err := os.Remove(f.path); err != nil {
 				t.Fatalf("remove: %v", err)
 			}
 			return f.std
-		}, want: false},
+		}, want: true, wantName: removedStdio},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -97,14 +165,21 @@ func TestAdoptStdioTakesOverOnlyTheStdioLog(t *testing.T) {
 			std := tc.std(t, f)
 
 			// Act.
-			l, err := adoptStdio(f.logsDir, std, []int{int(f.target.Fd())}, unix.Dup2)
+			l, source, err := adoptStdio(f.logsDir, std, []int{int(f.target.Fd())}, unix.Dup2)
 			if l != nil {
 				t.Cleanup(func() { _ = l.close() })
 			}
 
 			// Assert.
-			if err != nil || (l != nil) != tc.want {
-				t.Fatalf("adoptStdio = (%v, %v), want adopted=%v", l, err, tc.want)
+			if err != nil || (l != nil) != tc.want || source != (stdioSource{ours: tc.want, name: tc.wantName}) {
+				t.Fatalf("adoptStdio = (%v, %+v, %v), want adopted=%v from %q", l, source, err, tc.want, tc.wantName)
+			}
+			if !tc.want {
+				return
+			}
+			f.writeThroughFd(t, "after\n")
+			if got := readText(t, f.path); got != "after\n" {
+				t.Errorf("the stdio log holds %q, want the write after the takeover", got)
 			}
 		})
 	}
@@ -130,7 +205,7 @@ func TestAdoptStdioRefusesWhenTheFdCannotBePointed(t *testing.T) {
 	refused := errors.New("dup2 refused")
 
 	// Act.
-	l, err := adoptStdio(f.logsDir, f.std, []int{int(f.target.Fd())}, func(int, int) error { return refused })
+	l, _, err := adoptStdio(f.logsDir, f.std, []int{int(f.target.Fd())}, func(int, int) error { return refused })
 
 	// Assert: refused, and the lock released with the file.
 	if l != nil || !errors.Is(err, refused) {
@@ -138,6 +213,49 @@ func TestAdoptStdioRefusesWhenTheFdCannotBePointed(t *testing.T) {
 	}
 	if held := heldByAnother(t, f.path); held {
 		t.Errorf("the stdio log is still locked after a refused adoption")
+	}
+}
+
+func TestAdoptStdioRefusals(t *testing.T) {
+	cases := []struct {
+		name string
+		// arrange answers the logs directory and stderr to adopt from.
+		arrange func(t *testing.T, f stdioFixture) (string, *os.File)
+	}{
+		{name: "stderr cannot be read", arrange: func(t *testing.T, f stdioFixture) (string, *os.File) {
+			if err := f.std.Close(); err != nil {
+				t.Fatalf("close: %v", err)
+			}
+			return f.logsDir, f.std
+		}},
+		{name: "a slot of the stdio log cannot be read", arrange: func(_ *testing.T, f stdioFixture) (string, *os.File) {
+			return f.path, f.std
+		}},
+		{name: "the logs directory cannot be listed", arrange: func(_ *testing.T, f stdioFixture) (string, *os.File) {
+			return filepath.Join(f.logsDir, "absent"), f.std
+		}},
+		{name: "the path cannot be opened as a log", arrange: func(t *testing.T, f stdioFixture) (string, *os.File) {
+			f.moveTo(t, 1)
+			if err := os.Mkdir(f.path, 0o755); err != nil {
+				t.Fatalf("mkdir: %v", err)
+			}
+			return f.logsDir, f.std
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := newStdioFixture(t)
+			logsDir, std := tc.arrange(t, f)
+
+			// Act.
+			l, _, err := adoptStdio(logsDir, std, []int{int(f.target.Fd())}, unix.Dup2)
+
+			// Assert.
+			if l != nil || err == nil {
+				t.Fatalf("adoptStdio = (%v, %v), want %s refused", l, err, tc.name)
+			}
+		})
 	}
 }
 
@@ -173,7 +291,7 @@ func TestStdioMaintain(t *testing.T) {
 			result, err := l.maintain(stdioNow)
 
 			// Assert: the outcome, and that the fd now writes the path's file.
-			if err != nil || result.RolledCurrent != tc.wantRolled || len(result.Removed) != tc.wantRemoved {
+			if err != nil || result.rejoined || result.rolled != tc.wantRolled || len(result.removed) != tc.wantRemoved {
 				t.Fatalf("maintain = (%+v, %v), want rolled=%v removed=%d", result, err, tc.wantRolled, tc.wantRemoved)
 			}
 			if !tc.wantRolled {
@@ -187,6 +305,135 @@ func TestStdioMaintain(t *testing.T) {
 	}
 }
 
+func TestStdioMaintainRejoinsALogAnotherDaemonRolled(t *testing.T) {
+	cases := []struct {
+		name string
+		// arrange is what the other daemon left, this one still on its old file.
+		arrange func(t *testing.T, f stdioFixture)
+	}{
+		{name: "the rolled file is under the cap", arrange: func(t *testing.T, f stdioFixture) {
+			f.moveTo(t, 1)
+			createIn(t, f.logsDir, StdioLogName)
+		}},
+		{name: "the rolled file is at the cap, which does not roll the fresh one", arrange: func(t *testing.T, f stdioFixture) {
+			if err := f.target.Truncate(CapBytes); err != nil {
+				t.Fatalf("truncate: %v", err)
+			}
+			f.moveTo(t, 1)
+			createIn(t, f.logsDir, StdioLogName)
+		}},
+		{name: "the path names nothing", arrange: func(t *testing.T, f stdioFixture) { f.moveTo(t, 1) }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := newStdioFixture(t)
+			l := f.adopt(t)
+			tc.arrange(t, f)
+
+			// Act.
+			result, err := l.maintain(stdioNow)
+
+			// Assert.
+			if err != nil || !result.rejoined || result.rolled {
+				t.Fatalf("maintain = (%+v, %v), want it rejoined and not rolled", result, err)
+			}
+			f.writeThroughFd(t, "after\n")
+			if got := readText(t, f.path); got != "after\n" {
+				t.Errorf("the stdio log holds %q, want the write after rejoining", got)
+			}
+		})
+	}
+}
+
+func TestStdioMaintainKeepsAnExpiredFileAnotherDaemonStillWrites(t *testing.T) {
+	// Arrange: a predecessor and its successor hold one quiet, expired log.
+	f := newStdioFixture(t)
+	predecessor := f.adopt(t)
+	fd := createIn(t, t.TempDir(), "successor-fd")
+	successor, _, err := adoptStdio(f.logsDir, f.std, []int{int(fd.Fd())}, unix.Dup2)
+	if err != nil {
+		t.Fatalf("adoptStdio: %v", err)
+	}
+	t.Cleanup(func() { _ = successor.close() })
+	f.writeThroughFd(t, "old\n")
+	age(t, f.path, stdioNow.Add(-logging.DefaultRetention-time.Hour))
+
+	// Act: the successor rolls it, and the predecessor writes before its pass.
+	result, err := successor.maintain(stdioNow)
+	f.writeThroughFd(t, "late\n")
+
+	// Assert: the late write is in a file that still has a name.
+	if err != nil || !result.rolled || len(result.removed) != 0 {
+		t.Fatalf("maintain = (%+v, %v), want it rolled and nothing removed", result, err)
+	}
+	if got := readText(t, f.path+".1"); got != "old\nlate\n" {
+		t.Errorf("the generation holds %q, want the predecessor's late write in it", got)
+	}
+	if pass, err := predecessor.maintain(stdioNow); err != nil || !pass.rejoined {
+		t.Errorf("the predecessor's maintain = (%+v, %v), want it rejoined", pass, err)
+	}
+}
+
+func TestStdioMaintainPointsTheFdsAPassBeforeItCouldNot(t *testing.T) {
+	// Arrange: a pass rolled the log and then failed to point the fd.
+	f := newStdioFixture(t)
+	l := f.adopt(t)
+	if err := f.target.Truncate(CapBytes); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	l.dup = func(int, int) error { return errors.New("dup2 refused") }
+	if _, err := l.maintain(stdioNow); err == nil {
+		t.Fatal("maintain succeeded with dup2 refused")
+	}
+	l.dup = unix.Dup2
+
+	// Act.
+	_, err := l.maintain(stdioNow)
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("maintain: %v", err)
+	}
+	f.writeThroughFd(t, "after\n")
+	if got := readText(t, f.path); got != "after\n" {
+		t.Errorf("the stdio log holds %q, want the write after the second pass", got)
+	}
+}
+
+func TestStdioMaintainLeavesABusyLogAlone(t *testing.T) {
+	// Arrange.
+	f := newStdioFixture(t)
+	l := f.adopt(t)
+	if err := f.target.Truncate(CapBytes); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	lockDirectory(t, f.logsDir)
+
+	// Act.
+	result, err := l.maintain(stdioNow)
+
+	// Assert.
+	if !errors.Is(err, errStdioBusy) || result.rolled || present(t, f.path+".1") {
+		t.Fatalf("maintain = (%+v, %v), want it left to the other daemon", result, err)
+	}
+}
+
+func TestStdioMaintainReleasesItsLock(t *testing.T) {
+	// Arrange.
+	f := newStdioFixture(t)
+	l := f.adopt(t)
+
+	// Act.
+	_, err := l.maintain(stdioNow)
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("maintain: %v", err)
+	}
+	lockDirectory(t, f.logsDir)
+}
+
 func TestStdioMaintainRefusals(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -195,6 +442,18 @@ func TestStdioMaintainRefusals(t *testing.T) {
 		{name: "the file is closed", arrange: func(t *testing.T, _ stdioFixture, l *stdioLog) {
 			if err := l.close(); err != nil {
 				t.Fatalf("close: %v", err)
+			}
+		}},
+		{name: "the logs directory cannot be opened", arrange: func(t *testing.T, f stdioFixture, l *stdioLog) {
+			l.path = filepath.Join(f.logsDir, "absent", StdioLogName)
+		}},
+		{name: "the logs directory cannot be locked", arrange: func(_ *testing.T, _ stdioFixture, l *stdioLog) {
+			l.flock = func(int, int) error { return errors.New("flock refused") }
+		}},
+		{name: "the rolled log cannot be rejoined", arrange: func(t *testing.T, f stdioFixture, _ *stdioLog) {
+			f.moveTo(t, 1)
+			if err := os.Mkdir(f.path, 0o755); err != nil {
+				t.Fatalf("mkdir: %v", err)
 			}
 		}},
 		{name: "the fd cannot be re-pointed after a roll", arrange: func(t *testing.T, f stdioFixture, l *stdioLog) {

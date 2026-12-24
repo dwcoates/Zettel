@@ -1435,7 +1435,8 @@ EXECs the daemon.
   keep watching the real process.
 - The daemon takes the file over at boot (`daemon/internal/dlog/stdio.go`):
   it re-opens `daemon.stdio.log` as a rotating file and duplicates it onto
-  fds 1 and 2, so the file rotates at 64 MiB and ages out three days after
+  fds 1 and 2, whether the inherited descriptor is still that file or one a
+  predecessor rolled away, so the file rotates at 64 MiB and ages out three days after
   its last write like every other log (`logging-contract.md` "Retention").
 
 STOPPING IT IS STILL DELIBERATE AND STILL EMACS'S TO DO. The stop verb is

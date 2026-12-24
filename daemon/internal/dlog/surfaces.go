@@ -168,9 +168,15 @@ func OpenSurfaces(runLog string) (Surfaces, *logging.Window, error) {
 // stdio log that grew past the cap before this daemon is rolled at boot rather
 // than an hour into the run.
 func (s *surfaces) adoptStdio(std *os.File, fds []int, dup func(oldfd, newfd int) error) error {
-	l, err := adoptStdio(s.logsDir, std, fds, dup)
+	l, source, err := adoptStdio(s.logsDir, std, fds, dup)
 	if err != nil {
 		return fmt.Errorf("take over the daemon's stdio log (boot fatal): %w", err)
+	}
+	if l == nil && source.name != "" {
+		s.Global().Warn("daemon.dlog.stdio_unrecognized", "the daemon's stderr is a file in the logs directory that is not the stdio log, so nothing caps or ages it", Context{
+			"stdio_log": filepath.Join(s.logsDir, StdioLogName), "stderr": source.name,
+		})
+		return nil
 	}
 	if l == nil {
 		s.Global().Debug("daemon.dlog.stdio_not_adopted", "the daemon's stderr is not the stdio log, so nothing takes it over", Context{
@@ -184,7 +190,7 @@ func (s *surfaces) adoptStdio(std *os.File, fds []int, dup func(oldfd, newfd int
 	var pass retentionPass
 	retainStdio(s, l, s.now(), &pass)
 	s.Global().Info("daemon.dlog.stdio_adopted", "took over the stdio log so it rotates and ages like every other daemon log", Context{
-		"stdio_log": l.path, "rolled": pass.stdioRolled, "removed": pass.removed,
+		"stdio_log": l.path, "stderr_was": source.name, "rolled": pass.stdioRolled, "removed": pass.removed,
 	})
 	return nil
 }

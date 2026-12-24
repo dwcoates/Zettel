@@ -122,6 +122,44 @@ func TestRetainOnceRemovesOnlyExpiredDaemonFamiliesNobodyHolds(t *testing.T) {
 	}
 }
 
+func TestRetainOnceLeavesABusyStdioLogToTheOtherDaemon(t *testing.T) {
+	// Arrange: another daemon holds the maintenance lock.
+	f := newRetentionFixture(t)
+	std := newStdioFixtureIn(t, f.logsDir)
+	f.s.stdio = std.adopt(t)
+	lockDirectory(t, f.logsDir)
+
+	// Act.
+	f.s.retainOnce(f.now)
+
+	// Assert: recorded, and no failure of the pass.
+	if !hasOperation(readRecords(t, f.runLog), "daemon.dlog.stdio_busy") {
+		t.Errorf("no daemon.dlog.stdio_busy record")
+	}
+	if ctx := f.passRecord(t)["context"].(map[string]any); ctx["failures"] != float64(0) {
+		t.Errorf("pass context %v, want no failures", ctx)
+	}
+}
+
+func TestRetainOnceRecordsAStdioLogItCannotAge(t *testing.T) {
+	// Arrange.
+	f := newRetentionFixture(t)
+	std := newStdioFixtureIn(t, f.logsDir)
+	f.s.stdio = std.adopt(t)
+	f.s.stdio.flock = func(int, int) error { return errors.New("flock refused") }
+
+	// Act.
+	f.s.retainOnce(f.now)
+
+	// Assert.
+	if !hasOperation(readRecords(t, f.runLog), "daemon.dlog.retention_failed") {
+		t.Errorf("no daemon.dlog.retention_failed record")
+	}
+	if ctx := f.passRecord(t)["context"].(map[string]any); ctx["failures"] != float64(1) {
+		t.Errorf("pass context %v, want one failure", ctx)
+	}
+}
+
 func TestRetainOnceAgesTheRunLogItHolds(t *testing.T) {
 	// Arrange: the run log's current file is past the retention.
 	f := newRetentionFixture(t)
@@ -215,6 +253,15 @@ func TestSurfacesAdoptStdio(t *testing.T) {
 			wantAdopted: true, wantOperation: "daemon.dlog.stdio_adopted"},
 		{name: "another stderr is left alone", std: func(f stdioFixture) *os.File { return f.target }, dup: unix.Dup2,
 			wantOperation: "daemon.dlog.stdio_not_adopted"},
+		{name: "a rolled stdio log is taken over", std: func(f stdioFixture) *os.File {
+			if err := os.Rename(f.path, f.path+".1"); err != nil {
+				panic(err)
+			}
+			return f.std
+		}, dup: unix.Dup2, wantAdopted: true, wantOperation: "daemon.dlog.stdio_adopted"},
+		{name: "another file of the logs directory is recorded", std: func(f stdioFixture) *os.File {
+			return f.stranger
+		}, dup: unix.Dup2, wantOperation: "daemon.dlog.stdio_unrecognized"},
 		{name: "a failed takeover is a boot failure", std: func(f stdioFixture) *os.File { return f.std },
 			dup: func(int, int) error { return errors.New("dup2 refused") }, wantErr: true},
 	}
@@ -222,6 +269,7 @@ func TestSurfacesAdoptStdio(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange: surfaces whose logs directory holds the stdio log.
 			f := newStdioFixture(t)
+			f.stranger = createIn(t, f.logsDir, "stranger.log")
 			runLog := filepath.Join(f.logsDir, "daemon.run.log")
 			s, err := openSurfaces(runLog, LevelDebug, io.Discard)
 			if err != nil {

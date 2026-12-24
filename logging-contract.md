@@ -188,7 +188,16 @@ The daemon's stdout and stderr, which the Emacs detacher points at
 `<state>/logs/daemon.stdio.log`, are taken over at boot: the daemon re-opens
 the path as a rotating file and duplicates it onto fds 1 and 2, so the file
 rotates at the cap and ages like every other daemon log while Emacs keeps
-reading its last line.
+reading its last line. A successor inherits its predecessor's descriptor, whose
+file a roll may since have renamed, so the daemon knows the stdio log by the
+file's identity against the path and every generation, and takes a stderr whose
+file was removed for it too. A stderr that is any other file of the `logs/`
+directory is recorded as `daemon.dlog.stdio_unrecognized` at WARN.
+
+A predecessor and its successor hold the stdio log at once. Each hourly pass
+takes an exclusive `flock` on the `logs/` directory, so two never roll at once;
+moves to the file the path names when the other daemon rolled the one it held;
+and removes a generation for its age only once no daemon holds it.
 
 The launchd services' `*.out.log` and `*.err.log` files and
 `victoriametrics.log` are held open by launchd, which takes no lock, so no

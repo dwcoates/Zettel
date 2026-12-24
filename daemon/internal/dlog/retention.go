@@ -74,6 +74,7 @@ type retentionPass struct {
 	runLogRolled  bool
 	stdioRolled   bool
 	stdioAdopted  bool
+	stdioRejoined bool
 	removedSample []string
 }
 
@@ -129,6 +130,7 @@ func (s *surfaces) retainOnce(now time.Time) {
 		"run_log_rolled": pass.runLogRolled,
 		"stdio_adopted":  pass.stdioAdopted,
 		"stdio_rolled":   pass.stdioRolled,
+		"stdio_rejoined": pass.stdioRejoined,
 		"families":       pass.families,
 		"held":           pass.held,
 		"kept":           pass.kept,
@@ -194,8 +196,13 @@ func (s *surfaces) retainSinks(now time.Time, pass *retentionPass) {
 // retainStdio ages the stdio log the daemon took over at boot.
 func retainStdio(s *surfaces, stdio *stdioLog, now time.Time, pass *retentionPass) {
 	result, err := stdio.maintain(now)
-	pass.stdioRolled = result.RolledCurrent
-	pass.noteRemoved(result.Removed)
+	pass.stdioRolled = result.rolled
+	pass.stdioRejoined = result.rejoined
+	pass.noteRemoved(result.removed)
+	if errors.Is(err, errStdioBusy) {
+		s.Global().Info("daemon.dlog.stdio_busy", "another daemon is maintaining the stdio log, so this pass leaves it to that one", Context{"log": stdio.path})
+		return
+	}
 	if err != nil {
 		s.retentionFailed(pass, logsite.Msg("the stdio log could not be aged"), Context{"log": stdio.path, "cause": err.Error()})
 	}
