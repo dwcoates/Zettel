@@ -247,6 +247,7 @@ const OWNERS: readonly Owner[] = [
       bashWatchers: "this process's streams: a reader opens its own again on the next shim",
       titleTail: "a cache over the transcript, read again from its start",
       transcriptIndex: "a cache over the transcript, read again from its start",
+      readLiveEnd: "a cache over the transcript, read again from its start",
       OWNED_ARMS: "constant",
       childRecord: "the file's, not this process's",
       detach: "the hand-off itself",
