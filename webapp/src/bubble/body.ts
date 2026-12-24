@@ -5,8 +5,8 @@
  * ONE BODY PIPELINE FOR EVERY BUBBLE. A prompt's blocks, a response's prose,
  * an agentic card's badges and plan, a peer message, a compaction summary and a
  * held prompt all go through `paintBody`: the content's nodes are placed, and
- * every MARKDOWN SLOT among them (`markdownSlot`) is rendered through
- * `proseHtml`, so a metaprompt tree in ANY bubble is wrapped by the metaprompt
+ * every MARKDOWN SLOT among them (`markdownSlot`) is rendered from its prose's
+ * blocks (`proseBlocks`), so a metaprompt tree in ANY bubble is wrapped by the metaprompt
  * engine at that bubble's own cap — the budget `treeMeasure` resolves from
  * the bubble's CSS `max-width` (one token for every bubble) — and a bubble
  * below its cap never wraps. It paints on attach when it needs a width, and
@@ -23,21 +23,25 @@ import {
   TREE_CLASS,
   TREE_RAILS_CLASS,
   TREE_LINE_CLASS,
-  renderTreeHtml,
+  TreeLayouts,
+  drawTreeRows,
+  pieceKey,
   stripTags,
   type TreeIssue,
   type TreeMeasure,
   type TreeMeasureItem,
   type TreeMeasureOf,
 } from "../metaprompt-tree.js";
-import { computedPx, pageIntersectionObserver, pageResizeObserver, placeChildren, queryAll, scrollbarWidthPx } from "../dom.js";
+import { computedPx, pageFontsArrived, pageIntersectionObserver, pageResizeObserver, placeChildren, queryAll, scrollbarWidthPx } from "../dom.js";
 import { onDiscard, stopTicking } from "../feed/ticking.js";
-import { entryTreeHtml } from "../feed/entry-tree.js";
+import { drawEntryTreeRows } from "../feed/entry-tree.js";
 import { RESPONSE_RUN_CLASS } from "../feed/response-run.js";
-import { applyTextReveal, clearTextReveal, fullTextOf, type RevealWindow } from "./text-reveal.js";
+import { SlotDraw, blocksHtml, type DrawnBlock } from "./slot-draw.js";
+import type { RevealWindow } from "./text-reveal.js";
 import {
   FEED_TEXT_SCALE_PROPERTY,
   feedTextLiveScale,
+  feedTextMaxScale,
   feedTextScaleToMeasure,
   onFeedTextScaleApplied,
   onFeedTextScaleLiveFrame,
@@ -52,9 +56,57 @@ const logTreeIssue: TreeIssue = (message, context) => {
   log.log("debug", message, { operation: "bubble.body.tree", context });
 };
 
+/** What one draw of a slot's prose asks its `KeptProse` for, by a block's place. */
+interface ProseDraw {
+  /** MARKDOWN drawn as CODE says. */
+  readonly markdown: (index: number, markdown: string, code: CodeBlockOptions) => string;
+  /** The tree's kept layouts. */
+  readonly layouts: (index: number) => TreeLayouts;
+}
+
 /**
- * Served prose → HTML: each plain block as markdown, each tree and each run of
- * a prompt's entries WRAPPED by the MEASURE.
+ * WHAT A SLOT KEEPS OF ITS PROSE BETWEEN DRAWS, so a push that grows it draws
+ * only what grew: each plain block's markdown as last drawn, and each tree's
+ * rows as last laid out (`TreeLayouts`), by the block's place in the prose.
+ * Each is found by everything it was drawn from, so a stale one is never
+ * drawn, and it holds the last draw alone.
+ */
+export class KeptProse {
+  private plain: ReadonlyMap<number, { readonly from: string; readonly html: string }> = new Map();
+  private trees: ReadonlyMap<number, TreeLayouts> = new Map();
+
+  /** One draw of the prose: what it asks for is kept for the next, and nothing else is. */
+  draw<T>(run: (kept: ProseDraw) => T): T {
+    const plain = new Map<number, { from: string; html: string }>();
+    const trees = new Map<number, TreeLayouts>();
+    const drawn = run({
+      markdown: (index, markdown, code) => {
+        const from = JSON.stringify([code.runControl === true, markdown]);
+        const last = this.plain.get(index);
+        const html = last?.from === from ? last.html : renderMarkdown(markdown, code);
+        plain.set(index, { from, html });
+        return html;
+      },
+      layouts: (index) => {
+        const layouts = this.trees.get(index) ?? new TreeLayouts();
+        trees.set(index, layouts);
+        return layouts;
+      },
+    });
+    this.plain = plain;
+    this.trees = trees;
+    return drawn;
+  }
+
+  /** Every measured piece the last draw's trees were laid out from, by `pieceKey`. */
+  pieces(): Set<string> {
+    return new Set([...this.trees.values()].flatMap((layouts) => layouts.pieces()));
+  }
+}
+
+/**
+ * Served prose, drawn block by block: each plain block as markdown, each tree
+ * and each run of a prompt's entries WRAPPED by the MEASURE, row by row.
  *
  * The daemon serves every drawn text parsed (prose.proto): runs of plain
  * markdown and the trees between them, each tree a graph. The wrapper
@@ -64,23 +116,40 @@ const logTreeIssue: TreeIssue = (message, context) => {
  * changes. MEASURE is asked for only when a tree is actually drawn, and told
  * whether the tree is PROSE's first block, whose first line is the slot's.
  * Every code block among the blocks is drawn as CODE says (code-block.ts).
+ * What KEPT holds of an earlier draw is not drawn again.
  */
-export function proseHtml(prose: ParsedProse, measure: TreeMeasureOf, code: CodeBlockOptions = {}): string {
-  return prose.blocks
-    .map((block, index) => {
+export function proseBlocks(
+  prose: ParsedProse,
+  measure: TreeMeasureOf,
+  code: CodeBlockOptions = {},
+  kept: KeptProse = new KeptProse(),
+): DrawnBlock[] {
+  return kept.draw(({ markdown, layouts }) =>
+    prose.blocks.map(({ block }, index): DrawnBlock => {
       const opens = index === 0;
-      switch (block.block.case) {
+      switch (block.case) {
         case "plain":
-          return renderMarkdown(block.block.value.markdown, code);
+          return { container: null, html: markdown(index, block.value.markdown, code) };
         case "tree":
-          return `<div class="${TREE_CLASS}">${renderTreeHtml(block.block.value, inline, measure(opens), logTreeIssue, { code })}</div>`;
+          return {
+            container: TREE_CLASS,
+            rows: drawTreeRows(block.value, inline, measure(opens), logTreeIssue, { code }, layouts(index)),
+          };
         case "entries":
-          return `<div class="${TREE_CLASS} mp-entry-tree">${entryTreeHtml(block.block.value, inline, measure(opens), logTreeIssue)}</div>`;
+          return {
+            container: `${TREE_CLASS} mp-entry-tree`,
+            rows: drawEntryTreeRows(block.value, inline, measure(opens), logTreeIssue, layouts(index)),
+          };
         default:
-          return invariant("a prose block has no arm", { case: String(block.block.case) });
+          return invariant("a prose block has no arm", { case: String(block.case) });
       }
-    })
-    .join("");
+    }),
+  );
+}
+
+/** Served prose → HTML: every block (`proseBlocks`) drawn afresh. */
+export function proseHtml(prose: ParsedProse, measure: TreeMeasureOf, code: CodeBlockOptions = {}): string {
+  return blocksHtml(proseBlocks(prose, measure, code));
 }
 
 /** PROSE's text as the daemon served it: the source its blocks were parsed from. */
@@ -261,8 +330,9 @@ export const TREE_MEASURE_CLASS = "mp-measure";
  * drawn width read off the page. The pieces are drawn in a hidden probe inside
  * the body, each in its own tree line and in the element it is drawn in (the
  * rails in `TREE_RAILS_CLASS`, a label or a body piece in the text's), so each
- * is set in the face, size and markup it draws in. One probe, one layout,
- * however many pieces.
+ * is set in the face, size and markup it draws in. One probe and one layout for
+ * all the pieces asked for at once; a tree asks in a few rounds, each for the
+ * finer pieces the last one's widths called for (`drawTreeRows`).
  *
  * A piece with text that measures no width is unmeasurable: the probe is not
  * laid out, and its widths would wrap every line at its first word.
@@ -276,13 +346,22 @@ export const TREE_MEASURE_CLASS = "mp-measure";
  * line wrapped to its widths fits at every size the glide passes through.
  *
  * GIVEN KNOWN, A SLOT'S MEMORY OF ITS PIECES (`PieceWidths`), every width the
- * probe measures is kept in it with the scale it was measured at. WHILE A
- * PINCH DRAWS THE SCALE LIVE (`feedTextLiveScale`) a piece KNOWN holds is not
- * probed at all: its width is the kept one scaled to the live scale, since a
- * piece's drawn width grows with the font size. A probe is a forced layout of
- * the whole restyled feed, which a pinch frame cannot pay per tree, so only a
- * piece KNOWN lacks (text streamed in mid-pinch) is probed, at the live scale.
- * The pinch's end lands the scale and every tree is measured exactly again.
+ * probe measures is kept in it with the scale it was measured at, and a piece
+ * it holds AT THE SCALE MEASURED NOW is not probed again: only the text a push
+ * brought is. KNOWN is only ever handed over for the FACE its widths were
+ * measured in (`SlotPieces`). WHILE A PINCH DRAWS THE SCALE LIVE
+ * (`feedTextLiveScale`) a piece KNOWN holds at any scale is not probed: its
+ * width is the kept one scaled to the live scale, since a piece's drawn width
+ * grows with the font size. A probe is a forced layout of the whole restyled
+ * feed, which a pinch frame cannot pay per tree, so only a piece KNOWN lacks
+ * (text streamed in mid-pinch) is probed, at the live scale. The pinch's end
+ * lands the scale and every tree is measured exactly again.
+ *
+ * THE BASIS IS THE FACE, WHICH NAMES WHAT THE SLOT'S MARKS DRAW BY (`marksBasis`),
+ * THE SCALE, AND WHETHER THE WIDTHS ARE SCALED ONES. Beyond the piece itself
+ * nothing else moves a width, so a kept layout found
+ * by it is never stale (`TreeLayouts`). The reach is how much wider the widest
+ * pinch would draw a piece than it is measured now.
  */
 export function treeMeasure(
   body: HTMLElement,
@@ -290,29 +369,30 @@ export function treeMeasure(
   firstLineBudget: number = budget,
   pieceMark?: SlotMark,
   known?: PieceWidths,
+  face = "",
 ): TreeMeasure {
+  const doc = body.ownerDocument;
+  const live = feedTextLiveScale(doc);
+  const scale = live ?? feedTextScaleToMeasure(doc);
+  // Whether a width kept in KNOWN is the width at SCALE, or gives it.
+  const answers = (kept: MeasuredPx | undefined): boolean => kept !== undefined && (live !== null || kept.scale === scale);
   return {
     unit: "px",
     budget,
     firstLineBudget,
+    basis: JSON.stringify([face, scale, live === null ? "measured" : "scaled"]),
+    reach: Math.max(1, (feedTextMaxScale(doc) ?? scale) / scale),
     widths: (items: readonly TreeMeasureItem[]): number[] => {
-      const doc = body.ownerDocument;
-      const live = feedTextLiveScale(doc);
-      if (known === undefined || live === null) {
-        const scale = feedTextScaleToMeasure(doc);
-        const widths = probeWidths(body, items, scale, pieceMark);
-        items.forEach((item, i) => known?.set(pieceKey(item), { px: widths[i], scale }));
-        return widths;
-      }
-      const missing = items.filter((item) => !known.has(pieceKey(item)));
+      if (known === undefined) return probeWidths(body, items, scale, pieceMark);
+      const missing = items.filter((item) => !answers(known.get(pieceKey(item))));
       if (missing.length > 0) {
-        const probed = probeWidths(body, missing, live, pieceMark);
-        missing.forEach((item, i) => known.set(pieceKey(item), { px: probed[i], scale: live }));
+        const probed = probeWidths(body, missing, scale, pieceMark);
+        missing.forEach((item, i) => known.set(pieceKey(item), { px: probed[i], scale }));
       }
       return items.map((item) => {
         const kept = known.get(pieceKey(item));
-        if (kept === undefined) invariant("a tree piece was wrapped live with no width kept for it", { kind: item.kind, html: item.html });
-        return scaledPx(kept, live);
+        if (kept === undefined) invariant("a tree piece was wrapped with no width kept for it", { kind: item.kind, html: item.html });
+        return kept.scale === scale ? kept.px : scaledPx(kept, scale);
       });
     },
   };
@@ -325,14 +405,61 @@ export interface MeasuredPx {
 }
 
 /**
- * A slot's tree pieces as last measured, by kind and HTML: what a pinch frame
- * wraps the slot's trees from without a probe (`treeMeasure`).
+ * A slot's tree pieces as last measured, by `pieceKey`: what a later push, and
+ * a pinch frame, wraps the slot's trees from without a probe (`treeMeasure`).
  */
 export type PieceWidths = Map<string, MeasuredPx>;
 
-/** The key ITEM is kept under in a `PieceWidths`. */
-function pieceKey(item: TreeMeasureItem): string {
-  return `${item.kind}\u0000${item.html}`;
+/** A slot's piece widths, and the one face they were all measured in: another face starts them again. */
+interface SlotPieces {
+  readonly face: string;
+  readonly widths: PieceWidths;
+  /** How many pieces it may hold before those no tree of the slot draws are dropped. */
+  room: number;
+}
+
+/** The fewest pieces a slot holds before it looks for ones its trees no longer draw. */
+const PIECES_ROOM = 256;
+
+/**
+ * Drop from PIECES every one a slot's trees no longer draw (KEPT's last draw),
+ * once it holds twice what they drew when it last looked: so it is bounded by
+ * what the slot draws, and the look costs each piece once.
+ */
+function boundPieces(pieces: SlotPieces, kept: KeptProse): void {
+  if (pieces.widths.size <= pieces.room) return;
+  const drawn = kept.pieces();
+  for (const key of [...pieces.widths.keys()]) if (!drawn.has(key)) pieces.widths.delete(key);
+  pieces.room = Math.max(PIECES_ROOM, 2 * pieces.widths.size);
+}
+
+/**
+ * THE FACE A BODY'S TREE PIECES ARE SET IN, spelled out: every page fact but
+ * the feed text scale that moves how wide a piece draws. It is what the body
+ * hands down to its trees (the family, weight, style and spacing, and the
+ * tree's own size token), the root size a rem is, the device's pixels, which
+ * fonts have arrived, and the bubble's classes, which the stylesheet picks a
+ * tree's markup faces by. The body's computed font size is left out, because
+ * it holds the scale.
+ */
+function faceOf(body: HTMLElement): string {
+  const doc = body.ownerDocument;
+  const view = doc.defaultView;
+  if (view === null) unmeasurable("the bubble body's document has no window", {});
+  const s = view.getComputedStyle(body);
+  return JSON.stringify([
+    s.fontFamily,
+    s.fontWeight,
+    s.fontStyle,
+    s.fontStretch,
+    s.letterSpacing,
+    s.wordSpacing,
+    s.getPropertyValue("--bubble-base-font-rem"),
+    view.getComputedStyle(doc.documentElement).fontSize,
+    view.devicePixelRatio,
+    pageFontsArrived(doc),
+    requireBubble(body).className,
+  ]);
 }
 
 /** MEASURED as it draws at SCALE: a drawn width grows with the font size. */
@@ -462,13 +589,29 @@ const slotSources = new WeakMap<Element, ParsedProse>();
 /**
  * What a slot's kind adds to its rendered markdown before it is placed: a
  * prompt's known slash commands marked, say. It runs on the DETACHED render of
- * every paint, so a repaint reconciles against marked text and never drops a
- * mark it would otherwise have to add back.
+ * whatever a paint draws again (all of the slot, or its changed lines alone,
+ * `markSlotByLine`), so a repaint reconciles against marked text and never
+ * drops a mark it would otherwise have to add back.
  */
 export type SlotMark = (rendered: HTMLElement) => void;
 
-/** Every marked slot's mark, held beside the element it paints. */
+/** Every marked slot's own mark, held beside the element it paints. */
 const slotMarks = new WeakMap<Element, SlotMark>();
+
+/** A mark added to a slot (`addSlotMark`), and whether it draws anything on the paint at hand. */
+interface AddedMark {
+  readonly mark: SlotMark;
+  readonly active: () => boolean;
+}
+
+/** Every slot's added marks, in the order they were added. */
+const addedMarks = new WeakMap<Element, readonly AddedMark[]>();
+
+/** The slots whose own mark draws each line by itself (`markSlotByLine`). */
+const lineMarkedSlots = new WeakSet<Element>();
+
+/** The own mark of a slot that was given none. */
+const NO_MARK: SlotMark = () => undefined;
 
 /**
  * A MARK THAT CHANGES HOW WIDE THE TEXT IT MARKS DRAWS (a workspace mention
@@ -479,15 +622,54 @@ const slotMarks = new WeakMap<Element, SlotMark>();
  * A slot's piece mark therefore runs over the hidden probe every tree piece is
  * measured in (`treeMeasure`), so each piece is fitted at its drawn width.
  */
-const slotPieceMarks = new WeakMap<Element, SlotMark>();
+const slotPieceMarks = new WeakMap<Element, PieceMark>();
+
+/** A slot's piece mark, and what it reads beyond the text it is handed. */
+interface PieceMark {
+  readonly mark: SlotMark;
+  /** What MARK reads now: another object whenever it may draw something else. */
+  readonly reads: () => object;
+}
+
+/** What a mark that goes by the text alone reads. */
+const NOTHING_READ = {};
+
+/** How many times each slot was told its marks draw something else (`repaintSlot`). */
+const markChanges = new WeakMap<Element, number>();
+
+/** A number naming each object `identityOf` was asked about, by the object it is. */
+const identities = new WeakMap<object, number>();
+let identityCount = 0;
+
+/** The number naming THING, the same each time it is asked and no other object's. */
+function identityOf(thing: object): number {
+  const known = identities.get(thing);
+  if (known !== undefined) return known;
+  identities.set(thing, ++identityCount);
+  return identityCount;
+}
+
+/**
+ * WHAT SLOT'S MARKS DRAW BY NOW, spelled out: its piece mark, what that reads,
+ * and how often the slot was told its marks changed. Pieces measured and lines
+ * marked under another basis are not kept.
+ */
+function marksBasis(slot: Element): string {
+  const piece = slotPieceMarks.get(slot);
+  const read = piece === undefined ? "unmarked" : `mark ${identityOf(piece.mark)} reads ${identityOf(piece.reads())}`;
+  return `${read} change ${markChanges.get(slot) ?? 0}`;
+}
 
 /**
  * Measure every tree piece SLOT wraps as MARK draws it (`slotPieceMarks`).
- * Like a mark, it is carried to the live slot by `paintBody`.
+ * READS answers what MARK reads beyond the text it is handed (the page's
+ * mention targets), another object whenever that changed, so nothing measured
+ * or marked under the old one is kept. Like a mark, it is carried to the live
+ * slot by `paintBody`.
  */
-export function measureSlotPiecesMarked(slot: HTMLElement, mark: SlotMark): void {
+export function measureSlotPiecesMarked(slot: HTMLElement, mark: SlotMark, reads: () => object = () => NOTHING_READ): void {
   requireMarkdownSlot(slot, "a piece mark was given to");
-  slotPieceMarks.set(slot, mark);
+  slotPieceMarks.set(slot, { mark, reads });
 }
 
 /**
@@ -552,8 +734,33 @@ export function markdownSlot(className: string, prose: ParsedProse, mark?: SlotM
   slot.className = className;
   slot.setAttribute(MARKDOWN_SLOT_ATTRIBUTE, "");
   slotSources.set(slot, prose);
+  slotDraws.set(slot, new SlotDraw(slot));
   if (mark !== undefined) slotMarks.set(slot, mark);
   return slot;
+}
+
+/** Every slot's drawn prose (slot-draw.ts), which lives and dies with it. */
+const slotDraws = new WeakMap<Element, SlotDraw>();
+
+/** SLOT's drawn prose, which every slot has from its making. */
+function drawOf(slot: Element): SlotDraw {
+  const draw = slotDraws.get(slot);
+  if (draw === undefined) invariant("a markdown slot holds no draw", { slot: slot.className });
+  return draw;
+}
+
+/**
+ * SLOT'S OWN MARK DRAWS EACH LINE BY ITSELF: what it does to one top-level
+ * element, or one line of a tree, hangs on that element and on what the slot's
+ * piece mark says it reads (`measureSlotPiecesMarked`), and on nothing else. So
+ * a push runs it over the lines it changed and leaves the rest, already marked,
+ * standing. It is said of a slot that GROWS by many pushes: the painter then
+ * watches the slot, and one it is not said of is drawn whole every time. Like
+ * the mark, it is carried to the live slot by `paintBody`.
+ */
+export function markSlotByLine(slot: HTMLElement): void {
+  requireMarkdownSlot(slot, "a mark by line was declared of");
+  lineMarkedSlots.add(slot);
 }
 
 /**
@@ -561,19 +768,16 @@ export function markdownSlot(className: string, prose: ParsedProse, mark?: SlotM
  * not the slot kind's own (the copy control's room on a bubble's first line,
  * src/bubble/copy-room.ts) composes with it rather than replacing it, and,
  * like the kind's own, is carried to the live slot by `paintBody`.
+ *
+ * IT READS THE WHOLE SLOT, so a paint it draws on renders the slot whole and
+ * runs it over all of it: a box whose right edge covers its widest line moves
+ * on every line when one line grows. ACTIVE says, at each paint, whether it
+ * draws anything; a paint on which no added mark does is free to touch only
+ * the lines a push changed.
  */
-export function addSlotMark(slot: HTMLElement, mark: SlotMark): void {
+export function addSlotMark(slot: HTMLElement, mark: SlotMark, active: () => boolean = () => true): void {
   requireMarkdownSlot(slot, "a mark was added to");
-  const own = slotMarks.get(slot);
-  slotMarks.set(
-    slot,
-    own === undefined
-      ? mark
-      : (rendered) => {
-          own(rendered);
-          mark(rendered);
-        },
-  );
+  addedMarks.set(slot, [...(addedMarks.get(slot) ?? []), { mark, active }]);
 }
 
 /**
@@ -585,6 +789,12 @@ function carrySetting<T>(settings: WeakMap<Element, T>, want: Element, have: Ele
   const setting = settings.get(want);
   if (setting === undefined) settings.delete(have);
   else settings.set(have, setting);
+}
+
+/** `carrySetting` for a setting a slot either has or has not. */
+function carryFlag(flags: WeakSet<Element>, want: Element, have: Element): void {
+  if (flags.has(want)) flags.add(have);
+  else flags.delete(have);
 }
 
 /**
@@ -610,8 +820,9 @@ export function paintBody(body: BubbleBody, content: readonly ChildNode[]): read
       carrySetting(slotMarks, want, have);
       carrySetting(slotRooms, want, have);
       carrySetting(slotPieceMarks, want, have);
-      if (shellRunSlots.has(want)) shellRunSlots.add(have);
-      else shellRunSlots.delete(have);
+      carrySetting(addedMarks, want, have);
+      carryFlag(shellRunSlots, want, have);
+      carryFlag(lineMarkedSlots, want, have);
       return have;
     }
     return want;
@@ -661,9 +872,6 @@ export function isBubbleBody(el: Element | null | undefined): el is BubbleBody {
 /** Each revealing slot's reveal window in rendered characters; absent = whole. */
 const slotReveals = new WeakMap<Element, RevealWindow>();
 
-/** The slots the painter has drawn at least once. */
-const paintedSlots = new WeakSet<HTMLElement>();
-
 /** Callbacks waiting for a slot's first paint. */
 const paintWaiters = new WeakMap<HTMLElement, (() => void)[]>();
 
@@ -671,7 +879,8 @@ const paintWaiters = new WeakMap<HTMLElement, (() => void)[]>();
  * Show only the first SHOWN rendered characters of SLOT, already in BODY (or
  * a window that also keeps an already-shown tail, text-reveal.ts
  * `RevealWindow`), or the whole of it for undefined: the arriving response's type-out reveals
- * through here every frame (src/bubble/text-reveal.ts). The slot is rendered
+ * through here every frame (src/bubble/text-reveal.ts), each frame walking only
+ * the lines its characters are in (slot-draw.ts). The slot is rendered
  * once per push and only its text is cut, so no frame re-parses markdown and
  * no half-typed syntax is ever drawn. The painter re-applies the reveal after
  * every paint (a push, a re-wrap), so a repaint never flashes the whole text.
@@ -684,12 +893,12 @@ export function revealSlot(body: BubbleBody, slot: HTMLElement, shown: number | 
   }
   if (shown === undefined) {
     slotReveals.delete(slot);
-    clearTextReveal(slot);
+    drawOf(slot).reveal(undefined);
     return;
   }
   const window = typeof shown === "number" ? { shown, tailFrom: Number.POSITIVE_INFINITY } : shown;
   slotReveals.set(slot, window);
-  if (paintedSlots.has(slot)) applyTextReveal(slot, window.shown, window.tailFrom);
+  drawOf(slot).reveal(window);
 }
 
 /** Whether a type-out shows only part of SLOT's text now (`revealSlot`). */
@@ -702,12 +911,20 @@ export function isRevealingSlot(slot: Element): boolean {
  * yet (prose holding a tree waits for a layout, see `armPainter`).
  */
 export function slotText(slot: HTMLElement): string | undefined {
-  return paintedSlots.has(slot) ? fullTextOf(slot) : undefined;
+  return drawOf(slot).text();
+}
+
+/**
+ * How many characters `slotText` answered when the painter last drew SLOT,
+ * without building the text: what the type-out paces every frame by.
+ */
+export function slotTextLength(slot: HTMLElement): number | undefined {
+  return drawOf(slot).textLength();
 }
 
 /** Run FN once, right after SLOT's first paint. */
 export function whenSlotPainted(slot: HTMLElement, fn: () => void): void {
-  if (paintedSlots.has(slot)) {
+  if (drawOf(slot).textLength() !== undefined) {
     fn();
     return;
   }
@@ -727,13 +944,15 @@ function sourceOf(slot: Element): ParsedProse {
  * Paint SLOT again, in the bubble body that draws it: what a slot needs when
  * its marks' own inputs move and its source does not (a push of mention
  * targets). Its text is marked afresh, and its trees are fitted again to what
- * the marks now draw. A slot
- * outside any body is the invariant broken: only a body paints a slot.
+ * the marks now draw: the call says the marks draw something else over the same
+ * source, so nothing drawn or measured under them is kept. A slot outside any
+ * body is the invariant broken: only a body paints a slot.
  */
 export function repaintSlot(slot: HTMLElement): void {
   requireMarkdownSlot(slot, "a repaint was asked of");
   const body = slot.closest(BUBBLE_BODY_TAG);
   if (body === null) invariant("a markdown slot was repainted outside any bubble body", { slot: slot.className });
+  markChanges.set(slot, (markChanges.get(slot) ?? 0) + 1);
   painterOf(body).paint(slot);
 }
 
@@ -797,9 +1016,27 @@ function armPainter(body: BubbleBody): Painter {
   let deferred = false;
   let observer: ResizeObserver | null = null;
   let inView = false;
-  // Each slot's pieces and first-line room as last measured (`treeMeasure`).
-  const pieceWidths = new WeakMap<HTMLElement, PieceWidths>();
+  // What each slot keeps between draws: its drawn prose, its pieces and its
+  // first-line room as last measured (`treeMeasure`).
+  const keptProse = new WeakMap<HTMLElement, KeptProse>();
+  const slotPieces = new WeakMap<HTMLElement, SlotPieces>();
   const roomWidths = new WeakMap<HTMLElement, MeasuredPx>();
+
+  // The face BODY was set in when a tree was last fitted at a landed scale.
+  let landedFace: string | null = null;
+  // SLOT's piece widths in the face it draws in now: a new face starts them
+  // again. A pinch's frame reads no style, so it goes by the face the last
+  // landed paint read; the pinch's end lands the scale, and reads it again.
+  const piecesIn = (slot: HTMLElement): SlotPieces => {
+    if (landedFace === null || feedTextLiveScale(body.ownerDocument) === null) landedFace = faceOf(body);
+    const face = JSON.stringify([landedFace, marksBasis(slot)]);
+    let pieces = slotPieces.get(slot);
+    if (pieces?.face !== face) {
+      pieces = { face, widths: new Map(), room: PIECES_ROOM };
+      slotPieces.set(slot, pieces);
+    }
+    return pieces;
+  };
 
   // The room ROOM keeps in SLOT, measured off the page, or while a pinch draws
   // the scale live the room last measured, scaled to it.
@@ -820,36 +1057,38 @@ function armPainter(body: BubbleBody): Painter {
     (opensFirstLine) => {
       budgetPx ??= measureTreeWidth(body);
       const room = opensFirstLine ? slotRooms.get(slot) : undefined;
+      const { face, widths } = piecesIn(slot);
       return treeMeasure(
         body,
         budgetPx,
         room === undefined ? budgetPx : firstLineBudgetPx(body, budgetPx, roomIn(slot, room)),
-        slotPieceMarks.get(slot),
-        pieceWidths.get(slot),
+        slotPieceMarks.get(slot)?.mark,
+        widths,
+        face,
       );
     };
   const slots = (): HTMLElement[] => [
     ...queryAll<HTMLElement>(body, `[${MARKDOWN_SLOT_ATTRIBUTE}]`),
   ];
   const draw = (targets: readonly HTMLElement[]): void => {
-    // A paint at a landed scale measures every piece afresh, so a slot keeps
-    // only what its trees draw now; a live one adds to what it kept.
+    // A paint at a landed scale measures the first-line room afresh; a live
+    // one scales the room last measured.
     const live = feedTextLiveScale(body.ownerDocument) !== null;
     for (const slot of targets) {
-      if (!live || !pieceWidths.has(slot)) {
-        pieceWidths.set(slot, new Map());
-        roomWidths.delete(slot);
-      }
-      const target = document.createElement("div");
-      target.innerHTML = proseHtml(sourceOf(slot), measureIn(slot), { runControl: shellRunSlots.has(slot) });
-      slotMarks.get(slot)?.(target);
-      // The reconcile compares whole text with whole text, so a revealing slot
-      // is restored first and cut again after (`revealSlot`).
-      clearTextReveal(slot);
-      reconcileChildren(slot, target, null);
-      paintedSlots.add(slot);
-      const window = slotReveals.get(slot);
-      if (window !== undefined) applyTextReveal(slot, window.shown, window.tailFrom);
+      if (!live) roomWidths.delete(slot);
+      const kept = keptProse.get(slot) ?? new KeptProse();
+      keptProse.set(slot, kept);
+      const blocks = proseBlocks(sourceOf(slot), measureIn(slot), { runControl: shellRunSlots.has(slot) }, kept);
+      const pieces = slotPieces.get(slot);
+      if (pieces !== undefined) boundPieces(pieces, kept);
+      const own = slotMarks.get(slot);
+      const whole = (addedMarks.get(slot) ?? []).filter((added) => added.active()).map((added) => added.mark);
+      const byLine = lineMarkedSlots.has(slot);
+      drawOf(slot).draw(blocks, {
+        byLine: byLine ? (own ?? NO_MARK) : undefined,
+        whole: byLine || own === undefined ? whole : [own, ...whole],
+        basis: marksBasis(slot),
+      }, slotReveals.get(slot));
       const waiters = paintWaiters.get(slot);
       paintWaiters.delete(slot);
       for (const fn of waiters ?? []) fn();
@@ -996,99 +1235,4 @@ function requireBubble(body: HTMLElement): HTMLElement {
   const bubble = body.closest<HTMLElement>(".bubble");
   if (bubble === null) unmeasurable("the body has no bubble around it", {});
   return bubble;
-}
-
-/**
- * Reconcile PARENT's children in place so they match TARGET's, preserving the
- * identity of every node that did not change.
- *
- * This is the whole anti-flicker mechanism. The reveal renders the authoritative
- * `proseHtml(slice, cols)` into a DETACHED target each frame; rather than swap
- * the live subtree for it (which destroys and recreates every settled node under
- * the reader), this walks the two child lists in order and, position by
- * position:
- *
- *   - a node that `isEqualNode` the target's is left exactly as it is — a stable
- *     prose paragraph or a final tree line keeps its identity and never repaints;
- *   - a node that only changed inside (same tag and attributes, or a text node)
- *     is PATCHED in place recursively — a growing paragraph's text node gets its
- *     data updated, a `.mp-tree` is descended into and line-diffed, the one tail
- *     line whose wrap can still change is patched — so the node stays put and
- *     only its altered interior moves;
- *   - anything else is replaced, extra target nodes are appended, and trailing
- *     nodes the target no longer has are removed.
- *
- * Because every position ends structurally equal to the target, the reconciled
- * result is byte-identical to a fresh `proseHtml(slice, cols)` — the same string
- * a settled paint writes.
- *
- * TAIL, when given, is a node kept as PARENT's last child: it is never matched
- * against the target and never removed, so the prose reconciles ahead of it and
- * it stays put. The streaming reveal passes `null` (no trailing node), and the
- * in-place tree line-diff (`patchNode`) does too.
- */
-export function reconcileChildren(parent: Node, target: Node, tail: Node | null): void {
-  const goal = Array.from(target.childNodes);
-  let i = 0;
-  for (; i < goal.length; i++) {
-    const want = goal[i];
-    // `.item` returns null past the end at run time even where the DOM lib types
-    // it non-null, so the range check below is real, not dead.
-    let existing: ChildNode | null = parent.childNodes.item(i);
-    // Reaching the preserved tail means the prose ran out: the rest is new and
-    // is inserted ahead of the tail rather than matched against it.
-    if (existing === tail) existing = null;
-    if (existing === null) {
-      parent.insertBefore(want, tail);
-      continue;
-    }
-    if (existing.isEqualNode(want)) continue;
-    if (patchable(existing, want)) {
-      patchNode(existing, want);
-      continue;
-    }
-    parent.replaceChild(want, existing);
-  }
-  // Drop any prose nodes the target no longer carries, without touching the tail.
-  let extra: ChildNode | null = parent.childNodes.item(i);
-  while (extra !== null && extra !== tail) {
-    parent.removeChild(extra);
-    extra = parent.childNodes.item(i);
-  }
-}
-
-/**
- * Whether EXISTING can be patched into WANT in place (keeping EXISTING's node
- * identity) rather than replaced wholesale: two text nodes, or two elements of
- * the same tag carrying the same attributes. A tag or attribute difference means
- * the node genuinely changed shape and is replaced instead.
- */
-function patchable(existing: Node, want: Node): boolean {
-  if (existing.nodeType !== want.nodeType) return false;
-  if (existing.nodeType === Node.TEXT_NODE) return true;
-  if (existing.nodeType !== Node.ELEMENT_NODE) return false;
-  const a = existing as Element;
-  const b = want as Element;
-  return a.tagName === b.tagName && sameAttributes(a, b);
-}
-
-/** Whether two elements carry the same attribute set, name for name and value. */
-function sameAttributes(a: Element, b: Element): boolean {
-  if (a.attributes.length !== b.attributes.length) return false;
-  for (const attr of Array.from(a.attributes)) {
-    if (b.getAttribute(attr.name) !== attr.value) return false;
-  }
-  return true;
-}
-
-/** Patch EXISTING to match WANT in place: text data for a text node, otherwise
- * recurse so the element's own children reconcile the same way. */
-function patchNode(existing: Node, want: Node): void {
-  if (existing.nodeType === Node.TEXT_NODE) {
-    const from = existing as Text;
-    const to = want as Text;
-    if (from.data !== to.data) from.data = to.data;
-    return;
-  }
-  reconcileChildren(existing, want, null);
 }

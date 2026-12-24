@@ -11,6 +11,7 @@ import {
   COMPOSER_LEFT_PROPERTY,
   COMPOSER_RIGHT_PROPERTY,
   composerBoxGeometry,
+  composerEntryStandsIn,
   createComposerEntryHighlight,
   markComposerEntry,
 } from "../../src/feed/composer-entry.js";
@@ -498,5 +499,18 @@ describe("the edit count of a push", () => {
     fresh.apply(withEdits(5n));
     // Assert
     expect(announced).toBe(0);
+  });
+});
+
+describe("composerEntryStandsIn", () => {
+  it.each([
+    { name: "the row whose node the composer answers", entry: nodeEntry("r1", "1.1"), want: true },
+    { name: "another row", entry: nodeEntry("r2", "1.1"), want: false },
+    { name: "any row while the composer answers none", entry: noEntry(), want: false },
+  ])("answers $want for $name", ({ entry, want }) => {
+    // Arrange
+    highlight.apply(entry);
+    // Act + Assert
+    expect(composerEntryStandsIn("r1")).toBe(want);
   });
 });

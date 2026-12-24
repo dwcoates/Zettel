@@ -6,8 +6,9 @@
  * two asterisks until its closer arrives, an opening fence turns the rest of
  * the bubble into a code block for a few frames. And re-rendering the source
  * every frame costs a full markdown parse per frame, which grows with the
- * response. So the prose is rendered ONCE per push, whole, and the reveal
- * walks that render and truncates its text nodes in document order:
+ * response. So the slot's draw (slot-draw.ts) stands rendered, and the reveal
+ * walks the parts of it the cut moved over (`revealNode`), or a whole subtree
+ * (`applyTextReveal`), and truncates its text nodes in document order:
  *
  *   - a text node before the cut shows whole, one across it shows its prefix,
  *     one after it shows nothing;
@@ -21,9 +22,9 @@
  * cuts in, so a surrogate pair is never split.
  *
  * The full text of every truncated node is remembered here, so the reveal can
- * be undone (`clearTextReveal`) before the body painter reconciles the slot
- * against a fresh render: the reconcile then compares full text with full
- * text, keeps every unchanged node, and the reveal is applied again after.
+ * be undone (`clearNodeReveal`, `clearTextReveal`) on whatever the slot's draw
+ * reconciles against a fresh render: the reconcile then compares full text with
+ * full text, keeps every unchanged node, and the reveal is applied again after.
  */
 import { revealSlice } from "../reveal-pace.js";
 import { queryAll } from "../dom.js";
@@ -83,14 +84,29 @@ export function visibleIn(full: string, pos: number, window: RevealWindow): stri
   return head + full.slice(cut);
 }
 
+/** Restore NODE, a text node or an element with everything under it, to its unrevealed whole. */
+export function clearNodeReveal(node: ChildNode): void {
+  if (node instanceof Element) {
+    node.removeAttribute(UNREVEALED_ATTRIBUTE);
+    clearTextReveal(node);
+  } else if (node instanceof Text) {
+    clearText(node);
+  }
+}
+
+/** Restore TEXT to its remembered whole, if a reveal truncated it. */
+function clearText(text: Text): void {
+  const full = fullTexts.get(text);
+  if (full === undefined) return;
+  if (text.data !== full) text.data = full;
+  fullTexts.delete(text);
+}
+
 /** Restore every text node and element under ROOT to its unrevealed whole. */
 export function clearTextReveal(root: Element): void {
   const texts = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = texts.nextNode() as Text | null; node !== null; node = texts.nextNode() as Text | null) {
-    const full = fullTexts.get(node);
-    if (full === undefined) continue;
-    if (node.data !== full) node.data = full;
-    fullTexts.delete(node);
+    clearText(node);
   }
   for (const hidden of Array.from(queryAll(root, `[${UNREVEALED_ATTRIBUTE}]`))) {
     hidden.removeAttribute(UNREVEALED_ATTRIBUTE);
@@ -100,11 +116,14 @@ export function clearTextReveal(root: Element): void {
 /** The full rendered text under ROOT, truncated nodes counted whole. */
 export function fullTextOf(root: Node): string {
   let out = "";
-  for (const child of Array.from(root.childNodes)) {
-    if (child.nodeType === Node.TEXT_NODE) out += fullOf(child as Text);
-    else if (child.nodeType === Node.ELEMENT_NODE) out += fullTextOf(child);
-  }
+  for (const child of Array.from(root.childNodes)) out += nodeText(child);
   return out;
+}
+
+/** The full rendered text of NODE itself, a text node or an element, truncated nodes counted whole. */
+export function nodeText(node: Node): string {
+  if (node instanceof Text) return fullOf(node);
+  return node instanceof Element ? fullTextOf(node) : "";
 }
 
 /**
@@ -112,26 +131,38 @@ export function fullTextOf(root: Node): string {
  * the position after PARENT's last character.
  */
 function walk(parent: Node, pos: number, window: RevealWindow): number {
-  for (const child of Array.from(parent.childNodes)) {
-    if (child.nodeType === Node.TEXT_NODE) {
-      const node = child as Text;
-      const full = fullOf(node);
-      const visible = visibleIn(full, pos, window);
-      if (visible.length < full.length) fullTexts.set(node, full);
-      else fullTexts.delete(node);
-      if (node.data !== visible) node.data = visible;
-      pos += full.length;
-    } else if (child.nodeType === Node.ELEMENT_NODE) {
-      const start = pos;
-      pos = walk(child, pos, window);
-      // An element with text appears with its first character, or stands in
-      // the tail; a textless one (a rule, a break) when the cut reaches where
-      // it stands, or it stands in the tail.
-      const reached = pos > start ? window.shown > start || pos > window.tailFrom : window.shown >= start || start >= window.tailFrom;
-      (child as Element).toggleAttribute(UNREVEALED_ATTRIBUTE, !reached);
-    }
-  }
+  for (const child of Array.from(parent.childNodes)) pos = revealNode(child, pos, window);
   return pos;
+}
+
+/**
+ * Reveal NODE, a text node or an element with everything under it, which
+ * starts at text position POS, through WINDOW. Answers the position after its
+ * last character.
+ */
+export function revealNode(node: ChildNode, pos: number, window: RevealWindow): number {
+  if (node instanceof Text) {
+    const full = fullOf(node);
+    const visible = visibleIn(full, pos, window);
+    if (visible.length < full.length) fullTexts.set(node, full);
+    else fullTexts.delete(node);
+    if (node.data !== visible) node.data = visible;
+    return pos + full.length;
+  }
+  if (!(node instanceof Element)) return pos;
+  const end = walk(node, pos, window);
+  node.toggleAttribute(UNREVEALED_ATTRIBUTE, !elementRevealed(pos, end, window));
+  return end;
+}
+
+/**
+ * Whether WINDOW reveals the element whose text runs from position START to
+ * END: one with text appears with its first character, or stands in the tail; a
+ * textless one (a rule, a break) when the cut reaches where it stands, or it
+ * stands in the tail.
+ */
+export function elementRevealed(start: number, end: number, window: RevealWindow): boolean {
+  return end > start ? window.shown > start || end > window.tailFrom : window.shown >= start || start >= window.tailFrom;
 }
 
 /** Whether UNIT is the high half of a surrogate pair. */

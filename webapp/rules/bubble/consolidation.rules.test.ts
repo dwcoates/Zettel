@@ -74,7 +74,14 @@ describe("every blue and purple bubble is built by drawBubble", () => {
 
 describe("no bubble kind carries its own copy of the shared logic", () => {
   it("paints and wraps a body only in the body pipeline", () => {
-    expect(sourcesMatching(/\b(?:measureTreeWidth|treeMeasure|proseHtml|reconcileChildren)\(/)).toEqual(["bubble/body.ts"]);
+    expect(sourcesMatching(/\b(?:measureTreeWidth|treeMeasure|proseHtml|proseBlocks)\(/)).toEqual(["bubble/body.ts"]);
+  });
+
+  it("draws a slot's blocks and reconciles live nodes only in the body pipeline", () => {
+    expect([sourcesMatching(/\bnew SlotDraw\(/), sourcesMatching(/\breconcile(?:Children|Range)\(/)]).toEqual([
+      ["bubble/body.ts"],
+      ["bubble/reconcile.ts", "bubble/slot-draw.ts"],
+    ]);
   });
 
   it("paints a body only through drawBubble, and reveals a slot only for the type-out", () => {

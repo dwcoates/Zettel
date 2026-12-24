@@ -7,6 +7,7 @@ import {
   computedPx,
   decorativeElement,
   nodeLabel,
+  pageFontsArrived,
   pageIntersectionObserver,
   pageMutationObserver,
   pageResizeObserver,
@@ -724,5 +725,25 @@ describe("pageMutationObserver", () => {
     // Assert
     const record = await forwardedRecord(capture, "dom.page-observer-windowless");
     expect([record.level.case, record.context]).toEqual(["error", expect.objectContaining({ document: windowless.URL })]);
+  });
+});
+
+describe("pageFontsArrived", () => {
+  it("counts each time the page's fonts finish loading", () => {
+    // Arrange
+    const doc = document.implementation.createHTMLDocument("fonts");
+    const fonts = new EventTarget();
+    Object.defineProperty(doc, "fonts", { value: fonts });
+    const before = pageFontsArrived(doc);
+    // Act
+    fonts.dispatchEvent(new Event("loadingdone"));
+    fonts.dispatchEvent(new Event("loadingdone"));
+    // Assert
+    expect([before, pageFontsArrived(doc)]).toEqual([0, 2]);
+  });
+
+  it("answers none on a page that loads no fonts", () => {
+    // Act + Assert
+    expect(pageFontsArrived(document.implementation.createHTMLDocument("fontless"))).toBe(0);
   });
 });

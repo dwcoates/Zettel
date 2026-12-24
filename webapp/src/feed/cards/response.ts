@@ -87,12 +87,15 @@ import {
   type BubbleCapSpec,
 } from "../../bubble/draw.js";
 import {
+  addSlotMark,
+  markSlotByLine,
   offerShellRuns,
   proseCharacters,
   proseSource,
   paintGeneration,
   revealSlot,
   slotText,
+  slotTextLength,
   whenSlotPainted,
   type BubbleBody,
 } from "../../bubble/body.js";
@@ -108,8 +111,8 @@ import { linkAnswers } from "../entries.js";
 import { mentionSlot } from "../workspace-mentions.js";
 import { bubbleCopyControl, reserveCopyRoom } from "../../bubble/copy-room.js";
 import { questionControl } from "../response-question.js";
-import { markComposerEntry } from "../composer-entry.js";
-import { markRevealedNode } from "../revealed-node.js";
+import { composerEntryStandsIn, markComposerEntry } from "../composer-entry.js";
+import { markRevealedNode, revealedNodeStandsIn } from "../revealed-node.js";
 import { revisedWindow, type RevealWindow } from "../../bubble/text-reveal.js";
 import { clearSelectionIn } from "../../selection.js";
 
@@ -267,19 +270,23 @@ export function drawFeedResponse(u: FeedResponse, rc: RowContext): HTMLElement {
     u.finalAnswer && !u.thinking && result.case === "success"
       ? bubbleCopyControl("response", "Copy response", proseSource(served))
       : undefined;
-  // THE SUBTREE THE COMPOSER IS ANSWERING is boxed on every paint too
-  // (composer-entry.ts).
+  // THE SUBTREE THE COMPOSER IS ANSWERING is boxed on every paint of the row
+  // it stands in (composer-entry.ts).
   const rowId = rc.row.id?.value ?? "";
   // A RESPONSE THAT CAN BE COPIED CAN BE ASKED ABOUT: its question control
   // sits just left of the copy control (response-question.ts).
   const question = copy === undefined ? undefined : questionControl(rowId);
   // THE PROSE IS A MENTION SCOPE: a workspace's name anywhere in it switches
   // to it (workspace-mentions.ts).
-  const prose = mentionSlot(RESPONSE_PROSE_CLASS, served, (rendered) => {
-    if (answers.length > 0) linkAnswers(rendered, answers);
-    markComposerEntry(rendered, rowId);
-    markRevealedNode(rendered, rowId);
-  });
+  const prose = mentionSlot(RESPONSE_PROSE_CLASS, served);
+  // A MENTION IS A LINE'S OWN, so a push of an arriving response links only the
+  // lines it changed; a settled one grows no more, and is drawn whole. The boxes
+  // over its tree and the links on its answered labels read the whole tree, so
+  // a paint one of them stands on is a whole one.
+  if (result.case === "update") markSlotByLine(prose);
+  addSlotMark(prose, (rendered) => linkAnswers(rendered, answers), () => answers.length > 0);
+  addSlotMark(prose, (rendered) => markComposerEntry(rendered, rowId), () => composerEntryStandsIn(rowId));
+  addSlotMark(prose, (rendered) => markRevealedNode(rendered, rowId), () => revealedNodeStandsIn(rowId));
   // A RESPONSE'S SHELL BLOCK CAN BE RUN, and only a response's (run-control.ts).
   offerShellRuns(prose);
   if (copy !== undefined) reserveCopyRoom([prose]);
@@ -339,7 +346,7 @@ export function drawFeedResponse(u: FeedResponse, rc: RowContext): HTMLElement {
     revealSlot(body, slot, resumed);
     markRevealed(bubble, resumed);
     whenSlotPainted(slot, () => {
-      const window = revisedWindow(settledBefore, renderedText(slot), resumed);
+      const window = revisedWindow(settledBefore, paintedText(slot, slotText), resumed);
       if (window.shown >= window.tailFrom) {
         showWhole(bubble, body, slot);
         return;
@@ -550,7 +557,7 @@ export function carriedNumber(previous: HTMLElement | undefined, attribute: stri
  */
 function showWhole(bubble: HTMLElement, body: BubbleBody, slot: HTMLElement): void {
   revealSlot(body, slot, undefined);
-  whenSlotPainted(slot, () => markRevealed(bubble, renderedText(slot).length));
+  whenSlotPainted(slot, () => markRevealed(bubble, paintedText(slot, slotTextLength)));
 }
 
 /**
@@ -563,9 +570,9 @@ function settledTextOf(previous: HTMLElement | undefined): string | undefined {
   return slot === null ? undefined : slotText(slot);
 }
 
-/** SLOT's whole rendered text; only asked once it has painted. */
-function renderedText(slot: HTMLElement): string {
-  const text = slotText(slot);
+/** What READ says of SLOT's rendered text (all of it, or its length); only asked once it has painted. */
+function paintedText<T>(slot: HTMLElement, read: (slot: HTMLElement) => T | undefined): T {
+  const text = read(slot);
   if (text === undefined) {
     throw new Error("response prose: a slot's text was read before it painted");
   }
@@ -675,7 +682,7 @@ function animate(
     reowned: () => paintGeneration(body) !== generation,
     // A KEPT TAIL IS ALREADY SHOWN, so the type-out ends where it begins.
     total: () => {
-      const length = slotText(slot)?.length;
+      const length = slotTextLength(slot);
       return length === undefined ? undefined : Math.min(length, from.tailFrom);
     },
     whenRendered: (fn) => whenSlotPainted(slot, fn),

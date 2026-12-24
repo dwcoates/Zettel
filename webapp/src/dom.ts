@@ -15,6 +15,7 @@
  */
 
 import { createLogger } from "./log.js";
+import { perDocument } from "./per-document.js";
 
 const log = createLogger("webapp.dom");
 
@@ -168,6 +169,25 @@ export function pageResizeObserver(el: Node): typeof ResizeObserver | null {
 export function pageIntersectionObserver(): typeof IntersectionObserver | null {
   const Ctor = (globalThis as { IntersectionObserver?: typeof IntersectionObserver }).IntersectionObserver;
   return Ctor ?? null;
+}
+
+/** How many times each page's fonts finished loading, counted from the first ask. */
+const fontsArrived = perDocument((doc) => {
+  const arrived = { times: 0 };
+  // jsdom has no font loading, so nothing arrives there.
+  const fonts = doc.fonts as FontFaceSet | undefined;
+  fonts?.addEventListener("loadingdone", () => {
+    arrived.times++;
+  });
+  return arrived;
+});
+
+/**
+ * How many times DOC's fonts have finished loading: a width measured before a
+ * font arrived is not the width the text draws in it.
+ */
+export function pageFontsArrived(doc: Document): number {
+  return fontsArrived(doc).times;
 }
 
 /**

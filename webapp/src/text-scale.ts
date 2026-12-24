@@ -119,6 +119,8 @@ export interface TextScale {
   apply(scale: number): void;
   /** Take the daemon's clamp range, pushed with every scale. */
   setRange(range: TextScaleRange): void;
+  /** The widest scale a pinch may draw, or null while no range is known yet, so no pinch can begin. */
+  maxScale(): number | null;
   /** Hold the drawn scale for a pinch, or null while no range is known yet or one is already held. */
   beginLive(): LiveScale | null;
   /** Tell LISTENER each time a scale lands, after it lands; answers the unsubscribe. */
@@ -292,6 +294,9 @@ export function createTextScale(env: TextScaleEnv): TextScale {
         throw new Error(`feed text scale: [${next.min}, ${next.max}] is no range`);
       }
       range = next;
+    },
+    maxScale() {
+      return range?.max ?? null;
     },
     beginLive() {
       if (range === null) {

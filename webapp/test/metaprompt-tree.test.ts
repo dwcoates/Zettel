@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as metapromptTree from "../src/metaprompt-tree.js";
 import {
   WIDE_CHAR_CLASS,
@@ -25,8 +25,15 @@ import {
   cssLength,
   type TreeMeasure,
   type TreeMeasureItem,
+  type TreeRenderOptions,
+  TreeLayouts,
+  citedLabels,
+  drawTreeRows,
+  pieceKey,
+  rowsHtml,
+  textWidth,
 } from "../src/metaprompt-tree.js";
-import { ProseTreeSchema, type ProseTree } from "../../proto/gen/ts/frontend/v1/prose_pb";
+import { ProseTreeCodeSchema, ProseTreeSchema, type ProseTree } from "../../proto/gen/ts/frontend/v1/prose_pb";
 import { captureLogRecords, forwardedRecord } from "./log-capture.js";
 import { inline } from "../src/markdown.js";
 import { treeProse } from "./prose.js";
@@ -875,13 +882,34 @@ describe("renderTreeHtml breaks a word too wide for a whole line between its cha
     expect(issues).toEqual([]);
   });
 
-  it("measures every character in the one call to the measure", () => {
+  it("measures the characters of a word too wide for its line in one call after its words", () => {
     // Arrange
     const calls: TreeMeasureItem[][] = [];
     // Act
     renderTreeHtml(graph([{ label: "1", text: "x" }, { parent: 0, label: "1.1", text: "WWWWWWWWWWWWWWWWWWWW" }]), identity, pxMeasure(160, calls));
     // Assert
-    expect([calls.length, calls[0].some((i) => i.html === "W")]).toEqual([1, true]);
+    expect([calls.length, calls[0].some((i) => i.html === "W"), calls[1]]).toEqual([2, false, [{ kind: "text", html: "W" }]]);
+  });
+
+  it("measures no character of a word that fits its line", () => {
+    // Arrange
+    const calls: TreeMeasureItem[][] = [];
+    // Act
+    renderTreeHtml(graph([{ label: "1", text: "x" }, { parent: 0, label: "1.1", text: "WWWW" }]), identity, pxMeasure(160, calls));
+    // Assert
+    expect(calls.flat().map((i) => i.html)).not.toContain("W");
+  });
+
+  it("measures the characters of a word its measure's reach would make too wide", () => {
+    // Arrange — "WWWW" is 80px beside a 64px prefix: it fits 160px now, and not at twice the size.
+    const calls: TreeMeasureItem[][] = [];
+    // Act
+    renderTreeHtml(graph([{ label: "1", text: "x" }, { parent: 0, label: "1.1", text: "WWWW" }]), identity, {
+      ...pxMeasure(160, calls),
+      reach: 2,
+    });
+    // Assert
+    expect(calls.flat().map((i) => i.html)).toContain("W");
   });
 
   it("breaks by each character's drawn width, not its count", () => {
@@ -933,6 +961,8 @@ function pxMeasure(budget: number, calls: TreeMeasureItem[][] = [], firstLineBud
     unit: "px",
     budget,
     firstLineBudget,
+    basis: "px",
+    reach: 1,
     widths: (items) => {
       calls.push([...items]);
       return items.map((item) => {
@@ -1037,7 +1067,7 @@ describe("renderTreeHtml wraps by its measure", () => {
   it("refuses a measure that answers the wrong number of widths, recording it through the canonical logger", async () => {
     // Arrange
     const capture = captureLogRecords();
-    const short: TreeMeasure = { unit: "px", budget: 160, firstLineBudget: 160, widths: () => [10] };
+    const short: TreeMeasure = { unit: "px", budget: 160, firstLineBudget: 160, basis: "short", reach: 1, widths: () => [10] };
     // Act
     expect(() => renderTreeHtml(graph([ROOT, { parent: 0, label: "1.1", text: "x" }]), identity, short)).toThrow(/metaprompt tree measure/);
     // Assert
@@ -1127,5 +1157,170 @@ describe("cssLength", () => {
   ] as const)("spells %s in %s as %s", (n, unit, want) => {
     // Act + Assert
     expect(cssLength(n, unit)).toBe(want);
+  });
+});
+
+describe("textWidth", () => {
+  it.each([
+    { name: "plain ascii is its length", text: "abc def", want: 7 },
+    { name: "latin letters past ascii are one column each", text: "caf\u00e9", want: 4 },
+    { name: "a soft hyphen takes no column", text: "a\u00adb", want: 2 },
+    { name: "a combining mark takes no column", text: "e\u0301", want: 1 },
+    { name: "a wide character takes two", text: "\u6f22", want: 2 },
+    { name: "an emoji selector widens the character before it", text: "\u270f\ufe0f", want: 2 },
+  ])("$name", ({ text, want }) => {
+    // Act + Assert
+    expect(textWidth(text)).toBe(want);
+  });
+});
+
+describe("citedLabels", () => {
+  it.each([
+    { name: "a parenthesized citation's labels", html: "see (1.2, 3)", want: ["1.2", "3"] },
+    { name: "a bare dotted label", html: "see 2.1 here", want: ["2.1"] },
+    { name: "nothing for a label in code", html: "<code>(1.2)</code>", want: [] },
+    { name: "each label once", html: "(1.2) and (1.2)", want: ["1.2"] },
+  ])("answers $name", ({ html, want }) => {
+    // Act + Assert
+    expect(citedLabels(html)).toEqual(want);
+  });
+});
+
+/** The tree every kept-layout case draws first: a root over a branch, whose text cites a node not there yet. */
+const KEPT: NodeSpec[] = [
+  { label: "1", text: "the root of it" },
+  { parent: 0, label: "1.1", text: "a branch citing (1.2) and running on past one line of it" },
+];
+
+describe("a tree drawn again over the layouts it kept", () => {
+  /** What one draw of a kept tree is given. */
+  interface Draw {
+    readonly nodes?: NodeSpec[];
+    readonly measure?: TreeMeasure;
+    readonly options?: TreeRenderOptions;
+    readonly inline?: (escaped: string) => string;
+  }
+
+  const draw = (layouts: TreeLayouts, { nodes = KEPT, measure = pxMeasure(300), options, inline: pass = identity }: Draw = {}) =>
+    drawTreeRows(graph(nodes), pass, measure, undefined, options, layouts);
+
+  /** A measure drawing every piece twice as wide as `pxMeasure`, and saying so. */
+  const wider = (): TreeMeasure => {
+    const base = pxMeasure(300);
+    return { ...base, basis: "twice", widths: (items) => base.widths(items).map((px) => px * 2) };
+  };
+
+  it("answers the very rows it kept when nothing changed", () => {
+    // Arrange
+    const layouts = new TreeLayouts();
+    const first = draw(layouts);
+    // Act
+    const again = draw(layouts);
+    // Assert
+    expect(again.every((row, i) => row === first[i])).toBe(true);
+  });
+
+  it("draws no unchanged text inline again", () => {
+    // Arrange
+    const layouts = new TreeLayouts();
+    const pass = vi.fn(identity);
+    draw(layouts, { inline: pass });
+    pass.mockClear();
+    // Act
+    draw(layouts, { inline: pass, nodes: [...KEPT, { parent: 0, label: "1.2", text: "new" }] });
+    // Assert
+    expect(pass.mock.calls).toEqual([["new"]]);
+  });
+
+  it("measures no word of a row it kept", () => {
+    // Arrange
+    const layouts = new TreeLayouts();
+    draw(layouts);
+    const calls: TreeMeasureItem[][] = [];
+    // Act
+    draw(layouts, { measure: pxMeasure(300, calls) });
+    // Assert — the space, the rails and the labels, which every row's place is read from.
+    expect(calls.flat().map((i) => i.html)).toEqual([" ", "", "1 ", "\u2514\u2500\u2500 ", "1.1 "]);
+  });
+
+  it.each<{ name: string; next: Draw }>([
+    { name: "a branch's text", next: { nodes: [KEPT[0], { ...KEPT[1], text: "other words" }] } },
+    { name: "a branch's label", next: { nodes: [KEPT[0], { ...KEPT[1], label: "1.7" }] } },
+    { name: "a branch's rails, and the citation of a later node", next: { nodes: [...KEPT, { parent: 0, label: "1.2", text: "cited" }] } },
+    { name: "whether a branch has children", next: { nodes: [...KEPT, { parent: 1, label: "1.1.1", text: "child" }] } },
+    { name: "the root's place, a header before it", next: { nodes: [{ label: "0", text: "ahead" }, { label: "1", text: "the root of it" }] } },
+    { name: "the budget", next: { measure: pxMeasure(200) } },
+    { name: "the first line's budget", next: { measure: pxMeasure(300, [], 100) } },
+    { name: "the measured widths", next: { measure: wider() } },
+    { name: "a budget too narrow to wrap", next: { measure: pxMeasure(30) } },
+    { name: "the unit", next: { measure: columnMeasure(300) } },
+    { name: "a node's decoration", next: { options: { decorate: (i) => (i === 1 ? { lineClass: "lit" } : undefined) } } },
+    { name: "the inline pass", next: { inline: (s) => `<b>${s}</b>` } },
+  ])("draws as a fresh draw does once $name changed", ({ next }) => {
+    // Arrange
+    const layouts = new TreeLayouts();
+    draw(layouts);
+    // Act
+    const kept = rowsHtml(draw(layouts, next));
+    // Assert
+    expect(kept).toBe(rowsHtml(draw(new TreeLayouts(), next)));
+  });
+
+  it("fits a root again to the whole budget once a header is drawn before it", () => {
+    // Arrange — the opening line alone has 100px.
+    const layouts = new TreeLayouts();
+    const measure = pxMeasure(300, [], 100);
+    const alone = rowsHtml(draw(layouts, { measure, nodes: [KEPT[0]] }));
+    const headed: Draw = { measure, nodes: [{ label: "0", text: "ahead" }, KEPT[0]] };
+    // Act
+    const kept = rowsHtml(draw(layouts, headed));
+    // Assert
+    expect([kept === rowsHtml(draw(new TreeLayouts(), headed)), kept.includes(alone)]).toEqual([true, false]);
+  });
+
+  it("draws a code block again when its run control is offered", () => {
+    // Arrange
+    const layouts = new TreeLayouts();
+    const coded = graph(KEPT);
+    coded.nodes[1].code.push(create(ProseTreeCodeSchema, { language: "bash", body: "ls" }));
+    const of = (runControl: boolean, on: TreeLayouts): string =>
+      rowsHtml(drawTreeRows(coded, identity, pxMeasure(300), undefined, { code: { runControl } }, on));
+    of(false, layouts);
+    // Act
+    const offered = of(true, layouts);
+    // Assert
+    expect([offered === of(true, new TreeLayouts()), offered === of(false, new TreeLayouts())]).toEqual([true, false]);
+  });
+
+  it("says each row's elements as many as its HTML holds lines", () => {
+    // Act
+    const rows = draw(new TreeLayouts());
+    // Assert
+    expect(rows.map((row) => row.nodes)).toEqual(rows.map((row) => row.html.split('<div class="mp-line').length - 1));
+  });
+
+  it("reports a word no line holds on a draw that laid nothing out", () => {
+    // Arrange — each "W" is 20px, and 1.1's 64px prefix leaves 10px.
+    const layouts = new TreeLayouts();
+    const nodes = [{ label: "1", text: "x" }, { parent: 0, label: "1.1", text: "W" }];
+    const issues: unknown[] = [];
+    const run = (): unknown => drawTreeRows(graph(nodes), identity, pxMeasure(74), (_message, context) => issues.push(context.overflows), {}, layouts);
+    run();
+    // Act
+    run();
+    // Assert
+    expect(issues).toEqual([1, 1]);
+  });
+
+  it("keeps only the pieces of the rows the last draw drew", () => {
+    // Arrange
+    const layouts = new TreeLayouts();
+    draw(layouts);
+    // Act
+    draw(layouts, { nodes: [{ label: "1", text: "alone" }] });
+    // Assert
+    expect(layouts.pieces().sort()).toEqual(
+      [" ", "1 ", "alone"].map((html) => pieceKey({ kind: "text", html })).concat(pieceKey({ kind: "rails", html: "" })).sort(),
+    );
   });
 });

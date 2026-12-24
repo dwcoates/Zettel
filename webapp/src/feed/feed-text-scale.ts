@@ -86,6 +86,11 @@ export function feedTextLiveScale(doc: Document): number | null {
   return pageFeedTextScale(doc).liveScale();
 }
 
+/** The widest scale a pinch may draw on DOC's page, or null while no pinch can begin. */
+export function feedTextMaxScale(doc: Document): number | null {
+  return pageFeedTextScale(doc).maxScale();
+}
+
 /**
  * The scale a tree in DOC is measured at: the wider of the scale drawn now
  * (mid-glide, the transition's value) and the one the page is gliding to (the

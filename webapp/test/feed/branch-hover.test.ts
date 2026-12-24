@@ -15,12 +15,9 @@ import { SELECTABLE_ATTRIBUTE, SELECTION_GOVERNED_ATTRIBUTE } from "../../src/fe
 import { TREE_CLASS, TREE_REFERENCE_CLASS } from "../../src/metaprompt-tree.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { linkAnswers } from "../../src/feed/entries.js";
-import { entryTreeHtml } from "../../src/feed/entry-tree.js";
 import { create } from "@bufbuild/protobuf";
 import { FeedResponseAnswerSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
-import { columnMeasure } from "../../src/metaprompt-tree.js";
-import { inline } from "../../src/markdown.js";
-import { COLUMN_PX, TEN_PX_COLUMNS, boxedBy, drawnRow, exampleSubtreeWidth, entryTreeOf, exampleTree, labelOf, labelledTree, lineOf } from "./tree-fixture.js";
+import { COLUMN_PX, TEN_PX_COLUMNS, boxedBy, drawnRow, exampleSubtreeWidth, entryTreeHtml, exampleTree, labelOf, labelledTree, lineOf } from "./tree-fixture.js";
 
 const HOVER_BOX = { className: BRANCH_HOVER_CLASS, leftProperty: HOVER_LEFT_PROPERTY, rightProperty: HOVER_RIGHT_PROPERTY };
 const REFERENCE_BOX = {
@@ -424,7 +421,7 @@ function answeredFeed(entries = "3.1 - yes"): { response: HTMLElement; prompt: H
   const prompt = document.createElement("article");
   prompt.setAttribute("data-feed-row", "p1");
   prompt.toggleAttribute(SELECTION_GOVERNED_ATTRIBUTE, true);
-  prompt.innerHTML = `<div class="${TREE_CLASS}">${entryTreeHtml(entryTreeOf(entries), inline, columnMeasure(80))}</div>`;
+  prompt.innerHTML = `<div class="${TREE_CLASS}">${entryTreeHtml(entries)}</div>`;
   document.body.append(prompt);
   return { response: row, prompt };
 }

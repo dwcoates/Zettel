@@ -270,7 +270,7 @@ export function mentionSlot(className: string, prose: ParsedProse, mark?: SlotMa
     mark?.(rendered);
     linkWorkspaceMentionsInText(rendered);
   });
-  measureSlotPiecesMarked(slot, linkWorkspaceMentionsInText);
+  measureSlotPiecesMarked(slot, linkWorkspaceMentionsInText, () => current);
   return slot;
 }
 

@@ -6,8 +6,12 @@ import { describe, expect, it } from "vitest";
 import {
   UNREVEALED_ATTRIBUTE,
   applyTextReveal,
+  clearNodeReveal,
   clearTextReveal,
+  elementRevealed,
   fullTextOf,
+  nodeText,
+  revealNode,
   revisedWindow,
   visibleIn,
   wholeTextOf,
@@ -252,5 +256,98 @@ describe("revisedWindow", () => {
     const window = revisedWindow(before, after, before.length);
     // Assert
     expect(window.shown).toBe(1);
+  });
+});
+
+/** Everything past SHOWN hidden, with no tail. */
+const cutAt = (shown: number) => ({ shown, tailFrom: Number.POSITIVE_INFINITY });
+
+describe("revealNode", () => {
+  it("cuts a node by where its text starts in the whole, and answers where it ends", () => {
+    // Arrange
+    const root = rooted("<p>hello</p>");
+    // Act
+    const end = revealNode(root.firstChild!, 10, cutAt(12));
+    // Assert
+    expect([end, root.textContent]).toEqual([15, "he"]);
+  });
+
+  it("cuts a text node that stands alone", () => {
+    // Arrange
+    const root = rooted("hello");
+    // Act
+    const end = revealNode(root.firstChild!, 2, cutAt(4));
+    // Assert
+    expect([end, root.textContent]).toEqual([7, "he"]);
+  });
+
+  it("hides an element none of whose text is shown", () => {
+    // Arrange
+    const root = rooted("<p>hello</p>");
+    // Act
+    revealNode(root.firstChild!, 10, cutAt(10));
+    // Assert
+    expect(root.querySelector("p")?.hasAttribute(UNREVEALED_ATTRIBUTE)).toBe(true);
+  });
+
+  it("passes over a node that is neither text nor an element", () => {
+    // Arrange
+    const root = rooted("<!--note-->");
+    // Act + Assert
+    expect(revealNode(root.firstChild!, 3, cutAt(0))).toBe(3);
+  });
+});
+
+describe("clearNodeReveal", () => {
+  it.each([
+    { name: "an element, its own mark included", html: "<p>hello <em>world</em></p>" },
+    { name: "a text node", html: "hello world" },
+  ])("restores $name", ({ html }) => {
+    // Arrange
+    const root = rooted(html);
+    revealNode(root.firstChild!, 0, cutAt(0));
+    // Act
+    clearNodeReveal(root.firstChild!);
+    // Assert
+    expect(root.innerHTML).toBe(html);
+  });
+
+  it("leaves the node's siblings cut", () => {
+    // Arrange
+    const root = rooted("<p>one</p><p>two</p>");
+    applyTextReveal(root, 0);
+    // Act
+    clearNodeReveal(root.firstChild!);
+    // Assert
+    expect(root.textContent).toBe("one");
+  });
+});
+
+describe("nodeText", () => {
+  it.each([
+    { name: "an element", html: "<p>a <em>b</em></p>", want: "a b" },
+    { name: "a text node", html: "ab", want: "ab" },
+    { name: "a comment, which draws none", html: "<!--note-->", want: "" },
+  ])("answers the text of $name, whole while it is cut", ({ html, want }) => {
+    // Arrange
+    const root = rooted(html);
+    applyTextReveal(root, 0);
+    // Act + Assert
+    expect(nodeText(root.firstChild!)).toBe(want);
+  });
+});
+
+describe("elementRevealed", () => {
+  it.each([
+    { name: "text whose first character is shown", start: 3, end: 5, window: cutAt(4), want: true },
+    { name: "text the cut stops right before", start: 3, end: 5, window: cutAt(3), want: false },
+    { name: "text reaching into the tail", start: 3, end: 5, window: { shown: 0, tailFrom: 4 }, want: true },
+    { name: "text ending where the tail begins", start: 3, end: 5, window: { shown: 0, tailFrom: 5 }, want: false },
+    { name: "a textless element the cut reached", start: 3, end: 3, window: cutAt(3), want: true },
+    { name: "a textless element past the cut", start: 3, end: 3, window: cutAt(2), want: false },
+    { name: "a textless element standing in the tail", start: 3, end: 3, window: { shown: 0, tailFrom: 3 }, want: true },
+  ])("answers $want for $name", ({ start, end, window, want }) => {
+    // Act + Assert
+    expect(elementRevealed(start, end, window)).toBe(want);
   });
 });

@@ -125,6 +125,11 @@ export function markComposerEntry(rendered: HTMLElement, row: string): void {
   markCitedByComposer(rendered);
 }
 
+/** Whether `markComposerEntry` draws anything in the response row ROW: the node the composer answers is in it. */
+export function composerEntryStandsIn(row: string): boolean {
+  return composerBox.standing()?.row === row;
+}
+
 /** The highlight of one page: `apply` draws each pushed state. */
 export interface ComposerEntryHighlight {
   apply(entry: FeedComposerEntry): void;
