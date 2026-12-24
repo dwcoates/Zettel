@@ -170,5 +170,7 @@ which reviews the diff:
   read, adds `repeats` to its count. The reader ships before any writer folds.
 - **Memory is bounded**: a fixed number of open repeats per file. Past it, the
   oldest is written out and dropped, so a full table costs bytes and not records.
+  Measured on 2026-12-24 (`BenchmarkQuietSinks`): 202 bytes for a quiet file, and
+  206 KB for one with 256 different records of 300 bytes inside one minute.
 - One vocabulary file holds the Go, TypeScript and Emacs writers to the same shape,
   as `proto/vocab/log-timestamp.json` does for times.
