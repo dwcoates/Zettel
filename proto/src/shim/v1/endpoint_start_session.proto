@@ -71,6 +71,12 @@ message StartSessionRequest {
   // session holds its level already. A level the model lacks is the vendor's
   // to downgrade, and SessionUpdate.effort_changed states what took effect.
   optional conversation.v1.AgentEffortLevel effort = 8;
+  // When the daemon began reading `effort` from its record, picked or not, on
+  // the host's clock. A level this shim was asked for (SetSessionEffort) at or
+  // after that instant is newer than the one stated here, and the session opens
+  // at it instead; one asked for before is older, and `effort` stands. Zero
+  // beside `attach`.
+  int64 effort_read_at_ms = 9;
 }
 
 // What kind of session the shim drives. The set arm IS the kind.

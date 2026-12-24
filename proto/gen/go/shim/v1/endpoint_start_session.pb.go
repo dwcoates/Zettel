@@ -72,9 +72,15 @@ type StartSessionRequest struct {
 	// root's own level. NEVER UNSPECIFIED. Unset beside `attach`, whose running
 	// session holds its level already. A level the model lacks is the vendor's
 	// to downgrade, and SessionUpdate.effort_changed states what took effect.
-	Effort        *v1.AgentEffortLevel `protobuf:"varint,8,opt,name=effort,proto3,enum=conversation.v1.AgentEffortLevel,oneof" json:"effort,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Effort *v1.AgentEffortLevel `protobuf:"varint,8,opt,name=effort,proto3,enum=conversation.v1.AgentEffortLevel,oneof" json:"effort,omitempty"`
+	// When the daemon began reading `effort` from its record, picked or not, on
+	// the host's clock. A level this shim was asked for (SetSessionEffort) at or
+	// after that instant is newer than the one stated here, and the session opens
+	// at it instead; one asked for before is older, and `effort` stands. Zero
+	// beside `attach`.
+	EffortReadAtMs int64 `protobuf:"varint,9,opt,name=effort_read_at_ms,json=effortReadAtMs,proto3" json:"effort_read_at_ms,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *StartSessionRequest) Reset() {
@@ -160,6 +166,13 @@ func (x *StartSessionRequest) GetEffort() v1.AgentEffortLevel {
 		return *x.Effort
 	}
 	return v1.AgentEffortLevel(0)
+}
+
+func (x *StartSessionRequest) GetEffortReadAtMs() int64 {
+	if x != nil {
+		return x.EffortReadAtMs
+	}
+	return 0
 }
 
 type isStartSessionRequest_Source interface {
@@ -2548,14 +2561,15 @@ var File_shim_v1_endpoint_start_session_proto protoreflect.FileDescriptor
 
 const file_shim_v1_endpoint_start_session_proto_rawDesc = "" +
 	"\n" +
-	"$shim/v1/endpoint_start_session.proto\x12\ashim.v1\x1a$conversation/v1/agent_activity.proto\x1a\x19conversation/v1/api.proto\x1a conversation/v1/permission.proto\x1a\x1dconversation/v1/session.proto\x1a\x1aconversation/v1/turn.proto\x1a\x1eshim/v1/detached_session.proto\"\xfc\x02\n" +
+	"$shim/v1/endpoint_start_session.proto\x12\ashim.v1\x1a$conversation/v1/agent_activity.proto\x1a\x19conversation/v1/api.proto\x1a conversation/v1/permission.proto\x1a\x1dconversation/v1/session.proto\x1a\x1aconversation/v1/turn.proto\x1a\x1eshim/v1/detached_session.proto\"\xa7\x03\n" +
 	"\x13StartSessionRequest\x122\n" +
 	"\x05fresh\x18\x01 \x01(\v2\x1a.shim.v1.StartSessionFreshH\x00R\x05fresh\x125\n" +
 	"\x06resume\x18\x02 \x01(\v2\x1b.shim.v1.StartSessionResumeH\x00R\x06resume\x125\n" +
 	"\x06attach\x18\a \x01(\v2\x1b.shim.v1.StartSessionAttachH\x00R\x06attach\x12%\n" +
 	"\x0eworkspace_name\x18\x04 \x01(\tR\rworkspaceName\x121\n" +
 	"\aprofile\x18\x05 \x01(\v2\x17.shim.v1.SessionProfileR\aprofile\x12>\n" +
-	"\x06effort\x18\b \x01(\x0e2!.conversation.v1.AgentEffortLevelH\x01R\x06effort\x88\x01\x01B\b\n" +
+	"\x06effort\x18\b \x01(\x0e2!.conversation.v1.AgentEffortLevelH\x01R\x06effort\x88\x01\x01\x12)\n" +
+	"\x11effort_read_at_ms\x18\t \x01(\x03R\x0eeffortReadAtMsB\b\n" +
 	"\x06sourceB\t\n" +
 	"\a_effortJ\x04\b\x03\x10\x04R\x0ehold_keepalive\"\x81\x01\n" +
 	"\x0eSessionProfile\x124\n" +

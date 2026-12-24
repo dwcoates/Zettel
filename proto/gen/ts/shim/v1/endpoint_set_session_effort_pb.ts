@@ -123,8 +123,9 @@ export type SetSessionEffortFailure = Message<"shim.v1.SetSessionEffortFailure">
     case: "notSupported";
   } | {
     /**
-     * No session is open on this shim. The shim keeps the level: the session
-     * it starts next opens at it, whatever level that StartSession states.
+     * No session is open on this shim. The shim keeps the level, and the
+     * session it starts next opens at it unless that StartSession read its own
+     * later (StartSessionRequest.effort_read_at_ms).
      *
      * @generated from field: shim.v1.SetSessionEffortNoSession no_session = 3;
      */

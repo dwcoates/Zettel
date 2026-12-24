@@ -319,8 +319,9 @@ type SetSessionEffortFailure_NotSupported struct {
 }
 
 type SetSessionEffortFailure_NoSession struct {
-	// No session is open on this shim. The shim keeps the level: the session
-	// it starts next opens at it, whatever level that StartSession states.
+	// No session is open on this shim. The shim keeps the level, and the
+	// session it starts next opens at it unless that StartSession read its own
+	// later (StartSessionRequest.effort_read_at_ms).
 	NoSession *SetSessionEffortNoSession `protobuf:"bytes,3,opt,name=no_session,json=noSession,proto3,oneof"`
 }
 

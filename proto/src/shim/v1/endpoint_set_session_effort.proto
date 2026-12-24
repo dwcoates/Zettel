@@ -48,8 +48,9 @@ message SetSessionEffortFailure {
   oneof cause {
     // The session's model does not accept this level.
     SetSessionEffortNotSupported not_supported = 1;
-    // No session is open on this shim. The shim keeps the level: the session
-    // it starts next opens at it, whatever level that StartSession states.
+    // No session is open on this shim. The shim keeps the level, and the
+    // session it starts next opens at it unless that StartSession read its own
+    // later (StartSessionRequest.effort_read_at_ms).
     SetSessionEffortNoSession no_session = 3;
     // The vendor refused the switch; `detail` carries its wording.
     SetSessionEffortVendorRefused vendor_refused = 4;

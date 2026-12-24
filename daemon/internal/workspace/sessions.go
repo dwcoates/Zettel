@@ -3148,9 +3148,11 @@ func (f *Fleet) startSessionRequest(ctx context.Context, log dlog.Logger, ws ids
 		return nil, err
 	}
 	req.Profile = profile
-	if req.Effort, err = f.recordedEffort(ctx, log, ws); err != nil {
+	effort, readAt, err := f.recordedEffort(ctx, log, ws)
+	if err != nil {
 		return nil, err
 	}
+	req.Effort, req.EffortReadAtMs = effort, readAt.UnixMilli()
 	return req, nil
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 	"zettel/daemon/internal/standdown"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -154,6 +155,15 @@ func (f *Fleet) SetEffort(ctx context.Context, log dlog.Logger, ws ids.Workspace
 		})
 		return err
 	}
+	if refusalArm(err) == ArmEffortNotSupported {
+		// THE SESSION'S MODEL TAKES NO SUCH LEVEL, which is a fact and no
+		// failure: a standing check is switched to its level whatever model it
+		// runs (setLeadEffort).
+		log.Info(opSetEffort, "the session's model does not take the effort level", dlog.Context{
+			"effort": level.String(), "cause": err.Error(),
+		})
+		return fmt.Errorf("set effort on %q: %w", ws, err)
+	}
 	if refusalArm(err) == ArmShimEffortNotLanded {
 		// NOBODY REFUSED THE LEVEL: a later switch or a stand-down took its
 		// place before the turn ended. The recorded pick stands.
@@ -230,13 +240,14 @@ func (f *Fleet) SwitchEffort(log dlog.Logger, ws ids.WorkspaceID, level conversa
 		case errors.Is(err, bounce.ErrMovedAway):
 			// SetEffort recorded the move and kept the pick.
 		default:
-			// SetEffort recorded the refusal at ERROR, its one ownership point.
+			// SetEffort recorded what became of the switch, its one ownership point.
 		}
 	})
 }
 
 // recordedEffort is the effort the user picked for WS, which a start of its
-// session states (startSessionRequest); nil when they picked none.
+// session states (startSessionRequest), nil when they picked none, and when the
+// read of it began.
 //
 // IT IS READ FROM THE STORE, never from this daemon's topbar: a pick made on an
 // older daemon while this one was already up is in the store alone.
@@ -245,16 +256,17 @@ func (f *Fleet) SwitchEffort(log dlog.Logger, ws ids.WorkspaceID, level conversa
 // be put back by a SetSessionEffort after the start answered, and a daemon that
 // handed the workspace over between the two never sent it (2026-12-24 03:47:27Z,
 // perf-switching: high fell to medium).
-func (f *Fleet) recordedEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) (*conversationv1.AgentEffortLevel, error) {
+func (f *Fleet) recordedEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) (*conversationv1.AgentEffortLevel, time.Time, error) {
+	began := f.now()
 	recorded, _, err := f.deps.DB.WorkspaceSelections(ctx, ws)
 	if err != nil {
 		log.Error(opSetEffort, "the picked effort could not be read; the session was not started", dlog.Context{"cause": err.Error()})
-		return nil, fmt.Errorf("read the picked effort of %q: %w", ws, err)
+		return nil, time.Time{}, fmt.Errorf("read the picked effort of %q: %w", ws, err)
 	}
 	if recorded.Effort == conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
-		return nil, nil
+		return nil, began, nil
 	}
-	return recorded.Effort.Enum(), nil
+	return recorded.Effort.Enum(), began, nil
 }
 
 // shimclientEffort is the slice of the shim client an effort change uses.

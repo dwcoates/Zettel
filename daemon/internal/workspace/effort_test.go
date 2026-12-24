@@ -222,25 +222,38 @@ func TestFleetSetEffortLeavesANewerPickAlone(t *testing.T) {
 	}
 }
 
-func TestFleetSetEffortThatNeverLandedIsRecordedAtInfo(t *testing.T) {
-	// Arrange.
-	f := newFleetFixture(t)
-	ws := f.workspace("w1")
-	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
-		t.Fatalf("Start: %v", err)
+func TestFleetSetEffortThatIsNoFailureIsRecordedAtInfo(t *testing.T) {
+	tests := []struct {
+		name    string
+		failure *shimv1.SetSessionEffortFailure
+		want    string
+	}{
+		{name: "it never landed", want: ArmShimEffortNotLanded,
+			failure: &shimv1.SetSessionEffortFailure{Cause: &shimv1.SetSessionEffortFailure_NotLanded{NotLanded: &shimv1.SetSessionEffortNotLanded{}}}},
+		{name: "the model takes no such level", want: ArmEffortNotSupported,
+			failure: &shimv1.SetSessionEffortFailure{Cause: &shimv1.SetSessionEffortFailure_NotSupported{NotSupported: &shimv1.SetSessionEffortNotSupported{}}}},
 	}
-	f.client.effortResponse = effortFailure(&shimv1.SetSessionEffortFailure{Detail: "a later one replaced it",
-		Cause: &shimv1.SetSessionEffortFailure_NotLanded{NotLanded: &shimv1.SetSessionEffortNotLanded{}}})
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFleetFixture(t)
+			ws := f.workspace("w1")
+			if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
+				t.Fatalf("Start: %v", err)
+			}
+			f.client.effortResponse = effortFailure(tt.failure)
 
-	// Act.
-	err := f.fleet.SetEffort(context.Background(), f.log.logger, ws.ID, effortHigh)
+			// Act.
+			err := f.fleet.SetEffort(context.Background(), f.log.logger, ws.ID, effortHigh)
 
-	// Assert.
-	if refusalArm(err) != ArmShimEffortNotLanded || len(recordsAt(f.log, opSetEffort, "error")) != 0 {
-		t.Fatalf("SetEffort = %v, error records %v; want not_landed and none", err, recordsAt(f.log, opSetEffort, "error"))
-	}
-	if records := recordsAt(f.log, opSetEffort, "info"); len(records) != 1 || records[0]["effort"] != effortHigh.String() {
-		t.Fatalf("info records = %v, want one naming the level", records)
+			// Assert.
+			if refusalArm(err) != tt.want || len(recordsAt(f.log, opSetEffort, "error")) != 0 {
+				t.Fatalf("SetEffort = %v, error records %v; want %s and none", err, recordsAt(f.log, opSetEffort, "error"), tt.want)
+			}
+			if records := recordsAt(f.log, opSetEffort, "info"); len(records) != 1 || records[0]["effort"] != effortHigh.String() {
+				t.Fatalf("info records = %v, want one naming the level", records)
+			}
+		})
 	}
 }
 
@@ -285,7 +298,7 @@ func TestFleetSetEffortLeavesThePickAloneAndLogsWhenTheShimRefuses(t *testing.T)
 		t.Fatalf("Start: %v", err)
 	}
 	f.client.effortResponse = effortFailure(&shimv1.SetSessionEffortFailure{
-		Cause: &shimv1.SetSessionEffortFailure_NotSupported{NotSupported: &shimv1.SetSessionEffortNotSupported{}},
+		Cause: &shimv1.SetSessionEffortFailure_VendorRefused{VendorRefused: &shimv1.SetSessionEffortVendorRefused{}},
 	})
 
 	// Act.
@@ -293,8 +306,8 @@ func TestFleetSetEffortLeavesThePickAloneAndLogsWhenTheShimRefuses(t *testing.T)
 
 	// Assert.
 	var refusal *ShimRefusal
-	if !errors.As(err, &refusal) || refusal.Arm != ArmEffortNotSupported {
-		t.Fatalf("err = %v, want the not_supported refusal", err)
+	if !errors.As(err, &refusal) || refusal.Arm != "vendor_refused" {
+		t.Fatalf("err = %v, want the vendor_refused refusal", err)
 	}
 	if f.picked != conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
 		t.Errorf("picked = %v, want no pick recorded for a refusal", f.picked)
