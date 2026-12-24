@@ -63,6 +63,10 @@ Designed autonomously (the owner pre-approved the proto changes).
 - WHY: a chain can end after its failed turn's terminal promised a retry: the
   retry prompt is refused or cannot be delivered, or the shim stands down.
   Without a statement the failure would stay hidden while nothing retries it.
+- A rollback that drops the failed turn ends its chain the same way. The turn
+  is gone from the conversation, so a consumer stops awaiting the retry and
+  draws no failure. No field changed for it: the turn is named by
+  `SessionRollbackSettled.dropped_turns` too.
 - A prompt the user submits during the wait ends the chain without
   abandonment: the user took the session over, and their prompt either
   continues the work or fails on its own terms.
