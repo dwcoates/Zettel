@@ -261,6 +261,8 @@ hand any more:
   - under an exclusive per-entry lock, `mkdir <store>/.<entry>.lock` (flock is
     not on macOS); a second repairer waits, re-checks, and skips the entry the
     first one fixed; a dead holder's lock is broken, loudly;
+  - the replaced tree is kept for a day for whatever still runs on it, then
+    removed by the entry's next repair or by `gc`;
   - into a fresh tree `<entry>/.trees/<id>/`, swapped in by renaming
     `<entry>/node_modules` (a symlink to the tree) atomically, so a concurrent
     reader of the link never sees a half tree;

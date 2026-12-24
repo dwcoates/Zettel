@@ -36,6 +36,11 @@
 #     The one non-atomic moment is retiring a LEGACY entry whose node_modules
 #     is still a real directory, and that only ever happens to a tree already
 #     judged broken.
+#   - A REPLACED TREE IS KEPT FOR A DAY (NODE_STORE_RETIRED_MINS). A process that
+#     started on it goes on importing from its real path, and a tree judged
+#     broken may still be usable (only its record was wrong on 2026-12-23, with
+#     21 worktrees linked to it). The entry's next repair and the store's gc
+#     remove it after that; the tree the entry's link names is never removed.
 #   - NOTHING RUNS `npm ci` THROUGH A SYMLINK. The install's cwd is the fresh
 #     tree, whose node_modules does not exist yet.
 #   - The trees live INSIDE the entry, so the store's gc removes them with it.
@@ -64,6 +69,11 @@ NODE_STORE_PACKAGES=(agent-shim/claude/shim webapp tree-sitter-tldr)
 # as tree-sitter-cli's postinstall did for 30+ minutes on 2026-11-09 (a bare
 # https.get with no timeout) and held the merge queue with it.
 NODE_STORE_INSTALL_SECS="${ZETTEL_NODE_INSTALL_SECS:-50}"
+
+# NODE_STORE_RETIRED_MINS — how long a tree a repair replaced is kept, in
+# minutes: a day, far past the longest test run or build that may have started
+# on it.
+NODE_STORE_RETIRED_MINS=1440
 
 # node_store_root — the store's root directory.
 node_store_root() {
@@ -186,6 +196,17 @@ node_store_link() {
     fi
     ln -sfn "$entry/node_modules" "$dir/node_modules"
     node_store_say "$dir/node_modules -> $entry/node_modules"
+}
+
+# node_store_point_link LINK TARGET — make LINK a symlink to TARGET, replacing a
+# LINK that is one atomically: a reader sees the old target or the new one.
+node_store_point_link() {
+    local swap
+    swap="$(dirname "$1")/.node_modules.swap.$$"
+    if ! ln -sfn "$2" "$swap" || ! node_store_rename_over "$swap" "$1"; then
+        rm -f "$swap"
+        return 1
+    fi
 }
 
 # node_tree_record_mismatch DIR — succeed, printing nothing, when DIR's
@@ -363,9 +384,10 @@ node_store_unlock() {
 # tree under ENTRY and swap ENTRY/node_modules onto it. The caller holds the
 # lock. Every step is checked explicitly, because a caller testing this in an
 # `if` has `set -e` suspended: a failure before the swap removes the fresh tree
-# and leaves the live node_modules untouched.
+# and leaves the live node_modules untouched. The tree it replaces is RETIRED,
+# not removed (node_store_retired_trees).
 node_store_install_tree() {
-    local entry="$1" source="$2" id tree swap old=""
+    local entry="$1" source="$2" id tree live="" old=""
     id="$(date +%Y%m%d%H%M%S)-$$"
     tree="$entry/.trees/$id"
     mkdir -p "$tree" || return 1
@@ -383,29 +405,60 @@ node_store_install_tree() {
     fi
 
     if [ -L "$entry/node_modules" ]; then
-        old="$(dirname "$entry/$(readlink "$entry/node_modules")")"
+        live="$(dirname "$entry/$(readlink "$entry/node_modules")")"
     elif [ -e "$entry/node_modules" ]; then
-        # A LEGACY real directory cannot be replaced by rename; it is moved
-        # aside first. It is already judged broken, so nobody loses a tree.
+        live="$entry/node_modules"
         old="$entry/.trees/retired-$id"
-        if ! mv "$entry/node_modules" "$old"; then
-            node_store_say "could not move the broken $entry/node_modules aside"
-            rm -rf "$tree"
-            return 1
-        fi
     fi
-    swap="$entry/.node_modules.swap.$$"
-    if ! ln -s ".trees/$id/node_modules" "$swap" ||
-            ! node_store_rename_over "$swap" "$entry/node_modules"; then
-        node_store_say "could not swap $entry/node_modules onto the fresh tree"
-        rm -f "$swap"
+    # TOUCHED BEFORE THE SWAP, while the link still protects it, so no sweep ever
+    # meets it unlinked and old.
+    if [ -d "$live" ] && ! touch "$live"; then
+        node_store_say "could not mark $live as retired now"
         rm -rf "$tree"
         return 1
     fi
-    if [ -n "$old" ] && [ "$old" != "$tree" ] && ! rm -rf "$old"; then
-        node_store_say "the retired tree $old could not be removed; it is unused and gc takes it with the entry"
+    # A LEGACY real directory cannot be replaced by rename; it is moved aside
+    # first.
+    if [ -n "$old" ] && ! mv "$live" "$old"; then
+        node_store_say "could not move the broken $entry/node_modules aside"
+        rm -rf "$tree"
+        return 1
     fi
-    return 0
+    if ! node_store_point_link "$entry/node_modules" ".trees/$id/node_modules"; then
+        node_store_say "could not swap $entry/node_modules onto the fresh tree"
+        rm -rf "$tree"
+        return 1
+    fi
+    node_store_remove_retired "$entry"
+}
+
+# node_store_retired_trees ENTRY — print each tree of ENTRY that its link does
+# not name and that was retired (or left behind by a killed install) more than
+# NODE_STORE_RETIRED_MINS ago: the ones that may be removed.
+#
+# THE LINK IS READ BEFORE THE AGES. A repair touches the tree it replaces and
+# then moves the link, so a tree this link no longer names is already young.
+node_store_retired_trees() {
+    local entry="$1" live=""
+    [ -d "$entry/.trees" ] || return 0
+    if [ -L "$entry/node_modules" ]; then
+        live="$(basename "$(dirname "$(readlink "$entry/node_modules")")")"
+    fi
+    find "$entry/.trees" -mindepth 1 -maxdepth 1 ! -name "$live" -mmin +"$NODE_STORE_RETIRED_MINS"
+}
+
+# node_store_remove_retired ENTRY — remove ENTRY's trees that may be. One that
+# cannot be removed is said and left: it is unused, and a later repair or sweep
+# meets it again.
+node_store_remove_retired() {
+    local tree
+    while IFS= read -r tree; do
+        if rm -rf "$tree"; then
+            node_store_say "removed $tree, retired more than a day ago"
+        else
+            node_store_say "the retired tree $tree could not be removed"
+        fi
+    done < <(node_store_retired_trees "$1")
 }
 
 # node_store_copy_manifests FROM TO — copy FROM's package.json and, when it has

@@ -172,8 +172,9 @@
 #
 # THE STORE HEALS ITSELF. An entry is judged by whether it satisfies its own
 # lockfile, never by whether it exists: an entry that exists but is broken
-# (emptied through a link, left partial) is repaired in place under a per-entry
-# lock and swapped in atomically. lib-node-store.sh holds that one repair path,
+# (emptied through a link, left partial, its record not its lockfile's) is
+# repaired in place under a per-entry lock and swapped in atomically, the tree
+# it replaces kept for a day. lib-node-store.sh holds that one repair path,
 # shared with ensure-deps.sh, as is the one link path (node_store_link) and the
 # list of packages it links (NODE_STORE_PACKAGES).
 #
@@ -193,6 +194,9 @@
 #   3. It is older than the grace window ($ZETTEL_NODE_STORE_GRACE_MINS,
 #      default 60). This covers an entry being populated RIGHT NOW by a
 #      concurrent build whose worktree we failed to enumerate for any reason.
+#
+# Of an entry that is kept, the sweep removes the trees a repair retired more
+# than a day ago, never the one its link names (node_store_retired_trees).
 #
 # The sweep takes an exclusive lock (an atomic mkdir, since flock is not
 # portable to macOS) and SKIPS rather than waits when another sweep holds it:
@@ -733,8 +737,24 @@ protected_keys() {
     done < <(worktree_roots)
 }
 
-# gc_store — sweep unreferenced entries. Never fails the build: a store that
-# cannot be swept is a housekeeping problem, not a build problem.
+# gc_collect NAME PATH — remove PATH, or under --dry-run say it would be, adding
+# it to the caller's freed_kb and removed (gc_store's).
+gc_collect() {
+    local name="$1" path="$2" size
+    size="$(entry_size_kb "$path")"
+    if [ "$DRY_RUN" -eq 1 ]; then
+        echo "[build-frontend] gc: WOULD collect $name ($(human_kb "$size"))"
+    else
+        echo "[build-frontend] gc: collecting $name ($(human_kb "$size"))"
+        rm -rf "$path"
+    fi
+    freed_kb=$((freed_kb + size))
+    removed=$((removed + 1))
+}
+
+# gc_store — sweep unreferenced entries, and the old retired trees of the rest.
+# Never fails the build: a store that cannot be swept is a housekeeping problem,
+# not a build problem.
 gc_store() {
     [ -d "$NODE_STORE" ] || { echo "[build-frontend] gc: no store at $NODE_STORE"; return 0; }
 
@@ -762,7 +782,7 @@ gc_store() {
     local kept_count; kept_count="$(grep -c . "$keep_file" || true)"
     echo "[build-frontend] gc: $kept_count referenced entr$([ "$kept_count" = 1 ] && echo y || echo ies) protected (grace ${GRACE_MINS}m, dry-run=$DRY_RUN)"
 
-    local entry base freed_kb=0 removed=0 size
+    local entry base tree freed_kb=0 removed=0
     for entry in "$NODE_STORE"/*; do
         [ -d "$entry" ] || continue
         base="$(basename "$entry")"
@@ -770,6 +790,9 @@ gc_store() {
 
         if grep -qxF "$base" "$keep_file"; then
             [ "$VERBOSE" -eq 1 ] && echo "[build-frontend] gc: keep $base (referenced)"
+            while IFS= read -r tree; do
+                gc_collect "$base's retired tree $(basename "$tree")" "$tree"
+            done < <(node_store_retired_trees "$entry")
             continue
         fi
         # Young entries are presumed in-flight: a concurrent build may be
@@ -779,24 +802,16 @@ gc_store() {
             continue
         fi
 
-        size="$(entry_size_kb "$entry")"
-        if [ "$DRY_RUN" -eq 1 ]; then
-            echo "[build-frontend] gc: WOULD collect $base ($(human_kb "$size"))"
-        else
-            echo "[build-frontend] gc: collecting $base ($(human_kb "$size"))"
-            rm -rf "$entry"
-        fi
-        freed_kb=$((freed_kb + size))
-        removed=$((removed + 1))
+        gc_collect "$base" "$entry"
     done
 
     rm -f "$keep_file"
     if [ "$removed" -eq 0 ]; then
         echo "[build-frontend] gc: nothing to collect"
     elif [ "$DRY_RUN" -eq 1 ]; then
-        echo "[build-frontend] gc: would free $(human_kb "$freed_kb") across $removed entr$([ "$removed" = 1 ] && echo y || echo ies)"
+        echo "[build-frontend] gc: would free $(human_kb "$freed_kb") in $removed removal$([ "$removed" = 1 ] || echo s)"
     else
-        echo "[build-frontend] gc: freed $(human_kb "$freed_kb") across $removed entr$([ "$removed" = 1 ] && echo y || echo ies)"
+        echo "[build-frontend] gc: freed $(human_kb "$freed_kb") in $removed removal$([ "$removed" = 1 ] || echo s)"
     fi
     return 0
 }

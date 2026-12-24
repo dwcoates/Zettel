@@ -786,6 +786,51 @@ t_gc_respects_grace_window() {
     rm -rf "$root"
 }
 
+# seed_repaired_entry STORE NAME — an entry a repair has swapped: its link names
+# the tree `live`, and it keeps a tree retired long ago and one retired now.
+seed_repaired_entry() {
+    local entry="$1/$2" tree
+    for tree in live old young; do mkdir -p "$entry/.trees/$tree/node_modules"; done
+    ln -s .trees/live/node_modules "$entry/node_modules"
+    touch -t 202001010000 "$entry/.trees/live" "$entry/.trees/old"
+}
+
+t_gc_removes_only_old_retired_trees() {
+    local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    local store="$root/store" key trees
+    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    key="webapp-$(store_key_of "$root/webapp/package.json")"
+    seed_repaired_entry "$store" "$key"
+
+    WORKTREE_ROOTS="$root" run_script "$root" gc >"$root/gc.log" 2>&1
+
+    trees="$(cd "$store/$key/.trees" && echo *)"
+    if [ "$trees" = "live young" ] && [ -d "$store/$key/node_modules" ] &&
+           grep -q "collecting $key's retired tree old" "$root/gc.log"; then
+        pass "gc: a kept entry loses its trees retired over a day ago, never a younger or its live one"
+    else
+        fail "gc: a kept entry loses its trees retired over a day ago" "trees: $trees $(cat "$root/gc.log")"
+    fi
+    rm -rf "$root"
+}
+
+t_gc_dry_run_keeps_retired_trees() {
+    local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    local store="$root/store" key
+    make_tree "$root"; make_stubs "$root/stubs"; make_fresh_artifacts "$root"
+    key="webapp-$(store_key_of "$root/webapp/package.json")"
+    seed_repaired_entry "$store" "$key"
+
+    WORKTREE_ROOTS="$root" run_script "$root" gc --dry-run >"$root/gc.log" 2>&1
+
+    if [ -d "$store/$key/.trees/old" ] && grep -q "WOULD collect $key's retired tree old" "$root/gc.log"; then
+        pass "gc: --dry-run names an old retired tree and keeps it"
+    else
+        fail "gc: --dry-run names an old retired tree and keeps it" "$(cat "$root/gc.log")"
+    fi
+    rm -rf "$root"
+}
+
 # --- Test 15: minting a new entry triggers a sweep ---------------------------
 t_gc_runs_after_minting_an_entry() {
     local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
@@ -2486,7 +2531,7 @@ t_heal_partial_entry_repaired() {
     echo half > "$entry/node_modules/half-installed"
     run_script "$root" deps >/dev/null 2>"$root/err"
     if [ -f "$entry/node_modules/.ok" ] && [ ! -e "$entry/node_modules/half-installed" ] &&
-           [ -z "$(find "$entry/.trees" -maxdepth 1 -name 'retired-*')" ]; then
+           [ -f "$(echo "$entry"/.trees/retired-*)/half-installed" ]; then
         pass "heal: a PARTIAL store entry is replaced by a whole fresh tree, the broken one retired"
     else
         fail "heal: a PARTIAL store entry is repaired" "err: $(cat "$root/err") trees: $(ls -a "$entry/.trees" 2>&1)"
@@ -2505,17 +2550,35 @@ t_heal_never_installs_through_a_link() {
     rm -rf "$root"
 }
 
-t_heal_repairs_a_tree_it_swapped_in_before() {
-    local root entry; root="$(heal_fixture)"; entry="$(heal_entry "$root")"
+t_heal_keeps_a_replaced_tree_for_a_day() {
+    local root entry old; root="$(heal_fixture)"; entry="$(heal_entry "$root")"
     run_script "$root" deps >/dev/null 2>"$root/err"
-    # The swapped-in tree breaks too; the second repair replaces the LINK.
-    rm "$entry/node_modules/.ok"
+    old="$(cd -P "$entry/node_modules/.." && pwd)"
+    # The swapped-in tree breaks too; the second repair replaces the LINK. The
+    # tree is long installed, so only its retirement can make it young.
+    rm "$entry/node_modules/.ok"; echo lazy > "$old/node_modules/imported-lazily"
+    touch -t 202001010000 "$old"
     run_script "$root" deps >/dev/null 2>"$root/err"
     if [ -L "$entry/node_modules" ] && [ -f "$entry/node_modules/.ok" ] &&
-           [ "$(find "$entry/.trees" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = 1 ]; then
-        pass "heal: a broken tree an earlier repair swapped in is replaced, and the old one removed"
+           [ "$(cd -P "$entry/node_modules/.." && pwd)" != "$old" ] &&
+           [ -f "$old/node_modules/imported-lazily" ]; then
+        pass "heal: a tree a repair replaces is kept for what still runs on it"
     else
-        fail "heal: a previously swapped tree is repaired" "err: $(cat "$root/err") trees: $(ls -a "$entry/.trees" 2>&1)"
+        fail "heal: a tree a repair replaces is kept for what still runs on it" "err: $(cat "$root/err") trees: $(ls -a "$entry/.trees" 2>&1)"
+    fi
+    rm -rf "$root"
+}
+
+t_heal_removes_a_tree_retired_over_a_day_ago() {
+    local root entry; root="$(heal_fixture)"; entry="$(heal_entry "$root")"
+    mkdir -p "$entry/.trees/old/node_modules" "$entry/.trees/young/node_modules"
+    touch -t 202001010000 "$entry/.trees/old"
+    run_script "$root" deps >/dev/null 2>"$root/err"
+    if [ -f "$entry/node_modules/.ok" ] && [ ! -e "$entry/.trees/old" ] && [ -d "$entry/.trees/young" ] &&
+           grep -q "removed $entry/.trees/old" "$root/err"; then
+        pass "heal: the next repair of an entry removes its trees retired over a day ago"
+    else
+        fail "heal: the next repair of an entry removes its trees retired over a day ago" "err: $(cat "$root/err") trees: $(ls -a "$entry/.trees" 2>&1)"
     fi
     rm -rf "$root"
 }
@@ -2789,6 +2852,8 @@ build_group_store_gc() {
     t_gc_releases_lock
     t_gc_dry_run_deletes_nothing
     t_gc_respects_grace_window
+    t_gc_removes_only_old_retired_trees
+    t_gc_dry_run_keeps_retired_trees
     t_gc_runs_after_minting_an_entry
     t_gc_not_run_when_nothing_minted
 }
@@ -2844,7 +2909,8 @@ build_group_healing() {
     t_heal_empty_entry_repaired
     t_heal_partial_entry_repaired
     t_heal_never_installs_through_a_link
-    t_heal_repairs_a_tree_it_swapped_in_before
+    t_heal_keeps_a_replaced_tree_for_a_day
+    t_heal_removes_a_tree_retired_over_a_day_ago
     t_heal_repairs_a_record_of_another_lockfile
     t_heal_leaves_a_record_of_its_lockfile_alone
     t_heal_a_fresh_install_is_complete_on_the_next_check
