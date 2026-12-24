@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -18,6 +20,7 @@ import (
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/rostermirror"
@@ -3861,4 +3864,146 @@ func TestACallAfterADeferredTransferIsAnsweredByWhoServes(t *testing.T) {
 // released.
 func refusedByTest(t *testing.T, h *harness, _ *failingServingDB, ws ids.WorkspaceID) {
 	refusedBySuccessor(t, h, ws)
+}
+
+// A shortage at the manifest's read costs the joining daemon a backoff, never
+// its wait for the manifest.
+func TestAwaitManifestOutlivesAShortageAtTheManifestsRead(t *testing.T) {
+	// Arrange: the read is refused once, then answers no manifest.
+	h := newHarness(t)
+	reads := make(chan struct{}, 8)
+	refused := false
+	h.c.readManifest = func(path string) (Manifest, bool, error) {
+		defer func() { reads <- struct{}{} }()
+		if !refused {
+			refused = true
+			return Manifest{}, false, &os.PathError{Op: "open", Path: path, Err: syscall.ENFILE}
+		}
+		return ReadManifest(path)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() { defer close(done); h.c.awaitManifest(ctx) }()
+
+	// Act
+	<-reads
+	h.clock.awaitArmed(t, hostshortage.Backoff(1))
+	h.clock.Fire(hostshortage.Backoff(1))
+	<-reads
+
+	// Assert: the wait still stands after the second read, and ends with its context.
+	select {
+	case <-done:
+		t.Fatal("the wait for the manifest ended on a shortage")
+	default:
+	}
+	cancel()
+	<-done
+}
+
+// refusedOnce answers a call that a shortage refuses the first time.
+func refusedOnce(then func(context.Context) error) func(context.Context) error {
+	var refused atomic.Bool
+	return func(ctx context.Context) error {
+		if refused.CompareAndSwap(false, true) {
+			return syscall.ENFILE
+		}
+		return then(ctx)
+	}
+}
+
+// A shortage on the way to the takeover costs it a backoff: ended there, the
+// joining daemon served with no daemon.addr naming it.
+func TestTheTakeoverOutlivesAShortage(t *testing.T) {
+	tests := []struct {
+		name   string
+		refuse func(*Deps)
+	}{
+		{name: "at the boot claim's wait", refuse: func(d *Deps) { d.AwaitBootClaim = refusedOnce(d.AwaitBootClaim) }},
+		{name: "at the write of daemon.addr", refuse: func(d *Deps) { d.WriteDaemonAddr = refusedOnce(d.WriteDaemonAddr) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the incumbent has exited.
+			h := newHarness(t, tt.refuse)
+			close(h.claimFree)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := make(chan struct{})
+
+			// Act
+			go func() { defer close(done); h.c.awaitIncumbentExit(ctx) }()
+			h.clock.awaitArmed(t, hostshortage.Backoff(1))
+			h.clock.Fire(hostshortage.Backoff(1))
+			<-done
+
+			// Assert
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if h.addrWrites != 1 {
+				t.Fatalf("daemon.addr writes = %d, want the one after the shortage", h.addrWrites)
+			}
+		})
+	}
+}
+
+// A shutdown during the shortage's wait is no failed write: the retry already
+// recorded the refusal, and an adoption's own context never ends.
+func TestAShutdownDuringTheAddressWritesShortageIsNoSecondError(t *testing.T) {
+	// Arrange
+	h := newHarness(t, func(d *Deps) { d.WriteDaemonAddr = refusedOnce(d.WriteDaemonAddr) })
+	done := make(chan struct{})
+
+	// Act
+	go func() { defer close(done); h.c.advertise(context.Background(), nil) }()
+	h.clock.awaitArmed(t, hostshortage.Backoff(1))
+	h.endLifetime()
+	<-done
+
+	// Assert
+	errs := 0
+	for _, r := range h.log.Records() {
+		if r.Level == dlog.LevelError {
+			errs++
+		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if errs != 1 || h.addrWrites != 0 {
+		t.Fatalf("%d ERRORs and %d writes, want the refusal's one record and no write", errs, h.addrWrites)
+	}
+}
+
+func TestJoinOutlivesAShortageAtTheManifestsFirstRead(t *testing.T) {
+	// Arrange: a manifest naming a headless workspace, its first read refused.
+	adopted := make(chan ids.WorkspaceID, 4)
+	h := harnessSignallingAdoptions(t, adopted)
+	ws, _ := h.workspace(t)
+	writeHeadlessManifest(t, h, ws)
+	var refused atomic.Bool
+	h.c.readManifest = func(path string) (Manifest, bool, error) {
+		if refused.CompareAndSwap(false, true) {
+			return Manifest{}, false, &os.PathError{Op: "open", Path: path, Err: syscall.ENFILE}
+		}
+		return ReadManifest(path)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+
+	// Act
+	err := h.c.Join(ctx)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Join = %v, want it to outlive the shortage", err)
+	}
+	select {
+	case got := <-adopted:
+		if got != ws {
+			t.Fatalf("adopted %q, want the headless workspace %q", got, ws)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the headless workspace was never adopted")
+	}
 }

@@ -21,6 +21,7 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/integration/grantedclock"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/kernelevent"
 
 	"google.golang.org/protobuf/proto"
@@ -348,7 +349,7 @@ func (s *ShimControl) connectOrDeparted(pid int) {
 		}
 	}()
 	for {
-		changes, stop := kernelevent.Follow(wait, followFiles(s.Socket)()...)
+		changes, stop := kernelevent.Follow(wait, dlog.NewTestLogger(), followFiles(s.Socket)()...)
 		if s.dialOpened() {
 			stop()
 			return

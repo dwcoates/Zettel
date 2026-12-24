@@ -6,7 +6,13 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"time"
+
+	"zettel/daemon/internal/clock/clocktest"
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/hostshortage"
 )
 
 func TestFollowReportsAChange(t *testing.T) {
@@ -37,7 +43,7 @@ func TestFollowReportsAChange(t *testing.T) {
 			dir := t.TempDir()
 			ctx, cancel := context.WithTimeout(context.Background(), waitBound)
 			defer cancel()
-			changes, stop := Follow(ctx, tc.follow(t, dir)...)
+			changes, stop := Follow(ctx, dlog.NewTestLogger(), tc.follow(t, dir)...)
 			defer stop()
 
 			// Act
@@ -59,7 +65,7 @@ func TestFollowWatchesAFileMadeAfterItBegan(t *testing.T) {
 	file := filepath.Join(dir, "f")
 	ctx, cancel := context.WithTimeout(context.Background(), waitBound)
 	defer cancel()
-	changes, stop := Follow(ctx, dir, file)
+	changes, stop := Follow(ctx, dlog.NewTestLogger(), dir, file)
 	defer stop()
 	writeFile(t, file, "x")
 	if err := <-changes; err != nil {
@@ -81,7 +87,7 @@ func TestFollowRefusesWhenNothingItFollowsExists(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing")
 
 	// Act
-	changes, stop := Follow(context.Background(), missing)
+	changes, stop := Follow(context.Background(), dlog.NewTestLogger(), missing)
 	defer stop()
 	err := <-changes
 
@@ -100,7 +106,7 @@ func TestFollowReportsTheLossOfEverythingItFollows(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), waitBound)
 	defer cancel()
-	changes, stop := Follow(ctx, dir)
+	changes, stop := Follow(ctx, dlog.NewTestLogger(), dir)
 	defer stop()
 
 	// Act: the removal is a change, after which nothing is left to follow.
@@ -120,7 +126,7 @@ func TestFollowReportsTheLossOfEverythingItFollows(t *testing.T) {
 
 func TestFollowStopEndsTheWatch(t *testing.T) {
 	// Arrange
-	changes, stop := Follow(context.Background(), t.TempDir())
+	changes, stop := Follow(context.Background(), dlog.NewTestLogger(), t.TempDir())
 
 	// Act
 	stop()
@@ -140,7 +146,7 @@ func TestMergeReportsAChangeFromEitherSource(t *testing.T) {
 			dirs := []string{t.TempDir(), t.TempDir()}
 			ctx, cancel := context.WithTimeout(context.Background(), waitBound)
 			defer cancel()
-			changes, stop := Merge(ctx, FollowPaths(dirs[0]), FollowPaths(dirs[1]))
+			changes, stop := Merge(ctx, FollowPaths(dlog.NewTestLogger(), dirs[0]), FollowPaths(dlog.NewTestLogger(), dirs[1]))
 			defer stop()
 
 			// Act
@@ -161,7 +167,7 @@ func TestMergeReportsASourcesError(t *testing.T) {
 	defer cancel()
 
 	// Act
-	changes, stop := Merge(ctx, FollowPaths(t.TempDir()), FollowPaths(filepath.Join(t.TempDir(), "missing")))
+	changes, stop := Merge(ctx, FollowPaths(dlog.NewTestLogger(), t.TempDir()), FollowPaths(dlog.NewTestLogger(), filepath.Join(t.TempDir(), "missing")))
 	defer stop()
 	err := <-changes
 
@@ -188,7 +194,7 @@ func TestFollowSkipsASocketAndFollowsItsDirectory(t *testing.T) {
 	defer cancel()
 
 	// Act: follow the socket and its directory, then change the directory.
-	changes, stop := Follow(ctx, sock, dir)
+	changes, stop := Follow(ctx, dlog.NewTestLogger(), sock, dir)
 	defer stop()
 	writeFile(t, filepath.Join(dir, "f"), "x")
 	err = <-changes
@@ -221,4 +227,132 @@ func TestSkippedPassesOverOnlyWhatADirectoryReports(t *testing.T) {
 			}
 		})
 	}
+}
+
+// scriptedWatch refuses the takes REFUSED names, counted from one, with its
+// error, and takes every other for real.
+func scriptedWatch(refused map[int]error) func([]string) (*Watch, error) {
+	take := 0
+	return func(paths []string) (*Watch, error) {
+		take++
+		if err := refused[take]; err != nil {
+			return nil, err
+		}
+		return watchExisting(paths)
+	}
+}
+
+func shortageRecords(log *dlog.TestLogger) []dlog.Record {
+	return dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opFollow})
+}
+
+func TestFollowOutlivesAShortageOfOpenFiles(t *testing.T) {
+	cases := []struct {
+		name    string
+		refused map[int]error
+		// change is whether a change must bring the follow to the refused take.
+		change bool
+	}{
+		{name: "at the first watch", refused: map[int]error{1: syscall.ENFILE, 2: syscall.EMFILE}},
+		{name: "at a re-watch", refused: map[int]error{2: syscall.ENFILE, 3: syscall.EMFILE}, change: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			dir := t.TempDir()
+			clk, log := clocktest.New(time.Unix(0, 0)), dlog.NewTestLogger()
+			ctx, cancel := context.WithTimeout(context.Background(), waitBound)
+			defer cancel()
+			changes, stop := follow(ctx, clk, log, scriptedWatch(tc.refused), []string{dir})
+			defer stop()
+
+			// Act: two refusals in a row, then a watch that stands.
+			if tc.change {
+				writeFile(t, filepath.Join(dir, "f"), "x")
+			}
+			first := <-clk.Asked
+			clk.Fire <- time.Time{}
+			second := <-clk.Asked
+			clk.Fire <- time.Time{}
+			recovered := <-changes
+			writeFile(t, filepath.Join(dir, "g"), "x")
+			later := <-changes
+
+			// Assert
+			if first != hostshortage.Backoff(1) || second != hostshortage.Backoff(2) {
+				t.Fatalf("waited %v then %v, want the shortage's backoff", first, second)
+			}
+			if recovered != nil || later != nil {
+				t.Fatalf("reported %v then %v, want the recovery and then the later change", recovered, later)
+			}
+			if got := shortageRecords(log); len(got) != 2 {
+				t.Fatalf("ERROR records = %+v, want one per refusal", got)
+			}
+		})
+	}
+}
+
+func TestFollowEndsOnAFailureThatIsNoShortage(t *testing.T) {
+	cases := []struct {
+		name    string
+		refused map[int]error
+		change  bool
+	}{
+		{name: "at the first watch", refused: map[int]error{1: syscall.EACCES}},
+		{name: "at a re-watch", refused: map[int]error{2: syscall.EACCES}, change: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			dir := t.TempDir()
+			log := dlog.NewTestLogger()
+			ctx, cancel := context.WithTimeout(context.Background(), waitBound)
+			defer cancel()
+			changes, stop := follow(ctx, clocktest.New(time.Unix(0, 0)), log, scriptedWatch(tc.refused), []string{dir})
+			defer stop()
+
+			// Act
+			if tc.change {
+				writeFile(t, filepath.Join(dir, "f"), "x")
+			}
+			err := <-changes
+
+			// Assert
+			if !errors.Is(err, syscall.EACCES) {
+				t.Fatalf("Follow reported %v, want the refusal", err)
+			}
+			if got := shortageRecords(log); len(got) != 0 {
+				t.Fatalf("ERROR records = %+v, want none: the reader records the end", got)
+			}
+		})
+	}
+}
+
+func TestFollowStopsDuringAShortagesWait(t *testing.T) {
+	// Arrange: the first watch is refused, and its retry is never released.
+	clk := clocktest.New(time.Unix(0, 0))
+	changes, stop := follow(context.Background(), clk, dlog.NewTestLogger(), scriptedWatch(map[int]error{1: syscall.ENFILE}), []string{t.TempDir()})
+	<-clk.Asked
+
+	// Act: it returns only once the follow has ended.
+	stop()
+
+	// Assert
+	select {
+	case err := <-changes:
+		t.Fatalf("the stopped follow reported %v, want nothing", err)
+	default:
+	}
+}
+
+func TestFollowRefusesToRunWithoutALogger(t *testing.T) {
+	// Assert
+	defer func() {
+		if recover() == nil {
+			t.Fatal("Follow accepted no logger, want a panic")
+		}
+	}()
+
+	// Act
+	Follow(context.Background(), nil, t.TempDir())
 }

@@ -23,13 +23,16 @@ package heldingress
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"time"
 
+	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/intakegate"
 	"zettel/daemon/internal/prompthandler"
+	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/wsm"
 )
@@ -166,6 +169,7 @@ func New(deps Deps) (Ingress, error) {
 	return &ingress{
 		deps:    deps,
 		retries: map[string]retry{},
-		gate:    intakegate.New(deps.Serves, deps.Log.Global().With(dlog.Context{"dir": deps.Dir}), opGate),
+		clock:   clock.System{}, hold: recordlock.HoldIn, readFile: os.ReadFile,
+		gate: intakegate.New(deps.Serves, deps.Log.Global().With(dlog.Context{"dir": deps.Dir}), opGate),
 	}, nil
 }

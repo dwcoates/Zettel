@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 
+	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 )
 
@@ -218,6 +221,55 @@ func TestRunChecksAgainOnEveryCommit(t *testing.T) {
 	// Assert.
 	if got := w.follow.count(); got != 3 {
 		t.Fatalf("follows = %d, want 3", got)
+	}
+}
+
+func TestRunChecksAgainThroughAShortage(t *testing.T) {
+	tests := []struct {
+		name string
+		// set scripts the refused read's answer.
+		set func(w *world, err error)
+		// follows is how many follows the check and its retry make.
+		follows int
+	}{
+		{name: "at the data_version read", follows: 1, set: func(w *world, err error) {
+			w.versions.mu.Lock()
+			defer w.versions.mu.Unlock()
+			w.versions.err = err
+		}},
+		{name: "at the follow", follows: 2, set: func(w *world, err error) {
+			w.follow.mu.Lock()
+			defer w.follow.mu.Unlock()
+			w.follow.err = err
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			w := newWorld(t)
+			clk := clocktest.New(time.Unix(0, 0))
+			w.follower.clock = clk
+			tt.set(w, syscall.ENFILE)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := make(chan error, 1)
+
+			// Act: the shortage passes, and no commit follows it.
+			go func() { done <- w.follower.Run(ctx) }()
+			<-clk.Asked
+			tt.set(w, nil)
+			clk.Fire <- time.Time{}
+			for range tt.follows {
+				<-w.follow.followed
+			}
+			cancel()
+			<-done
+
+			// Assert
+			if got := dlog.FilterRecords(w.log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opCheck}); len(got) != 1 {
+				t.Fatalf("ERROR records = %+v, want the one refusal", got)
+			}
+		})
 	}
 }
 

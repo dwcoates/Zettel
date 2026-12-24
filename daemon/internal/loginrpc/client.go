@@ -11,8 +11,10 @@ import (
 	loginv1 "zettel/proto/login/v1"
 	"zettel/proto/login/v1/loginv1connect"
 
+	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/h2cclient"
+	"zettel/daemon/internal/hostshortage"
 )
 
 // Operations the client's records carry.
@@ -218,16 +220,24 @@ func streamErr(err error) error {
 //
 // A connection that served at least one message and ends is reopened at once.
 // One that never served any ends the follow with an error, since reopening it
-// at once would only spin.
+// at once would only spin, unless the host had no descriptor to dial with: that
+// says nothing of the service, and the dial is tried again (hostshortage).
 func (c *Client) FollowFlows(ctx context.Context, observer FlowObserver) error {
 	open := map[string]struct{}{}
+	retry := hostshortage.NewRetry(clock.System{}, c.log, opClientWatchFlows, "the login service's flow watch")
 	for {
-		served, answered, err := c.followOnce(ctx, observer, open)
+		served, answered, err := c.followOnce(ctx, observer, open, retry.Recovered)
 		if ctx.Err() != nil {
 			return nil
 		}
 		// The next connection is a fresh one, never the one that ended.
 		c.closeIdle()
+		if !served && !answered && hostshortage.Is(err) {
+			if retry.Wait(ctx, err) != nil {
+				return nil
+			}
+			continue
+		}
 		if !served && !answered {
 			c.log.Error(opClientWatchFlows, "the login service's flow watch ended before it served; it is not reopened", dlog.Context{"cause": errString(err)})
 			return fmt.Errorf("%w: %v", ErrUnavailable, errString(err))
@@ -236,8 +246,9 @@ func (c *Client) FollowFlows(ctx context.Context, observer FlowObserver) error {
 	}
 }
 
-// followOnce runs one connection, telling observer what it serves.
-func (c *Client) followOnce(ctx context.Context, observer FlowObserver, open map[string]struct{}) (served, answered bool, err error) {
+// followOnce runs one connection, telling observer what it serves, and calls
+// ONSERVED at its first message.
+func (c *Client) followOnce(ctx context.Context, observer FlowObserver, open map[string]struct{}, onServed func()) (served, answered bool, err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stream, err := c.rpc.WatchFlows(ctx, connect.NewRequest(&loginv1.WatchFlowsRequest{}))
@@ -246,7 +257,10 @@ func (c *Client) followOnce(ctx context.Context, observer FlowObserver, open map
 	}
 	defer func() { _ = stream.Close() }()
 	for stream.Receive() {
-		served = true
+		if !served {
+			served = true
+			onServed()
+		}
 		switch event := stream.Msg().GetEvent().(type) {
 		case *loginv1.WatchFlowsResponse_Standing:
 			reconcile(observer, open, event.Standing.GetOpenConfigDirs())

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle"
 	"zettel/daemon/internal/lifecycle/ordinary"
@@ -1173,6 +1175,52 @@ func TestRunTakesARecordedLapseWhenItComes(t *testing.T) {
 // sent is a shim's answer that the keep-alive went out.
 func sent() *shimv1.SendKeepaliveSuccess {
 	return &shimv1.SendKeepaliveSuccess{Outcome: &shimv1.SendKeepaliveSuccess_Sent{Sent: &shimv1.SendKeepaliveSent{}}}
+}
+
+func TestRunOutlivesAShortageAtItsBootPass(t *testing.T) {
+	tests := []struct {
+		name string
+		// refuse scripts the boot pass's read to answer err.
+		refuse func(db *fakeDB, err error)
+	}{
+		{name: "listing the workspaces", refuse: func(db *fakeDB, err error) { db.listErr = err }},
+		{name: "listing the projected cold gates", refuse: func(db *fakeDB, err error) { db.projectedErr = err }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a recorded lapse to re-arm, and a read the host has no descriptor for.
+			rec := backlogged()
+			rec.CacheLapse = &wsm.CacheLapse{LapsesAt: lapseAt}
+			worked := now.Add(-2 * time.Hour)
+			rec.LastWorkAt = &worked
+			h := newHarness(t, rec)
+			tt.refuse(h.db, syscall.ENFILE)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { done <- h.keeper.Run(ctx) }()
+
+			// Act: the shortage passes before the retry.
+			retried := <-h.clock.Asked
+			h.db.mu.Lock()
+			tt.refuse(h.db, nil)
+			h.db.mu.Unlock()
+			h.clock.Fire <- now
+			armed := <-h.clock.Asked
+			cancel()
+
+			// Assert
+			if err := <-done; err != nil {
+				t.Fatalf("Run = %v, want it to outlive the shortage", err)
+			}
+			if retried != hostshortage.Backoff(1) || armed != lapseAt.Sub(now) {
+				t.Fatalf("waited %v then %v, want the shortage's backoff and then the recorded lapse", retried, armed)
+			}
+			if got := dlog.FilterRecords(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelError}); len(got) != 1 {
+				t.Fatalf("ERROR records = %+v, want the one refusal", got)
+			}
+		})
+	}
 }
 
 func TestRunSendsAKeepaliveAQueuedEdgeFindsDue(t *testing.T) {

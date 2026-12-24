@@ -1079,7 +1079,7 @@ func (r *Restarter) awaitStoreSocket(ctx context.Context, fields dlog.Context) e
 	// THE WATCH IS TAKEN BEFORE THE FIRST LOOK, so a socket bound or a byte
 	// written in between is already reported: the socket's directory (the
 	// socket bound), the log's directory (the log made) and the log itself.
-	changed, stopWatching := kernelevent.Follow(ctx, filepath.Dir(r.StoreSocket), filepath.Dir(r.StoreLog), r.StoreLog)
+	changed, stopWatching := kernelevent.Follow(ctx, r.Log, filepath.Dir(r.StoreSocket), filepath.Dir(r.StoreLog), r.StoreLog)
 	defer stopWatching()
 	if socketExists(r.StoreSocket) {
 		return served()

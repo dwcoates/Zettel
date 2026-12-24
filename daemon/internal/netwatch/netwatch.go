@@ -24,7 +24,9 @@ import (
 	"sync"
 
 	"zettel/daemon/internal/changesignal"
+	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/hostshortage"
 )
 
 const opWatch = "daemon.netwatch"
@@ -33,11 +35,15 @@ const opWatch = "daemon.netwatch"
 // read: a change, though not one the watch can name.
 const KindUnparsed = "route_message_unparsed"
 
+// KindReopened is the source standing again after a host shortage refused or
+// cut it: what changed meanwhile was not heard, so it is announced as a change.
+const KindReopened = "watch_reopened"
+
 // Change is one network event the operating system reported, for the record.
 type Change struct {
 	// Kind names what changed: "address_added", "address_removed",
 	// "default_route_added", "default_route_removed",
-	// "default_route_changed", or KindUnparsed.
+	// "default_route_changed", KindUnparsed or KindReopened.
 	Kind string
 	// Interface is the interface's index, or its name when the event names
 	// one.
@@ -62,6 +68,8 @@ type Source interface {
 type Watcher struct {
 	open func() (Source, error)
 	log  dlog.Logger
+	// clock times the waits between tries a host shortage refused.
+	clock clock.Clock
 
 	mu sync.Mutex
 	// changed announces every change.
@@ -76,7 +84,7 @@ func New(open func() (Source, error), log dlog.Logger) (*Watcher, error) {
 	case log == nil:
 		return nil, errors.New("netwatch: the watcher needs a logger")
 	}
-	return &Watcher{open: open, log: log}, nil
+	return &Watcher{open: open, log: log, clock: clock.System{}}, nil
 }
 
 // Changed answers a channel that is closed at the next change. A caller that
@@ -92,8 +100,36 @@ func (w *Watcher) Changed() <-chan struct{} {
 // that fails while ctx is live, is recorded at ERROR and ends Run with the
 // cause: the waits keep their period, and the daemon has lost the faculty of
 // hearing the network come back, which is said out loud.
+//
+// A HOST SHORTAGE ENDS THE SOURCE, NEVER RUN (hostshortage.Is): it is recorded
+// at ERROR and the source is opened again until it stands, then announced as a
+// change (KindReopened), so a waiter checks for what went unheard.
 func (w *Watcher) Run(ctx context.Context) error {
+	retry := hostshortage.NewRetry(w.clock, w.log, opWatch, "the operating system's network events")
+	for reopened := false; ; reopened = true {
+		err := w.listen(ctx, func() {
+			retry.Recovered()
+			if reopened {
+				w.announce(Change{Kind: KindReopened})
+			}
+		})
+		if !hostshortage.Is(err) {
+			return err
+		}
+		if retry.Wait(ctx, err) != nil {
+			return nil
+		}
+	}
+}
+
+// listen opens one source, calls OPENED, and announces its changes until ctx
+// ends (nil) or it fails. A failure is recorded here unless it is a host
+// shortage, which Run records and tries again.
+func (w *Watcher) listen(ctx context.Context, opened func()) error {
 	src, err := w.open()
+	if err != nil && hostshortage.Is(err) {
+		return fmt.Errorf("netwatch: open the network events: %w", err)
+	}
 	if err != nil {
 		w.log.Error(opWatch, "the operating system's network events could not be opened; a reconnect is noticed only at each wait's next periodic check", dlog.Context{
 			"cause": err.Error(),
@@ -122,11 +158,15 @@ func (w *Watcher) Run(ctx context.Context) error {
 		}
 	}()
 	w.log.Debug(opWatch, "listening for the operating system's network events", nil)
+	opened()
 	for {
 		change, err := src.Next()
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil
+			}
+			if hostshortage.Is(err) {
+				return fmt.Errorf("netwatch: read the network events: %w", err)
 			}
 			w.log.Error(opWatch, "the operating system's network events failed; a reconnect is noticed only at each wait's next periodic check", dlog.Context{
 				"cause": err.Error(),

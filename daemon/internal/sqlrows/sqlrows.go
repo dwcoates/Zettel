@@ -6,6 +6,7 @@ package sqlrows
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -45,3 +46,24 @@ func Nanos(t time.Time) int64 { return t.UTC().UnixNano() }
 
 // FromNanos rebuilds an instant from the stored integer.
 func FromNanos(n int64) time.Time { return time.Unix(0, n).UTC() }
+
+// CantOpen is SQLITE_CANTOPEN: SQLite failing to open a file. It carries no
+// errno, so a file missing and a host out of descriptors read alike. Its
+// extended codes, in the bits above the low byte, each name a lasting cause.
+const CantOpen = 14
+
+// ResultCode answers the SQLite result code ERR carries, extended bits and all,
+// or false when it is not SQLite's.
+func ResultCode(err error) (int, bool) {
+	var coded interface{ Code() int }
+	if !errors.As(err, &coded) {
+		return 0, false
+	}
+	return coded.Code(), true
+}
+
+// IsCantOpen reports whether ERR is CantOpen or one of its extended codes.
+func IsCantOpen(err error) bool {
+	code, ok := ResultCode(err)
+	return ok && code&0xff == CantOpen
+}

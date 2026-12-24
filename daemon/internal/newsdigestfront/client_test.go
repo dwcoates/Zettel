@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -12,10 +13,13 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 	newsdigestv1 "zettel/proto/newsdigest/v1"
+	"zettel/proto/newsdigest/v1/newsdigestv1connect"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/h2cclient/h2cclienttest"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/newsdigestrpc"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
@@ -280,5 +284,39 @@ func TestAConnectionServingNoStandingWithinTheBoundIsRecordedAndKept(t *testing.
 	// Assert
 	if got.GetNone() == nil || len(errorRecords(w.log, opWatch)) != 1 {
 		t.Fatalf("standing = %v, records = %v, want none served late and one ERROR for the bound", got, w.log.Records())
+	}
+}
+
+func TestRunOutlivesAShortageAtItsDial(t *testing.T) {
+	// Arrange: the host has no descriptor for the first dial.
+	digest := &fakeDigest{}
+	digest.topic.Publish(&newsdigestv1.WatchDigestResponse{Standing: &newsdigestv1.WatchDigestResponse_Shown{Shown: fullDigest()}})
+	w := newWorld(t, digest)
+	httpClient, closeIdle := h2cclienttest.RefusedDials(w.socket, 1, syscall.ENFILE)
+	client, err := New(Deps{RPC: newsdigestv1connect.NewNewsDigestClient(httpClient, "http://news-digest.uds"), CloseIdle: closeIdle, Log: w.log, Clock: w.clock,
+		SDKVersion: func() (string, bool) { return w.sdk, true }})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	standings := client.Topic().Subscribe(ctx)
+	done := make(chan error, 1)
+	go func() { done <- client.Run(ctx) }()
+	// Act: the first-standing bound may be asked for before the shortage's wait.
+	for <-w.clock.Asked != hostshortage.Backoff(1) {
+	}
+	w.clock.Fire <- time.Time{}
+	got := <-standings
+	cancel()
+	// Assert
+	if got.GetShown().GetId().GetValue() != "d1" {
+		t.Fatalf("standing = %v, want the service's digest", got)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("Run = %v, want it to outlive the shortage", err)
+	}
+	if got := errorRecords(w.log, opWatch); len(got) != 1 {
+		t.Fatalf("ERROR records = %+v, want the one refusal", got)
 	}
 }

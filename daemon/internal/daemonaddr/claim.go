@@ -53,11 +53,19 @@ type claim struct {
 	// taken is closed the moment this claim holds the boot claim, by
 	// whichever path took it (bind, Publish, or the wait below).
 	taken chan struct{}
-	// bootWait is the one blocking wait for the boot claim, closed when it
-	// settles; nil until AwaitBootClaim first runs. bootWaitErr is how it
-	// settled when it did not take the claim.
-	bootWait    chan struct{}
-	bootWaitErr error
+	// bootWait is the one blocking wait for the boot claim under way or taken;
+	// nil before AwaitBootClaim first runs and once a wait failed, so the next
+	// AwaitBootClaim waits anew.
+	bootWait *bootWait
+}
+
+// bootWait is one blocking wait for the boot claim.
+type bootWait struct {
+	// settled is closed when the wait ends.
+	settled chan struct{}
+	// err is how it ended when it did not take the claim; read only once
+	// settled is closed.
+	err error
 }
 
 // holdLocked makes LOCK this claim's boot claim, takes the serving lock
@@ -523,22 +531,22 @@ func (c *claim) AwaitBootClaim(ctx context.Context) error {
 			c.mu.Unlock()
 			return fmt.Errorf("await the boot claim beside %q: %w", c.addrPath, err)
 		}
-		c.bootWait = make(chan struct{})
-		bootWait := c.bootWait
-		inflight.Standing(func() { c.waitForBootClaim(f, bootWait) })
+		wait := &bootWait{settled: make(chan struct{})}
+		c.bootWait = wait
+		inflight.Standing(func() { c.waitForBootClaim(f, wait) })
 	}
-	settled, taken := c.bootWait, c.taken
+	wait, taken := c.bootWait, c.taken
 	c.mu.Unlock()
 	select {
 	case <-taken:
 		return nil
-	case <-settled:
+	case <-wait.settled:
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if c.lock != nil {
 			return nil
 		}
-		return c.bootWaitErr
+		return wait.err
 	case <-ctx.Done():
 		return fmt.Errorf("await the boot claim beside %q: %w", c.addrPath, ctx.Err())
 	}
@@ -546,30 +554,37 @@ func (c *claim) AwaitBootClaim(ctx context.Context) error {
 
 // waitForBootClaim blocks in the kernel for the boot claim on F, the lock
 // file AwaitBootClaim already opened, and keeps it as
-// this claim's, then closes SETTLED. A claim taken some other way meanwhile
+// this claim's, then settles WAIT. A wait that failed is forgotten: kept, its
+// error answered every later AwaitBootClaim, and a momentary one (the serving
+// lock's open refused by a shortage) was the claim's for good. A claim taken some other way meanwhile
 // (Publish's own single-shot attempt) or closed meanwhile releases the one
 // this wait took.
-func (c *claim) waitForBootClaim(f *os.File, settled chan struct{}) {
+func (c *claim) waitForBootClaim(f *os.File, wait *bootWait) {
 	lock, err := blockForBootLock(f, LockPath(c.addrPath))
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	defer close(settled)
+	defer func() {
+		if wait.err != nil {
+			c.bootWait = nil
+		}
+		close(wait.settled)
+	}()
 	if err != nil {
-		c.bootWaitErr = err
+		wait.err = err
 		return
 	}
 	if c.lock != nil || c.closed || c.yielded {
 		if rerr := lock.release(); rerr != nil {
-			c.bootWaitErr = rerr
+			wait.err = rerr
 			return
 		}
 		if c.closed && c.lock == nil {
-			c.bootWaitErr = fmt.Errorf("await the boot claim beside %q: the claim was closed", c.addrPath)
+			wait.err = fmt.Errorf("await the boot claim beside %q: the claim was closed", c.addrPath)
 		}
 		return
 	}
 	if err := c.holdLocked(lock); err != nil {
-		c.bootWaitErr = err
+		wait.err = err
 	}
 }
 

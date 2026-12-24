@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -19,7 +20,9 @@ import (
 	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/h2cclient"
+	"zettel/daemon/internal/h2cclient/h2cclienttest"
 	"zettel/daemon/internal/heldlistenertest"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/persistentwifi"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
@@ -485,5 +488,44 @@ func TestServerRefusesAStandingWatchAskedWhileItDrains(t *testing.T) {
 	}
 	if len(stream.ResponseHeader()) == 0 {
 		t.Fatal("the refusal carried no response headers, so a caller cannot tell it from a failed dial")
+	}
+}
+
+func TestClientRunOutlivesAShortageAtItsDial(t *testing.T) {
+	// Arrange: the host has no descriptor for the first dial.
+	controller := &fakeController{}
+	controller.topic.Publish(standing(true))
+	socket, _, _ := served(t, controller, dlog.NewTestLogger())
+	httpClient, closeIdle := h2cclienttest.RefusedDials(socket, 1, syscall.ENFILE)
+	clk, log := clocktest.New(time.Unix(0, 0)), dlog.NewTestLogger()
+	heard := make(chan *persistentwifiv1.PersistentWifiState, 8)
+	c, err := New(Deps{
+		RPC: persistentwifiv1connect.NewPersistentWifiClient(httpClient, "http://persistent-wifi.uds"), CloseIdle: closeIdle,
+		Log: log, Clock: clk, OnStanding: func(s *persistentwifiv1.PersistentWifiState) { heard <- s },
+	})
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- c.Run(ctx) }()
+
+	// Act: the first-standing bound may be asked for before the shortage's wait.
+	for <-clk.Asked != hostshortage.Backoff(1) {
+	}
+	clk.Fire <- time.Time{}
+	got := <-heard
+	cancel()
+
+	// Assert
+	if got.GetOn() == nil {
+		t.Fatalf("standing = %v, want the service's", got)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("Run() = %v, want it to outlive the shortage", err)
+	}
+	if got := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opClientWatch}); len(got) != 1 {
+		t.Fatalf("ERROR records = %+v, want the one refusal", got)
 	}
 }

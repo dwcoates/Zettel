@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 
+	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 )
 
@@ -337,5 +340,70 @@ func TestRunRecordsASourceThatFailsToClose(t *testing.T) {
 	record, ok := hasRecord(log, "error", "the operating system's network events could not be closed")
 	if !ok || record.Context["cause"] != "bad descriptor" {
 		t.Fatalf("no error record of the failed close: %+v", log.Records())
+	}
+}
+
+func TestRunReopensASourceTheHostsShortageCost(t *testing.T) {
+	tests := []struct {
+		name string
+		// refuseOpen is what the first open answers; nil opens the first source.
+		refuseOpen error
+		// readErr, when set, is what the opened first source's read answers.
+		readErr error
+	}{
+		{name: "the open refused", refuseOpen: syscall.ENFILE},
+		{name: "the read refused", readErr: syscall.ENOBUFS},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			first, second := newFakeSource(), newFakeSource()
+			opens := 0
+			log := dlog.NewTestLogger()
+			w, err := New(func() (Source, error) {
+				opens++
+				switch {
+				case opens == 1 && tt.refuseOpen != nil:
+					return nil, tt.refuseOpen
+				case opens == 1:
+					return first, nil
+				default:
+					return second, nil
+				}
+			}, log)
+			if err != nil {
+				t.Fatal(err)
+			}
+			clk := clocktest.New(time.Unix(0, 0))
+			w.clock = clk
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := make(chan error, 1)
+			changed := w.Changed()
+			go func() { done <- w.Run(ctx) }()
+
+			// Act: the shortage, its wait, and the source standing again.
+			if tt.readErr != nil {
+				first.next <- fakeEvent{err: tt.readErr}
+			}
+			<-clk.Asked
+			clk.Fire <- time.Time{}
+			<-changed
+			later := w.Changed()
+			second.next <- fakeEvent{change: Change{Kind: "address_added"}}
+			<-later
+			cancel()
+
+			// Assert
+			if err := <-done; err != nil {
+				t.Fatalf("Run() = %v, want it to outlive the shortage", err)
+			}
+			if got := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opWatch}); len(got) != 1 {
+				t.Fatalf("ERROR records = %+v, want the one refusal", got)
+			}
+			if rec, ok := hasRecord(log, "info", "the network changed; whatever waits on it is checked now"); !ok || rec.Context["kind"] != KindReopened {
+				t.Fatalf("first change record = %+v, %v; want the reopened watch", rec, ok)
+			}
+		})
 	}
 }

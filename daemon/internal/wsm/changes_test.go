@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
 
@@ -160,9 +161,11 @@ func TestAWriteThatFailedWritesNoCommitSignal(t *testing.T) {
 func TestTheCommitSignalNeverGrows(t *testing.T) {
 	// Arrange
 	path := filepath.Join(t.TempDir(), "wsm.db-commits")
+	signal := commitSignal{open: openCommitSignal}
+	t.Cleanup(func() { _ = signal.Close() })
 
 	// Act
-	err := errors.Join(writeCommitSignal(path), writeCommitSignal(path), writeCommitSignal(path))
+	err := errors.Join(signal.write(path), signal.write(path), signal.write(path))
 
 	// Assert
 	info, statErr := os.Stat(path)
@@ -192,6 +195,80 @@ func TestAnUnwritableCommitSignalIsAnErrorAndTheCommitStands(t *testing.T) {
 	records := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opSignalCommit})
 	if len(records) != 1 || records[0].Context["path"] != signal || records[0].Context["error"] == nil {
 		t.Fatalf("records = %+v, want one ERROR naming the signal and its cause", log.Records())
+	}
+}
+
+// A HELD SIGNAL NEEDS NO DESCRIPTOR, so a shortage after the first commit
+// loses none.
+func TestAHeldCommitSignalIsWrittenThroughAShortage(t *testing.T) {
+	// Arrange: one signal written, the file emptied, then every open refused.
+	path := filepath.Join(t.TempDir(), "wsm.db-commits")
+	signal := commitSignal{open: openCommitSignal}
+	t.Cleanup(func() { _ = signal.Close() })
+	if err := signal.write(path); err != nil {
+		t.Fatalf("first write: %v", err)
+	}
+	if err := os.Truncate(path, 0); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	signal.open = func(string) (*os.File, error) { return nil, syscall.ENFILE }
+
+	// Act
+	err := signal.write(path)
+
+	// Assert
+	info, statErr := os.Stat(path)
+	if err != nil || statErr != nil || info.Size() != 1 {
+		t.Fatalf("write = %v, signal = %v (%v); want it written with no open", err, info, statErr)
+	}
+}
+
+func TestACommitSignalRemovedOrReplacedIsOpenedAgain(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(path string) error
+	}{
+		{name: "removed", change: os.Remove},
+		{name: "replaced", change: func(path string) error {
+			return errors.Join(os.WriteFile(path+".new", nil, 0o600), os.Rename(path+".new", path))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			path := filepath.Join(t.TempDir(), "wsm.db-commits")
+			signal := commitSignal{open: openCommitSignal}
+			t.Cleanup(func() { _ = signal.Close() })
+			if err := errors.Join(signal.write(path), tt.change(path)); err != nil {
+				t.Fatalf("arrange: %v", err)
+			}
+
+			// Act
+			err := signal.write(path)
+
+			// Assert
+			info, statErr := os.Stat(path)
+			if err != nil || statErr != nil || info.Size() != 1 {
+				t.Fatalf("write = %v, signal = %v (%v); want the file at the path written", err, info, statErr)
+			}
+		})
+	}
+}
+
+func TestARefusedCommitSignalIsWrittenAtTheNextCommit(t *testing.T) {
+	// Arrange: the first open is refused.
+	path := filepath.Join(t.TempDir(), "wsm.db-commits")
+	signal := commitSignal{open: func(string) (*os.File, error) { return nil, syscall.ENFILE }}
+	t.Cleanup(func() { _ = signal.Close() })
+
+	// Act
+	refused := signal.write(path)
+	signal.open = openCommitSignal
+	err := signal.write(path)
+
+	// Assert
+	if !errors.Is(refused, syscall.ENFILE) || err != nil {
+		t.Fatalf("writes = %v then %v, want the refusal and then the signal", refused, err)
 	}
 }
 

@@ -67,7 +67,7 @@ func rootWatchPaths(root, addrPath string) []string {
 // when any of PATHS is a lock file of daemon INSTANCE on the state root of
 // ADDRPATH, or has a lock file's name: following one would drop this
 // daemon's record lock on it the first time the watch's descriptor closed.
-func followRootPaths(addrPath, instance string, paths ...string) kernelevent.Source {
+func followRootPaths(log dlog.Logger, addrPath, instance string, paths ...string) kernelevent.Source {
 	locks := daemonaddr.LockFiles(addrPath, instance)
 	for _, path := range paths {
 		clean := filepath.Clean(path)
@@ -80,7 +80,7 @@ func followRootPaths(addrPath, instance string, paths ...string) kernelevent.Sou
 			panic(fmt.Sprintf("zettel: invariant violated: the state-root watch was asked to follow %q, named as a %s lock; closing the watch's descriptor would drop a record lock on it", path, kind))
 		}
 	}
-	return kernelevent.FollowPaths(paths...)
+	return kernelevent.FollowPaths(log, paths...)
 }
 
 // run verifies once the watch is taken, then at every change it reports,
