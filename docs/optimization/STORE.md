@@ -125,8 +125,9 @@ them is the next section's work.
 
 ## Design: the store rewrites its own file while it serves
 
-Measured on a private copy, 2026-12-23, load average 52 to 59, the file read into
-memory first:
+Tried on a private copy, 2026-12-23, the file read into memory first. **The times are
+void**: the machine was overloaded between 20:35 and 21:20. Take them again on a
+quiet one. The sizes and row counts stand.
 
 | Step | Time |
 | --- | --- |
@@ -136,9 +137,9 @@ memory first:
 | Drop the old ledger | 3.3 s |
 | `VACUUM INTO` a new file, 1,688 MB | 41 s |
 
-An earlier drop of the first index took 56 s: its pages were not in memory. Each
-drop would still hold the writer for seconds, and dropping alone leaves the file at
-3.6 GB. So nothing is dropped in the live file:
+An earlier drop of the first index, without reading the file in first, took 56 s,
+also void. Whatever the times, a drop holds the writer throughout, and dropping
+alone leaves the file at 3.6 GB. So nothing is dropped in the live file:
 
 - **Build a second file from a read snapshot**, beside the live one, with no hold on
   the writer. Tables are copied in key order and indexes are built after, and only
