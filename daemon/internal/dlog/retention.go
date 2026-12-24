@@ -80,22 +80,19 @@ func (s *surfaces) RetainDirectory(dir string, owned func(base string) bool) {
 	s.retained = append(s.retained, retainedDir{dir: dir, owned: owned})
 }
 
-// tallied is the leave to remove log families from the state root's logs
-// directory: their records have been read into the log site tally, or they would
-// be lost to it. runBeforePrune alone makes one, by running the tally bound to
-// the surfaces, and the only code that removes from that directory hangs off
-// it, so a process that binds no tally (every service but the daemon) cannot.
+// tallied is the hourly pass's leave to prune the state root's logs directory:
+// a log site tally is bound to the surfaces and its pass was run first, so that
+// records are read before their file goes. It does not say the tally pass
+// succeeded: one that failed is recorded by the tally, and the prune goes on.
+// runBeforePrune alone makes a tallied, and the hourly pass reaches that
+// directory's families only through one, so a process that binds no tally
+// (every service but the daemon) prunes none of them. DiscardWorkspace asks for
+// no such leave.
 type tallied struct{ s *surfaces }
 
 // prune ages every family of the logs directory nobody holds.
 func (t tallied) prune(now time.Time, pass *retentionPass) {
 	t.s.pruneDirectory(retainedDir{dir: t.s.logsDir, owned: isDaemonLogFamily}, now, pass)
-}
-
-// remove removes every family of the logs directory that owned names and nobody
-// holds, whatever its age.
-func (t tallied) remove(owned func(base string) bool) (logging.PruneReport, error) {
-	return logging.RemoveFamilies(t.s.logsDir, owned, false)
 }
 
 // retentionPass is what one pass did, summed for its one record.

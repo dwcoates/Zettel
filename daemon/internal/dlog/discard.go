@@ -27,6 +27,10 @@ type DiscardReport struct {
 	// Links are the canonical links removed with the targets they named, or
 	// under judgeOnly that would be.
 	Links []string
+	// Untallied says files were removed with no log site tally bound to this
+	// process (BindBeforePrune), so whatever the daemon's own last pass had not
+	// read of them is missing from the tally.
+	Untallied bool
 }
 
 // workspaceLogFamily answers whether a base names a daemon-written log family
@@ -37,9 +41,6 @@ func workspaceLogFamily(id string) func(base string) bool {
 		return ok && name.WorkspaceID == id
 	}
 }
-
-// errNotTallied refuses a discard in a process that binds no tally.
-var errNotTallied = errors.New("no log site tally is bound, so the records would be lost to it")
 
 // pairedSinkNames are SinkNames, each followed by its warnings twin: every
 // sink a workspace has a canonical link and a remembered target for.
@@ -65,7 +66,11 @@ func pairedSinkNames() []string {
 //
 // EMACS'S OWN FILES (its `emacs` targets) ARE NOT TOUCHED: Emacs
 // opens them per write and holds no lock, so nothing can prove them unheld,
-// and Emacs ages them itself (lisp/core.el).
+// so they are never the daemon's to remove (logging-contract.md "Retention").
+//
+// NO TALLY NEED BE BOUND, unlike the hourly pass's prune (tallied): the storage
+// sweep discards from zettel-resources, which binds none. The report says so
+// (Untallied).
 func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardReport, error) {
 	if id == "" {
 		return DiscardReport{}, errors.New("discard a workspace's logs: no workspace id was given")
@@ -74,18 +79,13 @@ func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardRepo
 	if err != nil {
 		return DiscardReport{}, err
 	}
-	// EVERY FILE THE DISCARD REMOVES IS TALLIED FIRST (BindBeforePrune),
-	// after this daemon's own sinks of it closed, so nothing it writes is
-	// left untallied, and with no lock held, since the tally logs.
-	remove := func(owned func(base string) bool) (logging.PruneReport, error) {
-		return logging.RemoveFamilies(s.logsDir, owned, true)
-	}
+	// THE BOUND TALLY RUNS BEFORE THE DISCARD REMOVES ANYTHING
+	// (BindBeforePrune), after this process's own sinks of it closed, so
+	// nothing it writes is left untallied, and with no lock held, since the
+	// tally logs.
+	isTallied := false
 	if !judgeOnly {
-		leave, isTallied := s.runBeforePrune("discard")
-		if !isTallied {
-			return DiscardReport{}, errors.Join(append(errs, fmt.Errorf("discard workspace %s's logs: %w", id, errNotTallied))...)
-		}
-		remove = leave.remove
+		_, isTallied = s.runBeforePrune("discard")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -93,11 +93,11 @@ func (s *surfaces) DiscardWorkspace(dir, id string, judgeOnly bool) (DiscardRepo
 		return DiscardReport{}, errSurfacesClosed
 	}
 
-	pruned, err := remove(workspaceLogFamily(id))
+	pruned, err := logging.RemoveFamilies(s.logsDir, workspaceLogFamily(id), judgeOnly)
 	if err != nil {
 		errs = append(errs, fmt.Errorf("discard workspace %s's logs: %w", id, err))
 	}
-	report := DiscardReport{Held: pruned.Held}
+	report := DiscardReport{Held: pruned.Held, Untallied: !judgeOnly && !isTallied && len(pruned.Removed) > 0}
 	gone := make(map[string]bool, len(pruned.Removed))
 	for _, path := range pruned.Removed {
 		report.Removed = append(report.Removed, DiscardedLog{Path: path, Bytes: pruned.Sizes[path]})

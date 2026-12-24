@@ -183,32 +183,51 @@ func TestDiscardWorkspaceJudgingOnlyRemovesNothing(t *testing.T) {
 	}
 }
 
-func TestDiscardWorkspaceWithNoTallyBoundRemovesNothing(t *testing.T) {
+func TestDiscardWorkspaceSaysWhetherItsFilesWereTallied(t *testing.T) {
+	bound := func(string) {}
 	cases := []struct {
-		name      string
-		judgeOnly bool
-		wantErr   error
+		name          string
+		tally         func(string)
+		judgeOnly     bool
+		wantUntallied bool
+		wantRemoved   bool
 	}{
-		{name: "a removal is refused", wantErr: errNotTallied},
-		{name: "a judgement removes nothing, so needs none", judgeOnly: true},
+		{name: "the storage sweep's process binds no tally, and its discard goes ahead", wantUntallied: true, wantRemoved: true},
+		{name: "a process that binds one", tally: bound, wantRemoved: true},
+		{name: "a judgement removes nothing, so leaves nothing untallied", judgeOnly: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			f := newDiscardFixture(t)
-			f.s.BindBeforePrune(nil)
+			f.s.BindBeforePrune(tc.tally)
 
 			// Act.
-			_, err := f.s.DiscardWorkspace(f.dir, f.id, tc.judgeOnly)
+			report, err := f.s.DiscardWorkspace(f.dir, f.id, tc.judgeOnly)
 
 			// Assert.
-			if !errors.Is(err, tc.wantErr) {
-				t.Fatalf("DiscardWorkspace = %v, want %v", err, tc.wantErr)
+			if err != nil || report.Untallied != tc.wantUntallied || len(report.Removed) != 2 || len(report.Links) != 2 {
+				t.Fatalf("DiscardWorkspace = (%+v, %v), want both files and links reported and untallied=%v", report, err, tc.wantUntallied)
 			}
-			if !present(t, f.target) || !present(t, f.link) {
-				t.Fatalf("the target or its canonical link was removed untallied")
+			for _, path := range []string{f.target, f.warnings, f.link, f.warningsLink} {
+				if present(t, path) == tc.wantRemoved {
+					t.Errorf("%s removed = %v, want %v", path, !tc.wantRemoved, tc.wantRemoved)
+				}
 			}
 		})
+	}
+}
+
+func TestDiscardWorkspaceThatRemovesNothingIsNotUntallied(t *testing.T) {
+	// Arrange: a workspace with no file, in a process that binds no tally.
+	s, _ := testSurfaces(t)
+
+	// Act.
+	report, err := s.DiscardWorkspace(t.TempDir(), "0123456789abcdef", false)
+
+	// Assert.
+	if err != nil || len(report.Removed) != 0 || report.Untallied {
+		t.Fatalf("DiscardWorkspace = (%+v, %v), want nothing removed and nothing untallied", report, err)
 	}
 }
 

@@ -395,7 +395,7 @@ func (s *surfaces) BindBeforePrune(fn func(reason string)) {
 }
 
 // runBeforePrune runs the bound before-prune function and answers the leave to
-// remove what it tallied, or false when none is bound. It is called
+// prune, or false when none is bound. It is called
 // with no lock of the surfaces held: the function logs.
 func (s *surfaces) runBeforePrune(reason string) (tallied, bool) {
 	fn := s.beforePrune.Load()

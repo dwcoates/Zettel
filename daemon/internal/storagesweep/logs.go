@@ -120,6 +120,7 @@ func (s *Sweeper) sweepLogs(ctx context.Context, now time.Time, report *Report) 
 		}
 		report.Kept[KeepHeldLogs] += len(discarded.Held)
 		fields["files"], fields["bytes"], fields["links"], fields["held"] = len(discarded.Removed), bytes, len(discarded.Links), len(discarded.Held)
+		fields["untallied"] = discarded.Untallied
 		if err != nil {
 			report.Failures++
 			fields["cause"] = err.Error()

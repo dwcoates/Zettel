@@ -212,9 +212,11 @@ func TestADryRunJudgesTheLogsAndReportsWhatWouldGo(t *testing.T) {
 }
 
 func TestEveryLogsDeletionIsRecorded(t *testing.T) {
-	// Arrange.
+	// Arrange: a discard in a process that binds no tally, as the sweep's is.
 	w := newWorld(t)
-	ws := w.logged("00000000000000aa", 40*day, removedLog("/logs/a.log", 7))
+	discarded := removedLog("/logs/a.log", 7)
+	discarded.Untallied = true
+	ws := w.logged("00000000000000aa", 40*day, discarded)
 
 	// Act.
 	w.sweep(false)
@@ -225,12 +227,12 @@ func TestEveryLogsDeletionIsRecorded(t *testing.T) {
 		if r.Operation == opLogs && r.Level == dlog.LevelInfo && r.Context[dlog.KeyWorkspaceID] == string(ws.ID) &&
 			r.Context["workspace_name"] == ws.Name && r.Context["workspace_dir"] == ws.Dir &&
 			r.Context["files"] == 1 && r.Context["bytes"] == int64(7) && r.Context["links"] == 1 &&
-			r.Context["last_touched_signal"] == "workspace_created" {
+			r.Context["last_touched_signal"] == "workspace_created" && r.Context["untallied"] == true {
 			found = true
 		}
 	}
 	if !found {
-		t.Fatalf("records %+v, want an INFO naming the workspace, its files, bytes and links", w.log.Records())
+		t.Fatalf("records %+v, want an INFO naming the workspace, its files, bytes and links, and that they went untallied", w.log.Records())
 	}
 }
 

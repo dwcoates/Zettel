@@ -177,10 +177,13 @@ that has proved no writer is left, renames or removes it:
   `shim.log` is marked to roll with the workspace's next shim process.
 - A family nobody holds is pruned by the daemon's hourly pass
   (`logging.PruneDirectory`) over the state root's `logs/` directory and every
-  directory registered with `Surfaces.RetainDirectory` (`merge-logs/`). Only a
-  process that binds the log site tally (`Surfaces.BindBeforePrune`), which is
-  the daemon alone, can prune the `logs/` directory; a service that opens the
-  same surfaces ages only its own run log and stdio log. Every
+  directory registered with `Surfaces.RetainDirectory` (`merge-logs/`). The
+  hourly pass prunes the `logs/` directory only in a process that binds the log
+  site tally (`Surfaces.BindBeforePrune`), which is the daemon alone; a service
+  that opens the same surfaces ages only its own run log and stdio log in that
+  pass. `zettel-resources` also discards the logs of closed workspaces nobody
+  touched (`Surfaces.DiscardWorkspace`, the storage sweep), with no tally bound,
+  and the sweep's record of each says so (`untallied`). Every
   Go writer holds a SHARED `flock` on its current file for as long as it has
   it open (a child that inherits the descriptor, such as the shim's fd 3,
   holds it too), and the pruner removes a family only under the EXCLUSIVE
@@ -446,10 +449,12 @@ answer a window of time from those rows, not from the logs
   end of its last whole line. Every log's warnings file (`*.warn.log`) is
   read as a sink of its own, since it alone holds its runtime's warn and
   error records; a service's raw `.out.log` and `.err.log` are never read.
-- It runs before every removal of log files the daemon makes (the hourly
-  retention pass, a discarded workspace's logs), so every file the daemon
-  removes was read to its end; at each deploy's start; and before every
-  window is answered, so an answer is current to the moment it is asked.
+- It runs before the daemon's hourly retention pass removes anything, so a file
+  that pass removes was read to its end unless the tally failed; at each
+  deploy's start; and before every window is answered, so an answer is current
+  to the moment it is asked. `zettel-resources` binds no tally, so a closed
+  workspace's logs it discards are missing whatever the daemon's last pass had
+  not read.
 - A file's cursor is keyed by its device, inode and birth instant, so a
   rotation's rename keeps it; a chunk's rows and the cursor's advance commit
   together only while the cursor stands where the chunk was read, so two
