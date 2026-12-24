@@ -95,3 +95,42 @@ func TestManualCallbackMayScheduleAnother(t *testing.T) {
 		t.Fatal("the rescheduled callback never ran")
 	}
 }
+
+func TestManualAfterYieldsOnlyOnceTheClockPassesIt(t *testing.T) {
+	// Arrange.
+	c := NewManual(epoch)
+	fired := c.After(time.Minute)
+
+	// Act: short of the wait, then past it.
+	c.Advance(time.Minute - time.Second)
+	select {
+	case at := <-fired:
+		t.Fatalf("After yielded %v a second early", at)
+	default:
+	}
+	c.Advance(time.Second)
+
+	// Assert.
+	select {
+	case at := <-fired:
+		if want := epoch.Add(time.Minute); !at.Equal(want) {
+			t.Fatalf("After yielded %v, want %v", at, want)
+		}
+	default:
+		t.Fatal("After yielded nothing once the clock passed it")
+	}
+}
+
+func TestManualAdvanceIsNotHeldByAnAbandonedAfter(t *testing.T) {
+	// Arrange: a wait nobody reads.
+	c := NewManual(epoch)
+	_ = c.After(time.Second)
+
+	// Act.
+	c.Advance(time.Minute)
+
+	// Assert.
+	if n := c.Pending(); n != 0 {
+		t.Fatalf("%d callback(s) still pending after the clock passed the only wait", n)
+	}
+}
