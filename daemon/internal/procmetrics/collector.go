@@ -277,6 +277,12 @@ func (c *Collector) collectProcesses(ch chan<- prometheus.Metric) {
 		if measuresEnergy {
 			ch <- prometheus.MustNewConstMetric(c.energy, prometheus.CounterValue, t.energy, lv...)
 		}
+		// AN ABSENT EMACS HAS NO GAUGE, and nor do its web pages
+		// (absentWhenGone). Its counters stay: they say what was used, and
+		// ending them would count all of it again once it is back.
+		if s.count == 0 && absentWhenGone[g.Process] {
+			continue
+		}
 		ch <- prometheus.MustNewConstMetric(c.resident, prometheus.GaugeValue, float64(s.resident), lv...)
 		ch <- prometheus.MustNewConstMetric(c.footprint, prometheus.GaugeValue, float64(s.footprint), lv...)
 		ch <- prometheus.MustNewConstMetric(c.threads, prometheus.GaugeValue, float64(s.threads), lv...)
@@ -370,9 +376,9 @@ const unknownStart = -1
 
 // account folds one scrape's live processes into the counters and answers
 // each group's gauges; listed is every process the scrape listed. A group
-// keeps its counters after its last process leaves (its gauges read zero),
-// so a workspace's shim restarting continues one series. Called with c.mu
-// held.
+// keeps its counters after its last process leaves (its gauges read zero, or
+// are absent: absentWhenGone), so a workspace's shim restarting continues one
+// series. Called with c.mu held.
 func (c *Collector) account(live map[int]pidState, listed map[int]int64) map[Group]gauges {
 	c.oweLeavers(live)
 	sums := map[Group]gauges{}
