@@ -131,6 +131,15 @@ absolute or relative to the working directory; every other path relative to
 the working directory, inside the worktree). It prints the measurement's
 output as it comes and exits 0 when the measurement succeeded.
 
+The measurement runs on the tests service, so a daemon deploy does not end
+it: the command follows it to the next daemon and prints each line once. It
+gives up, with the reason, once the run cannot be watched again for
+`testsclient.UnwatchedBound`. A command that is ended (Ctrl-C, a killed session) ends the measurement too,
+since the service stops a run nobody has watched for
+`testsclient.UnwatchedBound`. A restart of the tests service loses a
+measurement; the command says so and never starts it again, and running it
+again with the same `-out` resumes it.
+
 What the tool measures and every flag's meaning:
 `AGENTS.md`, "Which tests are redundant".
 

@@ -81,6 +81,12 @@ type Deps struct {
 	Instance ids.InstanceID
 	// Tests runs a workspace's test script for RunTests (scriptrunner).
 	Tests TestRunner
+	// TestService runs and watches a redundancy measurement on the tests
+	// service, which outlives this daemon (testsclient.Client). REQUIRED.
+	TestService RedundancyTests
+	// TestServiceEnv is what a measurement adds to the tests service's own
+	// environment, as a merge gate's run does (merge.Deps.GateEnv).
+	TestServiceEnv []string
 	// DB is the durable state, for the ownership check and the registry
 	// answers.
 	DB wsm.DB
@@ -680,6 +686,8 @@ func New(deps Deps) (Server, error) {
 		return nil, missing("the Watcher's host service")
 	case deps.Tests == nil:
 		return nil, missing("a test runner")
+	case deps.TestService == nil:
+		return nil, missing("a tests service client")
 	case deps.DeployConfig == nil:
 		return nil, missing("a deploy config reader")
 	case deps.Merge == nil:

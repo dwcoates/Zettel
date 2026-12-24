@@ -579,6 +579,17 @@ func TestEveryWebappStreamIsRefusedAsUnimplemented(t *testing.T) {
 			},
 		},
 		{
+			name: "WatchRedundancy",
+			open: func(ctx context.Context, c zettelv1connectClient) (interface{ Err() error }, func() error) {
+				s, err := c.WatchRedundancy(ctx, connect.NewRequest(&zettelv1.WatchRedundancyRequest{}))
+				if err != nil {
+					t.Fatalf("open WatchRedundancy: %v", err)
+				}
+				s.Receive()
+				return s, s.Close
+			},
+		},
+		{
 			name: "WatchLoginTerminal",
 			open: func(ctx context.Context, c zettelv1connectClient) (interface{ Err() error }, func() error) {
 				s, err := c.WatchLoginTerminal(ctx, connect.NewRequest(&zettelv1.WatchLoginTerminalRequest{}))

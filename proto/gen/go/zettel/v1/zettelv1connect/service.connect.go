@@ -518,6 +518,8 @@ const (
 	ZettelRunTestsProcedure = "/zettel.v1.Zettel/RunTests"
 	// ZettelRunRedundancyProcedure is the fully-qualified name of the Zettel's RunRedundancy RPC.
 	ZettelRunRedundancyProcedure = "/zettel.v1.Zettel/RunRedundancy"
+	// ZettelWatchRedundancyProcedure is the fully-qualified name of the Zettel's WatchRedundancy RPC.
+	ZettelWatchRedundancyProcedure = "/zettel.v1.Zettel/WatchRedundancy"
 	// ZettelGetTestGovernorProcedure is the fully-qualified name of the Zettel's GetTestGovernor RPC.
 	ZettelGetTestGovernorProcedure = "/zettel.v1.Zettel/GetTestGovernor"
 	// ZettelUpdateTestGovernorProcedure is the fully-qualified name of the Zettel's UpdateTestGovernor
@@ -721,6 +723,7 @@ var (
 	zettelKeepLiveWorkspaceMethodDescriptor                  = zettelServiceDescriptor.Methods().ByName("KeepLiveWorkspace")
 	zettelRunTestsMethodDescriptor                           = zettelServiceDescriptor.Methods().ByName("RunTests")
 	zettelRunRedundancyMethodDescriptor                      = zettelServiceDescriptor.Methods().ByName("RunRedundancy")
+	zettelWatchRedundancyMethodDescriptor                    = zettelServiceDescriptor.Methods().ByName("WatchRedundancy")
 	zettelGetTestGovernorMethodDescriptor                    = zettelServiceDescriptor.Methods().ByName("GetTestGovernor")
 	zettelUpdateTestGovernorMethodDescriptor                 = zettelServiceDescriptor.Methods().ByName("UpdateTestGovernor")
 	zettelEvaluateInEditorMethodDescriptor                   = zettelServiceDescriptor.Methods().ByName("EvaluateInEditor")
@@ -1363,6 +1366,9 @@ type ZettelClient interface {
 	// Measure which test cases are redundant from one workspace's worktree,
 	// streaming the measurement's output. See endpoint_run_redundancy.proto.
 	RunRedundancy(context.Context, *connect.Request[v1.RunRedundancyRequest]) (*connect.ServerStreamForClient[v1.RunRedundancyResponse], error)
+	// Watch a measurement RunRedundancy started, by its run's id, from a line
+	// on. See endpoint_watch_redundancy.proto.
+	WatchRedundancy(context.Context, *connect.Request[v1.WatchRedundancyRequest]) (*connect.ServerStreamForClient[v1.WatchRedundancyResponse], error)
 	// Whether the host's test CPU governor is on. See
 	// endpoint_get_test_governor.proto.
 	GetTestGovernor(context.Context, *connect.Request[v1.GetTestGovernorRequest]) (*connect.Response[v1.GetTestGovernorResponse], error)
@@ -2546,6 +2552,12 @@ func NewZettelClient(httpClient connect.HTTPClient, baseURL string, opts ...conn
 			connect.WithSchema(zettelRunRedundancyMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
+		watchRedundancy: connect.NewClient[v1.WatchRedundancyRequest, v1.WatchRedundancyResponse](
+			httpClient,
+			baseURL+ZettelWatchRedundancyProcedure,
+			connect.WithSchema(zettelWatchRedundancyMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
 		getTestGovernor: connect.NewClient[v1.GetTestGovernorRequest, v1.GetTestGovernorResponse](
 			httpClient,
 			baseURL+ZettelGetTestGovernorProcedure,
@@ -2763,6 +2775,7 @@ type zettelClient struct {
 	keepLiveWorkspace                  *connect.Client[v1.KeepLiveWorkspaceRequest, v1.KeepLiveWorkspaceResponse]
 	runTests                           *connect.Client[v1.RunTestsRequest, v1.RunTestsResponse]
 	runRedundancy                      *connect.Client[v1.RunRedundancyRequest, v1.RunRedundancyResponse]
+	watchRedundancy                    *connect.Client[v1.WatchRedundancyRequest, v1.WatchRedundancyResponse]
 	getTestGovernor                    *connect.Client[v1.GetTestGovernorRequest, v1.GetTestGovernorResponse]
 	updateTestGovernor                 *connect.Client[v1.UpdateTestGovernorRequest, v1.UpdateTestGovernorResponse]
 	evaluateInEditor                   *connect.Client[v1.EvaluateInEditorRequest, v1.EvaluateInEditorResponse]
@@ -3709,6 +3722,11 @@ func (c *zettelClient) RunRedundancy(ctx context.Context, req *connect.Request[v
 	return c.runRedundancy.CallServerStream(ctx, req)
 }
 
+// WatchRedundancy calls zettel.v1.Zettel.WatchRedundancy.
+func (c *zettelClient) WatchRedundancy(ctx context.Context, req *connect.Request[v1.WatchRedundancyRequest]) (*connect.ServerStreamForClient[v1.WatchRedundancyResponse], error) {
+	return c.watchRedundancy.CallServerStream(ctx, req)
+}
+
 // GetTestGovernor calls zettel.v1.Zettel.GetTestGovernor.
 func (c *zettelClient) GetTestGovernor(ctx context.Context, req *connect.Request[v1.GetTestGovernorRequest]) (*connect.Response[v1.GetTestGovernorResponse], error) {
 	return c.getTestGovernor.CallUnary(ctx, req)
@@ -4365,6 +4383,9 @@ type ZettelHandler interface {
 	// Measure which test cases are redundant from one workspace's worktree,
 	// streaming the measurement's output. See endpoint_run_redundancy.proto.
 	RunRedundancy(context.Context, *connect.Request[v1.RunRedundancyRequest], *connect.ServerStream[v1.RunRedundancyResponse]) error
+	// Watch a measurement RunRedundancy started, by its run's id, from a line
+	// on. See endpoint_watch_redundancy.proto.
+	WatchRedundancy(context.Context, *connect.Request[v1.WatchRedundancyRequest], *connect.ServerStream[v1.WatchRedundancyResponse]) error
 	// Whether the host's test CPU governor is on. See
 	// endpoint_get_test_governor.proto.
 	GetTestGovernor(context.Context, *connect.Request[v1.GetTestGovernorRequest]) (*connect.Response[v1.GetTestGovernorResponse], error)
@@ -5544,6 +5565,12 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 		connect.WithSchema(zettelRunRedundancyMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
+	zettelWatchRedundancyHandler := connect.NewServerStreamHandler(
+		ZettelWatchRedundancyProcedure,
+		svc.WatchRedundancy,
+		connect.WithSchema(zettelWatchRedundancyMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
 	zettelGetTestGovernorHandler := connect.NewUnaryHandler(
 		ZettelGetTestGovernorProcedure,
 		svc.GetTestGovernor,
@@ -5946,6 +5973,8 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 			zettelRunTestsHandler.ServeHTTP(w, r)
 		case ZettelRunRedundancyProcedure:
 			zettelRunRedundancyHandler.ServeHTTP(w, r)
+		case ZettelWatchRedundancyProcedure:
+			zettelWatchRedundancyHandler.ServeHTTP(w, r)
 		case ZettelGetTestGovernorProcedure:
 			zettelGetTestGovernorHandler.ServeHTTP(w, r)
 		case ZettelUpdateTestGovernorProcedure:
@@ -6713,6 +6742,10 @@ func (UnimplementedZettelHandler) RunTests(context.Context, *connect.Request[v1.
 
 func (UnimplementedZettelHandler) RunRedundancy(context.Context, *connect.Request[v1.RunRedundancyRequest], *connect.ServerStream[v1.RunRedundancyResponse]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.RunRedundancy is not implemented"))
+}
+
+func (UnimplementedZettelHandler) WatchRedundancy(context.Context, *connect.Request[v1.WatchRedundancyRequest], *connect.ServerStream[v1.WatchRedundancyResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.WatchRedundancy is not implemented"))
 }
 
 func (UnimplementedZettelHandler) GetTestGovernor(context.Context, *connect.Request[v1.GetTestGovernorRequest]) (*connect.Response[v1.GetTestGovernorResponse], error) {

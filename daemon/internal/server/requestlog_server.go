@@ -1087,6 +1087,14 @@ func (s *requestLoggingServer) RunRedundancy(
 	return serveStream(s, ctx, "RunRedundancy", req, stream, s.server.RunRedundancy)
 }
 
+func (s *requestLoggingServer) WatchRedundancy(
+	ctx context.Context,
+	req *connect.Request[zettelv1.WatchRedundancyRequest],
+	stream *connect.ServerStream[zettelv1.WatchRedundancyResponse],
+) error {
+	return serveStream(s, ctx, "WatchRedundancy", req, stream, s.server.WatchRedundancy)
+}
+
 func (s *requestLoggingServer) EvaluateInEditor(
 	ctx context.Context,
 	req *connect.Request[zettelv1.EvaluateInEditorRequest],

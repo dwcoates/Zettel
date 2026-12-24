@@ -114,6 +114,12 @@ type cliDeps struct {
 	mintKey func(prefix string) (string, error)
 	// now is the current instant, which a relative time flag counts back from.
 	now func() time.Time
+	// pause waits D, or answers ctx's error once it ends first: a follow's wait
+	// before it watches again.
+	pause func(ctx context.Context, d time.Duration) error
+	// after runs F once D has passed, answering a stop (time.AfterFunc): a
+	// follow's bound on a watch no daemon has answered.
+	after func(d time.Duration, f func()) (stop func())
 	// home answers the user's home directory, which a leading `~/` in a path
 	// flag names.
 	home func() (string, error)
@@ -140,8 +146,13 @@ func productionCLIDeps() cliDeps {
 		isWorktreeRoot: isWorktreeRoot,
 		mintKey:        prompthandler.MintKey,
 		now:            time.Now,
-		home:           os.UserHomeDir,
-		stdin:          os.Stdin,
+		pause:          pauseFor,
+		after: func(d time.Duration, f func()) func() {
+			t := time.AfterFunc(d, f)
+			return func() { t.Stop() }
+		},
+		home:  os.UserHomeDir,
+		stdin: os.Stdin,
 	}
 }
 

@@ -4,23 +4,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
-	"sync"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/merge"
-	"zettel/daemon/internal/scriptrunner"
-	"zettel/daemon/internal/standdown"
+	"zettel/daemon/internal/testsclient"
 )
 
-// runredundancy.go — RunRedundancy: a `testrun redundancy` measurement, run
-// where every test run is, by the daemon.
+// runredundancy.go — RunRedundancy and WatchRedundancy: a `testrun
+// redundancy` measurement, run on the tests service and relayed.
 //
 // A MEASUREMENT IS A TEST RUN. It runs every case alone and under every
 // mutant, so it goes through the workspace's own test script
@@ -28,10 +26,37 @@ import (
 // worktree's own runner, background priority, the git-state net, and the
 // daemon's test-run marker. Its output is relayed line by line; its result is
 // the tool's measurement.json and report.md under the request's out_dir.
+//
+// A MEASUREMENT OUTLIVES ITS DAEMON. It takes longer than a daemon serves
+// between deploys, so it runs on the tests service, as a merge gate's run
+// does: RunRedundancy starts it, names it in its first frame and relays its
+// watch, and WatchRedundancy relays the watch of a run the caller names, from
+// the line after its last, so a caller follows a handover without losing or
+// repeating a line. THE DAEMON NEVER STOPS ONE: the service does, once it has
+// stood with no watcher for testsclient.UnwatchedBound, so a caller that left
+// and a daemon that exited need no telling apart. The service holds the
+// request file too, for as long as the run lasts.
 
-const opRunRedundancy = "daemon.server.run_redundancy"
+const (
+	opRunRedundancy   = "daemon.server.run_redundancy"
+	opWatchRedundancy = "daemon.server.watch_redundancy"
+)
 
-// RunRedundancy runs one measurement or report from one workspace's worktree
+// RedundancyTests is the tests service as a measurement uses it
+// (testsclient.Client).
+type RedundancyTests interface {
+	Start(ctx context.Context, spec testsclient.Spec) (run string, err error)
+	Watch(ctx context.Context, run string, from uint64, onLine func(uint64, string)) (testsclient.End, error)
+}
+
+// redundancySink is one redundancy stream as a relayed watch writes it.
+type redundancySink struct {
+	line    func(*zettelv1.RedundancyRunLine) error
+	ended   func(*zettelv1.RedundancyRunEnded) error
+	failure func(*zettelv1.RedundancyRunFailure) error
+}
+
+// RunRedundancy starts one measurement or report from one workspace's worktree
 // and streams its output.
 func (s *server) RunRedundancy(
 	ctx context.Context,
@@ -57,69 +82,171 @@ func (s *server) RunRedundancy(
 	case err != nil:
 		return err
 	}
-	log, dir, script := w.log, w.dir, w.script
-	request, err := writeRequest(msg.GetRedundancy(), "zettel-run-redundancy-*.pb")
+	log, dir := w.log, w.dir
+	input, err := proto.Marshal(msg.GetRedundancy())
 	if err != nil {
-		log.Error(opRunRedundancy, "a measurement's request could not be handed to its runner", dlog.Context{"dir": dir, "cause": err.Error()})
-		return sendRedundancyRunnerFailed(stream, err.Error())
+		log.Error(opRunRedundancy, "a measurement's request could not be encoded", dlog.Context{"dir": dir, "cause": err.Error()})
+		return sendRedundancyRunnerFailed(stream, fmt.Sprintf("encode the request: %v", err))
 	}
-	defer os.Remove(request) //nolint:errcheck // a temp file the run is done with
-	argv := append(merge.TestCommandFor(dir, script, w.name), "--redundancy", request)
-	log.Info(opRunRedundancy, "running a workspace's measurement", dlog.Context{"dir": dir, "argv": strings.Join(argv, " ")})
-
-	// THE DAEMON'S EXIT STOPS THE MEASUREMENT AND SAYS SO, as it does a test
-	// run (RunTests), so an exit is never read as the caller leaving.
-	runCtx, cancel := ctxend.WithLife(ctx, s.life)
-	defer cancel()
-	// THE LINES ARRIVE FROM THE RUNNER'S READERS; one send at a time, and a
-	// caller gone stops the measurement.
-	var mu sync.Mutex
-	var sendErr error
-	onLine := func(line string) {
-		mu.Lock()
-		defer mu.Unlock()
-		if sendErr != nil {
-			return
-		}
-		if sendErr = stream.Send(&zettelv1.RunRedundancyResponse{Frame: &zettelv1.RunRedundancyResponse_OutputLine{OutputLine: line}}); sendErr != nil {
-			log.Info(opRunRedundancy, "a measurement's caller went away; the measurement is stopped", dlog.Context{"dir": dir, "cause": sendErr.Error()})
-			cancel()
-		}
-	}
-	result, err := s.deps.Tests.RunLinesWith(runCtx, dir, argv, scriptrunner.Options{}, onLine)
-	mu.Lock()
-	defer mu.Unlock()
-	if sendErr != nil {
-		return sendErr
-	}
+	// THE SERVICE APPENDS THE REQUEST FILE'S PATH, which it writes and removes.
+	argv := append(merge.TestCommandFor(dir, w.script, w.name), "--redundancy")
+	run, err := s.deps.TestService.Start(ctx, testsclient.Spec{Dir: dir, Argv: argv, Env: s.deps.TestServiceEnv,
+		Label: w.name + " redundancy", Input: input, UnwatchedBound: testsclient.UnwatchedBound})
 	switch {
-	case standdown.CutShort(ctx, err):
-		// THE CALLER LEFT (its command was stopped, or its session ended),
-		// which cancels the measurement and kills its script: stopped as
-		// asked, no failure of the runner's (2026-12-23: seven measurements
-		// whose agents stopped their background command were ERRORs).
-		log.Info(opRunRedundancy, "a measurement's caller went away, so the measurement was stopped", dlog.Context{"dir": dir, "cause": err.Error()})
+	case err != nil && ctx.Err() != nil:
+		log.Info(opRunRedundancy, "a measurement's caller went away as it was started; a run the service started anyway is stopped by its no-watcher bound",
+			dlog.Context{"dir": dir, "cause": err.Error()})
 		return ctx.Err()
-	case standdown.CutShort(s.life, err):
-		return s.answerMeasurementCutByExit(log, stream, dir)
+	case errors.Is(err, testsclient.ErrUnavailable):
+		log.Error(opRunRedundancy, "a measurement could not be started: the test service is unreachable", dlog.Context{"dir": dir, "cause": err.Error()})
+		return sendRedundancyError(stream, &zettelv1.RunRedundancyError{Cause: &zettelv1.RunRedundancyError_ServiceUnavailable{
+			ServiceUnavailable: &zettelv1.RunRedundancyServiceUnavailable{Detail: err.Error()}}})
 	case err != nil:
 		log.Error(opRunRedundancy, "a measurement could not be run", dlog.Context{"dir": dir, "cause": err.Error()})
 		return sendRedundancyRunnerFailed(stream, fmt.Sprintf("run %s: %v", strings.Join(argv, " "), err))
 	}
-	log.Info(opRunRedundancy, "a workspace's measurement ended", dlog.Context{"dir": dir, "exit_code": result.ExitCode, "wall_seconds": result.Wall.Seconds()})
-	return stream.Send(&zettelv1.RunRedundancyResponse{Frame: &zettelv1.RunRedundancyResponse_Ended{Ended: &zettelv1.RunRedundancyEnded{ExitCode: int32(result.ExitCode)}}})
+	log.Info(opRunRedundancy, "started a workspace's measurement on the test service", dlog.Context{"dir": dir, "run": run, "argv": strings.Join(argv, " ")})
+	if err := stream.Send(&zettelv1.RunRedundancyResponse{Frame: &zettelv1.RunRedundancyResponse_Started{
+		Started: &zettelv1.RunRedundancyStarted{Run: &zettelv1.RedundancyRunId{Value: run}}}}); err != nil {
+		log.Info(opRunRedundancy, "a measurement's caller went away before it was told its run; its no-watcher bound stops it",
+			dlog.Context{"dir": dir, "run": run, "cause": err.Error()})
+		return err
+	}
+	return s.relayRedundancy(ctx, opRunRedundancy, log, run, 1, redundancySink{
+		line: func(l *zettelv1.RedundancyRunLine) error {
+			return stream.Send(&zettelv1.RunRedundancyResponse{Frame: &zettelv1.RunRedundancyResponse_Line{Line: l}})
+		},
+		ended: func(e *zettelv1.RedundancyRunEnded) error {
+			return stream.Send(&zettelv1.RunRedundancyResponse{Frame: &zettelv1.RunRedundancyResponse_Ended{Ended: e}})
+		},
+		failure: func(f *zettelv1.RedundancyRunFailure) error {
+			return stream.Send(&zettelv1.RunRedundancyResponse{Frame: &zettelv1.RunRedundancyResponse_Failure{Failure: f}})
+		},
+	})
 }
 
-// answerMeasurementCutByExit ends the stream of a measurement this daemon's
-// exit stopped: handed to the successor that serves its workspace next, or the
-// runner's failure when none does.
-func (s *server) answerMeasurementCutByExit(log dlog.Logger, stream *connect.ServerStream[zettelv1.RunRedundancyResponse], dir string) error {
-	if successor := s.deps.SuccessorAddress(); successor != "" {
-		log.Info(opRunRedundancy, "this daemon is exiting for a handover; it stopped a measurement and names its successor", dlog.Context{"dir": dir, "successor": successor})
-		return sendRedundancyError(stream, &zettelv1.RunRedundancyError{Cause: &zettelv1.RunRedundancyError_TransferringAway{TransferringAway: &zettelv1.RunRedundancyTransferringAway{Address: s.successorForClients()}}})
+// WatchRedundancy relays a measurement the caller names, from a line.
+func (s *server) WatchRedundancy(
+	ctx context.Context,
+	req *connect.Request[zettelv1.WatchRedundancyRequest],
+	stream *connect.ServerStream[zettelv1.WatchRedundancyResponse],
+) error {
+	sink := redundancySink{
+		line: func(l *zettelv1.RedundancyRunLine) error {
+			return stream.Send(&zettelv1.WatchRedundancyResponse{Frame: &zettelv1.WatchRedundancyResponse_Line{Line: l}})
+		},
+		ended: func(e *zettelv1.RedundancyRunEnded) error {
+			return stream.Send(&zettelv1.WatchRedundancyResponse{Frame: &zettelv1.WatchRedundancyResponse_Ended{Ended: e}})
+		},
+		failure: func(f *zettelv1.RedundancyRunFailure) error {
+			return stream.Send(&zettelv1.WatchRedundancyResponse{Frame: &zettelv1.WatchRedundancyResponse_Failure{Failure: f}})
+		},
 	}
-	log.Info(opRunRedundancy, "this daemon is stopping; it stopped a measurement before its end", dlog.Context{"dir": dir})
-	return sendRedundancyRunnerFailed(stream, "the daemon stopped before the measurement ended, and no successor serves; run it again once the daemon is back")
+	run := req.Msg.GetRun().GetValue()
+	if run == "" {
+		s.log.Info(opWatchRedundancy, "refused a watch of a measurement that names no run", nil)
+		return sink.failure(&zettelv1.RedundancyRunFailure{Detail: "the watch names no run",
+			Cause: &zettelv1.RedundancyRunFailure_NoRun{NoRun: &zettelv1.RedundancyRunNoRun{}}})
+	}
+	// AN EXITING DAEMON DOES NOT TAKE THE WATCH: a caller told it had would
+	// count the run as served and ask the same daemon again without end.
+	if s.life.Err() != nil {
+		f := s.redundancyExitFailure()
+		s.log.Info(opWatchRedundancy, "turned a measurement's watcher away: the daemon is exiting and the measurement goes on",
+			dlog.Context{"run": run, "why": f.GetDetail()})
+		return sink.failure(f)
+	}
+	// THE CALLER IS TOLD IT REACHED A DAEMON AT ONCE: a run may write nothing
+	// for minutes.
+	if err := stream.Send(&zettelv1.WatchRedundancyResponse{Frame: &zettelv1.WatchRedundancyResponse_Watching{Watching: &zettelv1.WatchRedundancyWatching{}}}); err != nil {
+		s.log.Info(opWatchRedundancy, "a measurement's watcher went away before it was watched", dlog.Context{"run": run, "cause": err.Error()})
+		return err
+	}
+	from := max(req.Msg.GetFromLine(), 1)
+	s.log.Info(opWatchRedundancy, "watching a measurement for a caller", dlog.Context{"run": run, "from_line": from})
+	return s.relayRedundancy(ctx, opWatchRedundancy, s.log, run, from, sink)
+}
+
+// relayRedundancy tells SINK run RUN's lines from line FROM on, then its end
+// or why the daemon tells no more of it. The run goes on whatever this relay
+// does.
+func (s *server) relayRedundancy(ctx context.Context, op string, log dlog.Logger, run string, from uint64, sink redundancySink) error {
+	lived, release := ctxend.WithLife(ctx, s.life)
+	defer release()
+	watchCtx, cancel := context.WithCancel(lived)
+	defer cancel()
+	var sendErr error
+	end, err := s.deps.TestService.Watch(watchCtx, run, from, func(n uint64, text string) {
+		if sendErr != nil {
+			return
+		}
+		if sendErr = sink.line(&zettelv1.RedundancyRunLine{Number: n, Text: text}); sendErr != nil {
+			cancel()
+		}
+	})
+	gone := func(cause error) {
+		log.Info(op, "a measurement's caller went away; the measurement goes on until its no-watcher bound",
+			dlog.Context{"run": run, "cause": cause.Error()})
+	}
+	fail := func(f *zettelv1.RedundancyRunFailure) error {
+		if err := sink.failure(f); err != nil {
+			gone(err)
+			return err
+		}
+		return nil
+	}
+	switch {
+	case sendErr != nil:
+		gone(sendErr)
+		return sendErr
+	case err != nil && ctx.Err() != nil:
+		gone(ctx.Err())
+		return ctx.Err()
+	case err != nil && s.life.Err() != nil:
+		// THE DAEMON'S EXIT ENDS THE RELAY, not the run: the caller watches it
+		// on whatever daemon serves next.
+		f := s.redundancyExitFailure()
+		log.Info(op, "the daemon's exit ended a measurement's relay; the measurement goes on", dlog.Context{"run": run, "why": f.GetDetail()})
+		return fail(f)
+	case errors.Is(err, testsclient.ErrUnknownRun):
+		log.Error(op, "a watched measurement is one the test service holds no record of", dlog.Context{"run": run, "cause": err.Error()})
+		return fail(&zettelv1.RedundancyRunFailure{Detail: err.Error(),
+			Cause: &zettelv1.RedundancyRunFailure_UnknownRun{UnknownRun: &zettelv1.RedundancyRunUnknownRun{}}})
+	case errors.Is(err, testsclient.ErrUnavailable):
+		log.Error(op, "a measurement could not be watched: the test service is unreachable", dlog.Context{"run": run, "cause": err.Error()})
+		return fail(&zettelv1.RedundancyRunFailure{Detail: err.Error(),
+			Cause: &zettelv1.RedundancyRunFailure_ServiceUnavailable{ServiceUnavailable: &zettelv1.RedundancyRunServiceUnavailable{}}})
+	case err != nil:
+		log.Error(op, "a measurement's watch could not be read", dlog.Context{"run": run, "cause": err.Error()})
+		return fail(&zettelv1.RedundancyRunFailure{Detail: err.Error(),
+			Cause: &zettelv1.RedundancyRunFailure_Unreadable{Unreadable: &zettelv1.RedundancyRunUnreadable{}}})
+	case end.Lost:
+		log.Error(op, "a measurement was lost by the test service", dlog.Context{"run": run, "cause": end.LostDetail})
+		return fail(&zettelv1.RedundancyRunFailure{Detail: end.LostDetail,
+			Cause: &zettelv1.RedundancyRunFailure_Lost{Lost: &zettelv1.RedundancyRunLost{}}})
+	case end.Unwatched:
+		detail := fmt.Sprintf("run %s stood with no watcher for %s and was stopped", run, testsclient.UnwatchedBound)
+		log.Error(op, "a measurement was stopped for standing with no watcher", dlog.Context{"run": run, "cause": detail})
+		return fail(&zettelv1.RedundancyRunFailure{Detail: detail,
+			Cause: &zettelv1.RedundancyRunFailure_Unwatched{Unwatched: &zettelv1.RedundancyRunUnwatched{}}})
+	}
+	log.Info(op, "a workspace's measurement ended", dlog.Context{"run": run, "exit_code": end.ExitCode, "wall_seconds": end.Wall.Seconds()})
+	if err := sink.ended(&zettelv1.RedundancyRunEnded{ExitCode: int32(end.ExitCode)}); err != nil {
+		gone(err)
+		return err
+	}
+	return nil
+}
+
+// redundancyExitFailure is what an exiting daemon says of a measurement it
+// relays no more: a cause its caller follows to the daemon serving next.
+func (s *server) redundancyExitFailure() *zettelv1.RedundancyRunFailure {
+	if s.deps.SuccessorAddress() != "" {
+		return &zettelv1.RedundancyRunFailure{Detail: "this daemon handed over to its successor",
+			Cause: &zettelv1.RedundancyRunFailure_TransferringAway{TransferringAway: &zettelv1.RedundancyRunTransferringAway{}}}
+	}
+	return &zettelv1.RedundancyRunFailure{Detail: "this daemon is stopping",
+		Cause: &zettelv1.RedundancyRunFailure_DaemonStopping{DaemonStopping: &zettelv1.RedundancyRunDaemonStopping{}}}
 }
 
 func sendRedundancyError(stream *connect.ServerStream[zettelv1.RunRedundancyResponse], e *zettelv1.RunRedundancyError) error {

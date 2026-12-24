@@ -3,14 +3,20 @@
 // the measurement's output.
 //
 // THE DAEMON IS THE ONE RUNNER OF TESTS, and a measurement runs tests: every
-// case alone, under every mutant. So it runs where every test run does, from
-// the workspace's own worktree, at background priority, and never by hand.
+// case alone, under every mutant. So it runs from the workspace's own
+// worktree, at background priority, and never by hand.
+//
+// IT RUNS ON THE TESTS SERVICE, NOT IN THE DAEMON, as a merge gate's run does:
+// one outlasts the daemon that started it. The stream names the run first and
+// numbers every line, so a caller whose stream breaks watches the same run
+// again (WatchRedundancy). A run nobody watches is stopped by the service.
 syntax = "proto3";
 
 package zettel.v1;
 
 import "testrun/v1/redundancy.proto";
 import "workspace/v1/workspace.proto";
+import "zettel/v1/redundancy_run.proto";
 
 option go_package = "zettel/proto/zettel/v1;zettelv1";
 
@@ -24,24 +30,29 @@ message RunRedundancyRequest {
 
 // One frame of the measurement's stream.
 message RunRedundancyResponse {
-  // Exactly one arm is set. A measurement that starts streams its output,
-  // line by line, and ends with `ended`; one the daemon cannot start streams
-  // one `error` and closes.
+  // Exactly one arm is set. A measurement that starts answers `started`, then
+  // its output line by line, then `ended`, or `failure` when the stream stops
+  // before the end. One that cannot start answers one `error` and closes.
   oneof frame {
-    // One line of the measurement's output.
-    string output_line = 1;
     // The measurement ended.
-    RunRedundancyEnded ended = 2;
-    // The daemon could not run the measurement.
+    RedundancyRunEnded ended = 2;
+    // The daemon could not start the measurement; nothing ran.
     RunRedundancyError error = 3;
+    // The measurement started: the first frame.
+    RunRedundancyStarted started = 4;
+    // One line of the measurement's output, with its place from one.
+    RedundancyRunLine line = 5;
+    // The stream stops before the measurement's end.
+    RedundancyRunFailure failure = 6;
   }
+  reserved 1;
+  reserved "output_line";
 }
 
-// How the measurement ended.
-message RunRedundancyEnded {
-  // The tool's exit status: 0 measured, anything else failed (its output says
-  // why).
-  int32 exit_code = 1;
+// The measurement started.
+message RunRedundancyStarted {
+  // The run on the tests service, which WatchRedundancy names.
+  RedundancyRunId run = 1;
 }
 
 // Why the measurement could not run.
@@ -54,6 +65,8 @@ message RunRedundancyError {
     RunRedundancyNoCommand no_command = 2;
     // The runner could not be started.
     RunRedundancyRunnerFailed runner_failed = 3;
+    // The tests service, which runs the measurement, could not be reached.
+    RunRedundancyServiceUnavailable service_unavailable = 5;
     // The daemon handed the workspace to a successor mid-handover; the
     // measurement is the successor's to serve.
     RunRedundancyTransferringAway transferring_away = 4;
@@ -72,6 +85,12 @@ message RunRedundancyUnknownWorkspace {}
 
 // The request names no command.
 message RunRedundancyNoCommand {}
+
+// The tests service could not be reached.
+message RunRedundancyServiceUnavailable {
+  // What went wrong.
+  string detail = 1;
+}
 
 // The runner could not be started.
 message RunRedundancyRunnerFailed {

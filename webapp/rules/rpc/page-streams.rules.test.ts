@@ -104,11 +104,12 @@ describe("the page's connection budget", () => {
       // The sidebar's text zoom: read through the mux's `sidebarTextScale`
       // arm.
       "watchSidebarTextScale",
-      // The agent CLI's test run and redundancy measurement: finite, but no
-      // page has any business opening either, so both stay guarded rather
-      // than exempted.
+      // The agent CLI's test run, redundancy measurement and watch of one:
+      // finite, but no page has any business opening any, so all stay guarded
+      // rather than exempted.
       "runTests",
       "runRedundancy",
+      "watchRedundancy",
     ];
 
     // Act.

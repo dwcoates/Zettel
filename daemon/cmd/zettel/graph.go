@@ -2291,6 +2291,10 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			Metrics:     metricsquery.New(metricsStoreURL(os.Getenv, paths.Zettel)),
 			Instance:    p.Instance,
 			Tests:       scripts,
+			// A MEASUREMENT RUNS WHERE A GATE'S RUN DOES, with the same
+			// environment added, so it outlives the daemon that started it.
+			TestService:    testsclient.New(p.Opts.testsSocket),
+			TestServiceEnv: gateEnv(os.Getenv("PATH"), gateEmacs),
 			SubagentMakers: subagentmaker.New(subagentmaker.Deps{
 				Workspaces: p.DB.ListWorkspaces,
 				Session:    p.DB.Session,

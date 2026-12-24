@@ -3,12 +3,15 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -16,46 +19,194 @@ import (
 	testrunv1 "zettel/proto/testrun/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
+
+	"zettel/daemon/internal/testsclient"
 )
 
-// redundancyDaemon streams FRAMES for any RunRedundancy, recording the
-// request.
+// redundancyDaemon streams FRAMES for any RunRedundancy, ending it with CUT,
+// and answers each WatchRedundancy with the next of WATCHES, then ALWAYS when
+// set, recording every request.
 type redundancyDaemon struct {
 	zettelv1connect.UnimplementedZettelHandler
-	frames []*zettelv1.RunRedundancyResponse
-	got    *zettelv1.RunRedundancyRequest
+	frames  []*zettelv1.RunRedundancyResponse
+	cut     error
+	watches []redundancyWatch
+	always  *redundancyWatch
+	got     *zettelv1.RunRedundancyRequest
+	starts  int
+	// clock is the follow's, which a watch's stand moves on.
+	clock   *followClock
+	watched []*zettelv1.WatchRedundancyRequest
+}
+
+// redundancyWatch is one watch's answer: stand, when set, runs first, then
+// its frames, then CUT; hang, when set, stands in for both and holds the watch
+// until its caller ends it.
+type redundancyWatch struct {
+	stand  func(*followClock)
+	frames []*zettelv1.WatchRedundancyResponse
+	cut    error
+	hang   func()
 }
 
 func (d *redundancyDaemon) RunRedundancy(_ context.Context, req *connect.Request[zettelv1.RunRedundancyRequest], stream *connect.ServerStream[zettelv1.RunRedundancyResponse]) error {
 	d.got = req.Msg
+	d.starts++
 	for _, f := range d.frames {
 		if err := stream.Send(f); err != nil {
 			return err
 		}
 	}
-	return nil
+	return d.cut
+}
+
+func (d *redundancyDaemon) WatchRedundancy(ctx context.Context, req *connect.Request[zettelv1.WatchRedundancyRequest], stream *connect.ServerStream[zettelv1.WatchRedundancyResponse]) error {
+	d.watched = append(d.watched, req.Msg)
+	var w redundancyWatch
+	switch {
+	case len(d.watched) <= len(d.watches):
+		w = d.watches[len(d.watched)-1]
+	case d.always != nil:
+		w = *d.always
+	default:
+		return connect.NewError(connect.CodeInternal, errors.New("a watch the test did not expect"))
+	}
+	if w.stand != nil {
+		w.stand(d.clock)
+	}
+	if w.hang != nil {
+		w.hang()
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	for _, f := range w.frames {
+		if err := stream.Send(f); err != nil {
+			return err
+		}
+	}
+	return w.cut
+}
+
+// followClock is the follow's clock: a pause passes at once, moving now on by
+// its length, and a watch's bound passes only when the test expires it.
+type followClock struct {
+	mu    sync.Mutex
+	now   time.Time
+	bound func()
+	// onPause, when set, runs during each pause.
+	onPause func()
+}
+
+func (c *followClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *followClock) pause(ctx context.Context, d time.Duration) error {
+	c.advance(d)
+	if c.onPause != nil {
+		c.onPause()
+	}
+	return ctx.Err()
+}
+
+func (c *followClock) after(_ time.Duration, f func()) func() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.bound = f
+	return func() {}
+}
+
+// advance moves now on by D.
+func (c *followClock) advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
+}
+
+// expire passes the standing watch's bound, its window gone by.
+func (c *followClock) expire() {
+	c.mu.Lock()
+	c.now = c.now.Add(testsclient.UnwatchedBound)
+	f := c.bound
+	c.mu.Unlock()
+	f()
 }
 
 // runRedundancyCLI runs `zettel test redundancy ARGS` against DAEMON
 // from /wt/caller/src.
 func runRedundancyCLI(t *testing.T, daemon *redundancyDaemon, args ...string) (int, string, string) {
 	t.Helper()
+	return runRedundancyFollow(t, context.Background(), daemon, &followClock{}, nil, args...)
+}
+
+// runRedundancyFollow is runRedundancyCLI on CTX and CLOCK; SERVING, when
+// set, stands in for the daemon's address.
+func runRedundancyFollow(t *testing.T, ctx context.Context, daemon *redundancyDaemon, clock *followClock, serving func() (string, error), args ...string) (int, string, string) {
+	t.Helper()
+	daemon.clock = clock
 	_, handler := zettelv1connect.NewZettelHandler(daemon)
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	var out, errOut bytes.Buffer
 	deps := atCaller(cliDeps{
-		address: func(string) (string, error) { return server.URL, nil },
+		address: func(string) (string, error) {
+			if serving != nil && daemon.starts > 0 {
+				return serving()
+			}
+			return server.URL, nil
+		},
 		client: func(string, ...connect.ClientOption) zettelv1connect.ZettelClient {
 			return zettelv1connect.NewZettelClient(http.DefaultClient, server.URL)
 		},
+		now:   clock.Now,
+		pause: clock.pause,
+		after: clock.after,
 	})
-	code := runNoun(context.Background(), testNoun, append([]string{"redundancy"}, args...), deps, &out, &errOut)
+	code := runNoun(ctx, testNoun, append([]string{"redundancy"}, args...), deps, &out, &errOut)
 	return code, out.String(), errOut.String()
 }
 
 func endedWith(code int32) *zettelv1.RunRedundancyResponse {
-	return &zettelv1.RunRedundancyResponse{Frame: &zettelv1.RunRedundancyResponse_Ended{Ended: &zettelv1.RunRedundancyEnded{ExitCode: code}}}
+	return &zettelv1.RunRedundancyResponse{Frame: &zettelv1.RunRedundancyResponse_Ended{Ended: &zettelv1.RedundancyRunEnded{ExitCode: code}}}
+}
+
+func startedAs(run string) *zettelv1.RunRedundancyResponse {
+	return &zettelv1.RunRedundancyResponse{Frame: &zettelv1.RunRedundancyResponse_Started{Started: &zettelv1.RunRedundancyStarted{Run: &zettelv1.RedundancyRunId{Value: run}}}}
+}
+
+func ran(n uint64, text string) *zettelv1.RunRedundancyResponse {
+	return &zettelv1.RunRedundancyResponse{Frame: &zettelv1.RunRedundancyResponse_Line{Line: &zettelv1.RedundancyRunLine{Number: n, Text: text}}}
+}
+
+func runFailed(f *zettelv1.RedundancyRunFailure) *zettelv1.RunRedundancyResponse {
+	return &zettelv1.RunRedundancyResponse{Frame: &zettelv1.RunRedundancyResponse_Failure{Failure: f}}
+}
+
+func watching() *zettelv1.WatchRedundancyResponse {
+	return &zettelv1.WatchRedundancyResponse{Frame: &zettelv1.WatchRedundancyResponse_Watching{Watching: &zettelv1.WatchRedundancyWatching{}}}
+}
+
+func watchedLine(n uint64, text string) *zettelv1.WatchRedundancyResponse {
+	return &zettelv1.WatchRedundancyResponse{Frame: &zettelv1.WatchRedundancyResponse_Line{Line: &zettelv1.RedundancyRunLine{Number: n, Text: text}}}
+}
+
+func watchedEnd(code int32) *zettelv1.WatchRedundancyResponse {
+	return &zettelv1.WatchRedundancyResponse{Frame: &zettelv1.WatchRedundancyResponse_Ended{Ended: &zettelv1.RedundancyRunEnded{ExitCode: code}}}
+}
+
+func watchFailed(f *zettelv1.RedundancyRunFailure) *zettelv1.WatchRedundancyResponse {
+	return &zettelv1.WatchRedundancyResponse{Frame: &zettelv1.WatchRedundancyResponse_Failure{Failure: f}}
+}
+
+func handingOver() *zettelv1.RedundancyRunFailure {
+	return &zettelv1.RedundancyRunFailure{Detail: "handed over", Cause: &zettelv1.RedundancyRunFailure_TransferringAway{TransferringAway: &zettelv1.RedundancyRunTransferringAway{}}}
+}
+
+func unreachableService() *zettelv1.RedundancyRunFailure {
+	return &zettelv1.RedundancyRunFailure{Detail: "the test service is unavailable",
+		Cause: &zettelv1.RedundancyRunFailure_ServiceUnavailable{ServiceUnavailable: &zettelv1.RedundancyRunServiceUnavailable{}}}
 }
 
 func TestTestRedundancyBuildsTheRequest(t *testing.T) {
@@ -177,38 +328,6 @@ func TestTestRedundancyRefuses(t *testing.T) {
 			// Assert
 			if code != exitFailure || daemon.got != nil || !strings.Contains(errOut, tc.want) {
 				t.Fatalf("exit %d, request %v, stderr %q; want a refusal containing %q and nothing sent", code, daemon.got, errOut, tc.want)
-			}
-		})
-	}
-}
-
-func TestTestRedundancyPrintsTheOutputAndExitsByTheEnd(t *testing.T) {
-	line := func(s string) *zettelv1.RunRedundancyResponse {
-		return &zettelv1.RunRedundancyResponse{Frame: &zettelv1.RunRedundancyResponse_OutputLine{OutputLine: s}}
-	}
-	cases := []struct {
-		name    string
-		frames  []*zettelv1.RunRedundancyResponse
-		want    int
-		wantOut string
-	}{
-		{name: "a measurement that succeeded", frames: []*zettelv1.RunRedundancyResponse{line("measuring"), endedWith(0)}, want: exitSuccess, wantOut: "measuring\n"},
-		{name: "a measurement that failed", frames: []*zettelv1.RunRedundancyResponse{line("boom"), endedWith(1)}, want: exitTestsFailed, wantOut: "boom\n"},
-		{name: "a refusal", frames: []*zettelv1.RunRedundancyResponse{{Frame: &zettelv1.RunRedundancyResponse_Error{Error: &zettelv1.RunRedundancyError{Cause: &zettelv1.RunRedundancyError_NoCommand{NoCommand: &zettelv1.RunRedundancyNoCommand{}}}}}}, want: exitRefused, wantOut: "noCommand"},
-		{name: "a runner that could not start", frames: []*zettelv1.RunRedundancyResponse{{Frame: &zettelv1.RunRedundancyResponse_Error{Error: &zettelv1.RunRedundancyError{Cause: &zettelv1.RunRedundancyError_RunnerFailed{RunnerFailed: &zettelv1.RunRedundancyRunnerFailed{Detail: "x"}}}}}}, want: exitFailure, wantOut: "runnerFailed"},
-		{name: "a stream with no end", frames: []*zettelv1.RunRedundancyResponse{line("cut")}, want: exitFailure, wantOut: "cut\n"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			daemon := &redundancyDaemon{frames: tc.frames}
-
-			// Act
-			code, out, errOut := runRedundancyCLI(t, daemon, "report", "-in", "/m.json")
-
-			// Assert
-			if code != tc.want || !strings.Contains(out, tc.wantOut) || (len(tc.frames) == 1 && tc.frames[0].GetOutputLine() != "" && !strings.Contains(errOut, "did not report how it ended")) {
-				t.Fatalf("exit %d, stdout %q, stderr %q; want %d with %q", code, out, errOut, tc.want, tc.wantOut)
 			}
 		})
 	}

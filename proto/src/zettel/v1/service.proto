@@ -195,6 +195,7 @@ import "zettel/v1/endpoint_watch_footer.proto";
 import "zettel/v1/endpoint_watch_host_workspace.proto";
 import "zettel/v1/endpoint_watch_login_terminal.proto";
 import "zettel/v1/endpoint_watch_page.proto";
+import "zettel/v1/endpoint_watch_redundancy.proto";
 import "zettel/v1/endpoint_watch_topbar.proto";
 import "zettel/v1/endpoint_watch_workspace_mentions.proto";
 import "zettel/v1/endpoint_watch_web_workspace.proto";
@@ -1054,6 +1055,9 @@ service Zettel {
   // Measure which test cases are redundant from one workspace's worktree,
   // streaming the measurement's output. See endpoint_run_redundancy.proto.
   rpc RunRedundancy(RunRedundancyRequest) returns (stream RunRedundancyResponse);
+  // Watch a measurement RunRedundancy started, by its run's id, from a line
+  // on. See endpoint_watch_redundancy.proto.
+  rpc WatchRedundancy(WatchRedundancyRequest) returns (stream WatchRedundancyResponse);
   // Whether the host's test CPU governor is on. See
   // endpoint_get_test_governor.proto.
   rpc GetTestGovernor(GetTestGovernorRequest) returns (GetTestGovernorResponse);
