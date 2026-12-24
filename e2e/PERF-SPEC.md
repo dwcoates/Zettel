@@ -243,6 +243,9 @@ Row 19 keeps its 60/150 ms budget and is marked **inherent-floor**: the poll is
 the design, not a defect candidate, and no assertion may be written that treats
 closing it as an improvement. §E's structural assertions therefore assert the
 cadence is PRESENT and unchanged, never that it is absent.
+THE POLL IS GONE SINCE 2026-12-24: the kernel tells the sidecar which file changed
+(`docs/optimization/WAITS-SIDECAR.md`), so the ruling's subject no longer exists.
+Row 19 keeps its budget.
 
 **Ruling 3 — Emacs draws no feed.** The webapp draws the feed; Emacs draws the
 tab bar, the modeline segment and the composer. This is why row 1 splits, why
@@ -1126,9 +1129,9 @@ operation vocabulary is checked. Recommendation: **accept**, as part of F3.
    heartbeat"; the actual period is `zettel-workspace-ready-view-fade-delay` = 2.0 s
    (`status.el:2313`).
 
-4. The proposal's premise that "the sidecar polls spools at 50 ms" describes
-   this suite's harness override, not the sidecar. Production is 1 s / 30 s
-   (`shim-sidecar/main.go:70-71`).
+4. The proposal's premise that "the sidecar polls spools at 50 ms" described
+   this suite's harness override, never production's 1 s. Neither exists since
+   2026-12-24: a spool is read when the kernel reports it changed.
 
 5. `proto/src/zettel/v1/service.proto` declares `Interrupt`,
    `AnswerQuestion`, `AnswerPermission` and `AnswerColdGate`, and elisp has a
