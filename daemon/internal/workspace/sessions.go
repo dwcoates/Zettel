@@ -2369,8 +2369,8 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 		log.Info(opBringUp, "no shim is brought up: the workspace is the successor's, not this daemon's", dlog.Context{
 			"workspace": string(ws), "socket": udsPath, "standing": "transferring_away",
 		})
-		return nil, pathNone, refuse(log, "OpenWorkspace", ArmTransferringAway,
-			fmt.Sprintf("workspace %q is served by the successor daemon", ws), false)
+		return nil, pathNone, fmt.Errorf("%w: %w", bringup.ErrServedElsewhere, refuse(log, "OpenWorkspace", ArmTransferringAway,
+			fmt.Sprintf("workspace %q is served by the successor daemon", ws), false))
 	}
 	// A WORKSPACE AN OLDER DAEMON STILL SERVES IS NEVER TAKEN FROM IT
 	// (docs/investigations/2026-11-16-several-daemons-plan.md). An older
@@ -2389,8 +2389,8 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 		log.Info(opBringUp, "no shim is brought up: an older daemon still serves the workspace, and it moves it here once it is free", dlog.Context{
 			"workspace": string(ws), "socket": udsPath, "elder": string(elder),
 		})
-		return nil, pathNone, refuse(log, "OpenWorkspace", ArmNotYetAdopted,
-			fmt.Sprintf("workspace %q is still served by the older daemon %s", ws, elder), false)
+		return nil, pathNone, fmt.Errorf("%w: %w", bringup.ErrServedElsewhere, refuse(log, "OpenWorkspace", ArmNotYetAdopted,
+			fmt.Sprintf("workspace %q is still served by the older daemon %s", ws, elder), false))
 	}
 	lockPath := f.deps.LockDir
 	state, err := f.probe(lockPath, dir)

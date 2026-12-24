@@ -40,3 +40,36 @@ func TestDeliveryOfMapsEveryValue(t *testing.T) {
 		})
 	}
 }
+
+func TestDeliveryToWireIsDeliveryOfsInverse(t *testing.T) {
+	tests := []struct {
+		name    string
+		in      wsm.Delivery
+		wantErr bool
+	}{
+		{name: "ordinary", in: wsm.DeliveryOrdinary},
+		{name: "deferred", in: wsm.DeliveryDeferred},
+		{name: "now", in: wsm.DeliveryNow},
+		{name: "a delivery with no spelling is an error", in: wsm.Delivery(99), wantErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			wire, err := DeliveryToWire(tc.in)
+
+			// Assert
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("DeliveryToWire = %v, want an error", wire)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("DeliveryToWire: %v", err)
+			}
+			if back, err := DeliveryOf(wire); err != nil || back != tc.in {
+				t.Fatalf("DeliveryOf(DeliveryToWire) = %v, %v; want %v", back, err, tc.in)
+			}
+		})
+	}
+}

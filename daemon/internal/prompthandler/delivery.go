@@ -32,3 +32,18 @@ func DeliveryOf(delivery *zettelv1.SubmitPromptDelivery) (wsm.Delivery, error) {
 		return 0, fmt.Errorf("delivery %d is not a delivery this daemon honors", int32(*delivery))
 	}
 }
+
+// DeliveryToWire is DeliveryOf's inverse, for a submission one daemon forwards
+// to another: the ordinary delivery is the absent field. A delivery with no
+// spelling there is an error.
+func DeliveryToWire(delivery wsm.Delivery) (*zettelv1.SubmitPromptDelivery, error) {
+	switch delivery {
+	case wsm.DeliveryOrdinary:
+		return nil, nil
+	case wsm.DeliveryDeferred:
+		return zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_DEFERRED.Enum(), nil
+	case wsm.DeliveryNow:
+		return zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_NOW.Enum(), nil
+	}
+	return nil, fmt.Errorf("delivery %d has no spelling on the wire", int(delivery))
+}

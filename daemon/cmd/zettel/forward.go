@@ -26,6 +26,7 @@ import (
 	"zettel/daemon/internal/resolve/topbar"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/server"
+	"zettel/daemon/internal/untoldnotice"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
 )
@@ -932,10 +933,11 @@ func (f *reportsForwarder) HandBack(ctx context.Context, ws ids.WorkspaceID, rec
 }
 
 // holdsForwarder is the prompt queue's Supersede for a notifier built before
-// the queue (workspacesubs): bound once the queue exists, and refusing,
+// the queue (workspacesubs): bound once the queue exists (through
+// promptroute.Holds), and refusing,
 // loudly, a supersession that arrives before it.
 type holdsForwarder struct {
-	lateBound[promptqueue.Service]
+	lateBound[untoldnotice.Holds]
 }
 
 // Supersede implements untoldnotice.Holds through the bound queue.

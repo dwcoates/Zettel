@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
 )
@@ -234,6 +235,9 @@ func TestStartBringsUpNoShimForAWorkspaceAnElderStillServes(t *testing.T) {
 			switch {
 			case tt.wantRefuse:
 				asRefusal(t, err, ArmNotYetAdopted)
+				if !errors.Is(err, bringup.ErrServedElsewhere) {
+					t.Fatalf("Start = %v, want one saying another daemon serves the workspace", err)
+				}
 				if f.probes != 0 || f.supervisor.spawnAttempts != 0 {
 					t.Fatalf("probes = %d, spawn attempts = %d, want 0 and 0: the elder's shim is not this daemon's", f.probes, f.supervisor.spawnAttempts)
 				}

@@ -618,6 +618,8 @@ func TestARevivalAStandDownCutShortIsRecordedAsOne(t *testing.T) {
 	}{
 		{name: "a stop of the session is a stand-down", reviveErr: fmt.Errorf("start session: %w", bringup.ErrNotServed), level: "info",
 			message: "a stand-down this daemon ordered cut the revival short; the submission waits for the session's next bring-up", notLevel: "error"},
+		{name: "a workspace another daemon serves is no failure", reviveErr: fmt.Errorf("start session: %w", bringup.ErrServedElsewhere), level: "info",
+			message: "another daemon serves the workspace, so it is not revived here; the submission waits for the daemon that serves it", notLevel: "error"},
 		{name: "a shim that would not spawn is a failure", reviveErr: errors.New("the shim would not spawn"), level: "error",
 			message: "the revival failed; the submission cannot be delivered", notLevel: "info"},
 		{name: "a workspace forgotten while the revival ran is no failure", reviveErr: fmt.Errorf("claim serving: %w", wsm.ErrNotFound), level: "info",

@@ -18,6 +18,7 @@ import (
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/workspace"
@@ -36,6 +37,9 @@ func (s *server) SubmitPrompt(
 		return nil, err
 	}
 	resp := &zettelv1.SubmitPromptResponse{}
+	if req.Header().Get(promptroute.DaemonPromptHeader) != "" {
+		return s.submitDaemonPrompt(ctx, req.Msg, resp)
+	}
 	subject, r, err := s.resolveRef(ctx, rpc, req.Msg.GetWorkspace())
 	if err != nil {
 		return nil, failResolution(s.log, rpc, err)

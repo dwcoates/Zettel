@@ -302,13 +302,13 @@ func (s *server) directQuestionSaid(subject resolved, req *zettelv1.SubmitPrompt
 
 // cardQuestionSend sends QUESTION, asked in REQ, to the workspace already
 // addressing its card, as an agent-sent prompt from the asker SUBJECT,
-// through SubmitPrompt itself, so the recipient meets exactly the refusals
+// through submitAgentSent, so the recipient meets exactly the refusals
 // `workspace prompt` meets and both feeds draw the send. The person pressed
 // `?`, so the send is the user's (as_user), and its key is derived from the
 // asker's, so a resent submission is not delivered twice.
 func (s *server) cardQuestionSend(subject resolved, req *zettelv1.SubmitPromptRequest, question string) workspace.CardQuestionSend {
 	return func(ctx context.Context, to wsm.Workspace) (*zettelv1.SubmitPromptError, error) {
-		resp, err := s.SubmitPrompt(ctx, connect.NewRequest(agentSentPrompt(to, subject.Record.Ref(), feed.SaidText(question), req.GetIdempotencyKey()+":card-question", true)))
+		resp, err := s.submitAgentSent(ctx, agentSentPrompt(to, subject.Record.Ref(), feed.SaidText(question), req.GetIdempotencyKey()+":card-question", true))
 		if err != nil {
 			return nil, err
 		}

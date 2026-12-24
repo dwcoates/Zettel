@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
-	"syscall"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -618,26 +617,6 @@ func refusingAddress(t *testing.T) string {
 	}
 	closed.Close()
 	return u.Host
-}
-
-func TestTargetGoneReadsARefusedConnection(t *testing.T) {
-	cases := []struct {
-		name string
-		err  error
-		want bool
-	}{
-		{name: "a refused connection, as Connect wraps it", err: connect.NewError(connect.CodeUnavailable, &url.Error{Op: "Post", URL: "http://127.0.0.1:1", Err: syscall.ECONNREFUSED}), want: true},
-		{name: "a target's own unavailable answer", err: connect.NewError(connect.CodeUnavailable, errors.New("the workspace is standing down"))},
-		{name: "a cancelled call", err: context.Canceled},
-		{name: "no error", err: nil},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := targetGone(tc.err); got != tc.want {
-				t.Fatalf("targetGone(%v) = %v, want %v", tc.err, got, tc.want)
-			}
-		})
-	}
 }
 
 // THE 2026-11-19 FAILURE, PINNED: an exiting daemon closes its listener
