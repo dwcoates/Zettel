@@ -59,7 +59,7 @@ func TestLiveShellRunsAnnouncedBeforeFailureArmIsARefusalNamingItsKind(t *testin
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange.
-			client, lines := serveLogged(t, &fakeStore{liveShells: &storev1.GetLiveShellRunsAnnouncedBeforeResponse{
+			client, logs := serveLogged(t, &fakeStore{liveShells: &storev1.GetLiveShellRunsAnnouncedBeforeResponse{
 				Result: &storev1.GetLiveShellRunsAnnouncedBeforeResponse_Failure{Failure: test.failure},
 			}})
 
@@ -71,14 +71,14 @@ func TestLiveShellRunsAnnouncedBeforeFailureArmIsARefusalNamingItsKind(t *testin
 			if !ok || refusal.Kind != test.wantKind || refusal.Field != test.wantField {
 				t.Fatalf("error = %v, want a %v refusal naming %q", err, test.wantKind, test.wantField)
 			}
-			requireOnceIn(t, parseLogLines(t, *lines), "storeclient-live-shell-runs", "error")
+			requireOnceIn(t, parseLogLines(t, logs.Lines()), "storeclient-live-shell-runs", "error")
 		})
 	}
 }
 
 func TestLiveShellRunsAnnouncedBeforeUnsetResultIsAnError(t *testing.T) {
 	// Arrange.
-	client, lines := serveLogged(t, &fakeStore{liveShells: &storev1.GetLiveShellRunsAnnouncedBeforeResponse{}})
+	client, logs := serveLogged(t, &fakeStore{liveShells: &storev1.GetLiveShellRunsAnnouncedBeforeResponse{}})
 
 	// Act.
 	_, err := client.LiveShellRunsAnnouncedBefore(ctx(), 1000)
@@ -87,7 +87,7 @@ func TestLiveShellRunsAnnouncedBeforeUnsetResultIsAnError(t *testing.T) {
 	if err == nil || IsRefusal(err) {
 		t.Fatalf("error = %v, want a non-refusal error for an unset result", err)
 	}
-	requireOnceIn(t, parseLogLines(t, *lines), "storeclient-live-shell-runs", "error")
+	requireOnceIn(t, parseLogLines(t, logs.Lines()), "storeclient-live-shell-runs", "error")
 }
 
 func TestLiveShellRunsAnnouncedBeforeTransportErrorIsNotARefusal(t *testing.T) {

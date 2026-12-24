@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"zettel/logging/repeats/repeatstest"
 	"zettel/shim-claude-sidecar/internal/logging"
 )
 
@@ -16,18 +17,11 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-type sliceWriter struct{ lines *[]string }
-
-func (w sliceWriter) Write(p []byte) (int, error) {
-	*w.lines = append(*w.lines, string(p))
-	return len(p), nil
-}
-
-func index(t *testing.T, stateDir string) (*Index, *[]string) {
+func index(t *testing.T, stateDir string) (*Index, *repeatstest.Capture) {
 	t.Helper()
-	var logs []string
-	log := logging.New(sliceWriter{lines: &logs}, io.Discard).With(logging.Context{Component: "identity-test"})
-	return New(stateDir, log), &logs
+	logs := &repeatstest.Capture{}
+	log := logging.New(io.Discard, logs).With(logging.Context{Component: "identity-test"})
+	return New(stateDir, log), logs
 }
 
 // The three fixture ids. They are spelled as real uuids because that is what
@@ -267,7 +261,7 @@ func TestAMalformedRecordIsRefusedAndStated(t *testing.T) {
 			if got.Original != rotated {
 				t.Errorf("an unusable record resolved %q to %q; an unreadable record must never decide a book", rotated, got.Original)
 			}
-			requireOnceIn(t, parseLogLines(t, *logs), "identity-record", "warn")
+			requireOnceIn(t, parseLogLines(t, logs.Lines()), "identity-record", "warn")
 		})
 	}
 }
@@ -292,7 +286,7 @@ func TestALinkMissingItsVendorFieldFallsBackToItsFileName(t *testing.T) {
 	if got.Original != original {
 		t.Errorf("the link resolved %q to %q, want %q from its file name", rotated, got.Original, original)
 	}
-	requireOnceIn(t, parseLogLines(t, *logs), "identity-record", "warn")
+	requireOnceIn(t, parseLogLines(t, logs.Lines()), "identity-record", "warn")
 }
 
 // TestAnAgentIdRecordWithNoOriginalIsRefused: the shim treats such a file as a
@@ -313,7 +307,7 @@ func TestAnAgentIdRecordWithNoOriginalIsRefused(t *testing.T) {
 	if got := idx.Resolve(original); got.Source != SourceUnrecorded {
 		t.Errorf("an agent-id.json naming no original still answered %+v", got)
 	}
-	requireOnceIn(t, parseLogLines(t, *logs), "identity-record", "warn")
+	requireOnceIn(t, parseLogLines(t, logs.Lines()), "identity-record", "warn")
 }
 
 // TestRefreshOverAMissingStateRootIsSilent: the sidecar may run beside a daemon
@@ -327,7 +321,7 @@ func TestRefreshOverAMissingStateRootIsSilent(t *testing.T) {
 	idx.Refresh()
 
 	// Assert.
-	for _, rec := range parseLogLines(t, *logs) {
+	for _, rec := range parseLogLines(t, logs.Lines()) {
 		if rec.Level == "warn" || rec.Level == "error" {
 			t.Errorf("an absent state root produced %q at %q: %s", rec.Operation, rec.Level, rec.Message)
 		}

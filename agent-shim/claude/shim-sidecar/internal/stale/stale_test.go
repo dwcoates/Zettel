@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/repeats/repeatstest"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/tail"
 )
@@ -18,18 +19,11 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-type sliceWriter struct{ lines *[]string }
-
-func (w sliceWriter) Write(p []byte) (int, error) {
-	*w.lines = append(*w.lines, string(p))
-	return len(p), nil
-}
-
-func tracker(t *testing.T, opt Options) (*Tracker, *[]string) {
+func tracker(t *testing.T, opt Options) (*Tracker, *repeatstest.Capture) {
 	t.Helper()
-	var logs []string
-	log := logging.New(sliceWriter{lines: &logs}, io.Discard).With(logging.Context{Component: "stale-test"})
-	return New(opt, log), &logs
+	logs := &repeatstest.Capture{}
+	log := logging.New(io.Discard, logs).With(logging.Context{Component: "stale-test"})
+	return New(opt, log), logs
 }
 
 const (
@@ -216,7 +210,7 @@ func TestBootSweepWithoutABootTimeIsLoud(t *testing.T) {
 	if len(lost) != 0 {
 		t.Fatalf("swept %+v without a boot time", lost)
 	}
-	requireOnceIn(t, parseLogLines(t, *logs), "boot-sweep", "warn")
+	requireOnceIn(t, parseLogLines(t, logs.Lines()), "boot-sweep", "warn")
 }
 
 func TestSweepStopsTrackingWhatItConcluded(t *testing.T) {
@@ -252,7 +246,7 @@ func TestASilenceConclusionIsStatedAtInfo(t *testing.T) {
 	tr.Sweep(bootMs, nowMs+shellMs, allSeen)
 
 	// Assert.
-	records := parseLogLines(t, *logs)
+	records := parseLogLines(t, logs.Lines())
 	requireNoneIn(t, records, "lost-policy", "warn")
 	rec := requireConclusion(t, records)
 	if got := ctxString(t, rec, "reason"); got != string(ReasonWentSilent) {
@@ -428,7 +422,7 @@ func TestSweepStatesAnUnknownBootTimeOnce(t *testing.T) {
 	tr.Sweep(0, nowMs, allSeen)
 
 	// Assert.
-	rec := requireOnceIn(t, parseLogLines(t, *logs), "lost-policy", "debug")
+	rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "lost-policy", "debug")
 	if rec.Verbosity != "verbose" {
 		t.Fatalf("the inert-boot-arm statement was recorded at verbosity %q, want verbose", rec.Verbosity)
 	}
@@ -459,7 +453,7 @@ const startMs = nowMs + int64(1000)
 
 // trackerFromStart builds a tracker whose startup catch-up boundary is set, so
 // the sweep can tell backlog from a steady-state conclusion.
-func trackerFromStart(t *testing.T, opt Options, processStartMs int64) (*Tracker, *[]string) {
+func trackerFromStart(t *testing.T, opt Options, processStartMs int64) (*Tracker, *repeatstest.Capture) {
 	t.Helper()
 	tr, logs := tracker(t, opt)
 	tr.SetProcessStart(processStartMs)
@@ -478,7 +472,7 @@ func TestStartupCatchUpSummarizesABacklogOfSilentRunsAsOneRecord(t *testing.T) {
 
 	// Assert: one summary at info naming the class and the count, never three
 	// per-item warnings.
-	records := parseLogLines(t, *logs)
+	records := parseLogLines(t, logs.Lines())
 	rec := requireOnceIn(t, records, "catchup-summary", "info")
 	if got := ctxString(t, rec, "reason"); got != string(ReasonWentSilent) {
 		t.Fatalf("summary reason = %q, want %q", got, ReasonWentSilent)
@@ -502,7 +496,7 @@ func TestStartupCatchUpStatesEachBacklogRunAtDebug(t *testing.T) {
 
 	// Assert: nothing is silenced — each backlog conclusion is still stated, at
 	// debug, so the per-file detail is retrievable behind the summary.
-	if got := len(opsAt(parseLogLines(t, *logs), "lost-policy", "debug")); got != 2 {
+	if got := len(opsAt(parseLogLines(t, logs.Lines()), "lost-policy", "debug")); got != 2 {
 		t.Fatalf("catch-up stated %d per-item debug records, want one per backlog run (2)", got)
 	}
 }
@@ -517,7 +511,7 @@ func TestASteadyStateRunAfterCatchUpIsStatedPerItem(t *testing.T) {
 
 	// Assert: a newly-arising conclusion is stated per item, never folded into a
 	// catch-up summary.
-	records := parseLogLines(t, *logs)
+	records := parseLogLines(t, logs.Lines())
 	requireConclusion(t, records)
 	if got := len(opsAt(records, "catchup-summary", "")); got != 0 {
 		t.Fatalf("a steady-state run produced %d catch-up summaries, want none", got)
@@ -532,7 +526,7 @@ func TestAnEmptyBacklogEmitsNoCatchUpSummary(t *testing.T) {
 	tr.Sweep(bootMs, startMs+shellMs, allSeen)
 
 	// Assert.
-	if got := len(opsAt(parseLogLines(t, *logs), "catchup-summary", "")); got != 0 {
+	if got := len(opsAt(parseLogLines(t, logs.Lines()), "catchup-summary", "")); got != 0 {
 		t.Fatalf("an empty backlog emitted %d catch-up summaries, want none", got)
 	}
 }
@@ -547,7 +541,7 @@ func TestStartupCatchUpSummarizesEachClassSeparately(t *testing.T) {
 	tr.Sweep(bootMs, startMs+shellMs, allSeen)
 
 	// Assert: the arm IS the class, so each gets its own one-line summary.
-	records := parseLogLines(t, *logs)
+	records := parseLogLines(t, logs.Lines())
 	summaries := map[string]int{}
 	for _, r := range opsAt(records, "catchup-summary", "info") {
 		summaries[ctxString(t, r, "reason")] = ctxInt(t, r, "repeat_count")
@@ -573,7 +567,7 @@ func TestABootSweepBacklogIsSummarizedNotStatedPerRun(t *testing.T) {
 	tr.BootSweep(bootMs, startMs)
 
 	// Assert.
-	records := parseLogLines(t, *logs)
+	records := parseLogLines(t, logs.Lines())
 	rec := requireOnceIn(t, records, "catchup-summary", "info")
 	if got := ctxString(t, rec, "reason"); got != string(ReasonSweptUp) {
 		t.Fatalf("boot-sweep summary reason = %q, want %q", got, ReasonSweptUp)
@@ -649,7 +643,7 @@ func TestATreeRemovedVanishStatesTheGraceClockWithoutWarning(t *testing.T) {
 	tr.MarkVanished("/private/tmp/b1.output", nowMs, BenignTreeRemoved)
 
 	// Assert.
-	requireNoneIn(t, parseLogLines(t, *logs), "lost-policy", "warn")
+	requireNoneIn(t, parseLogLines(t, logs.Lines()), "lost-policy", "warn")
 }
 
 func TestAnUnlinkUnderAStandingDirectoryStillWarnsTheGraceClock(t *testing.T) {
@@ -661,7 +655,7 @@ func TestAnUnlinkUnderAStandingDirectoryStillWarnsTheGraceClock(t *testing.T) {
 	tr.MarkVanished("/private/tmp/b1.output", nowMs, "")
 
 	// Assert.
-	requireOnceIn(t, parseLogLines(t, *logs), "lost-policy", "warn")
+	requireOnceIn(t, parseLogLines(t, logs.Lines()), "lost-policy", "warn")
 }
 
 func TestATreeRemovedConclusionIsStatedAtInfo(t *testing.T) {
@@ -675,7 +669,7 @@ func TestATreeRemovedConclusionIsStatedAtInfo(t *testing.T) {
 
 	// Assert: no warning anywhere on the path, and the conclusion still joins to
 	// its terminal on the wire's own arm.
-	records := parseLogLines(t, *logs)
+	records := parseLogLines(t, logs.Lines())
 	requireNoneIn(t, records, "lost-policy", "warn")
 	rec := requireConclusion(t, records)
 	if got := ctxString(t, rec, "reason"); got != string(ReasonFileVanished) {
@@ -709,7 +703,7 @@ func TestAnUnlinkUnderAStandingDirectoryStillWarnsItsConclusion(t *testing.T) {
 
 	// Assert: two warnings — the grace clock and the conclusion — is the old
 	// behavior, and the conclusion is the one this asserts.
-	warnings := opsAt(parseLogLines(t, *logs), "lost-policy", "warn")
+	warnings := opsAt(parseLogLines(t, logs.Lines()), "lost-policy", "warn")
 	if len(warnings) != 2 || !strings.Contains(warnings[1].Message, "run concluded LOST") {
 		t.Fatalf("lost-policy warnings were %v, want the grace clock and then the conclusion", warnings)
 	}
@@ -761,7 +755,7 @@ func TestEveryBenignEndStatesItsConclusionWithoutWarning(t *testing.T) {
 			lost := tr.Sweep(bootMs, nowMs+1000, allSeen)
 
 			// Assert: no warning anywhere, and the wire arm is untouched.
-			requireNoneIn(t, parseLogLines(t, *logs), "lost-policy", "warn")
+			requireNoneIn(t, parseLogLines(t, logs.Lines()), "lost-policy", "warn")
 			if len(lost) != 1 || lost[0].Reason != ReasonFileVanished || lost[0].BenignEnd != tc.benign {
 				t.Fatalf("swept %+v, want one file_vanished conclusion carrying %q", lost, tc.benign)
 			}
@@ -819,7 +813,7 @@ func TestSettleStatesATrackedRunAtInfo(t *testing.T) {
 	tr.Settle("/private/tmp/b1.output")
 
 	// Assert.
-	rec := requireSettleRecord(t, parseLogLines(t, *logs), "run settled by a terminal read")
+	rec := requireSettleRecord(t, parseLogLines(t, logs.Lines()), "run settled by a terminal read")
 	if rec.Level != "info" {
 		t.Fatalf("the settle was recorded at %q, want info", rec.Level)
 	}
@@ -914,7 +908,7 @@ func TestSettledByRecordStatesTheRunOnceAtInfo(t *testing.T) {
 	tr.SettledByRecord(shellRun("/private/tmp/b1.output", nowMs), 42)
 
 	// Assert.
-	rec := requireSettleRecord(t, parseLogLines(t, *logs), "run already settled per the store")
+	rec := requireSettleRecord(t, parseLogLines(t, logs.Lines()), "run already settled per the store")
 	if rec.Level != "info" || !strings.Contains(rec.Message, "ended_at_ms=42") {
 		t.Fatalf("record = %+v, want one info record naming ended_at_ms=42", rec)
 	}

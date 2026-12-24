@@ -12,16 +12,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"zettel/logging/repeats/repeatstest"
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/logging"
 )
-
-type sliceWriter struct{ lines *[]string }
-
-func (w sliceWriter) Write(p []byte) (int, error) {
-	*w.lines = append(*w.lines, string(p))
-	return len(p), nil
-}
 
 // holdStub defers whatever offset hold returns, and emits one entry per frame
 // it did convert — the same shape a real handler's hold has.
@@ -64,14 +58,14 @@ func holdLast(fr []Frame) (int64, bool) {
 
 // newHoldTailer lays down a file with content and opens a tailer whose handler
 // defers per hold.
-func newHoldTailer(t *testing.T, content string, hold func([]Frame) (int64, bool)) (*Tailer, *holdStub, *[]string, string) {
+func newHoldTailer(t *testing.T, content string, hold func([]Frame) (int64, bool)) (*Tailer, *holdStub, *repeatstest.Capture, string) {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "t.jsonl")
 	writeFile(t, p, content)
 	h := &holdStub{hold: hold}
-	var logs []string
-	log := logging.New(sliceWriter{lines: &logs}, io.Discard).With(logging.Context{Component: "test"})
-	return New(p, JSONLCodec{}, h, &Context{SessionID: "s1"}, log), h, &logs, p
+	logs := &repeatstest.Capture{}
+	log := logging.New(io.Discard, logs).With(logging.Context{Component: "test"})
+	return New(p, JSONLCodec{}, h, &Context{SessionID: "s1"}, log), h, logs, p
 }
 
 func TestTailerRedeliversIsSetForEveryHandle(t *testing.T) {
@@ -216,7 +210,7 @@ func TestTailerLogsARejectedOutOfBatchHold(t *testing.T) {
 	}
 
 	// Assert.
-	rec := requireOnceIn(t, parseLogLines(t, *logs), "hold-out-of-batch", "error")
+	rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "hold-out-of-batch", "error")
 	if got, ok := rec.Context["offset"].(float64); !ok || int64(got) != 1<<20 {
 		t.Fatalf("hold-out-of-batch/error offset = %v, want %d", rec.Context["offset"], int64(1<<20))
 	}
@@ -303,7 +297,7 @@ func TestTailerLogsAnExhaustedHold(t *testing.T) {
 
 	// Assert: the exhausted hold names the SECOND frame's offset, the one it
 	// held on both the original delivery and its forced redelivery.
-	rec := requireOnceIn(t, parseLogLines(t, *logs), "hold-exhausted", "warn")
+	rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "hold-exhausted", "warn")
 	if got, ok := rec.Context["offset"].(float64); !ok || int64(got) != int64(len(first)) {
 		t.Fatalf("hold-exhausted/warn offset = %v, want %d", rec.Context["offset"], int64(len(first)))
 	}
