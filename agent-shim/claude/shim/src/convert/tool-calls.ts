@@ -189,6 +189,10 @@ export interface ToolConverter {
  *
  * Dropped entirely: no unit, no `AgentUnmodeled`, no unmodeled warning. Each is
  * a decision recorded in the contract, not a gap to be filled later.
+ *
+ * The sidecar holds the same set (`exemptTools`, internal/convert/exempt.go),
+ * and `proto/vocab/exempt-tools.json` is the list both are asserted against: a
+ * tool exempted in one producer alone fails a suite.
  */
 export const EXEMPT_TOOLS: ReadonlySet<string> = new Set([
   // The task family's read/stop verbs: the work itself is modelled through

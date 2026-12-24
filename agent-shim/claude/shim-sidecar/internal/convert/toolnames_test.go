@@ -18,22 +18,22 @@ type zettelToolsVocab struct {
 	} `json:"tools"`
 }
 
-func readZettelToolsVocab(t *testing.T) zettelToolsVocab {
+// readVocab decodes one cross-language vocabulary file into into.
+func readVocab(t *testing.T, name string, into any) {
 	t.Helper()
-	raw, err := os.ReadFile("../../../../../proto/vocab/zettel-tools.json")
+	raw, err := os.ReadFile("../../../../../proto/vocab/" + name)
 	if err != nil {
-		t.Fatalf("read the Zettel tools vocabulary: %v", err)
+		t.Fatalf("read the vocabulary %s: %v", name, err)
 	}
-	var vocab zettelToolsVocab
-	if err := json.Unmarshal(raw, &vocab); err != nil {
-		t.Fatalf("decode the Zettel tools vocabulary: %v", err)
+	if err := json.Unmarshal(raw, into); err != nil {
+		t.Fatalf("decode the vocabulary %s: %v", name, err)
 	}
-	return vocab
 }
 
 func TestZettelToolNamesMatchTheVocabulary(t *testing.T) {
 	// Arrange.
-	vocab := readZettelToolsVocab(t)
+	var vocab zettelToolsVocab
+	readVocab(t, "zettel-tools.json", &vocab)
 	want := map[string]bool{}
 	for _, tool := range vocab.Tools {
 		want[tool.Qualified] = true

@@ -14,6 +14,10 @@ package convert
 // work must resolve cancelled, never LOST.
 
 // exemptTools are dropped at the call and at the result alike.
+//
+// The shim holds the same set (`EXEMPT_TOOLS`, convert/tool-calls.ts), and
+// proto/vocab/exempt-tools.json is the list both are asserted against: a tool
+// exempted in one producer alone fails a suite.
 var exemptTools = map[string]bool{
 	// The background-task control surface: polling and listing are machinery,
 	// not conversation.
@@ -21,16 +25,34 @@ var exemptTools = map[string]bool{
 	"TaskOutput": true,
 	"TaskGet":    true,
 	"TaskList":   true,
+	// The background-shell peek: the shell's own unit already carries its output.
+	"BashOutput": true,
 	// The agent looking up its own tool schemas.
 	"ToolSearch": true,
+	// The agent looking up which sessions it may message. The message itself is
+	// modeled (SendMessage).
+	"ListAgents": true,
 	// Not modeled by decision rather than by ignorance; no feed draws notebooks.
 	"NotebookEdit": true,
 	"REPL":         true,
 	// The MCP resource family: server-side resource plumbing.
-	"ListMcpResources": true,
-	"ReadMcpResource":  true,
-	// Feedback to the vendor is not part of this conversation.
-	"SendFeedback": true,
+	"ListMcpResources":   true,
+	"ReadMcpResource":    true,
+	"ReadMcpResourceDir": true,
+	"RefreshMcpTools":    true,
+	// Vendor-product surfaces with no place in a conversation feed.
+	"SendFeedback":             true,
+	"ClaudeDesign":             true,
+	"Projects":                 true,
+	"ShowOnboardingRolePicker": true,
+	"ProposeSkills":            true,
+	// AgentTaskAct needs the tracker's identity and TodoWrite's output carries
+	// none, so no honest unit can be built from it.
+	"TodoWrite": true,
+	// Workflow is kicked this wave. Its launch is still reported (settle.go).
+	"Workflow": true,
+	// Declared by the SDK, carried by no conversation.v1 arm.
+	"RemoteTrigger": true,
 }
 
 // IsExempt reports whether a tool is dropped entirely.

@@ -1696,8 +1696,10 @@ feed; one observed book held 24 such sets.
 
 ### The exempt set, and its one carve-out
 
-Dropped entirely: `TaskStop`, `TaskOutput`, `TaskGet`, `TaskList`, `ToolSearch`,
-`NotebookEdit`, `REPL`, `ListMcpResources`, `ReadMcpResource`, `SendFeedback`.
+Dropped entirely: every tool in `proto/vocab/exempt-tools.json`, the list this
+producer's `exemptTools` and the shim's `EXEMPT_TOOLS` are each asserted against.
+No tool is exempt in only one producer. A dropped result still reports the
+launch it names, because a `Workflow` run's spool is attributed from it alone.
 A drop is not residue: filing a known built-in as `unknown` would pollute the
 query that finds real modelling gaps.
 
