@@ -1,0 +1,74 @@
+# The run of a subagent resumed by a send ends when the run does
+
+Design only. Nothing here is built. `perf-store` reads it first, then `perf-shim`,
+which owns the second change.
+
+## The defect
+
+- A subagent resumed by `SendMessage` runs under the send: the send's call id is the
+  run's handle, its `detached_work.origin_unit`, and the activity id of its frames.
+- The send settles as soon as the vendor accepts the message.
+  `shim-store.internal.db.closeDetachedByOrigin()` ends every row whose origin unit
+  settled, so the row ends while the run goes on.
+- Read from the live database, 2026-12-24: 301 of 301 such rows ended under one second
+  after their announcement. The runs took 2 minutes at the median, 5 at the 90th
+  percentile, 41 at most.
+- What follows, read from the code and not seen happening:
+  - `GetLiveWork` never lists the run. When a shim is replaced while one is running,
+    `StartSession` closes every other run that died with the old CLI process, and not
+    this one: nothing ever says that it ended.
+  - A re-announcement to a new daemon takes the run's owner from that same list, and
+    without it files the run under the main agent, also when a subagent sent it.
+
+## What already states the end
+
+The shim's task notification does, and no message has to change.
+
+- `convert/detached.ts` writes the run's terminal as a `subagent` activity under the
+  send's activity id, in a row of its own, `resumed-run:<send>`.
+- All 301 runs have that row, and it holds a terminal in all 301: 296 successes, 4
+  stopped by a person, 1 failure.
+- So one activity id carries two facts, and the arm tells them apart. `send_message`
+  is the call. `subagent` is the run.
+
+The file plane adds nothing: the sidecar reads the same notification and leaves it,
+since it names a call that launched no agent.
+
+## The two changes, which land together
+
+1. The store: `settlesOnlyTheCall()` answers true for a settled `send_message` too. It
+   already does for a Bash call cut before its result, for the same reason. The run's
+   `subagent` terminal reaches `closeDetachedByOrigin()` as it does today, finds the
+   row live, and ends it.
+2. The shim: `closingInProcessWork()` closes a resumed run under `resumed-run:<send>`.
+   - `closingSubagentTerminal()` files its row under `activity:<send>`, which is the
+     send's own card. No row was ever live there, so the line has never run for a send.
+     With the first change it would run at every replaced shim, and put a lost subagent
+     in the place of the message that was sent.
+   - The activity id stays the send's, so the store ends the row by it.
+
+## Why no row stays live for good
+
+| How the run ends | What ends the row |
+| --- | --- |
+| It finishes, fails or is stopped | The shim's task notification |
+| Its CLI process is replaced or dies | The next `StartSession`, as LOST |
+| Its session is never opened again | Nothing, as for every subagent today |
+
+- The announcement is written before the terminal, by one writer, in order. A second
+  announcement never reopens an ended row.
+- A send to a subagent that is still running starts no run and has no row.
+
+## What an old and a new build do together
+
+- A new store with an old shim has the second change's fault, so the shim's change must
+  not land after the store's. One landing holds both.
+- Rows already ended by their send stay ended: that ending rests on evidence, and a
+  later one does not replace it. Nothing is repaired; they are all over.
+
+## Tests
+
+- Store: a settled send leaves the row live; the run's success, failure and LOST each
+  end it; a failed send ends nothing; `GetLiveWork` lists the run in between.
+- Shim: a run left behind by a replaced process is closed under `resumed-run:<send>` and
+  the send's card stands; a re-announcement files it under the subagent that sent it.
