@@ -6326,6 +6326,310 @@ describe("SetSessionModel", () => {
   });
 });
 
+describe("the picked effort, on every vendor process the session opens", () => {
+  const { HIGH, LOW } = conversationv1.AgentEffortLevel;
+
+  /** H's session started from a request stating EFFORT, or none. */
+  async function startedAt(h: Harness, effort?: conversationv1.AgentEffortLevel): Promise<void> {
+    const request = freshRequest();
+    if (effort !== undefined) request.effort = effort;
+    await startedFrom(h, request);
+  }
+
+  /** H's session started from REQUEST. */
+  async function startedFrom(h: Harness, request: shimv1.StartSessionRequest): Promise<void> {
+    const pending = h.engine.startSession(request);
+    const first = await untilQuery(h, 0);
+    first.query.emit(initMessage({ sessionId: freshSessionId(first.spec) }));
+    await pending;
+  }
+
+  /** A keep-alive rewind: the second beat replaces the vendor's process. */
+  async function rewound(h: Harness): Promise<void> {
+    await realTurn(h, "turn-0", [assistantMessage("real-uuid")]);
+    await keepaliveTurn(h, []);
+    await keepaliveTurn(h, []);
+  }
+
+  const pick = (h: Harness, effort: conversationv1.AgentEffortLevel): Promise<shimv1.SetSessionEffortResponse> =>
+    h.engine.setSessionEffort(create(shimv1.SetSessionEffortRequestSchema, { effort }));
+
+  it("is the one StartSession stated", async () => {
+    // Arrange
+    const h = harness();
+
+    // Act
+    await startedAt(h, HIGH);
+
+    // Assert
+    expect(h.queries[0]?.spec.effort).toBe("high");
+  });
+
+  it("is left to the vendor when none was picked", async () => {
+    // Arrange
+    const h = harness();
+
+    // Act
+    await startedAt(h);
+
+    // Assert
+    expect(h.queries[0]?.spec).not.toHaveProperty("effort");
+  });
+
+  it("outlives a keep-alive's rewind", async () => {
+    // Arrange
+    const h = harness();
+    await startedAt(h, HIGH);
+    const before = h.queries.length;
+
+    // Act
+    await rewound(h);
+
+    // Assert
+    expect(h.queries.slice(before).map((q) => q.spec.effort)).toEqual(["high"]);
+  });
+
+  it("is the last one SetSessionEffort landed, after a rewind", async () => {
+    // Arrange
+    const h = harness();
+    await startedAt(h, HIGH);
+    await pick(h, LOW);
+
+    // Act
+    await rewound(h);
+
+    // Assert
+    expect(h.queries.at(-1)?.spec.effort).toBe("low");
+  });
+
+  it("stays the one before a change the vendor refused", async () => {
+    // Arrange
+    const h = harness({
+      onQueryCreated: (query) => {
+        query.applyFlagSettingsRejects = new Error("no");
+      },
+    });
+    await startedAt(h, HIGH);
+    await pick(h, LOW);
+
+    // Act
+    await rewound(h);
+
+    // Assert
+    expect(h.queries.at(-1)?.spec.effort).toBe("high");
+  });
+
+  it.each([
+    { name: "outranks a start that read its level before", readAt: 1_000_099n, want: "high" },
+    { name: "outranks a start that read its level that instant", readAt: 1_000_100n, want: "high" },
+    { name: "yields to a start that read its level after", readAt: 1_000_101n, want: "low" },
+  ])("asked of the shim with no session $name", async ({ readAt, want }) => {
+    // Arrange: the harness's clock stands at 1_000_100.
+    const h = harness();
+    const early = await pick(h, HIGH);
+
+    // Act
+    const request = freshRequest();
+    request.effort = LOW;
+    request.effortReadAtMs = readAt;
+    await startedFrom(h, request);
+
+    // Assert
+    expect([early.result.case === "failure" && early.result.value.cause.case, h.queries[0]?.spec.effort]).toEqual(["noSession", want]);
+  });
+
+  /** The first process of H holds its answer to the next effort change. */
+  function heldAnswer(h: Harness): (cause: Error) => void {
+    const first = h.queries[0]?.query;
+    if (first === undefined) throw new Error("the session opened no query");
+    let refuse: (cause: Error) => void = () => undefined;
+    vi.spyOn(first, "applyFlagSettings").mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          refuse = reject;
+        }),
+    );
+    return (cause) => refuse(cause);
+  }
+
+  it.each([
+    { name: "is asked of the new one", later: undefined, first: "success", runs: "high" },
+    { name: "is not asked again once a later pick was made", later: LOW, first: "notLanded", runs: "low" },
+  ])("asked of a process that is replaced under it $name", async ({ later, first, runs }) => {
+    // Arrange: a keep-alive owes a rewind, and the first process holds its answer.
+    const h = harness();
+    await startedAt(h, LOW);
+    await realTurn(h, "turn-0", [assistantMessage("real-uuid")]);
+    await keepaliveTurn(h, []);
+    const refuse = heldAnswer(h);
+    const picking = pick(h, HIGH);
+
+    // Act: the next beat replaces the process, whose control request dies with it.
+    const beat = keepaliveTurn(h, []);
+    await untilQuery(h, 1);
+    const repicking = later === undefined ? undefined : pick(h, later);
+    refuse(new Error("Query closed before response received"));
+    await beat;
+    const { result } = await picking;
+    await repicking;
+
+    // Assert
+    expect(result.case === "failure" ? result.value.cause.case : result.case).toBe(first);
+    expect(h.queries[1]?.query.calls.filter((call) => call.startsWith("applyFlagSettings:effortLevel")).at(-1)).toBe(
+      `applyFlagSettings:effortLevel=${runs}`,
+    );
+  });
+
+  it("that waited for a turn whose end meets a replacement reaches the new process", async () => {
+    // Arrange: a model and an effort change wait on a keep-alive, a prompt that
+    // owes the rewind waits behind it, and the model change is answered only
+    // once the prompt's replacement closes the first process, whose exit the
+    // replacement waits for.
+    const h = harness();
+    await startedAt(h, LOW);
+    await realTurn(h, "turn-0", [assistantMessage("real-uuid")]);
+    const first = h.queries[0]?.query;
+    if (first === undefined) throw new Error("the session opened no query");
+    let modelLanded: () => void = () => undefined;
+    vi.spyOn(first, "setModel").mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          modelLanded = resolve;
+        }),
+    );
+    h.queries[0]?.spec.onChildSpawn?.();
+    const close = first.close.bind(first);
+    vi.spyOn(first, "close").mockImplementation(() => {
+      modelLanded();
+      close();
+    });
+    keepaliveNow(h);
+    await drainTurns();
+    const remodeling = h.engine.setSessionModel(
+      create(shimv1.SetSessionModelRequestSchema, { model: create(conversationv1.AgentModelSchema, { name: "claude-opus-5" }) }),
+    );
+    const picking = pick(h, HIGH);
+    const starting = startDuring(h, "turn-1");
+
+    // Act
+    const closing = h.engine.onSdkMessage(answering(h, resultMessage("ka-result")));
+    await drainTurns();
+    h.queries[0]?.spec.onChildExit?.({ code: 0, signal: null });
+    const next = await untilQuery(h, 1);
+    await starting;
+    await closing;
+    await h.engine.onSdkMessage(answering(h, resultMessage("turn-1-result")));
+    await remodeling;
+
+    // Assert
+    expect((await picking).result.case).toBe("success");
+    expect(next.query.calls).toContain("applyFlagSettings:effortLevel=high");
+  });
+
+  it("asked of a session whose query ends under it is refused by nobody", async () => {
+    // Arrange
+    const h = harness();
+    await startedAt(h, LOW);
+    const refuse = heldAnswer(h);
+    const picking = pick(h, HIGH);
+
+    // Act
+    await h.engine.standDown("test");
+    refuse(new Error("Query closed before response received"));
+
+    // Assert
+    const { result } = await picking;
+    expect(result.case === "failure" && result.value.cause.case).toBe("notLanded");
+  });
+
+  it("asked while a replacement fails reaches the plain resume that follows", async () => {
+    // Arrange: creation 1, the rewind's, fails; the pick is asked as the old process closes.
+    const h = harness({ createQueryFailsAt: 1 });
+    await startedAt(h, LOW);
+    await realTurn(h, "turn-0", [assistantMessage("real-uuid")]);
+    await keepaliveTurn(h, []);
+    const first = h.queries[0]?.query;
+    if (first === undefined) throw new Error("the session opened no query");
+    const close = first.close.bind(first);
+    let picking: Promise<shimv1.SetSessionEffortResponse> | undefined;
+    vi.spyOn(first, "close").mockImplementation(() => {
+      picking ??= pick(h, HIGH);
+      close();
+    });
+
+    // Act
+    await realPrompt(h, "turn-1");
+    const resumed = h.queries.at(-1);
+    resumed?.query.emit(resultMessage());
+    await picking;
+
+    // Assert: the resumed process opened at the pick, or was asked for it.
+    expect(picking).toBeDefined();
+    expect(
+      resumed?.spec.effort === "high" || resumed?.query.calls.includes("applyFlagSettings:effortLevel=high"),
+    ).toBe(true);
+  });
+
+  it("asked while the start runs is applied once the session is up", async () => {
+    // Arrange
+    const h = harness();
+    const request = freshRequest();
+    request.effort = LOW;
+    const pending = h.engine.startSession(request);
+    const first = await untilQuery(h, 0);
+    const picking = pick(h, HIGH);
+
+    // Act
+    first.query.emit(initMessage({ sessionId: freshSessionId(first.spec) }));
+    await pending;
+
+    // Assert
+    expect((await picking).result.case).toBe("success");
+    expect(first.query.calls).toContain("applyFlagSettings:effortLevel=high");
+  });
+
+  it("asked while a rewind replaces the vendor's process is applied to the new one", async () => {
+    // Arrange: the pick is asked the moment the replacing query is created.
+    let picking: Promise<shimv1.SetSessionEffortResponse> | undefined;
+    const h: Harness = harness({
+      onQueryCreated: (_query, _spec, index) => {
+        if (index === 1) picking = pick(h, HIGH);
+      },
+    });
+    await startedAt(h, LOW);
+
+    // Act
+    await rewound(h);
+
+    // Assert
+    expect((await picking)?.result.case).toBe("success");
+    expect(h.queries[1]?.query.calls).toContain("applyFlagSettings:effortLevel=high");
+  });
+
+  it("is a revision's too", async () => {
+    // Arrange: the second query, the revision's, answers at once.
+    const h = harness({
+      onQueryCreated: (query, _spec, index) => {
+        if (index !== 1) return;
+        query.emit(initMessage({ model: "claude-sonnet-5" }));
+        query.emit({ ...(resultMessage() as object), result: "revised" } as never);
+      },
+    });
+    await startedAt(h, HIGH);
+
+    // Act
+    await h.engine.reviseResponse(
+      create(shimv1.ReviseResponseRequestSchema, {
+        response: create(conversationv1.AgentActivityIdSchema, { value: "msg_1:0" }),
+        instruction: textSaid("Revise the response."),
+      }),
+    );
+
+    // Assert
+    expect(h.queries[1]?.spec.effort).toBe("high");
+  });
+});
+
 describe("SetSessionEffort", () => {
   /** A request for `effort`. */
   function effortRequest(effort: conversationv1.AgentEffortLevel): shimv1.SetSessionEffortRequest {
@@ -6555,7 +6859,7 @@ describe("SetSessionEffort", () => {
     h.queries[0]?.query.emit(resultMessage());
 
     // Assert.
-    expect(causeOf(await first)).toBe("vendorRefused");
+    expect(causeOf(await first)).toBe("notLanded");
     expect((await second).result.case).toBe("success");
   });
 
@@ -6591,7 +6895,7 @@ describe("SetSessionEffort", () => {
     await h.engine.standDown("KillSession");
 
     // Assert.
-    expect(causeOf(await pending)).toBe("vendorRefused");
+    expect(causeOf(await pending)).toBe("notLanded");
   });
 });
 

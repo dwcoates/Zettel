@@ -1464,9 +1464,9 @@ type Sessions interface {
 	FenceStarts(ctx context.Context, ws ids.WorkspaceID) (release func(), err error)
 	// PickEffort asks the workspace's shim for a picked effort level and
 	// answers its outcome, never waiting out a turn: with one running it
-	// records the pick, answers false, and the switch lands when the turn
-	// ends (Fleet.PickEffort).
-	PickEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) (landed bool, err error)
+	// answers false, and the switch lands when the turn ends. takeBack undoes
+	// the recorded pick whenever the session refuses it (Fleet.PickEffort).
+	PickEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel, takeBack func() error) (landed bool, err error)
 	// SwitchEffort switches the workspace's live session to an effort level
 	// off the caller's goroutine and answers at once: the shim holds a switch
 	// asked mid-turn until the turn ends (Fleet.SwitchEffort).

@@ -219,3 +219,37 @@ func TestAStoredCatalogThatDoesNotDecodeIsADecodeError(t *testing.T) {
 		t.Fatalf("err = %v, want a DecodeError on catalog", err)
 	}
 }
+
+func TestRetractWorkspaceEffort(t *testing.T) {
+	low, high := conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_LOW, conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_HIGH
+	none := conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED
+	tests := []struct {
+		name     string
+		standing conversationv1.AgentEffortLevel
+		previous conversationv1.AgentEffortLevel
+		want     conversationv1.AgentEffortLevel
+	}{
+		{name: "the refused pick goes back to the one before it", standing: high, previous: low, want: low},
+		{name: "a refused first pick leaves none", standing: high, previous: none, want: none},
+		{name: "a later pick is left alone", standing: low, previous: none, want: low},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			ws := testWorkspace(t, s).ID
+			if err := errors.Join(s.PutWorkspaceModel(context.Background(), ws, "opus"), s.PutWorkspaceEffort(context.Background(), ws, tt.standing)); err != nil {
+				t.Fatalf("put: %v", err)
+			}
+
+			// Act
+			err := s.RetractWorkspaceEffort(context.Background(), ws, high, tt.previous)
+
+			// Assert
+			got, _, readErr := s.WorkspaceSelections(context.Background(), ws)
+			if err != nil || readErr != nil || got != (Selections{Model: "opus", Effort: tt.want}) {
+				t.Fatalf("retract = %v; selections = %+v (%v), want effort %v and the model kept", err, got, readErr, tt.want)
+			}
+		})
+	}
+}

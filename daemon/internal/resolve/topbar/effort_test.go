@@ -149,7 +149,9 @@ func TestAConfirmedPickOutranksTheSettings(t *testing.T) {
 	h.r.SetEffortSettings(testWS, settingsDefault(effortMedium))
 
 	// Act.
-	h.r.SetPickedEffort(testWS, effortLow)
+	if err := h.r.SetPickedEffort(testWS, effortLow); err != nil {
+		t.Fatalf("SetPickedEffort: %v", err)
+	}
 
 	// Assert.
 	if got := supportedSelector(t, h.view(t)).GetCurrent().GetLevel(); got != effortLow {
@@ -298,33 +300,6 @@ func TestEffortLevelsReportsFalseAtAColdGate(t *testing.T) {
 	}
 }
 
-func TestPickedEffortReportsFalseBeforeAnyPick(t *testing.T) {
-	// Arrange.
-	h := newHarness(t)
-
-	// Act.
-	_, ok := h.r.PickedEffort(testWS)
-
-	// Assert.
-	if ok {
-		t.Errorf("PickedEffort ok = true, want false")
-	}
-}
-
-func TestPickedEffortAnswersThePick(t *testing.T) {
-	// Arrange.
-	h := newHarness(t)
-
-	// Act.
-	h.r.SetPickedEffort(testWS, effortHigh)
-	got, ok := h.r.PickedEffort(testWS)
-
-	// Assert.
-	if !ok || got != effortHigh {
-		t.Errorf("PickedEffort = (%v, %v), want (high, true)", got, ok)
-	}
-}
-
 func TestTheEffortSelectorsSourceIsRecordedOnceWhenItChanges(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
@@ -387,7 +362,9 @@ func TestThePushedLevelOutranksThePickAndTheSettings(t *testing.T) {
 	h.ready(t)
 	h.r.SetModelCatalog(testWS, []*conversationv1.ModelOption{effortCatalogOption("claude-opus-5", effortLow, effortMedium, effortHigh)})
 	h.r.SetEffortSettings(testWS, settingsDefault(effortMedium))
-	h.r.SetPickedEffort(testWS, effortLow)
+	if err := h.r.SetPickedEffort(testWS, effortLow); err != nil {
+		t.Fatalf("SetPickedEffort: %v", err)
+	}
 
 	// Act.
 	h.r.OnSessionUpdate(testWS, effortPushed(effortHigh))

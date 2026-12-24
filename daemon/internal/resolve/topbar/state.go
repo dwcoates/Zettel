@@ -111,9 +111,9 @@ type wsState struct {
 	// shim pushes one. It is THE AUTHORITY: it outranks the pick and the
 	// settings read, which only stand before it arrives.
 	pushedEffort conversationv1.AgentEffortLevel
-	// pickedEffort is the level the shim confirmed for the last SetEffort,
-	// UNSPECIFIED before any pick. It outranks the settings: it is what the
-	// session runs at.
+	// pickedEffort is the level last picked for the workspace, UNSPECIFIED
+	// before any pick. It outranks the settings: every start of the session
+	// states it.
 	pickedEffort conversationv1.AgentEffortLevel
 	// effortStandingLogged and windowSourceLogged are what the last edge
 	// records stated about the effort selector and the chip's window, so a

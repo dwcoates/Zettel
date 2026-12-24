@@ -98,6 +98,7 @@ import {
 } from "../store/reconcile.js";
 import type {
   CanUseToolLike,
+  EffortLevelLike,
   PermissionModeLike,
   QueryLike,
   SdkMessage,
@@ -294,6 +295,17 @@ import { spawningCallOfMessage } from "../convert/fold-context.js";
 
 const LOGGER = bindLog("shim.engine.session", { component: "shim-engine-session", operation: "shim.engine.session" });
 
+/** How the vendor's process is replaced by a new one (`replaceQuery`). */
+interface QueryReplacement {
+  readonly binding: QuerySpec["binding"];
+  readonly resumeSessionAt?: string;
+  readonly resumeDropsTurn?: string;
+  /** The keep-alive rewind itself, which resumes THROUGH the anchor it keeps. */
+  readonly keepsAnchor?: boolean;
+  /** Run on the new query before its message loop reads anything. */
+  readonly beforeLoop?: (created: QueryLike) => void;
+}
+
 /** How the engine asks for a query; the factory behind it is real or fake. */
 export interface QuerySpec {
   /** The kind of session: what the vendor is given (settings, tools, prompt). */
@@ -305,6 +317,12 @@ export interface QuerySpec {
    * session opens starts under the same setting.
    */
   readonly autoCompaction: AutoCompaction;
+  /**
+   * The reasoning effort the vendor process starts at: the session's picked
+   * level in force when the query opens, absent when none was picked. Filled by
+   * `openQuery` alone, as `autoCompaction` is.
+   */
+  readonly effort?: EffortLevelLike;
   readonly binding: VendorBinding;
   /**
    * The workspace's name, as StartSession stated it
@@ -1359,6 +1377,22 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   let autoCompaction: AutoCompaction = "on";
   /**
+   * The reasoning effort the user picked, or absence when they picked none: the
+   * level StartSession stated, then whatever SetSessionEffort last put on the
+   * vendor. Every query the session opens starts at it (`openQuery`), because
+   * the vendor holds a level in the memory of ONE process: before it was held
+   * here, a keep-alive's rewind brought the session back at the account root's
+   * level (2026-12-24 05:01:28Z and 05:26:29Z, high fell to medium).
+   */
+  let pickedEffort: conversationv1.AgentEffortLevel | undefined;
+  /**
+   * When this shim was last asked for a level with no session to take it, which
+   * `pickedEffort` then holds. It outranks the level a StartSession states only
+   * when that start read its own no later (`effort_read_at_ms`): a daemon that
+   * never held this shim may have recorded a newer pick since.
+   */
+  let sessionlessPickAtMs: number | undefined;
+  /**
    * The mode in force. `auto` IS THE UNSTATED MODE (owner ruling 2026-09-14):
    * a `StartSession` that names no mode, fresh or resume, runs under the classifier-gated `auto` rather than the
    * vendor's own `default`. The gate is kept either way — `auto` decides each
@@ -1381,6 +1415,11 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * for it to settle before it runs its own ({@link startSession}).
    */
   const starting = new InFlight<StartSettlement>();
+  /**
+   * The replacement of the vendor's process this shim is running, while one is.
+   * No query stands for its length, so an effort change waits it out.
+   */
+  const replacing = new InFlight<InFlightOutcome<unknown>["kind"]>();
   /** The workspace's name, as StartSession stated it; unset until then. */
   let workspaceName: string | undefined;
   /**
@@ -1406,7 +1445,13 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * An effort change accepted mid-turn, and the call still waiting on it. A
    * turn runs at ONE effort throughout, exactly as it runs on one model.
    */
-  const pendingEffort = boundaryChange<conversationv1.AgentEffortLevel, shimv1.SetSessionEffortResponse>();
+  const pendingEffort = boundaryChange<shimv1.SetSessionEffortRequest, shimv1.SetSessionEffortResponse>();
+  /**
+   * The last effort change asked of this shim. One whose vendor process was
+   * replaced under it is asked again only while it is still this one: a later
+   * change must not be undone by an older one landing after it.
+   */
+  let newestEffortAsk: shimv1.SetSessionEffortRequest | undefined;
   let cadence: KeepaliveCadence | undefined;
   /**
    * How many keep-alive beats this session has sent, so each prompt is unique.
@@ -4600,29 +4645,48 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   async function applyPendingEffort(): Promise<void> {
     const waiting = pendingEffort.take();
     if (waiting === undefined) return;
-    waiting.resolve(await effortApplied(waiting.value));
+    const answer = await effortApplied(waiting.value.effort);
+    // ASKED AGAIN OFF THE TURN'S END, which must not wait on the next one.
+    if (answer === "replaced") void landEffort(waiting.value).then(waiting.resolve);
+    else waiting.resolve(answer);
+  }
+
+  /**
+   * What became of ASKED when the query it was asked of no longer stands: a new
+   * vendor process took its place, or is about to, and the level is asked of
+   * that one; or the session ended, and nobody refused the level. Undefined
+   * while ACTIVE still stands.
+   */
+  function effortOvertaken(active: QueryLike): "replaced" | shimv1.SetSessionEffortResponse | undefined {
+    if (query === active) return undefined;
+    if (query !== undefined || replacing.settling !== undefined) return "replaced";
+    return setSessionEffortRefused({ kind: "notLanded" }, "the session's query ended before the effort change landed");
   }
 
   /**
    * Ask the vendor for `effort` and answer with the outcome. The vendor's
    * refusal IS the answer: swallowing it would leave the daemon drawing a
-   * level the session does not run at.
+   * level the session does not run at. `replaced` when no process stands to
+   * ask, or the one asked was replaced under the change: what it said is not
+   * the new one's word. The change then goes back to {@link landEffort}.
    */
   async function effortApplied(
-    effort: conversationv1.AgentEffortLevel,
-  ): Promise<shimv1.SetSessionEffortResponse> {
+    asked: conversationv1.AgentEffortLevel,
+  ): Promise<shimv1.SetSessionEffortResponse | "replaced"> {
     const active = query;
-    if (active === undefined) {
-      return setSessionEffortRefused(
-        { kind: "noSession" },
-        "the session's query ended before the effort change could land",
-      );
-    }
+    // NO PROCESS TO ASK: landEffort waits for the one replacing it, or keeps
+    // the level for the one that comes.
+    if (active === undefined) return "replaced";
     try {
-      await active.applyFlagSettings({ effortLevel: vendorEffortLevel(effort) });
+      await active.applyFlagSettings({ effortLevel: vendorEffortLevel(asked) });
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
-      LOGGER.info({ effort: conversationv1.AgentEffortLevel[effort], cause: detail }, "the vendor refused the effort change");
+      const overtaken = effortOvertaken(active);
+      if (overtaken !== undefined) {
+        LOGGER.info({ effort: conversationv1.AgentEffortLevel[asked], cause: detail }, "the vendor's process ended under the effort change");
+        return overtaken;
+      }
+      LOGGER.info({ effort: conversationv1.AgentEffortLevel[asked], cause: detail }, "the vendor refused the effort change");
       return setSessionEffortRefused({ kind: "vendorRefused" }, detail);
     }
     // THE LEVEL IN EFFECT IS THE VENDOR'S TO STATE, read back rather than
@@ -4630,6 +4694,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // override (CLAUDE_CODE_EFFORT_LEVEL) keeps the change from applying at
     // all. The success carries what the vendor says, never what was asked.
     const applied = await readAppliedEffort();
+    const overtaken = effortOvertaken(active);
+    if (overtaken !== undefined) return overtaken;
     if (applied.kind === "failed") {
       return setSessionEffortRefused(
         { kind: "vendorRefused" },
@@ -4637,15 +4703,18 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       );
     }
     if (applied.kind === "none") {
-      LOGGER.info({ effort: conversationv1.AgentEffortLevel[effort] }, "the vendor states it sends no effort level after the change");
+      LOGGER.info({ effort: conversationv1.AgentEffortLevel[asked] }, "the vendor states it sends no effort level after the change");
       return setSessionEffortRefused(
         { kind: "vendorRefused" },
         "the vendor states it sends no effort level (an environment override may be in force)",
       );
     }
+    // CONFIRMED, so every later vendor process starts at it too. Any refusal
+    // above keeps the level before it, as the daemon keeps its recorded pick.
+    pickedEffort = asked;
     pushEffortChanged(applied.level);
     LOGGER.info(
-      { asked: conversationv1.AgentEffortLevel[effort], effort: conversationv1.AgentEffortLevel[applied.level] },
+      { asked: conversationv1.AgentEffortLevel[asked], effort: conversationv1.AgentEffortLevel[applied.level] },
       "changed the session's reasoning effort",
     );
     return create(shimv1.SetSessionEffortResponseSchema, {
@@ -6072,15 +6141,11 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     rewindWatch = undefined;
   }
 
-  async function replaceQuery(options: {
-    binding: QuerySpec["binding"];
-    resumeSessionAt?: string;
-    resumeDropsTurn?: string;
-    /** The keep-alive rewind itself, which resumes THROUGH the anchor it keeps. */
-    keepsAnchor?: boolean;
-    /** Run on the new query before its message loop reads anything. */
-    beforeLoop?: (created: QueryLike) => void;
-  }): Promise<QueryLike> {
+  function replaceQuery(options: QueryReplacement): Promise<QueryLike> {
+    return replacing.run(() => runReplaceQuery(options), (outcome) => outcome.kind);
+  }
+
+  async function runReplaceQuery(options: QueryReplacement): Promise<QueryLike> {
     const previous = query;
     const previousPrompts = prompts;
     query = undefined;
@@ -6273,11 +6338,15 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   /**
    * THE ONE PLACE A QUERY OF THIS SESSION IS OPENED: the session's own, a
    * replacement, a revision's fork and a parked keep-alive alike. It states
-   * the session's auto-compaction in force, so every vendor process the
-   * session opens holds the setting, and no call site can forget it.
+   * the session's auto-compaction and picked effort in force, so every vendor
+   * process the session opens holds both, and no call site can forget them.
    */
-  function openQuery(spec: Omit<QuerySpec, "autoCompaction">): Promise<QueryLike> {
-    return deps.createQuery({ ...spec, autoCompaction });
+  function openQuery(spec: Omit<QuerySpec, "autoCompaction" | "effort">): Promise<QueryLike> {
+    return deps.createQuery({
+      ...spec,
+      autoCompaction,
+      ...(pickedEffort === undefined ? {} : { effort: vendorEffortLevel(pickedEffort) }),
+    });
   }
 
   /** The session's profile; a query before StartSession set it is a bug. */
@@ -6627,6 +6696,17 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     workspaceName = request.workspaceName;
     profile = profileFromProto(request.profile);
     autoCompaction = startingAutoCompaction(request.profile);
+    if (sessionlessPickAtMs !== undefined && BigInt(sessionlessPickAtMs) >= request.effortReadAtMs) {
+      LOGGER.info(
+        {
+          asked: conversationv1.AgentEffortLevel[pickedEffort ?? conversationv1.AgentEffortLevel.UNSPECIFIED],
+          stated: conversationv1.AgentEffortLevel[request.effort ?? conversationv1.AgentEffortLevel.UNSPECIFIED],
+        },
+        "the session starts at the effort asked of this shim before it, not the one its StartSession states",
+      );
+    } else {
+      pickedEffort = request.effort;
+    }
     // WHEN THIS ATTEMPT BEGAN, for the failed start's record: how long the
     // vendor was given before the start was refused is half its diagnosis.
     const startBeganMs = deps.nowMs();
@@ -8586,13 +8666,34 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     }
   }
 
-  async function setSessionEffort(
-    request: shimv1.SetSessionEffortRequest,
-  ): Promise<shimv1.SetSessionEffortResponse> {
-    if (!started || query === undefined) {
-      return setSessionEffortRefused({ kind: "noSession" }, "no session has been started on this shim");
+  function setSessionEffort(request: shimv1.SetSessionEffortRequest): Promise<shimv1.SetSessionEffortResponse> {
+    newestEffortAsk = request;
+    return landEffort(request);
+  }
+
+  /**
+   * Carry REQUEST to the vendor process that stands once nothing is replacing
+   * it, or to the end of the turn under way.
+   */
+  async function landEffort(request: shimv1.SetSessionEffortRequest): Promise<shimv1.SetSessionEffortResponse> {
+    if (request !== newestEffortAsk) {
+      return setSessionEffortRefused({ kind: "notLanded" }, "a later SetSessionEffort replaced this one before it landed");
     }
     const effort = request.effort;
+    const askedAtMs = deps.nowMs();
+    // A START OR A REPLACEMENT UNDER WAY HAS ALREADY TAKEN THE LEVEL it opens
+    // the vendor at, so this one is applied to the process it leaves standing.
+    for (let work = starting.settling ?? replacing.settling; work !== undefined; work = starting.settling ?? replacing.settling) {
+      LOGGER.debug({ effort: conversationv1.AgentEffortLevel[effort] }, "the effort change waits for the vendor process being started");
+      await work;
+    }
+    if (!started || query === undefined) {
+      // KEPT FOR THE VENDOR PROCESS THAT COMES: the plain resume after a
+      // rewind the vendor refused, or a start (sessionlessPickAtMs).
+      pickedEffort = effort;
+      if (!started) sessionlessPickAtMs = askedAtMs;
+      return setSessionEffortRefused({ kind: "noSession" }, "no session has been started on this shim");
+    }
     const refusal = effortRefusal(effort);
     if (refusal !== undefined) {
       LOGGER.info({ effort: conversationv1.AgentEffortLevel[effort], model: effectiveModel }, "refused SetSessionEffort because the model in effect does not accept the level");
@@ -8607,14 +8708,15 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         "effort change accepted; it resolves at the turn boundary",
       );
       return pendingEffort.wait(
-        effort,
+        request,
         setSessionEffortRefused(
-          { kind: "vendorRefused" },
+          { kind: "notLanded" },
           "a later SetSessionEffort replaced this one before the turn ended",
         ),
       );
     }
-    return effortApplied(effort);
+    const answer = await effortApplied(effort);
+    return answer === "replaced" ? landEffort(request) : answer;
   }
 
   async function setSessionPermissionMode(
@@ -9375,7 +9477,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     );
     pendingEffort.take()?.resolve(
       setSessionEffortRefused(
-        { kind: "vendorRefused" },
+        { kind: "notLanded" },
         `the session stood down before the turn ended (${reason}); the effort change did not land`,
       ),
     );
@@ -9861,6 +9963,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         effectiveModel,
         profile,
         autoCompaction,
+        pickedEffort,
         permissionMode,
         modelCatalog,
         workspaceName,
@@ -9930,6 +10033,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     inheritedBooks = engine.inheritedBooks;
     effectiveModel = engine.effectiveModel;
     autoCompaction = engine.autoCompaction;
+    pickedEffort = engine.pickedEffort;
     permissionMode = engine.permissionMode;
     modelCatalog = engine.modelCatalog;
     keepaliveCount = engine.keepaliveCount;

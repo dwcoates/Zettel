@@ -156,11 +156,37 @@ func TestASessionlessMergeQueueLeadHasItsEffortPickedForItsStart(t *testing.T) {
 	err := f.verbs.(*verbs).SetLeadAgent(context.Background(), ws, nil)
 
 	// Assert
+	if len(f.fleet.switches) != 1 || f.fleet.switches[0].Level != leadEffort {
+		t.Fatalf("switches = %+v, want a shim with no session yet asked for it too", f.fleet.switches)
+	}
 	if err != nil || f.topbarPicked != leadEffort || len(f.fleet.efforts) != 0 {
 		t.Fatalf("SetLeadAgent = %v, picked %v, set %+v; want its effort picked and nothing set", err, f.topbarPicked, f.fleet.efforts)
 	}
 	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployChecks, Message: "picked the standing lead's effort; its session starts at it"}); !ok {
 		t.Fatalf("records = %+v, want the pick at INFO", f.log.logger.Records())
+	}
+}
+
+func TestALeadWhoseEffortTheStoreDidNotTakeFails(t *testing.T) {
+	for _, live := range []bool{false, true} {
+		t.Run(fmt.Sprintf("a live session: %v", live), func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			ws := onTheDefaultModel(f, f.workspace("w1", t.TempDir()).ID)
+			f.cards.efforts, f.cards.hasEfforts = []conversationv1.AgentEffortLevel{leadEffort}, live
+			f.topbarPickErr = errFake
+
+			// Act
+			err := f.verbs.(*verbs).SetLeadAgent(context.Background(), ws, nil)
+
+			// Assert
+			if !errors.Is(err, errFake) || len(f.fleet.switches) != 0 {
+				t.Fatalf("SetLeadAgent = %v, switches %+v; want the store's failure and none", err, f.fleet.switches)
+			}
+			if records := dlog.FilterRecords(f.log.logger.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployChecks}); len(records) != 1 {
+				t.Fatalf("error records = %+v, want one", records)
+			}
+		})
 	}
 }
 

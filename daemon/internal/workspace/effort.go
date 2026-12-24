@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"sync"
+	"time"
 	"zettel/daemon/internal/standdown"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -56,12 +56,28 @@ func (v *verbs) SetEffort(ctx context.Context, ws ids.WorkspaceID, level convers
 		return refuse(log, "SetEffort", ArmEffortNotSupported,
 			fmt.Sprintf("the selector served %v and never offered %v", served, level), false)
 	}
-	landed, err := v.deps.Sessions.PickEffort(ctx, log, ws, level)
+	// THE PICK IS RECORDED BEFORE THE SHIM IS ASKED. The shim holds a switch
+	// asked mid-turn until the turn ends, and a daemon that hands the workspace
+	// over or exits meanwhile never hears it land; recorded only then, the pick
+	// was lost to the session's next start. The vendor's refusal takes it back.
+	recorded, _, err := v.deps.DB.WorkspaceSelections(ctx, ws)
+	if err != nil {
+		log.Error(opSetEffort, "the effort picked before could not be read; the switch was not asked", dlog.Context{
+			"effort": level.String(), "cause": err.Error(),
+		})
+		return fmt.Errorf("set effort on %q: read the effort picked before: %w", ws, err)
+	}
+	if err := v.deps.Topbar.SetPickedEffort(ws, level); err != nil {
+		return fmt.Errorf("set effort on %q: %w", ws, err)
+	}
+	// A refusal may come long after this call is answered, so the taking back is
+	// handed to whoever hears it.
+	landed, err := v.deps.Sessions.PickEffort(ctx, log, ws, level, func() error {
+		return v.deps.Topbar.RetractPickedEffort(ws, level, recorded.Effort)
+	})
 	if refusedNoSession(err) {
-		// A PICK WITH NO SHIM STARTS ONE (owner request, 2026-10-29). The
-		// topbar holds the pick, which every start puts back in force
-		// (reapplyEffort), so the shim started for it runs at the pick.
-		v.deps.Topbar.SetPickedEffort(ws, level)
+		// A PICK WITH NO SHIM STARTS ONE (owner request, 2026-10-29), and the
+		// start states the recorded pick.
 		if err := v.deps.Queue.ReviveForSettings(ctx, ws); err != nil {
 			log.Error(opSetEffort, "the effort pick could not start the workspace's shim", dlog.Context{
 				"effort": level.String(), "cause": err.Error(),
@@ -69,6 +85,11 @@ func (v *verbs) SetEffort(ctx context.Context, ws ids.WorkspaceID, level convers
 			return fmt.Errorf("set effort on %q: start the shim: %w", ws, err)
 		}
 		log.Info(opSetEffort, "the workspace has no shim; the pick is kept and the shim started for it", dlog.Context{"effort": level.String()})
+		return nil
+	}
+	if refusalArm(err) == ArmShimEffortNotLanded && !switchFoundNoSession(err) {
+		// A later pick took this one's place, or the session ended first. The
+		// record says which level the next start states; nothing failed.
 		return nil
 	}
 	if err != nil {
@@ -80,76 +101,30 @@ func (v *verbs) SetEffort(ctx context.Context, ws ids.WorkspaceID, level convers
 	return nil
 }
 
-// effortAsks numbers the effort switches asked of each workspace's shim, so a
-// switch the shim answers knows whether a later one was asked meanwhile.
-type effortAsks struct {
-	mu   sync.Mutex
-	last map[ids.WorkspaceID]uint64
-}
-
-// begin numbers one switch asked of WS's shim and answers whether a later one
-// has been asked since.
-func (a *effortAsks) begin(ws ids.WorkspaceID) (replaced func() bool) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.last == nil {
-		a.last = map[ids.WorkspaceID]uint64{}
-	}
-	a.last[ws]++
-	number := a.last[ws]
-	return func() bool {
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		return a.last[ws] != number
-	}
-}
-
-// effortPick is one pick's record on the topbar. The level the shim confirms
-// stands over the level asked for, whichever is recorded first.
-type effortPick struct {
-	mu        sync.Mutex
-	confirmed bool
-	record    func(conversationv1.AgentEffortLevel)
-}
-
-// confirm records LEVEL, which the shim put in effect.
-func (p *effortPick) confirm(level conversationv1.AgentEffortLevel) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.confirmed = true
-	p.record(level)
-}
-
-// keep records LEVEL, which was asked for, unless the shim confirmed one.
-func (p *effortPick) keep(level conversationv1.AgentEffortLevel) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if !p.confirmed {
-		p.record(level)
-	}
-}
-
-// PickEffort asks the workspace's shim for LEVEL off the caller's goroutine
-// and answers the outcome: LANDED once the shim confirmed the level.
+// PickEffort asks the workspace's shim for LEVEL, which the caller has recorded
+// as the pick, off the caller's goroutine, and answers the outcome: LANDED once
+// the shim confirmed the level. TAKEBACK undoes the record; it runs whenever
+// the session itself refuses the level, answered call or not.
 //
 // THE CALLER NEVER WAITS ON A TURN. The shim holds a switch asked mid-turn
 // until that turn ends, which has no bound, so a call held for it was given up
 // on, asked again, and cut by whichever daemon exited meanwhile (2026-12-24
 // 08:33:50Z, one-go-listing). With a turn running, or one that opens while the
-// shim is asked, the pick is recorded and the call answered; the switch goes
-// on under the fleet's lifetime and lands when the turn ends. A refusal that
-// arrives only then is recorded at ERROR (setEffort). A refusal with no turn
-// running is the shim's prompt answer, and is the caller's.
-func (f *Fleet) PickEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) (landed bool, err error) {
+// shim is asked, the call is answered at once and the switch goes on under the
+// fleet's lifetime, landing when the turn ends. A refusal that arrives only
+// then is recorded at ERROR (SetEffort). A refusal with no turn running is the
+// shim's prompt answer, and is the caller's.
+func (f *Fleet) PickEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel, takeBack func() error) (landed bool, err error) {
 	// NO WATCHER, NO TURN TO WAIT OUT: a nil channel leaves the outcome alone
 	// to answer.
 	var turnOpened <-chan struct{}
 	if watcher, up := f.sessionWatcher(ws); up {
 		turnOpened = watcher.TurnOpened()
 	}
-	pick := &effortPick{record: func(level conversationv1.AgentEffortLevel) { f.deps.Topbar.SetPickedEffort(ws, level) }}
 	outcome := make(chan error, 1)
-	f.Detach(ws, func(life context.Context) { outcome <- f.setEffort(life, log, ws, level, pick) })
+	f.Detach(ws, func(life context.Context) {
+		outcome <- takeBackRefused(f.SetEffort(life, log, ws, level), takeBack)
+	})
 	select {
 	case err := <-outcome:
 		return err == nil, err
@@ -163,32 +138,38 @@ func (f *Fleet) PickEffort(ctx context.Context, log dlog.Logger, ws ids.Workspac
 		return err == nil, err
 	default:
 	}
-	pick.keep(level)
 	log.Info(opSetEffort, "a turn is running; the pick is kept and the shim switches to it when the turn ends", dlog.Context{"effort": level.String()})
 	return false, nil
 }
 
-// SetEffort asks the workspace's shim for LEVEL and, once the shim confirms
-// it, states it to the topbar, which keeps it for the rest of the session.
-func (f *Fleet) SetEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error {
-	return f.setEffort(ctx, log, ws, level, &effortPick{record: func(level conversationv1.AgentEffortLevel) { f.deps.Topbar.SetPickedEffort(ws, level) }})
+// takeBackRefused runs TAKEBACK when ERR, an effort switch's outcome, is the
+// session's own refusal of the level, and answers both failures. A switch that
+// did not land was refused by nobody, so its pick stands.
+func takeBackRefused(err error, takeBack func() error) error {
+	if !refusedBySession(err) || refusalArm(err) == ArmShimEffortNotLanded {
+		return err
+	}
+	return errors.Join(err, takeBack())
 }
 
-// setEffort is SetEffort recording the level on PICK.
-func (f *Fleet) setEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel, pick *effortPick) error {
+// SetEffort asks the workspace's shim for LEVEL and answers once the shim has
+// confirmed it, which mid-turn is at the turn's end. The caller has recorded
+// LEVEL as the pick first, and nothing is recorded here: a late answer would
+// put an older pick back over a newer one. The level in effect reaches the
+// strip by the shim's own effort_changed push.
+func (f *Fleet) SetEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error {
 	client, ok := f.Client(ws)
 	if !ok {
 		log.Info(opSetEffort, "the workspace has no session to set an effort on", dlog.Context{"effort": level.String()})
 		return &ShimRefusal{Verb: "SetSessionEffort", Arm: ArmShimNoSession, Detail: "the workspace has no live session"}
 	}
-	replaced := f.effortAsks.begin(ws)
-	effective, err := applyEffort(ctx, client, level)
+	_, err := applyEffort(ctx, client, level)
 	if switchFoundNoShim(err) {
 		// A SHIM GONE OR UNREACHABLE HOLDS NO SESSION TO SWITCH, the same
 		// answer as no shim at all: one this daemon stood down or that died
 		// (recorded where that is observed), or one whose socket could not be
 		// dialed (recorded at ERROR by the shim client). The session that
-		// replaces it comes up at the pick (reapplyEffort). 2026-11-21
+		// replaces it comes up at the pick (recordedEffort). 2026-11-21
 		// 12:56:28: a merge queue lead's shim, stood down by the rollout as
 		// its effort was set, was recorded here at ERROR and the deploy's
 		// check was never told.
@@ -200,11 +181,10 @@ func (f *Fleet) setEffort(ctx context.Context, log dlog.Logger, ws ids.Workspace
 	if errors.Is(err, shimclient.ErrDetached) {
 		// A SWITCH THE HANDOVER CUT IS NO REFUSAL: only this daemon's wait on
 		// it ended. The shim, the successor's now, keeps a switch asked
-		// mid-turn and applies it when the turn ends; the pick is recorded
-		// here so that every later start of the session holds it too, and the
-		// caller is answered that the workspace moved (2026-12-24 05:40:58Z,
+		// mid-turn and applies it when the turn ends; the pick is on
+		// record already (verbs.SetEffort, setLeadEffort), and the caller is
+		// answered that the workspace moved (2026-12-24 05:40:58Z,
 		// effort-survives-daemon-handover: recorded at ERROR, the pick lost).
-		pick.keep(level)
 		log.Info(opSetEffort, "the workspace moved to another daemon with the effort switch still waiting in its shim; the pick is kept", dlog.Context{
 			"effort": level.String(), "cause": err.Error(),
 		})
@@ -229,12 +209,19 @@ func (f *Fleet) setEffort(ctx context.Context, log dlog.Logger, ws ids.Workspace
 		})
 		return err
 	}
-	if err != nil && replaced() {
-		// A LATER SWITCH REPLACED THIS ONE: the shim holds one switch per turn
-		// and refuses the earlier when a later is asked. The later one's
-		// outcome is the workspace's (2026-12-24 08:36:34Z, one-go-listing: a
-		// second pick during one turn recorded the first at ERROR).
-		log.Info(opSetEffort, "a later effort switch replaced this one before the shim put it in effect", dlog.Context{
+	if refusalArm(err) == ArmEffortNotSupported {
+		// THE SESSION'S MODEL TAKES NO SUCH LEVEL, which is a fact and no
+		// failure: a standing check is switched to its level whatever model it
+		// runs (setLeadEffort).
+		log.Info(opSetEffort, "the session's model does not take the effort level", dlog.Context{
+			"effort": level.String(), "cause": err.Error(),
+		})
+		return fmt.Errorf("set effort on %q: %w", ws, err)
+	}
+	if refusalArm(err) == ArmShimEffortNotLanded {
+		// NOBODY REFUSED THE LEVEL: a later switch or a stand-down took its
+		// place before the turn ended. The recorded pick stands.
+		log.Info(opSetEffort, "the effort switch did not land on this shim; nothing refused it and the recorded pick stands", dlog.Context{
 			"effort": level.String(), "cause": err.Error(),
 		})
 		return fmt.Errorf("set effort on %q: %w", ws, err)
@@ -245,8 +232,7 @@ func (f *Fleet) setEffort(ctx context.Context, log dlog.Logger, ws ids.Workspace
 		})
 		return fmt.Errorf("set effort on %q: %w", ws, err)
 	}
-	pick.confirm(effective)
-	log.Info(opSetEffort, "put the pick in effect", dlog.Context{"effort": level.String(), "effective": effective.String()})
+	log.Info(opSetEffort, "the shim put the level in effect", dlog.Context{"effort": level.String()})
 	return nil
 }
 
@@ -260,9 +246,26 @@ func switchFoundNoShim(err error) bool {
 // switchFoundNoSession reports whether ERR, an effort switch's failure, means
 // no live session took it: none held, a shim with no session yet, or no shim
 // to take it (switchFoundNoShim). A recorded pick then stands for the
-// session's next start (reapplyEffort).
+// session's next start (recordedEffort).
 func switchFoundNoSession(err error) bool {
 	return refusedNoSession(err) || switchFoundNoShim(err)
+}
+
+// refusedBySession reports whether ERR, an effort switch's failure, is a live
+// session's own refusal of the level. Every other failure leaves the pick for
+// the session's next start.
+func refusedBySession(err error) bool {
+	arm := refusalArm(err)
+	return arm != "" && !switchFoundNoSession(err)
+}
+
+// refusalArm is the arm of the shim's refusal in ERR's chain, "" for none.
+func refusalArm(err error) string {
+	var refusal *ShimRefusal
+	if !errors.As(err, &refusal) {
+		return ""
+	}
+	return refusal.Arm
 }
 
 // SwitchEffort switches WS's live session to LEVEL OFF THE CALLER'S
@@ -279,7 +282,7 @@ func switchFoundNoSession(err error) bool {
 // the running one runs in.
 //
 // A REFUSAL IS LOUD, NEVER FATAL to the caller: it is recorded at ERROR
-// (SetEffort), as a failed put-back is. A switch that found no session, or that
+// (SetEffort). A switch that found no session, or that
 // the daemon's exit cut, is recorded at INFO by SetEffort: the pick stands.
 func (f *Fleet) SwitchEffort(log dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) {
 	f.Detach(ws, func(ctx context.Context) {
@@ -292,65 +295,33 @@ func (f *Fleet) SwitchEffort(log dlog.Logger, ws ids.WorkspaceID, level conversa
 		case errors.Is(err, bounce.ErrMovedAway):
 			// SetEffort recorded the move and kept the pick.
 		default:
-			// SetEffort recorded the refusal at ERROR, its one ownership point.
+			// SetEffort recorded what became of the switch, its one ownership point.
 		}
 	})
 }
 
-// reapplyEffort puts a freshly started shim back at the level a pick put in
-// force: the vendor holds the level in the session-scoped flag layer of ONE
-// process, and "for the rest of the session" outlives the process.
+// recordedEffort is the effort the user picked for WS, which a start of its
+// session states (startSessionRequest), nil when they picked none, and when the
+// read of it began.
 //
-// THE PUSH DOES NOT REPLACE THIS. The shim's effort_changed push states the
-// level a new process RUNS at, which is the vendor's default, not the pick;
-// only this re-applies the pick. The push then states the result.
+// IT IS READ FROM THE STORE, never from this daemon's topbar: a pick made on an
+// older daemon while this one was already up is in the store alone.
 //
-// A REFUSAL RETRACTS NOTHING SILENTLY. The selector keeps naming the pick,
-// so the session would run at a level the strip does not show; the failure is
-// logged at ERROR.
-//
-// EACH PUT-BACK RECORDS HOW LONG THE SHIM TOOK (elapsed_ms): the call has no
-// bound of its own yet, and its bound is sized from these measurements before
-// the put-back is detached from its caller's cancel, as the remote-control
-// put-back is (owner ruling, 2026-11-17).
-func (f *Fleet) reapplyEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclientEffort) {
-	level, picked := f.deps.Topbar.PickedEffort(ws)
-	if !picked {
-		return
-	}
-	asked := f.now()
-	_, err := applyEffort(ctx, client, level)
-	elapsed := f.now().Sub(asked).Milliseconds()
-	if switchFoundNoShim(err) {
-		// A NEW SHIM GONE OR STOOD DOWN UNDER ITS PUT-BACK holds no session
-		// to put back: the pick stands for the shim that replaces it, whose
-		// start puts it back again.
-		log.Info(opSetEffort, "the new shim went before it was put back at the picked effort; the pick stands for its replacement", dlog.Context{
-			"effort": level.String(), "cause": err.Error(), "elapsed_ms": elapsed,
-		})
-		return
-	}
-	if errors.Is(err, shimclient.ErrDetached) {
-		log.Info(opSetEffort, "the workspace moved to another daemon before its new shim answered the put-back at the picked effort; the pick stands", dlog.Context{
-			"effort": level.String(), "cause": err.Error(), "elapsed_ms": elapsed,
-		})
-		return
-	}
-	if standdown.CutShort(ctx, err) {
-		// THE START'S CALLER LEFT (the daemon's exit, most often): the shim
-		// refused nothing, and the pick stands for the next start's put-back.
-		log.Info(opSetEffort, "the put-back at the picked effort was cut short: its caller went away; the pick stands for the next start", dlog.Context{
-			"effort": level.String(), "cause": err.Error(), "elapsed_ms": elapsed,
-		})
-		return
-	}
+// THE START CARRIES IT, so nothing is owed once the session is up. It used to
+// be put back by a SetSessionEffort after the start answered, and a daemon that
+// handed the workspace over between the two never sent it (2026-12-24 03:47:27Z,
+// perf-switching: high fell to medium).
+func (f *Fleet) recordedEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) (*conversationv1.AgentEffortLevel, time.Time, error) {
+	began := f.now()
+	recorded, _, err := f.deps.DB.WorkspaceSelections(ctx, ws)
 	if err != nil {
-		log.Error(opSetEffort, "the new shim could not be put back at the picked effort", dlog.Context{
-			"effort": level.String(), "cause": err.Error(), "elapsed_ms": elapsed,
-		})
-		return
+		log.Error(opSetEffort, "the picked effort could not be read; the session was not started", dlog.Context{"cause": err.Error()})
+		return nil, time.Time{}, fmt.Errorf("read the picked effort of %q: %w", ws, err)
 	}
-	log.Info(opSetEffort, "put the new shim back at the picked effort", dlog.Context{"effort": level.String(), "elapsed_ms": elapsed})
+	if recorded.Effort == conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
+		return nil, began, nil
+	}
+	return recorded.Effort.Enum(), began, nil
 }
 
 // shimclientEffort is the slice of the shim client an effort change uses.
@@ -364,7 +335,7 @@ type shimclientEffort interface {
 //
 // A refusal from a shim this daemon is standing down is the stand-down
 // (shimRefused); the pick, recorded first, stands for the replacement
-// (reapplyEffort).
+// (recordedEffort).
 func applyEffort(ctx context.Context, client shimclientEffort, level conversationv1.AgentEffortLevel) (conversationv1.AgentEffortLevel, error) {
 	response, err := client.SetSessionEffort(ctx, &shimv1.SetSessionEffortRequest{Effort: level})
 	if err != nil {
@@ -392,6 +363,8 @@ func setEffortArm(failure *shimv1.SetSessionEffortFailure) string {
 		return ArmShimNoSession
 	case failure.GetVendorRefused() != nil:
 		return "vendor_refused"
+	case failure.GetNotLanded() != nil:
+		return ArmShimEffortNotLanded
 	default:
 		return ArmShimUnspecified
 	}

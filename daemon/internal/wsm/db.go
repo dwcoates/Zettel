@@ -1162,6 +1162,9 @@ type DB interface {
 	PutWorkspacePermissionMode(ctx context.Context, id WorkspaceID, mode string) error
 	// PutWorkspaceEffort records the effort last picked on a workspace.
 	PutWorkspaceEffort(ctx context.Context, id WorkspaceID, level conversationv1.AgentEffortLevel) error
+	// RetractWorkspaceEffort puts a workspace's recorded pick back to what
+	// stood before a refused one, unless a later pick replaced it.
+	RetractWorkspaceEffort(ctx context.Context, id WorkspaceID, refused, previous conversationv1.AgentEffortLevel) error
 	// RemoteControl answers a workspace's remote-control standing: its
 	// effective mode (recorded, else the main-worktree default) and the
 	// claude.ai session its last bridge answered (remotecontrol.go).

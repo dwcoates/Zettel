@@ -663,8 +663,9 @@ owns the reload_webapp push when needed), `Select`, `SetPriority`, tasks,
 `AnswerColdGate`, `SetModel`/`SetPermissionMode` (through the queue's
 session-act path; ungated mode needs consent recorded at creation),
 `SetEffort` (NOT through the queue: straight to the shim's SetSessionEffort,
-which itself waits for the running turn, so no row ever stands for it; a new
-shim is put back at the picked level by `Fleet.sessionUp`),
+which itself waits for the running turn, so no row ever stands for it; the
+pick is recorded in wsm before the shim is asked, and every StartSession
+states the recorded one, `Fleet.startSessionRequest`),
 `UpdateRemoteControlMode` (the workspace's remote-control mode, kept in wsm
 `workspace_remote_control` (layout 95): unset is on for a repository's main
 worktree and off otherwise. Recorded first, then put in force on the live shim

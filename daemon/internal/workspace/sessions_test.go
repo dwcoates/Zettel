@@ -5044,6 +5044,17 @@ func TestStartSessionRequest(t *testing.T) {
 			}}},
 		},
 		{
+			name: "a resume states the workspace's recorded effort",
+			arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+				f.db.selections = map[ids.WorkspaceID]wsm.Selections{ws: {Effort: effortHigh}}
+			},
+			src: source{VendorSessionID: "vendor-1", WorkspaceName: "w1"},
+			want: &shimv1.StartSessionRequest{WorkspaceName: "w1", Effort: effortHigh.Enum(), Source: &shimv1.StartSessionRequest_Resume{Resume: &shimv1.StartSessionResume{
+				VendorSessionId: "vendor-1",
+				PermissionMode:  permissionMode(""),
+			}}},
+		},
+		{
 			name: "a resume states the workspace's recorded permission mode",
 			arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
 				f.db.sessions[ws] = wsm.Session{Workspace: ws, VendorSessionID: "vendor-1", PermissionMode: "acceptEdits"}
@@ -5071,6 +5082,10 @@ func TestStartSessionRequest(t *testing.T) {
 				t.Fatalf("startSessionRequest: %v", err)
 			}
 			got.Profile = nil
+			if got.GetEffortReadAtMs() != f.now.UnixMilli() {
+				t.Errorf("effort_read_at_ms = %d, want the fleet's clock %d", got.GetEffortReadAtMs(), f.now.UnixMilli())
+			}
+			got.EffortReadAtMs = 0
 			if !proto.Equal(got, tt.want) {
 				t.Fatalf("request = %v, want %v", got, tt.want)
 			}

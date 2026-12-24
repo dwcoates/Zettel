@@ -65,6 +65,10 @@ var errFake = errors.New("workspace test: arranged failure")
 // outside that set nil-panics, which is the loud failure the test wants.
 type fakeDB struct {
 	wsm.DB
+	// selections are the recorded topbar controls WorkspaceSelections answers;
+	// selectionsErr fails the read. Set before the fleet runs, never after.
+	selections    map[ids.WorkspaceID]wsm.Selections
+	selectionsErr error
 	// treeWrapMu guards treeWrap, each workspace's recorded tree-wrap width;
 	// treeWrapSetErr fails recording it.
 	treeWrapMu     sync.Mutex
@@ -669,6 +673,15 @@ func (d *fakeDB) OpenFaults(_ context.Context, scope wsm.FaultScope) ([]wsm.Faul
 		out = append(out, f)
 	}
 	return out, nil
+}
+
+// WorkspaceSelections answers the workspace's scripted topbar controls.
+func (d *fakeDB) WorkspaceSelections(_ context.Context, ws ids.WorkspaceID) (wsm.Selections, bool, error) {
+	if d.selectionsErr != nil {
+		return wsm.Selections{}, false, d.selectionsErr
+	}
+	recorded, ok := d.selections[ws]
+	return recorded, ok, nil
 }
 
 // RolledBackTurns answers the workspace's scripted rolled-back turns.
@@ -3946,10 +3959,12 @@ type fakeSessions struct {
 	// start that follows a bind, and the only one that tells the shim to adopt
 	// the resumed conversation as the workspace's book.
 	rebound []ids.WorkspaceID
-	// efforts is every PickEffort asked of the fleet; effortErr its answer,
-	// and effortDeferred answers a pick a running turn defers.
-	efforts        []effortCall
-	effortErr      error
+	// efforts is every SetEffort asked of the fleet; effortErr its answer, and
+	// onSetEffort, when set, runs as each is asked.
+	onSetEffort func()
+	efforts     []effortCall
+	effortErr   error
+	// effortDeferred answers a pick a running turn defers.
 	effortDeferred bool
 	// switches is every SwitchEffort asked of the fleet.
 	switches []effortCall
@@ -3990,11 +4005,14 @@ type stopCall struct {
 	Force bool
 }
 
-// PickEffort records the level asked for and answers effortErr, landed when
-// there is none and no turn defers it.
-func (s *fakeSessions) PickEffort(_ context.Context, _ dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) (bool, error) {
+// PickEffort records the level asked for and answers effortErr, taking the pick
+// back as the fleet does; it landed when there is no error and no turn defers it.
+func (s *fakeSessions) PickEffort(_ context.Context, _ dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel, takeBack func() error) (bool, error) {
 	s.efforts = append(s.efforts, effortCall{WS: ws, Level: level})
-	return s.effortErr == nil && !s.effortDeferred, s.effortErr
+	if s.onSetEffort != nil {
+		s.onSetEffort()
+	}
+	return s.effortErr == nil && !s.effortDeferred, takeBackRefused(s.effortErr, takeBack)
 }
 
 // SwitchEffort records the ask; the fleet's switch runs off the caller's
@@ -4712,6 +4730,8 @@ type fixture struct {
 	remoteEdges []ids.WorkspaceID
 	// gateAnswers records every cold gate answer the verbs counted.
 	gateAnswers fakeGateAnswers
+	// topbarPickErr fails recording a pick.
+	topbarPickErr error
 	// topbarPicked is the effort the topbar seam was handed as picked.
 	topbarPicked conversationv1.AgentEffortLevel
 	// creates is the create gate the verbs hold a ticket from.
@@ -4920,7 +4940,7 @@ func newFixture(t *testing.T) *fixture {
 			return rec
 		},
 		DB: f.db, Derived: f.derived, Git: f.git, Creates: f.creates, Accounts: f.account, PullOwners: f.pullOwners, Queue: f.queue, TurnStops: f.queue, Merge: f.merge,
-		Rollout: f.rollout, Feed: f.feed, Footer: f.footer, Topbar: stubTopbar{picked: &f.topbarPicked, parked: &f.topbarParked, coldGates: &f.topbarColdGates, accounts: &f.topbarAccounts, loginDefaults: &f.topbarLoginDefaults, effortSettings: &f.topbarEffortSettings, links: &f.topbarLinks, names: &f.topbarNames, namings: &f.topbarNamings, namePrefixes: &f.topbarNamePrefixes, productionChecks: &f.topbarProductionChecks}, Browser: f.browser, Configuration: f.configuration, HookRunner: f.hooks, Lifecycle: f.lifecycle, StateDir: f.stateDir, Watcher: f.follows,
+		Rollout: f.rollout, Feed: f.feed, Footer: f.footer, Topbar: stubTopbar{picked: &f.topbarPicked, pickErr: &f.topbarPickErr, parked: &f.topbarParked, coldGates: &f.topbarColdGates, accounts: &f.topbarAccounts, loginDefaults: &f.topbarLoginDefaults, effortSettings: &f.topbarEffortSettings, links: &f.topbarLinks, names: &f.topbarNames, namings: &f.topbarNamings, namePrefixes: &f.topbarNamePrefixes, productionChecks: &f.topbarProductionChecks}, Browser: f.browser, Configuration: f.configuration, HookRunner: f.hooks, Lifecycle: f.lifecycle, StateDir: f.stateDir, Watcher: f.follows,
 		Sidebar: f.sidebar, Host: f.host, Banners: f.banners, Sessions: f.fleet, Threads: f.threads, ColdGateAnswers: &f.gateAnswers,
 		Headless:   f.headless,
 		Health:     f.health,
@@ -5123,6 +5143,8 @@ type restatedProductionChecks struct {
 
 type stubTopbar struct {
 	topbar.Resolver
+	// pickErr fails SetPickedEffort; nil or unset records the pick.
+	pickErr *error
 	// productionChecks records every production-checks chip the verbs stated.
 	productionChecks *[]restatedProductionChecks
 	// contextTokens is each workspace's context chip figure; nil states none.
@@ -5247,16 +5269,20 @@ func (s stubTopbar) SetEffortSettings(_ ids.WorkspaceID, settings claudesettings
 		*s.effortSettings = append(*s.effortSettings, settings)
 	}
 }
-func (s stubTopbar) PickedEffort(ids.WorkspaceID) (conversationv1.AgentEffortLevel, bool) {
-	if s.picked == nil || *s.picked == conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
-		return conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED, false
+func (s stubTopbar) SetPickedEffort(_ ids.WorkspaceID, level conversationv1.AgentEffortLevel) error {
+	if s.pickErr != nil && *s.pickErr != nil {
+		return *s.pickErr
 	}
-	return *s.picked, true
-}
-func (s stubTopbar) SetPickedEffort(_ ids.WorkspaceID, level conversationv1.AgentEffortLevel) {
 	if s.picked != nil {
 		*s.picked = level
 	}
+	return nil
+}
+func (s stubTopbar) RetractPickedEffort(_ ids.WorkspaceID, refused, previous conversationv1.AgentEffortLevel) error {
+	if s.picked != nil && *s.picked == refused {
+		*s.picked = previous
+	}
+	return nil
 }
 
 // asRefusal fails the test unless err is a refusal naming arm.
