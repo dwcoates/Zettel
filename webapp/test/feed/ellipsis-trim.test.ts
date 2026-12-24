@@ -23,24 +23,36 @@ import {
 } from "../../src/feed/ellipsis-trim.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 
-/** TEXT's characters, each laid out where PLACES says, and how many were measured. */
-function placed(text: string, places: readonly CharPlace[]): ClampChars & { measured(): number } {
+/** A clamp's characters that count what was asked of them. */
+interface CountedChars extends ClampChars {
+  /** How many boxes were asked for. */
+  measured(): number;
+  /** How many characters of the text were read, from its start. */
+  reached(): number;
+}
+
+/** TEXT's characters, each laid out where PLACES says. */
+function placed(text: string, places: readonly CharPlace[]): CountedChars {
   const chars = [...text];
   let measured = 0;
+  let reached = 0;
   return {
-    length: chars.length,
-    ch: (index) => chars[index],
+    ch: (index) => {
+      reached = Math.max(reached, Math.min(index + 1, chars.length));
+      return chars[index];
+    },
     end: (index) => chars.slice(0, index + 1).join("").length,
     place: (index) => {
       measured++;
       return places[index];
     },
     measured: () => measured,
+    reached: () => reached,
   };
 }
 
 /** Each character of TEXT 10px wide from x = 0, so its right edge is 10 per character. */
-function laid(text: string): ClampChars & { measured(): number } {
+function laid(text: string): CountedChars {
   return placed(
     text,
     [...text].map((_, i) => ({ on: "first", right: (i + 1) * 10 })),
@@ -207,15 +219,56 @@ describe("ellipsisTrim: how far a line narrows", () => {
     expect(trim).toBe(0);
   });
 
-  it("measures a dozen characters of a thousand, not the line", () => {
-    // Arrange -- each measurement shapes the character's whole line again.
-    const chars = laid(`${"word ".repeat(200)}`);
+  it("leaves the engine's cut alone where a right-to-left run straddles it", () => {
+    // Arrange -- "a " then a run drawn right to left, whose first letter ends at 50 and last at 30.
+    const chars = placed(
+      "a xyz b",
+      [10, 20, 50, 40, 30, 60, 70].map((right) => ({ on: "first", right })),
+    );
+
+    // Act -- the run's "x" does not fit beside the `…`, its "y" and "z" do.
+    const trim = ellipsisTrim(chars, 50, ELLIPSIS_PX);
+
+    // Assert -- the cut found is the run's own end, a word character.
+    expect(trim).toBe(0);
+  });
+
+  it("leaves the engine's cut alone where a table's second cell follows the first one's second line", () => {
+    // Arrange -- "a." over "c" in one cell, "e" beside "a." in the next.
+    const chars = placed("a.ce", [
+      { on: "first", right: 10 },
+      { on: "first", right: 20 },
+      { on: "later" },
+      { on: "first", right: 40 },
+    ]);
 
     // Act
+    const trim = ellipsisTrim(chars, 60, ELLIPSIS_PX);
+
+    // Assert
+    expect(trim).toBe(0);
+  });
+
+  it("measures about twice the logarithm of the cut's place, not the line", () => {
+    // Arrange -- each measurement shapes the character's whole line again.
+    const chars = laid("word ".repeat(200));
+
+    // Act -- the cut is the 500th character.
     ellipsisTrim(chars, 5_000, ELLIPSIS_PX);
 
     // Assert
-    expect(chars.measured()).toBeLessThanOrEqual(12);
+    expect(chars.measured()).toBeLessThanOrEqual(20);
+  });
+
+  it("reads the text no further than twice the cut's place", () => {
+    // Arrange -- a long message, of which 40 characters fit.
+    const chars = laid("word ".repeat(2_000));
+
+    // Act
+    ellipsisTrim(chars, 410, ELLIPSIS_PX);
+
+    // Assert
+    expect(chars.reached()).toBeLessThanOrEqual(80);
   });
 });
 
@@ -283,6 +336,20 @@ describe("applyEllipsisTrim and clearEllipsisTrim: the clamp's property", () => 
     expect([contentRight.mock.calls.length, ellipsisWidth.mock.calls.length]).toEqual([0, 0]);
   });
 
+  it("measures nothing else of a clamp whose text has no laid-out character", () => {
+    // Arrange
+    const clamp = document.createElement("div");
+    const contentRight = vi.fn(() => 100);
+    const ellipsisWidth = vi.fn(() => ELLIPSIS_PX);
+    const chars = placed("ab", [{ on: "none" }, { on: "none" }]);
+
+    // Act
+    applyEllipsisTrim(clamp, { chars: () => chars, contentRight, ellipsisWidth });
+
+    // Assert
+    expect([contentRight.mock.calls.length, ellipsisWidth.mock.calls.length]).toEqual([0, 0]);
+  });
+
   it("takes the mark off with the trim", () => {
     // Arrange
     const clamp = document.createElement("div");
@@ -316,7 +383,9 @@ function rect(left: number, right: number, line: number): DOMRect {
 /** Every character of CLAMP's text and where it is laid out. */
 function places(clamp: HTMLElement): [string, CharPlace][] {
   const chars = domClampGeometry.chars(clamp);
-  return Array.from({ length: chars.length }, (_, i) => [chars.ch(i), chars.place(i)]);
+  const read: [string, CharPlace][] = [];
+  for (let i = 0, ch = chars.ch(0); ch !== undefined; ch = chars.ch(++i)) read.push([ch, chars.place(i)]);
+  return read;
 }
 
 describe("domClampGeometry.chars: where each character is laid out", () => {
@@ -408,6 +477,71 @@ describe("domClampGeometry.chars: where each character is laid out", () => {
     // Assert
     expect(line).toEqual([["😀", { on: "first", right: 14 }]]);
     expect(domClampGeometry.chars(clamp).end(0)).toBe(2);
+  });
+});
+
+describe("domClampGeometry.chars: what is read, and when", () => {
+  it("measures one character once, however often it is asked for", () => {
+    // Arrange
+    const clamp = document.createElement("div");
+    clamp.append("ab");
+    const rects = vi.spyOn(Range.prototype, "getClientRects").mockReturnValue([rect(0, 8, 0)] as unknown as DOMRectList);
+    const chars = domClampGeometry.chars(clamp);
+
+    // Act
+    chars.place(1);
+    chars.place(1);
+
+    // Assert -- the "b" asked for, and the "a" that says which line is the first.
+    expect(rects).toHaveBeenCalledTimes(2);
+  });
+
+  it("counts the units of every node up to a character's end, past nodes with no text", () => {
+    // Arrange
+    const clamp = document.createElement("div");
+    clamp.append("ab", document.createTextNode(""), "😀c");
+
+    // Act
+    const chars = domClampGeometry.chars(clamp);
+
+    // Assert
+    expect([chars.end(2), chars.end(3)]).toEqual([4, 5]);
+  });
+
+  it("refuses to count to a character past the text", () => {
+    // Arrange
+    const clamp = document.createElement("div");
+    clamp.append("ab");
+
+    // Act
+    const end = (): number => domClampGeometry.chars(clamp).end(2);
+
+    // Assert
+    expect(end).toThrow(/no character 2/);
+  });
+
+  it("answers no character past the text", () => {
+    // Arrange
+    const clamp = document.createElement("div");
+    clamp.append("ab", document.createElement("img"));
+
+    // Act
+    const past = domClampGeometry.chars(clamp).ch(2);
+
+    // Assert
+    expect(past).toBeUndefined();
+  });
+
+  it("refuses to place a character past the text", () => {
+    // Arrange
+    const clamp = document.createElement("div");
+    clamp.append("ab");
+
+    // Act
+    const place = (): CharPlace => domClampGeometry.chars(clamp).place(2);
+
+    // Assert
+    expect(place).toThrow(/no character 2/);
   });
 });
 

@@ -18,10 +18,10 @@ installPageLogger("bubble-more");
 function firstLine(clamp: HTMLElement): { ch: string; right: number }[] {
   const chars = domClampGeometry.chars(clamp);
   const line: { ch: string; right: number }[] = [];
-  for (let index = 0; index < chars.length; index++) {
+  for (let index = 0, ch = chars.ch(0); ch !== undefined; ch = chars.ch(++index)) {
     const place = chars.place(index);
     if (place.on === "later") break;
-    if (place.on === "first") line.push({ ch: chars.ch(index), right: place.right });
+    if (place.on === "first") line.push({ ch, right: place.right });
   }
   return line;
 }
