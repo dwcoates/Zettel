@@ -427,8 +427,9 @@ type putOffRecord struct {
 // recordPutOff records that REPO's sync waits because another daemon serves its
 // main workspace, once per change of PUT: the sweep comes every minute, and an
 // older daemon may serve a workspace for hours. A fast-forward waits until this
-// daemon serves the workspace; a repair prompt is routed to the daemon that
-// does, so only the instant it moves refuses it.
+// daemon serves the workspace. A repair prompt is routed to the daemon that
+// does, so only the instant it moves refuses it; the reopening of a finished
+// workspace is this daemon's own act, and waits until this daemon serves it.
 func (s *Syncer) recordPutOff(repo ids.RepoID, put putOffRecord, fields dlog.Context) {
 	s.mu.Lock()
 	before, recorded := s.putOffTo[repo]
@@ -439,7 +440,7 @@ func (s *Syncer) recordPutOff(repo ids.RepoID, put putOffRecord, fields dlog.Con
 	}
 	fields = dlog.Merge(fields, dlog.Context{"serving_daemon": put.daemon})
 	if put.repair {
-		s.deps.Log.Info(opSync, "the main workspace is moving between daemons and could not be told; the next sweep tells it", fields)
+		s.deps.Log.Info(opSync, "the main workspace is served by another daemon, or moving to one, and could not be told; a later sweep tells it", fields)
 		return
 	}
 	s.deps.Log.Info(opSync, "the main workspace is served by another daemon, or moving to one; its checkout waits for the first sweep after this daemon serves it", fields)
@@ -504,6 +505,7 @@ func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main
 		return
 	}
 	if found && told.UpstreamSHA == f.GetUpstreamSha() && told.Cause == kind {
+		s.forgetPutOff(repo)
 		s.deps.Log.Info(opSync, "the main checkout still cannot be fast-forwarded, as its workspace was already told", fields)
 		return
 	}
@@ -531,6 +533,7 @@ func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main
 			// The cold gate is the user's to answer and the daemon never
 			// passes it, so a refusal at it is no fault: nothing is recorded
 			// as told, and the first sweep after the user answers tells it.
+			s.forgetPutOff(repo)
 			fields["gate"] = coldGateDetail(err)
 			s.deps.Log.Info(opSync, "the main workspace is parked at its cold gate; the repair waits for the user to answer the gate", fields)
 			return

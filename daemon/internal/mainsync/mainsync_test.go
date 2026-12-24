@@ -274,7 +274,7 @@ const putOffMessage = "the main workspace is served by another daemon, or moving
 
 // repairPutOffMessage is the record of a repair prompt refused while the main
 // workspace moves between daemons.
-const repairPutOffMessage = "the main workspace is moving between daemons and could not be told; the next sweep tells it"
+const repairPutOffMessage = "the main workspace is served by another daemon, or moving to one, and could not be told; a later sweep tells it"
 
 // putOffs answers the daemon each record of a put-off sync names, in order,
 // one of a repair prompt marked so.
@@ -485,15 +485,13 @@ func TestARepairPromptPutOffIsRecordedOnceAndToldOnTheNextSweep(t *testing.T) {
 	r := newRig(t)
 	moved := bounce.ErrMovedAway
 	r.prompts.refusals = []error{moved, moved}
-	again := behind(1, 3)
-	again.Fetched = "refs/zettel/origin/later"
 
 	// Act
 	for range 3 {
 		r.sync(behind(1, 3))
 	}
 	r.prompts.refusals = []error{moved}
-	r.sync(again)
+	r.sync(laterDivergence())
 
 	// Assert
 	if len(r.prompts.got) != 1 {
@@ -503,6 +501,50 @@ func TestARepairPromptPutOffIsRecordedOnceAndToldOnTheNextSweep(t *testing.T) {
 	if got := r.putOffs(); !slices.Equal(got, want) {
 		t.Fatalf("put-off records = %q, want one for each time it began to wait", got)
 	}
+}
+
+func TestARepairPutOffAgainIsRecordedAgainOnceTheWorkspaceWasReached(t *testing.T) {
+	told := behind(1, 3)
+	tests := []struct {
+		name string
+		// between is the sweep between the two put-offs, which finds the
+		// workspace where it can be told.
+		between func(r *rig)
+	}{
+		{name: "the failure had been told already", between: func(r *rig) { r.sync(told) }},
+		{name: "the workspace stood at its cold gate", between: func(r *rig) {
+			r.prompts.refusals = []error{coldGate}
+			r.sync(laterDivergence())
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: one failure is told, and the next is put off.
+			r := newRig(t)
+			r.sync(told)
+			r.prompts.refusals = []error{bounce.ErrMovedAway}
+			r.sync(laterDivergence())
+			tt.between(r)
+
+			// Act
+			r.prompts.refusals = []error{bounce.ErrMovedAway}
+			r.sync(laterDivergence())
+
+			// Assert
+			want := []string{"repair info main-ws " + movingAway, "repair info main-ws " + movingAway}
+			if got := r.putOffs(); !slices.Equal(got, want) {
+				t.Fatalf("put-off records = %q, want one for each time it began to wait", got)
+			}
+		})
+	}
+}
+
+// laterDivergence is a diverged branch whose upstream has moved on since
+// behind's.
+func laterDivergence() repodivergence.Counted {
+	later := behind(1, 3)
+	later.Fetched = "refs/zettel/origin/later"
+	return later
 }
 
 func TestAPutOffSyncRunsOnTheFirstSweepAfterItsWorkspaceArrives(t *testing.T) {
