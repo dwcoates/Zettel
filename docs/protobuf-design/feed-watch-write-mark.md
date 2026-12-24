@@ -128,6 +128,15 @@ bring-up but a bind, so nothing else repaired it.
   when the watch opened.
 - `shim.v1.WatchAgentResponse.written_through = 5`: the mark each frame brings
   the caller to, its page included.
+- `shim.v1.WatchAgentResponse.caught_up = 6`: the mark moved on a write whose
+  entry this caller is not sent, because the page already carried it as it
+  stands. When that line is the
+  one that states the replay's mark, dropping the frame dropped the mark, and
+  the next open was told everything again. An arm of its own, because a frame
+  with no arm is what a caller records as one it does not know. It is sent only
+  to a caller that stated `updated_since`: one that did not may be a daemon
+  older than the arm. Such a caller keeps the mark before the withheld line,
+  which brings more on the next open and never less.
 - `store.v1.OpenAgentSessionRequest.updated_since = 8` and
   `store.v1.WatchAgentSessionResponse.restated = 4`: the same pair at the store.
 
@@ -153,15 +162,26 @@ turn it finds open, a prompt opens one, a context cut starts a new stretch of
 the conversation. A frame that is months or seconds old may do none of that.
 `sessionwatcher/restated.go` draws a restated entry by a PAGE's rules:
 
-- It is always drawn, and it moves no pointer.
+- It is always drawn, and it moves no pointer. The feed takes it as a page of one
+  entry that leaves the running turn the one it was
+  (`FeedSink.OnEntryRestated`): an old prompt drawn as a page's took the live
+  turn's place in the feed, and the vendor process dying then ended the wrong
+  turn.
 - A terminal closes a turn only when its own stamp names an open one, so a
   missed terminal never ends a later turn.
-- A context cut follows a page's rule: one the views never took is an edge they
-  missed, and one they took is a replay. A watcher that resumed from another's
-  pointer cannot tell the two apart, so there a cut is only drawn.
+- A context cut is an edge the views missed only when its PLACE is later than
+  every entry the watch had been brought to when it was opened (`Held`'s place).
+  Otherwise, or when either place is unknown, it is only drawn. Not having seen a
+  cut proves nothing: a reader's page load draws cuts and routes none, and a
+  watch resumed from another daemon's pointer does not know what that one drew.
+  Taken for an edge, an old clear would drop the summary the workspace has since
+  set.
 - An activity reaches the footer, the sidebar and the topbar only when its stamp
-  names an open turn. A restated part of an open turn restarts the footer's
-  count of the vendor's silence, which is accepted.
+  names an open turn. It never ends a standing `api_retrying`
+  (`OnActivityRestated`), since it may be older than the call being retried. It
+  does restart the footer's count of the vendor's silence: a call that returned
+  unseen handed the turn back to the vendor, and the count from before the call
+  would read `waiting` at once.
 - An ask that was answered goes the live way, so an answered question is put
   away. One still open is drawn, with no second notification.
 
@@ -170,7 +190,11 @@ the conversation. A frame that is months or seconds old may do none of that.
 `sessionwatcher.Held` is one watch's pointer and mark, and the only shape either
 is kept, handed to the next watcher, or sealed into a handover's carry in. A
 frame that states no mark leaves the one held, which is then older than it could
-be: the next open is told more than it missed, never less.
+be: the next open is told more than it missed, never less. A frame whose arm the
+daemon does not know leaves it too, since what the frame carried reached no view.
+
+The place of the newest entry held stands beside them inside one daemon, and is
+in no carry.
 
 ### Versions that meet
 
@@ -187,4 +211,9 @@ be: the next open is told more than it missed, never less.
 
 - A watch that was cut before it was ever served an entry holds no pointer, and
   opens on the tail alone.
+- AN UPDATE BETWEEN A READER'S PAGE AND THE TAIL'S FIRST MARK. A watch that was
+  served nothing takes its pointer from the newest page a reader loads and its
+  mark from its own opening. An entry of that page updated after the page was
+  read and before the tail stood is on neither, as before marks. The next write
+  of that entry repairs it.
 - The two cases under "What a resumed watch still does not carry".

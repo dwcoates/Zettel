@@ -859,9 +859,12 @@ through (`AgentOpening.updatedSince`, `openSince`).
   and `retired` frames: history the daemon missed, which it draws by a page's
   rules, never news.
 - A restated line moves no high-water mark, and a line the page carried is
-  withheld unless it changed.
+  withheld unless it changed. When the withheld line is the one that states the
+  replay's mark, the tail yields the mark alone (`AgentTailMark`, `caughtUp`),
+  and only to a consumer that stated `updatedSince`.
 - A TAIL CUT WHILE IT RESTATES IS OPENED AS IT WAS FIRST, by the pointer and the
-  same mark. Resumed by the mark alone, what is still owed would arrive as news,
+  same mark, and a line first written since, which the consumer was not served
+  yet, still reaches it. Resumed by the mark alone, what is still owed would arrive as news,
   and a past turn's terminal could end the turn now running. For the same reason
   a line below the first page's floor, when that page stopped short of the
   pointer, is left to the watch.
