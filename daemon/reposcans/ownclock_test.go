@@ -40,8 +40,9 @@ var sourceWaits = map[string]struct {
 // (a Now field) is none: any clock's Now goes there. Nor is one that answers a
 // clock's channel beside something else.
 //
-// IT CANNOT SEE a wait taken as a function that blocks (a sleep field), which
-// reads as any other call that is bounded by a duration or a context.
+// IT CANNOT SEE a wait taken as a function that blocks (a sleep field), or one
+// that answers a timer or a bounded context (a withTimeout field): each reads as
+// any other helper that takes a duration.
 func ownClock(file string, src []byte) ([]string, error) {
 	fset := token.NewFileSet()
 	parsed, err := parser.ParseFile(fset, file, src, parser.SkipObjectResolution)

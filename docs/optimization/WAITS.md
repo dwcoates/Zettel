@@ -89,11 +89,13 @@ other shared fakes. Since 2026-12-24 none does.
    `exec.Cmd`'s `WaitDelay`. Each stands at one or two production sites.
 4. **No other clock.** A second rule test refuses a clock written by hand in any
    Go file, tests included: a method or an interface that says what time it is, a
-   function that answers a channel of instants, and one that schedules another
+   function that answers a channel of instants, one that schedules another, and a
+   method named as another of the shared clock's waits (`NewTimer`, `WithTimeout`)
    (`daemon/reposcans`, `TestNoOtherPackageWritesItsOwnClock`). A `Now` function
    is allowed, since any clock's goes there. A wait taken as a function that
-   blocks (`appfreeze`'s `sleep`, the sidecar logger's `forwardWait`) is out of
-   the rule's reach, since it reads as any other bounded call. One package is excused:
+   blocks (`appfreeze`'s `sleep`, the sidecar logger's `forwardWait`), or that
+   answers a timer or a bounded context, is out of the rule's reach, since it
+   reads as any other helper that takes a duration. One package is excused:
    `daemon/integration/grantedclock`, the clock of the CPU a harness was granted.
 5. **The timer census.** In a test run `clock.System` writes down each timer that
    FIRED and each timeout that EXPIRED: what kind, how long, and the function
