@@ -112,6 +112,20 @@ Daemon start over the same 2 days: a cold daemon serves after 2.05 s on average
   - Not measured yet: the time a landing takes after it. Read `committing` and the
     records between the last suite and the merge commit once it is deployed.
 
+- `queue-redraw-off-path`, sent to the merge queue on 2026-12-24 with its tests
+  not run:
+  - A redraw runs off the merge's path, one at a time for each repository.
+    Requests made meanwhile become one more redraw that reads the queue afresh.
+  - Store calls to redraw 70 merges: 17, from 504. The 504 was counted from the old
+    code. The 17, and no write for an unchanged line, are asserted by tests.
+  - A handover redrew the whole line once for each workspace adopted. That is
+    probably the 90 s stall in item 1 of the list, but no record shows it.
+  - Read after the deploy: `zettel_merge_queue_redraw_seconds`, and how long the
+    head stands still after a handover.
+  - Not built: storing the line once for each repository instead of in every
+    merge's row. It needs a change to `frontend.v1` and a migration. Decide it on
+    the rows drawn each hour, once those are measured.
+
 ## Not this team's, passed on
 
 - Two test rounds were thrown away by a restart, 2,816 s of tests. For the test
