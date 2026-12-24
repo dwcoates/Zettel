@@ -8,10 +8,10 @@ either, except where a row says so.
 | --- | --- | --- |
 | A real daemon replaces a real shim in the middle of a turn | The daemon's tests use the fake shim; the e2e deploy step replaces the daemon only | Needs the parts below first |
 | `zettel-watcher` and the daemon | Each is tested alone; the harness points the daemon at a socket nobody serves | Designed below; needs the harness, `test-shared-setup` |
-| A deploy with the real `bin/build-frontend.sh` | The daemon's tests use a fake build script; the script has its own shell tests | Open. First: do both sides read one written layout of what a build produces? |
-| A real store restarts under a live shim, sidecar and daemon | The shim and the sidecar each test their reconnection against a fake store | Open. Every deploy that changes the store does this |
-| The socket holder program with the daemon, the store or learn | An in-process stand-in | Open |
-| The sidecar's diagnostics to a real daemon | The sidecar's test uses a fake daemon | Open |
+| A deploy with the real `bin/build-frontend.sh` | The daemon's tests use a fake build script; the script has its own shell tests | With the workspace `deploy-config-in-binary` |
+| A real store restarts under a live shim, sidecar and daemon | The end of `TestDaemonLifecycle/ColdGate`: the store is restarted behind the holder's code, and the next answer is drawn once with nothing lost | Written, not run yet. Not in it: a restart while a turn or a detached shell runs, whose watch the store ends as Unavailable and not cleanly |
+| The socket holder program with the daemon or the store | A stand-in in the test's process that runs the same `sockethold.Serve` as the program | Open: what is left untested together is how launchd hands the program its sockets, and its own restart. learn uses no holder |
+| The sidecar's diagnostics to a real daemon | The end of `TestTurns/SkillInvocation` waits for one in the workspace's own log. The deploy step now fails on a refused one | Written, not run yet |
 | Emacs with a real daemon; the launcher with a real daemon; the built webapp in a browser engine | Each is tested against a fake of the other side | Not planned: no test may drive Emacs, and the realtests are a question in `../OWNER-TODO.md` |
 
 Measure first, then decide: the daemon's harness starts six real helper services
