@@ -33,7 +33,17 @@ func (s *scriptedSource) stall() (time.Duration, error) {
 
 func (s *scriptedSource) now() time.Time { return time.Unix(0, 0).Add(s.cur.wall) }
 
-// tick hands the bound's watcher one poll and returns once it has taken it.
+// withBoundOn is WithBound on a beat of its own, reading wall time from NOW and
+// the stall from STALL on each POLL.
+func withBoundOn(parent context.Context, bound time.Duration, now func() time.Time, stall Stall, poll <-chan time.Time) (context.Context, context.CancelFunc) {
+	return beatOn(now, stall, poll).withBound(parent, bound)
+}
+
+func beatOn(now func() time.Time, stall Stall, poll <-chan time.Time) *beat {
+	return newBeat(func() (Stall, error) { return stall, nil }, now, func() (<-chan time.Time, func()) { return poll, func() {} })
+}
+
+// tick hands the beat one poll and returns once it has taken it.
 // The poll is unbuffered, so the tick before it has been fully read.
 func tick(poll chan<- time.Time) { poll <- time.Time{} }
 

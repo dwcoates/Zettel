@@ -7,6 +7,8 @@ import (
 	"time"
 	"unsafe"
 
+	"zettel/daemon/internal/kernelevent"
+
 	"golang.org/x/sys/unix"
 )
 
@@ -39,9 +41,15 @@ func processTreeStall(root int) (Stall, error) {
 	if freq == 0 {
 		return nil, errors.New("the mach timebase frequency (hw.tbfrequency) is zero")
 	}
+	forks, err := kernelevent.NewSpawns()
+	if err != nil {
+		return nil, fmt.Errorf("follow the forks of process %d's tree: %w", root, err)
+	}
 	tree := &processTree{
 		root:     root,
 		children: childPIDs,
+		follow:   forks.FollowChildren,
+		reported: forks.Take,
 		usage: func(pid int) (processUsage, usageState, error) {
 			ri, state, err := pidRusage(pid)
 			if err != nil || state != usageRead {
@@ -68,6 +76,17 @@ func pidRusage(pid int) (ri rusageInfo, state usageState, err error) {
 	default:
 		return ri, usageRead, errno
 	}
+}
+
+// StartOf answers when pid was forked, in mach absolute time, which no clock
+// change reorders, or false for a process that is gone or may not be read. An
+// exec does not change it.
+func StartOf(pid int) (uint64, bool, error) {
+	ri, state, err := pidRusage(pid)
+	if err != nil {
+		return 0, false, fmt.Errorf("read when process %d started: %w", pid, err)
+	}
+	return ri.ProcStartAbstime, state == usageRead, nil
 }
 
 // childPIDs is proc_listchildpids(3): pid's direct children.

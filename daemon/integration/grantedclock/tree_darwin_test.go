@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 	"unsafe"
+
+	"zettel/daemon/internal/kernelevent"
 )
 
 func TestRusageInfoIsTheKernelsV4Layout(t *testing.T) {
@@ -113,5 +115,61 @@ func TestProcessTreeStallReadsThisProcessTree(t *testing.T) {
 	// Assert
 	if err != nil || first != 0 || second < first {
 		t.Fatalf("stall() = %s then %s, %v, want an origin of 0 and no decrease", first, second, err)
+	}
+}
+
+// A process born under the tree after its first reading is found through the
+// kernel's own report of the fork, however it was started.
+func TestProcessTreeStallFindsAProcessStartedSince(t *testing.T) {
+	// Arrange
+	forks, err := kernelevent.NewSpawns()
+	if err != nil {
+		t.Fatalf("NewSpawns: %v", err)
+	}
+	defer forks.Close()
+	tree := &processTree{
+		root: os.Getpid(), children: childPIDs, follow: forks.FollowChildren, reported: forks.Take,
+		usage: func(pid int) (processUsage, usageState, error) {
+			ri, state, err := pidRusage(pid)
+			return processUsage{start: ri.ProcStartAbstime}, state, err
+		},
+	}
+	if _, err := tree.read(); err != nil {
+		t.Fatalf("first read() = %v", err)
+	}
+	cmd := exec.Command("/bin/sleep", "30")
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start a child: %v", err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+
+	// Act
+	_, err = tree.read()
+
+	// Assert
+	if err != nil || tree.nodes[cmd.Process.Pid] == nil {
+		t.Fatalf("read() = %v with nodes %v, want process %d among them", err, tree.nodes, cmd.Process.Pid)
+	}
+}
+
+func TestStartOfOrdersAProcessByItsFork(t *testing.T) {
+	// Arrange
+	cmd := exec.Command("/bin/sleep", "30")
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start a child: %v", err)
+	}
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+
+	// Act
+	self, selfOK, selfErr := StartOf(os.Getpid())
+	child, childOK, childErr := StartOf(cmd.Process.Pid)
+	_, rootOK, rootErr := StartOf(1)
+
+	// Assert
+	if selfErr != nil || childErr != nil || !selfOK || !childOK || child <= self {
+		t.Fatalf("StartOf = %d (%v, %v) for this process and %d (%v, %v) for its child, want the child later", self, selfOK, selfErr, child, childOK, childErr)
+	}
+	if rootOK || rootErr != nil {
+		t.Fatalf("StartOf(1) = %v, %v, want it unreadable without an error", rootOK, rootErr)
 	}
 }
