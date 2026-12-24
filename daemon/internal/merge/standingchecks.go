@@ -509,17 +509,12 @@ func (o *orchestrator) queueOfLead(ctx context.Context, kind wsm.SpaceKind, ws i
 	if err != nil || !isLead {
 		return "", false, err
 	}
-	repositories, err := o.deps.DB.ListRepositories(ctx)
+	q, found, err := o.queueNamed(ctx, id, "")
 	if err != nil {
 		return "", false, err
 	}
-	repository, found := wsm.RepositoryWithID(repositories, id)
 	if !found {
 		return "", false, fmt.Errorf("merge: the repository %s workspace %s leads as its %s is not registered", id, ws, kind)
 	}
-	key, err := o.repoKeyFor(ctx, repository.Dir)
-	if err != nil {
-		return "", false, err
-	}
-	return key, true, nil
+	return q.key, true, nil
 }

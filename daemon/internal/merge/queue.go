@@ -439,23 +439,39 @@ func (o *orchestrator) scopedRepository(ctx context.Context, op, what string, sc
 		o.deps.Log.Global().Warn(op, "refused {what} scoped by an empty repository ref", dlog.Context{"what": what, "arm": ArmUnknownRepository})
 		return wsm.Repository{}, "", &RefusalError{Arm: ArmUnknownRepository, Reason: "the request's repository ref names neither an id nor a dir"}
 	}
-	repos, err := o.deps.DB.ListRepositories(ctx)
+	q, found, err := o.queueNamed(ctx, scope.ID, scope.Dir)
 	if err != nil {
 		return wsm.Repository{}, "", err
 	}
-	if repo, found := wsm.RepositoryNamed(repos, scope.ID, scope.Dir); found {
-		// THE QUEUE IS KEYED BY THE COMMON DIR (repoKeyFor), never by the
-		// registry's worktree dir: keying a scoped pause by repo.Dir wrote
-		// and read a key no queue is ever stored under, so a scoped pause
-		// never saw what an unscoped one had done.
-		key, err := o.repoKeyFor(ctx, repo.Dir)
-		if err != nil {
-			return wsm.Repository{}, "", err
-		}
-		return repo, key, nil
+	if found {
+		return q.repository, q.key, nil
 	}
 	o.deps.Log.Global().Warn(op, "refused {what} for a repository the registry does not hold", dlog.Context{"what": what, "arm": ArmUnknownRepository, "repository": string(scope.ID), "dir": scope.Dir})
 	return wsm.Repository{}, "", &RefusalError{Arm: ArmUnknownRepository, Reason: "no registered repository matches the request's repository ref"}
+}
+
+// queueNamed answers the one registered repository ID, DIR or both name
+// (wsm.RepositoryNamed) with its queue's key, and whether one is registered.
+// It resolves that repository alone, never the others registered: every
+// lookup of a single repository's queue goes through it.
+func (o *orchestrator) queueNamed(ctx context.Context, id ids.RepoID, dir string) (registeredQueue, bool, error) {
+	repos, err := o.deps.DB.ListRepositories(ctx)
+	if err != nil {
+		return registeredQueue{}, false, err
+	}
+	repo, found := wsm.RepositoryNamed(repos, id, dir)
+	if !found {
+		return registeredQueue{}, false, nil
+	}
+	// THE QUEUE IS KEYED BY THE COMMON DIR (repoKeyFor), never by the
+	// registry's worktree dir: keying a scoped pause by repo.Dir wrote and
+	// read a key no queue is ever stored under, so a scoped pause never saw
+	// what an unscoped one had done.
+	key, err := o.repoKeyFor(ctx, repo.Dir)
+	if err != nil {
+		return registeredQueue{}, false, err
+	}
+	return registeredQueue{repository: repo, key: key}, true, nil
 }
 
 // AbandonCause names WHY a queued merge left its queue before it ever ran.

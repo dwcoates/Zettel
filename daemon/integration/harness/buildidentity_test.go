@@ -5,7 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"zettel/daemon/integration/fakegit"
 	"zettel/daemon/internal/buildid"
+	"zettel/daemon/internal/gitlayout"
 )
 
 // TestBuildIdentityEnvPinsOneString pins the invariant the whole suite depends
@@ -178,8 +180,8 @@ func TestThePinnedCheckoutStandsAsARepositorysMainWorktree(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newPinnedCheckout = %v, want a laid-out checkout", err)
 	}
-	if info, err := os.Stat(filepath.Join(checkout, ".git")); err != nil || !info.IsDir() {
-		t.Fatalf("the pinned checkout's .git = %v, %v; want the directory its fake common dir names", info, err)
+	if common, err := gitlayout.CommonDir(checkout); err != nil || common != filepath.Join(fakegit.Canon(checkout), ".git") {
+		t.Fatalf("the pinned checkout's common dir = %q, %v; want its own .git, as its fake git answers", common, err)
 	}
 }
 
