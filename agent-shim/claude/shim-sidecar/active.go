@@ -208,11 +208,10 @@ func (s *sidecar) standing(fileID string, info fs.FileInfo) drainedFile {
 func (s *sidecar) stateOwedFailure(target discover.Target, err error) {
 	detail := err.Error()
 	bound := s.log.With(logging.Context{Operation: "watch-admit", Path: target.Path, TaskID: target.TaskID, VendorSessionID: target.SessionID, Level: "warn"})
-	if s.drainFailures[target.Path] == detail {
+	if !newFailure(s.drainFailures, target.Path, detail) {
 		bound.With(logging.Context{Level: "debug"}).LogVerbose("still cannot tell whether this drained file has changed; it is offered for watching again: {cause}", logging.Values{"cause": detail})
 		return
 	}
-	s.drainFailures[target.Path] = detail
 	bound.Log("cannot tell whether this file has changed since it was dropped as drained, so it is offered for watching again: {cause}", logging.Values{"cause": detail})
 }
 
@@ -353,12 +352,22 @@ func (s *sidecar) probeActive() map[string]string {
 func (s *sidecar) stateLockFailure(path, key string, err error) {
 	detail := err.Error()
 	bound := s.log.With(logging.Context{Operation: "workspace-lock-probe", Path: path, Level: "warn"})
-	if s.lockFailures[path] == detail {
+	if !newFailure(s.lockFailures, path, detail) {
 		bound.With(logging.Context{Level: "debug"}).LogVerbose("workspace {key}'s lock still cannot be probed; it is still treated as held: {cause}", logging.Values{"key": key, "cause": err.Error()})
 		return
 	}
-	s.lockFailures[path] = detail
 	bound.Log("workspace {key}'s lock cannot be probed, so its conversation is treated as ACTIVE and its files stay watched: {cause}", logging.Values{"key": key, "cause": err.Error()})
+}
+
+// newFailure remembers a path's failure and reports whether it differs from the
+// last one stated for it, so a standing condition is one record rather than one
+// per tick. Deleting the path's entry makes its next failure new again.
+func newFailure(stated map[string]string, path, detail string) bool {
+	if stated[path] == detail {
+		return false
+	}
+	stated[path] = detail
+	return true
 }
 
 // admitDormant offers every dormant file that now belongs to an active or
@@ -524,11 +533,10 @@ func (s *sidecar) drained(path string, w *watched, now time.Time) (*drainedFile,
 func (s *sidecar) stateDrainFailure(path string, err error) {
 	detail := err.Error()
 	bound := s.log.With(logging.Context{Operation: "watch-drop", Path: path, Level: "warn"})
-	if s.drainFailures[path] == detail {
+	if !newFailure(s.drainFailures, path, detail) {
 		bound.With(logging.Context{Level: "debug"}).LogVerbose("still cannot tell whether this file has drained; it stays watched: {cause}", logging.Values{"cause": err.Error()})
 		return
 	}
-	s.drainFailures[path] = detail
 	bound.Log("cannot tell whether this file of an ended workspace has drained, so it stays watched: {cause}", logging.Values{"cause": err.Error()})
 }
 

@@ -1299,3 +1299,30 @@ func TestAParkedFileDroppedShortOfItsCursorIsNotAdmittedAgain(t *testing.T) {
 		t.Fatal("an untouched parked file was admitted again")
 	}
 }
+
+func TestNewFailure(t *testing.T) {
+	tests := []struct {
+		name   string
+		stated map[string]string
+		want   bool
+	}{
+		{name: "a path's first failure is new", stated: map[string]string{}, want: true},
+		{name: "the same failure again is not", stated: map[string]string{"/a": "refused"}, want: false},
+		{name: "another failure of the path is new", stated: map[string]string{"/a": "timed out"}, want: true},
+		{name: "another path's failure does not count", stated: map[string]string{"/b": "refused"}, want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act.
+			got := newFailure(tt.stated, "/a", "refused")
+
+			// Assert.
+			if got != tt.want {
+				t.Fatalf("newFailure = %t, want %t", got, tt.want)
+			}
+			if tt.stated["/a"] != "refused" {
+				t.Fatalf("the failure was not remembered: %v", tt.stated)
+			}
+		})
+	}
+}
