@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -95,5 +96,43 @@ func TestNanosRoundTripsAnInstantInUTC(t *testing.T) {
 	// Assert
 	if !got.Equal(at) || got.Location() != time.UTC {
 		t.Fatalf("FromNanos(Nanos(%v)) = %v, want the same instant in UTC", at, got)
+	}
+}
+
+func TestIsCantOpen(t *testing.T) {
+	// openIn answers SQLite's error opening a file in a directory that is not there.
+	openIn := func(t *testing.T) error {
+		db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "absent", "a.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		return db.Ping()
+	}
+	tests := []struct {
+		name string
+		err  func(t *testing.T) error
+		want bool
+	}{
+		{name: "a file SQLite cannot open", err: openIn, want: true},
+		{name: "a statement SQLite refuses", err: func(t *testing.T) error {
+			_, err := openDB(t).Exec(`SELECT n FROM absent`)
+			return err
+		}},
+		{name: "an error that is not SQLite's", err: func(*testing.T) error { return errors.New("boom") }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			err := tt.err(t)
+
+			// Act
+			got := IsCantOpen(err)
+
+			// Assert
+			if err == nil || got != tt.want {
+				t.Fatalf("IsCantOpen(%v) = %v, want %v", err, got, tt.want)
+			}
+		})
 	}
 }

@@ -2304,6 +2304,39 @@ func TestRunEndsWhenTheSweepAfterItsWaitFails(t *testing.T) {
 	}
 }
 
+// A sweep a host shortage refused costs one cadence, never the loop.
+func TestRunTakesTheNextSweepAfterAShortageRefusedOne(t *testing.T) {
+	// Arrange: an idle workspace, and a first sweep that cannot list it.
+	var db shortOnceDB
+	h := newHarness(t, func(d *Deps) { db = newShortOnceDB(d.DB); d.DB = db })
+	ws := h.workspace(t, instant.Add(-2*time.Hour))
+	db.list.Store(true)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- h.c.Run(ctx) }()
+
+	// Act
+	waitForWait(t, h)
+	h.clock.Tick()
+	waitForWait(t, h)
+	h.clock.Tick()
+	waitForHibernation(t, h, ws)
+	cancel()
+	<-done
+
+	// Assert
+	refused := 0
+	for _, rec := range records(h.log, opSweep) {
+		if rec.Level == "error" {
+			refused++
+		}
+	}
+	if refused != 1 {
+		t.Fatalf("ERROR sweep records = %d, want the one refusal", refused)
+	}
+}
+
 // forgottenDB answers a workspace forgotten during its park: its session and
 // its lease are gone with it.
 type forgottenDB struct{ wsm.DB }

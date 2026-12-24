@@ -82,6 +82,7 @@ import (
 	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle"
 	"zettel/daemon/internal/netstate"
@@ -627,13 +628,27 @@ func (k *Keeper) enqueue(e edge) {
 //
 // RUN IS THE KEEPER'S ONE GOROUTINE for everything it owns: the boot pass,
 // every edge and every deadline run here, so its maps take no lock.
+//
+// A BOOT PASS A HOST SHORTAGE REFUSED IS RUN AGAIN (wsm.RefusedByShortage);
+// one that failed any other way stops the keeper, which stands as a fault.
 func (k *Keeper) Run(ctx context.Context) error {
 	// A nil channel after the latch is taken: the promotion happens once.
 	promoted := k.deps.DB.Promoted()
-	if err := k.restore(ctx); err != nil {
-		k.driveStopped(ctx, err)
-		return err
+	retry := hostshortage.NewRetry(k.deps.Clock, k.deps.Log.Global(), opLapse, "the re-arming of the recorded cache lapses and keep-alives")
+	for {
+		err := k.restore(ctx)
+		if err == nil {
+			break
+		}
+		if !wsm.RefusedByShortage(err) {
+			k.driveStopped(ctx, err)
+			return err
+		}
+		if retry.Wait(ctx, err) != nil {
+			return nil
+		}
 	}
+	retry.Recovered()
 	for {
 		next, armed := k.earliest()
 		// A DEADLINE ALREADY DUE IS TAKEN AT ONCE, never through a timer: a
@@ -682,13 +697,17 @@ func (k *Keeper) Run(ctx context.Context) error {
 	}
 }
 
-// restore arms the lapse every backlogged workspace's row records.
+// restore arms the lapse every backlogged workspace's row records. A read a
+// host shortage refused is Run's to record and try again.
 func (k *Keeper) restore(ctx context.Context) error {
 	log := k.deps.Log.Global()
 	workspaces, err := k.deps.DB.ListWorkspaces(ctx)
 	if err != nil {
 		if leaving(ctx, log, opLapse, "listing the workspaces to re-arm their cache lapses", err) {
 			return nil
+		}
+		if wsm.RefusedByShortage(err) {
+			return fmt.Errorf("cachelapse: list the workspaces to re-arm their cache lapses and keep-alives: %w", err)
 		}
 		log.Error(opLapse, "could not list the workspaces to re-arm their cache lapses; the cache keeper stops, and no keep-alive goes out for any workspace until the next daemon runs its own",
 			dlog.Context{"cause": err.Error()})
@@ -704,6 +723,9 @@ func (k *Keeper) restore(ctx context.Context) error {
 	if err != nil {
 		if leaving(ctx, log, opGate, "listing the projected cold gates to re-arm them", err) {
 			return nil
+		}
+		if wsm.RefusedByShortage(err) {
+			return fmt.Errorf("cachelapse: list the projected cold gates to re-arm them: %w", err)
 		}
 		log.Error(opGate, "could not list the projected cold gates to re-arm them; the cache keeper stops, and no keep-alive goes out for any workspace until the next daemon runs its own",
 			dlog.Context{"cause": err.Error()})

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/sqlrows"
 
 	_ "modernc.org/sqlite"
 )
@@ -68,7 +69,7 @@ func (r Reader) read(ctx context.Context, fn func(*sql.DB) error) error {
 	}
 	defer func() { _ = db.Close() }()
 	if err := db.PingContext(ctx); err != nil {
-		if isMissing(err) {
+		if sqlrows.IsCantOpen(err) {
 			return fmt.Errorf("%w: %s", ErrNoDatabase, r.Path)
 		}
 		return fmt.Errorf("wsrecord: open the daemon's database %s: %w", r.Path, err)
@@ -81,14 +82,6 @@ func (r Reader) read(ctx context.Context, fn func(*sql.DB) error) error {
 		return fmt.Errorf("%w: %s holds no workspace records yet", ErrNoDatabase, r.Path)
 	}
 	return fn(db)
-}
-
-// isMissing reports whether opening a read-only database failed because the
-// file is not there (SQLite's CANTOPEN on a read-only open).
-func isMissing(err error) bool {
-	var coded interface{ Code() int }
-	const sqliteCantOpen = 14
-	return errors.As(err, &coded) && coded.Code()&0xff == sqliteCantOpen
 }
 
 // ListWorkspaces reads every workspace record, all-or-nothing: a corrupt row
