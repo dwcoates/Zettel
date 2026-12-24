@@ -82,9 +82,21 @@ type WatchAgentSessionResponse struct {
 	//
 	//	*WatchAgentSessionResponse_Line
 	//	*WatchAgentSessionResponse_Retired
-	Frame         isWatchAgentSessionResponse_Frame `protobuf_oneof:"frame"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Frame isWatchAgentSessionResponse_Frame `protobuf_oneof:"frame"`
+	// THE MARK THIS FRAME BRINGS THE CALLER TO: every write of this book at or
+	// before it has now been sent on this watch, or was already the caller's when
+	// it opened. The caller keeps the last one it was given and resumes a cut
+	// watch by it (OpenAgentSessionRequest.written_through).
+	//
+	// UNSET = this frame moves no mark, and the caller keeps the one it has. The
+	// items owed since the open arrive in the order they were first written,
+	// which is not the order of the writes that brought them here, so only the
+	// LAST of them states a mark: a watch cut among them is resumed from before
+	// them all. A frame that is no write states none either, and neither does a
+	// store older than this field.
+	WrittenThrough *StoreWriteMark `protobuf:"bytes,3,opt,name=written_through,json=writtenThrough,proto3,oneof" json:"written_through,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *WatchAgentSessionResponse) Reset() {
@@ -142,6 +154,13 @@ func (x *WatchAgentSessionResponse) GetRetired() *StoreLineAt {
 	return nil
 }
 
+func (x *WatchAgentSessionResponse) GetWrittenThrough() *StoreWriteMark {
+	if x != nil {
+		return x.WrittenThrough
+	}
+	return nil
+}
+
 type isWatchAgentSessionResponse_Frame interface {
 	isWatchAgentSessionResponse_Frame()
 }
@@ -169,11 +188,13 @@ const file_store_v1_endpoint_watch_agent_session_proto_rawDesc = "" +
 	"\n" +
 	"+store/v1/endpoint_watch_agent_session.proto\x12\bstore.v1\x1a\x14store/v1/store.proto\"M\n" +
 	"\x18WatchAgentSessionRequest\x121\n" +
-	"\x05watch\x18\x01 \x01(\v2\x1b.store.v1.AgentSessionTokenR\x05watch\"\x84\x01\n" +
+	"\x05watch\x18\x01 \x01(\v2\x1b.store.v1.AgentSessionTokenR\x05watch\"\xe0\x01\n" +
 	"\x19WatchAgentSessionResponse\x12+\n" +
 	"\x04line\x18\x01 \x01(\v2\x15.store.v1.StoreLineAtH\x00R\x04line\x121\n" +
-	"\aretired\x18\x02 \x01(\v2\x15.store.v1.StoreLineAtH\x00R\aretiredB\a\n" +
-	"\x05frameB\x1fZ\x1dzettel/proto/store/v1;storev1b\x06proto3"
+	"\aretired\x18\x02 \x01(\v2\x15.store.v1.StoreLineAtH\x00R\aretired\x12F\n" +
+	"\x0fwritten_through\x18\x03 \x01(\v2\x18.store.v1.StoreWriteMarkH\x01R\x0ewrittenThrough\x88\x01\x01B\a\n" +
+	"\x05frameB\x12\n" +
+	"\x10_written_throughB\x1fZ\x1dzettel/proto/store/v1;storev1b\x06proto3"
 
 var (
 	file_store_v1_endpoint_watch_agent_session_proto_rawDescOnce sync.Once
@@ -193,16 +214,18 @@ var file_store_v1_endpoint_watch_agent_session_proto_goTypes = []any{
 	(*WatchAgentSessionResponse)(nil), // 1: store.v1.WatchAgentSessionResponse
 	(*AgentSessionToken)(nil),         // 2: store.v1.AgentSessionToken
 	(*StoreLineAt)(nil),               // 3: store.v1.StoreLineAt
+	(*StoreWriteMark)(nil),            // 4: store.v1.StoreWriteMark
 }
 var file_store_v1_endpoint_watch_agent_session_proto_depIdxs = []int32{
 	2, // 0: store.v1.WatchAgentSessionRequest.watch:type_name -> store.v1.AgentSessionToken
 	3, // 1: store.v1.WatchAgentSessionResponse.line:type_name -> store.v1.StoreLineAt
 	3, // 2: store.v1.WatchAgentSessionResponse.retired:type_name -> store.v1.StoreLineAt
-	3, // [3:3] is the sub-list for method output_type
-	3, // [3:3] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	4, // 3: store.v1.WatchAgentSessionResponse.written_through:type_name -> store.v1.StoreWriteMark
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_store_v1_endpoint_watch_agent_session_proto_init() }

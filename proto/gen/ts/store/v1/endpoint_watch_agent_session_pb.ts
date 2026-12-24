@@ -7,7 +7,7 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
-import type { AgentSessionToken, StoreLineAt } from "./store_pb";
+import type { AgentSessionToken, StoreLineAt, StoreWriteMark } from "./store_pb";
 import { file_store_v1_store } from "./store_pb";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file store/v1/endpoint_watch_agent_session.proto.
  */
 export const file_store_v1_endpoint_watch_agent_session: GenFile = /*@__PURE__*/
-  fileDesc("CitzdG9yZS92MS9lbmRwb2ludF93YXRjaF9hZ2VudF9zZXNzaW9uLnByb3RvEghzdG9yZS52MSJGChhXYXRjaEFnZW50U2Vzc2lvblJlcXVlc3QSKgoFd2F0Y2gYASABKAsyGy5zdG9yZS52MS5BZ2VudFNlc3Npb25Ub2tlbiJ1ChlXYXRjaEFnZW50U2Vzc2lvblJlc3BvbnNlEiUKBGxpbmUYASABKAsyFS5zdG9yZS52MS5TdG9yZUxpbmVBdEgAEigKB3JldGlyZWQYAiABKAsyFS5zdG9yZS52MS5TdG9yZUxpbmVBdEgAQgcKBWZyYW1lQh9aHXpldHRlbC9wcm90by9zdG9yZS92MTtzdG9yZXYxYgZwcm90bzM", [file_store_v1_store]);
+  fileDesc("CitzdG9yZS92MS9lbmRwb2ludF93YXRjaF9hZ2VudF9zZXNzaW9uLnByb3RvEghzdG9yZS52MSJGChhXYXRjaEFnZW50U2Vzc2lvblJlcXVlc3QSKgoFd2F0Y2gYASABKAsyGy5zdG9yZS52MS5BZ2VudFNlc3Npb25Ub2tlbiLBAQoZV2F0Y2hBZ2VudFNlc3Npb25SZXNwb25zZRIlCgRsaW5lGAEgASgLMhUuc3RvcmUudjEuU3RvcmVMaW5lQXRIABIoCgdyZXRpcmVkGAIgASgLMhUuc3RvcmUudjEuU3RvcmVMaW5lQXRIABI2Cg93cml0dGVuX3Rocm91Z2gYAyABKAsyGC5zdG9yZS52MS5TdG9yZVdyaXRlTWFya0gBiAEBQgcKBWZyYW1lQhIKEF93cml0dGVuX3Rocm91Z2hCH1odemV0dGVsL3Byb3RvL3N0b3JlL3YxO3N0b3JldjFiBnByb3RvMw", [file_store_v1_store]);
 
 /**
  * Follow one opened reading session.
@@ -72,6 +72,23 @@ export type WatchAgentSessionResponse = Message<"store.v1.WatchAgentSessionRespo
     value: StoreLineAt;
     case: "retired";
   } | { case: undefined; value?: undefined };
+
+  /**
+   * THE MARK THIS FRAME BRINGS THE CALLER TO: every write of this book at or
+   * before it has now been sent on this watch, or was already the caller's when
+   * it opened. The caller keeps the last one it was given and resumes a cut
+   * watch by it (OpenAgentSessionRequest.written_through).
+   *
+   * UNSET = this frame moves no mark, and the caller keeps the one it has. The
+   * items owed since the open arrive in the order they were first written,
+   * which is not the order of the writes that brought them here, so only the
+   * LAST of them states a mark: a watch cut among them is resumed from before
+   * them all. A frame that is no write states none either, and neither does a
+   * store older than this field.
+   *
+   * @generated from field: optional store.v1.StoreWriteMark written_through = 3;
+   */
+  writtenThrough?: StoreWriteMark | undefined;
 };
 
 /**
