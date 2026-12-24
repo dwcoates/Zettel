@@ -3,10 +3,12 @@ package persistentwifi
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/hostpower"
 )
 
 // hearSource hands the controller one power source, as WatchPowerSource's
@@ -521,6 +523,46 @@ func TestConfigPowerSourcePicksTheWatcherItsValueNames(t *testing.T) {
 			// Act, Assert
 			if got := (Config{FakePowerSource: tc.fake}).PowerSource(); got != tc.want {
 				t.Fatalf("PowerSource() = %#v, want %#v", got, tc.want)
+			}
+		})
+	}
+}
+
+// hostSource is a hostpower.PowerSource answering one reading.
+type hostSource struct {
+	power hostpower.Power
+	err   error
+}
+
+func (s hostSource) Power() (hostpower.Power, error) { return s.power, s.err }
+
+func TestAPowerSubscriptionHandsOnWhatItReads(t *testing.T) {
+	unread := errors.New("IOPSCopyPowerSourcesInfo answered nothing")
+	cases := []struct {
+		name    string
+		source  hostSource
+		want    []PowerSource
+		wantErr error
+	}{
+		{name: "AC power", source: hostSource{power: hostpower.PowerAC}, want: []PowerSource{PowerAC}},
+		{name: "the battery", source: hostSource{power: hostpower.PowerBattery}, want: []PowerSource{PowerBattery}},
+		{name: "a source that cannot be read is heard by nobody", source: hostSource{err: unread}, wantErr: unread},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			var heard []PowerSource
+			sub := &powerSubscription{source: tc.source, heard: func(p PowerSource) { heard = append(heard, p) }}
+
+			// Act
+			ok := sub.read()
+
+			// Assert
+			if ok != (tc.wantErr == nil) || !slices.Equal(heard, tc.want) || !errors.Is(sub.err, tc.wantErr) {
+				t.Fatalf("read = %v, heard %v, err %v; want heard %v, err %v", ok, heard, sub.err, tc.want, tc.wantErr)
+			}
+			if tc.wantErr != nil && !errors.Is(sub.err, errPowerSourceUnread) {
+				t.Fatalf("err = %v; want it named an unread power source", sub.err)
 			}
 		})
 	}

@@ -48,8 +48,8 @@ static int hostpower_energy_mode(int *value) {
 }
 
 // hostpower_root_domain answers 1 when the root domain's boolean property NAME
-// is true, 0 when it is false or absent, -1 when there is no root domain and -2
-// when the property is not a boolean.
+// is true, 0 when it is false, -3 when it has none, -1 when there is no root
+// domain and -2 when the property is not a boolean.
 static int hostpower_root_domain(const char *name) {
 	io_service_t root = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPMrootDomain"));
 	if (root == IO_OBJECT_NULL) {
@@ -60,7 +60,7 @@ static int hostpower_root_domain(const char *name) {
 	CFRelease(key);
 	IOObjectRelease(root);
 	if (v == NULL) {
-		return 0;
+		return -3;
 	}
 	int answer = -2;
 	if (CFGetTypeID(v) == CFBooleanGetTypeID()) {
@@ -88,7 +88,10 @@ func (*Host) EnergyMode() (string, error) {
 // disabled: persistent wifi mode's closed lid, which the CPU governor gives
 // the machine's whole power to.
 func (*Host) LidClosedAwake() (bool, error) {
-	return readLidClosedAwake(rootDomainProperty)
+	return readLidClosedAwake(func(name string) (bool, error) {
+		value, _, err := RootDomainBool(name)
+		return value, err
+	})
 }
 
 // activeEnergyMode reads the energy mode in the active preferences of the
@@ -111,18 +114,21 @@ func activeEnergyMode() (int, bool, error) {
 	}
 }
 
-// rootDomainProperty reads the boolean property name of IOPMrootDomain.
-func rootDomainProperty(name string) (bool, error) {
+// RootDomainBool reads the boolean property name of the power management root
+// domain (IOPMrootDomain); present is false when the machine's has none.
+func RootDomainBool(name string) (value, present bool, err error) {
 	cname := C.CString(name)
 	defer C.free(unsafe.Pointer(cname))
 	switch answer := C.hostpower_root_domain(cname); answer {
 	case 0:
-		return false, nil
+		return false, true, nil
 	case 1:
-		return true, nil
+		return true, true, nil
+	case -3:
+		return false, false, nil
 	case -1:
-		return false, fmt.Errorf("hostpower: read %s: IOPMrootDomain was not found", name)
+		return false, false, fmt.Errorf("hostpower: read %s: IOPMrootDomain was not found", name)
 	default:
-		return false, fmt.Errorf("hostpower: IOPMrootDomain's %s is not a boolean (%d)", name, int(answer))
+		return false, false, fmt.Errorf("hostpower: IOPMrootDomain's %s is not a boolean (%d)", name, int(answer))
 	}
 }

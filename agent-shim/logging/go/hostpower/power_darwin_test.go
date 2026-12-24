@@ -15,6 +15,16 @@ func TestTheHostReadsItsEnergyModeAndClosedLid(t *testing.T) {
 	}
 }
 
+func TestRootDomainBoolTellsAPropertyTheMachineHasNone(t *testing.T) {
+	// Act.
+	value, present, err := RootDomainBool("ZettelNoSuchProperty")
+
+	// Assert.
+	if value || present || err != nil {
+		t.Fatalf("RootDomainBool = %v, %v, %v; want absent and no error", value, present, err)
+	}
+}
+
 func TestTheHostReadsItsPowerSource(t *testing.T) {
 	// Act.
 	got, err := (&Host{}).Power()
