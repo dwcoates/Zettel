@@ -97,6 +97,20 @@ the sizes `du` prints overstate what a deletion frees.
 5. **A rule for every directory without one**: deploy staging left by a deploy that
    died, and the gates' event files, compressed when their round ends.
 
+## Found on the way, not started
+
+- **A log whose roll fails once stays shut until its process restarts.**
+  `RotatingFile.rollLocked` (`agent-shim/logging/go/rotate.go`) lets go of the file
+  before it renames and reopens, so running out of file descriptors at that moment
+  closes the log for good. Every later record is refused. The daemon's workspace
+  sinks are put out of service by the same failure. A roll that cannot finish
+  should go on writing to the file it holds and try again. To do once
+  `fold-repeated-records` and `log-retention-gaps` have landed: both work on the
+  code around it.
+- **Emacs's 144 log files under the former name (69 MB) are removed by nobody.**
+  Emacs can still write to three of them, so the daemon may not. Its own sweep
+  matches only the new name (`zettel-workspace--emacs-log-file-re`). For `perf-emacs`.
+
 ## Goals
 
 | What | From | Goal |
