@@ -143,10 +143,15 @@ drop would still hold the writer for seconds, and dropping alone leaves the file
 - **Build a second file from a read snapshot**, beside the live one, with no hold on
   the writer. Tables are copied in key order and indexes are built after, and only
   what is worth keeping is copied.
-- **Leave behind**: `entry_run_write_seq` and `write_ledger_upsert_key`, which
-  nothing reads; a ledger row whose id an entry names; and a stream ledger row whose
-  entry is a response or a thinking block, because all of those ids come from vendor
-  message uuids. Every other ledger row is copied.
+- **Leave behind** `entry_run_write_seq` and `write_ledger_upsert_key`, which nothing
+  reads, and two kinds of ledger row. Every other ledger row is copied.
+  - A row whose id an entry names, because the entry absorbs it.
+  - A row with no source file whose entry is a concluded response or thinking block.
+    The shim takes all of those ids from vendor message uuids, and the sidecar's
+    batches without a cursor hold only closings of lost runs. Should a shim older
+    than batch numbers still resend one, `concludedAfter` keeps the block concluded.
+- **It needs the numbered batches first**: until an entry's own `write_id` absorbs a
+  resend, its ledger row cannot be left behind.
 - **Record what changes meanwhile.** From the moment of the snapshot the one write
   connection notes the key of each row it inserts, updates or deletes, in memory,
   through SQLite's pre-update hook. Rounds then copy those rows until a round is
@@ -167,5 +172,5 @@ and how far the WAL grows behind the snapshot, since it cannot restart until the
 copy ends.
 
 What is left after it is about 1.7 GB, short of the goal. Entries are 1,275 MB of
-that, 980 MB of it frames. Two thirds of the frame bytes are in the 7% of rows over
+that, 980 MB of it frames. More than half of the frame bytes are in the 7% of rows over
 4 KB, so compressing large frames is the step that reaches the goal.
