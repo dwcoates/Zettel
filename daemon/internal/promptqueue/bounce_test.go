@@ -580,6 +580,60 @@ func TestEndingAKeptDrainResumesDispatch(t *testing.T) {
 	}
 }
 
+// TestEndingTheDrainOfAMoveStillFinishingWaitsForIt: the new owner refused the
+// workspace before the move's own run was finished here.
+func TestEndingTheDrainOfAMoveStillFinishingWaitsForIt(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	first, again := newGate(), newGate()
+	if _, err := h.q.RequestBounce(context.Background(), theWorkspace, first.moving("handover_transfer")); err != nil {
+		t.Fatalf("RequestBounce: %v", err)
+	}
+	first.awaitStart(t)
+	waiting := make(chan struct{})
+	h.q.onDrainWait = func() { close(waiting) }
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		h.q.EndKeptDrain(theWorkspace)
+	}()
+	<-waiting
+
+	// Act
+	first.finish(h, nil)
+	<-ended
+	decision, err := h.q.RequestBounce(context.Background(), theWorkspace, again.moving("handover_transfer"))
+
+	// Assert: the workspace is free to move again, and that move runs.
+	if err != nil || decision.AlreadyPending || !decision.Now {
+		t.Fatalf("RequestBounce = (%+v, %v), want a new move started", decision, err)
+	}
+	again.awaitStart(t)
+	again.finish(h, nil)
+}
+
+func TestEndingTheDrainOfAMoveStillFinishingEndsWithTheDaemon(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	move := newGate()
+	if _, err := h.q.RequestBounce(context.Background(), theWorkspace, move.moving("handover_transfer")); err != nil {
+		t.Fatalf("RequestBounce: %v", err)
+	}
+	move.awaitStart(t)
+	life, end := context.WithCancel(context.Background())
+	h.q.life = life
+	h.q.onDrainWait = end
+
+	// Act
+	h.q.EndKeptDrain(theWorkspace)
+
+	// Assert
+	if !h.q.isDraining(theWorkspace) {
+		t.Fatal("the running move no longer drains the workspace, want it left alone")
+	}
+	move.finish(h, nil)
+}
+
 func TestEndingAKeptDrainWithNoneStandingChangesNothing(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
