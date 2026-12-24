@@ -13,6 +13,16 @@ emacs_batch() {
     "$emacs" --init-directory "$home/emacs" -Q --batch "$@" </dev/null
 }
 
+# emacs_start EMACS MODULE COMMAND: run COMMAND of emacs/zettel-prepare.el, which
+# does ahead what every start of EMACS on the checkout MODULE repeats. Without
+# -Q, so its load path is the one an editor starts with.
+emacs_start() {
+    local home
+    home="$(zettel_home)" || return
+    "$1" --init-directory "$home/emacs" --batch --load "$2/emacs/early-init.el" \
+        --load "$2/emacs/zettel-prepare.el" --eval "($3)" </dev/null
+}
+
 # write_env_file EMACS MODULE: write the environment of the user's login shell
 # to Zettel's state directory, with the Lisp of the checkout MODULE
 # (emacs/zettel-env.el says what is left out). Prints the file's path.

@@ -1,0 +1,226 @@
+;;; test-zettel-after-start.el --- ERT tests for emacs/zettel-after-start.el -*- lexical-binding: t; -*-
+
+;;; Code:
+
+(require 'ert)
+(load (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
+(load (expand-file-name "../emacs/zettel-after-start.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
+
+(defvar comp-deferred-pending-h)
+(defvar native-comp-enable-subr-trampolines)
+(defvar native-comp-jit-compilation)
+(defvar zettel-init-checkout)
+(defvar zettel-prepared--bytecode)
+(defvar zettel-prepared--index)
+(defvar zettel-prepared--problem)
+
+(defmacro zettel-test-after-start--reporting (reported &rest body)
+  "Run BODY, gathering in REPORTED each failure as (SCREEN . LOG), newest first."
+  (declare (indent 1))
+  `(let (shown)
+     (cl-letf (((symbol-function 'zettel-workspace--emit-log-record) #'ignore)
+               ((symbol-function 'display-warning)
+                (lambda (_type message level) (setq shown (list message level))))
+               ((symbol-function 'zettel-workspace--emit-error)
+                (lambda (_scope site &rest values)
+                  (push (cons shown (zettel-workspace-log-site-render site values)) ,reported))))
+       ,@body)))
+
+;;;; ---- Native code -----------------------------------------------------
+
+(defmacro zettel-test-after-start--with-library (native &rest body)
+  "Run BODY with the compiled library `library', one function of it `defined'.
+Its native file `eln' stands there when NATIVE is non-nil.  `loaded' and
+`compiled' gather what Emacs is asked to load and to compile, and `load-error'
+is what a native load signals, when set."
+  (declare (indent 1))
+  `(zettel-workspace-test--with-temp-dir dir "zettel-after-start"
+     (let* ((library (concat dir "zt.elc"))
+            (eln (concat dir "zt.eln"))
+            (definition (byte-compile (lambda () 'bytecode)))
+            (load-history (list (list library '(defun . zettel-test-after-start-defined)
+                                      '(defun . zettel-test-after-start-changed) 'zettel-test-after-start-variable)))
+            (comp-deferred-pending-h (make-hash-table :test #'eq))
+            (native-comp-enable-subr-trampolines nil) ; the primitives below stay plain functions
+            (native-comp-jit-compilation t)
+            (load-error nil)
+            loaded compiled)
+       (write-region "" nil (concat dir "zt.el") nil 'quiet)
+       (write-region "" nil library nil 'quiet)
+       (when ,native (write-region "" nil eln nil 'quiet))
+       (cl-letf (((symbol-function 'zettel-test-after-start-defined) definition)
+                 ((symbol-function 'zettel-test-after-start-changed) (lambda () 'interpreted))
+                 ((symbol-function 'comp-el-to-eln-filename) (lambda (_source &rest _) eln))
+                 ((symbol-function 'native-elisp-load)
+                  (lambda (&rest args) (when load-error (signal load-error (list eln))) (push args loaded)))
+                 ((symbol-function 'native--compile-async) (lambda (&rest args) (push args compiled))))
+         ,@body))))
+
+(ert-deftest zettel-test-after-start-go-native-loads-the-native-file-late ()
+  "The native code goes over the functions that are still the library's bytecode."
+  (zettel-test-after-start--with-library t
+    (zettel-after-start--go-native library)
+    (should (equal loaded (list (list eln 'late))))
+    (should-not compiled)
+    (should (eq (gethash 'zettel-test-after-start-defined comp-deferred-pending-h) definition))
+    (should (eql (hash-table-count comp-deferred-pending-h) 1))))
+
+(ert-deftest zettel-test-after-start-go-native-has-a-missing-file-compiled ()
+  "A library with no native file it can use is compiled in the background."
+  (dolist (case '(none older unusable))
+    (zettel-test-after-start--with-library (not (eq case 'none))
+      (pcase case
+        ('older (set-file-times eln 0))
+        ('unusable (setq load-error 'native-lisp-file-inconsistent)))
+      (zettel-after-start--go-native library)
+      (ert-info ((format "%s" case))
+        (should-not loaded)
+        (should (equal compiled (list (list (concat dir "zt.el") nil 'late))))))))
+
+(ert-deftest zettel-test-after-start-go-native-compiles-nothing-when-told-not-to ()
+  "A person who turned Emacs's background compiling off keeps the bytecode."
+  (zettel-test-after-start--with-library nil
+    (let ((native-comp-jit-compilation nil))
+      (zettel-after-start--go-native library))
+    (should-not compiled)))
+
+(ert-deftest zettel-test-after-start-go-native-leaves-a-library-without-a-source ()
+  "Native code is found by the source, so a library with none keeps its bytecode."
+  (zettel-test-after-start--with-library t
+    (delete-file (concat dir "zt.el"))
+    (zettel-after-start--go-native library)
+    (should-not loaded)
+    (should-not compiled)))
+
+(ert-deftest zettel-test-after-start-go-native-finds-a-compressed-source ()
+  "Emacs's own sources may be compressed."
+  (zettel-test-after-start--with-library nil
+    (rename-file (concat dir "zt.el") (concat dir "zt.el.gz"))
+    (zettel-after-start--go-native library)
+    (should (equal compiled (list (list (concat dir "zt.el.gz") nil 'late))))))
+
+(ert-deftest zettel-test-after-start-next-takes-one-library-at-a-pause ()
+  "Each library waits for a pause of its own, reckoned from this one."
+  (let ((native-comp-enable-subr-trampolines nil) timers went)
+    (cl-letf (((symbol-function 'zettel-after-start--go-native) (lambda (library) (push library went)))
+              ((symbol-function 'current-idle-time) (lambda () 4))
+              ((symbol-function 'run-with-idle-timer) (lambda (&rest timer) (push timer timers))))
+      (zettel-after-start--next '("one" "two"))
+      (should (equal went '("one")))
+      (pcase-let ((`((,seconds nil ,function . ,arguments)) timers))
+        (should (< (abs (- (float-time seconds) (+ 4 zettel-after-start-pause-seconds))) 0.001))
+        (apply function arguments))
+      (should (equal went '("two" "one")))
+      (apply (nthcdr 2 (car timers)))
+      (should (eql (length timers) 2)))))
+
+(ert-deftest zettel-test-after-start-next-reports-a-library-and-goes-on ()
+  "Native code that does not load is reported, and the next library's turn comes."
+  (let (reported timers)
+    (zettel-test-after-start--reporting reported
+      (cl-letf (((symbol-function 'zettel-after-start--go-native) (lambda (_) (error "Broken file")))
+                ((symbol-function 'run-with-idle-timer) (lambda (&rest timer) (push timer timers))))
+        (zettel-after-start--next '("/p/zt.elc" "/p/two.elc"))))
+    (should (equal reported
+                   '((("the native code of /p/zt.elc did not load: Broken file" :error)
+                      . "after-start: the native code of /p/zt.elc did not load: Broken file"))))
+    (should (equal (nthcdr 3 (car timers)) '(("/p/two.elc"))))))
+
+;;;; ---- Preparing the next start ----------------------------------------
+
+(defun zettel-test-after-start--end-child (status code said)
+  "Have the preparing child end with STATUS and CODE, having SAID something.
+Return whether its buffer is gone."
+  (let ((buffer (generate-new-buffer " *zettel-test-prepare*"))
+        (native-comp-enable-subr-trampolines nil))
+    (with-current-buffer buffer (insert said))
+    (cl-letf (((symbol-function 'process-status) (lambda (_) status))
+              ((symbol-function 'process-exit-status) (lambda (_) code))
+              ((symbol-function 'process-buffer) (lambda (_) buffer)))
+      (zettel-after-start--prepared 'child "event"))
+    (prog1 (not (buffer-live-p buffer))
+      (when (buffer-live-p buffer) (kill-buffer buffer)))))
+
+(ert-deftest zettel-test-after-start-prepared-reports-a-child-that-failed ()
+  "A child that did not prepare the next start is reported with what it said."
+  (pcase-dolist (`(,status ,code) '((exit 255) (signal 9)))
+    (let (reported)
+      (zettel-test-after-start--reporting reported
+        (should (zettel-test-after-start--end-child status code "a file changed\n")))
+      (let ((message (format "the next start could not be prepared, so it will be slow: status %s: a file changed" code)))
+        (should (equal reported `(((,message :error) . ,(concat "after-start: " message)))))))))
+
+(ert-deftest zettel-test-after-start-prepared-says-nothing-of-one-that-did ()
+  "A child that prepared the next start leaves nothing behind."
+  (let (reported)
+    (zettel-test-after-start--reporting reported
+      (should (zettel-test-after-start--end-child 'exit 0 "Wrote it\n")))
+    (should-not reported)))
+
+(ert-deftest zettel-test-after-start-prepared-waits-for-the-end ()
+  "A child that is still running is left alone."
+  (let (reported)
+    (zettel-test-after-start--reporting reported
+      (should-not (zettel-test-after-start--end-child 'run 0 "")))
+    (should-not reported)))
+
+(ert-deftest zettel-test-after-start-prepare-starts-the-child-below-the-editor ()
+  "The child is this Emacs in batch, at a low priority, with the site's Lisp."
+  (let ((process-environment (cons "ZETTEL_HOME=/h" process-environment))
+        (zettel-init-checkout "/c/")
+        (native-comp-enable-subr-trampolines nil)
+        started)
+    (cl-letf (((symbol-function 'make-process) (lambda (&rest args) (setq started args))))
+      (zettel-after-start--prepare))
+    (kill-buffer (plist-get started :buffer))
+    (should (equal (plist-get started :command)
+                   (list "nice" "-n" "10" (expand-file-name invocation-name invocation-directory)
+                         "--init-directory" "/h/emacs" "--batch" "--load" "/c/emacs/early-init.el"
+                         "--load" "/c/emacs/zettel-prepare.el" "--eval" "(zettel-prepare-command)")))
+    (should (plist-get started :noquery))
+    (should (eq (plist-get started :sentinel) #'zettel-after-start--prepared))))
+
+;;;; ---- What a start left -----------------------------------------------
+
+(defun zettel-test-after-start--run (index problem native)
+  "Return what a start with INDEX and PROBLEM leaves, in an Emacs with NATIVE code."
+  (let ((zettel-prepared--index index) (zettel-prepared--problem problem)
+        (zettel-prepared--bytecode '("two" "one"))
+        (native-comp-enable-subr-trampolines nil)
+        did)
+    (cl-letf (((symbol-function 'zettel-after-start--next) (lambda (libraries) (push libraries did)))
+              ((symbol-function 'zettel-after-start--prepare) (lambda () (push 'prepare did)))
+              ((symbol-function 'native-comp-available-p) (lambda () native)))
+      (zettel-after-start))
+    did))
+
+(ert-deftest zettel-test-after-start-goes-native-or-prepares ()
+  "A prepared start has its native code left, and any other the preparing."
+  (pcase-dolist (`(,index ,native ,did) '(((:directory "7-x") t (("one" "two")))
+                                          ((:directory "7-x") nil nil)
+                                          (nil t (prepare))
+                                          (nil nil (prepare))))
+    (ert-info ((format "index %S, native %s" index native))
+      (should (equal (zettel-test-after-start--run index nil native) did)))))
+
+(ert-deftest zettel-test-after-start-reports-an-index-that-could-not-be-read ()
+  "A broken index is reported, and the next start prepared again."
+  (let (reported)
+    (zettel-test-after-start--reporting reported
+      (should (equal (zettel-test-after-start--run nil "End of file" t) '(prepare))))
+    (should (equal reported
+                   '((("what was prepared for this start could not be read: End of file" :error)
+                      . "after-start: what was prepared for this start could not be read: End of file"))))))
+
+(ert-deftest zettel-test-after-start-without-a-log-shows-the-failure ()
+  "Zettel's log missing, the failure is shown and no other error is signalled."
+  (let (shown)
+    (cl-letf (((symbol-function 'zettel-workspace--emit-log-record) nil)
+              ((symbol-function 'zettel-workspace--emit-error) (lambda (&rest _) (error "No log yet")))
+              ((symbol-function 'display-warning) (lambda (_type message _level) (push message shown))))
+      (zettel-after-start--failed "it broke" "why"))
+    (should (equal shown '("it broke: why")))))
+
+(provide 'test-zettel-after-start)
+
+;;; test-zettel-after-start.el ends here
