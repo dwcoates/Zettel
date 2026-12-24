@@ -5,12 +5,14 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -26,6 +28,9 @@ import (
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestMain(m *testing.M) {
@@ -238,6 +243,11 @@ type fakeStore struct {
 	shapesWritten [][]*storev1.ShapeObservation
 	// classes is every write class the server handed WriteBatch, in order.
 	classes []WriteClass
+	// batches is every batch the server handed WriteBatch, in order.
+	batches []*storev1.EntryBatch
+	// requestIDs is the caller's request id each read and write arrived under,
+	// in order.
+	requestIDs []string
 
 	closed bool
 }
@@ -258,11 +268,13 @@ func newFakeStore() *fakeStore {
 	}
 }
 
-func (f *fakeStore) WriteBatch(_ context.Context, producer string, class WriteClass, _ *storev1.EntryBatch, shapes []*storev1.ShapeObservation) (WriteResult, error) {
+func (f *fakeStore) WriteBatch(ctx context.Context, producer string, class WriteClass, batch *storev1.EntryBatch, shapes []*storev1.ShapeObservation) (WriteResult, error) {
 	f.mu.Lock()
 	f.writes = append(f.writes, producer)
 	f.shapesWritten = append(f.shapesWritten, shapes)
 	f.classes = append(f.classes, class)
+	f.batches = append(f.batches, batch)
+	f.requestIDs = append(f.requestIDs, logging.RequestIDFrom(ctx))
 	result, err := f.writeResult, f.writeErr
 	entered, release := f.writeEntered, f.writeRelease
 	f.writeEntered, f.writeRelease = nil, nil
@@ -276,10 +288,11 @@ func (f *fakeStore) WriteBatch(_ context.Context, producer string, class WriteCl
 	return result, err
 }
 
-func (f *fakeStore) OpenPage(_ context.Context, _ string, opening Opening) (OpenedPage, error) {
+func (f *fakeStore) OpenPage(ctx context.Context, _ string, opening Opening) (OpenedPage, error) {
 	f.mu.Lock()
 	f.openedWith = append(f.openedWith, opening)
 	onOpen := f.onOpen
+	f.requestIDs = append(f.requestIDs, logging.RequestIDFrom(ctx))
 	f.mu.Unlock()
 	if onOpen != nil {
 		onOpen()
@@ -287,9 +300,10 @@ func (f *fakeStore) OpenPage(_ context.Context, _ string, opening Opening) (Open
 	return f.opened, f.openErr
 }
 
-func (f *fakeStore) ReadPage(context.Context, string, *storev1.StoreItemPointer) (*storev1.ReadAgentPageSuccess, error) {
+func (f *fakeStore) ReadPage(ctx context.Context, _ string, _ *storev1.StoreItemPointer) (*storev1.ReadAgentPageSuccess, error) {
 	f.mu.Lock()
 	f.pageReadBy = "after"
+	f.requestIDs = append(f.requestIDs, logging.RequestIDFrom(ctx))
 	f.mu.Unlock()
 	return f.page, f.pageErr
 }
@@ -1044,6 +1058,7 @@ func TestOpenAgentSessionAnswersAPageAndAToken(t *testing.T) {
 	store.opened = OpenedPage{Page: &storev1.AgentSessionPage{
 		Lines:    []*storev1.StoreLineAt{line("a1", "p1", 7).Line},
 		Boundary: &storev1.AgentSessionPage_Floor{Floor: &storev1.ReadAgentPageFloor{}},
+		Heads:    []*storev1.StoreTurnHead{{Line: line("a1", "p-prompt", 1).Line, Between: &storev1.StoreTurnHead_StepsBetween{StepsBetween: &storev1.StoreTurnHeadStepsBetween{}}}},
 	}, PinSeq: 7}
 	h := newHarness(t, store, 0)
 
@@ -1057,8 +1072,8 @@ func TestOpenAgentSessionAnswersAPageAndAToken(t *testing.T) {
 		t.Fatalf("OpenAgentSession = %v, want nil", err)
 	}
 	success := res.Msg.GetSuccess()
-	if success == nil || len(success.GetPage().GetLines()) != 1 || success.GetWatch().GetValue() == "" {
-		t.Fatalf("result = %v, want one page line and a minted token", res.Msg.GetResult())
+	if !proto.Equal(success.GetPage(), store.opened.Page) || success.GetWatch().GetValue() == "" {
+		t.Fatalf("result = %v, want the store's page whole, its turn heads included, and a minted token", res.Msg.GetResult())
 	}
 }
 
@@ -1530,6 +1545,7 @@ func TestOpenAgentSessionMapsAStalePointerToTheFailureArm(t *testing.T) {
 	store := newFakeStore()
 	store.openErr = fmt.Errorf("%w: known_through names no position in this book", ErrStalePointer)
 	h := newHarness(t, store, 0)
+	h.logs.Reset()
 
 	// Act.
 	res, err := h.client.OpenAgentSession(context.Background(), connect.NewRequest(&storev1.OpenAgentSessionRequest{
@@ -1540,20 +1556,17 @@ func TestOpenAgentSessionMapsAStalePointerToTheFailureArm(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenAgentSession = %v, want nil", err)
 	}
-	if res.Msg.GetFailure() == nil {
-		t.Fatalf("result = %v, want the failure arm", res.Msg.GetResult())
+	if res.Msg.GetFailure().GetStalePointer() == nil {
+		t.Fatalf("result = %v, want the stale_pointer arm", res.Msg.GetResult())
 	}
 	// A REFUSED REQUEST IS THIS LAYER'S RECORD TO WRITE, at warn: the storage
 	// layer's own trace names a statement and a table and ties the refusal to
 	// nothing, while only this layer knows the rpc, the request id and the
 	// producer it belongs to. It is a `warn` and never an `error`, because a
 	// pointer that has moved is an ordinary race whose recovery is a repaint.
-	rec, ok := findRecord(t, h.logs, "store.rpc.open-agent-session", "warn")
-	if !ok || rec.Context["refusal_site"] != SiteStalePointer {
-		t.Fatalf("records = %+v, want one warn record at site %q", records(t, h.logs), SiteStalePointer)
-	}
-	if _, isError := findRecord(t, h.logs, "store.rpc.open-agent-session", "error"); isError {
-		t.Fatalf("a stale pointer produced an error record: %+v", records(t, h.logs))
+	rec := oneNormalRecord(t, h.logs)
+	if rec.Operation != "store.rpc.open-agent-session" || rec.Level != "warn" || rec.Context["refusal_site"] != SiteStalePointer {
+		t.Fatalf("record = %+v, want a warn record of store.rpc.open-agent-session at site %q", rec, SiteStalePointer)
 	}
 }
 
@@ -1591,6 +1604,7 @@ func TestOpenAgentSessionRecordsAnUnknownAgentAtInfoWithBothRefusalKeys(t *testi
 	store := newFakeStore()
 	store.openErr = fmt.Errorf("%w: agent \"ghost\" names no book of this store", ErrUnknownAgent)
 	h := newHarness(t, store, 0)
+	h.logs.Reset()
 
 	// Act.
 	if _, err := h.client.OpenAgentSession(context.Background(), connect.NewRequest(&storev1.OpenAgentSessionRequest{
@@ -1600,9 +1614,9 @@ func TestOpenAgentSessionRecordsAnUnknownAgentAtInfoWithBothRefusalKeys(t *testi
 	}
 
 	// Assert.
-	rec, ok := findRecord(t, h.logs, "store.rpc.open-agent-session", "info")
-	if !ok || rec.Context["refusal_site"] != SiteUnknownAgent || rec.Context["refusal_kind"] != "unknown_agent" {
-		t.Fatalf("records = %+v, want one info record at site %q and kind %q", records(t, h.logs), SiteUnknownAgent, "unknown_agent")
+	rec := oneNormalRecord(t, h.logs)
+	if rec.Operation != "store.rpc.open-agent-session" || rec.Level != "info" || rec.Context["refusal_site"] != SiteUnknownAgent || rec.Context["refusal_kind"] != "unknown_agent" {
+		t.Fatalf("record = %+v, want one info record of store.rpc.open-agent-session at site %q and kind %q", rec, SiteUnknownAgent, "unknown_agent")
 	}
 }
 
@@ -1667,13 +1681,19 @@ type watcher struct {
 }
 
 func startWatch(h *harness, ctx context.Context, token string) *watcher {
+	return startWatchOf(h, ctx, &storev1.AgentSessionToken{Value: token})
+}
+
+// startWatchOf is startWatch with the token message itself, which a request
+// may also leave out.
+func startWatchOf(h *harness, ctx context.Context, token *storev1.AgentSessionToken) *watcher {
 	w := &watcher{
 		streamc: make(chan *connect.ServerStreamForClient[storev1.WatchAgentSessionResponse], 1),
 		errc:    make(chan error, 1),
 	}
 	go func() {
 		stream, err := h.stream.WatchAgentSession(ctx, connect.NewRequest(&storev1.WatchAgentSessionRequest{
-			Watch: &storev1.AgentSessionToken{Value: token},
+			Watch: token,
 		}))
 		if err != nil {
 			w.errc <- err
@@ -2200,22 +2220,40 @@ func TestWatchRefusesAPreviousLifesTokenAtInfo(t *testing.T) {
 	if rec.Level != "info" || rec.Operation != "store.rpc.watch-agent-session" || rec.Context["refusal_site"] != SiteWatchTokenPreviousLife {
 		t.Fatalf("record = %+v, want an info record of store.rpc.watch-agent-session at site %q", rec, SiteWatchTokenPreviousLife)
 	}
+	if rec.Context["refusal_kind"] != "invalid_request" {
+		t.Fatalf("refusal_kind = %v, want invalid_request", rec.Context["refusal_kind"])
+	}
+	if hash, ok := rec.Context["watch_token_hash"].(string); !ok || hash == "" {
+		t.Fatalf("the refusal record carries no watch_token_hash: %v", rec.Context)
+	}
 }
 
 func TestWatchRefusesATokenWithNoValue(t *testing.T) {
-	// Arrange.
-	h := newHarness(t, newFakeStore(), 0)
-
-	// Act.
-	err := startWatch(h, context.Background(), "").refusal(t)
-
-	// Assert.
-	if connect.CodeOf(err) != connect.CodeNotFound {
-		t.Fatalf("code = %v (err %v), want %v", connect.CodeOf(err), err, connect.CodeNotFound)
+	tests := []struct {
+		name  string
+		token *storev1.AgentSessionToken
+	}{
+		{name: "no token message", token: nil},
+		{name: "a token message with no value", token: &storev1.AgentSessionToken{}},
 	}
-	rec, ok := findRecord(t, h.logs, "store.rpc.watch-agent-session", "warn")
-	if !ok || rec.Context["refusal_site"] != SiteTokenEmpty {
-		t.Fatalf("records = %+v, want a warn record at site %q", records(t, h.logs), SiteTokenEmpty)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, newFakeStore(), 0)
+			h.logs.Reset()
+
+			// Act.
+			err := startWatchOf(h, context.Background(), tc.token).refusal(t)
+
+			// Assert.
+			if connect.CodeOf(err) != connect.CodeNotFound {
+				t.Fatalf("code = %v (err %v), want %v", connect.CodeOf(err), err, connect.CodeNotFound)
+			}
+			rec := oneNormalRecord(t, h.logs)
+			if rec.Operation != "store.rpc.watch-agent-session" || rec.Level != "warn" || rec.Context["refusal_site"] != SiteTokenEmpty {
+				t.Fatalf("record = %+v, want a warn record of store.rpc.watch-agent-session at site %q", rec, SiteTokenEmpty)
+			}
+		})
 	}
 }
 
@@ -2245,8 +2283,65 @@ func TestWatchOverflowEndsTheStreamAndLogsAWarning(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeResourceExhausted {
 		t.Fatalf("code = %v (err %v), want %v", connect.CodeOf(err), err, connect.CodeResourceExhausted)
 	}
-	if _, ok := findRecord(t, h.logs, "store.fanout.overflow", "warn"); !ok {
-		t.Fatalf("records = %+v, want a store.fanout.overflow warning", records(t, h.logs))
+	var overflows []logRecord
+	for _, logged := range records(t, h.logs) {
+		if logged.Operation == "store.fanout.overflow" {
+			overflows = append(overflows, logged)
+		}
+	}
+	if len(overflows) != 1 || overflows[0].Level != "warn" {
+		t.Fatalf("store.fanout.overflow records = %+v, want exactly one warning", overflows)
+	}
+	rec := overflows[0]
+	if rec.Context["book_agent_id"] != "a1" {
+		t.Errorf("book_agent_id = %v, want the watched book a1", rec.Context["book_agent_id"])
+	}
+	if rec.Context["watch_token_hash"] != tokenHash(token) {
+		t.Errorf("watch_token_hash = %v, want the ended watch's %q", rec.Context["watch_token_hash"], tokenHash(token))
+	}
+	if !strings.Contains(rec.Message, "dropped=2") {
+		t.Errorf("message = %q, want the two of the three lines the one-frame buffer had no room for", rec.Message)
+	}
+}
+
+func TestABookIsWatchableAgainAfterAnOverflowEndedItsWatch(t *testing.T) {
+	// Arrange: a watch of the book ended by an overflow.
+	store := newFakeStore()
+	store.sinceRelease = make(chan struct{})
+	h := newHarness(t, store, 1)
+	overrun := startWatch(h, context.Background(), openSession(t, h, "a1"))
+	<-store.sinceEntered
+	store.mu.Lock()
+	store.writeResult = WriteResult{Written: 3, Lines: []LineWritten{
+		line("a1", "p1", 1), line("a1", "p2", 2), line("a1", "p3", 3),
+	}}
+	store.mu.Unlock()
+	writeOne(t, h)
+	close(store.sinceRelease)
+	if err := overrun.refusal(t); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Fatalf("the first watch ended with %v, want it exhausted", err)
+	}
+	store.mu.Lock()
+	store.opened.PinSeq = 3
+	store.sinceEntered, store.sinceRelease = make(chan struct{}), nil
+	reentered := store.sinceEntered
+	store.writeResult = WriteResult{Written: 1, Lines: []LineWritten{line("a1", "p4", 4)}}
+	store.mu.Unlock()
+
+	// Act: the store's own recovery, a fresh open and its watch.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := startWatch(h, ctx, openSession(t, h, "a1"))
+	<-reentered
+	writeOne(t, h)
+
+	// Assert.
+	stream := w.open(t)
+	if !stream.Receive() {
+		t.Fatalf("Receive = false, want the line written after the re-open: %v", stream.Err())
+	}
+	if got := stream.Msg().GetLine().GetAt().GetValue(); got != "p4" {
+		t.Fatalf("pointer = %q, want p4", got)
 	}
 }
 
@@ -2302,6 +2397,7 @@ func TestReadAgentPageServesAPage(t *testing.T) {
 			Line: &storev1.StorePageLine{Book: &storev1.StorePageLine_PageAgentId{PageAgentId: agentID("a1")}},
 		}},
 		Boundary: &storev1.ReadAgentPageSuccess_Floor{Floor: &storev1.ReadAgentPageFloor{}},
+		Heads:    []*storev1.StoreTurnHead{{Line: line("a1", "p-prompt", 1).Line, Between: &storev1.StoreTurnHead_StepsBetween{StepsBetween: &storev1.StoreTurnHeadStepsBetween{}}}},
 	}
 	h := newHarness(t, store, 0)
 
@@ -2315,8 +2411,8 @@ func TestReadAgentPageServesAPage(t *testing.T) {
 		t.Fatalf("ReadAgentPage = %v, want nil", err)
 	}
 	success := res.Msg.GetSuccess()
-	if success == nil || len(success.GetLines()) != 1 {
-		t.Fatalf("result = %v, want one line", res.Msg.GetResult())
+	if !proto.Equal(success, store.page) {
+		t.Fatalf("result = %v, want the store's page whole, its turn heads included", res.Msg.GetResult())
 	}
 	// A CONTINUATION LINE CARRIES ITS OWN POINTER, so a reader never mints a
 	// placeholder mark for a page it walked to.
@@ -2375,6 +2471,7 @@ func TestReadAgentPageMapsAStalePointerToTheFailureArm(t *testing.T) {
 	store := newFakeStore()
 	store.pageErr = fmt.Errorf("%w: p9 is not in this book", ErrStalePointer)
 	h := newHarness(t, store, 0)
+	h.logs.Reset()
 
 	// Act.
 	res, err := h.client.ReadAgentPage(context.Background(), connect.NewRequest(&storev1.ReadAgentPageRequest{
@@ -2385,8 +2482,12 @@ func TestReadAgentPageMapsAStalePointerToTheFailureArm(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadAgentPage = %v, want nil", err)
 	}
-	if res.Msg.GetFailure() == nil {
-		t.Fatalf("result = %v, want the failure arm", res.Msg.GetResult())
+	if res.Msg.GetFailure().GetStalePointer() == nil {
+		t.Fatalf("result = %v, want the stale_pointer arm", res.Msg.GetResult())
+	}
+	rec := oneNormalRecord(t, h.logs)
+	if rec.Operation != "store.rpc.read-agent-page" || rec.Level != "warn" || rec.Context["refusal_site"] != SiteStalePointer {
+		t.Fatalf("record = %+v, want a warn record of store.rpc.read-agent-page at site %q", rec, SiteStalePointer)
 	}
 }
 
@@ -2437,6 +2538,7 @@ func TestReadAgentPageMapsAnUnknownAgentToItsOwnArm(t *testing.T) {
 	store := newFakeStore()
 	store.pageErr = fmt.Errorf("%w: a1 names no book", ErrUnknownAgent)
 	h := newHarness(t, store, 0)
+	h.logs.Reset()
 
 	// Act.
 	res, err := h.client.ReadAgentPage(context.Background(), connect.NewRequest(&storev1.ReadAgentPageRequest{
@@ -2450,6 +2552,10 @@ func TestReadAgentPageMapsAnUnknownAgentToItsOwnArm(t *testing.T) {
 	}
 	if res.Msg.GetFailure().GetUnknownAgent() == nil {
 		t.Fatalf("result = %v, want the unknown_agent arm", res.Msg.GetResult())
+	}
+	rec := oneNormalRecord(t, h.logs)
+	if rec.Operation != "store.rpc.read-agent-page" || rec.Level != "info" || rec.Context["refusal_site"] != SiteUnknownAgent || rec.Context["refusal_kind"] != "unknown_agent" {
+		t.Fatalf("record = %+v, want one info record of store.rpc.read-agent-page at site %q and kind %q", rec, SiteUnknownAgent, "unknown_agent")
 	}
 }
 
@@ -3602,25 +3708,35 @@ func TestGetSidecarCursorsMapsAStorageFailureToTheFailureArm(t *testing.T) {
 // ---- GetWorkflow ----
 
 func TestGetWorkflowAnswersTheNotImplementedFailure(t *testing.T) {
-	// Arrange.
-	h := newHarness(t, newFakeStore(), 0)
-
-	// Act.
-	res, err := h.client.GetWorkflow(context.Background(), connect.NewRequest(&storev1.GetWorkflowRequest{
-		Work: &conversationv1.DetachedWorkId{Value: "wf1"},
-	}))
-
-	// Assert.
-	if err != nil {
-		t.Fatalf("GetWorkflow = %v, want nil", err)
+	tests := []struct {
+		name string
+		work *conversationv1.DetachedWorkId
+	}{
+		{name: "a run's handle", work: &conversationv1.DetachedWorkId{Value: "wf1"}},
+		{name: "no handle", work: nil},
 	}
-	failure := res.Msg.GetFailure()
-	if failure == nil || !strings.Contains(failure.GetDetail(), "not implemented") {
-		t.Fatalf("result = %v, want the not-implemented failure arm", res.Msg.GetResult())
-	}
-	rec, ok := findRecord(t, h.logs, "store.rpc.get-workflow", "warn")
-	if !ok || rec.Context["refusal_site"] != SiteWorkflowNotImplemented {
-		t.Fatalf("records = %+v, want a warn record at site %q", records(t, h.logs), SiteWorkflowNotImplemented)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, newFakeStore(), 0)
+			h.logs.Reset()
+
+			// Act.
+			res, err := h.client.GetWorkflow(context.Background(), connect.NewRequest(&storev1.GetWorkflowRequest{Work: tc.work}))
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("GetWorkflow = %v, want nil", err)
+			}
+			failure := res.Msg.GetFailure()
+			if failure.GetNotImplemented() == nil || !strings.Contains(failure.GetDetail(), "not implemented") {
+				t.Fatalf("result = %v, want the not_implemented arm saying so", res.Msg.GetResult())
+			}
+			rec := oneNormalRecord(t, h.logs)
+			if rec.Operation != "store.rpc.get-workflow" || rec.Level != "warn" || rec.Context["refusal_site"] != SiteWorkflowNotImplemented {
+				t.Fatalf("record = %+v, want one warn record of store.rpc.get-workflow at site %q", rec, SiteWorkflowNotImplemented)
+			}
+		})
 	}
 }
 
@@ -3692,6 +3808,126 @@ func TestServesTheJSONCodec(t *testing.T) {
 	}
 }
 
+// jsonClient is a client of the harness's server speaking the JSON codec.
+func (h *harness) jsonClient() storev1connect.ShimStoreClient {
+	return storev1connect.NewShimStoreClient(h.http, h.url, connect.WithProtoJSON())
+}
+
+func TestAJSONClientsBatchReachesTheStoreWhole(t *testing.T) {
+	// Arrange: the values JSON spells its own way, which a codec that mangled
+	// one would lose in silence: a cursor's carry (bytes), residue's raw record
+	// (a Struct) and an unparsed record's 64-bit offset.
+	raw, err := structpb.NewStruct(map[string]any{"type": "hook", "nested": map[string]any{"n": 1.5, "list": []any{"a", nil, true}}})
+	if err != nil {
+		t.Fatalf("building the raw record: %v", err)
+	}
+	unserved := func(writeID string, item *storev1.StoreUnservedItem) *storev1.StoreEntry {
+		entry := validEntry(writeID, "u-"+writeID)
+		entry.GetAgentUpdate().AgentInfo = &storev1.StoreAgentUpdate_UnservedItem{UnservedItem: item}
+		return entry
+	}
+	batch := &storev1.EntryBatch{
+		Entries: []*storev1.StoreEntry{
+			validEntry("w-page", "u-page"),
+			unserved("w-struct", &storev1.StoreUnservedItem{UnservedItem: &storev1.StoreUnservedItem_VendorSpecific{VendorSpecific: &storev1.StoreVendorSpecific{Kind: "hook", Raw: raw}}}),
+			unserved("w-unparsed", &storev1.StoreUnservedItem{UnservedItem: &storev1.StoreUnservedItem_Unparsed{Unparsed: &storev1.StoreUnparsed{Source: "/t/a.jsonl", Offset: 1<<60 + 1, ParseError: "unexpected EOF", Raw: "{\"broken\":"}}}),
+		},
+		CursorAdvance: &storev1.CursorState{FileId: "12:34", Path: "/t/a.jsonl", Offset: 1<<60 + 3, Carry: []byte{0x00, 0x01, 0xfe, 0xff, '{', '"'}},
+	}
+	store := newFakeStore()
+	h := newHarness(t, store, 0)
+
+	// Act.
+	res, err := h.jsonClient().WriteBatch(context.Background(), connect.NewRequest(&storev1.WriteBatchRequest{
+		WriteClass: interactiveClass(), Producer: "claude-shim:s1", Batch: batch,
+	}))
+
+	// Assert.
+	if err != nil || res.Msg.GetSuccess() == nil {
+		t.Fatalf("WriteBatch over JSON = %v, %v; want the success arm", res, err)
+	}
+	if len(store.batches) != 1 || !proto.Equal(store.batches[0], batch) {
+		t.Fatalf("the store was handed %v, want exactly the client's batch %v", store.batches, batch)
+	}
+}
+
+func TestAJSONClientReadsBackExactlyWhatTheStoreAnswered(t *testing.T) {
+	// Arrange.
+	store := newFakeStore()
+	store.opened.Page = &storev1.AgentSessionPage{
+		Lines:    []*storev1.StoreLineAt{line("a1", "p9", 9).Line},
+		Boundary: &storev1.AgentSessionPage_More{More: &storev1.ReadAgentPageMore{LastItem: &storev1.StoreItemPointer{Value: "p9"}}},
+	}
+	store.page.Lines = []*storev1.StoreLineAt{line("a1", "p8", 8).Line}
+	store.cursors = []*storev1.CursorState{{FileId: "12:34", Path: "/t/a.jsonl", Offset: 1<<60 + 3, Carry: []byte{0x00, 0xff, '{'}}}
+	client := newHarness(t, store, 0).jsonClient()
+
+	// Act.
+	opened, openErr := client.OpenAgentSession(context.Background(), connect.NewRequest(&storev1.OpenAgentSessionRequest{Agent: agentID("a1")}))
+	next, nextErr := client.ReadAgentPage(context.Background(), connect.NewRequest(&storev1.ReadAgentPageRequest{
+		Book: agentID("a1"), Position: &storev1.ReadAgentPageRequest_After{After: &storev1.StoreItemPointer{Value: "p9"}},
+	}))
+	cursors, cursorsErr := client.GetSidecarCursors(context.Background(), connect.NewRequest(&storev1.GetSidecarCursorsRequest{}))
+
+	// Assert.
+	if err := errors.Join(openErr, nextErr, cursorsErr); err != nil {
+		t.Fatalf("a read over JSON failed: %v", err)
+	}
+	if !proto.Equal(opened.Msg.GetSuccess().GetPage(), store.opened.Page) {
+		t.Errorf("the opened page = %v, want %v", opened.Msg.GetResult(), store.opened.Page)
+	}
+	if !proto.Equal(next.Msg.GetSuccess(), store.page) {
+		t.Errorf("the continuation = %v, want %v", next.Msg.GetResult(), store.page)
+	}
+	if got := cursors.Msg.GetSuccess().GetCursors(); len(got) != 1 || !proto.Equal(got[0], store.cursors[0]) {
+		t.Errorf("the cursors = %v, want %v", got, store.cursors)
+	}
+}
+
+func TestAJSONClientsWatchDeliversAPublishedLine(t *testing.T) {
+	// Arrange: a server stream, which JSON frames differently from the binary
+	// codec.
+	store := newFakeStore()
+	h := newHarness(t, store, 0)
+	h.stream = storev1connect.NewShimStoreClient(h2cClient(), h.url, connect.WithProtoJSON())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	w := startWatch(h, ctx, openSession(t, h, "a1"))
+	<-store.sinceEntered
+	published := line("a1", "p5", 5)
+	store.mu.Lock()
+	store.writeResult = WriteResult{Written: 1, Lines: []LineWritten{published}}
+	store.mu.Unlock()
+
+	// Act.
+	writeOne(t, h)
+
+	// Assert.
+	stream := w.open(t)
+	if !stream.Receive() {
+		t.Fatalf("Receive = false, want a line: %v", stream.Err())
+	}
+	if got := stream.Msg().GetLine(); !proto.Equal(got, published.Line) {
+		t.Fatalf("line = %v, want %v", got, published.Line)
+	}
+}
+
+func TestAJSONClientIsRefusedOnTheTypedArmWithItsField(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, newFakeStore(), 0)
+
+	// Act.
+	res, err := h.jsonClient().OpenAgentSession(context.Background(), connect.NewRequest(&storev1.OpenAgentSessionRequest{Agent: agentID("")}))
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("OpenAgentSession over JSON = %v, want nil", err)
+	}
+	if got := res.Msg.GetFailure().GetInvalidRequest().GetField(); got != "agent" {
+		t.Fatalf("result = %v, want invalid_request naming the field agent", res.Msg.GetResult())
+	}
+}
+
 func TestServesOverAUnixSocket(t *testing.T) {
 	// Arrange. macOS caps sun_path at ~104 bytes, so the path is short by
 	// construction rather than under t.TempDir().
@@ -3748,6 +3984,54 @@ func TestRequestIdHeaderIsCarriedIntoTheLog(t *testing.T) {
 	rec, ok := findRecord(t, h.logs, "store.rpc.get-workflow", "warn")
 	if !ok || rec.RequestID != "req-42" {
 		t.Fatalf("record = %+v, want request_id %q", rec, "req-42")
+	}
+}
+
+func TestAnAcceptedCallsRequestIdReachesTheStore(t *testing.T) {
+	// Arrange: the storage layer's own records name the call through it.
+	const requestID = "req-43"
+	tests := []struct {
+		name string
+		call func(h *harness) error
+	}{
+		{name: "WriteBatch", call: func(h *harness) error {
+			req := connect.NewRequest(&storev1.WriteBatchRequest{WriteClass: interactiveClass(), Producer: "claude-shim:s1",
+				Batch: &storev1.EntryBatch{Entries: []*storev1.StoreEntry{validEntry("w1", "u1")}}})
+			req.Header().Set(RequestIDHeader, requestID)
+			_, err := h.client.WriteBatch(context.Background(), req)
+			return err
+		}},
+		{name: "OpenAgentSession", call: func(h *harness) error {
+			req := connect.NewRequest(&storev1.OpenAgentSessionRequest{Agent: agentID("a1")})
+			req.Header().Set(RequestIDHeader, requestID)
+			_, err := h.client.OpenAgentSession(context.Background(), req)
+			return err
+		}},
+		{name: "ReadAgentPage", call: func(h *harness) error {
+			req := connect.NewRequest(&storev1.ReadAgentPageRequest{Book: agentID("a1"),
+				Position: &storev1.ReadAgentPageRequest_After{After: &storev1.StoreItemPointer{Value: "p9"}}})
+			req.Header().Set(RequestIDHeader, requestID)
+			_, err := h.client.ReadAgentPage(context.Background(), req)
+			return err
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			store := newFakeStore()
+			h := newHarness(t, store, 0)
+
+			// Act.
+			err := tc.call(h)
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("%s = %v, want nil", tc.name, err)
+			}
+			if len(store.requestIDs) != 1 || store.requestIDs[0] != requestID {
+				t.Fatalf("the store was reached under request ids %q, want exactly %q", store.requestIDs, requestID)
+			}
+		})
 	}
 }
 
@@ -3858,6 +4142,94 @@ func TestARefusedWriteLeavesOneWarnRecordNamingItsCall(t *testing.T) {
 	}
 }
 
+func TestAStorageLayersRefusalKeepsItsSiteAndFieldAndLeavesOneRecord(t *testing.T) {
+	// Arrange. The refusals are the real storage layer's, because only it
+	// builds one that names its site and its field.
+	filePlane := func(entry *storev1.StoreEntry) *storev1.StoreEntry {
+		version := uint32(1)
+		entry.Plane = &storev1.Plane{Plane: &storev1.Plane_File{File: &storev1.PlaneFile{}}}
+		entry.ConversionVersion = &version
+		return entry
+	}
+	bash := func(writeID, key string, frame *conversationv1.AgentBash) *storev1.StoreEntry {
+		entry := validEntry(writeID, key)
+		entry.GetAgentUpdate().AgentInfo = &storev1.StoreAgentUpdate_Bash{Bash: &storev1.StoreAgentBash{
+			Run: &conversationv1.AgentActivityId{Value: "r"}, Frame: frame,
+		}}
+		return entry
+	}
+	ended := bash("w-ended", "bash:r:terminal", &conversationv1.AgentBash{Result: &conversationv1.AgentBash_Success{Success: &conversationv1.AgentBashSuccess{}}})
+	lost := filePlane(bash("w-lost", "bash:r:terminal", &conversationv1.AgentBash{Result: &conversationv1.AgentBash_Success{Success: &conversationv1.AgentBashSuccess{
+		Outcome: &conversationv1.AgentBashSuccess_Interrupted{Interrupted: &conversationv1.AgentBashInterrupted{
+			Cause: &conversationv1.AgentBashInterrupted_Lost{Lost: &conversationv1.DetachedLost{
+				How: &conversationv1.DetachedLost_WentSilent{WentSilent: &conversationv1.DetachedLostWentSilent{}},
+			}},
+		}},
+	}}}))
+	tail := filePlane(bash("w-tail", "bash:r:tail", &conversationv1.AgentBash{Result: &conversationv1.AgentBash_Tail{Tail: &conversationv1.AgentBashTail{
+		Text: strings.Repeat("y", int(conversationv1.AgentBashTailCap_AGENT_BASH_TAIL_CAP_BYTES)+1),
+	}}}))
+	keepalive := validEntry("w-keepalive", "u-keepalive")
+	retired := &storev1.StoreUnservedItem{}
+	retired.ProtoReflect().SetUnknown(protowire.AppendBytes(protowire.AppendTag(nil, 1, protowire.BytesType), nil))
+	keepalive.GetAgentUpdate().AgentInfo = &storev1.StoreAgentUpdate_UnservedItem{UnservedItem: retired}
+
+	tests := []struct {
+		name      string
+		seed      *storev1.StoreEntry
+		entry     *storev1.StoreEntry
+		wantSite  string
+		wantField string
+		wantLevel string
+	}{
+		{name: "a tail over the cap", entry: tail, wantSite: db.SiteBashTailOverCap, wantField: "entries[0].agent_update.bash.frame.tail.text", wantLevel: "warn"},
+		{name: "a retired keep-alive", entry: keepalive, wantSite: db.SiteKeepaliveRetired, wantField: "entries[0].agent_update.unserved_item.keepalive", wantLevel: "warn"},
+		{name: "a lost terminal over an ended run", seed: ended, entry: lost, wantSite: db.SiteLostOverSettled, wantField: "entries[0]", wantLevel: "error"},
+	}
+	t.Setenv(db.EnvTestUnsyncedWrites, "1")
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			dbLogs := &syncBuffer{}
+			store, err := db.Open(filepath.Join(t.TempDir(), "store.db"), logging.New(dbLogs, io.Discard, true))
+			if err != nil {
+				t.Fatalf("db.Open: %v", err)
+			}
+			t.Cleanup(func() { testclose.OrFail(t, store) })
+			if tc.seed != nil {
+				if _, err := store.WriteBatch(context.Background(), "claude-shim:s1", WriteInteractive, &storev1.EntryBatch{Entries: []*storev1.StoreEntry{tc.seed}}, nil); err != nil {
+					t.Fatalf("seeding: %v", err)
+				}
+			}
+			dbLogs.Reset()
+			h := newHarness(t, store, 0)
+			h.logs.Reset()
+
+			// Act.
+			res, err := h.client.WriteBatch(context.Background(), connect.NewRequest(&storev1.WriteBatchRequest{
+				WriteClass: interactiveClass(), Producer: "claude-shim:s1", Batch: &storev1.EntryBatch{Entries: []*storev1.StoreEntry{tc.entry}},
+			}))
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("WriteBatch = %v, want nil", err)
+			}
+			if got := res.Msg.GetFailure().GetInvalidRequest().GetField(); got != tc.wantField {
+				t.Fatalf("result = %v, want invalid_request naming %q", res.Msg.GetResult(), tc.wantField)
+			}
+			rec := oneNormalRecord(t, h.logs)
+			if rec.Level != tc.wantLevel || rec.Context["refusal_site"] != tc.wantSite || rec.Context["refusal_kind"] != "invalid_request" {
+				t.Fatalf("record = %+v, want one %s record at site %q and kind invalid_request", rec, tc.wantLevel, tc.wantSite)
+			}
+			for _, rec := range records(t, dbLogs) {
+				if rec.Level != "debug" {
+					t.Fatalf("the storage layer recorded the refusal too, at %s: %+v", rec.Level, rec)
+				}
+			}
+		})
+	}
+}
+
 func TestARefusedCallsRequestIdReachesItsOneRecord(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, newFakeStore(), 0)
@@ -3929,10 +4301,13 @@ func storeTouched(f *fakeStore) bool {
 }
 
 func TestAServerOriginRefusalNeverReachesTheStore(t *testing.T) {
-	writeReq := func(req *storev1.WriteBatchRequest) func(h *harness) (bool, error) {
-		return func(h *harness) (bool, error) {
+	writeReq := func(req *storev1.WriteBatchRequest) func(h *harness) (string, bool, error) {
+		return func(h *harness) (string, bool, error) {
 			resp, err := h.client.WriteBatch(context.Background(), connect.NewRequest(req))
-			return err == nil && resp.Msg.GetFailure() != nil, err
+			if err != nil {
+				return "", false, err
+			}
+			return resp.Msg.GetFailure().GetInvalidRequest().GetField(), resp.Msg.GetFailure() != nil, nil
 		}
 	}
 	entries := func(e *storev1.StoreEntry) *storev1.WriteBatchRequest {
@@ -3944,55 +4319,69 @@ func TestAServerOriginRefusalNeverReachesTheStore(t *testing.T) {
 		e.Plane = plane
 		return e
 	}
-	openReq := func(req *storev1.OpenAgentSessionRequest) func(h *harness) (bool, error) {
-		return func(h *harness) (bool, error) {
+	openReq := func(req *storev1.OpenAgentSessionRequest) func(h *harness) (string, bool, error) {
+		return func(h *harness) (string, bool, error) {
 			resp, err := h.client.OpenAgentSession(context.Background(), connect.NewRequest(req))
-			return err == nil && resp.Msg.GetFailure() != nil, err
+			if err != nil {
+				return "", false, err
+			}
+			return resp.Msg.GetFailure().GetInvalidRequest().GetField(), resp.Msg.GetFailure() != nil, nil
 		}
 	}
-	readReq := func(req *storev1.ReadAgentPageRequest) func(h *harness) (bool, error) {
-		return func(h *harness) (bool, error) {
+	readReq := func(req *storev1.ReadAgentPageRequest) func(h *harness) (string, bool, error) {
+		return func(h *harness) (string, bool, error) {
 			resp, err := h.client.ReadAgentPage(context.Background(), connect.NewRequest(req))
-			return err == nil && resp.Msg.GetFailure() != nil, err
+			if err != nil {
+				return "", false, err
+			}
+			return resp.Msg.GetFailure().GetInvalidRequest().GetField(), resp.Msg.GetFailure() != nil, nil
 		}
 	}
 	after := &storev1.ReadAgentPageRequest_After{After: &storev1.StoreItemPointer{Value: "p"}}
 	empty := ""
 	tests := []struct {
-		name string
-		call func(h *harness) (bool, error)
+		name      string
+		wantField string
+		call      func(h *harness) (string, bool, error)
 	}{
-		{name: "WriteBatch: missing write_id", call: writeReq(entries(validEntry("", "u-1")))},
-		{name: "WriteBatch: missing upsert_key", call: writeReq(entries(validEntry("w-1", "")))},
-		{name: "WriteBatch: missing plane arm", call: writeReq(entries(withPlane(&storev1.Plane{})))},
-		{name: "WriteBatch: missing plane message", call: writeReq(entries(withPlane(nil)))},
-		{name: "WriteBatch: missing entry arm", call: writeReq(entries(&storev1.StoreEntry{Plane: validEntry("w", "u").Plane, WriteId: "w-1", UpsertKey: "u-1"}))},
-		{name: "WriteBatch: empty producer", call: writeReq(&storev1.WriteBatchRequest{WriteClass: interactiveClass(),
+		{name: "WriteBatch: missing write_id", wantField: "entries[0].write_id", call: writeReq(entries(validEntry("", "u-1")))},
+		{name: "WriteBatch: missing upsert_key", wantField: "entries[0].upsert_key", call: writeReq(entries(validEntry("w-1", "")))},
+		{name: "WriteBatch: missing plane arm", wantField: "entries[0].plane", call: writeReq(entries(withPlane(&storev1.Plane{})))},
+		{name: "WriteBatch: missing plane message", wantField: "entries[0].plane", call: writeReq(entries(withPlane(nil)))},
+		{name: "WriteBatch: missing entry arm", wantField: "entries[0].entry", call: writeReq(entries(&storev1.StoreEntry{Plane: validEntry("w", "u").Plane, WriteId: "w-1", UpsertKey: "u-1"}))},
+		{name: "WriteBatch: empty producer", wantField: "producer", call: writeReq(&storev1.WriteBatchRequest{WriteClass: interactiveClass(),
 			Batch: &storev1.EntryBatch{Entries: []*storev1.StoreEntry{validEntry("w-1", "u-1")}}})},
-		{name: "WriteBatch: no write class", call: writeReq(&storev1.WriteBatchRequest{Producer: "claude-shim:s1",
+		{name: "WriteBatch: no write class", wantField: "write_class", call: writeReq(&storev1.WriteBatchRequest{Producer: "claude-shim:s1",
 			Batch: &storev1.EntryBatch{Entries: []*storev1.StoreEntry{validEntry("w-1", "u-1")}}})},
-		{name: "WriteBatch: missing batch", call: writeReq(&storev1.WriteBatchRequest{WriteClass: interactiveClass(), Producer: "claude-shim:s1"})},
-		{name: "WriteBatch: empty batch", call: writeReq(&storev1.WriteBatchRequest{WriteClass: interactiveClass(), Producer: "claude-shim:s1", Batch: &storev1.EntryBatch{}})},
-		{name: "WriteBatch: cursor advance naming no file", call: writeReq(&storev1.WriteBatchRequest{WriteClass: interactiveClass(), Producer: "claude-sidecar",
+		{name: "WriteBatch: missing batch", wantField: "batch", call: writeReq(&storev1.WriteBatchRequest{WriteClass: interactiveClass(), Producer: "claude-shim:s1"})},
+		{name: "WriteBatch: empty batch", wantField: "batch", call: writeReq(&storev1.WriteBatchRequest{WriteClass: interactiveClass(), Producer: "claude-shim:s1", Batch: &storev1.EntryBatch{}})},
+		{name: "WriteBatch: cursor advance naming no file", wantField: "cursor_advance.file_id", call: writeReq(&storev1.WriteBatchRequest{WriteClass: interactiveClass(), Producer: "claude-sidecar",
 			Batch: &storev1.EntryBatch{CursorAdvance: &storev1.CursorState{Path: "/t/a.jsonl", Offset: 4096}}})},
-		{name: "OpenAgentSession: missing agent", call: openReq(&storev1.OpenAgentSessionRequest{})},
-		{name: "OpenAgentSession: empty agent value", call: openReq(&storev1.OpenAgentSessionRequest{Agent: agentID("")})},
-		{name: "OpenAgentSession: empty known_through", call: openReq(&storev1.OpenAgentSessionRequest{Agent: agentID("main"),
+		{name: "OpenAgentSession: missing agent", wantField: "agent", call: openReq(&storev1.OpenAgentSessionRequest{})},
+		{name: "OpenAgentSession: empty agent value", wantField: "agent", call: openReq(&storev1.OpenAgentSessionRequest{Agent: agentID("")})},
+		{name: "OpenAgentSession: empty known_through", wantField: "known_through", call: openReq(&storev1.OpenAgentSessionRequest{Agent: agentID("main"),
 			Opening: &storev1.OpenAgentSessionRequest_KnownThrough{KnownThrough: &storev1.StoreItemPointer{}}})},
-		{name: "ReadAgentPage: missing book", call: readReq(&storev1.ReadAgentPageRequest{Position: after})},
-		{name: "ReadAgentPage: empty book value", call: readReq(&storev1.ReadAgentPageRequest{Book: agentID(""), Position: after})},
-		{name: "ReadAgentPage: unset position", call: readReq(&storev1.ReadAgentPageRequest{Book: agentID("main")})},
-		{name: "ReadAgentPage: non-positive through", call: readReq(&storev1.ReadAgentPageRequest{Book: agentID("main"),
+		{name: "ReadAgentPage: missing book", wantField: "book", call: readReq(&storev1.ReadAgentPageRequest{Position: after})},
+		{name: "ReadAgentPage: empty book value", wantField: "book", call: readReq(&storev1.ReadAgentPageRequest{Book: agentID(""), Position: after})},
+		{name: "ReadAgentPage: unset position", wantField: "position", call: readReq(&storev1.ReadAgentPageRequest{Book: agentID("main")})},
+		{name: "ReadAgentPage: non-positive through", wantField: "through.at_ms", call: readReq(&storev1.ReadAgentPageRequest{Book: agentID("main"),
 			Position: &storev1.ReadAgentPageRequest_Through{Through: &conversationv1.ConversationThrough{AtMs: 0}}})},
-		{name: "ReadAgentPage: empty after pointer", call: readReq(&storev1.ReadAgentPageRequest{Book: agentID("main"),
+		{name: "ReadAgentPage: empty after pointer", wantField: "after", call: readReq(&storev1.ReadAgentPageRequest{Book: agentID("main"),
 			Position: &storev1.ReadAgentPageRequest_After{After: &storev1.StoreItemPointer{}}})},
-		{name: "GetSidecarCursors: empty file_id", call: func(h *harness) (bool, error) {
+		{name: "GetSidecarCursors: empty file_id", wantField: "file_id", call: func(h *harness) (string, bool, error) {
 			resp, err := h.client.GetSidecarCursors(context.Background(), connect.NewRequest(&storev1.GetSidecarCursorsRequest{FileId: &empty}))
-			return err == nil && resp.Msg.GetFailure() != nil, err
+			if err != nil {
+				return "", false, err
+			}
+			return resp.Msg.GetFailure().GetInvalidRequest().GetField(), resp.Msg.GetFailure() != nil, nil
 		}},
-		{name: "GetLiveWork: no session", call: func(h *harness) (bool, error) {
+		// GetLiveWorkFailure has one arm, storage_failure, which carries no field.
+		{name: "GetLiveWork: no session", call: func(h *harness) (string, bool, error) {
 			resp, err := h.client.GetLiveWork(context.Background(), connect.NewRequest(&storev1.GetLiveWorkRequest{}))
-			return err == nil && resp.Msg.GetFailure() != nil, err
+			if err != nil {
+				return "", false, err
+			}
+			return "", resp.Msg.GetFailure() != nil, nil
 		}},
 	}
 	for _, tc := range tests {
@@ -4003,11 +4392,14 @@ func TestAServerOriginRefusalNeverReachesTheStore(t *testing.T) {
 			h.logs.Reset()
 
 			// Act.
-			failed, err := tc.call(h)
+			field, failed, err := tc.call(h)
 
 			// Assert.
 			if err != nil || !failed {
 				t.Fatalf("answer = (failed=%v, %v), want a typed failure", failed, err)
+			}
+			if field != tc.wantField {
+				t.Fatalf("invalid_request.field = %q, want %q", field, tc.wantField)
 			}
 			if storeTouched(store) {
 				t.Fatal("a request refused by the server reached the store")
