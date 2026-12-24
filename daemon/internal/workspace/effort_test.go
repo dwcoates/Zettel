@@ -11,6 +11,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
+	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/claudesettings"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/shimclient"
@@ -594,6 +595,11 @@ func TestSwitchEffortSettlesEachOutcomeOffTheCallersGoroutine(t *testing.T) {
 			arrange: func(f *fleetFixture) {
 				f.client.effortErr = fmt.Errorf("%w: %w", shimclient.ErrStandDownOrdered, goneShimCause)
 			}},
+		{name: "a switch the handover cut keeps the pick", level: "info", wantPicked: effortLow,
+			message: "the workspace moved to another daemon with the effort switch still waiting in its shim; the pick is kept",
+			arrange: func(f *fleetFixture) {
+				f.client.effortErr = fmt.Errorf("%w: %w", shimclient.ErrDetached, goneShimCause)
+			}},
 		{name: "a refusal from a shim a bounce is standing down leaves the pick standing", level: "info",
 			message: "the effort switch found no session to take it; the pick stands for the session's next start",
 			arrange: func(f *fleetFixture) {
@@ -682,5 +688,54 @@ func TestAPutBackItsCallerLeftIsNoFailure(t *testing.T) {
 	}
 	if records := recordsAt(f.log, opSetEffort, "info"); len(records) != 1 || records[0]["effort"] != effortLow.String() || records[0]["cause"] != context.Canceled.Error() {
 		t.Errorf("info records = %v, want the cut put-back stated with its level and cause", records)
+	}
+}
+
+func TestFleetSetEffortCutByAHandoverKeepsThePickAndAnswersTheMove(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	f.client.effortErr = fmt.Errorf("%w: %w", shimclient.ErrDetached, goneShimCause)
+
+	// Act.
+	err := f.fleet.SetEffort(context.Background(), f.log.logger, ws.ID, effortLow)
+
+	// Assert.
+	if !errors.Is(err, bounce.ErrMovedAway) || !errors.Is(err, shimclient.ErrDetached) {
+		t.Fatalf("err = %v, want the move answered with its cause kept", err)
+	}
+	if f.picked != effortLow {
+		t.Errorf("picked = %v, want the pick kept", f.picked)
+	}
+	if records := recordsAt(f.log, opSetEffort, "error"); len(records) != 0 {
+		t.Errorf("error records = %v, want none", records)
+	}
+	if records := recordsAt(f.log, opSetEffort, "info"); len(records) != 1 || records[0]["cause"] != f.client.effortErr.Error() {
+		t.Errorf("info records = %v, want one carrying the cause", records)
+	}
+}
+
+func TestAPutBackAHandoverCutIsNoFailure(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	f.picked = effortLow
+	f.client.effortErr = fmt.Errorf("%w: %w", shimclient.ErrDetached, goneShimCause)
+
+	// Act.
+	f.fleet.reapplyEffort(context.Background(), f.log.logger, ws.ID, f.client)
+
+	// Assert.
+	if f.picked != effortLow {
+		t.Errorf("picked = %v, want the pick standing", f.picked)
+	}
+	if records := recordsAt(f.log, opSetEffort, "error"); len(records) != 0 {
+		t.Errorf("error records = %v, want none", records)
+	}
+	if records := recordsAt(f.log, opSetEffort, "info"); len(records) != 1 || records[0]["cause"] != f.client.effortErr.Error() {
+		t.Errorf("info records = %v, want one carrying the cause", records)
 	}
 }

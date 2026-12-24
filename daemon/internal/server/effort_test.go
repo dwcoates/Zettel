@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -9,6 +10,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
+	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/workspace"
 )
 
@@ -81,6 +83,11 @@ func TestSetEffortAnswersEachRefusalByItsArm(t *testing.T) {
 			name: "no session",
 			err:  &workspace.ShimRefusal{Verb: "SetSessionEffort", Arm: workspace.ArmShimNoSession, Detail: "no"},
 			want: func(e *zettelv1.SetEffortError) bool { return e.GetNoSession() != nil },
+		},
+		{
+			name: "a switch the workspace's move cut",
+			err:  fmt.Errorf("set effort: %w", bounce.ErrMovedAway),
+			want: func(e *zettelv1.SetEffortError) bool { return e.GetTransferringAway().GetAddress() != "" },
 		},
 		{
 			name: "the vendor's refusal carries its detail",
