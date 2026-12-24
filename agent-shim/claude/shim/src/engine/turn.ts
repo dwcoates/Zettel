@@ -56,6 +56,7 @@ import {
   openingOf,
   type AgentOpening,
   type AgentPageSession,
+  type PageWithWrite,
   type PersistEntry,
   type Persistence,
 } from "../store/persistence.js";
@@ -82,6 +83,7 @@ import type { ForegroundUnitTable } from "./foreground.js";
 import type { SessionIdentity } from "./identity.js";
 import type { QueryLike } from "../sdk/types.js";
 import type { TranscriptHolds } from "./rollback.js";
+import { StepTimes } from "./step-times.js";
 import { causeOfOrigin } from "./vendor-spend.js";
 
 const LOGGER = bindLog("shim.engine.turn", { component: "shim-engine-turn", operation: "shim.engine.turn" });
@@ -139,6 +141,15 @@ export interface BashWatch {
   /** End it: the store holds no row of its run, and none is coming. */
   endOwedNothing(): void;
 }
+
+/**
+ * The steps of one StartTurn, in the order they run, timed on its record: the
+ * wait behind the shim's own turn, the look for a recorded prompt, the prompt's
+ * row (its page included when one call answered both), the page read on its
+ * own, and the prompt handed to the vendor. A join writes no row, and hands its
+ * prompt over before its page is read.
+ */
+type StartTimes = StepTimes<"waited" | "lookup" | "write" | "page" | "submit">;
 
 /** What the turn verbs need from the session that owns them. */
 export interface SessionContext {
@@ -409,9 +420,10 @@ export function promptEntry(
  * break a wedge, so it must not become the wedge.
  *
  * MEASURED: the window between `StartTurn` reaching the engine and the turn
- * being open is two store round trips (the durable prompt row and the opening
- * page) plus the vendor submit, observed at 17ms end to end in the e2e sandbox
- * under a full `-parallel 8` run. 1s is ~60x that.
+ * being open is the store's write of the prompt row, the opening page (nearly
+ * always answered with that write) and the vendor submit, observed at 17ms end
+ * to end in the e2e sandbox under a full `-parallel 8` run, when the page still
+ * cost a round trip of its own. 1s is ~60x that.
  */
 const KILL_AWAITS_START_BUDGET_MS = 1_000;
 
@@ -448,6 +460,20 @@ export interface StartedTurn {
   readonly origin: conversationv1.PromptOrigin;
 }
 
+/**
+ * The page of a start whose opening page came to nothing, for the reason ERR:
+ * the empty one. It fails no start, whose prompt is already durable, and it
+ * says "nothing to paint from here".
+ */
+function unreadOpeningPage(agent: conversationv1.AgentId, err: unknown): conversationv1.HistoryPage {
+  const detail = err instanceof Error ? err.message : String(err);
+  LOGGER.debug(
+    { agent_id: agent.value, cause: detail },
+    "the opening page could not be read; answering an empty page rather than failing a turn that is running",
+  );
+  return emptyOpeningPage();
+}
+
 /** The turn verbs, over one session. */
 export class TurnEngine {
   constructor(private readonly session: SessionContext) {}
@@ -462,7 +488,7 @@ export class TurnEngine {
    * A TURN WHOSE START IS IN FLIGHT IS NOT "NO TURN OPEN", and answering that
    * it is cost a whole restart. `startTurn` makes the prompt row durable and
    * reads the opening page BEFORE it calls `setOpenTurn`, so for the duration
-   * of those two store round trips the session reports no open turn. Measured
+   * of that store work the session reports no open turn. Measured
    * in the e2e sandbox: `StartTurn` was called at 16:50:05.203 and answered at
    * .220; the forced restart's `KillTurn` for that same turn arrived at .213,
    * was refused `no_turn_open`, and `workspace.Restart` returned that refusal
@@ -635,6 +661,7 @@ export class TurnEngine {
     signal: AbortSignal | undefined,
   ): Promise<shimv1.StartTurnResponse> {
     const requested = request.turn?.value ?? "";
+    const times: StartTimes = new StepTimes(() => this.session.nowMs());
     // FIRST, BEFORE ANY OTHER CHECK: the shim's own turn in the slot is
     // waited out, and everything below then judges the session as that turn
     // left it (a query that died under it answers `query_dead`, exactly as it
@@ -655,6 +682,7 @@ export class TurnEngine {
         `the caller abandoned turn ${requested} before the session was free to take it; nothing was delivered`,
       );
     }
+    times.ended("waited");
     const identity = this.session.identity();
     if (identity === undefined) {
       return startTurnRefused({ kind: "noSession" }, "no session has been started on this shim");
@@ -667,6 +695,7 @@ export class TurnEngine {
     // took was answered above (repeatedStart), so a recorded prompt here was
     // delivered by an earlier process, and its turn already ran.
     const recorded = this.session.promptRecorded(requested);
+    times.ended("lookup");
     if (recorded.kind === "unreadable") {
       return startTurnRefused(
         { kind: "vendorRefused" },
@@ -689,7 +718,7 @@ export class TurnEngine {
     }
     const open = this.session.openTurn();
     if (open !== undefined && request.joinRunningTurn && !open.keepalive) {
-      return this.joinRunningTurn(request, identity.agentId, open);
+      return this.joinRunningTurn(request, identity.agentId, open, times);
     }
     if (open !== undefined) {
       LOGGER.debug(
@@ -730,9 +759,14 @@ export class TurnEngine {
     }
     const prompt = buildPrompt(turn, identity.agentId, said, request.origin);
     const promptRow = promptEntry(prompt, identity.agentId, false);
+    const opening = openingOf(request.opening);
+    let paged: PageWithWrite = { kind: "ask_again" };
     // R15: the prompt row is DURABLE before anything the turn does is written.
+    // ONE CALL TO THE STORE answers the opening page with it, unless the page
+    // is the empty one the store is never asked for (openingPage).
     try {
-      await this.session.persistence.writeDurable([promptRow]);
+      if (opening.case === "tailOnly") await this.session.persistence.writeDurable([promptRow]);
+      else paged = await this.session.persistence.writeDurableThenRead([promptRow], identity.agentId, opening);
     } catch (err) {
       if (!(err instanceof PersistenceError)) throw err;
       // A STORE OUTAGE IS NOT A REFUSED TURN. The daemon asked for work the
@@ -757,6 +791,7 @@ export class TurnEngine {
         );
       }
     }
+    times.ended("write");
     // ONE CALL SUBMITS AND PAINTS — and the page is read BEFORE the prompt is
     // delivered, not after. R15 (RULED) says a fresh session's opening page
     // holds EXACTLY the prompt row, and the prompt row is already durable here,
@@ -767,7 +802,13 @@ export class TurnEngine {
     // millisecond slower painted one. A consumer's first paint still carries
     // the turn it just opened, and everything the turn goes on to produce
     // reaches it on its own WatchAgent.
-    const page = await this.openingPage(identity.agentId, openingOf(request.opening));
+    const page =
+      paged.kind === "page"
+        ? paged.page
+        : paged.kind === "refused"
+          ? unreadOpeningPage(identity.agentId, paged.error)
+          : await this.openingPage(identity.agentId, opening);
+    times.ended("page");
     // THE SLOT IS JUDGED AGAIN AFTER THE AWAITS. The vendor can start a turn of
     // its own while this start writes its prompt row and reads its page, and
     // the shim adopts that turn into the slot (engine/session.ts). Opening this
@@ -813,9 +854,10 @@ export class TurnEngine {
       LOGGER.error({ turn_id: turn.value, cause: detail }, "the vendor refused the prompt");
       return startTurnRefused({ kind: "vendorRefused" }, detail);
     }
+    times.ended("submit");
     this.rememberStarted(turn.value, request.origin);
     LOGGER.info(
-      { turn_id: turn.value, origin: request.origin, page_entries: page.entries.length },
+      { turn_id: turn.value, origin: request.origin, opening: opening.case, page_entries: page.entries.length, ...times.fields() },
       "opened a turn, delivered its prompt, and painted the opening page",
     );
     return startTurnAccepted(prompt, page);
@@ -837,6 +879,7 @@ export class TurnEngine {
     request: shimv1.StartTurnRequest,
     agentId: conversationv1.AgentId,
     running: OpenTurn,
+    times: StartTimes,
   ): Promise<shimv1.StartTurnResponse> {
     if (this.session.query() === undefined) {
       return startTurnRefused({ kind: "queryDead" }, "the vendor query is dead; nothing can accept a prompt");
@@ -887,10 +930,13 @@ export class TurnEngine {
       );
       return startTurnRefused({ kind: "vendorRefused" }, detail);
     }
+    times.ended("submit");
     this.rememberStarted(turn.value, request.origin);
-    const page = await this.openingPage(agentId, openingOf(request.opening));
+    const opening = openingOf(request.opening);
+    const page = await this.openingPage(agentId, opening);
+    times.ended("page");
     LOGGER.info(
-      { turn_id: turn.value, running_turn: running.id.value, origin: request.origin },
+      { turn_id: turn.value, running_turn: running.id.value, origin: request.origin, opening: opening.case, ...times.fields() },
       "sent a prompt to join the running turn after its current tool call; nothing was interrupted",
     );
     return startTurnAccepted(prompt, page);
@@ -1020,23 +1066,23 @@ export class TurnEngine {
    * A store that cannot be read does NOT fail the call: the prompt is already
    * durable and already delivered, so a failure would tell the daemon a turn did
    * not start that is running. The empty page says "nothing to paint from here".
+   *
+   * A TAIL-ONLY PAGE IS NEVER ASKED FOR. The store's answer to one is always
+   * the empty page at the floor (store.v1 `tail_only`), whatever the book
+   * holds, so the read could only cost the turn a round trip.
    */
   private async openingPage(
     agent: conversationv1.AgentId,
     opening: AgentOpening,
   ): Promise<conversationv1.HistoryPage> {
+    if (opening.case === "tailOnly") return emptyOpeningPage();
     try {
       // READ, NOT WATCH: the one-shot verb, so the store mints no watch token
       // for a tail this call never stands. There is no session to close, which
       // is the point — an abandoned token is one the store can never reclaim.
       return await this.session.persistence.readFirstPage(agent, opening);
     } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      LOGGER.debug(
-        { agent_id: agent.value, cause: detail },
-        "the opening page could not be read; answering an empty page rather than failing a turn that is running",
-      );
-      return emptyOpeningPage();
+      return unreadOpeningPage(agent, err);
     }
   }
 

@@ -79,6 +79,10 @@ interface Harness {
   keepaliveEnd: Promise<void> | undefined;
   /** What `SessionContext.keepaliveYieldBudgetMs` answers. */
   yieldBudgetMs: number;
+  /** What `SessionContext.nowMs()` answers. */
+  clockMs: number;
+  /** The context the engine runs on, for a case that replaces one of its members. */
+  context: { -readonly [K in keyof SessionContext]: SessionContext[K] };
   /**
    * Every reading session the engine registered with the session, in order.
    *
@@ -151,6 +155,8 @@ async function harness(persistence: RecordingPersistence = new RecordingPersiste
     queryDead: false,
     keepaliveEnd: undefined,
     yieldBudgetMs: 60_000,
+    clockMs: 1,
+    context: undefined as unknown as Harness["context"],
     watchers: [] as AgentPageSession[],
     watchersEnded: 0,
     bashWatches: [],
@@ -169,7 +175,7 @@ async function harness(persistence: RecordingPersistence = new RecordingPersiste
     live,
     identity: () => state.identity,
     query: () => (state.queryDead ? undefined : query),
-    nowMs: () => 1,
+    nowMs: () => state.clockMs,
     openTurn: () => state.open,
     adoptedTurn: () => state.adopted,
     shimTurnEnded: () =>
@@ -220,7 +226,7 @@ async function harness(persistence: RecordingPersistence = new RecordingPersiste
       state.stopsIssued.push({ turn: turn.id.value, released: state.open !== turn && state.adopted !== turn });
     },
   };
-  return Object.assign(state, { turns: new TurnEngine(context) });
+  return Object.assign(state, { context, turns: new TurnEngine(context) });
 }
 
 function startTurn(
@@ -3207,30 +3213,74 @@ describe("the opening page StartTurn paints", () => {
     ]);
   });
 
-  it("is read AFTER the prompt is durable, so the first paint holds the new turn", async () => {
+  /** A StartTurn asking for the entries after the pointer p-3. */
+  const catchingUp = (): shimv1.StartTurnRequest => {
+    const request = startTurn();
+    request.opening = { case: "knownThrough", value: create(conversationv1.HistoryPointerSchema, { value: "p-3" }) };
+    return request;
+  };
+
+  it("comes with the prompt's durable row, costing no read of its own", async () => {
+    // The store answers it once the row is durable, so the first paint holds
+    // the very turn the caller just opened.
     const h = await harness();
 
     await h.turns.startTurn(startTurn());
 
-    // The durable prompt row lands before the page is opened; a page read first
-    // would paint a feed missing the very turn the caller just opened.
     expect(h.persistence.durable).toHaveLength(1);
-    expect(h.persistence.closedPages).toBe(1);
+    expect(h.persistence.openingsWithWrites).toHaveLength(1);
+    expect([h.persistence.firstPageReads, h.persistence.pagesOpened]).toEqual([0, 0]);
   });
 
-  it("opens no page session at all: StartTurn paints once and never tails", async () => {
+  it("is read on its own, never opened as a session, when no page came with the row", async () => {
     // The opening page goes through the ONE-SHOT verb, so the store mints no
     // watch token for it. A reading session opened here and closed again would
     // leave the store holding a token nothing will ever spend, because
     // OpenAgentSession is unary and its service has no close.
     const h = await harness();
+    h.persistence.pageWithWrites = { kind: "ask_again" };
 
-    await h.turns.startTurn(startTurn());
+    const response = await h.turns.startTurn(catchingUp());
 
+    expect((response.result.value as shimv1.StartTurnSuccess).page).toBe(h.persistence.page);
     expect([h.persistence.firstPageReads, h.persistence.pagesOpened]).toEqual([1, 0]);
+    expect(h.persistence.openings).toEqual([catchingUp().opening]);
   });
 
-  it("reads the opening page as a repaint when the request states no opening", async () => {
+  it.each([
+    { name: "the store's final refusal", error: new PersistenceError("stale_pointer", "the mark names no position") },
+    { name: "an answer that is no page", error: new TypeError("a defect in the answer") },
+  ])("is the empty page, never asked for again, and the turn runs, on $name", async ({ error }) => {
+    // Arrange.
+    const h = await harness();
+    h.persistence.page = pageWithHead("prompt-1");
+    h.persistence.pageWithWrites = { kind: "refused", error };
+    const before = logSinkMark();
+
+    // Act.
+    const response = await h.turns.startTurn(catchingUp());
+
+    // Assert.
+    const page = (response.result.value as shimv1.StartTurnSuccess).page;
+    expect([page?.heads.length, page?.boundary.case, h.persistence.firstPageReads, h.submitted.length]).toEqual([0, "floor", 0, 1]);
+    expect(logRecordsSince(before).find((record) => record.message.startsWith("the opening page could not be read"))?.context).toMatchObject({
+      cause: error.message,
+    });
+  });
+
+  it("is read on its own when the row could not be acked", async () => {
+    // Arrange.
+    const h = await harness();
+    h.persistence.writeDurableRejects = new PersistenceError("store_unavailable", "the store is down");
+
+    // Act.
+    await h.turns.startTurn(catchingUp());
+
+    // Assert.
+    expect([h.persistence.firstPageReads, h.persistence.openingsWithWrites.length]).toEqual([1, 0]);
+  });
+
+  it("is asked for as a repaint when the request states no opening", async () => {
     // Arrange.
     const h = await harness();
 
@@ -3238,34 +3288,34 @@ describe("the opening page StartTurn paints", () => {
     await h.turns.startTurn(startTurn());
 
     // Assert.
-    expect(h.persistence.openings).toEqual([{ case: "repaint" }]);
+    expect(h.persistence.openingsWithWrites).toEqual([{ case: "repaint" }]);
   });
 
-  it("relays a tail_only opening to the record plane", async () => {
+  it("is asked for with the caller's own mark on a known_through opening", async () => {
     // Arrange.
     const h = await harness();
+
+    // Act.
+    await h.turns.startTurn(catchingUp());
+
+    // Assert.
+    expect(h.persistence.openingsWithWrites).toEqual([catchingUp().opening]);
+  });
+
+  it("is the empty page at the floor on a tail_only opening, and the store is never asked", async () => {
+    // Arrange: a book with an entry in it.
+    const h = await harness();
+    h.persistence.page = pageWithHead("prompt-1");
     const request = startTurn();
     request.opening = { case: "tailOnly", value: create(shimv1.StartTurnTailOnlySchema, {}) };
 
     // Act.
-    await h.turns.startTurn(request);
+    const response = await h.turns.startTurn(request);
 
     // Assert.
-    expect(h.persistence.openings).toEqual([{ case: "tailOnly" }]);
-  });
-
-  it("relays a known_through opening with the caller's mark", async () => {
-    // Arrange.
-    const h = await harness();
-    const mark = create(conversationv1.HistoryPointerSchema, { value: "p-3" });
-    const request = startTurn();
-    request.opening = { case: "knownThrough", value: mark };
-
-    // Act.
-    await h.turns.startTurn(request);
-
-    // Assert.
-    expect(h.persistence.openings).toEqual([{ case: "knownThrough", value: mark }]);
+    const page = (response.result.value as shimv1.StartTurnSuccess).page;
+    expect([page?.entries.length, page?.heads.length, page?.boundary.case]).toEqual([0, 0, "floor"]);
+    expect([h.persistence.durable.length, h.persistence.openings.length, h.persistence.openingsWithWrites.length]).toEqual([1, 0, 0]);
   });
 
   it("answers an EMPTY page with a floor when the store cannot be read, never a failure", async () => {
@@ -3290,6 +3340,145 @@ describe("the opening page StartTurn paints", () => {
 
     const success = response.result.value as shimv1.StartTurnSuccess;
     expect(success.page).toBeDefined();
+  });
+});
+
+describe("the record of a start", () => {
+  /** The first record since BEFORE whose message is MESSAGE, its context. */
+  const contextOf = (before: number, message: string): Record<string, unknown> | undefined =>
+    logRecordsSince(before).find((record) => record.message === message)?.context;
+
+  it("says how long each step of an opened turn took", async () => {
+    // Arrange: a clock each step moves by a figure of its own.
+    const h = await harness();
+    const end = openKeepalive(h);
+    const lookUp = h.context.promptRecorded;
+    h.context.promptRecorded = (turnId) => {
+      h.clockMs += 20;
+      return lookUp(turnId);
+    };
+    h.persistence.writeDurable = () => {
+      h.clockMs += 300;
+      return Promise.resolve();
+    };
+    h.persistence.pageWithWrites = { kind: "ask_again" };
+    h.persistence.readFirstPage = () => {
+      h.clockMs += 4_000;
+      return Promise.resolve(h.persistence.page);
+    };
+    h.context.submit = () => {
+      h.clockMs += 50_000;
+      return Promise.resolve();
+    };
+    const before = logSinkMark();
+
+    // Act.
+    const starting = h.turns.startTurn(startTurn());
+    h.clockMs += 1;
+    end();
+    await starting;
+
+    // Assert.
+    expect(contextOf(before, "opened a turn, delivered its prompt, and painted the opening page")).toMatchObject({
+      turn_id: TURN.value,
+      opening: "repaint",
+      took_ms: 54_321,
+      waited_ms: 1,
+      lookup_ms: 20,
+      write_ms: 300,
+      page_ms: 4_000,
+      submit_ms: 50_000,
+    });
+  });
+
+  it("counts the page in the write's time when one call answered both", async () => {
+    // Arrange.
+    const h = await harness();
+    h.persistence.writeDurable = () => {
+      h.clockMs += 300;
+      return Promise.resolve();
+    };
+    const before = logSinkMark();
+
+    // Act.
+    await h.turns.startTurn(startTurn());
+
+    // Assert.
+    expect(contextOf(before, "opened a turn, delivered its prompt, and painted the opening page")).toMatchObject({
+      took_ms: 300,
+      write_ms: 300,
+      page_ms: 0,
+    });
+  });
+
+  it("says how long each step of a join took", async () => {
+    // Arrange.
+    const h = await harness();
+    openDaemonTurn(h);
+    h.context.promptRecorded = () => {
+      h.clockMs += 20;
+      return { kind: "absent" };
+    };
+    h.context.joinRunningTurn = () => {
+      h.clockMs += 300;
+      return Promise.resolve();
+    };
+    h.persistence.readFirstPage = () => {
+      h.clockMs += 4_000;
+      return Promise.resolve(h.persistence.page);
+    };
+    const before = logSinkMark();
+
+    // Act.
+    await h.turns.startTurn(joinTurn());
+
+    // Assert.
+    expect(
+      contextOf(before, "sent a prompt to join the running turn after its current tool call; nothing was interrupted"),
+    ).toMatchObject({ turn_id: OTHER_TURN.value, opening: "repaint", took_ms: 4_320, waited_ms: 0, lookup_ms: 20, submit_ms: 300, page_ms: 4_000 });
+  });
+});
+
+describe("the page a join and a repeat answer", () => {
+  it.each([
+    { name: "a join", arrange: (h: Harness) => void openDaemonTurn(h), request: joinTurn },
+    {
+      name: "a repeated start",
+      arrange: async (h: Harness) => {
+        await h.turns.startTurn(startTurn());
+        h.persistence.openingsWithWrites.length = 0;
+      },
+      request: () => startTurn(),
+    },
+  ])("is the empty page on a tail_only opening of $name, and the store is never asked", async ({ arrange, request }) => {
+    // Arrange.
+    const h = await harness();
+    await arrange(h);
+    h.persistence.page = pageWithHead("prompt-1");
+    const asked = request();
+    asked.opening = { case: "tailOnly", value: create(shimv1.StartTurnTailOnlySchema, {}) };
+
+    // Act.
+    const response = await h.turns.startTurn(asked);
+
+    // Assert.
+    const page = (response.result.value as shimv1.StartTurnSuccess).page;
+    expect([page?.entries.length, page?.boundary.case, h.persistence.firstPageReads]).toEqual([0, "floor", 0]);
+  });
+
+  it("is read on its own for a join that knows its mark", async () => {
+    // Arrange.
+    const h = await harness();
+    openDaemonTurn(h);
+    const request = joinTurn();
+    const mark = create(conversationv1.HistoryPointerSchema, { value: "p-3" });
+    request.opening = { case: "knownThrough", value: mark };
+
+    // Act.
+    await h.turns.startTurn(request);
+
+    // Assert.
+    expect(h.persistence.openings).toEqual([{ case: "knownThrough", value: mark }]);
   });
 });
 

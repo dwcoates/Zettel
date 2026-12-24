@@ -898,6 +898,30 @@ describe("WatchAgent", () => {
     expect(response.result.value.page?.entries).toEqual([]);
   });
 
+  test("StartTurn with known_through paints its own prompt out of the call that wrote it", async () => {
+    // The store answers the page with the durable write, so the start costs no
+    // read of its own, and the page still holds the turn it opened.
+    const { shim } = await canonicalSession();
+    const t1 = uniqueTurn();
+    const t2 = uniqueTurn();
+    endsTurn(shim, t1, t2);
+    const watch = openStream((options) => shim.clients.h1.watchAgent(watchAgentRequest(), options));
+    await watch.next();
+    await shim.clients.h1.startTurn(startTurnRequest({ turn: t1, text: "!md" }));
+    const mark = (await untilTerminal(watch)).at?.value ?? "";
+    watch.close();
+    const mine = since(shim);
+
+    const response = await shim.clients.h1.startTurn(
+      startTurnRequest({ turn: t2, text: "!md", knownThrough: pointer(mark) }),
+    );
+
+    if (response.result.case !== "success") throw new Error("StartTurn refused");
+    const page = response.result.value.page;
+    expect(page?.entries.map((entry) => entryPrompt(entry)?.id?.value).filter((id) => id !== undefined)).toEqual([t2]);
+    expect(mine.reads().filter((read) => read.rpc === "OpenAgentSession")).toEqual([]);
+  });
+
   test("a reattach with known_through misses nothing and doubles nothing", async () => {
     // The daemon restart case: the connection dies mid-turn and the replacement
     // reattaches with its own mark.
