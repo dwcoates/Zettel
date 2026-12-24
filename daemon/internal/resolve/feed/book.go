@@ -416,7 +416,7 @@ func (r *resolver) load(ctx context.Context, plan loadPlan) (loaded, error) {
 	if agent == nil {
 		agent = r.mainAgentID(ws)
 	}
-	r.replayPage(ws, agent, page, l)
+	r.replayPage(ws, agent, page, l, false)
 
 	r.lockTimed(phase(plan.phases, lockWaitOf))
 	defer r.mu.Unlock()

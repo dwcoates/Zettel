@@ -68,6 +68,16 @@ func TestAReopenStatesThePointerAndTheMarkTogether(t *testing.T) {
 			wantPointer: "ptr-1", wantMark: "mark-2",
 		},
 		{
+			name:        "the mark of a write whose entry is withheld",
+			frames:      []*shimv1.WatchAgentResponse{marked(entry("ptr-1"), "mark-1"), marked(caughtUpFrame(), "mark-2")},
+			wantPointer: "ptr-1", wantMark: "mark-2",
+		},
+		{
+			name:        "not the mark of a frame this daemon does not know",
+			frames:      []*shimv1.WatchAgentResponse{marked(entry("ptr-1"), "mark-1"), marked(&shimv1.WatchAgentResponse{}, "mark-2")},
+			wantPointer: "ptr-1", wantMark: "mark-1",
+		},
+		{
 			name:        "a shim older than marks: the pointer alone, recorded",
 			frames:      []*shimv1.WatchAgentResponse{pageFrame(), entry("ptr-1")},
 			wantPointer: "ptr-1", wantRecord: true,
@@ -91,6 +101,55 @@ func TestAReopenStatesThePointerAndTheMarkTogether(t *testing.T) {
 			}
 			if got := h.hasRecord("info", "daemon.sessionwatcher.reopened_without_mark"); got != tt.wantRecord {
 				t.Fatalf("recorded as opened without a mark = %v, want %v", got, tt.wantRecord)
+			}
+		})
+	}
+}
+
+// caughtUpFrame is the frame of a write whose entry the shim withholds.
+func caughtUpFrame() *shimv1.WatchAgentResponse {
+	return &shimv1.WatchAgentResponse{Frame: &shimv1.WatchAgentResponse_CaughtUp{CaughtUp: &shimv1.WatchAgentCaughtUp{}}}
+}
+
+// TestACaughtUpFrameTellsNoView covers the frame that carries a mark and nothing
+// else: every view is told nothing, and it is no unknown frame.
+func TestACaughtUpFrameTellsNoView(t *testing.T) {
+	// Arrange.
+	h := restatedHarness(t, "turn-1")
+
+	// Act.
+	got := h.route(h.main, marked(caughtUpFrame(), "mark-1"))
+
+	// Assert.
+	assertNames(t, got, nil)
+	if h.hasRecord("warn", "daemon.sessionwatcher.agent_frame_unrouted") {
+		t.Fatal("the frame was recorded as one the watcher does not know")
+	}
+}
+
+// TestPlaceAfterOrdersPlacesAsTheConversationDoes covers the one comparison a
+// restated cut is judged by.
+func TestPlaceAfterOrdersPlacesAsTheConversationDoes(t *testing.T) {
+	at := func(ms int64, ordinal uint32) *conversationv1.ConversationPlace {
+		return &conversationv1.ConversationPlace{AtMs: ms, Ordinal: ordinal}
+	}
+	tests := []struct {
+		name string
+		a, b *conversationv1.ConversationPlace
+		want bool
+	}{
+		{name: "a later instant", a: at(2, 0), b: at(1, 9), want: true},
+		{name: "an earlier instant", a: at(1, 9), b: at(2, 0)},
+		{name: "a later ordinal of one instant", a: at(1, 2), b: at(1, 1), want: true},
+		{name: "the same place", a: at(1, 1), b: at(1, 1)},
+		{name: "a place against none", a: at(1, 1), want: true},
+		{name: "none against a place", b: at(1, 1)},
+		{name: "none against none"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := placeAfter(tt.a, tt.b); got != tt.want {
+				t.Fatalf("placeAfter(%v, %v) = %v, want %v", tt.a, tt.b, got, tt.want)
 			}
 		})
 	}

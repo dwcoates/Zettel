@@ -17,14 +17,17 @@ import (
 //
 //   - It is DRAWN, whatever it is: that is what the frame is for.
 //   - It MOVES NO POINTER: it names an older entry than the watch's newest.
-//   - A TERMINAL or a CUT goes through the page's own rules, so it ends only
-//     the turn it names and never a later one.
+//   - A TERMINAL goes through the page's own rules, so it ends only the turn it
+//     names and never a later one.
+//   - A CUT is an edge only when it sits later than all the watch had been
+//     brought to (routeRestatedCutLocked).
 //   - A PROMPT opens no turn, adopted or not. It still ends a joining turn it
 //     says was folded: that is one named turn's end, which nothing states again.
 //   - A UNIT OF WORK reaches the views that draw what the turn is DOING only
 //     while the turn its entry names is open. A unit of a turn that is over
 //     would draw that turn's work under the next one, or under none. Detached
-//     work is addressed by its handle, so it is settled whatever its turn.
+//     work is addressed by its handle, so it is settled whatever its turn. Even
+//     then it answers no standing retry, which it may be older than.
 //   - An ask reaches the views that wait on it only once SETTLED. One still
 //     open is the session's to state (SessionStarted's open asks), and
 //     announcing it here would notify the user of it a second time.
@@ -40,7 +43,7 @@ func (w *watcher) routeRestatedLocked(a *agentWatch, at *conversationv1.HistoryE
 	})
 	switch {
 	case entry.GetUserPrompt() != nil:
-		w.routeRestatedPromptLocked(a, entry.GetUserPrompt(), PlaceOf(at))
+		w.routeRestatedPromptLocked(a, entry.GetUserPrompt(), at)
 	case entry.GetPeerMessage() != nil:
 		w.routePeerMessageLocked(a, entry.GetPeerMessage(), at.GetTurn(), PlaceOf(at))
 	case entry.GetAgentFrame() != nil:
@@ -54,7 +57,7 @@ func (w *watcher) routeRestatedLocked(a *agentWatch, at *conversationv1.HistoryE
 
 // routeRestatedPromptLocked draws a restated prompt. It is recorded as a turn
 // this watcher knows, as a page's prompts are (knowPagePromptsLocked).
-func (w *watcher) routeRestatedPromptLocked(a *agentWatch, prompt *conversationv1.AgentPrompt, place *conversationv1.ConversationPlace) {
+func (w *watcher) routeRestatedPromptLocked(a *agentWatch, prompt *conversationv1.AgentPrompt, at *conversationv1.HistoryEntryAt) {
 	if a.id == nil {
 		w.adoptMainAgentLocked(prompt.GetAgent(), "restated_prompt")
 		w.releaseHeldTerminalLocked()
@@ -65,7 +68,7 @@ func (w *watcher) routeRestatedPromptLocked(a *agentWatch, prompt *conversationv
 	if turn := prompt.GetId().GetValue(); turn != "" {
 		w.knownTurns[ids.TurnID(turn)] = struct{}{}
 	}
-	w.sinks.Feed.OnPrompt(w.ws, prompt.GetAgent(), prompt, place)
+	w.sinks.Feed.OnEntryRestated(w.ws, prompt.GetAgent(), at)
 }
 
 // routeRestatedFrameLocked routes a restated agent frame by its arm.
@@ -83,12 +86,8 @@ func (w *watcher) routeRestatedFrameLocked(a *agentWatch, frame *conversationv1.
 		return
 	}
 
-	// THE FEED DRAWS IT AS A PAGE OF ONE ENTRY, which is what it is: a page's
-	// terminal, cut or mid-turn failure is drawn where it stands and is never
-	// taken for one happening now.
-	page := &conversationv1.HistoryPage{Entries: []*conversationv1.HistoryEntryAt{at}}
-	w.sinks.Feed.OnHistoryPage(w.ws, agent, page)
-	w.watchSpawnedSubagentsOnPageLocked(page)
+	w.sinks.Feed.OnEntryRestated(w.ws, agent, at)
+	w.watchSpawnedSubagentsOnPageLocked(&conversationv1.HistoryPage{Entries: []*conversationv1.HistoryEntryAt{at}})
 
 	switch {
 	case isTerminalFrame(frame):
@@ -100,26 +99,29 @@ func (w *watcher) routeRestatedFrameLocked(a *agentWatch, frame *conversationv1.
 	}
 }
 
-// routeRestatedCutLocked judges a restated cut by the page's rule: one the
-// views never took is an edge they missed, and one they took is a replay.
+// routeRestatedCutLocked judges a restated cut by where it sits in the
+// conversation.
 //
-// ONLY A WATCHER THAT WAS SERVED THE WHOLE CONVERSATION SO FAR CAN TELL THEM
-// APART. One that resumed from another watcher's pointer does not know which
-// cuts that watcher was served, so a cut it has not seen may be an old one that
-// was re-written, and routed as an edge it would end a compaction running now
-// and drop the summary the workspace has since set. There, only the identity
-// the cut may be first to state goes on (FooterSink.OnContextCutRestated).
+//   - LATER THAN EVERYTHING HELD WHEN THE WATCH OPENED, it was made while no
+//     watch stood and the opening page stopped short of it: an edge the views
+//     missed, routed as a page's cut is.
+//   - AT OR BEFORE IT, OR WITH NOTHING TO COMPARE, it is an old cut re-written.
+//     Whoever drew it then (a watcher before this one, or a reader's page load,
+//     which routes no cut) left this watcher no record of it, so not having seen
+//     it proves nothing. Routed as an edge it would end a compaction running now
+//     and drop the summary the workspace has since set. Only the identity the
+//     cut may be first to state goes on (FooterSink.OnContextCutRestated).
 func (w *watcher) routeRestatedCutLocked(a *agentWatch, frame *conversationv1.AgentFrame, at *conversationv1.HistoryEntryAt) {
-	_, inherited := w.inherited[watchKey(a.id)]
-	if !inherited {
+	if a.heldPlace != nil && placeAfter(PlaceOf(at), a.heldPlace) {
 		w.routePageCutLocked(a, frame, at.GetAt(), PlaceOf(at), pageWatchOpened)
 		return
 	}
 	if w.closingReplayedLocked(a, frame, at.GetAt()) {
 		return
 	}
-	w.log.Info("daemon.sessionwatcher.context_cut_restated", "a cut changed while no watch stood, on a watch that resumed from an earlier watcher's; it is drawn, and ends nothing the views are drawing now", dlog.Context{
+	w.log.Info("daemon.sessionwatcher.context_cut_restated", "a cut no later than what the watch already held changed while no watch stood; it is drawn, and ends nothing the views are drawing now", dlog.Context{
 		"agent_id": frame.GetAgentId().GetValue(), "pointer": at.GetAt().GetValue(),
+		"at_ms": PlaceOf(at).GetAtMs(), "held_at_ms": a.heldPlace.GetAtMs(),
 	})
 	w.sinks.Footer.OnContextCutRestated(w.ws, frame.GetUpdate().GetContextCut())
 }
@@ -130,7 +132,11 @@ func (w *watcher) routeRestatedActivityLocked(agent *conversationv1.AgentId, act
 	w.recordActivityLocked(act)
 	turn := ids.TurnID(at.GetTurn().GetValue())
 	if turn != "" && w.turnOpenLocked(turn) {
-		w.activityToViewsLocked(agent, act)
+		// TOLD APART FROM A LIVE ONE: the unit may be older than a call being
+		// retried, so it is no answer to a standing retry.
+		w.sinks.Footer.OnActivityRestated(w.ws, agent, act)
+		w.mu.later(func() { w.sinks.Sidebar.OnActivityRestated(w.ws, agent, act) })
+		w.mu.later(func() { w.sinks.Topbar.OnActivity(w.ws, agent, act) })
 	}
 	w.reapEndedMonitorLocked(act)
 	w.routeDetachedSubagentLocked(agent, act)

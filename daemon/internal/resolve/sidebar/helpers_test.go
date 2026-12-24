@@ -240,6 +240,12 @@ func (f *fanned) OnActivity(ws ids.WorkspaceID, agent *conversationv1.AgentId, a
 	f.Resolver.OnActivity(ws, agent, act)
 }
 
+func (f *fanned) OnActivityRestated(ws ids.WorkspaceID, agent *conversationv1.AgentId, act *conversationv1.AgentActivity) {
+	f.bindFooter(ws)
+	f.footer.OnActivityRestated(ws, agent, act)
+	f.Resolver.OnActivityRestated(ws, agent, act)
+}
+
 func (f *fanned) OnDetachedWork(ws ids.WorkspaceID, agent *conversationv1.AgentId, work *conversationv1.AgentDetachedWork) {
 	f.bindFooter(ws)
 	f.footer.OnDetachedWork(ws, agent, work)

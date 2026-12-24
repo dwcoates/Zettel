@@ -55,6 +55,8 @@ type event struct {
 	boundary string
 	// page is the page the feed was handed.
 	page *conversationv1.HistoryPage
+	// entry is the restated entry the feed was handed.
+	entry *conversationv1.HistoryEntryAt
 	// place is the conversation place an entry-driven feed call carried.
 	place *conversationv1.ConversationPlace
 	// adopted is the adopted turn the lifecycle sink was handed whole.
@@ -308,6 +310,10 @@ func (s *feedSink) OnSessionUpdate(_ ids.WorkspaceID, update *conversationv1.Ses
 	s.rec.emit(event{sink: "feed", method: "OnSessionUpdate", detail: sessionArm(update)})
 }
 
+func (s *feedSink) OnEntryRestated(_ ids.WorkspaceID, agent *conversationv1.AgentId, at *conversationv1.HistoryEntryAt) {
+	s.rec.emit(event{sink: "feed", method: "OnEntryRestated", agent: agent.GetValue(), entry: at, place: PlaceOf(at)})
+}
+
 func (s *feedSink) OnHistoryPage(_ ids.WorkspaceID, agent *conversationv1.AgentId, page *conversationv1.HistoryPage) {
 	boundary := ""
 	switch page.GetBoundary().(type) {
@@ -370,6 +376,10 @@ func (s *footerSink) OnPermission(_ ids.WorkspaceID, agent *conversationv1.Agent
 
 func (s *footerSink) OnContextCut(_ ids.WorkspaceID, agent *conversationv1.AgentId, _ *conversationv1.ContextCut) {
 	s.rec.emit(event{sink: "footer", method: "OnContextCut", agent: agent.GetValue()})
+}
+
+func (s *footerSink) OnActivityRestated(_ ids.WorkspaceID, agent *conversationv1.AgentId, act *conversationv1.AgentActivity) {
+	s.rec.emit(event{sink: "footer", method: "OnActivityRestated", agent: agent.GetValue(), detail: act.GetActivityId().GetValue()})
 }
 
 func (s *footerSink) OnContextCutRestated(_ ids.WorkspaceID, cut *conversationv1.ContextCut) {
@@ -483,6 +493,10 @@ func (s *sidebarSink) OnAgentTerminal(_ ids.WorkspaceID, agent *conversationv1.A
 
 func (s *sidebarSink) OnActivity(_ ids.WorkspaceID, agent *conversationv1.AgentId, act *conversationv1.AgentActivity) {
 	s.rec.emit(event{sink: "sidebar", method: "OnActivity", agent: agent.GetValue(), detail: act.GetActivityId().GetValue()})
+}
+
+func (s *sidebarSink) OnActivityRestated(_ ids.WorkspaceID, agent *conversationv1.AgentId, act *conversationv1.AgentActivity) {
+	s.rec.emit(event{sink: "sidebar", method: "OnActivityRestated", agent: agent.GetValue(), detail: act.GetActivityId().GetValue()})
 }
 
 func (s *sidebarSink) OnDetachedWork(_ ids.WorkspaceID, agent *conversationv1.AgentId, work *conversationv1.AgentDetachedWork) {

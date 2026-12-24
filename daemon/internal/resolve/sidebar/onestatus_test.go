@@ -304,6 +304,13 @@ var turnCases = []turnCase{
 		s.footer.OnActivity(theWS, agent("main"), act)
 		s.roster.OnActivity(theWS, agent("main"), act)
 	}},
+	{name: "an earlier answer restated under the retry", apply: func(s *surfaces) {
+		s.startTurn()
+		s.apiError()
+		act := &conversationv1.AgentActivity{Item: &conversationv1.AgentActivity_Response{Response: &conversationv1.AgentResponse{}}}
+		s.footer.OnActivityRestated(theWS, agent("main"), act)
+		s.roster.OnActivityRestated(theWS, agent("main"), act)
+	}},
 	{name: "a prompt sent during the retry opening its own turn", apply: func(s *surfaces) {
 		s.startTurn()
 		s.apiError()

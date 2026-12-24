@@ -25,6 +25,8 @@ func (nopFooter) OnTurnRunningAtAttach(ids.WorkspaceID, ids.TurnID, *time.Time, 
 func (nop) OnTurnOpened(ids.WorkspaceID, ids.TurnID)                                           {}
 func (nop) OnMainAgent(ids.WorkspaceID, *conversationv1.AgentId)                               {}
 func (nop) OnActivity(ids.WorkspaceID, *conversationv1.AgentId, *conversationv1.AgentActivity) {}
+func (nop) OnActivityRestated(ids.WorkspaceID, *conversationv1.AgentId, *conversationv1.AgentActivity) {
+}
 func (nop) OnQuestion(ids.WorkspaceID, *conversationv1.AgentId, *conversationv1.AgentQuestion) {}
 func (nop) OnPermission(ids.WorkspaceID, *conversationv1.AgentId, *conversationv1.AgentPermission) {
 }

@@ -1,6 +1,7 @@
 package sessionwatcher
 
 import (
+	"slices"
 	"strconv"
 	"testing"
 
@@ -83,20 +84,15 @@ func (b *watchBook) answer(t *testing.T, req *shimv1.WatchAgentRequest) []*shimv
 }
 
 // drewSettled reports whether the feed was handed the finished form of the call
-// ACTIVITY names, live or on a page.
+// ACTIVITY names, restated or on a page.
 func drewSettled(events []event, activity string) bool {
-	for _, e := range events {
-		if e.name() != "feed.OnHistoryPage" {
-			continue
-		}
-		for _, at := range e.page.GetEntries() {
-			act := at.GetEntry().GetAgentFrame().GetUpdate().GetActivity()
-			if act.GetActivityId().GetValue() == activity && act.GetBash().GetSuccess() != nil {
-				return true
-			}
-		}
+	settled := func(at *conversationv1.HistoryEntryAt) bool {
+		act := at.GetEntry().GetAgentFrame().GetUpdate().GetActivity()
+		return act.GetActivityId().GetValue() == activity && act.GetBash().GetSuccess() != nil
 	}
-	return false
+	return slices.ContainsFunc(events, func(e event) bool {
+		return settled(e.entry) || slices.ContainsFunc(e.page.GetEntries(), settled)
+	})
 }
 
 // TestACallThatFinishedWhileTheShimWasReplacedIsDrawnFinished is the loss the
@@ -201,9 +197,14 @@ func TestARestatedCallReachesTheViewsOfItsOwnTurnAlone(t *testing.T) {
 			if !drewSettled(got, "call-1") {
 				t.Fatalf("the feed was handed %v, want the finished call", names(got))
 			}
-			for _, view := range []string{"footer.OnActivity", "sidebar.OnActivity", "topbar.OnActivity"} {
+			for _, view := range []string{"footer.OnActivityRestated", "sidebar.OnActivityRestated", "topbar.OnActivity"} {
 				if _, told := find(got, view); told != tt.wantUp {
 					t.Fatalf("%s told = %v, want %v (routed to %v)", view, told, tt.wantUp, names(got))
+				}
+			}
+			for _, live := range []string{"footer.OnActivity", "sidebar.OnActivity"} {
+				if _, told := find(got, live); told {
+					t.Fatalf("%s took it for a live one, which answers a standing retry: %v", live, names(got))
 				}
 			}
 		})
@@ -236,9 +237,8 @@ func TestARestatedTerminalEndsOnlyTheTurnItNames(t *testing.T) {
 			got := h.route(h.main, restatedFrame(at))
 
 			// Assert.
-			page, drawn := find(got, "feed.OnHistoryPage")
-			if !drawn || page.detail != "1" {
-				t.Fatalf("the feed was handed %v, want the terminal as a page of one entry", names(got))
+			if _, drawn := find(got, "feed.OnEntryRestated"); !drawn {
+				t.Fatalf("the feed was handed %v, want the terminal as a restated entry", names(got))
 			}
 			if _, live := find(got, "feed.OnAgentTerminal"); live {
 				t.Fatalf("the feed was handed the terminal as a live one: %v", names(got))
@@ -253,48 +253,106 @@ func TestARestatedTerminalEndsOnlyTheTurnItNames(t *testing.T) {
 	}
 }
 
-// TestARestatedCutEndsOnlyWhatAWatcherKnowsItMissed covers both watchers a
-// restated cut reaches. The summary dropped at a clear is the costly mistake.
-func TestARestatedCutEndsOnlyWhatAWatcherKnowsItMissed(t *testing.T) {
+// placedAt states where AT sits in its conversation.
+func placedAt(at *conversationv1.HistoryEntryAt, atMs int64, ordinal uint32) *conversationv1.HistoryEntryAt {
+	at.Place = &conversationv1.HistoryEntryAt_RecordedPlace{
+		RecordedPlace: &conversationv1.ConversationPlace{AtMs: atMs, Ordinal: ordinal},
+	}
+	return at
+}
+
+// TestARestatedCutIsAnEdgeOnlyWhenLaterThanWhatTheWatchHeld covers which cuts
+// the views missed. The summary dropped at a clear is the costly mistake, so a
+// cut whose place says nothing is never taken for one.
+func TestARestatedCutIsAnEdgeOnlyWhenLaterThanWhatTheWatchHeld(t *testing.T) {
+	held := func() *shimv1.WatchAgentResponse {
+		return entryOf(placedAt(frameEntryAt("ptr-held", frameUpdate("main-1", activityUpdate(bashActivity("call-1")))), 100, 5))
+	}
+	// served is a watch served one entry at 100.5, then opened again.
+	served := func(t *testing.T) (*harness, *watchtest.Stream[*shimv1.WatchAgentResponse]) {
+		h, open := takeUpAfter(t, held())
+		return h, open.Stream
+	}
+	cut := func() *conversationv1.HistoryEntryAt { return cutEntryAt("ptr-cut", clearedCut()) }
 	tests := []struct {
-		name         string
-		opening      Opening
-		servedBefore bool
-		wantEdge     bool
-		wantRestated bool
+		name     string
+		arrange  func(t *testing.T) (*harness, *watchtest.Stream[*shimv1.WatchAgentResponse])
+		cut      *conversationv1.HistoryEntryAt
+		wantEdge bool
 	}{
-		{name: "never served by a watcher that saw everything", opening: WorkspaceOpened(), wantEdge: true},
-		{name: "already served by this watcher", opening: WorkspaceOpened(), servedBefore: true, wantRestated: true},
+		{name: "later than everything held", arrange: served, cut: placedAt(cut(), 200, 0), wantEdge: true},
+		{name: "later within the held entry's instant", arrange: served, cut: placedAt(cut(), 100, 6), wantEdge: true},
+		{name: "the held entry's own place", arrange: served, cut: placedAt(cut(), 100, 5)},
+		{name: "earlier than the held entry", arrange: served, cut: placedAt(cut(), 50, 9)},
+		{name: "no place stated for the cut", arrange: served, cut: cut()},
 		{
-			name:         "unseen by a watcher that resumed from another's pointer",
-			opening:      ResumeFrom(Pointers{Main: Held{Pointer: &conversationv1.HistoryPointer{Value: "ptr-9"}}}),
-			wantRestated: true,
+			// The reader's load draws the cut and routes no edge, so this
+			// watcher has no record of it.
+			name: "drawn by the page a reader loaded over a watch served nothing",
+			arrange: func(t *testing.T) (*harness, *watchtest.Stream[*shimv1.WatchAgentResponse]) {
+				h := newHarness(t, Session{Started: sessionStarted("")})
+				h.w.NoteHistoryLoaded(nil, pageFrame(held().GetEntry(), placedAt(cut(), 50, 0)).GetPage(), true)
+				h.client.StandDown()
+				h.w.LetGo()
+				h.main.AwaitDrained(t)
+				next := watchtest.NewClient()
+				if err := h.w.TakeUp(next); err != nil {
+					t.Fatalf("TakeUp() = %v, want nil", err)
+				}
+				return h, next.NextAgentOpenFor(t, "").Stream
+			},
+			cut: placedAt(cut(), 50, 0),
+		},
+		{
+			name: "a watcher that was handed a pointer and no place",
+			arrange: func(t *testing.T) (*harness, *watchtest.Stream[*shimv1.WatchAgentResponse]) {
+				h := newHarness(t, Session{Started: sessionStarted(""), Opening: ResumeFrom(Pointers{Main: heldAt("ptr-9", "mark-9")})})
+				return h, h.main
+			},
+			cut: placedAt(cut(), 200, 0),
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange.
-			h := newHarness(t, Session{Started: sessionStarted(""), Opening: tt.opening})
-			h.quiet()
-			if tt.servedBefore {
-				h.route(h.main, liveCutAt("ptr-cut", compactedCut()))
-			}
+			// Arrange: the open's own page moves what is held, and must not move
+			// what the cut is judged against.
+			h, stream := tt.arrange(t)
+			later := placedAt(frameEntryAt("ptr-later", frameUpdate("main-1", activityUpdate(bashActivity("call-2")))), 300, 0)
+			h.route(stream, pageFrame(later))
 
 			// Act.
-			got := h.route(h.main, restatedFrame(cutEntryAt("ptr-cut", compactedCut())))
+			got := h.route(stream, restatedFrame(tt.cut))
 
 			// Assert.
-			if page, drawn := find(got, "feed.OnHistoryPage"); !drawn || page.detail != "1" {
-				t.Fatalf("the feed was handed %v, want the cut as a page of one entry", names(got))
+			if _, drawn := find(got, "feed.OnEntryRestated"); !drawn {
+				t.Fatalf("the feed was handed %v, want the cut as a restated entry", names(got))
 			}
 			if _, edge := find(got, "footer.OnContextCut"); edge != tt.wantEdge {
 				t.Fatalf("the footer took it as an edge = %v, want %v (%v)", edge, tt.wantEdge, names(got))
 			}
-			if _, restated := find(got, "footer.OnContextCutRestated"); restated != tt.wantRestated {
-				t.Fatalf("the footer took its identity alone = %v, want %v (%v)", restated, tt.wantRestated, names(got))
+			if _, restated := find(got, "footer.OnContextCutRestated"); restated == tt.wantEdge {
+				t.Fatalf("the footer took its identity alone = %v, want %v (%v)", restated, !tt.wantEdge, names(got))
 			}
 		})
 	}
+}
+
+// TestARestatedCutThisWatcherServedIsAReplay covers a cut later than what was
+// held at the open which the watch has since been served.
+func TestARestatedCutThisWatcherServedIsAReplay(t *testing.T) {
+	// Arrange.
+	h, open := takeUpAfter(t, entryOf(placedAt(frameEntryAt("ptr-held", frameUpdate("main-1", activityUpdate(bashActivity("call-1")))), 100, 0)))
+	at := placedAt(cutEntryAt("ptr-cut", compactedCut()), 200, 0)
+	h.route(open.Stream, pageFrame(at))
+
+	// Act.
+	got := h.route(open.Stream, restatedFrame(at))
+
+	// Assert.
+	if _, edge := find(got, "footer.OnContextCut"); edge {
+		t.Fatalf("a cut the page brought ended the views' act a second time: %v", names(got))
+	}
+	requireEvent(t, got, "footer.OnContextCutRestated")
 }
 
 func TestARestatedPromptIsDrawnAndOpensNoTurn(t *testing.T) {
@@ -308,8 +366,11 @@ func TestARestatedPromptIsDrawnAndOpensNoTurn(t *testing.T) {
 	got := h.route(h.main, restatedFrame(at))
 
 	// Assert.
-	if _, drawn := find(got, "feed.OnPrompt"); !drawn {
+	if _, drawn := find(got, "feed.OnEntryRestated"); !drawn {
 		t.Fatalf("routed to %v, want the prompt drawn", names(got))
+	}
+	if _, live := find(got, "feed.OnPrompt"); live {
+		t.Fatalf("the feed was handed the prompt as a live one, which opens its turn: %v", names(got))
 	}
 	if turn := h.w.TurnInFlight(); turn != nil {
 		t.Fatalf("turn in flight = %v, want none: the turn may be long over", *turn)
@@ -375,8 +436,8 @@ func TestARestatedAskReachesItsWaitersOnceSettled(t *testing.T) {
 			if note, notified := find(got, "lifecycle.OnNotification"); notified {
 				t.Fatalf("the user was notified of a restated ask: %+v", note.note)
 			}
-			if _, drawn := find(got, "feed.OnHistoryPage"); drawn == tt.wantTold {
-				t.Fatalf("drawn as a page = %v, want an open ask drawn and a settled one routed (%v)", drawn, names(got))
+			if _, drawn := find(got, "feed.OnEntryRestated"); drawn == tt.wantTold {
+				t.Fatalf("drawn as restated = %v, want an open ask drawn and a settled one routed (%v)", drawn, names(got))
 			}
 		})
 	}
@@ -439,5 +500,69 @@ func TestARestatedEntryWithNoArmIsRecorded(t *testing.T) {
 	// Assert.
 	if got := h.recordContext(t, "warn", "daemon.sessionwatcher.entry_unrouted")["pointer"]; got != "ptr-1" {
 		t.Fatalf("the record names %v, want ptr-1", got)
+	}
+}
+
+// TestARestatedFactOfAnActLongOverIsDrawnAndToldToNoOtherView covers the arms
+// that would act on what is happening now: a notification, a retry, a revised
+// answer and a detachment.
+func TestARestatedFactOfAnActLongOverIsDrawnAndToldToNoOtherView(t *testing.T) {
+	tests := []struct {
+		name  string
+		frame *conversationv1.AgentFrame
+	}{
+		{name: "a push notification", frame: frameUpdate("main-1", activityUpdate(pushActivity("act-1", "the build is green")))},
+		{name: "a request the vendor failed", frame: frameUpdate("main-1", apiErrorUpdate("overloaded"))},
+		{name: "a revised response", frame: frameUpdate("main-1", &conversationv1.AgentUpdate{
+			Update: &conversationv1.AgentUpdate_ResponseRevision{ResponseRevision: &conversationv1.AgentResponseRevision{}},
+		})},
+		{name: "work that left its turn", frame: frameDetached("main-1", createdWork("w-1", monitorWork()))},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a later turn runs.
+			h := restatedHarness(t, "turn-2")
+
+			// Act.
+			got := h.route(h.main, restatedFrame(stamped(frameEntryAt("ptr-1", tt.frame), "turn-1")))
+
+			// Assert.
+			assertNames(t, got, []string{"feed.OnEntryRestated"})
+			if live := h.w.LiveWork(); !live.Empty() {
+				t.Fatalf("live work = %+v, want none: the session's facts state what runs", live)
+			}
+		})
+	}
+}
+
+// TestARestatedEntryOnASubagentsWatchIsThatWatchsOwn covers a child's stream:
+// its entry moves neither watch's pointer, its mark is its own, and its
+// terminal ends no turn.
+func TestARestatedEntryOnASubagentsWatchIsThatWatchsOwn(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, Session{Started: sessionStarted("turn-1", createdWork("w-1", subagentWork("sub-1")))})
+	h.w.SetMainAgent(agentID("main-1"))
+	sub := h.client.NextAgentOpenFor(t, "sub-1")
+	h.quiet()
+	mainBefore := h.w.Pointers().Main
+
+	// Act.
+	sub.Stream.Send(t, marked(restatedFrame(stamped(frameEntryAt("ptr-1", frameSuccess("sub-1", completed())), "turn-1")), "mark-sub"))
+	sub.Stream.AwaitDrained(t)
+	got := h.quietAll()
+
+	// Assert.
+	if _, drawn := find(got, "feed.OnEntryRestated"); !drawn {
+		t.Fatalf("routed to %v, want the terminal drawn", names(got))
+	}
+	if h.w.TurnInFlight() == nil {
+		t.Fatal("a subagent's restated terminal ended the main agent's turn")
+	}
+	held := h.w.Pointers()
+	if child := held.Agents["sub-1"]; child.Pointer != nil || child.Mark.GetValue() != "mark-sub" {
+		t.Fatalf("the subagent's watch holds %+v, want its mark alone", child)
+	}
+	if held.Main.Mark.GetValue() != mainBefore.Mark.GetValue() {
+		t.Fatalf("the main watch's mark = %q, want it untouched", held.Main.Mark.GetValue())
 	}
 }

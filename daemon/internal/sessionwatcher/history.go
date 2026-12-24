@@ -26,8 +26,8 @@ func (w *watcher) NoteHistoryLoaded(agent *conversationv1.AgentId, page *convers
 		// THE NEWEST PAGE'S NEWEST ENTRY IS HELD NOW, so a watch of this agent
 		// that opens (or re-opens) from here catches up from it rather than
 		// opening tail_only past whatever was written between.
-		if ptr := entries[0].GetAt(); ptr.GetValue() != "" {
-			w.takePointerLocked(key, ptr)
+		if entries[0].GetAt().GetValue() != "" {
+			w.takePointerLocked(key, entries[0])
 			adopted = true
 		}
 	}

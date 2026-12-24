@@ -27,6 +27,13 @@ type Held struct {
 	// mark brings more than was missed, each entry as it now stands, and never
 	// less.
 	Mark *conversationv1.HistoryWriteMark
+	// place is the latest conversation place of the entries the pointer was ever
+	// moved to, nil when none stated one. It says which rows are LATER than what
+	// was served, which a pointer cannot: pointers are compared, never ordered.
+	//
+	// IT CROSSES NO HANDOVER: a carry holds the pointer and the mark alone, so a
+	// successor daemon's first watch does not know it.
+	place *conversationv1.ConversationPlace
 }
 
 // empty reports whether nothing at all is held of the watch.
@@ -36,11 +43,29 @@ func (h Held) empty() bool { return h.Pointer == nil && h.Mark == nil }
 // to the shim without the pointer it stands beside.
 func (h Held) resumes() bool { return h.Pointer != nil }
 
-// takePointerLocked makes PTR the pointer held of KEY's watch.
-func (w *watcher) takePointerLocked(key string, ptr *conversationv1.HistoryPointer) {
+// takePointerLocked makes AT the newest entry held of KEY's watch.
+func (w *watcher) takePointerLocked(key string, at *conversationv1.HistoryEntryAt) {
 	held := w.known[key]
-	held.Pointer = ptr
+	held.Pointer = at.GetAt()
+	if place := PlaceOf(at); placeAfter(place, held.place) {
+		held.place = place
+	}
 	w.known[key] = held
+}
+
+// placeAfter reports whether A sits later in the conversation than B. No place
+// at all is later than nothing, and nothing but another place is later than it.
+func placeAfter(a, b *conversationv1.ConversationPlace) bool {
+	switch {
+	case a == nil:
+		return false
+	case b == nil:
+		return true
+	case a.GetAtMs() != b.GetAtMs():
+		return a.GetAtMs() > b.GetAtMs()
+	default:
+		return a.GetOrdinal() > b.GetOrdinal()
+	}
 }
 
 // takeMarkLocked makes MARK the mark held of KEY's watch. A frame that states

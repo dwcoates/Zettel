@@ -56,6 +56,10 @@ type agentWatch struct {
 	// markStated records that the last open of this watch stated a mark, so its
 	// page is asked whether the shim took it (noteMarkAnsweredLocked).
 	markStated bool
+	// heldPlace is the latest place held when the last open of this watch was
+	// decided (Held.place): what a restated cut is judged against
+	// (routeRestatedCutLocked).
+	heldPlace *conversationv1.ConversationPlace
 }
 
 // shellWatch is one open WatchBash stream for one detached shell.
@@ -470,10 +474,6 @@ type watcher struct {
 	// takePointerLocked and takeMarkLocked; an agent with no pointer is opened
 	// tail_only.
 	known map[string]Held
-	// inherited is every watch key whose pointer came from the watcher this one
-	// replaced (Opening), rather than from what this one was served: the watches
-	// of which it does not know everything that was served.
-	inherited map[string]struct{}
 	// served is every pointer each watch key was served, live or on a page.
 	// A pointer served AGAIN is an older entry re-written (an upsert, the file
 	// plane re-deriving a turn after its terminal), not a newer one, so it
@@ -604,8 +604,6 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 		knownTurns:  map[ids.TurnID]struct{}{},
 		facts:       map[string]*activityFact{},
 
-		inherited: map[string]struct{}{},
-
 		seenClosings:   map[string]struct{}{},
 		disagreedTurns: map[ids.TurnID]struct{}{},
 		retiredWork:    map[string]struct{}{},
@@ -640,9 +638,11 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 	// A RESUME STARTS FROM ITS PREDECESSOR'S POINTERS, so every watch it opens
 	// is a catch-up; a replay starts from none, so every watch opens on its
 	// first page. Nothing else seeds the map: see opening.go.
-	w.inherit(mainWatchKey, session.Opening.from.Main)
+	if main := session.Opening.from.Main; !main.empty() {
+		w.known[mainWatchKey] = main
+	}
 	for id, held := range session.Opening.from.Agents {
-		w.inherit(id, held)
+		w.known[id] = held
 	}
 
 	w.mu.Lock()
@@ -711,16 +711,6 @@ func (w *watcher) LiveWork() LiveWorkSet {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.liveWorkLocked()
-}
-
-// inherit seeds KEY's watch with what the watcher this one replaces held.
-// It is called before the watcher is shared, so no lock is taken for it.
-func (w *watcher) inherit(key string, held Held) {
-	if held.empty() {
-		return
-	}
-	w.known[key] = held
-	w.inherited[key] = struct{}{}
 }
 
 // Pointers is how far this watcher was brought on each watch. It reads the
@@ -2097,7 +2087,7 @@ func (w *watcher) openAgentStreamLocked(a *agentWatch) {
 	}
 	held := w.known[watchKey(a.id)]
 	req := watchRequest(a.id, held, w.agentExpectedLocked(a))
-	a.markStated = req.GetUpdatedSince() != nil
+	a.markStated, a.heldPlace = req.GetUpdatedSince() != nil, held.place
 	if held.resumes() && !a.markStated {
 		// THE FALLBACK, AND WHAT IT COSTS: a pointer alone brings what was
 		// first written since, never what was updated.

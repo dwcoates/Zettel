@@ -363,6 +363,10 @@ type wsState struct {
 	// to turnInFlight drew a turn_ended row for a turn that had only begun
 	// (every turn open repaints the opening page) and settled its prompt.
 	replayTurn *ids.TurnID
+	// restating is true while a RESTATED entry is being drawn
+	// (OnEntryRestated): its prompt begins no turn, so it retires nothing that
+	// stands until the next one.
+	restating bool
 	// replayCloses is the durable close of every turn the page being replayed
 	// opens, read before the replay (recordedCloses). A replayed turn left with
 	// no terminal of its own is ended from it (turnclosed.go). Nil outside a

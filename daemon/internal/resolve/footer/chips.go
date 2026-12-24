@@ -26,32 +26,53 @@ func (r *resolver) OnActivity(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 	if act == nil {
 		return
 	}
-	unit := act.GetActivityId().GetValue()
-	arm := activityArm(act)
 	r.mutate(ws, "daemon.footer.on_activity", logsite.Msg("the footer took an activity frame"),
-		dlog.Context{"arm": arm, "activity_id": unit}, func(s *wsState) {
-			s.sawActivity = true
-			frame := r.classify(ws, s, act)
-			// ANY AGENT'S FRAME IS THE VENDOR ANSWERING: a step that read
-			// `waiting` reads its own again, and the silence counts afresh
-			// from what this frame said.
-			if s.turn != nil {
-				subagent := s.mainAgent != "" && agent.GetValue() != s.mainAgent
-				r.heardFromVendor(ws, s, heardOf(frame, subagent))
-			}
-			// FILED BEFORE THE USAGE IS FOLDED IN: the ledger needs to know
-			// whether THIS frame carried usage to decide which API response
-			// the unit belongs to, and folding first would tell it nothing new.
-			s.tok.responses.Observe(unit, act.GetUsage() != nil)
-			s.tok.observeUsage(unit, s.usageAgent(agent.GetValue()), act.Usage)
-			s.tok.evaluateAlarm(r.opts.alarmTokens)
-			s.agentModel.Record(agent, act.GetModel())
-			label := s.agentLabel(agent.GetValue())
+		dlog.Context{"arm": activityArm(act), "activity_id": act.GetActivityId().GetValue()}, func(s *wsState) {
 			r.clearRetry(ws, s, agent.GetValue(), act)
-			r.recordSpawnOwner(s, agent, act)
-			r.applyActivity(ws, s, agent, label, unit, act)
-			r.trackFeed(s, agent, unit, frame)
+			r.takeActivity(ws, s, agent, act)
 		})
+}
+
+// OnActivityRestated takes a unit of the open turn's work that changed while no
+// watch stood (sessionwatcher.FooterSink). It is OnActivity but for the retry:
+// the unit may be older than the call being retried, so it answers no retry.
+//
+// IT DOES COUNT AS HEARD. A call that returned unseen hands the turn back to the
+// vendor, and counting the silence from before the call would read `waiting` at
+// once.
+func (r *resolver) OnActivityRestated(ws ids.WorkspaceID, agent *conversationv1.AgentId, act *conversationv1.AgentActivity) {
+	if act == nil {
+		return
+	}
+	r.mutate(ws, "daemon.footer.on_activity_restated", logsite.Msg("the footer took an activity that changed while no watch stood"),
+		dlog.Context{"arm": activityArm(act), "activity_id": act.GetActivityId().GetValue()}, func(s *wsState) {
+			r.takeActivity(ws, s, agent, act)
+		})
+}
+
+// takeActivity folds one activity frame into the strip, live or restated.
+func (r *resolver) takeActivity(ws ids.WorkspaceID, s *wsState, agent *conversationv1.AgentId, act *conversationv1.AgentActivity) {
+	unit := act.GetActivityId().GetValue()
+	s.sawActivity = true
+	frame := r.classify(ws, s, act)
+	// ANY AGENT'S FRAME IS THE VENDOR ANSWERING: a step that read `waiting`
+	// reads its own again, and the silence counts afresh from what this frame
+	// said.
+	if s.turn != nil {
+		subagent := s.mainAgent != "" && agent.GetValue() != s.mainAgent
+		r.heardFromVendor(ws, s, heardOf(frame, subagent))
+	}
+	// FILED BEFORE THE USAGE IS FOLDED IN: the ledger needs to know whether THIS
+	// frame carried usage to decide which API response the unit belongs to, and
+	// folding first would tell it nothing new.
+	s.tok.responses.Observe(unit, act.GetUsage() != nil)
+	s.tok.observeUsage(unit, s.usageAgent(agent.GetValue()), act.Usage)
+	s.tok.evaluateAlarm(r.opts.alarmTokens)
+	s.agentModel.Record(agent, act.GetModel())
+	label := s.agentLabel(agent.GetValue())
+	r.recordSpawnOwner(s, agent, act)
+	r.applyActivity(ws, s, agent, label, unit, act)
+	r.trackFeed(s, agent, unit, frame)
 }
 
 // activityArm names the activity's kind for the record.

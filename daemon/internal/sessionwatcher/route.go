@@ -439,32 +439,34 @@ func sessionArm(update *conversationv1.SessionUpdate) string {
 // routeAgentResponseLocked routes one WatchAgent frame: the opening catch-up
 // page, or one entry as written.
 func (w *watcher) routeAgentResponseLocked(a *agentWatch, resp *shimv1.WatchAgentResponse) {
-	// THE MARK IS TAKEN ONCE THE FRAME IS ROUTED, whatever the frame is: it
-	// says that everything up to it, this frame included, has reached here.
-	defer w.takeMarkLocked(watchKey(a.id), resp.GetWrittenThrough())
-	if page := resp.GetPage(); page != nil {
+	switch {
+	case resp.GetPage() != nil:
 		w.noteMarkAnsweredLocked(a, resp.GetWrittenThrough())
-		w.routeOpeningPageLocked(a, page, pageWatchOpened)
+		w.routeOpeningPageLocked(a, resp.GetPage(), pageWatchOpened)
 		if a == w.main {
 			w.markMainWatchingLocked()
 		}
+	case resp.GetEntry() != nil:
+		w.routeEntryLocked(a, resp.GetEntry())
+	case resp.GetRetired() != nil:
+		w.routeRetiredLocked(a, resp.GetRetired())
+	case resp.GetRestated() != nil:
+		w.routeRestatedLocked(a, resp.GetRestated())
+	case resp.GetCaughtUp() != nil:
+		w.log.Debug("daemon.sessionwatcher.watch_caught_up", "the watch came through a write whose entry this daemon already holds; only its mark is taken", dlog.Context{
+			"agent_id": a.id.GetValue(), "main": a.id == nil, "mark": resp.GetWrittenThrough().GetValue(),
+		})
+	default:
+		// ITS MARK IS NOT TAKEN: what the frame carried reached no view, and the
+		// next open has to bring it again.
+		w.log.Warn("daemon.sessionwatcher.agent_frame_unrouted", "a WatchAgentResponse carried no frame", dlog.Context{
+			"agent_id": a.id.GetValue(),
+		})
 		return
 	}
-	if at := resp.GetEntry(); at != nil {
-		w.routeEntryLocked(a, at)
-		return
-	}
-	if at := resp.GetRetired(); at != nil {
-		w.routeRetiredLocked(a, at)
-		return
-	}
-	if at := resp.GetRestated(); at != nil {
-		w.routeRestatedLocked(a, at)
-		return
-	}
-	w.log.Warn("daemon.sessionwatcher.agent_frame_unrouted", "a WatchAgentResponse carried no frame", dlog.Context{
-		"agent_id": a.id.GetValue(),
-	})
+	// THE MARK IS TAKEN ONCE THE FRAME IS ROUTED: it says that everything up to
+	// it, this frame included, has reached here.
+	w.takeMarkLocked(watchKey(a.id), resp.GetWrittenThrough())
 }
 
 // pageOrigin says which answer carried an opening page, because the two are
@@ -502,8 +504,8 @@ func (w *watcher) routeOpeningPageLocked(a *agentWatch, page *conversationv1.His
 	w.knowPagePromptsLocked(page)
 	w.noteServedPageLocked(watchKey(a.id), page)
 	if entries := page.GetEntries(); len(entries) > 0 {
-		if ptr := entries[0].GetAt(); ptr != nil {
-			w.adoptPagePointerLocked(a, ptr, origin)
+		if entries[0].GetAt() != nil {
+			w.adoptPagePointerLocked(a, entries[0], origin)
 		}
 	}
 	if a.id == nil {
@@ -572,12 +574,12 @@ func (w *watcher) knowPagePromptsLocked(page *conversationv1.HistoryPage) {
 // and the next re-open would re-serve what the views already drew. A main
 // watch that holds no mark yet — refused, or not yet paged — takes it, so its
 // re-open catches up from the turn's own row rather than from nothing.
-func (w *watcher) adoptPagePointerLocked(a *agentWatch, ptr *conversationv1.HistoryPointer, origin pageOrigin) {
+func (w *watcher) adoptPagePointerLocked(a *agentWatch, newest *conversationv1.HistoryEntryAt, origin pageOrigin) {
 	key := watchKey(a.id)
 	if origin == pageTurnAccepted && w.known[key].Pointer != nil {
 		return
 	}
-	w.takePointerLocked(key, ptr)
+	w.takePointerLocked(key, newest)
 }
 
 // noteServedLocked records that KEY's watch was served the entry PTR names,
@@ -788,7 +790,7 @@ func (w *watcher) routeEntryArmLocked(a *agentWatch, at *conversationv1.HistoryE
 	if ptr := at.GetAt(); ptr != nil {
 		key := watchKey(a.id)
 		if w.noteServedLocked(key, ptr) {
-			w.takePointerLocked(key, ptr)
+			w.takePointerLocked(key, at)
 		} else {
 			w.log.Debug("daemon.sessionwatcher.mark_kept", "an entry already served was served again (re-written); the watch's mark stays on the newest entry first served", dlog.Context{
 				"agent_id": a.id.GetValue(), "pointer": ptr.GetValue(),

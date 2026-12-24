@@ -1574,6 +1574,21 @@ func TestARetryWithNoTurnInFlightDoesNotBlockTheRow(t *testing.T) {
 	}
 }
 
+func TestAnAnswerRestatedUnderARetryDoesNotEndApiRetrying(t *testing.T) {
+	// Arrange.
+	r := live(t, arrange(t))
+	r.SetTurn(theWS, &footer.TurnStarted{At: epoch})
+	r.OnApiError(theWS, agent("main"), apiRetry())
+
+	// Act: it may be older than the call being retried.
+	r.OnActivityRestated(theWS, agent("main"), prose())
+
+	// Assert.
+	if got := statusName(onlyRow(t, r)); got != "api_retrying" {
+		t.Fatalf("status = %q, want api_retrying until the call is answered", got)
+	}
+}
+
 func TestAToolFrameWithoutUsageDoesNotEndApiRetrying(t *testing.T) {
 	// Arrange.
 	r := live(t, arrange(t))
