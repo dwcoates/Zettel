@@ -1,0 +1,171 @@
+package gomeasure
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy/gofault"
+)
+
+// chosen runs the choice over a binary whose kills are already known.
+func chosen(t *testing.T, b *binary, x *Matrix, m *measurer, p *pack) {
+	t.Helper()
+	if err := m.choose(context.Background(), p, x); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChooseRemovesWhatTheOthersCatch(t *testing.T) {
+	// Arrange
+	b := &binary{does: map[string]map[string]behavior{"1": {"TestA": fails, "TestB": fails}, "2": {"TestA": fails}}}
+	m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB")
+	x.Faults[0].Killers, x.Faults[1].Killers = []int{0, 1}, []int{0}
+
+	// Act
+	chosen(t, b, x, m, p)
+
+	// Assert
+	if x.kept() != "TestA" || strings.Join(x.Tests[1].Instead, ",") != "TestA (2)" || x.Tests[1].Faults != 2 {
+		t.Fatalf("tests %+v", x.Tests)
+	}
+	if want := []string{"TestB\ta.go:1:0:negate\t\tTestA", "TestB\ta.go:2:0:negate\t\tTestA"}; !slices.Equal(x.standIns, want) {
+		t.Fatalf("stand-ins %q, want %q", x.standIns, want)
+	}
+}
+
+func TestAStandInSeenOnlyWhereTheFenceRefusedIsMarked(t *testing.T) {
+	// Arrange
+	b := &binary{does: map[string]map[string]behavior{"1": {"TestA": refusals}}}
+	m, p, x := bench(t, b, 1, time.Millisecond, "TestA", "TestB")
+	x.Faults[0].Killers = []int{0}
+
+	// Act
+	chosen(t, b, x, m, p)
+
+	// Assert
+	if want := []string{"TestB\ta.go:1:0:negate\t\tTestA (only where the fence refused)"}; !slices.Equal(x.standIns, want) {
+		t.Fatalf("stand-ins %q, want %q", x.standIns, want)
+	}
+}
+
+func TestChooseKeepsATestReachingWhatNoOtherDoes(t *testing.T) {
+	// Arrange: neither catches anything; only B reaches fault 2.
+	b := &binary{}
+	m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB")
+	p.tests[0].reached = redundancy.NewIndexSet(2)
+	p.tests[0].reached.Add(0)
+
+	// Act
+	chosen(t, b, x, m, p)
+
+	// Assert
+	if x.kept() != "TestB" {
+		t.Fatalf("keeps %q", x.kept())
+	}
+}
+
+func TestChooseKeepsATestTheFaultNeverLetRun(t *testing.T) {
+	// Arrange
+	b := &binary{}
+	m, p, x := bench(t, b, 1, time.Millisecond, "TestA", "TestB")
+	x.Faults[0].Unrun = []int{0, 1}
+
+	// Act
+	chosen(t, b, x, m, p)
+
+	// Assert
+	if x.kept() != "TestA TestB" {
+		t.Fatalf("keeps %q", x.kept())
+	}
+}
+
+func TestAnotherPackagesFaultIsHeldOnlyWhileUncaught(t *testing.T) {
+	// Arrange
+	m, p, _ := bench(t, &binary{}, 2, time.Millisecond, "TestA")
+	m.schema.Faults[0].Pkg, m.schema.Faults[1].Pkg = "q", "q"
+
+	// Act
+	x := newMatrix(p, m.schema, func(f gofault.Fault) bool { return f.ID == 2 })
+
+	// Assert
+	if len(x.Faults) != 1 || x.Faults[0].ID != 2 {
+		t.Fatalf("faults %+v", x.Faults)
+	}
+}
+
+func TestAHoldOutCountsWhatTheChoiceMissesOfItsKind(t *testing.T) {
+	// Arrange: only A catches the one query fault, B the rest.
+	_, p, x := bench(t, &binary{}, 2, time.Millisecond, "TestA", "TestB")
+	x.Faults[0].Op, x.Faults[0].Killers = "SQL: AND -> OR", []int{0}
+	x.Faults[1].Op, x.Faults[1].Killers = "remove call", []int{1}
+	x.Faults[0].Func, x.Faults[1].Func = "f", "f"
+
+	// Act
+	got := map[string]HoldOut{}
+	for _, h := range x.holdOuts(p) {
+		got[h.Kind] = h
+	}
+
+	// Assert
+	if got["queries"] != (HoldOut{"queries", 1, 1}) || got["statements"] != (HoldOut{"statements", 1, 1}) || got["values"].Caught != 0 {
+		t.Fatalf("checks %+v", got)
+	}
+}
+
+func TestWriteAndRead(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	_, p, x := bench(t, &binary{}, 1, time.Millisecond, "TestA", "TestB")
+	x.Inputs, x.Tests[1].Keep, x.Faults[0].Status, x.Faults[0].Grouped = "same", false, Killed, true
+
+	// Act
+	if err := x.write(dir); err != nil {
+		t.Fatal(err)
+	}
+	same, err := readMatrix(dir, p, "same")
+	other, otherErr := readMatrix(dir, p, "other")
+	none, noneErr := readMatrix(t.TempDir(), p, "same")
+
+	// Assert
+	if err != nil || same == nil || same.kept() != "TestA" {
+		t.Errorf("read %+v (%v)", same, err)
+	}
+	if other != nil || otherErr != nil || none != nil || noneErr != nil {
+		t.Errorf("other inputs read %v (%v), an empty directory %v (%v)", other, otherErr, none, noneErr)
+	}
+	report, err := os.ReadFile(filepath.Join(dir, "p", "report.md"))
+	if b, err := os.ReadFile(filepath.Join(dir, "p", "removed.tsv")); err != nil || !strings.HasPrefix(string(b), "test\tfault\t") {
+		t.Errorf("removed.tsv (%v): %s", err, b)
+	}
+	if err != nil || !strings.Contains(string(report), "| `TestB` | a_test.go:0 | 10 |") || !strings.Contains(string(report), "- Tests: 2, removable: 1,") || !strings.Contains(string(report), "may have hidden them: 1\n") {
+		t.Errorf("report (%v):\n%s", err, report)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "p", "matrix.json"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readMatrix(dir, p, "same"); err == nil || !strings.Contains(err.Error(), "read the measurement of p") {
+		t.Errorf("a cut-short file reads as %v", err)
+	}
+}
+
+func TestResidueIsWhatNoUnitTestCatches(t *testing.T) {
+	// Arrange
+	m, p, _ := bench(t, &binary{}, 3, time.Millisecond, "TestA")
+	p.Programs = []string{"daemon"}
+	x := newMatrix(p, m.schema, nil)
+
+	// Act
+	x.residue(p, m.schema, map[int]bool{2: true})
+
+	// Assert
+	r := x.Residue[0]
+	if r.Changed != 3 || strings.Join(r.Faults, ",") != "a.go:1:0:negate,a.go:3:0:negate" {
+		t.Fatalf("residue %+v", r)
+	}
+}

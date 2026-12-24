@@ -1,5 +1,10 @@
 # Which test cases are redundant: the measurement and its pilot (2026-10-14)
 
+SUPERSEDED for Go by
+[2026-12-23-test-redundancy-verdicts.md](2026-12-23-test-redundancy-verdicts.md):
+the measurement below misses whole kinds of bugs, so its verdicts are not acted
+on.
+
 STATUS: the pilot and the baseline are measured; the cross-tier
 verification of the audits' deletion sets is running.
 
