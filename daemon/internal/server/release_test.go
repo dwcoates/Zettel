@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/revision"
 	"zettel/daemon/internal/workspace"
 )
 
@@ -32,6 +34,7 @@ func heldFor(s *server, ws ids.WorkspaceID) []string {
 	s.mu.Lock()
 	_, awaited := s.hostIdentityAwaited[ws]
 	note("an awaited host identity", awaited)
+	note("a planned rollback", slices.ContainsFunc(slices.Collect(maps.Values(s.rollbackPlans)), func(plan rollbackPlan) bool { return plan.ws == ws }))
 	note("the host notice topic", s.hostNoticeTopics[ws] != nil)
 	note("the host events", s.hostEvents[ws] != nil)
 	note("the host state topic", s.hostStateTopics[ws] != nil)
@@ -72,7 +75,7 @@ func heldFor(s *server, ws ids.WorkspaceID) []string {
 
 // everythingHeld is what heldFor names after holdEverything.
 var everythingHeld = []string{
-	"an awaited host identity", "the host notice topic", "the host events", "the host state topic",
+	"an awaited host identity", "a planned rollback", "the host notice topic", "the host events", "the host state topic",
 	"the web events", "the web notice topic", "the web state topic", "the selection topic", "the image overlay topic",
 	"the highlight topic", "the question topic", "the composer entry topic", "the selection", "the highlight",
 	"the question", "the composer's report", "the unanswered labels", "the next prompt", "the reveals",
@@ -85,6 +88,7 @@ func holdEverything(h *harness, ws ids.WorkspaceID) {
 	s.mu.Lock()
 	s.hostIdentityAwaited[ws] = time.Unix(1, 0)
 	s.mu.Unlock()
+	s.mintRollbackToken(rollbackPlan{ws: ws, said: said("the prompt to roll back")})
 	s.hostNoticeTopic(ws)
 	s.hostEventStream(ws)
 	s.hostStateTopic(ws)
@@ -432,6 +436,20 @@ func TestAViewCallThatMeetsTheReleaseIsTheSuccessors(t *testing.T) {
 		}
 		return resp.Msg.GetError().GetTransferringAway(), nil
 	}
+	planRollback := func(h *harness, req *zettelv1.PlanRollbackRequest) (any, error) {
+		resp, err := h.Client.PlanRollback(ctx, connect.NewRequest(req))
+		if err != nil {
+			return nil, err
+		}
+		return resp.Msg.GetError().GetTransferringAway(), nil
+	}
+	submit := func(h *harness, req *zettelv1.SubmitPromptRequest) (any, error) {
+		resp, err := h.Client.SubmitPrompt(ctx, connect.NewRequest(req))
+		if err != nil {
+			return nil, err
+		}
+		return resp.Msg.GetError().GetTransferringAway(), nil
+	}
 	cases := []struct {
 		name string
 		call func(h *harness) (any, error)
@@ -466,6 +484,75 @@ func TestAViewCallThatMeetsTheReleaseIsTheSuccessors(t *testing.T) {
 			}
 			return resp.Msg.GetError().GetTransferringAway(), nil
 		}},
+		{"an entry's neighbor", func(h *harness) (any, error) {
+			resp, err := h.Client.FindEntryNeighbor(ctx, connect.NewRequest(neighborRequest("1.1", wayNext)))
+			if err != nil {
+				return nil, err
+			}
+			return resp.Msg.GetError().GetTransferringAway(), nil
+		}},
+		{"an image opened over the feed", func(h *harness) (any, error) {
+			resp, err := h.Client.OpenFeedImage(ctx, connect.NewRequest(drawnOpen("/feed-images/drawn")))
+			if err != nil {
+				return nil, err
+			}
+			return resp.Msg.GetError().GetTransferringAway(), nil
+		}},
+		{"the image over the feed closed", func(h *harness) (any, error) {
+			resp, err := h.Client.CloseFeedImage(ctx, connect.NewRequest(&zettelv1.CloseFeedImageRequest{Workspace: ref()}))
+			if err != nil {
+				return nil, err
+			}
+			return resp.Msg.GetError().GetTransferringAway(), nil
+		}},
+		{"the prompts a rollback reaches", func(h *harness) (any, error) {
+			resp, err := h.Client.ListRollbackPrompts(ctx, connect.NewRequest(&zettelv1.ListRollbackPromptsRequest{Workspace: ref()}))
+			if err != nil {
+				return nil, err
+			}
+			return resp.Msg.GetError().GetTransferringAway(), nil
+		}},
+		{"a rollback planned over prompts the feed still answered", func(h *harness) (any, error) {
+			seedPlannable(h)
+			return planRollback(h, keepFilesPlan())
+		}},
+		{"a rollback planned with no prompt left", func(h *harness) (any, error) { return planRollback(h, keepFilesPlan()) }},
+		{"a rollback to a named prompt the feed let go", func(h *harness) (any, error) { return planRollback(h, namedPlan("p1")) }},
+		{"a rollback whose plan went with the release", func(h *harness) (any, error) {
+			resp, err := h.Client.RollBack(ctx, connect.NewRequest(rollBackRequest("planned-before")))
+			if err != nil {
+				return nil, err
+			}
+			return resp.Msg.GetError().GetTransferringAway(), nil
+		}},
+		{"a prompt updating a response the feed let go", func(h *harness) (any, error) { return submit(h, updateRequest("1.1 - say more")) }},
+		{"a prompt revising a response the feed let go meanwhile", func(h *harness) (any, error) {
+			withUpdatable(h, "1 🔧 One")
+			h.Revisions.err = revision.ErrNotRevisable
+			return submit(h, updateRequest("1.1 - say more"))
+		}},
+		{"a load button's click with no editor left", func(h *harness) (any, error) {
+			resp, err := h.Client.LoadPageInEditor(ctx, connect.NewRequest(&zettelv1.LoadPageInEditorRequest{Workspace: ref()}))
+			if err != nil {
+				return nil, err
+			}
+			return resp.Msg.GetError().GetTransferringAway(), nil
+		}},
+		{"a fold of a merge bubble the store holds", func(h *harness) (any, error) {
+			h.Feed.mergeHeads = map[string]bool{"row-1": true}
+			resp, err := foldMerge(t, h, "row-1", true)
+			if err != nil {
+				return nil, err
+			}
+			return resp.Msg.GetError().GetTransferringAway(), nil
+		}},
+		{"a fold of a row the store does not hold", func(h *harness) (any, error) {
+			resp, err := foldMerge(t, h, "row-1", true)
+			if err != nil {
+				return nil, err
+			}
+			return resp.Msg.GetError().GetTransferringAway(), nil
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -485,10 +572,38 @@ func TestAViewCallThatMeetsTheReleaseIsTheSuccessors(t *testing.T) {
 			if held := heldFor(h.Server.(*server), testWorkspaceID); held != nil {
 				t.Fatalf("held after the call = %q, want nothing", held)
 			}
-			if failed := log.at("ERROR"); len(failed) != 0 {
-				t.Fatalf("errors = %+v, want none: the call is the successor's", failed)
+			if failed := append(log.at("ERROR"), log.at("WARN")...); len(failed) != 0 {
+				t.Fatalf("errors and warnings = %+v, want none: the call is the successor's", failed)
 			}
 		})
+	}
+}
+
+// TestARollbackTheReleaseOvertakesRollsNothingBack pins a confirmed rollback
+// whose workspace is released while its plan is checked again: nothing is
+// rolled back, and the rollback is the successor's.
+func TestARollbackTheReleaseOvertakesRollsNothingBack(t *testing.T) {
+	// Arrange.
+	h, log := newLoggedHarness(t)
+	seedPlannable(h)
+	token := planToken(t, h, keepFilesPlan())
+	h.Feed.onRollbackTarget = func() { h.Server.ReleaseWorkspace(testWorkspaceID) }
+
+	// Act.
+	resp, err := h.Client.RollBack(context.Background(), connect.NewRequest(rollBackRequest(token)))
+
+	// Assert.
+	if err != nil || resp.Msg.GetError().GetTransferringAway() == nil {
+		t.Fatalf("RollBack = (%v, %v), want transferring_away", resp, err)
+	}
+	if len(h.Verbs.rollBackReq) != 0 {
+		t.Fatalf("rollbacks performed = %+v, want none", h.Verbs.rollBackReq)
+	}
+	if held := heldFor(h.Server.(*server), testWorkspaceID); held != nil {
+		t.Fatalf("held after the rollback = %q, want nothing", held)
+	}
+	if failed := log.at("ERROR"); len(failed) != 0 {
+		t.Fatalf("errors = %+v, want none", failed)
 	}
 }
 

@@ -59,6 +59,9 @@ func (s *server) ListRollbackPrompts(
 		}
 		success.Prompts = append(success.Prompts, entry)
 	}
+	if cerr, late := s.overtaken(subject, rpc, resp); late {
+		return answer(resp, cerr)
+	}
 	subject.Log.Info(opRollback, "listed the prompts a rollback can reach for the reader to choose among",
 		dlog.Context{"prompts": len(success.Prompts), "context_window": window})
 	resp.Result = &zettelv1.ListRollbackPromptsResponse_Success{Success: success}

@@ -86,6 +86,9 @@ func (s *server) PlanRollback(
 	restore := req.Msg.GetRestoreFiles() != nil
 	named := req.Msg.GetPrompt()
 	plan, ok, err := s.planRollback(ctx, subject.Record.ID, subject.Log, restore, named)
+	if cerr, late := s.overtaken(subject, rpc, resp); late {
+		return answer(resp, cerr)
+	}
 	if err != nil {
 		return nil, fail(subject.Log, rpc, err)
 	}
@@ -140,6 +143,9 @@ func (s *server) RollBack(
 	planned, known := s.rollbackPlans[req.Msg.GetToken().GetValue()]
 	delete(s.rollbackPlans, req.Msg.GetToken().GetValue())
 	s.mu.Unlock()
+	if cerr, late := s.overtaken(subject, rpc, resp); late {
+		return answer(resp, cerr)
+	}
 	stale := func(why string) (*connect.Response[zettelv1.RollBackResponse], error) {
 		return answer(resp, s.refuse(subject.Log, rpc, resp, s.fill(refusal{Arm: "plan_stale", Reason: why, Info: true})))
 	}
@@ -147,6 +153,9 @@ func (s *server) RollBack(
 		return stale("the plan is not one this daemon made for this workspace")
 	}
 	now, ok, err := s.planRollback(ctx, ws, subject.Log, planned.restore, planned.row)
+	if cerr, late := s.overtaken(subject, rpc, resp); late {
+		return answer(resp, cerr)
+	}
 	if err != nil {
 		return nil, fail(subject.Log, rpc, err)
 	}
@@ -225,11 +234,15 @@ func validateRollBackResend(r *zettelv1.RollBackResend) *connect.Error {
 }
 
 // mintRollbackToken files PLAN under a fresh token and answers the token: the
-// one way a plan becomes one RollBack can perform.
+// one way a plan becomes one RollBack can perform. A plan of a workspace
+// another daemon serves for good is kept nowhere: its RollBack is that
+// daemon's.
 func (s *server) mintRollbackToken(plan rollbackPlan) string {
 	token := uuid.New().String()
 	s.mu.Lock()
-	s.rollbackPlans[token] = plan
+	if !s.released.Marked(plan.ws) {
+		s.rollbackPlans[token] = plan
+	}
 	s.mu.Unlock()
 	return token
 }

@@ -156,6 +156,9 @@ func (s *server) FindEntryNeighbor(
 	if ok {
 		success.Neighbor = &zettelv1.FindEntryNeighborSuccess_Found{Found: &zettelv1.FindEntryNeighborFound{Label: neighbor}}
 	}
+	if cerr, late := s.overtaken(subject, rpc, resp); late {
+		return answer(resp, cerr)
+	}
 	subject.Log.Debug(opComposerEntries, "answered an entry line's neighbor", dlog.Context{
 		"label": label, "way": way.String(), "reply": reply.GetValue(), "answers": answers, "neighbor": neighbor, "found": ok,
 	})

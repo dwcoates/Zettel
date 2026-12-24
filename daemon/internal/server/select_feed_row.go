@@ -43,8 +43,8 @@ func (s *server) SelectFeedRow(
 	success, refused, err := s.moveSelection(ctx, subject, req.Msg)
 	// WHATEVER THE MOVE ANSWERED, one that met the release is the successor's:
 	// it read a feed that was let go, or moved a selection nothing kept.
-	if s.isReleased(subject.Record.ID) {
-		return answer(resp, s.refuse(subject.Log, rpc, resp, s.transferringAway(subject.Record.ID)))
+	if cerr, late := s.overtaken(subject, rpc, resp); late {
+		return answer(resp, cerr)
 	}
 	if refused != nil {
 		return answer(resp, s.refuse(subject.Log, rpc, resp, *refused))

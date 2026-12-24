@@ -2,7 +2,11 @@ package server
 
 import (
 	"fmt"
+	"maps"
 	"slices"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -92,6 +96,7 @@ func (s *server) ReleaseWorkspace(ws ids.WorkspaceID) {
 		return
 	}
 	delete(s.hostIdentityAwaited, ws)
+	maps.DeleteFunc(s.rollbackPlans, func(_ string, plan rollbackPlan) bool { return plan.ws == ws })
 	streams := s.hostHeld[ws] + s.webHeld[ws]
 	s.mu.Unlock()
 
@@ -156,6 +161,21 @@ func (s *server) transferringAway(ws ids.WorkspaceID) refusal {
 		Reason: fmt.Sprintf("workspace %q has been handed to a successor daemon", ws),
 		Info:   true,
 	})
+}
+
+// overtaken reports whether SUBJECT's workspace was released while rpc was
+// under way, answering RPC's refusal onto RESP: what the rpc then found was
+// let go, and what it changed was not kept, so it is the successor's whatever
+// it would have answered. An rpc whose answer rests on what this daemon holds
+// asks it once it has read or changed that, since the mark comes before
+// anything is dropped. An rpc that is refused by the fleet or the queue when
+// its workspace is served elsewhere has no need of it.
+func (s *server) overtaken(subject resolved, rpc string, resp proto.Message) (*connect.Error, bool) {
+	ws := subject.Record.ID
+	if !s.isReleased(ws) {
+		return nil, false
+	}
+	return s.refuse(subject.Log, rpc, resp, s.transferringAway(ws)), true
 }
 
 // releasedAlready reports whether WS was released, recording as an error that

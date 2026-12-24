@@ -30,7 +30,13 @@ func (s *server) FoldMergeBubble(
 	}
 	row := req.Msg.GetRow()
 	folded := req.Msg.GetClose() != nil
-	if !s.deps.Feed.SetMergeFold(subject.Record.ID, row, folded) {
+	held := s.deps.Feed.SetMergeFold(subject.Record.ID, row, folded)
+	// A FOLD THAT MET THE RELEASE IS MADE AGAIN AT THE SUCCESSOR: the feed
+	// records a late one, but the successor has read its rows already.
+	if cerr, late := s.overtaken(subject, rpc, resp); late {
+		return answer(resp, cerr)
+	}
+	if !held {
 		return answer(resp, s.refuse(subject.Log, rpc, resp, refusal{
 			Arm:    "not_a_merge_bubble",
 			Reason: fmt.Sprintf("row %q is not a merge bubble's head in this workspace's root feed", row.GetValue()),

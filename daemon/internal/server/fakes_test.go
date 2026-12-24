@@ -2741,8 +2741,11 @@ type fakeFeed struct {
 	// one scripted answer suffices, since no rollback test asks it about more
 	// than one row at a time. rollbackTargetRows records every row it was
 	// asked about, in order, so a test can assert WHICH row a plan targeted.
-	rollbackTarget     feed.RollbackTarget
-	rollbackTargetOK   bool
+	rollbackTarget   feed.RollbackTarget
+	rollbackTargetOK bool
+	// onRollbackTarget, when set, runs as RollbackTarget is read, before it
+	// answers.
+	onRollbackTarget   func()
 	rollbackTargetRows []*frontendv1.FeedId
 	// rollbackChoices is what RollbackChoices answers.
 	rollbackChoices []feed.RollbackChoice
@@ -2961,6 +2964,9 @@ func (f *fakeFeed) BubbleText(ws ids.WorkspaceID, id *frontendv1.FeedId) (feed.R
 // target and ok.
 func (f *fakeFeed) RollbackTarget(_ ids.WorkspaceID, row *frontendv1.FeedId) (feed.RollbackTarget, bool) {
 	f.rollbackTargetRows = append(f.rollbackTargetRows, row)
+	if f.onRollbackTarget != nil {
+		f.onRollbackTarget()
+	}
 	return f.rollbackTarget, f.rollbackTargetOK
 }
 
