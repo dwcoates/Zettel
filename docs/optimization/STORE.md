@@ -86,8 +86,12 @@ applied once is never applied again, even after a newer write replaced it.
 - **A replaced file-plane write** takes the replacing batch's file and offset. For
   the same file that offset is never below the true one, so the existing sweep can
   only keep it too long. With no such offset it is kept.
-- **A replaced progress write of the live stream** is removed once a later batch of
-  the same producer has committed, because the shim never resends anything older.
+- **A shim's batches are numbered.** Each batch names its writer (one random id per
+  shim process) and its number, counted from 1 and unchanged on a resend. The store
+  keeps each writer's highest committed number, written in the batch's own
+  transaction, and absorbs whole any batch numbered at or below it.
+- **A replaced progress write in a numbered batch then needs no ledger row.** A
+  batch from a shim that does not number them yet is recorded as today.
 - **Every other replaced stream write is kept**, because a restarted shim can mint
   its id again. These were about 0.1% of the newest 300,000 stream rows.
 - `write_ledger_upsert_key` has no reader and is not carried over.
@@ -95,15 +99,22 @@ applied once is never applied again, even after a newer write replaced it.
 Two cases a simpler version gets wrong, each needing its own test:
 
 - One batch can hold two writes of the same row. If its reply is lost, the whole
-  batch comes again, and the first of the two must still be absorbed.
+  batch comes again, and the first of the two must still be absorbed. The batch's
+  number does that.
 - When a late write lands after a unit's conclusion, the store writes the
   conclusion again (`concludedAfter`). The row then names the conclusion's write,
   so the late write's own id has to go in the ledger.
 
-To prove before it is built:
+Why numbers, and not "a later batch has landed": the shim's store client speaks
+HTTP/1.1, so requests do not share one ordered connection. An attempt the shim
+gave up on could still reach the store after its next batch. With numbers that
+attempt is absorbed whatever the timing.
+
+To settle before it is built:
 
 - No shim code path mints a progress write's id from a fixed name.
-- An attempt the shim gave up on cannot commit after that shim's next batch.
+- A batch refused as malformed is sent again one row at a time. Each of those needs
+  a number of its own, and the refused batch committed nothing.
 
 Moving the live database over is its own problem. On a copy, on a loaded machine,
 dropping `write_ledger_upsert_key` alone held the writer for 56 s, so neither a
