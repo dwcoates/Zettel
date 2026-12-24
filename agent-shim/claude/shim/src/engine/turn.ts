@@ -1815,7 +1815,10 @@ export class TurnEngine {
         // daemon as the entry it last drew, converted exactly as a served line,
         // so it can remove it, and a restated line stays marked as history.
         yield create(shimv1.WatchAgentResponseSchema, {
-          frame: { case: frame.case, value: frame.value },
+          frame:
+            frame.case === "caughtUp"
+              ? { case: frame.case, value: create(shimv1.WatchAgentCaughtUpSchema, {}) }
+              : { case: frame.case, value: frame.value },
           writtenThrough: frame.writtenThrough,
         });
       }

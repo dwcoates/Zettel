@@ -22,6 +22,7 @@ import {
   type AgentOpening,
   type AgentPageSession,
   type AgentTailFrame,
+  type AgentTailLine,
 } from "../../src/store/persistence.js";
 import {
   createReader,
@@ -3747,7 +3748,7 @@ describe("a line the store retired", () => {
     session.close();
 
     // Assert.
-    const frame = next.value as AgentTailFrame;
+    const frame = next.value as AgentTailLine;
     expect([frame.case, frame.value.at?.value, unitOf(frame.value)]).toEqual([
       "retired",
       "4",
@@ -3769,7 +3770,7 @@ describe("a line the store retired", () => {
     session.close();
 
     // Assert.
-    const frame = next.value as AgentTailFrame;
+    const frame = next.value as AgentTailLine;
     expect([frame.case, frame.value.at?.value, unitOf(frame.value)]).toEqual([
       "entry",
       "4",
@@ -5025,16 +5026,21 @@ describe("a cut watch resumed by its write mark", () => {
     return { reader, openings };
   }
 
-  /** The next `count` frames of a tail, each as "arm pointer unit". */
+  /** A tail frame as "arm pointer unit", or as "arm mark" when it has no line. */
+  function named(frame: AgentTailFrame): string {
+    if (frame.case === "caughtUp")
+      return `${frame.case} ${frame.writtenThrough.value}`;
+    return `${frame.case} ${String(frame.value.at?.value)} ${String(unitOf(frame.value))}`;
+  }
+
+  /** The next `count` frames of a tail, each {@link named}. */
   async function nextFrames(
     tail: AsyncIterable<AgentTailFrame>,
     count: number,
   ): Promise<string[]> {
     const frames: string[] = [];
     for await (const frame of tail) {
-      frames.push(
-        `${frame.case} ${String(frame.value.at?.value)} ${String(unitOf(frame.value))}`,
-      );
+      frames.push(named(frame));
       if (frames.length === count) break;
     }
     return frames;
@@ -5412,9 +5418,7 @@ describe("a cut watch resumed by its write mark", () => {
     const frames: string[] = [];
     const drained = (async () => {
       for await (const frame of session.tail) {
-        frames.push(
-          `${frame.case} ${String(frame.value.at?.value)} ${String(unitOf(frame.value))}`,
-        );
+        frames.push(named(frame));
         // Concluded from inside the tail, with the replay already begun.
         if (frames.length === tt.concludeAfter) session.concludeThrough(pointer("2"));
       }
@@ -6096,7 +6100,11 @@ describe("a cut watch resumed by its write mark", () => {
       const { reader, openings } = scripted(
         [
           () => openedAt("m1", WATCH, [storedLine("4", "unit-d")]),
-          () => openedAt("m1", WATCH_2, [storedLine("5", "unit-e")]),
+          () =>
+            openedAt("m1", WATCH_2, [
+              storedLine("5", "unit-e"),
+              storedLine("4", "unit-d"),
+            ]),
         ],
         [
           endingWatch([
@@ -6118,10 +6126,10 @@ describe("a cut watch resumed by its write mark", () => {
       const frames = await nextFrames(session.tail, 5);
       session.close();
 
-      // Assert. The pointer is the page's newest, not one of a restated line.
+      // Assert. The pointer is the caller's own, never one the page reached.
       expect(openings).toEqual([
         "knownThrough 2 since m1",
-        "knownThrough 4 since m1",
+        "knownThrough 2 since m1",
       ]);
       expect(frames).toEqual([
         "restated 0 unit-z-done",
@@ -6179,6 +6187,174 @@ describe("a cut watch resumed by its write mark", () => {
 
       // Assert.
       expect(frames).toEqual(["entry 10 unit-j", "restated 4 unit-d"]);
+    });
+
+    it.each([
+      {
+        name: "the book's newest line, which its page carried",
+        page: [storedLine("3", "unit-c")],
+        gap: [
+          push("restated", "1", "unit-a-done"),
+          push("restated", "3", "unit-c", "m4"),
+        ],
+        want: ["restated 1 unit-a-done", "caughtUp m4"],
+      },
+      {
+        name: "the only line it was owed",
+        page: [storedLine("3", "unit-c")],
+        gap: [push("restated", "3", "unit-c", "m4")],
+        want: ["caughtUp m4"],
+      },
+    ])("brings its caller the mark of a last line it withholds: $name", async (tt) => {
+      // Arrange.
+      const { reader } = scripted(
+        [() => openedAt("m1", WATCH, tt.page)],
+        [standingWatch(tt.gap)],
+      );
+      const session = await reader.openAgentPage(BOOK, CUT_CALLER);
+
+      // Act.
+      const frames = await nextFrames(session.tail, tt.want.length);
+      session.close();
+
+      // Assert.
+      expect(frames).toEqual(tt.want);
+    });
+
+    it("brings its caller that mark on a watch resumed by one too", async () => {
+      // Arrange. The second watch owes line 3 as it was already served.
+      const { reader } = scripted(
+        [() => openedAt("m1", WATCH), () => openedAt("m3", WATCH_2)],
+        [
+          endingWatch([push("restated", "3", "unit-c", "m3")]),
+          standingWatch([push("line", "3", "unit-c", "m4")]),
+        ],
+      );
+      const session = await reader.openAgentPage(BOOK, CUT_CALLER);
+
+      // Act.
+      const frames = await nextFrames(session.tail, 2);
+      session.close();
+
+      // Assert.
+      expect(frames).toEqual(["restated 3 unit-c", "caughtUp m4"]);
+    });
+
+    it("sends a caller that stated no mark no frame without a line", async () => {
+      // It may be a daemon older than the arm, which would record the frame as
+      // one it cannot read.
+      // Arrange.
+      const { reader } = scripted(
+        [
+          () => openedAt("m1", WATCH, [storedLine("1", "unit-a")]),
+          () => openedAt("m1", WATCH_2),
+        ],
+        [
+          endingWatch([]),
+          standingWatch([
+            push("line", "1", "unit-a", "m2"),
+            push("line", "2", "unit-b", "m3"),
+          ]),
+        ],
+      );
+      const session = await reader.openAgentPage(BOOK, {
+        case: "knownThrough",
+        value: pointer("0"),
+      });
+
+      // Act.
+      const frames = await nextFrames(session.tail, 1);
+      session.close();
+
+      // Assert.
+      expect(frames).toEqual(["entry 2 unit-b"]);
+    });
+
+    /** Every second answer of a store that can no longer restate. */
+    const RESTATES_NO_MORE = [
+      { name: "an older store answers the re-open", refusal: undefined },
+      { name: "the store refuses the mark at the re-open", refusal: staleMark },
+    ];
+
+    it.each(RESTATES_NO_MORE)("loses nothing its page stopped short of, and says what is history, when $name", async (tt) => {
+      // The first page stopped at 9, with 4 and 5 below it. By the second open
+      // the page reaches the caller's pointer, 9 was updated and 10 written.
+      // Arrange.
+      const wholeGap = (): storev1.OpenAgentSessionResponse =>
+        openedAt("n5", WATCH_2, [
+          placedAt(storedLine("10", "unit-j"), 100n),
+          placedAt(storedLine("9", "unit-i-done"), 90n),
+          placedAt(storedLine("5", "unit-e"), 50n),
+          placedAt(storedLine("4", "unit-d"), 40n),
+        ]);
+      const { reader, openings } = scripted(
+        [
+          () => openedShort(WATCH, [placedAt(storedLine("9", "unit-i"), 90n)]),
+          ...(tt.refusal === undefined ? [] : [tt.refusal]),
+          wholeGap,
+        ],
+        [
+          endingWatch([
+            create(storev1.WatchAgentSessionResponseSchema, {
+              frame: {
+                case: "restated",
+                value: placedAt(storedLine("4", "unit-d"), 40n),
+              },
+            }),
+          ]),
+          standingWatch([push("line", "11", "unit-k", "n6")]),
+        ],
+      );
+      const session = await reader.openAgentPage(BOOK, CUT_CALLER);
+
+      // Act.
+      const frames = await nextFrames(session.tail, 5);
+      const through = session.servedThrough();
+      session.close();
+
+      // Assert.
+      expect(openings.slice(1)).toEqual(
+        tt.refusal === undefined
+          ? ["knownThrough 2 since m1"]
+          : ["knownThrough 2 since m1", "knownThrough 2"],
+      );
+      expect(frames).toEqual([
+        "restated 4 unit-d",
+        "restated 5 unit-e",
+        "restated 9 unit-i-done",
+        "entry 10 unit-j",
+        "entry 11 unit-k",
+      ]);
+      expect(through).toBe("11");
+    });
+
+    it("does not end on a conclusion across a cut that left it owing", async () => {
+      // Arrange. Both opens name the caller's own line the newest.
+      const { reader } = scripted(
+        [
+          () => openedAt("m1", WATCH, [], "2"),
+          () => openedAt("m1", WATCH_2, [], "2"),
+        ],
+        [
+          endingWatch([push("restated", "0", "unit-z-done")]),
+          standingWatch([
+            push("restated", "0", "unit-z-done"),
+            push("restated", "1", "unit-a-done", "m3"),
+          ]),
+        ],
+      );
+      const session = await reader.openAgentPage(BOOK, CUT_CALLER);
+      const tail = session.tail[Symbol.asyncIterator]();
+      const frames = [await tail.next()];
+
+      // Act.
+      session.concludeThrough(pointer("2"));
+      frames.push(await tail.next(), await tail.next());
+
+      // Assert.
+      expect(
+        frames.map((next) => (next.done === true ? "done" : named(next.value))),
+      ).toEqual(["restated 0 unit-z-done", "restated 1 unit-a-done", "done"]);
     });
 
     it("does not end on a conclusion while it still owes what was missed", async () => {
@@ -6324,6 +6500,49 @@ describe("a cut watch resumed by its write mark", () => {
         "knownThrough 2 since m1",
         "knownThrough 2 since m1",
       ]);
+    });
+
+    it("records no fallback when the pointer is refused too", async () => {
+      // Arrange.
+      const stale = (): storev1.OpenAgentSessionResponse =>
+        refusedOpen(
+          {
+            case: "stalePointer",
+            value: create(storev1.OpenAgentSessionStalePointerSchema, {}),
+          },
+          "names no line of this book",
+        );
+      const { reader } = scripted([stale, stale], []);
+      const before = logSinkMark();
+
+      // Act.
+      await expect(reader.openAgentPage(BOOK, CUT_CALLER)).rejects.toThrow();
+
+      // Assert.
+      expect(
+        logRecordsSince(before).filter((record) =>
+          record.message.includes("caught up from the caller's pointer alone"),
+        ),
+      ).toEqual([]);
+    });
+
+    it("records that an unheeded mark's page stopped short of the pointer", async () => {
+      // Arrange.
+      const { reader } = scripted(
+        [() => opened(morePage([storedLine("9", "unit-i")]), WATCH)],
+        [],
+      );
+      const before = logSinkMark();
+
+      // Act.
+      (await reader.openAgentPage(BOOK, CUT_CALLER)).close();
+
+      // Assert.
+      expect(logRecordsSince(before)).toContainEqual(
+        expect.objectContaining({
+          context: containing({ known_through: "2", page_stopped_short: true }),
+        }),
+      );
     });
 
     it("surfaces the pointer's own refusal, which the mark was not at fault for", async () => {

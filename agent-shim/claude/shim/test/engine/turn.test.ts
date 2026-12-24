@@ -2866,6 +2866,7 @@ describe("WatchAgent", () => {
       create(shimv1.WatchAgentRequestSchema, {}),
     )) {
       if (response.frame.case === "page") continue;
+      if (response.frame.case === "caughtUp") throw new Error("a retired line was relayed with no entry");
       frames.push({ arm: response.frame.case ?? "", at: response.frame.value?.at?.value });
     }
 
@@ -2899,6 +2900,23 @@ describe("WatchAgent", () => {
 
     // Assert.
     expect(frames).toEqual(["page m-1", "restated undefined", "entry m-3"]);
+  });
+
+  it("relays a mark whose line was withheld as a frame with no entry", async () => {
+    // Arrange.
+    const h = await harness();
+    h.persistence.tail = [
+      { case: "caughtUp", writtenThrough: create(conversationv1.HistoryWriteMarkSchema, { value: "m-3" }) },
+    ];
+    const frames: string[] = [];
+
+    // Act.
+    for await (const response of h.turns.watchAgent(create(shimv1.WatchAgentRequestSchema, {}))) {
+      frames.push(`${String(response.frame.case)} ${String(response.writtenThrough?.value)}`);
+    }
+
+    // Assert.
+    expect(frames).toEqual(["page undefined", "caughtUp m-3"]);
   });
 
   it("opens by the pointer and the mark a consumer states together", async () => {

@@ -147,14 +147,27 @@ export interface PersistEntryContent {
  *   on the page as it stands. It is history a consumer missed, never news, so
  *   its pointer is no high-water mark.
  *
+ * - `caughtUp`: no line, only the mark of one. The last line owed to a caller
+ *   that opened with its own mark was withheld, because the consumer holds it
+ *   as it stands, and the mark on it must reach the consumer all the same.
+ *
  * `writtenThrough` is the write mark the frame brings the consumer to, relayed
  * from the store and absent on a frame that moves none.
  */
-export type AgentTailFrame = {
+export type AgentTailFrame = AgentTailLine | AgentTailMark;
+
+/** A tail frame that carries a line of the book. */
+export interface AgentTailLine {
   readonly case: "entry" | "retired" | "restated";
   readonly value: conversationv1.HistoryEntryAt;
-  readonly writtenThrough?: conversationv1.HistoryWriteMark;
-};
+  readonly writtenThrough?: conversationv1.HistoryWriteMark | undefined;
+}
+
+/** A tail frame that carries only a write mark. */
+interface AgentTailMark {
+  readonly case: "caughtUp";
+  readonly writtenThrough: conversationv1.HistoryWriteMark;
+}
 
 /**
  * One agent's book, opened: the page the caller repaints from, and the tail
