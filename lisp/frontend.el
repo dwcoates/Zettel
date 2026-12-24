@@ -1421,12 +1421,16 @@ disagree about which workspaces are owed a page.
 Refusals, all preconditions rather than failures:
 
   - `:not-live'          a dead or killed workspace;
+  - `:already-mounted'   a live webview buffer already exists (this is
+                         what makes pre-creation idempotent).  Asked
+                         before the frontend is resolved, because it is
+                         the answer for every open workspace of every
+                         roster push, and resolving allocated 33 KB of
+                         a push (67 workspaces, 2026-12-23);
   - `:not-gui'           a workspace whose frontend is not the web gui;
   - `:no-ref'            no `WorkspaceRef' yet, so no URL exists to
                          mount — the roster has not reached this
                          workspace, and a guessed URL is not an option;
-  - `:already-mounted'   a live webview buffer already exists (this is
-                         what makes pre-creation idempotent);
   - `:no-xwidget'        an Emacs with no xwidget support has no webview
                          to make;
   - `:no-page-views'     an Emacs without zettel-emacs's page view
@@ -1438,9 +1442,9 @@ Refusals, all preconditions rather than failures:
                          page (webview-recovery.el)."
   (cond
    ((not (zettel-workspace--ws-live-p ws)) :not-live)
+   ((buffer-live-p (zettel-workspace--ws-get ws :frontend-buffer)) :already-mounted)
    ((not (zettel-workspace--ws-gui-frontend-p ws)) :not-gui)
    ((null (and (fboundp 'zettel-workspace-host-ref) (zettel-workspace-host-ref ws))) :no-ref)
-   ((buffer-live-p (zettel-workspace--ws-get ws :frontend-buffer)) :already-mounted)
    ((not (zettel-workspace--frontend-xwidget-available-p)) :no-xwidget)
    ((not (zettel-workspace--frontend-page-views-available-p)) :no-page-views)
    ((null (and (fboundp 'zettel-workspace-host-page-conn) (zettel-workspace-host-page-conn ws)))

@@ -2346,6 +2346,21 @@ every slot."
                           :already-mounted))))
         (kill-buffer buf)))))
 
+(ert-deftest zettel-workspace-test-frontend-precreate-refuses-a-mounted-workspace-without-resolving-its-frontend ()
+  "A workspace that holds its page is refused on that alone: every roster push asks
+this of every open workspace, and resolving a frontend is the costly part."
+  (zettel-workspace-test--with-clean-state
+    (let ((page (generate-new-buffer " *mounted-page*")))
+      (unwind-protect
+          (cl-letf (((symbol-function 'zettel-workspace--ws-live-p) (lambda (_ws) t))
+                    ((symbol-function 'zettel-workspace--ws-gui-frontend-p)
+                     (lambda (_ws) (error "the frontend was resolved"))))
+            ;; Arrange
+            (zettel-workspace--ws-put "alpha" :frontend-buffer page)
+            ;; Act / Assert
+            (should (eq (zettel-workspace--frontend-precreate-refusal "alpha") :already-mounted)))
+        (kill-buffer page)))))
+
 (ert-deftest zettel-workspace-test-frontend-precreate-accepts-the-backlogged-workspace-looked-at ()
   "A hidden workspace the user stands on is owed its page like any other."
   ;; Arrange
