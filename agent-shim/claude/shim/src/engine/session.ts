@@ -4666,19 +4666,17 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   /**
    * Ask the vendor for `effort` and answer with the outcome. The vendor's
    * refusal IS the answer: swallowing it would leave the daemon drawing a
-   * level the session does not run at. `replaced` when the vendor's process was
-   * replaced under the change: what it said is not the new one's word.
+   * level the session does not run at. `replaced` when no process stands to
+   * ask, or the one asked was replaced under the change: what it said is not
+   * the new one's word. The change then goes back to {@link landEffort}.
    */
   async function effortApplied(
     asked: conversationv1.AgentEffortLevel,
   ): Promise<shimv1.SetSessionEffortResponse | "replaced"> {
     const active = query;
-    if (active === undefined) {
-      return setSessionEffortRefused(
-        { kind: "noSession" },
-        "the session's query ended before the effort change could land",
-      );
-    }
+    // NO PROCESS TO ASK: landEffort waits for the one replacing it, or keeps
+    // the level for the one that comes.
+    if (active === undefined) return "replaced";
     try {
       await active.applyFlagSettings({ effortLevel: vendorEffortLevel(asked) });
     } catch (err) {

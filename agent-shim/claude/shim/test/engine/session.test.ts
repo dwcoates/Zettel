@@ -6480,6 +6480,52 @@ describe("the picked effort, on every vendor process the session opens", () => {
     );
   });
 
+  it("that waited for a turn whose end meets a replacement reaches the new process", async () => {
+    // Arrange: a model and an effort change wait on a keep-alive, a prompt that
+    // owes the rewind waits behind it, and the model change is answered only
+    // once the prompt's replacement closes the first process, whose exit the
+    // replacement waits for.
+    const h = harness();
+    await startedAt(h, LOW);
+    await realTurn(h, "turn-0", [assistantMessage("real-uuid")]);
+    const first = h.queries[0]?.query;
+    if (first === undefined) throw new Error("the session opened no query");
+    let modelLanded: () => void = () => undefined;
+    vi.spyOn(first, "setModel").mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          modelLanded = resolve;
+        }),
+    );
+    h.queries[0]?.spec.onChildSpawn?.();
+    const close = first.close.bind(first);
+    vi.spyOn(first, "close").mockImplementation(() => {
+      modelLanded();
+      close();
+    });
+    keepaliveNow(h);
+    await drainTurns();
+    const remodeling = h.engine.setSessionModel(
+      create(shimv1.SetSessionModelRequestSchema, { model: create(conversationv1.AgentModelSchema, { name: "claude-opus-5" }) }),
+    );
+    const picking = pick(h, HIGH);
+    const starting = startDuring(h, "turn-1");
+
+    // Act
+    const closing = h.engine.onSdkMessage(answering(h, resultMessage("ka-result")));
+    await drainTurns();
+    h.queries[0]?.spec.onChildExit?.({ code: 0, signal: null });
+    const next = await untilQuery(h, 1);
+    await starting;
+    await closing;
+    await h.engine.onSdkMessage(answering(h, resultMessage("turn-1-result")));
+    await remodeling;
+
+    // Assert
+    expect((await picking).result.case).toBe("success");
+    expect(next.query.calls).toContain("applyFlagSettings:effortLevel=high");
+  });
+
   it("asked of a session whose query ends under it is refused by nobody", async () => {
     // Arrange
     const h = harness();
