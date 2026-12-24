@@ -455,3 +455,4 @@ nothing was then drawn held 4.4 MB in the third life, and 0.2 to 11.5 MB from on
 life to the next. "Nothing found" is an upper bound: it rests on INFO
 records, and a page served from memory is recorded only at DEBUG. The queue is read
 as it stood that day, and the third life had run for five minutes.
+| Tier moves (`test-tier-moves`) | Daemon integration tests: from 275 to 32, each naming what only it proves (`tier-moves/STAY.tsv`). Their CPU per gate: from about 400 CPU-s to under 100. The store, sidecar and e2e tests are judged the same way next. No test goes before a fault injected in the code it guards fails a named unit test. | The list and the audit of all 275. No test removed yet. | Before, 2026-12-23, mean over the new repository's gates (`zettel_test_cpu_seconds`): 405 CPU-s in the integration package's tests, 50 of them in the 32 that stay. After: not measured yet. |
