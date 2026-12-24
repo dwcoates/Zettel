@@ -187,31 +187,38 @@ func (l *Logger) write(level, operation, template, function string, ctx Context)
 		return
 	}
 	line := encode(id, at, message, merged)
+	l.toSink(func(sink io.Writer) ([]byte, error) {
+		_, err := sink.Write(line)
+		return line, err
+	}, func() { l.out.folder.Refused(ticket) })
+}
+
+// toSink is the ONE way the sink is written, but for the counts it asks for as it
+// is let go of (BeforeRelease). WRITE has the sink under mu and answers the line
+// it wrote. A line the sink refused goes to the terminal, and REFUSED runs. What
+// came of a roll the write needed is recorded last, with no lock held.
+func (l *Logger) toSink(write func(sink io.Writer) (line []byte, err error), refused func()) {
 	l.out.mu.Lock()
-	_, err := l.out.sink.Write(line)
+	line, err := write(l.out.sink)
 	l.out.mu.Unlock()
 	if err != nil {
 		l.refused(line, err)
-		l.out.folder.Refused(ticket)
+		refused()
 	}
 	l.recordRolls()
 }
 
 // writeCount writes one count of repeated records (repeats.Options.Write).
 func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
-	var line []byte
-	l.out.mu.Lock()
-	err := sharedlogging.WriteHeld(l.out.sink, func() []byte {
-		if c, ok := take(); ok {
-			line = l.countLine(c)
-		}
-		return line
-	})
-	l.out.mu.Unlock()
-	if err != nil {
-		l.refused(line, err)
-	}
-	l.recordRolls()
+	l.toSink(func(sink io.Writer) (line []byte, err error) {
+		err = sharedlogging.WriteHeld(sink, func() []byte {
+			if c, ok := take(); ok {
+				line = l.countLine(c)
+			}
+			return line
+		})
+		return line, err
+	}, func() {})
 }
 
 // recordRolls records what came of any roll the last write needed

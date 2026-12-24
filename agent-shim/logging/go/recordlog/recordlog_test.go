@@ -651,6 +651,9 @@ func TestWhatCameOfARollIsRecordedAfterTheWriteThatNeededIt(t *testing.T) {
 				log.With(Context{"graph": "g"}).Info("learn.other", "said", nil)
 			},
 			rolltest.Record{Operation: "learn.log.roll_elsewhere", Level: "info"}},
+		{"a roll another process made, at a count", func(t *testing.T, path string) { rolltest.RolledByAnother(t, path) },
+			func(_ *Logger, clock *repeatstest.Clock) { clock.Advance(repeats.Window) },
+			rolltest.Record{Operation: "learn.log.roll_elsewhere", Level: "info", Joined: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -665,6 +668,10 @@ func TestWhatCameOfARollIsRecordedAfterTheWriteThatNeededIt(t *testing.T) {
 			log.Info("learn.test", "said", nil)
 			log.Info("learn.test", "said", nil)
 			rolltest.Fill(t, file, file.Size())
+			before, err := file.File().Stat()
+			if err != nil {
+				t.Fatal(err)
+			}
 			tt.stop(t, file.Path())
 
 			// Act
@@ -677,6 +684,9 @@ func TestWhatCameOfARollIsRecordedAfterTheWriteThatNeededIt(t *testing.T) {
 			}
 			tt.want.Log, tt.want.Cap = file.Path(), rolltest.Cap
 			rec := rolltest.Require(t, decodeAll(t, string(body)), tt.want)
+			if tt.want.Joined {
+				rolltest.RequireJoined(t, file, before.Mode().Perm())
+			}
 			if rec["context"].(map[string]any)["graph"] != nil || terminal.Len() != 0 {
 				t.Errorf("record %v, terminal %q; want nothing of the record that needed the roll, and nothing refused", rec, terminal.String())
 			}
