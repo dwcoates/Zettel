@@ -459,7 +459,9 @@ unit".
 - **Every file is placed.** Each file of the checkout is in a keyed suite's
   envelope, in `roster.AlwaysRunRegions`, or in `roster.ReadByNoSuite`; an
   unplaced file fails the run (`placement: <file> is read by no suite and
-  listed nowhere`) without stopping reuse.
+  listed nowhere`) without stopping reuse. A run of less than whole suites
+  (`-go`, `-vitest`, `-ert`, `-harness`) skips the check, which derives every
+  suite's inputs.
 - **`testrun plan [--json] [--suites a,b] [--no-reuse]`** prints what a run
   would run and reuse, unit by unit, without running anything. The records
   live in `$ZETTEL_HOME/test-passes/<suite>@<unit>/` (`/` spelled

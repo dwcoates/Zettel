@@ -427,7 +427,9 @@ type fakeReuser struct {
 	reused   map[string]bool
 	units    map[string]bool
 	unplaced []string
-	mode     *reuse.Mode
+	// placementErr fails the placement check.
+	placementErr error
+	mode         *reuse.Mode
 	// decideErr fails every decision.
 	decideErr error
 	// suiteDecideErrs fails the decision of each suite named.
@@ -471,7 +473,9 @@ func (f fakeReuser) Decide(s roster.Suite, u suites.Units, mode reuse.Mode, _ er
 	return v, nil
 }
 
-func (f fakeReuser) Unplaced([]reuse.SuiteVerdict) ([]string, error) { return f.unplaced, nil }
+func (f fakeReuser) Unplaced([]reuse.SuiteVerdict) ([]string, error) {
+	return f.unplaced, f.placementErr
+}
 
 func (f fakeReuser) Confine(_ reuse.SuiteVerdict, u suites.Units) suites.Units { return u }
 
@@ -1432,8 +1436,9 @@ func TestTheRunsEndedEventAgreesWithItsExitStatus(t *testing.T) {
 		name         string
 		exits        map[string]int
 		unplaced     []string
+		placementErr error
 		recordErr    error
-		selected     bool
+		selected     *testrunv1.TestRunRequest
 		wantCode     int
 		wantPassed   bool
 		wantFailed   int32
@@ -1443,7 +1448,11 @@ func TestTheRunsEndedEventAgreesWithItsExitStatus(t *testing.T) {
 			name: "an unplaced file fails a full run whose units passed", unplaced: []string{"newdir/thing.go"}, wantCode: 1,
 			wantFailures: []string{"placement: 1 file(s) are read by no suite and listed nowhere (newdir/thing.go); place each in testrun/roster"},
 		},
-		{name: "an unplaced file leaves a targeted run passed", unplaced: []string{"newdir/thing.go"}, selected: true, wantPassed: true},
+		{
+			name: "an unplaced file fails a run of a selected whole suite", unplaced: []string{"newdir/thing.go"}, selected: &testrunv1.TestRunRequest{Selections: []*testrunv1.TestSelection{suiteSel("daemon")}}, wantCode: 1,
+			wantFailures: []string{"placement: 1 file(s) are read by no suite and listed nowhere (newdir/thing.go); place each in testrun/roster"},
+		},
+		{name: "a targeted run never asks where the checkout's files are placed", placementErr: errors.New("go list failed"), selected: harnessSelection(), wantPassed: true},
 		{
 			name: "passes that cannot be recorded fail the run", recordErr: errors.New("disk full"), wantCode: 1,
 			wantFailures: []string{"recording this run's passes failed: disk full"},
@@ -1455,12 +1464,13 @@ func TestTheRunsEndedEventAgreesWithItsExitStatus(t *testing.T) {
 			// Arrange
 			h := newHarness(t, tc.exits, nil)
 			h.reuser.unplaced = tc.unplaced
+			h.reuser.placementErr = tc.placementErr
 			h.reuser.recordErr = tc.recordErr
 			var stream bytes.Buffer
 			h.deps.Events = events.New(&stream, h.deps.Log)
 			var argv []string
-			if tc.selected {
-				argv = []string{"--selection", writeSelection(t, harnessSelection())}
+			if tc.selected != nil {
+				argv = []string{"--selection", writeSelection(t, tc.selected)}
 			}
 
 			// Act

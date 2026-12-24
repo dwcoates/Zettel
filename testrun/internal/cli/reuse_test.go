@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -49,6 +50,23 @@ func TestARunHandsRecordEveryUnitsResultFailedSuitesIncluded(t *testing.T) {
 	got := *h.reuser.recordedUnits
 	if !slices.Contains(got, "daemon") || !slices.Contains(got, "store") {
 		t.Fatalf("Record was handed %v, want the passing daemon's and the failing store's units", got)
+	}
+}
+
+func TestAPlacementCheckThatCannotRunAbortsAFullRun(t *testing.T) {
+	// Arrange
+	h := newHarness(t, nil, nil)
+	h.reuser.placementErr = errors.New("go list failed")
+
+	// Act
+	code := h.run(t)
+
+	// Assert
+	if code != 1 || !strings.Contains(h.errOut.String(), "the placement check could not run: go list failed") {
+		t.Fatalf("exit = %d, stderr:\n%s\nwant 1 and the check's failure", code, h.errOut)
+	}
+	if len(h.exec.ran) != 0 {
+		t.Fatalf("ran %v, want nothing", h.exec.ran)
 	}
 }
 
