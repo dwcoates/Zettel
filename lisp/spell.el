@@ -314,23 +314,102 @@ The queue's timer; it disarms itself, so the next insertion arms another."
           zettel-workspace--spell-check-timer nil)
     (mapc #'zettel-workspace--spell-check-pending buffers)))
 
+;; A WORD HUNSPELL CALLED CORRECT IS NOT ASKED ABOUT AGAIN.  Each check starts a
+;; hunspell of its own, which loads the whole dictionary: its answer came 255 ms
+;; later at the median (2026-12-24), and prose repeats most of its words.  ONLY
+;; CORRECT WORDS ARE REMEMBERED: a misspelling can become a word at any moment,
+;; when the person adds it to their dictionary, so it is always asked again.
+;;
+;; THEY ARE CORRECT ONLY BY THE WORD LISTS THAT JUDGED THEM, so each state of
+;; those files has a table of its own, and a changed file starts a new one.  A
+;; check keeps the table it was sent under and remembers into that one: an
+;; answer from the lists as they were lands in a table nothing reads any more,
+;; and can never pass for the new lists' answer.
+
+(defconst zettel-workspace--spell-correct-words-bound 5000
+  "How many correct words are remembered before they are all forgotten.
+More than the distinct words a day of prompts holds; the bound only keeps
+an editor that runs for months from growing without end.")
+
+(defvar zettel-workspace--spell-correct-words nil
+  "The words hunspell called correct, as (STAMP . WORDS), or nil before any.
+WORDS is a hash table keyed by the word, and STAMP the
+`zettel-workspace--spell-stamp' its words were judged under.")
+
+(defvar-local zettel-workspace--spell-dictionary-files nil
+  "The files of the dictionary this composer is checked against.")
+
+(defun zettel-workspace--spell-personal-lists (name)
+  "Return every file hunspell may read as a personal list beside NAME.
+It reads `.hunspell_NAME' and the file `WORDLIST' names, both when both are
+there, each from the home directory and from the one it runs in (tried on
+hunspell 1.7, 2026-12-24)."
+  (let* ((named (getenv "WORDLIST"))
+         (lists (cons (concat ".hunspell_" name)
+                      (unless (member named '(nil "")) (list named)))))
+    (delete-dups
+     (cl-loop for dir in (list "~" temporary-file-directory)
+              append (mapcar (lambda (list) (expand-file-name list dir)) lists)))))
+
+(defun zettel-workspace--spell-stamp ()
+  "Return what decides which words are correct in the current composer.
+The dictionary's name, and when each of its files and each personal list was
+last changed, nil for one that is not there."
+  (cons ispell-local-dictionary
+        (mapcar (lambda (file) (file-attribute-modification-time (file-attributes file)))
+                (append zettel-workspace--spell-dictionary-files
+                        (zettel-workspace--spell-personal-lists ispell-local-dictionary)))))
+
+(defun zettel-workspace--spell-known-words ()
+  "Return the table of words known correct by the word lists as they stand.
+Reads when the files changed, so it is called once a check, never on a key."
+  (let ((stamp (zettel-workspace--spell-stamp))
+        (known zettel-workspace--spell-correct-words))
+    (unless (and known (equal (car known) stamp))
+      (when known
+        (let ((ws (zettel-workspace--spell-ws)))
+          (zettel-workspace--log ws "elisp.spell.words-forgotten ws={ws} words={words} dictionary={dictionary} reason=word-lists-changed"
+                           :ws ws :words (hash-table-count (cdr known)) :dictionary ispell-local-dictionary)))
+      (setq zettel-workspace--spell-correct-words
+            (cons stamp (make-hash-table :test 'equal))))
+    (cdr zettel-workspace--spell-correct-words)))
+
+(defun zettel-workspace--spell-one-word-p (text)
+  "Return non-nil when TEXT is one word: no whitespace, and not empty."
+  (and (not (string-empty-p text))
+       (not (string-match-p "[[:space:]\n]" text))))
+
+(defun zettel-workspace--spell-remember-correct (text known)
+  "Remember TEXT, which hunspell called correct, in KNOWN when it is one word.
+KNOWN is the `zettel-workspace--spell-known-words' its check was sent under."
+  (when (zettel-workspace--spell-one-word-p text)
+    (when (>= (hash-table-count known) zettel-workspace--spell-correct-words-bound)
+      (clrhash known))
+    (puthash text t known)))
+
 (defun zettel-workspace--spell-check-pending (buffer)
   "Send BUFFER's queued insertions to hunspell, then forget the queue.
 A BUFFER killed, or no longer spellchecked, before the check ran has
-nothing left to check.  The span's markers live on until the answer is
-applied (`zettel-workspace--spell-apply')."
+nothing left to check, and one word hunspell already called correct is
+answered so at once (`zettel-workspace--spell-known-words').  The span's
+markers live on until the answer is applied (`zettel-workspace--spell-apply')."
   (when (buffer-live-p buffer)
     (with-current-buffer buffer
       (when-let* ((pending zettel-workspace--spell-pending))
         (setq zettel-workspace--spell-pending nil)
         (if (not flyspell-mode)
             (zettel-workspace--spell-release pending)
-          (let ((ws (zettel-workspace--spell-ws))
-                (text (buffer-substring-no-properties (car pending) (cdr pending))))
-            (zettel-workspace--spell-run-hunspell
-             (zettel-workspace--spell-hunspell-input text)
-             (lambda (ok output)
-               (zettel-workspace--spell-answered ws buffer pending text ok output)))))))))
+          (let ((text (buffer-substring-no-properties (car pending) (cdr pending)))
+                (known (zettel-workspace--spell-known-words)))
+            (if (gethash text known)
+                (progn
+                  (zettel-workspace--spell-apply (car pending) (cdr pending) text nil)
+                  (zettel-workspace--spell-release pending))
+              (let ((ws (zettel-workspace--spell-ws)))
+                (zettel-workspace--spell-run-hunspell
+                 (zettel-workspace--spell-hunspell-input text)
+                 (lambda (ok output)
+                   (zettel-workspace--spell-answered ws buffer pending text known ok output)))))))))))
 
 (defun zettel-workspace--spell-release (span)
   "Point SPAN's two markers nowhere."
@@ -357,8 +436,9 @@ line closing each input line) names none."
         (cl-pushnew (match-string 1 line) words :test #'equal)))
     (nreverse words)))
 
-(defun zettel-workspace--spell-answered (ws buffer span text ok output)
+(defun zettel-workspace--spell-answered (ws buffer span text known ok output)
   "Apply hunspell's OUTPUT for BUFFER's SPAN, the check of TEXT queued for WS.
+KNOWN is the table a word it calls correct is remembered in.
 OK nil is a hunspell that failed: recorded at WARN with what it said, and
 nothing is highlighted.  A BUFFER killed, or no longer spellchecked, while
 hunspell worked takes nothing."
@@ -372,8 +452,10 @@ hunspell worked takes nothing."
        ((buffer-live-p buffer)
         (with-current-buffer buffer
           (when flyspell-mode
-            (zettel-workspace--spell-apply (car span) (cdr span) text
-                                     (zettel-workspace--spell-misspelled-words output))))))
+            (let ((misspelled (zettel-workspace--spell-misspelled-words output)))
+              (unless misspelled
+                (zettel-workspace--spell-remember-correct text known))
+              (zettel-workspace--spell-apply (car span) (cdr span) text misspelled))))))
     (zettel-workspace--spell-release span)))
 
 (defun zettel-workspace--spell-apply (beg end text words)
@@ -714,6 +796,7 @@ log says what is missing and how to install it, once per Emacs."
               (dir (plist-get dictionary :dir)))
           (zettel-workspace--spell-configure-ispell ws program name dir)
           (setq-local ispell-local-dictionary name)
+          (setq zettel-workspace--spell-dictionary-files (plist-get dictionary :files))
           (setq-local flyspell-generic-check-word-predicate #'zettel-workspace--spell-check-word-p)
           (setq-local zettel-workspace--spell-composer t)
           (setq-local minor-mode-overriding-map-alist
