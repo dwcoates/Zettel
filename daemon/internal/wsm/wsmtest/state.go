@@ -2,7 +2,10 @@ package wsmtest
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 
@@ -66,6 +69,44 @@ func MemoryOnDemand(t testing.TB, opts ...wsm.Option) func() wsm.DB {
 			db = opened
 		}
 		return db
+	}
+}
+
+// freshFile is a state database file as this build creates one, built once per
+// test binary.
+var freshFile = sync.OnceValues(func() (data []byte, err error) {
+	dir, err := os.MkdirTemp("", "wsmtest-fresh-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	path := filepath.Join(dir, "wsm.db")
+	db, err := wsm.Open(context.Background(), path, wsm.WithUnsyncedWrites())
+	if err != nil {
+		return nil, err
+	}
+	if err := db.Close(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
+})
+
+// FreshFile writes a state database this build just created at path, closed,
+// for a fixture that opens one per test: a copy opened costs 2 ms, a file
+// created 9 (2026-12-23). A file already at path is refused.
+func FreshFile(t testing.TB, path string) {
+	t.Helper()
+	data, err := freshFile()
+	if err != nil {
+		t.Fatalf("wsmtest: create a fresh state database: %v", err)
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		t.Fatalf("wsmtest: write a fresh state database at %s: %v", path, err)
+	}
+	_, err = file.Write(data)
+	if err := errors.Join(err, file.Close()); err != nil {
+		t.Fatalf("wsmtest: write a fresh state database at %s: %v", path, err)
 	}
 }
 

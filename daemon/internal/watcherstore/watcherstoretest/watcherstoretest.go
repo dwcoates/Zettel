@@ -2,9 +2,8 @@
 // for a test: the attach reads the daemon's own schema, so a test cannot pass
 // over a table the daemon does not have.
 //
-// THE DAEMON'S SCHEMA IS BUILT ONCE PER TEST BINARY (every migration's
-// schema is the expensive part), and every case opens its own copy of the
-// template file (zettel-tests, pitfall 23).
+// THE DAEMON'S FILE IS CREATED ONCE PER TEST BINARY, and every case opens its
+// own copy of it (wsmtest.FreshFile).
 package watcherstoretest
 
 import (
@@ -12,43 +11,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sync"
 	"testing"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/tempdirs"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
 )
-
-var (
-	templateOnce sync.Once
-	templatePath string
-	templateErr  error
-)
-
-// template builds the template daemon file once per test binary.
-func template(t testing.TB) string {
-	t.Helper()
-	templateOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "watcherstore-daemon-template-")
-		if err != nil {
-			templateErr = err
-			return
-		}
-		templatePath = filepath.Join(dir, "wsm.db")
-		db, err := wsm.Open(context.Background(), templatePath, wsm.WithLogger(dlog.Nowhere()))
-		if err != nil {
-			templateErr = err
-			return
-		}
-		templateErr = db.Close()
-	})
-	if templateErr != nil {
-		t.Fatalf("watcherstoretest: build the daemon template: %v", templateErr)
-	}
-	return templatePath
-}
 
 // CopyFile copies FROM to TO.
 func CopyFile(t testing.TB, from, to string) {
@@ -81,18 +51,14 @@ func Guard(t testing.TB, dir string) tempdirs.Guard {
 	return guard
 }
 
-// Daemon opens a fresh daemon store in DIR from the template, attaching the
+// Daemon opens a fresh daemon store in DIR that attaches the
 // Watcher's file beside it, and answers its path.
 func Daemon(t testing.TB, dir string) (wsm.DB, string) {
 	t.Helper()
 	path := filepath.Join(dir, "wsm.db")
-	CopyFile(t, template(t), path)
-	daemon, err := wsm.Open(context.Background(), path, wsm.WithLogger(dlog.Nowhere()),
+	wsmtest.FreshFile(t, path)
+	daemon := wsmtest.OpenFile(t, path, wsm.WithLogger(dlog.Nowhere()),
 		wsm.WithWatcherFile(filepath.Join(dir, stateroot.WatcherDBName)), wsm.WithTemporaryGuard(Guard(t, dir)))
-	if err != nil {
-		t.Fatalf("watcherstoretest: open the daemon store: %v", err)
-	}
-	t.Cleanup(func() { daemon.Close() })
 	return daemon, path
 }
 

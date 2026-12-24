@@ -38,8 +38,9 @@ func TestEveryFakeStoreCompletesItsLeadsThroughWsmtest(t *testing.T) {
 	}
 }
 
-// TestEveryTestOpensItsStateThroughWsmtest keeps one way for a test outside
-// wsm to open a writing state database: wsmtest's openers, which close it with
+// TestEveryTestOpensItsStateThroughWsmtest keeps one way for a test, or a
+// helper package of tests, outside wsm to open a writing state database:
+// wsmtest's openers, which close it with
 // its test. A package that opened its own left every one open until its test
 // binary ended (internal/merge, about 1,000 of them, 2026-12-24).
 func TestEveryTestOpensItsStateThroughWsmtest(t *testing.T) {
@@ -63,7 +64,8 @@ func TestEveryTestOpensItsStateThroughWsmtest(t *testing.T) {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(path, "_test.go") {
+		// A package named ...test holds test helpers (watcherstoretest).
+		if !strings.HasSuffix(path, ".go") || !strings.HasSuffix(path, "_test.go") && !strings.HasSuffix(filepath.Dir(path), "test") {
 			return nil
 		}
 		src, err := os.ReadFile(path)
@@ -74,7 +76,7 @@ func TestEveryTestOpensItsStateThroughWsmtest(t *testing.T) {
 
 		// Assert
 		if at := opens.FindIndex(src); at != nil {
-			t.Errorf("%s:%d opens a state database of its own; use wsmtest.OpenMemory, OpenFile or MemoryOnDemand", path, 1+bytes.Count(src[:at[0]], []byte("\n")))
+			t.Errorf("%s:%d opens a state database of its own; use wsmtest.OpenMemory, OpenFile, FreshFile or MemoryOnDemand", path, 1+bytes.Count(src[:at[0]], []byte("\n")))
 		}
 		return nil
 	})

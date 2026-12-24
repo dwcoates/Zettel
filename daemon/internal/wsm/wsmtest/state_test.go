@@ -2,6 +2,7 @@ package wsmtest
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"testing"
 
@@ -84,4 +85,53 @@ func TestOpenFileReopensWhatAnEarlierHandleWrote(t *testing.T) {
 	if got, err := second.ListRepositories(context.Background()); err != nil || len(got) != 1 {
 		t.Fatalf("a second handle on the file lists %v, %v; want the first's repository", got, err)
 	}
+}
+
+func TestFreshFileIsWhatOpenCreates(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	copied, created := filepath.Join(dir, "copied.db"), filepath.Join(dir, "created.db")
+
+	// Act
+	FreshFile(t, copied)
+
+	// Assert: this build opens it at the layout and with the schema of a file it
+	// creates.
+	OpenFile(t, copied)
+	OpenFile(t, created)
+	if got, want := schemaOf(t, copied), schemaOf(t, created); got != want {
+		t.Fatalf("FreshFile's schema = %s, want the created file's %s", got, want)
+	}
+}
+
+func TestEachFreshFileIsItsOwn(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	first, second := filepath.Join(dir, "first.db"), filepath.Join(dir, "second.db")
+	FreshFile(t, first)
+	register(t, OpenFile(t, first))
+
+	// Act
+	FreshFile(t, second)
+
+	// Assert
+	if got, err := OpenFile(t, second).ListRepositories(context.Background()); err != nil || len(got) != 0 {
+		t.Fatalf("a second fresh file lists %v, %v after the first took a repository; want none", got, err)
+	}
+}
+
+// schemaOf is every schema statement of the state database at path, and the
+// layout it is stamped with.
+func schemaOf(t *testing.T, path string) string {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var schema string
+	if err := db.QueryRow(`SELECT (SELECT version FROM layout) || char(10) || (SELECT group_concat(name || ' ' || coalesce(sql, ''), char(10)) FROM (SELECT name, sql FROM sqlite_master ORDER BY name))`).Scan(&schema); err != nil {
+		t.Fatalf("read the schema of %s: %v", path, err)
+	}
+	return schema
 }
