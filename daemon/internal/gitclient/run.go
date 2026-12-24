@@ -1,5 +1,5 @@
 // run.go is the leaf's ONE spawn point. Every git the daemon ever runs goes
-// through invoke below, so the environment hygiene and the evidence-carrying
+// through invokeSpec below, so the environment hygiene and the evidence-carrying
 // failure shape are implemented exactly once and cannot drift per method.
 //
 // WHY THE HYGIENE IS NOT DEFENSIVE PROGRAMMING. Git exports its
@@ -249,62 +249,137 @@ func (c *client) invoke(ctx context.Context, dir string, extra []string, args ..
 	return c.invokeVia(ctx, gitBinary, dir, extra, args...)
 }
 
-// invokeVia is invoke run through the executable EXE, which runs git with
-// `-C dir args...` itself: gitBinary, or the fetch lock's helper
-// (fetchlock.go), which execs gitBinary once it holds the lock.
-func (c *client) invokeVia(ctx context.Context, exe, dir string, extra []string, args ...string) (invocation, error) {
-	return c.runCommand(ctx, gitCommand(ctx, exe, dir, extra, args), dir, args, nil)
+// childSpec is one child exactly as it is to be run: the executable, the
+// directory it runs in, its arguments (the executable's own name left out) and
+// its whole environment.
+type childSpec struct {
+	exe  string
+	dir  string
+	args []string
+	env  []string
+	// group starts the child as the leader of a process group of its own, which
+	// is killed whole when its context ends.
+	group bool
+	// watch, when set, is called once the child runs, with its pid and what
+	// answers how much it has printed. It answers what ends the watching, which
+	// is called once the child has exited.
+	watch func(pid int, output func() (int64, error)) (finished func())
 }
 
-// gitCommand is the one way a git invocation is built: `-C dir args...` through
-// exe, in the scrubbed environment with extra appended.
-func gitCommand(ctx context.Context, exe, dir string, extra, args []string) *exec.Cmd {
-	cmd := childproc.CommandContext(ctx, childproc.Stable, exe, append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(scrubEnv(os.Environ()), extra...)
-	return cmd
+// childEnd is what became of one child. Exactly one of unread, err, signal and
+// exitCode says how it ended; all four unset is a child that exited zero.
+type childEnd struct {
+	stdout string
+	stderr string
+	// unread is why what the child said cannot be known: the files for its
+	// output could not be made, so it never ran, or could not be read back.
+	unread error
+	// err is why the child has no exit status: it never started, or its wait
+	// failed.
+	err error
+	// signal is the signal that killed the child, zero when none did.
+	signal syscall.Signal
+	// exitCode is the status the child exited with.
+	exitCode int
+	// pid and duration are invocation's: zero when the child never started.
+	pid      int
+	duration time.Duration
+	// stop is invocation's: zero when the child's context had not ended.
+	stop time.Duration
 }
 
-// runCommand runs a prepared git command, built under ctx, and reports what
-// happened as invoke does. watch, when set, is called once git is running and
-// answers what ends the watching, called once git has exited.
-func (c *client) runCommand(ctx context.Context, cmd *exec.Cmd, dir string, args []string, watch func(*childproc.Capture) func()) (invocation, error) {
-	in := invocation{args: args, dir: dir}
+// runRealChild starts SPEC as a process, waits for it, and answers how it
+// ended. It is the runChild of every client New builds, and the package's one
+// spawn; it judges nothing and logs nothing, which is invokeSpec's work.
+func runRealChild(ctx context.Context, spec childSpec) childEnd {
+	cmd := childproc.CommandContext(ctx, spec.dir, spec.exe, spec.args...)
+	cmd.Env = spec.env
+	if spec.group {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return childgroup.KillGroup(cmd.Process.Pid) }
+	}
+
 	// Git's output goes to files, never pipes: a hook git ran can leave a
 	// process holding git's stderr long after git exits, and a pipe would
 	// keep Wait waiting on it (childproc.Capture).
 	capture, err := childproc.CaptureOutput(cmd)
 	if err != nil {
-		in.exitCode = -1
-		in.stderr = err.Error()
-		return in, in.fail()
+		return childEnd{unread: err}
 	}
 
+	var end childEnd
 	sinceEnd, unwatch := childproc.NoteEnd(ctx)
 	defer unwatch()
 	started := time.Now()
 	err = cmd.Start()
 	if err == nil {
-		in.pid = cmd.Process.Pid
+		end.pid = cmd.Process.Pid
 		finished := func() {}
-		if watch != nil {
-			finished = watch(capture)
+		if spec.watch != nil {
+			finished = spec.watch(cmd.Process.Pid, capture.Size)
 		}
 		err = cmd.Wait()
 		finished()
-		in.duration = time.Since(started)
+		end.duration = time.Since(started)
+	}
+	if ctx.Err() != nil {
+		end.stop = sinceEnd()
 	}
 	stdout, stderr, finishErr := capture.Finish()
 	if finishErr != nil {
+		end.unread = errors.Join(err, finishErr)
+		return end
+	}
+	end.stdout = stdout
+	end.stderr = stderr
+
+	if !errors.As(err, new(*exec.ExitError)) {
+		end.err = err
+		return end
+	}
+	if sig, killed := terminatingSignal(cmd.ProcessState); killed {
+		end.signal = sig
+		return end
+	}
+	end.exitCode = cmd.ProcessState.ExitCode()
+	return end
+}
+
+// invokeVia is invoke run through the executable EXE, which runs git with
+// `-C dir args...` itself: gitBinary, or the fetch lock's helper
+// (fetchlock.go), which execs gitBinary once it holds the lock.
+func (c *client) invokeVia(ctx context.Context, exe, dir string, extra []string, args ...string) (invocation, error) {
+	return c.invokeSpec(ctx, gitSpec(exe, dir, extra, args), dir, args)
+}
+
+// gitSpec is the one way a git invocation is built: `-C dir args...` through
+// exe, in the scrubbed environment with extra appended.
+func gitSpec(exe, dir string, extra, args []string) childSpec {
+	return childSpec{
+		exe:  exe,
+		dir:  childproc.Stable,
+		args: append([]string{"-C", dir}, args...),
+		env:  append(scrubEnv(os.Environ()), extra...),
+	}
+}
+
+// invokeSpec runs SPEC, git run with ARGS in DIR (gitSpec), and reports what
+// happened as invoke does.
+func (c *client) invokeSpec(ctx context.Context, spec childSpec, dir string, args []string) (invocation, error) {
+	end := c.runChild(ctx, spec)
+
+	in := invocation{args: args, dir: dir, pid: end.pid, duration: end.duration, stop: end.stop}
+	if end.unread != nil {
 		// What git said is unreadable, so nothing it answered can be judged.
 		in.exitCode = -1
-		in.stderr = errors.Join(err, finishErr).Error()
+		in.stderr = end.unread.Error()
 		return in, in.fail()
 	}
-	in.stdout = stdout
-	in.stderr = stderr
+	in.stdout = end.stdout
+	in.stderr = end.stderr
 
 	switch {
-	case err == nil:
+	case end.err == nil && end.signal == 0 && end.exitCode == 0:
 		return in, nil
 	case ctx.Err() != nil:
 		// WE KILLED IT. exec.CommandContext signals the process when the
@@ -314,33 +389,31 @@ func (c *client) runCommand(ctx context.Context, cmd *exec.Cmd, dir string, args
 		// false failure in the log for every git still in flight. The
 		// cancellation is the fact; there is no exit status to carry.
 		in.exitCode = -1
-		in.stop = sinceEnd()
 		return in, in.cancelled(ctx.Err())
-	case errors.As(err, new(*exec.ExitError)):
-		if sig, killed := terminatingSignal(cmd.ProcessState); killed {
-			// SOMEBODY ELSE KILLED IT. The context is fine, so this is not our
-			// cancellation, and there is no exit status: ExitCode() answers -1
-			// for a signalled death and git wrote no stderr on its way out. A
-			// caller that reads that as "git exited nonzero, exit -1" is told
-			// nothing it can act on and may even read the -1 as an ANSWER (a
-			// conflict, a dirty tree). The signal is the fact, it is carried as
-			// the evidence, and the invocation is a failure rather than a
-			// judgeable exit code.
-			in.signal = sig.String()
-			in.exitCode = -1
-			return in, in.fail()
-		}
-		in.exitCode = cmd.ProcessState.ExitCode()
-		return in, nil
-	default:
+	case end.signal != 0:
+		// SOMEBODY ELSE KILLED IT. The context is fine, so this is not our
+		// cancellation, and there is no exit status: ExitCode() answers -1
+		// for a signalled death and git wrote no stderr on its way out. A
+		// caller that reads that as "git exited nonzero, exit -1" is told
+		// nothing it can act on and may even read the -1 as an ANSWER (a
+		// conflict, a dirty tree). The signal is the fact, it is carried as
+		// the evidence, and the invocation is a failure rather than a
+		// judgeable exit code.
+		in.signal = end.signal.String()
+		in.exitCode = -1
+		return in, in.fail()
+	case end.err != nil:
 		// git never started: no exit status exists, so -1 marks the absence
 		// rather than pretending to a status, and the reason git could not be
 		// spawned becomes the evidence in place of git's own stderr.
 		in.exitCode = -1
 		if in.stderr == "" {
-			in.stderr = err.Error()
+			in.stderr = end.err.Error()
 		}
 		return in, in.fail()
+	default:
+		in.exitCode = end.exitCode
+		return in, nil
 	}
 }
 

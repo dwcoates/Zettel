@@ -30,7 +30,6 @@ import (
 	"syscall"
 	"time"
 
-	"zettel/daemon/internal/childproc"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/proccpu"
 	"zettel/logging/childgroup"
@@ -190,23 +189,22 @@ func (c *client) watch(operation string, args []string, pgid int, output func() 
 func (c *client) checkOut(ctx context.Context, operation, dir string, args ...string) (string, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	cmd := gitCommand(ctx, gitBinary, dir, nil, args)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return childgroup.KillGroup(cmd.Process.Pid) }
+	spec := gitSpec(gitBinary, dir, nil, args)
+	spec.group = true
 
 	var longestQuiet time.Duration
-	in, err := c.runCommand(ctx, cmd, dir, args, func(capture *childproc.Capture) (finished func()) {
+	spec.watch = func(pgid int, output func() (int64, error)) (finished func()) {
 		stop, done := make(chan struct{}), make(chan struct{})
-		pgid := cmd.Process.Pid
 		// inflight: joined: the function returned below waits for it.
 		go func() {
 			defer close(done)
-			longestQuiet = c.watch(operation, args, pgid, capture.Size, stop, func(quiet time.Duration) {
+			longestQuiet = c.watch(operation, args, pgid, output, stop, func(quiet time.Duration) {
 				cancel(&Stalled{Args: args, Dir: dir, Quiet: quiet})
 			})
 		}()
 		return func() { close(stop); <-done }
-	})
+	}
+	in, err := c.invokeSpec(ctx, spec, dir, args)
 	var stalled *Stalled
 	if err != nil && errors.As(context.Cause(ctx), &stalled) {
 		fields := in.logContext()

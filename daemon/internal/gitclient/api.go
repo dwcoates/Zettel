@@ -380,5 +380,5 @@ func New(log dlog.Surfaces) (Git, error) {
 	if log == nil {
 		return nil, errors.New("gitclient: log surfaces are required")
 	}
-	return &client{log: log}, nil
+	return &client{log: log, runChild: runRealChild}, nil
 }

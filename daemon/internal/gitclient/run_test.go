@@ -1145,19 +1145,19 @@ func TestARemoteTheNetworkCannotReachIsRecordedAtInfo(t *testing.T) {
 	}
 }
 
-func TestGitCommandSelectsTheDirectoryInTheScrubbedEnvironment(t *testing.T) {
+func TestGitSpecSelectsTheDirectoryInTheScrubbedEnvironment(t *testing.T) {
 	// Arrange
 	t.Setenv("GIT_DIR", "/elsewhere")
 
 	// Act
-	cmd := gitCommand(context.Background(), "/usr/bin/git", "/repo", []string{"EXTRA=1"}, []string{"status"})
+	spec := gitSpec("/usr/bin/git", "/repo", []string{"EXTRA=1"}, []string{"status"})
 
 	// Assert
-	if got := strings.Join(cmd.Args[1:], " "); got != "-C /repo status" {
-		t.Fatalf("args = %q", got)
+	if got := strings.Join(spec.args, " "); spec.exe != "/usr/bin/git" || got != "-C /repo status" {
+		t.Fatalf("runs %q with args = %q", spec.exe, got)
 	}
-	if len(envValues(cmd.Env, "GIT_DIR")) != 0 || len(envValues(cmd.Env, "EXTRA")) != 1 || len(envValues(cmd.Env, "LC_ALL")) != 1 {
-		t.Fatalf("env = %v, want it scrubbed, pinned and carrying EXTRA", cmd.Env)
+	if len(envValues(spec.env, "GIT_DIR")) != 0 || len(envValues(spec.env, "EXTRA")) != 1 || len(envValues(spec.env, "LC_ALL")) != 1 {
+		t.Fatalf("env = %v, want it scrubbed, pinned and carrying EXTRA", spec.env)
 	}
 }
 
