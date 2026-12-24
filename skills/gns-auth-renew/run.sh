@@ -52,7 +52,7 @@ renew() {
 
   started="$(gns auth login --env "$env" --device 2>&1)" || die "the device-code sign-in could not start: $started"
   printf '%s\n' "$started"
-  url="$(grep -Eo 'https://[^[:space:]]+' <<<"$started" | sed -n 1p)"
+  url="$(grep -Eo 'https://[^[:space:]]+' < <(printf '%s\n' "$started") | sed -n 1p)"
   [ -n "$url" ] || die "the device-code sign-in printed no sign-in page: $started"
   [ -x "$CHROME_BIN" ] || die "the sign-in page could not be opened in Chrome profile $profile: $CHROME_BIN is not executable"
   # Detached: a cold start makes this process the browser and never exits.
@@ -73,7 +73,7 @@ renew() {
   done
 
   status="$(gns auth status 2>&1)" || die "gns auth status failed: $status" 4
-  grep -qiF "$email" <<<"$status" || die "the $env environment does not read as $email: $status" 4
+  grep -qiF "$email" < <(printf '%s\n' "$status") || die "the $env environment does not read as $email: $status" 4
   log "the $env token is renewed as $email"
 }
 

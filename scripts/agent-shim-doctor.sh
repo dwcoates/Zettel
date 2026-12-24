@@ -49,6 +49,10 @@
 
 set -euo pipefail
 
+# Here-documents and here-strings go to regular files, never to a pipe whose
+# write can hang before its reader starts (AGENTS.md, the shell pipe rules).
+BASH_COMPAT=50
+
 # --- Configuration ------------------------------------------------------
 
 # shellcheck source=../bin/lib-home.sh
@@ -394,12 +398,12 @@ check_daemon_health() {
     record "$name" "FAIL" "the daemon did not answer runtime health within ${DAEMON_HEALTH_MS}ms" \
       "the daemon is hung or absent; read its log with /zettel-debug"
   elif [ "$rc" -ne 0 ]; then
-    record "$name" "FAIL" "runtime health failed (exit $rc): $(tr '\n' ' ' <<<"$out")" \
+    record "$name" "FAIL" "runtime health failed (exit $rc): $(tr '\n' ' ' < <(printf '%s\n' "$out"))" \
       "no daemon serves, or it refused; check the daemon is running"
-  elif grep -q '"healthy"' <<<"$out"; then
-    record "$name" "PASS" "the daemon answered healthy (pid $(sed -n 's/.*"pid": *"\{0,1\}\([0-9]*\).*/\1/p' <<<"$out"))"
+  elif grep -q '"healthy"' < <(printf '%s\n' "$out"); then
+    record "$name" "PASS" "the daemon answered healthy (pid $(sed -n 's/.*"pid": *"\{0,1\}\([0-9]*\).*/\1/p' < <(printf '%s\n' "$out")))"
   else
-    record "$name" "FAIL" "the daemon answered, but not healthy: $(tr '\n' ' ' <<<"$out")" \
+    record "$name" "FAIL" "the daemon answered, but not healthy: $(tr '\n' ' ' < <(printf '%s\n' "$out"))" \
       "diagnose with /zettel-debug"
   fi
 }

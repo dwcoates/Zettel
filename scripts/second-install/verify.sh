@@ -18,6 +18,10 @@
 # this script holds the machine for as long as it runs, whatever build the
 # running install's keeper is (daemon/internal/persistentwifi/onekeeper.go).
 set -euo pipefail
+
+# Here-documents and here-strings go to regular files, never to a pipe whose
+# write can hang before its reader starts (AGENTS.md, the shell pipe rules).
+BASH_COMPAT=50
 KEEP=
 CONFIG=
 while [ $# -gt 0 ]; do
@@ -70,7 +74,7 @@ stop_all() {
         [ -n "$label" ] || continue
         ! service_held "$label" || service_stop "$label" || say "launchd did not let go of $label"
         rm "$(service_definition_path "$label")"
-    done <<<"$(check_labels)"
+    done < <(printf '%s\n' "$(check_labels)")
     [ -z "$pids" ] && [ -z "$(check_labels)" ]
 }
 take_down() {

@@ -28,6 +28,10 @@
 
 set -euo pipefail
 
+# Here-documents and here-strings go to regular files, never to a pipe whose
+# write can hang before its reader starts (AGENTS.md, the shell pipe rules).
+BASH_COMPAT=50
+
 log()  { echo "[store-reset] $*"; }
 die()  { echo "[store-reset] $*" >&2; exit 1; }
 
