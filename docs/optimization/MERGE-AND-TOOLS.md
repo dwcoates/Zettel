@@ -158,10 +158,30 @@ Daemon start over the same 2 days: a cold daemon serves after 2.05 s on average
     processes. It now reads each origin once, but still reads each workspace's
     rows one by one, because a serving daemon is writing them.
 
-- Two faults found by reading, fixed on this team's own branch:
+- `rebase-in-memory`, asked to land on 2026-12-24, reviewed three times, its 125
+  added or changed tests passed. A clean rebase is made among git's stored
+  objects, and the worktree moves once at the end.
+  - A clean rebase of 10 commits starts 9 git processes instead of 20. The old
+    path started two more for each further commit; the new one stays at 9 while
+    its first guess holds.
+  - A rebase that conflicts costs more than before: 5 or more processes for the
+    refused attempt, then the old path from its start.
+  - It also counts every git process the daemon starts, by operation.
+  - Not proven: that real git gives the same trees, messages and dates. That
+    rests on reading git 2.45.1's source. No merge has been timed with it.
+  - Read after the deploy: `zettel_merge_rebases_total` by path and reason,
+    `zettel_merge_step_seconds{step="rebasing"}` against 23 s for 10 commits, and
+    `zettel_git_process_seconds` by operation. For the first few merges, compare
+    the landed commits with the branch's own: count, order, messages, authors.
+
+- Faults found by reading, fixed on this team's own branch:
   - A merge whose cold gate was raised while a pause or a restart held it, and
     passed before it was taken back, stayed skipped until the next boot.
   - A refused pause or resume of production checks was recorded as an error.
+  - A merge evicted while its cold gate was ending its run could stay in line, or
+    stop its repository's queue at an error.
+  - A cold gate raised as its merge left the head to repair could leave the merge
+    in no line, with nothing running.
 
 ## Not this team's, passed on
 
