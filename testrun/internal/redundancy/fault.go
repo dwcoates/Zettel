@@ -17,13 +17,14 @@ type Fault struct {
 	// Kind groups the operators by what they break. A measurement checks how
 	// well the rest stand in for each kind.
 	Kind string `json:",omitempty"`
-	// Start and End are the range of File it replaces, in bytes. Both are 0
-	// where the adapter's faults overlap only at one position.
+	// Start and End are the range of File it replaces, in bytes, both 0 where
+	// the adapter gives none.
 	Start, End int `json:",omitempty"`
 }
 
 // Overlaps says f and g cannot both take effect: one replaces what holds the
-// other.
+// other. Of faults without ranges it knows only those at one position, so one
+// nested in another goes unnoticed.
 func (f Fault) Overlaps(g Fault) bool {
 	switch {
 	case f.File != g.File:

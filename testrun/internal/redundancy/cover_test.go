@@ -102,3 +102,19 @@ func TestIndexSet(t *testing.T) {
 		t.Fatalf("%v within %v: %t, the other way %t", some, s, some.Within(s), s.Within(some))
 	}
 }
+
+func TestIndexSetUnion(t *testing.T) {
+	// Arrange
+	s, o := NewIndexSet(130), NewIndexSet(130)
+	s.Add(1)
+	o.Add(1)
+	o.Add(129)
+
+	// Act
+	s.Union(o)
+
+	// Assert
+	if s.Len() != 2 || !s.Has(1) || !s.Has(129) || o.Len() != 2 {
+		t.Fatalf("the union holds %d, the other %d", s.Len(), o.Len())
+	}
+}
