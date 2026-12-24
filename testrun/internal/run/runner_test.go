@@ -1777,7 +1777,7 @@ func TestRunReadsTheUnitsTimerCensus(t *testing.T) {
 			}
 			s := spec("daemon#00", "daemon")
 			s.Timers = path
-			r, _, errOut := newRunner(t, 1, &fakeExec{scripts: map[string]script{"daemon#00": {exit: tc.exit}}})
+			r, out, errOut := newRunner(t, 1, &fakeExec{scripts: map[string]script{"daemon#00": {exit: tc.exit}}})
 
 			// Act.
 			results, _, err := r.Run(context.Background(), []Spec{s})
@@ -1792,6 +1792,10 @@ func TestRunReadsTheUnitsTimerCensus(t *testing.T) {
 			logged := strings.Contains(errOut.String(), "unit daemon#00 (daemon) wrote a timer census the runner cannot read") && strings.Contains(errOut.String(), path)
 			if logged != tc.logged {
 				t.Fatalf("log %q says the census was unreadable: %v, want %v", errOut.String(), logged, tc.logged)
+			}
+			told := strings.Contains(out.String()+errOut.String(), "unit daemon#00 [daemon] sat through 3s in 2 waits (timer) at zettel/x.wait")
+			if told != (tc.want != nil) {
+				t.Fatalf("the log tells the wait: %v, want %v; log %q", told, tc.want != nil, out.String()+errOut.String())
 			}
 		})
 	}
