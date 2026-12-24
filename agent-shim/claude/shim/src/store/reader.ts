@@ -434,6 +434,21 @@ function isNotFound(error: unknown): boolean {
 // The reader
 // ---------------------------------------------------------------------------
 
+/** The open of AGENT's book, as the store is asked for it. */
+export function toOpenRequest(
+  agent: conversationv1.AgentId,
+  opening: AgentOpening,
+  pageOnly: boolean,
+  vouched: boolean,
+): storev1.OpenAgentSessionRequest {
+  return create(storev1.OpenAgentSessionRequestSchema, {
+    agent,
+    opening: toStoreOpening(opening),
+    pageOnly,
+    vouched,
+  });
+}
+
 /** The read half, plus the two notes the write half feeds it about shell runs. */
 interface Reader {
   openAgentPage(
@@ -453,6 +468,15 @@ interface Reader {
     opening: AgentOpening,
     known?: () => boolean,
   ): Promise<conversationv1.HistoryPage>;
+  /**
+   * The page of a page-only open the store has already ANSWERED, which came
+   * back with a write (writer.ts `writeDurableThenRead`). Throws the
+   * {@link PersistenceError} of an open that was refused.
+   */
+  answeredFirstPage(
+    agent: conversationv1.AgentId,
+    response: storev1.OpenAgentSessionResponse,
+  ): conversationv1.HistoryPage;
   /**
    * The book's head, read without a page: absence when the book is empty, or
    * when the store does not know it and the producer vouches for the agent.
@@ -625,14 +649,7 @@ export function createReader(options: ReaderOptions): Reader {
   ): Promise<storev1.OpenAgentSessionSuccess> => {
     let response: storev1.OpenAgentSessionResponse;
     try {
-      response = await client.openAgentSession(
-        create(storev1.OpenAgentSessionRequestSchema, {
-          agent,
-          opening: toStoreOpening(opening),
-          pageOnly,
-          vouched,
-        }),
-      );
+      response = await client.openAgentSession(toOpenRequest(agent, opening, pageOnly, vouched));
     } catch (error) {
       // A STORE RESTART IS THE ORDINARY SHAPE OF THIS FAILURE, NOT A FAULT.
       // Every caller here replays the open on {@link onReadRetrySchedule},
@@ -647,6 +664,14 @@ export function createReader(options: ReaderOptions): Reader {
       );
       throw transportFailure(error);
     }
+    return openedOf(agent, response);
+  };
+
+  /** What the store answered an open of AGENT's book with, its refusal thrown. */
+  const openedOf = (
+    agent: conversationv1.AgentId,
+    response: storev1.OpenAgentSessionResponse,
+  ): storev1.OpenAgentSessionSuccess => {
     const result = response.result;
     if (result.case === "success") return result.value;
     if (result.case === "failure") {
@@ -1380,6 +1405,14 @@ export function createReader(options: ReaderOptions): Reader {
       true,
       known !== undefined && known(),
     );
+    return firstPageOf(agent, opened);
+  };
+
+  /** The page of an answered page-only open. */
+  const firstPageOf = (
+    agent: conversationv1.AgentId,
+    opened: storev1.OpenAgentSessionSuccess,
+  ): conversationv1.HistoryPage => {
     if (opened.page === undefined) {
       throw new PersistenceError(
         "store_unavailable",
@@ -1622,6 +1655,10 @@ export function createReader(options: ReaderOptions): Reader {
 
     readFirstPage(agent, opening, known) {
       return readFirstPage(agent, opening, known);
+    },
+
+    answeredFirstPage(agent, response) {
+      return firstPageOf(agent, openedOf(agent, response));
     },
 
     readBookHead(agent, known) {

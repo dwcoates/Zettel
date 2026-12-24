@@ -135,6 +135,11 @@ export interface FakeStore {
    */
   failWritesWith(arm: StoreWriteFailureArm | null, detail: string): void;
   /**
+   * Answer every write as a store older than `WriteBatchRequest.then_open`
+   * does: the batch lands and the open it stated is never answered.
+   */
+  predateThenOpen(): void;
+  /**
    * HOLD every WriteBatch from now on: each is received but answered only once
    * the returned release is called, and then under whatever failure setting
    * stands AT RELEASE. It is how a test orders "the store comes back" before
@@ -379,6 +384,8 @@ export async function startFakeStore(socketPath: string, options: FakeStoreOptio
   let nextPointer = 1;
   let nextToken = 1;
   let writeFailure: { arm: StoreWriteFailureArm; detail: string } | null = null;
+  /** While set, a write's `then_open` is ignored: see {@link FakeStore.predateThenOpen}. */
+  let predatesThenOpen = false;
   /** While set, every WriteBatch waits on it before it is answered. */
   let writeHold: { gate: Promise<void>; arrive: () => void } | null = null;
   /** Which read verbs are currently refusing, and under which arm. */
@@ -738,113 +745,118 @@ export async function startFakeStore(socketPath: string, options: FakeStoreOptio
   /** A book's rows, oldest first. */
   const rowsOf = (agentId: string): StoredRow[] => books.get(agentId) ?? [];
 
+  /** One open of a book, asked for on its own or stated by a write (`then_open`). */
+  const openBook = (request: storev1.OpenAgentSessionRequest): storev1.OpenAgentSessionResponse => {
+    const refusal = refusalFor("OpenAgentSession");
+    if (refusal !== undefined) {
+      return create(storev1.OpenAgentSessionResponseSchema, {
+        result: {
+          case: "failure",
+          value: create(storev1.OpenAgentSessionFailureSchema, {
+            detail: refusal.detail,
+            kind:
+              refusal.arm === "invalid_request"
+                ? {
+                    case: "invalidRequest",
+                    value: create(storev1.OpenAgentSessionInvalidRequestSchema, {
+                      field: "agent",
+                    }),
+                  }
+                : refusal.arm === "stale_pointer"
+                  ? {
+                      case: "stalePointer",
+                      value: create(storev1.OpenAgentSessionStalePointerSchema, {}),
+                    }
+                  : {
+                      case: "storageFailure",
+                      value: create(storev1.OpenAgentSessionStorageFailureSchema, {}),
+                    },
+          }),
+        },
+      });
+    }
+    const bookId = request.agent?.value ?? "";
+    if (!knownAgents.has(bookId) && !request.vouched) {
+      // THE STORE OWNS THE BOOK'S EXISTENCE (landing 7). An agent row is
+      // created by the first write that names the agent, so a reader that
+      // opens before then is refused — which is exactly the race a fresh
+      // session's `WatchAgent` runs, and the fake must run it too. A
+      // VOUCHED open is served the empty book, its tail on the first row,
+      // exactly as the real store serves it.
+      return create(storev1.OpenAgentSessionResponseSchema, {
+        result: {
+          case: "failure",
+          value: create(storev1.OpenAgentSessionFailureSchema, {
+            detail: `fake store holds no agent row for ${JSON.stringify(bookId)}`,
+            kind: {
+              case: "unknownAgent",
+              value: create(storev1.OpenAgentSessionUnknownAgentSchema, {}),
+            },
+          }),
+        },
+      });
+    }
+    const all = placedRowsOf(bookId);
+    const head = all[all.length - 1];
+    const floorPointer =
+      request.opening.case === "knownThrough" ? Number(request.opening.value.value) : -1;
+    // CATCH-UP IS WRITE ORDER: first written after the mark, in place order.
+    // TAIL-ONLY serves nothing: the tail (pure here, as always) carries
+    // only what is written from now on, and the empty page is the floor.
+    const eligible =
+      request.opening.case === "tailOnly" ? [] : all.filter((row) => Number(row.pointer) > floorPointer);
+    // Newest first: take from the end, then reverse.
+    const window = eligible.slice(Math.max(0, eligible.length - pageSize));
+    const lines = [...window].reverse().map(lineAt);
+    const olderExist = eligible.length > window.length;
+    const oldestInPage = window[0];
+    // A PAGE-ONLY OPEN MINTS NOTHING, exactly as the real store does: the
+    // caller said no watch follows, so there is no token to hand back and
+    // none left behind. The fake must run this or a shim that stopped
+    // reading `watch` would look correct against a fake that still sent one.
+    const token = request.pageOnly ? undefined : `watch-${nextToken++}`;
+    if (token !== undefined) {
+      watches.set(token, {
+        book: bookId,
+        pending: [],
+        waiters: [],
+        closed: false,
+      });
+    }
+    return create(storev1.OpenAgentSessionResponseSchema, {
+      result: {
+        case: "success",
+        value: create(storev1.OpenAgentSessionSuccessSchema, {
+          page: create(storev1.AgentSessionPageSchema, {
+            lines,
+            heads: turnHeadsOf(bookId, window),
+            boundary:
+              olderExist && oldestInPage !== undefined
+                ? {
+                    case: "more",
+                    value: create(storev1.ReadAgentPageMoreSchema, {
+                      lastItem: pointerOf(oldestInPage),
+                    }),
+                  }
+                : { case: "floor", value: create(storev1.ReadAgentPageFloorSchema, {}) },
+          }),
+          watch:
+            token === undefined
+              ? undefined
+              : create(storev1.AgentSessionTokenSchema, { value: token }),
+          // EVERY OPEN NAMES THE BOOK'S NEWEST LINE BY PLACE, whatever the
+          // opening, exactly as the real store does; unset is an empty book.
+          newest: head === undefined ? undefined : pointerOf(head),
+        }),
+      },
+    });
+  };
+
   const routes = (router: ConnectRouter): void => {
     router.service(storev1.ShimStore, {
       async openAgentSession(request) {
         noteRead("OpenAgentSession", request);
-        const refusal = refusalFor("OpenAgentSession");
-        if (refusal !== undefined) {
-          return create(storev1.OpenAgentSessionResponseSchema, {
-            result: {
-              case: "failure",
-              value: create(storev1.OpenAgentSessionFailureSchema, {
-                detail: refusal.detail,
-                kind:
-                  refusal.arm === "invalid_request"
-                    ? {
-                        case: "invalidRequest",
-                        value: create(storev1.OpenAgentSessionInvalidRequestSchema, {
-                          field: "agent",
-                        }),
-                      }
-                    : refusal.arm === "stale_pointer"
-                      ? {
-                          case: "stalePointer",
-                          value: create(storev1.OpenAgentSessionStalePointerSchema, {}),
-                        }
-                      : {
-                          case: "storageFailure",
-                          value: create(storev1.OpenAgentSessionStorageFailureSchema, {}),
-                        },
-              }),
-            },
-          });
-        }
-        const bookId = request.agent?.value ?? "";
-        if (!knownAgents.has(bookId) && !request.vouched) {
-          // THE STORE OWNS THE BOOK'S EXISTENCE (landing 7). An agent row is
-          // created by the first write that names the agent, so a reader that
-          // opens before then is refused — which is exactly the race a fresh
-          // session's `WatchAgent` runs, and the fake must run it too. A
-          // VOUCHED open is served the empty book, its tail on the first row,
-          // exactly as the real store serves it.
-          return create(storev1.OpenAgentSessionResponseSchema, {
-            result: {
-              case: "failure",
-              value: create(storev1.OpenAgentSessionFailureSchema, {
-                detail: `fake store holds no agent row for ${JSON.stringify(bookId)}`,
-                kind: {
-                  case: "unknownAgent",
-                  value: create(storev1.OpenAgentSessionUnknownAgentSchema, {}),
-                },
-              }),
-            },
-          });
-        }
-        const all = placedRowsOf(bookId);
-        const head = all[all.length - 1];
-        const floorPointer =
-          request.opening.case === "knownThrough" ? Number(request.opening.value.value) : -1;
-        // CATCH-UP IS WRITE ORDER: first written after the mark, in place order.
-        // TAIL-ONLY serves nothing: the tail (pure here, as always) carries
-        // only what is written from now on, and the empty page is the floor.
-        const eligible =
-          request.opening.case === "tailOnly" ? [] : all.filter((row) => Number(row.pointer) > floorPointer);
-        // Newest first: take from the end, then reverse.
-        const window = eligible.slice(Math.max(0, eligible.length - pageSize));
-        const lines = [...window].reverse().map(lineAt);
-        const olderExist = eligible.length > window.length;
-        const oldestInPage = window[0];
-        // A PAGE-ONLY OPEN MINTS NOTHING, exactly as the real store does: the
-        // caller said no watch follows, so there is no token to hand back and
-        // none left behind. The fake must run this or a shim that stopped
-        // reading `watch` would look correct against a fake that still sent one.
-        const token = request.pageOnly ? undefined : `watch-${nextToken++}`;
-        if (token !== undefined) {
-          watches.set(token, {
-            book: bookId,
-            pending: [],
-            waiters: [],
-            closed: false,
-          });
-        }
-        return create(storev1.OpenAgentSessionResponseSchema, {
-          result: {
-            case: "success",
-            value: create(storev1.OpenAgentSessionSuccessSchema, {
-              page: create(storev1.AgentSessionPageSchema, {
-                lines,
-                heads: turnHeadsOf(bookId, window),
-                boundary:
-                  olderExist && oldestInPage !== undefined
-                    ? {
-                        case: "more",
-                        value: create(storev1.ReadAgentPageMoreSchema, {
-                          lastItem: pointerOf(oldestInPage),
-                        }),
-                      }
-                    : { case: "floor", value: create(storev1.ReadAgentPageFloorSchema, {}) },
-              }),
-              watch:
-                token === undefined
-                  ? undefined
-                  : create(storev1.AgentSessionTokenSchema, { value: token }),
-              // EVERY OPEN NAMES THE BOOK'S NEWEST LINE BY PLACE, whatever the
-              // opening, exactly as the real store does; unset is an empty book.
-              newest: head === undefined ? undefined : pointerOf(head),
-            }),
-          },
-        });
+        return openBook(request);
       },
 
       async *watchAgentSession(request, context) {
@@ -1331,7 +1343,14 @@ export async function startFakeStore(socketPath: string, options: FakeStoreOptio
           for (const wake of [...landedWaiters]) wake(entry);
         }
         return create(storev1.WriteBatchResponseSchema, {
-          result: { case: "success", value: create(storev1.WriteBatchSuccessSchema, { unplaced }) },
+          result: {
+            case: "success",
+            value: create(storev1.WriteBatchSuccessSchema, {
+              unplaced,
+              // THE OPEN RUNS ONCE THE BATCH LANDED, as the real store runs it.
+              opened: request.thenOpen === undefined || predatesThenOpen ? undefined : openBook(request.thenOpen),
+            }),
+          },
         });
       },
     });
@@ -1352,6 +1371,9 @@ export async function startFakeStore(socketPath: string, options: FakeStoreOptio
     socketPath,
     failWrites: (detail) => {
       writeFailure = detail === null ? null : { arm: "storage_failure", detail };
+    },
+    predateThenOpen: () => {
+      predatesThenOpen = true;
     },
     failWritesWith: (arm, detail) => {
       writeFailure = arm === null ? null : { arm, detail };

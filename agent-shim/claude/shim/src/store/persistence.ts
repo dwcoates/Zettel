@@ -303,6 +303,20 @@ export class PersistenceError extends Error {
 // ---------------------------------------------------------------------------
 
 /**
+ * What came of the page a durable write asked for, once its rows are durable:
+ *
+ *   `page`      the page;
+ *   `ask_again` none came, and `readFirstPage` may still answer it: the store is
+ *               older than the combined call, or could not serve a page then;
+ *   `refused`   none will: the store's final refusal, or an answer that is no
+ *               page. Asking again would be answered the same.
+ */
+export type PageWithWrite =
+  | { readonly kind: "page"; readonly page: conversationv1.HistoryPage }
+  | { readonly kind: "ask_again" }
+  | { readonly kind: "refused"; readonly error: unknown };
+
+/**
  * The record plane, as the engine uses it.
  *
  * # Two write verbs, on purpose
@@ -397,6 +411,20 @@ export interface Persistence {
     * of nothing else resolves at once.
    */
   writeDurable(entries: PersistEntry[]): Promise<void>;
+  /**
+   * {@link Persistence.writeDurable}, and the book's page as of the moment the
+   * rows became durable, in ONE call to the store: the page
+   * {@link Persistence.readFirstPage} would answer right after the write,
+   * without its round trip.
+   *
+   * Rejects exactly as `writeDurable` does, the rows held just the same: what
+   * came of the page never decides the write ({@link PageWithWrite}).
+   */
+  writeDurableThenRead(
+    entries: PersistEntry[],
+    agent: conversationv1.AgentId,
+    opening: AgentOpening,
+  ): Promise<PageWithWrite>;
   /**
    * Enqueue these rows. Returns at once, and NEVER DROPS A ROW.
    *
@@ -699,6 +727,7 @@ export function unavailablePersistence(): Persistence {
     clearProducer: () => undefined,
     producerHasWrittenRows: () => false,
     writeDurable: () => Promise.reject(refuse("writeDurable")),
+    writeDurableThenRead: () => Promise.reject(refuse("writeDurableThenRead")),
     write: () => {
       throw refuse("write");
     },

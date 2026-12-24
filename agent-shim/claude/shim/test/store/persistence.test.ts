@@ -28,6 +28,12 @@ describe("unavailablePersistence", () => {
     });
   });
 
+  it("writeDurableThenRead rejects with store_unavailable", async () => {
+    await expect(persistence.writeDurableThenRead({} as never, {} as never, REPAINT)).rejects.toMatchObject({
+      kind: "store_unavailable",
+    });
+  });
+
   it("openAgentPage rejects with store_unavailable", async () => {
     await expect(persistence.openAgentPage({} as never, REPAINT)).rejects.toMatchObject({
       kind: "store_unavailable",

@@ -95,6 +95,7 @@ import {
   type AgentOpening,
   type AgentPageSession,
   type FlushOutcome,
+  type PageWithWrite,
   type PersistEntry,
   type Persistence,
   type PersistenceBatchPolicy,
@@ -102,11 +103,12 @@ import {
   type PersistenceRetryPolicy,
   type OpenBashRunOptions,
 } from "./persistence.js";
-import { createReader } from "./reader.js";
+import { createReader, toOpenRequest } from "./reader.js";
 import { lookupDetachedWork, type DetachedWorkAnswer } from "./detached-work.js";
 import { awaitAgentByVendorTask, lookupAgentByVendorTask, type VendorTaskAnswer } from "./locator.js";
 import { lookupPeerDelivery, type PeerDeliveryAnswer } from "./peer-delivery.js";
 import { createReconciler } from "./reconcile.js";
+import { isRetryableRead } from "./retry.js";
 
 const LOGGER = bindLog("shim.store.writer", { component: "shim-store-writer", operation: "shim.store.writer" });
 
@@ -335,7 +337,7 @@ interface BatchFailure {
  * own typed refusal.
  */
 type DurableOutcome =
-  | { readonly kind: "durable" }
+  | { readonly kind: "durable"; readonly opened: storev1.OpenAgentSessionResponse | undefined }
   | { readonly kind: "degraded"; readonly reason: string }
   | { readonly kind: "refused"; readonly detail: string };
 
@@ -345,6 +347,8 @@ interface DurableGroup {
   pending: number;
   /** Settle the caller's wait; the FIRST settlement wins and the rest are no-ops. */
   readonly settle: (outcome: DurableOutcome) => void;
+  /** What the store answered the open its last row carried ({@link QueuedRow.thenOpen}). */
+  opened?: storev1.OpenAgentSessionResponse;
 }
 
 /** One row waiting to be acked. */
@@ -353,6 +357,12 @@ interface QueuedRow extends PlacedEntry {
   readonly bytes: number;
   /** The durable write it belongs to, when a caller is waiting on it. */
   readonly durable?: DurableGroup;
+  /**
+   * The open the store performs once this row is durable, for the caller
+   * waiting on `durable`. Such a row ENDS ITS BATCH, so the page holds this row
+   * and nothing produced after it, and one batch carries one open.
+   */
+  readonly thenOpen?: storev1.OpenAgentSessionRequest;
 }
 
 /**
@@ -657,9 +667,13 @@ export function createPersistence(options: PersistenceOptions): Persistence {
     wake(waiters);
   };
 
-  /** Hold these rows at the tail of the buffer, in the order given. */
-  const enqueue = (entries: readonly PersistEntry[], durable?: DurableGroup): void => {
-    for (const entry of entries) {
+  /** Hold these rows at the tail of the buffer, in the order given, the last of them carrying THEN_OPEN. */
+  const enqueue = (
+    entries: readonly PersistEntry[],
+    durable?: DurableGroup,
+    thenOpen?: storev1.OpenAgentSessionRequest,
+  ): void => {
+    for (const [index, entry] of entries.entries()) {
       const bytes = payloadBytes(entry);
       // THE ROW IS PLACED HERE, ONCE: the writer's door is where the shim
       // first holds the fact, and the place rides the queued row through every
@@ -674,7 +688,13 @@ export function createPersistence(options: PersistenceOptions): Persistence {
               atMs: BigInt(Math.trunc(entry.recordPlace.atMs)),
               ordinal: entry.recordPlace.ordinal,
             });
-      queue.push(durable === undefined ? { entry, place, bytes } : { entry, place, bytes, durable });
+      queue.push({
+        entry,
+        place,
+        bytes,
+        ...(durable === undefined ? {} : { durable }),
+        ...(thenOpen === undefined || index < entries.length - 1 ? {} : { thenOpen }),
+      });
       queuedBytes += bytes;
     }
     noteBacklog();
@@ -683,7 +703,8 @@ export function createPersistence(options: PersistenceOptions): Persistence {
   /**
    * The next batch: the head of the buffer, in produce order, cut at the row
    * and byte bounds — and ENDED right after the first turn edge it takes, so
-   * the edge's transaction never carries a row produced after it.
+   * the edge's transaction never carries a row produced after it. A row
+   * carrying an open ends its batch the same way.
    */
   const nextBatch = (): QueuedRow[] => {
     const batch: QueuedRow[] = [];
@@ -696,7 +717,7 @@ export function createPersistence(options: PersistenceOptions): Persistence {
       if (batch.length > 0 && bytes + row.bytes > bounds.maxBatchBytes) break;
       batch.push(row);
       bytes += row.bytes;
-      if (isTurnEdge(row.entry)) break;
+      if (isTurnEdge(row.entry) || row.thenOpen !== undefined) break;
     }
     return batch;
   };
@@ -781,7 +802,7 @@ export function createPersistence(options: PersistenceOptions): Persistence {
    * the same malformed row while every later batch waits behind it in the one
    * ordered drain.
    */
-  const attempt = async (entries: readonly PlacedEntry[]): Promise<BatchFailure | null> => {
+  const attempt = async (entries: readonly QueuedRow[]): Promise<BatchFailure | null> => {
     // THE ENVELOPE IS BUILT OUTSIDE THE TRANSPORT'S TRY, so a row this writer
     // cannot envelope at all is never mistaken for the store being down.
     // `toStoreEntry` refuses an entry with no servable item and one with an
@@ -790,8 +811,17 @@ export function createPersistence(options: PersistenceOptions): Persistence {
     // reported for years as `store_unreachable` and retried on a schedule that
     // could never make the same bytes acceptable.
     let request: storev1.WriteBatchRequest;
+    // ONLY WHILE ITS CALLER WAITS. A caller released by an outage has its page
+    // from somewhere else by the time the batch is resent, so the open is left
+    // off rather than read for nobody.
+    const last = entries.at(-1);
+    const asking =
+      last?.thenOpen !== undefined && last.durable !== undefined && durableWaiting.has(last.durable)
+        ? { group: last.durable, thenOpen: last.thenOpen }
+        : undefined;
     try {
       request = toWriteBatchRequest(requireProducer(), entries);
+      if (asking !== undefined) request.thenOpen = asking.thenOpen;
     } catch (error) {
       return {
         detail: error instanceof Error ? error.message : String(error),
@@ -813,6 +843,7 @@ export function createPersistence(options: PersistenceOptions): Persistence {
     if (result.case === "success") {
       reportSkipped(result.value.skipped);
       reportUnplaced(result.value.unplaced);
+      if (asking !== undefined) asking.group.opened = result.value.opened;
       return null;
     }
     if (result.case === "failure") {
@@ -948,14 +979,18 @@ export function createPersistence(options: PersistenceOptions): Persistence {
       const group = row.durable;
       if (group === undefined) continue;
       group.pending -= 1;
-      if (group.pending === 0) group.settle({ kind: "durable" });
+      if (group.pending === 0) group.settle({ kind: "durable", opened: group.opened });
     }
     const bytes = batch.reduce((sum, row) => sum + row.bytes, 0);
+    // A BATCH THAT ALSO ANSWERED A PAGE TIMED BOTH, so it says nothing about
+    // how long its own rows held the store's writer, and bounds no later batch.
+    const pageRead = batch.at(-1)?.durable?.opened !== undefined;
     const timing = {
       rows: batch.length,
       bytes,
       attempts,
       duration_ms: durationMs,
+      page_read: pageRead,
       row_limit: rowLimit,
       backlog_rows: queue.length - batch.length,
     };
@@ -964,7 +999,7 @@ export function createPersistence(options: PersistenceOptions): Persistence {
     // episode is the evidence of how fast the backlog is draining.
     if (backlogSince === undefined) LOGGER.logVerbose(timing, "batch is durable");
     else LOGGER.debug(timing, "a batch landed while the store writer is behind");
-    adaptRowLimit(batch.length, durationMs);
+    if (!pageRead) adaptRowLimit(batch.length, durationMs);
   };
 
   /**
@@ -1084,6 +1119,59 @@ export function createPersistence(options: PersistenceOptions): Persistence {
     }
   };
 
+  /**
+   * Hold these rows and wait until the store says they are DURABLE, answering
+   * how many there were (a keep-alive's are none) and what the store said to
+   * the open their last row carried, if one was stated.
+   */
+  const writeAndWait = async (
+    given: readonly PersistEntry[],
+    thenOpen?: storev1.OpenAgentSessionRequest,
+  ): Promise<{ readonly rows: number; readonly opened: storev1.OpenAgentSessionResponse | undefined }> => {
+    const entries = storedEntries(given);
+    if (entries.length === 0) return { rows: 0, opened: undefined };
+    wroteUnderProducer = true;
+    noteShellRuns(entries);
+    // THE ROWS JOIN THE ONE ORDERED BUFFER, whatever the caller learns. A
+    // durable write that jumped the buffer could land a turn's first activity
+    // frame before the prompt row that R15 says precedes it, or the prompt
+    // before the previous turn's own rows; behind them, as a turn edge, it
+    // ends its batch, so its ack waits on nothing produced after it.
+    if (degradedSince !== undefined) {
+      // THE OUTAGE IS ALREADY KNOWN, so there is nothing to wait for: the
+      // rows are held, and the caller is told at once.
+      enqueue(entries);
+      startDraining();
+      throw new PersistenceError(
+        "store_unavailable",
+        `the store is unreachable (${degradedReason}); ${entries.length} durable row(s) are held on the retry buffer`,
+      );
+    }
+    const outcome = await new Promise<DurableOutcome>((resolve) => {
+      const group: DurableGroup = {
+        pending: entries.length,
+        settle: (settled) => {
+          if (!durableWaiting.delete(group)) return;
+          resolve(settled);
+        },
+      };
+      durableWaiting.add(group);
+      enqueue(entries, group, thenOpen);
+      startDraining();
+    });
+    if (outcome.kind === "durable") return { rows: entries.length, opened: outcome.opened };
+    if (outcome.kind === "degraded") {
+      throw new PersistenceError(
+        "store_unavailable",
+        `the store is unreachable (${outcome.reason}); ${entries.length} durable row(s) are held on the retry buffer`,
+      );
+    }
+    throw new PersistenceError(
+      "invalid_request",
+      `the store refused a durable row as malformed: ${outcome.detail}`,
+    );
+  };
+
   return {
     setProducer(originalVendorSessionId: string): void {
       const next = producerId(originalVendorSessionId);
@@ -1127,49 +1215,41 @@ export function createPersistence(options: PersistenceOptions): Persistence {
       producer = undefined;
     },
 
-    async writeDurable(given: PersistEntry[]): Promise<void> {
-      const entries = storedEntries(given);
-      if (entries.length === 0) return;
-      wroteUnderProducer = true;
-      noteShellRuns(entries);
-      // THE ROWS JOIN THE ONE ORDERED BUFFER, whatever the caller learns. A
-      // durable write that jumped the buffer could land a turn's first activity
-      // frame before the prompt row that R15 says precedes it, or the prompt
-      // before the previous turn's own rows; behind them, as a turn edge, it
-      // ends its batch, so its ack waits on nothing produced after it.
-      if (degradedSince !== undefined) {
-        // THE OUTAGE IS ALREADY KNOWN, so there is nothing to wait for: the
-        // rows are held, and the caller is told at once.
-        enqueue(entries);
-        startDraining();
-        throw new PersistenceError(
-          "store_unavailable",
-          `the store is unreachable (${degradedReason}); ${entries.length} durable row(s) are held on the retry buffer`,
-        );
+    async writeDurable(entries: PersistEntry[]): Promise<void> {
+      await writeAndWait(entries);
+    },
+
+    async writeDurableThenRead(entries: PersistEntry[], agent: conversationv1.AgentId, opening: AgentOpening): Promise<PageWithWrite> {
+      let thenOpen: storev1.OpenAgentSessionRequest;
+      try {
+        // UNVOUCHED, as the engine's own read of the opening page is: the rows
+        // this writes register the book before it is opened.
+        thenOpen = toOpenRequest(agent, opening, true, false);
+      } catch (error) {
+        // THE ROWS ARE WRITTEN WHATEVER WAS ASKED OF THE PAGE.
+        await writeAndWait(entries);
+        return { kind: "refused", error };
       }
-      const outcome = await new Promise<DurableOutcome>((resolve) => {
-        const group: DurableGroup = {
-          pending: entries.length,
-          settle: (settled) => {
-            if (!durableWaiting.delete(group)) return;
-            resolve(settled);
-          },
-        };
-        durableWaiting.add(group);
-        enqueue(entries, group);
-        startDraining();
-      });
-      if (outcome.kind === "durable") return;
-      if (outcome.kind === "degraded") {
-        throw new PersistenceError(
-          "store_unavailable",
-          `the store is unreachable (${outcome.reason}); ${entries.length} durable row(s) are held on the retry buffer`,
-        );
+      const written = await writeAndWait(entries, thenOpen);
+      if (written.opened === undefined) {
+        if (written.rows > 0) {
+          LOGGER.info(
+            { agent: agent.value },
+            "the store made the rows durable and answered no page with them: it is older than the combined call; the page is read on its own",
+          );
+        }
+        return { kind: "ask_again" };
       }
-      throw new PersistenceError(
-        "invalid_request",
-        `the store refused a durable row as malformed: ${outcome.detail}`,
-      );
+      try {
+        return { kind: "page", page: reader.answeredFirstPage(agent, written.opened) };
+      } catch (error) {
+        if (!isRetryableRead(error)) return { kind: "refused", error };
+        LOGGER.info(
+          { agent: agent.value, detail: String(error) },
+          "the store made the rows durable and could not serve the page asked for with them; the page is read on its own",
+        );
+        return { kind: "ask_again" };
+      }
     },
 
     write(given: PersistEntry[]): void {
