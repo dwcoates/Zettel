@@ -26,6 +26,7 @@ package handovercheck
 
 import (
 	"zettel/daemon/internal/childproc"
+	"zettel/daemon/internal/procgroup"
 	"zettel/daemon/internal/shorthash"
 	"zettel/logging/childgroup"
 	"zettel/logging/clock"
@@ -107,8 +108,8 @@ type Checker struct {
 	bound   time.Duration
 	// clock is what bounds a check; a test drives it.
 	clock clock.Source
-	// killGroup kills a process group whole: childgroup.KillGroup, but in a
-	// test of its failure.
+	// killGroup kills a process group whole and waits until it is gone:
+	// killGroup, but in a test of its failure.
 	killGroup func(pid int) error
 }
 
@@ -118,7 +119,7 @@ func New(command Commander, bound time.Duration) *Checker {
 	if command == nil || bound <= 0 {
 		panic("handovercheck: a checker needs a commander and a bound")
 	}
-	return &Checker{command: command, bound: bound, clock: clock.System{}, killGroup: childgroup.KillGroup}
+	return &Checker{command: command, bound: bound, clock: clock.System{}, killGroup: killGroup}
 }
 
 // Production is the checker the daemon runs.
@@ -159,6 +160,37 @@ func (e *UnkilledError) Error() string {
 	return fmt.Sprintf("not every process it started could be killed: %v", e.Err)
 }
 func (e *UnkilledError) Unwrap() error { return e.Err }
+
+// killedExitBound is how long a group whose every member was SIGKILLed may take
+// to be gone. Each exit takes under a millisecond once it has a CPU
+// (shimclient.EscalationBound); on a host as busy as a gate makes it a killed
+// process waits for one first, so this is the bound the rollout gives the same
+// wait (rollout.DefaultSuccessorReapBound).
+const killedExitBound = 5 * time.Second
+
+// killGroup kills the process group PID leads whole and answers once no live
+// member of it is left, or why one may be.
+func killGroup(pid int) error {
+	return killAndAwait(pid, childgroup.KillGroup, func(pid int) error {
+		ctx, cancel := context.WithTimeout(context.Background(), killedExitBound)
+		defer cancel()
+		return procgroup.AwaitGone(ctx, pid)
+	})
+}
+
+// killAndAwait is killGroup over its kill and its wait. A GROUP THAT OUTLIVED
+// ITS KILLS IS WAITED FOR, not failed: its members were signalled and only
+// their exits are to come (childgroup.ErrOutlived).
+func killAndAwait(pid int, kill, awaitGone func(pid int) error) error {
+	err := kill(pid)
+	if !errors.Is(err, childgroup.ErrOutlived) {
+		return err
+	}
+	if left := awaitGone(pid); left != nil {
+		return errors.Join(err, left)
+	}
+	return nil
+}
 
 // failedKills keeps the kills of one check that failed. THEY ARE KEPT ASIDE
 // because exec drops them: Wait answers a killed command's own exit in place

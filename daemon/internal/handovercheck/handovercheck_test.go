@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/childproc"
+	"zettel/logging/childgroup"
 	"zettel/logging/clock/clocktest"
 )
 
@@ -347,7 +348,6 @@ func cancelledInItsBuild(t *testing.T, scenario string, killGroup func(int) erro
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { alive.Close() })
-	defer held.Close()
 	helper := helperCommander(scenario)
 	checker := New(func(ctx context.Context, dir, name string, args ...string) *exec.Cmd {
 		cmd := helper(ctx, dir, name, args...)
@@ -368,6 +368,9 @@ func cancelledInItsBuild(t *testing.T, scenario string, killGroup func(int) erro
 	ended := make(chan end, 1)
 	go func() {
 		v, err := checker.Check(ctx, req)
+		// Only the build's own processes hold the pipe now, so a build that
+		// never ran ends the read below.
+		held.Close()
 		ended <- end{v, err}
 	}()
 	if _, err := alive.Read(make([]byte, 1)); err != nil {
@@ -395,6 +398,49 @@ func TestACancelledCheckEndsWithItsWholeProcessGroup(t *testing.T) {
 	}
 	if _, err := alive.Read(make([]byte, 1)); err != io.EOF {
 		t.Fatalf("the build's processes outlived the check: %v", err)
+	}
+}
+
+// TestKillAndAwait covers how a group kill ends: a group that outlived its kills
+// is waited for, and only one still there after that is a failed kill.
+func TestKillAndAwait(t *testing.T) {
+	outlived := fmt.Errorf("group 7: %w", childgroup.ErrOutlived)
+	refused := errors.New("list the group: operation not permitted")
+	stuck := errors.New("await member 7: deadline exceeded")
+	tests := []struct {
+		name   string
+		kill   error
+		await  error
+		awaits int
+		want   []error
+	}{
+		{name: "the group is gone at its kill"},
+		{name: "the group had ended already", kill: os.ErrProcessDone, want: []error{os.ErrProcessDone}},
+		{name: "the group's exits come after its kills", kill: outlived, awaits: 1},
+		{name: "the group never goes", kill: outlived, await: stuck, awaits: 1, want: []error{childgroup.ErrOutlived, stuck}},
+		{name: "the group cannot be killed", kill: refused, want: []error{refused}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			awaits := 0
+
+			// Act
+			got := killAndAwait(7, func(int) error { return tt.kill }, func(int) error { awaits++; return tt.await })
+
+			// Assert
+			if (got == nil) != (len(tt.want) == 0) {
+				t.Fatalf("killAndAwait = %v, want %v", got, tt.want)
+			}
+			for _, want := range tt.want {
+				if !errors.Is(got, want) {
+					t.Errorf("killAndAwait = %v, want it to hold %v", got, want)
+				}
+			}
+			if awaits != tt.awaits {
+				t.Errorf("waited %d times, want %d", awaits, tt.awaits)
+			}
+		})
 	}
 }
 

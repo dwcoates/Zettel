@@ -107,8 +107,8 @@ func TestKillGroupGivesUpOnAGroupThatNeverEmpties(t *testing.T) {
 	err := killUntilEmpty(4242, kill, func(int) ([]Member, error) { return member, nil })
 
 	// Assert
-	if err == nil || kills != maxKillPasses {
-		t.Fatalf("killUntilEmpty = %v after %d kills, want an error after %d", err, kills, maxKillPasses)
+	if !errors.Is(err, ErrOutlived) || kills != maxKillPasses {
+		t.Fatalf("killUntilEmpty = %v after %d kills, want %v after %d", err, kills, ErrOutlived, maxKillPasses)
 	}
 }
 
