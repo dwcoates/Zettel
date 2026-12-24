@@ -503,8 +503,13 @@ func TestAWorkspaceSinkJoinsTheFileAnotherProcessPutInPlace(t *testing.T) {
 
 func TestAShimLogThatJoinsIsNotSaidToBeRotated(t *testing.T) {
 	// Arrange: a shim log at its cap, and so marked, that another process rolled.
+	// The workspace's daemon log is open, so what came of the roll is recorded there
+	// and not in the run log (openDaemonLog).
 	s, _ := testSurfaces(t)
 	dir := sinkKey(t, t.TempDir())
+	if _, err := s.Workspace(dir); err != nil {
+		t.Fatal(err)
+	}
 	sk := atCap(t, s, dir, "shim")
 	fill(t, sk)
 	marked := sk.rotatePending
