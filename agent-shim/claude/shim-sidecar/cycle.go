@@ -149,6 +149,10 @@ type watched struct {
 	// nil when it owes none (heal.go). While it is set readChanged leaves the
 	// file to healStep.
 	heal *healState
+	// readTo is how far this file had been read when it was watched: its
+	// restored cursor, from before any rewind. A batch that ends at or before it
+	// only reads again (pickup.go). Zero once the file has started over.
+	readTo int64
 	// readState is when the file is read next (loop.go).
 	readState
 }
@@ -277,6 +281,10 @@ type sidecar struct {
 	// after the notification (applyNotified), so a terminator the spool carries
 	// always wins over the notification's weaker account.
 	notified map[string]shellNotice
+	// noticeInterrupted says the shutdown withdrew a notified run's question or
+	// its terminal. The batch whose conversion reported the notification must not
+	// be written: past its cursor the next boot would not read the notification.
+	noticeInterrupted bool
 	// preBoot holds, by spawning call, each detached shell run launched before
 	// the machine last booted that no spool accounts for (preboot.go); the
 	// sweep concludes them once a full scan has found no spool for them either.
@@ -1232,6 +1240,7 @@ func (s *sidecar) watch(target discover.Target, identity string, cursor *storev1
 	s.rememberBookAttribution(target, ctx.MainAgentID)
 	tailer := tail.New(target.Path, target.Codec(), s.newHandler(target.Kind, bound), ctx, bound)
 	heal := healOwed(target.Kind, cursor)
+	readTo := cursor.GetOffset()
 	switch {
 	case heal != nil:
 		s.beginHeal(target, identity, tailer, cursor, heal, now)
@@ -1244,7 +1253,7 @@ func (s *sidecar) watch(target discover.Target, identity string, cursor *storev1
 		s.rewindOnce(target, identity, tailer, now)
 	}
 	s.watchers[target.Path] = &watched{
-		target: target, tailer: tailer, ctx: ctx, heal: heal,
+		target: target, tailer: tailer, ctx: ctx, heal: heal, readTo: readTo,
 		readState: readState{changed: true, first: true, batch: s.batch},
 	}
 	delete(s.dormant, target.Path)
@@ -1532,12 +1541,14 @@ func (s *sidecar) rewindOnce(target discover.Target, identity string, tailer *ta
 }
 
 // noteBootRewind records one transcript's rewind decision for the boot walk's
-// summary. A decision taken after the walk is no part of it.
+// summary. A decision taken after the walk is no part of it. A transcript the
+// walk rewound stays counted as rewound, though it be at rest by the time an
+// outage has the walk decide it again.
 func (s *sidecar) noteBootRewind(identity string, scanned bool) {
 	if s.catchupEnded {
 		return
 	}
-	s.bootRewinds[identity] = scanned
+	s.bootRewinds[identity] = scanned || s.bootRewinds[identity]
 }
 
 // atRest answers whether a transcript can be ruled out as carrying a turn in
@@ -1603,14 +1614,14 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 	result, err := w.tailer.Poll()
 	if err != nil {
 		s.pollFailed(path, w, err, nowMs)
-		return false, false
+		return false, s.cursors == nil
 	}
-	if s.cursors == nil {
+	if s.cursors == nil || s.noticeInterrupted {
 		// A RECORD OF THE BATCH ENDED ANOTHER RUN, and the store could not say
 		// whether that run already ended, or refused its terminal: production was
-		// suspended. The batch goes with its cycle: written now, it would advance a
-		// cursor this cycle no longer holds. The next cycle reads the same bytes
-		// and asks again.
+		// suspended, or the process is going away. The batch goes with its cycle:
+		// written now, it would advance a cursor this cycle no longer holds. The
+		// next cycle, or the next boot, reads the same bytes and asks again.
 		return false, true
 	}
 	if !result.Changed {
@@ -1623,6 +1634,11 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 			s.applyNotified(w.target.TaskID, path)
 		}
 		return false, s.cursors == nil
+	}
+	if result.From < w.tailer.Offset() || result.Next.GetFileId() != w.tailer.FileID() {
+		// THE FILE STARTED OVER, replaced or cut short, so what it holds now was
+		// never read.
+		w.readTo = 0
 	}
 	healing := w.heal != nil
 	began := s.now()
@@ -1691,7 +1707,9 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 	}
 	s.tracker.Activity(path, fileActivityMs(path, nowMs))
 	s.notePickup(path, w, result, answered, healing)
-	return result.More, false
+	// A terminal the store could not take suspended production just above, and
+	// every watch went with it.
+	return result.More, s.cursors == nil
 }
 
 // endCatchupOnFirstDrainedPass closes the startup catch-up window the first time
@@ -1928,6 +1946,15 @@ func (s *sidecar) pollFailed(path string, w *watched, err error, nowMs int64) {
 		reason := vanishReason(path, w)
 		s.tracker.MarkVanished(path, nowMs, reason)
 		if w.vanished {
+			if w.target.TaskID != "" {
+				// NOTHING MORE WILL BE READ OF IT, so this is the spool's end for a
+				// notification that waited for one, and its reader still holds the
+				// output it read.
+				s.applyNotified(w.target.TaskID, path)
+				if s.cursors == nil {
+					return
+				}
+			}
 			if !s.tracking(path) {
 				s.forgetWatched(path, w)
 				return
@@ -2012,10 +2039,14 @@ func agentLocators(target discover.Target) []*storev1.AgentLocator {
 	}}
 }
 
-// sweep states the LOST conclusions whose windows expired and writes their
-// terminals.
+// sweep ends the runs whose notification is still owed their terminal, then
+// states the LOST conclusions whose windows expired and writes their terminals.
 func (s *sidecar) sweep() {
 	s.requireCursors("sweep")
+	s.applyOwedNotices()
+	if s.cursors == nil {
+		return
+	}
 	s.concludeLost("lost sweep", s.tracker.Sweep(s.bootTimeMs(), s.now().UnixMilli(), s.unseenBytes))
 	s.askRecordForPreBoot()
 	s.concludePreBoot()

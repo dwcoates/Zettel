@@ -70,7 +70,10 @@ type fakeStore struct {
 	// illegal shape: writeKindless.
 	writeInvalidField string
 	writeKindless     bool
-	writes            []*storev1.EntryBatch
+	// writes is every batch sent, and refused which of them this fake did not
+	// take; accepted answers the rest.
+	writes  []*storev1.EntryBatch
+	refused map[*storev1.EntryBatch]bool
 	// onWrite runs as each batch is taken, before it is answered.
 	onWrite    func()
 	writeCalls int
@@ -104,10 +107,12 @@ type fakeStore struct {
 	// settlementsFail, non-empty, answers the failure arm; endingUnstated
 	// answers as a store that does not say what an ending rests on;
 	// settlementsAsked is every id list asked.
-	settled          map[string]int64
-	settlementsFail  string
-	endingUnstated   bool
-	settlementsAsked [][]string
+	settled         map[string]int64
+	settlementsFail string
+	endingUnstated  bool
+	// settlementsWedged is writeWedged on this verb; entered is closed for it too.
+	settlementsWedged bool
+	settlementsAsked  [][]string
 
 	// liveShells is what GetLiveShellRunsAnnouncedBefore answers; liveShellsFail,
 	// non-empty, answers the failure arm; liveShellsAsked is every instant asked.
@@ -136,8 +141,11 @@ func (f *fakeStore) GetLiveShellRunsAnnouncedBefore(_ context.Context, request *
 // terminal for it is on record. The record here is every batch this fake
 // accepted plus `settled`, so a FRESH sidecar pointed at the same fake sees
 // exactly what an earlier one made durable.
-func (f *fakeStore) GetRunSettlements(_ context.Context, request *connect.Request[storev1.GetRunSettlementsRequest]) (*connect.Response[storev1.GetRunSettlementsResponse], error) {
+func (f *fakeStore) GetRunSettlements(ctx context.Context, request *connect.Request[storev1.GetRunSettlementsRequest]) (*connect.Response[storev1.GetRunSettlementsResponse], error) {
 	f.settlementsAsked = append(f.settlementsAsked, request.Msg.GetRunIds())
+	if f.settlementsWedged {
+		return nil, f.wedge(ctx)
+	}
 	if f.settlementsFail != "" {
 		return connect.NewResponse(&storev1.GetRunSettlementsResponse{
 			Result: &storev1.GetRunSettlementsResponse_Failure{Failure: &storev1.GetRunSettlementsFailure{
@@ -147,10 +155,8 @@ func (f *fakeStore) GetRunSettlements(_ context.Context, request *connect.Reques
 		}), nil
 	}
 	var landed []*storev1.StoreEntry
-	if f.writeFail == "" {
-		for _, batch := range f.writes {
-			landed = append(landed, batch.GetEntries()...)
-		}
+	for _, batch := range f.accepted() {
+		landed = append(landed, batch.GetEntries()...)
 	}
 	ended := settlementtest.Ended(landed)
 	for run, ms := range f.settled {
@@ -221,6 +227,27 @@ func (f *fakeStore) GetSidecarCursors(ctx context.Context, _ *connect.Request[st
 	}), nil
 }
 
+// wedge hangs until the CALL's context is cancelled, and answers its error.
+func (f *fakeStore) wedge(ctx context.Context) error {
+	if f.entered != nil {
+		close(f.entered)
+		f.entered = nil
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// accepted is every batch this fake took, in order.
+func (f *fakeStore) accepted() []*storev1.EntryBatch {
+	var out []*storev1.EntryBatch
+	for _, batch := range f.writes {
+		if !f.refused[batch] {
+			out = append(out, batch)
+		}
+	}
+	return out
+}
+
 func (f *fakeStore) WriteBatch(ctx context.Context, request *connect.Request[storev1.WriteBatchRequest]) (*connect.Response[storev1.WriteBatchResponse], error) {
 	f.writeCalls++
 	f.writes = append(f.writes, request.Msg.GetBatch())
@@ -228,13 +255,14 @@ func (f *fakeStore) WriteBatch(ctx context.Context, request *connect.Request[sto
 	if f.onWrite != nil {
 		f.onWrite()
 	}
-	if f.writeWedged {
-		if f.entered != nil {
-			close(f.entered)
-			f.entered = nil
+	if f.writeWedged || f.writeFail != "" {
+		if f.refused == nil {
+			f.refused = map[*storev1.EntryBatch]bool{}
 		}
-		<-ctx.Done()
-		return nil, ctx.Err()
+		f.refused[request.Msg.GetBatch()] = true
+	}
+	if f.writeWedged {
+		return nil, f.wedge(ctx)
 	}
 	if f.writeFail != "" {
 		failure := &storev1.WriteBatchFailure{Detail: f.writeFail}
@@ -579,7 +607,7 @@ func (f *fakeStore) cursorsAfterWrites(held []*storev1.CursorState) []*storev1.C
 	for _, cursor := range held {
 		byFile[cursor.GetFileId()] = cursor
 	}
-	for _, batch := range f.writes {
+	for _, batch := range f.accepted() {
 		if cursor := batch.GetCursorAdvance(); cursor != nil {
 			byFile[cursor.GetFileId()] = keepalivelinestest.Kept(byFile[cursor.GetFileId()], cursor)
 		}

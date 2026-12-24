@@ -304,7 +304,9 @@ ending at the committed offset, targeting the last user-prompt record within it.
   (below): one backward scan of `tail.DefaultRewindWindow` (4 MiB), and the
   bytes from the prompt found in it to the cursor, so 4 MiB more. A transcript at
   rest costs one `stat`. The next outage starts from the committed cursor again,
-  so repeated outages never reach further back.
+  so repeated outages never reach further back. (A prompt line over 1 MiB can be
+  the exception: a batch bound may cut it, and the next rewind then finds the
+  prompt before it.)
 - A FACT READ AGAIN IN ONE PROCESS IS THE SAME FACT. A launch, a stop and a
   conclusion are remembered by task id and a settled run is never tracked again.
 - A SHELL'S TASK NOTIFICATION READ AGAIN NEVER REPLACES THE RUN'S TERMINAL, in
@@ -315,6 +317,9 @@ ending at the committed offset, targeting the last user-prompt record within it.
   terminal: LOST says only that the reader stopped seeing the run. A store that
   says neither (`RunSettlement.ending` unset, an older one) is answered as for
   LOST, at WARN, never as if it had said "on evidence".
+- SO A HEAL DOES NOT RE-DERIVE A TERMINAL MINTED FROM A NOTIFICATION ALONE: the
+  record holds that run as ended on evidence, and its row stays as the older
+  conversion wrote it.
 - WHY IT IS FREE: every record mints a DETERMINISTIC `write_id` from its source
   coordinates, so the re-emitted records are absorbed as the same success arm
   rather than duplicated.
@@ -1135,8 +1140,11 @@ record MEANS.
     after it, so a terminator the vendor wrote before notifying always wins,
     and only a spool that carried none ends on the notification. A run whose
     spool will never be read (none named, or none on disk) ends on the notice
-    at once. Either way the store is asked first, and the notice adds nothing to
-    a run it holds as ended on evidence (`commitNotified`). Every ending settles
+    at once. A notice that could not be applied, or whose spool vanished while it
+    waited for the spool's end, is applied by a later look or sweep
+    (`applyOwedNotices`). Either way the store is asked first, and the notice
+    adds nothing to a run it holds as ended on evidence (`commitNotified`). Every
+    ending settles
     the run in the LOST tracker, the "already ended" latch a stop and a sweep
     check; a notice does not, since the tracker does not say which runs were
     settled as LOST.
@@ -2310,9 +2318,10 @@ first of a file by this process at INFO: it says that the file is read at all.
 - EVERY DELAY IS IN `zettel_sidecar_pickup_seconds`: from the vendor's timestamp on
   the last record of a batch that carries one to the store's answer. Read it for a
   latency; the records name the file.
-- A record from before the process began producing and a re-derivation are in the
-  burst and not in the histogram: neither waited for this reader. A spool's bytes
-  carry no timestamp.
+- A record from before the process began producing, a re-derivation, and what a
+  rewound watch reads again (`watched.readTo`) are in the burst and not in the
+  histogram: none of them waited for this reader. A spool's bytes carry no
+  timestamp.
 - To see each pickup, or to await one in a test, raise the level
   (`ZETTEL_LOG_LEVEL=debug`).
 

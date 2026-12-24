@@ -2929,6 +2929,31 @@ func TestAnOutageInTheBootWalkCountsNoTranscriptTwice(t *testing.T) {
 	}
 }
 
+func TestATranscriptTheBootWalkRewoundStaysCountedOnceItIsAtRest(t *testing.T) {
+	// Arrange: a transcript rewound at the boot, whose watch an outage replaces
+	// when it has been silent for hours.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", promptLine, assistantLine)
+	h.store.cursors = []*storev1.CursorState{{
+		FileId: identityOf(t, path), Path: path, Offset: fileSizeOf(t, path), Conversion: currentConversion(),
+	}}
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	h.advance(4 * time.Hour)
+
+	// Act.
+	h.outage(t)
+	h.readAll()
+	h.sc.endCatchupOnFirstDrainedPass()
+
+	// Assert.
+	record := h.requireOnce(t, "boot-rewind-summary", "info")
+	if !strings.Contains(record.Message, "scanned 1 transcript(s)") || !strings.Contains(record.Message, "; 0 more were at rest") {
+		t.Errorf("the summary says %q, want the one transcript scanned", record.Message)
+	}
+}
+
 func TestAnOutageAfterTheBootWalkAddsNothingToItsSummary(t *testing.T) {
 	// Arrange: the walk is over and its summary stated.
 	h := newHarness(t, &fakeStore{})
