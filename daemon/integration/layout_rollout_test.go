@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	_ "modernc.org/sqlite"
@@ -94,9 +95,9 @@ func TestALayoutChangeRestartsTheDaemonAndItsReplacementServes(t *testing.T) {
 		t.Fatalf("read daemon.addr: %v", err)
 	}
 	incumbent := harness.AddrAdvertisement(string(before))
-	watchesBefore := f.shim.Count(harness.RPCWatchSession)
 
 	// Act
+	began := time.Now()
 	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemonNewLayout)
 
 	// Assert: a plain bounce is announced -- no successor is listening.
@@ -118,7 +119,11 @@ func TestALayoutChangeRestartsTheDaemonAndItsReplacementServes(t *testing.T) {
 	// Assert: the replacement found the workspace in the state the incumbent
 	// left and adopted its running shim: it watches the session there, and
 	// started no other on it. No hold outlived the incumbent.
-	f.shim.AwaitCount(harness.RPCWatchSession, watchesBefore+1)
+	watched, cancel := d.WaitCtx()
+	defer cancel()
+	harness.AwaitLogRecordFor(t, watched, harness.WorkspaceLogPath(f.ws.GetDir(), "shim"), "the replacement watching the session on the running shim", func(r harness.LogRecord) bool {
+		return r.Operation == "shim.fake."+harness.RPCWatchSession && recordedAt(t, r).After(began)
+	})
 	if got := f.shim.Count(harness.RPCStartSession); got != 1 {
 		t.Fatalf("StartSession was called %d times across the restart, want the original 1", got)
 	}
