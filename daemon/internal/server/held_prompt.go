@@ -67,26 +67,28 @@ func (s *server) SubmitHeld(ctx context.Context, p heldingress.Prompt) (heldingr
 	if subject.Record.IsThread() {
 		return s.submitHeldThreadQuestion(ctx, subject, p)
 	}
-	switch ref := p.Reference.GetReference().(type) {
-	case *zettelv1.HostWorkspaceNextPromptReference_Question:
-		return s.submitHeldQuestion(ctx, subject, p, ref.Question.GetRow())
-	case *zettelv1.HostWorkspaceNextPromptReference_ResponseWords:
-		return s.submitHeldRevision(ctx, subject, p, responseHighlight{row: ref.ResponseWords.GetRow(), words: ref.ResponseWords.GetWords()})
-	case *zettelv1.HostWorkspaceNextPromptReference_Reply:
-		return s.submitHeldReply(ctx, subject, p, ref.Reply.GetRow())
-	case *zettelv1.HostWorkspaceNextPromptReference_ChatNode:
-		return none, fmt.Errorf("server: a held prompt to %s, which is no chat thread, names a chat's answer", ws)
+	if question := p.Reference.GetQuestion(); question != nil {
+		return s.submitHeldQuestion(ctx, subject, p, question.GetRow())
 	}
-	// AN ENTRY WRITTEN BEFORE ENTRIES NAMED THEIR REFERENCE may still have been
-	// a question: its first try recorded that it was being handed over
-	// (workspace.Verbs.AskAboutCard). It is never delivered to the asker as an
-	// ordinary prompt.
+	// AN ENTRY THAT NAMES NO QUESTION MAY STILL HAVE BEEN ONE: an entry written
+	// before entries named their reference says nothing, and the editor's word
+	// for what stood can be older than the daemon's. The first try recorded that
+	// it was being handed over (workspace.Verbs.AskAboutCard), and such a prompt
+	// is never delivered to the asker, whatever its entry says it refers to.
 	asked, err := s.deps.Verbs.CardQuestionBegun(ctx, ws, p.Key)
 	if err != nil {
 		return none, err
 	}
 	if asked {
 		return none, &heldingress.LostReferenceError{Detail: lostUnnamedCard, Cause: errors.New("the first try began to hand over a question, and the entry does not name its card")}
+	}
+	switch ref := p.Reference.GetReference().(type) {
+	case *zettelv1.HostWorkspaceNextPromptReference_ResponseWords:
+		return s.submitHeldRevision(ctx, subject, p, responseHighlight{row: ref.ResponseWords.GetRow(), words: ref.ResponseWords.GetWords()})
+	case *zettelv1.HostWorkspaceNextPromptReference_Reply:
+		return s.submitHeldReply(ctx, subject, p, ref.Reply.GetRow())
+	case *zettelv1.HostWorkspaceNextPromptReference_ChatNode:
+		return none, fmt.Errorf("server: a held prompt to %s, which is no chat thread, names a chat's answer", ws)
 	}
 	return s.submitHeldSaid(ctx, subject, p, p.Said)
 }
@@ -95,7 +97,7 @@ func (s *server) SubmitHeld(ctx context.Context, p heldingress.Prompt) (heldingr
 // itself.
 func (s *server) submitHeldSaid(ctx context.Context, subject resolved, p heldingress.Prompt, said *conversationv1.UserSaid) (heldingress.Answer, error) {
 	if promptorigin.UserSent(p.Origin) {
-		if err := s.personStepsIn(ctx, subject.Record.ID, p.Key); err != nil {
+		if err := s.personStepsIn(ctx, subject, p.Key); err != nil {
 			return heldingress.Answer{}, err
 		}
 	}
@@ -103,16 +105,28 @@ func (s *server) submitHeldSaid(ctx context.Context, subject resolved, p helding
 	return heldingress.Answer{Outcome: outcome}, err
 }
 
-// personStepsIn records that the person's prompt, sent under KEY, takes WS up
-// again. IT TAKES A ONE-SHOT BACK, before the prompt reaches the agent, so it
+// personStepsIn records that the person's prompt, sent under KEY, takes SUBJECT
+// up again. IT TAKES A ONE-SHOT BACK, before the prompt reaches the agent, so it
 // no longer finishes unattended, and WITHDRAWS A STANDING FINISH, so the
-// workspace is never finished under them. Another try of the same send does no
-// more than the first did.
-func (s *server) personStepsIn(ctx context.Context, ws ids.WorkspaceID, key string) error {
+// workspace is never finished under them.
+//
+// ONE SEND STEPS IN ONCE. A send tried before has its key claimed, which its
+// first try does right after stepping in, so a later try changes nothing: a
+// finish or a one-shot the person asked for since is newer than the prompt.
+func (s *server) personStepsIn(ctx context.Context, subject resolved, key string) error {
+	ws := subject.Record.ID
+	tried, err := s.deps.DB.SubmissionClaimed(ctx, ws, key)
+	if err != nil {
+		subject.Log.Error(opSubmitHeld, "could not read whether the person's prompt was tried before; it was not submitted", dlog.WithCause(dlog.Context{"idempotency_key": key}, err))
+		return fmt.Errorf("read whether the prompt sent to %s under %q was tried before: %w", ws, key, err)
+	}
+	if tried {
+		return nil
+	}
 	if err := s.deps.Verbs.TakeBackOneShot(ctx, ws, workspace.TakenBackByUserPrompt, key); err != nil {
 		return err
 	}
-	_, err := s.deps.Verbs.WithdrawFinishRequest(ctx, ws, workspace.WithdrawnByUserPrompt)
+	_, err = s.deps.Verbs.WithdrawFinishRequest(ctx, ws, workspace.WithdrawnByUserPrompt)
 	return err
 }
 

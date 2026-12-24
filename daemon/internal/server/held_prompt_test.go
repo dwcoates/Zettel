@@ -16,6 +16,7 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/chat"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/heldingress"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
@@ -199,6 +200,26 @@ func TestAHeldQuestionIsHandedToTheCardsWorkspaceOnItsOwn(t *testing.T) {
 	}
 }
 
+func TestAHeldQuestionSentOnToAWorkspaceIsNoRedriveThere(t *testing.T) {
+	// Arrange: the send on to the card's workspace is a first submission.
+	h := newHarness(t)
+	withAskable(h)
+	work := wsm.Workspace{ID: "ws-work", Dir: "/tmp/work", Name: "card-work"}
+	h.DB.workspaces[work.ID] = work
+	h.Verbs.cardAddressee = &work
+
+	// Act
+	_, err := submitHeld(h, heldPrompt(h, heldQuestionAbout("row-1")))
+
+	// Assert
+	if !errors.Is(err, prompthandler.ErrDuplicateSubmission) || h.Prompts.submits != 1 || h.Prompts.lastWorkspace != work.ID {
+		t.Fatalf("SubmitHeld = %v with %d submissions, the last to %s; want the question sent to %s once", err, h.Prompts.submits, h.Prompts.lastWorkspace, work.ID)
+	}
+	if h.Prompts.lastRedrive {
+		t.Fatal("the send on was marked a re-drive, so its refusal would be recorded below its level")
+	}
+}
+
 func TestAHeldQuestionsFailureIsToldOnceThenTriedAgain(t *testing.T) {
 	refused := wsm.Workspace{ID: testWorkspaceID, Dir: testWorkspaceDir, Name: "test"}
 	tests := []struct {
@@ -303,6 +324,14 @@ func TestAHeldPromptWhoseReferenceIsGoneIsNeverDelivered(t *testing.T) {
 		{name: "a question an older entry does not name", wantDetail: lostUnnamedCard, arrange: func(h *harness) {
 			h.Verbs.questionsBegun = map[string]bool{"k1": true}
 		}},
+		{name: "a question its entry calls a reply", reference: heldReply("row-1"), wantDetail: lostUnnamedCard, arrange: func(h *harness) {
+			h.Feed.finals = feedIDs("row-1")
+			h.Verbs.questionsBegun = map[string]bool{"k1": true}
+		}},
+		{name: "a question its entry calls highlighted words", reference: heldWords("row-1", "entropy"), wantDetail: lostUnnamedCard, arrange: func(h *harness) {
+			withRevisable(h)
+			h.Verbs.questionsBegun = map[string]bool{"k1": true}
+		}},
 		{name: "a reply in a conversation not readable yet", reference: heldReply("row-9"), wantUnread: true, arrange: func(h *harness) { h.Feed.findRow = unread }},
 		{name: "a question in one", reference: heldQuestionAbout("row-9"), wantUnread: true, arrange: func(h *harness) { h.Feed.findRow = unread }},
 		{name: "highlighted words in one", reference: heldWords("row-9", "x"), wantUnread: true, arrange: func(h *harness) { h.Feed.findRow = unread }},
@@ -327,9 +356,9 @@ func TestAHeldPromptWhoseReferenceIsGoneIsNeverDelivered(t *testing.T) {
 			if lost && gone.Detail != tc.wantDetail {
 				t.Fatalf("detail = %q, want %q", gone.Detail, tc.wantDetail)
 			}
-			if h.Prompts.submits != 0 || len(h.Verbs.intakeQuestions) != 0 || len(h.Verbs.api.takeBacks) != 0 {
-				t.Fatalf("submits = %d, questions = %v, take-backs = %v; want nothing done",
-					h.Prompts.submits, h.Verbs.intakeQuestions, h.Verbs.api.takeBacks)
+			if h.Prompts.submits != 0 || len(h.Verbs.intakeQuestions) != 0 || len(h.Verbs.api.takeBacks) != 0 || (tc.wantDetail == lostUnnamedCard && len(h.Revisions.asks) != 0) {
+				t.Fatalf("submits = %d, questions = %v, take-backs = %v, revisions = %v; want nothing done",
+					h.Prompts.submits, h.Verbs.intakeQuestions, h.Verbs.api.takeBacks, h.Revisions.asks)
 			}
 		})
 	}
@@ -402,6 +431,62 @@ func TestAHeldPromptOfThePersonsStepsInAsADirectOneDoes(t *testing.T) {
 	}
 }
 
+func TestAPromptTriedBeforeStepsInNoMore(t *testing.T) {
+	// THE PERSON ASKED FOR A FINISH OR A ONE-SHOT since the first try, which a
+	// later try of the older prompt must not undo.
+	tests := []struct {
+		name string
+		try  func(h *harness) error
+	}{
+		{name: "held", try: func(h *harness) error {
+			_, err := submitHeld(h, heldPrompt(h, nil))
+			return err
+		}},
+		{name: "sent directly", try: func(h *harness) error {
+			_, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
+			return err
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.Prompts.outcome = prompthandler.Outcome{Turn: "turn-1", Disposition: promptqueue.Disposition{Delivered: true}}
+			h.DB.claimed = map[handOffKey]bool{{testWorkspaceID, "k1"}: true}
+
+			// Act
+			err := tc.try(h)
+
+			// Assert
+			if err != nil || h.Prompts.submits != 1 {
+				t.Fatalf("the try = %v with %d submissions, want the prompt submitted", err, h.Prompts.submits)
+			}
+			if len(h.Verbs.api.takeBacks) != 0 || len(h.Verbs.api.withdrawals) != 0 {
+				t.Fatalf("take-backs = %+v, withdrawals = %+v; want neither", h.Verbs.api.takeBacks, h.Verbs.api.withdrawals)
+			}
+		})
+	}
+}
+
+func TestAnEarlierTryThatCannotBeReadIsRecordedAndStepsInNowhere(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	log := dlog.NewTestLogger()
+	h.Surfaces.workspace = log
+	h.DB.claimedErr = errors.New("the store is gone")
+
+	// Act
+	_, err := submitHeld(h, heldPrompt(h, nil))
+
+	// Assert
+	if !errors.Is(err, h.DB.claimedErr) || h.Prompts.submits != 0 || len(h.Verbs.api.takeBacks) != 0 {
+		t.Fatalf("SubmitHeld = %v with %d submissions and take-backs %v, want the read's failure and nothing done", err, h.Prompts.submits, h.Verbs.api.takeBacks)
+	}
+	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opSubmitHeld}); !ok {
+		t.Fatalf("want an ERROR %s record, got %+v", opSubmitHeld, log.Records())
+	}
+}
+
 func TestAHeldPromptThatCannotBeSubmittedAnswersWhy(t *testing.T) {
 	broken := errors.New("the store is gone")
 	tests := []struct {
@@ -413,6 +498,7 @@ func TestAHeldPromptThatCannotBeSubmittedAnswersWhy(t *testing.T) {
 		{name: "a merge", arrange: func(h *harness) { h.Prompts.err = promptqueue.ErrMerging }, want: promptqueue.ErrMerging},
 		{name: "a take-back that fails", arrange: func(h *harness) { h.Verbs.api.takeBackErr = broken }, want: broken},
 		{name: "a withdrawal that fails", arrange: func(h *harness) { h.Verbs.api.withdrawErr = broken }, want: broken},
+		{name: "an earlier try that cannot be read", arrange: func(h *harness) { h.DB.claimedErr = broken }, want: broken},
 		{name: "a question's record that cannot be read", arrange: func(h *harness) { h.Verbs.questionBegunErr = broken }, want: broken},
 		{name: "a workspace that moved away", arrange: func(h *harness) { h.Ownership.standing = workspace.StandingTransferringAway }, want: bounce.ErrMovedAway},
 		{name: "a bypass standing that cannot be read", reference: heldQuestionAbout("row-1"), want: broken, arrange: func(h *harness) {
