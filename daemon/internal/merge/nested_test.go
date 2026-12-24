@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/resolve/footer"
 )
@@ -736,6 +738,95 @@ func TestEndRunSettlesTheRunTheTestsTabAndTheRoundAsOne(t *testing.T) {
 				t.Fatalf("the round closed as %+v, want tests %s", last, tt.closed)
 			}
 		})
+	}
+}
+
+// paintedRun is a settled run's output: one suite that printed and one that
+// did not.
+func paintedRun() *frontendv1.FeedMergeTestsRunOutput {
+	return &frontendv1.FeedMergeTestsRunOutput{Suites: []*frontendv1.FeedMergeTestSuite{
+		{Name: "daemon", Output: []*frontendv1.FeedMergeTestSpan{{Text: "FAIL a"}}},
+		{Name: "ert"},
+	}}
+}
+
+// marks answers which of OUTPUT's suites say they have stored output.
+func marks(output *frontendv1.FeedMergeTestsRunOutput) []bool {
+	var out []bool
+	for _, suite := range output.GetSuites() {
+		out = append(out, suite.GetOutputStored() != nil)
+	}
+	return out
+}
+
+func TestPublishRunOutputStoresTheOutputUnderTheRowThatMarksIt(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	r := ledgeredRun(t, h)
+
+	// Act
+	r.publishRunOutput(tabRound{kind: TabTests, n: 2}, tabState{settled: true}, paintedRun())
+
+	// Assert
+	drawn := h.feed.lastTabOfKind(rowTestsRun).GetTestsRun().GetOutput()
+	if got := marks(drawn); !slices.Equal(got, []bool{true, false}) || len(drawn.GetSuites()[0].GetOutput()) != 0 {
+		t.Fatalf("the run drew %v, want daemon alone marked and no output inline", drawn)
+	}
+	row := feedid.Encode(tabRef(r.ws, r.lease.ID, runKey(2))).GetValue()
+	if stored := h.db.runOutputs[row].GetSuites(); len(stored) != 1 || stored[0].GetSuiteName() != "daemon" || stored[0].GetSpans()[0].GetText() != "FAIL a" {
+		t.Fatalf("stored %v under %s, want daemon's one span", h.db.runOutputs, row)
+	}
+	if len(h.db.runOutputsLate) != 0 {
+		t.Fatalf("rows %v said they had output before it was stored", h.db.runOutputsLate)
+	}
+}
+
+func TestPublishRunOutputOfARunWithNoneStoresNothing(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	r := ledgeredRun(t, h)
+
+	// Act
+	r.publishRunOutput(tabRound{kind: TabTests, n: 1}, tabState{}, &frontendv1.FeedMergeTestsRunOutput{Suites: []*frontendv1.FeedMergeTestSuite{{Name: "daemon"}}})
+
+	// Assert
+	if got := marks(h.feed.lastTabOfKind(rowTestsRun).GetTestsRun().GetOutput()); !slices.Equal(got, []bool{false}) || len(h.db.runOutputs) != 0 {
+		t.Fatalf("marks %v with %d outputs stored, want an unmarked suite and nothing stored", got, len(h.db.runOutputs))
+	}
+}
+
+func TestPublishRunOutputThatCannotBeStoredMarksNoSuiteAndRecordsAnError(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.db.runOutputErr = errors.New("database is locked")
+	r := ledgeredRun(t, h)
+
+	// Act
+	r.publishRunOutput(tabRound{kind: TabTests, n: 2}, tabState{settled: true}, paintedRun())
+
+	// Assert
+	drawn := h.feed.lastTabOfKind(rowTestsRun).GetTestsRun().GetOutput()
+	if got := marks(drawn); !slices.Equal(got, []bool{false, false}) || len(drawn.GetSuites()[0].GetOutput()) != 0 {
+		t.Fatalf("the run drew %v, want both suites unmarked and no output inline", drawn)
+	}
+	records := h.recordsFor("error", "daemon.merge.tests", "could not store the run's painted output; its tab shows none")
+	if len(records) != 1 || records[0].Context["cause"] != "database is locked" || records[0].Context["round"] != 2 || records[0].Context["row"] == "" {
+		t.Fatalf("records = %+v, want one ERROR naming the round, the row and the cause", records)
+	}
+}
+
+func TestStoreRunOutputOfARunTheExitTookAwayStoresNothing(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	r := ledgeredRun(t, h)
+	r.suspending = true
+
+	// Act
+	r.storeRunOutput(tabRound{kind: TabTests, n: 2}, paintedRun())
+
+	// Assert
+	if len(h.db.runOutputs) != 0 {
+		t.Fatalf("stored %v for a run the daemon's exit took away, want nothing", h.db.runOutputs)
 	}
 }
 

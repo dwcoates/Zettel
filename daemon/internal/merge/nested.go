@@ -9,6 +9,8 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
@@ -671,9 +673,39 @@ func (r *run) publishRun(round tabRound, st tabState, suites []*frontendv1.FeedM
 }
 
 // publishRunOutput publishes the run of tests round ROUND at ST, drawing
-// OUTPUT whole: a live gate's suites, log and RAM disk seat wait.
+// OUTPUT whole: a live gate's suites, log and RAM disk seat wait. IT IS THE ONE
+// PUBLISHER OF A RUN, so no run's painted output ever reaches its row
+// (storeRunOutput).
 func (r *run) publishRunOutput(round tabRound, st tabState, output *frontendv1.FeedMergeTestsRunOutput) {
+	r.storeRunOutput(round, output)
 	r.publish(runKey(round.n), runTab(round.n, st, output))
+}
+
+// storeRunOutput takes the suites' painted output out of OUTPUT, which a
+// settled run carries (paintSuites), and stores it under the run's row BEFORE
+// the row that marks it is published: a page asks for it as soon as it draws
+// that row. A run the daemon's exit took away stores nothing, as it publishes
+// nothing.
+//
+// OUTPUT THAT COULD NOT BE STORED IS AN ERROR, and no suite is marked: the
+// run's tab and its log link stand, and no row promises output the daemon
+// cannot give.
+func (r *run) storeRunOutput(round tabRound, output *frontendv1.FeedMergeTestsRunOutput) {
+	painted := wsm.TakeMergeTestsRunOutput(output)
+	if painted == nil || r.exiting() {
+		return
+	}
+	row := feedid.Encode(tabRef(r.ws, r.lease.ID, runKey(round.n))).GetValue()
+	// THE RUN IS OVER, so an abandon of the merge arriving now loses none of
+	// its output: the write takes no context the abandon could cancel.
+	ctx := context.Background()
+	if err := r.o.deps.DB.PutMergeTestsRunOutput(ctx, r.ws, row, painted); err != nil {
+		for _, suite := range output.GetSuites() {
+			suite.OutputStored = nil
+		}
+		r.o.log(ctx, r.ws).Error("daemon.merge.tests", "could not store the run's painted output; its tab shows none", dlog.WithCause(dlog.Context{
+			"workspace": string(r.ws), "round": round.n, "row": row, "suites": len(painted.GetSuites())}, err))
+	}
 }
 
 // testsRound is the number of the latest tests round: the run a fixing

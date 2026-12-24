@@ -367,9 +367,10 @@ func TestFixesLoopOpensASecondRunInTheOneTestsTab(t *testing.T) {
 	}
 }
 
-// TestTestsTabCarriesPaintedSpans covers the tab's content: the daemon parses
-// the terminal's escapes once and the client paints classes.
-func TestTestsTabCarriesPaintedSpans(t *testing.T) {
+// TestTestsTabStoresPaintedSpansBesideItsRow covers the tab's content: the
+// daemon parses the terminal's escapes once and stores the painted spans under
+// the run's row before the row says they are there.
+func TestTestsTabStoresPaintedSpansBesideItsRow(t *testing.T) {
 	// Arrange: a passing gate with output.
 	h := newHarness(t)
 	h.emacsRepo()
@@ -395,8 +396,16 @@ func TestTestsTabCarriesPaintedSpans(t *testing.T) {
 	if _, passed := suites[0].GetState().(*frontendv1.FeedMergeTestSuite_Passed); !passed {
 		t.Fatalf("the suite's state is %T, want passed", suites[0].GetState())
 	}
-	if len(suites[0].GetOutput()) == 0 {
-		t.Fatal("the suite carried no painted output")
+	if len(suites[0].GetOutput()) != 0 || suites[0].GetOutputStored() == nil {
+		t.Fatalf("the suite is %v, want it marked as having stored output and carrying none", suites[0])
+	}
+	if len(h.db.runOutputs) != 1 || len(h.db.runOutputsLate) != 0 {
+		t.Fatalf("stored the output of %d run(s), %v of them after the row said so; want the one run's, before its row", len(h.db.runOutputs), h.db.runOutputsLate)
+	}
+	for _, output := range h.db.runOutputs {
+		if got := output.GetSuites(); len(got) != 1 || got[0].GetSuiteName() != "repo-scans" || len(got[0].GetSpans()) == 0 {
+			t.Fatalf("the stored output is %v, want repo-scans' painted spans", got)
+		}
 	}
 }
 
