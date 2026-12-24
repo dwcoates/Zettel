@@ -57,3 +57,13 @@ Each entry:
 - Options: (a) the bubble holds one fixed sentence, for example "This conversation was short, so it was kept word for word instead of being summarized."; (b) the bubble holds the raw text, with its tool calls and their results; (c) the divider alone, with no bubble; (d) leave it as it is and keep the wait. Recommended: (a). The same conversation already stands in the feed above the divider, so (b) repeats it in a form that is hard to read, and (c) does not say why there is no summary.
 - Waits on the answer: skipping the model call for short conversations.
 - Goes ahead without it: `short-chats-skip-summary` stops a compacting start from holding up other workspaces' starts.
+## After a deploy that replaces the daemon, should the hot reload card's elisp row finish?
+
+- Raised by: handovers, `emacs-stream-at-handover`, 2026-12-24
+- Today the row reads "waits for the new daemon" until the next deploy, because
+  nothing tells the card when the new daemon has checked Emacs.
+- Options: (recommended) the row finishes when Emacs connects to the new daemon,
+  reading "every Emacs runs the fresh elisp" or "pushed to 1 Emacs, which loads
+  it itself", because that is when it is decided; or leave the row as it is.
+- Waits on the answer: that one row of the merge queue lead's card.
+- Goes ahead without it: everything else. Emacs itself is reloaded either way.
