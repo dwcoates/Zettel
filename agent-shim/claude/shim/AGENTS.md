@@ -729,9 +729,12 @@ way a refusal does.
    The store cannot tell the difference on its own — `OpenAgentSession` is
    unary and its service has no close — so a page opened and then closed here
    leaves a token nothing will ever spend, for the store's whole process
-   lifetime. Every one-shot site uses the read verb: StartTurn's opening page,
-   the teardown's book head, the StartSession reconciliation read and the
-   live-work re-announcement. `e2e`'s
+   lifetime. Every one-shot site uses the read verb: a joined or repeated
+   prompt's opening page, the teardown's book head, the StartSession
+   reconciliation read and the live-work re-announcement. A started turn's
+   opening page is `page_only` too, but comes with the prompt's durable write
+   (`writeDurableThenRead`, "The store writer"); a `tail_only` one is the empty
+   page at the floor by contract, so the store is not asked. `e2e`'s
    `TestACompletedTurnAndTeardownLeaveNoWatchTokenOutstanding` is what holds
    this: it drives a real turn and stop, then reads the store's own shutdown
    record for `outstanding_tokens=0`.
@@ -1745,6 +1748,21 @@ through (`write`, `writeDurable`). Its invariants:
   produced after it. `writeDurable` joins the same buffer: its caller is
   released at once when the store is known to be down, and the rows stay held
   — a caller must never re-queue them.
+- **A PAGE COMES BACK WITH THE ROWS, IN ONE CALL.** `writeDurableThenRead` is
+  `writeDurable` that also states the page to open once its rows have
+  committed (`store.v1.WriteBatchRequest.then_open`), so the page holds them.
+  - The open rides the LAST of its rows, and that row ends its batch, so the
+    page holds nothing produced after them.
+  - What came of the page never decides the write (`PageWithWrite`). A store
+    older than `then_open`, or one that could not serve a page just then, is
+    `ask_again`, and the caller reads the page on its own; a final refusal is
+    `refused`, and is never asked for twice.
+  - Such a batch's time holds the page's read, so it bounds no later batch
+    (`page_read` on its record), and rows produced meanwhile wait behind both.
+  - A store that dies between the commit and the page is an outage to the
+    writer, though the rows are durable: the resend is absorbed by write id.
+  - A batch resent after its caller was released states no open: nobody waits
+    for the page.
 - **`flush()` never waits forever.** It resolves when the buffer is empty, or
   as soon as an attempt declares or confirms a persistent failure, counting the
   rows still held; the stand-down's exit code is decided by that count.
@@ -2190,6 +2208,23 @@ scenarios from ~4.2s to ~0.55s each; the suite went from 30.9s to 11.6s, and its
 slowest test is now 645ms. **No test in either suite is above a second.** A new
 test that takes longer than that is riding a window — find it and scale it here,
 never by weakening what the test asserts.
+
+## Whether the vendor already took a prompt is searched, never parsed
+
+`TranscriptIndex.holds` (`src/engine/rollback.ts`) answers, before every turn,
+whether the transcript already holds the prompt's own record.
+
+- **WHAT THE INDEX HAS NOT TAKEN IN IS SEARCHED AS BYTES**
+  (`src/engine/transcript-search.ts`): only a line naming the uuid is parsed, and
+  the uuid counts only as that record's own, never as a parent or in text. The
+  answer is the whole index's, at a fraction of its cost.
+- **A SEARCH TAKES NOTHING IN**, so a prompt never pays for the index. The
+  index is filled by `refresh`, which reads a slice at a time and lets the event
+  loop run before each, so a refresh never holds a prompt behind it.
+- **EVERY SUBMIT AND EVERY TURN'S END REFRESHES IT** (`engine/session.ts`), so
+  the stop key, which reads the whole chain in one step, parses only what is
+  new. The submit's refresh is for a session's first turn, before any turn's end.
+- **AN UNREADABLE TRANSCRIPT REFUSES THE TURN**, as before: `holds` throws.
 
 ## Performance lessons (living document)
 
