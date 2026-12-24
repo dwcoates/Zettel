@@ -267,25 +267,16 @@ No turn runs but the ones BODY runs."
     ;; Act / Assert
     (should (zettel-workspace-test--quit-deferred-p (zettel-workspace-pieces-finish "a")))))
 
-(ert-deftest zettel-workspace-test-pieces-a-reload-arms-a-turn-for-the-pieces-that-wait ()
-  "Loading the file, after core.el's load cancelled the turn, arms it again."
+(ert-deftest zettel-workspace-test-pieces-a-reload-leaves-the-armed-turn-alone ()
+  "Loading the file again keeps what waits, under the turn already armed."
   (zettel-workspace-test-pieces--with
     ;; Arrange
     (zettel-workspace-test-pieces--add 'page "a")
-    (setq zettel-workspace-test-pieces--armed 0)
     ;; Act
     (load (symbol-file 'zettel-workspace-pieces-add 'defun) nil t t)
     ;; Assert
     (should (equal (list zettel-workspace-test-pieces--armed (length zettel-workspace-pieces--waiting))
                    '(1 1)))))
-
-(ert-deftest zettel-workspace-test-pieces-a-load-with-nothing-waiting-arms-nothing ()
-  "The first load, and a reload with an empty queue, arm no turn."
-  (zettel-workspace-test-pieces--with
-    ;; Act
-    (load (symbol-file 'zettel-workspace-pieces-add 'defun) nil t t)
-    ;; Assert
-    (should (= zettel-workspace-test-pieces--armed 0))))
 
 (ert-deftest zettel-workspace-test-pieces-the-turn-is-a-registered-zero-delay-timer ()
   "The turn comes at once after the editor's input, under one registry key."

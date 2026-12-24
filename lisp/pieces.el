@@ -25,8 +25,8 @@
 ;; is found under none, which the piece is told.  So no teardown has pieces to
 ;; take back, and no piece can act on a workspace that is gone.
 ;;
-;; A RELOAD KEEPS THE QUEUE: loading core.el cancels every registered timer,
-;; the armed turn with them, so loading this file arms it again.
+;; A RELOAD KEEPS THE QUEUE AND ITS TURN: no module's load cancels a timer it
+;; does not arm itself, so the turn armed before the reload comes after it.
 
 ;;; Code:
 
@@ -164,10 +164,6 @@ nothing, or no workspace of the roster's, costs one look at the queue."
     (let ((id (plist-get (zettel-workspace--ws-get ws :ref) :id)))
       (while (zettel-workspace-pieces--take-and-run
               (lambda () (zettel-workspace-pieces--oldest-of id)))))))
-
-;; Pieces that wait as this file loads lost their turn to core.el's load.
-(when zettel-workspace-pieces--waiting
-  (funcall zettel-workspace-pieces-arm-function))
 
 (provide 'pieces)
 ;;; pieces.el ends here
