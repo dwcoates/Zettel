@@ -176,6 +176,13 @@ type Git interface {
 	// CommitIdentities lists the author and committer of every commit
 	// reachable from tip and not from base, oldest first, merges included.
 	CommitIdentities(ctx context.Context, dir, base, tip string) ([]CommitIdentity, error)
+	// ReplayCommits works out commits replayed onto onto in the object
+	// database, moving nothing, or answers why the rebase must run as
+	// StartRebase runs it.
+	ReplayCommits(ctx context.Context, dir, onto string, commits []string) (Replay, error)
+	// MoveToReplay moves dir's branch and worktree, once, to the commits a
+	// replay worked out, or answers the replay refused when git would not.
+	MoveToReplay(ctx context.Context, dir string, replay Replay) (Replay, error)
 	// StartRebase begins replaying commits onto onto in dir's checkout, one
 	// commit per command, and answers where it stands after the first.
 	StartRebase(ctx context.Context, dir, onto string, commits []string) (RebaseStep, error)
@@ -374,8 +381,9 @@ func StoppedBy(ctx context.Context, err error) bool {
 	return ctx.Err() != nil || IsCancelled(err)
 }
 
-// New builds the git client. It holds no state beyond its log surfaces: every
-// method's truth is the repository on disk, read fresh each time.
+// New builds the git client. It holds no state beyond its log surfaces and the
+// installed git's version: every method's truth is the repository on disk,
+// read fresh each time.
 func New(log dlog.Surfaces) (Git, error) {
 	if log == nil {
 		return nil, errors.New("gitclient: log surfaces are required")
