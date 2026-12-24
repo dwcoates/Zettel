@@ -413,7 +413,9 @@ offset, so a restart re-reads it too.
 - AN OUT-OF-BATCH `HeldOffset` REJECTS THE BATCH (`tail.ErrHoldOutOfBatch`,
   ERROR record) as a producer defect. Obeying it would rewind over already
   converted records or park the cursor ahead of the frame it claims to hold,
-  and each of those loses or duplicates records.
+  and each of those loses or duplicates records. The batch begins where the
+  carried bytes do, so a held line that began in the carry is inside it, and the
+  cursor goes back to that line's first byte.
 - DEFERRING IS NOT SKIPPING, and the bound is what keeps that true.
 
 ## A drained file stays dropped until it is owed something again

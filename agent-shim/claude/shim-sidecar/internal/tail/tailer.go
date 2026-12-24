@@ -263,7 +263,7 @@ func (t *Tailer) Poll() (PollResult, error) {
 	t.ctx.Retired, t.ctx.KeepaliveLines = nil, nil
 	held := t.ctx.HeldDeliveries > 0
 	t.heldThrough = newOffset - int64(len(newCarry))
-	newOffset, newCarry, records, err = t.applyHold(frames, forced, offset, newOffset, newCarry, records)
+	newOffset, newCarry, records, err = t.applyHold(frames, forced, start, newOffset, newCarry, records)
 	if err != nil {
 		return PollResult{}, err
 	}
@@ -278,7 +278,8 @@ func (t *Tailer) Poll() (PollResult, error) {
 		Records: records,
 		// A batch whose every frame was held moves neither the cursor nor the
 		// store, so it is not a change to write: the next poll re-reads those
-		// same bytes.
+		// same bytes. Only when the first of them began in the carry does the
+		// cursor move, back to that frame's first byte.
 		Changed:       newOffset != t.offset || fileID != t.fileID || len(entries) > 0,
 		From:          offset,
 		LastTimestamp: lastTimestamp(frames, newOffset),
@@ -324,18 +325,22 @@ var ErrHoldOutOfBatch = errors.New("tail: handler held an offset outside the del
 // ever get, so a hold that survives it is refused and the cursor advances past
 // the frame. A record held forever is a record never stored.
 //
-// The carry is dropped with the rewind: every carried byte precedes the held
-// frame's first byte, so it has already been consumed by a frame in this batch.
-func (t *Tailer) applyHold(frames []Frame, forced bool, offset, newOffset int64, newCarry []byte, records int64) (int64, []byte, int64, error) {
+// The batch begins at `start`, where the carried bytes do: the held frame may be
+// the line the carry began, and the cursor then goes back to that line's first
+// byte.
+//
+// The carry is dropped with the rewind: a carried byte is either consumed by a
+// frame of this batch or part of the held frame, which is re-read whole.
+func (t *Tailer) applyHold(frames []Frame, forced bool, start, newOffset int64, newCarry []byte, records int64) (int64, []byte, int64, error) {
 	if t.ctx.HeldDeliveries <= 0 {
 		return newOffset, newCarry, records, nil
 	}
 	held := t.ctx.HeldOffset
-	if held < offset || held >= newOffset {
+	if held < start || held >= newOffset {
 		t.log.With(logging.Context{Operation: "hold-out-of-batch", Path: t.path, Level: "error", Offset: logging.Off(held)}).Log(
-			"handler held offset {held} outside this batch's [{batch_start},{new_offset}); the batch is rejected as a producer defect", logging.Values{"held": held, "batch_start": offset, "new_offset": newOffset})
+			"handler held offset {held} outside this batch's [{batch_start},{new_offset}); the batch is rejected as a producer defect", logging.Values{"held": held, "batch_start": start, "new_offset": newOffset})
 		t.ctx.HeldOffset, t.ctx.HeldDeliveries, t.ctx.HoldForced = 0, 0, false
-		return 0, nil, 0, fmt.Errorf("%w: held=%d batch=[%d,%d)", ErrHoldOutOfBatch, held, offset, newOffset)
+		return 0, nil, 0, fmt.Errorf("%w: held=%d batch=[%d,%d)", ErrHoldOutOfBatch, held, start, newOffset)
 	}
 	if forced {
 		// The redelivery already happened and the handler held again. The bound

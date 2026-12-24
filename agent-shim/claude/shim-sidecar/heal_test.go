@@ -650,7 +650,7 @@ func TestAHealEndedShortStillStatesTheKeepaliveLines(t *testing.T) {
 	ended := h.store.writes[len(h.store.writes)-1].GetCursorAdvance()
 	second := fileSizeOf(t, path)
 	h.write(t, path, strings.Join([]string{healKeepaliveLine, promptLine, healKeepaliveLine, ""}, "\n"))
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	if ended.GetConversion().GetCurrent() == nil || ended.GetKeepalive().GetUnchanged() == nil {

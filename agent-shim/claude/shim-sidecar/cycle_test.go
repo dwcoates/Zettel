@@ -3356,7 +3356,7 @@ func TestARekeyedCursorsKeepaliveLinesAreStatedUnderTheNewIdentity(t *testing.T)
 	h.write(t, path, strings.Join([]string{healKeepaliveLine, promptLine, assistantLine, assistantLine, ""}, "\n"))
 
 	// Act.
-	h.sc.pollAll()
+	h.readAll()
 
 	// Assert.
 	advance := firstAdvance(t, h.store)
