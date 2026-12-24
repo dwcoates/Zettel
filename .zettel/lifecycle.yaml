@@ -63,7 +63,8 @@ deploy_checks:
 # child that lands at the front of the merge queue. It holds nothing. The
 # section's presence turns the checks on.
 production_checks:
-  # How the production mediator's session runs: read at each brief. Its
+  # How the production mediator's session runs: read at each brief from the
+  # config the serving daemon was built with, as the deploy mediator's is. Its
   # children run on opus whatever it runs on.
   agent:
     model: opus

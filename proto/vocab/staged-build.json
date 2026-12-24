@@ -5,6 +5,7 @@
     "IN A DEPLOY THE OLDER DAEMON RUNS THE NEWER SCRIPT: the running daemon was built from the revision before, and reads what the checkout's script stages now. So a fact here may be added but never removed or changed.",
     "A target the daemon no longer asks for is marked \"retired\": true and stays listed, and the script goes on staging it.",
     "artifacts: target is the script's argument; name is what the outcome line and the readiness report call it; path is its place under DIR (the webapp's is a directory, the launcher's a bundle); stamp is the prefix each stamp kind is appended to. The launcher is built on macOS alone.",
+    "unstaged_targets: the targets the deploy also runs, first, which generate into the checkout and stage nothing.",
     "outcome_line, webapp_entry: a {field} stands for a value. webapp_entry is the reference in the webapp's index.html its build is named by. launcher_executable is the file inside the bundle the launcher's build is named by.",
     "Asserted by daemon/internal/deploy and daemon/internal/buildid (Go), bin/test-build-frontend.sh, bin/test-build-launcher.sh and bin/test-readiness-report.sh (shell)."
   ],
@@ -27,9 +28,9 @@
     {"target": "sockethold", "name": "sockethold", "path": "cache-bin/sockethold", "stamp": "cache-bin/.sockethold."},
     {"target": "launcher", "name": "launcher", "path": "cache-bin/Zettel.app", "stamp": "cache-bin/.Zettel.app."}
   ],
+  "unstaged_targets": ["proto"],
   "stamp_kinds": ["built-sha", "source-tree"],
   "outcome_line": "[build-frontend] outcome target={name} source_tree={source_tree} outcome={outcome}",
-  "outcomes": ["reused", "built", "fresh"],
   "webapp_entry": "src=\"/assets/index-{hash}.js\"",
   "launcher_executable": "Contents/MacOS/Zettel"
 }

@@ -736,7 +736,7 @@ ending row, live and on replay.
 | `ZETTEL_AUDIO_OUTPUT_CMD` | operator/test | the program the current audio output is read with; its argv (`audio-output`) is unchanged. Unset: this daemon binary's own `audio-output` verb, which prints CoreAudio's default output device, transport, UID and data source as one `audiooutput.Device` line, run as a child bounded at 240ms so a hung CoreAudio call never holds a daemon thread. A failed read is ERROR and the banner is not read aloud. The integration harness points it at a stand-in printing the built-in speakers |
 | `ZETTEL_BLUETOOTH_CMD` | operator/test | the program a Bluetooth output's device class is read with; its argv (`SPBluetoothDataType -json`) is unchanged. Unset: `/usr/sbin/system_profiler`, joined to the output on its address, bounded at 240ms. IOBluetooth is not used: a command-line process asking it for a device's class is killed by macOS's privacy check. A failed read is ERROR and the banner is not read aloud; a device the report does not show connected is unidentified, so silent. The integration harness points it at a stand-in printing no device |
 | `ZETTEL_CLAUDE_BIN` | test only | the `claude` binary every one of the daemon's OWN calls execs, and the Login service's login pty (its `--vendor-bin` beats it): the login pty, and `internal/headless`'s runs (the classifier's routing question and the workspace naming call). A fake script in tests. Naming it EXPLICITLY is also what makes those spawns legal under `ZETTEL_FORBID_VENDOR_CALLS`: the guard refuses only the bare default `claude`, since an explicit path is by definition not a call to the real CLI |
-| `ZETTEL_DEPLOY_BUILDER` | test only | ONE executable a deploy runs as `<exe> --out <staging>` in place of the real build (`make -C proto all`, then `bin/build-frontend.sh --out <staging> <target>` per target). The integration harness's fake stages what runs, a stale component, or a failure (`integration/harness/deploybuild.go`) |
+| `ZETTEL_DEPLOY_BUILDER` | test only | ONE executable a deploy runs as `<exe> --out <staging>` in place of the real build (`bin/build-frontend.sh proto`, then `bin/build-frontend.sh --out <staging> <target>` per target). The integration harness's fake stages what runs, a stale component, or a failure (`integration/harness/deploybuild.go`) |
 | `ZETTEL_LAUNCHCTL` | operator/test | the launchctl a deploy's store/sidecar restart drives (default: `launchctl` on PATH); the harness points it at a recorder so no test reaches launchd |
 | `ZETTEL_LAUNCH_AGENTS_DIR` | operator/test | where the services' plists are installed (default `~/Library/LaunchAgents`); a store restart bootstraps the sidecar back from it |
 | `ZETTEL_SYSTEMCTL` | operator/test | the systemctl a deploy's service restart drives on Linux (default: `systemctl` on PATH); the harness points it at a recorder so no test reaches systemd |
@@ -1538,8 +1538,8 @@ THE DAEMON OWNS DEPLOYS; there is no deploy script. `Deploy{force}` (and the
 callers of it) and a self-merge landing (`merge.Trigger.Landed`, ONCE per
 landing however many commits it carries) run `deploy.Deployer.Deploy`:
 
-1. build into `<state>/deploy/staging/<nonce>` (`ScriptBuilder`: `make -C
-   proto all`, then `bin/build-frontend.sh --out <staging> <target>` for
+1. build into `<state>/deploy/staging/<nonce>` (`ScriptBuilder`:
+   `bin/build-frontend.sh proto`, then `bin/build-frontend.sh --out <staging> <target>` for
    each target `proto/vocab/staged-build.json` lists with what it stages, the
    launcher on macOS alone). THE STAGED LAYOUT ONLY GROWS, which
    `TestTheStagedBuildOnlyGrows` holds that file to: the deploy is run by the running daemon, built from the

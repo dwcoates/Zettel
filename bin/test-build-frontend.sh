@@ -13,6 +13,8 @@
 # `npm` and `go` on PATH so no real toolchain runs: each stub just `touch`es the
 # artifact it would have produced and records that it fired. Tests then assert
 # WHICH artifacts the script decided to (re)build under each staleness scenario.
+# The `carried-config` group alone builds with the real `go`, over a module of
+# two small packages: what a binary embeds is the go command's to answer.
 #
 # The fixture is a scratch repository, because staleness IS a git question
 # now: the script compares the source revision an artifact was built from
@@ -167,8 +169,8 @@ make_fresh_tree() {
 # --- the staged build's vocabulary ------------------------------------------
 # proto/vocab/staged-build.json states every target, staged path, stamp and
 # line the daemon's deploy reads from the script. The daemon's own tests hold
-# the daemon to it (daemon/internal/deploy); the staging cases below hold the
-# script to it, so they take these facts from it and spell none themselves.
+# the daemon to it (daemon/internal/deploy). The staging cases below hold the
+# script to it: they read each target's path, stamps and outcome line from it.
 VOCAB="$THIS_DIR/../proto/vocab/staged-build.json"
 VOCAB_ARTIFACTS="$(jq -r '.artifacts[] | [.target, .name, .path, .stamp] | @tsv' "$VOCAB")"
 VOCAB_STAMP_KINDS="$(jq -r '.stamp_kinds[]' "$VOCAB")"
@@ -1592,9 +1594,11 @@ t_the_built_daemon_carries_the_lifecycle_config() {
 t_a_daemon_of_a_repository_with_no_config_carries_none() {
     local root log carried; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     config_tree "$root"
-    log="$(run_script "$root" daemon 2>&1)" || true
+    # Under the bash every Mac ships (3.2), which refuses an empty array's
+    # expansion: there is no flag to add.
+    log="$(SCRIPT_BASH=/bin/bash run_script "$root" daemon 2>&1)" || true
     carried="$("$root/daemon/bin/zettel" 2>&1)" || true
-    if [ "$carried" = none ]; then
+    if [ "$carried" = none ] && grep -q 'daemon: carries no deploy config' <<<"$log"; then
         pass "config: a repository with no deploy config builds a daemon that says it carries none"
     else
         fail "config: a repository with no deploy config builds a daemon that says it carries none" "carried: $carried" "log: $log"
@@ -1609,11 +1613,12 @@ t_out_reuse_declines_a_daemon_carrying_another_config() {
     out="$root/staging"
     config_tree "$root" 'deploy_checks: {}'
     run_script "$root" daemon >/dev/null
-    same="$(run_script "$root" --out "$out/same" daemon 2>&1)" || true
+    same="$(SCRIPT_BASH=/bin/bash run_script "$root" --out "$out/same" daemon 2>&1)" || true
     commit_change "$root" .zettel/lifecycle.yaml 'queue_drained: []' "lifecycle: drained"
     write_source_tree "$root/daemon/bin/.source-tree" "$(fake_source_tree daemon)"
-    changed="$(run_script "$root" --out "$out/changed" daemon 2>&1)" || true
+    changed="$(SCRIPT_BASH=/bin/bash run_script "$root" --out "$out/changed" daemon 2>&1)" || true
     if [ "$(outcome_of "$same" daemon)" = reused ] && [ "$(outcome_of "$changed" daemon)" = built ] &&
+           grep -q 'the installed artifact is not what a build here would make' <<<"$changed" &&
            [ "$("$out/same/daemon/bin/zettel")" = 'deploy_checks: {}' ] &&
            [ "$("$out/changed/daemon/bin/zettel")" = "$(cat "$root/.zettel/lifecycle.yaml")" ] &&
            [ "$("$root/daemon/bin/zettel")" = 'deploy_checks: {}' ]; then
@@ -1878,12 +1883,12 @@ built_as_the_vocabulary_says() {
     grep -qxF -- "$(outcome_line "$name" "$(fake_source_tree "$name")" built)" <<<"$log"
 }
 
-# The script takes the vocabulary's targets and no others, but for the three
-# that stage nothing. A target only the script knows is one no deploy asks for.
+# The script takes the vocabulary's targets and no others, but for the two no
+# deploy asks for (deps and gc).
 t_the_script_takes_the_vocabularys_targets() {
     local takes lists
     takes="$(sed -n 's/^ *\([a-z|-]*\)) TARGETS+=("$1") ;;$/\1/p' "$SCRIPT_UNDER_TEST" | tr '|' '\n' | sort)"
-    lists="$({ cut -f 1 <<<"$VOCAB_ARTIFACTS"; printf '%s\n' proto deps gc; } | sort)"
+    lists="$({ cut -f 1 <<<"$VOCAB_ARTIFACTS"; jq -r '.unstaged_targets[]' "$VOCAB"; printf '%s\n' deps gc; } | sort)"
     if [ -n "$takes" ] && [ "$takes" = "$lists" ]; then
         pass "staging: the script's targets are the vocabulary's"
     else
@@ -2020,7 +2025,8 @@ outcome_of() {
 t_out_reuses_every_installed_artifact_of_an_unchanged_tree() {
     local root out log; root="$(new_staging_root fresh)"; STAGING_ROOT="$root"
     out="$root/staging"
-    log="$(run_script "$root" --out "$out" shim webapp daemon store sidecar lock)"
+    # Under macOS's own bash 3.2: a service's reuse check passes no extra flag.
+    log="$(SCRIPT_BASH=/bin/bash run_script "$root" --out "$out" shim webapp daemon store sidecar lock)"
     if ! grep -q '^npm run build' "$root/stub.log" && ! grep -q '^go build' "$root/stub.log" &&
            [ "$(cat "$out/agent-shim/claude/shim/dist/main.js")" = "$(cat "$root/agent-shim/claude/shim/dist/main.js")" ] &&
            cmp -s "$root/daemon/bin/zettel" "$out/daemon/bin/zettel" &&

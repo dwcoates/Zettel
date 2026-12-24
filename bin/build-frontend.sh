@@ -1014,7 +1014,10 @@ DAEMON_CONFIG_FLAGS=()
 daemon_config_flags() {
     local config="$WORKTREE_ROOT/$DEPLOY_STAMP_LIFECYCLE_CONFIG" overlay="$RUN_SCRATCH/daemon-overlay.json"
     DAEMON_CONFIG_FLAGS=()
-    [ -f "$config" ] || return 0
+    if [ ! -f "$config" ]; then
+        echo "[build-frontend] daemon: carries no deploy config, as this checkout has no $DEPLOY_STAMP_LIFECYCLE_CONFIG"
+        return 0
+    fi
     printf '{"Replace": {%s: %s}}\n' \
         "$(json_string "$DAEMON_DIR/internal/builtconfig/lifecycle.yaml")" "$(json_string "$config")" > "$overlay"
     DAEMON_CONFIG_FLAGS=(-tags zettel_built_config -overlay "$overlay")

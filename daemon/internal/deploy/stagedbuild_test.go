@@ -21,7 +21,7 @@ type stagedBuild struct {
 	Artifacts          []stagedArtifact `json:"artifacts"`
 	StampKinds         []string         `json:"stamp_kinds"`
 	OutcomeLine        string           `json:"outcome_line"`
-	Outcomes           []string         `json:"outcomes"`
+	Unstaged           []string         `json:"unstaged_targets"`
 	WebappEntry        string           `json:"webapp_entry"`
 	LauncherExecutable string           `json:"launcher_executable"`
 }
@@ -79,7 +79,7 @@ func TestTheDeployBuildsTheVocabularysTargets(t *testing.T) {
 	v := readStagedBuild(t)
 	b, _, _ := newScriptBuilder(t, nil)
 	b.Launcher = true
-	want := []string{"proto"}
+	want := slices.Clone(v.Unstaged)
 	for _, a := range v.asked() {
 		want = append(want, a.Target)
 	}
@@ -159,10 +159,8 @@ func TestTheDeployReadsTheVocabularysOutcomeLine(t *testing.T) {
 	var out strings.Builder
 	var want []string
 	for _, a := range v.Artifacts {
-		for _, outcome := range v.Outcomes {
-			out.WriteString(strings.NewReplacer("{name}", a.Name, "{source_tree}", "abc123-dirty", "{outcome}", outcome).Replace(v.OutcomeLine) + "\n")
-			want = append(want, a.Name+" abc123-dirty "+outcome)
-		}
+		out.WriteString(strings.NewReplacer("{name}", a.Name, "{source_tree}", "abc123-dirty", "{outcome}", "built").Replace(v.OutcomeLine) + "\n")
+		want = append(want, a.Name+" abc123-dirty built")
 	}
 
 	// Act
@@ -205,6 +203,7 @@ var everPromised = []string{
 	"target vendor-holder stages cache-bin/vendor-holder as vendor-holder, stamped cache-bin/.vendor-holder.*",
 	"target sockethold stages cache-bin/sockethold as sockethold, stamped cache-bin/.sockethold.*",
 	"target launcher stages cache-bin/Zettel.app as launcher, stamped cache-bin/.Zettel.app.*",
+	"target proto stages nothing",
 	"stamp built-sha",
 	"stamp source-tree",
 	"outcome line [build-frontend] outcome target={name} source_tree={source_tree} outcome={outcome}",
@@ -217,6 +216,9 @@ func (v stagedBuild) promises() []string {
 	var out []string
 	for _, a := range v.Artifacts {
 		out = append(out, "target "+a.Target+" stages "+a.Path+" as "+a.Name+", stamped "+a.Stamp+"*")
+	}
+	for _, target := range v.Unstaged {
+		out = append(out, "target "+target+" stages nothing")
 	}
 	for _, kind := range v.StampKinds {
 		out = append(out, "stamp "+kind)
