@@ -385,6 +385,9 @@ func TestRunKilledByItsCancelledContextIsRecordedAtInfo(t *testing.T) {
 	if strings.Join(levels, ",") != "info" {
 		t.Fatalf("record levels = %v, want exactly one info record", levels)
 	}
+	if _, ok := log.Records()[0].Context["stop_ms"]; !ok {
+		t.Fatalf("record context = %v, want it to say how long ending the script took (stop_ms)", log.Records()[0].Context)
+	}
 }
 
 func TestRunCancelledTakesTheChildHoldingItsOutputWithIt(t *testing.T) {
