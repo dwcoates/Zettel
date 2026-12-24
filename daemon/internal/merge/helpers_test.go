@@ -2148,6 +2148,9 @@ func (f *fakeDB) RemoveMergeQueueEntry(_ context.Context, repo wsm.RepoKey, id i
 	}
 	for i, entry := range f.queues[repo] {
 		if entry.Workspace == id {
+			if cause == wsm.MergeLeftAheadDidNotLand && !entry.AheadFailed() {
+				return fmt.Errorf("remove %s: %w", id, wsm.ErrMergeAheadReturned)
+			}
 			f.queues[repo] = append(f.queues[repo][:i], f.queues[repo][i+1:]...)
 			f.renumber(repo)
 			f.settleWaitsOnLocked(repo, id, cause)
@@ -2238,7 +2241,13 @@ func (f *fakeDB) RequeueOffQueueMerge(_ context.Context, repo wsm.RepoKey, id id
 		f.sessions[id] = session
 	}
 	delete(f.offQueue, id)
-	f.queues[repo] = append(f.queues[repo], wsm.MergeQueueEntry{Repo: repo, Workspace: id, State: wsm.MergeRequested, Source: source, EnqueuedAt: rec.RequestedAt})
+	for i, entry := range f.queues[repo] {
+		if entry.WaitsOn == id && entry.AheadFailed() && entry.Workspace != source.Behind {
+			f.queues[repo][i].WaitsOnLeft = ""
+		}
+	}
+	f.queues[repo] = append(f.queues[repo], wsm.MergeQueueEntry{Repo: repo, Workspace: id, State: wsm.MergeRequested, Source: source, EnqueuedAt: rec.RequestedAt,
+		WaitsOn: source.Behind, WaitsOnName: source.BehindName})
 	f.renumber(repo)
 	return source, nil
 }

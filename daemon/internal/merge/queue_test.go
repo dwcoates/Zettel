@@ -2573,6 +2573,64 @@ func TestAMergePlacedBehindAnotherFailsWhenThatMergeLeavesWithoutLanding(t *test
 	}
 }
 
+// The merge ahead is requeued between the pump's read of the queue and the
+// drop of the merge behind it.
+func TestAMergeWhoseMergeAheadReturnsBeforeItIsFailedKeepsItsPlace(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	requestHeld(t, h)
+	aheadLeaves(t, h, string(CauseAgentGaveUp))
+	read, ok := h.entryOf(theWorkspace)
+	if !ok || !read.AheadFailed() {
+		t.Fatalf("entry = %+v, %v; want its merge ahead recorded as gone", read, ok)
+	}
+	if _, err := h.db.RequeueOffQueueMerge(context.Background(), h.repoKey(), aheadWorkspace, wsm.RequeuePlacement{}, "", h.db.clockNow()); err != nil {
+		t.Fatalf("RequeueOffQueueMerge: %v", err)
+	}
+
+	// Act
+	h.o.failBehind(context.Background(), h.repoKey(), read)
+
+	// Assert
+	entry, ok := h.entryOf(theWorkspace)
+	if !ok || !entry.HeldBehind() {
+		t.Fatalf("entry = %+v, %v; want it in line, held behind the requeued merge", entry, ok)
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.behind",
+		Message: "the merge this one was placed behind was requeued before this one failed; this merge keeps its place and waits on it again"}); !ok {
+		t.Fatalf("records = %+v, want the kept merge recorded", h.logs.Records())
+	}
+	if records := dlog.FilterRecords(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError}); len(records) != 0 {
+		t.Fatalf("error records = %+v, want none", records)
+	}
+}
+
+func TestAMergeKeptBehindItsRequeuedMergeAheadRecordsAQueueItCannotRepublish(t *testing.T) {
+	// Arrange: the store fails its queue reads from the refused removal on.
+	h := newHarness(t)
+	requestHeld(t, h)
+	held, _ := h.entryOf(theWorkspace)
+	h.db.mu.Lock()
+	h.db.beforeRemove = func(ids.WorkspaceID) { h.db.queueReadErr = errors.New("disk I/O error") }
+	h.db.mu.Unlock()
+
+	// Act
+	h.o.failBehind(context.Background(), h.repoKey(), held)
+
+	// Assert
+	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.behind",
+		Message: "could not republish the queue of a merge kept behind its requeued merge ahead"})
+	if !ok || record.Context["workspace"] != string(theWorkspace) || record.Context["error"] != "disk I/O error" {
+		t.Fatalf("record = %+v, %v; want the failed republish naming the merge and its cause", record, ok)
+	}
+	h.db.mu.Lock()
+	h.db.queueReadErr = nil
+	h.db.mu.Unlock()
+	if entry, ok := h.entryOf(theWorkspace); !ok || !entry.HeldBehind() {
+		t.Fatalf("entry = %+v, %v; want it kept in line", entry, ok)
+	}
+}
+
 func TestARestartKeepsAMergeHeldBehindTheMergeItWasPlacedBehind(t *testing.T) {
 	// Arrange: the wait is on the merge's durable row, which the next boot reads.
 	h := newHarness(t)
