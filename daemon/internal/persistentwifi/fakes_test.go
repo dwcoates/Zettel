@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/appfreeze"
+	"zettel/logging/clock/clocktest"
 )
 
 // answer is one scripted run result.
@@ -39,8 +40,9 @@ type fakeRunner struct {
 	// answer file).
 	prefixed map[string]func(argv []string) answer
 	// blocking are prefixes whose calls wait for their context to end, then
-	// answer its error: a tool that never answers.
-	blocking map[string]bool
+	// answer its error: a tool that never answers. Each one's function runs as
+	// its call starts to wait.
+	blocking map[string]func()
 }
 
 // onPrefix answers every argv starting with PREFIX through FN.
@@ -57,12 +59,22 @@ func (f *fakeRunner) onPrefix(prefix string, fn func(argv []string) answer) *fak
 // hangPrefix makes every argv starting with PREFIX wait until its context
 // ends, then answer the context's error.
 func (f *fakeRunner) hangPrefix(prefix string) *fakeRunner {
+	return f.hangPrefixDuring(prefix, func() {})
+}
+
+// outlives makes every argv starting with PREFIX hang (hangPrefix) while BOUND
+// passes on CLK, so the call is cut by the bound it was given.
+func (f *fakeRunner) outlives(prefix string, clk *clocktest.Fake, bound time.Duration) *fakeRunner {
+	return f.hangPrefixDuring(prefix, func() { clk.Advance(bound) })
+}
+
+func (f *fakeRunner) hangPrefixDuring(prefix string, during func()) *fakeRunner {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.blocking == nil {
-		f.blocking = map[string]bool{}
+		f.blocking = map[string]func(){}
 	}
-	f.blocking[prefix] = true
+	f.blocking[prefix] = during
 	return f
 }
 
@@ -84,6 +96,8 @@ func newFakeRunner(t *testing.T) *fakeRunner {
 
 // on scripts argv's answers.
 func (f *fakeRunner) on(argv string, answers ...answer) *fakeRunner {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.answers[argv] = answers
 	return f
 }
@@ -91,15 +105,18 @@ func (f *fakeRunner) on(argv string, answers ...answer) *fakeRunner {
 func (f *fakeRunner) Run(ctx context.Context, dir string, argv []string) (string, int, error) {
 	f.mu.Lock()
 	hook := f.before[scriptKey(argv)]
-	hang := false
-	for prefix := range f.blocking {
-		hang = hang || strings.HasPrefix(scriptKey(argv), prefix)
+	var during func()
+	for prefix, fn := range f.blocking {
+		if strings.HasPrefix(scriptKey(argv), prefix) {
+			during = fn
+		}
 	}
-	if hang {
+	if during != nil {
 		f.calls = append(f.calls, scriptKey(argv))
 	}
 	f.mu.Unlock()
-	if hang {
+	if during != nil {
+		during()
 		<-ctx.Done()
 		return "", 0, ctx.Err()
 	}
@@ -165,37 +182,8 @@ func (f *fakeRunner) count(argv string) int {
 	return n
 }
 
-// fakeClock hands out an After channel the test fires, and stands at the
-// instant the test last set (set), the epoch before.
-type fakeClock struct {
-	afters chan chan time.Time
-
-	mu  sync.Mutex
-	now time.Time
-}
-
-func newFakeClock() *fakeClock {
-	return &fakeClock{afters: make(chan chan time.Time, 8), now: time.Unix(0, 0)}
-}
-
-func (c *fakeClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.now
-}
-
-// set moves Now to d past the epoch, firing nothing.
-func (c *fakeClock) set(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.now = time.Unix(0, 0).Add(d)
-}
-
-func (c *fakeClock) After(time.Duration) <-chan time.Time {
-	ch := make(chan time.Time, 1)
-	c.afters <- ch
-	return ch
-}
+// newFakeClock is a clock standing at the epoch until a test moves it.
+func newFakeClock(t *testing.T) *clocktest.Fake { return clocktest.NewFake(t, time.Unix(0, 0)) }
 
 // tools are the fake layout every test runs against.
 var tools = ToolsIn("/t")

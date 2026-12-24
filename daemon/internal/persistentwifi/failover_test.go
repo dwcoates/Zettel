@@ -419,7 +419,7 @@ func (h *harness) lossRecords() []map[string]any {
 
 // tickAt moves the clock to d past the epoch and runs one beat.
 func (h *harness) tickAt(d time.Duration) {
-	h.clock.set(d)
+	h.clock.Advance(time.Unix(0, 0).Add(d).Sub(h.clock.Now()))
 	h.c.tick(context.Background())
 }
 
@@ -772,15 +772,14 @@ func TestEachAttemptsSurveyRecordsBluetooth(t *testing.T) {
 			answer:    answer{out: `{"SPBluetoothDataType":[{"controller_properties":{"controller_state":"attrib_odd"}}]}`},
 			wantPower: "unreadable", wantCause: `system_profiler named no Bluetooth power state: controller_state "attrib_odd"`},
 		{name: "a read that outlives its bound is cut and unreadable", hang: true,
-			wantPower: "unreadable", wantCause: "the Bluetooth read did not answer within 1ms (expected 640ms): context deadline exceeded"},
+			wantPower: "unreadable", wantCause: "the Bluetooth read did not answer within 1.6s (expected 640ms): context deadline exceeded"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			h := lostClosed(t)
 			if tc.hang {
-				h.c.bluetoothBound = time.Millisecond
-				h.r.hangPrefix(argBluetooth)
+				h.r.outlives(argBluetooth, h.clock, bluetoothBound)
 			} else {
 				h.r.on(argBluetooth, tc.answer)
 			}
@@ -903,7 +902,9 @@ func TestHotspotJoinRecord(t *testing.T) {
 func TestBoundedCall(t *testing.T) {
 	refused := errors.New("refused")
 	cases := []struct {
-		name    string
+		name string
+		// passes is how long the call takes on the clock.
+		passes  time.Duration
 		call    func(context.Context) error
 		wantErr string
 		wantCut bool
@@ -911,13 +912,20 @@ func TestBoundedCall(t *testing.T) {
 		{name: "a call that answers in time answers itself", call: func(context.Context) error { return nil }},
 		{name: "a call's own error is answered as is", call: func(context.Context) error { return refused }, wantErr: "refused"},
 		{name: "a call its bound cut names what, the bound and the expected time",
+			passes:  10 * time.Millisecond,
 			call:    func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() },
 			wantErr: "the thing did not answer within 10ms (expected 4ms): context deadline exceeded", wantCut: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+
 			// Act.
-			err := boundedCall(context.Background(), 10*time.Millisecond, 4*time.Millisecond, "the thing", tc.call)
+			err := h.c.boundedCall(context.Background(), 10*time.Millisecond, 4*time.Millisecond, "the thing", func(ctx context.Context) error {
+				h.clock.Advance(tc.passes)
+				return tc.call(ctx)
+			})
 
 			// Assert.
 			gotErr := ""
@@ -937,7 +945,7 @@ func TestBoundedCallLeavesACallerCancellationUnnamed(t *testing.T) {
 	cancel()
 
 	// Act.
-	err := boundedCall(ctx, time.Second, time.Millisecond, "the thing", func(ctx context.Context) error { return ctx.Err() })
+	err := newHarness(t).c.boundedCall(ctx, time.Second, time.Millisecond, "the thing", func(ctx context.Context) error { return ctx.Err() })
 
 	// Assert.
 	if !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "did not answer") {
@@ -950,30 +958,30 @@ func TestBoundedCallLeavesACallerCancellationUnnamed(t *testing.T) {
 // through boundedCall's one wording.
 func TestEveryJoinDiagnosticReadIsABoundedCall(t *testing.T) {
 	cases := []struct {
-		name string
-		hang string
-		act  func(h *harness) string
-		want string
+		name  string
+		hang  string
+		bound time.Duration
+		act   func(h *harness) string
+		want  string
 	}{
-		{name: "the Bluetooth read", hang: argBluetooth, act: func(h *harness) string {
+		{name: "the Bluetooth read", hang: argBluetooth, bound: bluetoothBound, act: func(h *harness) string {
 			_, err := h.c.bluetoothPower(context.Background())
 			return err.Error()
-		}, want: "the Bluetooth read did not answer within 10ms (expected 640ms): context deadline exceeded"},
-		{name: "the saved networks", hang: argSaved, act: func(h *harness) string {
+		}, want: "the Bluetooth read did not answer within 1.6s (expected 640ms): context deadline exceeded"},
+		{name: "the saved networks", hang: argSaved, bound: savedNetworksBound, act: func(h *harness) string {
 			return h.c.hotspotSaved(context.Background(), "en0")["cause"].(string)
-		}, want: "the saved networks did not answer within 10ms (expected 60ms): context deadline exceeded"},
-		{name: "macOS's DHCP log", hang: argDHCPLog, act: func(h *harness) string {
+		}, want: "the saved networks did not answer within 150ms (expected 60ms): context deadline exceeded"},
+		{name: "macOS's DHCP log", hang: argDHCPLog, bound: dhcpLogBound, act: func(h *harness) string {
 			steps := dlog.Context{"address_came": false}
 			h.c.recordJoinAftermath(context.Background(), "en0", time.Unix(0, 0), dlog.Context{"saved": true}, steps)
 			return steps["dhcp_log_cause"].(string)
-		}, want: "macOS's DHCP log did not answer within 10ms (expected 990ms): context deadline exceeded"},
+		}, want: "macOS's DHCP log did not answer within 2.5s (expected 990ms): context deadline exceeded"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.c.bluetoothBound, h.c.savedNetworksBound, h.c.dhcpLogBound = 10*time.Millisecond, 10*time.Millisecond, 10*time.Millisecond
-			h.r.hangPrefix(tc.hang)
+			h.r.outlives(tc.hang, h.clock, tc.bound)
 
 			// Act.
 			got := tc.act(h)

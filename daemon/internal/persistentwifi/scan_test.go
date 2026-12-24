@@ -108,16 +108,15 @@ func writing(raw string) func(argv []string) answer {
 }
 
 func TestAScanThatOutlivesItsBoundIsCutAndSaysSo(t *testing.T) {
-	// Arrange: a helper that never answers, under a bound short enough to run.
+	// Arrange: a helper that never answers.
 	h := newHarness(t)
-	h.c.scanBound = time.Millisecond
-	h.r.hangPrefix(argScan)
+	h.r.outlives(argScan, h.clock, scanBound)
 
 	// Act
 	_, err := h.c.scanWifi(context.Background())
 
 	// Assert
-	if err == nil || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "did not answer within 1ms (measured 7.8s)") {
+	if err == nil || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "did not answer within 20s (measured 7.8s)") {
 		t.Fatalf("scanWifi error = %v, want the bound and its measurement named", err)
 	}
 }
@@ -295,7 +294,7 @@ func TestStopAsks(t *testing.T) {
 			r := newFakeRunner(t).on(argv, tc.answer)
 
 			// Act
-			stopped, err := StopAsks(context.Background(), r, Tools{Pkill: "/t/pkill", WifiApp: "/t/ZettelWifi.app"})
+			stopped, err := StopAsks(context.Background(), newFakeClock(t), r, Tools{Pkill: "/t/pkill", WifiApp: "/t/ZettelWifi.app"})
 
 			// Assert
 			if tc.wantErr != "" {
@@ -316,10 +315,11 @@ func TestStopAsks(t *testing.T) {
 
 func TestAStopAsksThatOutlivesItsBoundSaysSo(t *testing.T) {
 	// Arrange
-	r := newFakeRunner(t).hangPrefix("/t/pkill")
+	clk := newFakeClock(t)
+	r := newFakeRunner(t).outlives("/t/pkill", clk, pkillHelperBound)
 
 	// Act
-	_, err := StopAsks(context.Background(), r, Tools{Pkill: "/t/pkill", WifiApp: "/t/ZettelWifi.app"})
+	_, err := StopAsks(context.Background(), clk, r, Tools{Pkill: "/t/pkill", WifiApp: "/t/ZettelWifi.app"})
 
 	// Assert
 	if err == nil || !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "did not end within 500ms (expected 200ms)") {
@@ -347,7 +347,7 @@ func TestPkillHelper(t *testing.T) {
 			r := newFakeRunner(t).on(argv, tc.answer)
 
 			// Act
-			stopped, err := pkillHelper(context.Background(), r, Tools{Pkill: "/t/pkill", WifiApp: "/t/ZettelWifi.app"}, "things", "verb", " x$")
+			stopped, err := pkillHelper(context.Background(), newFakeClock(t), r, Tools{Pkill: "/t/pkill", WifiApp: "/t/ZettelWifi.app"}, "things", "verb", " x$")
 
 			// Assert
 			gotErr := ""
@@ -366,10 +366,11 @@ func TestPkillHelper(t *testing.T) {
 
 func TestAPkillHelperThatOutlivesItsBoundNamesWhatItStopped(t *testing.T) {
 	// Arrange
-	r := newFakeRunner(t).hangPrefix("/t/pkill")
+	clk := newFakeClock(t)
+	r := newFakeRunner(t).outlives("/t/pkill", clk, pkillHelperBound)
 
 	// Act
-	_, err := pkillHelper(context.Background(), r, Tools{Pkill: "/t/pkill", WifiApp: "/t/ZettelWifi.app"}, "things", "verb", "$")
+	_, err := pkillHelper(context.Background(), clk, r, Tools{Pkill: "/t/pkill", WifiApp: "/t/ZettelWifi.app"}, "things", "verb", "$")
 
 	// Assert
 	if err == nil || !errors.Is(err, context.DeadlineExceeded) ||

@@ -444,7 +444,7 @@ func TestGuardRestoreEnergy(t *testing.T) {
 			log := dlog.NewTestLogger()
 
 			// Act
-			host, err := NewHost(Config{Platform: "darwin", Tools: tools}, r, nil, "")
+			host, err := NewHost(Config{Platform: "darwin", Tools: tools}, r, newFakeClock(t), nil, "")
 			if err != nil {
 				t.Fatal(err)
 			}

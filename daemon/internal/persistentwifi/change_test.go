@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/usersetup"
@@ -150,15 +149,14 @@ func TestSavedNetworksIsTheOneBoundedReadOfTheSavedList(t *testing.T) {
 		{name: "a list networksetup refuses is its error", said: answer{out: "denied", code: 1},
 			wantErr: "/t/networksetup exited 1: denied"},
 		{name: "a read past its bound names the bound and its expected time", hang: true,
-			wantErr: "the saved networks did not answer within 10ms (expected 60ms)"},
+			wantErr: "the saved networks did not answer within 150ms (expected 60ms)"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.c.savedNetworksBound = 10 * time.Millisecond
 			if tc.hang {
-				h.r.hangPrefix(argSaved)
+				h.r.outlives(argSaved, h.clock, savedNetworksBound)
 			} else {
 				h.r.on(argSaved, tc.said)
 			}

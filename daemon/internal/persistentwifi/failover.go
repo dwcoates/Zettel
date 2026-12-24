@@ -10,7 +10,6 @@ import (
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/logging/clock"
 )
 
 const opFailover = "daemon.persistentwifi.failover"
@@ -277,7 +276,7 @@ var errNoWifiInterface = errors.New("persistentwifi: the machine has no Wi-Fi in
 // "on", "off", or "unreadable" with why.
 func (c *Controller) bluetoothPower(ctx context.Context) (string, error) {
 	var power string
-	err := boundedCall(ctx, c.bluetoothBound, bluetoothExpected, "the Bluetooth read", func(bounded context.Context) error {
+	err := c.boundedCall(ctx, bluetoothBound, bluetoothExpected, "the Bluetooth read", func(bounded context.Context) error {
 		var err error
 		power, err = c.host.BluetoothPower(bounded)
 		return err
@@ -294,8 +293,8 @@ func (c *Controller) bluetoothPower(ctx context.Context) (string, error) {
 // boundedCall runs CALL bounded by BOUND. A call the bound cut while CTX
 // itself still stood answers an error naming WHAT, the bound and the call's
 // EXPECTED time; any other answer is CALL's own.
-func boundedCall(ctx context.Context, bound, expected time.Duration, what string, call func(bounded context.Context) error) error {
-	bounded, cancel := clock.System{}.WithTimeout(ctx, bound)
+func (c *Controller) boundedCall(ctx context.Context, bound, expected time.Duration, what string, call func(bounded context.Context) error) error {
+	bounded, cancel := c.clock.WithTimeout(ctx, bound)
 	defer cancel()
 	err := call(bounded)
 	if bounded.Err() != nil && ctx.Err() == nil {

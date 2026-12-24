@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"zettel/logging/clock"
 	"zettel/logging/hostpower"
 
 	"zettel/daemon/internal/dlog"
@@ -26,6 +28,8 @@ import (
 type darwinHost struct {
 	runner Runner
 	tools  Tools
+	// clock is what the stop of an abandoned helper is bounded on.
+	clock clock.Source
 	// exists answers whether an optional tool is installed.
 	exists func(path string) bool
 	// scanDir is where the Wi-Fi helper writes its answers.
@@ -239,7 +243,7 @@ func (h *darwinHost) runHelper(ctx context.Context, verb string, flags []string,
 // launch and no other helper.
 func (h *darwinHost) stopHelperLaunch(ctx context.Context, verb, out string) error {
 	ended := fmt.Errorf("the Wi-Fi helper's %s was abandoned before it answered: %w", verb, ctx.Err())
-	_, err := pkillHelper(context.WithoutCancel(ctx), h.runner, h.tools, verb+" launch", verb, " .*--out "+regexp.QuoteMeta(out)+"$")
+	_, err := pkillHelper(context.WithoutCancel(ctx), h.clock, h.runner, h.tools, verb+" launch", verb, " .*--out "+regexp.QuoteMeta(out)+"$")
 	if err != nil {
 		return errors.Join(ended, fmt.Errorf("%w: %w", errHelperNotStopped, err))
 	}
