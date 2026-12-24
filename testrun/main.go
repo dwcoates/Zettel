@@ -12,6 +12,7 @@
 //	testrun redundancy go -module DIR -pkg PKG -tests FILES -out DIR [...]
 //	testrun redundancy vitest -package DIR -mutate GLOBS -out DIR [...]
 //	testrun redundancy report -in measurement.json [-universe U] [-overhead D]
+//	testrun redundancy prune -dir DIR -delete FILE
 package main
 
 import (
@@ -56,6 +57,7 @@ import (
 	"zettel/testrun/internal/ramdisk"
 	"zettel/testrun/internal/redundancy"
 	"zettel/testrun/internal/redundancy/gomeasure"
+	"zettel/testrun/internal/redundancy/goprune"
 	"zettel/testrun/internal/redundancy/proc"
 	"zettel/testrun/internal/redundancy/request"
 	"zettel/testrun/internal/redundancy/vitestmeasure"
@@ -662,10 +664,10 @@ func coverageBaselineCmd(log *run.Log, argv []string) int {
 	return 0
 }
 
-// redundancyCmd is `testrun redundancy go|vitest|report`.
+// redundancyCmd is `testrun redundancy go|vitest|report|prune`.
 func redundancyCmd(log *run.Log, argv []string) int {
 	if len(argv) == 0 {
-		log.Errorf("usage: testrun redundancy go|vitest|report ... | --request FILE --repo DIR")
+		log.Errorf("usage: testrun redundancy go|vitest|report|prune ... | --request FILE --repo DIR")
 		return 2
 	}
 	if argv[0] == "--request" {
@@ -689,13 +691,15 @@ func redundancyCmd(log *run.Log, argv []string) int {
 	case "go":
 		ctx, stop := proc.Interrupted(context.Background())
 		defer stop()
-		return gomeasure.Command(ctx, log, argv[1:], gomeasure.OSExec)
+		return gomeasure.Command(ctx, log, argv[1:], proc.OSExec)
 	case "vitest":
 		ctx, stop := proc.Interrupted(context.Background())
 		defer stop()
 		return vitestmeasure.Command(ctx, log, argv[1:], proc.OSExec)
 	case "report":
 		return redundancy.ReportCommand(log, argv[1:], os.Stdout)
+	case "prune":
+		return goprune.Command(log, argv[1:], os.Stdout)
 	}
 	log.Errorf("unknown redundancy subcommand %q", argv[0])
 	return 2

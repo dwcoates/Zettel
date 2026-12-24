@@ -2,9 +2,10 @@
 // redundant, judged by the mutants each kills and the code each reaches, and
 // find the cheapest set of cases that keeps everything the whole set catches.
 //
-// The package holds the language-neutral half: the per-case measurement
-// (Case), the runtime-weighted minimization (Minimize) and the report. Each
-// language's adapter (gomeasure, and later vitest and ERT) produces Cases.
+// The package holds the language-neutral half: the choice of a kept set
+// (Cover, and the exact Minimize over the per-case measurements, Case) and
+// the vitest adapter's report. Each language's adapter injects the faults:
+// gomeasure for Go, vitestmeasure for TypeScript.
 package redundancy
 
 import (
