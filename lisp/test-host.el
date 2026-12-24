@@ -159,6 +159,12 @@ push routinely lands in: the successor was announced and dialed, but its
 (defvar zettel-workspace-test-host--handing-over nil
   "What the stubbed `zettel-workspace-link-handing-over-p' answers.")
 
+(defvar zettel-workspace-test-host--yielded nil
+  "Connections the stubbed `zettel-workspace-link-yielded-p' answers as yielded.")
+
+(defvar zettel-workspace-test-host--moved nil
+  "Stream moves between connections, newest first: (FROM TO STREAMS).")
+
 (defvar zettel-workspace-test-host--kept nil
   "Connections the stubbed `zettel-workspace-link-keep-streams' answered, each as
 \(CONN OLD . STREAMS).")
@@ -287,6 +293,8 @@ ON-FAILURE).")
          (zettel-workspace-test-host--handing-over nil)
          (zettel-workspace-test-host--walk nil)
          (zettel-workspace-test-host--kept nil)
+         (zettel-workspace-test-host--yielded nil)
+         (zettel-workspace-test-host--moved nil)
          (zettel-workspace-test-host--dialled nil)
          (zettel-workspace-test-host--timers nil)
          (zettel-workspace-test-host--dial-accepts t)
@@ -404,6 +412,11 @@ ON-FAILURE).")
                                (zettel-workspace-connect-connection-address old))))
                     (push (cons home (cons old streams)) zettel-workspace-test-host--kept)
                     home)))
+               ((symbol-function 'zettel-workspace-link-yielded-p)
+                (lambda (conn) (and (memq conn zettel-workspace-test-host--yielded) t)))
+               ((symbol-function 'zettel-workspace-connect-move-streams)
+                (lambda (from to streams)
+                  (push (list from to streams) zettel-workspace-test-host--moved)))
                ((symbol-function 'zettel-workspace-link-kept-p)
                 (lambda (conn) (and (assq conn zettel-workspace-test-host--kept) t)))
                ((symbol-function 'zettel-workspace-link-primary)
@@ -4421,6 +4434,54 @@ than being handed an arbitrary substitute."
       ;; Assert
       (should (null (zettel-workspace-host-stream "ws-1"))))))
 
+(ert-deftest zettel-workspace-test-host-link-down-cancels-the-streams-it-forgets ()
+  "A stream may stand on a connection that lives on, where forgotten it would
+go on pushing: under an adopt still unanswered, and with its move owed."
+  (dolist (state '(nil
+                   (:reattach (:token 1 :claim :adopt))
+                   (:stream-due (:id "ws-1-id" :dir "/tmp/ws-1"))))
+    (zettel-workspace-test-host--with-harness
+      ;; Arrange
+      (let ((conn (zettel-workspace-connect-open "127.0.0.1:9001")))
+        (zettel-workspace-test-host--subscribe "ws-1" conn)
+        (when state (zettel-workspace-host--put "ws-1" (car state) (cadr state)))
+        (let ((stream (zettel-workspace-host-stream "ws-1")))
+          ;; Act
+          (zettel-workspace-host-on-link-down conn)
+          ;; Assert
+          (should (equal zettel-workspace-test-host--cancelled (list stream)))
+          (should (null (zettel-workspace-host-stream "ws-1"))))))))
+
+(ert-deftest zettel-workspace-test-host-link-down-with-only-the-successor-gone-keeps-the-streams ()
+  "The outgoing daemon goes on serving what it has not transferred."
+  (zettel-workspace-test-host--with-harness
+    ;; Arrange
+    (let ((conn (zettel-workspace-connect-open "127.0.0.1:9001"))
+          (zettel-workspace-link-down-still-served t))
+      (zettel-workspace-test-host--subscribe "ws-1" conn)
+      (let ((stream (zettel-workspace-host-stream "ws-1")))
+        ;; Act
+        (zettel-workspace-host-on-link-down conn)
+        ;; Assert
+        (should (null zettel-workspace-test-host--cancelled))
+        (should (eq (zettel-workspace-host-stream "ws-1") stream))
+        (should (eq (zettel-workspace-host--recorded-conn "ws-1") (caar zettel-workspace-test-host--kept)))
+        (should-not (zettel-workspace-host-detached-p "ws-1"))))))
+
+(ert-deftest zettel-workspace-test-host-link-down-keeps-no-stream-the-gone-successor-took ()
+  "A stream opened past the yield stood on the daemon that is gone."
+  (zettel-workspace-test-host--with-harness
+    ;; Arrange
+    (let ((conn (zettel-workspace-connect-open "127.0.0.1:9001"))
+          (zettel-workspace-link-down-still-served t))
+      (setq zettel-workspace-test-host--yielded (list conn))
+      (zettel-workspace-test-host--subscribe "ws-1" conn)
+      ;; Act
+      (zettel-workspace-host-on-link-down conn)
+      ;; Assert
+      (should (null zettel-workspace-test-host--kept))
+      (should (zettel-workspace-host-detached-p "ws-1")))))
+
 (ert-deftest zettel-workspace-test-host-link-down-leaves-the-page-the-next-link ()
   "A workspace whose link went down loads its page from the next link that
 stands, before its own registration there lands (2026-12-23)."
@@ -4748,6 +4809,35 @@ retry is scheduled: retrying flipped the webview between the daemons."
         ;; Assert
         (should (equal zettel-workspace-host--reselect-on-reattach "ws-1"))))))
 
+(ert-deftest zettel-workspace-test-host-a-select-refused-naming-no-daemon-is-marked-to-send-again ()
+  "The daemon asked is adopting the workspace itself, so its refusal names none."
+  (zettel-workspace-test-host--with-harness
+    (let ((zettel-workspace-host--reselect-on-reattach nil))
+      ;; Act
+      (zettel-workspace-host--on-refused "ws-1" "select" '(:cause (:arm :not-yet-adopted :value nil)))
+      ;; Assert
+      (should (equal zettel-workspace-host--reselect-on-reattach "ws-1")))))
+
+(ert-deftest zettel-workspace-test-host-another-call-refused-marks-no-selection ()
+  "Only a selection is the user's to be sent again."
+  (zettel-workspace-test-host--with-harness
+    (let ((zettel-workspace-host--reselect-on-reattach nil))
+      ;; Act
+      (zettel-workspace-host--on-refused "ws-1" "set-priority" '(:cause (:arm :not-yet-adopted :value nil)))
+      ;; Assert
+      (should (null zettel-workspace-host--reselect-on-reattach)))))
+
+(ert-deftest zettel-workspace-test-host-a-newer-selection-replaces-the-one-to-send-again ()
+  "The user moved on, so the refused selection is not brought back over them."
+  (zettel-workspace-test-host--with-harness
+    ;; Arrange
+    (zettel-workspace-test-host--subscribe "ws-2")
+    (let ((zettel-workspace-host--reselect-on-reattach "ws-1"))
+      ;; Act
+      (zettel-workspace-host-select "ws-2")
+      ;; Assert
+      (should (null zettel-workspace-host--reselect-on-reattach)))))
+
 (ert-deftest zettel-workspace-test-host-a-reattach-sends-the-refused-selection-again ()
   "The reattach of the workspace whose selection was refused selects it again."
   (zettel-workspace-test-host--with-harness
@@ -4809,35 +4899,6 @@ not an error."
     (should-not (zettel-workspace-test-host--logged-p :error "elisp.host.page-state-refused"))))
 
 (ert-deftest zettel-workspace-test-host-unknown-workspace-after-forget-still-ends-the-call ()
-(ert-deftest zettel-workspace-test-host-a-select-refused-naming-no-daemon-is-marked-to-send-again ()
-  "The daemon asked is adopting the workspace itself, so its refusal names none."
-  (zettel-workspace-test-host--with-harness
-    (let ((zettel-workspace-host--reselect-on-reattach nil))
-      ;; Act
-      (zettel-workspace-host--on-refused "ws-1" "select" '(:cause (:arm :not-yet-adopted :value nil)))
-      ;; Assert
-      (should (equal zettel-workspace-host--reselect-on-reattach "ws-1")))))
-
-(ert-deftest zettel-workspace-test-host-another-call-refused-marks-no-selection ()
-  "Only a selection is the user's to be sent again."
-  (zettel-workspace-test-host--with-harness
-    (let ((zettel-workspace-host--reselect-on-reattach nil))
-      ;; Act
-      (zettel-workspace-host--on-refused "ws-1" "set-priority" '(:cause (:arm :not-yet-adopted :value nil)))
-      ;; Assert
-      (should (null zettel-workspace-host--reselect-on-reattach)))))
-
-(ert-deftest zettel-workspace-test-host-a-newer-selection-replaces-the-one-to-send-again ()
-  "The user moved on, so the refused selection is not brought back over them."
-  (zettel-workspace-test-host--with-harness
-    ;; Arrange
-    (zettel-workspace-test-host--subscribe "ws-2")
-    (let ((zettel-workspace-host--reselect-on-reattach "ws-1"))
-      ;; Act
-      (zettel-workspace-host-select "ws-2")
-      ;; Assert
-      (should (null zettel-workspace-host--reselect-on-reattach)))))
-
   "The forgotten workspace's call still ends: ON-NOT-SENT runs, so a serial queue
 moves on."
   (zettel-workspace-test-host--with-harness
@@ -5800,7 +5861,7 @@ promotion does not close, and is registered nowhere."
       (should (null zettel-workspace-test-host--calls))
       (should-not (zettel-workspace-host-detached-p "ws-1"))
       (should (zettel-workspace-test-host--logged-p :info "elisp.host.stream-kept ws=ws-1"))
-      (should (zettel-workspace-test-host--logged-p :info "elisp.host.link-promote left-behind=0 moved=0 kept=1")))))
+      (should (zettel-workspace-test-host--logged-p :info "elisp.host.link-promote left-behind=0 moved=0 rehomed=0 kept=1")))))
 
 (ert-deftest zettel-workspace-test-host-promotion-keeps-no-stream-it-cannot-stand-on ()
   "A stream under a walk, one already detached and one that ended are walked
@@ -5814,6 +5875,85 @@ onto the successor."
       ;; Assert
       (should (null zettel-workspace-test-host--kept))
       (should (equal (zettel-workspace-test-host--registered-dirs new) '("/tmp/ws-1"))))))
+
+(ert-deftest zettel-workspace-test-host-promotion-rehomes-a-stream-the-successor-took ()
+  "Opened past the old daemon's yield, the stream stands on the successor: it
+changes connection and nothing else, and is not read as the old daemon's."
+  (zettel-workspace-test-host--with-busy-on-old
+    ;; Arrange
+    (setq zettel-workspace-test-host--yielded (list old))
+    (zettel-workspace-test-host--subscribe "ws-1" old)
+    (setq zettel-workspace-test-host--walk nil
+          zettel-workspace-test-host--calls nil)
+    (let ((stream (zettel-workspace-host-stream "ws-1")))
+      ;; Act
+      (zettel-workspace-host-on-link-promote old new)
+      ;; Assert
+      (should (equal zettel-workspace-test-host--moved (list (list old new (list stream)))))
+      (should (null zettel-workspace-test-host--kept))
+      (should (eq (zettel-workspace-host-stream "ws-1") stream))
+      (should (eq (zettel-workspace-host--recorded-conn "ws-1") new))
+      (should (null zettel-workspace-test-host--walk))
+      (should (null zettel-workspace-test-host--calls))
+      (should (zettel-workspace-test-host--logged-p :info "elisp.host.stream-rehomed ws=ws-1"))
+      (should (zettel-workspace-test-host--logged-p :info "elisp.host.link-promote left-behind=0 moved=0 rehomed=1 kept=0")))))
+
+(ert-deftest zettel-workspace-test-host-promotion-rehomes-nothing-with-no-stream-past-the-yield ()
+  "Every stream was opened before the yield, so none changes connection alone."
+  (zettel-workspace-test-host--with-busy-on-old
+    ;; Act
+    (zettel-workspace-host-on-link-promote old new)
+    ;; Assert
+    (should (null zettel-workspace-test-host--moved))))
+
+(ert-deftest zettel-workspace-test-host-a-transfer-with-no-link-up-is-adopted-by-the-next-link ()
+  "The daemon that still served the workspace handed it over during an outage of
+the link; the next link adopts it, from whichever of the three ways it was
+told, and moves its stream."
+  (dolist (tell (list (lambda () (zettel-workspace-test-host--push "ws-1" '(:arm :transferred :value nil)))
+                      (lambda () (zettel-workspace-host-handle-refusal
+                                  "ws-1" '(:arm :transferring-away :value (:address "127.0.0.1:59704"))))
+                      (lambda () (zettel-workspace-host-handle-refusal "ws-1" '(:arm :not-yet-adopted :value nil)))))
+    (zettel-workspace-test-host--with-busy-on-old
+      ;; Arrange
+      (zettel-workspace-host-on-link-promote old new)
+      (zettel-workspace-host-on-link-down new)
+      (setq zettel-workspace-test-host--live nil)
+      ;; Act: nothing to adopt over, so nothing is sent and the stream stands.
+      (funcall tell)
+      ;; Assert
+      (should (null zettel-workspace-test-host--walk))
+      (should (zettel-workspace-test-host--logged-p :info "elisp.host.adopt-owed ws=ws-1"))
+      ;; Act
+      (let ((back (zettel-workspace-connect-open "127.0.0.1:59704")))
+        (setq zettel-workspace-test-host--live back)
+        (cl-letf (((symbol-function 'zettel-workspace--live-ws-names) (lambda () '("ws-1"))))
+          (zettel-workspace-host-on-link-up back))
+        ;; Assert
+        (should (equal (reverse zettel-workspace-test-host--walk) '(:adopt :cancel :subscribe)))
+        (should (eq (zettel-workspace-host--recorded-conn "ws-1") back))
+        (should-not (plist-get (zettel-workspace-host--entry "ws-1") :adopt-pending))))))
+
+(ert-deftest zettel-workspace-test-host-an-owed-adopt-whose-stream-ended-is-registered-once ()
+  "The daemon that owed the workspace exited before the next link: the link-up's
+registration is the one claim."
+  (zettel-workspace-test-host--with-busy-on-old
+    ;; Arrange
+    (zettel-workspace-host-on-link-promote old new)
+    (zettel-workspace-host-on-link-down new)
+    (setq zettel-workspace-test-host--live nil)
+    (zettel-workspace-test-host--push "ws-1" '(:arm :transferred :value nil))
+    (zettel-workspace-test-host--lose "ws-1")
+    (let ((back (zettel-workspace-connect-open "127.0.0.1:59704")))
+      (setq zettel-workspace-test-host--live back
+            zettel-workspace-test-host--walk nil)
+      ;; Act
+      (cl-letf (((symbol-function 'zettel-workspace--live-ws-names) (lambda () '("ws-1"))))
+        (zettel-workspace-host-on-link-up back))
+      ;; Assert
+      (should-not (memq :adopt zettel-workspace-test-host--walk))
+      (should (equal (zettel-workspace-test-host--registered-dirs back) '("/tmp/ws-1")))
+      (should-not (plist-get (zettel-workspace-host--entry "ws-1") :adopt-pending)))))
 
 (ert-deftest zettel-workspace-test-host-a-kept-stream-moves-once-its-daemon-transfers-it ()
   "The old daemon's `transferred' push adopts the workspace and moves its stream."
@@ -7309,7 +7449,7 @@ WS."
     (should-not (zettel-workspace-test-host--registered-dirs new))
     (should-not (zettel-workspace-test-host--calls-to "RegisterWorkspaces" new))
     (should-not (zettel-workspace-test-host--logged-p :info "trigger=promotion"))
-    (should (zettel-workspace-test-host--logged-p :info "elisp.host.link-promote left-behind=0 moved=1 kept=0"))))
+    (should (zettel-workspace-test-host--logged-p :info "elisp.host.link-promote left-behind=0 moved=1 rehomed=0 kept=0"))))
 
 (ert-deftest zettel-workspace-test-host-handover-predecessor-exit-causes-no-dead-connection-walk ()
   "After the promotion closes the old connection WS resolves its connection with no
@@ -7448,6 +7588,7 @@ one."
   (zettel-workspace-test-host--with-harness
     ;; Arrange
     (zettel-workspace-test-host--subscribe "ws-1")
+    (setq zettel-workspace-test-host--live (zettel-workspace-connect-open "127.0.0.1:59704"))
     (let ((walked nil))
       (cl-letf (((symbol-function 'zettel-workspace-host--reattach)
                  (lambda (ws _new claim trigger &optional _on-settled)

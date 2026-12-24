@@ -1005,21 +1005,32 @@ arguments run once PENDING is empty (`zettel-workspace-connect--socket-ended')."
 
 ;; A CONNECTION IS AN ADDRESS AND ITS STREAMS, and each stream rides a
 ;; socket of its own, so streams change connection without a byte moving.
+(defun zettel-workspace-connect-move-streams (from to streams)
+  "Move STREAMS off FROM onto TO, a connection at the same address.
+Each stream goes on uninterrupted, and closing FROM no longer touches it.
+A stream that does not stand on FROM, and a TO at another address, are
+invariant breaches, failed hard."
+  (unless (zettel-workspace-connect-connection-at-p
+           to (zettel-workspace-connect-connection-address from))
+    (zettel-workspace--fatal '(:zettel-workspace-central "a connection carries streams of every workspace")
+                       "elisp.connect.moved-streams-to-another-address from={from} to={to}"
+                       :from (prin1-to-string (zettel-workspace-connect-connection-address from))
+                       :to (prin1-to-string (zettel-workspace-connect-connection-address to))))
+  (dolist (stream streams)
+    (unless (memq stream (zettel-workspace-connect-connection-streams from))
+      (zettel-workspace--fatal (zettel-workspace-connect-stream-log-scope stream)
+                         "elisp.connect.moved-stream-off-connection method={method} address={address}"
+                         :method (prin1-to-string (zettel-workspace-connect-stream-method stream))
+                         :address (prin1-to-string (zettel-workspace-connect-connection-address from))))
+    (setf (zettel-workspace-connect-connection-streams from)
+          (delq stream (zettel-workspace-connect-connection-streams from))
+          (zettel-workspace-connect-stream-conn stream) to)
+    (push stream (zettel-workspace-connect-connection-streams to))))
+
 (defun zettel-workspace-connect-split (conn streams)
-  "Move STREAMS off CONN onto a new connection to the same daemon; answer it.
-Each stream goes on uninterrupted, and closing CONN no longer touches it.
-A stream that does not stand on CONN is an invariant breach, failed hard."
+  "Move STREAMS off CONN onto a new connection to the same daemon; answer it."
   (let ((split (zettel-workspace-connect-open (zettel-workspace-connect-connection-address conn))))
-    (dolist (stream streams)
-      (unless (memq stream (zettel-workspace-connect-connection-streams conn))
-        (zettel-workspace--fatal (zettel-workspace-connect-stream-log-scope stream)
-                           "elisp.connect.split-stream-off-connection method={method} address={address}"
-                           :method (prin1-to-string (zettel-workspace-connect-stream-method stream))
-                           :address (prin1-to-string (zettel-workspace-connect-connection-address conn))))
-      (setf (zettel-workspace-connect-connection-streams conn)
-            (delq stream (zettel-workspace-connect-connection-streams conn))
-            (zettel-workspace-connect-stream-conn stream) split)
-      (push stream (zettel-workspace-connect-connection-streams split)))
+    (zettel-workspace-connect-move-streams conn split streams)
     split))
 
 (defun zettel-workspace-connect--end-frame-reason (method payload)
