@@ -48,6 +48,9 @@ type session struct {
 	scroll []byte
 	subs   map[*subscriber]struct{}
 	exited bool
+	// closing says close was asked for, so the reader's own pty being closed
+	// under it is this session's doing and not a failure.
+	closing bool
 }
 
 // newSession wraps an already-started child and its pty.
@@ -206,6 +209,9 @@ func (s *session) close() error {
 		"config_dir": s.configDir,
 		"branch":     "closing",
 	})
+	s.mu.Lock()
+	s.closing = true
+	s.mu.Unlock()
 	var failure error
 	if s.cmd.Process != nil {
 		if err := s.cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
@@ -247,9 +253,11 @@ func (s *session) pump() {
 		}
 		// EOF is the ordinary end of a login: the child exited, or close
 		// killed it. On a pty a vanished child also surfaces as EIO, which is
-		// the same fact wearing a different errno. Anything else is worth a
-		// record, but the teardown is identical either way.
-		if !errors.Is(err, io.EOF) && !isPtyHangup(err) {
+		// the same fact wearing a different errno. A read that close overtook
+		// answers os.ErrClosed instead, when the child was still printing.
+		// Anything else is worth a record, but the teardown is identical
+		// either way.
+		if !errors.Is(err, io.EOF) && !isPtyHangup(err) && !s.closedUnder(err) {
 			s.log.Error("login.pty.read", "login terminal read failed", dlog.Context{
 				"config_dir": s.configDir,
 				"branch":     "read-error",
@@ -259,6 +267,14 @@ func (s *session) pump() {
 		s.finish()
 		return
 	}
+}
+
+// closedUnder reports whether err is the reader finding the pty that this
+// session's own close has closed. A pty closed by anything else stays a failure.
+func (s *session) closedUnder(err error) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closing && errors.Is(err, os.ErrClosed)
 }
 
 // broadcast retains chunk and hands it to every attached viewer.
