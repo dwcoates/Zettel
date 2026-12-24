@@ -15,6 +15,7 @@ import (
 
 	"zettel/logging/clock"
 	"zettel/logging/clock/clocktest"
+	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/proctable"
 	"zettel/testrun/internal/scripttest"
 	"zettel/testrun/reap"
@@ -877,6 +878,27 @@ func TestRunBoundedFailsACommandThatOutlivesItsBound(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "did not answer within 1m0s") {
 		t.Fatalf("runBounded(sleep 300) = %v, want the bound's failure", err)
+	}
+}
+
+func TestOnlyADiskCommandsSilenceBlamesTheDiskManager(t *testing.T) {
+	cases := []struct{ name, want string }{
+		{name: "hdiutil", want: diskHint},
+		{name: "diskutil", want: diskHint},
+		{name: "sysctl"},
+		{name: "lsof"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			// Act
+			err := unansweredError(time.Second, c.name, nil, context.DeadlineExceeded)
+
+			// Assert
+			var unanswered *command.Unanswered
+			if !errors.As(err, &unanswered) || unanswered.Hint != c.want {
+				t.Fatalf("unanswered %s = %v, want the hint %q", c.name, err, c.want)
+			}
+		})
 	}
 }
 

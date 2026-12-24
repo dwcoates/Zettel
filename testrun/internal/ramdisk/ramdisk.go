@@ -216,14 +216,23 @@ func runBounded(clk clock.Source, bound time.Duration, name string, args ...stri
 // diskHint is what a disk command's silence suggests.
 const diskHint = "the disk manager (diskarbitrationd) may be wedged"
 
+// hintFor is diskHint for a command that asks the disk manager, and nothing
+// for any other (`sysctl`, `lsof`), whose silence says nothing about it.
+func hintFor(name string) string {
+	if name == "hdiutil" || name == "diskutil" {
+		return diskHint
+	}
+	return ""
+}
+
 // commandOutcome is a finished command's answer: its output, and
 // command.Outcome's judgement of it with the disk manager named.
 func commandOutcome(ctx context.Context, bound time.Duration, name string, args []string, out []byte, err error) (string, error) {
-	return string(out), command.Outcome(ctx, bound, command.Line(name, args), diskHint, out, err)
+	return string(out), command.Outcome(ctx, bound, command.Line(name, args), hintFor(name), out, err)
 }
 
 func unansweredError(bound time.Duration, name string, args []string, cause error) error {
-	return &command.Unanswered{Line: command.Line(name, args), Bound: bound, Hint: diskHint, Cause: cause}
+	return &command.Unanswered{Line: command.Line(name, args), Bound: bound, Hint: hintFor(name), Cause: cause}
 }
 
 // Late is the own outcome of a probe that missed its bound: its answer, or
