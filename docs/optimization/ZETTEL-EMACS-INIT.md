@@ -14,15 +14,17 @@ takes 1.73 G and 0.13 s of CPU, and "net" is what is above that.
 
 | Start | Before | After | Net before | Net after | Left |
 |---|---|---|---|---|---|
-| The packages have native code (every session after the first) | 5.33 to 5.51 G, 0.40 to 0.42 s | 2.58 to 2.59 G, 0.18 to 0.19 s | 3.67 G, 0.28 s | 0.85 G, 0.05 s | 23% |
-| The packages are bytecode (the first session after an install) | 3.69 to 3.75 G, 0.26 to 0.27 s | 2.59 G, 0.18 to 0.19 s | 1.99 G, 0.14 s | 0.86 G, 0.06 s | 43% |
-| As above, and Emacs has no stubs yet (the first start of all) | 4.7 G, 2.1 s | 2.59 G, 0.18 to 0.19 s | 2.97 G, 2.0 s | 0.86 G, 0.06 s | 29% |
+| The packages have native code (every session after the first) | 5.33 to 5.51 G, 0.40 to 0.42 s | 2.64 to 2.67 G, 0.20 to 0.22 s | 3.67 G, 0.28 s | 0.92 G, 0.08 s | 25% |
+| The packages are bytecode (the first session after an install) | 3.69 to 3.75 G, 0.26 to 0.27 s | 2.64 to 2.65 G, 0.19 to 0.20 s | 1.99 G, 0.14 s | 0.92 G, 0.07 s | 46% |
+| As above, and Emacs has no stubs yet (the first start of all) | 4.7 G, 2.1 s | 2.64 to 2.65 G, 0.19 to 0.20 s | 2.97 G, 2.0 s | 0.92 G, 0.07 s | 31% |
 
 - The goal was a third or less. The everyday start meets it, and so does the
   first of all. The first session's later starts do not.
 - Emacs collected garbage 6 times (44 ms) in the everyday start and now does
   twice (15 ms): once in `early-init.el`, and once when the limit is put back.
-- Preparing takes 1.1 to 1.5 s, once for each set of files.
+  The limit is put back before the person's files, so what they and Zettel load
+  is collected as it always was.
+- Preparing takes 1.4 s, once for each set of files.
 - The native code goes in at the first pause: 61 libraries, 0.19 s of CPU in
   all, about 3 ms a library, with a pause of 50 ms between two.
 
@@ -79,13 +81,20 @@ in the prototype:
 Loading them as bytecode, with the native code left for a pause, is what brings
 the everyday start down to the same number.
 
-**Nothing changes for the person.** After each of the two inits, every
-variable, function, property, face and feature was written out and compared.
-The differences:
+**What changes for the person.** After each of the two inits, every variable,
+function, autoload with its docstring, property, face and feature was written
+out and compared. The differences:
 
 - The compilers and their helpers (`bytecomp`, `comp`, `cl-macs`, `gv`, `rx`,
   `icons`, `warnings`) are not loaded. Each is still loaded by its first use.
-- Docstrings are found in a `.elc` rather than an `.eln`.
+- The libraries' functions are bytecode until the first pause.
+- Emacs's own libraries among them (`which-key`, `recentf` and others) come with
+  native files that cannot be loaded late, so Emacs compiles each again, once,
+  in the background, as it does the packages. A person who turned that compiling
+  off, or has no compiler for it, keeps bytecode there.
+
+A function that the person, or a package, redefined or removed before the pause
+stays as they left it.
 
 **Loading a package later was judged and left out.** Every one the defaults turn
 on is a mode that acts on the first key or file, so its cost would only move to
@@ -93,10 +102,17 @@ that key.
 
 **What is stale never runs.** The index holds a hash of every file the prepared
 ones were made from: the init directory, the checkout's files that init loads,
-each package's autoloads, the theme and its macros, the person's own
-`packages.json`, and any library that is neither Emacs's nor a package's. It
-also names the Emacs build, the checkout and the load path. A start works all of
-that out again, for 30 M, and otherwise runs from its sources.
+the theme and its macros, the person's own `packages.json`, and any library that
+is neither Emacs's nor a package's. For each package, the person's own too, it
+holds the autoloads and the installer's stamp, which names the commit and the
+Emacs build. It also names the Emacs build, the checkout, the load path and the
+prepared files themselves. A start works all of that out again, for 37 M, and
+runs from its sources when anything differs.
+
+A package edited by hand after it was installed is the one thing it does not
+see: the installer's stamp stands for the package's files. Only its list of
+libraries could be out of date then, since the libraries themselves are never
+copied.
 
 ## A dumped image: rejected
 
@@ -106,17 +122,18 @@ Emacs can write its state after init to a file and start from that.
   code inside the app's bundle, does not find it there, and stops.
 - **Without the stubs it saves only loading.** It takes 1.76 G to an empty
   prompt, but modes, hooks and the theme still have to be turned on, and the end
-  of init comes at 2.99 G. The prepared start reaches it at 2.59 G.
+  of init comes at 2.99 G. The prepared start reaches it at 2.65 G.
 - It is a 29 MB file tied to one Emacs binary, one set of packages and one
   checkout, and it holds the code itself, where a prepared start holds no copy
   of a library.
 
 ## What remains
 
-Of the 0.85 G net, in millions: checking the hash 31, the helpers and packages
-49, file modes 55, looks 43, the theme 105, the stubs 23, Evil 230, and
-everything after it about 280. Each is the library's own code running. No part
-repeats work any more.
+Of the 0.92 G net, in millions: finding what was prepared 50, the environment
+and the packages 100, file modes 68, the theme and looks 193, Evil 238, its
+collection 62, ivy and counsel 90, company and the keys 68, and the one
+collection of garbage at the end 58. Nearly all of it is the libraries' own
+code. No part repeats work any more.
 
 A landing that changes a file under `emacs/`, or one of the three `lisp/` files
 init loads, makes the next start run from its sources, once.

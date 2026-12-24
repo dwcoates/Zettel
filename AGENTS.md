@@ -2903,8 +2903,8 @@ plain Emacs, with only the packages Zettel uses.
   in that order.
   - It runs uncompiled and holds that order alone; the defaults are in
     `zettel-defaults.el`.
-  - Emacs collects no garbage while it runs. The limit it found is put back,
-    unless the person's files or Zettel set another.
+  - Emacs collects no garbage until the defaults are loaded. The limit it found
+    is put back before the person's files, which may save and restore it.
 - **What every start repeats is prepared ahead** (`zettel-prepare.el`, in a
   child Emacs), into `emacs/prepared/` under the home, and a start takes it
   from there (`zettel-prepared.el`). Why, and what each part saves, is
@@ -2921,7 +2921,7 @@ plain Emacs, with only the packages Zettel uses.
   - A package the defaults start using has a `zettel-prepared-load-ahead` before
     it, after every variable the package reads as it loads.
   - The libraries load as bytecode, and their native code goes in at the first
-    pause.
+    pause, over the functions nothing changed since.
 - `bin/zettel-emacs` starts the person's own init directory instead when
   `config/init-directory` under the home names one.
 - Given no arguments, `bin/zettel-emacs` also starts the daemon beside Emacs, so
