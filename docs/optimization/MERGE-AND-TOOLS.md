@@ -81,8 +81,21 @@ Daemon start over the same 2 days: a cold daemon serves after 2.05 s on average
    repositories.** `lead-prompt-pause` answers these with no process. Measure
    again once it is deployed, then take what is left: reads for each merge, and
    git for merges off the queue.
-6. **The daemon's start.** A successor's p90 is four times its median. The phases
-   are not yet broken down.
+6. **A daemon's start does its work one workspace after another.** Nine starts
+   from 2026-12-23 22:47 to 2026-12-24 01:14, from the daemon's central log:
+
+   | Phase | Shortest, s | Median, s | Longest, s |
+   | --- | --- | --- | --- |
+   | reconciling, wiring included | 2.4 | 2.9 | 5.5 |
+   | publishing the opening views | 3.2 | 3.9 | 5.8 |
+
+   - The second phase is mostly `workspace.verbs.PublishRegistry`, from the code:
+     it binds the views of every workspace in turn (`bringUpViews`) before
+     anything is served.
+   - In the start at 01:14:11, wiring took 0.2 s of the first phase, so nearly all
+     of it is the reconciliation. Its steps are not timed: time them first.
+   - While a successor starts, the old daemon still serves, but the deploy, and so
+     the merge queue, waits.
 
 ## Not this team's, passed on
 
