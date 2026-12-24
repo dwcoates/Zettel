@@ -60,7 +60,8 @@ type Investigation struct {
 // InvestigationOutcome is what EnsureInvestigation did.
 type InvestigationOutcome struct {
 	// Existing names the investigation already there (the workspace holding
-	// its name, and whether it is open); empty when one was created.
+	// its name and whether it is open, or the create in flight claiming it);
+	// empty when one was created.
 	Existing string
 }
 
@@ -109,7 +110,8 @@ func mainWorktree(inv Investigation) (string, error) {
 
 // createAnswer is the part of the daemon's CreateWorkspaceResponse, as the
 // agent CLI prints it (protojson), that says the name is already held
-// (zettel.v1.CreateWorkspaceError.name_held).
+// (zettel.v1.CreateWorkspaceError.name_held), or claimed by a create still in
+// flight (name_reserved).
 type createAnswer struct {
 	Error struct {
 		NameHeld *struct {
@@ -120,15 +122,28 @@ type createAnswer struct {
 			} `json:"workspace"`
 			Open bool `json:"open"`
 		} `json:"nameHeld"`
+		NameReserved *struct {
+			Branch string `json:"branch"`
+		} `json:"nameReserved"`
 	} `json:"error"`
 }
 
-// nameHeld reads PRINTED, a refused create's answer, for the name_held arm,
-// and describes the workspace holding the name for the log. Any other answer,
-// or one that is no JSON, is no held name.
+// nameHeld reads PRINTED, a refused create's answer, for the name_held and
+// name_reserved arms, and describes who has the name for the log. Any other
+// answer, or one that is no JSON, is no held name.
+//
+// A CREATE IN FLIGHT COUNTS AS THERE. Runs that hit the same trouble together
+// ask together, and every one but the first is answered name_reserved: taken
+// for a failure, six such runs logged five false ERRORs (2026-12-24).
 func nameHeld(printed []byte) (string, bool) {
 	var answer createAnswer
-	if err := json.Unmarshal(printed, &answer); err != nil || answer.Error.NameHeld == nil {
+	if err := json.Unmarshal(printed, &answer); err != nil {
+		return "", false
+	}
+	if reserved := answer.Error.NameReserved; reserved != nil {
+		return fmt.Sprintf("another create in flight claims the name %s", reserved.Branch), true
+	}
+	if answer.Error.NameHeld == nil {
 		return "", false
 	}
 	held := answer.Error.NameHeld

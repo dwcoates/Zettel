@@ -190,6 +190,21 @@ func TestEnsureInvestigationTakesTheDaemonsNameHeldAsAlreadyThere(t *testing.T) 
 	}
 }
 
+// A create another run has in flight holds the name too (name_reserved).
+func TestEnsureInvestigationTakesACreateInFlightAsAlreadyThere(t *testing.T) {
+	// Arrange
+	f := &fakeWorkspaces{porcelain: mainOnly, printed: `{"error":{"nameReserved":{"branch":"ramdisk-leak-investigation"}}}`, dispatchErr: errors.New("exit status 6")}
+	m := newManager(t, &fakeHost{})
+
+	// Act
+	out, err := m.EnsureInvestigation(newInvestigation(t, f), leakTrouble)
+
+	// Assert
+	if want := "another create in flight claims the name ramdisk-leak-investigation"; err != nil || out.Existing != want {
+		t.Fatalf("EnsureInvestigation = %+v, %v; want %q", out, err, want)
+	}
+}
+
 // TestEnsureInvestigationIgnoresAWorktreeOnTheInvestigationsBranch covers the
 // stale branch: a worktree or branch of the investigation's name is no longer
 // read as an open investigation, so the create is always asked, and only the

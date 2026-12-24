@@ -486,7 +486,7 @@ func investigate(log *run.Log, m ramdisk.Manager, module string, trouble *ramdis
 	case err != nil:
 		log.Errorf("the RAM disk investigation workspace was not created: %v", err)
 	case out.Existing != "":
-		log.Infof("a RAM disk investigation workspace is already open (%s); no other is created", out.Existing)
+		log.Infof("a RAM disk investigation workspace is already there (%s); no other is created", out.Existing)
 	default:
 		log.Infof("dispatched the RAM disk investigation workspace %q through %s", ramdisk.InvestigationName, dispatch)
 	}
