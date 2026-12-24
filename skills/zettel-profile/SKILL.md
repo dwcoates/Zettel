@@ -256,7 +256,7 @@ which every runtime stops by itself.
 - **Measured**: 2026-12-23, p50 of 14 starts on a host at a load of about 30: 221ms from spawn to a started session, 136ms of them until the shim serves and 73ms in `StartSession`, on 210ms of CPU. Earlier, 2026-10-12, to the argv refusal alone: 70ms on a quiet host (17ms compiling the bundle, the rest node built-ins); 108ms before the protobuf registry guard.
 - **Code paths**: agent-shim/claude/shim/dist/main.js load; `StartSession`.
 - **Contributors**: bundle compile; node built-in loads; building the protobuf descriptors, which a session start reads most of.
-- **Status / next step**: measure any change to the started session, never to the argv refusal: building the descriptors only when read moved 22ms out of the load and 33ms into `StartSession`, and was not kept. NODE_COMPILE_CACHE trims the compile.
+- **Status / next step**: measure any change to the started session, never to the argv refusal: building the descriptors only when read moved 22ms out of the load and 33ms into `StartSession`, and was not kept. Node's compile cache is on since 2026-12-24 (`NODE_COMPILE_CACHE`, `shimclient.EnvNodeCompileCache`), about 30ms of CPU off the boot and 20ms off the agent SDK's import.
 - **Flagged by**: found by profiling, 2026-10-12.
 
 ### Test runs on the RAM disk

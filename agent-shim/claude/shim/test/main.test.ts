@@ -53,6 +53,7 @@ import {
   PRODUCTION_MAIN_DEPS,
   type CliArgs,
   MALLOC_SPACE_EFFICIENT_ENV,
+  NODE_COMPILE_CACHE_ENV,
   type MainDeps,
   type ShimEnvironment,
 } from "../src/main.js";
@@ -1388,16 +1389,19 @@ describe("main", () => {
     });
   });
 
-  it("takes the allocator setting off its environment, so nothing it starts inherits it", async () => {
+  it.each([
+    ["allocator setting", MALLOC_SPACE_EFFICIENT_ENV, "1"],
+    ["compile cache", NODE_COMPILE_CACHE_ENV, "/dist/.compile-cache"],
+  ])("takes the %s off its environment, so nothing it starts inherits it", async (_what, name, value) => {
     // Arrange.
-    const h = await harness(SERVING, { [MALLOC_SPACE_EFFICIENT_ENV]: "1" });
+    const h = await harness(SERVING, { [name]: value });
 
     // Act.
     h.run();
     await h.reached("startup_arguments_validated");
 
     // Assert.
-    expect(process.env[MALLOC_SPACE_EFFICIENT_ENV]).toBeUndefined();
+    expect(process.env[name]).toBeUndefined();
   });
 
   it("says the lock directory was relocated when the environment relocated it", async () => {

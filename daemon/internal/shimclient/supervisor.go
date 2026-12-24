@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -699,6 +700,25 @@ const shimYoungSpaceFlag = "--max-semi-space-size=1"
 // (agent-shim/claude/shim/src/main.ts), so nothing it starts inherits it.
 const EnvMallocSpaceEfficient = "MallocSpaceEfficient"
 
+// EnvNodeCompileCache names the directory node keeps its compiled code in, so
+// a shim's start need not compile its 3MB bundle, nor the vendor SDK, again.
+// MEASURED 2026-12-24 over 25 pairs each, alternated, at a load of 80 to 115:
+// the CPU of a shim's boot fell from 237 to 207ms at the median, and of the
+// SDK's import from 64 to 43ms. Elapsed, the SDK's import fell from 96 to 62ms
+// at the median and the fastest boot from 296 to 231ms; the median boot was all
+// that load's noise. An idle process with the SDK loaded holds 24MB either way.
+//
+// Node writes it as a shim ends, and a rebuilt bundle's entry replaces the old
+// one. The shim takes the name off its own environment at startup, as it does
+// EnvMallocSpaceEfficient, so nothing it starts inherits it.
+const EnvNodeCompileCache = "NODE_COMPILE_CACHE"
+
+// compileCacheDir is the compile cache of the bundle MAINJS: beside it, so it
+// goes when the bundle's directory does.
+func compileCacheDir(mainJS string) string {
+	return filepath.Join(filepath.Dir(mainJS), ".compile-cache")
+}
+
 // shimArgs is the shim's argv after the node binary, per the common spawn
 // contract. The store socket is ALWAYS passed explicitly.
 func shimArgs(spec Spec) []string {
@@ -729,6 +749,7 @@ func spawnEnv(spec Spec, contracts envc.Contracts) []string {
 		{EnvShimBuildSHA, spec.ShimBuildSHA},
 		{EnvWorkspaceDir, spec.WorkspaceDir},
 		{EnvMallocSpaceEfficient, "1"},
+		{EnvNodeCompileCache, compileCacheDir(spec.MainJS)},
 	}
 	if stateDir := stateDirFor(spec, contracts); stateDir != "" {
 		overrides = append(overrides, [2]string{envc.EnvStateDir, stateDir})

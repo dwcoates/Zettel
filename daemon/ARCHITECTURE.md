@@ -237,8 +237,9 @@ env = the daemon's OWN environment passed through (never an allowlist) with
 (log correlation only), `ZETTEL_WORKSPACE_DIR=<workspace dir>` (which
 workspace `zettel ... here` names when its caller runs in a separate
 worktree nested under a workspace's directory),
-`MallocSpaceEfficient=1` (which the shim takes off its environment, so nothing
-it starts inherits it) set/overridden, and in tests
+`MallocSpaceEfficient=1` and `NODE_COMPILE_CACHE=<the bundle's
+directory>/.compile-cache` (which the shim takes off its environment, so
+nothing it starts inherits them) set/overridden, and in tests
 `ZETTEL_FORBID_VENDOR_CALLS=1` (which also forces `--fake` onto the argv);
 cwd is the workspace dir; fd 3 is the
 already-open shim log sink (never a pipe to the daemon's stderr). Process
