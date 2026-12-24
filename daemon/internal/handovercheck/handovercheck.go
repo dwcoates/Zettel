@@ -27,6 +27,7 @@ package handovercheck
 import (
 	"zettel/daemon/internal/childproc"
 	"zettel/daemon/internal/shorthash"
+	"zettel/logging/childgroup"
 	"zettel/logging/clock"
 
 	"archive/tar"
@@ -43,6 +44,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -57,12 +59,12 @@ const probeExitBreaking = 3
 
 // Bound is how long the whole check may take before it is cut and fails: the
 // tip's source read out of git, both probes built, and the four probe runs
-// over the whole corpus. MEASURED 2026-12-05 on the owner's host in High
-// Power Mode at a load average of 11-12 (other workspaces' runs going), with
-// the branch changing wsm: 6.9-7.1s with the build cache warm (three runs),
-// 21.8s (32.8 CPU-seconds) with it empty, the worst case (a toolchain change
-// or a pruned cache). About 2.75 times the worst case.
-const Bound = 60 * time.Second
+// over the whole corpus. It runs beside the merge's own test gate, on a host as
+// busy as the gate makes it. MEASURED 2026-12-24 on the owner's host at a load
+// average of 75 to 86: 11.7s and 19.5s with the build cache warm, and 45.7s
+// with it empty, the worst case (a toolchain change or a pruned cache). About
+// 2.6 times the worst case.
+const Bound = 2 * time.Minute
 
 // buildCores is how many cores each probe build is held to, pinned through
 // both -p and GOMAXPROCS: the check runs beside the host's test runs, outside
@@ -105,6 +107,9 @@ type Checker struct {
 	bound   time.Duration
 	// clock is what bounds a check; a test drives it.
 	clock clock.Source
+	// killGroup kills a process group whole: childgroup.KillGroup, but in a
+	// test of its failure.
+	killGroup func(pid int) error
 }
 
 // New answers a checker that runs its commands through COMMAND, each check
@@ -113,7 +118,7 @@ func New(command Commander, bound time.Duration) *Checker {
 	if command == nil || bound <= 0 {
 		panic("handovercheck: a checker needs a commander and a bound")
 	}
-	return &Checker{command: command, bound: bound, clock: clock.System{}}
+	return &Checker{command: command, bound: bound, clock: clock.System{}, killGroup: childgroup.KillGroup}
 }
 
 // Production is the checker the daemon runs.
@@ -134,7 +139,30 @@ func (c *Checker) Check(ctx context.Context, req Request) (Verdict, error) {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return Verdict{}, fmt.Errorf("handovercheck: the check ran past its %s bound (%v, %+v)", c.bound, err, v)
 	}
+	// A CHECK ITS CALLER CANCELLED JUDGED NOTHING: the step it was cut in
+	// failed because it was killed, which says nothing of the branch.
+	if ctx.Err() != nil {
+		return Verdict{}, fmt.Errorf("handovercheck: the check was cancelled: %w (%v, %+v)", context.Cause(ctx), err, v)
+	}
 	return v, err
+}
+
+// start answers the command NAME runs as, leading a process group of its own
+// that is killed whole when CTX ends, and awaited: `go build` leaves its
+// compilers running when it alone is killed.
+func (c *Checker) start(ctx context.Context, dir, name string, args ...string) *exec.Cmd {
+	cmd := c.command(ctx, dir, name, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		err := c.killGroup(cmd.Process.Pid)
+		if err == nil || errors.Is(err, os.ErrProcessDone) {
+			return err
+		}
+		// A GROUP THAT CANNOT BE READ STILL LOSES ITS LEADER, as exec's own
+		// cancellation does, or the check would wait on it forever.
+		return errors.Join(err, cmd.Process.Kill())
+	}
+	return cmd
 }
 
 func (c *Checker) check(ctx context.Context, req Request) (Verdict, error) {
@@ -164,7 +192,7 @@ func (c *Checker) check(ctx context.Context, req Request) (Verdict, error) {
 // handover runs the four probe steps against one fresh file.
 func (c *Checker) handover(ctx context.Context, req Request, tipProbe, branchProbe string) (Verdict, error) {
 	db, corpus := filepath.Join(req.WorkDir, "wsm.db"), filepath.Join(req.WorkDir, "corpus")
-	incumbent := c.command(ctx, req.WorkDir, tipProbe, "incumbent", db, corpus)
+	incumbent := c.start(ctx, req.WorkDir, tipProbe, "incumbent", db, corpus)
 	release, err := incumbent.StdinPipe()
 	if err != nil {
 		return Verdict{}, fmt.Errorf("handovercheck: the tip's incumbent's input: %w", err)
@@ -215,7 +243,7 @@ func (c *Checker) handover(ctx context.Context, req Request, tipProbe, branchPro
 	}
 
 	var joinOut bytes.Buffer
-	join := c.command(ctx, req.WorkDir, branchProbe, "join", db, layout)
+	join := c.start(ctx, req.WorkDir, branchProbe, "join", db, layout)
 	switch err := c.runInto(req, join, &joinOut); {
 	case exitCode(err) == probeExitBreaking:
 		return Verdict{Exempt: fmt.Sprintf("the branch's steps from layout %s include a breaking step, so its deploy restarts rather than hands over: %s", layout, strings.TrimSpace(joinOut.String()))}, nil
@@ -231,7 +259,7 @@ func (c *Checker) handover(ctx context.Context, req Request, tipProbe, branchPro
 	}
 
 	var successorOut bytes.Buffer
-	if err := c.runInto(req, c.command(ctx, req.WorkDir, branchProbe, "successor", db), &successorOut); err != nil {
+	if err := c.runInto(req, c.start(ctx, req.WorkDir, branchProbe, "successor", db), &successorOut); err != nil {
 		return Verdict{Failed: c.stepFailed("the branch could not read what the tip's incumbent wrote", err, &successorOut)}, nil
 	}
 	return Verdict{}, nil
@@ -264,7 +292,7 @@ func (c *Checker) extractTip(ctx context.Context, req Request, daemon, dest stri
 	for _, rel := range localReplacements(goMod) {
 		trees = append(trees, path.Clean(path.Join(daemon, rel)))
 	}
-	archive := c.command(ctx, req.Repo, "git", append([]string{"archive", "--format=tar", req.Tip, "--"}, trees...)...)
+	archive := c.start(ctx, req.Repo, "git", append([]string{"archive", "--format=tar", req.Tip, "--"}, trees...)...)
 	capture, err := childproc.CaptureStderr(archive)
 	if err != nil {
 		return fmt.Errorf("handovercheck: the tip's archive: %w", err)
@@ -384,11 +412,17 @@ func untar(r io.Reader, dest string) error {
 // (bin/build-frontend.sh), so the tip's extracted tree reuses what its deploy
 // already compiled.
 func (c *Checker) build(ctx context.Context, req Request, tree, daemon, out string) error {
-	cmd := c.command(ctx, filepath.Join(tree, filepath.FromSlash(daemon)), "go", "build", "-trimpath", "-gcflags=all=-dwarf=false", "-buildvcs=false", "-p", strconv.Itoa(buildCores), "-o", out, ProbePackage)
+	cmd := c.start(ctx, filepath.Join(tree, filepath.FromSlash(daemon)), "go", "build", "-trimpath", "-gcflags=all=-dwarf=false", "-buildvcs=false", "-p", strconv.Itoa(buildCores), "-o", out, ProbePackage)
+	// THE BUILD'S TEMPORARY FILES LIE IN THE CHECK'S OWN DIRECTORY, which its
+	// caller removes: a build killed by a cancelled check removes none itself.
+	temp := filepath.Join(req.WorkDir, "gotmp")
+	if err := os.MkdirAll(temp, 0o755); err != nil {
+		return fmt.Errorf("make the build's temporary directory: %w", err)
+	}
 	// THE ENVIRONMENT IS ADDED TO, NEVER REPLACED: the commander's own
 	// environment stands under it. goindex=0 keeps a failed read of a package's
 	// directory out of the build cache, where the module index would keep it.
-	cmd.Env = append(cmd.Environ(), "GOMAXPROCS="+strconv.Itoa(buildCores), "GODEBUG=goindex=0", "GOWORK="+filepath.Join(tree, workFile), "GOFLAGS=")
+	cmd.Env = append(cmd.Environ(), "GOMAXPROCS="+strconv.Itoa(buildCores), "GODEBUG=goindex=0", "GOWORK="+filepath.Join(tree, workFile), "GOFLAGS=", "GOTMPDIR="+temp)
 	var output bytes.Buffer
 	if err := c.runInto(req, cmd, &output); err != nil {
 		return fmt.Errorf("%w: %s", err, strings.TrimSpace(output.String()))
@@ -399,7 +433,7 @@ func (c *Checker) build(ctx context.Context, req Request, tree, daemon, out stri
 // output runs NAME in DIR and answers its standard output, its error output
 // going to the log.
 func (c *Checker) output(ctx context.Context, req Request, dir, name string, args ...string) ([]byte, error) {
-	cmd := c.command(ctx, dir, name, args...)
+	cmd := c.start(ctx, dir, name, args...)
 	cmd.Stderr = req.Log
 	say(req.Log, "$ %s\n", strings.Join(cmd.Args, " "))
 	return cmd.Output()
