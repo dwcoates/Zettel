@@ -573,7 +573,8 @@ environment. Every flag is optional.
    `repositories_retired`; a stat that does not say "not exist" is never read
    as gone, and a gone repository that still has an OPEN workspace, or whose
    closed workspaces still hold a held prompt, lease or merge-queue entry, is
-   KEPT at WARN), and — for a successor
+   KEPT at WARN; its ready-made worktrees go first, and one whose trees cannot
+   be removed is KEPT at ERROR), and — for a successor
    — `rollout.Controller.Join`. ALL OF THIS TAKES THE PROOF THAT NO OTHER
    DAEMON RUNS: a boot that finds an older daemon running joins it instead ("Only
    a proof lets a daemon act as the last one"). A JOINING SUCCESSOR RECONCILES
