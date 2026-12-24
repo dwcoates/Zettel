@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/rolltest"
 	"zettel/logging/zettelhome"
 	"zettel/shim-claude-sidecar/internal/logging"
 	"zettel/shim-claude-sidecar/internal/stale"
@@ -900,9 +902,7 @@ func TestARollThatFailsIsRecordedAndTheSidecarGoesOnLogging(t *testing.T) {
 	if err := os.Truncate(logPath, sharedlogging.DefaultCapBytes); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(sharedlogging.ReplacementPath(logPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	rolltest.Block(t, logPath)
 	logf, closeLog, err := openLoggerTo(&bytes.Buffer{}, filepath.Join(base, "store.sock"), base, logPath)
 	if err != nil {
 		t.Fatal(err)
@@ -919,5 +919,35 @@ func TestARollThatFailsIsRecordedAndTheSidecarGoesOnLogging(t *testing.T) {
 	}
 	if info, err := os.Stat(logPath); err != nil || info.Size() <= sharedlogging.DefaultCapBytes {
 		t.Errorf("stat = %v, %v; want the record in the file the log was on", info, err)
+	}
+}
+
+func TestAnExpirysFailedRollIsRecorded(t *testing.T) {
+	// Arrange: an expired log whose roll fails.
+	file, err := sharedlogging.OpenRotating(filepath.Join(t.TempDir(), "sidecar.log"), rolltest.Cap, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	rolltest.Fill(t, file, 0)
+	now := time.Now()
+	old := now.Add(-sharedlogging.DefaultRetention - time.Hour)
+	if err := os.Chtimes(file.Path(), old, old); err != nil {
+		t.Fatal(err)
+	}
+	rolltest.Block(t, file.Path())
+	logf := logging.New(io.Discard, file).With(logging.Context{Component: "expiry-test"})
+
+	// Act
+	reportLogExpiry(logf, file.Path())(file.Expire(now))
+
+	// Assert
+	records := readDurable(t, file.Path())
+	rec := requireOnceIn(t, records, "sidecar.log.roll_failed", "error")
+	if ctxString(t, rec, "log") != file.Path() || ctxString(t, rec, "step") != sharedlogging.StepOpen {
+		t.Errorf("record %+v, want the log and the step", rec)
+	}
+	if len(records) != 2 {
+		t.Errorf("records = %+v, want the failed roll alone after what the log held", records)
 	}
 }

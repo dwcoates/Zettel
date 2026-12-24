@@ -18,6 +18,7 @@ import (
 	"zettel/logging/logsite"
 	"zettel/logging/repeats"
 	"zettel/logging/repeats/repeatstest"
+	"zettel/logging/rolltest"
 )
 
 func TestMain(m *testing.M) {
@@ -2011,4 +2012,113 @@ func TestMeasuringOnANilLoggerPanics(t *testing.T) {
 		}
 	}()
 	(*Bound)(nil).Measuring("n")
+}
+
+// fullLog is a rotating log at its cap under a logger whose window on "said" is
+// open.
+func fullLog(t *testing.T, terminal io.Writer) (*sharedlogging.RotatingFile, *Logger, *repeatstest.Clock) {
+	t.Helper()
+	file, err := sharedlogging.OpenRotating(filepath.Join(t.TempDir(), "sidecar.log"), rolltest.Cap, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = file.Close() })
+	l := NewDurableOnly(terminal, file)
+	clock := driven(l)
+	l.With(Context{Operation: "op"}).Log("said", nil)
+	l.With(Context{Operation: "op"}).Log("said", nil)
+	rolltest.Fill(t, file, file.Size())
+	return file, l, clock
+}
+
+func TestWhatCameOfARollIsRecordedAfterTheWriteThatNeededIt(t *testing.T) {
+	stops := []struct {
+		name string
+		stop func(t *testing.T, path string)
+		want rolltest.Record
+	}{
+		{"a failure", func(t *testing.T, path string) { rolltest.Block(t, path) },
+			rolltest.Record{Operation: "sidecar.log.roll_failed", Level: "error"}},
+		{"a roll left to another process", func(t *testing.T, path string) { rolltest.Occupy(t, path) },
+			rolltest.Record{Operation: "sidecar.log.roll_elsewhere", Level: "info"}},
+	}
+	writes := []struct {
+		name string
+		act  func(t *testing.T, file *sharedlogging.RotatingFile, l *Logger, clock *repeatstest.Clock)
+	}{
+		{"a record", func(_ *testing.T, _ *sharedlogging.RotatingFile, l *Logger, _ *repeatstest.Clock) {
+			l.With(Context{Operation: "other", RequestID: "r1"}).Log("said", nil)
+		}},
+		{"a count", func(_ *testing.T, _ *sharedlogging.RotatingFile, _ *Logger, clock *repeatstest.Clock) {
+			clock.Advance(repeats.Window)
+		}},
+		{"an expiry", func(t *testing.T, file *sharedlogging.RotatingFile, l *Logger, clock *repeatstest.Clock) {
+			old := clock.Now().Add(-sharedlogging.DefaultRetention - time.Hour)
+			if err := os.Chtimes(file.Path(), old, old); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := file.Expire(clock.Now()); err != nil {
+				t.Fatal(err)
+			}
+			l.With(Context{Operation: "op"}).RecordRolls()
+		}},
+	}
+	for _, stop := range stops {
+		for _, write := range writes {
+			t.Run(stop.name+", at "+write.name, func(t *testing.T) {
+				// Arrange.
+				var terminal bytes.Buffer
+				file, l, clock := fullLog(t, &terminal)
+				stop.stop(t, file.Path())
+
+				// Act: a record the sink refused would panic.
+				write.act(t, file, l, clock)
+
+				// Assert.
+				body, err := os.ReadFile(file.Path())
+				if err != nil {
+					t.Fatal(err)
+				}
+				var records []map[string]any
+				for line := range strings.Lines(string(body)) {
+					var r map[string]any
+					if err := json.Unmarshal([]byte(line), &r); err != nil {
+						t.Fatalf("decode %q: %v", line, err)
+					}
+					records = append(records, r)
+				}
+				want := stop.want
+				want.Log, want.Cap = file.Path(), rolltest.Cap
+				if rec := rolltest.Require(t, records, want); rec["request_id"] != nil {
+					t.Errorf("record %v, want nothing of the record that needed the roll", rec)
+				}
+				if left := file.TakeRollReports(); len(left) != 0 || terminal.Len() != 0 {
+					t.Errorf("still kept %v, terminal %q; want nothing left", left, terminal.String())
+				}
+			})
+		}
+	}
+}
+
+func TestALogThatFailsRightAfterItsRollSaysBoth(t *testing.T) {
+	// Arrange: a descriptor that fails the roll and then the append.
+	var terminal bytes.Buffer
+	file, l, _ := fullLog(t, &terminal)
+	if err := file.File().Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act.
+	got := func() (got any) {
+		defer func() { got = recover() }()
+		l.With(Context{Operation: "other"}).Log("said", nil)
+		return nil
+	}()
+
+	// Assert.
+	for where, text := range map[string]string{"panic": fmt.Sprint(got), "terminal": terminal.String()} {
+		if !strings.Contains(text, "file already closed") || !strings.Contains(text, "stopped at "+sharedlogging.StepOpen) {
+			t.Errorf("%s = %q, want the refused append and the failed roll", where, text)
+		}
+	}
 }
