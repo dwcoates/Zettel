@@ -91,6 +91,12 @@ so the page URL), INFO `elisp.host.reattached ... trigger=`, and
 - With no link a workspace is marked `:detached` and INFO
   `elisp.host.reattach-awaiting-link` is written; the link-up edge (or a
   promotion) walks it. Nothing polls.
+- A refused ask is sent again only on an event that may have ended the refusal,
+  or after a delay that grows with each refusal in a row
+  (`zettel-workspace--ask-again-next`, the one rule). A refusal of what the user
+  asked for walks at once (`zettel-workspace-host-handle-refusal`); one of what
+  the editor sent by itself goes through `zettel-workspace-host--ask-after-refusal`,
+  and never ends its own delay.
 - The link moves to a successor when the outgoing daemon says it accepts
   (`successor_accepting`), not when that daemon exits: the new link is dialed
   with the old one standing, and the old daemon ends its stream once Emacs
