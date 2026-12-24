@@ -21,8 +21,8 @@ const DefaultBuildCacheCheckEvery = time.Minute
 // every check. A walk of 225,000 files cost 4 CPU-seconds on 2026-12-23.
 const minBuildCacheRoom int64 = 4 << 30
 
-// anyGrowth is the room of a pass there is no growth to judge after: nothing is
-// bounded, or the trim could not run. Only the cadence makes the next one due.
+// anyGrowth is the room of a pass over caches none of which is bounded: only the
+// cadence makes the next one due.
 const anyGrowth int64 = math.MaxInt64
 
 // freeSpace is a volume's free bytes as one read found them. Known is false

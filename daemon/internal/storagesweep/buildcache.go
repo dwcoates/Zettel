@@ -261,8 +261,9 @@ func (s *Sweeper) TrimBuildCache(ctx context.Context, dryRun bool) (Report, erro
 // due (buildCacheTrimDue). It runs beside the daily sweep on its own goroutine,
 // so the start's trim never holds the daemon's start; a trim that finds a sweep
 // running leaves the cache to that sweep, which trims it too, and asks again at
-// the next check. One that could not take the sweep's lock at all waits for the
-// cadence: the guard recorded why at ERROR, and every check would repeat it.
+// the next check. One that could not take the sweep's lock at all left the caches
+// unmeasured, so they are tried again once the volume has filled by the least
+// room: the guard recorded why at ERROR, and every check would repeat it.
 func (s *Sweeper) runBuildCacheTrims(ctx context.Context) {
 	if s.deps.BuildCacheDir == "" {
 		s.deps.Log.Debug(opRun, "this host has no Go build cache; its trims are not scheduled", nil)
@@ -275,7 +276,7 @@ func (s *Sweeper) runBuildCacheTrims(ctx context.Context) {
 		case errors.Is(err, ErrHeldElsewhere):
 			s.deps.Log.Debug(opRun, "the scheduled build cache trim found another daemon sweeping", nil)
 		case err != nil && ctx.Err() == nil:
-			s.growth.passed(s.deps.Clock.Now(), freeSpace{}, anyGrowth)
+			s.growth.passed(s.deps.Clock.Now(), freeSpace{}, minBuildCacheRoom)
 		}
 	}
 	trim(ctx)

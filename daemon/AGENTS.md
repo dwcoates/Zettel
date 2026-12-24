@@ -3673,7 +3673,8 @@ measured and trimmed. Space something else frees moves the count's start up, so
 it hides no growth after the check that sees it. A pass costs about 4
 CPU-seconds on 225,000 files, so the cache is never walked just to learn its
 size. A volume that cannot be read is one ERROR until it can be read again, and
-leaves the trims to the hour, as a trim that cannot take the sweep's lock does. Why not the hour alone: on 2026-12-23,
+leaves the trims to the hour. A trim that cannot take the sweep's lock is one
+ERROR, tried again once the volume has filled by 4 GiB. Why not the hour alone: on 2026-12-23,
 with about 60 worktrees building, the cache reached 152 GiB between two trims.
 Each trim is one INFO record (`daemon.storagesweep.build_cache`) with its
 cutoff, entry count, bytes and kept count; a subdirectory's failures are one

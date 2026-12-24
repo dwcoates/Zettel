@@ -338,23 +338,27 @@ func TestATrimAnotherSweepRefusedIsRetriedAtTheNextCheck(t *testing.T) {
 	}
 }
 
-func TestATrimThatCannotTakeTheLockWaitsForTheCadence(t *testing.T) {
+func TestATrimThatCannotTakeTheLockIsRetriedAfterTheLeastRoom(t *testing.T) {
 	// Arrange: a file stands where the lock's directory must be made.
 	w := newWorld(t)
 	w.cached("0a")
 	w.write(filepath.Join(w.root, "run"), "not a directory", now)
-	s := w.sweeper()
+	w.volume.free = 100 * gib
+	attempts := func() int {
+		return len(dlog.FilterRecords(w.log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opSweep}))
+	}
 
 	// Act.
-	run := w.schedule(s)
+	run := w.schedule(w.sweeper())
 	run.check()
+	notGrown := attempts()
+	w.volume.free -= minBuildCacheRoom
+	run.check()
+	grown := attempts()
 	run.end()
 
 	// Assert.
-	if errs := dlog.FilterRecords(w.log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opSweep}); len(errs) != 1 {
-		t.Fatalf("error records %+v, want the first trim's alone", errs)
-	}
-	if early, due := s.buildCacheTrimDue(now.Add(DefaultBuildCacheEvery-1)), s.buildCacheTrimDue(now.Add(DefaultBuildCacheEvery)); early || !due {
-		t.Fatalf("due before the cadence %v and at it %v, want only at it", early, due)
+	if notGrown != 1 || grown != 2 {
+		t.Fatalf("attempts %d with nothing grown and %d once the volume filled by the least room, want 1 and 2", notGrown, grown)
 	}
 }
