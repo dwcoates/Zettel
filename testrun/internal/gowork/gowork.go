@@ -7,8 +7,9 @@
 // in the workspace compiles the source, at the versions and under the language
 // version, that building the module alone would. Check is that condition for
 // what the modules STATE, asked at the start of every run. That a module states
-// everything it needs is the other half, and the module's own listing alone
-// proves it (reuse.ExecGoList, GOWORK=off).
+// everything it needs is the other half, asked of every listing a reuse key is
+// made from: a module listed alone fails when it does not (reuse.ExecGoList,
+// GOWORK=off), and one listed with the others is held to it by Stated.Check.
 package gowork
 
 import (

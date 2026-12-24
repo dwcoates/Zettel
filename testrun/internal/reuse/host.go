@@ -9,6 +9,7 @@ import (
 	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/gitinfo"
+	"zettel/testrun/roster"
 )
 
 // HostDeps are Deps over the real host: the checkout holding module, every
@@ -36,12 +37,13 @@ func HostDeps(module, self, profileDir string, seats SeatHolder, log Logger) (De
 	if err != nil {
 		return Deps{}, err
 	}
+	asked, whole := hostGoLists(repo, seats)
 	return Deps{
 		Repo: repo, DenyRoots: roots,
 		ListIgnored:  func() (Ignored, error) { return ExecIgnored(repo) },
 		IgnoredAmong: func(paths []string) ([]string, error) { return gitinfo.Ignores(repo, paths) },
 		ReadBindings: func() (*Bindings, error) { return ReadBindings(repo) },
-		Store:        Store{Dir: storeDir}, GoList: MemoGoList(HeldGoList(seats, ExecGoList)),
+		Store:        Store{Dir: storeDir}, GoList: asked, WholeGoList: whole,
 		Toolchain: hostToolchain(storeDir), HostFact: execHostFact(repo), Environ: os.Environ(),
 		Self: self, ProfileDir: profileDir,
 		Probe: func() error {
@@ -58,6 +60,13 @@ func HostDeps(module, self, profileDir string, seats SeatHolder, log Logger) (De
 		Now: time.Now,
 		Log: log,
 	}, nil
+}
+
+// hostGoLists are Deps.GoList and Deps.WholeGoList over the real go command,
+// each listing holding one of seats and made once.
+func hostGoLists(repo string, seats SeatHolder) (asked, whole GoLister) {
+	asked = MemoGoList(HeldGoList(seats, ExecGoList))
+	return asked, MemoGoList(WorkspaceGoList(repo, listedModules(roster.Suites), HeldGoList(seats, ExecWorkspaceList), asked))
 }
 
 // execProbe runs the sandbox probe's command within sandboxProbeLimit.
