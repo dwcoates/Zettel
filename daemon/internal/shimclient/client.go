@@ -1528,8 +1528,8 @@ func (c *client) monitor(stream Stream[*shimv1.WatchSessionResponse], frames <-c
 // THE EVIDENCE IS THE PROCESS, not the lock. The shim releases its kernel
 // locks as its session ends, before the process leaves, and the gate this
 // serves promises the old process is gone. By the spawn contract the shim
-// leads its own process group, so the GROUP being empty also covers its
-// `shim-lock` holders; a peer that leads no group is watched by its pid alone.
+// leads its own process group, so the GROUP being empty also covers the
+// lock helpers a shim of an earlier build keeps; a peer that leads no group is watched by its pid alone.
 // A recycled pid can only make a dead shim look alive, never the reverse, so
 // the error is on the side of waiting, and the caller's window still bounds it.
 //

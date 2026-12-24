@@ -801,8 +801,8 @@ fi
 # reached that process, because that process predates it.
 #
 # So every listening shim under the state directory's sock/ is enumerated and
-# checked in its own right, and so is every shim-lock — the helper the shim
-# spawns to hold its lock, which inherits the shim's environment and therefore
+# checked in its own right, and so is every shim-lock — the helper a shim
+# of an earlier build keeps to hold its lock, which inherits the shim's environment and therefore
 # tells the same story about it.
 
 SOCK_DIR="$OWNER_STATE_DIR/sock"

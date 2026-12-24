@@ -8360,12 +8360,12 @@ func (x *SessionContextApiUsage) GetCacheReadInputTokens() int64 {
 	return 0
 }
 
-// HOW THE SHIM'S OWN KERNEL-LOCK HOLDER FAILED, so a claim that was never
+// HOW THE SHIM'S OWN KERNEL-LOCK HELPER FAILED, so a claim that was never
 // completed says what happened instead of naming an owner.
 //
-// A session start takes two kernel locks through a child holder
-// (`shim-lock <path>`), which answers one `locked` line once it holds the
-// flock, or exits 3 when another process already holds it. Exit 3 is a GENUINE
+// A session start takes two kernel locks on files the shim opened, each through
+// a child (`shim-lock --inherited <path>`) that answers one `locked` line once it
+// took the flock and exits, or exits 3 when another process already holds it. Exit 3 is a GENUINE
 // OWNER and is `conversation_owned`, never this. Every other outcome is this
 // helper failing, and then NOBODY IS KNOWN TO OWN THE CONVERSATION: naming it as
 // ownership sends the reader hunting for a second process that does not exist.
@@ -8488,7 +8488,8 @@ type isLockHolderFailure_How interface {
 
 type LockHolderFailure_SpawnFailed struct {
 	// The holder could not be spawned at all (a missing or unexecutable
-	// binary), so no claim was attempted.
+	// binary), or the lock file it is spawned with could not be opened, so no
+	// claim was attempted.
 	SpawnFailed *LockHolderSpawnFailed `protobuf:"bytes,2,opt,name=spawn_failed,json=spawnFailed,proto3,oneof"`
 }
 
@@ -8526,7 +8527,8 @@ func (*LockHolderFailure_Silent) isLockHolderFailure_How() {}
 
 type LockHolderSpawnFailed struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The operating system's account (e.g. `spawn /path/shim-lock ENOENT`).
+	// The operating system's account (e.g. `spawn /path/shim-lock ENOENT`), after
+	// what failed when that was not the binary itself.
 	OsError       string `protobuf:"bytes,1,opt,name=os_error,json=osError,proto3" json:"os_error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

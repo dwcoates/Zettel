@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { textContaining } from "./expect-shapes.js";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { EventEmitter } from "node:events";
 import os from "node:os";
@@ -25,12 +26,12 @@ import { HOME_ENV } from "../../../logging/ts/home.js";
 // exist. Dialling out removes that, and two shims on one conversation means two
 // writers on one transcript.
 //
-// THE KERNEL LOCK ITSELF LIVES IN A CHILD PROCESS (agent-shim/shim-lock),
+// THE KERNEL LOCK ITSELF IS TAKEN BY A CHILD PROCESS (agent-shim/shim-lock),
 // because Node cannot take a flock and `O_EXLOCK` is macOS/BSD only. What this
 // unit suite owns is therefore the PROTOCOL: spawn, wait for the ready line,
-// distinguish a refusal from a failure, release by closing stdin. The kernel
-// half — that the claim is a real flock the daemon's probe contends with, and
-// that it dies with the holder — is shim-lock's own Go suite, and the two meet
+// distinguish a refusal from a failure, release by closing the lock file. The
+// kernel half — that the claim is a real flock the daemon's probe contends with,
+// and that it dies with the open file — is shim-lock's own Go suite, and the two meet
 // in test/integration, which spawns the real binary.
 
 const releases: Array<LockRelease> = [];
@@ -73,11 +74,9 @@ function installHolder(body: string): string {
   return launcher;
 }
 
-/** A holder that takes the claim and stays alive until its stdin closes. */
+/** A holder that takes the claim on the shim's own open file, and exits. */
 const HOLDS = `
 process.stdout.write("locked\\n");
-process.stdin.resume();
-process.stdin.on("end", () => process.exit(0));
 `;
 
 /** A holder that refuses with shim-lock's distinct "held by another" code. */
@@ -118,9 +117,9 @@ describe("session lock", () => {
     // Act
     const release = await acquireSessionLock("s_free");
     releases.push(release);
-    // Assert: the claim resolved, which happens only on the ready line, and the
-    // lock directory was made ready for the holder.
-    expect(fs.existsSync(path.dirname(lockPath("s_free")))).toBe(true);
+    // Assert: the claim resolved, which happens only on the ready line, over a
+    // lock file the shim itself opened.
+    expect(fs.existsSync(lockPath("s_free"))).toBe(true);
   });
 
   it("refuses a session another shim already holds", async () => {
@@ -211,7 +210,7 @@ describe("session lock", () => {
   });
 
   it("frees the session when the holder releases", async () => {
-    // Arrange: releasing closes the holder's stdin, which is what the kernel
+    // Arrange: releasing closes the open lock file, which is what the kernel
     // does for us when this process dies — so a dead shim's session must be
     // reclaimable.
     isolateHome();
@@ -225,6 +224,39 @@ describe("session lock", () => {
     const second = await acquireSessionLock("s_recycled");
     releases.push(second);
     expect(second).toBeTypeOf("function");
+  });
+
+  it.each([
+    ["the lock directory cannot be made", (home: string): void => fs.writeFileSync(path.join(home, "run"), "")],
+    ["the lock file cannot be opened", (home: string): void => void fs.mkdirSync(path.join(home, "run", "session-s_unopenable.lock"), { recursive: true })],
+  ])("refuses the claim as a failed holder when %s", async (_what, block) => {
+    // Arrange
+    block(isolateHome());
+    installHolder(HOLDS);
+
+    // Act
+    const refusal = await acquireSessionLock("s_unopenable").catch((err: unknown) => err);
+
+    // Assert: nobody is known to own the session, and the OS says what broke.
+    expect(refusal).toBeInstanceOf(LockHolderUnavailableError);
+    expect((refusal as LockHolderUnavailableError).how).toMatchObject({ kind: "spawnFailed", osError: textContaining("its lock file could not be opened: ") });
+  });
+
+  it("hands the open lock file to no child started after it", async () => {
+    // Arrange: a child that kept the descriptor would keep the lock too, for as
+    // long as it outlived this process.
+    isolateHome();
+    installHolder(HOLDS);
+    releases.push(await acquireSessionLock("s_not_inherited"));
+    const lock = fs.statSync(lockPath("s_not_inherited"));
+    const script = `const fs = require("node:fs"); for (let fd = 0; fd < 256; fd++) {
+      try { if (fs.fstatSync(fd).ino === ${String(lock.ino)}) process.exit(9); } catch {} }`;
+
+    // Act
+    const child = spawnSync(process.execPath, ["-e", script]);
+
+    // Assert
+    expect(child.status).toBe(0);
   });
 
   it("puts locks under run/, beside sock/ rather than among the sockets", () => {
@@ -306,8 +338,8 @@ describe("workspace lock", () => {
  * The claim's PROTOCOL, driven over a fully synthetic holder.
  *
  * The stand-in scripts above prove the happy paths, but a real child cannot be
- * made to fail on cue: a spawn that raises synchronously, a stdin pipe that
- * EPIPEs at release, a holder killed by a signal. Those arms are driven here
+ * made to fail on cue: a spawn that raises synchronously or leaves no pipes, a
+ * holder killed by a signal. Those arms are driven here
  * over a fake `node:child_process`, so every one of them is deterministic.
  */
 describe("the claim protocol over a synthetic holder", () => {
@@ -324,8 +356,9 @@ describe("the claim protocol over a synthetic holder", () => {
   interface FakeChild {
     stdout: EventEmitter & { setEncoding(enc: string): void };
     stderr: EventEmitter & { setEncoding(enc: string): void };
-    stdin: EventEmitter & { end(): void };
-    stdinEnded: number;
+    /** The argv and the open lock file it was spawned with. */
+    args: string[];
+    lockFd: number;
     killed: string[];
     emitter: EventEmitter;
   }
@@ -336,12 +369,8 @@ describe("the claim protocol over a synthetic holder", () => {
     const child: FakeChild = {
       stdout,
       stderr,
-      stdin: Object.assign(new EventEmitter(), {
-        end: (): void => {
-          child.stdinEnded += 1;
-        },
-      }),
-      stdinEnded: 0,
+      args: [],
+      lockFd: -1,
       killed: [],
       emitter: new EventEmitter(),
     };
@@ -350,7 +379,7 @@ describe("the claim protocol over a synthetic holder", () => {
 
   /** The locks module wired to a spawn this test controls. */
   async function withSpawn(
-    spawnImpl: (binary: string, args: string[]) => unknown,
+    spawnImpl: (binary: string, args: string[], options: { stdio: unknown[] }) => unknown,
   ): Promise<typeof import("../src/locks.js")> {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shim-lock-fake-"));
     homes.push(dir);
@@ -369,18 +398,93 @@ describe("the claim protocol over a synthetic holder", () => {
     child: FakeChild;
   }> {
     const child = makeChild();
-    const locks = await withSpawn(() =>
-      Object.assign(child.emitter, {
+    const locks = await withSpawn((_binary, args, options) => {
+      child.args = args;
+      child.lockFd = options.stdio[3] as number;
+      return Object.assign(child.emitter, {
         stdout: child.stdout,
         stderr: child.stderr,
-        stdin: child.stdin,
         kill: (signal: string): void => {
           child.killed.push(signal);
         },
-      }),
-    );
+      });
+    });
     return { locks, child };
   }
+
+  /** The holder's whole success: its line, then its clean exit. */
+  function take(child: FakeChild): void {
+    child.stdout.emit("data", "locked\n");
+    child.emitter.emit("close", 0, null);
+  }
+
+  /** Is FD open in this process? */
+  function isOpen(fd: number): boolean {
+    try {
+      fs.fstatSync(fd);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  it("spawns the holder over its own open lock file, as descriptor 3", async () => {
+    // Arrange.
+    const { locks, child } = await withFakeChild();
+
+    // Act.
+    const claim = locks.acquireSessionLock("s_inherited");
+    const opened = fs.fstatSync(child.lockFd).ino;
+    take(child);
+    releases.push(await claim);
+
+    // Assert.
+    expect(child.args).toEqual(["--inherited", locks.lockPath("s_inherited")]);
+    expect(opened).toBe(fs.statSync(locks.lockPath("s_inherited")).ino);
+  });
+
+  it("holds the lock only once the holder has exited, since it shares the open file until then", async () => {
+    // Arrange.
+    const { locks, child } = await withFakeChild();
+    let held = false;
+    const claim = locks.acquireSessionLock("s_exits").then((release) => {
+      held = true;
+      return release;
+    });
+
+    // Act.
+    child.stdout.emit("data", "locked\n");
+    await Promise.resolve();
+    const heldAtTheLine = held;
+    child.emitter.emit("close", 0, null);
+    releases.push(await claim);
+
+    // Assert.
+    expect(heldAtTheLine).toBe(false);
+  });
+
+  it.each<[string, (child: FakeChild) => void]>([
+    ["found the lock held", (child): void => void child.emitter.emit("close", 3, null)],
+    ["exited with a failure", (child): void => void child.emitter.emit("close", 1, null)],
+    ["said the lock was held and then failed", (child): void => {
+      child.stdout.emit("data", "locked\n");
+      child.emitter.emit("close", 1, null);
+    }],
+    ["exited cleanly saying nothing", (child): void => void child.emitter.emit("close", 0, null)],
+    ["said something else", (child): void => void child.stdout.emit("data", "ok\n")],
+    ["could not be spawned", (child): void => void child.emitter.emit("error", new Error("ENOENT"))],
+  ])("gives the open lock file up when the holder %s", async (_what, end) => {
+    // Arrange.
+    const { locks, child } = await withFakeChild();
+    const claim = locks.acquireSessionLock("s_refused").catch((err: unknown) => err);
+
+    // Act.
+    end(child);
+
+    // Assert: a refused claim leaves nothing open that could hold the lock.
+    expect(await claim).toBeInstanceOf(Error);
+    expect(isOpen(child.lockFd)).toBe(false);
+  });
 
   it("rejects when spawning the holder raises synchronously", async () => {
     // Arrange: an argument the platform refuses outright, which is how a
@@ -412,6 +516,28 @@ describe("the claim protocol over a synthetic holder", () => {
       kind: "spawnFailed",
       osError: "spawn /x/shim-lock ENOENT",
     });
+  });
+
+  it("refuses the claim when the spawn ran out of descriptors and left no pipes", async () => {
+    // Arrange: Node answers such a spawn with no stdout or stderr at all.
+    const emitter = new EventEmitter();
+    let lockFd = -1;
+    const locks = await withSpawn((_binary, _args, options) => {
+      lockFd = options.stdio[3] as number;
+      return emitter;
+    });
+    const claim = locks.acquireSessionLock("s_enfile").catch((err: unknown) => err);
+
+    // Act
+    emitter.emit("error", new Error("spawn /x/shim-lock ENFILE"));
+
+    // Assert
+    const refusal = await claim;
+    expect((refusal as InstanceType<typeof locks.LockHolderUnavailableError>).how).toEqual({
+      kind: "spawnFailed",
+      osError: "spawn /x/shim-lock ENFILE",
+    });
+    expect(isOpen(lockFd)).toBe(false);
   });
 
   it("carries the OS error of a synchronous spawn failure on the typed refusal", async () => {
@@ -455,8 +581,8 @@ describe("the claim protocol over a synthetic holder", () => {
     // Arrange.
     const { locks, child } = await withFakeChild();
     const claim = locks.acquireSessionLock("s_late_error");
-    child.stdout.emit("data", "locked\n");
-    await claim;
+    take(child);
+    releases.push(await claim);
     // eslint-disable-next-line @typescript-eslint/unbound-method -- read .mock.calls only
     const mirror = vi.mocked(process.stderr.write);
     const before = mirror.mock.calls.length;
@@ -530,8 +656,9 @@ describe("the claim protocol over a synthetic holder", () => {
       vi.advanceTimersByTime(locks.HOLDER_ANSWER_TIMEOUT_MS - 1);
 
       // Act: the answer lands inside the bound, then the bound passes.
-      child.stdout.emit("data", "locked\n");
+      take(child);
       const release = await claim;
+      releases.push(release);
       vi.advanceTimersByTime(locks.HOLDER_ANSWER_TIMEOUT_MS);
 
       // Assert: held, and never killed by the deadline.
@@ -654,52 +781,32 @@ describe("the claim protocol over a synthetic holder", () => {
     // Act: the ready line arrives split across two chunks.
     child.stdout.emit("data", "loc");
     child.stdout.emit("data", "ked\n");
+    child.emitter.emit("close", 0, null);
 
     // Assert — a partial read is not a wrong announcement.
     const release = await claim;
+    releases.push(release);
     expect(release).toBeTypeOf("function");
   });
 
-  it("survives the holder's stdin failing, because a gone holder IS the release", async () => {
-    // Arrange.
-    const { locks, child } = await withFakeChild();
-    const claim = locks.acquireSessionLock("s_epipe");
-    child.stdout.emit("data", "locked\n");
-    await claim;
-    // Captured to READ `.mock.calls` off, never invoked through this reference, so there is
-    // no `this` to lose.
-    // eslint-disable-next-line @typescript-eslint/unbound-method -- see above
-    const mirror = vi.mocked(process.stderr.write);
-    const before = mirror.mock.calls.length;
-
-    // Act: the holder died, so writing to its stdin raises EPIPE.
-    child.stdin.emit("error", new Error("write EPIPE"));
-
-    // Assert — recorded, not thrown: an unhandled 'error' would take the shim
-    // down over a lock it no longer needs.
-    const recorded = mirror.mock.calls
-      .slice(before)
-      .map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
-    expect(recorded).toHaveLength(1);
-    expect(recorded[0]).toMatchObject({ level: "warn", message: textContaining("stdin failed") });
-  });
-
-  it("closes the holder's stdin exactly once however often the release is called", async () => {
+  it("closes the open lock file exactly once however often the release is called", async () => {
     // Arrange.
     const { locks, child } = await withFakeChild();
     const claim = locks.acquireSessionLock("s_double_release");
-    child.stdout.emit("data", "locked\n");
+    take(child);
     const release = await claim;
 
-    // Act: the first release closes stdin and awaits the exit; the second
-    // must not re-close a pipe that is already gone.
-    const first = release();
-    child.emitter.emit("close", 0, null);
-    await first;
+    // Act: the number a first release gave back is the next file's, which a
+    // second release must not close.
     await release();
+    const freed = !isOpen(child.lockFd);
+    const next = fs.openSync(locks.lockPath("s_double_release"), "r");
+    await release();
+    const nextStillOpen = isOpen(next);
+    fs.closeSync(next);
 
     // Assert.
-    expect(child.stdinEnded).toBe(1);
+    expect({ freed, nextStillOpen }).toEqual({ freed: true, nextStillOpen: true });
   });
 });
 

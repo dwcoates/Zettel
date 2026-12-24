@@ -25,9 +25,10 @@ import (
 	"zettel/logging/zettelhome"
 )
 
-// HolderBinary is the name of the binary the shim spawns to hold each kernel
-// lock: deploy installs it under this name, and a process of that name in a
-// shim's group is a lock holder, which never touches the network.
+// HolderBinary is the name of the binary the shim spawns to take each kernel
+// lock on a file it keeps open itself: deploy installs it under this name. A
+// process of that name that lives on holds a lock for a shim of an earlier
+// build.
 const HolderBinary = "shim-lock"
 
 // RunDirEnv overrides the directory the kernel locks live in, which is

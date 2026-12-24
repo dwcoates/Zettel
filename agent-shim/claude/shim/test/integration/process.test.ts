@@ -328,6 +328,21 @@ describe("the workspace lock", () => {
     expect(started.vendorSessionId).not.toBe("");
   });
 
+  test("a shim killed outright leaves its workspace free for the next one", async () => {
+    // The shim's open file is its lock's only holder, so the kernel drops the
+    // lock with the process and no helper is left to keep it.
+    const first = await spawnRealLockShim();
+    sessionStarted(await first.clients.h1.startSession(freshSession()));
+    const second = await secondShimOver(first);
+
+    first.signal("SIGKILL");
+    await first.exited;
+
+    // `sessionStarted` fails naming the refusal, were the workspace still owned.
+    const taken = sessionStarted(await second.clients.h1.startSession(freshSession()));
+    expect(taken.vendorSessionId).not.toBe("");
+  });
+
   test("SIGTERM on an INERT shim exits 0 with no lock activity at all", async () => {
     // An inert shim's stand-down has nothing to release, and a teardown that
     // logged a release would mean it had been holding one.

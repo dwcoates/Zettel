@@ -220,7 +220,7 @@ func TestShutdownNowForcesEverySessionDownBeforeExiting(t *testing.T) {
 	}
 	for _, ws := range []ids.WorkspaceID{first, second} {
 		if !stood[ws] {
-			t.Fatalf("workspace %s was never stood down; its shim and both shim-lock holders would outlive the daemon (stood down: %v)", ws, h.stand.Killed())
+			t.Fatalf("workspace %s was never stood down; its shim would outlive the daemon (stood down: %v)", ws, h.stand.Killed())
 		}
 	}
 	select {

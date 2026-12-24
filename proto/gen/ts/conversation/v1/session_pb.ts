@@ -4208,12 +4208,12 @@ export const SessionContextApiUsageSchema: GenMessage<SessionContextApiUsage> = 
   messageDesc(file_conversation_v1_session, 112);
 
 /**
- * HOW THE SHIM'S OWN KERNEL-LOCK HOLDER FAILED, so a claim that was never
+ * HOW THE SHIM'S OWN KERNEL-LOCK HELPER FAILED, so a claim that was never
  * completed says what happened instead of naming an owner.
  *
- * A session start takes two kernel locks through a child holder
- * (`shim-lock <path>`), which answers one `locked` line once it holds the
- * flock, or exits 3 when another process already holds it. Exit 3 is a GENUINE
+ * A session start takes two kernel locks on files the shim opened, each through
+ * a child (`shim-lock --inherited <path>`) that answers one `locked` line once it
+ * took the flock and exits, or exits 3 when another process already holds it. Exit 3 is a GENUINE
  * OWNER and is `conversation_owned`, never this. Every other outcome is this
  * helper failing, and then NOBODY IS KNOWN TO OWN THE CONVERSATION: naming it as
  * ownership sends the reader hunting for a second process that does not exist.
@@ -4242,7 +4242,8 @@ export type LockHolderFailure = Message<"conversation.v1.LockHolderFailure"> & {
   how: {
     /**
      * The holder could not be spawned at all (a missing or unexecutable
-     * binary), so no claim was attempted.
+     * binary), or the lock file it is spawned with could not be opened, so no
+     * claim was attempted.
      *
      * @generated from field: conversation.v1.LockHolderSpawnFailed spawn_failed = 2;
      */
@@ -4297,7 +4298,8 @@ export const LockHolderFailureSchema: GenMessage<LockHolderFailure> = /*@__PURE_
  */
 export type LockHolderSpawnFailed = Message<"conversation.v1.LockHolderSpawnFailed"> & {
   /**
-   * The operating system's account (e.g. `spawn /path/shim-lock ENOENT`).
+   * The operating system's account (e.g. `spawn /path/shim-lock ENOENT`), after
+   * what failed when that was not the binary itself.
    *
    * @generated from field: string os_error = 1;
    */

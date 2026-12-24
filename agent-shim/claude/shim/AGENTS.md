@@ -39,7 +39,7 @@ src/
   build-identity.ts    SHIM_BUILD_SHA + sdk/agent-binary versions (SessionRuntime)
   log.ts               THE canonical JSONL logging API
   locks.ts             the two kernel flocks (both taken inside StartSession,
-                       each held by a spawned agent-shim/shim-lock child)
+                       each taken by a short agent-shim/shim-lock child and held here)
   vendor-guard.ts      the ONLY dynamic import of the SDK; the FORBID_VENDOR_CALLS gate
   metaprompt.ts        the canonical metaprompt append
   replace-file.ts      the one atomic whole-file replacement (staged beside, renamed over)
@@ -168,13 +168,13 @@ means the daemon and this build disagree about the contract.
     directory. Both the shim and the daemon's probe read it, which is what makes
     relocation safe.
   - `ZETTEL_SHIM_LOCK_BIN` (default `$ZETTEL_HOME/bin/shim-lock`) —
-    the lock-holder binary. Node cannot take a `flock`, so each kernel claim is
-    a `shim-lock` CHILD PROCESS this shim keeps the stdin pipe of; see
+    the lock-holder binary. Node cannot take a `flock`, so a `shim-lock` CHILD
+    PROCESS takes each kernel claim on a file this shim opened, and exits; see
     `agent-shim/shim-lock/AGENTS.md`. Every suite that spawns a real shim
     overrides it at the binary that suite built.
     - The shim's integration suite spawns a STAND-IN holder by default
       (`test/integration-support/shim-lock-stand-in.sh`): it speaks the
-      protocol and creates the lock file, but takes no kernel lock, so the
+      protocol but takes no kernel lock, so the
       suite runs the shim alone ("A system's integration tests run that system
       alone", the module's `AGENTS.md`).
     - Only the cases about the lock itself (`process.test.ts`, "the workspace
@@ -204,9 +204,11 @@ means the daemon and this build disagree about the contract.
   the daemon's side "someone else owns this conversation" is one fact — with
   the contended lock path in the detail. The daemon's probe is unchanged: a
   held lock still means a live shim owns the conversation.
-- **A claim is a child process, not an fd.** `locks.ts` spawns
-  `shim-lock <path>`, waits for its `locked` line, and releases by closing its
-  stdin; the holder takes the real `flock(2)` the daemon probes. The
+- **A claim is an fd this shim holds, locked by a child.** `locks.ts` opens the
+  lock file and spawns `shim-lock --inherited <path>` over it; the child takes
+  the real `flock(2)` the daemon probes, says `locked` and exits, and the lock
+  stays on the shared open file until this shim closes it or dies. No child may
+  inherit that fd (Node's files are close-on-exec), or it would keep the lock. The
   predecessor used `open(2)`'s `O_EXLOCK`, which is macOS/BSD only and made the
   shim refuse every session on Linux. `shim-lock` exit 3 is the distinct
   "another process holds it" answer (`LockHeldError`), the ONLY path to
@@ -2248,7 +2250,7 @@ and its commit (or the open item). Test-performance lessons also go into the
 `/zettel-profile`.
 
 - A shim starts in ~70ms to its argv refusal; ~17ms of it is compiling the 2.3MB bundle, most of the rest Node's own builtins. The protobuf registry guard took ~43ms off a 108ms start. NODE_COMPILE_CACHE trims ~13%; not adopted alone.
-- AN IDLE SHIM'S MEMORY WAS MOSTLY WASTE (2026-12-23). A shim that had only loaded its bundle and the agent SDK held 86MB, and after 160 turns on the mocked vendor 160MB, which it kept while idle; now 38MB and 51MB, for about 4% more CPU over those turns. Three causes: V8's young space grows to 48MB and never shrinks in an idle process (`--max-semi-space-size=1`, on the daemon's spawn line); macOS's allocator kept 16MB of freed pages dirty (`MallocSpaceEfficient=1`, in the spawn's environment); and a few dozen characters beyond Latin-1 had V8 store the bundle's whole source at two bytes a character (`asciiSource`, `build-options.mjs`). The heap in use is about 25MB of it. Measure with `footprint -p PID`, never by resident size, which counts shared pages and misses compressed ones.
+- AN IDLE SHIM'S MEMORY WAS MOSTLY WASTE (2026-12-23). A shim that had only loaded its bundle and the agent SDK held 86MB, and after 160 turns on the mocked vendor 160MB, which it kept while idle; now 38MB and 51MB, for about 4% more CPU over those turns. Three causes: V8's young space grows to 48MB and never shrinks in an idle process (`--max-semi-space-size=1`, on the daemon's spawn line); macOS's allocator kept 16MB of freed pages dirty (`MallocSpaceEfficient=1`, in the spawn's environment); and a few dozen characters beyond Latin-1 had V8 store the bundle's whole source at two bytes a character (`asciiSource`, `build-options.mjs`). The heap in use is about 25MB of it. Two `shim-lock` children that lived as long as the session cost 3MB each and are gone: the shim holds its own locks. Measure with `footprint -p PID`, never by resident size, which counts shared pages and misses compressed ones.
 - MOST OF AN INTEGRATION CASE'S CPU WAS STARTING NODE (2026-12-23). Each case that needed a shim of its own spawned one, and the shim compiled its bundle again each time: the integration unit cost 49 to 59 CPU-s in the gates. Hosting the shim in the test process ("An integration case's shim runs inside the test process") compiles it once and evaluates it per case: the same files, with every case kept, cost 25.8 CPU-s over five processes. Only the cases whose subject is the process still spawn one.
 - WORK A TEST FILE REPEATS PER CASE BELONGS IN ONE PLACE (2026-12-23). `test/carry-shape.test.ts` built a TypeScript program for every case (2,073ms, now 542ms with one), `test/profiling.test.ts` started a real inspector for every case (1,592ms, now 218ms with two real and the rest scripted), and the golden invariants converted every golden again for each invariant (769ms, now 91ms through `goldenRun`).
 - A test that re-imports the engine's whole module graph needs ~1.2s even idle, so its bound is its own (bf7a42269).
