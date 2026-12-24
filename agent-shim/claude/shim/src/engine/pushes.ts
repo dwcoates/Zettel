@@ -138,6 +138,11 @@ export function transientFault(fault: conversationv1.SessionFault): boolean {
   return kind === undefined ? false : FAULT_KIND_IS_TRANSIENT[kind];
 }
 
+/** What a fault's recurrences are counted under: its component and its kind. */
+function repeatKey(fault: conversationv1.SessionFault): string {
+  return `${fault.component}\u0000${fault.kind.case ?? ""}`;
+}
+
 export class SessionPushes {
   private readonly subscribers = new Set<Subscriber>();
   private faults: conversationv1.SessionFault[] = [];
@@ -377,7 +382,7 @@ export class SessionPushes {
    */
   fault(fault: conversationv1.SessionFault): void {
     const kind = fault.kind.case ?? "";
-    const key = `${fault.component}\u0000${kind}`;
+    const key = repeatKey(fault);
     const index = this.faults.findIndex(
       (standing) => standing.component === fault.component && (standing.kind.case ?? "") === kind,
     );
@@ -442,7 +447,7 @@ export class SessionPushes {
       const standing = this.faults[index];
       if (standing?.component !== component) continue;
       this.faults.splice(index, 1);
-      this.faultRepeats.delete(`${standing.component} ${standing.kind.case ?? ""}`);
+      this.faultRepeats.delete(repeatKey(standing));
       changed = true;
     }
     for (const window of this.degradedWindows) {

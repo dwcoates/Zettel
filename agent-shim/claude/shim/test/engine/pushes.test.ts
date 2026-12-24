@@ -496,6 +496,27 @@ describe("faults", () => {
         .map((record) => ({ level: record.level, repeats: record.context.repeats })),
     ).toEqual([{ level: "debug", repeats: 2 }]);
   });
+
+  it("counts a fault's repeats from one again after its component recovered", () => {
+    // Arrange. Two recurrences, then a recovery and a new fault.
+    const pushes = new SessionPushes(() => 1, "test-build-sha");
+    const first = fault("one");
+    pushes.fault(first);
+    pushes.fault(fault("two"));
+    pushes.resolveComponent(first.component, 0);
+    pushes.fault(fault("three"));
+    const before = logSinkMark();
+
+    // Act.
+    pushes.fault(fault("four"));
+
+    // Assert.
+    expect(
+      logRecordsSince(before)
+        .filter((record) => record.message === "recorded a session fault")
+        .map((record) => record.context.repeats),
+    ).toEqual([2]);
+  });
 });
 
 describe("standing down", () => {
