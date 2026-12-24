@@ -515,13 +515,37 @@ func (l *Logger) write(verbosity string, fields Fields, template, function strin
 	if _, verdict := l.state.folder.Admit(id, at, context, l.measuring); verdict == repeats.Counted {
 		return
 	}
-	l.writeLine(id.Operation, encode(id, at, message, context))
+	line := encode(id, at, message, context)
+	l.toFile(func(file io.Writer) { l.writeLine(file, id.Operation, line) })
+}
+
+// writeLine writes LINE, a record of OPERATION, to FILE and the terminal. Only
+// toFile runs it.
+func (l *Logger) writeLine(file io.Writer, operation, line string) {
+	if l.state.poisoned != nil {
+		panic(fmt.Sprintf("shim-store logging: sink is poisoned: %v", l.state.poisoned))
+	}
+	if err := writeFull(file, line); err != nil {
+		l.persistentSinkFailedLocked(logsite.Msg("persistent log sink write failed"), operation, err)
+	}
+	l.mirrorLocked(line)
+}
+
+// toFile is the ONE way the store's log is written, but for the counts the file
+// asks for as it is let go of (BeforeRelease). WRITE has the file under state.mu,
+// and what came of a roll it needed is recorded once the lock is let go of.
+func (l *Logger) toFile(write func(file io.Writer)) {
+	func() {
+		l.state.mu.Lock()
+		defer l.state.mu.Unlock()
+		write(l.file)
+	}()
 	l.RecordRolls()
 }
 
 // RecordRolls records what came of the rolls of the store's log since the last
-// call (sharedlogging.RollReport). Every write ends with it, and an expiry's
-// caller calls it. The caller holds no lock of the logger.
+// call (sharedlogging.RollReport). A write's are recorded by toFile, and an
+// expiry's by its caller, with this. The caller holds no lock of the logger.
 func (l *Logger) RecordRolls() {
 	own := *l
 	own.fields, own.measuring = Fields{}, nil
@@ -542,19 +566,6 @@ func (l *Logger) RecordRolls() {
 	}
 }
 
-// writeLine writes LINE, a record of OPERATION, to the sinks.
-func (l *Logger) writeLine(operation, line string) {
-	l.state.mu.Lock()
-	defer l.state.mu.Unlock()
-	if l.state.poisoned != nil {
-		panic(fmt.Sprintf("shim-store logging: sink is poisoned: %v", l.state.poisoned))
-	}
-	if err := writeFull(l.file, line); err != nil {
-		l.persistentSinkFailedLocked(logsite.Msg("persistent log sink write failed"), operation, err)
-	}
-	l.mirrorLocked(line)
-}
-
 // writeCount writes one count of repeated records (repeats.Options.Write),
 // under the same rule as every record: a sink that refuses it is poisoned, and
 // the panic ends the process. It ends it from whichever goroutine the count
@@ -563,15 +574,14 @@ func (l *Logger) writeLine(operation, line string) {
 // first, and every other open count's with it, since no caller holds them to
 // say them again.
 func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
-	l.writeHeldCount(take)
-	l.RecordRolls()
+	l.toFile(func(file io.Writer) { l.writeHeldCount(file, take) })
 }
 
-func (l *Logger) writeHeldCount(take func() (repeats.Count, bool)) {
-	l.state.mu.Lock()
-	defer l.state.mu.Unlock()
+// writeHeldCount writes the count TAKE answers to FILE and the terminal. Only
+// toFile runs it.
+func (l *Logger) writeHeldCount(file io.Writer, take func() (repeats.Count, bool)) {
 	var line, operation string
-	err := sharedlogging.WriteHeld(l.file, func() []byte {
+	err := sharedlogging.WriteHeld(file, func() []byte {
 		c, ok := take()
 		if !ok {
 			return nil
@@ -667,16 +677,17 @@ func (l *Logger) persistentSinkFailedLocked(emergency logsite.Message, operation
 
 // mirrorLocked copies LINE to the terminal, for a logger that mirrors its
 // records there. A terminal that fails poisons the logger too, and the counts
-// still open go to the file, which took LINE. The caller holds state.mu.
+// still open go to the file, which took LINE. The panic says what is not recorded
+// yet of the file's rolls, since no record follows it. The caller holds state.mu.
 func (l *Logger) mirrorLocked(line string) {
 	if l.terminalEmergencyOnly {
 		return
 	}
 	if err := writeFull(l.stderr, line); err != nil {
 		if unsaid, refusal := writeCounts(l.file, l.poisonLocked(fmt.Errorf("stderr sink: %w", err))...); refusal != nil {
-			panic(fmt.Sprintf("shim-store logging: stderr sink failed: %v; the persistent sink failed too: %v; the counts of repeated records neither took: %s", err, refusal, unsaid))
+			panic(fmt.Sprintf("shim-store logging: stderr sink failed: %v; the persistent sink failed too: %v; the counts of repeated records neither took: %s", err, sharedlogging.WithRollReports(l.file, refusal), unsaid))
 		}
-		panic(fmt.Sprintf("shim-store logging: stderr sink failed: %v", err))
+		panic(fmt.Sprintf("shim-store logging: stderr sink failed: %v", sharedlogging.WithRollReports(l.file, err)))
 	}
 }
 
