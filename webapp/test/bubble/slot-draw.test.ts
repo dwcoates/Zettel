@@ -219,6 +219,22 @@ describe("SlotDraw.draw", () => {
     expect(slot.innerHTML).toBe(blocksHtml(blocks));
   });
 
+  it.each<{ name: string; end: (slot: HTMLElement, draw: SlotDraw) => void }>([
+    { name: "the slot is discarded", end: (slot) => stopTicking(slot) },
+    { name: "the slot draws whole", end: (_slot, draw) => draw.draw([treeOf(line("a"))], whole(), undefined) },
+  ])("lets go of the slot it watched once $name", ({ end }) => {
+    // Arrange
+    const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
+    onTestFinished(() => disconnect.mockRestore());
+    const { slot, draw } = staged();
+    draw.draw([treeOf(line("a"))], UNMARKED, undefined);
+    const before = disconnect.mock.calls.length;
+    // Act
+    end(slot, draw);
+    // Assert
+    expect([before, disconnect.mock.calls.length]).toEqual([0, 1]);
+  });
+
   it("watches no slot that draws whole", () => {
     // Arrange
     const observe = vi.spyOn(MutationObserver.prototype, "observe");
