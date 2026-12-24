@@ -19,6 +19,19 @@ func partialText(stdout string) *conversationv1.AgentBashOutput {
 	}}}
 }
 
+// wholeText is output its reader cut nothing of.
+func wholeText(stdout string) *conversationv1.AgentBashOutput {
+	return &conversationv1.AgentBashOutput{Form: &conversationv1.AgentBashOutput_Text{Text: &conversationv1.AgentBashOutputText{
+		Stdout: stdout,
+		Extent: &conversationv1.AgentBashOutputText_Whole{Whole: &conversationv1.AgentBashOutputWhole{}},
+	}}}
+}
+
+// textOfUnknownExtent is output nobody can say is everything.
+func textOfUnknownExtent(stdout string) *conversationv1.AgentBashOutput {
+	return &conversationv1.AgentBashOutput{Form: &conversationv1.AgentBashOutput_Text{Text: &conversationv1.AgentBashOutputText{Stdout: stdout}}}
+}
+
 func notObserved() *conversationv1.AgentBashOutput {
 	return &conversationv1.AgentBashOutput{Form: &conversationv1.AgentBashOutput_NotObserved{
 		NotObserved: &conversationv1.AgentBashOutputNotObserved{},
@@ -64,6 +77,14 @@ func TestAnEndingThatSawNoOutputKeepsTheLostTerminals(t *testing.T) {
 			first:  onFilePlane(terminal("f1", lostWith(partialText("said\n")))),
 			ending: terminal("s1", stoppedWith(notObserved())),
 			want:   stoppedWith(partialText("said\n"))},
+		{name: "a notified end cannot say that what LOST held whole is everything",
+			first:  onFilePlane(terminal("f1", lostWith(wholeText("said\n")))),
+			ending: onFilePlane(terminal("f2", completedWith(notObserved()))),
+			want:   completedWith(textOfUnknownExtent("said\n"))},
+		{name: "a stop cannot say that what LOST held whole is everything",
+			first:  onFilePlane(terminal("f1", lostWith(wholeText("said\n")))),
+			ending: terminal("s1", stoppedWith(notObserved())),
+			want:   stoppedWith(textOfUnknownExtent("said\n"))},
 		{name: "an ending with output of its own",
 			first:  onFilePlane(terminal("f1", lostWith(partialText("said\n")))),
 			ending: onFilePlane(terminal("f2", completedWith(partialText("said\nand more\n")))),

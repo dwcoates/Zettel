@@ -896,8 +896,10 @@ and not something this change touches.
   notification or a stop may come from a producer that never read the spool, or
   after the spool is gone. When its output is `not_observed` and the row holds a
   LOST terminal with output, the store writes that output into the ending, on
-  whichever plane it came. An ending with output of its own, and one over an
-  ending on evidence, land as written.
+  whichever plane it came. Text the LOST terminal called `whole` is carried with
+  its extent unset, since the run may have said more after it was lost from
+  sight. An ending with output of its own, and one over an ending on evidence,
+  land as written.
 - **EVERY FILE-PLANE ROW RECORDS THE CONVERSION THAT PRODUCED IT**
   (`StoreEntry.conversion_version`). A file-plane entry without one (or with 0)
   and a stream-plane entry with one are refused, and a file-plane cursor advance

@@ -6386,6 +6386,10 @@ export type AgentBashOutputText = Message<"conversation.v1.AgentBashOutputText">
    * Whether this is everything the command said. The set arm states it, so no
    * consumer compares a length against a total to find out.
    *
+   * UNSET means that whoever wrote the text cannot say whether it is
+   * everything: the text is what was seen before the run was lost from sight,
+   * carried into the ending that came later.
+   *
    * @generated from oneof conversation.v1.AgentBashOutputText.extent
    */
   extent: {
@@ -6440,6 +6444,9 @@ export type AgentBashOutputPartial = Message<"conversation.v1.AgentBashOutputPar
    * derives this figure once by subtraction; consumers never re-derive it from a
    * total. This is the figure a consumer draws ("1.2 MB more not shown"), and
    * the full size stays recoverable by addition if anything needs it.
+   *
+   * Carried from a LOST terminal, it counts what was cut up to then, so the
+   * true figure may be higher.
    *
    * @generated from field: uint64 bytes_omitted = 1;
    */

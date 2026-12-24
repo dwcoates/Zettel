@@ -35,6 +35,18 @@ func unobservedOutput(bash *conversationv1.AgentBash) *conversationv1.AgentBashO
 	return output
 }
 
+// seenBeforeLost is a copy of OUTPUT, a LOST terminal's, as another ending may
+// state it. A reader calls what it read `whole` when it cut nothing, but the run
+// may have said more after it was lost from sight, so the copy leaves the extent
+// unset. A `partial` stays: that some was cut is true whatever came after.
+func seenBeforeLost(output *conversationv1.AgentBashOutput) *conversationv1.AgentBashOutput {
+	seen := proto.CloneOf(output)
+	if text := seen.GetText(); text.GetWhole() != nil {
+		text.Extent = nil
+	}
+	return seen
+}
+
 // carryLostOutput gives R, a shell run's ending that saw no output, the output of
 // the LOST terminal PRIOR holds, and re-serializes R's frame when it did.
 func (d *DB) carryLostOutput(fields logging.Fields, r *routed, prior *storedRow) error {
@@ -54,7 +66,7 @@ func (d *DB) carryLostOutput(fields logging.Fields, r *routed, prior *storedRow)
 	if !bashIsLost(lost) || kept.GetForm() == nil || kept.GetNotObserved() != nil {
 		return nil
 	}
-	output.Form = kept.GetForm()
+	output.Form = seenBeforeLost(kept).GetForm()
 	frame, err := proto.Marshal(r.entry)
 	if err != nil {
 		return storagef(err, "re-serializing bash row %q with the output of the LOST terminal it replaces", r.upsertKey)
