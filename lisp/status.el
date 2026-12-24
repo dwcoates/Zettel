@@ -7,6 +7,7 @@
 (require 'log-site)
 
 (require 'cl-lib)
+(require 'subr-x)
 
 ;; Cross-file forward declarations.  These sources load in the dependency
 ;; order loader.el establishes and resolve each other's calls at call time,
@@ -1505,9 +1506,10 @@ one spec rather than against a re-reading of the implementation.")
 
 (defvar zettel-workspace-status--marker-on (make-hash-table :test 'equal)
   "Workspace -> whether its attention marker is drawn right now.
-A workspace is a key exactly while its row carries the marker, a blink\='s
-off steps included, so an empty table means no marker stands and no blink
-is in flight (`zettel-workspace-status-sync-attention').")
+A workspace is a key from the push whose row carries the marker to the first
+that has no such row, a blink\='s off steps included, so an empty table means
+no marker stands and no blink is in flight
+\(`zettel-workspace-status-sync-attention').")
 
 (defun zettel-workspace-status--blink-timer-key (ws index)
   "Return the keyed-timer key for WS's blink step INDEX.
@@ -1569,9 +1571,11 @@ finished must not paint a marker the daemon has already retracted."
 
 (defun zettel-workspace-status-sync-attention (roster)
   "Follow ROSTER's attention markers.
-Blink then steady where a marker is set, cleared where it is not.
-Each row's workspace is read from one `zettel-workspace--ws-ref-id-table', so
-the walk costs the rows plus the workspaces, not their product.  THE COMMON PUSH
+Blink then steady where a marker is set, cleared where it is not.  A standing
+marker NO ROW CARRIES is cleared, so one goes with its row, its workspace\='s
+teardown and its old name alike.  A marked row's workspace is read from one
+`zettel-workspace--ws-ref-id-table', so the walk costs the rows plus the
+workspaces, not their product.  THE COMMON PUSH
 CARRIES NO MARKER AND FINDS NONE STANDING, and it builds no table and cancels
 no blink: clearing every row of every push allocated 58 KB of a one-row
 push\='s 110 (measured 2026-12-23).
@@ -1586,23 +1590,23 @@ at the notification's.  It persists through a blink\='s off steps too, so
 a push landing in one leaves the blink to finish.  A marker that LEAVES is
 cleared, cancelling any blink still in flight."
   (let ((names nil)
-        (standing (> (hash-table-count zettel-workspace-status--marker-on) 0)))
+        (marked nil))
     (dolist (entry (zettel-workspace-roster-walk roster))
-      (let* ((row (plist-get entry :row))
-             (marked (zettel-workspace-roster-row-attention-p row))
-             (ws (and (or marked standing)
-                      (gethash (zettel-workspace-roster-row-id row)
-                               (or names (setq names (zettel-workspace--ws-ref-id-table)))))))
-        (when ws
-          (if marked
-              (unless (zettel-workspace-status--marker-standing-p ws)
-                ;; Marked visible BEFORE the cadence is armed: the first step
-                ;; is a timer, so a second push landing before it fires would
-                ;; otherwise see no marker and restart the blink.
-                (puthash ws t zettel-workspace-status--marker-on)
-                (zettel-workspace-status-blink-tab ws))
-            (when (zettel-workspace-status--marker-standing-p ws)
-              (zettel-workspace-status-clear-attention ws))))))))
+      (let ((row (plist-get entry :row)))
+        (when (zettel-workspace-roster-row-attention-p row)
+          (when-let ((ws (gethash (zettel-workspace-roster-row-id row)
+                                  (or names (setq names (zettel-workspace--ws-ref-id-table))))))
+            (push ws marked)))))
+    (dolist (ws (hash-table-keys zettel-workspace-status--marker-on))
+      (unless (member ws marked)
+        (zettel-workspace-status-clear-attention ws)))
+    (dolist (ws (nreverse marked))
+      (unless (zettel-workspace-status--marker-standing-p ws)
+        ;; Marked visible BEFORE the cadence is armed: the first step
+        ;; is a timer, so a second push landing before it fires would
+        ;; otherwise see no marker and restart the blink.
+        (puthash ws t zettel-workspace-status--marker-on)
+        (zettel-workspace-status-blink-tab ws)))))
 
 (add-hook 'zettel-workspace-roster-update-functions #'zettel-workspace-status-sync-attention)
 

@@ -4055,6 +4055,20 @@ between the arming and the 0 ms step cannot restart the blink."
       ;; Assert
       (should-not (zettel-workspace-status-attention-visible-p "alpha")))))
 
+(ert-deftest zettel-workspace-test-status-a-marker-whose-row-is-gone-is-forgotten ()
+  "A marker under a name no row resolves to, its workspace torn down or renamed,
+leaves with the next push, so the table empties."
+  ;; Arrange
+  (zettel-workspace-test--with-clean-state
+    (let ((zettel-workspace-status--marker-on (make-hash-table :test 'equal)))
+      (puthash "alpha" t zettel-workspace-status--marker-on)
+      (puthash "gone" t zettel-workspace-status--marker-on)
+      (zettel-workspace-test-status--syncing-attention t
+        ;; Act
+        (zettel-workspace-status-sync-attention 'roster))
+      ;; Assert
+      (should (equal (hash-table-keys zettel-workspace-status--marker-on) '("alpha"))))))
+
 (ert-deftest zettel-workspace-test-status-a-push-with-no-marker-scans-and-cancels-nothing ()
   "No marker on a row and none standing: no registry scan, no cancelled blink."
   ;; Arrange
