@@ -31,6 +31,9 @@
 // it, every worktree shares one cache entry per package. A test finds its
 // files from its working directory, which is its package's directory, never
 // from a compiled-in source path, which -trimpath removes.
+//
+// NO GO BUILD WRITES DWARF (GOFLAGS gobuild.NoDWARF), for no link of a run keeps
+// it.
 package suites
 
 import (
@@ -39,6 +42,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"zettel/testrun/internal/gobuild"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/roster"
 )
@@ -53,8 +57,9 @@ type Layout struct {
 	Self string
 	// Coverage adds expensive coverage instrumentation and report units.
 	Coverage bool
-	// DebugInfo links every test binary and program with its DWARF debug
-	// information, which the run otherwise drops (gobuild.LinkFlags).
+	// DebugInfo builds every test binary and program with its DWARF debug
+	// information, which the run otherwise leaves out (gobuild.NoDWARF,
+	// gobuild.LinkFlags).
 	DebugInfo bool
 	// IgnoredList is the file naming what git ignores in the checkout
 	// (testenv.WriteIgnored), handed to the tests of a suite that reads
@@ -163,7 +168,7 @@ func GoDebugEnv() string {
 // caller's own flags, then the pins the package comment promises, building
 // packages packages at a time.
 func goFlagsEnv(packages int) string {
-	parts := append(strings.Fields(os.Getenv("GOFLAGS")), fmt.Sprintf("-p=%d", packages), "-trimpath")
+	parts := append(strings.Fields(os.Getenv("GOFLAGS")), fmt.Sprintf("-p=%d", packages), "-trimpath", gobuild.NoDWARF)
 	return "GOFLAGS=" + strings.Join(parts, " ")
 }
 

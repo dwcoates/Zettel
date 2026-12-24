@@ -301,7 +301,7 @@ tier never feed this one's plan), then assigns the longest remaining
 dependency chain first. Parallelism belongs to this scheduler:
 
 - every Go package is compiled once and split by top-level test; the go
-  command carries `-p=1`, `-trimpath` and `GODEBUG=goindex=0`, every process carries `GOMAXPROCS=2`, and
+  command carries `-p=1`, `-trimpath`, `-gcflags=all=-dwarf=false` (`gobuild.NoDWARF`) and `GODEBUG=goindex=0`, every process carries `GOMAXPROCS=2`, and
   chunks carry `-test.parallel=1`, except the wait-bound packages the roster
   names in `TestParallel`, whose chunks overlap their tests and hold the
   measured cores that takes (`roster.Parallel`'s `Tests` and `Slots`);

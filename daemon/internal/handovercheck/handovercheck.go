@@ -377,10 +377,11 @@ func untar(r io.Reader, dest string) error {
 
 // build builds the probe of the module DAEMON of the checkout at TREE into OUT,
 // in TREE's workspace, held to buildCores. -trimpath keeps the build cache's
-// keys free of TREE, so the tip's extracted tree reuses what its deploy already
-// compiled.
+// keys free of TREE, and -dwarf=false is how a deploy compiles
+// (bin/build-frontend.sh), so the tip's extracted tree reuses what its deploy
+// already compiled.
 func (c *Checker) build(ctx context.Context, req Request, tree, daemon, out string) error {
-	cmd := c.command(ctx, filepath.Join(tree, filepath.FromSlash(daemon)), "go", "build", "-trimpath", "-buildvcs=false", "-p", strconv.Itoa(buildCores), "-o", out, ProbePackage)
+	cmd := c.command(ctx, filepath.Join(tree, filepath.FromSlash(daemon)), "go", "build", "-trimpath", "-gcflags=all=-dwarf=false", "-buildvcs=false", "-p", strconv.Itoa(buildCores), "-o", out, ProbePackage)
 	// THE ENVIRONMENT IS ADDED TO, NEVER REPLACED: the commander's own
 	// environment stands under it. goindex=0 keeps a failed read of a package's
 	// directory out of the build cache, where the module index would keep it.

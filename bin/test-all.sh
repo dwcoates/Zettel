@@ -148,8 +148,9 @@ build_runner() {
         exit "$RUNNER_UNAVAILABLE"
     }
     # -trimpath shares one cached copy of every package with every other
-    # worktree's runner; the module index is off as in the units' own builds
-    # (testrun's suites.GoDebugEnv).
+    # worktree's runner, compiled without DWARF as the units' own builds are
+    # (testrun's gobuild.NoDWARF); the module index is off as in the units' own
+    # builds (testrun's suites.GoDebugEnv).
     # THE RUNNER BUILDS OUTSIDE THE WORKSPACE (GOWORK=off): a go.work, or a
     # go.mod of a module the runner does not import, that the go command cannot
     # read would otherwise stop the runner itself, which reads as the host's
@@ -157,7 +158,7 @@ build_runner() {
     # workspace as the tree's own failure (testrun/internal/gowork). The price
     # is a second compile of the few modules it imports, which the units
     # compile in the workspace.
-    if ! (cd "$MODULE_ROOT/testrun" && GOWORK=off GODEBUG="${GODEBUG:+$GODEBUG,}goindex=0" go build -buildvcs=false -trimpath -ldflags=-w -o "$TESTRUN" .) 2>"$BUILD_ERRORS"; then
+    if ! (cd "$MODULE_ROOT/testrun" && GOWORK=off GODEBUG="${GODEBUG:+$GODEBUG,}goindex=0" go build -buildvcs=false -trimpath -gcflags=all=-dwarf=false -ldflags=-w -o "$TESTRUN" .) 2>"$BUILD_ERRORS"; then
         cat "$BUILD_ERRORS" >&2
         if build_rejected_the_source "$BUILD_ERRORS" "$MODULE_ROOT/testrun"; then
             err "the test runner in $MODULE_ROOT/testrun does not compile: the tree's own failure, to fix in its source"

@@ -468,7 +468,11 @@ PROTO_GENERATOR_STAMP="$PROTO_DIR/.generators"
 # directory, so every worktree caches its own copy of every package; with it
 # every worktree shares one cache entry. The daemon names the checkout it was
 # built from by a link-time stamp instead (zettel/daemon/internal/checkout).
-GO_BUILD_FLAGS=(-buildvcs=false -trimpath)
+#
+# -gcflags=all=-dwarf=false: compile without the DWARF debug information the
+# link drops anyway (GO_LINK_FLAGS). The test runner compiles every package the
+# same way (testrun's gobuild.NoDWARF), so a deploy reuses what the gate compiled.
+GO_BUILD_FLAGS=(-buildvcs=false -trimpath -gcflags=all=-dwarf=false)
 
 # The link flag every `go build` here passes, before a target's own.
 #

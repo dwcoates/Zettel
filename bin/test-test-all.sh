@@ -399,9 +399,8 @@ test_builds_the_runner_from_its_own_tree() {
     local tree
     tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$tree"
-    # The unit running this harness already turns the module index off.
-    GODEBUG='' run_test_all "$tree" "$(stub_path "$tree")"
-    if grep -q "^go build -buildvcs=false -trimpath -ldflags=-w -o .*/testrun \. (in $(cd "$tree/testrun" && pwd))$" "$STUB_LOG" &&
+    run_test_all "$tree" "$(stub_path "$tree")"
+    if grep -q "^go build -buildvcs=false -trimpath -gcflags=all=-dwarf=false -ldflags=-w -o .*/testrun \. (in $(cd "$tree/testrun" && pwd))$" "$STUB_LOG" &&
         grep -q '^godebug=gctrace=1,goindex=0 gowork=off$' "$STUB_LOG"; then
         pass "the runner is built from the checkout test-all.sh lives in, alone, into cache entries every checkout's runner shares, without the module index"
     else
@@ -533,7 +532,7 @@ test_a_select_request_asks_the_trees_runner_outside_the_test_net() {
     run_test_all "$tree" "$(stub_path "$tree")" --select /in/request.pb /out/answer.pb
     if [ "$RUN_RC" -eq 0 ] &&
         grep -qx 'testrun select --request /in/request.pb --answer /out/answer.pb' "$STUB_LOG" &&
-        grep -q "^go build -buildvcs=false -trimpath -ldflags=-w -o .*/testrun \. (in $(cd "$tree/testrun" && pwd))$" "$STUB_LOG" &&
+        grep -q "^go build -buildvcs=false -trimpath -gcflags=all=-dwarf=false -ldflags=-w -o .*/testrun \. (in $(cd "$tree/testrun" && pwd))$" "$STUB_LOG" &&
         ! grep -q '^safe' "$STUB_LOG" && [ ! -e "$tree/test-runs" ]; then
         pass "--select builds the tree's runner and asks it, with no test net and no run log"
     else

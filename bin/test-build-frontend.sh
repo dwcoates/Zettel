@@ -2001,10 +2001,11 @@ t_out_go_builds_link_without_dwarf() {
     local root; root="$(new_staging_root)"
     run_script "$root" --out "$root/staging" daemon store sidecar lock >/dev/null
     if [ "$(grep -c '^go build' "$root/stub.log")" -eq 4 ] &&
-           go_builds_all_pass "-ldflags -w" "$root/stub.log"; then
-        pass "link: every staged go build links without DWARF, -w first in its one -ldflags"
+           go_builds_all_pass "-ldflags -w" "$root/stub.log" &&
+           go_builds_all_pass "-gcflags=all=-dwarf=false" "$root/stub.log"; then
+        pass "link: every staged go build compiles and links without DWARF, -w first in its one -ldflags"
     else
-        fail "link: every staged go build links without DWARF, -w first in its one -ldflags" \
+        fail "link: every staged go build compiles and links without DWARF, -w first in its one -ldflags" \
              "stub.log: $(cat "$root/stub.log")"
     fi
     rm -rf "$root"

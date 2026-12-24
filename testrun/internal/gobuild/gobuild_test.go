@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -66,7 +67,7 @@ func TestGoTestArgs(t *testing.T) {
 		{
 			name: "debug info keeps DWARF",
 			o:    Options{Module: "/m", BinDir: "/b", Self: "/testrun", DebugInfo: true, Packages: []string{"a"}},
-			want: []string{"test", "-json", "-vet=off", "-count=1", "-exec", "/testrun stash-test -module /m -bindir /b", "-run", "^$", "./a"},
+			want: []string{"test", "-json", "-vet=off", "-count=1", "-exec", "/testrun stash-test -module /m -bindir /b", "-gcflags=all=", "-run", "^$", "./a"},
 		},
 		{
 			name: "tags and coverage",
@@ -87,6 +88,51 @@ func TestGoTestArgs(t *testing.T) {
 			// Assert
 			if err != nil || !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("GoTestArgs = %q, %v; want %q", got, err, tt.want)
+			}
+		})
+	}
+}
+
+// TestCompileFlagsUndoNoDWARFOnRequest asks the go command itself what each
+// combination compiles a package with, since the rule that the last matching
+// -gcflags wins is the go command's.
+func TestCompileFlagsUndoNoDWARFOnRequest(t *testing.T) {
+	tests := []struct {
+		name      string
+		debugInfo bool
+		want      []string
+		wantDWARF bool
+	}{
+		{name: "a default build compiles without DWARF", want: nil},
+		{name: "a debug-info build compiles with it", debugInfo: true, want: []string{"-gcflags=all="}, wantDWARF: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir := t.TempDir()
+			for name, body := range map[string]string{"go.mod": "module example.com/p\n\ngo 1.23\n", "p.go": "package p\n"} {
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			flags := CompileFlags(tt.debugInfo)
+			cmd := exec.Command("go", append(append([]string{"build", "-n", "-a", "-buildvcs=false"}, flags...), ".")...)
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "GOFLAGS="+NoDWARF, "GOWORK=off")
+
+			// Act
+			out, err := cmd.CombinedOutput()
+
+			// Assert
+			if err != nil {
+				t.Fatalf("go build -n: %v\n%s", err, out)
+			}
+			if !reflect.DeepEqual(flags, tt.want) {
+				t.Fatalf("CompileFlags(%v) = %q, want %q", tt.debugInfo, flags, tt.want)
+			}
+			compiles := regexp.MustCompile(`(?m)^.*/compile .*-p example\.com/p .*$`).FindString(string(out))
+			if compiles == "" || strings.Contains(compiles, "-dwarf=false") == tt.wantDWARF {
+				t.Fatalf("the package compiles with %q, want DWARF %v", compiles, tt.wantDWARF)
 			}
 		})
 	}

@@ -91,7 +91,7 @@ Options:
 -stop-at-first-failure   stop repeating at the first failing run
 -profile                 CPU-profile every unit that runs and the production processes its tests start (see "Profiling a run"); refused with -coverage and -record
 -remeasure               bound every selected unit as one never measured, so a unit that legitimately got slower passes and records its new peak; the runner otherwise kills each unit at five times its expected time (`run.BoundFactor`)
--debug-info              link every Go test binary and program with its DWARF debug information, for a debugger; a TEMPORARY debugging measure only, never a standing setting: runs otherwise link without it (-ldflags=-w), which costs about a fifth less link CPU and keeps every stack trace and file:line
+-debug-info              compile and link every Go test binary and program with its DWARF debug information, for a debugger; a TEMPORARY debugging measure only, never a standing setting: runs otherwise build without it (-gcflags=all=-dwarf=false -ldflags=-w), which costs less CPU and cache and keeps every stack trace and file:line
 -no-reuse -as-user       run every selected unit, reusing no earlier pass; ONLY when the user explicitly asks to measure or debug the tests themselves (owner ruling 2026-11-13); never part of ordinary work, and the daemon refuses it from a workspace
 -ungoverned -as-user     run with no CPU governor, on every core; ONLY when the user asks for it (owner ruling 2026-11-13: every run is governed by default, a queue bypass holder's included); the daemon refuses it from a workspace
 -cpu-load N -as-user     hold N busy loops for the run's length; ONLY when the user asks for load (owner ruling 2026-10-06); the daemon refuses load from a workspace
@@ -623,6 +623,11 @@ coverage impact (always none).
     - Evidence (2026-12-23): a module's own packages carry no version and a replaced dependency's do, so the same source had another build id under each module that imported it; about 42 packages were compiled more than once per merge gate, and the shared Go build cache grew by about 1 GB a minute.
     - Fix: every module is a module of one workspace, `go.work`, held to building what each module alone would (`AGENTS.md`, "The Go modules build as one workspace, which decides nothing a module compiles").
     - Coverage impact: none; every module still builds and tests the same source at the same versions.
+
+28. **Compiling debug information no link keeps.**
+    - Evidence (2026-12-23, compiling and linking every daemon test binary into an empty build cache, one run each): 311 CPU-s and 1,957 MB with DWARF, 276 CPU-s and 1,446 MB without; every link of a run and of a deploy already dropped it (pitfall 20).
+    - Fix: every build of a run, a deploy and the handover check compiles with `-gcflags=all=-dwarf=false` (`gobuild.NoDWARF`). They MUST agree, or each compiles its own copy of every package.
+    - Coverage impact: none; stack traces and file:line come from the line table, which stays.
 
 ## Changes that LOOK faster and are refused
 
