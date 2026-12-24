@@ -1,0 +1,94 @@
+// endpoint_report_create_prompt.proto — ReportCreatePrompt: the user opened a
+// create prompt, or closed it with nothing to name. SIDEBAR section, beside
+// CreateWorkspace.
+//
+// THE DAEMON READIES THE NAMING CALL WHILE THE USER TYPES. A create that
+// supplies no name waits for a model to name it, and most of that wait is the
+// vendor process starting. The prompt is typed for seconds before the create
+// is sent, so a client that opens one says so, and the daemon starts the
+// process then. The create names the prompt it was typed in
+// (CreateWorkspaceRequest.create_prompt) and is answered by that process.
+//
+// A HINT, NEVER A CONDITION. A create whose prompt was never reported, or
+// whose process is gone, starts its own and is named the same way, only
+// later. So a client sends this without waiting for the answer, and a failed
+// report never stops the user.
+//
+// THE PROCESS HOLDS NOTHING OF THE PROMPT until the create asks it. The daemon
+// keeps at most one, for the prompt opened last, and ends it when that prompt
+// closes, when another opens, when the prompt has stood open longer than
+// people type, and when the daemon exits.
+//
+// ONLY FOR A PROMPT WHOSE CREATE WILL SUPPLY NO NAME: a named create makes no
+// naming call.
+
+syntax = "proto3";
+
+package zettel.v1;
+
+import "workspace/v1/workspace.proto";
+import "zettel/v1/create_prompt.proto";
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+// What happened to one create prompt.
+message ReportCreatePromptRequest {
+  // The prompt it happened to. REQUIRED.
+  CreatePromptRef prompt = 1;
+
+  // THE ARM IS WHAT HAPPENED. REQUIRED. A prompt is reported opened once, and
+  // closed at most once, after its opening was answered: the two travel as
+  // separate requests, so a client that sends the second before the first is
+  // answered may have them arrive in the other order.
+  oneof event {
+    // The prompt is open and the user may be typing in it.
+    ReportCreatePromptOpened opened = 2;
+    // The prompt closed and no unnamed create follows from it.
+    ReportCreatePromptClosed closed = 3;
+  }
+}
+
+// The prompt is open.
+message ReportCreatePromptOpened {
+  // The repository the create will be made in, which decides the login the
+  // naming call bills. REQUIRED.
+  workspace.v1.RepositoryRef repository = 1;
+}
+
+// The prompt was abandoned, or was sent blank with no conversation to continue,
+// which names the workspace after its own id. A prompt that was SENT is not reported closed, because its
+// create takes the process, except by a client whose create went out before
+// its opening was answered: the process may have been started after the create
+// asked for it, and nothing else would end it early. Closing a prompt whose
+// process was taken changes nothing. DELIBERATELY EMPTY: the prompt's ref says
+// everything.
+message ReportCreatePromptClosed {}
+
+// THE ARM IS THE OUTCOME.
+message ReportCreatePromptResponse {
+  // Whether the daemon took the report.
+  oneof result {
+    // The daemon took the report.
+    ReportCreatePromptSuccess success = 1;
+    // The report named something the daemon does not know.
+    ReportCreatePromptError error = 2;
+  }
+}
+
+// The report was taken. DELIBERATELY EMPTY: whether a process is ready is not
+// promised, since one may end at any moment and the create is named either
+// way.
+message ReportCreatePromptSuccess {}
+
+// Validation failures (unset field, blank string) are Connect InvalidArgument,
+// never an arm.
+message ReportCreatePromptError {
+  // Why the report was not taken.
+  oneof cause {
+    // No registered repository matches the opened prompt's ref.
+    ReportCreatePromptUnknownRepository unknown_repository = 1;
+  }
+}
+
+// The repository ref matched no registered repository.
+message ReportCreatePromptUnknownRepository {}

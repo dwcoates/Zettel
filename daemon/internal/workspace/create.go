@@ -100,6 +100,10 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 	defer trapCreatePanic(&err)
 	global := v.deps.Log.Global().With(dlog.Context{"repo_dir": spec.RepoDir, "one_shot": spec.OneShot})
 
+	// A CREATE THAT ENDS WITHOUT ASKING FOR A NAME, whatever refused it, leaves
+	// no process waiting for the question. One already asked is out of the slot.
+	defer v.dropNaming(spec.CreatePrompt, "its create ended without a naming call")
+
 	if err := v.validateCreate(global, spec); err != nil {
 		return wsm.Workspace{}, err
 	}
@@ -901,7 +905,7 @@ func (v *verbs) branchFor(ctx context.Context, log dlog.Logger, spec CreateSpec,
 	// neither reports the stage.
 	reportCreateStage(spec, CreateStageDerivingName)
 	spec.steps.NamedFrom(workspacesteps.NamedByModel)
-	slug, err := v.mintName(ctx, log, repoDir, spec.InitialPrompt, conversation)
+	slug, err := v.mintName(ctx, log, repoDir, spec.CreatePrompt, spec.InitialPrompt, conversation)
 	if err != nil {
 		var failure *namingFailure
 		if errors.As(err, &failure) {

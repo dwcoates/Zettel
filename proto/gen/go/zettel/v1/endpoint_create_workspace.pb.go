@@ -150,7 +150,14 @@ type CreateWorkspaceRequest struct {
 	// A level that model does not accept is refused `effort_not_supported`, and
 	// any level at all when what the model accepts is not known is refused
 	// `effort_capabilities_unknown`.
-	Effort        *v11.AgentEffortLevel `protobuf:"varint,17,opt,name=effort,proto3,enum=conversation.v1.AgentEffortLevel,oneof" json:"effort,omitempty"`
+	Effort *v11.AgentEffortLevel `protobuf:"varint,17,opt,name=effort,proto3,enum=conversation.v1.AgentEffortLevel,oneof" json:"effort,omitempty"`
+	// The create prompt the first message was typed in, when the client reported
+	// it opened (ReportCreatePrompt): an unnamed create is named by the process
+	// the daemon started then. UNSET = the create came from no reported prompt,
+	// as an agent's does, and its naming call starts its own process. A ref the
+	// daemon holds no process for is no error, and names the workspace the same
+	// way.
+	CreatePrompt  *CreatePromptRef `protobuf:"bytes,18,opt,name=create_prompt,json=createPrompt,proto3,oneof" json:"create_prompt,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -292,6 +299,13 @@ func (x *CreateWorkspaceRequest) GetEffort() v11.AgentEffortLevel {
 		return *x.Effort
 	}
 	return v11.AgentEffortLevel(0)
+}
+
+func (x *CreateWorkspaceRequest) GetCreatePrompt() *CreatePromptRef {
+	if x != nil {
+		return x.CreatePrompt
+	}
+	return nil
 }
 
 type isCreateWorkspaceRequest_Form interface {
@@ -5238,7 +5252,7 @@ var File_zettel_v1_endpoint_create_workspace_proto protoreflect.FileDescriptor
 
 const file_zettel_v1_endpoint_create_workspace_proto_rawDesc = "" +
 	"\n" +
-	")zettel/v1/endpoint_create_workspace.proto\x12\tzettel.v1\x1a\x1czettel/v1/slack_thread.proto\x1a(zettel/v1/lifecycle_config_refusal.proto\x1a\x16zettel/v1/family.proto\x1a\"zettel/v1/workspace_priority.proto\x1a\"zettel/v1/workspace_topology.proto\x1a\x19conversation/v1/api.proto\x1a\x1aconversation/v1/user.proto\x1a$repoconfig/v1/lifecycle_config.proto\x1a\x1cworkspace/v1/workspace.proto\"\x8a\b\n" +
+	")zettel/v1/endpoint_create_workspace.proto\x12\tzettel.v1\x1a\x1dzettel/v1/create_prompt.proto\x1a\x1czettel/v1/slack_thread.proto\x1a(zettel/v1/lifecycle_config_refusal.proto\x1a\x16zettel/v1/family.proto\x1a\"zettel/v1/workspace_priority.proto\x1a\"zettel/v1/workspace_topology.proto\x1a\x19conversation/v1/api.proto\x1a\x1aconversation/v1/user.proto\x1a$repoconfig/v1/lifecycle_config.proto\x1a\x1cworkspace/v1/workspace.proto\"\xe2\b\n" +
 	"\x16CreateWorkspaceRequest\x12;\n" +
 	"\n" +
 	"repository\x18\x01 \x01(\v2\x1b.workspace.v1.RepositoryRefR\n" +
@@ -5259,7 +5273,8 @@ const file_zettel_v1_endpoint_create_workspace_proto_rawDesc = "" +
 	"backlogged\x18\x0f \x01(\bH\x06R\n" +
 	"backlogged\x88\x01\x01\x12F\n" +
 	"\tplacement\x18\x10 \x01(\v2#.zettel.v1.CreateWorkspacePlacementH\aR\tplacement\x88\x01\x01\x12>\n" +
-	"\x06effort\x18\x11 \x01(\x0e2!.conversation.v1.AgentEffortLevelH\bR\x06effort\x88\x01\x01B\x06\n" +
+	"\x06effort\x18\x11 \x01(\x0e2!.conversation.v1.AgentEffortLevelH\bR\x06effort\x88\x01\x01\x12D\n" +
+	"\rcreate_prompt\x18\x12 \x01(\v2\x1a.zettel.v1.CreatePromptRefH\tR\fcreatePrompt\x88\x01\x01B\x06\n" +
 	"\x04formB\b\n" +
 	"\x06_modelB\v\n" +
 	"\t_priorityB\x10\n" +
@@ -5269,7 +5284,8 @@ const file_zettel_v1_endpoint_create_workspace_proto_rawDesc = "" +
 	"\v_backloggedB\f\n" +
 	"\n" +
 	"_placementB\t\n" +
-	"\a_effortJ\x04\b\n" +
+	"\a_effortB\x10\n" +
+	"\x0e_create_promptJ\x04\b\n" +
 	"\x10\vJ\x04\b\x04\x10\x05J\x04\b\t\x10\n" +
 	"R\vasync_mergeR\x06parentR\vfork_source\"\x98\x01\n" +
 	"\x18CreateWorkspacePlacement\x12 \n" +
@@ -5639,17 +5655,18 @@ var file_zettel_v1_endpoint_create_workspace_proto_goTypes = []any{
 	(*WorkspaceContextOrigin)(nil),                      // 73: zettel.v1.WorkspaceContextOrigin
 	(*WorkspacePriority)(nil),                           // 74: zettel.v1.WorkspacePriority
 	(v11.AgentEffortLevel)(0),                           // 75: conversation.v1.AgentEffortLevel
-	(*SlackThreadMode)(nil),                             // 76: zettel.v1.SlackThreadMode
-	(*v11.UserSaid)(nil),                                // 77: conversation.v1.UserSaid
-	(*WorkspaceRelationship)(nil),                       // 78: zettel.v1.WorkspaceRelationship
-	(*WorkspaceLandingTarget)(nil),                      // 79: zettel.v1.WorkspaceLandingTarget
-	(*WorkspaceSourceBranch)(nil),                       // 80: zettel.v1.WorkspaceSourceBranch
-	(*MergeQueuePlacement)(nil),                         // 81: zettel.v1.MergeQueuePlacement
-	(*v1.WorkspaceRef)(nil),                             // 82: workspace.v1.WorkspaceRef
-	(*v12.Hook)(nil),                                    // 83: repoconfig.v1.Hook
-	(*WorkspaceParentNotOpen)(nil),                      // 84: zettel.v1.WorkspaceParentNotOpen
-	(*LifecycleConfigInvalid)(nil),                      // 85: zettel.v1.LifecycleConfigInvalid
-	(*v11.ModelOption)(nil),                             // 86: conversation.v1.ModelOption
+	(*CreatePromptRef)(nil),                             // 76: zettel.v1.CreatePromptRef
+	(*SlackThreadMode)(nil),                             // 77: zettel.v1.SlackThreadMode
+	(*v11.UserSaid)(nil),                                // 78: conversation.v1.UserSaid
+	(*WorkspaceRelationship)(nil),                       // 79: zettel.v1.WorkspaceRelationship
+	(*WorkspaceLandingTarget)(nil),                      // 80: zettel.v1.WorkspaceLandingTarget
+	(*WorkspaceSourceBranch)(nil),                       // 81: zettel.v1.WorkspaceSourceBranch
+	(*MergeQueuePlacement)(nil),                         // 82: zettel.v1.MergeQueuePlacement
+	(*v1.WorkspaceRef)(nil),                             // 83: workspace.v1.WorkspaceRef
+	(*v12.Hook)(nil),                                    // 84: repoconfig.v1.Hook
+	(*WorkspaceParentNotOpen)(nil),                      // 85: zettel.v1.WorkspaceParentNotOpen
+	(*LifecycleConfigInvalid)(nil),                      // 86: zettel.v1.LifecycleConfigInvalid
+	(*v11.ModelOption)(nil),                             // 87: conversation.v1.ModelOption
 }
 var file_zettel_v1_endpoint_create_workspace_proto_depIdxs = []int32{
 	71,  // 0: zettel.v1.CreateWorkspaceRequest.repository:type_name -> workspace.v1.RepositoryRef
@@ -5663,112 +5680,113 @@ var file_zettel_v1_endpoint_create_workspace_proto_depIdxs = []int32{
 	3,   // 8: zettel.v1.CreateWorkspaceRequest.originator:type_name -> zettel.v1.WorkspaceOriginator
 	1,   // 9: zettel.v1.CreateWorkspaceRequest.placement:type_name -> zettel.v1.CreateWorkspacePlacement
 	75,  // 10: zettel.v1.CreateWorkspaceRequest.effort:type_name -> conversation.v1.AgentEffortLevel
-	2,   // 11: zettel.v1.CreateWorkspacePlacement.new_subsection:type_name -> zettel.v1.CreateWorkspaceNewSubsection
-	4,   // 12: zettel.v1.WorkspaceOriginator.emoji_ack:type_name -> zettel.v1.WorkspaceOriginatorEmojiAck
-	5,   // 13: zettel.v1.WorkspaceOriginator.user_or_workspace:type_name -> zettel.v1.WorkspaceOriginatorUserOrWorkspace
-	76,  // 14: zettel.v1.CreateWorkspaceSlackOrigin.subscribe:type_name -> zettel.v1.SlackThreadMode
-	77,  // 15: zettel.v1.CreateWorkspaceStandard.initial_prompt:type_name -> conversation.v1.UserSaid
-	78,  // 16: zettel.v1.CreateWorkspaceStandard.relationship:type_name -> zettel.v1.WorkspaceRelationship
-	79,  // 17: zettel.v1.CreateWorkspaceStandard.landing_target:type_name -> zettel.v1.WorkspaceLandingTarget
-	13,  // 18: zettel.v1.CreateWorkspaceStandard.deploy_hooks:type_name -> zettel.v1.CreateWorkspaceDeployHooks
-	80,  // 19: zettel.v1.CreateWorkspaceStandard.source_branch:type_name -> zettel.v1.WorkspaceSourceBranch
-	8,   // 20: zettel.v1.CreateWorkspaceStandard.stays_open:type_name -> zettel.v1.CreateWorkspaceStaysOpen
-	77,  // 21: zettel.v1.CreateWorkspaceOneShot.prompt:type_name -> conversation.v1.UserSaid
-	78,  // 22: zettel.v1.CreateWorkspaceOneShot.relationship:type_name -> zettel.v1.WorkspaceRelationship
-	79,  // 23: zettel.v1.CreateWorkspaceOneShot.landing_target:type_name -> zettel.v1.WorkspaceLandingTarget
-	11,  // 24: zettel.v1.CreateWorkspaceOneShot.context:type_name -> zettel.v1.CreateWorkspaceOneShotContext
-	81,  // 25: zettel.v1.CreateWorkspaceOneShot.finish_placement:type_name -> zettel.v1.MergeQueuePlacement
-	80,  // 26: zettel.v1.CreateWorkspaceOneShot.source_branch:type_name -> zettel.v1.WorkspaceSourceBranch
-	10,  // 27: zettel.v1.CreateWorkspaceOneShot.close_after:type_name -> zettel.v1.CreateWorkspaceCloseAfter
-	13,  // 28: zettel.v1.CreateWorkspaceOneShot.deploy_hooks:type_name -> zettel.v1.CreateWorkspaceDeployHooks
-	82,  // 29: zettel.v1.CreateWorkspaceCloseAfter.workspace:type_name -> workspace.v1.WorkspaceRef
-	82,  // 30: zettel.v1.CreateWorkspaceOneShotContext.workspace:type_name -> workspace.v1.WorkspaceRef
-	83,  // 31: zettel.v1.CreateWorkspaceDeployHooks.pre_deploy:type_name -> repoconfig.v1.Hook
-	83,  // 32: zettel.v1.CreateWorkspaceDeployHooks.post_deploy:type_name -> repoconfig.v1.Hook
-	20,  // 33: zettel.v1.CreateWorkspaceResponse.success:type_name -> zettel.v1.CreateWorkspaceSuccess
-	22,  // 34: zettel.v1.CreateWorkspaceResponse.error:type_name -> zettel.v1.CreateWorkspaceError
-	19,  // 35: zettel.v1.CreateWorkspaceResponse.accepted:type_name -> zettel.v1.CreateWorkspaceAccepted
-	17,  // 36: zettel.v1.CreateWorkspaceResponse.waiting_for_network:type_name -> zettel.v1.CreateWorkspaceWaitingForNetwork
-	15,  // 37: zettel.v1.CreateWorkspaceResponse.waiting_for_requester_turn:type_name -> zettel.v1.CreateWorkspaceWaitingForRequesterTurn
-	16,  // 38: zettel.v1.CreateWorkspaceWaitingForRequesterTurn.create:type_name -> zettel.v1.PendingCreateRef
-	16,  // 39: zettel.v1.CreateWorkspaceWaitingForNetwork.create:type_name -> zettel.v1.PendingCreateRef
-	16,  // 40: zettel.v1.CreateWorkspaceJoined.create:type_name -> zettel.v1.PendingCreateRef
-	18,  // 41: zettel.v1.CreateWorkspaceAccepted.joined:type_name -> zettel.v1.CreateWorkspaceJoined
-	82,  // 42: zettel.v1.CreateWorkspaceSuccess.workspace:type_name -> workspace.v1.WorkspaceRef
-	21,  // 43: zettel.v1.CreateWorkspaceSuccess.held_at_cold_gate:type_name -> zettel.v1.CreateWorkspaceHeldAtColdGate
-	39,  // 44: zettel.v1.CreateWorkspaceError.ungated_without_consent:type_name -> zettel.v1.CreateWorkspaceUngatedWithoutConsent
-	40,  // 45: zettel.v1.CreateWorkspaceError.no_slug:type_name -> zettel.v1.CreateWorkspaceNoSlug
-	41,  // 46: zettel.v1.CreateWorkspaceError.brief_missing:type_name -> zettel.v1.CreateWorkspaceBriefMissing
-	42,  // 47: zettel.v1.CreateWorkspaceError.unknown_repository:type_name -> zettel.v1.CreateWorkspaceUnknownRepository
-	64,  // 48: zettel.v1.CreateWorkspaceError.worktree_creation_failed:type_name -> zettel.v1.CreateWorkspaceWorktreeCreationFailed
-	65,  // 49: zettel.v1.CreateWorkspaceError.spawn_failed:type_name -> zettel.v1.CreateWorkspaceSpawnFailed
-	66,  // 50: zettel.v1.CreateWorkspaceError.one_shot_policy_missing:type_name -> zettel.v1.CreateWorkspaceOneShotPolicyMissing
-	67,  // 51: zettel.v1.CreateWorkspaceError.naming_failed:type_name -> zettel.v1.CreateWorkspaceNamingFailed
-	43,  // 52: zettel.v1.CreateWorkspaceError.inside_temporary_directory:type_name -> zettel.v1.CreateWorkspaceInsideTemporaryDirectory
-	44,  // 53: zettel.v1.CreateWorkspaceError.unknown_fork_source:type_name -> zettel.v1.CreateWorkspaceUnknownForkSource
-	45,  // 54: zettel.v1.CreateWorkspaceError.fork_source_has_no_conversation:type_name -> zettel.v1.CreateWorkspaceForkSourceHasNoConversation
-	46,  // 55: zettel.v1.CreateWorkspaceError.fork_source_has_no_finished_turn:type_name -> zettel.v1.CreateWorkspaceForkSourceHasNoFinishedTurn
-	56,  // 56: zettel.v1.CreateWorkspaceError.name_reserved:type_name -> zettel.v1.CreateWorkspaceNameReserved
-	48,  // 57: zettel.v1.CreateWorkspaceError.name_held:type_name -> zettel.v1.CreateWorkspaceNameHeld
-	49,  // 58: zettel.v1.CreateWorkspaceError.name_branch_exists:type_name -> zettel.v1.CreateWorkspaceNameBranchExists
-	50,  // 59: zettel.v1.CreateWorkspaceError.invalid_name:type_name -> zettel.v1.CreateWorkspaceInvalidName
-	47,  // 60: zettel.v1.CreateWorkspaceError.unknown_context_workspace:type_name -> zettel.v1.CreateWorkspaceUnknownContextWorkspace
-	84,  // 61: zettel.v1.CreateWorkspaceError.parent_not_open:type_name -> zettel.v1.WorkspaceParentNotOpen
-	54,  // 62: zettel.v1.CreateWorkspaceError.unknown_owner:type_name -> zettel.v1.CreateWorkspaceUnknownOwner
-	55,  // 63: zettel.v1.CreateWorkspaceError.unknown_landing_target:type_name -> zettel.v1.CreateWorkspaceUnknownLandingTarget
-	63,  // 64: zettel.v1.CreateWorkspaceError.unknown_requester:type_name -> zettel.v1.CreateWorkspaceUnknownRequester
-	57,  // 65: zettel.v1.CreateWorkspaceError.unknown_source_branch:type_name -> zettel.v1.CreateWorkspaceUnknownSourceBranch
-	58,  // 66: zettel.v1.CreateWorkspaceError.unknown_subagent:type_name -> zettel.v1.CreateWorkspaceUnknownSubagent
-	62,  // 67: zettel.v1.CreateWorkspaceError.unknown_close_after:type_name -> zettel.v1.CreateWorkspaceUnknownCloseAfter
-	59,  // 68: zettel.v1.CreateWorkspaceError.transcript_missing:type_name -> zettel.v1.CreateWorkspaceTranscriptMissing
-	60,  // 69: zettel.v1.CreateWorkspaceError.transcript_unreadable:type_name -> zettel.v1.CreateWorkspaceTranscriptUnreadable
-	61,  // 70: zettel.v1.CreateWorkspaceError.not_a_transcript:type_name -> zettel.v1.CreateWorkspaceNotATranscript
-	69,  // 71: zettel.v1.CreateWorkspaceError.origin_fetch_failed:type_name -> zettel.v1.CreateWorkspaceOriginFetchFailed
-	68,  // 72: zettel.v1.CreateWorkspaceError.origin_remote_missing:type_name -> zettel.v1.CreateWorkspaceOriginRemoteMissing
-	37,  // 73: zettel.v1.CreateWorkspaceError.transferring_away:type_name -> zettel.v1.CreateWorkspaceTransferringAway
-	38,  // 74: zettel.v1.CreateWorkspaceError.standing_down:type_name -> zettel.v1.CreateWorkspaceStandingDown
-	35,  // 75: zettel.v1.CreateWorkspaceError.model_not_in_catalog:type_name -> zettel.v1.CreateWorkspaceModelNotInCatalog
-	36,  // 76: zettel.v1.CreateWorkspaceError.model_catalog_unknown:type_name -> zettel.v1.CreateWorkspaceModelCatalogUnknown
-	85,  // 77: zettel.v1.CreateWorkspaceError.lifecycle_config_invalid:type_name -> zettel.v1.LifecycleConfigInvalid
-	70,  // 78: zettel.v1.CreateWorkspaceError.creation_hook_failed:type_name -> zettel.v1.CreateWorkspaceCreationHookFailed
-	27,  // 79: zettel.v1.CreateWorkspaceError.placement_on_child:type_name -> zettel.v1.CreateWorkspacePlacementOnChild
-	28,  // 80: zettel.v1.CreateWorkspaceError.placement_requires_workspace:type_name -> zettel.v1.CreateWorkspacePlacementRequiresWorkspace
-	29,  // 81: zettel.v1.CreateWorkspaceError.unknown_placement_subsection:type_name -> zettel.v1.CreateWorkspaceUnknownPlacementSubsection
-	30,  // 82: zettel.v1.CreateWorkspaceError.blank_placement_subsection_name:type_name -> zettel.v1.CreateWorkspaceBlankPlacementSubsectionName
-	31,  // 83: zettel.v1.CreateWorkspaceError.gather_unknown_workspace:type_name -> zettel.v1.CreateWorkspaceGatherUnknownWorkspace
-	32,  // 84: zettel.v1.CreateWorkspaceError.gather_not_gatherable:type_name -> zettel.v1.CreateWorkspaceGatherNotGatherable
-	34,  // 85: zettel.v1.CreateWorkspaceError.requested_by_merge_queue_lead:type_name -> zettel.v1.CreateWorkspaceRequestedByMergeQueueLead
-	26,  // 86: zettel.v1.CreateWorkspaceError.merge_queue_space:type_name -> zettel.v1.CreateWorkspaceMergeQueueSpace
-	33,  // 87: zettel.v1.CreateWorkspaceError.requested_while_bypassing_queue:type_name -> zettel.v1.CreateWorkspaceRequestedWhileBypassingQueue
-	24,  // 88: zettel.v1.CreateWorkspaceError.effort_not_supported:type_name -> zettel.v1.CreateWorkspaceEffortNotSupported
-	25,  // 89: zettel.v1.CreateWorkspaceError.effort_capabilities_unknown:type_name -> zettel.v1.CreateWorkspaceEffortCapabilitiesUnknown
-	23,  // 90: zettel.v1.CreateWorkspaceError.stays_open_unstated:type_name -> zettel.v1.CreateWorkspaceStaysOpenUnstated
-	82,  // 91: zettel.v1.CreateWorkspaceStaysOpenUnstated.workspace:type_name -> workspace.v1.WorkspaceRef
-	75,  // 92: zettel.v1.CreateWorkspaceEffortNotSupported.effort:type_name -> conversation.v1.AgentEffortLevel
-	75,  // 93: zettel.v1.CreateWorkspaceEffortNotSupported.accepted:type_name -> conversation.v1.AgentEffortLevel
-	75,  // 94: zettel.v1.CreateWorkspaceEffortCapabilitiesUnknown.effort:type_name -> conversation.v1.AgentEffortLevel
-	82,  // 95: zettel.v1.CreateWorkspaceGatherNotGatherable.workspace:type_name -> workspace.v1.WorkspaceRef
-	82,  // 96: zettel.v1.CreateWorkspaceRequestedWhileBypassingQueue.workspace:type_name -> workspace.v1.WorkspaceRef
-	82,  // 97: zettel.v1.CreateWorkspaceRequestedByMergeQueueLead.workspace:type_name -> workspace.v1.WorkspaceRef
-	86,  // 98: zettel.v1.CreateWorkspaceModelNotInCatalog.options:type_name -> conversation.v1.ModelOption
-	82,  // 99: zettel.v1.CreateWorkspaceUnknownForkSource.workspace:type_name -> workspace.v1.WorkspaceRef
-	82,  // 100: zettel.v1.CreateWorkspaceForkSourceHasNoConversation.workspace:type_name -> workspace.v1.WorkspaceRef
-	82,  // 101: zettel.v1.CreateWorkspaceForkSourceHasNoFinishedTurn.workspace:type_name -> workspace.v1.WorkspaceRef
-	82,  // 102: zettel.v1.CreateWorkspaceUnknownContextWorkspace.workspace:type_name -> workspace.v1.WorkspaceRef
-	82,  // 103: zettel.v1.CreateWorkspaceNameHeld.workspace:type_name -> workspace.v1.WorkspaceRef
-	82,  // 104: zettel.v1.CreateWorkspaceNameBranchExists.landed_workspace:type_name -> workspace.v1.WorkspaceRef
-	51,  // 105: zettel.v1.CreateWorkspaceInvalidName.slug:type_name -> zettel.v1.CreateWorkspaceInvalidNameSlug
-	52,  // 106: zettel.v1.CreateWorkspaceInvalidName.prefix:type_name -> zettel.v1.CreateWorkspaceInvalidNamePrefix
-	53,  // 107: zettel.v1.CreateWorkspaceInvalidName.reserved:type_name -> zettel.v1.CreateWorkspaceInvalidNameReserved
-	82,  // 108: zettel.v1.CreateWorkspaceUnknownOwner.owner:type_name -> workspace.v1.WorkspaceRef
-	82,  // 109: zettel.v1.CreateWorkspaceUnknownLandingTarget.workspace:type_name -> workspace.v1.WorkspaceRef
-	82,  // 110: zettel.v1.CreateWorkspaceUnknownCloseAfter.workspace:type_name -> workspace.v1.WorkspaceRef
-	82,  // 111: zettel.v1.CreateWorkspaceUnknownRequester.workspace:type_name -> workspace.v1.WorkspaceRef
-	112, // [112:112] is the sub-list for method output_type
-	112, // [112:112] is the sub-list for method input_type
-	112, // [112:112] is the sub-list for extension type_name
-	112, // [112:112] is the sub-list for extension extendee
-	0,   // [0:112] is the sub-list for field type_name
+	76,  // 11: zettel.v1.CreateWorkspaceRequest.create_prompt:type_name -> zettel.v1.CreatePromptRef
+	2,   // 12: zettel.v1.CreateWorkspacePlacement.new_subsection:type_name -> zettel.v1.CreateWorkspaceNewSubsection
+	4,   // 13: zettel.v1.WorkspaceOriginator.emoji_ack:type_name -> zettel.v1.WorkspaceOriginatorEmojiAck
+	5,   // 14: zettel.v1.WorkspaceOriginator.user_or_workspace:type_name -> zettel.v1.WorkspaceOriginatorUserOrWorkspace
+	77,  // 15: zettel.v1.CreateWorkspaceSlackOrigin.subscribe:type_name -> zettel.v1.SlackThreadMode
+	78,  // 16: zettel.v1.CreateWorkspaceStandard.initial_prompt:type_name -> conversation.v1.UserSaid
+	79,  // 17: zettel.v1.CreateWorkspaceStandard.relationship:type_name -> zettel.v1.WorkspaceRelationship
+	80,  // 18: zettel.v1.CreateWorkspaceStandard.landing_target:type_name -> zettel.v1.WorkspaceLandingTarget
+	13,  // 19: zettel.v1.CreateWorkspaceStandard.deploy_hooks:type_name -> zettel.v1.CreateWorkspaceDeployHooks
+	81,  // 20: zettel.v1.CreateWorkspaceStandard.source_branch:type_name -> zettel.v1.WorkspaceSourceBranch
+	8,   // 21: zettel.v1.CreateWorkspaceStandard.stays_open:type_name -> zettel.v1.CreateWorkspaceStaysOpen
+	78,  // 22: zettel.v1.CreateWorkspaceOneShot.prompt:type_name -> conversation.v1.UserSaid
+	79,  // 23: zettel.v1.CreateWorkspaceOneShot.relationship:type_name -> zettel.v1.WorkspaceRelationship
+	80,  // 24: zettel.v1.CreateWorkspaceOneShot.landing_target:type_name -> zettel.v1.WorkspaceLandingTarget
+	11,  // 25: zettel.v1.CreateWorkspaceOneShot.context:type_name -> zettel.v1.CreateWorkspaceOneShotContext
+	82,  // 26: zettel.v1.CreateWorkspaceOneShot.finish_placement:type_name -> zettel.v1.MergeQueuePlacement
+	81,  // 27: zettel.v1.CreateWorkspaceOneShot.source_branch:type_name -> zettel.v1.WorkspaceSourceBranch
+	10,  // 28: zettel.v1.CreateWorkspaceOneShot.close_after:type_name -> zettel.v1.CreateWorkspaceCloseAfter
+	13,  // 29: zettel.v1.CreateWorkspaceOneShot.deploy_hooks:type_name -> zettel.v1.CreateWorkspaceDeployHooks
+	83,  // 30: zettel.v1.CreateWorkspaceCloseAfter.workspace:type_name -> workspace.v1.WorkspaceRef
+	83,  // 31: zettel.v1.CreateWorkspaceOneShotContext.workspace:type_name -> workspace.v1.WorkspaceRef
+	84,  // 32: zettel.v1.CreateWorkspaceDeployHooks.pre_deploy:type_name -> repoconfig.v1.Hook
+	84,  // 33: zettel.v1.CreateWorkspaceDeployHooks.post_deploy:type_name -> repoconfig.v1.Hook
+	20,  // 34: zettel.v1.CreateWorkspaceResponse.success:type_name -> zettel.v1.CreateWorkspaceSuccess
+	22,  // 35: zettel.v1.CreateWorkspaceResponse.error:type_name -> zettel.v1.CreateWorkspaceError
+	19,  // 36: zettel.v1.CreateWorkspaceResponse.accepted:type_name -> zettel.v1.CreateWorkspaceAccepted
+	17,  // 37: zettel.v1.CreateWorkspaceResponse.waiting_for_network:type_name -> zettel.v1.CreateWorkspaceWaitingForNetwork
+	15,  // 38: zettel.v1.CreateWorkspaceResponse.waiting_for_requester_turn:type_name -> zettel.v1.CreateWorkspaceWaitingForRequesterTurn
+	16,  // 39: zettel.v1.CreateWorkspaceWaitingForRequesterTurn.create:type_name -> zettel.v1.PendingCreateRef
+	16,  // 40: zettel.v1.CreateWorkspaceWaitingForNetwork.create:type_name -> zettel.v1.PendingCreateRef
+	16,  // 41: zettel.v1.CreateWorkspaceJoined.create:type_name -> zettel.v1.PendingCreateRef
+	18,  // 42: zettel.v1.CreateWorkspaceAccepted.joined:type_name -> zettel.v1.CreateWorkspaceJoined
+	83,  // 43: zettel.v1.CreateWorkspaceSuccess.workspace:type_name -> workspace.v1.WorkspaceRef
+	21,  // 44: zettel.v1.CreateWorkspaceSuccess.held_at_cold_gate:type_name -> zettel.v1.CreateWorkspaceHeldAtColdGate
+	39,  // 45: zettel.v1.CreateWorkspaceError.ungated_without_consent:type_name -> zettel.v1.CreateWorkspaceUngatedWithoutConsent
+	40,  // 46: zettel.v1.CreateWorkspaceError.no_slug:type_name -> zettel.v1.CreateWorkspaceNoSlug
+	41,  // 47: zettel.v1.CreateWorkspaceError.brief_missing:type_name -> zettel.v1.CreateWorkspaceBriefMissing
+	42,  // 48: zettel.v1.CreateWorkspaceError.unknown_repository:type_name -> zettel.v1.CreateWorkspaceUnknownRepository
+	64,  // 49: zettel.v1.CreateWorkspaceError.worktree_creation_failed:type_name -> zettel.v1.CreateWorkspaceWorktreeCreationFailed
+	65,  // 50: zettel.v1.CreateWorkspaceError.spawn_failed:type_name -> zettel.v1.CreateWorkspaceSpawnFailed
+	66,  // 51: zettel.v1.CreateWorkspaceError.one_shot_policy_missing:type_name -> zettel.v1.CreateWorkspaceOneShotPolicyMissing
+	67,  // 52: zettel.v1.CreateWorkspaceError.naming_failed:type_name -> zettel.v1.CreateWorkspaceNamingFailed
+	43,  // 53: zettel.v1.CreateWorkspaceError.inside_temporary_directory:type_name -> zettel.v1.CreateWorkspaceInsideTemporaryDirectory
+	44,  // 54: zettel.v1.CreateWorkspaceError.unknown_fork_source:type_name -> zettel.v1.CreateWorkspaceUnknownForkSource
+	45,  // 55: zettel.v1.CreateWorkspaceError.fork_source_has_no_conversation:type_name -> zettel.v1.CreateWorkspaceForkSourceHasNoConversation
+	46,  // 56: zettel.v1.CreateWorkspaceError.fork_source_has_no_finished_turn:type_name -> zettel.v1.CreateWorkspaceForkSourceHasNoFinishedTurn
+	56,  // 57: zettel.v1.CreateWorkspaceError.name_reserved:type_name -> zettel.v1.CreateWorkspaceNameReserved
+	48,  // 58: zettel.v1.CreateWorkspaceError.name_held:type_name -> zettel.v1.CreateWorkspaceNameHeld
+	49,  // 59: zettel.v1.CreateWorkspaceError.name_branch_exists:type_name -> zettel.v1.CreateWorkspaceNameBranchExists
+	50,  // 60: zettel.v1.CreateWorkspaceError.invalid_name:type_name -> zettel.v1.CreateWorkspaceInvalidName
+	47,  // 61: zettel.v1.CreateWorkspaceError.unknown_context_workspace:type_name -> zettel.v1.CreateWorkspaceUnknownContextWorkspace
+	85,  // 62: zettel.v1.CreateWorkspaceError.parent_not_open:type_name -> zettel.v1.WorkspaceParentNotOpen
+	54,  // 63: zettel.v1.CreateWorkspaceError.unknown_owner:type_name -> zettel.v1.CreateWorkspaceUnknownOwner
+	55,  // 64: zettel.v1.CreateWorkspaceError.unknown_landing_target:type_name -> zettel.v1.CreateWorkspaceUnknownLandingTarget
+	63,  // 65: zettel.v1.CreateWorkspaceError.unknown_requester:type_name -> zettel.v1.CreateWorkspaceUnknownRequester
+	57,  // 66: zettel.v1.CreateWorkspaceError.unknown_source_branch:type_name -> zettel.v1.CreateWorkspaceUnknownSourceBranch
+	58,  // 67: zettel.v1.CreateWorkspaceError.unknown_subagent:type_name -> zettel.v1.CreateWorkspaceUnknownSubagent
+	62,  // 68: zettel.v1.CreateWorkspaceError.unknown_close_after:type_name -> zettel.v1.CreateWorkspaceUnknownCloseAfter
+	59,  // 69: zettel.v1.CreateWorkspaceError.transcript_missing:type_name -> zettel.v1.CreateWorkspaceTranscriptMissing
+	60,  // 70: zettel.v1.CreateWorkspaceError.transcript_unreadable:type_name -> zettel.v1.CreateWorkspaceTranscriptUnreadable
+	61,  // 71: zettel.v1.CreateWorkspaceError.not_a_transcript:type_name -> zettel.v1.CreateWorkspaceNotATranscript
+	69,  // 72: zettel.v1.CreateWorkspaceError.origin_fetch_failed:type_name -> zettel.v1.CreateWorkspaceOriginFetchFailed
+	68,  // 73: zettel.v1.CreateWorkspaceError.origin_remote_missing:type_name -> zettel.v1.CreateWorkspaceOriginRemoteMissing
+	37,  // 74: zettel.v1.CreateWorkspaceError.transferring_away:type_name -> zettel.v1.CreateWorkspaceTransferringAway
+	38,  // 75: zettel.v1.CreateWorkspaceError.standing_down:type_name -> zettel.v1.CreateWorkspaceStandingDown
+	35,  // 76: zettel.v1.CreateWorkspaceError.model_not_in_catalog:type_name -> zettel.v1.CreateWorkspaceModelNotInCatalog
+	36,  // 77: zettel.v1.CreateWorkspaceError.model_catalog_unknown:type_name -> zettel.v1.CreateWorkspaceModelCatalogUnknown
+	86,  // 78: zettel.v1.CreateWorkspaceError.lifecycle_config_invalid:type_name -> zettel.v1.LifecycleConfigInvalid
+	70,  // 79: zettel.v1.CreateWorkspaceError.creation_hook_failed:type_name -> zettel.v1.CreateWorkspaceCreationHookFailed
+	27,  // 80: zettel.v1.CreateWorkspaceError.placement_on_child:type_name -> zettel.v1.CreateWorkspacePlacementOnChild
+	28,  // 81: zettel.v1.CreateWorkspaceError.placement_requires_workspace:type_name -> zettel.v1.CreateWorkspacePlacementRequiresWorkspace
+	29,  // 82: zettel.v1.CreateWorkspaceError.unknown_placement_subsection:type_name -> zettel.v1.CreateWorkspaceUnknownPlacementSubsection
+	30,  // 83: zettel.v1.CreateWorkspaceError.blank_placement_subsection_name:type_name -> zettel.v1.CreateWorkspaceBlankPlacementSubsectionName
+	31,  // 84: zettel.v1.CreateWorkspaceError.gather_unknown_workspace:type_name -> zettel.v1.CreateWorkspaceGatherUnknownWorkspace
+	32,  // 85: zettel.v1.CreateWorkspaceError.gather_not_gatherable:type_name -> zettel.v1.CreateWorkspaceGatherNotGatherable
+	34,  // 86: zettel.v1.CreateWorkspaceError.requested_by_merge_queue_lead:type_name -> zettel.v1.CreateWorkspaceRequestedByMergeQueueLead
+	26,  // 87: zettel.v1.CreateWorkspaceError.merge_queue_space:type_name -> zettel.v1.CreateWorkspaceMergeQueueSpace
+	33,  // 88: zettel.v1.CreateWorkspaceError.requested_while_bypassing_queue:type_name -> zettel.v1.CreateWorkspaceRequestedWhileBypassingQueue
+	24,  // 89: zettel.v1.CreateWorkspaceError.effort_not_supported:type_name -> zettel.v1.CreateWorkspaceEffortNotSupported
+	25,  // 90: zettel.v1.CreateWorkspaceError.effort_capabilities_unknown:type_name -> zettel.v1.CreateWorkspaceEffortCapabilitiesUnknown
+	23,  // 91: zettel.v1.CreateWorkspaceError.stays_open_unstated:type_name -> zettel.v1.CreateWorkspaceStaysOpenUnstated
+	83,  // 92: zettel.v1.CreateWorkspaceStaysOpenUnstated.workspace:type_name -> workspace.v1.WorkspaceRef
+	75,  // 93: zettel.v1.CreateWorkspaceEffortNotSupported.effort:type_name -> conversation.v1.AgentEffortLevel
+	75,  // 94: zettel.v1.CreateWorkspaceEffortNotSupported.accepted:type_name -> conversation.v1.AgentEffortLevel
+	75,  // 95: zettel.v1.CreateWorkspaceEffortCapabilitiesUnknown.effort:type_name -> conversation.v1.AgentEffortLevel
+	83,  // 96: zettel.v1.CreateWorkspaceGatherNotGatherable.workspace:type_name -> workspace.v1.WorkspaceRef
+	83,  // 97: zettel.v1.CreateWorkspaceRequestedWhileBypassingQueue.workspace:type_name -> workspace.v1.WorkspaceRef
+	83,  // 98: zettel.v1.CreateWorkspaceRequestedByMergeQueueLead.workspace:type_name -> workspace.v1.WorkspaceRef
+	87,  // 99: zettel.v1.CreateWorkspaceModelNotInCatalog.options:type_name -> conversation.v1.ModelOption
+	83,  // 100: zettel.v1.CreateWorkspaceUnknownForkSource.workspace:type_name -> workspace.v1.WorkspaceRef
+	83,  // 101: zettel.v1.CreateWorkspaceForkSourceHasNoConversation.workspace:type_name -> workspace.v1.WorkspaceRef
+	83,  // 102: zettel.v1.CreateWorkspaceForkSourceHasNoFinishedTurn.workspace:type_name -> workspace.v1.WorkspaceRef
+	83,  // 103: zettel.v1.CreateWorkspaceUnknownContextWorkspace.workspace:type_name -> workspace.v1.WorkspaceRef
+	83,  // 104: zettel.v1.CreateWorkspaceNameHeld.workspace:type_name -> workspace.v1.WorkspaceRef
+	83,  // 105: zettel.v1.CreateWorkspaceNameBranchExists.landed_workspace:type_name -> workspace.v1.WorkspaceRef
+	51,  // 106: zettel.v1.CreateWorkspaceInvalidName.slug:type_name -> zettel.v1.CreateWorkspaceInvalidNameSlug
+	52,  // 107: zettel.v1.CreateWorkspaceInvalidName.prefix:type_name -> zettel.v1.CreateWorkspaceInvalidNamePrefix
+	53,  // 108: zettel.v1.CreateWorkspaceInvalidName.reserved:type_name -> zettel.v1.CreateWorkspaceInvalidNameReserved
+	83,  // 109: zettel.v1.CreateWorkspaceUnknownOwner.owner:type_name -> workspace.v1.WorkspaceRef
+	83,  // 110: zettel.v1.CreateWorkspaceUnknownLandingTarget.workspace:type_name -> workspace.v1.WorkspaceRef
+	83,  // 111: zettel.v1.CreateWorkspaceUnknownCloseAfter.workspace:type_name -> workspace.v1.WorkspaceRef
+	83,  // 112: zettel.v1.CreateWorkspaceUnknownRequester.workspace:type_name -> workspace.v1.WorkspaceRef
+	113, // [113:113] is the sub-list for method output_type
+	113, // [113:113] is the sub-list for method input_type
+	113, // [113:113] is the sub-list for extension type_name
+	113, // [113:113] is the sub-list for extension extendee
+	0,   // [0:113] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_create_workspace_proto_init() }
@@ -5776,6 +5794,7 @@ func file_zettel_v1_endpoint_create_workspace_proto_init() {
 	if File_zettel_v1_endpoint_create_workspace_proto != nil {
 		return
 	}
+	file_zettel_v1_create_prompt_proto_init()
 	file_zettel_v1_slack_thread_proto_init()
 	file_zettel_v1_lifecycle_config_refusal_proto_init()
 	file_zettel_v1_family_proto_init()

@@ -612,6 +612,11 @@ func validateCreateWorkspaceRequest(req *zettelv1.CreateWorkspaceRequest) *conne
 			return err
 		}
 	}
+	if req.CreatePrompt != nil {
+		if err := validateCreatePromptRef("create_prompt.id", req.GetCreatePrompt()); err != nil {
+			return err
+		}
+	}
 	if standard := req.GetStandard(); standard != nil {
 		if standard.InitialPrompt != nil {
 			if err := validateCreationPrompt("standard.initial_prompt", standard.GetInitialPrompt()); err != nil {
@@ -2036,6 +2041,29 @@ func validateSetWorkspaceActivityRequest(req *zettelv1.SetWorkspaceActivityReque
 func validateValidateWorkspaceNameRequest(req *zettelv1.ValidateWorkspaceNameRequest) *connect.Error {
 	if strings.TrimSpace(req.GetName()) == "" {
 		return invalid("name", "a name to judge is required")
+	}
+	return nil
+}
+
+// validateCreatePromptRef is CreatePromptRef's base function: an id.
+func validateCreatePromptRef(field string, ref *zettelv1.CreatePromptRef) *connect.Error {
+	if strings.TrimSpace(ref.GetId()) == "" {
+		return invalid(field, "a create prompt is named by a non-blank id")
+	}
+	return nil
+}
+
+// validateReportCreatePromptRequest is ReportCreatePromptRequest's base
+// function: the prompt, and the event that happened to it.
+func validateReportCreatePromptRequest(req *zettelv1.ReportCreatePromptRequest) *connect.Error {
+	if err := validateCreatePromptRef("prompt.id", req.GetPrompt()); err != nil {
+		return err
+	}
+	if req.GetEvent() == nil {
+		return invalid("event", "an event arm (opened or closed) is required")
+	}
+	if opened := req.GetOpened(); opened != nil {
+		return validateRepositoryRef("opened.repository", opened.GetRepository())
 	}
 	return nil
 }

@@ -103,13 +103,16 @@ type rejectedName struct {
 // separate mechanism, only with more to go on, and a fork whose prompt is
 // blank is named from the conversation alone.
 //
+// CREATEPROMPT is the create prompt the work was typed in, empty for none: the
+// first attempt asks the process started for it (askName).
+//
 // The answer is VALIDATED, never repaired. A rejected answer is handed back
 // to the model to shorten (BriefWorkspaceNameShorten); a call that did not
 // answer at all is asked the naming question again. Once both attempts are
 // spent, the LAST answer that had the slug's shape is taken even over the
 // limits; only when no attempt produced one is it a namingFailure the caller
 // turns into the create's refusal.
-func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir, prompt, conversation string) (string, error) {
+func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir, createPrompt, prompt, conversation string) (string, error) {
 	if v.deps.Headless == nil {
 		return "", &namingFailure{
 			Cause:    headless.CauseNoBinary,
@@ -150,14 +153,7 @@ func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir, prompt, 
 		})
 		log.Debug(opNaming, "the naming prompt", dlog.Context{"prompt": question, "attempt": attempt})
 
-		resp, err := v.deps.Headless.Run(ctx, headless.Request{
-			Kind:      headless.KindInference,
-			Site:      NamingSite,
-			Model:     headless.ModelHaiku,
-			ConfigDir: configDir,
-			Prompt:    question,
-			Timeout:   NamingTimeout,
-		})
+		resp, process, err := v.askName(ctx, createPrompt, namingRequest(configDir, question))
 		if err != nil {
 			cause := headless.CauseOf(err)
 			// A CALL THE NETWORK BLOCKED IS NOT RETRIED INTO THE OUTAGE, and it
@@ -181,6 +177,7 @@ func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir, prompt, 
 				fields["network"] = false
 				fields["network_detail"] = verdict.Detail
 			}
+			fields["process"] = process
 			last = namingFailure{Cause: cause, Detail: err.Error(), Attempts: uint32(attempt)}
 			fields["cause"], fields["detail"], fields["attempt"] = last.Cause, last.Detail, attempt
 			log.Info(opNaming, "the workspace naming call did not answer", fields)
@@ -207,6 +204,7 @@ func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir, prompt, 
 			}
 			log.Info(opNaming, "the naming answer did not validate", dlog.Context{
 				"answer": answer, "reason": err.Error(), "attempt": attempt, "well_shaped": settle == answer,
+				"process": process,
 			})
 			rejected = &rejectedName{answer: answer, reason: err}
 			continue
@@ -214,7 +212,7 @@ func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir, prompt, 
 
 		log.Info(opNaming, "the workspace naming call answered", dlog.Context{
 			"model": headless.ModelHaiku, "duration_ms": resp.Duration.Milliseconds(),
-			"name": answer, "attempt": attempt,
+			"name": answer, "attempt": attempt, "process": process,
 		})
 		return answer, nil
 	}

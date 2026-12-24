@@ -36,6 +36,7 @@ syntax = "proto3";
 
 package zettel.v1;
 
+import "zettel/v1/create_prompt.proto";
 import "zettel/v1/slack_thread.proto";
 import "zettel/v1/lifecycle_config_refusal.proto";
 import "zettel/v1/family.proto";
@@ -161,6 +162,14 @@ message CreateWorkspaceRequest {
   // any level at all when what the model accepts is not known is refused
   // `effort_capabilities_unknown`.
   optional conversation.v1.AgentEffortLevel effort = 17;
+
+  // The create prompt the first message was typed in, when the client reported
+  // it opened (ReportCreatePrompt): an unnamed create is named by the process
+  // the daemon started then. UNSET = the create came from no reported prompt,
+  // as an agent's does, and its naming call starts its own process. A ref the
+  // daemon holds no process for is no error, and names the workspace the same
+  // way.
+  optional CreatePromptRef create_prompt = 18;
 }
 
 // Where a created workspace is filed (CreateWorkspaceRequest.placement).

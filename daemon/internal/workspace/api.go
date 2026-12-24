@@ -46,6 +46,7 @@ import (
 	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wssummary"
+	"zettel/logging/clock"
 )
 
 // CreateSpec is a creation request, both forms. Every builder starts from
@@ -152,6 +153,12 @@ type CreateSpec struct {
 	// Name is the user-supplied workspace name. Empty derives the slug from
 	// the initial prompt by the naming rule.
 	Name string
+	// CreatePrompt is the id of the create prompt InitialPrompt was typed in
+	// (zettel.v1.CreateWorkspaceRequest.create_prompt), empty when none was
+	// reported: the naming call asks the process ReadyNaming started for it. It
+	// shapes nothing that is built, so it is no part of a create's key, and a
+	// held create does not keep it: the process is gone by its resumption.
+	CreatePrompt string
 	// SlackThread is the link of the Slack message the workspace was created
 	// to act on (zettel.v1.CreateWorkspaceSlackOrigin), empty for a create
 	// no Slack message started. The request's validation parsed it.
@@ -419,6 +426,13 @@ type Verbs interface {
 	// main worktree opened as a workspace. A refusal or failure after the
 	// directory was made removes it, so nothing is left half made.
 	CreateProject(ctx context.Context, name string, kind ProjectKind) (RegisteredRepository, error)
+	// ReadyNaming says the user opened the create prompt PROMPT for a create
+	// in REPODIR that will supply no name, so the naming call's process is
+	// started while they type (namingready.go). It waits for nothing.
+	ReadyNaming(repoDir, prompt string) error
+	// UnreadyNaming says the create prompt PROMPT closed and no unnamed create
+	// follows, which ends the process started for it.
+	UnreadyNaming(prompt string)
 	// PublishRegistry publishes the roster's durable half once, from what the
 	// registry holds right now. The start publishes it before anything is
 	// served (PublishOpeningViews): the roster is otherwise published only as a
@@ -1106,7 +1120,7 @@ type Deps struct {
 	// it (linktitles.go). nil is a build with no such calls at all, which
 	// REFUSES an unnamed create rather than inventing a name, and stores no
 	// response link rather than labeling it with its host.
-	Headless headless.Runner
+	Headless headless.Preparer
 	// PromptsDir is where RequestCommandSupport reads its brief at use time.
 	// It is also the daemon's own prompt CORPUS, which is the one-shot policy
 	// of exactly one repository: the one the daemon's checkout lives in.
@@ -1168,6 +1182,9 @@ type Deps struct {
 	// SplicePrompt substitutes a brief's placeholders. It is a function for the
 	// same reason LoadPrompt is; nil means the brief's own Splice.
 	SplicePrompt PromptSplicer
+	// Timers times how long a naming process waits for its question
+	// (ReadyNaming). nil means the wall clock.
+	Timers clock.Scheduler
 	// Now supplies the instants the verbs stamp. nil means time.Now.
 	Now func() time.Time
 	// RestartStopBound bounds the restart's forced end of the running turn.
@@ -1691,7 +1708,11 @@ func New(deps Deps) (Verbs, error) {
 	if worktreeBound <= 0 {
 		worktreeBound = DefaultWorktreeBound
 	}
-	return &verbs{deps: deps, load: load, splice: splice, now: now, mintSelection: wsm.NewSelectionID, restartStopBound: stopBound, worktreeBound: worktreeBound}, nil
+	if deps.Timers == nil {
+		deps.Timers = clock.System{}
+	}
+	return &verbs{deps: deps, load: load, splice: splice, now: now, mintSelection: wsm.NewSelectionID, restartStopBound: stopBound, worktreeBound: worktreeBound,
+		naming: newNamingStandby(deps.Headless, deps.Timers, deps.Log.Global())}, nil
 }
 
 // ThreadGraphs is where the learn chat threads' graphs live (the chat

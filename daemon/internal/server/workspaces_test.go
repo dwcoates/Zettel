@@ -2976,6 +2976,155 @@ func TestValidateWorkspaceNameRefusesABlankName(t *testing.T) {
 	}
 }
 
+// ---- ReportCreatePrompt ----------------------------------------------------
+
+func openedPrompt(id string, repository *workspacev1.RepositoryRef) *zettelv1.ReportCreatePromptRequest {
+	return &zettelv1.ReportCreatePromptRequest{
+		Prompt: &zettelv1.CreatePromptRef{Id: id},
+		Event:  &zettelv1.ReportCreatePromptRequest_Opened{Opened: &zettelv1.ReportCreatePromptOpened{Repository: repository}},
+	}
+}
+
+func closedPrompt(id string) *zettelv1.ReportCreatePromptRequest {
+	return &zettelv1.ReportCreatePromptRequest{
+		Prompt: &zettelv1.CreatePromptRef{Id: id},
+		Event:  &zettelv1.ReportCreatePromptRequest_Closed{Closed: &zettelv1.ReportCreatePromptClosed{}},
+	}
+}
+
+func TestReportCreatePromptReachesTheNamingProcess(t *testing.T) {
+	tests := []struct {
+		name string
+		req  func(*workspacev1.RepositoryRef) *zettelv1.ReportCreatePromptRequest
+		want string
+	}{
+		{name: "an opened prompt readies it for the repository's directory", want: "open p1 /tmp/zettel-test-repo",
+			req: func(ref *workspacev1.RepositoryRef) *zettelv1.ReportCreatePromptRequest {
+				return openedPrompt("p1", ref)
+			}},
+		{name: "a closed prompt ends it", want: "close p1",
+			req: func(*workspacev1.RepositoryRef) *zettelv1.ReportCreatePromptRequest { return closedPrompt("p1") }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			ref := registeredRepoRef(h)
+
+			// Act.
+			resp, err := h.Client.ReportCreatePrompt(context.Background(), connect.NewRequest(tt.req(ref)))
+
+			// Assert.
+			if err != nil || resp.Msg.GetSuccess() == nil {
+				t.Fatalf("ReportCreatePrompt = %v, %v; want success", resp, err)
+			}
+			if !slices.Equal(h.Verbs.namingReports, []string{tt.want}) {
+				t.Fatalf("reports = %q, want %q", h.Verbs.namingReports, tt.want)
+			}
+		})
+	}
+}
+
+func TestReportCreatePromptRefusesAnUnknownRepository(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+
+	// Act.
+	resp, err := h.Client.ReportCreatePrompt(context.Background(),
+		connect.NewRequest(openedPrompt("p1", &workspacev1.RepositoryRef{Id: "repo-nope"})))
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("ReportCreatePrompt: %v", err)
+	}
+	if resp.Msg.GetError().GetUnknownRepository() == nil || len(h.Verbs.namingReports) != 0 {
+		t.Fatalf("result = %v with reports %q, want unknown_repository and none", resp.Msg.GetResult(), h.Verbs.namingReports)
+	}
+}
+
+func TestReportCreatePromptRefusesAMalformedRequest(t *testing.T) {
+	tests := []struct {
+		name string
+		req  *zettelv1.ReportCreatePromptRequest
+	}{
+		{name: "no prompt", req: &zettelv1.ReportCreatePromptRequest{Event: closedPrompt("p1").Event}},
+		{name: "a blank prompt id", req: closedPrompt("  ")},
+		{name: "no event", req: &zettelv1.ReportCreatePromptRequest{Prompt: &zettelv1.CreatePromptRef{Id: "p1"}}},
+		{name: "an opening with no repository", req: openedPrompt("p1", nil)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+
+			// Act.
+			_, err := h.Client.ReportCreatePrompt(context.Background(), connect.NewRequest(tt.req))
+
+			// Assert.
+			if connect.CodeOf(err) != connect.CodeInvalidArgument || len(h.Verbs.namingReports) != 0 {
+				t.Fatalf("ReportCreatePrompt err = %v with reports %q, want InvalidArgument and none", err, h.Verbs.namingReports)
+			}
+		})
+	}
+}
+
+func TestReportCreatePromptFailsWhenTheVerbDoes(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.Verbs.readyNamingErr = errors.New("cannot resolve the directory")
+
+	// Act.
+	_, err := h.Client.ReportCreatePrompt(context.Background(), connect.NewRequest(openedPrompt("p1", registeredRepoRef(h))))
+
+	// Assert.
+	if connect.CodeOf(err) != connect.CodeInternal {
+		t.Fatalf("ReportCreatePrompt err = %v, want Internal", err)
+	}
+}
+
+func TestCreateWorkspaceCarriesItsCreatePrompt(t *testing.T) {
+	tests := []struct {
+		name   string
+		prompt *zettelv1.CreatePromptRef
+		want   string
+	}{
+		{name: "a create from a reported prompt", prompt: &zettelv1.CreatePromptRef{Id: "p1"}, want: "p1"},
+		{name: "a create from none"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			ref := registeredRepoRef(h)
+
+			// Act.
+			_, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.Repository, r.CreatePrompt = ref, tt.prompt
+			})))
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("CreateWorkspace: %v", err)
+			}
+			if len(h.Verbs.createSpecs) != 1 || h.Verbs.createSpecs[0].CreatePrompt != tt.want {
+				t.Fatalf("specs = %+v, want one carrying prompt %q", h.Verbs.createSpecs, tt.want)
+			}
+		})
+	}
+}
+
+func TestCreateWorkspaceRefusesABlankCreatePrompt(t *testing.T) {
+	// Act.
+	err := validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+		r.CreatePrompt = &zettelv1.CreatePromptRef{}
+	}))
+
+	// Assert.
+	if err == nil || err.Code() != connect.CodeInvalidArgument {
+		t.Fatalf("validate = %v, want InvalidArgument", err)
+	}
+}
+
 // ---- ListCreationModels ----------------------------------------------------
 
 // modelOption is a served catalog option naming NAME.

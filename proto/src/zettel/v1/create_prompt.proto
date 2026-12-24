@@ -1,0 +1,19 @@
+// create_prompt.proto — the identity of one prompt a client reads a new
+// workspace's first message in, shared by the report that it opened or closed
+// (endpoint_report_create_prompt.proto) and the create it ends in
+// (CreateWorkspaceRequest.create_prompt).
+
+syntax = "proto3";
+
+package zettel.v1;
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+// One create prompt, from its opening to the create it ends in.
+message CreatePromptRef {
+  // Minted by the client when it opens the prompt, unique across every prompt
+  // of every client, and never reused: a report about one prompt can
+  // then never be taken for another's, in whatever order the two arrive.
+  // REQUIRED and non-blank.
+  string id = 1;
+}
