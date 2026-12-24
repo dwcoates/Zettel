@@ -821,6 +821,33 @@ and log."
   (should (memq 'zettel-workspace--magit-insert-merge-base
                 magit-status-sections-hook)))
 
+;;;; ---- Tests: zettel-workspace--magit-insert-merge-base ----
+
+(defun zettel-workspace-test-magit--inserted-merge-base (commit)
+  "Return what the merge-base section inserts when COMMIT is the merge base.
+Magit's section macro is a stand-in that inserts its type and value, then
+runs its body, as the installed one does."
+  (zettel-workspace-test--with-clean-state
+    (with-temp-buffer
+      (cl-letf (((symbol-function 'zettel-workspace--magit-merge-base-commit) (lambda () commit))
+                ((symbol-function 'magit-insert-section)
+                 (cons 'macro (lambda (spec &rest body)
+                                `(progn (insert (format "[%s %s]" ',(car spec) ,(cadr spec))) ,@body))))
+                ((symbol-function 'magit-insert-heading) #'insert)
+                ((symbol-function 'magit--insert-log)
+                 (lambda (_keep rev args) (insert (format "{%s %s}" rev args)))))
+        (zettel-workspace--magit-insert-merge-base)
+        (buffer-substring-no-properties (point-min) (point-max))))))
+
+(ert-deftest zettel-workspace-test-magit-insert-merge-base-inserts-the-commits-section ()
+  "The section is a commit section of the merge base, with its heading and log."
+  (should (equal (zettel-workspace-test-magit--inserted-merge-base '("master" . "abc123"))
+                 "[commit abc123]Merge base with master{abc123 (-1)}")))
+
+(ert-deftest zettel-workspace-test-magit-insert-merge-base-inserts-nothing-without-one ()
+  "With no merge base nothing is inserted."
+  (should (equal (zettel-workspace-test-magit--inserted-merge-base nil) "")))
+
 ;;;; ---- Tests: GitHub commit-link commands ----
 ;;
 ;; Both are interactive commands bound in magit.el itself (the magit

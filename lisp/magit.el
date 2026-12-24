@@ -186,12 +186,18 @@ runs `magit-show-commit'.  Inserts nothing when
         (progn
           (zettel-workspace--log-verbose ws "magit-insert-merge-base: ws={ws} branch=insert base={base} sha={sha}"
                                     :ws ws :base base :sha sha)
-          (magit-insert-section (commit sha)
-            (magit-insert-heading
-              (format (propertize "Merge base with %s"
-                                  'font-lock-face 'magit-section-heading)
-                      base))
-            (magit--insert-log nil sha '("-1"))))
+          ;; `magit-insert-section' is a macro of the installed Magit's own,
+          ;; which this file is compiled without (elisp-cache.el): it is
+          ;; expanded here, when Magit is there to say what it is.
+          (funcall (eval '(lambda (base sha)
+                            (magit-insert-section (commit sha)
+                              (magit-insert-heading
+                                (format (propertize "Merge base with %s"
+                                                    'font-lock-face 'magit-section-heading)
+                                        base))
+                              (magit--insert-log nil sha '("-1"))))
+                         t)
+                   base sha))
       (zettel-workspace--log-verbose ws "magit-insert-merge-base: ws={ws} branch=no-merge-base no-op" :ws ws))))
 
 (with-eval-after-load 'magit
