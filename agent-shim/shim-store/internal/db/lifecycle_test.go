@@ -539,6 +539,8 @@ func TestASettleReplacesOnlyALostEnding(t *testing.T) {
 	streamLost := func(writeID string) *storev1.StoreEntry {
 		entry := fileSubagentLost(writeID, "r")
 		entry.Plane = streamPlane()
+		// Only a file entry states the conversion that produced it.
+		entry.ConversionVersion = nil
 		return entry
 	}
 	tests := []struct {
