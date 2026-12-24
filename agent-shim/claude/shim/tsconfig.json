@@ -13,7 +13,6 @@
     // rejects them (TS6059). Emit layout shifts accordingly; the runtime
     // build wiring (main.ts entry, dist path) is a stitch-phase concern.
     "rootDir": "../../..",
-    "baseUrl": ".",
     // The generated stubs import @bufbuild/protobuf and its subpath exports.
     // They resolve those from THIS package's node_modules, but NodeNext walks
     // up from the stub's own directory (proto/gen/ts) where no node_modules

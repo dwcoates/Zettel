@@ -43,14 +43,14 @@ func TestSeedPath(t *testing.T) {
 	tests := []struct {
 		name, suite, want, wantErr string
 	}{
-		{name: "a suite name", suite: "webapp", want: "/s/webapp.tsbuildinfo"},
+		{name: "a suite name", suite: "webapp", want: "/s/webapp-7.1.2.tsbuildinfo"},
 		{name: "a path is refused", suite: "../x", wantErr: "no suite name"},
 		{name: "an empty name is refused", suite: "", wantErr: "no suite name"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got, err := SeedPath("/s", tt.suite)
+			got, err := SeedPath("/s", tt.suite, "7.1.2")
 
 			// Assert
 			if tt.wantErr != "" {
@@ -61,6 +61,51 @@ func TestSeedPath(t *testing.T) {
 			}
 			if err != nil || got != tt.want {
 				t.Fatalf("SeedPath = %q, %v; want %q", got, err, tt.want)
+			}
+		})
+	}
+}
+
+// lockCompiler gives the package at pkg a lockfile naming its compiler at
+// version. Nothing is installed: Run reads no node_modules.
+func lockCompiler(t *testing.T, pkg, version string) {
+	t.Helper()
+	writeFile(t, filepath.Join(pkg, "package-lock.json"),
+		fmt.Sprintf(`{"packages":{"node_modules/%s":{"version":%q}}}`, CompilerPackage, version))
+}
+
+func TestCompilerVersion(t *testing.T) {
+	tests := []struct {
+		name, lock, want, wantErr string
+	}{
+		{name: "a release", lock: `{"packages":{"node_modules/typescript-native":{"version":"7.1.2"}}}`, want: "7.1.2"},
+		{name: "a prerelease", lock: `{"packages":{"node_modules/typescript-native":{"version":"7.2.0-dev.20261217.1"}}}`, want: "7.2.0-dev.20261217.1"},
+		{name: "no lockfile", wantErr: "read the compiler's version"},
+		{name: "a broken lockfile", lock: `{`, wantErr: "read the compiler's version from"},
+		{name: "a lockfile with no compiler", lock: `{"packages":{"node_modules/typescript":{"version":"5.9.3"}}}`, wantErr: "names no typescript-native"},
+		{name: "no version", lock: `{"packages":{"node_modules/typescript-native":{}}}`, wantErr: `version ""`},
+		{name: "a version that is a path", lock: `{"packages":{"node_modules/typescript-native":{"version":"../7"}}}`, wantErr: `version "../7"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			pkg := t.TempDir()
+			if tt.lock != "" {
+				writeFile(t, filepath.Join(pkg, "package-lock.json"), tt.lock)
+			}
+
+			// Act
+			got, err := CompilerVersion(pkg)
+
+			// Assert
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("CompilerVersion = %q, %v; want %q", got, err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tt.want {
+				t.Fatalf("CompilerVersion = %q, %v; want %q", got, err, tt.want)
 			}
 		})
 	}
@@ -159,7 +204,8 @@ func TestRun(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			pkg, seeds := t.TempDir(), t.TempDir()
-			seed := filepath.Join(seeds, "p.tsbuildinfo")
+			lockCompiler(t, pkg, "7.1.2")
+			seed := filepath.Join(seeds, "p-7.1.2.tsbuildinfo")
 			if tt.seed != "" {
 				writeFile(t, seed, tt.seed)
 			}
@@ -201,13 +247,84 @@ func TestRun(t *testing.T) {
 func TestRunRefusesASuiteNameNoSeedCanBeKeptUnder(t *testing.T) {
 	// Arrange
 	ran := false
+	pkg := t.TempDir()
+	lockCompiler(t, pkg, "7.1.2")
 
 	// Act
-	err := Run(t.TempDir(), "../p", t.TempDir(), func() error { ran = true; return nil }, &recordingLog{})
+	err := Run(pkg, "../p", t.TempDir(), func() error { ran = true; return nil }, &recordingLog{})
 
 	// Assert
 	if err == nil || ran {
 		t.Fatalf("Run = %v (typecheck ran %v), want a refusal before the typecheck", err, ran)
+	}
+}
+
+func TestRunFailsWithoutALockedCompiler(t *testing.T) {
+	// Arrange
+	ran := false
+
+	// Act
+	err := Run(t.TempDir(), "p", t.TempDir(), func() error { ran = true; return nil }, &recordingLog{})
+
+	// Assert
+	if err == nil || ran || !strings.Contains(err.Error(), "package-lock.json") {
+		t.Fatalf("Run = %v (typecheck ran %v), want the missing lockfile refused before the typecheck", err, ran)
+	}
+}
+
+// TestRunNamesTheSeedByTheLockfileWhateverIsInstalled pins the order a deploy
+// runs in: node_modules still holds the last lockfile's tree when Run starts,
+// and the command installs the new one.
+func TestRunNamesTheSeedByTheLockfileWhateverIsInstalled(t *testing.T) {
+	// Arrange
+	pkg, seeds := t.TempDir(), t.TempDir()
+	lockCompiler(t, pkg, "7.1.2")
+	installed := filepath.Join(pkg, "node_modules", CompilerPackage, "package.json")
+	writeFile(t, installed, `{"version":"7.1.1"}`)
+	build := func() error {
+		writeFile(t, installed, `{"version":"7.1.2"}`)
+		writeFile(t, BuildInfoPath(pkg), "written by 7.1.2")
+		return nil
+	}
+
+	// Act
+	err := Run(pkg, "p", seeds, build, &recordingLog{})
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, filepath.Join(seeds, "p-7.1.2.tsbuildinfo")); got != "written by 7.1.2" {
+		t.Fatalf("the locked version's seed = %q, want the state its compiler wrote", got)
+	}
+	if _, err := os.Stat(filepath.Join(seeds, "p-7.1.1.tsbuildinfo")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stat of the replaced version's seed = %v, want none published", err)
+	}
+}
+
+func TestRunLeavesAnotherCompilersSeedAlone(t *testing.T) {
+	// Arrange
+	pkg, seeds := t.TempDir(), t.TempDir()
+	lockCompiler(t, pkg, "7.1.2")
+	other := filepath.Join(seeds, "p-7.1.3.tsbuildinfo")
+	writeFile(t, other, "another version's")
+	sawState := false
+	typecheck := func() error {
+		_, err := os.Stat(BuildInfoPath(pkg))
+		sawState = err == nil
+		writeFile(t, BuildInfoPath(pkg), "after")
+		return nil
+	}
+
+	// Act
+	err := Run(pkg, "p", seeds, typecheck, &recordingLog{})
+
+	// Assert
+	if err != nil || sawState {
+		t.Fatalf("Run = %v, started from a state %v; want no state from another version's seed", err, sawState)
+	}
+	if got := readFile(t, other); got != "another version's" {
+		t.Fatalf("the other version's seed = %q, want it untouched", got)
 	}
 }
 
@@ -216,9 +333,13 @@ func TestRunRefusesASuiteNameNoSeedCanBeKeptUnder(t *testing.T) {
 // state at BuildInfoPath and its declarations under CacheDir, and that git
 // ignores CacheDir there.
 func TestEveryTypecheckKeepsItsStateWhereSeedReadsIt(t *testing.T) {
-	want := "tsc -p tsconfig.json --noEmit false --declaration --emitDeclarationOnly --outDir " + CacheDir + "/declarations --incremental --tsBuildInfoFile " + CacheDir + "/" + BuildInfoFile
-	for _, pkg := range []string{"webapp", "agent-shim/claude/shim"} {
+	const want = "node node_modules/" + CompilerPackage + "/bin/tsc -p tsconfig.json%s --noEmit false --declaration --emitDeclarationOnly --outDir " + CacheDir + "/declarations --incremental --tsBuildInfoFile " + CacheDir + "/" + BuildInfoFile
+	// The webapp's program reaches the bindings beside it, so its root is
+	// named for the declarations to land under CacheDir; the shim's
+	// tsconfig.json names its own.
+	for pkg, root := range map[string]string{"webapp": " --rootDir ..", "agent-shim/claude/shim": ""} {
 		// Arrange
+		want := fmt.Sprintf(want, root)
 		dir := filepath.Join("..", "..", "..", pkg)
 		var manifest struct {
 			Scripts map[string]string `json:"scripts"`

@@ -34,9 +34,10 @@ const (
 const BuildCacheBusinessDays = 2
 
 // DefaultBuildCacheEvery is the cadence of the build cache's own trims,
-// between the daily sweeps that trim it too. Measured 2026-11-12: the cache
-// grows about 17 GB an hour, so a daily trim alone lets a day of entries
-// past the window pile up.
+// between the daily sweeps that trim it too. It is what holds the cache near
+// its bound: between two trims the cache grows unchecked. Measured
+// 2026-12-23, with about 60 worktrees building: 41 GB in 75 minutes, so an
+// hour lets it pass its bound by about 33 GB at that rate.
 const DefaultBuildCacheEvery = time.Hour
 
 // BuildCacheFS is the filesystem the build cache rule walks and deletes
@@ -214,11 +215,30 @@ func (s *Sweeper) trimBuildCacheSubdir(subdir string, cutoff time.Time, report *
 	return out
 }
 
-// TrimBuildCache runs the build cache rule alone, under the sweep's guard:
-// with dryRun it judges and deletes nothing. It refuses as Sweep does.
+// trimCaches applies the build cache's age rule and then every bounded
+// cache's size bound, in that order, so a bound measures, and trims, only what
+// the age rule left.
+//
+// THE TWO RULES ALWAYS RUN TOGETHER, in the whole sweep and in the build
+// cache's own trims. The bound once ran in the daily sweep alone: on
+// 2026-12-23 that sweep cut the cache to its 64 GiB at 20:26, and by 21:36 it
+// held 110 GB, every trim in between having freed nothing because no entry was
+// old enough.
+func (s *Sweeper) trimCaches(ctx context.Context, now time.Time, report *Report) {
+	s.sweepBuildCache(ctx, now, report)
+	for _, b := range s.deps.Bounded {
+		if ctx.Err() != nil {
+			return
+		}
+		s.sweepBounded(ctx, b, report)
+	}
+}
+
+// TrimBuildCache runs the caches' rules alone (trimCaches), under the sweep's
+// guard: with dryRun it judges and deletes nothing. It refuses as Sweep does.
 func (s *Sweeper) TrimBuildCache(ctx context.Context, dryRun bool) (Report, error) {
 	return s.guarded(dryRun, func(report *Report) error {
-		s.sweepBuildCache(ctx, s.deps.Clock.Now(), report)
+		s.trimCaches(ctx, s.deps.Clock.Now(), report)
 		return ctx.Err()
 	})
 }

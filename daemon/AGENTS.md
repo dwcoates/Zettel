@@ -3552,9 +3552,11 @@ everything in it but those entry files stays. The whole sweep trims it, and
 so does the trim's own schedule (`Sweeper.TrimBuildCache`: at the daemon's
 start, then every `1h`), because a daily trim alone lets a day of entries past
 the window pile up; a trim that finds a sweep running leaves the cache to it.
-In the whole sweep the cache's size bound (`bounded.go`: past 64 GiB, least
-recently used entries first, `over_bound`) runs AFTER this age rule, so it
-measures and trims only what the age rule left; both read the one cache
+Wherever the age rule runs, the cache's size bound (`bounded.go`: past 64 GiB,
+least recently used entries first, `over_bound`) runs right AFTER it
+(`Sweeper.trimCaches`), so the bound measures and trims only what the age rule
+left, and holds at the trims' cadence (measured 2026-12-23: 41 GB in 75
+minutes with about 60 worktrees building); both read the one cache
 `goBuildCacheDir` resolved.
 Each trim is one INFO record (`daemon.storagesweep.build_cache`) with its
 cutoff, entry count, bytes and kept count; a subdirectory's failures are one

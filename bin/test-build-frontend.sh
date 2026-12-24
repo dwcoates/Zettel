@@ -2929,19 +2929,94 @@ t_ensure_deps_falls_back_loudly_when_the_repair_fails() {
     rm -rf "$root"
 }
 
-t_ensure_deps_goes_private_for_a_healthy_entry_on_another_lockfile() {
+# heal_lock_aware_npm ROOT — an npm stub whose `npm ls` passes only when the
+# tree was installed from the manifest beside it, as the real one judges a
+# package whose lockfile changed under its link. The fixture has no lockfile,
+# so its package.json keys the store entry and the store runs `npm install`.
+heal_lock_aware_npm() {
+    cat > "$1/stubs/npm" <<'NPM'
+#!/usr/bin/env bash
+echo "npm $* @ $PWD" >> "$STUB_LOG"
+case "${1:-}" in
+    ls) cmp -s package.json node_modules/.package-lock.json ;;
+    ci|install)
+        if [ -L node_modules ]; then echo "INSTALL-THROUGH-LINK $PWD" >> "$STUB_LOG"; exit 70; fi
+        mkdir -p node_modules && cp package.json node_modules/.package-lock.json ;;
+esac
+NPM
+    chmod +x "$1/stubs/npm"
+}
+
+# heal_changed_lockfile ROOT — change the package's manifest, so its lockfile's
+# store entry is no longer the one node_modules links.
+heal_changed_lockfile() {
+    printf '{"name":"webapp","devDependencies":{"new":"1"}}\n' > "$1/webapp/package.json"
+}
+
+t_ensure_deps_links_the_changed_lockfiles_entry() {
+    local state root old new
+    for state in whole broken; do
+        root="$(heal_fixture)"; old="$(heal_entry "$root")"
+        heal_lock_aware_npm "$root"
+        [ "$state" = broken ] || cp "$root/webapp/package.json" "$old/node_modules/.package-lock.json"
+        echo mine > "$old/node_modules/sentinel"
+        heal_changed_lockfile "$root"
+        new="$(heal_entry "$root")"
+        heal_ensure_deps "$root"
+        if [ "$old" != "$new" ] && [ "$(readlink "$root/webapp/node_modules")" = "$new/node_modules" ] &&
+               cmp -s "$root/webapp/package.json" "$root/webapp/node_modules/.package-lock.json" &&
+               [ -f "$old/node_modules/sentinel" ] && ! grep -q 'INSTALL-THROUGH-LINK' "$root/stub.log" &&
+               [ "$(grep -cE '^npm (ci|install)' "$root/stub.log")" -eq 1 ] && grep -q "is another lockfile's" "$root/err"; then
+            pass "ensure-deps: a changed lockfile links its own store entry and leaves the old one, $state, alone"
+        else
+            fail "ensure-deps: a changed lockfile links its own store entry, the old one $state" "err: $(cat "$root/err") log: $(cat "$root/stub.log")"
+        fi
+        rm -rf "$root"
+    done
+}
+
+t_ensure_deps_goes_private_when_the_entry_it_linked_does_not_satisfy_it() {
+    local root new; root="$(heal_fixture)"
+    # `npm ls` passes in a store entry and in a private tree, never through
+    # the package's link: its manifest and lockfile disagree.
+    cat > "$root/stubs/npm" <<'NPM'
+#!/usr/bin/env bash
+echo "npm $* @ $PWD" >> "$STUB_LOG"
+case "${1:-}" in
+    ls) [ -f node_modules/.package-lock.json ] && { [ "${PWD##*/}" != webapp ] || [ ! -L node_modules ]; } ;;
+    ci|install)
+        if [ -L node_modules ]; then echo "INSTALL-THROUGH-LINK $PWD" >> "$STUB_LOG"; exit 70; fi
+        mkdir -p node_modules && touch node_modules/.package-lock.json ;;
+esac
+NPM
+    chmod +x "$root/stubs/npm"
+    heal_changed_lockfile "$root"
+    new="$(heal_entry "$root")"
+    heal_ensure_deps "$root"
+    if [ -d "$root/webapp/node_modules" ] && [ ! -L "$root/webapp/node_modules" ] &&
+           [ -f "$new/node_modules/.package-lock.json" ] && ! grep -q 'INSTALL-THROUGH-LINK' "$root/stub.log" &&
+           grep -q 'the store entry of this lockfile does not satisfy' "$root/err"; then
+        pass "ensure-deps: a new link whose tree does not satisfy the package goes private, loudly"
+    else
+        fail "ensure-deps: a new link whose tree does not satisfy the package goes private" "err: $(cat "$root/err") log: $(cat "$root/stub.log")"
+    fi
+    rm -rf "$root"
+}
+
+t_ensure_deps_goes_private_when_its_own_lockfiles_entry_does_not_satisfy_it() {
     local root entry; root="$(heal_fixture)"; entry="$(heal_entry "$root")"
     ed_complete_tree "$entry/node_modules"
     echo mine > "$entry/node_modules/sentinel"
-    # The entry is whole, yet this package's `npm ls` fails through the link:
-    # its lockfile moved on. The marker in the package is how the stub says so.
-    touch "$root/webapp/moved-on"
+    # The entry of this very lockfile is whole, yet this package's `npm ls`
+    # fails through the link: its package.json and lockfile disagree. The
+    # marker in the package is how the stub says so.
+    touch "$root/webapp/disagrees"
     cat > "$root/stubs/npm" <<'NPM'
 #!/usr/bin/env bash
 echo "npm $* @ $PWD" >> "$STUB_LOG"
 case "${1:-}" in
     ls)
-        if [ -f moved-on ]; then [ -f node_modules/.private ]; else [ -f node_modules/.ok ]; fi
+        if [ -f disagrees ]; then [ -f node_modules/.private ]; else [ -f node_modules/.ok ]; fi
         exit $? ;;
     ci)
         if [ -L node_modules ]; then echo "INSTALL-THROUGH-LINK $PWD" >> "$STUB_LOG"; exit 70; fi
@@ -2952,10 +3027,10 @@ NPM
     chmod +x "$root/stubs/npm"
     heal_ensure_deps "$root"
     if [ -f "$entry/node_modules/sentinel" ] && [ ! -L "$root/webapp/node_modules" ] &&
-           grep -q 'on a different one' "$root/err"; then
-        pass "ensure-deps: a healthy entry on another lockfile is left alone and the package goes private"
+           grep -q 'its own lockfile but not this package' "$root/err"; then
+        pass "ensure-deps: an entry of this lockfile that does not satisfy the package is left alone and the package goes private"
     else
-        fail "ensure-deps: a healthy entry on another lockfile goes private" "err: $(cat "$root/err")"
+        fail "ensure-deps: an entry of this lockfile that does not satisfy the package goes private" "err: $(cat "$root/err")"
     fi
     rm -rf "$root"
 }
@@ -3056,7 +3131,9 @@ build_group_healing() {
     t_heal_failed_repair_fails_the_build_loudly
     t_ensure_deps_repairs_a_broken_entry_keeping_the_link
     t_ensure_deps_falls_back_loudly_when_the_repair_fails
-    t_ensure_deps_goes_private_for_a_healthy_entry_on_another_lockfile
+    t_ensure_deps_goes_private_when_its_own_lockfiles_entry_does_not_satisfy_it
+    t_ensure_deps_links_the_changed_lockfiles_entry
+    t_ensure_deps_goes_private_when_the_entry_it_linked_does_not_satisfy_it
 }
 
 build_group_dependencies() {

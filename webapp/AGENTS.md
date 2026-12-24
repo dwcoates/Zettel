@@ -272,9 +272,11 @@ hand any more:
     reader of the link never sees a half tree;
   - announced on stderr with the `[node-store]` prefix.
 - NOTHING EVER RUNS `npm ci` THROUGH A SYMLINK: that is what emptied the entry.
-- `ensure-deps.sh` keeps the link when the repair works. It removes the link
-  (never the entry) and installs a private `node_modules` only when the repair
-  FAILS or the entry is whole but keyed by another lockfile, and says so loudly.
+- `ensure-deps.sh` keeps the link when the repair works. A link to ANOTHER
+  lockfile's entry is replaced by one to this lockfile's own, installed in the
+  store when it is not there yet. It removes the link (never the entry) and
+  installs a private `node_modules` only when the repair FAILS or this
+  lockfile's whole entry does not satisfy the package, and says so loudly.
 - `bin/test-build-frontend.sh` pins every one of those cases over a fake `npm`.
 
 ## Standing rules

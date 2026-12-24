@@ -1,6 +1,8 @@
 package storagesweep
 
 import (
+	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -21,8 +23,9 @@ const (
 // DefaultGoBuildCacheBound is the size past which the host's Go build cache
 // is trimmed back. The cache grew to 240 GB and filled the disk twice on
 // 2026-11-11: test runs build with many flag sets (coverage, tags, race), and
-// cmd/go trims only entries unused for five days. 64 GiB keeps several days
-// of every flag set's builds.
+// cmd/go trims only entries unused for five days. Measured 2026-12-23, with
+// about 60 worktrees building, the cache grew 41 GB in 75 minutes, so 64 GiB
+// holds about two hours of such building.
 const DefaultGoBuildCacheBound int64 = 64 << 30
 
 // BoundedDir is a cache directory kept under a size: past Bound, its least
@@ -57,29 +60,54 @@ type boundedEntry struct {
 	used  time.Time
 }
 
-// sweepBounded measures one bounded cache and, past its bound, deletes its
-// least recently used entries until it is back under. The whole trim is one
-// removal naming the cache and what was freed.
-func (s *Sweeper) sweepBounded(b BoundedDir, report *Report) {
-	var entries []boundedEntry
-	var total int64
-	err := filepath.WalkDir(b.Dir, func(path string, d fs.DirEntry, err error) error {
+// measuring walks the cache at dir, handing ADD each of its entries. What is
+// gone by the time the walk reaches it is passed over; the cache itself
+// missing, anything unreadable, or ctx's end, ends the walk.
+func measuring(ctx context.Context, dir string, add func(boundedEntry)) fs.WalkDirFunc {
+	return func(path string, d fs.DirEntry, err error) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if path != dir && errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
-		if !d.Type().IsRegular() || filepath.Dir(path) == b.Dir {
+		if !d.Type().IsRegular() || filepath.Dir(path) == dir {
 			return nil
 		}
 		info, err := d.Info()
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
-		entries = append(entries, boundedEntry{path: path, bytes: info.Size(), used: info.ModTime()})
-		total += info.Size()
+		add(boundedEntry{path: path, bytes: info.Size(), used: info.ModTime()})
 		return nil
-	})
+	}
+}
+
+// sweepBounded measures one bounded cache and, past its bound, deletes its
+// least recently used entries until it is back under. The whole trim is one
+// removal naming the cache and what was freed. An entry gone before it is
+// measured is no failure: the cache's own writer trims it too. The pass stops,
+// at the entry it has reached, with ctx: the service that runs it stops within
+// a bound far shorter than a pass.
+func (s *Sweeper) sweepBounded(ctx context.Context, b BoundedDir, report *Report) {
+	var entries []boundedEntry
+	var total int64
+	err := filepath.WalkDir(b.Dir, measuring(ctx, b.Dir, func(e boundedEntry) {
+		entries = append(entries, e)
+		total += e.bytes
+	}))
 	if os.IsNotExist(err) {
 		s.deps.Log.Debug(opBounded, "a bounded cache does not exist; nothing to measure", dlog.Context{"name": b.Name, "dir": b.Dir})
+		return
+	}
+	if ctx.Err() != nil {
+		s.deps.Log.Info(opBounded, "the trim of a bounded cache stopped with the daemon before it was measured", dlog.Context{"name": b.Name, "dir": b.Dir})
 		return
 	}
 	if err != nil {
@@ -96,12 +124,29 @@ func (s *Sweeper) sweepBounded(b BoundedDir, report *Report) {
 		})
 		return
 	}
+	s.trimOldest(ctx, b, entries, total, report)
+}
+
+// trimOldest deletes the least recently used of ENTRIES, the cache as it was
+// measured at TOTAL bytes, until the cache is back under its bound.
+//
+// AN ENTRY WHOSE TIME MOVED SINCE IT WAS MEASURED IS KEPT. Its writer moves
+// the time forward as it takes the entry up, and may open it a moment later, so
+// each entry's time is read again right before its deletion. cmd/go moves a
+// time only once it is an hour old, so a use of a younger entry goes unseen; a
+// trim reaches one only when the whole bound was written within the hour.
+func (s *Sweeper) trimOldest(ctx context.Context, b BoundedDir, entries []boundedEntry, total int64, report *Report) {
 	slices.SortStableFunc(entries, func(x, y boundedEntry) int { return x.used.Compare(y.used) })
 	var freed int64
-	deleted := 0
+	deleted, reused, reached := 0, 0, 0
 	for _, e := range entries {
-		if total-freed <= b.Bound {
+		if total-freed <= b.Bound || ctx.Err() != nil {
 			break
+		}
+		reached++
+		if info, err := os.Lstat(e.path); err == nil && info.ModTime().After(e.used) {
+			reused++
+			continue
 		}
 		if !report.DryRun {
 			if err := os.Remove(e.path); err != nil && !os.IsNotExist(err) {
@@ -115,22 +160,27 @@ func (s *Sweeper) sweepBounded(b BoundedDir, report *Report) {
 		freed += e.bytes
 		deleted++
 	}
-	report.Removed = append(report.Removed, Removal{Path: b.Dir, Reason: ReasonOverBound, Bytes: freed})
+	if deleted > 0 {
+		report.Removed = append(report.Removed, Removal{Path: b.Dir, Reason: ReasonOverBound, Bytes: freed})
+	}
 	message := logsite.Msg("trimmed a bounded cache's least recently used entries back under its bound")
-	if report.DryRun {
+	switch {
+	case ctx.Err() != nil:
+		message = logsite.Msg("the trim of a bounded cache stopped with the daemon")
+	case report.DryRun:
 		message = logsite.Msg("would trim a bounded cache's least recently used entries back under its bound")
 	}
 	s.deps.Log.Log(dlog.LevelInfo, opBounded, message, dlog.Context{
-		"name": b.Name, "dir": b.Dir, "bytes": total, "bound": b.Bound, "freed": freed, "deleted": deleted,
-		"remaining": total - freed, "dry_run": report.DryRun, "oldest_kept": oldestKept(entries, deleted),
+		"name": b.Name, "dir": b.Dir, "bytes": total, "bound": b.Bound, "freed": freed, "deleted": deleted, "reused": reused,
+		"remaining": total - freed, "dry_run": report.DryRun, "oldest_kept": oldestKept(entries, reached),
 	})
 }
 
-// oldestKept is the last use of the oldest entry a trim of the first DELETED
-// of ENTRIES (oldest first) left, "" when it left none.
-func oldestKept(entries []boundedEntry, deleted int) string {
-	if deleted >= len(entries) {
+// oldestKept is the last use of the oldest of ENTRIES (oldest first) a trim
+// that judged the first REACHED of them never came to, "" when it came to all.
+func oldestKept(entries []boundedEntry, reached int) string {
+	if reached >= len(entries) {
 		return ""
 	}
-	return entries[deleted].used.UTC().Format(time.RFC3339)
+	return entries[reached].used.UTC().Format(time.RFC3339)
 }

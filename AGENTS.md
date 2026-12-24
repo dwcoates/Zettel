@@ -311,7 +311,8 @@ dependency chain first. Parallelism belongs to this scheduler:
 - a unit that cannot be pinned to one core holds a WIDTH of slots and caps
   itself to exactly that many cores; testrun hands the width over in
   `ZETTEL_UNIT_SLOTS`. A vitest suite's typecheck is two
-  slots wide, because `tsc` measured 1.5-1.75 cores and cannot be pinned.
+  slots wide, because the native `tsc` checks in parallel, pinned to them by
+  `GOMAXPROCS`.
   The run's "not pinned to its width" line judges reaped CPU against the
   width. It cannot see CPU spent in a VM or by an unreaped descendant, and
   the sandbox VM is exactly such a case, so a unit like that must be capped
