@@ -69,6 +69,7 @@ import type { FailureSink } from "../../src/failure/sink.js";
 import { recordingFailures } from "../failure-sink.js";
 import { boxRect } from "../dom-rect.js";
 import { MID_DEPLOY_CLASS } from "../../src/sidebar/mid-deploy.js";
+import { settle as workDone } from "../settled.js";
 
 /** A storage a test can inspect, and one that throws on every access. */
 function memoryStorage(seed: Record<string, string> = {}): Storage {
@@ -162,7 +163,7 @@ function mountWebhostSidebar(
 
 /** Let the stream deliver its pushes, and the rail draw them. */
 async function settle(): Promise<void> {
-  await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+  await workDone();
   frames.drain();
 }
 
@@ -1529,7 +1530,7 @@ describe("mounting the rail: one draw per frame", () => {
         ...deps,
       },
     );
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await workDone();
     return { draws: () => draws, handle };
   }
 

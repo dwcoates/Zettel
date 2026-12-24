@@ -23,6 +23,7 @@ import { HEAD_CLOCK_CLASS } from "../../../src/feed/cards/tool-head.js";
 import { PAUSED_WORD, WAITING_STAGE } from "../../../src/feed/merge/merge.js";
 import { PAUSED_MARK_CLASS } from "../../../src/feed/merge/paused.js";
 import { cascadedValue, installStylesheet } from "../../stylesheet.js";
+import { settle } from "../../settled.js";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -93,7 +94,7 @@ describe("drawFeedMerge: the branch line's target", () => {
   it("opens the pull request through OpenExternal when the target is clicked", async () => {
     const { el, opened } = drawOpening(lineHead("fix → /repo", PR));
     el.querySelector<HTMLAnchorElement>(`.${BRANCH_LINE_TARGET_LINK_CLASS}`)?.click();
-    for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
+    await settle();
     expect(opened.map((r) => r.url)).toEqual([PR]);
   });
 

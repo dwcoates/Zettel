@@ -16,7 +16,7 @@ import {
 } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { FailureKindSchema } from "../../../proto/gen/ts/frontend/v1/failure_pb";
 
-import { bootColdOnce, filedFailureText, startHarness, type Harness } from "./harness";
+import { filedFailureText, sharedMount, startHarness, type Harness } from "./harness";
 import { ROOT_FEED } from "./fake-daemon";
 import { RENDER_COLORS, failureSideColor } from "./vocab";
 import {
@@ -37,15 +37,19 @@ import {
 
 let harness: Harness;
 
-bootColdOnce();
+/**
+ * THE FILE'S ONE MOUNTED APP. Every case takes its slice of it; only the page
+ * errors, which the boot's own opening page carries, mount their own.
+ */
+const shared = sharedMount();
 
 afterEach(async () => {
-  await harness?.stop();
+  if (harness !== undefined && !shared.owns(harness)) await harness.stop();
 });
 
 /** Report one client-local failure through the app's own sink. */
 async function report(arm: ClientFailureArm): Promise<Harness> {
-  const h = await startHarness();
+  const h = await shared();
   h.ctx.failures.report(clientFailure(arm));
   await h.settle();
   return h;
@@ -126,8 +130,7 @@ describe("turn error arms", () => {
 
   it.each(TURN_ERROR_ARMS)("draws the %s arm distinctly", async (arm) => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     // Act
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, turnEndedErroredRow(arm));
     await harness.settle();
@@ -137,8 +140,7 @@ describe("turn error arms", () => {
 
   it.each(TURN_ERROR_ARMS)("draws the %s arm as the outcome marker the daemon composed", async (arm) => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     // Act
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, turnEndedErroredRow(arm));
     await harness.settle();
@@ -152,8 +154,7 @@ describe("turn error arms", () => {
     "carries the %s arm's vendor message verbatim in the card's face",
     async (arm) => {
       // Arrange
-      harness = await startHarness();
-      await harness.fake.awaitStream("watchFeed");
+      harness = await shared();
       // Act
       harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, turnEndedErroredRow(arm, { message: `it broke: ${arm}` }));
       await harness.settle();
@@ -168,8 +169,7 @@ describe("turn error arms", () => {
 describe("the outcome marker replaces the ended-turn bubble (owner ruling 2026-10-06)", () => {
   it.each(TURN_ERROR_ARMS)("draws no bubble for the %s ending", async (arm) => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     // Act
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, turnEndedErroredRow(arm));
     await harness.settle();
@@ -179,8 +179,7 @@ describe("the outcome marker replaces the ended-turn bubble (owner ruling 2026-1
 
   it.each(TURN_ERROR_ARMS)("paints the %s ending's marker with its family", async (arm) => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     // Act
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, turnEndedErroredRow(arm));
     await harness.settle();
@@ -192,8 +191,7 @@ describe("the outcome marker replaces the ended-turn bubble (owner ruling 2026-1
 
   it("draws the neutral interrupted marker for an interrupted turn", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     // Act
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, turnEndedInterruptedRow());
     await harness.settle();
@@ -207,8 +205,7 @@ describe("the outcome marker replaces the ended-turn bubble (owner ruling 2026-1
 
   it("draws nothing for a normal completed turn", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     // Act
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, turnEndedConcludedRow(feedId("r1")));
     await harness.settle();
@@ -218,8 +215,7 @@ describe("the outcome marker replaces the ended-turn bubble (owner ruling 2026-1
 
   it("opens a fault's expansion on a click, inside the row", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, turnEndedErroredRow("internal"));
     await harness.settle();
     const card = harness.row("row-1")?.querySelector<HTMLElement>(".outcome-card");
@@ -234,8 +230,7 @@ describe("the outcome marker replaces the ended-turn bubble (owner ruling 2026-1
 describe.each(RETRYING_TURN_ERROR_ARMS)("the %s arm's retry countdown", (arm) => {
   it("counts down to the served instant in the marker's expansion", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     // Act
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, turnEndedErroredRow(arm, { retryAfterMs: 30_000n }));
     await harness.settle();
@@ -245,8 +240,7 @@ describe.each(RETRYING_TURN_ERROR_ARMS)("the %s arm's retry countdown", (arm) =>
 
   it("ticks the countdown down as time passes", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, turnEndedErroredRow(arm, { retryAfterMs: 30_000n }));
     await harness.settle();
     const before = harness.$(".outcome-marker-retry")?.textContent;
@@ -258,8 +252,7 @@ describe.each(RETRYING_TURN_ERROR_ARMS)("the %s arm's retry countdown", (arm) =>
 
   it("draws no countdown when the vendor stated no wait", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     // Act
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, turnEndedErroredRow(arm, { retryAfterMs: undefined }));
     await harness.settle();
@@ -271,8 +264,7 @@ describe.each(RETRYING_TURN_ERROR_ARMS)("the %s arm's retry countdown", (arm) =>
 describe("the two token-limit arms", () => {
   it("draws max_tokens (mid-arrival truncation) distinctly", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     // Act
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, turnEndedErroredRow("maxTokens"));
     await harness.settle();
@@ -282,8 +274,7 @@ describe("the two token-limit arms", () => {
 
   it("draws max_output_tokens (an outright refusal) distinctly", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     // Act
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, turnEndedErroredRow("maxOutputTokens"));
     await harness.settle();
@@ -294,8 +285,7 @@ describe("the two token-limit arms", () => {
   it("reads the two arms differently because the DAEMON worded them differently", async () => {
     // Arrange: the distinction lives in the served marker, not in a client
     // table — the renderer holds no per-arm words at all.
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, turnEndedErroredRow("maxTokens"));
     await harness.settle();
     const truncated = harness.row("row-1")?.querySelector(".outcome-marker-text")?.textContent ?? "";
@@ -310,8 +300,7 @@ describe("the two token-limit arms", () => {
 describe("the unmodeled vendor arm", () => {
   it("draws the vendor's own type string verbatim", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     // Act
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, turnEndedErroredRow("vendorUnmodeled"));
     await harness.settle();

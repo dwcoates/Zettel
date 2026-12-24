@@ -32,6 +32,7 @@ import type { LoginTerminalView } from "../../src/login/terminal.js";
 import type { AppContext } from "../../src/rpc/context.js";
 import { oneofArms } from "../arms.js";
 import { RecordingSink, appContext } from "../topbar/fixtures.js";
+import { settle } from "../settled.js";
 
 /** A terminal that records what was written and hands back its keystrokes. */
 function fakeTerminal(): LoginTerminalView & {
@@ -110,12 +111,6 @@ beforeEach(() => {
   document.body.replaceChildren(host);
 });
 
-/** Flush the overlay's async open. */
-const flush = async (): Promise<void> => {
-  for (let i = 0; i < 10; i += 1) await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-};
-
 describe("mountLoginOverlay", () => {
   it("ships hidden, so a healthy page costs nothing", () => {
     mountLoginOverlay(host, appContext(), { terminalFactory: async () => fakeTerminal() });
@@ -129,7 +124,7 @@ describe("mountLoginOverlay", () => {
       { terminalFactory: async () => fakeTerminal(), link: scriptedLink([]) },
     );
     overlay.open();
-    await flush();
+    await settle();
     expect(host.hidden).toBe(false);
     overlay.dispose();
   });
@@ -141,7 +136,7 @@ describe("mountLoginOverlay", () => {
       { terminalFactory: async () => fakeTerminal(), link: scriptedLink([]) },
     );
     overlay.open();
-    await flush();
+    await settle();
     expect(host.querySelector(".login-account")?.textContent).toBe("/Users/x/.claude-work");
     overlay.dispose();
   });
@@ -153,7 +148,7 @@ describe("mountLoginOverlay", () => {
       link: scriptedLink([bytes([1, 2]), bytes([3])]),
     });
     overlay.open();
-    await flush();
+    await settle();
     expect(terminal.written).toEqual([[1, 2], [3]]);
     overlay.dispose();
   });
@@ -165,7 +160,7 @@ describe("mountLoginOverlay", () => {
       link,
     });
     overlay.open();
-    await flush();
+    await settle();
     expect(link.sent).toContainEqual({ kind: "resize", value: { rows: 40, cols: 200 } });
     overlay.dispose();
   });
@@ -178,9 +173,9 @@ describe("mountLoginOverlay", () => {
       link,
     });
     overlay.open();
-    await flush();
+    await settle();
     terminal.type(new Uint8Array([13]));
-    await flush();
+    await settle();
     expect(link.sent).toContainEqual({ kind: "keystrokes", value: [13] });
     overlay.dispose();
   });
@@ -191,7 +186,7 @@ describe("mountLoginOverlay", () => {
       link: scriptedLink([bytes([1]), closedFrame()]),
     });
     overlay.open();
-    await flush();
+    await settle();
     expect(host.hidden).toBe(true);
     overlay.dispose();
   });
@@ -206,9 +201,9 @@ describe("mountLoginOverlay", () => {
       link: scriptedLink([]),
     });
     overlay.open();
-    await flush();
+    await settle();
     overlay.open();
-    await flush();
+    await settle();
     expect(terminals).toBe(1);
     overlay.dispose();
   });
@@ -219,7 +214,7 @@ describe("mountLoginOverlay", () => {
       link: scriptedLink([]),
     });
     overlay.open();
-    await flush();
+    await settle();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(host.hidden).toBe(false);
     overlay.dispose();
@@ -239,9 +234,9 @@ describe("mountLoginOverlay", () => {
       { terminalFactory: async () => fakeTerminal(), link: scriptedLink([]) },
     );
     overlay.open();
-    await flush();
+    await settle();
     host.querySelector("[data-login-close]")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await flush();
+    await settle();
     expect([closed, host.hidden]).toEqual([1, true]);
     overlay.dispose();
   });
@@ -261,7 +256,7 @@ describe("mountLoginOverlay", () => {
       },
     );
     overlay.open();
-    await flush();
+    await settle();
     expect(sink.reported.map((k) => k.kind.case)).toContain("controlPlaneFailed");
     overlay.dispose();
   });
@@ -281,7 +276,7 @@ describe("mountLoginOverlay", () => {
       },
     );
     overlay.open();
-    await flush();
+    await settle();
     expect(sink.reported.map((k) => k.kind.case)).toContain("controlPlaneFailed");
     overlay.dispose();
   });
@@ -293,7 +288,7 @@ describe("mountLoginOverlay", () => {
       link: scriptedLink([]),
     });
     overlay.open();
-    await flush();
+    await settle();
     overlay.dispose();
     expect(terminal.disposed).toBe(true);
   });
@@ -324,7 +319,7 @@ describe("the refusals", () => {
         { terminalFactory: async () => fakeTerminal(), link: scriptedLink([]) },
       );
       overlay.open();
-      await flush();
+      await settle();
       expect(refusal()).toBe(arm);
       overlay.dispose();
     });
@@ -348,7 +343,7 @@ describe("the refusals", () => {
     );
     // ACT
     overlay.open(control);
-    await flush();
+    await settle();
     // ASSERT
     expect(control.querySelector(".refusal")?.getAttribute("data-arm")).toBe("unknownWorkspace");
     overlay.dispose();
@@ -371,7 +366,7 @@ describe("the refusals", () => {
     );
     // ACT
     overlay.open(control);
-    await flush();
+    await settle();
     // ASSERT: one click, one refusal.
     expect(refusal()).toBeNull();
     overlay.dispose();
@@ -390,7 +385,7 @@ describe("the refusals", () => {
       { terminalFactory: async () => fakeTerminal(), link: scriptedLink([]) },
     );
     overlay.open();
-    await flush();
+    await settle();
     expect(host.hidden).toBe(true);
     overlay.dispose();
   });
@@ -407,7 +402,7 @@ describe("the refusals", () => {
       { terminalFactory: async () => fakeTerminal(), link: scriptedLink([]) },
     );
     overlay.open();
-    await flush();
+    await settle();
     // An error with no cause set is a frame this build cannot read, not a
     // refusal with no words: it is reported through the failure sink, and no
     // sentence is invented at the control (src/rpc/refuse.ts).
@@ -445,9 +440,9 @@ describe("the refusals", () => {
         },
       );
       overlay.open();
-      await flush();
+      await settle();
       terminal.type(new Uint8Array([13]));
-      await flush();
+      await settle();
       expect(refusal()).toBe(arm);
       overlay.dispose();
     });
@@ -474,11 +469,11 @@ describe("the refusals", () => {
         { terminalFactory: async () => fakeTerminal(), link: scriptedLink([]) },
       );
       overlay.open();
-      await flush();
+      await settle();
       host
         .querySelector("[data-login-close]")!
         .dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      await flush();
+      await settle();
       expect([refusal(), host.hidden]).toEqual([arm, true]);
       overlay.dispose();
     });
@@ -600,7 +595,7 @@ describe("openLogin: the paths that are not an answer", () => {
     );
     // ACT
     overlay.open();
-    await flush();
+    await settle();
     // ASSERT
     expect(host.hidden).toBe(true);
     overlay.dispose();

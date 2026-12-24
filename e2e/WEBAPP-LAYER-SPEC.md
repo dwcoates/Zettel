@@ -134,11 +134,10 @@ an inverted process tree, and gives the webapp no way to fail the Go suite.
 - **Address**: `http://<harness.Daemon.Addr>` — loopback TCP, read from
   `daemon.addr`. Passed in as `ZETTEL_E2E_DAEMON_URL`.
 - **Transport**: the app's own `createDaemonTransport(baseUrl, { fetch })`.
-  Node's global `fetch` is handed in because jsdom's window has none; it needs
-  no undici dispatcher, since the url is a real reachable origin. The
-  jsdom-`AbortSignal` bridge (`node:util`'s transferable controller) stays —
-  it is the same missing-capability fix, and without it every `Watch*` request
-  throws before leaving the page.
+  The undici package's `fetch` is handed in because jsdom's window has none,
+  and because the one node bundles can lose a cancelled stream's abort
+  (`fetchFromDaemon`, `webapp/test/integration/harness.ts`). It needs no
+  dispatcher, since the url is a real reachable origin.
 - **Workspace**: `workspaceRef(ZETTEL_E2E_WORKSPACE_ID,
   ZETTEL_E2E_WORKSPACE_DIR)`, the ref `RegisterWorkspace` minted.
 - **Boot**: production's own order, unchanged — `adoptAtBoot` (a real

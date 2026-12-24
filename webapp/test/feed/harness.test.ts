@@ -23,6 +23,7 @@ import {
   stubRenderers,
   tokenFor,
 } from "./harness.js";
+import { settle } from "../settled.js";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -30,10 +31,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-
-async function settle(): Promise<void> {
-  for (let i = 0; i < 40; i += 1) await vi.advanceTimersByTimeAsync(0);
-}
 
 describe("liveRootHarness", () => {
   it("delivers a frame pushed on its channel to the mounted root feed", async () => {

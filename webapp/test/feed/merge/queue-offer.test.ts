@@ -29,6 +29,7 @@ import {
   drawMergeQueueOffer,
   mergeQueueOfferOverlay,
 } from "../../../src/feed/merge/queue-offer.js";
+import { settle } from "../../settled.js";
 
 const WORKSPACE = create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" });
 const SINK: FailureSink = { report: () => undefined, retract: () => undefined };
@@ -75,8 +76,6 @@ function recordingControls(): OverlayControls & { calls: string[] } {
 
 const offer = (): FeedMergeQueueOffer =>
   create(FeedMergeQueueOfferSchema, { headline: { text: HEADLINE } });
-
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 const click = (el: HTMLElement, decision: string): void =>
   el.querySelector<Control>(`[data-offer-decision="${decision}"]`)?.click();

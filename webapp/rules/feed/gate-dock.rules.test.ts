@@ -6,7 +6,8 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { DOCKED_ROW_CLASS, installGateDock, type GateDock } from "../../src/feed/gate-dock.js";
-import { bodiedFeed, gateRow, page, settle } from "../../test/feed/gate-dock-page.js";
+import { bodiedFeed, gateRow, page } from "../../test/feed/gate-dock-page.js";
+import { settle } from "../../test/settled.js";
 import { rulesOf } from "../stylesheet-text.js";
 
 // Imported at collection, not inside a test, so the transform never counts

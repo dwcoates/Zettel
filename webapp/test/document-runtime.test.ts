@@ -9,6 +9,7 @@ import { installForwardingLogger, installTextAffordances, startPageRuntime } fro
 import { clientLogRecorder } from "./rpc/client-log-recorder.js";
 import { setLogger, createLogger, resetLoggingForTests, type ForwardingLogger } from "../src/log.js";
 import { pageEnding } from "../src/page-teardown.js";
+import { settle } from "./settled.js";
 
 const log = createLogger("webapp.test.document-runtime");
 
@@ -22,7 +23,7 @@ async function forwardOne(threshold: "info" | "warn", level: "info" | "warn"): P
   });
   log[level]("one record", { operation: "test.document-runtime", context: {} });
   (installed as ForwardingLogger | null)?.flush();
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await settle();
   return logged;
 }
 
@@ -49,7 +50,7 @@ describe("startPageRuntime", () => {
     });
     const flushed = async (): Promise<ClientLogRequest[]> => {
       (installed)?.flush();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await settle();
       return logged;
     };
     return { made, client, flushed };

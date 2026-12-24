@@ -22,6 +22,7 @@ import { mountSidebar } from "../../src/sidebar/sidebar.js";
 import { frameQueue, type FrameQueue } from "../frame-queue.js";
 import { testAppContext } from "../rpc/app-context.js";
 import { NOW, SINK, WORKSPACE, fakeTicker, fakeTimers, repoSection, roster, rosterStream, sidebarTextScaleStream, row } from "./harness.js";
+import { settle as workDone } from "../settled.js";
 
 let frames: FrameQueue;
 beforeEach(() => {
@@ -55,7 +56,7 @@ function mount(rosters: RosterStreams[], impl: Partial<ServiceImpl<typeof Zettel
 }
 
 async function settle(): Promise<void> {
-  await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+  await workDone();
   frames.drain();
 }
 

@@ -25,7 +25,7 @@ import { SetPermissionModeResponseSchema } from "../../../proto/gen/ts/zettel/v1
 
 import { pressurePercentColor } from "../../src/pressure-color.js";
 import { cascadedValue, installStylesheet } from "../stylesheet.js";
-import { bootColdOnce, filedFailureText, sharedMount, startHarness, type Harness } from "./harness";
+import { filedFailureText, sharedMount, startHarness, type Harness } from "./harness";
 import { MODEL_PLACEHOLDER, MODEL_TOOLTIP } from "../../src/topbar/model";
 import { EFFORT_TOOLTIP } from "../../src/topbar/effort";
 import { AgentEffortLevel } from "../../../proto/gen/ts/conversation/v1/api_pb";
@@ -43,8 +43,6 @@ import {
 } from "./fixtures";
 
 let harness: Harness;
-
-bootColdOnce();
 
 /**
  * THE FILE'S ONE MOUNTED APP. A case about what a topbar view draws pushes its

@@ -17,7 +17,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RosterRowSchema, RosterRowWhenSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 
-import { bootColdOnce, sharedMount, startHarness, type Harness } from "./harness";
+import { sharedMount, startHarness, type Harness } from "./harness";
 import { PREFS_KEY } from "../../src/sidebar/sidebar";
 import type { UpdateSidebarViewRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_update_sidebar_view_pb";
 import {
@@ -37,8 +37,6 @@ import {
 } from "./fixtures";
 
 let harness: Harness;
-
-bootColdOnce();
 
 /**
  * THE FILE'S ONE MOUNTED APP. Each case pushes its whole roster onto it

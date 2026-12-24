@@ -184,10 +184,6 @@ export function serveStatus(prompt: HeldPrompt): void {
   prompt.notes = notes.map((sentence) => create(HeldPromptStatusNoteSchema, { sentence }));
 }
 
-/** Let the click's promise chain settle. */
-export const settle = (): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, 0));
-
 /** A held prompt whose words are TEXT. */
 export const saying = (text: string): HeldPrompt =>
   heldPrompt({

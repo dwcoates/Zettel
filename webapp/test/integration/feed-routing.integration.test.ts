@@ -9,14 +9,16 @@
  * nested-content loader is a defect by ruling, and the way to catch it is to
  * compare the two rpc sequences directly.
  */
+import type { FeedPage, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { GetFeedPageRequest } from "../../../proto/gen/ts/zettel/v1/endpoint_get_feed_page_pb";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { bootColdOnce, sharedMount, startHarness, type Harness } from "./harness";
+import { actOnce, sharedMount, startHarness, type Harness } from "./harness";
 import { installStylesheet } from "../stylesheet.js";
 import { ROOT_FEED } from "./fake-daemon";
 import {
   WORKSPACE_ID,
+  type ActivityUnit,
   activityRow,
   detachedSubagentRow,
   feedId,
@@ -33,14 +35,39 @@ import {
 
 let harness: Harness;
 
-bootColdOnce();
-
 /**
- * THE FILE'S ONE MOUNTED APP. A case about how pushed rows route takes its
- * slice of it; a case that arranges the opening page before boot mounts its
- * own.
+ * THE FILE'S ONE MOUNTED APP. A case takes its slice of it, and pushes the row
+ * it is about as the daemon's tail pushes one. Only a case about the page the
+ * feed OPENS on boots its own, since that page is read once, at the boot.
+ *
+ * A case that serves the root feed a page to re-open on leaves an empty one
+ * behind, so a later case's re-open serves only its own rows.
  */
-const shared = sharedMount();
+const shared = sharedMount({
+  endCase: async (app) => app.fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([])),
+});
+
+/** The shared page with ROW on its root feed, pushed and drawn. */
+async function withRow(row: FeedRow): Promise<Harness> {
+  const app = await shared();
+  app.fake.pushRow(WORKSPACE_ID, ROOT_FEED, row);
+  await app.settle();
+  return app;
+}
+
+/** The shared page with UNIT's bubble on it, folded, its sub-feed holding PAGE. */
+async function withBubble(unit: ActivityUnit, page: FeedPage = feedPageSuccess([])): Promise<Harness> {
+  const app = await shared();
+  app.fake.setPage(WORKSPACE_ID, "bubble", page);
+  return withRow(activityRow(unit, { id: feedId("bubble") }));
+}
+
+/** Kill the root feed's tail, so the page re-opens the feed and REPLACES every row with PAGE's. */
+async function replacePage(app: Harness, page: FeedPage): Promise<void> {
+  app.fake.setPage(WORKSPACE_ID, ROOT_FEED, page);
+  app.fake.endStream("watchFeed", WORKSPACE_ID, ROOT_FEED);
+  await app.tick(5_000);
+}
 
 afterEach(async () => {
   if (harness !== undefined && !shared.owns(harness)) await harness.stop();
@@ -154,82 +181,79 @@ describe("presentation nesting", () => {
 });
 
 describe("paging", () => {
-  it("asks GetFeedPage for the page above its oldest held row", async () => {
-    // Arrange
-    harness = await startHarness({
-      arrange: (fake) => {
-        fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([userPromptRow("newest")], { edge: "hasMore" }));
-        fake.setNextPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([userPromptRow("older")]));
-      },
+  describe("a page with more above it", () => {
+    let offered: Element | null = null;
+    const paged = actOnce(async () => {
+      const app = await startHarness({
+        arrange: (fake) => {
+          fake.setPage(
+            WORKSPACE_ID,
+            ROOT_FEED,
+            feedPageSuccess([userPromptRow("newest", { id: feedId("new"), order: { key: "m" } })], { edge: "hasMore" }),
+          );
+          fake.setNextPage(
+            WORKSPACE_ID,
+            ROOT_FEED,
+            // The older row's key sorts before the newest page's: the walk serves history.
+            feedPageSuccess([userPromptRow("older", { id: feedId("old"), order: { key: "a" } })]),
+          );
+        },
+      });
+      offered = app.$("[data-load-more]");
+      await app.click("[data-load-more]");
+      return app;
     });
-    // Act
-    await harness.click("[data-load-more]");
-    // Assert
-    const [request] = harness.fake.calls<GetFeedPageRequest>("getFeedPage");
-    expect(request.page.case === "olderThan" ? request.page.value.oldestHeld?.key : undefined).toBe(
-      userPromptRow("newest").order?.key,
+
+    it("shows the load-more control while the page reports has_more", () => {
+      // Assert
+      expect(offered).not.toBeNull();
+    });
+
+    it("asks GetFeedPage for the page above its oldest held row", () => {
+      // Assert
+      const [request] = paged().fake.calls<GetFeedPageRequest>("getFeedPage");
+      expect(request.page.case === "olderThan" ? request.page.value.oldestHeld?.key : undefined).toBe("m");
+    });
+
+    it("prepends the older page above the newest rows", () => {
+      // Assert
+      expect(paged().rowIds()).toEqual(["old", "new"]);
+    });
+  });
+
+  describe("a page that holds the whole history", () => {
+    const whole = actOnce(() =>
+      startHarness({
+        arrange: (fake) =>
+          fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([userPromptRow("all of it")], { edge: "atStart" })),
+      }),
     );
+
+    it("hides the load-more control once the page reports at_start", () => {
+      // Assert
+      expect(whole().$("[data-load-more]")).toBeNull();
+    });
+
+    it("draws no breadcrumb line when the list is empty", () => {
+      // Assert
+      expect(whole().$("[data-breadcrumbs]")).toBeNull();
+    });
   });
 
-  it("prepends the older page above the newest rows", async () => {
-    // Arrange
-    harness = await startHarness({
-      arrange: (fake) => {
-        fake.setPage(
-          WORKSPACE_ID,
-          ROOT_FEED,
-          feedPageSuccess([userPromptRow("newest", { id: feedId("new") })], { edge: "hasMore" }),
-        );
-        fake.setNextPage(
-          WORKSPACE_ID,
-          ROOT_FEED,
-          // The older row's key sorts before the newest page's: the walk serves history.
-          feedPageSuccess([userPromptRow("older", { id: feedId("old"), order: { key: "a" } })]),
-        );
-      },
-    });
-    // Act
-    await harness.click("[data-load-more]");
-    // Assert
-    expect(harness.rowIds()).toEqual(["old", "new"]);
-  });
+  describe("a page that is an error", () => {
+    const failed = actOnce(() =>
+      startHarness({ arrange: (fake) => fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageError()) }),
+    );
 
-  it("hides the load-more control once the page reports at_start", async () => {
-    // Arrange / Act
-    harness = await startHarness({
-      arrange: (fake) =>
-        fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([userPromptRow("all of it")], { edge: "atStart" })),
+    it("draws a page error where the rows would have gone", () => {
+      // Assert
+      expect(failed().feedContainer()?.textContent).toContain("history could not be replayed");
     });
-    // Assert
-    expect(harness.$("[data-load-more]")).toBeNull();
-  });
 
-  it("shows the load-more control while the page reports has_more", async () => {
-    // Arrange / Act
-    harness = await startHarness({
-      arrange: (fake) =>
-        fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([userPromptRow("newest")], { edge: "hasMore" })),
+    it("draws no rows when the page is an error", () => {
+      // Assert
+      expect(failed().rowIds()).toEqual([]);
     });
-    // Assert
-    expect(harness.$("[data-load-more]")).not.toBeNull();
-  });
-
-  it("draws a page error where the rows would have gone", async () => {
-    // Arrange / Act
-    harness = await startHarness({
-      arrange: (fake) => fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageError()),
-    });
-    // Assert
-    expect(harness.feedContainer()?.textContent).toContain("history could not be replayed");
-  });
-
-  it("draws no rows when the page is an error", async () => {
-    // Arrange / Act
-    harness = await startHarness({
-      arrange: (fake) => fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageError()),
-    });
-    // Assert
-    expect(harness.rowIds()).toEqual([]);
   });
 });
 
@@ -249,15 +273,6 @@ describe("breadcrumbs", () => {
     // Assert
     expect(harness.$("[data-breadcrumbs]")?.textContent).toContain("reviewer");
   });
-
-  it("draws no breadcrumb line when the list is empty", async () => {
-    // Arrange / Act
-    harness = await startHarness({
-      arrange: (fake) => fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([userPromptRow("hi")])),
-    });
-    // Assert
-    expect(harness.$("[data-breadcrumbs]")).toBeNull();
-  });
 });
 
 /**
@@ -272,19 +287,9 @@ const BUBBLE_CASES = [
 ] as const;
 
 describe.each(BUBBLE_CASES)("$name", ({ unit }) => {
-  const openBubble = async (): Promise<Harness> => {
-    const h = await startHarness({
-      arrange: (fake) => {
-        fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([activityRow(unit(), { id: feedId("bubble") })]));
-        fake.setPage(WORKSPACE_ID, "bubble", feedPageSuccess([]));
-      },
-    });
-    return h;
-  };
-
   it("calls OpenFeed with the bubble's own FeedId when expanded", async () => {
     // Arrange
-    harness = await openBubble();
+    harness = await withBubble(unit());
     harness.fake.clearCalls();
     // Act
     await harness.click('[data-feed-row="bubble"] [data-expand]');
@@ -295,7 +300,7 @@ describe.each(BUBBLE_CASES)("$name", ({ unit }) => {
 
   it("watches the sub-feed with the token OpenFeed minted", async () => {
     // Arrange
-    harness = await openBubble();
+    harness = await withBubble(unit());
     harness.fake.clearCalls();
     // Act
     await harness.click('[data-feed-row="bubble"] [data-expand]');
@@ -308,7 +313,7 @@ describe.each(BUBBLE_CASES)("$name", ({ unit }) => {
 
   it("marks the bubble expanded", async () => {
     // Arrange
-    harness = await openBubble();
+    harness = await withBubble(unit());
     // Act
     await harness.click('[data-feed-row="bubble"] [data-expand]');
     // Assert
@@ -317,7 +322,7 @@ describe.each(BUBBLE_CASES)("$name", ({ unit }) => {
 
   it("cancels the sub-feed watch on collapse", async () => {
     // Arrange
-    harness = await openBubble();
+    harness = await withBubble(unit());
     await harness.click('[data-feed-row="bubble"] [data-expand]');
     await harness.fake.awaitStream("watchFeed", 2);
     // Act
@@ -329,7 +334,7 @@ describe.each(BUBBLE_CASES)("$name", ({ unit }) => {
 
   it("re-opens the sub-feed on a second expand", async () => {
     // Arrange
-    harness = await openBubble();
+    harness = await withBubble(unit());
     await harness.click('[data-feed-row="bubble"] [data-expand]');
     await harness.click('[data-feed-row="bubble"] [data-expand]');
     const opensBefore = harness.fake.calls("openFeed").length;
@@ -350,7 +355,7 @@ describe.each(BUBBLE_CASES)("$name", ({ unit }) => {
   // it reached 1635ms under concurrent integration load.
   it("stacks its sub-feed under its head, under the real stylesheet", async () => {
     // Arrange
-    harness = await openBubble();
+    harness = await withBubble(unit());
     const remove = installStylesheet();
     try {
       await harness.click('[data-feed-row="bubble"] [data-expand]');
@@ -365,7 +370,7 @@ describe.each(BUBBLE_CASES)("$name", ({ unit }) => {
 
   it("hosts the sub-feed inside the bubble rather than navigating to it", async () => {
     // Arrange
-    harness = await openBubble();
+    harness = await withBubble(unit());
     // Act
     await harness.click('[data-feed-row="bubble"] [data-expand]');
     // Assert
@@ -374,7 +379,7 @@ describe.each(BUBBLE_CASES)("$name", ({ unit }) => {
 
   it("draws a sub-feed row pushed on the bubble's tail", async () => {
     // Arrange
-    harness = await openBubble();
+    harness = await withBubble(unit());
     await harness.click('[data-feed-row="bubble"] [data-expand]');
     await harness.fake.awaitStream("watchFeed", 2);
     // Act
@@ -394,7 +399,7 @@ describe.each(BUBBLE_CASES)("$name", ({ unit }) => {
   // reaches the attribute that guard keys on.
   it("hides the sub-feed panel when the caret folds it", async () => {
     // Arrange
-    harness = await openBubble();
+    harness = await withBubble(unit());
     await harness.click('[data-feed-row="bubble"] [data-expand]');
     await harness.fake.awaitStream("watchFeed", 2);
     harness.fake.pushRow(WORKSPACE_ID, "bubble", responseRow("success", "inner work", { id: feedId("inner") }));
@@ -411,7 +416,7 @@ describe.each(BUBBLE_CASES)("$name", ({ unit }) => {
 
   it("does not draw a sub-feed row on the root feed", async () => {
     // Arrange
-    harness = await openBubble();
+    harness = await withBubble(unit());
     await harness.click('[data-feed-row="bubble"] [data-expand]');
     await harness.fake.awaitStream("watchFeed", 2);
     // Act
@@ -431,22 +436,9 @@ describe.each(BUBBLE_CASES)("$name", ({ unit }) => {
 // it was announced with. Caught by the G51 playbook, whose `!cancel-all`
 // launches two of them.
 describe("a spawn that moves to its detached placement", () => {
-  const startSync = async (): Promise<Harness> =>
-    startHarness({
-      arrange: (fake) => {
-        fake.setPage(
-          WORKSPACE_ID,
-          ROOT_FEED,
-          feedPageSuccess([activityRow(subagentUnit("live"), { id: feedId("bubble") })]),
-        );
-        fake.setPage(WORKSPACE_ID, "bubble", feedPageSuccess([]));
-      },
-    });
-
   it("reads the re-pushed row rather than refusing it", async () => {
     // Arrange
-    harness = await startSync();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await withBubble(subagentUnit("live"));
     // Act
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, detachedSubagentRow("succeeded", { id: feedId("bubble") }));
     await harness.settle();
@@ -456,8 +448,7 @@ describe("a spawn that moves to its detached placement", () => {
 
   it("redraws the head in its new placement", async () => {
     // Arrange
-    harness = await startSync();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await withBubble(subagentUnit("live"));
     // Act
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, detachedSubagentRow("succeeded", { id: feedId("bubble") }));
     await harness.settle();
@@ -469,7 +460,7 @@ describe("a spawn that moves to its detached placement", () => {
 
   it("keeps the reader's open sub-feed across the move", async () => {
     // Arrange
-    harness = await startSync();
+    harness = await withBubble(subagentUnit("live"));
     await harness.click('[data-feed-row="bubble"] [data-expand]');
     await harness.fake.awaitStream("watchFeed", 2);
     // Act
@@ -480,39 +471,50 @@ describe("a spawn that moves to its detached placement", () => {
   });
 });
 
-describe("the merge bubble's parity with a subagent bubble", () => {
-  /** Expand one bubble and return the rpc names it called, in order. */
-  const sequenceFor = async (unit: () => ReturnType<typeof subagentUnit>): Promise<string[]> => {
-    const h = await startHarness({
-      arrange: (fake) => {
-        fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([activityRow(unit(), { id: feedId("bubble") })]));
-        fake.setPage(WORKSPACE_ID, "bubble", feedPageSuccess([]));
-      },
+describe("a landed merge the opening page serves", () => {
+  it("opens when the reader expands it", async () => {
+    // Arrange: served by the page the feed opens on, not pushed on its tail.
+    harness = await startHarness({
+      arrange: (fake) =>
+        fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([activityRow(mergeUnit("success"), { id: feedId("bubble") })])),
     });
-    h.fake.clearCalls();
-    await h.click('[data-feed-row="bubble"] [data-expand]');
-    await h.fake.awaitStream("watchFeed", 2);
-    const sequence = h.fake.log().map((c) => c.rpc);
-    await h.stop();
-    return sequence;
+    // Act
+    await harness.click('[data-feed-row="bubble"] [data-expand]');
+    // Assert
+    expect(harness.row("bubble")?.dataset.expanded).toBe("true");
+  });
+});
+
+describe("the merge bubble's parity with a subagent bubble", () => {
+  /** Expand one bubble of UNIT and answer the rpc names it called, in order. */
+  const sequenceFor = async (unit: ActivityUnit, id: string): Promise<string[]> => {
+    harness = await shared();
+    harness.fake.setPage(WORKSPACE_ID, id, feedPageSuccess([]));
+    harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, activityRow(unit, { id: feedId(id) }));
+    await harness.settle();
+    const open = harness.fake.liveStreams("watchFeed");
+    harness.fake.clearCalls();
+    await harness.click(`[data-feed-row="${id}"] [data-expand]`);
+    await harness.fake.awaitStream("watchFeed", open + 1);
+    await harness.settle();
+    return harness.fake.log().map((c) => c.rpc);
   };
 
   it("expands through the same rpc sequence for both bubble kinds", async () => {
     // Arrange / Act
-    const subagentSequence = await sequenceFor(() => subagentUnit("live"));
+    const subagentSequence = await sequenceFor(subagentUnit("live"), "subagent");
     // A landed merge: the one merge state that arrives folded.
-    const mergeSequence = await sequenceFor(() => mergeUnit("success"));
+    const mergeSequence = await sequenceFor(mergeUnit("success"), "merge");
     // Assert: a merge-specific nested-content loader would show up here. The
     // one merge-only call is the reader's fold being RECORDED
     // (`FoldMergeBubble`, owner ruling 2026-10-08), which loads nothing.
     expect(mergeSequence.filter((rpc) => rpc !== "foldMergeBubble")).toEqual(subagentSequence);
-    harness = await startHarness();
   });
 
   it("expands through OpenFeed then a SUBSCRIPTION on the page's stream, and nothing else", async () => {
     // Arrange / Act
     // A landed merge: the one merge state that arrives folded.
-    const sequence = await sequenceFor(() => mergeUnit("success"));
+    const sequence = await sequenceFor(mergeUnit("success"), "merge");
     // Assert: the bubble's tail rides the stream the page already holds. The
     // absence of `watchPage` here is the load-bearing half — the calls were
     // cleared after boot, so a second connection for this tail would appear.
@@ -521,7 +523,6 @@ describe("the merge bubble's parity with a subagent bubble", () => {
     // The reader's click is recorded too (`FoldMergeBubble`), once the
     // bubble has opened; it loads nothing.
     expect(sequence).toEqual(["openFeed", "subscribePage", "watchFeed", "foldMergeBubble"]);
-    harness = await startHarness();
   });
 });
 
@@ -567,32 +568,19 @@ describe("the final answer", () => {
 // ---------------------------------------------------------------------------
 
 describe("paging a sub-feed", () => {
-  /** A bubble whose sub-feed has one row and more history behind it. */
+  /** A bubble, opened, whose sub-feed has one row and more history behind it. */
   const openPagedBubble = async (): Promise<void> => {
-    harness = await startHarness({
-      arrange: (fake) => {
-        fake.setPage(
-          WORKSPACE_ID,
-          ROOT_FEED,
-          feedPageSuccess([activityRow(subagentUnit("live"), { id: feedId("bubble") })]),
-        );
-        fake.setPage(
-          WORKSPACE_ID,
-          "bubble",
-          feedPageSuccess([responseRow("success", "newest inner", { id: feedId("inner-new") })], {
-            edge: "hasMore",
-          }),
-        );
-        fake.setNextPage(
-          WORKSPACE_ID,
-          "bubble",
-          // The older row's key sorts before the newest page's: the walk serves history.
-          feedPageSuccess([
-            responseRow("success", "older inner", { id: feedId("inner-old"), order: { key: "a" } }),
-          ]),
-        );
-      },
-    });
+    harness = await shared();
+    harness.fake.setNextPage(
+      WORKSPACE_ID,
+      "bubble",
+      // The older row's key sorts before the newest page's: the walk serves history.
+      feedPageSuccess([responseRow("success", "older inner", { id: feedId("inner-old"), order: { key: "a" } })]),
+    );
+    await withBubble(
+      subagentUnit("live"),
+      feedPageSuccess([responseRow("success", "newest inner", { id: feedId("inner-new") })], { edge: "hasMore" }),
+    );
     await harness.click('[data-feed-row="bubble"] [data-expand]');
   };
 
@@ -646,22 +634,10 @@ describe("paging a sub-feed", () => {
 
   it("draws no load-more inside a bubble whose page is at_start", async () => {
     // Arrange / Act
-    harness = await startHarness({
-      arrange: (fake) => {
-        fake.setPage(
-          WORKSPACE_ID,
-          ROOT_FEED,
-          feedPageSuccess([activityRow(subagentUnit("live"), { id: feedId("bubble") })]),
-        );
-        fake.setPage(
-          WORKSPACE_ID,
-          "bubble",
-          feedPageSuccess([responseRow("success", "all of it", { id: feedId("inner") })], {
-            edge: "atStart",
-          }),
-        );
-      },
-    });
+    harness = await withBubble(
+      subagentUnit("live"),
+      feedPageSuccess([responseRow("success", "all of it", { id: feedId("inner") })], { edge: "atStart" }),
+    );
     await harness.click('[data-feed-row="bubble"] [data-expand]');
     // Assert
     expect(harness.$('[data-feed-row="bubble"] [data-subfeed] [data-load-more]')).toBeNull();
@@ -680,16 +656,7 @@ describe("paging a sub-feed", () => {
  */
 describe("a sub-feed's tail after a transport death", () => {
   const openBubble = async (): Promise<void> => {
-    harness = await startHarness({
-      arrange: (fake) => {
-        fake.setPage(
-          WORKSPACE_ID,
-          ROOT_FEED,
-          feedPageSuccess([activityRow(subagentUnit("live"), { id: feedId("bubble") })]),
-        );
-        fake.setPage(WORKSPACE_ID, "bubble", feedPageSuccess([]));
-      },
-    });
+    harness = await withBubble(subagentUnit("live"));
     await harness.click('[data-feed-row="bubble"] [data-expand]');
     await harness.fake.awaitStream("watchFeed", 2);
   };
@@ -758,26 +725,14 @@ describe("a sub-feed's tail after a transport death", () => {
  * gap on the row's own identity.
  */
 describe("the reader's folds across a page replace", () => {
-  /** Boot on a page holding one skill card, and serve that same page again. */
-  const bootWithSkill = async (): Promise<void> => {
-    harness = await startHarness({
-      arrange: (fake) => {
-        fake.setPage(
-          WORKSPACE_ID,
-          ROOT_FEED,
-          feedPageSuccess([activityRow(skillUnit("loaded"), { id: feedId("skill-1") })]),
-        );
-      },
-    });
-  };
+  const skillRow = () => activityRow(skillUnit("loaded"), { id: feedId("skill-1") });
 
   it("keeps a card the reader opened open across the replace", async () => {
     // Arrange
-    await bootWithSkill();
+    harness = await withRow(skillRow());
     await harness.click('[data-feed-row="skill-1"] .tool-skill');
     // Act: the tail dies, the app re-opens the feed and REPLACES every row.
-    harness.fake.endStream("watchFeed", WORKSPACE_ID, ROOT_FEED);
-    await harness.tick(5_000);
+    await replacePage(harness, feedPageSuccess([skillRow()]));
     // Assert
     expect(
       harness.$('[data-feed-row="skill-1"] .tool-skill')?.classList.contains("expanded"),
@@ -786,10 +741,9 @@ describe("the reader's folds across a page replace", () => {
 
   it("leaves a card the reader never opened closed across the replace", async () => {
     // Arrange
-    await bootWithSkill();
+    harness = await withRow(skillRow());
     // Act
-    harness.fake.endStream("watchFeed", WORKSPACE_ID, ROOT_FEED);
-    await harness.tick(5_000);
+    await replacePage(harness, feedPageSuccess([skillRow()]));
     // Assert
     expect(
       harness.$('[data-feed-row="skill-1"] .tool-skill')?.classList.contains("expanded"),
@@ -803,46 +757,34 @@ describe("the reader's folds across a page replace", () => {
  * open on this page is opened again, the reader's fold always winning.
  */
 describe("a merge bubble across a page replace", () => {
-  /** Boot on a page holding one merge in RESULT. */
-  const bootWithMerge = async (result: MergeResult): Promise<void> => {
-    harness = await startHarness({
-      arrange: (fake) => {
-        fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([activityRow(mergeUnit(result), { id: feedId("merge-1") })]));
-      },
-    });
-  };
-  /** Kill the tail so the app re-opens the feed onto a page holding a merge in RESULT. */
-  const replaceWith = async (result: MergeResult): Promise<void> => {
-    harness.fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([activityRow(mergeUnit(result), { id: feedId("merge-1") })]));
-    harness.fake.endStream("watchFeed", WORKSPACE_ID, ROOT_FEED);
-    await harness.tick(5_000);
-  };
+  const mergeRow = (result: MergeResult) => activityRow(mergeUnit(result), { id: feedId("merge-1") });
+
   const expanded = () => harness.row("merge-1")?.dataset.expanded;
 
   it("leaves a running merge's bubble open across the replace", async () => {
     // Arrange
-    await bootWithMerge("update");
+    harness = await withRow(mergeRow("update"));
     // Act
-    await replaceWith("update");
+    await replacePage(harness, feedPageSuccess([mergeRow("update")]));
     // Assert
     expect(expanded()).toBe("true");
   });
 
   it("draws the bubble folded when the merge succeeded across the replace", async () => {
     // Arrange
-    await bootWithMerge("update");
+    harness = await withRow(mergeRow("update"));
     // Act
-    await replaceWith("success");
+    await replacePage(harness, feedPageSuccess([mergeRow("success")]));
     // Assert
     expect(expanded()).toBe("false");
   });
 
   it("opens again a landed merge's bubble the reader opened, across the replace", async () => {
     // Arrange
-    await bootWithMerge("success");
+    harness = await withRow(mergeRow("success"));
     await harness.click('[data-feed-row="merge-1"] [data-expand]');
     // Act
-    await replaceWith("success");
+    await replacePage(harness, feedPageSuccess([mergeRow("success")]));
     // Assert
     expect(expanded()).toBe("true");
   });

@@ -31,7 +31,7 @@ import {
   FooterTokensCellVerdictSchema,
 } from "../../../proto/gen/ts/frontend/v1/footer_pb";
 
-import { bootColdOnce, sharedMount, startHarness, type Harness } from "./harness";
+import { sharedMount, startHarness, type Harness } from "./harness";
 import { panelStorageKey } from "../../src/footer/footer";
 import {
   assertVocabCoversArms,
@@ -71,8 +71,6 @@ import {
 import { ROOT_FEED } from "./fake-daemon";
 
 let harness: Harness;
-
-bootColdOnce();
 
 /**
  * THE FILE'S ONE MOUNTED APP. A case about what a footer view draws pushes its

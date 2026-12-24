@@ -9,7 +9,11 @@
  * terminal frame. A failure here means the harness is lying, not that the app
  * is wrong — which is exactly why it is separated from the app-facing suites.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import type { Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createClient, type Client, ConnectError, Code } from "@connectrpc/connect";
 import { createGrpcWebTransport, createConnectTransport } from "@connectrpc/connect-node";
 
@@ -17,7 +21,9 @@ import { Zettel } from "../../../proto/gen/ts/zettel/v1/service_pb";
 import { create } from "@bufbuild/protobuf";
 import { AgentEffortLevel } from "../../../proto/gen/ts/conversation/v1/api_pb";
 import { SubmitPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
-import { createFakeDaemon, FAKE_DAEMON_WEBAPP_BUILD, ROOT_FEED, REFUSAL_FACTS, type FakeDaemon } from "./fake-daemon";
+import { DaemonHealthResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_daemon_health_pb";
+import { WatchDaemonResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_daemon_pb";
+import { createFakeDaemon, createFakeListener, FAKE_DAEMON_WEBAPP_BUILD, ROOT_FEED, REFUSAL_FACTS, type FakeDaemon } from "./fake-daemon";
 import {
   WEBAPP_ORIGIN,
   feedPageSuccess,
@@ -910,5 +916,80 @@ describe("the listener's contract", () => {
     } finally {
       await fresh.stop();
     }
+  });
+});
+
+describe("a client that hangs up while the daemon is pushing", () => {
+  it.each<[string, (socket: Socket) => void]>([
+    ["ended", (socket) => socket.end()],
+    ["destroyed", (socket) => socket.destroy()],
+  ])("ends the stream's handler when a push lands on a socket already %s but not yet closed", async (_state, hangUp) => {
+    // Arrange: one standing stream, its handler waiting for a push.
+    const printed = vi.spyOn(console, "error").mockImplementation(() => {});
+    const socketDir = mkdtempSync(join(tmpdir(), "zettel-listener-"));
+    const socketPath = join(socketDir, "d.sock");
+    let push!: () => void;
+    const pushed = new Promise<void>((resolve) => {
+      push = resolve;
+    });
+    let released!: () => void;
+    const handlerEnded = new Promise<void>((resolve) => {
+      released = resolve;
+    });
+    const listener = createFakeListener((router) => {
+      router.service(Zettel, {
+        async *watchDaemon() {
+          try {
+            yield create(WatchDaemonResponseSchema);
+            await pushed;
+            // Larger than a response buffers: an ended socket keeps a small
+            // write and lets the handler go on, but never answers this one.
+            yield create(WatchDaemonResponseSchema, {
+              push: { case: "reloadElisp", value: { moduleRoot: "x".repeat(200_000), build: "b" } },
+            });
+          } finally {
+            released();
+          }
+        },
+        daemonHealth: () => create(DaemonHealthResponseSchema),
+      });
+    });
+    const sockets: Socket[] = [];
+    listener.on("connection", (socket) => sockets.push(socket));
+    // Not a `finally`: a handler that never ends would keep one from running.
+    onTestFinished(async () => {
+      printed.mockRestore();
+      listener.closeAllConnections();
+      await new Promise<void>((resolve) => listener.close(() => resolve()));
+      rmSync(socketDir, { recursive: true, force: true });
+    });
+    await new Promise<void>((resolve) => listener.listen(socketPath, resolve));
+    const watching = createClient(
+      Zettel,
+      createGrpcWebTransport({
+        baseUrl: "http://listener.invalid",
+        httpVersion: "1.1",
+        nodeOptions: { socketPath },
+        // Compressed, the large push would be a small one.
+        acceptCompression: [],
+      }),
+    ).watchDaemon({ client: { case: "webview", value: {} } })[Symbol.asyncIterator]();
+    await watching.next();
+    const hungUp = expect(watching.next()).rejects.toThrow();
+
+    // Act: the push comes after the hang-up and before `close` is emitted.
+    hangUp(sockets[0]);
+    push();
+
+    // Assert: the handler's own cleanup runs, and the hang-up is not printed
+    // as a handler that failed: the adapter settles that before a later
+    // connection's whole round trip.
+    await handlerEnded;
+    await hungUp;
+    await createClient(
+      Zettel,
+      createGrpcWebTransport({ baseUrl: "http://listener.invalid", httpVersion: "1.1", nodeOptions: { socketPath } }),
+    ).daemonHealth({});
+    expect(printed).not.toHaveBeenCalled();
   });
 });

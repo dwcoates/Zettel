@@ -17,77 +17,82 @@
  * boot in `bootColdOnce`'s `beforeAll`, never in a test body; the check that
  * no file forgets to is a rule (rules/integration/harness.self.rules.test.ts).
  */
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { HARNESS_EPOCH_MS, bootColdOnce, sharedMount, startHarness, type Harness } from "./harness";
+import { HARNESS_EPOCH_MS, actOnce, bootColdOnce, filedFailureText, runAct, sharedMount, startHarness, type Harness, type HarnessOptions } from "./harness";
 import { createLogger } from "../../src/log";
 import { TITLE_REVEALED_ATTRIBUTE } from "../../src/feed/title-reveal.js";
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "../../src/feed/conversation-drawn.js";
 import { realSetImmediate } from "../real-clock";
 import { ROOT_FEED } from "./fake-daemon";
-import { PERMISSION_POSED_AT_MS, WORKSPACE_ID, activityRow, feedId, toolCallRunningUnit, userPromptRow } from "./fixtures";
+import { PERMISSION_POSED_AT_MS, WORKSPACE_ID, activityRow, clientFailure, feedId, toolCallRunningUnit, userPromptRow } from "./fixtures";
 
 const log = createLogger("webapp.test.integration.harness");
 
 let harness: Harness | undefined;
-let restoreFetch: (() => void) | undefined;
 
 bootColdOnce();
 
 afterEach(async () => {
   await harness?.stop();
   harness = undefined;
-  restoreFetch?.();
-  restoreFetch = undefined;
 });
 
 /**
- * Hold every `SubscribePage` answer back by `ms` of REAL time, the same way.
- *
- * A view's open is this unary now, so this is what a slow view opening looks
- * like from the page's side.
+ * A page whose every RPC answer is held back by `ms` of REAL time. The real
+ * timer is taken now, before the harness fakes the clock. A view's open is a
+ * `SubscribePage`, so holding that one is what a slow view opening looks like
+ * from the page's side.
  */
-function holdSubscribeAnswers(ms: number): void {
-  const realFetch = globalThis.fetch;
+function holdingAnswers(rpc: "SubscribePage" | "ClientLog", ms: number): HarnessOptions {
   const realSetTimeout = globalThis.setTimeout;
-  globalThis.fetch = async (input, init) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (url.endsWith("/SubscribePage")) {
-      await new Promise<void>((resolve) => realSetTimeout(resolve, ms));
-    }
-    return realFetch(input, init);
-  };
-  restoreFetch = () => {
-    globalThis.fetch = realFetch;
+  return {
+    aroundFetch: (underlying) => async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith(`/${rpc}`)) {
+        await new Promise<void>((resolve) => realSetTimeout(resolve, ms));
+      }
+      return underlying(input, init);
+    },
   };
 }
 
-/**
- * Hold every ClientLog answer back by `ms` of REAL time. The harness captures
- * `globalThis.fetch` at start, so the hold is installed before it; the real
- * timer is taken now, before the harness fakes the clock.
- */
-function holdClientLogAnswers(ms: number): void {
-  const realFetch = globalThis.fetch;
-  const realSetTimeout = globalThis.setTimeout;
-  globalThis.fetch = async (input, init) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (url.endsWith("/ClientLog")) {
-      await new Promise<void>((resolve) => realSetTimeout(resolve, ms));
-    }
-    return realFetch(input, init);
-  };
-  restoreFetch = () => {
-    globalThis.fetch = realFetch;
-  };
+/** Collect the garbage now, over several turns, so what only a weak reference held is gone. */
+async function collectGarbage(): Promise<void> {
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc") as () => void;
+  for (let i = 0; i < 6; i += 1) {
+    await new Promise<void>((resolve) => realSetImmediate(() => resolve()));
+    collect();
+  }
 }
+
+describe("a page's cancelled stream", () => {
+  it("lets go of the daemon's connection though a garbage collection came first", async () => {
+    // Arrange: the page's one stream has stood through a collection.
+    harness = await startHarness();
+    const [page] = harness.fake.attachedPages();
+    await collectGarbage();
+    expect(page).toBeDefined();
+    expect(harness.fake.attachedPages()).toEqual([page]);
+    const detached = harness.fake.awaitPageDetached(page);
+
+    // Act: going quiet cancels every stream the page holds.
+    harness.ctx.quiesce();
+
+    // Assert: the abort reached the connection, and the daemon saw it close.
+    await detached;
+    expect(harness.fake.attachedPages()).toEqual([]);
+  });
+});
 
 describe("settle with a request outstanding", () => {
   it("waits for a slow answer instead of exhausting the round cap", async () => {
     // Arrange: a quiet round costs ~1ms and the cap is 60 rounds, so a unary
     // that takes 200ms of real time outlives any amount of spinning.
-    holdClientLogAnswers(200);
-    harness = await startHarness();
+    harness = await startHarness(holdingAnswers("ClientLog", 200));
     harness.installClientLogSink();
     harness.fake.clearCalls();
     log.warn("the view arrived thin", { operation: "harness.self.slow-answer" });
@@ -104,10 +109,10 @@ describe("settle with a view's subscription outstanding", () => {
     // Arrange: every view's open is held back by real time, so a settle that
     // counted only the ONE stream's head — which lands at accept, long before
     // any view is subscribed — would come back with nothing subscribed at all.
-    holdSubscribeAnswers(50);
+    const slow = holdingAnswers("SubscribePage", 50);
 
     // Act: the boot's own settle is the one under test.
-    harness = await startHarness();
+    harness = await startHarness(slow);
 
     // Assert: the page is attached and its views are subscribed by the time
     // the boot's settle returned. A settle that returned early would leave a
@@ -119,8 +124,7 @@ describe("settle with a view's subscription outstanding", () => {
 
   it("waits for a view's first frame, not merely for its subscription", async () => {
     // Arrange: a footer with text on it, so there is a first frame to miss.
-    holdSubscribeAnswers(50);
-    harness = await startHarness();
+    harness = await startHarness(holdingAnswers("SubscribePage", 50));
 
     // Act: no further settle — the boot's own is all this gets.
     // Assert: THE REPLAY IS ALREADY DRAWN. Each source registers and queues
@@ -132,11 +136,11 @@ describe("settle with a view's subscription outstanding", () => {
 });
 
 /**
- * Rewrite one element on every turn of the REAL event loop until stopped: a
- * page that redraws itself with nothing driving it, which no settle converges
- * on.
+ * Rewrite one element on every turn of the REAL event loop until stopped, with
+ * the text TEXT answers for that turn: a page that redraws itself with nothing
+ * driving it. No settle converges on one whose text changes every turn.
  */
-function redrawForever(): () => void {
+function redrawForever(text: (turn: number) => string = String): () => void {
   const element = document.createElement("div");
   element.setAttribute("data-self-redraw", "");
   document.body.append(element);
@@ -144,7 +148,7 @@ function redrawForever(): () => void {
   let count = 0;
   const step = (): void => {
     if (!running) return;
-    element.textContent = String((count += 1));
+    element.textContent = text((count += 1));
     realSetImmediate(step);
   };
   realSetImmediate(step);
@@ -152,6 +156,32 @@ function redrawForever(): () => void {
     running = false;
   };
 }
+
+describe("settle on a page that keeps redrawing itself", () => {
+  it("returns once every redraw leaves the markup as it was", async () => {
+    // Arrange: every round finds the page touched and its markup the same.
+    harness = await startHarness();
+    const stop = redrawForever(() => "the same words");
+
+    // Act
+    const settling = harness.settle();
+
+    // Assert
+    await expect(settling.finally(stop)).resolves.toBeUndefined();
+  });
+
+  it("refuses a page whose markup changes on every redraw", async () => {
+    // Arrange
+    harness = await startHarness();
+    const stop = redrawForever();
+
+    // Act
+    const settling = harness.settle();
+
+    // Assert
+    await expect(settling.finally(stop)).rejects.toThrow(/never stopped changing/);
+  });
+});
 
 describe("leaving the page", () => {
   it("quiets the page before its daemon stops", async () => {
@@ -291,6 +321,26 @@ describe("a shared mount", () => {
     expect(app.panels).toEqual([]);
   });
 
+  it("files a failure the case reports", async () => {
+    // Arrange
+    const app = await shared();
+
+    // Act
+    app.ctx.failures.report(clientFailure("bootFailed"));
+
+    // Assert
+    expect(filedFailureText("bootFailed")).not.toBe("");
+  });
+
+  it("reads none of the failures an earlier case filed", async () => {
+    // Arrange / Act: the case before filed bootFailed.
+    const app = await shared();
+
+    // Assert
+    expect(app.failureArms()).toEqual([]);
+    expect(() => filedFailureText("bootFailed")).toThrow("the page filed no bootFailed failure");
+  });
+
   it("answers only the calls the case caused", async () => {
     // Arrange / Act: the mount's boot subscribed its views before this case.
     const app = await shared();
@@ -377,5 +427,70 @@ describe("a shared mount's case ends", () => {
 
     // Assert
     expect(window.localStorage.getItem("harness-self-arranged")).toBe("kept");
+  });
+});
+
+/** ONE ACT READ BY SEVERAL CASES (`actOnce`). */
+describe("an act read by several cases", () => {
+  let acts = 0;
+  const acted = actOnce(async () => {
+    acts += 1;
+    return startHarness();
+  });
+  let early: unknown;
+  try {
+    acted();
+  } catch (err) {
+    early = err;
+  }
+
+  it("hands a case the page the act left", () => {
+    // Assert
+    expect(acted().feedContainer()).not.toBeNull();
+  });
+
+  it("acts once however often it is read", () => {
+    // Act
+    const reads = [acted(), acted()];
+
+    // Assert
+    expect([reads[0] === reads[1], acts]).toEqual([true, 1]);
+  });
+
+  it("refuses to be read before it has run", () => {
+    // Assert: read while the file was being collected.
+    expect(String(early)).toContain("the act has not run");
+  });
+});
+
+describe("an act that throws after booting its page", () => {
+  it("stops the page and passes the act's error on", async () => {
+    // Act
+    const failed = runAct(async () => {
+      await startHarness();
+      throw new Error("the act broke");
+    });
+
+    // Assert: a stopped page gives the real clock back.
+    await expect(failed).rejects.toThrow("the act broke");
+    expect(vi.isFakeTimers()).toBe(false);
+  });
+
+  it("names both errors when stopping the page fails too", async () => {
+    // Act
+    const failed = runAct(async () => {
+      const page = await startHarness();
+      const stop = page.stop.bind(page);
+      page.stop = async () => {
+        await stop();
+        throw new Error("the stop broke");
+      };
+      throw new Error("the act broke");
+    });
+
+    // Assert
+    await expect(failed).rejects.toMatchObject({
+      errors: [new Error("the act broke"), new Error("the stop broke")],
+    });
   });
 });

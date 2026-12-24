@@ -15,7 +15,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 
-import { bootColdOnce, startHarness, type Harness } from "./harness";
+import { actOnce, sharedMount, startHarness, type Harness, type HarnessOptions } from "./harness";
 import type { FakeDaemon, RpcName } from "./fake-daemon";
 import { ROOT_FEED } from "./fake-daemon";
 import {
@@ -35,11 +35,33 @@ import {
 
 let harness: Harness;
 
-bootColdOnce();
+/** The file's one mounted app, for the frames that leave nothing on the page to undo but a drain. */
+const shared = sharedMount({
+  endCase: async (app) => {
+    app.fake.cancelDrain();
+    await app.settle();
+  },
+});
 
 afterEach(async () => {
-  await harness?.stop();
+  if (harness !== undefined && !shared.owns(harness)) await harness.stop();
 });
+
+/** Boot a page and wait until its RPC stream stands. */
+async function pageWatching(rpc: RpcName, options?: HarnessOptions): Promise<Harness> {
+  const h = await startHarness(options);
+  await h.fake.awaitStream(rpc);
+  return h;
+}
+
+/** Boot a page, kill its RPC stream, and give the reopen its time. */
+async function pageAfterDeathOf(rpc: RpcName): Promise<{ page: Harness; callsBefore: number }> {
+  const page = await pageWatching(rpc);
+  const callsBefore = page.fake.calls(rpc).length;
+  page.fake.endStream(rpc);
+  await page.tick(5_000);
+  return { page, callsBefore };
+}
 
 /**
  * One case per stream: how to push a frame, and the text that frame must put
@@ -117,8 +139,7 @@ const STREAM_CASES: StreamCase[] = [
 describe.each(STREAM_CASES)("$name", (streamCase) => {
   it("decodes a push into the DOM verbatim", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream(streamCase.rpc);
+    harness = await shared();
     // Act
     streamCase.push(harness.fake, "verbatim-one");
     await harness.settle();
@@ -126,42 +147,34 @@ describe.each(STREAM_CASES)("$name", (streamCase) => {
     expect(harness.$(streamCase.selector)?.textContent).toContain(streamCase.drawn("verbatim-one"));
   });
 
-  it("refuses a frame carrying an unknown field", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream(streamCase.rpc);
-    // Act
-    harness.fake.injectUnknown(streamCase.rpc);
-    streamCase.push(harness.fake, "poisoned");
-    await harness.settle();
-    // Assert
-    expect(harness.failureArms()).toContain("frameUndecodable");
-  });
+  describe("a frame carrying an unknown field", () => {
+    const poisoned = actOnce(async () => {
+      const h = await pageWatching(streamCase.rpc);
+      h.fake.injectUnknown(streamCase.rpc);
+      streamCase.push(h.fake, "poisoned");
+      await h.settle();
+      return h;
+    });
 
-  it("skips the undecodable frame rather than drawing it", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream(streamCase.rpc);
-    // Act
-    harness.fake.injectUnknown(streamCase.rpc);
-    streamCase.push(harness.fake, "poisoned");
-    await harness.settle();
-    // Assert
-    expect(harness.$(streamCase.selector)?.textContent ?? "").not.toContain("poisoned");
-  });
+    it("is refused", () => {
+      // Assert
+      expect(poisoned().failureArms()).toContain("frameUndecodable");
+    });
 
-  it("renders the next frame after an undecodable one", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream(streamCase.rpc);
-    harness.fake.injectUnknown(streamCase.rpc);
-    streamCase.push(harness.fake, "poisoned");
-    await harness.settle();
-    // Act
-    streamCase.push(harness.fake, "recovered");
-    await harness.settle();
-    // Assert
-    expect(harness.$(streamCase.selector)?.textContent).toContain(streamCase.drawn("recovered"));
+    it("is skipped rather than drawn", () => {
+      // Assert
+      expect(poisoned().$(streamCase.selector)?.textContent ?? "").not.toContain("poisoned");
+    });
+
+    it("leaves the next frame drawn", async () => {
+      // Arrange
+      const page = poisoned();
+      // Act
+      streamCase.push(page.fake, "recovered");
+      await page.settle();
+      // Assert
+      expect(page.$(streamCase.selector)?.textContent).toContain(streamCase.drawn("recovered"));
+    });
   });
 
   it("reports the daemon unreachable when the stream dies with no terminal frame", async () => {
@@ -170,8 +183,7 @@ describe.each(STREAM_CASES)("$name", (streamCase) => {
     // first frame (streams.ts: "retracted on the first successful push"), which
     // is the app behaving correctly — the standing card is the link staying
     // gone, and that is what this asserts.
-    harness = await startHarness();
-    await harness.fake.awaitStream(streamCase.rpc);
+    harness = await pageWatching(streamCase.rpc);
     for (let i = 0; i < 20; i += 1) harness.fake.failNext(streamCase.rpc, "the daemon is down");
     // Act
     harness.fake.endStream(streamCase.rpc);
@@ -180,29 +192,28 @@ describe.each(STREAM_CASES)("$name", (streamCase) => {
     expect(harness.failureArms()).toContain("daemonUnreachable");
   });
 
-  it("reopens the stream after a transport death", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream(streamCase.rpc);
-    const before = harness.fake.calls(streamCase.rpc).length;
-    // Act
-    harness.fake.endStream(streamCase.rpc);
-    await harness.tick(5_000);
-    // Assert: a SECOND call of the same rpc reached the daemon.
-    expect(harness.fake.calls(streamCase.rpc).length).toBeGreaterThan(before);
-  });
+  describe("a transport death", () => {
+    let callsBefore = 0;
+    const died = actOnce(async () => {
+      const after = await pageAfterDeathOf(streamCase.rpc);
+      callsBefore = after.callsBefore;
+      return after.page;
+    });
 
-  it("retracts the unreachable report on the next successful push", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream(streamCase.rpc);
-    harness.fake.endStream(streamCase.rpc);
-    await harness.tick(5_000);
-    // Act
-    streamCase.push(harness.fake, "back-again");
-    await harness.settle();
-    // Assert
-    expect(harness.failureArms()).not.toContain("daemonUnreachable");
+    it("reopens the stream", () => {
+      // Assert: a SECOND call of the same rpc reached the daemon.
+      expect(died().fake.calls(streamCase.rpc).length).toBeGreaterThan(callsBefore);
+    });
+
+    it("has its unreachable report retracted on the next successful push", async () => {
+      // Arrange
+      const page = died();
+      // Act
+      streamCase.push(page.fake, "back-again");
+      await page.settle();
+      // Assert
+      expect(page.failureArms()).not.toContain("daemonUnreachable");
+    });
   });
 });
 
@@ -220,231 +231,171 @@ describe.each(STREAM_CASES)("$name", (streamCase) => {
  * those three are the three shapes the contract names, and a fourth would be a
  * fourth copy of one of them.
  */
-describe.each(STREAM_CASES.filter((c) => c.unsettable === true))(
-  "$name's incomplete frame",
-  (streamCase) => {
-  it("refuses a frame with a required field unset", async () => {
-    // Arrange: an unset oneof or message field is the OTHER malformed shape —
-    // a daemon that composed the view wrong rather than one that said more
-    // than this build reads.
-    harness = await startHarness();
-    await harness.fake.awaitStream(streamCase.rpc);
-    // Act
-    harness.fake.injectUnsetField(streamCase.rpc);
-    streamCase.push(harness.fake, "incomplete");
-    await harness.settle();
-    // Assert
-    expect(harness.failureArms()).toContain("frameUndecodable");
+describe.each(STREAM_CASES.filter((c) => c.unsettable === true))("$name's incomplete frame", (streamCase) => {
+  // An unset oneof or message field is the OTHER malformed shape — a daemon
+  // that composed the view wrong rather than one that said more than this
+  // build reads.
+  const incomplete = actOnce(async () => {
+    const h = await pageWatching(streamCase.rpc);
+    h.fake.injectUnsetField(streamCase.rpc);
+    streamCase.push(h.fake, "incomplete");
+    await h.settle();
+    return h;
   });
 
-  it("skips the incomplete frame rather than drawing it", async () => {
+  it("is refused", () => {
+    // Assert
+    expect(incomplete().failureArms()).toContain("frameUndecodable");
+  });
+
+  it("is skipped rather than drawn", () => {
+    // Assert
+    expect(incomplete().$(streamCase.selector)?.textContent ?? "").not.toContain("incomplete");
+  });
+
+  it("leaves the next frame drawn", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream(streamCase.rpc);
+    const page = incomplete();
     // Act
-    harness.fake.injectUnsetField(streamCase.rpc);
-    streamCase.push(harness.fake, "incomplete");
-    await harness.settle();
+    streamCase.push(page.fake, "recovered-whole");
+    await page.settle();
     // Assert
-    expect(harness.$(streamCase.selector)?.textContent ?? "").not.toContain("incomplete");
+    expect(page.$(streamCase.selector)?.textContent).toContain(streamCase.drawn("recovered-whole"));
   });
-
-  it("renders the next frame after an incomplete one", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream(streamCase.rpc);
-    harness.fake.injectUnsetField(streamCase.rpc);
-    streamCase.push(harness.fake, "incomplete");
-    await harness.settle();
-    // Act
-    streamCase.push(harness.fake, "recovered-whole");
-    await harness.settle();
-    // Assert
-    expect(harness.$(streamCase.selector)?.textContent).toContain(
-      streamCase.drawn("recovered-whole"),
-    );
-  });
-
-  },
-);
+});
 
 describe("WatchWebWorkspace", () => {
-  it("opens the standing web-link stream at boot", async () => {
-    // Arrange / Act
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchWebWorkspace");
-    // Assert: it is never drawn, so its presence is the whole assertion.
-    expect(harness.fake.liveStreams("watchWebWorkspace", WORKSPACE_ID)).toBe(1);
+  describe("a transport death", () => {
+    let callsBefore = 0;
+    const died = actOnce(async () => {
+      const after = await pageAfterDeathOf("watchWebWorkspace");
+      callsBefore = after.callsBefore;
+      return after.page;
+    });
+
+    it("reports the daemon unreachable, with no terminal frame", () => {
+      // Assert
+      expect(died().failureArms()).toContain("daemonUnreachable");
+    });
+
+    it("reopens the stream", () => {
+      // Assert
+      expect(died().fake.calls("watchWebWorkspace").length).toBeGreaterThan(callsBefore);
+    });
   });
 
-  it("reports the daemon unreachable when it dies with no terminal frame", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchWebWorkspace");
-    // Act
-    harness.fake.endStream("watchWebWorkspace");
-    await harness.tick(5_000);
-    // Assert
-    expect(harness.failureArms()).toContain("daemonUnreachable");
-  });
+  // The web-link stream pushes nothing a component draws, so its decode
+  // contract is asserted through the ONE effect its push has.
+  describe("a transfer push carrying an unknown field", () => {
+    const poisoned = actOnce(async () => {
+      const h = await pageWatching("watchWebWorkspace");
+      h.fake.injectUnknown("watchWebWorkspace");
+      h.fake.transfer(WORKSPACE_ID, "http://127.0.0.1:9999");
+      await h.settle();
+      return h;
+    });
 
-  it("reopens after a transport death", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchWebWorkspace");
-    const before = harness.fake.calls("watchWebWorkspace").length;
-    // Act
-    harness.fake.endStream("watchWebWorkspace");
-    await harness.tick(5_000);
-    // Assert
-    expect(harness.fake.calls("watchWebWorkspace").length).toBeGreaterThan(before);
-  });
+    it("is refused", () => {
+      // Assert
+      expect(poisoned().failureArms()).toContain("frameUndecodable");
+    });
 
-  it("refuses a transfer push carrying an unknown field", async () => {
-    // Arrange: the web-link stream pushes nothing a component draws, so its
-    // decode contract is asserted through the ONE effect its push has.
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchWebWorkspace");
-    // Act
-    harness.fake.injectUnknown("watchWebWorkspace");
-    harness.fake.transfer(WORKSPACE_ID, "http://127.0.0.1:9999");
-    await harness.settle();
-    // Assert
-    expect(harness.failureArms()).toContain("frameUndecodable");
-  });
+    it("raises no moved notice", () => {
+      // Assert: a frame this build cannot read is never acted on.
+      expect(poisoned().$('[data-moved="http://127.0.0.1:9999"]')).toBeNull();
+    });
 
-  it("raises no moved notice from an undecodable transfer push", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchWebWorkspace");
-    // Act
-    harness.fake.injectUnknown("watchWebWorkspace");
-    harness.fake.transfer(WORKSPACE_ID, "http://127.0.0.1:9999");
-    await harness.settle();
-    // Assert: a frame this build cannot read is never acted on.
-    expect(harness.$('[data-moved="http://127.0.0.1:9999"]')).toBeNull();
-  });
+    it("does not quiesce the page", () => {
+      // Assert
+      expect(poisoned().ctx.isQuiesced()).toBe(false);
+    });
 
-  it("does not quiesce on an undecodable transfer push", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchWebWorkspace");
-    // Act
-    harness.fake.injectUnknown("watchWebWorkspace");
-    harness.fake.transfer(WORKSPACE_ID, "http://127.0.0.1:9999");
-    await harness.settle();
-    // Assert
-    expect(harness.ctx.isQuiesced()).toBe(false);
-  });
-
-  it("acts on the next transfer push after an undecodable one", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchWebWorkspace");
-    harness.fake.injectUnknown("watchWebWorkspace");
-    harness.fake.transfer(WORKSPACE_ID, "http://127.0.0.1:9999");
-    await harness.settle();
-    // Act
-    harness.fake.transfer(WORKSPACE_ID, "http://127.0.0.1:9998");
-    await harness.settle();
-    // Assert: the readable push starts the in-place adoption, after the one at
-    // boot; the undecodable one started none.
-    expect(harness.fake.calls("adoptWebWorkspace")).toHaveLength(2);
+    it("leaves the next transfer push acted on", async () => {
+      // Arrange
+      const page = poisoned();
+      // Act
+      page.fake.transfer(WORKSPACE_ID, "http://127.0.0.1:9998");
+      await page.settle();
+      // Assert: the readable push starts the in-place adoption, after the one at
+      // boot; the undecodable one started none.
+      expect(page.fake.calls("adoptWebWorkspace")).toHaveLength(2);
+    });
   });
 });
 
 describe("WatchDaemon", () => {
+  const restartCause = (page: Harness): string | undefined =>
+    page.$('.footer-activity[data-arm="restartScheduled"]')?.dataset.restartCause;
+
   it("decodes a drain push into the footer's restart line", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
+    harness = await shared();
     // Act
     harness.fake.scheduleDrain(60_000n, drainReason("maintenance"));
     await harness.settle();
     // Assert
-    expect(harness.$('.footer-activity[data-arm="restartScheduled"]')?.dataset.restartCause).toBe("maintenance");
+    expect(restartCause(harness)).toBe("maintenance");
   });
 
-  it("refuses a daemon push carrying an unknown field", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
-    // Act
-    harness.fake.injectUnknown("watchDaemon");
-    harness.fake.scheduleDrain(60_000n, drainReason("deploy"));
-    await harness.settle();
-    // Assert
-    expect(harness.failureArms()).toContain("frameUndecodable");
-  });
+  describe("a push carrying an unknown field", () => {
+    const poisoned = actOnce(async () => {
+      const h = await pageWatching("watchDaemon");
+      h.fake.injectUnknown("watchDaemon");
+      h.fake.scheduleDrain(60_000n, drainReason("deploy"));
+      await h.settle();
+      return h;
+    });
 
-  it("renders the next daemon push after an undecodable one", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
-    harness.fake.injectUnknown("watchDaemon");
-    harness.fake.scheduleDrain(60_000n, drainReason("deploy"));
-    await harness.settle();
-    // Act
-    harness.fake.scheduleDrain(60_000n, drainReason("maintenance"));
-    await harness.settle();
-    // Assert
-    expect(harness.$('.footer-activity[data-arm="restartScheduled"]')?.dataset.restartCause).toBe("maintenance");
+    it("is refused", () => {
+      // Assert
+      expect(poisoned().failureArms()).toContain("frameUndecodable");
+    });
+
+    it("leaves the next push drawn", async () => {
+      // Arrange
+      const page = poisoned();
+      // Act
+      page.fake.scheduleDrain(60_000n, drainReason("maintenance"));
+      await page.settle();
+      // Assert
+      expect(restartCause(page)).toBe("maintenance");
+    });
   });
 
   it("reopens after a transport death", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
-    const before = harness.fake.calls("watchDaemon").length;
-    // Act
-    harness.fake.endStream("watchDaemon");
-    await harness.tick(5_000);
+    // Arrange / Act
+    const after = await pageAfterDeathOf("watchDaemon");
+    harness = after.page;
     // Assert
-    expect(harness.fake.calls("watchDaemon").length).toBeGreaterThan(before);
+    expect(harness.fake.calls("watchDaemon").length).toBeGreaterThan(after.callsBefore);
   });
 });
 
 describe("the feed's own tail", () => {
-  it("opens the root feed through OpenFeed before watching it", async () => {
-    // Arrange / Act
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
-    // Assert: the token WatchFeed echoed is the one OpenFeed minted.
-    const [request] = harness.fake.calls<{ watch?: { value: string } }>("watchFeed");
-    expect(request.watch?.value).toBe(harness.fake.mintedTokens(WORKSPACE_ID, ROOT_FEED)[0]);
-  });
-
-  it("replaces the rows with the fresh page after a reconnect", async () => {
-    // Arrange: one row from the cold page, one that arrived on the tail.
-    harness = await startHarness({
-      arrange: (fake) =>
-        fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([userPromptRow("cold", { id: feedId("cold") })])),
+  describe("a reconnect whose fresh page omits a row the tail brought", () => {
+    // One row from the cold page, one that arrived on the tail; the reconnect
+    // re-opens the feed, and the fresh page no longer carries the tail row.
+    const reconnected = actOnce(async () => {
+      const h = await pageWatching("watchFeed", {
+        arrange: (fake) =>
+          fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([userPromptRow("cold", { id: feedId("cold") })])),
+      });
+      h.fake.pushRow(WORKSPACE_ID, ROOT_FEED, responseRow("success", "live", { id: feedId("live") }));
+      await h.settle();
+      h.fake.endStream("watchFeed");
+      await h.tick(5_000);
+      return h;
     });
-    await harness.fake.awaitStream("watchFeed");
-    harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, responseRow("success", "live", { id: feedId("live") }));
-    await harness.settle();
-    // Act: the reconnect re-opens the feed, and the fresh page no longer
-    // carries the tail row.
-    harness.fake.endStream("watchFeed");
-    await harness.tick(5_000);
-    // Assert: a whole-view page REPLACES its unit; nothing accumulates.
-    expect(harness.rowIds()).toEqual(["cold"]);
-  });
 
-  it("drops a row the fresh page omits", async () => {
-    // Arrange
-    harness = await startHarness({
-      arrange: (fake) =>
-        fake.setPage(WORKSPACE_ID, ROOT_FEED, feedPageSuccess([userPromptRow("cold", { id: feedId("cold") })])),
+    it("replaces the rows with the fresh page", () => {
+      // Assert: a whole-view page REPLACES its unit; nothing accumulates.
+      expect(reconnected().rowIds()).toEqual(["cold"]);
     });
-    await harness.fake.awaitStream("watchFeed");
-    harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, responseRow("success", "live", { id: feedId("live") }));
-    await harness.settle();
-    // Act
-    harness.fake.endStream("watchFeed");
-    await harness.tick(5_000);
-    // Assert
-    expect(harness.row("live")).toBeNull();
+
+    it("drops the omitted row", () => {
+      // Assert
+      expect(reconnected().row("live")).toBeNull();
+    });
   });
 
   it("re-opens the feed after a transport death rather than reusing the dead token", async () => {
@@ -461,6 +412,11 @@ describe("the feed's own tail", () => {
   });
 });
 
+/** Every stream a booted page holds open: the drawn ones, the web link and the daemon's own. */
+const STANDING_RPCS: readonly RpcName[] = [
+  ...new Set([...STREAM_CASES.map((c) => c.rpc), "watchWebWorkspace" as const, "watchDaemon" as const]),
+];
+
 /**
  * ACCEPTANCE AND CANCELLATION.
  *
@@ -471,102 +427,94 @@ describe("the feed's own tail", () => {
  * the tables above cover.
  */
 describe("watch acceptance", () => {
-  it.each(STREAM_CASES)("registers $name before any frame is pushed", async (streamCase) => {
-    // Arrange / Act: nothing is pushed here at all.
-    harness = await startHarness();
-    await harness.fake.awaitStream(streamCase.rpc);
-    // Assert
-    expect(harness.fake.liveStreams(streamCase.rpc)).toBeGreaterThan(0);
+  // Nothing is pushed here at all.
+  const opened = actOnce(async () => {
+    const h = await startHarness();
+    for (const rpc of STANDING_RPCS) await h.fake.awaitStream(rpc);
+    return h;
   });
 
-  it("registers the web-link watch before any frame", async () => {
-    // Arrange / Act
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchWebWorkspace");
+  it.each(STREAM_CASES)("registers $name before any frame is pushed", (streamCase) => {
     // Assert
-    expect(harness.fake.liveStreams("watchWebWorkspace")).toBe(1);
+    expect(opened().fake.liveStreams(streamCase.rpc)).toBeGreaterThan(0);
   });
 
-  it("registers the daemon watch before any frame", async () => {
-    // Arrange / Act
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
+  it("registers this workspace's web-link watch before any frame", () => {
+    // Assert: it is never drawn, so its presence is the whole assertion.
+    expect(opened().fake.liveStreams("watchWebWorkspace", WORKSPACE_ID)).toBe(1);
+  });
+
+  it("registers one web-link watch in all", () => {
     // Assert
-    expect(harness.fake.liveStreams("watchDaemon")).toBe(1);
+    expect(opened().fake.liveStreams("watchWebWorkspace")).toBe(1);
+  });
+
+  it("registers the daemon watch before any frame", () => {
+    // Assert
+    expect(opened().fake.liveStreams("watchDaemon")).toBe(1);
+  });
+
+  it("opens the root feed through OpenFeed before watching it", () => {
+    // Assert: the token WatchFeed echoed is the one OpenFeed minted.
+    const page = opened();
+    const [request] = page.fake.calls<{ watch?: { value: string } }>("watchFeed");
+    expect(request.watch?.value).toBe(page.fake.mintedTokens(WORKSPACE_ID, ROOT_FEED)[0]);
   });
 
   it("reports no failure for a watch that has pushed nothing", async () => {
-    // Arrange / Act: silence on a standing stream is not a fault.
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
-    await harness.tick(30_000);
+    // Arrange
+    const page = opened();
+    // Act: silence on a standing stream is not a fault.
+    await page.tick(30_000);
     // Assert
-    expect(harness.failureArms()).toEqual([]);
+    expect(page.failureArms()).toEqual([]);
   });
 });
 
 describe("watch cancellation", () => {
-  /** Wait for the fake to see the aborted request drop off. */
-  const awaitDrop = async (rpc: RpcName): Promise<void> => {
-    for (let i = 0; i < 50 && harness.fake.liveStreams(rpc) > 0; i += 1) {
-      await harness.tick(10);
+  // The app cancels by aborting its requests, never by waiting for an end.
+  const disposed = actOnce(async () => {
+    const h = await startHarness();
+    for (const rpc of STANDING_RPCS) await h.fake.awaitStream(rpc);
+    await h.disposeMounts();
+    // Wait for the fake to see each aborted request drop off.
+    for (let i = 0; i < 50 && STANDING_RPCS.some((rpc) => h.fake.liveStreams(rpc) > 0); i += 1) {
+      await h.tick(10);
     }
-  };
-
-  it.each(STREAM_CASES)("drops $name when the app disposes its mount", async (streamCase) => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream(streamCase.rpc);
-    // Act: the app cancels by aborting its request, never by waiting for an end.
-    await harness.disposeMounts();
-    await awaitDrop(streamCase.rpc);
-    // Assert
-    expect(harness.fake.liveStreams(streamCase.rpc)).toBe(0);
+    return h;
   });
 
-  it("drops the web-link watch on dispose", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchWebWorkspace");
-    // Act
-    await harness.disposeMounts();
-    await awaitDrop("watchWebWorkspace");
+  it.each(STREAM_CASES)("drops $name when the app disposes its mount", (streamCase) => {
     // Assert
-    expect(harness.fake.liveStreams("watchWebWorkspace")).toBe(0);
+    expect(disposed().fake.liveStreams(streamCase.rpc)).toBe(0);
   });
 
-  it("drops the daemon watch on dispose", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
-    // Act
-    await harness.disposeMounts();
-    await awaitDrop("watchDaemon");
+  it("drops the web-link watch on dispose", () => {
     // Assert
-    expect(harness.fake.liveStreams("watchDaemon")).toBe(0);
+    expect(disposed().fake.liveStreams("watchWebWorkspace")).toBe(0);
+  });
+
+  it("drops the daemon watch on dispose", () => {
+    // Assert
+    expect(disposed().fake.liveStreams("watchDaemon")).toBe(0);
   });
 
   it("does not reopen a stream the app cancelled", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFooter");
-    await harness.disposeMounts();
-    await awaitDrop("watchFooter");
-    const after = harness.fake.calls("watchFooter").length;
+    const page = disposed();
+    const after = page.fake.calls("watchFooter").length;
     // Act: a cancellation is deliberate, so no backoff reopen may follow it.
-    await harness.tick(10_000);
+    await page.tick(10_000);
     // Assert
-    expect(harness.fake.calls("watchFooter").length).toBe(after);
+    expect(page.fake.calls("watchFooter").length).toBe(after);
   });
 
   it("reports no failure for a stream the app cancelled", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFooter");
+    const page = disposed();
     // Act
-    await harness.disposeMounts();
-    await harness.tick(10_000);
+    await page.tick(10_000);
     // Assert: the client ended it, so it is not a transport failure.
-    expect(harness.failureArms()).not.toContain("daemonUnreachable");
+    expect(page.failureArms()).not.toContain("daemonUnreachable");
   });
 });

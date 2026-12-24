@@ -15,6 +15,7 @@ import { PINCH_WHEEL_STEP_CAP_PX, installPinchZoom, pinchZoomSet } from "../src/
 import { WHEEL_QUIET_FRAMES } from "../src/wheel-quiet.js";
 import { frameQueue } from "./frame-queue.js";
 import { captureLogRecords, forwardedRecord } from "./log-capture.js";
+import { settle } from "./settled.js";
 
 /** The frames the page's live scale is written at, apart from the wheel's quiet count. */
 let paint = frameQueue();
@@ -63,12 +64,6 @@ function arrange(took = true) {
     for (let i = 0; i < n; i += 1) frames.run();
   };
   return { box, scale, set, uninstall, gesture, wheel, run };
-}
-
-/** Let the set's promise settle. */
-async function settle(): Promise<void> {
-  await Promise.resolve();
-  await Promise.resolve();
 }
 
 afterEach(() => {

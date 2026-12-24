@@ -45,6 +45,7 @@ import { boxRect } from "../../dom-rect.js";
 import { primaryPointer, settleOwedDragClick } from "../../drag-pointer.js";
 import { RecordingSink, WORKSPACE, mergeRow, rowContext } from "../harness.js";
 import { oneofArms } from "../../arms.js";
+import { settle } from "../../settled.js";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -157,11 +158,6 @@ function tableOf(panel: FeedMergeQueueTable): HTMLElement {
 function cellsOf(el: HTMLElement, place: string): string[] {
   const line = el.querySelector(`[data-queue-place="${place}"] .merge-queue-line`);
   return [...(line?.children ?? [])].map((c) => c.textContent ?? "");
-}
-
-/** Let the scripted answer land. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 30; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 describe("drawFeedMergeQueue: the snapshot's shape is READ, never derived", () => {

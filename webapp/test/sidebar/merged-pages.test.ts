@@ -41,6 +41,7 @@ import {
 import type { MergedPages } from "../../src/sidebar/context.js";
 import { captureLogRecords, forwardedRecord, forwardedRecords } from "../log-capture.js";
 import { SINK, appContext, mergedBand, mergedGroup, mergedPageAnswer, mergedRowsOf, row } from "./harness.js";
+import { settle } from "../settled.js";
 
 afterEach(() => {
   resetLoggingForTests();
@@ -130,12 +131,6 @@ function harness(folded: Set<string> = new Set()) {
     },
   };
 }
-
-/**
- * Every answer already given has run through the in-memory transport: its
- * chain is promises alone, which all settle before the next macrotask.
- */
-const everyAnswerSettled = (): Promise<void> => new Promise((resolve) => globalThis.setTimeout(resolve, 0));
 
 /** The cause a fetch-failed RECORD states, which is always a string. */
 function causeOf(record: { context?: Record<string, unknown> }): string {
@@ -320,7 +315,7 @@ describe("loading as the band is drawn and let go", () => {
     const capture = captureLogRecords("debug");
     // Act
     ask.answer(mergedPageAnswer(mergedRowsOf(group), 0, 1n));
-    await everyAnswerSettled();
+    await settle();
     // Assert
     const records = await forwardedRecords(capture);
     expect([h.pages.loaded(group, "g").rows, records.some((r) => r.operation === "sidebar.merged-pages.answer-dropped")]).toEqual([0, true]);
@@ -776,7 +771,7 @@ describe("disposing the pages", () => {
     h.pages.dispose();
     // Act
     ask.answer(mergedPageAnswer(mergedRowsOf(group), 0, 1n));
-    await everyAnswerSettled();
+    await settle();
     // Assert
     expect([h.changes(), h.pages.loaded(group, "g").rows]).toEqual([0, 0]);
   });

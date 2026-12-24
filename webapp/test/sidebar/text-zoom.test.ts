@@ -21,6 +21,7 @@ import { recordingFailures } from "../failure-sink.js";
 import { testAppContext } from "../rpc/app-context.js";
 import { awaitDom, recorded } from "../events.js";
 import { fakeTicker, NOW } from "./harness.js";
+import { settle } from "../settled.js";
 
 /** A page whose daemon answers IMPL, filing its failures in the sink answered. */
 function page(impl: Partial<ServiceImpl<typeof Zettel>>) {
@@ -143,7 +144,7 @@ describe("installSidebarTextZoom", () => {
       },
     };
     const { uninstall } = arrange(1.4, presence);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     const hidden = drawn();
     // Act
     shown = true;

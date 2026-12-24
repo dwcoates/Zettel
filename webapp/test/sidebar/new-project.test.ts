@@ -16,6 +16,7 @@ import {
 } from "../../src/sidebar/new-project.js";
 import { spyLog } from "../log-spy.js";
 import { appContext, sidebarContext } from "./harness.js";
+import { settle } from "../settled.js";
 
 /** Every context a test opened a popup in, whose popups end with the test. */
 const contexts: Array<ReturnType<typeof sidebarContext>> = [];
@@ -25,9 +26,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   document.body.replaceChildren();
 });
-
-/** Let a send's promise settle. */
-const settled = () => new Promise((resolve) => globalThis.setTimeout(resolve, 0));
 
 /** A refusal answer carrying CAUSE. */
 function refused(cause: CreateProjectError["cause"]) {
@@ -105,7 +103,7 @@ describe("the new-project control", () => {
     const { input } = open();
     input.value = "fresh-idea";
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    await settled();
+    await settle();
     expect(requests.map((r) => [r.name, r.kind.case])).toEqual([["fresh-idea", "personal"]]);
   });
 
@@ -115,7 +113,7 @@ describe("the new-project control", () => {
     input.value = "client-app";
     option("work").click();
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    await settled();
+    await settle();
     expect(requests.map((r) => [r.name, r.kind.case])).toEqual([["client-app", "work"]]);
   });
 
@@ -124,7 +122,7 @@ describe("the new-project control", () => {
     const { input, option } = open();
     input.value = "from-radio";
     option("work").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    await settled();
+    await settle();
     expect(requests.map((r) => r.name)).toEqual(["from-radio"]);
   });
 
@@ -132,7 +130,7 @@ describe("the new-project control", () => {
     const { sc, open, requests } = drawn();
     const { popup, input } = open();
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    await settled();
+    await settle();
     expect([sc.arrange.layer.contains(popup), requests.length]).toEqual([false, 0]);
   });
 
@@ -141,7 +139,7 @@ describe("the new-project control", () => {
     const { popup, input, submit } = open();
     input.value = "made";
     submit.click();
-    await settled();
+    await settle();
     expect(sc.arrange.layer.contains(popup)).toBe(false);
   });
 
@@ -156,7 +154,7 @@ describe("the new-project control", () => {
     const { popup, input, submit } = open();
     input.value = "refused";
     submit.click();
-    await settled();
+    await settle();
     expect([sc.arrange.layer.contains(popup), popup.querySelector(`.refusal[data-arm='${arm}']`)?.textContent]).toEqual([
       true,
       createProjectRefusal(cause as never),
@@ -176,7 +174,7 @@ describe("the new-project popup's Add existing button", () => {
     const { input, addExisting } = open();
     input.value = "typed-but-unused";
     addExisting.click();
-    await settled();
+    await settle();
     expect([addRequests.length, requests.length]).toEqual([1, 0]);
   });
 
@@ -184,7 +182,7 @@ describe("the new-project popup's Add existing button", () => {
     const { sc, open } = drawn();
     const { popup, addExisting } = open();
     addExisting.click();
-    await settled();
+    await settle();
     expect(sc.arrange.layer.contains(popup)).toBe(false);
   });
 
@@ -193,7 +191,7 @@ describe("the new-project popup's Add existing button", () => {
     const { sc, open } = drawn(undefined, create(RequestAddRepositoryResponseSchema, { result: { case: "error", value: { cause } } }));
     const { popup, addExisting } = open();
     addExisting.click();
-    await settled();
+    await settle();
     expect([sc.arrange.layer.contains(popup), popup.querySelector(".refusal[data-arm='noEditor']")?.textContent]).toEqual([
       true,
       requestAddRepositoryRefusal(cause as never),
@@ -204,7 +202,7 @@ describe("the new-project popup's Add existing button", () => {
     const info = spyLog("info");
     const { open } = drawn();
     open().addExisting.click();
-    await settled();
+    await settle();
     expect(info).toHaveBeenCalledWith("asking the editor for the repository picker", { operation: "sidebar.new-project.add-existing" });
   });
 });

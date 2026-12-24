@@ -10,6 +10,7 @@ import { createAppContext, createDaemonContext } from "../../src/rpc/context.js"
 import { directPageStreams } from "./direct-page-streams.js";
 import { fakePageSeen } from "../page-seen-fake.js";
 import { createDaemonOrigin } from "../../src/rpc/daemon-origin.js";
+import { settle } from "../settled.js";
 
 const SINK: FailureSink = { report: () => {}, retract: () => {} };
 const client = () => createZettelClient(createRouterTransport(() => {}));
@@ -378,7 +379,7 @@ describe("the adoption latch", () => {
     void promise.then(() => {
       done = true;
     });
-    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    await settle();
     return done;
   }
 

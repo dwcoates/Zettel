@@ -20,6 +20,7 @@ import { createLocalFailures } from "../src/failure/local.js";
 import type { PageStreams } from "../src/rpc/page-streams.js";
 import type { ZettelClient } from "../src/rpc/client.js";
 import { fakePageSeen } from "./page-seen-fake.js";
+import { settle } from "./settled.js";
 
 
 let sent: ReportPageDrawnRequest[];
@@ -73,10 +74,6 @@ function context(quiesced = false): AppContext {
   return ctx;
 }
 
-async function flush(): Promise<void> {
-  for (let i = 0; i < 5; i += 1) await Promise.resolve();
-}
-
 function attach(): void {
   for (const fn of [...attachedListeners]) fn();
 }
@@ -100,7 +97,7 @@ describe("installPageDrawnReport", () => {
 
     // Act
     document.documentElement.setAttribute(CONVERSATION_DRAWN_ATTRIBUTE, "page");
-    await flush();
+    await settle();
 
     // Assert
     expect(sent.map((r) => r.page)).toEqual(["page-7"]);
@@ -112,7 +109,7 @@ describe("installPageDrawnReport", () => {
 
     // Act
     attach();
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toEqual([]);
@@ -122,11 +119,11 @@ describe("installPageDrawnReport", () => {
     // Arrange
     report = installPageDrawnReport(context(), document);
     document.documentElement.setAttribute(CONVERSATION_DRAWN_ATTRIBUTE, "page");
-    await flush();
+    await settle();
 
     // Act
     attach();
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toHaveLength(2);
@@ -136,11 +133,11 @@ describe("installPageDrawnReport", () => {
     // Arrange
     report = installPageDrawnReport(context(), document);
     document.documentElement.setAttribute(CONVERSATION_DRAWN_ATTRIBUTE, "page");
-    await flush();
+    await settle();
 
     // Act
     document.documentElement.setAttribute(CONVERSATION_DRAWN_ATTRIBUTE, "refused");
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toHaveLength(1);
@@ -151,12 +148,12 @@ describe("installPageDrawnReport", () => {
     answer = refused("unknownPage");
     report = installPageDrawnReport(context(), document);
     document.documentElement.setAttribute(CONVERSATION_DRAWN_ATTRIBUTE, "page");
-    await flush();
+    await settle();
     answer = success();
 
     // Act
     attach();
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toHaveLength(2);
@@ -169,7 +166,7 @@ describe("installPageDrawnReport", () => {
 
     // Act
     document.documentElement.setAttribute(CONVERSATION_DRAWN_ATTRIBUTE, "page");
-    await flush();
+    await settle();
 
     // Assert
     expect((await forwardedRecord(capture, "page.drawn-report-refused")).level.case).toBe("error");
@@ -181,7 +178,7 @@ describe("installPageDrawnReport", () => {
 
     // Act
     document.documentElement.setAttribute(CONVERSATION_DRAWN_ATTRIBUTE, "page");
-    await flush();
+    await settle();
 
     // Assert
     expect((await forwardedRecord(capture, "page.drawn-reported")).level.case).toBe("info");
@@ -193,7 +190,7 @@ describe("installPageDrawnReport", () => {
 
     // Act
     document.documentElement.setAttribute(CONVERSATION_DRAWN_ATTRIBUTE, "page");
-    await flush();
+    await settle();
 
     // Assert
     expect(sent).toEqual([]);

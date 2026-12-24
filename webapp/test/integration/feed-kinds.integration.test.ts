@@ -39,7 +39,7 @@ import {
   FeedMergeFoldSchema,
 } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 
-import { HARNESS_EPOCH_MS, bootColdOnce, filedFailureArms, sharedMount, startHarness, type Harness } from "./harness";
+import { HARNESS_EPOCH_MS, filedFailureArms, sharedMount, startHarness, type Harness } from "./harness";
 import { FoldMergeBubbleResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_fold_merge_bubble_pb";
 import { ReadMergeTestsRunOutputResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
 import { ROOT_FEED } from "./fake-daemon";
@@ -139,8 +139,6 @@ import type { GetFeedPageRequest } from "../../../proto/gen/ts/zettel/v1/endpoin
 import { QUESTION_CONTROL_CLASS } from "../../src/feed/response-question.js";
 
 let harness: Harness;
-
-bootColdOnce();
 
 /**
  * THE FILE'S ONE MOUNTED APP. A case about what a row draws takes its slice of

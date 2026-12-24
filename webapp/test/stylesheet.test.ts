@@ -23,19 +23,19 @@ describe("inDocument", () => {
   it("takes the element and the stylesheet down once the check returns", () => {
     // Arrange
     const el = document.createElement("span");
-    const sheets = document.head.querySelectorAll("style").length;
+    const sheets = document.styleSheets.length;
 
     // Act
     inDocument(el, () => undefined);
 
     // Assert
-    expect([el.isConnected, document.head.querySelectorAll("style").length]).toEqual([false, sheets]);
+    expect([el.isConnected, document.styleSheets.length]).toEqual([false, sheets]);
   });
 
   it("takes the element and the stylesheet down when the check throws", () => {
     // Arrange
     const el = document.createElement("span");
-    const sheets = document.head.querySelectorAll("style").length;
+    const sheets = document.styleSheets.length;
 
     // Act
     const act = (): void =>
@@ -45,7 +45,83 @@ describe("inDocument", () => {
 
     // Assert
     expect(act).toThrow("boom");
-    expect([el.isConnected, document.head.querySelectorAll("style").length]).toEqual([false, sheets]);
+    expect([el.isConnected, document.styleSheets.length]).toEqual([false, sheets]);
+  });
+});
+
+describe("installStylesheet", () => {
+  /** What the cascade paints a green dot, mounted for the one read. */
+  const paintOfGreenDot = (): string => {
+    const dot = document.createElement("span");
+    dot.className = "st tone-green";
+    document.body.append(dot);
+    try {
+      return cascadedValue(dot, "color");
+    } finally {
+      dot.remove();
+    }
+  };
+
+  it("installs the one parsed sheet every time", () => {
+    // Arrange
+    const first = installStylesheet();
+    const sheet = document.styleSheets[document.styleSheets.length - 1];
+    first();
+
+    // Act
+    const second = installStylesheet();
+    const again = document.styleSheets[document.styleSheets.length - 1];
+    second();
+
+    // Assert
+    expect(again).toBe(sheet);
+  });
+
+  it("paints an element drawn before the install, whose style was already read", () => {
+    // Arrange: a style read with no stylesheet, which jsdom keeps.
+    const dot = document.createElement("span");
+    dot.className = "st tone-green";
+    document.body.append(dot);
+    const before = cascadedValue(dot, "color");
+
+    // Act
+    const teardown = installStylesheet();
+    const during = cascadedValue(dot, "color");
+    teardown();
+    const after = cascadedValue(dot, "color");
+    dot.remove();
+
+    // Assert
+    expect([during, after]).toEqual(["var(--ok)", before]);
+  });
+
+  it("stands until the last of two installs is taken down", () => {
+    // Arrange
+    const outer = installStylesheet();
+    const inner = installStylesheet();
+
+    // Act
+    inner();
+    const between = paintOfGreenDot();
+    outer();
+
+    // Assert
+    expect([between, document.styleSheets.length]).toEqual(["var(--ok)", 0]);
+  });
+
+  it("is taken down once by a teardown called twice", () => {
+    // Arrange
+    const outer = installStylesheet();
+    const inner = installStylesheet();
+
+    // Act
+    inner();
+    inner();
+    const between = paintOfGreenDot();
+    outer();
+
+    // Assert
+    expect(between).toBe("var(--ok)");
   });
 });
 
@@ -60,13 +136,13 @@ describe("cascadedValueIn", () => {
 
   it("takes the pair and the stylesheet down once it answers", () => {
     // Arrange
-    const sheets = document.head.querySelectorAll("style").length;
+    const sheets = document.styleSheets.length;
 
     // Act
     cascadedValueIn("q-verdict", "badge q-chip", "color");
 
     // Assert
-    expect([document.body.querySelector(".q-verdict"), document.head.querySelectorAll("style").length]).toEqual([null, sheets]);
+    expect([document.body.querySelector(".q-verdict"), document.styleSheets.length]).toEqual([null, sheets]);
   });
 });
 
@@ -90,18 +166,18 @@ describe("inRail", () => {
   it("takes the rail and the stylesheet down once the check returns", () => {
     // Arrange
     const dot = document.createElement("span");
-    const sheets = document.head.querySelectorAll("style").length;
+    const sheets = document.styleSheets.length;
 
     // Act
     inRail(dot, () => undefined);
 
     // Assert
-    expect([document.getElementById("ws-sidebar"), document.head.querySelectorAll("style").length]).toEqual([null, sheets]);
+    expect([document.getElementById("ws-sidebar"), document.styleSheets.length]).toEqual([null, sheets]);
   });
 
   it("takes the rail and the stylesheet down when the check throws", () => {
     // Arrange
-    const sheets = document.head.querySelectorAll("style").length;
+    const sheets = document.styleSheets.length;
 
     // Act
     const act = (): void =>
@@ -111,7 +187,7 @@ describe("inRail", () => {
 
     // Assert
     expect(act).toThrow("boom");
-    expect([document.getElementById("ws-sidebar"), document.head.querySelectorAll("style").length]).toEqual([null, sheets]);
+    expect([document.getElementById("ws-sidebar"), document.styleSheets.length]).toEqual([null, sheets]);
   });
 });
 
@@ -128,7 +204,7 @@ describe("the cold parse on import", () => {
 
   it("leaves no stylesheet installed in the document", () => {
     // Arrange / Act: the import already parsed once and took it down.
-    const left = document.head.querySelectorAll("style").length;
+    const left = document.styleSheets.length;
 
     // Assert
     expect(left).toBe(0);

@@ -631,7 +631,12 @@ var Suites = []Suite{
 				Command: []string{"node", "bin/check-personal-values.mjs", "--host-digest"},
 				Env:     []string{"CAPTURE_PERSONAL_NAMES", "CAPTURE_PERSONAL_EMAILS"}}},
 		}, BindingBytes: []string{"checkoutscans"}}},
+	// BATCHED LARGER THAN THE DEFAULT. Nearly every gate starts every one of its
+	// batches, since a change to a module many files import touches a file of
+	// each, and a process whose files' tests took 52ms still cost 2.9 CPU-seconds
+	// (2026-12-24).
 	{Name: "webapp", Kind: Vitest, Path: "webapp", IntegrationConfig: "vitest.integration.config.ts",
+		Batch: &Batching{Max: 72, Min: 24},
 		Reuse: &Reuse{Inputs: []string{
 			// The vocabulary and the glyph pictures its tests read as data, and
 			// the scripts its npm hooks run. What it imports, from inside its

@@ -25,7 +25,8 @@ import {
 } from "../../src/login/request.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { CAPPED_CLASSES } from "../../src/expand.js";
-import { countingTicker, harness, settle, type FeedScript } from "./harness.js";
+import { countingTicker, harness, type FeedScript } from "./harness.js";
+import { settle } from "../settled.js";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -391,7 +392,7 @@ describe("drawOutcomeMarker: the actions", () => {
   it("resends the prompt as said through SubmitPrompt, as a card action", async () => {
     const { el, h } = draw(vendor({ errorType: { text: "x" }, resend: { said: SAID } }));
     (el.querySelector('[data-action="resend"]') as HTMLElement).click();
-    await settle((ms) => vi.advanceTimersByTimeAsync(ms));
+    await settle();
     const req = h.calls.submitPrompt[0];
     expect([
       h.calls.submitPrompt.length,
@@ -405,7 +406,7 @@ describe("drawOutcomeMarker: the actions", () => {
     const { el } = draw(vendor({ errorType: { text: "x" }, resend: { said: SAID } }));
     const button = el.querySelector('[data-action="resend"]') as HTMLElement;
     button.click();
-    await settle((ms) => vi.advanceTimersByTimeAsync(ms));
+    await settle();
     expect(button.getAttribute("data-resent")).toBe("true");
   });
 
@@ -417,7 +418,7 @@ describe("drawOutcomeMarker: the actions", () => {
         }),
     });
     (el.querySelector('[data-action="resend"]') as HTMLElement).click();
-    await settle((ms) => vi.advanceTimersByTimeAsync(ms));
+    await settle();
     expect(el.querySelector('.outcome-marker-actions .refusal')?.getAttribute("data-arm")).toBe("noSession");
   });
 

@@ -156,8 +156,3 @@ export function askHarness(script: AskScript = {}, previous?: HTMLElement): AskH
     },
   };
 }
-
-/** Let a scripted answer settle; the router hands it back on a timer. */
-export async function settle(advance: (ms: number) => Promise<unknown>): Promise<void> {
-  for (let i = 0; i < 30; i += 1) await advance(0);
-}

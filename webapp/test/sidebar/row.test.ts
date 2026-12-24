@@ -86,6 +86,7 @@ import { cascadedValue, inRail } from "../stylesheet.js";
 import { lineOf, moreOf } from "./row-parts.js";
 import { boxRect } from "../dom-rect.js";
 import { createLogger } from "../../src/log.js";
+import { settle } from "../settled.js";
 
 /** The click a backlogged row states (frontend.v1.RosterRowClick.show). */
 const SHOW_CLICK = { click: { case: "show", value: {} } } as const;
@@ -146,7 +147,7 @@ function hoverOut(drawn: HTMLElement): void {
 
 async function click(control: Element): Promise<void> {
   (control as HTMLElement).dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+  await settle();
 }
 
 /** A divider's main-workspace selection a test never clicks. */
@@ -729,7 +730,7 @@ describe("the detail panel", () => {
     const drawn = drawRosterRow(row({ id: "ws-1" }), sc, "R");
 
     paintRowDetail(drawn, true);
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await settle();
 
     expect([asked, panelOf(drawn).querySelector(".memory dd")?.textContent]).toEqual([["ws-1"], "not running"]);
     paintRowDetail(drawn, false);
@@ -748,7 +749,7 @@ describe("the detail panel", () => {
     const drawn = drawRosterRow(row({ id: "ws-1", finished: true, click: REVERT_CLICK }), sc, "R");
 
     paintRowDetail(drawn, true);
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await settle();
 
     expect(asked).toEqual(["ws-1"]);
     paintRowDetail(drawn, false);

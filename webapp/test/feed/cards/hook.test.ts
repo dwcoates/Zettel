@@ -31,6 +31,7 @@ import { cascadedValue, installStylesheet } from "../../stylesheet.js";
 import { measureTitle } from "../title-measure.js";
 import { orderFor } from "../../feed-order.js";
 import { stoppedClock, toolCardHeadParts } from "./tool-card-head-shape.js";
+import { settle } from "../../settled.js";
 
 const SINK: FailureSink = { report: () => {}, retract: () => {} };
 
@@ -91,11 +92,6 @@ function hook(outcome: FeedHook["outcome"], gated?: FeedId): FeedHook {
     gatedCall: gated === undefined ? undefined : { row: gated },
     outcome,
   });
-}
-
-/** Let the reveal's promise settle. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 10; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 beforeEach(() => {

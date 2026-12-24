@@ -23,6 +23,7 @@ import {
 } from "../src/latency-report.js";
 import type { DaemonContext } from "../src/rpc/context.js";
 import { captureLogRecords, forwardedRecord, forwardedRecords } from "./log-capture.js";
+import { settle } from "./settled.js";
 
 const WORKSPACE = create(WorkspaceRefSchema, { id: "ws-1", dir: "/work/ws-1" });
 
@@ -138,10 +139,6 @@ class FakePage {
     return this.timers.filter((t) => t.live).map((t) => t.ms);
   }
 }
-
-const settle = async (): Promise<void> => {
-  for (let i = 0; i < 5; i++) await Promise.resolve();
-};
 
 const kinds = (batch: ReportedLatency[]): ReportedLatencyKind[] => batch.map((l) => l.kind);
 

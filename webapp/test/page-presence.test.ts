@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The page's presence log: hide/show, focus/blur, coalesced resizes, and the
 // repaint measured after each show or resize. See src/page-presence.ts.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { frameQueue, type FrameQueue } from "./frame-queue.js";
 import { captureLogRecords, type LogCapture } from "./log-capture.js";
@@ -24,8 +24,8 @@ function setVisibility(state: "visible" | "hidden"): void {
 }
 
 function setSize(width: number, height: number): void {
-  Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
-  Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
+  vi.stubGlobal("innerWidth", width);
+  vi.stubGlobal("innerHeight", height);
 }
 
 async function operations(): Promise<string[]> {
@@ -49,6 +49,7 @@ beforeEach(() => {
 
 afterEach(() => {
   presence.stop();
+  vi.unstubAllGlobals();
 });
 
 describe("page presence log", () => {

@@ -22,6 +22,7 @@ import {
 import { NO_SESSION_DASH } from "../../src/topbar/no-session.js";
 import { oneofArms } from "../arms.js";
 import { RecordingSink, appContext, openPanel, topbarContext } from "./fixtures.js";
+import { settle } from "../settled.js";
 
 const option = (level: AgentEffortLevel, displayName: string) =>
   create(TopbarEffortOptionSchema, { level, displayName });
@@ -165,7 +166,7 @@ describe("the pick", () => {
   ): Promise<HTMLElement> {
     const { host, tc } = topbarContext(appContext({ setEffort }));
     openAndPick(host, mountSelector(tc, host), "HIGH");
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     return host;
   }
 
@@ -182,7 +183,7 @@ describe("the pick", () => {
     );
     // Act
     openAndPick(host, mountSelector(tc, host), "HIGH");
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     // Assert
     expect(sent).toBe(AgentEffortLevel.HIGH);
   });
@@ -255,7 +256,7 @@ describe("the pick", () => {
     );
     // Act
     openAndPick(host, mountSelector(tc, host), "HIGH");
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     // Assert
     expect([sink.reported.map((k) => k.kind.case), host.querySelector(".refusal")]).toEqual([
       ["frameUndecodable"],
@@ -279,12 +280,12 @@ describe("the pick", () => {
       }),
     );
     openAndPick(host, mountSelector(tc, host), "HIGH");
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     // Act
     openPanel(host)!
       .querySelector('[data-effort-option="HIGH"]')!
       .dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     // Assert
     expect(host.querySelector(".refusal")).toBeNull();
   });

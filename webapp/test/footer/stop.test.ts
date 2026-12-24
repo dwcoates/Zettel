@@ -22,6 +22,7 @@ import {
   interruptSuccess,
   type Harness,
 } from "./harness.js";
+import { settle } from "../settled.js";
 
 // THE CONTROLS ARE BUILT AS A PAIR, once per footer mount, because a stop's
 // answer has to survive the redraw the stop itself causes (see StopControls).
@@ -38,11 +39,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-
-/** The scripted router answers on timers; let every promise settle. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 40; i += 1) await vi.advanceTimersByTimeAsync(0);
-}
 
 /** Click the control's primary button. */
 function press(control: HTMLElement, selector = "[data-interrupt]"): void {

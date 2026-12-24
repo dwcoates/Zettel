@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, vi } from "vitest";
 import { tearDownPage } from "../src/page-teardown.js";
+import { resetPageState } from "./page-state.js";
+import { restoreWorkerPage } from "./worker-page.js";
 import { restoreWorkerTimers } from "./worker-timers.js";
 
 /**
@@ -35,6 +37,10 @@ import { restoreWorkerTimers } from "./worker-timers.js";
  *   one dismissal, anything `perDocument` made) would still stand for the
  *   next: `dismiss.test.ts` listed six link popups behind `link-hover.test.ts`
  *   (2026-12-25, a merge gate). The page is torn down after every test.
+ *
+ * What a file leaves in the page's head, its address and its storage is taken
+ * off once per file instead (test/worker-page.ts), since a file may arrange
+ * those once for all its cases.
  *
  * So every unit test starts on an empty page with no selection, a bare root
  * element and the document as the environment made it, and ENDS on the real
@@ -75,8 +81,15 @@ function pristine(doc: Document): Map<string | symbol, PropertyDescriptor> {
 
 if (typeof document !== "undefined") pristine(document);
 
-// Once per file, as this one loads: the timers a previous file's spies left dead.
+// Once per file, as this one loads: the globals a previous file's failing case
+// left stubbed, the timers its spies left dead, and what it left on the page.
+// The logger goes in before the page's stops, since a stop may log and the
+// previous file may have taken its logger out.
 restoreWorkerTimers();
+if (typeof document !== "undefined") {
+  resetPageState();
+  restoreWorkerPage();
+}
 
 /**
  * Puts DOC's own properties back as the environment made them: a property a

@@ -41,7 +41,8 @@ import {
   FEED_TABLINE_CLOCK_CLASS,
 } from "../../../src/feed/tabs.js";
 import { armsOf } from "../arms.js";
-import { askHarness, ROW_ID, settle as drain, WORKSPACE } from "./harness.js";
+import { askHarness, ROW_ID, WORKSPACE } from "./harness.js";
+import { settle } from "../../settled.js";
 import { ASK_WAITING_WORD } from "../../../src/feed/asks/ask-words.js";
 import { runningClock, stoppedClock, toolCardHeadParts } from "../cards/tool-card-head-shape.js";
 import { orderFor } from "../../feed-order.js";
@@ -100,10 +101,6 @@ function clickOpt(el: HTMLElement, label: string): void {
 /** A batch of `n` single-select questions, each headed and texted by its index. */
 function singles(n: number): FeedQuestionItem[] {
   return Array.from({ length: n }, (_v, i) => item({ header: `q${i}`, text: `q${i}?` }));
-}
-
-async function settle(): Promise<void> {
-  await drain(vi.advanceTimersByTimeAsync);
 }
 
 beforeEach(() => {

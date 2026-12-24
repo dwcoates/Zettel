@@ -94,6 +94,7 @@ import { selectable } from "../selectable.js";
 import { sentTo } from "./addresses.js";
 import { plainProse } from "../prose.js";
 import { cascadedValue, inDocument } from "../stylesheet.js";
+import { settle } from "../settled.js";
 
 /** A scroll box's rect, for fixtures whose box is never measured for a collapse. */
 const boxRect = (): DOMRect => ({ top: 0 }) as DOMRect;
@@ -187,10 +188,6 @@ function drawnIds(host: HTMLElement): string[] {
   return [...host.querySelectorAll(".feed-rows > [data-feed-row]")].map(
     (el) => el.getAttribute("data-feed-row") ?? "",
   );
-}
-
-async function settle(): Promise<void> {
-  for (let i = 0; i < 30; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 describe("isBubbleRow", () => {

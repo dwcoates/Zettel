@@ -39,6 +39,7 @@ import {
 import { oneofArms } from "../arms.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { RecordingSink, appContext, openPanel, topbarContext } from "./fixtures.js";
+import { settle } from "../settled.js";
 
 /** The repository every chip carries. */
 const REPOSITORY = create(RepositoryRefSchema, { id: "repo-1", dir: "/repos/one" });
@@ -117,9 +118,6 @@ describe("drawTopbarProductionChecks", () => {
     );
   });
 });
-
-/** Settle every microtask and the router transport's own hop. */
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** What a mounted chip was asked, by rpc. */
 interface Sent {

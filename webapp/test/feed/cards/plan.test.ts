@@ -23,6 +23,7 @@ import { drawFeedPlan, EDIT_PLAN_TEXT, PLAN_STATE_ARMS } from "../../../src/feed
 import type { RowContext } from "../../../src/feed/renderers.js";
 import { FITTING_TREE, WIDE_TREE, stagedCols, treeLineWidths, useTreeLayout } from "../../tree-layout.js";
 import { servedProse } from "../../prose.js";
+import { settle } from "../../settled.js";
 
 /**
  * The oneof as an INIT shape rather than a built message: the fixtures below
@@ -82,11 +83,6 @@ function planned(markdown: string, path?: string): InitOfFeedPlan {
     case: "planned",
     value: { prose: { prose: servedProse(markdown) }, edit: path === undefined ? undefined : { path } },
   };
-}
-
-/** Let the scripted answer settle; the router hands it back on a timer. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 beforeEach(() => {

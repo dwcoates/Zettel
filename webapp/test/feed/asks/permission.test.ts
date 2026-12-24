@@ -29,7 +29,8 @@ import {
 import { ASK_WAITING_WORD } from "../../../src/feed/asks/ask-words.js";
 import { runningClock, stoppedClock, toolCardHeadParts } from "../cards/tool-card-head-shape.js";
 import { armsOf } from "../arms.js";
-import { askHarness, ROW_ID, settle as drain, WORKSPACE } from "./harness.js";
+import { askHarness, ROW_ID, WORKSPACE } from "./harness.js";
+import { settle } from "../../settled.js";
 import { orderFor } from "../../feed-order.js";
 import { recordingFailures } from "../../failure-sink.js";
 
@@ -57,10 +58,6 @@ function refused(cause: MessageInitShape<typeof AnswerPermissionErrorSchema>["ca
   return create(AnswerPermissionResponseSchema, {
     result: { case: "error", value: { cause } },
   });
-}
-
-async function settle(): Promise<void> {
-  await drain(vi.advanceTimersByTimeAsync);
 }
 
 beforeEach(() => {

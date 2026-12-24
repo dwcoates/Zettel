@@ -1054,6 +1054,18 @@ webapp's source anywhere else, naming the file and the read; its
 `BEHAVIOR_READS` lists, each with its reason, the few reads that load the
 source to run it rather than to check it.
 
+### A unit test waits with `settle()`
+
+`settle()` (`test/settled.ts`) resolves once the work under way is done: every
+microtask queued now and every one those queue has run, and every timer set
+before the call and due has fired, under the real clock and a fake one alike.
+One turn is the whole wait, because the event loop runs the microtask queue dry
+before its next task, so a call over the in-memory router transport and all its
+answer sets off has ended by then. Never spin turns or hand-roll a
+`setTimeout(resolve, 0)`: `rules/settled.rules.test.ts` refuses both. Work that
+leaves the microtask queue (a later timer, a socket, a file) is awaited by its
+own promise, or by moving the clock. `settledByNextTask` asks whether a promise has settled by then.
+
 ### Integration cases share one mounted app
 
 The canonical process of `test/integration/` is the app itself, mounted and
@@ -1092,11 +1104,20 @@ this suite applies it.
     throws);
   - the arms that move the page (`transferring_away`, `not_yet_adopted`:
     `PAGE_LIFECYCLE_ARMS` in refusals), adoption, the login terminal;
-  - a provoked malformed frame or client failure, which stays on the page.
+  - a page error, which stays on the page. (A filed client failure does not:
+    the harness retracts every failure still standing at a case's end.)
   A fresh mount displaces the file's shared one (one document holds one
   page) and the next shared case mounts it again, so a file runs its fresh
-  cases together where it can (refusals runs them last in each site's
-  block).
+  cases together where it can (refusals runs them last in the file).
+- **One act read by several cases** is run once, by `actOnce(act)`
+  (`harness.ts`): `const page = actOnce(async () => ...)` in a `describe`
+  boots and acts in a `beforeAll`, and each case reads `page()`. It is for
+  cases that provoke the same thing on a fresh mount and each check a
+  different part of the result (a dead stream's card, its log record, its
+  count). Such a case reads, or moves the page on in a way no later case's
+  answer depends on (a case that advances the clock stands last). It never
+  assigns `page()` to the file's `harness`, whose `afterEach` would stop the
+  page under the cases after it.
 - Measured alone, CPU before and after (2026-11-20): feed-kinds 25.7 to
   10.2 CPU-s, footer 22.7 to 8.3, refusals 24.7 to 19.6, topbar 13.3 to 8.2,
   sidebar 10.7 to 9.5, feed-routing 8.4 to 8.1.
@@ -1111,7 +1132,7 @@ duration actually observed, never left at a tool default. Measured against
 |---|---|---|---|---|
 | unit `testTimeout`/`hookTimeout` (`vitest.config.ts`) | 5000ms / 10000ms | 850ms / 850ms | 272.8ms (`test/feed/cards/shell.test.ts`, re-measured; see below) | no real I/O, everything fake-timered |
 | integration `testTimeout`/`hookTimeout` (`vitest.integration.config.ts`) | 5000ms / 10000ms | 3000ms / 3000ms | 1475ms under the merge queue's full-host gate run (445 passing `refusals.integration.test.ts` tests across 251 gate runs, 2026-10-13; p50 368ms, p99 1006ms); 274.8ms unloaded | in-process loopback fake daemon, instant to start, so the spread is the host's load; a 900ms bound from the unloaded figure timed out 34 healthy tests in gate runs |
-| `COLD_BOOT_TIMEOUT_MS` (`bootColdOnce`, `test/integration/harness.ts`) | 900ms (the hook bound) | 1800ms | 602ms at a load average of ~60 (971ms at 100-300) | a file's FIRST app boot compiles the whole app lazily, ~3-4x a warm boot; it is paid in a `beforeAll` so no test body carries it |
+| `COLD_BOOT_TIMEOUT_MS` (`bootColdOnce` and `sharedMount`, `test/integration/harness.ts`) | 900ms (the hook bound) | 1800ms | 602ms at a load average of ~60 (971ms at 100-300) | a file's FIRST app boot compiles the whole app lazily, ~3-4x a warm boot; it is paid in a `beforeAll` so no test body carries it |
 | `COLD_BOOT_TIMEOUT_MS` (`beforeAll`, `test/main.test.ts`) | 5000ms (the file's test bound, paid by its first test) | 15000ms | 3.15s over 20 runs at a load average of ~112; 5.59s once on the contended host | the first `import("../src/main.js")` in a worker fetches and compiles the whole graph, ~10x a warm import; paid once before any test |
 | `BOOT_TIMEOUT_MS` (`test/main.test.ts`, each test and its `afterEach`) | 5000ms | 4500ms | 536ms at ~112; 1.45s on the contended host | each test re-evaluates the whole mocked graph (`vi.resetModules`), because `main.ts` boots at import time; `afterEach` awaits a boot still in flight so none outlives its test |
 | webkit `hookTimeout` (`vitest.webkit.config.ts`) | 10000ms (default) | 90000ms | 16.7s over three runs of the suite at a load average of 21 to 26 (`anchoring.webkit.test.ts`: its bundle and the 120-step pass, all in `beforeAll`); 29.4s on the contended host, when the hook launched its own browser too | a real browser pass; the tests only read its result, so `testTimeout` stays 850ms |
@@ -1119,12 +1140,13 @@ duration actually observed, never left at a tool default. Measured against
 | `CONNECT_TIMEOUT_MS` (`test/webkit/browser.ts`) | none (Playwright's default) | 5000ms | 193ms over 47 connections at ~21; about 1.35s at the same 7x | a file's connection to a browser already running |
 | `SETTLE_ROUND_CAP` (`test/integration/harness.ts`) | 60 rounds | 60 rounds (unchanged) | 24 rounds (also in `refusals.integration.test.ts`) | already a ~2.5x margin; the 3x rule would ask for 72, which is looser than the current cap, so it stays — a bound is never loosened to fit a formula |
 
-**Every integration file that boots the app calls `bootColdOnce()` at its top
-level.** The first boot in an isolated file is its cold start, and under load
-it alone crossed the then-900ms `testTimeout`, failing exactly the first test of
-each file. The helper pays it in a `beforeAll` under its own measured bound
-(above); `harness.self.test.ts` fails any file that calls `startHarness`
-without it.
+**Every integration file that boots the app pays its cold boot once, at its top
+level**: through its `sharedMount(...)`, or through `bootColdOnce()` in a file
+that shares no mount, never both. The first boot in a file is its cold start,
+and under load it alone crossed the then-900ms `testTimeout`, failing exactly
+the first test of each file. Both pay it in a `beforeAll` under its own measured
+bound (above); `rules/integration/harness.self.rules.test.ts` fails a file that
+pays it no time or twice.
 
 Apart from those cold boots and `test/main.test.ts`'s per-test boots, no per-site exception was needed: nothing in either suite (xterm/login
 terminal included) took long enough to need its own raised `timeout`. If a

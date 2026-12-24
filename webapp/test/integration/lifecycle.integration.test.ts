@@ -19,7 +19,7 @@ import { WatchDaemonResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpo
 import { DrainReasonSchema } from "../../../proto/gen/ts/zettel/v1/drain_reason_pb";
 import { AdoptWebWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
 
-import { bootColdOnce, startHarness, type Harness } from "./harness";
+import { actOnce, sharedMount, startHarness, type Harness } from "./harness";
 import { REFUSAL_FACTS, ROOT_FEED, type RpcName } from "./fake-daemon";
 import {
   DRAIN_REASON_ARMS,
@@ -43,10 +43,20 @@ import {
 
 let harness: Harness;
 
-bootColdOnce();
+/**
+ * THE FILE'S ONE MOUNTED APP, for the cases a cancelled drain undoes. An act
+ * that changes the whole page (a move, a bounce) boots its own: once for all
+ * the cases that read it (`actOnce`), or per case where the case acts on it.
+ */
+const shared = sharedMount({
+  endCase: async (app) => {
+    app.fake.cancelDrain();
+    await app.settle();
+  },
+});
 
 afterEach(async () => {
-  await harness?.stop();
+  if (harness !== undefined && !shared.owns(harness)) await harness.stop();
 });
 
 /** The footer's line for a restart scheduled and for one under way. */
@@ -85,75 +95,83 @@ describe("the transfer", () => {
    */
   const transfer = async (
     adoptingBuild?: string,
-  ): Promise<{ second: Awaited<ReturnType<Harness["startSecondDaemon"]>> }> => {
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchWebWorkspace");
-    await harness.fake.awaitStream("watchFooter");
-    if (adoptingBuild !== undefined) adoptedOn(harness, adoptingBuild);
-    const second = await harness.startSecondDaemon();
-    harness.fake.transfer(WORKSPACE_ID, second.baseUrl);
-    await harness.settle();
-    return { second };
+  ): Promise<Harness> => {
+    const h = await startHarness();
+    await h.fake.awaitStream("watchWebWorkspace");
+    await h.fake.awaitStream("watchFooter");
+    if (adoptingBuild !== undefined) adoptedOn(h, adoptingBuild);
+    const second = await h.startSecondDaemon();
+    h.fake.transfer(WORKSPACE_ID, second.baseUrl);
+    await h.settle();
+    return h;
   };
 
-  it("adopts the workspace in place, once at boot and once for the transfer", async () => {
-    // Arrange / Act
-    await transfer();
-    // Assert
-    expect(harness.fake.calls("adoptWebWorkspace")).toHaveLength(2);
+  describe("to a daemon on this page's own build", () => {
+    const moved = actOnce(() => transfer());
+
+    it("adopts the workspace in place, once at boot and once for the transfer", () => {
+      // Arrange / Act
+      const page = moved();
+      // Assert
+      expect(page.fake.calls("adoptWebWorkspace")).toHaveLength(2);
+    });
+
+    it("echoes the workspace on the in-place adoption", () => {
+      // Arrange / Act
+      const page = moved();
+      // Assert
+      const requests = page.fake.calls<{ workspace?: { id: string } }>("adoptWebWorkspace");
+      expect(requests[1]?.workspace?.id).toBe(WORKSPACE_ID);
+    });
+
+    it("stays live on its own build", () => {
+      // Arrange / Act
+      const page = moved();
+      // Assert
+      expect(page.ctx.isQuiesced()).toBe(false);
+      expect(page.$("[data-moved]")).toBeNull();
+    });
+
+    it("reopens its view streams where the workspace is served now", () => {
+      // Arrange / Act
+      const page = moved();
+      // Assert
+      expect(page.fake.liveStreams("watchFooter", WORKSPACE_ID)).toBe(1);
+    });
+
+    it("sends nothing at all to the successor's own address", () => {
+      // Arrange / Act
+      const page = moved();
+      // Assert: every call goes to the page's one origin.
+      expect(page.secondFake?.log()).toHaveLength(0);
+    });
+
+    it("reports no failure for a transfer, which is orderly", async () => {
+      // Arrange / Act
+      const page = moved();
+      await page.tick(5_000);
+      // Assert
+      expect(page.failureArms()).not.toContain("daemonUnreachable");
+    });
   });
 
-  it("echoes the workspace on the in-place adoption", async () => {
-    // Arrange / Act
-    await transfer();
-    // Assert
-    const requests = harness.fake.calls<{ workspace?: { id: string } }>("adoptWebWorkspace");
-    expect(requests[1]?.workspace?.id).toBe(WORKSPACE_ID);
-  });
+  describe("to a daemon on another build", () => {
+    const moved = actOnce(() => transfer("another-build"));
 
-  it("stays live on its own build", async () => {
-    // Arrange / Act
-    await transfer();
-    // Assert
-    expect(harness.ctx.isQuiesced()).toBe(false);
-    expect(harness.$("[data-moved]")).toBeNull();
-  });
+    it("draws the move in the footer and goes quiet when the adopting daemon serves another build", () => {
+      // Arrange / Act
+      const page = moved();
+      // Assert
+      expect(page.$(`[data-component="footer"] [data-moved="${page.secondFake?.baseUrl}"]`)).not.toBeNull();
+      expect(page.ctx.isQuiesced()).toBe(true);
+    });
 
-  it("reopens its view streams where the workspace is served now", async () => {
-    // Arrange / Act
-    await transfer();
-    // Assert
-    expect(harness.fake.liveStreams("watchFooter", WORKSPACE_ID)).toBe(1);
-  });
-
-  it("sends nothing at all to the successor's own address", async () => {
-    // Arrange / Act
-    const { second } = await transfer();
-    // Assert: every call goes to the page's one origin.
-    expect(second.log()).toHaveLength(0);
-  });
-
-  it("reports no failure for a transfer, which is orderly", async () => {
-    // Arrange / Act
-    await transfer();
-    await harness.tick(5_000);
-    // Assert
-    expect(harness.failureArms()).not.toContain("daemonUnreachable");
-  });
-
-  it("draws the move in the footer and goes quiet when the adopting daemon serves another build", async () => {
-    // Arrange / Act
-    const { second } = await transfer("another-build");
-    // Assert
-    expect(harness.$(`[data-component="footer"] [data-moved="${second.baseUrl}"]`)).not.toBeNull();
-    expect(harness.ctx.isQuiesced()).toBe(true);
-  });
-
-  it("cancels its view streams when the adopting daemon serves another build", async () => {
-    // Arrange / Act
-    await transfer("another-build");
-    // Assert
-    expect(harness.fake.liveStreams("watchFooter", WORKSPACE_ID)).toBe(0);
+    it("cancels its view streams when the adopting daemon serves another build", () => {
+      // Arrange / Act
+      const page = moved();
+      // Assert
+      expect(page.fake.liveStreams("watchFooter", WORKSPACE_ID)).toBe(0);
+    });
   });
 });
 
@@ -165,8 +183,7 @@ describe("the transfer", () => {
 describe("a WatchDaemon push arm this build has no case for", () => {
   it("raises no failure card", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
+    harness = await shared();
     // Act
     harness.fake.pushMutationProgress("op-1");
     await harness.settle();
@@ -176,8 +193,7 @@ describe("a WatchDaemon push arm this build has no case for", () => {
 
   it("draws nothing for it", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
+    harness = await shared();
     // Act
     harness.fake.pushMutationProgress("op-1");
     await harness.settle();
@@ -188,8 +204,7 @@ describe("a WatchDaemon push arm this build has no case for", () => {
 
   it("leaves the stream standing, so the next push it DOES know still lands", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
+    harness = await shared();
     harness.fake.pushMutationProgress("op-1");
     await harness.settle();
     // Act
@@ -206,8 +221,7 @@ describe("a WatchDaemon push arm this build has no case for", () => {
 describe("a reload_elisp push reaching a webview", () => {
   it("raises no failure card", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
+    harness = await shared();
     // Act
     harness.fake.pushReloadElisp("/checkout", "elisp-build");
     await harness.settle();
@@ -217,8 +231,7 @@ describe("a reload_elisp push reaching a webview", () => {
 
   it("leaves the stream standing, so the next push it DOES know still lands", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
+    harness = await shared();
     harness.fake.pushReloadElisp("/checkout", "elisp-build");
     await harness.settle();
     // Act
@@ -241,8 +254,7 @@ const EMACS_ONLY_PUSHES: ReadonlyArray<readonly [string, (h: Harness) => void]> 
 describe.each(EMACS_ONLY_PUSHES)("a %s push reaching a webview", (_arm, push) => {
   it("raises no failure card", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
+    harness = await shared();
     // Act
     push(harness);
     await harness.settle();
@@ -252,8 +264,7 @@ describe.each(EMACS_ONLY_PUSHES)("a %s push reaching a webview", (_arm, push) =>
 
   it("leaves the stream standing, so the next push it DOES know still lands", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
+    harness = await shared();
     push(harness);
     await harness.settle();
     // Act
@@ -267,8 +278,7 @@ describe.each(EMACS_ONLY_PUSHES)("a %s push reaching a webview", (_arm, push) =>
 describe("the scheduled restart line", () => {
   it.each(DRAIN_REASON_ARMS.filter((arm) => arm !== "deploy"))("draws a scheduled drain for the %s reason", async (arm) => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
+    harness = await shared();
     // Act
     harness.fake.scheduleDrain(60_000n, drainReason(arm));
     await harness.settle();
@@ -278,8 +288,7 @@ describe("the scheduled restart line", () => {
 
   it("draws no line for the deploy reason, pulsing the sidebar title instead", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
+    harness = await shared();
     // Act
     harness.fake.scheduleDrain(60_000n, drainReason("deploy"));
     await harness.settle();
@@ -290,8 +299,7 @@ describe("the scheduled restart line", () => {
 
   it("draws the operator's own note verbatim", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
+    harness = await shared();
     // Act
     harness.fake.scheduleDrain(60_000n, drainReason("operator"));
     await harness.settle();
@@ -301,8 +309,7 @@ describe("the scheduled restart line", () => {
 
   it("counts down to the served instant", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
+    harness = await shared();
     harness.fake.scheduleDrain(60_000n, drainReason("maintenance"));
     await harness.settle();
     const before = harness.$(SCHEDULED)?.textContent;
@@ -314,8 +321,7 @@ describe("the scheduled restart line", () => {
 
   it("comes down on a cancellation", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
+    harness = await shared();
     harness.fake.scheduleDrain(60_000n, drainReason("maintenance"));
     await harness.settle();
     // Act
@@ -421,27 +427,30 @@ describe("the announced outage window", () => {
 });
 
 describe("a plain bounce", () => {
-  it("draws the restarting notice when the announcement carries no address", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
-    // Act: no `address` means the same daemon is coming back, not a transfer.
-    harness.fake.announceShutdown({ expectedOutageMs: 4_000n, mintedAtMs: BigInt(Date.now()) });
-    await harness.settle();
-    // Assert
-    expect(harness.$(RESTARTING)).not.toBeNull();
-  });
+  describe("announced with no address", () => {
+    // No `address` means the same daemon is coming back, not a transfer.
+    const announced = actOnce(async () => {
+      const h = await startHarness();
+      await h.fake.awaitStream("watchDaemon");
+      h.fake.announceShutdown({ expectedOutageMs: 4_000n, mintedAtMs: BigInt(Date.now()) });
+      await h.settle();
+      return h;
+    });
 
-  it("does not open a second transport for an address-less announcement", async () => {
-    // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchDaemon");
-    // Act
-    harness.fake.announceShutdown({ expectedOutageMs: 4_000n, mintedAtMs: BigInt(Date.now()) });
-    await harness.settle();
-    // Assert: an address-less bounce is not a transfer, so nothing is adopted
-    // beyond the ONE adoption every fresh page makes at boot.
-    expect(harness.fake.calls("adoptWebWorkspace")).toHaveLength(1);
+    it("draws the restarting notice", () => {
+      // Arrange / Act
+      const page = announced();
+      // Assert
+      expect(page.$(RESTARTING)).not.toBeNull();
+    });
+
+    it("does not open a second transport", () => {
+      // Arrange / Act
+      const page = announced();
+      // Assert: an address-less bounce is not a transfer, so nothing is adopted
+      // beyond the ONE adoption every fresh page makes at boot.
+      expect(page.fake.calls("adoptWebWorkspace")).toHaveLength(1);
+    });
   });
 
   it("clears the restarting notice once the streams are back", async () => {
@@ -560,126 +569,130 @@ describe.each(MOVE_SITES)("$name refused as transferring_away, adopted on anothe
    * refusal starts the same in-place adoption the push does, answered here by
    * a daemon on another build, so the page goes quiet.
    */
-  const refuseAsMoved = async (): Promise<void> => {
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
-    adoptedOn(harness, "another-build");
-    harness.fake.refuse(site.rpc, "transferringAway");
-    site.arrange?.(harness);
-    await harness.settle();
-    await site.before?.(harness);
-    await harness.click(site.click);
-  };
-
-  it("draws the move in the footer", async () => {
-    // Arrange / Act
-    await refuseAsMoved();
-    // Assert
-    expect(harness.$(`[data-component="footer"] [data-moved="${REFUSAL_FACTS.address}"]`)).not.toBeNull();
+  let footerOpens = 0;
+  const moved = actOnce(async () => {
+    const h = await startHarness();
+    await h.fake.awaitStream("watchFeed");
+    adoptedOn(h, "another-build");
+    h.fake.refuse(site.rpc, "transferringAway");
+    site.arrange?.(h);
+    await h.settle();
+    await site.before?.(h);
+    await h.click(site.click);
+    // Counted here: any later case that runs the clock could hide a reopen.
+    footerOpens = h.fake.calls("watchFooter").length;
+    return h;
   });
 
-  it("names the successor's address in the footer's activity line", async () => {
+  it("draws the move in the footer", () => {
     // Arrange / Act
-    await refuseAsMoved();
+    const page = moved();
     // Assert
-    expect(harness.$('[data-component="footer"] .footer-activity')?.textContent).toContain(
+    expect(page.$(`[data-component="footer"] [data-moved="${REFUSAL_FACTS.address}"]`)).not.toBeNull();
+  });
+
+  it("names the successor's address in the footer's activity line", () => {
+    // Arrange / Act
+    const page = moved();
+    // Assert
+    expect(page.$('[data-component="footer"] .footer-activity')?.textContent).toContain(
       REFUSAL_FACTS.address,
     );
   });
 
-  it("goes quiet", async () => {
+  it("goes quiet", () => {
     // Arrange / Act
-    await refuseAsMoved();
+    const page = moved();
     // Assert
-    expect(harness.ctx.isQuiesced()).toBe(true);
+    expect(page.ctx.isQuiesced()).toBe(true);
   });
 
-  it("cancels the view streams", async () => {
+  it("cancels the view streams", () => {
     // Arrange / Act
-    await refuseAsMoved();
+    const page = moved();
     // Assert
-    expect(harness.fake.liveStreams("watchFooter", WORKSPACE_ID)).toBe(0);
+    expect(page.fake.liveStreams("watchFooter", WORKSPACE_ID)).toBe(0);
   });
 
-  it("cancels the feed's tail", async () => {
+  it("cancels the feed's tail", () => {
     // Arrange / Act
-    await refuseAsMoved();
+    const page = moved();
     // Assert
-    expect(harness.fake.liveStreams("watchFeed", WORKSPACE_ID)).toBe(0);
+    expect(page.fake.liveStreams("watchFeed", WORKSPACE_ID)).toBe(0);
   });
 
-  it("cancels the global roster stream", async () => {
+  it("cancels the global roster stream", () => {
     // Arrange / Act
-    await refuseAsMoved();
+    const page = moved();
     // Assert
-    expect(harness.fake.liveStreams("watchWorkspaceRoster")).toBe(0);
+    expect(page.fake.liveStreams("watchWorkspaceRoster")).toBe(0);
   });
 
-  it("cancels its own web-link stream", async () => {
+  it("cancels its own web-link stream", () => {
     // Arrange / Act
-    await refuseAsMoved();
+    const page = moved();
     // Assert
-    expect(harness.fake.liveStreams("watchWebWorkspace", WORKSPACE_ID)).toBe(0);
+    expect(page.fake.liveStreams("watchWebWorkspace", WORKSPACE_ID)).toBe(0);
+  });
+
+  it("still draws the refusal at the clicked control", () => {
+    // Arrange / Act: the page-wide notice does not replace the call site's own
+    // answer — the user clicked here and is looking here.
+    const page = moved();
+    // Assert
+    expect(page.refusalArms()).toContain("transferringAway");
   });
 
   it("reports no transport failure, because the page cancelled them", async () => {
     // Arrange / Act
-    await refuseAsMoved();
-    await harness.tick(10_000);
+    const page = moved();
+    await page.tick(10_000);
     // Assert
-    expect(harness.failureArms()).not.toContain("daemonUnreachable");
-  });
-
-  it("still draws the refusal at the clicked control", async () => {
-    // Arrange / Act: the page-wide notice does not replace the call site's own
-    // answer — the user clicked here and is looking here.
-    await refuseAsMoved();
-    // Assert
-    expect(harness.refusalArms()).toContain("transferringAway");
+    expect(page.failureArms()).not.toContain("daemonUnreachable");
   });
 
   it("does not reopen a stream after the move", async () => {
     // Arrange
-    await refuseAsMoved();
-    const attempts = harness.fake.calls("watchFooter").length;
+    const page = moved();
     // Act
-    await harness.tick(30_000);
+    await page.tick(30_000);
     // Assert: a quiet page opens nothing until the host reloads it.
-    expect(harness.fake.calls("watchFooter").length).toBe(attempts);
+    expect(page.fake.calls("watchFooter").length).toBe(footerOpens);
   });
 });
 
 describe("a transferring_away refusal adopted on this page's own build", () => {
-  const refuseAsMoved = async (): Promise<void> => {
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFooter");
-    harness.fake.refuse("finishWorkspace", "transferringAway");
-    harness.fake.setRoster(roster({ rows: [rosterRow({ id: WORKSPACE_ID })] }));
-    await harness.settle();
-    await harness.click('[data-roster-row="ws-1"] [data-verb="finish"][data-outcome="delivered"]');
-    await harness.settle();
-  };
-
-  it("adopts the workspace in place", async () => {
-    // Arrange / Act
-    await refuseAsMoved();
-    // Assert
-    expect(harness.fake.calls("adoptWebWorkspace")).toHaveLength(2);
+  const refused = actOnce(async () => {
+    const h = await startHarness();
+    await h.fake.awaitStream("watchFooter");
+    h.fake.refuse("finishWorkspace", "transferringAway");
+    h.fake.setRoster(roster({ rows: [rosterRow({ id: WORKSPACE_ID })] }));
+    await h.settle();
+    await h.click('[data-roster-row="ws-1"] [data-verb="finish"][data-outcome="delivered"]');
+    await h.settle();
+    return h;
   });
 
-  it("stays live and draws no moved notice", async () => {
+  it("adopts the workspace in place", () => {
     // Arrange / Act
-    await refuseAsMoved();
+    const page = refused();
     // Assert
-    expect(harness.ctx.isQuiesced()).toBe(false);
-    expect(harness.$("[data-moved]")).toBeNull();
+    expect(page.fake.calls("adoptWebWorkspace")).toHaveLength(2);
   });
 
-  it("keeps its view streams open", async () => {
+  it("stays live and draws no moved notice", () => {
     // Arrange / Act
-    await refuseAsMoved();
+    const page = refused();
     // Assert
-    expect(harness.fake.liveStreams("watchFooter", WORKSPACE_ID)).toBe(1);
+    expect(page.ctx.isQuiesced()).toBe(false);
+    expect(page.$("[data-moved]")).toBeNull();
+  });
+
+  it("keeps its view streams open", () => {
+    // Arrange / Act
+    const page = refused();
+    // Assert
+    expect(page.fake.liveStreams("watchFooter", WORKSPACE_ID)).toBe(1);
   });
 });
 
@@ -692,8 +705,8 @@ describe("a transferring_away refusal adopted on this page's own build", () => {
  * been told it no longer belongs to.
  */
 describe("the transfer with a bubble expanded, adopted on another build", () => {
-  const transferWithBubble = async (): Promise<void> => {
-    harness = await startHarness({
+  const moved = actOnce(async () => {
+    const h = await startHarness({
       arrange: (fake) => {
         fake.setPage(
           WORKSPACE_ID,
@@ -703,42 +716,43 @@ describe("the transfer with a bubble expanded, adopted on another build", () => 
         fake.setPage(WORKSPACE_ID, "bubble", feedPageSuccess([]));
       },
     });
-    await harness.click('[data-feed-row="bubble"] [data-expand]');
-    await harness.fake.awaitStream("watchFeed", 2);
-    adoptedOn(harness, "another-build");
-    const second = await harness.startSecondDaemon();
-    harness.fake.transfer(WORKSPACE_ID, second.baseUrl);
-    await harness.settle();
-  };
+    await h.click('[data-feed-row="bubble"] [data-expand]');
+    await h.fake.awaitStream("watchFeed", 2);
+    adoptedOn(h, "another-build");
+    const second = await h.startSecondDaemon();
+    h.fake.transfer(WORKSPACE_ID, second.baseUrl);
+    await h.settle();
+    return h;
+  });
 
-  it("cancels the sub-feed's tail too", async () => {
+  it("cancels the sub-feed's tail too", () => {
     // Arrange / Act
-    await transferWithBubble();
+    const page = moved();
     // Assert
-    expect(harness.fake.liveStreams("watchFeed", WORKSPACE_ID, "bubble")).toBe(0);
+    expect(page.fake.liveStreams("watchFeed", WORKSPACE_ID, "bubble")).toBe(0);
   });
 
   it("draws nothing more in the bubble afterwards", async () => {
     // Arrange
-    await transferWithBubble();
+    const page = moved();
     // Act: the daemon still has the feed; nothing is listening for it.
-    harness.fake.pushRow(
+    page.fake.pushRow(
       WORKSPACE_ID,
       "bubble",
       responseRow("success", "after the move", { id: feedId("inner-after") }),
     );
-    await harness.settle();
+    await page.settle();
     // Assert
-    expect(harness.row("inner-after")).toBeNull();
+    expect(page.row("inner-after")).toBeNull();
   });
 
   it("does not reopen the sub-feed after the move", async () => {
     // Arrange
-    await transferWithBubble();
-    const opens = harness.fake.calls("openFeed").length;
+    const page = moved();
+    const opens = page.fake.calls("openFeed").length;
     // Act
-    await harness.tick(30_000);
+    await page.tick(30_000);
     // Assert: a quiesced page never redials, the bubble included.
-    expect(harness.fake.calls("openFeed").length).toBe(opens);
+    expect(page.fake.calls("openFeed").length).toBe(opens);
   });
 });

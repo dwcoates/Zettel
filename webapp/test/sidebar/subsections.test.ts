@@ -59,6 +59,7 @@ import type { RosterOpenRow } from "../../../proto/gen/ts/frontend/v1/sidebar_pb
 import { REPOSITORY_BLOCK_CLASS } from "../../src/sidebar/row.js";
 import { EMPTY_SUBSECTION_ATTRIBUTE } from "../../src/sidebar/band-fit.js";
 import { FOLD_HIDES_ATTRIBUTE, FOLD_HIDES_CLASS } from "../../src/sidebar/fold-hides.js";
+import { settle } from "../settled.js";
 
 /**
  * Every ArrangeSidebar and SetWorkspaceParent request the daemon received,
@@ -163,7 +164,7 @@ async function drag(handle: Element, from: number, to: number): Promise<void> {
   pointer("pointermove", window, from + 1);
   pointer("pointermove", window, to);
   pointer("pointerup", window, to);
-  await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+  await settle();
 }
 
 function rowLine(pane: HTMLElement, id: string): HTMLElement {
@@ -272,7 +273,7 @@ describe("a repository's subsections", () => {
     const { sc, sent } = arranged();
     const pane = mount(roster({ repos: [repoSection({ id: "repo-1", subsections: [{ id: "sub-1" }] })] }), sc);
     (pane.querySelector("[data-subsection-delete='sub-1']") as HTMLElement).click();
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await settle();
     expect(sent.map((r) => r.change.case)).toEqual(["deleteSubsection"]);
   });
 
@@ -284,7 +285,7 @@ describe("a repository's subsections", () => {
     expect(input.value).toBe("old");
     input.value = "new";
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await settle();
     const change = sent[0]?.change;
     expect(change?.case === "renameSubsection" ? [change.value.subsection?.id, change.value.name] : null).toEqual(["sub-1", "new"]);
   });
@@ -302,7 +303,7 @@ describe("the new-subsection popup", () => {
     const { sc, sent, input } = opened();
     input.value = "  later ";
     (sc.arrange.layer.querySelector("[data-subsection-submit]") as HTMLElement).click();
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await settle();
     const change = sent[0]?.change;
     expect(change?.case === "createSubsection" ? [change.value.repository?.id, change.value.name] : null).toEqual(["repo-1", "later"]);
     expect(sc.arrange.layer.querySelector("[data-subsection-popup]")).toBeNull();
@@ -312,7 +313,7 @@ describe("the new-subsection popup", () => {
     const { sc, sent, input } = opened();
     input.value = "   ";
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await settle();
     expect([sent.length, sc.arrange.layer.querySelector("[data-subsection-popup]") !== null]).toEqual([0, true]);
   });
 
@@ -398,7 +399,7 @@ describe("the new-subsection popup", () => {
     (pane.querySelector("[data-subsection-create='repo-1']") as HTMLElement).click();
     (sc.arrange.layer.querySelector("[data-subsection-name]") as HTMLInputElement).value = "later";
     (sc.arrange.layer.querySelector("[data-subsection-submit]") as HTMLElement).click();
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await settle();
     expect(sc.arrange.layer.querySelector("[data-subsection-popup] .refusal[data-arm='unknownRepository']")).not.toBeNull();
   });
 });
@@ -660,7 +661,7 @@ describe("dragging a workspace row", () => {
     pointer("pointerdown", rowLine(pane, "a"), 5);
     pointer("pointermove", window, 35);
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await settle();
     expect([[...list.children].map((el) => el.getAttribute("data-roster-row")), sent.length, sc.arrange.hold.holding()]).toEqual([
       ["a", "b"],
       0,
@@ -951,7 +952,7 @@ describe("dragging a repository block", () => {
     pointer("pointermove", window, 25);
     const during = drawnKin(kids);
     pointer("pointerup", window, 25);
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await settle();
 
     // Assert: o stays first, and the block stands first among the blocks.
     expect([during, blockMove(sent)]).toEqual([["o", "block:repo-3", "block:repo-2"], ["p", "repo-3", "before:repo-2"]]);
@@ -1077,7 +1078,7 @@ describe("a nested row", () => {
     const slot = pane.querySelector(`.${DRAG_SLOT_CLASS}`);
     const lifted = slot?.querySelector("[data-roster-row='g']") !== null;
     pointer("pointerup", window, 22);
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await settle();
 
     // Assert
     expect([lifted, childMove(sent)]).toEqual([true, ["k2", "before:k1"]]);
@@ -1185,7 +1186,7 @@ describe("a nested row", () => {
     pointer("pointermove", window, 70);
     const gLit = g.classList.contains(DROP_TARGET_CLASS);
     pointer("pointerup", window, 70);
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await settle();
 
     // Assert
     expect([gLit, nested.filter((request) => request.parent.case === "childOf")]).toEqual([false, []]);
@@ -1215,7 +1216,7 @@ describe("a nested row", () => {
     pointer("pointermove", window, 82);
     const fooLit = foo.classList.contains(DROP_TARGET_CLASS);
     pointer("pointerup", window, 82);
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await settle();
 
     // Assert
     expect([fooLit, freed(nested), placed(sent)]).toEqual([true, ["k1"], ["k1", "subsection:foo", "before:x"]]);
@@ -1264,7 +1265,7 @@ describe("a nested row", () => {
     pointer("pointermove", window, 202);
     const marked = sections.map((el) => el.hasAttribute(REARRANGED_ATTRIBUTE));
     pointer("pointerup", window, 202);
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await settle();
 
     // Assert
     expect([marked, freed(nested), placed(sent)]).toEqual([[true, true], ["b1"], ["b1", "noSubsection", "before:z"]]);

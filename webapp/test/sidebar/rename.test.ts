@@ -12,6 +12,7 @@ import { setWorkspaceNameRefusal } from "../../src/sidebar/rename.js";
 import type { RailContext, SidebarContext } from "../../src/sidebar/context.js";
 import type { CauseOf } from "../../src/sidebar/verbs.js";
 import { appContext, backlogSection, mergedSection, repoSection, roster, row, sidebarContext } from "./harness.js";
+import { settle } from "../settled.js";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -65,7 +66,7 @@ describe("renaming a workspace from its row", () => {
     input.value = "better-name";
 
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await settle();
 
     expect([sent.map((r) => [r.workspace?.id, r.name]), sc.arrange.layer.querySelector("[data-workspace-popup]")]).toEqual([
       [["ws-1", "better-name"]],
@@ -84,7 +85,7 @@ describe("renaming a workspace from its row", () => {
     (sc.arrange.layer.querySelector("[data-workspace-name]") as HTMLInputElement).value = "better-name";
 
     (sc.arrange.layer.querySelector("[data-workspace-submit]") as HTMLElement).click();
-    await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+    await settle();
 
     expect(sc.arrange.layer.querySelector("[data-workspace-popup] .refusal[data-arm='nameTaken']")).not.toBeNull();
   });

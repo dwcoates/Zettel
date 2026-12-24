@@ -13,7 +13,8 @@ import {
   setDockHeight,
   type GateDock,
 } from "../../src/feed/gate-dock.js";
-import { bodiedFeed, gateRow, page, settle } from "./gate-dock-page.js";
+import { bodiedFeed, gateRow, page } from "./gate-dock-page.js";
+import { settle } from "../settled.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 
 let installed: GateDock | null = null;

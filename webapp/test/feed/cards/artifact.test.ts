@@ -22,6 +22,7 @@ import { testAppContext } from "../../rpc/app-context.js";
 import { MalformedView } from "../../../src/rpc/malformed.js";
 import { ARTIFACT_STATE_ARMS, drawFeedArtifact } from "../../../src/feed/cards/artifact.js";
 import type { RowContext } from "../../../src/feed/renderers.js";
+import { settle } from "../../settled.js";
 
 /**
  * The oneof as an INIT shape rather than a built message: the fixtures below
@@ -75,11 +76,6 @@ function harness(answer?: OpenExternalResponse): Harness {
 /** An artifact bubble with the composed heading and one STATE. */
 function artifact(state: InitOfFeedArtifact): FeedArtifact {
   return create(FeedArtifactSchema, { heading: { text: HEADING }, state });
-}
-
-/** Let the scripted answer settle; the router hands it back on a timer. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await vi.advanceTimersByTimeAsync(0);
 }
 
 beforeEach(() => {

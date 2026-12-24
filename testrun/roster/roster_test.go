@@ -557,6 +557,22 @@ func TestTheWebappWebKitTestsAreASuiteUnderTheirOwnConfig(t *testing.T) {
 	}
 }
 
+// TestTheWebappSuiteBatchesItsFilesLargerThanTheDefault pins the webapp's own
+// batching, which its gates' CPU is judged by.
+func TestTheWebappSuiteBatchesItsFilesLargerThanTheDefault(t *testing.T) {
+	// Act
+	webapp, ok := Lookup("webapp")
+	if !ok {
+		t.Fatal("the roster has no webapp suite")
+	}
+	got := webapp.Batching()
+
+	// Assert
+	if want := (Batching{Max: 72, Min: 24}); got != want {
+		t.Fatalf("the webapp suite's batching = %+v, want %+v", got, want)
+	}
+}
+
 func TestSuiteBatching(t *testing.T) {
 	tests := []struct {
 		name  string

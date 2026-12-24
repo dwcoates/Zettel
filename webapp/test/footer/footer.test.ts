@@ -46,6 +46,7 @@ import {
 } from "../../src/rpc/link.js";
 import { cascadedValue, installStylesheet } from "../stylesheet.js";
 import { createPresence, pagePresence, type Presence, type PresenceSource } from "../../src/presence.js";
+import { settle } from "../settled.js";
 
 const NOW = FOOTER_TEST_NOW;
 
@@ -68,10 +69,6 @@ afterEach(() => {
 
 /** Every footer this file mounted, disposed after the test that mounted it. */
 const mounted: FooterHandle[] = [];
-
-async function settle(): Promise<void> {
-  for (let i = 0; i < 40; i += 1) await vi.advanceTimersByTimeAsync(0);
-}
 
 /** Mount the footer into a fresh host. */
 function mount(

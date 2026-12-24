@@ -10,12 +10,7 @@ import type { CardDock } from "../../src/feed/card-dock.js";
 import { shellElements } from "../../src/shell.js";
 import { shellHTML } from "../shell-html.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
-
-/** MutationObserver delivers on a microtask; this lets it run. */
-async function settle(): Promise<void> {
-  await Promise.resolve();
-  await Promise.resolve();
-}
+import { settle } from "../settled.js";
 
 /** The real page shell, from index.html, with the feed's body. */
 function page(): { feed: HTMLElement; body: HTMLElement; holdTray: HTMLElement; askTray: HTMLElement } {

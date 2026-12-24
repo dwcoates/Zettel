@@ -21,6 +21,7 @@ import {
 import { tearDownPage } from "../src/page-teardown.js";
 import { captureLogRecords, forwardedRecord } from "./log-capture.js";
 import { dispatchPageTransition } from "./page-transition.js";
+import { settle } from "./settled.js";
 
 describe("scrollbarWidthPx", () => {
   it("answers a classic bar's width", () => {
@@ -565,9 +566,6 @@ describe("childrenMatching", () => {
   });
 });
 
-/** Let queued mutation records reach their observers. */
-const records = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
-
 describe("pageMutationObserver", () => {
   afterEach(() => {
     // Every test ends with the page shown, as the next one expects it.
@@ -584,7 +582,7 @@ describe("pageMutationObserver", () => {
     watch.observe(box, { childList: true });
     // Act
     box.append(document.createElement("span"));
-    await records();
+    await settle();
     // Assert
     expect(seen).toEqual([box]);
     watch.disconnect();
@@ -602,7 +600,7 @@ describe("pageMutationObserver", () => {
     // Act
     a.append(document.createElement("span"));
     b.append(document.createElement("span"));
-    await records();
+    await settle();
     // Assert
     expect(seen).toEqual([a, b]);
     watch.disconnect();
@@ -619,7 +617,7 @@ describe("pageMutationObserver", () => {
     dispatchPageTransition("pagehide", false);
     box.append(document.createElement("span"));
     document.documentElement.setAttribute("data-teardown", "");
-    await records();
+    await settle();
     // Assert
     expect(callback).not.toHaveBeenCalled();
     document.documentElement.removeAttribute("data-teardown");
@@ -636,7 +634,7 @@ describe("pageMutationObserver", () => {
     // Act
     dispatchPageTransition("pageshow", true);
     box.append(document.createElement("span"));
-    await records();
+    await settle();
     // Assert
     expect(callback).toHaveBeenCalledTimes(1);
     watch.disconnect();
@@ -653,7 +651,7 @@ describe("pageMutationObserver", () => {
     // Act
     dispatchPageTransition("pageshow", false);
     box.append(document.createElement("span"));
-    await records();
+    await settle();
     // Assert
     expect(callback).not.toHaveBeenCalled();
     watch.disconnect();
@@ -668,12 +666,12 @@ describe("pageMutationObserver", () => {
     dispatchPageTransition("pagehide", true);
     watch.observe(box, { childList: true });
     box.append(document.createElement("span"));
-    await records();
+    await settle();
     expect(callback).not.toHaveBeenCalled();
     // Act
     dispatchPageTransition("pageshow", true);
     box.append(document.createElement("span"));
-    await records();
+    await settle();
     // Assert
     expect(callback).toHaveBeenCalledTimes(1);
     watch.disconnect();
@@ -691,7 +689,7 @@ describe("pageMutationObserver", () => {
     dispatchPageTransition("pagehide", true);
     dispatchPageTransition("pageshow", true);
     box.append(document.createElement("span"));
-    await records();
+    await settle();
     // Assert
     expect(callback).not.toHaveBeenCalled();
   });

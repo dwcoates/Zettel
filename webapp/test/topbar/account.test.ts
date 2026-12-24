@@ -16,6 +16,7 @@ import {
 } from "../../src/topbar/account.js";
 import { drawTopbarAccount } from "../../src/topbar/strip.js";
 import { appContext, openPanel, topbarContext } from "./fixtures.js";
+import { settle } from "../settled.js";
 
 /** One option row, as the cell's `options` list takes it. */
 type OptionInit = {
@@ -163,7 +164,7 @@ describe("the pick", () => {
     openPanel(host)!
       .querySelector(`[${ACCOUNT_OPTION_ATTRIBUTE}="${configDir}"]`)!
       .dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     return host;
   }
 

@@ -15,6 +15,7 @@ import { childHeadInit } from "./feed/child-init.js";
 import { RecordingSink, WORKSPACE, mergeRow, rowContext } from "./feed/harness.js";
 import { captureLogRecords } from "./log-capture.js";
 import { scriptedAppContext } from "./rpc/app-context.js";
+import { resetAppModules } from "./fresh-modules.js";
 
 // THE ONE DRAWING, SPIED ON THROUGH: every caller still draws the real mark,
 // and the spy records which surface asked for it.
@@ -66,7 +67,7 @@ describe("the one status mark's callers", () => {
     // Arrange
     // The suite shares one module registry across files (`isolate: false`), so a caller another
     // file already loaded still holds the real drawing: load the callers afresh against the mock.
-    vi.resetModules();
+    resetAppModules();
     captureLogRecords("info", await import("../src/log.js"));
     const { drawStatusMark: spied } = await import("../src/status-mark.js");
     const { drawRosterRow: freshRow } = await import("../src/sidebar/row.js");

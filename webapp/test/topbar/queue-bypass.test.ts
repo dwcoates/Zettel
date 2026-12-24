@@ -27,6 +27,7 @@ import {
 import { oneofArms } from "../arms.js";
 import { cascadedValue, installStylesheet } from "../stylesheet.js";
 import { appContext, openPanel, topbarContext } from "./fixtures.js";
+import { settle } from "../settled.js";
 
 type ContextArm = NonNullable<TopbarQueueBypassContextOption["context"]>["context"];
 
@@ -80,9 +81,6 @@ function rowTokens(host: HTMLElement): (string | null)[] {
   );
 }
 
-/** Let the pick's unary call settle. */
-const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
-
 describe("the queue-bypass chip's context menu", () => {
   it("opens on an off chip's click, drawing exactly the served rows in the served order", () => {
     // Arrange / Act
@@ -127,7 +125,7 @@ describe("the queue-bypass chip's context menu", () => {
     openPanel(host)!
       .querySelector(`[${QUEUE_BYPASS_CONTEXT_ATTRIBUTE}="${token}"]`)!
       .dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await settled();
+    await settle();
     // Assert
     const action = sent[0]?.action;
     expect(sent.length).toBe(1);
@@ -140,7 +138,7 @@ describe("the queue-bypass chip's context menu", () => {
     const { host } = mountAndClick(offChip([FULL]));
     // Act
     openPanel(host)!.querySelector<Control>(".topbar-queue-bypass-option")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await settled();
+    await settle();
     // Assert
     expect(openPanel(host)).toBeNull();
   });
@@ -161,7 +159,7 @@ describe("the queue-bypass chip's context menu", () => {
       }),
     );
     openPanel(host)!.querySelector<Control>(".topbar-queue-bypass-option")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    await settled();
+    await settle();
     return host;
   }
 
@@ -187,7 +185,7 @@ describe("the queue-bypass chip's context menu", () => {
   it("an on chip's click releases the mode through toggle and opens no menu", async () => {
     // Arrange / Act
     const { host, sent } = mountAndClick(ON_CHIP);
-    await settled();
+    await settle();
     // Assert
     expect([sent.map((req) => req.action.case), openPanel(host)]).toEqual([["toggle"], null]);
   });

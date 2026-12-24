@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NAME_POPUP_CLASS, openNamePopup, type NamePopupSpec } from "../../src/sidebar/name-popup.js";
 import { spyLog } from "../log-spy.js";
 import { sidebarContext } from "./harness.js";
+import { settle } from "../settled.js";
 
 /** Every context a test opened a popup in, whose popups end with the test. */
 const contexts: Array<ReturnType<typeof sidebarContext>> = [];
@@ -36,9 +37,6 @@ function opened(subject: string, answer = true) {
   return { sc, popup, input, submit, sent };
 }
 
-/** Let a send's promise settle. */
-const settled = () => new Promise((resolve) => globalThis.setTimeout(resolve, 0));
-
 describe("openNamePopup", () => {
   it("names its data attributes for its subject and opens on the rail's layer with the value", () => {
     const { sc, popup, input, submit } = opened("workspace");
@@ -55,7 +53,7 @@ describe("openNamePopup", () => {
     const { sc, input, submit, sent } = opened("workspace");
     input.value = "  better-name ";
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
-    await settled();
+    await settle();
     expect([sent.map((s) => s.name), sent[0]?.control === submit, sc.arrange.layer.querySelector("[data-workspace-popup]")]).toEqual([
       ["better-name"],
       true,
@@ -67,14 +65,14 @@ describe("openNamePopup", () => {
     const { sc, input, submit, sent } = opened("workspace");
     input.value = "   ";
     submit.click();
-    await settled();
+    await settle();
     expect([sent.length, sc.arrange.layer.querySelector("[data-workspace-popup]") !== null]).toEqual([0, true]);
   });
 
   it("stays open when the send is refused", async () => {
     const { sc, submit, sent } = opened("workspace", false);
     submit.click();
-    await settled();
+    await settle();
     expect([sent.length, sc.arrange.layer.querySelector("[data-workspace-popup]") !== null]).toEqual([1, true]);
   });
 
@@ -96,7 +94,7 @@ describe("openNamePopup", () => {
     const { input } = opened("workspace");
     input.value = "abc";
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
-    await settled();
+    await settle();
     expect(info).toHaveBeenCalledWith("naming a sidebar workspace", { operation: "sidebar.workspace.name", context: { length: 3, subject: "workspace" } });
   });
 
@@ -145,7 +143,7 @@ describe("openNamePopup with a choice", () => {
     input.value = "named";
     option("b").click();
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    await settled();
+    await settle();
     expect(sent).toEqual([{ name: "named", choice: "b" }]);
   });
 
@@ -153,7 +151,7 @@ describe("openNamePopup with a choice", () => {
     const { input, option, sent } = choosing();
     input.value = "named";
     option("a").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-    await settled();
+    await settle();
     expect(sent).toEqual([{ name: "named", choice: "a" }]);
   });
 
@@ -211,14 +209,14 @@ describe("openNamePopup with an action", () => {
   it("runs the action with its button as the refusal's control, sending no name, and closes once taken", async () => {
     const { sc, button, ran, sent } = acting();
     button.click();
-    await settled();
+    await settle();
     expect([ran.length, ran[0] === button, sent, sc.arrange.layer.querySelector("[data-thing-popup]")]).toEqual([1, true, [], null]);
   });
 
   it("stays open when the action is refused", async () => {
     const { sc, button, ran } = acting(false);
     button.click();
-    await settled();
+    await settle();
     expect([ran.length, sc.arrange.layer.querySelector("[data-thing-popup]") !== null]).toEqual([1, true]);
   });
 

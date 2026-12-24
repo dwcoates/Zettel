@@ -83,6 +83,7 @@ import {
   startOfToday,
   startOfTomorrow,
 } from "./harness.js";
+import { settle } from "../settled.js";
 
 // Imported at collection, not inside a test, so the transform never counts
 // against a test's timeout.
@@ -98,7 +99,7 @@ const BACKLOG_ROW = row({ id: "ws-8" });
 
 async function click(control: Element): Promise<void> {
   (control as HTMLElement).dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  await new Promise((resolve) => globalThis.setTimeout(resolve, 0));
+  await settle();
 }
 
 /** The rail's one pane: the open section, then the hidden and merged bands. */

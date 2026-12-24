@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { pagePresence } from "../src/presence.js";
 import { tearDownPage } from "../src/page-teardown.js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   BUBBLE_STRIP_CLASS,
   CAPPED_CLASSES,
@@ -1048,11 +1048,11 @@ describe("AutoCollapse", () => {
     first.click();
 
     // Act
+    onTestFinished(() => void pagePresence().setShown(true));
     pagePresence().setShown(false);
 
     // Assert
     expect(first.classList.contains(EXPANDED_CLASS)).toBe(false);
-    pagePresence().setShown(true);
   });
 
   it("keeps a section the reader opened open under a wheel outside it (owner ruling, 2026-10-01)", () => {

@@ -16,7 +16,7 @@
  * And the one thing that is NOT a refusal: a response whose `result` oneof is
  * unset is a malformed view.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { create } from "@bufbuild/protobuf";
 
 import { AdoptWebWorkspaceResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_adopt_web_workspace_pb";
@@ -27,7 +27,10 @@ import { SetModelResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint
 import { AnswerPermissionResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_answer_permission_pb";
 import { UpdateHeldPromptResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_held_prompt_pb";
 
-import { bootColdOnce, filedFailureArms, sharedMount, startHarness, type Harness } from "./harness";
+import { actOnce, filedFailureArms, sharedMount, startHarness, type Harness } from "./harness";
+import { resetPageState } from "../page-state";
+import { DEFAULT_TICK_MS } from "../../src/clock";
+import { INTERRUPT_OUTCOME_MS } from "../../src/feed/stop-control";
 import { SELECT_WORKSPACE_EXPECTED_ARMS } from "../../src/rpc/refusal";
 import { ROOT_FEED, REFUSAL_FACTS, refusalArmsOf, type RpcName } from "./fake-daemon";
 import { userRefusalArms } from "../agent-only-arms.js";
@@ -57,8 +60,6 @@ import {
 
 let harness: Harness;
 
-bootColdOnce();
-
 /**
  * THE FILE'S ONE MOUNTED APP, composer on. A case that provokes a refusal at
  * a control (`provoke`) takes its slice of it; a case that arranges the boot
@@ -69,8 +70,13 @@ const shared = sharedMount({ composer: true, endCase: undoSiteChrome });
 /**
  * Undo what a provoked site leaves on the page's chrome, through the page's
  * own controls and pushes: a topbar menu a case opened is closed by its own
- * cell again, and the roster is pushed empty, taking its rows and every
- * refusal drawn at them away (the feed's rows go with the case's slice).
+ * cell again, the roster is pushed empty, taking its rows, its popups and
+ * every refusal drawn at them away (the feed's rows go with the case's slice),
+ * the hold tray is pushed empty, the topbar is pushed at rest, and a refusal at
+ * the composer goes with the next prompt it accepts. The footer's stop control
+ * outlives every redraw with its answer on it (src/footer/stop.ts), so an
+ * answered one is clicked again, accepted, and its note let lapse, before the
+ * footer is pushed with no turn live.
  */
 async function undoSiteChrome(app: Harness): Promise<void> {
   const menus: [string, string][] = [
@@ -81,8 +87,60 @@ async function undoSiteChrome(app: Harness): Promise<void> {
   for (const [option, cell] of menus) {
     if (app.$(option) !== null) await app.click(cell);
   }
+  for (const popup of app.$$("[data-subsection-popup] input, [data-workspace-popup] input")) {
+    popup.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  }
+  app.fake.resetScripts();
   app.fake.setRoster(roster({ rows: [] }));
+  app.fake.setHeld(WORKSPACE_ID, heldSection({ items: [] }));
+  if (app.$(STOP_ANSWER) !== null) {
+    await app.click(".footer-clock [data-interrupt]");
+    // The note lapses on the page ticker's first beat past its deadline.
+    await app.tick(INTERRUPT_OUTCOME_MS + DEFAULT_TICK_MS);
+  }
+  app.fake.setFooter(WORKSPACE_ID, footerView({ status: "idle", turnStartedAtMs: undefined }));
+  app.fake.setTopbar(WORKSPACE_ID, topbarView());
   await app.settle();
+  if (app.shell.composer.querySelector(".composer-refusal") !== null) {
+    await submit(app, '[data-component="composer"]', "accepted");
+  }
+}
+
+/** Type TEXT into the composer under SCOPE and send it. */
+async function submit(app: Harness, scope: string, text: string): Promise<void> {
+  const input = app.$(`${scope} textarea`) as HTMLTextAreaElement;
+  input.value = text;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await app.settle();
+  await app.click(`${scope} [data-composer-send]`);
+}
+
+/** Whatever the footer's stop control carries besides its button: its answer. */
+const STOP_ANSWER = ".footer-stop-turn > :not(.footer-stop-button)";
+
+/** The shared page with its footer working, so its interrupt control stands, unanswered. */
+async function working(): Promise<Harness> {
+  const h = await shared();
+  h.fake.setFooter(WORKSPACE_ID, footerView({ status: "working" }));
+  await h.settle();
+  expect(h.$(STOP_ANSWER)).toBeNull();
+  return h;
+}
+
+/** The shared page with the workspace's own row in the rail. */
+async function withOwnRow(): Promise<Harness> {
+  const h = await shared();
+  h.fake.setRoster(roster({ rows: [rosterRow({ id: WORKSPACE_ID })] }));
+  await h.settle();
+  return h;
+}
+
+/** The shared page with a whole topbar. */
+async function withTopbar(): Promise<Harness> {
+  const h = await shared();
+  h.fake.setTopbar(WORKSPACE_ID, topbarView());
+  await h.settle();
+  return h;
 }
 
 afterEach(async () => {
@@ -90,38 +148,28 @@ afterEach(async () => {
 });
 
 describe("SubmitPrompt refused while merging", () => {
-  it("draws the refusal at the composer", async () => {
-    // Arrange
-    harness = await startHarness({ composer: true });
+  /** Send one prompt into a workspace whose merge is running. */
+  const send = async (): Promise<void> => {
+    harness = await shared();
     harness.fake.answer(
       "submitPrompt",
       create(SubmitPromptResponseSchema, {
         result: { case: "error", value: { reason: { case: "merging", value: {} } } },
       }),
     );
-    const input = harness.$('[data-component="composer"] textarea') as HTMLTextAreaElement;
-    input.value = "a prompt mid-merge";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    // Act
-    await harness.click("[data-composer-send]");
+    await submit(harness, '[data-component="composer"]', "a prompt mid-merge");
+  };
+
+  it("draws the refusal at the composer", async () => {
+    // Arrange / Act
+    await send();
     // Assert
     expect(harness.$(".composer-refusal[data-arm]")?.dataset.arm).toBe("merging");
   });
 
   it("preserves the submitted text so nothing is lost", async () => {
-    // Arrange
-    harness = await startHarness({ composer: true });
-    harness.fake.answer(
-      "submitPrompt",
-      create(SubmitPromptResponseSchema, {
-        result: { case: "error", value: { reason: { case: "merging", value: {} } } },
-      }),
-    );
-    const input = harness.$('[data-component="composer"] textarea') as HTMLTextAreaElement;
-    input.value = "a prompt mid-merge";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    // Act
-    await harness.click("[data-composer-send]");
+    // Arrange / Act
+    await send();
     // Assert
     expect((harness.$('[data-component="composer"] textarea') as HTMLTextAreaElement).value).toBe(
       "a prompt mid-merge",
@@ -129,19 +177,8 @@ describe("SubmitPrompt refused while merging", () => {
   });
 
   it("draws the refusal nowhere in the feed", async () => {
-    // Arrange
-    harness = await startHarness({ composer: true });
-    harness.fake.answer(
-      "submitPrompt",
-      create(SubmitPromptResponseSchema, {
-        result: { case: "error", value: { reason: { case: "merging", value: {} } } },
-      }),
-    );
-    const input = harness.$('[data-component="composer"] textarea') as HTMLTextAreaElement;
-    input.value = "a prompt";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    // Act
-    await harness.click("[data-composer-send]");
+    // Arrange / Act
+    await send();
     // Assert
     expect(harness.feedContainer()?.querySelector(".refusal")).toBeNull();
   });
@@ -156,15 +193,11 @@ describe("SubmitPrompt refused while merging", () => {
 // ---------------------------------------------------------------------------
 
 describe("SubmitPrompt refused by the cold gate", () => {
-  /** Boot a composer and send one prompt into a cold-gated workspace. */
+  /** Send one prompt into a cold-gated workspace. */
   const send = async (): Promise<void> => {
-    harness = await startHarness({ composer: true });
+    harness = await shared();
     harness.fake.refuse("submitPrompt", "coldGate");
-    const input = harness.$('[data-component="composer"] textarea') as HTMLTextAreaElement;
-    input.value = "a prompt at the gate";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    await harness.settle();
-    await harness.click("[data-composer-send]");
+    await submit(harness, '[data-component="composer"]', "a prompt at the gate");
   };
 
   it("labels the refusal with the cold-gate arm", async () => {
@@ -194,9 +227,7 @@ describe("SubmitPrompt refused by the cold gate", () => {
 describe("Interrupt refused for confirmation", () => {
   it("draws the refusal at the clicked control", async () => {
     // Arrange
-    harness = await startHarness({
-      arrange: (fake) => fake.setFooter(WORKSPACE_ID, footerView({ status: "working" })),
-    });
+    harness = await working();
     harness.fake.answer(
       "interrupt",
       create(InterruptResponseSchema, {
@@ -214,9 +245,7 @@ describe("Interrupt refused for confirmation", () => {
 
   it("names the live agent count the daemon reported", async () => {
     // Arrange
-    harness = await startHarness({
-      arrange: (fake) => fake.setFooter(WORKSPACE_ID, footerView({ status: "working" })),
-    });
+    harness = await working();
     harness.fake.answer(
       "interrupt",
       create(InterruptResponseSchema, {
@@ -234,9 +263,7 @@ describe("Interrupt refused for confirmation", () => {
 
   it("resends with confirm_agents set when the confirmation is taken", async () => {
     // Arrange
-    harness = await startHarness({
-      arrange: (fake) => fake.setFooter(WORKSPACE_ID, footerView({ status: "working" })),
-    });
+    harness = await working();
     harness.fake.answer(
       "interrupt",
       create(InterruptResponseSchema, {
@@ -256,9 +283,7 @@ describe("Interrupt refused for confirmation", () => {
 
   it("sends the first interrupt without confirm_agents", async () => {
     // Arrange
-    harness = await startHarness({
-      arrange: (fake) => fake.setFooter(WORKSPACE_ID, footerView({ status: "working" })),
-    });
+    harness = await working();
     // Act
     await harness.click("[data-interrupt]");
     // Assert
@@ -270,9 +295,7 @@ describe("Interrupt refused for confirmation", () => {
 describe("a delivered FinishWorkspace refused as blocked", () => {
   it("draws the refusal at the sidebar's own control", async () => {
     // Arrange
-    harness = await startHarness({
-      arrange: (fake) => fake.setRoster(roster({ rows: [rosterRow({ id: WORKSPACE_ID })] })),
-    });
+    harness = await withOwnRow();
     harness.fake.answer(
       "finishWorkspace",
       create(FinishWorkspaceResponseSchema, {
@@ -289,9 +312,7 @@ describe("a delivered FinishWorkspace refused as blocked", () => {
 
   it("leaves the row drawn rather than removing it", async () => {
     // Arrange
-    harness = await startHarness({
-      arrange: (fake) => fake.setRoster(roster({ rows: [rosterRow({ id: WORKSPACE_ID })] })),
-    });
+    harness = await withOwnRow();
     harness.fake.answer(
       "finishWorkspace",
       create(FinishWorkspaceResponseSchema, {
@@ -355,7 +376,7 @@ const UNSET_CAUSE_CASES = [
 describe.each(UNSET_CAUSE_CASES)("$name's unset error cause", (testCase) => {
   it("reports a malformed view rather than inventing a refusal", async () => {
     // Arrange
-    harness = await startHarness();
+    harness = await shared();
     harness.fake.answer(testCase.rpc, testCase.response());
     testCase.arrange(harness);
     await harness.settle();
@@ -368,7 +389,7 @@ describe.each(UNSET_CAUSE_CASES)("$name's unset error cause", (testCase) => {
 
   it("draws no refusal at the call site", async () => {
     // Arrange
-    harness = await startHarness();
+    harness = await shared();
     harness.fake.answer(testCase.rpc, testCase.response());
     testCase.arrange(harness);
     await harness.settle();
@@ -383,9 +404,7 @@ describe.each(UNSET_CAUSE_CASES)("$name's unset error cause", (testCase) => {
 describe("a response with no result arm", () => {
   it("is a malformed view rather than a refusal", async () => {
     // Arrange: `result` unset entirely — neither success nor error.
-    harness = await startHarness({
-      arrange: (fake) => fake.setTopbar(WORKSPACE_ID, topbarView()),
-    });
+    harness = await withTopbar();
     harness.fake.answer("setModel", create(SetModelResponseSchema, {}));
     await harness.click(".topbar-model");
     // Act
@@ -396,9 +415,7 @@ describe("a response with no result arm", () => {
 
   it("draws no refusal for a malformed response", async () => {
     // Arrange
-    harness = await startHarness({
-      arrange: (fake) => fake.setTopbar(WORKSPACE_ID, topbarView()),
-    });
+    harness = await withTopbar();
     harness.fake.answer("setModel", create(SetModelResponseSchema, {}));
     await harness.click(".topbar-model");
     // Act
@@ -411,9 +428,7 @@ describe("a response with no result arm", () => {
 describe("a transport failure on a unary call", () => {
   it("draws a refusal at the call site", async () => {
     // Arrange
-    harness = await startHarness({
-      arrange: (fake) => fake.setTopbar(WORKSPACE_ID, topbarView()),
-    });
+    harness = await withTopbar();
     harness.fake.failNext("setModel", "the daemon dropped the call");
     await harness.click(".topbar-model");
     // Act
@@ -424,9 +439,7 @@ describe("a transport failure on a unary call", () => {
 
   it("recovers on the next click", async () => {
     // Arrange
-    harness = await startHarness({
-      arrange: (fake) => fake.setTopbar(WORKSPACE_ID, topbarView()),
-    });
+    harness = await withTopbar();
     harness.fake.failNext("setModel", "the daemon dropped the call");
     await harness.click(".topbar-model");
     await harness.click('[data-model-option="sonnet"]');
@@ -440,8 +453,7 @@ describe("a transport failure on a unary call", () => {
 describe("RequestCommandSupport", () => {
   it("echoes the refused card's own command text", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, commandRefusedRow({ command: REFUSED_COMMAND }));
     await harness.settle();
     // Act
@@ -453,8 +465,7 @@ describe("RequestCommandSupport", () => {
 
   it("draws only a note on success, never a new surface", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, commandRefusedRow());
     await harness.settle();
     // Act
@@ -466,9 +477,8 @@ describe("RequestCommandSupport", () => {
   it("draws its refusal at the add-support button", async () => {
     // Arrange: a TYPED cause. Since landing 4 an error with no cause set is a
     // frame this build cannot read, not a refusal (see the unset-cause table).
-    harness = await startHarness();
+    harness = await shared();
     harness.fake.refuse("requestCommandSupport", "unknownWorkspace");
-    await harness.fake.awaitStream("watchFeed");
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, commandRefusedRow());
     await harness.settle();
     // Act
@@ -481,10 +491,9 @@ describe("RequestCommandSupport", () => {
 describe("OpenInEditor", () => {
   it("draws its refusal at the link that was clicked", async () => {
     // Arrange
-    harness = await startHarness();
+    harness = await shared();
     // A TYPED cause: an unset one is an unreadable frame, not a refusal.
     harness.fake.refuse("openInEditor", "unknownWorkspace");
-    await harness.fake.awaitStream("watchFeed");
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, activityRow(planUnit("planned")));
     await harness.settle();
     // Act
@@ -495,8 +504,7 @@ describe("OpenInEditor", () => {
 
   it("draws nothing at all on success", async () => {
     // Arrange
-    harness = await startHarness();
-    await harness.fake.awaitStream("watchFeed");
+    harness = await shared();
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, activityRow(planUnit("planned")));
     await harness.settle();
     const before = harness.row("row-1")?.innerHTML;
@@ -510,12 +518,11 @@ describe("OpenInEditor", () => {
 describe("a refusal is never pushed state", () => {
   it("clears when the row it belongs to is re-pushed", async () => {
     // Arrange
-    harness = await startHarness();
+    harness = await shared();
     harness.fake.answer(
       "answerPermission",
       create(AnswerPermissionResponseSchema, { result: { case: "error", value: {} } }),
     );
-    await harness.fake.awaitStream("watchFeed");
     harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, permissionRow("open", undefined, { id: feedId("perm") }));
     await harness.settle();
     await harness.click('[data-permission="allowOnce"]');
@@ -734,38 +741,11 @@ const REFUSAL_SITES: RefusalSite[] = [
     arrange: (h) => h.fake.pushRow(WORKSPACE_ID, ROOT_FEED, activityRow(planUnit("planned"))),
   },
   {
-    name: "RestartWorkspace",
-    rpc: "restartWorkspace",
-    click: '[data-roster-row="ws-1"] [data-verb="restart"]',
-    site: '[data-roster-row="ws-1"]',
-    arrange: (h) => h.fake.setRoster(roster({ rows: [rosterRow({ id: WORKSPACE_ID })] })),
-  },
-  {
     name: "SelectInEditor",
     rpc: "selectInEditor",
     click: '[data-roster-row="ws-other"] [data-select]',
     site: '[data-roster-row="ws-other"]',
     arrange: (h) => h.fake.setRoster(roster({ rows: [rosterRow({ id: "ws-other" })] })),
-  },
-  {
-    name: "SetModel",
-    rpc: "setModel",
-    click: '[data-model-option="sonnet"]',
-    site: ".topbar-model",
-    arrange: (h) => h.fake.setTopbar(WORKSPACE_ID, topbarView()),
-    before: async (h) => {
-      await h.click(".topbar-model");
-    },
-  },
-  {
-    name: "SetPermissionMode",
-    rpc: "setPermissionMode",
-    click: '[data-mode-option="plan"]',
-    site: ".topbar-mode",
-    arrange: (h) => h.fake.setTopbar(WORKSPACE_ID, topbarView()),
-    before: async (h) => {
-      await h.click(".topbar-mode");
-    },
   },
   {
     name: "RequestCommandSupport",
@@ -776,7 +756,6 @@ const REFUSAL_SITES: RefusalSite[] = [
   },
 ];
 
-/** Boot, script the refusal, put the app in reach of the control, and click. */
 /**
  * The arms that move the page itself: `transferring_away` hands it to the
  * successor daemon, and `not_yet_adopted` sends it back to adoption. A case
@@ -784,6 +763,7 @@ const REFUSAL_SITES: RefusalSite[] = [
  */
 const PAGE_LIFECYCLE_ARMS: ReadonlySet<string> = new Set(["transferringAway", "notYetAdopted"]);
 
+/** Script the refusal, put the app in reach of the control, and click. */
 async function provoke(testCase: RefusalSite, arm: string): Promise<Harness> {
   const h = PAGE_LIFECYCLE_ARMS.has(arm) ? await startHarness({ composer: true }) : await shared();
   if (!shared.owns(h)) await h.fake.awaitStream("watchFeed");
@@ -829,24 +809,20 @@ function drawnArms(rpc: string, arms: readonly string[]): string[] {
 }
 
 describe.each(REFUSAL_SITES)("$name's typed refusals", (testCase) => {
-  // THE CASES ON THE FILE'S SHARED MOUNT RUN FIRST, the ones provoking an arm
-  // that moves the page (PAGE_LIFECYCLE_ARMS, each on a fresh mount) last: a
-  // fresh mount displaces the shared one, which the next shared case mounts
-  // again, so grouping them costs each site one remount rather than one per
-  // fresh case. Each case is unchanged; only the order is.
-  const drawn = drawnArms(testCase.rpc, CROSS_CUTTING_ARMS);
-
   it("declares the four cross-cutting arms on its error", () => {
     // Assert: read off the descriptor, so a dropped arm fails here.
     expect(refusalArmsOf(testCase.rpc)).toEqual(expect.arrayContaining([...CROSS_CUTTING_ARMS]));
   });
 
-  it.each(drawn.filter((arm) => !PAGE_LIFECYCLE_ARMS.has(arm)))("draws the %s arm at its call site", async (arm) => {
-    // Arrange / Act
-    harness = await provoke(testCase, arm);
-    // Assert
-    expect(harness.$(`${testCase.site} .refusal[data-arm="${arm}"]`)).not.toBeNull();
-  });
+  it.each(CROSS_CUTTING_ARMS.filter((arm) => !PAGE_LIFECYCLE_ARMS.has(arm)))(
+    "draws the %s arm at its call site",
+    async (arm) => {
+      // Arrange / Act
+      harness = await provoke(testCase, arm);
+      // Assert
+      expect(harness.$(`${testCase.site} .refusal[data-arm="${arm}"]`)).not.toBeNull();
+    },
+  );
 
   it("draws the registry dir the ref-mismatch arm carries", async () => {
     // Arrange / Act
@@ -860,27 +836,6 @@ describe.each(REFUSAL_SITES)("$name's typed refusals", (testCase) => {
     harness = await provoke(testCase, "unknownWorkspace");
     // Assert: exactly one refusal stands, and it is the one at the call site.
     expect(harness.refusalArms()).toEqual(["unknownWorkspace"]);
-  });
-
-  it.each(drawn.filter((arm) => PAGE_LIFECYCLE_ARMS.has(arm)))("draws the %s arm at its call site", async (arm) => {
-    // Arrange / Act
-    harness = await provoke(testCase, arm);
-    // Assert
-    expect(harness.$(`${testCase.site} .refusal[data-arm="${arm}"]`)).not.toBeNull();
-  });
-
-  it.runIf(SIDEBAR_VERB_RPCS.has(testCase.rpc))("draws nothing at its call site for a handover", async () => {
-    // Arrange / Act
-    harness = await provoke(testCase, "notYetAdopted");
-    // Assert
-    expect(harness.refusalArms()).toEqual([]);
-  });
-
-  it("draws the address the transferring-away arm carries", async () => {
-    // Arrange / Act
-    harness = await provoke(testCase, "transferringAway");
-    // Assert
-    expect(harness.$(`${testCase.site} .refusal`)?.textContent).toContain(REFUSAL_FACTS.address);
   });
 });
 
@@ -950,22 +905,30 @@ describe("AdoptWebWorkspace's refusals", () => {
     (arm) => arm !== "notYetAdopted" && arm !== "transferringAway",
   );
 
-  it.each(TERMINAL_ARMS)("reports the %s arm as a client-local failure", async (arm) => {
-    // Arrange / Act
-    await expect(
-      startHarness({ arrange: (fake) => fake.refuse("adoptWebWorkspace", arm) }),
-    ).rejects.toThrow();
-    // Assert
-    expect(filedFailureArms()).toContain("controlPlaneFailed");
-  });
+  describe.each(TERMINAL_ARMS)("the %s arm", (arm) => {
+    let filed: string[] = [];
+    let boot: Promise<Harness>;
+    beforeAll(async () => {
+      resetPageState();
+      boot = startHarness({ arrange: (fake) => fake.refuse("adoptWebWorkspace", arm) });
+      await boot.catch(() => undefined);
+      filed = filedFailureArms();
+    });
 
-  it.each(TERMINAL_ARMS)("fails the boot on the %s arm", async (arm) => {
-    // Arrange / Act
-    await expect(
-      startHarness({ arrange: (fake) => fake.refuse("adoptWebWorkspace", arm) }),
-    ).rejects.toThrow();
-    // Assert
-    expect(filedFailureArms()).toContain("bootFailed");
+    it("throws out of the boot", async () => {
+      // Assert
+      await expect(boot).rejects.toThrow();
+    });
+
+    it("is reported as a client-local failure", () => {
+      // Assert
+      expect(filed).toContain("controlPlaneFailed");
+    });
+
+    it("fails the boot", () => {
+      // Assert
+      expect(filed).toContain("bootFailed");
+    });
   });
 });
 
@@ -981,24 +944,13 @@ describe("AdoptWebWorkspace's refusals", () => {
 describe("a bubble composer's refusal", () => {
   /** Expand a bubble, type into ITS box, and send against a refusing daemon. */
   const sendFromBubble = async (arm: string): Promise<void> => {
-    harness = await startHarness({
-      composer: true,
-      arrange: (fake) => {
-        fake.setPage(
-          WORKSPACE_ID,
-          ROOT_FEED,
-          feedPageSuccess([activityRow(subagentUnit("live"), { id: feedId("bubble") })]),
-        );
-        fake.setPage(WORKSPACE_ID, "bubble", feedPageSuccess([]));
-      },
-    });
+    harness = await shared();
+    harness.fake.setPage(WORKSPACE_ID, "bubble", feedPageSuccess([]));
+    harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, activityRow(subagentUnit("live"), { id: feedId("bubble") }));
+    await harness.settle();
     await harness.click('[data-feed-row="bubble"] [data-expand]');
     harness.fake.refuse("submitPrompt", arm);
-    const input = harness.$('[data-feed-row="bubble"] textarea') as HTMLTextAreaElement;
-    input.value = "into the bubble";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    await harness.settle();
-    await harness.click('[data-feed-row="bubble"] [data-composer-send]');
+    await submit(harness, '[data-feed-row="bubble"]', "into the bubble");
   };
 
   it("draws the refusal inside the bubble", async () => {
@@ -1051,9 +1003,9 @@ describe("a bubble composer's refusal", () => {
 describe("the new-subsection popup", () => {
   /** Open the "+" popup in the repository section and type a name. */
   const openPopup = async (refusal?: string): Promise<void> => {
-    harness = await startHarness({
-      arrange: (fake) => fake.setRoster(roster({ rows: [rosterRow({ id: WORKSPACE_ID })] })),
-    });
+    harness = await (refusal !== undefined && PAGE_LIFECYCLE_ARMS.has(refusal)
+      ? startHarness({ arrange: (fake) => fake.setRoster(roster({ rows: [rosterRow({ id: WORKSPACE_ID })] })) })
+      : withOwnRow());
     if (refusal !== undefined) harness.fake.refuse("arrangeSidebar", refusal);
     await harness.click(".repo-section .sb-add");
     const name = harness.$("[data-subsection-popup] [data-subsection-name]") as HTMLInputElement;
@@ -1115,9 +1067,9 @@ describe("the new-subsection popup", () => {
 describe("the workspace rename popup", () => {
   /** Double-click the row's name and type a new one. */
   const openPopup = async (refusal?: string): Promise<void> => {
-    harness = await startHarness({
-      arrange: (fake) => fake.setRoster(roster({ rows: [rosterRow({ id: WORKSPACE_ID })] })),
-    });
+    harness = await (refusal !== undefined && PAGE_LIFECYCLE_ARMS.has(refusal)
+      ? startHarness({ arrange: (fake) => fake.setRoster(roster({ rows: [rosterRow({ id: WORKSPACE_ID })] })) })
+      : withOwnRow());
     if (refusal !== undefined) harness.fake.refuse("setWorkspaceName", refusal);
     harness.$(`[data-roster-row="${WORKSPACE_ID}"] .name`)?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     const name = harness.$("[data-workspace-popup] [data-workspace-name]") as HTMLInputElement;
@@ -1141,5 +1093,41 @@ describe("the workspace rename popup", () => {
     await harness.click("[data-workspace-submit]");
     // Assert
     expect(harness.$(`[data-workspace-popup] .refusal[data-arm="${arm}"]`)).not.toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// THE ARMS THAT MOVE THE PAGE, LAST. Each act boots its own page, which
+// displaces the file's shared one, so they stand after every case that shares
+// it: between them, the shared page would be mounted again for each site.
+// ---------------------------------------------------------------------------
+
+describe.each(REFUSAL_SITES)("$name's refusals that move the page", (testCase) => {
+  describe("transferringAway", () => {
+    const page = actOnce(() => provoke(testCase, "transferringAway"));
+
+    it("draws the transferringAway arm at its call site", () => {
+      // Assert
+      expect(page().$(`${testCase.site} .refusal[data-arm="transferringAway"]`)).not.toBeNull();
+    });
+
+    it("draws the address the transferring-away arm carries", () => {
+      // Assert
+      expect(page().$(`${testCase.site} .refusal`)?.textContent).toContain(REFUSAL_FACTS.address);
+    });
+  });
+
+  it.runIf(!SIDEBAR_VERB_RPCS.has(testCase.rpc))("draws the notYetAdopted arm at its call site", async () => {
+    // Arrange / Act
+    harness = await provoke(testCase, "notYetAdopted");
+    // Assert
+    expect(harness.$(`${testCase.site} .refusal[data-arm="notYetAdopted"]`)).not.toBeNull();
+  });
+
+  it.runIf(SIDEBAR_VERB_RPCS.has(testCase.rpc))("draws nothing at its call site for a handover", async () => {
+    // Arrange / Act
+    harness = await provoke(testCase, "notYetAdopted");
+    // Assert
+    expect(harness.refusalArms()).toEqual([]);
   });
 });

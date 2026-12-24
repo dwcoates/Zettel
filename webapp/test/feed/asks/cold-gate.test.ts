@@ -38,7 +38,8 @@ import {
   resetCompactionProgress,
 } from "../../../src/footer/progress.js";
 import { armsOf } from "../arms.js";
-import { askHarness, ROW_ID, settle as drain, WORKSPACE } from "./harness.js";
+import { askHarness, ROW_ID, WORKSPACE } from "./harness.js";
+import { settle } from "../../settled.js";
 import { installGateDock } from "../../../src/feed/gate-dock.js";
 import { coldGatePercentColor } from "../../../src/pressure-color.js";
 import { shellElements } from "../../../src/shell.js";
@@ -105,10 +106,6 @@ function refused(cause: MessageInitShape<typeof AnswerColdGateErrorSchema>["caus
 /** Open the compact submenu, which the compact row's opener reveals. */
 function openSubmenu(el: HTMLElement): void {
   el.querySelector<Control>("[data-compact-open]")?.click();
-}
-
-async function settle(): Promise<void> {
-  await drain(vi.advanceTimersByTimeAsync);
 }
 
 beforeEach(() => {

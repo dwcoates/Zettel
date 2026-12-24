@@ -79,6 +79,7 @@ import { resetLoggingForTests } from "../../src/log.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { createPresence } from "../../src/presence.js";
 import { boxRect } from "../dom-rect.js";
+import { settle } from "../settled.js";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -86,10 +87,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-
-async function settle(): Promise<void> {
-  for (let i = 0; i < 40; i += 1) await vi.advanceTimersByTimeAsync(0);
-}
 
 /** Mount the feed into a fresh host inside a scroll box. */
 function mount(h: Harness = harness(), clickZones?: readonly HTMLElement[]) {

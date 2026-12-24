@@ -104,13 +104,13 @@ import {
   refusalResponse,
   saying,
   serveStatus,
-  settle,
   successResponse,
   trayContext,
   wireDetail,
   wireLabel,
   withTallHeld,
 } from "./held-fixtures.js";
+import { settle } from "../settled.js";
 
 describe("drawHeldPrompt identity", () => {
   it("carries the echoed TurnId on the card", () => {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { overlayDismissal } from "../../src/overlay/dismiss.js";
 import { createControl } from "../../src/control.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { HOVER_REVEAL_DELAY_MS, mountRevealLayer, type RevealGeometry } from "../../src/topbar/reveal.js";
 import { asAnchor } from "../../src/topbar/strip.js";
 import { pointer } from "./fixtures.js";
@@ -21,6 +21,13 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.replaceChildren(host);
 });
+
+/** `mountRevealLayer`, its document listeners gone with the test (disposing twice is nothing more). */
+function mountLayer(...args: Parameters<typeof mountRevealLayer>): ReturnType<typeof mountRevealLayer> {
+  const layer = mountRevealLayer(...args);
+  onTestFinished(() => layer.dispose());
+  return layer;
+}
 
 /** An anchor the layer can find by name after a redraw. */
 function anchor(name: string): HTMLElement {
@@ -45,7 +52,7 @@ describe("mountRevealLayer: the focus leaving the page", () => {
   it("closes the open reveal when the page's focus leaves it", () => {
     // Arrange
     anchor("model");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.open("model", "model", body("options"));
 
     // Act
@@ -65,7 +72,7 @@ describe("mountRevealLayer: the focus leaving the page", () => {
         return () => void listening.delete(listener);
       },
     };
-    const layer = mountRevealLayer(host, focusLeft, GEOMETRY);
+    const layer = mountLayer(host, focusLeft, GEOMETRY);
 
     // Act
     layer.dispose();
@@ -78,12 +85,12 @@ describe("mountRevealLayer: the focus leaving the page", () => {
 describe("mountRevealLayer: opening", () => {
   it("ships with nothing open", () => {
     anchor("model");
-    expect(mountRevealLayer(host, pageFocusLeft(), GEOMETRY).current()).toBeNull();
+    expect(mountLayer(host, pageFocusLeft(), GEOMETRY).current()).toBeNull();
   });
 
   it("draws the named reveal under its anchor", () => {
     anchor("model");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.open("model", "model", body("options"));
     expect(panels()).toEqual(["model"]);
   });
@@ -91,7 +98,7 @@ describe("mountRevealLayer: opening", () => {
   it("holds at most one, so a second open replaces the first", () => {
     anchor("model");
     anchor("context");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.open("model", "model", body("options"));
     layer.open("context", "context", body("breakdown"));
     expect(panels()).toEqual(["context"]);
@@ -99,14 +106,14 @@ describe("mountRevealLayer: opening", () => {
 
   it("closes on a second toggle of the same reveal", () => {
     anchor("model");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.toggle("model", "model", body("options"));
     layer.toggle("model", "model", body("options"));
     expect(layer.current()).toBeNull();
   });
 
   it("refuses to open a reveal whose anchor is not drawn", () => {
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.open("warnings", "warnings", body("list"));
     expect(layer.current()).toBeNull();
   });
@@ -116,7 +123,7 @@ describe("mountRevealLayer: surviving a push", () => {
   it("re-opens from the entry the latest draw registered", () => {
     // ARRANGE: the reader has the model list open.
     anchor("model");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.open("model", "model", body("old options"));
     // ACT: a push redraws the strip and re-registers with the new content.
     layer.register("model", "model", body("new options"));
@@ -128,7 +135,7 @@ describe("mountRevealLayer: surviving a push", () => {
   it("closes the reveal when its anchor is gone from the new view", () => {
     // ARRANGE
     const chip = anchor("warnings");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.open("warnings", "warnings", body("list"));
     // ACT: the warnings cleared, so the chip is not drawn any more.
     chip.remove();
@@ -139,7 +146,7 @@ describe("mountRevealLayer: surviving a push", () => {
 
   it("does nothing on a refresh with nothing open", () => {
     anchor("model");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.register("model", "model", body("options"));
     layer.refresh();
     expect(panels()).toEqual([]);
@@ -149,7 +156,7 @@ describe("mountRevealLayer: surviving a push", () => {
 describe("mountRevealLayer: closing gestures", () => {
   it("closes on a click outside the layer", () => {
     anchor("model");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.open("model", "model", body("options"));
     document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(layer.current()).toBeNull();
@@ -157,7 +164,7 @@ describe("mountRevealLayer: closing gestures", () => {
 
   it("stays open for a click inside the reveal", () => {
     anchor("model");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.open("model", "model", body("options"));
     host
       .querySelector("[data-reveal]")
@@ -167,7 +174,7 @@ describe("mountRevealLayer: closing gestures", () => {
 
   it("leaves a click on an anchor to that anchor's own toggle", () => {
     const button = anchor("model");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.open("model", "model", body("options"));
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(layer.current()).toBe("model");
@@ -175,7 +182,7 @@ describe("mountRevealLayer: closing gestures", () => {
 
   it("closes on Escape", () => {
     anchor("model");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.open("model", "model", body("options"));
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(layer.current()).toBeNull();
@@ -183,7 +190,7 @@ describe("mountRevealLayer: closing gestures", () => {
 
   it("closes on Enter", () => {
     anchor("model");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.open("model", "model", body("options"));
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
     expect(layer.current()).toBeNull();
@@ -191,7 +198,7 @@ describe("mountRevealLayer: closing gestures", () => {
 
   it("ignores a key that is not Escape", () => {
     anchor("model");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.open("model", "model", body("options"));
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }));
     expect(layer.current()).toBe("model");
@@ -201,7 +208,7 @@ describe("mountRevealLayer: closing gestures", () => {
 describe("mountRevealLayer: dispose", () => {
   it("stops answering the document's gestures", () => {
     anchor("model");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     const spy = vi.spyOn(document, "removeEventListener");
     layer.dispose();
     expect(spy).toHaveBeenCalledTimes(1);
@@ -210,7 +217,7 @@ describe("mountRevealLayer: dispose", () => {
 
   it("leaves the document's dismissal", () => {
     anchor("model");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     const held = overlayDismissal(document).registered().length;
     layer.dispose();
     expect(overlayDismissal(document).registered().length).toBe(held - 1);
@@ -218,7 +225,7 @@ describe("mountRevealLayer: dispose", () => {
 
   it("takes the layer out of the host", () => {
     anchor("model");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.dispose();
     expect(host.querySelector(".topbar-reveal-layer")).toBeNull();
   });
@@ -257,7 +264,7 @@ describe("mountRevealLayer: the default DOM geometry", () => {
     rects.set(host, rect({ left: 4, top: 2, width: 1000, height: 40 }));
     const button = anchor("model");
     rects.set(button, anchorRect);
-    const layer = mountRevealLayer(host, pageFocusLeft());
+    const layer = mountLayer(host, pageFocusLeft());
     layer.open("model", "model", body("options"));
     const panel = host.querySelector<HTMLElement>("[data-reveal]")!;
     return panel;
@@ -322,7 +329,7 @@ describe("mountRevealLayer: one element anchoring several reveals", () => {
     host.append(summary);
     asAnchor(summary, "description");
     asAnchor(summary, "children");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
 
     // Act
     layer.open("description", "description", body("long summary"));
@@ -348,7 +355,7 @@ describe("mountRevealLayer: a hover reveal", () => {
   function hovered() {
     const box = anchor("description");
     const outside = anchor("model");
-    const layer = mountRevealLayer(host, pageFocusLeft(), GEOMETRY);
+    const layer = mountLayer(host, pageFocusLeft(), GEOMETRY);
     layer.hover(box, "description", "description", body("long summary"));
     const panel = (): HTMLElement | null => host.querySelector<HTMLElement>('[data-reveal="description"]');
     return { box, outside, layer, panel };
