@@ -527,7 +527,7 @@ describe("a burst of pushes of one feed row", () => {
     const id = feedId("burst");
     // Act
     for (let i = 0; i < 50; i += 1) {
-      harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, responseRow("success", `state ${i}.`, { id, order: { key: "burst" } }));
+      harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, responseRow("update", `state ${i}.`, { id, order: { key: "burst" } }));
     }
     await harness.settle();
     // Assert

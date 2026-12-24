@@ -49,9 +49,9 @@ import { feedDelivery } from "../../src/feed/feed-delivery.js";
 import { createListeners } from "../../src/listeners.js";
 import type { PresenceCause } from "../../src/presence.js";
 import { pageTimers } from "../../src/timers.js";
-import { FeedRowSchema } from "../../../proto/gen/ts/frontend/v1/feed_pb";
+import { FeedRowSchema, type FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import { WatchFeedResponseSchema, type WatchFeedResponse } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_feed_pb";
-import { feedId, push, pushScale, responseRow, turnEndedRow, userPromptRow } from "../feed/harness.js";
+import { arrivingRow, feedId, push, pushScale, turnEndedRow, userPromptRow } from "../feed/harness.js";
 import { orderFor } from "../feed-order.js";
 import { frameQueue } from "../frame-queue.js";
 import { captureLogRecords, forwardedRecords } from "../log-capture.js";
@@ -2171,7 +2171,7 @@ describe("a paced subscription", () => {
     if (row.row.case === "removed") return "removed";
     if (row.row.case !== "activity" || row.row.value.unit.case !== "response") return row.row.case ?? "unset";
     const { result } = row.row.value.unit.value;
-    return result.case === "success" ? (result.value.prose?.prose?.source?.markdown ?? "") : "";
+    return result.value?.prose?.prose?.source?.markdown ?? "";
   }
 
   const removal = (id: string): WatchFeedResponse =>
@@ -2181,7 +2181,7 @@ describe("a paced subscription", () => {
     // Arrange
     const h = await tailing();
     // Act
-    h.send(...Array.from({ length: 300 }, (_, i) => push(responseRow("r1", `text ${i}`))));
+    h.send(...Array.from({ length: 300 }, (_, i) => push(arrivingRow("r1", `text ${i}`))));
     await settle();
     h.frames.run();
     await settle();
@@ -2195,17 +2195,20 @@ describe("a paced subscription", () => {
     // Arrange
     const h = await tailing();
     // Act
-    h.send(push(responseRow("r1", "a")));
+    h.send(push(arrivingRow("r1", "a")));
     await settle();
     // Assert
     expect(h.drawn).toEqual(["a"]);
     h.ctx.quiesce();
   });
 
+  /** A push of row ID its draw refuses: its answer names no prompt. */
+  const refused = (id: string, text: string): FeedRow => arrivingRow(id, text, { answers: [{ label: "1" }] });
+
   /** The pushes after a first one that opened the turn, drawn once their turn comes. */
   async function drawnAfterOpening(...pushes: WatchFeedResponse[]): Promise<string[]> {
     const h = await tailing();
-    h.send(push(responseRow("opening", "opening")));
+    h.send(push(arrivingRow("opening", "opening")));
     await settle();
     h.send(...pushes);
     await settle();
@@ -2216,10 +2219,11 @@ describe("a paced subscription", () => {
   }
 
   it.each<[string, () => WatchFeedResponse[], string[]]>([
-    ["puts the newest state where the row first waited", () => [push(responseRow("a", "a1")), push(responseRow("b", "b1")), push(responseRow("a", "a2"))], ["a2", "b1"]],
-    ["keeps both sides of a removal", () => [push(responseRow("a", "a1")), removal("a"), push(responseRow("a", "a2"))], ["a1", "removed", "a2"]],
-    ["keeps both sides of a frame that is no row", () => [push(responseRow("a", "a1")), pushScale(1.5), push(responseRow("a", "a2"))], ["a1", "scale", "a2"]],
-    ["keeps both sides of a person's prompt", () => [push(responseRow("a", "a1")), push(userPromptRow("p", "go")), push(responseRow("a", "a2"))], ["a1", "userPrompt", "a2"]],
+    ["puts the newest state where the row first waited", () => [push(arrivingRow("a", "a1")), push(arrivingRow("b", "b1")), push(arrivingRow("a", "a2"))], ["a2", "b1"]],
+    ["keeps both sides of a removal", () => [push(arrivingRow("a", "a1")), removal("a"), push(arrivingRow("a", "a2"))], ["a1", "removed", "a2"]],
+    ["keeps both sides of a frame that is no row", () => [push(arrivingRow("a", "a1")), pushScale(1.5), push(arrivingRow("a", "a2"))], ["a1", "scale", "a2"]],
+    ["keeps both sides of a push its draw would refuse", () => [push(arrivingRow("a", "a1")), push(refused("a", "bad")), push(arrivingRow("a", "a2"))], ["bad", "a2"]],
+    ["keeps both sides of a person's prompt", () => [push(arrivingRow("a", "a1")), push(userPromptRow("p", "go")), push(arrivingRow("a", "a2"))], ["a1", "userPrompt", "a2"]],
   ])("%s", async (_what, pushes, expected) => {
     expect(await drawnAfterOpening(...pushes())).toEqual(expected);
   });
@@ -2227,9 +2231,9 @@ describe("a paced subscription", () => {
   it("draws a backlog before it reports the end", async () => {
     // Arrange
     const h = await tailing();
-    h.send(push(responseRow("a", "a1")));
+    h.send(push(arrivingRow("a", "a1")));
     await settle();
-    h.send(push(responseRow("a", "a2")));
+    h.send(push(arrivingRow("a", "a2")));
     h.daemon.send(ended(h.daemon.subscribes[0].subscription, { case: "sourceEnded", value: {} }));
     await settle();
     const before = [...h.drawn, h.ends.length];
@@ -2245,10 +2249,10 @@ describe("a paced subscription", () => {
   it("draws an unshown page's backlog without its rest before it reports a failure", async () => {
     // Arrange
     const h = await tailing({ shown: false });
-    h.send(push(responseRow("a", "a1")));
+    h.send(push(arrivingRow("a", "a1")));
     await settle();
     h.frames.run();
-    h.send(push(responseRow("a", "a2")));
+    h.send(push(arrivingRow("a", "a2")));
     // Act
     h.daemon.send(ended(h.daemon.subscribes[0].subscription, { case: "failed", value: { code: "internal", message: "gone" } }));
     await settle();
@@ -2260,9 +2264,9 @@ describe("a paced subscription", () => {
   it("drops the backlog of a caller that left, and unsubscribes at once", async () => {
     // Arrange
     const h = await tailing();
-    h.send(push(responseRow("a", "a1")));
+    h.send(push(arrivingRow("a", "a1")));
     await settle();
-    h.send(push(responseRow("a", "a2")));
+    h.send(push(arrivingRow("a", "a2")));
     await settle();
     // Act
     h.handle.cancel();
@@ -2279,10 +2283,10 @@ describe("a paced subscription", () => {
   it("holds an unshown page's pushes for its rest, then draws the newest", async () => {
     // Arrange
     const h = await tailing({ shown: false });
-    h.send(push(responseRow("a", "a1")));
+    h.send(push(arrivingRow("a", "a1")));
     await settle();
     h.frames.run();
-    h.send(push(responseRow("a", "a2")), push(responseRow("a", "a3")));
+    h.send(push(arrivingRow("a", "a2")), push(arrivingRow("a", "a3")));
     await vi.advanceTimersByTimeAsync(UNSHOWN_REST_MS - 1);
     const resting = [...h.drawn];
     // Act
@@ -2296,10 +2300,10 @@ describe("a paced subscription", () => {
   it("draws what an unshown page held the moment it is shown", async () => {
     // Arrange
     const h = await tailing({ shown: false });
-    h.send(push(responseRow("a", "a1")));
+    h.send(push(arrivingRow("a", "a1")));
     await settle();
     h.frames.run();
-    h.send(push(responseRow("a", "a2")));
+    h.send(push(arrivingRow("a", "a2")));
     await settle();
     const resting = [...h.drawn];
     // Act
@@ -2313,7 +2317,7 @@ describe("a paced subscription", () => {
   it("draws a person's prompt on an unshown page without its rest", async () => {
     // Arrange
     const h = await tailing({ shown: false });
-    h.send(push(responseRow("a", "a1")));
+    h.send(push(arrivingRow("a", "a1")));
     await settle();
     h.frames.run();
     // Act
@@ -2327,10 +2331,10 @@ describe("a paced subscription", () => {
   it("draws the end of a turn on an unshown page without its rest, with all that waited before it", async () => {
     // Arrange: the turn's last response waits out the rest.
     const h = await tailing({ shown: false });
-    h.send(push(responseRow("a", "a1")));
+    h.send(push(arrivingRow("a", "a1")));
     await settle();
     h.frames.run();
-    h.send(push(responseRow("a", "a2")));
+    h.send(push(arrivingRow("a", "a2")));
     await settle();
     const resting = [...h.drawn];
     // Act
@@ -2344,12 +2348,12 @@ describe("a paced subscription", () => {
   it("refuses another view's payload where it arrived, replacing nothing with it", async () => {
     // Arrange
     const h = await tailing();
-    h.send(push(responseRow("a", "a1")));
+    h.send(push(arrivingRow("a", "a1")));
     await settle();
     // Act
-    h.send(push(responseRow("a", "a2")));
+    h.send(push(arrivingRow("a", "a2")));
     h.daemon.send(misaddressedPush(h.daemon.subscribes[0].subscription));
-    h.send(push(responseRow("a", "a3")));
+    h.send(push(arrivingRow("a", "a3")));
     await settle();
     h.frames.run();
     await settle();

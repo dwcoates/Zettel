@@ -171,13 +171,13 @@ function grown(n: number): string {
   return text;
 }
 
-/** The first LENGTH fragments of a response, on row ID at ORDER. */
+/** The first LENGTH fragments of a response still arriving, on row ID at ORDER. */
 function response(id: string, order: string, length: number): FeedRow {
   const prose = { prose: unparsedProse(grown(length)) };
   return create(FeedRowSchema, {
     id: { value: id },
     order: { key: order },
-    row: { case: "activity", value: { unit: { case: "response", value: { result: { case: "success", value: { prose } } } } } },
+    row: { case: "activity", value: { unit: { case: "response", value: { result: { case: "update", value: { prose } } } } } },
   });
 }
 
