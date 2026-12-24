@@ -138,6 +138,9 @@ func New(deps Deps) *Service {
 type thread struct {
 	id    ids.WorkspaceID
 	topic *publish.Topic[*frontendv1.ChatView]
+	// next is where the thread's next question is asked from (Ask), published
+	// with every view.
+	next *publish.Topic[*learnv1.NodeParent]
 	// loaded marks that nodes holds the thread's graph; until then the thread
 	// has no view and the feed's edges about it are not kept.
 	loaded bool
@@ -197,6 +200,7 @@ func (s *Service) state(id ids.WorkspaceID) *thread {
 	if !ok {
 		t = &thread{
 			id: id, topic: publish.NewLatestOnly[*frontendv1.ChatView](),
+			next:  publish.NewLatestOnly[*learnv1.NodeParent](),
 			nodes: map[NodeID]*learnv1.Node{}, picks: map[NodeID]NodeID{},
 			prose: map[ids.TurnID]string{}, answered: map[ids.TurnID]answeredTurn{}, ended: map[ids.TurnID]bool{},
 			abbreviating: map[ids.TurnID]bool{}, minted: map[ids.TurnID]string{}, unabbreviated: map[ids.TurnID]bool{},
@@ -212,6 +216,14 @@ func (s *Service) Topic(id ids.WorkspaceID) *publish.Topic[*frontendv1.ChatView]
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.state(id).topic
+}
+
+// NextAsk is the topic of where a thread's next question is asked from: what
+// Ask answers, as it changes. It holds no value until the thread is loaded.
+func (s *Service) NextAsk(id ids.WorkspaceID) *publish.Topic[*learnv1.NodeParent] {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.state(id).next
 }
 
 // Open loads a thread (once) and publishes its view: what a watch does before
@@ -489,6 +501,35 @@ func (s *Service) Ask(ctx context.Context, id ids.WorkspaceID) (*learnv1.NodePar
 	if h := t.highlight; h != nil {
 		return askedOf(t.nodes[h.Node], h.Quote), nil
 	}
+	return t.askAtPathEnd()
+}
+
+// AskFrom decides where a question is asked from that was sent earlier than now
+// and names what it was asked of: the answer of NODE, about QUOTE's words when
+// it has any, as that answer stands now. An empty NODE is a question that named
+// no answer, asked at the end of the shown path. The thread's highlight is the
+// next question's and is not read. ErrUnknownNode is an answer the thread no
+// longer holds.
+func (s *Service) AskFrom(ctx context.Context, id ids.WorkspaceID, node NodeID, quote *learnv1.NodeQuote) (*learnv1.NodeParent, error) {
+	if err := s.ensureLoaded(ctx, id); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := s.state(id)
+	if node == "" {
+		return t.askAtPathEnd()
+	}
+	if t.nodes[node] == nil {
+		return nil, ErrUnknownNode
+	}
+	return askedOf(t.nodes[node], quote), nil
+}
+
+// askAtPathEnd is a question asked of no highlight: of the end of the shown
+// path, else of the start of the thread. Called under s.mu with the thread
+// loaded.
+func (t *thread) askAtPathEnd() (*learnv1.NodeParent, error) {
 	if len(t.path) > 0 {
 		return askedOf(t.nodes[t.path[len(t.path)-1]], nil), nil
 	}
@@ -500,7 +541,12 @@ func (s *Service) Ask(ctx context.Context, id ids.WorkspaceID) (*learnv1.NodePar
 	if _, pending := t.pending(); pending {
 		return nil, ErrAwaitingFirstAnswer
 	}
-	return &learnv1.NodeParent{Origin: &learnv1.NodeParent_ThreadStart{ThreadStart: &learnv1.NodeParentThreadStart{}}}, nil
+	return threadStart(), nil
+}
+
+// threadStart is a question asked of no answer: the thread's first.
+func threadStart() *learnv1.NodeParent {
+	return &learnv1.NodeParent{Origin: &learnv1.NodeParent_ThreadStart{ThreadStart: &learnv1.NodeParentThreadStart{}}}
 }
 
 // SwitchSibling shows the sibling before or after a shown node.
