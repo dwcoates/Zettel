@@ -143,19 +143,21 @@ refuses unless every declaration still means what it did
 variable with two names that something writes to, or a file only Linux builds, it
 refuses by a check of its own (`refuse.go`). What it writes is a commit of its own,
 with nothing done by hand in it, so a branch that conflicts with a split makes the
-split itself instead of resolving it. With `S` the split's commit:
+split itself instead of resolving it. With `S` the split's commit, from a clean
+worktree:
 
 ```bash
-git merge S~1 && (cd daemon/reposcans && go run ./movedecls -module .. -spec ../../docs/optimization/decomposition/state-rows.tsv) && git add -A && git reset --soft S && git commit
+git merge --no-edit S~1 && (cd daemon/reposcans && go run ./movedecls -module .. -spec ../../docs/optimization/decomposition/state-rows.tsv) && git add -A && git commit -m "the state split, made on this branch" && git merge -s ours -m "on the state split" S
 ```
 
-The first step has only the branch's real conflicts, and the last leaves its work
-as one commit on the split. Tried on a copy of `open-faults-index`, which edits 15
-files of `internal/wsm`: its difference from `master` stayed the same 911 lines
-added and 65 removed, without a conflict. A plain merge had one.
+The first step has only the branch's real conflicts. When it stops on one, resolve
+it, commit, and run the whole line again. The last step says that the split is in,
+and takes nothing from it, as the program has just made the same one. It holds for
+a branch that has merged a later `master` too.
 
 The moved names are listed in `moves.tsv`, which keeps the replay comparable
-across layouts. The replay improves with the second kind of step, not the first.
+across layouts. The commit after the split adds them, so no branch that makes the
+split has to. The replay improves with the second kind of step, not the first.
 
 Tests link what they open. 20 packages open the real state store in a test, so
 those tests go to a package of their own beside the unit tests, or the unit tests
