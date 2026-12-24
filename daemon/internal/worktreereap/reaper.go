@@ -756,7 +756,7 @@ const (
 // A FORCED tree is preserved and removed exactly as an expired one, and
 // listed apart.
 func (s *repoSweep) expire(ctx context.Context, wt gitclient.Worktree, admin string, clean bool, rule expiryRule, owner *wsrecord.Workspace, fields dlog.Context) {
-	ref := preservedRef(owner, admin, s.now)
+	ref := preservedRef(owner, wt.Dir, admin, s.now)
 	fields["preserved_ref"] = ref
 	fields["expiry_rule"] = string(rule)
 	fields["expire_after"] = s.r.deps.ExpireAfter.String()

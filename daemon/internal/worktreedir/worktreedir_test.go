@@ -84,3 +84,44 @@ func TestParentOfAMissingRepositoryFails(t *testing.T) {
 		t.Fatal("Parent of a missing repository answered no error")
 	}
 }
+
+func TestReadyDirIsAHiddenDirectoryBesideTheWorktrees(t *testing.T) {
+	// Arrange
+	repo := filepath.Join(t.TempDir(), "doom")
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+
+	// Act
+	dir, err := ReadyDir(repo)
+
+	// Assert
+	if want := filepath.Join(repo+Suffix, ReadyDirName); err != nil || dir != want {
+		t.Fatalf("ReadyDir = %q, %v; want %q", dir, err, want)
+	}
+}
+
+func TestReadyDirOfNoRepositoryIsAnError(t *testing.T) {
+	if dir, err := ReadyDir(filepath.Join(t.TempDir(), "gone")); err == nil {
+		t.Fatalf("ReadyDir = %q, want the missing repository's error", dir)
+	}
+}
+
+func TestIsReady(t *testing.T) {
+	for _, tc := range []struct {
+		name, dir string
+		want      bool
+	}{
+		{"a ready worktree", "/r/doom-worktrees/.zettel-ready/0a1b", true},
+		{"a trailing slash", "/r/doom-worktrees/.zettel-ready/0a1b/", true},
+		{"a workspace's worktree", "/r/doom-worktrees/fix", false},
+		{"the ready directory itself", "/r/doom-worktrees/.zettel-ready", false},
+		{"a directory inside a ready worktree", "/r/doom-worktrees/.zettel-ready/0a1b/lisp", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsReady(tc.dir); got != tc.want {
+				t.Fatalf("IsReady(%q) = %v, want %v", tc.dir, got, tc.want)
+			}
+		})
+	}
+}

@@ -928,7 +928,7 @@ func TestAnExpiredUnlandedWorktreeIsPreservedThenRemovedAndItsBranchKept(t *test
 	w := newWorld(t)
 	repo := w.steadyRepo("repo")
 	dir := w.addTree(repo, tree{name: "stale", born: daysAgo(30), outcome: unlandedOutcome})
-	ref := reapedRef(filepath.Join(w.git.commonDir[repo], "worktrees", "stale"), now)
+	ref := reapedRef(dir, filepath.Join(w.git.commonDir[repo], "worktrees", "stale"), now)
 
 	// Act.
 	report := w.sweep()

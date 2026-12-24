@@ -247,12 +247,26 @@ func TestBornAtWithoutACommondirFileIsAnError(t *testing.T) {
 }
 
 func TestReapedRefNamesTheWorktreeAndTheInstantInUTC(t *testing.T) {
-	// Act.
-	got := reapedRef("/repo/.git/worktrees/feat-x1", time.Date(2026, 10, 7, 9, 30, 15, 0, time.FixedZone("x", 3600)))
+	cases := []struct {
+		name  string
+		dir   string
+		admin string
+		want  string
+	}{
+		{name: "the admin directory has the worktree's name", dir: "/wt/feat-x1", admin: "feat-x1", want: "feat-x1"},
+		{name: "a worktree taken ready-made has another", dir: "/wt/feat-x1", admin: "0123456789abcdef", want: "feat-x1-0123456789abcdef"},
+		{name: "a name git refuses in a ref", dir: "/wt/.my fix..v1~2", admin: "my-fix", want: "-my-fix--v1-2-my-fix"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act.
+			got := reapedRef(tc.dir, "/repo/.git/worktrees/"+tc.admin, time.Date(2026, 10, 7, 9, 30, 15, 0, time.FixedZone("x", 3600)))
 
-	// Assert.
-	if want := "refs/zettel/reaped/feat-x1/20261007T083015Z"; got != want {
-		t.Fatalf("reapedRef = %q, want %q", got, want)
+			// Assert.
+			if want := "refs/zettel/reaped/" + tc.want + "/20261007T083015Z"; got != want {
+				t.Fatalf("reapedRef = %q, want %q", got, want)
+			}
+		})
 	}
 }
 
@@ -271,7 +285,7 @@ func TestPreservedRef(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act.
-			got := preservedRef(tc.owner, "/repo/.git/worktrees/feat-x1", at)
+			got := preservedRef(tc.owner, "/repo-worktrees/feat-x1", "/repo/.git/worktrees/feat-x1", at)
 
 			// Assert.
 			if got != tc.want {
@@ -308,7 +322,7 @@ func TestEveryPreservationRefEndsInItsRefInstant(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act.
-			got := preservedRef(tc.owner, "/repo/.git/worktrees/feat-x1", at)
+			got := preservedRef(tc.owner, "/repo-worktrees/feat-x1", "/repo/.git/worktrees/feat-x1", at)
 
 			// Assert.
 			if !strings.HasSuffix(got, "/"+refInstant(at)) {

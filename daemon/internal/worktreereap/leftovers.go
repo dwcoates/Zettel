@@ -9,6 +9,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/worktreedir"
 	"zettel/logging/logsite"
 )
 
@@ -55,7 +56,9 @@ func (s *repoSweep) sweepLeftovers(ctx context.Context, worktrees []gitclient.Wo
 		if ctx.Err() != nil {
 			return
 		}
-		if !entry.IsDir() {
+		// THE READY WORKTREES' DIRECTORY IS NO LEFTOVER, whatever it holds
+		// (internal/readyworktrees keeps and clears it).
+		if !entry.IsDir() || entry.Name() == worktreedir.ReadyDirName {
 			continue
 		}
 		dir := filepath.Join(parent, entry.Name())

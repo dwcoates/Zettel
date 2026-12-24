@@ -192,18 +192,40 @@ func bornAt(admin string) (time.Time, error) {
 }
 
 // reapedRef is the ref an expired worktree's preservation commit is created
-// at: its admin directory's name (git's own unique id for the worktree) and
-// the sweep's instant, so two expiries never claim one ref.
-func reapedRef(admin string, at time.Time) string {
-	return reapedRefPrefix + filepath.Base(admin) + "/" + refInstant(at)
+// at: the name of its directory DIR, which a reader knows it by, and the
+// sweep's instant. Its admin directory's name, git's own unique id for the
+// worktree, follows when it is another one (a workspace's worktree taken
+// ready-made has a random one), so two expiries never claim one ref.
+func reapedRef(dir, admin string, at time.Time) string {
+	name, id := refComponent(filepath.Base(dir)), filepath.Base(admin)
+	if name != id {
+		name += "-" + id
+	}
+	return reapedRefPrefix + name + "/" + refInstant(at)
+}
+
+// refComponent is NAME as the beginning of a ref's component: what git refuses
+// in one, or anywhere but inside one, is a dash.
+func refComponent(name string) string {
+	name = strings.Map(func(r rune) rune {
+		if r == '.' || r == '_' || r == '-' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' {
+			return r
+		}
+		return '-'
+	}, name)
+	name = strings.ReplaceAll(name, "..", "--")
+	if strings.HasPrefix(name, ".") {
+		name = "-" + name[1:]
+	}
+	return name
 }
 
 // preservedRef is the ref an expired worktree's preservation commit is
 // created at: under its workspace's id when a workspace names it (OWNER), and
 // under the worktree's own id otherwise.
-func preservedRef(owner *wsrecord.Workspace, admin string, at time.Time) string {
+func preservedRef(owner *wsrecord.Workspace, dir, admin string, at time.Time) string {
 	if owner == nil {
-		return reapedRef(admin, at)
+		return reapedRef(dir, admin, at)
 	}
 	return PreservedRefs(owner.ID) + refInstant(at)
 }
