@@ -20,6 +20,10 @@
 // under way, whose tick has not been received yet, is counted to the moment
 // it is asked about, so a bound that fires as the host resumes sees the stall
 // before the ticker's goroutine runs.
+//
+// A HOST ASLEEP IS MEASURED APART from one that ran nothing: the monotonic
+// clock those gaps are read on stops with the host, so a sleep is never
+// counted as a stall here. Slept answers it, from the wall clock (sleep.go).
 package hoststall
 
 import (
@@ -47,10 +51,16 @@ type Mark struct {
 type Monitor struct {
 	period time.Duration
 	now    func() time.Time
+	// wall reads a time now answered on the wall clock alone.
+	wall func(time.Time) time.Time
 
 	mu sync.Mutex
 	// last is when the last tick was received, or when the monitor was made.
 	last time.Time
+	// lastWall is last on the wall clock.
+	lastWall time.Time
+	// sleeps are the host's sleeps of the last sleepsKept, oldest first.
+	sleeps []sleep
 	// total is every counted stall up to last.
 	total time.Duration
 }
@@ -61,7 +71,8 @@ func New(period time.Duration, now func() time.Time) *Monitor {
 	if period <= 0 || now == nil {
 		panic("hoststall: a positive period and a clock are required")
 	}
-	return &Monitor{period: period, now: now, last: now()}
+	at := now()
+	return &Monitor{period: period, now: now, wall: wallOf, last: at, lastWall: wallOf(at)}
 }
 
 // Run receives ticks every period until ctx ends.
@@ -89,8 +100,10 @@ func (m *Monitor) observe() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	at := m.now()
+	wall := m.wall(at)
 	m.total = m.stalledAtLocked(at)
-	m.last = at
+	m.noteSleepLocked(at, wall)
+	m.last, m.lastWall = at, wall
 }
 
 // stalledAtLocked answers the stall total at AT: the total to the last tick

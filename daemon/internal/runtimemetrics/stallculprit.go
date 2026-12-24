@@ -24,6 +24,15 @@ const (
 	StallSourceCommand           = "command"
 	StallSourceGarbageCollection = "garbage_collection"
 	StallSourceUnattributed      = "unattributed"
+	StallSourceRedisplay         = "redisplay"
+	StallSourceProcessOutput     = "process_output"
+	StallSourceCommandHooks      = "command_hooks"
+	StallSourceNative            = "native"
+	StallSourceBlocked           = "blocked"
+	StallSourceInputProbe        = "input_probe"
+	StallSourceStallRecord       = "stall_record"
+	StallSourceStallReport       = "stall_report"
+	StallSourceElispReload       = "elisp_reload"
 	StallSourceUnknown           = "unknown"
 )
 
@@ -46,7 +55,8 @@ type StallCulprit struct {
 	// vocabulary: the editor's above, a page's in pagestallculprit.go.
 	Source string
 	// Function is the function or rpc method, or "" for a source that has
-	// none (garbage collection, unattributed, unknown).
+	// none (garbage collection, redisplay, native, blocked and the rest whose
+	// arm carries no function).
 	Function string
 }
 
@@ -68,6 +78,9 @@ func ValidateEditorStall(s *zettelv1.ReportedEditorStall) (LatencyKind, StallCul
 	}
 	culprit, err := stallCulprit(c)
 	if err != nil {
+		return LatencyKind{}, StallCulprit{}, err
+	}
+	if err := validEndedAt(kind, s.EndedAtMs); err != nil {
 		return LatencyKind{}, StallCulprit{}, err
 	}
 	return kind, culprit, nil
@@ -92,6 +105,25 @@ func stallCulprit(c *zettelv1.EditorStallCulprit) (StallCulprit, error) {
 		return StallCulprit{Source: StallSourceGarbageCollection}, nil
 	case *zettelv1.EditorStallCulprit_Unattributed:
 		return StallCulprit{Source: StallSourceUnattributed}, nil
+	case *zettelv1.EditorStallCulprit_Redisplay:
+		return StallCulprit{Source: StallSourceRedisplay}, nil
+	case *zettelv1.EditorStallCulprit_ProcessOutput:
+		return StallCulprit{Source: StallSourceProcessOutput}, nil
+	case *zettelv1.EditorStallCulprit_CommandHooks:
+		fn, err := stallFunction(w.CommandHooks.GetCommand())
+		return StallCulprit{Source: StallSourceCommandHooks, Function: fn}, err
+	case *zettelv1.EditorStallCulprit_Native:
+		return StallCulprit{Source: StallSourceNative}, nil
+	case *zettelv1.EditorStallCulprit_Blocked:
+		return StallCulprit{Source: StallSourceBlocked}, nil
+	case *zettelv1.EditorStallCulprit_InputProbe:
+		return StallCulprit{Source: StallSourceInputProbe}, nil
+	case *zettelv1.EditorStallCulprit_StallRecord:
+		return StallCulprit{Source: StallSourceStallRecord}, nil
+	case *zettelv1.EditorStallCulprit_StallReport:
+		return StallCulprit{Source: StallSourceStallReport}, nil
+	case *zettelv1.EditorStallCulprit_ElispReload:
+		return StallCulprit{Source: StallSourceElispReload}, nil
 	default:
 		// Set but unassigned: a kind of work this schema revision does not name.
 		return StallCulprit{Source: StallSourceUnknown}, nil

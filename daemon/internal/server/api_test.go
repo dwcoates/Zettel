@@ -96,6 +96,22 @@ func TestNewRefusesMissingLoudFaults(t *testing.T) {
 	}
 }
 
+// TestNewRefusesAMissingHostSleep pins that the host's sleep is required: an
+// editor stall across one would otherwise be recorded as minutes of stall.
+func TestNewRefusesAMissingHostSleep(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	deps := h.withoutDep(func(d *Deps) { d.HostSleep = nil })
+
+	// Act.
+	_, err := New(deps)
+
+	// Assert.
+	if err == nil || !strings.Contains(err.Error(), "the host's sleep") {
+		t.Fatalf("New = %v, want the refusal naming the host's sleep", err)
+	}
+}
+
 // TestNewRefusesAMissingWebappDist pins that the asset origin is required: a
 // surface with no dist directory would serve a blank webview.
 func TestNewRefusesAMissingWebappDist(t *testing.T) {

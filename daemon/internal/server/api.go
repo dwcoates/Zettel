@@ -325,6 +325,9 @@ type Deps struct {
 	// Latencies records what ReportLatencies accepts: the daemon's metrics
 	// surface, whose off value records nothing.
 	Latencies LatencyRecorder
+	// HostSleep says how much of an editor's measurement the host slept, so
+	// ReportLatencies records only the rest. REQUIRED.
+	HostSleep HostSleep
 	// Pages holds which pages Emacs's web view holds, as ReportPageState
 	// reports them, each forgotten when its workspace's last host stream
 	// ends. REQUIRED.
@@ -813,6 +816,8 @@ func New(deps Deps) (Server, error) {
 		return nil, missing("the Emacs measure")
 	case deps.Latencies == nil:
 		return nil, missing("a latency recorder")
+	case deps.HostSleep == nil:
+		return nil, missing("the host's sleep")
 	case deps.HeldPages == nil:
 		return nil, missing("the held-page table")
 	case deps.PopupRelay == nil:

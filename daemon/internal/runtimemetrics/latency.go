@@ -37,6 +37,16 @@ const (
 type LatencyKind struct {
 	Name    string
 	Buckets []float64
+	// Floor is the vocabulary's detection floor in seconds: the shortest one
+	// its runtime reports, 0 where it reports every one.
+	Floor float64
+}
+
+// RecordsAwake reports whether a latency its runtime measured is still one
+// once the time the host slept is taken out of it, AWAKE seconds being left:
+// what is under the kind's floor, or nothing at all, is none.
+func (k LatencyKind) RecordsAwake(awake float64) bool {
+	return awake > 0 && awake >= k.Floor
 }
 
 var (
@@ -62,7 +72,7 @@ var ReportedKinds = map[zettelv1.ReportedLatencyKind]LatencyKind{
 	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_FIRST:     {Name: "switch_first", Buckets: navigationBuckets},
 	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_BOOT:        {Name: "page_boot", Buckets: pageBootBuckets},
 	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PROMPT_ECHO:      {Name: "prompt_echo", Buckets: navigationBuckets},
-	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_STALL:       {Name: "page_stall", Buckets: stallBuckets},
+	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_STALL:       {Name: "page_stall", Buckets: stallBuckets, Floor: 0.05},
 	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_RELOAD_BLANK:     {Name: "reload_blank", Buckets: stallBuckets},
 	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_SIDEBAR:   {Name: "switch_sidebar", Buckets: navigationBuckets},
 	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_VIEWED_DOWNTIME:  {Name: "viewed_downtime", Buckets: downtimeBuckets},
@@ -73,9 +83,9 @@ var ReportedKinds = map[zettelv1.ReportedLatencyKind]LatencyKind{
 // EditorKinds are the editor-wide latencies Emacs reports, which name no
 // workspace: their series carry an empty `workspace` label.
 var EditorKinds = map[zettelv1.EditorLatencyKind]LatencyKind{
-	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL:           {Name: "editor_stall", Buckets: stallBuckets},
+	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL:           {Name: "editor_stall", Buckets: stallBuckets, Floor: 0.05},
 	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_ELISP_RELOAD:    {Name: "elisp_reload", Buckets: stallBuckets},
-	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_INPUT_WAIT:      {Name: "editor_input_wait", Buckets: stallBuckets},
+	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_INPUT_WAIT:      {Name: "editor_input_wait", Buckets: stallBuckets, Floor: 0.1},
 	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_VIEWED_REATTACH: {Name: "viewed_reattach", Buckets: downtimeBuckets},
 }
 
@@ -187,7 +197,7 @@ func newLatencies(log dlog.Logger) *latencies {
 		heaps:             map[ids.WorkspaceID]*shimv1.ShimHeap{},
 		culprits:          map[StallCulprit]*histogram{},
 		pageCulprits:      map[StallCulprit]*histogram{},
-		culpritDesc:       prometheus.NewDesc(EditorStallCulpritName, "The editor's command-loop stalls by the work that held the loop longest across each: source (timer, process_filter, process_sentinel, command, garbage_collection, unattributed, unknown) and function (Zettel's own function, other, anonymous, a Zettel rpc method, or empty).", []string{"source", "function"}, nil),
+		culpritDesc:       prometheus.NewDesc(EditorStallCulpritName, "The editor's command-loop stalls by the work that held the loop longest across each: source (timer, process_filter, process_sentinel, command, command_hooks, garbage_collection, redisplay, process_output, native, blocked, input_probe, stall_record, stall_report, elisp_reload, unattributed, unknown) and function (Zettel's own function, other, anonymous, a Zettel rpc method, or empty).", []string{"source", "function"}, nil),
 		pageCulpritDesc:   prometheus.NewDesc(PageStallCulpritName, "The pages' main-thread stalls by the kind of work that held the thread longest across each: source (stream, unary, frame, timer, observer, editor, boot, rendering, unattributed, unknown) and function (a Zettel rpc method or other for a stream or a unary, else empty).", []string{"source", "function"}, nil),
 		gcCollectionsDesc: prometheus.NewDesc(EditorGCCollectionsName, "The garbage collections the editor ran, summed over the windows it reported.", nil, nil),
 		gcSecondsDesc:     prometheus.NewDesc(EditorGCSecondsName, "The seconds the editor's garbage collections took together, summed over the windows it reported.", nil, nil),
@@ -206,6 +216,15 @@ var ErrInvalidLatency = errors.New("invalid latency")
 // and not negative. THE ONE check of every reported duration.
 func validSeconds(s float64) bool {
 	return !math.IsNaN(s) && !math.IsInf(s, 0) && s >= 0
+}
+
+// validEndedAt checks the instant a KIND measurement says it ended, in Unix
+// milliseconds; nil is an editor that does not say.
+func validEndedAt(kind LatencyKind, ms *int64) error {
+	if ms != nil && *ms <= 0 {
+		return fmt.Errorf("%w: %s ended at %d", ErrInvalidLatency, kind.Name, *ms)
+	}
+	return nil
 }
 
 // validateReported checks one client latency, answering its kind.
@@ -228,6 +247,9 @@ func validateEditor(l *zettelv1.ReportedEditorLatency) (LatencyKind, error) {
 	}
 	if s := l.GetSeconds(); !validSeconds(s) {
 		return LatencyKind{}, fmt.Errorf("%w: %s took %v seconds", ErrInvalidLatency, kind.Name, s)
+	}
+	if err := validEndedAt(kind, l.EndedAtMs); err != nil {
+		return LatencyKind{}, err
 	}
 	return kind, nil
 }

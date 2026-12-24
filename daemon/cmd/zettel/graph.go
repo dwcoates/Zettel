@@ -1202,7 +1202,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	}
 	// THE HOST'S STALLS are measured from the daemon's start, so a network
 	// change's bound that runs out as the host resumes from a stall is
-	// recorded as the stall's, not as a wedged shim (internal/hoststall).
+	// recorded as the stall's, not as a wedged shim (internal/hoststall). It
+	// also knows when the host slept, which is no stall of the editor's.
 	hostStalls := hoststall.New(hoststall.Period, time.Now)
 
 	fleet, err = workspace.NewFleet(workspace.FleetDeps{
@@ -2412,6 +2413,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			StallBeat:            stallBeat,
 			Pages:                supersededPages,
 			Latencies:            p.Metrics,
+			HostSleep:            hostStalls,
 			HeldPages:            heldPages,
 			PopupRelay:           popuprelay.New(log),
 			VendorSpend:          p.Metrics,
