@@ -33,7 +33,9 @@ var ErrTargetNotFound = errors.New("feed: the walk reached the conversation's st
 // source is up to read the next one from, and EMIT's own error when the page
 // could not be handed over. Pages already handed over stay loaded either way.
 func (r *resolver) LoadThrough(ctx context.Context, ws ids.WorkspaceID, oldestHeld *string, target *frontendv1.FeedId, emit func(*frontendv1.FeedPage) error) (*frontendv1.FeedId, error) {
-	return r.walkThrough(ctx, ws, feedid.Feed{Root: true}, oldestHeld, target, emit)
+	addr := feedid.Feed{Root: true}
+	served := func(w *walk) bool { return r.targetServed(ws, addr, w, target) }
+	return r.walkThrough(ctx, ws, addr, oldestHeld, target, served, emit)
 }
 
 // FindRow loads the feed ROW is on, newest page first, until the resolver holds
@@ -42,6 +44,10 @@ func (r *resolver) LoadThrough(ctx context.Context, ws ids.WorkspaceID, oldestHe
 // (a row that does not decode, or is another workspace's, included), and
 // ErrHistoryUnavailable that it could not be told, because a page could not be
 // read or no source is up to read one from.
+//
+// A FEED THAT IS NO AGENT'S BOOK is loaded by the root's pages: every row of a
+// merge tab is a turn of the main agent's drawn at another address, and it is
+// drawn there when the root's page holding the turn is read (planOpening).
 func (r *resolver) FindRow(ctx context.Context, ws ids.WorkspaceID, row *frontendv1.FeedId) error {
 	ref, err := r.deps.Decode(row)
 	if err != nil {
@@ -50,12 +56,18 @@ func (r *resolver) FindRow(ctx context.Context, ws ids.WorkspaceID, row *fronten
 	if ref.WS != ws {
 		return fmt.Errorf("%w: %q is a row of workspace %q, not %q", ErrTargetNotFound, row.GetValue(), ref.WS, ws)
 	}
-	_, err = r.walkThrough(ctx, ws, ref.Feed, nil, row, func(*frontendv1.FeedPage) error { return nil })
+	walked := ref.Feed
+	if _, isBook := bookTarget(walked); !isBook {
+		walked = feedid.Feed{Root: true}
+	}
+	held := func(*walk) bool { return r.rowDelivered(ws, ref.Feed, row) }
+	_, err = r.walkThrough(ctx, ws, walked, nil, row, held, func(*frontendv1.FeedPage) error { return nil })
 	return err
 }
 
-// walkThrough is LoadThrough's walk of the feed ADDR.
-func (r *resolver) walkThrough(ctx context.Context, ws ids.WorkspaceID, addr feedid.Feed, oldestHeld *string, target *frontendv1.FeedId, emit func(*frontendv1.FeedPage) error) (*frontendv1.FeedId, error) {
+// walkThrough is LoadThrough's walk of the feed ADDR, which ends once SERVED
+// says it reached TARGET. SERVED is called with r.mu held.
+func (r *resolver) walkThrough(ctx context.Context, ws ids.WorkspaceID, addr feedid.Feed, oldestHeld *string, target *frontendv1.FeedId, served func(*walk) bool, emit func(*frontendv1.FeedPage) error) (*frontendv1.FeedId, error) {
 	r.prime(ws)
 	mu := r.loadMu(ws)
 	mu.Lock()
@@ -66,7 +78,7 @@ func (r *resolver) walkThrough(ctx context.Context, ws ids.WorkspaceID, addr fee
 	pages := 0
 	for {
 		r.mu.Lock()
-		if r.targetServed(ws, addr, w, target) {
+		if served(w) {
 			r.mu.Unlock()
 			r.lockedLogger(ws).Info("daemon.feed.load_through_reached",
 				"a walk to a target row reached it; every page between was handed to the reader",
@@ -116,14 +128,20 @@ func (r *resolver) walkThrough(ctx context.Context, ws ids.WorkspaceID, addr fee
 // that delivery serves, at or above the oldest row the reader holds. Called
 // with r.mu held.
 func (r *resolver) targetServed(ws ids.WorkspaceID, feed feedid.Feed, w *walk, target *frontendv1.FeedId) bool {
-	s := r.state(ws)
-	f := r.feed(s, feed)
 	if w.top || w.oldest == nil {
 		return false
 	}
-	id := target.GetValue()
-	rank, held := f.rank[id]
-	if !held || f.nonDurable[id] || rank.key < *w.oldest {
+	rank, held := r.feed(r.state(ws), feed).rank[target.GetValue()]
+	return held && rank.key >= *w.oldest && r.rowDelivered(ws, feed, target)
+}
+
+// rowDelivered reports whether the feed holds ROW and delivery serves it.
+// Called with r.mu held.
+func (r *resolver) rowDelivered(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedId) bool {
+	s := r.state(ws)
+	f := r.feed(s, feed)
+	id := row.GetValue()
+	if _, held := f.rank[id]; !held || f.nonDurable[id] {
 		return false
 	}
 	durable, _ := r.deliverable(s, f, "load_through")

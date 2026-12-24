@@ -8,7 +8,9 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
+	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
 )
 
 // loadThrough walks reader-1 from above its oldest held row (from the newest
@@ -267,6 +269,32 @@ func TestFindRowLoadsOlderPagesUntilTheRowsTextReads(t *testing.T) {
 	}
 }
 
+// mergeTabPromptRow is the row of TURN's prompt in the merge tab of LEASE.
+func mergeTabPromptRow(lease ids.LeaseID, turn string) *frontendv1.FeedId {
+	return testEncode(feedid.Ref{WS: testWorkspace, Feed: feedid.Feed{Merge: &lease}, Row: feedid.RowKey{Kind: feedid.KindPrompt, ID: turn}})
+}
+
+func TestFindRowFindsAMergeTabsRowOnTheRootsPages(t *testing.T) {
+	// Arrange: a merge tab is no agent's book, and its turn is on an old page
+	// of the main agent's.
+	h := newHarness(t)
+	h.mainBook(2, promptsBook(7))
+	lease := ids.LeaseID("lease-7")
+	h.addresses = map[ids.TurnID]*wsm.OutputAddress{"turn-1": recordedTabAddress(lease)}
+	row := mergeTabPromptRow(lease, "turn-1")
+
+	// Act.
+	err := h.resolver.FindRow(context.Background(), testWorkspace, row)
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("FindRow: %v", err)
+	}
+	if _, ok := h.resolver.CardText(testWorkspace, row); !ok {
+		t.Fatal("the row's text does not read once the row was found")
+	}
+}
+
 func TestFindRowTellsARowThatIsGoneFromOneItCouldNotLookFor(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -277,6 +305,8 @@ func TestFindRowTellsARowThatIsGoneFromOneItCouldNotLookFor(t *testing.T) {
 	}{
 		{name: "a row the conversation never had", ws: testWorkspace, want: ErrTargetNotFound,
 			row: func(h *harness) string { return h.promptRowID("turn-absent") }},
+		{name: "a merge tab's row the conversation never had", ws: testWorkspace, want: ErrTargetNotFound,
+			row: func(*harness) string { return mergeTabPromptRow("lease-7", "turn-absent").GetValue() }},
 		{name: "a row that does not decode", ws: testWorkspace, want: ErrTargetNotFound,
 			row: func(*harness) string { return "not a row" }},
 		{name: "another workspace's row", ws: "ws-other", want: ErrTargetNotFound,
@@ -284,6 +314,9 @@ func TestFindRowTellsARowThatIsGoneFromOneItCouldNotLookFor(t *testing.T) {
 		{name: "no source to read from", ws: testWorkspace, want: ErrHistoryUnavailable, arrange: func(h *harness) {
 			h.mainBook(2, promptsBook(4)).noSource = true
 		}, row: func(h *harness) string { return h.promptRowID("turn-0") }},
+		{name: "a merge tab's row with no source to read from", ws: testWorkspace, want: ErrHistoryUnavailable, arrange: func(h *harness) {
+			h.mainBook(2, promptsBook(4)).noSource = true
+		}, row: func(*harness) string { return mergeTabPromptRow("lease-7", "turn-0").GetValue() }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
