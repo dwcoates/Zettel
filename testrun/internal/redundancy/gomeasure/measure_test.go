@@ -386,7 +386,7 @@ func TestTrace(t *testing.T) {
 		unmeasured string
 		fails      string
 	}{
-		{"a test that passes", "TestA", "--- PASS: TestA (0.25s)", 0, []byte{0, 1, 0, 0, 1, 0}, "", ""},
+		{"a test that passes", "TestA", "--- PASS: TestA (0.00s)", 0, []byte{0, 1, 0, 0, 1, 0}, "", ""},
 		{"no test at all", "", "PASS", 0, []byte{0, 1, 0, 0, 1, 0}, "", ""},
 		{"a test that skips", "TestA", "--- SKIP: TestA (0.00s)", 0, make([]byte, 6), "it skips here", ""},
 		{"a test that fails", "TestA", "--- FAIL: TestA (0.00s)", 1, make([]byte, 6), "it does not pass", ""},
@@ -410,7 +410,12 @@ func TestTrace(t *testing.T) {
 						}
 					}
 				}
-				return proc.Result{Exit: tc.exit, Lines: []proc.Line{{Text: tc.says}}}, nil
+				// The test's cost is when its lines came, not the time Go prints.
+				var lines []proc.Line
+				if tc.test != "" {
+					lines = append(lines, proc.Line{At: 50 * time.Millisecond, Text: "=== RUN   " + tc.test})
+				}
+				return proc.Result{Exit: tc.exit, Lines: append(lines, proc.Line{At: 300 * time.Millisecond, Text: tc.says})}, nil
 			}
 
 			// Act
