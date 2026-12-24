@@ -713,7 +713,7 @@ func TestElisp(t *testing.T) {
 	}{
 		{"pushed", func(f *fixture) { f.t.ElispPushed(1) }, "done:pushed to 1 Emacs, which loads it itself"},
 		{"current", func(f *fixture) { f.t.ElispCurrent() }, "unchanged:every Emacs runs the fresh elisp"},
-		{"no editor connected", func(f *fixture) { f.t.ElispNoEditor() }, "skipped:no Emacs is connected; one that connects is checked then"},
+		{"no editor connected", func(f *fixture) { f.t.ElispNoEditor() }, "skipped:no Emacs is connected to this daemon; one that connects is checked then"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
