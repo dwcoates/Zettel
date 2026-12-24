@@ -22,6 +22,13 @@ func evicted(t *testing.T, h *harness) wsm.OffQueueMerge {
 	if err := h.o.Evict(context.Background(), theWorkspace); err != nil {
 		t.Fatalf("Evict: %v", err)
 	}
+	return leftToRequeue(t, h)
+}
+
+// leftToRequeue answers the request of the harness's merge that left its
+// queue, its branch standing, so a requeue of it is accepted.
+func leftToRequeue(t *testing.T, h *harness) wsm.OffQueueMerge {
+	t.Helper()
 	rec, kept, err := h.db.OffQueueMergeOf(context.Background(), theWorkspace)
 	if err != nil || !kept {
 		t.Fatalf("OffQueueMergeOf = %+v, %v, %v; want the evicted request", rec, kept, err)
