@@ -10,7 +10,6 @@ func TestHostNeutralUserEnvEnvClearsWhatEmacsStates(t *testing.T) {
 	tests := []struct {
 		name, key string
 	}{
-		{name: "the env file", key: userenv.EnvFile},
 		{name: "the settings Emacs states itself", key: userenv.EmacsStated},
 	}
 	for _, tt := range tests {

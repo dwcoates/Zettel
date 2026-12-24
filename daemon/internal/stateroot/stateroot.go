@@ -67,6 +67,11 @@ func (l Layout) Dir() string { return l.dir }
 // once the listener is bound, removed on orderly exit.
 func (l Layout) DaemonAddr() string { return filepath.Join(l.dir, "daemon.addr") }
 
+// EnvFileRecord is the file Emacs records its env file's path in (lisp/daemon.el
+// `zettel-workspace-daemon-record-env-file`), which every spawned daemon's
+// settings are read through (internal/userenv).
+func (l Layout) EnvFileRecord() string { return filepath.Join(l.dir, "env-file") }
+
 // DB is the workspace-state-manager database. The old state.db is abandoned
 // in place and never opened.
 func (l Layout) DB() string { return filepath.Join(l.dir, "wsm.db") }

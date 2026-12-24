@@ -182,13 +182,13 @@ func TestRefreshTakesEachSettingFromTheFile(t *testing.T) {
 	}
 }
 
-func TestSuccessorRefreshesFromTheEnvFileEmacsNamed(t *testing.T) {
+func TestSuccessorRefreshesFromTheEnvFile(t *testing.T) {
 	// Arrange
 	file := write(t, "env", envFile)
-	environ := []string{EnvFile + "=" + file, "PATH=/bin", EmacsStated + "=MULTI_REPO_ROOT", "MULTI_REPO_ROOT=/from/emacs"}
+	environ := []string{"PATH=/bin", EmacsStated + "=MULTI_REPO_ROOT", "MULTI_REPO_ROOT=/from/emacs"}
 
 	// Act
-	got, changed, err := Successor(environ, write(t, "requirements.json", manifest))
+	got, changed, err := Successor(environ, file, write(t, "requirements.json", manifest))
 
 	// Assert
 	if err != nil {
@@ -202,12 +202,75 @@ func TestSuccessorRefreshesFromTheEnvFileEmacsNamed(t *testing.T) {
 	}
 }
 
-func TestSuccessorOfADaemonEmacsDidNotStartInheritsItsEnvironment(t *testing.T) {
+func TestSuccessorNeverCarriesAnEmacssOwnConfiguration(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		file func(t *testing.T) string
+	}{
+		{name: "with an env file", file: func(t *testing.T) string { return write(t, "env", envFile) }},
+		{name: "with none", file: func(*testing.T) string { return "" }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			environ := []string{"PATH=/bin", "DOOMDIR_NOTE=kept"}
+			for _, n := range EditorNames {
+				environ = append(environ, n+"=/retired/")
+			}
+
+			// Act
+			got, changed, err := Successor(environ, tt.file(t), write(t, "requirements.json", manifest))
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, n := range EditorNames {
+				if _, ok := index(got)[n]; ok {
+					t.Errorf("Successor kept %s", n)
+				}
+				if !slices.Contains(changed, Change{Name: n, Was: "/retired/"}) {
+					t.Errorf("changed = %+v, want %s dropped", changed, n)
+				}
+			}
+			if !slices.Contains(got, "PATH=/bin") || !slices.Contains(got, "DOOMDIR_NOTE=kept") {
+				t.Errorf("Successor = %v, want every other variable kept", got)
+			}
+		})
+	}
+}
+
+func TestNamed(t *testing.T) {
+	tests := []struct {
+		name   string
+		record func(t *testing.T) string
+		want   string
+		err    string
+	}{
+		{name: "the recorded path", record: func(t *testing.T) string { return write(t, "env-file", "/a b/env\n") }, want: "/a b/env"},
+		{name: "no record", record: func(t *testing.T) string { return filepath.Join(t.TempDir(), "gone") }},
+		{name: "an empty record", record: func(t *testing.T) string { return write(t, "env-file", "\n") }, err: "not an absolute path"},
+		{name: "a relative path", record: func(t *testing.T) string { return write(t, "env-file", "env\n") }, err: "not an absolute path"},
+		{name: "a record that cannot be read", record: func(t *testing.T) string { return t.TempDir() }, err: "read the record"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got, err := Named(tt.record(t))
+
+			// Assert
+			if got != tt.want || (err == nil) != (tt.err == "") || (err != nil && !strings.Contains(err.Error(), tt.err)) {
+				t.Fatalf("Named = %q, %v; want %q and error %q", got, err, tt.want, tt.err)
+			}
+		})
+	}
+}
+
+func TestSuccessorOfADaemonWithNoEnvFileInheritsItsEnvironment(t *testing.T) {
 	// Arrange
 	environ := []string{"PATH=/bin", "HOTSPOT=kept"}
 
 	// Act
-	got, changed, err := Successor(environ, "/no/manifest/needed")
+	got, changed, err := Successor(environ, "", "/no/manifest/needed")
 
 	// Assert
 	if err != nil || !slices.Equal(got, environ) || changed != nil {
@@ -238,7 +301,7 @@ func TestSuccessorFailures(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			got, _, err := Successor([]string{EnvFile + "=" + tt.envFile(t)}, tt.manifest(t))
+			got, _, err := Successor([]string{"PATH=/bin"}, tt.envFile(t), tt.manifest(t))
 
 			// Assert
 			if err == nil || got != nil || !strings.Contains(err.Error(), tt.want) {

@@ -19,6 +19,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/integration/harness"
+	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/userenv"
 
 	"connectrpc.com/connect"
@@ -332,8 +333,8 @@ func deployHandsOver(t *testing.T, ctx context.Context, client interface {
 // running the same binary the incumbent did, finds itself stale in turn and
 // hands over to a third daemon, which then serves the workspace.
 //
-// THE FIRST DAEMON IS STARTED THE WAY EMACS STARTS ONE: naming Doom's env file
-// (emacsUserEnv), so every daemon in the chain refreshes the one it spawns
+// THE FIRST DAEMON IS STARTED THE WAY EMACS STARTS ONE: recording Doom's env file
+// (recordEmacsEnvFile), so every daemon in the chain refreshes the one it spawns
 // from it, and each spawned daemon proves, before it serves, that its own
 // spawner can spawn the next on the environment it was given (rollout's
 // PreflightSpawn). 0.425.14 read that environment's manifest from a path that
@@ -342,7 +343,8 @@ func deployHandsOver(t *testing.T, ctx context.Context, client interface {
 func TestASuccessorThatFinishedJoiningAcceptsADeploy(t *testing.T) {
 	t.Parallel()
 	// Arrange: one completed handover of a headless workspace.
-	d := harness.StartDaemon(t, harness.Opts{DurableState: true, Timeout: harness.HandoverChainTimeout, ExtraEnv: emacsUserEnv(t)})
+	d := harness.StartDaemon(t, harness.Opts{DurableState: true, Timeout: harness.HandoverChainTimeout, ExtraEnv: []string{userenv.EmacsStated + "=ZETTEL_STATE_DIR,MULTI_REPO_ROOT"}})
+	recordEmacsEnvFile(t, d)
 	repo := harness.NewRepo(t)
 	ws := harness.Register(t, d, repo.Dir)
 	daemonStream := d.WatchDaemonStream()
@@ -410,18 +412,17 @@ func TestASuccessorThatFinishedJoiningAcceptsADeploy(t *testing.T) {
 	}
 }
 
-// emacsUserEnvSetting is the per-user setting emacsUserEnv's env file states
+// emacsUserEnvSetting is the per-user setting recordEmacsEnvFile's env file states
 // and the daemon's own environment does not: a requirements-manifest `env`
 // entry no daemon reads at boot in a way the harness depends on.
 const emacsUserEnvSetting = "ZETTEL_GITHUB_OWNERS"
 
-// emacsUserEnv is the environment Emacs adds to every daemon it starts
-// (lisp/daemon.el zettel-workspace-daemon--environment): the env file `doom env`
-// wrote, Doom's own header and all, and the settings Emacs states itself,
-// which the file never overrides. The file states the harness's hotspot, so
+// recordEmacsEnvFile leaves in d's state root what Emacs records at every link
+// (lisp/daemon.el zettel-workspace-daemon-record-env-file): the path of the env
+// file `doom env` wrote, Doom's own header and all. The file states the harness's hotspot, so
 // a refreshed successor keeps the world's, and one setting the harness does
 // not, so the refresh is seen.
-func emacsUserEnv(t *testing.T) []string {
+func recordEmacsEnvFile(t *testing.T, d *harness.Daemon) {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "env")
 	body := `;; -*- mode: lisp-interaction; coding: utf-8-unix; -*-
@@ -437,9 +438,12 @@ func emacsUserEnv(t *testing.T) []string {
 	if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
 		t.Fatalf("write the env file: %v", err)
 	}
-	return []string{
-		userenv.EnvFile + "=" + file,
-		userenv.EmacsStated + "=ZETTEL_STATE_DIR,MULTI_REPO_ROOT",
+	root, err := stateroot.Root(d.StateDir, "")
+	if err != nil {
+		t.Fatalf("resolve the state root: %v", err)
+	}
+	if err := os.WriteFile(root.EnvFileRecord(), []byte(file+"\n"), 0o644); err != nil {
+		t.Fatalf("record the env file: %v", err)
 	}
 }
 

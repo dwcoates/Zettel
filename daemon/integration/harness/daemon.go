@@ -276,16 +276,15 @@ func FeaturesOnEnv() []string {
 	return env
 }
 
-// HostNeutralUserEnvEnv clears the env file Emacs names to every daemon it
-// starts (userenv.EnvFile) and the settings it states itself
-// (userenv.EmacsStated) for a test daemon. Inherited from a host whose
-// zettel runs the suite, the test daemon would refresh every daemon it
-// spawns from the HOST's per-user settings (its MULTI_REPO_ROOT, its hotspot)
-// over the world's own. Both are stated EMPTY, which userenv reads as unset,
-// so a successor inherits its predecessor's environment; a test of the refresh
-// states its own through ExtraEnv, which StartDaemon appends after this.
+// HostNeutralUserEnvEnv clears the settings Emacs states itself
+// (userenv.EmacsStated) for a test daemon: inherited from a host whose zettel
+// runs the suite, they would decide which settings a test of the refresh may
+// move. It is stated EMPTY, which userenv reads as unset; such a test states
+// its own through ExtraEnv, which StartDaemon appends after this. The host's
+// env file needs no clearing: it is recorded in the host's state root, never
+// in the environment.
 func HostNeutralUserEnvEnv() []string {
-	return statedEmpty(userenv.EnvFile, userenv.EmacsStated)
+	return statedEmpty(userenv.EmacsStated)
 }
 
 // NeutralNewsDigestStartDelay is the news digest's start delay every test
