@@ -266,16 +266,18 @@ type childSpec struct {
 	watch func(pid int, output func() (int64, error)) (finished func())
 }
 
-// childEnd is what became of one child. Exactly one of unread, err, signal and
-// exitCode says how it ended; all four unset is a child that exited zero.
+// childEnd is what became of one child. At most one of unread, err, signal and
+// exitCode is set, and it says how the child ended; none set is a child that
+// exited zero.
 type childEnd struct {
 	stdout string
 	stderr string
 	// unread is why what the child said cannot be known: the files for its
 	// output could not be made, so it never ran, or could not be read back.
 	unread error
-	// err is why the child has no exit status: it never started, or its wait
-	// failed.
+	// err is what kept the child from ending on a verdict of its own: it
+	// never started, its wait failed, or its context ended as it exited zero,
+	// which exec answers with the context's error.
 	err error
 	// signal is the signal that killed the child, zero when none did.
 	signal syscall.Signal

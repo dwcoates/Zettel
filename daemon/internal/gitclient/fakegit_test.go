@@ -289,6 +289,9 @@ func (f *fakeGit) runChild(ctx context.Context, spec childSpec) childEnd {
 		return childEnd{err: fmt.Errorf("fake git: %q is not the fake", spec.exe)}
 	}
 	// What keeps exec from starting a child keeps the fake from answering.
+	if !filepath.IsAbs(spec.dir) {
+		return childEnd{err: fmt.Errorf("fake git: %q is not an absolute directory to run in", spec.dir)}
+	}
 	if err := ctx.Err(); err != nil {
 		return childEnd{err: err}
 	}
@@ -830,12 +833,14 @@ func TestTheInProcessFakeStartsNothingExecWouldNotStart(t *testing.T) {
 	tests := []struct {
 		name string
 		ctx  context.Context
+		dir  string
 		args []string
 		env  []string
 	}{
-		{name: "a context already done", ctx: done, args: []string{"status"}},
-		{name: "an argument holding a NUL", ctx: context.Background(), args: []string{"a\x00b"}},
-		{name: "a binding holding a NUL", ctx: context.Background(), args: []string{"status"}, env: []string{"A=b\x00c"}},
+		{name: "a context already done", ctx: done, dir: "/", args: []string{"status"}},
+		{name: "no directory to run in", ctx: context.Background(), args: []string{"status"}},
+		{name: "an argument holding a NUL", ctx: context.Background(), dir: "/", args: []string{"a\x00b"}},
+		{name: "a binding holding a NUL", ctx: context.Background(), dir: "/", args: []string{"status"}, env: []string{"A=b\x00c"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -843,7 +848,7 @@ func TestTheInProcessFakeStartsNothingExecWouldNotStart(t *testing.T) {
 			fake := newFakeGit(t, ok("answered\n"))
 
 			// Act.
-			end := fake.runChild(tt.ctx, childSpec{exe: inProcessGit, dir: "/", args: tt.args, env: tt.env})
+			end := fake.runChild(tt.ctx, childSpec{exe: inProcessGit, dir: tt.dir, args: tt.args, env: tt.env})
 
 			// Assert.
 			if end.err == nil || end.pid != 0 || len(fake.calls()) != 0 {

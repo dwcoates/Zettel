@@ -863,6 +863,60 @@ func TestInvokeClassifiesEveryOutcome(t *testing.T) {
 	}
 }
 
+// TestInvokeJudgesAChildThatEndedWithoutAVerdict covers the two ends no fake
+// git can be made to have on cue: output that cannot be read back, and an exit
+// of zero just as the context ended.
+func TestInvokeJudgesAChildThatEndedWithoutAVerdict(t *testing.T) {
+	tests := []struct {
+		name          string
+		end           func(ctxErr error) childEnd
+		wantCancelled bool
+		wantStderr    string
+		wantLevel     string
+	}{
+		{
+			name:       "output that cannot be read back is a failure, whatever the context",
+			end:        func(error) childEnd { return childEnd{unread: errors.New("the output is gone"), pid: 7} },
+			wantStderr: "the output is gone",
+			wantLevel:  "error",
+		},
+		{
+			name:          "an exit of zero as the context ended is a cancellation",
+			end:           func(ctxErr error) childEnd { return childEnd{stdout: "main\n", err: ctxErr, pid: 7} },
+			wantCancelled: true,
+			wantLevel:     "info",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the context ends while the child runs.
+			git, surfaces := newTestClient(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			git.(*client).runChild = func(ctx context.Context, _ childSpec) childEnd {
+				cancel()
+				return tt.end(ctx.Err())
+			}
+
+			// Act.
+			branch, err := git.CurrentBranch(ctx, "/repo")
+
+			// Assert.
+			if err == nil || branch != "" || IsCancelled(err) != tt.wantCancelled {
+				t.Fatalf("CurrentBranch = %q, %v; want no branch and an error with cancelled=%t", branch, err, tt.wantCancelled)
+			}
+			var failure *Error
+			if !tt.wantCancelled && (!errors.As(err, &failure) || failure.ExitCode != -1 || failure.Stderr != tt.wantStderr) {
+				t.Fatalf("CurrentBranch error = %#v, want exit -1 and stderr %q", err, tt.wantStderr)
+			}
+			record, found := recordFor(surfaces.records(), tt.wantLevel, "daemon.gitclient.current_branch")
+			if !found || record.Context["pid"] != 7 {
+				t.Fatalf("no %s record naming the child's pid in %+v", tt.wantLevel, surfaces.records())
+			}
+		})
+	}
+}
+
 // TestACancelledContextLogsNoError is the defect itself: at shutdown every
 // git still in flight was recorded as "git exited nonzero" with exit -1, which
 // blamed git for a decision the daemon made.
