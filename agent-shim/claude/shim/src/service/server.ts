@@ -51,13 +51,14 @@
  * one means somebody is (refuse to start), ENOENT means the path is free.
  */
 import { connectNodeAdapter } from "@connectrpc/connect-node";
-import type { ConnectRouter } from "@connectrpc/connect";
+import { createContextValues, type ConnectRouter } from "@connectrpc/connect";
 import { connect, createServer as createNetServer, type Socket } from "node:net";
 import { linkSync, unlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import http from "node:http";
 import http2 from "node:http2";
 import { bindLog } from "../log.js";
+import { TRACK_ENDING_CALL, EndingCalls, endingRpc, type EndingRpc } from "./ending-calls.js";
 
 const LOGGER = bindLog("shim.service.server", { component: "shim-server", operation: "shim.service.server" });
 
@@ -88,16 +89,6 @@ export function sniffProtocol(seen: Buffer): SniffedProtocol {
     return "h1";
   }
   return comparable === PREFACE_DECIDING_PREFIX.length ? "h2" : "need-more";
-}
-
-/** The rpcs whose own answer the process may end after ({@link ShimServer.hungUp}). */
-const ENDING_RPCS = ["KillSession", "DetachSession", "StartSession"] as const;
-export type EndingRpc = (typeof ENDING_RPCS)[number];
-
-/** The rpc this request path names, when the process may end after answering it. */
-export function endingRpc(url: string): EndingRpc | undefined {
-  const name = url.split("/").pop() ?? "";
-  return ENDING_RPCS.find((rpc) => rpc === name);
 }
 
 /**
@@ -247,7 +238,9 @@ export interface ShimServer {
   /** Stop accepting, cut every open connection, and remove the socket file. */
   close(): Promise<void>;
   /**
-   * Resolve once the daemon has hung up every connection RPC came in on.
+   * Resolve once the daemon has hung up the connection the RPC that ended this
+   * shim came in on. A call this shim refused is never waited on
+   * (service/ending-calls.ts).
    *
    * THE EXIT AFTER `KillSession`, `DetachSession` OR A FAILED ATTACH WAITS FOR
    * THIS, not only for its answer to leave. A shim that ended once its answer was on the socket still raced
@@ -262,8 +255,8 @@ export interface ShimServer {
    * the daemon dying, and the daemon's stop escalation (SIGTERM, then
    * SIGKILL) covers a shim that never sees either.
    *
-   * Asked for an rpc never served, it rejects: the exit it orders is only ever
-   * reached from inside that rpc.
+   * Asked for an rpc no call of which could have ended this shim, it rejects:
+   * the exit it orders is only ever reached from inside that rpc.
    */
   hungUp(rpc: EndingRpc): Promise<void>;
 }
@@ -366,22 +359,23 @@ export async function serve(
   // head of ours is involved in — and the client's RESPONSE accept list is
   // declined per stream in `flushStreamHead`, so the adapter never negotiates a
   // response encoding our head could not carry.
-  const served = withEarlyStreamHeaders(
-    connectNodeAdapter({ routes, compressMinBytes: Number.MAX_SAFE_INTEGER }),
+  const endingCalls = new EndingCalls();
+  const handler = withEarlyStreamHeaders(
+    connectNodeAdapter({
+      routes,
+      compressMinBytes: Number.MAX_SAFE_INTEGER,
+      contextValues: (request) => {
+        const values = createContextValues();
+        const ending = endingRpc(request.url ?? "");
+        if (ending === undefined) return values;
+        const raw = (request.socket as TaggedSocket)[RAW_SOCKET];
+        if (raw === undefined) {
+          throw new Error(`shim: a ${ending} arrived on a connection the listener never accepted`);
+        }
+        return values.set(TRACK_ENDING_CALL, () => endingCalls.track(ending, raw));
+      },
+    }),
   );
-  // The connections each ending rpc came in on, for {@link ShimServer.hungUp}.
-  const carriers = new Map<EndingRpc, Set<Socket>>(ENDING_RPCS.map((rpc) => [rpc, new Set()]));
-  const handler: typeof served = (request, response) => {
-    const ending = endingRpc(request.url ?? "");
-    if (ending !== undefined) {
-      const raw = (request.socket as TaggedSocket)[RAW_SOCKET];
-      if (raw === undefined) {
-        throw new Error(`shim: a ${ending} arrived on a connection the listener never accepted`);
-      }
-      carriers.get(ending)?.add(raw);
-    }
-    served(request, response);
-  };
   // Neither of these ever LISTENS. They exist to own a connection's protocol
   // state machine; the net server below feeds them sockets directly.
   const h1 = http.createServer(handler);
@@ -481,25 +475,17 @@ export async function serve(
   return {
     socketPath,
     hungUp: async (rpc): Promise<void> => {
-      const carried = [...(carriers.get(rpc) ?? [])];
-      if (carried.length === 0) {
-        throw new Error(`shim: waited for the daemon to hang up a ${rpc}'s connection, but no ${rpc} was served`);
+      const calls = endingCalls.count(rpc);
+      if (calls === 0) {
+        throw new Error(`shim: waited for the daemon to hang up a ${rpc}'s connection, but no ${rpc} was served that could end this shim`);
       }
-      await Promise.all(
-        carried.map(
-          (socket) =>
-            new Promise<void>((resolve) => {
-              if (socket.destroyed) {
-                resolve();
-                return;
-              }
-              socket.once("close", () => resolve());
-            }),
-        ),
-      );
+      // SAID BEFORE THE WAIT: a shim killed while it waits otherwise leaves no
+      // record of what held it.
+      LOGGER.info({ socket_path: socketPath, calls, rpc }, "waiting for the daemon to hang up on the session's last call");
+      await endingCalls.settled(rpc);
       LOGGER.info(
-        { socket_path: socketPath, connections: carried.length, rpc },
-        "the daemon hung up every connection the session's last call came in on",
+        { socket_path: socketPath, calls, rpc },
+        "the daemon hung up on the session's last call",
       );
     },
     close: async (): Promise<void> => {

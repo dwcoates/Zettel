@@ -927,11 +927,11 @@ func (c *client) Detach() {
 	c.cancelMonitor()
 	c.link.close()
 	// NO CONNECTION TO A SHIM THAT IS NOT OURS STAYS OPEN. A shim told to end
-	// waits for every connection that ever carried the ending call to close,
-	// and this daemon may have made that call and been refused. Its connection,
-	// idle and left open for as long as this daemon lived, kept the shim from
-	// exiting when the successor made the call and hung up (eight shims killed
-	// after 30s, 2026-12-24T02:48).
+	// waited, in every build before 2026-12-24, for every connection that ever
+	// carried the ending call to close, and this daemon may have made that call
+	// and been refused. Its connection, idle and left open for as long as this
+	// daemon lived, kept the shim from exiting when the successor made the call
+	// and hung up (eight shims killed after 30s, 2026-12-24T02:48).
 	if closed, err := c.conns.retire(); err != nil {
 		c.log.Error("daemon.shimclient.detach", "could not close every connection to the shim handed over; the shim exits only once this daemon does, or on its next owner's stop escalation", dlog.Context{
 			"workspace_id": string(c.ws), "pid": pid, "connections": closed, "error": err.Error(),
