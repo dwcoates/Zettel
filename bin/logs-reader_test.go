@@ -2,7 +2,10 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -374,5 +377,173 @@ func TestStallsRefuseARecordTheyCannotRank(t *testing.T) {
 				t.Fatalf("add() = %v, want an error naming %s that says %q", err, at, tt.want)
 			}
 		})
+	}
+}
+
+// lineWith is a record's JSONL with CONTEXT, and EXTRA fields after it.
+func lineWith(context, extra string) string {
+	return `{"timestamp":"2026-09-10T10:01:00Z","runtime":"daemon","level":"info","verbosity":"normal","operation":"op","message":"said x","context":` + context + extra + `}`
+}
+
+func mustParse(t *testing.T, line string) record {
+	t.Helper()
+	rec, err := parseRecord([]byte(line), 1)
+	if err != nil {
+		t.Fatalf("parseRecord(%s): %v", line, err)
+	}
+	return rec
+}
+
+func TestReadCount(t *testing.T) {
+	const first, last = `"first_repeat":"2026-09-10T10:00:10Z"`, `"last_repeat":"2026-09-10T10:00:50Z"`
+	tests := []struct {
+		name    string
+		context string
+		want    int
+		wantErr string
+	}{
+		{name: "a record with none of the fields", context: `{}`},
+		{name: "a call's own field of the same name", context: `{"repeats":4}`},
+		{name: "a count with no last repeat", context: `{"repeats":4,` + first + `}`},
+		{name: "a count with no first repeat", context: `{"repeats":4,` + last + `}`},
+		{name: "a count", context: `{"repeats":4,` + first + `,` + last + `}`, want: 4},
+		{name: "a count of nothing", context: `{"repeats":0,` + first + `,` + last + `}`, wantErr: "repeats 0, which is no count"},
+		{name: "a count in part", context: `{"repeats":1.5,` + first + `,` + last + `}`, wantErr: "repeats 1.5, which is no count"},
+		{name: "a count in words", context: `{"repeats":"four",` + first + `,` + last + `}`, wantErr: "repeats four, which is no count"},
+		{name: "a first repeat that is no instant", context: `{"repeats":4,"first_repeat":7,` + last + `}`, wantErr: "first_repeat 7, which is no instant"},
+		{name: "a last repeat that is no instant", context: `{"repeats":4,` + first + `,"last_repeat":"later"}`, wantErr: "last_repeat later, which is no instant"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			rec, err := parseRecord([]byte(lineWith(tt.context, "")), 1)
+
+			// Assert
+			if (err == nil) != (tt.wantErr == "") || (err != nil && !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("err = %v, want %q", err, tt.wantErr)
+			}
+			if rec.repeats != tt.want {
+				t.Fatalf("repeats = %d, want %d", rec.repeats, tt.want)
+			}
+		})
+	}
+}
+
+func TestRepetitionSaysHowManyAndWhen(t *testing.T) {
+	at := time.Date(2026, 9, 10, 10, 0, 10, 0, time.Local)
+	tests := []struct {
+		name string
+		rec  record
+		want string
+	}{
+		{name: "a record that counts nothing", rec: record{}, want: ""},
+		{name: "one repeat", rec: record{repeats: 1, firstRepeat: at, lastRepeat: at},
+			want: " (repeated 1 more time, from 10:00:10.000000 to 10:00:10.000000)"},
+		{name: "several", rec: record{repeats: 4, firstRepeat: at, lastRepeat: at.Add(40 * time.Second)},
+			want: " (repeated 4 more times, from 10:00:10.000000 to 10:00:50.000000)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := tt.rec.repetition()
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("repetition = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestFieldValueOfATemplate(t *testing.T) {
+	tests := []struct {
+		name, field, line, want string
+	}{
+		{"a template", "template", lineWith(`{}`, `,"site":"0123456789ab","template":"said {what}"`), "said {what}"},
+		{"a site with no template says its message is it", "template", lineWith(`{}`, `,"site":"0123456789ab"`), "said x"},
+		{"a record that names no site has none", "template", lineWith(`{}`, ""), ""},
+		{"a site", "site", lineWith(`{}`, `,"site":"0123456789ab"`), "0123456789ab"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := fieldValue(mustParse(t, tt.line), tt.field)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("fieldValue(%s) = %q, want %q", tt.field, got, tt.want)
+			}
+		})
+	}
+}
+
+// aCount is the count of a record repeated 4 more times at LEVEL.
+func aCount(t *testing.T, level string) record {
+	t.Helper()
+	line := lineWith(`{"repeats":4,"first_repeat":"2026-09-10T10:00:10Z","last_repeat":"2026-09-10T10:00:50Z"}`, "")
+	return mustParse(t, strings.Replace(line, `"info"`, `"`+level+`"`, 1))
+}
+
+func TestEveryModeCountsWhatACountRecordStandsFor(t *testing.T) {
+	tests := []struct {
+		name  string
+		mode  string
+		level string
+		want  func(rec record) string
+	}{
+		{name: "a harvest adds its repeats", mode: "harvest", level: "warn", want: func(record) string { return "said x   5\n" }},
+		{name: "a tally adds its repeats", mode: "tally", level: "info", want: func(record) string { return "5      info   daemon   op\n" }},
+		{name: "a sample says them past the truncated message", mode: "sample", level: "info", want: func(rec record) string { return "op sa..." + rec.repetition() + "\n" }},
+		{name: "a timeline says them past the truncated message", mode: "timeline", level: "info", want: func(rec record) string { return "op sa..." + rec.repetition() + "\n" }},
+		{name: "a human line says them after the message", mode: "human", level: "info", want: func(rec record) string { return "op said x" + rec.repetition() + " context=" }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var out strings.Builder
+			renderer := newRenderer(renderOptions{mode: tt.mode, sampleN: 2, width: 5}, &out)
+			count := aCount(t, tt.level)
+			plain := count
+			plain.repeats = 0
+
+			// Act
+			for _, rec := range []record{plain, count} {
+				if err := renderer.add(rec); err != nil {
+					t.Fatalf("add: %v", err)
+				}
+			}
+			if err := renderer.finish(nil); err != nil {
+				t.Fatalf("finish: %v", err)
+			}
+
+			// Assert
+			if want := tt.want(count); !strings.Contains(out.String(), want) {
+				t.Fatalf("printed %q, want %q in it", out.String(), want)
+			}
+		})
+	}
+}
+
+// TestTheVocabularyNamesTheFieldsACountIsReadBy pins this standalone file's
+// names to the contract every writer that folds is held to.
+func TestTheVocabularyNamesTheFieldsACountIsReadBy(t *testing.T) {
+	// Arrange
+	raw, err := os.ReadFile("../proto/vocab/log-repeats.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vocabulary struct {
+		CountFields map[string]string `json:"count_fields"`
+	}
+
+	// Act
+	if err := json.Unmarshal(raw, &vocabulary); err != nil {
+		t.Fatal(err)
+	}
+
+	// Assert
+	want := map[string]string{"repeats": fieldRepeats, "first_repeat": fieldFirstRepeat, "last_repeat": fieldLastRepeat}
+	if !reflect.DeepEqual(vocabulary.CountFields, want) {
+		t.Errorf("count_fields = %v, want the names this file reads, %v", vocabulary.CountFields, want)
 	}
 }
