@@ -12,8 +12,9 @@ import (
 
 // THE ROSTER IS RESOLVED ONCE PER BATCH OF CHANGES, NOT ONCE PER CHANGE.
 //
-// Every change republishes the WHOLE roster, and a roster render walks every
-// registered workspace, so a change costs time in proportion to the registry.
+// Every change of what the roster draws republishes the WHOLE roster, and a
+// render walks every registered workspace, so a change costs time in proportion
+// to the registry.
 // Rendered one change at a time under one lock, N changes arriving together
 // cost N whole renders end to end, and the last caller waited for all of them.
 // On 2026-11-13 a handover adopted 125 workspaces at once into a 744-workspace
@@ -68,8 +69,9 @@ type mutation struct {
 	ws     ids.WorkspaceID
 	scoped bool
 	// touchesOwn marks an unscoped change that moves the version of what it
-	// changed itself (a registry install, setRegistry); every other unscoped
-	// change moves the epoch (kept.go).
+	// changed itself (a registry install, a merge queue's statement, the
+	// footer's status edge); every other unscoped change moves the epoch
+	// (kept.go).
 	touchesOwn bool
 	// apply makes the change under the lock and answers whether it changed
 	// anything; it is handed the change's log sink.

@@ -146,7 +146,8 @@ type wsState struct {
 	visitBeganViewed bool
 	// pageRuleHeldThrough is the latest instant a page rule (pageVerdict)
 	// held the workspace's page, as of the last render that derived it: the
-	// rule's own clock deadline while one runs, else that render's instant.
+	// rule's own clock deadline while one runs, else that render's instant, or
+	// the last fact's since that rendered nothing (noteHeldStill).
 	// Nil until a rule has held it. It ranks the page among the most recently
 	// loaded for the recent floor (page.go).
 	pageRuleHeldThrough *time.Time

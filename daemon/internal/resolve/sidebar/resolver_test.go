@@ -855,7 +855,7 @@ func TestSetIncumbentArms(t *testing.T) {
 				arms := map[ids.WorkspaceID]ladder.RowArms{theWS: {Status: "thinking"}}
 				r.SetIncumbentArms(arms)
 				arms[theWS] = ladder.RowArms{Status: "done"}
-				r.FooterStatusChanged(theWS)
+				r.SetTitle(theWS, "a change about the row, so its arm is derived again")
 				return latestPush(t, r)
 			},
 			wantStatus:      "thinking",
@@ -1510,6 +1510,13 @@ func TestAMovedInteractionInstantIsStatedByTheNextStatementOfAQueue(t *testing.T
 		{name: "nothing told since", act: func(sidebarResolver) {}, want: first},
 		{name: "a change about another workspace", act: func(r sidebarResolver) { r.OnLink("w2", shimclient.LinkConnected) }, want: first},
 		{name: "a change about the workspace itself", act: func(r sidebarResolver) { r.OnLink(theWS, shimclient.LinkConnected) }, want: moved},
+		{name: "the workspace's footer publishing what stood", act: func(r sidebarResolver) { r.FooterStatusChanged(theWS) }, want: moved},
+		{name: "the workspace's merge stated as it stood", act: func(r sidebarResolver) { r.SetMerge(theWS, footer.MergeFacts{}) }, want: moved},
+		{name: "another workspace's change, then its own footer publishing what stood", act: func(r sidebarResolver) {
+			r.OnLink("w2", shimclient.LinkConnected)
+			r.FooterStatusChanged(theWS)
+		}, want: moved},
+		{name: "another workspace's footer publishing what stood", act: func(r sidebarResolver) { r.FooterStatusChanged("w2") }, want: first},
 		{name: "a queue stated as it stood", act: func(r sidebarResolver) { r.SetMergeQueue(theRepo, sidebar.MergeQueue{}) }, want: moved},
 		{name: "the merges off their queues stated as they stood", act: func(r sidebarResolver) { r.SetOffQueue(nil) }, want: moved},
 		{name: "the GitHub merge queues stated as they stood", act: func(r sidebarResolver) { r.SetGithubQueue(nil) }, want: moved},
@@ -1540,5 +1547,22 @@ func TestAMovedInteractionInstantIsStatedByTheNextStatementOfAQueue(t *testing.T
 				t.Fatalf("the row states the interaction at %d, want %d", got, tt.want.UnixMilli())
 			}
 		})
+	}
+}
+
+func TestAWorkspaceTheRegistryDroppedIsOwedNothing(t *testing.T) {
+	// Arrange: w2's interaction moved its instant alone, then w2 was nuked.
+	r, _ := scriptedRoster(t, clocktest.NewManual(epoch), registry(workspace(string(theWS), "one"), workspace("w2", "two")))
+	r.SetInteracted("w2", epoch.Add(time.Minute))
+	r.SetInteracted("w2", epoch.Add(2*time.Minute))
+	r.SetRegistry(registry(workspace(string(theWS), "one")))
+	mark := len(r.surfaces.Records())
+
+	// Act
+	r.SetMergeQueue(theRepo, sidebar.MergeQueue{})
+
+	// Assert
+	if got := costSince(t, r.surfaces.Records(), mark).renders; got != 0 {
+		t.Fatalf("the queue's restatement rendered %d rosters, want none: the workspace owed one is gone", got)
 	}
 }

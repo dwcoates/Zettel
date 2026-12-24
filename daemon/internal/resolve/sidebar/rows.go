@@ -107,7 +107,7 @@ func (r *resolver) buildRow(rec wsm.Workspace, rc rowContext, k *kept, key rowKe
 		// last derived for the workspace and derives nothing, so it reports no
 		// result, no status change and no departure. A workspace no render
 		// has derived yet is projected, and nothing of it is noted.
-		read = r.footer.read(rec.ID, rowLog)
+		read = r.footer(rec.ID, rowLog)
 		armName = s.lastArm
 		if !s.lastArmSeen {
 			armName = statusArm(s, rec, session, read.drawn.status, read.statusNames, r.now(), rowLog)

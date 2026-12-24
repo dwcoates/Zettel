@@ -8,7 +8,9 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
+	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
 )
@@ -271,6 +273,41 @@ func TestAThreadRowStatesItsInteractionRecency(t *testing.T) {
 			}
 			if got := rows[0].GetLastInteracted(); !proto.Equal(got, tc.want) {
 				t.Fatalf("last_interacted = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestAThreadsMovedInteractionInstantIsPublishedWithTheNextFact pins that a
+// repeat interaction with the newest thread renders nothing itself, and that
+// the next fact, though it moves nothing, publishes its instant: a thread's
+// row reads it on every render.
+func TestAThreadsMovedInteractionInstantIsPublishedWithTheNextFact(t *testing.T) {
+	first, moved := *at(time.Minute), *at(2 * time.Minute)
+	tests := []struct {
+		name string
+		act  func(r sidebarResolver)
+		want time.Time
+	}{
+		{name: "nothing told since", act: func(sidebarResolver) {}, want: first},
+		{name: "a merge queue stated as it stood", act: func(r sidebarResolver) { r.SetMergeQueue(theRepo, sidebar.MergeQueue{}) }, want: moved},
+		{name: "another workspace's footer publishing what stood", act: func(r sidebarResolver) { r.FooterStatusChanged("w-a") }, want: moved},
+		{name: "another workspace's merge stated as it stood", act: func(r sidebarResolver) { r.SetMerge("w-a", footer.MergeFacts{}) }, want: moved},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, _ := scriptedRoster(t, clocktest.NewManual(epoch), withThreads(thread("t-1", "why", nil)))
+			r.SetInteracted("t-1", first)
+			r.SetInteracted("t-1", moved)
+
+			// Act
+			tt.act(r)
+
+			// Assert
+			rows := latest(t, r).GetThreads().GetRows()
+			if len(rows) != 1 || rows[0].GetLastInteracted().GetAtMs() != tt.want.UnixMilli() {
+				t.Fatalf("thread rows = %v, want the one thread interacted with at %d", rows, tt.want.UnixMilli())
 			}
 		})
 	}

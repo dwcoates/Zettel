@@ -245,6 +245,12 @@ func TestAMergedWorkspaceMovingOntoADepartureArmWhileQuietIsStillADeparture(t *t
 	}
 }
 
+// openLid is a quiet gate that is not quiet yet, for a test that counts none
+// of what it skips.
+func openLid() *viewquiet.Gate {
+	return viewquiet.New(&skipCounter{skipped: map[string]int{}})
+}
+
 // TestLeavingTheQuietStatePublishesWhatADeclinedFactLeftOwed walks the facts
 // that move nothing themselves while the lid is closed, and what the lid's
 // opening must still publish for them.
@@ -279,7 +285,7 @@ func TestLeavingTheQuietStatePublishesWhatADeclinedFactLeftOwed(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			gate, clock := viewquiet.New(&skipCounter{skipped: map[string]int{}}), clocktest.NewManual(epoch)
+			gate, clock := openLid(), clocktest.NewManual(epoch)
 			r, _ := scriptedRoster(t, clock, registry(workspace(string(theWS), "one"), mergedAt("w-landed", time.Hour)), sidebar.WithQuiet(gate))
 			r.SetInteracted(theWS, first)
 			gate.Set(true)
@@ -296,5 +302,29 @@ func TestLeavingTheQuietStatePublishesWhatADeclinedFactLeftOwed(t *testing.T) {
 				t.Fatalf("once the lid opened the roster draws %d, want %d", got, tt.open)
 			}
 		})
+	}
+}
+
+// TestAMergeQueueRestatedWhileQuietDerivesNothing holds a queue's change to
+// one render while the lid is closed too, with an interaction's instant still
+// owed to its row, which only a roster that builds rows can state.
+func TestAMergeQueueRestatedWhileQuietDerivesNothing(t *testing.T) {
+	// Arrange
+	gate := openLid()
+	r, _ := scriptedRoster(t, clocktest.NewManual(epoch), registry(workspace(string(theWS), "one")), sidebar.WithQuiet(gate))
+	r.SetInteracted(theWS, epoch.Add(time.Minute))
+	r.SetInteracted(theWS, epoch.Add(2*time.Minute))
+	gate.Set(true)
+	r.SetMergeQueue(theRepo, sidebar.MergeQueue{Line: []sidebar.QueueEntry{{Workspace: theWS}}})
+	mark := len(r.surfaces.Records())
+
+	// Act
+	r.SetMergeQueue(theRepo, sidebar.MergeQueue{Line: []sidebar.QueueEntry{{Workspace: theWS}}})
+	r.SetOffQueue(nil)
+	r.SetGithubQueue(nil)
+
+	// Assert
+	if got := costSince(t, r.surfaces.Records(), mark).renders; got != 0 {
+		t.Fatalf("restating the queues while quiet rendered %d times, want none", got)
 	}
 }

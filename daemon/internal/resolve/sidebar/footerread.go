@@ -11,7 +11,7 @@ import (
 )
 
 // THE ROSTER READS OF A FOOTER ONLY WHAT IT DRAWS (footerDrawn), in one place
-// (footerSource.read). A footer publishes far more than a row draws: a waiting
+// (footerSource). A footer publishes far more than a row draws: a waiting
 // merge's place, a step's progress, a turn's activity. Each publication told
 // the roster to draw again, and one move of a merge queue moves every waiting
 // merge's place, so on 2026-12-23 one queue change cost a whole render per
@@ -19,13 +19,14 @@ import (
 // took it, and a publication whose reading equals the kept one moves nothing
 // the roster draws and renders nothing (footerMoved).
 //
-// NO HAND-KEPT LIST SAYS WHICH FACTS COUNT. Nothing else in the package holds
-// the footer, so a row that draws a new fact cannot be written without adding
-// it to footerDrawn, whose equality is Go's own.
+// NO HAND-KEPT LIST SAYS WHICH FACTS COUNT. The roster holds no footer, only
+// this reading of one (footerSource), so a row that draws a new fact cannot be
+// written without adding it to footerDrawn, whose equality is Go's own.
 
-// footerSource is the footer as the roster reads it: read is its one method,
-// so no other reading of the footer compiles.
-type footerSource struct{ footer FooterStatus }
+// footerSource reads a workspace's footer, LOG taking what the projection
+// records. It is a function and not the footer it reads, which nothing else in
+// the roster can therefore reach.
+type footerSource func(ws ids.WorkspaceID, log dlog.Logger) footerRead
 
 // footerRead is one reading of a workspace's footer.
 type footerRead struct {
@@ -96,23 +97,25 @@ func (i instantMs) pointer() *int64 {
 	return &ms
 }
 
-// read reads WS's footer. LOG takes what the projection records.
-func (f footerSource) read(ws ids.WorkspaceID, log dlog.Logger) footerRead {
-	status, beneath := f.footer.Status(ws), f.footer.SessionStatus(ws)
-	out := footerRead{
-		drawn: footerDrawn{
-			status:       statusDrawnOf(status, log),
-			mergeWaits:   mergeWaitsInLine(status),
-			mergeStarted: instantOf(f.footer.MergeStartedAt(ws)),
-			turnStarted:  instantOf(runningTurnStart(f.footer.TurnClock(ws))),
-		},
-		statusNames: footerNamesOf(status),
+// readerOf is the roster's one reading of FOOTER.
+func readerOf(footer FooterStatus) footerSource {
+	return func(ws ids.WorkspaceID, log dlog.Logger) footerRead {
+		status, beneath := footer.Status(ws), footer.SessionStatus(ws)
+		out := footerRead{
+			drawn: footerDrawn{
+				status:       statusDrawnOf(status, log),
+				mergeWaits:   mergeWaitsInLine(status),
+				mergeStarted: instantOf(footer.MergeStartedAt(ws)),
+				turnStarted:  instantOf(runningTurnStart(footer.TurnClock(ws))),
+			},
+			statusNames: footerNamesOf(status),
+		}
+		if beneath != nil {
+			out.drawn.beneath, out.drawn.hasBeneath = statusDrawnOf(beneath, log), true
+			out.beneathNames = footerNamesOf(beneath)
+		}
+		return out
 	}
-	if beneath != nil {
-		out.drawn.beneath, out.drawn.hasBeneath = statusDrawnOf(beneath, log), true
-		out.beneathNames = footerNamesOf(beneath)
-	}
-	return out
 }
 
 // statusDrawnOf is what the roster draws of STATUS.
@@ -134,7 +137,7 @@ func footerNamesOf(status *frontendv1.FooterStatus) footerNames {
 // workspace's inputs moved since K kept one (KEY, kept.go). Caller holds mu.
 func (r *resolver) keepFooter(ws ids.WorkspaceID, k *kept, key keptKey, log dlog.Logger) footerRead {
 	if !k.footerKept || k.footerKey != key {
-		k.footer, k.footerKey, k.footerKept = r.footer.read(ws, log), key, true
+		k.footer, k.footerKey, k.footerKept = r.footer(ws, log), key, true
 	}
 	return k.footer
 }
@@ -152,7 +155,7 @@ func (r *resolver) footerMoved(ws ids.WorkspaceID) bool {
 		return false
 	}
 	k := r.state.keptOf(ws)
-	return !k.footerKept || r.footer.read(ws, dlog.Nowhere()).drawn != k.footer.drawn
+	return !k.footerKept || r.footer(ws, dlog.Nowhere()).drawn != k.footer.drawn
 }
 
 // A FACT THAT MOVES NOTHING DRAWN RENDERS NOTHING, SAVE WHEN THE CLOCK OWES A
@@ -161,9 +164,10 @@ func (r *resolver) footerMoved(ws ids.WorkspaceID) bool {
 // a shim's hold runs out. No timer publishes those moves; the next fact did,
 // whatever it said. So each render notes the earliest instant such a move
 // falls due (noteDue), and a fact told from then on renders though it moves
-// nothing itself (clockOwes).
+// nothing itself (clockOwes). An interaction that rendered nothing falls due at
+// once (SetInteracted): it moved a shim's hold, which the next fact derives.
 
-// noteDue notes that what the render under way drew moves at AT with no fact.
+// noteDue notes that what the last roster drew moves at AT with no fact.
 // Caller holds mu.
 func (r *resolver) noteDue(at time.Time) {
 	if r.state.dueAt.IsZero() || at.Before(r.state.dueAt) {
@@ -187,4 +191,13 @@ func (r *resolver) clockOwes() bool {
 		r.quietStale = true
 	}
 	return false
+}
+
+// owesRowOf answers a fact about WS that moved nothing the roster draws:
+// whether it renders all the same, for the clock (clockOwes) or for an
+// interaction with WS whose moved instant its row does not state yet
+// (restamped), which a fact about WS itself states. Caller holds mu.
+func (r *resolver) owesRowOf(ws ids.WorkspaceID) bool {
+	_, restamped := r.state.restamped[ws]
+	return restamped || r.clockOwes()
 }

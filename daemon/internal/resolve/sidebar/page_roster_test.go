@@ -9,6 +9,7 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 
+	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/footer"
@@ -585,5 +586,25 @@ func TestThePageClockStatesAMovedInteractionInstant(t *testing.T) {
 	// Assert
 	if got := rowOf(t, latestPush(t, rig.Resolver), "a").GetLastInteracted().GetAtMs(); got != moved.UnixMilli() {
 		t.Fatalf("the row states the interaction at %d, want %d", got, moved.UnixMilli())
+	}
+}
+
+func TestTheNextFactMovesTheShimHoldOfAnInteractionThatRenderedNothing(t *testing.T) {
+	// Arrange: a is viewed and the newest interacted with, so its second
+	// interaction moves the instant its shim's hold counts from and no more.
+	reg := registry(workspace("a", "a"), workspace("b", "b"))
+	r, _ := scriptedRoster(t, clocktest.NewManual(epoch), reg)
+	liveRegistry(r, reg)
+	r.SetInteracted("a", epoch)
+	moved := epoch.Add(time.Minute)
+	r.SetInteracted("a", moved)
+
+	// Act
+	r.FooterStatusChanged("b")
+	r.Settle()
+
+	// Assert
+	if got, want := r.ShimHold("a").Until, moved.Add(wsm.ShimIdleHold); !got.Equal(want) {
+		t.Fatalf("the shim is held until %v, want %v", got, want)
 	}
 }

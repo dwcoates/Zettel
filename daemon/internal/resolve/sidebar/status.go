@@ -1,6 +1,7 @@
 package sidebar
 
 import (
+	"cmp"
 	"fmt"
 	"time"
 
@@ -414,7 +415,7 @@ func mergeTurnMarker(merge mergeDrawn, arm string, log dlog.Logger) *frontendv1.
 	}
 	log.Debug("daemon.sidebar.merge_turn_marker",
 		"the workspace's merge is in flight and its session runs a turn, so the row carries the merge_turn marker beside the turn's arm",
-		dlog.Context{"status": arm, "merge_state": merge.standing, "word": merge.word.Text})
+		dlog.Context{"status": arm, "merge_state": merge.standing, "word": cmp.Or(merge.word.Text, string(merge.unworded))})
 	return &frontendv1.RosterRowMergeTurn{}
 }
 

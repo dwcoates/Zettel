@@ -1115,6 +1115,9 @@ func TestAQueuesChangeBuildsOnlyTheRowsItMoved(t *testing.T) {
 		{name: "a merge's stage moves", rows: 1, act: standing(func(q *sidebar.MergeQueue) { q.Line[0].Stages = stagesNamed("tests") })},
 		{name: "the queue is paused", rows: 3, act: standing(func(q *sidebar.MergeQueue) { q.Pause = pausedBy() })},
 		{name: "the last merge in line leaves", rows: 1, act: standing(func(q *sidebar.MergeQueue) { q.Line, q.Workspaces = q.Line[:2], q.Workspaces[:2] })},
+		{name: "a paused queue holds a workspace the registry does not carry", rows: 0, act: func(r sidebarResolver) {
+			r.SetMergeQueue(otherQueue, sidebar.MergeQueue{Pause: pausedBy(), Workspaces: []ids.WorkspaceID{"w-unknown"}})
+		}},
 		{name: "a workspace joins a GitHub merge queue", rows: 1, act: func(r sidebarResolver) {
 			r.SetGithubQueue([]sidebar.GithubQueueEntry{{Workspace: "w-parent", Place: 1, Total: 2}})
 		}},

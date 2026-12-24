@@ -12,9 +12,9 @@ import (
 
 // A RENDER COSTS WHAT CHANGED, NOT WHAT THE REGISTRY HOLDS.
 //
-// Every change republishes the whole roster, and a render used to derive
-// every registered workspace's arm and build every workspace's row, closed
-// ones included, resolving a log sink for each by a scan of the registry. On
+// A change of what the roster draws republishes all of it, and a render used
+// to derive every registered workspace's arm and build every workspace's row,
+// closed ones included, resolving a log sink for each by a scan of the registry. On
 // 2026-11-23 a handover's successor held 1,529 workspaces, about 1,500 of
 // them closed: every edge of every adopted session waited on renders of all
 // of them, and `daemon.lockwatch.stall` fired twice on the watchers waiting.

@@ -131,7 +131,6 @@ func (r *resolver) resolveArms(rc rowContext) (arms, judged map[ids.WorkspaceID]
 		}
 		s := r.state.workspace(rec.ID)
 		rowLog := r.logFor(rec.ID)
-		read := r.keepFooter(rec.ID, k, key, rowLog)
 		if s.restoreResult(rec) {
 			rowLog.Info("daemon.sidebar.result_restored",
 				"the roster drew the last turn result from the durable record, as it stood before this daemon", dlog.Context{
@@ -140,13 +139,16 @@ func (r *resolver) resolveArms(rc rowContext) (arms, judged map[ids.WorkspaceID]
 		}
 		s.restoreViewed(rec)
 		if incumbent, source, held := r.heldArms(rec.ID, s); held {
+			// Kept for the page's rules and footerMoved alone, so what its
+			// projection records goes nowhere.
+			r.keepFooter(rec.ID, k, key, dlog.Nowhere())
 			arm := incumbent.Status
 			// A ROW THIS JOINING DAEMON HAS NOT ADOPTED YET, OR WHOSE FACTS ARE
 			// NOT SETTLED, DRAWS THE INCUMBENT'S ARM (carry.go), for its
 			// visibility as for its status. The incumbent's arm is its own
 			// footer's resolved claim, checked there (statusArm), so the
-			// projection is skipped here rather than run against facts this
-			// daemon does not hold yet.
+			// projection of this daemon's footer, which does not hold the
+			// facts yet, is not drawn.
 			rowLog.Debug("daemon.sidebar.status_decision", "the roster drew the incumbent's status arm for a workspace whose facts this daemon does not hold",
 				dlog.Context{"arm": arm, "source": source})
 			arms[rec.ID], judged[rec.ID] = arm, arm
@@ -154,6 +156,7 @@ func (r *resolver) resolveArms(rc rowContext) (arms, judged map[ids.WorkspaceID]
 			continue
 		}
 		r.stats.armsDerived++
+		read := r.keepFooter(rec.ID, k, key, rowLog)
 		judged[rec.ID] = sessionArm(s, rec, rc.sessions[rec.ID], read.drawn.status, read.statusNames, now, rowLog)
 		arms[rec.ID] = openingOver(s, judged[rec.ID])
 		k.arm, k.judged, k.armKey, k.armKept = arms[rec.ID], judged[rec.ID], key, true

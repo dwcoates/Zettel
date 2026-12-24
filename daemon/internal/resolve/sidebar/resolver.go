@@ -50,7 +50,7 @@ type core struct {
 	colors vocab.RenderColors
 	log    dlog.Surfaces
 	// footer is the one resolver of a workspace's status, which every row
-	// projects (statusArm), read only through its one method (footerread.go).
+	// projects (statusArm), which it holds only as its one reading of it (footerread.go).
 	footer footerSource
 
 	mu    sync.Mutex
@@ -248,7 +248,7 @@ func newResolver(colors vocab.RenderColors, log dlog.Surfaces, footer FooterStat
 		return nil, fmt.Errorf("sidebar resolver refuses to serve an unpainted state: %w", err)
 	}
 	c := &core{
-		colors: colors, log: log, footer: footerSource{footer}, state: newRosterState(),
+		colors: colors, log: log, footer: readerOf(footer), state: newRosterState(),
 		now: time.Now, pageFloor: PageRecentFloor,
 	}
 	c.initQueue()
@@ -292,8 +292,8 @@ func (r *resolver) FooterStatusChanged(ws ids.WorkspaceID) {
 		operation: "daemon.sidebar.footer_status_changed", message: logsite.Msg("the roster re-projected the footer's status"),
 		ctx: dlog.Context{"workspace_id": string(ws)}, log: r.log.Global(), touchesOwn: true,
 		apply: func(dlog.Logger) bool {
-			if !r.footerMoved(ws) {
-				return r.clockOwes()
+			if !r.footerMoved(ws) && !r.owesRowOf(ws) {
+				return false
 			}
 			r.state.touch(ws)
 			return true
@@ -1099,11 +1099,9 @@ func (r *resolver) forgetNuked() {
 		}
 		delete(r.state.workspaces, ws)
 	}
-	for ws := range r.state.kept {
-		if _, ok := known[ws]; !ok {
-			delete(r.state.kept, ws)
-		}
-	}
+	gone := func(ws ids.WorkspaceID) bool { _, ok := known[ws]; return !ok }
+	maps.DeleteFunc(r.state.kept, func(ws ids.WorkspaceID, _ *kept) bool { return gone(ws) })
+	maps.DeleteFunc(r.state.restamped, func(ws ids.WorkspaceID, _ struct{}) bool { return gone(ws) })
 	if r.state.selected != nil {
 		if _, ok := known[*r.state.selected]; !ok {
 			r.state.selected = nil
@@ -1121,7 +1119,7 @@ func (r *resolver) SetMerge(ws ids.WorkspaceID, facts footer.MergeFacts) {
 		dlog.Context{"state": facts.State}, func(s *wsState, _ dlog.Logger) bool {
 			drawn := mergeDrawnOf(facts)
 			if drawn == s.merge && !r.footerMoved(ws) {
-				return r.clockOwes()
+				return r.owesRowOf(ws)
 			}
 			s.merge = drawn
 			return true
@@ -1198,11 +1196,12 @@ func replaceEntries[T comparable](r *resolver, held *[]T, entries []T) bool {
 // is owed all the same, for an interaction whose moved instant no row states
 // yet or for the clock (clockOwes). One that owes none leaves nothing to
 // restate, except while the lid is closed and quiet: no rows are built then,
-// so the statement stays owed to the next roster that builds them. Caller
-// holds mu.
+// so no row is owed one now, and the statement stays owed to the next roster
+// that builds them. Caller holds mu.
 func (r *resolver) restatesOwed() bool {
-	owed := len(r.state.restamped) > 0 || r.clockOwes()
-	if owed || r.quiet.Quiet() {
+	quiet := r.quiet.Quiet()
+	owed := !quiet && len(r.state.restamped) > 0 || r.clockOwes()
+	if owed || quiet {
 		r.restateInteractions()
 	}
 	return owed
@@ -1325,8 +1324,10 @@ func (r *resolver) SetSelected(ws ids.WorkspaceID) {
 // A REPEAT THAT CHANGES NOTHING DRAWN PUBLISHES NOTHING. An interaction with a
 // row already viewed on its status, and already the newest interacted with,
 // moves only its instant, which reorders no client's recency: the roster is
-// not resolved for it, and the row states the moved instant on its next
-// publish. So a reader's scroll, reported a gesture at a time, costs no
+// not resolved for it. The next fact of any kind renders (noteDue), which moves
+// the holds that count from the instant, and the row states the instant with
+// the next change about it or the next statement of a merge queue
+// (restateInteractions). So a reader's scroll, reported a gesture at a time, costs no
 // redraw of any surface.
 func (r *resolver) SetInteracted(ws ids.WorkspaceID, at time.Time) {
 	r.mutateWorkspaceIf(ws, "daemon.sidebar.set_interacted",
@@ -1335,6 +1336,7 @@ func (r *resolver) SetInteracted(ws ids.WorkspaceID, at time.Time) {
 			was := s.viewedArm
 			newest := r.newestInteracted(ws, s)
 			if !s.interacted(at) {
+				r.noteDue(r.now())
 				if !s.lastArmSeen {
 					log.Info("daemon.sidebar.interaction_before_arm",
 						"the user interacted before the roster drew the row any status, so nothing is viewed yet", nil)
