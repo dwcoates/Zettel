@@ -29,9 +29,12 @@ func TestEventsOfNamesWhatEachRecordReports(t *testing.T) {
 			w := &Watch{fd: -1, regs: map[int32]*Registration{file: {wd: file, adds: 1}, dir: {wd: dir, dir: true, adds: 1}}}
 
 			// Act
-			events := w.eventsOf([]inotifyRecord{tc.rec})
+			events, err := w.eventsOf([]report{tc.rec})
 
 			// Assert
+			if err != nil {
+				t.Fatalf("eventsOf = %v", err)
+			}
 			if len(events) != len(tc.want) {
 				t.Fatalf("eventsOf = %v, want %v", events, tc.want)
 			}

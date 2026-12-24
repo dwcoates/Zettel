@@ -19,7 +19,14 @@ import (
 type Watch struct {
 	fd   int
 	regs map[int32]*Registration
+	// shared says registrations are added and dropped while the kernel is waited
+	// on (PathSet). A report of one dropped since is passed over either way.
+	shared bool
 }
+
+// report is one change as the kernel reports it, before it is matched to its
+// registration.
+type report = inotifyRecord
 
 // Registration is one file or directory a Watch reports. THE KERNEL KEEPS ONE
 // WATCH PER INODE, so every path that names one file shares its Registration.
@@ -99,41 +106,63 @@ func (w *Watch) Drop(reg *Registration) {
 	_, _ = unix.InotifyRmWatch(w.fd, uint32(reg.wd))
 }
 
+// pause stops REG's reports, and answers whether REG still stands: it does not,
+// since a watch taken again costs no descriptor and the kernel has no way to
+// silence one.
+func (w *Watch) pause(reg *Registration) (held bool, err error) {
+	w.Drop(reg)
+	return false, nil
+}
+
+// resume starts REG's reports again after a pause, which left none standing.
+func (w *Watch) resume(*Registration) error { return nil }
+
 // Wait blocks until a change has been reported since the last Wait, or ctx
 // ends, and answers every change already pending, so the next Wait waits for
 // a new one.
 func (w *Watch) Wait(ctx context.Context) ([]Event, error) {
-	buf := make([]byte, 64*1024)
-	var events []Event
-	for len(events) == 0 {
-		if err := awaitReadable(ctx, w.fd); err != nil {
+	for {
+		reports, err := w.await(ctx)
+		if err != nil {
 			return nil, err
 		}
-		for {
-			n, err := unix.Read(w.fd, buf)
-			if errors.Is(err, unix.EAGAIN) {
-				break
-			}
-			if errors.Is(err, unix.EINTR) {
-				continue
-			}
-			if err != nil {
-				return nil, fmt.Errorf("take the pending changes: %w", err)
-			}
-			records, err := parseInotify(buf[:n])
-			if err != nil {
-				return nil, err
-			}
-			events = append(events, w.eventsOf(records)...)
+		if events, err := w.eventsOf(reports); err != nil || len(events) > 0 {
+			return events, err
 		}
 	}
-	return events, nil
 }
 
-// eventsOf is what RECORDS report of this watch's registrations.
-func (w *Watch) eventsOf(records []inotifyRecord) []Event {
+// await is Wait's blocking half: it touches no registration, so they may be
+// added and dropped meanwhile.
+func (w *Watch) await(ctx context.Context) ([]report, error) {
+	if err := awaitReadable(ctx, w.fd); err != nil {
+		return nil, err
+	}
+	buf := make([]byte, 64*1024)
+	var reports []report
+	for {
+		n, err := unix.Read(w.fd, buf)
+		if errors.Is(err, unix.EAGAIN) {
+			return reports, nil
+		}
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("take the pending changes: %w", err)
+		}
+		records, err := parseInotify(buf[:n])
+		if err != nil {
+			return nil, err
+		}
+		reports = append(reports, records...)
+	}
+}
+
+// eventsOf is what REPORTS say of this watch's registrations.
+func (w *Watch) eventsOf(reports []report) ([]Event, error) {
 	var events []Event
-	for _, r := range records {
+	for _, r := range reports {
 		if r.mask&unix.IN_Q_OVERFLOW != 0 {
 			// THE KERNEL DROPPED REPORTS, of which it does not say, so every
 			// registration may have changed in any way.
@@ -154,7 +183,7 @@ func (w *Watch) eventsOf(records []inotifyRecord) []Event {
 		}
 		events = append(events, Event{Reg: reg, Names: reg.dir || r.mask&^plainWrites != 0})
 	}
-	return events
+	return events, nil
 }
 
 // Close releases the instance and every watch on it.

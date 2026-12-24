@@ -22,7 +22,14 @@ import (
 type Watch struct {
 	kq   int
 	regs map[int]*Registration
+	// shared says registrations are added and dropped while the queue is waited
+	// on (PathSet), so a report may be of one dropped since the kernel made it.
+	shared bool
 }
+
+// report is one change as the kernel reports it, before it is matched to its
+// registration.
+type report = unix.Kevent_t
 
 // Registration is one file or directory a Watch reports.
 type Registration struct {
@@ -37,6 +44,8 @@ type Registration struct {
 	// revoked is a file the kernel took away (its volume unmounted): nothing
 	// more is reported of it.
 	revoked bool
+	// paused is a registration the kernel reports nothing of until resume.
+	paused bool
 }
 
 // vnodeChanges is every vnode change a Watch reports, and plainWrites those
@@ -192,27 +201,73 @@ func fileType(mode fs.FileMode) string {
 	return mode.Type().String()
 }
 
+// pause stops REG's reports until resume, and answers whether REG still stands.
+func (w *Watch) pause(reg *Registration) (held bool, err error) {
+	if err := w.set(reg, unix.EV_DISABLE); err != nil {
+		return true, fmt.Errorf("pause a watch: %w", err)
+	}
+	reg.paused = true
+	return true, nil
+}
+
+// resume starts REG's reports again after a pause.
+func (w *Watch) resume(reg *Registration) error {
+	if !reg.paused {
+		return nil
+	}
+	if err := w.set(reg, unix.EV_ENABLE); err != nil {
+		return fmt.Errorf("resume a watch: %w", err)
+	}
+	reg.paused = false
+	return nil
+}
+
+// set gives REG's standing registration FLAGS.
+func (w *Watch) set(reg *Registration, flags uint16) error {
+	change := unix.Kevent_t{Ident: uint64(reg.fd), Filter: unix.EVFILT_VNODE, Flags: flags, Fflags: vnodeChanges}
+	_, err := unix.Kevent(w.kq, []unix.Kevent_t{change}, nil, nil)
+	return err
+}
+
 // Wait blocks until a change has been reported since the last Wait, or ctx
 // ends, and answers every change already pending, so the next Wait waits for
 // a new one. A change pending when ctx ends is answered, and the next Wait
 // answers the context's error.
 func (w *Watch) Wait(ctx context.Context) ([]Event, error) {
-	pending, err := awaitPending(ctx, w.kq)
+	reports, err := w.await(ctx)
 	if err != nil {
 		return nil, err
 	}
-	events := make([]Event, 0, len(pending))
-	for _, ev := range pending {
-		reg, held := w.regs[int(ev.Ident)]
+	return w.eventsOf(reports)
+}
+
+// await is Wait's blocking half: it touches no registration, so they may be
+// added and dropped meanwhile.
+func (w *Watch) await(ctx context.Context) ([]report, error) {
+	return awaitPending(ctx, w.kq)
+}
+
+// eventsOf is what REPORTS say of this watch's registrations.
+func (w *Watch) eventsOf(reports []report) ([]Event, error) {
+	events := make([]Event, 0, len(reports))
+	for _, r := range reports {
+		reg, held := w.regs[int(r.Ident)]
 		if !held {
+			if w.shared {
+				// Dropped since the kernel reported it. Had its descriptor been
+				// given out again meanwhile, the report would be of the file that
+				// has it now: a change that did not happen, which costs a caller
+				// one look.
+				continue
+			}
 			// A registration leaves the queue with its descriptor (Drop), so
 			// nothing is reported of one no longer held.
-			return nil, fmt.Errorf("kernelevent: the kernel reported descriptor %d, which this watch does not hold", ev.Ident)
+			return nil, fmt.Errorf("kernelevent: the kernel reported descriptor %d, which this watch does not hold", r.Ident)
 		}
-		if ev.Fflags&unix.NOTE_REVOKE != 0 {
+		if r.Fflags&unix.NOTE_REVOKE != 0 {
 			reg.revoked = true
 		}
-		events = append(events, Event{Reg: reg, Names: reg.dir || ev.Fflags&^plainWrites != 0})
+		events = append(events, Event{Reg: reg, Names: reg.dir || r.Fflags&^plainWrites != 0})
 	}
 	return events, nil
 }
