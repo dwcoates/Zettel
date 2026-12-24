@@ -91,6 +91,9 @@ func (c *Converter) toolReturn(block, record map[string]any, at Attribution, env
 		return nil
 	}
 	if IsExempt(call.name) {
+		// The unit is dropped, but a launch is not part of the unit: a Workflow
+		// run's spool is attributed from this result and nowhere else.
+		c.reportLaunch(call, result, at)
 		c.log.With(at.ctxFor("exempt-drop")).With(logging.Context{ActivityID: callID}).
 			LogVerbose("tool result for exempt tool name=\"{call_name}\" dropped entirely", logging.Values{"call_name": call.name})
 		return nil

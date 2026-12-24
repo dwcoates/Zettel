@@ -7,6 +7,7 @@
  * recognizable built-in in that last set is a producer defect, so the suite
  * forbids it by name.
  */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { logRecordsDuring } from "../log-records.js";
 import { create } from "@bufbuild/protobuf";
@@ -618,6 +619,18 @@ describe("disposition", () => {
   it("is EXEMPT for a built-in the contract deliberately does not carry", () => {
     expect(dispositionOf(TOOL_CONVERTERS, "TaskList").case).toBe("exempt");
     expect(dispositionOf(TOOL_CONVERTERS, "ListAgents").case).toBe("exempt");
+  });
+
+  it("exempts exactly the list the sidecar is held to", () => {
+    const vocab = JSON.parse(
+      readFileSync(new URL("../../../../../proto/vocab/exempt-tools.json", import.meta.url), "utf8"),
+    ) as { tools: string[] };
+    expect([...EXEMPT_TOOLS].sort()).toEqual([...vocab.tools].sort());
+  });
+
+  it("gives every exempt tool no converter that would win over the exemption", () => {
+    const modelled = [...EXEMPT_TOOLS].filter((name) => dispositionOf(TOOL_CONVERTERS, name).case !== "exempt");
+    expect(modelled).toEqual([]);
   });
 
   it("is ENGINE-OWNED for the ask the permission gate holds", () => {
