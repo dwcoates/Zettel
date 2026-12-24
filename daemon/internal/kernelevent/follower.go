@@ -135,7 +135,9 @@ func unique(paths []string) []string {
 }
 
 // Follow makes PATHS what is followed. A path followed before keeps its
-// registration; a change of one no longer followed is not reported.
+// registration; a change of one no longer followed is not reported. What a
+// path was given before Follow took its watch is reported by no Wait, so a
+// caller looks at every path after Follow returns.
 func (f *Follower) Follow(paths ...string) error {
 	next := unique(paths)
 	for _, p := range f.paths {
