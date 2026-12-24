@@ -1282,6 +1282,67 @@ func TestAllMergeQueuesListsEveryRepoForTheBootReenqueue(t *testing.T) {
 	}
 }
 
+func TestAQueueEntryNamesTheWorkspaceItsOneShotCloses(t *testing.T) {
+	reads := []struct {
+		name string
+		read func(s *store, repo RepoKey) ([]MergeQueueEntry, error)
+	}{
+		{name: "one queue", read: func(s *store, repo RepoKey) ([]MergeQueueEntry, error) {
+			return s.MergeQueue(context.Background(), repo)
+		}},
+		{name: "every queue", read: func(s *store, repo RepoKey) ([]MergeQueueEntry, error) {
+			all, err := s.AllMergeQueues(context.Background())
+			return all[repo], err
+		}},
+	}
+	states := []struct {
+		name     string
+		closes   bool
+		finished bool
+	}{
+		{name: "none named"},
+		{name: "still open", closes: true},
+		{name: "finished", closes: true, finished: true},
+	}
+	for _, read := range reads {
+		for _, state := range states {
+			t.Run(read.name+", "+state.name, func(t *testing.T) {
+				// Arrange
+				s, _ := testStore(t)
+				repoDir := arrangeRepo(t, "repo")
+				closed := registerIn(t, s, repoDir, "closed", nil)
+				facts := RegisterFacts{Name: "m", Branch: "m", ParentBranch: "master", RepoDir: repoDir, OneShot: true}
+				var want WorkspaceID
+				if state.closes {
+					want, facts.Effects = closed.ID, &LandingEffects{CloseAfter: closed.ID}
+				}
+				ws, _, err := s.RegisterWorkspace(context.Background(), t.TempDir(), facts)
+				if err != nil {
+					t.Fatalf("RegisterWorkspace: %v", err)
+				}
+				repo := RepoKey(t.TempDir())
+				queued(t, s, repo, ws.ID, instant)
+				if state.finished {
+					if err := s.MarkFinished(context.Background(), closed.ID, Finish{At: instant, By: FinishByUser, Outcome: OutcomeAbandoned}); err != nil {
+						t.Fatalf("MarkFinished: %v", err)
+					}
+				}
+
+				// Act
+				got, err := read.read(s, repo)
+
+				// Assert
+				if err != nil || len(got) != 1 {
+					t.Fatalf("read = %+v, %v; want the one entry", got, err)
+				}
+				if got[0].CloseAfter != want || got[0].CloseAfterFinished != state.finished {
+					t.Fatalf("closes %q (finished %v), want %q (finished %v)", got[0].CloseAfter, got[0].CloseAfterFinished, want, state.finished)
+				}
+			})
+		}
+	}
+}
+
 func TestAllMergeQueuesFailsWholeOnAnUndecodableRow(t *testing.T) {
 	tests := []struct {
 		name  string

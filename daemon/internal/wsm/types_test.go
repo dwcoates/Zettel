@@ -1,6 +1,7 @@
 package wsm
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -154,6 +155,39 @@ func TestWorkspaceEndedAt(t *testing.T) {
 			// Assert
 			if ended != tc.wantEnded || (got == nil) != (tc.want == nil) || (got != nil && !got.Equal(*tc.want)) {
 				t.Fatalf("EndedAt = (%v, %v), want (%v, %v)", got, ended, tc.want, tc.wantEnded)
+			}
+		})
+	}
+}
+
+func TestAQueueEntryNamesEveryWorkspaceItsMergeTouches(t *testing.T) {
+	own := MergeSource{Kind: MergeSourceOwnBranch}
+	keptOpen := MergeSource{Kind: MergeSourceOwnBranch, KeepOpen: true}
+	tests := []struct {
+		name    string
+		entry   MergeQueueEntry
+		closes  []WorkspaceID
+		touches []WorkspaceID
+	}{
+		{name: "its own alone", entry: MergeQueueEntry{Workspace: "ws", Source: own},
+			closes: []WorkspaceID{"ws"}, touches: []WorkspaceID{"ws"}},
+		{name: "its own though it stays open", entry: MergeQueueEntry{Workspace: "ws", Source: keptOpen},
+			touches: []WorkspaceID{"ws"}},
+		{name: "the one it closes after its own", entry: MergeQueueEntry{Workspace: "ws", Source: own, CloseAfter: "other"},
+			closes: []WorkspaceID{"ws", "other"}, touches: []WorkspaceID{"ws", "other"}},
+		{name: "the one it closes while its own stays open", entry: MergeQueueEntry{Workspace: "ws", Source: keptOpen, CloseAfter: "other"},
+			closes: []WorkspaceID{"other"}, touches: []WorkspaceID{"ws", "other"}},
+		{name: "none that finished already", entry: MergeQueueEntry{Workspace: "ws", Source: own, CloseAfter: "other", CloseAfterFinished: true},
+			closes: []WorkspaceID{"ws", "other"}, touches: []WorkspaceID{"ws"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			closes, touches := tt.entry.Closes(), tt.entry.Touches()
+
+			// Assert
+			if !slices.Equal(closes, tt.closes) || !slices.Equal(touches, tt.touches) {
+				t.Fatalf("Closes = %q, Touches = %q; want %q and %q", closes, touches, tt.closes, tt.touches)
 			}
 		})
 	}
