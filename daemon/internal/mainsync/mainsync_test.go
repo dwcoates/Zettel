@@ -20,7 +20,9 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/repodivergence"
+	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -33,8 +35,12 @@ var t0 = time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 
 type fakeStore struct {
 	main wsm.Workspace
-	told map[ids.RepoID]wsm.MainSyncTold
-	noWS bool
+	// rereads, when set, answers every read of the main workspace after the
+	// first.
+	rereads func() (wsm.Workspace, error)
+	reads   int
+	told    map[ids.RepoID]wsm.MainSyncTold
+	noWS    bool
 }
 
 func (f *fakeStore) ListRepositories(context.Context) ([]wsm.Repository, error) {
@@ -44,6 +50,9 @@ func (f *fakeStore) ListRepositories(context.Context) ([]wsm.Repository, error) 
 func (f *fakeStore) WorkspaceByDir(context.Context, string) (wsm.Workspace, error) {
 	if f.noWS {
 		return wsm.Workspace{}, wsm.ErrNotFound
+	}
+	if f.reads++; f.reads > 1 && f.rereads != nil {
+		return f.rereads()
 	}
 	return f.main, nil
 }
@@ -73,14 +82,15 @@ func (g *fakeGit) FastForward(_ context.Context, dir, commit string) error {
 }
 
 type fakeTarget struct {
-	busy     bool
-	released int
+	busy           bool
+	held, released int
 }
 
 func (t *fakeTarget) HoldTargetForSync(context.Context, string) (func(), bool, error) {
 	if t.busy {
 		return nil, false, nil
 	}
+	t.held++
 	return func() { t.released++ }, true, nil
 }
 
@@ -133,6 +143,11 @@ type rig struct {
 	prompts *fakePrompts
 	log     *dlog.TestLogger
 	running bool
+	// runningErr fails every read of whether a turn runs, and openErr every
+	// reopening.
+	runningErr, openErr error
+	// handingOver makes the daemon stop serving.
+	handingOver bool
 	// elsewhere names the other daemon serving the main workspace, empty
 	// while this one does.
 	elsewhere string
@@ -153,13 +168,13 @@ func newRig(t *testing.T) *rig {
 		git: &fakeGit{}, target: &fakeTarget{}, turns: &fakeTurns{}, prompts: &fakePrompts{}, log: dlog.NewTestLogger()}
 	var err error
 	r.s, err = New(Deps{Store: r.store, Git: r.git, Target: r.target, Turns: r.turns,
-		Running: func(context.Context, ids.WorkspaceID) (bool, error) { return r.running, nil },
-		Open:    func(_ context.Context, ws ids.WorkspaceID) error { r.opened = append(r.opened, ws); return nil },
+		Running: func(context.Context, ids.WorkspaceID) (bool, error) { return r.running, r.runningErr },
+		Open:    func(_ context.Context, ws ids.WorkspaceID) error { r.opened = append(r.opened, ws); return r.openErr },
 		Notices: &briefprompttest.Meter{},
 		Briefs: func(name string, v map[string]string) (string, error) {
 			return name + "|" + v["branch"] + "|" + v["upstream_sha"] + "|" + v["cause"], nil
 		},
-		MintKey: func(p string) (string, error) { return p, nil }, Serves: func() bool { return true }, WhoServes: r.whoServes, Clock: clocktest.New(t0), Log: r.log})
+		MintKey: func(p string) (string, error) { return p, nil }, Serves: func() bool { return !r.handingOver }, WhoServes: r.whoServes, Clock: clocktest.New(t0), Log: r.log})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,6 +219,8 @@ func TestASyncWaitsForTheNextSweep(t *testing.T) {
 			message: "a merge of the repository is in line or running; the sync waits for the next sweep"},
 		{name: "the main workspace is running a turn", arrange: func(r *rig) { r.running = true },
 			message: "the main workspace is running a turn; the sync waits for the next sweep"},
+		{name: "this daemon began a handover before the hold was taken", arrange: func(r *rig) { r.turns.before = func() { r.handingOver = true } },
+			message: "this daemon began handing its workspaces over; the sync is its successor's"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -240,7 +257,7 @@ func TestAClosedMainWorkspaceIsFastForwardedWithoutItsTurnHold(t *testing.T) {
 }
 
 // putOffMessage is the record of a sync another daemon's serving puts off.
-const putOffMessage = "another daemon serves the main workspace; its checkout is synced by the first sweep after this daemon serves it"
+const putOffMessage = "the main workspace is served by another daemon, or moving to one; its checkout waits for the first sweep after this daemon serves it"
 
 // putOffs answers the daemon each record of a put-off sync names, in order.
 func (r *rig) putOffs() []string {
@@ -265,11 +282,19 @@ func TestASyncOfAWorkspaceServedElsewhereIsPutOff(t *testing.T) {
 		{name: "a diverged branch asks for no repair", arrange: func(r *rig) { r.elsewhere = "elder" }, m: behind(1, 3), want: "info main-ws elder"},
 		{name: "it left before the hold was taken", arrange: func(r *rig) { r.turns.before = func() { r.elsewhere = "newer" } }, m: behind(0, 3), want: "info main-ws newer"},
 		{name: "the hold refuses it as moved away", arrange: func(r *rig) {
-			r.turns.before = func() { r.elsewhere = "newer" }
 			r.turns.refused = fmt.Errorf("promptqueue: main-ws: %w", bounce.ErrMovedAway)
+		}, m: behind(0, 3), want: "info main-ws " + movingAway},
+		{name: "a finished one that left before the fast-forward", arrange: func(r *rig) {
+			r.store.main.Finished = true
+			r.store.rereads = func() (wsm.Workspace, error) { r.elsewhere = "newer"; return r.store.main, nil }
 		}, m: behind(0, 3), want: "info main-ws newer"},
-		{name: "the hold refuses it as moving, before the move says where", arrange: func(r *rig) { r.turns.refused = bounce.ErrMovedAway }, m: behind(0, 3), want: "info main-ws " + movingAway},
 		{name: "the repair prompt is refused as moved away", arrange: func(r *rig) { r.prompts.refusals = []error{bounce.ErrMovedAway} }, m: behind(1, 3), want: "info main-ws " + movingAway},
+		{name: "no daemon asked takes the repair prompt", arrange: func(r *rig) {
+			r.prompts.refusals = []error{fmt.Errorf("submit: %w: not_yet_adopted", promptroute.ErrServedElsewhere)}
+		}, m: behind(1, 3), want: "info main-ws " + movingAway},
+		{name: "the reopening is refused on the serving standing", arrange: func(r *rig) {
+			r.store.main.Finished, r.openErr = true, &workspace.Refusal{Arm: workspace.ArmTransferringAway}
+		}, m: behind(1, 3), want: "info main-ws " + movingAway},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -289,6 +314,69 @@ func TestASyncOfAWorkspaceServedElsewhereIsPutOff(t *testing.T) {
 			}
 			if rec, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "error", Operation: opSync}); ok {
 				t.Fatalf("a put-off sync recorded an error: %+v", rec)
+			}
+			if tt.m.Ahead == 0 && r.target.released != r.target.held {
+				t.Fatalf("the merge target was held %d times and released %d", r.target.held, r.target.released)
+			}
+		})
+	}
+}
+
+func TestAMainWorkspaceReopenedBeforeTheTargetIsHeldIsSyncedUnderItsTurnHold(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+	r.store.main.Finished = true
+	r.store.rereads = func() (wsm.Workspace, error) { r.store.main.Finished = false; return r.store.main, nil }
+
+	// Act
+	r.sync(behind(0, 1))
+
+	// Assert
+	if len(r.git.ffs) != 1 || len(r.turns.held) != 1 {
+		t.Fatalf("fast-forwards %v, turns held %v; want the fast-forward under the turn hold", r.git.ffs, r.turns.held)
+	}
+}
+
+func TestAMainWorkspaceUnreadableUnderTheTargetsHoldIsNotSynced(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+	r.store.rereads = func() (wsm.Workspace, error) { return wsm.Workspace{}, errors.New("disk I/O error") }
+
+	// Act
+	r.sync(behind(0, 1))
+
+	// Assert
+	if len(r.git.ffs) != 0 || r.target.released != 1 {
+		t.Fatalf("fast-forwards %v, target released %d; want nothing written and the target released", r.git.ffs, r.target.released)
+	}
+	if _, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "error", Operation: opSync, Message: "could not read the main workspace again under the merge target's hold; its checkout is not synced this sweep"}); !ok {
+		t.Fatalf("the failed read was not recorded: %+v", r.log.Records())
+	}
+}
+
+func TestAFailureToHoldOrReadTheMainWorkspaceIsToldAndNotPutOff(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(r *rig, err error)
+	}{
+		{name: "whether a turn runs could not be read", arrange: func(r *rig, err error) { r.runningErr = err }},
+		{name: "the turn sequence could not be held", arrange: func(r *rig, err error) { r.turns.refused = err }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r := newRig(t)
+			tt.arrange(r, errors.New("the store is closed"))
+
+			// Act
+			r.sync(behind(0, 3))
+
+			// Assert
+			if len(r.git.ffs) != 0 || len(r.prompts.got) != 1 || !strings.Contains(r.prompts.got[0], "the store is closed") {
+				t.Fatalf("fast-forwards %v, told %q; want nothing written and the failure told", r.git.ffs, r.prompts.got)
+			}
+			if got := r.putOffs(); len(got) != 0 {
+				t.Fatalf("put-off records = %q, want none", got)
 			}
 		})
 	}

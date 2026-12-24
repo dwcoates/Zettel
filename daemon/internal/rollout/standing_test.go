@@ -538,6 +538,12 @@ func TestWhoServesNamesTheDaemonServingAWorkspace(t *testing.T) {
 		{name: "this daemon once it adopted it", arrange: func(c *controller) {
 			c.joining, c.owned = map[ids.WorkspaceID]bool{ws: true}, map[ids.WorkspaceID]bool{ws: true}
 		}, want: "self", wantHere: true},
+		{name: "this daemon once it adopted it from an older one", arrange: func(c *controller) {
+			c.elderServed, c.owned = map[ids.WorkspaceID]ids.InstanceID{ws: "elder"}, map[ids.WorkspaceID]bool{ws: true}
+		}, want: "self", wantHere: true},
+		{name: "the successor an adopted one was handed on to", arrange: func(c *controller) {
+			c.transferred, c.owned = map[ids.WorkspaceID]string{ws: "successor:1"}, map[ids.WorkspaceID]bool{ws: true}
+		}, want: "successor:1"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

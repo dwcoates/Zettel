@@ -2075,6 +2075,8 @@ workspace.
 - It is asked under what keeps the workspace here for the length of the act,
   never before it: a move away is a bounce, and a bounce waits for the turn
   sequence `promptqueue.Queue.Exclusively` holds.
+  - A closed workspace has no turn sequence and no daemon moves it, so it is
+    asked right before the act.
 - An act put off is recorded once per serving daemon, never once per try, and
   is no failure: nobody is told to repair it.
 - The main sync (`internal/mainsync`) puts off the fast-forward, and the repair

@@ -313,14 +313,14 @@ func (c *controller) WhoServes(ws ids.WorkspaceID) (daemon string, here bool) {
 	if successor, gone := c.transferred[ws]; gone {
 		return namedDaemon(successor), false
 	}
+	if c.owned[ws] {
+		return string(c.deps.Instance), true
+	}
 	// A WORKSPACE HANDED HERE AND NOT ADOPTED YET is still its outgoing
 	// daemon's, after this daemon's takeover too: an older daemon keeps its
 	// holdouts until each is free to move (adoptStragglers marks owned only
 	// what no daemon serves).
 	// So is one an older daemon still serves that no manifest named.
-	if c.owned[ws] {
-		return string(c.deps.Instance), true
-	}
 	if elder, ok := c.elderServed[ws]; ok {
 		return namedDaemon(string(elder)), false
 	}
