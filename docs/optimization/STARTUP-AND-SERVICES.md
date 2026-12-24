@@ -99,6 +99,34 @@ process table over the service's life. Load on the machine was high.
 | Resources service, read from disk a day | 5.2 GB | 1 GB |
 | Any other small service, idle | under 0.1% of a core | no more than that |
 
+## Item 2: starting the daemon when the app opens
+
+Designed 2026-12-24, not built.
+
+- **What a launch needs is known only after the configuration has loaded**: the daemon's
+  arguments and the variables Emacs states come from Lisp settings a person may change.
+- So Emacs keeps the last launch as a record under Zettel's home: the program, its
+  arguments and the few variables Emacs states itself. It writes the record whenever it
+  links to a daemon and what it would launch differs from the record. The login
+  environment is not copied into it, because the `env` file already holds that.
+- `bin/zettel-emacs` reads the record as the app opens. When no live process stands behind
+  `daemon.addr`, it starts that daemon, detached as Emacs does it, and goes on to Emacs
+  without waiting.
+- **Two daemons cannot come of it.** A daemon takes the kernel's lock on `daemon.lock`
+  before it serves, and one that loses it to a serving daemon exits at once. Emacs must
+  learn one thing: a claim held while no address is out is a daemon on its way, to wait
+  for and not to start beside.
+- **A record older than the settings is no new case.** A daemon outlives its Emacs, so a
+  changed setting already meets a daemon started with the old one, and is treated the same.
+- A failed early start is recorded, and Emacs's own start then does what it does today,
+  with its own report. A program older than its source is started, as a daemon already
+  running would be, and the next deploy replaces it.
+- **Not chosen: having launchd run the daemon.** Deploys replace a daemon by a second one
+  beside it, which launchd's one process per label does not fit, and the daemon would run
+  before anyone opens the app.
+- Files: `bin/zettel-emacs` and `lisp/daemon.el`, the second agreed with `perf-emacs`; the
+  daemon's own start time stays with `perf-merge-and-tools`.
+
 ## Item 1: measuring the whole start
 
 Built 2026-12-24. What it records and what it leaves out is in
