@@ -196,6 +196,17 @@
       "buckets_seconds": [0.1, 0.3, 1, 2, 5, 10, 20, 30, 60, 120]
     },
     {
+      "name": "workspace_open_shown",
+      "description": "workspace open as seen in Emacs (the open sent to the workspace's panels standing)",
+      "start": "Emacs sends the OpenWorkspace the person asked for (elisp.open-latency.started)",
+      "end": "the arriving workspace's panels stand in its own perspective (elisp.open-latency.shown); not the page inside them, which page_boot measures, nor a later switch",
+      "measured_by": "emacs",
+      "threshold_ms": 1000,
+      "reason": "the person asked for the workspace and has nothing of it to look at meanwhile; the daemon's workspace_open ends when the session is up, before Emacs has made the tab",
+      "reported_as": "EDITOR_LATENCY_KIND_WORKSPACE_OPEN_SHOWN",
+      "buckets_seconds": [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 8, 13, 30]
+    },
+    {
       "name": "page_stall",
       "description": "a stall of a shown page's main thread",
       "start": "the moment the shown page's steady sampling timer was due",

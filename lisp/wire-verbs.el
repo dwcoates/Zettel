@@ -6579,7 +6579,8 @@ the seconds a finite, non-negative number since the process start."
   '((:stall . "EDITOR_LATENCY_KIND_STALL")
     (:elisp-reload . "EDITOR_LATENCY_KIND_ELISP_RELOAD")
     (:input-wait . "EDITOR_LATENCY_KIND_INPUT_WAIT")
-    (:viewed-reattach . "EDITOR_LATENCY_KIND_VIEWED_REATTACH"))
+    (:viewed-reattach . "EDITOR_LATENCY_KIND_VIEWED_REATTACH")
+    (:workspace-open-shown . "EDITOR_LATENCY_KIND_WORKSPACE_OPEN_SHOWN"))
   "The EditorLatencyKind vocabulary Emacs sends, keyword to wire name.
 UNSPECIFIED is deliberately ABSENT, as for the startup milestones.")
 

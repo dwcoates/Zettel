@@ -474,6 +474,14 @@ enum EditorLatencyKind {
   // when a page load follows the detachment, so an outage is measured by
   // exactly one of the two.
   EDITOR_LATENCY_KIND_VIEWED_REATTACH = 4;
+  // How long a workspace the person opened from the editor took to appear:
+  // from the instant Emacs sent the OpenWorkspace the person asked for, to
+  // the instant the workspace's panels stood in its own perspective. The end
+  // is the panels, not the page inside them (REPORTED_LATENCY_KIND_PAGE_BOOT)
+  // nor a later switch to the workspace. An open that is refused, fails or
+  // goes unanswered is not measured, nor is a workspace that arrives without
+  // the person having opened it here.
+  EDITOR_LATENCY_KIND_WORKSPACE_OPEN_SHOWN = 5;
 }
 
 // One finished editor-wide interaction.

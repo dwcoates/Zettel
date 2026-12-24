@@ -66,6 +66,10 @@ var (
 	downtimeBuckets = []float64{0.1, 0.3, 1, 2, 5, 10, 20, 30, 60, 120}
 )
 
+// openShownBuckets bound a workspace's open as the editor shows it, finest
+// around its one-second threshold.
+var openShownBuckets = []float64{0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 8, 13, 30}
+
 // ReportedKinds are the latencies Emacs and the webapp report.
 var ReportedKinds = map[zettelv1.ReportedLatencyKind]LatencyKind{
 	zettelv1.ReportedLatencyKind_REPORTED_LATENCY_KIND_SWITCH_REPEAT:    {Name: "switch_repeat", Buckets: navigationBuckets},
@@ -83,10 +87,11 @@ var ReportedKinds = map[zettelv1.ReportedLatencyKind]LatencyKind{
 // EditorKinds are the editor-wide latencies Emacs reports, which name no
 // workspace: their series carry an empty `workspace` label.
 var EditorKinds = map[zettelv1.EditorLatencyKind]LatencyKind{
-	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL:           {Name: "editor_stall", Buckets: stallBuckets, Floor: 0.05},
-	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_ELISP_RELOAD:    {Name: "elisp_reload", Buckets: stallBuckets},
-	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_INPUT_WAIT:      {Name: "editor_input_wait", Buckets: stallBuckets, Floor: 0.1},
-	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_VIEWED_REATTACH: {Name: "viewed_reattach", Buckets: downtimeBuckets},
+	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_STALL:                {Name: "editor_stall", Buckets: stallBuckets, Floor: 0.05},
+	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_ELISP_RELOAD:         {Name: "elisp_reload", Buckets: stallBuckets},
+	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_INPUT_WAIT:           {Name: "editor_input_wait", Buckets: stallBuckets, Floor: 0.1},
+	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_VIEWED_REATTACH:      {Name: "viewed_reattach", Buckets: downtimeBuckets},
+	zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_WORKSPACE_OPEN_SHOWN: {Name: "workspace_open_shown", Buckets: openShownBuckets},
 }
 
 // WorkspaceOpen is the daemon-measured latency from an OpenWorkspace's

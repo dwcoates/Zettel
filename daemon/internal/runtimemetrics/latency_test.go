@@ -157,6 +157,7 @@ func TestValidateEditorLatency(t *testing.T) {
 		{name: "an elisp reload", latency: &zettelv1.ReportedEditorLatency{Kind: zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_ELISP_RELOAD, Seconds: 0.2}, want: "elisp_reload"},
 		{name: "an input wait", latency: &zettelv1.ReportedEditorLatency{Kind: zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_INPUT_WAIT, Seconds: 0.2}, want: "editor_input_wait"},
 		{name: "a viewed reattach", latency: &zettelv1.ReportedEditorLatency{Kind: zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_VIEWED_REATTACH, Seconds: 0.2}, want: "viewed_reattach"},
+		{name: "a workspace open shown", latency: &zettelv1.ReportedEditorLatency{Kind: zettelv1.EditorLatencyKind_EDITOR_LATENCY_KIND_WORKSPACE_OPEN_SHOWN, Seconds: 0.2}, want: "workspace_open_shown"},
 		{name: "an unspecified kind", latency: &zettelv1.ReportedEditorLatency{Seconds: 0.2}},
 		{name: "a negative duration", latency: &zettelv1.ReportedEditorLatency{Kind: stall, Seconds: -1}},
 		{name: "a NaN duration", latency: &zettelv1.ReportedEditorLatency{Kind: stall, Seconds: math.NaN()}},

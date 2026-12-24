@@ -203,6 +203,14 @@ const (
 	// when a page load follows the detachment, so an outage is measured by
 	// exactly one of the two.
 	EditorLatencyKind_EDITOR_LATENCY_KIND_VIEWED_REATTACH EditorLatencyKind = 4
+	// How long a workspace the person opened from the editor took to appear:
+	// from the instant Emacs sent the OpenWorkspace the person asked for, to
+	// the instant the workspace's panels stood in its own perspective. The end
+	// is the panels, not the page inside them (REPORTED_LATENCY_KIND_PAGE_BOOT)
+	// nor a later switch to the workspace. An open that is refused, fails or
+	// goes unanswered is not measured, nor is a workspace that arrives without
+	// the person having opened it here.
+	EditorLatencyKind_EDITOR_LATENCY_KIND_WORKSPACE_OPEN_SHOWN EditorLatencyKind = 5
 )
 
 // Enum value maps for EditorLatencyKind.
@@ -213,13 +221,15 @@ var (
 		2: "EDITOR_LATENCY_KIND_ELISP_RELOAD",
 		3: "EDITOR_LATENCY_KIND_INPUT_WAIT",
 		4: "EDITOR_LATENCY_KIND_VIEWED_REATTACH",
+		5: "EDITOR_LATENCY_KIND_WORKSPACE_OPEN_SHOWN",
 	}
 	EditorLatencyKind_value = map[string]int32{
-		"EDITOR_LATENCY_KIND_UNSPECIFIED":     0,
-		"EDITOR_LATENCY_KIND_STALL":           1,
-		"EDITOR_LATENCY_KIND_ELISP_RELOAD":    2,
-		"EDITOR_LATENCY_KIND_INPUT_WAIT":      3,
-		"EDITOR_LATENCY_KIND_VIEWED_REATTACH": 4,
+		"EDITOR_LATENCY_KIND_UNSPECIFIED":          0,
+		"EDITOR_LATENCY_KIND_STALL":                1,
+		"EDITOR_LATENCY_KIND_ELISP_RELOAD":         2,
+		"EDITOR_LATENCY_KIND_INPUT_WAIT":           3,
+		"EDITOR_LATENCY_KIND_VIEWED_REATTACH":      4,
+		"EDITOR_LATENCY_KIND_WORKSPACE_OPEN_SHOWN": 5,
 	}
 )
 
@@ -3367,13 +3377,14 @@ const file_zettel_v1_endpoint_report_latencies_proto_rawDesc = "" +
 	"%REPORTED_LATENCY_KIND_VIEWED_DOWNTIME\x10\b\x12*\n" +
 	"&REPORTED_LATENCY_KIND_HELD_PROMPT_ECHO\x10\t\x12*\n" +
 	"&REPORTED_LATENCY_KIND_FIRST_TEXT_DRAWN\x10\n" +
-	"*\xca\x01\n" +
+	"*\xf8\x01\n" +
 	"\x11EditorLatencyKind\x12#\n" +
 	"\x1fEDITOR_LATENCY_KIND_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19EDITOR_LATENCY_KIND_STALL\x10\x01\x12$\n" +
 	" EDITOR_LATENCY_KIND_ELISP_RELOAD\x10\x02\x12\"\n" +
 	"\x1eEDITOR_LATENCY_KIND_INPUT_WAIT\x10\x03\x12'\n" +
-	"#EDITOR_LATENCY_KIND_VIEWED_REATTACH\x10\x04*\xe0\x01\n" +
+	"#EDITOR_LATENCY_KIND_VIEWED_REATTACH\x10\x04\x12,\n" +
+	"(EDITOR_LATENCY_KIND_WORKSPACE_OPEN_SHOWN\x10\x05*\xe0\x01\n" +
 	"\x16EditorStartupMilestone\x12(\n" +
 	"$EDITOR_STARTUP_MILESTONE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dEDITOR_STARTUP_MILESTONE_INIT\x10\x01\x12*\n" +
