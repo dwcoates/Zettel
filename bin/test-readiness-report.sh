@@ -338,6 +338,11 @@ t_an_error_naming_a_quoted_path_is_valid_json() {
 # process or build answers for it.
 t_every_artifact_is_read_from_its_listed_stamps() {
     local root want="" name stamp n=0 at; root="$(new_root)"
+    # The report compares a system's source tree only when it can list the
+    # system's sources, and the shared fixture holds none for the test service.
+    mkdir -p "$root/testservice"; echo rev0 > "$root/testservice/main.go"
+    git_c "$root" add -A
+    git_c "$root" commit -qm "seed testservice"
     while IFS=$'\t' read -r name stamp; do
         [ "$name" != sockethold ] || continue
         # The launcher is reported on macOS alone.
