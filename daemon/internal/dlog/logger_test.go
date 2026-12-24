@@ -273,3 +273,18 @@ func TestLoggerRefusesAMessageNoMsgMade(t *testing.T) {
 		t.Fatalf("panic = %v, want one naming logsite.Msg", got)
 	}
 }
+
+func TestLoggerKeepsARecordWithItsBoundWorkspace(t *testing.T) {
+	// Arrange.
+	s, runLogPath := testSurfaces(t)
+
+	// Act.
+	s.Global().With(Context{KeyWorkspaceID: "bound"}).Info("daemon.pkg.verb", "m", Context{KeyWorkspaceID: "other"})
+
+	// Assert.
+	record := readRecords(t, runLogPath)[0]
+	ctx, _ := record["context"].(map[string]any)
+	if record["workspace_id"] != "bound" || ctx[KeyNamedWorkspaceID] != "other" {
+		t.Fatalf("record = %v, want workspace_id bound and the other named", record)
+	}
+}

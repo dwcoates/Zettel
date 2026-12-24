@@ -47,13 +47,13 @@ func TestMergeNeverWritesThroughToItsArguments(t *testing.T) {
 
 func TestWithCauseStampsTheErrorOnACopy(t *testing.T) {
 	// Arrange.
-	fields := Context{"workspace": "ws-1"}
+	fields := Context{KeyWorkspaceID: "ws-1"}
 
 	// Act.
 	got := WithCause(fields, errors.New("the store is gone"))
 
 	// Assert.
-	if !reflect.DeepEqual(got, Context{"workspace": "ws-1", "cause": "the store is gone"}) {
+	if !reflect.DeepEqual(got, Context{KeyWorkspaceID: "ws-1", "cause": "the store is gone"}) {
 		t.Fatalf("WithCause = %v, want the fields and the cause", got)
 	}
 	if _, stamped := fields["cause"]; stamped {
@@ -83,5 +83,46 @@ func TestAsTransientMarksACopy(t *testing.T) {
 				t.Fatalf("AsTransient wrote through to its argument: %v", tt.fields)
 			}
 		})
+	}
+}
+
+func TestStampKeepsTheRecordWithItsBoundWorkspace(t *testing.T) {
+	tests := []struct {
+		name      string
+		bound     Context
+		call      Context
+		wantID    any
+		wantNamed any
+	}{
+		{"unbound takes the call's", nil, Context{KeyWorkspaceID: "called"}, "called", nil},
+		{"bound and unnamed stays bound", Context{KeyWorkspaceID: "bound"}, Context{"k": 1}, "bound", nil},
+		{"the same workspace is named once", Context{KeyWorkspaceID: "bound"}, Context{KeyWorkspaceID: "bound"}, "bound", nil},
+		{"an empty name leaves the bound one", Context{KeyWorkspaceID: "bound"}, Context{KeyWorkspaceID: ""}, "", nil},
+		{"another workspace is named beside it", Context{KeyWorkspaceID: "bound"}, Context{KeyWorkspaceID: "other"}, "bound", "other"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange, Act.
+			got := stamp(tt.bound, tt.call)
+
+			// Assert.
+			if got[KeyWorkspaceID] != tt.wantID || got[KeyNamedWorkspaceID] != tt.wantNamed {
+				t.Fatalf("stamp = %v, want workspace_id %v and named_workspace_id %v", got, tt.wantID, tt.wantNamed)
+			}
+		})
+	}
+}
+
+func TestATestLoggerStampsAsTheRealOneDoes(t *testing.T) {
+	// Arrange.
+	log := NewTestLogger()
+
+	// Act.
+	log.With(Context{KeyWorkspaceID: "bound"}).Info("op.test", "named another", Context{KeyWorkspaceID: "other"})
+
+	// Assert.
+	got := log.Records()[0].Context
+	if got[KeyWorkspaceID] != "bound" || got[KeyNamedWorkspaceID] != "other" {
+		t.Fatalf("context = %v, want the bound workspace to keep the record", got)
 	}
 }
