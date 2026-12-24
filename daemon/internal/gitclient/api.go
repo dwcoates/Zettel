@@ -43,13 +43,6 @@ type Git interface {
 	// ListRefs answers the full name of every ref under prefix, sorted by
 	// name; none is an empty answer, never an error.
 	ListRefs(ctx context.Context, repoDir, prefix string) ([]string, error)
-	// CreateWorktree creates branch at baseRef and checks it out at
-	// worktreeDir.
-	CreateWorktree(ctx context.Context, repoDir, branch, baseRef, worktreeDir string) error
-	// RestoreWorktree checks an EXISTING branch out at worktreeDir: a deleted
-	// workspace directory brought back from the branch that survived it. It
-	// creates no branch.
-	RestoreWorktree(ctx context.Context, repoDir, worktreeDir, branch string) error
 	// UnregisterMissingWorktree retires the one registration git still holds
 	// for a worktree whose directory is gone, leaving every other
 	// registration alone. Git refuses a locked one.
@@ -142,7 +135,8 @@ type Git interface {
 	// CurrentBranch reports the checked-out branch.
 	CurrentBranch(ctx context.Context, dir string) (string, error)
 
-	// ListWorktrees lists every worktree the repository registers, main first.
+	// ListWorktrees lists every worktree the repository registers, main first,
+	// EXCEPT the ready ones (worktreedir.IsReady), which are nobody's yet.
 	ListWorktrees(ctx context.Context, repoDir string) ([]Worktree, error)
 	// PruneWorktrees retires the registrations whose directories are gone.
 	PruneWorktrees(ctx context.Context, repoDir string) error
@@ -238,6 +232,87 @@ type Git interface {
 	// A HEAD UPSTREAM already reaches has no such commit and answers false;
 	// ask IsAncestor for that.
 	OwnCommitLanded(ctx context.Context, dir, upstream, head string) (bool, error)
+}
+
+// WorkspaceWorktrees is the part of the leaf that makes a workspace's worktree,
+// and the ready worktrees one is taken from. It is APART FROM Git on purpose:
+// only internal/readyworktrees holds it, so every way a workspace gets a
+// worktree goes through the pool, and no other caller can make one around it.
+type WorkspaceWorktrees interface {
+	// CreateWorktree creates branch at baseRef and checks it out at
+	// worktreeDir.
+	CreateWorktree(ctx context.Context, repoDir, branch, baseRef, worktreeDir string) error
+	// RestoreWorktree checks an EXISTING branch out at worktreeDir: a deleted
+	// workspace directory brought back from the branch that survived it. It
+	// creates no branch.
+	RestoreWorktree(ctx context.Context, repoDir, worktreeDir, branch string) error
+
+	// CheckoutFacts reads what decides whether a tree checked out earlier, at
+	// another path, is the tree `worktree add` would make of ref now.
+	CheckoutFacts(ctx context.Context, repoDir, ref string) (CheckoutFacts, error)
+	// AddReadyWorktree checks commit out at dir, detached, LOCKED and with its
+	// index settled.
+	AddReadyWorktree(ctx context.Context, repoDir, dir, commit string) error
+	// RefreshReadyWorktree moves a ready worktree to commit, still detached,
+	// and settles its index.
+	RefreshReadyWorktree(ctx context.Context, dir, commit string) error
+	// SwitchToNewBranch creates branch at baseRef and checks it out in the
+	// ready worktree at dir.
+	SwitchToNewBranch(ctx context.Context, dir, branch, baseRef string) error
+	// SwitchToBranch checks the existing branch out in the ready worktree at
+	// dir.
+	SwitchToBranch(ctx context.Context, dir, branch string) error
+	// MoveReadyWorktree moves a ready worktree to the workspace directory to,
+	// where nothing may stand, and dates its birth to now. It stays locked.
+	MoveReadyWorktree(ctx context.Context, repoDir, from, to string) error
+	// HandOverReadyWorktree unlocks the moved tree at dir and attaches it to
+	// its log sinks: from then on it is a workspace's like any other.
+	HandOverReadyWorktree(dir string) error
+	// ReadyWorktreeAt reports whether the tree at dir is the ready worktree
+	// id, wherever it was moved from.
+	ReadyWorktreeAt(dir, id string) (bool, error)
+	// FinishReadyWorktreeMove finishes the move of a tree whose take died
+	// between its move and its hand-over. One handed over is left alone.
+	FinishReadyWorktreeMove(dir string) error
+	// RemoveReadyWorktree removes a ready worktree, locked, half made or not
+	// registered at all, wherever its take left it.
+	RemoveReadyWorktree(ctx context.Context, repoDir, dir string) error
+
+	// WorktreeRegistered reports whether git holds a worktree at dir, its
+	// directory standing or gone.
+	WorktreeRegistered(ctx context.Context, repoDir, dir string) (bool, error)
+	// IsClean reports whether the working tree and index are clean.
+	IsClean(ctx context.Context, dir string) (bool, error)
+	// CurrentBranch answers the branch dir is on, empty for a detached HEAD.
+	CurrentBranch(ctx context.Context, dir string) (string, error)
+	// DeleteBranch deletes the branch, merged or not. One already gone is no
+	// failure.
+	DeleteBranch(ctx context.Context, repoDir, branch string) error
+}
+
+// CheckoutFacts is what a checkout of one commit depends on beyond the commit.
+type CheckoutFacts struct {
+	// Commit is the full sha the ref names.
+	Commit string
+	// Settings are the repository's settings that decide what a checkout
+	// writes (line endings, filters, attributes), as git listed them, and the
+	// attribute files outside the tree, the repository's and the user's: two
+	// checkouts of one commit under equal Settings write the same files.
+	Settings string
+	// WorktreeConfig: extensions.worktreeConfig is on, so `worktree add`
+	// copies the main worktree's own config into the new tree as it stands.
+	WorktreeConfig bool
+	// SparseCheckout: core.sparseCheckout is on, so `worktree add` copies the
+	// main worktree's sparse patterns into the new tree as they stand.
+	SparseCheckout bool
+	// RelativeLinks: git links the repository's worktrees by relative paths,
+	// which a move that dies half way leaves pointing nowhere.
+	RelativeLinks bool
+	// Submodules: the commit holds a submodule, whose tree git will not move.
+	Submodules bool
+	// PostCheckoutHook is the hook `worktree add` would run in the new tree,
+	// empty when there is none.
+	PostCheckoutHook string
 }
 
 // Worktree is one entry of `git worktree list --porcelain`.
@@ -392,10 +467,30 @@ func StoppedBy(ctx context.Context, err error) bool {
 	return ctx.Err() != nil || IsCancelled(err)
 }
 
+// NewWorkspaceWorktrees builds the leaf's maker of workspaces' worktrees, which
+// internal/readyworktrees alone holds. It counts its git processes as New's
+// client does.
+func NewWorkspaceWorktrees(log dlog.Surfaces, meter Meter) (WorkspaceWorktrees, error) {
+	c, err := newClient(log, meter)
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
 // New builds the git client, which counts every git process it starts through
 // METER. It holds no state beyond the two and the installed git's version:
 // every method's truth is the repository on disk, read fresh each time.
 func New(log dlog.Surfaces, meter Meter) (Git, error) {
+	c, err := newClient(log, meter)
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// newClient builds the one implementation behind New and NewWorkspaceWorktrees.
+func newClient(log dlog.Surfaces, meter Meter) (*client, error) {
 	if log == nil {
 		return nil, errors.New("gitclient: log surfaces are required")
 	}

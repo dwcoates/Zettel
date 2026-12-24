@@ -2467,7 +2467,7 @@ func TestAWorktreeLifecycleFailureIsRecordedAsTheWorkspaces(t *testing.T) {
 		name      string
 		operation string
 		arrange   func(t *testing.T, s *testSurfaces, worktreeDir string)
-		act       func(git Git, worktreeDir string) error
+		act       func(git testGit, worktreeDir string) error
 	}{
 		{
 			name:      "the detach is refused",
@@ -2509,7 +2509,7 @@ func TestAWorktreeLifecycleFailureIsRecordedAsTheWorkspaces(t *testing.T) {
 				s.attachFailure = errors.New("attach refused")
 				newFakeGit(t, fails(128, "fatal: contains modified or untracked files\n", "worktree", "remove"), ok("", "worktree", "prune"))
 			},
-			act: func(git Git, worktreeDir string) error {
+			act: func(git testGit, worktreeDir string) error {
 				return git.RemoveCleanWorktree(context.Background(), "/repo", worktreeDir)
 			},
 		},
@@ -2520,7 +2520,7 @@ func TestAWorktreeLifecycleFailureIsRecordedAsTheWorkspaces(t *testing.T) {
 				s.attachFailure = errors.New("attach refused")
 				newAddGit(t, ok("", "worktree", "add"))
 			},
-			act: func(git Git, worktreeDir string) error {
+			act: func(git testGit, worktreeDir string) error {
 				return git.CreateWorktree(context.Background(), "/repo", "feature", "master", worktreeDir)
 			},
 		},
@@ -2531,7 +2531,7 @@ func TestAWorktreeLifecycleFailureIsRecordedAsTheWorkspaces(t *testing.T) {
 				s.attachFailure = errors.New("attach refused")
 				newAddGit(t, ok("", "worktree", "add"))
 			},
-			act: func(git Git, worktreeDir string) error {
+			act: func(git testGit, worktreeDir string) error {
 				return git.RestoreWorktree(context.Background(), "/repo", worktreeDir, "feature")
 			},
 		},
@@ -2569,7 +2569,7 @@ func TestAWorktreeLifecycleFailureIsRecordedAsTheWorkspaces(t *testing.T) {
 }
 
 // removeWorktreeOf removes the worktree at worktreeDir of the repository /repo.
-func removeWorktreeOf(git Git, worktreeDir string) error {
+func removeWorktreeOf(git testGit, worktreeDir string) error {
 	return git.RemoveWorktree(context.Background(), "/repo", worktreeDir)
 }
 
@@ -2921,6 +2921,23 @@ func TestListWorktreesReadsEveryAttribute(t *testing.T) {
 				t.Fatalf("ListWorktrees = %+v, want [%+v]", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestListWorktreesLeavesTheReadyOnesOut(t *testing.T) {
+	// Arrange: a ready worktree is nobody's, detached and locked in the hidden
+	// directory beside the workspaces' own.
+	git, _ := newTestClient(t)
+	newFakeGit(t, ok("worktree /repo\x00HEAD aaaa\x00branch refs/heads/main\x00\x00"+
+		"worktree /repo-worktrees/.zettel-ready/0a1b\x00HEAD aaaa\x00detached\x00locked ready\x00\x00"+
+		"worktree /repo-worktrees/x\x00HEAD bbbb\x00branch refs/heads/x\x00\x00", "worktree", "list"))
+
+	// Act.
+	got, err := git.ListWorktrees(context.Background(), "/repo")
+
+	// Assert.
+	if err != nil || len(got) != 2 || got[0].Dir != "/repo" || got[1].Dir != "/repo-worktrees/x" {
+		t.Fatalf("ListWorktrees = %+v, %v; want the main worktree and x alone", got, err)
 	}
 }
 

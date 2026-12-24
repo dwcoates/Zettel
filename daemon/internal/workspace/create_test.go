@@ -2581,6 +2581,31 @@ func TestCreateRecordsItsReasonToStayOpen(t *testing.T) {
 	}
 }
 
+func TestCreateRecordsWhetherItsWorktreeWasTakenOrMade(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		taken bool
+		want  string
+	}{{"taken from the ready ones", true, "taken"}, {"made", false, "made"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			f.worktrees.taken = tc.taken
+
+			// Act.
+			if _, err := f.verbs.Create(context.Background(), standardSpec(t, f)); err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+
+			// Assert.
+			record, _ := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opCreate, Message: "materialized the worktree"})
+			if record.Context["origin"] != tc.want {
+				t.Fatalf("record context = %+v, want origin %q", record.Context, tc.want)
+			}
+		})
+	}
+}
+
 func TestAFailedWorktreeStepIsRecordedWithItsDurationAndNoEnd(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)

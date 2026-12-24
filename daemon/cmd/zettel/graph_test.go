@@ -24,6 +24,7 @@ import (
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/readyworktrees"
 
 	"zettel/daemon/internal/slackchannels"
 
@@ -914,5 +915,29 @@ func writesStamp(text string) func(*testing.T, string) {
 		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestResolveReadyWorktrees(t *testing.T) {
+	for _, tc := range []struct {
+		name, value string
+		want        int
+		refused     bool
+	}{
+		{"unset keeps the default", "", readyworktrees.DefaultCount, false},
+		{"a count", "3", 3, false},
+		{"zero turns the pool off", "0", 0, false},
+		{"a negative count is refused", "-1", 0, true},
+		{"a word is refused", "many", 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := resolveReadyWorktrees(tc.value)
+			if got != tc.want || (err != nil) != tc.refused {
+				t.Fatalf("resolveReadyWorktrees(%q) = %d, %v; want %d, refused %v", tc.value, got, err, tc.want, tc.refused)
+			}
+			if err != nil && !strings.Contains(err.Error(), envReadyWorktrees) {
+				t.Fatalf("the refusal %q does not name %s", err, envReadyWorktrees)
+			}
+		})
 	}
 }

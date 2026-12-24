@@ -17,12 +17,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitlayout"
+	"zettel/daemon/internal/worktreedir"
 	"zettel/logging/logsite"
 )
 
@@ -272,6 +274,20 @@ func (c *client) forWorktree(worktreeDir string) dlog.Logger {
 	return c.log.Global().With(dlog.Context{dlog.KeyWorkspaceDir: worktreeDir})
 }
 
+// checkoutWorkers is how many processes write a checkout's files. MEASURED
+// 2026-12-23 on this repository (9,640 files), alone on the host: `worktree
+// add` takes 1.0 to 1.4s with git's default of one, 0.58 to 0.62s with 4, 0.8
+// to 1.0s with 8 and 1.1 to 1.2s with 16. Git itself writes a checkout of
+// fewer than 100 files (checkout.thresholdForParallelism) in one process.
+const checkoutWorkers = "checkout.workers=4"
+
+// checkingOut is a git command that checks files out, run with
+// checkoutWorkers. The setting rides THIS command (`-c`): the daemon never
+// writes a user's config.
+func checkingOut(args ...string) []string {
+	return append([]string{"-c", checkoutWorkers}, args...)
+}
+
 // CreateWorktree creates branch at baseRef and checks it out at worktreeDir.
 // One command does both, so there is no window in which the branch exists
 // without its tree. A failed add leaves nothing it made: no tree, no
@@ -283,7 +299,7 @@ func (c *client) CreateWorktree(ctx context.Context, repoDir, branch, baseRef, w
 		return err
 	}
 	if _, err := c.checkOut(ctx, operation, repoDir,
-		"worktree", "add", "-b", branch, worktreeDir, baseRef); err != nil {
+		checkingOut("worktree", "add", "-b", branch, worktreeDir, baseRef)...); err != nil {
 		return c.discardFailedAdd(ctx, operation, before, err)
 	}
 	// A WORKTREE AT A PATH A REMOVAL DETACHED IS A NEW WORKSPACE'S: its log
@@ -310,7 +326,7 @@ func (c *client) RestoreWorktree(ctx context.Context, repoDir, worktreeDir, bran
 		return err
 	}
 	if _, err := c.checkOut(ctx, operation, repoDir,
-		"worktree", "add", worktreeDir, branch); err != nil {
+		checkingOut("worktree", "add", worktreeDir, branch)...); err != nil {
 		return c.discardFailedAdd(ctx, operation, before, err)
 	}
 	if err := c.log.AttachDir(worktreeDir); err != nil {
@@ -765,6 +781,16 @@ func (c *client) Nuke(ctx context.Context, repoDir, worktreeDir, branch string) 
 		return err
 	}
 
+	return c.deleteBranch(ctx, operation, repoDir, branch)
+}
+
+// DeleteBranch deletes BRANCH, merged or not. One already gone is no failure.
+func (c *client) DeleteBranch(ctx context.Context, repoDir, branch string) error {
+	return c.deleteBranch(ctx, "daemon.gitclient.delete_branch", repoDir, branch)
+}
+
+// deleteBranch is DeleteBranch, recorded under OPERATION.
+func (c *client) deleteBranch(ctx context.Context, operation, repoDir, branch string) error {
 	exists, err := c.branchExists(ctx, operation, repoDir, branch)
 	if err != nil {
 		return err
@@ -1244,6 +1270,11 @@ func pathPresent(path string) (bool, error) {
 // git's own documented order for `worktree list`. `-z` is not a detail: without
 // it a lock or prune reason with unusual bytes is quoted and escaped, and a path
 // could not be read back byte for byte.
+//
+// A READY WORKTREE IS NOT LISTED (worktreedir.IsReady): it is nobody's until a
+// workspace takes it, and every caller here asks about worktrees that are
+// somebody's -- to judge one landed, to find a branch's, to remove one. Left
+// out here, no caller present or future can mistake one for a workspace's.
 func (c *client) ListWorktrees(ctx context.Context, repoDir string) ([]Worktree, error) {
 	const operation = "daemon.gitclient.list_worktrees"
 
@@ -1258,7 +1289,7 @@ func (c *client) ListWorktrees(ctx context.Context, repoDir string) ([]Worktree,
 		})
 		return nil, err
 	}
-	return worktrees, nil
+	return slices.DeleteFunc(worktrees, func(wt Worktree) bool { return worktreedir.IsReady(wt.Dir) }), nil
 }
 
 // parseWorktrees reads `git worktree list --porcelain -z`: one NUL-terminated

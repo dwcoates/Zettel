@@ -59,6 +59,7 @@ func TestNewRefusesEveryMissingCollaborator(t *testing.T) {
 		{name: "no log surfaces", strip: func(d *Deps) { d.Log = nil }},
 		{name: "no step recorder", strip: func(d *Deps) { d.Steps = nil }},
 		{name: "no owed worktrees' maker", strip: func(d *Deps) { d.OwedWorktrees = nil }},
+		{name: "no worktree maker", strip: func(d *Deps) { d.Worktrees = nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

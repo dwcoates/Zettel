@@ -31,6 +31,7 @@
 // Environment:
 //
 //	ZETTEL_STATE_DIR                  the state root
+//	ZETTEL_READY_WORKTREES=0          no worktree is made ahead of the one a case asks for
 //	ZETTEL_FORBID_VENDOR_CALLS=1      set in every spawned process
 //	ZETTEL_TEST_SQLITE_UNSYNCED=1     the state database skips SQLite's forced flushes
 //	ZETTEL_STORE_SOCKET               the store socket a flag beats

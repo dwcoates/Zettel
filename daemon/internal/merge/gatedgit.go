@@ -282,24 +282,6 @@ func (g *gatedGit) RefExists(ctx context.Context, repoDir, ref string) (bool, er
 	return g.inner.RefExists(ctx, repoDir, ref)
 }
 
-func (g *gatedGit) CreateWorktree(ctx context.Context, repoDir, branch, baseRef, worktreeDir string) error {
-	ctx, err := g.enter(ctx, "CreateWorktree")
-	if err != nil {
-		return err
-	}
-	defer g.leave()
-	return g.inner.CreateWorktree(ctx, repoDir, branch, baseRef, worktreeDir)
-}
-
-func (g *gatedGit) RestoreWorktree(ctx context.Context, repoDir, worktreeDir, branch string) error {
-	ctx, err := g.enter(ctx, "RestoreWorktree")
-	if err != nil {
-		return err
-	}
-	defer g.leave()
-	return g.inner.RestoreWorktree(ctx, repoDir, worktreeDir, branch)
-}
-
 func (g *gatedGit) UnregisterMissingWorktree(ctx context.Context, repoDir, worktreeDir string) error {
 	ctx, err := g.enter(ctx, "UnregisterMissingWorktree")
 	if err != nil {

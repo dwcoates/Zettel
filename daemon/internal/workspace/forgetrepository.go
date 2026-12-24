@@ -196,6 +196,15 @@ func (v *verbs) forgetRepository(ctx context.Context, log dlog.Logger, repositor
 		}
 	}
 
+	// ITS READY WORKTREES GO BEFORE ITS RECORD: once the record is gone
+	// nothing would lead anybody to them.
+	release, err := v.deps.Worktrees.Vacate(ctx, repository.Dir)
+	if err != nil {
+		log.Error(opForgetRepository, "the repository's ready-made worktrees could not be removed; the repository was not forgotten", dlog.Context{"cause": err.Error()})
+		return ForgottenRepository{}, fmt.Errorf("forget repository %q: remove its ready worktrees: %w", repository.Dir, err)
+	}
+	defer release()
+
 	log.Info(opForgetRepository, "forgetting the repository and every workspace record under it", dlog.Context{
 		"workspaces": len(workspaces),
 	})
@@ -259,7 +268,7 @@ func (v *verbs) forgetRepository(ctx context.Context, log dlog.Logger, repositor
 			})
 		}
 	}
-	log.Info(opForgetRepository, "forgot the repository; no file was touched", dlog.Context{
+	log.Info(opForgetRepository, "forgot the repository; no file of the user's was touched", dlog.Context{
 		"workspaces_forgotten": ids.Strings(report.Workspaces),
 	})
 	v.republishRegistry(ctx, log, opForgetRepository)

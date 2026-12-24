@@ -43,6 +43,7 @@ import (
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/pullrefs"
+	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
@@ -1248,6 +1249,9 @@ type Deps struct {
 	// write: one that made a space made its lead, which owes its worktree
 	// (internal/owedworktrees). REQUIRED.
 	OwedWorktrees OwedWorktreeWaker
+	// Worktrees makes every workspace's worktree, from a ready one when there
+	// is one (internal/readyworktrees). REQUIRED.
+	Worktrees WorktreeMaker
 	// WorktreeBound bounds a create's worktree step. Zero means
 	// DefaultWorktreeBound, where the sizing is stated; it is a field so the
 	// overrun is exercised without waiting the real bound out.
@@ -1747,6 +1751,8 @@ func New(deps Deps) (Verbs, error) {
 		return nil, missing("log surfaces")
 	case deps.OwedWorktrees == nil:
 		return nil, missing("the owed worktrees' maker")
+	case deps.Worktrees == nil:
+		return nil, missing("the workspaces' worktree maker")
 	}
 	load := deps.LoadPrompt
 	if load == nil {
@@ -1790,6 +1796,18 @@ func New(deps Deps) (Verbs, error) {
 		cardQuestionBound: cardQuestionBound,
 		publishes:         newRosterPublishes(),
 		naming:            newNamingStandby(deps.Headless, deps.Timers, deps.Log.Global())}, nil
+}
+
+// WorktreeMaker makes a workspace's worktree and says how
+// (readyworktrees.Pool).
+type WorktreeMaker interface {
+	// Create makes a worktree of a new branch cut at baseRef.
+	Create(ctx context.Context, repoDir, branch, baseRef, worktreeDir string) (readyworktrees.Origin, error)
+	// Restore checks an existing branch out at worktreeDir again.
+	Restore(ctx context.Context, repoDir, worktreeDir, branch string) (readyworktrees.Origin, error)
+	// Vacate removes the ready worktrees of a repository about to be
+	// forgotten, and keeps any from being made until release.
+	Vacate(ctx context.Context, repoDir string) (release func(), err error)
 }
 
 // ThreadGraphs is where the learn chat threads' graphs live (the chat

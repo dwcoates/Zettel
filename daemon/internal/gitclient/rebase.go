@@ -382,7 +382,7 @@ func (c *client) gitPath(ctx context.Context, operation, dir, name string) (stri
 // queue's worktree for a branch that has none, so it is NOT a workspace: no log
 // sink is attached to it.
 func (c *client) AddWorktree(ctx context.Context, repoDir, worktreeDir, branch string) error {
-	_, err := c.run(ctx, "daemon.gitclient.add_worktree", repoDir, "worktree", "add", worktreeDir, branch)
+	_, err := c.run(ctx, "daemon.gitclient.add_worktree", repoDir, checkingOut("worktree", "add", worktreeDir, branch)...)
 	return err
 }
 

@@ -126,7 +126,7 @@ lands.
 | 5 | `Git.DefaultBranch`, `Git.ResolveRef` | an unresolvable base ref is `base_ref_unresolved`, with the ref in the arm |
 | 6 | `mergeTargetDir` | parent's worktree for a child, else the repo main worktree |
 | 7 | `DB.PutCreationJob` | merge geometry, actions, base ref, one-shot, initial prompt, consent — recorded BEFORE materialization |
-| 8 | `Git.CreateWorktree` | `git worktree add -b <branch> <dir> <baseRef>` (`gitclient.go`) |
+| 8 | `Worktrees.Create` | a ready-made worktree taken, or `git worktree add -b <branch> <dir> <baseRef>` (`internal/readyworktrees`) |
 | 9 | `Register` | mints the registry id; the job is re-keyed onto it |
 | 10 | `PutSession` (+ `forkTranscript`) | model, permission mode, host session id; a fork ports the parent transcript under a FRESH vendor session id |
 | 11 | `Sessions.Start` | bring-up |
@@ -291,8 +291,8 @@ and is not prefixed (`branchFor`) — that stays.
 
 ### 4.3 Collision handling
 
-**Today there is none.** `branchFor` derives a name and `Git.CreateWorktree`
-runs `git worktree add -b <branch> …`, which fails if the branch exists; the
+**Today there is none.** `branchFor` derives a name and `Worktrees.Create`
+has git make the branch, which fails if the branch exists; the
 create then returns `worktree_creation_failed` carrying git's own account. No
 code in `internal/workspace` probes for an existing branch or workspace. The
 old Emacs-side flow avoided the problem entirely by appending a random

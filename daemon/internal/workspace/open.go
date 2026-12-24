@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/sessionstate"
@@ -95,20 +96,21 @@ func (v *verbs) open(ctx context.Context, ws ids.WorkspaceID, progress OpenProgr
 	}
 	timed.wasOpen = !record.Finished && record.MergedAt == nil
 	reportOpenStage(progress, OpenStageCheckingWorktree)
+	recut := false
 	if _, statErr := os.Stat(record.Dir); errors.Is(statErr, fs.ErrNotExist) {
 		timed.Enter(workspacesteps.Worktree)
 		restored, err := v.restoreWorktree(ctx, log, record, progress, "OpenWorkspace")
 		if err != nil {
 			return err
 		}
-		timed.Worktree(workspacesteps.WorktreeRestored)
-		log, timed.log, timed.wasOpen = restored, restored, false
+		timed.Worktree(restored.source)
+		log, timed.log, timed.wasOpen, recut = restored.log, restored.log, false, restored.recut
 	}
 	// A MERGED WORKSPACE COMES BACK TO BE REVISED, so it comes back at its
 	// parent's tip, where the work it landed now lives (advanceMerged).
 	if record.MergedAt != nil {
 		timed.Enter(workspacesteps.Advancing)
-		if err := v.advanceMerged(ctx, log, record); err != nil {
+		if err := v.advanceMerged(ctx, log, record, recut); err != nil {
 			return err
 		}
 	}
@@ -358,19 +360,28 @@ func (v *verbs) RestoreMissingWorktree(ctx context.Context, op string, ws worksp
 	return true, nil
 }
 
+// worktreeRestore is what a restore brought back (restoreWorktree).
+type worktreeRestore struct {
+	// log is the workspace's logger AFTER the restore: the one the open began
+	// with resolved while the directory was gone, so it files centrally, and
+	// the rest of the open belongs in the restored workspace's own log.
+	log dlog.Logger
+	// recut says the branch was gone and was cut again just now, at its parent
+	// branch, rather than checked out as it stood.
+	recut bool
+	// source is how the directory came back: taken ready made, or restored.
+	source workspacesteps.WorktreeSource
+}
+
 // restoreWorktree checks a workspace's recorded branch out at its recorded
 // directory again, for an open that found the directory gone. It REFUSES
 // (ArmWorktreeUnrestorable) when there is nothing to restore from, and fails
 // LOUDLY on any git that could not answer or act: a restore that did not
 // happen is never passed over to a bring-up in a directory that is not there.
 //
-// It answers the workspace's logger AFTER the restore: the one the open began
-// with resolved while the directory was gone, so it files centrally, and the
-// rest of the open belongs in the restored workspace's own log.
-//
 // rpc names who asked, for the refusal's record: the OpenWorkspace rpc, or the
 // boot's missing-directory step.
-func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, progress OpenProgress, rpc string) (dlog.Logger, error) {
+func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, progress OpenProgress, rpc string) (worktreeRestore, error) {
 	unrestorable := func(detail string) error {
 		return refuseUnrestorable(log, rpc, record, detail)
 	}
@@ -380,26 +391,26 @@ func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record wor
 	if record.IsThread() {
 		if err := os.MkdirAll(record.Dir, 0o755); err != nil {
 			log.Error(opOpen, "could not make the thread's directory again", dlog.Context{"dir": record.Dir, "cause": err.Error()})
-			return nil, fmt.Errorf("open %q: make the thread's directory %q: %w", record.ID, record.Dir, err)
+			return worktreeRestore{}, fmt.Errorf("open %q: make the thread's directory %q: %w", record.ID, record.Dir, err)
 		}
 		log = v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)})
 		log.Info(opOpen, "the thread's directory was gone; it was made again", dlog.Context{"dir": record.Dir})
 		if err := v.bringUpViewsAlone(ctx, log, record); err != nil {
-			return nil, fmt.Errorf("open %q: bring up the thread's views: %w", record.ID, err)
+			return worktreeRestore{}, fmt.Errorf("open %q: bring up the thread's views: %w", record.ID, err)
 		}
-		return log, nil
+		return worktreeRestore{log: log, source: workspacesteps.WorktreeRestored}, nil
 	}
 	// A MERGED WORKSPACE IS RESTORED LIKE ANY OTHER, opening one being the
 	// user taking it back to revise it; its landed branch, deleted at its
 	// landing, is cut again at its parent's tip below.
 	if record.Branch == "" {
-		return nil, unrestorable(fmt.Sprintf(
+		return worktreeRestore{}, unrestorable(fmt.Sprintf(
 			"the workspace's directory %s is gone and no branch was recorded to restore it from", record.Dir))
 	}
 	// A LANDED WORKSPACE MOVED OFF ITS DIRECTORY (workspacestate.VacatedDir) is not
 	// restored: a later create took its name, its branch and its directory.
 	if workspacestate.IsVacatedDir(record.Dir) {
-		return nil, unrestorable(fmt.Sprintf(
+		return worktreeRestore{}, unrestorable(fmt.Sprintf(
 			"the workspace landed and a later workspace now holds its directory and name (it was moved to %s); create a new workspace to revise its work", record.Dir))
 	}
 	repositories, err := v.deps.DB.ListRepositories(ctx)
@@ -407,14 +418,14 @@ func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record wor
 		log.Error(opOpen, "could not read the repositories to restore the workspace's worktree in", dlog.Context{
 			"dir": record.Dir, "branch": record.Branch, "cause": err.Error(),
 		})
-		return nil, fmt.Errorf("open %q: restore the worktree: list the repositories: %w", record.ID, err)
+		return worktreeRestore{}, fmt.Errorf("open %q: restore the worktree: list the repositories: %w", record.ID, err)
 	}
 	repository, found := workspacestate.RepositoryWithID(repositories, record.Repo)
 	if !found {
 		log.Error(opOpen, "the workspace's repository is not registered; its worktree cannot be restored", dlog.Context{
 			"dir": record.Dir, "branch": record.Branch, "repository_id": string(record.Repo),
 		})
-		return nil, fmt.Errorf("open %q: restore the worktree: repository %q is not registered", record.ID, record.Repo)
+		return worktreeRestore{}, fmt.Errorf("open %q: restore the worktree: repository %q is not registered", record.ID, record.Repo)
 	}
 	repoDir := repository.Dir
 	// THE REPOSITORY ITSELF MAY BE GONE (a top-level workspace IS its main
@@ -422,7 +433,7 @@ func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record wor
 	// can be asked in a directory that is not there, and nothing is left to
 	// restore from.
 	if _, statErr := os.Stat(repoDir); errors.Is(statErr, fs.ErrNotExist) {
-		return nil, unrestorable(fmt.Sprintf(
+		return worktreeRestore{}, unrestorable(fmt.Sprintf(
 			"the workspace's directory %s is gone and so is its repository %s; there is nothing to restore it from",
 			record.Dir, repoDir))
 	}
@@ -431,7 +442,7 @@ func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record wor
 		log.Error(opOpen, "could not tell whether the workspace's branch still exists", dlog.Context{
 			"dir": record.Dir, "branch": record.Branch, "repository": repoDir, "cause": err.Error(),
 		})
-		return nil, fmt.Errorf("open %q: probe branch %q: %w", record.ID, record.Branch, err)
+		return worktreeRestore{}, fmt.Errorf("open %q: probe branch %q: %w", record.ID, record.Branch, err)
 	}
 	// A MERGED WORKSPACE'S BRANCH WAS DELETED ON PURPOSE when it landed
 	// (landedbranch.Retire): its work lives in its parent branch, which is
@@ -449,37 +460,38 @@ func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record wor
 			log.Error(opOpen, "could not tell whether the workspace's parent branch still exists", dlog.Context{
 				"dir": record.Dir, "branch": record.Branch, "parent_branch": record.ParentBranch, "repository": repoDir, "cause": err.Error(),
 			})
-			return nil, fmt.Errorf("open %q: probe parent branch %q: %w", record.ID, record.ParentBranch, err)
+			return worktreeRestore{}, fmt.Errorf("open %q: probe parent branch %q: %w", record.ID, record.ParentBranch, err)
 		}
 		recut = parentExists
 	}
 	if !exists && !recut {
-		return nil, unrestorable(fmt.Sprintf(
+		return worktreeRestore{}, unrestorable(fmt.Sprintf(
 			"the workspace's directory %s is gone and its branch %s no longer exists in %s; there is nothing to restore it from",
 			record.Dir, record.Branch, repoDir))
 	}
 
 	reportOpenStage(progress, OpenStageRestoringWorktree)
 	if err := v.clearStaleRegistration(ctx, log, record, repoDir); err != nil {
-		return nil, err
+		return worktreeRestore{}, err
 	}
+	var origin readyworktrees.Origin
 	restored := "restored its worktree from its branch"
 	if recut {
 		restored = "cut its landed branch again at its parent branch's tip"
 		if record.MergedAt == nil {
 			restored = "cut its space's lead's branch again at its parent branch's tip"
 		}
-		if err := v.deps.Git.CreateWorktree(ctx, repoDir, record.Branch, record.ParentBranch, record.Dir); err != nil {
+		if origin, err = v.deps.Worktrees.Create(ctx, repoDir, record.Branch, record.ParentBranch, record.Dir); err != nil {
 			log.Error(opOpen, "could not cut the workspace's branch again at its parent branch's tip", dlog.Context{
 				"dir": record.Dir, "branch": record.Branch, "parent_branch": record.ParentBranch, "repository": repoDir, "cause": err.Error(),
 			})
-			return nil, fmt.Errorf("open %q: cut %q again at %q: %w", record.ID, record.Branch, record.ParentBranch, err)
+			return worktreeRestore{}, fmt.Errorf("open %q: cut %q again at %q: %w", record.ID, record.Branch, record.ParentBranch, err)
 		}
-	} else if err := v.deps.Git.RestoreWorktree(ctx, repoDir, record.Dir, record.Branch); err != nil {
+	} else if origin, err = v.deps.Worktrees.Restore(ctx, repoDir, record.Dir, record.Branch); err != nil {
 		log.Error(opOpen, "could not restore the workspace's worktree from its branch", dlog.Context{
 			"dir": record.Dir, "branch": record.Branch, "repository": repoDir, "cause": err.Error(),
 		})
-		return nil, fmt.Errorf("open %q: restore %q from %q: %w", record.ID, record.Dir, record.Branch, err)
+		return worktreeRestore{}, fmt.Errorf("open %q: restore %q from %q: %w", record.ID, record.Dir, record.Branch, err)
 	}
 	log = v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)})
 	log.Info(opOpen, "the workspace's directory was gone; {restored}", dlog.Context{"restored": restored,
@@ -492,9 +504,9 @@ func (v *verbs) restoreWorktree(ctx context.Context, log dlog.Logger, record wor
 	// its session's first footer and topbar records would meet a resolver
 	// that does not know where the workspace is.
 	if err := v.bringUpViewsAlone(ctx, log, record); err != nil {
-		return nil, fmt.Errorf("open %q: bring up the restored workspace's views: %w", record.ID, err)
+		return worktreeRestore{}, fmt.Errorf("open %q: bring up the restored workspace's views: %w", record.ID, err)
 	}
-	return log, nil
+	return worktreeRestore{log: log, recut: recut, source: worktreeSource(origin, workspacesteps.WorktreeRestored)}, nil
 }
 
 // reportPreserved says where the work of a restored workspace's expired
@@ -538,8 +550,39 @@ func (v *verbs) reportPreserved(ctx context.Context, log dlog.Logger, record wor
 // one holding uncommitted changes, and one whose branch has commits its parent
 // does not (it moved on after landing). Nothing here ever moves a branch any
 // way but forward. A git that could not answer or act fails the open.
-func (v *verbs) advanceMerged(ctx context.Context, log dlog.Logger, record workspacestate.Workspace) error {
+//
+// A BRANCH RECUT BY THIS OPEN IS ALREADY THERE, whenever the parent has not
+// moved since: its tip is the parent's, so there is nothing to ask of the tree
+// and nothing to fast-forward. The two tips are compared, never assumed equal.
+func (v *verbs) advanceMerged(ctx context.Context, log dlog.Logger, record workspacestate.Workspace, recut bool) error {
+	if recut {
+		at, err := v.recutAtParentTip(ctx, log, record)
+		if err != nil || at {
+			return err
+		}
+	}
 	return v.advanceToParent(ctx, log, record, opOpen, "open", "reopened merged workspace")
+}
+
+// recutAtParentTip reports whether RECORD's branch, cut again just now, is at
+// its parent branch's tip.
+func (v *verbs) recutAtParentTip(ctx context.Context, log dlog.Logger, record workspacestate.Workspace) (bool, error) {
+	fields := dlog.Context{"dir": record.Dir, "branch": record.Branch, "parent_branch": record.ParentBranch}
+	var tips [2]string
+	for i, branch := range []string{record.Branch, record.ParentBranch} {
+		tip, err := v.deps.Git.ResolveRef(ctx, record.Dir, "refs/heads/"+branch)
+		if err != nil {
+			log.Error(opOpen, "could not read whether the recut branch is at its parent's tip", dlog.WithCause(fields, err))
+			return false, fmt.Errorf("open %q: read the tip of %q: %w", record.ID, branch, err)
+		}
+		tips[i] = tip
+	}
+	if tips[0] != tips[1] {
+		return false, nil
+	}
+	fields["commit"] = tips[0]
+	log.Info(opOpen, "the reopened merged workspace's branch was just cut at its parent's tip; there is nothing to advance", fields)
+	return true, nil
 }
 
 // advanceToParent fast-forwards RECORD's worktree to its parent branch's

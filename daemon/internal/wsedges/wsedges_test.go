@@ -53,7 +53,7 @@ var pr = linkstate.PullRequestKey{Owner: "acme", Repo: "definitions", Number: 7}
 // everyObserver is the program's full set of observers, each one R.
 func everyObserver(r Observer) Observers {
 	return Observers{DerivedNotices: r, FollowNotices: r, IntakeRetirements: r, StandingFinishes: r,
-		Purger: r, BypassTurnEnds: r, TurnLatches: r, Gathers: r}
+		Purger: r, BypassTurnEnds: r, TurnLatches: r, Gathers: r, ReadyWorktrees: r}
 }
 
 // hubOf is a hub telling R alone.
@@ -66,14 +66,14 @@ func reporting(inner EdgeStore, r Observer, log dlog.Logger) *Reporter {
 
 func TestNewConnectsEveryObserverToTheClientsWrites(t *testing.T) {
 	// Arrange: every field its own observer.
-	recorders := make([]*recorder, 8)
+	recorders := make([]*recorder, 9)
 	for i := range recorders {
 		recorders[i] = &recorder{}
 	}
 	inner := &closesDB{ws: workspacestate.Workspace{ID: ws}}
 	_, db, err := New(inner, Observers{DerivedNotices: recorders[0], FollowNotices: recorders[1], IntakeRetirements: recorders[2],
 		StandingFinishes: recorders[3], Purger: recorders[4], BypassTurnEnds: recorders[5], TurnLatches: recorders[6],
-		Gathers: recorders[7]}, dlog.NewTestLogger())
+		Gathers: recorders[7], ReadyWorktrees: recorders[8]}, dlog.NewTestLogger())
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -103,8 +103,8 @@ func TestNewAnswersAHubTellingEveryObserver(t *testing.T) {
 	hub.TurnEnded(ws)
 
 	// Assert
-	if len(r.got) != 8 {
-		t.Fatalf("told %v, want the edge once through each of the 8 observers", r.got)
+	if len(r.got) != 9 {
+		t.Fatalf("told %v, want the edge once through each of the 9 observers", r.got)
 	}
 }
 
@@ -121,6 +121,7 @@ func TestNewRefusesAMissingObserverByName(t *testing.T) {
 		{name: "bypass turn ends", drop: func(o *Observers) { o.BypassTurnEnds = nil }},
 		{name: "turn latches", drop: func(o *Observers) { o.TurnLatches = nil }},
 		{name: "gathers", drop: func(o *Observers) { o.Gathers = nil }},
+		{name: "ready worktrees", drop: func(o *Observers) { o.ReadyWorktrees = nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

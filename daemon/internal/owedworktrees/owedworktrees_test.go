@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +12,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/state"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/logging/clock/clocktest"
@@ -86,11 +88,23 @@ type fakeGit struct {
 	standing  bool
 	existsErr error
 	nukeErr   error
+	// settled are the directories Settle was asked for, each with whether the
+	// branch still stood; settleErr fails it.
+	settled   []string
+	settleErr error
 }
 
-func (g *fakeGit) CreateWorktree(ctx context.Context, repoDir, branch, baseRef, worktreeDir string) error {
+// Create is the worktree maker's half: every worktree is a ready one, taken.
+func (g *fakeGit) Create(ctx context.Context, repoDir, branch, baseRef, worktreeDir string) (readyworktrees.Origin, error) {
 	g.calls <- strings.Join([]string{repoDir, branch, baseRef, worktreeDir}, " ")
-	return g.answer(ctx)
+	return readyworktrees.Taken, g.answer(ctx)
+}
+
+func (g *fakeGit) Settle(_ context.Context, repoDir, worktreeDir string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.settled = append(g.settled, fmt.Sprintf("%s %s standing=%v", repoDir, worktreeDir, g.standing))
+	return g.settleErr
 }
 
 func (g *fakeGit) BranchExists(_ context.Context, _, _ string) (bool, error) {
@@ -144,7 +158,7 @@ func newHarness(t *testing.T, answer func(ctx context.Context) error) *harness {
 		logs:  dlog.NewTestSurfaces(),
 		clock: clocktest.NewFake(t, time.Unix(100, 0)),
 	}
-	s, err := New(Deps{DB: h.db, Git: h.git, Begin: func() <-chan struct{} { return begun }, Bound: bound, Log: h.logs})
+	s, err := New(Deps{DB: h.db, Git: h.git, Worktrees: h.git, Begin: func() <-chan struct{} { return begun }, Bound: bound, Log: h.logs})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -164,7 +178,7 @@ func succeed(context.Context) error { return nil }
 
 func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	full := func() Deps {
-		return Deps{DB: &fakeDB{}, Git: &fakeGit{}, Begin: func() <-chan struct{} { return begun }, Bound: time.Second, Log: dlog.NewTestSurfaces()}
+		return Deps{DB: &fakeDB{}, Git: &fakeGit{}, Worktrees: &fakeGit{}, Begin: func() <-chan struct{} { return begun }, Bound: time.Second, Log: dlog.NewTestSurfaces()}
 	}
 	tests := []struct {
 		name  string
@@ -172,6 +186,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	}{
 		{name: "no store", strip: func(d *Deps) { d.DB = nil }},
 		{name: "no git", strip: func(d *Deps) { d.Git = nil }},
+		{name: "no worktree maker", strip: func(d *Deps) { d.Worktrees = nil }},
 		{name: "no log", strip: func(d *Deps) { d.Log = nil }},
 		{name: "no begin latch", strip: func(d *Deps) { d.Begin = nil }},
 		{name: "no bound", strip: func(d *Deps) { d.Bound = 0 }},
@@ -190,6 +205,43 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 				t.Fatal("New answered no error")
 			}
 		})
+	}
+}
+
+func TestAnInterruptedTakeIsEndedBeforeItsBranchIsRemoved(t *testing.T) {
+	// Arrange: the take of an earlier daemon left its branch, which its tree
+	// still holds checked out.
+	h := newHarness(t, succeed)
+	h.git.standing = true
+
+	// Act
+	h.s.makeAll(context.Background())
+
+	// Assert
+	want := "/src/repo /src/repo-worktrees/space-sidebar-wslead standing=true"
+	if !slices.Equal(h.git.settled, []string{want}) || h.db.settled[lead] != "" {
+		t.Fatalf("settled takes = %v, the debt = %q; want %q first and the worktree made", h.git.settled, h.db.settled[lead], want)
+	}
+	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: op, Message: "made the worktree a space's lead owed"})
+	if !ok || record.Context["origin"] != string(readyworktrees.Taken) {
+		t.Fatalf("record = %+v, want it to say the worktree was taken", record)
+	}
+}
+
+func TestAnInterruptedTakeThatCannotBeEndedFailsTheLead(t *testing.T) {
+	// Arrange
+	h := newHarness(t, succeed)
+	h.git.settleErr = errors.New("git exploded")
+
+	// Act
+	h.s.makeAll(context.Background())
+
+	// Assert
+	if failure := h.db.settled[lead]; !strings.Contains(failure, "git exploded") || len(h.git.calls) != 0 {
+		t.Fatalf("settled = %q after %d cuts, want the failure and no cut", failure, len(h.git.calls))
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: op}); !ok {
+		t.Fatal("the failure was not recorded at ERROR")
 	}
 }
 

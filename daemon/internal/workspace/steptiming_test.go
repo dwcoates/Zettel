@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/readyworktrees"
 	"zettel/daemon/internal/state/workspacestate"
 	"zettel/daemon/internal/workspacesteps"
 )
@@ -86,6 +87,15 @@ func TestAnOpenIsTimedStepByStep(t *testing.T) {
 			name:       "an open one whose directory is gone",
 			arrange:    func(t *testing.T, f *fixture) { withBranch(f, goneWorkspace(t, f)) },
 			wantLabels: "open/ok//restored/none",
+			want:       []string{"other=", "waiting=gate", "checking=", "worktree=restored", "reopening=", "staleness=checked_build", "republish=roster"},
+		},
+		{
+			name: "an open one whose directory came back from a ready worktree",
+			arrange: func(t *testing.T, f *fixture) {
+				withBranch(f, goneWorkspace(t, f))
+				f.worktrees.taken = true
+			},
+			wantLabels: "open/ok//taken/none",
 			want:       []string{"other=", "waiting=gate", "checking=", "worktree=restored", "reopening=", "staleness=checked_build", "republish=roster"},
 		},
 		{
@@ -260,6 +270,36 @@ func TestATimingIsRecordedInItsWorkspacesOwnLog(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestWorktreeSource(t *testing.T) {
+	tests := []struct {
+		name       string
+		origin     readyworktrees.Origin
+		checkedOut workspacesteps.WorktreeSource
+		want       workspacesteps.WorktreeSource
+	}{
+		{"a ready one a create took", readyworktrees.Taken, workspacesteps.WorktreeMade, workspacesteps.WorktreeTaken},
+		{"a ready one an open took", readyworktrees.Taken, workspacesteps.WorktreeRestored, workspacesteps.WorktreeTaken},
+		{"one a create made", readyworktrees.Made, workspacesteps.WorktreeMade, workspacesteps.WorktreeMade},
+		{"one an open made", readyworktrees.Made, workspacesteps.WorktreeRestored, workspacesteps.WorktreeRestored},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := worktreeSource(tt.origin, tt.checkedOut); got != tt.want {
+				t.Fatalf("worktreeSource(%s, %s) = %s, want %s", tt.origin, tt.checkedOut, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestWorktreeSourcePanicsOnAnOriginItDoesNotKnow(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("no panic, want one: a new origin must be given its label")
+		}
+	}()
+	worktreeSource("", workspacesteps.WorktreeMade)
 }
 
 func TestStepsOutcome(t *testing.T) {
