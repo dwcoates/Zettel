@@ -93,7 +93,7 @@ export const ShimStore: GenService<{
   },
   /**
    * One detached shell run's lifecycle rows, replayed then followed, ending
-   * after the terminal. Serves the shim's own WatchBash for runs whose bytes
+   * after the terminal (a LOST one ends nothing). Serves the shim's own WatchBash for runs whose bytes
    * the sidecar wrote.
    *
    * @generated from rpc store.v1.ShimStore.WatchBashRun

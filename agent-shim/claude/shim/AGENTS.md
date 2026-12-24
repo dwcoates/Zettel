@@ -1344,6 +1344,11 @@ forever, and the run's announcement stayed open in the record.
   contract's "not a live shell: refused". There is no recheck cadence and
   no standing predicate any more. A start that cannot be made durable refuses
   the watch rather than opening it.
+- **A WATCH STANDS PAST A LOST TERMINAL (2026-12-24).** The store ends a run's
+  watch only at a terminal that rests on evidence, since a run's true ending may
+  still replace LOST and the daemon drawing it learns that only here. So the
+  teardown ends a watch that served LOST (`BashWatch.servedLost`) with
+  Unavailable, as it ends one whose run has no row, and never waits on either.
 - **WHAT IT DOES NOT COVER.** A run whose call this fold never saw open has no
   start to write (the command is unknown); its terminal is still written, with
   the command unset. Precedence between the planes is last-writer-wins on the

@@ -10147,11 +10147,14 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * Wait for every open `WatchBash` stream to end.
    *
    * A bash stream concludes ITSELF once the terminal row reaches it — the store
-   * ends `WatchBashRun` after a terminal — so a run with stored rows is only
-   * WAITED FOR. A run the store holds no row of is owed none: the flush above
-   * landed everything this shim had to write, so its watch is ended here. Exiting the process first would cut the
-   * stream exactly where its terminal was owed, which a consumer reads as a
-   * transport failure rather than as the interrupted arm it was promised.
+   * ends `WatchBashRun` after a terminal that rests on evidence — so a run with
+   * stored rows is only WAITED FOR. Two runs are owed no row, because the flush
+   * above landed everything this shim had to write, so their watches are ended
+   * here: one the store holds no row of, and one whose LOST terminal was served
+   * (its true ending may come at any time, or never). Exiting the process first
+   * would cut the stream exactly where its terminal was owed, which a consumer
+   * reads as a transport failure rather than as the interrupted arm it was
+   * promised.
    */
   async function concludeBashWatchers(): Promise<void> {
     const open = [...bashWatchers];
@@ -10206,8 +10209,12 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     }
   }
 
-  /** End a shell watch that served no row, when the store holds none to serve. */
+  /** End a shell watch that is owed no row: it served LOST, or the store holds none to serve. */
   async function endIfOwedNothing(entry: OpenBashWatcher): Promise<void> {
+    if (entry.servedLost()) {
+      entry.endOwedNothing();
+      return;
+    }
     if (entry.rowsServed() > 0) return;
     try {
       if ((await firstBashRow(entry.work)) === undefined) entry.endOwedNothing();

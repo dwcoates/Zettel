@@ -14,12 +14,15 @@ import (
 
 // WatchBashRun follows one detached shell run's rows: every row already stored,
 // in the run's own first-insert order, then rows as they are written, ENDING
-// after the terminal.
+// after the terminal that rests on evidence (db.BashRowEndsRun).
 //
 // IT IS THE ONE STREAM IN THIS SERVICE WITH A NATURAL END. A book never ends —
 // an agent can always say more — but a shell run concludes, and its conclusion
 // is a row the store can recognize. So the caller needs no cancellation
 // protocol and no timeout to know it has the whole run: the stream closes.
+//
+// A LOST TERMINAL IS SENT AND ENDS NOTHING. The run's true ending may still
+// replace it, and the caller drawing the run learns it only from this stream.
 //
 // A CLEAN CLOSE MEANS THE TERMINAL WAS SENT, and nothing else ends the stream
 // cleanly but the caller leaving. The store shutting down mid-run ends it with
@@ -78,8 +81,8 @@ func (s *Server) WatchBashRun(ctx context.Context, req *connect.Request[storev1.
 	// a late delta the sidecar reached only once the spool was already closed,
 	// which is ordinary rather than exceptional. The consumer would then have
 	// concatenated a run that produced less output than it did, with no way to
-	// tell. So the natural end fires AFTER the last stored row, once a terminal
-	// has been sent.
+	// tell. So the natural end fires AFTER the last stored row, once the row that
+	// ends the run has been sent.
 	terminated := false
 	var terminalSeq uint64
 	for _, row := range replay.Rows {
@@ -87,7 +90,7 @@ func (s *Server) WatchBashRun(ctx context.Context, req *connect.Request[storev1.
 			return err
 		}
 		replayed[row.WriteSeq] = struct{}{}
-		if db.BashRowIsTerminal(row.Row) {
+		if db.BashRowEndsRun(row.Row) {
 			terminated = true
 			terminalSeq = row.WriteSeq
 		}
@@ -139,7 +142,7 @@ func (s *Server) WatchBashRun(ctx context.Context, req *connect.Request[storev1.
 			if err := s.sendBashRow(log, stream, row); err != nil {
 				return err
 			}
-			if db.BashRowIsTerminal(row.Row) {
+			if db.BashRowEndsRun(row.Row) {
 				log.LogVerbose(logging.Fields{Operation: "store.rpc.watch-bash-run", WriteSeq: row.WriteSeq},
 					"bash run watch ended: the run reached its terminal", nil)
 				return nil

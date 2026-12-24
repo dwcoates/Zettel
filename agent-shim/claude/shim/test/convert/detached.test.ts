@@ -24,6 +24,7 @@ import {
   detachableKind,
   detachedWorkKind,
   isAgentTaskType,
+  isLostBashTerminal,
   taskKindOf,
   TASK_KIND_CAPACITY,
   vendorTaskTypeOf,
@@ -79,6 +80,37 @@ function start(): conversationv1.AgentBashStart {
 describe("wentSilent", () => {
   it("is the arm for a run that produced nothing past the silence ruling", () => {
     expect(wentSilent().how.case).toBe("wentSilent");
+  });
+});
+
+describe("isLostBashTerminal", () => {
+  /** A run's terminal whose outcome is `outcome`. */
+  const settled = (outcome: conversationv1.AgentBashSuccess["outcome"]): conversationv1.AgentBash =>
+    create(conversationv1.AgentBashSchema, {
+      result: { case: "success", value: create(conversationv1.AgentBashSuccessSchema, { outcome }) },
+    });
+  const interrupted = (cause: conversationv1.AgentBashInterrupted["cause"]): conversationv1.AgentBash =>
+    settled({ case: "interrupted", value: create(conversationv1.AgentBashInterruptedSchema, { cause }) });
+
+  it.each([
+    { name: "LOST", frame: interrupted({ case: "lost", value: wentSilent() }), want: true },
+    {
+      name: "a person's stop",
+      frame: interrupted({ case: "byUser", value: create(conversationv1.AgentBashInterruptedByUserSchema, {}) }),
+      want: false,
+    },
+    {
+      name: "a completion",
+      frame: settled({ case: "completed", value: create(conversationv1.AgentBashCompletedSchema, {}) }),
+      want: false,
+    },
+    {
+      name: "a start",
+      frame: create(conversationv1.AgentBashSchema, { result: { case: "start", value: start() } }),
+      want: false,
+    },
+  ])("answers $want for $name", ({ frame, want }) => {
+    expect(isLostBashTerminal(frame)).toBe(want);
   });
 });
 

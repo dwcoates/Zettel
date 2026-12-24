@@ -122,7 +122,7 @@ type ShimStoreClient interface {
 	// page is OpenAgentSession's answer; this verb only continues.
 	ReadAgentPage(context.Context, *connect.Request[v1.ReadAgentPageRequest]) (*connect.Response[v1.ReadAgentPageResponse], error)
 	// One detached shell run's lifecycle rows, replayed then followed, ending
-	// after the terminal. Serves the shim's own WatchBash for runs whose bytes
+	// after the terminal (a LOST one ends nothing). Serves the shim's own WatchBash for runs whose bytes
 	// the sidecar wrote.
 	WatchBashRun(context.Context, *connect.Request[v1.WatchBashRunRequest]) (*connect.ServerStreamForClient[v1.WatchBashRunResponse], error)
 	// One workflow run's stored state: description, derived agent level,
@@ -399,7 +399,7 @@ type ShimStoreHandler interface {
 	// page is OpenAgentSession's answer; this verb only continues.
 	ReadAgentPage(context.Context, *connect.Request[v1.ReadAgentPageRequest]) (*connect.Response[v1.ReadAgentPageResponse], error)
 	// One detached shell run's lifecycle rows, replayed then followed, ending
-	// after the terminal. Serves the shim's own WatchBash for runs whose bytes
+	// after the terminal (a LOST one ends nothing). Serves the shim's own WatchBash for runs whose bytes
 	// the sidecar wrote.
 	WatchBashRun(context.Context, *connect.Request[v1.WatchBashRunRequest], *connect.ServerStream[v1.WatchBashRunResponse]) error
 	// One workflow run's stored state: description, derived agent level,

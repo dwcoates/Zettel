@@ -34,7 +34,7 @@ import {
   type OpenTurn,
   type SessionContext,
 } from "../../src/engine/turn.js";
-import { RecordingPersistence, ScriptedQuery } from "./fakes.js";
+import { lostShellTerminal, RecordingPersistence, ScriptedQuery } from "./fakes.js";
 import { saidContent } from "../../src/engine/said-content.js";
 import { mkdtempSync } from "node:fs";
 import os from "node:os";
@@ -4325,6 +4325,18 @@ describe("WatchBash's failure arms", () => {
     await drain(h.turns.watchBash(request));
 
     expect(h.bashWatches[0]?.watch.rowsServed()).toBe(2);
+  });
+
+  it.each([
+    { name: "a LOST terminal", frame: lostShellTerminal(), served: true },
+    { name: "a run's output", frame: create(conversationv1.AgentBashSchema, {}), served: false },
+  ])("says whether the watch served LOST: $name", async ({ frame, served }) => {
+    const h = await harness();
+    h.persistence.bashFrames = [frame];
+
+    await drain(h.turns.watchBash(request));
+
+    expect(h.bashWatches[0]?.watch.servedLost()).toBe(served);
   });
 
   it("lets a failure that is not a store refusal out as itself", async () => {

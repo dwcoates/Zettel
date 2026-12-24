@@ -2225,6 +2225,18 @@ export function wentSilent(): conversationv1.DetachedLost {
 }
 
 /**
+ * Whether a shell run's frame is its LOST terminal: "we stopped seeing it",
+ * which the run's true ending may still replace.
+ */
+export function isLostBashTerminal(frame: conversationv1.AgentBash): boolean {
+  return (
+    frame.result.case === "success" &&
+    frame.result.value.outcome.case === "interrupted" &&
+    frame.result.value.outcome.value.cause.case === "lost"
+  );
+}
+
+/**
  * A detached SHELL run the engine concluded went silent.
  *
  * The original start is passed in because a settled bash frame restates its

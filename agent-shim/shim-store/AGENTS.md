@@ -55,8 +55,11 @@ read them at the symbol you are implementing. Nothing here ever changes a
 - **`WatchBashRun` is the one stream with a NATURAL END.** A book never ends —
   an agent can always say more — but a shell run concludes, and its conclusion
   is a row the store recognizes, so the stream closes after it. The caller needs
-  no cancellation protocol and no timeout to know it has the whole run. A clean
-  close therefore MEANS the terminal was sent: a shutdown mid-run ends the watch
+  no cancellation protocol and no timeout to know it has the whole run. A LOST
+  terminal is sent and ends nothing (`db.BashRowEndsRun`): the run's true ending
+  may still replace it, and whoever draws the run learns it from this stream. A
+  clean close therefore MEANS the terminal on evidence was sent: a shutdown
+  before it ends the watch
   `CodeUnavailable` (site `store_shutting_down`), and the caller re-opens to
   replay the run.
 - A watch over the **Connect protocol is half-duplex**: the client's
@@ -1080,7 +1083,7 @@ and not something this change touches.
   second producer's later batch could publish ahead of the first's.
 - `WatchBashRun` replays every stored row of a run in **FIRST-INSERT order**
   (`position`), then follows live rows, and ENDS after a `success`/`failure` row
-  — including when the terminal was already stored, in which case the replay IS
+  that is not LOST — including when the terminal was already stored, in which case the replay IS
   the whole answer. **THE REPLAY SERVES EVERY STORED ROW AND THE END FIRES AFTER
   THE LAST OF THEM**, not at the terminal: a delta the sidecar reached only once
   the spool was already closed is first inserted AFTER the terminal's row, and

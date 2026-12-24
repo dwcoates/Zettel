@@ -411,8 +411,10 @@ interface BashRunServed {
 }
 
 /**
- * Whether a shell run's frame is its TERMINAL, the row after which the store
- * closes the run's watch: the same rule as the store's `db.BashRowIsTerminal`.
+ * Whether a shell run's frame is a TERMINAL of the run: the same rule as the
+ * store's `db.BashRowIsTerminal`. The store closes the watch after one that
+ * rests on evidence. A LOST one counts here too, because a store built before
+ * 2026-12-24 closes the watch after it.
  */
 function isBashTerminal(frame: conversationv1.AgentBash): boolean {
   return frame.result.case === "success" || frame.result.case === "failure";

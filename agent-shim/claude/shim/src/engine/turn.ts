@@ -60,7 +60,7 @@ import {
   type PersistEntry,
   type Persistence,
 } from "../store/persistence.js";
-import { isAgentTaskType } from "../convert/detached.js";
+import { isAgentTaskType, isLostBashTerminal } from "../convert/detached.js";
 import {
   detachForegroundDetached,
   detachForegroundRefused,
@@ -138,7 +138,12 @@ export const UNATTENDED_ORIGINS: ReadonlySet<conversationv1.PromptOrigin> = new 
 export interface BashWatch {
   /** How many of the run's rows it has served. */
   rowsServed(): number;
-  /** End it: the store holds no row of its run, and none is coming. */
+  /**
+   * Whether it served the run's LOST terminal and stands past it, for the true
+   * ending that may still replace it.
+   */
+  servedLost(): boolean;
+  /** End it: no row of its run is coming. */
   endOwedNothing(): void;
 }
 
@@ -1851,9 +1856,11 @@ export class TurnEngine {
     // every consumer, and one stand-down waited its whole budget on 12 of them.
     const ending = new AbortController();
     let rowsServed = 0;
+    let servedLost = false;
     let owedNothing = false;
     const watcherEnded = this.session.bashWatcherOpened(work, {
       rowsServed: () => rowsServed,
+      servedLost: () => servedLost,
       endOwedNothing: () => {
         owedNothing = true;
         ending.abort();
@@ -1894,15 +1901,16 @@ export class TurnEngine {
       for await (const frame of run) {
         if (ending.signal.aborted) break;
         rowsServed += 1;
+        if (isLostBashTerminal(frame)) servedLost = true;
         yield create(shimv1.WatchBashResponseSchema, { bash: frame });
       }
       if (owedNothing) {
-        // Never a clean end: that says the run's terminal was served.
+        // Never a clean end: that says how the run ended was served.
         LOGGER.info(
-          { work_id: work.value },
-          "ended a WatchBash stream at the stand-down: the store holds no row of its run",
+          { work_id: work.value, rows_served: rowsServed, served_lost: servedLost },
+          "ended a WatchBash stream at the stand-down: no row of its run is coming",
         );
-        throw storeUnavailable(`WatchBash(${work.value}): the session stood down before the run had a stored row`);
+        throw storeUnavailable(`WatchBash(${work.value}): the session stood down before the store held how the run ended`);
       }
     } catch (err) {
       if (err instanceof PersistenceError && err.kind === "store_unavailable") {

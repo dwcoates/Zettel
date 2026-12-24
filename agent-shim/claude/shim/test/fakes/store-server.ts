@@ -69,6 +69,7 @@ import { Code, ConnectError, type ConnectRouter } from "@connectrpc/connect";
 import { connectNodeAdapter } from "@connectrpc/connect-node";
 import { unlinkSync } from "node:fs";
 import http from "node:http";
+import { isLostBashTerminal } from "../../src/convert/detached.js";
 import { conversationv1, storev1 } from "../../src/proto.js";
 import { failWritesAfterHangUp } from "../../src/service/hang-up.js";
 
@@ -289,6 +290,13 @@ export interface FakeStoreOptions {
    * rows, and a shim that assumed any particular size breaks against it.
    */
   readonly pageSize?: number;
+}
+
+/** Whether a run's row ends its watch, as the real store's `db.BashRowEndsRun` says: a terminal that is not LOST. */
+function endsBashRun(row: storev1.StoreAgentBash): boolean {
+  const frame = row.frame;
+  if (frame === undefined) return false;
+  return (frame.result.case === "success" || frame.result.case === "failure") && !isLostBashTerminal(frame);
 }
 
 /** How the fake ends a run's watch its close cut before the run's terminal. */
@@ -939,9 +947,8 @@ export async function startFakeStore(socketPath: string, options: FakeStoreOptio
             const next = watcher.pending.shift();
             if (next !== undefined) {
               yield create(storev1.WatchBashRunResponseSchema, { row: next });
-              const arm = next.frame?.result.case;
-              // ENDS AFTER THE TERMINAL: the run's stream is bounded.
-              if (arm === "success" || arm === "failure") return;
+              // ENDS AFTER THE TERMINAL ON EVIDENCE: the run's stream is bounded.
+              if (endsBashRun(next)) return;
               continue;
             }
             // A CLOSE MID-RUN IS UNAVAILABLE, as the real store's shutdown
@@ -953,8 +960,7 @@ export async function startFakeStore(socketPath: string, options: FakeStoreOptio
             });
             if (awaited === null) throw bashWatchStopping(run);
             yield create(storev1.WatchBashRunResponseSchema, { row: awaited });
-            const arm = awaited.frame?.result.case;
-            if (arm === "success" || arm === "failure") return;
+            if (endsBashRun(awaited)) return;
           }
         } finally {
           watcher.closed = true;

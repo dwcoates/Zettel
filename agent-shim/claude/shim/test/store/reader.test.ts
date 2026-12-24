@@ -13,6 +13,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { conversationv1, storev1 } from "../../src/proto.js";
+import { lostShellTerminal } from "../engine/fakes.js";
 import { createStoreClient, type StoreClient } from "../../src/store/client.js";
 import {
   PersistenceError,
@@ -2281,6 +2282,22 @@ describe("openBashRun against a store that misbehaves", () => {
 
     // Assert.
     expect(arms).toEqual(["start", "success", "start"]);
+  });
+
+  it("ends normally when a store from before 2026-12-24 closes the watch cleanly after a LOST terminal", async () => {
+    // Arrange.
+    const reader = readerOver({
+      watchBashRun: () => ({
+        async *[Symbol.asyncIterator]() {
+          yield create(storev1.WatchBashRunResponseSchema, {
+            row: create(storev1.StoreAgentBashSchema, { frame: lostShellTerminal() }),
+          });
+        },
+      }),
+    });
+
+    // Act, Assert.
+    await expect(drain(await reader.openBashRun(WORK, NO_WAIT))).resolves.toBeUndefined();
   });
 
   it("does not replay a run the store cut after its first row", async () => {

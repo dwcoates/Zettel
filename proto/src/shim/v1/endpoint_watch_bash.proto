@@ -26,7 +26,11 @@ message WatchBashRequest {
 
 // One frame: the bash unit itself. Opens with `start` (the command, the
 // ORIGINAL instant) when a producer read the launching call, then output
-// deltas with their offsets, then the terminal arm at the process's exit. A
+// deltas with their offsets, then the terminal arm at the process's exit,
+// after which the stream ends. A LOST terminal (`interrupted.lost`) does not
+// end it: the run's true ending is sent as another terminal when it is
+// learned. A stream that ends cleanly after a LOST terminal alone came from a
+// store that still ended there, and nothing follows it. A
 // run whose spool was claimed only through its task id (the launching call was
 // read by no producer) has no `start` and opens on its output.
 message WatchBashResponse {

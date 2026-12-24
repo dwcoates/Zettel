@@ -71,7 +71,7 @@ import { VENDOR_ERROR_RETRY_BUSY_MS, VENDOR_ERROR_RETRY_INTERVAL_MS } from "../.
 import { isVendorErrorRetryPrompt } from "../../src/engine/vendor-error-retry-prompt.js";
 import { rollBackSessionRequestFor } from "../service/requests.js";
 import type { ForkVendorSession } from "../../src/engine/fork-session.js";
-import { ManualScheduler, RecordingFold, RecordingPersistence, ScriptedProbe, ownedBy, ownedBySession, ScriptedQuery, emitSummary, errorResultMessage, hookResponse, initMessage, resultMessage, unexpectedInference, unexpectedVendorFork } from "./fakes.js";
+import { lostShellTerminal, ManualScheduler, RecordingFold, RecordingPersistence, ScriptedProbe, ownedBy, ownedBySession, ScriptedQuery, emitSummary, errorResultMessage, hookResponse, initMessage, resultMessage, unexpectedInference, unexpectedVendorFork } from "./fakes.js";
 import { DENIED_WITHOUT_REASON } from "../../src/engine/deny-result.js";
 import { projectDir, transcriptPath } from "../../src/engine/vendor-paths.js";
 import { SETTLE_MS } from "../../src/engine/skill-reload.js";
@@ -16332,6 +16332,50 @@ describe("a WatchBash stream still waiting for its first row at the stand-down",
     expect(
       logContextFor(before, "could not read whether a watched shell run has a stored row; its watch is waited for"),
     ).toMatchObject({ work_id: "toolu_rowless", cause: "the store is restarting" });
+  });
+});
+
+describe("a WatchBash stream standing past a LOST terminal at the stand-down", () => {
+  it("is ended at once, since the run's true ending may never come", async () => {
+    // Arrange: the watch served LOST and is parked on what may replace it.
+    const h = harness({ watcherConclusionBudgetMs: 25 });
+    await started(h);
+    let parked: () => void = () => undefined;
+    const waiting = new Promise<void>((resolve) => {
+      parked = resolve;
+    });
+    h.persistence.openBashRun = (_work, options) =>
+      Promise.resolve({
+        async *[Symbol.asyncIterator](): AsyncIterator<conversationv1.AgentBash> {
+          yield lostShellTerminal();
+          await new Promise<void>((resolve) => {
+            options?.signal?.addEventListener("abort", () => {
+              resolve();
+            });
+            parked();
+          });
+        },
+      });
+    const stream = h.engine
+      .watchBash(
+        create(shimv1.WatchBashRequestSchema, {
+          work: create(conversationv1.DetachedWorkIdSchema, { value: "toolu_lost" }),
+        }),
+      )[Symbol.asyncIterator]();
+    await stream.next();
+    const ended = stream.next().then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    await waiting;
+    const before = logSinkMark();
+
+    // Act.
+    await h.engine.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
+
+    // Assert.
+    expect(await ended).toMatchObject({ code: Code.Unavailable });
+    expect(logContextFor(before, "did not end within its conclusion budget")).toBeUndefined();
   });
 });
 
