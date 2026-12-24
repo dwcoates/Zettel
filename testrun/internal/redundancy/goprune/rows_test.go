@@ -31,6 +31,9 @@ var rowCases = []struct {
 	{"with the locals only it used", "\tone := make1()\n\t// two is b c's.\n\ttwo := make1(one)\n\tvar three = two\n\tboth := 1\n\tuse([]row{\n\t\t{\"a\", both},\n\t\t{\"b c\", both + three},\n\t})\n",
 		"\tboth := 1\n\tuse([]row{\n\t\t{\"a\", both},\n\t})\n", 1},
 	{"a local it shares a line with stays", "\tone, two := 1, 2\n\tuse([]row{\n\t\t{\"a\", one},\n\t\t{\"b c\", two},\n\t})\n", "\tone, two := 1, 2\n\tuse([]row{\n\t\t{\"a\", one},\n\t})\n", 1},
+	{"a field of a local's name is no use of it", "\tone, two := 1, 2\n\twant := 3\n\tuse([]row{\n\t\t{name: \"a\", want: one},\n\t\t{name: \"b c\", want: two + want},\n\t})\n",
+		"\tone, two := 1, 2\n\tuse([]row{\n\t\t{name: \"a\", want: one},\n\t})\n", 1},
+	{"a comment before its comma goes with it", "\tuse([]string{\"a\", \"b c\" /* odd */, \"d\"})\n", "\tuse([]string{\"a\", \"d\"})\n", 0},
 	{"a comment beside the row before it stays", "\tuse([]row{\n\t\t{\"a\"}, // a's\n\t\t{\"b c\"},\n\t})\n", "\tuse([]row{\n\t\t{\"a\"}, // a's\n\t})\n", 1},
 
 	{name: "named twice", body: "\tuse([]row{{\"a\"}, {\"b c\"}, {\"b c\"}})\n"},

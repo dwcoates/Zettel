@@ -71,19 +71,26 @@ func (a adapter) Rows(test *measure.Candidate, rows []string) (map[string]int, e
 // so what is measured of it is what deleting the rows gives.
 func (a adapter) Without(ctx context.Context, gone map[string][]string) (measure.Tables, map[string]string, error) {
 	gone, whole := maps.Clone(gone), map[string]string{}
+	keep := func(why map[string]string) {
+		for t, w := range why {
+			whole[t] = w
+			delete(gone, t)
+		}
+	}
 	// Each turn but the last leaves one test at least as it is.
 	for len(gone) > 0 {
 		rows := slices.Sorted(flat(gone))
 		pruned, err := goprune.Prune(a.p.dir, rows)
 		if err != nil {
-			return nil, nil, err
+			keep(unprunable(a.p.dir, gone))
+			continue
 		}
 		overlay, err := layOver(a.m.overlay, pruned.Files)
 		if err != nil {
 			return nil, nil, fmt.Errorf("gomeasure: %w", err)
 		}
 		q := *a.p
-		q.bin, q.without = a.p.bin+rowsSuffix, measure.ProcessName(rows, "")
+		q.bin, q.without = a.p.bin+rowsSuffix, contents(pruned.Files)
 		res, err := a.m.buildTests(ctx, &q, overlay, "-gcflags=-e")
 		failed := succeeded("the build without the rows the kept tests can do without", res, err)
 		if failed == nil {
@@ -99,12 +106,35 @@ func (a adapter) Without(ctx context.Context, gone map[string][]string) (measure
 		if len(blamed) == 0 {
 			return nil, nil, failed
 		}
-		for t, why := range blamed {
-			whole[t] = "it does not build without the rows it does not need: " + why
-			delete(gone, t)
-		}
+		keep(blamed)
 	}
 	return a, whole, nil
+}
+
+// unprunable are the tests whose rows cannot be taken out beside those of the
+// tests before them, each with why: what the pruner cannot do for one test costs
+// that one its saving. Where they cannot all go together, it names one at least.
+func unprunable(dir string, gone map[string][]string) map[string]string {
+	out := map[string]string{}
+	var rows []string
+	for _, t := range slices.Sorted(maps.Keys(gone)) {
+		with := slices.Concat(rows, gone[t])
+		if _, err := goprune.Prune(dir, with); err != nil {
+			out[t] = "its rows cannot be taken out: " + strings.ReplaceAll(err.Error(), "\n", "; ")
+			continue
+		}
+		rows = with
+	}
+	return out
+}
+
+// contents names the files by all that is in them.
+func contents(files map[string][]byte) string {
+	var all []string
+	for _, p := range slices.Sorted(maps.Keys(files)) {
+		all = append(all, p, string(files[p]))
+	}
+	return measure.ProcessName(all, "")
 }
 
 // rowsSuffix ends the name of the binary built without rows.
@@ -166,6 +196,9 @@ var compileError = regexp.MustCompile(`(?m)([^/\s]+_test\.go):(\d+):(?:\d+:)? (.
 func blame(out string, files map[string][]byte, gone map[string][]string) (map[string]string, error) {
 	narrowed := map[string]map[string][2]int{} // by file, each test's lines
 	for p, src := range files {
+		if src == nil {
+			continue // it goes whole, so nothing stands in it
+		}
 		fset := token.NewFileSet()
 		file, err := parser.ParseFile(fset, p, src, parser.SkipObjectResolution)
 		if err != nil {
@@ -192,7 +225,7 @@ func blame(out string, files map[string][]byte, gone map[string][]string) (map[s
 		}
 		for _, t := range in {
 			if blamed[t] == "" {
-				blamed[t] = why
+				blamed[t] = "it does not build without the rows it does not need: " + why
 			}
 		}
 	}
