@@ -235,8 +235,8 @@ func (s *store) PromoteRaces(ctx context.Context, repo RepoKey, passes []TestPas
 			return RacePromotions{}, err
 		}
 	}
-	// A PROMOTION IS A WRITE WHATEVER ITS PASSES MATCH, so a read-only handle
-	// refuses it before the read, and never only when a pass happens to match.
+	// A READ-ONLY HANDLE REFUSES EVERY PROMOTION, before the read, so the
+	// refusal never depends on what the passes match.
 	if s.ReadOnly() {
 		s.log.Error(op, "refused a write on a read-only handle", withError(fields, ErrReadOnly))
 		return RacePromotions{}, ErrReadOnly
@@ -322,6 +322,7 @@ func (s *store) settleRaces(ctx context.Context, op string, fields dlog.Context,
 		for _, step := range steps {
 			out.Unmatched = append(out.Unmatched, *step.unmatched)
 		}
+		s.log.Debug(op, "no pass matched a gate failure awaiting one; nothing was written", dlog.Merge(fields, dlog.Context{"unmatched": len(out.Unmatched)}))
 		return out, nil
 	}
 	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {

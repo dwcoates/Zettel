@@ -100,6 +100,12 @@ func TestUnpromotedGateFailuresAnswersTheMergesFailuresNoPassPromoted(t *testing
 				recordFailures(t, s, repo, failedIn("merge-a", "d1", instant))
 				promote(t, s, repo, "d1")
 			}},
+		{name: "another merge's candidate under the same digest leaves this merge's failure promoted",
+			arrange: func(t *testing.T, s *store, repo RepoKey) {
+				recordFailures(t, s, repo, failedIn("merge-a", "d1", instant))
+				promote(t, s, repo, "d1")
+				recordFailures(t, s, repo, failedIn("merge-b", "d1", instant))
+			}},
 		{name: "a failure never recorded is unpromoted",
 			arrange: func(*testing.T, *store, RepoKey) {}, want: []RaceFindingRef{raceTest}},
 		{name: "a finding promoted from another merge leaves this merge's failure unpromoted",
@@ -516,6 +522,9 @@ func TestPassesOfOneCallAreSettledInOrder(t *testing.T) {
 		{name: "an unmatched pass repeated is unmatched twice",
 			failures: twoDigests, passes: []TestPass{passUnder("d3"), passUnder("d3")},
 			wantUnmatched: []UnmatchedPass{both, both}},
+		{name: "a merge that failed under two digests is named once",
+			failures: []GateTestFailure{failedIn("merge-a", "d1", instant), failedIn("merge-a", "d2", instant)}, passes: []TestPass{passUnder("d3")},
+			wantUnmatched: []UnmatchedPass{unmatchedUnder("d3", []string{"d1", "d2"}, []string{"merge-a"})}},
 		{name: "one pass promotes every merge that failed under its digest",
 			failures:        []GateTestFailure{failedIn("merge-a", "d1", instant), failedIn("merge-b", "d1", instant.Add(time.Hour))},
 			passes:          []TestPass{passUnder("d1")},
@@ -592,7 +601,7 @@ func TestOnlyAMatchOpensATransaction(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			s, _ := testStore(t)
+			s, log := testStore(t)
 			repo := RepoKey(t.TempDir())
 			recordFailures(t, s, repo, failedIn("merge-a", "d1", instant))
 			before, commit := s.conns.next, s.nextCommit()
@@ -616,7 +625,71 @@ func TestOnlyAMatchOpensATransaction(t *testing.T) {
 			if committed != tt.wantCommit {
 				t.Errorf("committed = %v, want %v", committed, tt.wantCommit)
 			}
+			if wantRecord := len(tt.passes) > 0; loggedOperation(log, "daemon.wsm.promote_races", "debug") != wantRecord {
+				t.Errorf("a DEBUG record of the call = %v, want %v: %+v", !wantRecord, wantRecord, log.Records())
+			}
 		})
+	}
+}
+
+// planAgainst plans PASSES against the candidates KEY holds now, as
+// PromoteRaces does before its write.
+func planAgainst(t *testing.T, s *store, key RepoKey, passes []TestPass) []raceStep {
+	t.Helper()
+	candidates, err := raceCandidatesIn(context.Background(), s.db(), string(key))
+	if err != nil {
+		t.Fatalf("raceCandidatesIn: %v", err)
+	}
+	return planRaces(candidates, passes)
+}
+
+// TestAPassWithNoCandidateIsNoStep pins that the write's work follows what
+// matched, never how many tests the run passed.
+func TestAPassWithNoCandidateIsNoStep(t *testing.T) {
+	// Arrange
+	candidates := []raceCandidate{{ref: raceTest, digest: "d1", merge: "merge-a"}}
+	var passes []TestPass
+	for i := range 100 {
+		passes = append(passes, TestPass{Ref: RaceFindingRef{Suite: "daemon", Test: fmt.Sprintf("Test%d", i)}, InputsDigest: "d1"})
+	}
+
+	// Act
+	steps := planRaces(candidates, append(passes, passUnder("d1")))
+
+	// Assert
+	if want := []raceStep{{pass: passUnder("d1")}}; !reflect.DeepEqual(steps, want) {
+		t.Fatalf("steps = %+v, want the match alone", steps)
+	}
+}
+
+// TestACandidateRecordedAfterThePlanIsPromotedWithItsDigest pins that the write
+// promotes what stands, never what was planned: it forgets every candidate
+// under the digest, so one it did not promote would be lost.
+func TestACandidateRecordedAfterThePlanIsPromotedWithItsDigest(t *testing.T) {
+	// Arrange
+	ctx := context.Background()
+	s, _ := testStore(t)
+	repo := RepoKey(t.TempDir())
+	recordFailures(t, s, repo, failedIn("merge-a", "d1", instant))
+	key, err := s.normalizedRepoKey("test.key", repo, dlog.Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := planAgainst(t, s, key, []TestPass{passUnder("d1")})
+	recordFailures(t, s, repo, failedIn("merge-b", "d1", instant.Add(time.Hour)))
+
+	// Act
+	got, err := s.settleRaces(ctx, "daemon.wsm.promote_races", dlog.Context{}, string(key), steps)
+
+	// Assert
+	if err != nil || len(got.Promoted) != 1 || len(got.Unmatched) != 0 {
+		t.Fatalf("settleRaces = %+v, %v; want one promotion", got, err)
+	}
+	if f := got.Promoted[0].Finding; f.Recurrences != 2 || !slices.Equal(f.Merges, []string{"merge-a", "merge-b"}) {
+		t.Fatalf("finding = %+v, want both merges' failures promoted", f)
+	}
+	if left, err := raceCandidatesIn(ctx, s.db(), string(key)); err != nil || len(left) != 0 {
+		t.Fatalf("candidates left = %+v, %v; want none", left, err)
 	}
 }
 
@@ -660,11 +733,7 @@ func TestACandidateTakenAfterThePlanPromotesNothing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			candidates, err := raceCandidatesIn(ctx, s.db(), string(key))
-			if err != nil {
-				t.Fatal(err)
-			}
-			steps := planRaces(candidates, tt.passes)
+			steps := planAgainst(t, s, key, tt.passes)
 			if taken := promote(t, s, repo, "d1"); len(taken) != 1 {
 				t.Fatalf("the other call promoted %+v, want the candidate taken", taken)
 			}
@@ -796,31 +865,39 @@ func TestUnpromotedGateFailuresJudgesEachFailureByItsDigestInOrder(t *testing.T)
 	}
 }
 
-// TestRaceFindingsAnswersEachFindingWhole pins the listing against the
-// single read a promotion answers with: every field, each finding's own
-// merges, oldest first.
+// TestRaceFindingsAnswersEachFindingWhole pins every field of the listing,
+// each finding with its own merges, oldest first.
 func TestRaceFindingsAnswersEachFindingWhole(t *testing.T) {
 	// Arrange: OTHER was seen first, and LANDING's later merge was recorded
 	// before its earlier one.
 	s, _ := testStore(t)
 	repo := RepoKey(t.TempDir())
-	recordFailures(t, s, repo, failedIn("merge-late", "d1", instant.Add(2*time.Hour)), failedIn("merge-early", "d2", instant.Add(time.Hour)),
-		GateTestFailure{Ref: otherRaceTest, InputsDigest: "o1", Merge: "merge-early", FailedAt: instant, Failure: "other", Artifacts: "/o"})
-	promoted, err := s.PromoteRaces(context.Background(), repo, []TestPass{passUnder("d1"), passUnder("d2"), {Ref: otherRaceTest, InputsDigest: "o1"}})
-	if err != nil || len(promoted.Promoted) != 3 {
-		t.Fatalf("PromoteRaces = %+v, %v; want three promotions", promoted, err)
+	recordFailures(t, s, repo, failedIn("merge-a-late", "d1", instant.Add(2*time.Hour)), failedIn("merge-z-early", "d2", instant.Add(time.Hour)),
+		GateTestFailure{Ref: otherRaceTest, InputsDigest: "o1", Merge: "merge-z-early", FailedAt: instant, Failure: "other", Artifacts: "/o"})
+	passes := []TestPass{passUnder("d2"), passUnder("d1"), {Ref: otherRaceTest, InputsDigest: "o1"}}
+	if got, err := s.PromoteRaces(context.Background(), repo, passes); err != nil || len(got.Promoted) != 3 {
+		t.Fatalf("PromoteRaces = %+v, %v; want three promotions", got, err)
+	}
+	takenOn, fixed := instant.Add(3*time.Hour), instant.Add(4*time.Hour)
+	if err := s.TakeOnRaceFindings(context.Background(), repo, []RaceFindingRef{raceTest}, takenOn); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.FixRaceFindings(context.Background(), repo, fixed); err != nil {
+		t.Fatal(err)
 	}
 
 	// Act
 	got, err := s.RaceFindings(context.Background(), repo)
 
 	// Assert
-	want := []RaceFinding{promoted.Promoted[2].Finding, promoted.Promoted[1].Finding}
+	takenOn, fixed = takenOn.UTC(), fixed.UTC()
+	want := []RaceFinding{
+		{Ref: otherRaceTest, FirstSeen: instant.UTC(), LastSeen: instant.UTC(), Recurrences: 1, Merges: []string{"merge-z-early"}, Failure: "other", Artifacts: "/o"},
+		{Ref: raceTest, FirstSeen: instant.Add(time.Hour).UTC(), LastSeen: instant.Add(2 * time.Hour).UTC(), Recurrences: 2, Merges: []string{"merge-z-early", "merge-a-late"},
+			Failure: "boom in merge-a-late", Artifacts: "/archive/merge-a-late", TakenOnAt: &takenOn, FixedAt: &fixed, Fixes: 1},
+	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("RaceFindings = %+v, %v; want %+v", got, err, want)
-	}
-	if merges := got[1].Merges; !slices.Equal(merges, []string{"merge-early", "merge-late"}) {
-		t.Fatalf("merges = %q, want the oldest first", merges)
 	}
 }
 
