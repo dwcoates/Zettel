@@ -354,6 +354,7 @@ func (c *controller) driveAdoption(ctx context.Context, ws ids.WorkspaceID, sour
 	if armed {
 		c.mu.Lock()
 		e.settle(err)
+		e.deferred = errors.Is(err, ErrMidWorkRefused) || errors.Is(err, ErrReclaimed)
 		if err != nil {
 			// A FAILED ADOPTION MAY BE RUN AGAIN by the next claim holder.
 			e.adopting = false
@@ -665,6 +666,13 @@ func (c *controller) rendezvousCall(ctx context.Context, ws ids.WorkspaceID, ope
 		c.log.Info(operation, "no transfer was announced for this workspace", fields)
 		return ErrNoTransferAnnounced
 	}
+	if e.deferred && !e.adopted {
+		c.unlock()
+		if err := c.stillDeferred(ctx, ws, operation, fields); err != nil {
+			return err
+		}
+		c.mu.Lock()
+	}
 	if e.adopted {
 		c.unlock()
 		c.log.Debug(operation, "the workspace is already adopted; the call succeeds at once", fields)
@@ -710,6 +718,35 @@ func (c *controller) rendezvousCall(ctx context.Context, ws ids.WorkspaceID, ope
 	c.log.Info(operation, "a participant called; it waits for the daemon's adoption of the workspace",
 		dlog.Merge(fields, state))
 	return c.awaitRendezvous(ctx, e, run, operation, fields)
+}
+
+// stillDeferred answers ErrMidWorkRefused while the incumbent still has a
+// workspace whose last adoption here ended deferred, and nil once it has
+// released it again.
+//
+// A CALL ABOUT A TRANSFER THAT WAS UNDONE IS ANSWERED, NOT PARKED. It lost the
+// race with the refusal, and the daemon's own retry was already waiting for the
+// incumbent's next release, which comes only when the workspace's work ends:
+// parked behind it, every such call waited out its caller's whole timeout (27
+// of Emacs's, 30s each, 2026-12-24T02:48). The next transfer notice brings the
+// caller back.
+//
+// THE SERVING ROW DECIDES, because the incumbent releases it before it pushes
+// that notice: a caller of the next transfer always finds it released. Between
+// the refusal and the take-back the row is released too, and the standing
+// refusal says so.
+func (c *controller) stillDeferred(ctx context.Context, ws ids.WorkspaceID, operation string, fields dlog.Context) error {
+	owner, err := c.deps.DB.Serving(ctx, ws)
+	if err != nil {
+		c.log.Error(operation, "could not read who serves a workspace whose transfer was deferred", dlog.WithCause(fields, err))
+		return fmt.Errorf("rollout: adopt %q: read serving ownership: %w", ws, err)
+	}
+	if !c.refusedMidWork(ws) && (owner == nil || *owner == c.deps.Instance) {
+		return nil
+	}
+	c.log.Info(operation, "the incumbent keeps the workspace until its next transfer; the caller is told so at once",
+		dlog.Merge(fields, dlog.Context{"serving_daemon": ids.Optional(owner)}))
+	return fmt.Errorf("rollout: adopt %q: the incumbent serves it until its next transfer: %w", ws, ErrMidWorkRefused)
 }
 
 // awaitRendezvous waits for a rendezvous's one adoption to settle, and shares

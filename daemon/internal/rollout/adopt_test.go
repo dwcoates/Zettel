@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -3771,4 +3772,93 @@ func (h *harness) park(t *testing.T, ws ids.WorkspaceID) {
 	if err := h.db.ParkSession(context.Background(), ws, "", time.Unix(1_700_000_000, 0)); err != nil {
 		t.Fatalf("ParkSession: %v", err)
 	}
+}
+
+// failingServingDB fails every serving read once told to.
+type failingServingDB struct {
+	wsm.DB
+	fail atomic.Bool
+}
+
+func (d *failingServingDB) Serving(ctx context.Context, ws wsm.WorkspaceID) (*wsm.InstanceID, error) {
+	if d.fail.Load() {
+		return nil, errors.New("disk gone")
+	}
+	return d.DB.Serving(ctx, ws)
+}
+
+// TestACallAfterADeferredTransferIsAnsweredByWhoServes covers a participant's
+// call that lost the race with the transfer's refusal: parked behind the
+// daemon's own retry it waited out its caller's whole timeout.
+func TestACallAfterADeferredTransferIsAnsweredByWhoServes(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, h *harness, db *failingServingDB, ws ids.WorkspaceID)
+		want    error
+		adopted bool
+	}{
+		{name: "the incumbent serves it again", want: ErrMidWorkRefused, arrange: func(t *testing.T, h *harness, _ *failingServingDB, ws ids.WorkspaceID) {
+			if err := h.db.ClaimServing(context.Background(), ws, "daemon-outgoing-previous"); err != nil {
+				t.Fatalf("ClaimServing: %v", err)
+			}
+		}},
+		{name: "the refusal stands and nobody serves it yet", want: ErrMidWorkRefused, arrange: refusedByTest},
+		{name: "the incumbent released it again", adopted: true, arrange: func(*testing.T, *harness, *failingServingDB, ids.WorkspaceID) {}},
+		{name: "who serves it cannot be read", arrange: func(_ *testing.T, _ *harness, db *failingServingDB, _ ids.WorkspaceID) { db.fail.Store(true) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the daemon's own adoption was refused mid-work.
+			db := &failingServingDB{}
+			h := newHarness(t, func(d *Deps) { db.DB = d.DB; d.DB = db })
+			ws, _ := h.workspace(t)
+			setAdoptErr(h.fleet, ws, fmt.Errorf("rollout: adopt %q: %w", ws, ErrMidWorkRefused))
+			writeHeadlessManifest(t, h, ws)
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(cancel)
+			if err := h.c.Join(ctx); err != nil {
+				t.Fatalf("Join: %v", err)
+			}
+			h.clock.awaitArmed(t, adoptRetryInitial)
+			setAdoptErr(h.fleet, ws, nil)
+			h.c.mu.Lock()
+			h.c.rendezvous[ws].expected = Participants{Host: true}
+			h.c.unlock()
+			tt.arrange(t, h, db, ws)
+			before := len(h.fleet.Adoptions())
+
+			// Act: a call that parks is answered by the daemon's own retry.
+			answer := make(chan error, 1)
+			go func() { answer <- h.c.AdoptHost(ctx, ws) }()
+			if tt.adopted {
+				awaitRecord(t, h, opAdoptHost, "a participant called; it waits for the daemon's adoption of the workspace")
+				h.clock.Fire(adoptRetryInitial)
+			}
+			err := <-answer
+
+			// Assert
+			if tt.adopted {
+				if err != nil {
+					t.Fatalf("AdoptHost = %v, want the released workspace adopted", err)
+				}
+				return
+			}
+			if err == nil || (tt.want != nil && !errors.Is(err, tt.want)) {
+				t.Fatalf("AdoptHost = %v, want %v", err, tt.want)
+			}
+			if got := len(h.fleet.Adoptions()); got != before {
+				t.Fatalf("adoptions went from %d to %d, want none begun by the call", before, got)
+			}
+			failed := hasRecord(h, opAdoptHost, "error", "could not read who serves a workspace whose transfer was deferred")
+			if failed != (tt.want == nil) {
+				t.Fatalf("failed read on record = %v, want %v; records %+v", failed, tt.want == nil, h.log.Records())
+			}
+		})
+	}
+}
+
+// refusedByTest leaves the refusal marker standing with the serving row
+// released.
+func refusedByTest(t *testing.T, h *harness, _ *failingServingDB, ws ids.WorkspaceID) {
+	refusedBySuccessor(t, h, ws)
 }
