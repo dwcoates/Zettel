@@ -247,6 +247,10 @@ func (s *fakeServer) FoldMergeBubble(ctx context.Context, req *connect.Request[v
 	return handleUnary[v1.FoldMergeBubbleRequest, v1.FoldMergeBubbleResponse](ctx, s, "FoldMergeBubble", req.Msg)
 }
 
+func (s *fakeServer) ReadMergeTestsRunOutput(ctx context.Context, req *connect.Request[v1.ReadMergeTestsRunOutputRequest]) (*connect.Response[v1.ReadMergeTestsRunOutputResponse], error) {
+	return handleUnary[v1.ReadMergeTestsRunOutputRequest, v1.ReadMergeTestsRunOutputResponse](ctx, s, "ReadMergeTestsRunOutput", req.Msg)
+}
+
 func (s *fakeServer) UpdateClassifierPrompt(ctx context.Context, req *connect.Request[v1.UpdateClassifierPromptRequest]) (*connect.Response[v1.UpdateClassifierPromptResponse], error) {
 	return handleUnary[v1.UpdateClassifierPromptRequest, v1.UpdateClassifierPromptResponse](ctx, s, "UpdateClassifierPrompt", req.Msg)
 }

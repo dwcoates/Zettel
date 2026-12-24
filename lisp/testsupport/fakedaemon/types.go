@@ -46,6 +46,7 @@ var unaryResponseTypes = map[string]func() proto.Message{
 	"EditHeldPrompt":             func() proto.Message { return &v1.EditHeldPromptResponse{} },
 	"FoldHeldPrompt":             func() proto.Message { return &v1.FoldHeldPromptResponse{} },
 	"FoldMergeBubble":            func() proto.Message { return &v1.FoldMergeBubbleResponse{} },
+	"ReadMergeTestsRunOutput":    func() proto.Message { return &v1.ReadMergeTestsRunOutputResponse{} },
 	"UpdateClassifierPrompt":     func() proto.Message { return &v1.UpdateClassifierPromptResponse{} },
 	"AnswerMergeQueueOffer":      func() proto.Message { return &v1.AnswerMergeQueueOfferResponse{} },
 	"UpdateShutdownSchedule":     func() proto.Message { return &v1.UpdateShutdownScheduleResponse{} },

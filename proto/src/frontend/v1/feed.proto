@@ -4936,16 +4936,49 @@ message FeedMergeTestSuite {
     // first. Its counts stay UNSET.
     FeedMergeTestSuiteNotRun not_run = 9;
   }
-  // The suite's capped output as DAEMON-RESOLVED COLORED SPANS: the
-  // daemon parses the terminal's ANSI escapes and ships paint classes;
-  // the client paints classes and never parses escapes (the code-span
-  // precedent, this component's own wrapper).
+  // The suite's painted output INLINE. RETIRED IN PLACE (2026-12-23): one
+  // run's output is megabytes, and inline it was held by every loaded feed.
+  // A settled run now stores its output apart from its row and marks each
+  // suite that has some (`output_stored`). It stays readable because a build
+  // before the change still writes it: a daemon handing its workspaces over
+  // relays such rows, and a row it records after the successor's layout step
+  // keeps the field until the row is next written. A reader draws it as the
+  // suite's output. NO SUITE CARRIES BOTH this and `output_stored`.
   repeated FeedMergeTestSpan output = 5;
   // How many of the suite's tests have passed and failed so far, out of how
   // many it runs, drawn in a column on the right of the suite's row. UNSET
   // while the run has not said how many the suite runs; nothing is drawn
   // then.
   FeedMergeTestCounts counts = 6;
+  // SET when the daemon holds output for this suite, apart from this row: the
+  // reader asks for the whole run's with
+  // zettel.v1.ReadMergeTestsRunOutput, naming the run's row. UNSET for a
+  // suite with nothing to show, which draws no output box. The output is
+  // stored before any row says so, and lives as long as the workspace, so a
+  // suite that says it has output always has it to give.
+  optional FeedMergeTestSuiteOutputStored output_stored = 10;
+}
+// The daemon holds output for the suite.
+message FeedMergeTestSuiteOutputStored {}
+
+// The painted output of one settled run of a merge's suites, whole: what
+// zettel.v1.ReadMergeTestsRunOutput answers, and what the daemon stores beside
+// the run's row, compressed. Written once, when the run settles.
+message FeedMergeTestsRunPaintedOutput {
+  // One entry per suite that has output, in the run's suite order. A suite
+  // whose `output_stored` is unset has no entry.
+  repeated FeedMergeTestSuitePaintedOutput suites = 1;
+}
+// One suite's capped output as DAEMON-RESOLVED COLORED SPANS: the daemon
+// parses the terminal's ANSI escapes and ships paint classes; the client
+// paints classes and never parses escapes (the code-span precedent, this
+// component's own wrapper).
+message FeedMergeTestSuitePaintedOutput {
+  // The suite this is the output of: FeedMergeTestSuite.name, verbatim, which
+  // is unique within a run.
+  string suite_name = 1;
+  // Never empty.
+  repeated FeedMergeTestSpan spans = 2;
 }
 // A suite's test counts, drawn "3/1/12": the passed figure green, the failed
 // figure red, the total in the row's own color. Each test is one of the

@@ -7,6 +7,10 @@ import (
 	"fmt"
 	"strings"
 
+	frontendv1 "zettel/proto/frontend/v1"
+
+	"google.golang.org/protobuf/proto"
+
 	"zettel/daemon/internal/dlog"
 )
 
@@ -33,34 +37,60 @@ type DurableFeedRow struct {
 	SettledFrom string
 	// Row is the encoded frontend.v1.FeedRow as last published.
 	Row []byte
+	// runOutput is the test output the row carried inline, packed, which the
+	// row's write stores beside it. Set by prepare alone.
+	runOutput []byte
 }
 
-// validate refuses a row that could not be drawn again. THE ROW CARRIES ITS
-// OWN KEY: the encoded frontend.v1.FeedRowOrder.key is OrderKey, which the
+// prepare answers the row as it is stored: judged drawable (validate), and
+// with any inline test output taken out of it (takeRowOutput) to be stored in
+// the row's own transaction. This build publishes no such row of its own; it
+// restores one a daemon before the change recorded while it handed its
+// workspaces over, and any write of that row carries its output across.
+func (r DurableFeedRow) prepare() (DurableFeedRow, error) {
+	row, err := r.validate()
+	if err != nil {
+		return DurableFeedRow{}, err
+	}
+	output := takeRowOutput(row)
+	if output == nil {
+		return r, nil
+	}
+	if r.runOutput, err = packRunOutput(output); err != nil {
+		return DurableFeedRow{}, err
+	}
+	if r.Row, err = proto.Marshal(row); err != nil {
+		return DurableFeedRow{}, fmt.Errorf("wsm: a durable feed row without its test output does not encode: %w", err)
+	}
+	return r, nil
+}
+
+// validate refuses a row that could not be drawn again, and answers it
+// decoded. THE ROW CARRIES ITS OWN KEY: the encoded frontend.v1.FeedRowOrder.key is OrderKey, which the
 // resolver stamped before it recorded the row, so a new daemon restoring it
 // never reads it as restated at another key (roworderinrow.go). A row that
 // does not decode, carries no order, or carries another key is refused.
-func (r DurableFeedRow) validate() error {
+func (r DurableFeedRow) validate() (*frontendv1.FeedRow, error) {
 	switch {
 	case r.Workspace == "":
-		return errors.New("wsm: a durable feed row names its workspace")
+		return nil, errors.New("wsm: a durable feed row names its workspace")
 	case r.RowID == "":
-		return errors.New("wsm: a durable feed row names its row")
+		return nil, errors.New("wsm: a durable feed row names its row")
 	case r.OrderKey == "":
-		return errors.New("wsm: a durable feed row carries its order key")
+		return nil, errors.New("wsm: a durable feed row carries its order key")
 	case len(r.Row) == 0:
-		return errors.New("wsm: a durable feed row carries the row")
+		return nil, errors.New("wsm: a durable feed row carries the row")
 	}
 	row, _, err := DecodeDurableFeedRow(r.Row)
 	switch {
 	case err != nil:
-		return fmt.Errorf("wsm: a durable feed row's row does not decode: %w", err)
+		return nil, fmt.Errorf("wsm: a durable feed row's row does not decode: %w", err)
 	case row.GetOrder() == nil:
-		return errors.New("wsm: a durable feed row's row carries no order")
+		return nil, errors.New("wsm: a durable feed row's row carries no order")
 	case row.GetOrder().GetKey() != r.OrderKey:
-		return fmt.Errorf("wsm: a durable feed row's row carries the order key %q, not its own %q", row.GetOrder().GetKey(), r.OrderKey)
+		return nil, fmt.Errorf("wsm: a durable feed row's row carries the order key %q, not its own %q", row.GetOrder().GetKey(), r.OrderKey)
 	}
-	return nil
+	return row, nil
 }
 
 // PutDurableFeedRow records one durable feed row, replacing the row's previous
@@ -79,7 +109,8 @@ func (r DurableFeedRow) validate() error {
 func (s *store) PutDurableFeedRow(ctx context.Context, row DurableFeedRow) error {
 	const op = "daemon.wsm.put_durable_feed_row"
 	fields := dlog.Context{"workspace": string(row.Workspace), "row": row.RowID, "order_key": row.OrderKey}
-	if err := row.validate(); err != nil {
+	row, err := row.prepare()
+	if err != nil {
 		s.log.Error(op, "refused a durable feed row that could not be drawn again", withError(fields, err))
 		return err
 	}
@@ -108,7 +139,8 @@ type heldRowKey struct {
 // the earlier SettledFrom. A pinned row settles exactly once, and every later
 // publication restates the settled key, so dropping the settle would make the
 // promotion's write fail its compare-and-set against the pin key still
-// recorded.
+// recorded. HELD TEST OUTPUT IS KEPT THROUGH ONE TOO: the row says it has
+// output, which nothing has stored yet.
 func (s *store) holdDurableRowLocked(row DurableFeedRow) {
 	s.heldMu.Lock()
 	defer s.heldMu.Unlock()
@@ -118,6 +150,9 @@ func (s *store) holdDurableRowLocked(row DurableFeedRow) {
 	key := heldRowKey{workspace: row.Workspace, row: row.RowID}
 	if prior, held := s.heldDurableRows[key]; held && prior.SettledFrom != "" && row.SettledFrom == "" {
 		row.SettledFrom = prior.SettledFrom
+	}
+	if prior, held := s.heldDurableRows[key]; held && row.runOutput == nil {
+		row.runOutput = prior.runOutput
 	}
 	s.heldDurableRows[key] = row
 }
@@ -148,6 +183,11 @@ func (s *store) writeHeldDurableRowsLocked(ctx context.Context) {
 // pin it claims to move from.
 func (s *store) writeDurableFeedRow(ctx context.Context, op string, fields dlog.Context, row DurableFeedRow, held bool) error {
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
+		if row.runOutput != nil {
+			if err := writeRunOutput(ctx, tx, row.Workspace, row.RowID, row.runOutput); err != nil {
+				return err
+			}
+		}
 		var key string
 		err := tx.QueryRowContext(ctx, `SELECT order_key FROM durable_feed_rows WHERE workspace_id = ? AND row_id = ?`,
 			row.Workspace, row.RowID).Scan(&key)
@@ -271,7 +311,10 @@ func (s *store) MatchDurableFeedRows(ctx context.Context, scope []WorkspaceID, m
 }
 
 // ClearDurableFeedRows drops every durable feed row of one workspace. Clearing
-// a workspace with none is not a refusal: the rows are gone either way.
+// a workspace with none is not a refusal: the rows are gone either way. The
+// test output its runs stored STAYS until the workspace goes: a merge still
+// running redraws its settled runs into the reset feed, and each still says it
+// has output (mergetestsrunoutput.go).
 func (s *store) ClearDurableFeedRows(ctx context.Context, id WorkspaceID) error {
 	return s.write(ctx, "daemon.wsm.clear_durable_feed_rows", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `DELETE FROM durable_feed_rows WHERE workspace_id = ?`, id)

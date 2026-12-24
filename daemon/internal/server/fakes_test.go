@@ -158,6 +158,10 @@ type fakeDB struct {
 	prOwnerErr error
 	// mergeQueues are the merge queues AllMergeQueues answers.
 	mergeQueues map[wsm.RepoKey][]wsm.MergeQueueEntry
+	// runOutputs is each merge run's stored test output, by workspace and the
+	// run's row, and runOutputErr fails its read.
+	runOutputs   map[ids.WorkspaceID]map[string]*frontendv1.FeedMergeTestsRunPaintedOutput
+	runOutputErr error
 	wsm.DB
 	// subscribed records every workspace subscription; replacesSub,
 	// subscribeErr, endsSub and unsubscribeErr answer them.
@@ -451,6 +455,15 @@ func (f *fakeDB) ReadArrangement(context.Context) (wsm.Arrangement, error) {
 	// arrangement carries the ones the seeded workspaces leave out.
 	return wsm.Arrangement{Workspaces: workspaces, Repositories: f.repositories, Subsections: f.subsections,
 		SpaceLeads: wsmtest.SpaceLeads(workspaces, f.repositories, f.subsections)}, nil
+}
+
+// MergeTestsRunOutput answers the seeded output of a merge's run.
+func (f *fakeDB) MergeTestsRunOutput(_ context.Context, ws ids.WorkspaceID, row string) (*frontendv1.FeedMergeTestsRunPaintedOutput, bool, error) {
+	if f.runOutputErr != nil {
+		return nil, false, f.runOutputErr
+	}
+	output, found := f.runOutputs[ws][row]
+	return output, found, nil
 }
 
 // AllMergeQueues answers the seeded merge queues: whether a workspace has a

@@ -295,6 +295,14 @@ func validateFoldMergeBubbleRequest(req *zettelv1.FoldMergeBubbleRequest) *conne
 	return nil
 }
 
+// validateReadMergeTestsRunOutputRequest requires the workspace and the row.
+func validateReadMergeTestsRunOutputRequest(req *zettelv1.ReadMergeTestsRunOutputRequest) *connect.Error {
+	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
+		return err
+	}
+	return validateFeedID("row", req.GetRow())
+}
+
 // validateSelectFeedRowStep requires a step's direction.
 func validateSelectFeedRowStep(field string, step *zettelv1.SelectFeedRowStep) *connect.Error {
 	if step.GetDirection() == zettelv1.SelectFeedRowDirection_SELECT_FEED_ROW_DIRECTION_UNSPECIFIED {

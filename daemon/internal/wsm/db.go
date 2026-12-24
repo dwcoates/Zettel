@@ -5,6 +5,7 @@ import (
 	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/daemon/internal/pullrefs"
@@ -1397,6 +1398,13 @@ type DB interface {
 	// workspace and id selects, over a scope of workspaces or all of them
 	// (durablefeedrows.go).
 	MatchDurableFeedRows(ctx context.Context, scope []WorkspaceID, match func(WorkspaceID, string) bool) ([]DurableFeedRow, error)
+
+	// PutMergeTestsRunOutput stores the painted output of the merge test run
+	// drawn at one durable row, before the row that marks it is published
+	// (mergetestsrunoutput.go).
+	PutMergeTestsRunOutput(ctx context.Context, id WorkspaceID, rowID string, output *frontendv1.FeedMergeTestsRunPaintedOutput) error
+	// MergeTestsRunOutput reads one run's stored output, false when none is.
+	MergeTestsRunOutput(ctx context.Context, id WorkspaceID, rowID string) (*frontendv1.FeedMergeTestsRunPaintedOutput, bool, error)
 
 	// PutFeedTextScale persists the single daemon-global feed text zoom.
 	PutFeedTextScale(ctx context.Context, scale float64) error

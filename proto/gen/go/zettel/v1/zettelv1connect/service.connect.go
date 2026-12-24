@@ -59,6 +59,9 @@ const (
 	ZettelFindEntryNeighborProcedure = "/zettel.v1.Zettel/FindEntryNeighbor"
 	// ZettelFoldMergeBubbleProcedure is the fully-qualified name of the Zettel's FoldMergeBubble RPC.
 	ZettelFoldMergeBubbleProcedure = "/zettel.v1.Zettel/FoldMergeBubble"
+	// ZettelReadMergeTestsRunOutputProcedure is the fully-qualified name of the Zettel's
+	// ReadMergeTestsRunOutput RPC.
+	ZettelReadMergeTestsRunOutputProcedure = "/zettel.v1.Zettel/ReadMergeTestsRunOutput"
 	// ZettelAdjustFeedTextScaleProcedure is the fully-qualified name of the Zettel's
 	// AdjustFeedTextScale RPC.
 	ZettelAdjustFeedTextScaleProcedure = "/zettel.v1.Zettel/AdjustFeedTextScale"
@@ -540,6 +543,7 @@ var (
 	zettelReportComposerEntriesMethodDescriptor              = zettelServiceDescriptor.Methods().ByName("ReportComposerEntries")
 	zettelFindEntryNeighborMethodDescriptor                  = zettelServiceDescriptor.Methods().ByName("FindEntryNeighbor")
 	zettelFoldMergeBubbleMethodDescriptor                    = zettelServiceDescriptor.Methods().ByName("FoldMergeBubble")
+	zettelReadMergeTestsRunOutputMethodDescriptor            = zettelServiceDescriptor.Methods().ByName("ReadMergeTestsRunOutput")
 	zettelAdjustFeedTextScaleMethodDescriptor                = zettelServiceDescriptor.Methods().ByName("AdjustFeedTextScale")
 	zettelSetFeedTextScaleMethodDescriptor                   = zettelServiceDescriptor.Methods().ByName("SetFeedTextScale")
 	zettelSetSidebarTextScaleMethodDescriptor                = zettelServiceDescriptor.Methods().ByName("SetSidebarTextScale")
@@ -757,6 +761,10 @@ type ZettelClient interface {
 	// on the bubble's durable head row, so it survives pushes, reloads and
 	// restarts. See endpoint_fold_merge_bubble.proto.
 	FoldMergeBubble(context.Context, *connect.Request[v1.FoldMergeBubbleRequest]) (*connect.Response[v1.FoldMergeBubbleResponse], error)
+	// The painted output of one settled run of a merge's suites, asked for as
+	// the run's tab is drawn: the run's row says only which suites have some.
+	// See endpoint_read_merge_tests_run_output.proto.
+	ReadMergeTestsRunOutput(context.Context, *connect.Request[v1.ReadMergeTestsRunOutputRequest]) (*connect.Response[v1.ReadMergeTestsRunOutputResponse], error)
 	// Nudge the feed text zoom one small step up or down. Daemon-global,
 	// persisted, pushed to every open feed's watch as a FeedTextScale frame. See
 	// endpoint_adjust_feed_text_scale.proto.
@@ -1428,6 +1436,13 @@ func NewZettelClient(httpClient connect.HTTPClient, baseURL string, opts ...conn
 			httpClient,
 			baseURL+ZettelFoldMergeBubbleProcedure,
 			connect.WithSchema(zettelFoldMergeBubbleMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
+		readMergeTestsRunOutput: connect.NewClient[v1.ReadMergeTestsRunOutputRequest, v1.ReadMergeTestsRunOutputResponse](
+			httpClient,
+			baseURL+ZettelReadMergeTestsRunOutputProcedure,
+			connect.WithSchema(zettelReadMergeTestsRunOutputMethodDescriptor),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		adjustFeedTextScale: connect.NewClient[v1.AdjustFeedTextScaleRequest, v1.AdjustFeedTextScaleResponse](
@@ -2582,6 +2597,7 @@ type zettelClient struct {
 	reportComposerEntries              *connect.Client[v1.ReportComposerEntriesRequest, v1.ReportComposerEntriesResponse]
 	findEntryNeighbor                  *connect.Client[v1.FindEntryNeighborRequest, v1.FindEntryNeighborResponse]
 	foldMergeBubble                    *connect.Client[v1.FoldMergeBubbleRequest, v1.FoldMergeBubbleResponse]
+	readMergeTestsRunOutput            *connect.Client[v1.ReadMergeTestsRunOutputRequest, v1.ReadMergeTestsRunOutputResponse]
 	adjustFeedTextScale                *connect.Client[v1.AdjustFeedTextScaleRequest, v1.AdjustFeedTextScaleResponse]
 	setFeedTextScale                   *connect.Client[v1.SetFeedTextScaleRequest, v1.SetFeedTextScaleResponse]
 	setSidebarTextScale                *connect.Client[v1.SetSidebarTextScaleRequest, v1.SetSidebarTextScaleResponse]
@@ -2802,6 +2818,11 @@ func (c *zettelClient) FindEntryNeighbor(ctx context.Context, req *connect.Reque
 // FoldMergeBubble calls zettel.v1.Zettel.FoldMergeBubble.
 func (c *zettelClient) FoldMergeBubble(ctx context.Context, req *connect.Request[v1.FoldMergeBubbleRequest]) (*connect.Response[v1.FoldMergeBubbleResponse], error) {
 	return c.foldMergeBubble.CallUnary(ctx, req)
+}
+
+// ReadMergeTestsRunOutput calls zettel.v1.Zettel.ReadMergeTestsRunOutput.
+func (c *zettelClient) ReadMergeTestsRunOutput(ctx context.Context, req *connect.Request[v1.ReadMergeTestsRunOutputRequest]) (*connect.Response[v1.ReadMergeTestsRunOutputResponse], error) {
+	return c.readMergeTestsRunOutput.CallUnary(ctx, req)
 }
 
 // AdjustFeedTextScale calls zettel.v1.Zettel.AdjustFeedTextScale.
@@ -3759,6 +3780,10 @@ type ZettelHandler interface {
 	// on the bubble's durable head row, so it survives pushes, reloads and
 	// restarts. See endpoint_fold_merge_bubble.proto.
 	FoldMergeBubble(context.Context, *connect.Request[v1.FoldMergeBubbleRequest]) (*connect.Response[v1.FoldMergeBubbleResponse], error)
+	// The painted output of one settled run of a merge's suites, asked for as
+	// the run's tab is drawn: the run's row says only which suites have some.
+	// See endpoint_read_merge_tests_run_output.proto.
+	ReadMergeTestsRunOutput(context.Context, *connect.Request[v1.ReadMergeTestsRunOutputRequest]) (*connect.Response[v1.ReadMergeTestsRunOutputResponse], error)
 	// Nudge the feed text zoom one small step up or down. Daemon-global,
 	// persisted, pushed to every open feed's watch as a FeedTextScale frame. See
 	// endpoint_adjust_feed_text_scale.proto.
@@ -4426,6 +4451,13 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 		ZettelFoldMergeBubbleProcedure,
 		svc.FoldMergeBubble,
 		connect.WithSchema(zettelFoldMergeBubbleMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
+	zettelReadMergeTestsRunOutputHandler := connect.NewUnaryHandler(
+		ZettelReadMergeTestsRunOutputProcedure,
+		svc.ReadMergeTestsRunOutput,
+		connect.WithSchema(zettelReadMergeTestsRunOutputMethodDescriptor),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	zettelAdjustFeedTextScaleHandler := connect.NewUnaryHandler(
@@ -5584,6 +5616,8 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 			zettelFindEntryNeighborHandler.ServeHTTP(w, r)
 		case ZettelFoldMergeBubbleProcedure:
 			zettelFoldMergeBubbleHandler.ServeHTTP(w, r)
+		case ZettelReadMergeTestsRunOutputProcedure:
+			zettelReadMergeTestsRunOutputHandler.ServeHTTP(w, r)
 		case ZettelAdjustFeedTextScaleProcedure:
 			zettelAdjustFeedTextScaleHandler.ServeHTTP(w, r)
 		case ZettelSetFeedTextScaleProcedure:
@@ -5989,6 +6023,10 @@ func (UnimplementedZettelHandler) FindEntryNeighbor(context.Context, *connect.Re
 
 func (UnimplementedZettelHandler) FoldMergeBubble(context.Context, *connect.Request[v1.FoldMergeBubbleRequest]) (*connect.Response[v1.FoldMergeBubbleResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.FoldMergeBubble is not implemented"))
+}
+
+func (UnimplementedZettelHandler) ReadMergeTestsRunOutput(context.Context, *connect.Request[v1.ReadMergeTestsRunOutputRequest]) (*connect.Response[v1.ReadMergeTestsRunOutputResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.ReadMergeTestsRunOutput is not implemented"))
 }
 
 func (UnimplementedZettelHandler) AdjustFeedTextScale(context.Context, *connect.Request[v1.AdjustFeedTextScaleRequest]) (*connect.Response[v1.AdjustFeedTextScaleResponse], error) {

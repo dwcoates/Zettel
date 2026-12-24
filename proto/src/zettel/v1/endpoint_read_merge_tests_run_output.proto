@@ -1,0 +1,82 @@
+// endpoint_read_merge_tests_run_output.proto — ReadMergeTestsRunOutput: the
+// painted output of one settled run of a merge's suites. FEED section.
+//
+// A RUN'S ROW NEVER CARRIES ITS OUTPUT, which is megabytes: each suite says
+// whether it has some (frontend.v1.FeedMergeTestSuite.output_stored), and the
+// webapp asks for the run's when it draws that run's tab. Reading changes
+// nothing, and the daemon keeps nothing of the answer in memory.
+
+syntax = "proto3";
+
+package zettel.v1;
+
+import "workspace/v1/workspace.proto";
+import "frontend/v1/feed.proto";
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+message ReadMergeTestsRunOutputRequest {
+  // The workspace whose feed holds the run — the daemon-minted ref, echoed
+  // verbatim like every per-workspace request.
+  workspace.v1.WorkspaceRef workspace = 1;
+  // The run's tab row (frontend.v1.FeedMergeTabTestsRun), echoed from the
+  // FeedRow that drew it.
+  frontend.v1.FeedId row = 2;
+}
+
+// THE ARM IS THE OUTCOME.
+message ReadMergeTestsRunOutputResponse {
+  oneof result {
+    ReadMergeTestsRunOutputSuccess success = 1;
+    ReadMergeTestsRunOutputError error = 2;
+  }
+}
+
+message ReadMergeTestsRunOutputSuccess {
+  // Every suite's output, whole.
+  frontend.v1.FeedMergeTestsRunPaintedOutput output = 1;
+}
+
+// Validation failures (an unset field) are Connect InvalidArgument, never an
+// arm.
+message ReadMergeTestsRunOutputError {
+  oneof cause {
+    // The workspace id is not in the daemon's registry.
+    ReadMergeTestsRunOutputUnknownWorkspace unknown_workspace = 1;
+    // The echoed dir disagrees with the registry's dir for this id.
+    ReadMergeTestsRunOutputWorkspaceRefMismatch workspace_ref_mismatch = 2;
+    // This daemon released the workspace to a successor; dial `address`.
+    ReadMergeTestsRunOutputTransferringAway transferring_away = 3;
+    // A joining daemon has not finished adopting this workspace yet.
+    ReadMergeTestsRunOutputNotYetAdopted not_yet_adopted = 4;
+    // The daemon holds no output for the row: no suite of it says it has
+    // some, or it is no run of a merge's suites.
+    ReadMergeTestsRunOutputNoStoredOutput no_stored_output = 5;
+  }
+}
+
+// The daemon holds no output for the named row.
+message ReadMergeTestsRunOutputNoStoredOutput {
+  // The row the request named, echoed so the caller can say which.
+  frontend.v1.FeedId row = 1;
+}
+// The workspace id is not in the daemon's registry.
+message ReadMergeTestsRunOutputUnknownWorkspace {}
+// The echoed dir disagrees with the registry's dir for this id.
+message ReadMergeTestsRunOutputWorkspaceRefMismatch {
+  // The dir the registry holds for this id.
+  string registry_dir = 1;
+}
+// This daemon released the workspace to a successor.
+message ReadMergeTestsRunOutputTransferringAway {
+  // The successor's `127.0.0.1:<port>`, so a lagging client dials it.
+  string address = 1;
+}
+// A joining daemon has not finished adopting this workspace yet.
+message ReadMergeTestsRunOutputNotYetAdopted {
+  // The `127.0.0.1:<port>` of the daemon that serves this workspace until the
+  // joining daemon adopts it: the handover's incumbent. UNSET when no live
+  // daemon serves the workspace (a takeover after the incumbent died), in
+  // which case the client waits for the adoption.
+  optional string address = 1;
+}

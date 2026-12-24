@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect"
 	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 )
@@ -678,6 +679,24 @@ func TestDefaultListRollbackPromptsIsAnEmptySuccess(t *testing.T) {
 	// Assert.
 	if resp.Msg.GetSuccess() == nil || len(resp.Msg.GetSuccess().GetPrompts()) != 0 {
 		t.Fatalf("ListRollbackPrompts default is %v, want an empty success", resp.Msg)
+	}
+}
+
+func TestDefaultReadMergeTestsRunOutputIsASuccess(t *testing.T) {
+	// Arrange.
+	_, baseURL := newTestServer(t)
+	client := newTestClient(t, baseURL)
+
+	// Act.
+	resp, err := client.ReadMergeTestsRunOutput(context.Background(),
+		connect.NewRequest(&zettelv1.ReadMergeTestsRunOutputRequest{Workspace: &workspaceRef, Row: &frontendv1.FeedId{Value: "run-1"}}))
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("ReadMergeTestsRunOutput: %v", err)
+	}
+	if resp.Msg.GetSuccess() == nil {
+		t.Fatalf("ReadMergeTestsRunOutput default is %v, want a success", resp.Msg)
 	}
 }
 
