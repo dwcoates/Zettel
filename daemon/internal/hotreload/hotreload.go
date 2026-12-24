@@ -808,11 +808,11 @@ func (t *Tracker) ElispPushed(recipients int) {
 // ElispCurrent marks every Emacs as already on the fresh elisp.
 func (t *Tracker) ElispCurrent() { t.ServiceCurrent(ServiceElisp) }
 
-// ElispNoEditor records that no Emacs was connected, so none was checked or
+// ElispNoEditor records that no Emacs was connected to this daemon, so none was checked or
 // told to reload. It is never the "current" of ElispCurrent.
 func (t *Tracker) ElispNoEditor() {
 	t.update("elisp_no_editor", func(c *Card, _ int64) {
-		c.service(ServiceElisp).reloadStep().State = State{Kind: KindSkipped, Words: "no Emacs is connected; one that connects is checked then"}
+		c.service(ServiceElisp).reloadStep().State = State{Kind: KindSkipped, Words: "no Emacs is connected to this daemon; one that connects is checked then"}
 	})
 }
 

@@ -31,3 +31,14 @@ Each entry:
     out of it sooner.
 - Waits on the answer: that one setting, because it is Claude Code's own config.
 - Goes ahead without it: everything else in the area.
+
+## After a deploy that replaces the daemon, should the hot reload card's elisp row finish?
+
+- Raised by: handovers, `emacs-stream-at-handover`, 2026-12-24
+- Today the row reads "waits for the new daemon" until the next deploy, because
+  nothing tells the card when the new daemon has checked Emacs.
+- Options: (recommended) the row finishes when Emacs connects to the new daemon,
+  reading "every Emacs runs the fresh elisp" or "pushed to 1 Emacs, which loads
+  it itself", because that is when it is decided; or leave the row as it is.
+- Waits on the answer: that one row of the merge queue lead's card.
+- Goes ahead without it: everything else. Emacs itself is reloaded either way.

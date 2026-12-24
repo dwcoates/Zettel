@@ -2206,11 +2206,13 @@ func TestUpdatedSaysWhetherTheDeployChangedNothing(t *testing.T) {
 	}{
 		{name: "every component up to date", want: true},
 		{name: "a stale shim bounced", arrange: func(h *harness) { h.rollout.stale["ws-a"] = true }},
+		{name: "no Emacs connected", arrange: func(h *harness) { h.clients.emacs = nil }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
+			h.clients.emacs = []EmacsClient{{ID: "current", Build: h.elisp}}
 			if tc.arrange != nil {
 				tc.arrange(h)
 			}
@@ -2234,7 +2236,7 @@ func TestUnchangedIsEveryOutcomeUpToDate(t *testing.T) {
 		want     bool
 	}{
 		{name: "every component up to date", outcomes: []Outcome{{Component: ComponentStore, Kind: UpToDate}, {Component: ComponentElisp, Kind: UpToDate}}, want: true},
-		{name: "no editor connected and the rest up to date", outcomes: []Outcome{{Component: ComponentStore, Kind: UpToDate}, {Component: ComponentElisp, Kind: NoEditor}}, want: true},
+		{name: "no editor connected and the rest up to date", outcomes: []Outcome{{Component: ComponentStore, Kind: UpToDate}, {Component: ComponentElisp, Kind: NoEditor}}},
 		{name: "one component restarted", outcomes: []Outcome{{Component: ComponentStore, Kind: UpToDate}, {Component: ComponentSidecar, Kind: Restarted}}},
 		{name: "no component decided"},
 	}
