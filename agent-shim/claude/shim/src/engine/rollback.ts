@@ -46,6 +46,7 @@ import { bindLog } from "../log.js";
 import { promptText, userRecordText, type PromptRecord } from "../convert/transcript-prompt.js";
 import { isKeepalivePrompt } from "./keepalive.js";
 import { readLinesFromEnd } from "./transcript-lines.js";
+import { anyLineStates } from "./transcript-search.js";
 
 const LOGGER = bindLog("shim.engine.rollback", { component: "shim-engine-rollback", operation: "shim.engine.rollback" });
 
@@ -157,8 +158,13 @@ function wholeRecord(record: Partial<ChainRecord>): ChainRecord {
  * transcript of a long conversation is tens of megabytes: reading and parsing
  * it whole put ~170ms between the stop key and the cut (36 MB, measured
  * 2026-10-16). The chain changes only by appending, so the index keeps what it
- * parsed and reads only the bytes written since; a turn's end refreshes it
- * (session.ts), so a stop parses only the turn it stops.
+ * parsed and reads only the bytes written since; a prompt's submit and a turn's
+ * end refresh it (session.ts), so a stop parses only the turn it stops.
+ *
+ * A LOOKUP NEVER PARSES THE FILE ({@link TranscriptIndex.holds}): it answers
+ * from what was taken in, then searches the bytes past it and leaves them for
+ * the next refresh or read. A session's first turn starts on it, before the
+ * index has taken anything in.
  *
  * THE SAME READING AS A WHOLE READ, line for line: a record parsed earlier is
  * the record a whole read would parse, and a later line with the same uuid
@@ -184,8 +190,17 @@ export interface TranscriptIndex {
   readonly file: string;
   /** The chain walked from `head`, or from the newest main-thread record. */
   read(head?: string): ChainRead;
-  /** Take in what the file gained since the last read, without walking a chain. */
-  refresh(): void;
+  /**
+   * Take in what the file gained since the last read, without walking a chain.
+   *
+   * IN SLICES, giving way to other work before each: a session's first refresh
+   * takes in the whole transcript, which in one step held every other call for
+   * 260 ms (29 MB, 2026-12-24). A `read` or `holds` between two slices is
+   * answered in full, from what was taken in and what was not. One runs at a
+   * time, and a call during one is answered by it. Settles when the file is
+   * taken in or could not be read (recorded at ERROR), and never rejects.
+   */
+  refresh(): Promise<void>;
   /**
    * Whether the file records a record under `uuid`, its unterminated tail
    * included: `recorded`, `absent` (no such record, or no file yet), or the
@@ -289,6 +304,15 @@ function canHeadChain(record: Partial<ChainRecord>): boolean {
   return record.isSidechain !== true && joinsChain(record);
 }
 
+/** How much of the file one slice of a refresh takes in: about 2 ms of parsing (9 ms per MB, 2026-12-24). */
+const REFRESH_SLICE_BYTES = 1 << 18;
+
+/** What came of opening the transcript and reading it: what ACT answered, no file, or the failure. */
+type FileRead<T> =
+  | { readonly kind: "read"; readonly value: T }
+  | { readonly kind: "absent" }
+  | { readonly kind: "failed"; readonly detail: string };
+
 /** The index of the transcript at FILE, read on its first use. */
 export function createTranscriptIndex(
   file: string,
@@ -297,20 +321,28 @@ export function createTranscriptIndex(
   let identity: { readonly dev: number; readonly ino: number } | undefined;
   let offset = 0;
   let taken: Ingested = { byUuid: new Map(), last: undefined };
+  /** The refresh under way, if one is. */
+  let refreshing: Promise<void> | undefined;
+
+  /** Hold nothing, so the next read is of the whole file. */
+  const forget = (): void => {
+    identity = undefined;
+    offset = 0;
+    taken = { byUuid: new Map(), last: undefined };
+  };
 
   /**
-   * Take in what FILE gained, answering its unterminated tail, `absent` when
-   * there is no file, or the read's failure.
+   * Open FILE and hand ACT its descriptor and size. What was taken in is
+   * forgotten first when it is not this file's: the file is gone, is another
+   * file under the name, or is shorter than what was read of it.
    */
-  const takeIn = (): { kind: "read"; tail: string } | { kind: "absent" } | { kind: "failed"; detail: string } => {
+  const onFile = <T>(act: (fd: number, size: number) => T): FileRead<T> => {
     let fd: number;
     try {
       fd = openSync(file, "r");
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-        identity = undefined;
-        offset = 0;
-        taken = { byUuid: new Map(), last: undefined };
+        forget();
         return { kind: "absent" };
       }
       return { kind: "failed", detail: err instanceof Error ? err.message : String(err) };
@@ -318,20 +350,10 @@ export function createTranscriptIndex(
     try {
       const stat = fstatSync(fd);
       if (identity === undefined || stat.ino !== identity.ino || stat.dev !== identity.dev || stat.size < offset) {
+        forget();
         identity = { dev: stat.dev, ino: stat.ino };
-        offset = 0;
-        taken = { byUuid: new Map(), last: undefined };
       }
-      if (stat.size === offset) return { kind: "read", tail: "" };
-      const grown = Buffer.alloc(stat.size - offset);
-      const got = readSync(fd, grown, 0, grown.length, offset);
-      const bytes = grown.subarray(0, got);
-      const newline = bytes.lastIndexOf(0x0a);
-      if (newline >= 0) {
-        ingest(bytes.toString("utf8", 0, newline), taken, project);
-        offset += newline + 1;
-      }
-      return { kind: "read", tail: bytes.toString("utf8", newline + 1) };
+      return { kind: "read", value: act(fd, stat.size) };
     } catch (err) {
       return { kind: "failed", detail: err instanceof Error ? err.message : String(err) };
     } finally {
@@ -339,40 +361,76 @@ export function createTranscriptIndex(
     }
   };
 
+  /**
+   * Take in the complete lines of what FILE gained, LIMIT bytes of it at most
+   * (more only for a line longer than that), answering the text after the last
+   * newline read and whether the file goes on past it.
+   */
+  const takeIn = (limit: number): FileRead<{ readonly tail: string; readonly more: boolean }> =>
+    onFile((fd, size) => {
+      const gained = size - offset;
+      for (let length = Math.min(limit, gained); ; length = Math.min(length * 2, gained)) {
+        const grown = Buffer.alloc(length);
+        const got = readSync(fd, grown, 0, length, offset);
+        const bytes = grown.subarray(0, got);
+        const newline = bytes.lastIndexOf(0x0a);
+        if (newline < 0 && length < gained) continue;
+        if (newline >= 0) {
+          ingest(bytes.toString("utf8", 0, newline), taken, project);
+          offset += newline + 1;
+        }
+        return { tail: bytes.toString("utf8", newline + 1), more: length < gained };
+      }
+    });
+
+  /** Take in the whole file, slice by slice. */
+  const refreshInSlices = async (): Promise<void> => {
+    for (let slices = 1; ; slices += 1) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const result = takeIn(REFRESH_SLICE_BYTES);
+      if (result.kind === "failed") {
+        LOGGER.error({ file, cause: result.detail }, "the vendor transcript could not be read to refresh its index");
+        return;
+      }
+      if (result.kind === "absent") return;
+      if (result.value.more) continue;
+      LOGGER.debug({ file, slices, bytes_taken_in: offset }, "the transcript's index is up to date");
+      return;
+    }
+  };
+
   return {
     file,
     read(head) {
-      const result = takeIn();
+      const result = takeIn(Number.POSITIVE_INFINITY);
       if (result.kind === "absent") return { kind: "no_transcript" };
       if (result.kind === "failed") {
         LOGGER.error({ file, cause: result.detail }, "the vendor transcript could not be read for its chain");
         return { kind: "unreadable", detail: result.detail };
       }
       let view: Ingested = taken;
-      if (result.tail.trim() !== "") {
+      if (result.value.tail.trim() !== "") {
         view = { byUuid: new Map(taken.byUuid), last: taken.last };
-        ingest(result.tail, view, project);
+        ingest(result.value.tail, view, project);
       }
       return walkChain(file, view.byUuid, head ?? view.last);
     },
     refresh() {
-      const result = takeIn();
-      if (result.kind === "failed") {
-        LOGGER.error({ file, cause: result.detail }, "the vendor transcript could not be read to refresh its index");
-      }
+      refreshing ??= refreshInSlices().finally(() => {
+        refreshing = undefined;
+      });
+      return refreshing;
     },
     holds(uuid) {
-      const result = takeIn();
+      const result = onFile(
+        (fd) => taken.byUuid.has(uuid) || anyLineStates(fd, offset, uuid, (line) => identifiedRecord(line)?.uuid === uuid),
+      );
       if (result.kind === "absent") return { kind: "absent" };
       if (result.kind === "failed") {
         LOGGER.error({ file, uuid, cause: result.detail }, "the vendor transcript could not be read to look a record up");
         return { kind: "unreadable", detail: result.detail };
       }
-      if (taken.byUuid.has(uuid)) return { kind: "recorded" };
-      if (result.tail.trim() === "") return { kind: "absent" };
-      const tail: Ingested = { byUuid: new Map(), last: undefined };
-      ingest(result.tail, tail, project);
-      return tail.byUuid.has(uuid) ? { kind: "recorded" } : { kind: "absent" };
+      return { kind: result.value ? "recorded" : "absent" };
     },
   };
 }

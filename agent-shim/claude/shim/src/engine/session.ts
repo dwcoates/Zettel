@@ -4620,7 +4620,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       });
       // THE STOP KEY PARSES ONLY THE TURN IT STOPS: the transcript's index
       // takes in this turn now, while nobody waits on it.
-      transcriptIndexOf(identity.vendorSessionId).refresh();
+      void transcriptIndexOf(identity.vendorSessionId).refresh();
     }
     // ONE RECORD CLOSES EVERY TURN, keep-alive or not, which its keepalive
     // field tells apart.
@@ -5189,6 +5189,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       { keepalive: turn.keepalive, turn_id: turn.id.value, client_uuid: uuid, ...saidContentShape(content), peer: peer?.from ?? "" },
       "submitted a prompt to the vendor",
     );
+    // A STOP IN A SESSION'S FIRST TURN FINDS THE INDEX FILLED TOO. No turn's end
+    // has filled it yet, and the look for this prompt parsed nothing. NOT
+    // AWAITED: it runs in slices, once the prompt's answer is on its way.
+    void transcriptIndexOf(requireIdentity().vendorSessionId).refresh();
     // A PEER SEND IS ACCEPTED ONCE THE VENDOR QUEUED IT, and a hold refuses
     // it here, which refuses the StartTurn (engine/turn.ts).
     await admitted;

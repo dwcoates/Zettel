@@ -2,7 +2,7 @@
  * engine/rollback.ts — the transcript chain RollBackSession plans its cut on,
  * the cut's plan, and the one reading of the vendor refusing a cut.
  */
-import { appendFileSync, mkdtempSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -28,7 +28,7 @@ import {
 } from "../../src/engine/rollback.js";
 import { KEEPALIVE_PROMPT_MARKER } from "../../src/engine/keepalive.js";
 import { judgeTruncatingResume } from "../../src/fake/rollback.js";
-import { logRecordsDuring } from "../log-records.js";
+import { logRecordsDuring, logRecordsSince, logSinkMark } from "../log-records.js";
 
 /** A transcript file holding `lines`, one JSON record (or raw text) per line. */
 function transcript(lines: (Record<string, unknown> | string)[]): string {
@@ -817,6 +817,12 @@ describe("planCut, a turn the vendor refused for a usage limit", () => {
 /** LINES as transcript text, one JSON record per line. */
 const linesOf = (lines: Record<string, unknown>[]): string => lines.map((line) => `${JSON.stringify(line)}\n`).join("");
 
+/** What each refresh since BEFORE said it had taken in. */
+const upToDateSince = (before: number): unknown[] =>
+  logRecordsSince(before)
+    .filter((record) => record.message === "the transcript's index is up to date")
+    .map(({ context: { file, slices, bytes_taken_in } }) => ({ file, slices, bytes_taken_in }));
+
 describe("createTranscriptIndex", () => {
   it("reads what the file gained since the last read", () => {
     // Arrange.
@@ -832,19 +838,21 @@ describe("createTranscriptIndex", () => {
     expect(read.kind === "ok" ? uuids(read.transcript) : read.kind).toEqual(["p0", "a0", "p1", "a1"]);
   });
 
-  it("takes in what the file gained on a refresh, for the next read", () => {
+  it("takes in what the file gained on a refresh, for the next read", async () => {
     // Arrange.
     const file = transcript([user("p0", null)]);
     const index = createTranscriptIndex(file);
-    index.refresh();
+    await index.refresh();
     appendFileSync(file, linesOf([assistant("a0", "p0")]));
-    index.refresh();
+    const before = logSinkMark();
 
     // Act.
-    const read = index.read();
+    await index.refresh();
 
     // Assert.
+    const read = index.read();
     expect(read.kind === "ok" ? uuids(read.transcript) : read.kind).toEqual(["p0", "a0"]);
+    expect(upToDateSince(before)).toEqual([{ file, slices: 1, bytes_taken_in: statSync(file).size }]);
   });
 
   it.each([
@@ -940,19 +948,132 @@ describe("createTranscriptIndex", () => {
     });
   });
 
-  it("records a refresh that cannot read the file at ERROR", () => {
+  /** COUNT records of about 100 KB each, chained from p0: several slices of a refresh. */
+  const longChain = (count: number): Record<string, unknown>[] =>
+    Array.from({ length: count }, (_, i) => user(`p${String(i)}`, i === 0 ? null : `p${String(i - 1)}`, "x".repeat(100_000)));
+
+  it("gives way to other work while a refresh takes in a long file, which a read then finishes", async () => {
+    // Arrange.
+    const file = transcript(longChain(12));
+    const index = createTranscriptIndex(file);
+    const refreshed = index.refresh();
+    let done = false;
+    void refreshed.then(() => {
+      done = true;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    // Act: between two slices.
+    const between = { done, read: index.read() };
+    await refreshed;
+
+    // Assert.
+    expect([between.done, between.read.kind === "ok" ? uuids(between.read.transcript) : between.read.kind]).toEqual([
+      false,
+      longChain(12).map((record) => record["uuid"]),
+    ]);
+  });
+
+  it.each([
+    { name: "a record already taken in", uuid: "p0", want: "recorded" },
+    { name: "a record not yet taken in", uuid: "p11", want: "recorded" },
+    { name: "a record the file does not hold", uuid: "q0", want: "absent" },
+  ])("looks up, between two slices of a refresh, $name", async ({ uuid, want }) => {
+    // Arrange.
+    const index = createTranscriptIndex(transcript(longChain(12)));
+    const refreshed = index.refresh();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    // Act.
+    const held = index.holds(uuid);
+
+    // Assert.
+    expect(held).toEqual({ kind: want });
+    await refreshed;
+  });
+
+  it.each([
+    {
+      name: "is replaced",
+      change: (file: string) => {
+        writeFileSync(`${file}.next`, linesOf([user("q0", null), assistant("b0", "q0")]));
+        renameSync(`${file}.next`, file);
+      },
+      want: ["q0", "b0"],
+    },
+    { name: "shrinks", change: (file: string) => writeFileSync(file, linesOf([user("q0", null)])), want: ["q0"] },
+    { name: "goes away", change: (file: string) => rmSync(file), want: "no_transcript" },
+  ])("holds nothing of the file it was reading when that file $name between two slices", async ({ change, want }) => {
+    // Arrange.
+    const file = transcript(longChain(12));
+    const index = createTranscriptIndex(file);
+    const refreshed = index.refresh();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    // Act.
+    change(file);
+    await refreshed;
+
+    // Assert.
+    const read = index.read();
+    expect(read.kind === "ok" ? uuids(read.transcript) : read.kind).toEqual(want);
+  });
+
+  it("answers a refresh asked for during one with the one under way, and runs a new one after it", async () => {
+    // Arrange.
+    const index = createTranscriptIndex(transcript(longChain(6)));
+    const first = index.refresh();
+
+    // Act.
+    const during = index.refresh();
+    await first;
+    const after = index.refresh();
+    await after;
+
+    // Assert.
+    expect([during === first, after === first]).toEqual([true, false]);
+  });
+
+  it("takes in a line longer than a slice", async () => {
+    // Arrange.
+    const file = transcript([user("p0", null, "x".repeat(600_000)), assistant("a0", "p0")]);
+    const index = createTranscriptIndex(file);
+    const before = logSinkMark();
+
+    // Act.
+    await index.refresh();
+
+    // Assert.
+    const read = index.read();
+    expect(read.kind === "ok" ? uuids(read.transcript) : read.kind).toEqual(["p0", "a0"]);
+    expect(upToDateSince(before)).toEqual([{ file, slices: 1, bytes_taken_in: statSync(file).size }]);
+  });
+
+  it("settles a refresh of a file that is not there yet, in silence", async () => {
+    // Arrange.
+    const index = createTranscriptIndex(path.join(mkdtempSync(path.join(os.tmpdir(), "shim-rollback-")), "none.jsonl"));
+    const before = logSinkMark();
+
+    // Act.
+    await index.refresh();
+
+    // Assert.
+    expect(logRecordsSince(before)).toEqual([]);
+  });
+
+  it("records a refresh that cannot read the file at ERROR", async () => {
     // Arrange.
     const dir = mkdtempSync(path.join(os.tmpdir(), "shim-rollback-"));
     const file = path.join(dir, "session.jsonl");
     mkdirSync(file);
 
+    const before = logSinkMark();
+
     // Act.
-    const records = logRecordsDuring(() => {
-      createTranscriptIndex(file).refresh();
-    });
+    await createTranscriptIndex(file).refresh();
 
     // Assert.
-    expect(records.find((record) => record.message.includes("could not be read to refresh its index"))).toMatchObject({
+    expect(logRecordsSince(before).find((record) => record.message.includes("could not be read to refresh its index"))).toMatchObject({
       level: "error",
       context: { file },
     });
@@ -1091,16 +1212,100 @@ describe("createTranscriptIndex holds", () => {
     expect(held).toEqual({ kind: "recorded" });
   });
 
-  it("answers unreadable, never absent, when the file cannot be opened", () => {
+  it("answers recorded for a record an earlier read took in", () => {
     // Arrange.
-    const dir = mkdtempSync(path.join(os.tmpdir(), "shim-rollback-"));
-    const index = createTranscriptIndex(dir);
+    const index = createTranscriptIndex(transcript([user("p0", null)]));
+    index.read();
 
     // Act.
     const held = index.holds("p0");
 
     // Assert.
-    expect(held.kind).toBe("unreadable");
+    expect(held).toEqual({ kind: "recorded" });
+  });
+
+  it("answers absent for a uuid a record names only as its parent or in its text", () => {
+    // Arrange.
+    const index = createTranscriptIndex(transcript([user("p1", "p0", "about p0")]));
+
+    // Act.
+    const held = index.holds("p0");
+
+    // Assert.
+    expect(held).toEqual({ kind: "absent" });
+  });
+
+  it("answers absent for a record whose line is still being written", () => {
+    // Arrange.
+    const file = transcript([user("p0", null)]);
+    appendFileSync(file, JSON.stringify(user("p1", "p0")).slice(0, -3));
+
+    // Act.
+    const held = createTranscriptIndex(file).holds("p1");
+
+    // Assert.
+    expect(held).toEqual({ kind: "absent" });
+  });
+
+  it.each([
+    {
+      name: "was replaced",
+      change: (file: string) => {
+        const next = `${file}.next`;
+        writeFileSync(next, linesOf([user("q0", null), user("q1", "q0"), user("q2", "q1")]));
+        renameSync(next, file);
+      },
+    },
+    { name: "shrank", change: (file: string) => writeFileSync(file, linesOf([user("q0", null)])) },
+    { name: "went away", change: (file: string) => rmSync(file) },
+  ])("answers absent for a record taken in from a file that $name", ({ change }) => {
+    // Arrange.
+    const file = transcript([user("p0", null), assistant("a0", "p0")]);
+    const index = createTranscriptIndex(file);
+    index.read();
+    change(file);
+
+    // Act.
+    const held = index.holds("p0");
+
+    // Assert.
+    expect(held).toEqual({ kind: "absent" });
+  });
+
+  it("takes nothing in, and leaves what it searched for the next read", () => {
+    // Arrange: an index counting the records it takes in.
+    let takenIn = 0;
+    const index = createTranscriptIndex(transcript([user("p0", null), assistant("a0", "p0")]), (record) => {
+      takenIn += 1;
+      return chainRecordOf(record);
+    });
+
+    // Act.
+    index.holds("p0");
+    index.holds("p9");
+    const searched = takenIn;
+
+    // Assert.
+    const read = index.read();
+    expect([searched, read.kind === "ok" ? uuids(read.transcript) : read.kind]).toEqual([0, ["p0", "a0"]]);
+  });
+
+  it("answers unreadable, never absent, at ERROR, when the file cannot be read", () => {
+    // Arrange.
+    const dir = mkdtempSync(path.join(os.tmpdir(), "shim-rollback-"));
+    const index = createTranscriptIndex(dir);
+    let kind = "";
+
+    // Act.
+    const records = logRecordsDuring(() => {
+      kind = index.holds("p0").kind;
+    });
+
+    // Assert.
+    expect({ kind, record: records.find((record) => record.message.includes("could not be read to look a record up")) }).toMatchObject({
+      kind: "unreadable",
+      record: { level: "error", context: { file: dir, uuid: "p0" } },
+    });
   });
 });
 
