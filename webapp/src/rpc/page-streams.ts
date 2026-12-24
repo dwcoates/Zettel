@@ -91,6 +91,7 @@ import { PlannedReopen } from "./planned-reopen.js";
 import { codeFromString } from "@connectrpc/connect/protocol-connect";
 import { createListeners } from "../listeners.js";
 import { createLogger } from "../log.js";
+import type { DrawPace, DrawPass } from "../draw-pace.js";
 import type { PageSeen } from "../page-seen.js";
 import { SUCCESSOR_HEADER } from "./moved.js";
 import { WITHHELD_HEADER } from "./withheld.js";
@@ -143,6 +144,25 @@ export type PageWatchResponse<K extends PageWatchKind> = NonNullable<
   Extract<PageFrame["payload"], { case: K }>["value"]
 >;
 
+/**
+ * What a frame arriving in a queue is to one still waiting in it: its newer
+ * state (`supersedes`), something it may be drawn ahead of (`passes`), or
+ * something nothing may cross (`barrier`).
+ */
+export type FrameRelation = "supersedes" | "passes" | "barrier";
+
+/** How a subscription's frames wait to be drawn, when they do. */
+export interface FrameDelivery<Res> {
+  /** What ARRIVING is to WAITING, which arrived before it. */
+  relate(waiting: Res, arriving: Res): FrameRelation;
+  /** Whether ARRIVING ends the rest an unshown page takes between draws. */
+  urgent(arriving: Res): boolean;
+  /** Told each time a waiting frame is replaced by its newer state, undrawn. */
+  superseded(): void;
+  /** When the page may draw. */
+  readonly pace: DrawPace;
+}
+
 export interface PageStreams {
   /**
    * Open one subscription on the page's stream.
@@ -150,11 +170,15 @@ export interface PageStreams {
    * The iterable ends when the subscription ends — the daemon finished it, the
    * page's own stream died, or SIGNAL aborted — which is exactly the ending
    * `watchStream` already knows how to read.
+   *
+   * DELIVERY paces the frames and replaces one still waiting by its newer
+   * state; a subscription without one is handed every frame as it arrives.
    */
   watch<K extends PageWatchKind>(
     kind: K,
     request: PageWatchRequest<K>,
     signal: AbortSignal,
+    delivery?: FrameDelivery<PageWatchResponse<K>>,
   ): AsyncIterable<PageWatchResponse<K>>;
   /** The id this document minted for itself; it rides every page-mux record. */
   readonly page: string;
@@ -207,24 +231,63 @@ export class PageDetached extends Error {
  * socket takes a frame, so the only thing that can pile up here is what the
  * socket has already delivered and a consumer has not yet drawn — and dropping
  * one of those would lose a row nothing would ever resend.
+ *
+ * A DELIVERY (`FrameDelivery`) says when a waiting frame may be drawn, and
+ * which waiting frame an arriving one replaces: its own older state, in that
+ * one's place, with no barrier between the two. Nothing is lost by it, since
+ * the newer frame states whole what the older one did.
  */
 class FrameQueue<T> {
-  private readonly waiting: T[] = [];
+  private waiting: T[] = [];
+  /** The queue's place in the page's pace; none for an undelivered queue. */
+  private readonly pass: DrawPass | undefined;
   private wake: (() => void) | null = null;
   private closed = false;
   /** The error this subscription ended IN, thrown after the backlog drains. */
   private failure: { cause: unknown } | null = null;
 
+  constructor(private readonly delivery?: FrameDelivery<T>) {
+    this.pass = delivery?.pace.pass();
+  }
+
   push(value: T): void {
     if (this.closed) return;
-    this.waiting.push(value);
+    const superseded = this.supersededBy(value);
+    if (superseded === undefined) this.waiting.push(value);
+    else {
+      this.waiting[superseded] = value;
+      this.delivery?.superseded();
+    }
+    this.pass?.filled(this.waiting.length);
+    if (this.delivery?.urgent(value) === true) this.pass?.hurry();
     this.wake?.();
+  }
+
+  /** Where VALUE's older state waits with nothing between them it may not cross. */
+  private supersededBy(value: T): number | undefined {
+    if (this.delivery === undefined) return undefined;
+    for (let at = this.waiting.length - 1; at >= 0; at -= 1) {
+      const relation = this.delivery.relate(this.waiting[at], value);
+      if (relation === "supersedes") return at;
+      if (relation === "barrier") return undefined;
+    }
+    return undefined;
   }
 
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    // THE END IS REPORTED ONCE THE BACKLOG IS DRAWN, so the backlog takes no
+    // rest on its way: a reopen waits behind it.
+    this.pass?.hurry();
     this.wake?.();
+  }
+
+  /** The caller left: what still waits is dropped, and no wait outlives it. */
+  abort(): void {
+    this.waiting = [];
+    this.close();
+    this.pass?.release();
   }
 
   /**
@@ -242,22 +305,49 @@ class FrameQueue<T> {
   }
 
   async *drain(): AsyncGenerator<T> {
-    for (;;) {
-      while (this.waiting.length > 0) {
-        yield this.waiting.shift() as T;
+    try {
+      for (;;) {
+        while (this.waiting.length > 0) {
+          if (this.pass !== undefined) await this.pass.admitted();
+          // An abort while it waited emptied the queue.
+          if (this.waiting.length === 0) break;
+          yield this.waiting.shift() as T;
+        }
+        this.pass?.ranDry();
+        if (this.closed) {
+          if (this.failure !== null) throw this.failure.cause;
+          return;
+        }
+        await new Promise<void>((resolve) => {
+          this.wake = () => {
+            this.wake = null;
+            resolve();
+          };
+        });
       }
-      if (this.closed) {
-        if (this.failure !== null) throw this.failure.cause;
-        return;
-      }
-      await new Promise<void>((resolve) => {
-        this.wake = () => {
-          this.wake = null;
-          resolve();
-        };
-      });
+    } finally {
+      this.pass?.release();
     }
   }
+}
+
+/** DELIVERY, ruling on the page's frames by the payload each carries for KIND. */
+function frameDelivery<K extends PageWatchKind>(
+  kind: K,
+  delivery: FrameDelivery<PageWatchResponse<K>>,
+): FrameDelivery<PageFrame> {
+  // A frame carrying another view's payload is refused where it is drawn
+  // (`payloadOf`), so nothing crosses it and it ends no rest.
+  const carries = (frame: PageFrame): boolean => frame.payload.case === kind;
+  return {
+    relate: (waiting, arriving) =>
+      carries(waiting) && carries(arriving)
+        ? delivery.relate(payloadOf(kind, waiting), payloadOf(kind, arriving))
+        : "barrier",
+    urgent: (arriving) => carries(arriving) && delivery.urgent(payloadOf(kind, arriving)),
+    superseded: () => delivery.superseded(),
+    pace: delivery.pace,
+  };
 }
 
 /** One generation of the page's stream, and whether it is registered yet. */
@@ -625,6 +715,7 @@ export function startPageStreams(ctx: PageStreamContext, page: string, options: 
     kind: K,
     request: PageWatchRequest<K>,
     signal: AbortSignal,
+    delivery?: FrameDelivery<PageWatchResponse<K>>,
   ): AsyncGenerator<PageWatchResponse<K>> {
     // A DORMANT PAGE SUBSCRIBES NOTHING, though its stream attaches: the
     // subscription waits for a reader to see the page.
@@ -643,9 +734,9 @@ export function startPageStreams(ctx: PageStreamContext, page: string, options: 
     }
 
     const id = `${kind}-${++nextId}`;
-    const queue = new FrameQueue<PageFrame>();
+    const queue = new FrameQueue<PageFrame>(delivery === undefined ? undefined : frameDelivery(kind, delivery));
     subscriptions.set(id, queue);
-    const stopOnAbort = (): void => queue.close();
+    const stopOnAbort = (): void => queue.abort();
     signal.addEventListener("abort", stopOnAbort, { once: true });
     try {
       const answer = await callUnary(
@@ -693,6 +784,8 @@ export function startPageStreams(ctx: PageStreamContext, page: string, options: 
     } finally {
       signal.removeEventListener("abort", stopOnAbort);
       subscriptions.delete(id);
+      // A subscription that never read its queue leaves the page's pace too.
+      queue.abort();
       // TELL THE DAEMON ONLY WHILE THERE IS A PAGE TO TELL. A detached page's
       // subscriptions are already gone daemon-side with the stream that owned
       // them, so the unary would be work nobody has to do.

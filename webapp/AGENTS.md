@@ -699,6 +699,19 @@ hand any more:
   the page loaded. Every expanded subagent bubble opens another feed tail, so no
   fixed budget could have contained the count — which is why the guarantee is
   "one stream exists" rather than "few enough streams exist".
+- **A FEED DRAWS A ROW AT MOST ONCE A TURN, IN ITS NEWEST STATE**
+  (2026-12-23). A feed's tail passes `feedDelivery(ctx)`
+  (src/feed/feed-delivery.ts) as the mux's fourth argument: a push still
+  waiting is replaced by a newer one of its row, and the page yields to the
+  event loop between turns (src/draw-pace.ts). So nothing may count on a feed
+  push having been drawn. What needs every waiting push drawn awaits
+  `pageDrawPace().caughtUp()`, as `reveal` does. A page shown while it is
+  behind draws ONE turn before its first frame, since a workspace switch waits
+  for that frame, and records how far behind it was (`page.show-caught-up`);
+  never drain a backlog on a show. A turn's end (`turnEnded`) ends an unshown
+  page's rest, so a finished turn is already drawn when the reader switches
+  in. A row whose draw does more than draw it is a barrier in
+  `relateFeedPushes`; a new such row kind joins them there.
 - **THE USER OWNS THE SCROLL** (owner rule, 2026-09-23). `src/scroll.ts` is
   the ONE module that writes a scroll position; `test/scroll.test.ts` scans
   every other `src` module and fails on a `scrollTop`/`scrollLeft` assignment,
@@ -1196,7 +1209,8 @@ and its commit (or the open item). Test-performance lessons also go into the
 - A page stall named no work: 335 stalls of three days, 151s of a shown page answering nothing, and every record said only how long. Each `page.stall` record now carries the work ledger's account of the blocked window (src/work-ledger.ts, "The seams"), and the `page_stall` metric its culprit. Noting one piece costs about 55ns and allocates nothing (headless WebKit, 300,000 pieces, 2026-12-23; WebKit's clock read is 27ns of it, twice); following a stream frame's microtasks makes it about 130ns, and one burst of frames about 4us more. In the WebKit scenario (test/webkit/stall-cause.webkit.test.ts) a 342ms stream stall and an 852ms layout stall are accounted for whole. Unattributed still means: decoding the first message of a network read, the browser's own input handlers, the rendering after one (or after a timer's tick of a millisecond or less) that no observer of the page saw, and what the engine does outside style, layout and paint.
 - WebKit lays out what a stream or a timer changed in a task of its own BEFORE the animation frame, not in the frame's rendering: 134ms of a 15,000-row layout passed between the change and the frame's callbacks, and a measure that began at the frame's callback saw almost none of it (2026-12-23). The style is one task and the layout the next, and a posted message can arrive between the two (18ms of style charged, 121ms of layout missed), so `src/render-probe.ts` ends a rendering at the second of two messages, one posted on the other's arrival.
 - A hidden page rebuilt the rail on every roster push; it now holds only the newest roster and draws it once on show (55a22a48e). jsdom, 139-row roster: 23 queued pushes 2,513ms -> ~600ms, 153 pushes 13,365ms -> ~880ms; per push ~83ms -> ~2ms.
-- Each live page costs about 89MB in its WebKit process: 32 processes held 2.85GB RSS and used 28.5% CPU in one snapshot (2026-10-12). Footer, topbar and feed streams are not coalesced for hidden pages yet.
+- Each live page costs about 89MB in its WebKit process: 32 processes held 2.85GB RSS and used 28.5% CPU in one snapshot (2026-10-12). Footer and topbar streams are not coalesced for hidden pages yet; the feed is drawn there about once a second (src/draw-pace.ts).
+- A queue read in one chain of microtasks holds the page until it is empty, however small each draw: a live page drew about 330 pushes of one growing response in a single block of 4,351ms, and 82% of the feed's drawing was on pages the host was not showing (2026-12-23). A feed push still waiting is now replaced by a newer one of its row, the page draws for 8ms and yields to the next frame, and an unshown page rests a second between draws (src/draw-pace.ts, src/feed/feed-delivery.ts).
 - First show of a hidden page: switch -> painted p50 679ms, p90 1,477ms, max 2,619ms, mostly the push backlog replayed before the page shows (first-switch investigation).
 - Most of the webhost's CPU is the rendering update, not the streams' JavaScript: a 10s native sample with the sidebar drawn once read 61% of the main thread's busy time in `updateRendering`, 33% in style recalculation, 7% in JavaScript (2026-10-13, docs/investigations/2026-10-13-page-cost-by-component.md). A page hidden with `visibility: hidden` keeps its CSS animations running, so every working workspace's loops forced a style pass a frame; a page now pauses every animation while the webhost does not show it, and moves each on by its frozen time when shown (src/host/unshown-animations.ts). Each show logs `page.animations-resumed` with the count, `hidden_ms` and `took_ms`, and `page.shown-frame` with the `ms` from the show to the frame after the first painted one (src/host/shown-edge.ts); re-sample the webhost's WebKit process to measure the saving.
 - An unshown page's iframe keeps its graphics layers and backing stores however the webhost hides it: `visibility: hidden`, `display: none` and `content-visibility: hidden` on the iframe all left WebKit's layer counts unchanged (Emacs web view, 2026-11-30). Only the page's own content letting go of its rendering frees them, so an unshown page skips its body's rendering (`html[data-page-unshown] body { content-visibility: hidden }`, src/styles.css): about 22MB of graphics per 2,500-row page, for a first frame 48-57ms after the show against 7-15ms. Never `display: none` on the page's own body, which loses its scroll positions and its layout reads.

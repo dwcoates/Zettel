@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installAnimationFrames, type AnimationFrames } from "./animation-frames.js";
 import { createTicker } from "../src/clock.js";
+import { pageDrawPace } from "../src/draw-pace.js";
 import type { RevealPace } from "../src/reveal-pace.js";
 import { typeOut, type TypeOutSurface } from "../src/type-out.js";
 import { captureLogRecords, forwardedRecord } from "./log-capture.js";
@@ -112,6 +113,20 @@ describe("the type-out loop", () => {
     frames(3);
     // Assert
     expect([recorded.shown, recorded.whole]).toEqual([[], 1]);
+  });
+
+  it("shows the whole at once, and says why, in a draw that waited while the page was not shown", async () => {
+    // Arrange: the reader has switched in, so the page itself is seen.
+    const capture = captureLogRecords("debug");
+    const { surface: s, recorded } = surface();
+    const drawsUnseen = vi.spyOn(pageDrawPace(), "drawsUnseen").mockReturnValue(true);
+    // Act
+    typeOut(s);
+    frames(3);
+    drawsUnseen.mockRestore();
+    const record = await forwardedRecord(capture, "test.type-out.waited-unshown");
+    // Assert
+    expect([recorded.shown, recorded.whole, record.context?.row]).toEqual([[], 1, "row-1"]);
   });
 
   it("shows the rest whole the moment the page turns unseen", () => {

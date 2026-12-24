@@ -26,9 +26,11 @@ import { createRevealRelay } from "../../src/lifecycle/reveal-relay.js";
 import { clientLogSink } from "../../src/rpc/client-log-sink.js";
 import { createPageSeen } from "../../src/page-seen.js";
 import { pagePresence } from "../../src/presence.js";
+import { tearDownPage } from "../../src/page-teardown.js";
 import { TITLE_REVEALED_ATTRIBUTE } from "../../src/feed/title-reveal.js";
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "../../src/feed/conversation-drawn.js";
 import { realSetImmediate } from "../real-clock";
+import { pageDrawPace } from "../../src/draw-pace";
 
 /** One animation frame of fake time, as `finishTypeOuts` steps it. */
 const TYPE_OUT_FRAME_MS = 16;
@@ -897,6 +899,9 @@ async function mountApp(
     ctx.quiesce();
     await fake?.stop();
     await closeDispatcher();
+    // THE PAGE ENDS WITH ITS CLOCK: a draw turn left standing (draw-pace.ts)
+    // waits on a frame of the fake clock, which no later mount's would run.
+    tearDownPage();
     vi.useRealTimers();
   };
 
@@ -1064,9 +1069,13 @@ async function mountApp(
       // that was merely waiting for its answer. So the round blocks on the
       // first head to land; the cap counts DOM churn, never the network.
       if (inFlight.heads.size > 0) await Promise.race(inFlight.heads);
+      // A FEED PUSH WAITING FOR ITS TURN TO DRAW (src/draw-pace.ts) is the
+      // same: the turn ends at an animation frame, and the frames are faked.
+      const undrawn = pageDrawPace().behind();
+      if (undrawn) await vi.advanceTimersByTimeAsync(TYPE_OUT_FRAME_MS);
       // An unanswered request is a change that has not happened YET, so a
       // quiet DOM with one outstanding is not settled — it is early.
-      stable = !moved(round) && inFlight.heads.size === 0 ? stable + 1 : 0;
+      stable = !moved(round) && inFlight.heads.size === 0 && !undrawn ? stable + 1 : 0;
       if (stable >= SETTLE_STABLE_ROUNDS) return;
     }
     // NON-CONVERGENCE IS A FAULT, NEVER A QUIET RETURN. A settle that gave up

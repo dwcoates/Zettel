@@ -15,6 +15,7 @@ import { markConversationDrawn } from "./conversation-drawn.js";
 import { installUnshownTrim } from "./unshown-trim.js";
 import { mountJumpToTail } from "./jump-to-tail.js";
 import { pagePresence, type Presence } from "../presence.js";
+import { pageDrawPace } from "../draw-pace.js";
 import { createLogger } from "../log.js";
 import { createComposerEntryHighlight } from "./composer-entry.js";
 import { create } from "@bufbuild/protobuf";
@@ -97,6 +98,7 @@ import {
 } from "../../../proto/gen/ts/frontend/v1/feed_pb";
 import type { AppContext } from "../rpc/context.js";
 import type { ZettelClient } from "../rpc/client.js";
+import { FEED_STREAM, feedDelivery } from "./feed-delivery.js";
 import { buildOpenFeedRequest, buildWatchFeedRequest } from "./requests.js";
 import { mountBubble, type SharedFeed, type WireFold } from "./bubble.js";
 import { isMergeBubble } from "./merge-bubble.js";
@@ -504,7 +506,7 @@ export function mountFeed(
   function openWatch(): void {
     watch?.cancel();
     watch = watchStream<WatchFeedResponse>(ctx, {
-      name: "WatchFeed",
+      name: FEED_STREAM,
       schema: WatchFeedResponseSchema,
       open: (client, signal) => openAndTail(client, signal),
       // A TAIL THAT ENDED leaves the daemon out of reach until the next open
@@ -644,7 +646,7 @@ export function mountFeed(
           result.value.watch,
           "OpenFeedSuccess.watch",
         );
-        yield* ctx.streams.watch("feed", buildWatchFeedRequest(token), signal);
+        yield* ctx.streams.watch("feed", buildWatchFeedRequest(token), signal, feedDelivery(ctx));
         return;
       }
       case "error":
@@ -850,7 +852,15 @@ export function mountFeed(
   ): Promise<boolean> {
     await firstPage;
     if (disposed) return false;
-    const here = findAcrossOpenFeeds(root, id);
+    let here = findAcrossOpenFeeds(root, id);
+    if (here === null) {
+      // THE ROW MAY HAVE ARRIVED AND WAIT TO BE DRAWN: the jump travels
+      // another stream, and an unshown page draws about once a second
+      // (draw-pace.ts).
+      await pageDrawPace().caughtUp();
+      if (disposed) return false;
+      here = findAcrossOpenFeeds(root, id);
+    }
     if (here !== null) {
       await land(here, id, cause);
       return true;

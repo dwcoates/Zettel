@@ -1608,8 +1608,8 @@ export function createFeedController(
    * FREE THE ROWS OLDER THAN THE NEWEST DAEMON PAGE (owner ruling,
    * 2026-10-15). A page the host stopped showing keeps its newest daemon page
    * and everything pushed after it, and frees the rest; its stream stays open,
-   * so a switch back finds every update already drawn, at the tail where a
-   * switch lands.
+   * so a switch back finds every update drawn but the last second's
+   * (draw-pace.ts), at the tail where a switch lands.
    *
    * THE CUT IS A KEY, NOT A MOMENT. The daemon's newest page is asked for
    * (`first`) only to learn its oldest row's key; rows sorting before that key

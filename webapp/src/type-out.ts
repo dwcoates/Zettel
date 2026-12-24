@@ -30,9 +30,12 @@
  * workspace that is not on screen (page-seen.ts), and WebKit suspends a hidden
  * page's frames, so a reveal begun there would still be typing when the
  * reader switched in. A loop started on an unseen page shows its text whole at
- * once, and a page turning unseen mid-reveal shows the rest whole.
+ * once, and a page turning unseen mid-reveal shows the rest whole. So does a
+ * loop started by a draw that waited while the page was not shown
+ * (draw-pace.ts): the reader has switched in, but the text was there first.
  */
 import type { Ticker } from "./clock.js";
+import { pageDrawPace } from "./draw-pace.js";
 import { createLogger } from "./log.js";
 import type { PageSeen } from "./page-seen.js";
 import { advanceReveal, type RevealPace } from "./reveal-pace.js";
@@ -50,7 +53,8 @@ export interface TypeOutSurface {
   readonly resumed: number;
   /**
    * The loop's log records are `${operation}.no-frames`,
-   * `${operation}.collapsed-full` and `${operation}.unseen`.
+   * `${operation}.collapsed-full`, `${operation}.unseen` and
+   * `${operation}.waited-unshown`.
    */
   readonly operation: string;
   /** Identifies the surface on every record (the row, say). */
@@ -86,6 +90,14 @@ export function typeOut(surface: TypeOutSurface): void {
   if (!ctx.seen.isSeen()) {
     log.debug("the page is unseen; drawing the arriving text whole", {
       operation: `${operation}.unseen`,
+      context: { ...logContext, resumed: surface.resumed },
+    });
+    surface.showWhole();
+    return;
+  }
+  if (pageDrawPace().drawsUnseen()) {
+    log.debug("the text waited while the page was not shown; drawing it whole", {
+      operation: `${operation}.waited-unshown`,
       context: { ...logContext, resumed: surface.resumed },
     });
     surface.showWhole();

@@ -8,7 +8,8 @@
  *   - A page the host stops showing frees every row older than its newest
  *     daemon page (`FeedController.freeOlderThanNewestPage`).
  *   - Its stream stays open, so every update made while it is hidden is drawn
- *     as it arrives and is there when the reader switches back.
+ *     within about a second of it (draw-pace.ts), and what still waits
+ *     when the reader switches back is drawn from the first frame on.
  *
  * The hidden page parks at its tail once the rows go, and a switch back lands
  * at the tail (the switch ruling), so the freed history is never on screen

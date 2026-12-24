@@ -41,11 +41,11 @@
  * ONE QUEUE DRAWS AT A TIME, in the order they asked, so the budget is read
  * again after every row whichever queue drew it, and no queue starves another.
  */
-import { nextFrame } from "./frame.js";
+import { pageFrame } from "./frame.js";
 import { createLogger } from "./log.js";
 import { perDocument } from "./per-document.js";
 import { pagePresence, type Presence } from "./presence.js";
-import { WINDOW_TIMERS, type Timers } from "./timers.js";
+import { pageTimers, type Timers } from "./timers.js";
 
 /**
  * How long one turn draws: half of a 60 Hz frame (16.7 ms), which leaves the
@@ -492,9 +492,9 @@ const paceOf = perDocument(
   (doc) =>
     createDrawPace({
       now: () => performance.now(),
-      frame: nextFrame,
+      frame: pageFrame("draw-pace"),
       task: nextTask,
-      timers: WINDOW_TIMERS,
+      timers: pageTimers("draw-pace"),
       visible: () => doc.visibilityState === "visible",
       presence: pagePresence(),
       onCaughtUp: ({ frames, turns, ms }) => {

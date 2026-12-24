@@ -38,6 +38,8 @@ import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { orderFor } from "../feed-order.js";
 import { boxRect } from "../dom-rect.js";
 import { settle } from "../settled.js";
+import { pageDrawPace } from "../../src/draw-pace.js";
+import { relateFeedPushes } from "../../src/feed/feed-delivery.js";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -576,6 +578,17 @@ describe("mountBubble: expansion", () => {
     await bubble.expand();
     await settle();
     expect(h.calls.watchFeed[0]?.watch?.value).toBe("tok:b1");
+  });
+
+  it("tails on the feed's delivery, as the root feed does", async () => {
+    // Arrange
+    const { bubble, h } = mount(subagentRow("b1"));
+    const watch = vi.spyOn(h.ctx.streams, "watch");
+    // Act
+    await bubble.expand();
+    await settle();
+    // Assert
+    expect(watch.mock.calls[0]?.[3]).toMatchObject({ relate: relateFeedPushes, pace: pageDrawPace() });
   });
 
   it("paints the page BEFORE the tail, so the seam cannot gap", async () => {
