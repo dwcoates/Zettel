@@ -394,12 +394,21 @@ func (i *Index) glob(pattern string) []string {
 // broken file is read by every refresh and by every direct lookup that globs
 // over it, and a line per read would drown the log without adding a fact.
 func (i *Index) malformed(path, what string) {
-	if i.warned[path] {
+	if !i.firstDefect(path) {
 		return
 	}
-	i.warned[path] = true
 	i.log.With(logging.Context{Operation: "identity-record", Level: "warn", Path: path}).Log(
 		"ignoring an identity record: {what}", logging.Values{"what": what})
+}
+
+// firstDefect remembers that a record's defect is being stated, and reports
+// whether it is the first time (warned).
+func (i *Index) firstDefect(path string) bool {
+	if i.warned[path] {
+		return false
+	}
+	i.warned[path] = true
+	return true
 }
 
 // readJSON reads one identity record. An ABSENT file is silent — the shim may
@@ -412,7 +421,10 @@ func (i *Index) readJSON(path string, into any) recordState {
 		if os.IsNotExist(err) {
 			return recordAbsent
 		}
-		i.malformed(path, "it could not be read, so the conversation it names resolves through what was last read from it, or to no book when nothing was: "+err.Error())
+		if i.firstDefect(path) {
+			i.log.With(logging.Context{Operation: "identity-record", Level: "warn", Path: path}).Log(
+				"an identity record could not be read, so the conversation it names resolves through what was last read from it, or to no book when nothing was: {cause}", logging.Values{"cause": err.Error()})
+		}
 		return recordUnreadable
 	}
 	if err := json.Unmarshal(raw, into); err != nil {
