@@ -1,6 +1,6 @@
 # Daemon refactor plan
 
-Status: a living plan. Nothing in it is implemented unless a section says so.
+Status: a living plan. Since 2026-12-23 `docs/optimization/decomposition/PLAN.md` holds the module map, the target layers and the order of the split, in place of sections 1.3, 1.4 and 7 here. Nothing in it is implemented unless a section says so.
 Paths are under `~/.config/doom/modules/app/zettel/daemon/` unless they start elsewhere.
 Line numbers were read on 2026-11-26 and drift; the named symbol is the anchor.
 

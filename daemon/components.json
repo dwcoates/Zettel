@@ -1,0 +1,384 @@
+{
+  "about": "The daemon's packages by component, and the packages only the named ones may import. daemon/AGENTS.md, \"The daemon's components and their boundaries\", says how to change it.",
+  "components": {
+    "main": {
+      "about": "The daemon's command, which composes the rest.",
+      "packages": [
+        "cmd/zettel",
+        "cmd/zettel-wsm-probe"
+      ]
+    },
+    "server": {
+      "about": "The Connect surface.",
+      "packages": [
+        "internal/health",
+        "internal/imageorigin",
+        "internal/latestwrite",
+        "internal/opentabs",
+        "internal/pageheld",
+        "internal/pagesupersede",
+        "internal/popuprelay",
+        "internal/prompthandler",
+        "internal/refusalarm",
+        "internal/selectionfollow",
+        "internal/server",
+        "internal/server/servertest",
+        "internal/stallbeat",
+        "internal/streamslot"
+      ]
+    },
+    "verbs": {
+      "about": "What a user or an agent asks of a workspace.",
+      "packages": [
+        "internal/agentverbs",
+        "internal/branchcommits",
+        "internal/briefprompt",
+        "internal/briefprompt/briefprompttest",
+        "internal/children",
+        "internal/classifierupdate",
+        "internal/codespans",
+        "internal/configmonitor",
+        "internal/creategate",
+        "internal/foldsweep",
+        "internal/gather",
+        "internal/intakegate",
+        "internal/landedbranch",
+        "internal/namingdigest",
+        "internal/noticeloop",
+        "internal/owedworktrees",
+        "internal/prioritywire",
+        "internal/replyquote",
+        "internal/retarget",
+        "internal/revision",
+        "internal/signin",
+        "internal/skillrefs",
+        "internal/slugrule",
+        "internal/subagentmaker",
+        "internal/unconfigured",
+        "internal/unconfigured/unconfiguredtest",
+        "internal/untoldnotice",
+        "internal/workspace",
+        "internal/workspacefind",
+        "internal/workspacenotice",
+        "internal/workspacesubs",
+        "internal/worktreedir",
+        "internal/wsedges",
+        "internal/wssummary"
+      ]
+    },
+    "views": {
+      "about": "What the feed, footer, sidebar and topbar draw.",
+      "packages": [
+        "internal/apiresponses",
+        "internal/commandcatalog",
+        "internal/commandcatalog/catalogtest",
+        "internal/composermentions",
+        "internal/composerselections",
+        "internal/deployprogress",
+        "internal/feedid",
+        "internal/feedmarker",
+        "internal/feedorder",
+        "internal/figures",
+        "internal/freshinput",
+        "internal/gnsurl",
+        "internal/hotreload",
+        "internal/latestmodel",
+        "internal/linediff",
+        "internal/mdfence",
+        "internal/mdinline",
+        "internal/memorypopup",
+        "internal/mergestepword",
+        "internal/mergetab",
+        "internal/outputtext",
+        "internal/paint",
+        "internal/prose",
+        "internal/pullrefs",
+        "internal/pyedit",
+        "internal/resolve/feed",
+        "internal/resolve/footer",
+        "internal/resolve/holds",
+        "internal/resolve/ladder",
+        "internal/resolve/nameprefix",
+        "internal/resolve/sidebar",
+        "internal/resolve/topbar",
+        "internal/resolve/turnfault",
+        "internal/resolve/viewbind",
+        "internal/revealpace",
+        "internal/rostermirror",
+        "internal/rostermirror/rostermirrortest",
+        "internal/scenariogolden",
+        "internal/slackrefs",
+        "internal/tokenusage",
+        "internal/viewquiet",
+        "internal/vocab"
+      ]
+    },
+    "queue": {
+      "about": "The delivery of prompts, and the held ones.",
+      "packages": [
+        "internal/classifier",
+        "internal/contextcut",
+        "internal/heldingress",
+        "internal/holdfold",
+        "internal/promptorigin",
+        "internal/promptqueue",
+        "internal/promptroute",
+        "internal/prompts",
+        "internal/sessioncommand",
+        "internal/startslots",
+        "internal/turnlatch"
+      ]
+    },
+    "session": {
+      "about": "One workspace's vendor session: its shim, its watch, its cache and its account.",
+      "packages": [
+        "internal/account",
+        "internal/bringup",
+        "internal/cachelapse",
+        "internal/claudesettings",
+        "internal/detachedkindtest",
+        "internal/effortlevel",
+        "internal/headless",
+        "internal/lifecycle",
+        "internal/lifecycle/ordinary",
+        "internal/lifecycle/remote",
+        "internal/ratelimittest",
+        "internal/sessionlock",
+        "internal/sessionwatcher",
+        "internal/sessionwatcher/watchtest",
+        "internal/sessionwhy",
+        "internal/shimclient",
+        "internal/shimidentity",
+        "internal/shimlife",
+        "internal/shimsocket",
+        "internal/standdown",
+        "internal/startingshim",
+        "internal/storereader",
+        "internal/transportcut",
+        "internal/vendorcall",
+        "internal/zettelsession"
+      ]
+    },
+    "merge": {
+      "about": "The merge queue and its test gate.",
+      "packages": [
+        "internal/handovercheck",
+        "internal/lifecycleconfig",
+        "internal/mainsync",
+        "internal/merge",
+        "internal/mergenotice",
+        "internal/queuesummary",
+        "internal/repodivergence",
+        "internal/semver",
+        "internal/testcases",
+        "internal/testsclient"
+      ]
+    },
+    "deploy": {
+      "about": "Deploys, handovers, bounces, drains and boot.",
+      "packages": [
+        "internal/boot",
+        "internal/bounce",
+        "internal/buildid",
+        "internal/checkout",
+        "internal/daemonaddr",
+        "internal/deploy",
+        "internal/deployedversion",
+        "internal/drain",
+        "internal/editorinstance",
+        "internal/handover",
+        "internal/holderensure",
+        "internal/landingreports",
+        "internal/reqmanifest",
+        "internal/rollout"
+      ]
+    },
+    "state": {
+      "about": "The state database: its connection, layout and tables.",
+      "packages": [
+        "internal/sqlrows",
+        "internal/wsm",
+        "internal/wsm/wsmtest"
+      ]
+    },
+    "metrics": {
+      "about": "The daemon's own measurements.",
+      "packages": [
+        "internal/goroutinedump",
+        "internal/hoststall",
+        "internal/lockwatch",
+        "internal/logsites",
+        "internal/metricsquery",
+        "internal/powerlabels",
+        "internal/powerlabels/powerlabelstest",
+        "internal/pprofsurface",
+        "internal/proflabel",
+        "internal/restarttiming",
+        "internal/restarttiming/restarttimingtest",
+        "internal/runtimemetrics",
+        "internal/vendorspend"
+      ]
+    },
+    "host": {
+      "about": "The machine: banners, browsers, sound and settings.",
+      "packages": [
+        "internal/audiooutput",
+        "internal/chat",
+        "internal/desktopnotify",
+        "internal/emacsapp",
+        "internal/externalbrowser",
+        "internal/features",
+        "internal/ghrefs",
+        "internal/gnsauth",
+        "internal/hotspotdata",
+        "internal/learnclient",
+        "internal/slackchannels",
+        "internal/slacklink",
+        "internal/userenv",
+        "internal/usersetup"
+      ]
+    },
+    "adapters": {
+      "about": "The daemon's side of each auxiliary service.",
+      "packages": [
+        "internal/chessboardrpc",
+        "internal/loginroute",
+        "internal/loginrpc",
+        "internal/newsdigestfront",
+        "internal/newsdigestrpc",
+        "internal/resourcesclient",
+        "internal/resourcesrpc",
+        "internal/watcherpass",
+        "internal/watcherrpc",
+        "internal/watchkeys",
+        "internal/wifirpc",
+        "internal/wifitranslate"
+      ]
+    },
+    "network": {
+      "about": "Whether the machine is online.",
+      "packages": [
+        "internal/hotspotpace",
+        "internal/netstate",
+        "internal/netwatch"
+      ]
+    },
+    "foundation": {
+      "about": "Leaves every component may import. Imports no component.",
+      "packages": [
+        "internal/atomicfile",
+        "internal/backoff",
+        "internal/changesignal",
+        "internal/childproc",
+        "internal/clock",
+        "internal/clock/clocktest",
+        "internal/ctxend",
+        "internal/dirpath",
+        "internal/dlog",
+        "internal/durationknob",
+        "internal/envc",
+        "internal/gitclient",
+        "internal/gitlayout",
+        "internal/goldenfile",
+        "internal/h2cclient",
+        "internal/h2cclient/h2cclienttest",
+        "internal/h2cclient/h2ctest",
+        "internal/h2cserver",
+        "internal/hangup",
+        "internal/heldlistenertest",
+        "internal/hostshortage",
+        "internal/ids",
+        "internal/inflight",
+        "internal/kernelevent",
+        "internal/keyedmutex",
+        "internal/notimpl",
+        "internal/procgroup",
+        "internal/protoarm",
+        "internal/publish",
+        "internal/ratewindow",
+        "internal/recency",
+        "internal/recordlock",
+        "internal/recordlock/locktest",
+        "internal/runecap",
+        "internal/scriptrunner",
+        "internal/servicemain",
+        "internal/shellword",
+        "internal/shorthash",
+        "internal/stateroot",
+        "internal/tempdirs",
+        "internal/tempdirs/tempdirstest",
+        "internal/textline"
+      ]
+    },
+    "service-watcher": {
+      "about": "An auxiliary service's own packages.",
+      "packages": [
+        "cmd/zettel-watcher",
+        "internal/ghclient",
+        "internal/gnsclient",
+        "internal/prwatch",
+        "internal/slackwatch",
+        "internal/watcherhost",
+        "internal/watcherhost/watcherhosttest",
+        "internal/watcherserver",
+        "internal/watcherstore",
+        "internal/watcherstore/watcherstoretest"
+      ]
+    },
+    "service-wifi": {
+      "about": "An auxiliary service's own packages.",
+      "packages": [
+        "cmd/zettel-wifi",
+        "internal/appfreeze",
+        "internal/persistentwifi",
+        "internal/wifimetrics"
+      ]
+    },
+    "service-resources": {
+      "about": "An auxiliary service's own packages.",
+      "packages": [
+        "cmd/zettel-resources",
+        "internal/procmetrics",
+        "internal/storagesweep",
+        "internal/sweepguard",
+        "internal/webfootprint",
+        "internal/worktreereap",
+        "internal/wsrecord"
+      ]
+    },
+    "service-newsdigest": {
+      "about": "An auxiliary service's own packages.",
+      "packages": [
+        "cmd/zettel-newsdigest",
+        "internal/newsdigest",
+        "internal/newsdigeststore"
+      ]
+    },
+    "service-chessboard": {
+      "about": "An auxiliary service's own packages.",
+      "packages": [
+        "cmd/zettel-chessboard",
+        "internal/chessboard",
+        "internal/chessboardmetrics"
+      ]
+    },
+    "service-login": {
+      "about": "An auxiliary service's own packages.",
+      "packages": [
+        "cmd/zettel-login",
+        "internal/loginpty"
+      ]
+    }
+  },
+  "closed": {
+    "internal/boot": [
+      "cmd/zettel"
+    ],
+    "internal/heldingress": [
+      "cmd/zettel"
+    ],
+    "internal/server": [
+      "cmd/zettel"
+    ]
+  }
+}
