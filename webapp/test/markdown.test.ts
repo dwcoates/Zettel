@@ -355,6 +355,10 @@ describe("inline: bare web URLs", () => {
     );
   });
 
+  it("links a URL whose scheme is in capitals", () => {
+    expect(draw("HTTPS://example.com")).toContain("<a href=");
+  });
+
   it("links an http URL", () => {
     expect(draw("http://example.com")).toContain('<a href="http://example.com"');
   });

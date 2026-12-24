@@ -158,6 +158,9 @@ function liftBareUrls(text: string, lift: (anchor: string) => string): string {
   return out;
 }
 
+/** A web scheme as escaped text writes it, which every link `autolinkEscapedRun` draws opens with (`isWebHref`). */
+const WEB_SCHEME_RE = /https?:\/\//i;
+
 /**
  * A BARE WEB URL IN `inline`'S TEXT IS A LINK, as the markdown-it pipeline's
  * `linkify` makes it one in a block (owner request, 2026-10-26). A metaprompt
@@ -167,8 +170,13 @@ function liftBareUrls(text: string, lift: (anchor: string) => string): string {
  * match written with an `http(s)://` scheme links, never a fuzzy bare host or
  * file name. RUN is escaped text holding no anchor, and every character
  * outside a link keeps its escaped form.
+ *
+ * A run that writes no web scheme holds nothing to link, and is answered
+ * without the linkifier: nearly every run of a tree is one, and the
+ * linkifier's scan of them was a fifth of a tree's render (2026-12-23).
  */
 function autolinkEscapedRun(run: string): string {
+  if (!WEB_SCHEME_RE.test(run)) return run;
   // starts[k] is where plain character k begins in RUN; one past the end closes it.
   let plain = "";
   const starts: number[] = [];
