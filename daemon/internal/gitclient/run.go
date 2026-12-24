@@ -458,7 +458,7 @@ func remoteRefusing(stderr string) bool {
 
 // runRaw invokes git and logs the ordinary path, leaving a nonzero exit for
 // the caller to judge. It is what the methods whose ANSWER is an exit code
-// (MergeNoFF's conflict, IsClean's dirty tree) use.
+// (MergeTree's conflict, IsAncestor's no) use.
 func (c *client) runRaw(ctx context.Context, operation, dir string, args ...string) (invocation, error) {
 	return c.runRawWithEnv(ctx, operation, dir, nil, args...)
 }

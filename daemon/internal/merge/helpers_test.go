@@ -2980,8 +2980,12 @@ type fakeGit struct {
 	refSeqs map[string][]string
 	// refErrs fails ResolveRef of a ref.
 	refErrs map[string]error
-	// outcomes are the MergeNoFF answers, consumed in order.
-	outcomes []gitclient.MergeOutcome
+	// mergeShas are the CommitMerge answers, consumed in order with the last
+	// one standing; merges records what each was asked to make, and mergeErr
+	// fails them all.
+	mergeShas []string
+	merges    []gitclient.MergeCommit
+	mergeErr  error
 	// conflicted are the ConflictedFiles answers, consumed in order.
 	conflicted [][]string
 	// commits are the Commit shas, consumed in order; an exhausted script
@@ -3009,10 +3013,6 @@ type fakeGit struct {
 	// its target.
 	ahead uint32
 
-	// queueTrees and queueBases record every scratch tree the queue made and
-	// the commit each was made at, in order.
-	queueTrees []string
-	queueBases []string
 	// fastForwards records every landing, as "<dir>@<commit>".
 	fastForwards   []string
 	fastForwardErr error
@@ -3086,17 +3086,12 @@ type fakeGit struct {
 	addedWorktrees []string
 	// calls records what was asked of git, in order.
 	calls []string
-	// removedWorktrees records the teardown's removals of a workspace's
-	// worktree; removedQueueTrees the queue's scratch trees it removed.
+	// removedWorktrees records every removal of a worktree.
 	removedWorktrees []string
 	// cleanedWorktrees records an async landing's cleanups through git's
 	// clean door (RemoveCleanWorktree); cleanRemoveErr fails each one.
-	cleanedWorktrees  []string
-	cleanRemoveErr    error
-	removedQueueTrees []string
-	// mergeDirs records where every merge was made; mergeErr fails them all.
-	mergeDirs []string
-	mergeErr  error
+	cleanedWorktrees []string
+	cleanRemoveErr   error
 }
 
 func newFakeGit(seq func() int) *fakeGit {
@@ -3218,32 +3213,10 @@ func (g *fakeGit) CreateWorktree(context.Context, string, string, string, string
 	return nil
 }
 
-// RemoveWorktree records a removal of one of the queue's own scratch trees
-// apart from the removal of a workspace's worktree, because the two are
-// different acts with different ordering rules.
 func (g *fakeGit) RemoveWorktree(_ context.Context, _, worktreeDir string) error {
-	g.mu.Lock()
-	queueTree := slices.Contains(g.queueTrees, worktreeDir)
-	g.mu.Unlock()
-	if queueTree {
-		g.record("remove_queue_tree")
-		g.mu.Lock()
-		g.removedQueueTrees = append(g.removedQueueTrees, worktreeDir)
-		g.mu.Unlock()
-		return nil
-	}
 	g.record("remove_worktree")
 	g.mu.Lock()
 	g.removedWorktrees = append(g.removedWorktrees, worktreeDir)
-	g.mu.Unlock()
-	return nil
-}
-
-func (g *fakeGit) AddDetachedWorktree(_ context.Context, _, worktreeDir, commit string) error {
-	g.record("add_detached_worktree")
-	g.mu.Lock()
-	g.queueTrees = append(g.queueTrees, worktreeDir)
-	g.queueBases = append(g.queueBases, commit)
 	g.mu.Unlock()
 	return nil
 }
@@ -3363,24 +3336,22 @@ func (g *fakeGit) RepositoryOf(_ context.Context, dir string) (string, bool, err
 	return dir, true, nil
 }
 
-func (g *fakeGit) MergeNoFF(_ context.Context, dir, commit, _ string) (gitclient.MergeOutcome, error) {
-	g.record("merge_no_ff")
+func (g *fakeGit) CommitMerge(_ context.Context, merge gitclient.MergeCommit) (string, error) {
+	g.record("commit_merge")
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.mergeDirs = append(g.mergeDirs, dir)
-	// The outcomes answer in order and the LAST ONE STANDS: every attempt
-	// makes the merge again, and a branch nobody changed merges the same way.
-	var out gitclient.MergeOutcome
-	if len(g.outcomes) > 0 {
-		out = g.outcomes[0]
-		if len(g.outcomes) > 1 {
-			g.outcomes = g.outcomes[1:]
-		}
-	}
+	g.merges = append(g.merges, merge)
 	if g.mergeErr != nil {
-		return gitclient.MergeOutcome{}, g.mergeErr
+		return "", g.mergeErr
 	}
-	return out, nil
+	if len(g.mergeShas) == 0 {
+		return "", errors.New("fake git: no merge commit is scripted")
+	}
+	sha := g.mergeShas[0]
+	if len(g.mergeShas) > 1 {
+		g.mergeShas = g.mergeShas[1:]
+	}
+	return sha, nil
 }
 
 func (g *fakeGit) ConflictedFiles(context.Context, string) ([]string, error) {
@@ -5509,9 +5480,9 @@ func (h *harness) keyRegisteredRepo() {
 	h.git.commonDirs[h.repoRoot] = string(h.repoKey())
 }
 
-// landsCleanly scripts a clean no-ff merge producing one commit.
+// landsCleanly scripts a merge commit of one commit.
 func (h *harness) landsCleanly(sha string) {
-	h.git.outcomes = append(h.git.outcomes, gitclient.MergeOutcome{Landed: &gitclient.Commit{SHA: sha}})
+	h.git.mergeShas = append(h.git.mergeShas, sha)
 	h.git.landed = []gitclient.Commit{{SHA: sha, Subject: "the work"}}
 }
 
@@ -5555,11 +5526,6 @@ func (h *harness) ownCheckout() {
 	h.mu.Lock()
 	h.config.Deploy = forUsers(mainOnly(scriptHookOf(deployScript)))
 	h.mu.Unlock()
-}
-
-// mergeConflicted scripts a no-ff merge that stopped on conflicts.
-func mergeConflicted(files ...string) gitclient.MergeOutcome {
-	return gitclient.MergeOutcome{Conflicted: files}
 }
 
 // configurePromptHooks records the workspace's creation hooks: pre- and post-deploy prompts.

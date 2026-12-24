@@ -177,7 +177,6 @@ func TestARelaunchedDaemonReplaysARepairTurnInItsTabAlone(t *testing.T) {
 	// session resolves (the repair turn under test), and whose second it gives
 	// up on, so the merge FAILS and the requester stays open and served.
 	s := newSourcedRepo(t)
-	s.d.ExpectWarnings("daemon.gitclient.merge_no_ff")
 
 	root := s.f.watchRootFeed()
 	harness.CommitWork(t, s.f.ws.GetDir(), "work.txt")

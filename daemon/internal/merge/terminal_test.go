@@ -247,7 +247,7 @@ func TestSelfReloadCarriesTheLandedRange(t *testing.T) {
 	// Arrange: a merge landing two commits.
 	h := newHarness(t)
 	h.ownCheckout()
-	h.git.outcomes = append(h.git.outcomes, gitclient.MergeOutcome{Landed: &gitclient.Commit{SHA: "abc123def4567"}})
+	h.landsCleanly("abc123def4567")
 	h.git.landed = []gitclient.Commit{{SHA: "one"}, {SHA: "two"}}
 	h.git.changed = []string{"daemon/x.go"}
 	h.gatePasses("daemon")
@@ -776,7 +776,7 @@ func TestAbandonedMergeDrawsNoTerminalCommit(t *testing.T) {
 	if facts, has := h.o.Facts(theWorkspace); has && facts.State != "none" {
 		t.Fatalf("an abandoned merge left facts %+v", facts)
 	}
-	if h.git.seen("merge_no_ff") {
+	if h.git.seen("commit_merge") {
 		t.Fatal("an abandoned merge ran the merge")
 	}
 }

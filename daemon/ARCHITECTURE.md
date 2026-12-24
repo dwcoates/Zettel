@@ -57,7 +57,7 @@ daemon/
     wsm/           the state client (SQLite; the durable fact inventory; lease policy metadata)
     sessionlock/   shim-held kernel lock PROBES (path derivation + flock probe); daemon never holds
     shimclient/    spawn/supervise/redial/adopt + every shim.v1 verb + watch streams + occupancy mutex
-    gitclient/     git leaf: create/merge no-ff/revert/remove/nuke/identity/landed range/env hygiene
+    gitclient/     git leaf: create/merge commit/revert/remove/nuke/identity/landed range/env hygiene
     account/       config-dir determination (path under $MULTI_REPO_ROOT), .claude.json email, transcript porting
     externalbrowser/  pinned external browser launch (OpenExternal)
     login/         per-account pty running `claude /login`, scrollback, attach/resize/close
@@ -329,7 +329,7 @@ type Git interface {
   CommonDir(ctx, dir string) (string, error)                    // canonicalized (symlinks resolved)
   MainWorktree(ctx, dir string) (string, error)                 // the repository's dir; a bare repo is an error
   RepositoryOf(ctx, dir string) (string, ok bool, err error)    // MainWorktree's PROBE half: outside every repo is an ordinary false, never an error record
-  MergeNoFF(ctx, targetDir, sourceBranch, message string) (MergeOutcome, error)  // Landed{Commit} | Conflicted{Files}
+  CommitMerge(ctx, merge MergeCommit) (sha string, error)       // a merge of the head's own tree; nothing checked out, no ref moved
   ConflictedFiles(ctx, dir string) ([]string, error); AbortMerge(ctx, dir string) error
   RevertMerge(ctx, targetDir, mergeCommit string) error
   LandedRange(ctx, targetDir, mergeCommit string) ([]Commit, error)  // second-parent history
@@ -525,23 +525,25 @@ the merge at once) → fixes (the agent is handed the failing tests by name in
 `.zettel-merge-failing-tests`, read off the archive by `failingtests.go`,
 and commits a repair on its own branch; the selected suites run again; five
 fixing attempts in a row that leave the gate failing fail the merge, a pass
-resets the count, and an attempt a restart cut never counts) → a fast-forward of the target to the tested
-commit (a target that moved is merged onto again). The target is never a
+resets the count, and an attempt a restart cut never counts) → the merge commit of
+the gated head's own tree onto the tip (`gitclient.CommitMerge`, nothing checked
+out) → a fast-forward of the target to it (a target that moved starts the
+attempt over on its new tip). The target is never a
 working tree for the merge, so a failed, parked or abandoned merge leaves it
 untouched. A branch already contained in the target concludes as merged with
 nothing to land. The gate and remediation rules are owner-ruled (2026-10-12)
 and stated in full in the module's AGENTS.md, "The merge queue's test gate and
 remediation contract"; they change only after a conversation with the owner.
 
-A repository's SLOT (`slot.go`) is the one right to make a tree, run the
-gate and move the target; the admission pump is its only grantor and the
+A repository's SLOT (`slot.go`) is the one right to rebase, run the gate and
+move the target; the admission pump is its only grantor and the
 repository's kernel lock travels with it. A PARKED run yields its slot, so
 the merges behind it proceed; once its guidance turn has ended it waits for
 the slot again and makes its merge afresh on the new tip. Every end of a run
 -- landed, failed, abandoned, stopped -- goes through the one teardown, which
-releases the lease, the queue entry, the open ledger intervals, the tree and
-the slot. A repair, of a test or of a conflict, may change any file, the merge
-queue's and the test runner's included. Every brief and every guidance is
+releases the lease, the queue entry, the open ledger intervals and the slot.
+A repair, of a test or of a conflict, may change any file, the merge queue's
+and the test runner's included. Every brief and every guidance is
 addressed to the merging workspace's own session.
 
 Tabs are FeedMergeTab rows on the merge bubble's sub-feed

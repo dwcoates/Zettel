@@ -484,8 +484,21 @@ func splitPrefix(top, dir string) []string {
 func revParse(s *State, repo *Repo, wt *Worktree, dir string, subject []string) Result {
 	// `--git-path <name>` names a path inside the worktree's own git dir,
 	// absolute, which is how a rebase in progress is found.
-	if len(subject) == 3 && subject[1] == "--git-path" && wt != nil {
-		return Result{Stdout: filepath.Join(gitDir(repo, wt), subject[2]) + "\n"}
+	// Several are named in one call, a line for each. Hooks are the
+	// repository's, never one worktree's.
+	if len(subject) >= 3 && len(subject)%2 == 1 && subject[1] == "--git-path" && wt != nil {
+		var b strings.Builder
+		for i := 1; i < len(subject); i += 2 {
+			if subject[i] != "--git-path" {
+				return Result{Stderr: fmt.Sprintf("fatal: fakegit has no fixture for `git %s`\n", strings.Join(subject, " ")), Exit: 128}
+			}
+			root := gitDir(repo, wt)
+			if strings.HasPrefix(subject[i+1], "hooks/") {
+				root = repo.CommonDir
+			}
+			b.WriteString(filepath.Join(root, subject[i+1]) + "\n")
+		}
+		return Result{Stdout: b.String()}
 	}
 	// A fixture repository has no remotes, so every `@{upstream}` reference
 	// is refused exactly as real git refuses it. This has to come first:
@@ -808,8 +821,8 @@ func forceCount(subject []string) int {
 	return n
 }
 
-// addDetached implements `worktree add --detach <dir> <commit>`: the merge
-// queue's scratch tree, which names no branch.
+// addDetached implements `worktree add --detach <dir> <commit>`: a tree that
+// names no branch.
 func addDetached(s *State, repo *Repo, subject []string) Result {
 	var args []string
 	for _, a := range subject[2:] {
@@ -887,9 +900,8 @@ func merge(s *State, repo *Repo, wt *Worktree, subject []string) Result {
 	}
 	for i, c := range s.Conflicts {
 		// A CONFLICT SCRIPTED ON ANY TREE OF THE REPOSITORY applies to a merge
-		// in any of its trees: the queue merges in a scratch tree of its own,
-		// whose path a test does not know, and the conflict is a fact about
-		// the two histories, not about the directory.
+		// in any of its trees: the conflict is a fact about the two histories,
+		// not about the directory.
 		if !sameRepoTree(repo, c.Dir, wt.Dir) || c.Branch != source {
 			continue
 		}
@@ -1854,18 +1866,34 @@ func writeTree(s *State, wt *Worktree) Result {
 	return Result{Stdout: tree + "\n"}
 }
 
-// commitTree answers `commit-tree <tree> -p <parent> -m <message>`: a new
-// commit on no branch, its sha printed.
+// commitTree answers the two forms of `commit-tree` the daemon speaks, each a
+// new commit on no branch, its sha printed: `<tree> -p <parent> -m <message>`
+// (a preserved worktree), and `-p <base> -p <head> -m <message> <head>^{tree}`
+// (the merge queue's merge commit, whose tree and paths are the head's).
 func commitTree(s *State, repo *Repo, wt *Worktree, subject []string) Result {
-	if len(subject) != 6 || subject[2] != "-p" || subject[4] != "-m" {
-		return Result{Stderr: "fatal: fakegit: only `commit-tree <tree> -p <parent> -m <message>` is modeled\n", Exit: 128}
+	switch {
+	case len(subject) == 6 && subject[2] == "-p" && subject[4] == "-m":
+		parent, ok := s.resolve(repo, wt, subject[3])
+		if !ok {
+			return Result{Stderr: fmt.Sprintf("fatal: not a valid object name %s\n", subject[3]), Exit: 128}
+		}
+		c := s.AddCommit(repo, "", subject[5], []string{parent}, nil)
+		return Result{Stdout: c.SHA + "\n"}
+	case len(subject) == 8 && subject[1] == "-p" && subject[3] == "-p" && subject[5] == "-m" && subject[7] == subject[4]+"^{tree}":
+		var parents []string
+		for _, ref := range []string{subject[2], subject[4]} {
+			sha, ok := s.resolve(repo, wt, ref)
+			if !ok || s.Commits[sha] == nil {
+				return Result{Stderr: fmt.Sprintf("fatal: not a valid object name %s\n", ref), Exit: 128}
+			}
+			parents = append(parents, sha)
+		}
+		head := s.Commits[parents[1]]
+		c := s.AddCommit(repo, "", subject[6], parents, head.Paths)
+		c.Tree = head.TreeOf()
+		return Result{Stdout: c.SHA + "\n"}
 	}
-	parent, ok := s.resolve(repo, wt, subject[3])
-	if !ok {
-		return Result{Stderr: fmt.Sprintf("fatal: not a valid object name %s\n", subject[3]), Exit: 128}
-	}
-	c := s.AddCommit(repo, "", subject[5], []string{parent}, nil)
-	return Result{Stdout: c.SHA + "\n"}
+	return Result{Stderr: fmt.Sprintf("fatal: fakegit has no fixture for `git %s`\n", strings.Join(subject, " ")), Exit: 128}
 }
 
 // tag models the three forms the merge queue's versioning speaks:

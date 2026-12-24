@@ -301,8 +301,7 @@ func (o *orchestrator) recoverAdmitted(ctx context.Context, repo wsm.RepoKey, en
 	}
 	if held {
 		// THE QUEUE'S TREES OF THE DEAD RUN GO FIRST. They hold nothing the
-		// target depends on -- the target never moved for them -- and the
-		// next run makes trees of its own under its own lease.
+		// target depends on: the target never moved for them.
 		repoDir := string(repo)
 		if jobErr == nil {
 			repoDir = target

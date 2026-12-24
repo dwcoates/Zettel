@@ -62,10 +62,6 @@ type Git interface {
 	// RenameBranch renames a local branch, a rename already made being no
 	// failure.
 	RenameBranch(ctx context.Context, repoDir, from, to string) error
-	// AddDetachedWorktree checks commit out at worktreeDir on a DETACHED HEAD,
-	// creating no branch. It is the merge queue's own scratch tree: the merge
-	// is made and tested there, and nothing names it but its directory.
-	AddDetachedWorktree(ctx context.Context, repoDir, worktreeDir, commit string) error
 	// FastForward moves dir's checked-out branch, and its tree, forward to
 	// commit. It refuses anything that is not a fast-forward.
 	FastForward(ctx context.Context, dir, commit string) error
@@ -103,11 +99,10 @@ type Git interface {
 	// resolution for a directory the caller already knows is a worktree; this
 	// is the question "is it one, and whose".
 	RepositoryOf(ctx context.Context, dir string) (string, bool, error)
-	// MergeNoFF merges sourceBranch into targetDir's checkout with --no-ff.
-	// The outcome is an ANSWER: Landed with the merge commit, or Conflicted
-	// with the files no recorded resolution (rerere) resolved. A merge whose
-	// every conflict one resolved is Landed.
-	MergeNoFF(ctx context.Context, targetDir, sourceBranch, message string) (MergeOutcome, error)
+	// CommitMerge records the merge commit of a head that descends from its
+	// base, whose tree is the head's own, and answers its full sha. It checks
+	// nothing out and moves no ref.
+	CommitMerge(ctx context.Context, merge MergeCommit) (string, error)
 	// Commit records the staged index as a commit and answers its full sha.
 	// It is how a RESOLVED conflict is completed: the resolution flow leaves
 	// the merge's index staged, and this is the one call that closes it.
@@ -257,16 +252,6 @@ type MergeTreeOutcome struct {
 	Tree string
 	// Conflicted reports that the merge would stop on conflicts.
 	Conflicted bool
-}
-
-// MergeOutcome is a merge attempt's answer. Exactly one of Landed and
-// Conflicted is set; neither is a failure.
-type MergeOutcome struct {
-	// Landed is the merge commit when the merge succeeded, nil otherwise.
-	Landed *Commit
-	// Conflicted lists the paths still in conflict when the merge stopped, nil
-	// otherwise.
-	Conflicted []string
 }
 
 // Commit is one commit, as much of it as the daemon uses.

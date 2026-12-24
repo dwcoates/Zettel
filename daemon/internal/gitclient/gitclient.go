@@ -326,16 +326,6 @@ func (c *client) UnregisterMissingWorktree(ctx context.Context, repoDir, worktre
 	return err
 }
 
-// AddDetachedWorktree checks commit out at worktreeDir with a detached HEAD.
-// No branch is created, so nothing but the directory names the tree and its
-// removal leaves no ref behind. It is NOT a workspace: no log sink is attached
-// to it, because no workspace's records belong inside it.
-func (c *client) AddDetachedWorktree(ctx context.Context, repoDir, worktreeDir, commit string) error {
-	_, err := c.run(ctx, "daemon.gitclient.add_detached_worktree", repoDir,
-		"worktree", "add", "--detach", worktreeDir, commit)
-	return err
-}
-
 // FastForward moves dir's checked-out branch and its tree forward to commit.
 // `--ff-only` is the whole contract: a branch that moved since commit was
 // built on is REFUSED by git rather than merged into, so the caller can never
@@ -923,84 +913,6 @@ func (c *client) RepositoryOf(ctx context.Context, dir string) (string, bool, er
 	return "", false, nil
 }
 
-// MergeNoFF merges sourceBranch into targetDir's checkout with --no-ff, and
-// its result is an ANSWER rather than a success-or-failure.
-//
-// --no-ff is the whole point: the landing is ONE merge commit whatever the
-// history looked like, so there is exactly one commit to revert and exactly one
-// second-parent range to read the landed commits off. A fast-forward would
-// leave neither.
-//
-// A CONFLICT IS NOT A FAILURE and the index is LEFT STAGED. Nothing here
-// aborts: the conflicted worktree IS the resolution flow's workbench, and an
-// abort would destroy the very state the conflict agent is dispatched to work
-// in. AbortMerge exists for the caller that decides to give up; this method
-// never decides that for it.
-//
-// A MERGE WHOSE EVERY CONFLICT RERERE RESOLVED LANDS: the resolutions are staged
-// and the merge is committed here. git itself stops such a merge with a nonzero
-// exit, and where the user's config has rerere stage what it resolves, with no
-// path in conflict either, which read as a failed merge and cost a batch a repair
-// (2026-12-25). It runs under rebaseEnv, so the same two answers tell them apart.
-func (c *client) MergeNoFF(ctx context.Context, targetDir, sourceBranch, message string) (MergeOutcome, error) {
-	const operation = "daemon.gitclient.merge_no_ff"
-
-	in, err := c.runRawWithEnv(ctx, operation, targetDir, rebaseEnv,
-		"merge", "--no-ff", "--no-edit", "-m", message, sourceBranch)
-	if err != nil {
-		return MergeOutcome{}, err
-	}
-
-	if in.exitCode == 0 {
-		landed, err := c.commitAt(ctx, operation, targetDir, "HEAD")
-		if err != nil {
-			return MergeOutcome{}, err
-		}
-		return MergeOutcome{Landed: &landed}, nil
-	}
-
-	// A nonzero exit is a conflict only when git actually left conflicted
-	// paths behind. Everything else (a dirty tree, an unknown branch, a
-	// refusal to merge unrelated histories) is a real failure carrying git's
-	// own words.
-	conflicted, err := c.ConflictedFiles(ctx, targetDir)
-	if err != nil {
-		return MergeOutcome{}, err
-	}
-	if len(conflicted) == 0 {
-		failure := in.fail()
-		c.log.Global().Error(operation, "the merge failed without leaving conflicts", in.logContext())
-		return MergeOutcome{}, failure
-	}
-
-	resolved, remaining, err := c.stageRerereResolved(ctx, targetDir, conflicted)
-	if err != nil {
-		return MergeOutcome{}, err
-	}
-	fields := dlog.Context{
-		"dir":           targetDir,
-		"source_branch": sourceBranch,
-		"exit_code":     in.exitCode,
-		"resolved":      resolved,
-		"stdout":        in.stdout,
-		"stderr":        in.stderr,
-	}
-	if len(remaining) == 0 {
-		if _, err := c.Commit(ctx, targetDir, message); err != nil {
-			return MergeOutcome{}, err
-		}
-		landed, err := c.commitAt(ctx, operation, targetDir, "HEAD")
-		if err != nil {
-			return MergeOutcome{}, err
-		}
-		c.log.Global().Info(operation, "the merge's conflicts were all resolved from recorded resolutions, and it is committed", fields)
-		return MergeOutcome{Landed: &landed}, nil
-	}
-	fields["conflicted"] = remaining
-	c.log.Global().Warn(operation, "the merge conflicted; the index is left staged for resolution", fields)
-	return MergeOutcome{Conflicted: remaining}, nil
-}
-
 // Commit records whatever is staged as a commit and answers its full sha.
 // `--no-edit` keeps git from opening an editor on a merge's prepared message,
 // and `-m` supplies the message the caller composed; the sha is read back with
@@ -1224,27 +1136,6 @@ func (c *client) CurrentBranch(ctx context.Context, dir string) (string, error) 
 		return "", nil
 	}
 	return out, nil
-}
-
-// commitAt reads one commit's facts.
-func (c *client) commitAt(ctx context.Context, operation, dir, ref string) (Commit, error) {
-	out, err := c.run(ctx, operation, dir, "show", "--no-patch", "--format="+commitFormat, ref)
-	if err != nil {
-		return Commit{}, err
-	}
-	commits, err := c.parseCommits(operation, dir, out)
-	if err != nil {
-		return Commit{}, err
-	}
-	if len(commits) != 1 {
-		c.log.Global().Error(operation, "a single-commit read returned a different number of commits", dlog.Context{
-			"dir":   dir,
-			"ref":   ref,
-			"count": len(commits),
-		})
-		return Commit{}, fmt.Errorf("gitclient: reading commit %s in %s returned %d commits", ref, dir, len(commits))
-	}
-	return commits[0], nil
 }
 
 // parseCommits turns the commitFormat output into Commits. A line that does not

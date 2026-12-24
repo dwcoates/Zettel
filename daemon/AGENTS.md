@@ -1641,8 +1641,10 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   (streamed per suite into `<state>/merge-logs/<lease>-tests-<round>.log`);
   fixing attempts x/y under ONE bound (`MaxFixAttempts`), the last failing
   attempt failing the merge in tests (the gate and remediation contract below); committing -- a moved target STARTS
-  OVER, else the non-ff merge commit is made in a detached scratch tree
-  (`<state>/merge-trees/`), every commit from the tip to it is checked to be
+  OVER, else the merge commit is made of the gated head's own tree with
+  nothing checked out (`gitclient.CommitMerge`, which first asserts that the
+  head descends from the tip and keeps the repository's commit signing,
+  signature check and merge hooks), every commit from the tip to it is checked to be
   authored and committed by the global git identity (`identity.go`; any other
   identity, an outside contributor's included, FAILS the merge in other with
   the target unmoved; a deploy with no local merge lands nothing here and is not
@@ -1874,7 +1876,8 @@ gate governor are gone.
     (`dequeue` -> `dropPendingResume`): its entry, its merge lease and its
     progress record go in ONE transaction (`wsm.DropAdmittedMerge`, the owner
     of "a merge lease stands with exactly one queue entry", which
-    `bindMergeHold` relies on), its scratch trees are swept, and its bubble
+    `bindMergeHold` relies on), the scratch trees a daemon before 2026-12-24
+    made for it under `<state>/merge-trees/` are swept, and its bubble
     ends with the running sentence. A failed drop changes nothing and leaves
     it to resume. `dropQueued` refuses an admitted entry with no run and no
     resume here, at ERROR, rather than leave its lease over no entry.

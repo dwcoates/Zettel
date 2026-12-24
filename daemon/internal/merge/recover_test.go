@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -434,8 +435,8 @@ func TestRecoverWithNoDisplacedTurnsResubmitsNothing(t *testing.T) {
 	}
 }
 
-// TestRecoverSweepsTheQueueTreesADeadRunLeft covers the queue's scratch trees
-// across a crash: they are the queue's own, and the recovery removes them.
+// TestRecoverSweepsTheQueueTreesADeadRunLeft covers the scratch trees an older
+// daemon's merge left: they are the queue's own, and the recovery removes them.
 func TestRecoverSweepsTheQueueTreesADeadRunLeft(t *testing.T) {
 	// Arrange: an interrupted merge whose run left two trees behind.
 	h := newHarness(t)
@@ -444,7 +445,7 @@ func TestRecoverSweepsTheQueueTreesADeadRunLeft(t *testing.T) {
 	lease := h.leaseID(t)
 	var want []string
 	for attempt := 1; attempt <= 2; attempt++ {
-		dir := treeFor(h.stateDir, lease, attempt)
+		dir := filepath.Join(h.stateDir, mergeTreesDir, fmt.Sprintf("%s-%d", lease, attempt))
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatalf("making a leftover tree: %v", err)
 		}

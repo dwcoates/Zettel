@@ -494,8 +494,8 @@ func (r *run) stopped(ctx context.Context, err error) bool {
 // failed, abandoned (a dequeue, an evict, its workspace closed), stopped --
 // comes through it, and it gives back everything the run held, in the one
 // order that is safe: the output address, the occupancy, the lease, the
-// displaced turn, the queue entry, the landed worktree, the queue's tree, and
-// the repository's slot and lock. It fires the self-reload last.
+// displaced turn, the queue entry, the landed worktree, and the repository's
+// slot and lock. It fires the self-reload last.
 //
 // terminal, when set, publishes the run's terminal and answers the workspaces
 // it finished, none for every end but a landing's. It runs right after the
@@ -629,9 +629,7 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 				dlog.KeyWorkspaceID: string(r.ws), "worktree": r.subject.dir, "error": err.Error()})
 		}
 	}
-	// THE ONE RELEASE PATH ENDS WITH THE SLOT: the queue tree an attempt was
-	// using goes, then the repository's slot and lock.
-	r.dropTree(ctx)
+	// THE ONE RELEASE PATH ENDS WITH THE SLOT: the repository's slot and lock.
 	r.o.releaseSlot(ctx, r)
 	r.o.redrawQueue(ctx, r.repo)
 	r.selfReload(ctx, out)

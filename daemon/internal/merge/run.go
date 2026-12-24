@@ -242,10 +242,6 @@ type run struct {
 	// is left (timeStep) and measured once at its teardown, or handed to its
 	// deploy's check (deployingstage.go). Guarded by mu.
 	deploying deployingSpan
-	// tree is the current attempt's scratch tree, empty between attempts.
-	tree string
-	// attempts counts the scratch trees made, one per committing attempt.
-	attempts int
 }
 
 // agenticRow is the row an agentic round is drawn in, kept so a merge-tab

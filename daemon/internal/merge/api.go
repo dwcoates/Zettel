@@ -789,9 +789,9 @@ type Deps struct {
 	// without a prompts directory on disk; the production value is BriefsFrom.
 	Briefs BriefLoader
 	// StateDir is the state root, whose merge-logs/ subdirectory archives every
-	// test-gate run's output, and whose merge-trees/ and merge-worktrees/ hold
-	// the queue's own scratch trees and the worktrees it makes for a branch
-	// that has none.
+	// test-gate run's output, whose merge-worktrees/ holds the worktrees the
+	// queue makes for a branch that has none, and whose merge-trees/ may hold
+	// scratch trees an older daemon left (mergeTreesDir).
 	StateDir string
 	// Home is the user's home directory, which a test log's drawn label
 	// shortens to ~. Empty means os.UserHomeDir.
