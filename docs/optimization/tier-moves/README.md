@@ -35,7 +35,7 @@ and lands behind it.
 | That audit's rows for `gitclient`, `zettel-wsm-probe` and the elisp driver's tests | `test-pruning` |
 | The boundaries in `GAPS.md` | `test-tier-moves` |
 | A deploy that never installs its own `lifecycle.yaml`, found by the audit of untested boundaries: the config moves into the daemon's binary, and the build's facts into one shared file | `deploy-config-in-binary` |
-| A session's feed that stays silent, or waits 10 seconds, when the store cannot serve its watch, found the same way | `store-outage-feed-recovery` |
+| A session's feed that stays silent, or waits 10 seconds, when the store cannot serve its watch, found the same way; and an update or a retirement written while no watch stood, which no re-open serves (a `store.v1` addition: a write-order mark) | `store-outage-feed-recovery` |
 | What the second reading of `STAY.tsv` across suites found (2026-12-24): tests that assert less than their row says, tests that can share a boot, and boundaries no kept test crosses | `test-tier-moves` |
 
 After the landings: the CPU of the tests that stay, measured in the gates, and
