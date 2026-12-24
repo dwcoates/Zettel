@@ -1053,8 +1053,13 @@ func TestABatchWhoseConversionLostTheStoreIsNotWritten(t *testing.T) {
 	// Arrange: the store refuses the terminal, and would take the batch.
 	store := &fakeStore{}
 	h := newHarness(t, store)
-	h.sc.TaskSpawned("bsh1", "toolu_unread_run", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
-	h.transcript(t, "sess-1", healNotificationLine)
+	h.transcript(t, "sess-1",
+		`{"type":"assistant","uuid":"u1","isSidechain":false,"timestamp":"2026-08-29T12:00:00.000Z","message":{"id":"m1","role":"assistant","content":[`+
+			`{"type":"tool_use","id":"toolu_unread_run","name":"Bash","input":{"command":"sleep 1","run_in_background":true}}]}}`,
+		`{"type":"user","uuid":"u2","isSidechain":false,"timestamp":"2026-08-29T12:00:01.000Z","message":{"role":"user","content":[`+
+			`{"type":"tool_result","tool_use_id":"toolu_unread_run","content":[{"type":"text","text":"started"}]}]},"toolUseResult":{"stdout":"","backgroundTaskId":"bsh1"}}`,
+		`{"type":"user","uuid":"u3","isSidechain":false,"entrypoint":"cli","origin":{"kind":"task-notification"},"timestamp":"2026-08-29T12:00:02.000Z","message":{"role":"user","content":`+
+			`"<task-notification>\n<task-id>bsh1</task-id>\n<tool-use-id>toolu_unread_run</tool-use-id>\n<status>completed</status>\n</task-notification>"}}`)
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
