@@ -489,8 +489,14 @@ environment. Every flag is optional.
    closed workspaces still hold a held prompt, lease or merge-queue entry, is
    KEPT at WARN), and — for a successor
    — `rollout.Controller.Join`. A JOINING SUCCESSOR RECONCILES NOTHING, so the
-   missing-directory close is also done by `verbs.PublishRegistry`, the walk
-   that publishes the opening roster;
+   missing-directory close is also done by `verbs.PublishOpeningViews`, the walk
+   that publishes the opening roster. THE START'S TWO WALKS OVER EVERY WORKSPACE
+   (`BindViews` and `PublishOpeningViews`, `internal/workspace/startwalk.go`) READ
+   BY KIND, NEVER BY WORKSPACE: a view that a workspace is brought up with states
+   its facts through `viewFacts`, whose batched and shared answers the opening
+   walk gives, and `TestTheStartReadsByKindNeverByWorkspace` fails on a read made
+   once per workspace. The INFO record `daemon.cmd.start_steps` says where a
+   start's time went, step by step;
 9. `server.New` behind `server.H2C` on the claimed listener;
 10. an orderly exit on SIGINT/SIGTERM: the advertisement is withdrawn (only
     while it still names THIS daemon's address, so a handover successor's
