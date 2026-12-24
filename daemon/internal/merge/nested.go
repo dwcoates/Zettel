@@ -691,9 +691,8 @@ func (r *run) publishRunOutput(round tabRound, st tabState, output *frontendv1.F
 // still read the state database, which the store decides as it writes
 // (wsm.PutMergeTestsRunOutput). The page draws either form.
 //
-// OUTPUT THAT COULD NOT BE STORED IS AN ERROR, and no suite is marked: the
-// run's tab and its log link stand, and no row promises output the daemon
-// cannot give.
+// OUTPUT THAT COULD NOT BE STORED IS AN ERROR, and the run keeps it inline too:
+// no row promises output the daemon cannot give, and none loses what it has.
 func (r *run) storeRunOutput(round tabRound, output *frontendv1.FeedMergeTestsRunOutput) {
 	painted := wsm.PaintedMergeTestsRunOutput(output)
 	if painted == nil || r.exiting() {
@@ -705,11 +704,11 @@ func (r *run) storeRunOutput(round tabRound, output *frontendv1.FeedMergeTestsRu
 	ctx := context.Background()
 	stored, err := r.o.deps.DB.PutMergeTestsRunOutput(ctx, r.ws, row, painted)
 	if err != nil {
-		r.o.log(ctx, r.ws).Error("daemon.merge.tests", "could not store the run's painted output; its tab shows none", dlog.WithCause(dlog.Context{
+		r.o.log(ctx, r.ws).Error("daemon.merge.tests", "could not store the run's painted output apart from its row; the row keeps it", dlog.WithCause(dlog.Context{
 			"workspace": string(r.ws), "round": round.n, "row": row, "suites": len(painted.GetSuites())}, err))
 	}
-	if stored || err != nil {
-		wsm.StripMergeTestsRunOutput(output, stored)
+	if stored {
+		wsm.StripMergeTestsRunOutput(output)
 	}
 }
 

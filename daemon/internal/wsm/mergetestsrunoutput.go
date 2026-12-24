@@ -101,19 +101,17 @@ func PaintedMergeTestsRunOutput(run *frontendv1.FeedMergeTestsRunOutput) *fronte
 }
 
 // StripMergeTestsRunOutput takes the inline output out of every suite of RUN
-// that carries some, marking each as having output STORED when it was: with
+// that carries some, marking each as having output stored: with
 // PaintedMergeTestsRunOutput it is the ONE split of a run from its output,
 // which the merge's publication, a row's write and the move of the older rows
 // all make.
-func StripMergeTestsRunOutput(run *frontendv1.FeedMergeTestsRunOutput, stored bool) {
+func StripMergeTestsRunOutput(run *frontendv1.FeedMergeTestsRunOutput) {
 	for _, suite := range run.GetSuites() {
 		if len(suite.GetOutput()) == 0 {
 			continue
 		}
 		suite.Output = nil
-		if stored {
-			suite.OutputStored = &frontendv1.FeedMergeTestSuiteOutputStored{}
-		}
+		suite.OutputStored = &frontendv1.FeedMergeTestSuiteOutputStored{}
 	}
 }
 
@@ -151,7 +149,7 @@ func splitRunRow(raw []byte) (*splitRun, error) {
 func takeRowOutput(row *frontendv1.FeedRow) *frontendv1.FeedMergeTestsRunPaintedOutput {
 	run := row.GetMergeTab().GetTestsRun().GetOutput()
 	painted := PaintedMergeTestsRunOutput(run)
-	StripMergeTestsRunOutput(run, true)
+	StripMergeTestsRunOutput(run)
 	return painted
 }
 

@@ -815,7 +815,7 @@ func TestPublishRunOutputKeepsItInlineWhileAnOlderBuildCanReadTheFile(t *testing
 	if got := marks(drawn); !slices.Equal(got, []bool{false, false}) || drawn.GetSuites()[0].GetOutput()[0].GetText() != "FAIL a" {
 		t.Fatalf("the run drew %v, want daemon's output inline and no suite marked", drawn)
 	}
-	if errs := h.recordsFor("error", "daemon.merge.tests", "could not store the run's painted output; its tab shows none"); len(errs) != 0 {
+	if errs := h.recordsFor("error", "daemon.merge.tests", "could not store the run's painted output apart from its row; the row keeps it"); len(errs) != 0 {
 		t.Fatalf("records = %+v, want none: this is no failure", errs)
 	}
 }
@@ -834,7 +834,7 @@ func TestPublishRunOutputOfARunWithNoneStoresNothing(t *testing.T) {
 	}
 }
 
-func TestPublishRunOutputThatCannotBeStoredMarksNoSuiteAndRecordsAnError(t *testing.T) {
+func TestPublishRunOutputThatCannotBeStoredKeepsItInlineAndRecordsAnError(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	h.db.runOutputErr = errors.New("database is locked")
@@ -845,10 +845,10 @@ func TestPublishRunOutputThatCannotBeStoredMarksNoSuiteAndRecordsAnError(t *test
 
 	// Assert
 	drawn := h.feed.lastTabOfKind(rowTestsRun).GetTestsRun().GetOutput()
-	if got := marks(drawn); !slices.Equal(got, []bool{false, false}) || len(drawn.GetSuites()[0].GetOutput()) != 0 {
-		t.Fatalf("the run drew %v, want both suites unmarked and no output inline", drawn)
+	if got := marks(drawn); !slices.Equal(got, []bool{false, false}) || len(drawn.GetSuites()[0].GetOutput()) != 1 || drawn.GetSuites()[0].GetOutput()[0].GetText() != "FAIL a" {
+		t.Fatalf("the run drew %v, want daemon's output inline and no suite marked", drawn)
 	}
-	records := h.recordsFor("error", "daemon.merge.tests", "could not store the run's painted output; its tab shows none")
+	records := h.recordsFor("error", "daemon.merge.tests", "could not store the run's painted output apart from its row; the row keeps it")
 	if len(records) != 1 || records[0].Context["cause"] != "database is locked" || records[0].Context["round"] != 2 || records[0].Context["row"] == "" {
 		t.Fatalf("records = %+v, want one ERROR naming the round, the row and the cause", records)
 	}
