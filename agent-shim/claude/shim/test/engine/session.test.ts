@@ -16,7 +16,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { logRecordsDuring, logRecordsSince, logSinkMark, untilLogged } from "../log-records.js";
 import { holds, untilPushed } from "../until-pushed.js";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
-import { Code } from "@connectrpc/connect";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { conversationv1, shimv1, storev1 } from "../../src/proto.js";
 import { recordAgentBinaryVersion, resetAgentBinaryVersionForTest } from "../../src/build-identity.js";
 import { CACHE_TTL_1H_MS, CACHE_TTL_5M_MS } from "../../src/engine/cold.js";
