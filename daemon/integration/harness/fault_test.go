@@ -167,22 +167,16 @@ func TestRecordFaultFailsExactlyWhatTheSweepFails(t *testing.T) {
 			// Arrange
 			d := newOwnerForViews(t, t)
 			d.ExpectWarnings(tc.declared...)
+			pid := viewPID
 			if tc.otherPID {
-				process, err := os.FindProcess(viewPID + 1)
-				if err != nil {
-					t.Fatalf("FindProcess: %v", err)
-				}
-				d.cmd = &exec.Cmd{Process: process}
+				pid++
 			}
-			appendRecords(t, d, tc.record)
+			tc.record.PID = viewPID
 
 			// Act
-			cause, err := d.recordFault(map[string]int{})
+			cause := d.recordFault(pid, []LogRecord{tc.record})
 
 			// Assert
-			if err != nil {
-				t.Fatalf("recordFault: %v", err)
-			}
 			if tc.wantFault != (cause != nil) {
 				t.Fatalf("recordFault = %v, want a fault: %v", cause, tc.wantFault)
 			}
@@ -190,64 +184,6 @@ func TestRecordFaultFailsExactlyWhatTheSweepFails(t *testing.T) {
 				t.Fatalf("recordFault = %v, want it to name daemon.boom", cause)
 			}
 		})
-	}
-}
-
-func TestTheRecordLatchEndsItsContextWithTheRecord(t *testing.T) {
-	// Arrange
-	d := newOwnerForViews(t, t)
-	ctx := d.watchRecords(t, context.Background())
-	wait, cancel := grantedclock.WithBound(ctx, time.Hour)
-	defer cancel()
-
-	// Act
-	appendRecords(t, d, warnFor("", "daemon.boom"))
-
-	// Assert
-	<-wait.Done()
-	if why := grantedclock.Explain(wait); why == nil || !strings.Contains(why.Error(), "WARN daemon.boom") {
-		t.Fatalf("Explain = %v, want the WARN daemon.boom record", why)
-	}
-}
-
-func TestTheRecordLatchReportsARecordOnce(t *testing.T) {
-	// Arrange
-	d := newOwnerForViews(t, t)
-	appendRecords(t, d, warnFor("", "daemon.boom"))
-	read := map[string]int{}
-	if cause, err := d.recordFault(read); cause == nil || err != nil {
-		t.Fatalf("first read = (%v, %v), want the fault", cause, err)
-	}
-
-	// Act
-	cause, err := d.recordFault(read)
-
-	// Assert
-	if cause != nil || err != nil {
-		t.Fatalf("second read = (%v, %v), want nothing new", cause, err)
-	}
-}
-
-func TestTheRecordLatchOfTheOwnerLeavesAViewsClaimedRecords(t *testing.T) {
-	// Arrange
-	owner := newOwnerForViews(t, t)
-	viewTB := NewRecordingTB(t, "TestMine")
-	defer viewTB.RunCleanups()
-	view := owner.View(viewTB)
-	mine := t.TempDir()
-	view.Claim(mine)
-	appendRecords(t, owner, warnFor(mine, "daemon.mine"))
-
-	// Act
-	ownerCause, _ := owner.recordFault(map[string]int{})
-	viewCause, _ := view.recordFault(map[string]int{})
-
-	// Assert
-	if ownerCause != nil {
-		t.Fatalf("the owner's latch = %v, want it to leave the view's claimed record", ownerCause)
-	}
-	if viewCause == nil || !strings.Contains(viewCause.Error(), "daemon.mine") {
-		t.Fatalf("the view's latch = %v, want its claimed record", viewCause)
 	}
 }
 

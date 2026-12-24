@@ -1,20 +1,16 @@
 package harness
 
 import (
-	"bufio"
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 	"zettel/logging/sockethold"
@@ -53,6 +49,11 @@ type LogRecord struct {
 
 	// Raw is the line as written, for the assertions that care about shape.
 	Raw string `json:"-"`
+
+	// at is Timestamp parsed as the record is read, and atErr why it does not
+	// parse, for a reader that orders records.
+	at    time.Time
+	atErr error
 }
 
 // RunLogPath is the size-rotated run log shared across process restarts.
@@ -422,16 +423,10 @@ func ReadLog(t testing.TB, path string) []LogRecord { return readLog(t, path) }
 // exactly as before. Only the unterminated remainder after the final newline
 // is skipped, and the next poll reads it whole.
 //
-// IT READS ONLY WHAT WAS APPENDED SINCE ITS LAST READ OF THE FILE. Every
-// await polls a growing sink, and decoding the whole file on every poll made
-// the reads quadratic: profiled across the daemon suite, readLog was a fifth
-// of the test binary's own CPU. A file's decoded records are kept with the
-// offset of the last newline they ended at, for the life of the test that
-// first read it, and a later read decodes only the complete lines after
-// that offset. A file that is replaced (another inode) or shorter than the
-// offset (truncated) is read again from its start. Callers share the decoded
-// records and only read them; the slice is clipped, so a caller's append
-// never writes into the shared one.
+// IT READS ONLY WHAT WAS APPENDED SINCE THE LAST READ OF THE FILE, by whoever
+// read it (logreader.go). Callers share the decoded records and only read
+// them; the slice is clipped, so a caller's append never writes into the
+// shared one.
 func readLog(t testing.TB, path string) []LogRecord {
 	t.Helper()
 	records, err := readLogRecords(t, path)
@@ -468,13 +463,11 @@ func readLogRecords(t testing.TB, path string) ([]LogRecord, error) {
 	merged := append(slices.Clip(logRecords), warningRecords...)
 	var parseErr error
 	slices.SortStableFunc(merged, func(a, b LogRecord) int {
-		at, aerr := time.Parse(time.RFC3339Nano, a.Timestamp)
-		bt, berr := time.Parse(time.RFC3339Nano, b.Timestamp)
-		if aerr != nil || berr != nil {
-			parseErr = errors.Join(parseErr, aerr, berr)
+		if a.atErr != nil || b.atErr != nil {
+			parseErr = errors.Join(parseErr, a.atErr, b.atErr)
 			return 0
 		}
-		return at.Compare(bt)
+		return a.at.Compare(b.at)
 	})
 	if parseErr != nil {
 		return nil, fmt.Errorf("%s: a record's timestamp does not parse: %w", path, parseErr)
@@ -501,93 +494,6 @@ func followLog(path string) func() []string {
 // of that log already reads beside it (logFiles).
 func isWarningsFile(path string) bool {
 	return strings.HasSuffix(path, logging.WarningsPath(""))
-}
-
-// readFileRecords reads one log file as readLog describes.
-func readFileRecords(t testing.TB, path string) ([]LogRecord, error) {
-	tail := logReaderFor(t, path)
-	tail.mu.Lock()
-	defer tail.mu.Unlock()
-
-	f, err := os.Open(path)
-	if os.IsNotExist(err) {
-		tail.reset(nil)
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
-	}
-	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, fmt.Errorf("stat %s: %w", path, err)
-	}
-	if tail.info == nil || !os.SameFile(tail.info, info) || info.Size() < tail.offset {
-		tail.reset(info)
-	}
-	if info.Size() == tail.offset {
-		return slices.Clip(tail.records), nil
-	}
-	body := make([]byte, info.Size()-tail.offset)
-	if _, err := f.ReadAt(body, tail.offset); err != nil && err != io.EOF {
-		return nil, fmt.Errorf("read %s: %w", path, err)
-	}
-	// Everything after the last newline is a record still being written.
-	end := bytes.LastIndexByte(body, '\n')
-	if end < 0 {
-		return slices.Clip(tail.records), nil
-	}
-	body = body[:end+1]
-
-	scanner := bufio.NewScanner(bytes.NewReader(body))
-	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-		var rec LogRecord
-		if err := json.Unmarshal([]byte(line), &rec); err != nil {
-			return nil, fmt.Errorf("%s holds a non-JSONL line %q: %w", path, line, err)
-		}
-		rec.Raw = line
-		tail.records = append(tail.records, rec)
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("scan %s: %w", path, err)
-	}
-	tail.offset += int64(end + 1)
-	return slices.Clip(tail.records), nil
-}
-
-// logReader is one log file's decoded records up to offset, the byte after the
-// last newline they ended at.
-type logReader struct {
-	mu      sync.Mutex
-	info    os.FileInfo
-	offset  int64
-	records []LogRecord
-}
-
-func (l *logReader) reset(info os.FileInfo) {
-	l.info, l.offset, l.records = info, 0, nil
-}
-
-// logReaders is every log file's tail, by path, for the tests reading it.
-var logReaders sync.Map
-
-// logReaderFor answers path's tail, creating it for t: the tail is dropped when
-// t ends, so a test process holds the decoded records of its live tests'
-// files only. A later reader of the same path after that reads it afresh.
-func logReaderFor(t testing.TB, path string) *logReader {
-	if v, ok := logReaders.Load(path); ok {
-		return v.(*logReader)
-	}
-	v, loaded := logReaders.LoadOrStore(path, &logReader{})
-	if !loaded {
-		t.Cleanup(func() { logReaders.CompareAndDelete(path, v) })
-	}
-	return v.(*logReader)
 }
 
 // Warning levels the log discipline treats as failures unless expected.
@@ -759,8 +665,40 @@ func (d *Daemon) WorkspaceLogTargets() []string {
 // wrote (whose ExpectWarnings were declared on a different Daemon).
 func (d *Daemon) WorkspaceLogRecords() []LogRecord {
 	d.t.Helper()
+	return d.recordsOf(d.WorkspaceLogTargets())
+}
+
+// sweptTargets are the per-workspace sinks this Daemon's sweep reads: every
+// one, but of a workspace another sweeper claimed the warnings alone. That
+// sweeper answers for the sink's records by the directory each names; a warning
+// naming a directory it never claimed is still read here, and nobody's debug
+// records are read twice.
+func (d *Daemon) sweptTargets() []string {
+	d.t.Helper()
+	targets := d.WorkspaceLogTargets()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for i, target := range targets {
+		key := idKey(targetWorkspaceID(target))
+		if _, claimed := d.claimed[key]; claimed && !d.claims[key] {
+			targets[i] = logging.WarningsPath(target)
+		}
+	}
+	return targets
+}
+
+// targetWorkspaceID is the workspace id a daemon sink's target is named by,
+// `zettel-<workspace>-daemon-*.log`.
+func targetWorkspaceID(target string) string {
+	name := strings.TrimPrefix(filepath.Base(target), "zettel-")
+	return name[:strings.LastIndex(name, "-daemon-")]
+}
+
+// recordsOf is every record this daemon wrote to TARGETS.
+func (d *Daemon) recordsOf(targets []string) []LogRecord {
+	d.t.Helper()
 	var out []LogRecord
-	for _, target := range d.WorkspaceLogTargets() {
+	for _, target := range targets {
 		for _, r := range readLog(d.t, target) {
 			if r.PID == d.PID() {
 				out = append(out, r)
@@ -974,11 +912,14 @@ func (d *Daemon) AwaitCumulativeWorkspaceLogOperationCount(workspaceDir, operati
 }
 
 // cumulativeLogFiles answers what a wait on a workspace sink across every
-// runtime follows: the sink's link, its state-root targets and their
-// directory.
+// runtime follows: the sink's link, every file each of its state-root targets
+// is read from, and their directory.
 func (d *Daemon) cumulativeLogFiles(workspaceDir, sink string) func() []string {
 	return func() []string {
-		files := append([]string{WorkspaceLogPath(workspaceDir, sink)}, WorkspaceLogTargets(d.t, workspaceDir, sink)...)
+		files := []string{WorkspaceLogPath(workspaceDir, sink)}
+		for _, target := range WorkspaceLogTargets(d.t, workspaceDir, sink) {
+			files = append(files, logFiles(target)...)
+		}
 		return followFiles(files...)()
 	}
 }

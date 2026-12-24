@@ -174,7 +174,7 @@ func TestMakeRemovable(t *testing.T) {
 	}{
 		{name: "a read-only directory", dir: func(t *testing.T) string { return readOnlyPromptsIn(t, t.TempDir()) }},
 		{name: "one another process removed first", dir: func(t *testing.T) string { return filepath.Join(t.TempDir(), "gone") }},
-		{name: "one that is not this user's", dir: func(*testing.T) string { return "/" }, want: os.ErrPermission},
+		{name: "one that is not this user's", dir: func(*testing.T) string { return "/var/empty" }, want: os.ErrPermission},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

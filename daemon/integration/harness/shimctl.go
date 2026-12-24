@@ -21,8 +21,6 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 
 	"zettel/daemon/integration/grantedclock"
-	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/kernelevent"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -318,35 +316,18 @@ func (s *ShimControl) connectOrDeparted(pid int) {
 	s.t.Helper()
 	wait, cancel := s.d.waitCtx()
 	defer cancel()
-	exited := make(chan struct{})
-	go func() {
-		if kernelevent.WaitExit(wait, pid) == nil {
-			close(exited)
-		}
-	}()
-	for {
-		changes, stop := kernelevent.Follow(wait, dlog.NewTestLogger(), followFiles(s.Socket)()...)
-		if s.dialOpened() {
-			stop()
-			return
-		}
-		select {
-		case <-exited:
-			stop()
-			if !s.dialOpened() {
-				s.pid, s.departed = pid, true
-			}
-			return
-		case err := <-changes:
-			stop()
-			if err != nil && wait.Err() == nil {
-				s.t.Fatalf("harness: watch the fake shim's control socket %s: %v", s.Socket, err)
-			}
-		case <-wait.Done():
-			stop()
-			s.t.Fatalf("waiting for the fake shim's control socket %s (pid %d, alive): %v\ndaemon stderr:\n%s", s.Socket, pid, grantedclock.Explain(wait), s.d.Stderr())
-		}
+	alive, release := untilExit(wait, pid)
+	defer release()
+	if awaitChange(s.t, alive, s.dialOpened, followFiles(s.Socket)) {
+		return
 	}
+	if errors.Is(context.Cause(alive), errExited) {
+		if !s.dialOpened() {
+			s.pid, s.departed = pid, true
+		}
+		return
+	}
+	s.t.Fatalf("waiting for the fake shim's control socket %s (pid %d, alive): %v\ndaemon stderr:\n%s", s.Socket, pid, explainUntilExit(wait, alive), s.d.Stderr())
 }
 
 // ShimAt answers a control client for an explicit control socket path, for the

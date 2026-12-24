@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
@@ -49,16 +50,15 @@ func appendRecords(t *testing.T, d *Daemon, records ...LogRecord) {
 	appendRecordsTo(t, d.RunLogPath(), records...)
 }
 
-// appendRecordsTo writes records into the log at PATH as the owner's daemon
-// would.
+// appendRecordsTo writes records into the log at PATH as the daemon would: a
+// WARN or ERROR record into its warnings file, every other into PATH itself.
 func appendRecordsTo(t *testing.T, path string, records ...LogRecord) {
 	t.Helper()
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		t.Fatalf("open %s: %v", path, err)
-	}
-	defer f.Close()
 	for _, r := range records {
+		file := path
+		if warningLevels[r.Level] {
+			file = logging.WarningsPath(path)
+		}
 		r.PID = viewPID
 		if r.Timestamp == "" {
 			r.Timestamp = time.Now().UTC().Format(time.RFC3339Nano)
@@ -67,9 +67,7 @@ func appendRecordsTo(t *testing.T, path string, records ...LogRecord) {
 		if err != nil {
 			t.Fatalf("marshal record: %v", err)
 		}
-		if _, err := f.Write(append(line, '\n')); err != nil {
-			t.Fatalf("write record: %v", err)
-		}
+		appendLog(t, file, string(line)+"\n")
 	}
 }
 
@@ -1013,6 +1011,8 @@ func TestTheSweepReadsAWarningWhoseWorktreeIsGone(t *testing.T) {
 	d := newOwnerForViews(t, t)
 	gone := filepath.Join(t.TempDir(), "merged")
 	target := filepath.Join(d.StateDir, "logs", "zettel-1a2b3c4d5e6f-daemon-1.log")
+	// The sink's log is made as the sink opens, before anything warns.
+	appendLog(t, target, "")
 	appendRecordsTo(t, target, warnFor(gone, "daemon.shimclient.exit"))
 
 	// Act

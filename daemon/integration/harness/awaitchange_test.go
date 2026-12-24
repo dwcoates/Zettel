@@ -2,9 +2,12 @@ package harness
 
 import (
 	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -143,13 +146,15 @@ func TestAWaitSeesATargetLinkedWhileItsWatchWasTaken(t *testing.T) {
 	}
 	wait, cancel := context.WithTimeout(context.Background(), awaitChangeBound)
 	defer cancel()
-	looked := make(chan struct{}, 1)
+	// The first look precedes every watch, so the target is written after the
+	// second, which the watch taken mid-link must cover.
+	looks := 0
+	looked := make(chan struct{})
 	check := func() bool {
-		info, err := os.Stat(link)
-		select {
-		case looked <- struct{}{}:
-		default:
+		if looks++; looks == 2 {
+			close(looked)
 		}
+		info, err := os.Stat(link)
 		return err == nil && info.Size() > 0
 	}
 	done := make(chan bool, 1)
@@ -164,6 +169,143 @@ func TestAWaitSeesATargetLinkedWhileItsWatchWasTaken(t *testing.T) {
 	// Assert
 	if !<-done {
 		t.Fatal("the wait never saw the target written after its link appeared mid-round")
+	}
+}
+
+func TestAWaitAlreadySatisfiedFollowsNothing(t *testing.T) {
+	// Arrange
+	paths := func() []string {
+		t.Error("a satisfied wait asked what to follow")
+		return []string{t.TempDir()}
+	}
+
+	// Act
+	got := awaitChange(t, context.Background(), func() bool { return true }, paths)
+
+	// Assert
+	if !got {
+		t.Fatal("awaitChange = false for a check that holds")
+	}
+}
+
+// A plain write names nothing, so what to follow is not asked again for it.
+func TestAWaitAsksWhatToFollowOnlyWhenNamesChange(t *testing.T) {
+	cases := []struct {
+		name   string
+		change func(t *testing.T, log string)
+		want   bool
+	}{
+		{name: "a record appended", change: func(t *testing.T, log string) { appendLog(t, log, "{}\n") }},
+		{name: "the log renamed away", change: func(t *testing.T, log string) {
+			if err := os.Rename(log, log+".1"); err != nil {
+				t.Fatal(err)
+			}
+		}, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			log := filepath.Join(t.TempDir(), "daemon.log")
+			appendLog(t, log, "{}\n")
+			asked := 0
+			follow := followFiles(log)
+			paths := func() []string { asked++; return follow() }
+			wait, cancel := context.WithTimeout(context.Background(), awaitChangeBound)
+			defer cancel()
+			looks, askedBefore := 0, 0
+			check := func() bool {
+				if looks++; looks == 2 {
+					askedBefore = asked
+					tc.change(t, log)
+				}
+				return looks == 3
+			}
+
+			// Act
+			seen := awaitChange(t, wait, check, paths)
+
+			// Assert
+			if !seen {
+				t.Fatal("the wait never looked again after the change")
+			}
+			if again := asked > askedBefore; again != tc.want {
+				t.Fatalf("the wait asked again what to follow: %v, want %v", again, tc.want)
+			}
+		})
+	}
+}
+
+func TestAWaitEndsWithItsContext(t *testing.T) {
+	// Arrange
+	wait, cancel := context.WithCancel(context.Background())
+	looks := 0
+	check := func() bool {
+		if looks++; looks == 2 {
+			cancel()
+		}
+		return false
+	}
+
+	// Act
+	got := awaitChange(t, wait, check, followFiles(filepath.Join(t.TempDir(), "never")))
+
+	// Assert
+	if got {
+		t.Fatal("awaitChange = true for a check that never held")
+	}
+}
+
+func TestAWaitThatCannotBeFollowedFailsItsTest(t *testing.T) {
+	// Arrange
+	tb := NewRecordingTB(t, "TestWait")
+	missing := filepath.Join(t.TempDir(), "missing")
+
+	// Act
+	completed := Within(func() {
+		awaitChange(tb, context.Background(), func() bool { return false }, func() []string { return []string{missing} })
+	})
+
+	// Assert
+	if completed || !strings.Contains(tb.Failures(), "harness: watch ["+missing+"]") {
+		t.Fatalf("completed=%v failures=%q, want a fatal naming what could not be watched", completed, tb.Failures())
+	}
+}
+
+func TestUntilExitEndsAtTheProcesssExitOrItsWaits(t *testing.T) {
+	cases := []struct {
+		name string
+		end  func(cancelWait context.CancelFunc, release func())
+		want error
+	}{
+		{name: "the process exits", end: func(_ context.CancelFunc, release func()) { release() }, want: errExited},
+		{name: "the wait ends first", end: func(cancelWait context.CancelFunc, _ func()) { cancelWait() }, want: context.Canceled},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a process that lives until its stdin closes.
+			cmd := exec.Command("/bin/cat")
+			stdin, err := cmd.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = stdin.Close(); _ = cmd.Wait() })
+			wait, cancelWait := context.WithTimeout(context.Background(), awaitChangeBound)
+			defer cancelWait()
+			alive, release := untilExit(wait, cmd.Process.Pid)
+			defer release()
+
+			// Act
+			tc.end(cancelWait, func() { _ = stdin.Close() })
+			<-alive.Done()
+
+			// Assert
+			if why := explainUntilExit(wait, alive); !errors.Is(why, tc.want) {
+				t.Fatalf("the wait ended with %v, want %v", why, tc.want)
+			}
+		})
 	}
 }
 

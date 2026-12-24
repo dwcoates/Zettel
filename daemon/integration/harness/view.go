@@ -68,6 +68,9 @@ func (d *Daemon) View(t testing.TB) *Daemon {
 	v.required = map[string]bool{}
 	v.expectedFor = nil
 	v.claims = map[string]bool{}
+	// The sweeps registered below read the logs, so what the test read of them
+	// is kept until they have run.
+	holdLogReaders(t)
 	// The repositories this test mints must be ones the shared daemon's git
 	// can see, so the test's git world is the daemon's.
 	bindWorld(t, d.Git)
@@ -234,18 +237,24 @@ func (d *Daemon) Claim(dir string) {
 	if !d.view {
 		d.t.Fatalf("harness: Claim(%s) on the daemon that owns the process; only a view claims a workspace", dir)
 	}
-	forms := dirForms(d.t, dir)
+	d.claimKeys(dir, dirForms(d.t, dir)...)
+}
+
+// claimKeys makes KEYS, the claim keys of the workspace NAMED so in a failure,
+// this view's.
+func (d *Daemon) claimKeys(named string, keys ...string) {
+	d.t.Helper()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.claimed == nil {
 		d.claimed = map[string]string{}
 	}
-	for _, form := range forms {
-		if owner, ok := d.claimed[form]; ok && owner != d.t.Name() {
-			d.t.Fatalf("harness: workspace %s is already claimed by %s; two tests never share a workspace", dir, owner)
+	for _, key := range keys {
+		if owner, ok := d.claimed[key]; ok && owner != d.t.Name() {
+			d.t.Fatalf("harness: workspace %s is already claimed by %s; two tests never share a workspace", named, owner)
 		}
-		d.claimed[form] = d.t.Name()
-		d.claims[form] = true
+		d.claimed[key] = d.t.Name()
+		d.claims[key] = true
 	}
 }
 
@@ -254,14 +263,7 @@ func (d *Daemon) Claim(dir string) {
 // Claim.
 func (d *Daemon) claimID(id string) {
 	d.t.Helper()
-	key := idKey(id)
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if owner, ok := d.claimed[key]; ok && owner != d.t.Name() {
-		d.t.Fatalf("harness: workspace %s is already claimed by %s; two tests never share a workspace", id, owner)
-	}
-	d.claimed[key] = d.t.Name()
-	d.claims[key] = true
+	d.claimKeys(id, idKey(id))
 }
 
 // idKey is the claim key of a workspace named by its id alone.
@@ -367,7 +369,7 @@ func (d *Daemon) leaveClaim() {
 // no view claimed.
 func (d *Daemon) sweptRecords() []LogRecord {
 	d.t.Helper()
-	all := append(append(append(d.RunLog(), d.WifiRunLog()...), d.ResourcesRunLog()...), d.WorkspaceLogRecords()...)
+	all := append(append(append(d.RunLog(), d.WifiRunLog()...), d.ResourcesRunLog()...), d.recordsOf(d.sweptTargets())...)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	out := make([]LogRecord, 0, len(all))
@@ -387,12 +389,24 @@ func (d *Daemon) expects(r LogRecord) bool {
 	return d.expected[r.Operation] || d.expectedFor[recordKey(r)][r.Operation]
 }
 
+// warningRecords is every record this process wrote to a warnings file, which
+// is where production writes every WARN and ERROR record and nothing else
+// (zettel/logging warnings.go): the run log's and each workspace sink's.
+func (d *Daemon) warningRecords() []LogRecord {
+	d.t.Helper()
+	files, err := warningsFiles(filepath.Join(d.StateDir, "logs"), d.RunLogPath())
+	if err != nil {
+		d.t.Fatalf("harness: list the daemon's warnings files: %v", err)
+	}
+	return d.recordsOf(files)
+}
+
 // lateClaimedWarnings is every WARN or worse record a view claimed that was
 // written after that view's own sweep and that its expectations do not
 // license, each named with the view's test. Only the owner asks.
 func (d *Daemon) lateClaimedWarnings() []string {
 	d.t.Helper()
-	all := append(d.RunLog(), d.WorkspaceLogRecords()...)
+	all := d.warningRecords()
 	d.mu.Lock()
 	claims := append([]claim(nil), d.leftClaims...)
 	d.mu.Unlock()

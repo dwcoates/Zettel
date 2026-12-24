@@ -2,13 +2,19 @@ package harness
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
+	"zettel/daemon/integration/grantedclock"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/kernelevent"
+	"zettel/logging/clock"
 )
 
 // awaitChange answers true once check holds, checking now and again at every
@@ -16,47 +22,111 @@ import (
 // the harness's ONE wait on a file another process writes -- a log record, an
 // address file, a socket -- and it never re-reads on a timer.
 //
-// PATHS IS ASKED AGAIN EACH ROUND, so a file that a change made (a log target
-// rotated in, a workspace's sink linked) is followed from the next round on.
-// Each round's watch is taken before its check, so a change in between is
-// reported, and a round whose paths changed while its watch was taken is taken
-// again before it checks. A watch that fails fails t: a wait that can no longer see changes
-// would otherwise only ever end at its bound.
+// A WAIT ALREADY SATISFIED FOLLOWS NOTHING, and any other holds one follow
+// until it ends (kernelevent.Follower), so a record appended costs the check
+// alone.
+//
+// PATHS IS ASKED AGAIN AT EVERY CHANGE OF NAMES, so a file that a change made
+// (a log target rotated in, a workspace's sink linked) is followed from then
+// on; a plain write to a file moves no name. Every check runs under a watch of
+// what paths answers once that watch is in place (followSettled), so a change
+// in between is reported. A watch that fails fails t: a wait that can no
+// longer see changes would otherwise only ever end at its bound.
 func awaitChange(t testing.TB, wait context.Context, check func() bool, paths func() []string) bool {
 	t.Helper()
-	for {
-		followed := paths()
-		changes, stop := kernelevent.Follow(wait, dlog.NewTestLogger(), followed...)
-		if !slices.Equal(paths(), followed) {
-			// WHAT TO FOLLOW CHANGED WHILE THE WATCH WAS TAKEN, so the watch
-			// may have missed the change that moved it: a sink's link renamed
-			// into place after paths was asked and before its directory was
-			// watched leaves its target unfollowed, and the target's first
-			// write was never reported (2026-11-15 20:19,
-			// TestWebappLayer/WebappLayerRestartHandover in a merge gate). The
-			// round is taken again, so every check runs under a watch of what
-			// paths answers after that watch was in place.
-			stop()
-			if wait.Err() != nil {
-				return false
+	held, err := awaitFollowedChange(wait, check, paths)
+	if err != nil {
+		t.Fatalf("harness: %v", err)
+	}
+	return held
+}
+
+// awaitFollowedChange is awaitChange answering the watch's failure, for a
+// teardown, which must go on past it.
+func awaitFollowedChange(wait context.Context, check func() bool, paths func() []string) (bool, error) {
+	if check() {
+		return true, nil
+	}
+	followed := paths()
+	f, err := newFollower(followed...)
+	if err != nil {
+		return false, fmt.Errorf("watch %v: %w", followed, err)
+	}
+	defer f.Close()
+	for names := true; ; {
+		if names {
+			if followed, err = followSettled(f, wait, followed, paths); err != nil {
+				return false, fmt.Errorf("watch %v: %w", followed, err)
 			}
-			continue
 		}
 		if check() {
-			stop()
-			return true
+			return true, nil
 		}
-		select {
-		case err := <-changes:
-			stop()
-			if err != nil && wait.Err() == nil {
-				t.Fatalf("harness: watch %v: %v", paths(), err)
-			}
-		case <-wait.Done():
-			stop()
-			return false
+		change, err := f.Wait(wait)
+		if wait.Err() != nil {
+			return false, nil
 		}
+		if err != nil {
+			return false, fmt.Errorf("watch %v: %w", followed, err)
+		}
+		names = change.Names
 	}
+}
+
+// followSettled makes F, which follows FOLLOWED, follow what paths answers,
+// again until paths answers what was followed before it was asked, or wait
+// ends. It answers what F then follows.
+//
+// WHAT TO FOLLOW CAN CHANGE WHILE THE WATCH IS TAKEN, and the watch then missed
+// the change that moved it: a sink's link renamed into place after paths was
+// asked and before its directory was watched leaves its target unfollowed, and
+// the target's first write was never reported (2026-11-15 20:19,
+// TestWebappLayer/WebappLayerRestartHandover in a merge gate).
+func followSettled(f *kernelevent.Follower, wait context.Context, followed []string, paths func() []string) ([]string, error) {
+	for wait.Err() == nil {
+		now := paths()
+		if slices.Equal(now, followed) {
+			break
+		}
+		if err := f.Follow(now...); err != nil {
+			return now, err
+		}
+		followed = now
+	}
+	return followed, nil
+}
+
+// newFollower follows PATHS, outliving a host briefly short of open files as
+// production's own follows do.
+func newFollower(paths ...string) (*kernelevent.Follower, error) {
+	what := "the harness's watch on " + strings.Join(paths, ", ")
+	return kernelevent.NewFollower(hostshortage.NewRetry(clock.System{}, dlog.NewTestLogger(), "daemon.harness.follow", what), paths...)
+}
+
+// errExited is the cause an untilExit wait ends with at its process's exit.
+var errExited = errors.New("the process awaited has exited")
+
+// untilExit answers WAIT ended as well by process PID's exit, for a wait on
+// what only that process can do: its cause is then errExited. An exit that
+// cannot be watched ends it too, naming why.
+func untilExit(wait context.Context, pid int) (context.Context, context.CancelFunc) {
+	alive, end := context.WithCancelCause(wait)
+	go func() {
+		if err := kernelevent.WaitExit(alive, pid); err != nil {
+			end(fmt.Errorf("watch process %d's exit: %w", pid, err))
+			return
+		}
+		end(errExited)
+	}()
+	return alive, func() { end(nil) }
+}
+
+// explainUntilExit answers why ALIVE, untilExit's of WAIT, ended.
+func explainUntilExit(wait, alive context.Context) error {
+	if wait.Err() != nil {
+		return grantedclock.Explain(wait)
+	}
+	return context.Cause(alive)
 }
 
 // followFiles answers what a wait on FILES follows: each file (its writes),
