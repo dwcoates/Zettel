@@ -12,12 +12,14 @@ profile session.
   a repository's lead, where 82 of 86 were slow. The other is gone, so its kind is
   not known.
   - A user's prompt to a lead pauses its production checks before the prompt is
-    drawn (`merge.PauseProductionForUser`). That starts one `git rev-parse` for
-    every registered repository, plus one: nine processes, one after another.
+    drawn (`merge.PauseProductionForUser`). That resolved every registered
+    repository twice with `git rev-parse`: about 17 processes, one after another.
+    They took 75 ms at p50 and 83 ms at p90 on 2026-12-23, over 40 rounds outside
+    the daemon at a load of 19. The two file reads that replace them take 0.23 ms.
   - It does so even when the checks are already paused, and then records the
     refused write at ERROR.
-  - That the nine processes are the whole delay is inferred from the code and the
-    counts. The stage timing below confirms it or not.
+  - The processes are not proven to be the whole delay, since the slow echoes took
+    over 100 ms. The lead's echo after the change says.
 - **Every turn start holds the state database's one connection for about 260 ms.**
   `OpenFaults` scans 81,565 rows to find one open fault. It does not delay its own
   prompt's echo, but any prompt sent in that window waits behind it. The daemon's
@@ -26,8 +28,8 @@ profile session.
 - **A prompt sent while a turn runs waits for a model's verdict on where it goes.**
   The classifier starts a vendor process for each one. Timed once by hand: 2.81 s
   to the answer from a cold start and 3.19 s to the process's exit, which is what
-  the daemon waits for; 0.75 s from a process already started. The only verdict
-  left in the logs took 1.16 s.
+  the daemon waits for; 0.75 s from a process already started. In the logs, 25
+  verdicts took 1.1 to 3.9 s, 1.7 s at the median.
 - **The shim takes a turn in 14 ms at p50 and 56 ms at p90** after the row is
   drawn, 742 ms at worst (192 turns). It writes the prompt durably and then reads
   a page back from the store.
@@ -59,7 +61,7 @@ profile session.
 | --- | --- | --- |
 | Prompt echo, p95, from the send command, leads included | 0.22 s | 0.03 s |
 | Held prompt drawn in the tray, p95 | not measured; 9 to 34 ms in 4 of 5, 215 ms in one | 0.03 s |
-| Classifier verdict, p50 | 1.16 s in the one record, 3.2 s by hand | 0.8 s |
+| Classifier verdict, p50 | 1.7 s in 25 records | 0.8 s |
 | Row drawn to the shim holding the turn, p90 | 56 ms | 20 ms |
 | `SubmitPrompt`, p95 | 0.41 s (7 days) | 0.05 s |
 | First output, shim to drawn, p95 | not measured | 0.05 s |
