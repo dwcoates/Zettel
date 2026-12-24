@@ -1507,6 +1507,7 @@ raises."
                ("\"reloadPushed\":{\"recipients\":4}"
                 (:arm :reload-pushed :value (:recipients 4)))
                ("\"deferredToSuccessor\":{}" (:arm :deferred-to-successor :value nil))
+               ("\"noEditor\":{}" (:arm :no-editor :value nil))
                ("\"restarting\":{\"runningStateLayout\":7,\"freshStateLayout\":8,\"workspaces\":3,\"busy\":1,\"forced\":true}"
                 (:arm :restarting
                  :value (:running-state-layout 7 :fresh-state-layout 8
@@ -1683,7 +1684,7 @@ raises."
   "Every Deploy oneof carries exactly the arms this codec decodes."
   (dolist (case '(("DeployComponentOutcome"
                    ("upToDate" "restarted" "handingOver" "shims" "reloadPushed"
-                    "deferredToSuccessor" "restarting"))
+                    "deferredToSuccessor" "restarting" "noEditor"))
                   ("DeployShimBounce" ("bouncedNow" "registered"))
                   ("DeployError"
                    ("buildFailed" "alreadyDeploying" "alreadyRollingOut" "joining"

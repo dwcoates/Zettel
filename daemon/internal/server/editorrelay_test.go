@@ -711,6 +711,25 @@ func TestAStreamWithOldElispTakesNothingFromTheRelayStanding(t *testing.T) {
 	}
 }
 
+func TestAnEditorMovingOverFromAnOlderDaemonHasItsElispDecidedHere(t *testing.T) {
+	// Arrange: the older daemon still holds the editor, so a deploy here finds
+	// none of its own.
+	h, _ := liveDaemon(t, "daemon-here", "daemon-elder")
+	h.Deployer.staleElisp = map[string]bool{"elisp-test": true}
+	relayedStream(t, h, relayRequest("daemon-elder"))
+	if own := h.Server.(*server).EmacsBuilds(); len(own) != 0 {
+		t.Fatalf("EmacsBuilds = %+v, want none: the editor's stream is the older daemon's", own)
+	}
+
+	// Act: told at the yield, Emacs dials here with the elisp it has loaded.
+	last, err := lastFrameBeforeEnd(dialUnjudged(t, h))
+
+	// Assert
+	if err != nil || last.GetReloadElisp().GetBuild() != freshElisp {
+		t.Fatalf("last frame = %v (%v), want the reload to the checkout's elisp", last, err)
+	}
+}
+
 func TestASupersededStreamStillWritesWhatCrossedToIt(t *testing.T) {
 	// Arrange: Emacs's stream on the elder takes a third daemon's events.
 	third, _ := liveDaemon(t, "daemon-third")
