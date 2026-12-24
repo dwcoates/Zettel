@@ -525,41 +525,45 @@ IDEMPOTENT BY DIR — re-registering after a reconnect or a daemon restart
 is the normal path, never an error.  A daemon-authored error arm and a
 transport failure are different facts and are logged as such; both answer
 ON-DONE with nil so the caller never waits on a callback that will not come.
-WORKSPACE names an existing workspace being re-registered.  Its absence means
-DIR is being registered before any workspace identity exists.
+WORKSPACE names an existing workspace being re-registered.  It is a name, or
+a function answering the name the workspace has when it is asked, for one
+that may be renamed before the daemon answers.  Its absence means DIR is
+being registered before any workspace identity exists.
 
 ON-REFUSED, when given, OWNS a daemon-authored refusal: it is called with
 the decoded `RegisterWorkspaceError' INSTEAD of ON-DONE, to tell the user
 why, and the refusal is recorded at INFO -- an answer the caller reports,
 not a fault.  Without it a refusal is recorded at ERROR, since nobody is
 there to say it."
-  (let ((log-scope (if workspace
-                       workspace
-                     '(:zettel-workspace-central
-                       "initial registration precedes workspace ownership"))))
-    (zettel-workspace--info log-scope "elisp.host.register dir={dir}" :dir (prin1-to-string dir))
+  (let* ((name (lambda () (if (functionp workspace) (funcall workspace) workspace)))
+         (scope (lambda ()
+                  (or (funcall name)
+                      '(:zettel-workspace-central
+                        "initial registration precedes workspace ownership")))))
+    (zettel-workspace--info (funcall scope) "elisp.host.register dir={dir}" :dir (prin1-to-string dir))
     (zettel-workspace-rpc-register-workspace
      conn (list :dir dir)
      :on-response
      (lambda (response)
-       (pcase (plist-get response :arm)
-         (:success
-          (funcall on-done (zettel-workspace-host--record-registration
-                            log-scope dir :registered (plist-get response :value) workspace)))
-         (:error
-          (if on-refused
-              (progn
-                (zettel-workspace--info log-scope "elisp.host.register-refused dir={dir} error={error}"
-                                  :dir (prin1-to-string dir) :error (prin1-to-string (plist-get response :value)))
-                (funcall on-refused (plist-get response :value)))
+       (let ((log-scope (funcall scope)))
+         (pcase (plist-get response :arm)
+           (:success
             (funcall on-done (zettel-workspace-host--record-registration
-                              log-scope dir :refused (plist-get response :value) workspace))))
-         (arm
-          (zettel-workspace--error log-scope "elisp.host.register-unknown-arm dir={dir} arm={arm}" :dir (prin1-to-string dir) :arm (prin1-to-string arm))
-          (funcall on-done nil))))
+                              log-scope dir :registered (plist-get response :value) (funcall name))))
+           (:error
+            (if on-refused
+                (progn
+                  (zettel-workspace--info log-scope "elisp.host.register-refused dir={dir} error={error}"
+                                    :dir (prin1-to-string dir) :error (prin1-to-string (plist-get response :value)))
+                  (funcall on-refused (plist-get response :value)))
+              (funcall on-done (zettel-workspace-host--record-registration
+                                log-scope dir :refused (plist-get response :value) (funcall name)))))
+           (arm
+            (zettel-workspace--error log-scope "elisp.host.register-unknown-arm dir={dir} arm={arm}" :dir (prin1-to-string dir) :arm (prin1-to-string arm))
+            (funcall on-done nil)))))
      :on-failure
      (lambda (detail)
-       (funcall on-done (zettel-workspace-host--record-registration log-scope dir :failed detail))))))
+       (funcall on-done (zettel-workspace-host--record-registration (funcall scope) dir :failed detail))))))
 
 (defun zettel-workspace-host--record-registration (scope dir arm value &optional ws)
   "Record on SCOPE how DIR\='s registration ended; answer its ref, or nil.
@@ -1493,9 +1497,16 @@ leaves the row as it was until the user\='s next interaction."
    (t
     ;; THE MARK STANDS BEFORE THE CALL, so an answer however soon it comes
     ;; (or a report never sent) is what lowers it.
+    ;; IT IS LOWERED ON THE ENTRY IT WAS RAISED ON, whatever name WS has by
+    ;; then: by name, a rename left the mark standing for good.
     (zettel-workspace-host--put ws :interaction-in-flight t)
-    (zettel-workspace-host--send-interaction
-     ws kind (lambda () (zettel-workspace-host--put ws :interaction-in-flight nil))))))
+    (let ((id (plist-get (zettel-workspace-host-ref ws) :id)))
+      (zettel-workspace-host--send-interaction
+       ws kind
+       (lambda ()
+         (let ((name (or (zettel-workspace--ws-by-ref-id id) ws)))
+           (when (zettel-workspace-host--entry name)
+             (zettel-workspace-host--put name :interaction-in-flight nil)))))))))
 
 (defun zettel-workspace-host-report-draft-left (ws)
   "Tell the daemon the user switched away from WS with text left in its composer.
@@ -1721,6 +1732,9 @@ nothing moves: two workspaces would otherwise share one stream."
                         :host_push (and (plist-get entry :host) t))
       ;; A walk that waits was armed under OLD, which names nothing now.
       (zettel-workspace-host--rename-asks new)
+      ;; So was the selection a handover refused.
+      (when (equal old zettel-workspace-host--reselect-on-reattach)
+        (setq zettel-workspace-host--reselect-on-reattach new))
       t))))
 
 (defun zettel-workspace-host-forget (ws)
@@ -2261,7 +2275,8 @@ cannot register.  ON-SETTLED is called once, after every outcome."
                   for outcome in outcomes
                   do (zettel-workspace-host--register-settled
                       ws new token trigger dir
-                      (zettel-workspace-host--outcome-ref ws dir outcome)))
+                      (zettel-workspace-host--outcome-ref
+                       (zettel-workspace-host--walk-name ws token) dir outcome)))
          (when on-settled (funcall on-settled)))))))
 
 (defun zettel-workspace-host-adopting-p (ws)
@@ -2293,6 +2308,20 @@ was attached, and a stalled handover grew the loaded pages to 78."
 (defun zettel-workspace-host--reattach-current-p (ws token)
   "Return non-nil when TOKEN is WS\='s newest reattach walk."
   (equal token (plist-get (plist-get (zettel-workspace-host--entry ws) :reattach) :token)))
+
+(defun zettel-workspace-host--walk-name (ws token)
+  "Return the name the workspace of reattach walk TOKEN has now, WS at its start.
+A TOKEN BELONGS TO ONE WORKSPACE, WHATEVER ITS NAME: a walk is under way for
+as long as a daemon takes to answer, and a rename in that time moves the
+walk with the entry.  Read by name alone, the answer found no entry and was
+dropped, and the walk stood under the new name for good, holding the
+workspace's calls.  WS when the walk stands no longer, which its caller then
+finds superseded."
+  (if (zettel-workspace-host--reattach-current-p ws token)
+      ws
+    (or (cl-find-if (lambda (name) (zettel-workspace-host--reattach-current-p name token))
+                    (hash-table-keys zettel-workspace-host--by-name))
+        ws)))
 
 ;;;; ---- The viewed workspace's outage: one episode, ended once ----
 
@@ -2382,8 +2411,12 @@ since no promotion comes to move it."
        (not (eq conn (zettel-workspace-link-successor)))
        (zettel-workspace-link-handing-over-p)))
 
-(defun zettel-workspace-host--adopt-settled (ws new ref trigger)
-  "Settle WS\='s adopt onto NEW, which answered with REF, at TRIGGER.
+(defun zettel-workspace-host--adopt-settled (ws new trigger)
+  "Settle WS\='s adopt onto NEW, which landed, at TRIGGER.
+THE REF IS READ WHEN THE STREAM MOVES, never carried from the adopt\='s
+start: the roster may have moved WS\='s directory since
+\(`zettel-workspace-host-take-ref'), and the daemon refuses a ref that names
+the old one.
 A HANDOVER MOVES WS\='S STREAM ONCE, ONTO THE CONNECTION THAT STAYS.  NEW
 is usually the outgoing daemon\='s primary connection, which the promotion
 closes seconds later: moving the stream there is a walk the promotion walks
@@ -2395,11 +2428,11 @@ promotion answers with the one move onto the promoted connection
 WS stays on, and the stream moves there now."
   (if (zettel-workspace-host--retiring-conn-p new)
       (progn
-        (zettel-workspace-host--put ws :stream-due ref)
+        (zettel-workspace-host--put ws :stream-due t)
         (zettel-workspace--info ws "elisp.host.stream-move-deferred ws={ws} conn={conn} address={address}"
                           :ws ws :conn (zettel-workspace-host--conn-id new) :address (prin1-to-string (zettel-workspace-connect-connection-address new)))
         (zettel-workspace-host--reattach-finished ws new trigger))
-    (zettel-workspace-host--reattached ws new ref trigger)))
+    (zettel-workspace-host--reattached ws new (zettel-workspace-host-ref ws) trigger)))
 
 (defun zettel-workspace-host--move-due-streams (old new)
   "Move every stream a settled adopt left on OLD onto NEW, the promoted connection.
@@ -2410,19 +2443,17 @@ is an invariant breach, failed hard."
   (let (moved)
     (maphash
      (lambda (ws entry)
-       (let ((ref (plist-get entry :stream-due)))
-         (when ref
-           (unless (eq (plist-get entry :conn) old)
-             (zettel-workspace--fatal ws "elisp.host.stream-due-off-old ws={ws} recorded={recorded} old={old}"
-                                :ws ws :recorded (zettel-workspace-host--conn-id (plist-get entry :conn)) :old (zettel-workspace-host--conn-id old)))
-           (push ws moved))))
+       (when (plist-get entry :stream-due)
+         (unless (eq (plist-get entry :conn) old)
+           (zettel-workspace--fatal ws "elisp.host.stream-due-off-old ws={ws} recorded={recorded} old={old}"
+                              :ws ws :recorded (zettel-workspace-host--conn-id (plist-get entry :conn)) :old (zettel-workspace-host--conn-id old)))
+         (push ws moved)))
      zettel-workspace-host--by-name)
     (dolist (ws moved)
-      (let ((ref (plist-get (zettel-workspace-host--entry ws) :stream-due)))
-        (zettel-workspace-host--put ws :stream-due nil)
-        (zettel-workspace-host--move-stream ws new ref)
-        (zettel-workspace--info ws "elisp.host.stream-moved ws={ws} from={from} conn={conn} address={address}"
-                          :ws ws :from (zettel-workspace-host--conn-id old) :conn (zettel-workspace-host--conn-id new) :address (prin1-to-string (zettel-workspace-connect-connection-address new)))))
+      (zettel-workspace-host--put ws :stream-due nil)
+      (zettel-workspace-host--move-stream ws new (zettel-workspace-host-ref ws))
+      (zettel-workspace--info ws "elisp.host.stream-moved ws={ws} from={from} conn={conn} address={address}"
+                        :ws ws :from (zettel-workspace-host--conn-id old) :conn (zettel-workspace-host--conn-id new) :address (prin1-to-string (zettel-workspace-connect-connection-address new))))
     moved))
 
 (defun zettel-workspace-host--reselect-after-reattach (ws)
@@ -2459,7 +2490,7 @@ ON-SETTLED is called once the walk has an outcome."
        (lambda (ref)
          (zettel-workspace-host--register-settled ws new token trigger dir ref)
          (funcall settle))
-       ws))))
+       (lambda () (zettel-workspace-host--walk-name ws token))))))
 
 (defun zettel-workspace-host--register-settled (ws new token trigger dir ref)
   "Finish WS\='s `:register' walk TOKEN onto NEW, which answered DIR with REF.
@@ -2486,7 +2517,8 @@ epoch the walk recorded when it began (`zettel-workspace-link-promotions').
 Regression, 2026-11-06: a `not_yet_adopted' re-registration onto the
 incumbent failed after the successor was promoted, and `main
 \(explanation-engine)' stood with no host stream for 20 minutes."
-  (let ((walk (plist-get (zettel-workspace-host--entry ws) :reattach)))
+  (let* ((ws (zettel-workspace-host--walk-name ws token))
+         (walk (plist-get (zettel-workspace-host--entry ws) :reattach)))
     (cond
      ((not (zettel-workspace-host--reattach-current-p ws token))
       (zettel-workspace--log ws "elisp.host.reattach-superseded ws={ws} trigger={trigger}" :ws ws :trigger trigger))
@@ -2832,6 +2864,33 @@ WS, or its rename, sends it now (`zettel-workspace-host--wake-asks')."
            :timer (run-at-time (car wait) nil
                                #'zettel-workspace-host--adopt-call ws new token trigger old)))))
 
+(defconst zettel-workspace-host--severing-refusals
+  '(:no-transfer-announced :participant-not-expected :transfer-deferred
+    :workspace-ref-mismatch)
+  "The refusals of an adopt that owe no walk and that a registration answers.
+An `unknown_workspace' is not one: registering a directory whose workspace
+the daemon dropped would make a new workspace of it.")
+
+(defun zettel-workspace-host--follow-when-severed (ws arm)
+  "Register WS on the live daemon when its refused adopt left it with nothing.
+ARM is the refusal (`zettel-workspace-host--severing-refusals').  An adopt the
+daemon had no transfer for, or that the incumbent took back, owes no walk:
+the incumbent\='s next `transferred' push is what adopts WS.
+That push comes on WS\='s host stream, and a WS whose stream was refused
+has none, so it stood severed until a link edge or its own selection.  The
+daemon hands a registration on when WS is another's, and a refused stream
+that follows waits longer each time
+\(`zettel-workspace-host--ask-after-refusal'), so this never spins."
+  (let ((entry (zettel-workspace-host--entry ws)))
+    (when (and entry
+               (memq arm zettel-workspace-host--severing-refusals)
+               (not (plist-get entry :stream))
+               (not (plist-get entry :stream-due))
+               (not (plist-get entry :reattach))
+               (not (plist-get entry :refused-ask))
+               (not (plist-get entry :adopt-pending)))
+      (zettel-workspace-host--follow-live-daemon ws "adopt-refused"))))
+
 (defun zettel-workspace-host--adopt-call (ws new token trigger old)
   "Issue AdoptHostWorkspace for WS on NEW, for reattach walk TOKEN.
 WS already stands moved onto NEW (`zettel-workspace-host--adopt-onto'); OLD is
@@ -2841,13 +2900,13 @@ WS\='s own log context, so its transport records land in WS\='s log, not
 in whichever workspace is current when a retry timer fires (2026-11-15:
 every workspace\='s retries filled one bystander\='s rotation).  TRIGGER
 is recorded."
-  (let ((ref (zettel-workspace-host-ref ws))
-        (address (zettel-workspace-connect-connection-address new))
-        (restore
-         (lambda ()
-           (zettel-workspace-host--put ws :conn old)
-           (zettel-workspace--info ws "elisp.host.restored ws={ws} address={address}"
-                             :ws ws :address (prin1-to-string (and old (zettel-workspace-connect-connection-address old)))))))
+  (let* ((ws (zettel-workspace-host--walk-name ws token))
+         (address (zettel-workspace-connect-connection-address new))
+         (restore
+          (lambda (ws)
+            (zettel-workspace-host--put ws :conn old)
+            (zettel-workspace--info ws "elisp.host.restored ws={ws} address={address}"
+                              :ws ws :address (prin1-to-string (and old (zettel-workspace-connect-connection-address old)))))))
     (if (not (zettel-workspace-host--reattach-current-p ws token))
         (zettel-workspace--log ws "elisp.host.reattach-superseded ws={ws} trigger={trigger} at=adopt" :ws ws :trigger trigger)
       (zettel-workspace-host--cancel-ask ws :adopt-ask)
@@ -2855,67 +2914,71 @@ is recorded."
        ws nil
        (lambda ()
          (zettel-workspace-rpc-adopt-host-workspace
-          new (list :workspace ref)
+          new (list :workspace (zettel-workspace-host-ref ws))
           :timeout zettel-workspace-host-adopt-timeout-seconds
           :on-response
           (lambda (response)
-            (cond
-             ((not (zettel-workspace-host--reattach-current-p ws token))
-              (zettel-workspace--log ws "elisp.host.reattach-superseded ws={ws} trigger={trigger} at=adopt-answered" :ws ws :trigger trigger))
-             (t
-              (pcase (plist-get response :arm)
-                (:success
-                 (zettel-workspace-host--put ws :adopt-wait nil)
-                 (zettel-workspace--info ws "elisp.host.adopted ws={ws} address={address} conn={conn}"
-                                   :ws ws :address (prin1-to-string address) :conn (zettel-workspace-host--conn-id new))
-                 (zettel-workspace-host--landed
-                  ws trigger (lambda () (zettel-workspace-host--adopt-settled ws new ref trigger)))
-                 (zettel-workspace-host--release-held ws "adopted"))
-                (:error
-                 (funcall restore)
-                 (zettel-workspace-host--put ws :reattach nil)
-                 (zettel-workspace-host--on-refused ws "adopt" (plist-get response :value))
-                 (zettel-workspace-host--release-held ws "refused"))
-                (arm
-                 (funcall restore)
-                 (zettel-workspace-host--put ws :reattach nil)
-                 (zettel-workspace--error ws "elisp.host.adopt-unknown-arm ws={ws} arm={arm}" :ws ws :arm (prin1-to-string arm))
-                 (zettel-workspace-host--release-held ws "refused"))))))
+            (let ((ws (zettel-workspace-host--walk-name ws token)))
+              (cond
+               ((not (zettel-workspace-host--reattach-current-p ws token))
+                (zettel-workspace--log ws "elisp.host.reattach-superseded ws={ws} trigger={trigger} at=adopt-answered" :ws ws :trigger trigger))
+               (t
+                (pcase (plist-get response :arm)
+                  (:success
+                   (zettel-workspace-host--put ws :adopt-wait nil)
+                   (zettel-workspace--info ws "elisp.host.adopted ws={ws} address={address} conn={conn}"
+                                     :ws ws :address (prin1-to-string address) :conn (zettel-workspace-host--conn-id new))
+                   (zettel-workspace-host--landed
+                    ws trigger (lambda () (zettel-workspace-host--adopt-settled ws new trigger)))
+                   (zettel-workspace-host--release-held ws "adopted"))
+                  (:error
+                   (funcall restore ws)
+                   (zettel-workspace-host--put ws :reattach nil)
+                   (zettel-workspace-host--on-refused ws "adopt" (plist-get response :value))
+                   (zettel-workspace-host--follow-when-severed
+                    ws (plist-get (plist-get (plist-get response :value) :cause) :arm))
+                   (zettel-workspace-host--release-held ws "refused"))
+                  (arm
+                   (funcall restore ws)
+                   (zettel-workspace-host--put ws :reattach nil)
+                   (zettel-workspace--error ws "elisp.host.adopt-unknown-arm ws={ws} arm={arm}" :ws ws :arm (prin1-to-string arm))
+                   (zettel-workspace-host--release-held ws "refused")))))))
           :on-failure
           (lambda (detail)
-            (if (not (zettel-workspace-host--reattach-current-p ws token))
-                (zettel-workspace--log ws "elisp.host.reattach-superseded ws={ws} trigger={trigger} at=adopt-failed" :ws ws :trigger trigger)
-              (let ((retry (zettel-workspace-host--adopt-retryable-p new detail)))
-                (cond
-                 ((eq retry t)
-                  ;; THE HOLD ENDS WITH THE ADOPT'S DEADLINE: the calls held
-                  ;; for WS go now, to the daemon that still serves it, while
-                  ;; the retry keeps WS and its page on NEW.
-                  (zettel-workspace-host--release-held
-                   ws "failed" (and old (zettel-workspace-connect-connection-alive-p old) old))
-                  (zettel-workspace--error ws "elisp.host.adopt-failed ws={ws} detail={detail} retrying=t"
-                                     :ws ws :detail (prin1-to-string detail))
-                  (zettel-workspace-host--adopt-again-later ws new token trigger old))
-                 (t
-                  (funcall restore)
-                  (zettel-workspace-host--release-held ws "failed")
-                  (let ((primary (zettel-workspace-link-primary)))
-                    (cond
-                     ;; THE PRIMARY WAS PROMOTED WHILE THIS ADOPT WAS IN
-                     ;; FLIGHT: the shared address's redial reached the next
-                     ;; daemon, and NEW, the link the adopt went out on, is
-                     ;; the old one the promotion closes.  Restored onto it,
-                     ;; WS was stranded with no walk left (2026-10-25: six
-                     ;; workspaces).  The primary serves every workspace now,
-                     ;; so WS registers there.
-                     ((and primary (not (eq new primary)))
-                      (zettel-workspace--error ws "elisp.host.adopt-failed ws={ws} detail={detail} retrying=nil registering=t"
-                                         :ws ws :detail (prin1-to-string detail))
-                      (zettel-workspace-host--reattach ws primary :register "adopt-after-promotion"))
-                     (t
-                      (zettel-workspace-host--put ws :reattach nil)
-                      (zettel-workspace--error ws "elisp.host.adopt-failed ws={ws} detail={detail} retrying=nil stopped={stopped}"
-                                         :ws ws :detail (prin1-to-string detail) :stopped retry)))))))))))))))
+            (let ((ws (zettel-workspace-host--walk-name ws token)))
+              (if (not (zettel-workspace-host--reattach-current-p ws token))
+                  (zettel-workspace--log ws "elisp.host.reattach-superseded ws={ws} trigger={trigger} at=adopt-failed" :ws ws :trigger trigger)
+                (let ((retry (zettel-workspace-host--adopt-retryable-p new detail)))
+                  (cond
+                   ((eq retry t)
+                    ;; THE HOLD ENDS WITH THE ADOPT'S DEADLINE: the calls held
+                    ;; for WS go now, to the daemon that still serves it, while
+                    ;; the retry keeps WS and its page on NEW.
+                    (zettel-workspace-host--release-held
+                     ws "failed" (and old (zettel-workspace-connect-connection-alive-p old) old))
+                    (zettel-workspace--error ws "elisp.host.adopt-failed ws={ws} detail={detail} retrying=t"
+                                       :ws ws :detail (prin1-to-string detail))
+                    (zettel-workspace-host--adopt-again-later ws new token trigger old))
+                   (t
+                    (funcall restore ws)
+                    (zettel-workspace-host--release-held ws "failed")
+                    (let ((primary (zettel-workspace-link-primary)))
+                      (cond
+                       ;; THE PRIMARY WAS PROMOTED WHILE THIS ADOPT WAS IN
+                       ;; FLIGHT: the shared address's redial reached the next
+                       ;; daemon, and NEW, the link the adopt went out on, is
+                       ;; the old one the promotion closes.  Restored onto it,
+                       ;; WS was stranded with no walk left (2026-10-25: six
+                       ;; workspaces).  The primary serves every workspace now,
+                       ;; so WS registers there.
+                       ((and primary (not (eq new primary)))
+                        (zettel-workspace--error ws "elisp.host.adopt-failed ws={ws} detail={detail} retrying=nil registering=t"
+                                           :ws ws :detail (prin1-to-string detail))
+                        (zettel-workspace-host--reattach ws primary :register "adopt-after-promotion"))
+                       (t
+                        (zettel-workspace-host--put ws :reattach nil)
+                        (zettel-workspace--error ws "elisp.host.adopt-failed ws={ws} detail={detail} retrying=nil stopped={stopped}"
+                                           :ws ws :detail (prin1-to-string detail) :stopped retry))))))))))))))))
 
 (defun zettel-workspace-host--transferred (ws &optional _value)
   "Adopt WS onto the daemon its old one handed it to, after the release.
@@ -3132,12 +3195,13 @@ flight is left to its answer, and the ask owed beside it keeps its timer."
   "Send now what WS waits to ask again, armed under the name it had before.
 WS can owe a refusal\='s walk beside a lost adopt, and both timers name a
 workspace that is gone.  The adopt answers for both: refused, it owes its
-own ask under the new name."
+own ask under the new name.  A registration in flight goes first, as it does
+when the ask falls due (`zettel-workspace-host--refused-ask-due')."
   (let ((arm-plist (zettel-workspace-host--drop-refused-ask ws)))
     (cond
      ((plist-get (zettel-workspace-host--entry ws) :adopt-ask)
       (zettel-workspace-host--wake-asks ws "rename"))
-     (arm-plist (zettel-workspace-host-handle-refusal ws arm-plist)))))
+     (arm-plist (zettel-workspace-host--refused-ask-due ws arm-plist)))))
 
 (defun zettel-workspace-host--user-turned-to (ws)
   "Put nothing off any longer for WS, which the user turned to.
