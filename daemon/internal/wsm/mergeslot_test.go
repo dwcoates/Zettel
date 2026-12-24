@@ -326,26 +326,22 @@ func TestAHandoverReadsTheSlotMomentUnchanged(t *testing.T) {
 	}
 }
 
-func TestTheThreeSlotMigrationRestampsEveryQueue(t *testing.T) {
-	// Arrange -- a layout-122 file as the racing build left it: a head, a
-	// merge racing behind it (slot 3), one waiting, and three remediating
-	// merges, two fixing tests and one resolving conflicts, each with the
-	// progress record that names its repair; the racing switch disabled.
-	path := fixtureAt(t, 122)
-	execRaw(t, path, `INSERT INTO merge_queue (repo_key, workspace_id, seq, state, enqueued_at, source_kind, slot) VALUES
-	 ('/repo', 'head', 1, 1, 1, 0, 2), ('/repo', 'racer', 2, 1, 1, 0, 3), ('/repo', 'waits', 3, 0, 1, 0, 1),
-	 ('/repo', 'fix-1', 4, 3, 1, 0, 4), ('/repo', 'fix-2', 5, 3, 1, 0, 4), ('/repo', 'resolve', 6, 3, 1, 0, 4)`)
-	execRaw(t, path, `INSERT INTO merge_progress (workspace_id, lease_id, updated_at, document) VALUES
+// racingQueueRows is a queue as the racing build left it: a head, a merge
+// racing behind it (slot 3), one waiting, and three remediating merges, two
+// fixing tests and one resolving conflicts, each with the progress record that
+// names its repair; the racing switch disabled.
+var racingQueueRows = commonCarry.rows("a racing queue", 122, func(_ *testing.T, write rowWriter) {
+	write(`INSERT INTO merge_queue (repo_key, workspace_id, seq, state, enqueued_at, source_kind, slot) VALUES
+	 ('/racing', 'head', 1, 1, 1, 0, 2), ('/racing', 'racer', 2, 1, 1, 0, 3), ('/racing', 'waits', 3, 0, 1, 0, 1),
+	 ('/racing', 'fix-1', 4, 3, 1, 0, 4), ('/racing', 'fix-2', 5, 3, 1, 0, 4), ('/racing', 'resolve', 6, 3, 1, 0, 4)`)
+	write(`INSERT INTO merge_progress (workspace_id, lease_id, updated_at, document) VALUES
 	 ('fix-1', 'l1', 1, '{"step":"fixes"}'), ('fix-2', 'l2', 1, '{"step":"fixes"}'), ('resolve', 'l3', 1, '{"step":"conflicts"}')`)
-	execRaw(t, path, `INSERT INTO merge_racing_disabled (id, disabled_at) VALUES (1, 5)`)
+	write(`INSERT INTO merge_racing_disabled (id, disabled_at) VALUES (1, 5)`)
+})
 
+func TestTheThreeSlotMigrationRestampsEveryQueue(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-122 database: %v", err)
-	}
-	defer handle.Close()
-	s := handle.(*store)
+	s := racingQueueRows.open(t)
 
 	// Assert
 	want := []struct {
@@ -463,39 +459,35 @@ func TestExclusive(t *testing.T) {
 	}
 }
 
-func TestTheMigrationLetsEveryConflictedMergeResolveAtOnce(t *testing.T) {
-	// Arrange: a layout-132 file with one merge holding the resolving slot and
-	// one awaiting it (slot 7).
-	path := fixtureAt(t, 132)
+// conflictedMergeRows is one merge holding the resolving slot and one awaiting
+// it (slot 7), of six workspaces.
+var conflictedMergeRows = commonCarry.rows("conflicted merges", 132, func(_ *testing.T, write rowWriter) {
 	for i := 0; i < 6; i++ {
-		execRaw(t, path, `INSERT INTO workspaces (id, repo_id, dir, name, branch, parent_branch, closed, attention, is_current, created_at, place)
+		write(`INSERT INTO workspaces (id, repo_id, dir, name, branch, parent_branch, closed, attention, is_current, created_at, place)
 			VALUES (?, 'repo-1', ?, ?, ?, 'master', 0, 0, 0, 1, ?)`,
-			fmt.Sprintf("ws-%d", i), fmt.Sprintf("/tmp/conflicted-%d", i), fmt.Sprintf("ws-%d", i), fmt.Sprintf("ws-%d", i), 60+i)
+			fmt.Sprintf("conflicted-%d", i), fmt.Sprintf("/tmp/conflicted-%d", i), fmt.Sprintf("conflicted-%d", i), fmt.Sprintf("conflicted-%d", i), 60+i)
 	}
 	for i, slot := range []MergeSlot{MergeSlotResolvingConflicts, MergeSlot(7)} {
-		execRaw(t, path, `INSERT INTO merge_queue (repo_key, workspace_id, seq, state, enqueued_at, aside, slot, slot_since, source_pre_deploy_hooks, source_post_deploy_hooks)
-			VALUES ('/tmp/repo-1', ?, ?, ?, 7, ?, ?, 1, '[]', '[]')`,
-			fmt.Sprintf("ws-%d", i), i+1, int(MergeRemediating), int(MergeAsideConflicts), int(slot))
+		write(`INSERT INTO merge_queue (repo_key, workspace_id, seq, state, enqueued_at, aside, slot, slot_since, source_pre_deploy_hooks, source_post_deploy_hooks)
+			VALUES ('/tmp/conflicted', ?, ?, ?, 7, ?, ?, 1, '[]', '[]')`,
+			fmt.Sprintf("conflicted-%d", i), i+1, int(MergeRemediating), int(MergeAsideConflicts), int(slot))
 	}
+})
 
+func TestTheMigrationLetsEveryConflictedMergeResolveAtOnce(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-132 database: %v", err)
-	}
-	defer handle.Close()
-	s := handle.(*store)
+	s := conflictedMergeRows.open(t)
 
 	// Assert: both resolve, and a second resolver is no second holder.
-	if n := scalar[int](t, s, `SELECT count(*) FROM merge_queue WHERE slot = 5`); n != 2 {
+	if n := scalar[int](t, s, `SELECT count(*) FROM merge_queue WHERE slot = 5 AND repo_key = '/tmp/conflicted'`); n != 2 {
 		t.Fatalf("%d merges resolve conflicts, want both", n)
 	}
 	if _, err := s.db().ExecContext(context.Background(), `INSERT INTO merge_queue (repo_key, workspace_id, seq, state, enqueued_at, aside, slot, slot_since)
-		VALUES ('/tmp/repo-1', 'ws-3', 3, ?, 7, ?, 5, 1)`, int(MergeRemediating), int(MergeAsideConflicts)); err != nil {
+		VALUES ('/tmp/conflicted', 'conflicted-3', 3, ?, 7, ?, 5, 1)`, int(MergeRemediating), int(MergeAsideConflicts)); err != nil {
 		t.Fatalf("a third merge resolving conflicts was refused: %v", err)
 	}
 	if _, err := s.db().ExecContext(context.Background(), `INSERT INTO merge_queue (repo_key, workspace_id, seq, state, enqueued_at, aside, slot, slot_since)
-		VALUES ('/tmp/repo-1', 'ws-4', 4, ?, 7, ?, 4, 1), ('/tmp/repo-1', 'ws-5', 5, ?, 7, ?, 4, 1)`,
+		VALUES ('/tmp/conflicted', 'conflicted-4', 4, ?, 7, ?, 4, 1), ('/tmp/conflicted', 'conflicted-5', 5, ?, 7, ?, 4, 1)`,
 		int(MergeRemediating), int(MergeAsideTests), int(MergeRemediating), int(MergeAsideTests)); err == nil {
 		t.Fatal("two holders of the fixing-tests slot were accepted")
 	}

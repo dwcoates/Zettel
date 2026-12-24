@@ -409,10 +409,9 @@ func TestTheSchemaRefusesTwoWorkspacesOnOnePlace(t *testing.T) {
 	}
 }
 
-func TestTheMigrationSeedsPlacesFromTheTabOrderBeforePlaces(t *testing.T) {
-	// Arrange: a layout-3 file with workspaces of mixed priority, a child,
-	// and a merged one. The fixture's own workspace is unprioritized too.
-	path := layout3Fixture(t)
+// unplacedRows is workspaces of mixed priority; the fixture's own workspace is
+// unprioritized too.
+var unplacedRows = orderCarry.rows("workspaces of mixed priority", 3, func(_ *testing.T, write rowWriter) {
 	for _, row := range []struct {
 		id, name string
 		priority any
@@ -421,48 +420,43 @@ func TestTheMigrationSeedsPlacesFromTheTabOrderBeforePlaces(t *testing.T) {
 		{"ws-p05", "omega", int(PriorityP05)},
 		{"ws-none", "aaa", nil},
 	} {
-		execRaw(t, path, `INSERT INTO workspaces (id, repo_id, dir, name, branch, parent_branch, closed, attention, priority, is_current, created_at)
+		write(`INSERT INTO workspaces (id, repo_id, dir, name, branch, parent_branch, closed, attention, priority, is_current, created_at)
 			VALUES (?, 'repo-1', ?, ?, 'b', 'master', 0, 0, ?, 0, 1)`, row.id, "/tmp/"+row.id, row.name, row.priority)
 	}
+})
 
+func TestTheMigrationSeedsPlacesFromTheTabOrderBeforePlaces(t *testing.T) {
 	// Act.
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	defer handle.Close()
+	s := unplacedRows.open(t)
 
 	// Assert: priority strongest first, then name, as the bar drew them.
 	want := []string{"omega", "zeta", "aaa", fixtureWorkspaceName}
 	if fixtureWorkspaceName < "aaa" {
 		want = []string{"omega", "zeta", fixtureWorkspaceName, "aaa"}
 	}
-	if got := orderedNames(t, handle.(*store)); !slices.Equal(got, want) {
+	if got := orderedNames(t, s); !slices.Equal(got, want) {
 		t.Fatalf("seeded place order = %v, want %v", got, want)
 	}
 }
 
-func TestTheMigrationSeedsAChildRightAfterItsParent(t *testing.T) {
-	// Arrange: parent "b" with child "z", and a sibling "c" of the parent.
-	// The fixture's own workspace shares the repository.
-	// The file is a layout-34 one, the last before places, built forward.
-	path := fixtureAt(t, 34)
-	execRaw(t, path, `INSERT INTO workspaces (id, repo_id, dir, name, branch, parent_branch, closed, attention, is_current, created_at)
+// childBeforePlacesRows is parent "b" with child "z", and a sibling "c" of the
+// parent, at layout 34, the last before places. The fixture's own workspace
+// shares the repository.
+var childBeforePlacesRows = commonCarry.rows("a child before places", 34, func(_ *testing.T, write rowWriter) {
+	write(`INSERT INTO workspaces (id, repo_id, dir, name, branch, parent_branch, closed, attention, is_current, created_at)
 		VALUES ('ws-b', 'repo-1', '/tmp/ws-b', 'b', 'b', 'master', 0, 0, 0, 1)`)
-	execRaw(t, path, `INSERT INTO workspaces (id, repo_id, dir, name, branch, parent_branch, closed, attention, is_current, created_at)
+	write(`INSERT INTO workspaces (id, repo_id, dir, name, branch, parent_branch, closed, attention, is_current, created_at)
 		VALUES ('ws-c', 'repo-1', '/tmp/ws-c', 'c', 'c', 'master', 0, 0, 0, 1)`)
-	execRaw(t, path, `INSERT INTO workspaces (id, repo_id, dir, name, branch, parent_branch, parent_id, closed, attention, is_current, created_at)
+	write(`INSERT INTO workspaces (id, repo_id, dir, name, branch, parent_branch, parent_id, closed, attention, is_current, created_at)
 		VALUES ('ws-z', 'repo-1', '/tmp/ws-z', 'z', 'z', 'b', 'ws-b', 0, 0, 0, 1)`)
+})
 
+func TestTheMigrationSeedsAChildRightAfterItsParent(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open: %v", err)
-	}
-	defer handle.Close()
+	s := childBeforePlacesRows.open(t)
 
 	// Assert.
-	got := orderedNames(t, handle.(*store))
+	got := orderedNames(t, s)
 	if i := slices.Index(got, "z"); i != slices.Index(got, "b")+1 {
 		t.Fatalf("seeded place order = %v, want z right after its parent b", got)
 	}

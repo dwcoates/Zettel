@@ -579,29 +579,35 @@ func byConversationFixture(t *testing.T) string {
 	return path
 }
 
+// lineageRows is two forks' lineage from before it was keyed by conversation:
+// a child's, and an own fork's with the parked conversation it copied.
+var lineageRows = commonCarry.rows("fork lineage before conversations", 140, func(_ *testing.T, write rowWriter) {
+	for i, ws := range []string{"ws-fork-child", "ws-fork-own"} {
+		write(`INSERT INTO workspaces (id, repo_id, dir, name, branch, parent_branch, closed, attention, is_current, created_at, place)
+			VALUES (?, 'repo-1', ?, ?, ?, 'master', 0, 0, 0, 1, ?)`, ws, "/tmp/"+ws, ws, ws, 90+i)
+	}
+	write(`INSERT INTO sessions (workspace_id, host_session_id, vendor_session_id, config_dir, model, permission_mode, started_at, last_engagement_at)
+		VALUES ('ws-fork-child', 'h', 'v-child', '/c', 'opus', 'auto', 1, 1), ('ws-fork-own', 'h', 'v-bypass', '/c', 'opus', 'auto', 1, 1)`)
+	write(`INSERT INTO workspace_parked_conversations (workspace_id, vendor_session_id) VALUES ('ws-fork-own', 'v-queue')`)
+	write(`INSERT INTO fork_lineage (workspace_id, parent_workspace_id, parent_book, through_ms) VALUES ('ws-fork-child', ?, 'b1', 1), ('ws-fork-own', 'ws-fork-own', 'b2', 2)`, string(fixtureWorkspaceID))
+	write(`INSERT INTO fork_uninherited_turns (workspace_id, turn_id) VALUES ('ws-fork-child', 't1')`)
+})
+
 // TestTheByConversationStepKeysEachLineageByItsBoundConversation pins the
 // layout-140 step: a standing lineage is carried to the conversation its
 // workspace is bound to, and an own fork records the parked conversation it
 // copied.
 func TestTheByConversationStepKeysEachLineageByItsBoundConversation(t *testing.T) {
-	// Arrange
-	path := byConversationFixture(t)
-	execRaw(t, path, `INSERT INTO sessions (workspace_id, host_session_id, vendor_session_id, config_dir, model, permission_mode, started_at, last_engagement_at)
-		VALUES ('ws-child', 'h', 'v-child', '/c', 'opus', 'auto', 1, 1), ('ws-own', 'h', 'v-bypass', '/c', 'opus', 'auto', 1, 1)`)
-	execRaw(t, path, `INSERT INTO workspace_parked_conversations (workspace_id, vendor_session_id) VALUES ('ws-own', 'v-queue')`)
-	execRaw(t, path, `INSERT INTO fork_lineage (workspace_id, parent_workspace_id, parent_book, through_ms) VALUES ('ws-child', ?, 'b1', 1), ('ws-own', 'ws-own', 'b2', 2)`, string(fixtureWorkspaceID))
-	execRaw(t, path, `INSERT INTO fork_uninherited_turns (workspace_id, turn_id) VALUES ('ws-child', 't1')`)
-
 	// Act
-	openMigrated(t, path)
+	s := lineageRows.open(t)
 
 	// Assert
-	lineage := rawScalar[string](t, path, `SELECT group_concat(workspace_id || ':' || vendor_session_id || ':' || coalesce(parent_vendor_session_id, '-'), ',') FROM (SELECT * FROM fork_lineage ORDER BY workspace_id)`)
-	if want := "ws-child:v-child:-,ws-own:v-bypass:v-queue"; lineage != want {
+	lineage := scalar[string](t, s, `SELECT group_concat(workspace_id || ':' || vendor_session_id || ':' || coalesce(parent_vendor_session_id, '-'), ',') FROM (SELECT * FROM fork_lineage ORDER BY workspace_id)`)
+	if want := "ws-fork-child:v-child:-,ws-fork-own:v-bypass:v-queue"; lineage != want {
 		t.Fatalf("fork_lineage = %q, want %q", lineage, want)
 	}
-	turns := rawScalar[string](t, path, `SELECT group_concat(workspace_id || ':' || vendor_session_id || ':' || turn_id, ',') FROM fork_uninherited_turns`)
-	if want := "ws-child:v-child:t1"; turns != want {
+	turns := scalar[string](t, s, `SELECT group_concat(workspace_id || ':' || vendor_session_id || ':' || turn_id, ',') FROM fork_uninherited_turns`)
+	if want := "ws-fork-child:v-child:t1"; turns != want {
 		t.Fatalf("fork_uninherited_turns = %q, want %q", turns, want)
 	}
 }
@@ -632,8 +638,8 @@ func TestAMigratedForkLineageMatchesAFreshOne(t *testing.T) {
 	for _, table := range []string{"fork_lineage", "fork_uninherited_turns"} {
 		t.Run(table, func(t *testing.T) {
 			// Arrange
-			migrated := byConversationFixture(t)
-			openMigrated(t, migrated)
+			migrated := layout3Fixture(t)
+			migrateInPlace(t, migrated)
 			fresh := filepath.Join(t.TempDir(), "fresh.db")
 			openMigrated(t, fresh)
 

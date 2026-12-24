@@ -178,12 +178,12 @@ func TestRevealSpeedWindowsLeavesTheRetiredGapWindowsOut(t *testing.T) {
 // build before still writes is left in place.
 func TestTheMigrationAddsTheBlockSpeedWindowsBesideTheRetiredOnes(t *testing.T) {
 	// Arrange
-	path := fixtureAt(t, 30)
+	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
-		t.Fatalf("Open on a layout-30 database: %v", err)
+		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
 	defer handle.Close()
 

@@ -335,13 +335,13 @@ func TestClearDurableFeedRowsDropsOnlyTheWorkspacesRows(t *testing.T) {
 
 // TestTheMigrationAddsTheDurableFeedRowsTable pins the layout-16 step.
 func TestTheMigrationAddsTheDurableFeedRowsTable(t *testing.T) {
-	// Arrange — a file the build at layout 15 left.
-	path := fixtureAt(t, 15)
+	// Arrange — a file from before it.
+	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
-		t.Fatalf("Open on a layout-15 database: %v", err)
+		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
 	defer handle.Close()
 

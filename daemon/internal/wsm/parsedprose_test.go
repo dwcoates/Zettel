@@ -2,7 +2,6 @@ package wsm
 
 import (
 	"bytes"
-	"context"
 	"testing"
 
 	frontendv1 "zettel/proto/frontend/v1"
@@ -90,21 +89,18 @@ func TestRewriteRetiredTextBlocksRefusesABlockCarryingBothShapes(t *testing.T) {
 	}
 }
 
-func TestTheMigrationRewritesStoredRetiredTextBlocks(t *testing.T) {
-	// Arrange -- a layout-72 file holding an agent prompt stored before ParsedProse.
-	path := fixtureAt(t, 72)
-	execRaw(t, path, `INSERT INTO durable_feed_rows (workspace_id, row_id, plane, order_key, row) VALUES ('ws-1', 'prompt-1', 0, 'k', ?)`,
+// unparsedPromptRows is an agent prompt stored before ParsedProse.
+var unparsedPromptRows = commonCarry.rows("an agent prompt before ParsedProse", 72, func(t *testing.T, write rowWriter) {
+	write(`INSERT INTO durable_feed_rows (workspace_id, row_id, plane, order_key, row) VALUES ('ws-unparsed', 'unparsed-prompt', 0, 'k', ?)`,
 		marshalRow(t, agentPromptRow(retiredTextBlock("sent text"))))
+})
 
+func TestTheMigrationRewritesStoredRetiredTextBlocks(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-72 database: %v", err)
-	}
-	defer handle.Close()
+	s := unparsedPromptRows.open(t)
 
 	// Assert
-	raw := scalar[[]byte](t, handle.(*store), `SELECT row FROM durable_feed_rows WHERE row_id = 'prompt-1'`)
+	raw := scalar[[]byte](t, s, `SELECT row FROM durable_feed_rows WHERE row_id = 'unparsed-prompt'`)
 	row := &frontendv1.FeedRow{}
 	if err := proto.Unmarshal(raw, row); err != nil {
 		t.Fatal(err)
