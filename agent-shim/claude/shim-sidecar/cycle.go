@@ -282,8 +282,11 @@ type sidecar struct {
 	// always wins over the notification's weaker account.
 	notified map[string]shellNotice
 	// noticeInterrupted says the shutdown withdrew a notified run's question or
-	// its terminal. The batch whose conversion reported the notification must not
-	// be written: past its cursor the next boot would not read the notification.
+	// its terminal. A batch being converted then may be the one that reported the
+	// notification, and must not be written: past its cursor the next boot would
+	// not read the notification. One withdrawn at the spool's end or by the sweep
+	// was reported by a batch already written, and the next boot reads it only if
+	// it belongs to its transcript's turn in progress.
 	noticeInterrupted bool
 	// preBoot holds, by spawning call, each detached shell run launched before
 	// the machine last booted that no spool accounts for (preboot.go); the

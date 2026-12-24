@@ -1142,7 +1142,9 @@ record MEANS.
     spool will never be read (none named, or none on disk) ends on the notice
     at once. A notice that could not be applied, or whose spool vanished while it
     waited for the spool's end, is applied by a later look or sweep
-    (`applyOwedNotices`). Either way the store is asked first, and the notice
+    (`applyOwedNotices`). One whose terminal the store refuses as an
+    `invalid_request` is stated once (`producer-defect`) and minted no more, as
+    R-S2 asks. Either way the store is asked first, and the notice
     adds nothing to a run it holds as ended on evidence (`commitNotified`). Every
     ending settles
     the run in the LOST tracker, the "already ended" latch a stop and a sweep

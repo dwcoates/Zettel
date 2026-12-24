@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1021,6 +1022,9 @@ func TestASweepWhoseOwedNotificationSuspendsProductionConcludesNothing(t *testin
 	if got := len(store.settlementsAsked) - asked; got != 1 {
 		t.Errorf("the store was asked %d question(s), want none after it could not answer the first", got)
 	}
+	if got := store.settlementsAsked[len(store.settlementsAsked)-1]; !slices.Equal(got, []string{"toolu_owed"}) {
+		t.Errorf("the store was last asked about %v, want the owed run alone", got)
+	}
 	if h.sc.cursors != nil {
 		t.Error("production goes on with a store that could not answer")
 	}
@@ -1546,6 +1550,60 @@ func TestANotifiedTerminalTheStoreRefusedStaysPending(t *testing.T) {
 	}
 	if _, pending := h.sc.notified["b1refused"]; !pending {
 		t.Fatal("a notice whose terminal never committed was forgotten")
+	}
+}
+
+// TestANotifiedTerminalTheStoreCanNeverAcceptIsMintedOnce asserts that a terminal
+// refused as an invalid_request is stated once as this reader's defect, and
+// neither the sweep nor the spool's next end sends it again.
+func TestANotifiedTerminalTheStoreCanNeverAcceptIsMintedOnce(t *testing.T) {
+	const task, run, field = "b1invalid", "toolu_invalid_run", "batch.entries[0].upsert_key"
+	tests := []struct {
+		name    string
+		launch  func(t *testing.T, store *fakeStore) *harness
+		reapply func(h *harness)
+	}{
+		{name: "a run without a spool, at each sweep", launch: func(t *testing.T, store *fakeStore) *harness {
+			h := newHarness(t, store)
+			if err := h.sc.beginCycle(); err != nil {
+				t.Fatalf("beginCycle: %v", err)
+			}
+			h.sc.TaskSpawned(task, run, "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+			return h
+		}, reapply: func(h *harness) { h.sc.sweep() }},
+		{name: "a run whose spool is read, at its end", launch: func(t *testing.T, store *fakeStore) *harness {
+			h, _ := watchedShellRun(t, store, task, run, "partial work\n")
+			return h
+		}, reapply: func(h *harness) { h.readAll() }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			store := &fakeStore{}
+			h := tc.launch(t, store)
+			store.writeFail, store.writeInvalidField = "entry 0 carries no upsert_key", field
+
+			// Act.
+			h.sc.ShellConcluded(task, "completed", 1700)
+			h.readAll()
+			tc.reapply(h)
+			tc.reapply(h)
+
+			// Assert.
+			if got := terminalsFor(store.writes, run); len(got) != 1 {
+				t.Errorf("the refused terminal was sent %d time(s), want once: %s", len(got), h.logText())
+			}
+			rec := h.requireOnce(t, "producer-defect", "error")
+			if got := ctxString(t, rec, "field"); got != field {
+				t.Errorf("field = %q, want the one the store named", got)
+			}
+			if ids, ok := rec.Context["write_ids"].([]any); !ok || len(ids) != 1 {
+				t.Errorf("write_ids = %v, want the refused terminal's", rec.Context["write_ids"])
+			}
+			if h.sc.cursors == nil {
+				t.Error("production was suspended over a defect of this reader's own")
+			}
+		})
 	}
 }
 

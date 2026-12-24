@@ -24,6 +24,7 @@ import (
 	"zettel/shim-claude-sidecar/internal/discover"
 	"zettel/shim-claude-sidecar/internal/handler"
 	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/storeclient"
 	"zettel/shim-claude-sidecar/internal/tail"
 )
 
@@ -227,6 +228,9 @@ type inferredTerminal struct {
 	retire func()
 	// withdrawn, if any, is told that the shutdown withdrew the write.
 	withdrawn func()
+	// refused, if any, is told that the store can never accept the terminal, so
+	// the fact is applied no more.
+	refused func()
 }
 
 // commitInferredTerminal writes an inferred terminal and, once it is DURABLE,
@@ -250,6 +254,18 @@ func (s *sidecar) commitInferredTerminal(bound *logging.Bound, t inferredTermina
 			if t.withdrawn != nil {
 				t.withdrawn()
 			}
+			return
+		}
+		if field, invalid := storeclient.InvalidRequest(err); invalid && t.refused != nil {
+			// A PRODUCER DEFECT, NOT AN OUTAGE (ruling R-S2, as in emit): the same
+			// terminal would be refused at every end of the spool and every sweep.
+			t.refused()
+			bound.With(logging.Context{
+				Operation: "producer-defect", Level: "error", ActivityID: t.run,
+				RefusalKind: string(storeclient.RefusalInvalidRequest),
+				RefusalSite: storeclient.WriteBatchSite,
+				Field:       field, WriteIDs: writeIDsOf(entries),
+			}).Log("the store refused the {what} as an invalid_request; a retry of the same record cannot help, so the {fact} is applied no more and the run keeps the ending it has: {cause}", logging.Values{"what": t.what, "fact": t.fact, "cause": err.Error()})
 			return
 		}
 		bound.With(logging.Context{Level: "error"}).Log(
@@ -540,9 +556,25 @@ func (o *ownerIndex) mainAgentFor(target discover.Target) string {
 type shellNotice struct {
 	status string
 	atMs   int64
-	// unsaid is why whether the run's spool exists could last not be
-	// established, so that it is warned of once and not on every sweep.
+	// unsaid is why the run's spool could last not be looked for or read, so that
+	// it is stated once and not at every attempt.
 	unsaid string
+	// refused says the store can never accept the terminal this notice mints, so
+	// this reader mints it no more. Reading the notification again, which a new
+	// watch of its transcript does, tries it once more.
+	refused bool
+}
+
+// newlyUnsaid records why a pending notification's spool could not be looked for
+// or read, and answers whether that was not stated already.
+func (s *sidecar) newlyUnsaid(taskID string, cause error) bool {
+	notice := s.notified[taskID]
+	if notice.unsaid == cause.Error() {
+		return false
+	}
+	notice.unsaid = cause.Error()
+	s.notified[taskID] = notice
+	return true
 }
 
 // ShellConcluded records the vendor's task notification for a detached shell
@@ -575,7 +607,7 @@ func (s *sidecar) ShellConcluded(taskID, status string, atMs int64) {
 // (commitNotified).
 func (s *sidecar) applyNotified(taskID, path string) {
 	notice, pending := s.notified[taskID]
-	if !pending {
+	if !pending || notice.refused {
 		return
 	}
 	bound := s.log.With(logging.Context{Operation: "notified-terminal", TaskID: taskID, Path: path})
@@ -652,7 +684,7 @@ func (s *sidecar) unwatchedSpools(taskID string) []string {
 // spool that is being read would look like one that never will be.
 func (s *sidecar) applyNotifiedUnread(taskID string) {
 	notice, pending := s.notified[taskID]
-	if !pending {
+	if !pending || notice.refused {
 		return
 	}
 	bound := s.log.With(logging.Context{Operation: "notified-terminal", TaskID: taskID})
@@ -676,12 +708,10 @@ func (s *sidecar) applyNotifiedUnread(taskID string) {
 			return
 		}
 		if !errors.Is(err, fs.ErrNotExist) {
-			level := "warn"
-			if notice.unsaid == err.Error() {
-				level = "debug"
+			level := "debug"
+			if s.newlyUnsaid(taskID, err) {
+				level = "warn"
 			}
-			notice.unsaid = err.Error()
-			s.notified[taskID] = notice
 			bound.With(logging.Context{Path: spool, Level: level}).Log(
 				"whether the notified run's spool exists could not be established; the notification is held and checked again when the spool is claimed: {cause}", logging.Values{"cause": err.Error()})
 			return
@@ -718,7 +748,7 @@ func (s *sidecar) commitNotified(bound *logging.Bound, taskID, path, run string,
 		if s.interrupted(err) {
 			s.noticeInterrupted = true
 			bound.With(logging.Context{ActivityID: run}).LogVerbose(
-				"shutdown interrupted the question whether the notified run already ended; the next boot reads its notification again", nil)
+				"shutdown interrupted the question whether the notified run already ended; its terminal waits for a process that reads its notification again", nil)
 		} else {
 			bound.With(logging.Context{Level: "error", ActivityID: run}).Log(
 				"the notified run has no terminal yet: the store could not say whether it already ended, and a terminal minted from the notification would replace the one it has; the notification stays pending and the next cycle reads it again: {cause}", logging.Values{"cause": err.Error()})
@@ -748,5 +778,10 @@ func (s *sidecar) commitNotified(bound *logging.Bound, taskID, path, run string,
 		what: "notified terminal", fact: "notification", retry: "applied again at the spool's next end",
 		path: path, run: run, retire: func() { delete(s.notified, taskID) },
 		withdrawn: func() { s.noticeInterrupted = true },
+		refused: func() {
+			notice := s.notified[taskID]
+			notice.refused = true
+			s.notified[taskID] = notice
+		},
 	}, mint())
 }
