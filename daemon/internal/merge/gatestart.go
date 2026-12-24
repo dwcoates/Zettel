@@ -31,10 +31,12 @@ type gateStart struct {
 // flags are the start's arguments to the script.
 func (s gateStart) flags() []string {
 	var flags []string
-	// The FULL selection passes no narrowing: running everything is the
-	// script's own default, and a repository whose script knows no --suites
-	// flag is never handed one.
-	if !s.Full {
+	// The FULL selection of one phase passes no narrowing: running everything
+	// is the script's own default, and a repository whose script knows no
+	// --suites flag is never handed one. A start of both phases names its
+	// suites even so (a script that takes --first takes --suites), so a tree
+	// whose roster lacks one refuses the run, never passing it unrun.
+	if !s.Full || len(s.First) > 0 {
 		flags = append(flags, "--suites", strings.Join(s.Suites, ","))
 	}
 	if len(s.First) > 0 {
@@ -140,14 +142,18 @@ func (r *run) setGatePhase(phase int, passed []string) {
 }
 
 // rulesEdge follows LINE for the runner's own word that every suite the start
-// runs first has passed, and records that edge.
+// runs first has passed, and records that edge once.
 func (g *gateRun) rulesEdge(line string) {
 	if len(g.start.First) == 0 || !gatephases.Passed(line) {
 		return
 	}
 	g.mu.Lock()
+	seen := g.rulesPassed
 	g.rulesPassed = true
 	g.mu.Unlock()
+	if seen {
+		return
+	}
 	g.recordRulesPassed(context.Background())
 }
 

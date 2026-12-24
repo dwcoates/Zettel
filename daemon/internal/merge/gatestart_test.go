@@ -130,7 +130,7 @@ func TestGateStartFlags(t *testing.T) {
 		{name: "one phase", start: gateStart{SuiteSelection: SuiteSelection{Suites: []string{"a", "b"}}}, want: []string{"--suites", "a,b"}},
 		{name: "both phases", start: gateStart{SuiteSelection: SuiteSelection{Suites: []string{"a", "b"}}, First: []string{"a"}}, want: []string{"--suites", "a,b", "--first", "a"}},
 		{name: "a full selection of one phase", start: gateStart{SuiteSelection: SuiteSelection{Suites: []string{"a"}, Full: true}}},
-		{name: "a full selection of both phases", start: gateStart{SuiteSelection: SuiteSelection{Suites: []string{"a", "b"}, Full: true}, First: []string{"a"}}, want: []string{"--first", "a"}},
+		{name: "a full selection of both phases", start: gateStart{SuiteSelection: SuiteSelection{Suites: []string{"a", "b"}, Full: true}, First: []string{"a"}}, want: []string{"--suites", "a,b", "--first", "a"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -330,13 +330,19 @@ func TestARunLostAfterItsRuleSuitesPassedForgetsThatTheyDid(t *testing.T) {
 	r := stagedRun(t, h)
 	g := r.newGateRun(r.openTestsRound(context.Background()), h.clock(), shimSelection().Suites)
 	g.start = gateStart{SuiteSelection: shimSelection(), First: ruleSuitesOfTest}
-	g.edge("[zettel-tests] " + gatephases.PassedLine(ruleSuitesOfTest, 1))
+	line := "[zettel-tests] " + gatephases.PassedLine(ruleSuitesOfTest, 1)
+	g.edge(line)
+	g.edge(line)
 	seen := g.sawRulesPass()
+	recorded := gateRecords(h, "the merge's rule suites passed")
 
 	// Act
 	g.reset(context.Background())
 
 	// Assert
+	if recorded != 1 {
+		t.Fatalf("one run's edge between the phases was recorded %d times, want once", recorded)
+	}
 	if !seen || g.sawRulesPass() {
 		t.Fatalf("saw the rule suites pass: %v, then %v after the reset; want true, then false", seen, g.sawRulesPass())
 	}

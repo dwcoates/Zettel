@@ -73,6 +73,8 @@ func PassedLine(first []string, rest int) string {
 	return fmt.Sprintf("%s%s; the other %d suites run now", passedMarker, strings.Join(first, ","), rest)
 }
 
-// Passed reports whether LINE, a whole line of the run's output, is the
-// runner's own PassedLine: never a unit's output quoting one.
+// Passed reports whether LINE, a whole line of the run's output, reads as the
+// runner's own PassedLine. A unit's output quoting one inside a line does not;
+// one that writes a whole runner line does, so a reader never takes this line
+// alone for the first phase's pass: the run's exit status decides.
 func Passed(line string) bool { return strings.HasPrefix(line, runnerPrefix+passedMarker) }
