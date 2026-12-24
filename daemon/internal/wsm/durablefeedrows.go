@@ -6,10 +6,6 @@ import (
 	"errors"
 	"fmt"
 
-	frontendv1 "zettel/proto/frontend/v1"
-
-	"google.golang.org/protobuf/proto"
-
 	"zettel/daemon/internal/dlog"
 )
 
@@ -36,60 +32,56 @@ type DurableFeedRow struct {
 	SettledFrom string
 	// Row is the encoded frontend.v1.FeedRow as last published.
 	Row []byte
-	// runOutput is the test output the row carried inline, packed, which the
-	// row's write stores beside it. Set by prepare alone.
-	runOutput []byte
+	// split is the row in two when it is a run carrying its test output
+	// inline, for the write to store instead of Row once the file lets it
+	// (storesOutputApart). Set by prepare alone.
+	split *splitRun
 }
 
-// prepare answers the row as it is stored: judged drawable (validate), and
-// with any inline test output taken out of it (takeRowOutput) to be stored in
-// the row's own transaction. This build publishes no such row of its own; it
-// restores one a daemon before the change recorded while it handed its
-// workspaces over, and any write of that row carries its output across.
+// prepare answers the row ready to be written: judged drawable (validate), and
+// a run that carries its test output inline split in two beside it
+// (splitRunRow). WHICH FORM IS STORED IS THE WRITE'S TO DECIDE, in its own
+// transaction (writeDurableFeedRow), so a row held on a read-only handle is
+// decided when the promotion writes it, not when it is held. The split is made
+// here so its compression holds no connection.
 func (r DurableFeedRow) prepare() (DurableFeedRow, error) {
-	row, err := r.validate()
+	if err := r.validate(); err != nil {
+		return DurableFeedRow{}, err
+	}
+	split, err := splitRunRow(r.Row)
 	if err != nil {
-		return DurableFeedRow{}, err
+		return DurableFeedRow{}, fmt.Errorf("wsm: a durable feed row does not split from its test output: %w", err)
 	}
-	output := takeRowOutput(row)
-	if output == nil {
-		return r, nil
-	}
-	if r.runOutput, err = packRunOutput(output); err != nil {
-		return DurableFeedRow{}, err
-	}
-	if r.Row, err = proto.Marshal(row); err != nil {
-		return DurableFeedRow{}, fmt.Errorf("wsm: a durable feed row without its test output does not encode: %w", err)
-	}
+	r.split = split
 	return r, nil
 }
 
-// validate refuses a row that could not be drawn again, and answers it
-// decoded. THE ROW CARRIES ITS OWN KEY: the encoded frontend.v1.FeedRowOrder.key is OrderKey, which the
+// validate refuses a row that could not be drawn again. THE ROW CARRIES ITS
+// OWN KEY: the encoded frontend.v1.FeedRowOrder.key is OrderKey, which the
 // resolver stamped before it recorded the row, so a new daemon restoring it
 // never reads it as restated at another key (roworderinrow.go). A row that
 // does not decode, carries no order, or carries another key is refused.
-func (r DurableFeedRow) validate() (*frontendv1.FeedRow, error) {
+func (r DurableFeedRow) validate() error {
 	switch {
 	case r.Workspace == "":
-		return nil, errors.New("wsm: a durable feed row names its workspace")
+		return errors.New("wsm: a durable feed row names its workspace")
 	case r.RowID == "":
-		return nil, errors.New("wsm: a durable feed row names its row")
+		return errors.New("wsm: a durable feed row names its row")
 	case r.OrderKey == "":
-		return nil, errors.New("wsm: a durable feed row carries its order key")
+		return errors.New("wsm: a durable feed row carries its order key")
 	case len(r.Row) == 0:
-		return nil, errors.New("wsm: a durable feed row carries the row")
+		return errors.New("wsm: a durable feed row carries the row")
 	}
 	row, _, err := DecodeDurableFeedRow(r.Row)
 	switch {
 	case err != nil:
-		return nil, fmt.Errorf("wsm: a durable feed row's row does not decode: %w", err)
+		return fmt.Errorf("wsm: a durable feed row's row does not decode: %w", err)
 	case row.GetOrder() == nil:
-		return nil, errors.New("wsm: a durable feed row's row carries no order")
+		return errors.New("wsm: a durable feed row's row carries no order")
 	case row.GetOrder().GetKey() != r.OrderKey:
-		return nil, fmt.Errorf("wsm: a durable feed row's row carries the order key %q, not its own %q", row.GetOrder().GetKey(), r.OrderKey)
+		return fmt.Errorf("wsm: a durable feed row's row carries the order key %q, not its own %q", row.GetOrder().GetKey(), r.OrderKey)
 	}
-	return row, nil
+	return nil
 }
 
 // PutDurableFeedRow records one durable feed row, replacing the row's previous
@@ -138,8 +130,7 @@ type heldRowKey struct {
 // the earlier SettledFrom. A pinned row settles exactly once, and every later
 // publication restates the settled key, so dropping the settle would make the
 // promotion's write fail its compare-and-set against the pin key still
-// recorded. HELD TEST OUTPUT IS KEPT THROUGH ONE TOO: the row says it has
-// output, which nothing has stored yet.
+// recorded.
 func (s *store) holdDurableRowLocked(row DurableFeedRow) {
 	s.heldMu.Lock()
 	defer s.heldMu.Unlock()
@@ -149,9 +140,6 @@ func (s *store) holdDurableRowLocked(row DurableFeedRow) {
 	key := heldRowKey{workspace: row.Workspace, row: row.RowID}
 	if prior, held := s.heldDurableRows[key]; held && prior.SettledFrom != "" && row.SettledFrom == "" {
 		row.SettledFrom = prior.SettledFrom
-	}
-	if prior, held := s.heldDurableRows[key]; held && row.runOutput == nil {
-		row.runOutput = prior.runOutput
 	}
 	s.heldDurableRows[key] = row
 }
@@ -180,11 +168,22 @@ func (s *store) writeHeldDurableRowsLocked(ctx context.Context) {
 // so the row is recorded at its settled key as a first publication. A settle
 // of an unrecorded row that was not held is still refused: nothing drew the
 // pin it claims to move from.
+//
+// A RUN'S TEST OUTPUT GOES INTO ITS OWN TABLE, in this transaction, once no
+// build that would refuse the marked row can read the file (storesOutputApart);
+// until then the row is stored as it was given, its output inline.
 func (s *store) writeDurableFeedRow(ctx context.Context, op string, fields dlog.Context, row DurableFeedRow, held bool) error {
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
-		if row.runOutput != nil {
-			if err := writeRunOutput(ctx, tx, row.Workspace, row.RowID, row.runOutput); err != nil {
+		if row.split != nil {
+			apart, err := storesOutputApart(ctx, tx)
+			if err != nil {
 				return err
+			}
+			if apart {
+				if err := writeRunOutput(ctx, tx, row.Workspace, row.RowID, row.split.output); err != nil {
+					return err
+				}
+				row.Row = row.split.row
 			}
 		}
 		var key string

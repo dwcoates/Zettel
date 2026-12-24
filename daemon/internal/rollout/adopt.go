@@ -1507,7 +1507,7 @@ func (c *controller) becomeIncumbent(fields dlog.Context) {
 	// ended left a moment with neither, in which the incumbent still served
 	// and a not_yet_adopted named no address to act on it at (merge gate
 	// 2026-11-19, TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous).
-	elders := c.probeElders(fields)
+	elders, eldersKnown := c.probeElders(fields)
 	served := c.readElderServed(elders, fields)
 	c.mu.Lock()
 	was := c.joiningMode
@@ -1551,7 +1551,7 @@ func (c *controller) becomeIncumbent(fields dlog.Context) {
 	// may do waits for every one of them to end (afterElders).
 	if len(elders) == 0 {
 		c.closeEldersGone()
-		c.lastDaemonsDuties(promoted, &c.stragglerAdoptions, fields)
+		c.lastDaemonsDuties(promoted, eldersKnown, &c.stragglerAdoptions, fields)
 	} else {
 		c.log.Info(opAdopt, "older daemons still serve workspaces busy on them; this daemon takes over now, and does what only the last daemon may once they have ended",
 			dlog.Merge(fields, dlog.Context{"elders": elders}))
@@ -1605,19 +1605,20 @@ func (c *controller) reviewQueues(failed logsite.Message, fields dlog.Context) {
 }
 
 // probeElders answers the daemons older than this one still running, nil
-// when none does or none is wired. A probe that fails is recorded and read
-// as no elders: the life locks are the only record of them, and the takeover
-// then runs as it always has.
-func (c *controller) probeElders(fields dlog.Context) []string {
+// when none does or none is wired, and whether that is known. A probe that
+// fails is recorded and read as no elders: the life locks are the only record
+// of them, and the takeover then runs as it always has, but for the one duty
+// that must be certain of it (lastDaemonsDuties).
+func (c *controller) probeElders(fields dlog.Context) (elders []string, known bool) {
 	if c.deps.LiveElders == nil {
-		return nil
+		return nil, true
 	}
 	elders, err := c.deps.LiveElders()
 	if err != nil {
 		c.log.Error(opAdopt, "could not read which older daemons still run; the takeover runs as if none did", dlog.WithCause(fields, err))
-		return nil
+		return nil, false
 	}
-	return elders
+	return elders, true
 }
 
 // lastDaemonsDuties is what only the last daemon of a state root may do,
@@ -1627,7 +1628,12 @@ func (c *controller) probeElders(fields dlog.Context) []string {
 // WG), the adoptions still in flight are watched to their end (on WG too, so
 // a failed one's merges are handed), and the shims nothing adopted are
 // recovered.
-func (c *controller) lastDaemonsDuties(promoted bool, wg *sync.WaitGroup, fields dlog.Context) {
+//
+// KNOWN says the older daemons are known to have ended, rather than unreadable
+// (probeElders). Only then does this daemon state in the file that it is alone
+// on it: stored data then takes forms an older build refuses, which no later
+// start undoes, so an unread elder leaves it to the next daemon.
+func (c *controller) lastDaemonsDuties(promoted, known bool, wg *sync.WaitGroup, fields dlog.Context) {
 	// THE HANDOVER IS OVER, AND THE MIRROR WITH IT: every row is this
 	// daemon's own from here on.
 	c.stopRosterMirror("no older daemon serves anything; this daemon took over")
@@ -1638,6 +1644,13 @@ func (c *controller) lastDaemonsDuties(promoted bool, wg *sync.WaitGroup, fields
 	if promoted {
 		if err := c.deps.DB.ApplyContracts(c.lifetime(context.Background())); err != nil {
 			c.log.Error(opAdopt, "the contract steps the join left could not be applied; they are applied at the next boot", dlog.WithCause(fields, err))
+		}
+	}
+	// APART FROM THE CONTRACT STEPS: a file that owes none, or whose step
+	// failed, is this daemon's alone all the same.
+	if promoted && known {
+		if err := c.deps.DB.RecordAlone(c.lifetime(context.Background())); err != nil {
+			c.log.Error(opAdopt, "could not state that this daemon is the only one on the state database; stored data keeps the forms older builds read until a later daemon states it", dlog.WithCause(fields, err))
 		}
 	}
 	c.adoptStragglers(wg, fields)
@@ -1718,7 +1731,7 @@ func (c *controller) afterElders(elders []string, promoted bool, fields dlog.Con
 		return
 	}
 	var stragglers sync.WaitGroup
-	c.lastDaemonsDuties(promoted, &stragglers, fields)
+	c.lastDaemonsDuties(promoted, true, &stragglers, fields)
 	c.endClaimed()
 	// THE STRAGGLERS JUST MARKED OWNED ARE TOLD TO THE MERGE QUEUE, as the
 	// takeover tells it of the rest (becomeIncumbent): one whose adoption

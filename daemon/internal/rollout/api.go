@@ -534,8 +534,9 @@ type Deps struct {
 	// LiveElders answers the daemons older than this one still running on
 	// its state root (daemonaddr.LiveOthers), and AwaitElders returns once
 	// each of them has ended (daemonaddr.AwaitGone). What only the last
-	// daemon may do waits on them: contract steps, recovering shims no daemon
-	// owns, the creates an outgoing daemon held for the network. Nil in tests
+	// daemon may do waits on them: contract steps, the statement that this
+	// daemon is alone on the state database, recovering shims no daemon owns,
+	// the creates an outgoing daemon held for the network. Nil in tests
 	// with no elders.
 	LiveElders  func() ([]string, error)
 	AwaitElders func(ctx context.Context, elders []string) error

@@ -542,7 +542,10 @@ it. A SETTLED RUN'S PAINTED TEST OUTPUT IS NO PART OF ITS ROW: the row marks
 each suite that has some, the output is stored compressed in wsm's
 `merge_tests_run_outputs` before the row that marks it is published, and the
 page reads it when it draws the run's tab (`zettel.v1.ReadMergeTestsRunOutput`;
-`internal/wsm/mergetestsrunoutput.go`). A held prompt keeps the requester open past the landing
+`internal/wsm/mergetestsrunoutput.go`). While a build that cannot read the marks
+can still read the file, the run keeps its output inline, and the runs stored so
+are moved in the background once none can (`internal/wsm/alone.go`,
+`rowmove.go`). A held prompt keeps the requester open past the landing
 (`wsm.bindMergeHold`). Briefs are read
 from `prompts/` at use time (`merge-conflict-resolve.md`,
 `merge-test-failure-resolve.md`). A merge always runs in the workspace that

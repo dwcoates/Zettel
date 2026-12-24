@@ -578,9 +578,10 @@ var migrations = []migration{
 	// IT IS ADDITIVE: an index the previous build's statements never name, and
 	// which only speeds the ones it serves (faults.go).
 	{To: 268, Name: "open_faults_index", Kind: MigrationAdditive, DDL: openFaultsIndexDDL},
-	// IT IS ADDITIVE: a table the previous build never names, and stored runs
-	// whose painted output moves into it (mergetestsrunoutput.go).
-	{To: 269, Name: "merge_tests_run_outputs", Kind: MigrationAdditive, DDL: mergeTestsRunOutputsDDL, Rewrite: moveMergeTestsRunOutputs},
+	// IT IS ADDITIVE: two tables and a nullable column the previous build never
+	// names. The rows that move into the first are moved later, once no older
+	// build reads them (mergetestsrunoutput.go, alone.go).
+	{To: 269, Name: "merge_tests_run_outputs", Kind: MigrationAdditive, DDL: mergeTestsRunOutputsDDL},
 }
 
 // coldGateHoldsDDL is the layout-265 rewrite (owner ruling, 2026-12-22): a

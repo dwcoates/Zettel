@@ -72,9 +72,15 @@ func editDurableRows(ctx context.Context, tx *sql.Tx, edit func(key durableRowKe
 	return rewritten, dropped, nil
 }
 
-// durableRowKeys lists the key of every stored feed row.
-func durableRowKeys(ctx context.Context, tx *sql.Tx) ([]durableRowKey, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT workspace_id, row_id FROM durable_feed_rows`)
+// rowsReader is what lists rows: the store's connection, or a transaction.
+type rowsReader interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// durableRowKeys lists the key of every stored feed row, off the primary key's
+// index alone: no row is read.
+func durableRowKeys(ctx context.Context, q rowsReader) ([]durableRowKey, error) {
+	rows, err := q.QueryContext(ctx, `SELECT workspace_id, row_id FROM durable_feed_rows`)
 	if err != nil {
 		return nil, err
 	}
@@ -88,6 +94,17 @@ func durableRowKeys(ctx context.Context, tx *sql.Tx) ([]durableRowKey, error) {
 		keys = append(keys, key)
 	}
 	return keys, rows.Err()
+}
+
+// replaceDurableRow replaces the stored row at KEY with NOW, if the bytes stored
+// are still WAS, and answers whether they were.
+func replaceDurableRow(ctx context.Context, tx *sql.Tx, key durableRowKey, was, now []byte) (bool, error) {
+	res, err := tx.ExecContext(ctx, `UPDATE durable_feed_rows SET row = ? WHERE workspace_id = ? AND row_id = ? AND row = ?`, now, key.workspace, key.row, was)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 // rewriteDurableRows hands every stored row to REWRITE and writes back each

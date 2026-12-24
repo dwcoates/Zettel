@@ -108,6 +108,11 @@ type store struct {
 	// writing handle, and by Promote at the swap of a read-only one, after
 	// the writing handle is in force. Made once at open; closed once.
 	promoted chan struct{}
+	// alone is the latch Alone answers, closed once by RecordAlone, and
+	// olderDaemons is WithOlderDaemons.
+	alone        chan struct{}
+	aloneOnce    sync.Once
+	olderDaemons bool
 	// keeper holds an in-memory handle's database for the handle's life
 	// (memory.go); nil for a file. Closed with the handle.
 	keeper io.Closer
@@ -266,6 +271,16 @@ func (s *store) finishWritingOpen(ctx context.Context, load func(context.Context
 		s.db().Close()
 		return nil, err
 	}
+	// A WRITING OPEN BESIDE NO OTHER DAEMON IS ALONE ON THE FILE (alone.go):
+	// it holds the boot claim, and no older daemon still serves.
+	if s.olderDaemons {
+		s.log.Info(opAlone, "older daemons may still read the state database; stored data keeps the forms they read until a later daemon is alone on it", dlog.Context{"path": s.path, "layout": LayoutVersion})
+		return s, nil
+	}
+	if err := s.RecordAlone(ctx); err != nil {
+		s.db().Close()
+		return nil, err
+	}
 	return s, nil
 }
 
@@ -386,6 +401,7 @@ func openStore(ctx context.Context, path, dsn string, readOnly bool, opts []Opti
 	s := &store{path: path, signal: commitSignal{open: openCommitSignal}, log: dlog.Nowhere(), canonicalDir: dirpath.Canonical, now: time.Now}
 	s.current.Store(&handleState{db: handle, readOnly: readOnly})
 	s.promoted = make(chan struct{})
+	s.alone = make(chan struct{})
 	if !readOnly {
 		close(s.promoted)
 	}
@@ -479,7 +495,8 @@ func (s *store) refuseLayout(version int, reason string) error {
 
 // createSchema writes the whole schema (freshSchema) and the layout stamp in
 // ONE transaction, so a crash mid-create can never leave a half-schema file that
-// the next open would read as a valid store.
+// the next open would read as a valid store. The stamp states this daemon alone
+// on the file (alone.go), since no older build has ever read a file just made.
 func (s *store) createSchema(ctx context.Context) error {
 	tx, err := s.db().BeginTx(ctx, nil)
 	if err != nil {
@@ -489,7 +506,7 @@ func (s *store) createSchema(ctx context.Context) error {
 	if _, err := tx.ExecContext(ctx, freshSchema); err != nil {
 		return fmt.Errorf("wsm: create schema in %q: %w", s.path, err)
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO layout (id, version) VALUES (1, ?)`, LayoutVersion); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO layout (id, version, alone_through) VALUES (1, ?, ?)`, LayoutVersion, LayoutVersion); err != nil {
 		return fmt.Errorf("wsm: stamp layout version in %q: %w", s.path, err)
 	}
 	if err := committed(ctx, tx.Commit()); err != nil {

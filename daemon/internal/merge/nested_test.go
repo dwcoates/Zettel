@@ -801,6 +801,25 @@ func TestPublishRunOutputOfTheSameSuitesAgainKeepsTheirMarksAndStoredOutput(t *t
 	}
 }
 
+func TestPublishRunOutputKeepsItInlineWhileAnOlderBuildCanReadTheFile(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.db.runOutputsInline = true
+	r := ledgeredRun(t, h)
+
+	// Act
+	r.publishRunOutput(tabRound{kind: TabTests, n: 2}, tabState{settled: true}, paintedRun())
+
+	// Assert
+	drawn := h.feed.lastTabOfKind(rowTestsRun).GetTestsRun().GetOutput()
+	if got := marks(drawn); !slices.Equal(got, []bool{false, false}) || drawn.GetSuites()[0].GetOutput()[0].GetText() != "FAIL a" {
+		t.Fatalf("the run drew %v, want daemon's output inline and no suite marked", drawn)
+	}
+	if errs := h.recordsFor("error", "daemon.merge.tests", "could not store the run's painted output; its tab shows none"); len(errs) != 0 {
+		t.Fatalf("records = %+v, want none: this is no failure", errs)
+	}
+}
+
 func TestPublishRunOutputOfARunWithNoneStoresNothing(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

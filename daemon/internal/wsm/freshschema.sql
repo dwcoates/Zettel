@@ -11,7 +11,7 @@ CREATE TABLE layout (
   id      INTEGER PRIMARY KEY CHECK (id = 1),
   version INTEGER NOT NULL,
   additive_through INTEGER
-);
+, alone_through INTEGER);
 
 -- table repositories
 CREATE TABLE repositories (
@@ -1533,4 +1533,10 @@ CREATE TABLE merge_tests_run_outputs (
   row_id       TEXT NOT NULL,
   output       BLOB NOT NULL,
   PRIMARY KEY (workspace_id, row_id)
+);
+
+-- table stored_row_moves
+CREATE TABLE stored_row_moves (
+  layout      INTEGER PRIMARY KEY,
+  finished_at INTEGER NOT NULL
 );

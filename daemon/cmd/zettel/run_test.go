@@ -26,6 +26,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/procmetrics"
 	"zettel/daemon/internal/restarttiming"
+	"zettel/daemon/internal/tempdirs"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 
 	"zettel/daemon/internal/boot"
@@ -36,6 +37,7 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/server/servertest"
+	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/wsm"
 
 	"zettel/logging"
@@ -2879,6 +2881,83 @@ func TestABootsStandDownOfDisabledWorkspacesIsRecordedByWhatEndedIt(t *testing.T
 			}
 			if _, ok := dlog.FindRecord(records, dlog.RecordQuery{Level: tt.want, Operation: "daemon.boot.disabled"}); !ok || len(records) != 1 {
 				t.Fatalf("records = %+v, want one at %s", records, tt.want)
+			}
+		})
+	}
+}
+
+// --- the move of the runs stored with their output inline -----------------
+
+// movingDB is a state client that is alone once ALONE closes, and counts the
+// moves asked of it.
+type movingDB struct {
+	wsm.DB
+	alone chan struct{}
+	moves int
+}
+
+func (d *movingDB) Alone() <-chan struct{} { return d.alone }
+
+func (d *movingDB) MoveMergeTestsRunOutputs(context.Context) error {
+	d.moves++
+	return nil
+}
+
+func TestMoveRunOutputsMovesThemOnceTheDaemonIsAlone(t *testing.T) {
+	// Arrange
+	db := &movingDB{alone: make(chan struct{})}
+	close(db.alone)
+
+	// Act
+	moveRunOutputs(context.Background(), db)
+
+	// Assert
+	if db.moves != 1 {
+		t.Fatalf("moved %d times, want once", db.moves)
+	}
+}
+
+func TestMoveRunOutputsOfADaemonThatEndsBeforeItIsAloneMovesNothing(t *testing.T) {
+	// Arrange
+	db := &movingDB{alone: make(chan struct{})}
+	serving, end := context.WithCancel(context.Background())
+	end()
+
+	// Act
+	moveRunOutputs(serving, db)
+
+	// Assert
+	if db.moves != 0 {
+		t.Fatalf("moved %d times, want none", db.moves)
+	}
+}
+
+func TestOpenStateIsAloneOnlyBesideNoOtherDaemon(t *testing.T) {
+	for _, otherDaemons := range []bool{false, true} {
+		t.Run(fmt.Sprintf("other daemons %v", otherDaemons), func(t *testing.T) {
+			// Arrange
+			dir := t.TempDir()
+			layout, err := stateroot.Root(dir, dir)
+			if err != nil {
+				t.Fatalf("stateroot.Root: %v", err)
+			}
+
+			// Act
+			db, err := openState(context.Background(), layout, dlog.NewTestLogger(), false, otherDaemons, tempdirs.Guard{}, true, wsm.InMemoryTestRun{})
+			if err != nil {
+				t.Fatalf("openState: %v", err)
+			}
+			t.Cleanup(func() { db.Close() })
+
+			// Assert
+			alone := false
+			select {
+			case <-db.Alone():
+				alone = true
+			default:
+			}
+			if alone == otherDaemons {
+				t.Fatalf("the daemon says it is alone %v beside other daemons %v", alone, otherDaemons)
 			}
 		})
 	}

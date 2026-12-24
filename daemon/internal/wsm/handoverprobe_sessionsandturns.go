@@ -554,9 +554,13 @@ var corpusSessionsAndTurns = []corpusStep{
 		if err != nil {
 			return err
 		}
-		return db.PutMergeTestsRunOutput(ctx, ws.ID, "row-plain", &frontendv1.FeedMergeTestsRunPaintedOutput{Suites: []*frontendv1.FeedMergeTestSuitePaintedOutput{
+		_, err = db.PutMergeTestsRunOutput(ctx, ws.ID, "row-plain", &frontendv1.FeedMergeTestsRunPaintedOutput{Suites: []*frontendv1.FeedMergeTestSuitePaintedOutput{
 			{SuiteName: "daemon", Spans: []*frontendv1.FeedMergeTestSpan{{Text: "ok"}}},
 		}})
+		if err != nil {
+			return err
+		}
+		return db.MoveMergeTestsRunOutputs(ctx)
 	}},
 	{"a fault open, a daemon's fault and a fault closed", func(ctx context.Context, db DB, c *corpus) error {
 		ws, err := c.named(ctx, db, stTurns)

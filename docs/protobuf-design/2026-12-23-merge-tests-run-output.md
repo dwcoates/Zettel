@@ -23,18 +23,18 @@ output when it draws the run's tab.
 
 ### `frontend.v1.FeedMergeTestSuite.output` is retired in place
 
-- **What.** The field stays declared and readable. No settled run is published
-  or stored with it any more.
+- **What.** The field stays declared, readable and written. A settled run is
+  published and stored with it for as long as a build from before the change can
+  read the state database, and with the mark after that ("Across the deploy that
+  lands it").
 - **Why not `reserved`.** The outgoing daemon of a handover keeps writing rows
-  with inline output, after the successor's layout step has run and while the
-  successor relays its feeds to a page of the new build. A page refuses a frame
-  that carries a field it cannot describe, and the daemon refuses such a stored
-  row. Reserved, one busy workspace with a finished merge in its feed would lose
-  its whole page for the length of the handover.
-- **What retires it.** Once no build that writes it can still be the outgoing
-  daemon, and the workspaces open across that deploy are purged, the field is
-  reserved and its three readers go: the page's inline spans, the row write's
-  split, and the layout step's.
+  with inline output, and so does its successor beside it. A page refuses a
+  frame that carries a field it cannot describe, and the daemon refuses such a
+  stored row. Reserved, one busy workspace with a finished merge in its feed
+  would lose its whole page for the length of the handover.
+- **What retires it.** Once every database a build can meet has finished the
+  move below, the field is reserved and what handles it goes: the page's inline
+  spans, the row write's split, the merge's inline publication and the move.
 
 ### `frontend.v1.FeedMergeTestsRunPaintedOutput`
 
@@ -60,7 +60,9 @@ output when it draws the run's tab.
 
 ## Order and lifetime
 
-- The output is stored BEFORE the row that marks it is published. A page can
+- The output is stored BEFORE the row that marks it is published. The store
+  answers the merge whether it stored it; when it did not, because an older build
+  can still read the file, the run is published with its output inline. A page can
   therefore never ask for output that is not there yet, and a daemon that dies
   between the two leaves output nothing names, which the workspace's deletion
   removes.
@@ -76,21 +78,40 @@ output when it draws the run's tab.
 
 ## Across the deploy that lands it
 
-- **The outgoing daemon after the layout step.** The successor's step moves the
-  stored output while the outgoing daemon still serves. A feed that daemon
-  already loaded is untouched. A feed it loads for the first time after the step
-  finds runs marked with a field it has no descriptor for: it logs one ERROR per
-  such row and draws the tests tab without that run, until it hands the
-  workspace over. An abandoned rollout leaves it so until the next one. Nothing
-  stored is lost. Expect those records (`a durable row carries fields this build
-  has no descriptor for`) from the outgoing build in that deploy's check.
-- **Why it is accepted.** Layout 175 set the precedent. Leaving the rows inline
-  and splitting them as the new build loads them would keep the whole cost this
-  change removes until every workspace had been opened once.
-- **Rows the outgoing daemon writes after the step** stay inline, in most cases
-  for their workspace's life, because a settled run is seldom written again.
-  They draw as before. They are only the merges that settled a run during the
-  handover.
+NO STORED ROW IS MARKED WHILE A BUILD FROM BEFORE THE CHANGE CAN READ THE FILE.
+Such a build has no descriptor for the mark: it logs an ERROR for each marked row
+and draws the tests tab without that run. A handover lasts as long as a busy
+workspace holds the outgoing daemon, and three daemons can run at once, so the
+layout step cannot say when that is over.
+
+- **The layout step adds shapes and moves nothing.** Layout 269 makes the table
+  of outputs, the table that records a finished move, and the statement below.
+- **`layout.alone_through`** is the newest layout at which a daemon has been the
+  only one on the file, NULL until one has. A build of an older layout refuses to
+  open the file, and none was running when the statement was made, so none reads
+  it after. It never goes down.
+  - A successor states it once its older daemons have ended (`rollout`'s
+    `lastDaemonsDuties`), apart from the contract steps.
+  - An ordinary boot states it as it opens the file, and a fresh file is created
+    with it.
+  - Nothing states it when another daemon still runs, or when whether one does
+    could not be read. The older form then stands and a later daemon states it.
+- **Every write of a run reads the statement in its own transaction**: the merge's
+  store of the output, a row's write, and a row held while joining, which is
+  decided when the promotion writes it. Before 269 the run is stored inline, as it
+  was; from 269 on it is split.
+- **The rows stored inline by then are moved in the background**, one at a time,
+  by the daemon that made the statement. Each row is read, then split and
+  compressed with the database's one connection free, then replaced only if its
+  stored bytes are still those that were read. A row that does not decode is
+  recorded at ERROR and left. Once every row has been moved the pass is recorded
+  as finished (`stored_row_moves`) and no later start repeats it: every write
+  since the statement is split, so no inline row can appear again.
+- **A feed already loaded keeps its inline output** in memory until it loads
+  again, and draws as before.
+- **An open page of the previous build** never draws a marked run. It subscribes
+  to nothing of a daemon of another build until the deploy reloads it, and it
+  refuses a frame that carries a field it cannot describe.
 
 ## The fix gate
 
@@ -106,3 +127,8 @@ and asks for nothing, and looks as it did.
   the run whole. The largest run is a few megabytes on a local socket.
 - **Compressing the rows and keeping the shape.** It shrinks the file and leaves
   the daemon's memory and every feed page as they were.
+- **Moving the rows in the layout step.** It runs at the join, while the older
+  daemon still reads them, and each run that daemon loaded after it would be an
+  ERROR and a missing run.
+- **Landing the readers first and the marks in a later deploy.** An older daemon
+  can outlive both deploys, so the failure would be rarer and not impossible.

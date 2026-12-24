@@ -14187,12 +14187,12 @@ export type FeedMergeTestSuite = Message<"frontend.v1.FeedMergeTestSuite"> & {
    * The suite's painted output INLINE. RETIRED IN PLACE (2026-12-23): one
    * run's output is megabytes, and inline it was held by every loaded feed.
    * A settled run now stores its output apart from its row and marks each
-   * suite that has some (`output_stored`). It stays readable because a build
-   * before the change still writes it: a daemon handing its workspaces over
-   * relays such rows, and a row it records after the successor's layout step
-   * keeps the field for its workspace's life, since a settled run is seldom
-   * written again; one that is loses it then. A reader draws it as the
-   * suite's output. NO SUITE CARRIES BOTH this and `output_stored`.
+   * suite that has some (`output_stored`). It is still written while a build
+   * that has no descriptor for that mark can read the stored rows, which it
+   * can until the last older daemon of a handover ends, and still read: a
+   * feed keeps a row it loaded or published in that time, and the rows stored
+   * so are moved over in the background once it is past. A reader draws it as
+   * the suite's output. NO SUITE CARRIES BOTH this and `output_stored`.
    *
    * @generated from field: repeated frontend.v1.FeedMergeTestSpan output = 5;
    */

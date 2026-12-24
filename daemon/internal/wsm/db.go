@@ -41,6 +41,11 @@ type DB interface {
 	// ApplyContracts applies the contract steps a joining open left, once the
 	// daemon serves alone (MigrationContract).
 	ApplyContracts(ctx context.Context) error
+	// RecordAlone states that this daemon is the only one on the file, so no
+	// build from before its layout reads it again (alone.go). Alone answers
+	// the latch it closes.
+	RecordAlone(ctx context.Context) error
+	Alone() <-chan struct{}
 	// Changes reports every commit to the database, by this process or any
 	// other daemon on the same file, until ctx ends or the stop it answers is
 	// called: nil once per commit (commits that land before the reader takes
@@ -1404,9 +1409,13 @@ type DB interface {
 	MatchDurableFeedRows(ctx context.Context, scope []WorkspaceID, match func(WorkspaceID, string) bool) ([]DurableFeedRow, error)
 
 	// PutMergeTestsRunOutput stores the painted output of the merge test run
-	// drawn at one durable row, before the row that marks it is published
-	// (mergetestsrunoutput.go).
-	PutMergeTestsRunOutput(ctx context.Context, id WorkspaceID, rowID string, output *frontendv1.FeedMergeTestsRunPaintedOutput) error
+	// drawn at one durable row, before the row that marks it is published, and
+	// answers whether it did: while an older build can still read the file it
+	// does not, and the run keeps its output inline (mergetestsrunoutput.go).
+	PutMergeTestsRunOutput(ctx context.Context, id WorkspaceID, rowID string, output *frontendv1.FeedMergeTestsRunPaintedOutput) (stored bool, err error)
+	// MoveMergeTestsRunOutputs moves the output of the runs stored before the
+	// file was this build's alone out of their rows, once.
+	MoveMergeTestsRunOutputs(ctx context.Context) error
 	// MergeTestsRunOutput reads one run's stored output, false when none is.
 	MergeTestsRunOutput(ctx context.Context, id WorkspaceID, rowID string) (*frontendv1.FeedMergeTestsRunPaintedOutput, bool, error)
 
