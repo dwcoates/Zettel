@@ -141,6 +141,9 @@ func (p *planner) noteRenamedMember(from declaration, owner, name string) {
 		}
 		_, member, _ := strings.Cut(from.name, ".")
 		found, _, _ := types.LookupFieldOrMethod(object.Type(), true, pkg.types, member)
+		if found == nil {
+			continue // plan says it is not declared
+		}
 		if _, isMethod := found.(*types.Func); isMethod && slices.Contains(spokenMethods, name) {
 			p.problem("%s: %s would become %s, a method other packages look for", p.at(found.Pos()), from, name)
 		}
@@ -285,14 +288,16 @@ func (p *planner) within(name string) string {
 // names it can name by themselves, or of IMPORTED, those of the packages it
 // names.
 func (p *planner) refuseWrites(file *ast.File, own map[string]variable, imported map[string]map[string]variable) {
-	written := func(variable) bool { return true }
-	sliced := func(v variable) bool { return v.array }
-	called := func(v variable) bool { return v.inside }
-	// refuse judges EXPR, when HOW it is used writes to a variable it is of.
-	refuse := func(expr ast.Expr, how func(variable) bool) {
+	written := func(v variable, whole bool) bool { return whole || !v.shared }
+	sliced := func(v variable, whole bool) bool { return v.array && written(v, whole) }
+	// A method of the variable itself is judged by its type alone.
+	called := func(v variable, whole bool) bool { return v.inside && !whole && written(v, whole) }
+	// refuse judges EXPR by whether HOW it is used writes to the variable it is,
+	// or is a part of when it is not the WHOLE of one.
+	refuse := func(expr ast.Expr, how func(v variable, whole bool) bool) {
 		at, whole := expr, true
 		judge := func(v variable, name string) {
-			if v.shared && !whole || !how(v) {
+			if !how(v, whole) {
 				return
 			}
 			p.problem("%s: %s is written to here, and its other name would be a copy", p.at(at.Pos()), name)

@@ -156,6 +156,16 @@ var moveCases = []moveCase{
 		holds: map[string]string{"b/a.go": "var None = struct"},
 	},
 	{
+		name: "a method called on a value that holds what could be written to",
+		files: map[string]string{
+			"a/a.go":   "package a\n\nimport \"time\"\n\ntype Park struct{ Next time.Time }\n\nfunc (p Park) Stands() bool { return !p.Next.IsZero() }\n\nvar None = Park{}\n",
+			"use/u.go": "package use\n\nimport \"zettel/cases/BASE/a\"\n\nvar Stands = a.None.Stands()\n",
+		},
+		moves: []string{"a None b", "a Park b"},
+		holds: map[string]string{"a/moved.go": "None = b.None"},
+		gone:  []string{"a/a.go"},
+	},
+	{
 		name:  "a method of the name an interface asks for and other types",
 		files: map[string]string{"a/a.go": "package a\n\ntype Name string\n\ntype checker interface{ check(string) error }\n\nvar C checker\n\ntype Row struct{}\n\nfunc (Row) check(Name) error { return nil }\n"},
 		moves: []string{"a Row b", "a Name b"},
@@ -426,6 +436,12 @@ var moveCases = []moveCase{
 		files:   map[string]string{"a/a.go": "package a\n\ntype T struct{}\n\nfunc (T) check() {}\nfunc (T) Check() {}\n"},
 		moves:   []string{"a T b", "a T.check - Check"},
 		refused: "which the type has already",
+	},
+	{
+		name:    "a member that has its new name already",
+		files:   map[string]string{"a/a.go": "package a\n\ntype T struct{}\n\nfunc (T) Check() {}\n"},
+		moves:   []string{"a T b", "a T.check - Check"},
+		refused: "a.T.check is not declared",
 	},
 	{
 		name: "an embedded type whose alias goes by another name",
