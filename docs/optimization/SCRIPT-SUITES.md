@@ -184,6 +184,37 @@ The first two also ran at 04:24 that day, split but without these changes: 97.5 
 50.1 CPU-s. `deploy-stamp-lib-harness` gained cases and its difference is within the
 range, so nothing is claimed for it.
 
+**These CPU figures are lower bounds on macOS.** A process that runs `exec` loses the
+CPU of the children it has already reaped: a child that used 0.121 s counted as 0.002
+(2026-12-24). bash 5 does that `exec` by itself for the last command of a `$(...)`, so
+one lookup that took 39 ms of wall showed 3 CPU-ms there and 27 under `/bin/bash`.
+Compare wall time too before judging a change to a shell script by its CPU.
+
+What is left in the two longest, as of 2026-12-24. "Measured" is one call, timed by
+hand at load 28 to 60. "Saves" is an estimate for a whole suite: that cost times the
+calls counted in its source, about 150 of `bin/build-frontend.sh` and at least 284 of
+`bin/requirements.sh`.
+
+| # | What | Measured | Saves | State |
+| --- | --- | --- | --- | --- |
+| 1 | `bin/lib-home.sh` answers in variables and digests with macOS's `sha256sum` | the applications folder of a named home, 27 to 4 CPU-ms; one build call, median 196 to 157 ms of wall (40 pairs in turn) | about 3 CPU-s of build-frontend, most of which its CPU figure does not show; under 1 of requirements, whose check costs the same | with this change |
+| 2 | Requirements' packages cases: each of 9 rows installs from scratch | a first install 382 CPU-ms, one with nothing to do 109, a check 108, a plain check 27 | about 3 CPU-s | after the fault tool |
+| 3 | `bin/lib-node-store.sh` keys each package several times | `deps` into an empty store 662 CPU-ms, with 13 `shasum`, 34 `basename` and 29 `dirname` | 2 to 3 CPU-s | open: `node-store-locked` landed on 2026-12-25 |
+| 4 | `bin/build-frontend.sh` asks git for the revision once per target | 14 CPU-ms on the fixture, 90 to 260 on this checkout | about 1 CPU-s, and 1.5 to 4 of a real deploy | after the unlanded branches that change it |
+| 5 | `bin/requirements.sh` starts `jq` three times a run | 3.4 CPU-ms each | about 1 CPU-s for one start fewer | open |
+
+Measured and not worth doing:
+
+- One run for the twelve services that are staged one at a time: about 1 CPU-s, and
+  it loses the proof that each target stages alone.
+- Fewer units for build-frontend: fixtures cost 0.5 to 0.8 CPU-s a unit. Four units
+  instead of six save 1 to 1.6 and lengthen the longest one.
+- Cheaper fixtures per case: 54 CPU-ms for a fresh build tree, 41 for a stubbed one,
+  3.3 for a requirements case.
+- The floor of a run: starting bash and parsing `bin/requirements.sh` is 5.6 CPU-ms,
+  and the check that every case is in a group 11 a unit.
+- Running cases in one shell: 10 to 15% (2026-12-23), for cases that share state.
+
 #### The Swift suites: `swift-build-reuse`
 
 ##### What changed

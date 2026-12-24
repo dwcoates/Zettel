@@ -750,14 +750,15 @@ test_deploy_stamp_hash_is_the_first_40_hex_of_the_sha256() {
 }
 
 test_deploy_stamp_hash_is_the_one_stamp_digest() {
-    # Every digest a stamp or a report is compared by comes from load_sha256: no
-    # other line of these scripts starts a sha256 program or cuts a digest short.
+    # Every digest a stamp or a report is compared by comes from lib-home.sh's
+    # load_sha256: no line of these scripts starts a sha256 program, and only
+    # load_stamp_hash cuts a digest short.
     local hits
     hits="$(awk '
         FNR == 1 { inside = 0 }
-        /^load_(sha256|stamp_hash)\(\) \{/ { inside = 1 }
+        /^load_stamp_hash\(\) \{/ { inside = 1 }
         /^\}/ { inside = 0 }
-        /^[ \t]*#/ || /^DEPLOY_STAMP_SYSTEM_SHA256SUM=/ { next }
+        /^[ \t]*#/ { next }
         !inside && /shasum|sha256sum|cut -c1-40|:0:40\}/ { print FILENAME ":" FNR ": " $0 }
     ' "$THIS_DIR/lib-deploy-stamp.sh" "$THIS_DIR/build-frontend.sh" "$THIS_DIR/readiness-report.sh")"
     if [ -z "$hits" ]; then
@@ -770,7 +771,7 @@ test_deploy_stamp_hash_is_the_one_stamp_digest() {
 test_the_digest_is_the_same_without_the_systems_own_program() {
     local with without
     with="$(printf 'abc' | deploy_stamp_hash)"
-    without="$(DEPLOY_STAMP_SYSTEM_SHA256SUM="$TMP/none"; printf 'abc' | deploy_stamp_hash)"
+    without="$(ZETTEL_SYSTEM_SHA256SUM="$TMP/none"; printf 'abc' | deploy_stamp_hash)"
     if [ -n "$with" ] && [ "$with" = "$without" ]; then
         pass "hash: a machine without /sbin/sha256sum computes the same digest"
     else
@@ -781,7 +782,7 @@ test_the_digest_is_the_same_without_the_systems_own_program() {
 test_a_digest_program_that_fails_leaves_no_id() {
     local rc=0 got
     printf '#!/bin/sh\nexit 3\n' > "$TMP/failing-sum"; chmod +x "$TMP/failing-sum"
-    got="$(DEPLOY_STAMP_SYSTEM_SHA256SUM="$TMP/failing-sum"; printf 'abc' | deploy_stamp_hash)" || rc=$?
+    got="$(ZETTEL_SYSTEM_SHA256SUM="$TMP/failing-sum"; printf 'abc' | deploy_stamp_hash)" || rc=$?
     if [ "$rc" -ne 0 ] && [ -z "$got" ]; then
         pass "hash: a digest program that fails is a failure, never an empty id"
     else

@@ -705,6 +705,12 @@ coverage impact (always none).
     - Pitfalls inside the fix: bash drops `set -e` inside `$(...)`, so the shared fixture is built at the harness's top level, never by the first case to ask. And a `$((...))` moved out of `$(...)` must match its input first: a number bash cannot read there leaves the enclosing loop and carries on with status 0, which once would have passed the deployment gate (`load_proc_start` in `bin/readiness-report.sh`).
     - Coverage impact: none; every case keeps its fixture's contents and its assertions.
 
+32. **A shell script's CPU read from its processes' own accounting on macOS.**
+    - Evidence (2026-12-24, macOS, two programs written apart): a process that calls `exec` loses the CPU of the children it has already reaped; a child that used 0.121s counted as 0.002, and 0.30s as 0.002. bash 5 does such an `exec` by itself for the last command of a `$(...)`: one lookup ending in `dirname` took 39 ms of wall and showed 3 CPU-ms under bash 5, 27 under `/bin/bash`.
+    - Consequence: a shell suite's CPU figure is a lower bound, and a change can save time that no CPU figure shows. `bin/build-frontend.sh` went from 196 to 157 ms of wall a call with the same CPU figure.
+    - Fix: give wall time beside CPU in every before and after of a shell suite or script, and say which of the two the claim rests on. Compare wall by timing the two versions in turn, some 40 pairs, since the host's load moves it.
+    - Coverage impact: none; it is about measuring.
+
 ## Changes that LOOK faster and are refused
 
 - Skipping a test, or moving it behind a flag nobody sets: coverage loss.
@@ -719,7 +725,7 @@ coverage impact (always none).
   proposes it, and a reader of the test and of what catches its faults instead
   decides; see AGENTS.md, "Which tests are redundant".
 
-- Wall and CPU: `/usr/bin/time -p <command>` (user+sys is CPU), before and after, same host load.
+- Wall and CPU: `/usr/bin/time -p <command>` (user+sys is CPU), before and after, same host load. For a shell script on macOS the CPU is a lower bound (pitfall 32).
 - Where a suite's CPU goes in the merge gates, with no run of your own: each unit's CPU by program (the test binary, the daemon, fakeshim, covdata...) and the daemon harness's phases (each daemon's boot until it serves, shared or fresh, and the test binary's setup and teardown) are pushed with every gate, `zettel_test_unit_program_cpu_seconds` and `zettel_test_unit_phase_cpu_seconds` (`/zettel-metrics` CATALOG.md). A daemon's serving is its program's CPU less its boots.
 - Which timers and timeouts a Go suite's passing tests sit through, by the function that armed each, in the test binary and every process it starts: `zettel_test_unit_timer_seconds` and `zettel_test_unit_timer_fires`, pushed with every gate. The ranking recipe is in `/zettel-metrics` CATALOG.md ("The timer census").
 - Bytes written: sample each process's `proc_pid_rusage` `ri_diskio_byteswritten` (per process; short-lived processes and root processes are invisible to it), and the SSD's cumulative counter (`ioreg -c IOBlockStorageDriver -r -l`, "Bytes (Write)") with a quiet baseline before and after. Other sessions' runs contaminate the system counter: say so.

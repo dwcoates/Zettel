@@ -1970,7 +1970,7 @@ download_dir() { printf '%s/%s\n' "$ZETTEL_DIR" "$(field "$1" .dest)"; }
 download_files() { printf '%s\n' "$1" | jq -r '.files[] | "\(.from)\t\(.to)\t\(.sha256)"'; }
 
 # sha256_of FILE: FILE's sha256, as the manifests pin it.
-sha256_of() { shasum -a 256 "$1" | cut -d' ' -f1; }
+sha256_of() { load_sha256 <"$1" && printf '%s\n' "$ZETTEL_SHA256"; }
 
 check_download() {
   local e="$1" dir from to want missing="" stale=""

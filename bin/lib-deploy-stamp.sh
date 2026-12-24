@@ -39,28 +39,12 @@
 # (daemon/internal/deploy) reads too; the shape read here is that package's.
 # All three live here so the scripts cannot drift apart on any.
 
-# load_sha256 — leave the hex sha256 of standard input in DEPLOY_STAMP_SHA256.
-# Every digest a stamp or a report is compared by comes from here. macOS ships a
-# compiled sha256sum of its own; shasum, a perl script, costs three times as
-# much a call and is asked only where that one is missing.
-DEPLOY_STAMP_SYSTEM_SHA256SUM=/sbin/sha256sum
-DEPLOY_STAMP_SHA256=""
-load_sha256() {
-    local sum
-    if [ -x "$DEPLOY_STAMP_SYSTEM_SHA256SUM" ]; then
-        sum="$("$DEPLOY_STAMP_SYSTEM_SHA256SUM")" || return
-    elif command -v shasum >/dev/null 2>&1; then
-        sum="$(shasum -a 256)" || return
-    else
-        sum="$(sha256sum)" || return
-    fi
-    DEPLOY_STAMP_SHA256="${sum%% *}"
-}
-
-# ---- family 1: built-sha stamps -------------------------------------------
-
+# Every digest a stamp or a report is compared by comes from load_sha256, which
+# lib-home.sh holds.
 # shellcheck source=lib-home.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib-home.sh"
+
+# ---- family 1: built-sha stamps -------------------------------------------
 
 # source_revision DIR — echo the revision DIR's checkout is on, as
 # "<sha>" or "<sha>-dirty" when DIR's subtree has uncommitted changes.
@@ -153,7 +137,7 @@ built_sha_is_dirty() {
 
 binary_fingerprint() {
     load_sha256 < "$1" || return
-    printf '%s\n' "$DEPLOY_STAMP_SHA256"
+    printf '%s\n' "$ZETTEL_SHA256"
 }
 
 # service_report_dir — the run directory the services write their reports in:
@@ -589,7 +573,7 @@ deploy_stamp_hash() {
 DEPLOY_STAMP_HASH=""
 load_stamp_hash() {
     load_sha256 || return
-    DEPLOY_STAMP_HASH="${DEPLOY_STAMP_SHA256:0:40}"
+    DEPLOY_STAMP_HASH="${ZETTEL_SHA256:0:40}"
 }
 
 # source_tree_id REPO_ROOT PATHSPEC... — echo a stable id for the CONTENT of

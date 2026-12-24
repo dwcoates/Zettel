@@ -364,7 +364,7 @@
     {
       "id": "shasum",
       "kind": "program",
-      "why": "bin/requirements.sh checks every download-kind file against its pinned sha256 with it; macOS ships it",
+      "why": "the scripts that digest a file use it where macOS's own /sbin/sha256sum is missing, and wifi-helper/build.sh always does; macOS ships it",
       "profile": "run",
       "platforms": [
         "darwin",
