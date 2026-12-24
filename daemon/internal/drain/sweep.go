@@ -11,6 +11,7 @@ import (
 
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycle/ordinary"
 	"zettel/daemon/internal/sessionwhy"
@@ -584,11 +585,22 @@ func hibernateRefusal(err *shimv1.HibernateError) string {
 // the standing deadline — so a schedule armed between two sweeps is honored at
 // its own instant. Schedule and Cancel wake the loop so it re-sizes the wait
 // at once.
+//
+// A HOST SHORTAGE ENDS NO PART OF THIS LOOP (wsm.RefusedByShortage): a schedule
+// read or a fire it refused is tried again on the shortage's backoff, and a
+// sweep it refused is taken at the next cadence. Any other failure ends it.
 func (c *controller) Run(ctx context.Context) error {
+	retry := hostshortage.NewRetry(c.deps.Clock, c.log, opRun, "the standing drain schedule's read or fire")
 	c.log.Debug(opRun, "the drain loop is running",
 		dlog.Context{"sweep_every": c.deps.SweepEvery.String()})
 	for {
 		f, schedule, err := c.claimDue(ctx)
+		if ctx.Err() == nil && wsm.RefusedByShortage(err) {
+			if err := retry.Wait(ctx, err); err != nil {
+				return err
+			}
+			continue
+		}
 		if err != nil {
 			readFailed(c.log, opRun, logsite.Msg("could not read the standing drain schedule"),
 				logsite.Msg("the schedule read ended when the drain loop's context was cancelled"), nil, err)
@@ -597,11 +609,20 @@ func (c *controller) Run(ctx context.Context) error {
 		if f != nil {
 			// A WITHDRAWN FIRE ENDS NOTHING BUT ITSELF: the loop goes on
 			// sweeping, and fires whatever schedule stands next.
-			if err := c.fire(f, *schedule); !errors.Is(err, errFireWithdrawn) {
+			err := c.fire(f, *schedule)
+			if ctx.Err() == nil && wsm.RefusedByShortage(err) {
+				c.unclaimFire()
+				if err := retry.Wait(ctx, err); err != nil {
+					return err
+				}
+				continue
+			}
+			if !errors.Is(err, errFireWithdrawn) {
 				return err
 			}
 			continue
 		}
+		retry.Recovered()
 		now := c.deps.Clock.Now()
 		wait := c.deps.SweepEvery
 		if schedule != nil {
@@ -618,7 +639,13 @@ func (c *controller) Run(ctx context.Context) error {
 		case <-c.rearm:
 			c.log.Debug(opRun, "the standing schedule changed; re-sizing the wait", nil)
 		case <-c.deps.Clock.After(wait):
-			if _, err := c.Sweep(ctx, c.deps.Clock.Now()); err != nil {
+			_, err := c.Sweep(ctx, c.deps.Clock.Now())
+			if ctx.Err() == nil && wsm.RefusedByShortage(err) {
+				// The sweep recorded the refusal at ERROR.
+				c.log.Info(opRun, "the host's shortage refused the idle sweep; the next one is taken on its cadence", dlog.WithCause(nil, err))
+				continue
+			}
+			if err != nil {
 				return err
 			}
 		}

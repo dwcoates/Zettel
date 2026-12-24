@@ -13,6 +13,7 @@ import (
 
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/server"
 )
@@ -33,7 +34,6 @@ type sharedTake struct {
 	accept *server.SharedAccept
 	claim  interface{ Advertise(string) }
 	log    dlog.Logger
-	once   sync.Once
 	// acquired guards acquire; acquireErr is its answer, ln its listener.
 	acquired   sync.Once
 	acquireErr error
@@ -48,7 +48,10 @@ type sharedTake struct {
 	// returnFn hands one unread connection back (sockethold.Return); a seam
 	// for the tests.
 	returnFn func(ctx context.Context, control, name string, file *os.File) error
-	// takeErr is take's answer once it ran.
+	// takeMu serializes take. added is whether the listener was handed to the
+	// accept loop, which happens once, and takeErr is that add's answer.
+	takeMu  sync.Mutex
+	added   bool
 	takeErr error
 	// ensure proves a holder serves the control socket, bringing a declared
 	// one up when none does (holderensure.Ensurer.Ensure), before the take.
@@ -88,9 +91,11 @@ func (s *sharedTake) acquire() error {
 	return s.acquireErr
 }
 
-// take runs once, at the first publication of this daemon's ownership, under
-// the boot claim: it acquires the listener if the boot has not, then accepts
-// on it and advertises its address.
+// take adds the listener once, at the first publication of this daemon's
+// ownership, under the boot claim: it acquires the listener if the boot has
+// not, then accepts on it and advertises its address. A stream that could not
+// be opened leaves nothing behind, so the next take opens it again; one a host
+// shortage refused is the caller's to record (rollout's writeDaemonAddrOnce).
 func (s *sharedTake) take() error {
 	if s == nil {
 		return nil
@@ -98,40 +103,46 @@ func (s *sharedTake) take() error {
 	if err := s.acquire(); err != nil {
 		return err
 	}
-	s.once.Do(func() {
-		subscribe := s.subscribeFn
-		if subscribe == nil {
-			subscribe = func(ctx context.Context, control, name string) (server.Returned, error) {
-				return sockethold.Subscribe(ctx, control, name)
-			}
+	s.takeMu.Lock()
+	defer s.takeMu.Unlock()
+	if s.added {
+		return s.takeErr
+	}
+	subscribe := s.subscribeFn
+	if subscribe == nil {
+		subscribe = func(ctx context.Context, control, name string) (server.Returned, error) {
+			return sockethold.Subscribe(ctx, control, name)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), sockethold.TakeBound)
-		returned, err := subscribe(ctx, s.holder, holderDaemonSocket)
-		cancel()
-		if err != nil {
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), sockethold.TakeBound)
+	returned, err := subscribe(ctx, s.holder, holderDaemonSocket)
+	cancel()
+	if err != nil {
+		if !hostshortage.Is(err) {
 			s.log.Error("daemon.cmd.holder", "the holder's stream of handed-back connections could not be opened", dlog.Context{
 				"holder": s.holder, "bound_ms": sockethold.TakeBound.Milliseconds(), "error": err.Error()})
-			s.takeErr = fmt.Errorf("open the holder's stream of handed-back connections at %s: %w", s.holder, err)
-			return
 		}
-		if err := s.accept.AddShared(s.ln, returned, server.SharedOpts{HandBack: s.handBack, EndBound: sockethold.TakeBound, Log: s.log}); err != nil {
-			// THE STOP CAME FIRST: this daemon's shutdown (or yield) stopped
-			// the shared accept between the caller's departed check and this
-			// add, so it is standing down. It advertises nothing, and the
-			// refusal is daemonaddr.ErrDeparted, whose one record is the
-			// caller's (rollout's refusedStandingDown). The stream it opened
-			// is ended and released, never left subscribed; a stream that
-			// cannot be ended is a fault of its own, at ERROR here.
-			s.takeErr = fmt.Errorf("add the shared listener: %w: %w", daemonaddr.ErrDeparted, err)
-			if cerr := errors.Join(returned.Stop(), returned.Close()); cerr != nil {
-				s.log.Error("daemon.cmd.holder", "the holder's stream of handed-back connections could not be ended after the stopped shared listener refused its add", dlog.Context{
-					"holder": s.holder, "error": cerr.Error()})
-			}
-			return
+		return fmt.Errorf("open the holder's stream of handed-back connections at %s: %w", s.holder, err)
+	}
+	if err := s.accept.AddShared(s.ln, returned, server.SharedOpts{HandBack: s.handBack, EndBound: sockethold.TakeBound, Log: s.log}); err != nil {
+		// THE STOP CAME FIRST: this daemon's shutdown (or yield) stopped
+		// the shared accept between the caller's departed check and this
+		// add, so it is standing down. It advertises nothing, and the
+		// refusal is daemonaddr.ErrDeparted, whose one record is the
+		// caller's (rollout's refusedStandingDown). The stream it opened
+		// is ended and released, never left subscribed; a stream that
+		// cannot be ended is a fault of its own, at ERROR here.
+		s.added = true
+		s.takeErr = fmt.Errorf("add the shared listener: %w: %w", daemonaddr.ErrDeparted, err)
+		if cerr := errors.Join(returned.Stop(), returned.Close()); cerr != nil {
+			s.log.Error("daemon.cmd.holder", "the holder's stream of handed-back connections could not be ended after the stopped shared listener refused its add", dlog.Context{
+				"holder": s.holder, "error": cerr.Error()})
 		}
-		s.claim.Advertise(s.ln.Addr().String())
-	})
-	return s.takeErr
+		return s.takeErr
+	}
+	s.added = true
+	s.claim.Advertise(s.ln.Addr().String())
+	return nil
 }
 
 // handBack gives the holder FILE, a connection this daemon accepted on the

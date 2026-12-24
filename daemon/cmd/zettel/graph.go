@@ -1578,7 +1578,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		StateDir:                p.Layout.Dir(),
 		IntentManifest:          p.Layout.IntentManifest(),
 		DB:                      p.DB,
-		Spawner:                 rollout.NewProcessSpawner(selfExe, p.Layout.Dir(), p.Opts.inherited, successorEnviron(p.Layout.EnvFileRecord(), paths.RequirementsManifest, log)),
+		Spawner:                 rollout.NewProcessSpawner(selfExe, p.Layout.Dir(), p.Opts.inherited, successorEnviron(p.Layout.EnvFileRecord(), paths.RequirementsManifest, log), log),
 		Announcer:               pushes,
 		Pusher:                  pushes,
 		Participants:            pushes,

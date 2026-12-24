@@ -18,9 +18,12 @@ import (
 	"context"
 	"errors"
 
+	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/kernelevent"
+	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
 
@@ -61,6 +64,8 @@ type Follower struct {
 	// is called on.
 	seen  int64
 	known bool
+	// clock times the waits between checks a host shortage refused.
+	clock clock.Clock
 }
 
 // New builds the follower, refusing a missing collaborator rather than running
@@ -76,7 +81,7 @@ func New(deps Deps) (*Follower, error) {
 	case deps.Log == nil:
 		return nil, errors.New("selectionfollow: Log is required")
 	}
-	return &Follower{deps: deps}, nil
+	return &Follower{deps: deps, clock: clock.System{}}, nil
 }
 
 // Run follows the state file's commits for the daemon's whole serving
@@ -88,7 +93,7 @@ func (f *Follower) Run(ctx context.Context) error {
 	changes, stop := f.deps.Changes(ctx)
 	defer stop()
 	f.deps.Log.Debug(opRun, "the selection follower follows the state file's commits", nil)
-	f.Check(ctx)
+	f.checkThroughShortage(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -100,7 +105,26 @@ func (f *Follower) Run(ctx context.Context) error {
 					dlog.Context{"cause": err.Error()})
 				return err
 			}
-			f.Check(ctx)
+			f.checkThroughShortage(ctx)
+		}
+	}
+}
+
+// checkThroughShortage checks until no host shortage refuses it, or ctx ends:
+// a check that waited for the next commit left the roster behind until one came.
+func (f *Follower) checkThroughShortage(ctx context.Context) {
+	retry := hostshortage.NewRetry(f.clock, f.deps.Log, opCheck, "the check for another daemon's selection")
+	for {
+		err := f.Check(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if !wsm.RefusedByShortage(err) {
+			retry.Recovered()
+			return
+		}
+		if retry.Wait(ctx, err) != nil {
+			return
 		}
 	}
 }
@@ -109,21 +133,30 @@ func (f *Follower) Run(ctx context.Context) error {
 // since the last follow that succeeded, or when no follow has succeeded yet.
 //
 // A FAILED FOLLOW IS TAKEN AGAIN ON THE NEXT COMMIT: the version it answered
-// for is not recorded as seen, so the next check follows whatever moved.
-func (f *Follower) Check(ctx context.Context) {
+// for is not recorded as seen, so the next check follows whatever moved. Every
+// failure is recorded here but a host shortage's, which Run records, and
+// answered.
+func (f *Follower) Check(ctx context.Context) error {
 	version, err := f.deps.Versions.DataVersion(ctx)
+	if ctx.Err() == nil && wsm.RefusedByShortage(err) {
+		return err
+	}
 	if err != nil {
 		ctxend.Log(err, f.deps.Log, dlog.LevelDebug, opCheck, logsite.Msg("the data_version read ended with its context"),
 			logsite.Msg("could not read the state file's data_version; another daemon's selection is not followed on this commit"),
 			dlog.Context{"cause": err.Error()})
-		return
+		return err
 	}
 	if f.known && version == f.seen {
-		return
+		return nil
 	}
 	if err := f.deps.Follow(ctx); err != nil {
+		if ctx.Err() == nil && wsm.RefusedByShortage(err) {
+			return err
+		}
 		f.deps.Log.Info(opCheck, "the follow did not land; the next commit takes it again", dlog.Context{"cause": err.Error()})
-		return
+		return err
 	}
 	f.seen, f.known = version, true
+	return nil
 }

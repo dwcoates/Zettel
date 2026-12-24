@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
 )
@@ -293,5 +296,68 @@ func TestNewRefusesWithoutAnEldersGoneAnswer(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "elders-gone") {
 		t.Fatalf("New = %v, want the missing answer refused", err)
+	}
+}
+
+// shortOnceDB refuses the first read of one kind with ENFILE, once armed.
+type shortOnceDB struct {
+	wsm.DB
+	schedule, list *atomic.Bool
+}
+
+func newShortOnceDB(db wsm.DB) shortOnceDB {
+	return shortOnceDB{DB: db, schedule: &atomic.Bool{}, list: &atomic.Bool{}}
+}
+
+func (d shortOnceDB) DrainSchedule(ctx context.Context) (*wsm.DrainSchedule, error) {
+	if d.schedule.Swap(false) {
+		return nil, syscall.ENFILE
+	}
+	return d.DB.DrainSchedule(ctx)
+}
+
+func (d shortOnceDB) ListWorkspaces(ctx context.Context) ([]wsm.Workspace, error) {
+	if d.list.Swap(false) {
+		return nil, syscall.ENFILE
+	}
+	return d.DB.ListWorkspaces(ctx)
+}
+
+// A SHORTAGE ON THE WAY TO A FIRE COSTS IT A BACKOFF, NEVER THE DRAIN LOOP.
+func TestAScheduleAShortageRefusedStillFires(t *testing.T) {
+	tests := []struct {
+		name string
+		arm  func(db shortOnceDB)
+	}{
+		{name: "the schedule's read", arm: func(db shortOnceDB) { db.schedule.Store(true) }},
+		{name: "the fire's workspace list", arm: func(db shortOnceDB) { db.list.Store(true) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a schedule already due.
+			var db shortOnceDB
+			h := newHarness(t, func(d *Deps) { db = newShortOnceDB(d.DB); d.DB = db })
+			if err := h.c.Schedule(context.Background(), wsm.DrainSchedule{Reason: deployReason(t), Deadline: instant, SetAt: instant}); err != nil {
+				t.Fatalf("Schedule: %v", err)
+			}
+			tt.arm(db)
+
+			// Act
+			var wait time.Duration
+			ended := runLoop(t, h, func() { wait = awaited(t, h.clock.asked, "the shortage's wait") })
+			h.clock.Tick()
+
+			// Assert
+			awaited(t, h.exits, "the schedule's exit")
+			if err := awaited(t, ended, "the loop's end"); err != nil {
+				t.Fatalf("Run = %v, want the fired schedule's clean end", err)
+			}
+			if wait != hostshortage.Backoff(1) {
+				t.Fatalf("waited %v, want the shortage's backoff", wait)
+			}
+			if got := dlog.FilterRecords(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelError}); len(got) != 1 {
+				t.Fatalf("ERROR records = %+v, want the one refusal", got)
+			}
+		})
 	}
 }

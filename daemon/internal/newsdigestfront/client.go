@@ -23,6 +23,7 @@ import (
 	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/h2cclient"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/publish"
 )
 
@@ -189,13 +190,22 @@ func (c *Client) unavailable(op string, err error) error {
 // Run follows the service's standing until ctx ends. Each connection ends
 // when its stream does; see Client for what ends the follow instead.
 func (c *Client) Run(ctx context.Context) error {
+	retry := hostshortage.NewRetry(c.clock, c.log, opWatch, "the news digest service's watch")
 	for {
-		served, answered, err := c.follow(ctx)
+		served, answered, err := c.follow(ctx, retry.Recovered)
 		if ctx.Err() != nil {
 			return nil
 		}
 		// The next connection is a fresh one, never the one that ended.
 		c.closeIdle()
+		if !served && !answered && hostshortage.Is(err) {
+			// The host had no descriptor for the dial, which says nothing of
+			// the service.
+			if retry.Wait(ctx, err) != nil {
+				return nil
+			}
+			continue
+		}
 		if !served && !answered {
 			c.log.Error(opWatch, "the news digest service's watch ended before it served a standing; it is not reopened", dlog.Context{"cause": errString(err)})
 			return fmt.Errorf("%w: %v", ErrUnavailable, errString(err))
@@ -216,8 +226,8 @@ func (c *Client) Run(ctx context.Context) error {
 // follow runs one connection: it translates and publishes every standing,
 // and answers whether it served any, whether the service answered at all (it
 // refused the watch with Unavailable, as a draining service does), and the
-// error that ended it.
-func (c *Client) follow(ctx context.Context) (served, answered bool, err error) {
+// error that ended it. ONSERVED is called at its first standing.
+func (c *Client) follow(ctx context.Context, onServed func()) (served, answered bool, err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	first, watched := make(chan struct{}), make(chan struct{})
 	// inflight: joined: the follow waits for it before it returns.
@@ -233,6 +243,7 @@ func (c *Client) follow(ctx context.Context) (served, answered bool, err error) 
 	for stream.Receive() {
 		if !served {
 			served = true
+			onServed()
 			close(first)
 		}
 		version, _ := c.sdkVersion()

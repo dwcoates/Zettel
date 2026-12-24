@@ -117,7 +117,9 @@ type store struct {
 	commitMu  sync.Mutex
 	committed chan struct{}
 	path      string
-	log       dlog.Logger
+	// signal writes a file database's commit signal (changes.go).
+	signal commitSignal
+	log    dlog.Logger
 	// canonicalDir is dirpath.Canonical, the spelling the open's directory
 	// reconciliation compares each row against (dirspelling.go). Injectable
 	// so a test can model a case-folding volume on any host.
@@ -381,7 +383,7 @@ func openStore(ctx context.Context, path, dsn string, readOnly bool, opts []Opti
 		handle.Close()
 		return nil, fmt.Errorf("wsm: open %q: %w", path, err)
 	}
-	s := &store{path: path, log: dlog.Nowhere(), canonicalDir: dirpath.Canonical, now: time.Now}
+	s := &store{path: path, signal: commitSignal{open: openCommitSignal}, log: dlog.Nowhere(), canonicalDir: dirpath.Canonical, now: time.Now}
 	s.current.Store(&handleState{db: handle, readOnly: readOnly})
 	s.promoted = make(chan struct{})
 	if !readOnly {
@@ -526,6 +528,7 @@ func (s *store) Close() error {
 	for _, handle := range handles {
 		errs = append(errs, handle.Close())
 	}
+	errs = append(errs, s.signal.Close())
 	if s.keeper != nil {
 		errs = append(errs, s.keeper.Close())
 	}

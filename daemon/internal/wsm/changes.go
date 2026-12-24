@@ -2,9 +2,11 @@ package wsm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
@@ -44,7 +46,7 @@ import (
 // write makes, each signaled by noteCommit.
 func (s *store) Changes(ctx context.Context) (<-chan error, func()) {
 	if s.keeper == nil {
-		return kernelevent.Follow(ctx, CommitPaths(s.path)...)
+		return kernelevent.Follow(ctx, s.log, CommitPaths(s.path)...)
 	}
 	return s.followMemoryCommits(ctx)
 }
@@ -75,26 +77,86 @@ func (s *store) signalCommit() {
 		return
 	}
 	path := CommitSignalPath(s.path)
-	if err := writeCommitSignal(path); err != nil {
+	if err := s.signal.write(path); err != nil {
 		s.log.Error(opSignalCommit, "could not write the commit signal; a daemon following this file may miss the commit until the next one",
 			withError(dlog.Context{"path": path}, err))
 	}
 }
 
-// writeCommitSignal writes one byte at the start of the signal file at PATH,
-// creating it if needed. The file never grows: only the write's event matters.
-func writeCommitSignal(path string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o600)
+// commitSignal writes one handle's commit signal.
+//
+// THE FILE STAYS OPEN BETWEEN COMMITS, so a signal needs no new descriptor and
+// a host briefly out of them loses none. Opening it for each commit lost one on
+// 2026-12-23 at 21:35:51, in the ENFILE shortage hostshortage describes. Only
+// the handle's first commit, and one after the file was removed or replaced,
+// opens it.
+type commitSignal struct {
+	mu   sync.Mutex
+	file *os.File
+	// open is openCommitSignal, a test's to refuse.
+	open func(path string) (*os.File, error)
+}
+
+// openCommitSignal opens the signal file at PATH, creating it if needed.
+func openCommitSignal(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE, 0o600)
+}
+
+// write writes one byte at the start of the signal file at PATH. The file never
+// grows: only the write's event matters.
+func (c *commitSignal) write(path string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.hold(path); err != nil {
+		return err
+	}
+	if _, err := c.file.WriteAt([]byte{1}, 0); err != nil {
+		return fmt.Errorf("wsm: write the commit signal %s: %w", path, err)
+	}
+	return nil
+}
+
+// hold makes the held file the one PATH names now, opening it only when none is
+// held or PATH names another. Neither stat takes a descriptor. Caller holds mu.
+func (c *commitSignal) hold(path string) error {
+	if c.file != nil {
+		held, err := c.file.Stat()
+		if err != nil {
+			return fmt.Errorf("wsm: read the held commit signal %s: %w", path, err)
+		}
+		named, err := os.Stat(path)
+		if err == nil && os.SameFile(held, named) {
+			return nil
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("wsm: read the commit signal %s: %w", path, err)
+		}
+	}
+	f, err := c.open(path)
 	if err != nil {
 		return fmt.Errorf("wsm: open the commit signal %s: %w", path, err)
 	}
-	_, werr := f.WriteAt([]byte{1}, 0)
-	cerr := f.Close()
-	if werr != nil {
-		return fmt.Errorf("wsm: write the commit signal %s: %w", path, werr)
+	stale := c.file
+	c.file = f
+	if stale != nil {
+		if err := stale.Close(); err != nil {
+			return fmt.Errorf("wsm: close the replaced commit signal %s: %w", path, err)
+		}
 	}
-	if cerr != nil {
-		return fmt.Errorf("wsm: close the commit signal %s: %w", path, cerr)
+	return nil
+}
+
+// Close closes the held file. A write after it opens the file again.
+func (c *commitSignal) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.file == nil {
+		return nil
+	}
+	f := c.file
+	c.file = nil
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("wsm: close the commit signal: %w", err)
 	}
 	return nil
 }

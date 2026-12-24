@@ -172,7 +172,7 @@ func run(o options) (err error) {
 		Runner:         runner,
 		Clock:          clock.System{},
 		NetworkChanged: network.Changed,
-		PowerChanges:   cfg.PowerChanges(),
+		PowerChanges:   cfg.PowerChanges(log),
 		Log:            log,
 		Lid:            cfg.Lid(),
 		PowerSource:    cfg.PowerSource(),

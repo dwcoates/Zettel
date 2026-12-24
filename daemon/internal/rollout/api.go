@@ -1106,6 +1106,7 @@ func New(deps Deps) (Controller, error) {
 	c := &controller{
 		deps:          deps,
 		log:           deps.Log.Global(),
+		readManifest:  ReadManifest,
 		rendezvous:    make(map[ids.WorkspaceID]*entry),
 		bouncedStamp:  make(map[ids.WorkspaceID]string),
 		staleInFlight: make(map[ids.WorkspaceID]bool),

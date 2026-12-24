@@ -35,7 +35,7 @@ func AwaitDaemonState(ctx context.Context, path, daemonPath, addrPath string, lo
 		}
 		return true, nil
 	}
-	changes, stop := kernelevent.Follow(ctx, filepath.Dir(daemonPath), filepath.Dir(addrPath))
+	changes, stop := kernelevent.Follow(ctx, log, filepath.Dir(daemonPath), filepath.Dir(addrPath))
 	defer stop()
 	for waited := false; ; waited = true {
 		ready, err := stands()

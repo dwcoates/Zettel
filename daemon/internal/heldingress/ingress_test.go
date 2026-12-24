@@ -9,14 +9,17 @@ import (
 	"reflect"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/clock/clocktest"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/hostshortage"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/kernelevent"
 	"zettel/daemon/internal/prompthandler"
@@ -488,6 +491,8 @@ type runWorld struct {
 	fleet    chan struct{}
 	// fleetAcks receives once per fleet change Run acknowledged.
 	fleetAcks chan struct{}
+	// adjust, when set, changes the ingress before Run starts.
+	adjust func(*ingress)
 }
 
 // ackFleet is the fleet change's ack Run calls.
@@ -549,6 +554,9 @@ func (r *runWorld) run(t *testing.T) (cancel func(), done <-chan error) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if r.adjust != nil {
+		r.adjust(in.(*ingress))
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	ended, finished := make(chan error, 1), make(chan struct{})
@@ -682,6 +690,71 @@ func TestRunAcksAFleetChangeThatWokeASweepOnceTheSweepRan(t *testing.T) {
 
 	// Assert
 	<-r.fleetAcks
+}
+
+// A SWEEP A SHORTAGE CUT IS TAKEN AGAIN with no change to wake it: a held
+// prompt otherwise waited on disk for an unrelated one.
+func TestRunTakesASweepAShortageCutAgain(t *testing.T) {
+	once := func() func() bool {
+		var refused atomic.Bool
+		return func() bool { return refused.CompareAndSwap(false, true) }
+	}
+	tests := []struct {
+		name   string
+		refuse func(in *ingress)
+	}{
+		{name: "at the sweep lock", refuse: func(in *ingress) {
+			refuse, hold := once(), in.hold
+			in.hold = func(path string) (*recordlock.Record, bool, error) {
+				if refuse() {
+					return nil, false, syscall.ENFILE
+				}
+				return hold(path)
+			}
+		}},
+		{name: "at the entry's read", refuse: func(in *ingress) {
+			refuse, read := once(), in.readFile
+			in.readFile = func(path string) ([]byte, error) {
+				if refuse() {
+					return nil, syscall.EMFILE
+				}
+				return read(path)
+			}
+		}},
+		{name: "at the workspace's lookup", refuse: func(in *ingress) {
+			refuse, byDir := once(), in.deps.WorkspaceByDir
+			in.deps.WorkspaceByDir = func(ctx context.Context, dir string) (wsm.Workspace, error) {
+				if refuse() {
+					return wsm.Workspace{}, syscall.ENFILE
+				}
+				return byDir(ctx, dir)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: an entry on disk before the start.
+			r := newRunWorld(t, t.TempDir())
+			r.writeIn(t, "held_20260928T120001_a.json")
+			clk := clocktest.New(time.Unix(0, 0))
+			r.adjust = func(in *ingress) { in.clock = clk; tt.refuse(in) }
+			cancel, done := r.run(t)
+
+			// Act
+			waited := <-clk.Asked
+			clk.Fire <- time.Time{}
+			<-r.published
+			cancel()
+
+			// Assert
+			if err := <-done; !errors.Is(err, context.Canceled) {
+				t.Fatalf("Run = %v, want it to outlive the shortage", err)
+			}
+			if waited != hostshortage.Backoff(1) || len(r.entries()) != 0 {
+				t.Fatalf("waited %v with %d entries left, want the shortage's backoff and none left", waited, len(r.entries()))
+			}
+		})
+	}
 }
 
 func TestRunEndsWithItsContext(t *testing.T) {

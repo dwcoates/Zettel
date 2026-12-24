@@ -64,6 +64,15 @@ func (c *controller) claimFire(ctx context.Context) *firing {
 	return c.firing
 }
 
+// unclaimFire lets the schedule in force fire again after a fire that failed.
+// One whose exit could not be started counts: the shutdown is announced, so the
+// daemon still owes it.
+func (c *controller) unclaimFire() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.fired = false
+}
+
 // eldersGone answers the channel that closes once no older daemon runs, or nil
 // when none does now.
 func (c *controller) eldersGone() <-chan struct{} {

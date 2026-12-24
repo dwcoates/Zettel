@@ -742,6 +742,7 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 			Clock:   deps.Clock,
 			Changes: deps.ShimSocketChanges,
 			Exit:    deps.ShimExit,
+			Log:     deps.Log.Global(),
 		},
 
 		sessions:       map[ids.WorkspaceID]*live{},
