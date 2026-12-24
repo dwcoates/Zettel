@@ -58,6 +58,9 @@ type resolver struct {
 	contextFill ContextFillSink
 	// sharedColumns is the sink BindSharedColumns installed, nil before it.
 	sharedColumns SharedColumnsSink
+	// released is the workspaces another daemon serves for good (release.go),
+	// under mu.
+	released viewbind.Released
 }
 
 // newResolver builds the resolver with the injectable knobs resolved.
@@ -85,6 +88,7 @@ func newResolver(colors vocab.RenderColors, log dlog.Surfaces, opts ...Option) (
 		topics:     map[ids.WorkspaceID]*publish.Topic[*frontendv1.TopbarView]{},
 
 		signInRequests: map[string]string{},
+		released:       viewbind.Released{},
 	}
 	o.quiet.Follow(QuietViewName, r.followQuiet)
 	return r, nil
@@ -97,21 +101,30 @@ func (r *resolver) Topic(ws ids.WorkspaceID) *publish.Topic[*frontendv1.TopbarVi
 	return r.topicLocked(ws)
 }
 
-// topicLocked resolves the workspace's topic under the resolver's lock.
+// topicLocked resolves the workspace's topic under the resolver's lock. A
+// workspace whose state was released is answered a retired one, kept nowhere.
 func (r *resolver) topicLocked(ws ids.WorkspaceID) *publish.Topic[*frontendv1.TopbarView] {
 	t, ok := r.topics[ws]
 	if !ok {
+		if r.released.Dropped(ws) {
+			return publish.NewRetired[*frontendv1.TopbarView]()
+		}
 		t = &publish.Topic[*frontendv1.TopbarView]{}
 		r.topics[ws] = t
 	}
 	return t
 }
 
-// stateLocked resolves the workspace's accumulation under the lock.
+// stateLocked resolves the workspace's accumulation under the lock. A
+// workspace whose state was released is answered an empty one, kept nowhere.
 func (r *resolver) stateLocked(ws ids.WorkspaceID) *wsState {
 	s, ok := r.states[ws]
 	if !ok {
 		s = newWSState()
+		if r.released.Dropped(ws) {
+			s.log = r.log.Global().With(dlog.Context{"workspace_id": string(ws)})
+			return s
+		}
 		r.states[ws] = s
 	}
 	return s
@@ -185,8 +198,30 @@ func (r *resolver) resolveUnboundLocked(ws ids.WorkspaceID, s *wsState) (dlog.Lo
 // mutate runs one accumulation change under the lock and republishes the whole
 // view. Every sink method and every setter goes through it, so there is exactly
 // one publication site and exactly one readiness gate.
-func (r *resolver) mutate(ws ids.WorkspaceID, operation, message string, ctx dlog.Context, apply func(*wsState)) {
+//
+// IT IS FOR THE DAEMON'S OWN FACTS; a session watcher's frame goes through
+// mutateFrame. The two differ only for a workspace that was released. It
+// answers whether the change was taken: one refused writes nothing to the
+// store either, which the daemon serving the workspace now writes.
+func (r *resolver) mutate(ws ids.WorkspaceID, operation, message string, ctx dlog.Context, apply func(*wsState)) bool {
+	return r.change(ws, viewbind.FromDaemon, operation, message, ctx, apply)
+}
+
+// mutateFrame is mutate for a frame only the workspace's session watcher
+// sends.
+func (r *resolver) mutateFrame(ws ids.WorkspaceID, operation, message string, ctx dlog.Context, apply func(*wsState)) bool {
+	return r.change(ws, viewbind.FromWatcher, operation, message, ctx, apply)
+}
+
+// change is mutate and mutateFrame's one body. A change ORIGIN may no longer
+// make to a released workspace is recorded, changes nothing and answers false.
+func (r *resolver) change(ws ids.WorkspaceID, origin viewbind.Origin, operation, message string, ctx dlog.Context, apply func(*wsState)) bool {
 	r.mu.Lock()
+	if r.released.Refuses(ws, origin) {
+		r.mu.Unlock()
+		r.recordLate(ws, operation, origin)
+		return false
+	}
 	s := r.stateLocked(ws)
 	apply(s)
 	r.tellSinksLocked(ws, s)
@@ -203,7 +238,7 @@ func (r *resolver) mutate(ws ids.WorkspaceID, operation, message string, ctx dlo
 			ctx = dlog.Context{}
 		}
 		log.Debug(operation, "the topbar took a fact while the lid is closed and quiet; the strip waits for the lid to open", ctx)
-		return
+		return true
 	}
 	view, err := r.render(ws, s)
 	// THE STANDING IS READ UNDER THE SAME LOCK that built the view, so the
@@ -262,6 +297,7 @@ func (r *resolver) mutate(ws ids.WorkspaceID, operation, message string, ctx dlo
 	default:
 		log.Debug(operation, "the topbar took a fact and republished", ctx)
 	}
+	return true
 }
 
 // standingLevel is the level a strip short of a fact is recorded at: info when
@@ -776,16 +812,17 @@ func (r *resolver) SetLinks(ws ids.WorkspaceID, shown []Link) {
 
 // SetModelCatalog installs the switchable model set.
 func (r *resolver) SetModelCatalog(ws ids.WorkspaceID, models []*conversationv1.ModelOption) {
-	r.mutate(ws, "daemon.topbar.set_model_catalog", "the topbar took the model catalog",
+	if r.mutate(ws, "daemon.topbar.set_model_catalog", "the topbar took the model catalog",
 		dlog.Context{"options": len(models)},
-		func(s *wsState) { s.catalog = models })
-	r.rememberCatalog(ws, models)
+		func(s *wsState) { s.catalog = models }) {
+		r.rememberCatalog(ws, models)
+	}
 }
 
 // SetAccount installs the account cell: the root in force, and every root the
 // session may switch to.
 func (r *resolver) SetAccount(ws ids.WorkspaceID, account Account) {
-	r.mutate(ws, "daemon.topbar.set_account", "the topbar took the account",
+	taken := r.mutate(ws, "daemon.topbar.set_account", "the topbar took the account",
 		dlog.Context{"logged_in": account.Email != "", "options": len(account.Options)},
 		func(s *wsState) {
 			s.email = account.Email
@@ -794,6 +831,9 @@ func (r *resolver) SetAccount(ws ids.WorkspaceID, account Account) {
 			s.defaultModel = account.DefaultModel
 			s.accountSet = true
 		})
+	if !taken {
+		return
+	}
 	r.seedSelections(ws, account.ConfigDir)
 	r.seedContextUsage(ws)
 	// A SESSION THAT STARTED BEFORE ITS LOGIN WAS INSTALLED served a catalog
@@ -894,12 +934,7 @@ func (r *resolver) OnSessionStarted(ws ids.WorkspaceID, started *conversationv1.
 	if started == nil {
 		return
 	}
-	defer func() {
-		r.rememberModel(ws, started.GetEffectiveModel().GetName())
-		r.rememberMode(ws, permissionModeName(started.GetPermissionMode()))
-		r.rememberCatalog(ws, started.GetModelCatalog())
-	}()
-	r.mutate(ws, "daemon.topbar.on_session_started", "the topbar took the session's opening facts",
+	taken := r.mutateFrame(ws, "daemon.topbar.on_session_started", "the topbar took the session's opening facts",
 		dlog.Context{
 			"vendor_session_id": started.GetVendorSessionId(),
 			"model":             started.GetEffectiveModel().GetName(),
@@ -923,6 +958,12 @@ func (r *resolver) OnSessionStarted(ws ids.WorkspaceID, started *conversationv1.
 				s.catalog = catalog
 			}
 		})
+	if !taken {
+		return
+	}
+	r.rememberModel(ws, started.GetEffectiveModel().GetName())
+	r.rememberMode(ws, permissionModeName(started.GetPermissionMode()))
+	r.rememberCatalog(ws, started.GetModelCatalog())
 }
 
 // OnLink drives the connectivity glyph and its tone.
@@ -954,6 +995,9 @@ func (r *resolver) SetParked(ws ids.WorkspaceID, parked bool) {
 func (r *resolver) SetNextKeepalive(ws ids.WorkspaceID, next time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.released.Dropped(ws) {
+		return
+	}
 	r.keepalives.Set(ws, next)
 }
 
@@ -1007,7 +1051,7 @@ func (r *resolver) OnActivity(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 	if _, ok := act.GetItem().(*conversationv1.AgentActivity_Unmodeled); ok {
 		arm = "unmodeled"
 	}
-	r.mutate(ws, "daemon.topbar.on_activity", "the topbar took an activity frame",
+	r.mutateFrame(ws, "daemon.topbar.on_activity", "the topbar took an activity frame",
 		dlog.Context{"arm": arm, "activity_id": unit}, func(s *wsState) {
 			decision := r.observeUsage(s, unit, act.GetUsage())
 			for _, contradiction := range decision.Contradictions {
@@ -1079,7 +1123,7 @@ func (r *resolver) OnContextCut(ws ids.WorkspaceID, agent *conversationv1.AgentI
 	}
 	arm, cutMade := contextCutArm(cut)
 	var banked int64
-	r.mutate(ws, "daemon.topbar.on_context_cut", "the topbar took a context cut",
+	taken := r.mutateFrame(ws, "daemon.topbar.on_context_cut", "the topbar took a context cut",
 		dlog.Context{"arm": arm, "cut_made": cutMade}, func(s *wsState) {
 			if !cutMade {
 				return
@@ -1093,7 +1137,7 @@ func (r *resolver) OnContextCut(ws ids.WorkspaceID, agent *conversationv1.AgentI
 			s.contextUsage = nil
 			s.contextCut = true
 		})
-	if cutMade {
+	if taken && cutMade {
 		r.rememberContextCut(ws, banked)
 	}
 }
@@ -1123,8 +1167,10 @@ func (r *resolver) OnSessionUpdate(ws ids.WorkspaceID, update *conversationv1.Se
 		return
 	}
 	arm, apply := r.sessionArm(update)
-	r.mutate(ws, "daemon.topbar.on_session_update", "the topbar took a session update",
-		dlog.Context{"arm": arm}, apply)
+	if !r.mutateFrame(ws, "daemon.topbar.on_session_update", "the topbar took a session update",
+		dlog.Context{"arm": arm}, apply) {
+		return
+	}
 	switch u := update.GetUpdate().(type) {
 	case *conversationv1.SessionUpdate_ModelChanged:
 		r.rememberModel(ws, u.ModelChanged.GetEffectiveModel().GetName())

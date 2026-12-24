@@ -301,6 +301,14 @@ type Resolver interface {
 	SetZettelSession(session *frontendv1.TopbarZettelSession)
 	// Topic is the workspace's topbar publication.
 	Topic(ws ids.WorkspaceID) *publish.Topic[*frontendv1.TopbarView]
+	// ReleaseWorkspace drops everything the resolver holds for WS, which
+	// another daemon now serves for good (rollout.Deps.ReleaseWorkspace): a
+	// workspace is released once, never while this daemon can still take it
+	// back. A strip still subscribed to is drawn as it was until its last
+	// subscriber leaves, and goes then. After it, a fact of the daemon's own
+	// is taken nowhere, a watcher's frame is an ERROR, a question is answered
+	// as for a workspace nothing is known of, and Topic is a retired one.
+	ReleaseWorkspace(ws ids.WorkspaceID)
 	// StatusFacts answers the session facts the /status panel splices —
 	// account, model and permission mode — reporting false before the session
 	// has stated them. THE PANEL DEGRADES BY DESIGN: with the vendor handshake

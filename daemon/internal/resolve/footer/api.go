@@ -554,6 +554,15 @@ type Resolver interface {
 	Prime(ws ids.WorkspaceID)
 	// Topic is the workspace's footer publication.
 	Topic(ws ids.WorkspaceID) *publish.Topic[*frontendv1.FooterView]
+	// ReleaseWorkspace drops everything the resolver holds for WS, which
+	// another daemon now serves for good (rollout.Deps.ReleaseWorkspace): a
+	// workspace is released once, never while this daemon can still take it
+	// back. A strip still subscribed to is drawn as it was until its last
+	// subscriber leaves, and goes then. After it, a fact of the daemon's own
+	// is taken nowhere, a watcher's frame is an ERROR, a question is answered
+	// as for a workspace nothing is known of, except the status pieces the
+	// roster reads, which stay as the strip last showed them, and Topic is a retired one.
+	ReleaseWorkspace(ws ids.WorkspaceID)
 	// OnEntryPlaced records where the feed drew one detached-work-capable
 	// entry (a subagent bubble by its spawn unit, a shell head by its work
 	// id). It is the feed resolver's Deps.EntryPlaced, and it is what a jump

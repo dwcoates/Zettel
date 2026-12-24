@@ -26,7 +26,7 @@ func (r *resolver) OnActivity(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 	if act == nil {
 		return
 	}
-	r.mutate(ws, "daemon.footer.on_activity", logsite.Msg("the footer took an activity frame"),
+	r.mutateFrame(ws, "daemon.footer.on_activity", logsite.Msg("the footer took an activity frame"),
 		dlog.Context{"arm": activityArm(act), "activity_id": act.GetActivityId().GetValue()}, func(s *wsState) {
 			r.clearRetry(ws, s, agent.GetValue(), act)
 			r.takeActivity(ws, s, agent, act)
@@ -44,7 +44,7 @@ func (r *resolver) OnActivityRestated(ws ids.WorkspaceID, agent *conversationv1.
 	if act == nil {
 		return
 	}
-	r.mutate(ws, "daemon.footer.on_activity_restated", logsite.Msg("the footer took an activity that changed while no watch stood"),
+	r.mutateFrame(ws, "daemon.footer.on_activity_restated", logsite.Msg("the footer took an activity that changed while no watch stood"),
 		dlog.Context{"arm": activityArm(act), "activity_id": act.GetActivityId().GetValue()}, func(s *wsState) {
 			r.takeActivity(ws, s, agent, act)
 		})
@@ -495,7 +495,7 @@ func (r *resolver) applyInjection(ws ids.WorkspaceID, s *wsState, label string, 
 // TURN is the main thread's: it settles the token accounting, ends the clock,
 // and may raise the momentary interrupted status or a standing block.
 func (r *resolver) OnAgentTerminal(ws ids.WorkspaceID, agent *conversationv1.AgentId, turn *ids.TurnID, success *conversationv1.AgentSuccess, failure *conversationv1.AgentFailure) {
-	r.mutate(ws, "daemon.footer.on_agent_terminal", logsite.Msg("the footer took an agent terminal"),
+	r.mutateFrame(ws, "daemon.footer.on_agent_terminal", logsite.Msg("the footer took an agent terminal"),
 		dlog.Context{"turn": turn != nil, "failed": failure != nil}, func(s *wsState) {
 			r.retireAgent(s, agent)
 			if turn == nil {
@@ -614,7 +614,7 @@ func (r *resolver) OnDetachedWork(ws ids.WorkspaceID, agent *conversationv1.Agen
 	// without one before any view takes it (resolveDetachedLocked).
 	protoarm.Must(work.GetKind().ProtoReflect(), "kind", "daemon.footer.on_detached_work")
 	id := work.GetWork().GetValue()
-	r.mutate(ws, "daemon.footer.on_detached_work", logsite.Msg("the footer took a detached-work announcement"),
+	r.mutateFrame(ws, "daemon.footer.on_detached_work", logsite.Msg("the footer took a detached-work announcement"),
 		dlog.Context{"work_id": id, "adopted": agent == nil}, func(s *wsState) {
 			if agent == nil {
 				markAdopted(s, id, work)
@@ -763,7 +763,7 @@ func (r *resolver) OnSubagent(ws ids.WorkspaceID, work *conversationv1.DetachedW
 		return
 	}
 	id := work.GetValue()
-	r.mutate(ws, "daemon.footer.on_subagent", logsite.Msg("the footer took a detached subagent frame"),
+	r.mutateFrame(ws, "daemon.footer.on_subagent", logsite.Msg("the footer took a detached subagent frame"),
 		dlog.Context{"work_id": id}, func(s *wsState) {
 			switch item := sub.GetResult().(type) {
 			case *conversationv1.AgentSubagent_Start:
@@ -860,7 +860,7 @@ func (r *resolver) OnBash(ws ids.WorkspaceID, work *conversationv1.DetachedWorkI
 		return
 	}
 	id := work.GetValue()
-	r.mutate(ws, "daemon.footer.on_bash", logsite.Msg("the footer took a detached shell frame"),
+	r.mutateFrame(ws, "daemon.footer.on_bash", logsite.Msg("the footer took a detached shell frame"),
 		dlog.Context{"work_id": id}, func(s *wsState) {
 			switch item := bash.GetResult().(type) {
 			case *conversationv1.AgentBash_Start:

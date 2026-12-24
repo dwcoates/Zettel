@@ -660,6 +660,9 @@ type wsState struct {
 	// it has, the announcement ledger is all the footer has; once it has, the
 	// set is the authority.
 	liveWorkSeen bool
+	// releasedWork is the counts of the work of a workspace handed over for
+	// good, as it was released (remnantLocked); nil for every other.
+	releasedWork *workCounts
 	// lastArm is the status arm the last published view carried, so a CHANGE
 	// of arm is recorded once rather than on every push.
 	lastArm string
