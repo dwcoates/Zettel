@@ -25,9 +25,9 @@ are: 219 on 2026-12-23, with 6,526 dormant. Add about 190 candidate directories 
 the cost is some 400 descriptors, 0.6% of the 65,536 the host allows.
 
 The host does run out. From 21:35:50 to 21:36:00 on 2026-12-23 opens failed with
-ENFILE in the daemon, the store and the sidecar. The commands that workspaces and the
-daemon run had grown several times over in the ten minutes before. The table held
-14,108 and 21,266 files in two quieter readings that day. The sidecar's 400 did not and would not decide that, but its design must live
+ENFILE in the daemon, the store and the sidecar: one test had opened about 45,000
+files at once. The table held 14,108 and 21,266 files in two quieter readings that
+day. The sidecar's 400 did not and would not decide that, but its design must live
 through it:
 
 - A watch already held costs no open, so a shortage does not stop its reports. The
