@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"net"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -130,6 +131,67 @@ func TestGatherWorkspacesPromptsEachTargetAsAnAgentSentPromptFromTheCaller(t *te
 	}
 	if h.Gathers.req.Caller != senderWorkspaceID || h.Gathers.req.PromptText != "status?" || h.Gathers.req.Key != "k-1" || len(h.Gathers.req.Names) != 1 {
 		t.Fatalf("request = %+v, want the caller, prompt, key and names handed on", h.Gathers.req)
+	}
+}
+
+func TestAnAgentSentPromptGoesToTheDaemonThatServesItsWorkspace(t *testing.T) {
+	boom := errors.New("boom")
+	tests := []struct {
+		name     string
+		standing workspace.Standing
+		gone     bool
+		rowErr   error
+		want     string
+	}{
+		{name: "one served here is submitted here", standing: workspace.StandingOwned, want: "here"},
+		{name: "one another daemon serves is submitted there", standing: workspace.StandingNotYetAdopted, want: "there"},
+		{name: "one whose daemon is gone is answered here", standing: workspace.StandingNotYetAdopted, gone: true},
+		{name: "one whose serving row cannot be read fails", standing: workspace.StandingNotYetAdopted, rowErr: boom},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			there := newHarness(t)
+			registerSender(there)
+			there.Prompts.outcome = prompthandler.Outcome{Turn: "there"}
+			target := hostOf(t, there)
+			if tc.gone {
+				ln, err := net.Listen("tcp", "127.0.0.1:0")
+				if err != nil {
+					t.Fatal(err)
+				}
+				target = ln.Addr().String()
+				_ = ln.Close()
+			}
+			here := newHarness(t, func(d *Deps) {
+				d.Ownership = &fakeOwnership{standing: tc.standing}
+				d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) {
+					return target, tc.rowErr == nil, tc.rowErr
+				}
+			})
+			sentBy := registerSender(here)
+			here.Gathers.target = here.DB.workspaces[testWorkspaceID]
+			here.Prompts.outcome = prompthandler.Outcome{Turn: "here"}
+
+			// Act
+			if _, err := here.Client.GatherWorkspaces(context.Background(), connect.NewRequest(gatherRequest(sentBy))); err != nil {
+				t.Fatalf("GatherWorkspaces: %v", err)
+			}
+
+			// Assert
+			if string(here.Gathers.turn) != tc.want {
+				t.Fatalf("submitted %q (refused %v, %v), want %q", here.Gathers.turn, here.Gathers.refused, here.Gathers.subErr, tc.want)
+			}
+			if tc.gone && here.Gathers.refused.GetNotYetAdopted() == nil {
+				t.Fatalf("refused = %v, want this daemon's own not_yet_adopted", here.Gathers.refused)
+			}
+			if !errors.Is(here.Gathers.subErr, tc.rowErr) {
+				t.Fatalf("error = %v, want %v", here.Gathers.subErr, tc.rowErr)
+			}
+			if tc.want == "there" && (there.Prompts.lastSentBy == nil || *there.Prompts.lastSentBy != senderWorkspaceID) {
+				t.Fatalf("sent by %v there, want the caller", there.Prompts.lastSentBy)
+			}
+		})
 	}
 }
 

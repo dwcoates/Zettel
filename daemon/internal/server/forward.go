@@ -246,10 +246,10 @@ func forwardRequest[Req any](req *connect.Request[Req]) *connect.Request[Req] {
 	return out
 }
 
-// forwardUnary re-issues the unary call REQ to the daemon at TARGET and
-// answers its response.
-func forwardUnary[Req, Resp any](ctx context.Context, s *server, rpc, target string, req *connect.Request[Req]) (*connect.Response[Resp], error) {
-	client := connect.NewClient[Req, Resp](s.deps.Forward, "http://"+target+req.Spec().Procedure)
+// forwardUnary re-issues the unary call REQ of the rpc at PROCEDURE to the
+// daemon at TARGET and answers its response.
+func forwardUnary[Req, Resp any](ctx context.Context, s *server, rpc, target, procedure string, req *connect.Request[Req]) (*connect.Response[Resp], error) {
+	client := connect.NewClient[Req, Resp](s.deps.Forward, "http://"+target+procedure)
 	resp, err := client.CallUnary(ctx, forwardRequest(req))
 	if targetGone(err) {
 		s.log.Info("daemon.server.forward", "the daemon a call was forwarded to no longer accepts connections; the call is answered here", dlog.Context{"rpc": rpc, "target": target, "cause": err.Error()})

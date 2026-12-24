@@ -15,8 +15,10 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/resolve/feed"
+	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -278,6 +280,47 @@ func TestAQuestionAboutAnAddressedCardIsSentToItsAddressee(t *testing.T) {
 	}
 	if text := h.Prompts.lastSaid.GetContent().GetBlocks()[0].GetText().GetText(); text != replyquote.QuestionText("1 🔎 the answer", "hello") {
 		t.Fatalf("sent %q, want the quoted card and the words", text)
+	}
+}
+
+// elsewhereOwnership is a daemon that serves every workspace but ELSEWHERE.
+type elsewhereOwnership struct {
+	fakeOwnership
+	elsewhere ids.WorkspaceID
+}
+
+func (o *elsewhereOwnership) Standing(_ context.Context, ws ids.WorkspaceID) (workspace.Standing, error) {
+	if ws == o.elsewhere {
+		return workspace.StandingNotYetAdopted, nil
+	}
+	return workspace.StandingOwned, nil
+}
+
+func TestAQuestionToAnAddresseeAnotherDaemonServesIsSentThere(t *testing.T) {
+	// Arrange.
+	work := wsm.Workspace{ID: "ws-work", Dir: "/tmp/ws-work", Name: "card-work"}
+	there := newHarness(t)
+	there.DB.workspaces[work.ID] = work
+	there.Prompts.outcome = prompthandler.Outcome{Turn: "there"}
+	target := hostOf(t, there)
+	h := newHarness(t, func(d *Deps) {
+		d.Ownership = &elsewhereOwnership{elsewhere: work.ID}
+		d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) { return target, true, nil }
+	})
+	withAskable(h)
+	h.DB.workspaces[work.ID] = work
+	h.Verbs.cardAddressee = &work
+	ask(t, h, "row-1")
+
+	// Act.
+	resp, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(submitRequest()))
+
+	// Assert.
+	if err != nil || resp.Msg.GetSuccess().GetQuestionSent().GetRecipient() != "card-work" {
+		t.Fatalf("SubmitPrompt = %v, %v; want question_sent to card-work", resp, err)
+	}
+	if h.Prompts.submits != 0 || there.Prompts.submits != 1 || there.Prompts.lastWorkspace != work.ID {
+		t.Fatalf("submits = %d here and %d there, want one there to %s", h.Prompts.submits, there.Prompts.submits, work.ID)
 	}
 }
 

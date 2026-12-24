@@ -10,6 +10,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"zettel/daemon/internal/gather"
 	"zettel/daemon/internal/ids"
@@ -25,7 +26,7 @@ type Gathers interface {
 }
 
 // GatherWorkspaces asks every named workspace the same question on the
-// caller's behalf. Each target is prompted through SubmitPrompt itself, as an
+// caller's behalf. Each target is prompted through submitAgentSent, as an
 // agent-sent prompt from the caller, so a target meets exactly the refusals
 // `workspace prompt` meets and both feeds draw the send.
 func (s *server) GatherWorkspaces(
@@ -38,7 +39,7 @@ func (s *server) GatherWorkspaces(
 	msg := req.Msg
 	caller := msg.GetCaller()
 	submit := func(ctx context.Context, target wsm.Workspace, key string) (ids.TurnID, *zettelv1.SubmitPromptError, error) {
-		resp, err := s.SubmitPrompt(ctx, connect.NewRequest(agentSentPrompt(target, caller, msg.GetSaid(), key, msg.GetAsUser())))
+		resp, err := s.submitAgentSent(ctx, agentSentPrompt(target, caller, msg.GetSaid(), key, msg.GetAsUser()))
 		if err != nil {
 			return "", nil, err
 		}
@@ -89,6 +90,25 @@ func agentSentPrompt(to wsm.Workspace, sender *workspacev1.WorkspaceRef, said *c
 		Workspace: to.Ref(), Said: said, IdempotencyKey: key,
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT, SentBy: sender, AsUser: asUser,
 	}
+}
+
+// submitAgentSent submits an agentSentPrompt to the daemon that serves its
+// workspace: through SubmitPrompt here, or forwarded exactly as a client's
+// call is (servingTarget). It names a workspace of its own, not the one the
+// rpc being served was routed by, so that rpc's forwarding never covered it.
+func (s *server) submitAgentSent(ctx context.Context, msg *zettelv1.SubmitPromptRequest) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
+	const rpc = "SubmitPrompt"
+	target, elsewhere, err := s.servingTarget(ctx, rpc, ids.WorkspaceID(msg.GetWorkspace().GetId()))
+	if err != nil {
+		return nil, err
+	}
+	if elsewhere {
+		resp, err := forwardUnary[zettelv1.SubmitPromptRequest, zettelv1.SubmitPromptResponse](ctx, s, rpc, target, zettelv1connect.ZettelSubmitPromptProcedure, connect.NewRequest(msg))
+		if !errors.Is(err, errTargetGone) {
+			return resp, err
+		}
+	}
+	return s.SubmitPrompt(ctx, connect.NewRequest(msg))
 }
 
 // gatherFailure answers a failure the gather service already recorded: a
