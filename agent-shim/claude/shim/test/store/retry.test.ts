@@ -8,12 +8,13 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { PersistenceError } from "../../src/store/persistence.js";
+import { PersistenceError, UnreadableAnswerError } from "../../src/store/persistence.js";
 import {
   backoffAfter,
   isRetryableRead,
   READ_RETRY_POLICY,
   readWithRetry,
+  retryScheduleMs,
 } from "../../src/store/retry.js";
 
 /** The schedule, shortened so the assertions are about behavior, not time. */
@@ -41,6 +42,11 @@ describe("which read failures are worth another attempt", () => {
   it("retries a store that could not be reached or failed the read", () => {
     // Arrange, Act, Assert.
     expect(isRetryableRead(busy())).toBe(true);
+  });
+
+  it("retries an answer it could not read, as a store that failed the read", () => {
+    // Arrange, Act, Assert.
+    expect(isRetryableRead(new UnreadableAnswerError("a page with no boundary"))).toBe(true);
   });
 
   it("does not retry a book the store says it holds no rows for", () => {
@@ -257,6 +263,25 @@ describe("the backoff after a failed attempt", () => {
 });
 
 describe("the read half's default schedule", () => {
+  it.each([
+    { name: "every step it takes", policy: { backoffMs: [1, 2], maxAttempts: 4 }, want: 5 },
+    { name: "nothing for a single attempt", policy: { backoffMs: [1, 2], maxAttempts: 1 }, want: 0 },
+  ])("lasts $name", ({ policy, want }) => {
+    // Arrange, Act, Assert.
+    expect(retryScheduleMs(policy)).toBe(want);
+  });
+
+  it("lasts exactly what a read that never succeeds backs off", async () => {
+    // Arrange.
+    const { slept, sleep } = recorder();
+
+    // Act.
+    await readWithRetry("a book", () => Promise.reject(busy()), { sleep }).catch(() => undefined);
+
+    // Assert.
+    expect(retryScheduleMs()).toBe(slept.reduce((a, b) => a + b, 0));
+  });
+
   it("backs off at least 2.5 times launchd's 10s relaunch throttle before giving up", async () => {
     // Arrange: a store that never answers.
     const { slept, sleep } = recorder();

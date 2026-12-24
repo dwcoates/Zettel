@@ -16,7 +16,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it, vi } from "vitest";
 import { logRecordsSince, logSinkMark, type LogRecord } from "../log-records.js";
 import { conversationv1, shimv1 } from "../../src/proto.js";
-import { PersistenceError, type AgentPageSession, type AgentTailFrame, type OpenBashRunOptions, type PersistEntry } from "../../src/store/persistence.js";
+import { PersistenceError, UnreadableAnswerError, type AgentPageSession, type AgentTailFrame, type OpenBashRunOptions, type PersistEntry } from "../../src/store/persistence.js";
 import { ForegroundUnitTable } from "../../src/engine/foreground.js";
 import { PermissionGate } from "../../src/engine/permission-gate.js";
 import { LiveWorkTable } from "../../src/engine/detached.js";
@@ -4310,6 +4310,34 @@ describe("WatchAgent against a store that cannot serve it", () => {
 
     // Assert.
     expect(raised).toBe(refusal);
+    expect(h.watchOutages).toEqual([]);
+  });
+
+  it.each([
+    {
+      name: "refuses the open as not found",
+      arrange: (h: Harness, error: PersistenceError) => {
+        h.persistence.openError = error;
+      },
+      raises: { code: Code.NotFound },
+    },
+    {
+      name: "lets a mid-run failure out as itself",
+      arrange: (h: Harness, error: PersistenceError) => {
+        h.persistence.tailRaises = error;
+      },
+      raises: { name: "UnreadableAnswerError" },
+    },
+  ])("takes an answer it cannot read for no outage: $name", async (tt) => {
+    // Arrange. The store is up, so no return of it would end the fault.
+    const h = await harness();
+    tt.arrange(h, new UnreadableAnswerError("a watch frame with no arm set"));
+
+    // Act.
+    const { raised } = await watched(h);
+
+    // Assert.
+    expect(raised).toMatchObject(tt.raises);
     expect(h.watchOutages).toEqual([]);
   });
 

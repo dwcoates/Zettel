@@ -53,6 +53,7 @@ import { conversationv1, shimv1 } from "../proto.js";
 import { promptUpsertKey } from "../store/keys.js";
 import {
   PersistenceError,
+  isStoreOutage,
   openingOf,
   type AgentOpening,
   type AgentPageSession,
@@ -290,9 +291,9 @@ export interface SessionContext {
    * Report that the store could not serve a `WatchAgent`: the session stands on
    * a `store_unreachable` fault until {@link agentWatchServed}.
    *
-   * IT IS THE ONLY REPORT OF A READ OUTAGE. The record plane raises that fault
-   * for its WRITES, and an idle session writes nothing, while the consumer is
-   * answered Unavailable and rightly takes its link for whole.
+   * NOTHING ELSE REPORTS THIS ONE. The record plane raises that fault for its
+   * WRITES, and an idle session writes nothing, while the consumer is answered
+   * Unavailable and rightly takes its link for whole.
    */
   agentWatchUnserved(detail: string): void;
   /** Report that the store served a `WatchAgent`, which ends that fault. */
@@ -1711,7 +1712,7 @@ export class TurnEngine {
       );
     } catch (err) {
       if (!(err instanceof PersistenceError)) throw err;
-      if (err.kind === "store_unavailable") throw this.agentWatchCut(target, err, signal?.aborted === true);
+      if (isStoreOutage(err)) throw this.agentWatchCut(target, err, signal?.aborted === true);
       throw notFound(`WatchAgent(${target.value}): ${err.message}`);
     }
     // THE STORE ANSWERING IS THE RECOVERY, once per stream. A deferred book was
@@ -1821,7 +1822,7 @@ export class TurnEngine {
       }
       ending = departed ? "consumer" : concluded ? "concluded" : "unasked";
     } catch (error) {
-      if (error instanceof PersistenceError && error.kind === "store_unavailable") {
+      if (error instanceof PersistenceError && isStoreOutage(error)) {
         ending = departed ? "consumer" : "store_unavailable";
         throw this.agentWatchCut(target, error, departed);
       }

@@ -8,7 +8,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { logRecordsSince, logSinkMark } from "../log-records.js";
-import { create, equals, fromJson, type JsonValue } from "@bufbuild/protobuf";
+import { create, equals, fromJson, type JsonObject, type JsonValue } from "@bufbuild/protobuf";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -18,6 +18,7 @@ import { createStoreClient, type StoreClient } from "../../src/store/client.js";
 import {
   PersistenceError,
   REPAINT,
+  UnreadableAnswerError,
   type AgentOpening,
   type AgentPageSession,
   type AgentTailFrame,
@@ -30,6 +31,7 @@ import {
   toStorePointer,
   transportFailure,
 } from "../../src/store/reader.js";
+import { retryScheduleMs } from "../../src/store/retry.js";
 import { createPersistence } from "../../src/store/writer.js";
 import { producerId } from "../../src/store/keys.js";
 import {
@@ -605,7 +607,7 @@ describe("the refused-open convention", () => {
       expect.objectContaining({
         level: "warn",
         message:
-          "the store refused the watch token; re-opening the book from the last served pointer",
+          "the store refused the watch token; re-opening the book",
       }),
     );
   });
@@ -632,7 +634,7 @@ describe("the refused-open convention", () => {
       expect.objectContaining({
         level: "info",
         message:
-          "the store refused the token of a book re-opened across its restart; re-opening the book again from the last served pointer",
+          "the store refused the token of a book re-opened across its restart; re-opening the book again",
         context: containing({ attempt: 1, budget: 3 }),
       }),
     );
@@ -1137,10 +1139,14 @@ function unitOf(
  * `test/store/retry.test.ts` asserts, and a suite that waited the real one out
  * would spend seconds per refusal.
  */
-function readerOver(overrides: Partial<StoreClient>) {
+function readerOver(
+  overrides: Partial<StoreClient>,
+  options: Pick<Parameters<typeof createReader>[0], "monotonicMs"> = {},
+) {
   return createReader({
     client: stubClient(overrides),
     sleep: () => Promise.resolve(),
+    ...options,
   });
 }
 
@@ -1673,7 +1679,7 @@ describe("the tail against a malformed or ending watch", () => {
       expect.objectContaining({
         level: "info",
         message:
-          "the store ended a standing watch that nothing asked it to end; re-opening the book from the last served pointer",
+          "the store ended a standing watch that nothing asked it to end; re-opening the book",
         context: containing({ attempt: 1, budget: 3 }),
       }),
     );
@@ -1734,25 +1740,25 @@ describe("the tail against a malformed or ending watch", () => {
       raise: () => new ConnectError("the subscriber fell too far behind", Code.ResourceExhausted),
       end: "overflowed",
       message:
-        "the store ended a standing watch that fell behind its buffer; re-opening the book from the last served pointer",
+        "the store ended a standing watch that fell behind its buffer; re-opening the book",
     },
     {
       name: "a crashed store cut the connection",
       raise: () => new ConnectError("aborted", Code.Aborted),
       end: "broken",
-      message: "a standing watch broke under this tail; re-opening the book from the last served pointer",
+      message: "a standing watch broke under this tail; re-opening the book",
     },
     {
       name: "a crashed store left no end of stream",
       raise: () => new ConnectError("protocol error: missing EndStreamResponse", Code.InvalidArgument),
       end: "broken",
-      message: "a standing watch broke under this tail; re-opening the book from the last served pointer",
+      message: "a standing watch broke under this tail; re-opening the book",
     },
     {
       name: "the socket raised an error of its own",
       raise: () => new Error("read ECONNRESET"),
       end: "broken",
-      message: "a standing watch broke under this tail; re-opening the book from the last served pointer",
+      message: "a standing watch broke under this tail; re-opening the book",
     },
   ];
 
@@ -4959,6 +4965,7 @@ describe("a cut watch resumed by its write mark", () => {
   function scripted(
     opens: (() => storev1.OpenAgentSessionResponse)[],
     watches: AsyncIterable<storev1.WatchAgentSessionResponse>[],
+    options: Parameters<typeof readerOver>[1] = {},
   ): { reader: ReturnType<typeof readerOver>; openings: string[] } {
     const openings: string[] = [];
     let watched = 0;
@@ -4985,7 +4992,7 @@ describe("a cut watch resumed by its write mark", () => {
           throw new Error(`the case scripts no watch number ${String(watched)}`);
         return watch;
       },
-    });
+    }, options);
     return { reader, openings };
   }
 
@@ -5323,6 +5330,75 @@ describe("a cut watch resumed by its write mark", () => {
     expect(frames).toEqual(["entry 2 unit-head", "entry 3 unit-owed"]);
   });
 
+  /** The head in the book, and a line that was updated after it. */
+  const OWED = [
+    push("line", "2", "unit-head"),
+    push("line", "3", "unit-owed", "m3"),
+  ];
+
+  it.each([
+    {
+      name: "comes on the replay",
+      opens: [() => openedAt("m1", WATCH), () => openedAt("m1", WATCH_2, [], "2")],
+      watches: () => [endingWatch([]), standingWatch(OWED)],
+      concludeAfter: 1,
+      want: ["entry 2 unit-head", "entry 3 unit-owed"],
+    },
+    {
+      name: "came on a replay that was cut",
+      opens: [
+        () => openedAt("m1", WATCH),
+        () => openedAt("m1", WATCH_2, [], "2"),
+        () => openedAt("m1", WATCH_3, [], "2"),
+      ],
+      watches: () => [
+        endingWatch([]),
+        endingWatch([push("line", "2", "unit-head")]),
+        standingWatch(OWED),
+      ],
+      concludeAfter: 1,
+      want: ["entry 2 unit-head", "entry 3 unit-owed"],
+    },
+    {
+      name: "is on the opened book's page, and the replay ends on a line withheld",
+      opens: [
+        () => openedAt("m1", WATCH, [storedLine("2", "unit-head")]),
+        () => openedAt("m1", WATCH_2, [], "2"),
+      ],
+      watches: () => [
+        endingWatch([]),
+        standingWatch([
+          push("line", "1", "unit-owed"),
+          push("line", "2", "unit-head", "m3"),
+        ]),
+      ],
+      concludeAfter: 2,
+      want: ["entry 2 unit-head", "entry 1 unit-owed"],
+    },
+  ])("ends a deferred book's tail only with the replay over, when the concluded line $name", async (tt) => {
+    // Arrange. The book was minted here, so its open waits for its first row.
+    const { reader } = scripted(tt.opens, tt.watches());
+    reader.noteAgentMinted(BOOK.value);
+    const session = await reader.openAgentPage(BOOK, REPAINT, () => true);
+    const frames: string[] = [];
+    const drained = (async () => {
+      for await (const frame of session.tail) {
+        frames.push(
+          `${frame.case} ${String(frame.value.at?.value)} ${String(unitOf(frame.value))}`,
+        );
+        // Concluded from inside the tail, with the replay already begun.
+        if (frames.length === tt.concludeAfter) session.concludeThrough(pointer("2"));
+      }
+    })();
+
+    // Act. The tail ends of itself.
+    reader.noteAgentRows([BOOK.value]);
+    await drained;
+
+    // Assert.
+    expect(frames).toEqual(tt.want);
+  });
+
   it("ends on a conclusion through the book's newest line once the replay is over", async () => {
     // A retirement of the head leaves an older line the newest, which a
     // tail-only consumer was never sent and no replay carries.
@@ -5520,6 +5596,218 @@ describe("a cut watch resumed by its write mark", () => {
 
     // Assert.
     expect(openings).toEqual(["repaint", "knownThrough 1"]);
+  });
+
+  it("records a re-open that has no mark to resume by, and what it may miss", async () => {
+    // Arrange.
+    const { reader } = scripted(
+      [
+        () => opened(floorPage([storedLine("1", "unit-a")]), WATCH),
+        () => opened(floorPage([storedLine("2", "unit-b")]), WATCH_2),
+      ],
+      [endingWatch([]), standingWatch([])],
+    );
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+    const before = logSinkMark();
+
+    // Act.
+    await nextFrames(session.tail, 1);
+    session.close();
+
+    // Assert.
+    expect(logRecordsSince(before)).toContainEqual(
+      expect.objectContaining({
+        level: "info",
+        message:
+          "no write mark is held for a cut tail, so it is re-opened from its last served pointer; an older line updated or retired meanwhile may be missed",
+        context: containing({ served_through: "1" }),
+      }),
+    );
+  });
+
+  it("raises the refused pointer when the database was replaced under the tail", async () => {
+    // A replaced database holds neither the mark's write nor the pointer's line.
+    // Arrange.
+    const { reader, openings } = scripted(
+      [
+        () => openedAt("m1", WATCH, [storedLine("1", "unit-a")]),
+        staleMark,
+        () =>
+          refusedOpen(
+            {
+              case: "stalePointer",
+              value: create(storev1.OpenAgentSessionStalePointerSchema, {}),
+            },
+            "the pointer names no line",
+          ),
+      ],
+      [endingWatch([])],
+    );
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+
+    // Act, Assert.
+    await expect(nextFrames(session.tail, 1)).rejects.toMatchObject({
+      kind: "stale_pointer",
+    });
+    expect(openings).toEqual(["repaint", "writtenThrough m1", "knownThrough 1"]);
+  });
+
+  it("withholds a line whose free-form arguments only came in another key order", async () => {
+    // The store writes a map's entries in no fixed order.
+    /** An MCP call's line, its arguments' keys in the order given. */
+    const callLine = (args: JsonObject): storev1.StoreLineAt => {
+      const line = storedLine("1", "unit-call");
+      const item = line.line?.agentItem?.item;
+      if (item?.case !== "agentFrame" || item.value.result.case !== "update")
+        throw new Error("the stored line fixture is no longer a frame's update");
+      const { update } = item.value.result.value;
+      if (update.case !== "activity")
+        throw new Error("the stored line fixture is no longer an activity");
+      update.value.item = {
+        case: "mcpToolCall",
+        value: create(conversationv1.AgentMcpToolCallSchema, {
+          result: {
+            case: "start",
+            value: create(conversationv1.AgentMcpToolCallStartSchema, {
+              arguments: args,
+            }),
+          },
+        }),
+      };
+      return line;
+    };
+    // Arrange.
+    const { reader } = scripted(
+      [
+        () => openedAt("m1", WATCH, [callLine({ a: 1, b: { c: 2, d: 3 } })]),
+        () => openedAt("m1", WATCH_2),
+      ],
+      [
+        endingWatch([]),
+        standingWatch([
+          create(storev1.WatchAgentSessionResponseSchema, {
+            frame: { case: "line", value: callLine({ b: { d: 3, c: 2 }, a: 1 }) },
+          }),
+          push("line", "2", "unit-b", "m2"),
+        ]),
+      ],
+    );
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+
+    // Act.
+    const frames = await nextFrames(session.tail, 1);
+    session.close();
+
+    // Assert.
+    expect(frames).toEqual(["entry 2 unit-b"]);
+  });
+
+  /** The read schedule's whole length, past which a watch outlived a restart. */
+  const SCHEDULE_MS = retryScheduleMs();
+
+  /** A clock that moves by `stoodMs` between a watch's dial and its end. */
+  function clockOf(stoodMs: number): () => number {
+    let reads = 0;
+    return () => {
+      reads += 1;
+      return Math.floor(reads / 2) * stoodMs;
+    };
+  }
+
+  it("never gives up on a quiet book whose every watch outlived a restart", async () => {
+    // Four restarts of the store, days apart, under a session that says nothing.
+    // Arrange.
+    const quiet = 5;
+    const { reader } = scripted(
+      Array.from({ length: quiet + 1 }, () => () => openedAt("m1", WATCH)),
+      [
+        ...Array.from({ length: quiet }, () => endingWatch([])),
+        standingWatch([push("line", "1", "unit-a", "m2")]),
+      ],
+      { monotonicMs: clockOf(SCHEDULE_MS + 1) },
+    );
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+
+    // Act.
+    const frames = await nextFrames(session.tail, 1);
+    session.close();
+
+    // Assert.
+    expect(frames).toEqual(["entry 1 unit-a"]);
+  });
+
+  it.each([
+    {
+      name: "ends watches that stood no longer than a restart takes",
+      watch: () => endingWatch([]),
+    },
+    {
+      name: "refuses every token it mints",
+      watch: () =>
+        raisingWatch([], () => new ConnectError("unknown token", Code.NotFound)),
+    },
+    {
+      name: "restates the mark the tail already stands on",
+      watch: () => endingWatch([push("line", "1", "unit-a", "m1")]),
+    },
+  ])("gives up on a store that $name", async (tt) => {
+    // Arrange.
+    const { reader, openings } = scripted(
+      Array.from(
+        { length: 4 },
+        (_, open) => () =>
+          openedAt("m1", WATCH, open === 0 ? [storedLine("1", "unit-a")] : []),
+      ),
+      // The first watch only cuts the tail, so every later one is a resumed one.
+      [endingWatch([]), tt.watch(), tt.watch(), tt.watch()],
+      { monotonicMs: clockOf(SCHEDULE_MS) },
+    );
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+
+    // Act, Assert.
+    await expect(nextFrames(session.tail, 1)).rejects.toMatchObject({
+      kind: "store_unavailable",
+    });
+    expect(openings).toHaveLength(4);
+  });
+
+  it("counts a mark that moved on as progress, though its line was withheld", async () => {
+    // Arrange.
+    const rewrites = ["m2", "m3", "m4", "m5"];
+    const { reader } = scripted(
+      ["m1", "m1", ...rewrites].map(
+        (at, open) => () =>
+          openedAt(at, WATCH, open === 0 ? [storedLine("1", "unit-a")] : []),
+      ),
+      [
+        endingWatch([]),
+        ...rewrites.map((at) => endingWatch([push("line", "1", "unit-a", at)])),
+        standingWatch([push("line", "2", "unit-b", "m6")]),
+      ],
+      { monotonicMs: clockOf(0) },
+    );
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+
+    // Act.
+    const frames = await nextFrames(session.tail, 1);
+    session.close();
+
+    // Assert.
+    expect(frames).toEqual(["entry 2 unit-b"]);
+  });
+
+  it("raises a frame it cannot read as no outage", async () => {
+    // Arrange.
+    const { reader } = scripted(
+      [() => openedAt("m1", WATCH)],
+      [standingWatch([create(storev1.WatchAgentSessionResponseSchema, {})])],
+    );
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+
+    // Act, Assert.
+    await expect(nextFrames(session.tail, 1)).rejects.toBeInstanceOf(
+      UnreadableAnswerError,
+    );
   });
 
   it.each([

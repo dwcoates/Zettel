@@ -19,13 +19,13 @@
  * A watch token can be unknown: consumed, or minted by a store that has since
  * restarted. A stream has no failure message to carry that (its response type is
  * the frame), so the refusal arrives as a Connect `NotFound` and the answer is
- * to RE-OPEN with `known_through` set to the last pointer actually served. That
- * is why the tail tracks its high-water mark: it is the only thing that makes
- * the re-open lossless. Every other end nobody on this side asked for takes the
+ * to RE-OPEN by the store's write mark the tail had come through, which is what
+ * makes the re-open lossless; the last pointer served is what is left when no
+ * mark can be used. Every other end nobody on this side asked for takes the
  * same recovery ({@link TailEnd}).
  */
 import { createHash } from "node:crypto";
-import { create, toBinary } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { isBashTerminal } from "../convert/detached.js";
 import { bindLog } from "../log.js";
@@ -34,6 +34,7 @@ import type { StoreClient } from "./client.js";
 import {
   PersistenceError,
   REPAINT,
+  UnreadableAnswerError,
   type AgentOpening,
   type AgentPageSession,
   type AgentTailFrame,
@@ -45,6 +46,7 @@ import {
   isRetryableRead,
   READ_RETRY_POLICY,
   readWithRetry,
+  retryScheduleMs,
   type ReadRetryOptions,
 } from "./retry.js";
 
@@ -90,7 +92,6 @@ export function toStorePointer(
   return create(storev1.StoreItemPointerSchema, { value: pointer.value });
 }
 
-/** One stored line as the history entry it renders. */
 /**
  * What this reader asks the store to open a book on: a caller's own opening, or
  * the write mark one of its cut watches is RESUMED by. The mark is no caller's
@@ -119,6 +120,7 @@ function toStoreOpening(
   }
 }
 
+/** One stored line as the history entry it renders. */
 export function toHistoryEntry(
   line: storev1.StorePageLine,
 ): conversationv1.HistoryEntry {
@@ -140,8 +142,7 @@ export function toHistoryEntry(
       // AN UNSET ONEOF IS ILLEGAL AT THE CONSUMER, loudly: a line that is
       // neither a prompt nor a frame cannot be drawn, and forwarding it as an
       // empty entry would put a blank row in someone's feed.
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store served a page line whose item arm is unset",
       );
   }
@@ -190,8 +191,7 @@ export function toHistoryEntryAt(
   line: storev1.StoreLineAt,
 ): conversationv1.HistoryEntryAt {
   if (line.at === undefined || line.line === undefined) {
-    throw new PersistenceError(
-      "store_unavailable",
+    throw new UnreadableAnswerError(
       "the store served a line with no pointer or no content",
     );
   }
@@ -226,11 +226,27 @@ const RETIRED_CONTENT = "retired";
  * stands" is the pointer AND this: the same pointer with a new fingerprint is
  * new information, a line that only gained its turn or its recorded place
  * included.
+ *
+ * KEYS ARE SORTED, because a line can hold a free-form object (a tool call's
+ * arguments, a protobuf `Struct`) and the store writes a map's entries in
+ * whatever order it meets them: the wire bytes of one unchanged line differ
+ * from one send to the next.
  */
 function lineFingerprint(line: storev1.StoreLineAt): string {
   return createHash("sha256")
-    .update(toBinary(storev1.StoreLineAtSchema, line))
+    .update(JSON.stringify(line, canonicalValue))
     .digest("base64");
+}
+
+/** A `JSON.stringify` replacer: what JSON cannot say, and every object's keys in order. */
+function canonicalValue(_key: string, value: unknown): unknown {
+  if (typeof value === "bigint") return `${String(value)}n`;
+  if (value instanceof Uint8Array) return Buffer.from(value).toString("base64");
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return value;
+  return Object.fromEntries(
+    Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
 }
 
 /** The page's completeness arm, in the history vocabulary. */
@@ -242,8 +258,7 @@ function toHistoryBoundary(
   switch (boundary.case) {
     case "more":
       if (boundary.value.lastItem === undefined) {
-        throw new PersistenceError(
-          "store_unavailable",
+        throw new UnreadableAnswerError(
           "the store said older lines remain but named no pointer to walk from",
         );
       }
@@ -259,8 +274,7 @@ function toHistoryBoundary(
         value: create(conversationv1.HistoryFloorSchema, {}),
       };
     default:
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store served a page with no boundary arm set",
       );
   }
@@ -300,8 +314,7 @@ function toHistoryTurnHead(
   head: storev1.StoreTurnHead,
 ): conversationv1.HistoryTurnHead {
   if (head.line === undefined) {
-    throw new PersistenceError(
-      "store_unavailable",
+    throw new UnreadableAnswerError(
       "the store served a turn head with no prompt line",
     );
   }
@@ -324,8 +337,7 @@ function toHistoryTurnHead(
         },
       });
     default:
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store served a turn head with no between arm set",
       );
   }
@@ -349,10 +361,13 @@ function toHistoryTurnHead(
  *
  * So an unasked end is now the same class of event as the refused token beside
  * it: the store forgot the watch, the book still exists, and the recovery is to
- * re-open from the last pointer actually served. The budget bounds the one case
- * that recovery cannot fix — a store that accepts a token and immediately ends
- * the stream again — so a shim cannot spin re-opening against it. An overflowed
- * watch and a broken one ({@link TailEnd}) spend the same budget. Three,
+ * open the book again. The budget bounds the one case that recovery cannot fix
+ * — a store that mints a token and immediately refuses it, or ends its stream
+ * again — so a shim cannot spin re-opening against it. EVERY {@link TailEnd}
+ * SPENDS IT. IT IS GIVEN BACK by anything the store delivers, and by a watch
+ * that stood longer than the read half's whole retry schedule: that one outlived
+ * the restart the count was of, and an idle session meets many restarts in its
+ * life with nothing written between them. Three,
  * because a store restarting under a live shim ends each watch ONCE; a second
  * and third are the retry schedule's own attempts landing mid-restart, and a
  * fourth is no longer a restart.
@@ -361,12 +376,11 @@ const UNASKED_END_BUDGET = 3;
 
 /**
  * How one attempt at a standing watch ended with nothing on this side asking
- * it to. EVERY ONE TAKES THE SAME RECOVERY, a re-open from the last served
- * pointer; what differs is the record, and what bounds it.
+ * it to. EVERY ONE TAKES THE SAME RECOVERY, the book opened again, on the same
+ * budget; what differs is the record.
  *
  *   - `unasked`: a clean end of stream, the store shutting down.
- *   - `refused`: the store does not know the token. Bounded by the read
- *     schedule its re-open runs on, never by {@link UNASKED_END_BUDGET}.
+ *   - `refused`: the store does not know the token.
  *   - `overflowed`: this tail fell behind the store's buffer, and the store
  *     asks for exactly this re-open in the refusal it ends the watch with.
  *   - `broken`: anything else the stream raised, in practice the connection
@@ -574,6 +588,8 @@ interface Reader {
 /** What a reader needs to exist. */
 interface ReaderOptions extends ReadRetryOptions {
   readonly client: StoreClient;
+  /** A clock that never steps back, in milliseconds, injected so a suite owns time. */
+  readonly monotonicMs?: () => number;
 }
 
 /** One "wait for the first row" rendezvous, keyed by whatever names the thing. */
@@ -640,8 +656,20 @@ function holdsNewest(
     served.set(newest.value, CONTENT_UNKNOWN);
 }
 
+/** One opened book, as this reader holds it. */
+interface BookSession extends AgentPageSession {
+  /**
+   * Whether a resumed watch is part of the way through what was written while
+   * none stood, so the tail must not end with the rest still to come.
+   */
+  owesMore(): boolean;
+}
+
 export function createReader(options: ReaderOptions): Reader {
   const client = options.client;
+  const monotonicMs = options.monotonicMs ?? (() => performance.now());
+  /** How long a watch stands before its end is no part of the recovery before it. */
+  const outlivesARestartMs = retryScheduleMs(options.retry);
 
   /**
    * Who is waiting for a MINTED agent's first stored row, by agent value.
@@ -730,8 +758,7 @@ export function createReader(options: ReaderOptions): Reader {
       );
       throw readFailure(result.value);
     }
-    throw new PersistenceError(
-      "store_unavailable",
+    throw new UnreadableAnswerError(
       "the store answered OpenAgentSession with no result arm set",
     );
   };
@@ -784,7 +811,9 @@ export function createReader(options: ReaderOptions): Reader {
    *     than marks), so there is nothing to resume by.
    *   - A STORE THAT ANSWERS WITH NO MARK OF ITS OWN did not know the arm, read
    *     it as unset, and opened a repaint: a deploy put an older one back.
-   *   - A REFUSED MARK: the database is not the one that minted it. A store
+   *   - A REFUSED MARK: the database is not the one that minted it, or was put
+   *     back to an earlier state. A database that was REPLACED refuses the
+   *     pointer too, and that refusal leaves this tail as it stands. A store
    *     that could not answer at all is neither, and is thrown to the caller's
    *     retry schedule.
    */
@@ -797,11 +826,18 @@ export function createReader(options: ReaderOptions): Reader {
     readonly opened: storev1.OpenAgentSessionSuccess;
     readonly byMark: boolean;
   }> => {
-    if (writtenThrough !== undefined) {
-      const missable = {
-        agent: agent.value,
-        served_through: servedThrough?.value,
-      };
+    const missable = {
+      agent: agent.value,
+      served_through: servedThrough?.value,
+    };
+    if (writtenThrough === undefined) {
+      // info: a store older than marks is met across a deploy, and each of its
+      // cuts may miss something.
+      LOGGER.info(
+        missable,
+        "no write mark is held for a cut tail, so it is re-opened from its last served pointer; an older line updated or retired meanwhile may be missed",
+      );
+    } else {
       try {
         const opened = await openSession(
           agent,
@@ -818,7 +854,9 @@ export function createReader(options: ReaderOptions): Reader {
           "the store does not know write marks, so a cut tail is re-opened from its last served pointer; an older line updated or retired meanwhile may be missed",
         );
       } catch (error) {
-        if (isRetryableRead(error)) throw error;
+        // Only the store's own word on the mark leads to the pointer.
+        if (!(error instanceof PersistenceError) || isRetryableRead(error))
+          throw error;
         // info: the store judged the mark against a database that changed
         // under this tail, and recorded why itself.
         LOGGER.info(
@@ -850,11 +888,10 @@ export function createReader(options: ReaderOptions): Reader {
     agent: conversationv1.AgentId,
     opening: AgentOpening,
     vouched: boolean,
-  ): Promise<AgentPageSession> => {
+  ): Promise<BookSession> => {
     const opened = await openSession(agent, opening, false, vouched);
     if (opened.page === undefined || opened.watch === undefined) {
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store opened a reading session with no page or no watch token",
       );
     }
@@ -968,6 +1005,8 @@ export function createReader(options: ReaderOptions): Reader {
      * the line a conclusion names can arrive ahead of others, and the tail does
      * not end on it with those still to come. That outlives another cut, since
      * the next watch is resumed by the same mark and owes the same lines.
+     * UNTIL IT HAS BEGUN nothing says whether anything is owed at all, so a
+     * conclusion through a line already served ends the tail there.
      */
     let resuming:
       | {
@@ -1011,14 +1050,15 @@ export function createReader(options: ReaderOptions): Reader {
     const tail: AsyncIterable<AgentTailFrame> = {
       async *[Symbol.asyncIterator]() {
         /**
-         * Consecutive ends of the store's stream, refusals aside, that
-         * delivered nothing. Any entry served resets it, because a tail that
-         * is still carrying rows is not the wedged case
-         * {@link UNASKED_END_BUDGET} bounds.
+         * Consecutive ends of the store's stream that delivered nothing. Any
+         * entry served resets it, a mark that moved on does, and so does a
+         * watch that stood ({@link UNASKED_END_BUDGET}): none of them is the
+         * wedged case the budget bounds.
          */
         let barrenEnds = 0;
         for (;;) {
           if (stopped) return;
+          const dialedAt = monotonicMs();
           /** How this attempt ended; a clean end of stream unless it raised. */
           let end: TailEnd = "unasked";
           /** What the attempt raised, for the records; absent for a clean end. */
@@ -1065,8 +1105,7 @@ export function createReader(options: ReaderOptions): Reader {
                   // AN UNSET ARM IS ILLEGAL AT THE CONSUMER, loudly: a frame
                   // that is neither a line nor a retirement says nothing this
                   // tail can relay, and skipping it would hide a broken store.
-                  throw new PersistenceError(
-                    "store_unavailable",
+                  throw new UnreadableAnswerError(
                     "the store pushed a watch frame with no arm set",
                   );
               }
@@ -1092,6 +1131,9 @@ export function createReader(options: ReaderOptions): Reader {
                 barrenEnds = 0;
               }
               if (push.writtenThrough !== undefined) {
+                // A mark restated is no progress; one that moved on is.
+                if (push.writtenThrough.value !== writtenThrough?.value)
+                  barrenEnds = 0;
                 writtenThrough = push.writtenThrough;
                 if (resuming !== undefined) {
                   // THE BOOK'S NEWEST LINE IS THE CONSUMER'S NOW, as on every
@@ -1112,14 +1154,36 @@ export function createReader(options: ReaderOptions): Reader {
             end = ended;
             raised = transportFailure(error).message;
           }
+          if (monotonicMs() - dialedAt > outlivesARestartMs) barrenEnds = 0;
+          /** The ends this recovery had absorbed before this one. */
+          const absorbed = barrenEnds;
+          barrenEnds += 1;
+          if (barrenEnds > UNASKED_END_BUDGET) {
+            LOGGER.error(
+              {
+                agent: agent.value,
+                served_through: servedThrough?.value,
+                attempts: barrenEnds,
+                budget: UNASKED_END_BUDGET,
+                last_end: end,
+                last_raised: raised,
+                detail:
+                  "the store ended each re-opened watch without delivering a line",
+              },
+              "gave up re-opening an agent's tail: the store keeps ending a standing watch nothing asked it to end",
+            );
+            throw new PersistenceError(
+              "store_unavailable",
+              `the store ended the standing watch on ${agent.value} ${String(barrenEnds)} times in a row ` +
+                "without delivering a line; the tail cannot be kept standing" +
+                (raised === undefined ? "" : ` (the last end: ${raised})`),
+            );
+          }
           if (end === "refused") {
             // THE REFUSED-OPEN CONVENTION: an unknown token means the store
-            // forgot the session (a restart, a consumed token). Re-open from
-            // the last pointer actually served — the only thing that makes
-            // the recovery lossless — and carry on. A refusal does not spend
-            // the unasked-end budget: the re-open below is bounded by the
-            // read half's own retry schedule.
-            if (barrenEnds > 0) {
+            // forgot the session (a restart, a consumed token). Open the book
+            // again and carry on.
+            if (absorbed > 0) {
               // info: this tail is already inside the recovery from an
               // unasked end, the store's restart. The book was re-opened on
               // the store's old process in the instant before it exited, and
@@ -1129,10 +1193,10 @@ export function createReader(options: ReaderOptions): Reader {
                 {
                   agent: agent.value,
                   served_through: servedThrough?.value,
-                  attempt: barrenEnds,
+                  attempt: absorbed,
                   budget: UNASKED_END_BUDGET,
                 },
-                "the store refused the token of a book re-opened across its restart; re-opening the book again from the last served pointer",
+                "the store refused the token of a book re-opened across its restart; re-opening the book again",
               );
             } else {
               // No unasked end came before this refusal, so no restart of the
@@ -1140,7 +1204,7 @@ export function createReader(options: ReaderOptions): Reader {
               // warn: a defect because the store refused a fresh token it minted for this tail's own open and forced a re-open.
               LOGGER.warn(
                 { agent: agent.value, served_through: servedThrough?.value },
-                "the store refused the watch token; re-opening the book from the last served pointer",
+                "the store refused the watch token; re-opening the book",
               );
             }
           } else {
@@ -1149,28 +1213,6 @@ export function createReader(options: ReaderOptions): Reader {
             // the store ended a standing watch of its own accord, or died
             // under it. See {@link UNASKED_END_BUDGET} for what that silence
             // used to cost.
-            barrenEnds += 1;
-            if (barrenEnds > UNASKED_END_BUDGET) {
-              LOGGER.error(
-                {
-                  agent: agent.value,
-                  served_through: servedThrough?.value,
-                  attempts: barrenEnds,
-                  budget: UNASKED_END_BUDGET,
-                  last_end: end,
-                  last_raised: raised,
-                  detail:
-                    "the store ended each re-opened watch without delivering a line",
-                },
-                "gave up re-opening an agent's tail: the store keeps ending a standing watch nothing asked it to end",
-              );
-              throw new PersistenceError(
-                "store_unavailable",
-                `the store ended the standing watch on ${agent.value} ${String(barrenEnds)} times in a row ` +
-                  "without delivering a line; the tail cannot be kept standing" +
-                  (raised === undefined ? "" : ` (the last end: ${raised})`),
-              );
-            }
             const recovery = {
               agent: agent.value,
               served_through: servedThrough?.value,
@@ -1178,8 +1220,8 @@ export function createReader(options: ReaderOptions): Reader {
               budget: UNASKED_END_BUDGET,
             };
             // info: each is the lifecycle of a recovery this side makes on its
-            // own budget -- the watch went away, the book is being re-opened
-            // from the last served pointer, attempt N of M -- and it is a
+            // own budget -- the watch went away, the book is being re-opened,
+            // attempt N of M -- and it is a
             // fault only once the budget above or the re-open's own schedule
             // is spent, which an ERROR says there.
             switch (end) {
@@ -1187,20 +1229,20 @@ export function createReader(options: ReaderOptions): Reader {
                 // An ordered store restart ends every standing watch once.
                 LOGGER.info(
                   recovery,
-                  "the store ended a standing watch that nothing asked it to end; re-opening the book from the last served pointer",
+                  "the store ended a standing watch that nothing asked it to end; re-opening the book",
                 );
                 break;
               case "overflowed":
                 // The store records the overflow itself, at WARN.
                 LOGGER.info(
                   { ...recovery, detail: raised },
-                  "the store ended a standing watch that fell behind its buffer; re-opening the book from the last served pointer",
+                  "the store ended a standing watch that fell behind its buffer; re-opening the book",
                 );
                 break;
               case "broken":
                 LOGGER.info(
                   { ...recovery, detail: raised },
-                  "a standing watch broke under this tail; re-opening the book from the last served pointer",
+                  "a standing watch broke under this tail; re-opening the book",
                 );
                 break;
             }
@@ -1228,8 +1270,7 @@ export function createReader(options: ReaderOptions): Reader {
             "re-opened the book of a cut tail",
           );
           if (reopened.watch === undefined) {
-            throw new PersistenceError(
-              "store_unavailable",
+            throw new UnreadableAnswerError(
               "the store re-opened a reading session with no watch token",
             );
           }
@@ -1313,6 +1354,7 @@ export function createReader(options: ReaderOptions): Reader {
       tail,
       servedThrough: () => servedThrough?.value,
       openedOn: () => openedOn,
+      owesMore: () => resuming?.begun === true,
       concludeThrough: (through) => {
         if (stopped) return;
         concluding = true;
@@ -1361,7 +1403,7 @@ export function createReader(options: ReaderOptions): Reader {
     let closed = false;
     let concluded = false;
     let concludeAt: conversationv1.HistoryPointer | undefined;
-    let inner: AgentPageSession | undefined;
+    let inner: BookSession | undefined;
     /**
      * EVERY pointer THIS WRAPPER has handed the consumer.
      *
@@ -1394,11 +1436,24 @@ export function createReader(options: ReaderOptions): Reader {
      * An unnamed pointer settles at once, exactly as the real session's own
      * `concludeThrough` reads it: there is nothing left to wait for.
      */
-    const settled = (): boolean =>
+    const servedTheNamed = (): boolean =>
       concluded && (concludeAt === undefined || served.has(concludeAt.value));
+    /**
+     * End the real session once this wrapper has served what the conclusion
+     * named, answering whether the tail is over.
+     *
+     * IT IS CONCLUDED WITH NOTHING NAMED, because it may never have seen the
+     * named row go out. It ends there unless a resumed watch still owes other
+     * lines ({@link BookSession}), and then it ends itself after the last.
+     */
+    const endIfServed = (session: BookSession): boolean => {
+      if (!servedTheNamed()) return false;
+      session.concludeThrough(undefined);
+      return !session.owesMore();
+    };
 
     /** The real session, once the book exists. `undefined` if it never will. */
-    const openWhenWritten = async (): Promise<AgentPageSession | undefined> => {
+    const openWhenWritten = async (): Promise<BookSession | undefined> => {
       for (;;) {
         if (closed) return undefined;
         // A CONCLUDED TAIL WAITS FOR NOTHING. The teardown writes the terminal
@@ -1483,15 +1538,9 @@ export function createReader(options: ReaderOptions): Reader {
             // THE CONCLUSION IS HONORED BY WHOEVER SERVED THE ROW. These
             // entries never pass through the inner session's tail, so only
             // this loop can know the named pointer has been handed over.
-            if (settled()) {
-              session.close();
-              return;
-            }
+            if (endIfServed(session)) return;
           }
-          if (settled()) {
-            session.close();
-            return;
-          }
+          if (endIfServed(session)) return;
           for (;;) {
             const next = await pending;
             if (next.done === true) {
@@ -1523,10 +1572,7 @@ export function createReader(options: ReaderOptions): Reader {
               lastServed = at.value;
             }
             yield next.value;
-            if (settled()) {
-              session.close();
-              return;
-            }
+            if (endIfServed(session)) return;
           }
         },
       },
@@ -1538,12 +1584,9 @@ export function createReader(options: ReaderOptions): Reader {
         // ALREADY SERVED IS ALREADY DONE, and the inner session cannot tell:
         // a conclusion naming a pointer this wrapper handed out of the opening
         // page leaves the inner tail parked on a row that will never come, so
-        // it is ENDED here rather than concluded.
-        if (settled()) {
-          inner?.close();
-          return;
-        }
-        inner?.concludeThrough(through);
+        // it is concluded with NOTHING NAMED, which ends it as soon as it owes
+        // nothing else.
+        inner?.concludeThrough(servedTheNamed() ? undefined : through);
       },
       close() {
         closed = true;
@@ -1638,8 +1681,7 @@ export function createReader(options: ReaderOptions): Reader {
     opened: storev1.OpenAgentSessionSuccess,
   ): conversationv1.HistoryPage => {
     if (opened.page === undefined) {
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store answered a page-only open with no page",
       );
     }
@@ -1739,8 +1781,7 @@ export function createReader(options: ReaderOptions): Reader {
       throw readFailure(result.value);
     }
     if (result.case !== "success") {
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store answered ReadAgentPage with no result arm set",
       );
     }
@@ -1770,8 +1811,7 @@ export function createReader(options: ReaderOptions): Reader {
     lastItem: storev1.StoreItemPointer | undefined,
   ): conversationv1.HistoryPointer => {
     if (lastItem === undefined) {
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store said older lines remain but named no pointer to walk from",
       );
     }
@@ -1808,8 +1848,7 @@ export function createReader(options: ReaderOptions): Reader {
         // A `more` THAT LEADS TO NOTHING is a store contradicting itself, and
         // walking on from it would spin; it is surfaced, never treated as the
         // floor it did not say.
-        throw new PersistenceError(
-          "store_unavailable",
+        throw new UnreadableAnswerError(
           "the store said older lines remain and then served an empty page below them",
         );
       }
@@ -1861,8 +1900,7 @@ export function createReader(options: ReaderOptions): Reader {
     if (opened.boundary.case !== "more") return [...opened.entries];
     const after = opened.boundary.value.lastEntry;
     if (after === undefined) {
-      throw new PersistenceError(
-        "store_unavailable",
+      throw new UnreadableAnswerError(
         "the store said older lines remain but named no pointer to walk from",
       );
     }
@@ -2005,8 +2043,7 @@ export function createReader(options: ReaderOptions): Reader {
               opened = true;
               const frame = push.row?.frame;
               if (frame === undefined) {
-                throw new PersistenceError(
-                  "store_unavailable",
+                throw new UnreadableAnswerError(
                   "the store pushed a bash row with no frame",
                 );
               }

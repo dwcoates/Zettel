@@ -756,8 +756,11 @@ way a refusal does.
      opened again ("A cut tail is resumed by its write mark", below), on the
      read half's retry schedule, so a store restart under a live shim does not
      sever every consumer's tail. It is
-     bounded by `UNASKED_END_BUDGET` consecutive ends that delivered nothing,
-     after which the tail throws `store_unavailable` rather than spinning.
+     bounded by `UNASKED_END_BUDGET` consecutive ends that brought nothing on,
+     refused tokens included, after which the tail throws `store_unavailable`
+     rather than spinning. A line served, a write mark that moved, and a watch
+     that stood longer than the read schedule each give the budget back, so an
+     idle session's restarts days apart never add up.
    - A watch the store ended because it OVERFLOWED (`ResourceExhausted`), and
      one that broke with its connection (a store that crashed), take that same
      recovery on that same budget; only the INFO record differs. A frame this
@@ -769,6 +772,10 @@ way a refusal does.
      served: the writer's fault covers writes alone, and an idle session makes
      none. `SessionPushes` states one outage as ONE fault, whichever sides met
      it, until the last of them recovers.
+   - AN ANSWER THIS SHIM CANNOT READ IS NO OUTAGE (`UnreadableAnswerError`,
+     `isStoreOutage`): the store is up, so no return of it would end that
+     fault. It is refused or raised as any other failure is. The store's own
+     `storage_failure` is an outage: it could not read its database.
    - `engine/turn.ts` names how EVERY `WatchAgent` ended: `concluded` (the
      teardown's, at info), the consumer's own departure or a throw the route
      already recorded (debug), and a tail that simply ran out — the daemon's
@@ -828,11 +835,13 @@ cut tail by it (`reopenCutTail`). The design and its refusals are
   way is resumed from before all of it.
 - During that replay the first frame at a pointer is withheld when the consumer
   already holds it word for word, and a conclusion does not end the tail while
-  the rest is owed.
+  the rest is owed, a deferred book's included (`BookSession.owesMore`). "Word
+  for word" is a fingerprint over sorted keys, because a tool call's arguments
+  come in no fixed order.
 - The re-open goes back to the last served pointer, with an INFO record naming
-  why, when the store states no mark in answer (it is older than marks and read
-  the opening as a repaint) or refuses the mark. A store that cannot answer is
-  retried by the mark.
+  why, when no mark is held, when the store states none in answer (it is older
+  than marks and read the opening as a repaint), or when it refuses the mark. A
+  store that cannot answer is retried by the mark.
 - The mark is the reader's own: no caller states one, and the daemon's re-opens
   still state `known_through`.
 
