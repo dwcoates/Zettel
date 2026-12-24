@@ -298,20 +298,48 @@ func (c *controller) QueueChanged() <-chan struct{} {
 // handed to a successor, and, while joining, for one it was handed and has
 // not finished adopting.
 func (c *controller) ServesWorkspace(ws ids.WorkspaceID) bool {
+	_, here := c.WhoServes(ws)
+	return here
+}
+
+// UnknownDaemon is WhoServes' name for a daemon it was not told: a workspace
+// handed here by a manifest that named no outgoing daemon.
+const UnknownDaemon = "unknown"
+
+// WhoServes implements Controller.
+func (c *controller) WhoServes(ws ids.WorkspaceID) (daemon string, here bool) {
 	c.mu.Lock()
 	defer c.unlock()
-	if _, gone := c.transferred[ws]; gone {
-		return false
+	if successor, gone := c.transferred[ws]; gone {
+		return namedDaemon(successor), false
 	}
 	// A WORKSPACE HANDED HERE AND NOT ADOPTED YET is still its outgoing
 	// daemon's, after this daemon's takeover too: an older daemon keeps its
 	// holdouts until each is free to move (adoptStragglers marks owned only
 	// what no daemon serves).
 	// So is one an older daemon still serves that no manifest named.
-	if _, elder := c.elderServed[ws]; (elder || c.joining[ws]) && !c.owned[ws] {
-		return false
+	if c.owned[ws] {
+		return string(c.deps.Instance), true
 	}
-	return true
+	if elder, ok := c.elderServed[ws]; ok {
+		return namedDaemon(string(elder)), false
+	}
+	if c.joining[ws] {
+		var outgoing string
+		if e, armed := c.rendezvous[ws]; armed {
+			outgoing = string(e.outgoing)
+		}
+		return namedDaemon(outgoing), false
+	}
+	return string(c.deps.Instance), true
+}
+
+// namedDaemon is NAME, or UnknownDaemon for an empty one.
+func namedDaemon(name string) string {
+	if name == "" {
+		return UnknownDaemon
+	}
+	return name
 }
 
 // answerLatch is one standing answer as of the last unlock, and the

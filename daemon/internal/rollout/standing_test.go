@@ -515,6 +515,50 @@ func TestServesWorkspace(t *testing.T) {
 	}
 }
 
+func TestWhoServesNamesTheDaemonServingAWorkspace(t *testing.T) {
+	ws := ids.WorkspaceID("ws-1")
+	tests := []struct {
+		name     string
+		arrange  func(c *controller)
+		want     string
+		wantHere bool
+	}{
+		{name: "this daemon", arrange: func(*controller) {}, want: "self", wantHere: true},
+		{name: "the successor it was handed to", arrange: func(c *controller) { c.transferred = map[ids.WorkspaceID]string{ws: "successor:1"} }, want: "successor:1"},
+		{name: "an older daemon no manifest named it for", arrange: func(c *controller) { c.elderServed = map[ids.WorkspaceID]ids.InstanceID{ws: "elder"} }, want: "elder"},
+		{name: "the outgoing daemon its adoption waits on", arrange: func(c *controller) {
+			c.joining = map[ids.WorkspaceID]bool{ws: true}
+			c.rendezvous = map[ids.WorkspaceID]*entry{ws: {outgoing: "outgoing"}}
+		}, want: "outgoing"},
+		{name: "an outgoing daemon the manifest did not name", arrange: func(c *controller) {
+			c.joining = map[ids.WorkspaceID]bool{ws: true}
+			c.rendezvous = map[ids.WorkspaceID]*entry{ws: {}}
+		}, want: UnknownDaemon},
+		{name: "a workspace handed here with no rendezvous armed", arrange: func(c *controller) { c.joining = map[ids.WorkspaceID]bool{ws: true} }, want: UnknownDaemon},
+		{name: "this daemon once it adopted it", arrange: func(c *controller) {
+			c.joining, c.owned = map[ids.WorkspaceID]bool{ws: true}, map[ids.WorkspaceID]bool{ws: true}
+		}, want: "self", wantHere: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.c.mu.Lock()
+			h.c.deps.Instance = "self"
+			tc.arrange(h.c)
+			h.c.unlock()
+
+			// Act
+			got, here := h.c.WhoServes(ws)
+
+			// Assert
+			if got != tc.want || here != tc.wantHere {
+				t.Fatalf("WhoServes = %q, %v; want %q, %v", got, here, tc.want, tc.wantHere)
+			}
+		})
+	}
+}
+
 func TestAnAnswerLatchClosesOnlyOnAChange(t *testing.T) {
 	tests := []struct {
 		name       string

@@ -233,6 +233,12 @@ type Controller interface {
 	// ServesWorkspace reports whether THIS daemon serves WS now: it did not
 	// hand it to a successor, and, as a successor, it finished adopting it.
 	ServesWorkspace(ws ids.WorkspaceID) bool
+	// WhoServes answers whether THIS daemon serves WS now (ServesWorkspace,
+	// the same answer) and names the daemon that does, for a record that says
+	// why an act on WS is put off: the daemon's instance, or the address of a
+	// successor WS was handed to. It is UnknownDaemon where this daemon was
+	// told of neither.
+	WhoServes(ws ids.WorkspaceID) (daemon string, here bool)
 	// Join is the JOINING daemon's half: read the intent manifest, reconcile it
 	// against the kernel locks, arm the rendezvous, and adopt every headless
 	// workspace at once. A daemon that is not joining finds no manifest and
