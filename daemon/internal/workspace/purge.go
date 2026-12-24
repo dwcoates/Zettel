@@ -344,6 +344,24 @@ func (p *Purger) skip(ws ids.WorkspaceID) bool {
 	return p.failed[ws]
 }
 
+// sleep waits until NEXT (never, when it is zero) or a wake, reporting false
+// when ctx ended instead.
+func (p *Purger) sleep(ctx context.Context, next time.Time) bool {
+	var due <-chan time.Time
+	if !next.IsZero() {
+		timer := clock.System{}.NewTimer(next.Sub(p.now()))
+		defer timer.Stop()
+		due = timer.C
+	}
+	select {
+	case <-ctx.Done():
+		return false
+	case <-p.wake:
+	case <-due:
+	}
+	return true
+}
+
 // Run purges what is due, then sleeps until the next finished workspace is
 // due or a finish wakes it, until ctx ends. Nothing is purged before the
 // state handle writes: the first pass waits on the promotion latch.
@@ -359,18 +377,8 @@ func (p *Purger) Run(ctx context.Context) {
 		}
 	}
 	for {
-		next := p.once(ctx)
-		var timer <-chan time.Time
-		if !next.IsZero() {
-			t := clock.System{}.NewTimer(next.Sub(p.now()))
-			defer t.Stop()
-			timer = t.C
-		}
-		select {
-		case <-ctx.Done():
+		if !p.sleep(ctx, p.once(ctx)) {
 			return
-		case <-p.wake:
-		case <-timer:
 		}
 	}
 }
