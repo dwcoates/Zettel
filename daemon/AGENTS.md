@@ -1309,7 +1309,9 @@ draws it, and again when it changes (`feed.Deps.EntryPlaced`, wired in
 parent's sub-feed, and only the feed knows that; the footer draws no row for
 it (see "The footer draws only the MAIN AGENT's live work"). The call runs once
 the feed's lock is released, in the order the entries were placed and before the
-call that placed them returns. Each row's
+call that placed them returns. The footer never calls back into the feed: the
+call runs on the feed's store queue, and work it queued would wait on itself.
+Each row's
 resolution change is recorded as `daemon.footer.jump_resolution`.
 
 A MONITOR's entry is its call's ordinary tool-call card (owner ruling,

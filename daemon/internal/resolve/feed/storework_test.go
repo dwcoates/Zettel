@@ -69,7 +69,11 @@ func TestAHoldsWorkIsNotPassedByTheNextHoldsWork(t *testing.T) {
 			secondHeld = true
 			m.Lock()
 			m.pending = append(m.pending, step("second"))
-			_, secondDrains = m.release()
+			// Told to drain, it does, so an order gone wrong fails below
+			// instead of leaving the first hold waiting.
+			if _, secondDrains = m.release(); secondDrains {
+				m.queue.drain(m.owner)
+			}
 		}
 		return clock.now()
 	}
