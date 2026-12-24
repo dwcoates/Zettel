@@ -11,8 +11,9 @@
  *
  * A SETTLED RUN'S OUTPUT IS NOT ON ITS ROW. A suite says whether it has some
  * (`output_stored`), and the run's panel asks the daemon for it and fills the
- * boxes (`stored-output.ts`, `fillSuiteOutputs`). A row a build before that
- * wrote carries its output inline, and draws it as it stands.
+ * boxes (`stored-output.ts`, `fillSuiteOutputs`). Until no older daemon can
+ * read the row, and when its output could not be stored apart, a row carries it
+ * inline and draws it as it stands.
  *
  * THE OUTPUT IS ALREADY CAPPED by the daemon; the client scrolls what it was
  * given inside the block rather than growing the bubble without bound.

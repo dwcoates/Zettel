@@ -70,11 +70,13 @@ output when it draws the run's tab.
   failure takes its settled run live again. Live, the row marks no suite; its
   next settling replaces the stored output and then marks the row. The page asks
   once per settling and drops an answer that arrives for an earlier one.
-- A store that fails is an ERROR in the log, and the run is published without
-  the mark.
+- A store that fails is an ERROR in the log, and the run is published with its
+  output inline and no mark, so nothing is lost.
 - Output is deleted with its workspace and by nothing else. A conversation reset
   drops the feed's rows and leaves it, because a merge still running redraws its
   settled runs into the fresh feed, marked as before.
+- A row can go from inline to marked under an open tab, its run unchanged. The
+  page keeps the boxes it drew from the row and asks for nothing.
 
 ## Across the deploy that lands it
 
@@ -92,8 +94,12 @@ layout step cannot say when that is over.
   it after. It never goes down.
   - A successor states it once its older daemons have ended (`rollout`'s
     `lastDaemonsDuties`), apart from the contract steps.
-  - An ordinary boot states it as it opens the file, and a fresh file is created
-    with it.
+  - An ordinary boot states it once every daemon it finds running has ended. It
+    looks for them after it has opened the file (`rollout.StateAlone`): looked for
+    before, one could open the file in between.
+  - A file this build creates holds no older form and is created with it.
+  - It never says more than the file's own stamp refuses. A file whose last steps
+    are contracts that failed can still be opened by the builds between.
   - Nothing states it when another daemon still runs, or when whether one does
     could not be read. The older form then stands and a later daemon states it.
 - **Every write of a run reads the statement in its own transaction**: the merge's
@@ -103,7 +109,9 @@ layout step cannot say when that is over.
 - **The rows stored inline by then are moved in the background**, one at a time,
   by the daemon that made the statement. Each row is read, then split and
   compressed with the database's one connection free, then replaced only if its
-  stored bytes are still those that were read. A row that does not decode is
+  stored bytes are still those that were read. No commit of the pass waits for the
+  disk (`unflushed.go`): a power cut can undo the last few moves, and the next
+  start makes them again. A row that does not decode is
   recorded at ERROR and left. Once every row has been moved the pass is recorded
   as finished (`stored_row_moves`) and no later start repeats it: every write
   since the statement is split, so no inline row can appear again.

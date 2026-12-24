@@ -1,10 +1,12 @@
 // endpoint_read_merge_tests_run_output.proto — ReadMergeTestsRunOutput: the
 // painted output of one settled run of a merge's suites. FEED section.
 //
-// A RUN'S ROW NEVER CARRIES ITS OUTPUT, which is megabytes: each suite says
-// whether it has some (frontend.v1.FeedMergeTestSuite.output_stored), and the
-// webapp asks for the run's when it draws that run's tab. Reading changes
-// nothing, and the daemon keeps nothing of the answer in memory.
+// THE OUTPUT IS STORED APART FROM THE RUN'S ROW, being megabytes: each suite
+// says whether it has some (frontend.v1.FeedMergeTestSuite.output_stored), and
+// the webapp asks for the run's when it draws that run's tab. A run that marks
+// no suite may carry its output inline (frontend.v1.FeedMergeTestSuite.output)
+// and is not asked for. Reading changes nothing, and the daemon keeps nothing of
+// the answer in memory.
 
 syntax = "proto3";
 
