@@ -273,11 +273,14 @@ mechanics (`integration/shareddaemon_test.go`).
   goes with it. The daemon
   therefore holds only the running cases' workspaces and repositories; one
   that kept every finished case's cost more CPU than a daemon per case.
-- **State the whole daemon owns belongs to one case.** The account root's one
-  login terminal is `TestOpenLoginSpawnsThePtyAndReplaysItsScrollback`'s, and
-  no other case opens it. When a second case needs such a state, both leave the
-  canonical daemon for a `sharedDaemon` of their own and run one at a time on
-  it; neither starts a daemon for itself.
+- **A case may use state the whole daemon owns on the canonical daemon only if
+  no other case touches that state and the case restores it before it ends.**
+  Today that is the account root's one login terminal:
+  `TestOpenLoginSpawnsThePtyAndReplaysItsScrollback` alone opens it, and ends
+  it with `CloseLogin`. When a second case needs such a state, or a case cannot
+  restore it, the cases that need it leave the canonical daemon for one
+  `sharedDaemon` of their own and run one at a time on it; none starts a daemon
+  for itself.
 - **A fresh daemon (`newOpened`, `newRegistered`, `harness.StartDaemon`) is
   only for a case whose subject is the daemon's own lifecycle**: startup,
   restart, handover, crash, shutdown, or a boot-time option or environment
