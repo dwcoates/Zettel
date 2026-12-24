@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -286,6 +287,181 @@ func TestAnAgentSpoolThatCannotBeExaminedIsNotRead(t *testing.T) {
 		t.Fatalf("ok=%t skip=%t, want the examination refused", ok, skip)
 	}
 	h.requireOnce(t, "spool-skip", "warn")
+}
+
+// readGuards are the two questions about a file whose failed read is stated once
+// per path and cause.
+var readGuards = []struct {
+	name, operation string
+	ask             func(*sidecar, discover.Target)
+}{
+	{name: "whether a spool is a link", operation: "spool-skip", ask: func(s *sidecar, target discover.Target) {
+		s.unrenderedSpool(target)
+	}},
+	{name: "which file it is", operation: "watch", ask: func(s *sidecar, target discover.Target) {
+		s.identityToWatch(target, target)
+	}},
+}
+
+// setMode changes one path's permissions.
+func setMode(t *testing.T, path string, mode os.FileMode) {
+	t.Helper()
+	if err := os.Chmod(path, mode); err != nil {
+		t.Fatalf("chmod %s: %v", path, err)
+	}
+}
+
+func TestEveryFileUnderAnUnreadableDirectoryIsWarnedAboutOnce(t *testing.T) {
+	const files, rounds = 5, 4
+	for _, tt := range readGuards {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, &fakeStore{})
+			var targets []discover.Target
+			for n := range files {
+				task := fmt.Sprintf("a%d", n)
+				targets = append(targets, discover.Target{Path: h.spoolFile(t, task, "x\n"), Kind: tail.KindAgentTranscript, TaskID: task})
+			}
+			dir := filepath.Dir(targets[0].Path)
+			setMode(t, dir, 0)
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+
+			// Act.
+			for range rounds {
+				for _, target := range targets {
+					tt.ask(h.sc, target)
+				}
+			}
+
+			// Assert.
+			warned := map[string]int{}
+			for _, record := range h.opsAt(t, tt.operation, "warn") {
+				warned[ctxString(t, record, "path")]++
+			}
+			for _, target := range targets {
+				if warned[target.Path] != 1 {
+					t.Fatalf("%s was warned about %d time(s) in %d rounds, want once; all: %v", target.Path, warned[target.Path], rounds, warned)
+				}
+			}
+			if got, want := len(h.opsAt(t, tt.operation, "debug")), files*(rounds-1); got != want {
+				t.Fatalf("%d repeat(s) stated at debug, want %d", got, want)
+			}
+		})
+	}
+}
+
+func TestAFailedReadIsWarnedAboutAgainOnlyWhenItIsNew(t *testing.T) {
+	// deny is what every case starts and ends with: the file's directory cannot
+	// be searched.
+	deny := func(t *testing.T, _ *harness, path string) { setMode(t, filepath.Dir(path), 0) }
+	allow := func(t *testing.T, path string) { setMode(t, filepath.Dir(path), 0o755) }
+	tests := []struct {
+		name string
+		// between happens after the first failure, and is followed by a question.
+		between func(t *testing.T, h *harness, path string)
+		// again puts the failure asked about last in place.
+		again func(t *testing.T, h *harness, path string)
+		want  int
+	}{
+		{name: "the same failure", between: func(*testing.T, *harness, string) {}, again: deny, want: 1},
+		{name: "another cause", between: func(*testing.T, *harness, string) {}, again: func(t *testing.T, _ *harness, path string) {
+			allow(t, path)
+			dir := filepath.Dir(path)
+			if err := os.Rename(dir, dir+".aside"); err != nil {
+				t.Fatalf("moving %s aside: %v", dir, err)
+			}
+			if err := os.WriteFile(dir, nil, 0o755); err != nil {
+				t.Fatalf("putting a file at %s: %v", dir, err)
+			}
+		}, want: 2},
+		{name: "after it could be read", between: func(t *testing.T, _ *harness, path string) { allow(t, path) }, again: deny, want: 2},
+		{name: "after it was gone", between: func(t *testing.T, _ *harness, path string) {
+			allow(t, path)
+			if err := os.Remove(path); err != nil {
+				t.Fatalf("removing %s: %v", path, err)
+			}
+		}, again: func(t *testing.T, h *harness, path string) {
+			h.write(t, path, "x\n")
+			deny(t, h, path)
+		}, want: 2},
+	}
+	for _, guard := range readGuards {
+		for _, tt := range tests {
+			t.Run(guard.name+"/"+tt.name, func(t *testing.T) {
+				// Arrange.
+				h := newHarness(t, &fakeStore{})
+				path := h.spoolFile(t, "a1", "x\n")
+				target := discover.Target{Path: path, Kind: tail.KindAgentTranscript, TaskID: "a1"}
+				t.Cleanup(func() { _ = os.Chmod(filepath.Dir(path), 0o755) })
+				deny(t, h, path)
+				guard.ask(h.sc, target)
+				tt.between(t, h, path)
+				guard.ask(h.sc, target)
+				tt.again(t, h, path)
+
+				// Act.
+				guard.ask(h.sc, target)
+
+				// Assert.
+				if got := len(h.opsAt(t, guard.operation, "warn")); got != tt.want {
+					t.Fatalf("warned %d time(s), want %d", got, tt.want)
+				}
+			})
+		}
+	}
+}
+
+func TestAFailedReadOfAFileNoScanFindsAnyMoreIsForgotten(t *testing.T) {
+	for _, tt := range readGuards {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: two files fail, and a scan then finds only one of them.
+			h := newHarness(t, &fakeStore{})
+			kept := discover.Target{Path: h.spoolFile(t, "a1", "x\n"), Kind: tail.KindAgentTranscript, TaskID: "a1"}
+			gone := discover.Target{Path: h.spoolFile(t, "a2", "x\n"), Kind: tail.KindAgentTranscript, TaskID: "a2"}
+			dir := filepath.Dir(kept.Path)
+			setMode(t, dir, 0)
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+			tt.ask(h.sc, kept)
+			tt.ask(h.sc, gone)
+
+			// Act.
+			h.sc.pruneDormant([]discover.Target{kept})
+			tt.ask(h.sc, kept)
+			tt.ask(h.sc, gone)
+
+			// Assert: only the forgotten one's failure is new.
+			warned := h.opsAt(t, tt.operation, "warn")
+			if len(warned) != 3 || ctxString(t, warned[2], "path") != gone.Path {
+				t.Fatalf("%d warning(s), want the third to be a second one about %s", len(warned), gone.Path)
+			}
+		})
+	}
+}
+
+func TestRescansWarnOnceAboutEachSpoolUnderAnUnreadableDirectory(t *testing.T) {
+	// Arrange: three agent spools are found, and then their directory cannot be
+	// searched, so every rescan offers what the last listing held.
+	h := newHarness(t, &fakeStore{})
+	var spools []string
+	for _, task := range []string{"a1", "a2", "a3"} {
+		spools = append(spools, h.spoolFile(t, task, "x\n"))
+	}
+	if err := h.sc.beginCycle(); err != nil {
+		t.Fatalf("beginCycle: %v", err)
+	}
+	dir := filepath.Dir(spools[0])
+	setMode(t, dir, 0)
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+
+	// Act.
+	h.sc.rescan()
+	h.sc.rescan()
+	h.sc.rescan()
+
+	// Assert.
+	if got := len(h.opsAt(t, "spool-skip", "warn")); got != len(spools) {
+		t.Fatalf("%d warning(s) over three rescans, want one for each of the %d spools", got, len(spools))
+	}
 }
 
 func TestAnAgentSpoolGoneBeforeItsExaminationIsNotRead(t *testing.T) {

@@ -572,7 +572,8 @@ func (s *sidecar) forgetVanished(target, resolved discover.Target, err error) {
 	}).LogVerbose("not watched: the file no longer exists, so it is forgotten until a scan finds it again: {cause}", logging.Values{"cause": err.Error()})
 }
 
-// pruneDormant forgets every dormant file a full scan no longer found. A
+// pruneDormant forgets every dormant file a full scan no longer found, and the
+// stated read failure of every file it no longer found, dormant or not. A
 // vanished file offered for watching between scans is forgotten at once
 // (forgetVanished).
 func (s *sidecar) pruneDormant(scanned []discover.Target) {
@@ -585,6 +586,7 @@ func (s *sidecar) pruneDormant(scanned []discover.Target) {
 			s.forgetDormant(path)
 		}
 	}
+	s.held.forgetGoneFailures(present)
 }
 
 // forgetDormant forgets a file that is no longer there, and with it any drop on

@@ -750,8 +750,11 @@ spool is decided never-read, each decision stated once per path as
   transcript is never copied twice.
 - `spool_vanished` — gone before it could be examined.
 - An `a*` spool whose link-ness cannot be established (`Lstat` fails for any
-  reason but absence) is not read this pass, stated at WARN, and examined again
-  next rescan.
+  reason but absence) is not read this pass and is examined again next rescan.
+  The failure is stated at WARN once per path and cause and at DEBUG while it
+  repeats; the file being read about, or gone, ends it. `identityToWatch` states
+  a file whose identity cannot be read the same way (`watch`), because a scan
+  keeps offering every file under a directory it can no longer read.
 
 A claimed `b*` spool is read for its `bash:<run>:tail` and terminal, which the
 daemon's detached-shell bubble renders. Residue rows are unchanged: none is
