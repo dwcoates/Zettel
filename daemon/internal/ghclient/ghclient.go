@@ -272,10 +272,10 @@ type client struct {
 // reachability is whether the last call that ended reached GitHub, shared by
 // every call of one client.
 //
-// AN OUTAGE IS RECORDED AT WARN ONCE, when it begins, and at INFO once, when
-// it ends, never once per call (2026-11-27: with the host's network down,
+// AN OUTAGE IS RECORDED AT WARN ONCE FOR EACH CAUSE it is met with, and at INFO
+// once, when it ends, never once per call (2026-11-27: with the host's network down,
 // the pull-request polls recorded 2981 WARN records in one hour, one per
-// call). A call that fails to reach GitHub while the outage stands is
+// call). A call that fails for a cause the outage was recorded for is
 // recorded at DEBUG.
 type reachability struct {
 	mu sync.Mutex
@@ -284,22 +284,56 @@ type reachability struct {
 	down   bool
 	since  time.Time
 	failed int
-	// missing is whether the outage was recorded as gh not being on PATH.
-	missing bool
+	// recorded is every cause the outage was recorded for.
+	recorded map[cause]bool
 }
 
-// fail records a call at NOW that did not reach GitHub, MISSING when gh is not
-// on PATH. It answers whether the call says something new, by beginning an
-// outage or by finding gh missing in one that began otherwise, when the outage
-// began, and how many calls have failed in it.
-func (r *reachability) fail(now time.Time, missing bool) (news bool, since time.Time, failed int) {
+// cause is why a call did not reach GitHub, as far as its run tells.
+type cause int
+
+const (
+	// causeNetwork is a gh that ran and got no answer.
+	causeNetwork cause = iota
+	// causeMissing is no gh on PATH.
+	causeMissing
+	// causeNotStarted is a gh that is there and could not be started.
+	causeNotStarted
+	// causeSignedOut is a gh that holds no login.
+	causeSignedOut
+)
+
+// exitSignedOut is gh's exit code for a call that needs a login it does not
+// hold (`gh help exit-codes`; seen from gh 2.49.2, 2026-12-24).
+const exitSignedOut = 4
+
+// causeOf is the cause RUNERR, how gh's run ended, tells.
+func causeOf(runErr error) cause {
+	var exit *exec.ExitError
+	switch {
+	case errors.Is(runErr, exec.ErrNotFound):
+		return causeMissing
+	case errors.As(runErr, &exit):
+		if exit.ExitCode() == exitSignedOut {
+			return causeSignedOut
+		}
+		return causeNetwork
+	case runErr != nil:
+		return causeNotStarted
+	}
+	return causeNetwork
+}
+
+// fail records a call at NOW that did not reach GitHub for WHY. It answers
+// whether the outage was not yet recorded for WHY, when it began, and how many
+// calls have failed in it.
+func (r *reachability) fail(now time.Time, why cause) (news bool, since time.Time, failed int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	news = !r.down || (missing && !r.missing)
 	if !r.down {
-		r.down, r.since, r.failed = true, now, 0
+		r.down, r.since, r.failed, r.recorded = true, now, 0, map[cause]bool{}
 	}
-	r.missing = r.missing || missing
+	news = !r.recorded[why]
+	r.recorded[why] = true
 	r.failed++
 	return news, r.since, r.failed
 }
@@ -310,37 +344,43 @@ func (r *reachability) reach() (ended bool, since time.Time, failed int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	ended, since, failed = r.down, r.since, r.failed
-	r.down, r.since, r.failed, r.missing = false, time.Time{}, 0, false
+	r.down, r.since, r.failed, r.recorded = false, time.Time{}, 0, nil
 	return ended, since, failed
 }
 
 // unreached records F, a call that did not reach GitHub because `gh`
-// answered no status line, under OP with FIELDS: at WARN when it begins an
-// outage, at DEBUG while one stands. RUNERR is how its run ended.
+// answered no status line, under OP with FIELDS: at WARN the first time the
+// outage is met with its cause, at DEBUG after. RUNERR is how its run ended.
 //
-// A MISSING gh IS NOT AN OUTAGE THAT PASSES. It is told apart and never
-// marked transient, so the deploy checks see it: from 2026-12-11 to
+// A gh THAT IS MISSING, CANNOT START OR HOLDS NO LOGIN IS NOT AN OUTAGE THAT
+// PASSES. Each is told apart and never marked transient, so the deploy checks see it: from 2026-12-11 to
 // 2026-12-23 the Watcher ran on a service manager's bare PATH, read nothing
 // from GitHub, and said only that GitHub could not be reached.
 func (c *client) unreached(op string, f *Failure, runErr error, fields dlog.Context) {
 	now := c.cfg.Now()
-	missing := errors.Is(runErr, exec.ErrNotFound)
-	news, since, failed := c.reach.fail(now, missing)
+	why := causeOf(runErr)
+	news, since, failed := c.reach.fail(now, why)
 	fields = dlog.Merge(fields, dlog.Context{"kind": string(f.Kind), "stderr": f.Message})
 	if !news {
 		c.cfg.Log.Debug(op, "GitHub still cannot be reached; the outage stands", dlog.Merge(fields, dlog.Context{
 			"failed": failed, "since": since.UTC().Format(time.RFC3339Nano)}))
 		return
 	}
-	if missing {
+	switch why {
+	case causeMissing:
 		c.cfg.Log.Warn(op, "gh is not on this process's PATH; nothing is read from GitHub until it is", dlog.Merge(fields, dlog.Context{
 			"binary": c.cfg.Binary, "search_path": os.Getenv("PATH")}))
-		return
+	case causeNotStarted:
+		c.cfg.Log.Warn(op, "gh could not be started; nothing is read from GitHub until it can be", dlog.Merge(fields, dlog.Context{
+			"binary": c.cfg.Binary, "cause": runErr.Error()}))
+	case causeSignedOut:
+		c.cfg.Log.Warn(op, "gh holds no GitHub login; nothing is read from GitHub until it does", fields)
+	default:
+		// warn: losing the network is an expected outage the caller records
+		// as a failed call, never a defect of the daemon's own, and it passes
+		// on its own, so the deploy checks leave it out (dlog.AsTransient).
+		c.cfg.Log.Warn(op, "GitHub could not be reached", dlog.AsTransient(fields))
 	}
-	// warn: losing the network is an expected outage the caller records
-	// as a failed call, never a defect of the daemon's own, and it passes
-	// on its own, so the deploy checks leave it out (dlog.AsTransient).
-	c.cfg.Log.Warn(op, "GitHub could not be reached", dlog.AsTransient(fields))
 }
 
 // answered records that GitHub answered a call of OP, recording the end of

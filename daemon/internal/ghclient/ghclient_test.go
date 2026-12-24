@@ -498,22 +498,54 @@ func TestAMissingGhIsToldApartFromAnOutageThatPasses(t *testing.T) {
 	}
 }
 
-func TestAGhThatGoesMissingDuringAnOutageIsRecorded(t *testing.T) {
-	// Arrange: the network is out.
+func TestEachCauseOfAnOutageIsRecordedOnceHoweverTheyAlternate(t *testing.T) {
+	const (
+		network    = "GitHub could not be reached"
+		missing    = "gh is not on this process's PATH; nothing is read from GitHub until it is"
+		notStarted = "gh could not be started; nothing is read from GitHub until it can be"
+		signedOut  = "gh holds no GitHub login; nothing is read from GitHub until it does"
+	)
 	down, _ := fakeGH(t, "", "error connecting to api.github.com\n", 1)
-	c, log := newClient(t, down)
-	_, _ = c.Get(context.Background(), "repos/o/r/pulls/1", "")
+	noLogin, _ := fakeGH(t, "", "To get started with GitHub CLI, please run:  gh auth login\n", 4)
+	unrunnable := filepath.Join(t.TempDir(), "gh")
+	if err := os.WriteFile(unrunnable, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const absent = "zettel-test-no-such-gh"
+	tests := []struct {
+		name string
+		// binaries are the gh each call finds.
+		binaries []string
+		want     []string
+	}{
+		{name: "gh goes missing while the network is out", binaries: []string{down, absent, down, absent}, want: []string{network, missing}},
+		{name: "the network is out once gh is back", binaries: []string{absent, down, absent, down}, want: []string{missing, network}},
+		{name: "the login is lost while the network is out", binaries: []string{down, noLogin, noLogin}, want: []string{network, signedOut}},
+		{name: "gh cannot be started while the network is out", binaries: []string{down, unrunnable, unrunnable}, want: []string{network, notStarted}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			c, log := newClient(t, tt.binaries[0])
 
-	// Act: gh goes missing, for two calls.
-	t.Setenv("PATH", t.TempDir())
-	c.(*client).cfg.Binary = "gh"
-	_, _ = c.Get(context.Background(), "repos/o/r/pulls/2", "")
-	_, _ = c.Get(context.Background(), "repos/o/r/pulls/3", "")
+			// Act
+			for _, bin := range tt.binaries {
+				c.(*client).cfg.Binary = bin
+				_, _ = c.Get(context.Background(), "repos/o/r/pulls/1", "")
+			}
 
-	// Assert
-	warns := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "warn", Operation: "daemon.ghclient.get"})
-	if len(warns) != 2 || warns[0].Message != "GitHub could not be reached" || warns[1].Message != "gh is not on this process's PATH; nothing is read from GitHub until it is" {
-		t.Fatalf("warns = %+v, want the outage once, then the missing gh once", warns)
+			// Assert: only the network's own outage passes by itself.
+			var got []string
+			for _, rec := range dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "warn", Operation: "daemon.ghclient.get"}) {
+				got = append(got, rec.Message)
+				if transient := rec.Context["transient"] == true; transient != (rec.Message == network) {
+					t.Fatalf("record %+v is marked transient = %v", rec, transient)
+				}
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("warns = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
