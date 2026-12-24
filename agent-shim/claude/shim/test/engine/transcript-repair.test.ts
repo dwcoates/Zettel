@@ -1,11 +1,20 @@
 import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DENIED_WITHOUT_REASON } from "../../src/engine/deny-result.js";
 import { lastAiTitle } from "../../src/convert/session-title.js";
 import { fillEmptyErrorResults, repairEmptyErrorResults, scanTranscript } from "../../src/engine/transcript-repair.js";
+import { rewriteTranscript } from "../../src/engine/transcript-rewrite.js";
 import { logRecordsSince, logSinkMark } from "../log-records.js";
 import { testTempDir } from "../temp-dir.js";
+
+// The real rewrite, watched: a clean transcript must never reach it, since it decodes the whole file.
+vi.mock("../../src/engine/transcript-rewrite.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/engine/transcript-rewrite.js")>();
+  return { ...actual, rewriteTranscript: vi.fn(actual.rewriteTranscript) };
+});
+
+beforeEach(() => void vi.mocked(rewriteTranscript).mockClear());
 
 /** A `user` record answering one call, as the vendor files it. */
 function resultLine(content: unknown, isError = true, toolUseId = "toolu_1"): string {
@@ -172,6 +181,7 @@ const FIXTURES: Record<string, string> = {
   "title of another type": JSON.stringify({ type: "custom-title", aiTitle: "not this", customTitle: "nor this" }),
   "half-written line": '{"type":"user","message":{"content":[{"type":"tool_result","is_error":true,"content":""',
   "half-written title": '{"type":"ai-title","aiTitle":"torn',
+  "title after a byte-order mark": `\uFEFF${JSON.stringify({ type: "ai-title", aiTitle: "marked" })}`,
   blank: "",
 };
 
@@ -239,5 +249,44 @@ describe("repairEmptyErrorResults, what it answers", () => {
 
     // Assert.
     expect(readFileSync(`${file}.backup`, "utf8")).toBe(`${resultLine(DENIED_WITHOUT_REASON)}\n`);
+  });
+
+  it.each([
+    ["no backup's repair to make", [resultLine("boom")], "in step"],
+    ["a repaired line its backup holds too", [resultLine(DENIED_WITHOUT_REASON)], "in step"],
+    ["a damaged backup and no repaired line", [resultLine("boom")], "damaged"],
+  ])("never decodes a clean transcript whole, with %s", (_name, lines, state) => {
+    // Arrange.
+    const file = transcript(lines);
+    writeFileSync(`${file}.backup`, state === "in step" ? readFileSync(file) : "damaged\n");
+
+    // Act.
+    repairEmptyErrorResults(file, `${file}.backup`);
+
+    // Assert.
+    expect(vi.mocked(rewriteTranscript)).not.toHaveBeenCalled();
+  });
+
+  it("carries a left-behind backup whose invalid bytes the repair had replaced", () => {
+    // Arrange: the repair re-encodes the text, so each invalid byte became three.
+    const damaged = Buffer.concat([Buffer.alloc(400, 0xff), Buffer.from("\n")]);
+    const file = transcript([]);
+    writeFileSync(file, `${damaged.toString("utf8")}${resultLine(DENIED_WITHOUT_REASON)}\n`);
+    writeFileSync(`${file}.backup`, Buffer.concat([damaged, Buffer.from(`${resultLine("")}\n`)]));
+
+    // Act.
+    repairEmptyErrorResults(file, `${file}.backup`);
+
+    // Assert.
+    expect(readFileSync(`${file}.backup`).equals(readFileSync(file))).toBe(true);
+  });
+
+  it("warns of the marked lines that do not parse", () => {
+    const file = transcript([FIXTURES["half-written line"] ?? ""]);
+    const mark = logSinkMark();
+
+    repairEmptyErrorResults(file, `${file}.backup`);
+
+    expect(repairRecords(mark).map((record) => [record.level, record.context["unparsable_lines"]])).toEqual([["warn", 1]]);
   });
 });

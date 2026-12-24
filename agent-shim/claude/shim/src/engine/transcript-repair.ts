@@ -26,7 +26,7 @@ import { titleStatedBy } from "../convert/session-title.js";
 import { DENIED_WITHOUT_REASON } from "./deny-result.js";
 import type { TitleSeed } from "./title.js";
 import { memberValueByte, scanMarkedLines, type LineMark, type ScannedExtent } from "./transcript-lines.js";
-import { backupMayLackEdit, rewriteTranscript, sessionDirOf, type LineExtent } from "./transcript-rewrite.js";
+import { backupDiverged, rewriteTranscript, sessionDirOf } from "./transcript-rewrite.js";
 
 const LOGGER = bindLog("shim.engine.transcript-repair", { component: "shim-engine-transcript-repair", operation: "shim.engine.repair_transcript" });
 
@@ -99,8 +99,10 @@ const TITLED: LineMark = {
 export interface TranscriptScan extends ScannedExtent {
   /** Whether an errored tool result in it is empty, so it must be rewritten. */
   readonly poisoned: boolean;
-  /** Every line an earlier repair can have written: it holds the repair's words, or cannot be read to say it does not. */
-  readonly filled: readonly LineExtent[];
+  /** Whether a line can be an earlier repair's: it holds the repair's words, or cannot be parsed to say it does not. */
+  readonly mayBeRepaired: boolean;
+  /** How many marked lines state no record. */
+  readonly unparsable: number;
   /** The last title its complete lines state, when they state one. */
   readonly title?: string;
 }
@@ -108,33 +110,37 @@ export interface TranscriptScan extends ScannedExtent {
 /** Scan FILE once. The unterminated last line is judged for the repair, and never for the title, which it may still be stating. */
 export function scanTranscript(file: string): TranscriptScan {
   let poisoned = false;
-  const filled: LineExtent[] = [];
+  let repaired = false;
+  let unparsable = 0;
   let latest: { readonly title: string; readonly end: number } | undefined;
   let earlier: string | undefined;
-  const extent = scanMarkedLines(file, [ERRORED, TITLED], ({ start, end, text }) => {
+  const extent = scanMarkedLines(file, [ERRORED, TITLED], ({ end, text }) => {
     let record: ResultRecord & { readonly aiTitle?: unknown };
     try {
-      record = JSON.parse(text) as typeof record;
+      record = JSON.parse(text.trim()) as typeof record;
     } catch {
-      filled.push({ start, end });
+      unparsable++;
       return;
     }
     const errored = erroredResultsOf(record).map((block) => block["content"]);
     if (errored.some(isEmptyContent)) poisoned = true;
-    if (errored.includes(DENIED_WITHOUT_REASON)) filled.push({ start, end });
+    if (errored.includes(DENIED_WITHOUT_REASON)) repaired = true;
     const title = titleStatedBy(record);
     if (title === undefined) return;
     earlier = latest?.title;
     latest = { title, end };
   });
   const title = latest !== undefined && latest.end >= extent.completeBytes ? earlier : latest?.title;
-  return { ...extent, poisoned, filled, ...(title === undefined ? {} : { title }) };
+  return { ...extent, poisoned, mayBeRepaired: repaired || unparsable > 0, unparsable, ...(title === undefined ? {} : { title }) };
 }
 
 /** Repair one transcript if its scan says so, answering what was filled and the scan of the file as it now stands. */
 function repairOne(file: string, backup: string | null): { readonly filled: FilledResult[]; readonly scan: TranscriptScan } {
   const scan = scanTranscript(file);
-  if (!scan.poisoned && (backup === null || !backupMayLackEdit(file, backup, scan.filled))) return { filled: [], scan };
+  // A CLEAN TRANSCRIPT'S BACKUP IS LOOKED AT only when an earlier repair may
+  // have left it behind (engine/transcript-rewrite.ts).
+  const backupLeftBehind = backup !== null && scan.mayBeRepaired && backupDiverged(file, backup);
+  if (!scan.poisoned && !backupLeftBehind) return { filled: [], scan };
   const filled = rewriteTranscript(file, backup, fillEmptyErrorResults);
   return { filled, scan: filled.length === 0 ? scan : scanTranscript(file) };
 }
@@ -192,6 +198,11 @@ export function repairEmptyErrorResults(transcript: string, backup: string): Rep
     );
   }
   if (conversation === undefined) throw new Error(`transcript repair: ${transcript} was never scanned`);
-  const { bytes, completeBytes: cursor, title } = conversation;
+  const { bytes, completeBytes: cursor, title, unparsable } = conversation;
+  if (unparsable > 0) {
+    // Only the rows the scan parses are counted: an unmarked one is never looked at.
+    // warn: a defect because the conversation holds malformed rows.
+    LOGGER.warn({ transcript, unparsable_lines: unparsable }, "the transcript holds marked lines that do not parse; the repair skipped them");
+  }
   return { bytes, subagents: subagents.length, subagentBytes, title: { cursor, ...(title === undefined ? {} : { title }) } };
 }

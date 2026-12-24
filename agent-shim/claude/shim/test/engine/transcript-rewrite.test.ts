@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, 
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { mirrorTranscript } from "../../src/engine/backup.js";
-import { backupMayLackEdit, rewriteTranscript, sessionDirOf, type TranscriptEdit } from "../../src/engine/transcript-rewrite.js";
+import { backupDiverged, rewriteTranscript, sessionDirOf, type TranscriptEdit } from "../../src/engine/transcript-rewrite.js";
 import { testTempDir } from "../temp-dir.js";
 
 function file(text: string): string {
@@ -128,33 +128,24 @@ describe("sessionDirOf", () => {
   });
 });
 
-describe("backupMayLackEdit", () => {
-  const EDITED = 'a\n"filled"\nb\n';
-  /** Where the edited line lies in {@link EDITED}. */
-  const line = { start: 2, end: 10 };
-
+describe("backupDiverged", () => {
+  const long = "x".repeat(3 << 20);
   it.each([
-    ["holds the line unedited", 'a\n""\nb\n', true],
-    ["ends inside the unedited line", 'a\n""', true],
-    ["is in step", EDITED, false],
-    ["ends inside the edited line", 'a\n"fil', false],
-    ["ends before the line", "a\n", false],
-    ["is empty", "", false],
-  ])("judges a backup that %s", (_name, held, expected) => {
-    const { made, backup } = backedUp(EDITED, held);
+    ["holds a line unedited", 'a\n"filled"\nb\n', 'a\n""\nb\n', true],
+    ["is longer than the file", "a\n", "a\nb\n", true],
+    ["differs past the first window", `${long}a`, `${long}b`, true],
+    ["is in step", "a\nb\n", "a\nb\n", false],
+    ["is a prefix", `${long}ab`, `${long}a`, false],
+    ["is empty", "a\n", "", false],
+  ])("judges a backup that %s", (_name, transcript, held, expected) => {
+    const { made, backup } = backedUp(transcript, held);
 
-    expect(backupMayLackEdit(made, backup, [line])).toBe(expected);
-  });
-
-  it("is false when the file holds no line a rewrite can have written", () => {
-    const { made, backup } = backedUp("a\n", "x\n");
-
-    expect(backupMayLackEdit(made, backup, [])).toBe(false);
+    expect(backupDiverged(made, backup)).toBe(expected);
   });
 
   it("is false when there is no backup", () => {
-    const made = file(EDITED);
+    const made = file("a");
 
-    expect(backupMayLackEdit(made, `${made}.backup`, [line])).toBe(false);
+    expect(backupDiverged(made, `${made}.backup`)).toBe(false);
   });
 });

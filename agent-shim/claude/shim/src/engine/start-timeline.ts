@@ -20,10 +20,12 @@ export type StartStep =
   | "repair"
   /** Finding where a rolled-back conversation ends. */
   | "live_end"
-  /** THE VENDOR'S: its process started and held. */
+  /** Opening the query: the options built, the SDK loaded, and the vendor's process started and held. */
   | "vendor_open"
   /** THE VENDOR'S: its first answer, its own load of the conversation included. */
   | "vendor_live"
+  /** Writing the context cuts held until the session had an identity. */
+  | "context_cuts"
   /** Waiting for MCP servers to stop connecting, and pushing their status. */
   | "mcp_status"
   /** Reconciling the detached work the store holds. */

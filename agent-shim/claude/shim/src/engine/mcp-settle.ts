@@ -41,15 +41,19 @@ export const MCP_SETTLE_BOUND_MS = 40_000;
  */
 export const MCP_SETTLE_POLL_MS = 25;
 
-/** A wait is overrun by at most this share of itself, so a long one reads ever less often. */
-const POLL_SHARE_OF_WAIT = 0.05;
+/**
+ * The most time between two reads, so one slow answer (a loaded host, right
+ * after the vendor went live) never costs the start more than this.
+ */
+export const MCP_SETTLE_POLL_MAX_MS = 250;
 
-/** A slow vendor is never read more than a tenth of the time. */
-const POLL_COSTS_BETWEEN_READS = 10;
-
-/** How long to wait after a read that took READ_MS, WAITED_MS into the wait. */
+/**
+ * How long to wait after a read that took READ_MS, WAITED_MS into the wait:
+ * ten times the read, so a slow vendor is not kept busy answering, or a
+ * twentieth of the wait, so a long one reads less often, within the two limits.
+ */
 export function settlePollMs(readMs: number, waitedMs: number): number {
-  return Math.ceil(Math.max(MCP_SETTLE_POLL_MS, POLL_COSTS_BETWEEN_READS * readMs, POLL_SHARE_OF_WAIT * waitedMs));
+  return Math.min(MCP_SETTLE_POLL_MAX_MS, Math.max(MCP_SETTLE_POLL_MS, Math.ceil(Math.max(10 * readMs, waitedMs / 20))));
 }
 
 /** What the wait needs that it does not own. */

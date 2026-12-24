@@ -6,7 +6,7 @@
  * pays full price for a lapsed cache — the user learns about it on the bill, at
  * which point the refusal this module exists to produce is worthless.
  */
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -27,6 +27,7 @@ import {
   sessionCacheLapse,
   sessionCold,
   TRANSCRIPT_OPENING_MAX_CHARS,
+  type ColdFacts,
   type TranscriptFacts,
 } from "../../src/engine/cold.js";
 
@@ -744,6 +745,39 @@ describe("readColdFacts, against reading the whole transcript", () => {
     prompt: JSON.stringify({ type: "user", message: { role: "user", content: "hello" } }),
     "half-written line": '{"type":"assistant","message":{"usage":{"input_tok',
   };
+  /** The reading as it stood before 2026-12-23, kept here as the answer both readings must give. */
+  function before(file: string): ColdFacts {
+    let facts: ColdFacts = { contextTokens: 0, cachedTokens: 0, sawUsage: false, lastRequestAtMs: 0, cacheTtlMs: CACHE_TTL_5M_MS };
+    for (const line of readFileSync(file, "utf8").split("\n")) {
+      if (line.trim() === "") continue;
+      let record: Parameters<typeof cacheRequestOf>[0] & { subtype?: string; compactMetadata?: { postTokens?: number } };
+      try {
+        record = JSON.parse(line) as typeof record;
+      } catch {
+        continue;
+      }
+      const at = Date.parse(record.timestamp ?? "");
+      const instant = Number.isNaN(at) ? {} : { lastRequestAtMs: at };
+      const postTokens = record.compactMetadata?.postTokens;
+      if (record.type === "system" && record.subtype === "compact_boundary" && postTokens !== undefined) {
+        facts = { ...facts, sawUsage: true, contextTokens: postTokens, cachedTokens: postTokens, ...instant };
+      }
+      if (record.type !== "assistant") continue;
+      const request = cacheRequestOf(record);
+      if (request === undefined) continue;
+      const model = record.message?.model;
+      facts = {
+        sawUsage: true,
+        contextTokens: request.contextTokens,
+        cachedTokens: request.cachedTokens,
+        lastRequestAtMs: facts.lastRequestAtMs,
+        ...instant,
+        cacheTtlMs: request.writtenTtlMs ?? facts.cacheTtlMs,
+        ...(typeof model === "string" ? { lastModel: model } : facts.lastModel === undefined ? {} : { lastModel: facts.lastModel }),
+      };
+    }
+    return facts;
+  }
   const names = Object.keys(FIXTURES);
   const pairs = names.flatMap((first) => names.map((second) => [first, second] as const));
 
@@ -759,7 +793,7 @@ describe("readColdFacts, against reading the whole transcript", () => {
 
         // Assert.
         const { prompts: _prompts, opening: _opening, clearedAtMs: _clearedAtMs, ...whole } = readTranscriptFacts(file) ?? {};
-        expect(facts, third).toEqual(whole);
+        expect([facts, whole], third).toEqual([before(file), before(file)]);
       }
     }
   });

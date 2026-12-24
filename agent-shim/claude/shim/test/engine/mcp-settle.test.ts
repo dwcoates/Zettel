@@ -6,7 +6,7 @@
  * prompt cache. Each case is one outcome of the wait.
  */
 import { describe, expect, it } from "vitest";
-import { awaitMcpSettled, MCP_SETTLE_BOUND_MS, MCP_SETTLE_POLL_MS, pendingServers, settlePollMs } from "../../src/engine/mcp-settle.js";
+import { awaitMcpSettled, MCP_SETTLE_BOUND_MS, MCP_SETTLE_POLL_MAX_MS, MCP_SETTLE_POLL_MS, pendingServers, settlePollMs } from "../../src/engine/mcp-settle.js";
 import type { McpServerStatusLike } from "../../src/sdk/types.js";
 import { logRecordsSince, logSinkMark } from "../log-records.js";
 
@@ -92,12 +92,12 @@ describe("awaitMcpSettled", () => {
   });
 
   it("spaces its reads by what the vendor took to answer the last one", async () => {
-    // Arrange: a vendor that takes 30 ms to answer.
+    // Arrange: a vendor that takes 20 ms to answer.
     const time = clock();
     const answers = [[server("a", "pending")], [server("a", "connected")]];
     let now = 0;
     const read = async (): Promise<McpServerStatusLike[]> => {
-      now += 30;
+      now += 20;
       return answers.shift() ?? [];
     };
 
@@ -105,7 +105,7 @@ describe("awaitMcpSettled", () => {
     await awaitMcpSettled({ read, sleep: time.sleep, nowMs: () => now });
 
     // Assert.
-    expect(time.slept).toEqual([300]);
+    expect(time.slept).toEqual([200]);
   });
 
   it("states a failed status read at error and ends the wait", async () => {
@@ -129,8 +129,10 @@ describe("awaitMcpSettled", () => {
 describe("settlePollMs", () => {
   it.each([
     ["the least interval for a quick read early in the wait", 2, 0, MCP_SETTLE_POLL_MS],
-    ["ten times a slow read", 40, 0, 400],
-    ["a twentieth of a long wait", 2, 10_000, 500],
+    ["ten times a slower read", 20, 0, 200],
+    ["a twentieth of a longer wait", 2, 2_000, 100],
+    ["the most interval after a very slow read", 3_000, 3_000, MCP_SETTLE_POLL_MAX_MS],
+    ["the most interval late in a long wait", 2, 30_000, MCP_SETTLE_POLL_MAX_MS],
   ])("is %s", (_name, readMs, waitedMs, expected) => {
     expect(settlePollMs(readMs, waitedMs)).toBe(expected);
   });

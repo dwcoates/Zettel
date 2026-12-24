@@ -41,7 +41,7 @@
  * (`src/fake/`) reads its own files through the same reader, so both sides of
  * an offline test agree on what the chain is.
  */
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { bindLog } from "../log.js";
 import { promptText, userRecordText, type PromptRecord } from "../convert/transcript-prompt.js";
 import { isKeepalivePrompt } from "./keepalive.js";
@@ -770,4 +770,23 @@ export function readLiveEnd(file: string, rolledBackPromptUuids: ReadonlySet<str
   }
   const read = walkChain(file, byUuid, head);
   return read.kind === "ok" ? { kind: "ok", end: liveEnd(read.transcript, rolledBackPromptUuids) } : read;
+}
+
+/**
+ * {@link readLiveEnd}, answering again without reading while the file is
+ * UNTOUCHED and the same prompts are asked about: a start asks before its
+ * claims (is the conversation empty?) and after them (where does it resume?).
+ * The stamp is taken before the read, so a write during it is seen next time.
+ * Holds one answer, never the records.
+ */
+export function createLiveEndReader(): (file: string, rolledBackPromptUuids: ReadonlySet<string>) => LiveEndRead {
+  let last: { readonly asked: string; readonly read: LiveEndRead } | undefined;
+  return (file, prompts) => {
+    const stat = statSync(file, { bigint: true, throwIfNoEntry: false });
+    if (stat === undefined) return readLiveEnd(file, prompts);
+    const stamp = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(",");
+    const asked = [file, stamp, ...[...prompts].sort()].join("\n");
+    if (last?.asked !== asked) last = { asked, read: readLiveEnd(file, prompts) };
+    return last.read;
+  };
 }

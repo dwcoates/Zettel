@@ -92,9 +92,19 @@ const ESCAPED_NAME: LineMark = {
   marks: spellsNameByEscape,
 };
 
+/** By the escape's two digits alone: coloured output holds an `\u001b` every few bytes, so nothing is decoded. */
 function spellsNameByEscape(bytes: Buffer, at: number): boolean {
-  const code = Number.parseInt(bytes.toString("latin1", at + 4, at + 6), 16);
-  return /^[A-Za-z_-]$/.test(String.fromCharCode(code));
+  const code = hexDigit(bytes[at + 4]) * 16 + hexDigit(bytes[at + 5]);
+  const lower = code | 0x20;
+  return (lower >= 0x61 && lower <= 0x7a) || code === 0x5f || code === 0x2d;
+}
+
+/** The value of one hexadecimal digit, or NaN for any other byte. */
+function hexDigit(byte: number | undefined): number {
+  if (byte === undefined) return Number.NaN;
+  if (byte >= 0x30 && byte <= 0x39) return byte - 0x30;
+  const lower = byte | 0x20;
+  return lower >= 0x61 && lower <= 0x66 ? lower - 0x57 : Number.NaN;
 }
 
 /**
@@ -204,4 +214,18 @@ export function readExactly(fd: number, into: Buffer, length: number, position: 
     }
     done += got;
   }
+}
+
+/** The first offset below LENGTH at which the files open at A and B differ, or -1. Holds one window of each. */
+export function firstDifference(a: number, b: number, length: number): number {
+  const ours = Buffer.allocUnsafe(Math.min(WINDOW_BYTES, length));
+  const theirs = Buffer.allocUnsafe(ours.length);
+  for (let at = 0; at < length; at += WINDOW_BYTES) {
+    const step = Math.min(WINDOW_BYTES, length - at);
+    readExactly(a, ours, step, at);
+    readExactly(b, theirs, step, at);
+    if (ours.subarray(0, step).equals(theirs.subarray(0, step))) continue;
+    for (let i = 0; i < step; i++) if (ours[i] !== theirs[i]) return at + i;
+  }
+  return -1;
 }

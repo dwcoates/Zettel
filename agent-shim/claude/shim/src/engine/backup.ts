@@ -32,11 +32,11 @@ import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readdirSync,
 import path from "node:path";
 import { bindLog } from "../log.js";
 import { identityDir } from "./identity.js";
-import { readExactly } from "./transcript-lines.js";
+import { firstDifference, readExactly } from "./transcript-lines.js";
 
 const LOGGER = bindLog("shim.engine.backup", { component: "shim-engine-backup", operation: "shim.engine.backup" });
 
-/** How many bytes one compare or append step reads at a time. */
+/** How many bytes one append step reads at a time. */
 const CHUNK_BYTES = 1 << 20;
 
 /** The directory this workspace's transcript backups live in. */
@@ -150,17 +150,9 @@ export function mirrorTranscript(source: string, target: string): MirrorOutcome 
       if (transcriptBytes < backupBytes) {
         return { kind: "diverged", at: transcriptBytes, transcriptBytes, backupBytes };
       }
+      const at = firstDifference(from, to, backupBytes);
+      if (at >= 0) return { kind: "diverged", at, transcriptBytes, backupBytes };
       const theirs = Buffer.allocUnsafe(CHUNK_BYTES);
-      const ours = Buffer.allocUnsafe(CHUNK_BYTES);
-      for (let at = 0; at < backupBytes; at += CHUNK_BYTES) {
-        const length = Math.min(CHUNK_BYTES, backupBytes - at);
-        readExactly(from, theirs, length, at);
-        readExactly(to, ours, length, at);
-        const differs = firstDifference(theirs, ours, length);
-        if (differs >= 0) {
-          return { kind: "diverged", at: at + differs, transcriptBytes, backupBytes };
-        }
-      }
       for (let at = backupBytes; at < transcriptBytes; at += CHUNK_BYTES) {
         const length = Math.min(CHUNK_BYTES, transcriptBytes - at);
         readExactly(from, theirs, length, at);
@@ -173,13 +165,6 @@ export function mirrorTranscript(source: string, target: string): MirrorOutcome 
   } finally {
     closeSync(from);
   }
-}
-
-/** The first offset below `length` where the two buffers differ, or -1. */
-function firstDifference(a: Buffer, b: Buffer, length: number): number {
-  if (a.subarray(0, length).equals(b.subarray(0, length))) return -1;
-  for (let i = 0; i < length; i++) if (a[i] !== b[i]) return i;
-  return -1;
 }
 
 /** Whether a copy failed only because the transcript it names does not exist. */

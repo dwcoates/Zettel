@@ -151,10 +151,10 @@ import {
 import type { Engine } from "./engine.js";
 import { readTranscripts } from "./transcripts.js";
 import {
+  createLiveEndReader,
   createTranscriptIndex,
   planCut,
   readLiveChain,
-  readLiveEnd,
   type LiveEndRead,
   readLiveConversation,
   vendorCutRefusal,
@@ -1885,7 +1885,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
 
   // -- session-level pushes the shim itself produces ------------------------
 
-  /** The transcript scan behind `pushSessionTitle`, minted on first use. */
+  /** The transcript scan behind `pushSessionTitle`: a resume mints it from its repair's scan, any other file's is minted on first use. */
   let titleTail: TranscriptTitleTail | undefined;
 
   /** Arms this engine states itself; a fold-produced duplicate is dropped. */
@@ -5963,6 +5963,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     if (transcriptIndex?.file === file) return readLiveChain(transcriptIndex, rolledBackPromptUuids());
     return readLiveEnd(file, rolledBackPromptUuids());
   }
+  const readLiveEnd = createLiveEndReader();
 
   /**
    * The rolled-back prompt that opens `vendorSessionId`'s transcript, when a
@@ -7084,6 +7085,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       LOGGER.debug({ held: held.length }, "writing the context cuts held until the session had an identity");
       for (const { cut, boundary } of held) writeContextCut(cut, boundary);
     }
+    timeline.ended("context_cuts");
     started = true;
     // THE CATALOG IS ALREADY IN HAND: `proveLive` pulled it, because that pull
     // IS the round-trip the start settled on. Pulling it a second time here

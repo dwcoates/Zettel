@@ -15,6 +15,7 @@ import {
   planCut,
   promptPlace,
   chainRecordOf,
+  createLiveEndReader,
   createTranscriptIndex,
   readLiveChain,
   readLiveConversation,
@@ -1151,5 +1152,43 @@ describe("readLiveEnd, against the chain of the whole transcript", () => {
 
     // Assert.
     expect([kind, records.filter((record) => record.level === "error").map((record) => record.context["file"])]).toEqual(["unreadable", [file]]);
+  });
+});
+
+describe("createLiveEndReader", () => {
+  const prompts = new Set(["p2"]);
+  const lines = [user("p1", null), user("p2", "p1")];
+
+  it("answers an untouched file again without reading it", () => {
+    // Arrange.
+    const file = transcript(lines);
+    const read = createLiveEndReader();
+
+    // Act.
+    const first = read(file, prompts);
+
+    // Assert: the very answer, not an equal one.
+    expect([first.kind, read(file, prompts) === first]).toEqual(["ok", true]);
+  });
+
+  it("reads again once the file grew", () => {
+    const file = transcript(lines);
+    const read = createLiveEndReader();
+    read(file, prompts);
+    appendFileSync(file, `${JSON.stringify(user("p3", "p1"))}\n`);
+
+    expect(read(file, prompts)).toEqual({ kind: "ok", end: { kind: "whole" } });
+  });
+
+  it("reads again for other prompts", () => {
+    const file = transcript(lines);
+    const read = createLiveEndReader();
+    read(file, prompts);
+
+    expect(read(file, new Set(["p1"]))).toEqual({ kind: "ok", end: { kind: "empty", promptUuid: "p1" } });
+  });
+
+  it("answers no_transcript for a file the vendor never wrote", () => {
+    expect(createLiveEndReader()(path.join(os.tmpdir(), "shim-rollback-none", "s.jsonl"), prompts)).toEqual({ kind: "no_transcript" });
   });
 });
