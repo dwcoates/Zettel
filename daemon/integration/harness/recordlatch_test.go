@@ -2,6 +2,7 @@ package harness
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -208,6 +209,26 @@ func TestALatchTakenAfterTheReadingFailedIsClosedWithItsFailure(t *testing.T) {
 	}
 }
 
+// A reading whose sweepers have all left can fail as a later sweeper starts
+// another, which it says nothing of.
+func TestAnEndedReadingsFailureClosesNoLaterLatch(t *testing.T) {
+	// Arrange
+	d := newOwnerForViews(t, t)
+	gone := NewRecordingTB(t, "TestGone")
+	d.watchRecords(gone, context.Background())
+	ended := d.records.stopped
+	gone.RunCleanups()
+	latch := d.watchRecords(t, context.Background())
+
+	// Act
+	d.records.fail(ended, errors.New("ENOENT"))
+
+	// Assert
+	if err := latch.Err(); err != nil {
+		t.Fatalf("the latch ended with %v, want it open", context.Cause(latch))
+	}
+}
+
 // A file made or replaced between the change of the directory and its being
 // followed is written before anything watches it, so nothing reports the write.
 func TestAWarningWrittenAsItsFileIsFollowedIsRead(t *testing.T) {
@@ -279,6 +300,8 @@ func TestASweepReadsOnlyTheWarningsOfASinkAnotherSweeperClaimed(t *testing.T) {
 	// Arrange
 	owner := newOwnerForViews(t, t)
 	mineTB, theirsTB := NewRecordingTB(t, "TestMine"), NewRecordingTB(t, "TestTheirs")
+	defer mineTB.RunCleanups()
+	defer theirsTB.RunCleanups()
 	mine, theirs := owner.View(mineTB), owner.View(theirsTB)
 	mine.claimID("ws-mine")
 	theirs.claimID("ws-theirs")

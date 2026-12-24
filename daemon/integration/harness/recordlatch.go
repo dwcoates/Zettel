@@ -96,7 +96,7 @@ func (l *recordLatch) add(s *latchedSweeper) {
 	go func() {
 		defer close(stopped)
 		if err := l.follow(ctx, s.t, d.StateDir, d.RunLogPath()); ctx.Err() == nil {
-			l.fail(err)
+			l.fail(stopped, err)
 		}
 	}()
 }
@@ -227,9 +227,15 @@ func (l *recordLatch) judge() {
 
 // fail closes every latch with the reading's own failure, and each one taken
 // after it (add): a latch that can no longer see a record must not look open.
-func (l *recordLatch) fail(cause error) {
+//
+// READING is the failed one's stopped: one whose last sweeper has left says
+// nothing of the reading a later sweeper started.
+func (l *recordLatch) fail(reading chan struct{}, cause error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.stop == nil || l.stopped != reading {
+		return
+	}
 	l.failed = cause
 	for _, s := range l.sweepers {
 		s.fault(cause)
