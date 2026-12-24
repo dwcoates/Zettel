@@ -76,11 +76,14 @@ func main() {
 		fmt.Fprintf(os.Stderr, "sockethold: opening the log failed: %v\n", err)
 		os.Exit(1)
 	}
-	defer func() { _ = closeLog() }()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	fromManager := func(names []string) ([]activate.Socket, error) { return activate.Sockets(names, bind) }
-	if err := run(ctx, *control, hold, fromManager, log, os.Getenv); err != nil {
+	err = run(ctx, *control, hold, fromManager, log, os.Getenv)
+	// CLOSED ON EVERY EXIT: a deferred close is skipped by os.Exit, and with it
+	// the counts of repeated records the log still holds.
+	_ = closeLog()
+	if err != nil {
 		os.Exit(1)
 	}
 }
