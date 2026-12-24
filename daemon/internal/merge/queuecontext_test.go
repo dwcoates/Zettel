@@ -67,11 +67,50 @@ func TestARequestSwitchedBeforeTheSwitchWasTurnedOffReturnsToItsModel(t *testing
 	}
 }
 
-func TestATestRepairOfAnUnswitchedMergeRunsOnItsOwnModel(t *testing.T) {
+func TestATestRepairOfAMergeTheUserPutInLineSwitchesAndHoldsItsModel(t *testing.T) {
+	// Arrange: the user's own ask enters the queue with no switch.
+	h := newHarness(t)
+	failsOnceThenLands(h)
+	delete(h.db.restoreModels, theWorkspace)
+	h.db.sessions[theWorkspace] = wsm.Session{Workspace: theWorkspace, Model: testSessionModel}
+	h.o.repoOf[theWorkspace] = h.repoKey()
+
+	// Act
+	err := h.o.intoRemediationModel(context.Background(), theWorkspace)
+
+	// Assert
+	if err != nil || h.db.restoreModels[theWorkspace] != testSessionModel {
+		t.Fatalf("intoRemediationModel = %v holding %q, want %q held for its return", err, h.db.restoreModels[theWorkspace], testSessionModel)
+	}
+	if want := []modelSwitch{{ws: theWorkspace, model: RemediationModel, applied: true}}; !slices.Equal(h.modelSwitches, want) || len(h.queueCompactions) != 1 {
+		t.Fatalf("switches = %v, compactions = %v; want %v and one", h.modelSwitches, h.queueCompactions, want)
+	}
+}
+
+func TestATestRepairIsNotHandedOverWhenItsOwnModelCannotBeHeld(t *testing.T) {
+	// Arrange: the workspace has no session to read a model from.
+	h := newHarness(t)
+	failsOnceThenLands(h)
+	delete(h.db.restoreModels, theWorkspace)
+	delete(h.db.sessions, theWorkspace)
+	h.o.repoOf[theWorkspace] = h.repoKey()
+
+	// Act
+	err := h.o.intoRemediationModel(context.Background(), theWorkspace)
+
+	// Assert
+	recs := h.recordsFor("error", opEnqueueCompaction, "could not record the model the workspace returns to; the repair is not handed to it")
+	if err == nil || len(recs) != 1 || len(h.modelSwitches) != 0 {
+		t.Fatalf("intoRemediationModel = %v, records = %v, switches = %v; want the failure recorded once and no switch", err, h.logs.Records(), h.modelSwitches)
+	}
+}
+
+func TestATestRepairOfAnUnswitchedMergeRunsOnItsOwnModelWhereTheSwitchIsOff(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
 	failsOnceThenLands(h)
 	delete(h.db.restoreModels, theWorkspace)
+	h.db.contextOff = wsm.QueueContextOptimization{ModelSwitch: true}
 
 	// Act
 	admitted(t, h)
@@ -235,6 +274,36 @@ func TestSetContextOptimizationSurfacesAStoreFailure(t *testing.T) {
 			// Assert
 			if err == nil || len(h.recordsFor("error", opQueueContext, tt.message)) != 1 {
 				t.Fatalf("SetContextOptimization = %v with records %v, want the failure answered and recorded once", err, h.logs.Records())
+			}
+		})
+	}
+}
+
+func TestTheQueueLeadsOwnRepairFollowsTheQueueItLeads(t *testing.T) {
+	tests := []struct {
+		name        string
+		off         wsm.QueueContextOptimization
+		switches    []modelSwitch
+		compactions int
+	}{
+		{name: "both on", switches: []modelSwitch{{ws: "ws-fixer", model: RemediationModel, applied: true}}, compactions: 1},
+		{name: "the switch off", off: wsm.QueueContextOptimization{ModelSwitch: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := finishing(t)
+			h.db.contextOff = tt.off
+
+			// Act
+			err := h.o.intoRemediationModel(context.Background(), "ws-fixer")
+
+			// Assert
+			if err != nil || !slices.Equal(h.modelSwitches, tt.switches) || len(h.queueCompactions) != tt.compactions {
+				t.Fatalf("intoRemediationModel = %v, switches = %v, compactions = %v; want %v and %d", err, h.modelSwitches, h.queueCompactions, tt.switches, tt.compactions)
+			}
+			if held, ok := h.db.restoreModels["ws-fixer"]; ok {
+				t.Fatalf("held %q for the lead, whose finish has no ending that restores it", held)
 			}
 		})
 	}
