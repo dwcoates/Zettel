@@ -5,6 +5,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/ladder"
 )
 
 // A JOINING DAEMON PUBLISHES NO ARM IT HAS NOT THE FACTS FOR (2026-11-24).
@@ -43,24 +44,24 @@ import (
 // owes the facts from its start to its settle, because a start it drains
 // can end before it has taken the row's merges back.
 
-// heldArm answers the arm WS draws from the incumbent rather than from its own
+// heldArms answers the arms WS draws from the incumbent rather than from its own
 // facts, and where it was read: the mirror's, for a row not yet adopted, or
 // the carried one, for a row whose facts are not settled. Caller holds mu.
-func (r *resolver) heldArm(ws ids.WorkspaceID, s *wsState) (arm, source string, held bool) {
-	if arm, mirrored := r.state.incumbentArms[ws]; mirrored {
-		return arm, "incumbent", true
+func (r *resolver) heldArms(ws ids.WorkspaceID, s *wsState) (arms ladder.RowArms, source string, held bool) {
+	if arms, mirrored := r.state.incumbentArms[ws]; mirrored {
+		return arms, "incumbent", true
 	}
-	if s.carried != "" {
+	if s.carried.Status != "" {
 		return s.carried, "carried", true
 	}
-	return "", "", false
+	return ladder.RowArms{}, "", false
 }
 
 // carryLetGo carries, for every row BEFORE mirrored and AFTER does not, the
 // arm BEFORE drew, unless the row's facts are already declared in. Caller
 // holds mu.
-func (r *resolver) carryLetGo(before, after map[ids.WorkspaceID]string) {
-	for ws, arm := range before {
+func (r *resolver) carryLetGo(before, after map[ids.WorkspaceID]ladder.RowArms) {
+	for ws, arms := range before {
 		if _, still := after[ws]; still {
 			continue
 		}
@@ -68,11 +69,11 @@ func (r *resolver) carryLetGo(before, after map[ids.WorkspaceID]string) {
 		if s.settleAsked {
 			continue
 		}
-		s.carried = arm
+		s.carried = arms
 		r.state.touch(ws)
 		r.logFor(ws).Debug("daemon.sidebar.arm_carried",
 			"the mirror let go of the row before its facts were settled; it keeps the incumbent's arm",
-			dlog.Context{"arm": arm})
+			dlog.Context{"arm": arms.Status, "session": arms.Session})
 	}
 }
 
@@ -80,24 +81,24 @@ func (r *resolver) carryLetGo(before, after map[ids.WorkspaceID]string) {
 // ended while the row is carried and no adoption owes its facts (the
 // bring-up marker's falling edge). Caller holds mu.
 func (r *resolver) startEnded(ws ids.WorkspaceID, s *wsState) {
-	if s.carried == "" || s.settleAsked || s.adoptionOwes {
+	if s.carried.Status == "" || s.settleAsked || s.adoptionOwes {
 		return
 	}
 	r.logFor(ws).Info("daemon.sidebar.facts_settled_by_start",
 		"a start of the carried row's session that this daemon ran has ended; its session's facts are this daemon's own",
-		dlog.Context{"carried": s.carried})
+		dlog.Context{"carried": s.carried.Status})
 	s.settleAsked = true
 }
 
 // releaseCarry lets go of WS's carried arm once its facts are settled. Caller
 // holds mu.
 func (r *resolver) releaseCarry(ws ids.WorkspaceID, s *wsState) {
-	if s.carried == "" || !s.settleAsked || s.bringingUp {
+	if s.carried.Status == "" || !s.settleAsked || s.bringingUp {
 		return
 	}
 	r.logFor(ws).Info("daemon.sidebar.arm_carry_released",
-		"the row's facts are settled; it is drawn from this daemon's own facts from here", dlog.Context{"carried": s.carried})
-	s.carried = ""
+		"the row's facts are settled; it is drawn from this daemon's own facts from here", dlog.Context{"carried": s.carried.Status})
+	s.carried = ladder.RowArms{}
 	r.state.touch(ws)
 }
 

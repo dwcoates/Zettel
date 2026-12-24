@@ -18,6 +18,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/health"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/rostermirror/rostermirrortest"
 	"zettel/daemon/internal/sessionlock"
@@ -3110,7 +3111,7 @@ func incumbentRoster(ws ids.WorkspaceID) *zettelv1.WatchWorkspaceRosterResponse 
 }
 
 // awaitIncumbentArms waits for the mirror to install arms satisfying OK.
-func awaitIncumbentArms(t *testing.T, h *harness, what string, ok func(map[ids.WorkspaceID]string) bool) {
+func awaitIncumbentArms(t *testing.T, h *harness, what string, ok func(map[ids.WorkspaceID]ladder.RowArms) bool) {
 	t.Helper()
 	deadline := time.After(5 * time.Second)
 	for {
@@ -3129,8 +3130,8 @@ func TestAJoiningDaemonsRowNotYetAdoptedFollowsTheIncumbentUntilItIsAdopted(t *t
 	// Arrange
 	h, ws, stream := joiningMirror(t)
 	stream.Frames <- incumbentRoster(ws)
-	awaitIncumbentArms(t, h, "the incumbent's thinking arm", func(arms map[ids.WorkspaceID]string) bool {
-		return arms[ws] == "thinking"
+	awaitIncumbentArms(t, h, "the incumbent's thinking arm", func(arms map[ids.WorkspaceID]ladder.RowArms) bool {
+		return arms[ws].Status == "thinking"
 	})
 
 	// Act
@@ -3139,7 +3140,7 @@ func TestAJoiningDaemonsRowNotYetAdoptedFollowsTheIncumbentUntilItIsAdopted(t *t
 	}
 
 	// Assert
-	awaitIncumbentArms(t, h, "no arm for the adopted workspace", func(arms map[ids.WorkspaceID]string) bool {
+	awaitIncumbentArms(t, h, "no arm for the adopted workspace", func(arms map[ids.WorkspaceID]ladder.RowArms) bool {
 		_, mirrored := arms[ws]
 		return !mirrored
 	})
@@ -3149,15 +3150,15 @@ func TestTheTakeoverStopsTheRosterMirror(t *testing.T) {
 	// Arrange
 	h, ws, stream := joiningMirror(t)
 	stream.Frames <- incumbentRoster(ws)
-	awaitIncumbentArms(t, h, "the incumbent's thinking arm", func(arms map[ids.WorkspaceID]string) bool {
-		return arms[ws] == "thinking"
+	awaitIncumbentArms(t, h, "the incumbent's thinking arm", func(arms map[ids.WorkspaceID]ladder.RowArms) bool {
+		return arms[ws].Status == "thinking"
 	})
 
 	// Act
 	h.c.becomeIncumbent(nil)
 
 	// Assert
-	awaitIncumbentArms(t, h, "an empty mirror", func(arms map[ids.WorkspaceID]string) bool { return len(arms) == 0 })
+	awaitIncumbentArms(t, h, "an empty mirror", func(arms map[ids.WorkspaceID]ladder.RowArms) bool { return len(arms) == 0 })
 	rec, err := h.log.Await(context.Background(), dlog.RecordQuery{Level: "info", Operation: rostermirror.Op,
 		Message: "the mirror stopped; every row is this daemon's own"})
 	if err != nil || rec.Context["stopped_because"] != "no older daemon serves anything; this daemon took over" {

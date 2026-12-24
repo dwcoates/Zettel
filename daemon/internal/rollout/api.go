@@ -40,6 +40,7 @@ import (
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/hotreload"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/rostermirror"
 	"zettel/daemon/internal/sessionlock"
@@ -397,7 +398,7 @@ type Deps struct {
 	// first after the incumbent's roster stream ended. All three are required
 	// beside IncumbentAddress.
 	DialIncumbentRoster   rostermirror.Dial
-	IncumbentArms         func(arms map[ids.WorkspaceID]string)
+	IncumbentArms         func(arms map[ids.WorkspaceID]ladder.RowArms)
 	NextRosterPublication func(fn func(revision uint64))
 	// Instance identifies this daemon process for serving ownership.
 	Instance ids.InstanceID

@@ -1338,10 +1338,10 @@ func (r *resolver) SetReplacing(ws ids.WorkspaceID, replacing bool) {
 
 // SetIncumbentArms implements Resolver. The map is copied, so the caller's
 // later writes to it cannot reach a render.
-func (r *resolver) SetIncumbentArms(arms map[ids.WorkspaceID]string) {
-	var copied map[ids.WorkspaceID]string
+func (r *resolver) SetIncumbentArms(arms map[ids.WorkspaceID]ladder.RowArms) {
+	var copied map[ids.WorkspaceID]ladder.RowArms
 	if len(arms) > 0 {
-		copied = make(map[ids.WorkspaceID]string, len(arms))
+		copied = make(map[ids.WorkspaceID]ladder.RowArms, len(arms))
 		for ws, arm := range arms {
 			copied[ws] = arm
 		}
