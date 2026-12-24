@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	testrunv1 "zettel/proto/testrun/v1"
+
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -206,11 +208,42 @@ func TestATransferEndsTheFinishsRunBeforeTheWorkspaceMoves(t *testing.T) {
 	}
 }
 
+// parkedWrites is a store whose two writes of a gate's verdict each wait on
+// the hook set for them first.
+type parkedWrites struct {
+	wsm.DB
+	passing, recordingCases func()
+}
+
+func (p *parkedWrites) PassRemediationGate(ctx context.Context, ws ids.WorkspaceID, head string, at time.Time) (bool, error) {
+	if p.passing != nil {
+		p.passing()
+	}
+	return p.DB.PassRemediationGate(ctx, ws, head, at)
+}
+
+func (p *parkedWrites) RecordTestCases(ctx context.Context, ws ids.WorkspaceID, cases []*testrunv1.TestSelection, at int64) error {
+	if p.recordingCases != nil {
+		p.recordingCases()
+	}
+	return p.DB.RecordTestCases(ctx, ws, cases, at)
+}
+
 func TestATransferWaitsForTheActAFinishCarriesWhole(t *testing.T) {
 	// holdLanding parks the landing's script until its release.
 	holdLanding := func(h *harness) (entered <-chan struct{}, release func()) {
 		began, let := h.hooks.hold("feature", "")
 		return began, func() { close(let) }
+	}
+	// holdWrite parks the store write PARK hooks until its release.
+	holdWrite := func(park func(p *parkedWrites, wait func())) func(h *harness) (<-chan struct{}, func()) {
+		return func(h *harness) (<-chan struct{}, func()) {
+			began, let := make(chan struct{}), make(chan struct{})
+			parked := &parkedWrites{DB: h.o.deps.DB}
+			park(parked, func() { close(began); <-let })
+			h.o.deps.DB = parked
+			return began, func() { close(let) }
+		}
 	}
 	tests := []struct {
 		name    string
@@ -236,6 +269,13 @@ func TestATransferWaitsForTheActAFinishCarriesWhole(t *testing.T) {
 				h.queue.onSubmit = func(promptqueue.Submission) { close(began); <-let }
 				return began, func() { close(let) }
 			}},
+		{name: "a gate's pass is recorded before the workspace moves, and nothing lands here", want: wsm.RemediationLanding,
+			hold: holdWrite(func(p *parkedWrites, wait func()) { p.passing = wait })},
+		{name: "a failed gate's cases are recorded before the workspace moves, and the next daemon gates again", want: wsm.RemediationGating,
+			arrange: func(h *harness) {
+				h.runner.runs = []scriptedRun{{Output: failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)"), Code: 1}}
+			},
+			hold: holdWrite(func(p *parkedWrites, wait func()) { p.recordingCases = wait })},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -363,6 +403,28 @@ func TestCarry(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAFinishRefusedItsNextActForTheMoveIsMovedThoughTheExitCutItFirst(t *testing.T) {
+	// Arrange: the daemon's exit cut the run, then its workspace was handed on.
+	h := finishing(t)
+	landedFinish(t, h)
+	life, exit := context.WithCancel(context.Background())
+	h.o.mu.Lock()
+	ctx, r := h.o.newFinishRunLocked(life, "ws-fixer")
+	exit()
+	h.o.handFinishOnLocked("ws-fixer", suspendTransfer)
+	h.o.mu.Unlock()
+	refused := r.carry(ctx, time.Second, func() error { return nil })
+
+	// Act
+	h.o.finishStepEnded(ctx, r, *finishOf(t, h), dlog.Context{"workspace": "ws-fixer"}, refused)
+
+	// Assert
+	if !errors.Is(refused, errHandedOver) || !logged(h, "info", finishMovedRecord) {
+		t.Fatalf("refused %v, records %v; want the finish recorded as moved", refused, h.logs.Records())
+	}
+	noErrors(t, h)
 }
 
 func TestAnActCarriedInsideAnotherPanics(t *testing.T) {
@@ -901,8 +963,9 @@ func TestASendBackThatFailsAsItsWorkspaceMovesIsPutBeforeTheUser(t *testing.T) {
 		t.Fatalf("SuspendForTransfer: %v", err)
 	}
 	receiveWithin(t, done, "the finish request's end")
-	if f := finishOf(t, h); f != nil || heldEscalation(t, h) != "ws-fixer" {
-		t.Fatalf("finish %+v, check %+v; want the finish ended and escalated", f, owedCheck(t, h))
+	// The escalation's own brief is refused too, so it stands untold.
+	if f, m := finishOf(t, h), owedCheck(t, h); f != nil || m == nil || !m.Escalated() {
+		t.Fatalf("finish %+v, check %+v; want the finish ended and escalated", f, m)
 	}
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediationFinish, Message: finishUnbriefedRecord})
 	if !ok || record.Context["workspace"] != "ws-fixer" || record.Context["error"] != "the prompt queue is closed" {

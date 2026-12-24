@@ -480,7 +480,7 @@ func (o *orchestrator) remediationStepFailed(ctx context.Context, r *finishRun, 
 	if o.deployCheckCut(ctx, fields, "the send-back of the remediation's failed finish step", resumeErr) {
 		return
 	}
-	abandonErr := r.carry(ctx, finishStoreBound, func() error {
+	abandonErr := r.carry(ctx, finishSendBackBound, func() error {
 		return o.abandonUnsent(ctx, r, f, resumeErr, fields)
 	})
 	if abandonErr != nil && !o.movedWithWorkspace(ctx, r, fields, abandonErr) {
@@ -708,7 +708,7 @@ func finishMoved(err error, moved bool, f wsm.RemediationFinish, to wsm.Remediat
 // one whose lead could not be briefed is put before the user in the same act,
 // and only when that fails too is the failure answered.
 func (o *orchestrator) resumeRemediation(ctx context.Context, r *finishRun, f wsm.RemediationFinish, brief string, values map[string]string, fields dlog.Context) error {
-	return r.carry(ctx, finishStoreBound, func() error {
+	return r.carry(ctx, finishSendBackBound, func() error {
 		err := o.sendBack(ctx, r, f, brief, values, fields)
 		if err == nil || r.step != wsm.RemediationFixing || cutUnder(ctx, err) {
 			return err

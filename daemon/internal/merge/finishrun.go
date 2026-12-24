@@ -91,10 +91,13 @@ const (
 // has to let go (terminalDrainBound). Measured in the daemon's log over the 30
 // hours before 2026-12-24.
 const (
-	// finishStoreBound is about twice the worst act of store writes, a brief
-	// and a redraw: a send-back's 1.2s to brief the lead, and 3.3s for the
-	// queue's redraw after it.
+	// finishStoreBound is about three times the worst act of store writes and
+	// one redraw: the queue's redraw took up to 3.3s.
 	finishStoreBound = 10 * time.Second
+	// finishSendBackBound is about twice the worst send-back, one that ends
+	// before the user: the lead's failed brief and the escalation's, 1.2s
+	// each, and the four redraws around them, 3.3s each.
+	finishSendBackBound = 32 * time.Second
 	// finishLandingBound is the landing script's own bound and its grace, then
 	// finishStoreBound for its record and redraw. A landing took 2.6s to 6.4s from
 	// its gate's pass to its record; the script alone may take its whole bound.
@@ -227,7 +230,9 @@ func movedUnder(ctx context.Context) bool {
 // serves the workspace next does the recorded step again, so nothing goes back
 // to the lead. A step that failed by itself meanwhile fails there again.
 func (o *orchestrator) movedWithWorkspace(ctx context.Context, r *finishRun, fields dlog.Context, err error) bool {
-	if !movedUnder(ctx) {
+	// THE ACT REFUSED FOR THE MOVE SAYS SO ITSELF (carry), under a run the
+	// daemon's exit cut first as well.
+	if !movedUnder(ctx) && !errors.Is(err, errHandedOver) {
 		return false
 	}
 	// A FINISH PUT BEFORE THE USER ENDED (endGivenUpFinish records it): nothing
