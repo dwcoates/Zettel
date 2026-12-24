@@ -416,7 +416,63 @@ message CursorState {
   // which the reader treats as version 0 — so the whole file, up to the
   // offset, predates the current conversion.
   optional CursorConversion conversion = 5;
+  // WHICH LINES BEFORE `offset` A KEEP-ALIVE PRODUCED, so a reader that resumes
+  // here reads those lines alone, and not everything before `offset`, to know
+  // which later records descend from a keep-alive.
+  //
+  // UNSET ON A cursor_advance: the writer says nothing about the set. It is a
+  // sidecar older than this field, or the file is of a kind whose reader does
+  // not classify keep-alives (every kind but a session transcript). A set the
+  // store holds for the file stays complete to where it was, so it is served no
+  // more once `offset` has moved, until a later advance states the set again.
+  //
+  // UNSET WHEN SERVED: the store holds no set that is complete up to `offset`,
+  // which is never the claim that there are none. The reader must read
+  // everything before `offset` to learn them.
+  optional CursorKeepalive keepalive = 6;
 }
+
+// What an advance says of the keep-alive lines before its offset, or what the
+// store knows of them.
+//
+// THE STORE KEEPS THE SET AND THE OFFSET IT IS COMPLETE TO, and serves the set
+// only while that offset is the cursor's own. The two part when a writer that
+// does not know this message moves the cursor, or a store that does not know it
+// records the move: the set would then lack the newest keep-alives and look
+// whole.
+message CursorKeepalive {
+  // The arms exclude each other because an advance either replaces the set or
+  // leaves it. A SERVED cursor always carries `lines`. An advance that sets
+  // neither arm is refused as an invalid request.
+  oneof statement {
+    CursorKeepaliveLines lines = 1;
+    CursorKeepaliveUnchanged unchanged = 2;
+  }
+}
+
+// The whole set: where in the file each line a keep-alive produced begins.
+//
+// AN EMPTY SET IS A STATEMENT: no line before the cursor's offset is a
+// keep-alive's. On an advance it replaces whatever set the store held.
+message CursorKeepaliveLines {
+  // The offsets in ascending order, each as its distance in bytes from the one
+  // before, and the first as its distance from the start of the file. Keep-alive
+  // lines stand in small groups, so distances take a fraction of the bytes the
+  // offsets would.
+  //
+  // Only the first may be 0, since two lines never begin at one byte, and every
+  // line begins before the cursor's `offset`. An advance that breaks either rule
+  // is refused as an invalid request.
+  repeated uint64 offset_deltas = 1;
+}
+
+// The set the writer stated last for this file still holds at the new offset.
+//
+// THE STORE BELIEVES IT ONLY OF A COMPLETE SET, one complete up to the offset
+// the cursor had before this advance. Otherwise the set stays as far behind as
+// it was, because the writer that moved the cursor in between said nothing of
+// the lines it read.
+message CursorKeepaliveUnchanged {}
 
 // The conversion bookkeeping of one file's cursor: the version its bytes were
 // converted under, and whether a re-derivation of them is in progress.

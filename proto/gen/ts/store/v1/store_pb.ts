@@ -43,7 +43,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file store/v1/store.proto.
  */
 export const file_store_v1_store: GenFile = /*@__PURE__*/
-  fileDesc("ChRzdG9yZS92MS9zdG9yZS5wcm90bxIIc3RvcmUudjEi+AIKClN0b3JlRW50cnkSHgoFcGxhbmUYASABKAsyDy5zdG9yZS52MS5QbGFuZRIQCgh3cml0ZV9pZBgCIAEoCRISCgp1cHNlcnRfa2V5GAMgASgJEjIKDGFnZW50X3VwZGF0ZRgEIAEoCzIaLnN0b3JlLnYxLlN0b3JlQWdlbnRVcGRhdGVIABI4Cg5zZXNzaW9uX3VwZGF0ZRgFIAEoCzIeLmNvbnZlcnNhdGlvbi52MS5TZXNzaW9uVXBkYXRlSAASKgoEdHVybhgGIAEoCzIXLmNvbnZlcnNhdGlvbi52MS5UdXJuSWRIAYgBARIfChJjb252ZXJzaW9uX3ZlcnNpb24YByABKA1IAogBARI2CgVwbGFjZRgIIAEoCzIiLmNvbnZlcnNhdGlvbi52MS5Db252ZXJzYXRpb25QbGFjZUgDiAEBQgcKBWVudHJ5QgcKBV90dXJuQhUKE19jb252ZXJzaW9uX3ZlcnNpb25CCAoGX3BsYWNlIqYCChBTdG9yZUFnZW50VXBkYXRlEjAKCXRvcF9sZXZlbBgBIAEoCzIYLmNvbnZlcnNhdGlvbi52MS5BZ2VudElkSAGIAQESMgoPc2VydmVhYmxlX2ZyYW1lGAIgASgLMhcuc3RvcmUudjEuU3RvcmVQYWdlTGluZUgAEjQKDXVuc2VydmVkX2l0ZW0YAyABKAsyGy5zdG9yZS52MS5TdG9yZVVuc2VydmVkSXRlbUgAEigKBGJhc2gYBCABKAsyGC5zdG9yZS52MS5TdG9yZUFnZW50QmFzaEgAEjAKCHdvcmtmbG93GAUgASgLMhwuc3RvcmUudjEuU3RvcmVBZ2VudFdvcmtmbG93SABCDAoKYWdlbnRfaW5mb0IMCgpfdG9wX2xldmVsIrYBCg1TdG9yZVBhZ2VMaW5lEjEKDXBhZ2VfYWdlbnRfaWQYASABKAsyGC5jb252ZXJzYXRpb24udjEuQWdlbnRJZEgAEjwKDW93bmVyX3Vua25vd24YAyABKAsyIy5zdG9yZS52MS5TdG9yZVBhZ2VMaW5lT3duZXJVbmtub3duSAASLAoKYWdlbnRfaXRlbRgCIAEoCzIYLnN0b3JlLnYxLlN0b3JlQWdlbnRJdGVtQgYKBGJvb2siGwoZU3RvcmVQYWdlTGluZU93bmVyVW5rbm93biK4AQoOU3RvcmVBZ2VudEl0ZW0SNAoMYWdlbnRfcHJvbXB0GAEgASgLMhwuY29udmVyc2F0aW9uLnYxLkFnZW50UHJvbXB0SAASMgoLYWdlbnRfZnJhbWUYAiABKAsyGy5jb252ZXJzYXRpb24udjEuQWdlbnRGcmFtZUgAEjQKDHBlZXJfbWVzc2FnZRgDIAEoCzIcLmNvbnZlcnNhdGlvbi52MS5QZWVyTWVzc2FnZUgAQgYKBGl0ZW0iagoOU3RvcmVBZ2VudEJhc2gSLQoDcnVuGAEgASgLMiAuY29udmVyc2F0aW9uLnYxLkFnZW50QWN0aXZpdHlJZBIpCgVmcmFtZRgCIAEoCzIaLmNvbnZlcnNhdGlvbi52MS5BZ2VudEJhc2giagoSU3RvcmVBZ2VudFdvcmtmbG93EiUKA3J1bhgBIAEoCzIYLmNvbnZlcnNhdGlvbi52MS5BZ2VudElkEi0KBWZyYW1lGAIgASgLMh4uY29udmVyc2F0aW9uLnYxLkFnZW50V29ya2Zsb3ciXgoFUGxhbmUSJwoGc3RyZWFtGAEgASgLMhUuc3RvcmUudjEuUGxhbmVTdHJlYW1IABIjCgRmaWxlGAIgASgLMhMuc3RvcmUudjEuUGxhbmVGaWxlSABCBwoFcGxhbmUiDQoLUGxhbmVTdHJlYW0iCwoJUGxhbmVGaWxlIscBChFTdG9yZVVuc2VydmVkSXRlbRI4Cg92ZW5kb3Jfc3BlY2lmaWMYAiABKAsyHS5zdG9yZS52MS5TdG9yZVZlbmRvclNwZWNpZmljSAASKQoHdW5rbm93bhgDIAEoCzIWLnN0b3JlLnYxLlN0b3JlVW5rbm93bkgAEisKCHVucGFyc2VkGAQgASgLMhcuc3RvcmUudjEuU3RvcmVVbnBhcnNlZEgAQg8KDXVuc2VydmVkX2l0ZW1KBAgBEAJSCWtlZXBhbGl2ZSJJChNTdG9yZVZlbmRvclNwZWNpZmljEgwKBGtpbmQYASABKAkSJAoDcmF3GAIgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCJoCgxTdG9yZVVua25vd24SFQoNZGlzY3JpbWluYXRvchgBIAEoCRIbChNkaXNjcmltaW5hdG9yX2ZpZWxkGAIgASgJEiQKA3JhdxgDIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiUQoNU3RvcmVVbnBhcnNlZBIOCgZzb3VyY2UYASABKAkSDgoGb2Zmc2V0GAIgASgEEhMKC3BhcnNlX2Vycm9yGAMgASgJEgsKA3JhdxgEIAEoCSKNAgoKRW50cnlCYXRjaBIlCgdlbnRyaWVzGAEgAygLMhQuc3RvcmUudjEuU3RvcmVFbnRyeRIyCg5jdXJzb3JfYWR2YW5jZRgCIAEoCzIVLnN0b3JlLnYxLkN1cnNvclN0YXRlSACIAQESLgoOYWdlbnRfbG9jYXRvcnMYAyADKAsyFi5zdG9yZS52MS5BZ2VudExvY2F0b3ISLgoLcmV0aXJlbWVudHMYBCADKAsyGS5zdG9yZS52MS5TdG9yZVJldGlyZW1lbnQSMQoQc2hlbGxfcnVuX2NsYWltcxgFIAMoCzIXLnN0b3JlLnYxLlNoZWxsUnVuQ2xhaW1CEQoPX2N1cnNvcl9hZHZhbmNlIlYKDVNoZWxsUnVuQ2xhaW0SFgoOdmVuZG9yX3Rhc2tfaWQYASABKAkSLQoDcnVuGAIgASgLMiAuY29udmVyc2F0aW9uLnYxLkFnZW50QWN0aXZpdHlJZCJPCgxBZ2VudExvY2F0b3ISFgoOdmVuZG9yX3Rhc2tfaWQYASABKAkSJwoFYWdlbnQYAiABKAsyGC5jb252ZXJzYXRpb24udjEuQWdlbnRJZCJBCg9TdG9yZVJldGlyZW1lbnQSEgoKdXBzZXJ0X2tleRgBIAEoCRIaChJjb252ZXJzaW9uX3ZlcnNpb24YAiABKA0ijwEKC0N1cnNvclN0YXRlEg8KB2ZpbGVfaWQYASABKAkSDAoEcGF0aBgCIAEoCRIOCgZvZmZzZXQYAyABKAMSDQoFY2FycnkYBCABKAwSMwoKY29udmVyc2lvbhgFIAEoCzIaLnN0b3JlLnYxLkN1cnNvckNvbnZlcnNpb25IAIgBAUINCgtfY29udmVyc2lvbiKYAQoQQ3Vyc29yQ29udmVyc2lvbhIPCgd2ZXJzaW9uGAEgASgNEjQKB2N1cnJlbnQYAiABKAsyIS5zdG9yZS52MS5DdXJzb3JDb252ZXJzaW9uQ3VycmVudEgAEjQKB2hlYWxpbmcYAyABKAsyIS5zdG9yZS52MS5DdXJzb3JDb252ZXJzaW9uSGVhbGluZ0gAQgcKBXN0YXRlIhkKF0N1cnNvckNvbnZlcnNpb25DdXJyZW50IioKF0N1cnNvckNvbnZlcnNpb25IZWFsaW5nEg8KB3Rocm91Z2gYASABKAMiIQoQU3RvcmVJdGVtUG9pbnRlchINCgV2YWx1ZRgBIAEoCSKWAgoLU3RvcmVMaW5lQXQSJgoCYXQYASABKAsyGi5zdG9yZS52MS5TdG9yZUl0ZW1Qb2ludGVyEiUKBGxpbmUYAiABKAsyFy5zdG9yZS52MS5TdG9yZVBhZ2VMaW5lEioKBHR1cm4YAyABKAsyFy5jb252ZXJzYXRpb24udjEuVHVybklkSAGIAQESPAoOcmVjb3JkZWRfcGxhY2UYBCABKAsyIi5jb252ZXJzYXRpb24udjEuQ29udmVyc2F0aW9uUGxhY2VIABI8Cg5yZWNlaXZlZF9wbGFjZRgFIAEoCzIiLmNvbnZlcnNhdGlvbi52MS5Db252ZXJzYXRpb25QbGFjZUgAQgcKBXBsYWNlQgcKBV90dXJuIkIKEVJlYWRBZ2VudFBhZ2VNb3JlEi0KCWxhc3RfaXRlbRgBIAEoCzIaLnN0b3JlLnYxLlN0b3JlSXRlbVBvaW50ZXIiFAoSUmVhZEFnZW50UGFnZUZsb29yIiIKEUFnZW50U2Vzc2lvblRva2VuEg0KBXZhbHVlGAEgASgJItoBChBBZ2VudFNlc3Npb25QYWdlEiQKBWxpbmVzGAEgAygLMhUuc3RvcmUudjEuU3RvcmVMaW5lQXQSKwoEbW9yZRgCIAEoCzIbLnN0b3JlLnYxLlJlYWRBZ2VudFBhZ2VNb3JlSAASLQoFZmxvb3IYAyABKAsyHC5zdG9yZS52MS5SZWFkQWdlbnRQYWdlRmxvb3JIABImCgVoZWFkcxgFIAMoCzIXLnN0b3JlLnYxLlN0b3JlVHVybkhlYWRCCgoIYm91bmRhcnlKBAgEEAVSCnR1cm5faGVhZHMisgEKDVN0b3JlVHVybkhlYWQSIwoEbGluZRgBIAEoCzIVLnN0b3JlLnYxLlN0b3JlTGluZUF0EjMKCGFkamFjZW50GAIgASgLMh8uc3RvcmUudjEuU3RvcmVUdXJuSGVhZEFkamFjZW50SAASPAoNc3RlcHNfYmV0d2VlbhgDIAEoCzIjLnN0b3JlLnYxLlN0b3JlVHVybkhlYWRTdGVwc0JldHdlZW5IAEIJCgdiZXR3ZWVuIhcKFVN0b3JlVHVybkhlYWRBZGphY2VudCIbChlTdG9yZVR1cm5IZWFkU3RlcHNCZXR3ZWVuQh9aHXpldHRlbC9wcm90by9zdG9yZS92MTtzdG9yZXYxYgZwcm90bzM", [file_google_protobuf_struct, file_conversation_v1_agent, file_conversation_v1_agent_activity, file_conversation_v1_history, file_conversation_v1_peer, file_conversation_v1_session, file_conversation_v1_turn]);
+  fileDesc("ChRzdG9yZS92MS9zdG9yZS5wcm90bxIIc3RvcmUudjEi+AIKClN0b3JlRW50cnkSHgoFcGxhbmUYASABKAsyDy5zdG9yZS52MS5QbGFuZRIQCgh3cml0ZV9pZBgCIAEoCRISCgp1cHNlcnRfa2V5GAMgASgJEjIKDGFnZW50X3VwZGF0ZRgEIAEoCzIaLnN0b3JlLnYxLlN0b3JlQWdlbnRVcGRhdGVIABI4Cg5zZXNzaW9uX3VwZGF0ZRgFIAEoCzIeLmNvbnZlcnNhdGlvbi52MS5TZXNzaW9uVXBkYXRlSAASKgoEdHVybhgGIAEoCzIXLmNvbnZlcnNhdGlvbi52MS5UdXJuSWRIAYgBARIfChJjb252ZXJzaW9uX3ZlcnNpb24YByABKA1IAogBARI2CgVwbGFjZRgIIAEoCzIiLmNvbnZlcnNhdGlvbi52MS5Db252ZXJzYXRpb25QbGFjZUgDiAEBQgcKBWVudHJ5QgcKBV90dXJuQhUKE19jb252ZXJzaW9uX3ZlcnNpb25CCAoGX3BsYWNlIqYCChBTdG9yZUFnZW50VXBkYXRlEjAKCXRvcF9sZXZlbBgBIAEoCzIYLmNvbnZlcnNhdGlvbi52MS5BZ2VudElkSAGIAQESMgoPc2VydmVhYmxlX2ZyYW1lGAIgASgLMhcuc3RvcmUudjEuU3RvcmVQYWdlTGluZUgAEjQKDXVuc2VydmVkX2l0ZW0YAyABKAsyGy5zdG9yZS52MS5TdG9yZVVuc2VydmVkSXRlbUgAEigKBGJhc2gYBCABKAsyGC5zdG9yZS52MS5TdG9yZUFnZW50QmFzaEgAEjAKCHdvcmtmbG93GAUgASgLMhwuc3RvcmUudjEuU3RvcmVBZ2VudFdvcmtmbG93SABCDAoKYWdlbnRfaW5mb0IMCgpfdG9wX2xldmVsIrYBCg1TdG9yZVBhZ2VMaW5lEjEKDXBhZ2VfYWdlbnRfaWQYASABKAsyGC5jb252ZXJzYXRpb24udjEuQWdlbnRJZEgAEjwKDW93bmVyX3Vua25vd24YAyABKAsyIy5zdG9yZS52MS5TdG9yZVBhZ2VMaW5lT3duZXJVbmtub3duSAASLAoKYWdlbnRfaXRlbRgCIAEoCzIYLnN0b3JlLnYxLlN0b3JlQWdlbnRJdGVtQgYKBGJvb2siGwoZU3RvcmVQYWdlTGluZU93bmVyVW5rbm93biK4AQoOU3RvcmVBZ2VudEl0ZW0SNAoMYWdlbnRfcHJvbXB0GAEgASgLMhwuY29udmVyc2F0aW9uLnYxLkFnZW50UHJvbXB0SAASMgoLYWdlbnRfZnJhbWUYAiABKAsyGy5jb252ZXJzYXRpb24udjEuQWdlbnRGcmFtZUgAEjQKDHBlZXJfbWVzc2FnZRgDIAEoCzIcLmNvbnZlcnNhdGlvbi52MS5QZWVyTWVzc2FnZUgAQgYKBGl0ZW0iagoOU3RvcmVBZ2VudEJhc2gSLQoDcnVuGAEgASgLMiAuY29udmVyc2F0aW9uLnYxLkFnZW50QWN0aXZpdHlJZBIpCgVmcmFtZRgCIAEoCzIaLmNvbnZlcnNhdGlvbi52MS5BZ2VudEJhc2giagoSU3RvcmVBZ2VudFdvcmtmbG93EiUKA3J1bhgBIAEoCzIYLmNvbnZlcnNhdGlvbi52MS5BZ2VudElkEi0KBWZyYW1lGAIgASgLMh4uY29udmVyc2F0aW9uLnYxLkFnZW50V29ya2Zsb3ciXgoFUGxhbmUSJwoGc3RyZWFtGAEgASgLMhUuc3RvcmUudjEuUGxhbmVTdHJlYW1IABIjCgRmaWxlGAIgASgLMhMuc3RvcmUudjEuUGxhbmVGaWxlSABCBwoFcGxhbmUiDQoLUGxhbmVTdHJlYW0iCwoJUGxhbmVGaWxlIscBChFTdG9yZVVuc2VydmVkSXRlbRI4Cg92ZW5kb3Jfc3BlY2lmaWMYAiABKAsyHS5zdG9yZS52MS5TdG9yZVZlbmRvclNwZWNpZmljSAASKQoHdW5rbm93bhgDIAEoCzIWLnN0b3JlLnYxLlN0b3JlVW5rbm93bkgAEisKCHVucGFyc2VkGAQgASgLMhcuc3RvcmUudjEuU3RvcmVVbnBhcnNlZEgAQg8KDXVuc2VydmVkX2l0ZW1KBAgBEAJSCWtlZXBhbGl2ZSJJChNTdG9yZVZlbmRvclNwZWNpZmljEgwKBGtpbmQYASABKAkSJAoDcmF3GAIgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdCJoCgxTdG9yZVVua25vd24SFQoNZGlzY3JpbWluYXRvchgBIAEoCRIbChNkaXNjcmltaW5hdG9yX2ZpZWxkGAIgASgJEiQKA3JhdxgDIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiUQoNU3RvcmVVbnBhcnNlZBIOCgZzb3VyY2UYASABKAkSDgoGb2Zmc2V0GAIgASgEEhMKC3BhcnNlX2Vycm9yGAMgASgJEgsKA3JhdxgEIAEoCSKNAgoKRW50cnlCYXRjaBIlCgdlbnRyaWVzGAEgAygLMhQuc3RvcmUudjEuU3RvcmVFbnRyeRIyCg5jdXJzb3JfYWR2YW5jZRgCIAEoCzIVLnN0b3JlLnYxLkN1cnNvclN0YXRlSACIAQESLgoOYWdlbnRfbG9jYXRvcnMYAyADKAsyFi5zdG9yZS52MS5BZ2VudExvY2F0b3ISLgoLcmV0aXJlbWVudHMYBCADKAsyGS5zdG9yZS52MS5TdG9yZVJldGlyZW1lbnQSMQoQc2hlbGxfcnVuX2NsYWltcxgFIAMoCzIXLnN0b3JlLnYxLlNoZWxsUnVuQ2xhaW1CEQoPX2N1cnNvcl9hZHZhbmNlIlYKDVNoZWxsUnVuQ2xhaW0SFgoOdmVuZG9yX3Rhc2tfaWQYASABKAkSLQoDcnVuGAIgASgLMiAuY29udmVyc2F0aW9uLnYxLkFnZW50QWN0aXZpdHlJZCJPCgxBZ2VudExvY2F0b3ISFgoOdmVuZG9yX3Rhc2tfaWQYASABKAkSJwoFYWdlbnQYAiABKAsyGC5jb252ZXJzYXRpb24udjEuQWdlbnRJZCJBCg9TdG9yZVJldGlyZW1lbnQSEgoKdXBzZXJ0X2tleRgBIAEoCRIaChJjb252ZXJzaW9uX3ZlcnNpb24YAiABKA0i0AEKC0N1cnNvclN0YXRlEg8KB2ZpbGVfaWQYASABKAkSDAoEcGF0aBgCIAEoCRIOCgZvZmZzZXQYAyABKAMSDQoFY2FycnkYBCABKAwSMwoKY29udmVyc2lvbhgFIAEoCzIaLnN0b3JlLnYxLkN1cnNvckNvbnZlcnNpb25IAIgBARIxCglrZWVwYWxpdmUYBiABKAsyGS5zdG9yZS52MS5DdXJzb3JLZWVwYWxpdmVIAYgBAUINCgtfY29udmVyc2lvbkIMCgpfa2VlcGFsaXZlIogBCg9DdXJzb3JLZWVwYWxpdmUSLwoFbGluZXMYASABKAsyHi5zdG9yZS52MS5DdXJzb3JLZWVwYWxpdmVMaW5lc0gAEjcKCXVuY2hhbmdlZBgCIAEoCzIiLnN0b3JlLnYxLkN1cnNvcktlZXBhbGl2ZVVuY2hhbmdlZEgAQgsKCXN0YXRlbWVudCItChRDdXJzb3JLZWVwYWxpdmVMaW5lcxIVCg1vZmZzZXRfZGVsdGFzGAEgAygEIhoKGEN1cnNvcktlZXBhbGl2ZVVuY2hhbmdlZCKYAQoQQ3Vyc29yQ29udmVyc2lvbhIPCgd2ZXJzaW9uGAEgASgNEjQKB2N1cnJlbnQYAiABKAsyIS5zdG9yZS52MS5DdXJzb3JDb252ZXJzaW9uQ3VycmVudEgAEjQKB2hlYWxpbmcYAyABKAsyIS5zdG9yZS52MS5DdXJzb3JDb252ZXJzaW9uSGVhbGluZ0gAQgcKBXN0YXRlIhkKF0N1cnNvckNvbnZlcnNpb25DdXJyZW50IioKF0N1cnNvckNvbnZlcnNpb25IZWFsaW5nEg8KB3Rocm91Z2gYASABKAMiIQoQU3RvcmVJdGVtUG9pbnRlchINCgV2YWx1ZRgBIAEoCSKWAgoLU3RvcmVMaW5lQXQSJgoCYXQYASABKAsyGi5zdG9yZS52MS5TdG9yZUl0ZW1Qb2ludGVyEiUKBGxpbmUYAiABKAsyFy5zdG9yZS52MS5TdG9yZVBhZ2VMaW5lEioKBHR1cm4YAyABKAsyFy5jb252ZXJzYXRpb24udjEuVHVybklkSAGIAQESPAoOcmVjb3JkZWRfcGxhY2UYBCABKAsyIi5jb252ZXJzYXRpb24udjEuQ29udmVyc2F0aW9uUGxhY2VIABI8Cg5yZWNlaXZlZF9wbGFjZRgFIAEoCzIiLmNvbnZlcnNhdGlvbi52MS5Db252ZXJzYXRpb25QbGFjZUgAQgcKBXBsYWNlQgcKBV90dXJuIkIKEVJlYWRBZ2VudFBhZ2VNb3JlEi0KCWxhc3RfaXRlbRgBIAEoCzIaLnN0b3JlLnYxLlN0b3JlSXRlbVBvaW50ZXIiFAoSUmVhZEFnZW50UGFnZUZsb29yIiIKEUFnZW50U2Vzc2lvblRva2VuEg0KBXZhbHVlGAEgASgJItoBChBBZ2VudFNlc3Npb25QYWdlEiQKBWxpbmVzGAEgAygLMhUuc3RvcmUudjEuU3RvcmVMaW5lQXQSKwoEbW9yZRgCIAEoCzIbLnN0b3JlLnYxLlJlYWRBZ2VudFBhZ2VNb3JlSAASLQoFZmxvb3IYAyABKAsyHC5zdG9yZS52MS5SZWFkQWdlbnRQYWdlRmxvb3JIABImCgVoZWFkcxgFIAMoCzIXLnN0b3JlLnYxLlN0b3JlVHVybkhlYWRCCgoIYm91bmRhcnlKBAgEEAVSCnR1cm5faGVhZHMisgEKDVN0b3JlVHVybkhlYWQSIwoEbGluZRgBIAEoCzIVLnN0b3JlLnYxLlN0b3JlTGluZUF0EjMKCGFkamFjZW50GAIgASgLMh8uc3RvcmUudjEuU3RvcmVUdXJuSGVhZEFkamFjZW50SAASPAoNc3RlcHNfYmV0d2VlbhgDIAEoCzIjLnN0b3JlLnYxLlN0b3JlVHVybkhlYWRTdGVwc0JldHdlZW5IAEIJCgdiZXR3ZWVuIhcKFVN0b3JlVHVybkhlYWRBZGphY2VudCIbChlTdG9yZVR1cm5IZWFkU3RlcHNCZXR3ZWVuQh9aHXpldHRlbC9wcm90by9zdG9yZS92MTtzdG9yZXYxYgZwcm90bzM", [file_google_protobuf_struct, file_conversation_v1_agent, file_conversation_v1_agent_activity, file_conversation_v1_history, file_conversation_v1_peer, file_conversation_v1_session, file_conversation_v1_turn]);
 
 /**
  * One write: a conversation.v1 fact inside the storage envelope.
@@ -880,6 +880,25 @@ export type CursorState = Message<"store.v1.CursorState"> & {
    * @generated from field: optional store.v1.CursorConversion conversion = 5;
    */
   conversion?: CursorConversion | undefined;
+
+  /**
+   * WHICH LINES BEFORE `offset` A KEEP-ALIVE PRODUCED, so a reader that resumes
+   * here reads those lines alone, and not everything before `offset`, to know
+   * which later records descend from a keep-alive.
+   *
+   * UNSET ON A cursor_advance: the writer says nothing about the set. It is a
+   * sidecar older than this field, or the file is of a kind whose reader does
+   * not classify keep-alives (every kind but a session transcript). A set the
+   * store holds for the file stays complete to where it was, so it is served no
+   * more once `offset` has moved, until a later advance states the set again.
+   *
+   * UNSET WHEN SERVED: the store holds no set that is complete up to `offset`,
+   * which is never the claim that there are none. The reader must read
+   * everything before `offset` to learn them.
+   *
+   * @generated from field: optional store.v1.CursorKeepalive keepalive = 6;
+   */
+  keepalive?: CursorKeepalive | undefined;
 };
 
 /**
@@ -888,6 +907,99 @@ export type CursorState = Message<"store.v1.CursorState"> & {
  */
 export const CursorStateSchema: GenMessage<CursorState> = /*@__PURE__*/
   messageDesc(file_store_v1_store, 18);
+
+/**
+ * What an advance says of the keep-alive lines before its offset, or what the
+ * store knows of them.
+ *
+ * THE STORE KEEPS THE SET AND THE OFFSET IT IS COMPLETE TO, and serves the set
+ * only while that offset is the cursor's own. The two part when a writer that
+ * does not know this message moves the cursor, or a store that does not know it
+ * records the move: the set would then lack the newest keep-alives and look
+ * whole.
+ *
+ * @generated from message store.v1.CursorKeepalive
+ */
+export type CursorKeepalive = Message<"store.v1.CursorKeepalive"> & {
+  /**
+   * The arms exclude each other because an advance either replaces the set or
+   * leaves it. A SERVED cursor always carries `lines`. An advance that sets
+   * neither arm is refused as an invalid request.
+   *
+   * @generated from oneof store.v1.CursorKeepalive.statement
+   */
+  statement: {
+    /**
+     * @generated from field: store.v1.CursorKeepaliveLines lines = 1;
+     */
+    value: CursorKeepaliveLines;
+    case: "lines";
+  } | {
+    /**
+     * @generated from field: store.v1.CursorKeepaliveUnchanged unchanged = 2;
+     */
+    value: CursorKeepaliveUnchanged;
+    case: "unchanged";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message store.v1.CursorKeepalive.
+ * Use `create(CursorKeepaliveSchema)` to create a new message.
+ */
+export const CursorKeepaliveSchema: GenMessage<CursorKeepalive> = /*@__PURE__*/
+  messageDesc(file_store_v1_store, 19);
+
+/**
+ * The whole set: where in the file each line a keep-alive produced begins.
+ *
+ * AN EMPTY SET IS A STATEMENT: no line before the cursor's offset is a
+ * keep-alive's. On an advance it replaces whatever set the store held.
+ *
+ * @generated from message store.v1.CursorKeepaliveLines
+ */
+export type CursorKeepaliveLines = Message<"store.v1.CursorKeepaliveLines"> & {
+  /**
+   * The offsets in ascending order, each as its distance in bytes from the one
+   * before, and the first as its distance from the start of the file. Keep-alive
+   * lines stand in small groups, so distances take a fraction of the bytes the
+   * offsets would.
+   *
+   * Only the first may be 0, since two lines never begin at one byte, and every
+   * line begins before the cursor's `offset`. An advance that breaks either rule
+   * is refused as an invalid request.
+   *
+   * @generated from field: repeated uint64 offset_deltas = 1;
+   */
+  offsetDeltas: bigint[];
+};
+
+/**
+ * Describes the message store.v1.CursorKeepaliveLines.
+ * Use `create(CursorKeepaliveLinesSchema)` to create a new message.
+ */
+export const CursorKeepaliveLinesSchema: GenMessage<CursorKeepaliveLines> = /*@__PURE__*/
+  messageDesc(file_store_v1_store, 20);
+
+/**
+ * The set the writer stated last for this file still holds at the new offset.
+ *
+ * THE STORE BELIEVES IT ONLY OF A COMPLETE SET, one complete up to the offset
+ * the cursor had before this advance. Otherwise the set stays as far behind as
+ * it was, because the writer that moved the cursor in between said nothing of
+ * the lines it read.
+ *
+ * @generated from message store.v1.CursorKeepaliveUnchanged
+ */
+export type CursorKeepaliveUnchanged = Message<"store.v1.CursorKeepaliveUnchanged"> & {
+};
+
+/**
+ * Describes the message store.v1.CursorKeepaliveUnchanged.
+ * Use `create(CursorKeepaliveUnchangedSchema)` to create a new message.
+ */
+export const CursorKeepaliveUnchangedSchema: GenMessage<CursorKeepaliveUnchanged> = /*@__PURE__*/
+  messageDesc(file_store_v1_store, 21);
 
 /**
  * The conversion bookkeeping of one file's cursor: the version its bytes were
@@ -946,7 +1058,7 @@ export type CursorConversion = Message<"store.v1.CursorConversion"> & {
  * Use `create(CursorConversionSchema)` to create a new message.
  */
 export const CursorConversionSchema: GenMessage<CursorConversion> = /*@__PURE__*/
-  messageDesc(file_store_v1_store, 19);
+  messageDesc(file_store_v1_store, 22);
 
 /**
  * Nothing past the offset was converted under an older version.
@@ -961,7 +1073,7 @@ export type CursorConversionCurrent = Message<"store.v1.CursorConversionCurrent"
  * Use `create(CursorConversionCurrentSchema)` to create a new message.
  */
 export const CursorConversionCurrentSchema: GenMessage<CursorConversionCurrent> = /*@__PURE__*/
-  messageDesc(file_store_v1_store, 20);
+  messageDesc(file_store_v1_store, 23);
 
 /**
  * A re-derivation of the file under CursorConversion.version is in progress.
@@ -984,7 +1096,7 @@ export type CursorConversionHealing = Message<"store.v1.CursorConversionHealing"
  * Use `create(CursorConversionHealingSchema)` to create a new message.
  */
 export const CursorConversionHealingSchema: GenMessage<CursorConversionHealing> = /*@__PURE__*/
-  messageDesc(file_store_v1_store, 21);
+  messageDesc(file_store_v1_store, 24);
 
 /**
  * An opaque, store-minted name of one item of one book. Echoed verbatim, never
@@ -1006,7 +1118,7 @@ export type StoreItemPointer = Message<"store.v1.StoreItemPointer"> & {
  * Use `create(StoreItemPointerSchema)` to create a new message.
  */
 export const StoreItemPointerSchema: GenMessage<StoreItemPointer> = /*@__PURE__*/
-  messageDesc(file_store_v1_store, 22);
+  messageDesc(file_store_v1_store, 25);
 
 /**
  * One line, its pointer, its turn and its place, so the caller always holds a
@@ -1070,7 +1182,7 @@ export type StoreLineAt = Message<"store.v1.StoreLineAt"> & {
  * Use `create(StoreLineAtSchema)` to create a new message.
  */
 export const StoreLineAtSchema: GenMessage<StoreLineAt> = /*@__PURE__*/
-  messageDesc(file_store_v1_store, 23);
+  messageDesc(file_store_v1_store, 26);
 
 /**
  * Older lines exist below this page.
@@ -1091,7 +1203,7 @@ export type ReadAgentPageMore = Message<"store.v1.ReadAgentPageMore"> & {
  * Use `create(ReadAgentPageMoreSchema)` to create a new message.
  */
 export const ReadAgentPageMoreSchema: GenMessage<ReadAgentPageMore> = /*@__PURE__*/
-  messageDesc(file_store_v1_store, 24);
+  messageDesc(file_store_v1_store, 27);
 
 /**
  * This page reached the oldest retained line.
@@ -1106,7 +1218,7 @@ export type ReadAgentPageFloor = Message<"store.v1.ReadAgentPageFloor"> & {
  * Use `create(ReadAgentPageFloorSchema)` to create a new message.
  */
 export const ReadAgentPageFloorSchema: GenMessage<ReadAgentPageFloor> = /*@__PURE__*/
-  messageDesc(file_store_v1_store, 25);
+  messageDesc(file_store_v1_store, 28);
 
 /**
  * The address of one opened reading session: an opaque, store-minted token —
@@ -1127,7 +1239,7 @@ export type AgentSessionToken = Message<"store.v1.AgentSessionToken"> & {
  * Use `create(AgentSessionTokenSchema)` to create a new message.
  */
 export const AgentSessionTokenSchema: GenMessage<AgentSessionToken> = /*@__PURE__*/
-  messageDesc(file_store_v1_store, 26);
+  messageDesc(file_store_v1_store, 29);
 
 /**
  * The opening page, newest first.
@@ -1183,7 +1295,7 @@ export type AgentSessionPage = Message<"store.v1.AgentSessionPage"> & {
  * Use `create(AgentSessionPageSchema)` to create a new message.
  */
 export const AgentSessionPageSchema: GenMessage<AgentSessionPage> = /*@__PURE__*/
-  messageDesc(file_store_v1_store, 27);
+  messageDesc(file_store_v1_store, 30);
 
 /**
  * One prompt a page carries for a turn it touches (AgentSessionPage.heads,
@@ -1232,7 +1344,7 @@ export type StoreTurnHead = Message<"store.v1.StoreTurnHead"> & {
  * Use `create(StoreTurnHeadSchema)` to create a new message.
  */
 export const StoreTurnHeadSchema: GenMessage<StoreTurnHead> = /*@__PURE__*/
-  messageDesc(file_store_v1_store, 28);
+  messageDesc(file_store_v1_store, 31);
 
 /**
  * Nothing of the turn sits between its prompt and the page. DELIBERATELY EMPTY.
@@ -1247,7 +1359,7 @@ export type StoreTurnHeadAdjacent = Message<"store.v1.StoreTurnHeadAdjacent"> & 
  * Use `create(StoreTurnHeadAdjacentSchema)` to create a new message.
  */
 export const StoreTurnHeadAdjacentSchema: GenMessage<StoreTurnHeadAdjacent> = /*@__PURE__*/
-  messageDesc(file_store_v1_store, 29);
+  messageDesc(file_store_v1_store, 32);
 
 /**
  * Steps of the turn sit between its prompt and the page. DELIBERATELY EMPTY.
@@ -1262,5 +1374,5 @@ export type StoreTurnHeadStepsBetween = Message<"store.v1.StoreTurnHeadStepsBetw
  * Use `create(StoreTurnHeadStepsBetweenSchema)` to create a new message.
  */
 export const StoreTurnHeadStepsBetweenSchema: GenMessage<StoreTurnHeadStepsBetween> = /*@__PURE__*/
-  messageDesc(file_store_v1_store, 30);
+  messageDesc(file_store_v1_store, 33);
 
