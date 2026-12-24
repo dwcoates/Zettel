@@ -328,56 +328,6 @@ func TestAForwardedStreamSaysAndEndsAsTheTargetsDoes(t *testing.T) {
 	}
 }
 
-func TestTheCarriedCodecRefusesWhatHoldsNoMessage(t *testing.T) {
-	c := carriedCodec{}
-	acts := map[string]func(any) error{
-		"Marshal":       func(m any) error { _, err := c.Marshal(m); return err },
-		"MarshalAppend": func(m any) error { _, err := c.MarshalAppend(nil, m); return err },
-		"Unmarshal":     func(m any) error { return c.Unmarshal(nil, m) },
-	}
-	tests := []struct {
-		name    string
-		message any
-		want    string
-	}{
-		{"a message that is not carried", &zettelv1.GetWorkspaceStatusRequest{}, "not a carried message"},
-		{"a carried message with nothing in it", &carriedMsg{}, "nothing in it"},
-	}
-	for _, tt := range tests {
-		for act, do := range acts {
-			t.Run(act+" "+tt.name, func(t *testing.T) {
-				// Act
-				err := do(tt.message)
-
-				// Assert
-				if err == nil || !strings.Contains(err.Error(), tt.want) {
-					t.Fatalf("%s = %v, want a refusal saying %q", act, err, tt.want)
-				}
-			})
-		}
-	}
-}
-
-func TestTheCarriedCodecNamesTheMessageItCannotRead(t *testing.T) {
-	// Act: a truncated field.
-	err := carriedCodec{}.Unmarshal([]byte{0x0a, 0x05}, &carriedMsg{message: &zettelv1.GetWorkspaceStatusRequest{}})
-
-	// Assert
-	if err == nil || !strings.Contains(err.Error(), "GetWorkspaceStatusRequest") {
-		t.Fatalf("Unmarshal = %v, want a failure naming the message", err)
-	}
-}
-
-func TestAnAnswerOfTheWrongTypeIsRefused(t *testing.T) {
-	// Act
-	_, err := uncarryResponse[zettelv1.GetWorkspaceStatusResponse](connect.NewResponse(&carriedMsg{message: ref()}))
-
-	// Assert
-	if err == nil || !strings.Contains(err.Error(), "GetWorkspaceStatusResponse") || !strings.Contains(err.Error(), "WorkspaceRef") {
-		t.Fatalf("uncarryResponse = %v, want a refusal naming both types", err)
-	}
-}
-
 // TestACallOfAMessageThatIsNotAProtobufIsFailedAndRecorded pins that a wrong
 // message never reaches the other daemon, on every path that carries a call:
 // nothing listens at the target, so a call sent there would say it is gone.

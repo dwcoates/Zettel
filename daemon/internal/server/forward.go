@@ -18,6 +18,7 @@ import (
 	"zettel/daemon/internal/workspace"
 	"zettel/logging/logsite"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/protohelpers/carry"
 )
 
 // ForwardedHeader marks a call one daemon forwarded to the daemon serving its
@@ -272,15 +273,10 @@ func forwardRequest[Req any](req *connect.Request[Req]) *connect.Request[Req] {
 // forwardUnary re-issues the unary call REQ of the rpc at PROCEDURE to the
 // daemon at TARGET and answers its response.
 func forwardUnary[Req, Resp any](ctx context.Context, s *server, rpc, target, procedure string, req *connect.Request[Req]) (*connect.Response[Resp], error) {
-	out, err := carryRequest(forwardRequest(req))
-	if err != nil {
+	resp, err := carry.NewClient[Req, Resp](s.deps.Forward, "http://"+target+procedure).CallUnary(ctx, forwardRequest(req))
+	if errors.Is(err, carry.ErrWrongMessage) {
 		return nil, s.miscarried(rpc, target, err)
 	}
-	fresh, err := freshMessages[Resp]()
-	if err != nil {
-		return nil, s.miscarried(rpc, target, err)
-	}
-	carried, err := s.carrier(target, procedure, fresh).CallUnary(ctx, out)
 	if promptroute.TargetGone(err) {
 		s.log.Info("daemon.server.forward", "the daemon a call was forwarded to no longer accepts connections; the call is answered here", dlog.Context{"rpc": rpc, "target": target, "cause": err.Error()})
 		return nil, errTargetGone
@@ -288,10 +284,6 @@ func forwardUnary[Req, Resp any](ctx context.Context, s *server, rpc, target, pr
 	if err != nil {
 		s.log.Info("daemon.server.forward", "the daemon a call was forwarded to answered it with an error", dlog.Context{"rpc": rpc, "target": target, "cause": err.Error()})
 		return nil, err
-	}
-	resp, err := uncarryResponse[Resp](carried)
-	if err != nil {
-		return nil, s.miscarried(rpc, target, err)
 	}
 	return resp, nil
 }
@@ -392,16 +384,16 @@ func plannedEnding[Resp any]() (*Resp, bool) {
 // target that sends a message without stating acceptance has a stream that
 // stands all the same, so the message is the acceptance.
 func pipeStream[Req, Resp any](ctx context.Context, s *server, rpc, target, procedure string, req *connect.Request[Req], sink streamSink[Resp], accepted func()) error {
-	out, err := carryRequest(req)
+	out, err := carry.Request(req)
 	if err != nil {
 		return s.miscarried(rpc, target, err)
 	}
-	fresh, err := freshMessages[Resp]()
+	kind, err := carry.KindOf[Resp]()
 	if err != nil {
 		return s.miscarried(rpc, target, err)
 	}
-	return s.pipeCarried(ctx, rpc, target, procedure, out, fresh, func(c *carriedMsg) error {
-		msg, err := carriedAs[Resp](c)
+	return s.pipeCarried(ctx, rpc, target, procedure, out, kind, func(c *carry.Message) error {
+		msg, err := carry.As[Resp](c)
 		if err != nil {
 			return s.miscarried(rpc, target, err)
 		}
@@ -410,13 +402,13 @@ func pipeStream[Req, Resp any](ctx context.Context, s *server, rpc, target, proc
 }
 
 // pipeCarried is pipeStream's body, compiled once for every rpc: it receives
-// each message into a new one FRESH makes and hands it to SEND.
-func (s *server) pipeCarried(ctx context.Context, rpc, target, procedure string, req *connect.Request[carriedMsg], fresh func() proto.Message, send func(*carriedMsg) error, accepted func()) error {
+// each message into a new one of KIND and hands it to SEND.
+func (s *server) pipeCarried(ctx context.Context, rpc, target, procedure string, req *connect.Request[carry.Message], kind protoreflect.MessageType, send func(*carry.Message) error, accepted func()) error {
 	gone := func(err error) error {
 		s.log.Info("daemon.server.forward", "the daemon a stream was forwarded to no longer accepts connections; the stream is served here", dlog.Context{"rpc": rpc, "target": target, "cause": err.Error()})
 		return errTargetGone
 	}
-	in, err := s.carrier(target, procedure, fresh).CallServerStream(ctx, req)
+	in, err := s.carrier(target, procedure, kind).CallServerStream(ctx, req)
 	if promptroute.TargetGone(err) {
 		return gone(err)
 	}
