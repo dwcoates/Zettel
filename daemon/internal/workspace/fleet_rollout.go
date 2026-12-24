@@ -1078,32 +1078,39 @@ func (f *Fleet) KillSession(ctx context.Context, ws ids.WorkspaceID, force bool)
 		return f.killSessionUnforced(ctx, ws)
 	}
 	f.oweCutTurn(ctx, ws)
+	f.askForcedEnd(ctx, ws)
+	return f.Stop(ctx, ws, true)
+}
+
+// askForcedEnd is a forced kill's first half: WS's shim is asked to end its
+// session. A shim that does not answer is recorded and stops nothing, since the
+// caller's Stop follows whatever it said.
+func (f *Fleet) askForcedEnd(ctx context.Context, ws ids.WorkspaceID) {
 	if shim, live := f.Shim(ws); live && f.sessionStarted(ws) {
 		// THE WATCHER IS TOLD BEFORE THE VERB GOES. The shim ends its standing
 		// streams as the session ends, and a watcher that has not been told
 		// reads this daemon's own act as a transport fault: it records a
 		// severing at ERROR, marks the link degraded, and reopens watches at a
 		// shim the next line is about to stop. It stays OPEN, though — the
-		// shim writes its terminals as the session ends, and Stop below is
-		// what closes it.
+		// shim writes its terminals as the session ends, and the caller's Stop
+		// is what closes it.
 		if watcher, ok := f.sessionWatcher(ws); ok {
 			watcher.SessionEnding("the daemon is ending the session")
 		}
 		// THE LATCH IS ARMED BEFORE THE ASK, so it is armed before the
-		// ESCALATION the ask's failure leads to. `Fleet.Stop` below is
+		// ESCALATION the ask's failure leads to. The caller's `Fleet.Stop` is
 		// unconditional, and a shim that never answered the rpc never latched
 		// anything through it -- the realtest's preflight stood the daemon
 		// down while both shims were hung, and the forced stop that followed
 		// was recorded as `daemon.shimclient.exit` ERROR "shim died" plus four
 		// `daemon.shimclient.redial` WARNs for a teardown this daemon ordered.
 		ordered := shim.StandDown()
-		if err := shim.KillSession(ctx, force); err != nil {
-			f.logKillDidNotAnswer(ctx, ws, force, ordered, err)
+		if err := shim.KillSession(ctx, true); err != nil {
+			f.logKillDidNotAnswer(ctx, ws, true, ordered, err)
 		}
 	} else if live {
-		f.logNoSessionToKill(ctx, ws, force)
+		f.logNoSessionToKill(ctx, ws, true)
 	}
-	return f.Stop(ctx, ws, force)
 }
 
 // killSessionUnforced is KillSession's unforced arm: the ask goes first, and
@@ -1479,8 +1486,21 @@ func (f *Fleet) standCarriedColdGate(ws ids.WorkspaceID, vendorSessionID string,
 // gives it, so a handover that must stop a workspace it cannot transfer takes
 // the same path -- watcher told first, terminals written, then the process --
 // as every other stand-down in the daemon.
+//
+// THE ASK LEAVES THE KILL ITS ROOM (shimclient.GracefulKillBound) inside the
+// caller's bound. An ask that hung to the bound's end left the kill no time to
+// see the process go: a shim that was stopped was reported as one still
+// running, and the faults that end with a shim stayed open.
 func (f *Fleet) StandDown(ctx context.Context, ws ids.WorkspaceID) error {
-	return f.KillSession(shimlife.WithStandDown(ctx, shimlife.StandDownHandover), ws, true)
+	ctx = shimlife.WithStandDown(ctx, shimlife.StandDownHandover)
+	f.oweCutTurn(ctx, ws)
+	ask, end := ctx, context.CancelFunc(func() {})
+	if bound, bounded := ctx.Deadline(); bounded {
+		ask, end = context.WithDeadline(ctx, bound.Add(-shimclient.GracefulKillBound))
+	}
+	f.askForcedEnd(ask, ws)
+	end()
+	return f.Stop(ctx, ws, true)
 }
 
 // The fleet IS the rollout's shim fleet, the drain's stand and the verbs'

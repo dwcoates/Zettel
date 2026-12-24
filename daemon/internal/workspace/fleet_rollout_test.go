@@ -1514,6 +1514,33 @@ func TestKillSessionSkipsTheDirectiveWhenNoSessionWasStarted(t *testing.T) {
 	}
 }
 
+// TestABoundedStandDownLeavesTheKillItsRoom: an ask that hangs ends early enough
+// for the kill to see the process go inside the caller's bound, so a stopped shim
+// is never reported as one still running.
+func TestABoundedStandDownLeavesTheKillItsRoom(t *testing.T) {
+	// Arrange: the ask's own share of the bound is the ten milliseconds.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	f.client.killSessionHangs = true
+	f.fleet.remember(ws.ID, &live{client: f.client, sessionStarted: true})
+	bounded, end := context.WithTimeout(context.Background(), shimclient.GracefulKillBound+10*time.Millisecond)
+	defer end()
+
+	// Act.
+	err := f.fleet.StandDown(bounded, ws.ID)
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("StandDown: %v", err)
+	}
+	if len(f.client.killCtxErr) != 1 || f.client.killCtxErr[0] != nil {
+		t.Fatalf("Kill saw %v, want one kill on a live context", f.client.killCtxErr)
+	}
+	if _, held := f.fleet.Client(ws.ID); held {
+		t.Fatal("the fleet still holds the shim it stood down")
+	}
+}
+
 // TestKillSessionArmsTheStandDownLatchBeforeTheAsk covers the ORDER the
 // escalation depends on: the process stop after a kill that did not answer is
 // a teardown this daemon ordered, and every side that later sees the departure

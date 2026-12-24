@@ -127,6 +127,9 @@ type fakeClient struct {
 	// killSessionErr makes the session directive fail, which is what sends the
 	// verb down its escalation path.
 	killSessionErr error
+	// killSessionHangs makes the session directive answer only when its context
+	// ends, as a shim whose vendor is unreachable does.
+	killSessionHangs bool
 	// killSessionAnswer, when set, is the shim's answer to the session
 	// directive in place of the success it otherwise answers.
 	killSessionAnswer *shimv1.KillSessionResponse
@@ -345,10 +348,14 @@ func (c *fakeClient) StandDown() bool {
 	return !c.standDownRefused
 }
 
-func (c *fakeClient) KillSession(context.Context, *shimv1.KillSessionRequest) (*shimv1.KillSessionResponse, error) {
+func (c *fakeClient) KillSession(ctx context.Context, _ *shimv1.KillSessionRequest) (*shimv1.KillSessionResponse, error) {
 	c.standDownBeforeKill = c.stoodDown
 	if c.standDown != nil {
 		*c.standDown = append(*c.standDown, "shim.KillSession")
+	}
+	if c.killSessionHangs {
+		<-ctx.Done()
+		return nil, ctx.Err()
 	}
 	if c.killSessionErr != nil {
 		return nil, c.killSessionErr
