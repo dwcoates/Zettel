@@ -814,10 +814,7 @@ func (r *run) admit(ctx context.Context) error {
 		r.end(ctx, err)
 		return err
 	}
-	if err := o.republishQueue(ctx, r.repo); err != nil {
-		r.end(ctx, fmt.Errorf("could not publish the queue: %w", err))
-		return err
-	}
+	o.redrawQueue(ctx, r.repo)
 	log.Info(op, "admitted a merge; it holds the workspace and starts once the workspace is free", dlog.Context{
 		dlog.KeyWorkspaceID: string(ws), "repo": string(r.repo), "lease": string(r.lease.ID),
 		"source": r.source.Kind.String(), "branch": subject.branch, "worktree": subject.dir, "target": subject.targetDir,
@@ -843,13 +840,21 @@ func (r *run) admit(ctx context.Context) error {
 // turn or detached work the workspace still runs while the merge waits draws
 // above the bubble, and the bubble settles where it stands when the merge
 // resolves (owner ruling, 2026-10-10).
+//
+// THE QUEUE TAB STANDS FIRST IN THE BUBBLE, and a tab's place is fixed as it is
+// first drawn, so a merge admitted before the redraw that put it in line has
+// drawn it waits for its queue tab here, before any step draws a tab of its
+// own. It never waits otherwise.
 func (r *run) place(ctx context.Context) error {
 	if r.exiting() {
 		return nil
 	}
 	r.head(headMerging)
-	if err := r.o.republishQueue(ctx, r.repo); err != nil {
-		return fmt.Errorf("could not publish the queue: %w", err)
+	drawn := r.o.redrawQueue(ctx, r.repo)
+	if _, _, standing := r.o.bubbleTabs.standing(r.lease.ID, roundTabKey(TabQueue, 1)); !standing {
+		if err := awaitDrawn(ctx, drawn); err != nil {
+			return err
+		}
 	}
 	r.o.log(ctx, r.ws).Info("daemon.merge.start", "the workspace is free; the merge starts in the bubble pinned at the feed's bottom", dlog.Context{
 		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID),

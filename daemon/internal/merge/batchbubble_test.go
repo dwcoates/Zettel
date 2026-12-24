@@ -178,7 +178,7 @@ func TestALiveBatchsBubblesReadTheSame(t *testing.T) {
 // redrawNow redraws REPO's queue on the caller's goroutine.
 func (o *orchestrator) redrawNow(t *testing.T, repo wsm.RepoKey) {
 	t.Helper()
-	if err := o.redrawQueue(context.Background(), repo); err != nil {
+	if _, err := o.republishQueue(context.Background(), repo); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -258,3 +258,108 @@ func TestKeyedLockCallSitesShareTheOrchestratorsSets(t *testing.T) {
 		})
 	}
 }
+
+// sinklessSurfaces fails every workspace's log sink with err.
+type sinklessSurfaces struct {
+	dlog.Surfaces
+	err error
+}
+
+func (s sinklessSurfaces) Workspace(string) (dlog.Logger, error) { return nil, s.err }
+
+func (s sinklessSurfaces) WorkspaceOrCentral(dir string) dlog.Logger {
+	return s.Global().With(dlog.Context{dlog.KeyUnroutableWorkspace: dir})
+}
+
+// A MERGE'S RECORD IS NEVER LOST, whatever its workspace's log sink: each case
+// is one way the sink resolves or does not, and what says so.
+func TestAWorkspacesRecordReachesALogWhateverItsSinkDoes(t *testing.T) {
+	tests := []struct {
+		name    string
+		ws      wsm.WorkspaceID
+		readErr error
+		sinkErr error
+		// wantWorkspace is whether the record goes to the workspace's own log;
+		// wantLevel and wantText are the record of why it does not, none when
+		// that is ordinary, and causeKey the field it names its cause by.
+		wantWorkspace                 bool
+		wantLevel, wantText, causeKey string
+	}{
+		{name: "a served workspace", ws: theWorkspace, wantWorkspace: true},
+		{name: "a purged workspace", ws: "ws-purged"},
+		{name: "a directory since removed", ws: theWorkspace, sinkErr: dlog.ErrWorkspaceDirGone},
+		{name: "a directory that cannot be read", ws: theWorkspace, readErr: errors.New("database is locked"),
+			wantLevel: dlog.LevelError, wantText: "could not read a workspace's directory; its merge's record goes to the global log", causeKey: "error"},
+		{name: "a read its context cut", ws: theWorkspace, readErr: context.Canceled,
+			wantLevel: dlog.LevelInfo, wantText: "a workspace's directory was not read, its context ending first; its merge's record goes to the global log", causeKey: "error"},
+		{name: "a sink that cannot be opened", ws: theWorkspace, sinkErr: errors.New("permission denied"),
+			wantLevel: dlog.LevelError, wantText: "could not open a workspace's log sink; its merge's record goes to the global log", causeKey: "cause"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.db.workspaceErr = tt.readErr
+			if tt.sinkErr != nil {
+				h.o.deps.Log = sinklessSurfaces{Surfaces: h.logs, err: tt.sinkErr}
+			}
+
+			// Act
+			h.o.log(context.Background(), tt.ws).Info("daemon.merge.test", "the caller's own record", nil)
+
+			// Assert
+			rec, ok := h.recordFor(dlog.LevelInfo, "daemon.merge.test")
+			if !ok {
+				t.Fatalf("records = %+v, want the caller's record kept", h.logs.Records())
+			}
+			if own := rec.Context[dlog.KeyWorkspaceID] != nil; own != tt.wantWorkspace {
+				t.Fatalf("the record went to the workspace's own log: %v, want %v (%+v)", own, tt.wantWorkspace, rec)
+			}
+			why := dlog.FilterRecords(h.logs.Records(), dlog.RecordQuery{Operation: opWorkspaceLog})
+			if tt.wantLevel == "" {
+				if len(why) != 0 {
+					t.Fatalf("records = %+v, want nothing said of an ordinary case", why)
+				}
+				return
+			}
+			if len(why) != 1 || why[0].Level != tt.wantLevel || why[0].Message != tt.wantText || why[0].Context[dlog.KeyWorkspaceID] != string(tt.ws) || why[0].Context[tt.causeKey] == nil {
+				t.Fatalf("records = %+v, want one %s saying %q with the workspace and the cause", why, tt.wantLevel, tt.wantText)
+			}
+		})
+	}
+}
+
+func TestAWorkspaceWhoseDirectoryCouldNotBeReadIsAskedForAgain(t *testing.T) {
+	// Arrange: one failed read.
+	h := newHarness(t)
+	h.db.workspaceErr = errors.New("database is locked")
+	h.o.log(context.Background(), theWorkspace)
+	h.db.workspaceErr = nil
+
+	// Act
+	h.o.log(context.Background(), theWorkspace).Info("daemon.merge.test", "a later record", nil)
+
+	// Assert
+	if rec, ok := h.recordFor(dlog.LevelInfo, "daemon.merge.test"); !ok || rec.Context[dlog.KeyWorkspaceID] == nil {
+		t.Fatalf("record = %+v (found %v), want it in the workspace's own log", rec, ok)
+	}
+}
+
+func TestInstallLeavesTheFactsItsChangeDeclines(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	enqueue(t, h)
+	told := factsTold(h)
+	var standing MergeFacts
+
+	// Act
+	h.o.install(h.repoKey(), theWorkspace, func(now MergeFacts, stands bool) (MergeFacts, bool) {
+		standing = now
+		return MergeFacts{State: StateMerged}, false
+	}, true)
+
+	// Assert
+	if standing.State != StateQueued || h.factsOf(theWorkspace).State != StateQueued || factsTold(h) != told {
+		t.Fatalf("offered %+v, standing %+v, told %d more; want the standing facts offered and left", standing, h.factsOf(theWorkspace), factsTold(h)-told)
+	}
+}

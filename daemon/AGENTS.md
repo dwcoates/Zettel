@@ -1607,11 +1607,22 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   it (`cause`). `integration/merge_placement_test.go`
   pins the invariant; design record
   `docs/protobuf-design/merge-bubble-tail.md` (repository root).
+- **A QUEUE'S REDRAW IS NOBODY'S STEP** (`redraw.go`). A queue change asks
+  `redrawQueue`, which runs one redraw per repository at a time on its own
+  goroutine and folds every request made meanwhile into one more, which reads
+  the queue afresh (`coalescer`). Its failure is its own ERROR
+  `daemon.merge.redraw`, never the caller's. Whoever needs a drawing to stand
+  first waits on the channel `redrawQueue` answers (`run.place`). A redraw judges each row, under the head book's lock,
+  against what stood before it read the queue (`lineSight`): a merge that moved
+  on is left to the next redraw, and one leaving its queue or whose bubble ended
+  is never drawn again. Every read is one query for the whole line
+  (`readLine`). `Drain` cuts the redraws and waits for them to let go of the
+  state client (`stopRedraws`); the next daemon draws the queue.
 - **A BUBBLE IS LIVE EXACTLY WHILE ITS MERGE IS IN A QUEUE** (owner ruling,
   2026-11-21; `livebubbles.go`). The stored queue is the one fact a bubble's
   life is read from. The head book knows every live bubble: those this daemon
   drew, and those the durable store holds live, seeded at boot (`Recover`)
-  and at adoption (`seedLiveBubbles`). Every queue publication
+  and at adoption (`seedLiveBubbles`). Every redraw of a queue
   (`republishQueue`), the boot and an adoption end each live bubble whose
   ledger no stored queue entry names (`endBubblesOffQueue`): its head on the
   abandoned terminal, settled, and every running tab settled failed. An exit
@@ -1655,7 +1666,7 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
     closed orphaned, or its agent dead while the merge was suspended:
     `cutByRestart`) is prompted again as the same attempt;
   - every exit settles the leaving merge's own queue tab and redraws every
-    merge still in line (`settleLeavingQueueTab`, `republishQueue`);
+    merge still in line (`settleLeavingQueueTab`, `redrawQueue`);
   - every gate edge is INFO `daemon.merge.tests`, timed.
 - **THE TARGET IS NEVER A WORKING TREE FOR A MERGE.** The target moves only by
   `gitclient.FastForward`, the ONE git carrying `gitclient.MergeQueueMarker`

@@ -409,18 +409,8 @@ func (o *orchestrator) Discard(ctx context.Context, ws ids.WorkspaceID) error {
 		return err
 	}
 	log.Info(op, "discarded a workspace's own merge off its queue; the workspace, its worktree and its branch stay", fields)
-	o.republishOffQueue(ctx, log, record.ID, repo)
+	o.redrawQueue(ctx, repo)
 	return nil
-}
-
-// republishOffQueue republishes REPO's queue, so the status' subscribers and
-// the sidebar stop listing workspace WS's discarded merge. A failed republish
-// is recorded; the discard stands.
-func (o *orchestrator) republishOffQueue(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, repo wsm.RepoKey) {
-	const op = "daemon.merge.discard"
-	if err := o.republishQueue(ctx, repo); err != nil {
-		log.Error(op, "could not republish the queue after a discard", dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "error": err.Error()})
-	}
 }
 
 // mergeOffQueueRefusal refuses a merge request from RECORD, whose own merge

@@ -350,10 +350,9 @@ func TestAPauseChangeRedrawsEveryBubbleOnTheQueue(t *testing.T) {
 	}
 }
 
-// TestAPauseWhoseRedrawFailsIsRecordedAndThePauseStands covers redrawPaused's
-// error path: a queue whose bubbles cannot be redrawn is recorded at ERROR
-// with its repository and cause, the pause is answered with the cause, and
-// the pause itself stands.
+// TestAPauseWhoseRedrawFailsIsRecordedAndThePauseStands covers a queue whose
+// bubbles cannot be redrawn once it paused: the redraw is recorded at ERROR
+// with its repository, and the pause succeeds and stands.
 func TestAPauseWhoseRedrawFailsIsRecordedAndThePauseStands(t *testing.T) {
 	// Arrange: a merge in line whose workspace record is gone by the redraw.
 	h := newHarness(t)
@@ -366,10 +365,10 @@ func TestAPauseWhoseRedrawFailsIsRecordedAndThePauseStands(t *testing.T) {
 	err := h.o.Pause(context.Background(), nil, userPauser)
 
 	// Assert.
-	if err == nil {
-		t.Fatalf("Pause answered no error, want the failed redraw")
+	if err != nil {
+		t.Fatalf("Pause = %v, want the pause made though its redraw failed", err)
 	}
-	if !loggedLike(h, logLike{level: "error", op: "daemon.merge.pause", text: "could not redraw the merge queue's bubbles after its pause changed",
+	if !loggedLike(h, logLike{level: "error", op: opRedraw, text: "could not redraw the merge queue",
 		context: map[string]string{"repo": string(h.repoKey())}}) {
 		t.Fatalf("no error record of the failed redraw: %+v", h.logs.Records())
 	}

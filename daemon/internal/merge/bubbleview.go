@@ -71,6 +71,9 @@ func (b *bubbles) bubbleLocked(ws ids.WorkspaceID, lease ids.LeaseID) *published
 type publishedTab struct {
 	key tabKey
 	tab *frontendv1.FeedMergeTab
+	// version counts the tab's publications, so a drawing of it tells whether
+	// a newer one stands.
+	version uint64
 }
 
 // bubbles holds every bubble's published tabs, by ledger.
@@ -79,18 +82,36 @@ type bubbles struct {
 	by map[ids.LeaseID]*publishedBubble
 }
 
-// keep records TAB under KEY in LEASE's bubble, drawn in WS, and answers the
-// hold the bubble is drawn under.
-func (b *bubbles) keep(ws ids.WorkspaceID, lease ids.LeaseID, key tabKey, tab *frontendv1.FeedMergeTab) bubbleHold {
+// keep records TAB under KEY in LEASE's bubble, drawn in WS, and answers it as
+// kept and the hold the bubble is drawn under.
+func (b *bubbles) keep(ws ids.WorkspaceID, lease ids.LeaseID, key tabKey, tab *frontendv1.FeedMergeTab) (publishedTab, bubbleHold) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	pb := b.bubbleLocked(ws, lease)
-	id := key.id + "/" + key.sub
-	if _, seen := pb.tabs[id]; !seen {
+	id := key.kept()
+	before, seen := pb.tabs[id]
+	if !seen {
 		pb.order = append(pb.order, id)
 	}
-	pb.tabs[id] = publishedTab{key: key, tab: tab}
-	return pb.hold
+	kept := publishedTab{key: key, tab: tab, version: before.version + 1}
+	pb.tabs[id] = kept
+	return kept, pb.hold
+}
+
+// kept is the name a bubble keeps the tab under KEY by.
+func (key tabKey) kept() string { return key.id + "/" + key.sub }
+
+// standing answers the tab under KEY as LEASE's bubble last published it and
+// the hold the bubble stands under, false when it published none.
+func (b *bubbles) standing(lease ids.LeaseID, key tabKey) (publishedTab, bubbleHold, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	pb, ok := b.by[lease]
+	if !ok {
+		return publishedTab{}, bubbleHold{}, false
+	}
+	tab, ok := pb.tabs[key.kept()]
+	return tab, pb.hold, ok
 }
 
 // moved sets the hold of LEASE's bubble, drawn in WS, to HOLD, and answers
@@ -192,15 +213,13 @@ func (o *orchestrator) republishBubbles(ctx context.Context, entries []wsm.Merge
 			continue
 		}
 		for _, t := range tabs {
-			o.upsertTab(o.bubbleTabs.batchOf(lease), entry.Workspace, lease, t.key, renderTab(t.tab, hold))
+			o.drawTab(entry.Workspace, lease, t, hold, drawnAs(t, hold))
 		}
 		// THE FOOTER'S STEP IS DRAWN FROM THE SAME HOLD: its facts are
-		// published again under it (publish).
-		o.mu.Lock()
-		facts, has := o.facts[entry.Workspace]
-		o.mu.Unlock()
-		if has && (facts.State == StateMerging || facts.State == StateQueued) {
-			o.publish(entry.Repo, entry.Workspace, facts)
-		}
+		// installed again as they stand, under it (install). The merge itself
+		// did not move, so a redraw under way still draws it.
+		o.install(entry.Repo, entry.Workspace, func(standing MergeFacts, stands bool) (MergeFacts, bool) {
+			return standing, stands && (standing.State == StateMerging || standing.State == StateQueued)
+		}, false)
 	}
 }

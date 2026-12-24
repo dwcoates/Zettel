@@ -17,9 +17,7 @@ import (
 func statusHarness(t *testing.T) *harness {
 	t.Helper()
 	h := newHarness(t)
-	h.git.mu.Lock()
-	h.git.commonDirs[h.repoRoot] = string(h.repoKey())
-	h.git.mu.Unlock()
+	h.keyRegisteredRepo()
 	h.registerOther(otherWorkspace, "ws-two", "agent/two")
 	h.db.mu.Lock()
 	h.db.queues[h.repoKey()] = []wsm.MergeQueueEntry{

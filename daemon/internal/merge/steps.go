@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"zettel/logging/logsite"
 	frontendv1 "zettel/proto/frontend/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/resolve/footer"
 )
 
@@ -47,11 +45,7 @@ func (r *run) setStep(ctx context.Context, step footer.MergeStep, apply func(*fo
 	}
 	r.publishFacts(facts)
 	if changed && step != footer.StepEnqueued {
-		if err := r.o.republishQueue(ctx, r.repo); err != nil {
-			recordFailed(r.o.log(ctx, r.ws), "daemon.merge.step", logsite.Msg("could not tell the merges waiting behind this one its new step"),
-				logsite.Msg("the merges waiting behind this one were not told its new step: its context ended under the read"),
-				dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "step": string(step)}, err)
-		}
+		r.o.redrawQueue(ctx, r.repo)
 	}
 }
 

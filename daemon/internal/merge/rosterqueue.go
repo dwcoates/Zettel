@@ -41,8 +41,8 @@ import (
 // that adds or removes a row, puts a requested merge in line, reorders the
 // line or changes the pause republishes its repository's queue once it has
 // committed. No call site can forget to: there is no
-// unwrapped path to those writes. The boot's and an adoption's republishQueue
-// publish it too, for the queues this daemon did not write.
+// unwrapped path to those writes. The boot's and an adoption's redraw publish
+// it too, for the queues this daemon did not write.
 
 // rosterQueueDB is the orchestrator's DB, with every write that adds a row to
 // or removes one from a merge queue, changes its line, or pauses or resumes

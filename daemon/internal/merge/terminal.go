@@ -630,9 +630,7 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 	// using goes, then the repository's slot and lock.
 	r.dropTree(ctx)
 	r.o.releaseSlot(ctx, r)
-	if err := r.o.republishQueue(ctx, r.repo); err != nil {
-		log.Error(op, "could not republish the queue", dlog.Context{"repo": string(r.repo), "error": err.Error()})
-	}
+	r.o.redrawQueue(ctx, r.repo)
 	r.selfReload(ctx, out)
 	// A LANDING MOVED MASTER: a merge off its queue whose work it carries
 	// leaves the roster (offqueuelanded.go).
@@ -918,20 +916,12 @@ func (o *orchestrator) Drain(ctx context.Context) {
 	log := o.deps.Log.Global()
 	bound := o.terminalDrainBound()
 	expired, goesOn := o.drainRuns(ctx, log, op, bound)
-	// THE REDRAWS IN FLIGHT FINISH LAST, whatever asked for them, and none
-	// starts after this (sharedRedraws.stop): a run's terminal asks for one.
-	drawn := o.redraws.stop()
-	if !goesOn {
-		return
+	// THE REDRAWS STOP LAST, on every way out of the drain: what it waits for
+	// changes the queues, and each change asks for its redraw.
+	o.stopRedraws(ctx, log, op, expired, bound, goesOn)
+	if goesOn {
+		expired.Stop()
 	}
-	defer expired.Stop()
-	if drawn == nil {
-		return
-	}
-	drainStep(ctx, log, op, expired.C, drawn,
-		logsite.Msg("a redraw of a queue outlived the drain's bound; the state client closes under it"),
-		logsite.Msg("the drain was cancelled while a queue was being redrawn; the state client closes under it"),
-		dlog.Context{"bound": bound.String()})
 }
 
 // drainRuns is Drain up to the redraws: it suspends the runs mid-step and waits
@@ -1068,7 +1058,7 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 }
 
 // drainStep waits for one step of the drain, DONE, within the drain's one
-// bound (EXPIRED fires once it is spent) and CTX, and answers whether the
+// bound (EXPIRED yields once it is spent) and CTX, and answers whether the
 // drain goes on. A step that outlives the bound is recorded at ERROR as
 // OVERRAN, and one the drain's cancellation cut as CANCELLED: either way the
 // state client closes under it, so the drain returns.

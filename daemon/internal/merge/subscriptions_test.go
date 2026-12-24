@@ -489,10 +489,13 @@ func TestAChangeWhoseQueueCannotBeReadIsRecordedAndTheWriteStands(t *testing.T) 
 	// Act.
 	err := h.o.Enqueue(context.Background(), Request{Workspace: theWorkspace, By: RequestedByUser})
 
-	// Assert: the queue tab's redraw reads the pause too, so the enqueue
-	// answers the unread pause once its write has stood.
-	if !errors.Is(err, gone) {
-		t.Fatalf("Enqueue = %v, want the unread pause", err)
+	// Assert: the queue tab's redraw reads the pause too, and its failure is
+	// its own record, never the enqueue's.
+	if err != nil {
+		t.Fatalf("Enqueue = %v, want the merge put in line", err)
+	}
+	if !loggedLike(h, logLike{level: "error", op: opRedraw, text: "could not redraw the merge queue"}) {
+		t.Fatalf("no error record of the queue's failed redraw: %+v", h.logs.Records())
 	}
 	if kinds := h.events.kinds(); len(kinds) != 0 {
 		t.Fatalf("changes = %v, want none reported", kinds)

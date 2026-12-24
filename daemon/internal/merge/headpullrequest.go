@@ -18,19 +18,25 @@ import (
 // opHeadPullRequest is the operation the head's pull request records under.
 const opHeadPullRequest = "daemon.merge.head_pull_request"
 
+// linkReads is what a head reads the links of its merge's workspaces through:
+// the store (wsm.DB), or a redraw's reads of a whole line (lineReads).
+type linkReads interface {
+	WorkspaceLinks(ctx context.Context, id ids.WorkspaceID) ([]wsm.WorkspaceLink, error)
+}
+
 // headPullRequest answers the url of the pull request WS's merge deploys:
 // the one deployable owned pull request (wsm.DeployablePullRequests) of WS.
 // Empty when it owns none, when it owns several (the head cannot tell which,
 // recorded at INFO), when LINE has no target, and when its links cannot be
-// read (recorded at ERROR).
-func (o *orchestrator) headPullRequest(ws ids.WorkspaceID, line branchLine) string {
+// read through READS (recorded at ERROR).
+func (o *orchestrator) headPullRequest(ws ids.WorkspaceID, line branchLine, reads linkReads) string {
 	if line.target == "" {
 		return ""
 	}
 	owners := []ids.WorkspaceID{ws}
 	var urls []string
 	for _, owner := range owners {
-		links, err := o.deps.DB.WorkspaceLinks(context.Background(), owner)
+		links, err := reads.WorkspaceLinks(context.Background(), owner)
 		if err != nil {
 			o.log(context.Background(), ws).Error(opHeadPullRequest, "could not read a workspace's links; the merge head's target opens no pull request",
 				dlog.Context{dlog.KeyWorkspaceID: string(ws), "owner": string(owner), "error": err.Error()})
@@ -57,7 +63,7 @@ func (o *orchestrator) WorkspaceLinksChanged(ws ids.WorkspaceID) {
 	defer o.heads.mu.Unlock()
 	for merging, head := range o.heads.last {
 		if merging == ws {
-			o.drawHead(merging, head, headLinks)
+			o.drawHead(merging, head, headLinks, o.deps.DB)
 		}
 	}
 }

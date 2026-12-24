@@ -15,6 +15,7 @@ import (
 	"zettel/daemon/internal/keyedmutex"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 
 	"zettel/logging/clock"
 	"zettel/testrun/seatwait"
@@ -87,15 +88,19 @@ type orchestrator struct {
 	lockDir string
 	// rosterQueue serializes the roster's queues (publishRosterQueue).
 	rosterQueue rosterQueuePublisher
-	// redraws shares each queue's redraws among their callers
-	// (republishQueue).
-	redraws sharedRedraws
 	// bubbleTabs is every bubble's tabs as their steps last published them,
 	// redrawn whenever the bubble's hold moves (bubbleview.go).
 	bubbleTabs bubbles
 	// offQueueLanded is which merges off their queues have work on master
 	// already, judged off every lock (offqueuelanded.go).
 	offQueueLanded offQueueLanded
+	// redraws runs the queues' redraws off every merge's path, by repository
+	// (redraw.go).
+	redraws coalescer[wsm.RepoKey]
+	// surfacing serializes, per workspace, composing what the surfaces draw
+	// with handing it to them (surface), so an older composition never lands
+	// after a newer one.
+	surfacing keyedmutex.Set[ids.WorkspaceID]
 	// checking marks the checks whose intake round runs now (Check): one
 	// round per check at a time. Guarded by mu.
 	checking map[checkClaim]bool
@@ -237,6 +242,14 @@ type orchestrator struct {
 	// later acquired under, so the queued bubble and the admitted one are one
 	// bubble.
 	ledgerOf map[ids.WorkspaceID]ids.LeaseID
+	// drawMoves counts, by ledger, how often anybody but a redraw drew a merge's
+	// head or published its facts, which is what a redraw judges the rows it
+	// read by (lineSight). Guarded by mu.
+	drawMoves map[ids.LeaseID]uint64
+	// leaving are the ledgers whose merge is leaving its queue, its queue tab
+	// drawn for the last time (settleLeavingQueueTab): no redraw draws them
+	// again. Guarded by mu.
+	leaving map[ids.LeaseID]bool
 	// heads orders every head publication (headBook). It is its own lock,
 	// taken BEFORE mu and never under it.
 	heads headBook
@@ -451,6 +464,8 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		abandonsAtTakeBack: map[ids.WorkspaceID]AbandonCause{},
 		offers:             map[ids.WorkspaceID]bool{},
 		repoOf:             map[ids.WorkspaceID]wsm.RepoKey{},
+		drawMoves:          map[ids.LeaseID]uint64{},
+		leaving:            map[ids.LeaseID]bool{},
 		pumping:            map[wsm.RepoKey]bool{},
 		drainRetries:       map[wsm.RepoKey]*drainRetry{},
 		afterFunc:          func(d time.Duration, f func()) func() bool { return clock.System{}.AfterFunc(d, f).Stop },
@@ -550,17 +565,40 @@ func (d Deps) validate() error {
 	return nil
 }
 
-// log resolves the workspace's own logger. A workspace-bound record never goes
-// to the global sink: failing to resolve a known workspace is an invariant
-// violation, not a reason to write globally.
+// opWorkspaceLog is the operation a workspace's log sink that could not be
+// resolved records under.
+const opWorkspaceLog = "daemon.merge.workspace_log"
+
+// log resolves the workspace's own logger, at no database read once this
+// daemon serves the workspace (wsm.DB.WorkspaceDir): every merge record asks
+// it, a redraw's DEBUG records included.
+//
+// It ALWAYS answers a logger, so the caller's record is never lost: one whose
+// sink cannot be resolved goes to the global sink, and why is recorded beside
+// it. A workspace the store no longer holds (purged) and one whose directory
+// is gone are ordinary, as is a lookup its context cut short; anything else
+// is a fault, recorded at ERROR. Nothing of a failed lookup is kept, so the
+// next record asks again.
 func (o *orchestrator) log(ctx context.Context, ws ids.WorkspaceID) dlog.Logger {
-	record, err := o.deps.DB.Workspace(ctx, ws)
-	if err == nil {
-		if l, lerr := o.deps.Log.Workspace(record.Dir); lerr == nil {
-			return l
-		}
+	global := o.deps.Log.Global()
+	dir, err := o.deps.DB.WorkspaceDir(ctx, ws)
+	if errors.Is(err, wsm.ErrNotFound) {
+		return global
 	}
-	return o.deps.Log.Global()
+	if err != nil {
+		recordFailed(global, opWorkspaceLog,
+			logsite.Msg("could not read a workspace's directory; its merge's record goes to the global log"),
+			logsite.Msg("a workspace's directory was not read, its context ending first; its merge's record goes to the global log"),
+			dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err)
+		return global
+	}
+	log, err := dlog.WorkspaceUnlessGone(o.deps.Log, dir)
+	if err != nil {
+		global.Error(opWorkspaceLog, "could not open a workspace's log sink; its merge's record goes to the global log",
+			dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws), "dir": dir}, err))
+		return global
+	}
+	return log
 }
 
 // Facts reports a workspace's merge facts; the bool is false when it has none.
@@ -580,19 +618,40 @@ func (o *orchestrator) Facts(ws ids.WorkspaceID) (MergeFacts, bool) {
 // is no queue write. Every caller names the queue it publishes for, so a
 // step can never be reported against no queue.
 func (o *orchestrator) publish(repo wsm.RepoKey, ws ids.WorkspaceID, facts MergeFacts) {
-	checkQueuedAt(o.log(context.Background(), ws), ws, facts)
-	// THE STEP'S HOLD IS THE BUBBLE'S (bubbleview.go), never the step's own.
-	facts.Held = false
-	if lease, ok := o.leaseOf(ws); ok && (facts.State == StateMerging || facts.State == StateQueued) {
-		facts.Held = o.bubbleTabs.holdOfLease(lease).held
-	}
+	o.install(repo, ws, func(MergeFacts, bool) (MergeFacts, bool) { return facts, true }, true)
+}
+
+// install is THE ONE WRITE of a workspace's merge facts, and what follows it
+// on every surface. CHANGE answers the facts to install from the ones STANDING
+// (false when none stand), or false to leave them; it runs under o.mu, so what
+// it decides from is what it replaces. MOVES says the merge itself moved, so a
+// redraw under way draws nothing over it (noteMoveLocked).
+func (o *orchestrator) install(repo wsm.RepoKey, ws ids.WorkspaceID, change func(standing MergeFacts, stands bool) (MergeFacts, bool), moves bool) {
 	o.mu.Lock()
-	_, hadFacts := o.facts[ws]
+	standing, hadFacts := o.facts[ws]
+	facts, install := change(standing, hadFacts)
+	if !install {
+		o.mu.Unlock()
+		return
+	}
+	facts.Held = o.heldLocked(ws, facts)
 	o.facts[ws] = facts
+	if moves {
+		o.noteMoveLocked(ws)
+	}
 	o.mu.Unlock()
+	checkQueuedAt(o.log(context.Background(), ws), ws, facts)
 	o.surface(ws)
 	o.publishHost(ws)
 	o.noteFacts(ws, repo, hadFacts, facts)
+}
+
+// heldLocked answers whether WS's merge at FACTS stands still. THE STEP'S HOLD
+// IS THE BUBBLE'S (bubbleview.go), never the step's own. The caller holds
+// o.mu.
+func (o *orchestrator) heldLocked(ws ids.WorkspaceID, facts MergeFacts) bool {
+	ledger, keyed := o.ledgerOf[ws]
+	return keyed && (facts.State == StateMerging || facts.State == StateQueued) && o.bubbleTabs.holdOfLease(ledger).held
 }
 
 // checkQueuedAt records a merge standing in line or in flight that carries no
@@ -701,7 +760,12 @@ func (o *orchestrator) registeredQueues(ctx context.Context, op string) ([]regis
 // inferred later: a workspace materialized without it can never be merged, and
 // guessing would land a merge somewhere nobody chose.
 func (o *orchestrator) layoutFor(ctx context.Context, ws ids.WorkspaceID) (wsm.CreationJob, error) {
-	job, found, err := o.deps.DB.CreationJob(ctx, ws)
+	return layoutIn(ctx, o.deps.DB, ws)
+}
+
+// layoutIn is layoutFor, reading through READS.
+func layoutIn(ctx context.Context, reads sourceReads, ws ids.WorkspaceID) (wsm.CreationJob, error) {
+	job, found, err := reads.CreationJob(ctx, ws)
 	if err != nil {
 		return wsm.CreationJob{}, err
 	}

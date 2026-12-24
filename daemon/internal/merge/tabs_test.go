@@ -595,7 +595,7 @@ func TestAQueueRedrawReadBeforeTheMergeResolvedNeverRepinsItsHead(t *testing.T) 
 	before := len(h.feed.headPublications())
 
 	// Act.
-	if err := h.o.republishQueue(context.Background(), h.repoKey()); err != nil {
+	if _, err := h.o.republishQueue(context.Background(), h.repoKey()); err != nil {
 		t.Fatalf("republishQueue: %v", err)
 	}
 

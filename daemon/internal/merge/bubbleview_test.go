@@ -222,3 +222,69 @@ func TestAQueuesHoldSparesAMergeWhoseTurnStillRuns(t *testing.T) {
 		})
 	}
 }
+
+// aLiveTab is a merge in line with a bubble of its own, for the tests of two
+// drawings of one tab at once.
+func aLiveTab(t *testing.T) (*harness, ids.LeaseID, tabKey) {
+	t.Helper()
+	h := newHarness(t)
+	return h, "lease-bubble", roundTabKey(TabCommitting, 1)
+}
+
+// onNextUpsert runs ACT inside the feed's next write, before it is recorded.
+func onNextUpsert(h *harness, act func()) {
+	h.feed.onUpsert = func(*frontendv1.FeedRow) {
+		h.feed.onUpsert = nil
+		act()
+	}
+}
+
+func TestATabPublishedWhileItsBubblesHoldMovesIsDrawnUnderTheNewHold(t *testing.T) {
+	// Arrange: the hold moves while the tab's first drawing is being written.
+	h, lease, key := aLiveTab(t)
+	onNextUpsert(h, func() { h.o.bubbleTabs.moved(theWorkspace, lease, bubbleHold{held: true}) })
+
+	// Act
+	h.o.publishTab(theWorkspace, lease, key, committingTab(tabState{startedMS: 10}, "s"))
+
+	// Assert
+	rows := tabRowsOf(h, lease)
+	if len(rows) != 2 || stateArm(rows[0]) != "live" || stateArm(rows[1]) != "on_hold" {
+		t.Fatalf("tab rows = %v, want the tab drawn again on hold", rows)
+	}
+}
+
+func TestATabRedrawnForItsHoldNeverCoversANewerPublication(t *testing.T) {
+	// Arrange: the tab's step publishes it anew while its hold's redraw of the
+	// older one is being written.
+	h, lease, key := aLiveTab(t)
+	h.o.publishTab(theWorkspace, lease, key, committingTab(tabState{startedMS: 10}, "older"))
+	hold := bubbleHold{held: true}
+	_, tabs := h.o.bubbleTabs.moved(theWorkspace, lease, hold)
+	onNextUpsert(h, func() {
+		h.o.publishTab(theWorkspace, lease, key, committingTab(tabState{startedMS: 20}, "newer"))
+	})
+
+	// Act
+	h.o.drawTab(theWorkspace, lease, tabs[0], hold, drawnAs(tabs[0], hold))
+
+	// Assert
+	rows := tabRowsOf(h, lease)
+	if got := committingOrRebasing(rows[len(rows)-1]).GetStartedAtMs(); got != 20 {
+		t.Fatalf("the last drawing began at %d, want the newer publication's 20", got)
+	}
+}
+
+func TestATabOfABubbleForgottenMeanwhileIsNotDrawnAgain(t *testing.T) {
+	// Arrange
+	h, lease, key := aLiveTab(t)
+	onNextUpsert(h, func() { h.o.bubbleTabs.forget(lease) })
+
+	// Act
+	h.o.publishTab(theWorkspace, lease, key, committingTab(tabState{startedMS: 10}, "s"))
+
+	// Assert
+	if rows := tabRowsOf(h, lease); len(rows) != 1 {
+		t.Fatalf("tab rows = %v, want the one drawing", rows)
+	}
+}

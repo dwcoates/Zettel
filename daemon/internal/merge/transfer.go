@@ -557,8 +557,12 @@ func (o *orchestrator) awaitEnd(ctx context.Context, log dlog.Logger, op string,
 }
 
 // forgetMoved drops what this daemon remembers of a workspace's merges in
-// memory: the successor owns them from here, through their durable rows.
+// memory: the successor owns them from here, through their durable rows. It
+// takes the head book's lock first, as every drawing of a redraw does
+// (drawInLine), so once it returns no redraw draws them here.
 func (o *orchestrator) forgetMoved(ws ids.WorkspaceID) {
+	o.heads.mu.Lock()
+	defer o.heads.mu.Unlock()
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if lease, ok := o.ledgerOf[ws]; ok {
@@ -697,9 +701,7 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 		}
 	}
 	for _, repo := range repos {
-		if err := o.republishQueue(ctx, repo); err != nil {
-			return err
-		}
+		o.redrawQueue(ctx, repo)
 		o.kick(repo)
 	}
 	if err := o.endBubblesOffQueue(ctx, "adopt"); err != nil {
@@ -775,9 +777,7 @@ func (o *orchestrator) ReviewQueues(ctx context.Context, handedLater func(ids.Wo
 			takenUp = true
 		}
 		if takenUp {
-			if err := o.republishQueue(ctx, wsm.RepoKey(repo)); err != nil {
-				return err
-			}
+			o.redrawQueue(ctx, wsm.RepoKey(repo))
 		}
 		o.kick(wsm.RepoKey(repo))
 	}
@@ -865,5 +865,6 @@ func (o *orchestrator) requeueAdmitted(ctx context.Context, op string, repo wsm.
 	delete(o.resumes, ws)
 	o.mu.Unlock()
 	o.deps.Log.Global().Log(dlog.LevelInfo, op, why.done, withField(fields, "ledger", string(ledger)))
-	return o.republishQueue(ctx, repo)
+	o.redrawQueue(ctx, repo)
+	return nil
 }

@@ -245,8 +245,9 @@ func (o *orchestrator) placeBubbleOf(ctx context.Context, repo wsm.RepoKey, ws i
 
 // drawBatchHeads draws the live head of each STANDING batch's bubble. ENTRIES is the
 // queue's stored line, which says what the batch lands on. One whose mediator this
-// daemon does not serve is left to the daemon that does.
-func (o *orchestrator) drawBatchHeads(ctx context.Context, mode wsm.QueueBatching, entries []wsm.MergeQueueEntry, standing map[ids.WorkspaceID]batchBubble, paused bool) {
+// daemon does not serve is left to the daemon that does. It is part of a redraw, which
+// draws no row once CTX ended (stopRedraws), and DID counts what it drew.
+func (o *orchestrator) drawBatchHeads(ctx context.Context, mode wsm.QueueBatching, entries []wsm.MergeQueueEntry, standing map[ids.WorkspaceID]batchBubble, paused bool, did *redrawn) {
 	for ws, bubble := range standing {
 		if _, elsewhere := o.servedAway(ws); elsewhere {
 			continue
@@ -258,10 +259,15 @@ func (o *orchestrator) drawBatchHeads(ctx context.Context, mode wsm.QueueBatchin
 		if at < 0 {
 			continue
 		}
-		line := o.bubbleLabel(ctx, entries[at])
+		line := o.bubbleLabel(ctx, o.deps.DB, entries[at])
 		line.source = bubble.name
 		live := liveHead{stage: bubble.stage()}
-		o.publishHead(ws, bubble.ledger(), line, bubble.startedMS, live.onPaused(paused), headQueue)
+		head := headArgs{lease: bubble.ledger(), line: line, startedMS: bubble.startedMS, result: live.onPaused(paused)}
+		o.heads.mu.Lock()
+		if ctx.Err() == nil {
+			did.count(o.drawHead(ws, head, headQueue, o.deps.DB))
+		}
+		o.heads.mu.Unlock()
 	}
 }
 

@@ -750,7 +750,7 @@ func TestRepublishingAQueueWithNoQueuedTimeFailsLoudly(t *testing.T) {
 	pushed := len(h.feed.tabs())
 
 	// Act.
-	err := h.o.republishQueue(context.Background(), h.repoKey())
+	_, err := h.o.republishQueue(context.Background(), h.repoKey())
 
 	// Assert.
 	if err == nil {
@@ -1363,7 +1363,7 @@ func TestAMergeInLineWithNoBubbleIdentityIsRecordedAtInfo(t *testing.T) {
 	h.o.mu.Unlock()
 
 	// Act.
-	if err := h.o.republishQueue(context.Background(), h.repoKey()); err != nil {
+	if _, err := h.o.republishQueue(context.Background(), h.repoKey()); err != nil {
 		t.Fatalf("republishQueue: %v", err)
 	}
 
@@ -1955,7 +1955,7 @@ func TestAQueuedMergesLabelThatCannotBeReadIsRecordedByWhyItFailed(t *testing.T)
 			entry := wsm.MergeQueueEntry{Workspace: theWorkspace, Source: wsm.MergeSource{Kind: wsm.MergeSourceBranch, Branch: "feature"}}
 
 			// Act
-			label := h.o.bubbleLabel(ctx, entry)
+			label := h.o.bubbleLabel(ctx, h.db, entry)
 
 			// Assert
 			if label != unreadLine(theWorkspace) {
@@ -2667,7 +2667,7 @@ func TestAMergeWhoseMergeAheadReturnsBeforeItIsFailedKeepsItsPlace(t *testing.T)
 	}
 }
 
-func TestAMergeKeptBehindItsRequeuedMergeAheadRecordsAQueueItCannotRepublish(t *testing.T) {
+func TestAMergeKeptBehindItsRequeuedMergeAheadRecordsAQueueItCannotRedraw(t *testing.T) {
 	// Arrange: the store fails its queue reads from the refused removal on.
 	h := newHarness(t)
 	requestHeld(t, h)
@@ -2680,10 +2680,9 @@ func TestAMergeKeptBehindItsRequeuedMergeAheadRecordsAQueueItCannotRepublish(t *
 	h.o.failBehind(context.Background(), h.repoKey(), held)
 
 	// Assert
-	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.behind",
-		Message: "could not republish the queue of a merge kept behind its requeued merge ahead"})
-	if !ok || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || record.Context["error"] != "disk I/O error" {
-		t.Fatalf("record = %+v, %v; want the failed republish naming the merge and its cause", record, ok)
+	record, ok := h.recordFor(dlog.LevelError, opRedraw)
+	if !ok || record.Context["repo"] != string(h.repoKey()) || record.Context["error"] != "disk I/O error" {
+		t.Fatalf("record = %+v, %v; want the failed redraw naming the queue and its cause", record, ok)
 	}
 	h.db.mu.Lock()
 	h.db.queueReadErr = nil
@@ -3556,5 +3555,60 @@ func TestThePumpDropsTheAdmissionsClaimWhenItsRunEnds(t *testing.T) {
 	}
 	if holdsFrontClaim(h) {
 		t.Fatal("the claim outlived the run it was taken for")
+	}
+}
+
+func TestAMergeThatCouldNotLeaveItsQueueIsDrawnInLineAgain(t *testing.T) {
+	// Arrange: the store refuses the removal its queue tab was settled for.
+	h := newHarness(t)
+	enqueue(t, h)
+	ledger, _ := h.o.leaseOf(theWorkspace)
+	gone := errors.New("the store is gone")
+	h.db.mu.Lock()
+	h.db.removeEntryErr = gone
+	h.db.mu.Unlock()
+
+	// Act
+	err := h.o.Evict(context.Background(), theWorkspace)
+
+	// Assert
+	if !errors.Is(err, gone) {
+		t.Fatalf("Evict = %v, want the refused removal", err)
+	}
+	if lastQueueTabOf(t, h, theWorkspace).GetSettled() != nil {
+		t.Fatal("the queue tab stands settled though the merge is still in line")
+	}
+	h.o.mu.Lock()
+	defer h.o.mu.Unlock()
+	if h.o.leaving[ledger] {
+		t.Fatal("the merge is still marked as leaving its queue")
+	}
+}
+
+func TestAMergeLeavingItsQueueIsDrawnNoMoreByARedrawThatReadItInLine(t *testing.T) {
+	// Arrange: the merge's queue tab settles while a redraw stands between
+	// reading the queue and drawing it. The settling reads the line itself, so
+	// the hook goes before it runs.
+	h := newHarness(t)
+	enqueue(t, h)
+	ledger, _ := h.o.leaseOf(theWorkspace)
+	h.db.onHeadsRead = func() {
+		h.db.mu.Lock()
+		h.db.onHeadsRead = nil
+		h.db.mu.Unlock()
+		if err := h.o.settleLeavingQueueTab(context.Background(), h.repoKey(), theWorkspace, ledger, string(CauseUserDrop)); err != nil {
+			t.Errorf("settleLeavingQueueTab: %v", err)
+		}
+	}
+
+	// Act
+	did, err := h.o.republishQueue(context.Background(), h.repoKey())
+
+	// Assert
+	if err != nil || did != (redrawn{}) {
+		t.Fatalf("republishQueue = %+v, %v; want nothing drawn and no other redraw", did, err)
+	}
+	if lastQueueTabOf(t, h, theWorkspace).GetSettled() == nil {
+		t.Fatal("the redraw drew the settled queue tab live again")
 	}
 }
