@@ -419,6 +419,8 @@ const UNSPAWNABLE_ERRNOS: ReadonlySet<string> = new Set(["ENOENT", "EACCES"]);
 /** A session query's vendor child, as its spawner reported it. */
 interface VendorChild {
   spawned: boolean;
+  /** Its end was reported: set ahead of the SDK hearing of it, so before any call the end rejects. */
+  exited: boolean;
   /** What lets the child go, when it is held outside this shim. */
   held?: HeldChildControl;
   readonly ended: Settleable<VendorEnd>;
@@ -753,6 +755,9 @@ export const INIT_TIMEOUT_MS = 45_000;
  * doubling meets {@link INIT_TIMEOUT_MS}.
  */
 export const LIVE_SIGNAL_TIMEOUT_MS = 25_000;
+
+/** The healthy worst case that bound stands on, the p99 above, which a record of it names. */
+const LIVE_SIGNAL_EXPECTED_MS = 10_600;
 
 /**
  * The liveness bound a start gives the vendor after MISSES starts in a row the
@@ -1151,24 +1156,42 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   const skillReload = new SkillReload({
     after: (ms, fn) => skillWatchFs.after(ms, fn),
     reload: reloadSkills,
-    refused: (paths) => stateSkillsStale(paths, "the vendor could not load them again"),
+    refused: (paths) => stateSkillsStale(paths, "the vendor did not load them again"),
   });
 
-  /** Ask the running vendor to load its skills again, then restate the catalog they make. */
+  /**
+   * Ask the running vendor to load its skills again, then restate the catalog
+   * they make.
+   *
+   * THE BOUND IS A START'S, not a reload's 7 to 99ms: a query that replaced
+   * another is asked as soon as it opens, so the answer may wait for its child
+   * to boot (LIVE_SIGNAL_TIMEOUT_MS says how long that takes).
+   */
   async function reloadSkills(): Promise<SkillReloadOutcome> {
+    // NOTHING IS ASKED OF A CHILD BEING HANDED OVER: the state it goes with is
+    // written, and the next shim finds what it has not loaded.
+    if (detach.served !== undefined) await detach.served;
     const active = query;
     if (!started || active === undefined) return { kind: "no_query" };
+    // READ BEFORE THE ASK, so what it says was loaded is never newer than what was.
+    const standing = skillWatch.standing();
+    const boundMs = deps.liveSignalTimeoutMs ?? LIVE_SIGNAL_TIMEOUT_MS;
     let skills: number;
     try {
-      const answer = await withinBound(active.reloadSkills(), deps.liveSignalTimeoutMs ?? LIVE_SIGNAL_TIMEOUT_MS, "reloadSkills");
+      const answer = await withinBound(active.reloadSkills(), boundMs, "reloadSkills");
       skills = answer.skills.length;
     } catch (err) {
-      if (closedBySession(active)) return { kind: "closed" };
-      return { kind: "refused", cause: err instanceof Error ? err.message : String(err) };
+      // A QUERY THAT ENDED REFUSED NOTHING, whoever ended it: the session's own
+      // close, or the child's exit, which its own path records.
+      if (closedBySession(active) || childOf.get(active)?.exited === true) return { kind: "no_query" };
+      const cause = err instanceof Error ? err.message : String(err);
+      return { kind: "refused", detail: err instanceof BoundExceededError ? { cause, bound_ms: boundMs, expected_ms: LIVE_SIGNAL_EXPECTED_MS } : { cause } };
     }
-    await pushCommandCatalog();
-    // THE CONTEXT READING NAMES EACH SKILL'S FILE, which the catalog joins. Its
-    // time is the API's, so nothing here waits for it.
+    skillWatch.noteLoaded(standing);
+    // NOT AWAITED, EITHER OF THEM: a read the vendor never answers must not
+    // hold the next reload. The context reading names each skill's file, which
+    // the catalog joins.
+    void pushCommandCatalog();
     void pushContextUsage();
     return { kind: "reloaded", skills };
   }
@@ -6324,7 +6347,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     const queue = new PromptQueue();
     const controller = new AbortController();
     const sessionKind = sessionProfile().kind;
-    const child: VendorChild = { spawned: false, ended: settleable<VendorEnd>() };
+    const child: VendorChild = { spawned: false, exited: false, ended: settleable<VendorEnd>() };
     const created = await openQuery({
       profile: sessionProfile(),
       // EVERY AGENT SESSION'S QUERY ECHOES ITS USER MESSAGES, so Remote
@@ -6342,6 +6365,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         child.spawned = true;
       },
       onChildExit: (exit) => {
+        child.exited = true;
         noteVendorExit(exit);
         if (child.held !== undefined) childRecord.forget(child.held.ref);
         child.ended.resolve(exit);
@@ -10265,7 +10289,6 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         networkResume: networkResume.carry(),
         vendorErrorRetry: vendorErrorRetry.carry(),
         skillWatch: skillWatch.carry(),
-        skillReload: skillReload.carry(),
         gate: gate.carry(),
         turns: turns.carry(),
         liveCompaction: liveCompaction.carry(),
@@ -10340,7 +10363,6 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     networkResume.adopt(parts.networkResume);
     vendorErrorRetry.adopt(parts.vendorErrorRetry);
     skillWatch.adopt(parts.skillWatch);
-    skillReload.adopt(parts.skillReload);
     gate.adopt(parts.gate);
     turns.adopt(parts.turns);
     liveCompaction.adopt(parts.liveCompaction);

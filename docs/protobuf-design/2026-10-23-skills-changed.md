@@ -1,5 +1,8 @@
 # Skills changed mid-session
 
+Since 2026-12-24 the shim loads a changed skill set into the running vendor
+process (last section). What follows is the design as it stood before that.
+
 A running session never picked up a skill installed, changed or removed after
 it started. The vendor loads its skills once, at its process's start
 (measured 2026-10-23 with the shim's own `@anthropic-ai/claude-agent-sdk`
@@ -48,7 +51,7 @@ earlier message, naming only the new and changed skills at its end.
 - The shim answers a change with it (`agent-shim/claude/shim/src/engine/skill-reload.ts`),
   so a change replaces no shim. It had replaced 123 in one day.
 - `skills_changed` keeps its shape and tag, and is now stated only when asking
-  cannot help: a watch that broke, or a vendor that could not load the skills.
-  The daemon's answer to it is unchanged.
+  cannot help: a watch that broke, or a vendor that answered with an error or not
+  at all. The daemon's answer to it is unchanged.
 - This reverses the deferral of `reloadSkills` in `final-audit/deferred-gaps.md`
   (CTRL-16), which held that a full relaunch subsumes it.

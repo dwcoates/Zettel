@@ -738,6 +738,42 @@ describe("a watch carried between shims", () => {
     expect(changes).toEqual([]);
   });
 
+  it("reports a change the last watch saw and nobody loaded, or never heard of before it handed on", () => {
+    // Arrange
+    const arranged = arrange();
+    arranged.watch.start();
+    install(arranged.fsys, "seen");
+    arranged.fsys.fire(ROOT, "seen");
+    install(arranged.fsys, "unheard");
+
+    // Act
+    const { changes } = next(arranged, arranged.watch.carry());
+    arranged.fsys.tick(PROBE_EVERY_MS);
+
+    // Assert
+    expect(changes).toEqual([`${ROOT}/seen`, `${ROOT}/unheard`]);
+  });
+
+  it("reports no change the vendor has loaded, and one made since", () => {
+    // Arrange
+    const arranged = arrange();
+    arranged.watch.start();
+    install(arranged.fsys, "loaded");
+    arranged.watch.noteLoaded(arranged.watch.standing());
+    install(arranged.fsys, "since");
+
+    // Act
+    const { changes } = next(arranged, arranged.watch.carry());
+    arranged.fsys.tick(PROBE_EVERY_MS);
+
+    // Assert
+    expect(changes).toEqual([`${ROOT}/since`]);
+  });
+
+  it("refuses to hand on a watch that never started", () => {
+    expect(() => arrange().watch.carry()).toThrow(/never started/);
+  });
+
   it("hands on what a watch not yet live had still to compare", () => {
     // Arrange: a skill installed before the first watch could see it.
     const arranged = arrange();

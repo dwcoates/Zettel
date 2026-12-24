@@ -2,9 +2,9 @@
  * The vendor's skills, loaded again in place.
  *
  * WHAT THIS GUARDS: that a burst of changes is one reload, that the last state
- * on disk is always loaded, that a change is owed until the vendor answered for
- * it (no query yet, a call in flight, a shim that detaches), and that only a
- * refusal reaches the session as a stale set.
+ * on disk is always loaded, that a change is owed until a vendor answered for
+ * it (no query yet, or one that ended under the call), and that only a refusal
+ * reaches the session as a stale set.
  */
 import { describe, expect, it } from "vitest";
 import { SETTLE_MS, SkillReload, type SkillReloadOutcome } from "../../src/engine/skill-reload.js";
@@ -111,32 +111,37 @@ describe("SkillReload", () => {
     reload.noteChange("/skills/a");
     await settle(clock);
     await answer({ kind: "no_query" });
-    const owed = reload.carry();
+    await settle(clock);
+    const waiting = asked();
 
     reload.opened();
     await settle(clock);
 
-    expect([owed, asked()]).toEqual([["/skills/a"], 2]);
+    expect([waiting, asked()]).toEqual([1, 2]);
+  });
+
+  it("asks a query that opened while the one asked was ending", async () => {
+    const { clock, reload, asked, answer } = arrange();
+    reload.noteChange("/skills/a");
+    await settle(clock);
+    reload.opened();
+
+    await answer({ kind: "no_query" });
+    await settle(clock);
+
+    expect(asked()).toBe(2);
   });
 
   it("owes nothing once the vendor answered", async () => {
-    const { clock, reload, answer } = arrange();
+    const { clock, reload, asked, answer } = arrange();
     reload.noteChange("/skills/a");
     await settle(clock);
 
     await answer(RELOADED);
-
-    expect(reload.carry()).toEqual([]);
-  });
-
-  it("owes nothing when the session closed the query it asked, whose successor loads the skills itself", async () => {
-    const { clock, reload, refused, answer } = arrange();
-    reload.noteChange("/skills/a");
+    reload.opened();
     await settle(clock);
 
-    await answer({ kind: "closed" });
-
-    expect([reload.carry(), refused]).toEqual([[], []]);
+    expect(asked()).toBe(1);
   });
 
   it("tells the session of a refusal, and records its cause at ERROR once", async () => {
@@ -145,12 +150,12 @@ describe("SkillReload", () => {
     await settle(clock);
 
     const mark = logSinkMark();
-    await answer({ kind: "refused", cause: "unknown request" });
+    await answer({ kind: "refused", detail: { cause: "unknown request", bound_ms: 5 } });
     const records = logRecordsSince(mark);
 
     expect([refused, records.filter((r) => r.level === "error").map((r) => r.context)]).toEqual([
       [["/skills/a"]],
-      [expect.objectContaining({ changed: ["/skills/a"], cause: "unknown request" })],
+      [expect.objectContaining({ changed: ["/skills/a"], cause: "unknown request", bound_ms: 5 })],
     ]);
   });
 
@@ -158,31 +163,12 @@ describe("SkillReload", () => {
     const { clock, reload, asked, answer } = arrange();
     reload.noteChange("/skills/a");
     await settle(clock);
-    await answer({ kind: "refused", cause: "busy" });
+    await answer({ kind: "refused", detail: { cause: "busy" } });
 
     reload.noteChange("/skills/b");
     await settle(clock);
 
     expect(asked()).toBe(2);
-  });
-
-  it("hands on what the call in flight and the burst still owe", async () => {
-    const { clock, reload } = arrange();
-    reload.noteChange("/skills/a");
-    await settle(clock);
-    reload.noteChange("/skills/b");
-
-    expect(reload.carry()).toEqual(["/skills/a", "/skills/b"]);
-  });
-
-  it("loads what the shim before it owed once its query stands", async () => {
-    const { clock, reload, asked } = arrange();
-    reload.adopt(["/skills/a"]);
-
-    reload.opened();
-    await settle(clock);
-
-    expect(asked()).toBe(1);
   });
 
   it("asks for nothing after it is abandoned", async () => {

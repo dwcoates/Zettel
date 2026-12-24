@@ -1152,17 +1152,17 @@ export const SessionJoinWithdrawnSchema: GenMessage<SessionJoinWithdrawn> = /*@_
  * new command catalog is all the daemon hears.
  *
  * This is stated only when asking cannot help: a watch that broke, which may
- * have missed a change and will miss the next, or a vendor that could not load
- * its skills again. The daemon answers it by replacing the shim at the
- * session's next idle point, through the same bounce a stale build takes; the
- * replacement arms a new watch over a new vendor process.
+ * have missed a change and will miss the next, or a vendor that answered the
+ * ask with an error or not at all. The daemon answers it by replacing the shim
+ * at the session's next idle point, through the same bounce a stale build
+ * takes; the replacement arms a new watch over a new vendor process.
  *
  * @generated from message conversation.v1.SessionSkillsChanged
  */
 export type SessionSkillsChanged = Message<"conversation.v1.SessionSkillsChanged"> & {
   /**
    * What went stale at the first statement: the directory whose watch broke, or
-   * the paths whose change the vendor could not load. At least one.
+   * the paths whose change the vendor did not load. At least one.
    *
    * @generated from field: repeated string paths = 1;
    */

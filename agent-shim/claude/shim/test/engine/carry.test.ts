@@ -315,15 +315,6 @@ const OWNERS: readonly Owner[] = [
     },
   },
   {
-    file: "engine/skill-reload.ts",
-    name: "SkillReload",
-    left: {
-      settling: "a timer, started again from the changes that are carried",
-      abandoned: "set only as this process ends",
-      reloads: "calls to this shim's own query, whose changes are carried until one answers",
-    },
-  },
-  {
     file: "engine/permission-gate.ts",
     name: "PermissionGate",
     left: {

@@ -753,6 +753,51 @@ async function started(h: Harness): Promise<shimv1.StartSessionResponse> {
   return pending;
 }
 
+/** A started session with three turns on disk, rolled back to turn-1 so its query is replaced. */
+async function rolledBack(
+  options: Parameters<typeof harness>[0] = {},
+  bridge?: shimv1.SetSessionRemoteControlRequest,
+  arrange?: (h: Harness) => Promise<void>,
+): Promise<Harness> {
+  /** A user prompt record of `turn`, chained under `parent`. */
+  const promptLine = (turn: string, parent: string | null): Record<string, unknown> => ({
+    type: "user",
+    uuid: promptVendorUuid(turn),
+    parentUuid: parent,
+    message: { role: "user", content: `prompt of ${turn}` },
+  });
+  const answerLine = (uuid: string, parent: string): Record<string, unknown> => ({
+    type: "assistant",
+    uuid,
+    parentUuid: parent,
+    message: { role: "assistant", content: [{ type: "text", text: "ok" }] },
+  });
+  const h = harness(options);
+  await started(h);
+  await arrange?.(h);
+  writeTranscript(h.configDir, h.cwd, freshSessionId((await untilQuery(h, 0)).spec), [
+    promptLine("turn-0", null),
+    answerLine("a0", promptVendorUuid("turn-0")),
+    promptLine("turn-1", "a0"),
+    answerLine("a1", promptVendorUuid("turn-1")),
+  ]);
+  if (bridge !== undefined) await h.engine.setSessionRemoteControl(bridge);
+  const stream = h.engine.pushes.subscribe()[Symbol.asyncIterator]();
+  try {
+    const response = await h.engine.rollBackSession(rollBackSessionRequestFor("turn-1", ["turn-1"]));
+    if (response.result.case !== "success") throw new Error("the rollback was refused");
+    for (;;) {
+      const next = await stream.next();
+      if (next.done === true) throw new Error("the session's pushes ended before the rollback settled");
+      if (next.value.update.case === "rollbackSettled") break;
+    }
+  } finally {
+    await stream.return?.();
+  }
+  await drainTurns();
+  return h;
+}
+
 /** The refusal locks.ts raises when this shim's own lock holder would not spawn. */
 function unspawnableHolder(): LockHolderUnavailableError {
   return new LockHolderUnavailableError(
@@ -21034,16 +21079,16 @@ describe("the vendor's skill set", () => {
   const command = (name: string): SlashCommandLike => ({ name, description: "", argumentHint: "" });
 
   /** A harness whose account root holds a skills directory, and that directory's path. */
-  function withSkills(onQueryCreated?: (query: ScriptedQuery) => void): { h: Harness; fsys: FakeSkillWatchFs; skills: string } {
+  function withSkills(onQueryCreated?: (query: ScriptedQuery, index: number) => void): { h: Harness; fsys: FakeSkillWatchFs; skills: string } {
     const fsys = new FakeSkillWatchFs();
-    const h = harness({ skillWatchFs: fsys, ...(onQueryCreated === undefined ? {} : { onQueryCreated }) });
+    const h = harness({ skillWatchFs: fsys, ...(onQueryCreated === undefined ? {} : { onQueryCreated: (query, _spec, index) => onQueryCreated(query, index) }) });
     const skills = `${h.configDir}/skills`;
     fsys.mkdir(skills);
     return { h, fsys, skills };
   }
 
   /** Change the skill NAME on disk and let its burst settle, and the reload it starts run. */
-  async function change(fsys: FakeSkillWatchFs, skills: string, name: string): Promise<void> {
+  async function change(fsys: FakeSkillWatchFs, skills: string, name: string | null): Promise<void> {
     fsys.fire(skills, name);
     fsys.tick(SETTLE_MS);
     await new Promise((resolve) => setImmediate(resolve));
@@ -21131,6 +21176,81 @@ describe("the vendor's skill set", () => {
 
     // Assert.
     expect([opening, reloadsOf(h)]).toEqual([0, 1]);
+  });
+
+  it("holds nothing for a catalog read the vendor never answers: the next change is loaded", async () => {
+    // Arrange.
+    const { h, fsys, skills } = withSkills((query) => {
+      query.onReloadSkills = () => {
+        query.supportedCommands = () => new Promise(() => undefined);
+      };
+    });
+    await started(h);
+    await change(fsys, skills, "one");
+
+    // Act.
+    await change(fsys, skills, "two");
+
+    // Assert.
+    expect(reloadsOf(h)).toBe(2);
+  });
+
+  it("calls a vendor that exited under the reload no refusal", async () => {
+    // Arrange.
+    const { h, fsys, skills } = withSkills((query) => {
+      query.onReloadSkills = () => {
+        h.queries[0]?.spec.onChildExit?.({ code: 1, signal: null });
+        throw new Error("Claude Code process exited with code 1");
+      };
+    });
+    const pushed = vi.spyOn(h.engine.pushes, "push");
+    await started(h);
+    const mark = logSinkMark();
+
+    // Act.
+    await change(fsys, skills, "new-skill");
+
+    // Assert.
+    const refusals = logRecordsSince(mark).filter((r) => r.level === "error" && r["operation"] === "shim.engine.skill_reload");
+    expect([reloadsOf(h), statedStale(pushed), refusals]).toEqual([1, [], []]);
+  });
+
+  it("asks the query that replaces the one a reload was asked of, and restates its catalog", async () => {
+    // Arrange: a session whose reload hangs until its query is closed under it.
+    const fsys = new FakeSkillWatchFs();
+    let pushed: PushSpy | undefined;
+
+    // Act: a rollback replaces the query while the call is in flight.
+    const h = await rolledBack(
+      {
+        skillWatchFs: fsys,
+        onQueryCreated: (query, _spec, index) => {
+          query.commands = [command(index === 0 ? "old" : "new")];
+          if (index > 0) return;
+          query.onReloadSkills = () =>
+            new Promise((_resolve, reject) => {
+              const close = query.close.bind(query);
+              query.close = () => {
+                close();
+                reject(new Error("Query closed before response received"));
+              };
+            });
+        },
+      },
+      undefined,
+      async (session) => {
+        pushed = vi.spyOn(session.engine.pushes, "push");
+        const skills = `${session.configDir}/skills`;
+        fsys.mkdir(`${skills}/new-skill`);
+        await change(fsys, "/", null);
+      },
+    );
+    fsys.tick(SETTLE_MS);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    // Assert.
+    if (pushed === undefined) throw new Error("the session was never arranged");
+    expect([reloadsOf(h), reloadsOf(h, 1), statedCatalogs(pushed).at(-1), statedStale(pushed)]).toEqual([1, 1, ["new"], []]);
   });
 
   it("states the set stale when the vendor refuses the reload", async () => {
@@ -23306,52 +23426,6 @@ describe("SetSessionRemoteControl", () => {
   });
 
   describe("on every vendor process the session opens afterwards", () => {
-    /** A user prompt record of `turn`, chained under `parent`. */
-    const promptLine = (turn: string, parent: string | null): Record<string, unknown> => ({
-      type: "user",
-      uuid: promptVendorUuid(turn),
-      parentUuid: parent,
-      message: { role: "user", content: `prompt of ${turn}` },
-    });
-    const answerLine = (uuid: string, parent: string): Record<string, unknown> => ({
-      type: "assistant",
-      uuid,
-      parentUuid: parent,
-      message: { role: "assistant", content: [{ type: "text", text: "ok" }] },
-    });
-
-    /** A started session with three turns on disk, rolled back to turn-1 so its query is replaced. */
-    async function rolledBack(
-      options: Parameters<typeof harness>[0] = {},
-      bridge?: shimv1.SetSessionRemoteControlRequest,
-      arrange?: (h: Harness) => Promise<void>,
-    ): Promise<Harness> {
-      const h = harness(options);
-      await started(h);
-      await arrange?.(h);
-      writeTranscript(h.configDir, h.cwd, freshSessionId((await untilQuery(h, 0)).spec), [
-        promptLine("turn-0", null),
-        answerLine("a0", promptVendorUuid("turn-0")),
-        promptLine("turn-1", "a0"),
-        answerLine("a1", promptVendorUuid("turn-1")),
-      ]);
-      if (bridge !== undefined) await h.engine.setSessionRemoteControl(bridge);
-      const stream = h.engine.pushes.subscribe()[Symbol.asyncIterator]();
-      try {
-        const response = await h.engine.rollBackSession(rollBackSessionRequestFor("turn-1", ["turn-1"]));
-        if (response.result.case !== "success") throw new Error("the rollback was refused");
-        for (;;) {
-          const next = await stream.next();
-          if (next.done === true) throw new Error("the session's pushes ended before the rollback settled");
-          if (next.value.update.case === "rollbackSettled") break;
-        }
-      } finally {
-        await stream.return?.();
-      }
-      await drainTurns();
-      return h;
-    }
-
     it("puts the bridge back on the replacement query, re-binding the latest bridge session, kept on exit", async () => {
       // Arrange, Act
       const h = await rolledBack({}, remoteControlRequest({ reattachBridgeSessionId: "session_prev" }));
@@ -24646,21 +24720,32 @@ describe("handing the session to another shim", () => {
       expect(next.queries[0]?.query.remoteControlCalls).toEqual([]);
     });
 
-    it("has the child load the skills whose change the first had not", async () => {
+    it.each([
+      { name: "has the child load the skills whose change the first had not", loaded: false, want: [0, 1] },
+      { name: "leaves the child the skills the first had it load", loaded: true, want: [1, 0] },
+    ])("$name", async ({ loaded, want }) => {
+      // Arrange: ONE DISK for both, so only what was loaded tells them apart.
       const fsys = new FakeSkillWatchFs();
-      const first = await holding({ skillWatchFs: fsys });
+      const first = harness({ holdVendorChild: true, drainPrompts: [], skillWatchFs: fsys });
       const skills = `${first.configDir}/skills`;
       fsys.mkdir(skills);
-      fsys.fire(first.configDir, "skills");
-      const theirs = new FakeSkillWatchFs();
-      const next = successorOf(first, { skillWatchFs: theirs });
+      await started(first);
+      fsys.mkdir(`${skills}/new-skill`);
+      if (loaded) {
+        fsys.fire(skills, "new-skill");
+        fsys.tick(SETTLE_MS);
+        await drainTurns();
+      }
+      const next = successorOf(first, { skillWatchFs: fsys });
 
+      // Act.
       await next.engine.startSession(attachRequest(await letGoOf(first)));
-      theirs.tick(SETTLE_MS);
+      fsys.tick(SETTLE_MS);
       await drainTurns();
 
+      // Assert.
       const reloads = (h: Harness): number => (h.queries[0]?.query.calls ?? []).filter((call) => call === "reloadSkills").length;
-      expect([reloads(first), reloads(next)]).toEqual([0, 1]);
+      expect([reloads(first), reloads(next)]).toEqual(want);
     });
 
     it("can itself be let go", async () => {

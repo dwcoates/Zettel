@@ -219,10 +219,12 @@ export class SkillSetWatch {
   private endProbe: (() => void) | undefined;
   private abandoned = false;
   /**
-   * The skills the watch compares against once it is live, until it has: as it
-   * found them, or as the shim before this one left them ({@link adopt}).
+   * The skills as the vendor last loaded them, or older, never newer: as they
+   * stood when the watch armed (before the vendor started), when the vendor
+   * was last asked to load them ({@link noteLoaded}), or as the shim before
+   * this one handed them on ({@link adopt}).
    */
-  private baseline: readonly Inventory[] | undefined;
+  private loaded: readonly Inventory[] | undefined;
 
   constructor(
     roots: readonly string[],
@@ -237,26 +239,39 @@ export class SkillSetWatch {
     if (this.started) return;
     this.started = true;
     for (const root of this.roots) root.arm();
-    this.baseline ??= this.roots.map((root) => root.inventory());
-    this.awaitLive(this.baseline);
+    this.loaded ??= this.standing();
+    this.awaitLive();
+  }
+
+  /** The skills as they stand on disk now. */
+  standing(): readonly Inventory[] {
+    return this.roots.map((root) => root.inventory());
+  }
+
+  /** The vendor loaded its skills again: at least AS they stood just before it was asked. */
+  noteLoaded(as: readonly Inventory[]): void {
+    this.loaded = as;
   }
 
   /**
    * The skills the next shim compares against, which a detaching shim hands
-   * over (engine/carry.ts): as they stand, or, from a watch not yet live, its
-   * own baseline, since a change since then is one nobody has reported.
+   * over (engine/carry.ts): AS THE VENDOR LAST LOADED THEM, never as they
+   * stand. A change whose event has not arrived yet, or whose reload has not
+   * run, would otherwise be in what the next shim compares with and never seen
+   * again, over a vendor process that still holds the old skill.
    */
   carry(): readonly Inventory[] {
-    return this.baseline ?? this.roots.map((root) => root.inventory());
+    if (this.loaded === undefined) throw new Error("skill watch: a watch that never started was asked for its state");
+    return this.loaded;
   }
 
   /**
-   * Compare against the skills as the shim before this one left them, once the
-   * watch is live: a skill that changed while no shim watched is then reported
-   * as any other change is. Called before {@link start}.
+   * Compare against the skills the vendor taken over has loaded, once the watch
+   * is live: every one that differs is then reported as any other change is.
+   * Called before {@link start}.
    */
   adopt(carried: readonly Inventory[]): void {
-    this.baseline = carried;
+    this.loaded = carried;
   }
 
   /**
@@ -273,13 +288,13 @@ export class SkillSetWatch {
   }
 
   /**
-   * THE WATCH IS LIVE ONCE THE PROBE IS SEEN (see the file header). BEFORE is
-   * every root's inventory as it stood when the watch armed; once live, each
-   * root whose inventory moved is re-armed and its changes reported. Past
+   * THE WATCH IS LIVE ONCE THE PROBE IS SEEN (see the file header). Once live,
+   * each root that differs from what the vendor loaded is re-armed and its
+   * changes reported. Past
    * LIVE_BOUND_MS, or when the probe cannot run at all, every root is reported
    * broken, as a failed watch is.
    */
-  private awaitLive(before: readonly Inventory[]): void {
+  private awaitLive(): void {
     const startedAt = this.fsys.now();
     let probe: ProbeDir;
     try {
@@ -302,7 +317,6 @@ export class SkillSetWatch {
     const settle = (): void => {
       if (this.endProbe === undefined) return;
       this.endProbe = undefined;
-      this.baseline = undefined;
       for (const stop of stops) stop();
       probe.remove();
     };
@@ -317,7 +331,7 @@ export class SkillSetWatch {
             { live_ms: Math.round(this.fsys.now() - startedAt), probes },
             "the watch on the vendor's skills is live",
           );
-          this.catchUp(before);
+          this.catchUp(this.carry());
         },
         (err) => {
           if (this.endProbe === undefined) return;
@@ -349,14 +363,14 @@ export class SkillSetWatch {
     write();
   }
 
-  /** Report what changed between BEFORE and now, root by root, re-arming each root that moved. */
-  private catchUp(before: readonly Inventory[]): void {
+  /** Report what changed between LOADED and now, root by root, re-arming each root that moved. */
+  private catchUp(loaded: readonly Inventory[]): void {
     this.roots.forEach((root, i) => {
-      const changed = changedPaths(before[i] ?? new Map(), root.inventory());
+      const changed = changedPaths(loaded[i] ?? new Map(), root.inventory());
       if (changed.length === 0) return;
       LOGGER.info(
         { skills_dir: root.root, changed },
-        "the vendor's skills changed while the watch was coming live; re-arming and reporting it",
+        "the skills on disk are not the ones the vendor loaded, found as the watch came live; re-arming and reporting it",
       );
       root.arm();
       for (const at of changed) this.listener.changed(at);

@@ -18,9 +18,13 @@
  * a change seen after that starts another wait, so the last state on disk is
  * always the one loaded last. Reloads run one at a time.
  *
- * A CHANGE IS OWED UNTIL IT IS LOADED: one seen while no started query stands
- * waits for {@link SkillReload.opened}, and one a detaching shim had not loaded
- * goes to the next shim with the vendor process that still owes it.
+ * A CHANGE IS OWED UNTIL IT IS LOADED. One the vendor was not there to load (no
+ * started query, or a query that ended under the call) waits for
+ * {@link SkillReload.opened}. The new vendor process loads the skills itself,
+ * and the reload it is asked for is what restates the catalog. What a detaching
+ * shim had not loaded is not carried here: the watch hands on the skills as the
+ * vendor last loaded them, and the next shim finds every difference
+ * (engine/skill-watch.ts).
  *
  * A RELOAD THAT FAILS IS RECORDED AT ERROR AND TOLD TO THE SESSION (`refused`):
  * the vendor runs on skills that are not the ones on disk, and only a new
@@ -38,11 +42,10 @@ export const SETTLE_MS = 250;
 export type SkillReloadOutcome =
   /** The vendor loaded what is on disk, and lists this many skills. */
   | { readonly kind: "reloaded"; readonly skills: number }
-  /** No started query stands to ask; the next one to open is asked. */
+  /** No started query stood to ask, or the one asked ended; the next one to open is asked. */
   | { readonly kind: "no_query" }
-  /** The session closed the query it asked: whatever it opens next loads the skills itself. */
-  | { readonly kind: "closed" }
-  | { readonly kind: "refused"; readonly cause: string };
+  /** The vendor answered with an error, or not at all; `detail` is what the record says of it. */
+  | { readonly kind: "refused"; readonly detail: { readonly cause: string; readonly [field: string]: string | number } };
 
 export interface SkillReloadDeps {
   /** Run FN once after MS; answers the cancel. */
@@ -57,8 +60,8 @@ export interface SkillReloadDeps {
 export class SkillReload {
   /** Every path whose change the vendor has not been asked to load yet. */
   private readonly owed = new Set<string>();
-  /** The paths the call in flight is to load, still owed until it answers. */
-  private asked: readonly string[] = [];
+  /** Whether a query opened since the call in flight was asked, so what it could not load can be asked again. */
+  private openedSince = false;
   /** Cancels the wait for the rest of a burst; undefined while none runs. */
   private settling: (() => void) | undefined;
   private abandoned = false;
@@ -76,17 +79,8 @@ export class SkillReload {
 
   /** A started query stands: load what changed while none did. */
   opened(): void {
+    this.openedSince = true;
     if (this.owed.size > 0) this.settle();
-  }
-
-  /** What the vendor still has to load, for the shim that takes it over. */
-  carry(): readonly string[] {
-    return [...new Set([...this.asked, ...this.owed])];
-  }
-
-  /** Take over what {@link carry} answered in the shim before this one. */
-  adopt(carried: readonly string[]): void {
-    for (const at of carried) this.owed.add(at);
   }
 
   /** Ask for nothing more, for the teardown. */
@@ -109,11 +103,10 @@ export class SkillReload {
     // A CHANGE SEEN DURING THE CALL is one the vendor may have read past, so it
     // is owed a call of its own.
     const asked = [...this.owed];
-    this.asked = asked;
+    this.openedSince = false;
     this.owed.clear();
     const startedAt = performance.now();
     const outcome = await this.deps.reload();
-    this.asked = [];
     const context = { changed: asked, reload_ms: Math.round(performance.now() - startedAt) };
     switch (outcome.kind) {
       case "reloaded":
@@ -121,13 +114,11 @@ export class SkillReload {
         return;
       case "no_query":
         for (const at of asked) this.owed.add(at);
-        LOGGER.debug(context, "no started query stands to load the changed skills; the next one to open is asked");
-        return;
-      case "closed":
-        LOGGER.info(context, "the session closed the query it asked to load its skills again; the next one loads them at its start");
+        LOGGER.debug(context, "no started query stood to load the changed skills; the next one to open is asked");
+        if (this.openedSince) this.settle();
         return;
       case "refused":
-        LOGGER.error({ ...context, cause: outcome.cause }, "the vendor could not load its skills again; it runs on skills that are not the ones on disk");
+        LOGGER.error({ ...context, ...outcome.detail }, "the vendor could not load its skills again; it runs on skills that are not the ones on disk");
         this.deps.refused(asked);
         return;
     }
