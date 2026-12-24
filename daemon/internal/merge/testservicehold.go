@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock"
 )
 
 // THE DAEMON'S OWN RESTART OF THE TEST SERVICE TAKES EVERY RUN THE
@@ -113,11 +113,12 @@ func (o *orchestrator) TakeTestRunsOff(ctx context.Context) (func(answered error
 		g.cut(errTestServiceRestart)
 	}
 	bound := o.terminalDrainBound()
-	expired := time.After(bound)
+	expired := clock.System{}.NewTimer(bound)
+	defer expired.Stop()
 	for _, g := range gates {
 		select {
 		case <-g.left:
-		case <-expired:
+		case <-expired.C:
 			err := fmt.Errorf("merge: a gate did not let go of its run on the test service within %s", bound)
 			log.Error(opTestService, "a gate did not let go of its run on the test service within its bound; the restart is refused, and the gates go on", dlog.Context{
 				"error": err.Error(), "bound": bound.String()})
