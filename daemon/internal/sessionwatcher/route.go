@@ -935,6 +935,10 @@ func (w *watcher) adoptVendorTurnLocked(prompt *conversationv1.AgentPrompt) {
 	if !w.standTurnLocked(turn, "daemon.sessionwatcher.state_transition", logsite.Msg("the vendor-started turn became the turn in flight")) {
 		return
 	}
+	// THE RETRY BEING MADE ENDS WHERE ITS TURN OPENS, and this row is that open.
+	// The shim's own statement that none is pending rides the session stream,
+	// in no order with this one, so the turn may be over before it comes.
+	w.retryAttempting = false
 	adopted := turn
 	w.adopted = &adopted
 	behind := ""
