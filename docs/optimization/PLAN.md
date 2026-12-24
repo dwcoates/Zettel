@@ -275,7 +275,7 @@ any other file.
 
 | Area | Lead | Owns |
 | --- | --- | --- |
-| 1 Admission | `test-admission` | `testrun/internal/{cores,sched,seats,run,plan}` |
+| 1 Admission | `test-admission` | `testrun/internal/{cores,sched,seats,run,plan,cli}`, `testrun/main.go` |
 | 2 Pruning | `test-pruning` | `testrun/internal/redundancy`; unit tests in every Go module |
 | 3 Shared setup | `test-shared-setup` | the harnesses: `daemon/integration/harness`, `fakeshim`, `fakegit`, the e2e stack, the store's and sidecar's harnesses, `testrun/testenv` |
 | 4 Waits | `test-waits` | clocks and waiting in production Go code, and what tests wait on |
