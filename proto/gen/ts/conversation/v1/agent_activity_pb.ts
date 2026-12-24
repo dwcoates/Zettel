@@ -6325,6 +6325,9 @@ export type AgentBashOutput = Message<"conversation.v1.AgentBashOutput"> & {
      * empty text (a command that printed nothing) and from `partial`
      * omission: the producer states that it does not know.
      *
+     * The store replaces it with the output of the run's LOST terminal, when
+     * this ending supersedes one that carried any.
+     *
      * @generated from field: conversation.v1.AgentBashOutputNotObserved not_observed = 3;
      */
     value: AgentBashOutputNotObserved;

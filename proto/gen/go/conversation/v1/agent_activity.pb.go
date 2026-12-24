@@ -13202,6 +13202,9 @@ type AgentBashOutput_NotObserved struct {
 	// and nothing on disk or on the stream said what it printed. Distinct from
 	// empty text (a command that printed nothing) and from `partial`
 	// omission: the producer states that it does not know.
+	//
+	// The store replaces it with the output of the run's LOST terminal, when
+	// this ending supersedes one that carried any.
 	NotObserved *AgentBashOutputNotObserved `protobuf:"bytes,3,opt,name=not_observed,json=notObserved,proto3,oneof"`
 }
 

@@ -504,6 +504,11 @@ func (d *DB) applyEntry(ctx context.Context, tx *sql.Tx, base logging.Fields, r 
 		return d.refuse(fields, err)
 	}
 
+	// AN ENDING THAT SAW NO OUTPUT KEEPS THE LOST TERMINAL'S (lostoutput.go).
+	if err := d.carryLostOutput(fields, &r, prior); err != nil {
+		return d.refuse(fields, err)
+	}
+
 	reassert, err := d.concludedAfter(fields, r, prior)
 	if err != nil {
 		return d.refuse(fields, err)

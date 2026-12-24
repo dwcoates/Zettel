@@ -891,6 +891,13 @@ and not something this change touches.
   A file-plane terminal still supersedes a stream-plane one, file supersedes
   file, stream supersedes stream, and every non-terminal or non-bash row is
   unchanged.
+- **A SHELL RUN'S ENDING KEEPS THE OUTPUT OF THE LOST TERMINAL IT REPLACES**
+  (`carryLostOutput`, `internal/db/lostoutput.go`, 2026-12-24). A task
+  notification or a stop may come from a producer that never read the spool, or
+  after the spool is gone. When its output is `not_observed` and the row holds a
+  LOST terminal with output, the store writes that output into the ending, on
+  whichever plane it came. An ending with output of its own, and one over an
+  ending on evidence, land as written.
 - **EVERY FILE-PLANE ROW RECORDS THE CONVERSION THAT PRODUCED IT**
   (`StoreEntry.conversion_version`). A file-plane entry without one (or with 0)
   and a stream-plane entry with one are refused, and a file-plane cursor advance
