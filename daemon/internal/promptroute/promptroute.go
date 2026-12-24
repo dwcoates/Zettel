@@ -33,6 +33,7 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/followserving"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/protoarm"
@@ -125,19 +126,17 @@ func (r *Router) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversat
 		r.deps.Log.Error(op, "refused a prompt that is not the daemon's own", dlog.WithCause(fields, err))
 		return prompthandler.Outcome{}, err
 	}
-	asked := map[string]bool{}
-	var last error
+	var trail followserving.Trail
 	for {
 		address, err := Route(ctx, r.deps.Serving, r.deps.ServingElsewhere, ws)
 		if err != nil {
 			r.deps.Log.Error(op, "could not resolve the daemon that serves the prompt's workspace; the prompt is not submitted", dlog.WithCause(fields, err))
 			return prompthandler.Outcome{}, fmt.Errorf("route the prompt to %q: %w", ws, err)
 		}
-		if asked[address] {
+		if first, last := trail.Ask(address); !first {
 			// The caller records the failure with what the prompt was.
 			return prompthandler.Outcome{}, fmt.Errorf("submit to %q: %w: %w", ws, ErrServedElsewhere, last)
 		}
-		asked[address] = true
 		var outcome prompthandler.Outcome
 		if address == "" {
 			outcome, err = r.deps.Local.Submit(ctx, ws, said, key, origin, nil, delivery, nil)
@@ -155,7 +154,7 @@ func (r *Router) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversat
 			return prompthandler.Outcome{}, err
 		}
 		r.deps.Log.Info(op, "the daemon asked no longer serves the prompt's workspace; where it went is read again", dlog.WithCause(fields, err))
-		last = err
+		trail.Moved(err)
 	}
 }
 
