@@ -1545,7 +1545,7 @@ export function createReader(options: ReaderOptions): Reader {
             next.catch((error: unknown) => {
               LOGGER.debug(
                 { agent: agent.value, detail: String(error) },
-                "a deferred book's inner tail failed; its consumer meets the failure at its next frame",
+                "a deferred book's inner tail failed ahead of its consumer, which meets the failure if it takes another frame",
               );
             });
             return next;
