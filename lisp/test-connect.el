@@ -292,6 +292,50 @@ delays."
       ;; Assert
       (should (equal frames (list (cons 0 payload)))))))
 
+(ert-deftest zettel-workspace-test-connect-envelope-feed-joins-a-many-read-frame-once ()
+  "The reads of one frame wait unjoined until the last of them is in."
+  ;; Arrange
+  (let* ((parser (zettel-workspace-connect-envelope-parser-create))
+         (payload (make-string 1000 ?x))
+         (bytes (zettel-workspace-connect-envelope-encode 0 payload))
+         (frames nil))
+    (zettel-workspace-connect-envelope-feed parser (substring bytes 0 100))
+    (let ((joined (zettel-workspace-connect-envelope-parser-buffer parser)))
+      ;; Act
+      (dotimes (n 9)
+        (should (eq joined (zettel-workspace-connect-envelope-parser-buffer parser)))
+        (setq frames (zettel-workspace-connect-envelope-feed
+                      parser (substring bytes (* 100 (1+ n)) (* 100 (+ 2 n)))))
+        (should (null frames)))
+      (setq frames (zettel-workspace-connect-envelope-feed parser (substring bytes 1000))))
+    ;; Assert
+    (should (equal frames (list (cons 0 payload))))
+    (should (equal "" (zettel-workspace-connect-envelope-parser-buffer parser)))))
+
+(ert-deftest zettel-workspace-test-connect-envelope-feed-completes-a-frame-and-starts-the-next ()
+  "One read ending a held frame and opening another yields the first, then the second."
+  ;; Arrange
+  (let* ((parser (zettel-workspace-connect-envelope-parser-create))
+         (bytes (concat (zettel-workspace-connect-envelope-encode 0 "{\"n\":1}")
+                        (zettel-workspace-connect-envelope-encode 0 "{\"n\":2}"))))
+    (zettel-workspace-connect-envelope-feed parser (substring bytes 0 7))
+    ;; Act
+    (let ((first (zettel-workspace-connect-envelope-feed parser (substring bytes 7 15)))
+          (second (zettel-workspace-connect-envelope-feed parser (substring bytes 15))))
+      ;; Assert
+      (should (equal first '((0 . "{\"n\":1}"))))
+      (should (equal second '((0 . "{\"n\":2}")))))))
+
+(ert-deftest zettel-workspace-test-connect-envelope-feed-yields-an-empty-payload ()
+  "An envelope of no payload is whole at its prefix."
+  ;; Arrange
+  (let ((parser (zettel-workspace-connect-envelope-parser-create)))
+    ;; Act
+    (let ((frames (zettel-workspace-connect-envelope-feed
+                   parser (zettel-workspace-connect-envelope-encode #x02 ""))))
+      ;; Assert
+      (should (equal frames '((2 . "")))))))
+
 ;;;; ---- Tests: the HTTP response reader ----
 
 (ert-deftest zettel-workspace-test-connect-reader-parses-status-and-returns-the-body ()
@@ -466,6 +510,90 @@ delays."
     ;; Assert
     (should (eq (zettel-workspace-connect--reader-framing reader) :until-close))
     (should-not (zettel-workspace-connect--reader-truncated-p reader))))
+
+(defun zettel-workspace-test-connect--chunked-reader ()
+  "Return a reader whose response's chunked body is about to arrive."
+  (let ((reader (zettel-workspace-connect--reader-create)))
+    (zettel-workspace-connect--reader-read
+     reader "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+    reader))
+
+(ert-deftest zettel-workspace-test-connect-reader-read-answers-each-chunk-by-itself ()
+  "Several chunks in one read come back in order, none joined to another."
+  ;; Arrange
+  (let ((reader (zettel-workspace-test-connect--chunked-reader)))
+    ;; Act
+    (let ((body (zettel-workspace-connect--reader-read reader "2\r\nab\r\n3\r\ncde\r\n")))
+      ;; Assert
+      (should (equal body '("ab" "cde"))))))
+
+(ert-deftest zettel-workspace-test-connect-reader-joins-a-many-read-chunk-once ()
+  "The reads of one chunk wait unjoined until the last of them is in."
+  ;; Arrange
+  (let* ((reader (zettel-workspace-test-connect--chunked-reader))
+         (payload (make-string 1000 ?x))
+         (_ (zettel-workspace-connect--reader-read reader "3e8\r\n"))
+         (joined (zettel-workspace-connect--pending-buffer reader)))
+    ;; Act
+    (dotimes (n 10)
+      (should (null (zettel-workspace-connect--reader-read
+                     reader (substring payload (* 100 n) (* 100 (1+ n))))))
+      (should (eq joined (zettel-workspace-connect--pending-buffer reader))))
+    ;; Assert
+    (should (equal (list payload) (zettel-workspace-connect--reader-read reader "\r\n")))))
+
+(ert-deftest zettel-workspace-test-connect-reader-holds-a-cut-chunk-header ()
+  "A chunk header cut before its line end waits for the rest of the line."
+  ;; Arrange
+  (let ((reader (zettel-workspace-test-connect--chunked-reader)))
+    ;; Act
+    (let ((first (zettel-workspace-connect--reader-read reader "1"))
+          (second (zettel-workspace-connect--reader-read reader "0\r\n0123456789abcdef\r\n")))
+      ;; Assert
+      (should (null first))
+      (should (equal second '("0123456789abcdef"))))))
+
+(ert-deftest zettel-workspace-test-connect-reader-keeps-the-chunks-before-a-breach ()
+  "The whole chunks in front of an unreadable header are still answered."
+  ;; Arrange
+  (let ((reader (zettel-workspace-test-connect--chunked-reader)))
+    ;; Act
+    (let ((body (zettel-workspace-connect--reader-read reader "2\r\nab\r\nzz\r\n")))
+      ;; Assert
+      (should (equal body '("ab")))
+      (should (zettel-workspace-connect--reader-breach reader)))))
+
+(ert-deftest zettel-workspace-test-connect-reader-drops-bytes-after-a-whole-body ()
+  "What arrives after the terminal chunk is no part of the body."
+  ;; Arrange
+  (let ((reader (zettel-workspace-test-connect--chunked-reader)))
+    (zettel-workspace-connect--reader-read reader "0\r\n\r\n")
+    ;; Act
+    (let ((body (zettel-workspace-connect--reader-read reader "2\r\nab\r\n")))
+      ;; Assert
+      (should (null body)))))
+
+(ert-deftest zettel-workspace-test-connect-stream-allocates-a-few-copies-of-a-push ()
+  "A push that arrives over many reads allocates a few times its own size.
+Joining what had arrived again at every read allocated ten times and more."
+  ;; Arrange
+  (let* ((reader (zettel-workspace-test-connect--chunked-reader))
+         (parser (zettel-workspace-connect-envelope-parser-create))
+         (payload (make-string 100000 ?x))
+         (envelope (zettel-workspace-connect-envelope-encode 0 payload))
+         (wire (concat (format "%x\r\n" (length envelope)) envelope "\r\n"))
+         (reads (cl-loop for at from 0 below (length wire) by 4096
+                         collect (substring wire at (min (length wire) (+ at 4096)))))
+         (frames nil))
+    ;; Act
+    (let ((cost (zettel-workspace-stall-culprit-cost
+                 (lambda ()
+                   (dolist (read reads)
+                     (dolist (bytes (zettel-workspace-connect--reader-read reader read))
+                       (setq frames (zettel-workspace-connect-envelope-feed parser bytes))))))))
+      ;; Assert
+      (should (equal frames (list (cons 0 payload))))
+      (should (< (plist-get (cdr cost) :allocated-kb) 500)))))
 
 ;;;; ---- Tests: daemon.addr discovery ----
 
