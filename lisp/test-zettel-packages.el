@@ -59,6 +59,15 @@ What BODY loads leaves the load path as it stood."
                            '(("zt-one" . "zt-one/zt-one-autoloads.el")
                              ("zt-two/lisp" . "zt-two/lisp/zt-two-autoloads.el")))))))
 
+(ert-deftest zettel-test-packages-state-files-name-a-package-installed-or-not ()
+  "Each package has its build's stamp and its autoloads named, though it has none."
+  (zettel-test-packages--with-files
+      '(("m.json" . "{\"packages\": [{\"name\": \"zt-one\"}, {\"name\": \"zt-two\", \"lisp\": \"lisp\"}]}"))
+    (should (equal (zettel-packages-state-files (expand-file-name "m.json" dir) dir)
+                   (mapcar (lambda (name) (expand-file-name name dir))
+                           '("zt-one/.git/zettel-built" "zt-one/zt-one-autoloads.el"
+                             "zt-two/.git/zettel-built" "zt-two/lisp/zt-two-autoloads.el"))))))
+
 (ert-deftest zettel-test-packages-activate-names-a-package-not-installed ()
   "A package that is not installed is an error naming it, its manifest and the fix."
   (zettel-test-packages--with-files

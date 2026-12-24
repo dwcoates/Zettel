@@ -9,9 +9,9 @@
 ;;
 ;; THE NATIVE CODE GOES IN AS EMACS PUTS ITS OWN IN, when it has compiled a
 ;; library in the background: only over a definition that is still the one the
-;; library made, and without running the library again.  So a function advised or
-;; redefined since keeps what it has.  A library without such a native file is
-;; handed to that same background compile, once.
+;; library made, and without running the library again.  So a function redefined
+;; or removed since stays so, and an advised one keeps its advice.  A library
+;; without such a native file is handed to that same background compile, once.
 
 ;;; Code:
 
@@ -22,11 +22,13 @@
 (defvar zettel-init-checkout)
 (defvar zettel-prepared--bytecode)
 (defvar zettel-prepared--index)
+(defvar zettel-prepared--load-path)
 (defvar zettel-prepared--problem)
 (declare-function comp-el-to-eln-filename "comp.c" (filename &optional base-dir))
 (declare-function native--compile-async "comp-run" (files &optional recursively load selector))
 (declare-function native-elisp-load "comp.c" (filename &optional late-load))
 (declare-function zettel-home "home" (&optional path))
+(declare-function zettel-prepared-current "zettel-prepared" ())
 
 (defconst zettel-after-start-pause-seconds 0.05
   "Seconds between two libraries, for the editor to take what is typed.")
@@ -54,18 +56,28 @@ Its name holds the hash of the source, so another version's is never found."
          (not (file-newer-than-file-p library file))
          file)))
 
-(defun zettel-after-start--expect-native (library)
-  "Have Emacs put native code over each function LIBRARY defined as bytecode."
-  (dolist (entry (cdr (assoc library load-history)))
-    (when (eq (car-safe entry) 'defun)
-      (let ((definition (symbol-function (cdr entry))))
-        (when (byte-code-function-p definition)
-          (puthash (cdr entry) definition comp-deferred-pending-h))))))
+(defun zettel-after-start--expect-native (functions)
+  "Have Emacs put native code over each of FUNCTIONS that nothing changed since.
+FUNCTIONS are as `zettel-prepared--bytecode' has them.  Emacs compares what a
+function is with what this table holds, and with nil for one that is not there,
+which a removed function equals.  So a function to be left alone gets a value no
+function can be.  One the library defines twice is left alone too: its native
+file would put the first definition in place."
+  (let ((changed (make-symbol "changed")) (seen (make-hash-table :test #'eq)))
+    (pcase-dolist (`(,name . ,definition) functions)
+      (puthash name (if (and (byte-code-function-p definition)
+                             (eq (symbol-function name) definition)
+                             (not (gethash name seen)))
+                        definition
+                      changed)
+               comp-deferred-pending-h)
+      (puthash name t seen))))
 
-(defun zettel-after-start--go-native (library)
-  "Put the native code of LIBRARY in place, or have Emacs compile it."
+(defun zettel-after-start--go-native (library functions)
+  "Put the native code of LIBRARY in place, or have Emacs compile it.
+FUNCTIONS are those it defined, as `zettel-prepared--bytecode' has them."
   (when-let* ((source (zettel-after-start--source library)))
-    (zettel-after-start--expect-native library)
+    (zettel-after-start--expect-native functions)
     (unless (when-let* ((file (zettel-after-start--native-file library source)))
               (condition-case nil
                   (progn (native-elisp-load file 'late) t)
@@ -75,36 +87,58 @@ Its name holds the hash of the source, so another version's is never found."
         (native--compile-async source nil 'late)))))
 
 (defun zettel-after-start--next (libraries)
-  "Put the native code of each of LIBRARIES in place, one at a pause."
+  "Put the native code of each of LIBRARIES in place, one at a pause.
+LIBRARIES are as `zettel-prepared--bytecode' has them."
   (when libraries
     (condition-case err
-        (zettel-after-start--go-native (car libraries))
-      (error (zettel-after-start--failed (format "the native code of %s did not load" (car libraries))
+        (zettel-after-start--go-native (caar libraries) (cdar libraries))
+      (error (zettel-after-start--failed (format "the native code of %s did not load" (caar libraries))
                                          (error-message-string err))))
     (run-with-idle-timer (time-add (or (current-idle-time) 0) zettel-after-start-pause-seconds)
                          nil #'zettel-after-start--next (cdr libraries))))
 
 ;;;; ---- Preparing the next start ----------------------------------------
 
+(defun zettel-after-start--not-prepared (why)
+  "Report that the next start could not be prepared, and WHY."
+  (zettel-after-start--failed "the next start could not be prepared, so it will be slow" why))
+
+(defun zettel-after-start--check-prepared ()
+  "Report it when a start like this one still could not use what was prepared.
+Every start would prepare again otherwise, and none would say so."
+  (condition-case err
+      (let ((load-path zettel-prepared--load-path))
+        (unless (zettel-prepared-current)
+          (zettel-after-start--not-prepared
+           "the Emacs that prepared it has another load path, or a file changed since")))
+    (error (zettel-after-start--not-prepared (error-message-string err)))))
+
 (defun zettel-after-start--prepared (process _event)
   "Report how PROCESS, which prepared the next start, ended."
   (when (memq (process-status process) '(exit signal))
     (let ((said (with-current-buffer (process-buffer process) (string-trim (buffer-string)))))
       (kill-buffer (process-buffer process))
-      (unless (and (eq (process-status process) 'exit) (eq (process-exit-status process) 0))
-        (zettel-after-start--failed "the next start could not be prepared, so it will be slow"
-                                    (format "status %s: %s" (process-exit-status process) said))))))
+      (if (and (eq (process-status process) 'exit) (eq (process-exit-status process) 0))
+          (zettel-after-start--check-prepared)
+        (zettel-after-start--not-prepared (format "status %s: %s" (process-exit-status process) said))))))
 
 (defun zettel-after-start--prepare ()
   "Have a child Emacs prepare the next start, below the editor's own priority."
-  (make-process
-   :name "zettel-prepare" :buffer (generate-new-buffer " *zettel-prepare*")
-   :command (list "nice" "-n" "10" (expand-file-name invocation-name invocation-directory)
-                  "--init-directory" (zettel-home "emacs") "--batch"
-                  "--load" (expand-file-name "emacs/early-init.el" zettel-init-checkout)
-                  "--load" (expand-file-name "emacs/zettel-prepare.el" zettel-init-checkout)
-                  "--eval" "(zettel-prepare-command)")
-   :connection-type 'pipe :noquery t :sentinel #'zettel-after-start--prepared))
+  (let ((buffer (generate-new-buffer " *zettel-prepare*"))
+        ;; The current buffer's may be gone by now, and no process starts there.
+        (default-directory zettel-init-checkout))
+    (condition-case err
+        (make-process
+         :name "zettel-prepare" :buffer buffer
+         :command (list "nice" "-n" "10" (expand-file-name invocation-name invocation-directory)
+                        "--init-directory" (zettel-home "emacs") "--batch"
+                        "--load" (expand-file-name "emacs/early-init.el" zettel-init-checkout)
+                        "--load" (expand-file-name "emacs/zettel-prepare.el" zettel-init-checkout)
+                        "--eval" "(zettel-prepare-command)")
+         :connection-type 'pipe :noquery t :sentinel #'zettel-after-start--prepared)
+      (error
+       (kill-buffer buffer)
+       (zettel-after-start--not-prepared (error-message-string err))))))
 
 (defun zettel-after-start ()
   "Do what this start left over."

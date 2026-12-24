@@ -33,13 +33,14 @@
 (declare-function zettel-user-config-report "user-config" ())
 (declare-function zettel-user-config-try "user-config" (name read))
 
-(defconst zettel-init-collect-limit (* 256 1024 1024)
-  "Bytes Emacs may allocate before it collects its garbage while this file runs.
+(defconst zettel-init-collect-limit (1- (* 256 1024 1024))
+  "Bytes Emacs may allocate before it collects its garbage, up to the user's files.
 A start allocates less and keeps nearly all of it, so a collection in it finds
-nothing to free.")
+nothing to free.  One less than the round number somebody else might set, so the
+limit is known for this file's own.")
 
 (defvar zettel-init--collect-limit-before gc-cons-threshold
-  "The limit in force before this file, which its end puts back.")
+  "The limit in force before this file, which the user's files find again.")
 
 (setq gc-cons-threshold zettel-init-collect-limit)
 
@@ -77,16 +78,18 @@ nothing to free.")
                                              server-name))
           (server-start)))
 
-      ;; The user's own, then Zettel.
-      (zettel-prepared-finish)
-      (zettel-user-config-load "config.el")
-      (zettel-user-config-load "custom.el")
-      ;; Reported even when Zettel's own load signals a module of its that failed.
-      (unwind-protect
-          (require 'zettel)
-        (zettel-user-config-report)))
-  ;; Whatever set another limit meanwhile, the user's files or Zettel, keeps it.
+      (zettel-prepared-finish))
+  ;; Before the user's files, which may keep the limit they find to put it back
+  ;; later.  A package that set another meanwhile keeps its own.
   (when (eql gc-cons-threshold zettel-init-collect-limit)
     (setq gc-cons-threshold zettel-init--collect-limit-before)))
+
+;; The user's own, then Zettel.
+(zettel-user-config-load "config.el")
+(zettel-user-config-load "custom.el")
+;; Reported even when Zettel's own load signals a module of its that failed.
+(unwind-protect
+    (require 'zettel)
+  (zettel-user-config-report))
 
 ;;; init.el ends here

@@ -29,6 +29,7 @@ the header Emacs looks for.  BODY's loads leave the load history as it stood."
             (load-history load-history)
             (zettel-prepared--index nil)
             (zettel-prepared--problem nil)
+            (zettel-prepared--load-path nil)
             (zettel-prepared--bytecode nil)
             (zettel-prepared-recorder nil)
             (zettel-test-prepared-loaded nil))
@@ -88,6 +89,7 @@ CHANGES are properties to give another value."
     (let ((index (zettel-test-prepared--index (list (concat checkout "a.el")))))
       (zettel-prepared-open)
       (should (equal zettel-prepared--index index))
+      (should (equal zettel-prepared--load-path load-path))
       (should-not zettel-prepared--problem))))
 
 (ert-deftest zettel-test-prepared-open-refuses-an-index-made-from-anything-else ()
@@ -128,6 +130,19 @@ CHANGES are properties to give another value."
     (zettel-prepared-load "lisp/zt.el")
     (should (equal zettel-test-prepared-loaded '(prepared source)))))
 
+(ert-deftest zettel-test-prepared-load-leaves-a-file-known-by-its-source ()
+  "A definition is found in the checkout's file, however it was loaded."
+  (zettel-test-prepared--with-files
+      '(("checkout/lisp/zt.el" . "")
+        ("home/emacs/prepared/7-x/zt.elc" . "(defalias 'zettel-test-prepared-from-zt #'ignore)"))
+    (setq zettel-prepared--index '(:directory "7-x"))
+    (unwind-protect
+        (progn
+          (zettel-prepared-load "lisp/zt.el")
+          (should (equal (symbol-file 'zettel-test-prepared-from-zt 'defun) (concat checkout "lisp/zt.el")))
+          (should-not (assoc (zettel-prepared-file "zt.elc") load-history)))
+      (fmakunbound 'zettel-test-prepared-from-zt))))
+
 (ert-deftest zettel-test-prepared-theme-path-names-the-prepared-theme-alone ()
   "The theme is looked for among what was prepared, and nowhere more without it."
   (zettel-test-prepared--with-files nil
@@ -137,12 +152,12 @@ CHANGES are properties to give another value."
 
 (ert-deftest zettel-test-prepared-load-ahead-loads-a-part-as-bytecode ()
   "A part's libraries load once, in order, with no native code, and are kept.
-A library one of them loads itself is kept too."
+A library one of them loads itself is kept too, and each with its functions."
   (zettel-test-prepared--with-files
       '(("home/one.elc" . "(push (list 'one load-no-native native-comp-jit-compilation) zettel-test-prepared-loaded)
 (load (expand-file-name \"inner.elc\" (file-name-directory load-file-name)) nil t t)")
         ("home/inner.elc" . "(push 'inner zettel-test-prepared-loaded)")
-        ("home/two.elc" . "(push 'two zettel-test-prepared-loaded)")
+        ("home/two.elc" . "(push 'two zettel-test-prepared-loaded)\n(defalias 'zettel-test-prepared-two #'ignore)")
         ("home/there.elc" . "(push 'again zettel-test-prepared-loaded)")
         ("home/other.elc" . "(push 'other zettel-test-prepared-loaded)"))
     (let ((native-comp-jit-compilation t)
@@ -152,10 +167,13 @@ A library one of them loads itself is kept too."
       (setq zettel-prepared--index
             (list :ahead `((part ,@(mapcar in-home '("one.elc" "there.elc" "two.elc")))
                            (later ,(funcall in-home "other.elc")))))
-      (zettel-prepared-load-ahead 'part)
+      (unwind-protect
+          (zettel-prepared-load-ahead 'part)
+        (fmakunbound 'zettel-test-prepared-two))
       (should (equal (reverse zettel-test-prepared-loaded) '((one t nil) inner two)))
       (should (equal (reverse zettel-prepared--bytecode)
-                     (mapcar in-home '("inner.elc" "one.elc" "two.elc")))))))
+                     (list (list (funcall in-home "inner.elc")) (list (funcall in-home "one.elc"))
+                           (list (funcall in-home "two.elc") '(zettel-test-prepared-two . ignore))))))))
 
 (ert-deftest zettel-test-prepared-load-ahead-without-an-index-loads-nothing ()
   "A start from its sources leaves each library to what asks for it."
@@ -253,6 +271,15 @@ INSTALLED gathers each (PRIMITIVE . STUB) Emacs is given, newest first, and
     (let ((emacs-startup-hook nil) (noninteractive t))
       (zettel-prepared-finish)
       (should-not emacs-startup-hook))))
+
+(ert-deftest zettel-test-prepared-finish-has-a-batch-run-say-its-problem ()
+  "A batch run says at once that what was prepared could not be read."
+  (zettel-test-prepared--with-files nil
+    (let ((native-comp-enable-subr-trampolines nil) (noninteractive t) said)
+      (setq zettel-prepared--problem "/p/index.el: End of file during parsing")
+      (cl-letf (((symbol-function 'message) (lambda (&rest args) (push (apply #'format args) said))))
+        (zettel-prepared-finish))
+      (should (equal said '("zettel: what was prepared for this start could not be read: /p/index.el: End of file during parsing"))))))
 
 (provide 'test-zettel-prepared)
 

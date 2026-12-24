@@ -55,15 +55,18 @@ Each is (NAME . TEXT), NAME beginning with either."
   "A checkout with two packages, both installed.")
 
 (ert-deftest zettel-test-prepare-inputs-are-every-file-a-start-follows-from ()
-  "The init directory's Lisp and data, the checkout's files, the packages'
-autoloads, the theme, the person's own packages, and the site's Lisp."
-  (zettel-test-prepare--with-files zettel-test-prepare--packages
+  "The init directory's Lisp and data, the checkout's files, how each package
+stands, the person's own too, the theme, and the site's Lisp."
+  (zettel-test-prepare--with-files
+      (append '(("home/config/packages.json" . "{\"packages\": [{\"name\": \"zt-mine\"}]}")) zettel-test-prepare--packages)
     (let* ((load-path (list "/site/lisp" lisp-directory (concat checkout "lisp")))
            (packages (concat home "emacs/packages/"))
            (inputs (zettel-prepare--inputs)))
       (dolist (file (list (concat checkout "emacs/packages.json") (concat checkout "emacs/init.el")
                           (concat checkout "lisp/keys.el")
                           (concat packages "zt-one/zt-one-autoloads.el") (concat packages "zt-two/zt-two-autoloads.el")
+                          (concat packages "zt-one/.git/zettel-built")
+                          (concat packages "zt-mine/.git/zettel-built") (concat packages "zt-mine/zt-mine-autoloads.el")
                           (concat packages "doom-themes/doom-themes-base.el")
                           (concat home "config/packages.json")
                           "/site/lisp"))
@@ -74,7 +77,40 @@ autoloads, the theme, the person's own packages, and the site's Lisp."
         (ert-info (file)
           (should-not (member file inputs)))))))
 
+(ert-deftest zettel-test-prepare-inputs-hold-a-persons-list-that-cannot-be-read ()
+  "A broken list of the person's is the start's to report, and mending it a change."
+  (zettel-test-prepare--with-files
+      (append '(("home/config/packages.json" . "{\"packages\": [")) zettel-test-prepare--packages)
+    (should (member (concat home "config/packages.json") (zettel-prepare--inputs)))))
+
 ;;;; ---- Compiling -------------------------------------------------------
+
+(ert-deftest zettel-test-prepare-forms-are-all-of-a-file-or-an-error ()
+  "Comments and blank lines end a file, and the middle of a form does not."
+  (pcase-dolist (`(,text . ,forms) '(("" . nil)
+                                     (";; none" . nil)
+                                     ("(a) ; c\n\f\n(b)\n;; end" . ((a) (b)))
+                                     ("(a)\n(b (c)" . end-of-file)))
+    (zettel-test-prepare--with-files `(("checkout/zt.el" . ,text))
+      (ert-info (text)
+        (should (equal (condition-case err (zettel-prepare--forms (concat checkout "zt.el")) (error (car err)))
+                       forms))))))
+
+(ert-deftest zettel-test-prepare-compile-keeps-docstrings-in-the-file ()
+  "A docstring is read though the prepared file is gone by then."
+  (zettel-test-prepare--with-files nil
+    (zettel-prepare--compile-forms
+     '((autoload 'zettel-test-prepare-auto "zt" "What auto does." t)
+       (defun zettel-test-prepare-documented () "What it does." nil))
+     "zt" prepared)
+    (unwind-protect
+        (progn
+          (load (concat prepared "zt.elc") nil t t)
+          (delete-file (concat prepared "zt.elc"))
+          (should (equal (documentation 'zettel-test-prepare-auto) "What auto does."))
+          (should (equal (documentation 'zettel-test-prepare-documented) "What it does.")))
+      (fmakunbound 'zettel-test-prepare-auto)
+      (fmakunbound 'zettel-test-prepare-documented))))
 
 (ert-deftest zettel-test-prepare-compile-names-a-source-that-does-not-compile ()
   "A source that does not compile is an error naming it."
@@ -92,7 +128,7 @@ autoloads, the theme, the person's own packages, and the site's Lisp."
 
 (ert-deftest zettel-test-prepare-autoloads-run-under-their-own-names ()
   "Every package's forms run in order, under its own file's name, and Emacs is
-told as each ends.  The file that asked for them has its own name back after."
+told as each ends."
   (zettel-test-prepare--with-files
       '(("home/one/one-autoloads.el" . "(push (list 'one load-file-name) zettel-test-prepare-loaded)\n;; no-byte-compile: t")
         ("home/two/two-autoloads.el" . "(push (list 'two load-file-name) zettel-test-prepare-loaded)")
@@ -159,12 +195,28 @@ told as each ends.  The file that asked for them has its own name back after."
                  (lambda (program _in out _display &rest arguments)
                    (setq ran (cons program arguments))
                    (write-region "a warning" nil (cadr out) nil 'quiet)
-                   (insert "(:ahead ((files \"/a.elc\")))")
+                   (insert "(a word of the site's)\nzettel-prepare-record: (:ahead ((files \"/a.elc\")))")
                    0)))
         (should (equal (zettel-prepare--record "7-x") '(:ahead ((files "/a.elc"))))))
       (should (equal (car ran) (expand-file-name invocation-name invocation-directory)))
       (should (equal (last ran 3) '("--eval" "(zettel-prepare-record-command)" "7-x")))
       (should-not (member "-Q" ran)))))
+
+(ert-deftest zettel-test-prepare-record-refuses-a-start-that-told-nothing ()
+  "What a package or the site prints is never taken for what the start loaded."
+  (zettel-test-prepare--with-files nil
+    (let ((native-comp-enable-subr-trampolines nil))
+      (cl-letf (((symbol-function 'call-process) (lambda (&rest _) (insert "(a word)") 0)))
+        (should (equal (error-message-string (should-error (zettel-prepare--record "7-x")))
+                       "zettel: the start ended without saying what it loaded: (a word)"))))))
+
+(ert-deftest zettel-test-prepare-record-command-saves-nothing-of-the-persons ()
+  "The run leaves the person's history alone, whether it ended well or not."
+  (dolist (run (list #'ignore (lambda () (error "The start failed"))))
+    (let ((kill-emacs-hook '(recentf-save-list)))
+      (cl-letf (((symbol-function 'zettel-prepare--run-start) run))
+        (ignore-errors (zettel-prepare-record-command)))
+      (should-not kill-emacs-hook))))
 
 (ert-deftest zettel-test-prepare-record-names-why-the-start-failed ()
   "A start that fails is an error with its status and what it said."
@@ -211,7 +263,38 @@ A library of neither Emacs nor a package is among the files it was made from."
         (should (member site (plist-get index :files)))
         (should (equal (zettel-test-prepare--directories prepared) (list (plist-get index :directory))))
         (should (string-prefix-p (format "%d-" (emacs-pid)) (plist-get index :directory)))
-        (should-not (file-exists-p (concat prepared "index.el.new")))))))
+        (should-not (file-exists-p (concat prepared (plist-get index :directory) "/index.el")))
+        ;; It lost a file of what was prepared, and is of no use without it.
+        (delete-file (concat prepared (plist-get index :directory) "/autoloads.elc"))
+        (should-not (zettel-prepared-current))))))
+
+(ert-deftest zettel-test-prepare-by-two-at-once-leaves-an-index-that-can-be-used ()
+  "Another Emacs that prepares in the middle of this one's harms neither."
+  (zettel-test-prepare--with-files zettel-test-prepare--packages
+    (let ((others nil))
+      (zettel-test-prepare--with-stand-ins
+          (unless others
+            (setq others t)
+            (zettel-prepare)
+            (setq others (plist-get (zettel-prepared-current) :directory))
+            nil)
+        (zettel-prepare))
+      (let ((index (zettel-prepared-current)))
+        (should index)
+        (should-not (equal (plist-get index :directory) others))
+        ;; An editor may be starting from the one that was just replaced.
+        (should (member others (zettel-test-prepare--directories prepared)))))))
+
+(ert-deftest zettel-test-prepare-is-undone-by-a-package-installed-since ()
+  "The person's package, named before it was installed, is prepared for once it is."
+  (zettel-test-prepare--with-files
+      (append '(("home/config/packages.json" . "{\"packages\": [{\"name\": \"zt-mine\"}]}")) zettel-test-prepare--packages)
+    (zettel-test-prepare--with-stand-ins nil
+      (zettel-prepare))
+    (should (zettel-prepared-current))
+    (make-directory (concat home "emacs/packages/zt-mine/.git") t)
+    (write-region "built" nil (concat home "emacs/packages/zt-mine/.git/zettel-built") nil 'quiet)
+    (should-not (zettel-prepared-current))))
 
 (ert-deftest zettel-test-prepare-that-fails-leaves-the-earlier-index ()
   "A start that fails, or a file changed meanwhile, leaves what was in place."

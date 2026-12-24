@@ -18,6 +18,7 @@
 ;;; Code:
 
 (defvar byte-compile-dest-file-function)
+(defvar byte-compile-dynamic-docstrings)
 (defvar byte-compile-warnings)
 (defvar cl--generic-compiler)
 (defvar cl--generic-dispatchers)
@@ -35,6 +36,7 @@
 (declare-function zettel-user-config-try "user-config" (name read))
 (declare-function zettel-packages-activate "zettel-packages" (manifest dir &optional together))
 (declare-function zettel-packages-installed "zettel-packages" (manifest dir))
+(declare-function zettel-packages-state-files "zettel-packages" (manifest dir))
 (declare-function zettel-prepared-current "zettel-prepared" ())
 (declare-function zettel-prepared-directory "zettel-prepared" ())
 (declare-function zettel-prepared-emacs "zettel-prepared" ())
@@ -82,11 +84,23 @@ a library of theirs may stand before one of Emacs's own on the load path."
   (append (directory-files (zettel-prepare--checkout-file "emacs") t "\\`[^.].*\\.\\(?:el\\|json\\)\\'")
           (mapcar #'zettel-prepare--checkout-file
                   (seq-filter (lambda (source) (string-prefix-p "lisp/" source)) zettel-prepare-sources))
-          (mapcar #'cdr (zettel-prepare--installed))
+          (zettel-packages-state-files (zettel-prepare--checkout-file "emacs/packages.json")
+                                       (zettel-prepare--packages))
           (mapcar (lambda (name) (expand-file-name name (zettel-prepare--packages)))
                   zettel-prepare-theme-sources)
           (list (zettel-user-config-file "packages.json"))
+          (zettel-prepare--persons-packages)
           (zettel-prepare--elsewhere load-path)))
+
+(defun zettel-prepare--persons-packages ()
+  "Return the files that tell how the person's own packages stand.
+None when their list is not there or cannot be read, which the start reports."
+  (let ((manifest (zettel-user-config-file "packages.json")))
+    (when (file-exists-p manifest)
+      (condition-case err
+          (zettel-packages-state-files manifest (zettel-prepare--packages))
+        (error (message "zettel: the user's packages could not be read: %s" (error-message-string err))
+               nil)))))
 
 (defun zettel-prepare--elsewhere (files)
   "Return those of FILES that belong to neither Emacs, the checkout nor a package.
@@ -103,20 +117,23 @@ and a package's by its commit."
   "Compile SOURCE into the directory DIR."
   (let ((byte-compile-dest-file-function
          (lambda (file) (expand-file-name (concat (file-name-base file) ".elc") dir)))
+        ;; In the file itself, not read from it later: it may be gone by then.
+        (byte-compile-dynamic-docstrings nil)
         (byte-compile-warnings nil))
     (unless (eq (byte-compile-file source) t)
       (error "zettel: %s did not compile" source))))
 
 (defun zettel-prepare--forms (file)
-  "Return the forms of the Lisp in FILE."
+  "Return the forms of the Lisp in FILE.
+A file that ends inside a form signals, as loading it does."
   (with-temp-buffer
     (let ((coding-system-for-read 'utf-8-unix))
       (insert-file-contents file))
-    (let (forms)
-      (condition-case nil
-          (while t (push (read (current-buffer)) forms))
-        (end-of-file nil))
-      (nreverse forms))))
+    (with-syntax-table emacs-lisp-mode-syntax-table
+      (let (forms)
+        (while (progn (forward-comment (buffer-size)) (not (eobp)))
+          (push (read (current-buffer)) forms))
+        (nreverse forms)))))
 
 (defun zettel-prepare--compile-forms (forms name dir)
   "Compile FORMS as the file NAME.el of the directory DIR, leaving NAME.elc."
@@ -135,15 +152,12 @@ and a package's by its commit."
 Each package's forms run as if its own file were loading, and Emacs is told
 when they end as it is of any file: magit's wait for that."
   (zettel-prepare--compile-forms
-   (append '((defvar zettel-prepared--loading nil)
-             (setq zettel-prepared--loading (cons load-file-name load-true-file-name)))
-           (seq-mapcat (lambda (file)
-                         `((setq load-file-name ,file load-true-file-name ,(file-truename file))
-                           ,@(zettel-prepare--forms file)
-                           (do-after-load-evaluation ,file)))
-                       (mapcar #'cdr installed))
-           '((setq load-file-name (car zettel-prepared--loading)
-                   load-true-file-name (cdr zettel-prepared--loading))))
+   ;; `load' binds both names, so they are its caller's again once this file ends.
+   (seq-mapcat (lambda (file)
+                 `((setq load-file-name ,file load-true-file-name ,(file-truename file))
+                   ,@(zettel-prepare--forms file)
+                   (do-after-load-evaluation ,file)))
+               (mapcar #'cdr installed))
    "autoloads" dir))
 
 (defun zettel-prepare--theme-forms (theme)
@@ -229,6 +243,9 @@ makes, of which Emacs would make one file each."
                 "--load" (zettel-prepare--checkout-file "emacs/zettel-prepare.el"))
           arguments))
 
+(defconst zettel-prepare--record-mark "\nzettel-prepare-record: "
+  "What the start prints before what it loaded.")
+
 (defun zettel-prepare--record (name)
   "Return what a start from the prepared directory NAME loads and advises.
 A plist: `:ahead', each part of the start with its libraries,
@@ -243,13 +260,25 @@ dispatchers it compiles, as `zettel-prepare--dispatchers' takes them."
             (unless (eq status 0)
               (error "zettel: the start did not run from what was prepared (status %s): %s" status
                      (with-temp-buffer (insert-file-contents errors) (buffer-string))))
-            (goto-char (point-min))
+            ;; A package or the site may print something of its own before it.
+            (goto-char (point-max))
+            (unless (search-backward zettel-prepare--record-mark nil t)
+              (error "zettel: the start ended without saying what it loaded: %s" (buffer-string)))
+            (goto-char (match-end 0))
             (read (current-buffer)))
         (delete-file errors)))))
 
 (defun zettel-prepare-record-command ()
   "Run the prepared part of a start from the directory the command line names.
 Print what `zettel-prepare--record' returns."
+  ;; The person's recent files and history are theirs, not this run's to save,
+  ;; however it ends.
+  (unwind-protect
+      (zettel-prepare--run-start)
+    (setq kill-emacs-hook nil)))
+
+(defun zettel-prepare--run-start ()
+  "Do what `zettel-prepare-record-command' says, and leave the start's modes on."
   (let ((backtrace-on-error-noninteractive nil) (compile cl--generic-compiler)
         part ahead primitives dispatches compiling)
     (setq zettel-prepared--index (list :directory (pop command-line-args-left))
@@ -282,8 +311,7 @@ Print what `zettel-prepare--record' returns."
     (defalias 'comp-subr-trampoline-install
       (lambda (primitive) (unless (memq primitive primitives) (push primitive primitives))))
     (zettel-prepared-load "emacs/zettel-defaults.el")
-    ;; The person's recent files and history are theirs, not this run's to save.
-    (setq kill-emacs-hook nil)
+    (princ zettel-prepare--record-mark)
     (prin1 (list :ahead (mapcar (lambda (entry) (cons (car entry) (nreverse (cdr entry)))) (nreverse ahead))
                  :primitives (nreverse primitives) :dispatches (nreverse dispatches)))))
 
@@ -309,13 +337,14 @@ replaced keeps it."
                   (process-attributes (string-to-number (file-name-nondirectory dir))))
         (delete-directory dir t)))))
 
-(defun zettel-prepare--publish (index)
-  "Make INDEX the one in place, whole."
-  (let ((file (concat (zettel-prepared-directory) "index.el"))
+(defun zettel-prepare--publish (index dir)
+  "Make INDEX, of the prepared directory DIR, the one in place, whole.
+It is written in DIR, so two Emacs that prepare at once never share a file."
+  (let ((written (expand-file-name "index.el" dir))
         (coding-system-for-write 'utf-8-unix)
         (print-length nil) (print-level nil))
-    (write-region (concat (prin1-to-string index) "\n") nil (concat file ".new") nil 'quiet)
-    (rename-file (concat file ".new") file t)))
+    (write-region (concat (prin1-to-string index) "\n") nil written nil 'quiet)
+    (rename-file written (concat (zettel-prepared-directory) "index.el") t)))
 
 (defun zettel-prepare ()
   "Prepare the starts of this Emacs, on this checkout, from its files as they are."
@@ -338,14 +367,18 @@ replaced keeps it."
           (zettel-prepare--dispatchers nil dir) ; none known yet, for the start below
           (let* ((record (zettel-prepare--record name))
                  (ahead (plist-get record :ahead))
-                 (files (append inputs (zettel-prepare--elsewhere (seq-mapcat #'cdr ahead))))
                  (stubs (zettel-prepare--stubs (plist-get record :primitives) dir)))
             (zettel-prepare--dispatchers (plist-get record :dispatches) dir)
             (unless (equal (zettel-prepared-hash inputs) hash)
               (error "zettel: a file changed while the start was being prepared from it"))
-            (zettel-prepare--publish
-             (list :directory name :emacs (zettel-prepared-emacs) :checkout zettel-init-checkout :load-path path
-                   :hash (zettel-prepared-hash files) :files files :ahead ahead :stubs stubs)))
+            ;; With what was prepared itself, so an index that lost a file of it
+            ;; is not used either.
+            (let ((files (append inputs (zettel-prepare--elsewhere (seq-mapcat #'cdr ahead))
+                                 (list dir (expand-file-name "themes" dir)))))
+              (zettel-prepare--publish
+               (list :directory name :emacs (zettel-prepared-emacs) :checkout zettel-init-checkout :load-path path
+                     :hash (zettel-prepared-hash files) :files files :ahead ahead :stubs stubs)
+               dir)))
           (setq done t))
       (unless done (delete-directory dir t)))))
 

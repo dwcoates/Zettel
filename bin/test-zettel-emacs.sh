@@ -306,6 +306,8 @@ test_init_puts_back_when_emacs_collects_its_garbage() {
   done <<'CASES'
 |900001
 (setq gc-cons-threshold 700002)|700002
+(setq gc-cons-threshold (* 256 1024 1024))|268435456
+(let ((found gc-cons-threshold)) (setq gc-cons-threshold most-positive-fixnum) (add-hook 'after-load-functions (lambda (_) (setq gc-cons-threshold found))))|900001
 CASES
   if [ -z "$bad" ]; then pass "the start puts back when Emacs collects garbage, or leaves what the user set"; else fail "collect limit" "$bad"; fi
 }
@@ -381,6 +383,8 @@ echo '(message "AT new defaults")' >>"the checkout/emacs/zettel-defaults.el"|AT 
 echo '(message "AT new keys")' >>"the checkout/lisp/keys.el"|AT new keys
 echo '(message "AT new autoloads")' >>"the home/emacs/packages/stand-in/stand-in-autoloads.el"|AT new autoloads
 echo '(message "AT new theme")' >>"the home/emacs/packages/doom-themes/themes/doom-tomorrow-night-theme.el"|AT new theme
+mkdir "the home/emacs/packages/stand-in/.git"; echo another >"the home/emacs/packages/stand-in/.git/zettel-built"|AT the theme's el
+rm "the home/emacs/prepared/"*/keys.elc|AT the theme's el
 rm "the home/config/packages.json"|AT the theme's el
 CASES
   if [ -z "$bad" ]; then pass "a start whose files changed runs the files, never what was prepared from others"; else fail "stale start" "$bad"; fi

@@ -22,11 +22,11 @@
 ;; that stopped halfway leaves the earlier one, or none.
 ;;
 ;; THE LIBRARIES LOAD AS BYTECODE, by their full names, in the order the child saw
-;; them finish loading.  Opening a native file costs about as much as reading the
-;; same library's bytecode costs many times over, so zettel-after-start.el puts
-;; the native code in place once the editor is idle, as Emacs itself does in the
-;; first session after a library was installed.  They are the very files `require'
-;; would have found.  Nothing here holds a copy of a library.
+;; them finish loading.  Opening a library's native file costs more than reading
+;; its bytecode, so zettel-after-start.el puts the native code in place once the
+;; editor is idle, as Emacs itself does in the first session after a library was
+;; installed.  They are the files `require' would find, and nothing here holds a
+;; copy of a library.
 ;;
 ;; init.el loads this file uncompiled at every start, so it is kept small.
 
@@ -53,7 +53,12 @@
   "Why an index that is there could not be read, or nil.")
 
 (defvar zettel-prepared--bytecode nil
-  "The libraries this start loaded as bytecode, newest first.")
+  "The libraries this start loaded as bytecode, newest first.
+Each is (FILE . FUNCTIONS), and FUNCTIONS (NAME . DEFINITION) for each function
+FILE defined, as FILE left it.")
+
+(defvar zettel-prepared--load-path nil
+  "The load path this start began with, which an index must have been made for.")
 
 (defvar zettel-prepared-recorder nil
   "The child's function, called with each part of the start as it is reached.")
@@ -101,6 +106,7 @@ An index that is there and cannot be read signals."
 
 (defun zettel-prepared-open ()
   "Find what this start can take from what was prepared."
+  (setq zettel-prepared--load-path (copy-sequence load-path))
   (condition-case err
       (setq zettel-prepared--index (zettel-prepared-current))
     (error (setq zettel-prepared--problem
@@ -112,10 +118,13 @@ An index that is there and cannot be read signals."
     (concat (zettel-prepared-directory) (plist-get zettel-prepared--index :directory) "/" name)))
 
 (defun zettel-prepared-load (source)
-  "Load SOURCE, a file of the checkout, compiled when it was prepared."
-  (load (or (zettel-prepared-file (concat (file-name-base source) ".elc"))
-            (expand-file-name source zettel-init-checkout))
-        nil 'nomessage 'nosuffix))
+  "Load SOURCE, a file of the checkout, compiled when it was prepared.
+Emacs is left to know it as SOURCE, where its definitions are found."
+  (let ((source (expand-file-name source zettel-init-checkout))
+        (prepared (zettel-prepared-file (concat (file-name-base source) ".elc"))))
+    (load (or prepared source) nil 'nomessage 'nosuffix)
+    (when prepared
+      (setcar (assoc prepared load-history) source))))
 
 (defun zettel-prepared-theme-path ()
   "Return the directories the prepared theme is in, for `custom-theme-load-path'."
@@ -136,8 +145,18 @@ Without anything prepared they load as PART asks for them."
       (unless (assoc file load-history)
         (load file nil 'nomessage 'nosuffix)))
     ;; One of them may have loaded another, so take what Emacs says it loaded.
+    ;; Its functions are taken now, before anything can define one again.
     (setq zettel-prepared--bytecode
-          (nconc (mapcar #'car (butlast load-history (length before))) zettel-prepared--bytecode))))
+          (nconc (mapcar #'zettel-prepared--functions (butlast load-history (length before)))
+                 zettel-prepared--bytecode))))
+
+(defun zettel-prepared--functions (loaded)
+  "Return LOADED, of `load-history', as `zettel-prepared--bytecode' has it."
+  (let (functions)
+    (dolist (entry (cdr loaded))
+      (when (eq (car-safe entry) 'defun)
+        (push (cons (cdr entry) (symbol-function (cdr entry))) functions)))
+    (cons (car loaded) functions)))
 
 (defun zettel-prepared-install-compiled ()
   "Put in place what Emacs would compile while the packages load.
@@ -166,11 +185,14 @@ whole native compiler to work out that file's name."
 
 (defun zettel-prepared-finish ()
   "End the part of the start that is prepared.
-Nothing is read from the prepared directory after this, so another start's
-child may replace it."
-  (unless noninteractive
+Nothing is read from the prepared directory after this, so a later one may
+replace it.  A batch run has no pause, and says at once what it would report."
+  (cond
+   ((not noninteractive)
     (zettel-prepared-load "emacs/zettel-after-start.el")
-    (add-hook 'emacs-startup-hook #'zettel-prepared--started)))
+    (add-hook 'emacs-startup-hook #'zettel-prepared--started))
+   (zettel-prepared--problem
+    (message "zettel: what was prepared for this start could not be read: %s" zettel-prepared--problem))))
 
 (provide 'zettel-prepared)
 
