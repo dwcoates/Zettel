@@ -3291,8 +3291,13 @@ func TestATakeoverWhoseContractStepsFailSaysSoAndGoesOn(t *testing.T) {
 // withElder wires one older daemon, "elder", still running at the takeover,
 // which ends when RELEASE closes.
 func withElder(release <-chan struct{}) func(d *Deps) {
+	return withElderNamed(elderInstance, release)
+}
+
+// withElderNamed is withElder for the older daemon ELDER.
+func withElderNamed(elder ids.InstanceID, release <-chan struct{}) func(d *Deps) {
 	return func(d *Deps) {
-		d.LiveElders = func() ([]string, error) { return []string{"elder"}, nil }
+		d.LiveElders = func() ([]string, error) { return []string{string(elder)}, nil }
 		d.AwaitElders = func(ctx context.Context, elders []string) error {
 			select {
 			case <-release:
@@ -3345,7 +3350,7 @@ func TestATakeoverWithAnElderRunningLeavesItsHoldoutsTheElders(t *testing.T) {
 	// and still serves it, so this daemon's adoption of it waits for the
 	// elder's release.
 	release := make(chan struct{})
-	h := newHarness(t, withElder(release))
+	h := newHarness(t, withElderNamed(previousInstance, release))
 	first, _ := joinedWithOneOfTwoServedBy(t, h, previousInstance)
 
 	// Act

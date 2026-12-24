@@ -1987,6 +1987,18 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   `wsm.ClaimUnownedServing` (claim only if unowned or already ours), and only
   the side whose claim stood dials the shim -- the successor now claims BEFORE
   it dials, and drains the handover hold on every path past a won claim.
+- **A row naming an ended daemon is released at that daemon's end**, by the
+  newest daemon, whatever other older daemons still run
+  (`rollout.takeOverEnded`, on the life lock's end; `takeOverEarlierEnded` at
+  the takeover, for a daemon already ended then). `wsm.ReleaseEndedServing`
+  clears only the rows still naming that instance. An adoption waiting on the
+  row goes on; any other workspace has its running shim adopted and its
+  stranded handover hold released (`releaseStrandedHolds`). A daemon handing
+  over does none of this, nor the last daemon's duties, whose
+  `ReleaseOthersServing` would clear its successor's rows (`admitClaims`).
+  Why (2026-12-23): a daemon ended holding four rows while a third ran, so
+  daemon-decomposition was reachable through no daemon and perf-switching held
+  every prompt.
 - **An adoption is finished when the hold is drained, not when the row is
   claimed.** The successor claims serving, then dials the shim, then drains
   the transfer's quiesce hold; the incumbent's adoption window

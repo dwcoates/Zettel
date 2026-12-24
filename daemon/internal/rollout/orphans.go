@@ -129,7 +129,13 @@ func (c *controller) recoverOrphans(fields dlog.Context) {
 		inflight.Go(func() {
 			defer c.stragglerAdoptions.Done()
 			defer c.deps.FactsSettled(ws)
-			c.recoverOrphan(lifetime, ws, dlog.Merge(fields, dlog.Context{"workspace": string(ws)}))
+			wsFields := dlog.Merge(fields, dlog.Context{"workspace": string(ws)})
+			if err := c.admitAdoption(ws, wsFields); err != nil {
+				c.log.Debug(opOrphans, "the daemon's lifetime ended before a shim nothing adopted was adopted", dlog.WithCause(wsFields, err))
+				return
+			}
+			defer c.endClaimed()
+			c.recoverOrphan(lifetime, ws, wsFields)
 		})
 	}
 }
