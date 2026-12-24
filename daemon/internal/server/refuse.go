@@ -255,13 +255,16 @@ func (s *server) fill(r refusal) refusal {
 	if _, ok := r.Fields["address"]; !ok && r.Arm == workspace.ArmTransferringAway {
 		r.Fields["address"] = s.successorForClients()
 	}
-	// THE DAEMON THAT SERVES THE WORKSPACE MEANWHILE rides not_yet_adopted, so
-	// a client views and acts on it there rather than waiting out the
-	// handover. The field is optional: with no live incumbent it stays unset,
-	// and the client waits for the adoption.
-	if _, ok := r.Fields["address"]; !ok && r.Arm == workspace.ArmNotYetAdopted {
-		if incumbent := s.deps.IncumbentAddress(); incumbent != "" {
-			r.Fields["address"] = daemonaddr.ClientAddress(s.deps.SharedAddress(), incumbent)
+	// not_yet_adopted NAMES THE OTHER DAEMON THAT SERVES THE WORKSPACE, so a
+	// client views and acts on it there rather than waiting out the handover.
+	// The one address daemons share is the refusing daemon's own, so while
+	// they share one the arm names none, whatever the component set: told its
+	// own address, an editor asked this daemon again at once, over 100 times a
+	// second (2026-12-23). The client then waits for the adoption.
+	if r.Arm == workspace.ArmNotYetAdopted {
+		delete(r.Fields, "address")
+		if incumbent := s.deps.IncumbentAddress(); incumbent != "" && s.deps.SharedAddress() == "" {
+			r.Fields["address"] = incumbent
 		}
 	}
 	if _, ok := r.Fields["text"]; !ok {
@@ -569,10 +572,10 @@ func (s *server) resolveRef(ctx context.Context, rpc string, ref *workspacev1.Wo
 // without the serving-standing gate resolveRef puts in front of it.
 //
 // It exists for the refs whose answer must not depend on which daemon serves
-// the workspace: ClientLog's subject (see subjectForClientLog), and
-// SetWorkspaceParent's new PARENT, which is named as a merge target rather
-// than acted on. Every rpc's subject is INTAKE and goes through the standing
-// gate first.
+// the workspace: ClientLog's subject (see subjectForClientLog), and every
+// workspace a call names without acting on it (SetWorkspaceParent's new
+// PARENT, a place in the merge queue or the sidebar, a subscriber). Every
+// rpc's subject is INTAKE and goes through the standing gate first.
 func (s *server) resolveRegistered(ctx context.Context, rpc string, ref *workspacev1.WorkspaceRef) (resolved, *refusal, error) {
 	id := ids.WorkspaceID(ref.GetId())
 
