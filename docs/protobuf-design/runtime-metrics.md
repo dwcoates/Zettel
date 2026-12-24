@@ -217,7 +217,8 @@ owner's delegation.
 - What:
   - `zettel.v1.SubmitPromptRequest` gains `optional int64
     submitted_at_unix_ms`, which Emacs sets on a person's send and leaves
-    unset on a retry.
+    unset on a retry. It is the send command's start
+    (`docs/protobuf-design/prompt-stage-timing.md`, entry 1).
   - `zettel.v1.WatchWebWorkspaceResponse` gains the push arm
     `prompt_echo = 4`, carrying `zettel.v1.WebWorkspacePromptEcho` (the
     minted `conversation.v1.TurnId` and the submit instant).
@@ -235,8 +236,9 @@ owner's delegation.
   and the page matches it against the row without a second identity.
 - Why only a prompt drawn at submit: a delivered prompt and one folded into
   the running turn are drawn by the acceptance mirror before `SubmitPrompt`
-  answers; a held prompt draws when it is delivered later, so its time to
-  draw is the hold, not the echo.
+  answers; a held prompt's row draws when it is delivered later, so its time
+  to draw is the hold, not the echo. Its card's draw is a latency of its own
+  (`docs/protobuf-design/prompt-stage-timing.md`, entry 2).
 - The page pairs the push and its row's first draw in either order, because
   they travel different streams; both waits are bounded.
 - Decided under the owner's delegation; additive, so no consumer breaks.
