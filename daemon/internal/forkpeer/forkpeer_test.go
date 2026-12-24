@@ -1,0 +1,483 @@
+package forkpeer
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+
+	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
+
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptroute"
+	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/workspace"
+)
+
+const (
+	self   = ids.InstanceID("self")
+	elder  = ids.InstanceID("elder")
+	parent = ids.WorkspaceID("parent")
+)
+
+type fakeServing struct {
+	standing  rollout.Standing
+	adopted   rollout.Standing
+	awaitErr  error
+	successor string
+}
+
+func (f *fakeServing) Standing(ids.WorkspaceID) rollout.Standing { return f.standing }
+
+func (f *fakeServing) AwaitAdopted(context.Context, ids.WorkspaceID) (rollout.Standing, error) {
+	return f.adopted, f.awaitErr
+}
+
+func (f *fakeServing) SuccessorAddress() string { return f.successor }
+
+// daemonDeps are complete peer deps: this daemon serves every workspace.
+func daemonDeps() Deps {
+	return Deps{
+		Self:            self,
+		Serving:         &fakeServing{standing: rollout.StandingOwned},
+		Row:             func(context.Context, ids.WorkspaceID) (*ids.InstanceID, error) { return nil, nil },
+		InstanceAddress: func(ids.InstanceID) (string, bool, error) { return "", false, nil },
+		Client:          http.DefaultClient,
+		Log:             dlog.NewTestLogger(),
+	}
+}
+
+func newPeers(t *testing.T, deps Deps) *Peers {
+	t.Helper()
+	p, err := New(deps)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return p
+}
+
+func TestNewRefusesAMissingCollaborator(t *testing.T) {
+	cases := []struct {
+		name  string
+		strip func(*Deps)
+	}{
+		{name: "instance", strip: func(d *Deps) { d.Self = "" }},
+		{name: "standing", strip: func(d *Deps) { d.Serving = nil }},
+		{name: "serving row", strip: func(d *Deps) { d.Row = nil }},
+		{name: "instance address", strip: func(d *Deps) { d.InstanceAddress = nil }},
+		{name: "client", strip: func(d *Deps) { d.Client = nil }},
+		{name: "logger", strip: func(d *Deps) { d.Log = nil }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			deps := daemonDeps()
+			tc.strip(&deps)
+
+			// Act
+			p, err := New(deps)
+
+			// Assert
+			if err == nil || p != nil {
+				t.Fatalf("New = %v, %v, want a refusal", p, err)
+			}
+		})
+	}
+}
+
+func TestServedByNamesTheDaemonThatServesAWorkspace(t *testing.T) {
+	boom := errors.New("boom")
+	rowNaming := func(owner ids.InstanceID) func(context.Context, ids.WorkspaceID) (*ids.InstanceID, error) {
+		return func(context.Context, ids.WorkspaceID) (*ids.InstanceID, error) { return &owner, nil }
+	}
+	addressed := func(address string, alive bool, err error) func(ids.InstanceID) (string, bool, error) {
+		return func(ids.InstanceID) (string, bool, error) { return address, alive, err }
+	}
+	cases := []struct {
+		name    string
+		arrange func(*Deps)
+		want    string
+		wantErr bool
+	}{
+		{name: "no row and owned is served here", arrange: func(*Deps) {}},
+		{name: "this daemon's own row is served here", arrange: func(d *Deps) { d.Row = rowNaming(self) }},
+		{name: "a released row is served here", arrange: func(d *Deps) { d.Row = rowNaming("") }},
+		{name: "a row naming a live daemon is that daemon", arrange: func(d *Deps) {
+			d.Row, d.InstanceAddress = rowNaming(elder), addressed("elder:1", true, nil)
+		}, want: "elder:1"},
+		{name: "a row naming a dead daemon leaves the standing", arrange: func(d *Deps) {
+			d.Row, d.InstanceAddress = rowNaming(elder), addressed("", false, nil)
+		}},
+		{name: "a handed-on workspace is the successor's", arrange: func(d *Deps) {
+			d.Serving = &fakeServing{standing: rollout.StandingTransferringAway, successor: "successor:1"}
+		}, want: "successor:1"},
+		{name: "a handed-on workspace with no successor fails", arrange: func(d *Deps) {
+			d.Serving = &fakeServing{standing: rollout.StandingTransferringAway}
+		}, wantErr: true},
+		{name: "a workspace not adopted yet is waited for", arrange: func(d *Deps) {
+			d.Serving = &fakeServing{standing: rollout.StandingNotYetAdopted, adopted: rollout.StandingOwned}
+		}},
+		{name: "a failed adoption wait fails", arrange: func(d *Deps) {
+			d.Serving = &fakeServing{standing: rollout.StandingNotYetAdopted, awaitErr: boom}
+		}, wantErr: true},
+		{name: "a standing that names no daemon fails", arrange: func(d *Deps) {
+			d.Serving = &fakeServing{standing: rollout.StandingNotYetAdopted, adopted: rollout.StandingNotYetAdopted}
+		}, wantErr: true},
+		{name: "an unreadable row fails", arrange: func(d *Deps) {
+			d.Row = func(context.Context, ids.WorkspaceID) (*ids.InstanceID, error) { return nil, boom }
+		}, wantErr: true},
+		{name: "an unreadable instance address fails", arrange: func(d *Deps) {
+			d.Row, d.InstanceAddress = rowNaming(elder), addressed("", false, boom)
+		}, wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			deps := daemonDeps()
+			tc.arrange(&deps)
+			p := newPeers(t, deps)
+
+			// Act
+			got, err := p.ServedBy(context.Background(), parent)
+
+			// Assert
+			if got != tc.want || (err != nil) != tc.wantErr {
+				t.Fatalf("ServedBy = %q, %v, want %q with error = %t", got, err, tc.want, tc.wantErr)
+			}
+		})
+	}
+}
+
+// server is another daemon answering the fork point calls: it sends answer (when
+// set), then holds the call open until it is released or its caller leaves.
+type server struct {
+	zettelv1connect.UnimplementedZettelHandler
+	answer        *zettelv1.HoldForkPointResponse
+	releaseAnswer *zettelv1.ReleaseForkPointResponse
+	releaseErr    error
+	asked         []*zettelv1.HoldForkPointRequest
+	released      []string
+	forwarded     []string
+	release       chan struct{}
+	address       string
+}
+
+func (s *server) HoldForkPoint(ctx context.Context, req *connect.Request[zettelv1.HoldForkPointRequest], stream *connect.ServerStream[zettelv1.HoldForkPointResponse]) error {
+	s.asked = append(s.asked, req.Msg)
+	s.forwarded = append(s.forwarded, req.Header().Get(promptroute.ForwardedHeader))
+	if s.answer == nil {
+		return nil
+	}
+	if err := stream.Send(s.answer); err != nil {
+		return err
+	}
+	if s.answer.GetSuccess().GetHeld() == nil {
+		return nil
+	}
+	select {
+	case <-s.release:
+	case <-ctx.Done():
+	}
+	return nil
+}
+
+func (s *server) ReleaseForkPoint(_ context.Context, req *connect.Request[zettelv1.ReleaseForkPointRequest]) (*connect.Response[zettelv1.ReleaseForkPointResponse], error) {
+	s.released = append(s.released, req.Msg.GetHoldId())
+	s.forwarded = append(s.forwarded, req.Header().Get(promptroute.ForwardedHeader))
+	if s.releaseErr != nil {
+		return nil, s.releaseErr
+	}
+	close(s.release)
+	return connect.NewResponse(s.releaseAnswer), nil
+}
+
+// newServer starts the other daemon and the peers that dial it.
+func newServer(t *testing.T, answer *zettelv1.HoldForkPointResponse) (*server, *Peers) {
+	t.Helper()
+	s := &server{answer: answer, release: make(chan struct{}), releaseAnswer: &zettelv1.ReleaseForkPointResponse{
+		Result: &zettelv1.ReleaseForkPointResponse_Success{Success: &zettelv1.ReleaseForkPointSuccess{}},
+	}}
+	mux := http.NewServeMux()
+	mux.Handle(zettelv1connect.NewZettelHandler(s))
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	s.address = strings.TrimPrefix(srv.URL, "http://")
+	deps := daemonDeps()
+	deps.Client = srv.Client()
+	return s, newPeers(t, deps)
+}
+
+func forkableAnswer() *zettelv1.HoldForkPointResponse {
+	return &zettelv1.HoldForkPointResponse{Result: &zettelv1.HoldForkPointResponse_Success{Success: &zettelv1.HoldForkPointSuccess{
+		Outcome: &zettelv1.HoldForkPointSuccess_Forkable{Forkable: &zettelv1.HoldForkPointForkable{}},
+	}}}
+}
+
+func heldAnswer(holdID string) *zettelv1.HoldForkPointResponse {
+	cut := &conversationv1.ForkCut{Through: &conversationv1.ConversationThrough{AtMs: 77}}
+	return &zettelv1.HoldForkPointResponse{Result: &zettelv1.HoldForkPointResponse_Success{Success: &zettelv1.HoldForkPointSuccess{
+		Outcome: &zettelv1.HoldForkPointSuccess_Held{Held: &zettelv1.HoldForkPointHeld{Cut: cut, HoldId: holdID}},
+	}}}
+}
+
+func errorAnswer(e *zettelv1.HoldForkPointError) *zettelv1.HoldForkPointResponse {
+	return &zettelv1.HoldForkPointResponse{Result: &zettelv1.HoldForkPointResponse_Error{Error: e}}
+}
+
+// calls are the three questions, each as one function of the address.
+func calls(p *Peers) map[string]func(address string) error {
+	ctx := context.Background()
+	return map[string]func(string) error{
+		"probe": func(a string) error { return p.Probe(ctx, a, parent) },
+		"await": func(a string) error { return p.Await(ctx, a, parent) },
+		"hold": func(a string) error {
+			return p.Hold(ctx, a, parent, func(context.Context, *conversationv1.ForkCut) error { return nil })
+		},
+	}
+}
+
+func TestProbeAndAwaitAskTheServingDaemonTheirOwnQuestion(t *testing.T) {
+	cases := []struct {
+		name string
+		want func(*zettelv1.HoldForkPointRequest) bool
+	}{
+		{name: "probe", want: func(r *zettelv1.HoldForkPointRequest) bool { return r.GetProbe() != nil }},
+		{name: "await", want: func(r *zettelv1.HoldForkPointRequest) bool { return r.GetAwait() != nil }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			s, p := newServer(t, forkableAnswer())
+
+			// Act
+			err := calls(p)[tc.name](s.address)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("%s = %v", tc.name, err)
+			}
+			if len(s.asked) != 1 || !tc.want(s.asked[0]) || s.asked[0].GetWorkspace().GetId() != string(parent) {
+				t.Fatalf("asked = %v, want one %s of the parent", s.asked, tc.name)
+			}
+			if !slices.Equal(s.forwarded, []string{"1"}) {
+				t.Fatalf("forwarded headers = %v, want the call marked forwarded", s.forwarded)
+			}
+		})
+	}
+}
+
+func TestEveryQuestionReadsTheServingDaemonsErrorArm(t *testing.T) {
+	cases := []struct {
+		name  string
+		error *zettelv1.HoldForkPointError
+		want  []error
+		text  string
+	}{
+		{
+			name:  "not served there",
+			error: &zettelv1.HoldForkPointError{Cause: &zettelv1.HoldForkPointError_NotServedHere{NotServedHere: &zettelv1.HoldForkPointNotServedHere{}}},
+			want:  []error{workspace.ErrForkParentMoved},
+		},
+		{
+			name:  "nothing finished",
+			error: &zettelv1.HoldForkPointError{Cause: &zettelv1.HoldForkPointError_NothingFinished{NothingFinished: &zettelv1.HoldForkPointNothingFinished{}}},
+			want:  []error{workspace.ErrForkRefused, workspace.ErrForkNothingFinished},
+		},
+		{
+			name:  "no point",
+			error: &zettelv1.HoldForkPointError{Cause: &zettelv1.HoldForkPointError_NoPoint{NoPoint: &zettelv1.HoldForkPointNoPoint{Detail: "the shim said no"}}},
+			want:  []error{workspace.ErrForkRefused},
+			text:  "the shim said no",
+		},
+		{
+			name:  "an unknown workspace",
+			error: &zettelv1.HoldForkPointError{Cause: &zettelv1.HoldForkPointError_UnknownWorkspace{}},
+			want:  []error{workspace.ErrForkRefused},
+		},
+	}
+	for _, tc := range cases {
+		for _, question := range []string{"probe", "await", "hold"} {
+			t.Run(tc.name+"/"+question, func(t *testing.T) {
+				// Arrange
+				s, p := newServer(t, errorAnswer(tc.error))
+
+				// Act
+				err := calls(p)[question](s.address)
+
+				// Assert
+				for _, want := range tc.want {
+					if !errors.Is(err, want) {
+						t.Fatalf("%s = %v, want %v", question, err, want)
+					}
+				}
+				if tc.text != "" && !strings.Contains(err.Error(), tc.text) {
+					t.Fatalf("%s = %v, want the detail %q", question, err, tc.text)
+				}
+			})
+		}
+	}
+}
+
+func TestEveryQuestionRefusesAnAnswerItCannotUse(t *testing.T) {
+	cases := []struct {
+		name     string
+		question string
+		answer   *zettelv1.HoldForkPointResponse
+		text     string
+	}{
+		{name: "a probe answered held", question: "probe", answer: heldAnswer(""), text: "a malformed answer"},
+		{name: "a wait answered held", question: "await", answer: heldAnswer(""), text: "a malformed answer"},
+		{name: "a hold answered forkable", question: "hold", answer: forkableAnswer(), text: "a malformed answer"},
+		{name: "a hold with no id", question: "hold", answer: heldAnswer(""), text: "a malformed answer"},
+		{name: "a call ended with no answer", question: "probe", answer: nil, text: "could not be reached"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			s, p := newServer(t, tc.answer)
+
+			// Act
+			err := calls(p)[tc.question](s.address)
+
+			// Assert
+			if !errors.Is(err, workspace.ErrForkRefused) || !strings.Contains(err.Error(), tc.text) {
+				t.Fatalf("%s = %v, want a refusal saying %q", tc.question, err, tc.text)
+			}
+		})
+	}
+}
+
+func TestEveryQuestionRefusesAnUnreachableDaemonAndSaysWhy(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone := ln.Addr().String()
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, question := range []string{"probe", "await", "hold"} {
+		t.Run(question, func(t *testing.T) {
+			// Arrange
+			log := dlog.NewTestLogger()
+			deps := daemonDeps()
+			deps.Log = log
+			p := newPeers(t, deps)
+
+			// Act
+			err := calls(p)[question](gone)
+
+			// Assert
+			if !errors.Is(err, workspace.ErrForkRefused) || !strings.Contains(err.Error(), "could not be reached") {
+				t.Fatalf("%s = %v, want an unreachable refusal", question, err)
+			}
+			records := log.Records()
+			if len(records) != 1 || records[0].Level != "error" || records[0].Context["address"] != gone {
+				t.Fatalf("records = %+v, want one error naming the address", records)
+			}
+		})
+	}
+}
+
+func TestHoldUsesThePointThenReleasesTheHold(t *testing.T) {
+	// Arrange
+	s, p := newServer(t, heldAnswer("hold-1"))
+	var at int64
+	var releasedBeforeUse int
+
+	// Act
+	err := p.Hold(context.Background(), s.address, parent, func(_ context.Context, cut *conversationv1.ForkCut) error {
+		at, releasedBeforeUse = cut.GetThrough().GetAtMs(), len(s.released)
+		return nil
+	})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Hold: %v", err)
+	}
+	if at != 77 || releasedBeforeUse != 0 || !slices.Equal(s.released, []string{"hold-1"}) {
+		t.Fatalf("used at %d after %d releases, released = %v", at, releasedBeforeUse, s.released)
+	}
+}
+
+func TestHoldAnswersTheUsesOwnFailureWithoutReleasing(t *testing.T) {
+	// Arrange
+	s, p := newServer(t, heldAnswer("hold-1"))
+	boom := errors.New("boom")
+
+	// Act
+	err := p.Hold(context.Background(), s.address, parent, func(context.Context, *conversationv1.ForkCut) error { return boom })
+
+	// Assert: closing the call is what lets the hold go.
+	if !errors.Is(err, boom) || len(s.released) != 0 {
+		t.Fatalf("Hold = %v, released = %v, want the use's failure and no release", err, s.released)
+	}
+}
+
+func TestHoldRefusesAForkWhoseReleaseDidNotProveTheHold(t *testing.T) {
+	cases := []struct {
+		name    string
+		arrange func(*server)
+		text    string
+	}{
+		{name: "the hold lapsed", arrange: func(s *server) {
+			s.releaseAnswer = &zettelv1.ReleaseForkPointResponse{Result: &zettelv1.ReleaseForkPointResponse_Error{
+				Error: &zettelv1.ReleaseForkPointError{Cause: &zettelv1.ReleaseForkPointError_Lapsed{Lapsed: &zettelv1.ReleaseForkPointLapsed{}}},
+			}}
+		}, text: "hold lapsed"},
+		{name: "the release could not be made", arrange: func(s *server) {
+			s.releaseErr = connect.NewError(connect.CodeUnavailable, errors.New("going away"))
+		}, text: "could not be reached"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			s, p := newServer(t, heldAnswer("hold-1"))
+			tc.arrange(s)
+
+			// Act
+			err := p.Hold(context.Background(), s.address, parent, func(context.Context, *conversationv1.ForkCut) error { return nil })
+
+			// Assert
+			if !errors.Is(err, workspace.ErrForkRefused) || !strings.Contains(err.Error(), tc.text) {
+				t.Fatalf("Hold = %v, want a refusal saying %q", err, tc.text)
+			}
+		})
+	}
+}
+
+func TestAnAnswerBoundIsDefaulted(t *testing.T) {
+	cases := []struct {
+		name string
+		set  time.Duration
+		want time.Duration
+	}{
+		{name: "unset", want: DefaultAnswerBound},
+		{name: "set", set: time.Minute, want: time.Minute},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			deps := daemonDeps()
+			deps.AnswerBound = tc.set
+
+			// Act
+			p := newPeers(t, deps)
+
+			// Assert
+			if p.deps.AnswerBound != tc.want {
+				t.Fatalf("AnswerBound = %v, want %v", p.deps.AnswerBound, tc.want)
+			}
+		})
+	}
+}

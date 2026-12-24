@@ -843,6 +843,9 @@ type fleetFixture struct {
 	chatPromptErr error
 	// deliveries is the fleet's delivery exclusion, recording each hold.
 	deliveries fakeDeliveries
+	// forkPeers reaches the daemons serving a fork's parent elsewhere; by
+	// default every workspace is served here.
+	forkPeers fakeForkPeers
 	// probeSequence, when set, is answered by the lock probe in order before
 	// probeState; probes counts every probe.
 	probeSequence []sessionlock.State
@@ -1190,6 +1193,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 			return ctx.Err()
 		},
 		Deliveries: &f.deliveries,
+		ForkPeers:  &f.forkPeers,
 		PublishHost: func(ws ids.WorkspaceID) {
 			f.hostPublished = append(f.hostPublished, ws)
 		},
