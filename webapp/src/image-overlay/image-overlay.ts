@@ -27,9 +27,6 @@ import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
 
 const log = createLogger("webapp.image-overlay.image-overlay");
 
-/** The id of the overlay's mount point (shell.ts `imageOverlay`). */
-export const IMAGE_OVERLAY_HOST_ID = "image-overlay";
-
 /** The class the overlay's frame wears: the box the image is drawn in. */
 export const IMAGE_OVERLAY_FRAME_CLASS = "image-overlay-frame";
 

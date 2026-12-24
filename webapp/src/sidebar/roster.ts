@@ -134,8 +134,6 @@ import { drawRosterShownSection, drawSectionMenu, makeSectionHeading, type Shown
 import { paintTabNumbers, tabNumbers } from "./tab-numbers.js";
 import { drawRosterOpenCount, openCountText } from "./open-count.js";
 
-export { drawRosterRepoDivergence } from "./space-header.js";
-
 const log = createLogger("webapp.sidebar.roster");
 
 /**

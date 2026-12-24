@@ -38,7 +38,6 @@
 import { sameOptional } from "../rpc/optional-equal.js";
 import { drawFeedEarlierSteps } from "./rows/earlier-steps.js";
 import {
-  FEED_LOAD_MORE_LABEL,
   createWalkFaces,
   drawWalkControl,
 } from "./walk-control.js";
@@ -333,8 +332,6 @@ const SELECTION_ARM_MESSAGE = {
   prompt: "FeedSelectionPrompt",
   bubble: "FeedSelectionBubble",
 } as const;
-
-export { FEED_LOAD_MORE_LABEL };
 
 /** Build a controller for ONE feed and draw its shell into the host. */
 export function createFeedController(

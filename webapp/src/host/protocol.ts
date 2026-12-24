@@ -32,7 +32,7 @@
 import { focusMovedCause, type FocusMovedCause } from "../focus-left.js";
 import type { WindowLevel } from "../../../agent-shim/logging/ts/level-window.js";
 
-export { emacsMessageHandler, type EmacsMessageHandler } from "./emacs-handler.js";
+export { emacsMessageHandler } from "./emacs-handler.js";
 
 /** The tag every message of this protocol carries. */
 export const HOST_CHANNEL = "zettel-workspace-host";

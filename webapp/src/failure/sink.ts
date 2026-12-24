@@ -92,8 +92,7 @@ export function outageAnnounced(failures: FailureSink): boolean {
 // `src/rpc/streams.ts` mints three of them (frame_undecodable on a push it
 // could not read, frame_undrawable on one it read and could not draw,
 // daemon_unreachable on a stream that ended) and must not pull the
-// failure set in to do it. `local.ts` re-exports them, so a component that
-// files and holds still imports one module.
+// failure set in to do it.
 // ---------------------------------------------------------------------------
 
 /**

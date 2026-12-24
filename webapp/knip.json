@@ -1,10 +1,15 @@
 {
-  "$schema": "https://unpkg.com/knip@5/schema.json",
-  "entry": ["test/**/*.test.ts", "rules/**/*.test.ts", "test/**/*.test.tsx", "test/webkit/*-page.ts", "test/webkit/fixtures/bundle-entry.ts", "protobuf-runtime-aliases.ts"],
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["test/**/*.test.ts", "rules/**/*.test.ts", "test/**/*.test.tsx", "test/webkit/*-page.ts", "test/webkit/fixtures/*.ts", "protobuf-runtime-aliases.ts"],
   "project": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "test/**/*.tsx", "rules/**/*.ts", "*.ts"],
   "vitest": {
     "config": ["vitest.config.ts", "vitest.integration.config.ts", "vitest.webkit.config.ts", "vitest.webapp-layer.config.ts", "vitest.rules.config.ts"]
   },
   "ignoreExportsUsedInFile": true,
+  "ignoreIssues": {
+    "src/breathing.ts": ["duplicates"],
+    "src/control.ts": ["duplicates"],
+    "src/rpc/refuse.ts": ["duplicates"]
+  },
   "ignoreDependencies": ["@stryker-mutator/core", "@stryker-mutator/vitest-runner"]
 }

@@ -117,7 +117,6 @@ export const BUBBLE_CAP_ATTRIBUTE = "data-cap-lines";
 
 /** Every bubble `drawBubble` draws, whatever its role: the one selector that finds them. */
 export const BUBBLE_SELECTOR = `.bubble[${BUBBLE_ROLE_ATTRIBUTE}]`;
-export { BUBBLE_MORE_ATTRIBUTE, BUBBLE_MORE_ELLIPSIS, BUBBLE_MORE_FADE };
 
 /**
  * A capped bubble's MORE SIGNAL (owner rulings, 2026-09-27): the shared
@@ -127,7 +126,7 @@ export { BUBBLE_MORE_ATTRIBUTE, BUBBLE_MORE_ELLIPSIS, BUBBLE_MORE_FADE };
  * further block) and in nothing when it is the whole content, with no fade.
  * `data-more` carries it.
  */
-export type BubbleMore = typeof BUBBLE_MORE_FADE | typeof BUBBLE_MORE_ELLIPSIS;
+export { BUBBLE_MORE_ATTRIBUTE, BUBBLE_MORE_ELLIPSIS, BUBBLE_MORE_FADE };
 
 /**
  * The line limits the ellipsis is drawn at: ONE line, or TWO (an

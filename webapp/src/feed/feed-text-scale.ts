@@ -24,7 +24,7 @@ import {
   type TextScaleSurface,
 } from "../text-scale.js";
 
-export { clampScale, type LiveScale, type TextScaleRange as FeedTextScaleRange } from "../text-scale.js";
+export { clampScale, type LiveScale } from "../text-scale.js";
 
 const log = createLogger("webapp.feed.feed-text-scale");
 
