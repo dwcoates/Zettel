@@ -23,9 +23,11 @@ package e2e
 
 import (
 	"context"
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -167,6 +169,16 @@ func lockHolders(t *testing.T, w *stack.World) []int {
 // daemon's log and `the store could not be reached` in every shim's.
 func assertNoWarningInAnySystemLog(t *testing.T, w *stack.World) {
 	t.Helper()
+	for _, warning := range systemWarnings(t, w) {
+		t.Error(warning)
+	}
+}
+
+// systemWarnings is every WARN or worse in the logs of W's systems. The store
+// of a lifecycle family logs beside the steps' state roots, not under W's own,
+// so its log is read by its own path.
+func systemWarnings(t *testing.T, w *stack.World) []string {
+	t.Helper()
 	pattern := filepath.Join(w.StateDir, "logs", "*.log")
 	paths, err := filepath.Glob(pattern)
 	if err != nil {
@@ -175,14 +187,19 @@ func assertNoWarningInAnySystemLog(t *testing.T, w *stack.World) {
 	if len(paths) == 0 {
 		t.Fatalf("no log matches %s, so this assertion could pass reading nothing", pattern)
 	}
+	if !slices.Contains(paths, w.Store.LogPath) {
+		paths = append(paths, w.Store.LogPath)
+	}
+	var found []string
 	for _, path := range paths {
 		for _, r := range harness.ReadLog(t, path) {
 			switch r.Level {
 			case "warn", "warning", "error", "fatal":
-				t.Errorf("%s: %s %s: %s", filepath.Base(path), r.Level, r.Operation, r.Message)
+				found = append(found, fmt.Sprintf("%s: %s %s: %s", filepath.Base(path), r.Level, r.Operation, r.Message))
 			}
 		}
 	}
+	return found
 }
 
 // assertNoConclusionBudgetSpent fails when any of W's system logs records a
