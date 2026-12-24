@@ -93,8 +93,10 @@ Moves down: every test that boots a private daemon only to hold one of these win
 
 ### 4.2 Turn ordering is composed only in the composition root
 
-`internal/sessionwatcher`, `internal/promptqueue` and the feed resolver meet only where `cmd/zettel/graph.go` calls `promptqueue.New` with its `Deps`. Confirmed.
-`graph.go` is 3,195 lines, so the only way to exercise the ordering between them is to boot the daemon.
+Done, 2026-12-23: `internal/turnpath` composes the turn path, for the daemon and for tests alike, and `internal/turnpath/turnpathtest` drives it in memory (`daemon/AGENTS.md`, "Turn ordering tests run in process"). What stood before it:
+
+`internal/sessionwatcher`, `internal/promptqueue` and the feed resolver met only where `cmd/zettel/graph.go` called `promptqueue.New` with its `Deps`. Confirmed.
+`graph.go` was 3,195 lines, so the only way to exercise the ordering between them was to boot the daemon.
 The audit also names one frame fanning out to the feed, footer and banner, and the roster bring-up walk. Those two were not checked.
 
 Refactor: the turn path becomes a module whose constructor takes the store and a shim client, so a test builds the watcher, queue and resolvers in one process without the rest of the graph.

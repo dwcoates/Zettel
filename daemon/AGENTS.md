@@ -352,6 +352,43 @@ in-memory logger's (owner ruling, 2026-11-20).
   started a fake shim process for each of their 125 scenarios, about 46% of
   the daemon integration suite's per-test time in merge gates (2026-11-20).
 
+### Turn ordering tests run in process
+
+An ordering between a prompt, its turn's frames and what the views show needs
+no daemon. `internal/turnpath/turnpathtest` builds the production turn path
+(`turnpath.New`) on in-memory state, the in-memory shim client and a clock the
+test moves:
+
+```go
+d := turnpathtest.New(t)
+ws := d.OpenWorkspace("feature")
+ws.Submit("first")
+ws.Submit("second") // held: the first turn still runs
+ws.Answer("one")    // the first turn ends, and the second is sent
+ws.Expect("once the first turn ended", turnpathtest.Shown{...})
+```
+
+- **Every call is one step**, over once everything it caused is done, so a view
+  is read straight after it and nothing waits on time.
+- **A WARN or ERROR record the test did not expect fails its step** at once;
+  `ExpectWarnings` names the operations a test provokes, before the step.
+- **The test serves what a shim would say**: `Say`, `Answer`, `Fail` and `End`
+  for the main agent, `Serve`, `ServeIn`, `ServeUpdate` and `ServeBash` for any
+  other frame (`frames.go` builds the usual ones). `Interrupt` is `Stop`, the
+  kill the shim confirmed, then `EndStopped`, the turn's end.
+- **What reaches a component outside** the turn path is read off `Driver.Told`
+  by the component and its method (`"CacheKeeper.SessionUp"`).
+- **A test of one dependency** changes it with `turnpathtest.NewWith`.
+- A package that uses the driver runs its tests under
+  `tempdirstest.Main` (its `TestMain`) and declares `proto/vocab/` in
+  `testrun/roster/roster.go`.
+- A new callback between two parts lands with a test in
+  `internal/turnpath/turnpath_test.go` that fails without it.
+- **A projection golden stays on its own drive** ("Projection goldens run in
+  process"): its subject is one watcher routing into one feed, and its
+  scenarios run in parallel, while a driver owns a whole turn path and its
+  state database and runs one at a time in its process.
+
 ## The daemon's components and their boundaries
 
 `components.json` assigns the daemon's packages to components. The design they
@@ -1028,6 +1065,17 @@ landed producer. The list stays so a future dependency with no producer is
 declared there and fails the boot loudly, naming it, rather than being filled
 with a stand-in at the composition root.
 
+THE TURN PATH IS COMPOSED BY ITS OWN MODULE, `internal/turnpath`, which
+`buildGraph` calls: the feed, footer, sidebar and topbar resolvers, the
+children tracker, the watchers' sinks, the lifecycle sink, the prompt queue
+and every callback between them. `turnpath.New(turnpath.Deps)` is the one
+composition of them, in production and in tests, and refuses a missing
+dependency by name; its package comment holds the boundary and the order. Only
+`cmd/zettel` and the package's own tests may import it
+(`daemon/reposcans/daemonrules`). A callback between two of those parts is
+wired there, never in `graph.go`; what one of them reaches outside arrives as
+a field of `turnpath.Deps`.
+
 Two edges point backwards and are closed with FORWARDERS in
 `cmd/zettel/forward.go`, bound by `run` immediately after `server.New`
 and before anything is served: the rollout's and the drain's pushes
@@ -1075,7 +1123,7 @@ around anything.
 
 - **Watched locks** are `lockwatch.Mutex` values (a `sync.Mutex` that counts
   holds in one atomic word) registered through a component's optional
-  `Stalls lockwatch.Registry`, wired in `graph.go`:
+  `Stalls lockwatch.Registry`, wired in `internal/turnpath`:
   `sessionwatcher.watcher` (per workspace, unwatched at `Close`),
   `promptqueue.drain` and `promptqueue.verdicts` (per workspace, registered
   when the queue first resolves the workspace's logger), and the daemon-wide
@@ -1271,7 +1319,7 @@ entry's FeedId, or `unresolved(not_drawn)` until the feed has announced one
 composed by the footer. The feed resolver announces each subagent bubble's,
 shell head's and Monitor call's tool-call card's FeedId the moment it first
 draws it, and again when it changes (`feed.Deps.EntryPlaced`, wired in
-`graph.go` to `footer.OnEntryPlaced`). A subagent of a subagent lives on its
+`internal/turnpath` to `footer.OnEntryPlaced`). A subagent of a subagent lives on its
 parent's sub-feed, and only the feed knows that; the footer draws no row for
 it (see "The footer draws only the MAIN AGENT's live work"). The call runs under the feed's
 lock and takes the footer's, which is the same feed-then-footer order the fault
@@ -4056,7 +4104,8 @@ and how each stands. It is fed by the roster's registry
 (`sidebar.WithRegistrySink`), each row's status mark -- its arm with its
 canonical color and the markers it is drawn with (`sidebar.WithMarkSink`, the
 colors of `render-colors.json`) -- and the summary
-keeper (`summaryFan`), wired late-bound in `graph.go` (`childrenForwarder`). It
+keeper (`summaryFan`), wired late-bound in `internal/turnpath`
+(`childrenForwarder`). It
 draws a child in:
 
 - the parent's root feed as a `frontend.v1.FeedChild` row (`feedid.KindChild`),

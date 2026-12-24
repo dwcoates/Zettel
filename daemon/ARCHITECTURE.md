@@ -74,6 +74,9 @@ daemon/
                    option) and the context-cut predicate; prompthandler and promptqueue both use it
     prompthandler/ SubmitPrompt body (command recognition, mirror, forward to queue)
     promptqueue/   the one delivery path; holds; classifier call; interject; parked ledger; drain on turn end
+    turnpath/      composes the turn path: the four views, the children tracker, the watchers'
+                   sinks, the lifecycle sink and the prompt queue, with every callback between
+                   them (turnpath.New); turnpathtest/ drives it in memory for the ordering tests
     classifier/    the routing question, asked through headless/ + -fake keyword heuristic; keeps one
                    vendor process ready while the person types behind a running turn (ready.go)
     headless/      the ONE exec site for the daemon's own `claude -p` calls:
@@ -153,7 +156,7 @@ below it in this list): proto gen, dlog, envc, stateroot, vocab, paint,
 feedid, prompts, publish, apiresponses, flock, clock, sessioncommand, runecap  <  wsm, sessionlock, shimclient, gitclient,
 account, externalbrowser, login  <  sessionwatcher, resolve/*, bringup, opentabs  <
 prompthandler, promptqueue, classifier, merge, drain, rollout, workspace,
-health, intakegate  <  heldingress, worktreereap, newsdigest, zettelsession  <  server, boot  <  cmd. The shim client and git
+health, intakegate  <  turnpath, heldingress, worktreereap, newsdigest, zettelsession  <  server, boot  <  cmd. The shim client and git
 client know no other daemon package. The prompt queue, merge orchestrator
 and drain controller never import each other; they meet at wsm (the
 lease) and at the shim client.
@@ -605,7 +608,7 @@ is OPEN (`footer.SetOpenChildren`, the `⇄` chip and panel) and in the topbar
 summary's menu once it is NOT open (`topbar.SetClosedChildren`), by ONE
 predicate, so a child is in exactly one of the footer and the menu. It reads
 and re-publishes; it decides nothing about a child's life. Wired late-bound
-in `graph.go` (`childrenForwarder`).
+in `internal/turnpath` (`childrenForwarder`).
 
 `landingreports.Service` implements `merge.HandBacks`: a merge that did not
 land is handed back, in place, to its own open workspace; `CoverLandings` and

@@ -1005,7 +1005,11 @@ var daemonUnitInputs = map[string][]string{
 	// back against the vocabulary their frames name.
 	"internal/scenariogolden": {"testdata/scenario-goldens/", "proto/vocab/"},
 	"internal/sessionwatcher": {"proto/vocab/"},
-	"internal/vocab":          {"proto/vocab/"},
+	// The turn path's driver (internal/turnpath/turnpathtest) builds the real
+	// views and painter from the vocabulary.
+	"internal/turnpath":              {"proto/vocab/"},
+	"internal/turnpath/turnpathtest": {"proto/vocab/"},
+	"internal/vocab":                 {"proto/vocab/"},
 	// The agent CLI's tests check every command a skill or a daemon brief
 	// names, and that each API skill links the front door.
 	// Its successor-environment test reads the real module root's requirements
