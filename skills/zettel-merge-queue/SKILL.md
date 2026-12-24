@@ -288,12 +288,15 @@ Either kind (a landing child's placement and version go on its own
     goes in line skipped, and the daemon answers the gate at once by a
     compaction of the whole conversation with Haiku, keeping the prompts held
     at the gate. The merge resumes at its place once the session is up.
-  - Refusals: `unknown_merge`, `still_queued`, `branch_gone`,
-    `already_landed`, `workspace_finished`, `placement_behind_not_in_line`,
-    `not_in_catalog`.
+  - MERGE names any merge off a queue, one `status` hides because some of its
+    own work is on the main branch included.
+  - Refusals: `unknown_merge`, `ambiguous_name` (several merges off the queues
+    share the name; run the verb with `here` in the workspace of the one
+    meant), `still_queued`, `branch_gone`, `already_landed`,
+    `workspace_finished`, `placement_behind_not_in_line`, `not_in_catalog`.
 - `merge-queue discard MERGE|here` ends a request off the queue, finishing no
-  workspace. No branch is ever deleted. A merge still in line is refused
-  `still_queued` (dequeue first).
+  workspace. It names its merge as `requeue` does. No branch is ever deleted.
+  A merge still in line is refused `still_queued` (dequeue first).
 - `workspace finished` answers at once: the
   queued merge's gate runs the repository's rule suites (`repo-scans`,
   `byte-compile`, `shellcheck`, `ert-rules`, `webapp-rules`) first, and a

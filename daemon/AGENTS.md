@@ -1867,6 +1867,10 @@ named branch.
   `readPlacement`, the one reader every placing verb shares; `behind=` names
   the merge as the queue lists it and the daemon resolves it among the merges
   in line on the moved merge's queue.
+- `requeue` and `discard` take `MERGE|here` too, but send a NAME as typed and
+  read no status: the daemon resolves it among the stored requests off their
+  queues (`merge.OffQueueMergeNamed`), because the status leaves out a merge
+  with landed work of its own (`merge/offqueuelanded.go`).
 - `pause [-repository here|DIR] [-hard]` and `resume [-repository here|DIR]`
   send `pause` (a hard stop also interrupts the turns the queue's merges
   drive) and `resume`, every queue when unset.
