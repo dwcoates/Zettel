@@ -783,6 +783,8 @@ is worth starting at all.")
              :artifact (at "daemon/bin/zettel")
              :sources (list (at "daemon") (at "agent-shim/logging/go")
                             (at "proto/gen/go") (at "proto/helpers/go"))
+             ;; The build embeds the repository's own deploy config.
+             :files (list (at ".zettel/lifecycle.yaml"))
              :match zettel-workspace-daemon--go-source-regexp)
        (list "store"
              :artifact (expand-file-name "shim-store" cache-bin)
