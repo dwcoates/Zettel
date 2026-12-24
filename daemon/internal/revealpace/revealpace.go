@@ -20,6 +20,14 @@
 // The windows live in memory, loaded once at boot, and a key's window is
 // written back when the caller says a block of it settled (Persist), so the
 // record survives a restart without a write per fragment.
+//
+// THE WRITE IS NEVER WAITED ON. Only a later daemon reads it, and the state
+// database has one connection. The feed asked for it under the one mutex every
+// workspace's feed shares, so a settled block held every feed for as long as
+// that connection was busy: 282 of the 292 holds past 250 ms in the day to
+// 2026-12-24 were of the call that settles blocks, the longest 3.1 s
+// (daemon.feed.lock_held). The writes are made on their own goroutine
+// (latestwrite), and Close makes the ones still owed.
 package revealpace
 
 import (
@@ -31,6 +39,8 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/latestwrite"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -101,13 +111,23 @@ type Pacer struct {
 	store Store
 	log   dlog.Logger
 
+	// writes makes the windows' writes off their callers, each counted as the
+	// work in flight of the workspace whose block settled.
+	writes *latestwrite.Writer[ids.WorkspaceID, []owedWrite]
+
 	mu      sync.Mutex
 	windows map[Key][]float64
 }
 
+// owedWrite is one window still to be written, and who is told of a failure.
+type owedWrite struct {
+	key    Key
+	failed func(error)
+}
+
 // Load builds a Pacer from every window the store holds. A store that cannot
 // be read fails the load: a pacer that silently started empty would hide a
-// broken record behind a fresh one.
+// broken record behind a fresh one. Close ends the Pacer's writes.
 func Load(ctx context.Context, store Store, log dlog.Logger) (*Pacer, error) {
 	stored, err := store.RevealSpeedWindows(ctx)
 	if err != nil {
@@ -116,6 +136,7 @@ func Load(ctx context.Context, store Store, log dlog.Logger) (*Pacer, error) {
 		return nil, fmt.Errorf("revealpace: load the stored windows: %w", err)
 	}
 	p := &Pacer{store: store, log: log, windows: make(map[Key][]float64, len(stored))}
+	p.writes = latestwrite.New(p.writeOwed, mergeOwed)
 	for _, w := range stored {
 		p.windows[Key{Model: w.Model, Kind: w.Kind}] = newest(w.CharsPerSecond)
 	}
@@ -171,9 +192,41 @@ func (p *Pacer) KindBounds(kind wsm.RevealKind) Bounds {
 	return boundsOf(pooled)
 }
 
-// Persist writes key's window to the store. The store's failure is recorded
-// here, once, at ERROR, and answered to the caller.
-func (p *Pacer) Persist(ctx context.Context, key Key) error {
+// Persist has key's window written to the store for a block of WS that settled,
+// and returns at once. The window is read as its write runs, so it holds every
+// speed observed by then. FAILED is told of a write the store refused, on the
+// writing goroutine: it takes no lock its caller of Persist may hold.
+func (p *Pacer) Persist(ws ids.WorkspaceID, key Key, failed func(error)) {
+	p.writes.Submit(ws, []owedWrite{{key: key, failed: failed}})
+}
+
+// Close writes every window still owed and returns once it has. It is called
+// before the store closes, once no block can settle any more.
+func (p *Pacer) Close() { p.writes.Close() }
+
+// mergeOwed adds NEXT to the writes HELD. A window owed twice is written once.
+func mergeOwed(held, next []owedWrite) []owedWrite {
+	for _, owed := range next {
+		if !slices.ContainsFunc(held, func(h owedWrite) bool { return h.key == owed.key }) {
+			held = append(held, owed)
+		}
+	}
+	return held
+}
+
+// writeOwed writes each window OWED, telling the failure of one to whoever
+// asked for it.
+func (p *Pacer) writeOwed(_ ids.WorkspaceID, owed []owedWrite) {
+	for _, o := range owed {
+		if err := p.write(context.Background(), o.key); err != nil {
+			o.failed(err)
+		}
+	}
+}
+
+// write writes key's window to the store. The store's failure is recorded
+// here, once, at ERROR, and answered.
+func (p *Pacer) write(ctx context.Context, key Key) error {
 	p.mu.Lock()
 	speeds := append([]float64(nil), p.windows[key]...)
 	p.mu.Unlock()

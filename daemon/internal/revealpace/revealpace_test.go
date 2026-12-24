@@ -5,24 +5,47 @@ import (
 	"errors"
 	"math"
 	"reflect"
+	"sync"
 	"testing"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/wsm"
 )
 
-// fakeStore is the durable record, in memory, with injectable failures.
+// fakeStore is the durable record, in memory, with injectable failures. The
+// tests read puts once the pacer is closed, and taken while it writes.
 type fakeStore struct {
 	windows []wsm.RevealSpeedWindow
-	puts    []wsm.RevealSpeedWindow
 	readErr error
 	putErr  error
+	// busy, when set, holds every write until it is closed, and started is
+	// told of each write begun.
+	busy    chan struct{}
+	started chan struct{}
+
+	mu   sync.Mutex
+	puts []wsm.RevealSpeedWindow
+}
+
+// taken is how many windows the store took.
+func (f *fakeStore) taken() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.puts)
 }
 
 func (f *fakeStore) PutRevealSpeedWindow(_ context.Context, w wsm.RevealSpeedWindow) error {
+	if f.started != nil {
+		f.started <- struct{}{}
+	}
+	if f.busy != nil {
+		<-f.busy
+	}
 	if f.putErr != nil {
 		return f.putErr
 	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.puts = append(f.puts, w)
 	return nil
 }
@@ -53,6 +76,7 @@ func load(t *testing.T, store *fakeStore) (*Pacer, *dlog.TestLogger) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
+	t.Cleanup(p.Close)
 	return p, log
 }
 
@@ -324,6 +348,11 @@ func TestLoadFailsWhenTheStoreCannotBeRead(t *testing.T) {
 	}
 }
 
+// noFailure fails the test when a write fails.
+func noFailure(t *testing.T) func(error) {
+	return func(err error) { t.Errorf("the window's write failed: %v", err) }
+}
+
 func TestPersistWritesTheKeysWindowOldestFirst(t *testing.T) {
 	// Arrange
 	store := &fakeStore{}
@@ -332,30 +361,87 @@ func TestPersistWritesTheKeysWindowOldestFirst(t *testing.T) {
 	p.Observe(prose, 20)
 
 	// Act
-	err := p.Persist(context.Background(), prose)
+	p.Persist("ws-1", prose, noFailure(t))
+	p.Close()
 
 	// Assert
-	if err != nil {
-		t.Fatalf("Persist: %v", err)
-	}
 	want := []wsm.RevealSpeedWindow{{Model: prose.Model, Kind: prose.Kind, CharsPerSecond: []float64{10, 20}}}
 	if !reflect.DeepEqual(store.puts, want) {
 		t.Fatalf("puts = %+v, want %+v", store.puts, want)
 	}
 }
 
-func TestPersistSurfacesAndLogsAStoreFailure(t *testing.T) {
+func TestPersistReturnsWhileTheStoreIsBusy(t *testing.T) {
+	// Arrange
+	store := &fakeStore{busy: make(chan struct{})}
+	p, _ := load(t, store)
+	p.Observe(prose, 10)
+
+	// Act: it returns, though the store answers only once released.
+	p.Persist("ws-1", prose, noFailure(t))
+	putsBefore := store.taken()
+	close(store.busy)
+	p.Close()
+
+	// Assert
+	if putsBefore != 0 || store.taken() != 1 {
+		t.Fatalf("puts = %d while the store was busy and %d after, want 0 and 1", putsBefore, store.taken())
+	}
+}
+
+func TestAWindowOwedTwiceIsWrittenOnceWithItsNewestSpeed(t *testing.T) {
+	// Arrange: the store is busy with another workspace's window.
+	store := &fakeStore{busy: make(chan struct{}), started: make(chan struct{}, 8)}
+	p, _ := load(t, store)
+	p.Observe(thinking, 5)
+	p.Persist("ws-2", thinking, noFailure(t))
+	<-store.started
+
+	// Act
+	p.Observe(prose, 10)
+	p.Persist("ws-1", prose, noFailure(t))
+	p.Observe(prose, 20)
+	p.Persist("ws-1", prose, noFailure(t))
+	close(store.busy)
+	p.Close()
+
+	// Assert
+	want := []wsm.RevealSpeedWindow{
+		{Model: thinking.Model, Kind: thinking.Kind, CharsPerSecond: []float64{5}},
+		{Model: prose.Model, Kind: prose.Kind, CharsPerSecond: []float64{10, 20}},
+	}
+	if !reflect.DeepEqual(store.puts, want) {
+		t.Fatalf("puts = %+v, want %+v", store.puts, want)
+	}
+}
+
+func TestTwoWindowsOwedByOneWorkspaceAreBothWritten(t *testing.T) {
+	// Arrange
+	held := []owedWrite{{key: prose}}
+
+	// Act
+	got := mergeOwed(held, []owedWrite{{key: thinking}, {key: prose}})
+
+	// Assert
+	if len(got) != 2 || got[0].key != prose || got[1].key != thinking {
+		t.Fatalf("owed = %+v, want prose then thinking", got)
+	}
+}
+
+func TestPersistTellsAndLogsAStoreFailure(t *testing.T) {
 	// Arrange
 	store := &fakeStore{putErr: errors.New("disk full")}
 	p, log := load(t, store)
 	p.Observe(prose, 10)
+	var told error
 
 	// Act
-	err := p.Persist(context.Background(), prose)
+	p.Persist("ws-1", prose, func(err error) { told = err })
+	p.Close()
 
 	// Assert
-	if err == nil {
-		t.Fatal("Persist swallowed the store's failure")
+	if !errors.Is(told, store.putErr) {
+		t.Fatalf("told %v, want the store's failure", told)
 	}
 	r, ok := hasRecord(log, "error", "daemon.revealpace.persist")
 	if !ok || r.Context["error"] != "disk full" || r.Context["model"] != prose.Model || r.Context["kind"] != string(prose.Kind) {

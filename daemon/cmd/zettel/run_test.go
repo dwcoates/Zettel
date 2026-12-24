@@ -3086,10 +3086,10 @@ func TestCloseRosterChangersRunsItsStepsInOrder(t *testing.T) {
 		nilStep string
 		want    string
 	}{
-		{name: "the roster settles after the banners and before its writes close", want: "close_watchers close_banners close_headless settle_roster close_roster_writes"},
-		{name: "a nil settle is skipped", nilStep: "settle_roster", want: "close_watchers close_banners close_headless close_roster_writes"},
-		{name: "a nil banner close is skipped", nilStep: "close_banners", want: "close_watchers close_headless settle_roster close_roster_writes"},
-		{name: "a nil headless close is skipped", nilStep: "close_headless", want: "close_watchers close_banners settle_roster close_roster_writes"},
+		{name: "the roster settles after the banners and before the held writes are made", want: "close_watchers close_banners close_headless settle_roster close_roster_writes close_pace_writes"},
+		{name: "a nil settle is skipped", nilStep: "settle_roster", want: "close_watchers close_banners close_headless close_roster_writes close_pace_writes"},
+		{name: "a nil banner close is skipped", nilStep: "close_banners", want: "close_watchers close_headless settle_roster close_roster_writes close_pace_writes"},
+		{name: "a nil headless close is skipped", nilStep: "close_headless", want: "close_watchers close_banners settle_roster close_roster_writes close_pace_writes"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -3107,6 +3107,7 @@ func TestCloseRosterChangersRunsItsStepsInOrder(t *testing.T) {
 				CloseHeadless:     record("close_headless"),
 				SettleRoster:      record("settle_roster"),
 				CloseRosterWrites: record("close_roster_writes"),
+				ClosePaceWrites:   record("close_pace_writes"),
 			}
 			teardown := newTeardownClock(dlog.NewTestLogger())
 

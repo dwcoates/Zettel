@@ -125,6 +125,7 @@ func newDriver(t *testing.T) (*Driver, turnpath.Deps) {
 	// no part writes to a closed database.
 	t.Cleanup(func() {
 		d.closeSessions()
+		outside.closePacing()
 		cancel()
 	})
 	return d, outside.deps(ctx, t, d.sessions)
