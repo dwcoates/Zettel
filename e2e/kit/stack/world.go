@@ -134,11 +134,11 @@ type WorldOpts struct {
 //
 // GUARANTEE: a store or sidecar process that exits before the test's own
 // cleanup runs — for any reason OTHER than a deliberate Store.Stop or
-// World.RestartStore — fails the test. This is automatic and requires no action from the test; there is
-// no opt-out. It mirrors
-// harness.Daemon's own unconditional warning sweep for the same reason: a
-// check a test must remember to ask for is a check the tests that need it
-// most (a store or sidecar that silently died) will forget to ask for.
+// World.RestartStore — fails the test. This is automatic and requires no
+// action from the test; there is no opt-out. It mirrors harness.Daemon's own
+// unconditional warning sweep for the same reason: a check a test must
+// remember to ask for is a check the tests that need it most (a store or
+// sidecar that silently died) will forget to ask for.
 //
 // Loud skips (never a fail): no `node` on PATH, the shim's deps not
 // installed (names the exact `npm ci` command — never runs it), no `go` on
