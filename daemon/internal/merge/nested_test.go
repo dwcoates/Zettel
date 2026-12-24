@@ -781,6 +781,26 @@ func TestPublishRunOutputStoresTheOutputUnderTheRowThatMarksIt(t *testing.T) {
 	}
 }
 
+func TestPublishRunOutputOfTheSameSuitesAgainKeepsTheirMarksAndStoredOutput(t *testing.T) {
+	// Arrange: the first publication took the output out of the suites.
+	h := newHarness(t)
+	r := ledgeredRun(t, h)
+	output := paintedRun()
+	r.publishRunOutput(tabRound{kind: TabTests, n: 2}, tabState{settled: true}, output)
+
+	// Act
+	r.publishRunOutput(tabRound{kind: TabTests, n: 2}, tabState{settled: true}, output)
+
+	// Assert
+	if got := marks(h.feed.lastTabOfKind(rowTestsRun).GetTestsRun().GetOutput()); !slices.Equal(got, []bool{true, false}) {
+		t.Fatalf("marks = %v, want daemon still marked", got)
+	}
+	row := feedid.Encode(tabRef(r.ws, r.lease.ID, runKey(2))).GetValue()
+	if stored := h.db.runOutputs[row].GetSuites(); len(stored) != 1 || stored[0].GetSpans()[0].GetText() != "FAIL a" {
+		t.Fatalf("stored %v under %s, want daemon's one span still", h.db.runOutputs, row)
+	}
+}
+
 func TestPublishRunOutputOfARunWithNoneStoresNothing(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

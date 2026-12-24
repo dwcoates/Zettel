@@ -16,7 +16,7 @@ import (
 	"zettel/daemon/internal/dlog"
 )
 
-// A MERGE'S PAINTED TEST OUTPUT IS STORED ONCE, APART FROM ITS RUN'S ROW. The
+// A MERGE'S PAINTED TEST OUTPUT IS STORED APART FROM ITS RUN'S ROW. The
 // row of a settled run says which suites have output
 // (frontend.v1.FeedMergeTestSuite.output_stored), and the output itself is one
 // compressed frontend.v1.FeedMergeTestsRunPaintedOutput in
@@ -50,7 +50,9 @@ CREATE TABLE merge_tests_run_outputs (
 // before it that first draws a moved run in a handover's span refuses that row
 // as carrying a field it cannot describe; a feed it already loaded is
 // untouched. A row that build records with its output inline once the step has
-// run is read as it stands, and split by its next write (DurableFeedRow.prepare).
+// run is read and drawn as it stands, in most cases for its workspace's life: a
+// settled run is seldom written again, and only a write splits it
+// (DurableFeedRow.prepare).
 func moveMergeTestsRunOutputs(ctx context.Context, tx *sql.Tx, log dlog.Logger) error {
 	stored := 0
 	moved, _, err := editDurableRows(ctx, tx, func(key durableRowKey, raw []byte) (rowEdit, error) {

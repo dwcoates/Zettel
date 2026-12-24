@@ -64,11 +64,33 @@ output when it draws the run's tab.
   therefore never ask for output that is not there yet, and a daemon that dies
   between the two leaves output nothing names, which the workspace's deletion
   removes.
+- A run can settle more than once in one row: a gate that starts over without a
+  failure takes its settled run live again. Live, the row marks no suite; its
+  next settling replaces the stored output and then marks the row. The page asks
+  once per settling and drops an answer that arrives for an earlier one.
 - A store that fails is an ERROR in the log, and the run is published without
   the mark.
 - Output is deleted with its workspace and by nothing else. A conversation reset
   drops the feed's rows and leaves it, because a merge still running redraws its
   settled runs into the fresh feed, marked as before.
+
+## Across the deploy that lands it
+
+- **The outgoing daemon after the layout step.** The successor's step moves the
+  stored output while the outgoing daemon still serves. A feed that daemon
+  already loaded is untouched. A feed it loads for the first time after the step
+  finds runs marked with a field it has no descriptor for: it logs one ERROR per
+  such row and draws the tests tab without that run, until it hands the
+  workspace over. An abandoned rollout leaves it so until the next one. Nothing
+  stored is lost. Expect those records (`a durable row carries fields this build
+  has no descriptor for`) from the outgoing build in that deploy's check.
+- **Why it is accepted.** Layout 175 set the precedent. Leaving the rows inline
+  and splitting them as the new build loads them would keep the whole cost this
+  change removes until every workspace had been opened once.
+- **Rows the outgoing daemon writes after the step** stay inline, in most cases
+  for their workspace's life, because a settled run is seldom written again.
+  They draw as before. They are only the merges that settled a run during the
+  handover.
 
 ## The fix gate
 

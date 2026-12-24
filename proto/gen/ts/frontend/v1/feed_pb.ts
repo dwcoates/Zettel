@@ -14190,7 +14190,8 @@ export type FeedMergeTestSuite = Message<"frontend.v1.FeedMergeTestSuite"> & {
    * suite that has some (`output_stored`). It stays readable because a build
    * before the change still writes it: a daemon handing its workspaces over
    * relays such rows, and a row it records after the successor's layout step
-   * keeps the field until the row is next written. A reader draws it as the
+   * keeps the field for its workspace's life, since a settled run is seldom
+   * written again; one that is loses it then. A reader draws it as the
    * suite's output. NO SUITE CARRIES BOTH this and `output_stored`.
    *
    * @generated from field: repeated frontend.v1.FeedMergeTestSpan output = 5;
@@ -14245,7 +14246,10 @@ export const FeedMergeTestSuiteOutputStoredSchema: GenMessage<FeedMergeTestSuite
 /**
  * The painted output of one settled run of a merge's suites, whole: what
  * zettel.v1.ReadMergeTestsRunOutput answers, and what the daemon stores beside
- * the run's row, compressed. Written once, when the run settles.
+ * the run's row, compressed. Written each time the run settles: a run whose
+ * gate starts over without a failure goes live again in the same row, and what
+ * it settles with next replaces the last. The row is live, and marks no suite,
+ * between the two.
  *
  * @generated from message frontend.v1.FeedMergeTestsRunPaintedOutput
  */
