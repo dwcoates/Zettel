@@ -19,6 +19,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/sessionwatcher"
+	"zettel/daemon/internal/wsm"
 )
 
 // opCarry is the operation the handover carry records under.
@@ -686,15 +687,27 @@ func (c *controller) refuseAdopted(ctx context.Context, ws ids.WorkspaceID, why 
 // dialAdopted dials the workspace's running shim: a shim parked at its cold
 // gate is held with no watcher and its carried gate raised again; any other
 // is adopted with its session watched.
+//
+// A WORKSPACE THAT FINISHED SINCE IT WAS CLAIMED refuses the dial's own claim
+// (wsm.ErrFinished): the fleet let go of the shim, whose finish stops it, and
+// the adoption goes on without one.
 func (c *controller) dialAdopted(ctx context.Context, ws ids.WorkspaceID, parked *conversationv1.SessionCold, fields dlog.Context) error {
+	finished := func(err error) error {
+		c.log.Info(opAdopt, "the workspace finished before its shim was adopted; the shim is left to the finish that stops it", dlog.WithCause(fields, err))
+		return fmt.Errorf("rollout: adopt %q: %w", ws, err)
+	}
 	if parked != nil {
-		if _, err := c.deps.Shims.AdoptParked(ctx, ws, parked); err != nil {
+		if _, err := c.deps.Shims.AdoptParked(ctx, ws, parked); errors.Is(err, wsm.ErrFinished) {
+			return finished(err)
+		} else if err != nil {
 			c.log.Error(opAdopt, "could not adopt the workspace's shim parked at its cold gate; its held intake is drained all the same", dlog.WithCause(fields, err))
 			return fmt.Errorf("rollout: adopt %q: dial the parked shim: %w", ws, err)
 		}
 		return nil
 	}
-	if _, err := c.deps.Shims.Adopt(ctx, ws); err != nil {
+	if _, err := c.deps.Shims.Adopt(ctx, ws); errors.Is(err, wsm.ErrFinished) {
+		return finished(err)
+	} else if err != nil {
 		c.log.Error(opAdopt, "could not adopt the workspace's running shim; its held intake is drained all the same", dlog.WithCause(fields, err))
 		return fmt.Errorf("rollout: adopt %q: dial the running shim: %w", ws, err)
 	}

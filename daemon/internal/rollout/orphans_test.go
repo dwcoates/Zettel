@@ -3,6 +3,7 @@ package rollout
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"sync"
@@ -800,4 +801,39 @@ func TestATakeoverWhoseReleaseOfGoneServingRowsFailsIsLoggedAndGoesOn(t *testing
 			t.Fatalf("adoptions = %v, want the orphan adopted", got)
 		}
 	})
+}
+
+// TestAnOrphanWhoseWorkspaceFinishesIsLeftToItsFinish covers the two claims a
+// recovery makes, the fleet's and its own.
+func TestAnOrphanWhoseWorkspaceFinishesIsLeftToItsFinish(t *testing.T) {
+	tests := []struct {
+		name string
+		meet func(*harness, *Deps, ids.WorkspaceID)
+	}{
+		{name: "the fleet's claim is refused", meet: func(h *harness, _ *Deps, ws ids.WorkspaceID) {
+			h.fleet.adoptErr[ws] = fmt.Errorf("claim serving: %w", wsm.ErrFinished)
+		}},
+		{name: "its own claim is refused", meet: func(_ *harness, d *Deps, _ ids.WorkspaceID) {
+			d.DB = finishedClaimDB{DB: d.DB}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ws := orphan(t, h)
+			tt.meet(h, &h.c.deps, ws)
+
+			// Act
+			h.c.recoverOrphan(context.Background(), lastdaemontest.Last(t, string(selfInstance)), ws, dlog.Context{"workspace": string(ws)})
+
+			// Assert
+			if errs := levelRecords(records(h.log, opOrphans), "error"); len(errs) != 0 {
+				t.Fatalf("records = %+v, want no ERROR", errs)
+			}
+			if !hasRecord(h, opOrphans, "info", "the workspace finished before its unadopted shim was taken up; the shim is left to the finish that stops it") {
+				t.Fatalf("records = %+v, want the finish at INFO", records(h.log, opOrphans))
+			}
+		})
+	}
 }

@@ -33,6 +33,11 @@ func (s *store) requireInstance(op string, fields dlog.Context, daemon InstanceI
 // ClaimServing records this daemon instance as the workspace's serving owner —
 // the handover's per-workspace transfer. The claim is unconditional by design:
 // the kernel lock is the arbitration, this row is who serves it now.
+//
+// A FINISHED WORKSPACE IS SERVED BY NOBODY, so its claim is refused with
+// ErrFinished, in the transaction that would write it. MarkFinished frees the
+// row before the finish has stopped the session and removed the worktree, and
+// a claim after it named a daemon on a workspace being torn down.
 func (s *store) ClaimServing(ctx context.Context, id WorkspaceID, daemon InstanceID) error {
 	const op = "daemon.wsm.claim_serving"
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "instance": string(daemon)}
@@ -41,6 +46,9 @@ func (s *store) ClaimServing(ctx context.Context, id WorkspaceID, daemon Instanc
 	}
 	var previous sql.NullString
 	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
+		if err := requireOpenWorkspaceRow(ctx, tx, id); err != nil {
+			return err
+		}
 		if err := scanWorkspaceRow(ctx, tx, id, "serving_instance", &previous); err != nil {
 			return err
 		}
@@ -64,38 +72,61 @@ func (s *store) ClaimServing(ctx context.Context, id WorkspaceID, daemon Instanc
 	return nil
 }
 
+// ServingClaim is ClaimUnownedServing's answer.
+type ServingClaim struct {
+	// Claimed reports that the claim stands: the claimant serves the
+	// workspace.
+	Claimed bool
+	// Holder is the other instance that serves the workspace, empty when none
+	// does.
+	Holder InstanceID
+	// Finished reports that the workspace is finished, so nobody claims it. A
+	// finished workspace has no holder: its finish freed the row.
+	Finished bool
+}
+
 // ClaimUnownedServing records daemon as the workspace's serving owner ONLY
-// when no instance serves it or daemon already does, in one immediate
-// transaction. It answers whether the claim stands and, when it does not,
-// which instance holds the workspace.
+// when the workspace is open and no instance serves it or daemon already
+// does, in one immediate transaction. It answers whether the claim stands
+// and, when it does not, why: which instance holds the workspace, or that it
+// is finished.
 //
 // IT IS THE ARBITRATION BETWEEN AN INCUMBENT AND ITS SUCCESSOR over a
 // workspace the incumbent released. The successor's adoption and the
 // incumbent's reclaim of an adoption whose window expired both race for the
-// same released row, and only the side this answers true may go on to dial
+// same released row, and only the side this answers Claimed may go on to dial
 // the shim. ClaimServing is unconditional and cannot arbitrate that race,
 // which is why neither side uses it there.
 //
+// A FINISHED WORKSPACE IS NEVER CLAIMED. Its finish frees the row before it
+// has stopped the session and removed the worktree, so a free row alone let
+// the other daemon claim it and dial the shim in the middle of the teardown.
+//
 // A LOST CLAIM IS AN ANSWER, NOT A FAILURE: it is recorded at DEBUG and
-// returned as false with the holder, never as an error.
-func (s *store) ClaimUnownedServing(ctx context.Context, id WorkspaceID, daemon InstanceID) (bool, InstanceID, error) {
+// returned, never as an error.
+func (s *store) ClaimUnownedServing(ctx context.Context, id WorkspaceID, daemon InstanceID) (ServingClaim, error) {
 	const op = "daemon.wsm.claim_unowned_serving"
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "instance": string(daemon)}
 	if err := s.requireInstance(op, fields, daemon, logsite.Msg("refused a serving claim with no instance")); err != nil {
-		return false, "", err
+		return ServingClaim{}, err
 	}
-	var (
-		claimed bool
-		holder  InstanceID
-	)
+	var claim ServingClaim
 	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
-		var instance sql.NullString
-		err := scanWorkspaceRow(ctx, tx, id, "serving_instance", &instance)
-		if err != nil {
+		claim = ServingClaim{}
+		var (
+			instance sql.NullString
+			finished bool
+		)
+		if err := scanWorkspaceRow(ctx, tx, id, "serving_instance, closed", &instance, &finished); err != nil {
 			return err
 		}
+		if finished {
+			claim.Finished = true
+			noteServing(ctx, id, false)
+			return nil
+		}
 		if instance.Valid && instance.String != "" && InstanceID(instance.String) != daemon {
-			holder = InstanceID(instance.String)
+			claim.Holder = InstanceID(instance.String)
 			noteServing(ctx, id, false)
 			return nil
 		}
@@ -103,17 +134,20 @@ func (s *store) ClaimUnownedServing(ctx context.Context, id WorkspaceID, daemon 
 			return err
 		}
 		noteServingClaimedFrom(ctx, id, instance, daemon)
-		claimed = true
+		claim.Claimed = true
 		return nil
 	})
 	if err != nil {
-		return false, "", err
+		return ServingClaim{}, err
 	}
-	if !claimed {
+	switch {
+	case claim.Finished:
+		s.log.Debug(op, "the workspace is finished and served by nobody; the claim did not stand", fields)
+	case !claim.Claimed:
 		s.log.Debug(op, "another instance already serves the workspace; the claim did not stand",
-			dlog.Context{dlog.KeyWorkspaceID: string(id), "instance": string(daemon), "holder": string(holder)})
+			dlog.Merge(fields, dlog.Context{"holder": string(claim.Holder)}))
 	}
-	return claimed, holder, nil
+	return claim, nil
 }
 
 // Serving reports which daemon instance serves a workspace, nil when none does.

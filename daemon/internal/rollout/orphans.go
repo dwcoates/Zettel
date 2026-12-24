@@ -201,12 +201,22 @@ func (c *controller) recoverOrphan(ctx context.Context, proof lastdaemon.Departe
 	if !c.proven(proof, fields) {
 		return
 	}
+	finished := func(err error) {
+		c.log.Info(opOrphans, "the workspace finished before its unadopted shim was taken up; the shim is left to the finish that stops it", dlog.WithCause(fields, err))
+	}
 	client, err := c.deps.Shims.Adopt(ctx, ws)
+	if errors.Is(err, wsm.ErrFinished) {
+		finished(err)
+		return
+	}
 	if err != nil {
 		c.log.Error(opOrphans, "a shim nothing adopted could not be adopted; it is left running unserved", dlog.WithCause(fields, err))
 		return
 	}
-	if err := c.deps.DB.ClaimServing(ctx, ws, c.deps.Instance); err != nil {
+	if err := c.deps.DB.ClaimServing(ctx, ws, c.deps.Instance); errors.Is(err, wsm.ErrFinished) {
+		finished(err)
+		return
+	} else if err != nil {
 		c.log.Error(opOrphans, "an adopted orphan's workspace could not be claimed; a handover will reclaim it from the live session", dlog.WithCause(fields, err))
 		return
 	}

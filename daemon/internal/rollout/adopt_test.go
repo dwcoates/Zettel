@@ -685,8 +685,8 @@ type claimFailingDB struct {
 	err error
 }
 
-func (d claimFailingDB) ClaimUnownedServing(context.Context, wsm.WorkspaceID, wsm.InstanceID) (bool, wsm.InstanceID, error) {
-	return false, "", d.err
+func (d claimFailingDB) ClaimUnownedServing(context.Context, wsm.WorkspaceID, wsm.InstanceID) (wsm.ServingClaim, error) {
+	return wsm.ServingClaim{}, d.err
 }
 
 func TestAnAdoptionWhoseServingClaimFailsDialsNothing(t *testing.T) {
@@ -4601,5 +4601,65 @@ func TestAnEmacsTheAnnouncementDidNotCountWaitsForTheAdoption(t *testing.T) {
 	defer h.c.mu.Unlock()
 	if e := h.c.rendezvous[ws]; e != nil && e.hostCalled {
 		t.Fatal("an uncounted Emacs filled the host's slot")
+	}
+}
+
+// finishAsALandingDoes finishes WS, which frees its serving row before anything
+// else of it is torn down.
+func finishAsALandingDoes(t *testing.T, h *harness, ws ids.WorkspaceID) {
+	t.Helper()
+	if err := h.db.MarkFinished(context.Background(), ws, wsm.Finish{At: instant, By: wsm.FinishByAgent, Outcome: wsm.OutcomeLanded}); err != nil {
+		t.Fatalf("MarkFinished: %v", err)
+	}
+}
+
+// TestAFinishedWorkspaceIsTakenUpOnItsRecordAlone: its finish freed the row in
+// the middle of its teardown, so nothing is claimed and no shim is dialed, and
+// what was handed over with it is taken up all the same.
+func TestAFinishedWorkspaceIsTakenUpOnItsRecordAlone(t *testing.T) {
+	tests := []struct {
+		name string
+		// arrange makes WS finish: before its adoption, or under its dial.
+		arrange    func(*testing.T, *harness, ids.WorkspaceID)
+		wantDialed bool
+	}{
+		{name: "finished before it was claimed", arrange: finishAsALandingDoes},
+		{name: "finished between the claim and the dial", wantDialed: true, arrange: func(t *testing.T, h *harness, ws ids.WorkspaceID) {
+			h.fleet.adoptErr[ws] = fmt.Errorf("claim serving: %w", wsm.ErrFinished)
+			h.fleet.onAdopt = func(ids.WorkspaceID) { finishAsALandingDoes(t, h, ws) }
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ws, _ := h.linkedWorkspace(t)
+			hold := ids.LeaseID("abe49b83e6aa4b00")
+			carryFor(t, h, ws, Carry{Hold: &hold})
+			tt.arrange(t, h, ws)
+
+			// Act
+			arm(t, h, ws, Participants{})
+
+			// Assert
+			if dialed := countOf(h.order.Taken(), "adopt") > 0; dialed != tt.wantDialed {
+				t.Fatalf("steps = %v, want a dial %v", h.order.Taken(), tt.wantDialed)
+			}
+			if owner, err := h.db.Serving(context.Background(), ws); err != nil || owner != nil {
+				t.Fatalf("serving = %v (%v), want nobody serving a finished workspace", owner, err)
+			}
+			if holds := h.DrainedHolds(); len(holds) != 1 || holds[0] == nil || *holds[0] != hold {
+				t.Fatalf("drained holds = %v, want the carried one", holds)
+			}
+			if exists(t, h.c.carryPath(ws)) {
+				t.Fatal("the carry is still on disk, want it consumed")
+			}
+			if standing := h.c.Standing(ws); standing != StandingOwned {
+				t.Fatalf("Standing = %v, want the finished workspace answered for here", standing)
+			}
+			if errs := levelRecords(records(h.log, opAdopt), "error"); len(errs) != 0 {
+				t.Fatalf("records = %+v, want no ERROR", errs)
+			}
+		})
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/lastdaemon"
@@ -188,45 +189,105 @@ func TestClaimUnownedServing(t *testing.T) {
 	claimant := NewInstanceID()
 	other := NewInstanceID()
 	tests := []struct {
-		name        string
-		standing    *InstanceID
-		wantClaimed bool
-		wantHolder  InstanceID
-		wantOwner   InstanceID
+		name     string
+		standing *InstanceID
+		finished bool
+		want     ServingClaim
+		// wantOwner is the instance the row names afterwards, empty for none.
+		wantOwner InstanceID
 	}{
-		{name: "an unowned workspace is claimed", standing: nil, wantClaimed: true, wantOwner: claimant},
-		{name: "a workspace the claimant already serves stays claimed", standing: &claimant, wantClaimed: true, wantOwner: claimant},
-		{name: "a workspace another instance serves is not taken", standing: &other, wantClaimed: false, wantHolder: other, wantOwner: other},
+		{name: "an unowned workspace is claimed", standing: nil, want: ServingClaim{Claimed: true}, wantOwner: claimant},
+		{name: "a workspace the claimant already serves stays claimed", standing: &claimant, want: ServingClaim{Claimed: true}, wantOwner: claimant},
+		{name: "a workspace another instance serves is not taken", standing: &other, want: ServingClaim{Holder: other}, wantOwner: other},
+		{name: "a finished workspace is claimed by nobody", standing: &other, finished: true, want: ServingClaim{Finished: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			s, _ := testStore(t)
-			ws := testWorkspace(t, s)
+			ws := testLinkedWorkspace(t, s)
 			if tt.standing != nil {
 				if err := s.ClaimServing(context.Background(), ws.ID, *tt.standing); err != nil {
 					t.Fatalf("ClaimServing: %v", err)
 				}
 			}
+			if tt.finished {
+				finishForClaim(t, s, ws.ID)
+			}
 
 			// Act
-			claimed, holder, err := s.ClaimUnownedServing(context.Background(), ws.ID, claimant)
+			claim, err := s.ClaimUnownedServing(context.Background(), ws.ID, claimant)
 
 			// Assert
 			if err != nil {
 				t.Fatalf("ClaimUnownedServing: %v", err)
 			}
-			if claimed != tt.wantClaimed || holder != tt.wantHolder {
-				t.Fatalf("ClaimUnownedServing = (%v, %q), want (%v, %q)", claimed, holder, tt.wantClaimed, tt.wantHolder)
+			if claim != tt.want {
+				t.Fatalf("ClaimUnownedServing = %+v, want %+v", claim, tt.want)
 			}
 			got, err := s.Serving(context.Background(), ws.ID)
 			if err != nil {
 				t.Fatalf("Serving: %v", err)
 			}
-			if got == nil || *got != tt.wantOwner {
-				t.Fatalf("serving = %v, want %q", got, tt.wantOwner)
+			var owner InstanceID
+			if got != nil {
+				owner = *got
+			}
+			if owner != tt.wantOwner {
+				t.Fatalf("serving = %q, want %q", owner, tt.wantOwner)
 			}
 		})
+	}
+}
+
+// finishForClaim finishes WS as a landing does.
+func finishForClaim(t *testing.T, s *store, ws WorkspaceID) {
+	t.Helper()
+	if err := s.MarkFinished(context.Background(), ws, Finish{At: time.Now(), By: FinishByAgent, Outcome: OutcomeLanded}); err != nil {
+		t.Fatalf("MarkFinished: %v", err)
+	}
+}
+
+// TestClaimServingRefusesAFinishedWorkspace: a finish frees the row before it
+// stopped the session, and nobody may take it up meanwhile.
+func TestClaimServingRefusesAFinishedWorkspace(t *testing.T) {
+	// Arrange
+	s, log := testStore(t)
+	ws := testLinkedWorkspace(t, s)
+	finishForClaim(t, s, ws.ID)
+
+	// Act
+	err := s.ClaimServing(context.Background(), ws.ID, NewInstanceID())
+
+	// Assert
+	if !errors.Is(err, ErrFinished) {
+		t.Fatalf("ClaimServing = %v, want ErrFinished", err)
+	}
+	if got, err := s.Serving(context.Background(), ws.ID); err != nil || got != nil {
+		t.Fatalf("serving = %v (%v), want none", got, err)
+	}
+	if loggedOperation(log, "daemon.wsm.claim_serving", "error") {
+		t.Fatalf("records = %v, want the refusal below ERROR: the caller states it", log.Records())
+	}
+}
+
+// TestAReopenedWorkspaceIsClaimedAgain: the refusal lasts as long as the finish.
+func TestAReopenedWorkspaceIsClaimedAgain(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	ws := testLinkedWorkspace(t, s)
+	finishForClaim(t, s, ws.ID)
+	opener := NewInstanceID()
+	if err := s.Reopen(context.Background(), ws.ID, opener); err != nil {
+		t.Fatalf("Reopen: %v", err)
+	}
+
+	// Act
+	claim, err := s.ClaimUnownedServing(context.Background(), ws.ID, opener)
+
+	// Assert
+	if err != nil || claim != (ServingClaim{Claimed: true}) {
+		t.Fatalf("ClaimUnownedServing = (%+v, %v), want the reopened workspace claimed", claim, err)
 	}
 }
 
@@ -235,7 +296,7 @@ func TestClaimUnownedServingRefusesAnUnknownWorkspace(t *testing.T) {
 	s, _ := testStore(t)
 
 	// Act
-	_, _, err := s.ClaimUnownedServing(context.Background(), WorkspaceID("absent"), NewInstanceID())
+	_, err := s.ClaimUnownedServing(context.Background(), WorkspaceID("absent"), NewInstanceID())
 
 	// Assert
 	if !errors.Is(err, ErrNotFound) {

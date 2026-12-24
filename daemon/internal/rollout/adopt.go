@@ -1071,15 +1071,25 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 	// claim, and exactly one of the two may dial the shim: two daemons each
 	// holding a client for one shim is the state this ordering makes
 	// impossible.
-	claimed, holder, err := c.deps.DB.ClaimUnownedServing(ctx, ws, c.deps.Instance)
+	claim, err := c.deps.DB.ClaimUnownedServing(ctx, ws, c.deps.Instance)
 	if err != nil {
 		c.log.Error(opAdopt, "could not claim serving ownership", dlog.WithCause(fields, err))
 		return fmt.Errorf("rollout: adopt %q: claim serving: %w", ws, err)
 	}
-	if !claimed {
-		err := fmt.Errorf("rollout: adopt %q: the incumbent %s took the workspace back: %w", ws, holder, ErrReclaimed)
+	switch {
+	case claim.Finished:
+		// A FINISHED WORKSPACE IS TAKEN UP ON ITS RECORD ALONE. Nobody serves
+		// it, so nothing is claimed, and nothing is dialed: a shim that still
+		// answers is the finish's to stop. What was handed over with it is
+		// taken up all the same, so its hold is drained and its carry retired,
+		// and calls for it are answered here.
+		c.log.Info(opAdopt, "the workspace is finished; it is taken up on its record, with nothing claimed and no shim dialed", fields)
+		record.Finished = true
+		dial = false
+	case !claim.Claimed:
+		err := fmt.Errorf("rollout: adopt %q: the incumbent %s took the workspace back: %w", ws, claim.Holder, ErrReclaimed)
 		c.log.Error(opAdopt, "the incumbent took the workspace back before this adoption claimed it; it is not adopted here",
-			dlog.WithCause(dlog.Merge(fields, dlog.Context{"serving_daemon": string(holder)}), err))
+			dlog.WithCause(dlog.Merge(fields, dlog.Context{"serving_daemon": string(claim.Holder)}), err))
 		return err
 	}
 	c.deps.TakeFeedRows(ws)
@@ -1097,6 +1107,13 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 			c.deps.Shims.ResumeWatchesFrom(ws, *resumeFrom)
 		}
 		dialErr = c.dialAdopted(ctx, ws, parked, fields)
+		if errors.Is(dialErr, wsm.ErrFinished) {
+			// IT FINISHED BETWEEN THE CLAIM AND THE DIAL, whose own claim was
+			// refused: dialAdopted let go of the shim, and the rest is a
+			// finished workspace's adoption.
+			record.Finished = true
+			dial, dialErr = false, nil
+		}
 	}
 	// EVERY DIALED ADOPTION WAITS FOR THE SESSION'S FACTS before the
 	// workspace becomes this daemon's (2026-11-23). Until the adopted shim's
@@ -1147,7 +1164,14 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 		none := ids.LeaseID("")
 		hold = &none
 	}
-	if err := c.drainAdopted(ctx, ws, hold, fields); err != nil {
+	err = c.drainAdopted(ctx, ws, hold, fields)
+	switch {
+	case err == nil:
+	case record.Finished && errors.Is(err, wsm.ErrNotFound):
+		// NOTHING ARBITRATES A FINISHED WORKSPACE BUT ITS HOLD, whose release
+		// exactly one daemon makes. The incumbent took this one back first.
+		c.log.Info(opAdopt, "the incumbent already released the finished workspace's hold", dlog.WithCause(fields, err))
+	default:
 		c.log.Error(opAdopt, "could not drain the held intake", dlog.WithCause(fields, err))
 		return errors.Join(dialErr, carryErr, c.consumeCarry(ws, carried),
 			fmt.Errorf("rollout: adopt %q: drain the held intake: %w", ws, err))

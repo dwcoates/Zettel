@@ -374,7 +374,16 @@ func (v *verbs) admit(ctx context.Context, log dlog.Logger, record wsm.Workspace
 			})
 			return nil
 		}
-		if err := v.deps.DB.ClaimServing(ctx, record.ID, v.deps.Instance); err != nil {
+		err = v.deps.DB.ClaimServing(ctx, record.ID, v.deps.Instance)
+		if errors.Is(err, wsm.ErrFinished) {
+			// IT FINISHED SINCE THE RECORD WAS READ, so it is registered as
+			// one born closed is, and served by nobody.
+			log.Info(opRegister, "the workspace finished while it was registered; its serving is not claimed", dlog.Context{
+				"workspace": string(record.ID), "instance": string(v.deps.Instance), "cause": err.Error(),
+			})
+			return nil
+		}
+		if err != nil {
 			log.Error(opRegister, "could not claim the workspace's serving ownership", dlog.Context{
 				dlog.KeyWorkspaceID: string(record.ID), "instance": string(v.deps.Instance), "cause": err.Error(),
 			})
