@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -648,6 +649,63 @@ func TestTheChildsOpenFilesAreCapped(t *testing.T) {
 	limit, atoiErr := strconv.Atoi(strings.TrimSpace(string(raw)))
 	if err != nil || atoiErr != nil || limit > fdcap.PerProcess {
 		t.Fatalf("the child's hard open-file limit = %q (%v), want at most %d", raw, err, fdcap.PerProcess)
+	}
+}
+
+// recordingReader answers READS chunks of SIZE bytes, then ERR, keeping which
+// buffer each read was given.
+type recordingReader struct {
+	reads, size int
+	err         error
+	buffers     map[*byte]bool
+}
+
+func (r *recordingReader) Read(p []byte) (int, error) {
+	r.buffers[&p[0]] = true
+	if r.reads == 0 {
+		return 0, r.err
+	}
+	r.reads--
+	return r.size, nil
+}
+
+func TestChunksReadsEveryChunkIntoTheSameTwoBuffers(t *testing.T) {
+	broken := errors.New("the pipe broke")
+	tests := []struct {
+		name       string
+		end        error
+		wantFailed error
+	}{
+		{name: "a stdout that ends", end: io.EOF},
+		{name: "a stdout that breaks", end: broken, wantFailed: broken},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			const reads, size = 100, 700
+			in := &recordingReader{reads: reads, size: size, err: tt.end, buffers: map[*byte]bool{}}
+			out := newChunks()
+			var failed error
+
+			// Act
+			go out.read(in, func(err error) { failed = err })
+			got := 0
+			for chunk := range out.full {
+				got += len(chunk)
+				out.done(chunk)
+			}
+
+			// Assert
+			if got != reads*size {
+				t.Fatalf("%d bytes were handed over, want %d", got, reads*size)
+			}
+			if len(in.buffers) > chunkBuffers {
+				t.Fatalf("the reads used %d buffers, want at most %d", len(in.buffers), chunkBuffers)
+			}
+			if failed != tt.wantFailed {
+				t.Fatalf("the failure told = %v, want %v", failed, tt.wantFailed)
+			}
+		})
 	}
 }
 
