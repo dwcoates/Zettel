@@ -259,6 +259,42 @@ func TestALateStreamOfAReleasedWorkspaceIsRefused(t *testing.T) {
 	}
 }
 
+// TestAFeedReadTheResolverReleasedIsRefusedAsTransferred pins the reads that
+// reach the feed resolver as it lets the workspace go: each is refused with
+// the successor's address, never as a failure.
+func TestAFeedReadTheResolverReleasedIsRefusedAsTransferred(t *testing.T) {
+	t.Run("WatchFeed", func(t *testing.T) {
+		// Arrange.
+		h := newHarness(t)
+		h.Server.(*server).rememberToken("ft-1", tokenTarget{WS: testWorkspaceID})
+		h.Feed.tailErr = feed.ErrReleased
+
+		// Act.
+		stream, err := h.Client.WatchFeed(context.Background(), connect.NewRequest(&zettelv1.WatchFeedRequest{
+			Watch: &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)},
+		}))
+		err = firstStreamErr(stream, err)
+
+		// Assert.
+		if err == nil || !strings.Contains(err.Error(), "WatchFeed closed the stream: "+workspace.ArmTransferringAway) {
+			t.Fatalf("error = %v, want the transferring_away cause", err)
+		}
+	})
+	t.Run("LoadFeedThrough", func(t *testing.T) {
+		// Arrange.
+		h := newHarness(t)
+		h.Feed.throughErr = feed.ErrReleased
+
+		// Act.
+		frames := h.loadThrough(t, feedIDFor(testWorkspaceID))
+
+		// Assert.
+		if len(frames) != 1 || frames[0].GetError().GetTransferringAway() == nil {
+			t.Fatalf("frames = %v, want the one transferring_away refusal", frames)
+		}
+	})
+}
+
 // TestALateChatStreamIsRefusedAsTransferred pins both ways a released thread's
 // stream is refused: the chat service had let go of the thread when the stream
 // opened it, or did so after.

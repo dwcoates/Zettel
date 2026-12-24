@@ -193,7 +193,7 @@ func (s *server) asRefusal(err error) (refusal, bool) {
 	// A VIEW LET GO OF its workspace: the transfer became final after the
 	// call resolved it, and the call is refused as one made now is
 	// (resolveRef).
-	case errors.Is(err, chat.ErrReleased):
+	case errors.Is(err, chat.ErrReleased), errors.Is(err, feed.ErrReleased):
 		return s.fill(refusal{Arm: workspace.ArmTransferringAway, Reason: err.Error(), Info: true}), true
 
 	// The chat service's refusals.

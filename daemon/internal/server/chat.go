@@ -454,7 +454,7 @@ func (s *server) replayThreadAnswers(ctx context.Context, subject resolved) {
 	switch {
 	case err == nil:
 		subject.Log.Debug(op, "the thread's newest page was read for its answers", nil)
-	case errors.Is(err, feed.ErrNoHistorySource), ctxend.Is(err):
+	case errors.Is(err, feed.ErrNoHistorySource), errors.Is(err, feed.ErrReleased), ctxend.Is(err):
 		subject.Log.Debug(op, "the thread's newest page was not read for its answers", dlog.Context{"cause": err.Error()})
 	default:
 		subject.Log.Error(op, "the thread's newest page could not be read for its answers", dlog.Context{"cause": err.Error()})

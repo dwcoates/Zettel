@@ -1499,7 +1499,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Replacing:               path.Replacing,
 		TakeFeedRows:            feedResolver.TakeDurableRows,
 		ReleaseWorkspace: releaseInOrder(fleet.ReleaseWorkspace, pushes.ReleaseWorkspace,
-			footerResolver.ReleaseWorkspace, topbarResolver.ReleaseWorkspace, chatService.ReleaseWorkspace),
+			footerResolver.ReleaseWorkspace, topbarResolver.ReleaseWorkspace, chatService.ReleaseWorkspace, feedResolver.ReleaseWorkspace),
 		FactsSettled: sidebarResolver.SettleFacts,
 		OweFacts:     sidebarResolver.OweFacts,
 		// THE FOLDS' STAND-DOWNS ARE DERIVED AGAIN once this daemon owns what

@@ -93,6 +93,8 @@ func (s *server) LoadFeedThrough(
 		return sendTerminal(out, resp, s.refuse(subject.Log, rpc, resp, refusal{
 			Arm: "history_unavailable", Reason: err.Error(), Fields: map[string]any{"detail": err.Error()}, Info: true,
 		}))
+	case errors.Is(err, feed.ErrReleased):
+		return sendTerminal(out, resp, s.refuse(subject.Log, rpc, resp, s.transferringAway(ws)))
 	}
 	return fail(subject.Log, rpc, err)
 }

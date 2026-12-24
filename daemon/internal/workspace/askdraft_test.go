@@ -129,6 +129,26 @@ func TestUpdateQuestionDraftRefusesAnAskThatIsNotStanding(t *testing.T) {
 	}
 }
 
+// TestUpdateQuestionDraftOfAReleasedFeedIsTheSuccessors pins an edit that was
+// on its way as the workspace's transfer became final: it is refused as one
+// made after is, never recorded as a failed edit.
+func TestUpdateQuestionDraftOfAReleasedFeedIsTheSuccessors(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", t.TempDir())
+	f.cards.draftErr = feed.ErrReleased
+
+	// Act.
+	err := f.verbs.UpdateQuestionDraft(context.Background(), "w1", "q-1",
+		feed.QuestionEdit{Kind: feed.EditShow, Question: "pick one"})
+
+	// Assert.
+	asRefusal(t, err, ArmTransferringAway)
+	if hasLogRecord(f, "error", opQuestionDraft) {
+		t.Fatalf("records = %+v, want no failed edit recorded", f.log.logger.Records())
+	}
+}
+
 func TestUpdateQuestionDraftRefusesAnUnservedValueNamingIt(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
