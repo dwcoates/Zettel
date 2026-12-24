@@ -31,17 +31,6 @@ const (
 	LoadProbeTimeout = 5 * time.Second
 )
 
-// Clock is what the load gate waits by.
-type Clock interface {
-	Now() time.Time
-	After(d time.Duration) <-chan time.Time
-}
-
-type wallClock struct{}
-
-func (wallClock) Now() time.Time                         { return time.Now() }
-func (wallClock) After(d time.Duration) <-chan time.Time { return clock.System{}.After(d) }
-
 // Logger is the module's one logging path (run.Log), as the gate uses it.
 type Logger interface {
 	Infof(format string, args ...any)
@@ -55,15 +44,15 @@ type Gate struct {
 	Log       Logger
 	MaxLoad   float64
 	QuietWait time.Duration
-	// Clock is what it waits by; nil is the wall clock.
-	Clock Clock
+	// Clock is what it waits by; nil is clock.System.
+	Clock clock.Clock
 }
 
-func (g Gate) clock() Clock {
+func (g Gate) clock() clock.Clock {
 	if g.Clock != nil {
 		return g.Clock
 	}
-	return wallClock{}
+	return clock.System{}
 }
 
 // ParseLoadAvg reads `sysctl -n vm.loadavg`'s "{ 1.23 4.56 7.89 }" and

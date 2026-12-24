@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/logging/clock"
 )
 
 func TestParseLoadAvg(t *testing.T) {
@@ -58,7 +59,7 @@ func (noLog) Errorf(string, ...any) {}
 
 // watch answers a Watch whose host's load is each of loads in turn, and how
 // often it was read.
-func watch(clock Clock, loads ...string) (*Watch, *int) {
+func watch(clock clock.Clock, loads ...string) (*Watch, *int) {
 	reads := new(int)
 	return &Watch{Gate: Gate{Log: noLog{}, MaxLoad: 32, QuietWait: time.Minute, Clock: clock, Run: func(context.Context, Cmd) (Result, error) {
 		l := loads[min(*reads, len(loads)-1)]

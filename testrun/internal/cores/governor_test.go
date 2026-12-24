@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	"zettel/logging/hostcpu"
 	"zettel/logging/hostpower"
 	"zettel/testrun/internal/seats"
@@ -540,29 +541,11 @@ func (h *host) readUnits() (map[string]MarkGrowth, error) {
 	return growth, nil
 }
 
-// settableClock is the governor's settable clock.
-type settableClock struct {
-	mu  sync.Mutex
-	now time.Time
-}
-
-func (c *settableClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.now
-}
-
-func (c *settableClock) advance(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.now = c.now.Add(d)
-}
-
 // govRig runs a governor over a ten-seat pool of a sixteen-core host.
 type govRig struct {
 	pool   seats.Pool
 	host   *host
-	clock  *settableClock
+	clock  *clocktest.Fake
 	ledger *ledger
 	log    *govLog
 	ticks  chan time.Time
@@ -576,7 +559,7 @@ func newGovRig(t *testing.T, dir string) *govRig {
 	return &govRig{
 		pool:   seats.Pool{Dir: dir, Prefix: "core", N: 10, What: "core"},
 		host:   &host{power: onBattery},
-		clock:  &settableClock{now: time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)},
+		clock:  clocktest.NewFake(t, time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)),
 		ledger: &ledger{dir: dir},
 		log:    &govLog{},
 		ticks:  make(chan time.Time),
@@ -1084,7 +1067,7 @@ func TestGovernorCountsAJustStartedUnitAtItsExpectedCoresUntilTheReadsHoldIt(t *
 	defer r.halt()
 
 	// Act: once RampWindow has passed, its measured use stands for it.
-	r.clock.advance(RampWindow)
+	r.clock.Advance(RampWindow)
 	settled := r.tick(0, 0)
 
 	// Assert
@@ -1828,7 +1811,7 @@ func TestGovernorJournalsATinyUnitsRampHoldingAWaitingUnit(t *testing.T) {
 	// later the average falls and the next unit is admitted and starts.
 	ramp := r.measured(0, 0)
 	defer r.halt()
-	r.clock.advance(time.Second)
+	r.clock.Advance(time.Second)
 	if err := seatsHeld.Release(); err != nil {
 		t.Fatal(err)
 	}
@@ -1836,7 +1819,7 @@ func TestGovernorJournalsATinyUnitsRampHoldingAWaitingUnit(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := r.tick(6, 6)
-	r.clock.advance(time.Second)
+	r.clock.Advance(time.Second)
 	admit := r.tick(0, 0)
 	next.Started = r.clock.Now()
 	if err := writeRecord(nextPath, next); err != nil {
@@ -1935,12 +1918,12 @@ func TestGovernorJournalsAndSaysEveryDecisionWithItsCause(t *testing.T) {
 
 	// Act: a wake, a read that holds while a gather is under way, and the
 	// turnstile arriving once it ends.
-	r.clock.advance(250 * time.Millisecond)
+	r.clock.Advance(250 * time.Millisecond)
 	if err := wakeGovernor(r.pool.Dir); err != nil {
 		t.Fatal(err)
 	}
 	<-r.steps
-	r.clock.advance(750 * time.Millisecond)
+	r.clock.Advance(750 * time.Millisecond)
 	r.tick(16, 0)
 	if err := gatherer.File.Close(); err != nil {
 		t.Fatal(err)

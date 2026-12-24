@@ -17,12 +17,14 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
 	"zettel/testrun/internal/cores"
 	"zettel/testrun/internal/unitout"
 	"zettel/testrun/runline"
 	"zettel/testrun/testenv"
 
 	"zettel/logging/clock/census"
+	"zettel/logging/clock/clocktest"
 	"zettel/testrun/internal/sched"
 	"zettel/testrun/internal/seats"
 	"zettel/testrun/internal/testtimes"
@@ -116,20 +118,6 @@ func (p *fakeProc) Kill() {
 		p.e.mu.Unlock()
 		close(p.kill)
 	})
-}
-
-// tickClock advances one second every time it is read, so every duration in
-// a test is a whole, predictable number of seconds.
-type tickClock struct {
-	mu sync.Mutex
-	t  time.Time
-}
-
-func (c *tickClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.t = c.t.Add(time.Second)
-	return c.t
 }
 
 // fakeCores is the host's core pool: free seats shared by every hold, a
@@ -246,16 +234,17 @@ func (c *fakeCores) give(n int) {
 	c.cond.Broadcast()
 }
 
-func newRunner(slots int, e *fakeExec) (*Runner, *bytes.Buffer, *bytes.Buffer) {
-	return newRunnerOn(slots, newCores(1<<20), e)
+func newRunner(t *testing.T, slots int, e *fakeExec) (*Runner, *bytes.Buffer, *bytes.Buffer) {
+	return newRunnerOn(t, slots, newCores(1<<20), e)
 }
 
-func newRunnerOn(slots int, c *fakeCores, e *fakeExec) (*Runner, *bytes.Buffer, *bytes.Buffer) {
+func newRunnerOn(t *testing.T, slots int, c *fakeCores, e *fakeExec) (*Runner, *bytes.Buffer, *bytes.Buffer) {
 	out, errOut := &bytes.Buffer{}, &bytes.Buffer{}
-	return &Runner{Slots: slots, Plan: sched.SeatPool(slots), Cores: c, Exec: e, Clock: &tickClock{}, At: never, GoCache: &fakeGoCache{e: e}, Log: &Log{Out: out, Err: errOut, Now: time.Now}}, out, errOut
+	return &Runner{Slots: slots, Plan: sched.SeatPool(slots), Cores: c, Exec: e, Clock: clocktest.NewFake(t, epoch), GoCache: &fakeGoCache{e: e}, Log: &Log{Out: out, Err: errOut, Now: time.Now}}, out, errOut
 }
 
-// epoch is when every fake Go cache guard fixes a unit's deadline from.
+// epoch is when every run's clock stands, and every fake Go cache guard fixes a
+// unit's deadline from.
 var epoch = time.Date(2026, 11, 10, 10, 51, 0, 0, time.UTC)
 
 // fakeGoCache answers each unit's deadline as epoch plus its bound, and
@@ -287,23 +276,6 @@ func (g *fakeGoCache) Deadline(_ context.Context, unit string, bound time.Durati
 
 func spec(id, suite string, deps ...string) Spec {
 	return Spec{Unit: sched.Unit{ID: id, Suite: suite, Deps: deps, Est: 1, Cores: 1}, Argv: []string{"x"}, Bound: time.Minute, Expected: time.Minute / BoundFactor}
-}
-
-// never is a timer that never fires: no unit reaches its time limit.
-func never(time.Time) <-chan time.Time { return nil }
-
-// timers hands each unit's time limit a channel the test fires.
-type timers struct {
-	mu     sync.Mutex
-	asked  []time.Time
-	expire chan time.Time
-}
-
-func (t *timers) At(deadline time.Time) <-chan time.Time {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.asked = append(t.asked, deadline)
-	return t.expire
 }
 
 func suiteByName(suites []SuiteResult, name string) SuiteResult {
@@ -374,7 +346,7 @@ func TestRunReportsEachSuiteVerdict(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			r, out, errOut := newRunner(2, &fakeExec{scripts: tt.scripts})
+			r, out, errOut := newRunner(t, 2, &fakeExec{scripts: tt.scripts})
 
 			// Act
 			_, suites, err := r.Run(context.Background(), tt.specs)
@@ -402,7 +374,7 @@ func TestRunReportsEachSuiteVerdict(t *testing.T) {
 
 func TestRunSaysHowManyUnitsEachSuiteRunsAsItStarts(t *testing.T) {
 	// Arrange: a suite of three units and a suite of one.
-	r, out, _ := newRunner(2, &fakeExec{scripts: map[string]script{}})
+	r, out, _ := newRunner(t, 2, &fakeExec{scripts: map[string]script{}})
 	specs := []Spec{spec("a1", "a"), spec("a2", "a"), spec("a3", "a"), spec("b1", "b")}
 
 	// Act
@@ -430,7 +402,7 @@ func TestRunNeverExceedsItsSlots(t *testing.T) {
 	e := &fakeExec{scripts: scripts}
 	starts := make(chan string, len(specs))
 	e.onStart = func(id string) { starts <- id }
-	r, _, _ := newRunner(2, e)
+	r, _, _ := newRunner(t, 2, e)
 
 	// Act
 	result := make(chan error)
@@ -483,7 +455,7 @@ func TestRunOrdersItsUnitsByTheSlotsItWasPlannedOn(t *testing.T) {
 				specs = append(specs, s)
 			}
 			e := &fakeExec{}
-			r, _, _ := newRunner(4, e)
+			r, _, _ := newRunner(t, 4, e)
 			r.Plan = sched.SeatPool(tt.plan)
 
 			// Act
@@ -504,7 +476,7 @@ func TestRunCancelsTheDependentsOfAFailedUnit(t *testing.T) {
 	// Arrange
 	specs := []Spec{spec("build", "e2e"), spec("e2e#00", "e2e", "build"), spec("other", "o")}
 	e := &fakeExec{scripts: map[string]script{"build": {exit: 2}}}
-	r, _, errOut := newRunner(1, e)
+	r, _, errOut := newRunner(t, 1, e)
 
 	// Act
 	results, suites, err := r.Run(context.Background(), specs)
@@ -549,7 +521,8 @@ func TestRunSumsEachSuitesOwnUnitTime(t *testing.T) {
 	}{
 		{
 			// The dependencies force a's units either side of b's on one slot.
-			// Every unit takes one tick, so a holds a slot for 2s of a 5s span.
+			// Every unit takes 1s and telling its end another, so a holds a slot
+			// for 2s of a 5s span.
 			name:      "another suite's unit between two of a suite's units is not the suite's time",
 			specs:     []Spec{spec("a#00", "a"), spec("b", "b", "a#00"), spec("a#01", "a", "b")},
 			scripts:   map[string]script{},
@@ -569,7 +542,11 @@ func TestRunSumsEachSuitesOwnUnitTime(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			r, _, _ := newRunner(1, &fakeExec{scripts: tt.scripts})
+			e := &fakeExec{scripts: tt.scripts}
+			r, _, _ := newRunner(t, 1, e)
+			second := func() { r.Clock.(*clocktest.Fake).Advance(time.Second) }
+			e.onStart = func(string) { second() }
+			r.Ended = func(Result, []byte) { second() }
 
 			// Act
 			_, suites, err := r.Run(context.Background(), tt.specs)
@@ -596,7 +573,7 @@ func TestRunPrintsEachUnitsOutputInOnePiece(t *testing.T) {
 	}}
 	starts := make(chan string, 2)
 	e.onStart = func(id string) { starts <- id }
-	r, out, _ := newRunner(2, e)
+	r, out, _ := newRunner(t, 2, e)
 
 	// Act
 	result := make(chan error)
@@ -624,7 +601,7 @@ func TestRunRecordsItemTimings(t *testing.T) {
 	s.Items = func(out []byte) (map[string]float64, error) {
 		return map[string]float64{string(bytes.TrimSpace(out)): 1.5}, nil
 	}
-	r, _, _ := newRunner(1, &fakeExec{scripts: map[string]script{"ert#00": {output: "test-core.el\n", usage: Usage{CPU: 0.75, MaxRSSBytes: 4096, BlockReads: 2, BlockWrites: 3}}}})
+	r, _, _ := newRunner(t, 1, &fakeExec{scripts: map[string]script{"ert#00": {output: "test-core.el\n", usage: Usage{CPU: 0.75, MaxRSSBytes: 4096, BlockReads: 2, BlockWrites: 3}}}})
 
 	// Act
 	results, _, err := r.Run(context.Background(), []Spec{s})
@@ -645,7 +622,7 @@ func TestRunFailsAPassingUnitWhoseTimingsAreUnreadable(t *testing.T) {
 	// Arrange
 	s := spec("ert#00", "ert")
 	s.Items = func([]byte) (map[string]float64, error) { return nil, errors.New("no item lines") }
-	r, _, errOut := newRunner(1, &fakeExec{scripts: map[string]script{}})
+	r, _, errOut := newRunner(t, 1, &fakeExec{scripts: map[string]script{}})
 
 	// Act
 	_, suites, err := r.Run(context.Background(), []Spec{s})
@@ -666,7 +643,7 @@ func TestRunFailsAPassingUnitWhoseFilesReadsAreRefused(t *testing.T) {
 	// Arrange
 	s := spec("webapp#00", "webapp")
 	s.CheckReads = func() error { return errors.New("a.test.ts reads data/b.json") }
-	r, out, errOut := newRunner(1, &fakeExec{scripts: map[string]script{}})
+	r, out, errOut := newRunner(t, 1, &fakeExec{scripts: map[string]script{}})
 
 	// Act
 	_, suites, err := r.Run(context.Background(), []Spec{s})
@@ -689,7 +666,7 @@ func TestRunLeavesTheReadsOfAFailedUnitUnjudged(t *testing.T) {
 	s := spec("webapp#00", "webapp")
 	judged := false
 	s.CheckReads = func() error { judged = true; return nil }
-	r, _, _ := newRunner(1, &fakeExec{scripts: map[string]script{"webapp#00": {exit: 1}}})
+	r, _, _ := newRunner(t, 1, &fakeExec{scripts: map[string]script{"webapp#00": {exit: 1}}})
 
 	// Act
 	_, _, err := r.Run(context.Background(), []Spec{s})
@@ -721,7 +698,7 @@ func TestRunRecordsTheTestTimesOfAPassedAndAFailedUnit(t *testing.T) {
 				told = append(told, passed)
 				return []unitout.Test{{Suite: "daemon", Name: string(bytes.TrimSpace(out)), Seconds: 2}}, nil
 			}
-			r, _, _ := newRunner(1, &fakeExec{scripts: map[string]script{"go#00": {output: "x.TestA\n", exit: tt.exit}}})
+			r, _, _ := newRunner(t, 1, &fakeExec{scripts: map[string]script{"go#00": {output: "x.TestA\n", exit: tt.exit}}})
 
 			// Act
 			results, _, err := r.Run(context.Background(), []Spec{s})
@@ -744,7 +721,7 @@ func TestRunFailsAPassingUnitWhoseTestTimesAreUnreadable(t *testing.T) {
 	// Arrange
 	s := spec("go#00", "daemon")
 	s.Tests = func([]byte, bool) ([]unitout.Test, error) { return nil, errors.New("no tests file") }
-	r, _, errOut := newRunner(1, &fakeExec{scripts: map[string]script{}})
+	r, _, errOut := newRunner(t, 1, &fakeExec{scripts: map[string]script{}})
 
 	// Act
 	_, suites, err := r.Run(context.Background(), []Spec{s})
@@ -765,7 +742,7 @@ func TestRunRecordsAFailedUnitsUnreadableTestTimesAtInfo(t *testing.T) {
 	// Arrange
 	s := spec("go#00", "daemon")
 	s.Tests = func([]byte, bool) ([]unitout.Test, error) { return nil, errors.New("no tests file") }
-	r, out, errOut := newRunner(1, &fakeExec{scripts: map[string]script{"go#00": {exit: 1}}})
+	r, out, errOut := newRunner(t, 1, &fakeExec{scripts: map[string]script{"go#00": {exit: 1}}})
 
 	// Act
 	_, _, err := r.Run(context.Background(), []Spec{s})
@@ -786,7 +763,7 @@ func TestRunKillsEveryRunningUnitWhenCancelled(t *testing.T) {
 	e := &fakeExec{scripts: map[string]script{"a": {hold: hold}, "b": {hold: hold}}}
 	starts := make(chan string, 2)
 	e.onStart = func(id string) { starts <- id }
-	r, _, _ := newRunner(2, e)
+	r, _, _ := newRunner(t, 2, e)
 	ctx, cancel := context.WithCancel(context.Background())
 
 	// Act
@@ -826,7 +803,7 @@ func TestRunHoldsAWideUnitsWholeWidth(t *testing.T) {
 	e := &fakeExec{scripts: scripts}
 	starts := make(chan string, len(specs))
 	e.onStart = func(id string) { starts <- id }
-	r, _, _ := newRunner(3, e)
+	r, _, _ := newRunner(t, 3, e)
 
 	// Act
 	result := make(chan error)
@@ -856,7 +833,7 @@ func TestRunRefusesAUnitWiderThanItsSlots(t *testing.T) {
 	wide := spec("w", "wide")
 	wide.Slots = 3
 	e := &fakeExec{}
-	r, _, _ := newRunner(2, e)
+	r, _, _ := newRunner(t, 2, e)
 
 	// Act
 	_, _, err := r.Run(context.Background(), []Spec{wide})
@@ -872,7 +849,7 @@ func TestRunRefusesAUnitWiderThanItsSlots(t *testing.T) {
 
 func TestRunRefusesZeroSlots(t *testing.T) {
 	// Arrange
-	r, _, _ := newRunner(0, &fakeExec{})
+	r, _, _ := newRunner(t, 0, &fakeExec{})
 
 	// Act
 	_, _, err := r.Run(context.Background(), []Spec{spec("a", "s")})
@@ -886,7 +863,7 @@ func TestRunRefusesZeroSlots(t *testing.T) {
 func TestRunCancelledBeforeAnythingStartsReturnsTheCancellation(t *testing.T) {
 	// Arrange
 	e := &fakeExec{scripts: map[string]script{}}
-	r, _, _ := newRunner(2, e)
+	r, _, _ := newRunner(t, 2, e)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -905,7 +882,7 @@ func TestRunCancelledBeforeAnythingStartsReturnsTheCancellation(t *testing.T) {
 func TestRunBracketsEachUnitsOutputWithItsSuite(t *testing.T) {
 	// Arrange
 	e := &fakeExec{scripts: map[string]script{"ert#00": {output: "line one\nline two\n"}}}
-	r, out, _ := newRunner(1, e)
+	r, out, _ := newRunner(t, 1, e)
 
 	// Act
 	if _, _, err := r.Run(context.Background(), []Spec{spec("ert#00", "ert")}); err != nil {
@@ -970,7 +947,7 @@ func TestRunPrintsEveryVerdictInItsPlace(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			r, out, _ := newRunner(1, &fakeExec{scripts: tt.scripts})
+			r, out, _ := newRunner(t, 1, &fakeExec{scripts: tt.scripts})
 			r.Log = &Log{Out: out, Err: out, Now: time.Now}
 
 			// Act
@@ -1018,7 +995,7 @@ func TestAUnitsBlockIsOneWriteFromItsOpeningLineToItsClosingOne(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			w := &writesOf{}
-			r, _, _ := newRunner(1, &fakeExec{})
+			r, _, _ := newRunner(t, 1, &fakeExec{})
 			r.Log = &Log{Out: w, Err: w, Now: time.Now}
 
 			// Act
@@ -1040,7 +1017,7 @@ func TestRunShowsWhatAUnitsDisplayKeeps(t *testing.T) {
 		sawPassed = passed
 		return []byte("kept\n")
 	}
-	r, out, _ := newRunner(1, &fakeExec{scripts: map[string]script{"g#00": {output: "noise\n"}}})
+	r, out, _ := newRunner(t, 1, &fakeExec{scripts: map[string]script{"g#00": {output: "noise\n"}}})
 
 	// Act
 	if _, _, err := r.Run(context.Background(), []Spec{s}); err != nil {
@@ -1068,7 +1045,7 @@ func TestRunNeverHoldsMoreThanTheHostsFreeCores(t *testing.T) {
 	e.onStart = func(id string) { starts <- id }
 	c := newCores(2)
 	c.waiting = make(chan string, 1)
-	r, _, _ := newRunnerOn(4, c, e)
+	r, _, _ := newRunnerOn(t, 4, c, e)
 
 	// Act
 	result := make(chan error)
@@ -1103,7 +1080,7 @@ func TestRunHoldsAWideUnitsWidthInHostCores(t *testing.T) {
 	wide.Slots = 2
 	e := &fakeExec{scripts: map[string]script{}}
 	c := newCores(2)
-	r, _, _ := newRunnerOn(2, c, e)
+	r, _, _ := newRunnerOn(t, 2, c, e)
 
 	// Act
 	_, _, err := r.Run(context.Background(), []Spec{wide})
@@ -1119,7 +1096,7 @@ func TestRunStartsAUnitOnceAnotherRunGivesCoresBack(t *testing.T) {
 	e := &fakeExec{scripts: map[string]script{}}
 	c := newCores(0)
 	c.waiting = make(chan string, 1)
-	r, _, _ := newRunnerOn(2, c, e)
+	r, _, _ := newRunnerOn(t, 2, c, e)
 
 	// Act
 	result := make(chan error)
@@ -1148,7 +1125,7 @@ func TestRunFailsAUnitThatCannotHoldItsHostCores(t *testing.T) {
 	e := &fakeExec{scripts: map[string]script{}}
 	c := newCores(4)
 	c.holdErr = map[string]error{"a": errors.New("seats directory is gone")}
-	r, _, errOut := newRunnerOn(2, c, e)
+	r, _, errOut := newRunnerOn(t, 2, c, e)
 
 	// Act
 	results, suites, err := r.Run(context.Background(), []Spec{spec("a", "s"), spec("b", "t")})
@@ -1181,7 +1158,7 @@ func TestRunLogsAFailedCoreRelease(t *testing.T) {
 	e := &fakeExec{scripts: map[string]script{}}
 	c := newCores(1)
 	c.releaseErr = errors.New("close: bad file descriptor")
-	r, _, errOut := newRunnerOn(1, c, e)
+	r, _, errOut := newRunnerOn(t, 1, c, e)
 
 	// Act
 	_, suites, err := r.Run(context.Background(), []Spec{spec("a", "s")})
@@ -1203,7 +1180,7 @@ func TestRunCancelledWhileAUnitWaitsForHostCores(t *testing.T) {
 	e.onStart = func(id string) { starts <- id }
 	c := newCores(1)
 	c.waiting = make(chan string, 1)
-	r, _, _ := newRunnerOn(2, c, e)
+	r, _, _ := newRunnerOn(t, 2, c, e)
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cutWith(ctx)
 
@@ -1232,7 +1209,7 @@ func TestRunCancelledWhileAUnitWaitsForHostCores(t *testing.T) {
 
 func TestRunRefusesARunWithoutAHostCorePool(t *testing.T) {
 	// Arrange
-	r, _, _ := newRunner(1, &fakeExec{})
+	r, _, _ := newRunner(t, 1, &fakeExec{})
 	r.Cores = nil
 
 	// Act
@@ -1248,7 +1225,7 @@ func TestRunTellsItsObserverEveryUnitThatEnded(t *testing.T) {
 	// Arrange: a failing build cancels the chunk that depends on it.
 	specs := []Spec{spec("build", "e2e"), spec("e2e#00", "e2e", "build")}
 	e := &fakeExec{scripts: map[string]script{"build": {exit: 2, output: "boom"}}}
-	r, _, _ := newRunner(1, e)
+	r, _, _ := newRunner(t, 1, e)
 	type told struct {
 		id      string
 		outcome Outcome
@@ -1273,7 +1250,7 @@ func TestRunTellsItsObserverAUnitsOutputAsTheRunLogShowsIt(t *testing.T) {
 	// Arrange: a failing unit whose display drops its stamp lines.
 	s := spec("daemon#00", "daemon")
 	s.Display = func(out []byte, passed bool) []byte { return bytes.ReplaceAll(out, []byte("STAMP\n"), nil) }
-	r, _, _ := newRunner(1, &fakeExec{scripts: map[string]script{"daemon#00": {exit: 1, output: "STAMP\n--- FAIL: TestA\n"}}})
+	r, _, _ := newRunner(t, 1, &fakeExec{scripts: map[string]script{"daemon#00": {exit: 1, output: "STAMP\n--- FAIL: TestA\n"}}})
 	var told string
 	r.Ended = func(_ Result, output []byte) { told = string(output) }
 
@@ -1291,10 +1268,9 @@ func TestRunTellsItsObserverAUnitsOutputAsTheRunLogShowsIt(t *testing.T) {
 func TestRunKillsAUnitAtItsTimeLimitAndFailsIt(t *testing.T) {
 	// Arrange: a unit that runs until it is killed.
 	e := &fakeExec{scripts: map[string]script{"hang": {output: "started\n", hold: make(chan struct{})}}}
-	r, out, errOut := newRunner(1, e)
-	tm := &timers{expire: make(chan time.Time, 1)}
-	r.At = tm.At
-	tm.expire <- time.Time{}
+	r, out, errOut := newRunner(t, 1, e)
+	clk := r.Clock.(*clocktest.Fake)
+	clk.ElapseWhen(clocktest.EveryWait)
 
 	// Act
 	results, suites, err := r.Run(context.Background(), []Spec{spec("hang", "s")})
@@ -1309,8 +1285,8 @@ func TestRunKillsAUnitAtItsTimeLimitAndFailsIt(t *testing.T) {
 	if suiteByName(suites, "s").Outcome != Failed {
 		t.Fatalf("suite = %+v, want it failed", suiteByName(suites, "s"))
 	}
-	if len(tm.asked) != 1 || !tm.asked[0].Equal(epoch.Add(time.Minute)) {
-		t.Fatalf("time limits asked = %v, want the deadline the Go cache guard fixed from the unit's one-minute bound", tm.asked)
+	if asked := clk.Asked(); len(asked) != 1 || asked[0] != time.Minute {
+		t.Fatalf("time limits asked = %v, want the deadline the Go cache guard fixed from the unit's one-minute bound", asked)
 	}
 	if !slices.Equal(e.killed, []string{"hang"}) {
 		t.Fatalf("killed = %v, want the unit killed", e.killed)
@@ -1326,9 +1302,7 @@ func TestRunKillsAUnitAtItsTimeLimitAndFailsIt(t *testing.T) {
 func TestRunLetsAUnitThatEndsInTimePass(t *testing.T) {
 	// Arrange: the unit's time limit is asked for and never fires.
 	e := &fakeExec{scripts: map[string]script{"quick": {}}}
-	r, _, errOut := newRunner(1, e)
-	tm := &timers{}
-	r.At = tm.At
+	r, _, errOut := newRunner(t, 1, e)
 
 	// Act
 	results, _, err := r.Run(context.Background(), []Spec{spec("quick", "s")})
@@ -1340,15 +1314,15 @@ func TestRunLetsAUnitThatEndsInTimePass(t *testing.T) {
 	if len(results) != 1 || results[0].Outcome != Passed || results[0].TimedOut {
 		t.Fatalf("results = %+v, want the unit passed", results)
 	}
-	if len(tm.asked) != 1 || len(e.killed) != 0 || errOut.Len() != 0 {
-		t.Fatalf("asked %v, killed %v, errors %q; want one limit asked and nothing killed", tm.asked, e.killed, errOut.String())
+	if asked := r.Clock.(*clocktest.Fake).Asked(); len(asked) != 1 || len(e.killed) != 0 || errOut.Len() != 0 {
+		t.Fatalf("asked %v, killed %v, errors %q; want one limit asked and nothing killed", asked, e.killed, errOut.String())
 	}
 }
 
 func TestRunRefusesAUnitWithoutATimeLimit(t *testing.T) {
 	// Arrange
 	e := &fakeExec{scripts: map[string]script{"a": {}}}
-	r, _, _ := newRunner(1, e)
+	r, _, _ := newRunner(t, 1, e)
 	unbounded := spec("a", "s")
 	unbounded.Bound = 0
 
@@ -1367,7 +1341,7 @@ func TestRunRefusesAUnitWithoutATimeLimit(t *testing.T) {
 func TestRunRefusesAUnitWithoutExpectedCores(t *testing.T) {
 	// Arrange
 	e := &fakeExec{scripts: map[string]script{"a": {}}}
-	r, _, _ := newRunner(1, e)
+	r, _, _ := newRunner(t, 1, e)
 	uncosted := spec("a", "s")
 	uncosted.Cores = 0
 
@@ -1387,7 +1361,7 @@ func TestRunHoldsEachUnitsCoresByItsExpectedCores(t *testing.T) {
 	// Arrange
 	e := &fakeExec{scripts: map[string]script{"heavy": {}, "light": {}}}
 	c := newCores(1 << 20)
-	r, _, _ := newRunnerOn(1, c, e)
+	r, _, _ := newRunnerOn(t, 1, c, e)
 	heavy, light := spec("heavy", "s"), spec("light", "s")
 	heavy.Cores, light.Cores = 6.1, 1.1
 
@@ -1405,8 +1379,8 @@ func TestRunHoldsEachUnitsCoresByItsExpectedCores(t *testing.T) {
 func TestRunRefusesARunWithoutATimer(t *testing.T) {
 	// Arrange
 	e := &fakeExec{scripts: map[string]script{"a": {}}}
-	r, _, _ := newRunner(1, e)
-	r.At = nil
+	r, _, _ := newRunner(t, 1, e)
+	r.Clock = nil
 
 	// Act
 	_, _, err := r.Run(context.Background(), []Spec{spec("a", "s")})
@@ -1420,7 +1394,7 @@ func TestRunRefusesARunWithoutATimer(t *testing.T) {
 func TestRunRefusesARunWithoutAGoCacheGuard(t *testing.T) {
 	// Arrange
 	e := &fakeExec{scripts: map[string]script{"a": {}}}
-	r, _, _ := newRunner(1, e)
+	r, _, _ := newRunner(t, 1, e)
 	r.GoCache = nil
 
 	// Act
@@ -1438,7 +1412,7 @@ func TestRunRefusesARunWithoutAGoCacheGuard(t *testing.T) {
 func TestRunRefusesAUnitWithItsOwnGoCache(t *testing.T) {
 	// Arrange: a unit whose go commands would use a cache the guard does not keep.
 	e := &fakeExec{scripts: map[string]script{"a": {}}}
-	r, _, _ := newRunner(1, e)
+	r, _, _ := newRunner(t, 1, e)
 	own := spec("a", "s")
 	own.Env = []string{"GOFLAGS=-count=1", "GOCACHE=/tmp/elsewhere"}
 
@@ -1457,10 +1431,8 @@ func TestRunRefusesAUnitWithItsOwnGoCache(t *testing.T) {
 func TestRunFixesEachDeadlineAfterTheHoldAndBeforeTheStart(t *testing.T) {
 	// Arrange: two units in a row on one slot.
 	e := &fakeExec{scripts: map[string]script{"a": {}, "b": {}}}
-	r, _, _ := newRunner(1, e)
+	r, _, _ := newRunner(t, 1, e)
 	g := r.GoCache.(*fakeGoCache)
-	tm := &timers{}
-	r.At = tm.At
 	b := spec("b", "s", "a")
 	b.Bound = 2 * time.Minute
 
@@ -1474,9 +1446,9 @@ func TestRunFixesEachDeadlineAfterTheHoldAndBeforeTheStart(t *testing.T) {
 	if !slices.Equal(g.asked, []string{"a", "b"}) || !slices.Equal(g.startedBefore, []int{0, 1}) {
 		t.Fatalf("deadlines asked %v with %v units started before each, want a then b, each before its own start", g.asked, g.startedBefore)
 	}
-	want := []time.Time{epoch.Add(time.Minute), epoch.Add(2 * time.Minute)}
-	if !slices.EqualFunc(tm.asked, want, time.Time.Equal) {
-		t.Fatalf("timers asked %v, want %v", tm.asked, want)
+	want := []time.Duration{time.Minute, 2 * time.Minute}
+	if asked := r.Clock.(*clocktest.Fake).Asked(); !slices.Equal(asked, want) {
+		t.Fatalf("timers asked %v, want %v", asked, want)
 	}
 }
 
@@ -1485,7 +1457,7 @@ func TestRunDoesNotAskTheGoCacheForAUnitThatCannotHoldItsCores(t *testing.T) {
 	e := &fakeExec{scripts: map[string]script{}}
 	c := newCores(4)
 	c.holdErr = map[string]error{"a": errors.New("seats directory is gone")}
-	r, _, _ := newRunnerOn(1, c, e)
+	r, _, _ := newRunnerOn(t, 1, c, e)
 	g := r.GoCache.(*fakeGoCache)
 
 	// Act
@@ -1503,7 +1475,7 @@ func TestRunFailsAUnitWhoseGoCacheCannotBeKeptUntrimmed(t *testing.T) {
 	// Arrange: the guard cannot fix unit a's deadline; b runs after it.
 	e := &fakeExec{scripts: map[string]script{"b": {}}}
 	c := newCores(4)
-	r, _, errOut := newRunnerOn(1, c, e)
+	r, _, errOut := newRunnerOn(t, 1, c, e)
 	g := r.GoCache.(*fakeGoCache)
 	g.err = map[string]error{"a": errors.New("gocache: trimming /cache before unit a failed: exit status 1")}
 
@@ -1556,7 +1528,7 @@ func TestRunFailsANamedChunkThatRanNoneOfItsTests(t *testing.T) {
 			s := spec("ert#00", "ert")
 			s.NamesTests = tt.named
 			s.Tests = func([]byte, bool) ([]unitout.Test, error) { return tt.ran, nil }
-			r, _, errOut := newRunner(1, &fakeExec{scripts: map[string]script{}})
+			r, _, errOut := newRunner(t, 1, &fakeExec{scripts: map[string]script{}})
 
 			// Act
 			results, _, err := r.Run(context.Background(), []Spec{s})
@@ -1601,7 +1573,7 @@ func TestRunTagsEachUnitAndGivesItsTestsTheirShareOfItsCPU(t *testing.T) {
 	}
 	e := &fakeExec{scripts: map[string]script{"daemon#00": {usage: Usage{CPU: 3}}}}
 	cpu := &fakeUnitCPU{slices: map[string][]testtimes.CPUSlice{"daemon#00": {{From: t0, To: t0.Add(time.Second), CPU: 3}}}}
-	r, _, _ := newRunner(1, e)
+	r, _, _ := newRunner(t, 1, e)
 	r.CPU, r.Pid = cpu, 7
 
 	// Act
@@ -1633,7 +1605,7 @@ func TestRunTagsEveryUnitWhenItMeasuresNoTestsCPU(t *testing.T) {
 	// Arrange
 	s := spec("daemon#00", "daemon")
 	e := &fakeExec{scripts: map[string]script{"daemon#00": {}}}
-	r, _, _ := newRunner(1, e)
+	r, _, _ := newRunner(t, 1, e)
 	r.Pid = 7
 
 	// Act
@@ -1653,7 +1625,7 @@ func TestRunFailsAPassingUnitWhoseTestsCPUCannotBeToldApart(t *testing.T) {
 	s.Tests = func([]byte, bool) ([]unitout.Test, error) {
 		return []unitout.Test{{Name: "a", Start: time.Unix(1_800_000_000, 0), Seconds: 1}, {Name: "b", Seconds: 1}}, nil
 	}
-	r, _, errOut := newRunner(1, &fakeExec{scripts: map[string]script{"daemon#00": {usage: Usage{CPU: 2}}}})
+	r, _, errOut := newRunner(t, 1, &fakeExec{scripts: map[string]script{"daemon#00": {usage: Usage{CPU: 2}}}})
 	r.CPU = &fakeUnitCPU{}
 
 	// Act
@@ -1688,7 +1660,7 @@ func TestRunWithoutCPUGivesNoTestCPU(t *testing.T) {
 		return []unitout.Test{{Name: "a", Seconds: 1}}, nil
 	}
 	e := &fakeExec{scripts: map[string]script{"daemon#00": {usage: Usage{CPU: 2}}}}
-	r, _, _ := newRunner(1, e)
+	r, _, _ := newRunner(t, 1, e)
 
 	// Act
 	results, _, err := r.Run(context.Background(), []Spec{s})
@@ -1710,7 +1682,7 @@ func TestRunGivesAMeasuredUnitItsCPUByProgram(t *testing.T) {
 	e := &fakeExec{scripts: map[string]script{"daemon#00": {usage: Usage{CPU: 4}}}}
 	cpu := &fakeUnitCPU{slices: map[string][]testtimes.CPUSlice{"daemon#00": {{From: t0, To: t0.Add(time.Second), CPU: 3,
 		Programs: map[string]float64{testtimes.ProgramDaemon: 2, testtimes.ProgramTestBinary: 1}}}}}
-	r, _, _ := newRunner(1, e)
+	r, _, _ := newRunner(t, 1, e)
 	r.CPU = cpu
 
 	// Act
@@ -1735,7 +1707,7 @@ func TestRunReadsTheUnitsPhaseCPU(t *testing.T) {
 	}
 	s := spec("daemon#00", "daemon")
 	s.Phases = path
-	r, _, _ := newRunner(1, &fakeExec{scripts: map[string]script{"daemon#00": {}}})
+	r, _, _ := newRunner(t, 1, &fakeExec{scripts: map[string]script{"daemon#00": {}}})
 
 	// Act
 	results, _, err := r.Run(context.Background(), []Spec{s})
@@ -1758,7 +1730,7 @@ func TestRunFailsAPassingUnitWhosePhaseCPUCannotBeRead(t *testing.T) {
 	}
 	s := spec("daemon#00", "daemon")
 	s.Phases = path
-	r, _, errOut := newRunner(1, &fakeExec{scripts: map[string]script{"daemon#00": {}}})
+	r, _, errOut := newRunner(t, 1, &fakeExec{scripts: map[string]script{"daemon#00": {}}})
 
 	// Act
 	results, _, err := r.Run(context.Background(), []Spec{s})
@@ -1805,7 +1777,7 @@ func TestRunReadsTheUnitsTimerCensus(t *testing.T) {
 			}
 			s := spec("daemon#00", "daemon")
 			s.Timers = path
-			r, _, errOut := newRunner(1, &fakeExec{scripts: map[string]script{"daemon#00": {exit: tc.exit}}})
+			r, _, errOut := newRunner(t, 1, &fakeExec{scripts: map[string]script{"daemon#00": {exit: tc.exit}}})
 
 			// Act.
 			results, _, err := r.Run(context.Background(), []Spec{s})
@@ -1904,17 +1876,17 @@ func TestRunDecidesAUnitPastItsWallBoundByTheCPUItUsed(t *testing.T) {
 			// Arrange
 			hold := make(chan struct{})
 			e := &fakeExec{scripts: map[string]script{"u": {hold: hold}}}
-			r, out, errOut := newRunner(1, e)
+			r, out, errOut := newRunner(t, 1, e)
 			used := &fakeUsed{readings: tc.readings, every: cmp.Or(tc.every, 12*time.Second), unseen: tc.unseen, unseenReads: tc.unseenReads, err: tc.readErr}
 			if tc.finishes {
 				used.hold = hold
 			}
 			r.Used = used
-			tm := &timers{expire: make(chan time.Time, tc.fires)}
-			for range tc.fires {
-				tm.expire <- time.Time{}
-			}
-			r.At = tm.At
+			fires := tc.fires
+			r.Clock.(*clocktest.Fake).ElapseWhen(func(time.Duration) bool {
+				fires--
+				return fires >= 0
+			})
 			sp := spec("u", "s")
 			sp.ExpectedCPU = tc.expectedCPU
 
@@ -1978,7 +1950,7 @@ func TestIdleWindowWatchesOnlyAUnitExpectedToUseCPU(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			r, _, _ := newRunner(1, &fakeExec{})
+			r, _, _ := newRunner(t, 1, &fakeExec{})
 			if !tc.unread {
 				r.Used = &fakeUsed{readings: []float64{0}}
 			}
@@ -2038,7 +2010,7 @@ func TestIdleWatchTellsAHungUnitFromEveryOther(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			r, _, errOut := newRunner(1, &fakeExec{})
+			r, _, errOut := newRunner(t, 1, &fakeExec{})
 			r.Used = &usedReads{reads: tc.reads}
 			w := idleWatch{r: r, s: longSpec("u"), window: IdleWindow}
 
@@ -2062,45 +2034,29 @@ func TestIdleWatchTellsAHungUnitFromEveryOther(t *testing.T) {
 	}
 }
 
-// scriptedTimers fires each timer asked for that fires names, in order, and
-// calls idle at the first ask past them.
-type scriptedTimers struct {
-	mu    sync.Mutex
-	asked []time.Duration
-	fires map[time.Duration]bool
-	last  time.Duration
-	idle  func()
-}
-
-func (s *scriptedTimers) At(at time.Time) <-chan time.Time {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	d := at.Sub(epoch)
-	s.asked = append(s.asked, d)
-	if !s.fires[d] {
-		if d > s.last && s.idle != nil && d < 10*time.Minute {
-			s.idle()
-		}
-		return nil
-	}
-	fired := make(chan time.Time, 1)
-	fired <- at
-	return fired
-}
-
 func TestRunKillsAUnitThatHangsInsideItsTimeLimit(t *testing.T) {
 	// Arrange: the unit works up to its first poll, then hangs.
 	e := &fakeExec{scripts: map[string]script{"u": {hold: make(chan struct{})}}}
-	r, out, errOut := newRunner(1, e)
+	r, out, errOut := newRunner(t, 1, e)
 	r.Used = &usedReads{reads: []useRead{
 		{use: UnitUse{CPU: 30, Moved: 30, Seen: IdlePoll}},
 		{use: UnitUse{CPU: 30, Moved: 30, Seen: IdlePoll + IdleWindow}},
 	}}
-	tm := &scriptedTimers{fires: map[time.Duration]bool{IdlePoll: true, 2 * IdlePoll: true}}
-	r.At = tm.At
+	clk := r.Clock.(*clocktest.Fake)
+	var results []Result
+	var err error
+	done := make(chan struct{})
 
-	// Act
-	results, _, err := r.Run(context.Background(), []Spec{longSpec("u")})
+	// Act: the first poll comes, and then the next.
+	go func() {
+		defer close(done)
+		results, _, err = r.Run(context.Background(), []Spec{longSpec("u")})
+	}()
+	clk.AwaitAsked(10 * time.Minute)
+	clk.Advance(IdlePoll)
+	clk.AwaitAsked(IdlePoll)
+	clk.Advance(IdlePoll)
+	<-done
 
 	// Assert
 	if err != nil {
@@ -2109,8 +2065,8 @@ func TestRunKillsAUnitThatHangsInsideItsTimeLimit(t *testing.T) {
 	if !results[0].TimedOut || results[0].Outcome != Failed || !slices.Equal(e.killed, []string{"u"}) {
 		t.Fatalf("results = %+v, killed %v; want the unit killed and failed", results, e.killed)
 	}
-	if want := []time.Duration{IdlePoll, 10 * time.Minute, 2 * IdlePoll}; !slices.Equal(tm.asked, want) {
-		t.Fatalf("timers asked at %v, want %v: a poll from the unit's start, its limit once, the next poll", tm.asked, want)
+	if want := []time.Duration{IdlePoll, 10 * time.Minute, IdlePoll}; !slices.Equal(clk.Asked(), want) {
+		t.Fatalf("timers asked %v, want %v: a poll from the unit's start, its limit once, the next poll", clk.Asked(), want)
 	}
 	if want := "ERROR: unit u (s) hung: it used 0.00s of CPU in the last 3m0s"; !strings.Contains(errOut.String(), want) {
 		t.Fatalf("error log = %q, want %q", errOut.String(), want)
@@ -2125,16 +2081,28 @@ func TestRunLetsAWorkingUnitRunOnPastItsPolls(t *testing.T) {
 	// is asked for.
 	hold := make(chan struct{})
 	e := &fakeExec{scripts: map[string]script{"u": {hold: hold}}}
-	r, _, errOut := newRunner(1, e)
+	r, _, errOut := newRunner(t, 1, e)
 	r.Used = &usedReads{reads: []useRead{
 		{use: UnitUse{CPU: 30, Moved: 30, Seen: IdlePoll}},
 		{use: UnitUse{CPU: 60, Moved: 60, Seen: IdlePoll + IdleWindow}},
 	}}
-	tm := &scriptedTimers{fires: map[time.Duration]bool{IdlePoll: true, 2 * IdlePoll: true}, last: 2 * IdlePoll, idle: func() { close(hold) }}
-	r.At = tm.At
+	clk := r.Clock.(*clocktest.Fake)
+	var results []Result
+	var err error
+	done := make(chan struct{})
 
-	// Act
-	results, _, err := r.Run(context.Background(), []Spec{longSpec("u")})
+	// Act: two polls come, and the unit ends once the third is asked for.
+	go func() {
+		defer close(done)
+		results, _, err = r.Run(context.Background(), []Spec{longSpec("u")})
+	}()
+	clk.AwaitAsked(10 * time.Minute)
+	clk.Advance(IdlePoll)
+	clk.AwaitAsked(IdlePoll)
+	clk.Advance(IdlePoll)
+	clk.AwaitAsked(IdlePoll)
+	close(hold)
+	<-done
 
 	// Assert
 	if err != nil || results[0].Outcome != Passed || len(e.killed) != 0 || errOut.Len() != 0 {
@@ -2158,7 +2126,7 @@ func TestAStoppedRunNamesTheUnitsItWasWaitingFor(t *testing.T) {
 			e := &fakeExec{scripts: map[string]script{"hang": {output: "got as far as step 3\n", hold: make(chan struct{})}}}
 			started := make(chan string, 1)
 			e.onStart = func(id string) { started <- id }
-			r, out, errOut := newRunner(1, e)
+			r, out, errOut := newRunner(t, 1, e)
 			r.Used = tc.used
 			ctx, cancel := context.WithCancel(context.Background())
 			result := make(chan error)
@@ -2167,6 +2135,7 @@ func TestAStoppedRunNamesTheUnitsItWasWaitingFor(t *testing.T) {
 				result <- err
 			}()
 			<-started
+			r.Clock.(*clocktest.Fake).Advance(time.Second)
 
 			// Act
 			cancel()
@@ -2187,15 +2156,10 @@ func TestAStoppedRunNamesTheUnitsItWasWaitingFor(t *testing.T) {
 	}
 }
 
-// fixedClock is a clock standing at one instant.
-type fixedClock time.Time
-
-func (c fixedClock) Now() time.Time { return time.Time(c) }
-
 func TestLeftRunningNamesTheLongestRunningUnitFirst(t *testing.T) {
 	// Arrange
-	r, _, _ := newRunner(1, &fakeExec{})
-	r.Clock = fixedClock(epoch.Add(time.Minute))
+	r, _, _ := newRunner(t, 1, &fakeExec{})
+	r.Clock = clocktest.NewFake(t, epoch.Add(time.Minute))
 	byID := map[string]Spec{"a": spec("a", "s"), "b": spec("b", "s"), "c": spec("c", "s"), "ended": spec("ended", "s")}
 	starts := map[string]time.Time{"a": epoch.Add(50 * time.Second), "b": epoch, "c": epoch.Add(50 * time.Second), "ended": epoch}
 	running := map[string]Process{"c": nil, "a": nil, "b": nil}
@@ -2216,7 +2180,7 @@ func TestAStoppedRunNamesTheUnitWaitingForItsCores(t *testing.T) {
 	// Arrange: nothing runs yet; the one unit waits for its seats.
 	c := newCores(0)
 	c.waiting = make(chan string, 1)
-	r, out, errOut := newRunnerOn(1, c, &fakeExec{})
+	r, out, errOut := newRunnerOn(t, 1, c, &fakeExec{})
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cutWith(ctx)
 	result := make(chan error)
@@ -2241,7 +2205,7 @@ func TestAStoppedRunNamesTheUnitWaitingForItsCores(t *testing.T) {
 
 func TestReportStoppedShowsWhatTheUnitPrinted(t *testing.T) {
 	// Arrange: a unit that cannot be waited on, whose suite trims its output.
-	r, out, errOut := newRunner(1, &fakeExec{})
+	r, out, errOut := newRunner(t, 1, &fakeExec{})
 	s := spec("u", "s")
 	s.Display = func(b []byte, passed bool) []byte {
 		return []byte(fmt.Sprintf("trimmed, passed %v: %s", passed, b))
@@ -2321,7 +2285,7 @@ func TestRunStartsNothingOnAnAnswerThatCameWithTheCut(t *testing.T) {
 			// Arrange
 			ctx := &saidCut{Context: context.Background()}
 			e := &fakeExec{}
-			r, out, errOut := newRunner(1, e)
+			r, out, errOut := newRunner(t, 1, e)
 			c := &cutCores{ctx: ctx, err: tc.err, unpicked: tc.unpicked}
 			r.Cores = c
 
@@ -2435,7 +2399,7 @@ func TestRunStartsWhatFitsTheBudgetWhateverItsSlots(t *testing.T) {
 			close(together)
 		}
 	}
-	r, _, _ := newRunner(11, e)
+	r, _, _ := newRunner(t, 11, e)
 	c := newBudgetCores(4)
 	r.Cores, r.Plan = c, sched.CoreBudget(4)
 
@@ -2469,7 +2433,7 @@ func TestRunWeighsAUnitThatBecameReadyWhileItsHeadWaits(t *testing.T) {
 			c.give("theirs")
 		}
 	}
-	r, _, _ := newRunner(4, e)
+	r, _, _ := newRunner(t, 4, e)
 	r.Cores, r.Plan = c, sched.CoreBudget(4)
 
 	// Act
@@ -2484,7 +2448,7 @@ func TestRunWeighsAUnitThatBecameReadyWhileItsHeadWaits(t *testing.T) {
 func TestRunFailsTheNextUnitOnAnAskThatFailedBeforeAnyWasPicked(t *testing.T) {
 	// Arrange
 	e := &fakeExec{}
-	r, _, errOut := newRunner(1, e)
+	r, _, errOut := newRunner(t, 1, e)
 	r.Cores.(*fakeCores).nextErr = errors.New("the ledger's directory is gone")
 	first := spec("first", "a")
 	first.Est = 9
@@ -2512,7 +2476,7 @@ func (p *killRecorder) Kill()                     { p.killed = true }
 
 func TestKillUnitLetsAUnitsOwnEndStand(t *testing.T) {
 	// Arrange: the unit ended by itself after the decision to kill it.
-	r, _, errOut := newRunner(1, &fakeExec{})
+	r, _, errOut := newRunner(t, 1, &fakeExec{})
 	ended := completion{id: "u", output: bytes.NewBufferString("ok\n")}
 	waited := make(chan completion, 1)
 	waited <- ended
@@ -2535,7 +2499,7 @@ func TestARunWithNothingToAskForLeavesItsPlace(t *testing.T) {
 	left := make(chan struct{})
 	c := newCores(4)
 	c.onLeave = sync.OnceFunc(func() { close(left) })
-	r, _, _ := newRunnerOn(4, c, &fakeExec{scripts: map[string]script{"first": {hold: left}}})
+	r, _, _ := newRunnerOn(t, 4, c, &fakeExec{scripts: map[string]script{"first": {hold: left}}})
 
 	// Act
 	results, _, err := r.Run(context.Background(), []Spec{first, second})
@@ -2550,7 +2514,7 @@ func TestAPlaceTheRunCannotLeaveIsSaidAndFailsNoUnit(t *testing.T) {
 	// Arrange
 	c := newCores(4)
 	c.leaveErr = errors.New("answered EIO")
-	r, _, errOut := newRunnerOn(4, c, &fakeExec{})
+	r, _, errOut := newRunnerOn(t, 4, c, &fakeExec{})
 
 	// Act
 	results, _, err := r.Run(context.Background(), []Spec{spec("u", "s")})

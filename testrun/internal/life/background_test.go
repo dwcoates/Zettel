@@ -5,23 +5,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"zettel/logging/clock/clocktest"
 )
-
-// neverFires is an AFTER whose bound never passes.
-func neverFires(time.Duration) <-chan time.Time { return nil }
-
-// firesNow is an AFTER whose bound has already passed.
-func firesNow(time.Duration) <-chan time.Time {
-	c := make(chan time.Time, 1)
-	c <- time.Time{}
-	return c
-}
 
 func TestBackgroundStopReturnsOnlyOnceEveryLoopHasReturned(t *testing.T) {
 	// Arrange: a loop that is mid-step when the cancellation comes, and
 	// finishes the step only when the test lets it.
 	log := &recLog{}
-	b := NewBackground(context.Background(), JoinBound, neverFires, log)
+	b := NewBackground(context.Background(), JoinBound, clocktest.NewFake(t, time.Unix(0, 0)), log)
 	inStep, finishStep, returned := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	b.Go("a stepping loop", func(ctx context.Context) {
 		close(inStep)
@@ -53,7 +45,7 @@ func TestBackgroundStopReturnsOnlyOnceEveryLoopHasReturned(t *testing.T) {
 
 func TestBackgroundCancelsEveryLoopsContext(t *testing.T) {
 	// Arrange.
-	b := NewBackground(context.Background(), JoinBound, neverFires, &recLog{})
+	b := NewBackground(context.Background(), JoinBound, clocktest.NewFake(t, time.Unix(0, 0)), &recLog{})
 	cancelled := make(chan struct{}, 2)
 	for _, name := range []string{"first", "second"} {
 		b.Go(name, func(ctx context.Context) {
@@ -77,7 +69,7 @@ func TestBackgroundCancelsEveryLoopsContext(t *testing.T) {
 func TestBackgroundStopWithNoLoopsAnswersAtOnce(t *testing.T) {
 	// Arrange.
 	log := &recLog{}
-	b := NewBackground(context.Background(), JoinBound, neverFires, log)
+	b := NewBackground(context.Background(), JoinBound, clocktest.NewFake(t, time.Unix(0, 0)), log)
 
 	// Act.
 	err := b.Stop()
@@ -91,7 +83,8 @@ func TestBackgroundStopWithNoLoopsAnswersAtOnce(t *testing.T) {
 func TestBackgroundStopFailsAndLogsALoopStillRunningAtItsBound(t *testing.T) {
 	// Arrange: a loop that ignores its cancellation.
 	log := &recLog{}
-	b := NewBackground(context.Background(), JoinBound, firesNow, log)
+	clk := clocktest.NewElapsing(t, time.Unix(0, 0))
+	b := NewBackground(context.Background(), JoinBound, clk, log)
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	b.Go("the CPU governor", func(context.Context) { <-release })

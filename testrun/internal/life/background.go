@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // JoinBound bounds Background.Stop's wait for the run's loops to return
@@ -34,7 +36,7 @@ type Background struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	bound  time.Duration
-	after  func(time.Duration) <-chan time.Time
+	clock  clock.Clock
 	log    Logger
 
 	wg      sync.WaitGroup
@@ -43,10 +45,10 @@ type Background struct {
 }
 
 // NewBackground answers a Background whose loops run under a context of
-// PARENT's, and whose Stop waits for them up to BOUND as AFTER measures it.
-func NewBackground(parent context.Context, bound time.Duration, after func(time.Duration) <-chan time.Time, log Logger) *Background {
+// PARENT's, and whose Stop waits for them up to BOUND as CLK measures it.
+func NewBackground(parent context.Context, bound time.Duration, clk clock.Clock, log Logger) *Background {
 	ctx, cancel := context.WithCancel(parent)
-	return &Background{ctx: ctx, cancel: cancel, bound: bound, after: after, log: log, running: map[string]int{}}
+	return &Background{ctx: ctx, cancel: cancel, bound: bound, clock: clk, log: log, running: map[string]int{}}
 }
 
 // Go runs the loop NAME, LOOP, in a goroutine of its own until its context
@@ -83,7 +85,7 @@ func (b *Background) Stop() error {
 	select {
 	case <-joined:
 		return nil
-	case <-b.after(b.bound):
+	case <-b.clock.After(b.bound):
 		err := fmt.Errorf("%s still running %s after their cancellation, past the join bound (the slowest step measured returns within %s)", b.stillRunning(), b.bound, slowestStep)
 		b.log.Errorf("join the run's background loops before its reap: %v; the reap goes ahead without them and the run fails", err)
 		return err

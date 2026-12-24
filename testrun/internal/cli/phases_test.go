@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/logging/clock/clocktest"
 
 	"zettel/testrun/gatephases"
 	"zettel/testrun/internal/cores"
@@ -670,6 +671,11 @@ func TestEachPhaseSaysItsOwnUseOfTheCores(t *testing.T) {
 		asked = append(asked, spans)
 		return unknownUses(spans...)
 	}
+
+	// Planning and recording each take time, as the units do.
+	clk := p.deps.Clock.(*clocktest.Fake)
+	p.reuse.decide = func(string) error { clk.Advance(time.Second); return nil }
+	p.reuse.recording = func([]string) { clk.Advance(time.Second) }
 
 	// Act
 	code := p.run(t, phasedArgs...)

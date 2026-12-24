@@ -56,7 +56,7 @@ const TrimBound = 57 * time.Second
 type Guard struct {
 	// Dir is the cache every unit's go commands use (`go env GOCACHE`).
 	Dir   string
-	Clock run.Clock
+	Clock clock.Source
 	// Trim has cmd/go trim the cache at dir, within ctx (GoTrim).
 	Trim func(ctx context.Context, dir string) error
 	// Bound is the run's own trim's time limit (TrimBound).
@@ -84,7 +84,7 @@ func (g *Guard) Deadline(ctx context.Context, unit string, bound time.Duration) 
 	if err := g.makeDue(last, now); err != nil {
 		return time.Time{}, err
 	}
-	trimCtx, cancel := clock.System{}.WithTimeout(ctx, g.Bound)
+	trimCtx, cancel := g.Clock.WithTimeout(ctx, g.Bound)
 	defer cancel()
 	began := g.Clock.Now()
 	if err := g.Trim(trimCtx, g.Dir); err != nil {

@@ -132,7 +132,7 @@ func measured(ctx context.Context, log *run.Log, measure func(*proc.Seats) int) 
 	}
 	ticker := clock.System{}.NewTicker(cores.Tick)
 	defer ticker.Stop()
-	background := life.NewBackground(ctx, life.JoinBound, clock.System{}.After, log)
+	background := life.NewBackground(ctx, life.JoinBound, clock.System{}, log)
 	defer func() {
 		if err := background.Stop(); err != nil {
 			code = 1

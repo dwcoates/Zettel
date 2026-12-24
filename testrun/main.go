@@ -601,7 +601,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	defer ticker.Stop()
 	// The run's loops are joined, not only cancelled, before the run's reap
 	// (life.Background): a loop left running starts commands the reap finds.
-	background := life.NewBackground(ctx, life.JoinBound, clock.System{}.After, log)
+	background := life.NewBackground(ctx, life.JoinBound, clock.System{}, log)
 	defer func() {
 		if err := background.Stop(); err != nil {
 			code = 1
@@ -644,9 +644,8 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		Phases:      phases,
 		Log:         log,
 		Exec:        run.OSExec{Log: log, Grace: run.KillGrace, TmpParent: root, Prefix: prefix},
-		Clock:       run.WallClock{},
-		At:          run.AtDeadline,
-		GoCache:     &gocache.Guard{Dir: goCacheDir, Clock: run.WallClock{}, Trim: gocache.GoTrim, Bound: gocache.TrimBound, Log: log},
+		Clock:       clock.System{},
+		GoCache:     &gocache.Guard{Dir: goCacheDir, Clock: clock.System{}, Trim: gocache.GoTrim, Bound: gocache.TrimBound, Log: log},
 		Slots:       plan.Seats,
 		Plan:        force.Capacity(plan.Seats),
 		Cores:       host,
