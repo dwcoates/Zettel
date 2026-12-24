@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/testrun/internal/redundancy/measure"
 	"zettel/testrun/internal/redundancy/proc"
 )
 
@@ -78,7 +79,7 @@ open /x: Operation not permitted
 	panicked := endingOf(nil, proc.Result{}, reading{timedOut: []string{"TestA"}})
 
 	// Assert
-	want := ending{Failed: map[string][]string{"TestA": {"TestA/one"}}, Left: []string{"TestD", "TestE"}, Skipped: []string{"TestC"},
+	want := measure.Ending{Failed: map[string][]string{"TestA": {"TestA/one"}}, Left: []string{"TestD", "TestE"}, Skipped: []string{"TestC"},
 		Current: "TestD", Exit: 1, Refused: true, CPU: time.Second}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ending %+v, want %+v", got, want)

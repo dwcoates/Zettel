@@ -36,25 +36,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"zettel/testrun/internal/redundancy"
 )
 
-// Fault is one injected fault, at its position in the ORIGINAL source.
-type Fault struct {
-	ID int
-	// Pkg is its package's import path; File is relative to the module's
-	// directory.
-	Pkg, File string
-	Line, Col int
-	// Func is the function holding it, "" at package level.
-	Func string
-	// Op says what changes, e.g. "< -> <=".
-	Op string
-}
-
-// Key is the fault's identity independent of its numbering.
-func (f Fault) Key() string {
-	return fmt.Sprintf("%s:%d:%d:%s", f.File, f.Line, f.Col, f.Op)
-}
+// Fault is one injected fault, its Pkg an import path.
+type Fault = redundancy.Fault
 
 type pkg struct {
 	path   string

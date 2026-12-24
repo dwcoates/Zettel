@@ -1,8 +1,9 @@
-package gomeasure
+package measure
 
 import (
 	"context"
-	"fmt"
+	"errors"
+	"io"
 	"reflect"
 	"slices"
 	"strings"
@@ -11,8 +12,8 @@ import (
 	"time"
 
 	"zettel/testrun/internal/redundancy"
-	"zettel/testrun/internal/redundancy/gofault"
 	"zettel/testrun/internal/redundancy/proc"
+	"zettel/testrun/internal/run"
 )
 
 // behavior is what one test does under one fault.
@@ -55,21 +56,29 @@ type binary struct {
 	mu    sync.Mutex
 	runs  []string
 	// bounds are the runs' own timeouts.
-	bounds []string
+	bounds []time.Duration
+	// cut is how many runs it makes before it fails to start, 0 for no end.
+	cut int
 }
 
-func (b *binary) exec(_ context.Context, c proc.Cmd) (proc.Result, error) {
-	var ids []string
-	for _, kv := range c.Env {
-		if v, ok := strings.CutPrefix(kv, gofault.EnvMutant+"="); ok && v != "" {
-			ids = strings.Split(v, ",")
-		}
-	}
-	pattern := c.Args[slices.Index(c.Args, "-test.run")+1]
-	names := strings.Split(strings.Trim(pattern, "^()$"), "|")
+func (b *binary) Test(leaf string) string {
+	t, _, _ := strings.Cut(leaf, "/")
+	return t
+}
+
+func (b *binary) Process(ids []int, names []string, timeout time.Duration) string {
+	return ProcessName(append(slices.Clone(names), timeout.String()), JoinIDs(ids))
+}
+
+func (b *binary) Run(_ context.Context, faults []int, names []string, timeout time.Duration) (Ending, error) {
+	ids := strings.Split(JoinIDs(faults), ",")
 	b.mu.Lock()
+	if b.cut > 0 && len(b.runs) == b.cut {
+		b.mu.Unlock()
+		return Ending{}, errors.New("cut")
+	}
 	b.runs = append(b.runs, strings.Join(ids, ",")+" "+strings.Join(names, " "))
-	b.bounds = append(b.bounds, c.Args[slices.Index(c.Args, "-test.timeout")+1])
+	b.bounds = append(b.bounds, timeout)
 	over := map[string]bool{}
 	for _, id := range ids {
 		for _, n := range names {
@@ -79,9 +88,7 @@ func (b *binary) exec(_ context.Context, c proc.Cmd) (proc.Result, error) {
 		}
 	}
 	b.mu.Unlock()
-	var res proc.Result
-	say := func(f string, a ...any) { res.Lines = append(res.Lines, proc.Line{Text: fmt.Sprintf(f, a...)}) }
-	slices.Sort(names)
+	names = slices.Sorted(slices.Values(names))
 	does := func(n string) (d behavior) {
 		for _, id := range ids {
 			if !over[id+" "+n] {
@@ -90,16 +97,19 @@ func (b *binary) exec(_ context.Context, c proc.Cmd) (proc.Result, error) {
 		}
 		return d
 	}
+	e := Ending{Failed: map[string][]string{}}
 	if slices.ContainsFunc(names, func(n string) bool { return does(n) == vanishes }) {
-		return res, nil
+		e.Left = names
+		return e, nil
 	}
 	late, haunted := false, false
 	for i, n := range names {
-		say("=== RUN   %s", n)
+		// Where the process ends now: with this test under way, or over.
+		during, after := names[i:], names[i+1:]
+		e.Current = n
 		if haunted {
-			say("panic: outside the test")
-			res.Exit = 2
-			return res, nil
+			e.Exit, e.Left = 2, during
+			return e, nil
 		}
 		d := does(n)
 		if d == crowds {
@@ -124,44 +134,33 @@ func (b *binary) exec(_ context.Context, c proc.Cmd) (proc.Result, error) {
 			}
 		}
 		switch d {
-		case 0:
-			say("--- PASS: %s (0.00s)", n)
 		case lingers:
-			say("--- PASS: %s (0.00s)", n)
-			res.TimedOut = true
+			e.Stalled = true
 		case outlives:
-			say("--- PASS: %s (0.00s)", n)
 			late = true
 		case quits:
-			return res, nil
+			e.Left = during
+			return e, nil
 		case leaves:
-			say("--- PASS: %s (0.00s)", n)
-			say("panic: outside the test")
-			res.Exit = 2
-			return res, nil
+			e.Exit, e.Left = 2, after
+			return e, nil
 		case refusals:
-			say("    open /x: Operation not permitted")
+			e.Refused = true
 			fallthrough
 		case fails:
-			say("--- FAIL: %s (0.00s)", n)
-			res.Exit = 1
+			e.Exit, e.Failed[n] = 1, []string{n}
 		case crashes:
-			say("panic: outside the test")
-			res.Exit = 2
-			return res, nil
+			e.Exit, e.Left = 2, during
+			return e, nil
 		case hangs:
-			say("panic: test timed out after 1s")
-			say("\trunning tests:")
-			say("\t\t%s (1s)", n)
-			res.Exit = 2
-			return res, nil
+			e.Exit, e.Left, e.Stalled, e.TimedOut = 2, during, true, []string{n}
+			return e, nil
 		}
 	}
 	if late {
-		say("panic: after the tests")
-		res.Exit = 2
+		e.Exit = 2
 	}
-	return res, nil
+	return e, nil
 }
 
 // idle answers the host's load as next to none.
@@ -171,24 +170,23 @@ func idle(context.Context, proc.Cmd) (proc.Result, error) {
 
 // bench is a measurer over a binary, its package's tests costing cost each
 // and changed by every fault.
-func bench(t *testing.T, b *binary, faults int, cost time.Duration, names ...string) (*measurer, *pack, *Matrix) {
+func bench(t *testing.T, b *binary, faults int, cost time.Duration, names ...string) (*Measurer, *Pack, *Matrix) {
 	t.Helper()
-	log, _ := quietLog()
-	m := newMeasurer(Config{Jobs: 1, Procs: 1, Runs: 1, MaxLoad: 1e9, QuietWait: time.Minute, Scratch: t.TempDir()}, idle, b.exec, log)
-	m.schema = &gofault.Schema{}
+	log := &run.Log{Out: io.Discard, Err: io.Discard}
+	m := &Measurer{Log: log, Jobs: 1, Quiet: &proc.Watch{Gate: proc.Gate{Run: idle, Log: log, MaxLoad: 1e9, QuietWait: time.Minute}}}
 	for i := range faults {
-		m.schema.Faults = append(m.schema.Faults, gofault.Fault{ID: i + 1, Pkg: "p", File: "a.go", Line: i + 1, Op: "negate"})
+		m.Faults = append(m.Faults, redundancy.Fault{ID: i + 1, Pkg: "p", File: "a.go", Line: i + 1, Op: "negate"})
 	}
-	p := &pack{importPath: "p", byName: map[string]int{}, journal: &journal{}}
-	for i, n := range names {
-		c := &candidate{name: n, file: "a_test.go", lines: 10, cost: cost, reached: redundancy.NewIndexSet(faults), changed: redundancy.NewIndexSet(faults)}
+	p := &Pack{Name: "p", Journal: &Journal{}, Runner: b}
+	for _, n := range names {
+		c := &Candidate{Name: n, File: "a_test.go", Lines: 10, Cost: cost, Reached: redundancy.NewIndexSet(faults), Changed: redundancy.NewIndexSet(faults)}
 		for f := range faults {
-			c.reached.Add(f)
-			c.changed.Add(f)
+			c.Reached.Add(f)
+			c.Changed.Add(f)
 		}
-		p.tests, p.byName[n] = append(p.tests, c), i
+		p.Tests = append(p.Tests, c)
 	}
-	return m, p, newMatrix(p, m.schema, nil)
+	return m, p, NewMatrix(p, m.Faults, nil)
 }
 
 func TestTry(t *testing.T) {
@@ -249,18 +247,18 @@ func TestKills(t *testing.T) {
 	// fault 3 is caught by the second, which only a group reaches.
 	b := &binary{does: map[string]map[string]behavior{"1": {"TestA": fails}, "3": {"TestB": fails}, "4": {"TestB": hangs}}}
 	m, p, x := bench(t, b, 6, 3*time.Second, "TestA", "TestB")
-	p.tests[0].changed, p.tests[1].changed = redundancy.NewIndexSet(6), redundancy.NewIndexSet(6)
+	p.Tests[0].Changed, p.Tests[1].Changed = redundancy.NewIndexSet(6), redundancy.NewIndexSet(6)
 	for f := range 4 {
-		p.tests[0].changed.Add(f)
-		p.tests[1].changed.Add(f)
+		p.Tests[0].Changed.Add(f)
+		p.Tests[1].Changed.Add(f)
 	}
-	p.tests[0].reached, p.tests[1].reached = p.tests[0].changed, redundancy.NewIndexSet(6)
+	p.Tests[0].Reached, p.Tests[1].Reached = p.Tests[0].Changed, redundancy.NewIndexSet(6)
 	for f := range 5 {
-		p.tests[1].reached.Add(f)
+		p.Tests[1].Reached.Add(f)
 	}
 
 	// Act
-	err := m.kills(context.Background(), p, x)
+	err := m.Kills(context.Background(), p, x)
 
 	// Assert
 	if err != nil {
@@ -287,10 +285,10 @@ func TestDeal(t *testing.T) {
 	// an inner site's fault was laid out between.
 	x := &Matrix{}
 	for i := range 40 {
-		x.Faults = append(x.Faults, FaultResult{Fault: gofault.Fault{File: "a.go", Line: i + 1}})
+		x.Faults = append(x.Faults, FaultResult{Fault: redundancy.Fault{File: "a.go", Line: i + 1}})
 	}
 	for _, col := range []int{1, 1, 9, 1, 1} {
-		x.Faults = append(x.Faults, FaultResult{Fault: gofault.Fault{File: "a.go", Line: 99, Col: col}})
+		x.Faults = append(x.Faults, FaultResult{Fault: redundancy.Fault{File: "a.go", Line: 99, Col: col}})
 	}
 	var all []int
 	for i := range x.Faults {
@@ -330,7 +328,7 @@ func TestDeal(t *testing.T) {
 func TestSortByCostOrdersEqualsByIndex(t *testing.T) {
 	// Arrange
 	_, p, _ := bench(t, &binary{}, 1, time.Millisecond, "TestA", "TestB", "TestC", "TestD")
-	p.tests[3].cost = 0
+	p.Tests[3].Cost = 0
 	tests := []int{2, 3, 1, 0}
 
 	// Act
@@ -356,4 +354,14 @@ func TestTake(t *testing.T) {
 	if len(nothing) != 0 || len(small) != 1 || len(some) != 2 || !slices.Equal(later, []int{2}) || len(all) != 3 || len(none) != 0 {
 		t.Fatalf("take: %v, %v and %v, %v and %v", small, some, later, all, none)
 	}
+}
+
+func (x *Matrix) kept() string {
+	var names []string
+	for _, t := range x.Tests {
+		if t.Keep {
+			names = append(names, t.Name)
+		}
+	}
+	return strings.Join(names, " ")
 }

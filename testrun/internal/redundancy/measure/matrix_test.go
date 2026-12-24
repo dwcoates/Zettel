@@ -1,4 +1,4 @@
-package gomeasure
+package measure
 
 import (
 	"context"
@@ -10,13 +10,12 @@ import (
 	"time"
 
 	"zettel/testrun/internal/redundancy"
-	"zettel/testrun/internal/redundancy/gofault"
 )
 
 // chosen runs the choice over a binary whose kills are already known.
-func chosen(t *testing.T, b *binary, x *Matrix, m *measurer, p *pack) {
+func chosen(t *testing.T, b *binary, x *Matrix, m *Measurer, p *Pack) {
 	t.Helper()
-	if err := m.choose(context.Background(), p, x); err != nil {
+	if err := m.Choose(context.Background(), p, x); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -58,8 +57,8 @@ func TestChooseKeepsATestReachingWhatNoOtherDoes(t *testing.T) {
 	// Arrange: neither catches anything; only B reaches fault 2.
 	b := &binary{}
 	m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB")
-	p.tests[0].reached = redundancy.NewIndexSet(2)
-	p.tests[0].reached.Add(0)
+	p.Tests[0].Reached = redundancy.NewIndexSet(2)
+	p.Tests[0].Reached.Add(0)
 
 	// Act
 	chosen(t, b, x, m, p)
@@ -88,10 +87,10 @@ func TestChooseKeepsATestTheFaultNeverLetRun(t *testing.T) {
 func TestAnotherPackagesFaultIsHeldOnlyWhileUncaught(t *testing.T) {
 	// Arrange
 	m, p, _ := bench(t, &binary{}, 2, time.Millisecond, "TestA")
-	m.schema.Faults[0].Pkg, m.schema.Faults[1].Pkg = "q", "q"
+	m.Faults[0].Pkg, m.Faults[1].Pkg = "q", "q"
 
 	// Act
-	x := newMatrix(p, m.schema, func(f gofault.Fault) bool { return f.ID == 2 })
+	x := NewMatrix(p, m.Faults, func(f redundancy.Fault) bool { return f.ID == 2 })
 
 	// Assert
 	if len(x.Faults) != 1 || x.Faults[0].ID != 2 {
@@ -125,14 +124,14 @@ func TestWriteAndRead(t *testing.T) {
 	x.Inputs, x.Tests[1].Keep, x.Faults[0].Status, x.Faults[0].Grouped = "same", false, Killed, true
 
 	// Act
-	if err := x.write(dir); err != nil {
+	if err := x.Write(dir); err != nil {
 		t.Fatal(err)
 	}
-	same, err := readMatrix(dir, p, "same")
-	other, otherErr := readMatrix(dir, p, "other")
-	none, noneErr := readMatrix(t.TempDir(), p, "same")
+	same, err := ReadMatrix(dir, p, "same")
+	other, otherErr := ReadMatrix(dir, p, "other")
+	none, noneErr := ReadMatrix(t.TempDir(), p, "same")
 	p.Tags = "slow"
-	tagged, taggedErr := readMatrix(dir, p, "same")
+	tagged, taggedErr := ReadMatrix(dir, p, "same")
 	p.Tags = ""
 
 	// Assert
@@ -155,7 +154,7 @@ func TestWriteAndRead(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "p", "matrix.json"), []byte("{"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readMatrix(dir, p, "same"); err == nil || !strings.Contains(err.Error(), "read the measurement of p") {
+	if _, err := ReadMatrix(dir, p, "same"); err == nil || !strings.Contains(err.Error(), "read the measurement of p") {
 		t.Errorf("a cut-short file reads as %v", err)
 	}
 }
@@ -165,12 +164,12 @@ func TestAMeasurementOfUnlistedInputsIsNeverRead(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()
 	_, p, x := bench(t, &binary{}, 1, time.Millisecond, "TestA")
-	if err := x.write(dir); err != nil {
+	if err := x.Write(dir); err != nil {
 		t.Fatal(err)
 	}
 
 	// Act
-	got, err := readMatrix(dir, p, x.Inputs)
+	got, err := ReadMatrix(dir, p, x.Inputs)
 
 	// Assert
 	if got != nil || err != nil {
@@ -181,11 +180,11 @@ func TestAMeasurementOfUnlistedInputsIsNeverRead(t *testing.T) {
 func TestResidueIsWhatNoUnitTestCatches(t *testing.T) {
 	// Arrange
 	m, p, _ := bench(t, &binary{}, 3, time.Millisecond, "TestA")
-	p.Programs = []string{"daemon"}
-	x := newMatrix(p, m.schema, nil)
+	p.Programs = true
+	x := NewMatrix(p, m.Faults, nil)
 
 	// Act
-	x.residue(p, m.schema, map[int]string{2: "q"})
+	x.AddResidue(p, m.Faults, map[int]string{2: "q"})
 
 	// Assert
 	r := x.Residue[0]
