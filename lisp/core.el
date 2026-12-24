@@ -2002,8 +2002,8 @@ ERROR, and its full size recorded as `context.oversize_bytes'."
 (defconst zettel-workspace--log-oversize-excerpt-chars 2048
   "Characters of an oversized record's message and of each named value kept.")
 
-(defvar zettel-workspace--log-record-cut nil
-  "Non-nil once the record being emitted was cut, and so raised to ERROR.")
+(defvar zettel-workspace--log-record-bytes 0
+  "How many bytes the record serialized last had, before any cut.")
 
 (defun zettel-workspace--log-excerpt (text &optional chars)
   "Answer TEXT cut to CHARS characters, marked with how many were left out.
@@ -2022,13 +2022,13 @@ A record within the bound is serialized as is.  One past it has its message
 and each named value in its context cut (`zettel-workspace--log-excerpt'), its
 level raised to \"error\", and `oversize_bytes' set in its context to the
 full size.  A cut record still past the bound is an invariant breach and
-signals."
+signals.  The full size is left in `zettel-workspace--log-record-bytes'."
   (let* ((line (json-serialize record))
          (bytes (string-bytes line)))
+    (setq zettel-workspace--log-record-bytes bytes)
     (if (<= bytes zettel-workspace-log-record-max-bytes)
         line
       (let ((context (gethash "context" record)))
-        (setq zettel-workspace--log-record-cut t)
         (puthash "level" "error" record)
         (puthash "message" (zettel-workspace--log-excerpt (gethash "message" record)) record)
         (maphash (lambda (name value)
@@ -2842,7 +2842,7 @@ while `zettel-workspace-log-to-file' is off, as nothing else is.
 
 A count comes due with nobody waiting for it, so one that cannot be written is
 said where a failed log file always is, with the whole record, which is then
-nowhere else."
+nowhere else.  One that could not even be built is said by its site and tally."
   (when zettel-workspace-log-to-file
     (let* ((said (plist-get count :key))
            (path (plist-get count :path))
@@ -2866,8 +2866,17 @@ nowhere else."
                                       (signal (car gone) (cdr gone))))))
                 (zettel-workspace--do-log-to-file (build (or ws (cdr origin))) "info" nil)))
           (error
-           (message "[zettel] LOG SINK FAILURE path=%s error=%S unwritten=%s" path err line)
+           (message "[zettel] LOG SINK FAILURE path=%s error=%S unwritten=%s" path err
+                    (or line (zettel-workspace--log-count-unbuilt count)))
            (signal 'zettel-workspace-log-repeats-unwritten (list path err))))))))
+
+(defun zettel-workspace--log-count-unbuilt (count)
+  "Say COUNT, no record of which could be built, by its site and its tally."
+  (let ((site (zettel-workspace-log-repeats-key-site (plist-get count :key))))
+    (cl-flet ((stamp (at) (zettel-workspace--log-rfc3339-timestamp (cons at 1000000))))
+      (format "no record could be built, site=%s template=%S repeats=%d first_repeat=%s last_repeat=%s"
+              (zettel-workspace-log-site-key-of site) (zettel-workspace-log-site-template site)
+              (plist-get count :repeats) (stamp (plist-get count :first)) (stamp (plist-get count :last))))))
 
 (setq zettel-workspace-log-repeats-write-function #'zettel-workspace--write-log-count)
 
@@ -3169,7 +3178,7 @@ as for a record written."
                ;; A record nobody will read is routed and its identity checked,
                ;; but never built: see the docstring.
                (build (or to-file to-buffer message-mode fatal))
-               (zettel-workspace--log-record-cut nil)
+               (zettel-workspace--log-record-bytes 0)
                (sink nil) (said nil) (now nil)
                (repeated nil)
                (record nil))
@@ -3208,11 +3217,17 @@ as for a record written."
                             repeated (zettel-workspace-log-repeats-repeat-p sink said values now)))))
                 (when (or to-buffer (not repeated))
 		  (setq record (zettel-workspace--log-record sink-ws level verbosity site values
-                                                       pseudo-ws tag unroutable-ws said)))
+                                                       pseudo-ws tag unroutable-ws said))
+                  ;; ONE NEAR THE CAP IS NEVER HELD.  Its count is the record
+                  ;; and a few fields more, which could pass the cap: cut, an
+                  ;; error, about a record that was neither.  One already cut is
+                  ;; an error, whatever its call's level.
+                  (when (> zettel-workspace--log-record-bytes
+                           (/ zettel-workspace-log-record-max-bytes 2))
+                    (setq said nil)))
 		(when (and to-file (not repeated))
                   (let ((path (zettel-workspace--do-log-to-file record level sink-ws)))
-                    ;; A cut record is an error's, whatever its call's level.
-                    (when (and said path (not zettel-workspace--log-record-cut))
+                    (when (and said path)
                       (zettel-workspace-log-repeats-hold sink path sink-ws said now)))))
             (error
              (unless (and sink-ws (zettel-workspace--log-sink-gone-p sink-ws err))

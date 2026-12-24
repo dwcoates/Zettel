@@ -503,17 +503,40 @@ DIR is bound to a directory of the test's own, which holds the central log."
     (should (= 0 (zettel-workspace-test-log-repeats--holds)))
     (should-not zettel-workspace-test-log-repeats--timers)))
 
-(ert-deftest zettel-workspace-test-log-repeats-a-cut-record-is-written-each-time ()
-  "A record too long to write whole is raised to an error, and is never held."
+(ert-deftest zettel-workspace-test-log-repeats-a-record-near-the-cap-is-written-each-time ()
+  "Only a record whose count is sure to fit is held, and a cut one is an error's."
+  (pcase-dolist (`(,chars ,levels) '((12000 ("error" "error")) (9000 ("info" "info")) (2000 ("info"))))
+    (ert-info ((format "%d characters" chars))
+      (zettel-workspace-test-log-repeats--with-writer
+        ;; Arrange: the text stands in the message and in the context.
+        (let ((zettel-workspace-log-record-max-bytes 20000))
+          ;; Act
+          (dotimes (_ 2) (zettel-workspace-test-log-repeats--central (make-string chars ?a) 1)))
+        ;; Assert
+        (should (equal (mapcar (lambda (record) (gethash "level" record)) (zettel-workspace-test-log-repeats--records))
+                       levels))
+        (should (= (if (cdr levels) 0 1) (zettel-workspace-test-log-repeats--holds)))))))
+
+
+(ert-deftest zettel-workspace-test-log-repeats-the-count-of-the-longest-record-held-fits ()
+  "The largest record that is held has a count written whole, at info."
   (zettel-workspace-test-log-repeats--with-writer
-    ;; Arrange
-    (let ((zettel-workspace-log-record-max-bytes 10000))
+    ;; Arrange: the longest text whose record is no more than half the cap.
+    (let* ((zettel-workspace-log-record-max-bytes 20000)
+           (size (lambda (chars)
+                   (zettel-workspace-test-log-repeats--central (make-string chars ?a) 1)
+                   (string-bytes (json-serialize (nth 2 (car zettel-workspace-test-log-repeats--wrote))))))
+           (chars (+ 1000 (/ (- 10000 (funcall size 1000)) 2)))
+           (text (make-string chars ?a)))
       ;; Act
-      (dotimes (_ 2) (zettel-workspace-test-log-repeats--central (make-string 12000 ?a) 1)))
-    ;; Assert
-    (should (equal (mapcar (lambda (record) (gethash "level" record)) (zettel-workspace-test-log-repeats--records))
-                   '("error" "error")))
-    (should (= 0 (zettel-workspace-test-log-repeats--holds)))))
+      (dotimes (_ 2) (zettel-workspace-test-log-repeats--central text 1))
+      (zettel-workspace-test-log-repeats--advance-to 60000)
+      ;; Assert
+      (should (< 9900 (funcall size chars) 10001))
+      (let ((count (nth 2 (zettel-workspace-test-log-repeats--records))))
+        (should (= 1 (zettel-workspace-test-log-repeats--repeats count)))
+        (should (equal (gethash "level" count) "info"))
+        (should (equal (gethash "path" (gethash "context" count)) text))))))
 
 (ert-deftest zettel-workspace-test-log-repeats-a-refused-record-is-never-counted-against ()
   "A record its file refused is not held, so the next like it is written."
@@ -900,6 +923,30 @@ DIR is bound to a directory of the test's own, which holds the central log."
       (should (equal (nth 1 (car zettel-workspace-test-log-repeats--wrote)) other))
       (should (equal (mapcar #'car zettel-workspace-test-log-repeats--timers)
                      (list (+ zettel-workspace-test-log-repeats--epoch 61000000)))))))
+
+
+(ert-deftest zettel-workspace-test-log-repeats-a-count-that-cannot-be-built-says-its-site-and-tally ()
+  "With no record to show, the terminal names the site and how much is lost."
+  (zettel-workspace-test-log-repeats--with-writer
+    ;; Arrange
+    (dolist (ms '(0 1000 2000))
+      (zettel-workspace-test-log-repeats--set-ms ms)
+      (zettel-workspace-test-log-repeats--central "a" 1))
+    (cl-letf (((symbol-function 'zettel-workspace--log-record)
+               (lambda (&rest _) (error "No record today"))))
+      ;; Act
+      (should-error (zettel-workspace-test-log-repeats--advance-to 60000)
+                    :type 'zettel-workspace-log-repeats-unwritten))
+    ;; Assert
+    (let ((said (car (zettel-workspace-test-log-repeats--failures)))
+          (full (car (zettel-workspace-test-log-repeats--records))))
+      (should (string-match-p "No record today" said))
+      (cl-flet ((stamp (ms) (zettel-workspace--log-rfc3339-timestamp
+                             (cons (+ zettel-workspace-test-log-repeats--epoch (* 1000 ms)) 1000000))))
+        (should (string-suffix-p
+                 (format "site=%s template=\"elisp.test.read {path} in {n}\" repeats=2 first_repeat=%s last_repeat=%s"
+                         (gethash "site" full) (stamp 1000) (stamp 2000))
+                 said))))))
 
 (ert-deftest zettel-workspace-test-log-repeats-a-refused-count-stops-no-departure ()
   "A departing workspace's teardown goes on past a count its log refused."
