@@ -156,6 +156,9 @@ push routinely lands in: the successor was announced and dialed, but its
 `WatchDaemon' has not been accepted yet, so
 `zettel-workspace-link-successor' still answers nil.")
 
+(defvar zettel-workspace-test-host--handing-over nil
+  "What the stubbed `zettel-workspace-link-handing-over-p' answers.")
+
 (defvar zettel-workspace-test-host--walk nil
   "Steps of the adoption walk, newest first: :adopt :reload :cancel :subscribe.")
 
@@ -277,6 +280,7 @@ ON-FAILURE).")
          (zettel-workspace-test-host--current-ws nil)
          (zettel-workspace-test-host--successor nil)
          (zettel-workspace-test-host--successor-pending nil)
+         (zettel-workspace-test-host--handing-over nil)
          (zettel-workspace-test-host--walk nil)
          (zettel-workspace-test-host--dialled nil)
          (zettel-workspace-test-host--timers nil)
@@ -384,6 +388,8 @@ ON-FAILURE).")
                 (lambda () zettel-workspace-test-host--successor))
                ((symbol-function 'zettel-workspace-link-successor-pending-p)
                 (lambda () zettel-workspace-test-host--successor-pending))
+               ((symbol-function 'zettel-workspace-link-handing-over-p)
+                (lambda () zettel-workspace-test-host--handing-over))
                ;; ONE SHARED ADDRESS: the primary link reaches the daemon a
                ;; handover adopts onto, which these tests stand up as
                ;; `zettel-workspace-test-host--successor'.
@@ -7101,7 +7107,8 @@ with it."
      (zettel-workspace-test-host--with-dir
        (let ((old (zettel-workspace-connect-open "127.0.0.1:59704"))
              (new (zettel-workspace-connect-open "127.0.0.1:59704")))
-         (setq zettel-workspace-test-host--live old)
+         (setq zettel-workspace-test-host--live old
+               zettel-workspace-test-host--handing-over t)
          (zettel-workspace-test-host--subscribe "ws-1" old)
          ,@body))))
 
@@ -7213,6 +7220,22 @@ own, moves it."
     ;; Assert
     (should (equal (reverse zettel-workspace-test-host--walk) '(:adopt :cancel :subscribe)))
     (should (eq (plist-get (zettel-workspace-host-stream "ws-1") :conn) zettel-workspace-test-host--successor))
+    (should-not (plist-get (zettel-workspace-host--entry "ws-1") :stream-due))))
+
+(ert-deftest zettel-workspace-test-host-an-adopt-after-the-promotion-moves-the-stream-at-once ()
+  "The outgoing daemon hands over a workspace it kept once Emacs has moved on.
+The primary is the connection that stays, and no promotion comes to move a
+stream left behind."
+  (zettel-workspace-test-host--with-retiring-primary
+    ;; Arrange: the promotion is over, and `new' is the primary.
+    (setq zettel-workspace-test-host--live new
+          zettel-workspace-test-host--handing-over nil
+          zettel-workspace-test-host--walk nil)
+    ;; Act
+    (zettel-workspace-test-host--adopt-on-retiring "ws-1")
+    ;; Assert
+    (should (equal (reverse zettel-workspace-test-host--walk) '(:adopt :cancel :subscribe)))
+    (should (eq (plist-get (zettel-workspace-host-stream "ws-1") :conn) new))
     (should-not (plist-get (zettel-workspace-host--entry "ws-1") :stream-due))))
 
 (ert-deftest zettel-workspace-test-host-handover-link-down-forgets-the-owed-move ()

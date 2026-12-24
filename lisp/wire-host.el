@@ -2121,6 +2121,10 @@ one is a contract breach, never a reload to attempt."
   "Decode VALUE as the empty `DaemonDrainCancelled' — presence is the fact."
   (zettel-workspace-wire--decode-empty "DaemonDrainCancelled" value))
 
+(defun zettel-workspace-wire-decode-daemon-successor-accepting (value)
+  "Decode VALUE as the empty `DaemonSuccessorAccepting' — presence is the fact."
+  (zettel-workspace-wire--decode-empty "DaemonSuccessorAccepting" value))
+
 ;;;; ---- ReportRecencyReach ----
 
 (defun zettel-workspace-wire--encode-recency-reach-presses (message-name value)
@@ -2702,7 +2706,9 @@ THE ARM IS THE FRAME; an unset one is a contract breach."
                      zettel-workspace-wire-decode-daemon-workspace-select-requested)
     (evaluate :evaluate zettel-workspace-wire-decode-daemon-evaluate)
     (projectCreated :project-created
-                    zettel-workspace-wire-decode-daemon-project-created))
+                    zettel-workspace-wire-decode-daemon-project-created)
+    (successorAccepting :successor-accepting
+                        zettel-workspace-wire-decode-daemon-successor-accepting))
   "`WatchDaemonResponse.push''s arms: (WIRE-KEY ARM-KEYWORD DECODER).
 They are the message's only fields, so the same table is its key list.")
 
