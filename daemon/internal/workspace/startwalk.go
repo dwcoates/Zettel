@@ -35,9 +35,9 @@ import (
 //     is drawn from it, and a row committed after it is installed by its writer,
 //     later than every install of the walk's.
 //   - A repository's row and origin, its production standing, the name of its
-//     lead and of its queue bypass's holder, neither of them a thread, the
-//     account roots' files and a login's default model have no writer in this
-//     daemon before it serves.
+//     lead and of its queue bypass's holder, neither of them a thread, a
+//     workspace's priority and emoji-ack mark, the account roots' files and a
+//     login's default model have no writer in this daemon before it serves.
 // Both walks end before the daemon serves, so no client sees them under way.
 
 // answers keeps what a read answered, by what it was asked, so that a walk asks
@@ -325,7 +325,10 @@ func (v *verbs) PublishOpeningViews(ctx context.Context) error {
 	steps := startsteps.From(ctx)
 	bindings := v.takeStartBindings()
 	return v.publishWalkedRoster(ctx, steps, func(workspaces []wsm.Workspace, standings productionStandings) (rosterWalk, error) {
-		rows, err := v.readOwnRows(ctx, steps, withDirectories(workspaces))
+		leave := steps.Enter("stat")
+		standing := withDirectories(workspaces)
+		leave()
+		rows, err := v.readOwnRows(ctx, steps, standing)
 		if err != nil {
 			return nil, err
 		}

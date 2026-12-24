@@ -743,7 +743,7 @@ func TestPublishOpeningViewsIsTimedByKindOfRead(t *testing.T) {
 
 	// Assert.
 	want := map[string]int{
-		"arrangement": 1, "production_standings": 1, "repositories": 1, "install_roster": 1,
+		"arrangement": 1, "stat": 1, "production_standings": 1, "repositories": 1, "install_roster": 1,
 		"sessions": 1, "remote_control": 1, "queue_bypass": 1, "links": 1, "summaries": 1,
 		"account_roster": 1, "default_model": 1, "effort_settings": 1,
 		// The leads are the repository's own and its merge queue's.
