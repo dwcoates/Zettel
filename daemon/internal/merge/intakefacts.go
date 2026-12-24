@@ -523,7 +523,7 @@ func RenderRaceFindings(findings []wsm.RaceFinding) string {
 	}
 	var b strings.Builder
 	if len(open) > 0 {
-		b.WriteString("Open, each yours to dispatch:\n" + strings.Join(open, "\n"))
+		b.WriteString("Open, each yours to dispatch, or to close on an approval when this deploy fixed it:\n" + strings.Join(open, "\n"))
 	}
 	if len(atWork) > 0 {
 		if b.Len() > 0 {

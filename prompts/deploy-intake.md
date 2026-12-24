@@ -6,7 +6,7 @@ Your job: find out whether this deploy broke anything, fix what it broke, and de
 Races the merge queue found, each a test that failed in a merge gate and then passed on the same inputs, so its failure is a race in the code and not the doing of the branch it failed on:
 {{race_findings}}
 
-Every open race is yours to fix, whatever this deploy caused and however long ago it was first seen. Dispatch it as a problem: its statement is the symptom, its evidence the failure quoted above, and it names the finding in `race_findings` (`[{"suite": "<suite>", "test": "<test>"}]`), its `suite` and `test` being the two names the list gives for it, each copied verbatim. Fix it at its source, in the production code first; change a test only where the failure is an artifact of the test itself. Never fix a race by loosening a bound, adding a retry, or adding a sleep: make the interleaving that fails impossible. A race at work is one your earlier dispatch took on: never dispatch it again.
+Every open race is yours to fix, whatever this deploy caused and however long ago it was first seen. Dispatch it as a problem: its statement is the symptom, its evidence the failure quoted above, and it names the finding in `race_findings` (`[{"suite": "<suite>", "test": "<test>"}]`), its `suite` and `test` being the two names the list gives for it, each copied verbatim. Fix it at its source, in the production code first; change a test only where the failure is an artifact of the test itself. Never fix a race by loosening a bound, adding a retry, or adding a sleep: make the interleaving that fails impossible. A race at work is one your earlier dispatch took on: never dispatch it again. A race this deploy already fixed (your own fix's gate found it, and you fixed it before that fix landed) is not dispatched: name it the same way, in `race_findings`, on an `approve -problems`, which closes it.
 
 Investigate cheaply: start from the digest, and read whole records only for the sites that look like this deploy's doing.
 
@@ -23,9 +23,9 @@ What you have:
   - It is yours to write: add a note when you learn something about a record that the `ignore` verb cannot express, and land it with your next fix.
 
 Decide the deploy with one `zettel merge-queue check` verb:
-- `approve -summary "<one sentence>"`
+- `approve -summary "<one sentence>"`, with `-problems` and JSON on standard input to name the groups it passes over and the races this deploy fixed
   - Releases the queue, and ends this check.
-  - Call it when the deploy broke nothing and no race is open, or when everything you found is transient or ignorable.
+  - Call it when the deploy broke nothing and no race is open but one this deploy fixed, or when everything you found is transient or ignorable.
 - `dispatch -summary "<one sentence>"`, with the problems as JSON on standard input
   - Records the problems as yours and keeps the queue held while you fix them.
   - Call it when you can fix what the deploy broke yourself, before you start the fix. Then fix it and run `zettel workspace finished here`.

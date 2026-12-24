@@ -479,21 +479,39 @@ func (s *store) CheckRaceFindings(ctx context.Context, repo RepoKey, refs []Race
 // REFS names in REPO. A finding the repository does not hold refuses the
 // whole call with an *UnknownRaceFindingError, writing nothing.
 func (s *store) TakeOnRaceFindings(ctx context.Context, repo RepoKey, refs []RaceFindingRef, at time.Time) error {
-	const op = "daemon.wsm.take_on_race_findings"
+	return s.writeRaceFindings(ctx, "daemon.wsm.take_on_race_findings", repo, refs, at,
+		`UPDATE queue_race_findings SET taken_on_at = ?1, fixed_at = NULL WHERE repo_key = ?2 AND suite = ?3 AND test = ?4`)
+}
+
+// CloseRaceFindings records that the deploy that began at AT carried the fix
+// of every finding REFS names in REPO: each is taken on and fixed at once, and
+// a later gate failure promoted on the same inputs opens it again
+// (PromoteRaces). A finding fixed already stands as it was. A finding the
+// repository does not hold refuses the whole call with an
+// *UnknownRaceFindingError, writing nothing.
+func (s *store) CloseRaceFindings(ctx context.Context, repo RepoKey, refs []RaceFindingRef, at time.Time) error {
+	return s.writeRaceFindings(ctx, "daemon.wsm.close_race_findings", repo, refs, at,
+		`UPDATE queue_race_findings SET fixes = fixes + (fixed_at IS NULL), taken_on_at = COALESCE(taken_on_at, ?1), fixed_at = COALESCE(fixed_at, ?1) WHERE repo_key = ?2 AND suite = ?3 AND test = ?4`)
+}
+
+// writeRaceFindings runs UPDATE for every finding REFS names in REPO at the
+// instant AT, in one write recorded under OP. UPDATE binds the instant, the
+// repository, the suite and the test, in that order. A call naming no finding
+// or no instant, or a finding the repository does not hold, writes nothing.
+func (s *store) writeRaceFindings(ctx context.Context, op string, repo RepoKey, refs []RaceFindingRef, at time.Time, update string) error {
 	fields := dlog.Context{"repo": string(repo), "findings": len(refs)}
 	key, err := s.normalizedRepoKey(op, repo, fields)
 	if err != nil {
 		return err
 	}
 	if len(refs) == 0 || at.IsZero() {
-		err := errors.New("wsm: race findings are taken on by name, at an instant")
-		s.log.Error(op, "refused to take on race findings that name none or no instant", withError(fields, err))
+		err := errors.New("wsm: race findings are written by name, at an instant")
+		s.log.Error(op, "refused to write race findings that name none or no instant", withError(fields, err))
 		return err
 	}
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		for _, r := range refs {
-			res, err := tx.ExecContext(ctx, `UPDATE queue_race_findings SET taken_on_at = ?, fixed_at = NULL WHERE repo_key = ? AND suite = ? AND test = ?`,
-				sqlrows.Nanos(at), string(key), r.Suite, r.Test)
+			res, err := tx.ExecContext(ctx, update, sqlrows.Nanos(at), string(key), r.Suite, r.Test)
 			if err != nil {
 				return err
 			}

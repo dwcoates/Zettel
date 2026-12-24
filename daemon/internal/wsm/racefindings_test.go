@@ -266,6 +266,70 @@ func TestFixingRaceFindingsMarksOnlyThoseTakenOn(t *testing.T) {
 	}
 }
 
+func TestClosingARaceFindingMarksItFixed(t *testing.T) {
+	takenOn, deployed := instant.Add(time.Minute), instant.Add(time.Hour)
+	tests := []struct {
+		name        string
+		arrange     func(t *testing.T, s *store, repo RepoKey)
+		wantTakenOn time.Time
+		wantFixed   time.Time
+	}{
+		{name: "an open one", arrange: func(*testing.T, *store, RepoKey) {}, wantTakenOn: deployed, wantFixed: deployed},
+		{name: "one a dispatch took on", arrange: func(t *testing.T, s *store, repo RepoKey) {
+			if err := s.TakeOnRaceFindings(context.Background(), repo, []RaceFindingRef{raceTest}, takenOn); err != nil {
+				t.Fatal(err)
+			}
+		}, wantTakenOn: takenOn, wantFixed: deployed},
+		{name: "one fixed already", arrange: func(t *testing.T, s *store, repo RepoKey) {
+			if err := s.CloseRaceFindings(context.Background(), repo, []RaceFindingRef{raceTest}, takenOn); err != nil {
+				t.Fatal(err)
+			}
+		}, wantTakenOn: takenOn, wantFixed: takenOn},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			repo := RepoKey(t.TempDir())
+			recordFailures(t, s, repo, failedIn("merge-a", "d1", instant))
+			promote(t, s, repo, "d1")
+			tt.arrange(t, s, repo)
+
+			// Act
+			err := s.CloseRaceFindings(context.Background(), repo, []RaceFindingRef{raceTest}, deployed)
+
+			// Assert
+			findings, readErr := s.RaceFindings(context.Background(), repo)
+			if err != nil || readErr != nil || len(findings) != 1 {
+				t.Fatalf("CloseRaceFindings = %v, findings (%+v, %v)", err, findings, readErr)
+			}
+			f := findings[0]
+			if f.TakenOnAt == nil || !f.TakenOnAt.Equal(tt.wantTakenOn) || f.FixedAt == nil || !f.FixedAt.Equal(tt.wantFixed) || f.Fixes != 1 {
+				t.Fatalf("finding %+v, want taken on at %v and fixed once at %v", f, tt.wantTakenOn, tt.wantFixed)
+			}
+		})
+	}
+}
+
+func TestClosingAnUnknownRaceFindingWritesNothing(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	repo := RepoKey(t.TempDir())
+	recordFailures(t, s, repo, failedIn("merge-a", "d1", instant))
+	promote(t, s, repo, "d1")
+	unknown := RaceFindingRef{Suite: "daemon", Test: "TestNobodySaw"}
+
+	// Act
+	err := s.CloseRaceFindings(context.Background(), repo, []RaceFindingRef{raceTest, unknown}, instant.Add(time.Minute))
+
+	// Assert
+	var refused *UnknownRaceFindingError
+	findings, _ := s.RaceFindings(context.Background(), repo)
+	if !errors.As(err, &refused) || refused.Ref != unknown || !findings[0].Open() {
+		t.Fatalf("CloseRaceFindings = %v, findings %+v; want the unknown one refused and nothing closed", err, findings)
+	}
+}
+
 func TestTakingOnAnUnknownRaceFindingWritesNothing(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)
@@ -350,6 +414,12 @@ func TestIncompleteRaceRecordsAreRefusedAtError(t *testing.T) {
 		}},
 		{name: "a take-on naming nothing", op: "daemon.wsm.take_on_race_findings", call: func(s *store, repo RepoKey) error {
 			return s.TakeOnRaceFindings(context.Background(), repo, nil, instant)
+		}},
+		{name: "a close naming nothing", op: "daemon.wsm.close_race_findings", call: func(s *store, repo RepoKey) error {
+			return s.CloseRaceFindings(context.Background(), repo, nil, instant)
+		}},
+		{name: "a close with no instant", op: "daemon.wsm.close_race_findings", call: func(s *store, repo RepoKey) error {
+			return s.CloseRaceFindings(context.Background(), repo, []RaceFindingRef{raceTest}, time.Time{})
 		}},
 		{name: "a fix with no instant", op: "daemon.wsm.fix_race_findings", call: func(s *store, repo RepoKey) error {
 			_, err := s.FixRaceFindings(context.Background(), repo, time.Time{})

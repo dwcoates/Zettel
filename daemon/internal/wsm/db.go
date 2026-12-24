@@ -937,6 +937,8 @@ type DB interface {
 	CheckRaceFindings(ctx context.Context, repo RepoKey, refs []RaceFindingRef) error
 	// TakeOnRaceFindings records that a dispatch took on the findings named.
 	TakeOnRaceFindings(ctx context.Context, repo RepoKey, refs []RaceFindingRef, at time.Time) error
+	// CloseRaceFindings records that a deploy carried the named findings' fix.
+	CloseRaceFindings(ctx context.Context, repo RepoKey, refs []RaceFindingRef, at time.Time) error
 	// FixRaceFindings marks every race finding taken on fixed.
 	FixRaceFindings(ctx context.Context, repo RepoKey, at time.Time) (int, error)
 	// IgnoredRecordKinds answers every kind of log record the deploy checks

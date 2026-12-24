@@ -1294,6 +1294,14 @@ func (o *orchestrator) DecideDeployCheck(ctx context.Context, ws ids.WorkspaceID
 		o.holdEscalated(ctx, q, m, d.Summary, d.Problems, window, true, fields)
 		return nil
 	}
+	// A RACE AN APPROVAL NAMES IS ONE THIS DEPLOY FIXED: a remediation whose own
+	// gate found the race fixes it before it lands, so no later landing would
+	// close it, and the finding stood open past its fix (2026-12-24). It is
+	// closed before the check is released, so an approval that could not close
+	// it decides nothing.
+	if err := o.closeRaces(ctx, q.key, m, d.Problems, fields); err != nil {
+		return err
+	}
 	// A CHECK THAT COULD NOT RUN IS READ THROUGH ITS APPROVAL: its window was
 	// never recorded, so the next check's window would start where the last
 	// recorded one ended and hold everything this one could not read. On
@@ -1680,16 +1688,37 @@ func (o *orchestrator) takeOnRaces(ctx context.Context, repo wsm.RepoKey, proble
 	if len(refs) == 0 {
 		return
 	}
-	names := make([]string, 0, len(refs))
-	for _, r := range refs {
-		names = append(names, r.String())
-	}
-	fields = withField(fields, "race_findings", strings.Join(names, ","))
+	fields = withField(fields, "race_findings", raceNames(refs))
 	if err := o.deps.DB.TakeOnRaceFindings(ctx, repo, refs, o.deps.Now()); err != nil {
 		o.deps.Log.Global().Error(opRaceFinding, "the decided race findings could not be recorded as taken on; the next check finds them open", withField(fields, "error", err.Error()))
 		return
 	}
 	o.deps.Log.Global().Info(opRaceFinding, "recorded the decided race findings as taken on by the lead", fields)
+}
+
+// closeRaces records every race finding PROBLEMS name in REPO as fixed by the
+// deploy check M is of. A write that fails is recorded at ERROR and answered.
+func (o *orchestrator) closeRaces(ctx context.Context, repo wsm.RepoKey, m wsm.DeployCheck, problems []DeployProblem, fields dlog.Context) error {
+	refs := raceRefs(problems)
+	if len(refs) == 0 {
+		return nil
+	}
+	fields = withField(fields, "race_findings", raceNames(refs))
+	if err := o.deps.DB.CloseRaceFindings(ctx, repo, refs, m.OwedAt); err != nil {
+		o.deps.Log.Global().Error(opRaceFinding, "the race findings the deploy fixed could not be closed; the approval is not recorded and the queue stays held", withField(fields, "error", err.Error()))
+		return err
+	}
+	o.deps.Log.Global().Info(opRaceFinding, "closed the race findings the approved deploy fixed", fields)
+	return nil
+}
+
+// raceNames is REFS as one record field names them.
+func raceNames(refs []wsm.RaceFindingRef) string {
+	names := make([]string, 0, len(refs))
+	for _, r := range refs {
+		names = append(names, r.String())
+	}
+	return strings.Join(names, ",")
 }
 
 // escalationBrief is what a check was escalated with, kept on the owed check
