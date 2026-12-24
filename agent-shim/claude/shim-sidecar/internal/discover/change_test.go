@@ -223,9 +223,9 @@ func TestChangeProbeStatesEveryTickAtDebug(t *testing.T) {
 }
 
 func TestChangeProbeStatesAnUnreadableDirectoryOnce(t *testing.T) {
-	// Arrange: a directory that is REAL and cannot be read is not a vanishing —
-	// every file under it is now found only by the full rescan, which is a fault
-	// an operator has to see, stated once rather than once per poll.
+	// Arrange: a directory that is REAL and cannot be read is not a vanishing:
+	// every file under it waits, which is a fault an operator has to see, stated
+	// once rather than once per look.
 	if os.Geteuid() == 0 {
 		t.Skip("root reads a 0o000 directory, so the refusal this subject needs cannot be staged")
 	}
@@ -246,6 +246,39 @@ func TestChangeProbeStatesAnUnreadableDirectoryOnce(t *testing.T) {
 	rec := requireOnceIn(t, parseLogLines(t, *logs), "discover-change", "warn")
 	if got := ctxString(t, rec, "path"); got != Normalize(project) {
 		t.Fatalf("the refusal names path %q, want the unreadable directory %q", got, Normalize(project))
+	}
+}
+
+func TestAReportedDirectoryThatCannotBeReadIsAnsweredUnread(t *testing.T) {
+	// Arrange: a reported directory with a new file in it that nobody may read.
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a 0o000 directory, so the refusal this subject needs cannot be staged")
+	}
+	d, base, _, _ := fixture(t, "config-a/projects/proj/sess-1.jsonl")
+	d.Scan()
+	project := filepath.Join(base, "config-a", "projects", "proj")
+	if err := os.WriteFile(filepath.Join(project, "sess-2.jsonl"), nil, 0o644); err != nil {
+		t.Fatalf("writing the new transcript: %v", err)
+	}
+	if err := os.Chmod(project, 0o000); err != nil {
+		t.Fatalf("chmod %s: %v", project, err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(project, 0o755) })
+	named := map[string]bool{Normalize(project): true}
+
+	// Act: one look while it is unreadable, and one after.
+	refused, unread := d.ScanChanged(named)
+	if err := os.Chmod(project, 0o755); err != nil {
+		t.Fatalf("chmod %s: %v", project, err)
+	}
+	read, stillUnread := d.ScanChanged(named)
+
+	// Assert.
+	if len(refused) != 0 || !slices.Equal(unread, []string{Normalize(project)}) {
+		t.Fatalf("the unreadable directory answered %v with %v unread, want nothing found and itself unread", refused, unread)
+	}
+	if got := paths(t, project, probed(read)); !slices.Equal(got, []string{"sess-2.jsonl"}) || len(stillUnread) != 0 {
+		t.Fatalf("once readable it answered %v with %v unread, want its new transcript and none", got, stillUnread)
 	}
 }
 

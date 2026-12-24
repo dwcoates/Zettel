@@ -263,6 +263,46 @@ func TestAPausedPathIsReportedOnceItIsResumed(t *testing.T) {
 	}
 }
 
+func TestIsPausedTellsAPausedPathFromOneThatIsNotReported(t *testing.T) {
+	tests := []struct {
+		name string
+		act  func(w *watchHarness, path string)
+		want bool
+	}{
+		{name: "a path never asked for", act: func(*watchHarness, string) {}},
+		{name: "a reported path", act: func(w *watchHarness, path string) { w.watches.keep(wanted(path)) }},
+		{name: "a paused path", want: true, act: func(w *watchHarness, path string) {
+			w.watches.keep(wanted(path))
+			w.watches.pause(path)
+		}},
+		{name: "a resumed path", act: func(w *watchHarness, path string) {
+			w.watches.keep(wanted(path))
+			w.watches.pause(path)
+			w.watches.resume(path)
+		}},
+		{name: "a refused path", act: func(w *watchHarness, path string) {
+			w.openErr = errors.New("kqueue: too many open files")
+			w.watches.keep(wanted(path))
+			w.watches.pause(path)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			w := newWatchHarness(t)
+			path := w.file(t, "a")
+
+			// Act.
+			tt.act(w, path)
+
+			// Assert.
+			if got := w.watches.isPaused(path); got != tt.want {
+				t.Fatalf("isPaused = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestResumingAPathThatWasNotPausedAsksNothing(t *testing.T) {
 	// Arrange.
 	w := newWatchHarness(t)
