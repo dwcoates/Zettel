@@ -73,3 +73,40 @@ database and its write-ahead log (WAL). No profile session was used.
 | Ledger | 7.6 million rows, 2.1 GB | under 100,000 rows, 20 MB |
 | Written to disk | 10.5 GB a day | under 1 GB a day |
 | WAL at its largest | 788 MB | under 64 MB |
+
+## Design: the ledger holds only what the entry row cannot answer
+
+What the ledger guarantees today, and must go on guaranteeing: a write that was
+applied once is never applied again, even after a newer write replaced it.
+
+- **A row's current write is absorbed by `entry.write_id`**, which is unique and
+  never expires. It needs no ledger row.
+- **The ledger records a write only when another write replaces it**, in the
+  replacing transaction. A row written once never touches the ledger.
+- **A replaced file-plane write** takes the replacing batch's file and offset. For
+  the same file that offset is never below the true one, so the existing sweep can
+  only keep it too long. With no such offset it is kept.
+- **A replaced progress write of the live stream** is removed once a later batch of
+  the same producer has committed, because the shim never resends anything older.
+- **Every other replaced stream write is kept**, because a restarted shim can mint
+  its id again. These were about 0.1% of the newest 300,000 stream rows.
+- `write_ledger_upsert_key` has no reader and is not carried over.
+
+Two cases a simpler version gets wrong, each needing its own test:
+
+- One batch can hold two writes of the same row. If its reply is lost, the whole
+  batch comes again, and the first of the two must still be absorbed.
+- When a late write lands after a unit's conclusion, the store writes the
+  conclusion again (`concludedAfter`). The row then names the conclusion's write,
+  so the late write's own id has to go in the ledger.
+
+To prove before it is built:
+
+- No shim code path mints a progress write's id from a fixed name.
+- An attempt the shim gave up on cannot commit after that shim's next batch.
+
+Moving the live database over is its own problem. On a copy, on a loaded machine,
+dropping `write_ledger_upsert_key` alone held the writer for 56 s, so neither a
+`DROP` nor a rewrite of the file can run in one step while the store serves.
+Deleting in small batches took about 1 s each under the same load, for few rows.
+Both need timing again on a quiet machine before one is chosen.
