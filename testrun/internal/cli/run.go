@@ -72,6 +72,9 @@ type Deps struct {
 	IgnoredList string
 	// Pid names the run in the CSV.
 	Pid int
+	// Phases is what a run of two phases (Args.First) needs beside; nil in any
+	// other run.
+	Phases *Phases
 	// Workspace refuses a Go workspace that would build something a module's
 	// own go.mod does not state (gowork.Check).
 	Workspace func(repo string) error
@@ -293,7 +296,10 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		d: d, a: a, ev: ev, req: req, layout: layout, resolved: resolved, mode: mode, sandboxErr: sandboxErr,
 		planning: planning, startBranch: startBranch, startCommit: startCommit,
 	}
-	p, err := j.plan(ctx, log, selected, hist)
+	if len(a.First) > 0 {
+		return j.phases(ctx, selected, hist)
+	}
+	p, err := j.plan(ctx, log, selected, hist, true)
 	if err != nil {
 		return j.unplannable(ctx, selected, err)
 	}
@@ -313,7 +319,7 @@ type job struct {
 	resolved   selection.Resolved
 	mode       reuse.Mode
 	sandboxErr error
-	// planning is when the run began to plan.
+	// planning is when the run, or the phase of it J is, began to plan.
 	planning                 time.Time
 	startBranch, startCommit string
 }
@@ -328,8 +334,9 @@ type planned struct {
 	// says each failure for a person.
 	unbuilt   []run.SuiteResult
 	unplanned []string
-	// placed says no file is read by no suite; unplaced names those that are,
-	// and placementErr is why that could not be told.
+	// placed says no file is read by no suite, as far as the plan was asked to
+	// check it; unplaced names those that are, and placementErr is why that
+	// could not be told.
 	placed       bool
 	unplaced     []string
 	placementErr error
@@ -340,9 +347,19 @@ type planned struct {
 // where any other failure to plan is the runner's own.
 type refusedError struct{ error }
 
-// errPlanningCut is a planning that began no further step, since its context
-// had ended.
-var errPlanningCut = errors.New("its suites are not planned further")
+// planningCut is a planning that began no further step, since its context had
+// ended; met is what its suites had answered by then, nil for nothing.
+type planningCut struct{ met error }
+
+func (planningCut) Error() string { return "its suites are not planned further" }
+
+// sayMet says what the suites of a planning ERR says was cut had answered.
+func (j job) sayMet(err error) {
+	var cut planningCut
+	if errors.As(err, &cut) && cut.met != nil {
+		j.d.Log.Infof("what the suites' planning answered when the run was stopped: %v", cut.met)
+	}
+}
 
 // abort ends a run of SELECTED that stops before it runs a unit (stopped).
 func (j job) abort(ctx context.Context, selected []roster.Suite, format string, args ...any) int {
@@ -350,13 +367,14 @@ func (j job) abort(ctx context.Context, selected []roster.Suite, format string, 
 }
 
 // plan builds SELECTED into units, decides which of them an earlier run's pass
-// covers, checks that every file is placed, and lays the rest out on the
-// capacity the run is planned on by HIST. It says what it finds through LOG.
+// covers, checks that every file is placed when CHECKPLACED (one check covers a
+// run of two phases), and lays the rest out on the capacity the run is planned
+// on by HIST. It says what it finds through LOG.
 //
 // A CUT RUN BEGINS NO STEP OF A SUITE'S PLANNING: not every step waits for a
 // core seat, which is what else would refuse it. Once CTX has ended, plan
-// answers errPlanningCut.
-func (j job) plan(ctx context.Context, log *run.Log, selected []roster.Suite, hist *history.Store) (planned, error) {
+// answers planningCut.
+func (j job) plan(ctx context.Context, log *run.Log, selected []roster.Suite, hist *history.Store, checkPlaced bool) (planned, error) {
 	d := j.d
 	// Building units can mean `go list`, `vitest list` and npm installs, and
 	// deciding them hashes their inputs, so the suites build side by side and
@@ -369,14 +387,11 @@ func (j job) plan(ctx context.Context, log *run.Log, selected []roster.Suite, hi
 	decideErrs := make([]error, len(selected))
 	// Asked before any suite's own error, which the cut may have caused: those
 	// are told beside the cut, never as what ended the run.
-	cut := func() bool {
+	cut := func() error {
 		if ctx.Err() == nil {
-			return false
+			return nil
 		}
-		if err := errors.Join(slices.Concat(buildErrs, narrowErrs, decideErrs)...); err != nil {
-			log.Infof("what the suites' planning answered when the run was stopped: %v", err)
-		}
-		return true
+		return planningCut{met: errors.Join(slices.Concat(buildErrs, narrowErrs, decideErrs)...)}
 	}
 	buildStart := d.Clock.Now()
 	reuse.SideBySide(len(selected), len(selected), func(i int) {
@@ -390,8 +405,8 @@ func (j job) plan(ctx context.Context, log *run.Log, selected []roster.Suite, hi
 			built[i], narrowErrs[i] = j.resolved.Narrow(selected[i], built[i])
 		}
 	})
-	if cut() {
-		return planned{}, errPlanningCut
+	if err := cut(); err != nil {
+		return planned{}, err
 	}
 	log.Infof("built the units of %d suites in %.1fs", len(selected), d.Clock.Now().Sub(buildStart).Seconds())
 	if err := errors.Join(narrowErrs...); err != nil {
@@ -417,8 +432,8 @@ func (j job) plan(ctx context.Context, log *run.Log, selected []roster.Suite, hi
 		}
 		built[i] = d.Reuse.Confine(decided[i], reuse.SkipReused(decided[i], built[i]))
 	})
-	if cut() {
-		return planned{}, errPlanningCut
+	if err := cut(); err != nil {
+		return planned{}, err
 	}
 	log.Infof("decided the units of %d suites in %.1fs", len(selected), d.Clock.Now().Sub(decideStart).Seconds())
 	if err := errors.Join(decideErrs...); err != nil {
@@ -454,7 +469,7 @@ func (j job) plan(ctx context.Context, log *run.Log, selected []roster.Suite, hi
 	// fails the run once its units ended, as an unplaced file does: the suite
 	// may be one this run did not select, and the rest are still judged.
 	out := planned{hist: hist, verdicts: verdicts}
-	if !j.a.Targeted {
+	if checkPlaced && !j.a.Targeted {
 		var err error
 		out.unplaced, err = d.Reuse.Unplaced(verdicts)
 		if reuse.FailsItsSuiteAlone(err) {
@@ -522,6 +537,7 @@ func (j job) unplannable(ctx context.Context, selected []roster.Suite, err error
 		j.ev.Refused(err.Error())
 		return 1
 	}
+	j.sayMet(err)
 	return j.abort(ctx, selected, "%v", err)
 }
 
@@ -534,7 +550,7 @@ func (j job) alone(ctx context.Context, selected []roster.Suite, p planned) int 
 	}
 	// The last step a cut can stop before a plan-only run answers its plan.
 	if ctx.Err() != nil {
-		return j.abort(ctx, selected, "%v", errPlanningCut)
+		return j.abort(ctx, selected, "%v", planningCut{})
 	}
 	ev.Planned(p.plan.Specs, d.RunLog)
 	if a.PlanOnly {
@@ -643,6 +659,9 @@ type settleInputs struct {
 	repo         string
 	startBranch  string
 	startCommit  string
+	// earlier is a failure of the run's before these units: its first phase's
+	// records (phases.go).
+	earlier error
 }
 
 // settleRun records a run whose units have ended, judges it, and answers its
@@ -656,7 +675,7 @@ func settleRun(ctx context.Context, d Deps, a Args, in settleInputs) (int, strin
 		log.Errorf("%s", detail)
 		return 1, detail
 	}
-	if err := recordRun(ctx, d, in); err != nil {
+	if err := errors.Join(in.earlier, recordRun(ctx, d, in)); err != nil {
 		return fail("%v", err)
 	}
 	passed, failed := partition(in.suiteResults)
@@ -742,7 +761,7 @@ var unitOutcomes = suiteOutcomes
 // runTimes is what pushTimes reports of the whole run: when its units ran,
 // what its plan predicted, and how many of each suite's units it reused.
 type runTimes struct {
-	// planning is when the run began to plan.
+	// planning is when the run, or its phase, began to plan.
 	planning   time.Time
 	start, end time.Time
 	predicted  float64

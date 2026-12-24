@@ -12,6 +12,7 @@ import (
 
 	testrunv1 "zettel/proto/testrun/v1"
 
+	"zettel/testrun/gatephases"
 	"zettel/testrun/internal/reuse"
 	"zettel/testrun/internal/selection"
 	"zettel/testrun/roster"
@@ -34,6 +35,9 @@ type Args struct {
 	Coverage bool
 	// Selected is the --suites narrowing; EMPTY MEANS EVERY SUITE.
 	Selected []string
+	// First (--first) names the suites that run first: the others run only once
+	// every one of these has passed (phases.go). Empty in a run of one phase.
+	First []string
 	// NoReuse (--no-reuse) runs every selected suite even when an earlier
 	// run passed its exact inputs (zettel/testrun/internal/reuse).
 	NoReuse bool
@@ -75,7 +79,7 @@ func (a Args) ReuseMode() reuse.Mode {
 }
 
 // ParseArgs reads `--module DIR [--record --record-out PATH] [--coverage]
-// [--no-reuse] [--suites a,b] [--selection PATH] [--events-fd N]`. An unknown suite is an error, never a silently empty run:
+// [--no-reuse] [--suites a,b [--first a]] [--selection PATH] [--events-fd N]`. An unknown suite is an error, never a silently empty run:
 // a caller that misspells a suite must not be told it passed.
 func ParseArgs(argv []string) (Args, error) {
 	var a Args
@@ -124,19 +128,29 @@ func ParseArgs(argv []string) (Args, error) {
 				return Args{}, errors.New("--suites needs a comma-separated suite list")
 			}
 			i++
-			sel, err := parseSuites(argv[i])
+			sel, err := parseSuites("--suites", argv[i])
 			if err != nil {
 				return Args{}, err
 			}
 			a.Selected = append(a.Selected, sel...)
+		case arg == gatephases.Flag:
+			if i+1 >= len(argv) {
+				return Args{}, fmt.Errorf("%s needs a comma-separated suite list", arg)
+			}
+			i++
+			first, err := parseSuites(arg, argv[i])
+			if err != nil {
+				return Args{}, err
+			}
+			a.First = append(a.First, first...)
 		case strings.HasPrefix(arg, "--suites="):
-			sel, err := parseSuites(strings.TrimPrefix(arg, "--suites="))
+			sel, err := parseSuites("--suites", strings.TrimPrefix(arg, "--suites="))
 			if err != nil {
 				return Args{}, err
 			}
 			a.Selected = append(a.Selected, sel...)
 		default:
-			return Args{}, fmt.Errorf("unknown argument '%s', expected --record, --record-out, --coverage, --no-reuse, --profile, --suites <list>, --selection <path> or --events-fd <n>", arg)
+			return Args{}, fmt.Errorf("unknown argument '%s', expected --record, --record-out, --coverage, --no-reuse, --profile, --suites <list>, --first <list>, --selection <path> or --events-fd <n>", arg)
 		}
 	}
 	if a.Module == "" {
@@ -146,6 +160,9 @@ func ParseArgs(argv []string) (Args, error) {
 		// A selection names its own tests; a suite list, a canonical timing
 		// history or a coverage report is a whole-suite run's.
 		return Args{}, errors.New("--selection cannot be combined with --suites, --record or --coverage")
+	}
+	if err := a.firstPhase(); err != nil {
+		return Args{}, err
 	}
 	if a.Record && a.Coverage {
 		// Instrumentation and the report units inflate every Go and vitest
@@ -267,17 +284,40 @@ func ParseFinishRecordArgs(argv []string) (FinishRecordArgs, error) {
 	return a, nil
 }
 
-func parseSuites(spec string) ([]string, error) {
+// firstPhase refuses a --first the run cannot stage: beside what reads the run
+// as one plan, or naming a suite the run does not select or all of them.
+func (a Args) firstPhase() error {
+	if len(a.First) == 0 {
+		return nil
+	}
+	if a.Selection != "" || a.Record || a.Coverage {
+		return errors.New("--first cannot be combined with --selection, --record or --coverage: each reads the run as one plan")
+	}
+	for _, name := range a.First {
+		if !a.Selects(name) {
+			return fmt.Errorf("--first names the suite '%s', which the run does not select", name)
+		}
+	}
+	for _, s := range roster.Suites {
+		if a.Selects(s.Name) && !slices.Contains(a.First, s.Name) {
+			return nil
+		}
+	}
+	return errors.New("--first names every suite the run selects, so nothing would run after them")
+}
+
+// parseSuites reads SPEC, the suite list FLAG takes.
+func parseSuites(flag, spec string) ([]string, error) {
 	if spec == "" {
-		return nil, errors.New("--suites needs at least one suite name")
+		return nil, fmt.Errorf("%s needs at least one suite name", flag)
 	}
 	var out []string
 	for name := range strings.SplitSeq(spec, ",") {
 		if name == "" {
-			return nil, fmt.Errorf("--suites contains an empty suite name: '%s'", spec)
+			return nil, fmt.Errorf("%s contains an empty suite name: '%s'", flag, spec)
 		}
 		if _, ok := roster.Lookup(name); !ok {
-			return nil, fmt.Errorf("--suites names an unknown suite '%s'; known suites: %s", name, strings.Join(roster.Names(), " "))
+			return nil, fmt.Errorf("%s names an unknown suite '%s'; known suites: %s", flag, name, strings.Join(roster.Names(), " "))
 		}
 		out = append(out, name)
 	}

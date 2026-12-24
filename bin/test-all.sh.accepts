@@ -1,0 +1,4 @@
+# The optional flags bin/test-all.sh takes, one per line. The merge queue reads
+# this in the tree it tests (daemon/internal/merge, testrun/gatephases), whose
+# script may be older than the daemon, before it uses one.
+--first

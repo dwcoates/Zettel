@@ -883,3 +883,63 @@ func TestALineThatCannotBeLeftIsSaidAsTheGovernorTurnsOn(t *testing.T) {
 		t.Fatalf("Next = %+v, %v; want the line it could not leave", answer.grant, answer.err)
 	}
 }
+
+// TestARunsPlanningAndItsUnitsShareOneLine is a run that plans some units while
+// others ask for their cores (cli's runs of two phases): its planning's hold is
+// a copy of the run's Host, cut by itself.
+func TestARunsPlanningAndItsUnitsShareOneLine(t *testing.T) {
+	cases := []struct {
+		name string
+		cut  bool
+		want error
+	}{
+		{name: "each has its cores once there are some"},
+		{name: "a planning cut in the line holds up no unit", cut: true, want: seats.ErrCut},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: another run holds all but one core, a unit of this one
+			// waits for two at the head of the line, and a listing behind it.
+			dir, s := t.TempDir(), budgetOf(12)
+			giveBack := newBudgetRun(dir, 1, s).started(t, "theirs", 11, 30)
+			r := newBudgetRun(dir, 2, s)
+			unit := r.askFor(t, sched.Unit{ID: "u", Cores: 2, Est: 5})
+			<-r.log.waits
+			stop := make(chan struct{})
+			planning := r.Host
+			planning.Cut = stop
+			listed := make(chan error, 1)
+			go func() {
+				release, err := planning.Hold("listing", 1, 1.1)
+				if err == nil {
+					err = release()
+				}
+				listed <- err
+			}()
+			<-r.log.waits
+
+			// Act
+			var err error
+			if tc.cut {
+				close(stop)
+				err = <-listed
+			}
+			giveBack()
+			got := <-unit
+			if !tc.cut {
+				err = <-listed
+			}
+
+			// Assert
+			if !errors.Is(err, tc.want) || tc.want == nil && err != nil {
+				t.Fatalf("the listing's hold ended with %v, want %v", err, tc.want)
+			}
+			if got.err != nil || got.grant.Unit.ID != "u" {
+				t.Fatalf("the unit's ask = %+v, %v; want its cores", got.grant, got.err)
+			}
+			if err := got.grant.Release(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}

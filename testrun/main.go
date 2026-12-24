@@ -59,6 +59,7 @@ import (
 	"zettel/testrun/internal/redundancy/vitestmeasure"
 	"zettel/testrun/internal/reuse"
 	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/sched"
 	"zettel/testrun/internal/seats"
 	"zettel/testrun/internal/suites"
 	"zettel/testrun/internal/testtimes"
@@ -142,10 +143,24 @@ func sentinelCmd(log *run.Log, argv []string) int {
 // after the lifeline (life.Sentinel).
 const runnerEventsFD = 4
 
-// ignoredFile is the file of a run's scratch directory that names what git
+// ignoredFile is the file of a layer's scratch directory that names what git
 // ignores in the checkout (suites.Layout.IgnoredList). A plan spells it as a
-// run does, so both give a unit that is told it one key.
+// run does, and each phase of a run of two as a run of one, so all give a unit
+// that is told it one key.
 const ignoredFile = "ignored.json"
+
+// reuseRunner is the reuse layer over DEPS that keeps its files, a suite's
+// profile and the list of what git ignores, in WORK.
+func reuseRunner(deps reuse.Deps, work string) *reuse.Runner {
+	deps.ProfileDir = work
+	return &reuse.Runner{Deps: deps, IgnoredList: filepath.Join(work, ignoredFile), Files: func() ([]string, error) { return reuse.ExecRepoFiles(deps.Repo) }}
+}
+
+// reuseLayer is reuseRunner for cli.
+func reuseLayer(deps reuse.Deps, work string) cli.Layer {
+	r := reuseRunner(deps, work)
+	return cli.Layer{Reuse: r, IgnoredList: r.IgnoredList}
+}
 
 // forwardEvents hands the invoker's --events-fd stream to the runner: the file
 // rides as the runner's first extra file, and the argument names the fd the
@@ -541,17 +556,42 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	if err != nil {
 		return aborted("%v", err)
 	}
-	reuseDeps, err := reuse.HostDeps(args.Module, self, work, &host, log)
-	if err != nil {
-		return aborted("%v", err)
-	}
-	// What git ignores, for the suites whose tests read sources alone, written
-	// once the suites are built (reuse.Runner.StartDeciding).
-	ignoredList := filepath.Join(work, ignoredFile)
 	host.WaitingForCPU = func(id string, state cores.CPUState) {
 		emitter.WaitingForCPU(id, state.BusyPercent, state.CapPercent)
 	}
 	host.CPUWaitEnded = emitter.CPUWaitEnded
+	// PLANNING WAITS FOR CORES ONLY WHILE WHAT IT PLANS WILL RUN: to the end of
+	// the run, or, of a run of two phases, until its first cannot pass
+	// (cli.Phases.Stop).
+	planning, stopPlanning := context.WithCancel(ctx)
+	defer stopPlanning()
+	planningHost := host
+	planningHost.Cut = planning.Done()
+	capacity := func() (sched.Capacity, error) {
+		f, err := host.InForce()
+		return f.Capacity(plan.Seats), err
+	}
+	var phases *cli.Phases
+	if len(args.First) > 0 {
+		if phases, err = readyPhases(args, log); err != nil {
+			return aborted("%v", err)
+		}
+	}
+	// The run's one set of host answers.
+	reuseDeps, err := reuse.HostDeps(args.Module, self, work, planningHost, log)
+	if err != nil {
+		return aborted("%v", err)
+	}
+	if phases != nil {
+		phases.Planning, phases.Stop, phases.Capacity = planning, stopPlanning, capacity
+		phases.Layer = func(work string) cli.Layer { return reuseLayer(reuseDeps, work) }
+		phases.Afresh = func(work string) (cli.Layer, error) {
+			suites.ForgetNpmDeps()
+			deps, err := reuse.HostDeps(args.Module, self, work, planningHost, log)
+			return reuseLayer(deps, work), err
+		}
+	}
+	layer := reuseLayer(reuseDeps, work)
 	// THE CPU GOVERNOR (cores.Governor): every run offers to govern the
 	// host's tests, and the first to hold the role does until it exits.
 	ticker := clock.System{}.NewTicker(cores.Tick)
@@ -597,7 +637,8 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		CPU:         unitCPU,
 		Used:        meter,
 		Events:      emitter,
-		Reuse:       &reuse.Runner{Deps: reuseDeps, IgnoredList: ignoredList, Files: func() ([]string, error) { return reuse.ExecRepoFiles(reuseDeps.Repo) }},
+		Reuse:       layer.Reuse,
+		Phases:      phases,
 		Log:         log,
 		Exec:        run.OSExec{Log: log, Grace: run.KillGrace, TmpParent: root, Prefix: prefix},
 		Clock:       run.WallClock{},
@@ -613,7 +654,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		Git:         gitinfo.Head,
 		Self:        self,
 		Work:        work,
-		IgnoredList: ignoredList,
+		IgnoredList: layer.IgnoredList,
 		Pid:         os.Getpid(),
 		RunLog:      os.Getenv(ramdisk.EnvRunLog),
 		Metrics:     metricsTarget,
@@ -880,9 +921,8 @@ func planCmd(log *run.Log, argv []string) int {
 			selected = append(selected, s)
 		}
 	}
-	ignoredList := filepath.Join(work, ignoredFile)
-	r := &reuse.Runner{Deps: d, IgnoredList: ignoredList, Files: func() ([]string, error) { return reuse.ExecRepoFiles(d.Repo) }}
-	layout := suites.Layout{Repo: d.Repo, Work: work, Self: self, IgnoredList: ignoredList}
+	r := reuseRunner(d, work)
+	layout := suites.Layout{Repo: d.Repo, Work: work, Self: self, IgnoredList: r.IgnoredList}
 	sandboxErr := r.Probe()
 	// Built, then decided, in a run's own order (cli.Run).
 	built := make([]suites.Units, len(selected))

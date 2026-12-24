@@ -75,6 +75,25 @@ func TestAPackagesNpmDepsAreEnsuredOnceARun(t *testing.T) {
 	}
 }
 
+func TestForgottenNpmDepsAreEnsuredAgain(t *testing.T) {
+	// Arrange: a package whose deps were ensured once.
+	module := t.TempDir()
+	asked, dir := filepath.Join(module, "asked"), filepath.Join(module, "webapp")
+	write(t, filepath.Join(module, "bin", "ensure-deps.sh"), "#!/bin/sh\necho \"$1\" >> '"+asked+"'\n", 0o755)
+	if err := ensureNpmDeps(module, dir); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	ForgetNpmDeps()
+	err := ensureNpmDeps(module, dir)
+
+	// Assert
+	if got, readErr := os.ReadFile(asked); err != nil || readErr != nil || string(got) != dir+"\n"+dir+"\n" {
+		t.Fatalf("ensured %q (%v, %v), want the package twice", got, err, readErr)
+	}
+}
+
 func TestEveryEnsureScriptRunsThroughRunEnsure(t *testing.T) {
 	// A hand-rolled exec of an ensure script would drift from runEnsure's
 	// environment and error shape; only ensure.go may collect combined output.

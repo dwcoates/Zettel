@@ -36,3 +36,8 @@ func ensureNpmDeps(module, dir string) error {
 	}))
 	return once.(func() error)()
 }
+
+// ForgetNpmDeps makes the next ask for any package's npm deps ensure them
+// again, for a run that plans anew once its checkout has changed. Nothing asks
+// for any meanwhile.
+func ForgetNpmDeps() { npmDeps.Clear() }
