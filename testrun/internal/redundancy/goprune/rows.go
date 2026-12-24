@@ -271,11 +271,20 @@ func takeRows(fset *token.FileSet, n *node, test string, rows []string) error {
 	}
 }
 
-// counted counts the identifiers of each thing fd names, its declaration one.
+// counted counts the identifiers of each thing fd names, its declaration one. A
+// key in a literal that is not plainly a list is a field's name.
 func counted(fd *ast.FuncDecl) map[*ast.Object]int {
 	out := map[*ast.Object]int{}
+	fields := map[ast.Expr]bool{}
 	ast.Inspect(fd, func(n ast.Node) bool {
-		if id, ok := n.(*ast.Ident); ok && id.Obj != nil {
+		if lit, ok := n.(*ast.CompositeLit); ok && !isList(lit.Type) {
+			for _, e := range lit.Elts {
+				if kv, ok := e.(*ast.KeyValueExpr); ok {
+					fields[kv.Key] = true
+				}
+			}
+		}
+		if id, ok := n.(*ast.Ident); ok && id.Obj != nil && !fields[id] {
 			out[id.Obj]++
 		}
 		return true
@@ -308,8 +317,17 @@ type span struct{ from, to int }
 func (s *source) around(fset *token.FileSet, n ast.Node) span {
 	at := span{fset.Position(n.Pos()).Offset, fset.Position(n.End()).Offset}
 	blank := func(b []byte) int { return len(b) - len(bytes.TrimLeft(b, " \t")) }
-	if i := at.to + blank(s.src[at.to:]); i < len(s.src) && s.src[i] == ',' {
-		at.to = i + 1
+	comma := at.to + blank(s.src[at.to:])
+	for _, c := range s.ast.Comments {
+		for _, c := range c.List { // between it and its comma
+			if fset.Position(c.Pos()).Offset == comma {
+				comma = fset.Position(c.End()).Offset
+				comma += blank(s.src[comma:])
+			}
+		}
+	}
+	if comma < len(s.src) && s.src[comma] == ',' {
+		at.to = comma + 1
 	}
 	at.to += blank(s.src[at.to:])
 	start := bytes.LastIndexByte(s.src[:at.from], '\n') + 1

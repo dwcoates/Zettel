@@ -19,13 +19,17 @@ func TestMeasureGoesOnFromItsJournal(t *testing.T) {
 	// of a CPU hour.
 	module := writeModule(t, shop)
 	price := filepath.Join(module, "price", "price_test.go")
+	// traces are those of the whole tests, before anything is broken: a table's
+	// rows are traced again each time.
 	run := func(t *testing.T, out string, after int) (x *measure.Matrix, said string, traces, runs int, err error) {
+		broken := false
 		xs, said, err := measureWith(t, module, out, proc.OSExec, func(ctx context.Context, c proc.Cmd) (proc.Result, error) {
 			if runs++; runs > after {
 				return proc.Result{}, errors.New("cut")
 			}
 			for _, kv := range c.Env {
-				if strings.HasPrefix(kv, gofault.EnvTrace+"=") {
+				broken = broken || strings.HasPrefix(kv, gofault.EnvMutant+"=")
+				if !broken && strings.HasPrefix(kv, gofault.EnvTrace+"=") {
 					traces++
 				}
 			}

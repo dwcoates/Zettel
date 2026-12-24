@@ -290,18 +290,16 @@ func TestWithoutRefuses(t *testing.T) {
 	cases := []struct {
 		name string
 		exec proc.Exec
-		gone string
 		edit func(adapter) error
 		want string
 	}{
-		{"a go command that cannot start", answer(proc.Result{}, errors.New("no such program")), "TestA/b", nil, "no such program"},
-		{"a build that never ends", answer(proc.Result{TimedOut: true, Lines: output("a_test.go:6:2: x")}, nil), "TestA/b", nil, "timed out true"},
-		{"an error in no narrowed test's file", answer(proc.Result{Exit: 1, Lines: output("b_test.go:3:2: undefined: x")}, nil), "TestA/b", nil, "undefined: x"},
-		{"a line that is no number", answer(proc.Result{Exit: 1, Lines: output("a_test.go:99999999999999999999:2: x")}, nil), "TestA/b", nil, "99999999999999999999"},
-		{"a row the source does not hold", nil, "TestA/c", nil, "no one place holds its row TestA/c"},
-		{"no overlay", nil, "TestA/b", func(a adapter) error { return os.Remove(a.m.overlay) }, "overlay.json"},
-		{"an overlay that is none", nil, "TestA/b", func(a adapter) error { return os.WriteFile(a.m.overlay, []byte("{"), 0o644) }, "read "},
-		{"a test file already replaced", nil, "TestA/b", func(a adapter) error {
+		{"a go command that cannot start", answer(proc.Result{}, errors.New("no such program")), nil, "no such program"},
+		{"a build that never ends", answer(proc.Result{TimedOut: true, Lines: output("a_test.go:6:2: x")}, nil), nil, "timed out true"},
+		{"an error in no narrowed test's file", answer(proc.Result{Exit: 1, Lines: output("b_test.go:3:2: undefined: x")}, nil), nil, "undefined: x"},
+		{"a line that is no number", answer(proc.Result{Exit: 1, Lines: output("a_test.go:99999999999999999999:2: x")}, nil), nil, "99999999999999999999"},
+		{"no overlay", nil, func(a adapter) error { return os.Remove(a.m.overlay) }, "overlay.json"},
+		{"an overlay that is none", nil, func(a adapter) error { return os.WriteFile(a.m.overlay, []byte("{"), 0o644) }, "read "},
+		{"a test file already replaced", nil, func(a adapter) error {
 			return os.WriteFile(a.m.overlay, fmt.Appendf(nil, `{"Replace":{%q:"/x"}}`, filepath.Join(a.p.dir, "a_test.go")), 0o644)
 		}, "a_test.go already"},
 	}
@@ -316,13 +314,56 @@ func TestWithoutRefuses(t *testing.T) {
 			}
 
 			// Act
-			_, _, err := a.Without(context.Background(), map[string][]string{"TestA": {tc.gone}})
+			_, _, err := a.Without(context.Background(), map[string][]string{"TestA": {"TestA/b"}})
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("without: %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// WHAT THE PRUNER CANNOT DO FOR ONE TEST costs that one its saving, and no
+// other test, nor the measurement.
+func TestWithoutKeepsATestThePrunerCannotNarrow(t *testing.T) {
+	// Arrange
+	builds := 0
+	a := tabled(t, func(context.Context, proc.Cmd) (proc.Result, error) {
+		builds++
+		return proc.Result{}, nil
+	})
+
+	// Act
+	got, whole, err := a.Without(context.Background(), map[string][]string{"TestA": {"TestA/c"}, "TestB": {"TestB/b"}})
+
+	// Assert
+	if err != nil || builds != 1 || got.(adapter).p.without == "" {
+		t.Fatalf("%d builds (%v)", builds, err)
+	}
+	if len(whole) != 1 || !strings.HasPrefix(whole["TestA"], "its rows cannot be taken out: ") || !strings.HasSuffix(whole["TestA"], "no one place holds its row TestA/c") {
+		t.Errorf("whole %q", whole)
+	}
+}
+
+// A BINARY GOES BY WHAT IS IN ITS SOURCES, so one another pruner leaves is
+// another.
+func TestContents(t *testing.T) {
+	// Act
+	one := contents(map[string][]byte{"/a": []byte("x"), "/b": nil})
+
+	// Assert
+	for name, files := range map[string]map[string][]byte{
+		"another text": {"/a": []byte("y"), "/b": nil},
+		"another file": {"/a": []byte("x"), "/c": nil},
+		"a file less":  {"/a": []byte("x")},
+	} {
+		if contents(files) == one {
+			t.Errorf("%s goes by the same name", name)
+		}
+	}
+	if again := contents(map[string][]byte{"/b": nil, "/a": []byte("x")}); again != one {
+		t.Errorf("the same goes by %s and %s", one, again)
 	}
 }
 
@@ -336,7 +377,7 @@ func TestBlameOfALineInNoTest(t *testing.T) {
 	got, err := blame("a_test.go:3:8: \"os\" imported and not used\n", files, gone)
 
 	// Assert
-	const why = `"os" imported and not used`
+	const why = `it does not build without the rows it does not need: "os" imported and not used`
 	if want := map[string]string{"TestA": why, "TestB": why}; err != nil || !maps.Equal(got, want) {
 		t.Fatalf("blamed %q (%v), want %q", got, err, want)
 	}
