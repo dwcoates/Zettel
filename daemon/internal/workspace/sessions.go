@@ -2072,11 +2072,12 @@ func (f *Fleet) resumeThrough(ctx context.Context, log dlog.Logger, ws ids.Works
 	}
 	log = stampSession(log, hostSessionID)
 
-	// THE PHASES ARE WATCHED BEFORE THE SHIM IS DIALED, and that ordering is
-	// the whole point: the compaction runs INSIDE StartSession, so a watch
-	// opened after the call would subscribe to a fan-out that had already sent
-	// every frame it was going to send. The stream is closed the moment
-	// StartSession answers, whichever way it answered.
+	// THE PHASES ARE WATCHED BEFORE THE SHIM IS ASKED ANYTHING, and that
+	// ordering is the whole point: the compaction runs in the
+	// SummarizeConversation that precedes StartSession, so a watch opened after
+	// it would subscribe to a fan-out that had already sent every frame it was
+	// going to send. The stream is closed the moment StartSession answers,
+	// whichever way it answered.
 	configDir := accountRootFor(f.deps.Accounts, record.Dir, previous)
 	// THE ANSWER IS DURABLE BEFORE THE SHIM IS ASKED, so no bring-up after
 	// this one can ask the user to pay for the same read again
@@ -2137,51 +2138,29 @@ func (f *Fleet) relayCompactionPhases(
 	if onPhase == nil {
 		return func() {}
 	}
-	watchCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	stream, err := client.WatchSession(watchCtx)
+	stop, err := watchSessionUpdates(context.WithoutCancel(ctx), client, func(update *conversationv1.SessionUpdate) {
+		progress := update.GetCompactionProgress()
+		if progress == nil {
+			return
+		}
+		log.Info(opColdGate, "the cold gate's compaction reported a phase", dlog.Context{
+			dlog.KeyWorkspaceID: string(ws),
+			"phase":             progress.GetPhase().String(),
+			"tokens_before":     progress.GetTokensBefore(),
+			"tokens_after":      progress.GetTokensAfter(),
+			"error":             progress.GetError(),
+		})
+		onPhase(progress)
+	}, func(err error) {
+		log.Info(opColdGate, "the compaction phase stream ended before the re-open did",
+			dlog.Context{"cause": err.Error()})
+	})
 	if err != nil {
-		cancel()
 		log.Warn(opColdGate, "the remediated re-open runs without its compaction phases: the watch would not open",
 			dlog.Context{"cause": err.Error()})
 		return func() {}
 	}
-	done := make(chan struct{})
-	inflight.Standing(func() {
-		defer close(done)
-		for {
-			frame, err := stream.Recv()
-			if err != nil {
-				// The ordinary end is this relay's own cancel when the re-open
-				// answers, which is not news.
-				if watchCtx.Err() == nil {
-					log.Info(opColdGate, "the compaction phase stream ended before the re-open did",
-						dlog.Context{"cause": err.Error()})
-				}
-				return
-			}
-			progress := frame.GetUpdate().GetCompactionProgress()
-			if progress == nil {
-				continue
-			}
-			log.Info(opColdGate, "the cold gate's compaction reported a phase", dlog.Context{
-				dlog.KeyWorkspaceID: string(ws),
-				"phase":             progress.GetPhase().String(),
-				"tokens_before":     progress.GetTokensBefore(),
-				"tokens_after":      progress.GetTokensAfter(),
-				"error":             progress.GetError(),
-			})
-			onPhase(progress)
-		}
-	})
-	return func() {
-		// BOTH, IN THIS ORDER. The cancel ends the request the stream was
-		// opened under; the Close ends the stream from this side, which is
-		// what unblocks a Recv that is already parked on a frame that will
-		// never come. Either alone has left the reader goroutine parked.
-		cancel()
-		stream.Close()
-		<-done
-	}
+	return stop
 }
 
 // bringUpPath is WHICH of the three ways a client came up, and it is a
