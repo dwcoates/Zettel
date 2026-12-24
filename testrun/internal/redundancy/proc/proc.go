@@ -43,8 +43,8 @@ type Result struct {
 	Lines    []Line
 	Exit     int
 	TimedOut bool
-	// Strays says something it started outlived it and its group, holding
-	// its output open.
+	// Strays says something it started outlived it, out of its group and
+	// holding its output open. One that holds nothing open goes unseen.
 	Strays bool
 	Wall   time.Duration
 	CPU    time.Duration
@@ -69,14 +69,17 @@ const (
 	// group are gone. Reading what a pipe still holds, 64 KiB, takes under a
 	// millisecond; the rest is for a loaded host (2026-12-23).
 	drainBound = 2 * time.Second
-	// maxOutput is how much of a process's output is kept. The largest a
+	// maxOutput is how much memory a process's output may fill. The largest a
 	// healthy one writes is a module's go list, some 10 MB; a fault can write
 	// without end.
 	maxOutput = 128 << 20
+	// lineCost is what a line fills beside its bytes: the Line, and what the
+	// allocator rounds up. An empty one costs no less.
+	lineCost = 40
 )
 
 // OSExec is the real Exec. The process leads its own group, so a timeout
-// ends everything it started but what left the group.
+// ends it and everything it started but what left the group.
 func OSExec(ctx context.Context, c Cmd) (Result, error) {
 	if c.Timeout <= 0 {
 		return Result{}, fmt.Errorf("proc: %s has no timeout", c.Path)
@@ -109,6 +112,8 @@ func OSExec(ctx context.Context, c Cmd) (Result, error) {
 	case <-ctx.Done():
 		res.TimedOut = true
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		// It may have joined another group itself.
+		_ = cmd.Process.Kill()
 		err = <-waited
 	}
 	res.Wall = time.Since(start)
@@ -142,7 +147,7 @@ type output struct {
 	err   error
 }
 
-// readLines reads r to its end, keeping the first limit bytes.
+// readLines reads r to its end, keeping what fits in limit bytes of memory.
 func readLines(r io.Reader, start time.Time, limit int64) output {
 	var out output
 	kept := &io.LimitedReader{R: r, N: limit}
@@ -151,11 +156,12 @@ func readLines(r io.Reader, start time.Time, limit int64) output {
 		s, err := br.ReadString('\n')
 		if s != "" {
 			out.lines = append(out.lines, Line{At: time.Since(start), Text: strings.TrimRight(s, "\n")})
+			kept.N -= lineCost
 		}
 		if err == nil {
 			continue
 		}
-		if err == io.EOF && kept.N == 0 {
+		if err == io.EOF && kept.N <= 0 {
 			// Read on, so the process never blocks on a full pipe.
 			var cut int64
 			if cut, err = io.Copy(io.Discard, r); cut > 0 {
