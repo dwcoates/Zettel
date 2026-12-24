@@ -9,7 +9,17 @@ sources into a running Emacs while implementing or testing a change.
 of `zettel-workspace--log`, `zettel-workspace--log-verbose`, `zettel-workspace--info`,
 `zettel-workspace--warn`, `zettel-workspace--warn-once`, `zettel-workspace--error`, or
 `zettel-workspace--fatal`. Those rungs call `zettel-workspace--emit-log-record`; no other
-function may build a JSONL record or invoke `zettel-workspace--do-log-to-file`.
+function may build a JSONL record or invoke `zettel-workspace--do-log-to-file`,
+except `zettel-workspace--write-log-count`, which writes the count of a repeated record.
+
+An info record that says what one written to the same file less than a minute
+ago said is counted, not written (`log-repeats.el`, `../logging-contract.md`
+"Repeated records"). It is decided before the record is built, and a record is
+the same only when its site, identity and every named value are. So records
+meant to be paired or counted by a reader name what tells them apart, such as
+an id or an instant. The batch harness writes every record
+(`zettel-workspace-log-repeats--closed`); `test-log-repeats.el` alone opens the
+counting.
 
 Workspace records are written to a runtime-owned temporary target reached
 through `<workspace>/.claude/emacs/emacs.log`. The active file is capped at
