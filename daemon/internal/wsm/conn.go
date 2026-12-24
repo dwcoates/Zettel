@@ -133,7 +133,7 @@ func (s *store) withConn(ctx context.Context, db *sql.DB, kind OperationKind, op
 //
 // CAPTURED ON EVERY OPERATION, NAMED ONLY FOR A RECORD. Naming the frames is
 // most of a walk's cost: measured 2026-12-23 twenty frames deep, a named caller
-// cost 3.5 to 6.4us and six allocations, its addresses alone 1.3 to 1.9us and
+// cost 1.4 to 2.4us and six allocations, its addresses alone 0.5 to 1.0us and
 // none. The addresses are kept for every hold, not only one past its budget,
 // because a pressure record names the callers of the short holds that starved a
 // waiter together (outsideStore).
