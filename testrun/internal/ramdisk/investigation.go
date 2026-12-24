@@ -214,9 +214,19 @@ func investigationPrompt(t *Trouble, runLog string) string {
 	writeAnswer(&b, "diskutil list", t.List)
 	writeBlock(&b, "The host when the disk manager did not answer:", t.Host)
 	b.WriteString("\n## What the owner wants\n\n")
-	b.WriteString("- Find why the runner's RAM disks leak, why the disk manager wedged and why the registry lock's holder is stuck, with every link evidenced in logs.\n")
+	// ONLY WHAT WAS SEEN IS ASKED ABOUT. Asked why disks leaked, the manager
+	// wedged and the holder stuck when only the lock's wait had run out, a
+	// reader takes all three as fact (2026-12-24, when none was).
+	question := "why the disk manager did not answer"
+	switch {
+	case t.Lock != nil:
+		question = "what kept the registry lock's holder from letting it go"
+	case t.Answered():
+		question = "why the runner's RAM disks leaked"
+	}
+	fmt.Fprintf(&b, "- Find %s, with every link evidenced in logs.\n", question)
 	b.WriteString("- Fix the root cause in code, with tests.\n")
-	b.WriteString("- Never hand-repair: do not detach the leaked disks or restart the disk manager by hand; land the fix and let it heal the live state.\n")
+	b.WriteString("- Never hand-repair: do not detach a RAM disk, restart the disk manager or remove the registry lock by hand; land the fix and let it heal the live state.\n")
 	b.WriteString("- Mock every hdiutil, diskutil and workspace call in tests; never attach or detach a real RAM disk while developing.\n")
 	return b.String()
 }
