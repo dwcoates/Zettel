@@ -45,7 +45,9 @@ option go_package = "zettel/proto/frontend/v1;frontendv1";
 // linkable cannot differ.
 //
 // Pushed whole, and again only when the set changes, so a push is always a
-// change a page re-links its drawn bubbles for and a composer re-marks for.
+// change a page re-links its drawn bubbles for and a composer re-marks for. A
+// composer that is not on screen is sent its changed set once its workspace is
+// selected (zettel.v1.WatchHostWorkspaceResponse.mention_targets).
 message WorkspaceMentionTargets {
   // The targets: the Open section's in its drawn order, then the backlog's
   // rows in its drawn order, then the recently closed ones (the

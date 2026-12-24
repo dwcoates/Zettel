@@ -1575,6 +1575,9 @@ func (s *server) selectSubject(
 	reveal *frontendv1.FeedId,
 	resp proto.Message,
 ) (*zettelv1.SelectWorkspaceSuccess, *connect.Error) {
+	// The select's own render publishes the roster before this call is
+	// answered, so what follows a selection waits for the answer (hostMentions).
+	runAfterAnswer(ctx, s.selects.begin(subject.Record.ID))
 	if err := s.deps.Verbs.Select(ctx, subject.Record.ID, sw); err != nil {
 		// A CALLER THAT LEFT IS NOT A FAILURE. A user switching workspaces
 		// quickly cancels the select of the one they switched away from while

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"zettel/daemon/internal/dlog"
@@ -210,5 +211,66 @@ func TestAcceptStreamLogsUnderTheContractedOperation(t *testing.T) {
 				t.Fatalf("records = %+v, want %q under daemon.server.stream_accept naming the rpc", log.Records(), tc.message)
 			}
 		})
+	}
+}
+
+// TestWhatFollowsAnAnswerRunsOnceItIsWritten pins the order a selection's
+// mention targets depend on: the handler's answer is written before what was
+// put after it runs, and a request that never crossed the mux runs it at once.
+func TestWhatFollowsAnAnswerRunsOnceItIsWritten(t *testing.T) {
+	tests := []struct {
+		name    string
+		handler func(order *[]string) http.HandlerFunc
+		want    []string
+	}{
+		{name: "after the answer, in the order added", want: []string{"answer", "first", "second"},
+			handler: func(order *[]string) http.HandlerFunc {
+				return func(w http.ResponseWriter, r *http.Request) {
+					runAfterAnswer(r.Context(), func() { *order = append(*order, "first") })
+					runAfterAnswer(r.Context(), func() { *order = append(*order, "second") })
+					_, _ = w.Write([]byte("{}"))
+					*order = append(*order, "answer")
+				}
+			}},
+		{name: "a handler that panics still releases what waits on it", want: []string{"first"},
+			handler: func(order *[]string) http.HandlerFunc {
+				return func(_ http.ResponseWriter, r *http.Request) {
+					runAfterAnswer(r.Context(), func() { *order = append(*order, "first") })
+					panic("handler")
+				}
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			var order []string
+			mux := withAcceptWriter(tt.handler(&order), &streamFrames{})
+
+			// Act.
+			func() {
+				defer func() { _ = recover() }()
+				mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil))
+			}()
+
+			// Assert.
+			if !slices.Equal(order, tt.want) {
+				t.Fatalf("order = %v, want %v", order, tt.want)
+			}
+		})
+	}
+}
+
+// TestWhatFollowsAnAnswerRunsAtOnceOutsideTheMux pins the other half: with no
+// answer to wait for, nothing is left waiting.
+func TestWhatFollowsAnAnswerRunsAtOnceOutsideTheMux(t *testing.T) {
+	// Arrange.
+	ran := false
+
+	// Act.
+	runAfterAnswer(context.Background(), func() { ran = true })
+
+	// Assert.
+	if !ran {
+		t.Fatal("what follows the answer never ran")
 	}
 }

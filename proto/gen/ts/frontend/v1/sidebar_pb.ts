@@ -1587,7 +1587,8 @@ export type RosterOpenRow = Message<"frontend.v1.RosterOpenRow"> & {
   recencyGutter?: RosterOpenRowRecencyGutter | undefined;
 
   /**
-   * THE ROW'S STANDING UNDER THE FOLDS. DAEMON-HELD, always set: the daemon
+   * THE ROW'S STANDING UNDER THE FOLDS. DAEMON-HELD, always set in a sidebar's
+   * stream (left out of the editor's, WatchWorkspaceRosterReaderEditor): the daemon
    * alone decides which fold covers a row, so the sidebar draws or hides the
    * row by this arm and never re-derives coverage from the folds it draws.
    *

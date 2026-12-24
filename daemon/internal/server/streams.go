@@ -296,12 +296,15 @@ func rosterEnding() *zettelv1.WatchWorkspaceRosterResponse {
 // A coalesced or late subscriber is still sent a change that applies to what
 // it holds, because the difference is taken against what THIS subscription was
 // sent, never against the topic's previous value.
+//
+// The tree is trimmed to what the request's reader draws (rosterTrimFor)
+// before that difference is taken, so a change to nothing else sends no tree.
 func (s *server) watchWorkspaceRoster(
 	ctx context.Context,
-	_ *zettelv1.WatchWorkspaceRosterRequest,
+	req *zettelv1.WatchWorkspaceRosterRequest,
 	out streamSink[zettelv1.WatchWorkspaceRosterResponse],
 ) error {
-	sent := &rosterStreams{}
+	sent := &rosterStreams{trim: rosterTrimFor(req)}
 	return serveTopic(s, ctx, "WatchWorkspaceRoster", s.log, s.deps.Sidebar.Topic(), out,
 		func(push *frontendRoster) *zettelv1.WatchWorkspaceRosterResponse {
 			return &zettelv1.WatchWorkspaceRosterResponse{
@@ -314,6 +317,9 @@ func (s *server) watchWorkspaceRoster(
 // its first frame. It is the subscription's half of the revision chain: every
 // change names the revision it last sent as its base.
 type rosterStreams struct {
+	// trim cuts from every tree what the subscription's reader never draws,
+	// nil for a reader of the whole roster.
+	trim rosterTrim
 	// revision is the revision of the last push sent; meaningful once sentFirst.
 	revision  uint64
 	sentFirst bool
@@ -337,6 +343,9 @@ type rosterStreams struct {
 // sent.
 func (r *rosterStreams) unsent(push *frontendv1.RosterPush) *frontendv1.RosterPush {
 	tree, rows := rosterwalk.Split(push.GetWorkspaces())
+	if r.trim != nil {
+		r.trim(tree)
+	}
 	var out *frontendv1.RosterPush
 	if !r.sentFirst {
 		out = &frontendv1.RosterPush{
@@ -522,9 +531,17 @@ func (s *server) serveHost(
 	chosen, ackChosen := s.deps.Selections.Topic().SubscribeStream(streamCtx)
 	// THE MENTION TARGETS are the names the composer completes: the very set
 	// this workspace's page links (mentionTargets), resolved from the roster
-	// topic, which replays the roster in force, and sent only when it changes.
+	// topic, which replays the roster in force. The first set is sent at once,
+	// and a later one only while the workspace is selected (hostMentions).
 	rosters, ackRoster := s.deps.Sidebar.Topic().SubscribeStream(streamCtx)
-	targets := s.mentionTracker(string(ws))
+	targets := &hostMentions{tracker: s.mentionTracker(string(ws)), selects: &s.selects}
+	sendTargets := func(set *frontendv1.WorkspaceMentionTargets) *zettelv1.WatchHostWorkspaceResponse {
+		log.Debug(rpc, "sent a changed set of workspace mention targets",
+			dlog.Context{"targets": len(set.GetTargets())})
+		return &zettelv1.WatchHostWorkspaceResponse{
+			Push: &zettelv1.WatchHostWorkspaceResponse_MentionTargets{MentionTargets: set},
+		}
+	}
 	s.acceptStream(ctx, rpc)
 	log.Debug(rpc, "accepted a standing stream", nil)
 
@@ -599,16 +616,18 @@ func (s *server) serveHost(
 				log.Log(dlog.LevelDebug, rpc, subscriptionClosed, nil)
 				return nil
 			}
-			set, changed := targets.next(roster)
+			set, changed := targets.offer(roster)
 			if !changed {
 				ackRoster()
 				continue
 			}
-			log.Debug(rpc, "sent a changed set of workspace mention targets",
-				dlog.Context{"targets": len(set.GetTargets())})
-			push, ack = &zettelv1.WatchHostWorkspaceResponse{
-				Push: &zettelv1.WatchHostWorkspaceResponse_MentionTargets{MentionTargets: set},
-			}, ackRoster
+			push, ack = sendTargets(set), ackRoster
+		case <-targets.answered:
+			set, changed := targets.resume()
+			if !changed {
+				continue
+			}
+			push, ack = sendTargets(set), func() {}
 		}
 		if err := out.Send(push); err != nil {
 			log.Debug(rpc, "the standing stream's client went away",

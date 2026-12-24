@@ -2896,7 +2896,8 @@ type RosterOpenRow struct {
 	// (zettel.v1.ReportRecencyReach); UNSET otherwise. At most six rows
 	// carry each direction.
 	RecencyGutter *RosterOpenRowRecencyGutter `protobuf:"bytes,8,opt,name=recency_gutter,json=recencyGutter,proto3,oneof" json:"recency_gutter,omitempty"`
-	// THE ROW'S STANDING UNDER THE FOLDS. DAEMON-HELD, always set: the daemon
+	// THE ROW'S STANDING UNDER THE FOLDS. DAEMON-HELD, always set in a sidebar's
+	// stream (left out of the editor's, WatchWorkspaceRosterReaderEditor): the daemon
 	// alone decides which fold covers a row, so the sidebar draws or hides the
 	// row by this arm and never re-derives coverage from the folds it draws.
 	FoldCover *RosterOpenRowFoldCover `protobuf:"bytes,9,opt,name=fold_cover,json=foldCover,proto3" json:"fold_cover,omitempty"`

@@ -48,6 +48,9 @@ type acceptWriter struct {
 	frames  *streamFrames
 	counter *frameCounter
 	tag     string
+	// afterAnswer is run once the handler has written its answer
+	// (runAfterAnswer), in the order added.
+	afterAnswer []func()
 }
 
 // Write counts the frames of an accepted stream as they are written.
@@ -113,6 +116,12 @@ func withAcceptWriter(next http.Handler, frames *streamFrames) http.Handler {
 		wrapped := &acceptWriter{ResponseWriter: w, frames: frames, tag: r.Header.Get(StreamTagHeader)}
 		ctx := context.WithValue(r.Context(), acceptWriterKey{}, wrapped)
 		ctx = context.WithValue(ctx, streamContentTypeKey{}, r.Header.Get("Content-Type"))
+		// Deferred, so a handler that panicked still releases what waits on it.
+		defer func() {
+			for _, fn := range wrapped.afterAnswer {
+				fn()
+			}
+		}()
 		next.ServeHTTP(wrapped, r.WithContext(ctx))
 		if wrapped.counter != nil {
 			frames.forget(wrapped.tag)
@@ -125,6 +134,19 @@ func withAcceptWriter(next http.Handler, frames *streamFrames) http.Handler {
 func acceptWriterFrom(ctx context.Context) *acceptWriter {
 	writer, _ := ctx.Value(acceptWriterKey{}).(*acceptWriter)
 	return writer
+}
+
+// runAfterAnswer runs FN once the unary call CTX serves has written its answer,
+// for work that must not reach the client in front of it. A request that did
+// not travel through the mux (which only a test can arrange) has no such
+// moment, so FN runs at once.
+func runAfterAnswer(ctx context.Context, fn func()) {
+	writer := acceptWriterFrom(ctx)
+	if writer == nil {
+		fn()
+		return
+	}
+	writer.afterAnswer = append(writer.afterAnswer, fn)
 }
 
 // streamContentTypeFrom answers the request's content type.

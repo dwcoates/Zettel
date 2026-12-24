@@ -177,8 +177,8 @@ func mentionNamed(carriers []*frontendv1.RosterRow, viewerRepository string) *fr
 
 // mentionTargetsTracker resolves one viewer's mention targets from each
 // roster in turn, answering whether the set differs from the last it
-// answered: the host stream's change filter, since the roster publishes on
-// every row change and nearly none of those change a target.
+// answered: the host stream's change filter (hostMentions), since the roster
+// publishes on every row change and nearly none of those change a target.
 type mentionTargetsTracker struct {
 	viewer string
 	// now is the clock the recently closed window is measured against.

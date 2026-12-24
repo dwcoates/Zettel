@@ -16,8 +16,32 @@ import "frontend/v1/sidebar.proto";
 
 option go_package = "zettel/proto/zettel/v1;zettelv1";
 
-// Opens the stream. Empty on purpose: the roster is global.
-message WatchWorkspaceRosterRequest {}
+// Opens the stream. It names no workspace: the roster is global. It says only
+// who reads it, so a reader is never woken for a change it draws nothing from.
+message WatchWorkspaceRosterRequest {
+  // WHO READS THE STREAM, which decides how much of the workspaces tree it is
+  // sent. The arms are exclusive because one subscription has one reader. UNSET
+  // is a reader of the whole roster (a sidebar, a mirror of the roster, a
+  // command): every field is sent, and every change to one is a push that
+  // carries the tree. A client of a build before this field leaves it unset.
+  oneof reader {
+    // The editor, which draws a tab bar and no sidebar. See the message.
+    WatchWorkspaceRosterReaderEditor editor = 1;
+  }
+}
+
+// The stream's reader is the editor (Emacs): it reads the open rows, their
+// tabs, their spaces and the rows' content, and draws no sidebar.
+//
+// WHAT ONLY A SIDEBAR DRAWS IS LEFT UNSET in every tree this reader is sent:
+//   - frontend.v1.RosterOpenRow.fold_cover, recency_gutter and fold_hides;
+//   - frontend.v1.WorkspaceRoster.cold_gates;
+//   - frontend.v1.RosterBacklogSection.spaces (its `backlog_rows` carry the
+//     same rows).
+// So their absence says nothing here, even for a field documented as always
+// set. A change to nothing but these still advances the roster's revision, and
+// is sent as a change that carries no stream and no row.
+message WatchWorkspaceRosterReaderEditor {}
 
 // The current roster, delivered live.
 message WatchWorkspaceRosterResponse {

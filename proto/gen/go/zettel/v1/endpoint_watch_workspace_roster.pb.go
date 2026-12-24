@@ -31,9 +31,20 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-// Opens the stream. Empty on purpose: the roster is global.
+// Opens the stream. It names no workspace: the roster is global. It says only
+// who reads it, so a reader is never woken for a change it draws nothing from.
 type WatchWorkspaceRosterRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// WHO READS THE STREAM, which decides how much of the workspaces tree it is
+	// sent. The arms are exclusive because one subscription has one reader. UNSET
+	// is a reader of the whole roster (a sidebar, a mirror of the roster, a
+	// command): every field is sent, and every change to one is a push that
+	// carries the tree. A client of a build before this field leaves it unset.
+	//
+	// Types that are valid to be assigned to Reader:
+	//
+	//	*WatchWorkspaceRosterRequest_Editor
+	Reader        isWatchWorkspaceRosterRequest_Reader `protobuf_oneof:"reader"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -68,6 +79,81 @@ func (*WatchWorkspaceRosterRequest) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_endpoint_watch_workspace_roster_proto_rawDescGZIP(), []int{0}
 }
 
+func (x *WatchWorkspaceRosterRequest) GetReader() isWatchWorkspaceRosterRequest_Reader {
+	if x != nil {
+		return x.Reader
+	}
+	return nil
+}
+
+func (x *WatchWorkspaceRosterRequest) GetEditor() *WatchWorkspaceRosterReaderEditor {
+	if x != nil {
+		if x, ok := x.Reader.(*WatchWorkspaceRosterRequest_Editor); ok {
+			return x.Editor
+		}
+	}
+	return nil
+}
+
+type isWatchWorkspaceRosterRequest_Reader interface {
+	isWatchWorkspaceRosterRequest_Reader()
+}
+
+type WatchWorkspaceRosterRequest_Editor struct {
+	// The editor, which draws a tab bar and no sidebar. See the message.
+	Editor *WatchWorkspaceRosterReaderEditor `protobuf:"bytes,1,opt,name=editor,proto3,oneof"`
+}
+
+func (*WatchWorkspaceRosterRequest_Editor) isWatchWorkspaceRosterRequest_Reader() {}
+
+// The stream's reader is the editor (Emacs): it reads the open rows, their
+// tabs, their spaces and the rows' content, and draws no sidebar.
+//
+// WHAT ONLY A SIDEBAR DRAWS IS LEFT UNSET in every tree this reader is sent:
+//   - frontend.v1.RosterOpenRow.fold_cover, recency_gutter and fold_hides;
+//   - frontend.v1.WorkspaceRoster.cold_gates;
+//   - frontend.v1.RosterBacklogSection.spaces (its `backlog_rows` carry the
+//     same rows).
+//
+// So their absence says nothing here, even for a field documented as always
+// set. A change to nothing but these still advances the roster's revision, and
+// is sent as a change that carries no stream and no row.
+type WatchWorkspaceRosterReaderEditor struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *WatchWorkspaceRosterReaderEditor) Reset() {
+	*x = WatchWorkspaceRosterReaderEditor{}
+	mi := &file_zettel_v1_endpoint_watch_workspace_roster_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchWorkspaceRosterReaderEditor) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchWorkspaceRosterReaderEditor) ProtoMessage() {}
+
+func (x *WatchWorkspaceRosterReaderEditor) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_watch_workspace_roster_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchWorkspaceRosterReaderEditor.ProtoReflect.Descriptor instead.
+func (*WatchWorkspaceRosterReaderEditor) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_watch_workspace_roster_proto_rawDescGZIP(), []int{1}
+}
+
 // The current roster, delivered live.
 type WatchWorkspaceRosterResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -85,7 +171,7 @@ type WatchWorkspaceRosterResponse struct {
 
 func (x *WatchWorkspaceRosterResponse) Reset() {
 	*x = WatchWorkspaceRosterResponse{}
-	mi := &file_zettel_v1_endpoint_watch_workspace_roster_proto_msgTypes[1]
+	mi := &file_zettel_v1_endpoint_watch_workspace_roster_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -97,7 +183,7 @@ func (x *WatchWorkspaceRosterResponse) String() string {
 func (*WatchWorkspaceRosterResponse) ProtoMessage() {}
 
 func (x *WatchWorkspaceRosterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_workspace_roster_proto_msgTypes[1]
+	mi := &file_zettel_v1_endpoint_watch_workspace_roster_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -110,7 +196,7 @@ func (x *WatchWorkspaceRosterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchWorkspaceRosterResponse.ProtoReflect.Descriptor instead.
 func (*WatchWorkspaceRosterResponse) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_workspace_roster_proto_rawDescGZIP(), []int{1}
+	return file_zettel_v1_endpoint_watch_workspace_roster_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *WatchWorkspaceRosterResponse) GetPush() isWatchWorkspaceRosterResponse_Push {
@@ -163,8 +249,11 @@ var File_zettel_v1_endpoint_watch_workspace_roster_proto protoreflect.FileDescri
 
 const file_zettel_v1_endpoint_watch_workspace_roster_proto_rawDesc = "" +
 	"\n" +
-	"/zettel/v1/endpoint_watch_workspace_roster.proto\x12\tzettel.v1\x1a$zettel/v1/daemon_stream_ending.proto\x1a\x19frontend/v1/sidebar.proto\"\x1d\n" +
-	"\x1bWatchWorkspaceRosterRequest\"\xa2\x01\n" +
+	"/zettel/v1/endpoint_watch_workspace_roster.proto\x12\tzettel.v1\x1a$zettel/v1/daemon_stream_ending.proto\x1a\x19frontend/v1/sidebar.proto\"n\n" +
+	"\x1bWatchWorkspaceRosterRequest\x12E\n" +
+	"\x06editor\x18\x01 \x01(\v2+.zettel.v1.WatchWorkspaceRosterReaderEditorH\x00R\x06editorB\b\n" +
+	"\x06reader\"\"\n" +
+	" WatchWorkspaceRosterReaderEditor\"\xa2\x01\n" +
 	"\x1cWatchWorkspaceRosterResponse\x123\n" +
 	"\astreams\x18\x03 \x01(\v2\x17.frontend.v1.RosterPushH\x00R\astreams\x127\n" +
 	"\x06ending\x18\x02 \x01(\v2\x1d.zettel.v1.DaemonStreamEndingH\x00R\x06endingB\x06\n" +
@@ -182,21 +271,23 @@ func file_zettel_v1_endpoint_watch_workspace_roster_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_watch_workspace_roster_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_watch_workspace_roster_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_zettel_v1_endpoint_watch_workspace_roster_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_zettel_v1_endpoint_watch_workspace_roster_proto_goTypes = []any{
-	(*WatchWorkspaceRosterRequest)(nil),  // 0: zettel.v1.WatchWorkspaceRosterRequest
-	(*WatchWorkspaceRosterResponse)(nil), // 1: zettel.v1.WatchWorkspaceRosterResponse
-	(*v1.RosterPush)(nil),                // 2: frontend.v1.RosterPush
-	(*DaemonStreamEnding)(nil),           // 3: zettel.v1.DaemonStreamEnding
+	(*WatchWorkspaceRosterRequest)(nil),      // 0: zettel.v1.WatchWorkspaceRosterRequest
+	(*WatchWorkspaceRosterReaderEditor)(nil), // 1: zettel.v1.WatchWorkspaceRosterReaderEditor
+	(*WatchWorkspaceRosterResponse)(nil),     // 2: zettel.v1.WatchWorkspaceRosterResponse
+	(*v1.RosterPush)(nil),                    // 3: frontend.v1.RosterPush
+	(*DaemonStreamEnding)(nil),               // 4: zettel.v1.DaemonStreamEnding
 }
 var file_zettel_v1_endpoint_watch_workspace_roster_proto_depIdxs = []int32{
-	2, // 0: zettel.v1.WatchWorkspaceRosterResponse.streams:type_name -> frontend.v1.RosterPush
-	3, // 1: zettel.v1.WatchWorkspaceRosterResponse.ending:type_name -> zettel.v1.DaemonStreamEnding
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	1, // 0: zettel.v1.WatchWorkspaceRosterRequest.editor:type_name -> zettel.v1.WatchWorkspaceRosterReaderEditor
+	3, // 1: zettel.v1.WatchWorkspaceRosterResponse.streams:type_name -> frontend.v1.RosterPush
+	4, // 2: zettel.v1.WatchWorkspaceRosterResponse.ending:type_name -> zettel.v1.DaemonStreamEnding
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_watch_workspace_roster_proto_init() }
@@ -205,7 +296,10 @@ func file_zettel_v1_endpoint_watch_workspace_roster_proto_init() {
 		return
 	}
 	file_zettel_v1_daemon_stream_ending_proto_init()
-	file_zettel_v1_endpoint_watch_workspace_roster_proto_msgTypes[1].OneofWrappers = []any{
+	file_zettel_v1_endpoint_watch_workspace_roster_proto_msgTypes[0].OneofWrappers = []any{
+		(*WatchWorkspaceRosterRequest_Editor)(nil),
+	}
+	file_zettel_v1_endpoint_watch_workspace_roster_proto_msgTypes[2].OneofWrappers = []any{
 		(*WatchWorkspaceRosterResponse_Streams)(nil),
 		(*WatchWorkspaceRosterResponse_Ending)(nil),
 	}
@@ -215,7 +309,7 @@ func file_zettel_v1_endpoint_watch_workspace_roster_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_watch_workspace_roster_proto_rawDesc), len(file_zettel_v1_endpoint_watch_workspace_roster_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   3,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

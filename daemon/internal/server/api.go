@@ -436,6 +436,9 @@ type server struct {
 	deps            Deps
 	log             dlog.Logger
 
+	// selects holds the select requests not answered yet (hostmentions.go).
+	selects unansweredSelects
+
 	// frames counts every accepted standing stream's written frames, for the
 	// test barrier (AwaitIdle).
 	frames streamFrames

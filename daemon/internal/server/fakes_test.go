@@ -686,6 +686,8 @@ type fakeVerbs struct {
 	updateTaskErr error
 
 	selectErr error
+	// selecting, when set, runs inside Select, as its render does.
+	selecting func(ids.WorkspaceID)
 	// selectEntered, when set, is closed as Select begins; Select then waits
 	// for its caller to leave, answers that, and closes selectLeft.
 	selectEntered chan struct{}
@@ -1147,6 +1149,9 @@ func (f *fakeVerbs) Select(ctx context.Context, ws ids.WorkspaceID, sw workspace
 	f.selected = append(f.selected, ws)
 	f.lastSelectStartedAt = sw.StartedAt
 	f.selectedMu.Unlock()
+	if f.selecting != nil {
+		f.selecting(ws)
+	}
 	if f.selectEntered != nil {
 		close(f.selectEntered)
 		<-ctx.Done()

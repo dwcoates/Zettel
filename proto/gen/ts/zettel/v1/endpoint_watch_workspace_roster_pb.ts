@@ -23,14 +23,33 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_watch_workspace_roster.proto.
  */
 export const file_zettel_v1_endpoint_watch_workspace_roster: GenFile = /*@__PURE__*/
-  fileDesc("Ci96ZXR0ZWwvdjEvZW5kcG9pbnRfd2F0Y2hfd29ya3NwYWNlX3Jvc3Rlci5wcm90bxIJemV0dGVsLnYxIh0KG1dhdGNoV29ya3NwYWNlUm9zdGVyUmVxdWVzdCKRAQocV2F0Y2hXb3Jrc3BhY2VSb3N0ZXJSZXNwb25zZRIqCgdzdHJlYW1zGAMgASgLMhcuZnJvbnRlbmQudjEuUm9zdGVyUHVzaEgAEi8KBmVuZGluZxgCIAEoCzIdLnpldHRlbC52MS5EYWVtb25TdHJlYW1FbmRpbmdIAEIGCgRwdXNoSgQIARACUgZyb3N0ZXJCIVofemV0dGVsL3Byb3RvL3pldHRlbC92MTt6ZXR0ZWx2MWIGcHJvdG8z", [file_zettel_v1_daemon_stream_ending, file_frontend_v1_sidebar]);
+  fileDesc("Ci96ZXR0ZWwvdjEvZW5kcG9pbnRfd2F0Y2hfd29ya3NwYWNlX3Jvc3Rlci5wcm90bxIJemV0dGVsLnYxImYKG1dhdGNoV29ya3NwYWNlUm9zdGVyUmVxdWVzdBI9CgZlZGl0b3IYASABKAsyKy56ZXR0ZWwudjEuV2F0Y2hXb3Jrc3BhY2VSb3N0ZXJSZWFkZXJFZGl0b3JIAEIICgZyZWFkZXIiIgogV2F0Y2hXb3Jrc3BhY2VSb3N0ZXJSZWFkZXJFZGl0b3IikQEKHFdhdGNoV29ya3NwYWNlUm9zdGVyUmVzcG9uc2USKgoHc3RyZWFtcxgDIAEoCzIXLmZyb250ZW5kLnYxLlJvc3RlclB1c2hIABIvCgZlbmRpbmcYAiABKAsyHS56ZXR0ZWwudjEuRGFlbW9uU3RyZWFtRW5kaW5nSABCBgoEcHVzaEoECAEQAlIGcm9zdGVyQiFaH3pldHRlbC9wcm90by96ZXR0ZWwvdjE7emV0dGVsdjFiBnByb3RvMw", [file_zettel_v1_daemon_stream_ending, file_frontend_v1_sidebar]);
 
 /**
- * Opens the stream. Empty on purpose: the roster is global.
+ * Opens the stream. It names no workspace: the roster is global. It says only
+ * who reads it, so a reader is never woken for a change it draws nothing from.
  *
  * @generated from message zettel.v1.WatchWorkspaceRosterRequest
  */
 export type WatchWorkspaceRosterRequest = Message<"zettel.v1.WatchWorkspaceRosterRequest"> & {
+  /**
+   * WHO READS THE STREAM, which decides how much of the workspaces tree it is
+   * sent. The arms are exclusive because one subscription has one reader. UNSET
+   * is a reader of the whole roster (a sidebar, a mirror of the roster, a
+   * command): every field is sent, and every change to one is a push that
+   * carries the tree. A client of a build before this field leaves it unset.
+   *
+   * @generated from oneof zettel.v1.WatchWorkspaceRosterRequest.reader
+   */
+  reader: {
+    /**
+     * The editor, which draws a tab bar and no sidebar. See the message.
+     *
+     * @generated from field: zettel.v1.WatchWorkspaceRosterReaderEditor editor = 1;
+     */
+    value: WatchWorkspaceRosterReaderEditor;
+    case: "editor";
+  } | { case: undefined; value?: undefined };
 };
 
 /**
@@ -39,6 +58,31 @@ export type WatchWorkspaceRosterRequest = Message<"zettel.v1.WatchWorkspaceRoste
  */
 export const WatchWorkspaceRosterRequestSchema: GenMessage<WatchWorkspaceRosterRequest> = /*@__PURE__*/
   messageDesc(file_zettel_v1_endpoint_watch_workspace_roster, 0);
+
+/**
+ * The stream's reader is the editor (Emacs): it reads the open rows, their
+ * tabs, their spaces and the rows' content, and draws no sidebar.
+ *
+ * WHAT ONLY A SIDEBAR DRAWS IS LEFT UNSET in every tree this reader is sent:
+ *   - frontend.v1.RosterOpenRow.fold_cover, recency_gutter and fold_hides;
+ *   - frontend.v1.WorkspaceRoster.cold_gates;
+ *   - frontend.v1.RosterBacklogSection.spaces (its `backlog_rows` carry the
+ *     same rows).
+ * So their absence says nothing here, even for a field documented as always
+ * set. A change to nothing but these still advances the roster's revision, and
+ * is sent as a change that carries no stream and no row.
+ *
+ * @generated from message zettel.v1.WatchWorkspaceRosterReaderEditor
+ */
+export type WatchWorkspaceRosterReaderEditor = Message<"zettel.v1.WatchWorkspaceRosterReaderEditor"> & {
+};
+
+/**
+ * Describes the message zettel.v1.WatchWorkspaceRosterReaderEditor.
+ * Use `create(WatchWorkspaceRosterReaderEditorSchema)` to create a new message.
+ */
+export const WatchWorkspaceRosterReaderEditorSchema: GenMessage<WatchWorkspaceRosterReaderEditor> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_watch_workspace_roster, 1);
 
 /**
  * The current roster, delivered live.
@@ -79,5 +123,5 @@ export type WatchWorkspaceRosterResponse = Message<"zettel.v1.WatchWorkspaceRost
  * Use `create(WatchWorkspaceRosterResponseSchema)` to create a new message.
  */
 export const WatchWorkspaceRosterResponseSchema: GenMessage<WatchWorkspaceRosterResponse> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_workspace_roster, 1);
+  messageDesc(file_zettel_v1_endpoint_watch_workspace_roster, 2);
 
