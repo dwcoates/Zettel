@@ -2,6 +2,7 @@ package merge
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"zettel/daemon/internal/dlog"
@@ -52,6 +53,81 @@ func TestStandsWaiting(t *testing.T) {
 			// Assert
 			if err != nil || got != tt.want {
 				t.Fatalf("StandsWaiting = %v, %v; want %v", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestMergeWorksIn(t *testing.T) {
+	entry := func(state wsm.MergeQueueState, slot wsm.MergeSlot) []wsm.MergeQueueEntry {
+		return []wsm.MergeQueueEntry{{Workspace: theWorkspace, State: state, Slot: slot}}
+	}
+	tests := []struct {
+		name  string
+		queue []wsm.MergeQueueEntry
+		want  bool
+	}{
+		{name: "a workspace with no merge"},
+		{name: "a merge only requested", queue: entry(wsm.MergeRequested, wsm.MergeSlotNone)},
+		{name: "a merge waiting in line", queue: entry(wsm.MergeQueued, wsm.MergeSlotWaiting)},
+		{name: "a merge at the head and not admitted yet", queue: entry(wsm.MergeQueued, wsm.MergeSlotHead)},
+		{name: "a merge admitted at the head", queue: entry(wsm.MergeAdmitted, wsm.MergeSlotHead), want: true},
+		{name: "a merge fixing its tests out of line", queue: entry(wsm.MergeRemediating, wsm.MergeSlotFixingTests), want: true},
+		{name: "a merge resolving its conflicts out of line", queue: entry(wsm.MergeRemediating, wsm.MergeSlotResolvingConflicts), want: true},
+		{name: "a merge awaiting the slot to fix its tests", queue: entry(wsm.MergeRemediating, wsm.MergeSlotAwaitingFixingTests)},
+		{name: "another workspace's merge", queue: []wsm.MergeQueueEntry{{Workspace: "ws-other", State: wsm.MergeAdmitted, Slot: wsm.MergeSlotHead}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := resumeWorld(t, tt.queue)
+
+			// Act
+			got, err := h.o.MergeWorksIn(context.Background(), theWorkspace)
+
+			// Assert
+			if err != nil || got != tt.want {
+				t.Fatalf("MergeWorksIn = %v, %v; want %v", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestMergeWorksInSaysAFailedReadOnce(t *testing.T) {
+	broken := errors.New("disk I/O error")
+	tests := []struct {
+		name    string
+		fail    func(db *fakeDB, err error)
+		err     error
+		level   string
+		message string
+	}{
+		{name: "the queues cannot be read", fail: func(db *fakeDB, err error) { db.allQueuesErr = err }, err: broken,
+			level: dlog.LevelError, message: "could not tell where the workspace's merge stands in line"},
+		{name: "the entry cannot be read", fail: func(db *fakeDB, err error) { db.queueReadErr = err }, err: broken,
+			level: dlog.LevelError, message: "could not read the queue entry of the workspace's merge"},
+		{name: "the caller went away before the queues were read", fail: func(db *fakeDB, err error) { db.allQueuesErr = err }, err: context.Canceled,
+			level: dlog.LevelInfo, message: "the read of where the workspace's merge stands in line ended when its caller went away"},
+		{name: "the caller went away before the entry was read", fail: func(db *fakeDB, err error) { db.queueReadErr = err }, err: context.Canceled,
+			level: dlog.LevelInfo, message: "the read of the queue entry of the workspace's merge ended when its caller went away"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := resumeWorld(t, []wsm.MergeQueueEntry{admittedEntry(theWorkspace)})
+			h.db.mu.Lock()
+			tt.fail(h.db, tt.err)
+			h.db.mu.Unlock()
+
+			// Act
+			works, err := h.o.MergeWorksIn(context.Background(), theWorkspace)
+
+			// Assert
+			if works || !errors.Is(err, tt.err) {
+				t.Fatalf("MergeWorksIn = %v, %v; want %v", works, err, tt.err)
+			}
+			if _, found := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: tt.level, Operation: "daemon.merge.works_in", Message: tt.message}); !found {
+				t.Fatalf("records = %+v, want %q at %s", h.logs.Records(), tt.message, tt.level)
 			}
 		})
 	}

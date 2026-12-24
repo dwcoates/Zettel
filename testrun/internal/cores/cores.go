@@ -67,7 +67,8 @@ const EnvBackground = "ZETTEL_BACKGROUND_PRIORITY"
 
 // Rank is this run's priority among the runs sharing the host's cores: its
 // niceness, as bin/background.sh demoted it (the merge queue's gate 10, a
-// run its lead asks for 11, every other run 19). A lower rank gathers first
+// run its lead asks for 11, a run of a workspace whose merge the queue works on
+// 12, every other run 19). A lower rank gathers first
 // (seats.Pool.TakeN), so the order nice gives the runs' CPU is the order they
 // get cores in. A run without the marker never got here through
 // bin/background.sh, and is refused.

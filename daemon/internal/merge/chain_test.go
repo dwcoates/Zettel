@@ -901,6 +901,23 @@ func TestUngovernedTestArgvRunsTheCommandUngovernedAtNicenessOne(t *testing.T) {
 	}
 }
 
+func TestRepairTestArgvRanksTheCommandJustBehindTheLeads(t *testing.T) {
+	// Arrange
+	command := []string{"env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/bin/test-all.sh"}
+
+	// Act
+	got := RepairTestArgv(command)
+
+	// Assert
+	want := []string{"env", "ZETTEL_TEST_NICENESS=12", "env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/bin/test-all.sh"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("RepairTestArgv = %q, want %q", got, want)
+	}
+	if command[0] != "env" || len(command) != 4 {
+		t.Fatalf("the command handed in was changed: %q", command)
+	}
+}
+
 func TestLeadTestArgvRanksTheCommandBetweenAGateAndEveryOtherRun(t *testing.T) {
 	// Arrange
 	command := []string{"env", "ZETTEL_TEST_RUN_BY_DAEMON=1", "bash", "/w/bin/test-all.sh"}

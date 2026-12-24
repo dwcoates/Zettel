@@ -289,6 +289,10 @@ type Orchestrator interface {
 	// line (not running, not only requested): the merge a prompt may step
 	// aside (StepAsideForPrompt).
 	StandsWaiting(ctx context.Context, ws ids.WorkspaceID) (bool, error)
+	// MergeWorksIn reports whether the queue is working on WS's merge: it is
+	// admitted, or it repairs out of line. A test run of WS is then the
+	// merge's own work, since the queue's gate is no run of WS.
+	MergeWorksIn(ctx context.Context, ws ids.WorkspaceID) (bool, error)
 	// StepAsideForPrompt takes WS's waiting own-branch merge off its queue
 	// for the imperative prompt WS was sent (CausePromptStepAside), keeping
 	// its request off the queue, and answers whether it did. A workspace with

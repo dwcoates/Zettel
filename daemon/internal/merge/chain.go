@@ -583,7 +583,8 @@ func (r *run) reuseTested(ctx context.Context, tip, head string) (bool, error) {
 // by bin/background.sh to the niceness ZETTEL_TEST_NICENESS names, 19 by
 // default; the gate names a better one, so under contention the queue's head
 // yields only to the owner's live runtime and every ad-hoc run yields to it. A
-// run of the merge queue's lead comes next (LeadNice).
+// run of the merge queue's lead comes next (LeadNice), then one of a workspace
+// whose merge the queue is working on (RepairNice).
 // No processor is reserved and no run waits for another: priority only
 // orders who runs first when the processors are contended.
 
@@ -603,6 +604,20 @@ const LeadNice = HeadNice + 1
 // for: ARGV under LeadNice.
 func LeadTestArgv(argv []string) []string {
 	return append([]string{"env", fmt.Sprintf("%s=%d", testNicenessEnv, LeadNice)}, argv...)
+}
+
+// RepairNice is the niceness of a test run of a workspace whose own merge the
+// queue is working on (Orchestrator.MergeWorksIn): behind the lead's, ahead of
+// every other ad-hoc run. Such a run is the repair the merge waits for, and
+// every merge waiting for its repair slot waits for it too (2026-12-24: 21
+// ordinary runs in line for a RAM disk held up three merges placed at the
+// front).
+const RepairNice = LeadNice + 1
+
+// RepairTestArgv is the command line of a test run of a workspace whose own
+// merge the queue is working on: ARGV under RepairNice.
+func RepairTestArgv(argv []string) []string {
+	return append([]string{"env", fmt.Sprintf("%s=%d", testNicenessEnv, RepairNice)}, argv...)
 }
 
 // UngovernedNice is the niceness an ungoverned test run runs at: the best a

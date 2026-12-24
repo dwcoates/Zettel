@@ -162,6 +162,14 @@ func (s *server) RunTests(
 	if err != nil {
 		return err
 	}
+	// Only a run that nothing else ranks is ranked by its workspace's merge, so
+	// a queue that cannot be read refuses no other run.
+	repairs := false
+	if !msg.GetUngoverned() && !record.LeadsMergeQueue() {
+		if repairs, err = s.mergeWorksIn(ctx, w, dir); err != nil {
+			return err
+		}
+	}
 	// EVERY RUN IS GOVERNED unless the user asks for an ungoverned one
 	// (owner ruling, 2026-11-13, replacing the 2026-11-12 ruling that a queue
 	// bypass holder tests ungoverned: its full run starved the machine).
@@ -172,6 +180,9 @@ func (s *server) RunTests(
 	case record.LeadsMergeQueue():
 		argv = merge.LeadTestArgv(argv)
 		log.Info(opRunTests, "the merge queue's lead asked for this run; it goes ahead of every other but a merge's gate", dlog.Context{"dir": dir, "workspace": string(w.id)})
+	case repairs:
+		argv = merge.RepairTestArgv(argv)
+		log.Info(opRunTests, "the merge queue is working on this workspace's merge; the run goes ahead of every ordinary one", dlog.Context{"dir": dir, "workspace": string(w.id)})
 	}
 	// THE DAEMON'S EXIT STOPS THE RUN AND HANDS IT ON. A run is this daemon's
 	// child, so a deploy's handover cannot carry it; until 2026-11-14 the exit
@@ -594,6 +605,19 @@ func (s *server) testRunWorkspace(ctx context.Context, w testWorktree, dir strin
 	}
 	w.log.Error(opRunTests, "could not read the workspace a test run is for", dlog.WithCause(dlog.Context{"dir": dir}, err))
 	return wsm.Workspace{}, connect.NewError(connect.CodeInternal, fmt.Errorf("run tests in %s: read the workspace: %w", dir, err))
+}
+
+// mergeWorksIn reports whether the merge queue is working on the merge of the
+// workspace a test run is for. The queue records a read that failed.
+func (s *server) mergeWorksIn(ctx context.Context, w testWorktree, dir string) (bool, error) {
+	works, err := s.deps.Merge.MergeWorksIn(ctx, w.id)
+	switch {
+	case err == nil:
+		return works, nil
+	case ctx.Err() != nil && errors.Is(err, ctx.Err()):
+		return false, connect.NewError(connect.CodeCanceled, err)
+	}
+	return false, connect.NewError(connect.CodeInternal, fmt.Errorf("run tests in %s: read where the workspace's merge stands: %w", dir, err))
 }
 
 // testScriptOf is the test script the worktree's deploy config names, read

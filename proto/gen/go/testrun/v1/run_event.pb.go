@@ -1785,7 +1785,8 @@ func (*TestRunWaitingForRamDisk_NoRoom) isTestRunWaitingForRamDisk_Reason() {}
 func (*TestRunWaitingForRamDisk_LowMemory) isTestRunWaitingForRamDisk_Reason() {}
 
 // A run that ranks above this one waits for a RAM disk: a merge's gate ranks
-// first, then the merge queue lead's runs, then every other run.
+// first, then the merge queue lead's runs, then the runs of a workspace whose
+// merge the queue is working on, then every other run.
 type TestRunWaitingForRamDiskOutranked struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
