@@ -42,6 +42,11 @@ headless WebKit on 2026-12-23, one run on a shared machine. Milliseconds a push.
 | Strict check and deep compares | 0.2 | 0.03 |
 | The daemon's parse, timed apart | 0.32 | 0.19 |
 
+The machine was about to be overloaded when these were taken (20:35), so read them as
+proportions. `tree-layout-incremental` measured its own at 21:31 and 22:19, one run each at a
+load of about 30: 12.1 ms a push to 2.2 for a tree of 78 branches, and 22.3 to 1.9 over the
+last ten. Plain prose read 1.8 before and 2.0 to 2.2 after, to be read again on a quiet host.
+
 - **Laying out a metaprompt tree is the cost**: every branch is parsed, wrapped and
   measured again on every push, though only the last one changed.
 - Rows already on the page add nothing measurable: 7,900 elements against 600.

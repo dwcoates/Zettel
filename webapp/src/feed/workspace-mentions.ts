@@ -70,7 +70,7 @@ import { createLogger } from "../log.js";
 import { claimsClick } from "../link.js";
 import { newestWhileUnshown } from "../newest-while-unshown.js";
 import { pagePresence, type Presence } from "../presence.js";
-import { WINDOW_TIMERS, type Timers } from "../timers.js";
+import { pageTimers, type Timers } from "../timers.js";
 import type { AppContext } from "../rpc/context.js";
 import { guardMalformed } from "../rpc/guard.js";
 import { MalformedView } from "../rpc/malformed.js";
@@ -424,7 +424,7 @@ export interface MentionTargetsEnv {
 export function watchWorkspaceMentions(
   ctx: AppContext,
   live: () => Iterable<Element>,
-  env: MentionTargetsEnv = { presence: pagePresence(), timers: WINDOW_TIMERS },
+  env: MentionTargetsEnv = { presence: pagePresence(), timers: pageTimers("mention-targets") },
 ): StreamHandle {
   const held = newestWhileUnshown<Targets>({
     ...env,

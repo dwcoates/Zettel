@@ -29,6 +29,7 @@ import { createLogger } from "../log.js";
 import { pageMutationObserver, type PageMutationObserver } from "../dom.js";
 import { onDiscard } from "../feed/ticking.js";
 import type { DrawnRow } from "../metaprompt-tree.js";
+import { asWork } from "../work-ledger.js";
 import { reconcileChildren, reconcileRange } from "./reconcile.js";
 import {
   UNREVEALED_ATTRIBUTE,
@@ -238,7 +239,10 @@ export class SlotDraw {
   /** Watch the slot, until it is discarded or draws whole. */
   private watchSlot(): void {
     if (this.watch !== null) return;
-    this.watch = pageMutationObserver(this.slot.ownerDocument, (records) => this.touch(records));
+    this.watch = pageMutationObserver(
+      this.slot.ownerDocument,
+      asWork("observer", "slot-lines", (records: MutationRecord[]) => this.touch(records)),
+    );
     this.watch.observe(this.slot, { subtree: true, childList: true, characterData: true, attributes: true });
     onDiscard(this.slot, this.unwatch);
   }
