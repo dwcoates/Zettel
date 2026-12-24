@@ -91,10 +91,12 @@ func (c *client) CommitsBetween(ctx context.Context, dir, base, tip string) ([]C
 // empty list is refused, because a rebase with nothing to replay is a caller
 // that should not have started one.
 //
-// A COMMIT MADE SINCE IS NEVER DROPPED. It is in no list read before it, so
-// copying our list over git's would leave it out of the rebase. The sequence
-// editor therefore refuses a rebase that starts anywhere but at head, and
-// StartRebase answers ErrBranchMoved with nothing moved.
+// A COMMIT MADE BEFORE GIT STARTS IS NOT DROPPED. It is in no list read before
+// it, so copying our list over git's would leave it out of the rebase. The
+// sequence editor therefore refuses a rebase that starts anywhere but at head,
+// and StartRebase answers ErrBranchMoved with nothing moved. A commit made
+// after that check, before git detaches HEAD, is git's own to refuse: it will
+// not move a branch that left the commit it started at, and the rebase stands.
 func (c *client) StartRebase(ctx context.Context, dir, onto string, commits []string, head string) (RebaseStep, error) {
 	const operation = "daemon.gitclient.start_rebase"
 	if len(commits) == 0 {

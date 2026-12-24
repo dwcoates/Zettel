@@ -469,7 +469,9 @@ var moveEnv = []string{
 // started at. The sequence editor closes the time before that start: git runs
 // it before it touches anything, with the commit the branch stands at beside
 // the todo list, and it refuses any commit but the one the replay began at. So
-// a commit made meanwhile is never lost.
+// a commit made while the replay was worked out is not lost. One made in the
+// moment after that check stops git from moving the branch, and the rebase is
+// left standing.
 func (c *client) MoveToReplay(ctx context.Context, dir string, replay Replay) (Replay, error) {
 	const operation = "daemon.gitclient.replay_move"
 	if !isObjectID(replay.Head) || !isObjectID(replay.Replayed) {
