@@ -67,10 +67,20 @@ type file struct {
 
 const version = 1
 
-// Store is a loaded history.
+// Store is a loaded history. One goroutine reads it.
 type Store struct {
 	path    string
 	entries map[string]Entry
+	// longest holds Longest's answers over entries, by prefix: the planner
+	// asks for the same few prefixes once per unit, and each answer reads
+	// every entry the host has.
+	longest map[string]longest
+}
+
+// longest is one answer of Longest.
+type longest struct {
+	seconds float64
+	known   bool
 }
 
 // DefaultPath is where the host's history of runs under conditions lives:
@@ -134,6 +144,18 @@ func (s *Store) Peak(key string) (float64, bool) {
 // the largest of every such key's estimate and peak, and whether any is
 // known.
 func (s *Store) Longest(prefix string) (float64, bool) {
+	if l, ok := s.longest[prefix]; ok {
+		return l.seconds, l.known
+	}
+	seconds, known := s.scanLongest(prefix)
+	if s.longest == nil {
+		s.longest = map[string]longest{}
+	}
+	s.longest[prefix] = longest{seconds: seconds, known: known}
+	return seconds, known
+}
+
+func (s *Store) scanLongest(prefix string) (float64, bool) {
 	longest, known := 0.0, false
 	for key, e := range s.entries {
 		if !strings.HasPrefix(key, prefix) {
@@ -187,7 +209,7 @@ func (s *Store) Record(measured map[string]Sample) error {
 	if err := atomicfile.Replace(s.path, ".test-history-*", data); err != nil {
 		return fmt.Errorf("history: %w", err)
 	}
-	s.entries = entries
+	s.entries, s.longest = entries, nil
 	return nil
 }
 
