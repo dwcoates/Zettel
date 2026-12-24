@@ -8,20 +8,26 @@
 // (sandbox-exec(1)) and, for the whole of its life and of everything it
 // starts:
 //
-//   - writes only beneath a root of its own, made for it and removed after
-//     (the kernel refuses it a hard link to anything it may not write);
-//   - signals only processes of its own sandbox;
-//   - reaches no network but localhost, there none of the ports something
-//     else was listening on at the last Refresh, and no unix socket outside
-//     its root;
-//   - starts none of the programs that act through a system service, which a
+//   - writes only beneath a root of its own, made for it and removed after,
+//     and what the caller hands it (the kernel refuses it a hard link to
+//     anything it may not write), and one cache of Apple's (xcrunCache);
+//   - signals only processes of its own sandbox, even when it signals all;
+//   - connects to nothing but localhost, there to none of the ports something
+//     else had open at the Refresh before it started, and to no unix socket
+//     outside its root but the resolver's, which looks names up elsewhere;
+//   - starts no application, no program the user installed but a toolchain's,
+//     and none of the listed ones that act through a system service, which a
 //     file or signal rule does not see (refusedPrograms);
-//   - sees none of the measurement's environment but what Env names, with
+//   - sees none of the measurement's environment but what env names, with
 //     HOME and TMPDIR inside its root.
 //
 // The kernel holds every one of these, so none depends on what the faulted
-// code does. A test that needs more fails with no fault active too, which its
-// measurement reports.
+// code does. It does not hold what does no lasting harm: listening on a port,
+// a lock on a file it may read, another process's priority.
+//
+// A test that needs more fails with no fault active too, which its
+// measurement reports, but for one kind: a test asserting that a program or a
+// connection fails passes because the fence refused it.
 package fence
 
 import (
@@ -33,6 +39,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -72,20 +79,41 @@ var refusedPrograms = []string{
 	"/usr/sbin/networksetup",
 	"/usr/sbin/scutil",
 	"/usr/sbin/systemsetup",
+	"/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/Support/lsregister",
 }
 
-// refusedTrees hold programs that do the same and that nobody listed: every
-// application, and what the user installed but for a toolchain's own.
-var refusedTrees = []string{"/Applications", "/System/Applications", "/opt/homebrew", "/usr/local"}
+// refusedTrees hold programs that do the same and that nobody listed: the
+// applications, and what the user installed but for a toolchain's own.
+// refusedAtHome are those beneath the user's home.
+var (
+	refusedTrees  = []string{"/Applications", "/System/Applications", "/opt/homebrew", "/usr/local"}
+	refusedAtHome = []string{"Applications", ".local", ".cargo/bin", "go/bin"}
+)
 
 // toolchains are the installed programs a test may start all the same, by
 // name: what they do is held by the rest of the fence.
 var toolchains = []string{"go", "node", "npx"}
 
+// services are the system services no process inside may ask for: what each
+// does, it does outside. The pasteboard is the user's, and through the window
+// server a program puts windows on their screen.
+const services = `(deny mach-lookup (global-name-prefix "com.apple.pasteboard") (global-name-prefix "com.apple.pboard")
+  (global-name-prefix "com.apple.windowserver"))
+`
+
 // devices are what a process may write beneath /dev: where output is thrown
-// away, its own descriptors and a terminal it opens for itself.
-const devices = `(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/ptmx") (literal "/dev/tty") (literal "/dev/dtracehelper")
-  (literal "/dev/stdout") (literal "/dev/stderr") (subpath "/dev/fd") (regex #"^/dev/ttys[0-9]+$"))
+// away, its own descriptors, and a terminal it opened for itself, which the
+// kernel tells from the user's by the extension it gives the opener. /dev/tty
+// is the one the measurement was started from.
+const devices = `(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/ptmx") (literal "/dev/dtracehelper")
+  (literal "/dev/stdout") (literal "/dev/stderr") (subpath "/dev/fd") (require-all (regex #"^/dev/ttys[0-9]+$") (extension "com.apple.sandbox.pty")))
+(deny file-read* file-ioctl (literal "/dev/tty"))
+`
+
+// xcrunCache is where /usr/bin's clang and its like remember what they found
+// in the Xcode. They take the place from the system, never from TMPDIR, and
+// say so on every run that may not write it.
+const xcrunCache = `(allow file-write* (regex #"^/private/var/folders/.*/T/xcrun_db[^/]*$"))
 `
 
 // unsandboxedPrograms are setuid, which the kernel refuses to start inside a
@@ -95,13 +123,16 @@ var unsandboxedPrograms = []string{"/bin/ps"}
 // Fence holds the roots of the processes one measurement runs.
 type Fence struct {
 	base string
-	// tools are the directories of the toolchains, on this host.
+	// tools are the programs of the toolchains on this host, as the profile
+	// names them: a (literal ...) or a (subpath ...) each.
 	tools []string
-	mu    sync.Mutex // guards ports
-	ports []int
-	table reap.Table
-	log   reap.Logger
-	next  atomic.Int64
+	// refused are the trees no program starts from but a tool.
+	refused []string
+	mu      sync.Mutex // guards ports
+	ports   []int
+	table   reap.Table
+	log     reap.Logger
+	next    atomic.Int64
 }
 
 // New puts a fence up. The caller Closes it.
@@ -109,15 +140,35 @@ func New(ctx context.Context, log reap.Logger) (*Fence, error) {
 	if runtime.GOOS != "darwin" {
 		return nil, fmt.Errorf("fence: faults run only under macOS's seatbelt, and this is %s", runtime.GOOS)
 	}
-	f := &Fence{table: reap.OSTable{}, log: log}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, fmt.Errorf("fence: %w", err)
+	}
+	f := &Fence{table: reap.OSTable{}, log: log, refused: refusedUnder(home)}
 	for _, name := range toolchains {
-		dir, err := toolchain(name)
+		path, err := located(name)
 		if err != nil {
 			return nil, err
 		}
-		if dir != "" {
-			f.tools = append(f.tools, dir)
+		if path != "" {
+			f.tools = append(f.tools, toolchain(path, f.refused))
 		}
+	}
+	emacs, err := located("emacs")
+	if err != nil {
+		return nil, err
+	}
+	if emacs != "" {
+		f.tools = append(f.tools, emacsPrograms(emacs)...)
+	}
+	// The Xcode in use: /usr/bin's clang, make and python3 only start the ones
+	// in it. It exits non-zero where there is none.
+	var none *exec.ExitError
+	switch dir, err := exec.CommandContext(ctx, "/usr/bin/xcode-select", "-p").Output(); {
+	case err == nil:
+		f.tools = append(f.tools, developerTools(strings.TrimSpace(string(dir)))...)
+	case !errors.As(err, &none):
+		return nil, fmt.Errorf("fence: find Xcode: %w", err)
 	}
 	if err := f.Refresh(ctx); err != nil {
 		return nil, err
@@ -131,9 +182,49 @@ func New(ctx context.Context, log reap.Logger) (*Fence, error) {
 	return f, nil
 }
 
-// toolchain is the directory a program on PATH really lives in, "" for one
-// this host does not have.
-func toolchain(name string) (string, error) {
+// emacsPrograms are what an Emacs suite starts, of the application holding the
+// program at path: that program, however a lookup spelled it, and its helpers.
+// The rest of the application stays refused.
+func emacsPrograms(path string) []string {
+	dir := filepath.Dir(path)
+	return []string{exactly(filepath.Join(dir, "Emacs")), exactly(filepath.Join(dir, "emacs")), within(filepath.Join(dir, "libexec"))}
+}
+
+func within(dir string) string   { return `(subpath "` + dir + `")` }
+func exactly(path string) string { return `(literal "` + path + `")` }
+
+// developerTools are the command line programs of the Xcode at dir. Its
+// applications stay refused.
+func developerTools(dir string) []string {
+	return []string{within(filepath.Join(dir, "usr")), within(filepath.Join(dir, "Toolchains")), within(filepath.Join(dir, "Library", "Frameworks"))}
+}
+
+// refusedUnder are the refused trees of the user whose home it is.
+func refusedUnder(home string) []string {
+	out := slices.Clone(refusedTrees)
+	for _, d := range refusedAtHome {
+		out = append(out, filepath.Join(home, d))
+	}
+	return out
+}
+
+// toolchain is what may start of the toolchain whose program is at path: the
+// directory it is installed in, with all it starts, or the program alone
+// where that directory holds a whole refused tree, as /usr/local does for a
+// /usr/local/bin/node.
+func toolchain(path string, refused []string) string {
+	dir := filepath.Dir(filepath.Dir(path))
+	for _, tree := range refused {
+		if rel, err := filepath.Rel(dir, tree); err == nil && !strings.HasPrefix(rel, "..") {
+			return exactly(path)
+		}
+	}
+	return within(dir)
+}
+
+// located is where a program on PATH really is, "" for one this host does not
+// have.
+func located(name string) (string, error) {
 	path, err := exec.LookPath(name)
 	if errors.Is(err, exec.ErrNotFound) {
 		return "", nil
@@ -144,19 +235,29 @@ func toolchain(name string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("fence: find %s: %w", name, err)
 	}
-	return filepath.Dir(filepath.Dir(path)), nil
+	return path, nil
 }
 
-// Refresh lists again the ports no fenced process may reach. The caller runs
-// it only while none runs, or it lists theirs.
+// Refresh ends whatever the fenced processes so far left running, and lists
+// again the ports no later one may reach. The caller runs it only while none
+// runs: it would end them, and list theirs.
 func (f *Fence) Refresh(ctx context.Context) error {
-	out, err := exec.CommandContext(ctx, "/usr/sbin/netstat", "-an", "-p", "tcp").Output()
-	if err != nil {
-		return fmt.Errorf("fence: list the listening ports: %w", err)
+	if f.base != "" {
+		if err := f.reap(f.base); err != nil {
+			return err
+		}
+	}
+	var listed strings.Builder
+	for _, protocol := range []string{"tcp", "udp"} {
+		out, err := exec.CommandContext(ctx, "/usr/sbin/netstat", "-an", "-p", protocol).Output()
+		if err != nil {
+			return fmt.Errorf("fence: list the open %s ports: %w", protocol, err)
+		}
+		listed.Write(out)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.ports = listening(string(out))
+	f.ports = listening(listed.String())
 	return nil
 }
 
@@ -164,6 +265,9 @@ func (f *Fence) Refresh(ctx context.Context) error {
 // roots.
 func (f *Fence) Close() error { return errors.Join(f.reap(f.base), remove(f.base)) }
 
+// reap ends every process whose command line or environment names dir. Each
+// is given both, so what escapes is only one that left its group, started
+// with a cleared environment and names nothing of its own.
 func (f *Fence) reap(dir string) error {
 	if _, err := reap.Under(f.table, dir, f.log); err != nil {
 		return fmt.Errorf("fence: end what ran beneath %s: %w", dir, err)
@@ -173,9 +277,9 @@ func (f *Fence) reap(dir string) error {
 
 // Wrap is c run inside the fence: the command to start instead of it, and
 // what removes its root once it has ended. ran is how: a process that crashed,
-// hung or left strays has what it started ended first, and so has one whose
-// root will not go. It may write beneath writable too, which the caller reads
-// after.
+// hung or left something holding its output has what it started ended first,
+// and so has one whose root will not go. What else it left ends at the next
+// Refresh. It may write beneath writable too, which the caller reads after.
 func (f *Fence) Wrap(c proc.Cmd, writable ...string) (fenced proc.Cmd, done func(ran proc.Result) error, err error) {
 	root := filepath.Join(f.base, strconv.FormatInt(f.next.Add(1), 36))
 	for _, d := range []string{"home", "tmp", "s"} {
@@ -238,8 +342,7 @@ func (f *Fence) env(getenv func(string) string, root string, own []string) []str
 func (f *Fence) profile(roots []string) (string, error) {
 	var b strings.Builder
 	b.WriteString("(version 1)\n(allow default)\n(deny file-write*)\n(deny signal)\n(deny network-outbound)\n")
-	b.WriteString("(deny mach-lookup (global-name-prefix \"com.apple.pasteboard\") (global-name-prefix \"com.apple.pboard\"))\n")
-	b.WriteString(devices + "(allow signal (target same-sandbox))\n")
+	b.WriteString(services + devices + xcrunCache + "(allow signal (target same-sandbox))\n")
 	// The resolver's socket; what a name resolves to is still refused.
 	b.WriteString("(allow network-outbound (remote ip \"localhost:*\") (literal \"/private/var/run/mDNSResponder\"))\n")
 	f.mu.Lock()
@@ -259,11 +362,11 @@ func (f *Fence) profile(roots []string) (string, error) {
 		}
 		fmt.Fprintf(&b, "(allow file-write* network-outbound (subpath \"%s\"))\n", real)
 	}
-	for _, d := range refusedTrees {
+	for _, d := range f.refused {
 		fmt.Fprintf(&b, "(deny process-exec (subpath \"%s\"))\n", d)
 	}
-	for _, d := range f.tools {
-		fmt.Fprintf(&b, "(allow process-exec (subpath \"%s\"))\n", d)
+	for _, t := range f.tools {
+		fmt.Fprintf(&b, "(allow process-exec %s)\n", t)
 	}
 	for _, p := range refusedPrograms {
 		fmt.Fprintf(&b, "(deny process-exec (literal \"%s\"))\n", p)
@@ -274,9 +377,10 @@ func (f *Fence) profile(roots []string) (string, error) {
 	return b.String(), nil
 }
 
-var listenLine = regexp.MustCompile(`(?m)^tcp\S*\s+\d+\s+\d+\s+\S+\.(\d+)\s+\S+\s+LISTEN`)
+// listenLine is a TCP port listened on, or a UDP one that hears from anyone.
+var listenLine = regexp.MustCompile(`(?m)^(?:tcp|udp)\S*\s+\d+\s+\d+\s+\S+\.(\d+)\s+(?:\S+\s+LISTEN|\*\.\*\s*$)`)
 
-// listening reads the ports netstat -an lists as listened on.
+// listening reads the ports netstat -an lists as open to be reached.
 func listening(netstat string) []int {
 	seen := map[int]bool{}
 	var out []int
