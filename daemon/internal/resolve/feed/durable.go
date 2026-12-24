@@ -156,32 +156,36 @@ func (r *resolver) restoreDurable(s *wsState, primed *primedBirth) {
 		log.Error(opDurable, "the durable rows could not be read; none is drawn again", dlog.Context{"cause": err.Error()})
 		return
 	}
-	if drawn := r.drawRecorded(s, rows); drawn > 0 {
+	if drawn, _ := r.drawRecorded(s, rows); drawn > 0 {
 		log.Info(opDurable, "drew this workspace's durable rows again, each where it stood", dlog.Context{"rows": drawn})
 	}
 }
 
 // drawRecorded draws ROWS on S as they are recorded, each on its own feed, at
-// its own order key and first drawn when it was, and answers how many it drew.
-// The caller holds the lock.
+// its own order key and first drawn when it was, and answers how many it drew
+// and how many it could not read. The caller holds the lock.
 //
 // A ROW THAT CANNOT BE READ BACK IS AN ERROR and is drawn nowhere; the others
 // are still drawn.
-func (r *resolver) drawRecorded(s *wsState, rows []wsm.DurableFeedRow) int {
-	drawn := 0
+func (r *resolver) drawRecorded(s *wsState, rows []wsm.DurableFeedRow) (drawn, unread int) {
 	for _, stored := range rows {
-		if r.drawStored(s, stored) {
+		ok, unreadable := r.drawStored(s, stored)
+		if ok {
 			drawn++
 		}
+		if unreadable {
+			unread++
+		}
 	}
-	return drawn
+	return drawn, unread
 }
 
 // drawStored draws one durable row as the store records it, at the order key
-// recorded there, and reports whether it drew it. A row standing here already
+// recorded there, and reports whether it drew it, and whether it could not be
+// read back, which is recorded at ERROR here. A row standing here already
 // takes the recorded content, and the recorded key when another daemon settled
 // it from its pin (pinAsRecorded). The caller holds the lock.
-func (r *resolver) drawStored(s *wsState, stored wsm.DurableFeedRow) bool {
+func (r *resolver) drawStored(s *wsState, stored wsm.DurableFeedRow) (drawn, unread bool) {
 	log := r.logger(s.id)
 	undecodable := logsite.Msg("a durable row could not be decoded and is drawn nowhere")
 	fields := dlog.Context{"row": stored.RowID, "key": stored.OrderKey}
@@ -194,11 +198,11 @@ func (r *resolver) drawStored(s *wsState, stored wsm.DurableFeedRow) bool {
 	if err != nil {
 		fields["cause"] = err.Error()
 		log.Log(dlog.LevelError, opDurable, undecodable, fields)
-		return false
+		return false, true
 	}
 	if retiredMergeTab(row) {
 		log.Info(opDurable, "a durable merge tab of a kind this daemon no longer draws is not drawn again", fields)
-		return false
+		return false, false
 	}
 	// A ROW CARRYING FIELDS THIS BUILD HAS NO DESCRIPTOR FOR is refused
 	// alone: served, the webapp refuses the whole page it is on. A retired
@@ -206,13 +210,13 @@ func (r *resolver) drawStored(s *wsState, stored wsm.DurableFeedRow) bool {
 	// retirement no step carried over.
 	if carriesUnknownFields(raw, row) {
 		log.Error(opDurable, "a durable row carries fields this build has no descriptor for and is drawn nowhere", fields)
-		return false
+		return false, true
 	}
 	ref, err := r.deps.Decode(row.GetId())
 	if err != nil {
 		fields["cause"] = err.Error()
 		log.Error(opDurable, "a durable row's id names no feed and is drawn nowhere", fields)
-		return false
+		return false, true
 	}
 	// A restored merge head is repainted with the daemon's default unless
 	// the reader folded it (mergefold.go).
@@ -220,13 +224,13 @@ func (r *resolver) drawStored(s *wsState, stored wsm.DurableFeedRow) bool {
 	if err := reserveOrder(r.feed(s, ref.Feed), stored.OrderKey); err != nil {
 		fields["cause"] = err.Error()
 		log.Error(opDurable, "a durable row's order key cannot be read and the row is drawn nowhere", fields)
-		return false
+		return false, true
 	}
 	// The row keeps the instant it was first drawn, which its hover
 	// stamp recorded, rather than this daemon's (hover.go).
 	recordRestoredDrawn(r.feed(s, ref.Feed), row.GetId().GetValue(), row)
 	r.upsert(s, placement{feed: ref.Feed, inherit: &rank, pin: pinAsRecorded}, row, true)
-	return true
+	return true, false
 }
 
 // noteRecorded keeps ROW as what the record of durable row ID holds. The caller
@@ -306,7 +310,7 @@ func (r *resolver) installTaken(s *wsState, rows []wsm.DurableFeedRow, published
 		if published[stored.RowID] || ok && known.rank.key == stored.OrderKey && known.digest == sha256.Sum256(stored.Row) {
 			continue
 		}
-		if r.drawStored(s, stored) {
+		if ok, _ := r.drawStored(s, stored); ok {
 			drawn++
 		}
 	}

@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"errors"
 	"testing"
 
 	frontendv1 "zettel/proto/frontend/v1"
@@ -327,11 +328,11 @@ func TestSetMergeFoldRecordsTheReadersArm(t *testing.T) {
 	push(r, stateRunning)
 
 	// Act
-	ok := r.SetMergeFold(testWorkspace, stateHead(stateRunning).GetId(), true)
+	got := r.SetMergeFold(testWorkspace, stateHead(stateRunning).GetId(), true)
 
 	// Assert
-	if !ok {
-		t.Fatal("the reader's fold was refused")
+	if got != MergeFoldKept {
+		t.Fatalf("SetMergeFold = %d, want the fold kept", got)
 	}
 	recorded, _ := store.recorded(testWorkspace, stateHead(stateRunning).GetId().GetValue())
 	row := &frontendv1.FeedRow{}
@@ -350,11 +351,11 @@ func TestSetMergeFoldRefusesARowThatIsNotAMergeHead(t *testing.T) {
 	r.UpsertDurable(testWorkspace, feedid.Feed{Root: true}, tab)
 
 	// Act
-	ok := r.SetMergeFold(testWorkspace, tab.GetId(), true)
+	got := r.SetMergeFold(testWorkspace, tab.GetId(), true)
 
 	// Assert
-	if ok {
-		t.Fatal("a row that is not a merge head took a fold")
+	if got != MergeFoldNoHead {
+		t.Fatalf("SetMergeFold = %d, want no merge head", got)
 	}
 }
 
@@ -363,10 +364,26 @@ func TestSetMergeFoldRefusesARowItDoesNotHold(t *testing.T) {
 	r, _ := daemonOver(t, newFakeDurableRows())
 
 	// Act
-	ok := r.SetMergeFold(testWorkspace, stateHead(stateRunning).GetId(), true)
+	got := r.SetMergeFold(testWorkspace, stateHead(stateRunning).GetId(), true)
 
 	// Assert
-	if ok {
-		t.Fatal("a row the daemon does not hold took a fold")
+	if got != MergeFoldNoHead {
+		t.Fatalf("SetMergeFold = %d, want no merge head", got)
+	}
+}
+
+func TestAServedWorkspacesFoldIsKeptThoughItsRecordFails(t *testing.T) {
+	// Arrange
+	store := newFakeDurableRows()
+	r, _ := daemonOver(t, store)
+	push(r, stateRunning)
+	store.putErr = errors.New("disk full")
+
+	// Act
+	got := r.SetMergeFold(testWorkspace, stateHead(stateRunning).GetId(), true)
+
+	// Assert
+	if got != MergeFoldKept {
+		t.Fatalf("SetMergeFold = %d, want the fold kept on the row it drew", got)
 	}
 }

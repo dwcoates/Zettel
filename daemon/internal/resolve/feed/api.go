@@ -479,9 +479,9 @@ type Resolver interface {
 	// that is no drawn response.
 	SetResponseRevision(ws ids.WorkspaceID, row *frontendv1.FeedId, state *frontendv1.FeedResponseRevision) bool
 	// SetMergeFold records the reader's fold on a merge bubble's head row and
-	// restates the row with it (mergefold.go). False is a row that is not a
-	// merge head this daemon holds.
-	SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) bool
+	// restates the row with it (mergefold.go), and answers what became of the
+	// fold.
+	SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) MergeFoldOutcome
 	// TakeTurnEnding answers what a turn's LIVE end said — the final answer's
 	// prose, the errored ending's line, the terminal's failure class — and
 	// forgets it. False is a turn whose ending was not drawn live here. The

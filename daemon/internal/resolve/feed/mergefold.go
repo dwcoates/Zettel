@@ -115,28 +115,46 @@ func (r *resolver) resettleRestoredMergeFold(s *wsState, row *frontendv1.FeedRow
 	}
 }
 
+// MergeFoldOutcome is what became of a reader's fold (SetMergeFold). Its zero
+// value is no outcome, so a caller that switches over it fails on one.
+type MergeFoldOutcome int
+
+const (
+	// MergeFoldKept is a fold the bubble's head now carries. A served
+	// workspace's head carries it whether or not its record could be written,
+	// as every durable row stands (encodeDurable); a released workspace's is
+	// kept by its record alone.
+	MergeFoldKept MergeFoldOutcome = iota + 1
+	// MergeFoldNoHead is a row that is not a merge head this daemon holds, or,
+	// for a released workspace, one the store does not.
+	MergeFoldNoHead
+	// MergeFoldStoreFailed is a released workspace's fold that was not kept
+	// because the store could not be read or written. The feed has recorded
+	// the failure at ERROR with its cause, so a caller records it no more.
+	MergeFoldStoreFailed
+)
+
 // SetMergeFold records the reader's fold on a merge bubble's head row in the
-// workspace's root feed and restates the row with it. False is a row that is
-// not a merge head this daemon holds, or, for a released workspace, one the
-// store does not (the merge orchestrator closes a released merge's bubble
-// through here, whichever daemon serves its workspace).
-func (r *resolver) SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) (recorded bool) {
+// workspace's root feed and restates the row with it. The merge orchestrator
+// closes a released merge's bubble through here, whichever daemon serves its
+// workspace.
+func (r *resolver) SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) (outcome MergeFoldOutcome) {
 	r.prime(ws)
 	r.mu.Lock()
 	// THE UNLOCK RUNS A RELEASED WORKSPACE'S FOLD (storework.go), which sets
-	// RECORDED after the return below named it.
+	// OUTCOME from its write after the return below named it.
 	defer r.mu.Unlock()
 	if r.isReleased(ws) {
-		r.foldReleased(ws, id, folded, &recorded)
-		return false
+		r.foldReleased(ws, id, folded, &outcome)
+		return outcome
 	}
 	s, ok := r.workspaces[ws]
 	if !ok {
-		return false
+		return MergeFoldNoHead
 	}
 	durable, ok := r.foldMergeHead(s, id, folded)
 	if !ok {
-		return false
+		return MergeFoldNoHead
 	}
 	if durable {
 		write, _ := r.encodeDurable(s, feedid.Feed{Root: true}, id.GetValue(), "")
@@ -144,7 +162,7 @@ func (r *resolver) SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folde
 	}
 	r.logger(ws).Info("daemon.feed.merge_fold",
 		"recorded the reader's fold on a merge bubble", dlog.Context{"row": id.GetValue(), "folded": folded})
-	return true
+	return MergeFoldKept
 }
 
 // foldMergeHead restates merge head ID of S's root feed with the reader's

@@ -78,25 +78,37 @@ func (r *resolver) recordLateSent(sender ids.WorkspaceID, at placement, compose 
 }
 
 // foldReleased queues the reader's FOLDED on merge head ID of released WS, and
-// sets HELD once the store is found to hold the head. Called with r.mu held.
-func (r *resolver) foldReleased(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool, held *bool) {
+// sets OUTCOME once its write has run: THE FOLD IS KEPT ONLY WHEN THE STORE
+// TOOK IT, since nothing else holds it here. Called with r.mu held.
+func (r *resolver) foldReleased(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool, outcome *MergeFoldOutcome) {
 	root := feedid.Feed{Root: true}
 	r.afterUnlock(func(hold storeHold) {
-		r.recordReleased(hold, ws, "SetMergeFold", func(s *wsState, recorded recordedRows) *durableWrite {
+		unkept := MergeFoldNoHead
+		kept := r.recordReleased(hold, ws, "SetMergeFold", func(s *wsState, recorded recordedRows) *durableWrite {
 			if recorded.err != nil {
 				r.logger(ws).Error(opRelease,
 					"the rows of a workspace this daemon released could not be read; a merge bubble's fold was not recorded",
 					dlog.WithCause(dlog.Context{"row": id.GetValue(), "folded": folded}, recorded.err))
+				unkept = MergeFoldStoreFailed
 				return nil
 			}
-			r.standRecorded(s, root, recorded, id.GetValue())
+			if !r.standRecorded(s, root, recorded, id.GetValue()) {
+				unkept = MergeFoldStoreFailed
+				return nil
+			}
 			if _, ok := r.foldMergeHead(s, id, folded); !ok {
 				return nil
 			}
-			*held = true
+			// The head is held, so only its write can fail from here.
+			unkept = MergeFoldStoreFailed
 			write, _ := r.encodeDurable(s, root, id.GetValue(), "")
 			return write
 		})
+		if kept {
+			*outcome = MergeFoldKept
+		} else {
+			*outcome = unkept
+		}
 	})
 }
 
@@ -137,11 +149,12 @@ func (r *resolver) lateRow(at placement, row *frontendv1.FeedRow) lateDraw {
 
 // recordReleased makes one late write for released WS, asked for by CALL: DRAW
 // draws the row on a state made here, dropped as it returns. It is one step of
-// the store queue, run through HOLD.
-func (r *resolver) recordReleased(hold storeHold, ws ids.WorkspaceID, call string, draw lateDraw) {
+// the store queue, run through HOLD, and answers whether the store took a
+// write; a write it refused is recorded at ERROR here.
+func (r *resolver) recordReleased(hold storeHold, ws ids.WorkspaceID, call string, draw lateDraw) (written bool) {
 	if r.deps.DurableRows == nil {
 		hold.settle(func() { r.noteRefused(ws, call) })
-		return
+		return false
 	}
 	var recorded recordedRows
 	recorded.rows, recorded.err = r.deps.DurableRows.DurableFeedRows(context.Background(), ws)
@@ -152,21 +165,26 @@ func (r *resolver) recordReleased(hold storeHold, ws ids.WorkspaceID, call strin
 		write = draw(s, recorded)
 	})
 	write.run(func() {
+		written = true
 		r.releasedLogger(ws).Debug(opRelease,
 			"a durable row of a workspace this daemon released was recorded for the daemon that serves it",
 			dlog.Context{"call": call})
 	})
+	return written
 }
 
 // standRecorded stands what the store holds of FEED on S: row ID drawn as it
 // is recorded, and every other row's place alone, which is all a write of ID
 // reads of them. A place that cannot be read is recorded at ERROR and left
-// out. Called with r.mu held.
-func (r *resolver) standRecorded(s *wsState, feed feedid.Feed, recorded recordedRows, id string) {
+// out. False is a row ID that is recorded and cannot be read back, which
+// drawRecorded has recorded at ERROR. Called with r.mu held.
+func (r *resolver) standRecorded(s *wsState, feed feedid.Feed, recorded recordedRows, id string) (readable bool) {
 	key := r.feedKey(s.id, feed)
+	readable = true
 	for _, stored := range recorded.rows {
 		if stored.RowID == id {
-			r.drawRecorded(s, []wsm.DurableFeedRow{stored})
+			_, unread := r.drawRecorded(s, []wsm.DurableFeedRow{stored})
+			readable = unread == 0
 			continue
 		}
 		ref, err := r.deps.Decode(&frontendv1.FeedId{Value: stored.RowID})
@@ -184,4 +202,5 @@ func (r *resolver) standRecorded(s *wsState, feed feedid.Feed, recorded recorded
 		}
 		r.feed(s, feed).insert(stored.RowID, rowRank{plane: rowPlane(stored.Plane), key: stored.OrderKey})
 	}
+	return readable
 }

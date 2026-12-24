@@ -2736,9 +2736,11 @@ type fakeFeed struct {
 	// for them.
 	beforeCompaction map[string]bool
 	// mergeHeads names the merge bubble heads SetMergeFold accepts, and
-	// mergeFolds records each fold it was told, keyed by row.
-	mergeHeads map[string]bool
-	mergeFolds map[string]bool
+	// mergeFolds records each fold it was told, keyed by row. foldOutcome,
+	// when set, is what every fold is answered instead, and keeps none.
+	mergeHeads  map[string]bool
+	mergeFolds  map[string]bool
+	foldOutcome feed.MergeFoldOutcome
 
 	// rollbackTarget and rollbackTargetOK are what RollbackTarget answers —
 	// one scripted answer suffices, since no rollback test asks it about more
@@ -2863,15 +2865,18 @@ func (f *fakeFeed) TurnBoundaries(ids.WorkspaceID) []feed.TurnBoundary {
 	return out
 }
 
-func (f *fakeFeed) SetMergeFold(_ ids.WorkspaceID, id *frontendv1.FeedId, folded bool) bool {
+func (f *fakeFeed) SetMergeFold(_ ids.WorkspaceID, id *frontendv1.FeedId, folded bool) feed.MergeFoldOutcome {
+	if f.foldOutcome != 0 {
+		return f.foldOutcome
+	}
 	if !f.mergeHeads[id.GetValue()] {
-		return false
+		return feed.MergeFoldNoHead
 	}
 	if f.mergeFolds == nil {
 		f.mergeFolds = map[string]bool{}
 	}
 	f.mergeFolds[id.GetValue()] = folded
-	return true
+	return feed.MergeFoldKept
 }
 
 // SelectableText answers a row's scripted text. Like the resolver, it

@@ -353,18 +353,30 @@ func TestARowWhoseWorkspaceIsReleasedBeforeItIsDrawnIsStillRecorded(t *testing.T
 }
 
 func TestALateFoldAnswersWhetherTheStoreHoldsTheMergeHead(t *testing.T) {
+	head := stateHead(stateAbandoned).GetId()
 	tests := []struct {
 		name    string
 		arrange func(d *lateDaemon)
-		want    bool
-		level   string
+		want    MergeFoldOutcome
+		// failure is the operation of the one ERROR recorded, empty for none.
+		failure string
 	}{
-		{"a recorded head", func(d *lateDaemon) { push(d.resolver, stateAbandoned) }, true, "debug"},
-		{"no head", func(*lateDaemon) {}, false, ""},
+		{"a recorded head", func(d *lateDaemon) { push(d.resolver, stateAbandoned) }, MergeFoldKept, ""},
+		{"no head", func(*lateDaemon) {}, MergeFoldNoHead, ""},
 		{"a store that cannot be read", func(d *lateDaemon) {
 			push(d.resolver, stateAbandoned)
 			d.rows.readErr = errors.New("busy")
-		}, false, "error"},
+		}, MergeFoldStoreFailed, opRelease},
+		{"a store that refuses the write", func(d *lateDaemon) {
+			push(d.resolver, stateAbandoned)
+			d.rows.putErr = errors.New("disk full")
+		}, MergeFoldStoreFailed, opDurable},
+		{"a recorded head that cannot be read back", func(d *lateDaemon) {
+			push(d.resolver, stateAbandoned)
+			d.rows.rows[testWorkspace][head.GetValue()] = wsm.DurableFeedRow{
+				Workspace: testWorkspace, RowID: head.GetValue(), OrderKey: "a", Row: []byte{0xff},
+			}
+		}, MergeFoldStoreFailed, opDurable},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -374,14 +386,21 @@ func TestALateFoldAnswersWhetherTheStoreHoldsTheMergeHead(t *testing.T) {
 			d.release()
 
 			// Act.
-			got := d.SetMergeFold(testWorkspace, stateHead(stateAbandoned).GetId(), true)
+			got := d.SetMergeFold(testWorkspace, head, true)
 
 			// Assert.
 			if got != tt.want {
-				t.Fatalf("SetMergeFold = %t, want %t", got, tt.want)
+				t.Fatalf("SetMergeFold = %d, want %d", got, tt.want)
 			}
-			if tt.level != "" && !hasRecordIn(d.log, tt.level, opRelease) {
-				t.Fatalf("records = %+v, want one at %s", d.log.Records(), tt.level)
+			var failures []string
+			for _, record := range dlog.FilterRecords(d.log.Records(), dlog.RecordQuery{Level: "error"}) {
+				failures = append(failures, record.Operation)
+			}
+			if strings.Join(failures, " ") != tt.failure {
+				t.Fatalf("errors recorded under %q, want %q", failures, tt.failure)
+			}
+			if kept := hasRecordIn(d.log, "debug", opRelease); tt.want == MergeFoldKept && !kept {
+				t.Fatalf("records = %+v, want the late write at debug", d.log.Records())
 			}
 			d.assertKeepsNothing(t)
 		})
