@@ -325,7 +325,7 @@ export function shimRoutes(engine: Engine): (router: ConnectRouter) => void {
       async *watchBash(request, context) {
         entered("WatchBash");
         validateWatchBashRequest(request);
-        yield* streaming("WatchBash", () => engine.watchBash(request), context.signal);
+        yield* streaming("WatchBash", () => engine.watchBash(request, context.signal), context.signal);
       },
 
       async stopBash(request) {

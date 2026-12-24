@@ -16,7 +16,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { describe, expect, it, vi } from "vitest";
 import { logRecordsSince, logSinkMark, type LogRecord } from "../log-records.js";
 import { conversationv1, shimv1 } from "../../src/proto.js";
-import { PersistenceError, type AgentPageSession, type PersistEntry } from "../../src/store/persistence.js";
+import { PersistenceError, type AgentPageSession, type OpenBashRunOptions, type PersistEntry } from "../../src/store/persistence.js";
 import { ForegroundUnitTable } from "../../src/engine/foreground.js";
 import { PermissionGate } from "../../src/engine/permission-gate.js";
 import { LiveWorkTable } from "../../src/engine/detached.js";
@@ -30,6 +30,7 @@ import {
   textSaid,
   TurnEngine,
   vendorSaid,
+  type BashWatch,
   type OpenTurn,
   type SessionContext,
 } from "../../src/engine/turn.js";
@@ -87,6 +88,8 @@ interface Harness {
   readonly watchers: AgentPageSession[];
   /** How many of those registrations the engine has dropped. */
   watchersEnded: number;
+  /** Every `WatchBash` stream registered, and whether the engine dropped it. */
+  readonly bashWatches: { readonly watch: BashWatch; ended: boolean }[];
   /** What `SessionContext.shellRunStart` answers, by run value. */
   readonly shellStarts: Map<string, PersistEntry>;
   /**
@@ -150,6 +153,7 @@ async function harness(persistence: RecordingPersistence = new RecordingPersiste
     yieldBudgetMs: 60_000,
     watchers: [] as AgentPageSession[],
     watchersEnded: 0,
+    bashWatches: [],
     stopCommands: [],
     stopsIssued: [],
     shellStarts: new Map<string, PersistEntry>(),
@@ -179,7 +183,13 @@ async function harness(persistence: RecordingPersistence = new RecordingPersiste
         state.watchersEnded++;
       };
     },
-    bashWatcherOpened: () => () => undefined,
+    bashWatcherOpened: (_work, watch) => {
+      const entry = { watch, ended: false };
+      state.bashWatches.push(entry);
+      return () => {
+        entry.ended = true;
+      };
+    },
     shellRunStart: (work) => state.shellStarts.get(work.value),
     concludeStoppedRuns: () => undefined,
     knowsAgent: () => state.knows,
@@ -3703,6 +3713,32 @@ class NonErrorPageStore extends RecordingPersistence {
   }
 }
 
+/** A record plane holding no row of any run: an open waits until its signal ends it. */
+class WaitingBashStore extends RecordingPersistence {
+  private announce: () => void = () => undefined;
+  /** Resolves once a watch is parked on its first row. */
+  readonly waiting = new Promise<void>((resolve) => {
+    this.announce = resolve;
+  });
+  override openBashRun(
+    _work?: conversationv1.DetachedWorkId,
+    options?: OpenBashRunOptions,
+  ): Promise<AsyncIterable<conversationv1.AgentBash>> {
+    const { announce } = this;
+    return Promise.resolve({
+      async *[Symbol.asyncIterator](): AsyncIterator<conversationv1.AgentBash> {
+        await new Promise<void>((resolve) => {
+          if (options?.signal?.aborted === true) resolve();
+          options?.signal?.addEventListener("abort", () => {
+            resolve();
+          });
+          announce();
+        });
+      },
+    });
+  }
+}
+
 /** A record plane whose `openBashRun` rejects with a failure the suite chooses. */
 class FailingBashStore extends RecordingPersistence {
   constructor(private readonly failure: unknown) {
@@ -4036,6 +4072,62 @@ describe("WatchBash's failure arms", () => {
     await expect(drain(h.turns.watchBash(request))).rejects.toMatchObject({
       code: Code.Unavailable,
     });
+  });
+
+  it("ends a watch still waiting for its first row the moment the consumer's call aborts", async () => {
+    // Arrange: the store holds no row of the run, so the pull below is parked.
+    const store = new WaitingBashStore();
+    const h = await harness(store);
+    const call = new AbortController();
+    const drained = drain(h.turns.watchBash(request, call.signal));
+    await store.waiting;
+    const before = logSinkMark();
+
+    // Act.
+    call.abort();
+    await drained;
+
+    // Assert.
+    expect(h.bashWatches.map((watch) => watch.ended)).toEqual([true]);
+    expect(logRecordsSince(before)).toContainEqual(
+      expect.objectContaining({
+        level: "info",
+        message: "the WatchBash consumer departed; its store watch is cancelled",
+      }),
+    );
+  });
+
+  it("asks the store for nothing it will wait on when the consumer left before the watch opened", async () => {
+    const store = new WaitingBashStore();
+    const h = await harness(store);
+
+    await drain(h.turns.watchBash(request, AbortSignal.abort()));
+
+    expect(h.bashWatches.map((watch) => watch.ended)).toEqual([true]);
+  });
+
+  it("closes a watch the teardown owes nothing with Unavailable, never as a finished run", async () => {
+    // Arrange.
+    const store = new WaitingBashStore();
+    const h = await harness(store);
+    const drained = drain(h.turns.watchBash(request));
+    await store.waiting;
+
+    // Act.
+    h.bashWatches[0]?.watch.endOwedNothing();
+
+    // Assert.
+    await expect(drained).rejects.toMatchObject({ code: Code.Unavailable });
+    expect(h.bashWatches.map((watch) => watch.ended)).toEqual([true]);
+  });
+
+  it("counts the rows a watch has served", async () => {
+    const h = await harness();
+    h.persistence.bashFrames = [create(conversationv1.AgentBashSchema, {}), create(conversationv1.AgentBashSchema, {})];
+
+    await drain(h.turns.watchBash(request));
+
+    expect(h.bashWatches[0]?.watch.rowsServed()).toBe(2);
   });
 
   it("lets a failure that is not a store refusal out as itself", async () => {

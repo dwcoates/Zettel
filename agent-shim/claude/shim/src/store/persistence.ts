@@ -279,6 +279,14 @@ type PersistenceFailureKind =
   // only a live-work read naming no session reaches it.
   | "invalid_request";
 
+/** How a shell run's rows are opened. */
+export interface OpenBashRunOptions {
+  /** Wait for a run the store holds no row for yet, instead of refusing it as `unknown_work`. */
+  readonly awaitFirstRow: boolean;
+  /** Ends the watch from outside, also while it waits for a row: its frames then simply stop. */
+  readonly signal?: AbortSignal;
+}
+
 /** A refusal from the record plane, carrying the kind a caller switches on. */
 export class PersistenceError extends Error {
   constructor(
@@ -533,16 +541,11 @@ export interface Persistence {
   detachedWork(unit: conversationv1.AgentActivityId): Promise<DetachedWorkAnswer>;
   /**
    * One detached shell run's lifecycle frames: its start, its tail, its
-   * terminal.
-   *
-   * NEVER A WAIT. A run the store holds no row for is refused as
-   * `unknown_work` at once: the shim writes a run's start ahead of its
-   * announcement, so an announced run always has its first row, and there is
-   * no producer left to wait for.
+   * terminal ({@link OpenBashRunOptions}).
    */
   openBashRun(
     work: conversationv1.DetachedWorkId,
-    options: { readonly awaitFirstRow: boolean },
+    options: OpenBashRunOptions,
   ): Promise<AsyncIterable<conversationv1.AgentBash>>;
   /** Observe faults the record plane raises. Returns an unsubscribe. */
   onFault(listener: (fault: conversationv1.SessionFault) => void): () => void;

@@ -2167,6 +2167,48 @@ describe("openBashRun against a store that misbehaves", () => {
     expect(arms).toEqual(["start", "success"]);
   });
 
+  it.each([
+    ["before any row", 0],
+    ["after its start", 1],
+  ])("cancels the store's call and ends quietly when the caller's signal aborts %s", async (_when, rows) => {
+    // Arrange: a store that serves `rows` rows and then waits for the cancel.
+    const caller = new AbortController();
+    let asks = 0;
+    let parked: () => void = () => undefined;
+    const waiting = new Promise<void>((resolve) => {
+      parked = resolve;
+    });
+    const reader = readerOver({
+      watchBashRun: (_request: unknown, signal: AbortSignal) => ({
+        async *[Symbol.asyncIterator]() {
+          asks += 1;
+          for (let row = 0; row < rows; row += 1) {
+            yield create(storev1.WatchBashRunResponseSchema, {
+              row: create(storev1.StoreAgentBashSchema, { frame: bashStartFrame() }),
+            });
+          }
+          await new Promise<void>((_resolve, reject) => {
+            signal.addEventListener("abort", () => {
+              reject(new ConnectError("This operation was aborted", Code.Canceled));
+            });
+            parked();
+          });
+        },
+      }),
+    });
+    const before = logSinkMark();
+    const ended = drain(await reader.openBashRun(WORK, { awaitFirstRow: true, signal: caller.signal }));
+    await waiting;
+
+    // Act.
+    caller.abort();
+    await ended;
+
+    // Assert.
+    expect(asks).toBe(1);
+    expect(logRecordsSince(before).filter((record) => record.level === "error")).toEqual([]);
+  });
+
   it("refuses as store_unavailable a watch the store closed cleanly before the run's terminal", async () => {
     // Arrange: a clean close short of the terminal breaks the store's contract.
     let asks = 0;

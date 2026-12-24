@@ -15219,6 +15219,89 @@ describe("a WatchBash stream that ends on its own", () => {
   });
 });
 
+describe("a WatchBash stream still waiting for its first row at the stand-down", () => {
+  /** Start a session watching a run whose `awaitFirstRow` open parks until its signal ends it. */
+  async function watching(probe: () => Promise<AsyncIterable<conversationv1.AgentBash>>) {
+    const h = harness({ watcherConclusionBudgetMs: 25 });
+    await started(h);
+    let parked: () => void = () => undefined;
+    const waiting = new Promise<void>((resolve) => {
+      parked = resolve;
+    });
+    h.persistence.openBashRun = (_work, options) =>
+      options?.awaitFirstRow !== true
+        ? probe()
+        : Promise.resolve({
+            async *[Symbol.asyncIterator](): AsyncIterator<conversationv1.AgentBash> {
+              await new Promise<void>((resolve) => {
+                options.signal?.addEventListener("abort", () => {
+                  resolve();
+                });
+                parked();
+              });
+            },
+          });
+    const stream = h.engine
+      .watchBash(
+        create(shimv1.WatchBashRequestSchema, {
+          work: create(conversationv1.DetachedWorkIdSchema, { value: "toolu_rowless" }),
+          expected: true,
+        }),
+      )[Symbol.asyncIterator]();
+    const ended = stream.next().then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    await waiting;
+    return { h, ended };
+  }
+
+  it("is ended at once when the store holds no row of its run", async () => {
+    // Arrange.
+    const { h, ended } = await watching(() => Promise.reject(new PersistenceError("unknown_work", "no rows")));
+    const before = logSinkMark();
+
+    // Act.
+    await h.engine.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
+
+    // Assert.
+    expect(await ended).toMatchObject({ code: Code.Unavailable });
+    expect(logContextFor(before, "did not end within its conclusion budget")).toBeUndefined();
+  });
+
+  it("is still waited for when the store holds a row of its run", async () => {
+    // Arrange.
+    const { h } = await watching(() =>
+      Promise.resolve({
+        async *[Symbol.asyncIterator](): AsyncIterator<conversationv1.AgentBash> {
+          yield create(conversationv1.AgentBashSchema, {});
+        },
+      }),
+    );
+    const before = logSinkMark();
+
+    // Act.
+    await h.engine.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
+
+    // Assert.
+    expect(logContextFor(before, "did not end within its conclusion budget")).toBeDefined();
+  });
+
+  it("records a store that could not say whether the run has a row", async () => {
+    // Arrange.
+    const { h } = await watching(() => Promise.reject(new Error("the store is restarting")));
+    const before = logSinkMark();
+
+    // Act.
+    await h.engine.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
+
+    // Assert.
+    expect(
+      logContextFor(before, "could not read whether a watched shell run has a stored row; its watch is waited for"),
+    ).toMatchObject({ work_id: "toolu_rowless", cause: "the store is restarting" });
+  });
+});
+
 describe("a turn that ends while the session is standing down", () => {
   it("does NOT re-probe the vendor it is about to close", async () => {
     // The stand-down is already tearing the query down; a probe raced against

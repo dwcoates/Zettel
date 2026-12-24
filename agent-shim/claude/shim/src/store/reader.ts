@@ -36,6 +36,7 @@ import {
   type AgentPageSession,
   type AgentTailFrame,
   type TailOpeningRecord,
+  type OpenBashRunOptions,
 } from "./persistence.js";
 import {
   isRetryableRead,
@@ -466,7 +467,7 @@ interface Reader {
   ): Promise<conversationv1.HistoryPage>;
   openBashRun(
     work: conversationv1.DetachedWorkId,
-    options: { readonly awaitFirstRow: boolean },
+    options: OpenBashRunOptions,
   ): Promise<AsyncIterable<conversationv1.AgentBash>>;
   /** Observe one shell-run frame the writer took: the log line that says it was written. */
   noteBashFrame(runValue: string, frame: conversationv1.AgentBash): void;
@@ -1635,7 +1636,7 @@ export function createReader(options: ReaderOptions): Reader {
       );
     },
 
-    async openBashRun(work, { awaitFirstRow }) {
+    async openBashRun(work, { awaitFirstRow, signal }) {
       // THE HANDLE IS THE RUN (ruling, landing 3): `DetachedWorkId.value ==
       // AgentActivityId.value`, the spawning call's own `tool_use_id`. So there
       // is no side table to consult and no way for a lookup to go stale — and a
@@ -1675,6 +1676,9 @@ export function createReader(options: ReaderOptions): Reader {
             try {
               served = yield* followBashRun();
             } catch (error) {
+              // THE CALLER ENDED IT: the store's refusal is this side's own
+              // cancel coming back, and nobody is left to serve or to tell.
+              if (signal?.aborted === true) return;
               if (opened || !isRetryableRead(error) || attempt >= policy.maxAttempts) throw error;
               const backoff = policy.backoffMs[Math.min(attempt - 1, policy.backoffMs.length - 1)] ?? 0;
               LOGGER.info(
@@ -1691,6 +1695,7 @@ export function createReader(options: ReaderOptions): Reader {
             // (A consumer that stops early never reaches here: its `return`
             // unwinds this generator at the `yield*`.)
             if (!served.terminal) {
+              if (signal?.aborted === true) return;
               LOGGER.error(
                 {
                   run: runValue,
@@ -1713,6 +1718,14 @@ export function createReader(options: ReaderOptions): Reader {
       async function* followBashRun(): AsyncGenerator<conversationv1.AgentBash, BashRunServed> {
           const abort = new AbortController();
           const served: BashRunServed = { rows: 0, terminal: false };
+          // THE CALLER'S END REACHES THE STORE'S CALL. A generator parked on a
+          // row that has not come cannot be returned: the `return` queues
+          // behind the pending read, so only cancelling the call ends it.
+          const cancel = (): void => {
+            abort.abort();
+          };
+          if (signal?.aborted === true) cancel();
+          else signal?.addEventListener("abort", cancel, { once: true });
           try {
             // A RUN THIS SHIM HOLDS LIVE IS WAITED ON; ANY OTHER IS REFUSED.
             // A live run's rows can all be the sidecar's, written once it reads
@@ -1762,6 +1775,7 @@ export function createReader(options: ReaderOptions): Reader {
             // CANCELLING THE CALL IS HOW A STREAM ENDS EARLY: a consumer that
             // breaks out of the loop would otherwise leave the call draining a
             // body that has not finished.
+            signal?.removeEventListener("abort", cancel);
             if (opened || !abort.signal.aborted) abort.abort();
           }
       }

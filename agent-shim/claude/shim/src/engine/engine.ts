@@ -152,9 +152,10 @@ export interface Engine {
   /**
    * Follow one backgrounded shell: its original start instant, then the
    * sidecar-fed deltas, then its terminal. Throws a Connect NotFound when the
-   * work id names nothing.
+   * work id names nothing. The signal is the call's own: its abort is the
+   * consumer's departure, and ends a watch still waiting for its first row.
    */
-  watchBash(request: shimv1.WatchBashRequest): AsyncIterable<shimv1.WatchBashResponse>;
+  watchBash(request: shimv1.WatchBashRequest, signal?: AbortSignal): AsyncIterable<shimv1.WatchBashResponse>;
 
   /** Kill a backgrounded shell — the only input a process takes. */
   stopBash(request: shimv1.StopBashRequest): Promise<shimv1.StopBashResponse>;

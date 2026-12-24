@@ -33,6 +33,7 @@ import type {
   AgentPageSession,
   AgentTailFrame,
   FlushOutcome,
+  OpenBashRunOptions,
   PersistEntry,
   Persistence,
 } from "../../src/store/persistence.js";
@@ -755,7 +756,7 @@ export class RecordingPersistence implements Persistence {
   readonly bashRunAwaits: boolean[] = [];
   openBashRun(
     work?: conversationv1.DetachedWorkId,
-    options?: { readonly awaitFirstRow: boolean },
+    options?: OpenBashRunOptions,
   ): Promise<AsyncIterable<conversationv1.AgentBash>> {
     this.bashRunCalls.push(`open:${work?.value ?? ""}`);
     this.bashRunAwaits.push(options?.awaitFirstRow ?? false);

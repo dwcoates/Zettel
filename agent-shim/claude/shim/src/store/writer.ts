@@ -100,6 +100,7 @@ import {
   type PersistenceBatchPolicy,
   type PersistenceOptions,
   type PersistenceRetryPolicy,
+  type OpenBashRunOptions,
 } from "./persistence.js";
 import { createReader } from "./reader.js";
 import { lookupDetachedWork, type DetachedWorkAnswer } from "./detached-work.js";
@@ -1266,7 +1267,7 @@ export function createPersistence(options: PersistenceOptions): Persistence {
 
     openBashRun(
       work: conversationv1.DetachedWorkId,
-      options: { readonly awaitFirstRow: boolean },
+      options: OpenBashRunOptions,
     ): Promise<AsyncIterable<conversationv1.AgentBash>> {
       return reader.openBashRun(work, options);
     },
