@@ -1263,10 +1263,22 @@ func (f *Fleet) HandOver(ws ids.WorkspaceID) (bool, error) {
 // Reclaimed gives a handed-over workspace back to this daemon: a transfer
 // that failed after HandOver is taken back (rollout's reclaim), and a start
 // on it serves it again.
+//
+// A COLD GATE WHOSE ANSWER THE HANDOVER ENDED STANDS AGAIN HERE: the answer
+// settled while the workspace was the successor's (SettleTakenColdGate), and
+// the successor that would have raised the gate never took it.
 func (f *Fleet) Reclaimed(ws ids.WorkspaceID) {
 	f.mu.Lock()
 	delete(f.handedOver, ws)
-	f.mu.Unlock()
+	gate, ok := f.coldGates[ws]
+	if !ok || !gate.awaitsTakeBack {
+		f.mu.Unlock()
+		return
+	}
+	f.standTakenGateAgain(ws, gate)
+	f.deps.Log.Global().Info(opFleetRollout, "the workspace was taken back after the handover ended its cold gate's answer; the gate stands again", dlog.Context{
+		"workspace": string(ws), "vendor_session_id": gate.served.VendorSessionID,
+	})
 }
 
 // AwaitFacts blocks until the workspace's installed watcher has taken up the

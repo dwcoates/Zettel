@@ -4717,9 +4717,11 @@ type fakeCards struct {
 	reraised       []string
 	reraiseRefused bool
 	// settledTaken is every taken gate settled after its answer lost its shim,
-	// and settlement what SettleTakenColdGate answers.
-	settledTaken []string
-	settlement   TakenGateSettlement
+	// settlement what SettleTakenColdGate answers, and onSettleTaken, when set,
+	// what runs as it is asked.
+	settledTaken  []string
+	settlement    TakenGateSettlement
+	onSettleTaken func()
 	// coldGatesCleared counts the retirements the resolve path made.
 	coldGatesCleared int
 	modes            []string
@@ -4829,6 +4831,9 @@ func (c *fakeCards) EndColdGate(_ ids.WorkspaceID, vendorSessionID string) {
 // SettleTakenColdGate records the taken gate settled.
 func (c *fakeCards) SettleTakenColdGate(_ ids.WorkspaceID, vendorSessionID string) TakenGateSettlement {
 	c.settledTaken = append(c.settledTaken, vendorSessionID)
+	if c.onSettleTaken != nil {
+		c.onSettleTaken()
+	}
 	return c.settlement
 }
 

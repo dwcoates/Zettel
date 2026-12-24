@@ -1090,7 +1090,7 @@ func TestAnswerColdGateWhoseReopenLostItsShimIsNoFault(t *testing.T) {
 // THE TAKEN GATE IS SETTLED WITH ITS ANSWER when the shim was taken from it,
 // since the act that took the shim may have left the gate taken.
 func TestAnswerColdGateWhoseReopenLostItsShimSettlesItsGate(t *testing.T) {
-	for _, settlement := range []TakenGateSettlement{TakenGateGone, TakenGateDropped, TakenGateStandsAgain} {
+	for _, settlement := range []TakenGateSettlement{TakenGateGone, TakenGateDropped, TakenGateAwaitsTakeBack, TakenGateStandsAgain} {
 		t.Run(string(settlement), func(t *testing.T) {
 			// Arrange.
 			f := newFixture(t)
@@ -1114,6 +1114,27 @@ func TestAnswerColdGateWhoseReopenLostItsShimSettlesItsGate(t *testing.T) {
 				t.Fatalf("record = %+v (found %t), want it to name the gate %s", rec, ok, settlement)
 			}
 		})
+	}
+}
+
+func TestAReopenThatLostItsShimClearsTheAnswerBeforeItsGateSettles(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", t.TempDir())
+	standingGate(f)
+	f.fleet.resumeErr = fmt.Errorf("start session for %q: %w", "w1", ErrShimTaken)
+	var toldBefore []string
+	f.cards.onSettleTaken = func() { toldBefore = slices.Clone(f.footer.coldEvents) }
+
+	// Act.
+	if err := f.verbs.AnswerColdGate(context.Background(), "w1", payAnswer()); err != nil {
+		t.Fatalf("AnswerColdGate: %v", err)
+	}
+
+	// Assert. The gate may be answered again the moment it stands, so nothing
+	// after its settlement may clear an answer's line.
+	if n := len(toldBefore); n == 0 || toldBefore[n-1] != "answer:cleared" || !slices.Equal(f.footer.coldEvents, toldBefore) {
+		t.Fatalf("cold-gate events = %v, of which %v before the gate settled; want the answer cleared first and nothing after", f.footer.coldEvents, toldBefore)
 	}
 }
 

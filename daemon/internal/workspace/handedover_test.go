@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bringup"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
 )
 
@@ -245,19 +247,21 @@ func TestAReopenWhoseSummaryTheHandoverCutAnswersItsShimTaken(t *testing.T) {
 // A HANDOVER THAT LANDS BETWEEN A GATE'S ANSWER AND ITS SHIM'S SPAWN finds no
 // shim held, so it leaves the gate taken; the spawned shim is left to the
 // successor and the answer ends with it taken. The answer settles its own gate,
-// so a workspace taken back offers the menu again rather than waiting on an
-// answer that has ended.
+// so a workspace taken back offers the menu again, whichever of the settlement
+// and the take-back comes first, rather than waiting on an answer that has
+// ended.
 func TestAnAnsweredGateHandedOverBeforeItsSpawnIsSettled(t *testing.T) {
 	tests := []struct {
 		name string
-		// takenBack is whether the transfer failed and gave the workspace back
-		// before the answer ended.
-		takenBack   bool
-		want        TakenGateSettlement
-		wantOffered bool
+		// takenBackBefore and takenBackAfter are whether the transfer failed
+		// and gave the workspace back before or after the answer settled.
+		takenBackBefore, takenBackAfter bool
+		want                            TakenGateSettlement
+		wantOffered                     bool
 	}{
-		{name: "handed over, the gate is dropped", want: TakenGateDropped},
-		{name: "taken back, the gate stands again", takenBack: true, want: TakenGateStandsAgain, wantOffered: true},
+		{name: "handed over, the gate waits", want: TakenGateAwaitsTakeBack},
+		{name: "taken back before the answer settled, the gate stands again", takenBackBefore: true, want: TakenGateStandsAgain, wantOffered: true},
+		{name: "taken back after the answer settled, the gate stands again", takenBackAfter: true, want: TakenGateAwaitsTakeBack, wantOffered: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -278,17 +282,69 @@ func TestAnAnsweredGateHandedOverBeforeItsSpawnIsSettled(t *testing.T) {
 			if !errors.Is(err, ErrShimTaken) {
 				t.Fatalf("ResumeCold = %v, want ErrShimTaken", err)
 			}
-			if tt.takenBack {
+			if tt.takenBackBefore {
 				f.fleet.Reclaimed(ws)
 			}
 
 			// Act.
 			got := f.fleet.SettleTakenColdGate(ws, vendorSession)
+			if tt.takenBackAfter {
+				f.fleet.Reclaimed(ws)
+			}
 
 			// Assert.
 			_, offered := f.fleet.ColdGate(ws)
 			if got != tt.want || offered != tt.wantOffered {
 				t.Fatalf("settlement = %s, menu offered = %t; want %s, %t", got, offered, tt.want, tt.wantOffered)
+			}
+		})
+	}
+}
+
+// TestReclaimedStandsAgainOnlyAGateWhoseAnswerEnded covers which gate a
+// take-back shows and announces again: the one whose answer the handover ended,
+// and neither one an answer still runs for nor one nobody answered.
+func TestReclaimedStandsAgainOnlyAGateWhoseAnswerEnded(t *testing.T) {
+	const stoodAgain = "the workspace was taken back after the handover ended its cold gate's answer; the gate stands again"
+	tests := []struct {
+		name string
+		// take is whether an answer took the gate before the handover, and
+		// settle whether that answer settled before the take-back.
+		take, settle bool
+		wantRaised   []ColdGateRaise
+	}{
+		{name: "a gate whose answer ended is announced as standing", take: true, settle: true, wantRaised: []ColdGateRaise{RaiseStanding}},
+		{name: "a gate whose answer still runs is left to it", take: true},
+		{name: "an unanswered gate is left standing"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFleetFixture(t)
+			ws := f.workspace("ws-take-back").ID
+			f.fleet.raiseColdGate(ws, "vendor-1", coldResponse().GetFailure().GetCold(), "/config", RaiseJudged)
+			if tt.take {
+				f.fleet.TakeColdGate(ws, "vendor-1")
+			}
+			if _, err := f.fleet.HandOver(ws); err != nil {
+				t.Fatalf("HandOver: %v", err)
+			}
+			if tt.settle {
+				f.fleet.SettleTakenColdGate(ws, "vendor-1")
+			}
+			var raised []ColdGateRaise
+			f.fleet.deps.ColdGateRaised = func(_ ids.WorkspaceID, raise ColdGateRaise) { raised = append(raised, raise) }
+
+			// Act.
+			f.fleet.Reclaimed(ws)
+
+			// Assert.
+			if !slices.Equal(raised, tt.wantRaised) {
+				t.Fatalf("raises told = %v, want %v", raised, tt.wantRaised)
+			}
+			rec, recorded := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opFleetRollout, Message: stoodAgain})
+			if recorded != (len(tt.wantRaised) > 0) || (recorded && rec.Context["workspace"] != string(ws)) {
+				t.Fatalf("record = %+v (found %t), want one exactly when the gate stood again", rec, recorded)
 			}
 		})
 	}

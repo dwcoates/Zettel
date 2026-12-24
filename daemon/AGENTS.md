@@ -2433,8 +2433,12 @@ resume it refuses cold:
 - **An answer whose shim was taken from it settles its own gate**
   (`Fleet.SettleTakenColdGate`), because the act that took the shim may have
   left the gate taken: a handover that lands before the spawn finds no shim
-  held. The gate is dropped when the workspace is handed over or another shim
-  is held for it, whose own judge comes next, and stands again otherwise.
+  held. While the workspace is handed over the gate waits, and it stands again
+  if the workspace is taken back (`Fleet.Reclaimed`). It is dropped when another
+  live shim is held for the workspace, whose own judge comes next, and stands
+  again otherwise. An automatic answerer (the merge queue, the prompt queue's
+  pass) notes a gate raised while its own answer runs, and answers it once that
+  answer ends abandoned.
 - **The record is retired** when a session comes up (`sessionUp`, which every
   answer's resume reaches) or a rebind points the workspace at another
   conversation, and with the workspace's row.

@@ -4136,12 +4136,12 @@ func TestSettleTakenColdGateByWhoJudgesTheConversationNext(t *testing.T) {
 		{name: "a taken gate nothing else judges stands again", arrange: func(_ *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
 			take(f, ws)
 		}, want: TakenGateStandsAgain, wantOffered: true, wantLive: true},
-		{name: "a gate handed over is dropped", arrange: func(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
+		{name: "a gate handed over waits for a take-back", arrange: func(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
 			take(f, ws)
 			if _, err := f.fleet.HandOver(ws); err != nil {
 				t.Fatalf("HandOver: %v", err)
 			}
-		}, want: TakenGateDropped},
+		}, want: TakenGateAwaitsTakeBack, wantLive: true},
 		{name: "a gate handed over and taken back stands again", arrange: func(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
 			take(f, ws)
 			if _, err := f.fleet.HandOver(ws); err != nil {
@@ -4153,14 +4153,23 @@ func TestSettleTakenColdGateByWhoJudgesTheConversationNext(t *testing.T) {
 			take(f, ws)
 			f.fleet.remember(ws, &live{client: f.client})
 		}, want: TakenGateDropped},
+		{name: "a gate over a dead shim's row stands again", arrange: func(_ *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
+			take(f, ws)
+			f.fleet.remember(ws, &live{client: f.client})
+			f.client.reaped = true
+		}, want: TakenGateStandsAgain, wantOffered: true, wantLive: true},
 		{name: "a gate a stop dropped is gone", arrange: func(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
 			take(f, ws)
 			if err := f.fleet.Stop(context.Background(), ws, true); err != nil {
 				t.Fatalf("Stop: %v", err)
 			}
 		}, want: TakenGateGone},
-		{name: "a gate raised again since is left standing", arrange: func(*testing.T, *fleetFixture, ids.WorkspaceID) {},
-			want: TakenGateGone, wantOffered: true, wantLive: true},
+		{name: "a gate raised again since is left standing", arrange: func(t *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
+			take(f, ws)
+			if !f.fleet.ReraiseColdGate(ws, "vendor-1") {
+				t.Fatal("the taken gate was not raised again")
+			}
+		}, want: TakenGateGone, wantOffered: true, wantLive: true},
 		{name: "a taken gate for another conversation is left to its own answer", arrange: func(_ *testing.T, f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.raiseColdGate(ws, "vendor-2", coldResponse().GetFailure().GetCold(), "/config", RaiseJudged)
 			f.fleet.TakeColdGate(ws, "vendor-2")
@@ -4188,15 +4197,21 @@ func TestSettleTakenColdGateByWhoJudgesTheConversationNext(t *testing.T) {
 }
 
 // TestSettleTakenColdGateTellsTheViews covers what the footer is told of each
-// settlement: the gate parked again, or retired.
+// settlement: the gate parked again, retired, or, while the workspace is the
+// successor's to draw, nothing.
 func TestSettleTakenColdGateTellsTheViews(t *testing.T) {
 	tests := []struct {
-		name       string
-		handedOver bool
-		want       string
+		name    string
+		arrange func(f *fleetFixture, ws ids.WorkspaceID)
+		want    []string
 	}{
-		{name: "a gate stood again is drawn", want: "gate:standing"},
-		{name: "a dropped gate is retired", handedOver: true, want: "gate:retired"},
+		{name: "a gate stood again is drawn", arrange: func(*fleetFixture, ids.WorkspaceID) {}, want: []string{"gate:standing"}},
+		{name: "a dropped gate is retired", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+			f.fleet.remember(ws, &live{client: f.client})
+		}, want: []string{"gate:retired"}},
+		{name: "a gate waiting for a take-back is left as it is drawn", arrange: func(f *fleetFixture, ws ids.WorkspaceID) {
+			f.fleet.handedOver[ws] = true
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -4205,15 +4220,15 @@ func TestSettleTakenColdGateTellsTheViews(t *testing.T) {
 			ws := f.workspace("ws-settle-views").ID
 			f.fleet.raiseColdGate(ws, "vendor-1", coldResponse().GetFailure().GetCold(), "/config", RaiseJudged)
 			f.fleet.TakeColdGate(ws, "vendor-1")
-			f.fleet.handedOver[ws] = tt.handedOver
+			tt.arrange(f, ws)
 			told := len(f.footer.coldEvents)
 
 			// Act.
 			f.fleet.SettleTakenColdGate(ws, "vendor-1")
 
 			// Assert.
-			if after := f.footer.coldEvents[told:]; !slices.Equal(after, []string{tt.want}) {
-				t.Fatalf("the footer was told %v, want %s alone", after, tt.want)
+			if after := f.footer.coldEvents[told:]; !slices.Equal(after, tt.want) {
+				t.Fatalf("the footer was told %v, want %v", after, tt.want)
 			}
 		})
 	}
