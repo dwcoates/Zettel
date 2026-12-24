@@ -3149,7 +3149,7 @@ func (f *Fleet) startSessionRequest(ctx context.Context, log dlog.Logger, ws ids
 		return nil, err
 	}
 	req.Effort, req.EffortReadAtMs = effort, readAt.UnixMilli()
-	req.RemoteControl = f.startingRemoteControl(ctx, log, ws)
+	req.RemoteControl, req.RemoteControlReadAtMs = f.startingRemoteControl(ctx, log, ws)
 	return req, nil
 }
 

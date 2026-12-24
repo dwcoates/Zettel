@@ -5303,7 +5303,10 @@ func TestStartSessionRequest(t *testing.T) {
 			if got.GetEffortReadAtMs() != f.now.UnixMilli() {
 				t.Errorf("effort_read_at_ms = %d, want the fleet's clock %d", got.GetEffortReadAtMs(), f.now.UnixMilli())
 			}
-			got.EffortReadAtMs = 0
+			if got.GetRemoteControlReadAtMs() != f.now.UnixMilli() {
+				t.Errorf("remote_control_read_at_ms = %d, want the fleet's clock %d", got.GetRemoteControlReadAtMs(), f.now.UnixMilli())
+			}
+			got.EffortReadAtMs, got.RemoteControlReadAtMs = 0, 0
 			if !proto.Equal(got, tt.want) {
 				t.Fatalf("request = %v, want %v", got, tt.want)
 			}

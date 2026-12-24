@@ -88,12 +88,16 @@ type StartSessionRequest struct {
 	// under way leaves nothing to put back.
 	//
 	// UNSET when the mode is off: a new shim has no bridge. Unset beside
-	// `attach`, whose running session holds its bridge already. A
-	// SetSessionRemoteControl this shim was asked before it consumed this
-	// request outranks it.
+	// `attach`, whose running session holds its bridge already.
 	RemoteControl *StartSessionRemoteControl `protobuf:"bytes,10,opt,name=remote_control,json=remoteControl,proto3" json:"remote_control,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// When the daemon began reading the mode from its record, on or off, on the
+	// host's clock. A SetSessionRemoteControl this shim was asked with no session
+	// at or after that instant is newer than `remote_control`, and the session
+	// starts as asked; one asked before is older, and `remote_control` stands.
+	// Zero beside `attach`, and when the record could not be read.
+	RemoteControlReadAtMs int64 `protobuf:"varint,11,opt,name=remote_control_read_at_ms,json=remoteControlReadAtMs,proto3" json:"remote_control_read_at_ms,omitempty"`
+	unknownFields         protoimpl.UnknownFields
+	sizeCache             protoimpl.SizeCache
 }
 
 func (x *StartSessionRequest) Reset() {
@@ -193,6 +197,13 @@ func (x *StartSessionRequest) GetRemoteControl() *StartSessionRemoteControl {
 		return x.RemoteControl
 	}
 	return nil
+}
+
+func (x *StartSessionRequest) GetRemoteControlReadAtMs() int64 {
+	if x != nil {
+		return x.RemoteControlReadAtMs
+	}
+	return 0
 }
 
 type isStartSessionRequest_Source interface {
@@ -2628,7 +2639,7 @@ var File_shim_v1_endpoint_start_session_proto protoreflect.FileDescriptor
 
 const file_shim_v1_endpoint_start_session_proto_rawDesc = "" +
 	"\n" +
-	"$shim/v1/endpoint_start_session.proto\x12\ashim.v1\x1a$conversation/v1/agent_activity.proto\x1a\x19conversation/v1/api.proto\x1a conversation/v1/permission.proto\x1a\x1dconversation/v1/session.proto\x1a\x1aconversation/v1/turn.proto\x1a\x1eshim/v1/detached_session.proto\"\xf2\x03\n" +
+	"$shim/v1/endpoint_start_session.proto\x12\ashim.v1\x1a$conversation/v1/agent_activity.proto\x1a\x19conversation/v1/api.proto\x1a conversation/v1/permission.proto\x1a\x1dconversation/v1/session.proto\x1a\x1aconversation/v1/turn.proto\x1a\x1eshim/v1/detached_session.proto\"\xac\x04\n" +
 	"\x13StartSessionRequest\x122\n" +
 	"\x05fresh\x18\x01 \x01(\v2\x1a.shim.v1.StartSessionFreshH\x00R\x05fresh\x125\n" +
 	"\x06resume\x18\x02 \x01(\v2\x1b.shim.v1.StartSessionResumeH\x00R\x06resume\x125\n" +
@@ -2638,7 +2649,8 @@ const file_shim_v1_endpoint_start_session_proto_rawDesc = "" +
 	"\x06effort\x18\b \x01(\x0e2!.conversation.v1.AgentEffortLevelH\x01R\x06effort\x88\x01\x01\x12)\n" +
 	"\x11effort_read_at_ms\x18\t \x01(\x03R\x0eeffortReadAtMs\x12I\n" +
 	"\x0eremote_control\x18\n" +
-	" \x01(\v2\".shim.v1.StartSessionRemoteControlR\rremoteControlB\b\n" +
+	" \x01(\v2\".shim.v1.StartSessionRemoteControlR\rremoteControl\x128\n" +
+	"\x19remote_control_read_at_ms\x18\v \x01(\x03R\x15remoteControlReadAtMsB\b\n" +
 	"\x06sourceB\t\n" +
 	"\a_effortJ\x04\b\x03\x10\x04R\x0ehold_keepalive\"|\n" +
 	"\x19StartSessionRemoteControl\x12@\n" +

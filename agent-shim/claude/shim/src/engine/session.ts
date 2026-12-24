@@ -1046,10 +1046,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   const remoteControl = new RemoteControl(noteBridge, deps.nowMs);
   /**
    * The last SetSessionRemoteControl asked of this shim before any session
-   * stood. It outranks what StartSession states: the daemon records a change
-   * before asking, so a start that states another was composed earlier.
+   * stood, and when. It outranks what StartSession states only when that start
+   * read its own no later (`remote_control_read_at_ms`).
    */
-  let bridgeAskedBeforeStart: RemoteControlRequest | undefined;
+  let bridgeAskedBeforeStart: { readonly request: RemoteControlRequest; readonly atMs: number } | undefined;
   /**
    * THE QUERY OWED ITS BRIDGE ONCE THE NETWORK IS RESTORED: its put-back was
    * refused while the API could not be reached ({@link reapplyRemoteControl}),
@@ -6432,13 +6432,16 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         ? {}
         : { reattachBridgeSessionId: request.remoteControl.reattachBridgeSessionId }),
     };
-    if (bridgeAskedBeforeStart !== undefined) {
+    const asked = bridgeAskedBeforeStart;
+    if (asked !== undefined && askOutranksStart(asked.atMs, request.remoteControlReadAtMs)) {
       LOGGER.info(
-        { asked: bridgeAskedBeforeStart.enabled, stated: stated.enabled },
+        { asked: asked.request.enabled, stated: stated.enabled },
         "the session starts with the Remote Control asked of this shim before it, not the one its StartSession states",
       );
+      remoteControl.state(asked.request);
+      return;
     }
-    remoteControl.state(bridgeAskedBeforeStart ?? stated);
+    remoteControl.state(stated);
   }
 
   /** Announce the bridge in force, or withdraw the announcement once it is off. */
@@ -9050,6 +9053,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       name: request.name,
       ...(request.reattachBridgeSessionId === undefined ? {} : { reattachBridgeSessionId: request.reattachBridgeSessionId }),
     };
+    // WHEN IT ARRIVED, not when the replacement below ends (askOutranksStart).
+    const askedAtMs = deps.nowMs();
     // A REPLACEMENT UNDER WAY HAS NO QUERY TO BRIDGE YET, so the change is put
     // on the process it leaves standing.
     for (let work = replacing.settling; work !== undefined; work = replacing.settling) {
@@ -9059,7 +9064,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     if (!started || identity === undefined) {
       // KEPT FOR THE START THAT COMES (stateStartingBridge).
       if (!started) {
-        bridgeAskedBeforeStart = asked;
+        bridgeAskedBeforeStart = { request: asked, atMs: askedAtMs };
         remoteControl.state(asked);
       }
       return setSessionRemoteControlRefused({ kind: "noSession" }, "no session has been started on this shim");

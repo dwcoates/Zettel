@@ -25136,6 +25136,16 @@ describe("the Remote Control a StartSession states", () => {
       request: bridgedRequest,
       want: [],
     },
+    {
+      name: "a start that read its record after the ask stands over it",
+      asked: remoteControlRequest(),
+      request: () => {
+        const request = freshRequest();
+        request.remoteControlReadAtMs = 1_000_101n;
+        return request;
+      },
+      want: [],
+    },
   ])("$name", async ({ asked, request, want }) => {
     // Arrange
     const h = harness();

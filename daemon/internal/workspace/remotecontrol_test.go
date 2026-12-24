@@ -369,6 +369,9 @@ func TestAStartStatesRemoteControlAsTheModeStands(t *testing.T) {
 
 			// Assert: the start carries it, and nothing is owed after.
 			stated := lastStartedRemote(t, f)
+			if read := f.client.requests[len(f.client.requests)-1].GetRemoteControlReadAtMs(); read != f.now.UnixMilli() {
+				t.Errorf("remote_control_read_at_ms = %d, want the fleet's clock %d", read, f.now.UnixMilli())
+			}
 			if (stated != nil) != tt.want || stated.GetReattachBridgeSessionId() != tt.wantReattach {
 				t.Fatalf("StartSession.remote_control = %v, want set %v re-binding %q", stated, tt.want, tt.wantReattach)
 			}
@@ -444,11 +447,11 @@ func TestAnUnreadableModeAtAStartIsLoudAndStatesNoBridge(t *testing.T) {
 	f.db.remoteErr = errors.New("database is locked")
 
 	// Act.
-	stated := f.fleet.startingRemoteControl(context.Background(), f.log.logger, ws.ID)
+	stated, readAt := f.fleet.startingRemoteControl(context.Background(), f.log.logger, ws.ID)
 
-	// Assert.
-	if stated != nil {
-		t.Fatalf("remote control = %v, want none", stated)
+	// Assert: no read time either, so an ask the shim holds stands.
+	if stated != nil || readAt != 0 {
+		t.Fatalf("remote control = %v read at %d, want none and unread", stated, readAt)
 	}
 	if records := recordsAt(f.log, opRemoteControl, "error"); len(records) != 1 || records[0]["cause"] != "database is locked" {
 		t.Errorf("error records = %v, want one carrying the cause", records)

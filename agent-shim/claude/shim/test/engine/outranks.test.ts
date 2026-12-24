@@ -1,4 +1,5 @@
 /** A sessionless ask against what a StartSession states (engine/outranks.ts). */
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { askOutranksStart } from "../../src/engine/outranks.js";
 
@@ -12,5 +13,17 @@ describe("askOutranksStart", () => {
   ])("is $want when $name", ({ askedAtMs, readAtMs, want }) => {
     // Arrange, Act, Assert
     expect(askOutranksStart(askedAtMs, readAtMs)).toBe(want);
+  });
+
+  it("is how the session orders every sessionless ask", () => {
+    // Arrange
+    const session = readFileSync(new URL("../../src/engine/session.ts", import.meta.url), "utf8");
+
+    // Act
+    const shared = session.match(/askOutranksStart\(/g) ?? [];
+    const byHand = session.match(/>= request\.\w+ReadAtMs/g) ?? [];
+
+    // Assert
+    expect({ shared: shared.length, byHand: byHand.length }).toEqual({ shared: 2, byHand: 0 });
   });
 });

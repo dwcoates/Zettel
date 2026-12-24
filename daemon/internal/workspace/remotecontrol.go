@@ -200,17 +200,18 @@ func (f *Fleet) putRemoteControlInForce(ctx context.Context, log dlog.Logger, ws
 // announces the bridge session it was given (BridgeKeeper).
 //
 // AN UNREADABLE MODE IS LOUD, NEVER FATAL: the session runs either way.
-func (f *Fleet) startingRemoteControl(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) *shimv1.StartSessionRemoteControl {
+func (f *Fleet) startingRemoteControl(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) (*shimv1.StartSessionRemoteControl, int64) {
+	began := f.now()
 	standing, err := f.deps.DB.RemoteControl(ctx, ws)
 	if err != nil {
 		log.Error(opRemoteControl, "could not read the workspace's remote-control mode for its new shim", dlog.Context{"cause": err.Error()})
-		return nil
+		return nil, 0
 	}
 	if !standing.On {
 		log.Debug(opRemoteControl, "remote control is off; the new shim is left with no bridge", dlog.Context{"remote_control_recorded": standing.Recorded})
-		return nil
+		return nil, began.UnixMilli()
 	}
-	return &shimv1.StartSessionRemoteControl{ReattachBridgeSessionId: reattachOf(standing)}
+	return &shimv1.StartSessionRemoteControl{ReattachBridgeSessionId: reattachOf(standing)}, began.UnixMilli()
 }
 
 // reattachOf is the bridge session STANDING keeps to re-bind, nil for none.
