@@ -17,8 +17,8 @@ import (
 )
 
 // THE ONE WAY A LAYOUT STEP EDITS STORED FEED ROWS: every row of
-// durable_feed_rows is handed to the step's edit, and the rows it rewrote or
-// dropped are written back in the step's transaction. Each step that carries a
+// durable_feed_rows is handed to the step's edit, and each row it rewrote or
+// dropped is written back in the step's transaction. Each step that carries a
 // retired row shape onto today's (layout 73's parsed prose, layout 77's
 // retired fields) or drops one nothing can draw (layout 79's retired merge
 // tabs) runs on it, so none can edit rows its own way.
@@ -31,62 +31,69 @@ type rowEdit struct {
 	row     []byte
 }
 
-// editDurableRows hands every stored row to EDIT, then writes back each
-// rewrite and deletes each drop, answering how many of each. A row EDIT
-// refuses fails the whole step: its transaction rolls back, and nothing is
-// edited.
-func editDurableRows(ctx context.Context, tx *sql.Tx, edit func(raw []byte) (rowEdit, error)) (rewritten, dropped int, err error) {
-	rows, err := tx.QueryContext(ctx, `SELECT workspace_id, row_id, row FROM durable_feed_rows`)
+// durableRowKey names one stored feed row: its workspace and its row.
+type durableRowKey struct {
+	workspace, row string
+}
+
+// editDurableRows hands every stored row to EDIT, writing back each rewrite and
+// deleting each drop, and answers how many of each. ONE ROW IS HELD AT A TIME:
+// the keys are read first, and each row is then read, edited and written
+// before the next, so a step costs the memory of its largest row and not of
+// the table. A row EDIT refuses fails the whole step: its transaction rolls
+// back, and nothing is edited.
+func editDurableRows(ctx context.Context, tx *sql.Tx, edit func(key durableRowKey, raw []byte) (rowEdit, error)) (rewritten, dropped int, err error) {
+	keys, err := durableRowKeys(ctx, tx)
 	if err != nil {
 		return 0, 0, err
 	}
-	type edited struct {
-		ws, id string
-		edit   rowEdit
-	}
-	var edits []edited
-	for rows.Next() {
-		var ws, id string
+	for _, key := range keys {
 		var raw []byte
-		if err := rows.Scan(&ws, &id, &raw); err != nil {
-			rows.Close()
-			return 0, 0, err
+		if err := tx.QueryRowContext(ctx, `SELECT row FROM durable_feed_rows WHERE workspace_id = ? AND row_id = ?`, key.workspace, key.row).Scan(&raw); err != nil {
+			return 0, 0, fmt.Errorf("durable feed row %s/%s: %w", key.workspace, key.row, err)
 		}
-		e, err := edit(raw)
+		e, err := edit(key, raw)
 		if err != nil {
-			rows.Close()
-			return 0, 0, fmt.Errorf("durable feed row %s/%s: %w", ws, id, err)
+			return 0, 0, fmt.Errorf("durable feed row %s/%s: %w", key.workspace, key.row, err)
 		}
-		if e.rewrite || e.drop {
-			edits = append(edits, edited{ws: ws, id: id, edit: e})
-		}
-	}
-	if err := rows.Close(); err != nil {
-		return 0, 0, err
-	}
-	if err := rows.Err(); err != nil {
-		return 0, 0, err
-	}
-	for _, e := range edits {
-		if e.edit.drop {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM durable_feed_rows WHERE workspace_id = ? AND row_id = ?`, e.ws, e.id); err != nil {
+		switch {
+		case e.drop:
+			if _, err := tx.ExecContext(ctx, `DELETE FROM durable_feed_rows WHERE workspace_id = ? AND row_id = ?`, key.workspace, key.row); err != nil {
 				return 0, 0, err
 			}
 			dropped++
-			continue
+		case e.rewrite:
+			if _, err := tx.ExecContext(ctx, `UPDATE durable_feed_rows SET row = ? WHERE workspace_id = ? AND row_id = ?`, e.row, key.workspace, key.row); err != nil {
+				return 0, 0, err
+			}
+			rewritten++
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE durable_feed_rows SET row = ? WHERE workspace_id = ? AND row_id = ?`, e.edit.row, e.ws, e.id); err != nil {
-			return 0, 0, err
-		}
-		rewritten++
 	}
 	return rewritten, dropped, nil
+}
+
+// durableRowKeys lists the key of every stored feed row.
+func durableRowKeys(ctx context.Context, tx *sql.Tx) ([]durableRowKey, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT workspace_id, row_id FROM durable_feed_rows`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var keys []durableRowKey
+	for rows.Next() {
+		var key durableRowKey
+		if err := rows.Scan(&key.workspace, &key.row); err != nil {
+			return nil, err
+		}
+		keys = append(keys, key)
+	}
+	return keys, rows.Err()
 }
 
 // rewriteDurableRows hands every stored row to REWRITE and writes back each
 // row it changed, recording how many under DONE.
 func rewriteDurableRows(ctx context.Context, tx *sql.Tx, log dlog.Logger, done logsite.Message, rewrite func(raw []byte) ([]byte, bool, error)) error {
-	rewritten, _, err := editDurableRows(ctx, tx, func(raw []byte) (rowEdit, error) {
+	rewritten, _, err := editDurableRows(ctx, tx, func(_ durableRowKey, raw []byte) (rowEdit, error) {
 		out, changed, err := rewrite(raw)
 		return rowEdit{rewrite: changed, row: out}, err
 	})
@@ -166,7 +173,7 @@ func rekeyDurableRow(ctx context.Context, tx *sql.Tx, ws, id string, raw []byte,
 // dropDurableRows deletes every stored row DROP answers true for, recording
 // how many under DONE.
 func dropDurableRows(ctx context.Context, tx *sql.Tx, log dlog.Logger, done logsite.Message, drop func(raw []byte) (bool, error)) error {
-	_, dropped, err := editDurableRows(ctx, tx, func(raw []byte) (rowEdit, error) {
+	_, dropped, err := editDurableRows(ctx, tx, func(_ durableRowKey, raw []byte) (rowEdit, error) {
 		gone, err := drop(raw)
 		return rowEdit{drop: gone}, err
 	})
