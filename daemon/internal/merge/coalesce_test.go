@@ -32,16 +32,6 @@ func (r *coalesceRig) request(key string) (<-chan struct{}, bool) {
 	})
 }
 
-// isClosed reports whether DONE, which nothing is ever sent on, is closed.
-func isClosed(done <-chan struct{}) bool {
-	select {
-	case <-done:
-		return true
-	default:
-		return false
-	}
-}
-
 func TestRequestsDuringARunFoldIntoOneMoreRun(t *testing.T) {
 	// Arrange
 	r := newCoalesceRig()
