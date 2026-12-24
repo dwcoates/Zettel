@@ -6,8 +6,15 @@
  * attempt milliseconds later would have answered.
  */
 import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { PersistenceError } from "../../src/store/persistence.js";
-import { isRetryableRead, READ_RETRY_POLICY, readWithRetry } from "../../src/store/retry.js";
+import {
+  backoffAfter,
+  isRetryableRead,
+  READ_RETRY_POLICY,
+  readWithRetry,
+} from "../../src/store/retry.js";
 
 /** The schedule, shortened so the assertions are about behavior, not time. */
 const POLICY = { backoffMs: [1, 2], maxAttempts: 3 } as const;
@@ -218,6 +225,34 @@ describe("a read on the retry schedule", () => {
 
     // Assert.
     expect(slept).toEqual([50]);
+  });
+});
+
+describe("the backoff after a failed attempt", () => {
+  it.each([
+    { name: "the first attempt takes the first step", backoffMs: [5, 7], attempt: 1, want: 5 },
+    { name: "the last step's own attempt takes it", backoffMs: [5, 7], attempt: 2, want: 7 },
+    { name: "an attempt past the steps repeats the last", backoffMs: [5, 7], attempt: 9, want: 7 },
+    { name: "a schedule with no steps waits nothing", backoffMs: [], attempt: 1, want: 0 },
+  ])("$name", ({ backoffMs, attempt, want }) => {
+    // Arrange, Act, Assert.
+    expect(backoffAfter({ backoffMs }, attempt)).toBe(want);
+  });
+
+  it("is computed nowhere else in the store plane", () => {
+    // Arrange. A step picked by hand could drift from the schedule's own.
+    const directory = fileURLToPath(new URL("../../src/store/", import.meta.url));
+
+    // Act.
+    const byHand = readdirSync(directory).filter(
+      (file) =>
+        file.endsWith(".ts") &&
+        file !== "retry.ts" &&
+        /backoffMs\[/.test(readFileSync(directory + file, "utf8")),
+    );
+
+    // Assert.
+    expect(byHand).toEqual([]);
   });
 });
 

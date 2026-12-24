@@ -41,6 +41,7 @@ import {
   type OpenBashRunOptions,
 } from "./persistence.js";
 import {
+  backoffAfter,
   isRetryableRead,
   READ_RETRY_POLICY,
   readWithRetry,
@@ -1940,7 +1941,7 @@ export function createReader(options: ReaderOptions): Reader {
               // cancel coming back, and nobody is left to serve or to tell.
               if (signal?.aborted === true) return;
               if (opened || !isRetryableRead(error) || attempt >= policy.maxAttempts) throw error;
-              const backoff = policy.backoffMs[Math.min(attempt - 1, policy.backoffMs.length - 1)] ?? 0;
+              const backoff = backoffAfter(policy, attempt);
               LOGGER.info(
                 { run: runValue, attempt, backoff_ms: backoff, detail: String(error) },
                 "the store could not be reached to follow a shell run; replaying the open on the read retry schedule",

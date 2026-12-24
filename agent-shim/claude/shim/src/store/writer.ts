@@ -108,7 +108,7 @@ import { lookupDetachedWork, type DetachedWorkAnswer } from "./detached-work.js"
 import { awaitAgentByVendorTask, lookupAgentByVendorTask, type VendorTaskAnswer } from "./locator.js";
 import { lookupPeerDelivery, type PeerDeliveryAnswer } from "./peer-delivery.js";
 import { createReconciler } from "./reconcile.js";
-import { isRetryableRead } from "./retry.js";
+import { backoffAfter, isRetryableRead } from "./retry.js";
 
 const LOGGER = bindLog("shim.store.writer", { component: "shim-store-writer", operation: "shim.store.writer" });
 
@@ -1043,7 +1043,7 @@ export function createPersistence(options: PersistenceOptions): Persistence {
       const backoff =
         attempts >= retry.maxAttempts
           ? retry.heldRetryMs
-          : (retry.backoffMs[Math.min(attempts - 1, retry.backoffMs.length - 1)] ?? 0);
+          : backoffAfter(retry, attempts);
       if (attempts === retry.maxAttempts) {
         persistentFailure = true;
         LOGGER.error(
