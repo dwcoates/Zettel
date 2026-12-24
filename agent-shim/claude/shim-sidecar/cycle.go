@@ -386,6 +386,9 @@ type sidecar struct {
 	attempts       int
 	suspendedSince time.Time
 	bootSwept      bool
+	// pickups accounts for every batch the store took (pickup.go).
+	pickups *pickups
+
 	// processStartMs is when production first began (the first successful cycle),
 	// captured off the cycle's own clock. It is the boundary between an item that
 	// was ALREADY stale in the historical corpus a restart re-derives — backlog,
@@ -495,6 +498,7 @@ func newSidecar(options Options, log *logging.Bound) *sidecar {
 	s.identity = identity.New(options.StateDir, log.With(logging.Context{Component: "identity"}))
 	s.owners = newOwnerIndex(log.With(logging.Context{Component: "owner"}))
 	s.paths = newPathWatches(openPathWatch, log.With(logging.Context{Component: "watches"}))
+	s.pickups = newPickups(log)
 	s.held = newHeldSpools(options.UnownedSpoolWindow, log.With(logging.Context{Component: "held"}))
 	s.suspendedSince = s.now()
 	s.nextAttemptAt = s.now()
@@ -518,7 +522,10 @@ func newSidecar(options Options, log *logging.Bound) *sidecar {
 //
 // During catch-up each is stated at DEBUG and tallied; the window's end states
 // one INFO `catchup-summary` per operation carrying the count. After the window
-// closes each is INFO per record exactly as before, because then it IS news.
+// closes each is INFO per record exactly as before, because then it IS news,
+// but for two: a first `hold-spool` is DEBUG always and is counted instead
+// (heldSpools), and a `tail-pickup` is INFO only the first time its file is
+// picked up (pickup.go).
 var catchupOperations = []string{
 	"launch",
 	"record-spawn",
@@ -526,6 +533,7 @@ var catchupOperations = []string{
 	"spool-claim",
 	"spool-skip",
 	"tail-pickup",
+	"pickup-burst",
 	"boot-rewind",
 	"lost-policy",
 }
@@ -864,6 +872,7 @@ func (s *sidecar) rescan() {
 	s.requireCursors("rescan")
 	now := s.now()
 	defer func() { s.nextRescan = s.now().Add(s.options.RescanInterval) }()
+	s.pickups.stateQuiet(now.Add(-s.options.RescanInterval))
 	// One summary per stale class the pass caught up on, stated at the end of
 	// the pass — deferred so an abandoned pass (a store that went unreachable
 	// mid-scan) still summarizes what it demoted before it stopped, rather than
@@ -1605,10 +1614,12 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 		}
 		return false, s.cursors == nil
 	}
+	healing := w.heal != nil
 	began := s.now()
 	skips, retired, err := s.writeBatch(w, result)
-	if err == nil && !result.More && w.heal == nil {
-		s.noteWrite(path, w, began)
+	answered := s.now()
+	if err == nil && !result.More && !healing {
+		s.noteWrite(path, w, began, answered)
 	}
 	if err != nil {
 		if s.interrupted(err) {
@@ -1669,10 +1680,7 @@ func (s *sidecar) pollOnce(path string, w *watched, nowMs int64) (more, abandon 
 		w.vanished = false
 	}
 	s.tracker.Activity(path, fileActivityMs(path, nowMs))
-	s.log.With(logging.Context{
-		Operation: "tail-pickup", Path: path, TaskID: w.target.TaskID,
-		FileID: result.Next.GetFileId(), Offset: logging.Off(result.Next.GetOffset()),
-	}).Log("picked up {entries_length} record(s) kind={kind}", logging.Values{"entries_length": len(result.Entries), "kind": w.target.Kind.String()})
+	s.notePickup(path, w, result, answered, healing)
 	return result.More, false
 }
 
@@ -1689,12 +1697,15 @@ func (s *sidecar) endCatchupOnFirstDrainedPass() {
 		return
 	}
 	s.catchupEnded = true
+	// THE BOOT WALK'S BURSTS ARE STATED WHILE THE WINDOW IS OPEN, so it tallies
+	// them (pickup.go).
+	s.pickups.stateAll()
 	s.log.EndCatchup()
 	s.stateBootRewindSummary()
 	s.summarizeWithheldResidue()
 	// THE END OF CATCH-UP IS AN EDGE, AND IT IS STATED. It is written after the
 	// summaries, so a reader that has seen this record has seen every total the
-	// window owed, and from here on every one of the six operations is news
+	// window owed, and from here on every one of the operations is news
 	// stated per item. It is also the one edge a test can wait on to be inside
 	// steady state rather than racing the boot walk.
 	s.log.With(logging.Context{Operation: "catchup-end"}).Log(

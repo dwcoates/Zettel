@@ -560,6 +560,9 @@ func runWithLogger(options Options, logf *logging.Bound, stop <-chan os.Signal) 
 	if err := registerWatchMetrics(metricsSurface, sc.paths, logf); err != nil {
 		return err
 	}
+	if err := registerPickupMetrics(metricsSurface, sc.pickups, logf); err != nil {
+		return err
+	}
 	// THE ROOTS ARE READ BACK OFF THE DISCOVERER, NEVER OFF THE FLAGS. Every
 	// root is symlink-resolved when the discoverer is built, and every `path`
 	// a later record carries is spelled that way — so naming the flags here

@@ -40,6 +40,12 @@ func registerDiscoveryMetrics(surface *metrics.Server, disc *discover.Discoverer
 	return register(surface, logf, "discovery's scan metrics", disc.Collectors()...)
 }
 
+// registerPickupMetrics serves how long what the vendor wrote took to be durable
+// (pickup.go).
+func registerPickupMetrics(surface *metrics.Server, read *pickups, logf *logging.Bound) error {
+	return register(surface, logf, "zettel_sidecar_pickup_seconds", read.delays)
+}
+
 // closeMetricsSurface stops an open surface, recording a failure to stop.
 func closeMetricsSurface(surface *metrics.Server, logf *logging.Bound) {
 	metrics.CloseService(surface, metricsRecord(logf))

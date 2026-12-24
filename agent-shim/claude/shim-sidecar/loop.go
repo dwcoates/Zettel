@@ -793,8 +793,7 @@ func (s *sidecar) readFile(path string) (more, abandon bool) {
 // noteWrite spaces a file's next read by how long the write just made took, and
 // has the kernel say nothing of it until then. The file is read then whether or
 // not it changed: nothing would have reported it.
-func (s *sidecar) noteWrite(path string, w *watched, began time.Time) {
-	ended := s.now()
+func (s *sidecar) noteWrite(path string, w *watched, began, ended time.Time) {
 	took := ended.Sub(began)
 	if took <= 0 {
 		return

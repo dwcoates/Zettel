@@ -878,3 +878,82 @@ func TestExamineOfAMissingFileSaysItDoesNotExist(t *testing.T) {
 		t.Fatalf("Examine of a missing file = %v, want fs.ErrNotExist", err)
 	}
 }
+
+func TestABatchTellsItsLastRecordsTime(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		want    string
+	}{
+		{name: "the last record's", content: `{"timestamp":"one"}` + "\n" + `{"timestamp":"two"}` + "\n", want: "two"},
+		{name: "the last one that carries any", content: `{"timestamp":"one"}` + "\n" + `{"a":1}` + "\n", want: "one"},
+		{name: "none carries any", content: `{"a":1}` + "\n"},
+		{name: "one that is no text", content: `{"timestamp":17}` + "\n"},
+		{name: "a line that is no record", content: "{broken\n"},
+		{name: "one still being written", content: `{"timestamp":"one"}` + "\n" + `{"timestamp":"two"`, want: "one"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			path := filepath.Join(t.TempDir(), "t.jsonl")
+			writeFile(t, path, tt.content)
+			tailer, _ := newTailer(t, path)
+
+			// Act.
+			result, err := tailer.Poll()
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("poll: %v", err)
+			}
+			if result.LastTimestamp != tt.want {
+				t.Fatalf("LastTimestamp = %q, want %q", result.LastTimestamp, tt.want)
+			}
+		})
+	}
+}
+
+func TestABatchTellsWhereItWasReadFrom(t *testing.T) {
+	const line = `{"a":1}` + "\n"
+	tests := []struct {
+		name string
+		// change is what became of the file after its first two lines were read.
+		change func(t *testing.T, path string)
+		want   int64
+	}{
+		{name: "the committed offset", change: func(t *testing.T, path string) { appendFile(t, path, line) }, want: 2 * int64(len(line))},
+		{name: "the start of a file cut short", change: func(t *testing.T, path string) { writeFile(t, path, line) }},
+		{name: "the start of one emptied", change: func(t *testing.T, path string) { writeFile(t, path, "") }},
+		{name: "the start of another file under the name", change: func(t *testing.T, path string) {
+			writeFile(t, path+".new", line+line+line)
+			if err := os.Rename(path+".new", path); err != nil {
+				t.Fatalf("rename: %v", err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			path := filepath.Join(t.TempDir(), "t.jsonl")
+			writeFile(t, path, line+line)
+			tailer, _ := newTailer(t, path)
+			first, err := tailer.Poll()
+			if err != nil {
+				t.Fatalf("poll: %v", err)
+			}
+			tailer.Commit(first)
+			tt.change(t, path)
+
+			// Act.
+			result, err := tailer.Poll()
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("poll: %v", err)
+			}
+			if result.From != tt.want {
+				t.Fatalf("From = %d, want %d", result.From, tt.want)
+			}
+		})
+	}
+}

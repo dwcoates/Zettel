@@ -232,10 +232,12 @@ func (h *heldSpools) stateNewlyHeld() {
 	h.newlyHeld = map[string]bool{}
 }
 
-// runUntilStopped is Run, and states at an orderly end the newly held spools no
-// rescan has stated yet, so the last interval's count is not lost.
+// runUntilStopped is Run, and states at an orderly end what no rescan has stated
+// yet, the newly held spools and the bursts of pickups (pickup.go), so the last
+// interval's account is not lost.
 func (s *sidecar) runUntilStopped(stop <-chan os.Signal) error {
 	defer s.held.stateNewlyHeld()
+	defer s.pickups.stateAll()
 	return s.Run(stop)
 }
 

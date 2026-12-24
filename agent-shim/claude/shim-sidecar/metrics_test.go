@@ -251,3 +251,46 @@ func TestRegister(t *testing.T) {
 		})
 	}
 }
+
+func TestThePickupDelaysAreServed(t *testing.T) {
+	// Arrange.
+	logf, durable := sidecarPprofLogger()
+	surface, err := openMetricsSurface(t.TempDir(), logf)
+	if err != nil {
+		t.Fatalf("openMetricsSurface: %v", err)
+	}
+	t.Cleanup(func() { closeMetricsSurface(surface, logf) })
+	read := newPickups(logf)
+	read.delays.Observe(0.25)
+
+	// Act: once as the boot does, and once more, when the name is taken.
+	first := registerPickupMetrics(surface, read, logf)
+	second := registerPickupMetrics(surface, read, logf)
+
+	// Assert.
+	if first != nil {
+		t.Fatalf("registerPickupMetrics: %v", first)
+	}
+	if want := "\nzettel_sidecar_pickup_seconds_sum 0.25\n"; !strings.Contains(scrape(t, surface), want) {
+		t.Fatalf("the scrape holds no %q", want)
+	}
+	if second == nil {
+		t.Fatal("a second histogram of the same name was registered")
+	}
+	var stated int
+	for _, r := range decodeSidecarPprofRecords(t, durable) {
+		if r.Operation == "metrics" && r.Level == "error" && strings.Contains(r.Message, "could not register zettel_sidecar_pickup_seconds") {
+			stated++
+		}
+	}
+	if stated != 1 {
+		t.Fatalf("the refused registration was stated %d time(s), want once", stated)
+	}
+}
+
+func TestThePickupDelaysNeedNoSurface(t *testing.T) {
+	logf, _ := sidecarPprofLogger()
+	if err := registerPickupMetrics(nil, newPickups(logf), logf); err != nil {
+		t.Fatalf("a surface that is off refused the pickup delays: %v", err)
+	}
+}

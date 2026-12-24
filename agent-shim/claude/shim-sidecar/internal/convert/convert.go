@@ -324,7 +324,7 @@ func (c *Converter) Line(record map[string]any, at Attribution, following []map[
 	stampTurn(entries, c.turnScope.resolve(facts, c.openedTurn))
 	// THE PLACE IS STATED ONCE PER RECORD TOO, over the whole set the record
 	// produced, so each entry's ordinal is its index in that set (place.go).
-	stampPlace(entries, parseInstant(str(record["timestamp"])))
+	stampPlace(entries, ParseInstant(str(record["timestamp"])))
 	if inherited {
 		// IT ANNOUNCES NO ROW, so it carries no upsert_key: nothing was stored.
 		c.log.With(at.ctxFor("fork-inherited-skip")).LogVerbose(
@@ -473,7 +473,7 @@ func readEnvelope(rec map[string]any) envelope {
 		isMeta:           boolean(rec["isMeta"]),
 		isSummary:        boolean(rec["isCompactSummary"]),
 		sourceTool:       str(rec["sourceToolUseID"]),
-		timestampMs:      parseInstant(str(rec["timestamp"])),
+		timestampMs:      ParseInstant(str(rec["timestamp"])),
 		attributionAgent: str(rec["attributionAgent"]),
 		originKind:       str(origin["kind"]),
 		peerSender:       sender,

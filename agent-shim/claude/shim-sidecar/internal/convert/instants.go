@@ -14,10 +14,10 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 )
 
-// parseInstant reads the vendor's RFC3339 timestamp into unix millis. A record
+// ParseInstant reads the vendor's RFC3339 timestamp into unix millis. A record
 // with no parsable timestamp yields 0, which callers treat as "the producer
 // observed no instant" and express as an UNSET optional rather than as a zero.
-func parseInstant(s string) int64 {
+func ParseInstant(s string) int64 {
 	if s == "" {
 		return 0
 	}

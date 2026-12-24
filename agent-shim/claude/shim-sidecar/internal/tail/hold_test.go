@@ -404,3 +404,19 @@ func TestHoldStandsUntilACompleteRecordFollowsTheHeldOne(t *testing.T) {
 		})
 	}
 }
+
+func TestAHeldRecordsTimeIsNotItsBatchs(t *testing.T) {
+	// Arrange: the second record is held, and so delivered again.
+	tr, _, _, _ := newHoldTailer(t, `{"timestamp":"first"}`+"\n"+`{"timestamp":"held"}`+"\n", holdLast)
+
+	// Act.
+	r, err := tr.Poll()
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("poll: %v", err)
+	}
+	if r.LastTimestamp != "first" {
+		t.Fatalf("LastTimestamp = %q, want the record's that was delivered", r.LastTimestamp)
+	}
+}

@@ -85,8 +85,8 @@ func TestCompletedNotificationRestatesTheLaunchesCommission(t *testing.T) {
 	if got := success.GetCreatedAgentId().GetValue(); got != notifiedCall {
 		t.Fatalf("created agent = %q, want the spawning call %q (the minting rule)", got, notifiedCall)
 	}
-	if got := success.GetSettledAt().GetStartedAt().GetAtMs(); got != parseInstant(ts1) {
-		t.Fatalf("restated start = %d, want the spawning call's instant %d", got, parseInstant(ts1))
+	if got := success.GetSettledAt().GetStartedAt().GetAtMs(); got != ParseInstant(ts1) {
+		t.Fatalf("restated start = %d, want the spawning call's instant %d", got, ParseInstant(ts1))
 	}
 }
 

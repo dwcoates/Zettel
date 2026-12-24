@@ -506,6 +506,7 @@ func (s *sidecar) stateDrainFailure(path string, err error) {
 // activation reads it again from the cursor the store holds.
 func (s *sidecar) drop(path string, w *watched) {
 	delete(s.watchers, path)
+	s.pickups.state(path)
 	// THE BOOT REWIND IS ONCE PER WATCH. A re-watched file gets its own at-rest
 	// decision, because the tailer and the converter's in-memory joins it would
 	// re-warm are new.
