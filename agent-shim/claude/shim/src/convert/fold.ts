@@ -273,6 +273,8 @@ interface Fold {
   retireUserDetach(toolUseId: string, why: string): void;
   /** Which agent a vendor task is running, as this fold knows it. */
   taskAgent(taskId: string): TaskAgentKnowledge;
+  /** The agent whose call launched a vendor task (`TaskKindRegistry.ownerOf`). */
+  taskOwner(taskId: string): conversationv1.AgentId | undefined;
   /**
    * The terminal of a turn the vendor absorbed into another
    * (convert/terminals.ts `absorbedTurnTerminal`), naming the last top-level
@@ -426,6 +428,7 @@ export function createFold(): Fold {
       if (answer.ended) state.taskKinds.rememberConcludedOnRecord(taskId);
     },
     taskAgent: (taskId) => taskAgentKnowledge(state.taskKinds, taskId),
+    taskOwner: (taskId) => state.taskKinds.ownerOf(taskId),
     concludeAbsorbedTurn: (context, coordinate) => absorbedTurnTerminal(context, coordinate, consumeAnswer(state)),
   };
 }

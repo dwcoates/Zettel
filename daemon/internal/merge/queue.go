@@ -846,15 +846,16 @@ func (o *orchestrator) reorder(ctx context.Context, ws ids.WorkspaceID, r reorde
 
 // reorderFailed records a reordering that did not run and answers ERR: a
 // typed refusal is the queue answering what was asked, recorded at INFO with
-// its arm, and anything else is the store failing, recorded at ERROR.
+// its arm; a context ending is the caller leaving before the move ran, at
+// INFO; and anything else is the store failing, recorded at ERROR.
 func (o *orchestrator) reorderFailed(log dlog.Logger, r reordering, fields dlog.Context, err error) error {
 	if refusal, refused := Refused(err); refused {
 		fields["arm"], fields["reason"] = refusal.Arm, refusal.Reason
 		log.Info(r.op, "refused to move a merge; nothing was moved", fields)
 		return err
 	}
-	fields["error"] = err.Error()
-	log.Log(dlog.LevelError, r.op, r.failed, fields)
+	recordFailed(log, r.op, r.failed,
+		logsite.Msg("the caller ended its request before its move of a merge ran; nothing was moved"), fields, err)
 	return err
 }
 
@@ -919,6 +920,16 @@ func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause Ab
 	// merge lease and has no run: it ends as an admitted merge, never as a
 	// waiting one, or its lease would outlive its entry (dropPendingResume).
 	doc, pending := o.resumes[ws]
+	// A MERGE REMEDIATING OUT OF LINE IS NOT PUT BACK BY A CAUSE THAT REQUEUES:
+	// it holds no place to go back to, and its repairing turn returns it to the
+	// line. Its wait stands (2026-12-24: a cold gate raised on one withdrew the
+	// wait, then failed to requeue a merge that was not admitted).
+	if _, remediates := o.remediating[ws]; remediates && cause.requeues() {
+		o.mu.Unlock()
+		o.log(ctx, ws).Info(op, "the merge remediates out of line; it is left on its repairing turn, which returns it to the line", dlog.Context{
+			"workspace": string(ws), "cause": string(cause)})
+		return nil
+	}
 	delete(o.resumes, ws)
 	o.forgetRemediationLocked(ws)
 	o.mu.Unlock()

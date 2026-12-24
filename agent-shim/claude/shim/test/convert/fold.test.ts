@@ -803,6 +803,26 @@ describe("a subagent resumed by a send whose spawn this fold never saw", () => {
     expect(fold.taskAgent("a5583")).toEqual({ kind: "named", agent: SPAWN });
   });
 
+  it("knows the owner of a task whose launching call it saw", () => {
+    // Arrange.
+    const fold = foldWithOpenSend();
+    fold.learnTaskAgent("a5583", { kind: "found", agent: SPAWN, commission: COMMISSION });
+
+    // Act.
+    fold.onSdkMessage(resumed, foldContext());
+
+    // Assert.
+    expect(fold.taskOwner("a5583")).toEqual(foldContext().mainAgentId);
+  });
+
+  it("names no owner for a task no call on this stream launched", () => {
+    // Arrange.
+    const fold = foldWithOpenSend();
+
+    // Act, Assert.
+    expect(fold.taskOwner("b0001")).toBeUndefined();
+  });
+
   it("refuses the announcement with the store's answer when it named none", () => {
     // Arrange.
     const fold = foldWithOpenSend();

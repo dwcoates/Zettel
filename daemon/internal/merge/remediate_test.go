@@ -183,6 +183,47 @@ func TestDequeuingARemediatingMergeDropsItsEntryAndItsLease(t *testing.T) {
 	}
 }
 
+func TestARequeueLeavesAMergeRemediatingOutOfLineOnItsRepairingTurn(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		act  func(*orchestrator) error
+	}{
+		{name: "its cold gate raised", act: func(o *orchestrator) error { o.ColdGateRaised(theWorkspace); return nil }},
+		{name: "a dequeue that puts it back for its cold gate", act: func(o *orchestrator) error {
+			return o.dequeue(context.Background(), theWorkspace, CauseColdGate)
+		}},
+		{name: "a dequeue that puts it back for its disabling", act: func(o *orchestrator) error {
+			return o.dequeue(context.Background(), theWorkspace, CauseDisabled)
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the failed head remediating, its wait registered.
+			c := stepAsideScenario(t)
+			c.h.o.mu.Lock()
+			wait := c.h.o.remediating[theWorkspace]
+			c.h.o.mu.Unlock()
+
+			// Act
+			err := tt.act(c.h.o)
+
+			// Assert
+			c.h.o.mu.Lock()
+			standing := c.h.o.remediating[theWorkspace]
+			_, pending := c.h.o.resumes[theWorkspace]
+			c.h.o.mu.Unlock()
+			if err != nil || wait == nil || standing != wait || !pending {
+				t.Fatalf("err %v, wait %p then %p, pending %v; want the same wait and record standing", err, wait, standing, pending)
+			}
+			if got := entryIn(t, c.h, theWorkspace).State; got != wsm.MergeRemediating {
+				t.Fatalf("state = %s, want it remediating still", got)
+			}
+			if rec, failed := dlog.FindRecord(c.h.logs.Records(), dlog.RecordQuery{Level: "error"}); failed {
+				t.Fatalf("recorded %+v, want no error", rec)
+			}
+		})
+	}
+}
+
 func TestARemediatingMergeReturnsOnceItsFixingTurnEnded(t *testing.T) {
 	// Arrange: the failed head holds the fixing slot; its brief is recorded
 	// and was never handed its session.

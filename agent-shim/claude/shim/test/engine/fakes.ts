@@ -964,6 +964,13 @@ export class RecordingFold implements EngineFold {
   taskAgent(taskId: string): TaskAgentKnowledge {
     return this.knowledge.get(taskId) ?? { kind: "unknown" };
   }
+
+  /** The owner each task's launching call stated; a task absent had no call on this stream. */
+  readonly taskOwners = new Map<string, conversationv1.AgentId>();
+
+  taskOwner(taskId: string): conversationv1.AgentId | undefined {
+    return this.taskOwners.get(taskId);
+  }
 }
 
 /**

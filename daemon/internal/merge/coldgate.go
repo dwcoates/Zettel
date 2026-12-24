@@ -207,6 +207,11 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) b
 		// still waiting, and is marked where it stands.
 		background := running && r.background
 		o.mu.Unlock()
+		// A MERGE REMEDIATING WITH NO RUN is left on its repairing turn: it
+		// holds a pending resume, but it is not admitted to be put back.
+		if !running && entry.State == wsm.MergeRemediating {
+			return nil
+		}
 		// A MERGE BACK IN LINE FROM ITS REPAIR waits like any merge: its
 		// pending resume is no run, and it is marked where it stands.
 		if (running && !background) || away || (pending && entry.State != wsm.MergeQueued) {
