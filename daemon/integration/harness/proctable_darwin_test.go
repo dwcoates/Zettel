@@ -2,8 +2,12 @@ package harness
 
 import (
 	"errors"
+	"os"
+	"strings"
 	"testing"
 	"time"
+
+	"zettel/daemon/integration/grantedclock"
 
 	"golang.org/x/sys/unix"
 )
@@ -126,6 +130,80 @@ func TestMayBeThisRunsStray(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := mayBeThisRunsStray(tt.pid, parents, 100); got != tt.want {
 				t.Fatalf("mayBeThisRunsStray(%d) = %v, want %v", tt.pid, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestProcessTablePassesOverWhatIsOlderThanThisProcess(t *testing.T) {
+	// Arrange: the process that started this one, which is this user's.
+	parent := os.Getppid()
+	started, ok, err := grantedclock.StartOf(parent)
+	born, _, selfErr := grantedclock.StartOf(os.Getpid())
+	if err != nil || selfErr != nil || !ok || started >= born {
+		t.Fatalf("StartOf(parent) = %d, %v, %v, want one before this process's %d", started, ok, err, born)
+	}
+
+	// Act
+	table, err := processTable()
+
+	// Assert
+	if err != nil {
+		t.Fatalf("processTable: %v", err)
+	}
+	for _, p := range table {
+		if p.pid == parent {
+			t.Fatalf("the table lists process %d, which started before this one", parent)
+		}
+	}
+}
+
+func TestOlderThan(t *testing.T) {
+	const self, pid = 100, 7
+	unreadable := errors.New("EIO")
+	type start struct {
+		at  uint64
+		ok  bool
+		err error
+	}
+	cases := []struct {
+		name       string
+		self, pid  start
+		want       bool
+		wantErr    string
+		wantSelfAt bool
+	}{
+		{name: "one started before", self: start{at: 5, ok: true}, pid: start{at: 4, ok: true}, want: true},
+		{name: "one started since", self: start{at: 5, ok: true}, pid: start{at: 6, ok: true}},
+		{name: "one whose start is not this user's to read", self: start{at: 5, ok: true}},
+		{name: "one whose start fails to read", self: start{at: 5, ok: true}, pid: start{err: unreadable}, wantErr: "EIO"},
+		{name: "this process's own start fails to read", self: start{err: unreadable}, wantErr: "EIO", wantSelfAt: true},
+		{name: "this process's own start is not said", wantErr: "would not say when this process (100) started", wantSelfAt: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			startOf := func(p int) (uint64, bool, error) {
+				s := tc.pid
+				if p == self {
+					s = tc.self
+				}
+				return s.at, s.ok, s.err
+			}
+
+			// Act
+			older, err := olderThan(self, startOf)
+			if (err != nil) != tc.wantSelfAt {
+				t.Fatalf("olderThan = %v, want it to fail: %v", err, tc.wantSelfAt)
+			}
+			got := false
+			if err == nil {
+				got, err = older(pid)
+			}
+
+			// Assert
+			if got != tc.want || (err != nil) != (tc.wantErr != "") || err != nil && !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("older = %v, %v, want %v, %q", got, err, tc.want, tc.wantErr)
 			}
 		})
 	}

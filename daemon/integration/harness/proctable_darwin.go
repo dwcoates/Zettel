@@ -6,10 +6,19 @@ import (
 	"os"
 	"time"
 
+	"zettel/daemon/integration/grantedclock"
+
 	"golang.org/x/sys/unix"
 )
 
-// processTable answers every live process this user owns, with its argv.
+// processTable answers every live process this user owns that started no
+// earlier than this one, with its argv.
+//
+// A PROCESS OLDER THAN THIS BINARY IS NO TEST'S, so its argv is not read:
+// reading the argv of every process of the user's, hundreds of them, for each
+// daemon and service a test stopped was a cost of its own (2026-12-23). Its
+// start is the kernel's monotonic one, so a clock set back hides no stray, and
+// one that cannot be read is listed.
 //
 // ONLY THIS USER'S PROCESSES ARE LISTED: every stray a test can leave was
 // spawned by the test binary or by a process it started, all under this uid.
@@ -25,9 +34,18 @@ func processTable() ([]procEntry, error) {
 		parents[int(p.Proc.P_pid)] = int(p.Eproc.Ppid)
 	}
 	self := os.Getpid()
+	older, err := olderThan(self, grantedclock.StartOf)
+	if err != nil {
+		return nil, err
+	}
 	entries := make([]procEntry, 0, len(procs))
 	for _, p := range procs {
 		pid := int(p.Proc.P_pid)
+		if before, err := older(pid); err != nil {
+			return nil, err
+		} else if before {
+			continue
+		}
 		if !mayBeThisRunsStray(pid, parents, self) {
 			// ANOTHER RUN'S LIVE PROCESS IS READ ONCE, NEVER WAITED ON. Its argv
 			// is listed when it reads, so nothing a listing could name is
@@ -48,6 +66,22 @@ func processTable() ([]procEntry, error) {
 		entries = append(entries, procEntry{pid: pid, ppid: int(p.Eproc.Ppid), args: args})
 	}
 	return entries, nil
+}
+
+// olderThan answers whether a process started before SELF did, by STARTOF
+// (grantedclock.StartOf). One whose start cannot be read is not said to have.
+func olderThan(self int, startOf func(pid int) (uint64, bool, error)) (func(pid int) (bool, error), error) {
+	born, ok, err := startOf(self)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, fmt.Errorf("the kernel would not say when this process (%d) started", self)
+	}
+	return func(pid int) (bool, error) {
+		started, ok, err := startOf(pid)
+		return ok && started < born, err
+	}, nil
 }
 
 // launchdPID is the parent of every orphan.
