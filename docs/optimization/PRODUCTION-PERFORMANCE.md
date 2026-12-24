@@ -82,7 +82,13 @@ Files each team owns. Anyone else asks its lead first.
 Held by another area until it lands, so not to be edited:
 `daemon/internal/wsm/{open,schema,memory}.go` (`flat-schema-creation`) and
 `daemon/internal/kernelevent` with its callers `wsm/changes.go`, `rootwatch.go`,
-`heldingress` and `rollout` (`cheap-test-harness`).
+`heldingress` and `rollout` (`cheap-test-harness`), and
+`agent-shim/claude/shim-sidecar/{cycle,internal/discover/change}.go` (`test-waits`).
+
+`test-waits` owns replacing the sidecar's one-second poll with a kernel watch per
+file. It measured records, answer text included, picked up a median 0.52 s and up
+to 1.1 s after the vendor writes them, and aims for under 0.05 s. `perf-sidecar`
+does not repeat that.
 
 ## The goals
 
