@@ -3047,6 +3047,21 @@ create itself). Only a create with neither a prompt nor a recorded
 conversation is named after its minted id (`workspace-<id>`); that is the
 "nothing to name from" rule, not a fallback from a failed call.
 
+**The call's process is started while the user types**
+(`internal/workspace/namingready.go`), because starting it is most of the
+wait. The editor reports each create prompt opened and closed
+(`ReportCreatePrompt`), and the create names its prompt (`create_prompt`).
+
+- The process waits for that prompt alone. An agent's create names none and
+  starts its own, so it can never take the user's.
+- At most one waits (`headless.Standby`, the slot the prompt classifier
+  shares). It ends when its prompt closes, when its create ends without
+  asking for a name, when another prompt opens, and after
+  `namingReadyBound`. None ever stands between creates.
+- The report is a hint: a create whose process is gone, or bills another
+  account than the create does, starts its own in the same attempt. The answer's record says
+  which it was (`process`: `ready` or `cold`).
+
 ## Final answer: landed, not landed, not timely
 
 A turn's terminal NAMES the response that answered it, and the feed draws that
