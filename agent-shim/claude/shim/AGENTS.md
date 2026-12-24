@@ -739,8 +739,8 @@ way a refusal does.
    opening page is `page_only` too, but comes with the prompt's durable write
    (`writeDurableThenRead`, "The store writer"); a `tail_only` one is the empty
    page at the floor by contract, so the store is not asked. Two tests hold
-   this: the store's integration
-   `TestPageOnlyOpenServesThePageAndMintsNoToken`, and the shim's
+   this: the store's `TestOpenAgentSessionMintsNoTokenForAPageOnlyRead`
+   (`shim-store/internal/server/server_test.go`), and the shim's
    `test/engine/session.test.ts`, whose teardown case reads the book's head
    with the head-only verb and opens no page.
 5. **A STANDING STREAM MAY END ONLY BECAUSE SOMEBODY ASKED IT TO, AND EVERY
