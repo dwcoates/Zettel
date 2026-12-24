@@ -592,6 +592,17 @@ A module with a PATH lookup of its own is a boundary the harness cannot guard."
     ;; Assert
     (should (equal offenders nil))))
 
+(ert-deftest zettel-workspace-test-modules-no-handler-catches-only-a-json-parse-error ()
+  "A handler of text that is no JSON names `json-error', never `json-parse-error'.
+webhost.el loads json.el, which defines `json-end-of-file' anew as no
+`json-parse-error', so a handler of that one let an empty or cut-off text
+signal through it (2026-12-24)."
+  (let ((offenders nil))
+    (dolist (file (zettel-workspace-test--production-lisp-files))
+      (when (memq 'json-parse-error (flatten-tree (zettel-workspace-test--file-forms file)))
+        (push (file-name-nondirectory file) offenders)))
+    (should-not offenders)))
+
 (ert-deftest zettel-workspace-test-core-every-vocab-file-is-read-through-the-reader ()
   "No source outside core.el resolves a proto/vocab path by hand."
   ;; Arrange

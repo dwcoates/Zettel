@@ -159,10 +159,13 @@ THE ONE PROCESS SEAM the Spotlight check's tests stub."
 (defun zettel-workspace--doctor-worktree-roots (output)
   "The worktree roots named by `zettel workspace list' OUTPUT, sorted.
 A root is the parent directory of every workspace that is not its
-repository's own checkout."
+repository's own checkout.  A line that is no row signals a `json-error'
+holding the line."
   (let ((roots nil))
     (dolist (line (split-string output "\n" t))
-      (let* ((row (json-parse-string line :object-type 'plist))
+      (let* ((row (condition-case nil
+                      (json-parse-string line :object-type 'plist)
+                    (json-error (signal 'json-error (list line)))))
              (dir (plist-get (plist-get row :workspace) :dir))
              (repo (plist-get (plist-get row :repository) :dir)))
         (when (and dir repo (not (equal (directory-file-name dir) (directory-file-name repo))))
@@ -186,8 +189,15 @@ Privacy list, so a root whose path Spotlight indexes is reported until it
 is named in `zettel-workspace-spotlight-excluded-roots'."
   (let* ((result (zettel-workspace--doctor-run-workspace-list))
          (exit (car result))
-         (output (cdr result)))
-    (if (not (eql exit 0))
+         (output (cdr result))
+         ;; What the command says on its standard error is in OUTPUT too, so a
+         ;; line that is no row can stand in a list that succeeded.
+         (roots (if (eql exit 0)
+                    (condition-case err
+                        (zettel-workspace--doctor-worktree-roots output)
+                      (json-error (setq output (cadr err)) 'unlisted))
+                  'unlisted)))
+    (if (eq roots 'unlisted)
         (progn
           (zettel-workspace--doctor-log "doctor: spotlight workspace-list exit={exit} output={output}"
                                   :exit (prin1-to-string exit) :output (prin1-to-string output))
@@ -198,7 +208,7 @@ is named in `zettel-workspace-spotlight-excluded-roots'."
                         (or (zettel-workspace--doctor-spotlight-skips-p root)
                             (member root (mapcar (lambda (r) (directory-file-name (expand-file-name r)))
                                                  zettel-workspace-spotlight-excluded-roots))))
-                      (zettel-workspace--doctor-worktree-roots output))))
+                      roots)))
         (zettel-workspace--doctor-log "doctor: spotlight indexed-roots={indexed}" :indexed (prin1-to-string indexed))
         (mapcar (lambda (root)
                   (cons 'warn (format "zettel: Spotlight indexes the agent worktrees in %s. Add that folder in System Settings > Spotlight > Search Privacy, then add it to `zettel-workspace-spotlight-excluded-roots'."
@@ -250,7 +260,7 @@ than checking anything itself.  A runner that refuses the manifests (exit
                                      exit (string-trim output)))))
       (let ((report (condition-case err
                         (json-parse-string output)
-                      (json-parse-error
+                      (json-error
                        (zettel-workspace--doctor-log "doctor: requirements unparseable error={error} output={output}"
                                                :error (prin1-to-string err) :output (prin1-to-string output))
                        :unparseable))))

@@ -729,6 +729,8 @@ overrides them."
                      (,(concat count "\n17\n") . "17")
                      (,(concat count "\n{\"message\":\"bare\"}") . "{\"message\":\"bare\"}")
                      (,(concat count "\n" count "\n") . "<LOG holds only counts of repeated records>")
+                     ;; A last line cut off in the middle of a record.
+                     (,(concat why "\n{\"message\":\"cut") . "{\"message\":\"cut")
                      ("\n \n" . "<LOG is empty>")))
       (with-temp-buffer
         (insert text)

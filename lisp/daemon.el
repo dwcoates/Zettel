@@ -558,7 +558,7 @@ A process writes the counts it still holds as it exits, after the record that
 says why.  A LINE that is no JSON object is no count: a panic writes plain text."
   (when-let ((record (condition-case nil
                          (json-parse-string line :object-type 'hash-table)
-                       (json-parse-error nil)))
+                       (json-error nil)))
              ((hash-table-p record))
              (context (gethash "context" record))
              ((hash-table-p context)))

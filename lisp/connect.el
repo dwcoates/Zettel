@@ -256,7 +256,7 @@ caller retrying onto that daemon has nobody left to retry onto."
   "Parse STRING as protojson using the transport's fixed options.
 Returns an alist keyed by symbols spelled exactly as on the wire.  The
 options are fixed repository-wide (fanout spec §2) so every consumer sees
-one representation.  Signals `json-parse-error' on invalid input; callers
+one representation.  Signals a `json-error' on invalid input; callers
 classify."
   (json-parse-string string
                      :object-type 'alist
