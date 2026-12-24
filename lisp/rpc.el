@@ -964,15 +964,16 @@ compares it."
 
 (defun zettel-workspace-rpc-watch-workspace-roster (conn on-push on-close &optional on-open)
   "Subscribe to the whole workspace roster on CONN.
-The roster is the one source of Emacs's tabs and their paint; the request
-message is empty and each push is the whole view.  ON-PUSH receives the
+The roster is the one source of Emacs's tabs and their paint.  The request
+names an editor as the reader, so what only a sidebar draws is not sent and a
+change to nothing else carries nothing.  ON-PUSH receives the
 decoded roster push plist; ON-OPEN, when given, runs once the stream is
 ACCEPTED."
   (zettel-workspace-rpc--stream
    conn "WatchWorkspaceRoster"
    #'zettel-workspace-wire-encode-watch-workspace-roster-request
    #'zettel-workspace-wire-decode-watch-workspace-roster-response
-   nil
+   '(:reader (:arm :editor))
    on-push on-close on-open))
 
 (provide 'rpc)

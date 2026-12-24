@@ -31,6 +31,7 @@
 ;; order loader.el establishes and resolve each other's calls at call time,
 ;; so the declarations below exist for the byte-compiler alone.
 (declare-function zettel-workspace-wire--check-keys "wire-common")
+(declare-function zettel-workspace-wire--require-fields "wire-common" (message-name value fields))
 (declare-function zettel-workspace-wire--decode-bool "wire-common")
 (declare-function zettel-workspace-wire--decode-double "wire-common")
 (declare-function zettel-workspace-wire--decode-empty "wire-common")
@@ -1474,9 +1475,9 @@ drawn order; BLOCKS are
 its children of other repositories, one `RosterOpenRowRepositoryBlock' per
 repository, drawn after CHILDREN.  FOLD is set exactly when the row has a
 child of either kind, and folds them all.  COVER is the row's standing under
-the folds (`zettel-workspace-wire-decode-roster-open-row-fold-cover').  GUTTER
-is
-the recency gutter
+the folds (`zettel-workspace-wire-decode-roster-open-row-fold-cover'), nil in
+every tree the daemon sends an editor, as GUTTER and HIDES are
+\(`zettel.v1.WatchWorkspaceRosterReaderEditor').  GUTTER is the recency gutter
 (`zettel-workspace-wire-decode-roster-open-row-recency-gutter'),
 nil when the recency walk reaches no tab of the row soon.  HIDES is the
 row's fold indicator (`zettel-workspace-wire-decode-roster-fold-hides'), nil
@@ -1501,7 +1502,7 @@ message."
            :children-fold (zettel-workspace-wire--decode-optional-message
                            "RosterOpenRow" 'childrenFold object
                            #'zettel-workspace-wire-decode-roster-open-row-children-fold)
-           :fold-cover (zettel-workspace-wire--decode-message
+           :fold-cover (zettel-workspace-wire--decode-optional-message
                         "RosterOpenRow" 'foldCover object
                         #'zettel-workspace-wire-decode-roster-open-row-fold-cover)
            :recency-gutter (zettel-workspace-wire--decode-optional-message
@@ -2506,11 +2507,20 @@ the rows."
 
 ;;;; ---- The rpc ----
 
+(defun zettel-workspace-wire-encode-watch-workspace-roster-reader-editor (value)
+  "Encode VALUE as the empty message `WatchWorkspaceRosterReaderEditor'."
+  (zettel-workspace-wire--encode-empty "WatchWorkspaceRosterReaderEditor" value))
+
 (defun zettel-workspace-wire-encode-watch-workspace-roster-request (value)
-  "Encode the WatchWorkspaceRosterRequest from VALUE — empty: the roster is global."
+  "Encode the WatchWorkspaceRosterRequest plist VALUE `(:reader READER)'.
+It names no workspace: the roster is global.  READER, `(:arm :editor)', says
+who reads the stream, so the daemon leaves out what only a sidebar draws."
+  (zettel-workspace-wire--require-fields "WatchWorkspaceRosterRequest" value '(:reader))
   (zettel-workspace-wire--encoded
    "WatchWorkspaceRosterRequest"
-   (zettel-workspace-wire--encode-empty "WatchWorkspaceRosterRequest" value)))
+   (zettel-workspace-wire--encode-oneof
+    "WatchWorkspaceRosterRequest" 'reader (plist-get value :reader)
+    '((:editor editor zettel-workspace-wire-encode-watch-workspace-roster-reader-editor)))))
 
 (defun zettel-workspace-wire-decode-watch-workspace-roster-response-streams (value)
   "Decode `WatchWorkspaceRosterResponse''s `streams' push arm VALUE."

@@ -609,8 +609,8 @@ none."
       (should (equal encoded (list :workspace ref :editor "emacs-1")))
       (should (eq (plist-get encoded :workspace) ref)))))
 
-(ert-deftest zettel-workspace-test-rpc-roster-stream-sends-an-empty-request ()
-  "The roster subscription carries no request fields at all."
+(ert-deftest zettel-workspace-test-rpc-roster-stream-names-its-reader-an-editor ()
+  "The roster subscription says an editor reads it, and names no workspace."
   ;; Arrange
   (zettel-workspace-test-rpc--with-logs
     (let ((requests nil))
@@ -623,7 +623,7 @@ none."
         ;; Act
         (zettel-workspace-rpc-watch-workspace-roster nil #'ignore #'ignore))
       ;; Assert
-      (should (equal requests '(nil))))))
+      (should (equal requests '((:reader (:arm :editor))))))))
 
 (ert-deftest zettel-workspace-test-rpc-daemon-stream-names-emacs-its-elisp-build-and-focus ()
   "Every WatchDaemon Emacs opens names it as `emacs' with its elisp, focus and pid."

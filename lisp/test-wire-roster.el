@@ -1335,13 +1335,13 @@ The row is uncovered: no fold covers it, and it carries its identity alone."
                          (concat (substring open 0 -1) ",\"recencyGutter\":{}}")))
                    "RosterOpenRowRecencyGutter"))))
 
-(ert-deftest zettel-workspace-test-wire-roster-an-open-row-without-a-fold-cover-is-a-breach ()
-  "Every open row states its fold cover; an absent one is a breach."
+(ert-deftest zettel-workspace-test-wire-roster-an-open-row-without-a-fold-cover-decodes ()
+  "An editor's open rows carry no fold cover: only a sidebar draws from it."
   (let ((open (zettel-workspace-test-wire-roster--open-row "\"numbered\":{\"number\":3}")))
-    (should (equal (zettel-workspace-test-wire-roster--breach
-                    #'zettel-workspace-wire-decode-roster-open-row
-                    (replace-regexp-in-string ",\"foldCover\":{\"uncovered\":{}}" "" open t t))
-                   '("RosterOpenRow" foldCover "required message field is absent")))))
+    (should-not (plist-get (zettel-workspace-test-wire-roster--decode
+                            #'zettel-workspace-wire-decode-roster-open-row
+                            (replace-regexp-in-string ",\"foldCover\":{\"uncovered\":{}}" "" open t t))
+                           :fold-cover))))
 
 (ert-deftest zettel-workspace-test-wire-roster-a-fold-cover-on-no-arm-is-a-breach ()
   "A fold cover naming no arm is a breach, never a silent absence."
@@ -2389,12 +2389,19 @@ carrying it is an unknown field."
 
 ;;;; ---- The rpc ----
 
-(ert-deftest zettel-workspace-test-wire-roster-request-is-empty ()
-  "The roster is global, so the request has nothing to address."
+(ert-deftest zettel-workspace-test-wire-roster-request-names-its-reader ()
+  "The roster is global, so the request says only who reads it."
   (should (equal (zettel-workspace-test-wire-roster--quiet
                    (json-serialize
-                    (zettel-workspace-wire-encode-watch-workspace-roster-request nil)))
-                 "{}")))
+                    (zettel-workspace-wire-encode-watch-workspace-roster-request
+                     '(:reader (:arm :editor)))))
+                 "{\"editor\":{}}")))
+
+(ert-deftest zettel-workspace-test-wire-roster-request-without-a-reader-is-refused ()
+  "An editor that forgot to say it is one would be sent a sidebar\='s roster."
+  (should-error (zettel-workspace-test-wire-roster--quiet
+                  (zettel-workspace-wire-encode-watch-workspace-roster-request nil))
+                :type 'zettel-workspace-wire-error))
 
 (ert-deftest zettel-workspace-test-wire-roster-response-wraps-the-streams ()
   "The streams arm wraps `frontend.v1.RosterPush' itself."
