@@ -778,7 +778,7 @@ func TestAHandoverSeesTheTurnCloseWhereverItFell(t *testing.T) {
 			// Arrange: a pure attach resuming from its predecessor's mark, with
 			// the merge's turn open in the adoption's snapshot.
 			h := startHarness(t, Session{
-				Opening:      ResumeFrom(Pointers{Main: &conversationv1.HistoryPointer{Value: "ptr-main"}}),
+				Opening:      ResumeFrom(Pointers{Main: Held{Pointer: &conversationv1.HistoryPointer{Value: "ptr-main"}}}),
 				OpenAtAttach: openRows("turn-merge"),
 			}, nil)
 			h.session = h.client.NextSessionOpen(t)
@@ -2769,7 +2769,7 @@ func TestRouteRetiredPointerIsNotAdoptedAsTheMark(t *testing.T) {
 	})
 
 	// Assert.
-	if got := h.w.Pointers().Main.GetValue(); got == "ptr-old" {
+	if got := h.w.Pointers().Main.Pointer.GetValue(); got == "ptr-old" {
 		t.Fatalf("main mark = %q, want the retired row's old pointer never adopted", got)
 	}
 }

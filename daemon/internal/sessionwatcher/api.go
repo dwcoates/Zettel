@@ -773,8 +773,9 @@ type Watcher interface {
 	Link() LinkState
 	// LiveWork is the current live-work set.
 	LiveWork() LiveWorkSet
-	// Pointers is the newest pointer this watcher was served on each watch. It
-	// is what a SUCCESSOR watcher of the same conversation resumes from
+	// Pointers is how far this watcher was brought on each watch: the newest
+	// pointer it was served and the write mark beside it (Held). It is what a
+	// SUCCESSOR watcher of the same conversation resumes from
 	// (ResumeFrom), and it stays readable after Close for exactly that reason.
 	Pointers() Pointers
 	// MainKnownThrough is the newest pointer the MAIN agent's watch was served,

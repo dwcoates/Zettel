@@ -439,7 +439,11 @@ func sessionArm(update *conversationv1.SessionUpdate) string {
 // routeAgentResponseLocked routes one WatchAgent frame: the opening catch-up
 // page, or one entry as written.
 func (w *watcher) routeAgentResponseLocked(a *agentWatch, resp *shimv1.WatchAgentResponse) {
+	// THE MARK IS TAKEN ONCE THE FRAME IS ROUTED, whatever the frame is: it
+	// says that everything up to it, this frame included, has reached here.
+	defer w.takeMarkLocked(watchKey(a.id), resp.GetWrittenThrough())
 	if page := resp.GetPage(); page != nil {
+		w.noteMarkAnsweredLocked(a, resp.GetWrittenThrough())
 		w.routeOpeningPageLocked(a, page, pageWatchOpened)
 		if a == w.main {
 			w.markMainWatchingLocked()
@@ -452,6 +456,10 @@ func (w *watcher) routeAgentResponseLocked(a *agentWatch, resp *shimv1.WatchAgen
 	}
 	if at := resp.GetRetired(); at != nil {
 		w.routeRetiredLocked(a, at)
+		return
+	}
+	if at := resp.GetRestated(); at != nil {
+		w.routeRestatedLocked(a, at)
 		return
 	}
 	w.log.Warn("daemon.sessionwatcher.agent_frame_unrouted", "a WatchAgentResponse carried no frame", dlog.Context{
@@ -566,10 +574,10 @@ func (w *watcher) knowPagePromptsLocked(page *conversationv1.HistoryPage) {
 // re-open catches up from the turn's own row rather than from nothing.
 func (w *watcher) adoptPagePointerLocked(a *agentWatch, ptr *conversationv1.HistoryPointer, origin pageOrigin) {
 	key := watchKey(a.id)
-	if origin == pageTurnAccepted && w.known[key] != nil {
+	if origin == pageTurnAccepted && w.known[key].Pointer != nil {
 		return
 	}
-	w.known[key] = ptr
+	w.takePointerLocked(key, ptr)
 }
 
 // noteServedLocked records that KEY's watch was served the entry PTR names,
@@ -780,7 +788,7 @@ func (w *watcher) routeEntryArmLocked(a *agentWatch, at *conversationv1.HistoryE
 	if ptr := at.GetAt(); ptr != nil {
 		key := watchKey(a.id)
 		if w.noteServedLocked(key, ptr) {
-			w.known[key] = ptr
+			w.takePointerLocked(key, ptr)
 		} else {
 			w.log.Debug("daemon.sessionwatcher.mark_kept", "an entry already served was served again (re-written); the watch's mark stays on the newest entry first served", dlog.Context{
 				"agent_id": a.id.GetValue(), "pointer": ptr.GetValue(),
@@ -1236,6 +1244,19 @@ func (w *watcher) routeActivityLocked(agent *conversationv1.AgentId, act *conver
 	w.recordActivityLocked(act)
 
 	w.sinks.Feed.OnActivity(w.ws, agent, act, turn, place)
+	w.activityToViewsLocked(agent, act)
+	if unmodeled := act.GetUnmodeled(); unmodeled != nil {
+		logUnmodeled(w.log, agent, unmodeled)
+	}
+	w.reapEndedMonitorLocked(act)
+	w.routeDetachedSubagentLocked(agent, act)
+	w.watchSpawnedSubagentLocked(act)
+	w.notifyPushLocked(act)
+}
+
+// activityToViewsLocked hands one unit of a turn's work to the views past the
+// feed: the footer, the roster and the topbar.
+func (w *watcher) activityToViewsLocked(agent *conversationv1.AgentId, act *conversationv1.AgentActivity) {
 	w.sinks.Footer.OnActivity(w.ws, agent, act)
 	// THE ROSTER SEES EVERY ACTIVITY THE FOOTER SEES. The vendor answering a
 	// retried call (ladder.RetryAnswered) is what ends both surfaces'
@@ -1247,13 +1268,6 @@ func (w *watcher) routeActivityLocked(agent *conversationv1.AgentId, act *conver
 	// activity carries (internal/resolve/topbar's observeUsage), and a sink
 	// handed only the unmodeled frames would count nothing at all.
 	w.mu.later(func() { w.sinks.Topbar.OnActivity(w.ws, agent, act) })
-	if unmodeled := act.GetUnmodeled(); unmodeled != nil {
-		logUnmodeled(w.log, agent, unmodeled)
-	}
-	w.reapEndedMonitorLocked(act)
-	w.routeDetachedSubagentLocked(agent, act)
-	w.watchSpawnedSubagentLocked(act)
-	w.notifyPushLocked(act)
 }
 
 // routeDetachedSubagentLocked routes a subagent frame that belongs to work

@@ -659,7 +659,7 @@ func TestFleetSenderStatesTheMainWatchsNewestPointer(t *testing.T) {
 	if !ok {
 		t.Fatal("Sender: no sender for a live workspace")
 	}
-	f.watcher.pointers = sessionwatcher.Pointers{Main: senderPointer}
+	f.watcher.pointers = sessionwatcher.Pointers{Main: sessionwatcher.Held{Pointer: senderPointer}}
 
 	// Act.
 	known, err := got.(*sender).opening(context.Background(), "turn-1")

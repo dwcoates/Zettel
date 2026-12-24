@@ -2,10 +2,12 @@ package rollout
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
@@ -1587,8 +1590,8 @@ func TestAFreshBootStatesACarriedColdGateItCouldNotRaise(t *testing.T) {
 
 // carriedPointers are the incumbent's watch pointers in these scenarios.
 var carriedPointers = sessionwatcher.Pointers{
-	Main:   &conversationv1.HistoryPointer{Value: "ptr-main-41"},
-	Agents: map[string]*conversationv1.HistoryPointer{"agent-a": {Value: "ptr-agent-a-7"}},
+	Main:   sessionwatcher.Held{Pointer: &conversationv1.HistoryPointer{Value: "ptr-main-41"}},
+	Agents: map[string]sessionwatcher.Held{"agent-a": {Pointer: &conversationv1.HistoryPointer{Value: "ptr-agent-a-7"}}},
 }
 
 func TestASealCarriesTheIncumbentsWatchPointers(t *testing.T) {
@@ -1606,8 +1609,157 @@ func TestASealCarriesTheIncumbentsWatchPointers(t *testing.T) {
 		t.Fatalf("the carry holds no watch pointers, want the incumbent's")
 	}
 	got, err := carried.decode()
-	if err != nil || got.Main.GetValue() != "ptr-main-41" || got.Agents["agent-a"].GetValue() != "ptr-agent-a-7" {
+	if err != nil || got.Main.Pointer.GetValue() != "ptr-main-41" || got.Agents["agent-a"].Pointer.GetValue() != "ptr-agent-a-7" {
 		t.Fatalf("carried pointers = (%+v, %v), want the incumbent's main and agent pointers", got, err)
+	}
+}
+
+// heldAt is one watch's pointer and mark, each empty for one not held.
+func heldAt(pointer, mark string) sessionwatcher.Held {
+	held := sessionwatcher.Held{}
+	if pointer != "" {
+		held.Pointer = &conversationv1.HistoryPointer{Value: pointer}
+	}
+	if mark != "" {
+		held.Mark = &conversationv1.HistoryWriteMark{Value: mark}
+	}
+	return held
+}
+
+// TestACarryBringsEveryWatchsPointerAndMark covers a carry written and read by
+// daemons that both know marks, through the bytes it crosses as.
+func TestACarryBringsEveryWatchsPointerAndMark(t *testing.T) {
+	// Arrange.
+	from := sessionwatcher.Pointers{
+		Main: heldAt("ptr-main", "mark-main"),
+		Agents: map[string]sessionwatcher.Held{
+			"both": heldAt("ptr-both", "mark-both"), "pointer-only": heldAt("ptr-only", ""), "mark-only": heldAt("", "mark-only"),
+		},
+	}
+
+	// Act.
+	carried, err := carryPointers(from)
+	if err != nil {
+		t.Fatalf("carryPointers: %v", err)
+	}
+	raw, err := json.Marshal(carried)
+	if err != nil {
+		t.Fatalf("encode the carry: %v", err)
+	}
+	var read CarriedPointers
+	if err := json.Unmarshal(raw, &read); err != nil {
+		t.Fatalf("read the carry: %v", err)
+	}
+	got, err := read.decode()
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	requireHeld(t, "main", got.Main, from.Main)
+	if len(got.Agents) != len(from.Agents) {
+		t.Fatalf("agents = %+v, want %d of them", got.Agents, len(from.Agents))
+	}
+	for id, want := range from.Agents {
+		requireHeld(t, id, got.Agents[id], want)
+	}
+}
+
+// requireHeld fails unless GOT holds what WANT does.
+func requireHeld(t *testing.T, watch string, got, want sessionwatcher.Held) {
+	t.Helper()
+	if !proto.Equal(got.Pointer, want.Pointer) || !proto.Equal(got.Mark, want.Mark) {
+		t.Fatalf("%s holds (%v, %v), want (%v, %v)", watch, got.Pointer, got.Mark, want.Pointer, want.Mark)
+	}
+}
+
+// TestACarryOfAnOlderDaemonHoldsPointersAlone covers a new daemon reading what
+// one older than marks wrote. The watches it opens then record the fallback
+// (sessionwatcher, daemon.sessionwatcher.reopened_without_mark).
+func TestACarryOfAnOlderDaemonHoldsPointersAlone(t *testing.T) {
+	// Arrange: the bytes such a daemon writes.
+	var read CarriedPointers
+	if err := json.Unmarshal([]byte(`{"main":{"value":"ptr-main"},"agents":{"a":{"value":"ptr-a"}}}`), &read); err != nil {
+		t.Fatalf("read the carry: %v", err)
+	}
+
+	// Act.
+	got, err := read.decode()
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	requireHeld(t, "main", got.Main, heldAt("ptr-main", ""))
+	requireHeld(t, "a", got.Agents["a"], heldAt("ptr-a", ""))
+}
+
+// TestACarryIsReadByAnOlderDaemonAsItAlwaysWas covers a daemon put back to a
+// build without marks: its two fields hold what they always did.
+func TestACarryIsReadByAnOlderDaemonAsItAlwaysWas(t *testing.T) {
+	// Arrange.
+	carried, err := carryPointers(sessionwatcher.Pointers{
+		Main: heldAt("ptr-main", "mark-main"), Agents: map[string]sessionwatcher.Held{"a": heldAt("ptr-a", "mark-a"), "b": heldAt("", "mark-b")},
+	})
+	if err != nil {
+		t.Fatalf("carryPointers: %v", err)
+	}
+	raw, err := json.Marshal(carried)
+	if err != nil {
+		t.Fatalf("encode the carry: %v", err)
+	}
+
+	// Act: the shape that build declares, and reads each pointer into.
+	var older struct {
+		Main   json.RawMessage            `json:"main,omitempty"`
+		Agents map[string]json.RawMessage `json:"agents,omitempty"`
+	}
+	if err := json.Unmarshal(raw, &older); err != nil {
+		t.Fatalf("read the carry: %v", err)
+	}
+
+	// Assert.
+	main := &conversationv1.HistoryPointer{}
+	if err := protojson.Unmarshal(older.Main, main); err != nil || main.GetValue() != "ptr-main" {
+		t.Fatalf("main = (%v, %v), want ptr-main", main, err)
+	}
+	if len(older.Agents) != 1 {
+		t.Fatalf("agents = %v, want only the one that has a pointer", older.Agents)
+	}
+	agent := &conversationv1.HistoryPointer{}
+	if err := protojson.Unmarshal(older.Agents["a"], agent); err != nil || agent.GetValue() != "ptr-a" {
+		t.Fatalf("a = (%v, %v), want ptr-a", agent, err)
+	}
+}
+
+// TestACarryWhoseMarkCannotBeReadIsRefused covers a carry no daemon writes: it
+// is refused by name, never read as one without a mark.
+func TestACarryWhoseMarkCannotBeReadIsRefused(t *testing.T) {
+	tests := []struct {
+		name    string
+		carried string
+		want    string
+	}{
+		{name: "the main watch's", carried: `{"main_mark":{"value":7}}`, want: "the main watch's: write mark"},
+		{name: "an agent's beside its pointer", carried: `{"agents":{"a":{"value":"p"}},"agent_marks":{"a":{"value":7}}}`, want: `agent "a"'s: write mark`},
+		{name: "an agent's alone", carried: `{"agent_marks":{"a":{"value":7}}}`, want: `agent "a"'s: write mark`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			var read CarriedPointers
+			if err := json.Unmarshal([]byte(tt.carried), &read); err != nil {
+				t.Fatalf("read the carry: %v", err)
+			}
+
+			// Act.
+			_, err := read.decode()
+
+			// Assert.
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("decode() = %v, want it to name %q", err, tt.want)
+			}
+		})
 	}
 }
 
@@ -1640,7 +1792,7 @@ func TestAnAdoptionResumesItsWatchesFromTheCarriedPointers(t *testing.T) {
 
 	// Assert
 	got, resumed := h.fleet.ResumedFrom(ws)
-	if !resumed || got.Main.GetValue() != "ptr-main-41" || got.Agents["agent-a"].GetValue() != "ptr-agent-a-7" {
+	if !resumed || got.Main.Pointer.GetValue() != "ptr-main-41" || got.Agents["agent-a"].Pointer.GetValue() != "ptr-agent-a-7" {
 		t.Fatalf("resumed from = (%+v, %v), want the carried pointers", got, resumed)
 	}
 }

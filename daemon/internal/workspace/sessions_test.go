@@ -694,7 +694,9 @@ func (w *fakeWatcher) AwaitFree(ctx context.Context) error {
 func (w *fakeWatcher) Pointers() sessionwatcher.Pointers { return w.pointers }
 
 // MainKnownThrough answers the main watch's pointer the fixture states.
-func (w *fakeWatcher) MainKnownThrough() *conversationv1.HistoryPointer { return w.pointers.Main }
+func (w *fakeWatcher) MainKnownThrough() *conversationv1.HistoryPointer {
+	return w.pointers.Main.Pointer
+}
 
 // NoteHistoryLoaded takes nothing up: no fixture here loads history.
 func (w *fakeWatcher) NoteHistoryLoaded(*conversationv1.AgentId, *conversationv1.HistoryPage, bool) {}

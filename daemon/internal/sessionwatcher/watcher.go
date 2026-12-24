@@ -53,6 +53,9 @@ type agentWatch struct {
 	// completion is judged against: a completion whose ticket is no longer
 	// this field is superseded and discarded.
 	opening *openTicket
+	// markStated records that the last open of this watch stated a mark, so its
+	// page is asked whether the shim took it (noteMarkAnsweredLocked).
+	markStated bool
 }
 
 // shellWatch is one open WatchBash stream for one detached shell.
@@ -461,12 +464,16 @@ type watcher struct {
 	// that LOST its process from work that simply stopped.
 	processEnded bool
 
-	// known is the newest pointer the daemon holds of each watched agent,
-	// keyed by AgentId.value with mainWatchKey for the main agent's: the newest
-	// entry a watch served, or the newest entry of a newest page a reader's
-	// request loaded (NoteHistoryLoaded). It is what an open passes as
-	// known_through; an agent with no pointer is opened tail_only.
-	known map[string]*conversationv1.HistoryPointer
+	// known is how far the daemon was brought of each watched agent, keyed by
+	// AgentId.value with mainWatchKey for the main agent's: the pointer and the
+	// write mark an open states together (Held). It is written only by
+	// takePointerLocked and takeMarkLocked; an agent with no pointer is opened
+	// tail_only.
+	known map[string]Held
+	// inherited is every watch key whose pointer came from the watcher this one
+	// replaced (Opening), rather than from what this one was served: the watches
+	// of which it does not know everything that was served.
+	inherited map[string]struct{}
 	// served is every pointer each watch key was served, live or on a page.
 	// A pointer served AGAIN is an older entry re-written (an upsert, the file
 	// plane re-deriving a turn after its terminal), not a newer one, so it
@@ -585,7 +592,7 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 		agents:     map[string]*agentWatch{},
 		shells:     map[string]*shellWatch{},
 		live:       map[string]*liveItem{},
-		known:      map[string]*conversationv1.HistoryPointer{},
+		known:      map[string]Held{},
 
 		described: map[string]*conversationv1.AgentDetachedWork{},
 		pending:   map[string]*conversationv1.DetachedWorkId{},
@@ -596,6 +603,8 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 		closedTurns: map[ids.TurnID]TurnClose{},
 		knownTurns:  map[ids.TurnID]struct{}{},
 		facts:       map[string]*activityFact{},
+
+		inherited: map[string]struct{}{},
 
 		seenClosings:   map[string]struct{}{},
 		disagreedTurns: map[ids.TurnID]struct{}{},
@@ -631,11 +640,9 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 	// A RESUME STARTS FROM ITS PREDECESSOR'S POINTERS, so every watch it opens
 	// is a catch-up; a replay starts from none, so every watch opens on its
 	// first page. Nothing else seeds the map: see opening.go.
-	if session.Opening.from.Main != nil {
-		w.known[mainWatchKey] = session.Opening.from.Main
-	}
-	for id, ptr := range session.Opening.from.Agents {
-		w.known[id] = ptr
+	w.inherit(mainWatchKey, session.Opening.from.Main)
+	for id, held := range session.Opening.from.Agents {
+		w.inherit(id, held)
 	}
 
 	w.mu.Lock()
@@ -706,19 +713,29 @@ func (w *watcher) LiveWork() LiveWorkSet {
 	return w.liveWorkLocked()
 }
 
-// Pointers is the newest pointer this watcher was served on each watch. It
-// reads the same map a re-open reads, and it is answered after Close too: the
-// fleet asks a RETIRED watcher for it when opening that watcher's successor.
+// inherit seeds KEY's watch with what the watcher this one replaces held.
+// It is called before the watcher is shared, so no lock is taken for it.
+func (w *watcher) inherit(key string, held Held) {
+	if held.empty() {
+		return
+	}
+	w.known[key] = held
+	w.inherited[key] = struct{}{}
+}
+
+// Pointers is how far this watcher was brought on each watch. It reads the
+// same map a re-open reads, and it is answered after Close too: the fleet asks
+// a RETIRED watcher for it when opening that watcher's successor.
 func (w *watcher) Pointers() Pointers {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	out := Pointers{Agents: make(map[string]*conversationv1.HistoryPointer, len(w.known))}
-	for key, ptr := range w.known {
+	out := Pointers{Agents: make(map[string]Held, len(w.known))}
+	for key, held := range w.known {
 		if key == mainWatchKey {
-			out.Main = ptr
+			out.Main = held
 			continue
 		}
-		out.Agents[key] = ptr
+		out.Agents[key] = held
 	}
 	return out
 }
@@ -727,7 +744,7 @@ func (w *watcher) Pointers() Pointers {
 func (w *watcher) MainKnownThrough() *conversationv1.HistoryPointer {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.known[mainWatchKey]
+	return w.known[mainWatchKey].Pointer
 }
 
 // TurnInFlight reports the open turn, nil when none is.
@@ -2078,7 +2095,16 @@ func (w *watcher) openAgentStreamLocked(a *agentWatch) {
 	if !ok {
 		return
 	}
-	req := watchRequest(a.id, w.known[watchKey(a.id)], w.agentExpectedLocked(a))
+	held := w.known[watchKey(a.id)]
+	req := watchRequest(a.id, held, w.agentExpectedLocked(a))
+	a.markStated = req.GetUpdatedSince() != nil
+	if held.resumes() && !a.markStated {
+		// THE FALLBACK, AND WHAT IT COSTS: a pointer alone brings what was
+		// first written since, never what was updated.
+		w.log.Info("daemon.sessionwatcher.reopened_without_mark", "a watch opens from its pointer with no write mark held; an entry updated while no watch stood may be missed", dlog.Context{
+			"agent_id": a.id.GetValue(), "main": a.id == nil, "pointer": held.Pointer.GetValue(),
+		})
+	}
 	if a.id == nil && req.GetTailOnly() != nil && w.turn != nil && *w.turn == w.factsTurn {
 		// THE ONE OPENING NO CATCH-UP COVERS. A turn the session facts stood
 		// open at attach closes on this watch, and with no mark held the watch
@@ -2100,21 +2126,43 @@ func (w *watcher) openAgentStreamLocked(a *agentWatch) {
 // pointer of catches up from exactly that pointer. History is loaded only when
 // a reader asks for it, by the feed (ReadHistory), never by a watch.
 //
+// THE MARK GOES WITH THE POINTER, never alone: it brings what was updated at or
+// below the pointer while no watch stood, which the page cannot carry (Held).
+//
 // EXPECTED IS SAID ALOUD: an agent the daemon heard announced is opened with
 // `expected`, so the shim TAILS its empty book rather than refusing it, and
 // nothing here re-asks on a timer for rows that are already on their way.
-func watchRequest(target *conversationv1.AgentId, held *conversationv1.HistoryPointer, expected bool) *shimv1.WatchAgentRequest {
+func watchRequest(target *conversationv1.AgentId, held Held, expected bool) *shimv1.WatchAgentRequest {
 	req := &shimv1.WatchAgentRequest{Target: target, Expected: expected}
-	if held != nil {
-		req.Opening = &shimv1.WatchAgentRequest_KnownThrough{KnownThrough: held}
+	if held.resumes() {
+		req.Opening = &shimv1.WatchAgentRequest_KnownThrough{KnownThrough: held.Pointer}
+		req.UpdatedSince = held.Mark
 		return req
 	}
 	req.Opening = &shimv1.WatchAgentRequest_TailOnly{TailOnly: &shimv1.WatchAgentTailOnly{}}
 	return req
 }
 
+// noteMarkAnsweredLocked records a page that states no mark in answer to one: a
+// shim older than marks, or one whose store is. The mark is kept, so a later
+// shim still brings what this one could not.
+func (w *watcher) noteMarkAnsweredLocked(a *agentWatch, mark *conversationv1.HistoryWriteMark) {
+	stated := a.markStated
+	a.markStated = false
+	if !stated || mark.GetValue() != "" {
+		return
+	}
+	held := w.known[watchKey(a.id)]
+	w.log.Info("daemon.sessionwatcher.mark_unanswered", "a watch was opened with a write mark and its page states none: the shim or its store predates marks; an entry updated while no watch stood may be missed", dlog.Context{
+		"agent_id": a.id.GetValue(), "main": a.id == nil, "pointer": held.Pointer.GetValue(), "mark": held.Mark.GetValue(),
+	})
+}
+
 // openingName names a watch request's opening for a record.
 func openingName(req *shimv1.WatchAgentRequest) string {
+	if req.GetUpdatedSince() != nil {
+		return "known_through_updated_since"
+	}
 	if req.GetKnownThrough() != nil {
 		return "known_through"
 	}

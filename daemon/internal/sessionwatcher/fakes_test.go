@@ -53,6 +53,8 @@ type event struct {
 	// boundary is the boundary arm of a page the feed was handed: "floor",
 	// "more" or "" for none.
 	boundary string
+	// page is the page the feed was handed.
+	page *conversationv1.HistoryPage
 	// place is the conversation place an entry-driven feed call carried.
 	place *conversationv1.ConversationPlace
 	// adopted is the adopted turn the lifecycle sink was handed whole.
@@ -314,7 +316,7 @@ func (s *feedSink) OnHistoryPage(_ ids.WorkspaceID, agent *conversationv1.AgentI
 	case *conversationv1.HistoryPage_More:
 		boundary = "more"
 	}
-	s.rec.emit(event{sink: "feed", method: "OnHistoryPage", agent: agent.GetValue(), detail: itoa(len(page.GetEntries())), boundary: boundary})
+	s.rec.emit(event{sink: "feed", method: "OnHistoryPage", agent: agent.GetValue(), detail: itoa(len(page.GetEntries())), boundary: boundary, page: page})
 }
 
 func (s *feedSink) OnSessionStarted(_ ids.WorkspaceID, started *conversationv1.SessionStarted) {
@@ -979,6 +981,24 @@ func retiredFrame(at *conversationv1.HistoryEntryAt) *shimv1.WatchAgentResponse 
 	return &shimv1.WatchAgentResponse{Frame: &shimv1.WatchAgentResponse_Retired{Retired: at}}
 }
 
+// restatedFrame carries an entry that changed while no watch stood, as it now
+// stands.
+func restatedFrame(at *conversationv1.HistoryEntryAt) *shimv1.WatchAgentResponse {
+	return &shimv1.WatchAgentResponse{Frame: &shimv1.WatchAgentResponse_Restated{Restated: at}}
+}
+
+// marked states MARK on FRAME, as a shim whose store has marks does.
+func marked(frame *shimv1.WatchAgentResponse, mark string) *shimv1.WatchAgentResponse {
+	frame.WrittenThrough = &conversationv1.HistoryWriteMark{Value: mark}
+	return frame
+}
+
+// stamped states the turn AT was written within.
+func stamped(at *conversationv1.HistoryEntryAt, turn string) *conversationv1.HistoryEntryAt {
+	at.Turn = &conversationv1.TurnId{Value: turn}
+	return at
+}
+
 // peerEntryAt is one entry carrying a peer message.
 func peerEntryAt(pointer, id, agent string) *conversationv1.HistoryEntryAt {
 	return &conversationv1.HistoryEntryAt{
@@ -1169,6 +1189,16 @@ func bashActivity(activityID string) *conversationv1.AgentActivity {
 		ActivityId: &conversationv1.AgentActivityId{Value: activityID},
 		Item: &conversationv1.AgentActivity_Bash{Bash: &conversationv1.AgentBash{
 			Result: &conversationv1.AgentBash_Start{Start: &conversationv1.AgentBashStart{}},
+		}},
+	}
+}
+
+// finishedBashActivity is the same call once it returned.
+func finishedBashActivity(activityID string) *conversationv1.AgentActivity {
+	return &conversationv1.AgentActivity{
+		ActivityId: &conversationv1.AgentActivityId{Value: activityID},
+		Item: &conversationv1.AgentActivity_Bash{Bash: &conversationv1.AgentBash{
+			Result: &conversationv1.AgentBash_Success{Success: &conversationv1.AgentBashSuccess{}},
 		}},
 	}
 }
