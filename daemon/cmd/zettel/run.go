@@ -813,7 +813,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	// (reproduced at -count=10 -parallel 8). This defer is registered LAST, so
 	// it runs FIRST of every teardown: no loop is still running when the merge
 	// drain, the watchers or the state client are torn down.
-	var loops runningLoops
+	loops := runningLoops{joining: h.JoiningLoops}
 	startLoops(serving, &loops, built, log)
 	// THE BRING-UP IS THE ONE BOOT STEP THAT DOES NOT GATE READINESS, and it
 	// starts here: after the bindings and the opening views, because it starts
@@ -872,12 +872,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 			},
 		}.run(serving)
 	})
-	defer teardown.step("join_loops", func() {
-		if h.JoiningLoops != nil {
-			h.JoiningLoops()
-		}
-		joinBackgroundLoops(&loops, loopJoinBound, log)
-	})
+	defer teardown.step("join_loops", func() { joinBackgroundLoops(&loops, loopJoinBound, log) })
 	// AND THE QUEUE'S OWN GOROUTINES, for the same reason and on the same
 	// bound: a classification verdict and a background revival each read and
 	// write the state client off their own goroutine.
@@ -1781,6 +1776,9 @@ type runningLoops struct {
 	wg      sync.WaitGroup
 	mu      sync.Mutex
 	running map[string]int
+	// joining, when set, is told that the join begins (hooks.JoiningLoops). The
+	// join itself tells it, so an exit that never joins never says it did.
+	joining func()
 }
 
 // Go runs one named loop on its own goroutine and joins it with the rest.
@@ -1866,6 +1864,9 @@ func closeRosterChangers(teardown *teardownClock, built *graph) {
 // and carries every goroutine's stack, which is what names the call each one
 // is blocked in.
 func joinBackgroundLoops(loops *runningLoops, bound time.Duration, log dlog.Logger) {
+	if loops.joining != nil {
+		loops.joining()
+	}
 	left := make(chan struct{})
 	// inflight: joined: the function that starts it waits for it.
 	go func() {
