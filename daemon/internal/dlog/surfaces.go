@@ -1063,29 +1063,35 @@ func (s *surfaces) openSinks() []sinkEntry {
 // which is the only way the shim's fd-3 writes are ever counted.
 func (s *surfaces) scanOnce() {
 	for _, e := range s.openSinks() {
-		result, err := e.sk.scan()
-		if err != nil {
-			s.reportSinkFailure(e.ws, e.name, err)
-			continue
-		}
-		if result.marked {
-			s.reportShimMarked(e.ws, e.sk, result.size)
-		}
-		if result.hardFirst {
-			log, err := s.reportShimHardCeiling(e.ws, e.sk, result.size)
-			if err != nil {
-				e.sk.retryHardReport()
-				continue
-			}
-			s.enqueueShimRoll(ShimRollRequest{
-				Dir:       e.ws.dir,
-				LogID:     e.ws.id,
-				SizeBytes: result.size,
-				HardBytes: hardCap(e.sk.cap),
-				Log:       log,
-			})
-		}
+		s.scanSink(e)
 	}
+}
+
+// scanSink scans E's sink, which may have been closed since it was listed.
+func (s *surfaces) scanSink(e sinkEntry) {
+	result, err := e.sk.scan()
+	if err != nil {
+		s.reportSinkFailure(e.ws, e.name, err)
+		return
+	}
+	if result.marked {
+		s.reportShimMarked(e.ws, e.sk, result.size)
+	}
+	if !result.hardFirst {
+		return
+	}
+	log, err := s.reportShimHardCeiling(e.ws, e.sk, result.size)
+	if err != nil {
+		e.sk.retryHardReport()
+		return
+	}
+	s.enqueueShimRoll(ShimRollRequest{
+		Dir:       e.ws.dir,
+		LogID:     e.ws.id,
+		SizeBytes: result.size,
+		HardBytes: hardCap(e.sk.cap),
+		Log:       log,
+	})
 }
 
 func (s *surfaces) reportShimMarked(ws *workspaceSinks, sk *sink, size int64) {

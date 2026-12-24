@@ -408,7 +408,8 @@ func (s *sink) scan() (scanResult, error) {
 		return scanResult{}, s.poison
 	}
 	if s.closed {
-		return scanResult{}, s.closedErrLocked()
+		// Released since the pass listed it: there is no cap left to keep.
+		return scanResult{}, nil
 	}
 	if !isShimSink(s.name) {
 		return scanResult{}, nil
