@@ -132,6 +132,14 @@ func (s *server) CreateWorkspace(
 		return nil, err
 	}
 	resp := &zettelv1.CreateWorkspaceResponse{}
+	// A CREATE REFUSED BEFORE IT IS ENTERED asks for no name, so the process
+	// started for its prompt is ended here; one entered ends its own.
+	entered := false
+	defer func() {
+		if prompt := req.Msg.GetCreatePrompt().GetId(); prompt != "" && !entered {
+			s.deps.Verbs.UnreadyNaming(prompt)
+		}
+	}()
 	repository, cerr, done := s.resolveRepository(ctx, rpc, resp, req.Msg.GetRepository())
 	if done {
 		return answer(resp, cerr)
@@ -251,6 +259,7 @@ func (s *server) CreateWorkspace(
 		return answer(resp, s.refuseUnadmitted(rpc, resp, err))
 	}
 	bgCtx, cancel := s.backgroundContext(admitted)
+	entered = true
 
 	// OPTION B: a create that carries an op_id is ACKED NOW and worked in the
 	// background. The rpc returns at once so a slow naming call or worktree add

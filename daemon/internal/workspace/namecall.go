@@ -103,8 +103,8 @@ type rejectedName struct {
 // separate mechanism, only with more to go on, and a fork whose prompt is
 // blank is named from the conversation alone.
 //
-// CREATEPROMPT is the create prompt the work was typed in, empty for none: the
-// first attempt asks the process started for it (askName).
+// READY is the process started while the work was typed, nil for none: the
+// first attempt asks it (askName).
 //
 // The answer is VALIDATED, never repaired: it offers a name and a shorter
 // second, and the first of them that keeps the rule is taken (pickName). A
@@ -114,7 +114,7 @@ type rejectedName struct {
 // spent, the LAST answer that had the slug's shape is taken even over the
 // limits; only when no attempt produced one is it a namingFailure the caller
 // turns into the create's refusal.
-func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir, createPrompt, prompt, conversation string) (string, error) {
+func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir string, ready *readyNaming, prompt, conversation string) (string, error) {
 	if v.deps.Headless == nil {
 		return "", &namingFailure{
 			Cause:    headless.CauseNoBinary,
@@ -155,7 +155,7 @@ func (v *verbs) mintName(ctx context.Context, log dlog.Logger, repoDir, createPr
 		})
 		log.Debug(opNaming, "the naming prompt", dlog.Context{"prompt": question, "attempt": attempt})
 
-		resp, process, err := v.askName(ctx, createPrompt, namingRequest(configDir, question))
+		resp, process, err := v.askName(ctx, ready, namingRequest(configDir, question))
 		if err != nil {
 			cause := headless.CauseOf(err)
 			// A CALL THE NETWORK BLOCKED IS NOT RETRIED INTO THE OUTAGE, and it

@@ -15,9 +15,11 @@
 // report never stops the user.
 //
 // THE PROCESS HOLDS NOTHING OF THE PROMPT until the create asks it. The daemon
-// keeps at most one, for the prompt opened last, and ends it when that prompt
-// closes, when another opens, when the prompt has stood open longer than
-// people type, and when the daemon exits.
+// keeps at most one waiting, for the prompt opened last: another prompt that
+// opens takes it over, or replaces it when its repository bills another login.
+// The daemon ends it when that prompt closes, when the prompt has stood open
+// longer than people type, when its create ends without asking it, and when the
+// daemon exits.
 //
 // ONLY FOR A PROMPT WHOSE CREATE WILL SUPPLY NO NAME: a named create makes no
 // naming call.
@@ -111,12 +113,12 @@ export const ReportCreatePromptOpenedSchema: GenMessage<ReportCreatePromptOpened
 
 /**
  * The prompt was abandoned, or was sent blank with no conversation to continue,
- * which names the workspace after its own id. A prompt that was SENT is not reported closed, because its
- * create takes the process, except by a client whose create went out before
- * its opening was answered: the process may have been started after the create
- * asked for it, and nothing else would end it early. Closing a prompt whose
- * process was taken changes nothing. DELIBERATELY EMPTY: the prompt's ref says
- * everything.
+ * which names the workspace after its own id. A prompt that was SENT is not
+ * reported closed, because its create takes the process, except by a client
+ * whose create went out before its opening was answered: the process may have
+ * been started after the create asked for it, and nothing else would end it
+ * early. Closing a prompt whose process was taken changes nothing. DELIBERATELY
+ * EMPTY: the prompt's ref says everything.
  *
  * @generated from message zettel.v1.ReportCreatePromptClosed
  */

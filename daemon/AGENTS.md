@@ -3029,9 +3029,9 @@ A create with no supplied name is named by ONE headless Haiku call
 (`mintName`, brief `prompts/workspace-name-from-prompt.md`), validated by
 `ValidateSlug` and never repaired. The brief asks for a name and a shorter
 second under it, and the first of the two that keeps the rule is taken
-(`pickName`), so a name one word too long costs no second call. An answer
-with neither is rejected, and is handed back to the
-model ONCE to rewrite (brief `prompts/workspace-name-shorten.md`), not asked
+(`pickName`), so a name one word too long costs no second call; the record of
+the answer names the one passed over and why. An answer with neither is
+rejected, and its shorter well-shaped name is handed back to the model ONCE to rewrite (brief `prompts/workspace-name-shorten.md`), not asked
 the naming question again; a call that did not answer at all is asked the
 question again. Once that retry is spent, the last answer with the slug's
 shape (`ValidateSlugShape`) is taken even over the word or length limits
@@ -3058,12 +3058,15 @@ wait. The editor reports each create prompt opened and closed
 - The process waits for that prompt alone. An agent's create names none and
   starts its own, so it can never take the user's.
 - At most one waits (`headless.Standby`, the slot the prompt classifier
-  shares). It ends when its prompt closes, when its create ends without
-  asking for a name, when another prompt opens, and after
+  shares). Another prompt that opens takes it over, or replaces it when the
+  two bill different accounts. It ends when its prompt closes, when its create
+  is refused, joins an identical one or ends without asking it, and after
   `namingReadyBound`. None ever stands between creates.
+- A create takes its process out of the slot as it starts (`takeNaming`), so a
+  prompt opened while that create is still being checked gets its own.
 - The report is a hint: a create whose process is gone, or bills another
-  account than the create does, starts its own in the same attempt. The answer's record says
-  which it was (`process`: `ready` or `cold`).
+  account than the create does, starts its own in the same attempt. The
+  answer's record says which it was (`process`: `ready` or `cold`).
 
 ## Final answer: landed, not landed, not timely
 

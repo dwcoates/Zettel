@@ -22,6 +22,7 @@ A create that supplies no name waits for a model to name the workspace before an
 
 - **What**: the prompt the create was typed in, optional.
 - **Why the create names its prompt rather than taking whatever process waits**: agents create workspaces while the user types. Such a create would take the user's process, and the user would then wait for a new one. The id makes that impossible instead of unlikely.
+- **When the create takes the process**: as it starts, before its checks. A process still waiting is handed to the next prompt that opens, so a create that took it only at its naming call could lose it to a prompt opened while it was being checked.
 - **Why the client mints the id**: the prompt must open at once, so it cannot wait for the daemon to answer with one. `zettel.v1.CreateWorkspaceRequest.op_id` is minted by the client for the same reason.
 
 ## Rejected

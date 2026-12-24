@@ -2780,9 +2780,11 @@ func TestCreateWorkspaceRefusesWhileTheGateIsClosed(t *testing.T) {
 				h := newHarness(t)
 				repoRef := registeredRepoRef(h)
 				h.Creates.Close(tc.successor)
+				req := standardCreate(repoRef, opID)
+				req.CreatePrompt = &zettelv1.CreatePromptRef{Id: "p1"}
 
 				// Act.
-				resp, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(standardCreate(repoRef, opID)))
+				resp, err := h.Client.CreateWorkspace(context.Background(), connect.NewRequest(req))
 
 				// Assert.
 				if err != nil {
@@ -2791,6 +2793,9 @@ func TestCreateWorkspaceRefusesWhileTheGateIsClosed(t *testing.T) {
 				tc.check(t, resp.Msg.GetError())
 				if len(h.Verbs.createSpecs) != 0 {
 					t.Fatalf("the verb ran %d creates, want none", len(h.Verbs.createSpecs))
+				}
+				if !slices.Equal(h.Verbs.namingReports, []string{"close p1"}) {
+					t.Fatalf("naming reports = %q, want the refused create's process ended", h.Verbs.namingReports)
 				}
 			})
 		}
@@ -3108,6 +3113,9 @@ func TestCreateWorkspaceCarriesItsCreatePrompt(t *testing.T) {
 			}
 			if len(h.Verbs.createSpecs) != 1 || h.Verbs.createSpecs[0].CreatePrompt != tt.want {
 				t.Fatalf("specs = %+v, want one carrying prompt %q", h.Verbs.createSpecs, tt.want)
+			}
+			if len(h.Verbs.namingReports) != 0 {
+				t.Fatalf("naming reports = %q, want an entered create's process left to it", h.Verbs.namingReports)
 			}
 		})
 	}

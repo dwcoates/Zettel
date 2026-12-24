@@ -271,6 +271,9 @@ func (v *verbs) RunCreate(ctx context.Context, ticket *CreateTicket) (wsm.Worksp
 		log.Info(opPendingCreate, "the request is identical to a pending create; it joined that create", dlog.Context{
 			"held": held, "requester": ids.Optional(ticket.spec.Requester),
 		})
+		// THE TICKET'S OWN PROMPT, not the joined create's: that create is
+		// named once, so the process started for this one is never asked.
+		v.dropNaming(ticket.spec.CreatePrompt, "its create joined an identical one")
 		if held {
 			if ticket.progress != nil {
 				tellHeld(ticket.progress, entry.id)

@@ -40,7 +40,9 @@ const (
 )
 
 // newNamingStandby is the slot of the naming process kept ready, whose owner
-// is a create prompt's id. nil when the build has no headless calls.
+// is a create prompt's id. nil when the build has no headless calls. The
+// daemon's exit ends its process with every other the headless client started
+// (headless.Client.Close).
 func newNamingStandby(runner headless.Preparer, timers clock.Scheduler, log dlog.Logger) *headless.Standby[string] {
 	if runner == nil {
 		return nil
@@ -84,7 +86,7 @@ func (v *verbs) ReadyNaming(repoDir, prompt string) error {
 
 // UnreadyNaming implements Verbs.
 func (v *verbs) UnreadyNaming(prompt string) {
-	v.dropNaming(prompt, "the create prompt closed")
+	v.dropNaming(prompt, "no create will ask it for a name")
 }
 
 // dropNaming ends the process started for createPrompt, for reason, when one
@@ -95,16 +97,53 @@ func (v *verbs) dropNaming(createPrompt, reason string) {
 	}
 }
 
-// askName puts req to the process started for createPrompt, or to one started
-// for the question when none waits or the one that waited ended before it took
-// it. It answers which of the two was asked last.
-func (v *verbs) askName(ctx context.Context, createPrompt string, req headless.Request) (headless.Response, string, error) {
-	if createPrompt != "" {
-		if ready := v.naming.TakeFor(createPrompt, req.ConfigDir); ready != nil {
-			resp, err := ready.Ask(ctx, req.Prompt)
-			if !errors.Is(err, headless.ErrEndedUnasked) {
-				return resp, namingProcessReady, err
-			}
+// readyNaming is the naming process one create took out of the slot, which
+// that create alone may ask, once. The nil one is a create that has none.
+type readyNaming struct {
+	process headless.Prepared
+	// configDir is the account root it bills.
+	configDir string
+	// asked says the process was put its question, and ends by itself.
+	asked bool
+}
+
+// takeNaming takes the process started for createPrompt, for a create in
+// repoDir as normalizeDir reads it; nil when none waits, or the one that does
+// bills another account. A CREATE TAKES IT AS IT STARTS, not when it comes to
+// its name, so another prompt opened meanwhile gets a process of its own
+// instead of this create's.
+func (v *verbs) takeNaming(createPrompt, repoDir string) *readyNaming {
+	if createPrompt == "" || v.naming == nil {
+		return nil
+	}
+	configDir := v.deps.Accounts.ConfigDirFor(repoDir)
+	process := v.naming.TakeFor(createPrompt, configDir)
+	if process == nil {
+		return nil
+	}
+	return &readyNaming{process: process, configDir: configDir}
+}
+
+// endUnasked ends the process r's create took and never asked.
+func (r *readyNaming) endUnasked(log dlog.Logger, createPrompt string) {
+	if r == nil || r.asked {
+		return
+	}
+	r.asked = true
+	r.process.Discard()
+	log.Info(opNamingReady, "ended the naming process its create never asked", dlog.Context{"create_prompt": createPrompt})
+}
+
+// askName puts req to ready, or to a process started for the question when the
+// create took none, has asked it already, bills another account by now, or took
+// one that ended before its question. It answers which of the two was asked
+// last.
+func (v *verbs) askName(ctx context.Context, ready *readyNaming, req headless.Request) (headless.Response, string, error) {
+	if ready != nil && !ready.asked && ready.configDir == req.ConfigDir {
+		ready.asked = true
+		resp, err := ready.process.Ask(ctx, req.Prompt)
+		if !errors.Is(err, headless.ErrEndedUnasked) {
+			return resp, namingProcessReady, err
 		}
 	}
 	resp, err := v.deps.Headless.Run(ctx, req)

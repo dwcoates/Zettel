@@ -156,9 +156,12 @@ type CreateSpec struct {
 	// CreatePrompt is the id of the create prompt InitialPrompt was typed in
 	// (zettel.v1.CreateWorkspaceRequest.create_prompt), empty when none was
 	// reported: the naming call asks the process ReadyNaming started for it. It
-	// shapes nothing that is built, so it is no part of a create's key, and a
-	// held create does not keep it: the process is gone by its resumption.
+	// shapes nothing that is built, so it is no part of a create's key or of a
+	// held create's durable row: the process is gone once an attempt has ended.
 	CreatePrompt string
+	// ready is the process the create took for CreatePrompt, nil until then
+	// and for a create that has none.
+	ready *readyNaming
 	// SlackThread is the link of the Slack message the workspace was created
 	// to act on (zettel.v1.CreateWorkspaceSlackOrigin), empty for a create
 	// no Slack message started. The request's validation parsed it.
@@ -430,8 +433,9 @@ type Verbs interface {
 	// in REPODIR that will supply no name, so the naming call's process is
 	// started while they type (namingready.go). It waits for nothing.
 	ReadyNaming(repoDir, prompt string) error
-	// UnreadyNaming says the create prompt PROMPT closed and no unnamed create
-	// follows, which ends the process started for it.
+	// UnreadyNaming says no create will ask the process started for the create
+	// prompt PROMPT, because the prompt closed or its create was refused
+	// before it was entered, and ends the process.
 	UnreadyNaming(prompt string)
 	// PublishRegistry publishes the roster's durable half once, from what the
 	// registry holds right now. The start publishes it before anything is

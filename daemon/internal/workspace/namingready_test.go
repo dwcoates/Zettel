@@ -9,6 +9,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/headless"
+	"zettel/daemon/internal/netstate"
 )
 
 // openPrompt reports the create prompt PROMPT open in the fixture's
@@ -213,8 +214,7 @@ func TestABuildWithNoHeadlessCallsReadiesNothing(t *testing.T) {
 	}
 }
 
-// The fake process is held to the
-// client's own interface.
+// The fake process is held to the client's own interface.
 var _ headless.Prepared = (*fakePrepared)(nil)
 
 // TestTheCreatePromptIsNoPartOfACreatesKey pins that two identical creates
@@ -226,8 +226,101 @@ func TestTheCreatePromptIsNoPartOfACreatesKey(t *testing.T) {
 	second := first
 	first.CreatePrompt, second.CreatePrompt = "p1", "p2"
 
-	// Act and assert.
+	// Act.
+	encoded, err := encodeHeldSpec(first)
+	if err != nil {
+		t.Fatalf("encodeHeldSpec: %v", err)
+	}
+	held, err := decodeHeldSpec(encoded)
+
+	// Assert.
 	if createKey(first) != createKey(second) {
 		t.Fatal("two prompts gave one create two keys")
+	}
+	if err != nil || held.CreatePrompt != "" || held.InitialPrompt != first.InitialPrompt {
+		t.Fatalf("held create = %+v, %v; want the request with no prompt id", held, err)
+	}
+}
+
+// TestAPromptOpenedDuringAnotherCreateGetsItsOwnProcess pins that a create
+// holds its process from its start: a second prompt opened before the first
+// create reaches its naming call starts one, and both creates ask their own.
+func TestAPromptOpenedDuringAnotherCreateGetsItsOwnProcess(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	v := f.verbs.(*verbs)
+	spec := standardSpec(t, f)
+	openPrompt(t, f, spec, "p1")
+	dir, err := normalizeDir(spec.RepoDir)
+	if err != nil {
+		t.Fatalf("normalizeDir: %v", err)
+	}
+
+	// Act.
+	first := v.takeNaming("p1", dir)
+	openPrompt(t, f, spec, "p2")
+	second := v.takeNaming("p2", dir)
+
+	// Assert.
+	if first == nil || second == nil || first.process == second.process {
+		t.Fatalf("took %+v and %+v, want a process each", first, second)
+	}
+}
+
+// TestACreateThatJoinsAnotherLeavesNoNamingProcess pins that the process of a
+// prompt whose create joined an identical one is ended at once, and that the
+// held create it joined is still made when it resumes.
+func TestACreateThatJoinsAnotherLeavesNoNamingProcess(t *testing.T) {
+	// Arrange.
+	f, spec := heldCreateFixture(t)
+	openPrompt(t, f, spec, "p1")
+	spec.CreatePrompt = "p1"
+	_, rec := holdCreate(t, f, spec, "op-1")
+	openPrompt(t, f, spec, "p2")
+	again := spec
+	again.CreatePrompt, again.Progress = "p2", &recordingProgress{op: "op-2"}
+
+	// Act.
+	ticket := f.verbs.EnterCreate(again)
+	_, err := f.verbs.RunCreate(context.Background(), ticket)
+	discarded := f.headless.prepared[1].discarded
+	f.network.restore()
+	<-rec.ended
+
+	// Assert.
+	var wait *NetworkWaitError
+	if !ticket.Joined() || !errors.As(err, &wait) {
+		t.Fatalf("joined = %v with %v, want the held create", ticket.Joined(), err)
+	}
+	if !discarded {
+		t.Fatal("the joined create left its naming process waiting")
+	}
+	_, created, failed := rec.snapshot()
+	if len(created) != 1 || len(failed) != 0 || len(f.headless.prepared[0].asked) != 1 || len(f.headless.calls) != 1 {
+		t.Fatalf("created %+v, failed %v, asked %q then ran %d calls; want one workspace, one question each",
+			created, failed, f.headless.prepared[0].asked, len(f.headless.calls))
+	}
+}
+
+// TestACreateHeldBeforeItsNamingCallEndsItsProcess pins that no process waits
+// out an outage with the create it was started for.
+func TestACreateHeldBeforeItsNamingCallEndsItsProcess(t *testing.T) {
+	// Arrange.
+	f, spec := heldCreateFixture(t)
+	f.network.outage(netstate.EvidenceOutageStanding)
+	openPrompt(t, f, spec, "p1")
+	spec.CreatePrompt = "p1"
+
+	// Act.
+	holdCreate(t, f, spec, "op-1")
+
+	// Assert.
+	if ready := f.headless.prepared[0]; !ready.discarded || len(ready.asked) != 0 {
+		t.Fatalf("discarded = %v after %q, want it ended unasked", ready.discarded, ready.asked)
+	}
+	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{
+		Level: dlog.LevelInfo, Operation: opNamingReady, Message: "ended the naming process its create never asked",
+	}); !ok {
+		t.Fatal("no record of the ended process")
 	}
 }
