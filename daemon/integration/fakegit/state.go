@@ -100,7 +100,11 @@ func (c *Commit) TreeOf() string {
 
 // Worktree is one checked-out tree of a repository.
 type Worktree struct {
-	Dir    string `json:"dir"`
+	Dir string `json:"dir"`
+	// Admin is the name of the linked tree's administrative directory, which
+	// git gives it when it is added and a move leaves as it is. Empty is the
+	// name of Dir, for a tree no `worktree add` made.
+	Admin  string `json:"admin,omitempty"`
 	Branch string `json:"branch"`
 	Head   string `json:"head"`
 	// Conflicted are the paths a scripted conflict left in the index.

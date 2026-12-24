@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"zettel/daemon/internal/gitlayout"
 )
 
 // world builds a one-repository fixture rooted at a real directory, because the
@@ -418,6 +420,103 @@ func TestEveryWorktreeAddWritesTheTreesAdminFiles(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestALinkedTreesLayoutLeadsToItsOwnGitDir holds the fake's trees to what the
+// daemon reads off disk with no git: each one's `.git` names its own
+// administrative directory, which holds its rebase.
+func TestALinkedTreesLayoutLeadsToItsOwnGitDir(t *testing.T) {
+	tests := []struct {
+		name string
+		// arrange answers the tree's directory once it is where it stays.
+		arrange func(t *testing.T, s *State, dir string) string
+		// admin is the name of its administrative directory.
+		admin string
+	}{
+		{name: "a tree as it was added", admin: "wt",
+			arrange: func(t *testing.T, s *State, dir string) string { return addTree(t, s, dir, "wt") }},
+		{name: "a tree that was moved", admin: "wt",
+			arrange: func(t *testing.T, s *State, dir string) string {
+				moved := filepath.Join(filepath.Dir(dir), "elsewhere")
+				if got := Run(s, "/", []string{"-C", dir, "worktree", "move", addTree(t, s, dir, "wt"), moved}); got.Exit != 0 {
+					t.Fatalf("worktree move = %+v", got)
+				}
+				return moved
+			}},
+		{name: "a second tree of one name", admin: "wt1",
+			arrange: func(t *testing.T, s *State, dir string) string {
+				addTree(t, s, dir, "wt")
+				second := filepath.Join(t.TempDir(), "wt")
+				if got := Run(s, "/", []string{"-C", dir, "worktree", "add", "-b", "second", second, "main"}); got.Exit != 0 {
+					t.Fatalf("worktree add = %+v", got)
+				}
+				return second
+			}},
+		{name: "a tree of a name another left behind", admin: "wt",
+			arrange: func(t *testing.T, s *State, dir string) string {
+				gone := addTree(t, s, dir, "wt")
+				admin, _ := s.GitDirOf(gone)
+				if err := os.Mkdir(filepath.Join(admin, "rebase-merge"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if got := Run(s, "/", []string{"-C", dir, "worktree", "remove", gone}); got.Exit != 0 {
+					t.Fatalf("worktree remove = %+v", got)
+				}
+				if got := Run(s, "/", []string{"-C", dir, "worktree", "add", gone, "wt"}); got.Exit != 0 {
+					t.Fatalf("worktree add = %+v", got)
+				}
+				return gone
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			s, repo, dir := world(t)
+			if err := WriteGitDir(dir, "main"); err != nil {
+				t.Fatal(err)
+			}
+			tree := tt.arrange(t, s, dir)
+
+			// Act.
+			got, err := gitlayout.GitDir(Canon(tree))
+
+			// Assert.
+			if want := filepath.Join(repo.CommonDir, "worktrees", tt.admin); err != nil || got != want {
+				t.Fatalf("the layout leads to (%q, %v), want %q", got, err, want)
+			}
+			if own, ok := s.GitDirOf(tree); !ok || own != got {
+				t.Fatalf("GitDirOf = (%q, %v), want what the layout leads to, %q", own, ok, got)
+			}
+			if raw, err := os.ReadFile(filepath.Join(got, "gitdir")); err != nil || string(raw) != filepath.Join(tree, ".git")+"\n" {
+				t.Fatalf("the admin's gitdir = (%q, %v), want it to lead back to %s", raw, err, tree)
+			}
+			if _, err := os.Stat(filepath.Join(got, "rebase-merge")); !os.IsNotExist(err) {
+				t.Fatalf("the tree has a rebase standing (%v), want none", err)
+			}
+		})
+	}
+}
+
+func TestAStandingRebaseIsInTheGitDirTheLayoutLeadsTo(t *testing.T) {
+	// Arrange.
+	s, repo, dir := world(t)
+	if err := WriteGitDir(dir, "main"); err != nil {
+		t.Fatal(err)
+	}
+	wt := branchWorld(t, s, repo)
+	s.AddCommit(repo, "main", "main moved", []string{repo.BranchHeads["main"]}, []string{"c.go"})
+
+	// Act.
+	got := Run(s, "/", []string{"-C", wt, "rebase", "-i", "--empty=drop", repo.BranchHeads["main"]})
+
+	// Assert.
+	gitDir, err := gitlayout.GitDir(Canon(wt))
+	if got.Exit != 0 || err != nil {
+		t.Fatalf("rebase = %+v and the layout leads to (%q, %v), want both to answer", got, gitDir, err)
+	}
+	if _, err := os.Stat(filepath.Join(gitDir, "rebase-merge")); err != nil {
+		t.Fatalf("no rebase stands in %s: %v", gitDir, err)
 	}
 }
 

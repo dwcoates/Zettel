@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -460,7 +461,33 @@ func gitDir(repo *Repo, wt *Worktree) string {
 	if isMainWorktree(repo, wt) {
 		return repo.CommonDir
 	}
-	return filepath.Join(repo.CommonDir, "worktrees", filepath.Base(Canon(wt.Dir)))
+	return filepath.Join(repo.CommonDir, "worktrees", adminName(wt))
+}
+
+// adminName is the name of WT's administrative directory.
+func adminName(wt *Worktree) string {
+	if wt.Admin != "" {
+		return wt.Admin
+	}
+	return filepath.Base(Canon(wt.Dir))
+}
+
+// freeAdminName is the name `worktree add` gives the administrative directory
+// of a tree at DIR: the directory's own, or, when another registered tree has
+// it, that name with the first number that makes it free.
+func freeAdminName(repo *Repo, dir string) string {
+	taken := map[string]bool{}
+	for _, other := range repo.Worktrees {
+		if !isMainWorktree(repo, other) && Canon(other.Dir) != Canon(dir) {
+			taken[adminName(other)] = true
+		}
+	}
+	base := filepath.Base(Canon(dir))
+	name := base
+	for n := 1; taken[name]; n++ {
+		name = base + strconv.Itoa(n)
+	}
+	return name
 }
 
 // GitDirOf answers the absolute git directory `rev-parse --absolute-git-dir`
@@ -748,10 +775,16 @@ func worktree(s *State, repo *Repo, subject []string) Result {
 		if _, err := os.Lstat(to); err == nil {
 			return Result{Stderr: fmt.Sprintf("fatal: '%s' already exists\n", to), Exit: 128}
 		}
+		// The administrative directory keeps its name, and is told where the
+		// tree went.
+		admin := adminName(target)
 		if err := os.Rename(from, to); err != nil {
 			return Result{Stderr: err.Error() + "\n", Exit: 128}
 		}
-		target.Dir = to
+		target.Dir, target.Admin = to, admin
+		if err := os.WriteFile(filepath.Join(gitDir(repo, target), "gitdir"), []byte(filepath.Join(to, ".git")+"\n"), 0o644); err != nil {
+			return Result{Stderr: err.Error() + "\n", Exit: 128}
+		}
 		return Result{}
 
 	case len(subject) >= 2 && subject[1] == "list":
@@ -1959,7 +1992,9 @@ func tag(s *State, repo *Repo, wt *Worktree, subject []string) Result {
 }
 
 // addWorktree makes WT's directory and its admin directory and records it:
-// THE one way every `worktree add` of the fake creates a linked worktree.
+// THE one way every `worktree add` of the fake creates a linked worktree. The
+// tree's `.git` names that admin directory, so the daemon reads the tree's own
+// state from the layout (internal/gitlayout), as it does a real one's.
 //
 // THE ADMIN FILES ARE WRITTEN BEFORE THE WORKTREE IS LISTED, as real git's
 // `worktree add` writes them (HEAD, commondir and gitdir, under a lock that
@@ -1973,9 +2008,6 @@ func addWorktree(repo *Repo, wt *Worktree) (Result, bool) {
 	if err := os.MkdirAll(wt.Dir, 0o755); err != nil {
 		return fail(err)
 	}
-	if err := os.WriteFile(filepath.Join(wt.Dir, ".git"), []byte("gitdir: "+repo.CommonDir+"\n"), 0o644); err != nil {
-		return fail(err)
-	}
 	// A NEW CHECKOUT CARRIES THE REPOSITORY'S CHECKED-IN FILES, as a real
 	// checkout of the branch would.
 	for _, rel := range repo.CheckedIn {
@@ -1983,7 +2015,12 @@ func addWorktree(repo *Repo, wt *Worktree) (Result, bool) {
 			return fail(err)
 		}
 	}
+	wt.Admin = freeAdminName(repo, wt.Dir)
 	admin := gitDir(repo, wt)
+	// What a tree of this name left behind when it went is not this one's.
+	if err := os.RemoveAll(admin); err != nil {
+		return fail(err)
+	}
 	if err := os.MkdirAll(admin, 0o755); err != nil {
 		return fail(err)
 	}
@@ -1999,6 +2036,9 @@ func addWorktree(repo *Repo, wt *Worktree) (Result, bool) {
 		if err := os.WriteFile(filepath.Join(admin, name), []byte(body), 0o644); err != nil {
 			return fail(err)
 		}
+	}
+	if err := os.WriteFile(filepath.Join(wt.Dir, ".git"), []byte("gitdir: "+admin+"\n"), 0o644); err != nil {
+		return fail(err)
 	}
 	repo.Worktrees = append(repo.Worktrees, wt)
 	return Result{}, true
