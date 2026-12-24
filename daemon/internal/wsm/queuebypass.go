@@ -272,7 +272,7 @@ func updateParkedClock(ctx context.Context, tx *sql.Tx, id WorkspaceID, set stri
 
 // readQueueBypass reads workspace ID's standing on Q. A workspace the registry
 // does not hold is ErrNotFound.
-func readQueueBypass(ctx context.Context, q remoteControlQuerier, id WorkspaceID) (QueueBypass, error) {
+func readQueueBypass(ctx context.Context, q rowQuerier, id WorkspaceID) (QueueBypass, error) {
 	_, out, err := scanQueueBypass(q.QueryRowContext(ctx, queueBypassRows+` WHERE w.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return QueueBypass{}, fmt.Errorf("wsm: workspace %s: %w", id, ErrNotFound)
