@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	"zettel/shim-store/internal/logging"
 )
 
@@ -427,14 +428,14 @@ func TestObserveQueryForgetsAFamilyThatRecovered(t *testing.T) {
 // queuedWrite holds the slot, queues one single-entry batch of `class` behind
 // it, moves the clock by `wait` while it is queued and by `exec` once it has
 // committed, and returns when it is done. The numbers are therefore exact.
-func queuedWrite(t *testing.T, d *DB, clock *fakeClock, class WriteClass, id string, wait, exec time.Duration) {
+func queuedWrite(t *testing.T, d *DB, clock *clocktest.Fake, class WriteClass, id string, wait, exec time.Duration) {
 	t.Helper()
 	queued := make(chan struct{})
 	d.queuedForWrite = func(WriteClass) {
-		clock.advance(wait)
+		clock.Advance(wait)
 		close(queued)
 	}
-	d.transactionCommitted = func(WriteClass) { clock.advance(exec) }
+	d.transactionCommitted = func(WriteClass) { clock.Advance(exec) }
 	release, err := d.acquireWrite(ctx(), WriteInteractive)
 	if err != nil {
 		t.Fatalf("acquireWrite: %v", err)
@@ -484,7 +485,7 @@ func TestEveryWriteIsTimedByClass(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange
-			clock := &fakeClock{now: time.Unix(0, 0)}
+			clock := clocktest.NewFake(t, time.Unix(0, 0))
 			d, s := newBoundedStore(t, clock, 0, 0, 0)
 
 			// Act
@@ -514,7 +515,7 @@ func TestASlowWriteRecordNamesItsClass(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange
-			clock := &fakeClock{now: time.Unix(0, 0)}
+			clock := clocktest.NewFake(t, time.Unix(0, 0))
 			d, s := newReportingStore(t, clock)
 
 			// Act
@@ -546,7 +547,7 @@ func TestTheBudgetWindowIsKeptPerClass(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange
-			clock := &fakeClock{now: time.Unix(0, 0)}
+			clock := clocktest.NewFake(t, time.Unix(0, 0))
 			d, s := newReportingStore(t, clock)
 			for i := 0; i < test.slowBulk; i++ {
 				queuedWrite(t, d, clock, WriteBulk, fmt.Sprintf("b%d", i), time.Millisecond, time.Millisecond)

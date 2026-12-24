@@ -15,6 +15,7 @@ import (
 
 	sqlite3 "modernc.org/sqlite/lib"
 
+	"zettel/logging/clock/clocktest"
 	"zettel/shim-store/internal/logging"
 )
 
@@ -118,13 +119,13 @@ func TestQueuedWriteBatchReportsItsQueueWaitAndStillSucceeds(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange: a store that reports every statement, and a clock the
 			// test moves by hand.
-			clock := &fakeClock{now: time.Unix(0, 0)}
+			clock := clocktest.NewFake(t, time.Unix(0, 0))
 			d, s := newReportingStore(t, clock)
 			queued := make(chan struct{})
 			var once sync.Once
 			d.queuedForWrite = func(WriteClass) {
 				once.Do(func() {
-					clock.advance(test.wait)
+					clock.Advance(test.wait)
 					close(queued)
 				})
 			}
@@ -277,7 +278,7 @@ func TestABulkUpkeepTransactionIsTimedToItsEnd(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange: a writer holds the slot, so the upkeep queues behind it.
-			clock := &fakeClock{}
+			clock := clocktest.NewFake(t, time.Time{})
 			d, s := newBoundedStore(t, clock, 0, 0, 0)
 			held, err := d.acquireWrite(ctx(), WriteInteractive)
 			if err != nil {
@@ -287,7 +288,7 @@ func TestABulkUpkeepTransactionIsTimedToItsEnd(t *testing.T) {
 			defer cancel()
 			queued := make(chan struct{})
 			d.queuedForWrite = func(WriteClass) {
-				clock.advance(wait)
+				clock.Advance(wait)
 				close(queued)
 			}
 			s.forget()
@@ -297,7 +298,7 @@ func TestABulkUpkeepTransactionIsTimedToItsEnd(t *testing.T) {
 			go func() {
 				tx, release, err := d.beginTimedBulkWrite(callCtx, StatementHookSweep, logging.Fields{Table: "entry"}, 3)
 				if err == nil {
-					clock.advance(exec)
+					clock.Advance(exec)
 					err = tx.Rollback()
 					release()
 				}
@@ -327,28 +328,9 @@ func TestABulkUpkeepTransactionIsTimedToItsEnd(t *testing.T) {
 
 // ---- harness ----
 
-// fakeClock is a monotonic clock a test moves by hand, so a duration is
-// asserted exactly rather than waited out.
-type fakeClock struct {
-	mu  sync.Mutex
-	now time.Time
-}
-
-func (c *fakeClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.now
-}
-
-func (c *fakeClock) advance(d time.Duration) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.now = c.now.Add(d)
-}
-
 // newReportingStore opens a store that reports every completed statement, so a
 // timing record is reachable without contriving a slow one.
-func newReportingStore(t *testing.T, clock *fakeClock) (*DB, *sink) {
+func newReportingStore(t *testing.T, clock *clocktest.Fake) (*DB, *sink) {
 	t.Helper()
 	s, log := newSink(t)
 	return memoryStore(t, log, Options{

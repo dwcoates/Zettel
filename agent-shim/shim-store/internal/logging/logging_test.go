@@ -15,6 +15,7 @@ import (
 	"time"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/clock/clocktest"
 	"zettel/logging/logsite"
 	"zettel/logging/repeats"
 	"zettel/logging/repeats/repeatstest"
@@ -694,19 +695,13 @@ func TestWithKeepsABoundWALStateWhenARecordAddsNone(t *testing.T) {
 	}
 }
 
-// windowClock is a settable clock: a level window's end is reached by moving
-// it, never by sleeping.
-type windowClock struct{ at time.Time }
-
-func (c *windowClock) now() time.Time { return c.at }
-
-func debugWindowLogger(t *testing.T, clock *windowClock, file *bytes.Buffer) *Logger {
+func debugWindowLogger(t *testing.T, clock *clocktest.Fake, file *bytes.Buffer) *Logger {
 	t.Helper()
-	sel, err := sharedlogging.SelectLevel("debug", "1000300", clock.at)
+	sel, err := sharedlogging.SelectLevel("debug", "1000300", clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewDurableOnlyWindow(file, io.Discard, sharedlogging.NewWindow(sel, clock.now))
+	return NewDurableOnlyWindow(file, io.Discard, sharedlogging.NewWindow(sel, clock.Now))
 }
 
 func decodeRecords(t *testing.T, body string) []record {
@@ -727,7 +722,7 @@ func decodeRecords(t *testing.T, body string) []record {
 
 func TestLevelWindowAdmitsDebugBeforeItEnds(t *testing.T) {
 	// Arrange.
-	clock := &windowClock{at: time.Unix(1000000, 0)}
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
 	var file bytes.Buffer
 	log := debugWindowLogger(t, clock, &file)
 
@@ -743,10 +738,10 @@ func TestLevelWindowAdmitsDebugBeforeItEnds(t *testing.T) {
 
 func TestLevelWindowRecordsItsEndAtInfo(t *testing.T) {
 	// Arrange.
-	clock := &windowClock{at: time.Unix(1000000, 0)}
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
 	var file bytes.Buffer
 	log := debugWindowLogger(t, clock, &file)
-	clock.at = time.Unix(1000300, 0)
+	clock.Advance(300 * time.Second)
 
 	// Act.
 	log.LogVerbose(Fields{Operation: "tail"}, "after", nil)
@@ -764,11 +759,11 @@ func TestLevelWindowRecordsItsEndAtInfo(t *testing.T) {
 
 func TestLevelWindowEndIsSharedByEveryLoggerCopy(t *testing.T) {
 	// Arrange.
-	clock := &windowClock{at: time.Unix(1000000, 0)}
+	clock := clocktest.NewFake(t, time.Unix(1000000, 0))
 	var file bytes.Buffer
 	log := debugWindowLogger(t, clock, &file)
 	child := log.With(Fields{Component: "db"})
-	clock.at = time.Unix(1000300, 0)
+	clock.Advance(300 * time.Second)
 	log.Log(Fields{Operation: "serve"}, "ends the window", nil)
 	file.Reset()
 

@@ -40,6 +40,7 @@ import (
 
 	_ "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	"zettel/shim-store/internal/logging"
 )
@@ -232,9 +233,10 @@ type DB struct {
 	// checkpoint it runs, with what it returned. It is the seam a test waits
 	// on instead of sleeping. Nil in production.
 	checkpointDone func(CheckpointResult, error)
-	// newCheckpointTimer, when set, makes the job's idle timer, so a test
-	// fires the idle trigger by hand. Nil in production, which is time.Timer.
-	newCheckpointTimer func(time.Duration) checkpointTimer
+	// idleClock, when set, is the clock the checkpoint job's idle timer is
+	// armed on, so a test drives the idle trigger. Nil in production, which is
+	// the wall clock (idleWaits).
+	idleClock clock.Source
 	// closeHandle, when set, replaces (*sql.DB).Close for every handle Close
 	// closes. It is the seam a test uses to make one handle's close fail,
 	// which a real pool will not do on demand. Nil in production.

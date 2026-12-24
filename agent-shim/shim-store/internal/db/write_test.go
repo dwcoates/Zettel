@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-store/internal/logging"
@@ -1322,7 +1323,7 @@ var writeBatchStatements = []struct {
 // newBoundedStore opens a store with the given bulk bounds, a hand-moved
 // monotonic clock and verbose logging, so a test reads each transaction's
 // timing record rather than guessing where the split fell.
-func newBoundedStore(t *testing.T, clock *fakeClock, rows, bytes int, span time.Duration) (*DB, *sink) {
+func newBoundedStore(t *testing.T, clock *clocktest.Fake, rows, bytes int, span time.Duration) (*DB, *sink) {
 	t.Helper()
 	s, log := newSink(t)
 	return memoryStore(t, log, Options{
@@ -1381,9 +1382,9 @@ func TestABulkBatchIsSplitWithinItsBounds(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange
-			clock := &fakeClock{now: time.Unix(0, 0)}
+			clock := clocktest.NewFake(t, time.Unix(0, 0))
 			d, s := newBoundedStore(t, clock, test.rows, test.bytes, test.span)
-			d.bulkEntryApplied = func() { clock.advance(test.tick) }
+			d.bulkEntryApplied = func() { clock.Advance(test.tick) }
 
 			// Act
 			result, err := d.WriteBatch(ctx(), "test-producer", test.class, batch(entriesOf(10)...), nil)
@@ -1416,7 +1417,7 @@ func TestASplitBulkBatchAdvancesTheCursorOnlyInItsLastTransaction(t *testing.T) 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange
-			clock := &fakeClock{now: time.Unix(0, 0)}
+			clock := clocktest.NewFake(t, time.Unix(0, 0))
 			d, _ := newBoundedStore(t, clock, 2, 0, 0)
 			var seen []int64
 			d.transactionCommitted = func(WriteClass) { seen = append(seen, scalar[int64](t, d, test.query)) }
@@ -1452,7 +1453,7 @@ func TestAnInteractiveWriteBehindALargeBulkBatchRunsNext(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			// Arrange
-			clock := &fakeClock{now: time.Unix(0, 0)}
+			clock := clocktest.NewFake(t, time.Unix(0, 0))
 			d, _ := newBoundedStore(t, clock, 2, 0, 0)
 			var order []WriteClass
 			d.transactionCommitted = func(class WriteClass) { order = append(order, class) }
