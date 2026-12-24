@@ -102,7 +102,7 @@ import {
 import { requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";
 import { revealPaceOf, type RevealPace } from "../../reveal-pace.js";
 import { typeOut } from "../../type-out.js";
-import { shouldShowMore } from "../bubble-more.js";
+import { shouldShowMore, standsFull } from "../bubble-more.js";
 import type { RowContext } from "./context.js";
 import { FINAL_RESPONSE_CLASS } from "../rows/turn-ended.js";
 import { easeIntoLook, readBubbleLook } from "../../bubble/collapse-motion.js";
@@ -359,6 +359,15 @@ export function drawFeedResponse(u: FeedResponse, rc: RowContext): HTMLElement {
       markRevealed(bubble, window.shown);
       animate(bubble, box, body, slot, window, pace, rc);
     });
+  } else if (pace !== undefined && standsFull(box)) {
+    // A COLLAPSED BUBBLE ALREADY FULL HAS NOWHERE TO TYPE: what arrived is past
+    // the lines it shows, so it is drawn whole at once, as the type-out would
+    // on its first frame (`full` below), and no frame is spent finding out.
+    log.debug("a collapsed bubble already full was drawn whole", {
+      operation: "feed.cards.response.already-full",
+      context: { row: rc.row.id?.value ?? "unset", resumed },
+    });
+    showWhole(bubble, body, slot);
   } else if (pace !== undefined) {
     revealSlot(body, slot, resumed);
     markRevealed(bubble, resumed);

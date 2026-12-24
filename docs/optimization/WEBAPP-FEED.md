@@ -94,11 +94,24 @@ New bytes count a text once, plus 60 bytes a push for the message around it.
 
 ### What to build, in order
 
-1. **A thinking push that changes nothing visible draws nothing.** The page keeps the newest row
-   and draws it when the reader opens the bubble or its one line changes. No contract change.
-2. **The retained log keeps the newest version of each row.** A tail replays whole rows, so an
-   older version of a row that follows in the log tells it nothing.
-3. **A growing row is sent as its growth.** The writer of one `WatchFeed` stream compares a row
+1. **A thinking push that changes nothing visible measures nothing.** Built. The first plan was
+   to hold the text back until the bubble opens. Timing one push in headless WebKit (300 pushes of
+   3,200 characters, load about 35, one run, 2026-12-24) showed where the time goes: 1.6 ms draws
+   the text, 0.4 lays it out, and 4.1 measures the one visible line again a character at a time.
+   So the text is still drawn on every push, and the line is measured only when something up to the
+   end of the first word past it changed (`webapp/src/feed/line-stands.ts`). That last part fell
+   from 4.1 to 1.6 ms, most of which is the wait itself. A bubble already full is also no longer
+   typed out, which hid and showed its text again on every push. Because the page always holds the
+   newest text, copying, finding and opening cannot meet an older one, and a row that cannot be
+   read is refused as before. `page.stream-cost` counts the lines measured and those left standing.
+   Interim responses and tool card titles gain the same way.
+2. **The retained log keeps the newest version of each row.** Built. Every publication keeps its
+   place and sequence, so which reconnects the log can answer is unchanged, and all versions of a
+   row between two removals share the newest. A replay hands each over once, in the first place the
+   reader has not seen. Tested against the full log at every position of 200 mixed sequences.
+3. **A growing row is sent as its growth.** Not now (2026-12-23): bytes are not what stalls a
+   page, and both ends would hold state that can disagree. Worth it once the daemon's processor time
+   for encoding, or a remote page on a slow link, shows it. The design: the writer of one `WatchFeed` stream compares a row
    with the last one it sent on that stream, and sends what stays (blocks, tree nodes, bytes) and
    what follows. The first push of a row on a stream is whole. The base is always an earlier
    message of the same ordered stream, so a missing base is impossible, not unlikely. Prose falls

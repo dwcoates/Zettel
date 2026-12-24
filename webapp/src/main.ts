@@ -88,6 +88,7 @@ import { createEditorNotices, type EditorNotices } from "./footer/editor-notice.
 import { createWorkspaceMove, type WorkspaceMove } from "./footer/moved.js";
 import { createRestartStanding, type RestartStanding } from "./footer/restart-line.js";
 import { createStreamCostMeter, regionNodes } from "./stream-cost.js";
+import { takeLineTally } from "./feed/line-stands.js";
 import { pagePresence } from "./presence.js";
 import { pageQuiet } from "./quiet.js";
 import { installPageDrawnReport } from "./page-drawn-report.js";
@@ -250,6 +251,7 @@ export async function boot(): Promise<void> {
         now: () => performance.now(),
         every: pageInterval("stream-cost"),
         nodes: () => regionNodes(document),
+        lines: () => takeLineTally(document),
         presence: () => ({ shown: pagePresence().shown() }),
       }),
     });

@@ -27,6 +27,7 @@ function env(): StreamCostEnv & { at: { ms: number }; fire(): void; armedMs: num
       };
     },
     nodes: () => ({ page: 40, sidebar: 30, topbar: 4, feed: 5, footer: 1 }),
+    lines: () => ({ measured: 2, stood: 7 }),
     presence: () => ({ shown: false }),
     fire: () => armed?.(),
   };
@@ -76,6 +77,20 @@ describe("the stream cost meter", () => {
       nodes: { page: 40, sidebar: 30, topbar: 4, feed: 5, footer: 1 },
       shown: false,
     });
+  });
+
+  it("states how many changed lines were measured and how many stood", async () => {
+    // Arrange
+    const capture = captureLogRecords();
+    const meter = createStreamCostMeter(env());
+    meter.record("WatchFeed", 1);
+
+    // Act
+    meter.flush();
+
+    // Assert
+    const record = await forwardedRecord(capture, "page.stream-cost");
+    expect(record.context?.lines).toEqual({ measured: 2, stood: 7 });
   });
 
   it("states its first window even when nothing arrived", async () => {

@@ -74,6 +74,8 @@ export function isTrimmable(ch: string): boolean {
 export interface LineChar {
   readonly ch: string;
   readonly right: number;
+  /** How many of the clamp's characters, in UTF-16 units and drawn or not, there are up to the end of this one. */
+  readonly end: number;
 }
 
 /** What the trim reads off a laid-out clamp; the DOM's own unless a test says otherwise. */
@@ -113,15 +115,19 @@ export function clearEllipsisTrim(clamp: HTMLElement): void {
 
 /**
  * Trim CLAMP, an untrimmed (`clearEllipsisTrim`) collapsed clamp whose text
- * overflows its line, so its `…` follows a word character.
+ * overflows its line, so its `…` follows a word character. Answers how many of
+ * the clamp's characters its first line runs to (0 when it shows none), which
+ * is read off the untrimmed line.
  */
-export function applyEllipsisTrim(clamp: HTMLElement, geometry: ClampGeometry = domClampGeometry): void {
+export function applyEllipsisTrim(clamp: HTMLElement, geometry: ClampGeometry = domClampGeometry): number {
   const chars = geometry.firstLine(clamp);
-  if (chars.length === 0) return;
+  if (chars.length === 0) return 0;
   const trim = ellipsisTrim(chars, geometry.contentRight(clamp), geometry.ellipsisWidth(clamp));
-  if (trim <= 0) return;
-  clamp.style.setProperty(ELLIPSIS_TRIM_PROPERTY, `${trim}px`);
-  clamp.setAttribute(ELLIPSIS_TRIMMED_ATTRIBUTE, "");
+  if (trim > 0) {
+    clamp.style.setProperty(ELLIPSIS_TRIM_PROPERTY, `${trim}px`);
+    clamp.setAttribute(ELLIPSIS_TRIMMED_ATTRIBUTE, "");
+  }
+  return chars[chars.length - 1].end;
 }
 
 /** Record that CLAMP cannot be measured, and fail: a laid-out clamp always can be. */
@@ -144,7 +150,12 @@ export const domClampGeometry: ClampGeometry = {
     const range = doc.createRange();
     const chars: LineChar[] = [];
     let lineBottom: number | null = null;
-    for (let node = texts.nextNode() as Text | null; node !== null; node = texts.nextNode() as Text | null) {
+    let before = 0;
+    for (
+      let node = texts.nextNode() as Text | null;
+      node !== null;
+      before += node.data.length, node = texts.nextNode() as Text | null
+    ) {
       for (let i = 0; i < node.data.length; ) {
         const ch = String.fromCodePoint(node.data.codePointAt(i) ?? 0);
         range.setStart(node, i);
@@ -160,7 +171,7 @@ export const domClampGeometry: ClampGeometry = {
         if (rect === undefined) continue;
         lineBottom ??= rect.bottom;
         if ((rect.top + rect.bottom) / 2 >= lineBottom) return chars;
-        chars.push({ ch, right: rect.right });
+        chars.push({ ch, right: rect.right, end: before + i });
       }
     }
     return chars;

@@ -42,6 +42,12 @@ export interface StreamCostEnv {
   readonly every: (fn: () => void, ms: number) => () => void;
   /** The element count of each component's region, and of the whole page. */
   readonly nodes: () => Record<string, number>;
+  /**
+   * How many changes of a collapsed line's box were measured, and how many
+   * left the line standing and were not, since it was last asked
+   * (feed/line-stands.ts).
+   */
+  readonly lines: () => { measured: number; stood: number };
   /** Whether the webhost shows the page. */
   readonly presence: () => { shown: boolean };
 }
@@ -91,6 +97,7 @@ export function createStreamCostMeter(env: StreamCostEnv): StreamCostMeter {
     first = false;
     const windowMs = at - started;
     started = at;
+    const lines = env.lines();
     if (window.size === 0 && !wasFirst) return;
     const streams: Record<string, StreamTotals> = {};
     let total = 0;
@@ -104,6 +111,7 @@ export function createStreamCostMeter(env: StreamCostEnv): StreamCostMeter {
         window_ms: Math.round(windowMs),
         total_ms: tenths(total),
         streams,
+        lines,
         nodes: env.nodes(),
         ...env.presence(),
       },

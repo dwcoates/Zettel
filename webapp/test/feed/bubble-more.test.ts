@@ -25,6 +25,7 @@ import {
   overflowsCap,
   refreshHasMore,
   shouldShowMore,
+  standsFull,
 } from "../../src/feed/bubble-more.js";
 import { BUBBLE_BODY_CLASS, createBubbleBody } from "../../src/bubble/body.js";
 import { quoteSlot } from "../../src/bubble/quote.js";
@@ -292,6 +293,9 @@ describe("refreshHasMore: the class follows the measurement", () => {
 /** The text every laid-out clamp below holds: its cut lands on the space after "world". */
 const CLAMP_TEXT = "hello world and";
 
+/** A text whose laid-out line is "hello world a", with two finished words past it. */
+const PAST_LINE = "hello world and then more";
+
 /**
  * Lay every clamp out as WebKit would at 10px a character, the `…` 10px wide
  * and the content edge at 130px: "hello world " fits beside the `…` and "a"
@@ -327,6 +331,31 @@ function ellipsisBody(scroll: HTMLElement): HTMLElement {
   body.textContent = CLAMP_TEXT;
   return body;
 }
+
+describe("standsFull: a box known to hide text, without laying it out", () => {
+  it.each([
+    ["collapsed and hiding text", true, false, true],
+    ["collapsed with nothing hidden", false, false, false],
+    ["open, whatever it last hid", true, true, false],
+  ] as const)("a bubble %s stands full: %s", (_label, more, open, full) => {
+    // Arrange
+    const box = clampedBox(BUBBLE_MORE_ELLIPSIS, 3);
+    box.classList.toggle(HAS_MORE_CLASS, more);
+    box.classList.toggle(EXPANDED_CLASS, open);
+
+    // Act / Assert
+    expect(standsFull(box)).toBe(full);
+  });
+
+  it("is false of a box no more signal is drawn on", () => {
+    // Arrange
+    const box = document.createElement("div");
+    box.className = HAS_MORE_CLASS;
+
+    // Act / Assert
+    expect(standsFull(box)).toBe(false);
+  });
+});
 
 describe("refreshHasMore: a clamp's ellipsis follows a word character", () => {
   afterEach(() => {
@@ -457,6 +486,70 @@ describe("installHasMore: a box that writes an ellipsis follows its text", () =>
 
     // Act
     (body.firstChild as Text).data = "hello world, and";
+    await flushMutations();
+
+    // Assert
+    expect(seen).toEqual([scroll]);
+  });
+
+  /** An ellipsis bubble measured with "hello world a" on its line and more text past it, and what re-measures it. */
+  function measuredBubble(): { scroll: HTMLElement; text: Text; seen: HTMLElement[] } {
+    layOutClamps();
+    const scroll = clampedBox(BUBBLE_MORE_ELLIPSIS, 3);
+    const body = ellipsisBody(scroll);
+    body.textContent = PAST_LINE;
+    refreshHasMore(scroll);
+    const seen: HTMLElement[] = [];
+    installHasMore(scroll, (b) => seen.push(b), bubbleBodyOf);
+    return { scroll, text: body.firstChild as Text, seen };
+  }
+
+  it("leaves an ellipsis bubble unmeasured when only text past the line it shows arrived", async () => {
+    // Arrange
+    const { text, seen } = measuredBubble();
+
+    // Act
+    text.data = `${PAST_LINE} and more of it`;
+    await flushMutations();
+
+    // Assert
+    expect(seen).toEqual([]);
+  });
+
+  it("re-measures an ellipsis bubble whose shown line changed though text is past it", async () => {
+    // Arrange
+    const { scroll, text, seen } = measuredBubble();
+
+    // Act
+    text.data = PAST_LINE.replace("world", "there");
+    await flushMutations();
+
+    // Assert
+    expect(seen).toEqual([scroll]);
+  });
+
+  it("re-measures an open ellipsis bubble on every change", async () => {
+    // Arrange -- a redraw re-opened the box after its line was measured.
+    const { scroll, text, seen } = measuredBubble();
+    scroll.classList.add(EXPANDED_CLASS);
+
+    // Act
+    text.data = `${PAST_LINE} and more of it`;
+    await flushMutations();
+
+    // Assert
+    expect(seen).toEqual([scroll]);
+  });
+
+  it("measures an ellipsis bubble again once it was opened and closed", async () => {
+    // Arrange -- opening it forgets its line, and nothing measured it since.
+    const { scroll, text, seen } = measuredBubble();
+    scroll.classList.add(EXPANDED_CLASS);
+    refreshHasMore(scroll);
+    scroll.classList.remove(EXPANDED_CLASS);
+
+    // Act
+    text.data = `${PAST_LINE} and more of it`;
     await flushMutations();
 
     // Assert

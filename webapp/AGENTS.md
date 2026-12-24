@@ -546,7 +546,10 @@ hand any more:
   which counts only toward the bubble's fit-content size, so a wider header
   strip still widens it and an expanded bubble widens to all it holds
   (src/feed/collapsed-width.ts, which also follows the column's width; real
-  engine in test/webkit/collapsed-width.webkit.test.ts). A HELD prompt
+  engine in test/webkit/collapsed-width.webkit.test.ts). A one-line box is
+  measured again only when its text changed up to the end of the first word
+  past the line (src/feed/line-stands.ts; real engine in
+  test/webkit/line-stands.webkit.test.ts). A HELD prompt
   (owner spec, 2026-09-23) is HALF the one width
   (`calc(var(--bubble-max-width) / 2)`, so its trees wrap at the half), shows
   collapsed only its ONE first line under the ellipsis (owner ruling,

@@ -40,6 +40,7 @@ import { pageMutationObserver, pageResizeObserver } from "../dom.js";
 import { createLogger } from "../log.js";
 import { applyCollapsedWidth, clearCollapsedWidth, collapsedWidthOf } from "./collapsed-width.js";
 import { applyEllipsisTrim, clearEllipsisTrim } from "./ellipsis-trim.js";
+import { forgetLine, lineStands, rememberLine } from "./line-stands.js";
 import { onDiscard } from "./ticking.js";
 import { asWork } from "../work-ledger.js";
 
@@ -251,6 +252,14 @@ export function shouldShowMore(box: HTMLElement): boolean {
 }
 
 /**
+ * Whether BOX is known to hide text: collapsed, and found hiding some when it
+ * was last measured (`refreshHasMore`). It lays nothing out.
+ */
+export function standsFull(box: HTMLElement): boolean {
+  return box.classList.contains(HAS_MORE_CLASS) && kindOf(box)?.isOpen(box) === false;
+}
+
+/**
  * Add or drop `has-more` on BOX to match its current overflow and state, fit a
  * collapsed bubble's width to the lines it shows (collapsed-width.ts), and
  * place a clamp's `…` (ellipsis-trim.ts). The clamp's trim and the bubble's
@@ -264,12 +273,17 @@ export function refreshHasMore(box: HTMLElement): void {
   const clamp = kind?.clamp(box) ?? null;
   const fits = kind?.fitsWidth === true;
   const fitted = collapsedWidthOf(box);
-  if (clamp !== null) clearEllipsisTrim(clamp);
+  if (clamp !== null) {
+    forgetLine(clamp);
+    clearEllipsisTrim(clamp);
+  }
   if (fits) clearCollapsedWidth(box);
   const more = shouldShowMore(box);
   box.classList.toggle(HAS_MORE_CLASS, more);
   if (fits && more) applyCollapsedWidth(box, requireBody(box), isEllipsisBox(box), fitted);
-  if (clamp !== null && more) applyEllipsisTrim(clamp);
+  if (clamp === null || !more) return;
+  const shown = applyEllipsisTrim(clamp);
+  rememberLine(clamp, shown, !fits || collapsedWidthOf(box) !== "");
 }
 
 /** The content a bubble's scroll box holds: its body, never the corner beside it. */
@@ -330,8 +344,12 @@ export function installHasMore(
   // reaches the ResizeObserver above.
   const mutated = (records: readonly MutationRecord[]): void => {
     retarget();
-    const clamp = kindOf(scroll)?.clamp(scroll) ?? null;
-    if (clamp !== null && records.some((record) => clamp.contains(record.target))) refresh(scroll);
+    const kind = kindOf(scroll);
+    const clamp = kind?.clamp(scroll) ?? null;
+    if (kind === undefined || clamp === null || !records.some((record) => clamp.contains(record.target))) return;
+    // TEXT PAST THE LINE LEAVES THE LINE ALONE (line-stands.ts): a thinking
+    // bubble whose one line is full takes every later push without measuring.
+    if (kind.isOpen(scroll) || !lineStands(clamp)) refresh(scroll);
   };
   const children = pageMutationObserver(scroll.ownerDocument, asWork("observer", "bubble-more-text", mutated));
   children.observe(scroll, { childList: true, subtree: true, characterData: true });
