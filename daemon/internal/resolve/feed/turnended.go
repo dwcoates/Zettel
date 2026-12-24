@@ -302,8 +302,10 @@ func (r *resolver) concludedOutcome(s *wsState, turn string, success *conversati
 			}
 			// NOT YET LOADED is not NOT LANDED: a reader's newest page can
 			// hold a turn's terminal while its answer stands with the turn's
-			// earlier steps on an older page (heads.go's gap). The answer is
-			// held and stamped when the walk draws it (answerOnUnloadedPage).
+			// earlier steps on an older page (heads.go's gap), and a view that
+			// attached in the turn's middle never heard the steps before it.
+			// The answer is held and stamped when the walk draws it
+			// (answerOnUnloadedPage).
 			if r.answerOnUnloadedPage(s, turn) {
 				r.holdPendingAnswer(s, turn, answer)
 				break

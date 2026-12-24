@@ -431,7 +431,7 @@ type wsState struct {
 	// answerRows maps a response activity id to the row it drew, so the turn's
 	// conclusion can name its answering row.
 	answerRows map[string]*frontendv1.FeedId
-	// pendingAnswers are the answers a replayed terminal named whose turn's
+	// pendingAnswers are the answers a terminal named whose turn's
 	// earlier steps stand on an older page the walk has not loaded
 	// (finalanswer.go, answerOnUnloadedPage), by answering unit, each with its
 	// turn. The row is stamped final the moment the walk draws it.
