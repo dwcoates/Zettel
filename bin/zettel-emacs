@@ -46,14 +46,21 @@ refuse() {
 # of its own (set -m), so neither a C-c in the terminal this was typed in nor
 # macOS clearing up after the app reaches it. The subshell that starts it ends
 # at once, so it is no child of Emacs, which would never collect it.
+#
+# EMACS STARTS WHATEVER BECOMES OF IT, and starts a daemon itself when it is
+# told of none.
 start_daemon_beside() {
   local daemon="$MODULE/daemon/bin/zettel"
   [ "$1" -eq 0 ] && [ -x "$daemon" ] || return 0
-  ZETTEL_EARLY_DAEMON_PID="$(
+  if ! ZETTEL_EARLY_DAEMON_PID="$(
     set -m
     "$daemon" -start-as-recorded </dev/null >/dev/null 2>&1 &
     printf '%s' "$!"
-  )"
+  )"; then
+    printf 'zettel-emacs: no daemon was started beside Emacs, which starts one itself\n' >&2
+    unset ZETTEL_EARLY_DAEMON_PID
+    return 0
+  fi
   export ZETTEL_EARLY_DAEMON_PID
 }
 
