@@ -2,19 +2,22 @@ package gomeasure
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"go/types"
+	"iter"
 	"maps"
+	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"zettel/testrun/internal/gotest"
+	"zettel/testrun/internal/redundancy/goprune"
 	"zettel/testrun/internal/redundancy/measure"
 )
 
@@ -59,303 +62,139 @@ func (r reading) rows(test string) []string {
 	return slices.Sorted(maps.Keys(rows))
 }
 
-// Rows reads how the test holds its rows off its source.
-func (a adapter) Rows(test *measure.Candidate, rows []string) (measure.Rows, error) {
-	return rowsIn(filepath.Join(a.p.dir, test.File), test.Name, rows)
+// Rows reads how many lines each row takes off the test's source.
+func (a adapter) Rows(test *measure.Candidate, rows []string) (map[string]int, error) {
+	return goprune.Rows(filepath.Join(a.p.dir, test.File), test.Name, rows)
 }
 
-// rowsIn is how the named test of the file holds its rows. Each must be one
-// element of a table that only a loop of t.Run reads, or one t.Run of its own.
-//
-// A row is found by its name: a string the element holds as its key, as one of
-// its fields or as all of it. go test numbers a name that is taken or empty,
-// and one made on the way stands nowhere, so neither is found.
-func rowsIn(path, test string, rows []string) (measure.Rows, error) {
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
-	if err != nil {
-		return measure.Rows{}, fmt.Errorf("parse %s: %w", path, err)
-	}
-	at := slices.IndexFunc(file.Decls, func(d ast.Decl) bool {
-		fd, ok := d.(*ast.FuncDecl)
-		return ok && fd.Recv == nil && fd.Name.Name == test
-	})
-	if at < 0 {
-		return measure.Rows{}, fmt.Errorf("%s holds no %s", path, test)
-	}
-	fd := file.Decls[at].(*ast.FuncDecl)
-	h := &holder{fset: fset, body: fd.Body, t: fd.Type.Params.List[0].Names[0].Name, plain: map[string]string{}, named: map[string]string{},
-		out: measure.Rows{Lines: map[string]int{}, Stays: map[string]bool{}}}
-	for _, im := range file.Imports {
-		from, err := strconv.Unquote(im.Path.Value)
+// Without builds the package from the sources `redundancy prune` would leave,
+// so what is measured of it is what deleting the rows gives.
+func (a adapter) Without(ctx context.Context, gone map[string][]string) (measure.Tables, map[string]string, error) {
+	gone, whole := maps.Clone(gone), map[string]string{}
+	// Each turn but the last leaves one test at least as it is.
+	for len(gone) > 0 {
+		rows := slices.Sorted(flat(gone))
+		pruned, err := goprune.Prune(a.p.dir, rows)
 		if err != nil {
-			return measure.Rows{}, fmt.Errorf("%s imports %s: %w", path, im.Path.Value, err)
+			return nil, nil, err
 		}
-		if im.Name == nil && slices.Contains(plainPackages, from) {
-			h.plain[from[strings.LastIndex(from, "/")+1:]] = from
+		overlay, err := layOver(a.m.overlay, pruned.Files)
+		if err != nil {
+			return nil, nil, fmt.Errorf("gomeasure: %w", err)
+		}
+		q := *a.p
+		q.bin, q.without = a.p.bin+rowsSuffix, measure.ProcessName(rows, "")
+		res, err := a.m.buildTests(ctx, &q, overlay, "-gcflags=-e")
+		failed := succeeded("the build without the rows the kept tests can do without", res, err)
+		if failed == nil {
+			return adapter{a.m, &q}, whole, nil
+		}
+		if err != nil || res.TimedOut {
+			return nil, nil, failed
+		}
+		blamed, err := blame(res.Text(), pruned.Files, gone)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(blamed) == 0 {
+			return nil, nil, failed
+		}
+		for t, why := range blamed {
+			whole[t] = "it does not build without the rows it does not need: " + why
+			delete(gone, t)
 		}
 	}
-	for _, r := range rows {
-		h.named[strings.TrimPrefix(r, test+"/")] = r
-	}
-	h.walk(h.body)
-	for _, r := range rows {
-		if h.out.Whole == "" && h.out.Lines[r] == 0 {
-			h.out.Whole = "no table in its body holds its row " + r
-		}
-	}
-	return h.out, nil
+	return a, whole, nil
 }
 
-// plainPackages are those of the standard library whose functions call nothing
-// of what they are given, but for errors and fmt (holder.harmless).
-var plainPackages = []string{"bytes", "errors", "fmt", "math", "net/netip", "net/url", "path", "path/filepath", "regexp", "strconv", "strings", "time", "unicode/utf8"}
+// rowsSuffix ends the name of the binary built without rows.
+const rowsSuffix = "-rows"
 
-// holder finds the rows in one test's body.
-type holder struct {
-	fset *token.FileSet
-	body *ast.BlockStmt
-	// t is the name of its *testing.T.
-	t string
-	// plain are the plain packages it imports, by the name it calls them.
-	plain map[string]string
-	// named are the rows by their own names.
-	named map[string]string
-	out   measure.Rows
-}
-
-func (h *holder) whole(why string) {
-	if h.out.Whole == "" {
-		h.out.Whole = why
-	}
-}
-
-// walk finds the loops and the t.Run calls beneath n that run as the test
-// itself does, outside every function literal.
-func (h *holder) walk(n ast.Node) {
-	ast.Inspect(n, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.FuncLit:
-			return false
-		case *ast.RangeStmt:
-			if h.runs(n.Body) {
-				h.loop(n)
-				return false
-			}
-		case *ast.ForStmt:
-			if h.runs(n.Body) {
-				h.whole("a loop over no table runs its rows")
-				return false
-			}
-		case *ast.CallExpr:
-			if h.isRun(n) {
-				h.row(n, n.Args[0], h.lines(n, nil))
-				if h.calls(n.Args[1]) {
-					h.whole("a row's function is made by a call")
+// flat are the rows of every test.
+func flat(gone map[string][]string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for _, rows := range gone {
+			for _, r := range rows {
+				if !yield(r) {
+					return
 				}
-				return false
 			}
 		}
-		return true
-	})
-}
-
-// isRun says a call is t.Run of a subtest.
-func (h *holder) isRun(c *ast.CallExpr) bool {
-	sel, ok := c.Fun.(*ast.SelectorExpr)
-	if !ok || sel.Sel.Name != "Run" || len(c.Args) != 2 {
-		return false
-	}
-	x, ok := sel.X.(*ast.Ident)
-	return ok && x.Name == h.t
-}
-
-// runs says n calls t.Run outside every function literal.
-func (h *holder) runs(n ast.Node) (found bool) {
-	ast.Inspect(n, func(n ast.Node) bool {
-		if c, ok := n.(*ast.CallExpr); ok && h.isRun(c) {
-			found = true
-		}
-		_, lit := n.(*ast.FuncLit)
-		return !lit && !found
-	})
-	return found
-}
-
-// loop takes the elements of the table a loop of t.Run ranges over.
-func (h *holder) loop(r *ast.RangeStmt) {
-	table := h.table(r.X)
-	if table == nil {
-		h.whole("something besides its loop uses its table, or the table is not in its body")
-		return
-	}
-	if h.calls(r.Body) {
-		h.whole("its loop runs something for each row outside the row")
-		return
-	}
-	for i, e := range table.Elts {
-		var next ast.Expr
-		if i+1 < len(table.Elts) {
-			next = table.Elts[i+1]
-		}
-		h.row(e, e, h.lines(e, next))
 	}
 }
 
-// table is the table x is, or that a variable x alone names, nil for none.
-func (h *holder) table(x ast.Expr) *ast.CompositeLit {
-	if lit, ok := x.(*ast.CompositeLit); ok {
-		return lit
+// layOver writes an overlay that holds the files as well as what the overlay
+// at path does, beside it. A nil file is one deleted.
+func layOver(path string, files map[string][]byte) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
 	}
-	name, ok := x.(*ast.Ident)
-	if !ok {
-		return nil
+	var o struct{ Replace map[string]string }
+	if err := json.Unmarshal(b, &o); err != nil {
+		return "", fmt.Errorf("read %s: %w", path, err)
 	}
-	var table *ast.CompositeLit
-	uses := 0
-	ast.Inspect(h.body, func(n ast.Node) bool {
-		var names, values []ast.Expr
-		switch n := n.(type) {
-		case *ast.Ident:
-			if n.Name == name.Name {
-				uses++
-			}
-		case *ast.AssignStmt:
-			names, values = n.Lhs, n.Rhs
-		case *ast.ValueSpec:
-			for _, id := range n.Names {
-				names = append(names, id)
-			}
-			values = n.Values
+	dir, err := os.MkdirTemp(filepath.Dir(path), "rows-")
+	if err != nil {
+		return "", err
+	}
+	for p, src := range files {
+		if _, held := o.Replace[p]; held {
+			return "", fmt.Errorf("%s replaces %s already", path, p)
 		}
-		if len(names) == 1 && len(values) == 1 {
-			if id, ok := names[0].(*ast.Ident); ok && id.Name == name.Name {
-				table, _ = values[0].(*ast.CompositeLit)
-			}
+		to := filepath.Join(dir, filepath.Base(p))
+		if src == nil {
+			to = ""
+		} else if err := os.WriteFile(to, src, 0o644); err != nil {
+			return "", err
 		}
-		return true
-	})
-	if uses != 2 { // where it is set, and the loop
-		return nil
+		o.Replace[p] = to
 	}
-	return table
+	if b, err = json.Marshal(o); err != nil {
+		return "", err
+	}
+	out := filepath.Join(dir, "overlay.json")
+	return out, os.WriteFile(out, b, 0o644)
 }
 
-// row takes the row that n, whose name is in e, is.
-func (h *holder) row(n ast.Node, e ast.Expr, lines int) {
-	name := rowName(e, h.named)
-	row := h.named[name]
-	if row == "" || h.out.Lines[row] > 0 {
-		h.whole("its rows' names are not all in its source, or not each once")
-		return
-	}
-	h.out.Lines[row] = lines
-	if h.calls(n) {
-		h.out.Stays[row] = true
-	}
-}
+// compileError is a line of the compiler's: the file, the line and what of it.
+var compileError = regexp.MustCompile(`(?m)([^/\s]+_test\.go):(\d+):(?:\d+:)? (.*)$`)
 
-// lines are those n takes. Where the next element begins on n's last line
-// ("}, {"), that line stays for it.
-func (h *holder) lines(n, next ast.Node) int {
-	line := func(p token.Pos) int { return h.fset.Position(p).Line }
-	from, to := line(n.Pos()), line(n.End())
-	if next != nil && to > from && line(next.Pos()) == to {
-		to--
-	}
-	return to - from + 1
-}
-
-// calls says running n may run code a fault can be in: it calls something that
-// is not harmless. A function literal runs nothing by standing there, unless a
-// call is given it.
-func (h *holder) calls(n ast.Node) (found bool) {
-	ast.Inspect(n, func(n ast.Node) bool {
-		if _, lit := n.(*ast.FuncLit); lit || found {
-			return false
-		}
-		c, ok := n.(*ast.CallExpr)
-		if !ok {
-			return true
-		}
-		if h.isRun(c) {
-			found = found || h.calls(c.Args[0]) || h.calls(c.Args[1])
-			return false
-		}
-		if !h.harmless(c) {
-			found = true
-		}
-		for _, a := range c.Args {
-			if _, lit := a.(*ast.FuncLit); lit {
-				found = true
-			}
-		}
-		return true
-	})
-	return found
-}
-
-// harmless says a call runs no code of the module: a conversion to a built-in
-// type, a built-in function, or a plain package's.
-func (h *holder) harmless(c *ast.CallExpr) bool {
-	switch f := c.Fun.(type) {
-	case *ast.ArrayType: // []byte("x")
-		return true
-	case *ast.Ident:
-		return types.Universe.Lookup(f.Name) != nil
-	case *ast.SelectorExpr:
-		switch x := f.X.(type) {
-		case *ast.Ident:
-			switch h.plain[x.Name] {
-			case "":
-				return false
-			case "errors": // Is and As ask the error's own methods
-				return f.Sel.Name == "New" || f.Sel.Name == "Join"
-			case "fmt": // a value may format itself
-				return !slices.ContainsFunc(c.Args, func(a ast.Expr) bool { _, lit := a.(*ast.BasicLit); return !lit })
-			}
-			return true
-		case *ast.CallExpr: // time.Unix(0, 0).UTC()
-			return h.harmless(x)
-		}
-	}
-	return false
-}
-
-// rowName is the first name of those given that a table's element holds.
-func rowName(e ast.Expr, named map[string]string) string {
-	candidates := []ast.Expr{e}
-	if kv, ok := e.(*ast.KeyValueExpr); ok {
-		candidates = []ast.Expr{kv.Key, kv.Value}
-		e = kv.Value
-	}
-	if row, ok := e.(*ast.CompositeLit); ok {
-		for _, f := range row.Elts {
-			if kv, ok := f.(*ast.KeyValueExpr); ok {
-				f = kv.Value
-			}
-			candidates = append(candidates, f)
-		}
-	}
-	for _, c := range candidates {
-		lit, ok := c.(*ast.BasicLit)
-		if !ok || lit.Kind != token.STRING {
-			continue
-		}
-		text, err := strconv.Unquote(lit.Value)
+// blame finds the narrowed tests a failed build's errors stand in, each with
+// the first. One outside them all, such as an import nothing uses, may be the
+// doing of any narrowed test of its file.
+func blame(out string, files map[string][]byte, gone map[string][]string) (map[string]string, error) {
+	narrowed := map[string]map[string][2]int{} // by file, each test's lines
+	for p, src := range files {
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, p, src, parser.SkipObjectResolution)
 		if err != nil {
-			panic(fmt.Sprintf("gomeasure: the parser took %s, which is no string: %v", lit.Value, err))
+			return nil, fmt.Errorf("gomeasure: %w", err)
 		}
-		// As go test names a subtest.
-		text = strings.Map(func(r rune) rune {
-			if unicode.IsSpace(r) {
-				return '_'
+		tests := map[string][2]int{}
+		for _, d := range file.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok && fd.Recv == nil && gone[fd.Name.Name] != nil {
+				tests[fd.Name.Name] = [2]int{fset.Position(fd.Pos()).Line, fset.Position(fd.End()).Line}
 			}
-			return r
-		}, text)
-		if _, ok := named[text]; ok {
-			return text
+		}
+		narrowed[filepath.Base(p)] = tests
+	}
+	blamed := map[string]string{}
+	for _, e := range compileError.FindAllStringSubmatch(out, -1) {
+		tests, why := narrowed[e[1]], e[3]
+		line, err := strconv.Atoi(e[2])
+		if err != nil {
+			return nil, fmt.Errorf("gomeasure: the compiler names line %s: %w", e[2], err)
+		}
+		in := slices.DeleteFunc(slices.Sorted(maps.Keys(tests)), func(t string) bool { return line < tests[t][0] || line > tests[t][1] })
+		if len(in) == 0 {
+			in = slices.Sorted(maps.Keys(tests))
+		}
+		for _, t := range in {
+			if blamed[t] == "" {
+				blamed[t] = why
+			}
 		}
 	}
-	return ""
+	return blamed, nil
 }

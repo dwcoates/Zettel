@@ -1,38 +1,29 @@
 package measure
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"zettel/testrun/internal/redundancy"
 )
 
-// Tables is a Runner whose tests hold rows that run apart from each other. A
-// row goes by the name of its leaf, and Run and Process take rows of one test
-// in place of tests.
+// Tables is a Runner whose tests hold rows: parts with names of their own, as
+// their leaves have, that can be deleted apart from each other.
 type Tables interface {
 	Runner
 	// TraceRows runs the named rows of the test, or all of it where none is
-	// named, with no fault active, and names the rows that ran.
+	// named, with no fault active, and names the rows it then has.
 	TraceRows(ctx context.Context, test string, rows []string) (Traced, []string, error)
-	// Rows says how the test holds those rows.
-	Rows(test *Candidate, rows []string) (Rows, error)
-}
-
-// Rows is how a test holds its rows. A row left out of a run is still in the
-// test's source, so whatever the test does for it outside the row itself runs
-// all the same, and only the source can say that it does nothing.
-type Rows struct {
-	// Whole says why no row may be judged, "" for no reason.
-	Whole string
-	// Lines are the lines each row takes, and Stays the rows the test runs
-	// something for even where they are left out.
-	Lines map[string]int
-	Stays map[string]bool
+	// Rows are the lines each of the test's rows takes, of those that can be
+	// deleted.
+	Rows(test *Candidate, rows []string) (map[string]int, error)
+	// Without is the package with the rows gone names, by test, deleted, and
+	// why each test that does not build so has all of its rows after all.
+	Without(ctx context.Context, gone map[string][]string) (Tables, map[string]string, error)
 }
 
 // RowResult is what became of a kept test's rows.
@@ -49,22 +40,29 @@ type RowResult struct {
 type table struct {
 	test int
 	rows []string
-	held Rows
+	// lines are those of each row that can go.
+	lines map[string]int
 	// reached is each row's own.
 	reached []redundancy.IndexSet
 	// faults (by index into the matrix's) are those it is the proof of.
 	faults []int
-	// kept are the rows it is narrowed to, and covers what they reach.
-	kept   []string
-	covers redundancy.IndexSet
-	whole  string
+	// kept and gone are the rows it is narrowed to and those it loses.
+	kept, gone []string
+	whole      string
 }
+
+func (t *table) narrowed() bool { return t.whole == "" && len(t.gone) > 0 }
 
 // narrow finds the rows each kept test can do without. What a test must catch
 // is what the proof gave to it, and a fault has one proof, so no table's rows
-// depend on another's. A narrowed test must then be seen to do all it is kept
-// for with those rows alone: pass, reach what no other kept test does, and
-// catch each of its faults. One that does not keeps every row.
+// depend on another's.
+//
+// Which rows to try is a guess, from what each does when the others are left
+// out of a run: the test may still build something for those, or go by them.
+// So the rows are really deleted, all of them at once, and each test must then
+// be seen to do all it is kept for: pass, hold the rows it should, reach what
+// no other kept test does, and catch each of its faults. One that does not
+// keeps every row.
 func (c *choice) narrow(ctx context.Context) error {
 	a, ok := c.p.Runner.(Tables)
 	if !ok {
@@ -91,12 +89,10 @@ func (c *choice) narrow(ctx context.Context) error {
 	}
 	for _, t := range all {
 		r := &RowResult{Total: len(t.rows), Whole: t.whole}
-		if t.whole == "" {
-			for _, row := range t.rows {
-				if !slices.Contains(t.kept, row) {
-					r.Gone = append(r.Gone, row)
-					r.Lines += t.held.Lines[row]
-				}
+		if t.narrowed() {
+			r.Gone = t.gone
+			for _, row := range t.gone {
+				r.Lines += t.lines[row]
 			}
 		}
 		c.x.Tests[t.test].Rows = r
@@ -118,7 +114,7 @@ func (c *choice) table(ctx context.Context, a Tables, i int) (*table, error) {
 			continue
 		}
 		// Nothing caught the fault for sure, and it may be what this test does.
-		if f.Proof == nil && (slices.Contains(f.catchers(), i) || slices.Contains(f.Unrun, i)) {
+		if f.Proof == nil && (slices.Contains(f.catchers(), i) || slices.Contains(f.Unrun, i) || c.barred[catch{f.ID, i}]) {
 			t.whole = onSuspicion
 		}
 	}
@@ -131,10 +127,11 @@ func (c *choice) table(ctx context.Context, a Tables, i int) (*table, error) {
 	if t.whole != "" {
 		return t, nil
 	}
-	if t.held, err = a.Rows(test, rows); err != nil {
+	if t.lines, err = a.Rows(test, rows); err != nil {
 		return nil, err
 	}
-	if t.whole = t.held.Whole; t.whole != "" {
+	if len(t.lines) == 0 {
+		t.whole = "none of its rows stands in its body by name"
 		return t, nil
 	}
 	for _, row := range rows {
@@ -155,23 +152,37 @@ func (c *choice) table(ctx context.Context, a Tables, i int) (*table, error) {
 // its rows: nothing says which of them it was.
 const onSuspicion = "it is kept for a fault it was not seen to catch alone"
 
-// pickRows picks each table's rows: one that failed under each of its faults,
-// and one that reaches each fault no other kept test, as narrowed so far, does.
-func (c *choice) pickRows(all []*table) {
-	n := len(c.m.Faults)
-	reaching := make([]int, n)
-	var own []int // the package's own faults, whose lines must all be reached
+// own are the package's own faults (id-1), whose lines must all be reached.
+func (c *choice) own() []int {
+	var own []int
 	for _, f := range c.x.Faults {
-		if f.Pkg != c.p.Name {
-			continue
+		if f.Pkg == c.p.Name {
+			own = append(own, f.ID-1)
 		}
-		own = append(own, f.ID-1)
-		for t, k := range c.keep {
-			if r := c.p.Tests[t].Reached; k && r != nil && r.Has(f.ID-1) {
-				reaching[f.ID-1]++
+	}
+	return own
+}
+
+// reaching counts the kept tests that reach each fault.
+func (c *choice) reaching() []int {
+	out := make([]int, len(c.m.Faults))
+	for t, k := range c.keep {
+		if r := c.p.Tests[t].Reached; k && r != nil {
+			for f := range out {
+				if r.Has(f) {
+					out[f]++
+				}
 			}
 		}
 	}
+	return out
+}
+
+// pickRows guesses each table's rows: one that failed under each of its faults,
+// one that reaches each fault no other kept test, as narrowed so far, does, and
+// each that cannot go.
+func (c *choice) pickRows(all []*table) {
+	own, reaching := c.own(), c.reaching()
 	for _, t := range all {
 		if t.whole != "" {
 			continue
@@ -179,12 +190,10 @@ func (c *choice) pickRows(all []*table) {
 		// Any row stands for what the test does outside them.
 		every := make([]int, len(t.rows))
 		weights := make([]redundancy.CoverTest, len(t.rows))
-		for i, row := range t.rows {
-			every[i], weights[i] = i, redundancy.CoverTest{Weight: float64(max(1, t.held.Lines[row]))}
-		}
 		needs := [][]int{every}
 		for i, row := range t.rows {
-			if t.held.Stays[row] {
+			every[i], weights[i] = i, redundancy.CoverTest{Weight: float64(max(1, t.lines[row]))}
+			if _, ok := t.lines[row]; !ok {
 				needs = append(needs, []int{i})
 			}
 		}
@@ -203,27 +212,24 @@ func (c *choice) pickRows(all []*table) {
 					rows = append(rows, i)
 				}
 			}
-			if len(rows) == 0 {
-				t.whole = "no row of it alone reaches all that it does"
-				break
+			if len(rows) > 0 {
+				needs = append(needs, rows)
 			}
-			needs = append(needs, rows)
 		}
-		if t.whole != "" {
-			continue
-		}
-		t.covers = redundancy.NewIndexSet(n)
+		covers := redundancy.NewIndexSet(len(c.m.Faults))
 		for i, k := range redundancy.Cover(weights, needs) {
 			if k {
 				t.kept = append(t.kept, t.rows[i])
-				t.covers.Union(t.reached[i])
+				covers.Union(t.reached[i])
+			} else {
+				t.gone = append(t.gone, t.rows[i])
 			}
 		}
-		if len(t.kept) == len(t.rows) {
+		if len(t.gone) == 0 {
 			continue
 		}
 		for _, f := range own {
-			if c.p.Tests[t.test].Reached.Has(f) && !t.covers.Has(f) {
+			if c.p.Tests[t.test].Reached.Has(f) && !covers.Has(f) {
 				reaching[f]--
 			}
 		}
@@ -242,29 +248,50 @@ func (t *table) failing(leaves []string) []int {
 	return out
 }
 
-// proveRows runs each narrowed table with no fault, then under each of its
-// faults, and keeps it whole where that does not do all the whole test did.
+// proveRows deletes the rows and keeps a table whole that does not do so all
+// it did with them.
 func (c *choice) proveRows(ctx context.Context, a Tables, all []*table) error {
-	narrowed := slices.DeleteFunc(slices.Clone(all), func(t *table) bool { return t.whole != "" || len(t.kept) == len(t.rows) })
-	if err := c.m.Each(ctx, len(narrowed), c.p.Name+": the narrowed tests with nothing broken", func(ctx context.Context, n int) error {
-		t := narrowed[n]
-		traced, _, err := a.TraceRows(ctx, c.p.Tests[t.test].Name, t.kept)
+	gone := map[string][]string{}
+	for _, t := range all {
+		if t.narrowed() {
+			gone[c.p.Tests[t.test].Name] = t.gone
+		}
+	}
+	if len(gone) == 0 {
+		return nil
+	}
+	without, why, err := a.Without(ctx, gone)
+	if err != nil {
+		return err
+	}
+	left := slices.DeleteFunc(slices.Clone(all), func(t *table) bool {
+		t.whole = cmp.Or(t.whole, why[c.p.Tests[t.test].Name])
+		return !t.narrowed()
+	})
+	reached := make([]redundancy.IndexSet, len(left))
+	if err := c.m.Each(ctx, len(left), c.p.Name+": the narrowed tests with nothing broken", func(ctx context.Context, n int) error {
+		t := left[n]
+		traced, rows, err := without.TraceRows(ctx, c.p.Tests[t.test].Name, nil)
 		if err != nil {
 			return err
 		}
-		if traced.Unmeasured != "" || !t.covers.Within(traced.Reached) {
-			t.whole = "the rows it needs do not do together what each does alone"
+		reached[n] = traced.Reached
+		if traced.Unmeasured != "" {
+			t.whole = "without the rows it does not need, " + traced.Unmeasured
+		} else if !slices.Equal(rows, t.kept) {
+			t.whole = "deleting the rows it does not need changes what others it has"
 		}
 		return nil
 	}); err != nil {
 		return err
 	}
+	c.reach(left, reached)
 	type trial struct {
 		t *table
 		f *FaultResult
 	}
 	var trials []trial
-	for _, t := range narrowed {
+	for _, t := range left {
 		if t.whole != "" {
 			continue
 		}
@@ -272,6 +299,8 @@ func (c *choice) proveRows(ctx context.Context, a Tables, all []*table) error {
 			trials = append(trials, trial{t, &c.x.Faults[f]})
 		}
 	}
+	p := *c.p
+	p.Runner = without
 	var mu sync.Mutex
 	return c.m.Each(ctx, len(trials), c.p.Name+": proving the narrowed tests catch what they are kept for", func(ctx context.Context, n int) error {
 		t, f := trials[n].t, trials[n].f
@@ -281,7 +310,7 @@ func (c *choice) proveRows(ctx context.Context, a Tables, all []*table) error {
 		if over {
 			return nil
 		}
-		caught, err := c.rowsCatch(ctx, t, f)
+		caught, err := c.rowsCatch(ctx, &p, t, f)
 		if err != nil || caught {
 			return err
 		}
@@ -292,14 +321,40 @@ func (c *choice) proveRows(ctx context.Context, a Tables, all []*table) error {
 	})
 }
 
-// rowsCatch says t's kept rows alone catch f as the whole test was proved to.
+// reach keeps each table whole that, narrowed to reach what reached says, is
+// missed: what it no longer reaches, no other kept test does. They give up
+// one after another, so that of two that both reach a line one stays. One that
+// turns whole later only reaches more.
+func (c *choice) reach(left []*table, reached []redundancy.IndexSet) {
+	own, reaching := c.own(), c.reaching()
+	for n, t := range left {
+		if t.whole != "" {
+			continue
+		}
+		var lost []int
+		for _, f := range own {
+			if !c.p.Tests[t.test].Reached.Has(f) || reached[n].Has(f) {
+				continue
+			}
+			if reaching[f] == 1 {
+				t.whole = "without the rows it does not need, no kept test reaches " + c.m.Faults[f].Key()
+				break
+			}
+			lost = append(lost, f)
+		}
+		if t.whole != "" {
+			continue
+		}
+		for _, f := range lost {
+			reaching[f]--
+		}
+	}
+}
+
+// rowsCatch says t, narrowed in p, catches f as the whole test was proved to.
 // One such catch may be load's where no row was seen to fail before, and a
 // test that failed to repeat others must repeat it as often as its proof did.
-func (c *choice) rowsCatch(ctx context.Context, t *table, f *FaultResult) (bool, error) {
-	patience := time.Duration(1)
-	if f.Proof.Hang {
-		patience = hangPatience
-	}
+func (c *choice) rowsCatch(ctx context.Context, p *Pack, t *table, f *FaultResult) (bool, error) {
 	times := 1
 	if len(t.failing(f.Proof.Leaves)) == 0 {
 		times++
@@ -308,13 +363,9 @@ func (c *choice) rowsCatch(ctx context.Context, t *table, f *FaultResult) (bool,
 		times += repeats
 	}
 	for range times {
-		e, err := c.m.runFaulted(ctx, c.p, []int{f.ID}, t.kept, patience*(3*c.p.Tests[t.test].Cost+StartSlack))
-		if err != nil {
+		one, err := c.m.alone(ctx, p, f.ID, t.test, f.Proof.Hang)
+		if err != nil || !one.catches || one.refused && !f.Proof.Weak {
 			return false, err
-		}
-		fails := len(e.Failed) > 0 || e.Exit != 0 && !e.Stalled
-		if !(fails || f.Proof.Hang && e.Stalled) || e.Refused && !f.Proof.Weak {
-			return false, nil
 		}
 	}
 	return true, nil

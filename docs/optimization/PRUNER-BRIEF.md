@@ -44,9 +44,9 @@ kept a table whole, remove none of its rows.
 
 ## Remove
 
-1. List the tests that go, one per line, in a file.
+1. List the tests that go, one per line, in a file, and each row that goes as
+   `TestName/row_name`, spelled as `go test` prints it.
 2. In `testrun/`: `go run . redundancy prune -dir PACKAGE -delete FILE`.
-   Remove the rows by hand.
 3. Read the whole diff. Remove what only the gone tests needed and the tool does
    not touch: a comment heading them, a file in `testdata`. Restore anything that
    should not have gone.

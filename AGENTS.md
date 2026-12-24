@@ -626,12 +626,13 @@ alone, and never on the measurement alone: a reader decides each removal (see
     stays; one whose catches did not all repeat must repeat each it proves
     three times more. A hang counts as a catch only past four times the test's
     bound, and only where nothing fails.
-  - ROWS: a kept test whose direct subtests run apart is then narrowed to the
-    rows it needs: one that failed under each fault the test is the proof of,
-    and one that reaches each fault site no other kept test does. A test whose
-    own code does something for a row outside it keeps that row. The test must
-    then pass, reach and catch the same with those rows alone, or it keeps them
-    all. `report.md` names the rows that may go, and why a table stayed whole.
+  - ROWS: a kept test with several direct subtests is then narrowed to the rows
+    it needs: one that failed under each fault the test is the proof of, and
+    one that reaches each fault site no other kept test does. The others are
+    deleted from a copy of the sources, as `redundancy prune` deletes them, and
+    the test built from that must pass, reach and catch the same, or it keeps
+    every row. `report.md` names the rows that may go, and why a table stayed
+    whole.
   - `report.md` names each fault caught once and never again (one test that
     caught it stays), and counts those caught only where the fence refused the
     test something, and those cleared only beside other faults. A refusal is
@@ -703,10 +704,12 @@ alone, and never on the measurement alone: a reader decides each removal (see
     (`-universe kills-only`, the default, or `strict`, which also keeps every
     reached block) without measuring again.
 - `testrun redundancy prune -dir DIR -delete FILE`, run with `go run .` in
-  `testrun/`, takes the tests FILE lists out of one Go package, with the
-  helpers, types, imports and files only they used, and prints each helper. It
-  runs no test. It refuses a test that a string of the remaining code names,
-  which another test may start by that name. Read its diff: a comment standing between two tests stays, and
+  `testrun/`, takes the tests FILE lists out of one Go package, and the
+  rows it lists as `TestX/row`, with the locals, helpers, types, imports and
+  files only they used, and prints each helper. It runs no test. It refuses a
+  test that a string of the remaining code names, which another test may start
+  by that name, and a row that does not stand in its test's body by name in
+  exactly one place. Read its diff: a comment standing between two tests stays, and
   a package's `testdata` is not looked at.
 - A test named with `-pin` stays regardless, in either language.
 - COVERAGE BUDGET (owner ruling, 2026-10-14), which the vitest adapter's
