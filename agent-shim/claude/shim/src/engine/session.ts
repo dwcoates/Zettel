@@ -111,6 +111,7 @@ import type {
   SlashCommandLike,
 } from "../sdk/types.js";
 import { withinBound } from "./bound.js";
+import { askOutranksStart } from "./outranks.js";
 import { RemoteControl, type RemoteControlRequest } from "./remote-control.js";
 import { classifyReplay, isReplay, OwnSends } from "./replays.js";
 import {
@@ -6884,7 +6885,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     workspaceName = request.workspaceName;
     profile = profileFromProto(request.profile);
     autoCompaction = startingAutoCompaction(request.profile);
-    if (sessionlessPickAtMs !== undefined && BigInt(sessionlessPickAtMs) >= request.effortReadAtMs) {
+    if (askOutranksStart(sessionlessPickAtMs, request.effortReadAtMs)) {
       LOGGER.info(
         {
           asked: conversationv1.AgentEffortLevel[pickedEffort ?? conversationv1.AgentEffortLevel.UNSPECIFIED],
