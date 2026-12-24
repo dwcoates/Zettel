@@ -1,6 +1,7 @@
 package daemonrules
 
 import (
+	"bytes"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -140,12 +141,21 @@ func TestNoDaemonSourceStampsABareWorkspaceKey(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") {
 			return nil
 		}
-		fset := token.NewFileSet()
-		file, err := parser.ParseFile(fset, path, nil, 0)
+		src, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
 		scanned++
+		// Only a file that spells the key is parsed: the scan needs the
+		// parser's object resolution, which the shared tree leaves out.
+		if !bytes.Contains(src, []byte(strconv.Quote("workspace"))) {
+			return nil
+		}
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, path, src, 0)
+		if err != nil {
+			return err
+		}
 		for _, line := range bareWorkspaceKeys(fset, file) {
 			sites = append(sites, path+":"+strconv.Itoa(line))
 		}

@@ -56,8 +56,12 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX
 
 command -v git >/dev/null 2>&1 || die "git is not on PATH"
 
+THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib-worktrees.sh
+. "$THIS_DIR/lib-worktrees.sh"
+
 # --- 1. the repository's main worktree, resolved from $PWD ------------------
-# `git worktree list --porcelain` always lists the MAIN worktree first, which is
+# The first worktree `git worktree list` names (bin/lib-worktrees.sh), which is
 # the repository root the daemon adds new worktrees to. rev-parse --show-toplevel
 # would answer the current LINKED worktree instead, which is exactly the wrong
 # root when this is run from a workspace.
@@ -65,15 +69,14 @@ resolve_main_worktree() {
     local dir="$1" first
     git -C "$dir" rev-parse --git-dir >/dev/null 2>&1 ||
         die "$dir is not inside a git repository"
-    first="$(git -C "$dir" worktree list --porcelain | sed -n 's/^worktree //p' | head -1)"
-    [ -n "$first" ] || die "could not resolve the main worktree of the repository at $dir"
+    first="$(main_worktree "$dir")" ||
+        die "could not resolve the main worktree of the repository at $dir"
     printf '%s\n' "$first"
 }
 
 GIT_ROOT="$(resolve_main_worktree "$PWD")"
 
 # --- 2. the daemon binary, at build-frontend.sh's artifact path -------------
-THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_REPO="$(cd "$THIS_DIR/.." && pwd)"
 ZETTEL_DIR="$SCRIPT_REPO"
 DAEMON_DIR="$ZETTEL_DIR/daemon"

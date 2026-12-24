@@ -3,7 +3,6 @@ package daemonrules
 import (
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -34,7 +33,7 @@ func TestNoSiteHandRollsTheClassification(t *testing.T) {
 			if filepath.Base(filepath.Dir(path)) == "ctxend" {
 				return nil
 			}
-			src, err := os.ReadFile(path)
+			src, err := repofiles.ReadFile(path)
 			if err != nil {
 				return err
 			}
@@ -68,7 +67,7 @@ func TestNoSiteHandRollsTheLogSplit(t *testing.T) {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 				return err
 			}
-			src, err := os.ReadFile(path)
+			src, err := repofiles.ReadFile(path)
 			if err != nil {
 				return err
 			}
@@ -116,7 +115,7 @@ func TestNoSiteHandRollsTheLifetimeBinding(t *testing.T) {
 			if filepath.Base(filepath.Dir(path)) == "ctxend" {
 				return nil
 			}
-			src, err := os.ReadFile(path)
+			src, err := repofiles.ReadFile(path)
 			if err != nil {
 				return err
 			}

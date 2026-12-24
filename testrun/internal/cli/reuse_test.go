@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"io/fs"
 	"slices"
 	"strings"
 	"testing"
@@ -141,5 +142,21 @@ func TestParseArgsReadsNoReuse(t *testing.T) {
 	// Assert
 	if err != nil || !a.NoReuse {
 		t.Fatalf("ParseArgs = %+v, %v; want NoReuse", a, err)
+	}
+}
+
+// The check fails the run at its end, which a failed suite's own failure comes
+// before, so why it was not made is said when it is met.
+func TestAPlacementCheckThatCouldNotBeMadeIsSaidBesideAFailedSuite(t *testing.T) {
+	// Arrange
+	h := newHarness(t, map[string]int{"store": 1}, nil)
+	h.reuser.unplacedErr = &reuse.MissingInputError{Path: "bin/gone.sh", Err: fs.ErrNotExist}
+
+	// Act
+	code := h.run(t)
+
+	// Assert
+	if want := "placement: which files no suite reads could not be told: reuse: input bin/gone.sh is declared"; code != 1 || !strings.Contains(h.errOut.String(), want) {
+		t.Fatalf("exit = %d, want 1 and %q in stderr:\n%s", code, want, h.errOut)
 	}
 }

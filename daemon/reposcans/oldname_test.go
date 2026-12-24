@@ -1,6 +1,7 @@
 package reposcans
 
 import (
+	"bytes"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"zettel/daemon/reposcans/internal/repofiles"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // oldProductName matches every spelling of the name the product had before
@@ -34,6 +36,31 @@ var oldNameSkippedDirs = map[string]bool{
 var binaryExtensions = map[string]bool{
 	".bin": true, ".gif": true, ".gz": true, ".icns": true, ".ico": true, ".jpeg": true, ".jpg": true,
 	".otf": true, ".pdf": true, ".png": true, ".ttf": true, ".webp": true, ".woff": true, ".woff2": true, ".zip": true,
+}
+
+// holdsOldName reports whether oldProductName matches anywhere in src, without
+// running the pattern: it finds each "repl" in either case and reads what
+// stands before it. The pattern alone over every line of the repository cost
+// 1.9 CPU-seconds, and this scan runs at nearly every landing (2026-12-23).
+func holdsOldName(src []byte) bool {
+	const head, tail = "agent", "repl"
+	lower := bytes.ToLower(src)
+	for from := 0; ; {
+		at := bytes.Index(lower[from:], []byte(tail))
+		if at < 0 {
+			return false
+		}
+		before := lower[:from+at]
+		if n := len(before); n > 0 && (before[n-1] == '-' || before[n-1] == '_' || before[n-1] == ' ') {
+			if bytes.HasSuffix(before[:n-1], []byte(head)) {
+				return true
+			}
+		}
+		if bytes.HasSuffix(before, []byte(head)) {
+			return true
+		}
+		from += at + len(tail)
+	}
 }
 
 // oldNameSites answers every place under root that still spells the old
@@ -68,9 +95,12 @@ func oldNameSites(root string) (sites, rawNULs []string, err error) {
 		if binaryExtensions[strings.ToLower(filepath.Ext(rel))] {
 			return nil
 		}
-		src, err := os.ReadFile(path)
+		src, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
+		}
+		if bytes.IndexByte(src, 0) < 0 && !holdsOldName(src) {
+			return nil
 		}
 		for i, line := range strings.Split(string(src), "\n") {
 			if oldProductName.MatchString(line) {
@@ -94,7 +124,7 @@ func oldNameSites(root string) (sites, rawNULs []string, err error) {
 // hide it from every tool that takes it for a binary.
 func TestNothingSpellsTheOldProductName(t *testing.T) {
 	// Arrange.
-	root := repoRoot(t)
+	root := sourcescan.RepoRoot(t)
 
 	// Act.
 	sites, rawNULs, err := oldNameSites(root)
@@ -179,5 +209,25 @@ func TestOldNameSitesNamesAnUnreadableTree(t *testing.T) {
 	// Assert.
 	if err == nil {
 		t.Fatal("oldNameSites of a missing root = nil error, want the walk's failure")
+	}
+}
+
+func TestHoldsOldNameAgreesWithThePattern(t *testing.T) {
+	head, tail := "agent", "repl"
+	for _, src := range []string{
+		"", tail, head, head + tail, head + "-" + tail, head + "_" + tail, head + " " + tail, strings.ToUpper(head + "-" + tail),
+		"x" + head + tail + "x", head + "--" + tail, head + "." + tail, head + "\n" + tail, "gent-" + tail, "-" + tail,
+		tail + " " + head + " " + tail + "ace", "replace the agent's reply", head + tail[:3],
+		"\xff" + head + "-" + tail, "\u212a " + head + "_" + tail,
+	} {
+		t.Run(src, func(t *testing.T) {
+			// Act
+			got := holdsOldName([]byte(src))
+
+			// Assert
+			if want := oldProductName.MatchString(src); got != want {
+				t.Fatalf("holdsOldName(%q) = %v, the pattern says %v", src, got, want)
+			}
+		})
 	}
 }

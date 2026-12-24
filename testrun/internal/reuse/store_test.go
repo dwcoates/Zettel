@@ -244,3 +244,26 @@ func TestAUnitKeepsItsNewestPassesOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestAPassPrunedAfterItWasListedFailsNoWrite(t *testing.T) {
+	// Arrange: a link to nothing is listed and then not there to read, as a
+	// pass another run prunes between the two is.
+	s := Store{Dir: t.TempDir()}
+	if err := os.Mkdir(filepath.Join(s.Dir, "lock"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(s.Dir, "gone"), filepath.Join(s.Dir, "lock", keyB+".json")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	err := s.Put(Record{Suite: "lock", Key: keyA, PassedAt: time.Date(2026, 11, 11, 9, 0, 0, 0, time.UTC)})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Put = %v, want the vanished pass passed over", err)
+	}
+	if _, ok, err := s.Lookup("lock", keyA); err != nil || !ok {
+		t.Fatalf("Lookup = %v %v, want the pass written", ok, err)
+	}
+}

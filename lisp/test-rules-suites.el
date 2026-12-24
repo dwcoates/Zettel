@@ -357,4 +357,58 @@ stubs every rung alike."
                  (expand-file-name file zettel-workspace-test--module-dir)
                  "(nth 8 (syntax-ppss))"))))
 
+(ert-deftest zettel-workspace-test-helpers-one-file-names-the-prebuilt-fake-daemon ()
+  "Only test-integration-helpers.el names the prebuilt fake daemon's variable.
+The runner reruns a suite for a change to the fake daemon only when the suite
+loads that file (testrun/internal/reuse, `ertDaemonHelpers'), so a suite that
+read the variable itself would be reused over a daemon it never ran against."
+  ;; Arrange
+  (let ((naming nil))
+    ;; Act
+    (dolist (file (directory-files zettel-workspace-test--module-dir t "\\`test-.*\\.el\\'"))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (when (search-forward (concat "ZETTEL_ITEST_" "FAKEDAEMON") nil t)
+          (push (file-name-nondirectory file) naming))))
+    ;; Assert
+    (should (equal naming '("test-integration-helpers.el")))))
+
+(ert-deftest zettel-workspace-test-helpers-every-user-of-the-fake-daemon-loads-its-helpers-itself ()
+  "A suite using a `zettel-workspace-itest--' name loads the helpers by name.
+The runner takes what a suite loads from the file names it spells
+(testrun/internal/reuse, `ERTFileLoads'), so a suite that relied on some other
+suite having loaded the helpers would be reused over a change to the daemon."
+  ;; Arrange
+  (let ((unnamed nil))
+    ;; Act
+    (dolist (file (directory-files zettel-workspace-test--module-dir t "\\`test-.*\\.el\\'"))
+      (when (and (zettel-workspace-test--code-match-lines file "\\_<zettel-workspace-itest--")
+                 (not (with-temp-buffer
+                        (insert-file-contents file)
+                        (search-forward "\"test-integration-helpers.el\"" nil t))))
+        (push (file-name-nondirectory file) unnamed)))
+    ;; Assert
+    (should-not (remove "test-integration-helpers.el" unnamed))))
+
+(ert-deftest zettel-workspace-test-helpers-every-generated-go-file-is-named-whole ()
+  "A test file spells each generated Go file it reads as one whole string.
+The runner reruns a suite for a change to the generated files it names
+(testrun/internal/reuse, `ERTGoTexts'), so a name put together from parts
+would leave the suite reused over a file that changed."
+  ;; Arrange
+  (let ((pieced nil)
+        (case-fold-search nil))
+    ;; Act
+    (dolist (file (directory-files zettel-workspace-test--module-dir t "\\`test-.*\\.el\\'"))
+      (with-temp-buffer
+        (insert-file-contents file)
+        ;; Spelled in two halves, so this test's own source never matches.
+        (while (search-forward (concat ".pb" ".go") nil t)
+          (unless (and (eq (char-after) ?\")
+                       (looking-back "\"[a-z0-9]+/v1/[a-z0-9_]+\\.pb\\.go"
+                                     (line-beginning-position)))
+            (push (format "%s:%d" (file-name-nondirectory file) (line-number-at-pos)) pieced)))))
+    ;; Assert
+    (should-not pieced)))
+
 ;;; test-rules-suites.el ends here

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/reusewhy"
 	"zettel/testrun/roster"
@@ -204,7 +205,7 @@ func TestAWhollyReusedBatchDoesNotRun(t *testing.T) {
 func TestDecideBatchRefusesAMemberWithNoInputSet(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
-	v := UnitVerdict{Unit: Unit{Suite: "web", Name: "both", Members: []string{"test/a.test.ts"}, MemberSets: map[string]*InputSet{}}}
+	v := UnitVerdict{Unit: Unit{Suite: "web", Name: "both", Members: []string{"test/a.test.ts"}, MemberSets: map[string]*confine.InputSet{}}}
 
 	// Act
 	err := decideBatch(f.d, &v, Reusing, nil)

@@ -2,8 +2,6 @@ package daemonrules
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
 	"io/fs"
 	"path/filepath"
 	"strings"
@@ -22,7 +20,6 @@ func TestNoPackageHandRollsItsOwnRuneBound(t *testing.T) {
 	sourcescan.InPackage(t, internalRunecapDir)
 	// Arrange
 	var found []string
-	files := token.NewFileSet()
 
 	// Act
 	err := repofiles.WalkDir("..", func(path string, entry fs.DirEntry, walkErr error) error {
@@ -32,7 +29,7 @@ func TestNoPackageHandRollsItsOwnRuneBound(t *testing.T) {
 		if entry.IsDir() || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		parsed, err := parser.ParseFile(files, path, nil, 0)
+		parsed, err := sourcescan.ParseFile(path)
 		if err != nil {
 			return err
 		}

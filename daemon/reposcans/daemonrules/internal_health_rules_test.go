@@ -2,10 +2,8 @@ package daemonrules
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -51,7 +49,7 @@ func kindConsts(t *testing.T) map[string]string {
 func lifetimeTableKinds(t *testing.T, kinds map[string]string) []string {
 	t.Helper()
 	path := filepath.Join(sourcescan.DaemonRoot(t), internalHealthDir, "lifetime.go")
-	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+	file, err := sourcescan.ParseFile(path)
 	if err != nil {
 		t.Fatalf("parse %s: %v", path, err)
 	}
@@ -219,7 +217,7 @@ func productionSources(t *testing.T) map[string]string {
 		if filepath.Clean(path) == filepath.Join(sourcescan.DaemonRoot(t), "internal", "health", "lifetime.go") {
 			return nil
 		}
-		body, err := os.ReadFile(path)
+		body, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -242,6 +240,7 @@ func TestEveryRecoveryEdgeHasACaller(t *testing.T) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	healthDir := filepath.Join(sourcescan.DaemonRoot(t), "internal", "health")
 
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
@@ -250,7 +249,11 @@ func TestEveryRecoveryEdgeHasACaller(t *testing.T) {
 			bare := regexp.MustCompile(`\b` + name + `\b`)
 			called := false
 			for path, body := range sources {
-				inPackage := filepath.Dir(filepath.Clean(path)) == filepath.Join(sourcescan.DaemonRoot(t), "internal", "health")
+				// The name's own text first: the patterns are far the dearer test.
+				if !strings.Contains(body, name) {
+					continue
+				}
+				inPackage := filepath.Dir(filepath.Clean(path)) == healthDir
 				if (inPackage && bare.MatchString(body)) || qualified.MatchString(body) {
 					called = true
 					break

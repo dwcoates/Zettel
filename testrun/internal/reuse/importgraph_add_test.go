@@ -3,6 +3,8 @@ package reuse
 import (
 	"strings"
 	"testing"
+
+	"zettel/testrun/internal/confine"
 )
 
 // The one way a set takes an import graph (addImportGraph): the closure, each
@@ -30,7 +32,7 @@ func TestAddImportGraphPlacesTheClosureAndTheTreesItWalks(t *testing.T) {
 			} {
 				write(t, f.d.Repo, p, body)
 			}
-			set := NewInputSet()
+			set := confine.NewInputSet()
 
 			// Act
 			err := addImportGraph(NewImportGraph(f.d.Repo), set, tt.roots)

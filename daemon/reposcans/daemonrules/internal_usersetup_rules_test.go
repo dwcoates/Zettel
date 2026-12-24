@@ -1,10 +1,10 @@
 package daemonrules
 
 import (
-	"os"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -19,7 +19,7 @@ func TestPairsIsTheOnePairParser(t *testing.T) {
 	for _, path := range []string{"../pullrefs/pullrefs.go", "../externalbrowser/slack.go"} {
 		t.Run(path, func(t *testing.T) {
 			// Arrange.
-			src, err := os.ReadFile(path) //nolint:gosec // repository source
+			src, err := repofiles.ReadFile(path) //nolint:gosec // repository source
 			if err != nil {
 				t.Fatal(err)
 			}

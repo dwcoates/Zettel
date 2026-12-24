@@ -30,7 +30,7 @@ func TestNoOtherDaemonPackageBuildsAnH2CTransport(t *testing.T) {
 		if d.IsDir() || filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") || strings.Contains(path, "internal/h2cclient/") {
 			return nil
 		}
-		body, err := os.ReadFile(path)
+		body, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

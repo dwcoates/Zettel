@@ -1,28 +1,47 @@
 package reuse
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 )
 
 // ERT LOADS. Every ERT file loads the test helpers first, and the helpers
 // load the module's loader.el, which loads every lisp module it names; a
-// file may load a sibling beside them. The scan reads those names; the
-// file's profile refuses whatever else it reads, so a miss fails loudly.
+// file may load a sibling beside them. The scan reads those names.
+//
+// THE SCAN MUST MISS NOTHING, since a miss need not fail: a file runs confined
+// to what it and its batch-mates read together, so a read the scan missed is
+// refused only when no batch-mate declares it. The rules in
+// lisp/test-rules-suites.el hold every test file to the spellings read here.
 
 // ertHelpers is the file every ERT unit loads before its own
 // (testrun/ert/driver.el).
 const ertHelpers = "test-helpers.el"
+
+// ertDaemonHelpers is the file through which an ERT file starts the fake
+// daemon.
+const ertDaemonHelpers = "test-integration-helpers.el"
 
 // loadModulePattern finds loader.el's `(zettel-workspace--load-module "NAME")`.
 var loadModulePattern = regexp.MustCompile(`\(zettel-workspace--load-module\s+"([^"]+)"\)`)
 
 // elFileLiteral finds a quoted lisp file name.
 var elFileLiteral = regexp.MustCompile(`"([A-Za-z0-9_.-]+\.el)"`)
+
+// goBindingLiteral finds a quoted generated Go file, spelled under
+// ertGoBindings as the reader in test-helpers.el takes it
+// (zettel-workspace-test--generated-go-text).
+var goBindingLiteral = regexp.MustCompile(`"([a-z0-9_]+(?:/[a-z0-9_]+)+(?:\.[a-z0-9]+)*\.go)"`)
+
+// ertGoBindings is the tree the generated Go files an ERT file names are in.
+const ertGoBindings = "proto/gen/go"
 
 // ERTModuleSources is what every ERT file of the suite in lispRel
 // (repository-relative) loads before its own: the helpers, the module's
@@ -41,7 +60,7 @@ func ERTModuleSources(repo, lispRel string) ([]string, error) {
 		}
 		out = append(out, f)
 	}
-	helpers, err := ERTFileLoads(repo, lispRel, ertHelpers)
+	helpers, err := ERTFileLoads(repo, lispRel, ertHelpers, out)
 	if err != nil {
 		return nil, err
 	}
@@ -51,18 +70,53 @@ func ERTModuleSources(repo, lispRel string) ([]string, error) {
 }
 
 // ERTFileLoads is file (a name in lispRel) and every lisp file of lispRel it
-// names, sorted.
-func ERTFileLoads(repo, lispRel, file string) ([]string, error) {
-	p := path.Join(lispRel, file)
-	src, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(p)))
-	if err != nil {
-		return nil, fmt.Errorf("reuse: read %s: %w", p, err)
+// names, itself or through a file it names, sorted. The files of loaded
+// (repository-relative), which the caller has already, are not read for names
+// of their own.
+func ERTFileLoads(repo, lispRel, file string, loaded []string) ([]string, error) {
+	first := path.Join(lispRel, file)
+	out, seen := []string{first}, map[string]bool{first: true}
+	for i := 0; i < len(out); i++ {
+		if i > 0 && slices.Contains(loaded, out[i]) {
+			continue
+		}
+		src, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(out[i])))
+		if err != nil {
+			return nil, fmt.Errorf("reuse: read %s: %w", out[i], err)
+		}
+		for _, m := range elFileLiteral.FindAllSubmatch(src, -1) {
+			f := path.Join(lispRel, string(m[1]))
+			if seen[f] {
+				continue
+			}
+			if info, err := os.Stat(filepath.Join(repo, filepath.FromSlash(f))); err == nil && info.Mode().IsRegular() {
+				seen[f] = true
+				out = append(out, f)
+			}
+		}
 	}
-	out := []string{p}
-	for _, m := range elFileLiteral.FindAllSubmatch(src, -1) {
-		f := path.Join(lispRel, string(m[1]))
-		if info, err := os.Stat(filepath.Join(repo, filepath.FromSlash(f))); err == nil && info.Mode().IsRegular() {
-			out = append(out, f)
+	sort.Strings(out)
+	return out, nil
+}
+
+// ERTGoTexts is every generated Go file that the files (repository-relative)
+// name and so read as text, sorted. A name the checkout does not hold is left
+// out: a test may name one to see it refused.
+func ERTGoTexts(repo string, files []string) ([]string, error) {
+	var out []string
+	for _, p := range files {
+		src, err := os.ReadFile(filepath.Join(repo, filepath.FromSlash(p)))
+		if err != nil {
+			return nil, fmt.Errorf("reuse: read %s: %w", p, err)
+		}
+		for _, m := range goBindingLiteral.FindAllSubmatch(src, -1) {
+			f := path.Join(ertGoBindings, string(m[1]))
+			switch _, err := os.Stat(filepath.Join(repo, filepath.FromSlash(f))); {
+			case err == nil:
+				out = append(out, f)
+			case !errors.Is(err, fs.ErrNotExist):
+				return nil, fmt.Errorf("reuse: %s names %s: %w", p, f, err)
+			}
 		}
 	}
 	sort.Strings(out)

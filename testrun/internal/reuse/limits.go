@@ -21,7 +21,8 @@ var (
 	// sandboxProbeLimit bounds the sandbox-exec probe: 16ms at worst over 200
 	// runs.
 	sandboxProbeLimit = command.Limit{Expected: 150 * time.Millisecond, Bound: 450 * time.Millisecond}
-	// protocLimit bounds protoc's descriptor set of every .proto source:
-	// 0.21s at worst over 105 runs.
-	protocLimit = command.Limit{Expected: 1500 * time.Millisecond, Bound: 4500 * time.Millisecond}
+	// hostFactLimit bounds a host fact's command, a node or python script of
+	// the checkout: 0.14s at worst over 9 runs of the two, at a load average
+	// of 100-114 on 2026-12-23.
+	hostFactLimit = command.Limit{Expected: time.Second, Bound: 3 * time.Second}
 )

@@ -35,7 +35,7 @@ func offendingTestFiles(t *testing.T, needles ...string) []string {
 		if d.IsDir() || !strings.HasSuffix(path, "_test.go") || filepath.Dir(path) == here || path == thisRuleFile {
 			return nil
 		}
-		body, err := os.ReadFile(path)
+		body, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

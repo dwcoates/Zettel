@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/gitinfo"
 	"zettel/testrun/roster"
 	"zettel/testrun/testenv"
@@ -14,16 +15,16 @@ import (
 // every keyed suite reads, what only always-run suites read, and what no suite
 // reads.
 type Regions struct {
-	keyed  map[string]*InputSet
-	always *InputSet
-	nobody *InputSet
+	keyed  map[string]*confine.InputSet
+	always *confine.InputSet
+	nobody *confine.InputSet
 }
 
 // BuildRegions places every keyed suite's inputs (sets, by suite name), each
 // always-run suite's own path, and the roster's always-run regions and paths
 // no suite reads (roster.AlwaysRunRegions, roster.ReadByNoSuite).
-func BuildRegions(d Deps, all []roster.Suite, alwaysRun, readByNone []string, sets map[string]*InputSet) (Regions, error) {
-	r := Regions{keyed: sets, always: NewInputSet(), nobody: NewInputSet()}
+func BuildRegions(d Deps, all []roster.Suite, alwaysRun, readByNone []string, sets map[string]*confine.InputSet) (Regions, error) {
+	r := Regions{keyed: sets, always: confine.NewInputSet(), nobody: confine.NewInputSet()}
 	for _, s := range all {
 		if s.Reuse != nil {
 			if _, ok := sets[s.Name]; !ok {

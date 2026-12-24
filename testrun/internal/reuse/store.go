@@ -134,7 +134,8 @@ func (s Store) Newest(suite string) (Record, bool, error) {
 	return s.readNamed(suite, newestFile)
 }
 
-// passes is every pass record of the unit under its key, newest first.
+// passes is every pass record of the unit under its key, newest first. A
+// record another run pruned after the listing named it is no longer one.
 func (s Store) passes(suite string) ([]Record, []string, error) {
 	dir := filepath.Join(s.Dir, suite)
 	entries, err := os.ReadDir(dir)
@@ -152,6 +153,9 @@ func (s Store) passes(suite string) ([]Record, []string, error) {
 		}
 		p := filepath.Join(dir, e.Name())
 		r, err := readRecord(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return nil, nil, err
 		}

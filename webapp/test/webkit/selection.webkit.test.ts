@@ -13,14 +13,10 @@
  *   - a plain click, Enter and Space each activate an enabled control once;
  *   - a disabled control activates on none of them.
  */
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { webkit, type Browser, type Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bundlePage } from "./bundle";
 import { pageStylesheet } from "./stylesheets";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** Drag the mouse from FROM's left edge (or INSET into it) to TO's right edge. */
 async function drag(page: Page, from: string, to: string, inset = 2): Promise<void> {
@@ -60,7 +56,7 @@ describe("selecting text in WebKit", () => {
   beforeAll(async () => {
     const [css, script] = await Promise.all([
       pageStylesheet(),
-      bundlePage(path.join(here, "selection-page.ts"), "selectionPage"),
+      bundlePage(new URL("./selection-page.ts", import.meta.url), "selectionPage"),
     ]);
     browser = await webkit.launch();
     const page = await browser.newPage();

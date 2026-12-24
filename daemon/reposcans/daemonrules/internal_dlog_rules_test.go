@@ -3,13 +3,13 @@ package daemonrules
 import (
 	"go/ast"
 	"go/token"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -33,7 +33,7 @@ func TestEveryRunLogRetentionFailureGoesThroughRetentionFailed(t *testing.T) {
 func TestEveryWorkspaceEntryIsBuiltByTheOneConstructor(t *testing.T) {
 	sourcescan.InPackage(t, internalDlogDir)
 	// Arrange.
-	raw, err := os.ReadFile("surfaces.go")
+	raw, err := repofiles.ReadFile("surfaces.go")
 	if err != nil {
 		t.Fatalf("read surfaces.go: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestTheLogLinkShapeIsJudgedOnlyByOnlyLogLinks(t *testing.T) {
 	var sites []string
 	sourcescan.EachDaemonSource(t, root, nil, func(fset *token.FileSet, file *ast.File) {
 		name := fset.File(file.Pos()).Name()
-		source, err := os.ReadFile(name)
+		source, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}

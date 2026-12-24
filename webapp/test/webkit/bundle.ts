@@ -3,11 +3,19 @@
  * `setContent` with no server. Shared by every webkit suite that drives the
  * REAL modules rather than hand-written markup.
  */
+import { fileURLToPath } from "node:url";
 import { build, type Rollup } from "vite";
 import { protobufRuntimeAliases } from "../../protobuf-runtime-aliases";
 
-/** ENTRY's bundle as an iife that assigns its exports to `window[NAME]`. */
-export async function bundlePage(entry: string, name: string): Promise<string> {
+/**
+ * ENTRY's bundle as an iife that assigns its exports to `window[NAME]`.
+ *
+ * A suite names its page as `new URL("./x-page.ts", import.meta.url)`, which is
+ * how the test runner finds what the suite reads: it follows that URL as it
+ * does an import, so the suite reruns when anything its page bundles changes.
+ * A page named any other way is refused its files by the suite's sandbox.
+ */
+export async function bundlePage(entry: URL, name: string): Promise<string> {
   const out = await build({
     configFile: false,
     logLevel: "silent",
@@ -15,7 +23,7 @@ export async function bundlePage(entry: string, name: string): Promise<string> {
     build: {
       write: false,
       minify: false,
-      lib: { entry, formats: ["iife"], name },
+      lib: { entry: fileURLToPath(entry), formats: ["iife"], name },
     },
   });
   const outputs = (Array.isArray(out) ? out : [out]) as Rollup.RollupOutput[];

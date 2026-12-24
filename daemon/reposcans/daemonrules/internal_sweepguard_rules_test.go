@@ -35,7 +35,7 @@ func TestNoSweepHandRollsItsOwnGuard(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || filepath.Dir(path) == here {
 			return nil
 		}
-		b, err := os.ReadFile(path)
+		b, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

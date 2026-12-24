@@ -207,7 +207,7 @@ func docsOnlyMerge(t *testing.T) *harness {
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
-	h.git.changed = []string{"docs/USER-GUIDE.md"}
+	h.git.changed = []string{"docs/a-plan.md"}
 	enqueue(t, h)
 	return h
 }
@@ -273,7 +273,7 @@ func TestAnEmptySelectionsLogSaysNoSuiteWasSelected(t *testing.T) {
 	// Assert.
 	lease := h.db.ledger[theWorkspace][0].Lease
 	body, err := os.ReadFile(h.o.testLog(lease, 1).path)
-	if err != nil || !strings.Contains(string(body), "no suite selected") || !strings.Contains(string(body), "docs/USER-GUIDE.md") {
+	if err != nil || !strings.Contains(string(body), "no suite selected") || !strings.Contains(string(body), "docs/a-plan.md") {
 		t.Fatalf("log = (%q, %v), want why no suite ran and the paths", body, err)
 	}
 }
@@ -290,7 +290,7 @@ func TestAnEmptySelectionIsRecordedAtInfoNamingThePaths(t *testing.T) {
 	// Assert.
 	for _, rec := range h.logs.Records() {
 		if rec.Level == "info" && strings.Contains(rec.Message, "no suite is selected") {
-			if !strings.Contains(fmt.Sprint(rec.Context["paths"]), "docs/USER-GUIDE.md") {
+			if !strings.Contains(fmt.Sprint(rec.Context["paths"]), "docs/a-plan.md") {
 				t.Fatalf("record context = %v, want the paths named", rec.Context)
 			}
 			return
@@ -413,7 +413,7 @@ func TestAGatesStartIsRecordedWithItsSelection(t *testing.T) {
 
 	// Assert.
 	got := gateRecord(t, h, "the merge's test gate started")
-	if got["suites"] != "daemon,repo-scans,e2e-kit,e2e" {
+	if got["suites"] != "requirements-manifests-harness,daemon,repo-scans,e2e-kit,e2e" {
 		t.Fatalf("start = %v, want the daemon's selection", got)
 	}
 }

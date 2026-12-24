@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/internal/unitout"
 )
 
 func write(t *testing.T, path, body string) {
@@ -483,8 +483,8 @@ exit 3
 		t.Fatalf("ExecTest = %d, %v; want the binary's exit 3", code, err)
 	}
 	want := "args: -test.v -test.run=^TestA$\n" +
-		testtimes.StartLine(t0.Add(time.Second), "TestA") + "\n=== RUN   TestA\n=== PAUSE TestA\n" +
-		testtimes.StartLine(t0.Add(2*time.Second), "TestA") + "\n=== CONT  TestA\n--- PASS: TestA (0.00s)\n"
+		unitout.StartLine(t0.Add(time.Second), "TestA") + "\n=== RUN   TestA\n=== PAUSE TestA\n" +
+		unitout.StartLine(t0.Add(2*time.Second), "TestA") + "\n=== CONT  TestA\n--- PASS: TestA (0.00s)\n"
 	if out.String() != want {
 		t.Fatalf("output =\n%s\nwant\n%s", out.String(), want)
 	}
@@ -727,8 +727,8 @@ func TestStampStarts(t *testing.T) {
 			name: "a run and a continue are stamped, nothing else is",
 			in:   "=== RUN   TestA/sub\n=== PAUSE TestA/sub\n=== NAME  TestA\n=== CONT  TestA/sub\nlog\n",
 			want: func(t0 time.Time) string {
-				return testtimes.StartLine(t0.Add(time.Second), "TestA/sub") + "\n=== RUN   TestA/sub\n=== PAUSE TestA/sub\n=== NAME  TestA\n" +
-					testtimes.StartLine(t0.Add(2*time.Second), "TestA/sub") + "\n=== CONT  TestA/sub\nlog\n"
+				return unitout.StartLine(t0.Add(time.Second), "TestA/sub") + "\n=== RUN   TestA/sub\n=== PAUSE TestA/sub\n=== NAME  TestA\n" +
+					unitout.StartLine(t0.Add(2*time.Second), "TestA/sub") + "\n=== CONT  TestA/sub\nlog\n"
 			},
 		},
 		{

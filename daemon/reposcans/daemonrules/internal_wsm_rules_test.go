@@ -2,10 +2,8 @@ package daemonrules
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -28,7 +26,7 @@ func TestTheWorkspaceInstantWritersShareWriteAdvancedInstant(t *testing.T) {
 	for _, file := range []string{"statuschanged.go", "interaction.go"} {
 		t.Run(file, func(t *testing.T) {
 			// Arrange
-			raw, err := os.ReadFile(file)
+			raw, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatalf("read %s: %v", file, err)
 			}
@@ -148,7 +146,7 @@ func TestNoSiteHandRollsTheMainWorktreeRule(t *testing.T) {
 			if strings.HasSuffix(file, "_test.go") || filepath.Base(file) == "mainworktree.go" {
 				continue
 			}
-			src, err := os.ReadFile(file)
+			src, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatalf("read %s: %v", file, err)
 			}
@@ -211,7 +209,7 @@ func TestEveryWriteThatSettlesARoundGoesThroughSettleLiveRounds(t *testing.T) {
 func TestNoQueueReadSpellsOutItsColumns(t *testing.T) {
 	sourcescan.InPackage(t, internalWsmDir)
 	// Arrange
-	src, err := os.ReadFile("mergequeue.go")
+	src, err := repofiles.ReadFile("mergequeue.go")
 	if err != nil {
 		t.Fatalf("read mergequeue.go: %v", err)
 	}
@@ -228,7 +226,7 @@ func TestNoQueueReadSpellsOutItsColumns(t *testing.T) {
 func TestEveryReorderingReadsItsPlaceThroughEntryPlace(t *testing.T) {
 	sourcescan.InPackage(t, internalWsmDir)
 	// Arrange
-	code, err := os.ReadFile("mergequeue.go")
+	code, err := repofiles.ReadFile("mergequeue.go")
 	if err != nil {
 		t.Fatalf("read mergequeue.go: %v", err)
 	}
@@ -252,7 +250,7 @@ func TestEveryReorderingReadsItsPlaceThroughEntryPlace(t *testing.T) {
 // would skip the negative parking the unique (repo_key, seq) index needs.
 func TestEveryQueueReorderGoesThroughAssignQueuePlaces(t *testing.T) {
 	sourcescan.InPackage(t, internalWsmDir)
-	src, err := os.ReadFile("mergequeue.go")
+	src, err := repofiles.ReadFile("mergequeue.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,9 +307,8 @@ func unstampedQueueWrites(t *testing.T, files []sourcescan.File) []string {
 		calls                   map[string]bool
 	}
 	funcs := map[string]*fn{}
-	fset := token.NewFileSet()
 	for _, file := range files {
-		parsed, err := parser.ParseFile(fset, file.Name, file.Source, 0)
+		parsed, err := file.Parse()
 		if err != nil {
 			t.Fatalf("parsing %s: %v", file.Name, err)
 		}
@@ -533,7 +530,7 @@ func TestEveryOlderLayoutFileIsBuiltForwardByFixtureAt(t *testing.T) {
 		if name == "olderlayouts_test.go" {
 			continue
 		}
-		source, err := os.ReadFile(name)
+		source, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
@@ -580,7 +577,7 @@ func TestPullRequestSubscriptionsAreInsertedIfAbsentThroughOneHelper(t *testing.
 	for _, file := range []string{"follows.go"} {
 		t.Run(file, func(t *testing.T) {
 			// Arrange
-			raw, err := os.ReadFile(file)
+			raw, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatalf("read %s: %v", file, err)
 			}
@@ -619,7 +616,7 @@ func TestNoDaemonSourceComposesAWorkspaceRefByHand(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == self {
 			return nil
 		}
-		src, err := os.ReadFile(path)
+		src, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -672,7 +669,7 @@ func TestNoProductionCodeHandRollsARepositoryLookup(t *testing.T) {
 		if path == filepath.Join(root, "internal", "wsm", lookupHome) {
 			return nil
 		}
-		data, err := os.ReadFile(path)
+		data, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -852,7 +849,7 @@ func TestOwedWorkIsSpelledOnlyByOwedField(t *testing.T) {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == filepath.Join("..", "wsm", "sessions.go") {
 			return err
 		}
-		body, err := os.ReadFile(path)
+		body, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -876,7 +873,7 @@ func TestOwedWorkIsSpelledOnlyByOwedField(t *testing.T) {
 func TestPlainWorkspaceUpdatesGoThroughSetWorkspaceColumns(t *testing.T) {
 	sourcescan.InPackage(t, internalWsmDir)
 	// Arrange
-	source, err := os.ReadFile("workspaces.go")
+	source, err := repofiles.ReadFile("workspaces.go")
 	if err != nil {
 		t.Fatalf("read workspaces.go: %v", err)
 	}
@@ -929,7 +926,7 @@ func TestNoCallSiteSpellsOutListedOpen(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		src, err := os.ReadFile(path)
+		src, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -968,7 +965,7 @@ func TestNoCallSiteSpellsOutMergeHidden(t *testing.T) {
 		if strings.HasSuffix(path, filepath.Join("wsm", "syncasyncmerges.go")) || strings.HasSuffix(path, filepath.Join("wsm", "workspaces.go")) {
 			return nil
 		}
-		src, err := os.ReadFile(path)
+		src, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -1036,7 +1033,7 @@ func handRolledNames(t *testing.T, selector string) []string {
 		if strings.HasSuffix(filepath.ToSlash(filepath.Dir(path)), "internal/wsm") {
 			return nil
 		}
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		file, err := sourcescan.ParseFile(path)
 		if err != nil {
 			return err
 		}
@@ -1074,40 +1071,33 @@ func handRolledNames(t *testing.T, selector string) []string {
 func TestThePerTurnReadsAreTurnFactsCalls(t *testing.T) {
 	sourcescan.InPackage(t, internalWsmDir)
 	// Arrange
-	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
-	if err != nil {
-		t.Fatalf("parse the package: %v", err)
-	}
 	want := map[string]bool{"TurnAddresses": false, "TurnSenders": false}
 
 	// Act
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
-			for _, decl := range file.Decls {
-				fn, ok := decl.(*ast.FuncDecl)
-				if !ok || fn.Recv == nil {
-					continue
-				}
-				if _, named := want[fn.Name.Name]; !named {
-					continue
-				}
-				calls := map[string]bool{}
-				ast.Inspect(fn.Body, func(n ast.Node) bool {
-					if call, ok := n.(*ast.CallExpr); ok {
-						if id, ok := call.Fun.(*ast.Ident); ok {
-							calls[id.Name] = true
-						}
-					}
-					return true
-				})
-				if !calls["turnFacts"] || calls["scanTurn"] {
-					t.Errorf("%s does not read through turnFacts alone (calls %v)", fn.Name.Name, calls)
-				}
-				want[fn.Name.Name] = true
+	sourcescan.EachSourceIn(t, ".", false, func(fset *token.FileSet, file *ast.File) {
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv == nil {
+				continue
 			}
+			if _, named := want[fn.Name.Name]; !named {
+				continue
+			}
+			calls := map[string]bool{}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				if call, ok := n.(*ast.CallExpr); ok {
+					if id, ok := call.Fun.(*ast.Ident); ok {
+						calls[id.Name] = true
+					}
+				}
+				return true
+			})
+			if !calls["turnFacts"] || calls["scanTurn"] {
+				t.Errorf("%s does not read through turnFacts alone (calls %v)", fn.Name.Name, calls)
+			}
+			want[fn.Name.Name] = true
 		}
-	}
+	})
 
 	// Assert
 	for name, found := range want {
@@ -1131,7 +1121,7 @@ func TestNoSourceSpellsASettledMergeByHand(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || path == filepath.Join("..", "wsm", "visibility.go") {
 			return nil
 		}
-		src, err := os.ReadFile(path)
+		src, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -1270,7 +1260,7 @@ func TestTheHandRolledRefPatternMatchesTheShapeItForbids(t *testing.T) {
 func TestTheLinkLabelWritesShareRelabelInTx(t *testing.T) {
 	sourcescan.InPackage(t, internalWsmDir)
 	// Arrange
-	source, err := os.ReadFile("workspacelinks.go")
+	source, err := repofiles.ReadFile("workspacelinks.go")
 	if err != nil {
 		t.Fatal(err)
 	}

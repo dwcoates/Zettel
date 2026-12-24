@@ -1,10 +1,10 @@
 package daemonrules
 
 import (
-	"os"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -15,7 +15,7 @@ func TestTheScenarioGoldensWalkJSONOnlyThroughMapJSONLeaves(t *testing.T) {
 	sourcescan.InPackage(t, internalScenariogoldenDir)
 	// A hand-rolled walk drifts from the shared one's sorted order and drops;
 	// only mapJSONLeaves may recurse over a decoded value here.
-	src, err := os.ReadFile("golden.go")
+	src, err := repofiles.ReadFile("golden.go")
 	if err != nil {
 		t.Fatal(err)
 	}

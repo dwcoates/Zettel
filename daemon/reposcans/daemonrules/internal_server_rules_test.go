@@ -3,10 +3,7 @@ package daemonrules
 import (
 	"fmt"
 	"go/ast"
-	"go/parser"
-	"go/token"
 	"maps"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -33,7 +30,7 @@ func TestTheUserRequesterIsSpelledOnce(t *testing.T) {
 	// Act
 	var offenders []string
 	for _, name := range names {
-		source, err := os.ReadFile(name)
+		source, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
@@ -53,7 +50,7 @@ func TestTheUserRequesterIsSpelledOnce(t *testing.T) {
 func TestInterruptAnswersEverySuccessThroughInterruptSucceeded(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Arrange.
-	src, err := os.ReadFile("answers.go")
+	src, err := repofiles.ReadFile("answers.go")
 	if err != nil {
 		t.Fatalf("read answers.go: %v", err)
 	}
@@ -85,7 +82,7 @@ func TestNoTestHandBuildsTheSurfacesDeps(t *testing.T) {
 		if file == "fakes_test.go" {
 			continue
 		}
-		raw, err := os.ReadFile(file)
+		raw, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
 		}
@@ -117,7 +114,7 @@ func TestEveryBackgroundCreateIsStartedByStartBackgroundCreate(t *testing.T) {
 func TestEveryWrapperAnswersABoundaryFailureThroughTheOneHelper(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Arrange.
-	raw, err := os.ReadFile("requestlog_server.go")
+	raw, err := repofiles.ReadFile("requestlog_server.go")
 	if err != nil {
 		t.Fatalf("read requestlog_server.go: %v", err)
 	}
@@ -198,7 +195,7 @@ func TestEveryAsyncRunIsBuiltByNewDetachedRun(t *testing.T) {
 func TestEveryClientOnlyStandingTopicGoesThroughOneShape(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Arrange.
-	src, err := os.ReadFile("streams.go")
+	src, err := repofiles.ReadFile("streams.go")
 	if err != nil {
 		t.Fatalf("read streams.go: %v", err)
 	}
@@ -220,7 +217,7 @@ func TestEveryClientOnlyStandingTopicGoesThroughOneShape(t *testing.T) {
 func TestFindWorkspacesResolvesEveryWorkspaceRefThroughRegisteredRef(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Arrange
-	src, err := os.ReadFile("findworkspaces.go")
+	src, err := repofiles.ReadFile("findworkspaces.go")
 	if err != nil {
 		t.Fatalf("read the handler: %v", err)
 	}
@@ -266,7 +263,7 @@ func TestAgentSentPromptIsTheOneAgentSentRequest(t *testing.T) {
 func TestHostReadsAreRecordedThroughOneHelper(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Arrange.
-	src, err := os.ReadFile("host.go")
+	src, err := repofiles.ReadFile("host.go")
 	if err != nil {
 		t.Fatalf("read host.go: %v", err)
 	}
@@ -286,7 +283,7 @@ func TestHostReadsAreRecordedThroughOneHelper(t *testing.T) {
 func TestEveryMinimumLevelArmIsSpelledOnlyInTheOneTable(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Arrange
-	src, err := os.ReadFile("listlogsites.go")
+	src, err := repofiles.ReadFile("listlogsites.go")
 	if err != nil {
 		t.Fatalf("read listlogsites.go: %v", err)
 	}
@@ -317,7 +314,7 @@ func TestPageTestsSubscribeThroughTheHelper(t *testing.T) {
 	// Act
 	var offenders []string
 	for _, name := range names {
-		source, err := os.ReadFile(name)
+		source, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
@@ -363,13 +360,13 @@ func TestEveryRefListIsResolvedThroughResolveAllNaming(t *testing.T) {
 func TestNoAccessorHandRollsPerWorkspace(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Arrange.
-	fset := token.NewFileSet()
+	fset := sourcescan.Files()
 	checked := 0
 
 	// Act and Assert.
 	for _, f := range sourcescan.Production(t, internalServerDir) {
 		name, src := f.Name, f.Source
-		file, err := parser.ParseFile(fset, name, src, 0)
+		file, err := f.Parse()
 		if err != nil {
 			t.Fatalf("parse %s: %v", name, err)
 		}
@@ -401,7 +398,7 @@ func TestNoAccessorHandRollsPerWorkspace(t *testing.T) {
 func TestEveryCardVerbDecodesItsRowThroughAskRow(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Arrange.
-	raw, err := os.ReadFile("answers.go")
+	raw, err := repofiles.ReadFile("answers.go")
 	if err != nil {
 		t.Fatalf("read answers.go: %v", err)
 	}
@@ -445,12 +442,11 @@ func TestEveryStreamReaderIsAPickOverReceivePush(t *testing.T) {
 	if err != nil {
 		t.Fatalf("glob: %v", err)
 	}
-	fset := token.NewFileSet()
 	var handRolled []string
 
 	// Act
 	for _, name := range files {
-		file, err := parser.ParseFile(fset, name, nil, 0)
+		file, err := sourcescan.ParseFile(name)
 		if err != nil {
 			t.Fatalf("parse %s: %v", name, err)
 		}
@@ -507,15 +503,15 @@ func TestEveryResolutionReadGoesThroughTheRegistryGate(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.function, func(t *testing.T) {
 			// Arrange.
-			fset := token.NewFileSet()
-			parsed, err := parser.ParseFile(fset, tc.file, nil, 0)
+			fset := sourcescan.Files()
+			parsed, err := sourcescan.ParseFile(tc.file)
 			if err != nil {
 				t.Fatalf("parse %s: %v", tc.file, err)
 			}
 			var body string
 			for _, decl := range parsed.Decls {
 				if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == tc.function {
-					raw, readErr := os.ReadFile(tc.file)
+					raw, readErr := repofiles.ReadFile(tc.file)
 					if readErr != nil {
 						t.Fatalf("read %s: %v", tc.file, readErr)
 					}
@@ -556,7 +552,7 @@ func TestDetachedFailuresMapTheirRefusalOnlyThroughRefuseOnto(t *testing.T) {
 		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		src, err := os.ReadFile(name)
+		src, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
@@ -583,12 +579,12 @@ func TestNoResolutionFailureIsRenderedThroughFail(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Arrange.
 	files := sourcescan.Production(t, internalServerDir)
-	fset := token.NewFileSet()
+	fset := sourcescan.Files()
 	var sites, offenders []string
 
 	// Act.
 	for _, file := range files {
-		parsed, parseErr := parser.ParseFile(fset, file.Name, file.Source, 0)
+		parsed, parseErr := file.Parse()
 		if parseErr != nil {
 			t.Fatalf("parse %s: %v", file.Name, parseErr)
 		}
@@ -645,7 +641,7 @@ func resolvesAWorkspace(stmt ast.Stmt) bool {
 func TestEveryWrapperIsOneCallToTheSharedBoundary(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Arrange.
-	raw, err := os.ReadFile("requestlog_server.go")
+	raw, err := repofiles.ReadFile("requestlog_server.go")
 	if err != nil {
 		t.Fatalf("read requestlog_server.go: %v", err)
 	}
@@ -680,7 +676,7 @@ func TestEveryRolledBackUnansweredAnswerIsBuiltByTheHelper(t *testing.T) {
 		if !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
 			continue
 		}
-		raw, err := os.ReadFile(e.Name())
+		raw, err := repofiles.ReadFile(e.Name())
 		if err != nil {
 			t.Fatalf("read %s: %v", e.Name(), err)
 		}
@@ -709,7 +705,7 @@ func TestEveryComposerHandbackIsBuiltByTheHelper(t *testing.T) {
 		if !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
 			continue
 		}
-		raw, err := os.ReadFile(e.Name())
+		raw, err := repofiles.ReadFile(e.Name())
 		if err != nil {
 			t.Fatalf("read %s: %v", e.Name(), err)
 		}
@@ -731,7 +727,7 @@ func TestTheTestEndpointsResolveThroughTestWorktreeOf(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	for _, file := range []string{"runtests.go", "runredundancy.go"} {
 		// Arrange
-		src, err := os.ReadFile(file)
+		src, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -756,7 +752,7 @@ func TestTheTestEndpointsResolveThroughTestWorktreeOf(t *testing.T) {
 func TestSelectFeedRowTestsBuildTheirLoggedHarnessThroughTheHelper(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Arrange.
-	src, err := os.ReadFile("select_feed_row_test.go")
+	src, err := repofiles.ReadFile("select_feed_row_test.go")
 	if err != nil {
 		t.Fatalf("read the test source: %v", err)
 	}
@@ -777,7 +773,7 @@ func TestSelectFeedRowTestsBuildTheirLoggedHarnessThroughTheHelper(t *testing.T)
 func TestEveryClickSelectsThroughSelectClicked(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Arrange.
-	src, err := os.ReadFile("select_feed_row.go")
+	src, err := repofiles.ReadFile("select_feed_row.go")
 	if err != nil {
 		t.Fatalf("read select_feed_row.go: %v", err)
 	}
@@ -836,7 +832,7 @@ func TestEveryHostStreamDialInTheseTestsGoesThroughTheHelpers(t *testing.T) {
 	// Act.
 	counts := map[string]int{}
 	for _, file := range files {
-		src, err := os.ReadFile(file)
+		src, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
 		}
@@ -900,7 +896,7 @@ func TestFindTakesSummaryFields(t *testing.T) {
 func TestHeldAnswersAreServedOnlyByHeldAnswer(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Arrange
-	src, err := os.ReadFile("serving_test.go")
+	src, err := repofiles.ReadFile("serving_test.go")
 	if err != nil {
 		t.Fatalf("read serving_test.go: %v", err)
 	}
@@ -919,7 +915,7 @@ func TestHeldAnswersAreServedOnlyByHeldAnswer(t *testing.T) {
 func TestEveryTextScaleSetValidatesThroughOneCheck(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Arrange.
-	source, err := os.ReadFile("validate.go")
+	source, err := repofiles.ReadFile("validate.go")
 	if err != nil {
 		t.Fatalf("read validate.go: %v", err)
 	}

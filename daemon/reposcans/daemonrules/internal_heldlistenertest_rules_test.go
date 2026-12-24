@@ -2,7 +2,6 @@ package daemonrules
 
 import (
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -45,7 +44,7 @@ func TestEveryHeldSocketInTheDaemonIsHeldlistenertests(t *testing.T) {
 		if !strings.HasSuffix(path, ".go") {
 			return nil
 		}
-		src, err := os.ReadFile(path)
+		src, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

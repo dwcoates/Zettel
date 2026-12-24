@@ -453,7 +453,7 @@ func (r Resolved) Narrow(s roster.Suite, u suites.Units) (suites.Units, error) {
 		if err != nil {
 			return suites.Units{}, err
 		}
-		return suites.Units{Atomic: got}, nil
+		return suites.Units{Atomic: got, Invocations: u.Invocations}, nil
 	}
 	for _, t := range r.targets[s.Name] {
 		var got []suites.Split
@@ -470,7 +470,7 @@ func (r Resolved) Narrow(s roster.Suite, u suites.Units) (suites.Units, error) {
 		splits = append(splits, got...)
 	}
 	splits = mergeGroups(splits)
-	out := suites.Units{Splits: splits}
+	out := suites.Units{Splits: splits, Invocations: u.Invocations}
 	needed := map[string]bool{}
 	for _, sp := range splits {
 		for _, d := range sp.Deps {

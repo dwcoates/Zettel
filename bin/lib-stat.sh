@@ -7,7 +7,7 @@
 # Linux: GNU stat reads BSD's `-f' as "the file system", prints that file
 # system's record, and only then fails, so both stats' output came back at once
 # (the doctor's size gate, 2026-11-14). The spelling is chosen by platform,
-# never tried in turn. test-lib-stat.sh fails a script that calls `stat -f' or
+# never tried in turn. daemon/reposcans/selection fails a script that calls `stat -f' or
 # `stat -c' itself.
 #
 # Each function answers stat's own status: a caller decides whether a failure

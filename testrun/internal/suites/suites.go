@@ -101,6 +101,9 @@ type Split struct {
 	// Overlap is how many of its items a chunk runs side by side; zero runs
 	// them one after another.
 	Overlap int
+	// Planned is the split's group in the whole suite's plan (Planned), under
+	// which Units.Invocations holds it: a selection renames Group.
+	Planned string
 	// Package and Tags are a Go package split's package, relative to its
 	// module, and the build tags it runs under; Package is "" for every other
 	// split.
@@ -120,10 +123,24 @@ type Units struct {
 	// GoVets are a Go suite's module vets, already placed in Atomic over the
 	// packages whose check units Atomic holds (Finish).
 	GoVets []GoVet
+	// Invocations are how each unit of the WHOLE suite runs (Planned),
+	// which a selection narrowing the units leaves whole.
+	Invocations Invocations
 }
 
 // Build turns one suite into units.
 func Build(l Layout, s roster.Suite) (Units, error) {
+	u, err := buildKind(l, s)
+	if err != nil {
+		return Units{}, err
+	}
+	if u, err = Planned(l, s, u); err != nil {
+		return Units{}, fmt.Errorf("suites: how %s runs: %w", s.Name, err)
+	}
+	return u, nil
+}
+
+func buildKind(l Layout, s roster.Suite) (Units, error) {
 	switch s.Kind {
 	case roster.Script:
 		return scriptUnits(l, s)
@@ -228,16 +245,6 @@ func executableScriptPath(l Layout, s roster.Suite) (string, error) {
 		return "", fmt.Errorf("suites: %s's runner %s is not executable", s.Name, path)
 	}
 	return path, nil
-}
-
-// under answers path relative to dir, refusing a path that is not inside it:
-// every file a lister reports must belong to the package it listed.
-func under(dir, path string) (string, error) {
-	rel, err := filepath.Rel(dir, path)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, "../") {
-		return "", fmt.Errorf("suites: %s is not under %s", path, dir)
-	}
-	return rel, nil
 }
 
 // FlatNames is every name BYITEM holds for ITEMS, in ITEMS' order: the one

@@ -1,10 +1,10 @@
 package daemonrules
 
 import (
-	"os"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -15,7 +15,7 @@ func TestEveryBriefWordingPinAssertsThroughUnsaid(t *testing.T) {
 	sourcescan.InPackage(t, internalPromptsDir)
 	// Arrange: a pin that hand-rolls its own phrase check drifts from the
 	// rest, so none may.
-	src, err := os.ReadFile("api_test.go")
+	src, err := repofiles.ReadFile("api_test.go")
 	if err != nil {
 		t.Fatalf("reading api_test.go: %v", err)
 	}

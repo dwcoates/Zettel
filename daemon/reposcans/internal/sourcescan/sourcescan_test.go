@@ -1,8 +1,10 @@
 package sourcescan
 
 import (
+	"errors"
 	"go/ast"
 	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -272,6 +274,52 @@ func TestDaemonRootIsTheModuleRoot(t *testing.T) {
 	// Assert
 	if root != want {
 		t.Fatalf("DaemonRoot = %q, want %q", root, want)
+	}
+}
+
+func TestDaemonRootAbove(t *testing.T) {
+	broken := errors.New("the ignored list is not named")
+	tests := []struct {
+		name  string
+		mods  map[string]string
+		fails map[string]error
+		want  string
+		err   error
+		says  string
+	}{
+		{name: "the nearest directory naming the module", mods: map[string]string{"/r/daemon/go.mod": daemonModule}, want: "/r/daemon"},
+		{name: "another module between them is passed", mods: map[string]string{"/r/daemon/scans/go.mod": "module other\n", "/r/daemon/go.mod": daemonModule}, want: "/r/daemon"},
+		{name: "a go.mod the unit may not read is passed", mods: map[string]string{"/r/daemon/go.mod": daemonModule}, fails: map[string]error{"/r/daemon/scans/go.mod": fs.ErrPermission}, want: "/r/daemon"},
+		{name: "any other failed read is the answer", mods: map[string]string{"/r/daemon/go.mod": daemonModule}, fails: map[string]error{"/r/daemon/scans/go.mod": broken}, err: broken, says: "the ignored list is not named"},
+		{name: "no module above", says: "no zettel go.mod above /r/daemon/scans"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			read := func(path string) ([]byte, error) {
+				if err := tt.fails[path]; err != nil {
+					return nil, err
+				}
+				if body, ok := tt.mods[path]; ok {
+					return []byte(body), nil
+				}
+				return nil, fs.ErrNotExist
+			}
+
+			// Act
+			got, err := daemonRootAbove("/r/daemon/scans", read)
+
+			// Assert
+			if got != tt.want || (err != nil) != (tt.says != "") {
+				t.Fatalf("daemonRootAbove = %q, %v; want %q", got, err, tt.want)
+			}
+			if tt.err != nil && !errors.Is(err, tt.err) {
+				t.Errorf("err = %v, want %v in it", err, tt.err)
+			}
+			if err != nil && !strings.Contains(err.Error(), tt.says) {
+				t.Errorf("err = %v, want it to say %q", err, tt.says)
+			}
+		})
 	}
 }
 

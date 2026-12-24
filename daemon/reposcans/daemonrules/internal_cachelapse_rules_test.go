@@ -3,7 +3,6 @@ package daemonrules
 import (
 	"go/ast"
 	"go/token"
-	"os"
 	"regexp"
 	"slices"
 	"testing"
@@ -95,7 +94,7 @@ func TestQueuedEdgesAreAppliedOnlyThroughApplyQueued(t *testing.T) {
 	// Act
 	var sites []string
 	for _, name := range files {
-		source, err := os.ReadFile(name)
+		source, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("ReadFile %s: %v", name, err)
 		}

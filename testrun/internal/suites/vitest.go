@@ -3,6 +3,7 @@ package suites
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -13,7 +14,7 @@ import (
 	"zettel/testrun/internal/gotest"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/sched"
-	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/internal/unitout"
 	"zettel/testrun/roster"
 )
 
@@ -63,7 +64,7 @@ func parseVitestList(dir string, out []byte) ([]string, error) {
 	}
 	var files []string
 	for _, e := range entries {
-		rel, err := under(dir, e.File)
+		rel, err := unitout.Under(dir, e.File)
 		if err != nil {
 			return nil, err
 		}
@@ -204,7 +205,10 @@ func vitestIntegrationSplits(l Layout, s roster.Suite, dir string, batches []Fil
 			argv = append(argv, "-t", VitestNamePattern(names))
 		}
 		testsOut := filepath.Join(work, "items", tag+".tests.json")
-		env := []string{VitestItemsEnv + "=" + itemsOut, testtimes.VitestTestsEnv + "=" + testsOut}
+		readsOut := filepath.Join(work, "items", tag+".reads")
+		argv = append(argv, vitestReadsFlag(l.Repo))
+		env := []string{VitestItemsEnv + "=" + itemsOut, unitout.VitestTestsEnv + "=" + testsOut,
+			VitestReadsEnv + "=" + readsOut, VitestReadsRootEnv + "=" + l.Repo}
 		if l.Coverage {
 			// A chunk is confined to its own files' inputs, so it reports
 			// only what it loaded; the merge adds the rest (the package's
@@ -212,9 +216,10 @@ func vitestIntegrationSplits(l Layout, s roster.Suite, dir string, batches []Fil
 			env = append(env, CoverageLoadedOnlyEnv+"=1")
 		}
 		sp := spec(id, s.Name, dir, append(argv, items...), env...)
-		sp.Items = func([]byte) (map[string]float64, error) { return ParseVitestItems(itemsOut, dir, items) }
-		sp.Tests = func([]byte, bool) ([]testtimes.Test, error) { return testtimes.ParseVitest(s.Name, testsOut, dir) }
+		sp.Items = func([]byte) (map[string]float64, error) { return unitout.ParseVitestItems(itemsOut, dir, items) }
+		sp.Tests = func([]byte, bool) ([]unitout.Test, error) { return unitout.ParseVitest(s.Name, testsOut, dir) }
 		sp.Profiler = run.NodeProfiler
+		sp.Reads = readsOut
 		return sp
 	}
 	chunk := func(id string, items []string) run.Spec { return named(id, items, nil) }
@@ -270,7 +275,10 @@ func vitestUnitsForBatches(l Layout, s roster.Suite, dir string, batches []FileB
 			argv = append(argv, "-t", VitestNamePattern(names))
 		}
 		testsOut := filepath.Join(work, "items", tag+".tests.json")
-		env := []string{VitestItemsEnv + "=" + itemsOut, testtimes.VitestTestsEnv + "=" + testsOut}
+		readsOut := filepath.Join(work, "items", tag+".reads")
+		argv = append(argv, vitestReadsFlag(l.Repo))
+		env := []string{VitestItemsEnv + "=" + itemsOut, unitout.VitestTestsEnv + "=" + testsOut,
+			VitestReadsEnv + "=" + readsOut, VitestReadsRootEnv + "=" + l.Repo}
 		if coverage {
 			// A chunk is confined to its own files' inputs, so it reports
 			// only what it loaded; the merge adds the rest (the package's
@@ -278,9 +286,10 @@ func vitestUnitsForBatches(l Layout, s roster.Suite, dir string, batches []FileB
 			env = append(env, CoverageLoadedOnlyEnv+"=1")
 		}
 		sp := spec(id, s.Name, dir, append(argv, items...), env...)
-		sp.Items = func([]byte) (map[string]float64, error) { return ParseVitestItems(itemsOut, dir, items) }
-		sp.Tests = func([]byte, bool) ([]testtimes.Test, error) { return testtimes.ParseVitest(s.Name, testsOut, dir) }
+		sp.Items = func([]byte) (map[string]float64, error) { return unitout.ParseVitestItems(itemsOut, dir, items) }
+		sp.Tests = func([]byte, bool) ([]unitout.Test, error) { return unitout.ParseVitest(s.Name, testsOut, dir) }
 		sp.Profiler = run.NodeProfiler
+		sp.Reads = readsOut
 		return sp
 	}
 	chunk := func(id string, items []string) run.Spec { return named(id, items, nil) }
@@ -387,6 +396,20 @@ func VitestNamePattern(names []string) string {
 	return "^" + gotest.SpacedAlternation(names, " > ") + "( > |$)"
 }
 
+// VitestReadsEnv names the file testrun/vitest/file-reads.mjs writes, and
+// VitestReadsRootEnv the checkout whose reads it records.
+const (
+	VitestReadsEnv     = "ZETTEL_TESTRUN_READS"
+	VitestReadsRootEnv = "ZETTEL_TESTRUN_READS_ROOT"
+)
+
+// vitestReadsFlag has every worker load the recorder of its files' reads
+// before anything else.
+func vitestReadsFlag(repo string) string {
+	recorder := url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(repo, "testrun", "vitest", "file-reads.mjs"))}
+	return "--execArgv=--import=" + recorder.String()
+}
+
 // VitestItemsEnv names the file testrun/vitest/items-reporter.mjs writes.
 const VitestItemsEnv = "ZETTEL_TESTRUN_ITEMS"
 
@@ -395,28 +418,3 @@ const VitestItemsEnv = "ZETTEL_TESTRUN_ITEMS"
 // own files' inputs, so its config leaves `coverage.include` unset, and the
 // suite's one coverage merge applies it.
 const CoverageLoadedOnlyEnv = "ZETTEL_COVERAGE_LOADED_ONLY"
-
-// ParseVitestItems reads one chunk's items-reporter output: each test file's
-// whole cost to its chunk, keyed by its path relative to the package.
-func ParseVitestItems(path, dir string, want []string) (map[string]float64, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read the chunk's per-file costs: %w", err)
-	}
-	var costs map[string]float64
-	if err := json.Unmarshal(data, &costs); err != nil {
-		return nil, fmt.Errorf("%s is not an items-reporter file: %w", path, err)
-	}
-	got := map[string]float64{}
-	for file, secs := range costs {
-		rel, err := under(dir, file)
-		if err != nil {
-			return nil, err
-		}
-		if secs < 0 {
-			return nil, fmt.Errorf("%s has a negative cost %v", rel, secs)
-		}
-		got[rel] = secs
-	}
-	return got, matchItems(got, want)
-}

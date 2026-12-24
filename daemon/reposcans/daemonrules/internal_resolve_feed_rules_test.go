@@ -2,10 +2,7 @@ package daemonrules
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
-	"io/fs"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -21,7 +18,7 @@ const internalResolveFeedDir = "internal/resolve/feed"
 func TestEveryReaderOfAPromptsEntriesWalksThemThroughPromptEntries(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveFeedDir)
 	// Arrange
-	src, err := os.ReadFile("answers.go")
+	src, err := repofiles.ReadFile("answers.go")
 	if err != nil {
 		t.Fatalf("read answers.go: %v", err)
 	}
@@ -39,7 +36,7 @@ func TestEveryReaderOfAPromptsEntriesWalksThemThroughPromptEntries(t *testing.T)
 func TestToolCallsAndAsksShareOneStartPrecedence(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveFeedDir)
 	// Arrange: the source of every settled card's clock start.
-	src, err := os.ReadFile("toolcall.go")
+	src, err := repofiles.ReadFile("toolcall.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +51,7 @@ func TestToolCallsAndAsksShareOneStartPrecedence(t *testing.T) {
 func TestEveryComposerReadingTargetsThroughComposerTarget(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveFeedDir)
 	// Arrange
-	src, err := os.ReadFile("composer.go")
+	src, err := repofiles.ReadFile("composer.go")
 	if err != nil {
 		t.Fatalf("read composer.go: %v", err)
 	}
@@ -93,7 +90,7 @@ func TestEveryStoredRowSweepGoesThroughEachStoredRow(t *testing.T) {
 func TestBothHeldCardsDrawThroughTheOneDrawing(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveFeedDir)
 	// Arrange
-	src, err := os.ReadFile("held.go")
+	src, err := repofiles.ReadFile("held.go")
 	if err != nil {
 		t.Fatalf("read held.go: %v", err)
 	}
@@ -114,47 +111,40 @@ func TestBothHeldCardsDrawThroughTheOneDrawing(t *testing.T) {
 func TestTheReplayedPerTurnReadsAreReadRecordedCalls(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveFeedDir)
 	// Arrange
-	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
-	if err != nil {
-		t.Fatalf("parse the package: %v", err)
-	}
 	want := map[string]bool{"recordedAddresses": false, "recordedSenders": false, "recordedCloses": false}
 
 	// Act
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
-			for _, decl := range file.Decls {
-				fn, ok := decl.(*ast.FuncDecl)
-				if !ok || fn.Recv == nil {
-					continue
-				}
-				if _, named := want[fn.Name.Name]; !named {
-					continue
-				}
-				helper, direct := false, false
-				ast.Inspect(fn.Body, func(n ast.Node) bool {
-					call, ok := n.(*ast.CallExpr)
-					if !ok {
-						return true
-					}
-					switch fun := call.Fun.(type) {
-					case *ast.Ident:
-						helper = helper || fun.Name == "readRecorded"
-					case *ast.SelectorExpr:
-						if deps, ok := fun.X.(*ast.SelectorExpr); ok && deps.Sel.Name == "deps" {
-							direct = true
-						}
-					}
-					return true
-				})
-				if !helper || direct {
-					t.Errorf("%s does not read through readRecorded alone", fn.Name.Name)
-				}
-				want[fn.Name.Name] = true
+	sourcescan.EachSourceIn(t, ".", false, func(fset *token.FileSet, file *ast.File) {
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv == nil {
+				continue
 			}
+			if _, named := want[fn.Name.Name]; !named {
+				continue
+			}
+			helper, direct := false, false
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				switch fun := call.Fun.(type) {
+				case *ast.Ident:
+					helper = helper || fun.Name == "readRecorded"
+				case *ast.SelectorExpr:
+					if deps, ok := fun.X.(*ast.SelectorExpr); ok && deps.Sel.Name == "deps" {
+						direct = true
+					}
+				}
+				return true
+			})
+			if !helper || direct {
+				t.Errorf("%s does not read through readRecorded alone", fn.Name.Name)
+			}
+			want[fn.Name.Name] = true
 		}
-	}
+	})
 
 	// Assert
 	for name, found := range want {
@@ -167,7 +157,7 @@ func TestTheReplayedPerTurnReadsAreReadRecordedCalls(t *testing.T) {
 func TestEveryRecordedHeadRewriteGoesThroughOneHelper(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveFeedDir)
 	// Arrange
-	source, err := os.ReadFile("mergefold_test.go")
+	source, err := repofiles.ReadFile("mergefold_test.go")
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
@@ -187,7 +177,7 @@ func TestEveryRecordedHeadRewriteGoesThroughOneHelper(t *testing.T) {
 func TestThePromptQueueMirrorDrawsThroughPromptRow(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveFeedDir)
 	// Arrange
-	raw, err := os.ReadFile("../../promptqueue/deliver.go")
+	raw, err := repofiles.ReadFile("../../promptqueue/deliver.go")
 	if err != nil {
 		t.Fatalf("ReadFile: %v", err)
 	}
@@ -210,7 +200,7 @@ func TestTheRowRepublishersShareRepublishRows(t *testing.T) {
 	for fn, file := range files {
 		t.Run(fn, func(t *testing.T) {
 			// Arrange.
-			parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+			parsed, err := sourcescan.ParseFile(file)
 			if err != nil {
 				t.Fatalf("parse %s: %v", file, err)
 			}
@@ -267,7 +257,7 @@ func TestNoSourceHandRollsThePromptRowTest(t *testing.T) {
 func TestTheChosenLabelsAreOrderedThroughInServedOrder(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveFeedDir)
 	// Arrange: a hand-rolled ordering that drifted from the helper fails here.
-	source, err := os.ReadFile("questiondraft.go")
+	source, err := repofiles.ReadFile("questiondraft.go")
 	if err != nil {
 		t.Fatalf("read questiondraft.go: %v", err)
 	}
@@ -297,7 +287,7 @@ func TestFeedTestsLookUpRowsThroughTheSharedHelper(t *testing.T) {
 		if file == "resolver_test.go" {
 			continue
 		}
-		text, err := os.ReadFile(file)
+		text, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
 		}
@@ -440,7 +430,7 @@ func TestEveryCreatedShellInTheseTestsIsBuiltByCreatedShell(t *testing.T) {
 	for _, file := range []string{"subagent_test.go", "turnended_test.go"} {
 		t.Run(file, func(t *testing.T) {
 			// Arrange.
-			text, err := os.ReadFile(file)
+			text, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -466,7 +456,7 @@ func TestEveryCreatedShellInTheseTestsIsBuiltByCreatedShell(t *testing.T) {
 func TestEveryReleasedHoldIsDrawnThroughOneHelper(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveFeedDir)
 	// Arrange.
-	source, err := os.ReadFile("subagent.go")
+	source, err := repofiles.ReadFile("subagent.go")
 	if err != nil {
 		t.Fatalf("reading subagent.go: %v", err)
 	}
@@ -507,13 +497,12 @@ func TestOnlyInterruptedArmBuildsTheInterruptedOutcome(t *testing.T) {
 	sourcescan.InPackage(t, internalResolveFeedDir)
 	// Arrange
 	files := sourcescan.Production(t, internalResolveFeedDir)
-	fset := token.NewFileSet()
 
 	// Act
 	var builders []string
 	for _, file := range files {
 		name := file.Name
-		parsed, err := parser.ParseFile(fset, name, file.Source, 0)
+		parsed, err := file.Parse()
 		if err != nil {
 			t.Fatalf("parse %s: %v", name, err)
 		}

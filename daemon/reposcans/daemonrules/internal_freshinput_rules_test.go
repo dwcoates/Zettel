@@ -3,7 +3,6 @@ package daemonrules
 import (
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -37,7 +36,7 @@ func TestNoDaemonSiteHandRollsTheFreshInputSum(t *testing.T) {
 		if filepath.Base(filepath.Dir(path)) == "freshinput" {
 			return nil
 		}
-		src, err := os.ReadFile(path)
+		src, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

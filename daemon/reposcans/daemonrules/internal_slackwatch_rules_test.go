@@ -1,10 +1,10 @@
 package daemonrules
 
 import (
-	"os"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -20,7 +20,7 @@ func TestEveryWatcherNoticeSubmitsThroughTheWatchersComposer(t *testing.T) {
 	for _, file := range []string{"digest.go", "../prwatch/poller.go"} {
 		t.Run(file, func(t *testing.T) {
 			// Arrange
-			raw, err := os.ReadFile(file)
+			raw, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatal(err)
 			}

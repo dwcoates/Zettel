@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 	"zettel/testrun/internal/cores"
+	"zettel/testrun/internal/unitout"
 	"zettel/testrun/testenv"
 
 	"zettel/testrun/internal/sched"
@@ -597,6 +598,47 @@ func TestRunFailsAPassingUnitWhoseTimingsAreUnreadable(t *testing.T) {
 	}
 }
 
+func TestRunFailsAPassingUnitWhoseFilesReadsAreRefused(t *testing.T) {
+	// Arrange
+	s := spec("webapp#00", "webapp")
+	s.CheckReads = func() error { return errors.New("a.test.ts reads data/b.json") }
+	r, out, errOut := newRunner(1, &fakeExec{scripts: map[string]script{}})
+
+	// Act
+	_, suites, err := r.Run(context.Background(), []Spec{s})
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := suiteByName(suites, "webapp"); got.Outcome != Failed {
+		t.Fatalf("suite = %+v, want failed", got)
+	}
+	if !strings.Contains(errOut.String(), "unit webapp#00 (webapp) passed but its files' reads are refused: a.test.ts reads data/b.json") ||
+		!strings.Contains(out.String(), "unit webapp#00: a.test.ts reads data/b.json") {
+		t.Fatalf("want the refusal logged and shown in the unit's output; out:\n%s\nerr:\n%s", out, errOut)
+	}
+}
+
+func TestRunLeavesTheReadsOfAFailedUnitUnjudged(t *testing.T) {
+	// Arrange
+	s := spec("webapp#00", "webapp")
+	judged := false
+	s.CheckReads = func() error { judged = true; return nil }
+	r, _, _ := newRunner(1, &fakeExec{scripts: map[string]script{"webapp#00": {exit: 1}}})
+
+	// Act
+	_, _, err := r.Run(context.Background(), []Spec{s})
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if judged {
+		t.Fatal("a failed unit's reads were judged; its own failure is what the run reports")
+	}
+}
+
 func TestRunRecordsTheTestTimesOfAPassedAndAFailedUnit(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -611,9 +653,9 @@ func TestRunRecordsTheTestTimesOfAPassedAndAFailedUnit(t *testing.T) {
 			// Arrange
 			s := spec("go#00", "daemon")
 			var told []bool
-			s.Tests = func(out []byte, passed bool) ([]testtimes.Test, error) {
+			s.Tests = func(out []byte, passed bool) ([]unitout.Test, error) {
 				told = append(told, passed)
-				return []testtimes.Test{{Suite: "daemon", Name: string(bytes.TrimSpace(out)), Seconds: 2}}, nil
+				return []unitout.Test{{Suite: "daemon", Name: string(bytes.TrimSpace(out)), Seconds: 2}}, nil
 			}
 			r, _, _ := newRunner(1, &fakeExec{scripts: map[string]script{"go#00": {output: "x.TestA\n", exit: tt.exit}}})
 
@@ -637,7 +679,7 @@ func TestRunRecordsTheTestTimesOfAPassedAndAFailedUnit(t *testing.T) {
 func TestRunFailsAPassingUnitWhoseTestTimesAreUnreadable(t *testing.T) {
 	// Arrange
 	s := spec("go#00", "daemon")
-	s.Tests = func([]byte, bool) ([]testtimes.Test, error) { return nil, errors.New("no tests file") }
+	s.Tests = func([]byte, bool) ([]unitout.Test, error) { return nil, errors.New("no tests file") }
 	r, _, errOut := newRunner(1, &fakeExec{scripts: map[string]script{}})
 
 	// Act
@@ -658,7 +700,7 @@ func TestRunFailsAPassingUnitWhoseTestTimesAreUnreadable(t *testing.T) {
 func TestRunRecordsAFailedUnitsUnreadableTestTimesAtInfo(t *testing.T) {
 	// Arrange
 	s := spec("go#00", "daemon")
-	s.Tests = func([]byte, bool) ([]testtimes.Test, error) { return nil, errors.New("no tests file") }
+	s.Tests = func([]byte, bool) ([]unitout.Test, error) { return nil, errors.New("no tests file") }
 	r, out, errOut := newRunner(1, &fakeExec{scripts: map[string]script{"go#00": {exit: 1}}})
 
 	// Act
@@ -1320,14 +1362,14 @@ func TestRunFailsANamedChunkThatRanNoneOfItsTests(t *testing.T) {
 	tests := []struct {
 		name      string
 		named     bool
-		ran       []testtimes.Test
+		ran       []unitout.Test
 		want      Outcome
 		wantError bool
 	}{
 		{name: "a named chunk that ran none fails", named: true, want: Failed, wantError: true},
-		{name: "a named chunk that ran its test passes", named: true, ran: []testtimes.Test{{Suite: "ert", Name: "case-a"}}, want: Passed},
-		{name: "a named chunk that skipped every test fails", named: true, ran: []testtimes.Test{{Suite: "ert", Name: "case-a", Outcome: testtimes.Skip}, {Suite: "ert", Name: "case-b", Outcome: testtimes.Skip}}, want: Failed, wantError: true},
-		{name: "a named chunk that ran one test beside skipped ones passes", named: true, ran: []testtimes.Test{{Suite: "ert", Name: "case-a", Outcome: testtimes.Skip}, {Suite: "ert", Name: "case-b", Outcome: testtimes.Pass}}, want: Passed},
+		{name: "a named chunk that ran its test passes", named: true, ran: []unitout.Test{{Suite: "ert", Name: "case-a"}}, want: Passed},
+		{name: "a named chunk that skipped every test fails", named: true, ran: []unitout.Test{{Suite: "ert", Name: "case-a", Outcome: unitout.Skip}, {Suite: "ert", Name: "case-b", Outcome: unitout.Skip}}, want: Failed, wantError: true},
+		{name: "a named chunk that ran one test beside skipped ones passes", named: true, ran: []unitout.Test{{Suite: "ert", Name: "case-a", Outcome: unitout.Skip}, {Suite: "ert", Name: "case-b", Outcome: unitout.Pass}}, want: Passed},
 		{name: "a whole chunk that ran none passes", want: Passed},
 	}
 	for _, tt := range tests {
@@ -1335,7 +1377,7 @@ func TestRunFailsANamedChunkThatRanNoneOfItsTests(t *testing.T) {
 			// Arrange
 			s := spec("ert#00", "ert")
 			s.NamesTests = tt.named
-			s.Tests = func([]byte, bool) ([]testtimes.Test, error) { return tt.ran, nil }
+			s.Tests = func([]byte, bool) ([]unitout.Test, error) { return tt.ran, nil }
 			r, _, errOut := newRunner(1, &fakeExec{scripts: map[string]script{}})
 
 			// Act
@@ -1376,8 +1418,8 @@ func TestRunTagsEachUnitAndGivesItsTestsTheirShareOfItsCPU(t *testing.T) {
 	t0 := time.Unix(1_800_000_000, 0)
 	s := spec("daemon#00", "daemon")
 	s.Env = []string{"OWN=1"}
-	s.Tests = func([]byte, bool) ([]testtimes.Test, error) {
-		return []testtimes.Test{{Name: "a", Start: t0, Seconds: 1}, {Name: "b", Start: t0, Seconds: 1}}, nil
+	s.Tests = func([]byte, bool) ([]unitout.Test, error) {
+		return []unitout.Test{{Name: "a", Start: t0, Seconds: 1}, {Name: "b", Start: t0, Seconds: 1}}, nil
 	}
 	e := &fakeExec{scripts: map[string]script{"daemon#00": {usage: Usage{CPU: 3}}}}
 	cpu := &fakeUnitCPU{slices: map[string][]testtimes.CPUSlice{"daemon#00": {{From: t0, To: t0.Add(time.Second), CPU: 3}}}}
@@ -1430,8 +1472,8 @@ func TestRunTagsEveryUnitWhenItMeasuresNoTestsCPU(t *testing.T) {
 func TestRunFailsAPassingUnitWhoseTestsCPUCannotBeToldApart(t *testing.T) {
 	// Arrange: one test says its start, another that took time does not.
 	s := spec("daemon#00", "daemon")
-	s.Tests = func([]byte, bool) ([]testtimes.Test, error) {
-		return []testtimes.Test{{Name: "a", Start: time.Unix(1_800_000_000, 0), Seconds: 1}, {Name: "b", Seconds: 1}}, nil
+	s.Tests = func([]byte, bool) ([]unitout.Test, error) {
+		return []unitout.Test{{Name: "a", Start: time.Unix(1_800_000_000, 0), Seconds: 1}, {Name: "b", Seconds: 1}}, nil
 	}
 	r, _, errOut := newRunner(1, &fakeExec{scripts: map[string]script{"daemon#00": {usage: Usage{CPU: 2}}}})
 	r.CPU = &fakeUnitCPU{}
@@ -1464,8 +1506,8 @@ func TestRunFailsAPassingUnitWhoseTestsCPUCannotBeToldApart(t *testing.T) {
 func TestRunWithoutCPUGivesNoTestCPU(t *testing.T) {
 	// Arrange
 	s := spec("daemon#00", "daemon")
-	s.Tests = func([]byte, bool) ([]testtimes.Test, error) {
-		return []testtimes.Test{{Name: "a", Seconds: 1}}, nil
+	s.Tests = func([]byte, bool) ([]unitout.Test, error) {
+		return []unitout.Test{{Name: "a", Seconds: 1}}, nil
 	}
 	e := &fakeExec{scripts: map[string]script{"daemon#00": {usage: Usage{CPU: 2}}}}
 	r, _, _ := newRunner(1, e)

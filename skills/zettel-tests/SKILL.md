@@ -281,21 +281,25 @@ for "waiting for CPU" (the run's events carry `waiting_for_cpu` and
 
 - Every roster suite (`testrun/roster/roster.go`) declares `Reuse`, what its units read beyond what the runner derives, or `NeverReused`, a written reason it can never be reused.
   - `roster.Check` refuses a suite with neither or with both, at the start of every run and in `TestEverySuiteDeclaresItsInputs`, so a new suite lands with its declaration.
-  - `NeverReused` is only for a suite no profile can confine (a container's daemon reads the checkout outside it, a harness walks the whole module) or whose verdict is not a function of its inputs (a latency measurement).
+  - `NeverReused` is only for a suite no profile can confine (a container's daemon reads the checkout outside it) or whose verdict is not a function of its inputs (a latency measurement).
 - Reuse is per UNIT: a Go package (unit or integration, a tagged pass named `<package>[<tags>]`), a vitest test file, an ERT test file, a suite-wide check (`typecheck`, the e2e suite's `vet`), or a whole script or e2e suite.
   - A GoModule suite's package owns its own vet verdict: its check unit (`<suite>:<package>:vet`) belongs to the package's unit, and the pass's one vet (`<suite>:vet`) vets only the packages whose units run. A package without test files is a unit of its vet check alone.
   - A unit's inputs are derived by the tools, never kept by hand: a Go package's from `go list -deps -test` (every package its test binary links, their testdata and embedded files, go.mod, go.sum; an integration pass's from the files its test binary and programs compile and its own testdata, never a dependency's test files or prose), a vitest file's from its import graph, an ERT file's from what it and the helpers load.
   - A run skips every unit whose inputs an earlier green run on the host passed it on, from any workspace: a unit's key is its inputs' bytes, never a checkout path, branch or workspace.
   - Two inputs are not read by their bytes:
     - What git ignores (session state, build output) is never part of a key.
-    - Generated protobuf code (`proto/gen/`) is read by its symbols: a unit's key holds the fingerprint of every message, enum and service its other inputs name, closed over what each holds, so a comment-only `.proto` edit re-runs nothing and a changed symbol re-runs only the units that name it (`testrun/internal/reuse/bindings.go`).
+    - Generated protobuf code (`proto/gen/`) is read by its symbols: a unit's key holds the fingerprint of every message, enum and service its other inputs name, closed over what each holds, so a comment-only `.proto` edit re-runs nothing and a changed symbol re-runs only the units that name it (`testrun/internal/reuse/bindings.go`). The symbols are read from the generated Go and TypeScript files themselves, never from `proto/src`, so a `.proto` edited and not regenerated changes no key; Swift's generated files are read by their bytes. A generated file a test reads as text (`confine.InputSet.AddText`) is read by its bytes.
   - What a whole-suite unit hands to a node tool it starts itself (the e2e suite's webapp layer) is named as `Reuse.Imports`, files or directories of them, and derived from their import graphs.
-  - A scan of the checkout (`repo-scans`, `Reuse.SourcesOnly`) is refused what git ignores, so it lists files through `daemon/reposcans/internal/repofiles`, never `filepath.WalkDir`, `filepath.Glob` or `os.ReadDir`.
-  - A script suite with `Reuse.Scripts` reads its script and, transitively, every script of those directories one it reads names, never a whole directory.
+  - A scan of the checkout (`repo-scans`, `Reuse.SourcesOnly`) is refused what git ignores, so it lists files through `daemon/reposcans/internal/repofiles`, never `filepath.WalkDir`, `filepath.Glob` or `os.ReadDir`, and reads and parses files through `repofiles.ReadFile` and `sourcescan.ParseFile`, which do each once a process. It goes in the package that already reads its trees (`daemon/reposcans/doc.go`).
+  - A script suite with `Reuse.Scripts` reads its script and, transitively, every script of those directories one it reads names, never a whole directory. A name counts as a whole word outside whole-line comments and messages printed to stderr. The shell scripts among its `Reuse.Inputs` are read the same way. A script reached by a name built at run time is declared.
   - A unit that passed is recorded though its suite failed, so the rerun after a fix runs only the failed units and those whose inputs the fix touched.
 - Each unit runs confined to exactly the inputs its key covers. A test failing with "Operation not permitted" on a checkout file reads an undeclared input.
+  - A vitest batch failing with "reads that only another file ... declares" names the file and the path: declare the path under that file in the suite's `Reuse.Units`.
   - Declare it for that unit in `Reuse.Units["<unit>"]`, or in `Reuse.Inputs` only when every unit of the suite reads it. Never widen a profile.
   - A refused read does not always say "operation not permitted": a listing of an undeclared directory comes back EMPTY (`filepath.Glob` drops the refusal), so a scan that globs a directory fails on finding nothing. Its declaration is the directory (a `/`-suffixed subtree).
+  - A harness never walks the checkout itself: the walk is a repository scan in `daemon/reposcans` (`checkoutscans` for one of every file), and the harness tests the script on fixtures with ordinary inputs.
+  - What a unit reads of the HOST that no file, tool or keyed variable holds (who is signed in, a CPU clamp) is a `Reuse.HostFacts` entry of that unit: a command of the checkout whose output's digest joins the key.
+  - A unit that reads `proto/gen/` as text rather than through its symbols is named in `Reuse.BindingBytes`, which keys it on the bytes.
   - A unit whose reads cannot be enumerated goes in `Reuse.Never` with why: it runs unconfined and is never recorded.
   - A targeted run (`-go DIR=Test`, `-vitest FILE=name`) is confined the same way, so a named test that adds an undeclared read fails in it too, though it proves only the reads of the tests it ran.
 - vitest and ERT files run in BATCHES, one process per batch (`testrun/internal/suites/batch.go`): files of one area (a vitest file's most imported `src/` directory, an ERT file's module family), at most the suite's own `Batch.Max` per batch, areas under its `Batch.Min` pooled (`roster.Suite.Batch`, default 48 and 12). A batch is one process, but reuse is per FILE (`reuse.decideBatch`): a batch runs only its files whose own inputs changed since each last passed, confined to those files' inputs together, and regrouping files or changing a suite's batch size never forces a rerun; so a batch's size trades only process starts.
@@ -309,7 +313,7 @@ for "waiting for CPU" (the run's events carry `waiting_for_cpu` and
 
 - A change that makes a suite slower or costlier is a defect, fixed before it lands. Report it in numbers: the suite's wall time and CPU before and after.
 - vitest and ERT stay batched; one process per file came back once and made `webapp` take 15.6 minutes in the gate (pitfall 15).
-- `NeverReused` is the owner's to grant: a new never-reused suite, or a suite becoming one, needs their approval. Today's list is `proto`, the coverage-only suites, the `e2e-perf` measurements and a few whole-module script harnesses.
+- `NeverReused` is the owner's to grant: a new never-reused suite, or a suite becoming one, needs their approval. Today's list is the coverage-only suites and the `e2e-perf` measurements.
 - No test needs Docker; the Emacs e2e layer was removed for it (2026-11-13, reviewed 2026-11-20, `e2e/AGENTS.md`). An e2e step proves a real seam and names it (`Seam:`); what one system can prove goes to that system's tier.
 - Measuring what the suites cost is done only at the user's explicit request: `-no-reuse -as-user`, fresh then rerun, in High Power Mode (Low Power roughly doubles the times), reported per suite. Reference, 2026-11-13, governed: `webapp`+`shim`+`ert` fresh 4.7 min, rerun 10s.
 
@@ -666,6 +670,13 @@ coverage impact (always none).
     - Fix: `isolate: false` in the package's config, and `--isolate` on its coverage runs alone. A setup file hands each file the worker as it started (`agent-shim/claude/shim/test/worker-hygiene.ts`). Before, by the gates' records of 2026-12-20 to 2026-12-23: 74 CPU-s a run by the units' means, 105 by their highest. After: 44 CPU-s in one named run of every file; the gates' figure is still to come.
     - Pitfalls inside the fix: a module mock without `vi.resetModules()` before and after it either does nothing or outlives its file, so hand the code its dependency instead. A logger shared by the worker outlives its 300 s debug window, so the setup gives it a clock that stands still.
     - Coverage impact: none; every file runs with its assertions unchanged.
+
+34. **Source scans grouped by where they were written, each reading and parsing the tree again.**
+    - Evidence (2026-12-23): one package of 42 unrelated tests declared the whole repository, so each of the last 100 landings on master reran all of them, 15.7 CPU-s; `daemonrules` cost about 19.9 CPU-s a gate that ran it, since about 45 rules each walked and parsed the whole daemon, and every chunk began again.
+    - Fix: scans are packages by what they read, each its own unit with its own inputs (`daemon/reposcans/doc.go` says where a new one goes), and a process reads, lists and parses each file of the checkout once (`reposcans/internal/repofiles`, `reposcans/internal/sourcescan`). A pattern run over every line looks for its literal text first: the wait-doubling rule went from 1.36s to 0.12s.
+    - Measured after (one run, 2026-12-23, load average 23 to 34, seven `daemonrules` chunks): the scans once in the one package 5.3 CPU-s together, `daemonrules` 11.7, and the suite's longest unit 3.8s of wall against 10.9s. Of the same 100 landings, `.` reruns at 100, `selection` at 67, `goscans` at 58, `wiredecoders` at 35 at most, `agreements` at 18.
+    - Not done: cutting `daemonrules` by the area each rule reads. A rule over one package costs milliseconds, the rules over the whole daemon rerun on any daemon change however they are grouped, and each package more is one more binary to link.
+    - Coverage impact: none; every scan keeps its name and assertions, and a scan that reads nothing now fails.
 
 ## Changes that LOOK faster and are refused
 

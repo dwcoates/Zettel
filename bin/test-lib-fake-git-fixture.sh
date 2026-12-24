@@ -92,16 +92,6 @@ test_two_commit_repo_refuses_an_unknown_hook() {
   fi
 }
 
-# The call sites share the helpers: no harness unsets the live bindings or
-# installs a hook into a fake repository itself.
-test_no_harness_hand_rolls_the_fixture_setup() {
-  local found
-  found="$(grep -rlE 'unset GIT_DIR|^[[:space:]]*cp .*/hooks/|git commit -qm two' --include='test-*.sh' \
-    "$REPO_DIR/bin" "$REPO_DIR/.githooks" "$REPO_DIR/.claude" "$REPO_DIR/bin" "$REPO_DIR/scripts" || true)"
-  found="$(grep -v '/test-lib-fake-git-fixture\.sh$' <<<"$found" || true)"
-  if [ -z "$found" ]; then pass "no harness hand-rolls the fixture setup lib-fake-git-fixture.sh provides"; else fail "these harnesses hand-roll it; source lib-fake-git-fixture.sh instead:" "$found"; fi
-}
-
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do
   "$t"
 done

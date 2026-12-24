@@ -1,21 +1,20 @@
 package reuse
 
 import (
-	"bufio"
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"zettel/testrun/internal/command"
+	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/gitinfo"
 )
 
 // HostDeps are Deps over the real host: the checkout holding module, every
 // checkout of its repository, the host's pass store, and the real go, git and
-// sandbox-exec.
+// sandbox-exec. What git ignores and the decision's cache are not among them:
+// they are read once the suites are built (Runner.StartDeciding).
 func HostDeps(module, self, profileDir string, seats SeatHolder, log Logger) (Deps, error) {
 	abs, err := filepath.Abs(module)
 	if err != nil {
@@ -25,7 +24,11 @@ func HostDeps(module, self, profileDir string, seats SeatHolder, log Logger) (De
 	if err != nil {
 		return Deps{}, fmt.Errorf("reuse: resolve the repository root %s: %w", module, err)
 	}
-	roots, err := checkouts(repo)
+	listed, err := gitinfo.Output(repo, "worktree", "list", "--porcelain")
+	if err != nil {
+		return Deps{}, err
+	}
+	roots, err := confine.Checkouts(repo, listed)
 	if err != nil {
 		return Deps{}, err
 	}
@@ -33,22 +36,16 @@ func HostDeps(module, self, profileDir string, seats SeatHolder, log Logger) (De
 	if err != nil {
 		return Deps{}, err
 	}
-	ignored, err := ExecIgnored(repo)
-	if err != nil {
-		return Deps{}, err
-	}
-	bindings, err := ExecBindings(repo)
-	if err != nil {
-		return Deps{}, err
-	}
 	return Deps{
-		Repo: repo, DenyRoots: roots, Ignored: ignored, Bindings: bindings,
-		ListIgnored: func() (Ignored, error) { return ExecIgnored(repo) },
-		Store:       Store{Dir: storeDir}, GoList: MemoGoList(HeldGoList(seats, ExecGoList)), Hashes: NewHashCache(),
-		Toolchain: hostToolchain(storeDir), Environ: os.Environ(),
+		Repo: repo, DenyRoots: roots,
+		ListIgnored:  func() (Ignored, error) { return ExecIgnored(repo) },
+		IgnoredAmong: func(paths []string) ([]string, error) { return gitinfo.Ignores(repo, paths) },
+		ReadBindings: func() (*Bindings, error) { return ReadBindings(repo) },
+		Store:        Store{Dir: storeDir}, GoList: MemoGoList(HeldGoList(seats, ExecGoList)),
+		Toolchain: hostToolchain(storeDir), HostFact: execHostFact(repo), Environ: os.Environ(),
 		Self: self, ProfileDir: profileDir,
 		Probe: func() error {
-			return ProbeSandbox(execProbe)
+			return confine.ProbeSandbox(execProbe)
 		},
 		Head: func() (string, string, bool, error) {
 			branch, commit, err := gitinfo.Head(repo)
@@ -69,42 +66,4 @@ func execProbe(name string, args ...string) error {
 		What: "probe the sandbox", Limit: sandboxProbeLimit, Name: name, Args: args,
 	})
 	return err
-}
-
-// checkouts is every worktree of the repository at repo, resolved through
-// symlinks: `git worktree list` names the main checkout and every linked one.
-func checkouts(repo string) ([]string, error) {
-	out, err := gitinfo.Output(repo, "worktree", "list", "--porcelain")
-	if err != nil {
-		return nil, err
-	}
-	var roots []string
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	for sc.Scan() {
-		p, ok := strings.CutPrefix(sc.Text(), "worktree ")
-		if !ok {
-			continue
-		}
-		real, err := filepath.EvalSymlinks(p)
-		if err != nil {
-			// A worktree git still lists but whose directory is gone holds no
-			// files to read: nothing to deny.
-			if os.IsNotExist(err) {
-				continue
-			}
-			return nil, fmt.Errorf("reuse: resolve the checkout %s: %w", p, err)
-		}
-		roots = append(roots, real)
-	}
-	if err := sc.Err(); err != nil {
-		return nil, fmt.Errorf("reuse: read git worktree list: %w", err)
-	}
-	found := false
-	for _, r := range roots {
-		found = found || r == repo
-	}
-	if !found {
-		return nil, fmt.Errorf("reuse: git worktree list does not name the checkout %s", repo)
-	}
-	return roots, nil
 }

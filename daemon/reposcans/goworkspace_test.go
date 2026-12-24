@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"zettel/daemon/reposcans/internal/repofiles"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // notOurModules are the directories whose go.mod files are a test's input or
@@ -63,8 +64,8 @@ func usedModules(work string) []string {
 // version of a shared dependency unseen.
 func TestEveryGoModuleIsInTheWorkspace(t *testing.T) {
 	// Arrange.
-	root := repoRoot(t)
-	work, err := os.ReadFile(filepath.Join(root, "go.work"))
+	root := sourcescan.RepoRoot(t)
+	work, err := repofiles.ReadFile(filepath.Join(root, "go.work"))
 	if err != nil {
 		t.Fatal(err)
 	}

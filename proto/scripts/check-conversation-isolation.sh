@@ -46,14 +46,46 @@
 # is by NAMING the forbidden package in the comments of the code that must not
 # use it, and a gate that punished the documentation would be deleted in a week.
 #
-# Usage: check-conversation-isolation.sh [repo-root]
+# Usage: check-conversation-isolation.sh [--contract-only | --sources-from LIST] [repo-root]
 # Defaults to the Zettel module containing this script.
+#
+#   --contract-only      check only what the contract itself says (I8, below),
+#                        reading nothing outside proto/. The proto suite runs
+#                        this (scripts/test-validate.sh), so a daemon or webapp
+#                        change does not rerun it.
+#   --sources-from LIST  read I7's sources from LIST, one repo-root-relative
+#                        path per line, instead of walking the forbidden roots.
+#                        The repository scan runs this over the sources git
+#                        holds (daemon/reposcans/checkoutscans), so a merge
+#                        gate checks I7 whenever the daemon or webapp changes.
+#
+# Every generation route (the Makefile's codegen-gate) runs both checks.
 #
 # Every violation in the tree is reported before the script exits nonzero: a
 # gate that stops at the first one turns a cleanup into N build runs.
 set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+contract_only=0
+source_list=""
+case "${1:-}" in
+    --contract-only)
+        contract_only=1
+        shift
+        ;;
+    --sources-from)
+        if [ "$#" -lt 2 ] || [ ! -f "$2" ]; then
+            printf 'conversation-isolation: --sources-from needs a file listing the sources, got %s\n' "${2:-nothing}" >&2
+            exit 2
+        fi
+        source_list="$2"
+        shift 2
+        ;;
+    -*)
+        printf 'conversation-isolation: unknown option %s\n' "$1" >&2
+        exit 2
+        ;;
+esac
 ROOT="${1:-$(cd "$THIS_DIR/../.." && pwd)}"
 
 # The proto package, and the Go import path its bindings generate into. Both
@@ -75,95 +107,116 @@ fi
 # one. Producers (shim, sidecar) and the store itself are deliberately absent.
 FORBIDDEN_ROOTS=(daemon webapp)
 
-present=0
-for rel in "${FORBIDDEN_ROOTS[@]}"; do
-    [ -d "$ROOT/$rel" ] && present=1
-done
-if [ "$present" -eq 0 ]; then
-    printf 'conversation-isolation: none of the forbidden roots (%s) exist under %s — the gate would pass vacuously\n' "${FORBIDDEN_ROOTS[*]}" "$ROOT" >&2
-    exit 2
-fi
-
-sources=()
-for rel in "${FORBIDDEN_ROOTS[@]}"; do
-    [ -d "$ROOT/$rel" ] || continue
-    while IFS= read -r -d '' f; do
-        sources+=("$f")
-    done < <(find "$ROOT/$rel" \
-        \( -name node_modules -o -name gen -o -name dist -o -name .git \) -prune -o \
-        \( -name '*.go' -o -name '*.ts' -o -name '*.proto' \) -type f -print0 | sort -z)
-done
-
-if [ "${#sources[@]}" -eq 0 ]; then
-    printf 'conversation-isolation: no sources found under %s — the gate would pass vacuously\n' "${FORBIDDEN_ROOTS[*]}" >&2
-    exit 2
-fi
-
-# ONLY A FILE NAMING ONE OF THE PACKAGES CAN VIOLATE, so a fixed-string grep
-# picks those files out before the awk pass reads anything. The awk reports a
-# line only when its code (the line minus its comments) contains one of the
-# three strings, and such a line contains it before stripping too, so a file the
-# grep passes over holds no violation: the answer is the same, by construction.
-# Measured 2026-11-23 over the daemon and the webapp (3702 sources): the awk
-# pass over every source took 1.6s and was all of a deploy's unchanged proto
-# step but its startup; the byte-wise (LC_ALL=C) grep takes 0.1s. A grep that
-# cannot read a file exits 2, which fails the gate rather than passing it.
-candidate_list="$(mktemp "${TMPDIR:-/tmp}/conversation-isolation.XXXXXX")"
-trap 'rm -f "$candidate_list"' EXIT
-grep_status=0
-LC_ALL=C grep -lF --null -e "$GO_PKG" -e "$PROTO_PKG" -e "$WRITE_PKG" -- "${sources[@]}" > "$candidate_list" || grep_status=$?
-if [ "$grep_status" -gt 1 ]; then
-    printf 'conversation-isolation: grep could not scan the sources under %s (exit %d) — the gate cannot answer\n' "${FORBIDDEN_ROOTS[*]}" "$grep_status" >&2
-    exit 2
-fi
-candidates=()
-while IFS= read -r -d '' f; do
-    candidates+=("$f")
-done < "$candidate_list"
-
-# One awk pass over the candidates, and none when there are none (awk handed
-# no file reads its standard input). Comments are stripped with the same
-# carry-across-lines logic the durable-isolation gate uses, so "mentioned in
-# prose" and "imported in code" cannot disagree about what counts as code.
 violations=""
-[ "${#candidates[@]}" -eq 0 ] || violations="$(
-    awk -v proto_pkg="$PROTO_PKG" -v go_pkg="$GO_PKG" -v write_pkg="$WRITE_PKG" -v root="$ROOT/" '
-    function strip(line,   out, p, b, l) {
-        out = ""
-        while (length(line) > 0) {
-            if (inblock) {
-                p = index(line, "*/")
-                if (p == 0) { return out }
-                inblock = 0
-                line = substr(line, p + 2)
-                continue
+# walked_sources ROOT-RELATIVE-DIR: every source under it, NUL-ended.
+walked_sources() {
+    find "$ROOT/$1" \
+        \( -name node_modules -o -name gen -o -name dist -o -name .git \) -prune -o \
+        \( -name '*.go' -o -name '*.ts' -o -name '*.proto' \) -type f -print0 | sort -z
+}
+
+# listed_sources ROOT-RELATIVE-DIR: every source under it that LIST names,
+# NUL-ended, by the same rule the walk selects by.
+listed_sources() {
+    awk -v root="$ROOT/" -v dir="$1/" '
+        index($0, dir) == 1 && /\.(go|ts|proto)$/ && !/(^|\/)(node_modules|gen|dist|\.git)\// { print root $0 }
+    ' "$source_list" | tr '\n' '\0'
+}
+
+# check_shimside_imports: I7. Sets violations, one line for each import of the
+# shim-side package under a forbidden root.
+check_shimside_imports() {
+    local present rel f grep_status sources candidates
+    present=0
+    for rel in "${FORBIDDEN_ROOTS[@]}"; do
+        [ -d "$ROOT/$rel" ] && present=1
+    done
+    if [ "$present" -eq 0 ]; then
+        printf 'conversation-isolation: none of the forbidden roots (%s) exist under %s — the gate would pass vacuously\n' "${FORBIDDEN_ROOTS[*]}" "$ROOT" >&2
+        exit 2
+    fi
+
+    sources=()
+    for rel in "${FORBIDDEN_ROOTS[@]}"; do
+        [ -d "$ROOT/$rel" ] || continue
+        while IFS= read -r -d '' f; do
+            sources+=("$f")
+        done < <(if [ -n "$source_list" ]; then listed_sources "$rel"; else walked_sources "$rel"; fi)
+    done
+
+    if [ "${#sources[@]}" -eq 0 ]; then
+        printf 'conversation-isolation: no sources found under %s — the gate would pass vacuously\n' "${FORBIDDEN_ROOTS[*]}" >&2
+        exit 2
+    fi
+
+    # ONLY A FILE NAMING ONE OF THE PACKAGES CAN VIOLATE, so a fixed-string grep
+    # picks those files out before the awk pass reads anything. The awk reports a
+    # line only when its code (the line minus its comments) contains one of the
+    # three strings, and such a line contains it before stripping too, so a file the
+    # grep passes over holds no violation: the answer is the same, by construction.
+    # Measured 2026-11-23 over the daemon and the webapp (3702 sources): the awk
+    # pass over every source took 1.6s and was all of a deploy's unchanged proto
+    # step but its startup; the byte-wise (LC_ALL=C) grep takes 0.1s. A grep that
+    # cannot read a file exits 2, which fails the gate rather than passing it.
+    candidate_list="$(mktemp "${TMPDIR:-/tmp}/conversation-isolation.XXXXXX")"
+    trap 'rm -f "$candidate_list"' EXIT
+    grep_status=0
+    LC_ALL=C grep -lF --null -e "$GO_PKG" -e "$PROTO_PKG" -e "$WRITE_PKG" -- "${sources[@]}" > "$candidate_list" || grep_status=$?
+    if [ "$grep_status" -gt 1 ]; then
+        printf 'conversation-isolation: grep could not scan the sources under %s (exit %d) — the gate cannot answer\n' "${FORBIDDEN_ROOTS[*]}" "$grep_status" >&2
+        exit 2
+    fi
+    candidates=()
+    while IFS= read -r -d '' f; do
+        candidates+=("$f")
+    done < "$candidate_list"
+
+    # One awk pass over the candidates, and none when there are none (awk handed
+    # no file reads its standard input). Comments are stripped with the same
+    # carry-across-lines logic the durable-isolation gate uses, so "mentioned in
+    # prose" and "imported in code" cannot disagree about what counts as code.
+    [ "${#candidates[@]}" -eq 0 ] || violations="$(
+        awk -v proto_pkg="$PROTO_PKG" -v go_pkg="$GO_PKG" -v write_pkg="$WRITE_PKG" -v root="$ROOT/" '
+        function strip(line,   out, p, b, l) {
+            out = ""
+            while (length(line) > 0) {
+                if (inblock) {
+                    p = index(line, "*/")
+                    if (p == 0) { return out }
+                    inblock = 0
+                    line = substr(line, p + 2)
+                    continue
+                }
+                b = index(line, "/*")
+                l = index(line, "//")
+                if (l > 0 && (b == 0 || l < b)) { return out substr(line, 1, l - 1) }
+                if (b > 0) {
+                    out = out substr(line, 1, b - 1)
+                    line = substr(line, b + 2)
+                    inblock = 1
+                    continue
+                }
+                return out line
             }
-            b = index(line, "/*")
-            l = index(line, "//")
-            if (l > 0 && (b == 0 || l < b)) { return out substr(line, 1, l - 1) }
-            if (b > 0) {
-                out = out substr(line, 1, b - 1)
-                line = substr(line, b + 2)
-                inblock = 1
-                continue
+            return out
+        }
+        FNR == 1 { inblock = 0 }
+        {
+            code = strip($0)
+            if (code == "") { next }
+            if (index(code, go_pkg) > 0 || index(code, proto_pkg) > 0 || index(code, write_pkg) > 0) {
+                name = FILENAME
+                sub("^" root, "", name)
+                printf "%s:%d: IMPORTS the conversation-shimside package\n", name, FNR
             }
-            return out line
         }
-        return out
-    }
-    FNR == 1 { inblock = 0 }
-    {
-        code = strip($0)
-        if (code == "") { next }
-        if (index(code, go_pkg) > 0 || index(code, proto_pkg) > 0 || index(code, write_pkg) > 0) {
-            name = FILENAME
-            sub("^" root, "", name)
-            printf "%s:%d: IMPORTS the conversation-shimside package\n", name, FNR
-        }
-    }
-    END { exit 0 }
-    ' "${candidates[@]}"
-)"
+        END { exit 0 }
+        ' "${candidates[@]}"
+    )"
+}
+if [ "$contract_only" -eq 0 ]; then
+    check_shimside_imports
+fi
 
 # INVARIANT I8 — THE DAEMON'S VIEW OF THE STORE IS READ-ONLY (owner ruling,
 # 2026-10-27). storeread.v1 is the one package the daemon reads the store
@@ -219,4 +272,8 @@ if [ "$status" -ne 0 ]; then
     exit "$status"
 fi
 
-printf 'conversation-isolation: %s is not imported by any daemon or webapp source, and storeread.v1 imports only the conversation vocabulary\n' "$PROTO_PKG"
+if [ "$contract_only" -eq 1 ]; then
+    printf 'conversation-isolation: storeread.v1 imports only the conversation vocabulary\n'
+else
+    printf 'conversation-isolation: %s is not imported by any daemon or webapp source, and storeread.v1 imports only the conversation vocabulary\n' "$PROTO_PKG"
+fi

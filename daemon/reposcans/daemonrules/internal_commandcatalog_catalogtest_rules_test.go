@@ -2,7 +2,6 @@ package daemonrules
 
 import (
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -30,7 +29,7 @@ func TestNoTestHandRollsANamedCatalog(t *testing.T) {
 		if d.IsDir() || !strings.HasSuffix(path, "_test.go") || strings.Contains(path, "catalogtest") {
 			return nil
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

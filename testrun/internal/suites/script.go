@@ -10,7 +10,8 @@ import (
 
 	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/run"
-	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/internal/unitout"
+	"zettel/testrun/internal/unitproc"
 	"zettel/testrun/roster"
 )
 
@@ -32,7 +33,7 @@ func listHarness(l Layout, s roster.Suite) (string, []string, error) {
 	}
 	out, err := command.Output(command.Call{
 		What: fmt.Sprintf("list %s's harness items", s.Name), Limit: harnessListLimit,
-		Dir: filepath.Dir(path), Env: append(append(os.Environ(), run.BashCompat), PinnedEnv()...), Name: path, Args: []string{"--list"},
+		Dir: filepath.Dir(path), Env: append(append(os.Environ(), unitproc.BashCompat), PinnedEnv()...), Name: path, Args: []string{"--list"},
 	})
 	if err != nil {
 		return "", nil, fmt.Errorf("suites: %w", err)
@@ -47,18 +48,18 @@ func listHarness(l Layout, s roster.Suite) (string, []string, error) {
 func splitScriptUnitsForItems(path string, s roster.Suite, items []string) Units {
 	chunk := func(id string, selected []string) run.Spec {
 		sp := spec(id, s.Name, filepath.Dir(path), []string{path, "--only", strings.Join(selected, ",")})
-		sp.Items = func(out []byte) (map[string]float64, error) { return ParseItemLines(out, selected) }
+		sp.Items = func(out []byte) (map[string]float64, error) { return unitout.ParseItemLines(out, selected) }
 		// A HARNESS GROUP IS ITS FINEST TEST: each group's time is its item's.
-		sp.Tests = func(out []byte, passed bool) ([]testtimes.Test, error) {
-			items, err := ParseItemLines(out, selected)
+		sp.Tests = func(out []byte, passed bool) ([]unitout.Test, error) {
+			items, err := unitout.ParseItemLines(out, selected)
 			if err != nil {
 				return nil, err
 			}
-			outcome := testtimes.Pass
+			outcome := unitout.Pass
 			if !passed {
-				outcome = testtimes.Fail
+				outcome = unitout.Fail
 			}
-			return testtimes.OfItems(s.Name, items, outcome), nil
+			return unitout.OfItems(s.Name, items, outcome), nil
 		}
 		return sp
 	}

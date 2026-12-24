@@ -1,13 +1,13 @@
 package reposcans
 
 import (
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
 	"zettel/daemon/reposcans/internal/repofiles"
+	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
 // scriptGoBuild is a shell line that compiles with the go command.
@@ -39,7 +39,7 @@ func unsharedGoBuilds(script string) []string {
 // passes them through GO_BUILD_FLAGS, which its harness checks.
 func TestEveryScriptsGoBuildSharesTheCompiledPackages(t *testing.T) {
 	// Arrange.
-	root := repoRoot(t)
+	root := sourcescan.RepoRoot(t)
 	builds := 0
 	scripts, err := repofiles.Glob(filepath.Join(root, "bin", "*.sh"))
 	if err != nil {
@@ -50,7 +50,7 @@ func TestEveryScriptsGoBuildSharesTheCompiledPackages(t *testing.T) {
 		if strings.HasPrefix(filepath.Base(path), "test-") && filepath.Base(path) != "test-all.sh" {
 			continue
 		}
-		script, err := os.ReadFile(path)
+		script, err := repofiles.ReadFile(path)
 		if err != nil {
 			t.Fatalf("read %s: %v", path, err)
 		}

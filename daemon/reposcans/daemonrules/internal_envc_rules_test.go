@@ -35,7 +35,7 @@ func TestEveryTestRunSeamRefusesThroughRequireTestRun(t *testing.T) {
 			strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		src, err := os.ReadFile(path)
+		src, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

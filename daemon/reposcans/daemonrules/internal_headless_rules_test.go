@@ -28,7 +28,7 @@ func TestNoHandRolledValidatedAskLoop(t *testing.T) {
 			return err
 		}
 		rel, _ := filepath.Rel(root, path)
-		body, err := os.ReadFile(path)
+		body, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -48,7 +48,7 @@ func TestShortAnswersValidateThroughWords(t *testing.T) {
 	sourcescan.InPackage(t, internalHeadlessDir)
 	for _, file := range []string{"../chat/abbreviate.go"} {
 		t.Run(file, func(t *testing.T) {
-			body, err := os.ReadFile(file)
+			body, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatal(err)
 			}

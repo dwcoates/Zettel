@@ -164,7 +164,7 @@ func copyAtomic(src, dst string) error {
 }
 
 // Logger is the run's canonical log (run.Log).
-type Logger interface {
+type Logger = interface {
 	Infof(format string, args ...any)
 	Errorf(format string, args ...any)
 }

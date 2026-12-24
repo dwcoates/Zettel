@@ -4,7 +4,7 @@
 #
 # The shell's one resolver of proto/vocab/home.json's contract, which the
 # other runtimes' resolvers are asserted against too. No other script joins a
-# default path of its own (test-lib-home.sh).
+# default path of its own (daemon/reposcans/checkoutscans).
 #
 # Each function prints its answer, or says why it has none on stderr and
 # returns non-zero: a caller under `set -e` assigns it on a line of its own,

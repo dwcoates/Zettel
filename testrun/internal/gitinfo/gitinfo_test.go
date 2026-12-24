@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -81,6 +82,53 @@ func TestDirty(t *testing.T) {
 	}
 }
 
+func TestIgnores(t *testing.T) {
+	tests := []struct {
+		name   string
+		paths  []string
+		script string
+		want   []string
+		// asked is what git was given to judge, "" for a git never run.
+		asked   string
+		wantErr string
+	}{
+		{name: "some of them", paths: []string{"a/dist/", "a/b.go", "we ird.log"}, script: `cat > "$ASKED"; printf './a/dist/\0./we ird.log\0'`,
+			want: []string{"a/dist/", "we ird.log"}, asked: "./a/dist/\x00./a/b.go\x00./we ird.log\x00"},
+		{name: "none of them, which git exits 1 for", paths: []string{"a/b.go"}, script: `cat > "$ASKED"; exit 1`, asked: "./a/b.go\x00"},
+		{name: "no path, which asks nothing", script: `exit 128`},
+		{name: "a git that fails", paths: []string{"a/b.go"}, script: `cat > "$ASKED"; echo 'fatal: bad index' >&2; exit 128`,
+			asked: "./a/b.go\x00", wantErr: "bad index"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			log := fakeGit(t, tt.script+"\n")
+			asked := filepath.Join(t.TempDir(), "asked")
+			t.Setenv("ASKED", asked)
+
+			// Act
+			got, err := Ignores("/repo", tt.paths)
+
+			// Assert
+			if tt.wantErr == "" && err != nil || tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("err = %v, want %q", err, tt.wantErr)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("Ignores = %q, want %q", got, tt.want)
+			}
+			calls, _ := os.ReadFile(log)
+			given, _ := os.ReadFile(asked)
+			wantCalls := ""
+			if tt.asked != "" {
+				wantCalls = "-C /repo check-ignore -z --stdin\n"
+			}
+			if string(calls) != wantCalls || string(given) != tt.asked {
+				t.Fatalf("git ran as %q on %q, want %q on %q", calls, given, wantCalls, tt.asked)
+			}
+		})
+	}
+}
+
 func TestAFailingGitIsNamedWithWhatItPrinted(t *testing.T) {
 	// Arrange
 	fakeGit(t, "echo 'fatal: not a git repository' >&2\nexit 128\n")
@@ -108,6 +156,10 @@ func TestAHangingGitFailsAtItsBound(t *testing.T) {
 		}},
 		{name: "a status", limit: &gitStatusLimit, zero: false, want: "git status --porcelain", run: func() (any, error) {
 			return Dirty("/repo")
+		}},
+		{name: "a judgement of paths", limit: &gitIgnoresLimit, zero: 0, want: "git check-ignore", run: func() (any, error) {
+			ignored, err := Ignores("/repo", []string{"a.log"})
+			return len(ignored), err
 		}},
 	}
 	for _, tt := range tests {

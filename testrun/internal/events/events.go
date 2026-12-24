@@ -22,7 +22,7 @@ import (
 	"zettel/testrun/internal/ramdisk"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/seats"
-	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/internal/unitout"
 )
 
 // TailBytes bounds how much of a failed unit's output its event carries; the
@@ -99,7 +99,7 @@ func UnitEndedOf(res run.Result, output []byte) *testrunv1.TestRunUnitEnded {
 // whichever batch runs it, the unit's in any other confined unit. "" for a
 // test of an unconfined unit, and for a batch's test whose file the run
 // cannot name.
-func TestDigest(spec run.Spec, t testtimes.Test) string {
+func TestDigest(spec run.Spec, t unitout.Test) string {
 	if spec.MemberDigests != nil {
 		digest, member := spec.MemberDigests[t.File]
 		if t.File != "" && !member {
@@ -110,20 +110,20 @@ func TestDigest(spec run.Spec, t testtimes.Test) string {
 	return spec.InputsDigest
 }
 
-func testResultOf(t testtimes.Test, digest string) *testrunv1.TestRunTestResult {
+func testResultOf(t unitout.Test, digest string) *testrunv1.TestRunTestResult {
 	r := &testrunv1.TestRunTestResult{Name: t.Name, WallMs: int64(t.Seconds * 1000)}
 	if digest != "" {
 		r.InputsDigest = &digest
 	}
 	switch t.Outcome {
-	case testtimes.Pass:
+	case unitout.Pass:
 		r.Outcome = &testrunv1.TestRunTestResult_Passed{Passed: &testrunv1.TestRunTestPassed{}}
-	case testtimes.Fail:
+	case unitout.Fail:
 		r.Outcome = &testrunv1.TestRunTestResult_Failed{Failed: &testrunv1.TestRunTestFailed{}}
-	case testtimes.Skip:
+	case unitout.Skip:
 		r.Outcome = &testrunv1.TestRunTestResult_Skipped{Skipped: &testrunv1.TestRunTestSkipped{}}
 	default:
-		panic("events: a test with an outcome testtimes does not define: " + t.Outcome)
+		panic("events: a test with an outcome unitout does not define: " + t.Outcome)
 	}
 	return r
 }

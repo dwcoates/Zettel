@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/testrun/internal/confine/confinetest"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/roster"
 )
@@ -52,7 +53,7 @@ func TestNodeModulesMismatch(t *testing.T) {
 				}
 				files["pkg/node_modules/.package-lock.json"] = text
 			}
-			root := writeTree(t, files)
+			root := confinetest.WriteTree(t, files)
 
 			// Act
 			got, err := NodeModulesMismatch(root, "pkg/node_modules")
@@ -67,7 +68,7 @@ func TestNodeModulesMismatch(t *testing.T) {
 
 func TestNodeModulesMismatchNeedsBothLocks(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{"pkg/package-lock.json": lockJSON})
+	root := confinetest.WriteTree(t, map[string]string{"pkg/package-lock.json": lockJSON})
 
 	// Act
 	_, err := NodeModulesMismatch(root, "pkg/node_modules")

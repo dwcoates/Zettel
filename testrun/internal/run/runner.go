@@ -9,15 +9,16 @@ import (
 	"context"
 	"fmt"
 	"maps"
-	"slices"
 	"sort"
 	"strings"
 	"syscall"
 	"time"
 	"zettel/testrun/internal/cores"
+	"zettel/testrun/internal/unitout"
 
 	"zettel/testrun/internal/sched"
 	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/internal/verdict"
 	"zettel/testrun/testenv"
 )
 
@@ -59,7 +60,7 @@ type Spec struct {
 	// Tests parses the unit's output into every individual test's time, for
 	// the metrics store (testtimes), given whether the unit passed. Nil for a
 	// unit that runs no tests of its own.
-	Tests func(output []byte, passed bool) ([]testtimes.Test, error)
+	Tests func(output []byte, passed bool) ([]unitout.Test, error)
 	// Display, when set, is what of the unit's output the run log shows,
 	// given whether the unit passed. Nil shows it whole.
 	Display func(output []byte, passed bool) []byte
@@ -82,10 +83,17 @@ type Spec struct {
 	InputsDigest string
 	// MemberDigests are a batch's files' own reuse keys (reuse.Confine), each
 	// file's digest of the inputs it reads, whichever batch runs it. A test of
-	// a batch is under its file's digest (testtimes.Test.File), every other
+	// a batch is under its file's digest (unitout.Test.File), every other
 	// confined unit's test under InputsDigest. Nil for a unit that is no
 	// batch, or runs unconfined.
 	MemberDigests map[string]string
+	// Reads is the file the unit's harness records its test files' reads of
+	// the checkout in (testrun/vitest/file-reads.mjs), "" for a unit whose
+	// harness records none. CheckReads judges the record of a confined unit
+	// that passed (reuse.Confine): an error fails it. Nil for a unit whose
+	// reads its profile alone judges.
+	Reads      string
+	CheckReads func() error
 	// Packages is how many Go packages a module's build or vet unit covers,
 	// which decides how long it takes: its timing history is kept by it
 	// (plan.HistoryKey). Zero for every other unit.
@@ -159,7 +167,7 @@ type Result struct {
 	// Items are the per-item seconds the unit's output reported.
 	Items map[string]float64
 	// Tests are the individual tests' times the unit's output reported.
-	Tests []testtimes.Test
+	Tests []unitout.Test
 	// Programs is the unit's CPU by program label (testtimes.UnitPrograms),
 	// when the runner measured the unit's tree (Runner.CPU).
 	Programs map[string]float64
@@ -476,74 +484,79 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 		}
 		spec := byID[c.id]
 		used -= spec.Width()
-		res := Result{Spec: spec, Exit: c.exit, Start: starts[c.id], End: r.Clock.Now(), Usage: c.usage, TimedOut: c.timedOut}
-		switch {
-		case c.timedOut:
-			res.Outcome = Failed
-		case c.err != nil:
+		res := Result{Spec: spec, Start: starts[c.id], End: r.Clock.Now(), Usage: c.usage, TimedOut: c.timedOut}
+		// EVERY PASS OR FAILURE IS THE VERDICT PACKAGE'S, whose code every
+		// unit's reuse key holds. This loop only reads what it judges.
+		judged := verdict.Exited(c.exit, c.timedOut, c.err)
+		if !c.timedOut && c.err != nil {
 			r.Log.Errorf("unit %s (%s) could not be waited on: %v", c.id, spec.Suite, c.err)
-			res.Outcome, res.Exit = Failed, -1
-		case c.exit == 0:
-			res.Outcome = Passed
-		default:
-			res.Outcome = Failed
 		}
-		if res.Outcome == Passed && spec.Items != nil {
+		if judged.Passed && spec.Items != nil {
 			items, err := spec.Items(c.output.Bytes())
 			if err != nil {
-				// The unit passed, but what it printed is not what its suite
-				// promises: the timing contract is broken, which is a failure.
 				r.Log.Errorf("unit %s (%s) passed but its item timings are unreadable: %v", c.id, spec.Suite, err)
-				res.Outcome, res.Exit = Failed, 1
 			}
+			judged = judged.Reported(err)
 			res.Items = items
 		}
-		if spec.Tests != nil && (res.Outcome == Passed || res.Outcome == Failed) {
-			tests, err := spec.Tests(c.output.Bytes(), res.Outcome == Passed)
+		if spec.Tests != nil {
+			tests, err := spec.Tests(c.output.Bytes(), judged.Passed)
 			switch {
-			case err != nil && res.Outcome == Passed:
-				// As for the item timings: a passing unit that printed what its
-				// suite does not promise broke its timing contract.
+			case err != nil && judged.Passed:
 				r.Log.Errorf("unit %s (%s) passed but its test timings are unreadable: %v", c.id, spec.Suite, err)
-				res.Outcome, res.Exit = Failed, 1
 			case err != nil:
 				// A unit that failed may have stopped before it reported its
 				// tests; its failure is the error, recorded with its verdict.
 				r.Log.Infof("unit %s (%s) failed, and its test timings are unreadable: %v", c.id, spec.Suite, err)
 			}
+			judged = judged.Reported(err)
 			res.Tests = tests
 		}
 		if r.CPU != nil {
 			intervals := r.CPU.Take(c.id)
 			res.Programs = testtimes.UnitPrograms(intervals, res.Usage.CPU, res.Start, res.End)
-			if err := testtimes.AttributeCPU(res.Tests, intervals, res.Usage.CPU, res.Start, res.End); err != nil {
+			err := testtimes.AttributeCPU(res.Tests, intervals, res.Usage.CPU, res.Start, res.End)
+			if err != nil {
 				r.Log.Errorf("unit %s (%s) reported tests whose CPU cannot be told apart (%d tests, %d CPU intervals, %.3fs CPU): %v", c.id, spec.Suite, len(res.Tests), len(intervals), res.Usage.CPU, err)
-				if res.Outcome == Passed {
-					// As for the test timings: a passing unit that broke its
-					// timing contract fails.
-					res.Outcome, res.Exit = Failed, 1
-				}
 			}
+			judged = judged.Reported(err)
 		}
-		if spec.Phases != "" && (res.Outcome == Passed || res.Outcome == Failed) {
+		if judged.Passed && spec.CheckReads != nil {
+			err := spec.CheckReads()
+			if err != nil {
+				r.Log.Errorf("unit %s (%s) passed but its files' reads are refused: %v", c.id, spec.Suite, err)
+				fmt.Fprintf(c.output, "\n%s unit %s: %v\n", Prefix, c.id, err)
+			}
+			judged = judged.Reported(err)
+		}
+		if spec.Phases != "" {
 			phases, err := testenv.ReadPhases(spec.Phases)
 			if err != nil {
 				r.Log.Errorf("unit %s (%s) wrote phase CPU the runner cannot read: %v", c.id, spec.Suite, err)
-				if res.Outcome == Passed {
-					// As for the test timings: a passing unit that broke its
-					// measurement contract fails.
-					res.Outcome, res.Exit = Failed, 1
-				}
 			}
+			judged = judged.Reported(err)
 			res.Phases = phases
 		}
 		// A TEST THE RUNNER SKIPPED NEVER RAN: a vitest name that matched
 		// nothing reports every test of its file skipped (2026-11-21: a
 		// named run of test/metaprompt.test.ts skipped all 49 and passed).
-		if res.Outcome == Passed && spec.NamesTests && !slices.ContainsFunc(res.Tests, func(t testtimes.Test) bool { return t.Outcome != testtimes.Skip }) {
-			r.Log.Errorf("unit %s (%s) was narrowed to named tests and ran none of them; a selection that runs nothing fails", c.id, spec.Suite)
-			fmt.Fprintf(c.output, "\n%s unit %s ran NONE of the tests it was narrowed to: a selection that runs nothing fails.\n", Prefix, c.id)
-			res.Outcome, res.Exit = Failed, 1
+		if spec.NamesTests {
+			ran := 0
+			for _, t := range res.Tests {
+				if t.Outcome != unitout.Skip {
+					ran++
+				}
+			}
+			named := judged.RanNamed(ran)
+			if judged.Passed && !named.Passed {
+				r.Log.Errorf("unit %s (%s) was narrowed to named tests and ran none of them; a selection that runs nothing fails", c.id, spec.Suite)
+				fmt.Fprintf(c.output, "\n%s unit %s ran NONE of the tests it was narrowed to: a selection that runs nothing fails.\n", Prefix, c.id)
+			}
+			judged = named
+		}
+		res.Outcome, res.Exit = Failed, judged.Exit
+		if judged.Passed {
+			res.Outcome = Passed
 		}
 		// The block is bracketed by a line naming its unit and suite and by
 		// the unit's verdict line, so a reader of the interleaved run (the

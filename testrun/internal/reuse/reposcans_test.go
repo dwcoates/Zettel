@@ -1,0 +1,112 @@
+package reuse
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"zettel/testrun/internal/confine"
+	"zettel/testrun/internal/confine/confinetest"
+	"zettel/testrun/roster"
+)
+
+// TestALandingRerunsOnlyTheRepoScansItCanAffect keys the roster's real
+// repo-scans declarations over a tree holding every input they name: a change
+// moves the key of each package that declares it, and no other's. It covers
+// the declared trees alone: what a package links, generated code included, is
+// keyed beside them, so a changed message also reruns the wire decoders
+// (TestAChangedMessageRerunsAScanOfEveryRegisteredOne).
+func TestALandingRerunsOnlyTheRepoScansItCanAffect(t *testing.T) {
+	suite, ok := roster.Lookup("repo-scans")
+	if !ok || suite.Reuse == nil {
+		t.Fatal("the roster has no repo-scans suite declaring its inputs")
+	}
+	files := map[string]string{"docs/x.md": "prose", "webapp/style.css": "a {}"}
+	for _, inputs := range suite.Reuse.Units {
+		for _, p := range inputs {
+			if p == "./" {
+				continue
+			}
+			if strings.HasSuffix(p, "/") {
+				p += "probe.txt"
+			}
+			files[p] = "before"
+		}
+	}
+	tests := []struct {
+		name, change string
+		want         []string
+	}{
+		{name: "prose no scan names", change: "docs/x.md", want: []string{"."}},
+		{name: "a webapp file outside its sources", change: "webapp/style.css", want: []string{"."}},
+		{name: "a webapp source", change: "webapp/src/probe.txt", want: []string{".", "selection"}},
+		{name: "a file of the daemon", change: "daemon/probe.txt", want: []string{".", "daemonrules", "goscans", "internal/sourcescan"}},
+		{name: "a daemon integration test", change: "daemon/integration/probe.txt", want: []string{".", "daemonrules", "goscans", "internal/sourcescan", "selection"}},
+		{name: "another Go system", change: "learn/probe.txt", want: []string{".", "goscans"}},
+		{name: "a Go module's go.mod", change: "learn/go.mod", want: []string{".", "goscans", "selection"}},
+		{name: "the contract", change: "proto/src/zettel/v1/endpoint_prune_storage.proto", want: []string{".", "agreements", "goscans"}},
+		{name: "the elisp", change: "lisp/core.el", want: []string{".", "agreements", "selection", "wiredecoders"}},
+		{name: "a brief", change: "prompts/probe.txt", want: []string{".", "daemonrules"}},
+		{name: "the metrics store's address", change: "metrics/store.json", want: []string{".", "agreements"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			repo := confinetest.WriteTree(t, files)
+			keys := func() map[string]Key {
+				out := map[string]Key{}
+				for name, inputs := range suite.Reuse.Units {
+					set := confine.NewInputSet()
+					if err := addInputs(Deps{Repo: repo}, set, inputs); err != nil {
+						t.Fatal(err)
+					}
+					out[name] = mustKey(t, repo, set, Facts{})
+				}
+				return out
+			}
+			before := keys()
+			write(t, repo, tt.change, "after")
+
+			// Act
+			after := keys()
+
+			// Assert
+			var moved []string
+			for name := range suite.Reuse.Units {
+				if before[name].Digest != after[name].Digest {
+					moved = append(moved, name)
+				}
+			}
+			slices.Sort(moved)
+			if !slices.Equal(moved, tt.want) {
+				t.Errorf("a change to %s moves the keys of %v, want %v", tt.change, moved, tt.want)
+			}
+		})
+	}
+}
+
+// TestAChangedMessageRerunsAScanOfEveryRegisteredOne keys a source that finds
+// messages through the registry, as the wire decoders' scan does: it names no
+// message, so any change to one moves its key.
+func TestAChangedMessageRerunsAScanOfEveryRegisteredOne(t *testing.T) {
+	// Arrange
+	root := confinetest.WriteTree(t, map[string]string{
+		"gen/go/x/v1/x.pb.go": "package xv1\n",
+		"src/use.go":          "package src\nvar files = protoregistry.GlobalFiles\n",
+	})
+	set := confine.NewInputSet()
+	for _, tree := range []string{"gen", "src"} {
+		if err := set.AddTree(tree); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := bindingKey(t, root, set, mustBindings(t, bindingSet("id")))
+
+	// Act
+	after := bindingKey(t, root, set, mustBindings(t, bindingSet("id", "added")))
+
+	// Assert
+	if before.Digest == after.Digest {
+		t.Fatal("a field added to a registered message left the key unmoved")
+	}
+}

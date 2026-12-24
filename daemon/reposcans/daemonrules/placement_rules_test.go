@@ -5,7 +5,6 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -149,7 +148,6 @@ func TestGoSourceReadsFindsEveryWayATestReadsSource(t *testing.T) {
 func TestNoDaemonCodeOutsideReposcansReadsGoSource(t *testing.T) {
 	// Arrange
 	root := sourcescan.DaemonRoot(t)
-	fset := token.NewFileSet()
 	var offenders []string
 
 	// Act
@@ -167,7 +165,7 @@ func TestNoDaemonCodeOutsideReposcansReadsGoSource(t *testing.T) {
 		if !strings.HasSuffix(path, ".go") {
 			return nil
 		}
-		file, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		file, err := sourcescan.ParseFile(path)
 		if err != nil {
 			return err
 		}
@@ -201,7 +199,7 @@ func TestEveryStringValueReadGoesThroughStringDecls(t *testing.T) {
 
 	// Act
 	for _, name := range names {
-		body, err := os.ReadFile(name)
+		body, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}

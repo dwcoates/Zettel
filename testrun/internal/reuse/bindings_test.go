@@ -1,12 +1,16 @@
 package reuse
 
 import (
-	"os"
-	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
+
+	"zettel/testrun/internal/confine"
+	"zettel/testrun/internal/confine/confinetest"
+	"zettel/testrun/roster"
 )
 
 // bindingSet is a descriptor set of one file, x/v1/x.proto: message Outer
@@ -35,7 +39,7 @@ func bindingSet(heldFields ...string) *descriptorpb.FileDescriptorSet {
 
 func mustBindings(t *testing.T, set *descriptorpb.FileDescriptorSet) *Bindings {
 	t.Helper()
-	b, err := NewBindings([]string{"gen/"}, set)
+	b, err := NewBindings([]string{"gen/"}, map[string]*descriptorpb.FileDescriptorSet{"go": set, "ts": set})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +50,7 @@ func mustBindings(t *testing.T, set *descriptorpb.FileDescriptorSet) *Bindings {
 func reached(b *Bindings, text string) map[string]bool {
 	out := map[string]bool{}
 	ids, _ := b.Named([]byte(text))
-	for full := range b.Fingerprints(ids) {
+	for full := range b.Fingerprints(ids, map[string]bool{"go": true, "ts": true}) {
 		out[full] = true
 	}
 	return out
@@ -90,6 +94,223 @@ func TestBindingsNamed(t *testing.T) {
 	}
 }
 
+// A file's own facts and its extensions are in the key of whatever reads its
+// symbols, and code that reaches a file's descriptor reads all it links.
+func TestAKeyHoldsWhatASymbolsFileSaysOfIt(t *testing.T) {
+	const naming = "package src\nvar o *xv1.Outer\n"
+	file := func(change func(f *descriptorpb.FileDescriptorProto)) *descriptorpb.FileDescriptorSet {
+		set := bindingSet("id")
+		change(set.File[0])
+		return set
+	}
+	withExtension := func(kind descriptorpb.FieldDescriptorProto_Type) *descriptorpb.FileDescriptorSet {
+		return file(func(f *descriptorpb.FileDescriptorProto) {
+			f.Extension = []*descriptorpb.FieldDescriptorProto{{Name: proto.String("some_mark"), Number: proto.Int32(60001), Type: kind.Enum(), Extendee: proto.String(".google.protobuf.EnumValueOptions")}}
+		})
+	}
+	other := file(func(f *descriptorpb.FileDescriptorProto) {
+		f.MessageType[2].Field = []*descriptorpb.FieldDescriptorProto{{Name: proto.String("added"), Number: proto.Int32(1), Type: descriptorpb.FieldDescriptorProto_TYPE_BOOL.Enum()}}
+	})
+	tests := []struct {
+		name, source  string
+		before, after *descriptorpb.FileDescriptorSet
+		moves         bool
+	}{
+		{name: "another syntax", source: naming, before: bindingSet("id"), after: file(func(f *descriptorpb.FileDescriptorProto) { f.Syntax = proto.String("proto3") }), moves: true},
+		{name: "another edition", source: naming, before: bindingSet("id"), after: file(func(f *descriptorpb.FileDescriptorProto) { f.Edition = descriptorpb.Edition_EDITION_2023.Enum() }), moves: true},
+		{name: "a file option", source: naming, before: bindingSet("id"), after: file(func(f *descriptorpb.FileDescriptorProto) {
+			f.Options = &descriptorpb.FileOptions{GoPackage: proto.String("elsewhere")}
+		}), moves: true},
+		{name: "an import made public", source: naming, before: file(func(f *descriptorpb.FileDescriptorProto) { f.Dependency = []string{"y.proto"} }),
+			after: file(func(f *descriptorpb.FileDescriptorProto) {
+				f.Dependency, f.PublicDependency = []string{"y.proto"}, []int32{0}
+			}), moves: true},
+		{name: "an import nothing it names uses", source: naming, before: bindingSet("id"), after: file(func(f *descriptorpb.FileDescriptorProto) { f.Dependency = []string{"y.proto"} })},
+		{name: "an extension Go names", source: "package src\nvar x = xv1.E_SomeMark\n", before: withExtension(descriptorpb.FieldDescriptorProto_TYPE_BOOL), after: withExtension(descriptorpb.FieldDescriptorProto_TYPE_STRING), moves: true},
+		{name: "an extension TypeScript names", source: "getExtension(options, some_mark)\n", before: withExtension(descriptorpb.FieldDescriptorProto_TYPE_BOOL), after: withExtension(descriptorpb.FieldDescriptorProto_TYPE_STRING), moves: true},
+		{name: "an extension nothing names", source: naming, before: withExtension(descriptorpb.FieldDescriptorProto_TYPE_BOOL), after: withExtension(descriptorpb.FieldDescriptorProto_TYPE_STRING)},
+		{name: "a message reached through a named one's file", source: naming + "var f = o.ProtoReflect().Descriptor().ParentFile()\n", before: bindingSet("id"), after: other, moves: true},
+		{name: "a message reached through a named one's parent", source: naming + "var f = d.Parent().(protoreflect.FileDescriptor)\n", before: bindingSet("id"), after: other, moves: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the generated file sits where Linked finds its .proto.
+			root := confinetest.WriteTree(t, map[string]string{"gen/go/x/v1/x.pb.go": "package xv1\n", "src/use.go": tt.source})
+			set := confine.NewInputSet()
+			for _, tree := range []string{"gen", "src"} {
+				if err := set.AddTree(tree); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := bindingKey(t, root, set, mustBindings(t, tt.before))
+
+			// Act
+			after := bindingKey(t, root, set, mustBindings(t, tt.after))
+
+			// Assert
+			if moved := after.Digest != before.Digest; moved != tt.moves {
+				t.Fatalf("key moved = %v, want %v (changed: %v)", moved, tt.moves, after.Manifest.Changed(before.Manifest))
+			}
+		})
+	}
+}
+
+// While some files were regenerated and others not, each one more regenerated
+// moves the key of the units that read it.
+func TestEachRegeneratedFileMovesTheKey(t *testing.T) {
+	// Arrange
+	file := func(version string) string {
+		return "// Code generated by protoc-gen-go. DO NOT EDIT.\n// \tprotoc-gen-go " + version + "\npackage xv1\n"
+	}
+	names := []string{"gen/a.pb.go", "gen/b.pb.go", "gen/c.pb.go"}
+	files := map[string]string{}
+	for _, name := range names {
+		files[name] = file("v1.36.11")
+	}
+	root := confinetest.WriteTree(t, files)
+	set := confine.NewInputSet()
+	if err := set.AddTree("gen"); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]string{bindingKey(t, root, set, mustBindings(t, bindingSet("id"))).Digest: "none"}
+	for _, name := range names {
+		// Act
+		write(t, root, name, file("v1.37.0"))
+		k := bindingKey(t, root, set, mustBindings(t, bindingSet("id"))).Digest
+
+		// Assert
+		if with, ok := seen[k]; ok {
+			t.Fatalf("the key with %s regenerated is the one with %s regenerated last", name, with)
+		}
+		seen[k] = name
+	}
+}
+
+func TestNewBindingsRefusesAPublicImportTheFileDoesNotHave(t *testing.T) {
+	// Arrange
+	set := bindingSet("id")
+	set.File[0].PublicDependency = []int32{2}
+
+	// Act
+	_, err := NewBindings([]string{"gen/"}, map[string]*descriptorpb.FileDescriptorSet{"go": set})
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "x/v1/x.proto makes its import 2 public, and has 0") {
+		t.Fatalf("err = %v, want the import named", err)
+	}
+}
+
+func TestGeneratorsOf(t *testing.T) {
+	const goStatement = "// Code generated by protoc-gen-go. DO NOT EDIT.\n// versions:\n// \tprotoc-gen-go v1.36.11\n// \tprotoc        v5.29.3\n"
+	tests := []struct {
+		name, src string
+		want      []string
+	}{
+		{name: "a Go file's versions", src: goStatement + "package x\n", want: []string{"// \tprotoc-gen-go v1.36.11", "// \tprotoc        v5.29.3"}},
+		{name: "a statement after a long comment", src: strings.Repeat("// The .proto's own words.\n", 400) + "\n" + goStatement, want: []string{"// \tprotoc-gen-go v1.36.11", "// \tprotoc        v5.29.3"}},
+		{name: "a TypeScript file's version and parameters", src: "// @generated by protoc-gen-es v2.12.0 with parameter \"target=ts\"\nexport {};\n", want: []string{"// @generated by protoc-gen-es v2.12.0 with parameter \"target=ts\""}},
+		{name: "each Go API level once", src: "a `protogen:\"open.v1\"`\nb `protogen:\"open.v1\"`\nc `protogen:\"opaque.v1\"`\n", want: []string{`protogen:"open.v1"`, `protogen:"opaque.v1"`}},
+		{name: "a file that states nothing", src: "package x\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := generatorsOf([]byte(tt.src))
+
+			// Assert
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("generatorsOf = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// A service's generated client states no generator version, so its code is in
+// the key, and its comments are not.
+func TestAServicesGeneratedCodeIsKeyedByItsCode(t *testing.T) {
+	const src = "// The service.\npackage xv1connect\n\nconst name = \"x\"\n"
+	tests := []struct {
+		name, after string
+		moves       bool
+	}{
+		{name: "another comment", after: "// The service, said again.\n//\npackage xv1connect\n\nconst name = \"x\"\n"},
+		{name: "another line of code", after: "// The service.\npackage xv1connect\n\nconst name = \"y\"\n", moves: true},
+		{name: "a directive", after: "// The service.\n//go:build darwin\npackage xv1connect\n\nconst name = \"x\"\n", moves: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := confinetest.WriteTree(t, map[string]string{"gen/go/x/v1/xv1connect/x.connect.go": src})
+			set := confine.NewInputSet()
+			if err := set.AddTree("gen"); err != nil {
+				t.Fatal(err)
+			}
+			before := bindingKey(t, root, set, mustBindings(t, bindingSet("id")))
+
+			// Act
+			write(t, root, "gen/go/x/v1/xv1connect/x.connect.go", tt.after)
+			after := bindingKey(t, root, set, mustBindings(t, bindingSet("id")))
+
+			// Assert
+			if moved := after.Digest != before.Digest; moved != tt.moves {
+				t.Fatalf("key moved = %v, want %v", moved, tt.moves)
+			}
+		})
+	}
+}
+
+func TestGeneratorFacts(t *testing.T) {
+	const v1, v2, level = "// protoc-gen-go v1", "// protoc-gen-go v2", `protogen:"open.v1"`
+	tests := []struct {
+		name string
+		said map[string][]string
+		want []string
+	}{
+		{name: "one statement is said once", said: map[string][]string{"a.pb.go": {v1, level}, "b.pb.go": {v1, level}}, want: []string{v1, level}},
+		{name: "a file that states nothing adds nothing", said: map[string][]string{"a.pb.go": {v1, level}, "enum.pb.go": {v1}, "x.connect.go": nil}, want: []string{v1, level}},
+		{name: "files that differ are each named", said: map[string][]string{"a.pb.go": {v1, level}, "b.pb.go": {v2, level}, "c.pb.go": {v2, level}},
+			want: []string{"a.pb.go: " + v1, "b.pb.go: " + v2, "c.pb.go: " + v2, level}},
+		{name: "no file", said: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := generatorFacts(tt.said)
+
+			// Assert
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("generatorFacts = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// A walk made through a member no single name tells apart is one too.
+func TestNamedSeesAWalkOverWholeFiles(t *testing.T) {
+	tests := []struct {
+		name, text string
+		want       bool
+	}{
+		{name: "the registry", text: "protoregistry.GlobalFiles", want: true},
+		{name: "a TypeScript registry", text: "createRegistry(OuterSchema)", want: true},
+		{name: "a schema's file", text: "OuterSchema.file.messages", want: true},
+		{name: "a Go file's imports", text: "xv1.File_x_v1_x_proto.Imports()", want: true},
+		{name: "a Go file's own services", text: "xv1.File_x_v1_x_proto.Services()"},
+		{name: "another file", text: "input.file.name, schemaFile"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			_, got := mustBindings(t, bindingSet("id")).Named([]byte(tt.text))
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("Named(%q) walks whole files = %v, want %v", tt.text, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestGoCamelCase(t *testing.T) {
 	tests := map[string]string{"FeedResponse": "FeedResponse", "feed_response": "FeedResponse", "_x": "XX", "v1_thing": "V1Thing"}
 	for in, want := range tests {
@@ -107,13 +328,13 @@ func TestGoCamelCase(t *testing.T) {
 
 // bindingTree is a checkout with generated code gen/x.pb.go and a source
 // src/use.go naming SOURCE's symbols, keyed as one tree each.
-func bindingTree(t *testing.T, source string) (string, *InputSet) {
+func bindingTree(t *testing.T, source string) (string, *confine.InputSet) {
 	t.Helper()
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"gen/x.pb.go": "// Code generated by protoc-gen-go. DO NOT EDIT.\n// versions:\n// \tprotoc-gen-go v1.36.11\n// \tprotoc        v6.33.0\npackage xv1\n",
 		"src/use.go":  source,
 	})
-	set := NewInputSet()
+	set := confine.NewInputSet()
 	for _, err := range []error{set.AddTree("gen"), set.AddTree("src")} {
 		if err != nil {
 			t.Fatal(err)
@@ -122,7 +343,7 @@ func bindingTree(t *testing.T, source string) (string, *InputSet) {
 	return root, set
 }
 
-func bindingKey(t *testing.T, root string, set *InputSet, b *Bindings) Key {
+func bindingKey(t *testing.T, root string, set *confine.InputSet, b *Bindings) Key {
 	t.Helper()
 	k, err := ComputeKeyCached(root, set, Facts{}, KeyEnv{Bindings: b})
 	if err != nil {
@@ -171,10 +392,69 @@ func TestAKeyReadsGeneratedCodeByItsSymbols(t *testing.T) {
 	}
 }
 
+func TestAGeneratedFileReadAsTextIsKeyedOnItsBytes(t *testing.T) {
+	tests := []struct {
+		name string
+		// code is whether the set also reads the file as code.
+		code bool
+	}{
+		{name: "read as text alone"},
+		{name: "read as text beside the code that links it", code: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the source names no symbol of the file.
+			root, both := bindingTree(t, "package src\n")
+			set := confine.NewInputSet()
+			if tt.code {
+				set = both
+			}
+			if err := set.AddText("gen/x.pb.go"); err != nil {
+				t.Fatal(err)
+			}
+			before := bindingKey(t, root, set, mustBindings(t, bindingSet("id")))
+
+			// Act: the same symbols, one line of the file apart.
+			write(t, root, "gen/x.pb.go", "// Code generated by protoc-gen-go. DO NOT EDIT.\n// versions:\n// \tprotoc-gen-go v1.36.11\n// \tprotoc        v6.33.0\n// a new comment\npackage xv1\n")
+			after := bindingKey(t, root, set, mustBindings(t, bindingSet("id")))
+
+			// Assert
+			if got := after.Manifest.Changed(before.Manifest); !slices.Equal(got, []string{"gen/x.pb.go"}) {
+				t.Fatalf("changed = %v, want the text file alone", got)
+			}
+		})
+	}
+}
+
+func TestATextThatIsNoRegularFileIsRefused(t *testing.T) {
+	tests := []struct{ name, path, want string }{
+		{"one that is not there", "src/gone.txt", "the checkout does not hold it"},
+		{"a directory", "src", "read as text, is no regular file"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root, _ := bindingTree(t, "package src\n")
+			set := confine.NewInputSet()
+			if err := set.AddText(tt.path); err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			_, err := ComputeKey(root, set, Facts{})
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("err = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestAKeyThatReadsNoGeneratedCodeHoldsNoSymbols(t *testing.T) {
 	// Arrange: the source names Outer, but the set reads no generated code.
-	root := writeTree(t, map[string]string{"src/use.go": "package src\nvar o *xv1.Outer\n"})
-	set := NewInputSet()
+	root := confinetest.WriteTree(t, map[string]string{"src/use.go": "package src\nvar o *xv1.Outer\n"})
+	set := confine.NewInputSet()
 	if err := set.AddTree("src"); err != nil {
 		t.Fatal(err)
 	}
@@ -205,25 +485,71 @@ func TestAKeyWithNoBindingsHashesGeneratedCodeByItsBytes(t *testing.T) {
 	}
 }
 
-func TestExecBindingsIndexesTheProtoSources(t *testing.T) {
-	// Arrange: one .proto under proto/src.
-	repo := writeTree(t, map[string]string{"proto/src/x/v1/x.proto": "syntax = \"proto3\";\npackage x.v1;\nmessage Outer { string id = 1; }\n"})
-	if _, err := os.Stat(filepath.Join(repo, "proto/src/x/v1/x.proto")); err != nil {
+// A unit that reads generated code as text (roster.Reuse.BindingBytes) is not
+// what its symbols say of it: a hand edit moves its key.
+func TestAUnitDeclaredToReadBindingBytesIsKeyedOnThem(t *testing.T) {
+	tests := []struct {
+		name  string
+		bytes []string
+		moves bool
+	}{
+		{name: "a unit reading symbols stands on an edited comment"},
+		{name: "a unit reading bytes moves on it", bytes: []string{""}, moves: true},
+		{name: "another unit's declaration is not this one's", bytes: []string{"other"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			write(t, f.d.Repo, "gen/x.pb.go", "// Code generated by protoc-gen-go. DO NOT EDIT.\n// versions:\n// \tprotoc-gen-go v1.36.11\n// \tprotoc        v6.33.0\npackage xv1\n")
+			f.d.Bindings = mustBindings(t, bindingSet("id"))
+			s := roster.Suite{Name: "harness", Kind: roster.Script, Path: "bin/test-x.sh", Reuse: &roster.Reuse{Inputs: []string{"gen/"}, BindingBytes: tt.bytes}}
+			before := f.decide(t, Reusing, s, harnessUnits()).Units[0].Key
+
+			// Act
+			write(t, f.d.Repo, "gen/x.pb.go", "// Code generated by protoc-gen-go. DO NOT EDIT.\n// versions:\n// \tprotoc-gen-go v1.36.11\n// \tprotoc        v6.33.0\n// edited by hand\npackage xv1\n")
+			after := f.decide(t, Reusing, s, harnessUnits()).Units[0].Key
+
+			// Assert
+			if moved := after.Digest != before.Digest; moved != tt.moves {
+				t.Fatalf("key moved = %v, want %v", moved, tt.moves)
+			}
+		})
+	}
+}
+
+// The units of one run share a cache, so a unit that read a generated file by
+// its symbols leaves an entry with no digest of its bytes: on 2026-12-24 the
+// next unit, keyed on those bytes, took it for the digest, so its key named no
+// content of the file at all.
+func TestAUnitKeyedOnBindingBytesReadsThemThoughAnotherReadTheSymbolsFirst(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	write(t, f.d.Repo, "gen/x.pb.go", "// Code generated by protoc-gen-go. DO NOT EDIT.\n// versions:\n// \tprotoc-gen-go v1.36.11\npackage xv1\n")
+	f.d.Bindings = mustBindings(t, bindingSet("id"))
+	set := confine.NewInputSet()
+	if err := set.AddTree("gen"); err != nil {
+		t.Fatal(err)
+	}
+	facts := Facts{BindingBytes: true}
+	alone, err := ComputeKeyCached(f.d.Repo, set, facts, f.d.keyEnv(NewHashCache()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared := f.d.keyEnv(NewHashCache())
+	if _, err := ComputeKeyCached(f.d.Repo, set, Facts{}, shared); err != nil {
 		t.Fatal(err)
 	}
 
 	// Act
-	b, err := ExecBindings(repo)
+	after, err := ComputeKeyCached(f.d.Repo, set, facts, shared)
 
 	// Assert
 	if err != nil {
-		t.Fatalf("ExecBindings: %v", err)
+		t.Fatal(err)
 	}
-	if !b.Bound("proto/gen/go/x/v1/x.pb.go") || b.Bound("proto/src/x/v1/x.proto") {
-		t.Fatalf("roots %v, want m/proto/gen/ bound and the sources not", b.Roots)
-	}
-	if got := reached(b, "xv1.Outer"); !got["x.v1.Outer"] {
-		t.Fatalf("reached %v, want x.v1.Outer", got)
+	if after.Digest != alone.Digest {
+		t.Fatalf("the key moved with who read the file before it: %v", after.Manifest.Changed(alone.Manifest))
 	}
 }
 
@@ -243,8 +569,8 @@ func TestARegistryWalkReachesWhatItsUnitLinks(t *testing.T) {
 			if tt.reads {
 				files["gen/go/x/v1/x.pb.go"] = "package xv1\n"
 			}
-			root := writeTree(t, files)
-			set := NewInputSet()
+			root := confinetest.WriteTree(t, files)
+			set := confine.NewInputSet()
 			if err := set.AddTree("src"); err != nil {
 				t.Fatal(err)
 			}

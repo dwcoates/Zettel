@@ -6,16 +6,12 @@
  * lands at an inflated tail. jsdom lays nothing out and runs no animation, so
  * this measures the real engine over the real stylesheet.
  */
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import type { Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { SEND_GLIDE_MS } from "../../src/feed/send-glide.js";
 import type { GlideSample, SendGlidePage } from "./send-glide-page";
 import { bundlePage } from "./bundle";
 import { openFeedPage } from "./feed-page";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** Rows enough to scroll, then the sent prompt at the tail. */
 const ROWS = `${'<article class="feed-item"><div style="height: 120px"></div></article>'.repeat(6)}
@@ -30,7 +26,7 @@ describe("the sent prompt's glide in WebKit", () => {
   let samples: GlideSample[];
 
   beforeAll(async () => {
-    const script = await bundlePage(path.join(here, "send-glide-page.ts"), "sendGlidePage");
+    const script = await bundlePage(new URL("./send-glide-page.ts", import.meta.url), "sendGlidePage");
     const opened = await openFeedPage({ width: 600, height: 300 });
     browser = opened.browser;
     const { page } = opened;

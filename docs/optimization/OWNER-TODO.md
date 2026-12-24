@@ -102,6 +102,39 @@ updated for a while.
      1 GB.
 - Waits on the answer: the change to the default. Nothing is built.
 - Goes ahead without it: everything that makes each running session lighter.
+## May the merge gate also select every suite that declares it reads a changed file?
+
+- Raised by: test reuse, `test-reuse`, 2026-12-24.
+- What is wrong: the gate picks suites from a table of paths kept by hand
+  (`daemon/internal/merge/suiteselect.go`), and each suite separately declares
+  every file it reads. The two disagree: a merge that changes such a file lands
+  without the suite, and the next merge that does select the suite fails on
+  someone else's change. Found by comparing the two over every file in git:
+  - `lisp/`: `protohelpers`, whose codec guard reads the elisp decoders;
+  - `daemon/` and `e2e/`: `testrun`, whose scans read their sources;
+  - `daemon/`, `lisp/`, `webapp/src/`, the shim's, the store's and the
+    sidecar's sources: `logging-density` and `logging-density-harness`;
+  - the `bin/` scripts a system's tests run (`bin/lib-home.sh`,
+    `bin/ensure-deps.sh`, `bin/fake-git.sh` and nine more): `daemon`, `shim`,
+    the webapp's suites and `e2e`;
+  - `logging-contract.md`: `ert-rules` and `sidecar`;
+  - `.githooks/reference-transaction`: `daemon` and `e2e`;
+  - `e2e/realtest/`: `realtest-harness`; `daemon/internal/checkout/checkout.go`:
+    `build-frontend-harness`; four files of `lisp/`: `zettel-emacs-harness`,
+    `runtime-harness`, `orchestrator-harness` and `safe-test-run-harness`.
+- Options:
+  - Select them too, from each suite's own declaration (recommended). A selected
+    suite whose inputs did not change is reused, so only the tests the change
+    could break run: about 4 CPU-s more a landing, most of it on `daemon/`
+    changes. No later declaration could be forgotten in the table.
+  - Leave the table as it is, and find such a failure one merge late.
+- Waits on the answer: these selections. The ruling in `AGENTS.md`, "The merge
+  queue's test gate and remediation contract", says what a path selects changes
+  only after a conversation with the owner.
+- Goes ahead without it: a change to a script of `bin/`, `.githooks/` or
+  `.claude/` now selects every harness whose scripts come from there, which is
+  what the ruling already says and the table did not do for thirteen of them.
+
 ## With the governor off, may the tests use more than 8 of the 16 cores' seats?
 
 - Raised by: Admission, `test-admission`, 2026-12-23

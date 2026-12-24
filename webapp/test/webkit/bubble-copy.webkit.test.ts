@@ -16,15 +16,11 @@
  * in headless WebKit and measures the control against the bubble's border box
  * and its text.
  */
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CopyGaps, PromptCase, ResponseCase } from "./bubble-copy-page";
 import { FITTING_TREE, WIDE_TREE } from "../tree-layout";
 import { bundlePage } from "./bundle";
 import { openFeedPage, type FeedPage } from "./feed-page";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** A prompt's entries answering a response's tree, the shape of the screenshot that asked for this. */
 const ENTRIES = "3.1 - a\n4.2 - **b**\n5.5.1 - c";
@@ -107,7 +103,7 @@ describe("a bubble's copy control in WebKit", () => {
   const measured: Record<string, CopyGaps> = {};
 
   beforeAll(async () => {
-    const script = await bundlePage(path.join(here, "bubble-copy-page.ts"), "bubbleCopyPage");
+    const script = await bundlePage(new URL("./bubble-copy-page.ts", import.meta.url), "bubbleCopyPage");
     feed = await openFeedPage({ width: 900, height: 700 });
     await feed.page.addScriptTag({ content: script });
     for (const [name, c] of Object.entries(PROMPTS)) {

@@ -63,7 +63,7 @@ describe("a click in the feed holds its view, in WebKit", () => {
   let selectedRecords: string[];
 
   beforeAll(async () => {
-    assets = await pageAssets("click-hold-page.ts", "clickHoldPage");
+    assets = await pageAssets(new URL("./click-hold-page.ts", import.meta.url), "clickHoldPage");
     browser = await webkit.launch();
     const control = await freshHeldPage();
     unclicked = await control.evaluate(

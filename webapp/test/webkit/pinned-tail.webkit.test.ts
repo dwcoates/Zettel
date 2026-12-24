@@ -26,7 +26,7 @@ describe("the pinned merge bubble's growth in WebKit", () => {
   let footer: GrowthResult;
 
   beforeAll(async () => {
-    const assets = await pageAssets("pinned-tail-page.ts", "pinnedTailPage");
+    const assets = await pageAssets(new URL("./pinned-tail-page.ts", import.meta.url), "pinnedTailPage");
     browser = await webkit.launch();
     ({ page } = await bootPage(browser, { ...assets, global: "pinnedTail", viewport: { width: 900, height: 800 } }));
     await page.evaluate(() => window.pinnedTail.park());

@@ -2,13 +2,15 @@ package reuse
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"zettel/testrun/internal/confine"
+	"zettel/testrun/internal/confine/confinetest"
 	"zettel/testrun/internal/rootmarker"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/suites"
@@ -29,7 +31,7 @@ func TestDeriveAScriptSuiteIsOneWholeUnit(t *testing.T) {
 	f := newFixture(t)
 
 	// Act
-	su, err := Derive(f.d, harnessSuite, harnessUnits(), true)
+	su, err := derive(f.d, harnessSuite, harnessUnits(), true)
 
 	// Assert
 	if err != nil {
@@ -49,7 +51,7 @@ func TestDeriveANeverReusedSuiteIsOneUnkeyedUnit(t *testing.T) {
 	s := roster.Suite{Name: "whole-module-scan", Kind: roster.Script, Path: "bin/test-x.sh", NeverReused: "a scan"}
 
 	// Act
-	su, err := Derive(f.d, s, suites.Units{Atomic: []run.Spec{spec("whole-module-scan")}}, true)
+	su, err := derive(f.d, s, suites.Units{Atomic: []run.Spec{spec("whole-module-scan")}}, true)
 
 	// Assert
 	if err != nil {
@@ -75,12 +77,12 @@ func TestDeriveGoGivesEachPackageItsOwnVetCheck(t *testing.T) {
 	}
 	u := suites.Units{
 		Atomic: []run.Spec{spec("lock:build"), spec("lock:.:vet"), spec("lock:x:vet"), spec("lock:vet")},
-		Splits: []suites.Split{{Group: "lock:.", Suite: "lock", Package: ".", Chunk: func(id string, _ []string) run.Spec { return spec(id) }}},
+		Splits: []suites.Split{{Group: "lock:.", Suite: "lock", Package: ".", Chunk: specChunk}},
 		GoVets: []suites.GoVet{{ID: "lock:vet", Suite: "lock"}},
 	}
 
 	// Act
-	su, err := Derive(f.d, lockSuite, u, false)
+	su, err := derive(f.d, lockSuite, u, false)
 
 	// Assert
 	if err != nil {
@@ -119,7 +121,7 @@ func TestDeriveGoCutsAModuleIntoPackagesVetsAndInfra(t *testing.T) {
 	u.Atomic = append(u.Atomic, spec("lock:vet[perf]"), spec("lock:build[integration]"), spec("lock:x:compiled"), spec("lock:coverage"))
 
 	// Act
-	su, err := Derive(f.d, lockSuite, u, false)
+	su, err := derive(f.d, lockSuite, u, false)
 
 	// Assert
 	if err != nil {
@@ -179,14 +181,14 @@ func TestDeriveGoPlacesThePackagesATestBinaryLinksAndTheProgramsItStarts(t *test
 	s.Programs = map[string][]string{".": {"learn"}}
 
 	// Act
-	su, err := Derive(f.d, s, lockUnits(), true)
+	su, err := derive(f.d, s, lockUnits(), true)
 
 	// Assert
 	if err != nil {
 		t.Fatal(err)
 	}
 	set := unitsByName(su)["."].Set
-	for _, p := range []string{"lock/dep/dep.go", "learn/main.go", "testrun/main.go"} {
+	for _, p := range []string{"lock/dep/dep.go", "learn/main.go", "testrun/internal/confine/confine.go"} {
 		if !set.Contains(p) {
 			t.Errorf("the package's set does not place %s", p)
 		}
@@ -222,7 +224,7 @@ func TestDeriveGoPlacesTheRootsMarkerForABinaryThatFindsTheRoot(t *testing.T) {
 			}
 
 			// Act
-			su, err := Derive(f.d, lockSuite, lockUnits(), true)
+			su, err := derive(f.d, lockSuite, lockUnits(), true)
 
 			// Assert
 			if err != nil {
@@ -251,7 +253,10 @@ func TestDeriveGoKeysASubtestSelectionOnItsPackagesTestBinary(t *testing.T) {
 			{ImportPath: "lock.test", Dir: lockDir, Module: mod, Deps: []string{"lock", "lock/dep"}},
 		}, nil
 	}
-	u := lockUnits()
+	u, err := planned(f.d, lockSuite, lockUnits())
+	if err != nil {
+		t.Fatal(err)
+	}
 	u.Splits[0].Group = "lock:./TestLock/a_case"
 
 	// Act
@@ -290,7 +295,7 @@ func integrationFixture(t *testing.T, f *fixture) (roster.Suite, suites.Units) {
 		mod := &GoModule{GoMod: filepath.Join(dir, "go.mod")}
 		switch filepath.Base(dir) {
 		case "testrun":
-			return []GoPackage{{ImportPath: "testrun", Dir: dir, Module: mod, GoFiles: []string{"main.go"}}}, nil
+			return fakeGoList(dir, tags, tests, patterns...)
 		case "learn":
 			return []GoPackage{{ImportPath: "learn", Dir: dir, Module: mod, GoFiles: []string{"main.go"}}}, nil
 		}
@@ -305,7 +310,7 @@ func integrationFixture(t *testing.T, f *fixture) (roster.Suite, suites.Units) {
 		Programs: map[string][]string{"integration": {"learn"}},
 		Reuse:    &roster.Reuse{Units: map[string][]string{"integration[integration]": {"prompts/"}}}}
 	u := suites.Units{Splits: []suites.Split{{Group: "lock:integration[integration]", Suite: "lock", Package: "integration", Tags: "integration",
-		Chunk: func(id string, _ []string) run.Spec { return spec(id) }}}}
+		Chunk: specChunk}}}
 	return s, u
 }
 
@@ -323,12 +328,13 @@ func TestAnIntegrationPassIsKeyedOnWhatItsBuildsCompileAndWhatItReads(t *testing
 		{name: "a file added beside a dependency that no build compiles", edit: "/lock/dep/notes.txt", reused: true},
 		{name: "the integration package's own prose", edit: "/lock/integration/AGENTS.md", reused: true},
 		{name: "a program's test file", edit: "/learn/main_test.go", reused: true},
-		{name: "the runner's test file", edit: "/testrun/main_test.go", reused: true},
+		{name: "the runner's test file", edit: "/testrun/internal/confine/confine_test.go", reused: true},
 		{name: "a linked package's source", edit: "/lock/dep/dep.go"},
 		{name: "the integration package's test source", edit: "/lock/integration/a_test.go"},
 		{name: "the integration package's testdata", edit: "/lock/integration/testdata/c.json"},
 		{name: "a program's source", edit: "/learn/main.go"},
-		{name: "the runner's source", edit: "/testrun/main.go"},
+		{name: "how the runner plans", edit: "/testrun/main.go", reused: true},
+		{name: "how the runner confines", edit: "/testrun/internal/confine/confine.go"},
 		{name: "a module's go.mod", edit: "/lock/go.mod"},
 		{name: "a declared data file", edit: "/prompts/p.md"},
 		{name: "ignored build output among the declared data", edit: "/prompts/out.bin",
@@ -350,7 +356,6 @@ func TestAnIntegrationPassIsKeyedOnWhatItsBuildsCompileAndWhatItReads(t *testing
 				}
 				write(t, f.d.Repo, strings.TrimPrefix(tt.edit, "/"), body)
 			}
-			f.d.Hashes = NewHashCache()
 
 			// Act
 			v := f.decide(t, Reusing, s, u)
@@ -369,7 +374,7 @@ func TestAnIntegrationPassCannotReadAFileNoBuildCompiles(t *testing.T) {
 	s, u := integrationFixture(t, &f)
 
 	// Act
-	su, err := Derive(f.d, s, u, true)
+	su, err := derive(f.d, s, u, true)
 
 	// Assert: what the unit's profile is written from places none of them, so
 	// a test that reads one fails.
@@ -422,7 +427,7 @@ func TestDeriveGoFailures(t *testing.T) {
 			tt.arrange(&f, &s, &u)
 
 			// Act
-			_, err := Derive(f.d, s, u, true)
+			_, err := derive(f.d, s, u, true)
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -439,7 +444,7 @@ func TestATargetedDerivationDoesNotCheckTheDeclaredUnits(t *testing.T) {
 	s.Reuse = &roster.Reuse{Units: map[string][]string{"elsewhere": {"prompts/"}}}
 
 	// Act
-	_, err := Derive(f.d, s, lockUnits(), false)
+	_, err := derive(f.d, s, lockUnits(), false)
 
 	// Assert
 	if err != nil {
@@ -513,12 +518,17 @@ func webUnits() suites.Units {
 	// Each file is a batch of its own, named by the file (suites.BatchFiles
 	// for files the roster never reuses), so each unit is one file's.
 	split := func(g, file string) suites.Split {
-		return suites.Split{Group: g, Items: []string{file}, Chunk: func(id string, _ []string) run.Spec { return spec(id) }}
+		return suites.Split{Group: g, Items: []string{file}, Chunk: specChunk}
+	}
+	integration := split("web[integration]/test/integration/i.test.ts", "test/integration/i.test.ts")
+	integration.Chunk = func(id string, _ []string) run.Spec {
+		sp := spec(id)
+		sp.Argv = append(sp.Argv, "--config", "vitest.integration.config.ts")
+		return sp
 	}
 	return suites.Units{
 		Atomic: []run.Spec{spec("web:typecheck"), spec("web:knip"), spec("web:integration-build")},
-		Splits: []suites.Split{split("web/test/a.test.ts", "test/a.test.ts"), split("web/test/b.test.ts", "test/b.test.ts"),
-			split("web[integration]/test/integration/i.test.ts", "test/integration/i.test.ts")},
+		Splits: []suites.Split{split("web/test/a.test.ts", "test/a.test.ts"), split("web/test/b.test.ts", "test/b.test.ts"), integration},
 	}
 }
 
@@ -536,7 +546,7 @@ func TestDeriveVitestKeysABatchOnEveryMembersGraph(t *testing.T) {
 	s := webFixture(t, f)
 
 	// Act
-	su, err := Derive(f.d, s, webBatchUnits(), true)
+	su, err := derive(f.d, s, webBatchUnits(), true)
 
 	// Assert
 	if err != nil {
@@ -551,9 +561,6 @@ func TestDeriveVitestKeysABatchOnEveryMembersGraph(t *testing.T) {
 			t.Errorf("the batch's set does not place %s", p)
 		}
 	}
-	if !strings.Contains(both.Desc, `members=["test/a.test.ts" "test/b.test.ts"]`) {
-		t.Errorf("the batch's facts %q do not name its members", both.Desc)
-	}
 }
 
 func TestDeriveVitestKeysEachBatchMemberOnItsOwnGraphAlone(t *testing.T) {
@@ -562,7 +569,7 @@ func TestDeriveVitestKeysEachBatchMemberOnItsOwnGraphAlone(t *testing.T) {
 	s := webFixture(t, f)
 
 	// Act
-	su, err := Derive(f.d, s, webBatchUnits(), true)
+	su, err := derive(f.d, s, webBatchUnits(), true)
 
 	// Assert: each member reads its own graph and what the batch shares, and
 	// no batch-mate's; its facts name neither its batch nor its mates.
@@ -575,7 +582,7 @@ func TestDeriveVitestKeysEachBatchMemberOnItsOwnGraphAlone(t *testing.T) {
 		t.Fatalf("member sets = %v, want one per member", both.MemberSets)
 	}
 	for _, tc := range []struct {
-		set  *InputSet
+		set  *confine.InputSet
 		has  []string
 		lack []string
 	}{
@@ -600,13 +607,33 @@ func TestDeriveVitestKeysEachBatchMemberOnItsOwnGraphAlone(t *testing.T) {
 	}
 }
 
+func TestDeriveVitestKeysABatchMemberOnItsOwnSnapshots(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	s := webFixture(t, f)
+	write(t, f.d.Repo, "web/test/__snapshots__/a.test.ts.snap", "exports[`a`] = `1`;")
+
+	// Act
+	su, err := derive(f.d, s, webBatchUnits(), true)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	for m, want := range map[string]bool{"test/a.test.ts": true, "test/b.test.ts": false} {
+		if got := unitsByName(su)["both"].MemberSets[m].Contains("web/test/__snapshots__/a.test.ts.snap"); got != want {
+			t.Errorf("%s holds a.test.ts's snapshots = %v, want %v", m, got, want)
+		}
+	}
+}
+
 func TestDeriveVitestKeysEachFileOnItsOwnImportGraph(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
 	s := webFixture(t, f)
 
 	// Act
-	su, err := Derive(f.d, s, webUnits(), true)
+	su, err := derive(f.d, s, webUnits(), true)
 
 	// Assert
 	if err != nil {
@@ -651,8 +678,49 @@ func TestDeriveVitestKeysEachFileOnItsOwnImportGraph(t *testing.T) {
 	if !slices.Equal(su.Infra, []string{"web:integration-build"}) {
 		t.Errorf("infra = %v", su.Infra)
 	}
-	if byName["test/a.test.ts"].Desc == byName["test/integration/i.test.ts"].Desc {
-		t.Error("a unit file's facts do not name its config")
+	const file, integration = "test/a.test.ts", "test/integration/i.test.ts"
+	for name, want := range map[string]bool{file: false, integration: true} {
+		if desc := byName[name].MemberDescs[name]; desc == "" || strings.Contains(desc, "vitest.integration.config.ts") != want {
+			t.Errorf("%s's facts are %q, want the integration config named = %v", name, desc, want)
+		}
+	}
+}
+
+func TestDeriveVitestKeysThePackageChecksOnTheScopeFilesAboveWhatTheyRead(t *testing.T) {
+	// Arrange: a package outside the suite's, whose package.json says how the
+	// module a test imports from it resolves.
+	f := newFixture(t)
+	s := webFixture(t, f)
+	write(t, f.d.Repo, "gen/package.json", "{}")
+	write(t, f.d.Repo, "gen/ts/deep/stub.ts", "export {}")
+	write(t, f.d.Repo, ".gitignore", "dist")
+	write(t, f.d.Repo, "aside/package.json", "{}")
+	write(t, f.d.Repo, "web/test/a.test.ts", `import { a } from "../src/a.js"; import "../../gen/ts/deep/stub";`)
+
+	// Act
+	su, err := derive(f.d, s, webUnits(), true)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := unitsByName(su)
+	for _, tc := range []struct {
+		unit, file string
+		has        bool
+	}{
+		{"typecheck", "gen/package.json", true},
+		{"typecheck", ".gitignore", true},
+		{"knip", "gen/package.json", true},
+		{"knip", ".gitignore", true},
+		{"typecheck", "aside/package.json", false},
+		{"test/a.test.ts", "gen/package.json", false},
+	} {
+		t.Run(tc.unit+" "+tc.file, func(t *testing.T) {
+			if got := byName[tc.unit].Set.Contains(tc.file); got != tc.has {
+				t.Errorf("%s's set places %s = %v, want %v", tc.unit, tc.file, got, tc.has)
+			}
+		})
 	}
 }
 
@@ -663,7 +731,7 @@ func TestDeriveVitestKeysEachIntegrationMemberOnWhatItsBuildCompiles(t *testing.
 	compiled := []string{"build.mjs", "build-options.mjs", "src/main.ts", "src/engine.ts"}
 
 	// Act
-	su, err := Derive(f.d, s, webBatchUnits(), true)
+	su, err := derive(f.d, s, webBatchUnits(), true)
 
 	// Assert: the integration file reads the bundle's entry and the build
 	// script by their graphs, which its own imports never reach; the unit
@@ -675,7 +743,7 @@ func TestDeriveVitestKeysEachIntegrationMemberOnWhatItsBuildCompiles(t *testing.
 	integration := byName["test/integration/i.test.ts"]
 	for _, tc := range []struct {
 		name string
-		set  *InputSet
+		set  *confine.InputSet
 		has  bool
 	}{
 		{"the integration member", integration.MemberSets["test/integration/i.test.ts"], true},
@@ -701,23 +769,25 @@ func TestDeriveVitestFailures(t *testing.T) {
 		name    string
 		arrange func(f fixture, u *suites.Units)
 		want    string
+		// alone is a failure of the suite, and not of the run.
+		alone bool
 	}{
-		{"a spec of no known kind", func(_ fixture, u *suites.Units) { u.Atomic = append(u.Atomic, spec("web:mystery")) }, "is no file's, typecheck's, knip's or build's"},
-		{"a group of no batch", func(_ fixture, u *suites.Units) { u.Splits[0].Group = "web" }, "is no batch group of web"},
+		{"a spec of no known kind", func(_ fixture, u *suites.Units) { u.Atomic = append(u.Atomic, spec("web:mystery")) }, "is no file's, typecheck's, knip's or build's", false},
+		{"a group of no batch", func(_ fixture, u *suites.Units) { u.Splits[0].Group = "web" }, "is no batch group of web", false},
 		{"one file in two batches", func(_ fixture, u *suites.Units) {
-			u.Splits = append(u.Splits, suites.Split{Group: "web[integration]/again", Items: []string{"test/a.test.ts"}})
-		}, "runs test/a.test.ts in two batches"},
+			u.Splits = append(u.Splits, suites.Split{Group: "web[integration]/again", Items: []string{"test/a.test.ts"}, Chunk: specChunk})
+		}, "runs test/a.test.ts in two batches", false},
 		{"two splits cut into one batch", func(_ fixture, u *suites.Units) {
-			u.Splits = append(u.Splits, suites.Split{Group: "web[integration]/test/a.test.ts", Items: []string{"test/c.test.ts"}})
-		}, "cuts two splits into the batch test/a.test.ts"},
+			u.Splits = append(u.Splits, suites.Split{Group: "web[integration]/test/a.test.ts", Items: []string{"test/c.test.ts"}, Chunk: specChunk})
+		}, "cuts two splits into the batch test/a.test.ts", false},
 		{"a setup file that is not there", func(f fixture, _ *suites.Units) {
 			write(t, f.d.Repo, "web/vitest.config.ts", `export default { test: { setupFiles: ["./test/gone.ts"] } }`)
-		}, "names the setup file"},
+		}, "names the setup file", true},
 		{"an integration entry that is not a file", func(f fixture, _ *suites.Units) {
 			if err := os.Remove(filepath.Join(f.d.Repo, "web", "src", "main.ts")); err != nil {
 				t.Fatal(err)
 			}
-		}, "web declares the integration entry src/main.ts, which is not a file"},
+		}, "web declares the integration entry src/main.ts, which is not a file", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -728,28 +798,31 @@ func TestDeriveVitestFailures(t *testing.T) {
 			tt.arrange(f, &u)
 
 			// Act
-			_, err := Derive(f.d, s, u, true)
+			_, err := derive(f.d, s, u, true)
 
 			// Assert
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("err = %v, want %q", err, tt.want)
+			if err == nil || !strings.Contains(err.Error(), tt.want) || FailsItsSuiteAlone(err) != tt.alone {
+				t.Fatalf("err = %v, want %q, failing its suite alone = %v", err, tt.want, tt.alone)
 			}
 		})
 	}
 }
 
 // lispFixture adds an ERT suite lisp/ to f's checkout: loader.el loading one
-// module, the helpers, two test files of which one loads a sibling, the
-// runner's driver and the fake daemon.
+// module, the helpers, two test files of which one loads a sibling and the
+// fake daemon's helpers and the other reads a generated Go file, the runner's
+// driver and the fake daemon.
 func lispFixture(t *testing.T, f fixture) roster.Suite {
 	t.Helper()
 	for p, body := range map[string]string{
 		"/lisp/loader.el":                     `(zettel-workspace--load-module "core")`,
 		"/lisp/core.el":                       "(provide 'core)",
 		"/lisp/test-helpers.el":               `(load (expand-file-name "loader.el"))`,
-		"/lisp/test-a.el":                     `(load (expand-file-name "test-helpers.el" dir)) (load "a-fixtures.el")`,
+		"/lisp/test-a.el":                     `(load (expand-file-name "test-helpers.el" dir)) (load "a-fixtures.el") (load "test-integration-helpers.el")`,
 		"/lisp/a-fixtures.el":                 "(defvar a 1)",
-		"/lisp/test-b.el":                     "(ert-deftest b ())",
+		"/lisp/test-integration-helpers.el":   "(defvar fake 1)",
+		"/lisp/test-b.el":                     `(ert-deftest b () (read "x/v1/x.pb.go"))`,
+		"/proto/gen/go/x/v1/x.pb.go":          "package xv1",
 		"/lisp/testsupport/fakedaemon/go.mod": "module fakedaemon",
 		"/testrun/ert/driver.el":              "d",
 	} {
@@ -761,7 +834,7 @@ func lispFixture(t *testing.T, f fixture) roster.Suite {
 func lispUnits() suites.Units {
 	// Each file is a batch of its own, named by the file.
 	split := func(g, file string) suites.Split {
-		return suites.Split{Group: g, Items: []string{file}, Deps: []string{"ert:fakedaemon"}, Chunk: func(id string, _ []string) run.Spec { return spec(id) }}
+		return suites.Split{Group: g, Items: []string{file}, Deps: []string{"ert:fakedaemon"}, Chunk: specChunk}
 	}
 	return suites.Units{Atomic: []run.Spec{spec("ert:fakedaemon")}, Splits: []suites.Split{split("ert/test-a.el", "test-a.el"), split("ert/test-b.el", "test-b.el")}}
 }
@@ -774,7 +847,7 @@ func TestDeriveERTKeysABatchOnWhatEveryMemberLoads(t *testing.T) {
 	u.Splits = []suites.Split{{Group: "ert/pooled", Items: []string{"test-a.el", "test-b.el"}, Deps: []string{"ert:fakedaemon"}, Chunk: u.Splits[0].Chunk}}
 
 	// Act
-	su, err := Derive(f.d, s, u, true)
+	su, err := derive(f.d, s, u, true)
 
 	// Assert
 	if err != nil {
@@ -799,7 +872,7 @@ func TestDeriveERTKeysEachBatchMemberOnWhatItAloneLoads(t *testing.T) {
 	u.Splits = []suites.Split{{Group: "ert/pooled", Items: []string{"test-a.el", "test-b.el"}, Deps: []string{"ert:fakedaemon"}, Chunk: u.Splits[0].Chunk}}
 
 	// Act
-	su, err := Derive(f.d, s, u, true)
+	su, err := derive(f.d, s, u, true)
 
 	// Assert
 	if err != nil {
@@ -821,21 +894,17 @@ func TestDeriveERTKeysEachBatchMemberOnWhatItAloneLoads(t *testing.T) {
 	}
 }
 
-func TestAMembersFactsLeaveOutItsSuitesBatchSize(t *testing.T) {
-	// Arrange: one suite at the default batch size, and the same suite resized.
-	s := roster.Suite{Name: "web", Kind: roster.Vitest, Path: "web", Reuse: &roster.Reuse{}}
-	resized := s
-	resized.Batch = &roster.Batching{Max: 96, Min: 24}
+func TestAFileIsKeyedAlikeWhicheverBatchRunsIt(t *testing.T) {
+	// Arrange: each file in a batch of its own, and two of them in one.
+	f := newFixture(t)
+	s := webFixture(t, f)
 
 	// Act
-	before, after := memberDesc(s, "test/a.test.ts"), memberDesc(resized, "test/a.test.ts")
+	apart, together := digests(f.decide(t, Reusing, s, webUnits())), digests(f.decide(t, Reusing, s, webBatchUnits()))
 
-	// Assert: the member's facts are the same, while the suite's own are not.
-	if before != after {
-		t.Fatalf("a member's facts moved with its suite's batch size:\n%s\n%s", before, after)
-	}
-	if unitDesc(s, "both") == unitDesc(resized, "both") {
-		t.Fatal("the suite's facts did not hold its batch size, so this test proves nothing")
+	// Assert
+	if len(apart) == 0 || !maps.Equal(apart, together) {
+		t.Fatalf("apart = %v\ntogether = %v\nwant every file's key the same", apart, together)
 	}
 }
 
@@ -845,7 +914,7 @@ func TestDeriveERTKeysEachFileOnWhatItLoads(t *testing.T) {
 	s := lispFixture(t, f)
 
 	// Act
-	su, err := Derive(f.d, s, lispUnits(), true)
+	su, err := derive(f.d, s, lispUnits(), true)
 
 	// Assert
 	if err != nil {
@@ -864,8 +933,36 @@ func TestDeriveERTKeysEachFileOnWhatItLoads(t *testing.T) {
 	if b.Contains("lisp/test-a.el") || b.Contains("lisp/a-fixtures.el") {
 		t.Error("test-b.el's set places what only test-a.el loads")
 	}
+	if b.Contains("lisp/testsupport/fakedaemon/go.mod") {
+		t.Error("test-b.el's set places the fake daemon, which it never starts")
+	}
+	if got := b.Texts(); !slices.Equal(got, []string{"proto/gen/go/x/v1/x.pb.go"}) || len(a.Texts()) != 0 {
+		t.Errorf("texts = %v for test-b.el and %v for test-a.el, want the generated file test-b.el alone names", got, a.Texts())
+	}
 	if !slices.Equal(su.Infra, []string{"ert:fakedaemon"}) {
 		t.Errorf("infra = %v", su.Infra)
+	}
+}
+
+func TestDeriveERTKeysEveryFileOnWhatTheSharedHelpersRead(t *testing.T) {
+	// Arrange: the helpers every file loads start the fake daemon and read a
+	// generated file.
+	f := newFixture(t)
+	s := lispFixture(t, f)
+	write(t, f.d.Repo, "lisp/test-helpers.el", `(load "loader.el") (load "test-integration-helpers.el") (read "x/v1/x.pb.go")`)
+
+	// Act
+	su, err := derive(f.d, s, lispUnits(), true)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"test-a.el", "test-b.el"} {
+		set := unitsByName(su)[name].Set
+		if !set.Contains("lisp/testsupport/fakedaemon/go.mod") || !slices.Equal(set.Texts(), []string{"proto/gen/go/x/v1/x.pb.go"}) {
+			t.Errorf("%s: fake daemon placed = %v, texts = %v, want both from the helpers", name, set.Contains("lisp/testsupport/fakedaemon/go.mod"), set.Texts())
+		}
 	}
 }
 
@@ -890,7 +987,7 @@ func TestDeriveERTFailures(t *testing.T) {
 			tt.arrange(f, &u)
 
 			// Act
-			_, err := Derive(f.d, s, u, true)
+			_, err := derive(f.d, s, u, true)
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -906,7 +1003,7 @@ func TestTheEnvelopeHoldsEveryUnitsInputs(t *testing.T) {
 	s := lispFixture(t, f)
 
 	// Act
-	su, err := Derive(f.d, s, lispUnits(), true)
+	su, err := derive(f.d, s, lispUnits(), true)
 
 	// Assert
 	if err != nil {
@@ -914,6 +1011,35 @@ func TestTheEnvelopeHoldsEveryUnitsInputs(t *testing.T) {
 	}
 	if !su.Envelope.Contains("lisp/loader.el") {
 		t.Fatal("the envelope does not hold a unit's input")
+	}
+}
+
+func TestANarrowedEmacsRunListsNoPackageItsFilesDoNotStart(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	s := lispFixture(t, f)
+	fake := filepath.Join(f.d.Repo, "lisp", "testsupport", "fakedaemon")
+	// test-b.el starts no daemon.
+	u := lispUnits()
+	u.Splits = u.Splits[1:]
+	listed := 0
+	list := f.d.GoList
+	f.d.GoList = func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
+		if dir == fake {
+			listed++
+		}
+		return list(dir, tags, tests, patterns...)
+	}
+
+	// Act
+	su, err := derive(f.d, s, u, false)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if su.Envelope != nil || listed != 0 {
+		t.Fatalf("envelope derived = %v, fake daemon listed %d times, want neither", su.Envelope != nil, listed)
 	}
 }
 
@@ -944,92 +1070,9 @@ func TestCheckDeclaredUnitsTakesAFileInsideABatchForAUnitOfTheSuite(t *testing.T
 	}
 }
 
-func TestRunnerPackagesLeaveOutTheRoster(t *testing.T) {
-	tests := []struct {
-		name    string
-		listed  []GoPackage
-		listErr error
-		want    []string
-		wantErr string
-	}{
-		{name: "the roster is left out and the rest kept",
-			listed: []GoPackage{{ImportPath: "zettel/testrun"}, {ImportPath: rosterPackage}, {ImportPath: "zettel/testrun/internal/plan"}},
-			want:   []string{"zettel/testrun", "zettel/testrun/internal/plan"}},
-		{name: "a failed listing fails", listErr: errors.New("go list broke"), wantErr: "go list broke"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			f := newFixture(t)
-			f.d.GoList = func(string, string, bool, ...string) ([]GoPackage, error) { return tt.listed, tt.listErr }
-
-			// Act
-			pkgs, err := runnerPackages(f.d)
-
-			// Assert
-			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Fatalf("runnerPackages = %v, %v; want %q", pkgs, err, tt.wantErr)
-				}
-				return
-			}
-			var got []string
-			for _, p := range pkgs {
-				got = append(got, p.ImportPath)
-			}
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("runnerPackages = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestAUnitsDescriptionHoldsItsOwnSuitesWholeEntry(t *testing.T) {
-	tests := []struct {
-		name string
-		edit func(*roster.Suite)
-	}{
-		{name: "its width", edit: func(s *roster.Suite) { s.Slots = 4 }},
-		{name: "a unit it never reuses", edit: func(s *roster.Suite) { s.Reuse.Never = map[string]string{".": "reads the clock"} }},
-		{name: "its scripts", edit: func(s *roster.Suite) { s.Reuse.Scripts = []string{"bin"} }},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			before := lockSuite
-			after := lockSuite
-			reuse := *lockSuite.Reuse
-			after.Reuse = &reuse
-			tt.edit(&after)
-
-			// Act
-			was, now := unitDesc(before, "."), unitDesc(after, ".")
-
-			// Assert
-			if was == now {
-				t.Fatalf("unitDesc = %q both before and after the edit; want the entry's change to move it", now)
-			}
-		})
-	}
-}
-
-func TestAUnitsDescriptionIsTheSameForTheSameEntry(t *testing.T) {
-	// Arrange: an equal entry built separately, its maps filled in another order.
-	a := roster.Suite{Name: "s", Reuse: &roster.Reuse{Units: map[string][]string{"x": {"a"}, "y": {"b"}}}}
-	b := roster.Suite{Name: "s", Reuse: &roster.Reuse{Units: map[string][]string{"y": {"b"}, "x": {"a"}}}}
-
-	// Act
-	da, db := unitDesc(a, "x"), unitDesc(b, "x")
-
-	// Assert
-	if da != db {
-		t.Fatalf("unitDesc = %q and %q for one entry; want them equal, with no pointer in either", da, db)
-	}
-}
-
 func TestAddVitestGraphPlacesTheTreesAFileWalksThroughImportMetaURL(t *testing.T) {
 	// Arrange
-	root := writeTree(t, map[string]string{
+	root := confinetest.WriteTree(t, map[string]string{
 		"p/test/scan.test.ts": `import { walk } from "./walk"; const SRC = new URL("../src/", import.meta.url);`,
 		"p/test/walk.ts":      "",
 		"p/src/a.ts":          "",
@@ -1038,7 +1081,7 @@ func TestAddVitestGraphPlacesTheTreesAFileWalksThroughImportMetaURL(t *testing.T
 	graph := NewImportGraph(root)
 
 	// Act
-	set, err := addVitestGraph(graph, NewInputSet(), []string{"p/test/scan.test.ts"}, "web", "b1", []string{"test/scan.test.ts"})
+	set, err := addVitestGraph(graph, confine.NewInputSet(), []string{"p/test/scan.test.ts"}, "web", "b1", []string{"test/scan.test.ts"})
 
 	// Assert
 	if err != nil {
@@ -1051,6 +1094,46 @@ func TestAddVitestGraphPlacesTheTreesAFileWalksThroughImportMetaURL(t *testing.T
 		if !set.Contains(f) {
 			t.Errorf("the set does not place %s", f)
 		}
+	}
+}
+
+func TestAFileNamingTheCheckoutsRootIsKeyedOnWhatItReadsAlone(t *testing.T) {
+	tests := []struct {
+		name  string
+		edit  string
+		moves bool
+	}{
+		{name: "a file elsewhere in the checkout moves no key", edit: "other/unread.txt"},
+		{name: "a module it imports moves the key", edit: "p/src/rules.ts", moves: true},
+		{name: "a file it declares moves the key", edit: "rules.md", moves: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := confinetest.WriteTree(t, map[string]string{
+				"p/test/rules.test.ts": `import { read } from "../src/rules";`,
+				"p/src/rules.ts":       `const ROOT = new URL("../..", import.meta.url);`,
+				"rules.md":             "be terse",
+				"other/unread.txt":     "x",
+			})
+			set, err := addVitestGraph(NewImportGraph(root), confine.NewInputSet(), []string{"p/test/rules.test.ts"}, "p", "b1", []string{"test/rules.test.ts"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := set.AddFile("rules.md"); err != nil {
+				t.Fatal(err)
+			}
+			before := mustKey(t, root, set, Facts{Suite: "p"})
+			write(t, root, tt.edit, "// edited")
+
+			// Act
+			after := mustKey(t, root, set, Facts{Suite: "p"})
+
+			// Assert
+			if moved := before.Digest != after.Digest; moved != tt.moves {
+				t.Fatalf("editing %s moved the key = %v, want %v", tt.edit, moved, tt.moves)
+			}
+		})
 	}
 }
 
@@ -1074,7 +1157,7 @@ func TestDeriveGoRefusesWhatGitIgnoresOnlyForASuiteReadingSources(t *testing.T) 
 			s.Reuse = &r
 
 			// Act
-			su, err := Derive(f.d, s, lockUnits(), true)
+			su, err := derive(f.d, s, lockUnits(), true)
 
 			// Assert
 			if err != nil {
@@ -1087,5 +1170,188 @@ func TestDeriveGoRefusesWhatGitIgnoresOnlyForASuiteReadingSources(t *testing.T) 
 				t.Errorf("the envelope refuses %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// digests are the keys v decided, a batch's by its files.
+func digests(v SuiteVerdict) map[string]string {
+	out := map[string]string{}
+	for _, u := range v.Units {
+		if len(u.Members) == 0 {
+			out[u.Name] = u.Key.Digest
+		}
+		for _, m := range u.Members {
+			out[m.File] = m.Key.Digest
+		}
+	}
+	return out
+}
+
+func TestARosterEditMovesOnlyTheUnitsItIsAbout(t *testing.T) {
+	const declaring = "test/integration/i.test.ts"
+	tests := []struct {
+		name  string
+		edit  func(*roster.Suite)
+		moved []string
+	}{
+		// The typecheck and knip read what any of the package's files reads.
+		{name: "one file's declared input", edit: func(s *roster.Suite) { s.Reuse.Units = map[string][]string{declaring: {"prompts/"}} },
+			moved: []string{declaring, "knip", "typecheck"}},
+		{name: "the suite's batch size", edit: func(s *roster.Suite) { s.Batch = &roster.Batching{Max: 7, Min: 3} }},
+		{name: "a subtree every unit reads unhashed", edit: func(s *roster.Suite) { s.Reuse.Generated = []string{"web/node_modules/", "web/dist/"} },
+			moved: []string{"knip", declaring, "test/a.test.ts", "test/b.test.ts", "typecheck"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			before := webFixture(t, f)
+			after := before
+			reuse := *before.Reuse
+			after.Reuse = &reuse
+			tt.edit(&after)
+
+			// Act
+			was, now := digests(f.decide(t, Reusing, before, webUnits())), digests(f.decide(t, Reusing, after, webUnits()))
+
+			// Assert
+			var moved []string
+			for name := range was {
+				if was[name] != now[name] {
+					moved = append(moved, name)
+				}
+			}
+			slices.Sort(moved)
+			want := slices.Clone(tt.moved)
+			slices.Sort(want)
+			if !slices.Equal(moved, want) {
+				t.Fatalf("moved %v, want %v", moved, want)
+			}
+		})
+	}
+}
+
+func TestAUnitStartedAnotherWayIsAnotherKey(t *testing.T) {
+	// Arrange: the root package's tests are given another environment, and
+	// the module's vet is not.
+	f := newFixture(t)
+	wider := lockUnits()
+	wider.Splits[0].Chunk = func(id string, _ []string) run.Spec {
+		sp := spec(id)
+		sp.Env = []string{"GOMAXPROCS=4"}
+		return sp
+	}
+
+	// Act
+	was, now := digests(f.decide(t, Reusing, lockSuite, lockUnits())), digests(f.decide(t, Reusing, lockSuite, wider))
+
+	// Assert
+	if was["."] == now["."] {
+		t.Error("a package run with another environment keeps its key")
+	}
+	if was["vet"] != now["vet"] {
+		t.Error("a unit started as before has another key")
+	}
+}
+
+func TestAPackageNarrowedToATestIsKeyedAsTheWholePackage(t *testing.T) {
+	// Arrange: the gate runs the package's tests and its vet check; the
+	// narrowed run holds one test path of it, under the whole plan's
+	// invocations.
+	f := newFixture(t)
+	whole := lockUnits()
+	whole.Atomic = append(whole.Atomic, spec("lock:.:vet"))
+	plan, err := planned(f.d, lockSuite, whole)
+	if err != nil {
+		t.Fatal(err)
+	}
+	narrowed := suites.Units{Atomic: []run.Spec{spec("lock:build")}, Splits: slices.Clone(plan.Splits), Invocations: plan.Invocations}
+	narrowed.Splits[0].Group = "lock:./TestA/case"
+
+	// Act
+	gate, err := Derive(f.d, lockSuite, plan, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named, err := Derive(f.d, lockSuite, narrowed, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := Decide(f.d, gate, Reusing, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Decide(f.d, named, Targeted, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Assert
+	if g, w := digests(got)["./TestA/case"], digests(want)["."]; g == "" || g != w {
+		t.Fatalf("the narrowed package's key = %q, want the gate's %q", g, w)
+	}
+}
+
+func TestANarrowedRunListsOnlyThePackagesItRuns(t *testing.T) {
+	split := func(rel string) suites.Split {
+		return suites.Split{Group: "lock:" + rel, Suite: "lock", Package: rel, Chunk: specChunk}
+	}
+	tests := []struct {
+		name  string
+		whole bool
+		units suites.Units
+		want  []string
+	}{
+		{name: "one named package", units: suites.Units{Splits: []suites.Split{split("x")}}, want: []string{"./x"}},
+		{name: "the module's root package", units: suites.Units{Splits: []suites.Split{split(".")}}, want: []string{"./."}},
+		{name: "two named packages are one listing", units: suites.Units{Splits: []suites.Split{split("x"), split(".")}}, want: []string{"./. ./x"}},
+		{name: "a module's vet reads every package", units: suites.Units{Splits: []suites.Split{split("x")}, Atomic: []run.Spec{spec("lock:vet")}}, want: []string{"./..."}},
+		{name: "a whole run", whole: true, units: suites.Units{Splits: []suites.Split{split("x"), split(".")}}, want: []string{"./..."}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			write(t, f.d.Repo, "lock/x/x.go", "package x")
+			lockDir := filepath.Join(f.d.Repo, "lock")
+			asked := map[string]bool{}
+			f.d.GoList = func(dir, tags string, tests bool, patterns ...string) ([]GoPackage, error) {
+				pkgs, err := fakeGoList(dir, tags, tests, patterns...)
+				if dir == lockDir {
+					asked[strings.Join(patterns, " ")] = true
+					mod := &GoModule{GoMod: filepath.Join(lockDir, "go.mod")}
+					x := filepath.Join(lockDir, "x")
+					pkgs = append(pkgs, GoPackage{ImportPath: "lock/x", Dir: x, Module: mod}, GoPackage{ImportPath: "lock/x.test", Dir: x, Module: mod, Deps: []string{"lock/x"}})
+				}
+				return pkgs, err
+			}
+
+			// Act
+			su, err := derive(f.d, lockSuite, tt.units, tt.whole)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := sortedKeys(asked); !slices.Equal(got, tt.want) {
+				t.Errorf("listed %q, want %q", got, tt.want)
+			}
+			if (su.Envelope != nil) != tt.whole {
+				t.Errorf("envelope derived = %v, want %v", su.Envelope != nil, tt.whole)
+			}
+		})
+	}
+}
+
+func TestAUnitThePlanDoesNotSayHowToRunIsAnError(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+
+	// Act
+	_, err := Derive(f.d, lockSuite, lockUnits(), true)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "lock") {
+		t.Fatalf("err = %v, want a unit with no invocation refused", err)
 	}
 }

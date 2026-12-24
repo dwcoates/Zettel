@@ -41,8 +41,8 @@ PROTOC_GEN_ES := ./node_modules/.bin/protoc-gen-es
 
 # EVERY TEST RECIPE RUNS UNDER $(BACKGROUND), bin/background.sh: the run and
 # every process it starts go to background priority, so test load cannot
-# starve the owner's live runtime. bin/test-background.sh's source scan fails
-# a test recipe that does not.
+# starve the owner's live runtime. The repository scan
+# daemon/reposcans/checkoutscans fails a test recipe that does not.
 BACKGROUND := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../bin/background.sh)
 
 # The proto set is DISCOVERED from src/ so the Makefile can never hold a
@@ -66,11 +66,21 @@ COMPONENT_DIR ?= src/frontend/v1
 # The tree I7 scans for forbidden imports. Overridable so the codegen-gate
 # self-test can point it at its own fixture root.
 ISOLATION_ROOT ?= ..
+# What check-conversation-isolation.sh is given beside the root. Empty, as every
+# generation route leaves it, checks I7 and I8 both. The proto suite passes
+# --contract-only (scripts/test-validate.sh), so it reads neither the daemon nor
+# the webapp and no change to them reruns it; the repository scan
+# (daemon/reposcans/checkoutscans) holds them to I7 in every merge gate.
+ISOLATION_FLAGS ?=
+# What `swift build` is given beside the package. The proto suite passes
+# --disable-sandbox, since the test runner's own sandbox refuses SwiftPM's
+# nested one.
+SWIFT_BUILD_FLAGS ?=
 # The tree `go` and `ts` emit into. Overridable so check-generated can
 # regenerate into a scratch tree and never write the committed one.
 GEN ?= gen
 
-.PHONY: all go ts swift generator-id lint codegen-gate conversation-isolation check-gen-version test-check-conversation-isolation test-check-generated test-generator-id test-carry-unary-clients check-generated validate clean
+.PHONY: all go ts swift swift-plugin generator-id lint codegen-gate conversation-isolation check-gen-version test-check-conversation-isolation test-check-generated test-generator-id test-carry-unary-clients check-generated validate clean
 
 all: go ts swift
 
@@ -105,14 +115,32 @@ go: codegen-gate
 # declares the build directory it writes in testrun's roster (Suite.Builds),
 # whose check refuses two suites writing one.
 SWIFT_BUILD := .build
-PROTOC_GEN_SWIFT ?= $(SWIFT_BUILD)/release/protoc-gen-swift
+# THE PLUGIN'S PATH NAMES THE PINS IT WAS BUILT FROM, so a changed pin is a
+# plugin not there yet. The build directory outlives a run, and comparing times
+# would keep a plugin that finished building after an edit to the pins it never
+# saw. A missing pin fails as the prerequisite it is, so this read of it is
+# quiet.
+SWIFT_PINS := ../launcher/Package.swift ../launcher/Package.resolved
+SWIFT_PINS_ID := $(shell cat $(SWIFT_PINS) 2>/dev/null | cksum | tr ' ' '-')
+SWIFT_PLUGIN := $(SWIFT_BUILD)/plugins/$(SWIFT_PINS_ID)/protoc-gen-swift
+PROTOC_GEN_SWIFT ?= $(SWIFT_PLUGIN)
 SWIFT_PROTOS ?= launcher/v1/launcher.proto \
 	zettel/v1/desktop_banner.proto \
 	zettel/v1/endpoint_report_desktop_banner_clicked.proto \
 	workspace/v1/workspace.proto
 
-$(SWIFT_BUILD)/release/protoc-gen-swift: ../launcher/Package.swift ../launcher/Package.resolved
-	swift build --package-path ../launcher --scratch-path $(SWIFT_BUILD) -c release --product protoc-gen-swift
+# Pins that change while the plugin builds fail the build, since the plugin may
+# be of neither.
+$(SWIFT_PLUGIN): | $(SWIFT_PINS)
+	swift build $(SWIFT_BUILD_FLAGS) --package-path ../launcher --scratch-path $(SWIFT_BUILD) -c release --product protoc-gen-swift
+	@test "$$(cat $(SWIFT_PINS) | cksum | tr ' ' '-')" = "$(SWIFT_PINS_ID)" || { echo "$@: $(SWIFT_PINS) changed while it was built; run make again" >&2; exit 1; }
+	mkdir -p $(@D)
+	cp $(SWIFT_BUILD)/release/protoc-gen-swift $@.new
+	mv $@.new $@
+
+# Brings the plugin up to date and prints its path.
+swift-plugin: $(PROTOC_GEN_SWIFT)
+	@echo $(PROTOC_GEN_SWIFT)
 
 swift: codegen-gate $(PROTOC_GEN_SWIFT)
 	mkdir -p $(GEN)/swift
@@ -180,7 +208,7 @@ check-gen-version:
 # import path and a TS module rather than a convention; this gate refuses the one
 # remaining way to cross it.
 conversation-isolation:
-	./scripts/check-conversation-isolation.sh $(ISOLATION_ROOT)
+	./scripts/check-conversation-isolation.sh $(ISOLATION_FLAGS) $(ISOLATION_ROOT)
 
 test-check-conversation-isolation:
 	$(BACKGROUND) ./scripts/test-check-conversation-isolation.sh

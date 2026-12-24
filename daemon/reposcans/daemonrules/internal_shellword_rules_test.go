@@ -2,7 +2,6 @@ package daemonrules
 
 import (
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -45,7 +44,7 @@ func TestNoProductionSourceHandRollsTheQuoting(t *testing.T) {
 		if filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
 			return nil
 		}
-		source, readErr := os.ReadFile(path)
+		source, readErr := repofiles.ReadFile(path)
 		if readErr != nil {
 			return readErr
 		}

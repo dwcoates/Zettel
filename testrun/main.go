@@ -20,14 +20,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -40,15 +37,12 @@ import (
 
 	"zettel/testrun/gatesuites"
 	"zettel/testrun/internal/cli"
-	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/cores"
 	"zettel/testrun/internal/cover"
 	"zettel/testrun/internal/cputime"
 	"zettel/testrun/internal/events"
 	"zettel/testrun/internal/gitinfo"
-	"zettel/testrun/internal/gobuild"
 	"zettel/testrun/internal/gocache"
-	"zettel/testrun/internal/govet"
 	"zettel/testrun/internal/gowork"
 	"zettel/testrun/internal/history"
 	"zettel/testrun/internal/hostfiles"
@@ -67,11 +61,11 @@ import (
 	"zettel/testrun/internal/seats"
 	"zettel/testrun/internal/suites"
 	"zettel/testrun/internal/testtimes"
-	"zettel/testrun/internal/typecheck"
+	"zettel/testrun/internal/unitcmd"
+	"zettel/testrun/internal/unitproc"
 	"zettel/testrun/reap"
 	"zettel/testrun/roster"
 	"zettel/testrun/seatwait"
-	"zettel/testrun/testenv"
 )
 
 func main() {
@@ -100,27 +94,14 @@ func main() {
 		os.Exit(selectCmd(log, os.Args[2:]))
 	case "plan":
 		os.Exit(planCmd(log, os.Args[2:]))
-	case "confine":
-		os.Exit(confineCmd(log, os.Args[2:]))
-	case "build-tests":
-		os.Exit(buildTestsCmd(log, os.Args[2:]))
-	case "stash-test":
-		os.Exit(stashTestCmd(log, os.Args[2:]))
-	case "exec-test":
-		os.Exit(execTestCmd(log, os.Args[2:]))
-	case "check-test":
-		os.Exit(checkTestCmd(log, os.Args[2:]))
-	case "vet-module":
-		os.Exit(vetModuleCmd(log, os.Args[2:]))
-	case "vet-check":
-		os.Exit(vetCheckCmd(log, os.Args[2:]))
-	case "typecheck":
-		os.Exit(typecheckCmd(log, os.Args[2:]))
 	case "redundancy":
 		os.Exit(redundancyCmd(log, os.Args[2:]))
 	case "coverage-baseline":
 		os.Exit(coverageBaselineCmd(log, os.Args[2:]))
 	default:
+		if unit, ok := unitcmd.Commands[os.Args[1]]; ok {
+			os.Exit(unit(log, os.Args[2:]))
+		}
 		log.Errorf("unknown subcommand %q", os.Args[1])
 		os.Exit(2)
 	}
@@ -154,6 +135,11 @@ func sentinelCmd(log *run.Log, argv []string) int {
 // runnerEventsFD is where the runner holds the events stream: its first fd
 // after the lifeline (life.Sentinel).
 const runnerEventsFD = 4
+
+// ignoredFile is the file of a run's scratch directory that names what git
+// ignores in the checkout (suites.Layout.IgnoredList). A plan spells it as a
+// run does, so both give a unit that is told it one key.
+const ignoredFile = "ignored.json"
 
 // forwardEvents hands the invoker's --events-fd stream to the runner: the file
 // rides as the runner's first extra file, and the argument names the fd the
@@ -353,7 +339,7 @@ func runRooted(ctx context.Context, log *run.Log, args cli.Args, self, histPath,
 func runParent(ctx context.Context, cancel func(), log *run.Log, module string, runner *life.Runner, wait *cli.DiskWait, rank, chosenMiB int) (string, []string, func() error) {
 	disk := func() error { return nil }
 	if runtime.GOOS != "darwin" {
-		return run.DefaultTmpParent, nil, disk
+		return unitproc.DefaultTmpParent, nil, disk
 	}
 	m := ramdisk.Default(log)
 	m.Own = runner.Members()
@@ -372,26 +358,26 @@ func runParent(ctx context.Context, cancel func(), log *run.Log, module string, 
 	m.Run = ramdisk.Unreaped(m.Run, runner.Unreaped)
 	size, err := ramdisk.SizeFromEnv(os.Getenv, chosenMiB)
 	if err != nil {
-		log.Errorf("RAM DISK UNAVAILABLE, this run's root falls back to the disk at %s: %v", run.DefaultTmpParent, err)
-		return run.DefaultTmpParent, nil, disk
+		log.Errorf("RAM DISK UNAVAILABLE, this run's root falls back to the disk at %s: %v", unitproc.DefaultTmpParent, err)
+		return unitproc.DefaultTmpParent, nil, disk
 	}
 	v, trouble, err := m.Setup(size)
 	if errors.Is(err, seats.ErrCut) {
 		// Not a RAM disk failure: the run is ending, and its caller asks
 		// ctx.Err() before it plans anything.
 		log.Infof("the run was cut while it waited for a RAM disk seat; it runs nothing")
-		return run.DefaultTmpParent, nil, disk
+		return unitproc.DefaultTmpParent, nil, disk
 	}
 	if trouble != nil {
-		log.Errorf("RAM DISK REFUSED, this run's root falls back to the disk at %s: %s", run.DefaultTmpParent, trouble)
+		log.Errorf("RAM DISK REFUSED, this run's root falls back to the disk at %s: %s", unitproc.DefaultTmpParent, trouble)
 		wait.Ended(errors.New(trouble.String()))
 		investigate(log, m, module, trouble)
-		return run.DefaultTmpParent, nil, disk
+		return unitproc.DefaultTmpParent, nil, disk
 	}
 	if err != nil {
 		wait.Ended(err)
-		log.Errorf("RAM DISK UNAVAILABLE, this run's root falls back to the disk at %s: %v", run.DefaultTmpParent, err)
-		return run.DefaultTmpParent, nil, disk
+		log.Errorf("RAM DISK UNAVAILABLE, this run's root falls back to the disk at %s: %v", unitproc.DefaultTmpParent, err)
+		return unitproc.DefaultTmpParent, nil, disk
 	}
 	// A DISK THAT DIES UNDER THE RUN CUTS IT AT ONCE (ramdisk.WatchLoss):
 	// every unit still running out of it can only fault from then on.
@@ -400,8 +386,8 @@ func runParent(ctx context.Context, cancel func(), log *run.Log, module string, 
 			err = errors.Join(err, fmt.Errorf("release the RAM disk: %w", relErr))
 		}
 		wait.Ended(err)
-		log.Errorf("RAM DISK UNAVAILABLE, this run's root falls back to the disk at %s: %v", run.DefaultTmpParent, err)
-		return run.DefaultTmpParent, nil, disk
+		log.Errorf("RAM DISK UNAVAILABLE, this run's root falls back to the disk at %s: %v", unitproc.DefaultTmpParent, err)
+		return unitproc.DefaultTmpParent, nil, disk
 	}
 	wait.Ended(nil)
 	if err := os.Setenv(ramdisk.EnvShortBase, v.Mount); err != nil {
@@ -525,11 +511,9 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 	if err != nil {
 		return aborted("%v", err)
 	}
-	// What git ignores, for the suites whose tests read sources alone.
-	ignoredList := filepath.Join(work, "ignored.json")
-	if err := testenv.WriteIgnored(ignoredList, testenv.IgnoredList{Repo: reuseDeps.Repo, Ignored: reuseDeps.Ignored}); err != nil {
-		return aborted("%v", err)
-	}
+	// What git ignores, for the suites whose tests read sources alone, written
+	// once the suites are built (reuse.Runner.StartDeciding).
+	ignoredList := filepath.Join(work, ignoredFile)
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	host.WaitingForCPU = func(id string, state cores.CPUState) {
@@ -581,7 +565,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		CPU:         unitCPU,
 		Used:        meter,
 		Events:      emitter,
-		Reuse:       reuse.Runner{Deps: reuseDeps, Files: func() ([]string, error) { return reuse.ExecRepoFiles(reuseDeps.Repo) }},
+		Reuse:       &reuse.Runner{Deps: reuseDeps, IgnoredList: ignoredList, Files: func() ([]string, error) { return reuse.ExecRepoFiles(reuseDeps.Repo) }},
 		Log:         log,
 		Exec:        run.OSExec{Log: log, Grace: run.KillGrace, TmpParent: root, Prefix: prefix},
 		Clock:       run.WallClock{},
@@ -759,175 +743,6 @@ func redundancyRequestArgv(argv []string, dir string) ([]string, error) {
 	return request.Argv(req, repo, dir)
 }
 
-// confineCmd is a keyed unit's launcher: it scrubs the environment and execs
-// the unit's command under its suite's profile. It returns only on failure.
-func confineCmd(log *run.Log, argv []string) int {
-	c, err := reuse.ParseConfine(argv)
-	if err != nil {
-		log.Errorf("%v", err)
-		return 2
-	}
-	log.Errorf("%v", reuse.Exec(c, os.Environ()))
-	return 1
-}
-
-// buildTestsCmd is a Go module's one build unit (internal/gobuild): every
-// unit-test binary of the module, built by one `go test` command.
-func buildTestsCmd(log *run.Log, argv []string) int {
-	o, err := gobuild.ParseBuildArgs(argv)
-	if err != nil {
-		log.Errorf("build-tests: %v", err)
-		return 2
-	}
-	self, err := os.Executable()
-	if err != nil {
-		log.Errorf("build-tests: resolve the testrun binary: %v", err)
-		return 1
-	}
-	o.Self = self
-	res, err := gobuild.Build(o, execGoTest)
-	if err != nil {
-		log.Errorf("build-tests of %d packages in %s: %v", len(o.Packages), o.Module, err)
-		return 1
-	}
-	log.Infof("build-tests: built %d of %d test binaries in %s", len(res.Built), len(o.Packages), o.Module)
-	for _, rel := range slices.Sorted(maps.Keys(res.Failed)) {
-		log.Errorf("build-tests: %s did not compile; its test units fail with this output:\n%s", rel, res.Failed[rel])
-	}
-	return 0
-}
-
-// execGoTest is gobuild.GoTest over the real go command. A package that did
-// not compile exits go test 1; the -json stream says which, and
-// gobuild.Build judges the rest.
-func execGoTest(dir string, args, env []string) ([]byte, []byte, error) {
-	cmd := exec.Command("go", args...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), env...)
-	stdout, stderr, _, err := command.Verdict(cmd)
-	return stdout, stderr, err
-}
-
-// stashTestCmd is the module build's -exec (gobuild.Stash): `testrun
-// stash-test -module DIR -bindir DIR BINARY ARGS...`, run in the package's
-// directory.
-func stashTestCmd(log *run.Log, argv []string) int {
-	if len(argv) < 5 || argv[0] != "-module" || argv[2] != "-bindir" {
-		log.Errorf("stash-test: usage: stash-test -module DIR -bindir DIR BINARY [ARGS...], got %q", argv)
-		return 2
-	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		log.Errorf("stash-test: read the working directory: %v", err)
-		return 1
-	}
-	if err := gobuild.Stash(argv[1], argv[3], cwd, argv[4]); err != nil {
-		log.Errorf("stash-test of %s in %s: %v", argv[4], cwd, err)
-		return 1
-	}
-	return 0
-}
-
-// execTestCmd is a Go test unit's command (gobuild.ExecTest): `testrun
-// exec-test BINARY ARGS...`.
-func execTestCmd(log *run.Log, argv []string) int {
-	if len(argv) < 1 {
-		log.Errorf("exec-test: usage: exec-test BINARY [ARGS...]")
-		return 2
-	}
-	// The termination signals are the binary's to act on: this process
-	// forwards them and outlives it (gobuild.ExecTest). SIGQUIT is caught
-	// too, so the runner's kill of the unit's group makes the binary dump its
-	// goroutines, not this process.
-	signals := make(chan os.Signal, 4)
-	signal.Notify(signals, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP, syscall.SIGQUIT)
-	code, err := gobuild.ExecTest(argv[0], argv[1:], os.Stdout, os.Stderr, time.Now, signals)
-	if err != nil {
-		log.Errorf("exec-test %s: %v", argv[0], err)
-		return 1
-	}
-	return code
-}
-
-// checkTestCmd is the unit of a package whose test files hold no test
-// (gobuild.Check): compiling them is its whole check.
-func checkTestCmd(log *run.Log, argv []string) int {
-	if len(argv) != 1 {
-		log.Errorf("check-test: usage: check-test BINARY, got %q", argv)
-		return 2
-	}
-	if err := gobuild.Check(argv[0], os.Stdout); err != nil {
-		log.Errorf("check-test %s: %v", argv[0], err)
-		return 1
-	}
-	return 0
-}
-
-// vetModuleCmd is `testrun vet-module`: one module pass's vet, each
-// package's verdict written for its check unit (internal/govet).
-func vetModuleCmd(log *run.Log, argv []string) int {
-	o, err := govet.ParseArgs(argv)
-	if err != nil {
-		log.Errorf("vet-module: %v", err)
-		return 2
-	}
-	res, err := govet.Vet(o, govet.Exec)
-	if err != nil {
-		log.Errorf("vet-module of %d packages in %s: %v", len(o.Packages), o.Module, err)
-		return 1
-	}
-	log.Infof("vet-module: %d of %d packages passed vet in %s", len(res.Passed), len(o.Packages), o.Module)
-	for _, rel := range slices.Sorted(maps.Keys(res.Failed)) {
-		log.Errorf("vet-module: %s did not pass vet; its vet unit fails with:\n%s", rel, res.Failed[rel])
-	}
-	return 0
-}
-
-// vetCheckCmd is `testrun vet-check RESULT`: a package's vet unit, failing
-// with the package's findings when it did not pass the module's vet.
-func vetCheckCmd(log *run.Log, argv []string) int {
-	if len(argv) != 1 {
-		log.Errorf("vet-check: usage: vet-check RESULT, got %q", argv)
-		return 2
-	}
-	if err := govet.Check(argv[0], os.Stdout); err != nil {
-		log.Errorf("vet-check %s: %v", argv[0], err)
-		return 1
-	}
-	return 0
-}
-
-// typecheckCmd is `testrun typecheck -name SUITE -- COMMAND...`: the
-// TypeScript package in the working directory's typecheck, COMMAND, run
-// incrementally from the host's seed (internal/typecheck).
-func typecheckCmd(log *run.Log, argv []string) int {
-	if len(argv) < 4 || argv[0] != "-name" || argv[2] != "--" {
-		log.Errorf("typecheck: usage: typecheck -name SUITE -- COMMAND..., got %q", argv)
-		return 2
-	}
-	name, command := argv[1], argv[3:]
-	pkgDir, err := os.Getwd()
-	if err != nil {
-		log.Errorf("typecheck %s: read the working directory: %v", name, err)
-		return 1
-	}
-	seeds, err := typecheck.DefaultSeedDir()
-	if err != nil {
-		log.Errorf("typecheck %s: %v", name, err)
-		return 1
-	}
-	runCommand := func() error {
-		cmd := exec.Command(command[0], command[1:]...)
-		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-		return cmd.Run()
-	}
-	if err := typecheck.Run(pkgDir, name, seeds, runCommand, log); err != nil {
-		log.Errorf("%v", err)
-		return 1
-	}
-	return 0
-}
-
 // planCmd prints what `run` with the same arguments would run and reuse,
 // running nothing.
 func planCmd(log *run.Log, argv []string) int {
@@ -987,22 +802,29 @@ func planCmd(log *run.Log, argv []string) int {
 			selected = append(selected, s)
 		}
 	}
-	r := reuse.Runner{Deps: d, Files: func() ([]string, error) { return reuse.ExecRepoFiles(d.Repo) }}
-	layout := suites.Layout{Repo: d.Repo, Work: work, Self: self}
+	ignoredList := filepath.Join(work, ignoredFile)
+	r := &reuse.Runner{Deps: d, IgnoredList: ignoredList, Files: func() ([]string, error) { return reuse.ExecRepoFiles(d.Repo) }}
+	layout := suites.Layout{Repo: d.Repo, Work: work, Self: self, IgnoredList: ignoredList}
 	sandboxErr := r.Probe()
-	var verdicts []reuse.SuiteVerdict
-	for _, s := range selected {
-		u, err := suites.Build(layout, s)
-		if err != nil {
+	// Built, then decided, in a run's own order (cli.Run).
+	built := make([]suites.Units, len(selected))
+	for i, s := range selected {
+		if built[i], err = suites.Build(layout, s); err != nil {
 			log.Errorf("%s could not be planned: %v", s.Name, err)
 			return 1
 		}
-		v, err := r.Decide(s, u, args.ReuseMode(), sandboxErr)
-		if err != nil {
-			log.Errorf("%v", err)
-			return 1
-		}
-		verdicts = append(verdicts, v)
+	}
+	if err := r.StartDeciding(); err != nil {
+		log.Errorf("%v", err)
+		return 1
+	}
+	verdicts, errs := make([]reuse.SuiteVerdict, len(selected)), make([]error, len(selected))
+	reuse.SideBySide(len(selected), len(selected), func(i int) {
+		verdicts[i], errs[i] = r.Decide(selected[i], built[i], args.ReuseMode(), sandboxErr)
+	})
+	if err := errors.Join(errs...); err != nil {
+		log.Errorf("%v", err)
+		return 1
 	}
 	unplaced, err := r.Unplaced(verdicts)
 	if err != nil {

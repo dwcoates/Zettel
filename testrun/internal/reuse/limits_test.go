@@ -1,8 +1,6 @@
 package reuse
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 
 	"zettel/testrun/internal/command"
@@ -21,21 +19,13 @@ func TestEveryHangingPlanningCommandFailsAtItsBound(t *testing.T) {
 			pkgs, err := ExecGoList(t.TempDir(), "", true, "./...")
 			return pkgs != nil, err
 		}},
-		{name: "protoc", limit: &protocLimit, want: "compile the descriptor set of", run: func(t *testing.T) (bool, error) {
-			commandtest.OnPath(t, "protoc", commandtest.Hang)
-			module := t.TempDir()
-			src := filepath.Join(module, "proto", "src")
-			if err := os.MkdirAll(src, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(src, "a.proto"), nil, 0o644); err != nil {
-				t.Fatal(err)
-			}
-			bindings, err := ExecBindings(module)
-			return bindings != nil, err
-		}},
 		{name: "the sandbox probe", limit: &sandboxProbeLimit, want: "probe the sandbox", run: func(t *testing.T) (bool, error) {
 			return false, execProbe(commandtest.OnPath(t, "sandbox-exec", commandtest.Hang))
+		}},
+		{name: "a host fact", limit: &hostFactLimit, want: "read the host fact clamp", run: func(t *testing.T) (bool, error) {
+			commandtest.OnPath(t, "ask-clamp", commandtest.Hang)
+			got, err := execHostFact(t.TempDir())(factSuite.Reuse.HostFacts[""][0])
+			return got != "", err
 		}},
 	}
 	for _, tt := range tests {

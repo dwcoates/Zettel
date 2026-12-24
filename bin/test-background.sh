@@ -2,25 +2,24 @@
 
 # shellcheck disable=SC2250,SC2292,SC2312,SC2310
 # Opt-in (`-o all`) style checks, declined for the same reasons spelled out at
-# the top of build-frontend.sh.
+# the top of the frontend build script.
 # shellcheck disable=SC2016
-# SC2016 is declined because this harness quotes shell and Make source TEXT on
-# purpose: the prologue, `$(BACKGROUND)` and `"$@"` are the literal strings the
-# scan matches, and child `bash -c` bodies must expand in the child, not here.
+# SC2016 is declined because this harness quotes shell TEXT on purpose: `"$@"`
+# is the literal string case 1n looks for, and child `bash -c` bodies must
+# expand in the child, not here.
 #
 # test-background.sh -- tests for bin/background.sh, the helper every test run
-# goes through so it runs at background priority, and the SOURCE SCAN that
-# fails when any test entry point does not route through it.
+# goes through so it runs at background priority. The SOURCE SCAN that fails
+# when any test entry point does not route through it reads the whole checkout,
+# so it is a repository scan (daemon/reposcans/checkoutscans, background_test.go).
 #
-# Three parts:
+# Two parts:
 #   1. The helper, HERMETICALLY: uname, perl and nice are stubs, so every
 #      platform branch (wrap, pass-through, unreadable niceness, refusal) is
 #      exercised on any host.
 #   2. The helper on THIS host, for real: the harness runs at niceness 19 or
 #      above, a wrapped command's grandchild reads the harness's own niceness,
 #      and a nested wrap does not push it further.
-#   3. The source scan over the real repository, and over fixture trees that
-#      each carry exactly one violation, so the scan is shown to catch it.
 #
 # Run with:   bash bin/test-background.sh
 
@@ -33,8 +32,6 @@ set -euo pipefail
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 HELPER="$THIS_DIR/background.sh"
-MODULE_DIR="$(cd "$THIS_DIR/.." && pwd -P)"
-REPO_ROOT="$MODULE_DIR"
 
 # shellcheck source=lib-harness-report.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib-harness-report.sh"
@@ -377,41 +374,23 @@ if [ -n "$QUERY" ]; then
     # merge gate (owner ruling 2026-11-13): a test process runs above
     # utility's 20 (a process at nice alone runs at 31, measured 2026-11-13).
     #
-    # What is read is each thread's BASE priority and the ceiling its QoS
-    # clamp sets (libproc's PROC_PIDTHREADINFO pth_priority and
-    # pth_maxpriority), never `ps -o pri`: that is the scheduler's current
-    # priority, which decays with CPU use, so a 20 there cannot tell a clamp
-    # from a busy process. Neither of these moves with load; a utility clamp
-    # pins both at 20 (measured 2026-11-17: `taskpolicy -c utility` reads
-    # base 20, max 20; `nice -n 19` alone reads base 31, max 63; the merge
-    # gate's launchd test service, then ProcessType Standard, read 20, 20).
+    # bin/cpu-clamp.py reads it off this process's own threads, and says how
+    # and why. The answer is the host's, so testrun keys this harness on it
+    # (testrun/roster, HostFacts).
+    out="$(python3 "$THIS_DIR/cpu-clamp.py" --pid "$$" 2>&1)" || true
+    if [ "$out" = unclamped ]; then
+        pass "$HOST_OS (real): no clamp reaches a test process from outside, every thread's base and max priority above utility's 20"
+    else
+        fail "$HOST_OS (real): no clamp reaches a test process from outside, every thread's base and max priority above utility's 20" "$out"
+    fi
+
+    # The answer above is a real reading: under a clamp it says so.
     if [ "$HOST_OS" = Darwin ]; then
-        out="$(python3 - "$$" 2>&1 <<'PY'
-import ctypes, struct, sys
-libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
-pid = int(sys.argv[1])
-handles = ctypes.create_string_buffer(8 * 256)
-n = libproc.proc_pidinfo(pid, 6, ctypes.c_uint64(0), handles, len(handles))  # PROC_PIDLISTTHREADS
-if n <= 0:
-    sys.exit("PROC_PIDLISTTHREADS on pid %d returned %d" % (pid, n))
-for i in range(n // 8):
-    handle = struct.unpack_from("<Q", handles.raw, i * 8)[0]
-    info = ctypes.create_string_buffer(512)
-    m = libproc.proc_pidinfo(pid, 5, ctypes.c_uint64(handle), info, len(info))  # PROC_PIDTHREADINFO
-    if m <= 0:
-        sys.exit("PROC_PIDTHREADINFO on pid %d thread %d returned %d" % (pid, handle, m))
-    # proc_threadinfo: two uint64 times, then int32 cpu_usage, policy,
-    # run_state, flags, sleep_time, curpri, priority, maxpriority.
-    fields = struct.unpack_from("<2Q8i", info.raw)
-    print("%d %d" % (fields[8], fields[9]))
-PY
-)" || true
-        # Every line is one thread's "base max", and every value is above 20.
-        if printf '%s\n' "$out" | awk '!/^[0-9]+ [0-9]+$/ || $1 <= 20 || $2 <= 20 { bad = 1 } END { exit bad || NR == 0 }'; then
-            pass "Darwin (real): no clamp reaches a test process from outside, every thread's base and max priority above utility's 20"
-        else
-            fail "Darwin (real): no clamp reaches a test process from outside, every thread's base and max priority above utility's 20" "base/max priority per thread: $out"
-        fi
+        out="$(/usr/sbin/taskpolicy -c utility python3 "$THIS_DIR/cpu-clamp.py" 2>&1)" || true
+        case "$out" in
+            "clamped: base 20 max 20"*) pass "Darwin (real): a process under a utility clamp reads as clamped" ;;
+            *) fail "Darwin (real): a process under a utility clamp reads as clamped" "$out" ;;
+        esac
     fi
 
     # --- 2d. the wrap EXECs: the caller's pid is the command's ----------------
@@ -426,324 +405,5 @@ PY
 else
     fail "this platform ($HOST_OS) has no background-priority mechanism; the helper should have refused this harness"
 fi
-
-# ============================================================================
-# 3. The source scan: every test entry point routes through the helper.
-# ============================================================================
-
-# The test-runner invocations a non-test-named file may not carry unwrapped.
-RUNNER_RE='(go test|go -C [^ ]+ test|vitest|ert-run-tests|npm (run )?test|bin/test-all\.sh|scripts/test-)'
-PROLOGUE_RE='^\[\[ -n \$\{ZETTEL_BACKGROUND_PRIORITY:-\} \]\] \|\| exec "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)/([^"]+)" bash "\$\{BASH_SOURCE\[0\]\}" "\$@"$'
-
-# resolve PATH -- the physical path of PATH's directory, plus its basename.
-resolve() {
-    local dir
-    dir="$(cd "$(dirname "$1")" 2>/dev/null && pwd -P)" || return 1
-    printf '%s/%s\n' "$dir" "$(basename "$1")"
-}
-
-# first_code_line FILE -- the first line after the shebang that is neither
-# blank nor a comment.
-first_code_line() {
-    awk 'NR == 1 { next } /^[[:space:]]*(#|$)/ { next } { print; exit }' "$1"
-}
-
-# check_prologue FILE HELPER -- FILE's first executable line is the prologue,
-# and the helper it names is HELPER.
-check_prologue() {
-    local file="$1" helper="$2" line rel target
-    line="$(first_code_line "$file")"
-    if [[ ! $line =~ $PROLOGUE_RE ]]; then
-        printf '%s: first executable line is not the background prologue\n' "$file"
-        return
-    fi
-    rel="${BASH_REMATCH[1]}"
-    target="$(resolve "$(dirname "$file")/$rel")" || target=""
-    [ "$target" = "$helper" ] ||
-        printf '%s: prologue names %s, which is not %s\n' "$file" "$rel" "$helper"
-}
-
-# scan ROOT -- print one line per test entry point under the repository at
-# ROOT that does not route through ROOT's bin/background.sh.
-scan() {
-    local root="$1"
-    local module="$root"
-    local helper guard file
-    helper="$(resolve "$module/bin/background.sh")" || { echo "$module/bin/background.sh: missing"; return; }
-    guard="$(resolve "$module/bin/require-background.mjs")" || { echo "$module/bin/require-background.mjs: missing"; return; }
-
-    # (a) Every bash test script, and the non-test-named suite runners, carry
-    # the prologue as their first executable line.
-    {
-        find "$root/bin" "$root/.githooks" "$root/.claude" -maxdepth 1 -name 'test-*.sh' 2>/dev/null
-        find "$module" \( -name node_modules -o -name testdata \) -prune -o -name 'test-*.sh' -print
-        local named
-        for named in bin/coverage-honesty.sh bin/e2e-perf.sh; do
-            [ -e "$module/$named" ] && echo "$module/$named"
-        done
-        [ -e "$root/.claude/safe-test-run.sh" ] && echo "$root/.claude/safe-test-run.sh"
-    } | sort -u | while IFS= read -r file; do
-        check_prologue "$file" "$helper"
-    done
-
-    # (b) A hook or agent hook that runs a suite carries the prologue too. The
-    # pre-commit hook runs only the grep boundary lint and so is not demoted;
-    # the day it runs a suite again, this is what makes it route.
-    for file in "$root"/.githooks/* "$root"/.claude/*.sh; do
-        [ -f "$file" ] || continue
-        case "$(basename "$file")" in test-*) continue ;; esac
-        if grep_in "$(grep -v '^[[:space:]]*#' "$file")" -Eq "$RUNNER_RE"; then
-            [[ "$(first_code_line "$file")" =~ $PROLOGUE_RE ]] ||
-                printf '%s: runs a test suite without the background prologue\n' "$file"
-        fi
-    done
-
-    # (c) Every Makefile recipe that runs a suite goes through $(BACKGROUND),
-    # and $(BACKGROUND) is this module's helper.
-    find "$module" -name node_modules -prune -o -name Makefile -print | sort | while IFS= read -r file; do
-        local def rel target
-        # Logical recipe lines: continuations joined, comments dropped.
-        awk '
-            { line = (cont ? acc " " : "") $0 }
-            /\\$/ { acc = substr(line, 1, length(line) - 1); cont = 1; next }
-            { cont = 0; acc = ""; if (line ~ /^\t/) print line }
-        ' "$file" | while IFS= read -r recipe; do
-            if grep_in "$recipe" -Eq "$RUNNER_RE" &&
-                ! grep_in "$recipe" -Fq '$(BACKGROUND)'; then
-                printf '%s: recipe runs a suite without $(BACKGROUND): %s\n' "$file" "$(printf '%s' "$recipe" | tr -s '\t ' ' ' | sed 's/^ //')"
-            fi
-        done
-        if grep -Fq '$(BACKGROUND)' "$file"; then
-            def="$(grep -E '^BACKGROUND := ' "$file" || true)"
-            if [[ $def =~ ^BACKGROUND\ :=\ \$\(abspath\ \$\(dir\ \$\(lastword\ \$\(MAKEFILE_LIST\)\)\)([^\)]+)\)$ ]]; then
-                rel="${BASH_REMATCH[1]}"
-                target="$(resolve "$(dirname "$file")/$rel")" || target=""
-                [ "$target" = "$helper" ] ||
-                    printf '%s: BACKGROUND names %s, which is not %s\n' "$file" "$rel" "$helper"
-            else
-                printf '%s: uses $(BACKGROUND) without the standard definition\n' "$file"
-            fi
-        fi
-    done
-
-    # (d) Every package script that runs tests starts with the helper, and a
-    # compound one is wrapped whole (`<helper> sh -c '...'`). Build and dev
-    # scripts are what a deploy runs, and must NOT be demoted.
-    find "$module" -name node_modules -prune -o -name package.json -print | sort | while IFS= read -r file; do
-        node -e '
-            const s = require(process.argv[1]).scripts || {};
-            for (const [k, v] of Object.entries(s)) console.log(k + "\t" + v);
-        ' "$file" | while IFS=$'\t' read -r name value; do
-            local pkgdir rel rest target
-            pkgdir="$(dirname "$file")"
-            if [[ $name =~ ^(pre)?(build|dev)(:.*)?$ ]]; then
-                case "$value" in
-                    *background.sh*) printf '%s: build script "%s" is demoted; the deploy build must stay at normal priority\n' "$file" "$name" ;;
-                esac
-                continue
-            fi
-            if [[ ! $name =~ ^(pre)?(test|coverage|smoke)(:.*)?$ ]] && [[ ! $value =~ vitest ]]; then
-                continue
-            fi
-            rel="${value%% *}"
-            rest="${value#* }"
-            target="$(resolve "$pkgdir/$rel")" || target=""
-            if [ "$target" != "$helper" ]; then
-                printf '%s: script "%s" does not start with the background helper: %s\n' "$file" "$name" "$value"
-                continue
-            fi
-            case "$rest" in
-                *'&&'*|*'||'*|*';'*|*'|'*)
-                    [[ $rest =~ ^sh\ -c\ \'[^\']*\'$ ]] ||
-                        printf '%s: script "%s" chains commands outside the helper: %s\n' "$file" "$name" "$value"
-                    ;;
-            esac
-        done
-    done
-
-    # (e) Every vitest config imports the guard that refuses an unwrapped run.
-    find "$module" -name node_modules -prune -o -name 'vitest*.config.ts' -print | sort | while IFS= read -r file; do
-        local rel target
-        rel="$(sed -nE 's/^import "([^"]*require-background\.mjs)";$/\1/p' "$file" | sed -n 1p)"
-        target=""
-        [ -n "$rel" ] && target="$(resolve "$(dirname "$file")/$rel")"
-        [ "$target" = "$guard" ] ||
-            printf '%s: does not import %s\n' "$file" "$guard"
-    done
-
-    # (f) The live runtime and the deploy's builds are never demoted: the
-    # daemon's deploy (daemon/internal/deploy) runs bin/build-frontend.sh, and
-    # bin/requirements.sh renders every service's definition.
-    for file in "$module"/daemon/internal/deploy/*.go "$module/bin/build-frontend.sh" \
-        "$module/bin/requirements.sh" "$module"/lisp/*.el; do
-        [ -f "$file" ] || continue
-        case "$(basename "$file")" in test-*.el | *_test.go) continue ;; esac
-        if grep -Eq 'background\.sh|nice -n|"nice"|taskpolicy|require-background' "$file"; then
-            printf '%s: live runtime or deploy path references the test background helper\n' "$file"
-        fi
-    done
-
-
-    # (h) Every ERT suite loads the gated batch harness. test-helpers.el makes
-    # the gate call at top level; every other lisp/test-*.el loads it, either
-    # directly or through test-integration-helpers.el (which loads it).
-    file="$module/lisp/test-helpers.el"
-    if [ -f "$file" ]; then
-        grep -Eq '^\(zettel-workspace-test--require-background-priority$' "$file" ||
-            printf '%s: does not call zettel-workspace-test--require-background-priority at load\n' "$file"
-        for file in "$module"/lisp/test-*.el; do
-            [ "$(basename "$file")" = test-helpers.el ] && continue
-            grep -Eq '\(load \(expand-file-name "test-(integration-)?helpers\.el"' "$file" ||
-                printf '%s: does not load the gated batch harness test-helpers.el\n' "$file"
-        done
-    fi
-}
-
-# --- 3a. the real repository is clean ----------------------------------------
-violations="$(scan "$REPO_ROOT")"
-if [ -z "$violations" ]; then
-    pass "scan: every test entry point in this repository routes through bin/background.sh"
-else
-    fail "scan: every test entry point in this repository routes through bin/background.sh" "$(printf '\n%s' "$violations")"
-fi
-
-# make_fixture DIR -- a minimal CLEAN tree with one of each entry-point kind.
-make_fixture() {
-    local root="$1" m="$1"
-    mkdir -p "$m/bin" "$m/pkg" "$m/svc" "$m/lisp" "$root/.githooks" "$root/.claude"
-    cp "$HELPER" "$m/bin/background.sh"
-    printf '// guard\n' >"$m/bin/require-background.mjs"
-    cat >"$m/bin/test-thing.sh" <<'EOF'
-#!/usr/bin/env bash
-# a harness
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
-set -euo pipefail
-EOF
-    cat >"$m/svc/Makefile" <<'EOF'
-BACKGROUND := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))../bin/background.sh)
-test:
-	TMPDIR=/tmp $(BACKGROUND) go test ./... \
-		-count=1
-build:
-	go build ./...
-EOF
-    cat >"$m/pkg/package.json" <<'EOF'
-{ "scripts": {
-  "build": "node build.mjs",
-  "pretest": "../bin/background.sh npm run ensure-deps",
-  "test": "../bin/background.sh vitest run",
-  "pretest:integration": "../bin/background.sh sh -c 'npm run build && npm run lock'"
-} }
-EOF
-    cat >"$m/pkg/vitest.config.ts" <<'EOF'
-import "../bin/require-background.mjs";
-import { defineConfig } from "vitest/config";
-EOF
-    cat >"$root/.githooks/pre-commit" <<'EOF'
-#!/usr/bin/env bash
-./lint.sh
-EOF
-    mkdir -p "$m/daemon/internal/deploy"
-    printf 'package deploy\n' >"$m/daemon/internal/deploy/builder.go"
-    printf ';;; daemon.el\n' >"$m/lisp/daemon.el"
-    printf '(defun zettel-workspace-test--require-background-priority (m b))\n(zettel-workspace-test--require-background-priority\n (getenv "X") noninteractive)\n' >"$m/lisp/test-helpers.el"
-    printf '(load (expand-file-name "test-helpers.el" dir) nil t)\n' >"$m/lisp/test-daemon.el"
-}
-
-# expect_violation NAME DIR PATTERN -- the scan of DIR reports PATTERN.
-expect_violation() {
-    local name="$1" dir="$2" pattern="$3" out
-    out="$(scan "$dir")"
-    if grep_in "$out" -Fq -- "$pattern"; then
-        pass "scan catches: $name"
-    else
-        fail "scan catches: $name" "scan output: $out"
-    fi
-}
-
-# --- 3b. the clean fixture is clean -------------------------------------------
-d="$TMP/s-clean"; make_fixture "$d"
-out="$(scan "$d")"
-if [ -z "$out" ]; then
-    pass "scan: the clean fixture tree reports nothing"
-else
-    fail "scan: the clean fixture tree reports nothing" "$out"
-fi
-
-# --- 3c. a test script without the prologue -----------------------------------
-d="$TMP/s-noprologue"; make_fixture "$d"
-printf '#!/usr/bin/env bash\nset -euo pipefail\n' >"$d/bin/test-thing.sh"
-expect_violation "a test script without the prologue" "$d" "test-thing.sh: first executable line is not the background prologue"
-
-# --- 3d. a test script whose prologue names another helper --------------------
-d="$TMP/s-wrongpath"; make_fixture "$d"
-sed -i.bak 's|/background.sh" bash|/other.sh" bash|' "$d/bin/test-thing.sh"
-expect_violation "a prologue naming a path that is not the helper" "$d" "prologue names other.sh"
-
-# --- 3e. a prologue that is not the first executable line ---------------------
-d="$TMP/s-late"; make_fixture "$d"
-{ printf '#!/usr/bin/env bash\nset -euo pipefail\n'; sed -n 3p "$d/bin/test-thing.sh"; } >"$d/t" &&
-    mv "$d/t" "$d/bin/test-thing.sh"
-expect_violation "a prologue that runs after other code" "$d" "test-thing.sh: first executable line is not the background prologue"
-
-# --- 3f. a Makefile recipe running go test unwrapped --------------------------
-d="$TMP/s-make"; make_fixture "$d"
-printf 'integration:\n\tgo test -tags integration ./...\n' >>"$d/svc/Makefile"
-expect_violation "a Makefile recipe running go test without \$(BACKGROUND)" "$d" 'recipe runs a suite without $(BACKGROUND): go test -tags integration'
-
-# --- 3g. a Makefile whose BACKGROUND is not the helper ------------------------
-d="$TMP/s-makedef"; make_fixture "$d"
-sed -i.bak 's|../bin/background.sh)|../bin/nothing.sh)|' "$d/svc/Makefile"
-expect_violation "a Makefile whose BACKGROUND names another path" "$d" "BACKGROUND names ../bin/nothing.sh"
-
-# --- 3h. a package test script without the helper ------------------------------
-d="$TMP/s-npm"; make_fixture "$d"
-sed -i.bak 's|"test": "../bin/background.sh vitest run"|"test": "vitest run"|' "$d/pkg/package.json"
-expect_violation "a package test script that does not start with the helper" "$d" 'script "test" does not start with the background helper'
-
-# --- 3i. a compound pre-hook whose second half runs unwrapped -------------------
-d="$TMP/s-npmchain"; make_fixture "$d"
-sed -i.bak "s|\"../bin/background.sh sh -c 'npm run build \&\& npm run lock'\"|\"../bin/background.sh npm run build \&\& npm run lock\"|" "$d/pkg/package.json"
-expect_violation "a compound package script chaining outside the helper" "$d" 'script "pretest:integration" chains commands outside the helper'
-
-# --- 3j. a vitest-running script with a non-test name ----------------------------
-d="$TMP/s-npmother"; make_fixture "$d"
-sed -i.bak 's|"build": "node build.mjs",|"build": "node build.mjs", "check": "vitest run",|' "$d/pkg/package.json"
-expect_violation "a vitest-running package script under a non-test name" "$d" 'script "check" does not start with the background helper'
-
-# --- 3k. a build script that was demoted -----------------------------------------
-d="$TMP/s-npmbuild"; make_fixture "$d"
-sed -i.bak 's|"build": "node build.mjs"|"build": "../bin/background.sh node build.mjs"|' "$d/pkg/package.json"
-expect_violation "a demoted build script" "$d" 'build script "build" is demoted'
-
-# --- 3l. a vitest config without the guard ---------------------------------------
-d="$TMP/s-vitest"; make_fixture "$d"
-printf 'import { defineConfig } from "vitest/config";\n' >"$d/pkg/vitest.config.ts"
-expect_violation "a vitest config that does not import the guard" "$d" "vitest.config.ts: does not import"
-
-# --- 3m. a hook that runs a suite without the prologue ---------------------------
-d="$TMP/s-hook"; make_fixture "$d"
-printf '#!/usr/bin/env bash\nbin/test-all.sh\n' >"$d/.githooks/pre-commit"
-expect_violation "a git hook that runs a suite without the prologue" "$d" "pre-commit: runs a test suite without the background prologue"
-
-# --- 3n. the deploy path referencing the helper ----------------------------------
-d="$TMP/s-deploy"; make_fixture "$d"
-printf 'package deploy\n\nvar argv = []string{"bin/background.sh", "bash", "bin/build-frontend.sh"}\n' >"$d/daemon/internal/deploy/builder.go"
-expect_violation "the deploy path demoting its build" "$d" "builder.go: live runtime or deploy path references the test background helper"
-
-# --- 3o. the live runtime's spawn demoting with nice ----------------------------
-d="$TMP/s-runtime"; make_fixture "$d"
-printf '(list "nice" "-n" "19" daemon)\n' >"$d/lisp/daemon.el"
-expect_violation "a live-runtime spawn demoting the daemon" "$d" "daemon.el: live runtime or deploy path references the test background helper"
-
-# --- 3q. an ERT suite that never loads the gated harness ------------------------
-d="$TMP/s-ert"; make_fixture "$d"
-printf '(require (quote ert))\n' >"$d/lisp/test-daemon.el"
-expect_violation "an ERT suite that does not load test-helpers.el" "$d" "test-daemon.el: does not load the gated batch harness"
-
-# --- 3r. a batch harness whose gate call was dropped -----------------------------
-d="$TMP/s-ertgate"; make_fixture "$d"
-printf '(defun zettel-workspace-test--require-background-priority (m b))\n' >"$d/lisp/test-helpers.el"
-expect_violation "a batch harness that no longer calls its gate" "$d" "test-helpers.el: does not call zettel-workspace-test--require-background-priority"
 
 harness_finish

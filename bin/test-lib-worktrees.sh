@@ -120,27 +120,6 @@ test_every_function_fails_outside_a_repository() {
   if [ -z "$bad" ]; then pass "every function answers non-zero outside a repository"; else fail "these answered zero outside a repository:$bad"; fi
 }
 
-# The call sites share the helper: no script but the library reads the
-# worktree list's roots itself. ALLOWED would name a script that reads the
-# list's BRANCH lines instead (which worktree holds which branch), a different
-# question the library does not answer, with its reason; none does today.
-ALLOWED=()
-
-test_no_script_parses_the_worktree_list_itself() {
-  local found f rel allowed entry real=""
-  found="$(grep -rlE 'worktree list --porcelain' --include='*.sh' "$REPO_DIR/.claude" "$REPO_DIR/bin" "$REPO_DIR/scripts" || true)"
-  for f in $found; do
-    rel="${f#"$REPO_DIR"/}"
-    case "$rel" in */lib-worktrees.sh|*/fake-git.sh|*/test-*.sh) continue ;; esac
-    allowed=0
-    for entry in ${ALLOWED[@]+"${ALLOWED[@]}"}; do
-      [ "${entry%%|*}" = "$rel" ] && allowed=1
-    done
-    [ "$allowed" -eq 1 ] || real="$real $rel"
-  done
-  if [ -z "$real" ]; then pass "no script reads the worktree list's roots outside lib-worktrees.sh"; else fail "these scripts parse the worktree list themselves; source lib-worktrees.sh instead:$real"; fi
-}
-
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do
   "$t"
 done

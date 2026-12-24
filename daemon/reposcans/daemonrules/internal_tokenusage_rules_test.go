@@ -3,7 +3,6 @@ package daemonrules
 import (
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -46,7 +45,7 @@ func TestResolversReconcileOnlyThroughThisPackage(t *testing.T) {
 		if filepath.Base(filepath.Dir(path)) == "tokenusage" {
 			return nil
 		}
-		body, err := os.ReadFile(path)
+		body, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

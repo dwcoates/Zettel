@@ -3,12 +3,15 @@ package reuse
 import (
 	"fmt"
 	"io/fs"
+	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 
+	"zettel/testrun/internal/confine"
 	"zettel/testrun/internal/gobuild"
 	"zettel/testrun/internal/rootmarker"
 	"zettel/testrun/internal/suites"
@@ -16,38 +19,57 @@ import (
 )
 
 // Derive cuts suite s, whose units the run built as u, into its reuse units,
-// each with its input set. With check, every unit the roster names (Reuse's
+// each with its input set. In a WHOLE run every unit the roster names (Reuse's
 // Units and Never) must be one of them: a roster naming a unit the suite does
-// not have has drifted from the tree. A narrowed run (Targeted) passes no
-// check, since it holds only some of the suite's units.
+// not have has drifted from the tree. A narrowed run (Targeted) is not whole,
+// and holds only some of the suite's units.
 //
 // A suite that is never reused is one unit, owning every spec, keyed on
 // nothing.
-func Derive(d Deps, s roster.Suite, u suites.Units, check bool) (SuiteUnits, error) {
+//
+// A NARROWED RUN LISTS ONLY ITS OWN UNITS' PACKAGES. It confines
+// each test to its own unit's inputs and places nothing, so a Go module's or the Emacs suite's envelope, each a
+// listing of every package and program the suite has, would be thrown away:
+// on 2026-12-24 a run of one daemon package waited ten minutes for the core
+// seats of its listings. Those units have no envelope. A script or e2e suite is
+// keyed on its envelope, and a TypeScript package's costs no listing.
+func Derive(d Deps, s roster.Suite, u suites.Units, whole bool) (SuiteUnits, error) {
 	if s.Reuse == nil {
-		return SuiteUnits{Suite: s, Units: []Unit{wholeSuite(s, u, nil, s.NeverReused)}}, nil
+		return SuiteUnits{Suite: s, Units: []Unit{wholeSuite(s, u, nil, "", s.NeverReused)}}, nil
 	}
-	env, err := SuiteInputs(d, s)
+	var env *confine.InputSet
+	if whole || (s.Kind != roster.GoModule && s.Kind != roster.ERT) {
+		var err error
+		if env, err = SuiteInputs(d, s); err != nil {
+			return SuiteUnits{}, fmt.Errorf("reuse: derive %s's inputs: %w", s.Name, err)
+		}
+	}
+	runner, err := listRunner(d)
 	if err != nil {
-		return SuiteUnits{}, fmt.Errorf("reuse: derive %s's inputs: %w", s.Name, err)
+		return SuiteUnits{}, err
 	}
+	k := unitKeyer{d: d, s: s, runner: runner, runs: u.Invocations, whole: whole}
 	su := SuiteUnits{Suite: s}
 	switch s.Kind {
 	case roster.Script, roster.SplitScript, roster.E2E:
-		su.Units = []Unit{wholeSuite(s, u, env, "")}
+		desc, err := k.unit(env, "", u.Invocations.All())
+		if err != nil {
+			return SuiteUnits{}, err
+		}
+		su.Units = []Unit{wholeSuite(s, u, env, desc, "")}
 	case roster.GoModule:
-		su.Units, su.Infra, err = deriveGo(d, s, u)
+		su.Units, su.Infra, err = deriveGo(k, u)
 	case roster.Vitest:
-		su.Units, su.Infra, err = deriveVitest(d, s, u, env)
+		su.Units, su.Infra, err = deriveVitest(k, u, env)
 	case roster.ERT:
-		su.Units, su.Infra, err = deriveERT(d, s, u)
+		su.Units, su.Infra, err = deriveERT(k, u)
 	default:
 		return SuiteUnits{}, fmt.Errorf("reuse: %s is a kind of suite this runner cannot cut into units", s.Name)
 	}
 	if err != nil {
 		return SuiteUnits{}, err
 	}
-	if check {
+	if whole {
 		if err := checkDeclaredUnits(s, su.Units); err != nil {
 			return SuiteUnits{}, err
 		}
@@ -64,9 +86,11 @@ func Derive(d Deps, s roster.Suite, u suites.Units, check bool) (SuiteUnits, err
 	}
 	// The envelope holds every unit's inputs too, so an infra unit (a build
 	// that bundles what the units import) reads whatever they do.
-	for _, unit := range su.Units {
-		if unit.Set != nil {
-			env.AddAll(unit.Set)
+	if env != nil {
+		for _, unit := range su.Units {
+			if unit.Set != nil {
+				env.AddAll(unit.Set)
+			}
 		}
 	}
 	su.Envelope = env
@@ -74,9 +98,9 @@ func Derive(d Deps, s roster.Suite, u suites.Units, check bool) (SuiteUnits, err
 }
 
 // wholeSuite is the one unit of a suite reused whole: every spec of u, keyed
-// on set (nil for a never-reused suite).
-func wholeSuite(s roster.Suite, u suites.Units, set *InputSet, never string) Unit {
-	unit := Unit{Suite: s.Name, Set: set, Desc: Describe(s), Never: never}
+// on set and desc (nil and "" for a never-reused suite).
+func wholeSuite(s roster.Suite, u suites.Units, set *confine.InputSet, desc, never string) Unit {
+	unit := Unit{Suite: s.Name, Set: set, Desc: desc, Never: never}
 	for _, a := range u.Atomic {
 		unit.Specs = append(unit.Specs, a.ID)
 	}
@@ -151,101 +175,60 @@ func (b *unitBuilder) list() []Unit {
 	return out
 }
 
-// unitDesc spells a unit's roster facts: the suite's entry parts that decide
-// how the unit is built and run, and what it declares.
-func unitDesc(s roster.Suite, name string, extra ...string) string {
-	r := s.Reuse
-	return strings.Join(append([]string{
-		fmt.Sprintf("suite=%q kind=%d path=%q unit=%q inputs=%q generated=%q own=%q entry=%s",
-			s.Name, s.Kind, s.Path, name, r.Inputs, r.Generated, r.Units[name], suiteFacts(s)),
-	}, extra...), " ")
+// unitKeyer keys the units of one suite on how each runs.
+type unitKeyer struct {
+	d      Deps
+	s      roster.Suite
+	runner runnerCode
+	runs   suites.Invocations
+	// whole is a run of whole suites, false for a narrowed one (Derive).
+	whole bool
 }
 
-// suiteFacts is S's whole roster entry, its maps in key order: every fact of
-// its own suite a unit's key holds, since the roster package is no part of
-// the runner graph (runnerPackages).
-func suiteFacts(s roster.Suite) string {
-	r := s.Reuse
-	s.Reuse = nil
-	facts := fmt.Sprintf("%#v", s)
-	if r != nil {
-		facts += fmt.Sprintf(" reuse=%#v", *r)
+// unit keys the unit named name, which is the plan's units IDS (split groups
+// as planned, atomic unit IDs), on how they run: it places in set the runner
+// code they run and answers the unit's description.
+func (k unitKeyer) unit(set *confine.InputSet, name string, ids []string) (string, error) {
+	inv, err := k.runs.Merge(ids)
+	if err != nil {
+		return "", fmt.Errorf("reuse: %s's unit %q: %w", k.s.Name, name, err)
 	}
-	return facts
-}
-
-// batchDesc is unitDesc for a batched unit, with its members and what the
-// roster declares each reads, so a member joining or leaving the batch, or a
-// declaration changing, moves its key.
-func batchDesc(s roster.Suite, name string, members []string, extra ...string) string {
-	own := make([]string, 0, len(members))
-	for _, m := range members {
-		own = append(own, fmt.Sprintf("%s=%q", m, s.Reuse.Units[m]))
+	if err := k.runner.add(set, k.d.Repo, inv.Commands); err != nil {
+		return "", fmt.Errorf("reuse: %s's unit %q: %w", k.s.Name, name, err)
 	}
-	return unitDesc(s, name, append([]string{fmt.Sprintf("members=%q member_own=%q", members, own)}, extra...)...)
+	return unitDesc(k.s, name, inv), nil
 }
 
-// unitSet is a unit's input set beneath its derived graph: what the suite
-// declares every unit reads, what it declares this one reads, and the
-// runner's own code, which decides how every unit is built, split and run.
-func unitSet(d Deps, s roster.Suite, name string, runner []GoPackage) (*InputSet, error) {
-	return batchSet(d, s, name, nil, runner)
+// unitDesc is a unit's key beside its files: its own name, how it runs, and
+// what of its suite's roster entry the runner acts on without it showing in
+// either: the subtrees the unit may read unhashed (Generated), whether it is
+// refused what git ignores (SourcesOnly), and what its host facts ask
+// (hostFactsDesc).
+//
+// THE REST OF THE ENTRY IS LEFT OUT, since each field shows in the unit's
+// files (what it declares) or in its command lines (its widths, its build
+// tags, its programs), or decides only how a run plans it. An entry held
+// whole reran every unit of the suite for one unit's declaration.
+func unitDesc(s roster.Suite, name string, inv suites.Invocation) string {
+	return fmt.Sprintf("suite=%q unit=%q generated=%q sources_only=%t runs=%q",
+		s.Name, name, s.Reuse.Generated, s.Reuse.SourcesOnly, inv.Specs) + hostFactsDesc(s, name)
 }
 
 // placeGo places a Go listing in a set: AddGoPackages, or AddGoCompiled for a
 // unit that only links or starts what the listing builds.
-type placeGo func(set *InputSet, repo string, pkgs []GoPackage) error
+type placeGo func(set *confine.InputSet, repo string, pkgs []GoPackage) error
 
-// batchSet is unitSet for a batched unit: what the roster declares the unit
-// reads and what it declares each of its MEMBERS reads, since a batch reads
-// every member's inputs in its one confinement.
-func batchSet(d Deps, s roster.Suite, name string, members []string, runner []GoPackage) (*InputSet, error) {
-	set, err := declaredSet(d, s, name, members)
-	if err != nil {
-		return nil, err
-	}
-	if err := AddGoPackages(set, d.Repo, runner); err != nil {
-		return nil, err
-	}
-	return set, nil
-}
-
-// declaredSet is what the roster declares the unit, and each of its members,
-// reads.
-func declaredSet(d Deps, s roster.Suite, name string, members []string) (*InputSet, error) {
-	set := NewInputSet()
+// declaredSet is what the roster declares every unit of the suite reads, and
+// what it declares the unit named name does.
+func declaredSet(d Deps, s roster.Suite, name string) (*confine.InputSet, error) {
+	set := confine.NewInputSet()
 	if err := addDeclared(d, set, s.Reuse); err != nil {
 		return nil, fmt.Errorf("reuse: %s: %w", s.Name, err)
 	}
-	for _, n := range append([]string{name}, members...) {
-		if err := addInputs(d, set, s.Reuse.Units[n]); err != nil {
-			return nil, fmt.Errorf("reuse: %s's unit %s: %w", s.Name, n, err)
-		}
+	if err := addInputs(d, set, s.Reuse.Units[name]); err != nil {
+		return nil, fmt.Errorf("reuse: %s's unit %s: %w", s.Name, name, err)
 	}
 	return set, nil
-}
-
-// rosterPackage is the roster's import path, which runnerPackages leaves out.
-const rosterPackage = "zettel/testrun/roster"
-
-// runnerPackages is the runner's own build graph, but for the roster.
-//
-// THE ROSTER KEYS A UNIT ONLY THROUGH ITS OWN SUITE'S ENTRY (suiteFacts in
-// unitDesc). Until 2026-11-15 the roster package was part of every unit's
-// key, so editing one suite's Reuse declaration moved all 968 units' keys and
-// the next run reran everything.
-func runnerPackages(d Deps) ([]GoPackage, error) {
-	pkgs, err := d.GoList(roster.Resolve(d.Repo, "testrun"), "", false, ".")
-	if err != nil {
-		return nil, err
-	}
-	out := make([]GoPackage, 0, len(pkgs))
-	for _, p := range pkgs {
-		if p.ImportPath != rosterPackage {
-			out = append(out, p)
-		}
-	}
-	return out, nil
 }
 
 // GO MODULES. A package's unit is its split and its checks (the compiled
@@ -274,15 +257,20 @@ func goGroupUnit(suite, group string) (name, rel, tags string, err error) {
 	return name, rel, tags, nil
 }
 
-func deriveGo(d Deps, s roster.Suite, u suites.Units) ([]Unit, []string, error) {
+// goPackageUnit is the unit name of the package rel under a pass (tags).
+func goPackageUnit(rel, tags string) string {
+	if tags != "" {
+		return rel + "[" + tags + "]"
+	}
+	return rel
+}
+
+func deriveGo(k unitKeyer, u suites.Units) ([]Unit, []string, error) {
+	d, s := k.d, k.s
 	dir := roster.Resolve(d.Repo, s.Path)
 	modulePath, err := gobuild.ModulePath(dir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("reuse: %s: %w", s.Name, err)
-	}
-	runner, err := runnerPackages(d)
-	if err != nil {
-		return nil, nil, err
 	}
 	b := newUnitBuilder(s)
 	// tested is whether the package has test files: its split or its
@@ -352,13 +340,27 @@ func deriveGo(d Deps, s roster.Suite, u suites.Units) ([]Unit, []string, error) 
 			return nil, nil, fmt.Errorf("reuse: %s's unit %s is no package's, vet's or build's", s.Name, id)
 		}
 	}
+	// A package's own part of a listing is the same whatever else is listed, so
+	// a narrowed run lists the packages it names. A module's vet reads them all.
+	patterns := func(tags string) []string {
+		if k.whole || slices.Contains(slices.Collect(maps.Values(vets)), tags) {
+			return []string{"./..."}
+		}
+		named := map[string]bool{}
+		for _, p := range pkgs {
+			if p.tags == tags {
+				named["./"+p.rel] = true
+			}
+		}
+		return sortedKeys(named)
+	}
 	listings := map[string]map[string]GoPackage{}
 	listed := map[string][]GoPackage{}
 	listing := func(tags string) (map[string]GoPackage, error) {
 		if m, ok := listings[tags]; ok {
 			return m, nil
 		}
-		pkgs, err := d.GoList(dir, tags, true, "./...")
+		pkgs, err := d.GoList(dir, tags, true, patterns(tags)...)
 		if err != nil {
 			return nil, fmt.Errorf("reuse: list %s's packages: %w", s.Name, err)
 		}
@@ -385,15 +387,19 @@ func deriveGo(d Deps, s roster.Suite, u suites.Units) ([]Unit, []string, error) 
 		// programs, so it takes what those builds compile: a test file or a
 		// page of prose beside a dependency changes neither.
 		tag, isVet := vets[name]
+		p := pkgs[name]
 		place := placeGo(AddGoPackages)
-		if !isVet && s.IntegrationTags != "" && pkgs[name].tags == s.IntegrationTags {
+		if !isVet && s.IntegrationTags != "" && p.tags == s.IntegrationTags {
 			place = AddGoCompiled
 		}
-		set, err := declaredSet(d, s, name, nil)
-		if err != nil {
-			return nil, nil, err
+		if !isVet {
+			// A SELECTION NARROWED TO A TEST PATH NAMES ITS UNIT BY THE PATH
+			// ("<package>/<test path>"): it is keyed as the package it runs,
+			// which is how the merge gate runs it.
+			name = goPackageUnit(p.rel, p.tags)
 		}
-		if err := place(set, d.Repo, runner); err != nil {
+		set, err := declaredSet(d, s, name)
+		if err != nil {
 			return nil, nil, err
 		}
 		if isVet {
@@ -409,10 +415,12 @@ func deriveGo(d Deps, s roster.Suite, u suites.Units) ([]Unit, []string, error) 
 			if err := AddGoPackages(set, d.Repo, listed[tag]); err != nil {
 				return nil, nil, err
 			}
-			unit.Set, unit.Desc = set, unitDesc(s, name, fmt.Sprintf("vet=%q", tag))
+			unit.Set = set
+			if unit.Desc, err = k.unit(set, name, unit.Specs); err != nil {
+				return nil, nil, err
+			}
 			continue
 		}
-		p := pkgs[name]
 		byPath, err := listing(p.tags)
 		if err != nil {
 			return nil, nil, err
@@ -435,7 +443,12 @@ func deriveGo(d Deps, s roster.Suite, u suites.Units) ([]Unit, []string, error) 
 			}
 		}
 		unit.Set = set
-		unit.Desc = unitDesc(s, name, fmt.Sprintf("tags=%q parallel=%#v programs=%q", p.tags, s.TestParallel[p.rel], s.Programs[p.rel]))
+		// THE PACKAGE'S UNITS AS THE WHOLE PLAN HOLDS THEM: a run narrowed to
+		// its tests alone drops its vet check, and must key it as the merge
+		// gate does.
+		if unit.Desc, err = k.unit(set, name, k.runs.OfPackage(s.Name, p.rel, p.tags)); err != nil {
+			return nil, nil, err
+		}
 	}
 	return b.list(), b.infra, nil
 }
@@ -443,7 +456,7 @@ func deriveGo(d Deps, s roster.Suite, u suites.Units) ([]Unit, []string, error) 
 // addTestBinary places main, a test binary ("<import path>.test") or an
 // untested package ("<import path>"), and every package it depends on, by the
 // listing byPath.
-func addTestBinary(d Deps, set *InputSet, byPath map[string]GoPackage, main string, place placeGo) error {
+func addTestBinary(d Deps, set *confine.InputSet, byPath map[string]GoPackage, main string, place placeGo) error {
 	m, ok := byPath[main]
 	if !ok {
 		return fmt.Errorf("the listing holds no test binary %s", main)
@@ -465,7 +478,7 @@ func addTestBinary(d Deps, set *InputSet, byPath map[string]GoPackage, main stri
 // and its testdata tree, which `go test` gives the package by convention. A
 // binary that finds the repository's root (rootmarker.FinderPackage) reads
 // the file that marks it.
-func addTestedDir(d Deps, set *InputSet, byPath map[string]GoPackage, main string) error {
+func addTestedDir(d Deps, set *confine.InputSet, byPath map[string]GoPackage, main string) error {
 	rel, inside, err := relInside(d.Repo, byPath[main].Dir)
 	if err != nil {
 		return err
@@ -486,7 +499,7 @@ func addTestedDir(d Deps, set *InputSet, byPath map[string]GoPackage, main strin
 
 // addProgramGraphs places the build graph of each shared program names: a
 // unit that starts a program reads what the program is built from.
-func addProgramGraphs(d Deps, set *InputSet, s roster.Suite, names []string, place placeGo) error {
+func addProgramGraphs(d Deps, set *confine.InputSet, s roster.Suite, names []string, place placeGo) error {
 	sorted := append([]string(nil), names...)
 	sort.Strings(sorted)
 	for _, n := range sorted {
@@ -508,8 +521,8 @@ func addProgramGraphs(d Deps, set *InputSet, s roster.Suite, names []string, pla
 // memberBase is a batch member's input set before its own graph: what every
 // member of its batch reads (common) and what the roster declares the member
 // reads.
-func memberBase(d Deps, s roster.Suite, member string, common *InputSet) (*InputSet, error) {
-	own := NewInputSet()
+func memberBase(d Deps, s roster.Suite, member string, common *confine.InputSet) (*confine.InputSet, error) {
+	own := confine.NewInputSet()
 	own.AddAll(common)
 	if err := addInputs(d, own, s.Reuse.Units[member]); err != nil {
 		return nil, fmt.Errorf("reuse: %s's file %s: %w", s.Name, member, err)
@@ -517,13 +530,12 @@ func memberBase(d Deps, s roster.Suite, member string, common *InputSet) (*Input
 	return own, nil
 }
 
-// memberDesc is unitDesc for one member of a batch: never its batch's name,
-// its batch-mates or the suite's batch size (roster.Suite.Batch), so moving
-// a file between batches, or resizing the suite's batches, leaves its key as
-// it was.
-func memberDesc(s roster.Suite, member string, extra ...string) string {
-	s.Batch = nil
-	return unitDesc(s, "file:"+member, extra...)
+// member keys one member of a batch (unit), by its file: never by its batch's
+// name or its batch-mates, so moving a file between batches, or resizing the
+// suite's batches, leaves its key as it was. The batch's own invocation names
+// no item (suites.Invocation).
+func (k unitKeyer) member(set *confine.InputSet, file, planned string) (string, error) {
+	return k.unit(set, "file:"+file, []string{planned})
 }
 
 // addVitestGraph adds to set the import closure of roots, the directory of
@@ -531,7 +543,7 @@ func memberDesc(s roster.Suite, member string, extra ...string) string {
 // every tree a file of the closure walks through `new URL(...,
 // import.meta.url)` (ImportGraph.ReadTrees), answering set. suite, batch and
 // members name the failure.
-func addVitestGraph(graph *ImportGraph, set *InputSet, roots []string, suite, batch string, members []string) (*InputSet, error) {
+func addVitestGraph(graph *ImportGraph, set *confine.InputSet, roots []string, suite, batch string, members []string) (*confine.InputSet, error) {
 	if err := addImportGraph(graph, set, roots); err != nil {
 		return nil, fmt.Errorf("reuse: %s's batch %s (%s): %w", suite, batch, strings.Join(members, ", "), err)
 	}
@@ -540,7 +552,7 @@ func addVitestGraph(graph *ImportGraph, set *InputSet, roots []string, suite, ba
 
 // addImportGraph adds to set the import closure of roots, the directory of
 // every file in it, and every tree a file of the closure walks.
-func addImportGraph(graph *ImportGraph, set *InputSet, roots []string) error {
+func addImportGraph(graph *ImportGraph, set *confine.InputSet, roots []string) error {
 	files, err := graph.Closure(roots)
 	if err != nil {
 		return err
@@ -568,12 +580,15 @@ func addImportGraph(graph *ImportGraph, set *InputSet, roots []string) error {
 // addDeclaredImports adds to set the import graph of the roster's Imports: a
 // file is its own root, and every script file under a "/"-ended directory is
 // one, but for what git ignores.
-func addDeclaredImports(d Deps, set *InputSet, imports []string) error {
+func addDeclaredImports(d Deps, set *confine.InputSet, imports []string) error {
 	var roots []string
 	for _, p := range imports {
 		rel, tree, err := RepoPath(d, p)
 		if err != nil {
 			return err
+		}
+		if _, err := os.Stat(filepath.Join(d.Repo, filepath.FromSlash(rel))); err != nil {
+			return placedErr("find the import", rel, err)
 		}
 		if !tree {
 			roots = append(roots, rel)
@@ -601,7 +616,7 @@ func addDeclaredImports(d Deps, set *InputSet, imports []string) error {
 			return fmt.Errorf("the imports directory %q: %w", p, err)
 		}
 		if len(roots) == before {
-			return fmt.Errorf("the imports directory %q holds no script file", p)
+			return fmt.Errorf("the imports directory %q holds no script file: %w", p, &MissingInputError{Path: rel, Err: fs.ErrNotExist})
 		}
 	}
 	return addImportGraph(NewImportGraph(d.Repo), set, roots)
@@ -623,12 +638,9 @@ func addDeclaredImports(d Deps, set *InputSet, imports []string) error {
 // vitestManifests are the package files every vitest unit reads when present.
 var vitestManifests = []string{"package.json", "package-lock.json", "tsconfig.json"}
 
-func deriveVitest(d Deps, s roster.Suite, u suites.Units, env *InputSet) ([]Unit, []string, error) {
+func deriveVitest(k unitKeyer, u suites.Units, env *confine.InputSet) ([]Unit, []string, error) {
+	d, s := k.d, k.s
 	pkgRel, _, err := RepoPath(d, s.Path)
-	if err != nil {
-		return nil, nil, err
-	}
-	runner, err := runnerPackages(d)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -637,7 +649,7 @@ func deriveVitest(d Deps, s roster.Suite, u suites.Units, env *InputSet) ([]Unit
 		return nil, nil, err
 	}
 	b := newUnitBuilder(s)
-	configOf := map[string]string{}
+	configOf, planned := map[string]string{}, map[string]string{}
 	seenFile := map[string]string{}
 	for _, sp := range u.Splits {
 		batch, config, err := suites.VitestBatchOfGroup(s, sp.Group)
@@ -654,7 +666,7 @@ func deriveVitest(d Deps, s roster.Suite, u suites.Units, env *InputSet) ([]Unit
 			seenFile[f] = batch
 		}
 		b.own(batch, sp.Group).Members = append([]string(nil), sp.Items...)
-		configOf[batch] = config
+		configOf[batch], planned[batch] = config, sp.Planned
 	}
 	var checks []string
 	for _, a := range u.Atomic {
@@ -676,7 +688,7 @@ func deriveVitest(d Deps, s roster.Suite, u suites.Units, env *InputSet) ([]Unit
 	if err != nil {
 		return nil, nil, err
 	}
-	all := NewInputSet()
+	all := confine.NewInputSet()
 	for _, name := range b.order {
 		unit := b.units[name]
 		config, ok := configOf[name]
@@ -685,7 +697,7 @@ func deriveVitest(d Deps, s roster.Suite, u suites.Units, env *InputSet) ([]Unit
 		}
 		// The batch's own declarations and the suite's: each member adds its
 		// own below.
-		set, err := batchSet(d, s, name, nil, runner)
+		set, err := declaredSet(d, s, name)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -725,16 +737,16 @@ func deriveVitest(d Deps, s roster.Suite, u suites.Units, env *InputSet) ([]Unit
 				if ok, err := graph.isFile(entry); err != nil {
 					return nil, nil, err
 				} else if !ok {
-					return nil, nil, fmt.Errorf("reuse: %s declares the integration entry %s, which is not a file", s.Name, e)
+					return nil, nil, fmt.Errorf("reuse: %s declares the integration entry %s, which is not a file: %w", s.Name, e, &MissingInputError{Path: entry, Err: fs.ErrNotExist})
 				}
 				if _, err := addVitestGraph(graph, set, []string{entry}, s.Name, name, unit.Members); err != nil {
 					return nil, nil, err
 				}
 			}
 		}
-		common := NewInputSet()
+		common := confine.NewInputSet()
 		common.AddAll(set)
-		unit.MemberSets, unit.MemberDescs = map[string]*InputSet{}, map[string]string{}
+		unit.MemberSets, unit.MemberDescs = map[string]*confine.InputSet{}, map[string]string{}
 		for _, m := range unit.Members {
 			own, err := memberBase(d, s, m, common)
 			if err != nil {
@@ -743,12 +755,20 @@ func deriveVitest(d Deps, s roster.Suite, u suites.Units, env *InputSet) ([]Unit
 			if _, err := addVitestGraph(graph, own, []string{path.Join(pkgRel, m)}, s.Name, name, []string{m}); err != nil {
 				return nil, nil, err
 			}
-			set.AddAll(own)
+			if held, err := graph.isFile(snapshotOf(path.Join(pkgRel, m))); err != nil {
+				return nil, nil, err
+			} else if held {
+				if err := own.AddFile(snapshotOf(path.Join(pkgRel, m))); err != nil {
+					return nil, nil, err
+				}
+			}
 			unit.MemberSets[m] = own
-			unit.MemberDescs[m] = memberDesc(s, m, fmt.Sprintf("config=%q", config))
+			if unit.MemberDescs[m], err = k.member(own, m, planned[name]); err != nil {
+				return nil, nil, err
+			}
+			set.AddAll(own)
 		}
 		unit.Set = set
-		unit.Desc = batchDesc(s, name, unit.Members, fmt.Sprintf("config=%q", config))
 		all.AddAll(set)
 	}
 	for _, check := range checks {
@@ -757,22 +777,58 @@ func deriveVitest(d Deps, s roster.Suite, u suites.Units, env *InputSet) ([]Unit
 		}
 		// tsc and knip each read the package's whole tree and every file it
 		// imports.
-		set, err := unitSet(d, s, check, runner)
+		set, err := declaredSet(d, s, check)
 		if err != nil {
 			return nil, nil, err
 		}
 		set.AddAll(env)
 		set.AddAll(all)
+		if err := addScopeFiles(graph, set); err != nil {
+			return nil, nil, err
+		}
 		b.units[check].Set = set
-		b.units[check].Desc = unitDesc(s, check)
+		if b.units[check].Desc, err = k.unit(set, check, b.units[check].Specs); err != nil {
+			return nil, nil, err
+		}
 	}
 	return b.list(), b.infra, nil
+}
+
+// scopeFiles are the files tsc and knip look for in every directory above a
+// file they read: tsc the package.json that says how the file's modules
+// resolve, knip the .gitignore that hides files from it. Either tool takes a
+// refused read as no such file and says nothing, so nothing would fail where
+// one was left off the set. Above the checkout's root knip climbs on, since the
+// checkout's own .git is refused it, and what it finds there is neither keyed
+// nor refused, as no file outside the checkout is.
+var scopeFiles = []string{"package.json", ".gitignore"}
+
+// addScopeFiles places every scope file in a directory above anything set
+// places, up to the checkout's root. One added later joins the set, and so
+// moves the key, by being there.
+func addScopeFiles(graph *ImportGraph, set *confine.InputSet) error {
+	above := map[string]bool{}
+	for _, placed := range [][]string{set.Files(), set.Texts(), set.Dirs(), set.FlatDirs(), set.Trees()} {
+		for _, p := range placed {
+			for d := path.Dir(p); !above[d]; d = path.Dir(d) {
+				above[d] = true
+			}
+		}
+	}
+	for d := range above {
+		for _, f := range scopeFiles {
+			if err := graph.addIfFile(set, path.Join(d, f)); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // packageListings is every directory of the package at pkgRel that vitest's
 // file discovery walks: all of them but the suite's generated subtrees (its
 // node_modules, its build output) and dot directories, which its globs skip.
-func packageListings(repo, pkgRel string, env *InputSet) ([]string, error) {
+func packageListings(repo, pkgRel string, env *confine.InputSet) ([]string, error) {
 	generated := env.Generated()
 	var out []string
 	root := filepath.Join(repo, filepath.FromSlash(pkgRel))
@@ -788,7 +844,7 @@ func packageListings(repo, pkgRel string, env *InputSet) ([]string, error) {
 			return fmt.Errorf("reuse: place %s under %s: %w", abs, repo, err)
 		}
 		rel = filepath.ToSlash(rel)
-		if abs != root && (strings.HasPrefix(e.Name(), ".") || slices.ContainsFunc(generated, func(g string) bool { return under(rel, g) })) {
+		if abs != root && (strings.HasPrefix(e.Name(), ".") || slices.ContainsFunc(generated, func(g string) bool { return confine.Under(rel, g) })) {
 			return filepath.SkipDir
 		}
 		out = append(out, rel)
@@ -800,15 +856,18 @@ func packageListings(repo, pkgRel string, env *InputSet) ([]string, error) {
 // ERT. Each test file is its own unit, run in its own Emacs, named by its
 // file name. Its inputs are the file, the helpers every file loads first, the
 // module files the helpers load (loader.el and every lisp module it loads),
-// what the file loads beside them, the runner's driver, and the fake daemon
-// its tests talk to, whose build (infra) its key covers by build graph.
+// what the file loads beside them, the generated Go files it reads as text,
+// and the runner's driver.
+//
+// THE FAKE DAEMON IS THE INPUT OF THE FILES THAT START IT, by its build graph
+// (its build is infra): those that load ertDaemonHelpers, the one file that
+// names its path (lisp/test-rules-suites.el holds that). It links the whole
+// frontend contract, so while every file was keyed on it any change to a
+// message reran them all, and 8 of 115 start a daemon (2026-12-23).
 
-func deriveERT(d Deps, s roster.Suite, u suites.Units) ([]Unit, []string, error) {
+func deriveERT(k unitKeyer, u suites.Units) ([]Unit, []string, error) {
+	d, s := k.d, k.s
 	lispRel, _, err := RepoPath(d, s.Path)
-	if err != nil {
-		return nil, nil, err
-	}
-	runner, err := runnerPackages(d)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -817,12 +876,14 @@ func deriveERT(d Deps, s roster.Suite, u suites.Units) ([]Unit, []string, error)
 		return nil, nil, err
 	}
 	b := newUnitBuilder(s)
+	planned := map[string]string{}
 	for _, sp := range u.Splits {
 		batch, ok := strings.CutPrefix(sp.Group, s.Name+"/")
 		if !ok || batch == "" {
 			return nil, nil, fmt.Errorf("reuse: %q is no batch group of %s", sp.Group, s.Name)
 		}
 		b.own(batch, sp.Group).Members = append([]string(nil), sp.Items...)
+		planned[batch] = sp.Planned
 	}
 	for _, a := range u.Atomic {
 		if a.ID != s.Name+":fakedaemon" {
@@ -830,12 +891,38 @@ func deriveERT(d Deps, s roster.Suite, u suites.Units) ([]Unit, []string, error)
 		}
 		b.infra = append(b.infra, a.ID)
 	}
-	fake, err := d.GoList(filepath.Join(roster.Resolve(d.Repo, s.Path), "testsupport", "fakedaemon"), "", false, ".")
+	loaded, err := ERTModuleSources(d.Repo, lispRel)
 	if err != nil {
 		return nil, nil, err
 	}
-	loaded, err := ERTModuleSources(d.Repo, lispRel)
-	if err != nil {
+	// place adds the files, the generated Go files they read as text, and the
+	// fake daemon where they start it.
+	place := func(set *confine.InputSet, files []string) error {
+		for _, f := range files {
+			if err := set.AddFile(f); err != nil {
+				return err
+			}
+		}
+		texts, err := ERTGoTexts(d.Repo, files)
+		if err != nil {
+			return err
+		}
+		for _, f := range texts {
+			if err := set.AddText(f); err != nil {
+				return err
+			}
+		}
+		if slices.Contains(files, path.Join(lispRel, ertDaemonHelpers)) {
+			fake, err := d.GoList(filepath.Join(roster.Resolve(d.Repo, s.Path), "testsupport", "fakedaemon"), "", false, ".")
+			if err != nil {
+				return err
+			}
+			return AddGoPackages(set, d.Repo, fake)
+		}
+		return nil
+	}
+	every := confine.NewInputSet()
+	if err := place(every, loaded); err != nil {
 		return nil, nil, err
 	}
 	for _, name := range b.order {
@@ -843,7 +930,7 @@ func deriveERT(d Deps, s roster.Suite, u suites.Units) ([]Unit, []string, error)
 		if unit.Never != "" {
 			continue
 		}
-		set, err := batchSet(d, s, name, nil, runner)
+		set, err := declaredSet(d, s, name)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -855,36 +942,29 @@ func deriveERT(d Deps, s roster.Suite, u suites.Units) ([]Unit, []string, error)
 		if err := set.AddDir(lispRel); err != nil {
 			return nil, nil, err
 		}
-		if err := AddGoPackages(set, d.Repo, fake); err != nil {
-			return nil, nil, err
-		}
-		for _, f := range loaded {
-			if err := set.AddFile(f); err != nil {
-				return nil, nil, err
-			}
-		}
-		common := NewInputSet()
+		set.AddAll(every)
+		common := confine.NewInputSet()
 		common.AddAll(set)
-		unit.MemberSets, unit.MemberDescs = map[string]*InputSet{}, map[string]string{}
+		unit.MemberSets, unit.MemberDescs = map[string]*confine.InputSet{}, map[string]string{}
 		for _, m := range unit.Members {
 			own, err := memberBase(d, s, m, common)
 			if err != nil {
 				return nil, nil, err
 			}
-			loads, err := ERTFileLoads(d.Repo, lispRel, m)
+			loads, err := ERTFileLoads(d.Repo, lispRel, m, loaded)
 			if err != nil {
 				return nil, nil, err
 			}
-			for _, f := range loads {
-				if err := own.AddFile(f); err != nil {
-					return nil, nil, err
-				}
+			if err := place(own, loads); err != nil {
+				return nil, nil, err
+			}
+			unit.MemberSets[m] = own
+			if unit.MemberDescs[m], err = k.member(own, m, planned[name]); err != nil {
+				return nil, nil, err
 			}
 			set.AddAll(own)
-			unit.MemberSets[m] = own
-			unit.MemberDescs[m] = memberDesc(s, m)
 		}
-		unit.Set, unit.Desc = set, batchDesc(s, name, unit.Members)
+		unit.Set = set
 	}
 	return b.list(), b.infra, nil
 }

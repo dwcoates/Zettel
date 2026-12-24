@@ -3,10 +3,10 @@ package daemonrules
 import (
 	"go/ast"
 	"go/token"
-	"os"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -18,7 +18,7 @@ func TestEveryPollGroupsAndJudgesThroughTheSharedHelpers(t *testing.T) {
 	for _, file := range []string{"poller.go", "queuewatch.go", "runwatch.go"} {
 		t.Run(file, func(t *testing.T) {
 			// Arrange
-			src, err := os.ReadFile(file)
+			src, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -36,7 +36,7 @@ func TestEveryPollGroupsAndJudgesThroughTheSharedHelpers(t *testing.T) {
 func TestEveryNoticeKindIsDeliveredThroughDeliverKind(t *testing.T) {
 	sourcescan.InPackage(t, internalPrwatchDir)
 	// Arrange
-	src, err := os.ReadFile("poller.go")
+	src, err := repofiles.ReadFile("poller.go")
 	if err != nil {
 		t.Fatal(err)
 	}

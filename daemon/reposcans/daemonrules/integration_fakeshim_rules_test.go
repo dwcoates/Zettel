@@ -1,10 +1,10 @@
 package daemonrules
 
 import (
-	"os"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -16,7 +16,7 @@ const integrationFakeshimDir = "integration/fakeshim"
 func TestFakeTranscriptWritesShareOneHelper(t *testing.T) {
 	sourcescan.InPackage(t, integrationFakeshimDir)
 	// Arrange
-	source, err := os.ReadFile("server.go")
+	source, err := repofiles.ReadFile("server.go")
 	if err != nil {
 		t.Fatal(err)
 	}

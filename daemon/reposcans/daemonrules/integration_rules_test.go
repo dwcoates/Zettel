@@ -3,7 +3,6 @@ package daemonrules
 import (
 	"bytes"
 	"fmt"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -24,7 +23,7 @@ func TestEveryStrayCheckGoesThroughRequireNoStrays(t *testing.T) {
 	}
 	for _, name := range files {
 		// Act.
-		raw, err := os.ReadFile(name)
+		raw, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
@@ -55,7 +54,7 @@ func TestNoTestHandRollsTheBootWifiStanding(t *testing.T) {
 
 	for _, file := range files {
 		// Act
-		src, err := os.ReadFile(file)
+		src, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
 		}
@@ -89,7 +88,7 @@ func TestTheDurableQueueIsReadThroughOneHelper(t *testing.T) {
 	// Act
 	var sites []string
 	for _, file := range files {
-		code, err := os.ReadFile(file)
+		code, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("read %s: %v", file, err)
 		}
@@ -113,7 +112,7 @@ func TestEveryAwaitOfAMergesEndReadsIsMergeTerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, file := range files {
-		body, err := os.ReadFile(file)
+		body, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("reading %s: %v", file, err)
 		}
@@ -140,7 +139,7 @@ func TestNoRPCAssertionReadsAResponseAfterAFailedCall(t *testing.T) {
 	// Act.
 	var sites []string
 	for _, file := range files {
-		body, err := os.ReadFile(file)
+		body, err := repofiles.ReadFile(file)
 		if err != nil {
 			t.Fatalf("ReadFile %s: %v", file, err)
 		}
@@ -168,7 +167,7 @@ func TestEveryScriptedClaudeIsWrittenByOneHelper(t *testing.T) {
 	for _, file := range []string{"news_digest_test.go", "update_classifier_prompt_test.go"} {
 		t.Run(file, func(t *testing.T) {
 			// Act.
-			src, err := os.ReadFile(file)
+			src, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatalf("read %s: %v", file, err)
 			}
@@ -198,7 +197,7 @@ func TestEveryFeedReopenLoopIsOpenFeedUntil(t *testing.T) {
 		if !strings.HasSuffix(e.Name(), "_test.go") {
 			continue
 		}
-		src, err := os.ReadFile(e.Name())
+		src, err := repofiles.ReadFile(e.Name())
 		if err != nil {
 			t.Fatal(err)
 		}

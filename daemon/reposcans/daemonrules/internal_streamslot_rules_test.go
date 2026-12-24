@@ -1,10 +1,10 @@
 package daemonrules
 
 import (
-	"os"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -18,7 +18,7 @@ func TestEveryStreamScopedHolderIsBuiltOnSlot(t *testing.T) {
 	sourcescan.InPackage(t, internalStreamslotDir)
 	for _, file := range []string{"../desktopnotify/focus.go", "../runtimemetrics/emacs.go"} {
 		t.Run(file, func(t *testing.T) {
-			src, err := os.ReadFile(file)
+			src, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatal(err)
 			}

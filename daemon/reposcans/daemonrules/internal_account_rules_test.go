@@ -2,8 +2,6 @@ package daemonrules
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,7 +27,7 @@ func TestNoOtherSelectedConfigDirPrecedence(t *testing.T) {
 		if filepath.Base(path) == "workspaceroots.go" && filepath.Base(filepath.Dir(path)) == "account" {
 			return nil
 		}
-		src, err := os.ReadFile(path)
+		src, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -49,7 +47,6 @@ func TestNoOtherSelectedConfigDirPrecedence(t *testing.T) {
 func TestNoOtherWorkspaceConfigDirsInterface(t *testing.T) {
 	sourcescan.InPackage(t, internalAccountDir)
 	root := filepath.Join("..", "..")
-	fset := token.NewFileSet()
 	err := repofiles.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
@@ -57,7 +54,7 @@ func TestNoOtherWorkspaceConfigDirsInterface(t *testing.T) {
 		if filepath.Base(path) == "workspaceroots.go" && filepath.Base(filepath.Dir(path)) == "account" {
 			return nil
 		}
-		file, err := parser.ParseFile(fset, path, nil, 0)
+		file, err := sourcescan.ParseFile(path)
 		if err != nil {
 			return err
 		}

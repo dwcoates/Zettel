@@ -2,10 +2,7 @@ package daemonrules
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
 	"io/fs"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -30,7 +27,7 @@ func TestNoPackageHandRollsOptional(t *testing.T) {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 			return err
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
@@ -58,14 +55,14 @@ func TestNoPackageHandRollsStrings(t *testing.T) {
 	sourcescan.InPackage(t, internalIdsDir)
 	// Arrange
 	var offenders []string
-	fset := token.NewFileSet()
+	fset := sourcescan.Files()
 
 	// Act
 	err := repofiles.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, "ids/ids.go") {
 			return err
 		}
-		file, err := parser.ParseFile(fset, path, nil, 0)
+		file, err := sourcescan.ParseFile(path)
 		if err != nil {
 			return err
 		}

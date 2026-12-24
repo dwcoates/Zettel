@@ -1,6 +1,7 @@
 package daemonrules
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"go/parser"
@@ -84,12 +85,11 @@ func componentViolations(m componentMap, imports packageImports) []string {
 // readComponentMap reads the map under ROOT, refusing a field it does not
 // know, so a misspelled one fails rather than holds nothing.
 func readComponentMap(root string) (componentMap, error) {
-	file, err := os.Open(filepath.Join(root, "components.json"))
+	source, err := repofiles.ReadFile(filepath.Join(root, "components.json"))
 	if err != nil {
 		return componentMap{}, err
 	}
-	defer file.Close()
-	decoder := json.NewDecoder(file)
+	decoder := json.NewDecoder(bytes.NewReader(source))
 	decoder.DisallowUnknownFields()
 	var m componentMap
 	if err := decoder.Decode(&m); err != nil {

@@ -3,10 +3,10 @@ package daemonrules
 import (
 	"go/ast"
 	"go/token"
-	"os"
 	"strings"
 	"testing"
 
+	"zettel/daemon/reposcans/internal/repofiles"
 	"zettel/daemon/reposcans/internal/sourcescan"
 )
 
@@ -60,7 +60,7 @@ func TestEveryServingHolderGoesThroughHoldServing(t *testing.T) {
 	files := []string{"claim.go", "api.go"}
 	for _, name := range files {
 		// Act.
-		raw, err := os.ReadFile(name)
+		raw, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}
@@ -78,7 +78,7 @@ func TestEveryServingHolderGoesThroughHoldServing(t *testing.T) {
 func TestEveryLockFileOpenGoesThroughRecordlock(t *testing.T) {
 	sourcescan.InPackage(t, internalDaemonaddrDir)
 	for _, name := range []string{"lock.go", "recordlock.go", "claim.go"} {
-		body, err := os.ReadFile(name)
+		body, err := repofiles.ReadFile(name)
 		if err != nil {
 			t.Fatalf("read %s: %v", name, err)
 		}

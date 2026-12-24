@@ -49,17 +49,17 @@ const BEHAVIOR_READS: readonly { file: string; read: string; reason: string }[] 
   },
   {
     file: "test/webkit/stylesheets.ts",
-    read: 'readFile(path.join(here, "../../src/styles.css"), "utf8")',
+    read: 'readFile(new URL("../../src/styles.css", import.meta.url), "utf8")',
     reason: "loads the real page stylesheet into WebKit, so a layout test measures the shipped one",
   },
   {
     file: "test/webkit/stylesheets.ts",
-    read: 'readFile(path.join(here, "../../src/host/host.css"), "utf8")',
+    read: 'readFile(new URL("../../src/host/host.css", import.meta.url), "utf8")',
     reason: "loads the real webhost stylesheet into WebKit, so a layout test measures the shipped one",
   },
   {
     file: "test/webkit/stylesheets.ts",
-    read: 'readFile(path.join(here, "../../src/host/sidebar-page.css"), "utf8")',
+    read: 'readFile(new URL("../../src/host/sidebar-page.css", import.meta.url), "utf8")',
     reason: "loads the real sidebar page stylesheet into WebKit, so a layout test measures the shipped one",
   },
   {

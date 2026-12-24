@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"zettel/logging/zettelhome"
+
+	"zettel/testrun/internal/confine"
 )
 
 // manifestAt writes a requirements manifest holding body and answers its path.
@@ -103,8 +105,8 @@ func TestRunsStartedWithDifferentPathsKeyAlike(t *testing.T) {
 		if err := UseCanonicalPath(module); err != nil {
 			t.Fatal(err)
 		}
-		env := KeyedEnv(os.Environ())
-		k, err := ComputeKey(module, NewInputSet(), Facts{Suite: "s", Env: env})
+		env := confine.KeyedEnv(os.Environ())
+		k, err := ComputeKey(module, confine.NewInputSet(), Facts{Suite: "s", Env: env})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -2,7 +2,6 @@ package daemonrules
 
 import (
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -28,7 +27,7 @@ func TestTheMigratedSuitesShareTheScriptedClock(t *testing.T) {
 		}
 		for _, file := range files {
 			// Arrange.
-			source, err := os.ReadFile(file)
+			source, err := repofiles.ReadFile(file)
 			if err != nil {
 				t.Fatalf("reading %s: %v", file, err)
 			}
@@ -59,7 +58,7 @@ func TestOptionalInstantComparisonsHaveOneHome(t *testing.T) {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
 			return err
 		}
-		source, err := os.ReadFile(path)
+		source, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}

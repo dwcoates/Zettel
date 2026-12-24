@@ -3,14 +3,10 @@
  * entry's exports to `window[name]`, which is what every webkit suite driving
  * the real modules relies on.
  */
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { bundlePage } from "./bundle";
 import { rejectionOf } from "./rejection";
-
-const here = path.dirname(fileURLToPath(import.meta.url));
 
 describe("bundlePage", () => {
   // Each bundle is a real vite build, paid in the hook: a test body only reads
@@ -19,8 +15,8 @@ describe("bundlePage", () => {
   let refusal: unknown;
 
   beforeAll(async () => {
-    code = await bundlePage(path.join(here, "fixtures/bundle-entry.ts"), "bundleEntry");
-    refusal = await rejectionOf(bundlePage(path.join(here, "fixtures/no-such-entry.ts"), "missing"));
+    code = await bundlePage(new URL("./fixtures/bundle-entry.ts", import.meta.url), "bundleEntry");
+    refusal = await rejectionOf(bundlePage(new URL("./fixtures/no-such-entry.ts", import.meta.url), "missing"));
   });
 
   it("assigns the entry's exports to the named global", () => {

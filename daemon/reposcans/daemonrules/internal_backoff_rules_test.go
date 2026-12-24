@@ -2,7 +2,6 @@ package daemonrules
 
 import (
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -38,12 +37,13 @@ func TestNoDaemonSourceDoublesAWaitByHand(t *testing.T) {
 			filepath.Dir(path) == filepath.Join("..", "..", internalBackoffDir) {
 			return nil
 		}
-		src, err := os.ReadFile(path)
+		src, err := repofiles.ReadFile(path)
 		if err != nil {
 			return err
 		}
 		for i, line := range strings.Split(string(src), "\n") {
-			if doublingByHand.MatchString(line) {
+			// The operator's own text first: the pattern is far the dearer test.
+			if strings.Contains(line, "*=") && doublingByHand.MatchString(line) {
 				found = append(found, path+":"+strconv.Itoa(i+1)+": "+strings.TrimSpace(line))
 			}
 		}

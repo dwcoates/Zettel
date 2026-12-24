@@ -40,6 +40,7 @@ case "${1:-}" in
     log "running the requirements test suites"
     status=0
     bash "$MODULE_DIR/bin/test-requirements.sh" || status=1
+    bash "$MODULE_DIR/bin/test-requirements-manifests.sh" || status=1
     bash "$MODULE_DIR/bin/test-zettel-install.sh" || status=1
     exit "$status"
     ;;
