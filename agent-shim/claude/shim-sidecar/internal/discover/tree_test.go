@@ -475,20 +475,20 @@ func TestAFailureUnderAFailedDirectoryStands(t *testing.T) {
 }
 
 func TestALinkThatCannotBeFollowedLeadsWhereItLastLed(t *testing.T) {
-	// Arrange: a spool linked to a transcript whose directory then refuses to
-	// be searched.
-	d, base, _, _ := fixture(t, "locked/agent-x1.jsonl", "spool/claude-501/slug/run-1/tasks/b1.output")
-	link(t, filepath.Join(base, "locked/agent-x1.jsonl"), filepath.Join(base, "spool/claude-501/slug/run-1/tasks/ax1.output"))
+	// Arrange: a spool linked to an agent's transcript, whose directory then
+	// refuses to be searched.
+	d, base, _, _ := fixture(t, append(slices.Clone(everyShape), uidParentSpools...)...)
+	linkSpool("a1")(t, base)
 	watch(d)
 	before := d.Scan()
-	locked := filepath.Join(base, "locked")
+	locked := filepath.Join(base, "config-a/projects/proj/sess-1/subagents")
 	must(t, os.Chmod(locked, 0))
 	t.Cleanup(func() { must(t, os.Chmod(locked, 0o755)) })
 
 	// Act.
 	during := d.Scan()
 
-	// Assert.
+	// Assert: a link resolved to its own path would be one target more.
 	if !reflect.DeepEqual(pathsOf(during), pathsOf(before)) {
 		t.Fatalf("while the target cannot be examined the scan answered %v, want %v", pathsOf(during), pathsOf(before))
 	}
