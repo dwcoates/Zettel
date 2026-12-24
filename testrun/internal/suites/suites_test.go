@@ -1813,7 +1813,7 @@ func TestVitestOrdinarySuiteRunsUnderNoConfigFlag(t *testing.T) {
 }
 
 // EVERY VITEST UNIT STARTS VITEST ITSELF: through npx each start boots npm
-// first, a quarter of a CPU-second a process (vitestArgv).
+// first, a fifth of a CPU-second a process (vitestArgv).
 func TestEveryVitestUnitStartsVitestItself(t *testing.T) {
 	// Arrange
 	dir := t.TempDir()

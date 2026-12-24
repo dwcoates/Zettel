@@ -23,8 +23,9 @@ const vitestEntry = "node_modules/vitest/vitest.mjs"
 
 // vitestArgv is the command line of the package's own vitest with ARGS, run
 // in the package's directory. It starts vitest's program directly: npx boots
-// npm first, which cost 0.26 CPU-seconds and about half of a listing's wall
-// time (2026-12-23: 0.46-0.53 CPU-s a start through npx, 0.22-0.23 without).
+// npm first, a fifth of a CPU-second a start and about half of a listing's wall
+// time (2026-12-23, five listings each way, interleaved: 0.46-0.57 CPU-s
+// through npx, 0.26-0.35 without).
 func vitestArgv(args ...string) []string {
 	return append([]string{"node", vitestEntry}, args...)
 }

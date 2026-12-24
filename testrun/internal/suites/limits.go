@@ -21,8 +21,10 @@ var (
 	// collection of every file it is given: at one worker, every unit test
 	// file of the webapp took 11.6s and of the shim 43.5s.
 	vitestNamesLimit = command.Limit{Expected: 44 * time.Second, Bound: 110 * time.Second}
-	// vitestFilesLimit bounds `vitest list --filesOnly`: 0.65s at worst.
-	vitestFilesLimit = command.Limit{Expected: 700 * time.Millisecond, Bound: 2 * time.Second}
+	// vitestFilesLimit bounds `vitest list --filesOnly`: 0.27-0.39s on a
+	// quiet host, and 1.53s at worst under a load average of 22 (measured
+	// 2026-12-23, started by vitestArgv, at background priority).
+	vitestFilesLimit = command.Limit{Expected: 1600 * time.Millisecond, Bound: 4500 * time.Millisecond}
 	// ertNamesLimit bounds the batch Emacs listing: loading every lisp/ test
 	// file took 85.5-89.1s.
 	ertNamesLimit = command.Limit{Expected: 90 * time.Second, Bound: 225 * time.Second}
