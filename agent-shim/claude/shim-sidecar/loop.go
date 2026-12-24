@@ -128,6 +128,9 @@ type loopState struct {
 	recordsNotBefore time.Time
 	// recordDirs are the identity-record directories there are.
 	recordDirs []string
+	// recordsRefusal is why they could not be listed, as last stated, and empty
+	// while they can.
+	recordsRefusal string
 	// offered are the paths to classify and watch now: each is a file a claim,
 	// its meta file or its first cwd has just made readable.
 	offered map[string]bool
@@ -468,13 +471,15 @@ func (s *sidecar) listRecordDirs() {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		if !os.IsNotExist(err) {
-			s.log.With(logging.Context{Operation: "identity-refresh", Path: root, Level: "error"}).Log(
-				"the identity-record directories could not be listed, so a new session's records are looked for again in a second: {cause}", logging.Values{"cause": err.Error()})
+			s.refuseRecordDirs(root, err)
 			s.again[root] = true
 			return
 		}
-		s.recordDirs = dirs
-		return
+		// There are none: nothing is listed below.
+	}
+	if s.recordsRefusal != "" {
+		s.recordsRefusal = ""
+		s.log.With(logging.Context{Operation: "identity-refresh", Path: root}).Log("the identity-record directories can be listed again", nil)
 	}
 	for _, entry := range entries {
 		if !entry.IsDir() {
@@ -493,6 +498,19 @@ func (s *sidecar) listRecordDirs() {
 		dirs = append(dirs, links)
 	}
 	s.recordDirs = dirs
+}
+
+// refuseRecordDirs states ONCE PER CONDITION that the identity-record
+// directories could not be listed, for they are asked for again every second.
+func (s *sidecar) refuseRecordDirs(root string, err error) {
+	bound := s.log.With(logging.Context{Operation: "identity-refresh", Path: root})
+	if s.recordsRefusal == err.Error() {
+		bound.LogVerbose("the identity-record directories still cannot be listed for the same reason: {cause}", logging.Values{"cause": err.Error()})
+		return
+	}
+	s.recordsRefusal = err.Error()
+	bound.With(logging.Context{Level: "error"}).Log(
+		"the identity-record directories could not be listed, so a new session's records are looked for again every second: {cause}", logging.Values{"cause": err.Error()})
 }
 
 // offerPaths classifies the paths something has just made readable, and
@@ -707,9 +725,11 @@ func (s *sidecar) noteWrite(path string, w *watched, began time.Time) {
 	}
 	w.changed = true
 	w.notBefore = ended.Add(rest(took))
-	if w.checking {
+	if _, unreported := s.missed[path]; unreported || w.checking {
 		// WHETHER THE KERNEL REPORTS WHAT WAS JUST READ IS THE QUESTION, and a
-		// pause would drop a report still on its way (inotify).
+		// pause would drop a report still on its way (inotify). It stays the
+		// question over the later batches of a long read, until the look states
+		// the answer.
 		return
 	}
 	s.paths.pause(path)
@@ -745,8 +765,9 @@ func (s *sidecar) noteReadSet() {
 func (s *sidecar) checkReports(unseen []string) {
 	for path, w := range s.watchers {
 		// A held record's redelivery moves the cursor with nothing written, so
-		// a file that holds one says nothing about the reports.
-		if w.changed || w.first || w.heal != nil || !w.redeliverAt.IsZero() || !s.paths.reports(path) {
+		// a file that holds one says nothing about the reports. Nor does a
+		// parked one, whose bytes the kernel did report and nothing reads.
+		if s.parked[path] || w.changed || w.first || w.heal != nil || !w.redeliverAt.IsZero() || !s.paths.reports(path) {
 			continue
 		}
 		w.changed, w.checking = true, true

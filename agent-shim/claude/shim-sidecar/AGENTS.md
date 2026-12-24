@@ -836,8 +836,10 @@ second, and the median line waited 0.52s for its turn
 - EVERY PATH THE LOOP WANTS IS EITHER REPORTED OR LOOKED AT ONCE A SECOND. A
   path the kernel refuses (a host out of descriptors, a file not there yet) is
   asked for again at every look and read whatever the answer. So is a directory
-  whose enumeration failed, though its watch stands. A refusal ends nothing. It is `path-watch` ERROR once per path, verbose while it lasts, and
-  INFO when it is over.
+  whose enumeration failed, though its watch stands. A refusal ends nothing. It
+  is `path-watch` ERROR once per path, verbose while it lasts, and INFO when it
+  is over. The identity-record directories that cannot be listed are stated the
+  same way, as `identity-refresh`.
 - WATCH FIRST, THEN READ. A path is registered before it is looked at, so a write
   between the two is reported.
 - THE NEXT TURN'S INSTANT IS WORKED OUT FROM STATE, AFRESH, EVERY TIME

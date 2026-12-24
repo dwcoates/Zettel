@@ -879,6 +879,29 @@ func TestAFileReadToCheckItsReportsIsNotPaused(t *testing.T) {
 	}
 }
 
+// TestAFileWhoseReportIsAwaitedIsNotPaused: a long read asks about the reports
+// with its first batch, and its later batches must not drop the answer.
+func TestAFileWhoseReportIsAwaitedIsNotPaused(t *testing.T) {
+	// Arrange: a change the rescan found, whose report is on its way.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", typed(1))
+	h.begin(t)
+	h.forget()
+	slowStore(h, 10*time.Millisecond)
+	h.sc.missed[path] = h.clock
+	h.add(t, path, typed(2))
+
+	// Act: the rest of the file is read.
+	h.sc.noteChange(path, false)
+	h.settle(t)
+
+	// Assert.
+	requireTaken(t, h.store, "line-2")
+	if !h.paths.watching[path] {
+		t.Fatal("the file's reports are paused while one is awaited")
+	}
+}
+
 func TestTheRescanTellsOnAnUnreportedFile(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, &fakeStore{})
@@ -1033,38 +1056,56 @@ func TestAVanishedFileIsTriedOnceASecond(t *testing.T) {
 // TestAnUnparkedFileIsReadOnTheTurnThatUnparksIt: the read that parked the file
 // used its report up, and the link that un-parks it is a report of another path.
 func TestAnUnparkedFileIsReadOnTheTurnThatUnparksIt(t *testing.T) {
-	// Arrange: the store refuses a rotated transcript's lines as another book's.
-	// Its workspace's links directory is there already.
-	h := newHarness(t, &fakeStore{})
-	h.linkVendorSession(t, bookWorkspace, "cccccccc-cccc-4ccc-8ccc-cccccccccccc", bookOriginal)
-	path := h.transcript(t, bookRotated, typed(1))
-	h.begin(t)
-	h.forget()
-	h.store.writeFail = "would move the row from book " + bookOriginal + " to " + bookRotated
-	h.store.writeInvalidField = "batch.entries[0].upsert_key"
-	h.add(t, path, typed(2))
-	h.report(t, path)
-	h.sc.turn()
-	if !h.sc.parked[path] {
-		t.Fatal("precondition: the refusal did not park the file")
+	tests := []struct {
+		name string
+		// parked is how long the file stays parked.
+		parked time.Duration
+	}{
+		{name: "the link lands at once"},
+		{name: "the link lands after a rescan", parked: DefaultRescanInterval},
 	}
-	h.forget()
-	h.store.writeFail, h.store.writeInvalidField = "", ""
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the store refuses a rotated transcript's lines as another
+			// book's. Its workspace's links directory is there already.
+			h := newHarness(t, &fakeStore{})
+			h.linkVendorSession(t, bookWorkspace, "cccccccc-cccc-4ccc-8ccc-cccccccccccc", bookOriginal)
+			path := h.transcript(t, bookRotated, typed(1))
+			h.begin(t)
+			h.forget()
+			h.store.writeFail = "would move the row from book " + bookOriginal + " to " + bookRotated
+			h.store.writeInvalidField = "batch.entries[0].upsert_key"
+			h.add(t, path, typed(2))
+			h.report(t, path)
+			h.sc.turn()
+			if !h.sc.parked[path] {
+				t.Fatal("precondition: the refusal did not park the file")
+			}
+			h.forget()
+			h.store.writeFail, h.store.writeInvalidField = "", ""
+			if tt.parked > 0 {
+				h.advance(tt.parked)
+				h.settle(t)
+				requireTaken(t, h.store)
+			}
 
-	// Act: the shim's link lands, and nothing else changes.
-	h.mintIdentity(t, bookWorkspace, bookOriginal)
-	h.linkVendorSession(t, bookWorkspace, bookRotated, bookOriginal)
-	h.report(t, filepath.Join(h.state, "shim", bookWorkspace, linksDir))
-	h.settle(t)
+			// Act: the shim's link lands, and nothing else changes.
+			h.mintIdentity(t, bookWorkspace, bookOriginal)
+			h.linkVendorSession(t, bookWorkspace, bookRotated, bookOriginal)
+			h.report(t, filepath.Join(h.state, "shim", bookWorkspace, linksDir))
+			h.settle(t)
 
-	// Assert.
-	h.requireOnce(t, "identity-remap", "warn")
-	requireTaken(t, h.store, "line-2")
-	h.advance(h.sc.options.RescanInterval)
-	h.settle(t)
-	h.advance(lookInterval)
-	h.settle(t)
-	h.requireNone(t, "path-watch", "warn")
+			// Assert: it is read, and the kernel, which reported the bytes before
+			// the file was parked, is not blamed for them.
+			h.requireOnce(t, "identity-remap", "warn")
+			requireTaken(t, h.store, "line-2")
+			h.advance(h.sc.options.RescanInterval)
+			h.settle(t)
+			h.advance(lookInterval)
+			h.settle(t)
+			h.requireNone(t, "path-watch", "warn")
+		})
+	}
 }
 
 // TestADirectoryThatCouldNotBeReadIsLookedAtAgain: its one report is used up by
@@ -1102,8 +1143,11 @@ func TestIdentityRecordsThatCouldNotBeReadAreLookedAtAgain(t *testing.T) {
 	h.unlistable(t, root)
 	h.report(t, root)
 	h.settle(t)
+	for range 2 {
+		h.advance(lookInterval)
+		h.settle(t)
+	}
 	requireTaken(t, h.store)
-	h.requireOnce(t, "identity-refresh", "error")
 
 	// Act: they can be listed again, and the kernel has nothing more to say.
 	h.listable(t, root)
@@ -1115,11 +1159,19 @@ func TestIdentityRecordsThatCouldNotBeReadAreLookedAtAgain(t *testing.T) {
 	if own := filepath.Join(root, key); !h.paths.watching[own] {
 		t.Fatalf("%s is not watched", own)
 	}
+	// The refusal is on record once, however often it was met, and so is its end.
+	h.requireOnce(t, "identity-refresh", "error")
+	if ended := strings.Count(h.logText(), "the identity-record directories can be listed again"); ended != 1 {
+		t.Fatalf("the refusal's end is on record %d time(s), want once", ended)
+	}
 }
 
 // unlistable has dir refuse to be listed, though it is there, until listable.
 func (h *harness) unlistable(t testing.TB, dir string) {
 	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a 0o000 directory, so the refusal this subject needs cannot be staged")
+	}
 	if err := os.Chmod(dir, 0o000); err != nil {
 		t.Fatalf("chmod: %v", err)
 	}
@@ -1272,6 +1324,9 @@ func TestTheIdentityRecordDirectories(t *testing.T) {
 		{name: "a workspace with links, and a stray file", arrange: func(t *testing.T, h *harness) {
 			h.linkVendorSession(t, workspaceKeyOf("session-1"), bookRotated, "session-1")
 			h.write(t, filepath.Join(h.state, "shim", "stray"), "")
+		}, want: []string{".", workspaceKeyOf("session-1"), filepath.Join(workspaceKeyOf("session-1"), linksDir)}},
+		{name: "a workspace whose links cannot be examined", arrange: func(t *testing.T, h *harness) {
+			h.unlistable(t, filepath.Join(h.state, "shim", workspaceKeyOf("session-1")))
 		}, want: []string{".", workspaceKeyOf("session-1"), filepath.Join(workspaceKeyOf("session-1"), linksDir)}},
 	}
 	for _, tt := range tests {

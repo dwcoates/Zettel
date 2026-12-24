@@ -234,6 +234,12 @@ func TestPathSetReportsEveryPathOfOneFile(t *testing.T) {
 	s.Remove(path)
 	appendFile(t, path, "yet more")
 	second := takeReported(t, s, other)
+	s.mu.Lock()
+	watched := false
+	for _, reg := range s.w.regs {
+		watched = watched || reg == s.regs[other]
+	}
+	s.mu.Unlock()
 
 	// Assert
 	for name, refusal := range first {
@@ -243,6 +249,11 @@ func TestPathSetReportsEveryPathOfOneFile(t *testing.T) {
 	}
 	if err := second[other]; err != nil {
 		t.Errorf("the name left was reported with %v, want its growth", err)
+	}
+	if !watched {
+		// The first write is closed after it is made, so a report of its own can
+		// still be what came second.
+		t.Error("the name left is watched no more")
 	}
 	if _, reported := second[path]; reported {
 		t.Error("a removed name was reported")
