@@ -5,16 +5,17 @@
  * it is ONE appended copy per conversation, that damage to the transcript
  * never reaches the copy, and that making it can never cost a turn.
  */
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   backupDir,
   backupName,
-  backupTranscript,
+  createTranscriptBackups,
   isLegacyCopy,
   mirrorTranscript,
+  type MirrorMemory,
   removeLegacyCopies,
 } from "../../src/engine/backup.js";
 
@@ -63,7 +64,7 @@ function backupOf(state: string, id = "v-1"): string {
 }
 
 function back(file: string, state: string, id = "v-1"): void {
-  backupTranscript({ transcript: file, stateDir: state, workspaceKey: WORKSPACE, vendorSessionId: id });
+  createTranscriptBackups()({ transcript: file, stateDir: state, workspaceKey: WORKSPACE, vendorSessionId: id });
 }
 
 describe("the backup name", () => {
@@ -153,6 +154,85 @@ describe("mirroring a transcript", () => {
     }
 
     expect([thrown?.code, thrown?.path]).toEqual(["ENOENT", missing]);
+  });
+});
+
+describe("mirroring a transcript again, by what the last step compared", () => {
+  /** Longer than the end a later step compares. */
+  const EARLY = "e".repeat(2 * (1 << 20));
+  const LINES = `first\n${EARLY}\nlast\n`;
+
+  /** A transcript of LINES mirrored once, and what that step remembers. */
+  function mirroredOnce(): { file: string; target: string; memory: MirrorMemory } {
+    const file = transcript(LINES);
+    const target = path.join(scratch(), "copy.jsonl");
+    const memory: MirrorMemory = {};
+    mirrorTranscript(file, target, memory);
+    return { file, target, memory };
+  }
+
+  it("appends what the transcript grew by, time after time", () => {
+    const { file, target, memory } = mirroredOnce();
+    appendFileSync(file, "more\n");
+    mirrorTranscript(file, target, memory);
+    appendFileSync(file, "again\n");
+
+    const outcome = mirrorTranscript(file, target, memory);
+
+    expect(outcome).toEqual({ kind: "mirrored", appended: 6, bytes: LINES.length + 11 });
+    expect(readFileSync(target, "utf8") === `${LINES}more\nagain\n`).toBe(true);
+  });
+
+  it.each([
+    ["a line far before the end was removed", (file: string) => writeFileSync(file, `${EARLY}\nlast\nmore than was removed\n`), 0],
+    ["a line far before the end was added", (file: string) => writeFileSync(file, `first\nadded\n${EARLY}\nlast\n`), 6],
+    ["bytes in the end changed", (file: string) => writeFileSync(file, `first\n${EARLY}\nLast\n`), LINES.length - 5],
+    ["it was cut and grew past the copy again", (file: string) => writeFileSync(file, `first\n${EARLY}\nother, and longer\n`), LINES.length - 5],
+  ])("leaves the copy and names the first changed offset when %s", (_name, change, at) => {
+    const { file, target, memory } = mirroredOnce();
+    change(file);
+
+    const outcome = mirrorTranscript(file, target, memory);
+
+    expect(outcome).toMatchObject({ kind: "diverged", at });
+    expect(readFileSync(target, "utf8") === LINES).toBe(true);
+  });
+
+  /** The same length, changed only where a later step does not look. */
+  const CHANGED = `FIRST\n${EARLY}\nlast\n`;
+  const replace = (file: string, text: string): void => {
+    writeFileSync(`${file}.next`, text);
+    renameSync(`${file}.next`, file);
+  };
+
+  it.each([
+    ["the transcript is another file", (file: string) => replace(file, CHANGED)],
+    ["the copy is another file", (_file: string, target: string) => replace(target, CHANGED)],
+    ["the copy grew without this shim", (file: string, target: string) => {
+      writeFileSync(file, `${CHANGED}more\n`);
+      appendFileSync(target, "more\n");
+    }],
+    ["the last step found them out of step", (file: string, target: string, memory: MirrorMemory) => {
+      writeFileSync(file, "short\n");
+      mirrorTranscript(file, target, memory);
+      writeFileSync(file, CHANGED);
+    }],
+    ["the last step failed", (file: string, target: string, memory: MirrorMemory) => {
+      expect(() => mirrorTranscript(`${file}.gone`, target, memory)).toThrow(/ENOENT/);
+      writeFileSync(file, CHANGED);
+    }],
+  ])("compares the whole again when %s", (_name, change) => {
+    const { file, target, memory } = mirroredOnce();
+    change(file, target, memory);
+
+    expect(mirrorTranscript(file, target, memory)).toMatchObject({ kind: "diverged", at: 0 });
+  });
+
+  it("compares the whole at a shim's first backup, which finds a change no length shows", () => {
+    const { file, target } = mirroredOnce();
+    writeFileSync(file, CHANGED);
+
+    expect(mirrorTranscript(file, target, {})).toMatchObject({ kind: "diverged", at: 0 });
   });
 });
 

@@ -319,11 +319,11 @@ export function copyRange(from: number, to: number, start: number, end: number):
   }
 }
 
-/** The first offset below LENGTH at which the files open at A and B differ, or -1. Holds one window of each. */
-export function firstDifference(a: number, b: number, length: number): number {
-  const ours = Buffer.allocUnsafe(Math.min(WINDOW_BYTES, length));
+/** The first offset from FROM on, below LENGTH, at which the files open at A and B differ, or -1. Holds one window of each. */
+export function firstDifference(a: number, b: number, length: number, from = 0): number {
+  const ours = Buffer.allocUnsafe(Math.min(WINDOW_BYTES, length - from));
   const theirs = Buffer.allocUnsafe(ours.length);
-  for (let at = 0; at < length; at += WINDOW_BYTES) {
+  for (let at = from; at < length; at += WINDOW_BYTES) {
     const step = Math.min(WINDOW_BYTES, length - at);
     readExactly(a, ours, step, at);
     readExactly(b, theirs, step, at);

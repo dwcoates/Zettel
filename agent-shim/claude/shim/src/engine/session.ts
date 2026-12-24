@@ -181,7 +181,7 @@ import { compactionIdField, compactionTracker, fastModeUpdate } from "../convert
 import { SerialProbe } from "./serial-probe.js";
 import { InFlight, type InFlightOutcome } from "./in-flight.js";
 import { planUsageUpdate } from "../convert/plan-usage.js";
-import { backupPath, backupTranscript } from "./backup.js";
+import { backupPath, createTranscriptBackups } from "./backup.js";
 import {
   appendCompactionLines,
   compactionLines,
@@ -3990,6 +3990,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       }
     }
   }
+
+  const backupTranscript = createTranscriptBackups();
 
   /** Repair a conversation's transcript, and its backup with it, before the vendor reads it. */
   function repairConversation(vendorSessionId: string): RepairedConversation | undefined {
