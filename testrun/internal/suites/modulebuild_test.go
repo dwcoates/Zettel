@@ -314,7 +314,7 @@ func TestWidePinnedEnvPinsTheCoresItsSlotsGive(t *testing.T) {
 	got := WidePinnedEnv(2)
 
 	// Assert
-	if want := []string{"GOFLAGS=-race -p=2 -trimpath -gcflags=all=-dwarf=false", "GODEBUG=goindex=0", "GOMAXPROCS=2"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"GOFLAGS=-gcflags=all=-dwarf=false -race -p=2 -trimpath", "GODEBUG=goindex=0", "GOMAXPROCS=2"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("WidePinnedEnv(2) = %v, want %v", got, want)
 	}
 }

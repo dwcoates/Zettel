@@ -439,7 +439,7 @@ binary="$build_root/logs-reader-$checksum-$size"
 if [ ! -x "$binary" ]; then
     mkdir -p "$build_root" || fail "could not create reader build directory: $build_root"
     build_tmp="$binary.tmp.$$"
-    if ! go build -trimpath -o "$build_tmp" "$HELPER_SOURCE"; then
+    if ! go build -trimpath -gcflags=all=-dwarf=false -o "$build_tmp" "$HELPER_SOURCE"; then
         rm -f "$build_tmp"
         fail 'could not build the structured-log reader'
     fi

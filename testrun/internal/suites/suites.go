@@ -164,11 +164,14 @@ func GoDebugEnv() string {
 	return "GODEBUG=" + strings.Join(settings, ",")
 }
 
-// goFlagsEnv is the GOFLAGS binding every go command of a run carries: the
-// caller's own flags, then the pins the package comment promises, building
-// packages packages at a time.
+// goFlagsEnv is the GOFLAGS binding every go command of a run carries:
+// gobuild.NoDWARF, the caller's own flags, then the pins the package comment
+// promises, building packages packages at a time. The last -gcflags matching a
+// package wins, so the caller's own stand over NoDWARF; -debug-info's, on the
+// command line (gobuild.CompileFlags), stand over both.
 func goFlagsEnv(packages int) string {
-	parts := append(strings.Fields(os.Getenv("GOFLAGS")), fmt.Sprintf("-p=%d", packages), "-trimpath", gobuild.NoDWARF)
+	parts := append([]string{gobuild.NoDWARF}, strings.Fields(os.Getenv("GOFLAGS"))...)
+	parts = append(parts, fmt.Sprintf("-p=%d", packages), "-trimpath")
 	return "GOFLAGS=" + strings.Join(parts, " ")
 }
 

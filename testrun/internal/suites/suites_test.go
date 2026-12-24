@@ -49,10 +49,11 @@ func TestPinnedEnvBoundsEveryUnitsParallelism(t *testing.T) {
 		goflags, godebug string
 		want             []string
 	}{
-		{"nothing inherited", "", "", []string{"GOFLAGS=-p=1 -trimpath -gcflags=all=-dwarf=false", "GODEBUG=goindex=0", "GOMAXPROCS=2"}},
-		{"the caller's flags stay ahead of the pins", "-race", "", []string{"GOFLAGS=-race -p=1 -trimpath -gcflags=all=-dwarf=false", "GODEBUG=goindex=0", "GOMAXPROCS=2"}},
-		{"stray spaces collapse", "  -race  -v ", "", []string{"GOFLAGS=-race -v -p=1 -trimpath -gcflags=all=-dwarf=false", "GODEBUG=goindex=0", "GOMAXPROCS=2"}},
-		{"the caller's debug settings stay, the module index off whatever they say", "", "gctrace=1,goindex=1", []string{"GOFLAGS=-p=1 -trimpath -gcflags=all=-dwarf=false", "GODEBUG=gctrace=1,goindex=1,goindex=0", "GOMAXPROCS=2"}},
+		{"nothing inherited", "", "", []string{"GOFLAGS=-gcflags=all=-dwarf=false -p=1 -trimpath", "GODEBUG=goindex=0", "GOMAXPROCS=2"}},
+		{"the caller's flags stay ahead of the pins", "-race", "", []string{"GOFLAGS=-gcflags=all=-dwarf=false -race -p=1 -trimpath", "GODEBUG=goindex=0", "GOMAXPROCS=2"}},
+		{"the caller's own compile flags stand over the runner's", "-gcflags=all=-N", "", []string{"GOFLAGS=-gcflags=all=-dwarf=false -gcflags=all=-N -p=1 -trimpath", "GODEBUG=goindex=0", "GOMAXPROCS=2"}},
+		{"stray spaces collapse", "  -race  -v ", "", []string{"GOFLAGS=-gcflags=all=-dwarf=false -race -v -p=1 -trimpath", "GODEBUG=goindex=0", "GOMAXPROCS=2"}},
+		{"the caller's debug settings stay, the module index off whatever they say", "", "gctrace=1,goindex=1", []string{"GOFLAGS=-gcflags=all=-dwarf=false -p=1 -trimpath", "GODEBUG=gctrace=1,goindex=1,goindex=0", "GOMAXPROCS=2"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
