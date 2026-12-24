@@ -2345,13 +2345,16 @@ unlinks files there would hold the frame off screen to tidy a directory."
   "Return the regexp matching a basename only Emacs writes, generations included.
 Three shapes: a target minted into the OS temporary root before the durable
 directory (`zettel-emacs-*'), a durable workspace target
-\(`zettel-<id>-emacs-*'), and the central sink and its warnings file,
-under whatever name `zettel-workspace-log-file-name' gives it.  A target's
+\(`<product>-<id>-emacs-*'), and the central sink and its warnings file,
+under whatever name `zettel-workspace-log-file-name' gives it.  The product's
+own name is not looked at in a target, only its shape: the targets minted
+under a name it had before are Emacs's to age as well, and nothing else would.
+A target\='s
 warnings file (`zettel-workspace--log-warnings-path') matches its target's
 shape.  The daemon's targets share the durable directory and NEVER match:
 the daemon ages its own."
   (concat "\\`\\(" (regexp-quote zettel-workspace--emacs-log-target-prefix) ".*\\.log"
-          "\\|zettel-[0-9a-f]+-emacs-.*\\.log"
+          "\\|[a-z]+\\(?:-[a-z]+\\)*-[0-9a-f]\\{16\\}-emacs-[^-.]+\\(?:\\.warn\\)?\\.log"
           "\\|" (regexp-quote (file-name-nondirectory
                                (expand-file-name zettel-workspace-log-file-name)))
           "\\|" (regexp-quote (file-name-nondirectory

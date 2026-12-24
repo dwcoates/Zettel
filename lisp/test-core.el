@@ -7881,6 +7881,23 @@ route it."
       (should (string-match-p re "zettel-0123456789abcdef-emacs-Ab12Cd.warn.log"))
       (should-not (string-match-p re "zettel-0123456789abcdef-daemon-1.warn.log")))))
 
+(ert-deftest zettel-workspace-test-emacs-log-file-re-matches-a-target-of-a-former-name ()
+  "A workspace target is Emacs's by its shape, whatever the product was called.
+Nothing else ages one minted before a rename (144 stood on 2026-12-24)."
+  (let ((re (zettel-workspace--emacs-log-file-re)))
+    (dolist (mine '("zettel-0123456789abcdef-emacs-Ab12Cd.log"
+                    "former-name-0123456789abcdef-emacs-Ab12Cd.log"
+                    "former-name-0123456789abcdef-emacs-Ab12Cd.warn.log"
+                    "former-name-0123456789abcdef-emacs-Ab12Cd.log.3"))
+      (should (string-match-p re mine)))
+    (dolist (other '("former-name-0123456789abcdef-daemon-1.log"
+                     "former-name-0123456789abcdef-webapp-12.log"
+                     "former-name-0123-emacs-Ab12Cd.log"
+                     "0123456789abcdef-emacs-Ab12Cd.log"
+                     "former-name-0123456789abcdef-emacs-Ab12Cd.log.gz"
+                     "notes-emacs-Ab12Cd.log"))
+      (should-not (string-match-p re other)))))
+
 (ert-deftest zettel-workspace-test-log-workspace-warning-lands-in-the-linked-warnings-file ()
   "A workspace's warning goes to its target's warnings file, which `emacs.warn.log'
 names."

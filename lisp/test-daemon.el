@@ -716,6 +716,24 @@ overrides them."
       (should (string-match-p "Roots.Default is required"
                               (or zettel-workspace-daemon-launch-failure ""))))))
 
+(ert-deftest zettel-workspace-test-daemon-run-log-tail-passes-over-repeat-counts ()
+  "The tail is the last line that says something, not a count written at exit."
+  (let ((why "{\"level\":\"error\",\"message\":\"no store\",\"context\":{\"repeats\":2}}")
+        (count (concat "{\"message\":\"again\",\"context\":{\"repeats\":4,"
+                       "\"first_repeat\":\"2026-12-24T01:00:00Z\",\"last_repeat\":\"2026-12-24T01:00:09Z\"}}")))
+    (pcase-dolist (`(,text . ,tail)
+                   `((,(concat "an earlier line\n" why "\n") . ,why)
+                     (,(concat why "\n" count "\n\n" count "\n") . ,why)
+                     (,(concat "panic: no store\n" count "\n") . "panic: no store")
+                     ;; JSON that is no record, and a record with no context.
+                     (,(concat count "\n17\n") . "17")
+                     (,(concat count "\n{\"message\":\"bare\"}") . "{\"message\":\"bare\"}")
+                     (,(concat count "\n" count "\n") . "<LOG holds only counts of repeated records>")
+                     ("\n \n" . "<LOG is empty>")))
+      (with-temp-buffer
+        (insert text)
+        (should (equal (zettel-workspace-daemon--run-log-last-line "LOG") tail))))))
+
 (ert-deftest zettel-workspace-test-daemon-live-process-keeps-the-boot-wait-polling ()
   "A LIVE daemon that has not published yet is still booting, not dead."
   ;; Arrange
