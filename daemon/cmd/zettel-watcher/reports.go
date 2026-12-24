@@ -15,6 +15,7 @@ import (
 	"zettel/daemon/internal/prwatch"
 	"zettel/daemon/internal/slackwatch"
 	"zettel/daemon/internal/watcherhost"
+	"zettel/daemon/internal/watcherrpc"
 	"zettel/daemon/internal/watcherstore"
 	"zettel/logging/clock"
 )
@@ -48,7 +49,9 @@ var (
 
 // SetGithubDeployments reports every owned pull request standing in a GitHub
 // merge queue, whole. A failure is recorded; the next owned poll reports the
-// whole set again.
+// whole set again. That poll comes every few seconds, so a report no daemon
+// was up to take is DEBUG: the absence itself is recorded once, by the hotspot
+// follow (hotspotOutage).
 func (r hostReports) SetGithubDeployments(ctx context.Context, deployments []prwatch.GithubDeployment) {
 	req := &watcherv1.ReportGithubDeploymentsRequest{}
 	for _, d := range deployments {
@@ -58,10 +61,16 @@ func (r hostReports) SetGithubDeployments(ctx context.Context, deployments []prw
 	}
 	ctx, cancel := clock.System{}.WithTimeout(ctx, reportBound)
 	defer cancel()
-	if _, err := r.host.ReportGithubDeployments(ctx, req); err != nil && ctx.Err() == nil {
-		r.log.Error(opReports, "could not report the owned pull requests standing in a GitHub merge queue; the next poll reports them again",
-			dlog.Context{"deployments": len(deployments), "cause": err.Error()})
+	_, err := r.host.ReportGithubDeployments(ctx, req)
+	if err == nil || ctx.Err() != nil {
+		return
 	}
+	fields := dlog.Context{"deployments": len(deployments), "cause": err.Error()}
+	if watcherrpc.DaemonAbsent(err) {
+		r.log.Debug(opReports, "no daemon is up to take the owned pull requests standing in a GitHub merge queue; the next poll reports them again", fields)
+		return
+	}
+	r.log.Error(opReports, "could not report the owned pull requests standing in a GitHub merge queue; the next poll reports them again", fields)
 }
 
 // Ended reports that WS's followed PR merged or closed. The request id is the

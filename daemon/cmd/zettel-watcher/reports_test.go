@@ -13,6 +13,7 @@ import (
 	"zettel/daemon/internal/slackwatch"
 	"zettel/daemon/internal/watcherhost"
 	"zettel/daemon/internal/watcherhost/watcherhosttest"
+	"zettel/daemon/internal/watcherrpc"
 	"zettel/daemon/internal/watcherstore"
 )
 
@@ -175,5 +176,20 @@ func TestAFailedDrawReportIsRecorded(t *testing.T) {
 				t.Fatalf("records = %+v, want %q", log.Records(), tt.message)
 			}
 		})
+	}
+}
+
+func TestDeploymentsNoDaemonIsUpToTakeAreNoError(t *testing.T) {
+	// Arrange
+	log := dlog.NewTestLogger()
+	r := hostReports{host: &watcherhosttest.Host{DrawErr: watcherrpc.ErrNoDaemon}, log: log}
+
+	// Act
+	r.SetGithubDeployments(context.Background(), nil)
+
+	// Assert
+	recs := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Operation: opReports})
+	if len(recs) != 1 || recs[0].Level != "debug" || recs[0].Context["cause"] != watcherrpc.ErrNoDaemon.Error() {
+		t.Fatalf("records = %+v, want one DEBUG naming the absent daemon", recs)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 
@@ -270,5 +271,78 @@ func TestWatchHotspotWhileNoDaemonIsAdvertisedFails(t *testing.T) {
 	// Assert
 	if !errors.Is(err, ErrNoDaemon) {
 		t.Fatalf("WatchHotspot = %v, want ErrNoDaemon", err)
+	}
+}
+
+func TestDaemonAbsent(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "daemon.addr names none", err: connect.NewError(connect.CodeUnavailable, ErrNoDaemon), want: true},
+		{name: "nothing listens", err: connect.NewError(connect.CodeUnavailable, syscall.ECONNREFUSED), want: true},
+		{name: "the daemon exited before it took the call", err: connect.NewError(connect.CodeUnavailable, syscall.ECONNRESET), want: true},
+		{name: "a daemon that does not accept", err: connect.NewError(connect.CodeUnavailable, syscall.ETIMEDOUT)},
+		{name: "a daemon's refusal", err: connect.NewError(connect.CodeUnimplemented, errors.New("no such verb"))},
+		{name: "a daemon's clean end", err: ErrHotspotWatchEnded},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act and Assert
+			if got := DaemonAbsent(tt.err); got != tt.want {
+				t.Fatalf("DaemonAbsent(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAHostCallWithNoDaemonUpReadsAsAbsent(t *testing.T) {
+	tests := []struct {
+		name string
+		// advertise leaves daemon.addr at ADDRPATH as the case has it.
+		advertise func(t *testing.T, addrPath string)
+	}{
+		{name: "daemon.addr was withdrawn", advertise: func(*testing.T, string) {}},
+		{name: "daemon.addr names an address nothing listens at", advertise: func(t *testing.T, addrPath string) {
+			ln, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := errors.Join(ln.Close(), os.WriteFile(addrPath, []byte(ln.Addr().String()+"\n"), 0o644)); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			addrPath := filepath.Join(t.TempDir(), "daemon.addr")
+			tt.advertise(t, addrPath)
+			host, closeIdle := DialHost(addrPath)
+			defer closeIdle()
+
+			// Act
+			err := host.WatchHotspot(context.Background(), func(bool) {})
+
+			// Assert
+			if !DaemonAbsent(err) {
+				t.Fatalf("WatchHotspot = %v, want the daemon read as absent", err)
+			}
+		})
+	}
+}
+
+func TestAHostCallWhoseAdvertisementCannotBeReadIsNotAbsence(t *testing.T) {
+	// Arrange: daemon.addr is a directory.
+	host, closeIdle := DialHost(t.TempDir())
+	defer closeIdle()
+
+	// Act
+	err := host.WatchHotspot(context.Background(), func(bool) {})
+
+	// Assert
+	if err == nil || DaemonAbsent(err) {
+		t.Fatalf("WatchHotspot = %v, want the unreadable advertisement as a failure of its own", err)
 	}
 }
