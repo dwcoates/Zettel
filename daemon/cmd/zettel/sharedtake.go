@@ -237,3 +237,22 @@ func servingElsewhere(ctx context.Context, db servingRows, addrPath string, self
 	}
 	return address, true, nil
 }
+
+// liveServingElsewhere answers the private address of the other LIVE daemon
+// whose serving row holds WS, as OWNER reads it (workspace.Fleet.ServedByElder):
+// a daemon that died serving left its rows behind and serves nothing, so its row
+// names nobody.
+func liveServingElsewhere(ctx context.Context, owner func(context.Context, ids.WorkspaceID) (ids.InstanceID, error), addrPath string, ws ids.WorkspaceID) (string, bool, error) {
+	instance, err := owner(ctx, ws)
+	if err != nil {
+		return "", false, fmt.Errorf("read which daemon serves %q: %w", ws, err)
+	}
+	if instance == "" {
+		return "", false, nil
+	}
+	address, alive, err := instanceAddress(addrPath, instance)
+	if err != nil {
+		return "", false, fmt.Errorf("%q's serving daemon %s: %w", ws, instance, err)
+	}
+	return address, alive, nil
+}

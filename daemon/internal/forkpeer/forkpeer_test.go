@@ -101,6 +101,10 @@ func TestServedByNamesTheDaemonThatServesAWorkspace(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "an owned workspace is served here", arrange: func(*Deps) {}},
+		{name: "one this daemon only takes for its own is the live daemon's its row names", arrange: func(d *Deps) {
+			d.ServingElsewhere = elsewhere("elder:1", true, nil)
+		}, want: "elder:1"},
+		{name: "a row that cannot be read fails", arrange: func(d *Deps) { d.ServingElsewhere = elsewhere("", false, boom) }, wantErr: true},
 		{name: "one an elder still holds is the elder's", arrange: func(d *Deps) {
 			d.Serving = &fakeServing{standing: rollout.StandingNotYetAdopted}
 			d.ServingElsewhere = elsewhere("elder:1", true, nil)
@@ -110,7 +114,6 @@ func TestServedByNamesTheDaemonThatServesAWorkspace(t *testing.T) {
 		}, want: "successor:1"},
 		{name: "a route that cannot be told fails", arrange: func(d *Deps) {
 			d.Serving = &fakeServing{standing: rollout.StandingTransferringAway}
-			d.ServingElsewhere = elsewhere("", false, boom)
 		}, wantErr: true},
 	}
 	for _, tc := range cases {
@@ -138,16 +141,25 @@ type server struct {
 	answer        *zettelv1.HoldForkPointResponse
 	releaseAnswer *zettelv1.ReleaseForkPointResponse
 	releaseErr    error
-	asked         []*zettelv1.HoldForkPointRequest
-	released      []string
-	forwarded     []string
-	release       chan struct{}
-	address       string
+	// silent, when set, leaves every question unanswered until its caller goes.
+	silent bool
+	// ended is closed once a question's call has ended here.
+	ended     chan struct{}
+	asked     []*zettelv1.HoldForkPointRequest
+	released  []string
+	forwarded []string
+	release   chan struct{}
+	address   string
 }
 
 func (s *server) HoldForkPoint(ctx context.Context, req *connect.Request[zettelv1.HoldForkPointRequest], stream *connect.ServerStream[zettelv1.HoldForkPointResponse]) error {
 	s.asked = append(s.asked, req.Msg)
 	s.forwarded = append(s.forwarded, req.Header().Get(promptroute.ForwardedHeader))
+	defer close(s.ended)
+	if s.silent {
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	if s.answer == nil {
 		return nil
 	}
@@ -177,7 +189,7 @@ func (s *server) ReleaseForkPoint(_ context.Context, req *connect.Request[zettel
 // newServer starts the other daemon and the peers that dial it.
 func newServer(t *testing.T, answer *zettelv1.HoldForkPointResponse) (*server, *Peers) {
 	t.Helper()
-	s := &server{answer: answer, release: make(chan struct{}), releaseAnswer: &zettelv1.ReleaseForkPointResponse{
+	s := &server{answer: answer, release: make(chan struct{}), ended: make(chan struct{}), releaseAnswer: &zettelv1.ReleaseForkPointResponse{
 		Result: &zettelv1.ReleaseForkPointResponse_Success{Success: &zettelv1.ReleaseForkPointSuccess{}},
 	}}
 	mux := http.NewServeMux()
@@ -197,7 +209,10 @@ func forkableAnswer() *zettelv1.HoldForkPointResponse {
 }
 
 func heldAnswer(holdID string) *zettelv1.HoldForkPointResponse {
-	cut := &conversationv1.ForkCut{Through: &conversationv1.ConversationThrough{AtMs: 77}}
+	return heldAnswerAt(holdID, &conversationv1.ForkCut{Through: &conversationv1.ConversationThrough{AtMs: 77}})
+}
+
+func heldAnswerAt(holdID string, cut *conversationv1.ForkCut) *zettelv1.HoldForkPointResponse {
 	return &zettelv1.HoldForkPointResponse{Result: &zettelv1.HoldForkPointResponse_Success{Success: &zettelv1.HoldForkPointSuccess{
 		Outcome: &zettelv1.HoldForkPointSuccess_Held{Held: &zettelv1.HoldForkPointHeld{Cut: cut, HoldId: holdID}},
 	}}}
@@ -312,6 +327,7 @@ func TestEveryQuestionRefusesAnAnswerItCannotUse(t *testing.T) {
 		{name: "a wait answered held", question: "await", answer: heldAnswer(""), text: "a malformed answer"},
 		{name: "a hold answered forkable", question: "hold", answer: forkableAnswer(), text: "a malformed answer"},
 		{name: "a hold with no id", question: "hold", answer: heldAnswer(""), text: "a malformed answer"},
+		{name: "a hold with no point", question: "hold", answer: heldAnswerAt("hold-1", nil), text: "a malformed answer"},
 		{name: "a call ended with no answer", question: "probe", answer: nil, text: "could not be reached"},
 	}
 	for _, tc := range cases {
@@ -330,33 +346,118 @@ func TestEveryQuestionRefusesAnAnswerItCannotUse(t *testing.T) {
 	}
 }
 
-func TestEveryQuestionRefusesAnUnreachableDaemonAndSaysWhy(t *testing.T) {
+// goneAddress is an address no daemon listens at any more.
+func goneAddress(t *testing.T) string {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	gone := ln.Addr().String()
 	if err := ln.Close(); err != nil {
 		t.Fatal(err)
 	}
+	return ln.Addr().String()
+}
+
+func TestADaemonThatNoLongerRunsServesTheParentNoMore(t *testing.T) {
+	gone := goneAddress(t)
 	for _, question := range []string{"probe", "await", "hold"} {
 		t.Run(question, func(t *testing.T) {
 			// Arrange
-			log := dlog.NewTestLogger()
-			deps := daemonDeps()
-			deps.Log = log
-			p := newPeers(t, deps)
+			p := newPeers(t, daemonDeps())
 
 			// Act
 			err := calls(p)[question](gone)
 
 			// Assert
-			if !errors.Is(err, workspace.ErrForkRefused) || !strings.Contains(err.Error(), "could not be reached") {
-				t.Fatalf("%s = %v, want an unreachable refusal", question, err)
+			if !errors.Is(err, workspace.ErrForkParentMoved) || !strings.Contains(err.Error(), gone) {
+				t.Fatalf("%s = %v, want the parent read as moved from %s", question, err, gone)
+			}
+		})
+	}
+}
+
+func TestADaemonThatDoesNotAnswerRefusesTheForkAndSaysWhy(t *testing.T) {
+	const bound = 20 * time.Millisecond
+	cases := []struct {
+		name     string
+		question string
+		arrange  func(s *server)
+		text     string
+	}{
+		{name: "a probe out of time", question: "probe", arrange: func(s *server) { s.silent = true }, text: "did not answer within 20ms"},
+		{name: "a hold out of time", question: "hold", arrange: func(s *server) { s.silent = true }, text: "did not answer within 20ms"},
+		{name: "a probe of an older version", question: "probe", text: "an older version of Zettel"},
+		{name: "a hold on an older version", question: "hold", text: "an older version of Zettel"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			log := dlog.NewTestLogger()
+			address := olderServer(t)
+			deps := daemonDeps()
+			if tc.arrange != nil {
+				s, _ := newServer(t, nil)
+				tc.arrange(s)
+				address, deps.AnswerBound = s.address, bound
+			}
+			deps.Log = log
+
+			// Act
+			err := calls(newPeers(t, deps))[tc.question](address)
+
+			// Assert
+			if !errors.Is(err, workspace.ErrForkRefused) || errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), tc.text) {
+				t.Fatalf("%s = %v, want a refusal saying %q", tc.question, err, tc.text)
 			}
 			records := log.Records()
-			if len(records) != 1 || records[0].Level != "error" || records[0].Context["address"] != gone {
+			if len(records) != 1 || records[0].Level != "error" || records[0].Context["address"] != address {
 				t.Fatalf("records = %+v, want one error naming the address", records)
+			}
+		})
+	}
+}
+
+// olderServer is a daemon of a version without the fork point calls.
+func olderServer(t *testing.T) string {
+	t.Helper()
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+	return strings.TrimPrefix(srv.URL, "http://")
+}
+
+func TestACallerThatLeavesIsNoFailure(t *testing.T) {
+	cases := []struct {
+		name string
+		ask  func(p *Peers, ctx context.Context, address string) error
+		want int
+	}{
+		{name: "probe", want: 1, ask: func(p *Peers, ctx context.Context, a string) error { return p.Probe(ctx, a, parent) }},
+		{name: "await", want: 0, ask: func(p *Peers, ctx context.Context, a string) error { return p.Await(ctx, a, parent) }},
+		{name: "hold", want: 1, ask: func(p *Peers, ctx context.Context, a string) error {
+			return p.Hold(ctx, a, parent, func(context.Context, *conversationv1.ForkCut) error { return nil })
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			s, _ := newServer(t, nil)
+			log := dlog.NewTestLogger()
+			deps := daemonDeps()
+			deps.Log = log
+			ctx, leave := context.WithCancel(context.Background())
+			leave()
+
+			// Act
+			err := tc.ask(newPeers(t, deps), ctx, s.address)
+
+			// Assert
+			if !errors.Is(err, context.Canceled) || errors.Is(err, workspace.ErrForkRefused) {
+				t.Fatalf("%s = %v, want the caller's own cancellation", tc.name, err)
+			}
+			records := log.Records()
+			if len(records) != tc.want || tc.want == 1 && records[0].Level != "info" {
+				t.Fatalf("records = %+v, want %d at info", records, tc.want)
 			}
 		})
 	}
@@ -391,7 +492,8 @@ func TestHoldAnswersTheUsesOwnFailureWithoutReleasing(t *testing.T) {
 	// Act
 	err := p.Hold(context.Background(), s.address, parent, func(context.Context, *conversationv1.ForkCut) error { return boom })
 
-	// Assert: closing the call is what lets the hold go.
+	// Assert: ending the call is what lets the hold go, at once.
+	<-s.ended
 	if !errors.Is(err, boom) || len(s.released) != 0 {
 		t.Fatalf("Hold = %v, released = %v, want the use's failure and no release", err, s.released)
 	}
@@ -410,7 +512,7 @@ func TestHoldRefusesAForkWhoseReleaseDidNotProveTheHold(t *testing.T) {
 		}, text: "hold lapsed"},
 		{name: "the release could not be made", arrange: func(s *server) {
 			s.releaseErr = connect.NewError(connect.CodeUnavailable, errors.New("going away"))
-		}, text: "could not be reached"},
+		}, text: "going away"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

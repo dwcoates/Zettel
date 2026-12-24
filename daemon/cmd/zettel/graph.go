@@ -1685,7 +1685,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	peers, err := forkpeer.New(forkpeer.Deps{
 		Serving: rolloutController,
 		ServingElsewhere: func(ctx context.Context, ws ids.WorkspaceID) (string, bool, error) {
-			return servingElsewhere(ctx, p.DB, p.Layout.DaemonAddr(), p.Instance, ws)
+			return liveServingElsewhere(ctx, fleet.ServedByElder, p.Layout.DaemonAddr(), ws)
 		},
 		Client: h2cclient.Client(),
 		Log:    log,

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -23,7 +24,7 @@ import (
 type fakeForkPeers struct {
 	served    []string
 	servedErr error
-	probeErr  error
+	probeErrs []error
 	holdErrs  []error
 	cut       *conversationv1.ForkCut
 	awaitErr  error
@@ -48,7 +49,12 @@ func (p *fakeForkPeers) ServedBy(context.Context, ids.WorkspaceID) (string, erro
 
 func (p *fakeForkPeers) Probe(_ context.Context, address string, parent ids.WorkspaceID) error {
 	p.probed = append(p.probed, address+" "+string(parent))
-	return p.probeErr
+	if len(p.probeErrs) == 0 {
+		return nil
+	}
+	err := p.probeErrs[0]
+	p.probeErrs = p.probeErrs[1:]
+	return err
 }
 
 func (p *fakeForkPeers) Hold(ctx context.Context, address string, parent ids.WorkspaceID, use ForkUse) error {
@@ -695,7 +701,8 @@ func TestAForkFollowsAParentThatMoves(t *testing.T) {
 		wantLocal int
 	}{
 		{name: "a peer that no longer serves it leads to this daemon", served: []string{"elder:1", ""}, holdErrs: []error{moved}, wantHeld: 1, wantLocal: 1},
-		{name: "served elsewhere once held here leads to that daemon", served: []string{"", "successor:1", "successor:1"}, wantHeld: 1, wantLocal: 1},
+		{name: "served elsewhere once held here leads to that daemon", served: []string{"", "", "successor:1", "successor:1"}, wantHeld: 1, wantLocal: 1},
+		{name: "served elsewhere before the hold leads there with nothing held here", served: []string{"", "successor:1", "successor:1"}, wantHeld: 1},
 		{name: "a workspace moved away during the hold is followed", served: []string{"elder:1", "successor:1"}, holdErrs: []error{bounce.ErrMovedAway}, wantHeld: 2},
 		{name: "a daemon asked twice ends the attempt", served: []string{"elder:1"}, holdErrs: []error{moved}, wantErr: []error{ErrForkRefused, ErrForkParentMoved}, wantHeld: 1},
 		{name: "a peer's refusal is the fork's", served: []string{"elder:1"}, holdErrs: []error{ErrForkRefused}, wantErr: []error{ErrForkRefused}, wantHeld: 1},
@@ -786,7 +793,7 @@ func TestAParentWithNoClientIsForkedWholeOnlyWhenItsLockIsFree(t *testing.T) {
 		level   string
 	}{
 		{name: "a free lock", arrange: func(*fleetFixture) {}, level: "info", message: "no shim holds the fork's parent's lock; the whole transcript is forked"},
-		{name: "a held lock", arrange: func(f *fleetFixture) { f.probeState = sessionlock.StateHeld }, refused: true, level: "error", message: "a shim runs the fork's parent and this daemon is not connected to it; no fork is made"},
+		{name: "a held lock", arrange: func(f *fleetFixture) { f.probeState = sessionlock.StateHeld }, refused: true, level: "error", message: "this daemon did not connect to the shim running the fork's parent within the bound; no fork is made"},
 		{name: "an unknown lock", arrange: func(f *fleetFixture) { f.probeState = sessionlock.StateUnknown }, refused: true, level: "error", message: "could not tell whether a shim runs the fork's parent; no fork is made"},
 		{name: "a failed probe", arrange: func(f *fleetFixture) { f.probeErr = errors.New("permission denied") }, refused: true, level: "error", message: "could not tell whether a shim runs the fork's parent; no fork is made"},
 		{name: "an unreadable parent", arrange: func(f *fleetFixture) { f.db.workspaceErr = errors.New("database locked") }, refused: true, level: "error", message: "the fork's parent workspace could not be read"},
@@ -796,6 +803,7 @@ func TestAParentWithNoClientIsForkedWholeOnlyWhenItsLockIsFree(t *testing.T) {
 			// Arrange
 			f := newFleetFixture(t)
 			parent, _ := pendingFork(f)
+			f.fleet.forkConnectBound = time.Millisecond
 			tc.arrange(f)
 			var cut *conversationv1.ForkCut
 
@@ -855,7 +863,7 @@ func TestAProbeOfAParentServedElsewhereAsksItsDaemon(t *testing.T) {
 	// Arrange
 	f := newFleetFixture(t)
 	parent, _ := pendingFork(f)
-	f.forkPeers.served, f.forkPeers.probeErr = []string{"elder:1"}, ErrForkNothingFinished
+	f.forkPeers.served, f.forkPeers.probeErrs = []string{"elder:1"}, []error{ErrForkNothingFinished}
 
 	// Act
 	err := f.fleet.ProbeForkPoint(context.Background(), f.log.logger, parent.ID)
@@ -988,6 +996,224 @@ func TestForkableLatchWaitsWhereverTheParentIsServed(t *testing.T) {
 			}
 			if tc.message != "" && !fleetLogged(f, "info", opBringUp, tc.message) {
 				t.Fatalf("records = %+v, want %q", f.log.logger.Records(), tc.message)
+			}
+		})
+	}
+}
+
+func TestAProbeFollowsAParentThatMoves(t *testing.T) {
+	moved := fmt.Errorf("%w: not here", ErrForkParentMoved)
+	cases := []struct {
+		name       string
+		arrange    func(f *fleetFixture)
+		wantErr    []error
+		wantProbed []string
+	}{
+		{
+			name: "a daemon that no longer serves it leads to this one",
+			arrange: func(f *fleetFixture) {
+				f.forkPeers.served, f.forkPeers.probeErrs = []string{"elder:1", ""}, []error{moved}
+			},
+			wantProbed: []string{"elder:1"},
+		},
+		{
+			name: "a move under way here leads to the daemon it goes to",
+			arrange: func(f *fleetFixture) {
+				// The move detached the shim, and only the hold tells of it.
+				f.forkPeers.served, f.probeState, f.deliveries.err = []string{"", "", "", "successor:1"}, sessionlock.StateHeld, bounce.ErrMovedAway
+			},
+			wantProbed: []string{"successor:1"},
+		},
+		{
+			name:       "a daemon asked twice ends the attempt",
+			arrange:    func(f *fleetFixture) { f.forkPeers.served, f.forkPeers.probeErrs = []string{"elder:1"}, []error{moved} },
+			wantErr:    []error{ErrForkRefused, ErrForkParentMoved},
+			wantProbed: []string{"elder:1"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := newFleetFixture(t)
+			parent, _ := pendingFork(f)
+			tc.arrange(f)
+
+			// Act
+			err := f.fleet.ProbeForkPoint(context.Background(), f.log.logger, parent.ID)
+
+			// Assert
+			if len(tc.wantErr) == 0 && err != nil {
+				t.Fatalf("ProbeForkPoint: %v", err)
+			}
+			for _, want := range tc.wantErr {
+				if !errors.Is(err, want) {
+					t.Fatalf("ProbeForkPoint = %v, want %v", err, want)
+				}
+			}
+			var want []string
+			for _, address := range tc.wantProbed {
+				want = append(want, address+" "+string(parent.ID))
+			}
+			if !slices.Equal(f.forkPeers.probed, want) {
+				t.Fatalf("probed = %v, want %v", f.forkPeers.probed, want)
+			}
+		})
+	}
+}
+
+func TestAForkWaitsForTheParentsShimToConnect(t *testing.T) {
+	cases := []struct {
+		name string
+		ask  func(f *fleetFixture, parent ids.WorkspaceID) error
+		held int
+	}{
+		{name: "a hold", held: 2, ask: func(f *fleetFixture, parent ids.WorkspaceID) error {
+			return f.fleet.HoldForkPoint(context.Background(), f.log.logger, parent, func(_ context.Context, cut *conversationv1.ForkCut) error {
+				if got := cut.GetPoint().GetThroughRecord().GetRecord().GetValue(); got != "rec-9" {
+					return fmt.Errorf("forked at %q, want the connected shim's point", got)
+				}
+				return nil
+			})
+		}},
+		{name: "a probe", held: 1, ask: func(f *fleetFixture, parent ids.WorkspaceID) error {
+			return f.fleet.ProbeForkPoint(context.Background(), f.log.logger, parent)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the shim holds its lock, and this daemon connects to it
+			// just after looking for its client.
+			f := newFleetFixture(t)
+			parent, _ := pendingFork(f)
+			f.client.forkPoint = forkPointResponse("rec-9", 777)
+			f.fleet.probe = func(string, string) (sessionlock.State, error) {
+				f.fleet.remember(parent.ID, &live{client: f.client})
+				return sessionlock.StateHeld, nil
+			}
+
+			// Act
+			err := tc.ask(f, parent.ID)
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(f.deliveries.held) != tc.held {
+				t.Fatalf("holds = %v, want %d", f.deliveries.held, tc.held)
+			}
+		})
+	}
+}
+
+func TestAForksWaitForAConnectionEndsWithItsCaller(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	late, stop := context.WithDeadline(context.Background(), time.Unix(0, 0))
+	defer stop()
+	cases := []struct {
+		name     string
+		ctx      context.Context
+		handover bool
+		level    string
+		message  string
+	}{
+		{name: "a caller that left", ctx: cancelled, handover: true, level: "info", message: "the start was cut short: its caller went away while it waited"},
+		{name: "a caller out of time", ctx: late, level: "error", message: "the fork's caller ran out of time while the parent's shim was not connected"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := newFleetFixture(t)
+			parent, _ := pendingFork(f)
+			f.probeState = sessionlock.StateHeld
+
+			// Act
+			err := f.fleet.HoldForkPoint(tc.ctx, f.log.logger, parent.ID, func(context.Context, *conversationv1.ForkCut) error { return nil })
+
+			// Assert
+			if !errors.Is(err, ErrForkRefused) || HandedOver(err) != tc.handover {
+				t.Fatalf("HoldForkPoint = %v (handover %t), want a refusal with handover = %t", err, HandedOver(err), tc.handover)
+			}
+			if !fleetLogged(f, tc.level, opBringUp, tc.message) {
+				t.Fatalf("records = %+v, want %q", f.log.logger.Records(), tc.message)
+			}
+		})
+	}
+}
+
+func TestAForkCopiesTheConversationTheParentHoldsUnderTheHold(t *testing.T) {
+	// Arrange: the parent is cleared after its daemon was told and before its
+	// deliveries are held.
+	f := newFleetFixture(t)
+	parent, child := pendingFork(f)
+	f.client.response = startedResponse("forked-1")
+	f.fleet.probe = func(string, string) (sessionlock.State, error) {
+		f.db.sessions[parent.ID] = wsm.Session{Workspace: parent.ID, VendorSessionID: "vendor-cleared", ConfigDir: parentAccountRoot}
+		return sessionlock.StateFree, nil
+	}
+
+	// Act
+	err := f.fleet.Start(context.Background(), child.ID)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if got := f.client.forkSessionAsked[0].GetParentVendorSessionId(); got != "vendor-cleared" {
+		t.Fatalf("forked %q, want the conversation the parent held under the hold", got)
+	}
+}
+
+func TestAReadOfTheParentsDaemonThatItsCallerCutIsNoFailure(t *testing.T) {
+	// Arrange
+	f := newFleetFixture(t)
+	parent, _ := pendingFork(f)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	f.forkPeers.servedErr = ctx.Err()
+
+	// Act
+	err := f.fleet.ProbeForkPoint(ctx, f.log.logger, parent.ID)
+
+	// Assert
+	if !errors.Is(err, ErrForkRefused) || !HandedOver(err) {
+		t.Fatalf("ProbeForkPoint = %v, want a refusal that reads as a handover", err)
+	}
+	if fleetLogged(f, "error", opBringUp, "could not tell which daemon serves the fork's parent") {
+		t.Fatalf("records = %+v, want no error for a caller that left", f.log.logger.Records())
+	}
+}
+
+func TestForkableLatchStaysOpenWhenTheDaemonEnds(t *testing.T) {
+	ended, end := context.WithCancel(context.Background())
+	end()
+	cases := []struct {
+		name string
+		wait func(f *fleetFixture, parent ids.WorkspaceID) <-chan struct{}
+	}{
+		{name: "before the wait began", wait: func(f *fleetFixture, parent ids.WorkspaceID) <-chan struct{} {
+			f.forkPeers.servedErr = ended.Err()
+			return f.fleet.ForkableLatch(ended, f.log.logger, parent, turnlatch.New())
+		}},
+		{name: "while another daemon was waited on", wait: func(f *fleetFixture, parent ids.WorkspaceID) <-chan struct{} {
+			f.forkPeers.awaitErr = ended.Err()
+			latch := make(chan struct{})
+			f.fleet.awaitForkable(ended, f.log.logger, "elder:1", parent, latch)
+			return latch
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := newFleetFixture(t)
+			parent, _ := pendingFork(f)
+
+			// Act
+			latch := tc.wait(f, parent.ID)
+
+			// Assert
+			if closed(latch) {
+				t.Fatal("the latch closed, so the ending daemon would run the held create")
 			}
 		})
 	}

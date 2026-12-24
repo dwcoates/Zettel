@@ -241,6 +241,9 @@ type FleetDeps struct {
 	// ForkPeers says which daemon serves a fork's parent and reaches it when it
 	// is not this one.
 	ForkPeers ForkPeers
+	// ForkConnectBound bounds a fork's wait for this daemon to connect to its
+	// parent's running shim; zero means DefaultForkConnectBound.
+	ForkConnectBound time.Duration
 	// Standing reads a workspace's serving standing (Ownership.Standing) at
 	// bring-up: a daemon never brings up or adopts the shim of a workspace it
 	// handed over or never had in its served set. Required.
@@ -430,6 +433,8 @@ type Fleet struct {
 	adoptBound time.Duration
 	// startBound bounds ONE StartSession; see DefaultStartSessionBound.
 	startBound time.Duration
+	// forkConnectBound is FleetDeps.ForkConnectBound with its default applied.
+	forkConnectBound time.Duration
 	// summarizeBound bounds ONE SummarizeConversation; see
 	// DefaultSummarizeBound.
 	summarizeBound time.Duration
@@ -705,6 +710,10 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 	if adoptBound <= 0 {
 		adoptBound = shimclient.DefaultAdoptBound
 	}
+	forkConnectBound := deps.ForkConnectBound
+	if forkConnectBound <= 0 {
+		forkConnectBound = DefaultForkConnectBound
+	}
 	startBound := deps.StartBound
 	if startBound <= 0 {
 		startBound = DefaultStartSessionBound
@@ -723,21 +732,23 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 	}
 	detachedCtx, endDetached := context.WithCancel(context.Background())
 	return &Fleet{
-		networkBound:   networkChangedBound,
-		after:          after,
-		vendorWindow:   vendorWindow,
-		vendorRuns:     map[ids.WorkspaceID]*vendorRun{},
-		detachedCtx:    detachedCtx,
-		endDetached:    endDetached,
-		deps:           deps,
-		probe:          probe,
-		awaitLock:      awaitLock,
-		socketProbe:    socketProbe,
-		watch:          watch,
-		now:            now,
-		adoptBound:     adoptBound,
-		startBound:     startBound,
-		summarizeBound: summarizeBound,
+		networkBound: networkChangedBound,
+		after:        after,
+		vendorWindow: vendorWindow,
+		vendorRuns:   map[ids.WorkspaceID]*vendorRun{},
+		detachedCtx:  detachedCtx,
+		endDetached:  endDetached,
+		deps:         deps,
+		probe:        probe,
+		awaitLock:    awaitLock,
+		socketProbe:  socketProbe,
+		watch:        watch,
+		now:          now,
+		adoptBound:   adoptBound,
+		startBound:   startBound,
+
+		forkConnectBound: forkConnectBound,
+		summarizeBound:   summarizeBound,
 
 		starting: startingshim.Waiter{
 			Alive:   deps.ShimAlive,
