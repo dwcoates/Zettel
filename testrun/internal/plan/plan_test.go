@@ -327,6 +327,30 @@ func TestBuildCostsAnOverlappedChunkAtItsSpanAndBoundsItAtItsSum(t *testing.T) {
 	}
 }
 
+func TestBuildBoundsAnUnmeasuredOverlappedChunkAtItsSerialTime(t *testing.T) {
+	// Arrange: four tests of 100s that may overlap, one of them never peaked,
+	// so the chunk is unmeasured. Its span is 101s; one after another they take
+	// 401s, longer than any unit the host has measured.
+	est := peaked{
+		estimates: estimates{OverheadKey("g"): 1, ItemKey("g", "a"): 100, ItemKey("g", "b"): 100, ItemKey("g", "c"): 100, ItemKey("g", "d"): 100},
+		peaks:     map[string]float64{OverheadKey("g"): 1, ItemKey("g", "a"): 100, ItemKey("g", "b"): 100, ItemKey("g", "c"): 100},
+	}
+	sp := split("g", "a", "b", "c", "d")
+	sp.Overlap = 4
+
+	// Act
+	p, err := Build(est, []suites.Units{{Splits: []suites.Split{sp}}}, 1, false)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := specByID(p)["g#00"]
+	if s.Est != 101 || s.Expected != secs(401) {
+		t.Fatalf("est %v, expected %v; want the span's 101, and the 401s its tests take when none of them overlaps", s.Est, s.Expected)
+	}
+}
+
 func TestHistoryKey(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -397,18 +421,23 @@ func TestBuildBoundsAModuleBuildAtTheLargestPeakOfAnySize(t *testing.T) {
 		estimates: estimates{HistoryKey(nine): 3, UnitKey("m:build"): 10, UnitKey("long"): 200},
 		peaks:     map[string]float64{HistoryKey(nine): 3, UnitKey("m:build"): 72},
 	}
+	one := atomic("warm:build", "m")
+	one.Packages = 1
+	est.estimates[HistoryKey(one)], est.peaks[HistoryKey(one)], est.peaks[UnitKey("warm:build")] = 2, 2, 4
 	tests := []struct {
 		name     string
+		id       string
 		packages int
 		want     time.Duration
 	}{
-		{"a measured size holds a cold build", 9, secs(72)},
-		{"a size never measured is bounded as an unmeasured unit", 100, secs(200)},
+		{"a measured size holds a cold build", "m:build", 9, secs(72)},
+		{"a size never measured is bounded as an unmeasured unit", "m:build", 100, secs(200)},
+		{"a size whose every peak has decayed to warm builds still holds a cold one", "warm:build", 1, secs(UnknownUnit)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			s := atomic("m:build", "m")
+			s := atomic(tt.id, "m")
 			s.Packages = tt.packages
 
 			// Act
@@ -418,7 +447,7 @@ func TestBuildBoundsAModuleBuildAtTheLargestPeakOfAnySize(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := specByID(p)["m:build"].Expected; got != tt.want {
+			if got := specByID(p)[tt.id].Expected; got != tt.want {
 				t.Fatalf("expected = %v, want %v", got, tt.want)
 			}
 		})

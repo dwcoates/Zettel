@@ -186,7 +186,7 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 		}
 	}
 	var chunkables []sched.Chunkable
-	splitByGroup := map[string]suites.Split{}
+	splitByGroup, overheads := map[string]suites.Split{}, map[string]float64{}
 	for _, sp := range splits {
 		splitByGroup[sp.Group] = sp
 		unknownItem := UnknownItem
@@ -210,6 +210,7 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 		if sp.OverheadCap > 0 {
 			overhead = min(overhead, sp.OverheadCap)
 		}
+		overheads[sp.Group] = overhead
 		chunkables = append(chunkables, sched.Chunkable{
 			Group: sp.Group, Suite: sp.Suite, Items: items, Overhead: overhead, Deps: sp.Deps, Slots: sp.Slots, Overlap: sp.Overlap,
 		})
@@ -227,7 +228,7 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 		if s, ok := bySpec[u.ID]; ok {
 			s.Unit = u
 			peak, measured := atomicPeak(est, s)
-			bound(est, &s, peak, measured && !remeasure)
+			bound(est, &s, peak, measured && !remeasure, s.Est)
 			s.Cores = expectedCores(est, s)
 			s.ExpectedCPU = s.Expected.Seconds() * s.Cores
 			out.Specs = append(out.Specs, s)
@@ -239,13 +240,15 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 		}
 		sp := splitByGroup[group]
 		var names []string
+		serial := overheads[group]
 		for _, it := range p.Chunks[group][idx] {
 			names = append(names, it.Name)
+			serial += it.Est
 		}
 		s := sp.Chunk(u.ID, names)
 		s.Unit = u
 		peak, measured := chunkPeak(est, group, names)
-		bound(est, &s, peak, measured && !remeasure)
+		bound(est, &s, peak, measured && !remeasure, serial)
 		s.Cores = expectedCores(est, s)
 		out.Specs = append(out.Specs, s)
 	}
@@ -262,13 +265,15 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 //
 // A UNIT NOT MEASURED (no peak for it or one of its items, or a remeasure)
 // is expected to take as long as the longest unit this host has measured, or
-// its own estimate if that is longer, and never less than UnknownUnit: a host
+// its own SERIAL time if that is longer, and never less than UnknownUnit: a host
 // that has measured a few quick units knows nothing yet of a slow one, and a
 // second run on a new host killed 30 units at five times half a second
 // (2026-12-23). Its passing run records its peak, so its next run is held to
-// its own.
+// its own. SERIAL is an atomic unit's estimate, and for a chunk its overhead and
+// its items' estimates one after another: its own estimate is their span where
+// it overlaps them, and a limit is never sized from a span (chunkPeak).
 //
-// TWO FLOORS HOLD UNDER A MEASURED PEAK:
+// THREE FLOORS HOLD UNDER A MEASURED PEAK:
 //   - No unit is expected to finish before its suite's slowest measured
 //     process start (startFloor): a unit first measured on a quiet host at
 //     25ms (`daemon:internal/rostermirror`) was killed at five times that
@@ -280,13 +285,17 @@ func Build(est Estimates, all []suites.Units, slots int, remeasure bool) (Planne
 //     cold and could not fit (`program:git`, killed at three times its 202ms
 //     peak twice in a row, 2026-11-12), and a killed build never fills the
 //     cache, so every later run was cold too.
-func bound(est Estimates, s *run.Spec, peak float64, measured bool) {
+//   - A Go module's build is expected to take UnknownUnit (moduleFloor), for
+//     the same reason: no peak of its history says it will find a warm cache,
+//     and every peak decays over the warm runs since. Its slowest recorded
+//     build, cold and whole, took 95s (2026-12-23), a third of the limit.
+func bound(est Estimates, s *run.Spec, peak float64, measured bool, serial float64) {
 	expected := peak
 	if !measured {
 		longest, _ := est.Longest(unitKeyPrefix)
-		expected = max(longest, s.Est, UnknownUnit)
+		expected = max(longest, serial, UnknownUnit)
 	}
-	expected = max(expected, startFloor(est, s.Suite), programFloor(est, s.ID))
+	expected = max(expected, startFloor(est, s.Suite), programFloor(est, s.ID), moduleFloor(*s))
 	s.Expected = time.Duration(expected * float64(time.Second))
 	s.Bound = time.Duration(run.BoundFactor * expected * float64(time.Second))
 }
@@ -301,6 +310,17 @@ func startFloor(est Estimates, suite string) float64 {
 		}
 	}
 	return floor
+}
+
+// moduleFloor is UnknownUnit for a unit over a Go module's packages, its build
+// and its vet, and 0 for every other unit. A cold one compiles what a warm one
+// finds cached, so a warm history says nothing of its longest healthy time;
+// the price is that a hung one of any size runs to a cold one's limit.
+func moduleFloor(s run.Spec) float64 {
+	if s.Packages == 0 {
+		return 0
+	}
+	return UnknownUnit
 }
 
 // programFloor is, for a program build unit ID, the slowest program build
