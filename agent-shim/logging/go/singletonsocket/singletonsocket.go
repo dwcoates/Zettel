@@ -29,7 +29,8 @@ const (
 	StepResolve Step = "resolve"
 	// StepPrepareDir: the socket's directory could not be created.
 	StepPrepareDir Step = "prepare-dir"
-	// StepInspect: the path could not be inspected.
+	// StepInspect: the path could not be inspected, or a socket on it did not
+	// say whether anyone listens (ErrProbeUnanswered).
 	StepInspect Step = "inspect"
 	// StepNotASocket: something other than a socket occupies the path.
 	StepNotASocket Step = "not-a-socket"
@@ -64,6 +65,10 @@ func (e *Error) Unwrap() error { return e.Err }
 // ErrOccupied is the cause carried by a StepOccupied failure.
 var ErrOccupied = errors.New("another instance is already listening on this socket")
 
+// ErrProbeUnanswered is the cause carried by a StepInspect failure whose probe
+// ran out of its time.
+var ErrProbeUnanswered = errors.New("the socket did not say in time whether another instance listens on it")
+
 // ErrNotASocket is the cause carried by a StepNotASocket failure.
 var ErrNotASocket = errors.New("a non-socket occupies the socket path")
 
@@ -76,12 +81,19 @@ type Result struct {
 }
 
 // Listen binds path for a singleton service: it creates the directory (0700),
-// refuses a live listener, reclaims a stale socket, refuses a non-socket, and
+// refuses a live listener or one that may be, reclaims a stale socket, refuses a non-socket, and
 // restricts the bound socket to its owner (0600). probe bounds the dial that
 // decides whether an existing socket is live.
 func Listen(path string, probe time.Duration) (net.Listener, Result, error) {
 	return bind(path, func(absolute string) error {
 		occupied, dialErr := net.DialTimeout("unix", absolute, probe)
+		// A PROBE THAT RAN OUT OF TIME PROVES NOTHING. The kernel refuses a dial
+		// to a socket nobody listens on, so a dial it has not answered yet may
+		// have a live instance behind it, on a host that stalled. That socket is
+		// left alone.
+		if unanswered := net.Error(nil); errors.As(dialErr, &unanswered) && unanswered.Timeout() {
+			return &Error{Step: StepInspect, Path: absolute, Err: fmt.Errorf("%w: %w", ErrProbeUnanswered, dialErr)}
+		}
 		if dialErr != nil {
 			return nil
 		}

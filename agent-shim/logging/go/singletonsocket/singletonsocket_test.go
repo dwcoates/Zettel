@@ -60,6 +60,30 @@ func TestListenRefusesALiveListener(t *testing.T) {
 	}
 }
 
+func TestListenLeavesASocketWhoseProbeRanOutOfTime(t *testing.T) {
+	// Arrange: a live listener, and a probe with no time to learn of it.
+	path := filepath.Join(shortDir(t), "s.sock")
+	live, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer live.Close()
+
+	// Act
+	_, _, err = Listen(path, time.Nanosecond)
+
+	// Assert
+	var e *Error
+	if !errors.As(err, &e) || e.Step != StepInspect || !errors.Is(err, ErrProbeUnanswered) {
+		t.Fatalf("err = %v, want the unanswered probe at StepInspect", err)
+	}
+	conn, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatalf("the live listener's socket was taken: %v", err)
+	}
+	_ = conn.Close()
+}
+
 func TestListenReclaimsAStaleSocket(t *testing.T) {
 	// Arrange
 	path := filepath.Join(shortDir(t), "s.sock")
