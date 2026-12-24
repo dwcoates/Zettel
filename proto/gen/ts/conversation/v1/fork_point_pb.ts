@@ -29,16 +29,17 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file conversation/v1/fork_point.proto.
  */
 export const file_conversation_v1_fork_point: GenFile = /*@__PURE__*/
-  fileDesc("CiBjb252ZXJzYXRpb24vdjEvZm9ya19wb2ludC5wcm90bxIPY29udmVyc2F0aW9uLnYxIp8BCgdGb3JrQ3V0EikKBXBvaW50GAEgASgLMhouY29udmVyc2F0aW9uLnYxLkZvcmtQb2ludBI1Cgd0aHJvdWdoGAIgASgLMiQuY29udmVyc2F0aW9uLnYxLkNvbnZlcnNhdGlvblRocm91Z2gSMgoRdW5pbmhlcml0ZWRfdHVybnMYAyADKAsyFy5jb252ZXJzYXRpb24udjEuVHVybklkIssBCglGb3JrUG9pbnQSMAoFd2hvbGUYASABKAsyHy5jb252ZXJzYXRpb24udjEuRm9ya1BvaW50V2hvbGVIABJBCg50aHJvdWdoX3JlY29yZBgCIAEoCzInLmNvbnZlcnNhdGlvbi52MS5Gb3JrUG9pbnRUaHJvdWdoUmVjb3JkSAASPwoNYmVmb3JlX3JlY29yZBgDIAEoCzImLmNvbnZlcnNhdGlvbi52MS5Gb3JrUG9pbnRCZWZvcmVSZWNvcmRIAEIICgZleHRlbnQiEAoORm9ya1BvaW50V2hvbGUiSgoWRm9ya1BvaW50VGhyb3VnaFJlY29yZBIwCgZyZWNvcmQYASABKAsyIC5jb252ZXJzYXRpb24udjEuRm9ya1JlY29yZFRva2VuIkkKFUZvcmtQb2ludEJlZm9yZVJlY29yZBIwCgZyZWNvcmQYASABKAsyIC5jb252ZXJzYXRpb24udjEuRm9ya1JlY29yZFRva2VuIiAKD0ZvcmtSZWNvcmRUb2tlbhINCgV2YWx1ZRgBIAEoCUItWit6ZXR0ZWwvcHJvdG8vY29udmVyc2F0aW9uL3YxO2NvbnZlcnNhdGlvbnYxYgZwcm90bzM", [file_conversation_v1_history, file_conversation_v1_turn]);
+  fileDesc("CiBjb252ZXJzYXRpb24vdjEvZm9ya19wb2ludC5wcm90bxIPY29udmVyc2F0aW9uLnYxIu0BCgdGb3JrQ3V0EikKBXBvaW50GAEgASgLMhouY29udmVyc2F0aW9uLnYxLkZvcmtQb2ludBI1Cgd0aHJvdWdoGAIgASgLMiQuY29udmVyc2F0aW9uLnYxLkNvbnZlcnNhdGlvblRocm91Z2gSMgoRdW5pbmhlcml0ZWRfdHVybnMYAyADKAsyFy5jb252ZXJzYXRpb24udjEuVHVybklkEjwKC3JvbGxlZF9iYWNrGAQgASgLMiIuY29udmVyc2F0aW9uLnYxLkZvcmtDdXRSb2xsZWRCYWNrSACIAQFCDgoMX3JvbGxlZF9iYWNrIjsKEUZvcmtDdXRSb2xsZWRCYWNrEiYKBXR1cm5zGAEgAygLMhcuY29udmVyc2F0aW9uLnYxLlR1cm5JZCLLAQoJRm9ya1BvaW50EjAKBXdob2xlGAEgASgLMh8uY29udmVyc2F0aW9uLnYxLkZvcmtQb2ludFdob2xlSAASQQoOdGhyb3VnaF9yZWNvcmQYAiABKAsyJy5jb252ZXJzYXRpb24udjEuRm9ya1BvaW50VGhyb3VnaFJlY29yZEgAEj8KDWJlZm9yZV9yZWNvcmQYAyABKAsyJi5jb252ZXJzYXRpb24udjEuRm9ya1BvaW50QmVmb3JlUmVjb3JkSABCCAoGZXh0ZW50IhAKDkZvcmtQb2ludFdob2xlIkoKFkZvcmtQb2ludFRocm91Z2hSZWNvcmQSMAoGcmVjb3JkGAEgASgLMiAuY29udmVyc2F0aW9uLnYxLkZvcmtSZWNvcmRUb2tlbiJJChVGb3JrUG9pbnRCZWZvcmVSZWNvcmQSMAoGcmVjb3JkGAEgASgLMiAuY29udmVyc2F0aW9uLnYxLkZvcmtSZWNvcmRUb2tlbiIgCg9Gb3JrUmVjb3JkVG9rZW4SDQoFdmFsdWUYASABKAlCLVoremV0dGVsL3Byb3RvL2NvbnZlcnNhdGlvbi92MTtjb252ZXJzYXRpb252MWIGcHJvdG8z", [file_conversation_v1_history, file_conversation_v1_turn]);
 
 /**
  * Where the fork ends, and which of the parent's stored rows it carries.
  *
  * THE ROWS A FORK INHERITS are the parent book's rows placed at or before
- * `through` that are stamped with none of `uninherited_turns`. Both parts are
- * needed: `through` keeps out everything the parent does after the fork, and
- * the stamps keep out the rows a turn still in flight wrote BEFORE the fork,
- * which `through` alone would admit.
+ * `through` that are stamped with none of `uninherited_turns` and with no turn
+ * rolled back in the parent. All of it is needed: `through` keeps out everything
+ * the parent does after the fork, and the stamps keep out the rows a turn still
+ * in flight wrote BEFORE the fork and those of a turn a rollback dropped, which
+ * `through` alone would admit.
  *
  * @generated from message conversation.v1.ForkCut
  */
@@ -56,8 +57,9 @@ export type ForkCut = Message<"conversation.v1.ForkCut"> & {
    * An inclusive upper bound on the places of the parent book's inherited
    * rows: the instant the fork point's turn concluded when the point names a
    * concluded turn's final record, the instant the turn in flight opened when
-   * it names that turn's opener, and the instant of this answer for `whole` and
-   * for the last record a resume found.
+   * it names that turn's opener, and for `whole` and for the record a resume
+   * started from the instant of this answer, or the instant the turn in flight
+   * opened.
    *
    * @generated from field: conversation.v1.ConversationThrough through = 2;
    */
@@ -71,6 +73,18 @@ export type ForkCut = Message<"conversation.v1.ForkCut"> & {
    * @generated from field: repeated conversation.v1.TurnId uninherited_turns = 3;
    */
   uninheritedTurns: TurnId[];
+
+  /**
+   * The turns rolled back in the conversation the point is of, as the shim that
+   * names the point knows them. THE SHIM KNOWS A ROLLBACK FIRST: the daemon
+   * records one only once the shim's own account of its settling reaches it,
+   * which this answer may overtake. UNSET is a point no session's shim named, or
+   * one of a build before this field: the daemon's record alone then says which
+   * turns were rolled back. Set and empty: none was.
+   *
+   * @generated from field: optional conversation.v1.ForkCutRolledBack rolled_back = 4;
+   */
+  rolledBack?: ForkCutRolledBack | undefined;
 };
 
 /**
@@ -79,6 +93,27 @@ export type ForkCut = Message<"conversation.v1.ForkCut"> & {
  */
 export const ForkCutSchema: GenMessage<ForkCut> = /*@__PURE__*/
   messageDesc(file_conversation_v1_fork_point, 0);
+
+/**
+ * The turns rolled back in the forked conversation.
+ *
+ * @generated from message conversation.v1.ForkCutRolledBack
+ */
+export type ForkCutRolledBack = Message<"conversation.v1.ForkCutRolledBack"> & {
+  /**
+   * In no meaningful order.
+   *
+   * @generated from field: repeated conversation.v1.TurnId turns = 1;
+   */
+  turns: TurnId[];
+};
+
+/**
+ * Describes the message conversation.v1.ForkCutRolledBack.
+ * Use `create(ForkCutRolledBackSchema)` to create a new message.
+ */
+export const ForkCutRolledBackSchema: GenMessage<ForkCutRolledBack> = /*@__PURE__*/
+  messageDesc(file_conversation_v1_fork_point, 1);
 
 /**
  * How much of the parent's transcript a fork carries. THE ARM IS THE EXTENT.
@@ -124,7 +159,7 @@ export type ForkPoint = Message<"conversation.v1.ForkPoint"> & {
  * Use `create(ForkPointSchema)` to create a new message.
  */
 export const ForkPointSchema: GenMessage<ForkPoint> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_fork_point, 1);
+  messageDesc(file_conversation_v1_fork_point, 2);
 
 /**
  * The whole transcript. The daemon serving a parent states it for one no shim
@@ -143,15 +178,16 @@ export type ForkPointWhole = Message<"conversation.v1.ForkPointWhole"> & {
  * Use `create(ForkPointWholeSchema)` to create a new message.
  */
 export const ForkPointWholeSchema: GenMessage<ForkPointWhole> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_fork_point, 2);
+  messageDesc(file_conversation_v1_fork_point, 3);
 
 /**
  * Through the final record of the parent's newest concluded turn, inclusive.
  * The parent's shim states it whenever it has concluded a turn whose last
- * record it saw, and, when it is idle and has concluded none, of the last record
- * its resume found, which ends the conversation's turns so far: whatever happened in the parent after that record — a turn in
- * flight, a turn the vendor started on its own — lies outside the fork by
- * construction.
+ * record it saw, and, when it has concluded none since it resumed the
+ * conversation, of the record that resume started from, which ends the turns so
+ * far: whatever happened in the parent after that record — a turn in flight, a
+ * turn the vendor started on its own, a branch a rollback dropped — lies outside
+ * the fork by construction.
  *
  * @generated from message conversation.v1.ForkPointThroughRecord
  */
@@ -169,12 +205,13 @@ export type ForkPointThroughRecord = Message<"conversation.v1.ForkPointThroughRe
  * Use `create(ForkPointThroughRecordSchema)` to create a new message.
  */
 export const ForkPointThroughRecordSchema: GenMessage<ForkPointThroughRecord> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_fork_point, 3);
+  messageDesc(file_conversation_v1_fork_point, 4);
 
 /**
  * Before the record that opened the parent's turn in flight, exclusive. The
- * parent's shim states it when a turn is in flight and no earlier turn's final
- * record is known to it (a shim that has concluded nothing since it started).
+ * parent's shim states it when a turn is in flight and it knows no earlier
+ * record to end on: it has concluded nothing, and resumed no conversation since
+ * before that turn.
  * The child's shim resolves it to the record just before that opener in the
  * parent's transcript.
  *
@@ -194,7 +231,7 @@ export type ForkPointBeforeRecord = Message<"conversation.v1.ForkPointBeforeReco
  * Use `create(ForkPointBeforeRecordSchema)` to create a new message.
  */
 export const ForkPointBeforeRecordSchema: GenMessage<ForkPointBeforeRecord> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_fork_point, 4);
+  messageDesc(file_conversation_v1_fork_point, 5);
 
 /**
  * One record of the parent's vendor transcript, minted by the parent's shim and
@@ -217,5 +254,5 @@ export type ForkRecordToken = Message<"conversation.v1.ForkRecordToken"> & {
  * Use `create(ForkRecordTokenSchema)` to create a new message.
  */
 export const ForkRecordTokenSchema: GenMessage<ForkRecordToken> = /*@__PURE__*/
-  messageDesc(file_conversation_v1_fork_point, 5);
+  messageDesc(file_conversation_v1_fork_point, 6);
 

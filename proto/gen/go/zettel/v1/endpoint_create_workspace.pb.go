@@ -3695,7 +3695,8 @@ func (x *CreateWorkspaceForkSourceHasNoConversation) GetWorkspace() *v1.Workspac
 	return nil
 }
 
-// Names the forked workspace that is still in its conversation's first turn.
+// Names the forked workspace whose conversation holds no finished turn: it is
+// still in its first, or was cleared or rolled back to before it.
 type CreateWorkspaceForkSourceHasNoFinishedTurn struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Workspace     *v1.WorkspaceRef       `protobuf:"bytes,1,opt,name=workspace,proto3" json:"workspace,omitempty"`

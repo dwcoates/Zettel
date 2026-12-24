@@ -486,6 +486,9 @@ export function validateForkSessionRequest(request: shimv1.ForkSessionRequest): 
       throw invalidArgument("fork_session.parent_account_root is empty; the parent's transcript is filed under an account root");
     }
     validateForkPoint(request.point, "fork_session.point");
+    request.rolledBackTurns.forEach((turn, index) => {
+      validateTurnId(turn, `fork_session.rolled_back_turns[${index}]`);
+    });
   } catch (err) {
     refuse("ForkSession", err);
   }

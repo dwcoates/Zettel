@@ -128,8 +128,9 @@ type isHoldForkPointRequest_Purpose interface {
 }
 
 type HoldForkPointRequest_Probe struct {
-	// Whether a fork taken now could be made: answered at once, holding
-	// nothing.
+	// Whether a fork taken now could be made. It holds nothing once answered.
+	// While no connection to a shim of the parent's stands, the answer may first
+	// wait, bounded, for one, or for the shim to be gone.
 	Probe *HoldForkPointProbe `protobuf:"bytes,2,opt,name=probe,proto3,oneof"`
 }
 
@@ -466,10 +467,9 @@ func (*HoldForkPointForkable) Descriptor() ([]byte, []int) {
 // NO PROMPT REACHES THE PARENT from this message until the caller releases the
 // hold (ReleaseForkPoint), closes the stream, or the serving daemon's bound on
 // the hold passes, unless that daemon hands the parent to another without waiting
-// for the hold. Only a successful release says that none of these happened. A
-// turn the vendor starts on its own is not held: the cut the parent's shim named
-// leaves it out. The one cut that does not is `whole` from a shim whose
-// conversation holds no record yet.
+// for the hold. A turn the vendor starts on its own is not held: a cut that names
+// a record leaves it out, and a `whole` cut does not. Only a successful release
+// says that none of this happened.
 type HoldForkPointHeld struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Where the fork ends.

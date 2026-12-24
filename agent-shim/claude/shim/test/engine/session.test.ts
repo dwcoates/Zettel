@@ -17945,6 +17945,19 @@ describe("a prompt's vendor uuid is derived from its turn id", () => {
   });
 });
 
+/** Where a fork taken of H's conversation now ends: its extent, its record, and the turns left out. */
+async function forkPointOf(h: Harness): Promise<{ extent: string; record: string; uninherited: string[]; rolledBack: string[] }> {
+  const response = await h.engine.getForkPoint(create(shimv1.GetForkPointRequestSchema, {}));
+  if (response.result.case !== "success") throw new Error(`expected a fork point, got ${response.result.case ?? "nothing"}`);
+  const extent = response.result.value.point?.extent;
+  return {
+    extent: extent?.case ?? "unset",
+    record: extent?.case === "throughRecord" || extent?.case === "beforeRecord" ? (extent.value.record?.value ?? "") : "",
+    uninherited: response.result.value.uninheritedTurns.map((turn) => turn.value),
+    rolledBack: (response.result.value.rolledBack?.turns ?? []).map((turn) => turn.value),
+  };
+}
+
 describe("RollBackSession", () => {
   const rollBack = rollBackSessionRequestFor;
 
@@ -18013,8 +18026,13 @@ describe("RollBackSession", () => {
   ): Promise<Harness> {
     const h = harness(options);
     await started(h);
-    writeTranscript(h.configDir, h.cwd, freshSessionId((await untilQuery(h, 0)).spec), lines);
+    await recordTranscript(h, lines);
     return h;
+  }
+
+  /** Put `lines` in the transcript of H's started session. */
+  async function recordTranscript(h: Harness, lines: Record<string, unknown>[]): Promise<void> {
+    writeTranscript(h.configDir, h.cwd, freshSessionId((await untilQuery(h, 0)).spec), lines);
   }
 
   /** The failure arm a rollback answered, or "success". */
@@ -18573,13 +18591,15 @@ describe("RollBackSession", () => {
     expect(h.fold.seen.filter((message) => message.uuid === "55555555-5555-4555-8555-555555555555")).toEqual([]);
   });
 
-  /** A harness whose restarted query's boot waits until `release` is called. */
-  async function withHeldBoot(): Promise<{ h: Harness; release: () => void }> {
+  /** A session, begun by `begin`, whose restarted query's boot waits until `release` is called. */
+  async function withHeldBoot(
+    begin: (options: Parameters<typeof harness>[0]) => Promise<Harness> = (options) => withTranscript(threeTurns(), options),
+  ): Promise<{ h: Harness; release: () => void }> {
     let release: () => void = () => undefined;
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
-    const h = await withTranscript(threeTurns(), {
+    const h = await begin({
       onQueryCreated: (query, _spec, index) => {
         if (index !== 1) return;
         const boot = query.supportedModels.bind(query);
@@ -18618,6 +18638,134 @@ describe("RollBackSession", () => {
 
     // Assert
     expect({ startedBeforeBoot, started }).toEqual({ startedBeforeBoot: false, started: true });
+  });
+
+  describe("where a fork of the conversation ends after it", () => {
+    /** The final record of the concluded turn the rollback drops. */
+    const DROPPED = "00000000-0000-4000-8000-0000000000a2";
+
+    /**
+     * A session in whose process turn-2 concluded. The transcript is written
+     * after it, as the vendor writes it: a prompt it already records is refused.
+     */
+    async function withTurnConcluded(options: Parameters<typeof harness>[0] = {}): Promise<Harness> {
+      const h = harness(options);
+      await started(h);
+      await realTurn(h, "turn-2", [assistantMessage(DROPPED)]);
+      await drainTurns();
+      await recordTranscript(h, threeTurns());
+      return h;
+    }
+
+    /** Turn-2 concluded in this process, then rolled back. */
+    async function rolledBack(options: Parameters<typeof harness>[0] = {}): Promise<Harness> {
+      const h = await withTurnConcluded(options);
+      await settleRollBack(h, rollBack("turn-2", ["turn-2"]));
+      return h;
+    }
+
+    it("is the cut, not the last record of the turn it dropped", async () => {
+      // Arrange
+      const h = await rolledBack();
+
+      // Act
+      const point = await forkPointOf(h);
+
+      // Assert
+      expect(point).toEqual({ extent: "throughRecord", record: "a1", uninherited: [], rolledBack: ["turn-2"] });
+    });
+
+    it("stays the cut while the next turn runs, which is left out", async () => {
+      // Arrange
+      let now = 1_000_100;
+      const h = await rolledBack({ clock: () => now });
+      now += 1;
+      await realPrompt(h, "turn-3");
+
+      // Act
+      const point = await forkPointOf(h);
+
+      // Assert
+      expect(point).toEqual({ extent: "throughRecord", record: "a1", uninherited: ["turn-3"], rolledBack: ["turn-2"] });
+    });
+
+    it("stays on the concluded turn when the vendor refuses the cut", async () => {
+      // Arrange
+      const h = await rolledBack({
+        onQueryCreated: (query, _spec, index) => {
+          if (index !== 1) return;
+          query.supportedModels = () => Promise.reject(new Error("Claude Code process exited with code 1"));
+          query.emit(errorResultMessage({ errors: ["Resume rejected by --resume-drops-turn: no"] }));
+          query.end();
+        },
+      });
+
+      // Act
+      const point = await forkPointOf(h);
+
+      // Assert
+      expect(point).toEqual({ extent: "throughRecord", record: DROPPED, uninherited: [], rolledBack: [] });
+    });
+
+    it("is answered only once the restart has settled", async () => {
+      // Arrange
+      // Turn-2 concludes in this process, so an answer that did not wait would be
+      // its final record.
+      const { h, release } = await withHeldBoot(withTurnConcluded);
+      await h.engine.rollBackSession(rollBack("turn-2", ["turn-2"]));
+      let answered = false;
+      const asking = forkPointOf(h).then((point) => {
+        answered = true;
+        return point;
+      });
+      // Every turn of the event loop an answer made at once would need.
+      for (let turn = 0; turn < 5; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+      const answeredBeforeBoot = answered;
+
+      // Act
+      release();
+      const point = await asking;
+
+      // Assert
+      expect({ answeredBeforeBoot, point }).toEqual({
+        answeredBeforeBoot: false,
+        point: { extent: "throughRecord", record: "a1", uninherited: [], rolledBack: ["turn-2"] },
+      });
+    });
+
+    it("is nowhere once the conversation was rolled back to empty", async () => {
+      // Arrange
+      const h = await rolledBack();
+      await settleRollBack(h, rollBack("turn-0", ["turn-0", "turn-1"]));
+
+      // Act
+      const answer = await h.engine.getForkPoint(create(shimv1.GetForkPointRequestSchema, {}));
+
+      // Assert
+      expect(answer.result.case === "failure" ? answer.result.value.cause.case : "a point").toBe("nothingFinished");
+    });
+
+    it("cuts a revision's fork there too", async () => {
+      // Arrange
+      const h = await rolledBack({
+        onQueryCreated: (query, _spec, index) => {
+          if (index !== 2) return;
+          query.emit(initMessage({ model: "claude-sonnet-5" }));
+          query.emit({ ...(resultMessage() as object), result: "1 🔎 revised" } as never);
+        },
+      });
+
+      // Act
+      await h.engine.reviseResponse(
+        create(shimv1.ReviseResponseRequestSchema, {
+          response: create(conversationv1.AgentActivityIdSchema, { value: "msg_1:0" }),
+          instruction: textSaid("Revise the response."),
+        }),
+      );
+
+      // Assert
+      expect(h.queries[2]?.spec).toMatchObject({ binding: { kind: "ephemeral_fork" }, resumeSessionAt: "a1" });
+    });
   });
 
   it("restates the last rollback's settle on every new session watch", async () => {
@@ -19070,14 +19218,48 @@ describe("RollBackSession", () => {
   describe("a resume after a rollback (StartSessionResume.rolled_back_turns)", () => {
     /** Resume `resume-1`, whose transcript holds `lines`, naming `rolledBack`; answers the first query's spec. */
     async function resumed(lines: Record<string, unknown>[], rolledBack: readonly string[]): Promise<QuerySpec> {
-      const h = harness({ nowMs: 1_000_100 });
+      return (await resumedSession(lines, rolledBack)).spec;
+    }
+
+    /** {@link resumed}, answering the session too. */
+    async function resumedSession(
+      lines: Record<string, unknown>[],
+      rolledBack: readonly string[],
+      options: Parameters<typeof harness>[0] = { nowMs: 1_000_100 },
+    ): Promise<{ h: Harness; spec: QuerySpec }> {
+      const h = harness(options);
       writeTranscript(h.configDir, h.cwd, "resume-1", lines);
       const pending = h.engine.startSession(resumeRequest("resume-1", undefined, { rolledBackTurns: rolledBack }));
       const first = await untilQuery(h, 0);
       first.query.emit(initMessage({ sessionId: "resume-1" }));
       await pending;
-      return first.spec;
+      return { h, spec: first.spec };
     }
+
+    it("leaves the rolled-back turn out of a fork of the resumed conversation", async () => {
+      // Arrange
+      const { h } = await resumedSession(threeTurns(), ["turn-2"]);
+
+      // Act
+      const point = await forkPointOf(h);
+
+      // Assert
+      expect(point).toEqual({ extent: "throughRecord", record: "a1", uninherited: [], rolledBack: ["turn-2"] });
+    });
+
+    it("leaves it out while the first turn after the resume runs", async () => {
+      // Arrange
+      let now = 1_000_100;
+      const { h } = await resumedSession(threeTurns(), ["turn-2"], { clock: () => now });
+      now += 1;
+      await realPrompt(h, "turn-3");
+
+      // Act
+      const point = await forkPointOf(h);
+
+      // Assert
+      expect(point).toEqual({ extent: "throughRecord", record: "a1", uninherited: ["turn-3"], rolledBack: ["turn-2"] });
+    });
 
     it("resumes at the cut when the shim restarts before the next prompt", async () => {
       // Arrange, Act
@@ -20621,20 +20803,54 @@ describe("GetForkPoint and ForkSession", () => {
     // Assert
     expect(point.point?.extent.case).toBe("whole");
     expect(point.uninheritedTurns).toEqual([]);
+    // It knows of no session, so it says nothing of what was rolled back.
+    expect(point.rolledBack).toBeUndefined();
+  });
+
+  it("answers nothing_finished for a conversation the vendor has recorded nothing of", async () => {
+    // Arrange
+    const h = harness();
+    await started(h);
+
+    // Act
+    const answer = await h.engine.getForkPoint(create(shimv1.GetForkPointRequestSchema, {}));
+
+    // Assert
+    const failure = answer.result.case === "failure" ? answer.result.value : undefined;
+    expect(failure?.cause.case).toBe("nothingFinished");
+    expect(failure?.detail).toContain("the vendor has recorded nothing of the conversation yet");
+  });
+
+  it("answers the whole of an idle conversation whose transcript holds no turn it saw", async () => {
+    // Arrange
+    const h = harness();
+    const response = await started(h);
+    writeTranscript(h.configDir, h.cwd, response.result.case === "success" ? (response.result.value.session?.vendorSessionId ?? "") : "", [assistantLine()]);
+
+    // Act
+    const point = success(await h.engine.getForkPoint(create(shimv1.GetForkPointRequestSchema, {})));
+
+    // Assert
+    expect(point.point?.extent.case).toBe("whole");
+    expect(point.rolledBack?.turns).toEqual([]);
   });
 
   it("answers the last record a resume found, whatever the vendor wrote since", async () => {
     // Arrange
-    const h = harness({ nowMs: 1_000_100 });
     const resumed = "00000000-0000-4000-8000-0000000000f1";
-    writeTranscript(h.configDir, h.cwd, "resume-1", [{ ...assistantLine(), uuid: resumed }]);
+    const found = { ...assistantLine(), uuid: resumed };
+    // THE VENDOR WRITES THE MOMENT IT IS STARTED, so only a record read before
+    // that is the one the resume found.
+    const h: Harness = harness({
+      nowMs: 1_000_100,
+      onQueryCreated: () => {
+        writeTranscript(h.configDir, h.cwd, "resume-1", [found, { type: "user", uuid: "00000000-0000-4000-8000-0000000000f2" }]);
+      },
+    });
+    writeTranscript(h.configDir, h.cwd, "resume-1", [found]);
     const pending = h.engine.startSession(resumeRequest("resume-1"));
     (await untilQuery(h, 0)).query.emit(initMessage({ sessionId: "resume-1" }));
     await pending;
-    writeTranscript(h.configDir, h.cwd, "resume-1", [
-      { ...assistantLine(), uuid: resumed },
-      { type: "user", uuid: "00000000-0000-4000-8000-0000000000f2" },
-    ]);
 
     // Act
     const point = success(await h.engine.getForkPoint(create(shimv1.GetForkPointRequestSchema, {})));
@@ -20700,7 +20916,7 @@ describe("GetForkPoint and ForkSession", () => {
       const failure = answer.result.case === "failure" ? answer.result.value : undefined;
       expect(failure?.cause.case).toBe("nothingFinished");
       expect(failure?.detail).toContain("no finished turn precedes it");
-      expect(logRecordsSince(mark).some((record) => record.message === "named no fork point: the turn in flight is the conversation's first")).toBe(true);
+      expect(logRecordsSince(mark).some((record) => record.message === "named no fork point: the conversation holds no finished turn")).toBe(true);
     } else {
       expect(success(answer).point?.extent).toMatchObject({ case: "beforeRecord", value: { record: { value: send } } });
     }
@@ -20723,10 +20939,10 @@ describe("GetForkPoint and ForkSession", () => {
     await new Promise((resolve) => setImmediate(resolve));
 
     // Act
-    const point = success(await h.engine.getForkPoint(create(shimv1.GetForkPointRequestSchema, {})));
+    const answer = await h.engine.getForkPoint(create(shimv1.GetForkPointRequestSchema, {}));
 
     // Assert
-    expect(point.point?.extent.case).toBe("whole");
+    expect(answer.result.case === "failure" ? answer.result.value.cause.case : "a point").toBe("nothingFinished");
   });
 
   it("refuses a fork once the session has started", async () => {
@@ -21959,6 +22175,22 @@ describe("ReviseResponse", () => {
 
     // Assert
     expect(h.queries[1]?.spec.resumeSessionAt).toBe("00000000-0000-4000-8000-0000000000a1");
+  });
+
+  it("revises a resumed conversation as a plain resume takes it, whatever record it ends on", async () => {
+    // Arrange
+    const h = revising();
+    writeTranscript(h.configDir, h.cwd, "resume-1", [assistantLine(), { type: "attachment", uuid: "00000000-0000-4000-8000-0000000000f3" }]);
+    const pending = h.engine.startSession(resumeRequest("resume-1"));
+    (await untilQuery(h, 0)).query.emit(initMessage({ sessionId: "resume-1" }));
+    await pending;
+
+    // Act
+    await h.engine.reviseResponse(revision());
+
+    // Assert
+    expect(h.queries[1]?.spec).toMatchObject({ binding: { kind: "ephemeral_fork" } });
+    expect(h.queries[1]?.spec.resumeSessionAt).toBeUndefined();
   });
 
   it("writes the revision as a page line of the main agent's book, stamped with no turn", async () => {

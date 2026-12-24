@@ -39,10 +39,11 @@ const (
 // Where the fork ends, and which of the parent's stored rows it carries.
 //
 // THE ROWS A FORK INHERITS are the parent book's rows placed at or before
-// `through` that are stamped with none of `uninherited_turns`. Both parts are
-// needed: `through` keeps out everything the parent does after the fork, and
-// the stamps keep out the rows a turn still in flight wrote BEFORE the fork,
-// which `through` alone would admit.
+// `through` that are stamped with none of `uninherited_turns` and with no turn
+// rolled back in the parent. All of it is needed: `through` keeps out everything
+// the parent does after the fork, and the stamps keep out the rows a turn still
+// in flight wrote BEFORE the fork and those of a turn a rollback dropped, which
+// `through` alone would admit.
 type ForkCut struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The extent of the parent's transcript the fork carries, relayed unchanged
@@ -52,15 +53,23 @@ type ForkCut struct {
 	// An inclusive upper bound on the places of the parent book's inherited
 	// rows: the instant the fork point's turn concluded when the point names a
 	// concluded turn's final record, the instant the turn in flight opened when
-	// it names that turn's opener, and the instant of this answer for `whole` and
-	// for the last record a resume found.
+	// it names that turn's opener, and for `whole` and for the record a resume
+	// started from the instant of this answer, or the instant the turn in flight
+	// opened.
 	Through *ConversationThrough `protobuf:"bytes,2,opt,name=through,proto3" json:"through,omitempty"`
 	// The parent's turns open at this answer, in no meaningful order. Their rows
 	// are not the fork's even when placed at or before `through`. Empty when the
 	// parent is idle.
 	UninheritedTurns []*TurnId `protobuf:"bytes,3,rep,name=uninherited_turns,json=uninheritedTurns,proto3" json:"uninherited_turns,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// The turns rolled back in the conversation the point is of, as the shim that
+	// names the point knows them. THE SHIM KNOWS A ROLLBACK FIRST: the daemon
+	// records one only once the shim's own account of its settling reaches it,
+	// which this answer may overtake. UNSET is a point no session's shim named, or
+	// one of a build before this field: the daemon's record alone then says which
+	// turns were rolled back. Set and empty: none was.
+	RolledBack    *ForkCutRolledBack `protobuf:"bytes,4,opt,name=rolled_back,json=rolledBack,proto3,oneof" json:"rolled_back,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ForkCut) Reset() {
@@ -114,6 +123,59 @@ func (x *ForkCut) GetUninheritedTurns() []*TurnId {
 	return nil
 }
 
+func (x *ForkCut) GetRolledBack() *ForkCutRolledBack {
+	if x != nil {
+		return x.RolledBack
+	}
+	return nil
+}
+
+// The turns rolled back in the forked conversation.
+type ForkCutRolledBack struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// In no meaningful order.
+	Turns         []*TurnId `protobuf:"bytes,1,rep,name=turns,proto3" json:"turns,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ForkCutRolledBack) Reset() {
+	*x = ForkCutRolledBack{}
+	mi := &file_conversation_v1_fork_point_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForkCutRolledBack) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForkCutRolledBack) ProtoMessage() {}
+
+func (x *ForkCutRolledBack) ProtoReflect() protoreflect.Message {
+	mi := &file_conversation_v1_fork_point_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForkCutRolledBack.ProtoReflect.Descriptor instead.
+func (*ForkCutRolledBack) Descriptor() ([]byte, []int) {
+	return file_conversation_v1_fork_point_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ForkCutRolledBack) GetTurns() []*TurnId {
+	if x != nil {
+		return x.Turns
+	}
+	return nil
+}
+
 // How much of the parent's transcript a fork carries. THE ARM IS THE EXTENT.
 type ForkPoint struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -131,7 +193,7 @@ type ForkPoint struct {
 
 func (x *ForkPoint) Reset() {
 	*x = ForkPoint{}
-	mi := &file_conversation_v1_fork_point_proto_msgTypes[1]
+	mi := &file_conversation_v1_fork_point_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -143,7 +205,7 @@ func (x *ForkPoint) String() string {
 func (*ForkPoint) ProtoMessage() {}
 
 func (x *ForkPoint) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_fork_point_proto_msgTypes[1]
+	mi := &file_conversation_v1_fork_point_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -156,7 +218,7 @@ func (x *ForkPoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForkPoint.ProtoReflect.Descriptor instead.
 func (*ForkPoint) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_fork_point_proto_rawDescGZIP(), []int{1}
+	return file_conversation_v1_fork_point_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ForkPoint) GetExtent() isForkPoint_Extent {
@@ -232,7 +294,7 @@ type ForkPointWhole struct {
 
 func (x *ForkPointWhole) Reset() {
 	*x = ForkPointWhole{}
-	mi := &file_conversation_v1_fork_point_proto_msgTypes[2]
+	mi := &file_conversation_v1_fork_point_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -244,7 +306,7 @@ func (x *ForkPointWhole) String() string {
 func (*ForkPointWhole) ProtoMessage() {}
 
 func (x *ForkPointWhole) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_fork_point_proto_msgTypes[2]
+	mi := &file_conversation_v1_fork_point_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -257,15 +319,16 @@ func (x *ForkPointWhole) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForkPointWhole.ProtoReflect.Descriptor instead.
 func (*ForkPointWhole) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_fork_point_proto_rawDescGZIP(), []int{2}
+	return file_conversation_v1_fork_point_proto_rawDescGZIP(), []int{3}
 }
 
 // Through the final record of the parent's newest concluded turn, inclusive.
 // The parent's shim states it whenever it has concluded a turn whose last
-// record it saw, and, when it is idle and has concluded none, of the last record
-// its resume found, which ends the conversation's turns so far: whatever happened in the parent after that record — a turn in
-// flight, a turn the vendor started on its own — lies outside the fork by
-// construction.
+// record it saw, and, when it has concluded none since it resumed the
+// conversation, of the record that resume started from, which ends the turns so
+// far: whatever happened in the parent after that record — a turn in flight, a
+// turn the vendor started on its own, a branch a rollback dropped — lies outside
+// the fork by construction.
 type ForkPointThroughRecord struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The record the fork ends on.
@@ -276,7 +339,7 @@ type ForkPointThroughRecord struct {
 
 func (x *ForkPointThroughRecord) Reset() {
 	*x = ForkPointThroughRecord{}
-	mi := &file_conversation_v1_fork_point_proto_msgTypes[3]
+	mi := &file_conversation_v1_fork_point_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -288,7 +351,7 @@ func (x *ForkPointThroughRecord) String() string {
 func (*ForkPointThroughRecord) ProtoMessage() {}
 
 func (x *ForkPointThroughRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_fork_point_proto_msgTypes[3]
+	mi := &file_conversation_v1_fork_point_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -301,7 +364,7 @@ func (x *ForkPointThroughRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForkPointThroughRecord.ProtoReflect.Descriptor instead.
 func (*ForkPointThroughRecord) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_fork_point_proto_rawDescGZIP(), []int{3}
+	return file_conversation_v1_fork_point_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ForkPointThroughRecord) GetRecord() *ForkRecordToken {
@@ -312,8 +375,9 @@ func (x *ForkPointThroughRecord) GetRecord() *ForkRecordToken {
 }
 
 // Before the record that opened the parent's turn in flight, exclusive. The
-// parent's shim states it when a turn is in flight and no earlier turn's final
-// record is known to it (a shim that has concluded nothing since it started).
+// parent's shim states it when a turn is in flight and it knows no earlier
+// record to end on: it has concluded nothing, and resumed no conversation since
+// before that turn.
 // The child's shim resolves it to the record just before that opener in the
 // parent's transcript.
 type ForkPointBeforeRecord struct {
@@ -326,7 +390,7 @@ type ForkPointBeforeRecord struct {
 
 func (x *ForkPointBeforeRecord) Reset() {
 	*x = ForkPointBeforeRecord{}
-	mi := &file_conversation_v1_fork_point_proto_msgTypes[4]
+	mi := &file_conversation_v1_fork_point_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -338,7 +402,7 @@ func (x *ForkPointBeforeRecord) String() string {
 func (*ForkPointBeforeRecord) ProtoMessage() {}
 
 func (x *ForkPointBeforeRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_fork_point_proto_msgTypes[4]
+	mi := &file_conversation_v1_fork_point_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -351,7 +415,7 @@ func (x *ForkPointBeforeRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForkPointBeforeRecord.ProtoReflect.Descriptor instead.
 func (*ForkPointBeforeRecord) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_fork_point_proto_rawDescGZIP(), []int{4}
+	return file_conversation_v1_fork_point_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ForkPointBeforeRecord) GetRecord() *ForkRecordToken {
@@ -374,7 +438,7 @@ type ForkRecordToken struct {
 
 func (x *ForkRecordToken) Reset() {
 	*x = ForkRecordToken{}
-	mi := &file_conversation_v1_fork_point_proto_msgTypes[5]
+	mi := &file_conversation_v1_fork_point_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -386,7 +450,7 @@ func (x *ForkRecordToken) String() string {
 func (*ForkRecordToken) ProtoMessage() {}
 
 func (x *ForkRecordToken) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_fork_point_proto_msgTypes[5]
+	mi := &file_conversation_v1_fork_point_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -399,7 +463,7 @@ func (x *ForkRecordToken) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForkRecordToken.ProtoReflect.Descriptor instead.
 func (*ForkRecordToken) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_fork_point_proto_rawDescGZIP(), []int{5}
+	return file_conversation_v1_fork_point_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ForkRecordToken) GetValue() string {
@@ -413,11 +477,16 @@ var File_conversation_v1_fork_point_proto protoreflect.FileDescriptor
 
 const file_conversation_v1_fork_point_proto_rawDesc = "" +
 	"\n" +
-	" conversation/v1/fork_point.proto\x12\x0fconversation.v1\x1a\x1dconversation/v1/history.proto\x1a\x1aconversation/v1/turn.proto\"\xc1\x01\n" +
+	" conversation/v1/fork_point.proto\x12\x0fconversation.v1\x1a\x1dconversation/v1/history.proto\x1a\x1aconversation/v1/turn.proto\"\x9b\x02\n" +
 	"\aForkCut\x120\n" +
 	"\x05point\x18\x01 \x01(\v2\x1a.conversation.v1.ForkPointR\x05point\x12>\n" +
 	"\athrough\x18\x02 \x01(\v2$.conversation.v1.ConversationThroughR\athrough\x12D\n" +
-	"\x11uninherited_turns\x18\x03 \x03(\v2\x17.conversation.v1.TurnIdR\x10uninheritedTurns\"\xef\x01\n" +
+	"\x11uninherited_turns\x18\x03 \x03(\v2\x17.conversation.v1.TurnIdR\x10uninheritedTurns\x12H\n" +
+	"\vrolled_back\x18\x04 \x01(\v2\".conversation.v1.ForkCutRolledBackH\x00R\n" +
+	"rolledBack\x88\x01\x01B\x0e\n" +
+	"\f_rolled_back\"B\n" +
+	"\x11ForkCutRolledBack\x12-\n" +
+	"\x05turns\x18\x01 \x03(\v2\x17.conversation.v1.TurnIdR\x05turns\"\xef\x01\n" +
 	"\tForkPoint\x127\n" +
 	"\x05whole\x18\x01 \x01(\v2\x1f.conversation.v1.ForkPointWholeH\x00R\x05whole\x12P\n" +
 	"\x0ethrough_record\x18\x02 \x01(\v2'.conversation.v1.ForkPointThroughRecordH\x00R\rthroughRecord\x12M\n" +
@@ -443,31 +512,34 @@ func file_conversation_v1_fork_point_proto_rawDescGZIP() []byte {
 	return file_conversation_v1_fork_point_proto_rawDescData
 }
 
-var file_conversation_v1_fork_point_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_conversation_v1_fork_point_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_conversation_v1_fork_point_proto_goTypes = []any{
 	(*ForkCut)(nil),                // 0: conversation.v1.ForkCut
-	(*ForkPoint)(nil),              // 1: conversation.v1.ForkPoint
-	(*ForkPointWhole)(nil),         // 2: conversation.v1.ForkPointWhole
-	(*ForkPointThroughRecord)(nil), // 3: conversation.v1.ForkPointThroughRecord
-	(*ForkPointBeforeRecord)(nil),  // 4: conversation.v1.ForkPointBeforeRecord
-	(*ForkRecordToken)(nil),        // 5: conversation.v1.ForkRecordToken
-	(*ConversationThrough)(nil),    // 6: conversation.v1.ConversationThrough
-	(*TurnId)(nil),                 // 7: conversation.v1.TurnId
+	(*ForkCutRolledBack)(nil),      // 1: conversation.v1.ForkCutRolledBack
+	(*ForkPoint)(nil),              // 2: conversation.v1.ForkPoint
+	(*ForkPointWhole)(nil),         // 3: conversation.v1.ForkPointWhole
+	(*ForkPointThroughRecord)(nil), // 4: conversation.v1.ForkPointThroughRecord
+	(*ForkPointBeforeRecord)(nil),  // 5: conversation.v1.ForkPointBeforeRecord
+	(*ForkRecordToken)(nil),        // 6: conversation.v1.ForkRecordToken
+	(*ConversationThrough)(nil),    // 7: conversation.v1.ConversationThrough
+	(*TurnId)(nil),                 // 8: conversation.v1.TurnId
 }
 var file_conversation_v1_fork_point_proto_depIdxs = []int32{
-	1, // 0: conversation.v1.ForkCut.point:type_name -> conversation.v1.ForkPoint
-	6, // 1: conversation.v1.ForkCut.through:type_name -> conversation.v1.ConversationThrough
-	7, // 2: conversation.v1.ForkCut.uninherited_turns:type_name -> conversation.v1.TurnId
-	2, // 3: conversation.v1.ForkPoint.whole:type_name -> conversation.v1.ForkPointWhole
-	3, // 4: conversation.v1.ForkPoint.through_record:type_name -> conversation.v1.ForkPointThroughRecord
-	4, // 5: conversation.v1.ForkPoint.before_record:type_name -> conversation.v1.ForkPointBeforeRecord
-	5, // 6: conversation.v1.ForkPointThroughRecord.record:type_name -> conversation.v1.ForkRecordToken
-	5, // 7: conversation.v1.ForkPointBeforeRecord.record:type_name -> conversation.v1.ForkRecordToken
-	8, // [8:8] is the sub-list for method output_type
-	8, // [8:8] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	2,  // 0: conversation.v1.ForkCut.point:type_name -> conversation.v1.ForkPoint
+	7,  // 1: conversation.v1.ForkCut.through:type_name -> conversation.v1.ConversationThrough
+	8,  // 2: conversation.v1.ForkCut.uninherited_turns:type_name -> conversation.v1.TurnId
+	1,  // 3: conversation.v1.ForkCut.rolled_back:type_name -> conversation.v1.ForkCutRolledBack
+	8,  // 4: conversation.v1.ForkCutRolledBack.turns:type_name -> conversation.v1.TurnId
+	3,  // 5: conversation.v1.ForkPoint.whole:type_name -> conversation.v1.ForkPointWhole
+	4,  // 6: conversation.v1.ForkPoint.through_record:type_name -> conversation.v1.ForkPointThroughRecord
+	5,  // 7: conversation.v1.ForkPoint.before_record:type_name -> conversation.v1.ForkPointBeforeRecord
+	6,  // 8: conversation.v1.ForkPointThroughRecord.record:type_name -> conversation.v1.ForkRecordToken
+	6,  // 9: conversation.v1.ForkPointBeforeRecord.record:type_name -> conversation.v1.ForkRecordToken
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_conversation_v1_fork_point_proto_init() }
@@ -477,7 +549,8 @@ func file_conversation_v1_fork_point_proto_init() {
 	}
 	file_conversation_v1_history_proto_init()
 	file_conversation_v1_turn_proto_init()
-	file_conversation_v1_fork_point_proto_msgTypes[1].OneofWrappers = []any{
+	file_conversation_v1_fork_point_proto_msgTypes[0].OneofWrappers = []any{}
+	file_conversation_v1_fork_point_proto_msgTypes[2].OneofWrappers = []any{
 		(*ForkPoint_Whole)(nil),
 		(*ForkPoint_ThroughRecord)(nil),
 		(*ForkPoint_BeforeRecord)(nil),
@@ -488,7 +561,7 @@ func file_conversation_v1_fork_point_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_conversation_v1_fork_point_proto_rawDesc), len(file_conversation_v1_fork_point_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

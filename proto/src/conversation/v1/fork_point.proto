@@ -25,10 +25,11 @@ option go_package = "zettel/proto/conversation/v1;conversationv1";
 // Where the fork ends, and which of the parent's stored rows it carries.
 //
 // THE ROWS A FORK INHERITS are the parent book's rows placed at or before
-// `through` that are stamped with none of `uninherited_turns`. Both parts are
-// needed: `through` keeps out everything the parent does after the fork, and
-// the stamps keep out the rows a turn still in flight wrote BEFORE the fork,
-// which `through` alone would admit.
+// `through` that are stamped with none of `uninherited_turns` and with no turn
+// rolled back in the parent. All of it is needed: `through` keeps out everything
+// the parent does after the fork, and the stamps keep out the rows a turn still
+// in flight wrote BEFORE the fork and those of a turn a rollback dropped, which
+// `through` alone would admit.
 message ForkCut {
   // The extent of the parent's transcript the fork carries, relayed unchanged
   // to ForkSession. `whole` from a shim with no session started, or from an idle
@@ -37,13 +38,27 @@ message ForkCut {
   // An inclusive upper bound on the places of the parent book's inherited
   // rows: the instant the fork point's turn concluded when the point names a
   // concluded turn's final record, the instant the turn in flight opened when
-  // it names that turn's opener, and the instant of this answer for `whole` and
-  // for the last record a resume found.
+  // it names that turn's opener, and for `whole` and for the record a resume
+  // started from the instant of this answer, or the instant the turn in flight
+  // opened.
   ConversationThrough through = 2;
   // The parent's turns open at this answer, in no meaningful order. Their rows
   // are not the fork's even when placed at or before `through`. Empty when the
   // parent is idle.
   repeated TurnId uninherited_turns = 3;
+  // The turns rolled back in the conversation the point is of, as the shim that
+  // names the point knows them. THE SHIM KNOWS A ROLLBACK FIRST: the daemon
+  // records one only once the shim's own account of its settling reaches it,
+  // which this answer may overtake. UNSET is a point no session's shim named, or
+  // one of a build before this field: the daemon's record alone then says which
+  // turns were rolled back. Set and empty: none was.
+  optional ForkCutRolledBack rolled_back = 4;
+}
+
+// The turns rolled back in the forked conversation.
+message ForkCutRolledBack {
+  // In no meaningful order.
+  repeated TurnId turns = 1;
 }
 
 // How much of the parent's transcript a fork carries. THE ARM IS THE EXTENT.
@@ -69,18 +84,20 @@ message ForkPointWhole {}
 
 // Through the final record of the parent's newest concluded turn, inclusive.
 // The parent's shim states it whenever it has concluded a turn whose last
-// record it saw, and, when it is idle and has concluded none, of the last record
-// its resume found, which ends the conversation's turns so far: whatever happened in the parent after that record — a turn in
-// flight, a turn the vendor started on its own — lies outside the fork by
-// construction.
+// record it saw, and, when it has concluded none since it resumed the
+// conversation, of the record that resume started from, which ends the turns so
+// far: whatever happened in the parent after that record — a turn in flight, a
+// turn the vendor started on its own, a branch a rollback dropped — lies outside
+// the fork by construction.
 message ForkPointThroughRecord {
   // The record the fork ends on.
   ForkRecordToken record = 1;
 }
 
 // Before the record that opened the parent's turn in flight, exclusive. The
-// parent's shim states it when a turn is in flight and no earlier turn's final
-// record is known to it (a shim that has concluded nothing since it started).
+// parent's shim states it when a turn is in flight and it knows no earlier
+// record to end on: it has concluded nothing, and resumed no conversation since
+// before that turn.
 // The child's shim resolves it to the record just before that opener in the
 // parent's transcript.
 message ForkPointBeforeRecord {

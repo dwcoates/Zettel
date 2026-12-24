@@ -19,15 +19,15 @@ describe("ForkPointTracker.point", () => {
     },
     {
       name: "an idle shim that concluded nothing forks through the record its resume found, bounded at now",
-      arrange: (t: ForkPointTracker): void => t.noteResumed("resumed-1"),
+      arrange: (t: ForkPointTracker): void => t.noteResumed("resumed-1", 50),
       open: [] as OpenForkTurn[],
       expected: { kind: "through_record", recordUuid: "resumed-1", throughMs: NOW, uninherited: [] },
     },
     {
       name: "a resume that found no record forks the whole transcript",
       arrange: (t: ForkPointTracker): void => {
-        t.noteResumed("resumed-1");
-        t.noteResumed(undefined);
+        t.noteResumed("resumed-1", 50);
+        t.noteResumed(undefined, 60);
       },
       open: [] as OpenForkTurn[],
       expected: { kind: "whole", throughMs: NOW, uninherited: [] },
@@ -35,7 +35,7 @@ describe("ForkPointTracker.point", () => {
     {
       name: "a turn concluded since the resume is the point",
       arrange: (t: ForkPointTracker): void => {
-        t.noteResumed("resumed-1");
+        t.noteResumed("resumed-1", 50);
         t.noteRecord("t1", "reply-1");
         t.noteConcluded("t1", 100);
       },
@@ -43,10 +43,27 @@ describe("ForkPointTracker.point", () => {
       expected: { kind: "through_record", recordUuid: "reply-1", throughMs: 100, uninherited: [] },
     },
     {
-      name: "a turn in flight since the resume still cuts before its opener",
-      arrange: (t: ForkPointTracker): void => t.noteResumed("resumed-1"),
+      name: "a turn begun since the resume leaves the point on the record the resume started from, bounded at the turn's start",
+      arrange: (t: ForkPointTracker): void => t.noteResumed("resumed-1", 50),
       open: [openTurn("t2", 150, "prompt-2")],
-      expected: { kind: "before_record", recordUuid: "prompt-2", throughMs: 150, uninherited: ["t2"] },
+      expected: { kind: "through_record", recordUuid: "resumed-1", throughMs: 150, uninherited: ["t2"] },
+    },
+    {
+      name: "a turn already open when the query was resumed cuts before its opener",
+      arrange: (t: ForkPointTracker): void => t.noteResumed("resumed-1", 200),
+      open: [openTurn("t2", 150, "prompt-2"), openTurn("t3", 250, "prompt-3")],
+      expected: { kind: "before_record", recordUuid: "prompt-2", throughMs: 150, uninherited: ["t2", "t3"] },
+    },
+    {
+      name: "a rollback moves the point from the concluded turn to the cut it resumed at",
+      arrange: (t: ForkPointTracker): void => {
+        t.noteRecord("t1", "reply-1");
+        t.noteConcluded("t1", 100);
+        t.noteResumed("cut-1", 200);
+        t.noteRolledBack();
+      },
+      open: [] as OpenForkTurn[],
+      expected: { kind: "through_record", recordUuid: "cut-1", throughMs: NOW, uninherited: [] },
     },
     {
       name: "a concluded turn's last record is the point, bounded at its conclusion",
@@ -177,13 +194,66 @@ describe("ForkPointTracker bookkeeping", () => {
   it("a reset forgets the record a resume found", () => {
     // Arrange
     const tracker = new ForkPointTracker();
-    tracker.noteResumed("resumed-1");
+    tracker.noteResumed("resumed-1", 50);
 
     // Act
     tracker.reset("rotated");
 
     // Assert
     expect(tracker.point([], NOW)).toEqual({ kind: "whole", throughMs: NOW, uninherited: [] });
+  });
+
+  it("a rollback forgets every open turn's records, and says where the point moves", () => {
+    // Arrange
+    const tracker = new ForkPointTracker();
+    tracker.noteRecord("t1", "reply-1");
+    tracker.noteConcluded("t1", 100);
+    tracker.noteRecord("t2", "prompt-2");
+    tracker.noteResumed("cut-1", 200);
+    const mark = logSinkMark();
+
+    // Act
+    tracker.noteRolledBack();
+
+    // Assert
+    expect(tracker.firstRecord("t2")).toBeUndefined();
+    expect(logRecordsSince(mark)).toMatchObject([
+      { level: "info", context: { forgotten_point: "reply-1", resumed_at: "cut-1", open_turns: 1 } },
+    ]);
+  });
+
+  it.each([
+    { name: "nothing was resumed", arrange: (_t: ForkPointTracker): void => undefined, expected: false },
+    { name: "a resume with nothing concluded since", arrange: (t: ForkPointTracker): void => t.noteResumed("resumed-1", 50), expected: true },
+    {
+      name: "a turn concluded since the resume",
+      arrange: (t: ForkPointTracker): void => {
+        t.noteResumed("resumed-1", 50);
+        t.noteRecord("t1", "reply-1");
+        t.noteConcluded("t1", 100);
+      },
+      expected: false,
+    },
+  ])("says whether the point rests where the query was resumed: $name", ({ arrange, expected }) => {
+    // Arrange
+    const tracker = new ForkPointTracker();
+    arrange(tracker);
+
+    // Act, Assert
+    expect(tracker.restsWhereResumed()).toBe(expected);
+  });
+
+  it("a shim that takes over from a detaching one answers the point the other would have", () => {
+    // Arrange
+    const before = new ForkPointTracker();
+    before.noteResumed("resumed-1", 50);
+    const after = new ForkPointTracker();
+
+    // Act
+    after.adopt(before.carry());
+
+    // Assert
+    expect(after.point([openTurn("t2", 150, undefined)], NOW)).toEqual({ kind: "through_record", recordUuid: "resumed-1", throughMs: 150, uninherited: ["t2"] });
   });
 
   it("a reset of a tracker holding nothing logs nothing", () => {

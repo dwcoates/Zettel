@@ -2,9 +2,9 @@
 // HoldForkPoint took, and learn whether it stood until now.
 //
 // DAEMON TO DAEMON ONLY, sent to the private address of the daemon that took
-// the hold. A caller records its fork only on `success`: a hold that lapsed
-// while the fork was being made may have let the parent start a turn, so the
-// fork may carry an unfinished one.
+// the hold. A caller records its fork only on `success`: a hold or a point that
+// lapsed while the fork was being made may have let the parent start a turn, so
+// the fork may carry an unfinished one.
 
 syntax = "proto3";
 
@@ -24,13 +24,16 @@ message ReleaseForkPointResponse {
   }
 }
 
-// No prompt reached the parent from the answered point until this release.
+// Until this release no prompt reached the parent, and the answered point still
+// ends on a finished turn.
 message ReleaseForkPointSuccess {}
 
 message ReleaseForkPointError {
   oneof cause {
     // No hold of that id stands here: it lapsed, this daemon restarted, or it
-    // handed the parent to another daemon.
+    // handed the parent to another daemon. Or the hold stood and its `whole`
+    // point did not: a turn began that a copy of the whole conversation may
+    // carry.
     ReleaseForkPointLapsed lapsed = 1;
   }
 }

@@ -33,6 +33,7 @@ package shim.v1;
 
 import "conversation/v1/agent_activity.proto";
 import "conversation/v1/fork_point.proto";
+import "conversation/v1/turn.proto";
 
 option go_package = "zettel/proto/shim/v1;shimv1";
 
@@ -52,6 +53,16 @@ message ForkSessionRequest {
   // recorded it. Never empty. Equal to this shim's own root, the fork reads
   // the parent where it is; different, the parent is imported first.
   string parent_account_root = 4;
+  // EVERY TURN OF THE PARENT THAT WAS ROLLED BACK (RollBackSession): as the
+  // point states them (conversation.v1.ForkCut.rolled_back), else as the daemon
+  // recorded them. The vendor never rewrites its transcript: a parent rolled
+  // back with nothing sent since still ends on the dropped branch, so a `whole`
+  // fork of it would carry the dropped turns. The shim forks such a parent up to
+  // its live end instead, the entry a resume would start from
+  // (StartSessionResume.rolled_back_turns). A point that names a record is cut
+  // there, and refused as `record_absent` when that record follows the prompt of
+  // a turn named here. Empty for a parent never rolled back.
+  repeated conversation.v1.TurnId rolled_back_turns = 5;
 }
 
 // THE ARM IS THE OUTCOME.
@@ -83,8 +94,10 @@ message ForkSessionFailure {
     // No transcript of the parent session is filed under the parent's account
     // root for the parent's working directory. NOT RETRYABLE.
     ForkSessionUnknownSession unknown_session = 1;
-    // The fork point's record is not in the parent's transcript. NOT
-    // RETRYABLE: the point was named for a different transcript.
+    // The fork point's record is not in the parent's conversation: its
+    // transcript does not hold it, the point having been named for a different
+    // one, or holds it on a branch a rollback dropped. NOT RETRYABLE at that
+    // point.
     ForkSessionRecordAbsent record_absent = 2;
     // The parent workspace has no persisted book identity, so its stored
     // history cannot be named. NOT RETRYABLE.
@@ -100,6 +113,13 @@ message ForkSessionFailure {
     // name, or the copy itself failed. `detail` names the source, the
     // destination and the cause. Nothing of the import is left behind.
     ForkSessionImportFailed import_failed = 7;
+    // The parent was rolled back to before its first turn and nothing was sent
+    // since, so its transcript holds nothing a fork may carry. NOT RETRYABLE
+    // until the parent finishes a turn.
+    ForkSessionConversationEmptied conversation_emptied = 8;
+    // The parent was rolled back, and where its conversation ends now could
+    // not be read from its transcript. `detail` carries what was wrong with it.
+    ForkSessionTranscriptUnreadable transcript_unreadable = 9;
   }
   // The shim's account, for a human and for logs; never switched on.
   string detail = 6;
@@ -108,7 +128,7 @@ message ForkSessionFailure {
 // The parent's transcript is not under the parent's account root.
 message ForkSessionUnknownSession {}
 
-// The fork point names a record the parent's transcript does not hold.
+// The fork point names a record the parent's conversation does not hold.
 message ForkSessionRecordAbsent {}
 
 // The parent workspace has no persisted book identity.
@@ -123,3 +143,9 @@ message ForkSessionVendorFailed {}
 // The parent's transcript could not be imported from its account root into
 // this shim's.
 message ForkSessionImportFailed {}
+
+// Every turn of the parent's transcript was rolled back.
+message ForkSessionConversationEmptied {}
+
+// The parent's transcript could not be read for its live end.
+message ForkSessionTranscriptUnreadable {}

@@ -37,13 +37,15 @@ import type { AgentId } from "../../conversation/v1/agent_activity_pb";
 import { file_conversation_v1_agent_activity } from "../../conversation/v1/agent_activity_pb";
 import type { ForkPoint } from "../../conversation/v1/fork_point_pb";
 import { file_conversation_v1_fork_point } from "../../conversation/v1/fork_point_pb";
+import type { TurnId } from "../../conversation/v1/turn_pb";
+import { file_conversation_v1_turn } from "../../conversation/v1/turn_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file shim/v1/endpoint_fork_session.proto.
  */
 export const file_shim_v1_endpoint_fork_session: GenFile = /*@__PURE__*/
-  fileDesc("CiNzaGltL3YxL2VuZHBvaW50X2Zvcmtfc2Vzc2lvbi5wcm90bxIHc2hpbS52MSKcAQoSRm9ya1Nlc3Npb25SZXF1ZXN0EiAKGHBhcmVudF92ZW5kb3Jfc2Vzc2lvbl9pZBgBIAEoCRIcChRwYXJlbnRfd29ya3NwYWNlX2RpchgCIAEoCRIpCgVwb2ludBgDIAEoCzIaLmNvbnZlcnNhdGlvbi52MS5Gb3JrUG9pbnQSGwoTcGFyZW50X2FjY291bnRfcm9vdBgEIAEoCSJ/ChNGb3JrU2Vzc2lvblJlc3BvbnNlEi4KB3N1Y2Nlc3MYASABKAsyGy5zaGltLnYxLkZvcmtTZXNzaW9uU3VjY2Vzc0gAEi4KB2ZhaWx1cmUYAiABKAsyGy5zaGltLnYxLkZvcmtTZXNzaW9uRmFpbHVyZUgAQggKBnJlc3VsdCJeChJGb3JrU2Vzc2lvblN1Y2Nlc3MSGQoRdmVuZG9yX3Nlc3Npb25faWQYASABKAkSLQoLcGFyZW50X2Jvb2sYAiABKAsyGC5jb252ZXJzYXRpb24udjEuQWdlbnRJZCKiAwoSRm9ya1Nlc3Npb25GYWlsdXJlEj0KD3Vua25vd25fc2Vzc2lvbhgBIAEoCzIiLnNoaW0udjEuRm9ya1Nlc3Npb25Vbmtub3duU2Vzc2lvbkgAEjkKDXJlY29yZF9hYnNlbnQYAiABKAsyIC5zaGltLnYxLkZvcmtTZXNzaW9uUmVjb3JkQWJzZW50SAASRAoTcGFyZW50X2Jvb2tfdW5rbm93bhgDIAEoCzIlLnNoaW0udjEuRm9ya1Nlc3Npb25QYXJlbnRCb29rVW5rbm93bkgAEj0KD2FscmVhZHlfc3RhcnRlZBgEIAEoCzIiLnNoaW0udjEuRm9ya1Nlc3Npb25BbHJlYWR5U3RhcnRlZEgAEjkKDXZlbmRvcl9mYWlsZWQYBSABKAsyIC5zaGltLnYxLkZvcmtTZXNzaW9uVmVuZG9yRmFpbGVkSAASOQoNaW1wb3J0X2ZhaWxlZBgHIAEoCzIgLnNoaW0udjEuRm9ya1Nlc3Npb25JbXBvcnRGYWlsZWRIABIOCgZkZXRhaWwYBiABKAlCBwoFY2F1c2UiGwoZRm9ya1Nlc3Npb25Vbmtub3duU2Vzc2lvbiIZChdGb3JrU2Vzc2lvblJlY29yZEFic2VudCIeChxGb3JrU2Vzc2lvblBhcmVudEJvb2tVbmtub3duIhsKGUZvcmtTZXNzaW9uQWxyZWFkeVN0YXJ0ZWQiGQoXRm9ya1Nlc3Npb25WZW5kb3JGYWlsZWQiGQoXRm9ya1Nlc3Npb25JbXBvcnRGYWlsZWRCHVobemV0dGVsL3Byb3RvL3NoaW0vdjE7c2hpbXYxYgZwcm90bzM", [file_conversation_v1_agent_activity, file_conversation_v1_fork_point]);
+  fileDesc("CiNzaGltL3YxL2VuZHBvaW50X2Zvcmtfc2Vzc2lvbi5wcm90bxIHc2hpbS52MSLQAQoSRm9ya1Nlc3Npb25SZXF1ZXN0EiAKGHBhcmVudF92ZW5kb3Jfc2Vzc2lvbl9pZBgBIAEoCRIcChRwYXJlbnRfd29ya3NwYWNlX2RpchgCIAEoCRIpCgVwb2ludBgDIAEoCzIaLmNvbnZlcnNhdGlvbi52MS5Gb3JrUG9pbnQSGwoTcGFyZW50X2FjY291bnRfcm9vdBgEIAEoCRIyChFyb2xsZWRfYmFja190dXJucxgFIAMoCzIXLmNvbnZlcnNhdGlvbi52MS5UdXJuSWQifwoTRm9ya1Nlc3Npb25SZXNwb25zZRIuCgdzdWNjZXNzGAEgASgLMhsuc2hpbS52MS5Gb3JrU2Vzc2lvblN1Y2Nlc3NIABIuCgdmYWlsdXJlGAIgASgLMhsuc2hpbS52MS5Gb3JrU2Vzc2lvbkZhaWx1cmVIAEIICgZyZXN1bHQiXgoSRm9ya1Nlc3Npb25TdWNjZXNzEhkKEXZlbmRvcl9zZXNzaW9uX2lkGAEgASgJEi0KC3BhcmVudF9ib29rGAIgASgLMhguY29udmVyc2F0aW9uLnYxLkFnZW50SWQitgQKEkZvcmtTZXNzaW9uRmFpbHVyZRI9Cg91bmtub3duX3Nlc3Npb24YASABKAsyIi5zaGltLnYxLkZvcmtTZXNzaW9uVW5rbm93blNlc3Npb25IABI5Cg1yZWNvcmRfYWJzZW50GAIgASgLMiAuc2hpbS52MS5Gb3JrU2Vzc2lvblJlY29yZEFic2VudEgAEkQKE3BhcmVudF9ib29rX3Vua25vd24YAyABKAsyJS5zaGltLnYxLkZvcmtTZXNzaW9uUGFyZW50Qm9va1Vua25vd25IABI9Cg9hbHJlYWR5X3N0YXJ0ZWQYBCABKAsyIi5zaGltLnYxLkZvcmtTZXNzaW9uQWxyZWFkeVN0YXJ0ZWRIABI5Cg12ZW5kb3JfZmFpbGVkGAUgASgLMiAuc2hpbS52MS5Gb3JrU2Vzc2lvblZlbmRvckZhaWxlZEgAEjkKDWltcG9ydF9mYWlsZWQYByABKAsyIC5zaGltLnYxLkZvcmtTZXNzaW9uSW1wb3J0RmFpbGVkSAASRwoUY29udmVyc2F0aW9uX2VtcHRpZWQYCCABKAsyJy5zaGltLnYxLkZvcmtTZXNzaW9uQ29udmVyc2F0aW9uRW1wdGllZEgAEkkKFXRyYW5zY3JpcHRfdW5yZWFkYWJsZRgJIAEoCzIoLnNoaW0udjEuRm9ya1Nlc3Npb25UcmFuc2NyaXB0VW5yZWFkYWJsZUgAEg4KBmRldGFpbBgGIAEoCUIHCgVjYXVzZSIbChlGb3JrU2Vzc2lvblVua25vd25TZXNzaW9uIhkKF0ZvcmtTZXNzaW9uUmVjb3JkQWJzZW50Ih4KHEZvcmtTZXNzaW9uUGFyZW50Qm9va1Vua25vd24iGwoZRm9ya1Nlc3Npb25BbHJlYWR5U3RhcnRlZCIZChdGb3JrU2Vzc2lvblZlbmRvckZhaWxlZCIZChdGb3JrU2Vzc2lvbkltcG9ydEZhaWxlZCIgCh5Gb3JrU2Vzc2lvbkNvbnZlcnNhdGlvbkVtcHRpZWQiIQofRm9ya1Nlc3Npb25UcmFuc2NyaXB0VW5yZWFkYWJsZUIdWht6ZXR0ZWwvcHJvdG8vc2hpbS92MTtzaGltdjFiBnByb3RvMw", [file_conversation_v1_agent_activity, file_conversation_v1_fork_point, file_conversation_v1_turn]);
 
 /**
  * Fork a conversation into this shim.
@@ -84,6 +86,21 @@ export type ForkSessionRequest = Message<"shim.v1.ForkSessionRequest"> & {
    * @generated from field: string parent_account_root = 4;
    */
   parentAccountRoot: string;
+
+  /**
+   * EVERY TURN OF THE PARENT THAT WAS ROLLED BACK (RollBackSession): as the
+   * point states them (conversation.v1.ForkCut.rolled_back), else as the daemon
+   * recorded them. The vendor never rewrites its transcript: a parent rolled
+   * back with nothing sent since still ends on the dropped branch, so a `whole`
+   * fork of it would carry the dropped turns. The shim forks such a parent up to
+   * its live end instead, the entry a resume would start from
+   * (StartSessionResume.rolled_back_turns). A point that names a record is cut
+   * there, and refused as `record_absent` when that record follows the prompt of
+   * a turn named here. Empty for a parent never rolled back.
+   *
+   * @generated from field: repeated conversation.v1.TurnId rolled_back_turns = 5;
+   */
+  rolledBackTurns: TurnId[];
 };
 
 /**
@@ -183,8 +200,10 @@ export type ForkSessionFailure = Message<"shim.v1.ForkSessionFailure"> & {
     case: "unknownSession";
   } | {
     /**
-     * The fork point's record is not in the parent's transcript. NOT
-     * RETRYABLE: the point was named for a different transcript.
+     * The fork point's record is not in the parent's conversation: its
+     * transcript does not hold it, the point having been named for a different
+     * one, or holds it on a branch a rollback dropped. NOT RETRYABLE at that
+     * point.
      *
      * @generated from field: shim.v1.ForkSessionRecordAbsent record_absent = 2;
      */
@@ -228,6 +247,25 @@ export type ForkSessionFailure = Message<"shim.v1.ForkSessionFailure"> & {
      */
     value: ForkSessionImportFailed;
     case: "importFailed";
+  } | {
+    /**
+     * The parent was rolled back to before its first turn and nothing was sent
+     * since, so its transcript holds nothing a fork may carry. NOT RETRYABLE
+     * until the parent finishes a turn.
+     *
+     * @generated from field: shim.v1.ForkSessionConversationEmptied conversation_emptied = 8;
+     */
+    value: ForkSessionConversationEmptied;
+    case: "conversationEmptied";
+  } | {
+    /**
+     * The parent was rolled back, and where its conversation ends now could
+     * not be read from its transcript. `detail` carries what was wrong with it.
+     *
+     * @generated from field: shim.v1.ForkSessionTranscriptUnreadable transcript_unreadable = 9;
+     */
+    value: ForkSessionTranscriptUnreadable;
+    case: "transcriptUnreadable";
   } | { case: undefined; value?: undefined };
 
   /**
@@ -261,7 +299,7 @@ export const ForkSessionUnknownSessionSchema: GenMessage<ForkSessionUnknownSessi
   messageDesc(file_shim_v1_endpoint_fork_session, 4);
 
 /**
- * The fork point names a record the parent's transcript does not hold.
+ * The fork point names a record the parent's conversation does not hold.
  *
  * @generated from message shim.v1.ForkSessionRecordAbsent
  */
@@ -335,4 +373,34 @@ export type ForkSessionImportFailed = Message<"shim.v1.ForkSessionImportFailed">
  */
 export const ForkSessionImportFailedSchema: GenMessage<ForkSessionImportFailed> = /*@__PURE__*/
   messageDesc(file_shim_v1_endpoint_fork_session, 9);
+
+/**
+ * Every turn of the parent's transcript was rolled back.
+ *
+ * @generated from message shim.v1.ForkSessionConversationEmptied
+ */
+export type ForkSessionConversationEmptied = Message<"shim.v1.ForkSessionConversationEmptied"> & {
+};
+
+/**
+ * Describes the message shim.v1.ForkSessionConversationEmptied.
+ * Use `create(ForkSessionConversationEmptiedSchema)` to create a new message.
+ */
+export const ForkSessionConversationEmptiedSchema: GenMessage<ForkSessionConversationEmptied> = /*@__PURE__*/
+  messageDesc(file_shim_v1_endpoint_fork_session, 10);
+
+/**
+ * The parent's transcript could not be read for its live end.
+ *
+ * @generated from message shim.v1.ForkSessionTranscriptUnreadable
+ */
+export type ForkSessionTranscriptUnreadable = Message<"shim.v1.ForkSessionTranscriptUnreadable"> & {
+};
+
+/**
+ * Describes the message shim.v1.ForkSessionTranscriptUnreadable.
+ * Use `create(ForkSessionTranscriptUnreadableSchema)` to create a new message.
+ */
+export const ForkSessionTranscriptUnreadableSchema: GenMessage<ForkSessionTranscriptUnreadable> = /*@__PURE__*/
+  messageDesc(file_shim_v1_endpoint_fork_session, 11);
 

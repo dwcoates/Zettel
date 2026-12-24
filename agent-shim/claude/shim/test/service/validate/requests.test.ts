@@ -1099,6 +1099,10 @@ describe("validateForkSessionRequest", () => {
         });
       },
     },
+    {
+      name: "a fork of a parent that was rolled back",
+      edit: (r: shimv1.ForkSessionRequest): void => void r.rolledBackTurns.push(create(conversationv1.TurnIdSchema, { value: "turn-1" })),
+    },
   ])("accepts $name", ({ edit }) => {
     // Arrange.
     const request = forkRequest(edit);
@@ -1128,6 +1132,10 @@ describe("validateForkSessionRequest", () => {
           extent: { case: "beforeRecord", value: create(conversationv1.ForkPointBeforeRecordSchema, { record: record("") }) },
         });
       },
+    },
+    {
+      name: "a rolled-back turn with no id",
+      edit: (r: shimv1.ForkSessionRequest): void => void r.rolledBackTurns.push(create(conversationv1.TurnIdSchema, { value: "" })),
     },
   ])("refuses $name", ({ edit }) => {
     // Arrange.
