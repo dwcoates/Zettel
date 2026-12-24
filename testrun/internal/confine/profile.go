@@ -9,6 +9,10 @@ import (
 	"strings"
 )
 
+// seen is every operation that tells a process of a path: its contents, its
+// listing, its metadata, and whether it is there.
+const seen = "file-read* file-test-existence"
+
 // Profile is the seatbelt profile (sandbox-exec(1)) a keyed suite's units run
 // under: every read beneath each of denyRoots is refused, except the suite's
 // input set.
@@ -24,6 +28,13 @@ import (
 // host's slot locks all live outside the checkouts.
 //
 // Rules are matched last-wins, so the allowances come after the denials.
+//
+// AN UNDECLARED PATH LOOKS THE SAME WHETHER IT EXISTS OR NOT. access(2), and
+// so node's existsSync and Python's os.access, is an operation of its own that
+// file-read* does not name: refused reads alone still told a test that an
+// undeclared file was there, and its pass outlived the file. The kernel judges
+// it by the path, so an absent undeclared path answers "not permitted" too, and
+// a test that holds a file to be gone must declare where it would be.
 func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 	for _, p := range append([]string{repo}, denyRoots...) {
 		if !filepath.IsAbs(p) {
@@ -38,7 +49,7 @@ func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 	roots := append([]string(nil), denyRoots...)
 	sort.Strings(roots)
 	for _, r := range roots {
-		fmt.Fprintf(&b, "(deny file-read* (subpath %s))\n", quote(r))
+		fmt.Fprintf(&b, "(deny %s (subpath %s))\n", seen, quote(r))
 	}
 	abs := func(p string) string { return filepath.Join(repo, filepath.FromSlash(p)) }
 	ancestors := map[string]bool{".": true}
@@ -48,13 +59,13 @@ func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 		}
 	}
 	for _, p := range append(set.Files(), set.Texts()...) {
-		fmt.Fprintf(&b, "(allow file-read* (literal %s))\n", quote(abs(p)))
+		fmt.Fprintf(&b, "(allow %s (literal %s))\n", seen, quote(abs(p)))
 		if isBundledConfig(path.Base(p)) {
 			bundles, err := configBundlePattern(abs(p))
 			if err != nil {
 				return "", err
 			}
-			fmt.Fprintf(&b, "(allow file-read* (regex %s))\n", bundles)
+			fmt.Fprintf(&b, "(allow %s (regex %s))\n", seen, bundles)
 		}
 		note(p)
 	}
@@ -72,9 +83,9 @@ func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 		// The directory itself may be a subdirectory of a flat directory
 		// before it (FlatDirs is sorted, so a parent comes first), whose
 		// refusal names file-read-data: this allowance names it too.
-		fmt.Fprintf(&b, "(allow file-read* (literal %s))\n", quote(abs(p)))
+		fmt.Fprintf(&b, "(allow %s (literal %s))\n", seen, quote(abs(p)))
 		fmt.Fprintf(&b, "(allow file-read-data (literal %s))\n", quote(abs(p)))
-		fmt.Fprintf(&b, "(allow file-read* (regex %s))\n", entries)
+		fmt.Fprintf(&b, "(allow %s (regex %s))\n", seen, entries)
 		fmt.Fprintf(&b, "(deny file-read-data (require-all (regex %s) (vnode-type DIRECTORY)))\n", entries)
 		note(p)
 	}
@@ -84,12 +95,12 @@ func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 	// a rule naming an operation outrank one naming file-read* whatever their
 	// order, so these allowances name file-read-data too.
 	for _, p := range set.Dirs() {
-		fmt.Fprintf(&b, "(allow file-read* (literal %s))\n", quote(abs(p)))
+		fmt.Fprintf(&b, "(allow %s (literal %s))\n", seen, quote(abs(p)))
 		fmt.Fprintf(&b, "(allow file-read-data (literal %s))\n", quote(abs(p)))
 		note(p)
 	}
 	for _, p := range append(set.Trees(), set.Generated()...) {
-		fmt.Fprintf(&b, "(allow file-read* (subpath %s))\n", quote(abs(p)))
+		fmt.Fprintf(&b, "(allow %s (subpath %s))\n", seen, quote(abs(p)))
 		fmt.Fprintf(&b, "(allow file-read-data (subpath %s))\n", quote(abs(p)))
 		note(p)
 	}
@@ -100,19 +111,20 @@ func Profile(repo string, denyRoots []string, set *InputSet) (string, error) {
 		fmt.Fprintf(&b, "(deny file-read-data (subpath %s))\n", quote(abs(p)))
 	}
 	// Reaching a placed path means looking up every directory above it, which
-	// needs their metadata and nothing more: their listings stay refused.
+	// needs their existence and their metadata and nothing more: their listings
+	// stay refused.
 	var dirs []string
 	for d := range ancestors {
 		dirs = append(dirs, d)
 	}
 	sort.Strings(dirs)
 	for _, d := range dirs {
-		fmt.Fprintf(&b, "(allow file-read-metadata (literal %s))\n", quote(abs(d)))
+		fmt.Fprintf(&b, "(allow file-read-metadata file-test-existence (literal %s))\n", quote(abs(d)))
 	}
 	// The ancestors of the checkout itself are outside every denied root
 	// unless one checkout sits inside another, so they are allowed too.
 	for d := filepath.Dir(repo); ; d = filepath.Dir(d) {
-		fmt.Fprintf(&b, "(allow file-read-metadata (literal %s))\n", quote(d))
+		fmt.Fprintf(&b, "(allow file-read-metadata file-test-existence (literal %s))\n", quote(d))
 		if d == filepath.Dir(d) {
 			break
 		}

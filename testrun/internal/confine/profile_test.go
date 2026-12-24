@@ -160,6 +160,67 @@ func TestAConfinedUnitKnowsADirectoryItMayNotList(t *testing.T) {
 	}
 }
 
+// A test may ask only whether a file is there, which opens nothing: every read
+// of an undeclared file could be refused and its deletion still reuse the pass.
+func TestAnUndeclaredPathNeverTellsWhetherItExists(t *testing.T) {
+	tests := []struct {
+		name string
+		path string
+		seen bool
+	}{
+		{"a placed file", "go.mod", true},
+		{"a file in a flat directory", "pkg/a.go", true},
+		{"a flat directory", "pkg", true},
+		{"a listed directory", "listed", true},
+		{"a file in a tree", "prompts/p.md", true},
+		{"a file in a generated tree", "pkg/gen/out.js", true},
+		{"a file read as text", "texts/read.txt", true},
+		{"the directory above a file read as text", "texts", true},
+		{"a refused file in a tree, whose metadata is not refused", "prompts/session/emacs.log", true},
+		{"the checkout", ".", true},
+		{"the directory above the checkout", "..", true},
+		{"a file outside the set", "other/x.go", false},
+		{"a directory outside the set", "other", false},
+		{"a file in a listed directory", "listed/l.go", false},
+		{"a file in a flat directory's subdirectory", "pkg/sub/deep.go", false},
+		{"a file beside one read as text", "texts/beside.txt", false},
+		{"a path outside the set where nothing is", "other/gone.go", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			root := confinetest.WriteTree(t, confinetest.BaseFiles)
+			write(t, root, "listed/l.go", "package listed")
+			write(t, root, "texts/read.txt", "read")
+			write(t, root, "texts/beside.txt", "beside")
+			write(t, root, "prompts/session/emacs.log", "one session")
+			set := confinetest.BaseSet(t)
+			for _, err := range []error{set.AddDir("listed"), set.AddText("texts/read.txt"), set.Refuse([]string{"prompts/session/"})} {
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			profile, err := confine.Profile(root, []string{root}, set)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			out, err := exec.Command(confine.SandboxExec, "-p", profile, "/usr/bin/perl", "-MPOSIX", "-e",
+				`print access($ARGV[0], POSIX::F_OK()) ? "seen" : $!`, filepath.Join(root, tt.path)).CombinedOutput()
+
+			// Assert
+			want := "Operation not permitted"
+			if tt.seen {
+				want = "seen"
+			}
+			if err != nil || string(out) != want {
+				t.Fatalf("access(2) answered %q, %v; want %q", out, err, want)
+			}
+		})
+	}
+}
+
 func TestTheProfileRefusesASiblingCheckoutWhole(t *testing.T) {
 	// Arrange
 	root := confinetest.WriteTree(t, confinetest.BaseFiles)
