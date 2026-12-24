@@ -3,10 +3,13 @@ package storeprocess
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"zettel/logging/kernelevent/awaittest"
 )
 
 func TestParsePSTimeReadsEveryShapeOfPSTimeColumn(t *testing.T) {
@@ -68,12 +71,24 @@ func fakeCPU(step time.Duration) func() (time.Duration, error) {
 	}
 }
 
+// awaitQuiet is Await over a directory nothing writes to, W's CPU read at each
+// of TICKS ticks that have already come.
+func awaitQuiet(t *testing.T, w Wait, ticks int) (Outcome, error) {
+	t.Helper()
+	pace := make(chan time.Time, ticks)
+	for range ticks {
+		pace <- time.Now()
+	}
+	w.Pace, w.Paths, w.Retry = pace, awaittest.Files(filepath.Join(t.TempDir(), "store.log")), awaittest.NewRetry(t.Logf)
+	return Await(w)
+}
+
 func TestAwaitConditionAnswersAtOnceWhenTheConditionHolds(t *testing.T) {
 	// Act.
-	outcome, err := Await(Wait{
+	outcome, err := awaitQuiet(t, Wait{
 		Cond: func() bool { return true }, CPU: fakeCPU(0), Exited: make(chan struct{}),
 		Budget: time.Hour, Guard: time.Hour,
-	})
+	}, 0)
 
 	// Assert.
 	if err != nil || outcome.Stalled != "" {
@@ -81,25 +96,51 @@ func TestAwaitConditionAnswersAtOnceWhenTheConditionHolds(t *testing.T) {
 	}
 }
 
-func TestAwaitConditionCallsAProcessThatBurnsItsCPUBudgetStalled(t *testing.T) {
-	// Act: every reading has spent another second; the budget is 1ms.
+func TestAwaitConditionLooksAgainAtARecordTheProcessWrites(t *testing.T) {
+	// Arrange: the condition holds from the record on, which is written once
+	// the wait has looked under its watch (the second look).
+	log := filepath.Join(t.TempDir(), "store.log")
+	looks := 0
+	cond := func() bool {
+		if looks++; looks == 2 {
+			if err := os.WriteFile(log, []byte("{}\n"), 0o600); err != nil {
+				t.Fatalf("write the record: %v", err)
+			}
+		}
+		return looks > 2
+	}
+
+	// Act: the guard is the hang guard of the suite that waits on a real store.
 	outcome, err := Await(Wait{
-		Cond: func() bool { return false }, CPU: fakeCPU(time.Second), Exited: make(chan struct{}),
-		Budget: time.Millisecond, Guard: time.Hour,
+		Cond: cond, Paths: awaittest.Log(log), Retry: awaittest.NewRetry(t.Logf), CPU: fakeCPU(0),
+		Exited: make(chan struct{}), Budget: time.Hour, Guard: 12 * time.Second,
 	})
 
 	// Assert.
-	if err != nil || !strings.Contains(outcome.Stalled, "of its own CPU (budget") {
+	if err != nil || outcome.Stalled != "" {
+		t.Fatalf("Await = %+v, %v; want the condition held after the record", outcome, err)
+	}
+}
+
+func TestAwaitConditionCallsAProcessThatBurnsItsCPUBudgetStalled(t *testing.T) {
+	// Act: every reading has spent another second; the budget is 1ms.
+	outcome, err := awaitQuiet(t, Wait{
+		Cond: func() bool { return false }, CPU: fakeCPU(time.Second), Exited: make(chan struct{}),
+		Budget: time.Millisecond, Guard: time.Hour,
+	}, 1)
+
+	// Assert.
+	if err != nil || !strings.Contains(outcome.Stalled, "1s of its own CPU (budget 1ms)") {
 		t.Fatalf("Await = %+v, %v; want a CPU-budget stall", outcome, err)
 	}
 }
 
 func TestAwaitConditionWaitsOutAStarvedProcessUntilTheHangGuard(t *testing.T) {
 	// Act: the process never gets CPU, so only the wall-clock guard ends it.
-	outcome, err := Await(Wait{
+	outcome, err := awaitQuiet(t, Wait{
 		Cond: func() bool { return false }, CPU: fakeCPU(0), Exited: make(chan struct{}),
 		Budget: time.Millisecond, Guard: 120 * time.Millisecond,
-	})
+	}, 2)
 
 	// Assert: never called stuck on CPU it did not spend.
 	if err != nil || !strings.Contains(outcome.Stalled, "not scheduled enough") || outcome.Wall < 120*time.Millisecond {
@@ -113,10 +154,10 @@ func TestAwaitConditionAnswersAnExitedProcess(t *testing.T) {
 	close(exited)
 
 	// Act.
-	_, err := Await(Wait{
+	_, err := awaitQuiet(t, Wait{
 		Cond: func() bool { return false }, CPU: fakeCPU(0), Exited: exited,
 		Budget: time.Hour, Guard: time.Hour,
-	})
+	}, 0)
 
 	// Assert.
 	if !errors.Is(err, ErrExited) {
@@ -126,11 +167,11 @@ func TestAwaitConditionAnswersAnExitedProcess(t *testing.T) {
 
 func TestAwaitConditionReportsACPUReadingThatFails(t *testing.T) {
 	// Act.
-	_, err := Await(Wait{
+	_, err := awaitQuiet(t, Wait{
 		Cond:   func() bool { return false },
 		CPU:    func() (time.Duration, error) { return 0, errors.New("no such process") },
 		Exited: make(chan struct{}), Budget: time.Hour, Guard: time.Hour,
-	})
+	}, 1)
 
 	// Assert.
 	if err == nil || !strings.Contains(err.Error(), "no such process") {

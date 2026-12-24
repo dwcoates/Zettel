@@ -32,6 +32,7 @@ import (
 	"testing"
 	"time"
 	sharedlogging "zettel/logging"
+	"zettel/logging/kernelevent/awaittest"
 	"zettel/shim-store/internal/storeprocess"
 	"zettel/shim-store/internal/testclose"
 	"zettel/testrun/testenv"
@@ -60,8 +61,8 @@ const (
 	storeCPUBudget = 2*storeBootCPUMeasured + cpuReadingResolution
 	// storeBootCPUMeasured is the most CPU a healthy boot was measured to
 	// spend before it accepted and logged `store.serve`: 30ms, over the 234
-	// boots of one `go test -v ./integration` run (median 20ms). await logs
-	// every wait's figure, so the measure can be re-taken from any run.
+	// boots of one `go test -v ./integration` run (median 20ms), each read
+	// (storeprocess.CPU) as its wait ended.
 	storeBootCPUMeasured = 30 * time.Millisecond
 	// cpuReadingResolution is the granularity of storeprocess.CPU's reading.
 	cpuReadingResolution = 10 * time.Millisecond
@@ -356,15 +357,15 @@ func (s *storeProcess) launch() {
 	}(s.storeRun, s.done)
 }
 
-// awaitReady polls the socket until the store accepts and has logged
-// `store.serve`, failing at once if the process died instead of coming up, and
-// as stalled once the store has spent storeCPUBudget of its own CPU without
-// getting there (storeProcess.await).
+// awaitReady waits until the store accepts and has logged `store.serve`,
+// failing at once if the process died instead of coming up, and as stalled once
+// the store has spent storeCPUBudget of its own CPU without getting there
+// (storeProcess.await).
 func (s *storeProcess) awaitReady() {
 	s.t.Helper()
 
 	firstAccept := time.Duration(-1)
-	stalled, err := s.await(func() bool {
+	accepts := func() bool {
 		conn, err := net.Dial("unix", s.socket)
 		if err != nil {
 			return false
@@ -375,12 +376,15 @@ func (s *storeProcess) awaitReady() {
 		if err := conn.Close(); err != nil {
 			s.t.Fatalf("closing the readiness probe: %v", err)
 		}
+		return true
+	}
+	stalled, err := s.await(func() bool {
 		// THE SOCKET ACCEPTS BEFORE STARTUP HAS FINISHED LOGGING: it is
 		// bound, then `store.server.new` and `store.serve` are written. A
 		// test that takes its log mark on the dial alone can count those
 		// startup records as its own rpc's under load, so ready means this
 		// process has also logged `store.serve`.
-		return s.loggedServe()
+		return accepts() && s.loggedServe()
 	})
 	if err != nil {
 		s.t.Fatalf("waiting for the store to accept on %q: %v\nstderr:\n%s", s.socket, err, s.stderrText())
@@ -397,25 +401,24 @@ func (s *storeProcess) awaitReady() {
 	// store.buildreport and the schema record a quiet boot writes 3ms later
 	// never comes. The Go runtime's SIGQUIT dump of every goroutine lands in
 	// the stderr quoted below.
+	//
+	// THE SOCKET IS DIALED ONCE MORE, since a store that listened and then
+	// stalled wrote nothing that would have had the wait dial it.
+	late := firstAccept < 0 && accepts()
 	startup := storeprocess.DescribeStartup(s.startedAt, firstAccept, s.cmd.Process.Pid, s.logRecords())
+	if late {
+		startup += "\n  (that dial was made as the wait ended, so the socket may have accepted since any moment after the last record above)"
+	}
 	dump := storeprocess.DumpOnStall(s.cmd.Process, s.done, storeprocess.DumpBound)
 	s.t.Fatalf("the store did not accept on %q: %s\n%s\n%s\nstderr:\n%s",
 		s.socket, stalled, startup, dump, s.stderrText())
 }
 
-// await polls COND until it holds on this live store (storeprocess.Await, with
-// the store's own CPU reading and budgets), logging what reaching it cost. A
-// store that exits first fails the test at once.
+// await waits until COND holds on this live store (awaitOutcome), logging how
+// long reaching it took. A store that exits first fails the test at once.
 func (s *storeProcess) await(cond func() bool) (string, error) {
 	s.t.Helper()
-	pid := s.cmd.Process.Pid
-	outcome, err := storeprocess.Await(storeprocess.Wait{
-		Cond:   cond,
-		CPU:    func() (time.Duration, error) { return storeprocess.CPU(pid) },
-		Exited: s.done,
-		Budget: storeCPUBudget,
-		Guard:  storeHangGuard,
-	})
+	outcome, err := s.awaitOutcome(cond)
 	if errors.Is(err, storeprocess.ErrExited) {
 		s.t.Fatalf("the store exited before the condition held: %v\nstderr:\n%s", s.exit(), s.stderrText())
 	}
@@ -423,10 +426,34 @@ func (s *storeProcess) await(cond func() bool) (string, error) {
 		return "", err
 	}
 	if outcome.Stalled == "" {
-		s.t.Logf("the store reached its condition after %s wall, %s of its own CPU",
-			outcome.Wall.Round(time.Millisecond), outcome.CPU.Round(time.Millisecond))
+		s.t.Logf("the store reached its condition after %s wall", outcome.Wall.Round(time.Millisecond))
 	}
 	return outcome.Stalled, nil
+}
+
+// awaitOutcome is every wait on this live store: storeprocess.Await with the
+// store's own CPU reading and budgets, looking again at each record the store
+// writes to its log and at each file made or removed beside its socket.
+//
+// THE LOG IS WHAT SAYS TO DIAL AGAIN. A socket raises no event when it starts
+// accepting: its file appears at the bind, a moment before the listen, and is
+// itself nothing a watch can open. The store writes its serve records after the
+// listen, so their write is a change that follows every accept.
+func (s *storeProcess) awaitOutcome(cond func() bool) (storeprocess.Outcome, error) {
+	pid := s.cmd.Process.Pid
+	log := awaittest.Log(s.logPath)
+	pace := time.NewTicker(storeprocess.CPUPace)
+	defer pace.Stop()
+	return storeprocess.Await(storeprocess.Wait{
+		Cond:   cond,
+		Paths:  func() []string { return append(log(), filepath.Dir(s.socket)) },
+		Retry:  awaittest.NewRetry(s.t.Logf),
+		CPU:    func() (time.Duration, error) { return storeprocess.CPU(pid) },
+		Pace:   pace.C,
+		Exited: s.done,
+		Budget: storeCPUBudget,
+		Guard:  storeHangGuard,
+	})
 }
 
 // signalOnFirstAccept delivers one signal to the store the moment its socket
@@ -541,14 +568,7 @@ func (s *storeProcess) awaitExit() error {
 // by the store's own CPU, never by the wall clock.
 func (s *storeProcess) awaitRefusedBoot() error {
 	s.t.Helper()
-	pid := s.cmd.Process.Pid
-	outcome, err := storeprocess.Await(storeprocess.Wait{
-		Cond:   s.socketExists,
-		CPU:    func() (time.Duration, error) { return storeprocess.CPU(pid) },
-		Exited: s.done,
-		Budget: storeCPUBudget,
-		Guard:  storeHangGuard,
-	})
+	outcome, err := s.awaitOutcome(s.socketExists)
 	if err == nil && outcome.Stalled == "" {
 		s.t.Fatalf("the store whose boot must fail is serving at %q\nstderr:\n%s", s.socket, s.stderrText())
 	}
