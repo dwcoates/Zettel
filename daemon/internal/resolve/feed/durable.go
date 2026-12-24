@@ -223,7 +223,10 @@ func (r *resolver) TakeDurableRows(ws ids.WorkspaceID) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	if s.taking != nil {
 		panic(fmt.Sprintf("feed: workspace %s's durable rows were taken twice at once; one daemon's claim of a workspace takes them once", ws))
 	}

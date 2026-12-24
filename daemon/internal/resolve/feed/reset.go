@@ -89,6 +89,9 @@ func (r *resolver) ResetWorkspace(ws ids.WorkspaceID, because string) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.refuses(ws) {
+		return
+	}
 
 	log := r.logger(ws)
 	old, held := r.workspaces[ws]

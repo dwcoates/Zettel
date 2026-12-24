@@ -275,7 +275,10 @@ func (r *resolver) OnSessionStarted(ws ids.WorkspaceID, started *conversationv1.
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	if model := started.GetEffectiveModel().GetName(); model != "" {
 		s.model = model
 	}
@@ -317,7 +320,10 @@ func (r *resolver) SetAccount(ws ids.WorkspaceID, email string) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	s.account = email
 	s.accountKnown = email != ""
 	r.logger(ws).Debug("daemon.feed.set_account", "the feed took the session's account",

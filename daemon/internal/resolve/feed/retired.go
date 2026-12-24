@@ -33,7 +33,10 @@ func (r *resolver) OnPromptRetired(ws ids.WorkspaceID, prompt *conversationv1.Ag
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	turn := prompt.GetId().GetValue()
 	r.retireEntryRows(s, "user_prompt", turn,
 		feedid.RowKey{Kind: feedid.KindPrompt, ID: turn},
@@ -48,7 +51,10 @@ func (r *resolver) OnPeerMessageRetired(ws ids.WorkspaceID, peer *conversationv1
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	r.retireEntryRows(s, "peer_message", peer.GetId(),
 		feedid.RowKey{Kind: feedid.KindPeer, ID: peer.GetId()},
 	)
@@ -96,7 +102,10 @@ func (r *resolver) OnApiErrorRetired(ws ids.WorkspaceID, agent *conversationv1.A
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	log := r.logger(ws)
 	stamp := turn.GetValue()
 	if stamp == "" {

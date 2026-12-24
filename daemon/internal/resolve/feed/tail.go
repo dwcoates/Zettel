@@ -26,6 +26,7 @@ type tailSub = publish.Mailbox[Publication]
 // tail is one open tail: the subscriber and the token it answers to.
 type tail struct {
 	r     *resolver
+	ws    ids.WorkspaceID
 	f     *feedState
 	sub   *tailSub
 	token *zettelv1.FeedWatchToken
@@ -45,6 +46,7 @@ func (t *tail) Publications(ctx context.Context) (<-chan Publication, func()) {
 		t.sub.Run(ctx, func() {
 			t.r.mu.Lock()
 			delete(t.f.subs, t.sub)
+			t.r.dropDrained(t.ws)
 			t.r.mu.Unlock()
 		})
 	})
@@ -57,6 +59,9 @@ func (r *resolver) Tail(ctx context.Context, ws ids.WorkspaceID, feed feedid.Fee
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.refuses(ws) {
+		return nil, ErrReleased
+	}
 	log := r.logger(ws)
 
 	// A TOKEN ANOTHER DAEMON MINTED IS UNKNOWN HERE, whatever its value: the
@@ -83,7 +88,9 @@ func (r *resolver) Tail(ctx context.Context, ws ids.WorkspaceID, feed feedid.Fee
 		return nil, ErrUnknownToken
 	}
 
-	s := r.state(ws)
+	// THE TOKEN WAS MINTED FROM A STATE THIS WORKSPACE STILL HOLDS: the two go
+	// together, at its release.
+	s := r.workspaces[ws]
 	f := r.feed(s, feed)
 	sub := publish.NewMailbox[Publication](publish.StreamPushes)
 
@@ -115,7 +122,7 @@ func (r *resolver) Tail(ctx context.Context, ws ids.WorkspaceID, feed feedid.Fee
 	log.Debug("daemon.feed.tail_opened",
 		"a feed tail was opened at its pinned start",
 		dlog.Context{"feed": key, "pinned_after": minted.afterSeq, "replayed": replayed, "withheld": withheld, "superseded": superseded})
-	return &tail{r: r, f: f, sub: sub, token: token}, nil
+	return &tail{r: r, ws: ws, f: f, sub: sub, token: token}, nil
 }
 
 // mintToken records a tail address pinned to a feed's current publication.

@@ -122,7 +122,15 @@ func (r *resolver) replayPage(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 	replayed := r.deps.Now()
 	defer r.mu.Unlock()
 	defer r.since(phase(phases, replayOf), replayed)
-	s := r.state(ws)
+	// ONLY A WATCH'S PAGE IS A SESSION FRAME; a reader's load is a request.
+	stateFor := r.frameState
+	if load != nil {
+		stateFor = r.factState
+	}
+	s, ok := stateFor(ws)
+	if !ok {
+		return
+	}
 	log := r.logger(ws)
 	if load != nil && s != load.state {
 		// A BIND RESET THE FEED while the page was being read: it is a page of

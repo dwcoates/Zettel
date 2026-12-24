@@ -64,7 +64,10 @@ func (r *resolver) NetworkFaultOpened(ws ids.WorkspaceID, id string) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	s.networkFaults[id] = true
 	r.logger(ws).Debug(opReconnected, "the feed took a standing network fault",
 		dlog.Context{"fault": id, "standing": len(s.networkFaults)})
@@ -80,7 +83,10 @@ func (r *resolver) NetworkFaultClosed(ws ids.WorkspaceID, id string) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	log := r.logger(ws)
 	if !s.networkFaults[id] {
 		log.Debug(opReconnected, "a fault the feed does not hold as a network fault closed; nothing changed",

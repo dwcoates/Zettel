@@ -56,7 +56,10 @@ func (r *resolver) OnClearReceived(ws ids.WorkspaceID, turn ids.TurnID) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	log := r.logger(ws)
 	s.clearTurns[turn] = true
 	// A /clear draws no user-prompt bubble: it is a directive, and its only
@@ -93,7 +96,10 @@ func (r *resolver) OnCompactReceived(ws ids.WorkspaceID, turn ids.TurnID) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	s.directiveTurns[turn] = true
 	r.logger(ws).Info("daemon.feed.compact_received",
 		"a /compact was accepted; it draws no prompt bubble and its divider follows the shim's compaction",
@@ -108,7 +114,10 @@ func (r *resolver) OnContextCutAborted(ws ids.WorkspaceID, turn ids.TurnID) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	r.retireOptimisticClear(s, turn, "the context cut was refused before it reached the shim")
 	delete(s.clearTurns, turn)
 	delete(s.clearConfirmed, turn)

@@ -145,7 +145,10 @@ func (r *resolver) EditQuestionDraft(ws ids.WorkspaceID, ask string, edit Questi
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return QuestionDraftOutcome{}, ErrReleased
+	}
 	log := r.logger(ws).With(dlog.Context{"ask": ask, "edit": edit.Kind.String()})
 
 	served, ok := s.questionAsks[ask]
@@ -188,7 +191,10 @@ func (r *resolver) ReleaseQuestionDelivery(ws ids.WorkspaceID, ask string) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	served, ok := s.questionAsks[ask]
 	if !ok || !served.open {
 		// THE ASK SETTLED MEANWHILE (its success or failure frame landed
@@ -213,7 +219,10 @@ func (r *resolver) StandingAsk(ws ids.WorkspaceID, target *feedid.Ref) (Standing
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return StandingAsk{}, false
+	}
 	addressed, ok := r.addressedFeedKey(s, target)
 	if !ok {
 		return StandingAsk{}, false

@@ -48,6 +48,8 @@ import (
 //	ErrHistoryUnavailable → LoadFeedThroughError.history_unavailable; OpenFeed
 //	                        and GetFeedPage have no arm for it and answer a
 //	                        transport error (book.go)
+//	ErrReleased → a transport error, on every read (release.go): the workspace
+//	              is another daemon's
 //
 // `feed_undecodable` is deliberately NOT produced here: the server decodes a
 // FeedId before it reaches this package, so a value that does not decode never
@@ -215,6 +217,15 @@ type Resolver interface {
 	// conversation and keeps its rows. `because` is the sentence the record
 	// carries. reset.go states exactly what is dropped and what is kept.
 	ResetWorkspace(ws ids.WorkspaceID, because string)
+
+	// ReleaseWorkspace drops everything the feed holds for a workspace another
+	// daemon now serves for good. IT IS ONE WAY: no call brings the workspace
+	// back in this process. The caller guarantees that the workspace can no
+	// longer be taken back and that its session watcher is closed. A tail still
+	// open keeps its stream and is sent no removals; no new tail or page starts
+	// (ErrReleased). Durable rows stay recorded. release.go states what goes,
+	// what is kept, and how each later call is refused.
+	ReleaseWorkspace(ws ids.WorkspaceID)
 
 	// OnClearReceived draws a /clear's cleared divider the moment the daemon
 	// accepts it, BEFORE the shim round-trip: the red bar and the cleared feed

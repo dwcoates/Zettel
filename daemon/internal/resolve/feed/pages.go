@@ -67,7 +67,10 @@ func (r *resolver) walkPage(ctx context.Context, ws ids.WorkspaceID, feed feedid
 	if open {
 		step.phases = &openingPhases{}
 	}
-	mu := r.loadMu(ws)
+	mu, ok := r.loadMu(ws)
+	if !ok {
+		return nil, nil, nil, ErrReleased
+	}
 	asked := r.deps.Now()
 	mu.Lock()
 	defer mu.Unlock()
@@ -83,7 +86,7 @@ func (r *resolver) walkPage(ctx context.Context, ws ids.WorkspaceID, feed feedid
 		// the section as of the pin, and the tail delivers every change after it.
 		var held *frontendv1.FeedHeld
 		if err == nil && plan == nil && token != nil && feed.Root {
-			held = r.currentHeld(r.state(ws))
+			held = r.currentHeld(r.workspaces[ws])
 		}
 		r.mu.Unlock()
 		if err != nil || plan == nil {
@@ -171,7 +174,10 @@ func (r *resolver) reportOpeningReads(ws ids.WorkspaceID, feed feedid.Feed, read
 // stepPage composes the page walk W owes, or answers the load it needs first;
 // serving moves W to the oldest row served. Called with r.mu held.
 func (r *resolver) stepPage(ws ids.WorkspaceID, feed feedid.Feed, w *walk, step *pageStep) (*frontendv1.FeedPage, *zettelv1.FeedWatchToken, *loadPlan, error) {
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return nil, nil, nil, ErrReleased
+	}
 	f := r.feed(s, feed)
 	log := r.logger(ws)
 	if step.open && !step.newestRead {

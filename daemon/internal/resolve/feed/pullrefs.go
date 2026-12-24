@@ -36,6 +36,9 @@ func (r *resolver) SetPullTarget(ws ids.WorkspaceID, target *pullrefs.Target) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.refuses(ws) {
+		return
+	}
 	r.setPullTarget(ws, target)
 }
 
@@ -45,6 +48,9 @@ func (r *resolver) SetPullTargetUnowned(ws ids.WorkspaceID, configDir string) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.refuses(ws) {
+		return
+	}
 	r.setPullTarget(ws, nil)
 	r.pullUnowned[ws] = configDir
 	r.logger(ws).Debug("daemon.feed.pull_target", "the workspace's account has no GitHub owner; its pull request references link nowhere", dlog.Context{

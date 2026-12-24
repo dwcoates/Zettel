@@ -111,7 +111,14 @@ func (r *resolver) signedInRow(s *wsState, f *feedState, row *frontendv1.FeedRow
 func (r *resolver) OnSignedIn(ws ids.WorkspaceID) error {
 	r.prime(ws)
 	r.mu.Lock()
-	outcome := r.answerSignIn(r.state(ws))
+	// A SIGN-IN IS TOLD TO EVERY LISTED WORKSPACE of its account, so a released
+	// one is no failure: the serving daemon answers its cards.
+	s, ok := r.factState(ws)
+	if !ok {
+		r.mu.Unlock()
+		return nil
+	}
+	outcome := r.answerSignIn(s)
 	// THE RECORD RUNS AS THE LOCK IS RELEASED (storework.go), so its outcome
 	// is read after it.
 	r.mu.Unlock()

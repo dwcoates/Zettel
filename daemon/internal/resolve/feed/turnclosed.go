@@ -34,7 +34,10 @@ func (r *resolver) OnTurnClosed(ws ids.WorkspaceID, turn ids.TurnID, close wsm.R
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	// A FOLDED PROMPT'S TURN NEVER RAN: its bubble was drawn under the turn it
 	// joined, whose own terminal settles it, so there is no ending to draw.
 	if close.How == wsm.CloseFolded {

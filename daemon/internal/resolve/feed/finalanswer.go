@@ -247,7 +247,11 @@ func (r *resolver) raiseAnswerFault(s *wsState, turn, unit, why string, message 
 	ws, log := s.id, r.logger(s.id)
 	r.afterUnlock(func(hold storeHold) {
 		recorded := r.answerVerdictRecorded(log, ws, turn, unit, why)
-		hold.settle(func() { r.raiseAnswerFaultJudged(r.state(ws), verdict, recorded) })
+		hold.settle(func() {
+			if s, ok := r.factState(ws); ok {
+				r.raiseAnswerFaultJudged(s, verdict, recorded)
+			}
+		})
 	})
 }
 
@@ -302,7 +306,7 @@ func (r *resolver) raiseAnswerFaultJudged(s *wsState, verdict answerVerdict, rec
 				"the final-answer fault could not be recorded; the footer carries no line for it",
 				dlog.Context{"turn": turn, "unit": unit, "why": why, "cause": err.Error()})
 			hold.settle(func() {
-				if s := r.state(ws); s.answerFault == fault {
+				if s, ok := r.factState(ws); ok && s.answerFault == fault {
 					s.answerFault = nil
 				}
 			})

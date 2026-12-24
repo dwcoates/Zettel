@@ -29,6 +29,9 @@ func (r *resolver) DrawLinks(ws ids.WorkspaceID, parsed *frontendv1.ParsedProse)
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.refuses(ws) {
+		return
+	}
 	r.drawLinks(ws, parsed, false)
 }
 

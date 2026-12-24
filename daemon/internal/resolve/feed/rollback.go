@@ -244,7 +244,12 @@ func answersPrompt(row *frontendv1.FeedRow) bool {
 func (r *resolver) RollBackTurns(ws ids.WorkspaceID, turns []ids.TurnID) error {
 	r.prime(ws)
 	r.mu.Lock()
-	outcome := r.rollBackTurnsLocked(r.state(ws), ws, turns)
+	s, ok := r.factState(ws)
+	if !ok {
+		r.mu.Unlock()
+		return ErrReleased
+	}
+	outcome := r.rollBackTurnsLocked(s, ws, turns)
 	// THE RECORD RUNS AS THE LOCK IS RELEASED (storework.go), so its outcome
 	// is read after it.
 	r.mu.Unlock()
@@ -303,7 +308,10 @@ func (r *resolver) HoldTurns(ws ids.WorkspaceID, turns []ids.TurnID) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	for _, turn := range turns {
 		s.rollingBack[turn] = true
 	}
@@ -317,7 +325,11 @@ func (r *resolver) ReleaseTurns(ws ids.WorkspaceID, turns []ids.TurnID) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.releaseTurnsLocked(r.state(ws), ws, turns)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
+	r.releaseTurnsLocked(s, ws, turns)
 }
 
 // releaseTurnsLocked is ReleaseTurns under the resolver's lock.
@@ -353,7 +365,10 @@ func (r *resolver) WithholdDrawnTurns(ws ids.WorkspaceID, turns []ids.TurnID) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	cut := map[ids.TurnID]bool{}
 	for _, turn := range turns {
 		cut[turn] = s.rollingBack[turn]

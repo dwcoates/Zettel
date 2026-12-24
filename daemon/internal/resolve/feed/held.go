@@ -111,7 +111,10 @@ func (r *resolver) FoldHeldPrompts(ws ids.WorkspaceID, held []wsm.HeldPrompt, at
 func (r *resolver) installHeld(ws ids.WorkspaceID, held []wsm.HeldPrompt, atColdGate bool, folds []holds.Fold) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	h := r.heldOf(ws)
 	h.prompts, h.atColdGate = held, atColdGate
 	r.logger(ws).Debug(opHeld, "the held section took the standing holds", dlog.Context{
@@ -125,7 +128,10 @@ func (r *resolver) SetEditing(ws ids.WorkspaceID, turn ids.TurnID) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	r.heldOf(ws).editing = turn
 	r.logger(ws).Debug(opHeld, "the held section took the edit standing", dlog.Context{"editing_turn": string(turn)})
 	r.publishHeld(s, nil, nil)
@@ -150,7 +156,10 @@ func (r *resolver) SetRelaunching(ws ids.WorkspaceID, relaunching bool) {
 func (r *resolver) setShimStart(ws ids.WorkspaceID, set func(*heldState)) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	h := r.heldOf(ws)
 	before := holds.StartOf(h.loading, h.relaunching)
 	set(h)
@@ -292,7 +301,10 @@ func (r *resolver) SetIngressPending(ws ids.WorkspaceID, entries []holds.Ingress
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	h := r.heldOf(ws)
 	h.ingress = entries
 	stated := make(map[string]bool, len(entries))
@@ -320,7 +332,10 @@ func (r *resolver) ClaimIngress(ws ids.WorkspaceID, key string, turn ids.TurnID)
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	h := r.heldOf(ws)
 	h.claims[key] = turn
 	r.logger(ws).Debug(opHeld, "an ingress entry's turn was claimed", dlog.Context{"idempotency_key": key, "turn": string(turn)})
@@ -333,7 +348,10 @@ func (r *resolver) DropIngress(ws ids.WorkspaceID, key string) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	h := r.heldOf(ws)
 	kept := h.ingress[:0:0]
 	for _, entry := range h.ingress {

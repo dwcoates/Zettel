@@ -40,6 +40,11 @@ type primedWorkspace struct {
 	birth *primedBirth
 	pulls *primedPulls
 
+	// loads serializes the workspace's page loads across the read they make
+	// off r.mu (book.go loadMu). It is the workspace's one: an entry goes only
+	// with the workspace's release, after which no load is given one.
+	loads sync.Mutex
+
 	// mu guards the logger, which is resolved again by every prime until it
 	// resolves for good (a cancelled registry read is retried).
 	mu        sync.Mutex
@@ -106,13 +111,17 @@ const (
 
 // prime reads every one of WORKSPACES' once-per-process facts not read yet,
 // off the resolver's mutex. It is called with the mutex NOT held (the feed
-// test harness's store guard fails a prime made under it).
+// test harness's store guard fails a prime made under it). A RELEASED
+// WORKSPACE IS NOT PRIMED: nothing is read for it (release.go).
 func (r *resolver) prime(workspaces ...ids.WorkspaceID) {
 	for _, ws := range workspaces {
 		if ws == "" {
 			continue
 		}
-		entry := r.primedEntry(ws)
+		entry, ok := r.primedEntry(ws)
+		if !ok {
+			continue
+		}
 		entry.once.Do(func() { r.readPrimed(ws, entry) })
 		r.primeLogger(ws, entry)
 		// ITS OWN NAME, which a row in another workspace draws (names.go),
@@ -121,10 +130,20 @@ func (r *resolver) prime(workspaces ...ids.WorkspaceID) {
 	}
 }
 
-// primedEntry answers WS's primed entry, creating it empty.
-func (r *resolver) primedEntry(ws ids.WorkspaceID) *primedWorkspace {
+// primedEntry answers WS's primed entry, creating it empty, and false for a
+// released workspace, which has none.
+//
+// NO ENTRY OUTLIVES A RELEASE, whichever way the two run: the release marks
+// the workspace and then deletes its entry, and this stores an entry and then
+// reads the mark. An entry stored before the delete is deleted by it; one
+// stored after the delete was stored after the mark, so it is taken back here.
+func (r *resolver) primedEntry(ws ids.WorkspaceID) (*primedWorkspace, bool) {
 	entry, _ := r.primes.LoadOrStore(ws, &primedWorkspace{})
-	return entry.(*primedWorkspace)
+	if r.isReleased(ws) {
+		r.primes.CompareAndDelete(ws, entry)
+		return nil, false
+	}
+	return entry.(*primedWorkspace), true
 }
 
 // primedFor answers WS's primed entry for a use under the mutex. A workspace

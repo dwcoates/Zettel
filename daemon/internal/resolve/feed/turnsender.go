@@ -33,7 +33,11 @@ func (r *resolver) SenderTurn(ws ids.WorkspaceID, turn ids.TurnID, sender *ids.W
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.state(ws).senderTurn(turn, sender)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
+	s.senderTurn(turn, sender)
 	if sender != nil {
 		r.logger(ws).Debug("daemon.feed.turn_sender", "the feed took the workspace that sent a turn's prompt", dlog.Context{
 			"turn": string(turn), "sent_by": string(*sender)})
@@ -59,7 +63,15 @@ func (r *resolver) PromptHeader(ws ids.WorkspaceID, turn ids.TurnID, origin conv
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.promptHeader(r.state(ws), turn, origin)
+	s, ok := r.factState(ws)
+	if !ok {
+		// AS A WORKSPACE WITH NO RECORDED SENDER ANSWERS (promptHeader).
+		if origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT {
+			return nil
+		}
+		return receivedFromWorkspace(unnamedWorkspaceSender, false)
+	}
+	return r.promptHeader(s, turn, origin)
 }
 
 // promptHeader is PromptHeader with r.mu held.
@@ -143,7 +155,10 @@ func (r *resolver) SentPrompt(sender ids.WorkspaceID, recipient, key string, sai
 	r.prime(sender)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(sender)
+	s, ok := r.factState(sender)
+	if !ok {
+		return
+	}
 	root := feedid.Feed{Root: true}
 	prompt := &frontendv1.FeedAgentPrompt{
 		Address: sentToPeerSession(recipient, &frontendv1.FeedAgentPromptAddressPeerSession{

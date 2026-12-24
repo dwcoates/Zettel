@@ -21,7 +21,11 @@ func (r *resolver) AsksStanding(ws ids.WorkspaceID) []*conversationv1.SessionOpe
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	open := openAsks(r.state(ws))
+	s, ok := r.factState(ws)
+	if !ok {
+		return nil
+	}
+	open := openAsks(s)
 	asks := make([]*conversationv1.SessionOpenAsk, 0, len(open))
 	for _, a := range open {
 		switch a.kind {

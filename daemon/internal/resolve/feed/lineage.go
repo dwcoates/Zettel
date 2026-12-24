@@ -55,7 +55,10 @@ func (r *resolver) NoteLineage(ws ids.WorkspaceID, segments []LineageSegment) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	s.lineage = segments
 	s.inheritedAgents = make(map[string]bool, len(segments))
 	books := make([]string, 0, len(segments))

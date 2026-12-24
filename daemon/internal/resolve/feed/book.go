@@ -328,9 +328,17 @@ func (r *resolver) planOpening(s *wsState, f *feedState) (loadPlan, bool) {
 
 // loadMu answers the mutex that serializes one workspace's page loads, so two
 // readers never read and draw the same older page twice. It is held across
-// the read, which is why it is not the resolver's own mutex.
-func (r *resolver) loadMu(ws ids.WorkspaceID) *sync.Mutex {
-	return r.loads.For(ws)
+// the read, which is why it is not the resolver's own mutex. A released
+// workspace loads nothing: false. Called once WS is primed.
+func (r *resolver) loadMu(ws ids.WorkspaceID) (*sync.Mutex, bool) {
+	entry, ok := r.primes.Load(ws)
+	if !ok {
+		if r.refuses(ws) {
+			return nil, false
+		}
+		panic(fmt.Sprintf("feed: a page of workspace %s was asked for without the workspace being primed; every entry point naming a workspace primes it first (prime.go)", ws))
+	}
+	return &entry.(*primedWorkspace).loads, true
 }
 
 // loaded is what one load drew in its feed: the oldest row, when it drew any.
@@ -499,8 +507,8 @@ func (r *resolver) readPlanned(ctx context.Context, plan loadPlan) (*conversatio
 func (r *resolver) mainAgentID(ws ids.WorkspaceID) *conversationv1.AgentId {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if main := r.state(ws).mainAgent; main != "" {
-		return &conversationv1.AgentId{Value: main}
+	if s, ok := r.factState(ws); ok && s.mainAgent != "" {
+		return &conversationv1.AgentId{Value: s.mainAgent}
 	}
 	return nil
 }
@@ -546,6 +554,9 @@ func (r *resolver) SourceUp(ws ids.WorkspaceID) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.refuses(ws) {
+		return
+	}
 	s, ok := r.workspaces[ws]
 	if !ok {
 		return
@@ -573,7 +584,10 @@ func (r *resolver) NoteFreshBook(ws ids.WorkspaceID) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	f := r.feed(s, feedid.Feed{Root: true})
 	f.book.newestLoaded = true
 	f.book.liveSince = false
@@ -600,7 +614,13 @@ func (r *resolver) kickWaitingFeed(s *wsState, f *feedState, addr feedid.Feed, w
 	inflight.ForWorkspace(string(ws)).Go(func() {
 		ctx, cancel := clock.System{}.WithTimeout(context.Background(), historyKickBound)
 		defer cancel()
-		if _, err := r.loadPushed(ctx, ws, addr, true); err != nil {
+		_, err := r.loadPushed(ctx, ws, addr, true)
+		if errors.Is(err, ErrReleased) {
+			// THE READERS ARE THE SERVING DAEMON'S NOW; the refusal is recorded
+			// where it was made (release.go).
+			return
+		}
+		if err != nil {
 			r.lockedLogger(ws).Error("daemon.feed.history_kick_failed",
 				"the newest page a waiting reader needed could not be loaded; its next open reads it again",
 				dlog.Context{"feed": f.key, "cause": err.Error()})
@@ -632,7 +652,12 @@ func (r *resolver) ReadNewest(ctx context.Context, ws ids.WorkspaceID) error {
 		return err
 	}
 	r.mu.Lock()
-	f := r.feed(r.state(ws), feedid.Feed{Root: true})
+	s, ok := r.factState(ws)
+	if !ok {
+		r.mu.Unlock()
+		return ErrReleased
+	}
+	f := r.feed(s, feedid.Feed{Root: true})
 	heldPages, gaps := len(f.book.bounds), len(f.book.gaps)
 	r.mu.Unlock()
 	r.lockedLogger(ws).Info("daemon.feed.read_newest",
@@ -644,18 +669,22 @@ func (r *resolver) ReadNewest(ctx context.Context, ws ids.WorkspaceID) error {
 // loadPushedSourced is loadPushed answering ErrNoHistorySource when no source
 // was up to read the page from, rather than reporting nothing loaded.
 func (r *resolver) loadPushedSourced(ctx context.Context, ws ids.WorkspaceID, addr feedid.Feed, newest bool) (bool, error) {
-	mu := r.loadMu(ws)
+	mu, ok := r.loadMu(ws)
+	if !ok {
+		return false, ErrReleased
+	}
 	mu.Lock()
 	defer mu.Unlock()
 
 	r.mu.Lock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		r.mu.Unlock()
+		return false, ErrReleased
+	}
 	f := r.feed(s, addr)
 	_, bounded := r.deliverable(s, f, "load_pushed")
-	var (
-		plan loadPlan
-		ok   bool
-	)
+	var plan loadPlan
 	if newest {
 		plan, ok = r.planOpening(s, f)
 	} else {
