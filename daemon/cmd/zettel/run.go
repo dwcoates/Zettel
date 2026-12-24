@@ -33,6 +33,7 @@ import (
 	"zettel/daemon/internal/runtimemetrics"
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/server"
+	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/tempdirs"
 	"zettel/daemon/internal/wsm"
@@ -210,6 +211,11 @@ func run(ctx context.Context, opts options, h hooks) error {
 	if h.Started.IsZero() || h.Now == nil {
 		return errors.New("zettel: the process's start and a clock are required to time its boot")
 	}
+	// WHERE THE START'S TIME GOES is timed from the process's start and written
+	// as one record when it serves (recordStartSteps). A start that fails says
+	// why itself, and writes none.
+	steps := startsteps.New(h.Started, h.Now)
+	leaveStep := steps.Enter("surfaces")
 	contracts := envc.Load()
 	if opts.fake {
 		contracts = contracts.WithFake(true)
@@ -386,9 +392,12 @@ func run(ctx context.Context, opts options, h hooks) error {
 		}
 	})
 
+	leaveStep()
+	leaveStep = steps.Enter("claim")
 	claimStart := time.Now()
 	claim, verdict, err := bindClaim(layout.DaemonAddr(), 0)
 	claimWaited := time.Since(claimStart)
+	leaveStep()
 	if err != nil {
 		if errors.Is(err, daemonaddr.ErrClaimed) {
 			// THE MECHANISM WORKING. Emacs spawns a daemon whenever it cannot
@@ -620,7 +629,9 @@ func run(ctx context.Context, opts options, h hooks) error {
 		})
 	}
 
+	leaveStep = steps.Enter("open_state")
 	db, err := openState(ctx, layout, log, joining, temporary, unsynced, memory, metricsSurface)
+	leaveStep()
 	if err != nil {
 		return err
 	}
@@ -677,6 +688,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	// state-root loss stops the shims on the way out (see standDownShims).
 	var ended standDownRecord
 
+	leaveStep = steps.Enter("graph")
 	built, err := h.Graph(serving, process{
 		Died:       died,
 		Elders:     elders,
@@ -697,6 +709,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 			stopServing()
 		},
 	})
+	leaveStep()
 	if err != nil {
 		log.Error("daemon.cmd.graph", "the component graph could not be built", dlog.Context{
 			"error": err.Error(),
@@ -750,7 +763,9 @@ func run(ctx context.Context, opts options, h hooks) error {
 	if err != nil {
 		return fmt.Errorf("zettel: build the boot sequence: %w", err)
 	}
-	report, err := reconcile(ctx, log, sequence, h.BootStall)
+	leaveStep = steps.Enter("reconcile")
+	report, err := reconcile(startsteps.With(ctx, steps), log, sequence, h.BootStall)
+	leaveStep()
 	if err != nil {
 		return err
 	}
@@ -767,7 +782,9 @@ func run(ctx context.Context, opts options, h hooks) error {
 		"gone_serving":         len(report.GoneServingReleased),
 	})
 
+	leaveStep = steps.Enter("server")
 	srv, err := h.Server(built.Server)
+	leaveStep()
 	if err != nil {
 		return fmt.Errorf("zettel: build the server: %w", err)
 	}
@@ -779,7 +796,10 @@ func run(ctx context.Context, opts options, h hooks) error {
 	if built.Bind != nil {
 		built.Bind(srv)
 	}
-	if err := primeOpeningViews(serving, log, built.Prime); err != nil {
+	leaveStep = steps.Enter("opening_views")
+	err = primeOpeningViews(startsteps.With(serving, steps), log, built.Prime)
+	leaveStep()
+	if err != nil {
 		return err
 	}
 	// The background loops start only now, for the same reason: each of them
@@ -888,6 +908,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 		"joining": joining,
 	})
 	bootTimer.Reached(restarttiming.BootServing)
+	recordStartSteps(log, steps)
 	// THE ACCEPT LOOP'S ERRORS ARE THE DAEMON'S OWN. A
 	// listener that stops accepting while this process keeps running is a
 	// daemon that is listening and dead — the state Emacs cannot tell from a
@@ -1887,6 +1908,23 @@ func nameClaimHolder(record dlog.Context, err error, procs identityReader) {
 		record["holder"] = id.Name
 		record["holder_ppid"] = id.PPID
 	}
+}
+
+// recordStartSteps writes the start's one record of where its time went, from
+// the process's start to serving: every step's own time, which together are the
+// whole of it, and how many times it was entered.
+func recordStartSteps(log dlog.Logger, steps *startsteps.Recorder) {
+	total, taken := steps.End()
+	took, entered := make(map[string]float64, len(taken)), make(map[string]int, len(taken))
+	for name, step := range taken {
+		took[name] = float64(step.Took.Microseconds()) / 1000
+		if name != startsteps.Other {
+			entered[name] = step.Entered
+		}
+	}
+	log.Info("daemon.cmd.start_steps", "the start's steps took {total_ms} ms in all", dlog.Context{
+		"total_ms": total.Milliseconds(), "steps_ms": took, "entered": entered,
+	})
 }
 
 // primeOpeningViews publishes what a client must be able to receive before it

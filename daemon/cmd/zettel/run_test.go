@@ -39,6 +39,7 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/server/servertest"
+	"zettel/daemon/internal/startsteps"
 	"zettel/daemon/internal/wsm"
 
 	"zettel/logging"
@@ -1231,6 +1232,36 @@ func TestPrimeOpeningViewsRecordsHowLongThePublishTook(t *testing.T) {
 	}
 	if _, ok := rec.Context["took_ms"]; !ok {
 		t.Fatalf("the opening views' record %+v carries no took_ms", rec.Context)
+	}
+}
+
+func TestRecordStartStepsWritesWhereTheWholeStartWent(t *testing.T) {
+	// Arrange: a start that waited one second in no step, then two in one.
+	log := dlog.NewTestLogger()
+	at := time.Unix(1_000, 0)
+	steps := startsteps.New(at, func() time.Time { return at })
+	at = at.Add(time.Second)
+	leave := steps.Enter("graph")
+	at = at.Add(2 * time.Second)
+	leave()
+
+	// Act.
+	recordStartSteps(log, steps)
+
+	// Assert.
+	rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.cmd.start_steps"})
+	if !ok || len(log.Records()) != 1 {
+		t.Fatalf("records = %+v, want the start's one record", log.Records())
+	}
+	want := dlog.Context{
+		"total_ms": int64(3000),
+		"steps_ms": map[string]float64{startsteps.Other: 1000, "graph": 2000},
+		"entered":  map[string]int{"graph": 1},
+	}
+	for field, value := range want {
+		if !reflect.DeepEqual(rec.Context[field], value) {
+			t.Fatalf("%s = %v, want %v", field, rec.Context[field], value)
+		}
 	}
 }
 
