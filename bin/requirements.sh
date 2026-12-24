@@ -129,7 +129,7 @@
 #
 # PACKAGES COME FROM THE PLATFORM'S OWN PACKAGE MANAGER: Homebrew on macOS, and
 # on Linux the distribution's, the first of apt, dnf, pacman and zypper on PATH
-# (package_manager). An entry names its package for each under `install`
+# (PACKAGE_MANAGER). An entry names its package for each under `install`
 # (`brew`, `apt`, `dnf`, `pacman`, `zypper`). A program its publisher installs
 # and updates itself names that installer instead (`script`, a URL), with what
 # is left to the user after it (`then`). A program no Linux package manager
@@ -148,6 +148,15 @@
 # and HOME / PATH.
 
 set -euo pipefail
+
+# Here-documents and here-strings go to regular files, never to a pipe whose
+# write can hang before its reader starts (AGENTS.md, the shell pipe rules).
+BASH_COMPAT=50
+
+# A replacement in ${text//pattern/$value} is VALUE as it stands. Bash 5.2 reads
+# an `&` in it as the matched text, so a home at /r&d expanded wrongly. A bash
+# with no such option never does that, and refusing its name is all that can fail.
+shopt -u patsub_replacement 2>/dev/null || true
 
 THIS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=lib-signing.sh
@@ -226,17 +235,20 @@ platform() {
 # manifests name is installed into, and STATE_DIR the daemon's state directory.
 # shellcheck source=lib-home.sh
 . "$THIS_DIR/lib-home.sh"
-ZETTEL_SERVICE_PLATFORM="$(platform)"
-ZETTEL_DIR="$(ZETTEL_SERVICE_PLATFORM="$ZETTEL_SERVICE_PLATFORM" zettel_home)"
+# THIS_PLATFORM is the run's platform, asked for once: it cannot change under a
+# run, and every entry's check needs it.
+THIS_PLATFORM="$(platform)"
+ZETTEL_SERVICE_PLATFORM="$THIS_PLATFORM"
+zettel_home_facts
+ZETTEL_DIR="$ZETTEL_FACT_HOME"
 # NAMED_HOME is that home when it is not the platform's own, else empty: a
 # service definition states it, since no service manager would tell the program.
-NAMED_HOME=""
-[ "$ZETTEL_DIR" = "$(ZETTEL_SERVICE_PLATFORM="$ZETTEL_SERVICE_PLATFORM" zettel_home_default)" ] || NAMED_HOME="$ZETTEL_DIR"
-STATE_DIR="$(ZETTEL_SERVICE_PLATFORM="$ZETTEL_SERVICE_PLATFORM" zettel_state_dir)"
+NAMED_HOME="$ZETTEL_FACT_NAMED_HOME"
+STATE_DIR="$ZETTEL_FACT_STATE_DIR"
 # LABEL_SUFFIX and METRICS_PORT keep an install in a home of its own apart from
 # the default one beside it (proto/vocab/home.json).
-LABEL_SUFFIX="$(ZETTEL_SERVICE_PLATFORM="$ZETTEL_SERVICE_PLATFORM" zettel_label_suffix)"
-METRICS_PORT="$(ZETTEL_SERVICE_PLATFORM="$ZETTEL_SERVICE_PLATFORM" zettel_metrics_port)"
+LABEL_SUFFIX="$ZETTEL_FACT_LABEL_SUFFIX"
+METRICS_PORT="$ZETTEL_FACT_METRICS_PORT"
 
 # machine: this machine as a release names it, `<platform>-<arch>` with the
 # arch spelled the way Go and most publishers do (arm64, amd64).
@@ -255,8 +267,8 @@ machine() {
 # command_link kind), not every program's.
 find_program() { PATH="$PATH:$BIN_DIR" command -v "$1" 2>/dev/null; }
 
-# The Linux package managers install knows, in the order package_manager
-# prefers them.
+# The Linux package managers install knows, in the order
+# resolve_package_manager prefers them.
 LINUX_PACKAGE_MANAGERS="apt dnf pacman zypper"
 
 # PACKAGE_MANAGER is the package manager an entry's packages come from, resolved
@@ -268,7 +280,7 @@ LINUX_PACKAGE_MANAGERS="apt dnf pacman zypper"
 PACKAGE_MANAGER=""
 
 resolve_package_manager() {
-  if [ "$(platform)" = darwin ]; then
+  if [ "$THIS_PLATFORM" = darwin ]; then
     PACKAGE_MANAGER=brew
     return
   fi
@@ -287,9 +299,6 @@ resolve_package_manager() {
     fi
   done
 }
-
-# package_manager: this run's package manager (PACKAGE_MANAGER).
-package_manager() { printf '%s\n' "$PACKAGE_MANAGER"; }
 
 # package_manager_command PM: the command PM runs as.
 package_manager_command() {
@@ -352,7 +361,7 @@ packages() {
 . "$THIS_DIR/lib-service.sh"
 # shellcheck source=lib-emacs.sh
 . "$THIS_DIR/lib-emacs.sh"
-SERVICE_PLATFORM="$(platform)"
+SERVICE_PLATFORM="$THIS_PLATFORM"
 
 # The repository's MAIN worktree. A skill link must never point into a linked
 # worktree, whose path dangles the moment it is pruned, so repo-relative skill
@@ -385,15 +394,40 @@ worktrees_read_or_die() {
   [ "$WORKTREES_READ" = 1 ] || { err "worktrees: asked before resolve_worktrees read the list; an entry kind that asks is missing from resolve_worktrees"; exit 2; }
 }
 
+# linked_roots: leave every linked worktree's root, spelled physically, in
+# LINKED_ROOTS. They are resolved once per worktree list: every link's check asks
+# for all of them, and a repository can have hundreds (one link's check among 165
+# worktrees cost 3.4 s of CPU, 2026-12-24).
+LINKED_ROOTS=()
+LINKED_ROOTS_OF=""
+linked_roots() {
+  local root
+  worktrees_read_or_die
+  [ "$LINKED_ROOTS_OF" != "$WORKTREE_ROOTS" ] || return 0
+  LINKED_ROOTS=()
+  while IFS= read -r root; do
+    [ -z "$root" ] || LINKED_ROOTS+=("$root")
+  done < <(module_linked_worktrees | physical_paths)
+  LINKED_ROOTS_OF="$WORKTREE_ROOTS"
+}
+
 # resolve_worktrees: read the module repository's worktree list into
 # WORKTREE_ROOTS, in the script's own shell so every later subshell reads it,
 # when any loaded entry asks about worktrees: a link (its source is resolved in
 # the main worktree and refused inside a linked one), or a holder or service
 # (installed from the main checkout only). A run that needs none never asks git.
 resolve_worktrees() {
-  local needed
-  needed="$(printf '%s\n' "$ENTRIES" | jq -s 'any(.[]; (.kind | IN("skill_link", "command_link", "socket_holder", "service", "emacs_packages")) or ((.source | type) == "object" and .source.repo != null))')" || { err "worktrees: reading the loaded entries' kinds failed"; exit 2; }
-  [ "$needed" = true ] || return 0
+  local e kind repo needed=""
+  for e in ${FIELD_JSON[@]+"${FIELD_JSON[@]}"}; do
+    field_into kind "$e" .kind
+    case "$kind" in skill_link|command_link|socket_holder|service|emacs_packages) needed=1; break ;; esac
+    # Only a source that is an object can name one: a git hook's is a path.
+    fields_of "$e"
+    case "$FIELDS_OF" in *$'\n.source\tobject\t'*) ;; *) continue ;; esac
+    field_into repo "$e" .source.repo
+    if [ -n "$repo" ]; then needed=1; break; fi
+  done
+  [ -n "$needed" ] || return 0
   WORKTREE_ROOTS="$(worktree_list "$MODULE_DIR")" || { err "worktrees: git worktree list failed for $MODULE_DIR"; exit 2; }
   [ -n "$WORKTREE_ROOTS" ] || { err "worktrees: git worktree list answered no worktree for $MODULE_DIR"; exit 2; }
   WORKTREES_READ=1
@@ -416,24 +450,21 @@ load_manifests() {
     exit 2
   fi
   [ -f "$ROOT_MANIFEST" ] || { err "load: no root manifest at $ROOT_MANIFEST"; exit 2; }
-  local rel all
+  local rel loaded line
   local files=("$ROOT_MANIFEST")
   while IFS= read -r rel; do
     [ -n "$rel" ] || continue
     [ -f "$MODULE_DIR/$rel" ] || { err "load: $ROOT_MANIFEST includes $rel, which does not exist"; exit 2; }
     files+=("$MODULE_DIR/$rel")
   done < <(jq -r '.includes // [] | .[]' "$ROOT_MANIFEST")
-  # One jq reads them all. It reads them as `inputs`, so an error in any of them
-  # ends it (over files of its own it answers for the last alone), and it counts
-  # them, since an empty file holds no manifest and no error.
-  all="$(jq -nc --argjson files "${#files[@]}" '
-    [inputs | {file: input_filename, manifest: .}]
-    | if length == $files then .[] else error("\($files) manifests were named and \(length) read") end
-    | .file as $f | .manifest.system as $s | .manifest.requirements[] | . + {_system: $s, _file: $f}' "${files[@]}")" \
-    || refuse_broken_manifests "${files[@]}"
-  validate_features
-  validate_entries "$all"
-  # Keep the first declaration of each id; validate_entries proved the rest equal.
+  # One jq reads them all, holds them to the contract (MANIFEST_CONTRACT_JQ) and
+  # answers "entries" and the entries to load, or "problems" and what is wrong. It
+  # reads them as `inputs`, so an error in any of them ends it (over files of its
+  # own it answers for the last alone), and it counts them, since an empty file
+  # holds no manifest and no error.
+  #
+  # Of entries that share an id the first declaration stays; the contract proved
+  # the rest equal.
   # INSTALL ORDER FOLLOWS FROM WHAT AN ENTRY IS, never from where its manifest
   # puts it: the programs a package manager installs, then what those programs
   # make for the entries after it (a go_install program needs go, a signing
@@ -441,13 +472,36 @@ load_manifests() {
   # machine go stood after the services built with it, and the signing identity
   # after the Emacs signed with it (GitHub macOS runner, 2026-12-23). sort_by is
   # stable, so entries of one rank keep their manifests' order.
-  ENTRIES="$(printf '%s\n' "$all" | jq -sc '
+  # THE ENTRIES OF AN INSTALL IN A HOME OF ITS OWN are settled there: its
+  # services carry their own labels, its apps stand in the home's Applications
+  # folder, and it retires nothing, since what an earlier install left is the
+  # default home's.
+  loaded="$(jq -nr --argjson files "${#files[@]}" --arg known "$FEATURES" \
+    --arg named "$NAMED_HOME" --arg suffix "$LABEL_SUFFIX" --arg apps "$NAMED_HOME/Applications/" "$MANIFEST_CONTRACT_JQ"'
     def rank: if .kind == "program" and .install.go_install == null then 0
       elif .kind == "program" or .kind == "signing_identity" then 1
       else 2 end;
-    reduce .[] as $e ({seen: {}, out: []};
-      if .seen[$e.id] then . else .seen[$e.id] = true | .out += [$e] end) | .out | sort_by(rank) | .[]')"
-  [ -z "$NAMED_HOME" ] || settle_in_named_home
+    def settled: del(.retires)
+      | if .label and (.kind == "service" or .kind == "socket_holder") then .label += $suffix else . end
+      | (.. | strings) |= sub("^(~|)/Applications/"; $apps);
+    [inputs | {file: input_filename, manifest: .}]
+    | if length == $files then . else error("\($files) manifests were named and \(length) read") end
+    | [.[] | .file as $f | .manifest.system as $s | .manifest.requirements[] | . + {_system: $s, _file: $f}]
+    | [problems($known | split(" "))] as $problems
+    | if ($problems | length) > 0 then "problems", $problems[] else "entries",
+        (reduce .[] as $e ({seen: {}, out: []};
+            if .seen[$e.id] then . else .seen[$e.id] = true | .out += [$e] end)
+          | .out | sort_by(rank) | .[] | if $named == "" then . else settled end | tojson) end' "${files[@]}")" \
+    || refuse_broken_manifests "${files[@]}"
+  validate_features
+  case "$loaded" in
+    entries|entries$'\n'*) ;;
+    *)
+      while IFS= read -r line; do err "manifest: $line"; done < <(printf '%s\n' "${loaded#problems$'\n'}")
+      exit 2 ;;
+  esac
+  ENTRIES="${loaded#entries}"
+  ENTRIES="${ENTRIES#$'\n'}"
 }
 
 # refuse_broken_manifests FILE...: end the run naming each FILE that is no
@@ -462,38 +516,40 @@ refuse_broken_manifests() {
   exit 2
 }
 
-# settle_in_named_home: the entries of an install in a home of its own. Its
-# services carry their own labels, its apps stand in the home's Applications
-# folder, and it retires nothing, since what an earlier install left is the
-# default home's.
-settle_in_named_home() {
-  ENTRIES="$(printf '%s\n' "$ENTRIES" | jq -c --arg suffix "$LABEL_SUFFIX" --arg apps "$NAMED_HOME/Applications/" '
-    del(.retires)
-    | if .label and (.kind == "service" or .kind == "socket_holder") then .label += $suffix else . end
-    | (.. | strings) |= sub("^(~|)/Applications/"; $apps)')"
-}
-
-# prepare_entries: what every verb that checks entries reads once per run, after
-# load_manifests: the worktree list and every entry's fields. list asks neither.
+# prepare_entries: what every verb that acts on entries reads once per run, after
+# load_manifests: every entry's fields, and the worktree list. list asks for
+# neither.
 prepare_entries() {
-  resolve_worktrees
   index_fields
+  only_is_an_entry
+  resolve_worktrees
 }
 
 # FEATURES are the optional features an entry may name in `enabled_by`; the
 # daemon reads the same ones (daemon/internal/features).
 FEATURES="chesscom slack"
 
-# feature_var FEATURE: the variable that turns FEATURE on.
-feature_var() { printf 'ZETTEL_%s\n' "$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')"; }
+# feature_var FEATURE: leave the name of the variable that turns FEATURE on in
+# FEATURE_VAR. Bash 3.2 has no upper-casing of its own.
+FEATURE_VAR=""
+feature_var() {
+  local rest="$1" c before lower=abcdefghijklmnopqrstuvwxyz upper=ABCDEFGHIJKLMNOPQRSTUVWXYZ
+  FEATURE_VAR=ZETTEL_
+  while [ -n "$rest" ]; do
+    c="${rest:0:1}"; rest="${rest:1}"
+    before="${lower%%"$c"*}"
+    [ "$before" = "$lower" ] || c="${upper:${#before}:1}"
+    FEATURE_VAR="$FEATURE_VAR$c"
+  done
+}
 
 # validate_features: every feature's variable is on, off or unset; any other
 # value is a mistake of the user's, never a feature guessed off.
 validate_features() {
   local f var value
   for f in $FEATURES; do
-    var="$(feature_var "$f")"
-    value="$(printenv "$var" || true)"
+    feature_var "$f"; var="$FEATURE_VAR"
+    value="${!var:-}"
     case "$value" in
       on|off|"") ;;
       *) err "load: $var is \"$value\", but only on or off turn the $f feature on or off"; exit 2 ;;
@@ -504,11 +560,13 @@ validate_features() {
 # entry_enabled ENTRY: 0 when the entry belongs to no feature, or to one that
 # is on.
 entry_enabled() {
-  local f
+  local f features
   ! left_to_default_home "$1" || return 1
-  [ -n "$(field "$1" .enabled_by)" ] || return 0
-  for f in $(printf '%s\n' "$1" | jq -r '.enabled_by[]'); do
-    [ "$(printenv "$(feature_var "$f")" || true)" = on ] && return 0
+  field_list_into features "$1" .enabled_by
+  [ "${#features[@]}" -gt 0 ] || return 0
+  for f in "${features[@]}"; do
+    feature_var "$f"
+    [ "${!FEATURE_VAR:-}" = on ] && return 0
   done
   return 1
 }
@@ -519,7 +577,9 @@ entry_enabled() {
 # this one neither links it, removes it nor asks for it.
 left_to_default_home() {
   [ -n "$NAMED_HOME" ] || return 1
-  case "$(field "$1" .kind)" in
+  local kind
+  field_into kind "$1" .kind
+  case "$kind" in
     skill_link|command_link|git_hook|sudo_grant|app_permission|location_permission) return 0 ;;
     *) return 1 ;;
   esac
@@ -527,16 +587,17 @@ left_to_default_home() {
 
 # entry_features_off ENTRY: the words saying which variables an off entry waits on.
 entry_features_off() {
-  local f vars=""
-  for f in $(printf '%s\n' "$1" | jq -r '.enabled_by[]'); do vars="${vars:+$vars or }$(feature_var "$f")"; done
+  local f features vars=""
+  field_list_into features "$1" .enabled_by
+  for f in ${features[@]+"${features[@]}"}; do feature_var "$f"; vars="${vars:+$vars or }$FEATURE_VAR"; done
   printf '%s is not on\n' "$vars"
 }
 
-# The manifest contract, checked before anything runs.
-validate_entries() {
-  local problems
-  problems="$(printf '%s\n' "$1" | jq -rs --arg known "$FEATURES" '
-    ($known | split(" ")) as $features |
+# The manifest contract, checked before anything runs: problems(FEATURES) is one
+# line for each way the loaded entries break it.
+# shellcheck disable=SC2016 # a jq program: its variables are jq's, never the shell's
+MANIFEST_CONTRACT_JQ='
+  def problems($features):
     def need($e; $fields): $fields[] as $f | select($e[$f] == null) | "\($e._file): \($e.id // "?"): \($e.kind) needs \"\($f)\"";
     (.[] | . as $e |
       (["id", "kind", "why", "profile"][] as $f | select($e[$f] == null) | "\($e._file): \($e.id // "?"): every entry needs \"\($f)\""),
@@ -605,12 +666,8 @@ validate_entries() {
            | "\($e._file): \($e.id): every download file needs \"from\", \"to\" and \"sha256\"")
        else "\($e._file): \($e.id): unknown kind \($e.kind)" end)),
     (group_by(.id)[] | select((map(del(._system, ._file)) | unique | length) > 1)
-      | "\(.[0].id): declared differently by \(map(._file) | join(" and ")); a shared requirement must be declared identically")')"
-  if [ -n "$problems" ]; then
-    printf '%s\n' "$problems" | while IFS= read -r line; do err "manifest: $line"; done
-    exit 2
-  fi
-}
+      | "\(.[0].id): declared differently by \(map(._file) | join(" and ")); a shared requirement must be declared identically");
+'
 
 # field ENTRY JQ-PATH: one field of an entry, empty when absent.
 #
@@ -622,48 +679,102 @@ validate_entries() {
 # object or array or a line break) is jq's own, exactly as before, so the
 # answer never differs from jq's.
 field() {
-  local path="$2" i flat="" rest line type
-  if [[ $path =~ ^(\.[A-Za-z_][A-Za-z0-9_]*)+$ ]]; then
-    for i in "${!FIELD_JSON[@]}"; do
-      if [ "${FIELD_JSON[$i]}" = "$1" ]; then flat="${FIELD_FLAT[$i]}"; break; fi
-    done
-  fi
-  if [ -n "$flat" ]; then
-    case "$flat" in
-      *$'\n'"$path"$'\t'*)
-        rest="${flat#*$'\n'"$path"$'\t'}"
-        line="${rest%%$'\n'*}"
-        type="${line%%$'\t'*}"
-        case "$type" in
-          string|number|true) printf '%s\n' "${line#*$'\t'}"; return ;;
-          false|null) return ;;
+  local _field_answer
+  field_into _field_answer "$1" "$2" || return
+  [ -z "$_field_answer" ] || printf '%s\n' "$_field_answer"
+}
+
+# field_into VAR ENTRY JQ-PATH: field's answer, left in the variable VAR, so a
+# field that is indexed starts no process. Its own variables are named so that
+# none can be VAR.
+field_into() {
+  local _fi_flat="" _fi_rest _fi_line
+  if [[ $3 =~ ^(\.[A-Za-z_][A-Za-z0-9_]*)+$ ]]; then fields_of "$2"; _fi_flat="$FIELDS_OF"; fi
+  if [ -n "$_fi_flat" ]; then
+    case "$_fi_flat" in
+      *$'\n'"$3"$'\t'*)
+        _fi_rest="${_fi_flat#*$'\n'"$3"$'\t'}"
+        _fi_line="${_fi_rest%%$'\n'*}"
+        case "${_fi_line%%$'\t'*}" in
+          string|number|true) printf -v "$1" '%s' "${_fi_line#*$'\t'}"; return ;;
+          false|null) printf -v "$1" '%s' ''; return ;;
         esac ;;
       *)
         # Absent: jq answers empty when the nearest present ancestor is an
         # object, and decides for itself (an error, for one) otherwise.
-        if field_absent_under_object "$flat" "$path"; then return; fi ;;
+        if field_absent_under_object "$_fi_flat" "$3"; then printf -v "$1" '%s' ''; return; fi ;;
     esac
   fi
-  printf '%s\n' "$1" | jq -r "$path // empty"
+  _fi_line="$(printf '%s\n' "$2" | jq -r "$3 // empty")" || return
+  printf -v "$1" '%s' "$_fi_line"
+}
+
+# field_list_into VAR ENTRY PATH: the items of the list at the plain dotted PATH,
+# left in the array VAR, as `jq -r "PATH // [] | .[]"` prints them, one item a
+# line. An indexed list of plain items starts no process.
+field_list_into() {
+  local _fl_flat _fl_rest _fl_line _fl_items=() _fl_plain=1
+  fields_of "$2"; _fl_flat="$FIELDS_OF"
+  case "$_fl_flat" in
+    "") _fl_plain="" ;;
+    *$'\n'"$3"$'\tarray\t'*)
+      while :; do
+        case "$_fl_flat" in *$'\n'"$3[${#_fl_items[@]}]"$'\t'*) ;; *) break ;; esac
+        _fl_rest="${_fl_flat#*$'\n'"$3[${#_fl_items[@]}]"$'\t'}"
+        _fl_line="${_fl_rest%%$'\n'*}"
+        case "${_fl_line%%$'\t'*}" in
+          string|number|true) _fl_items+=("${_fl_line#*$'\t'}") ;;
+          *) _fl_plain=""; break ;;
+        esac
+      done ;;
+    *) field_absent_under_object "$_fl_flat" "$3" && [[ $_fl_flat != *$'\n'"$3"$'\t'* ]] || _fl_plain="" ;;
+  esac
+  if [ -z "$_fl_plain" ]; then
+    _fl_items=()
+    # The "x" keeps the line breaks that end the answer, and an empty last item.
+    _fl_rest="$(printf '%s\n' "$2" | jq -r "$3 // [] | .[]" && printf x)" || return
+    while IFS= read -r _fl_line; do _fl_items+=("$_fl_line"); done < <(printf '%s' "${_fl_rest%x}")
+  fi
+  eval "$1=(\${_fl_items[@]+\"\${_fl_items[@]}\"})"
+}
+
+# fields_of ENTRY: leave ENTRY's indexed fields in FIELDS_OF, empty when ENTRY was
+# not loaded. An entry's fields are asked for one after another, so the last
+# entry found is looked at first.
+FIELDS_OF=""
+FIELDS_AT=0
+fields_of() {
+  local i
+  FIELDS_OF=""
+  if [ "${FIELD_JSON[$FIELDS_AT]:-}" != "$1" ]; then
+    for i in "${!FIELD_JSON[@]}"; do
+      if [ "${FIELD_JSON[$i]}" = "$1" ]; then FIELDS_AT="$i"; break; fi
+    done
+    [ "${FIELD_JSON[$FIELDS_AT]:-}" = "$1" ] || return 0
+  fi
+  FIELDS_OF="${FIELD_FLAT[$FIELDS_AT]:-}"
 }
 
 # FIELD_JSON and FIELD_FLAT: each loaded entry, and its fields one a line as
 # "<dotted path>\t<type>\t<value>", led by a line break. A field whose value
 # holds a tab or a line break is typed "text", which field leaves to jq.
+# FIELD_HERE says of each whether it is an entry of this platform.
 FIELD_JSON=()
 FIELD_FLAT=()
+FIELD_HERE=()
 
 # index_fields: decode every loaded entry's fields once, with one jq process.
-# jq writes each entry as an ASCII record separator (\036), its compact JSON,
-# and its field lines; its output is read whole first, so a jq failure fails the
-# run before anything is indexed.
+# jq writes each entry as an ASCII record separator (\036), "here" or "other" for
+# its platforms, its compact JSON, and its field lines; its output is read whole
+# first, so a jq failure fails the run before anything is indexed.
 index_fields() {
-  local out rest rec
+  local out rec records
   FIELD_JSON=()
   FIELD_FLAT=()
-  out="$(printf '%s\n' "$ENTRIES" | jq -j '
+  FIELD_HERE=()
+  out="$(printf '%s\n' "$ENTRIES" | jq -j --arg p "$THIS_PLATFORM" '
     def key: if type == "number" then "[\(.)]" elif test("^[A-Za-z_][A-Za-z0-9_]*$") then ".\(.)" else ".[\(tojson)]" end;
-    . as $e | "\u001e" + tojson +
+    . as $e | "\u001e" + (if (.platforms == null) or (.platforms | index($p)) then "here" else "other" end) + "\n" + tojson +
       ([paths as $p | ($e | getpath($p)) as $v
         | "\n" + ($p | map(key) | join("")) + "\t" +
           (if ($v | type) == "string" then (if ($v | test("[\t\n\u001e]")) then "text\t" else "string\t" + $v end)
@@ -672,22 +783,27 @@ index_fields() {
            elif $v == false then "false\t"
            elif $v == null then "null\t"
            else ($v | type) + "\t" end)] | join(""))')" || { err "load: decoding the loaded entries' fields failed"; exit 2; }
-  rest="${out#$'\036'}"
-  while [ -n "$out" ]; do
-    rec="${rest%%$'\036'*}"
+  # The whole answer is split at once: taking one record after another off the
+  # front copies the rest each time, which cost bash 3.2 half a second for the
+  # module's own manifests (2026-12-24).
+  local IFS=$'\036'
+  set -f
+  # shellcheck disable=SC2206 # split on the record separator, which is the point
+  records=(${out#$'\036'})
+  set +f
+  unset IFS
+  for rec in ${records[@]+"${records[@]}"}; do
+    FIELD_HERE+=("${rec%%$'\n'*}")
+    rec="${rec#*$'\n'}"
     # Compact JSON holds no line break, and the field lines each begin with one.
     FIELD_JSON+=("${rec%%$'\n'*}")
     case "$rec" in
       *$'\n'*) FIELD_FLAT+=($'\n'"${rec#*$'\n'}") ;;
       *) FIELD_FLAT+=("") ;;
     esac
-    case "$rest" in
-      *$'\036'*) rest="${rest#*$'\036'}" ;;
-      *) break ;;
-    esac
   done
   local loaded=0 line
-  while IFS= read -r line; do [ -z "$line" ] || loaded=$((loaded + 1)); done <<<"$ENTRIES"
+  while IFS= read -r line; do [ -z "$line" ] || loaded=$((loaded + 1)); done < <(printf '%s\n' "$ENTRIES")
   [ "${#FIELD_JSON[@]}" -eq "$loaded" ] || { err "load: decoded the fields of ${#FIELD_JSON[@]} entries, but $loaded were loaded"; exit 2; }
 }
 
@@ -713,9 +829,9 @@ field_absent_under_object() {
 # ---------------------------------------------------------------------------
 
 # first_version TEXT: the first dotted number in TEXT, empty when it has none.
-# grep's no-match status (1) is that answer; any other failure stays fatal.
 first_version() {
-  { printf '%s\n' "$1" | grep -oE '[0-9]+(\.[0-9]+)*' || [ $? -eq 1 ]; } | sed -n 1p
+  local dotted='[0-9]+(\.[0-9]+)*'
+  if [[ $1 =~ $dotted ]]; then printf '%s\n' "${BASH_REMATCH[0]}"; fi
 }
 
 # version_ge HAVE WANT: 0 when HAVE is at least WANT, part by part.
@@ -745,7 +861,7 @@ FIX=""
 # machine's package manager, as text.
 install_text() {
   local e="$1" how pm
-  pm="$(package_manager)"
+  pm="$PACKAGE_MANAGER"
   if [ "$pm" != brew ]; then
     how="$(printf '%s\n' "$e" | jq -r --arg pm "$pm" --arg argv "$(package_install_argv "$pm")" --arg known "$LINUX_PACKAGE_MANAGERS" \
       --arg machine "$(machine)" --arg bin "$BIN_DIR" --arg command "$(field "$e" .command)" '.install |
@@ -773,18 +889,24 @@ install_text() {
 }
 
 check_program() {
+  local e="$1"
+  program_status "$e"
+  # A met entry needs no fix, so what the fix is is worked out only for others.
+  [ "$STATUS" = ok ] || FIX="$(install_text "$e")"
+}
+
+# program_status ENTRY: check_program's STATUS and DETAIL.
+program_status() {
   local e="$1" cmd path min args out have
-  cmd="$(field "$e" .command)"
-  FIX="$(install_text "$e")"
+  field_into cmd "$e" .command
   if ! path="$(find_program "$cmd")"; then
     STATUS=missing; DETAIL="$cmd is not on PATH"; return
   fi
-  min="$(field "$e" .version.min)"
+  field_into min "$e" .version.min
   if [ -z "$min" ]; then
     STATUS=ok; DETAIL="$path"; return
   fi
-  args=()
-  while IFS= read -r a; do args+=("$a"); done < <(printf '%s\n' "$e" | jq -r '.version.args[]')
+  field_list_into args "$e" .version.args
   if ! out="$("$path" "${args[@]}" 2>&1)"; then
     STATUS=failed; DETAIL="$path ${args[*]} failed: $out"; return
   fi
@@ -806,7 +928,7 @@ EMACS_ONLY_STARTER=0
 check_emacs() {
   local e="$1" cmd path min have lacking
   EMACS_ONLY_STARTER=0
-  cmd="$(field "$e" .command)"
+  field_into cmd "$e" .command
   FIX="$(install_text "$e")"
   # THE CONFIGURED APP IS THE ONE EMACS THAT COUNTS where the platform names
   # one (macOS's install.source.darwin.app): the launcher brings forward only
@@ -814,7 +936,7 @@ check_emacs() {
   # the requirement met while every banner click failed to bring Emacs
   # forward (2026-12-20).
   local app
-  app="$(printf '%s\n' "$e" | jq -r --arg p "$(platform)" '.install.source[$p].app // empty')"
+  app="$(printf '%s\n' "$e" | jq -r --arg p "$THIS_PLATFORM" '.install.source[$p].app // empty')"
   if [ -n "$app" ]; then
     path="$app/Contents/MacOS/$cmd"
     if [ ! -x "$path" ]; then
@@ -823,7 +945,7 @@ check_emacs() {
   elif ! path="$(find_program "$cmd")"; then
     STATUS=missing; DETAIL="$cmd is not on PATH"; return
   fi
-  min="$(field "$e" .min)"
+  field_into min "$e" .min
   if ! have="$("$path" --batch --eval '(princ emacs-version)' 2>&1)"; then
     STATUS=failed; DETAIL="$path --batch could not report its version: $have"; return
   fi
@@ -834,7 +956,7 @@ check_emacs() {
     STATUS=outdated; DETAIL="$path (Emacs $have) lacks: $lacking"; return
   fi
   local revision built configured missing="" f
-  revision="$(field "$e" .revision)"
+  field_into revision "$e" .revision
   if [ -n "$revision" ]; then
     built="$("$path" --batch --eval '(princ (or emacs-repository-version ""))' 2>&1)"
     if [ "$built" != "$revision" ]; then
@@ -845,7 +967,7 @@ check_emacs() {
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     case "$configured" in *" $f "*) ;; *) missing="$missing $f" ;; esac
-  done < <(printf '%s\n' "$e" | jq -r --arg p "$(platform)" '(.configuration_features // []) + (.install.source[$p].configuration_features // []) | .[]')
+  done < <(printf '%s\n' "$e" | jq -r --arg p "$THIS_PLATFORM" '(.configuration_features // []) + (.install.source[$p].configuration_features // []) | .[]')
   if [ -n "$missing" ]; then
     STATUS=outdated; DETAIL="$path (Emacs $have) was configured without:$missing"
   elif [ -n "$app" ] && ! emacs_starter_current "$app"; then
@@ -858,7 +980,7 @@ check_emacs() {
 
 check_env() {
   local e="$1" name
-  name="$(field "$e" .name)"
+  field_into name "$e" .name
   FIX="set $name in your shell profile, then run \`bin/zettel-emacs-refresh\` (see $(field "$e" .doc))"
   if [ -n "${!name:-}" ]; then
     STATUS=ok; DETAIL="$name is set"
@@ -876,11 +998,10 @@ installed_module() {
   module="$(physical "$MODULE_DIR")"
   if [ -z "$NAMED_HOME" ]; then
     main="$(module_main_worktree)"
-    while IFS= read -r root; do
-      [ -n "$root" ] || continue
-      root="$(physical "$root")"
+    linked_roots
+    for root in ${LINKED_ROOTS[@]+"${LINKED_ROOTS[@]}"}; do
       case "$module" in "$root"|"$root"/*) printf '%s%s\n' "$main" "${module#"$root"}"; return ;; esac
-    done < <(module_linked_worktrees)
+    done
   fi
   printf '%s\n' "$module"
 }
@@ -891,8 +1012,8 @@ configured_emacs() {
   local e app="" cmd=emacs
   e="$(printf '%s\n' "$ENTRIES" | jq -c 'select(.kind == "emacs")')"
   if [ -n "$e" ]; then
-    cmd="$(field "$e" .command)"
-    app="$(printf '%s\n' "$e" | jq -r --arg p "$(platform)" '.install.source[$p].app // empty')"
+    field_into cmd "$e" .command
+    app="$(printf '%s\n' "$e" | jq -r --arg p "$THIS_PLATFORM" '.install.source[$p].app // empty')"
   fi
   if [ -n "$app" ]; then
     printf '%s\n' "$app/Contents/MacOS/$cmd"
@@ -1010,7 +1131,7 @@ native_module() {
 # nothing when it is all there.
 package_unmet() {
   local name commit module dir have
-  IFS=$'\t' read -r name _ commit _ module _ <<<"$1"
+  IFS=$'\t' read -r name _ commit _ module _ < <(printf '%s\n' "$1")
   dir="$PACKAGES_DIR/$name"
   if [ ! -d "$dir/.git" ]; then printf '%s is not installed\n' "$name"; return; fi
   have="$(git -C "$dir" rev-parse HEAD 2>&1)" || { printf '%s has no commit checked out (%s)\n' "$name" "$have"; return; }
@@ -1027,7 +1148,7 @@ packages_left_over() {
   for dir in "$PACKAGES_DIR"/*/; do
     [ -d "$dir" ] || continue
     dir="$(basename "$dir")"
-    grep -q "^$dir"$'\t' <<<"$PACKAGES_LIST" || printf '%s\n' "$dir"
+    grep -q "^$dir"$'\t' < <(printf '%s\n' "$PACKAGES_LIST") || printf '%s\n' "$dir"
   done
 }
 
@@ -1039,7 +1160,7 @@ check_emacs_packages() {
   while IFS= read -r line; do
     left="$(package_unmet "$line")"
     [ -z "$left" ] || lacks+=("$left")
-  done <<<"$PACKAGES_LIST"
+  done < <(printf '%s\n' "$PACKAGES_LIST")
   while IFS= read -r line; do
     [ -z "$line" ] || lacks+=("$line is installed and no manifest names it")
   done < <(packages_left_over)
@@ -1050,7 +1171,7 @@ check_emacs_packages() {
     STATUS=outdated; DETAIL="${lacks[0]}"
     [ "${#lacks[@]}" -eq 1 ] || DETAIL="$DETAIL, and $((${#lacks[@]} - 1)) more"
   else
-    STATUS=ok; DETAIL="$(grep -c . <<<"$PACKAGES_LIST") packages in $PACKAGES_DIR"
+    STATUS=ok; DETAIL="$(grep -c . < <(printf '%s\n' "$PACKAGES_LIST")) packages in $PACKAGES_DIR"
   fi
 }
 
@@ -1079,7 +1200,7 @@ built_or_needs_user() {
 # a platform with no default and a refused value are needs-user, each said.
 check_freeze_apps() {
   local e="$1" name binary out rc
-  name="$(field "$e" .name)"
+  field_into name "$e" .name
   binary="$ZETTEL_DIR/bin/$(field "$e" .binary)"
   FIX="set $name in your shell profile to the applications to freeze, comma-separated (see $(field "$e" .doc)); the install skill's survey (\`$(field "$e" .binary) freeze-survey\`) proposes high-energy applications"
   if ! built_or_needs_user "$binary" "$name"; then return; fi
@@ -1100,7 +1221,7 @@ install_freeze_apps() { return 1; }
 # the owner can mark, an unnamed hotspot or a failed check is needs-user.
 check_hotspot_low_data() {
   local e="$1" name binary out rc
-  name="$(field "$e" .name)"
+  field_into name "$e" .name
   binary="$ZETTEL_DIR/bin/$(field "$e" .binary)"
   FIX="mark the hotspot named by $name low-data: on macOS open System Settings > Wi-Fi, click Details next to the hotspot, turn on Low data mode, then run \`$binary hotspot-data confirm\`; on Linux run \`nmcli connection modify <connection> connection.metered yes\` (see $(field "$e" .doc))"
   if ! built_or_needs_user "$binary" "the hotspot's low-data setting"; then return; fi
@@ -1124,9 +1245,9 @@ install_hotspot_low_data() {
 # (`id -nG`). A group granted since takes a new login, which the fix says.
 check_group() {
   local e="$1" name
-  name="$(field "$e" .name)"
+  field_into name "$e" .name
   FIX="sudo usermod -aG $name \"\$USER\", then log out and back in"
-  if grep -qx "$name" <<<"$(id -nG | tr ' ' '\n')"; then
+  if grep -qx "$name" < <(printf '%s\n' "$(id -nG | tr ' ' '\n')"); then
     STATUS=ok; DETAIL="this user is in the $name group"
   else
     STATUS=needs-user; DETAIL="this user is not in the $name group"
@@ -1149,7 +1270,7 @@ permission_fix() {
 check_app_permission() {
   local e="$1" cmd permission out
   cmd="$(permission_command "$e")"
-  permission="$(field "$e" .permission)"
+  field_into permission "$e" .permission
   FIX="$(permission_fix "$permission")"
   if ! command -v "$cmd" >/dev/null 2>&1; then
     STATUS=missing; DETAIL="$cmd is not installed"; return
@@ -1220,7 +1341,7 @@ check_signing_identity() {
   name="$(signing_identity_name "$(field "$e" .name)")"
   FIX="install makes it: a self-signed code-signing certificate named \"$name\" in the login keychain"
   listed="$(security find-identity -p codesigning </dev/null 2>/dev/null || true)"
-  if grep -qF "\"$name\"" <<<"$listed"; then
+  if grep -qF "\"$name\"" < <(printf '%s\n' "$listed"); then
     STATUS=ok; DETAIL="the login keychain signs code as \"$name\""
   elif [ -n "${ZETTEL_SIGNING_IDENTITY:-}" ]; then
     STATUS=needs-user; DETAIL="the login keychain holds no code-signing identity named \"$name\", which ZETTEL_SIGNING_IDENTITY names"
@@ -1290,11 +1411,11 @@ check_sudo_grant() {
   FIX="run this in a terminal; it asks for your password: $(sudo_grant_fix "$e")"
   if ! granted="$(sudo_nopasswd_commands)"; then
     STATUS=needs-user
-    DETAIL="sudo -n -l could not list your grants ($(sed -n 1p <<<"$granted")), so none of $(sudo_grant_lines "$e" | paste -sd ',' - | sed 's/,/, /g') is granted"
+    DETAIL="sudo -n -l could not list your grants ($(sed -n 1p < <(printf '%s\n' "$granted"))), so none of $(sudo_grant_lines "$e" | paste -sd ',' - | sed 's/,/, /g') is granted"
     return
   fi
   while IFS= read -r line; do
-    if ! grep -qxF -e "$line" -e "$(field "$e" .command)" -e ALL <<<"$granted"; then
+    if ! grep -qxF -e "$line" -e "$(field "$e" .command)" -e ALL < <(printf '%s\n' "$granted"); then
       missing="${missing:+$missing, }$line"
     fi
   done < <(sudo_grant_lines "$e")
@@ -1309,37 +1430,43 @@ check_sudo_grant() {
 # a command link), or empty when its env root is unset.
 link_source() {
   local e="$1" repo env path
-  repo="$(field "$e" .source.repo)"
+  field_into repo "$e" .source.repo
   if [ -n "$repo" ]; then
     printf '%s/%s\n' "$(module_main_worktree)" "$repo"
     return
   fi
-  env="$(field "$e" .source.env)"
-  path="$(field "$e" .source.path)"
+  field_into env "$e" .source.env
+  field_into path "$e" .source.path
   [ -n "${!env:-}" ] || return 0
   printf '%s/%s\n' "${!env}" "$path"
 }
 
-# physical PATH: PATH with its existing directory part spelled physically, as
-# git spells worktree roots (macOS's /var is /private/var).
-physical() {
-  local dir="$1" rest=""
-  while [ ! -d "$dir" ] && [ "$dir" != / ]; do
-    rest="/$(basename "$dir")$rest"
-    dir="$(dirname "$dir")"
+# physical_paths: each path on stdin, one a line, with its existing directory
+# part spelled physically, as git spells worktree roots (macOS's /var is
+# /private/var). One subshell answers for all of them.
+physical_paths() (
+  while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    rest=""
+    while [ ! -d "$dir" ] && [ "$dir" != / ]; do
+      rest="/$(basename "$dir")$rest"
+      dir="$(dirname "$dir")"
+    done
+    if cd -P "$dir"; then printf '%s%s\n' "$PWD" "$rest"; else printf '%s\n' "$rest"; fi
   done
-  printf '%s%s\n' "$(cd "$dir" && pwd -P)" "$rest"
-}
+)
+
+# physical PATH: physical_paths' answer for PATH.
+physical() { physical_paths < <(printf '%s\n' "$1"); }
 
 # in_linked_worktree PATH: 0 when PATH lies inside a linked worktree.
 in_linked_worktree() {
   local root path
+  linked_roots
   path="$(physical "$1")"
-  while IFS= read -r root; do
-    [ -n "$root" ] || continue
-    root="$(physical "$root")"
+  for root in ${LINKED_ROOTS[@]+"${LINKED_ROOTS[@]}"}; do
     case "$path" in "$root"/*|"$root") return 0 ;; esac
-  done < <(module_linked_worktrees)
+  done
   return 1
 }
 
@@ -1377,7 +1504,7 @@ check_skill_link_in() {
     check_retired_skill_link "$e" "$dir"
     return
   fi
-  name="$(field "$e" .name)"
+  field_into name "$e" .name
   dest="$dir/$name"
   src="$(link_source "$e")"
   if [ -z "$src" ]; then
@@ -1418,7 +1545,7 @@ check_link() {
 # call and a skill all reach it by its bare name.
 check_command_link() {
   local e="$1" name src dest found
-  name="$(field "$e" .name)"
+  field_into name "$e" .name
   dest="$BIN_DIR/$name"
   src="$(link_source "$e")"
   check_link "$name" "$src" "$dest"
@@ -1498,7 +1625,7 @@ SERVICE_STOP_SECONDS=20
 # service manager's own PATH holds neither Homebrew's prefixes nor the user's
 # bin dir.
 command_service_path() {
-  if [ "$(platform)" = darwin ]; then
+  if [ "$THIS_PLATFORM" = darwin ]; then
     echo "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
   else
     echo "$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
@@ -1553,7 +1680,7 @@ rendered_service() {
   if [ -n "$NAMED_HOME" ]; then
     passed="$(printf '%s\n' "$passed" | jq -c --arg v "$NAMED_HOME" '.ZETTEL_HOME = $v')"
   fi
-  printf '%s\n' "$entry" | jq -r --argjson passed "$passed" --arg home "$HOME" --arg platform "$(platform)" --arg zettel "$ZETTEL_DIR" \
+  printf '%s\n' "$entry" | jq -r --argjson passed "$passed" --arg home "$HOME" --arg platform "$THIS_PLATFORM" --arg zettel "$ZETTEL_DIR" \
     --arg path "$(command_service_path)" --arg restart "$SERVICE_RESTART_SECONDS" --arg stop "$SERVICE_STOP_SECONDS" '
     def home: gsub("~/"; $home + "/") | gsub("\\{zettel\\}"; $zettel);
     def xml: gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub(">"; "&gt;");
@@ -1696,10 +1823,10 @@ holder_unit_names() { printf '%s\n' "$1" | jq -r --arg home "$HOME" --arg zettel
 # holder renders; NAME is empty for the plist or the service unit.
 holder_definitions() {
   local e="$1" label def dir name
-  label="$(field "$e" .label)"
+  field_into label "$e" .label
   def="$(service_definition_path "$label")"
   printf '%s\t\n' "$def"
-  if [ "$(platform)" = linux ]; then
+  if [ "$THIS_PLATFORM" = linux ]; then
     dir="$(dirname "$def")"
     while IFS= read -r name; do printf '%s\t%s\n' "$dir/$label-$name.socket" "$name"; done < <(holder_unit_names "$e")
   fi
@@ -1707,14 +1834,14 @@ holder_definitions() {
 
 # holder_render ENTRY NAME: the rendering of one holder definition file.
 holder_render() {
-  if [ "$(platform)" = darwin ]; then holder_plist "$1"
+  if [ "$THIS_PLATFORM" = darwin ]; then holder_plist "$1"
   elif [ -z "$2" ]; then HOLDER_LABEL="$(field "$1" .label)" holder_service_unit "$1"
   else holder_socket_unit "$1" "$2"; fi
 }
 
 check_socket_holder() {
   local e="$1" label path name stale=""
-  label="$(field "$e" .label)"
+  field_into label "$e" .label
   FIX="build sockethold with bin/build-frontend.sh, install the holder's definitions, and load $label"
   while IFS=$'\t' read -r path name; do
     if [ ! -f "$path" ] || ! holder_render "$e" "$name" | cmp -s - "$path"; then stale="$stale $path"; fi
@@ -1732,7 +1859,7 @@ check_socket_holder() {
 
 install_socket_holder() {
   local e="$1" label path name uid
-  label="$(field "$e" .label)"
+  field_into label "$e" .label
   if [ -z "$NAMED_HOME" ] && in_linked_worktree "$MODULE_DIR"; then
     err "install: $(field "$e" .id): not installed from the linked worktree $MODULE_DIR; the holders every workspace shares are installed from the main checkout ($(module_main_worktree)) only"
     return 1
@@ -1744,7 +1871,7 @@ install_socket_holder() {
     mkdir -p "$(dirname "$path")"
     holder_render "$e" "$name" >"$path"
   done < <(holder_definitions "$e")
-  if [ "$(platform)" = darwin ]; then
+  if [ "$THIS_PLATFORM" = darwin ]; then
     # A loaded holder is reloaded only here, when its definition changed on
     # purpose: that is the one moment its sockets close.
     service_load "$label" || { err "install: $(field "$e" .id): $SERVICE_FAILED_STEP failed"; return 1; }
@@ -1772,8 +1899,8 @@ holder_defined() {
 # running, opens each line it prints.
 uninstall_socket_holder() {
   local verb="$1" e="$2" label path name
-  label="$(field "$e" .label)"
-  if [ "$(platform)" = linux ]; then
+  field_into label "$e" .label
+  if [ "$THIS_PLATFORM" = linux ]; then
     while IFS= read -r name; do
       service_step systemctl "$SERVICE_SYSTEMCTL" --user disable --now "$label-$name.socket" || return 1
     done < <(holder_unit_names "$e")
@@ -1795,9 +1922,9 @@ module_file() { sed "s/{metrics-port}/$METRICS_PORT/g" "$MODULE_DIR/$1"; }
 
 check_service() {
   local e="$1" label command binary program dest from to stale=""
-  label="$(field "$e" .label)"
-  command="$(field "$e" .command)"
-  program="$(field "$e" .program)"
+  field_into label "$e" .label
+  field_into command "$e" .command
+  field_into program "$e" .program
   program="${program/#\~\//$HOME/}"
   dest="$(service_definition "$e")"
   if [ -n "$command" ]; then
@@ -1874,7 +2001,7 @@ playwright_package_dir() { printf '%s/%s\n' "$MODULE_DIR" "$(field "$1" .package
 check_playwright_browser() {
   local e="$1" dir browser exe
   dir="$(playwright_package_dir "$e")"
-  browser="$(field "$e" .browser)"
+  field_into browser "$e" .browser
   FIX="install fetches it: (cd $dir && npx playwright-core install $browser)"
   if [ ! -d "$dir/node_modules/playwright-core" ]; then
     STATUS=missing; DETAIL="$dir has no playwright-core installed to name the $browser build"; return
@@ -1891,8 +2018,10 @@ check_playwright_browser() {
 
 check_entry() {
   STATUS=""; DETAIL=""; FIX=""
+  local kind
   if entry_enabled "$1"; then
-    "check_$(field "$1" .kind)" "$1"
+    field_into kind "$1" .kind
+    "check_$kind" "$1"
   else
     check_off "$1"
   fi
@@ -1915,13 +2044,13 @@ check_off() {
         if [ "$STATUS" != ok ]; then DETAIL="$DETAIL, but $off"; FIX="re-run install to remove it"; return; fi
       done < <(skills_dirs) ;;
     service)
-      label="$(field "$e" .label)"
+      field_into label "$e" .label
       path="$(service_definition "$e")"
       if [ -f "$path" ] || service_held "$label"; then
         STATUS=outdated; DETAIL="$label is still installed, but $off"; FIX="re-run install to remove it"; return
       fi ;;
     socket_holder)
-      label="$(field "$e" .label)"
+      field_into label "$e" .label
       while IFS=$'\t' read -r path name; do
         [ -f "$path" ] && left="$left $path"
       done < <(holder_definitions "$e")
@@ -1951,8 +2080,8 @@ install_off() {
 install_program() {
   local e="$1" brew tap cask goi pm pkgs
   if [ -n "$(field "$e" .install.script)" ]; then install_script "$e"; return; fi
-  pm="$(package_manager)"
-  goi="$(field "$e" .install.go_install)"
+  pm="$PACKAGE_MANAGER"
+  field_into goi "$e" .install.go_install
   if [ "$pm" != brew ]; then
     pkgs="$(packages "$e" .install "$pm")"
     if [ -n "$pm" ] && [ -n "$pkgs" ]; then
@@ -1967,9 +2096,9 @@ install_program() {
     fi
     return
   fi
-  brew="$(field "$e" .install.brew)"
-  tap="$(field "$e" .install.tap)"
-  cask="$(field "$e" .install.brew_cask)"
+  field_into brew "$e" .install.brew
+  field_into tap "$e" .install.tap
+  field_into cask "$e" .install.brew_cask
   if [ -n "$brew" ]; then
     local options=()
     while IFS= read -r o; do [ -n "$o" ] && options+=("$o"); done < <(printf '%s\n' "$e" | jq -r '.install.options // [] | .[]')
@@ -2003,8 +2132,8 @@ install_go() {
 # only the user can do after it (`then`) is said last.
 install_script() {
   local e="$1" id url script status=0
-  id="$(field "$e" .id)"
-  url="$(field "$e" .install.script)"
+  field_into id "$e" .id
+  field_into url "$e" .install.script
   script="$(mktemp "${TMPDIR:-/tmp}/zettel-install-script.XXXXXX")" || { err "install: $id: no temporary file could be made"; return 1; }
   if ! curl -fsSL --retry 2 -o "$script" "$url"; then
     err "install: $id: downloading $url failed"; rm -f "$script"; return 1
@@ -2023,12 +2152,12 @@ install_script() {
 # pinned: a changed upstream copy is an entry to re-pin, never a file to run.
 install_release() {
   local e="$1" id m url want have file cmd work
-  id="$(field "$e" .id)"
+  field_into id "$e" .id
   m="$(machine)"
   url="$(field "$e" ".install.release[\"$m\"].url")"
   want="$(field "$e" ".install.release[\"$m\"].sha256")"
-  file="$(field "$e" .install.release.file)"
-  cmd="$(field "$e" .command)"
+  field_into file "$e" .install.release.file
+  field_into cmd "$e" .command
   if [ -z "$url" ]; then
     err "install: $id: no release is pinned for $m; add install.release.$m to its manifest entry"; return 1
   fi
@@ -2069,7 +2198,7 @@ install_emacs() {
 # remove the ones no manifest names any more, and link the module.
 install_emacs_packages() {
   local id link line left
-  id="$(field "$1" .id)"
+  field_into id "$1" .id
   packages_facts "$1" || { err "install: $id: $DETAIL"; return 1; }
   link="$ZETTEL_DIR/checkout"
   if [ -e "$link" ] && [ ! -L "$link" ]; then
@@ -2080,7 +2209,7 @@ install_emacs_packages() {
   while IFS= read -r line <&3; do
     left="$(package_unmet "$line")"
     [ -z "$left" ] || install_package "$id" "$line" || return 1
-  done 3<<<"$PACKAGES_LIST"
+  done 3< <(printf '%s\n' "$PACKAGES_LIST")
   while IFS= read -r left; do
     [ -n "$left" ] || continue
     rm -rf "${PACKAGES_DIR:?}/$left" || return 1
@@ -2094,7 +2223,7 @@ install_emacs_packages() {
 install_package() {
   local id="$1" line="$2" name repo commit lisp module files needed need dir have output
   local argv=()
-  IFS=$'\t' read -r name repo commit lisp module files needed <<<"$line"
+  IFS=$'\t' read -r name repo commit lisp module files needed < <(printf '%s\n' "$line")
   dir="$PACKAGES_DIR/$name"
   say "install: $id: $name at $commit"
   if [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null || true)" != "$commit" ] || [ ! -d "$dir/.git" ]; then
@@ -2121,6 +2250,25 @@ install_package() {
   package_stamp "$line" >"$dir/.git/zettel-built" || { err "install: $id: writing $dir/.git/zettel-built failed"; return 1; }
 }
 
+# new_build_dir ID WHAT PREFIX: make a new temporary directory, named for PREFIX,
+# to build WHAT in, and print its real path.
+#
+# THE REAL PATH, because Emacs names each native library by a hash of its
+# source's path below the build's own lisp directory, and it resolves the
+# source's links before it looks for that directory. At macOS's /var/folders, a
+# link to /private/var/folders, it never found it: every name held the whole
+# path, so the installed Emacs found no shipped library under the name it looked
+# for, and compiled each again for the user (2026-12-24).
+new_build_dir() {
+  local id="$1" what="$2" prefix="$3" made dir
+  made="$(mktemp -d "${TMPDIR:-/tmp}/$prefix.XXXXXX")" || { err "install: $id: no build directory could be made under ${TMPDIR:-/tmp}"; return 1; }
+  dir="$(cd "$made" && pwd -P)" || { err "install: $id: the build directory $made could not be entered"; return 1; }
+  case "$dir" in
+    *[[:space:]]*) err "install: $id: $what does not build in a path holding a space, and the temporary directory gives $dir; set TMPDIR to one without"; rmdir "$dir"; return 1 ;;
+  esac
+  printf '%s\n' "$dir"
+}
+
 # build_native_module ID SOURCE NAME: build the native module NAME of the
 # package in SOURCE with cmake, so nothing asks to compile it later.
 #
@@ -2128,10 +2276,7 @@ install_package() {
 # libvterm's Makefile splits its own path at a space, which the macOS home has.
 build_native_module() {
   local id="$1" source="$2" name="$3" dir built=""
-  dir="$(mktemp -d "${TMPDIR:-/tmp}/zettel-module.XXXXXX")" || { err "install: $id: no build directory could be made under ${TMPDIR:-/tmp}"; return 1; }
-  case "$dir" in
-    *[[:space:]]*) err "install: $id: $name does not build in a path holding a space, and the temporary directory gives $dir; set TMPDIR to one without"; rmdir "$dir"; return 1 ;;
-  esac
+  dir="$(new_build_dir "$id" "$name" zettel-module)" || return 1
   if ! cp -R "$source/." "$dir/" || ! rm -rf "$dir/build" || ! mkdir "$dir/build"; then
     err "install: $id: copying $source to $dir failed"; return 1
   fi
@@ -2144,7 +2289,7 @@ build_native_module() {
 
 install_env_file() {
   local id emacs
-  id="$(field "$1" .id)"
+  field_into id "$1" .id
   emacs="$(configured_emacs)" || { err "install: $id: your environment is read by ${emacs:-the Emacs Zettel runs on}, which is not installed"; return 1; }
   write_env_file "$emacs" "$(physical "$MODULE_DIR")" >/dev/null || { err "install: $id: writing $STATE_DIR/env failed; the lines above say why"; return 1; }
 }
@@ -2198,7 +2343,7 @@ expand_placeholders() {
 # itself among the rest on a machine that has none yet.
 install_source_deps() {
   local e="$1" id="$2" pm dep first=() later=()
-  pm="$(package_manager)"
+  pm="$PACKAGE_MANAGER"
   if [ "$pm" = brew ]; then
     # Every name is read before any is installed: brew reads its standard input,
     # and took the names after texinfo from a loop still reading them, so Emacs
@@ -2336,10 +2481,10 @@ place_zettel_emacs_app() {
 # a step fails, for its logs.
 install_emacs_source() {
   local e="$1" id repo revision dir built jobs plat app
-  id="$(field "$e" .id)"
-  plat="$(platform)"
-  repo="$(field "$e" .install.source.repo)"
-  revision="$(field "$e" .revision)"
+  field_into id "$e" .id
+  plat="$THIS_PLATFORM"
+  field_into repo "$e" .install.source.repo
+  field_into revision "$e" .revision
   app="$(field "$e" ".install.source.$plat.app")"
   # check_emacs names the starter only once everything else about the app is
   # as pinned, so an app whose starter alone is old needs no build.
@@ -2354,10 +2499,7 @@ install_emacs_source() {
     x="$(expand_placeholders "$a")" || return 1
     args+=("$x")
   done < <(printf '%s\n' "$e" | jq -r --arg p "$plat" '.install.source[$p].configure[]')
-  dir="$(mktemp -d "${TMPDIR:-/tmp}/zettel-emacs.XXXXXX")" || { err "install: $id: no build directory could be made under ${TMPDIR:-/tmp}"; return 1; }
-  case "$dir" in
-    *[[:space:]]*) err "install: $id: Emacs does not build in a path holding a space, and the temporary directory gives $dir; set TMPDIR to one without"; rmdir "$dir"; return 1 ;;
-  esac
+  dir="$(new_build_dir "$id" Emacs zettel-emacs)" || return 1
   git -C "$dir" init -q || { err "install: $id: git init in $dir failed"; return 1; }
   git -C "$dir" fetch -q --depth 1 "$repo" "$revision" || { err "install: $id: fetching $revision from $repo failed"; return 1; }
   git -C "$dir" checkout -q --force "$revision" || { err "install: $id: checking out $revision in $dir failed"; return 1; }
@@ -2389,7 +2531,7 @@ install_group() { return 1; }
 install_app_permission() {
   local cmd permission
   cmd="$(permission_command "$1")"
-  permission="$(field "$1" .permission)"
+  field_into permission "$1" .permission
   command -v "$cmd" >/dev/null 2>&1 || return 1
   # Asking is what makes macOS prompt, once; a refusal is the not-yet-allowed
   # state the re-check reports.
@@ -2435,7 +2577,7 @@ install_location_permission() {
 # sits at; without it security asks for the password itself.
 install_signing_identity() {
   local name dir keychain rc=0 password=()
-  name="$(field "$1" .name)"
+  field_into name "$1" .name
   dir="$(mktemp -d "${TMPDIR:-/tmp}/zettel-signing.XXXXXX")"
   keychain="$(security login-keychain </dev/null | tr -d ' "')"
   printf '[req]\ndistinguished_name=dn\nx509_extensions=ext\nprompt=no\n[dn]\nCN=%s\n[ext]\nbasicConstraints=critical,CA:false\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,codeSigning\n' "$name" >"$dir/cert.cnf"
@@ -2465,7 +2607,7 @@ install_sudo_grant() { return 1; }
 # Only a link of ours comes out; a file or a foreign link is the user's.
 unlink_our_skill() {
   local e="$1" src dir name
-  name="$(field "$e" .name)"
+  field_into name "$e" .name
   src="$(link_source "$e")"
   while IFS= read -r dir; do
     if [ -L "$dir/$name" ] && { [ "$(readlink "$dir/$name")" = "$src" ] || [ ! -e "$dir/$name" ]; }; then
@@ -2476,7 +2618,7 @@ unlink_our_skill() {
 
 install_skill_link() {
   local e="$1" src dir name
-  name="$(field "$e" .name)"
+  field_into name "$e" .name
   if [ "$(field "$e" .retired)" = true ]; then
     unlink_our_skill "$e"
     return
@@ -2531,11 +2673,11 @@ write_service_definition() {
 # ensure-service instead, which also builds its program).
 cmd_define_service() {
   local label="$1$LABEL_SUFFIX" e
-  e="$(printf '%s\n' "$ENTRIES" | jq -c --arg l "$label" --arg p "$(platform)" '
+  e="$(printf '%s\n' "$ENTRIES" | jq -c --arg l "$label" --arg p "$THIS_PLATFORM" '
     select(.kind == "service" and .label == $l)
     | select((.platforms == null) or (.platforms | index($p)))')"
   if [ -z "$e" ]; then
-    err "define-service: no service entry on $(platform) is labelled $label"; return 1
+    err "define-service: no service entry on $THIS_PLATFORM is labelled $label"; return 1
   fi
   if ! entry_enabled "$e"; then
     err "define-service: $(field "$e" .id) is off: $(entry_features_off "$e")"; return 1
@@ -2550,11 +2692,11 @@ cmd_define_service() {
 # a holder whose definitions match its rendering is never reloaded.
 cmd_ensure_holder() {
   local id="$1" e
-  e="$(printf '%s\n' "$ENTRIES" | jq -c --arg id "$id" --arg p "$(platform)" '
+  e="$(printf '%s\n' "$ENTRIES" | jq -c --arg id "$id" --arg p "$THIS_PLATFORM" '
     select(.kind == "socket_holder" and .id == $id)
     | select((.platforms == null) or (.platforms | index($p)))')"
   if [ -z "$e" ]; then
-    err "ensure-holder: no socket_holder entry on $(platform) has the id $id"; return 1
+    err "ensure-holder: no socket_holder entry on $THIS_PLATFORM has the id $id"; return 1
   fi
   if ! entry_enabled "$e"; then
     err "ensure-holder: $(field "$e" .id) is off: $(entry_features_off "$e")"; return 1
@@ -2581,11 +2723,11 @@ cmd_ensure_holder() {
 # hold it. A held service is never reloaded here: the caller decides restarts.
 cmd_ensure_service() {
   local label="$1$LABEL_SUFFIX" e binary
-  e="$(printf '%s\n' "$ENTRIES" | jq -c --arg l "$label" --arg p "$(platform)" '
+  e="$(printf '%s\n' "$ENTRIES" | jq -c --arg l "$label" --arg p "$THIS_PLATFORM" '
     select(.kind == "service" and .label == $l)
     | select((.platforms == null) or (.platforms | index($p)))')"
   if [ -z "$e" ]; then
-    err "ensure-service: no service entry on $(platform) is labelled $label"; return 1
+    err "ensure-service: no service entry on $THIS_PLATFORM is labelled $label"; return 1
   fi
   if ! entry_enabled "$e"; then
     err "ensure-service: $(field "$e" .id) is off: $(entry_features_off "$e")"; return 1
@@ -2643,7 +2785,7 @@ retire_services() {
 
 install_service() {
   local e="$1" label dest
-  label="$(field "$e" .label)"
+  field_into label "$e" .label
   dest="$(service_definition "$e")"
   # THE SERVICES ARE EVERY WORKSPACE'S (owner report, 2026-11-14): an install
   # run from a linked worktree rebuilt and restarted the store from that
@@ -2674,8 +2816,8 @@ install_service() {
 # re-pin, never a file to install.
 fetch_download() {
   local e="$1" work="$2" id url from to want have
-  id="$(field "$e" .id)"
-  url="$(field "$e" .url)"
+  field_into id "$e" .id
+  field_into url "$e" .url
   if ! curl -fsSL --retry 2 -o "$work/archive.zip" "$url"; then
     err "install: $id: downloading $url failed"; return 1
   fi
@@ -2716,7 +2858,7 @@ install_download() {
 
 uninstall_entry() {
   local e="$1" kind dest src label uid dir from to want
-  kind="$(field "$e" .kind)"
+  field_into kind "$e" .kind
   # What the default home's install keeps for the user is its own to remove.
   if left_to_default_home "$e"; then return 0; fi
   case "$kind" in
@@ -2742,7 +2884,7 @@ uninstall_entry() {
         rm -f "$HOOK_DEST"; say "uninstall: removed $HOOK_DEST"
       fi ;;
     service)
-      label="$(field "$e" .label)"
+      field_into label "$e" .label
       dest="$(service_definition "$e")"
       if [ -f "$dest" ] || service_held "$label"; then
         if service_unload "$label"; then say "uninstall: stopped and unloaded $label"
@@ -2797,69 +2939,96 @@ ONLY=""
 # so a misspelt id never reads as nothing to do.
 only_is_an_entry() {
   [ -n "$ONLY" ] || return 0
-  [ -n "$(selected)" ] || die_usage "--only names $ONLY, which is no entry of the $PROFILE profile on $(platform)"
+  select_entries "$PROFILE"
+  [ "${#SELECTED[@]}" -gt 0 ] || die_usage "--only names $ONLY, which is no entry of the $PROFILE profile on $THIS_PLATFORM"
 }
 
-# selected: every loaded entry for this platform and profile, one per line.
-selected() {
-  printf '%s\n' "$ENTRIES" | jq -c --arg p "$(platform)" --arg profile "$PROFILE" --arg only "$ONLY" '
-    select((.platforms == null) or (.platforms | index($p)))
-    | select($profile == "all" or .profile == $profile)
-    | select($only == "" or .id == $only)'
+# select_entries PROFILE: leave every loaded entry for this platform and PROFILE,
+# and of them the one --only names, in SELECTED.
+SELECTED=()
+select_entries() {
+  local i profile id
+  SELECTED=()
+  for i in "${!FIELD_JSON[@]}"; do
+    [ "${FIELD_HERE[$i]}" = here ] || continue
+    field_into profile "${FIELD_JSON[$i]}" .profile
+    field_into id "${FIELD_JSON[$i]}" .id
+    [ "$1" = all ] || [ "$profile" = "$1" ] || continue
+    [ -z "$ONLY" ] || [ "$id" = "$ONLY" ] || continue
+    SELECTED+=("${FIELD_JSON[$i]}")
+  done
 }
 
 # report ENTRY: one line (or one JSON object) for the entry's checked status.
-REPORTS=""
+# A run's JSON is written whole at its end (print_reports), from what is kept
+# here: four values an entry.
+REPORTS=()
 report() {
-  local e="$1" id optional
-  id="$(field "$e" .id)"
-  optional="$(field "$e" .optional)"
+  local e="$1" id optional why status
   if [ "$JSON" -eq 1 ]; then
-    REPORTS="$REPORTS$(printf '%s\n' "$e" | jq -c --arg s "$STATUS" --arg d "$DETAIL" --arg f "$FIX" \
-      '{id, kind, system: ._system, profile, optional: (.optional // false), why, status: $s, detail: $d, fix: (if $s == "ok" then "" else $f end)}')
-"
+    REPORTS+=("$e" "$STATUS" "$DETAIL" "$FIX")
     return
   fi
+  field_into id "$e" .id
   if [ "$STATUS" = ok ]; then
     say "ok          $id: $DETAIL"
-  elif [ "$optional" = true ]; then
-    say "optional    $id ($STATUS): $DETAIL; $(field "$e" .why). To add it: $FIX"
-  else
-    say "$(printf '%-11s' "$STATUS") $id: $DETAIL. $(field "$e" .why). Fix: $FIX"
+    return
   fi
+  field_into optional "$e" .optional
+  field_into why "$e" .why
+  if [ "$optional" = true ]; then
+    say "optional    $id ($STATUS): $DETAIL; $why. To add it: $FIX"
+  else
+    printf -v status '%-11s' "$STATUS"
+    say "$status $id: $DETAIL. $why. Fix: $FIX"
+  fi
+}
+
+# print_reports: every kept report as one JSON list. The values reach jq as
+# arguments, each behind an "=" so that none reads as an option. Never as its raw
+# input: jq decodes that a few KB at a time, and a character across two reads
+# comes out as U+FFFD.
+print_reports() {
+  if [ "${#REPORTS[@]}" -eq 0 ]; then printf '[]\n'; return; fi
+  jq -n '[$ARGS.positional[] | .[1:]] as $v
+    | [range(0; $v | length; 4) as $i | $v[$i + 1] as $s
+      | $v[$i] | fromjson
+      | {id, kind, system: ._system, profile, optional: (.optional // false), why, status: $s, detail: $v[$i + 2], fix: (if $s == "ok" then "" else $v[$i + 3] end)}]' --args "${REPORTS[@]/#/=}"
 }
 
 # required_failed ENTRY: 0 when the entry is required and not ok.
 required_failed() {
-  [ "$STATUS" != ok ] && [ "$(field "$1" .optional)" != true ]
+  local optional
+  [ "$STATUS" != ok ] || return 1
+  field_into optional "$1" .optional
+  [ "$optional" != true ]
 }
 
 cmd_check() {
   local e unmet=0
-  while IFS= read -r e; do
-    [ -n "$e" ] || continue
+  select_entries "$PROFILE"
+  # Nothing a check runs may wait on the user's terminal.
+  for e in ${SELECTED[@]+"${SELECTED[@]}"}; do
     check_entry "$e"
     report "$e"
     if required_failed "$e"; then unmet=$((unmet + 1)); fi
-  done < <(selected)
-  if [ "$JSON" -eq 1 ]; then printf '%s' "$REPORTS" | jq -s .; fi
+  done </dev/null
+  if [ "$JSON" -eq 1 ]; then print_reports; fi
   [ "$unmet" -eq 0 ]
 }
 
 cmd_install() {
-  local e unmet=0 kind install entries=()
-  # Every entry is read before any is installed, so an installer that reads its
-  # standard input gets the user's, never the entries still to come.
-  while IFS= read -r e; do
-    [ -z "$e" ] || entries+=("$e")
-  done < <(selected)
-  for e in ${entries[@]+"${entries[@]}"}; do
+  local e unmet=0 kind install
+  # An installer that reads its standard input gets the user's, never the entries
+  # still to come, which are in SELECTED.
+  select_entries "$PROFILE"
+  for e in ${SELECTED[@]+"${SELECTED[@]}"}; do
     check_entry "$e"
     # Only a missing or outdated entry is installed: needs-user is the user's
     # to supply (a value, a file of theirs in the way), and failed is a broken
     # entry, which install must never paper over.
     if [ "$STATUS" = missing ] || [ "$STATUS" = outdated ]; then
-      kind="$(field "$e" .kind)"
+      field_into kind "$e" .kind
       say "install: $(field "$e" .id) is $STATUS ($DETAIL); installing"
       if entry_enabled "$e"; then install="install_$kind"; else install=install_off; fi
       if "$install" "$e"; then
@@ -2883,18 +3052,23 @@ cmd_install() {
 
 # cmd_uninstall: the socket holders go last, once no service stands on them.
 cmd_uninstall() {
-  local e failed=0
-  while IFS= read -r e; do
-    [ -n "$e" ] || continue
+  local e kind holders=() failed=0
+  select_entries all
+  for e in ${SELECTED[@]+"${SELECTED[@]}"}; do
+    field_into kind "$e" .kind
+    if [ "$kind" = socket_holder ]; then holders+=("$e"); continue; fi
     uninstall_entry "$e" || failed=1
-  done < <(PROFILE=all selected | jq -cs 'sort_by(.kind == "socket_holder")[]')
+  done
+  for e in ${holders[@]+"${holders[@]}"}; do uninstall_entry "$e" || failed=1; done
   [ "$failed" -eq 0 ] || return 1
   [ -n "$NAMED_HOME" ] || purge_legacy_hook_entries
   say "uninstall: done"
 }
 
 cmd_list() {
-  selected | jq -r '"\(.id)\t\(._system)\t\(.profile)\t\(.kind)\t\(.why)"'
+  printf '%s\n' "$ENTRIES" | jq -r --arg p "$THIS_PLATFORM" --arg profile "$PROFILE" \
+    'select((.platforms == null) or (.platforms | index($p))) | select($profile == "all" or .profile == $profile)
+      | "\(.id)\t\(._system)\t\(.profile)\t\(.kind)\t\(.why)"'
 }
 
 # ---------------------------------------------------------------------------
@@ -3040,8 +3214,8 @@ main() {
     check|install|uninstall|list|define-service|ensure-holder|ensure-service) resolve_package_manager ;;
   esac
   case "$verb" in
-    check) load_manifests; only_is_an_entry; prepare_entries; cmd_check ;;
-    install) [ "$JSON" -eq 0 ] || die_usage "--json is for check"; load_manifests; only_is_an_entry; prepare_entries; cmd_install ;;
+    check) load_manifests; prepare_entries; cmd_check ;;
+    install) [ "$JSON" -eq 0 ] || die_usage "--json is for check"; load_manifests; prepare_entries; cmd_install ;;
     uninstall) load_manifests; prepare_entries; cmd_uninstall ;;
     list) load_manifests; cmd_list ;;
     define-service) load_manifests; prepare_entries; cmd_define_service "$label" ;;

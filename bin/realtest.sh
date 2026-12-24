@@ -131,6 +131,11 @@
 #      the remedy: bin/realtest.sh --clean-leftovers.
 
 set -euo pipefail
+
+# Here-documents and here-strings go to regular files, never to a pipe whose
+# write can hang before its reader starts (AGENTS.md, the shell pipe rules).
+BASH_COMPAT=50
+
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/lib-grep-in.sh"
 
@@ -228,12 +233,19 @@ REALTEST_WORLDS='1|TestRealtestStartTheEditor|absent|any
 8|TestRealtestPriorityCloseReopenKill|absent|any
 9|TestRealtestSendAPrompt|absent|any'
 
-row_field() { printf '%s' "$1" | cut -d'|' -f"$2"; }
+# load_row ROW — a row's four fields, left in NUMBER, NAME, EMACS_WORLD and
+# DAEMON_WORLD. In variables, because a run reads some forty fields and a
+# printed answer costs a process each.
+load_row() {
+    IFS='|' read -r NUMBER NAME EMACS_WORLD DAEMON_WORLD <<<"$1"
+}
 
 known_selectors() {
-    printf '%s\n' "$REALTEST_WORLDS" | while IFS= read -r row; do
-        printf '  %s  %s\n' "$(row_field "$row" 1)" "$(row_field "$row" 2)"
-    done
+    local row
+    while IFS= read -r row; do
+        load_row "$row"
+        printf '  %s  %s\n' "$NUMBER" "$NAME"
+    done < <(printf '%s\n' "$REALTEST_WORLDS")
 }
 
 # ---- the selection, parsed before anything is touched ---------------------
@@ -361,13 +373,12 @@ fi
 PLAN=""
 if [ -n "$RUN_REGEX" ]; then
     while IFS= read -r row; do
-        if grep_in "$(row_field "$row" 2)" -Eq -- "$RUN_REGEX"; then
+        load_row "$row"
+        if grep_in "$NAME" -Eq -- "$RUN_REGEX"; then
             PLAN="$PLAN$row
 "
         fi
-    done <<EOF
-$REALTEST_WORLDS
-EOF
+    done < <(printf '%s\n' "$REALTEST_WORLDS")
     if [ -z "$PLAN" ]; then
         printf '[realtest] DECLINED: -run %s matches no realtest. These exist:\n' "$RUN_REGEX" >&2
         known_selectors >&2
@@ -377,12 +388,11 @@ elif [ "${#SELECTORS[@]}" -gt 0 ]; then
     for selector in "${SELECTORS[@]}"; do
         MATCHED=""
         while IFS= read -r row; do
-            if [ "$selector" = "$(row_field "$row" 1)" ] || [ "$selector" = "$(row_field "$row" 2)" ]; then
+            load_row "$row"
+            if [ "$selector" = "$NUMBER" ] || [ "$selector" = "$NAME" ]; then
                 MATCHED="$row"
             fi
-        done <<EOF
-$REALTEST_WORLDS
-EOF
+        done < <(printf '%s\n' "$REALTEST_WORLDS")
         if [ -z "$MATCHED" ]; then
             printf '[realtest] DECLINED: %s is not a realtest. These exist:\n' "$selector" >&2
             known_selectors >&2
@@ -395,7 +405,10 @@ EOF
 $PLAN" in
             *"
 $MATCHED
-"*) note "realtest $(row_field "$MATCHED" 1) was asked for more than once; it runs once" ;;
+"*)
+                load_row "$MATCHED"
+                note "realtest $NUMBER was asked for more than once; it runs once"
+                ;;
             *) PLAN="$PLAN$MATCHED
 " ;;
         esac
@@ -1030,7 +1043,7 @@ if emacs_answering; then
 fi
 while IFS= read -r row; do
     [ -n "$row" ] || continue
-    EMACS_WORLD="$(row_field "$row" 3)"
+    load_row "$row"
     case "$EMACS_WORLD" in
         absent|selfquit)
             if [ "$STANDING" = "1" ]; then
@@ -1043,9 +1056,7 @@ while IFS= read -r row; do
             ;;
     esac
     STANDING=1
-done <<EOF
-$PLAN
-EOF
+done < <(printf '%s\n' "$PLAN")
 
 if [ "$NEEDS_CONSENT" = "1" ] && [ "${ZETTEL_REALTEST_TAKEOVER:-}" != "1" ]; then
     printf '[realtest] DECLINED: this run quits Emacs %d time(s), and a running editor is the owner'"'"'s,\n' "$PLANNED_QUITS" >&2
@@ -1434,10 +1445,7 @@ SWEEP_STARTED=1
 
 while IFS= read -r row; do
     [ -n "$row" ] || continue
-    NUMBER="$(row_field "$row" 1)"
-    NAME="$(row_field "$row" 2)"
-    EMACS_WORLD="$(row_field "$row" 3)"
-    DAEMON_WORLD="$(row_field "$row" 4)"
+    load_row "$row"
 
     printf '\n'
     note "realtest $NUMBER — $NAME (world: emacs=$EMACS_WORLD daemon=$DAEMON_WORLD)"
@@ -1507,9 +1515,7 @@ while IFS= read -r row; do
 "
         note "realtest $NUMBER failed; the remaining realtests still run, so one run gathers every finding"
     fi
-done <<EOF
-$PLAN
-EOF
+done < <(printf '%s\n' "$PLAN")
 
 printf '\n[realtest] the run directory is %s\n' "$RUN_DIR"
 printf '[realtest] what this run did:\n'

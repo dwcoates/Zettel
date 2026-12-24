@@ -73,6 +73,48 @@ test_a_relative_state_directory_is_refused() {
     fi
 }
 
+# facts: zettel_home_facts' five answers, one a line.
+facts() {
+    zettel_home_facts || return
+    printf '%s\n' "$ZETTEL_FACT_HOME" "$ZETTEL_FACT_NAMED_HOME" "$ZETTEL_FACT_STATE_DIR" "$ZETTEL_FACT_LABEL_SUFFIX" "$ZETTEL_FACT_METRICS_PORT"
+}
+
+# asked: the same five from the functions that answer one each.
+asked() {
+    local home default
+    home="$(zettel_home)"
+    default="$(zettel_home_default)"
+    [ "$home" != "$default" ] || home=""
+    printf '%s\n' "$(zettel_home)" "$home" "$(zettel_state_dir)" "$(zettel_label_suffix)" "$(zettel_metrics_port)"
+}
+
+test_the_facts_are_the_functions_own_answers() {
+    local item name got want rc
+    while IFS= read -r item; do
+        name="$(jq -r .name <<<"$item")"
+        rc=0
+        got="$(as_case "$item" facts 2>/dev/null)" || rc=$?
+        if [ "$(jq -r '.refused // false' <<<"$item")" = true ]; then
+            if [ "$rc" -ne 0 ] && [ -z "$got" ]; then pass "facts: $name"; else fail "facts: $name" "exit $rc: $got"; fi
+            continue
+        fi
+        want="$(as_case "$item" asked)"
+        if [ "$rc" -eq 0 ] && [ "$got" = "$want" ]; then pass "facts: $name"; else fail "facts: $name" "exit $rc: $got" "want $want"; fi
+    done < <(jq -c '.cases[]' "$CONTRACT")
+}
+
+test_the_facts_follow_the_state_directorys_own_variable() {
+    local got rc=0
+    got="$(ZETTEL_HOME=/h ZETTEL_STATE_DIR=/s facts | sed -n 3p)"
+    if [ "$got" = /s ]; then pass "facts: ZETTEL_STATE_DIR names the state directory"; else fail "facts: state override" "$got"; fi
+    got="$(ZETTEL_HOME=/h ZETTEL_STATE_DIR=s facts 2>&1)" || rc=$?
+    if [ "$rc" -ne 0 ] && grep -q "not an absolute path" <<<"$got"; then
+        pass "facts: a relative ZETTEL_STATE_DIR is refused"
+    else
+        fail "facts: relative state" "exit $rc: $got"
+    fi
+}
+
 for t in $(declare -F | awk '{print $3}' | grep '^test_'); do
   "$t"
 done

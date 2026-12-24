@@ -96,3 +96,35 @@ zettel_metrics_port() {
     hash="$(zettel_home_hash)" || return
     if [ -z "$hash" ]; then echo 8428; else echo $((20000 + 16#${hash:0:4} % 10000)); fi
 }
+
+# zettel_home_facts: every answer a script that installs into the home asks for,
+# resolved once and left in variables, so no question starts a process:
+#   ZETTEL_FACT_HOME          zettel_home
+#   ZETTEL_FACT_NAMED_HOME    that home when it is not the platform's own, else empty
+#   ZETTEL_FACT_STATE_DIR     zettel_state_dir
+#   ZETTEL_FACT_LABEL_SUFFIX  zettel_label_suffix
+#   ZETTEL_FACT_METRICS_PORT  zettel_metrics_port
+# Non-zero, with the reason on stderr, when any of them has no answer.
+#
+# The hash is asked for only when the home is not the default one, whose suffix
+# and port are fixed.
+# shellcheck disable=SC2034 # each is the sourcing script's to read
+zettel_home_facts() {
+    local default
+    ZETTEL_FACT_HOME="$(zettel_home)" || return
+    default="$(zettel_home_default)" || default=""
+    ZETTEL_FACT_NAMED_HOME=""
+    [ "$ZETTEL_FACT_HOME" = "$default" ] || ZETTEL_FACT_NAMED_HOME="$ZETTEL_FACT_HOME"
+    if [ -n "${ZETTEL_STATE_DIR:-}" ]; then
+        ZETTEL_FACT_STATE_DIR="$(zettel_state_dir)" || return
+    else
+        ZETTEL_FACT_STATE_DIR="$ZETTEL_FACT_HOME/state"
+    fi
+    if [ -z "$ZETTEL_FACT_NAMED_HOME" ]; then
+        ZETTEL_FACT_LABEL_SUFFIX=""
+        ZETTEL_FACT_METRICS_PORT=8428
+    else
+        ZETTEL_FACT_LABEL_SUFFIX="$(zettel_label_suffix)" || return
+        ZETTEL_FACT_METRICS_PORT="$(zettel_metrics_port)" || return
+    fi
+}
