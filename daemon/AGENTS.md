@@ -1836,10 +1836,15 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   workspace that landing finished is not handed over: the transfer reads it
   again and ends there (`rollout.controller.endFinished`). A workspace already
   finished when its transfer asks for the hold ends there too, without a hold,
-  which the store refuses it. A shim still live here is stood down before the
-  serving row is released, so a row a take-back claimed is never freed with its
-  shim still held here. The successor's takeover review (`ReviewQueues`) leaves
-  alone every merge whose workspace an adoption of the join still hands here
+  which the store refuses it. A shim still live here is stood down there.
+  No daemon claims a finished workspace's serving row (`wsm.ClaimServing`,
+  `wsm.ClaimUnownedServing`), so none dials its shim during the finish. A
+  workspace the successor has reopened since is its own already: the transfer
+  reads the serving row before it takes anything, and ends
+  (`rollout.controller.endMoved`) with the shim here detached, never stopped.
+  A daemon that is exiting takes no merges back.
+  The successor's takeover review (`ReviewQueues`) offers every repository,
+  whatever another one's failure, and leaves alone every merge whose workspace an adoption of the join still hands here
   (`rollout.controller.adoptionHandsMerges`): those adoptions finish after
   the takeover, and a merge resumed before its session arrived found no
   session to await its repairing turn on (2026-11-26). It leaves alone, too,
@@ -2178,6 +2183,14 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   a finished row (one with a live session is stood down), and boot
   (`daemon.boot.release_closed_serving`) heals a finished-but-served row at
   ERROR.
+- **A workspace's directory is acted on by one daemon at a time.** A finish
+  frees the row before its worktree is gone, so every step that restores,
+  re-opens or removes a workspace's directory takes its directory gate
+  (`workspace.verbs.holdDirGate`): this process's mutex, then a kernel lock
+  under the state root that holds across daemons and dies with its holder.
+- **A stop joins the stop under way.** `workspace.Fleet.Stop` of a session
+  another stop has already taken out of the map answers what that one came to,
+  so no caller removes a directory under a shim that is still ending.
 - **The serving row arbitrates a released workspace.** The successor's
   adoption and the incumbent's reclaim both go through
   `wsm.ClaimUnownedServing` (claim only if unowned or already ours), and only
