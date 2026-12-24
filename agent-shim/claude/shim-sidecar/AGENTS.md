@@ -372,8 +372,9 @@ RE-DERIVED (`heal.go`, `internal/convert/version.go`).
   watcher; `healStep` runs after it on half a poll slice (`healBudgetFraction`),
   one file at a time, active conversations first, at least one bounded batch
   per tick. A dormant transcript that owes a heal is admitted to the watched
-  set for it (`owesHeal`), is never drained while it is owed, and drops back to
-  dormant once it has finished and drained. The cycle's cursor index follows
+  set for it (`owesHeal`, asked through `healDebt`, which reads no file's identity
+  in a pass whose recovered cursors owe nothing), is never drained while it is
+  owed, and drops back to dormant once it has finished and drained. The cycle's cursor index follows
   every durable advance, so a file re-admitted later in the cycle does not
   start a heal it already did.
 - **IT IS STATED PER FILE.** One INFO `conversion-heal` when a heal begins or
@@ -429,12 +430,40 @@ descriptors is what the file-table exhaustion of 2026-09-13 was made of (38
 ENFILE meta reads in one afternoon). Discovery polls.
 
 - `Scan` (`RescanInterval`, 30s) is the FULL enumeration and the backstop. It
-  globs every shape under every root, refreshes the holds and the meta
-  re-checks, and is the authority: whatever the probe misses is found here.
+  answers every file of every shape under every root, refreshes the holds and
+  the meta re-checks, and is the authority: whatever the probe misses is found
+  here.
 - `ScanChanged` (`PollInterval`, 1s, `change.go`) is the ACCELERATOR. It stats
-  the directories the globs enumerate and re-enumerates (one `ReadDir`) only
+  the directories the scan enumerates and re-enumerates (one `ReadDir`) only
   those whose mtime MOVED, so a NEW file is watched within one poll instead of
   one rescan.
+
+A SCAN COSTS WHAT CHANGED, NOT WHAT IS THERE (`tree.go`, 2026-12-24). It keeps
+every directory's listing and lists a directory again only when its stamp moved.
+
+- EVERY DIRECTORY IS STAT'ED ON EVERY SCAN, so the scan stays the authority: a
+  file created, removed or renamed at any level moves its directory's stamp.
+- THE STAMP IS READ BEFORE THE LISTING, and a listing is trusted only when the
+  stamp was already older than `filestamp.Margin` at that moment. A listing
+  taken in the same clock tick as a write is used and taken again next time.
+  `internal/filestamp` says why no write can slip through.
+- WHAT NO DIRECTORY SHOWS IS ASKED EVERY TIME: a symlink's target, a meta's
+  bytes, and a held transcript. A subagent's spawning call is read out of its
+  parent again only when the parent, a meta or the transcript changed.
+- THE SPOOL ROOT'S OTHER ENTRIES ARE NEVER TOUCHED. It is listed by names, and
+  only its uid dirs are stat'ed.
+- A DIRECTORY THAT CANNOT BE READ KEEPS ITS TARGETS, and nothing under it is
+  asked about until it can be read. It is stated once per directory per
+  condition at `warn` (`discover-scan`), repeats verbose, and once at `info` when
+  it can be read again or is gone. A directory that is gone is otherwise an
+  ordinary end and states nothing.
+- ITS COST IS MEASURED: `zettel_sidecar_scan_seconds`,
+  `zettel_sidecar_scan_directories_total` and `zettel_sidecar_read_bytes_total`
+  (`/zettel-metrics` CATALOG.md). A `listed` count near the `statted` one says
+  listings are not being kept.
+- Every question goes through `internal/disk`, so a suite counts them
+  (`disktest.Watched`) instead of timing them. The globs live on in
+  `tree_test.go` as the oracle of what a scan answers.
 
 WHY THE PROBE EXISTS. Discovery ran only on the rescan tick, so a transcript the
 vendor wrote one instant after a scan waited out the whole 30s before a byte of
@@ -446,15 +475,14 @@ which nothing but this process reads, was thirty seconds late.
 
 - IT IS NOT A NARROWER SCAN. Nothing was removed from what discovery looks at:
   narrowing it "only serves to obfuscate inefficiency" (owner's standing rule),
-  and a shorter blanket rescan would spend the whole glob sixty times a minute.
+  and a shorter blanket rescan would stat the whole tree sixty times a minute.
   The probe asks the DIRECTORY, not the files — a new file moves the mtime of the
   directory it lands in, so one stat answers for everything under it at once.
 - THE COST IS MEASURED, not asserted. On the owner's machine (2 config roots, 102
   project directories, 2928 targets, a spool root of /private/tmp with 23539
-  children) the candidate set is 189 directories, an idle probe costs 0.22–0.32ms,
-  and the full `Scan` costs 820ms. So the probe is 189 stats/second against the
-  scan's 27ms/s amortized — two orders of magnitude cheaper per second than the
-  enumeration it front-runs.
+  children) the candidate set was 189 directories and an idle probe cost
+  0.22–0.32ms. The full `Scan` of a tree of 9,426 targets with nothing changed
+  costs 13–26ms (2026-12-24).
 - THE SPOOL ROOT IS DELIBERATELY NOT A CANDIDATE. In production it is
   /private/tmp, whose mtime moves whenever anything on the box writes a temp
   file; probing it would re-crawl 23539 entries on most ticks, which is the
@@ -463,7 +491,7 @@ which nothing but this process reads, was thirty seconds late.
   `<task>.output` in a known `tasks/` directory is found on the next poll; a
   brand-new spool TREE waits for the next `Scan`, exactly as it did before.
 - THE PROBE IS ALLOWED TO MISS, and `Scan` is why that is safe: a write inside
-  the microseconds between a scan's glob and its stat, a filesystem whose mtime
+  the microseconds between a scan's listing and its stat, a filesystem whose mtime
   granularity swallowed a write, a directory nothing discoverable has ever been
   put in. Each of those costs what it cost before the probe existed — one rescan
   interval — and never more.
@@ -1501,7 +1529,18 @@ the suite rather than quietly shrinking what the feed can show.
   a rotated id books under its original, an id no record names books under
   itself (R9's resume rule). THE WORKSPACE KEY IS ENUMERATED, NEVER DERIVED:
   the reader holds only the vendor's lossy, non-invertible cwd slug, so it
-  globs `<state>/shim/*` and takes the key from the records.
+  lists `<state>/shim` and takes the key from the records.
+- THE RECORDS ARE KEPT PER SHIM DIRECTORY (`shimdirs.go`, 2026-12-24). A refresh
+  stats `<state>/shim`, each `<key>/` and each `vendor-id/`, and hands the ones
+  whose stamp moved to `Index.Reread`, the ONE way a record enters or leaves the
+  index. A caller that is told by other means which directory changed calls
+  `Reread` with it. `Refresh`, on `missClearInterval`, rereads them all, as the
+  net under a change no stamp showed. The stamps follow the scan's rule
+  (`internal/filestamp`). A directory that is gone takes its records with it. One
+  that cannot be read keeps them and is stated once per condition at `warn`
+  (`identity-refresh`); a record file that cannot be read keeps what was last read
+  from it. The link `Resolve`'s fallback glob finds enters by `Reread` too, so its
+  removal is seen like any other's.
 - RESOLUTION IS AN IN-MEMORY LOOKUP ON THE POLL PATH, and one directory question
   stands behind it. `rekeyRotations` resolves EVERY WATCHER ON EVERY TICK, and
   `Resolve` used to glob `<state>/shim/*/vendor-id/<id>.json` for every id in
@@ -1509,12 +1548,14 @@ the suite rather than quietly shrinking what the feed can show.
   cold runs that never resolve. A 10s `sample` of the live sidecar (pid 96084)
   found it holding 76–101% of a core inside `filepath.Glob` under `Resolve`, with
   poll ticks running seconds long. The index now remembers the ids it looked for
-  and did not find, and `Index.RecheckLinks` — one readdir of `<state>/shim` plus
-  a stat per workspace, asked ONCE per tick by `rekeyRotations` — drops those
-  misses when a link directory's mtime moved. Same shape as the discovery change
+  and did not find, and `Index.RecheckLinks` — one stat per workspace, asked ONCE
+  per tick by `rekeyRotations` — drops those misses when a link directory's stamp
+  moved. It takes its own look although `RefreshIfMoved` took one earlier in the
+  tick: it runs right before the transcripts are read, and a row converted under a
+  book the disk already contradicted is never written again. Same shape as the discovery change
   probe, and for the same reason: a link file lands INSIDE
   `shim/<key>/vendor-id/`, so one stat answers for every id under it. `Refresh`
-  clears the misses outright and is the backstop for a write the mtime missed.
+  clears the misses outright and is the backstop for a write the stamps missed.
 - THE BOOK IS RE-RESOLVED BY EVERY POLL AND EVERY RESCAN (`cycle.go`'s
   `rekeyRotations`, called from `pollAll` and `rescan`), because discovery order
   is not causal order: a link that lands after the transcript was first seen
@@ -2123,3 +2164,4 @@ and its commit (or the open item). Test-performance lessons also go into the
 
 - The spool glob `/tmp/*/*/tasks/*.output` listed the children of every /tmp entry, including a dead RAM-disk mount, and hung the live sidecar uninterruptibly (state U); its restart then cost launchd's 20s ExitTimeOut. Spools are globbed only below a uid dir (741051189, 02afdccf7's spelling fix).
 - Two integration tests booted a full sidecar with no ZETTEL_LOCK_DIR and overwrote the live sidecar's build report, so every boot read the live sidecar as stale and restarted it; a test's sidecar reports into its own run directory (496a17d14).
+- A rescan cost the whole tree's size (2026-12-24, about 8,540 targets, a host with a full vnode table): seven globs a pass took 453-687 ms of CPU, 1.2-4.6 s of wall and up to 20.1 MB of disk reads, during which no transcript was read. Asking whether each dormant transcript owed a re-derivation added 24-219 ms of CPU and up to 1.3 s. Re-reading every identity record cost 17-24 ms, on every rescan and every tick that found a change, and its two fingerprints 2.0-4.8 ms on every other tick. Keeping each listing and record under its directory's stamp brought the unchanged scan to 13-26 ms of CPU and no disk read, over 9,426 targets, the re-derivation question to a walk of the cursors in memory, the identity refresh to 0.6-1.2 ms and a tick's two looks to 0.8-1.5 ms.
