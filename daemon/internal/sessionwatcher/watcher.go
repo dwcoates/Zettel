@@ -56,11 +56,11 @@ type agentWatch struct {
 	// markStated records that the last open of this watch stated a mark, so its
 	// page is asked whether the shim took it (noteMarkAnsweredLocked).
 	markStated bool
-	// heldPlace is the place the views had been told of when the last open of
-	// this watch was decided (Held.place), nil when unknown: what a cut the watch
-	// catches up on is judged against (routePageCutLocked,
-	// routeRestatedCutLocked).
-	heldPlace *conversationv1.ConversationPlace
+	// beganAt is watcher.beganAt as it was known when the last open of this watch
+	// was decided, nil when it was not: what a cut the watch catches up on is
+	// judged against (routePageCutLocked, routeRestatedCutLocked). A page read
+	// after the open says nothing of what the watch before it had missed.
+	beganAt *conversationv1.ConversationPlace
 }
 
 // shellWatch is one open WatchBash stream for one detached shell.
@@ -475,6 +475,18 @@ type watcher struct {
 	// takePointerLocked and takeMarkLocked; an agent with no pointer is opened
 	// tail_only.
 	known map[string]Held
+	// beganAt is where each watched conversation stood when this watcher first
+	// knew it, by watch key: the latest place on the first newest page a reader
+	// or a watch brought (noteNewestPageLocked). A row later than it was made in
+	// this watcher's time, so a cut later than it that no watch served was
+	// MISSED, and one no later is history. An absent key is not known.
+	//
+	// IT IS SET ONCE AND NEVER RAISED. Raised by each page a reader loads, it
+	// passed a cut made while no watch stood, and the cut was lost to every view
+	// but the feed. It is never set from a row served live either: an update of
+	// an old row is served as that row, whose old place would make every cut
+	// since look missed.
+	beganAt map[string]*conversationv1.ConversationPlace
 	// served is every pointer each watch key was served, live or on a page.
 	// A pointer served AGAIN is an older entry re-written (an upsert, the file
 	// plane re-deriving a turn after its terminal), not a newer one, so it
@@ -594,6 +606,8 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 		shells:     map[string]*shellWatch{},
 		live:       map[string]*liveItem{},
 		known:      map[string]Held{},
+
+		beganAt: map[string]*conversationv1.ConversationPlace{},
 
 		described: map[string]*conversationv1.AgentDetachedWork{},
 		pending:   map[string]*conversationv1.DetachedWorkId{},
@@ -2088,7 +2102,7 @@ func (w *watcher) openAgentStreamLocked(a *agentWatch) {
 	}
 	held := w.known[watchKey(a.id)]
 	req := watchRequest(a.id, held, w.agentExpectedLocked(a))
-	a.markStated, a.heldPlace = req.GetUpdatedSince() != nil, held.place
+	a.markStated, a.beganAt = req.GetUpdatedSince() != nil, w.beganAt[watchKey(a.id)]
 	if held.resumes() && !a.markStated {
 		// THE FALLBACK, AND WHAT IT COSTS: a pointer alone brings what was
 		// first written since, never what was updated.

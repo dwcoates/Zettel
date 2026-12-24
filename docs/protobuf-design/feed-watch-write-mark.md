@@ -170,12 +170,12 @@ the conversation. A frame that is months or seconds old may do none of that.
 - A terminal closes a turn only when its own stamp names an open one, so a
   missed terminal never ends a later turn.
 - A context cut is an edge the views missed only when its PLACE is later than
-  everything they had been told of when the watch was opened (`Held`'s place).
-  Otherwise, or when either place is unknown, it is only drawn. Not having seen a
-  cut proves nothing: a reader's page load draws cuts and routes none, and a
-  watch resumed from another daemon's pointer does not know what that one drew.
-  Taken for an edge, an old clear would drop the summary the workspace has since
-  set.
+  where the conversation stood when this watcher first knew it
+  (`watcher.beganAt`) and no watch served it. Otherwise, or when either place is
+  unknown, it is only drawn. Not having seen an older cut proves nothing: a
+  reader's page load draws cuts and routes none, and a watch resumed from another
+  daemon's pointer does not know what that one drew. Taken for an edge, an old
+  clear would drop the summary the workspace has since set.
 - An activity reaches the footer, the sidebar and the topbar only when its stamp
   names an open turn. It never ends a standing `api_retrying`
   (`OnActivityRestated`), since it may be older than the call being retried. It
@@ -193,12 +193,13 @@ frame that states no mark leaves the one held, which is then older than it could
 be: the next open is told more than it missed, never less. A frame whose arm the
 daemon does not know leaves it too, since what the frame carried reached no view.
 
-The latest place the views were told of stands beside them inside one daemon, and
-is in no carry. Only a newest page makes it known, a reader's or a watch's own
-catch-up page; a live row raises a known one. A live row must not set the first:
-an update of an old row is served as that row, and its old place would make every
-cut since look missed. A cut on a catch-up page is judged by the same place when
-both are known, and is the edge it always was when either is not.
+Where the conversation stood when a watcher began is no part of the pair, and is
+in no carry. The first newest page says it, a reader's or a watch's own catch-up
+page, and nothing raises it after: a page a reader loads while no watch stands can
+hold a cut no watch served, and a place raised past that cut would lose it. A row
+served live never says it, since an update of an old row is served as that row. A
+cut on a catch-up page is judged by the same place when both are known, and is the
+edge it always was when either is not.
 
 ### Versions that meet
 

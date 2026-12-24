@@ -102,32 +102,35 @@ func (w *watcher) routeRestatedFrameLocked(a *agentWatch, frame *conversationv1.
 // routeRestatedCutLocked judges a restated cut by where it sits in the
 // conversation.
 //
-//   - LATER THAN EVERYTHING THE VIEWS HAD BEEN TOLD OF WHEN THE WATCH OPENED,
-//     it was made while no watch stood and the opening page stopped short of
-//     it: an edge the views missed, routed as a page's cut is.
-//   - AT OR BEFORE IT, OR WITH NOTHING TO COMPARE, it is an old cut re-written.
-//     Whoever drew it then (a watcher before this one, or a reader's page load,
-//     which routes no cut) left this watcher no record of it, so not having seen
-//     it proves nothing. Routed as an edge it would end a compaction running now
-//     and drop the summary the workspace has since set. Only the identity the
-//     cut may be first to state goes on (FooterSink.OnContextCutRestated).
+//   - LATER THAN WHERE THE CONVERSATION STOOD WHEN THIS WATCHER BEGAN
+//     (watcher.beganAt), it was made in this watcher's time. Every such cut is
+//     served live or missed, and closingReplayedLocked knows the ones served:
+//     what is left is an edge the views missed, routed as a page's cut is. That
+//     a reader's page has drawn it since changes nothing, since such a page
+//     routes no cut.
+//   - NO LATER, OR WITH NOTHING TO COMPARE, it is an old cut re-written. A
+//     watcher before this one routed it, and left this one no record, so not
+//     having seen it proves nothing. Routed as an edge it would end a compaction
+//     running now and drop the summary the workspace has since set. Only the
+//     identity the cut may be first to state goes on
+//     (FooterSink.OnContextCutRestated).
 func (w *watcher) routeRestatedCutLocked(a *agentWatch, frame *conversationv1.AgentFrame, at *conversationv1.HistoryEntryAt) {
-	if a.heldPlace != nil && placeAfter(PlaceOf(at), a.heldPlace) {
+	if a.beganAt != nil && placeAfter(PlaceOf(at), a.beganAt) {
 		w.routePageCutLocked(a, frame, at.GetAt(), PlaceOf(at), pageWatchOpened)
 		return
 	}
-	w.cutToldLocked(a, frame, at.GetAt(), PlaceOf(at))
+	w.cutOfThePastLocked(a, frame, at.GetAt(), PlaceOf(at))
 }
 
-// cutToldLocked takes a cut the views are not known to have missed: the feed
-// draws it, and it ends nothing they are drawing now.
-func (w *watcher) cutToldLocked(a *agentWatch, frame *conversationv1.AgentFrame, at *conversationv1.HistoryPointer, place *conversationv1.ConversationPlace) {
+// cutOfThePastLocked takes a cut not known to be of this watcher's time: the
+// feed draws it, and it ends nothing the views are drawing now.
+func (w *watcher) cutOfThePastLocked(a *agentWatch, frame *conversationv1.AgentFrame, at *conversationv1.HistoryPointer, place *conversationv1.ConversationPlace) {
 	if w.closingReplayedLocked(a, frame, at) {
 		return
 	}
-	w.log.Info("daemon.sessionwatcher.context_cut_restated", "a cut not known to be later than what the views had been told of came again; it is drawn, and ends nothing the views are drawing now", dlog.Context{
+	w.log.Info("daemon.sessionwatcher.context_cut_restated", "a cut not known to have been made since this watcher began came again; it is drawn, and ends nothing the views are drawing now", dlog.Context{
 		"agent_id": frame.GetAgentId().GetValue(), "pointer": at.GetValue(),
-		"at_ms": place.GetAtMs(), "held_at_ms": a.heldPlace.GetAtMs(), "held_known": a.heldPlace != nil,
+		"at_ms": place.GetAtMs(), "began_at_ms": a.beganAt.GetAtMs(), "began_known": a.beganAt != nil,
 	})
 	w.sinks.Footer.OnContextCutRestated(w.ws, frame.GetUpdate().GetContextCut())
 }

@@ -22,7 +22,7 @@ func (w *watcher) NoteHistoryLoaded(agent *conversationv1.AgentId, page *convers
 	entries := page.GetEntries()
 	w.noteServedPageLocked(key, page)
 	if newest {
-		w.reachNewestPageLocked(key, entries)
+		w.noteNewestPageLocked(key, entries)
 	}
 	adopted := false
 	if newest && len(entries) > 0 && w.known[key].Pointer == nil {

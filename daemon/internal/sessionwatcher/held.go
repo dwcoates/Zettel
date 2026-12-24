@@ -27,19 +27,6 @@ type Held struct {
 	// mark brings more than was missed, each entry as it now stands, and never
 	// less.
 	Mark *conversationv1.HistoryWriteMark
-	// place is a place in the conversation that nothing the views were told of
-	// sits after, nil while none is known. It says which rows are NEWS, which a
-	// pointer cannot: pointers are compared, never ordered.
-	//
-	// ONLY A NEWEST PAGE MAKES IT KNOWN (reachNewestPageLocked), because only
-	// that states the newest row there was. A row served live raises a known one
-	// and never sets the first: an update of an old row is served as that row,
-	// and a watch that had been told of nothing newer would take its old place
-	// for how far the conversation had come.
-	//
-	// IT CROSSES NO HANDOVER: a carry holds the pointer and the mark alone, so a
-	// successor daemon's first watch does not know it.
-	place *conversationv1.ConversationPlace
 }
 
 // empty reports whether nothing at all is held of the watch.
@@ -53,27 +40,30 @@ func (h Held) resumes() bool { return h.Pointer != nil }
 func (w *watcher) takePointerLocked(key string, at *conversationv1.HistoryEntryAt) {
 	held := w.known[key]
 	held.Pointer = at.GetAt()
-	if place := PlaceOf(at); held.place != nil && placeAfter(place, held.place) {
-		held.place = place
-	}
 	w.known[key] = held
 }
 
-// reachNewestPageLocked records that KEY's views were told of everything up to
-// the latest of ENTRIES, a newest page of the book, whether or not its pointer
-// is taken: a reader's page is drawn beside a watch that holds a pointer of its
-// own. A book with no entry yet is known from its very start.
-func (w *watcher) reachNewestPageLocked(key string, entries []*conversationv1.HistoryEntryAt) {
-	held := w.known[key]
-	if len(entries) == 0 && held.place == nil {
-		held.place = &conversationv1.ConversationPlace{}
+// noteNewestPageLocked records where KEY's conversation stood when this watcher
+// first knew it: the latest place of ENTRIES, a newest page of the book, or the
+// very start for a book that holds none (watcher.beganAt). Only the first such
+// page says it.
+func (w *watcher) noteNewestPageLocked(key string, entries []*conversationv1.HistoryEntryAt) {
+	if _, known := w.beganAt[key]; known {
+		return
 	}
+	if len(entries) == 0 {
+		w.beganAt[key] = &conversationv1.ConversationPlace{}
+		return
+	}
+	var newest *conversationv1.ConversationPlace
 	for _, at := range entries {
-		if place := PlaceOf(at); placeAfter(place, held.place) {
-			held.place = place
+		if place := PlaceOf(at); placeAfter(place, newest) {
+			newest = place
 		}
 	}
-	w.known[key] = held
+	if newest != nil {
+		w.beganAt[key] = newest
+	}
 }
 
 // placeAfter reports whether A sits later in the conversation than B. No place

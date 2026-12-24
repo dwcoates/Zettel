@@ -284,10 +284,10 @@ func reopened(t *testing.T, h *harness) *watchtest.Stream[*shimv1.WatchAgentResp
 	return next.NextAgentOpenFor(t, "").Stream
 }
 
-// TestARestatedCutIsAnEdgeOnlyWhenLaterThanWhatTheWatchHeld covers which cuts
+// TestARestatedCutIsAnEdgeOnlyWhenMadeInThisWatchersTime covers which cuts
 // the views missed. The summary dropped at a clear is the costly mistake, so a
 // cut whose place says nothing is never taken for one.
-func TestARestatedCutIsAnEdgeOnlyWhenLaterThanWhatTheWatchHeld(t *testing.T) {
+func TestARestatedCutIsAnEdgeOnlyWhenMadeInThisWatchersTime(t *testing.T) {
 	type watch = watchtest.Stream[*shimv1.WatchAgentResponse]
 	// opened is a watch opened again after TOLD was done to the one before it.
 	opened := func(told func(h *harness)) func(t *testing.T) (*harness, *watch) {
@@ -306,16 +306,27 @@ func TestARestatedCutIsAnEdgeOnlyWhenLaterThanWhatTheWatchHeld(t *testing.T) {
 		cut      *conversationv1.HistoryEntryAt
 		wantEdge bool
 	}{
-		{name: "later than everything told", arrange: loaded, cut: placedAt(cut(), 200, 0), wantEdge: true},
+		{name: "later than where it stood", arrange: loaded, cut: placedAt(cut(), 200, 0), wantEdge: true},
 		{name: "later within the last entry's instant", arrange: loaded, cut: placedAt(cut(), 100, 6), wantEdge: true},
 		{name: "the last entry's own place", arrange: loaded, cut: placedAt(cut(), 100, 5)},
 		{name: "earlier than the last entry", arrange: loaded, cut: placedAt(cut(), 50, 9)},
 		{name: "no place stated for the cut", arrange: loaded, cut: cut()},
 		{
-			name: "earlier than an entry served live since the page",
+			// The history is read from the store, not through the shim, so a
+			// reader can be shown a cut while no watch stands to serve it.
+			name: "drawn by a later page a reader loaded",
 			arrange: opened(func(h *harness) {
 				newestPage(h, callAt("ptr-held", 100, 5))
-				h.route(h.main, entryOf(callAt("ptr-live", 250, 0)))
+				newestPage(h, placedAt(cut(), 200, 0), callAt("ptr-held", 100, 5))
+			}),
+			cut:      placedAt(cut(), 200, 0),
+			wantEdge: true,
+		},
+		{
+			name: "a reader's OLDER page, which says nothing of where it stood",
+			arrange: opened(func(h *harness) {
+				h.route(h.main, entryOf(callAt("ptr-old", 100, 0)))
+				h.w.NoteHistoryLoaded(nil, pageFrame(callAt("ptr-older", 50, 0)).GetPage(), false)
 			}),
 			cut: placedAt(cut(), 200, 0),
 		},
@@ -356,7 +367,7 @@ func TestARestatedCutIsAnEdgeOnlyWhenLaterThanWhatTheWatchHeld(t *testing.T) {
 			cut: placedAt(cut(), 200, 0),
 		},
 		{
-			name: "opened again after a catch-up page over a pointer it was handed",
+			name: "made since the catch-up page of a watcher that was handed a pointer",
 			arrange: func(t *testing.T) (*harness, *watch) {
 				h := newHarness(t, Session{Started: sessionStarted(""), Opening: ResumeFrom(Pointers{Main: heldAt("ptr-9", "mark-9")})})
 				h.route(h.main, pageFrame(callAt("ptr-caught-up", 100, 5)))
@@ -410,10 +421,10 @@ func TestARestatedCutThisWatcherServedIsAReplay(t *testing.T) {
 	requireEvent(t, got, "footer.OnContextCutRestated")
 }
 
-// TestACutOnACatchUpPageIsAnEdgeUnlessTheViewsWereToldOfIt covers a pointer
+// TestACutOnACatchUpPageIsAnEdgeUnlessItIsHistory covers a pointer
 // taken from an old row's update: the catch-up from it brings every row since,
 // a cut the reader's page had drawn among them.
-func TestACutOnACatchUpPageIsAnEdgeUnlessTheViewsWereToldOfIt(t *testing.T) {
+func TestACutOnACatchUpPageIsAnEdgeUnlessItIsHistory(t *testing.T) {
 	tests := []struct {
 		name     string
 		told     func(h *harness)
@@ -432,7 +443,16 @@ func TestACutOnACatchUpPageIsAnEdgeUnlessTheViewsWereToldOfIt(t *testing.T) {
 			wantEdge: true,
 		},
 		{
-			name:     "how far the views were told is unknown",
+			name: "it was made since, and a later page a reader loaded drew it",
+			told: func(h *harness) {
+				newestPage(h, callAt("ptr-last", 100, 0))
+				newestPage(h, placedAt(cutEntryAt("ptr-cut", clearedCut()), 200, 0), callAt("ptr-last", 100, 0))
+			},
+			cut:      placedAt(cutEntryAt("ptr-cut", clearedCut()), 200, 0),
+			wantEdge: true,
+		},
+		{
+			name:     "where the conversation stood is unknown",
 			told:     func(*harness) {},
 			cut:      placedAt(cutEntryAt("ptr-cut", clearedCut()), 200, 0),
 			wantEdge: true,
