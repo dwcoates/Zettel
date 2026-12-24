@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ghrefs"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -20,12 +19,12 @@ const opPullTarget = "daemon.workspace.pull_target"
 // github.com, links nowhere; so does a repository on github.com whose account
 // has no owner, which the feed records as a configuration gap. A git workspace whose repository the
 // registry does not hold is an error.
-func (v *verbs) bindPullTarget(ctx context.Context, log dlog.Logger, record wsm.Workspace) error {
+func (v *verbs) bindPullTarget(ctx context.Context, log dlog.Logger, facts viewFacts, record wsm.Workspace) error {
 	if record.IsThread() {
 		v.deps.Feed.SetPullTarget(record.ID, nil)
 		return nil
 	}
-	repos, err := v.deps.DB.ListRepositories(ctx)
+	repos, err := facts.repositories(ctx)
 	if err != nil {
 		log.Error(opPullTarget, "could not list the repositories to bind the workspace's pull request target", dlog.Context{
 			dlog.KeyWorkspaceID: string(record.ID), "cause": err.Error(),
@@ -42,7 +41,7 @@ func (v *verbs) bindPullTarget(ctx context.Context, log dlog.Logger, record wsm.
 	// THE GITHUB NAME IS THE ORIGIN'S, never the checkout directory's: the
 	// two differ (the `doom` checkout's origin is `doom-emacs-config`), and a
 	// name read off the directory linked every `#n` to the wrong repository.
-	_, name, remote, onGithub, err := ghrefs.OriginRepository(ctx, v.deps.Git, repo.Dir)
+	origin, err := facts.origin(ctx, repo.Dir)
 	if err != nil {
 		// THE READ FAILED (the git leaf recorded why at ERROR): the
 		// references link nowhere, and the registration goes on, since a
@@ -53,16 +52,16 @@ func (v *verbs) bindPullTarget(ctx context.Context, log dlog.Logger, record wsm.
 		v.deps.Feed.SetPullTarget(record.ID, nil)
 		return nil
 	}
-	if !onGithub && remote == "" {
+	if !origin.onGithub && origin.remote == "" {
 		log.Debug(opPullTarget, "the repository has no origin remote; its references link nowhere", dlog.Context{
 			dlog.KeyWorkspaceID: string(record.ID), "repository_dir": repo.Dir,
 		})
 		v.deps.Feed.SetPullTarget(record.ID, nil)
 		return nil
 	}
-	if !onGithub {
+	if !origin.onGithub {
 		log.Debug(opPullTarget, "the repository's origin is not on github.com; its references link nowhere", dlog.Context{
-			dlog.KeyWorkspaceID: string(record.ID), "repository_dir": repo.Dir, "origin": remote,
+			dlog.KeyWorkspaceID: string(record.ID), "repository_dir": repo.Dir, "origin": origin.remote,
 		})
 		v.deps.Feed.SetPullTarget(record.ID, nil)
 		return nil
@@ -71,7 +70,7 @@ func (v *verbs) bindPullTarget(ctx context.Context, log dlog.Logger, record wsm.
 	// repository is known to be on GitHub: an owner is what its references
 	// would then lack.
 	configDir := v.deps.Accounts.ConfigDirFor(record.Dir)
-	target, owned := v.deps.PullOwners.TargetFor(configDir, name)
+	target, owned := v.deps.PullOwners.TargetFor(configDir, origin.name)
 	if !owned {
 		log.Debug(opPullTarget, "the workspace's account has no GitHub owner; its references link nowhere", dlog.Context{
 			dlog.KeyWorkspaceID: string(record.ID), "config_dir": configDir, "repository_dir": repo.Dir,

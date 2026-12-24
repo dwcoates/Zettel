@@ -34,7 +34,7 @@ func TestProductionChecksOfResolvesTheRepositorysChip(t *testing.T) {
 			record := f.workspace("w1", t.TempDir())
 
 			// Act
-			got, err := f.verbs.(*verbs).productionChecksOf(context.Background(), productionStandings{"repo-1": tc.standing}, record.Repo)
+			got, err := f.verbs.(*verbs).productionChecksOf(context.Background(), f.verbs.(*verbs).factsNow(productionStandings{"repo-1": tc.standing}), record.Repo)
 
 			// Assert
 			if err != nil || got != tc.want {
@@ -50,7 +50,7 @@ func TestProductionChecksOfSurfacesALeadItCannotName(t *testing.T) {
 	record := f.workspace("w1", t.TempDir())
 
 	// Act
-	_, err := f.verbs.(*verbs).productionChecksOf(context.Background(), productionStandings{"repo-1": {On: true, Lead: "gone"}}, record.Repo)
+	_, err := f.verbs.(*verbs).productionChecksOf(context.Background(), f.verbs.(*verbs).factsNow(productionStandings{"repo-1": {On: true, Lead: "gone"}}), record.Repo)
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), `"gone"`) {

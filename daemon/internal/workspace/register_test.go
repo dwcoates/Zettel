@@ -1897,7 +1897,7 @@ func TestPublishNamingRecordsAnUnreadableAccountRootAtError(t *testing.T) {
 	f.db.sessionErr = errors.New("the state client is closed")
 
 	// Act.
-	err := v.publishNaming(context.Background(), v.deps.Log.Global(), record, nil)
+	err := v.publishNaming(context.Background(), v.deps.Log.Global(), v.factsNow(nil), record)
 
 	// Assert.
 	if err == nil || !strings.Contains(err.Error(), "the state client is closed") {
@@ -1945,7 +1945,7 @@ func TestBringUpViews(t *testing.T) {
 			namingsBefore := len(f.topbarNamings)
 
 			// Act.
-			err := v.bringUpViews(context.Background(), v.deps.Log.Global(), record, nil)
+			err := v.bringUpViews(context.Background(), v.deps.Log.Global(), v.factsNow(nil), record)
 
 			// Assert.
 			if tc.wantErr == "" && err != nil {
@@ -1984,7 +1984,7 @@ func TestTopbarNameDrawsALeadUnderItsDisplayName(t *testing.T) {
 			f.db.repositories = []wsm.Repository{{ID: "repo-1", Name: "doom", Dir: t.TempDir()}}
 
 			// Act.
-			got, err := v.topbarName(context.Background(), v.deps.Log.Global(), tt.record)
+			got, err := v.topbarName(context.Background(), v.deps.Log.Global(), v.factsNow(nil), tt.record)
 
 			// Assert.
 			if err != nil || got != tt.want {
@@ -2014,7 +2014,7 @@ func TestTopbarNameRecordsALeadsUnreadableRepositoryAtError(t *testing.T) {
 			record := wsm.Workspace{ID: "w2", Name: wsm.MergeQueueLeadName, Repo: "repo-1", Leads: wsm.SpaceMergeQueue}
 
 			// Act.
-			got, err := v.topbarName(context.Background(), v.deps.Log.Global(), record)
+			got, err := v.topbarName(context.Background(), v.deps.Log.Global(), v.factsNow(nil), record)
 
 			// Assert.
 			if err == nil || !strings.Contains(err.Error(), tt.wantErr) || got != "" {

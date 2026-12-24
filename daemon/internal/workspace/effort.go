@@ -478,8 +478,8 @@ func setEffortArm(failure *shimv1.SetSessionEffortFailure) string {
 // AN UNREADABLE FILE IS STATED, NOT FATAL. The vendor itself skips a settings
 // file it cannot parse, so the session still runs; the daemon logs the cause
 // and states the root as naming no level.
-func (v *verbs) publishEffortSettings(log dlog.Logger, record wsm.Workspace, configDir string) {
-	settings, err := v.deps.ReadEffortSettings(configDir)
+func (v *verbs) publishEffortSettings(log dlog.Logger, facts viewFacts, record wsm.Workspace, configDir string) {
+	settings, err := facts.effortSettings(configDir)
 	if err != nil {
 		log.Error(opEffortSettings, "the config root's settings file could not be read for its effort level", dlog.Context{
 			dlog.KeyWorkspaceID: string(record.ID), "config_dir": configDir, "cause": err.Error(),
