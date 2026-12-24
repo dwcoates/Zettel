@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"zettel/testrun/internal/redundancy/gofault"
 	"zettel/testrun/internal/redundancy/proc"
 )
 
@@ -95,7 +94,7 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 			names[i] = p.tests[t].name
 			cost += p.tests[t].cost
 		}
-		res, rd, err := m.runTests(ctx, p, names, patience*(3*cost+startSlack), gofault.EnvMutant+"="+joinIDs(ids))
+		res, rd, err := m.runFaulted(ctx, p, ids, names, patience*(3*cost+startSlack))
 		if err != nil {
 			return v, err
 		}

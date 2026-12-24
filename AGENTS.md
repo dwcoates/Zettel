@@ -646,8 +646,13 @@ alone, and never on the measurement alone: a reader decides each removal (see
     test catches. It is evidence for moving a test down a tier, never a
     removal.
   - A package whose inputs did not change since the `matrix.json` in `DIR` is
-    not measured again, so an interrupted measurement resumes with the same
-    `-out`. One whose reads the roster cannot list (`Reuse.Never`) always is.
+    not measured again. One whose reads the roster cannot list (`Reuse.Never`)
+    always is.
+  - AN INTERRUPTED MEASUREMENT GOES ON WHERE IT STOPPED when it is run again
+    with the same `-out`: the package under way keeps its traces and every
+    ended process in `DIR/<package>/journal` (`gomeasure/journal.go`), which
+    its matrix replaces. A recorded process answers once, so what must be
+    caught twice still is.
   - Each build tag's pass of a package is a measurement of its own. A test may
     go only where every pass holding it says so.
 - EVERY PROCESS A FAULT RUNS IN IS FENCED (`internal/redundancy/fence`), by
