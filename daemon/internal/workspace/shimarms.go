@@ -26,6 +26,10 @@ const (
 	ArmShimNothingRunning = "nothing_running"
 	// ArmShimNoSession is a shim verb against a session that is not up.
 	ArmShimNoSession = "no_session"
+	// ArmShimEffortNotLanded is SetSessionEffortFailure.not_landed: the change
+	// waited for the turn's end and a later one, or a stand-down, came first.
+	// Nobody refused the level.
+	ArmShimEffortNotLanded = "not_landed"
 	// ArmShimNotDeliverable is the SDK limit landed in landing 3: a prompt
 	// addressed to a subagent has NO SDK ROUTE. It is answered honestly rather
 	// than swallowed — the control is not hidden this wave, so the caller is

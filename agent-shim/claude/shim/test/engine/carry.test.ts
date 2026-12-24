@@ -230,6 +230,8 @@ const OWNERS: readonly Owner[] = [
       planUsageProbe: `its reading is a control request: ${BLOCKS}`,
       started: "the attach sets it",
       starting: START,
+      replacing: "a replacement runs inside a rewind or a rollback, and both block",
+      pickPrecedesStart: "only a start reads it, and a carried session has started",
       startResolve: START,
       startReject: START,
       startTimer: START,

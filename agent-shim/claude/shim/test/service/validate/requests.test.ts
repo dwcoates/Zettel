@@ -21,6 +21,19 @@ function codeOf(act: () => void): Code | undefined {
 }
 
 describe("validateStartSessionRequest", () => {
+  it.each([
+    { name: "accepts a start that states no effort", effort: undefined, want: undefined },
+    { name: "accepts a start at a named effort", effort: conversationv1.AgentEffortLevel.HIGH, want: undefined },
+    { name: "refuses a start at an unspecified effort", effort: conversationv1.AgentEffortLevel.UNSPECIFIED, want: Code.InvalidArgument },
+  ])("$name", ({ effort, want }) => {
+    // Arrange
+    const request = requests.startSessionRequest();
+    if (effort !== undefined) request.effort = effort;
+
+    // Act, Assert
+    expect(codeOf(() => validate.validateStartSessionRequest(request))).toBe(want);
+  });
+
   it("refuses a start that names no workspace", () => {
     // Arrange
     const request = requests.startSessionRequest();

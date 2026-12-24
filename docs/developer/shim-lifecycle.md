@@ -70,8 +70,9 @@ A pick with no shim starts one, start cause `settings`:
 
 - A model or permission-mode pick is held as a prompt is, under the reconnect
   hold, and delivered once the session is up.
-- An effort pick holds no row: the topbar keeps the pick, and every start puts
-  it back in force (`reapplyEffort`).
+- An effort pick holds no row: it is recorded in the state database before any
+  shim is asked, and every `StartSession` states the recorded one
+  (`startSessionRequest`). The shim opens every vendor process at it.
 
 The pick is recorded on the workspace's row (`wsm.Workspace.SettingsVisitAt`,
 layout 177), so the visit outlives a daemon handover. Once nobody is looking

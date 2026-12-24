@@ -6326,6 +6326,166 @@ describe("SetSessionModel", () => {
   });
 });
 
+describe("the picked effort, on every vendor process the session opens", () => {
+  const { HIGH, LOW } = conversationv1.AgentEffortLevel;
+
+  /** H's session started from a request stating EFFORT, or none. */
+  async function startedAt(h: Harness, effort?: conversationv1.AgentEffortLevel): Promise<void> {
+    const request = freshRequest();
+    if (effort !== undefined) request.effort = effort;
+    const pending = h.engine.startSession(request);
+    const first = await untilQuery(h, 0);
+    first.query.emit(initMessage({ sessionId: freshSessionId(first.spec) }));
+    await pending;
+  }
+
+  /** A keep-alive rewind: the second beat replaces the vendor's process. */
+  async function rewound(h: Harness): Promise<void> {
+    await realTurn(h, "turn-0", [assistantMessage("real-uuid")]);
+    await keepaliveTurn(h, []);
+    await keepaliveTurn(h, []);
+  }
+
+  const pick = (h: Harness, effort: conversationv1.AgentEffortLevel): Promise<shimv1.SetSessionEffortResponse> =>
+    h.engine.setSessionEffort(create(shimv1.SetSessionEffortRequestSchema, { effort }));
+
+  it("is the one StartSession stated", async () => {
+    // Arrange
+    const h = harness();
+
+    // Act
+    await startedAt(h, HIGH);
+
+    // Assert
+    expect(h.queries[0]?.spec.effort).toBe("high");
+  });
+
+  it("is left to the vendor when none was picked", async () => {
+    // Arrange
+    const h = harness();
+
+    // Act
+    await startedAt(h);
+
+    // Assert
+    expect(h.queries[0]?.spec).not.toHaveProperty("effort");
+  });
+
+  it("outlives a keep-alive's rewind", async () => {
+    // Arrange
+    const h = harness();
+    await startedAt(h, HIGH);
+    const before = h.queries.length;
+
+    // Act
+    await rewound(h);
+
+    // Assert
+    expect(h.queries.slice(before).map((q) => q.spec.effort)).toEqual(["high"]);
+  });
+
+  it("is the last one SetSessionEffort landed, after a rewind", async () => {
+    // Arrange
+    const h = harness();
+    await startedAt(h, HIGH);
+    await pick(h, LOW);
+
+    // Act
+    await rewound(h);
+
+    // Assert
+    expect(h.queries.at(-1)?.spec.effort).toBe("low");
+  });
+
+  it("stays the one before a change the vendor refused", async () => {
+    // Arrange
+    const h = harness({
+      onQueryCreated: (query) => {
+        query.applyFlagSettingsRejects = new Error("no");
+      },
+    });
+    await startedAt(h, HIGH);
+    await pick(h, LOW);
+
+    // Act
+    await rewound(h);
+
+    // Assert
+    expect(h.queries.at(-1)?.spec.effort).toBe("high");
+  });
+
+  it("is the one asked of the shim before its start, over the one the start states", async () => {
+    // Arrange: the start was composed before the pick, so it states the old level.
+    const h = harness();
+    const early = await pick(h, HIGH);
+
+    // Act
+    await startedAt(h, LOW);
+
+    // Assert
+    expect([early.result.case === "failure" && early.result.value.cause.case, h.queries[0]?.spec.effort]).toEqual(["noSession", "high"]);
+  });
+
+  it("asked while the start runs is applied once the session is up", async () => {
+    // Arrange
+    const h = harness();
+    const request = freshRequest();
+    request.effort = LOW;
+    const pending = h.engine.startSession(request);
+    const first = await untilQuery(h, 0);
+    const picking = pick(h, HIGH);
+
+    // Act
+    first.query.emit(initMessage({ sessionId: freshSessionId(first.spec) }));
+    await pending;
+
+    // Assert
+    expect((await picking).result.case).toBe("success");
+    expect(first.query.calls).toContain("applyFlagSettings:effortLevel=high");
+  });
+
+  it("asked while a rewind replaces the vendor's process is applied to the new one", async () => {
+    // Arrange: the pick is asked the moment the replacing query is created.
+    let picking: Promise<shimv1.SetSessionEffortResponse> | undefined;
+    const h: Harness = harness({
+      onQueryCreated: (_query, _spec, index) => {
+        if (index === 1) picking = pick(h, HIGH);
+      },
+    });
+    await startedAt(h, LOW);
+
+    // Act
+    await rewound(h);
+
+    // Assert
+    expect((await picking)?.result.case).toBe("success");
+    expect(h.queries[1]?.query.calls).toContain("applyFlagSettings:effortLevel=high");
+  });
+
+  it("is a revision's too", async () => {
+    // Arrange: the second query, the revision's, answers at once.
+    const h = harness({
+      onQueryCreated: (query, _spec, index) => {
+        if (index !== 1) return;
+        query.emit(initMessage({ model: "claude-sonnet-5" }));
+        query.emit({ ...(resultMessage() as object), result: "revised" } as never);
+      },
+    });
+    await startedAt(h, HIGH);
+
+    // Act
+    await h.engine.reviseResponse(
+      create(shimv1.ReviseResponseRequestSchema, {
+        response: create(conversationv1.AgentActivityIdSchema, { value: "msg_1:0" }),
+        instruction: textSaid("Revise the response."),
+      }),
+    );
+
+    // Assert
+    expect(h.queries[1]?.spec.effort).toBe("high");
+  });
+});
+
 describe("SetSessionEffort", () => {
   /** A request for `effort`. */
   function effortRequest(effort: conversationv1.AgentEffortLevel): shimv1.SetSessionEffortRequest {
@@ -6555,7 +6715,7 @@ describe("SetSessionEffort", () => {
     h.queries[0]?.query.emit(resultMessage());
 
     // Assert.
-    expect(causeOf(await first)).toBe("vendorRefused");
+    expect(causeOf(await first)).toBe("notLanded");
     expect((await second).result.case).toBe("success");
   });
 
@@ -6591,7 +6751,7 @@ describe("SetSessionEffort", () => {
     await h.engine.standDown("KillSession");
 
     // Assert.
-    expect(causeOf(await pending)).toBe("vendorRefused");
+    expect(causeOf(await pending)).toBe("notLanded");
   });
 });
 

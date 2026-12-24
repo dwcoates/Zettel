@@ -237,12 +237,16 @@ type Resolver interface {
 	// the effort level — the selector's current level before any pick. The
 	// daemon reads it at workspace initialization and on every account switch.
 	SetEffortSettings(ws ids.WorkspaceID, settings claudesettings.Effort)
-	// SetPickedEffort installs the level the shim confirmed for a SetEffort.
-	// It holds for the rest of the workspace's session, across every shim.
-	SetPickedEffort(ws ids.WorkspaceID, level conversationv1.AgentEffortLevel)
-	// PickedEffort answers the level a pick put in force, false before any
-	// pick. A newly spawned shim is put back at it.
-	PickedEffort(ws ids.WorkspaceID) (conversationv1.AgentEffortLevel, bool)
+	// SetPickedEffort records LEVEL as the effort picked for the workspace, in
+	// the store and on the strip. Every later start of its session states the
+	// recorded pick (workspace.Fleet, startSessionRequest).
+	//
+	// A pick the store did not take is an error, and the strip is left as it was:
+	// the next start would not state it.
+	SetPickedEffort(ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error
+	// RetractPickedEffort puts the pick back to PREVIOUS, UNSPECIFIED being
+	// none, when it is still REFUSED, the level the vendor refused.
+	RetractPickedEffort(ws ids.WorkspaceID, refused, previous conversationv1.AgentEffortLevel) error
 	// EffortLevels answers the levels the selected model accepts, false when
 	// it takes none or its capabilities were never stated. SetEffort
 	// validates against it.

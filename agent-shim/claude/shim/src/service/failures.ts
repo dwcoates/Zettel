@@ -349,7 +349,8 @@ export function setSessionPermissionModeRefused(
 type SetSessionEffortCause =
   | { readonly kind: "notSupported" }
   | { readonly kind: "noSession" }
-  | { readonly kind: "vendorRefused" };
+  | { readonly kind: "vendorRefused" }
+  | { readonly kind: "notLanded" };
 
 /** The base constructor for `shim.v1.SetSessionEffortFailure`. */
 export function setSessionEffortFailure(
@@ -363,7 +364,9 @@ export function setSessionEffortFailure(
         ? { case: "notSupported", value: create(shimv1.SetSessionEffortNotSupportedSchema, {}) }
         : cause.kind === "noSession"
           ? { case: "noSession", value: create(shimv1.SetSessionEffortNoSessionSchema, {}) }
-          : { case: "vendorRefused", value: create(shimv1.SetSessionEffortVendorRefusedSchema, {}) },
+          : cause.kind === "notLanded"
+            ? { case: "notLanded", value: create(shimv1.SetSessionEffortNotLandedSchema, {}) }
+            : { case: "vendorRefused", value: create(shimv1.SetSessionEffortVendorRefusedSchema, {}) },
   });
 }
 

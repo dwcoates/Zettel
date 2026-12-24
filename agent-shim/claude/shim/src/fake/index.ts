@@ -475,6 +475,11 @@ export interface FakeQueryOpts {
    * `applyFlagSettings` moves it, so a test can assert what reached the vendor.
    */
   readonly autoCompaction?: AutoCompaction;
+  /**
+   * The reasoning effort the vendor starts at, as the real query states it.
+   * Unset is the model's own default; `applyFlagSettings` moves it.
+   */
+  readonly effort?: EffortLevelLike;
   /** The workspace directory; every record's `cwd` and the slug's source. */
   readonly cwd?: string;
   /** `CLAUDE_CONFIG_DIR` — the account root the transcript tree hangs under. */
@@ -696,8 +701,8 @@ export function createFakeQuery(
   let sessionUuid = unpersisted ? opts.newUuid() : (opts.resume ?? opts.sessionId);
   let model = opts.model ?? FAKE_DEFAULT_MODEL;
   let permissionMode: PermissionModeLike = opts.permissionMode ?? "default";
-  /** The effort the flag layer holds; undefined until `applyFlagSettings` sets one. */
-  let effortLevel: EffortLevelLike | undefined;
+  /** The effort in force: the one the query started at, then what `applyFlagSettings` sets. */
+  let effortLevel: EffortLevelLike | undefined = opts.effort;
   /** Whether the vendor compacts a full context on its own: its start setting, then the flag layer's. */
   let autoCompactEnabled = opts.autoCompaction !== "off";
   let mcpArm: "all" | "healthy" = "all";
@@ -1929,6 +1934,7 @@ export function createFakeQuery(
         workspace_dir: cwd,
         ...(opts.profile === undefined ? {} : { session_profile: opts.profile.kind }),
         auto_compact_enabled: autoCompactEnabled,
+        ...(effortLevel === undefined ? {} : { effort: effortLevel }),
         // THE REWIND TARGET, as the vendor received it. PRESENT ONLY WHEN THE
         // SHIM NAMED ONE — a sentinel would make every plain start look like a
         // rewind to a reader keying on the field. A spawned shim's only

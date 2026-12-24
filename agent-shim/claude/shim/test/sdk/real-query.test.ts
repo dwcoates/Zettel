@@ -113,6 +113,22 @@ describe("realQueryOptions", () => {
     expect(options.settings).toEqual(settings);
   });
 
+  it("starts the vendor at the session's picked effort", () => {
+    // Arrange, Act.
+    const options = realQueryOptions(spec({ effort: "max" }), NO_SERVERS);
+
+    // Assert.
+    expect(options.effort).toBe("max");
+  });
+
+  it("leaves the effort to the vendor when none was picked", () => {
+    // Arrange, Act.
+    const options = realQueryOptions(spec(), NO_SERVERS);
+
+    // Assert.
+    expect(options).not.toHaveProperty("effort");
+  });
+
   it("starts an agent session whose auto-compaction is off with the vendor's own compaction off", () => {
     // Arrange, Act.
     const options = realQueryOptions(spec({ autoCompaction: "off" }), NO_SERVERS);

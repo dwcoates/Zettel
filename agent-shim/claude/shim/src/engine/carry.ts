@@ -111,6 +111,7 @@ export interface CarriedEngine {
   readonly effectiveModel: string;
   readonly profile: SessionProfile;
   readonly autoCompaction: AutoCompaction;
+  readonly pickedEffort: conversationv1.AgentEffortLevel | undefined;
   readonly permissionMode: conversationv1.AgentPermissionMode;
   readonly modelCatalog: conversationv1.ModelOption[];
   readonly workspaceName: string;

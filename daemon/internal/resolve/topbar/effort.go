@@ -2,6 +2,7 @@ package topbar
 
 import (
 	"context"
+	"fmt"
 	"slices"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -19,8 +20,8 @@ import (
 // THE CURRENT LEVEL IS ALWAYS A KNOWN LEVEL, never a placeholder. THE VENDOR'S
 // PUSH IS THE AUTHORITY (SessionUpdate.effort_changed, owner ruling
 // 2026-10-02): the level its next request sends, its own defaults, clamps and
-// downgrades applied. Before the session's first push the level the shim
-// confirmed for a pick stands, and before that the level the session's config
+// downgrades applied. Before the session's first push the picked level
+// stands, and before that the level the session's config
 // root persists (claudesettings). When none states one the selector is ABSENT
 // and the record says why: drawing a guess as the level in force is exactly
 // what the ruling forbids.
@@ -30,7 +31,7 @@ import (
 const (
 	// effortSourcePushed is the vendor's own statement, pushed by the shim.
 	effortSourcePushed = "vendor_push"
-	// effortSourcePicked is a level the shim confirmed for a SetEffort pick.
+	// effortSourcePicked is the level the user picked.
 	effortSourcePicked = "set_effort"
 )
 
@@ -46,23 +47,40 @@ func (r *resolver) SetEffortSettings(ws ids.WorkspaceID, settings claudesettings
 		func(s *wsState) { s.effortSettings = settings })
 }
 
-// SetPickedEffort installs the level the shim confirmed for a pick. It holds
-// for the rest of the workspace's session, across every later shim.
-func (r *resolver) SetPickedEffort(ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) {
-	r.mutate(ws, "daemon.topbar.set_picked_effort", "the topbar took the effort level the shim confirmed",
+// SetPickedEffort records LEVEL as the workspace's picked effort, which every
+// later start of its session states. The store is written first, under pickMu,
+// so a seed read beside it (seedSelections) never puts the pick it replaced
+// back on the strip.
+func (r *resolver) SetPickedEffort(ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error {
+	r.pickMu.Lock()
+	defer r.pickMu.Unlock()
+	if err := r.remember(ws, "effort", func(ctx context.Context, st SelectionStore) error { return st.PutWorkspaceEffort(ctx, ws, level) }); err != nil {
+		return fmt.Errorf("record the effort picked for %q: %w", ws, err)
+	}
+	r.mutate(ws, "daemon.topbar.set_picked_effort", "the topbar took the picked effort level",
 		dlog.Context{"effort": level.String()},
 		func(s *wsState) { s.pickedEffort = level })
-	if level != conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
-		r.remember(ws, "effort", func(ctx context.Context, st SelectionStore) error { return st.PutWorkspaceEffort(ctx, ws, level) })
-	}
+	return nil
 }
 
-// PickedEffort answers the level a pick put in force, false before any pick.
-func (r *resolver) PickedEffort(ws ids.WorkspaceID) (conversationv1.AgentEffortLevel, bool) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	level := r.stateLocked(ws).pickedEffort
-	return level, level != conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED
+// RetractPickedEffort puts the workspace's pick back to PREVIOUS, UNSPECIFIED
+// being none, when it is still REFUSED, the level the vendor refused.
+func (r *resolver) RetractPickedEffort(ws ids.WorkspaceID, refused, previous conversationv1.AgentEffortLevel) error {
+	r.pickMu.Lock()
+	defer r.pickMu.Unlock()
+	if err := r.remember(ws, "effort", func(ctx context.Context, st SelectionStore) error {
+		return st.RetractWorkspaceEffort(ctx, ws, refused, previous)
+	}); err != nil {
+		return fmt.Errorf("take back the refused effort of %q: %w", ws, err)
+	}
+	r.mutate(ws, "daemon.topbar.retract_picked_effort", "the topbar put the pick before the refused one back",
+		dlog.Context{"refused": refused.String(), "previous": previous.String()},
+		func(s *wsState) {
+			if s.pickedEffort == refused {
+				s.pickedEffort = previous
+			}
+		})
+	return nil
 }
 
 // EffortLevels answers the levels the selected model accepts, in the vendor's

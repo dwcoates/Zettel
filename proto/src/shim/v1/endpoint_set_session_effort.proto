@@ -6,6 +6,9 @@
 // returns only once that boundary has passed. With no turn open it resolves
 // at once.
 //
+// A CALL MADE WHILE A START OR A VENDOR REPLACEMENT RUNS waits for it to settle,
+// so a level asked for beside one is never lost to it.
+//
 // NO COLD GATE. A changed effort costs prompt-cache misses, and the topbar
 // says so on the selector's hover (owner ruling, 2026-10-01); the switch is
 // not refused for its cost the way a model switch is.
@@ -45,10 +48,15 @@ message SetSessionEffortFailure {
   oneof cause {
     // The session's model does not accept this level.
     SetSessionEffortNotSupported not_supported = 1;
-    // No session is open on this shim.
+    // No session is open on this shim. The shim keeps the level: the session
+    // it starts next opens at it, whatever level that StartSession states.
     SetSessionEffortNoSession no_session = 3;
     // The vendor refused the switch; `detail` carries its wording.
     SetSessionEffortVendorRefused vendor_refused = 4;
+    // The change waited for the turn's end and never reached the vendor: a
+    // later SetSessionEffort replaced it, or the session stood down first. The
+    // level was refused by nobody, so the daemon keeps its recorded pick.
+    SetSessionEffortNotLanded not_landed = 5;
   }
   // The shim's account, for a human and for logs; never switched on.
   string detail = 2;
@@ -56,3 +64,4 @@ message SetSessionEffortFailure {
 message SetSessionEffortNotSupported {}
 message SetSessionEffortNoSession {}
 message SetSessionEffortVendorRefused {}
+message SetSessionEffortNotLanded {}

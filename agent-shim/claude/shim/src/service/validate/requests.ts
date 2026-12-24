@@ -137,6 +137,10 @@ export function validateStartSessionRequest(request: shimv1.StartSessionRequest)
       throw invalidArgument("start_session.workspace_name is empty; the system prompt names the workspace the session runs in");
     }
     validateSessionProfile(request.profile, "start_session.profile");
+    // UNSET is a workspace whose user never picked a level.
+    if (request.effort !== undefined) {
+      validateAgentEffortLevel(request.effort, "start_session.effort");
+    }
     switch (request.source.case) {
       case "fresh": {
         const fresh = request.source.value;

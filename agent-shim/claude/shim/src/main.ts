@@ -900,6 +900,7 @@ export function queryFactory(
         {
           profile: spec.profile,
           autoCompaction: spec.autoCompaction,
+          ...(spec.effort === undefined ? {} : { effort: spec.effort }),
           cwd,
           workspaceName: spec.workspaceName,
           claudeConfigDir: environment.claudeConfigDir,
@@ -927,6 +928,7 @@ export function queryFactory(
       vendors.fake(spec.prompt, spec.canUseTool, {
         profile: spec.profile,
         autoCompaction: spec.autoCompaction,
+        ...(spec.effort === undefined ? {} : { effort: spec.effort }),
         cwd,
         configDir: environment.claudeConfigDir,
         sessionId: boundSessionId(spec.binding),

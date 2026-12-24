@@ -278,7 +278,7 @@ describe("setSessionPermissionModeRefused", () => {
 });
 
 describe("setSessionEffortFailure", () => {
-  it.each([["notSupported"], ["noSession"], ["vendorRefused"]] as const)("states the %s arm", (kind) => {
+  it.each([["notSupported"], ["noSession"], ["vendorRefused"], ["notLanded"]] as const)("states the %s arm", (kind) => {
     // Arrange, Act.
     const failure = failures.setSessionEffortFailure({ kind }, "why");
 
