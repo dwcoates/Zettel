@@ -256,12 +256,12 @@ func (c *choice) prove(ctx context.Context, f *FaultResult) error {
 		c.putBack(p.Test, f)
 	}
 	var weak *Proof
-	hidden := map[int]bool{}
+	together := map[int]bool{}
 	for _, stalls := range []bool{false, true} {
 		if !stalls && len(f.Killers) == 0 {
 			continue
 		}
-		found, err := c.search(ctx, f, stalls, hidden)
+		found, err := c.search(ctx, f, stalls, together)
 		if err != nil {
 			return err
 		}
@@ -273,7 +273,7 @@ func (c *choice) prove(ctx context.Context, f *FaultResult) error {
 	}
 	// Nothing seen to catch it does so again for sure, so what was blamed may
 	// be another test's doing.
-	found, err := c.askHidden(ctx, f, hidden, weak != nil)
+	found, err := c.askHidden(ctx, f, together, weak != nil)
 	if err != nil {
 		return err
 	}
@@ -290,16 +290,23 @@ func (c *choice) prove(ctx context.Context, f *FaultResult) error {
 	if kept, gone := c.split(f.catchers()); len(kept) == 0 {
 		c.putBack(gone[0], f)
 	}
-	for t := range hidden {
+	for t := range together {
 		c.putBack(t, f)
 	}
 	return nil
 }
 
 // askHidden asks each hidden test alone. Where a weak proof stands already,
-// it does so only if they fail together.
-func (c *choice) askHidden(ctx context.Context, f *FaultResult, hidden map[int]bool, weak bool) (*Proof, error) {
-	kept, gone := c.split(c.trusted(f.ID, slices.Sorted(maps.Keys(hidden))))
+// it does so only if they fail together, and then all of them stay unless one
+// proves f.
+func (c *choice) askHidden(ctx context.Context, f *FaultResult, together map[int]bool, weak bool) (*Proof, error) {
+	var hidden []int
+	for _, t := range slices.Sorted(maps.Keys(together)) {
+		if together[t] {
+			hidden = append(hidden, t)
+		}
+	}
+	kept, gone := c.split(c.trusted(f.ID, hidden))
 	tests := append(kept, gone...)
 	if weak && len(tests) > 0 {
 		v, err := c.m.try(ctx, c.p, []int{f.ID}, tests, 1)
@@ -307,13 +314,19 @@ func (c *choice) askHidden(ctx context.Context, f *FaultResult, hidden map[int]b
 			return nil, err
 		}
 	}
-	return c.ask(ctx, f, tests, true, func(int) bool { return false })
+	found, err := c.ask(ctx, f, tests, true, func(int) bool { return false })
+	if weak && err == nil && (found == nil || found.Weak) {
+		for _, t := range tests {
+			c.putBack(t, f)
+		}
+	}
+	return found, err
 }
 
 // search looks for f's proof among the tests seen to catch it; stalls says a
-// hang is one too. A process some test fails or ends says nothing sure of the
-// others in it: those it adds to hidden, with those no process let answer.
-func (c *choice) search(ctx context.Context, f *FaultResult, stalls bool, hidden map[int]bool) (*Proof, error) {
+// hang is one too. The tests of a process some test fails or ends go into
+// together, true for each it hid: nothing sure is known of those not blamed.
+func (c *choice) search(ctx context.Context, f *FaultResult, stalls bool, together map[int]bool) (*Proof, error) {
 	known := c.trusted(f.ID, f.catchers())
 	var others []int
 	for t := range changedBy(c.p, f.ID) {
@@ -337,13 +350,10 @@ func (c *choice) search(ctx context.Context, f *FaultResult, stalls bool, hidden
 			}
 			caught = func(t int) bool { return v.killers[t] != nil || stalls && slices.Contains(v.hung, t) }
 			tests = slices.DeleteFunc(slices.Clone(tests), func(t int) bool {
-				if caught(t) {
-					return false
-				}
 				if !v.clean() {
-					hidden[t] = true
+					together[t] = together[t] || !caught(t)
 				}
-				return !slices.Contains(v.unrun, t)
+				return !caught(t) && !slices.Contains(v.unrun, t)
 			})
 		}
 		found, err := c.ask(ctx, f, tests, stalls, caught)

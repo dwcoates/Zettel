@@ -41,6 +41,8 @@ const (
 	// haunts passes, and ends the process once the next test has begun, or
 	// where it is the last once every test has ended.
 	haunts
+	// follows fails where a test ran before it, and passes else.
+	follows
 )
 
 // binary is a rewritten test binary: what each test does under each fault,
@@ -108,6 +110,11 @@ func (b *binary) exec(_ context.Context, c proc.Cmd) (proc.Result, error) {
 		if d == strays {
 			if d = 0; len(names) > 1 {
 				d = leaves
+			}
+		}
+		if d == follows {
+			if d = 0; i > 0 {
+				d = fails
 			}
 		}
 		if d == haunts {
