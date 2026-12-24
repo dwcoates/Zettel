@@ -26,9 +26,9 @@ open often reads the disk.
 | 4 | Files of an ended session dropped and taken back | 163,217 admissions and 195,875 `spool-claim` records for 710 files, of about 274,000 records in all | `sidecar-drained-stays-dropped` |
 | 5 | One record for each new spool | 10,024 | the same |
 | 6 | The change probe | 2.4 of 9.0 CPU-seconds, three quarters of it stats of directories | `sidecar-kernel-events` |
-| 7 | One record for each batch read | 34,000 `tail-pickup` | after 6 lands, with a histogram of the delay in its place |
+| 7 | One record for each batch read | 34,000 `tail-pickup` | the pickup design below, after 6 lands |
 | 8 | Reading a transcript from its start for keep-alives | the 1,086 transcripts written that day hold 1.7 GB; there were 8 restarts | the design below |
-| 9 | Probing workspace locks | 2.5 ms of CPU a tick, 285 locks | after 6 lands |
+| 9 | Probing workspace locks | 2.5 ms of CPU a tick, 285 locks | the lock design below, after 6 lands |
 
 **Rows 1 to 3 are done** by `sidecar-cheap-rescan`. The table above is what they
 cost before; this is what the code cost before and after, run by itself in a
@@ -120,6 +120,64 @@ Agreed with `perf-store`, who reviews the store's part:
 - Its tests include an advance that says neither followed by one that says
   "unchanged", an older store's advance, a rotation to 0, and the deletion of the
   cursor row.
+
+## Design: a session's start and end are events
+
+`sidecar-kernel-events` ends the poll of files, but keeps one look a second,
+because taking or releasing a workspace's lock raises no event it watches. That
+look asks all 285 locks: 2.5 ms of CPU every second is 0.0025 cores, more than twice
+the idle goal by itself.
+
+Both edges can be events. Tried on 2026-12-24, on macOS 26, with a program of its
+own on a file of its own:
+
+| What happened to a watched lock file | What the kernel reported |
+| --- | --- |
+| The holder was killed, or its input ended | `NOTE_FUNLOCK`, 0.7 to 4.1 ms later |
+| The holder unlocked it | `NOTE_FUNLOCK`, at once |
+| The lock was taken | nothing |
+| The lock was taken and the holder set the file's times | `NOTE_ATTRIB`, at once |
+| A claim was refused, or the sidecar asked with `F_GETLK` | nothing |
+
+- **The end needs only the watch.** `kernelevent` asks for `NOTE_FUNLOCK` too. The
+  kernel raises it however the holder dies, so no program has to remember to say so.
+  On linux the holder's close of a file it opened for writing is `IN_CLOSE_WRITE`,
+  which is asked for already.
+- **The start needs one act.** `shim-lock` sets the lock file's times once it holds
+  the lock and before it answers `locked`. So the event is raised before the shim's
+  session does anything at all.
+- **An event is a reason to ask, never the answer.** The sidecar asks `F_GETLK` about
+  the one lock the event names. A late, doubled or foreign event costs one question.
+- **Watch first, then ask**, as for files. A lock taken between the two is reported.
+- **A lock file that does not exist yet** is made by the first claim. Its directory
+  is watched, and so is the shim's identity directory, which a new workspace's
+  session writes.
+- **The rescan asks every lock**, as today. It finds a claim made by an older
+  `shim-lock`, which says nothing, within 30 s. That is only so after a rollback of
+  `shim-lock` alone, which the deploy does not do.
+- **The look runs only while something needs it**: a path the kernel refused, or a
+  file held for a reason that can end without an event. Backfill requests are a
+  directory, so they are watched. With none of those the loop has no deadline but
+  the rescan.
+
+What is left when nobody writes is one rescan every 30 s, about 20 ms of CPU, and the
+locks asked once in it. That is under 0.001 cores, by arithmetic.
+
+## Design: a pickup is counted, and stated once a burst
+
+Each batch read writes one INFO `tail-pickup`: 34,000 a day, 14% of the records left
+after rows 4 and 5. Kernel events make batches smaller, so there will be more.
+
+- Each pickup is stated at debug, with what it says today.
+- A file's burst is stated at INFO once, when the file has been quiet for one rescan
+  or is dropped: the offsets it went from and to, how many batches and records, and
+  the slowest pickup with its record's time.
+- The first pickup of a file by a process stays INFO. It is what says that the file
+  is read at all.
+- A histogram, `zettel_sidecar_pickup_seconds`, holds every delay from the vendor's
+  timestamp to the store's answer. `test-waits` measures the same delay from the
+  records today, so the histogram lands with the change, and they are told first.
+- A batch that fails is stated as it is now.
 
 ## Goals
 
