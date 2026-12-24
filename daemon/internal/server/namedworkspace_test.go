@@ -140,18 +140,27 @@ const (
 	// workspace.
 	heldHere = "the accepting daemon answers it"
 	// forkedHere is the workspace a create forks. The create is not routed on
-	// it: a daemon handing over makes no workspace (creategate), so the daemon
-	// that accepts creates makes the fork, whichever serves the forked one.
+	// it: a daemon handing over makes no workspace (creategate), so only the
+	// daemon that accepts creates can make the fork.
+	//
+	// THE FORK POINT IS NOT YET ASKED OF THE DAEMON SERVING THE FORKED ONE: a
+	// turn that daemon runs is unknown here, and the fork carries it.
 	forkedHere = "the daemon that makes the workspace makes its fork"
+	// neededHere is a workspace the call acts on beside another. No one daemon
+	// is sure to serve both, so the call is refused, with nothing written,
+	// until the one asked does (resolveRef).
+	neededHere = "the daemon asked must serve it"
 )
 
 // unroutedWorkspaces is the rule of every place a request names a workspace it
 // is not routed on.
 //
-// A NEW ENTRY IS A CLAIM ABOUT THE HANDLER: the workspace is resolved with
-// resolveRegistered (or one of its forms), never with resolveRef, which refuses
-// it for as long as another daemon serves it. A call that needs the daemon
-// serving the workspace is routed on it instead (servedWorkspaceID).
+// A NEW ENTRY IS A CLAIM ABOUT THE HANDLER AND ALL IT CALLS: a readFromRegistry
+// workspace is resolved with resolveRegistered (or one of its forms) and
+// v.record, never with resolveRef or v.owned, which refuse it for as long as
+// another daemon serves it, and nothing below the handler acts on it. No test
+// here reads that far: the ones below stop at the handler. A call that needs
+// the daemon serving the workspace is routed on it instead (servedWorkspaceID).
 var unroutedWorkspaces = map[string]string{
 	"ArrangeSidebar.create_agent_subsection.created_by": arrangedHere,
 	"ArrangeSidebar.create_agent_subsection.workspaces": arrangedHere,
@@ -236,8 +245,8 @@ var unroutedWorkspaces = map[string]string{
 	"UpdateMergeQueue.move_to.behind":                                                   readFromRegistry,
 	"UpdateMergeQueue.requester.workspace.workspace":                                    readFromRegistry,
 	"UpdatePersistentWifiMode.asked_from":                                               readFromRegistry,
-	"UpdateProductionCheck.fold.folded":                                                 readFromRegistry,
-	"UpdateProductionCheck.fold.surviving":                                              readFromRegistry,
+	"UpdateProductionCheck.fold.folded":                                                 neededHere,
+	"UpdateProductionCheck.fold.surviving":                                              neededHere,
 	"UpdateProductionCheck.lead":                                                        readFromRegistry,
 	"UpdateSidebarView.fold_section.space":                                              readFromRegistry,
 	"UpdateTestGovernor.requester.workspace.workspace":                                  readFromRegistry,
@@ -399,12 +408,6 @@ func TestACallNamingAWorkspaceAnotherDaemonServesIsAnsweredHere(t *testing.T) {
 			req.Lead = other
 			return answered(h.Unmarked.UpdateProductionCheck(ctx, connect.NewRequest(req)))
 		}},
-		{name: "a remediation of its folded into another", call: func(h *harness, other *workspacev1.WorkspaceRef) (proto.Message, error) {
-			return answered(h.Unmarked.UpdateProductionCheck(ctx, connect.NewRequest(foldOf(other, ref()))))
-		}},
-		{name: "a remediation folded into its own", call: func(h *harness, other *workspacev1.WorkspaceRef) (proto.Message, error) {
-			return answered(h.Unmarked.UpdateProductionCheck(ctx, connect.NewRequest(foldOf(ref(), other))))
-		}},
 		{name: "a one-shot created about it", call: func(h *harness, other *workspacev1.WorkspaceRef) (proto.Message, error) {
 			h.Verbs.createRec = wsm.Workspace{ID: "ws-created", Dir: "/tmp/ws", Name: "minted"}
 			return answered(h.Unmarked.CreateWorkspace(ctx, connect.NewRequest(oneShotCreate(registeredRepoRef(h), other))))
@@ -429,6 +432,40 @@ func TestACallNamingAWorkspaceAnotherDaemonServesIsAnsweredHere(t *testing.T) {
 			// Assert
 			if err != nil || !succeeded(resp) {
 				t.Fatalf("(%v) answered %v, want success from the daemon asked", err, resp)
+			}
+		})
+	}
+}
+
+// TestAFoldOfARemediationAnotherDaemonServesWritesNothing pins that a fold is
+// refused before its write, whichever side another daemon serves: past it, the
+// sites have moved and the folded child can be neither closed nor folded again.
+func TestAFoldOfARemediationAnotherDaemonServesWritesNothing(t *testing.T) {
+	cases := []struct {
+		name string
+		fold func(other *workspacev1.WorkspaceRef) *zettelv1.UpdateProductionCheckRequest
+	}{
+		{name: "the folded one", fold: func(other *workspacev1.WorkspaceRef) *zettelv1.UpdateProductionCheckRequest {
+			return foldOf(other, ref())
+		}},
+		{name: "the surviving one", fold: func(other *workspacev1.WorkspaceRef) *zettelv1.UpdateProductionCheckRequest {
+			return foldOf(ref(), other)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h, other := elsewhere(t)
+
+			// Act
+			resp, err := answered(h.Unmarked.UpdateProductionCheck(context.Background(), connect.NewRequest(tc.fold(other))))
+
+			// Assert
+			if err == nil && succeeded(resp) {
+				t.Fatalf("answered %v, want the fold refused", resp)
+			}
+			if len(h.Merge.folds) != 0 {
+				t.Fatalf("folds = %v, want none", h.Merge.folds)
 			}
 		})
 	}

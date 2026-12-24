@@ -61,11 +61,15 @@ func (s *server) UpdateProductionCheck(
 		}
 		success.Outcome = &zettelv1.UpdateProductionCheckSuccess_Dispatched{Dispatched: dispatchedOf(made)}
 	case *zettelv1.UpdateProductionCheckRequest_Fold:
-		folded, cerr, done := s.registeredForField(ctx, rpc, "fold.folded", action.Fold.GetFolded(), resp)
+		// A FOLD ACTS ON BOTH ITS WORKSPACES: it closes the one and prompts the
+		// other, after the write that moves the sites. While another daemon
+		// serves either, it is refused here, before anything is written, and
+		// the lead folds again once the handover is over.
+		folded, cerr, done := s.subjectForField(ctx, rpc, "fold.folded", action.Fold.GetFolded(), resp)
 		if done {
 			return answer(resp, cerr)
 		}
-		surviving, cerr, done := s.registeredForField(ctx, rpc, "fold.surviving", action.Fold.GetSurviving(), resp)
+		surviving, cerr, done := s.subjectForField(ctx, rpc, "fold.surviving", action.Fold.GetSurviving(), resp)
 		if done {
 			return answer(resp, cerr)
 		}

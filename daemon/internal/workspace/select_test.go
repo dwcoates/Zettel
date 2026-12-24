@@ -1392,6 +1392,20 @@ func TestHidingTheCurrentWorkspaceLandsOnItsLeftNeighbour(t *testing.T) {
 	}
 }
 
+func TestHidingTheCurrentWorkspaceLandsOnOneAnotherDaemonServes(t *testing.T) {
+	// Arrange
+	f := hideFixture(t, "w3")
+	f.owner.others = map[ids.WorkspaceID]Standing{"w2": StandingNotYetAdopted}
+
+	// Act
+	err := f.verbs.SetBacklogged(context.Background(), "w3", true)
+
+	// Assert
+	if err != nil || f.db.current == nil || *f.db.current != "w2" {
+		t.Fatalf("(SetBacklogged = %v) current = %v, want w2, whichever daemon serves it", err, f.db.current)
+	}
+}
+
 func TestHidingTheLeftmostCurrentWorkspaceLandsOnItsRightNeighbour(t *testing.T) {
 	// Arrange
 	f := hideFixture(t, "w1")
