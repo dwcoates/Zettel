@@ -1,11 +1,11 @@
 package livelock
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"syscall"
+
+	"zettel/shim-claude-sidecar/internal/disk"
 )
 
 // platformHeld asks F_GETLK about each path. One open, one fcntl and one close
@@ -31,7 +31,7 @@ func heldByAnyone(path string) (locked bool, err error) {
 	// about, and a lock file nobody created cannot be held.
 	file, err := os.Open(path)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
+		if disk.Gone(err) {
 			return false, nil
 		}
 		return false, fmt.Errorf("livelock: open %q: %w", path, err)

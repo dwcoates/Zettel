@@ -3,11 +3,12 @@ package livelock
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"zettel/shim-claude-sidecar/internal/disk"
 )
 
 // procLocks is the kernel's table of every held file lock.
@@ -39,7 +40,7 @@ func platformHeld(paths []string) (map[string]bool, map[string]error) {
 	for _, path := range paths {
 		var st syscall.Stat_t
 		if err := syscall.Stat(path, &st); err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
+			if disk.Gone(err) {
 				held[path] = false
 				continue
 			}
