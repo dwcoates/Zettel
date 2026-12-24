@@ -110,8 +110,8 @@ the sizes `du` prints overstate what a deletion frees.
   closes the log for good. Every later record is refused. The daemon's workspace
   sinks are put out of service by the same failure. A roll that cannot finish
   should go on writing to the file it holds and try again. Built in
-  `roll-survives-failure`, reviewed twice. It lands third, after `log-retention-gaps`
-  and `fold-repeated-records`.
+  `roll-survives-failure`, reviewed three times and queued. It lands third, after
+  `log-retention-gaps` and `fold-repeated-records`.
 - **Closed workspaces' logs are discarded by a process that cannot do it well.** The
   storage sweep runs in `zettel-resources`, which has no tally of log sites and
   none of the daemon's open files. So the records it removes may never be counted,
@@ -129,6 +129,15 @@ the sizes `du` prints overstate what a deletion frees.
   `testservice/main.go` and `agent-shim/vendor-holder/main.go`. Each takes one
   line, `logging.CloseReporting`, from the file's owner once that branch has
   landed.
+
+- **A writer that ages its own generations can remove a younger one.**
+  `RotatingFile.expireGenerationsLocked` (`agent-shim/logging/go/retention.go`)
+  looks at a slot and then removes the file at that path, holding no lock. While
+  two daemons hold one log during a handover, the other's roll between the two
+  steps shifts a younger generation into the slot, and that one goes. Found by
+  reading. The fix is to hold the lock of the roll's replacement while a writer
+  ages its generations, because every roll holds it, so the two can never overlap.
+  `roll-survives-failure` makes it as its next change, once its first has landed.
 
 ## Next: folding in Emacs's log writer
 
