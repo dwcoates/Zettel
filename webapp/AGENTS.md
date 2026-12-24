@@ -255,9 +255,10 @@ hand any more:
   - The test runner holds a run to the same rule before it records a pass. Both
     run every case of `testrun/internal/reuse/testdata/npm-records.json`, so a
     change to the rule starts there.
-- A CHANGED LOCKFILE GETS ITS OWN ENTRY. `bin/build-frontend.sh` replaces a link
-  to another lockfile's entry with one to this lockfile's, installed when it is
-  not there yet, so a deploy never builds on the old packages.
+- A CHANGED LOCKFILE GETS ITS OWN ENTRY. `node_store_link`, the one link path,
+  replaces a link to another lockfile's entry with one to this lockfile's,
+  installed when it is not there yet, so a deploy never builds on the old
+  packages.
 - A broken entry (empty, partial or falsely recorded) is REPAIRED IN PLACE, by
   both `link_node_modules` and `ensure-deps.sh`, through the one repair path in
   `bin/lib-node-store.sh`:

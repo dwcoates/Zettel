@@ -199,7 +199,8 @@ node_store_link() {
         node_store_say "the store entry $entry could not be installed for $dir"
         return 1
     fi
-    if [ -n "$linked" ] && ! touch "$linked"; then
+    # -c: an entry gone meanwhile is not made again, as a file.
+    if [ -n "$linked" ] && ! touch -c "$linked"; then
         node_store_say "could not touch $linked, which $dir is leaving"
         return 1
     fi
@@ -291,6 +292,19 @@ node_tree_complete() {
     local dir="$1"
     ( cd "$dir" && npm ls --depth=0 >/dev/null 2>&1 ) && [ -f "$dir/node_modules/.package-lock.json" ] &&
         node_tree_record_mismatch "$dir" >/dev/null
+}
+
+# node_tree_problem DIR — print why DIR's tree is not complete
+# (node_tree_complete), for the line that says so.
+node_tree_problem() {
+    local why
+    if ! why="$(node_tree_record_mismatch "$1")"; then
+        printf 'its record of its packages is not its lockfile'"'"'s: %s\n' "${why:-the two could not be compared}"
+    elif ! why="$(cd "$1" && npm ls --depth=0 2>&1)"; then
+        printf 'npm ls refuses it: %s\n' "$why"
+    else
+        printf 'it has no package.json, or no node_modules/.package-lock.json\n'
+    fi
 }
 
 # node_store_entry_healthy ENTRY — succeed when ENTRY's node_modules is a
@@ -415,6 +429,13 @@ node_store_install_tree() {
         rm -rf "$tree"
         return 1
     fi
+    # JUDGED BEFORE THE SWAP: the tree it would replace may still be usable, and
+    # is not given up for one that is no better.
+    if ! node_tree_complete "$tree"; then
+        node_store_say "the fresh install for $entry does not satisfy its lockfile: $(node_tree_problem "$tree")"
+        rm -rf "$tree"
+        return 1
+    fi
 
     if [ -L "$entry/node_modules" ]; then
         live="$(dirname "$entry/$(readlink "$entry/node_modules")")"
@@ -486,7 +507,7 @@ node_store_copy_manifests() {
 # entry is left exactly as it is. CANDIDATE is the checkout asking, whose
 # manifests are used when they key to ENTRY. Succeeds only with ENTRY healthy.
 node_store_repair() {
-    local entry="$1" candidate="${2:-}" source why absent=0
+    local entry="$1" candidate="${2:-}" source absent=0
     node_store_entry_healthy "$entry" && return 0
     [ -d "$entry/node_modules" ] || [ -L "$entry/node_modules" ] || absent=1
 
@@ -507,9 +528,7 @@ node_store_repair() {
         node_store_say "populating $entry from $source"
     else
         node_store_say "REPAIRING $entry: it exists but is no complete install of its lockfile; reinstalling from $source into a fresh tree"
-        if ! why="$(node_tree_record_mismatch "$entry")"; then
-            node_store_say "$entry's record of its packages is not its lockfile's: ${why:-the two could not be compared}"
-        fi
+        node_store_say "why $entry is repaired: $(node_tree_problem "$entry")"
     fi
     if ! node_store_install_tree "$entry" "$source"; then
         node_store_say "the install for $entry FAILED; the entry is left as it was"

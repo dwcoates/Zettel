@@ -2665,6 +2665,21 @@ t_heal_a_fresh_install_is_complete_on_the_next_check() {
     rm -rf "$root"
 }
 
+# An install that comes out wrong never takes the place of the tree there.
+t_heal_an_incomplete_fresh_install_is_not_swapped_in() {
+    local root entry rc=0; root="$(heal_fixture)"; entry="$(heal_lockfile_entry "$root")"
+    sed -i.bak 's/1\.0\.0/2.0.0/' "$entry/node_modules/.package-lock.json"
+    printf '#!/usr/bin/env bash\necho "{}" > "$1/.package-lock.json"\n' > "$root/stubs/write-npm-record"
+    run_script "$root" deps >/dev/null 2>"$root/err" || rc=$?
+    if [ "$rc" -ne 0 ] && [ -f "$entry/node_modules/sentinel" ] && [ -z "$(ls -A "$entry/.trees")" ] &&
+           grep -q 'the fresh install for .* does not satisfy its lockfile: .*node_modules/a is in package-lock.json but not installed' "$root/err"; then
+        pass "heal: a fresh install that does not satisfy the lockfile fails loudly and replaces nothing"
+    else
+        fail "heal: a fresh install that does not satisfy the lockfile replaces nothing" "rc=$rc err: $(cat "$root/err") trees: $(ls -a "$entry/.trees")"
+    fi
+    rm -rf "$root"
+}
+
 # The store's rule and the test runner's (testrun/internal/reuse/npm.go) are
 # held to one file of cases.
 t_heal_record_rule_agrees_with_the_test_runners() {
@@ -2997,6 +3012,7 @@ build_group_healing() {
     t_heal_repairs_a_record_of_another_lockfile
     t_heal_leaves_a_record_of_its_lockfile_alone
     t_heal_a_fresh_install_is_complete_on_the_next_check
+    t_heal_an_incomplete_fresh_install_is_not_swapped_in
     t_heal_record_rule_agrees_with_the_test_runners
     t_heal_a_changed_lockfile_relinks
     t_heal_a_changed_lockfile_links_an_entry_already_there
