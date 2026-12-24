@@ -182,13 +182,22 @@ failed, naming the file. A test holds that list to `testrun/go.mod`.
 
 ### Recording beside the main units
 
-The rule phase's records are written while main units run, by the same code. One
-thing it assumes today no longer holds: the recorder lists what git ignores once,
-at its first record, and a main unit may make an ignored path after that. The
-source scans read the whole checkout, so such a path would look like an input that
-appeared, and a good pass would be refused at ERROR. The owner of
-`testrun/internal/reuse` (reuse-planning-cost) has been asked to make that no
-reason to refuse. This change lands with or after it.
+The rule phase's records are written while main units run, by the same code. A
+main unit may meanwhile make a path git ignores. The source scans read the whole
+checkout, so a path missing from the recorder's list of what git ignores looks
+like an input that appeared, and a good pass would be refused at ERROR.
+
+`testrun/internal/reuse` on branch `test-reuse` lists what git ignores again
+before it records, which leaves only a path made after that list. Its owner is
+asked to close that by judging a path after it was seen: the paths that appeared
+are put to `git check-ignore`, and only the others refuse the pass. This change
+lands after that branch and is rebased onto it.
+
+**Each phase has a reuse runner of its own**, made from the one set of host
+answers. From that branch on, a runner starts its deciding by reading the ignored
+list, the generated code's symbols and an empty hash cache into itself, and writes
+the list to a file its units read. Two phases sharing one runner would overwrite
+what the other still reads.
 
 ### Stopping early
 
@@ -278,7 +287,7 @@ such a run as a pass. Without it the gate is a broken one, not a passed one.
 | The runner's own sources changed | The run ends as failed, naming the file |
 | Recording the rule phase fails (history, metrics, pass records) | Today that stops the gate before the main phase. Now the main phase is already running: the run goes on, says the failure at ERROR, and exits 1. The gate fails either way |
 | A unit name in both phases | The run ends as failed before its main units |
-| The run is cut (signal, lost RAM disk, lost sentinel) | As today, in either phase. The planning and the rule phase's records are waited for |
+| The run is cut (signal, lost RAM disk, lost sentinel) | As today, in either phase. The planning and the rule phase's records are waited for. While the checkout is made ready, a cut kills the npm installs, and the run plans nothing |
 | The daemon stops | The run goes on on the test service. The next daemon watches it from its first line |
 | The test service loses the run | The gate starts over with the rule phase |
 
@@ -299,7 +308,8 @@ such a run as a pass. Without it the gate is a broken one, not a passed one.
   `cli` what plans afresh (in a new file beside it).
 - `daemon/internal/merge`: the form, its record, and the edge between the phases.
 - `proto/src/testrun/v1/run_event.proto`: comments only.
-- `testrun/internal/reuse`: the recorder's list of what git ignores, by its owner.
+- `testrun/internal/reuse`: how the recorder judges a path that appeared, by its
+  owner, on branch `test-reuse`.
 - `bin/test-all.sh`: nothing.
 
 ## What will not be known until a gate runs it
