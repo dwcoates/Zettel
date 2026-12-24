@@ -75,9 +75,11 @@ func releaseHold(t *testing.T, path string) {
 // rolling deploy, the most common restart of all: the incumbent's transfer of
 // the workspace suspends its merge mid-gate, and the successor that adopts the
 // workspace resumes THAT merge at its recorded step, under the same lease --
-// its bubble's identity -- and lands it. THE GATE RUNS ONCE: its run goes on on
-// the test service through the handover, and the resumed merge watches that
-// very run (internal/merge/gateservice.go).
+// its bubble's identity -- and lands it. NO RUN OF THE GATE IS REPEATED: the one
+// the incumbent started goes on on the test service through the handover, and
+// the resumed merge watches that very run (internal/merge/gateservice.go). The
+// gate is two runs of its script, the rule suites and then the rest, and the
+// handover falls in the first.
 func TestAMergeRunningThroughAHandoverResumesInTheSuccessorAndLands(t *testing.T) {
 	t.Parallel()
 	// Arrange: a merge held inside its test gate.
@@ -134,13 +136,14 @@ func TestAMergeRunningThroughAHandoverResumesInTheSuccessorAndLands(t *testing.T
 	d.AwaitRunLogRecordFromAnyProcess("the successor's landing", func(r harness.LogRecord) bool {
 		return r.PID != d.PID() && harness.IsLandingDeployed(r)
 	})
-	// Assert: the run the incumbent started is the one that landed it. A
-	// second run would have passed too, so only their count tells.
+	// Assert: the successor watched the incumbent's run of the rule suites to
+	// its end and ran only the rest itself. A repeated run would have passed
+	// too, so only the runs' count tells.
 	ran, err := os.ReadFile(runs)
 	if err != nil {
 		t.Fatalf("read the gate's runs: %v", err)
 	}
-	if got := strings.Count(string(ran), "\n"); got != 1 {
-		t.Fatalf("the gate ran %d times, want the incumbent's one run carried to the landing:\n%s", got, ran)
+	if got := strings.Split(strings.TrimSpace(string(ran)), "\n"); len(got) != 2 || got[0] == got[1] {
+		t.Fatalf("the gate ran %d times, want the incumbent's run of the rule suites carried over and one run of the rest:\n%s", len(got), ran)
 	}
 }
