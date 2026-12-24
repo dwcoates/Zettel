@@ -154,7 +154,23 @@ describe("the stream cost meter", () => {
 
     // Assert
     const record = await forwardedRecord(capture, "page.stream-cost");
-    expect(record.context?.["streams"]).toEqual({ WatchTopbar: { pushes: 1, ms: 2, max_ms: 2 } });
+    expect(record.context?.["streams"]).toEqual({ WatchTopbar: { pushes: 1, superseded: 0, ms: 2, max_ms: 2 } });
+  });
+
+  it("counts a superseded push among the pushes, and costs it nothing", async () => {
+    // Arrange
+    const capture = captureLogRecords();
+    const meter = createStreamCostMeter(env());
+    meter.superseded("WatchFeed");
+    meter.superseded("WatchFeed");
+    meter.record("WatchFeed", 4);
+
+    // Act
+    meter.flush();
+
+    // Assert
+    const record = await forwardedRecord(capture, "page.stream-cost");
+    expect(record.context?.["streams"]).toEqual({ WatchFeed: { pushes: 3, superseded: 2, ms: 4, max_ms: 4 } });
   });
 
   it("arms one window timer of the window's length", () => {

@@ -16,6 +16,12 @@
  * nothing in a window says nothing, except its first window, which always
  * records the page's DOM sizes.
  *
+ * A PUSH IS COUNTED WHETHER OR NOT IT WAS DRAWN: once, when it is drawn or
+ * when a newer state replaces it undrawn (feed/feed-delivery.ts). `pushes` is
+ * both and `superseded` the second, so `pushes - superseded` is the draws, and
+ * `ms` is what those cost. A push still waiting when its watch is cancelled is
+ * neither, and in no total.
+ *
  * The decode of a frame happens in the transport, before `watchStream` sees
  * it, and is not in these totals.
  */
@@ -57,6 +63,8 @@ export interface StreamCostEnv {
 export interface StreamCostMeter {
   /** One frame of STREAM took MS of main-thread work. */
   record(stream: string, ms: number): void;
+  /** One frame of STREAM arrived and was replaced by a newer one, undrawn. */
+  superseded(stream: string): void;
   /** State the window now and start the next. */
   flush(): void;
   /** Stop the window timer. */
@@ -65,7 +73,10 @@ export interface StreamCostMeter {
 
 /** One stream's totals in a window. */
 interface StreamTotals {
+  /** Every push drawn or superseded. */
   pushes: number;
+  /** The pushes a newer state replaced before they were drawn. */
+  superseded: number;
   ms: number;
   max_ms: number;
 }
@@ -102,7 +113,7 @@ export function createStreamCostMeter(env: StreamCostEnv): StreamCostMeter {
     const streams: Record<string, StreamTotals> = {};
     let total = 0;
     for (const [name, t] of window) {
-      streams[name] = { pushes: t.pushes, ms: tenths(t.ms), max_ms: tenths(t.max_ms) };
+      streams[name] = { pushes: t.pushes, superseded: t.superseded, ms: tenths(t.ms), max_ms: tenths(t.max_ms) };
       total += t.ms;
     }
     log.info("the page's stream work over the last window", {
@@ -118,18 +129,29 @@ export function createStreamCostMeter(env: StreamCostEnv): StreamCostMeter {
     });
   };
 
+  /** STREAM's totals in this window, begun at nothing. */
+  const totalsOf = (stream: string): StreamTotals => {
+    let t = totals.get(stream);
+    if (t === undefined) {
+      t = { pushes: 0, superseded: 0, ms: 0, max_ms: 0 };
+      totals.set(stream, t);
+    }
+    return t;
+  };
+
   const stop = env.every(flush, STREAM_COST_WINDOW_MS);
 
   return {
     record(stream, ms) {
-      const t = totals.get(stream);
-      if (t === undefined) {
-        totals.set(stream, { pushes: 1, ms, max_ms: ms });
-        return;
-      }
+      const t = totalsOf(stream);
       t.pushes += 1;
       t.ms += ms;
       if (ms > t.max_ms) t.max_ms = ms;
+    },
+    superseded(stream) {
+      const t = totalsOf(stream);
+      t.pushes += 1;
+      t.superseded += 1;
     },
     flush,
     dispose: stop,

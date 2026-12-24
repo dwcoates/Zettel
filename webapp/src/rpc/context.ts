@@ -136,6 +136,8 @@ export interface DaemonContext {
    * Record one frame's main-thread cost. See StreamContext.noteStreamCost.
    */
   noteStreamCost(stream: string, ms: number): void;
+  /** Record one frame replaced undrawn. See StreamContext.noteStreamSuperseded. */
+  noteStreamSuperseded(stream: string): void;
   /**
    * Mark that an in-place adoption is being answered: every stream reopen
    * waits (`awaitAdopted`) until `adoptionSettled`. A second hold while one
@@ -316,6 +318,9 @@ export function createDaemonContext(init: DaemonContextInit): DaemonContext {
     },
     noteStreamCost(stream: string, ms: number): void {
       init.costs?.record(stream, ms);
+    },
+    noteStreamSuperseded(stream: string): void {
+      init.costs?.superseded(stream);
     },
     noteLinkRestored(): void {
       restoredListeners.notify();
