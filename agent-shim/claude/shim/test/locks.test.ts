@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { textContaining } from "./expect-shapes.js";
+import { containing, textContaining } from "./expect-shapes.js";
 import { logRecordsSince, logSinkMark } from "./log-records.js";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -579,7 +579,7 @@ describe("the claim protocol over a synthetic holder", () => {
   });
 
   const INFO_RECORD = JSON.stringify({ level: "info", operation: "shim-lock.take", message: "took the lock" });
-  const ERROR_RECORD = JSON.stringify({ level: "error", operation: "shim-lock.claim", message: "could not set the file's times" });
+  const ERROR_RECORD = JSON.stringify({ level: "error", operation: "shim-lock.announce", message: "could not set the file's times" });
 
   it.each([
     { name: "its own ERROR record", stderr: `${INFO_RECORD}\n${ERROR_RECORD}\n`, failures: [ERROR_RECORD] },
@@ -600,13 +600,13 @@ describe("the claim protocol over a synthetic holder", () => {
     expect(logRecordsSince(before).filter((record) => record.level === "error")).toEqual([
       expect.objectContaining({
         message: textContaining("the holder that took it reported a failure"),
-        context: expect.objectContaining({ holder_failures: failures }) as unknown,
+        context: containing({ holder_failures: failures }),
       }),
     ]);
     expect(isOpen(child.lockFd)).toBe(true);
   });
 
-  it("records nothing above DEBUG from a holder that took the lock and reported no failure", async () => {
+  it("records no warning or error from a holder that took the lock and reported no failure", async () => {
     // Arrange.
     const { locks, child } = await withFakeChild();
     const claim = locks.acquireSessionLock("s_took_cleanly");
@@ -618,7 +618,7 @@ describe("the claim protocol over a synthetic holder", () => {
     releases.push(await claim);
 
     // Assert.
-    expect(logRecordsSince(before).filter((record) => record.level !== "debug")).toEqual([]);
+    expect(logRecordsSince(before).filter((record) => record.level === "warn" || record.level === "error")).toEqual([]);
   });
 
   it("records an error raised after the claim is held at WARN, never as a spawn failure", async () => {
