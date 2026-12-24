@@ -5,6 +5,10 @@
 // message, site, template, context), so bin/logs.sh merges it with the
 // others. Each service names its runtime once, at New.
 //
+// A record that says again what one written less than a minute ago said is
+// counted instead of written (package repeats, logging-contract.md "Repeated
+// records"); warnings and errors never are.
+//
 // Every record names its SITE (logging-contract.md "Log sites"): the key of
 // the log call that wrote it, logsite.Key over the runtime, the function the
 // call is written in and its template, and the template itself.
@@ -17,11 +21,13 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
 	sharedlogging "zettel/logging"
 	"zettel/logging/logsite"
+	"zettel/logging/repeats"
 )
 
 // template is a log message's template: a string constant, never a value
@@ -37,17 +43,31 @@ type template string
 // Context is a record's structured fields.
 type Context map[string]any
 
-// Logger writes one service's records. Copies made by With share the sink
-// and its lock, so records from every copy are whole lines in one file.
+// Logger writes one service's records. Copies made by With share the output,
+// so records from every copy are whole lines in one file.
 type Logger struct {
-	runtime  string
-	sink     io.Writer
-	terminal io.Writer
-	window   *sharedlogging.Window
-	clock    func() time.Time
-	pid      int
-	base     Context
-	mu       *sync.Mutex
+	runtime string
+	window  *sharedlogging.Window
+	clock   func() time.Time
+	pid     int
+	base    Context
+	// measuring names the fields that only measure (Measuring).
+	measuring []string
+	out       *output
+}
+
+// output is where every copy of a Logger writes.
+type output struct {
+	folder *repeats.Folder
+
+	// mu is taken before the sink's own lock.
+	mu   sync.Mutex
+	sink io.Writer
+
+	// terminalMu is a leaf: a refusal may be told under mu, under the sink's
+	// lock, or under neither.
+	terminalMu sync.Mutex
+	terminal   io.Writer
 }
 
 // New builds a Logger writing RUNTIME's records to sink, with records below
@@ -55,10 +75,25 @@ type Logger struct {
 // refuses it, so a broken log file still leaves a trace on the service
 // manager's stderr capture.
 func New(runtime string, sink, terminal io.Writer, window *sharedlogging.Window, clock func() time.Time) *Logger {
+	return newLogger(runtime, sink, terminal, window, clock, repeats.SystemAfterFunc)
+}
+
+func newLogger(runtime string, sink, terminal io.Writer, window *sharedlogging.Window, clock func() time.Time, afterFunc repeats.AfterFunc) *Logger {
 	if runtime == "" || sink == nil || terminal == nil || window == nil || clock == nil {
 		panic("recordlog: no runtime, or a nil sink, terminal, window or clock")
 	}
-	return &Logger{runtime: runtime, sink: sink, terminal: terminal, window: window, clock: clock, pid: os.Getpid(), base: Context{}, mu: &sync.Mutex{}}
+	l := &Logger{runtime: runtime, window: window, clock: clock, pid: os.Getpid(), base: Context{}, out: &output{sink: sink, terminal: terminal}}
+	l.out.folder = repeats.New(repeats.Options{Write: l.writeCount, AfterFunc: afterFunc})
+	sharedlogging.BeforeRelease(sink, func(file io.Writer) error {
+		return l.out.folder.Flush(func(c repeats.Count) error {
+			line := l.countLine(c)
+			if _, err := file.Write(line); err != nil {
+				l.refused(line, err)
+			}
+			return nil
+		})
+	})
+	return l
 }
 
 // Runtime is the runtime every record of this Logger names.
@@ -70,6 +105,16 @@ func (l *Logger) With(ctx Context) *Logger {
 	copy := *l
 	copy.base = maps.Clone(l.base)
 	maps.Copy(copy.base, ctx)
+	return &copy
+}
+
+// Measuring returns a copy whose records' fields NAMES only measure: a record
+// that differs from an earlier one in nothing else repeats it, and the count
+// says the least and greatest value each took. A field named here holds a
+// number.
+func (l *Logger) Measuring(names ...string) *Logger {
+	copy := *l
+	copy.measuring = append(slices.Clone(l.measuring), names...)
 	return &copy
 }
 
@@ -132,20 +177,63 @@ func (l *Logger) write(level, operation, template, function string, ctx Context)
 	merged := maps.Clone(l.base)
 	maps.Copy(merged, ctx)
 	message := logsite.MustRender(operation, template, merged)
+	at := l.clock()
+	id := repeats.Identity{
+		Runtime: l.runtime, PID: l.pid, Level: level, Verbosity: "normal", Operation: operation,
+		Site: logsite.Key(l.runtime, function, template), Template: template,
+	}
+	ticket, admitted := l.out.folder.Admit(id, at, merged, l.measuring)
+	if !admitted {
+		return
+	}
+	line := encode(id, at, message, merged)
+	l.out.mu.Lock()
+	_, err := l.out.sink.Write(line)
+	l.out.mu.Unlock()
+	if err != nil {
+		l.refused(line, err)
+		l.out.folder.Refused(ticket)
+	}
+}
+
+// writeCount writes one count of repeated records (repeats.Options.Write).
+func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
+	var line []byte
+	l.out.mu.Lock()
+	err := sharedlogging.WriteHeld(l.out.sink, func() []byte {
+		if c, ok := take(); ok {
+			line = l.countLine(c)
+		}
+		return line
+	})
+	l.out.mu.Unlock()
+	if err != nil {
+		l.refused(line, err)
+	}
+}
+
+// refused leaves LINE, which the sink did not take, on the terminal.
+func (l *Logger) refused(line []byte, cause error) {
+	l.out.terminalMu.Lock()
+	defer l.out.terminalMu.Unlock()
+	fmt.Fprintf(l.out.terminal, "%s log sink refused a record (%v): %s", l.runtime, cause, line)
+}
+
+func (l *Logger) countLine(c repeats.Count) []byte {
+	return encode(c.Identity, l.clock(), c.Message, c.Context)
+}
+
+// encode answers the record's line.
+func encode(id repeats.Identity, at time.Time, message string, context Context) []byte {
 	line, err := json.Marshal(record{
-		Timestamp: sharedlogging.Timestamp(l.clock()), Runtime: l.runtime, PID: l.pid,
-		Level: level, Verbosity: "normal", Operation: operation, Message: message,
-		Site: logsite.Key(l.runtime, function, template), Template: template, Context: merged,
+		Timestamp: sharedlogging.Timestamp(at), Runtime: id.Runtime, PID: id.PID,
+		Level: id.Level, Verbosity: id.Verbosity, Operation: id.Operation, Message: message,
+		Site: id.Site, Template: id.Template, Context: context,
 	})
 	if err != nil {
-		panic(fmt.Sprintf("recordlog: encoding a record failed operation=%s: %v", operation, err))
+		panic(fmt.Sprintf("recordlog: encoding a record failed operation=%s: %v", id.Operation, err))
 	}
-	line = append(line, '\n')
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if _, err := l.sink.Write(line); err != nil {
-		fmt.Fprintf(l.terminal, "%s log sink refused a record (%v): %s", l.runtime, err, line)
-	}
+	return append(line, '\n')
 }
 
 // Open opens RUNTIME's log at PATH: a size-capped rotating file, its level
