@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
+
+	"zettel/shim-claude-sidecar/internal/stale"
 )
 
 // typed is a prompt a person typed, numbered so a subject can name it in what
@@ -1236,6 +1238,125 @@ func TestAFileThatStaysGoneIsNoLongerTried(t *testing.T) {
 	// Assert.
 	if got := taken(t, h.store); !slices.Contains(got, "line-2") {
 		t.Fatalf("the store took %v, want the new line among them", got)
+	}
+}
+
+// TestAFileThatReturnsIsFoundWhoeverFoundItGone: its directory is not looked at
+// while it is away, so only whoever found it gone can have its name forgotten.
+func TestAFileThatReturnsIsFoundWhoeverFoundItGone(t *testing.T) {
+	const cwdless = "90000000-0000-4000-8000-000000000009"
+	tests := []struct {
+		name string
+		// arrange answers a file the loop knows of. gone has it found missing.
+		arrange func(t *testing.T, h *harness) string
+		gone    func(t *testing.T, h *harness, path string)
+	}{
+		{
+			name:    "a transcript that has no cwd yet",
+			arrange: func(t *testing.T, h *harness) string { return h.unresolvableTranscript(t, cwdless) },
+			gone: func(t *testing.T, h *harness, path string) {
+				h.report(t, path)
+				h.settle(t)
+				h.requireOnce(t, "resolve-transcript-workspace", "info")
+			},
+		},
+		{
+			name:    "a transcript whose session has ended",
+			arrange: func(t *testing.T, h *harness) string { return h.transcript(t, "sess-1", typed(1)) },
+			gone: func(t *testing.T, h *harness, _ string) {
+				h.release(t, workspaceKeyOf("sess-1"))
+				h.report(t, h.lockPath("sess-1"))
+			},
+		},
+		{
+			name:    "a spool that was not claimed yet",
+			arrange: func(t *testing.T, h *harness) string { return h.spoolFile(t, "b1", "work\n") },
+			gone: func(_ *testing.T, h *harness, _ string) {
+				h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+			},
+		},
+		{
+			name: "a spool whose run was concluded lost",
+			arrange: func(t *testing.T, h *harness) string {
+				h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+				return h.spoolFile(t, "b1", "work\n")
+			},
+			gone: func(_ *testing.T, h *harness, path string) {
+				h.sc.lostEntries([]stale.Lost{{Work: stale.Work{Path: path, TaskID: "b1"}, Reason: stale.ReasonFileVanished}})
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, &fakeStore{})
+			path := tt.arrange(t, h)
+			h.begin(t)
+			h.forget()
+			if err := os.Rename(path, path+".away"); err != nil {
+				t.Fatalf("rename: %v", err)
+			}
+			tt.gone(t, h, path)
+			h.settle(t)
+			if _, watched := h.sc.watchers[path]; watched {
+				t.Fatal("the file is still watched, so this arrangement proves nothing")
+			}
+
+			// Act: it comes back, and its directory is first looked at then.
+			if err := os.Rename(path+".away", path); err != nil {
+				t.Fatalf("rename: %v", err)
+			}
+			h.add(t, path, `{"cwd":"/work/repo","type":"user"}`)
+			h.report(t, filepath.Dir(path))
+			h.settle(t)
+
+			// Assert.
+			if _, watched := h.sc.watchers[path]; !watched {
+				t.Fatal("the file is not read before the next rescan")
+			}
+			h.requireNone(t, "path-watch", "warn")
+		})
+	}
+}
+
+// TestALostRunsFileThatIsBackIsOffered: it came back after it was last tried, and
+// its directory was looked at while it was still watched.
+func TestALostRunsFileThatIsBackIsOffered(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "session-1", noLaunch)
+	spool := h.spoolFile(t, "b1", "work\n")
+	h.begin(t)
+
+	// Act.
+	h.sc.lostEntries([]stale.Lost{{Work: stale.Work{Path: spool, TaskID: "b1"}, Reason: stale.ReasonFileVanished}})
+	dropped := h.sc.watchers[spool] == nil
+	h.settle(t)
+
+	// Assert.
+	if !dropped {
+		t.Fatal("the lost run's tailer was kept")
+	}
+	if _, watched := h.sc.watchers[spool]; !watched {
+		t.Fatal("the file that is back is not read before the next rescan")
+	}
+}
+
+func TestALostRunsFileThatCannotBeExaminedIsStated(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	spool := h.spoolFile(t, "b1", "work\n")
+	h.unlistable(t, filepath.Dir(spool))
+
+	// Act.
+	h.sc.lostEntries([]stale.Lost{{Work: stale.Work{Path: spool, TaskID: "b1"}, Reason: stale.ReasonFileVanished}})
+
+	// Assert.
+	if got := ctxString(t, h.requireOnce(t, "lost-terminal-tailer-dropped", "warn"), "path"); got != spool {
+		t.Fatalf("the record names %q, want %q", got, spool)
+	}
+	if len(h.sc.offered) != 0 {
+		t.Fatalf("offered = %v, want nothing", h.sc.offered)
 	}
 }
 

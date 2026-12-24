@@ -471,12 +471,23 @@ func sessionKey(target discover.Target) string {
 	return target.ConfigRoot + "\x00" + target.ProjectKey + "\x00" + target.SessionID
 }
 
+// forgetUnopened has the discoverer forget the file that err says was not there
+// to open, if it says that: the one attribution reads, which for a workflow's
+// journal is the session's transcript and not the journal.
+func (s *sidecar) forgetUnopened(err error) {
+	var at *fs.PathError
+	if errors.Is(err, fs.ErrNotExist) && errors.As(err, &at) {
+		s.disc.Forget(at.Path)
+	}
+}
+
 func (s *sidecar) resolveTranscriptWorkspace(target discover.Target) (discover.Target, bool) {
 	key := sessionKey(target)
 	workspace, ok := s.workspaceBySession[key]
 	if !ok {
 		attribution, err := discover.ResolveWorkspace(target)
 		if err != nil {
+			s.forgetUnopened(err)
 			detail := err.Error()
 			ctx := logging.Context{
 				Operation: "resolve-transcript-workspace", Path: target.Path,

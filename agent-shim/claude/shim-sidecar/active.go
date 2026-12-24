@@ -379,6 +379,10 @@ func (s *sidecar) dropDrained(now time.Time) int {
 		}
 		s.drop(path, w)
 		dropped++
+		if at == nil {
+			// It is gone, so a file that takes its name is a new one.
+			s.disc.Forget(path)
+		}
 		if ended, draining := s.draining[original]; draining && at != nil {
 			ended.drained[path] = *at
 		}

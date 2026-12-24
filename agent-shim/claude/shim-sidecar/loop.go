@@ -58,6 +58,7 @@ import (
 	"time"
 
 	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/disk"
 	"zettel/shim-claude-sidecar/internal/logging"
 )
 
@@ -740,14 +741,25 @@ func (s *sidecar) offerSpool(taskID, output string) {
 	if path == "" {
 		return
 	}
-	if _, err := os.Lstat(path); err != nil {
-		if !os.IsNotExist(err) {
-			s.log.With(logging.Context{Operation: "spool-claim", Path: path, TaskID: taskID, Level: "warn"}).Log(
-				"whether this claimed spool exists could not be read, so it is read once the next rescan finds it: {cause}", logging.Values{"cause": err.Error()})
-		}
-		return
+	if err := s.offerIfThere(path); err != nil && !os.IsNotExist(err) {
+		s.log.With(logging.Context{Operation: "spool-claim", Path: path, TaskID: taskID, Level: "warn"}).Log(
+			"whether this claimed spool exists could not be read, so it is read once the next rescan finds it: {cause}", logging.Values{"cause": err.Error()})
 	}
-	s.offered[path] = true
+}
+
+// offerIfThere has a file nothing watches classified and watched on the next
+// turn, or its name forgotten when it is gone, so that it is found as it is made.
+// It answers why the file is not offered.
+func (s *sidecar) offerIfThere(path string) error {
+	_, err := os.Lstat(path)
+	if err == nil {
+		s.offered[path] = true
+		return nil
+	}
+	if disk.Gone(err) {
+		s.disc.Forget(discover.Normalize(path))
+	}
+	return err
 }
 
 // readFile reads one batch of one file, and works out when it is read next. It
