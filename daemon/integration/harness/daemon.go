@@ -129,8 +129,9 @@ const HandoverChainTimeout = 3 * DefaultTimeout
 const MergeChainTimeout = 3 * DefaultTimeout
 
 // FakeShimDefaultBuildSHA is the runtime shim_build_sha the fake shim reports
-// when FAKESHIM_BUILD_SHA is unset. It duplicates fakeshim's own
-// DefaultBuildSHA because the fake is a program, not an importable package;
+// when neither a profile nor SHIM_BUILD_SHA names one. It duplicates
+// fakeshim's own DefaultBuildSHA because the fake is a program, not an
+// importable package;
 // the two constants are documented on each other and move together.
 const FakeShimDefaultBuildSHA = "fake"
 
@@ -417,10 +418,6 @@ type Opts struct {
 	// DefaultAccountEmail is written into the default config root's
 	// .claude.json; empty leaves the root logged out.
 	DefaultAccountEmail string
-	// DefaultSettings, when set, is written as the default config root's
-	// settings.json: the file the daemon reads the effort selector's starting
-	// level from.
-	DefaultSettings string
 	// MultiRepoAccountEmail is written into the multi-repo config root.
 	MultiRepoAccountEmail string
 	// ExpectEarlyExit stops the harness from failing when the daemon exits on
@@ -749,9 +746,6 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 		daemonProc:         newDaemonProc(nil),
 	}
 	_, d.suiteOwned = t.(*SuiteTB)
-	if opts.DefaultSettings != "" {
-		writeFile(t, filepath.Join(d.DefaultConfigDir, "settings.json"), opts.DefaultSettings)
-	}
 	if d.ProfileDir == "" {
 		d.ProfileDir = filepath.Join(root, "shim-profiles")
 	}
@@ -1377,32 +1371,6 @@ func (d *Daemon) PrivateClient() zettelv1connect.ZettelClient {
 		d.t.Fatal("harness: the daemon advertised no private address")
 	}
 	return zettelv1connect.NewZettelClient(h2cclient.Client(), "http://"+d.PrivateAddr)
-}
-
-// OtherDaemonClient is a client dialed to the private address of the one
-// other daemon instance alive on this state root (a handover's successor),
-// for a test that asks the successor itself while the incumbent still holds
-// the shared address.
-func (d *Daemon) OtherDaemonClient() zettelv1connect.ZettelClient {
-	d.t.Helper()
-	paths, err := filepath.Glob(filepath.Join(filepath.Dir(d.AddrFile()), daemonaddr.LifeDirName, "*"+daemonaddr.AddressSuffix))
-	if err != nil {
-		d.t.Fatalf("harness: list the instances' addresses: %v", err)
-	}
-	var others []string
-	for _, p := range paths {
-		raw, err := os.ReadFile(p)
-		if err != nil {
-			continue // an instance that ended between the listing and the read
-		}
-		if addr := strings.TrimSpace(string(raw)); addr != d.PrivateAddr {
-			others = append(others, addr)
-		}
-	}
-	if len(others) != 1 {
-		d.t.Fatalf("harness: want exactly one other daemon instance's address, found %v", others)
-	}
-	return zettelv1connect.NewZettelClient(h2cclient.Client(), "http://"+others[0])
 }
 
 // Dial builds a second, independent client connection, for the tests whose
@@ -2670,12 +2638,6 @@ const FeedPageSize = 50
 // transcript under an account root: `<ProjectDir>/<vendor session id>.jsonl`.
 func TranscriptPath(configDir, workspaceDir, vendorSessionID string) string {
 	return filepath.Join(ProjectDir(configDir, workspaceDir), vendorSessionID+".jsonl")
-}
-
-// HasTranscript reports whether a workspace's transcript exists under a root.
-func HasTranscript(configDir, workspaceDir, vendorSessionID string) bool {
-	_, err := os.Stat(TranscriptPath(configDir, workspaceDir, vendorSessionID))
-	return err == nil
 }
 
 // opPredecessorDied is the operation a booting daemon records a leftover

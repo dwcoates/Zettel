@@ -221,6 +221,17 @@ func (d *Daemon) AwaitUnscopedRunLogRecord(what string, pred func(LogRecord) boo
 	})
 }
 
+// AwaitLogRecordFor waits for the first record PRED accepts in PATH until WAIT
+// ends, and fails T, a case of the daemon's own test, so it ends that case
+// alone: a daemon's own waits fail the test it was started for, which ends
+// every case after it unrun. PRED sees every process's records, the shared run
+// log's included, so a caller whose record must be one daemon's checks its PID
+// itself.
+func AwaitLogRecordFor(t testing.TB, wait context.Context, path, what string, pred func(LogRecord) bool) LogRecord {
+	t.Helper()
+	return awaitLogRecord(t, wait, path, what, pred)
+}
+
 // awaitLogRecord waits for the first record pred accepts in path, failing t
 // when wait ends first.
 func awaitLogRecord(t testing.TB, wait context.Context, path, what string, pred func(LogRecord) bool) LogRecord {
@@ -899,22 +910,6 @@ func (d *Daemon) AwaitWorkspaceLogRecordCount(workspaceDir, what string, n int, 
 	if !awaitChange(d.t, wait, check, followLog(path)) {
 		d.t.Fatalf("waiting for %d %s in %s (saw %d): %v", n, what, path, seen, grantedclock.Explain(wait))
 	}
-}
-
-// WorkspaceLogOperationCount answers how many records a workspace's log sink
-// already holds under an operation FROM THIS DAEMON, for a test that needs a
-// baseline. The workspace sink spans instances, so the pid scope is what makes
-// "nothing spawned" an assertion about the daemon under test rather than about
-// everything that ever ran against this workspace.
-func (d *Daemon) WorkspaceLogOperationCount(workspaceDir, operation string) int {
-	d.t.Helper()
-	seen := 0
-	for _, r := range readLog(d.t, WorkspaceLogPath(workspaceDir, "daemon")) {
-		if r.Operation == operation && r.PID == d.PID() {
-			seen++
-		}
-	}
-	return seen
 }
 
 // WorkspaceLogTargets names every daemon-runtime target file behind one

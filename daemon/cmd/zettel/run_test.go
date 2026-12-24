@@ -1271,6 +1271,23 @@ func TestRecordStartStepsWritesWhereTheWholeStartWent(t *testing.T) {
 	}
 }
 
+func TestOpenSurfaceBindsThePushesBeforeItPublishesTheOpeningViews(t *testing.T) {
+	// Arrange.
+	var order []string
+	built := &graph{
+		Bind:  func(server.Server) { order = append(order, "bind") },
+		Prime: func(context.Context) error { order = append(order, "prime"); return nil },
+	}
+
+	// Act.
+	err := openSurface(context.Background(), dlog.NewTestLogger(), nil, built)
+
+	// Assert: a push before its binding is dropped.
+	if want := []string{"bind", "prime"}; err != nil || !slices.Equal(order, want) {
+		t.Fatalf("openSurface = %v after %v, want %v", err, order, want)
+	}
+}
+
 func TestPrimeOpeningViewsWithNoPrimeDoesNothing(t *testing.T) {
 	// Arrange.
 	log := dlog.NewTestLogger()
@@ -2852,9 +2869,8 @@ func (l *exitListener) exit() {
 }
 
 // TestACallReachingAnOpenConnectionAfterTheExitsWaitsIsAnswered reproduces
-// the merge-gate failure of
-// `TestARestartAskedOfAMovedWorkspaceIsForwardedToTheSuccessor`: a call
-// that reached the daemon on an h2c connection the client already held,
+// a merge-gate failure of 2026-11-03, a restart asked of a workspace the
+// daemon had just handed over: a call that reached the daemon on an h2c connection the client already held,
 // after the exit's waits had ended, was admitted and then cut by the process
 // exit, so the caller read `unexpected EOF` instead of its answer. The call
 // is made from inside the exit, once its last wait before the http shutdown
@@ -3072,6 +3088,38 @@ func TestCloseRosterChangersRunsItsStepsInOrder(t *testing.T) {
 				t.Fatalf("teardown steps %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestRunEndsASpentScheduleWhileTheStateClientIsOpen pins that a daemon
+// standing down clears the drain schedule it carried out, before the state
+// client closes: a spent schedule left standing drained the next daemon at its
+// boot.
+func TestRunEndsASpentScheduleWhileTheStateClientIsOpen(t *testing.T) {
+	// Arrange
+	root := shortRoot(t)
+	t.Setenv("ZETTEL_FORBID_VENDOR_CALLS", "1")
+	t.Setenv(wsm.EnvTestUnsyncedWrites, "1")
+	t.Setenv(dlog.LevelEnvironment, "info")
+	ended := 0
+	var stateErr error
+	th := newTestHooks()
+	th.hooks.Graph = func(_ context.Context, p process) (*graph, error) {
+		return &graph{EndSpentSchedule: func(ctx context.Context) {
+			ended++
+			_, stateErr = p.DB.DrainSchedule(ctx)
+		}}, nil
+	}
+
+	// Act
+	_ = run(context.Background(), options{stateDir: root, holder: testHolder(t)}, th.hooks)
+
+	// Assert
+	if ended != 1 {
+		t.Fatalf("the spent schedule was ended %d times, want once, on the way out", ended)
+	}
+	if stateErr != nil {
+		t.Fatalf("the state client answered %v while the spent schedule was ended, want it still open", stateErr)
 	}
 }
 

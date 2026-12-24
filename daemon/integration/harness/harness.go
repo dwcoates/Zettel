@@ -54,7 +54,6 @@
 // daemon's own environment into the spawned shim):
 //
 //	FAKESHIM_PROFILE_DIR   per-workspace startup profiles
-//	FAKESHIM_BUILD_SHA     the runtime shim_build_sha the fake reports
 //
 // # Discipline
 //

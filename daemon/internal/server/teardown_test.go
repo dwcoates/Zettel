@@ -11,7 +11,9 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // ---- a kill acknowledges at once when the request carries an op_id ----
@@ -120,6 +122,48 @@ func TestARefusedFastHalfIsAnsweredOnTheRPC(t *testing.T) {
 	case <-h.Verbs.teardownRan:
 		t.Fatal("a refused kill ran its teardown")
 	default:
+	}
+}
+
+// TestAKillsTerminalReachesTheHostStreamsAlreadyOpen: the session's death is
+// written by the teardown, so the host view the fast half published shows the
+// session still up, and only the one after the teardown tells Emacs it ended.
+func TestAKillsTerminalReachesTheHostStreamsAlreadyOpen(t *testing.T) {
+	tests := []struct {
+		name string
+		opID *string
+	}{
+		{name: "the kill answers once it is done"},
+		{name: "the kill is accepted and its teardown detached", opID: proto.String("op-kill")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.DB.sessions = map[ids.WorkspaceID]wsm.Session{testWorkspaceID: {Workspace: testWorkspaceID, VendorSessionID: "vendor-1"}}
+			h.Facts.facts[testWorkspaceID] = liveFacts()
+			h.Verbs.teardownWork = func() {
+				h.DB.sessions[testWorkspaceID] = wsm.Session{
+					Workspace: testWorkspaceID, VendorSessionID: "vendor-1", Terminal: &wsm.SessionTerminal{Kind: "killed"},
+				}
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), openBound)
+			defer cancel()
+			stream := openHostStream(t, h, ctx)
+
+			// Act.
+			if _, err := h.Client.KillWorkspace(ctx, connect.NewRequest(&zettelv1.KillWorkspaceRequest{Workspace: ref(), OpId: tt.opID})); err != nil {
+				t.Fatalf("KillWorkspace: %v", err)
+			}
+
+			// Assert.
+			terminal := receivePush(t, stream, "the terminal host view", func(r *zettelv1.WatchHostWorkspaceResponse) *zettelv1.HostSessionTerminal {
+				return r.GetHost().GetExisting().GetTerminal()
+			})
+			if !terminal.GetRehydratable() {
+				t.Fatalf("terminal = %v, want a killed session rehydratable", terminal)
+			}
+		})
 	}
 }
 

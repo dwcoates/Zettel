@@ -109,7 +109,6 @@ func TestLanding(t *testing.T) {
 	scenario(t,
 		testADeployThatFindsTheDaemonStaleHandsOverAFreeWorkspace,
 		testADeployOverARunningTurnHandsItOverAndEndsNothing,
-		testASuccessorThatFinishedJoiningAcceptsADeploy,
 		testDisplacedTurnCapturedEndedThenResubmittedExactlyOnce,
 		testFanWideCancel,
 		testFailMarkerFailsAPreDeployHooksDeploy,

@@ -24,11 +24,11 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
 
-	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/slackchannels"
 
 	"testing"
 	"time"
+	"zettel/daemon/internal/server"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/workspace"
 	"zettel/logging/zettelhome"
@@ -192,23 +192,35 @@ func TestResolveStartBoundReadsADuration(t *testing.T) {
 	}
 }
 
-func TestResolveFactsBound(t *testing.T) {
+// gatedFleet is a session fleet with one operated session, GATED or not.
+type gatedFleet struct{ gated bool }
+
+func (f gatedFleet) HostSessionFacts(ids.WorkspaceID) (workspace.HostSessionFacts, bool) {
+	return workspace.HostSessionFacts{}, false
+}
+
+func (f gatedFleet) ColdGateShown(ids.WorkspaceID) bool { return f.gated }
+
+func TestTheHostViewsStandingGateIsTheFleetsShownColdGate(t *testing.T) {
 	tests := []struct {
-		name  string
-		value string
-		want  time.Duration
+		name     string
+		gated    bool
+		wantKind server.HostGateKind
 	}{
-		{name: "blank is the rollout's default", value: "", want: rollout.DefaultFactsBound},
-		{name: "a set value is taken", value: "200ms", want: 200 * time.Millisecond},
+		{name: "a shown cold gate stands", gated: true, wantKind: server.HostGateColdGate},
+		{name: "no gate stands once it is answered", gated: false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Arrange, Act
-			got, err := resolveFactsBound(tc.value)
+			// Arrange
+			facts := hostSessionFacts{fleet: gatedFleet{gated: tc.gated}}
+
+			// Act
+			kind, stands := facts.StandingGate("ws-1")
 
 			// Assert
-			if err != nil || got != tc.want {
-				t.Fatalf("resolveFactsBound(%q) = (%v, %v), want %v", tc.value, got, err, tc.want)
+			if stands != tc.gated || kind != tc.wantKind {
+				t.Fatalf("StandingGate = (%v, %v), want (%v, %v)", kind, stands, tc.wantKind, tc.gated)
 			}
 		})
 	}

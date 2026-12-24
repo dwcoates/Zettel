@@ -845,14 +845,6 @@ func (s *ShimControl) AwaitBash(work string) {
 	s.send(controlCommand{Op: "await_bash", Work: work})
 }
 
-// SilenceNextReannouncement makes the next WatchSession open send no
-// SessionStarted re-announcement, as a shim from before the re-announcement
-// would: the successor adopting it mid-work never learns its facts.
-func (s *ShimControl) SilenceNextReannouncement() {
-	s.t.Helper()
-	s.send(controlCommand{Op: "silence_reannouncement"})
-}
-
 // HoldSessionReopen holds every later open of the session stream until
 // ReleaseSessionReopen, so a dropped link stays severed while the test looks.
 func (s *ShimControl) HoldSessionReopen() {

@@ -115,11 +115,6 @@ func TestParseCommandAcceptsWellFormedOps(t *testing.T) {
 			want: Command{Op: OpSetLiveWork},
 		},
 		{
-			name: "silence_reannouncement takes no arguments",
-			line: `{"op":"silence_reannouncement"}`,
-			want: Command{Op: OpSilenceReannouncement},
-		},
-		{
 			name: "await_agent_watch takes no arguments",
 			line: `{"op":"await_agent_watch"}`,
 			want: Command{Op: OpAwaitAgentWatch},

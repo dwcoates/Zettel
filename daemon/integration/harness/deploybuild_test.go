@@ -188,6 +188,51 @@ func TestFakeDeployBuilderLinksEveryRealBinaryItStages(t *testing.T) {
 	}
 }
 
+// TestFakeDeployBuilderStagesANewerShimOnlyWhenAsked pins what a stale daemon
+// is staged beside: the running shim bundle, or a newer one.
+//
+// Not parallel: it points the package's daemon binary at a stand-in.
+func TestFakeDeployBuilderStagesANewerShimOnlyWhenAsked(t *testing.T) {
+	const running = "// the running shim\n"
+	for _, tc := range []struct {
+		build    DeployBuild
+		wantShim string
+	}{
+		{DeployStaleDaemon, running},
+		{DeployStaleDaemonAndShim, stagedShimBundle},
+	} {
+		t.Run(string(tc.build), func(t *testing.T) {
+			// Arrange
+			dir := t.TempDir()
+			previous := daemonBinary
+			daemonBinary = writeStandIn(t, dir, "zettel", "a daemon\n")
+			t.Cleanup(func() { daemonBinary = previous })
+			dist := filepath.Join(dir, "dist")
+			if err := os.MkdirAll(dist, 0o755); err != nil {
+				t.Fatalf("mkdir %s: %v", dist, err)
+			}
+			b := NewFakeDeployBuilder(t, filepath.Join(dir, "bin"), DeploySources{
+				ShimMain: writeStandIn(t, dir, "main.js", running), WebappDist: dist,
+			})
+			b.Stage(tc.build)
+			out := filepath.Join(dir, "staging")
+
+			// Act
+			if raw, err := exec.Command(b.Path, "--out", out).CombinedOutput(); err != nil {
+				t.Fatalf("the fake build = %v:\n%s", err, raw)
+			}
+
+			// Assert
+			if got := readOrFail(t, filepath.Join(out, "agent-shim", "claude", "shim", "dist", "main.js")); got != tc.wantShim {
+				t.Errorf("staged shim = %q, want %q", got, tc.wantShim)
+			}
+			if got := readOrFail(t, filepath.Join(out, "daemon", "bin", "zettel")); got == "a daemon\n" {
+				t.Errorf("the staged daemon is the running one, want a newer one")
+			}
+		})
+	}
+}
+
 func writeStandIn(t *testing.T, dir, name, content string) string {
 	t.Helper()
 	path := filepath.Join(dir, name)

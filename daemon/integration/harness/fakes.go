@@ -81,20 +81,6 @@ func (r *Recorder) SetExitCode(code int) {
 	}
 }
 
-// SetExitCodeFor makes every later invocation whose FIRST argument is verb
-// exit with the status, ahead of SetExitCode's: a test scripts the one verb
-// that must fail (launchctl's `kickstart`) while a read-only one the daemon
-// also runs (`print`, at every boot's service check) still succeeds.
-func (r *Recorder) SetExitCodeFor(verb string, code int) {
-	r.t.Helper()
-	if verb == "" || strings.ContainsAny(verb, "/ ") {
-		r.t.Fatalf("harness: SetExitCodeFor needs a plain verb, got %q", verb)
-	}
-	if err := os.WriteFile(r.Control+".verb."+verb, []byte(strconv.Itoa(code)+"\n"), 0o644); err != nil {
-		r.t.Fatalf("harness: write %s: %v", r.Control+".verb."+verb, err)
-	}
-}
-
 // InvocationsExcept reads every recorded run whose first argument is none of
 // verbs, oldest first: what a test means by "the daemon changed nothing" is
 // the runs left once the read-only verbs are set aside.
@@ -142,7 +128,6 @@ for a in "$@"; do
 done
 printf '{"argv":[%s],"cwd":"%s","env":{"ZETTEL_OWNED":"%s"}}\n' "$argv" "$PWD" "$ZETTEL_OWNED" >> "$record"
 if [ -f "$control.stdout" ]; then cat "$control.stdout"; fi
-if [ -n "$1" ] && [ -f "$control.verb.$1" ]; then read -r code < "$control.verb.$1"; exit "$code"; fi
 if [ -f "$control" ]; then read -r code < "$control"; exit "$code"; fi
 exit 0
 `

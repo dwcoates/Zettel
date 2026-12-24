@@ -5,6 +5,9 @@ package integration
 import (
 	"context"
 	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -17,9 +20,11 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 
-	"zettel/daemon/integration/grantedclock"
 	"zettel/daemon/integration/harness"
+	"zettel/daemon/internal/daemonpeers"
 	"zettel/daemon/internal/rollout"
+	"zettel/daemon/internal/stateroot"
+	"zettel/daemon/internal/userenv"
 
 	"connectrpc.com/connect"
 )
@@ -32,33 +37,77 @@ import (
 // processes, 24 leaked shims and 48 leaked `shim-lock` holders, and the
 // container's memory climbed from 0.5 GiB to 3.1 GiB across a full run.
 //
-// The workspace here is parked exactly where the leak was worst: a turn is in
-// flight and a permission ask is standing unanswered, so the workspace never
-// falls free on its own. A stop that waited for freeness would wait forever;
-// `now` waits for none.
+// ONE STOP MEETS A SHIM IN EACH STATE THAT ONCE OUTLIVED IT OR SLOWED IT:
+//   - gated: a turn is in flight and a permission ask stands unanswered, so the
+//     workspace never falls free on its own. A stop that waited for freeness
+//     would wait forever; `now` waits for none.
+//   - finished: a turn ran and concluded, the session's watches still standing.
+//     Its stop must ride no bound.
+//   - starting: a shim spawned and still coming up is in no session map, so a
+//     walk over the workspaces steps past it. One such shim outlived its daemon
+//     by more than 10 seconds, holding the workspace lock.
+//
+// THE STAND-DOWN IS THIS DAEMON'S OWN ACT, so the gated and the finished
+// workspaces write no WARN or ERROR: the supervisor's latch goes up before any
+// shim is ended, and every exit the walk causes reads as one this daemon
+// ordered. The sweep StartDaemon armed asserts that with no operation declared
+// for either; the starting one's abandoned spawn declares its own.
 func TestUpdateShutdownScheduleNowLeavesNoShimBehindEvenAtAPermissionGate(t *testing.T) {
 	t.Parallel()
 	// Arrange: a live session parked at a permission gate.
-	f := newOpened(t, harness.Opts{})
-	// THE STAND-DOWN IS THIS DAEMON'S OWN ACT, so it writes no WARN or ERROR:
-	// the supervisor's latch goes up before any shim is ended, and every exit
-	// the walk causes reads as one this daemon ordered. The sweep StartDaemon
-	// armed asserts that with no operation declared.
-	f.shim.ExpectStartSession()
-	feed := f.watchRootFeed()
-	f.submit("do the thing", "k-stop-at-a-gate", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
-	f.shim.PushAgentFrame(mainAgent, updateFrame(mainAgent, &conversationv1.AgentUpdate{
+	gated := newOpened(t, harness.Opts{})
+	d := gated.d
+	gated.shim.ExpectStartSession()
+	feed := gated.watchRootFeed()
+	gated.submit("do the thing", "k-stop-at-a-gate", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
+	gated.shim.PushAgentFrame(mainAgent, updateFrame(mainAgent, &conversationv1.AgentUpdate{
 		Update: &conversationv1.AgentUpdate_Permission{Permission: openPermission("perm-stop", "act-stop")},
 	}))
-	awaitRow(t, f, feed, "the standing permission card", func(r *frontendv1.FeedRow) bool {
+	awaitRow(t, gated, feed, "the standing permission card", func(r *frontendv1.FeedRow) bool {
 		return r.GetPermission() != nil
 	})
-	if before := f.d.StrayPIDs(); len(before) == 0 {
+	// Arrange: a session whose one turn has ended.
+	finished := drainOpenWorkspace(t, d)
+	finished.shim.ExpectStartSession()
+	concludeFirstTurn(t, finished)
+	// Arrange: a shim that withholds its opening diagnostics, which is the
+	// window a real spawn spends dialing its shim, so the start blocks inside
+	// its bring-up.
+	repo := harness.NewRepo(t)
+	starting := &fixture{d: d, repo: repo, ws: harness.Register(t, d, worktreeOf(t, repo, "ws")), t: t}
+	d.ExpectWarningsFor(starting.ws,
+		"daemon.shimclient.standdown", "daemon.shimclient.spawn",
+		"daemon.shimclient.exit", "daemon.shimclient.redial",
+		"daemon.workspace.bring_up", "daemon.workspace.restart",
+		"daemon.health.session", "daemon.health.open_fault",
+	)
+	d.WriteShimProfile(starting.ws.GetDir(), harness.ShimProfile{DelayDiagnostics: true})
+	// AN OPEN STARTS NO SHIM (owner ruling, 2026-10-28): the start under test
+	// is the restart's.
+	if opened, err := d.Client().OpenWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: starting.ws})); err != nil || opened.Msg.GetSuccess() == nil {
+		t.Fatalf("OpenWorkspace = (%v, %v), want a success", opened, err)
+	}
+	type answer struct {
+		resp *connect.Response[zettelv1.RestartWorkspaceResponse]
+		err  error
+	}
+	started := make(chan answer, 1)
+	go func() {
+		resp, err := d.Client().RestartWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: starting.ws}))
+		started <- answer{resp, err}
+	}()
+	// The fake binds its control listener at startup, so this returns as soon
+	// as the PROCESS is up, long before any diagnostics it is withholding.
+	startingPID := d.Shim(starting.ws).Info().PID
+	if startingPID == 0 {
+		t.Fatal("the fake shim reported no pid; this test has no process to observe")
+	}
+	if before := d.StrayPIDs(); len(before) == 0 {
 		t.Fatal("no process names this run's state directory before the stop, so this test could pass without reclaiming anything")
 	}
 
-	// Act
-	resp, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
+	// Act: exactly what Emacs sends.
+	resp, err := d.Client().UpdateShutdownSchedule(d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
 		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
 			Reason: drainReasonOperator("emacs"),
 		}},
@@ -67,199 +116,45 @@ func TestUpdateShutdownScheduleNowLeavesNoShimBehindEvenAtAPermissionGate(t *tes
 	// Assert: the proto's `now` has exactly one outcome arm, success, and the
 	// daemon and its whole tree go with it.
 	if err != nil || resp.Msg.GetSuccess() == nil {
-		t.Fatalf("UpdateShutdownSchedule{now} at a permission gate = (%v, %v), want a success", resp, err)
+		t.Fatalf("UpdateShutdownSchedule{now} = (%v, %v), want a success", resp, err)
 	}
-	f.d.AwaitExit()
-	// The stand-down SIGKILLs each shim's whole process group and waits for
-	// the reap before it returns, so nothing is left the moment the daemon has
-	// gone: ONE READ, NO POLL. The listing skips a process that has exited.
-	requireNoStrays(t, f.d, "the host's stop left them alive — a shim outliving its daemon holds the workspace lock that refuses the next session")
-}
-
-// TestUpdateShutdownScheduleNowAfterACompletedTurnExitsWellInsideItsOwnBound
-// pins the STOP'S OWN COST after the shape every playbook ends in: a turn that
-// ran and concluded, with the session's watches still standing.
-//
-// It exists because a headless run of the real editor reported `emacs phase
-// daemon-exit took 6.04s (bound 6s)` on every scenario that ran a turn, which
-// reads as a daemon that does not exit on the stop it acked. It is not: the
-// bound belonged to the e2e Emacs layer's own stray finder, which counted the
-// SCENARIO'S OWN Xvfb and sidecar and so could never come up empty. This is
-// the assertion that says so from the daemon's side, and the one that would
-// fail first if the exit ever did start riding a bound.
-//
-// IT READS THE BOUNDS FROM THE LOG, NOT THE CLOCK. Every bound the exit can
-// ride reports itself at WARN or worse (the gate's waits, the http grace, the
-// merge drain, the loop joins, the shim's own stop escalation), which the
-// sweep StartDaemon armed fails on; the one that reports at INFO -- a kill the
-// shim did not answer, inside a stand-down this daemon ordered -- is asserted
-// absent here. A wall-clock bound measured the same thing and failed whenever
-// the host was saturated (292ms against 250ms at load average ~50).
-func TestUpdateShutdownScheduleNowAfterACompletedTurnExitsRidingNoBound(t *testing.T) {
-	t.Parallel()
-	// Arrange: a live session that has run one turn to its terminal, with the
-	// feed watch and the session's own watches still standing.
-	f := newOpened(t, harness.Opts{})
-	// THE STAND-DOWN IS THIS DAEMON'S OWN ACT, so it writes no WARN or ERROR:
-	// the supervisor's latch goes up before any shim is ended, and every exit
-	// the walk causes reads as one this daemon ordered. The sweep StartDaemon
-	// armed asserts that with no operation declared.
-	f.shim.ExpectStartSession()
-	feed := f.watchRootFeed()
-	f.submit("do the thing", "k-stop-after-a-turn", origin)
-	f.shim.ExpectStartTurn()
-	// The DAEMON's opening of the turn, not the shim's receipt of it: a
-	// terminal pushed on the request races the answer that names the main
-	// agent, and one that wins is withheld rather than attributed.
-	f.d.AwaitWorkspaceLogOperationCount(f.ws.GetDir(), harness.OpTurnOpened, 1)
-	f.shim.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
-	awaitRow(t, f, feed, "the turn's terminal row", func(r *frontendv1.FeedRow) bool {
-		return r.GetTurnEnded() != nil
+	d.AwaitProcessExit(startingPID)
+	d.AwaitExit()
+	t.Run("no process outlives the daemon", func(t *testing.T) {
+		// The stand-down SIGKILLs each shim's whole process group and waits for
+		// the reap before it returns, so nothing is left the moment the daemon
+		// has gone: ONE READ, NO POLL. The listing skips a process that has
+		// exited.
+		requireNoStrays(t, d, "the host's stop left them alive — a shim outliving its daemon holds the workspace lock that refuses the next session")
 	})
-
-	// Act: exactly what Emacs sends.
-	resp, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
-		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
-			Reason: drainReasonOperator("emacs"),
-		}},
-	}))
-
-	// Assert
-	if err != nil || resp.Msg.GetSuccess() == nil {
-		t.Fatalf("UpdateShutdownSchedule{now} after a completed turn = (%v, %v), want a success", resp, err)
-	}
-	f.d.AwaitExit()
-	for _, r := range f.d.WorkspaceLogRecords() {
-		if r.Message == killDidNotAnswer {
-			t.Errorf("the stop after a completed turn rode the session kill's bound: %+v", r)
+	// IT READS THE BOUNDS FROM THE LOG, NOT THE CLOCK. Every bound the exit can
+	// ride reports itself at WARN or worse, which the sweep fails on; the one
+	// that reports at INFO is asserted absent here.
+	t.Run("the stop after a finished turn rides no bound", func(t *testing.T) {
+		for _, r := range harness.ReadCumulativeWorkspaceLog(t, finished.ws.GetDir(), "daemon") {
+			if r.Message == killDidNotAnswer {
+				t.Errorf("the stop after a completed turn rode the session kill's bound: %+v", r)
+			}
 		}
-	}
+	})
+	t.Run("the start cut short is refused by the daemon, not by its exit", func(t *testing.T) {
+		// The caller is TOLD, through the verb's own refusal arm. A transport
+		// error would be the answer cut off by the exit, and the caller would
+		// have no idea whether a session came up.
+		got := <-started
+		if got.err != nil {
+			t.Fatalf("the start during the stand-down = transport error %v, want the daemon's own refusal", got.err)
+		}
+		if got.resp.Msg.GetError().GetRelaunchFailed() == nil {
+			t.Fatalf("the start after its shim was stood down mid-bring-up = %v, want RestartWorkspaceError.relaunch_failed", got.resp.Msg)
+		}
+	})
 }
 
 // killDidNotAnswer is the INFO record of a session kill the shim did not
 // answer inside a stand-down this daemon ordered: the one bound the exit can
 // ride without a WARN.
 const killDidNotAnswer = "the session kill did not answer; stopping the process anyway"
-
-// TestUpdateShutdownScheduleNowLeavesNoShimBehindThatIsStillBringingUp is the
-// leak the test above CANNOT reach: its workspace has a registered session, so
-// the walk over the workspaces finds it. A shim that has been spawned and has
-// not finished coming up is in no session map at all — Fleet.Stop answers nil
-// for such a workspace — so the walk steps past it and the process outlives
-// the daemon holding the workspace lock and ~95 MiB. Measured before the fix:
-// a shim spawned at 18:02:54.268 outlived a daemon whose serving lifetime
-// ended 21 ms later, and was still there when a 10 second grace expired.
-//
-// The bring-up is held open by withholding the fake's opening diagnostics,
-// which is exactly the window the real spawn spends dialing its shim.
-func TestUpdateShutdownScheduleNowLeavesNoShimBehindThatIsStillBringingUp(t *testing.T) {
-	t.Parallel()
-	// Arrange: a shim that withholds its opening diagnostics, so OpenWorkspace
-	// blocks inside bring-up and the process reaches no session map.
-	f := newRegistered(t, harness.Opts{})
-	// The daemon is stood down mid-bring-up on purpose; these are that act's
-	// own trail, on both sides of the abandoned spawn.
-	f.d.ExpectWarnings(
-		"daemon.shimclient.standdown", "daemon.shimclient.spawn",
-		"daemon.shimclient.exit", "daemon.shimclient.redial",
-		"daemon.workspace.bring_up", "daemon.workspace.restart",
-		"daemon.health.session", "daemon.health.open_fault",
-	)
-	f.d.WriteShimProfile(f.ws.GetDir(), harness.ShimProfile{DelayDiagnostics: true})
-	// AN OPEN STARTS NO SHIM (owner ruling, 2026-10-28): the start under test
-	// is the restart's.
-	if opened, err := f.d.Client().OpenWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenWorkspaceRequest{Workspace: f.ws})); err != nil || opened.Msg.GetSuccess() == nil {
-		t.Fatalf("OpenWorkspace = (%v, %v), want a success", opened, err)
-	}
-
-	started := make(chan *zettelv1.RestartWorkspaceResponse, 1)
-	startFailed := make(chan error, 1)
-	go func() {
-		resp, err := f.d.Client().RestartWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: f.ws}))
-		if err != nil {
-			started <- nil
-			startFailed <- err
-			return
-		}
-		started <- resp.Msg
-		startFailed <- nil
-	}()
-	// The fake binds its control listener at startup, so this returns as soon
-	// as the PROCESS is up — long before any diagnostics it is withholding.
-	shimPID := f.d.Shim(f.ws).Info().PID
-	if shimPID == 0 {
-		t.Fatal("the fake shim reported no pid; this test has no process to observe")
-	}
-
-	// Act
-	resp, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
-		Action: &zettelv1.UpdateShutdownScheduleRequest_Now{Now: &zettelv1.UpdateShutdownScheduleNow{
-			Reason: drainReasonOperator("emacs"),
-		}},
-	}))
-
-	// Assert
-	if err != nil || resp.Msg.GetSuccess() == nil {
-		t.Fatalf("UpdateShutdownSchedule{now} with a spawn in flight = (%v, %v), want a success", resp, err)
-	}
-	f.d.AwaitProcessExit(shimPID)
-	f.d.AwaitExit()
-	// ONE READ, NO POLL: the stand-down waited for every spawn's exit before
-	// the daemon did, and the listing skips a process that has exited.
-	requireNoStrays(t, f.d, "the host's stop left them alive — a shim spawned and not yet registered is nothing but the supervisor's to stand down")
-	// The bring-up its process was stood down under does not succeed, and the
-	// caller is TOLD — through the verb's own refusal arm, which is how this
-	// daemon says no. A transport error is what it must NOT be: that would be
-	// the answer being cut off by the exit rather than produced by it, and the
-	// caller would have no idea whether a session came up.
-	answer := <-started
-	if err := <-startFailed; err != nil {
-		t.Fatalf("the start during the stand-down = transport error %v, want the daemon's own refusal", err)
-	}
-	if answer.GetError().GetRelaunchFailed() == nil {
-		t.Fatalf("the start after its shim was stood down mid-bring-up = %v, want RestartWorkspaceError.relaunch_failed", answer)
-	}
-}
-
-// A SETTLED DETACHED RUN IS NOT SOMETHING TO WAIT FOR. The drain waits for
-// every workspace to fall free without interrupting anything, and freeness is
-// no turn in flight AND an empty live-work set. A detached subagent's own
-// stream carries no agent terminal, so before the live set retired the run at
-// its UNIT's terminal a workspace whose background agent had finished never
-// fell free again and the drain waited on it until its context died.
-func TestAScheduledDrainDoesNotWaitOnADetachedSubagentThatHasSettled(t *testing.T) {
-	t.Parallel()
-	// Arrange: a live session with one detached subagent, settled.
-	f := newOpened(t, harness.Opts{})
-	f.d.ExpectWarnings("daemon.health.open_fault", "daemon.workspace.bring_up")
-	expectSessionKillRecords(f.d)
-	f.shim.ExpectStartSession()
-	footer := f.d.WatchFooter(f.ws)
-	f.shim.PushAgentFrame(mainAgent, activityFrame(mainAgent, ftSubagentSpawn("toolu-1", "toolu-1", "sweep the tree")))
-	f.shim.PushAgentFrame(mainAgent, detachedWorkFrame(mainAgent, movedSubagent("toolu-1")))
-	awaitDetachedRunLive(t, f, footer)
-	f.shim.PushAgentFrame("toolu-1", activityFrame("toolu-1", ftSubagentSettled("sub-unit-9", "toolu-1")))
-	awaitDetachedRunsSettled(t, f, footer)
-	stream := f.d.WatchDaemonStream()
-
-	// Act: schedule a drain and wait out its deadline.
-	if _, err := f.d.Client().UpdateShutdownSchedule(f.d.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
-		Action: &zettelv1.UpdateShutdownScheduleRequest_Schedule{Schedule: &zettelv1.UpdateShutdownScheduleSchedule{
-			AtMs: time.Now().Add(50 * time.Millisecond).UnixMilli(), Reason: drainReasonDeploy(),
-		}},
-	})); err != nil {
-		t.Fatalf("UpdateShutdownSchedule{schedule} = error %v, want a success", err)
-	}
-
-	// Assert: the drain reaches its announcement rather than standing on the
-	// settled run, and the orderly exit that closes it runs.
-	harness.AwaitView(t, f.d.Ctx(), stream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
-		return r.GetShutdownAnnounced().GetCause().GetScheduledDrain() != nil
-	})
-	if code := f.d.AwaitExit(); code != 0 {
-		t.Fatalf("the daemon's exit code after a drain over a settled detached run = %d, want an orderly 0", code)
-	}
-}
 
 // ---- Drain intake and exit ----
 
@@ -277,7 +172,7 @@ func TestAScheduledDrainDoesNotWaitOnADetachedSubagentThatHasSettled(t *testing.
 // ShutdownNow ("takes no lease and waits for no freeness"). It passed only
 // because harness.Daemon.Exited() read the daemon's unreaped ZOMBIE as still
 // running: the daemon it asserted was "still up" had already exited. `now`'s
-// contract is covered by the two tests above it.
+// contract is covered by the test above it.
 func TestTheDaemonExitsAfterTheInFlightTurnEndsDuringADrainAndNeverInterruptsTheVendor(t *testing.T) {
 	t.Parallel()
 	// Arrange: a turn in flight when the drain's deadline passes.
@@ -313,270 +208,424 @@ func TestTheDaemonExitsAfterTheInFlightTurnEndsDuringADrainAndNeverInterruptsThe
 	if code := f.d.AwaitExit(); code != 0 {
 		t.Fatalf("the daemon's exit code after a drained shutdown = %d, want an orderly 0", code)
 	}
+	// Assert: the schedule went with it, or the next daemon would shut down
+	// for it again.
+	f.d.AwaitRunLogRecordFromAnyProcess("the exit clearing the schedule it was for", func(r harness.LogRecord) bool {
+		return r.Operation == "daemon.drain.spent" && r.Message == "cleared the schedule this daemon is exiting for"
+	})
 	// No further submission is made once the drain fires (the turn's own
 	// terminal frame is pushed, never submitted), so NoteRefusal is never
 	// called and the orderly exit itself logs nothing above DEBUG.
 }
 
-// ---- Reload webapp (a deploy that finds only the webapp out of date) ----
-
-func TestReloadWebappTriggerPushesWithNoAddress(t *testing.T) {
-	t.Parallel()
-	// Arrange: the merge target is the daemon's own checkout, and the deploy
-	// its landing runs finds only the webapp out of date.
-	selfRepo, d := drainSelfRepoDaemon(t)
-	f := drainOpenWorkspace(t, d)
-	host := d.WatchHost(f.ws)
-	// The reload is pushed to a workspace whose WEBVIEW is open: a workspace
-	// with no page has nothing to reload. The arm rides the HOST stream, which
-	// is what Emacs listens on to reload the xwidget.
-	web := d.WatchWeb(f.ws)
-	defer web.Close()
-	harness.AwaitHostView(t, d.Ctx(), host, "the fresh host push")
-
-	// Act
-	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleWebapp)
-
-	// Assert
-	harness.AwaitView(t, d.Ctx(), host, "reload_webapp", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
-		return r.GetReloadWebapp() != nil
-	})
-	// The staged build succeeds and every other component is current, so the
-	// deploy records nothing above INFO.
-}
-
 // ---- Handover ----
 
+// TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous is a rolling
+// deploy between two real daemons: the incumbent hands a free workspace and one
+// mid-turn to its successor, every client adopts through the one address the
+// socket holder keeps (docs/investigations/
+// 2026-11-18-stable-sockets-design.md), and the incumbent leaves. Each thing a
+// client observes on the way is a case of its own.
+//
+// THE DEPLOY INSTALLS A NEWER SHIM BUILD TOO, as an ordinary one does, so each
+// shim the successor adopts is judged old and replaced: the free workspace's at
+// once, and the busy one's in the middle of its turn, whose held prompts then
+// drain on the newer shim. Nothing on the way is a warning, on either daemon.
+//
+// THE SUCCESSOR'S ADOPTION IS HELD FOR THE PARTICIPANTS
+// (adoptAwaitsParticipantsEnv): the cases before the adoptions read the
+// transferred-but-not-adopted gap, which a live successor closes on its own
+// within milliseconds of the manifest. Without the seam those reads raced it
+// and lost under load (2026-10-31: two queue merges' gates failed here).
 func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.T) {
 	t.Parallel()
-	// Arrange: an ordinary, idle workspace whose host+web streams are open at
-	// the moment the handover is announced, so it is an expected participant.
-	// THE SUCCESSOR'S ADOPTION IS HELD FOR THE PARTICIPANTS
-	// (adoptAwaitsParticipantsEnv): the test reads the not_yet_adopted gap,
-	// which a live successor closes on its own within milliseconds of the
-	// manifest -- without the seam the read raced it and lost under load
-	// (2026-10-31: two queue merges' gates failed here, the successor having
-	// adopted the running shim before the early prompt arrived).
-	selfRepo, d := drainSelfRepoDaemon(t, adoptAwaitsParticipantsEnv)
-	f := drainOpenWorkspace(t, d)
-	f.shim.ExpectStartSession()
-	f.shim.ExpectWatchSession()
-	host := d.WatchHost(f.ws)
-	web := d.WatchWeb(f.ws)
-	harness.AwaitHostView(t, d.Ctx(), host, "the fresh host push")
+	// Arrange: a free workspace, and one with a turn and a background shell
+	// running and two prompts held behind them. Both have their host and web
+	// streams open at the announcement, so each is a two-party rendezvous, and
+	// the editor's roster stream stands on the incumbent with the busy one
+	// selected.
+	selfRepo, d := drainSelfRepoDaemon(t, adoptAwaitsParticipantsEnv, userenv.EmacsStated+"=ZETTEL_STATE_DIR,MULTI_REPO_ROOT")
+	recordEmacsEnvFile(t, d)
+	free, busy := drainOpenWorkspace(t, d), drainOpenWorkspace(t, d)
+	for _, f := range []*fixture{free, busy} {
+		f.shim.ExpectStartSession()
+		f.shim.ExpectWatchSession()
+		f.host, f.web = d.WatchHost(f.ws), d.WatchWeb(f.ws)
+		harness.AwaitHostView(t, d.Ctx(), f.host, "the fresh host push")
+	}
+	if first := busy.submit("first", "k-handover-1", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT); first.GetSuccess() == nil {
+		t.Fatalf("SubmitPrompt(first) = %v, want the turn accepted", first)
+	}
+	busy.shim.ExpectStartTurn()
+	pushDetachedShell(busy.shim, "work-handover-1", "sleep 100")
+	busy.shim.SetLiveWork(detachedShell("work-handover-1", "sleep 100"))
+	busy.shim.ExpectWatchBash()
+	for _, p := range []struct{ said, key string }{{"second", "k-handover-2"}, {"third", "k-handover-3"}} {
+		if got := busy.submit(p.said, p.key, conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT); got.GetSuccess() == nil {
+			t.Fatalf("SubmitPrompt(%s) = %v, want it held for the turn's end", p.said, got)
+		}
+	}
+	busy.selectWorkspace()
+	busyFooter := d.WatchFooter(busy.ws)
+	adoptedShim := free.shim.Info().PID
+	incumbentRoster := d.WatchRoster()
+	harness.AwaitView(t, d.Ctx(), incumbentRoster, "the incumbent's roster naming the busy workspace", rosterNames(busy))
 	daemonStream := d.WatchDaemonStream()
 
-	// Act: land a commit on the daemon's own checkout to fire the self-merge
-	// rollout.
-	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
+	// THE INCUMBENT HAS JUDGED ITS OWN SHIMS before the newer bundle is
+	// installed: a judgement landing after the install reads them as old, and
+	// the incumbent replaces them before the successor can adopt them.
+	awaitRunLogWithin(t, d, "the incumbent's boot sweep of its shims' builds", func(r harness.LogRecord) bool {
+		return r.PID == d.PID() && r.Operation == opStaleness && r.Context["why"] == "fresh_boot"
+	})
+	for _, f := range []*fixture{free, busy} {
+		awaitRunLogWithin(t, d, "the incumbent's judgement of a shim it started", func(r harness.LogRecord) bool {
+			return r.PID == d.PID() && r.Operation == opStaleness && r.Message == "the shim runs the installed build" && r.WorkspaceID == f.ws.GetId()
+		})
+	}
 
-	// Assert: the announcement names the successor.
+	// Act: land a commit on the daemon's own checkout, which fires the
+	// self-merge rollout.
+	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemonAndShim)
 	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
 		return r.GetShutdownAnnounced() != nil
 	}).GetShutdownAnnounced()
-	if announced.GetCause().GetSelfMergeRollout() == nil {
-		t.Fatalf("shutdown_announced.cause = %v, want self_merge_rollout", announced.GetCause())
-	}
-	// Enrichment (critique 15): a handover states the ONE bounded outage the
-	// codebase knows exactly (internal/rollout/controller.go
-	// DefaultExpectedOutage, wired as rollout.Deps.ExpectedOutage in
-	// internal/rollout/handover.go) — unlike drain/controller.go's fire() and
-	// ShutdownNow(), which never set it.
-	if got, want := announced.GetExpectedOutageMs(), int64(rollout.DefaultExpectedOutage/time.Millisecond); got != want {
-		t.Fatalf("shutdown_announced.expected_outage_ms for a handover = %d, want the stated %d", got, want)
-	}
-	if announced.GetMintedAtMs() <= 0 {
-		t.Fatalf("shutdown_announced.minted_at_ms = %d, want a positive mint instant", announced.GetMintedAtMs())
-	}
 	addr := announced.GetAddress()
-	if addr == "" {
-		t.Fatal("shutdown_announced.address is unset, want the successor's address for a handover")
-	}
-	successor := drainDial(addr)
+	shared, successor := drainDial(d.Holder.Address), drainDial(successorOwnAddress(t, d))
 
-	// Assert: the free workspace transfers, and its watchers see the new
-	// address.
-	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
-		return r.GetTransferred() != nil
+	t.Run("the announcement states the rollout, its outage and the shared address", func(t *testing.T) {
+		if announced.GetCause().GetSelfMergeRollout() == nil {
+			t.Errorf("shutdown_announced.cause = %v, want self_merge_rollout", announced.GetCause())
+		}
+		// A handover states the ONE bounded outage the codebase knows exactly
+		// (rollout.DefaultExpectedOutage), which a drain never sets.
+		if got, want := announced.GetExpectedOutageMs(), int64(rollout.DefaultExpectedOutage/time.Millisecond); got != want {
+			t.Errorf("shutdown_announced.expected_outage_ms for a handover = %d, want the stated %d", got, want)
+		}
+		if announced.GetMintedAtMs() <= 0 {
+			t.Errorf("shutdown_announced.minted_at_ms = %d, want a positive mint instant", announced.GetMintedAtMs())
+		}
+		if addr != d.Holder.Address {
+			t.Errorf("the stand-down named %q, want the shared address %q, never the successor's own", addr, d.Holder.Address)
+		}
 	})
-	webTransfer := harness.AwaitView(t, d.Ctx(), web, "transferred", func(r *zettelv1.WatchWebWorkspaceResponse) bool {
-		return r.GetTransferred() != nil
-	}).GetTransferred()
-	if webTransfer.GetAddress() != addr {
-		t.Fatalf("WatchWebWorkspace transferred.address = %q, want the announced %q", webTransfer.GetAddress(), addr)
+	t.Run("the busy workspace's footer counts the work its move waits on", func(t *testing.T) {
+		waiting := awaitViewWithin(t, d, busyFooter, "the waiting line", func(v *frontendv1.FooterView) bool {
+			return v.GetStrip().GetDeploy().GetWaiting() != nil
+		}).GetStrip().GetDeploy().GetWaiting()
+		if waiting.GetTurns() != 1 || waiting.GetBackground() != 1 {
+			t.Errorf("waiting = %v, want the one turn and the one shell in flight", waiting)
+		}
+	})
+	// 0.425.14 read a spawned daemon's environment from a path that did not
+	// exist: it deployed, and the deploy after it could not roll out at all,
+	// because no test daemon had ever been given an env file.
+	t.Run("the successor starts on the env file's settings", func(t *testing.T) {
+		taken := awaitRunLogWithin(t, d, "the incumbent's spawn taking the env file's setting", func(r harness.LogRecord) bool {
+			return r.PID == d.PID() && r.Operation == "daemon.rollout.successor_env" && r.Context["name"] == emacsUserEnvSetting
+		})
+		if taken.Level != "info" || taken.Context["now_set"] != true {
+			t.Errorf("record = %+v, want the env file's %s taken at INFO", taken, emacsUserEnvSetting)
+		}
+	})
+	t.Run("the successor proves it can be deployed over in turn", func(t *testing.T) {
+		proved := awaitRunLogWithin(t, d, "the successor's spawn preflight", func(r harness.LogRecord) bool {
+			return r.PID != d.PID() && r.Operation == "daemon.rollout.spawn_preflight"
+		})
+		if proved.Level != "info" || proved.Context["joining"] != true {
+			t.Errorf("record = %+v, want a joining daemon's passed preflight at INFO", proved)
+		}
+	})
+	// EMACS MOVES WITH THE SHARED ADDRESS WHILE THE INCUMBENT STILL SERVES
+	// (docs/investigations/2026-12-23-editor-across-a-handover.md): the two
+	// daemons relay the editor to each other, each case below on its way over.
+	t.Run("the successor knew Emacs before the handover was announced", func(t *testing.T) {
+		stood := awaitRunLogWithin(t, d, "the successor standing the relayed editor", func(r harness.LogRecord) bool {
+			return r.PID != d.PID() && r.Operation == "daemon.server.relay_editor" &&
+				r.Message == "the editor stands here through the daemon holding its stream"
+		})
+		announcement := awaitRunLogWithin(t, d, "the incumbent's announcement", func(r harness.LogRecord) bool {
+			return r.PID == d.PID() && r.Message == "announced the stand-down and snapshotted the expected participants"
+		})
+		if stood.Timestamp > announcement.Timestamp {
+			t.Errorf("the successor stood the editor at %s, want it before the announcement at %s", stood.Timestamp, announcement.Timestamp)
+		}
+	})
+	// A page's report may still stand on the incumbent, so the successor's page
+	// views are compared with nothing while it runs.
+	t.Run("the successor compares no held pages while the incumbent runs", func(t *testing.T) {
+		awaitRunLogWithin(t, d, "the successor's held-page table reading that the incumbent runs", func(r harness.LogRecord) bool {
+			return r.PID != d.PID() && r.Operation == "daemon.pageheld.views" &&
+				r.Message == "another daemon of this state root runs; the page views and Emacs's report may stand on different daemons, so nothing is compared"
+		})
+	})
+	t.Run("Emacs follows the shared address to the successor, and hears both daemons on its new stream", func(t *testing.T) {
+		awaitViewWithin(t, d, daemonStream, "successor_accepting", func(r *zettelv1.WatchDaemonResponse) bool {
+			return r.GetSuccessorAccepting() != nil
+		})
+		moved := d.WatchDaemonStreamOn(shared)
+		awaitViewWithin(t, d, moved, "the successor's elisp verdict", func(r *zettelv1.WatchDaemonResponse) bool {
+			return r.GetElispCurrent() != nil
+		})
+		// The incumbent, still serving, ends the first stream because the
+		// successor stands the same Emacs there now, not because it exits.
+		awaitRunLogWithin(t, d, "the incumbent's Emacs stream giving way to the successor's", func(r harness.LogRecord) bool {
+			return r.PID == d.PID() && r.Operation == "daemon.server.relay_editor" &&
+				r.Message == "an Emacs stream was superseded; it ends once it has written what it was owed"
+		})
+		awaitViewWithin(t, d, daemonStream, "the first stream's planned ending", func(r *zettelv1.WatchDaemonResponse) bool {
+			return r.GetEnding() != nil
+		})
+		// On 2026-12-23 a successor refused 581 recency reaches over 40 minutes
+		// while the incumbent still ran.
+		reach, err := shared.ReportRecencyReach(d.Ctx(), connect.NewRequest(&zettelv1.ReportRecencyReachRequest{}))
+		if err != nil || reach.Msg.GetSuccess() == nil {
+			t.Fatalf("ReportRecencyReach through the shared address = (%v, %v), want the successor to take it", reach, err)
+		}
+		// The call is marked forwarded, so the incumbent answers it itself, and
+		// what it has for Emacs crosses to the stream the successor holds.
+		request := connect.NewRequest(&zettelv1.RequestAddRepositoryRequest{})
+		request.Header().Set(daemonpeers.ForwardedHeader, "1")
+		asked, err := d.PrivateClient().RequestAddRepository(d.Ctx(), request)
+		if err != nil || asked.Msg.GetSuccess() == nil {
+			t.Fatalf("RequestAddRepository on the incumbent = (%v, %v), want it to have an Emacs to ask", asked, err)
+		}
+		awaitViewWithin(t, d, moved, "the incumbent's request to add a repository", func(r *zettelv1.WatchDaemonResponse) bool {
+			return r.GetAddRepositoryRequested() != nil
+		})
+	})
+	for _, f := range []*fixture{free, busy} {
+		what := map[*fixture]string{free: "free", busy: "busy"}[f]
+		t.Run("the "+what+" workspace's watchers are told it transferred", func(t *testing.T) {
+			awaitViewWithin(t, d, f.host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
+				return r.GetTransferred() != nil
+			})
+			moved := awaitViewWithin(t, d, f.web, "transferred", func(r *zettelv1.WatchWebWorkspaceResponse) bool {
+				return r.GetTransferred() != nil
+			}).GetTransferred()
+			if moved.GetAddress() != addr {
+				t.Fatalf("WatchWebWorkspace transferred.address = %q, want the announced %q", moved.GetAddress(), addr)
+			}
+		})
+	}
+	// THE ROSTER IS READ AT THE SUCCESSOR'S OWN ADDRESS: the shared one is
+	// answered by whichever daemon is accepting, and read there the roster was
+	// at times the departing incumbent's, which ended it (2026-12-23). On
+	// 2026-11-13 a workspace not yet adopted stayed `idle_async` in the sidebar
+	// while the incumbent published `thinking` six times.
+	t.Run("the successor draws the busy workspace's row as the incumbent does", func(t *testing.T) {
+		awaitViewWithin(t, d, d.WatchRosterOn(successor), "the busy workspace's row thinking on the successor", func(r *frontendv1.RosterPush) bool {
+			_, thinking := rosterRow(r, busy.ws.GetId()).GetStatus().(*frontendv1.RosterRow_Thinking)
+			return thinking
+		})
+	})
+	for _, c := range []struct {
+		name, key string
+		client    zettelv1connect.ZettelClient
+	}{
+		{"the incumbent forwards a transferred workspace's prompt to the successor", "k-old", d.PrivateClient()},
+		{"the successor answers a prompt before the adoption not_yet_adopted", "k-new-early", successor},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			resp, err := c.client.SubmitPrompt(d.Ctx(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
+				Workspace: free.ws, Said: said("hello"), IdempotencyKey: c.key, Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
+			}))
+			if err != nil {
+				t.Fatalf("SubmitPrompt before the adoption = error %v, want a typed answer", err)
+			}
+			// It names no daemon: the one address the two share is the
+			// answering daemon's own.
+			if pending := resp.Msg.GetError().GetNotYetAdopted(); pending == nil || pending.Address != nil {
+				t.Fatalf("SubmitPrompt before the adoption = %v, want the successor's error.not_yet_adopted naming no daemon", resp.Msg)
+			}
+		})
 	}
 
-	// Assert: a per-workspace rpc on the OLD daemon is forwarded to the
-	// successor.
-	oldResp, err := d.PrivateClient().SubmitPrompt(d.Ctx(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
-		Workspace: f.ws, Said: said("hello"), IdempotencyKey: "k-old", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
-	}))
-	if err != nil {
-		t.Fatalf("SubmitPrompt on the old daemon after transfer = error %v, want a typed transferring_away answer", err)
-	}
-	// THE OLD DAEMON FORWARDS the call to the successor, which answers it
-	// until a client adopts the workspace there. It names no daemon: the one
-	// address the two share is the answering daemon's own.
-	if pending := oldResp.Msg.GetError().GetNotYetAdopted(); pending == nil || pending.Address != nil {
-		t.Fatalf("SubmitPrompt on the old daemon = %v, want the successor's error.not_yet_adopted naming no daemon, forwarded", oldResp.Msg)
-	}
+	// Act: the free workspace's participants adopt together, through the
+	// shared address; whichever daemon answers there, the adoption is the
+	// successor's.
+	adopted := adoptBothParticipants(d, shared, free.ws)
 
-	// Assert: the same rpc on the NEW daemon, before adoption, answers
-	// not_yet_adopted.
-	newResp, err := successor.SubmitPrompt(d.Ctx(), connect.NewRequest(&zettelv1.SubmitPromptRequest{
-		Workspace: f.ws, Said: said("hello"), IdempotencyKey: "k-new-early", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT,
-	}))
-	if err != nil {
-		t.Fatalf("SubmitPrompt on the new daemon before adoption = error %v, want a typed not_yet_adopted answer", err)
-	}
-	if newResp.Msg.GetError().GetNotYetAdopted() == nil {
-		t.Fatalf("SubmitPrompt on the new daemon before adoption = %v, want error.not_yet_adopted", newResp.Msg)
-	}
+	t.Run("the free workspace's participants adopt it through the shared address", func(t *testing.T) {
+		requireAdopted(t, adopted)
+	})
+	t.Run("the free workspace's adopted shim is judged old and replaced by the deploy's build", func(t *testing.T) {
+		awaitReplacementShim(t, d, free)
+		// The successor adopted the running shim: it watched the session the
+		// incumbent had started there, and started none of its own on it.
+		asked := verbsAsked(t, free, adoptedShim)
+		started := slices.Index(asked, harness.RPCStartSession)
+		if started < 0 || slices.Contains(asked[started+1:], harness.RPCStartSession) {
+			t.Fatalf("the adopted shim was asked %v, want exactly the incumbent's one StartSession", asked)
+		}
+		watches := 0
+		for _, rpc := range asked[started:] {
+			if rpc == harness.RPCWatchSession {
+				watches++
+			}
+		}
+		if watches < 2 {
+			t.Errorf("the adopted shim was asked %v, want the session watched by the incumbent and then by the successor", asked)
+		}
+	})
+	// THE 2026-10-11 TAB-BAR FREEZE: the busy workspace, not adopted yet,
+	// keeps BOTH daemons serving a roster, and Emacs's stream is still the
+	// incumbent's. A select lands on the successor, which owns the workspace,
+	// and the incumbent's roster must follow it through the state file both
+	// share, or the editor, which moves its frame only on its roster, never
+	// switches.
+	t.Run("a select on the successor reaches the incumbent's roster", func(t *testing.T) {
+		resp, err := successor.SelectWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: free.ws}))
+		if err != nil || resp.Msg.GetSuccess() == nil {
+			t.Fatalf("SelectWorkspace(free) on the successor = (%v, %v), want a success", resp, err)
+		}
+		awaitViewWithin(t, d, incumbentRoster, "the incumbent's roster naming the free workspace", rosterNames(free))
+	})
 
-	// Act: both participants adopt, together.
-	o := adoptBothParticipants(d, successor, f.ws)
+	// Act: the busy workspace's participants adopt it mid-turn.
+	adopted = adoptBothParticipants(d, shared, busy.ws)
 
-	// Assert: both succeed together.
+	// The owner's rulings: a handover moves a workspace (2026-09-27) and a
+	// newer build replaces its shim (2026-12-21) WITHOUT waiting for its work to
+	// end and without interrupting it.
+	t.Run("the busy workspace is adopted and its shim replaced mid-turn, and its held prompts drain in order", func(t *testing.T) {
+		requireAdopted(t, adopted)
+		newer := awaitReplacementShim(t, d, busy)
+		if shell := newer.ExpectWatchBash(); shell.GetWork().GetValue() != "work-handover-1" {
+			t.Fatalf("the newer shim's shell watch = %v, want the running shell's", shell)
+		}
+		newer.AwaitAgentWatch()
+		// The adopted turn is still running, so nothing held has gone. The
+		// barrier is the successor's: the workspace is its now.
+		successorIdle := func() map[string]uint64 { return harness.AwaitIdleAt(t, d.Ctx(), successor) }
+		expectRPCCountAfter(t, successorIdle, newer, harness.RPCStartTurn, 0)
+		// Each turn's end on the successor's watch sends the next held prompt,
+		// exactly once.
+		for i, want := range []string{"second", "third"} {
+			newer.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
+			if got := text(newer.ExpectStartTurn().GetSaid()); got != want {
+				t.Fatalf("held prompt %d drained as %q, want %q", i+1, got, want)
+			}
+			expectRPCCountAfter(t, successorIdle, newer, harness.RPCStartTurn, i+1)
+		}
+		// Read off the shims' log, which holds what the replaced shim was
+		// asked too.
+		asked := harness.ShimVerbOrder(t, busy.ws.GetDir())
+		for _, rpc := range []string{harness.RPCKillTurn, harness.RPCStopBash} {
+			if slices.Contains(asked, rpc) {
+				t.Errorf("%s was called; a handover interrupts nothing: %v", rpc, asked)
+			}
+		}
+	})
+
+	// Act: the last transfer lets the incumbent go.
+	code := d.AwaitExit()
+
+	t.Run("the incumbent leaves in order and the shared address is the successor's", func(t *testing.T) {
+		if code != 0 {
+			t.Errorf("the incumbent's exit code = %d, want an orderly 0 after the last transfer", code)
+		}
+		if resp, err := shared.DaemonHealth(d.Ctx(), connect.NewRequest(&zettelv1.DaemonHealthRequest{})); err != nil || resp == nil {
+			t.Errorf("DaemonHealth through the shared address after the handover = (%v, %v), want the successor's answer", resp, err)
+		}
+	})
+	d.AwaitAddrMatching(addr, func(got string) bool { return got == addr })
+	t.Run("the successor says the deploy is done, and warned of nothing on the way", func(t *testing.T) {
+		done := awaitRunLogWithin(t, d, "the successor's updated line", func(r harness.LogRecord) bool {
+			return r.PID != d.PID() && r.Operation == "daemon.footer.deploy_progress" && r.Context["phase"] == "updated"
+		})
+		// The incumbent's own sweep judges its records alone, so the
+		// successor's are read here, once it has nothing left to do.
+		harness.AwaitIdleAt(t, d.Ctx(), successor)
+		for _, path := range append([]string{d.RunLogPath()}, d.WorkspaceLogTargets()...) {
+			for _, r := range harness.ReadLog(t, path) {
+				if r.PID == done.PID && (r.Level == "warn" || r.Level == "error") {
+					t.Errorf("the successor recorded %s %s: %s %v", r.Level, r.Operation, r.Message, r.Context)
+				}
+			}
+		}
+	})
+}
+
+// opStaleness is the operation a daemon's judgements of its shims' builds are
+// recorded under (internal/rollout).
+const opStaleness = "daemon.rollout.staleness"
+
+// awaitReplacementShim waits until the successor of D has judged F's adopted
+// shim old and stood it down by an order that forces nothing, and a newer one
+// runs in its place, on the installed build and watched. It answers the newer
+// one.
+func awaitReplacementShim(t *testing.T, d *harness.Daemon, f *fixture) *harness.ShimControl {
+	t.Helper()
+	judged := awaitRunLogWithin(t, d, "the successor judging the adopted shim old", func(r harness.LogRecord) bool {
+		return r.PID != d.PID() && r.Operation == opStaleness && r.WorkspaceID == f.ws.GetId() &&
+			r.Message == "the shim runs an older build than the installed one; bouncing it"
+	})
+	// Awaited here, under T, because the dial below fails D's whole test.
+	awaitRunLogWithin(t, d, "the newer shim in the adopted one's place", func(r harness.LogRecord) bool {
+		return r.PID == judged.PID && r.Operation == "daemon.rollout.relaunch" && r.WorkspaceID == f.ws.GetId() &&
+			r.Message == "relaunched the workspace's shim"
+	})
+	newer := d.ShimAt(prelaunchControlSocket(d, f.ws, 1))
+	newer.ExpectStartSession()
+	newer.ExpectWatchSession()
+	if got := newer.Info().Env["SHIM_BUILD_SHA"]; got != judged.Context["installed_build"] {
+		t.Fatalf("the replacement shim runs build %q, want the installed %v", got, judged.Context["installed_build"])
+	}
+	var stoodDown shimv1.KillSessionRequest
+	if !harness.ShimLoggedRequest(t, f.ws.GetDir(), harness.RPCKillSession, &stoodDown) || stoodDown.GetForce() {
+		t.Errorf("the adopted shim's stand-down = %v, want one that forces nothing", &stoodDown)
+	}
+	return newer
+}
+
+// verbsAsked answers, in order, what F's shim process PID was asked, off the
+// log that outlives it.
+func verbsAsked(t *testing.T, f *fixture, pid int) []string {
+	t.Helper()
+	var out []string
+	for _, r := range harness.ReadLog(t, harness.WorkspaceLogPath(f.ws.GetDir(), "shim")) {
+		if verb, ok := strings.CutPrefix(r.Operation, "shim.fake."); ok && r.PID == pid {
+			out = append(out, verb)
+		}
+	}
+	return out
+}
+
+// awaitViewWithin is harness.AwaitView under D's bound for ONE wait, where
+// awaitView spends the whole run's budget: a case that waits in vain leaves
+// the cases after it their time.
+func awaitViewWithin[T any](t *testing.T, d *harness.Daemon, s *harness.Stream[T], what string, pred func(T) bool) T {
+	t.Helper()
+	ctx, cancel := d.WaitCtx()
+	defer cancel()
+	return harness.AwaitView(t, ctx, s, what, pred)
+}
+
+// awaitRunLogWithin waits, under a bound of its own, for a run-log record
+// written by any process on D's state root, failing T alone.
+func awaitRunLogWithin(t *testing.T, d *harness.Daemon, what string, pred func(harness.LogRecord) bool) harness.LogRecord {
+	t.Helper()
+	ctx, cancel := d.WaitCtx()
+	defer cancel()
+	return harness.AwaitLogRecordFor(t, ctx, d.RunLogPath(), what, pred)
+}
+
+// rosterNames accepts a roster whose current workspace is F's.
+func rosterNames(f *fixture) func(*frontendv1.RosterPush) bool {
+	return func(r *frontendv1.RosterPush) bool {
+		return r.GetWorkspaces().GetCurrent().GetWorkspace().GetId() == f.ws.GetId()
+	}
+}
+
+// requireAdopted fails T unless both participants' adoptions succeeded.
+func requireAdopted(t *testing.T, o adoptOutcome) {
+	t.Helper()
 	if o.hostErr != nil || o.host.Msg.GetSuccess() == nil {
 		t.Fatalf("AdoptHostWorkspace = (%v, %v), want a success", o.host, o.hostErr)
 	}
 	if o.webErr != nil || o.web.Msg.GetSuccess() == nil {
 		t.Fatalf("AdoptWebWorkspace = (%v, %v), want a success", o.web, o.webErr)
-	}
-
-	// Assert: the new daemon adopted the running fake shim rather than
-	// spawning a second one.
-	f.shim.ExpectWatchSession()
-	if got := f.shim.Count(harness.RPCStartSession); got != 1 {
-		t.Fatalf("StartSession was called %d times across the handover, want exactly the original 1 (adoption dials the running shim, it never re-spawns)", got)
-	}
-
-	// Assert: the incumbent exits once every workspace has transferred, and
-	// the successor claims the address file.
-	if code := d.AwaitExit(); code != 0 {
-		t.Fatalf("the incumbent's exit code = %d, want an orderly 0 after the last transfer", code)
-	}
-	drainAwaitAddrFileChange(t, d, addr)
-}
-
-// TestRegistryReadsAcrossTheSuccessorsPromotionAreServed pins the 2026-10-06
-// rolling-deploy handover: the successor PROMOTES its read-only state handle
-// at its first adoption, and other requests read the registry at that same
-// moment. A read that took the read-only handle just before the promotion
-// closed it met `sql: database is closed` (daemon.wsm.workspace, ERROR); for
-// queen-model's adopting page the resolver then answered that as
-// `unknown_workspace`, the page failed its boot, and the host's adopt waited
-// 10s for a web participant that never came.
-//
-// Registry reads run without pause on the second workspace from the
-// announcement until the first workspace is adopted, so they straddle the
-// promotion; then the second workspace's participants adopt. The harness's
-// warning sweep holds the run to no ERROR, and every read and every adoption
-// must be served.
-//
-// THIS IS THE END-TO-END GUARD, NOT THE REPRODUCTION. The race's window is a
-// read's few microseconds between taking the handle and starting its query,
-// and twelve runs of this test under bin/with-cpu-load.sh 8 against the
-// unfixed store stayed green. The reproductions are deterministic and one
-// layer down: wsm's TestAReadThatTookTheHandleBeforeAPromotionStillReads
-// (the closed handle) and server's
-// TestAnAdoptionWhoseRegistryReadBreaksFailsRatherThanAnsweringUnknown (the
-// false unknown_workspace).
-func TestRegistryReadsAcrossTheSuccessorsPromotionAreServed(t *testing.T) {
-	t.Parallel()
-	// Arrange: two idle workspaces, each with its host and web streams open
-	// at the announcement, so each is an expected two-party rendezvous. TWO
-	// IS EVERY PARTY THE ASSERTIONS NEED: one adopts first while the other
-	// reads the registry across the promotion and adopts after it. More
-	// readers only change the race's odds, which this guard does not depend
-	// on (the reproductions above do not either).
-	const workspaces = 2
-	selfRepo, d := drainSelfRepoDaemon(t)
-	fixtures := make([]*fixture, workspaces)
-	webs := make([]*harness.Stream[*zettelv1.WatchWebWorkspaceResponse], workspaces)
-	for i := range fixtures {
-		f := drainOpenWorkspace(t, d)
-		f.shim.ExpectStartSession()
-		f.shim.ExpectWatchSession()
-		fixtures[i] = f
-		host := d.WatchHost(f.ws)
-		webs[i] = d.WatchWeb(f.ws)
-		harness.AwaitHostView(t, d.Ctx(), host, "the fresh host push")
-	}
-	daemonStream := d.WatchDaemonStream()
-	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	addr := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
-		return r.GetShutdownAnnounced() != nil
-	}).GetShutdownAnnounced().GetAddress()
-	successor := drainDial(addr)
-
-	// Act: registry reads on every workspace but the first run from the
-	// announcement -- before anything has been adopted, so before the
-	// promotion -- until the first workspace's two participants have adopted
-	// it, by which point the handle has been promoted.
-	stop := make(chan struct{})
-	readErrs := make(chan error, workspaces)
-	var readers sync.WaitGroup
-	for _, f := range fixtures[1:] {
-		readers.Add(1)
-		go func() {
-			defer readers.Done()
-			for {
-				select {
-				case <-stop:
-					return
-				default:
-				}
-				if _, err := successor.ClientLog(d.Ctx(), connect.NewRequest(&zettelv1.ClientLogRequest{
-					Source: &zettelv1.ClientLogRequest_Workspace{Workspace: f.ws},
-					Record: &zettelv1.ClientLogRecord{
-						Site: "0123456789ab", Template: "a test record",
-						Level:     &zettelv1.ClientLogRecord_Debug{Debug: &zettelv1.ClientLogLevelDebug{}},
-						Operation: "integration.promotion-read",
-						Message:   "a registry read across the promotion",
-					},
-				})); err != nil {
-					readErrs <- err
-					return
-				}
-			}
-		}()
-	}
-	for i := range fixtures {
-		harness.AwaitView(t, d.Ctx(), webs[i], "transferred", func(r *zettelv1.WatchWebWorkspaceResponse) bool {
-			return r.GetTransferred() != nil
-		})
-	}
-	first := adoptBothParticipants(d, successor, fixtures[0].ws)
-	close(stop)
-	readers.Wait()
-	close(readErrs)
-	rest := make([]adoptOutcome, workspaces-1)
-	var wg sync.WaitGroup
-	for i, f := range fixtures[1:] {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			rest[i] = adoptBothParticipants(d, successor, f.ws)
-		}()
-	}
-	wg.Wait()
-
-	// Assert: every read was served, every participant adopted, and the
-	// incumbent exits once the last of them has.
-	for err := range readErrs {
-		t.Errorf("a registry read across the promotion = %v, want it served", err)
-	}
-	for i, o := range append([]adoptOutcome{first}, rest...) {
-		if o.webErr != nil || o.web.Msg.GetSuccess() == nil {
-			t.Errorf("workspace %d: AdoptWebWorkspace = (%v, %v), want a success", i, o.web, o.webErr)
-		}
-		if o.hostErr != nil || o.host.Msg.GetSuccess() == nil {
-			t.Errorf("workspace %d: AdoptHostWorkspace = (%v, %v), want a success", i, o.host, o.hostErr)
-		}
-	}
-	if code := d.AwaitExit(); code != 0 {
-		t.Fatalf("the incumbent's exit code = %d, want an orderly 0 after the last transfer", code)
 	}
 }
 
@@ -605,660 +654,6 @@ func adoptBothParticipants(d *harness.Daemon, successor zettelv1connect.ZettelCl
 	wg.Wait()
 	return o
 }
-
-// TestABusyWorkspaceIsTransferredMidTurnAndItsHeldIntakeDrainsInOrderOnTheSuccessor
-// is the owner's 2026-09-27 ruling end to end: a handover moves a workspace
-// WITHOUT waiting for its work to end and without interrupting it. The turn
-// and a background shell run on through the move; the successor adopts the
-// running shim, learns the turn in flight from its re-announcement, and
-// delivers the prompts held behind it exactly once, in order, as it ends.
-func TestABusyWorkspaceIsTransferredMidTurnAndItsHeldIntakeDrainsInOrderOnTheSuccessor(t *testing.T) {
-	t.Parallel()
-	// Arrange: a running turn, a background shell beside it, two prompts held.
-	selfRepo, d := drainSelfRepoDaemon(t)
-	f := drainOpenWorkspace(t, d)
-	f.shim.ExpectStartSession()
-	f.shim.ExpectWatchSession()
-	host := d.WatchHost(f.ws)
-	harness.AwaitHostView(t, d.Ctx(), host, "the fresh host push")
-	if first := f.submit("first", "k-midwork-1", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT); first.GetSuccess() == nil {
-		t.Fatalf("SubmitPrompt(first) = %v, want the turn accepted", first)
-	}
-	f.shim.ExpectStartTurn()
-	pushDetachedShell(f.shim, "work-midwork-1", "sleep 100")
-	f.shim.SetLiveWork(detachedShell("work-midwork-1", "sleep 100"))
-	f.shim.ExpectWatchBash()
-	for _, p := range []struct{ said, key string }{{"second", "k-midwork-2"}, {"third", "k-midwork-3"}} {
-		if got := f.submit(p.said, p.key, conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT); got.GetSuccess() == nil {
-			t.Fatalf("SubmitPrompt(%s) = %v, want it held for the turn's end", p.said, got)
-		}
-	}
-	daemonStream := d.WatchDaemonStream()
-
-	// Act: hand over while the turn and the shell run.
-	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
-		return r.GetShutdownAnnounced() != nil
-	}).GetShutdownAnnounced()
-
-	// Assert: the workspace is transferred with its turn still running.
-	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
-		return r.GetTransferred() != nil
-	})
-
-	// Act: the participants adopt on the successor.
-	successor := drainDial(announced.GetAddress())
-	if resp, err := successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: f.ws})); err != nil || resp.Msg.GetSuccess() == nil {
-		t.Fatalf("AdoptHostWorkspace = (%v, %v), want a success mid-turn", resp, err)
-	}
-	if resp, err := successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: f.ws})); err != nil || resp.Msg.GetSuccess() == nil {
-		t.Fatalf("AdoptWebWorkspace = (%v, %v), want a success mid-turn", resp, err)
-	}
-
-	// Assert: the adopted turn is still running, so nothing held has gone.
-	// The barrier is the successor's: the workspace is its now.
-	successorIdle := func() map[string]uint64 { return harness.AwaitIdleAt(t, d.Ctx(), successor) }
-	expectRPCCountAfter(t, successorIdle, f.shim, harness.RPCStartTurn, 1)
-
-	// Act: the turn ends on the successor's watch.
-	f.shim.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
-
-	// Assert: the held prompts drain FIFO, one turn at a time, exactly once.
-	req1 := f.shim.ExpectStartTurn()
-	if got := f.shim.Count(harness.RPCStartTurn); got != 2 {
-		t.Fatalf("StartTurn count = %d while the second prompt's turn runs, want 2", got)
-	}
-	f.shim.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
-	req2 := f.shim.ExpectStartTurn()
-	if text(req1.GetSaid()) != "second" || text(req2.GetSaid()) != "third" {
-		t.Fatalf("held intake drained as (%q, %q), want (\"second\", \"third\") in order", text(req1.GetSaid()), text(req2.GetSaid()))
-	}
-	expectRPCCountAfter(t, successorIdle, f.shim, harness.RPCStartTurn, 3)
-
-	// Assert: nothing was interrupted, and the incumbent left.
-	for _, rpc := range []string{harness.RPCKillTurn, harness.RPCKillSession, harness.RPCStopBash} {
-		if got := f.shim.Count(rpc); got != 0 {
-			t.Fatalf("%s was called %d time(s); a handover interrupts nothing", rpc, got)
-		}
-	}
-	if code := d.AwaitExit(); code != 0 {
-		t.Fatalf("the incumbent's exit code = %d, want an orderly 0", code)
-	}
-}
-
-// TestARestartAskedOfAMovedWorkspaceIsForwardedToTheSuccessor pins the
-// incumbent's half of the owner's second 2026-09-27 ruling: a restart asked
-// once a move has sealed what it carries is not run here and not lost -- it is
-// answered transferring_away, naming the daemon the workspace moved to, which
-// is where it runs. (A restart that joins the move BEFORE the seal is carried
-// across and run by the successor after its adoption; that race is narrow, so
-// its unit tests in internal/rollout and internal/promptqueue pin it.)
-func TestARestartAskedOfAMovedWorkspaceIsForwardedToTheSuccessor(t *testing.T) {
-	t.Parallel()
-	// Arrange: a busy workspace, moved mid-turn. THE SUCCESSOR'S ADOPTION IS
-	// HELD FOR THE PARTICIPANTS (adoptAwaitsParticipantsEnv): the restart is
-	// asked in the transferred-but-not-adopted gap, which a live successor
-	// closes within milliseconds, after which the incumbent exits -- without
-	// the seam the call raced that exit and read `unexpected EOF`
-	// (2026-11-03, a queue merge's gate).
-	selfRepo, d := drainSelfRepoDaemon(t, adoptAwaitsParticipantsEnv)
-	f := drainOpenWorkspace(t, d)
-	f.shim.ExpectStartSession()
-	f.shim.ExpectWatchSession()
-	host := d.WatchHost(f.ws)
-	web := d.WatchWeb(f.ws)
-	harness.AwaitHostView(t, d.Ctx(), host, "the fresh host push")
-	f.submit("long running work", "k-moved-restart", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT)
-	f.shim.ExpectStartTurn()
-	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
-		return r.GetTransferred() != nil
-	})
-	moved := harness.AwaitView(t, d.Ctx(), web, "transferred", func(r *zettelv1.WatchWebWorkspaceResponse) bool {
-		return r.GetTransferred() != nil
-	}).GetTransferred()
-
-	// Act
-	resp, err := d.PrivateClient().RestartWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.RestartWorkspaceRequest{Workspace: f.ws}))
-
-	// Assert
-	if err != nil {
-		t.Fatalf("RestartWorkspace = error %v, want a typed answer", err)
-	}
-	// THE INCUMBENT FORWARDS a moved workspace's call to the successor, which
-	// answers it until a client adopts the workspace there.
-	if resp.Msg.GetError().GetNotYetAdopted() == nil {
-		t.Fatalf("RestartWorkspace on the incumbent = %v, want the successor's error.not_yet_adopted, forwarded", resp.Msg)
-	}
-	if got := f.shim.Count(harness.RPCKillTurn); got != 0 {
-		t.Fatalf("KillTurn was called %d time(s); the incumbent must not run a restart it has moved away", got)
-	}
-
-	// The participants adopt on the successor, and the incumbent leaves.
-	if o := adoptBothParticipants(d, drainDial(moved.GetAddress()), f.ws); o.hostErr != nil || o.webErr != nil {
-		t.Fatalf("adopting on the successor = (%v, %v), want both to succeed", o.hostErr, o.webErr)
-	}
-	if code := d.AwaitExit(); code != 0 {
-		t.Fatalf("the incumbent's exit code = %d, want an orderly 0", code)
-	}
-}
-
-func TestAnEarlyAdoptionCallDuringATurnAdoptsTheWorkspaceWithoutEndingIt(t *testing.T) {
-	t.Parallel()
-	// Arrange: the webapp-layer handover driver calls the successor as soon
-	// as its address is announced, while the workspace's turn runs.
-	selfRepo, d := drainSelfRepoDaemon(t)
-	f := drainOpenWorkspace(t, d)
-	f.shim.ExpectStartSession()
-	f.shim.ExpectWatchSession()
-	watchesBefore := f.shim.Count(harness.RPCWatchSession)
-	host := d.WatchHost(f.ws)
-	harness.AwaitHostView(t, d.Ctx(), host, "the fresh host push")
-	if got := f.submit("still running", "k-adopt-early", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT); got.GetSuccess() == nil {
-		t.Fatalf("SubmitPrompt = %v, want the turn accepted", got)
-	}
-	f.shim.ExpectStartTurn()
-	daemonStream := d.WatchDaemonStream()
-	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
-		return r.GetShutdownAnnounced() != nil
-	}).GetShutdownAnnounced()
-	successor := drainDial(announced.GetAddress())
-
-	// Act
-	resp, err := successor.AdoptHostWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: f.ws}))
-
-	// Assert: the adoption lands mid-turn on the successor's own watch, and
-	// the turn was never ended to make way for it.
-	if err != nil || resp.Msg.GetSuccess() == nil {
-		t.Fatalf("AdoptHostWorkspace = (%v, %v), want a success mid-turn", resp, err)
-	}
-	f.shim.AwaitCount(harness.RPCWatchSession, watchesBefore+1)
-	if got := f.shim.Count(harness.RPCKillTurn); got != 0 {
-		t.Fatalf("KillTurn was called %d time(s); an adoption never ends the turn it adopts", got)
-	}
-}
-
-// TestALateFactsRefusalIsOfferedAgainMidWork is the
-// late-facts refusal end to end: a shim whose session facts do not reach the
-// successor's watches in time cannot be adopted mid-work, so the successor
-// refuses it (facts_late), the incumbent takes the workspace back at once and
-// offers it again MID-WORK (ae13c08bf3: a workspace whose detached work runs
-// for hours no longer holds the handover open until it ends); the second
-// offer's adoption lands with the turn still running. The
-// ZETTEL_HANDOVER_FACTS_BOUND test knob compresses the facts wait. The
-// holdout is no longer asserted here: the re-offer can land before the
-// cadence's first tick, so whether it is named is a race, and its naming is
-// carry_test.go's (the refused workspace named a holdout).
-func TestALateFactsRefusalIsOfferedAgainMidWork(t *testing.T) {
-	t.Parallel()
-	// Arrange: a running turn on a shim whose next watch re-announces nothing.
-	selfRepo := harness.NewRepo(t)
-	script := selfRepo.TestAllScript()
-	script.SetExitCode(0)
-	script.SetStdout("daemon: passed in 1s\n")
-	selfRepo.DeploysAsZettel()
-	d := harness.StartDaemon(t, harness.Opts{
-		DurableState: true,
-		// The re-offered workspace may be named a holdout on the cadence at
-		// WARN in the instant before the re-offer lands.
-		ExpectWarnings: []string{"daemon.rollout.handover"},
-		ExtraEnv: []string{
-			"ZETTEL_HOLDOUT_WARN_EVERY=25ms",
-			"ZETTEL_HANDOVER_FACTS_BOUND=300ms",
-		},
-		Timeout: harness.HandoverChainTimeout,
-	})
-	f := drainOpenWorkspace(t, d)
-	f.shim.ExpectStartSession()
-	f.shim.ExpectWatchSession()
-	host := d.WatchHost(f.ws)
-	harness.AwaitHostView(t, d.Ctx(), host, "the fresh host push")
-	if got := f.submit("forever", "k-refused-1", conversationv1.PromptOrigin_PROMPT_ORIGIN_WEBAPP_USER_SENT); got.GetSuccess() == nil {
-		t.Fatalf("SubmitPrompt = %v, want the turn accepted", got)
-	}
-	f.shim.ExpectStartTurn()
-	// The successor's adoption opens TWO session watches -- its dial's and its
-	// watcher's -- and neither re-announces; the incumbent's take-back after
-	// them re-announces as ever.
-	f.shim.SilenceNextReannouncement()
-	f.shim.SilenceNextReannouncement()
-	incumbentLog := d.RunLogPath()
-	daemonStream := d.WatchDaemonStream()
-	// Act: hand over mid-turn; the participants call the successor.
-	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
-		return r.GetShutdownAnnounced() != nil
-	}).GetShutdownAnnounced()
-	harness.AwaitView(t, d.Ctx(), host, "transferred", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
-		return r.GetTransferred() != nil
-	})
-	successor := drainDial(announced.GetAddress())
-	adoptBothParticipants(d, successor, f.ws)
-
-	// Assert: the incumbent offers the workspace again mid-work, at the
-	// gate that waits for no turn.
-	d.AwaitLogRecord(incumbentLog, "the late-facts refusal offered again mid-work", func(r harness.LogRecord) bool {
-		return r.PID == d.PID() && r.Operation == "daemon.rollout.handover" &&
-			r.Message == "the successor refused the mid-work adoption because the adopted shim's facts came too late; the workspace is offered to the successor again mid-work"
-	})
-	d.AwaitLogRecord(incumbentLog, "the transfer asked again mid-work", func(r harness.LogRecord) bool {
-		return r.PID == d.PID() && r.Operation == "daemon.rollout.transfer" &&
-			r.Message == "asked the bounce registry to transfer the workspace again" && r.Context["gate"] == "dispatch_quiet"
-	})
-	// Assert: the second offer's adoption lands on the successor mid-turn.
-	// WHICH PATH ADOPTS IT IS THE SCHEDULE'S CHOICE: the successor's own
-	// retry (rollout.retryAdoption, after 100ms) or the incumbent's offer
-	// again (after 25ms), whichever claims it first. Both record the
-	// ownership as daemon.rollout.adopt's "adopted the workspace", which the
-	// refused first attempt never wrote (2026-11-17 gate: the offer again
-	// won, so the retry's own "on a retry" record was never written).
-	awaitAdoptedBySuccessor(t, d, f.ws, "the successor adopting the workspace again")
-	if got := f.shim.Count(harness.RPCKillTurn); got != 0 {
-		t.Fatalf("KillTurn was called %d time(s); offering the workspace again interrupts nothing", got)
-	}
-}
-
-func TestAHeadlessWorkspaceTransfersWithoutAnyAdoptCall(t *testing.T) {
-	t.Parallel()
-	// Arrange: registered, never opened — no host or web stream ever existed
-	// for it, so it has zero rendezvous participants.
-	selfRepo, d := drainSelfRepoDaemon(t)
-	repo := harness.NewRepo(t)
-	ws := harness.Register(t, d, repo.Dir)
-	roster := d.WatchRoster()
-	harness.AwaitNext(t, d.Ctx(), roster, "the roster with the headless row")
-	daemonStream := d.WatchDaemonStream()
-
-	// Act
-	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	announced := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
-		return r.GetShutdownAnnounced() != nil
-	}).GetShutdownAnnounced()
-	addr := announced.GetAddress()
-
-	// Assert: the incumbent exits once the handover completes, having
-	// transferred the headless workspace with no adopt call for it.
-	if code := d.AwaitExit(); code != 0 {
-		t.Fatalf("the incumbent's exit code = %d, want an orderly 0", code)
-	}
-	drainAwaitAddrFileChange(t, d, addr)
-
-	// Assert: the workspace is adopted, and usable on the successor, without
-	// ever having been the subject of AdoptHostWorkspace/AdoptWebWorkspace.
-	awaitAdoptedBySuccessor(t, d, ws, "the successor's adoption of the headless workspace")
-	successor := drainDial(addr)
-	resp, err := successor.SelectWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ws}))
-	if err != nil {
-		t.Fatalf("SelectWorkspace on the successor for a headless workspace = error %v, want a success", err)
-	}
-	if resp.Msg.GetSuccess() == nil {
-		t.Fatalf("SelectWorkspace on the successor for a headless workspace = %v, want a success", resp.Msg)
-	}
-}
-
-// takeoverDecision awaits the successor's bring-up decision for WS: the one
-// record a takeover writes per session-less workspace it reaches
-// (internal/rollout/sessionless.go), from any daemon but the incumbent.
-func takeoverDecision(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRef, what string) harness.LogRecord {
-	t.Helper()
-	incumbent := d.PID()
-	return d.AwaitRunLogRecordFromAnyProcess(what, func(r harness.LogRecord) bool {
-		return r.PID != incumbent && r.Operation == "daemon.rollout.bring_up" && r.WorkspaceID == ws.GetId() && r.Context["rule"] != nil
-	})
-}
-
-// awaitAdoptedBySuccessor awaits the record a successor writes once WS is its
-// own (internal/rollout/adopt.go), from any daemon but the incumbent. The
-// successor writes daemon.addr before it has adopted every workspace (an idle
-// one ranks last in the adoption order), and until it owns WS it answers
-// WS's requests with not_yet_adopted; the record follows the ownership, so a
-// request made after it is served.
-func awaitAdoptedBySuccessor(t *testing.T, d *harness.Daemon, ws *workspacev1.WorkspaceRef, what string) {
-	t.Helper()
-	incumbent := d.PID()
-	d.AwaitRunLogRecordFromAnyProcess(what, func(r harness.LogRecord) bool {
-		return r.PID != incumbent && r.Operation == "daemon.rollout.adopt" && r.Message == "adopted the workspace" && r.WorkspaceID == ws.GetId()
-	})
-}
-
-// TestASessionlessWorkspaceHandedOverDrawsItsFeedWithNoPrompt pins the
-// owner's ruling of 2026-11-23, which replaced the one of 2026-10-02 ("the
-// most recent page of the feed should be automatically rendered when the
-// workspace bounces or its backend(s) bounce, always", which started every
-// session-less workspace a handover reached): a handover picks up where
-// things were left and starts nothing that was not already started. A
-// workspace whose shim died, so its session is not running, is handed over
-// with no session, the successor starts none, and the feed still draws the
-// conversation from its stored history.
-func TestASessionlessWorkspaceHandedOverDrawsItsFeedWithNoPrompt(t *testing.T) {
-	t.Parallel()
-	// Arrange: a headless workspace whose shim died twice before any turn
-	// ended, so the loop guard left its session down.
-	f := newRegistered(t, harness.Opts{DurableState: true, Timeout: harness.HandoverChainTimeout})
-	f.remoteControlOff()
-	f.d.RequireWarnings(append([]string{"daemon.promptqueue.revive"}, deadShimRecords...)...)
-	f.open()
-	f.shim.ExpectStartSession()
-	concludeFirstTurn(t, f)
-	killShim(t, f, f.shim)
-	revived := f.d.ShimAt(f.d.SocketPath(f.ws) + ".ctl")
-	revived.ExpectStartSession()
-	f.d.AwaitWorkspaceLogRecord(f.ws.GetDir(), "the first revival's resumed opening", func(r harness.LogRecord) bool {
-		return r.Operation == "daemon.workspace.bring_up" && r.Context["opening"] == "resumed"
-	})
-	killShim(t, f, revived)
-	f.d.AwaitWorkspaceLogRecord(f.ws.GetDir(), "the loop guard leaving the session down", func(r harness.LogRecord) bool {
-		return r.Operation == "daemon.promptqueue.revive" && r.Level == "warn"
-	})
-	// THE STORE HOLDS THE CONVERSATION, as the real store holds every
-	// workspace's: the feed is drawn from it with no shim up.
-	f.d.KeepResumedBook(f.ws.GetId(), harness.ShimProfile{ResumeHistory: harness.EncodeHistory(t, relaunchAnswerEntry(), relaunchPromptEntry())})
-	daemonStream := f.d.WatchDaemonStream()
-
-	// Act: an unforced deploy hands the session-less workspace over.
-	f.d.StageDeployBuild(harness.DeployStaleDaemon)
-	deployHandsOver(t, f.d.Ctx(), f.d.Client(), "the incumbent")
-	addr := harness.AwaitView(t, f.d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
-		return r.GetShutdownAnnounced() != nil
-	}).GetShutdownAnnounced().GetAddress()
-	if code := f.d.AwaitExit(); code != 0 {
-		t.Fatalf("the incumbent's exit code = %d, want an orderly 0", code)
-	}
-	drainAwaitAddrFileChange(t, f.d, addr)
-
-	// Assert: the successor decides to start nothing, because the dead
-	// shim's end is on the session record.
-	decision := takeoverDecision(t, f.d, f.ws, "the successor's bring-up decision")
-	if decision.Context["rule"] != "not_up" || decision.Context["terminal"] != "parked" {
-		t.Fatalf("decision = %v, want not_up on the parked record the shim's death left", decision.Context)
-	}
-	// Assert: and its feed draws the conversation from the stored history.
-	awaitAdoptedBySuccessor(t, f.d, f.ws, "the successor's adoption of the workspace")
-	successor := drainDial(addr)
-	open := func() (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
-		resp, err := successor.OpenFeed(f.d.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: f.ws}))
-		if err != nil {
-			t.Fatalf("OpenFeed on the successor = error %v, want a page", err)
-		}
-		if resp.Msg.GetSuccess() == nil {
-			t.Fatalf("OpenFeed on the successor = %v, want a page", resp.Msg)
-		}
-		return resp.Msg.GetSuccess().GetPage(), resp.Msg.GetSuccess().GetWatch()
-	}
-	openFeedUntil(t, f.d, successor, open, "the conversation, on the successor", pageCarriesTheConversation)
-}
-
-// TestAHandoverStartsNoSessionThatWasNotRunning pins the owner's ruling of
-// 2026-11-23 for the two states a handover must leave as it found them, one
-// handover for both, each its own case: a parked session stays parked with no
-// shim spawned, and a workspace with no session stays without one. A session
-// running before is running after: TestHandoverTransfersAFreeWorkspace-
-// ThroughTheAdoptionRendezvous pins that its shim is adopted and serves the
-// next prompt.
-func TestAHandoverStartsNoSessionThatWasNotRunning(t *testing.T) {
-	t.Parallel()
-	// Arrange: one workspace parked by the idle sweep, and one registered
-	// and never opened.
-	parked := newOpened(t, harness.Opts{DurableState: true, IdleCutoffMS: 50, Timeout: harness.HandoverChainTimeout,
-		ExpectWarnings: []string{"daemon.shimclient.redial", "daemon.sessionwatcher.reopen", "daemon.health.open_fault", "daemon.sessionwatcher.link_fault", "daemon.sessionwatcher.watch_agent", "daemon.sessionwatcher.watch_session", "daemon.shimclient.exit", "daemon.shimclient.kill_session", "daemon.workspace.bring_up"}})
-	parked.remoteControlOff()
-	d := parked.d
-	d.AwaitShimLoggedRequest(parked.ws.GetDir(), harness.RPCStartSession, &shimv1.StartSessionRequest{})
-	d.AwaitShimLoggedRequest(parked.ws.GetDir(), harness.RPCKillSession, &shimv1.KillSessionRequest{})
-	parked.shim.AwaitGone()
-	d.AwaitWorkspaceLogRecord(parked.ws.GetDir(), "the sweep's own park record", func(r harness.LogRecord) bool {
-		return r.Operation == "daemon.drain.sweep" && strings.Contains(r.Message, "parked a session idle past the cutoff")
-	})
-	// THE STORE HOLDS THE PARKED CONVERSATION, as the real store holds every
-	// workspace's: its feed is drawn from it with no shim up.
-	d.KeepResumedBook(parked.ws.GetId(), harness.ShimProfile{ResumeHistory: harness.EncodeHistory(t, relaunchAnswerEntry(), relaunchPromptEntry())})
-	neverRepo := harness.NewRepo(t)
-	never := harness.Register(t, d, neverRepo.Dir)
-	daemonStream := d.WatchDaemonStream()
-
-	// Act
-	d.StageDeployBuild(harness.DeployStaleDaemon)
-	deployHandsOver(t, d.Ctx(), d.Client(), "the incumbent")
-	addr := harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
-		return r.GetShutdownAnnounced() != nil
-	}).GetShutdownAnnounced().GetAddress()
-	if code := d.AwaitExit(); code != 0 {
-		t.Fatalf("the incumbent's exit code = %d, want an orderly 0", code)
-	}
-	drainAwaitAddrFileChange(t, d, addr)
-	awaitAdoptedBySuccessor(t, d, parked.ws, "the successor's adoption of the parked workspace")
-	awaitAdoptedBySuccessor(t, d, never, "the successor's adoption of the never-opened workspace")
-
-	successor := drainDial(addr)
-	openOn := func(ws *workspacev1.WorkspaceRef) func() (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
-		return func() (*frontendv1.FeedPage, *zettelv1.FeedWatchToken) {
-			resp, err := successor.OpenFeed(d.Ctx(), connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ws}))
-			if err != nil {
-				t.Fatalf("OpenFeed on the successor = error %v, want a page", err)
-			}
-			if resp.Msg.GetSuccess() == nil {
-				t.Fatalf("OpenFeed on the successor = %v, want a page", resp.Msg)
-			}
-			return resp.Msg.GetSuccess().GetPage(), resp.Msg.GetSuccess().GetWatch()
-		}
-	}
-
-	// Assert
-	t.Run("a parked session's feed draws its stored conversation", func(t *testing.T) {
-		openFeedUntil(t, d, successor, openOn(parked.ws), "the parked conversation, on the successor", pageCarriesTheConversation)
-	})
-	t.Run("a workspace that never had a session draws an empty feed and says why", func(t *testing.T) {
-		page, _ := openOn(never)()
-		if rows := len(page.GetSuccess().GetRows()); rows != 0 {
-			t.Fatalf("rows = %d, want an empty feed", rows)
-		}
-		d.AwaitWorkspaceLogRecord(neverRepo.Dir, "the empty feed's reason", func(r harness.LogRecord) bool {
-			return r.Level == "info" && r.Operation == "daemon.workspace.history_book" && strings.Contains(r.Message, "it has no conversation yet")
-		})
-	})
-	t.Run("a parked session stays parked with no shim spawned", func(t *testing.T) {
-		decision := takeoverDecision(t, d, parked.ws, "the parked workspace's decision")
-		if decision.Context["rule"] != "not_up" || decision.Context["terminal"] != "parked" {
-			t.Fatalf("decision = %v, want not_up on the parked record", decision.Context)
-		}
-		// The shim's durable log spans every shim of the workspace: one start,
-		// the arrangement's, and none from the successor.
-		starts := 0
-		for _, r := range harness.ReadLog(t, harness.WorkspaceLogPath(parked.ws.GetDir(), "shim")) {
-			if r.Operation == "shim.fake."+harness.RPCStartSession {
-				starts++
-			}
-		}
-		if n := starts; n != 1 {
-			t.Fatalf("StartSession requests = %d, want only the arrangement's", n)
-		}
-	})
-	t.Run("a workspace with no session stays without one", func(t *testing.T) {
-		decision := takeoverDecision(t, d, never, "the never-opened workspace's decision")
-		if decision.Context["rule"] != "not_up" || decision.Context["recorded"] != false {
-			t.Fatalf("decision = %v, want not_up for a workspace with no session record", decision.Context)
-		}
-	})
-}
-
-// TestAdoptWebWorkspaceRefusesParticipantNotExpectedForAClientNotOpenAtAnnouncement
-// is critique 14's first arm: a client whose stream was NOT open at the
-// instant the handover was announced is refused with participant_not_expected
-// when it tries to join the rendezvous — verified against
-// AdoptWebWorkspaceParticipantNotExpected
-// (proto/src/zettel/v1/endpoint_adopt_web_workspace.proto) and
-// rollout.ErrParticipantNotExpected (internal/rollout/adopt.go).
-func TestAdoptWebWorkspaceRefusesParticipantNotExpectedForAClientNotOpenAtAnnouncement(t *testing.T) {
-	t.Parallel()
-	// Arrange: only the HOST stream is open when the handover fires, so the
-	// manifest's ExpectedWeb is false (internal/rollout/handover.go: the
-	// snapshot is taken at announcement) — no web participant was ever
-	// expected for this workspace. THE SUCCESSOR'S ADOPTION IS HELD FOR THE
-	// PARTICIPANTS (adoptAwaitsParticipantsEnv): the refusal is the answer
-	// of a rendezvous still open, which a live successor closes on its own
-	// within milliseconds of arming -- without the seam the web call raced
-	// it and, under load, reached an adopted workspace and was served
-	// (2026-10-31: two of one merge's gates failed here).
-	selfRepo, d := drainSelfRepoDaemon(t, adoptAwaitsParticipantsEnv)
-	// The sweep covers every test; the declared records are evidence of the adoption refusal the test provokes.
-	d.ExpectWarnings("daemon.rollout.adopt_web")
-	f := drainOpenWorkspace(t, d)
-	f.shim.ExpectStartSession()
-	f.shim.ExpectWatchSession()
-	host := d.WatchHost(f.ws)
-	harness.AwaitHostView(t, d.Ctx(), host, "the fresh host push")
-
-	// THE DAEMON STREAM IS SUBSCRIBED BEFORE THE HANDOVER IS FIRED. The
-	// daemon-level push topic replays only its own process's latest value to
-	// new subscribers, and the incumbent tears that process down as the
-	// handover completes -- so a subscription opened after the trigger races
-	// the announcement it is waiting for and, under load, opens too late to
-	// ever see it. Subscribing first is the rendezvous, exactly as the
-	// headless-transfer test above does it.
-	daemonStream := d.WatchDaemonStream()
-
-	// Act: fire the handover with no web stream ever opened.
-	drainTriggerDeploy(t, d, selfRepo, harness.DeployStaleDaemon)
-	harness.AwaitView(t, d.Ctx(), daemonStream, "shutdown_announced", func(r *zettelv1.WatchDaemonResponse) bool {
-		return r.GetShutdownAnnounced() != nil
-	})
-	// THE ANNOUNCEMENT PRECEDES THE MANIFEST. Handover spawns, announces,
-	// snapshots the participants and only THEN writes the intent manifest
-	// (internal/rollout/handover.go), and the successor arms its rendezvous
-	// from that manifest — so an adopt call made the instant shutdown_announced
-	// lands reaches a successor with nothing to arm from and is refused
-	// no_transfer_announced, which is the OTHER arm of this same endpoint.
-	//
-	// THE EDGE IS THE SUCCESSOR'S ARMING, NEVER THE MANIFEST'S EXISTENCE. The
-	// successor polls for the manifest, arms from it and at once RETIRES it
-	// (internal/rollout/adopt.go joinFromManifest): a failing run measured the
-	// file installed at 36.376 and removed at 36.379, a 3ms lifetime a 5ms
-	// existence poll could miss entirely and then wait out its whole bound for
-	// a file that would never come back. The arming record is written by the
-	// successor into the run log its own boot opened, so the incumbent's
-	// rotated-inode hazard does not reach it, and it is written only once the
-	// rendezvous this call needs is armed.
-	d.AwaitRunLogRecordFromAnyProcess("the successor's rendezvous armed from the intent manifest", func(r harness.LogRecord) bool {
-		return r.Operation == "daemon.rollout.join" && strings.HasPrefix(r.Message, "armed the adopt rendezvous from ")
-	})
-	// THE SUCCESSOR SERVES THE CALL ITSELF once its rendezvous is armed,
-	// whatever the serving row says (server.servingTarget): the rendezvous
-	// decides participants and awaits the incumbent's release on its own.
-	// Forwarded by the serving row, the call reached the incumbent past its
-	// transfer and was answered transferring_away (2026-11-23). The host
-	// stream's transfer notice is still awaited as the edge that the handover
-	// has reached the participants, as every client is told of it.
-	harness.AwaitView(t, d.Ctx(), host, "the host stream's transfer notice", func(r *zettelv1.WatchHostWorkspaceResponse) bool {
-		return r.GetTransferred() != nil
-	})
-	// The successor itself, at its private address: the incumbent still
-	// holds the shared one.
-	successor := d.OtherDaemonClient()
-
-	// Act: the never-open web client attempts to join anyway.
-	resp, err := successor.AdoptWebWorkspace(d.Ctx(), connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: f.ws}))
-
-	// Assert
-	if err != nil {
-		t.Fatalf("AdoptWebWorkspace for a client not open at announcement = error %v, want a typed participant_not_expected answer", err)
-	}
-	if resp.Msg.GetError().GetParticipantNotExpected() == nil {
-		t.Fatalf("AdoptWebWorkspace for a client not open at announcement = %v, want error.participant_not_expected", resp.Msg)
-	}
-}
-
-// ---- Drain schedule durability ----
-
-// TestDrainScheduleSurvivesARestartAndTheStandingBannerReappears is
-// critique 11: the CONTRACT is that the standing drain banner (drain_scheduled)
-// reappears on a fresh WatchDaemon subscription after a restart on the same
-// state root — a client that reconnects after the daemon bounces must not
-// silently lose a schedule that is still in force.
-//
-// THIS TEST IS EXPECTED TO BE RED. wsm.DB persists the schedule
-// (PutDrainSchedule/DrainSchedule, internal/drain/api.go), and
-// internal/drain/sweep.go's Run DOES read DB.DrainSchedule(ctx) on every loop
-// iteration including the very first one after boot — but it only ACTS on a
-// schedule whose deadline has already passed (calling fire, which announces).
-// A schedule still in the future is silently absorbed into Run's wait
-// calculation and never handed to Announcer.DrainScheduled. The daemon-level
-// push topic (internal/server/api.go daemonTopic, a publish.Topic that replays
-// only its own process's latest value to new subscribers) is therefore EMPTY
-// on a fresh process until something re-announces — and nothing does: there is
-// no boot caller of DrainSchedule()/Current() anywhere in
-// cmd/zettel/graph.go (where drainController is built, ~line 385) or
-// internal/boot/sequence.go (which never mentions drain at all). The missing
-// call site is exactly there: after drain.New in graph.go, nothing reads the
-// persisted schedule and forwards it to the Announcer before the server starts
-// serving.
-func TestDrainScheduleSurvivesARestartAndTheStandingBannerReappears(t *testing.T) {
-	t.Parallel()
-	// Arrange: schedule a drain far enough out that it never fires during this
-	// test, and confirm it is standing before the restart.
-	d1 := newDaemon(t, harness.Opts{DurableState: true})
-	stream1 := d1.WatchDaemonStream()
-	if _, err := d1.Client().UpdateShutdownSchedule(d1.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
-		Action: &zettelv1.UpdateShutdownScheduleRequest_Schedule{Schedule: &zettelv1.UpdateShutdownScheduleSchedule{
-			AtMs: time.Now().Add(time.Hour).UnixMilli(), Reason: drainReasonDeploy(),
-		}},
-	})); err != nil {
-		t.Fatalf("UpdateShutdownSchedule{schedule} = error %v, want a success", err)
-	}
-	harness.AwaitView(t, d1.Ctx(), stream1, "drain_scheduled", func(r *zettelv1.WatchDaemonResponse) bool {
-		return r.GetDrainScheduled() != nil
-	})
-	d1.Stop()
-
-	// Act: restart on the same state root, then open a BRAND NEW subscription
-	// (standing in for a reconnecting Emacs or webview after the bounce).
-	d2 := harness.StartDaemon(t, harness.Opts{StateDir: d1.StateDir})
-	stream2 := d2.WatchDaemonStream()
-
-	// Assert: the contract — the standing banner reappears. Bounded to a short
-	// probe rather than the harness's full DefaultTimeout, since this is
-	// expected to time out rather than succeed.
-	probeCtx, cancel := grantedclock.WithBound(d2.Ctx(), 2*time.Second)
-	defer cancel()
-	harness.AwaitView(t, probeCtx, stream2, "drain_scheduled reappearing after a restart", func(r *zettelv1.WatchDaemonResponse) bool {
-		return r.GetDrainScheduled() != nil
-	})
-}
-
-// TestADaemonStartedAfterAScheduledShutdownServes: the shutdown a schedule
-// asked for happens once, so the daemon started after it has none in force.
-func TestADaemonStartedAfterAScheduledShutdownServes(t *testing.T) {
-	t.Parallel()
-	// Arrange: a scheduled shutdown carried out to its exit.
-	d1 := newDaemon(t, harness.Opts{DurableState: true})
-	if _, err := d1.Client().UpdateShutdownSchedule(d1.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
-		Action: &zettelv1.UpdateShutdownScheduleRequest_Schedule{Schedule: &zettelv1.UpdateShutdownScheduleSchedule{
-			AtMs: time.Now().UnixMilli(), Reason: drainReasonDeploy(),
-		}},
-	})); err != nil {
-		t.Fatalf("UpdateShutdownSchedule{schedule} = error %v, want a success", err)
-	}
-	if code := d1.AwaitExit(); code != 0 {
-		t.Fatalf("the scheduled shutdown's exit code = %d, want an orderly 0", code)
-	}
-
-	// Act
-	d2 := harness.StartDaemon(t, harness.Opts{StateDir: d1.StateDir})
-	d2.ExpectWarnings("daemon.drain.cancel")
-	resp, err := d2.Client().UpdateShutdownSchedule(d2.Ctx(), connect.NewRequest(&zettelv1.UpdateShutdownScheduleRequest{
-		Action: &zettelv1.UpdateShutdownScheduleRequest_Cancel{Cancel: &zettelv1.UpdateShutdownScheduleCancel{}},
-	}))
-
-	// Assert: there is nothing to cancel.
-	if err != nil {
-		t.Fatalf("UpdateShutdownSchedule{cancel}: %v", err)
-	}
-	if resp.Msg.GetError() == nil {
-		t.Fatalf("UpdateShutdownSchedule{cancel} = %v, want it refused: no schedule is in force", resp.Msg)
-	}
-}
-
-// ---- Asset origin ----
 
 // ---- drain/rollout helpers (prefixed drain* so they cannot collide) ----
 
@@ -1325,6 +720,41 @@ func drainSelfRepoDaemon(t *testing.T, extraEnv ...string) (*harness.Repo, *harn
 // only this seam holds it open long enough to look at.
 var adoptAwaitsParticipantsEnv = rollout.EnvTestAdoptAwaitsParticipants + "=1"
 
+// emacsUserEnvSetting is the per-user setting recordEmacsEnvFile's env file states
+// and the daemon's own environment does not: a requirements-manifest `env`
+// entry no daemon reads at boot in a way the harness depends on.
+const emacsUserEnvSetting = "ZETTEL_GITHUB_OWNERS"
+
+// recordEmacsEnvFile leaves in d's state root what Emacs records at every link
+// (lisp/daemon.el zettel-workspace-daemon-record-env-file): the path of the env
+// file `doom env` wrote, Doom's own header and all. The file states the harness's hotspot, so
+// a refreshed successor keeps the world's, and one setting the harness does
+// not, so the refresh is seen.
+func recordEmacsEnvFile(t *testing.T, d *harness.Daemon) {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "env")
+	body := `;; -*- mode: lisp-interaction; coding: utf-8-unix; -*-
+;; This file was auto-generated by ` + "`doom env'" + `. It contains a list of environment
+;; variables scraped from your default shell (based on your settings for
+;; ` + "`doom-env-allow' and `doom-env-deny'" + `).
+;;
+;; And load it with (doom-load-envvars-file "~/.doom.d/myenv").
+
+("ZETTEL_PERSISTENT_WIFI_HOTSPOT=` + harness.FakeHotspot + `"
+ "` + emacsUserEnvSetting + `=~/.claude-chain=chain-owner")
+`
+	if err := os.WriteFile(file, []byte(body), 0o644); err != nil {
+		t.Fatalf("write the env file: %v", err)
+	}
+	root, err := stateroot.Root(d.StateDir, "")
+	if err != nil {
+		t.Fatalf("resolve the state root: %v", err)
+	}
+	if err := os.WriteFile(root.EnvFileRecord(), []byte(file+"\n"), 0o644); err != nil {
+		t.Fatalf("record the env file: %v", err)
+	}
+}
+
 // drainTriggerDeploy stages a deploy build that changes one component, then
 // lands one commit on the daemon's own checkout (selfRepo): the landing runs
 // the daemon's ONE deploy for it, which finds that component out of date.
@@ -1357,13 +787,6 @@ func stampEveryWorkspacePrompted(t *testing.T, d *harness.Daemon) {
 		time.Now().UnixNano()); err != nil {
 		t.Fatalf("stamp every workspace as prompted: %v", err)
 	}
-}
-
-// drainAwaitAddrFileChange waits for daemon.addr to hold exactly `want`,
-// following the file's changes.
-func drainAwaitAddrFileChange(t *testing.T, d *harness.Daemon, want string) {
-	t.Helper()
-	d.AwaitAddrMatching(want, func(addr string) bool { return addr == want })
 }
 
 // successorOwnAddress answers the private address of the successor D is handing

@@ -63,9 +63,6 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	if sha := os.Getenv(EnvBuildSHA); sha != "" && profile.BuildSHA == "" {
-		profile.BuildSHA = sha
-	}
 
 	// THE SPAWN GATE, as the real shim honors it: nothing is bound until the
 	// daemon has recorded this process, and a daemon that died first leaves
@@ -536,10 +533,6 @@ func (p *process) apply(line []byte) Reply {
 
 	case OpAwaitBash:
 		p.srv.awaitBash(cmd.Work)
-		return Reply{OK: true}
-
-	case OpSilenceReannouncement:
-		p.srv.silenceReannouncement()
 		return Reply{OK: true}
 
 	case OpHang:

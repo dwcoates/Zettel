@@ -1063,7 +1063,7 @@ func TestOnActivityRendersOnlyWhenItChangesTheRowsFacts(t *testing.T) {
 // TestARegisteredWorkspaceWhoseSinkCannotResolveLogsCentrallyAsOrdinary pins
 // logFor for a landed workspace whose worktree was reaped: its records go to
 // the central sink naming it, and nothing records an invariant violation
-// (TestALateFactsRefusalIsOfferedAgainMidWork, 2026-11-13).
+// (2026-11-13, a workspace a handover's successor refused for late facts).
 func TestARegisteredWorkspaceWhoseSinkCannotResolveLogsCentrallyAsOrdinary(t *testing.T) {
 	// Arrange: the workspace's directory can host no sink from the first
 	// resolve, as a reaped worktree is: the real surfaces stat a directory

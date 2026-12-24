@@ -106,6 +106,30 @@ func TestSpawnSetsTheContractedEnvironment(t *testing.T) {
 	}
 }
 
+// TestSpawnWithNoStateRootGivesTheChildTheDaemonsOwn asserts the state root of
+// a Spec that states none, as the session bring-up's does: the child is given
+// the daemon's own, and no override replaces it with an empty or another one.
+// The child also inherits the daemon's environment, so this does not tell an
+// override naming the daemon's root from no override at all.
+func TestSpawnWithNoStateRootGivesTheChildTheDaemonsOwn(t *testing.T) {
+	// Arrange.
+	dir := shortDir(t)
+	f, uds := startFakeShim(t, dir)
+	own := filepath.Join(dir, "daemon-state")
+	t.Setenv(envc.EnvStateDir, own)
+	spec, sink := newTestSpec(t, dir, uds, helperIdle)
+	spec.StateDir = ""
+
+	// Act.
+	_ = spawnReady(t, f, spec)
+	record := sink.record(t)
+
+	// Assert.
+	if got := record.Env[envc.EnvStateDir]; got != own {
+		t.Fatalf("child %s = %q, want the daemon's own %q", envc.EnvStateDir, got, own)
+	}
+}
+
 // TestSpawnInheritsArbitraryEnvironment asserts the daemon's own environment
 // is passed through, not filtered by an allowlist: a test-only channel must
 // reach the child.

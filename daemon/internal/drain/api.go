@@ -234,7 +234,7 @@ type Deps struct {
 	// LeaseChanged tells the prompt queue that a workspace's lease set changed,
 	// so the holds taken against the departed lease are re-evaluated. Without
 	// it a prompt held during a stand-down stays held forever: the release
-	// changes a row the queue is not watching. Nil means nothing is told.
+	// changes a row the queue is not watching. Required.
 	LeaseChanged func(ws ids.WorkspaceID)
 	// PublishHost recomposes and republishes one workspace's HOST view. The
 	// composer gate on that view is a function of the OCCUPANCY LEASE -- a
@@ -242,8 +242,7 @@ type Deps struct {
 	// server cannot see a lease released, so the last push a host client got
 	// during a stand-down was taken while the lease was still held. Without
 	// this the composer stays shut after the stand-down ends, and Emacs
-	// refuses the very prompt that is meant to revive the session. Nil means
-	// no host surface is wired.
+	// refuses the very prompt that is meant to revive the session. Required.
 	PublishHost func(ws ids.WorkspaceID)
 	// PublishRegistry republishes the roster's DURABLE half. The roster's arm
 	// for a PARKED session is a function of the session's terminal record
@@ -253,7 +252,7 @@ type Deps struct {
 	// it BEFORE this controller writes that terminal. The row resolved on that
 	// event therefore reads `dead`, and nothing else republishes afterwards,
 	// so a workspace the daemon parked on purpose stays painted as a fault.
-	// Nil means no roster surface is wired.
+	// Required.
 	PublishRegistry func(ctx context.Context) error
 	// SetParked hands the SESSION-SCOPED views -- the footer's strip and the
 	// topbar's connectivity indicator -- the same park the roster reads out of
@@ -266,7 +265,7 @@ type Deps struct {
 	// the stand-down killed, and the webapp's composer gate IS that word
 	// (webapp/src/main.ts: a `disconnected` status closes the composer), so
 	// the parked workspace could not be handed the prompt that revives it.
-	// Nil means no session-scoped view is wired.
+	// Required.
 	SetParked func(ws ids.WorkspaceID, parked bool)
 	// Detach runs a withheld workspace's stand-down off the caller's
 	// goroutine, as WS's work, on a lifetime the daemon's exit ends and joins
@@ -504,6 +503,21 @@ func New(deps Deps) (Controller, error) {
 	}
 	if deps.EldersGone == nil {
 		return nil, errors.New("drain: the elders-gone answer is required; a schedule fired while an older daemon serves leaves it no successor")
+	}
+	// A PARK IS TOLD TO EVERY SURFACE THAT DRAWS IT, or one of them goes on
+	// showing the stand-down: a surface left unwired is refused here, never
+	// passed over in silence at the park.
+	if deps.LeaseChanged == nil {
+		return nil, errors.New("drain: a lease listener is required; a prompt held against a released lease would stay held")
+	}
+	if deps.PublishHost == nil {
+		return nil, errors.New("drain: a host view publisher is required; a parked workspace's composer would stay closed")
+	}
+	if deps.PublishRegistry == nil {
+		return nil, errors.New("drain: a roster publisher is required; a parked workspace's row would stay drawn as dead")
+	}
+	if deps.SetParked == nil {
+		return nil, errors.New("drain: the session views' park is required; the footer would draw a parked workspace as disconnected")
 	}
 	if deps.Log == nil {
 		return nil, errors.New("drain: log surfaces are required")

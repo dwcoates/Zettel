@@ -267,7 +267,7 @@ func (l *SharedAccept) Accept() (net.Conn, error) {
 // holds the descriptor, so the holder's send landed in a socket nothing
 // read again, and the holder, reading the stream's end, released the
 // connection's last copy: the client read a reset instead of the successor's
-// answer (2026-12-15, TestADeployHandoverDrawsAMidWorkHoldoutsRowFromTheIncumbent).
+// answer (2026-12-15, a roster watch opened during a handover).
 // So the stop waits for the pump to read the end the holder sends once it
 // has the stop, bounded by EndBound: from then on the holder sends nothing
 // more on this stream, and every connection it sent before is in Accept's

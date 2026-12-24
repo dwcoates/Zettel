@@ -109,10 +109,8 @@ const keepaliveTestInterval = 100 * time.Millisecond
 
 const HibernationChainTimeout = stack.HandoverChainTimeout
 
-// hibernationIdleCutoffMS matches daemon/integration's own precedent
-// (session_lifecycle_test.go's TestHibernationParksAnIdleSessionAndRevivesOnPrompt
-// and its sibling tests all use IdleCutoffMS: 50) — small enough that the
-// sweep fires promptly, and safe because the daemon's own drain/api.go caps
+// hibernationIdleCutoffMS is small enough that the sweep fires promptly, and
+// safe because the daemon's own drain/api.go caps
 // its sweep interval at the idle cutoff itself (SweepEvery is never left
 // larger than IdleCutoff), so a compressed cutoff also compresses how often
 // the sweep looks.
@@ -176,6 +174,14 @@ func sweepRecordDigest(w *stack.World, workspaceDir string) string {
 func shimDetached(r *zettelv1.WatchHostWorkspaceResponse) bool {
 	live := r.GetHost().GetExisting().GetLive()
 	return live != nil && !live.GetShimAttached()
+}
+
+// parkedComposerOpen is shimDetached with the composer open: the push a client
+// that has streamed the workspace since before the park reads to know it may
+// type the prompt that revives the session. A park that republished nothing
+// left that client on its last, closed composer.
+func parkedComposerOpen(r *zettelv1.WatchHostWorkspaceResponse) bool {
+	return shimDetached(r) && r.GetHost().GetExisting().GetLive().GetOpen() != nil
 }
 
 // feedRows opens the workspace's feed and answers its current page's rows —
@@ -444,7 +450,7 @@ func testRevivalAfterHibernate(t *testing.T) {
 	hostCtx, cancel := grantedclock.WithBound(w.Ctx(), HibernationChainTimeout)
 	defer cancel()
 	harness.AwaitView(t, hostCtx, host,
-		"the host reporting the parked workspace with its shim detached before revival", shimDetached)
+		"the host reporting the parked workspace with its shim detached and its composer open", parkedComposerOpen)
 
 	// Act: a real prompt after hibernation is an implicit revival
 	// (daemon.md's SPAWN ON MOUNT / "implicit revive on prompt"). SubmitPrompt

@@ -163,8 +163,8 @@ func (q *queue) submit(ctx context.Context, sub Submission) (Disposition, error)
 	// prompt was drawn in the feed and then refused `no_session` and lost
 	// (2026-10-02). A started session's watcher opens after the session is
 	// marked started, and a prompt landing between the two was refused the
-	// same way (integration TestAPromptSentRightAfterABootOverADeadShimIsDelivered,
-	// 2026-10-12). It waits under the reconnect hold, and the session's
+	// same way (2026-10-12,
+	// TestSubmitHoldsAPromptForAStartedSessionWithNoWatcherYet). It waits under the reconnect hold, and the session's
 	// coming up -- raised only once its watcher is installed -- delivers it
 	// (ReleaseReconnectHolds).
 	if sub.Target == nil {

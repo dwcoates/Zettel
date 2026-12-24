@@ -1018,6 +1018,9 @@ func TestResumeKeepsTheVendorIdWhenTheTranscriptIsFound(t *testing.T) {
 	if got := f.client.requests[0].GetResume().GetVendorSessionId(); got != "vendor-1" {
 		t.Fatalf("resumed vendor session id = %q, want the recorded conversation", got)
 	}
+	if got := f.client.requests[0].GetResume().GetRebind(); got != nil {
+		t.Fatalf("resume rebind = %v, want none: the first attempt names no remediation", got)
+	}
 	if got := f.db.sessions[ws.ID].VendorSessionID; got != "vendor-1" {
 		t.Fatalf("recorded vendor session id = %q, want it unchanged by the resume", got)
 	}

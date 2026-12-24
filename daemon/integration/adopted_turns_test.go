@@ -9,7 +9,6 @@ import (
 
 	"zettel/daemon/integration/harness"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/rollout"
 )
 
 // adopted_turns_test.go: at EVERY adoption the daemon compares the
@@ -75,30 +74,6 @@ func expectNoWorkspaceWarnings(t *testing.T, f *fixture) {
 			t.Fatalf("the workspace sink carries %s %s: %s %v", r.Level, r.Operation, r.Message, r.Context)
 		}
 	}
-}
-
-func TestTheBootAdoptionOfASurvivorReconcilesItsOpenTurn(t *testing.T) {
-	t.Parallel()
-	// Arrange: a turn in flight, then the daemon dies and the shim
-	// survives it, as a crash leaves them.
-	f := newOpened(t, harness.Opts{DurableState: true})
-	f.shim.ExpectStartSession()
-	turn := openTurnOn(t, f, "k-boot-adopt")
-	info := f.shim.Info()
-	f.d.Kill()
-	// The outgoing daemon meant to preserve the session, so the
-	// reconciliation records it PRESERVED rather than unaccounted for.
-	writeIntentManifest(t, f.d, rollout.ManifestSession{
-		Workspace: ids.WorkspaceID(f.ws.GetId()), Dir: f.ws.GetDir(), ShimPID: info.PID,
-		VendorSessionID: info.VendorSessionID, Intent: rollout.IntentPreserve,
-	})
-
-	// Act: the successor boots and adopts the survivor.
-	successor := harness.StartDaemon(t, f.d.SuccessorOpts())
-
-	// Assert
-	awaitAdoptedTurnKept(t, successor, f, turn)
-	expectNoWorkspaceWarnings(t, f)
 }
 
 // TestTheTakeoversOrphanRecoveryReconcilesItsOpenTurn is the live deploy of

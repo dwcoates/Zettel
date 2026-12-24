@@ -1238,6 +1238,48 @@ func (f *fleetFixture) workspace(id ids.WorkspaceID) wsm.Workspace {
 	return ws
 }
 
+// TestStartHandsTheSupervisorTheWholeSpawn pins what a started shim is told:
+// its own socket, directory, account root and host session, and the daemon's
+// store socket, runtime and vendor guard.
+func TestStartHandsTheSupervisorTheWholeSpawn(t *testing.T) {
+	// Arrange
+	f := newFleetFixture(t)
+	f.deps.StoreSocket = "/sock/store.sock"
+	f.deps.NodeBin = "/bin/node"
+	f.deps.MainJS = "/shim/main.js"
+	f.deps.Fake = true
+	f.deps.ForbidVendor = true
+	fleet, err := NewFleet(f.deps)
+	if err != nil {
+		t.Fatalf("NewFleet: %v", err)
+	}
+	ws := f.workspace("w1")
+
+	// Act
+	if err := fleet.Start(context.Background(), ws.ID); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+
+	// Assert
+	if len(f.supervisor.spawns) != 1 {
+		t.Fatalf("spawns = %d, want one", len(f.supervisor.spawns))
+	}
+	got := f.supervisor.spawns[0]
+	host := f.db.sessions[ws.ID].HostSessionID
+	if host == "" || got.SessionID != host {
+		t.Fatalf("spawn session id = %q, want the recorded host session %q", got.SessionID, host)
+	}
+	if got.WorkspaceID != ws.ID || got.WorkspaceDir != ws.Dir || got.UDSPath != "/sock/w1.sock" || got.ConfigDir != "/config" {
+		t.Fatalf("spawn = %+v, want the workspace's own id, directory, socket and account root", got)
+	}
+	if got.StoreSocket != "/sock/store.sock" || got.NodeBin != "/bin/node" || got.MainJS != "/shim/main.js" || got.ShimBuildSHA != "installed-build" {
+		t.Fatalf("spawn = %+v, want the daemon's store socket and runtime", got)
+	}
+	if !got.Fake || !got.ForbidVendor {
+		t.Fatalf("spawn = %+v, want the fake flag and the vendor guard passed on", got)
+	}
+}
+
 func TestNewFleetRefusesAMissingOwedWorktreesMaker(t *testing.T) {
 	// Arrange
 	deps := newFleetFixture(t).deps
@@ -3874,6 +3916,9 @@ func TestEveryEdgeOfTheShownGateRepublishesTheHostView(t *testing.T) {
 		arrange func(f *fleetFixture, ws ids.WorkspaceID)
 		act     func(f *fleetFixture, ws ids.WorkspaceID)
 	}{
+		{"raising the gate", func(*fleetFixture, ids.WorkspaceID) {}, func(f *fleetFixture, ws ids.WorkspaceID) {
+			f.fleet.raiseColdGate(ws, "vendor-1", coldResponse().GetFailure().GetCold(), "/config", RaiseJudged)
+		}},
 		{"answering the gate", func(f *fleetFixture, ws ids.WorkspaceID) {
 			f.fleet.raiseColdGate(ws, "vendor-1", coldResponse().GetFailure().GetCold(), "/config", RaiseJudged)
 		}, func(f *fleetFixture, ws ids.WorkspaceID) {

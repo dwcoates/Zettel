@@ -2519,7 +2519,7 @@ func (f *Fleet) bringUpClient(ctx context.Context, log dlog.Logger, ws ids.Works
 	// exiting: for that window the lock reads held over a stale socket. A
 	// revival that refused in it -- two ERRORs, "the lock's owner is
 	// unreachable" -- refused a workspace about to be free (e2e
-	// TestASessionlessWorkspaceHandedOverDrawsItsFeedWithNoPrompt under load,
+	// testASessionlessWorkspaceHandedOverDrawsItsFeedWithNoPrompt under load,
 	// 2026-10-03). So the bring-up waits, bounded, for the lock to go; one
 	// that never goes is the unreachable owner below.
 	if state == sessionlock.StateHeld && (socket == shimsocket.StateAbsent || socket == shimsocket.StateStale) {

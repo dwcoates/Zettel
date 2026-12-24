@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
@@ -31,8 +32,9 @@ func toggleRemoteControl(t *testing.T, f *fixture) bool {
 // wiring through the real daemon against the fake shim: a main worktree's
 // default on reaches the shim at its bring-up, each toggle reaches it and the
 // topbar's chip, and the claude.ai session the first bridge answered is
-// re-bound by the next on. Its steps share one workspace in order, so they
-// run in sequence.
+// re-bound by the next on. The effort selector rides the same path, the
+// endpoint through the shim to the topbar, so its step closes the run. Its
+// steps share one workspace in order, so they run in sequence.
 func TestRemoteControlIsPutInForceAndTurnedOverThroughTheShim(t *testing.T) {
 	t.Parallel()
 	f := newCanonicalMain(t)
@@ -78,6 +80,25 @@ func TestRemoteControlIsPutInForceAndTurnedOverThroughTheShim(t *testing.T) {
 		}
 		awaitTopbar(t, f, topbar, "the chip on again", func(v *frontendv1.TopbarView) bool {
 			return v.GetRemoteControl().GetOn() != nil
+		})
+	})
+
+	t.Run("an effort asked for reaches the shim, and the selector moves on its confirmation", func(t *testing.T) {
+		// Act.
+		resp, err := f.d.Client().SetEffort(f.d.Ctx(), connect.NewRequest(&zettelv1.SetEffortRequest{
+			Workspace: f.ws,
+			Effort:    conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_HIGH,
+		}))
+
+		// Assert.
+		if err != nil || resp.Msg.GetSuccess() == nil {
+			t.Fatalf("SetEffort(high) = (%v, %v), want a success", resp, err)
+		}
+		if got := f.shim.ExpectSetSessionEffort().GetEffort(); got != conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_HIGH {
+			t.Fatalf("SetSessionEffort asked %v, want high", got)
+		}
+		awaitTopbar(t, f, topbar, "the selector at the confirmed high", func(v *frontendv1.TopbarView) bool {
+			return v.GetEffortSelector().GetSupported().GetCurrent().GetLevel() == conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_HIGH
 		})
 	})
 }

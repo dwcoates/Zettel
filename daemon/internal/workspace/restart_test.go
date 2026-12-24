@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -398,7 +399,13 @@ func TestARestartWhoseStartFailsAnswersRelaunchFailed(t *testing.T) {
 	err := f.verbs.Restart(context.Background(), "w1")
 
 	// Assert.
-	asRefusal(t, err, "relaunch_failed")
+	refusal := asRefusal(t, err, "relaunch_failed")
+	if !strings.Contains(err.Error(), errFake.Error()) {
+		t.Fatalf("Restart = %v, want the start's own failure %q named", err, errFake)
+	}
+	if detail := fmt.Sprint(refusal.Fields["detail"]); !strings.Contains(detail, errFake.Error()) {
+		t.Fatalf("the refusal's detail = %q, want the start's own failure %q, which the wire carries", detail, errFake)
+	}
 	if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opRestart}); !ok {
 		t.Fatalf("records = %+v, want the failed start at ERROR", f.log.logger.Records())
 	}

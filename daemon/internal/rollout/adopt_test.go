@@ -1874,14 +1874,24 @@ func TestTheTakeoverDoesNotWaitForEveryRendezvous(t *testing.T) {
 
 func TestTheSuccessorBouncesAnAdoptedShimOnAnOlderBuild(t *testing.T) {
 	// Arrange: two live shims report their builds as they are attached — one
-	// an older build, one the installed build — before either is adopted.
+	// an older build, one the installed build — before either is adopted. The
+	// outgoing daemon holds the stale one's serving row, so the join's own
+	// adoption of it cannot own it before its report, and the report is judged
+	// not this daemon's to bounce. The adoption judges the shim again before it
+	// advertises, so before the takeover's sweep can.
 	h := newHarness(t)
-	stale, current := joinedWithOneOfTwo(t, h)
+	stale, current := joinedWithOneOfTwoServedBy(t, h, previousInstance)
 	h.fleet.live[current] = newFakeShim(4343, h.order)
 	h.fleet.live[stale].Reap() // the old process exits when it is stood down
 	h.c.ShimReported(stale, "0ldbu1ld")
 	h.c.ShimReported(current, "installed-build")
 	h.c.staleChecks.Wait()
+	if taken := h.order.Taken(); indexOf(taken, "resume") >= 0 {
+		t.Fatalf("steps before the adoption = %v, want nothing relaunched yet", taken)
+	}
+	if err := h.db.ReleaseServing(context.Background(), stale, previousInstance); err != nil {
+		t.Fatalf("ReleaseServing(outgoing): %v", err)
+	}
 
 	// Act: adopting the handed-over workspace makes it this daemon's to bounce.
 	if err := h.c.AdoptHost(context.Background(), stale); err != nil {
@@ -1895,6 +1905,15 @@ func TestTheSuccessorBouncesAnAdoptedShimOnAnOlderBuild(t *testing.T) {
 	// Assert
 	if indexOf(h.order.Taken(), "resume") < 0 {
 		t.Fatalf("steps = %v, want the stale shim relaunched onto the installed build", h.order.Taken())
+	}
+	// The takeover's sweep would bounce the shim too, so the relaunch alone
+	// does not say the adoption judged it: the bounce's record does.
+	bounced, found := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{
+		Level: dlog.LevelInfo, Operation: opStaleness,
+		Message: "the shim runs an older build than the installed one; bouncing it",
+	})
+	if !found || bounced.Context["judged_for"] != string(judgedForAdoption) {
+		t.Fatalf("bounce record = %+v (found %v), want the bounce judged for the adoption", bounced, found)
 	}
 	h.fleet.mu.Lock()
 	_, touched := h.fleet.prelaunched[current]
@@ -4103,8 +4122,8 @@ func TestDaemonAddrIsWrittenOnce(t *testing.T) {
 	}
 }
 
-// A DAEMON NEVER ADOPTS FROM ITS OWN MANIFEST (2026-11-24,
-// TestALateFactsRefusalIsOfferedAgainMidWork): an incumbent that took a
+// A DAEMON NEVER ADOPTS FROM ITS OWN MANIFEST (2026-11-24, a workspace whose
+// adoption was refused for late facts): an incumbent that took a
 // refused workspace back still has the manifest it wrote on disk, and a
 // participant calling it re-read that manifest, armed the workspace as if this
 // daemon were its own successor, and retried a self-adoption that found the

@@ -47,7 +47,7 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   (returns the next received request), `exit <code>` (die), `hang` (stop
   answering), `drop_stream <name>`. Default behaviors: StartSession answers
   `success{SessionStarted{vendor_session_id: fresh uuid, runtime{shim_build_sha:
-  <env FAKESHIM_BUILD_SHA or "fake">}, effective_model, permission_mode,
+  <env SHIM_BUILD_SHA or "fake">}, effective_model, permission_mode,
   model_catalog:[opus, sonnet, haiku]}}`; WatchSession immediately pushes
   `diagnostics{healthy}` then stays open; StartTurn answers success with
   the AgentPrompt echo and an empty page; WatchAgent answers an empty page
@@ -76,11 +76,10 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   `internal/resolve/feed.DefaultPageSize`, never a copy. A walk test pushes
   `FeedPageSize + 1` rows and FAILS if `has_more` is unset; it never skips on
   "the page size is unknown".
-- TRANSCRIPTS: `harness.TranscriptPath` and `harness.HasTranscript` read back a
-  `<vendor session id>.jsonl` under either account root, which is how
-  account-switch PORTING is watched under a root no session has ever run in
-  (the fake shim writes one at every StartSession). `d.RemoveTranscripts` is
-  the other side (a resume whose transcript is gone).
+- TRANSCRIPTS: `harness.TranscriptPath` names a workspace's
+  `<vendor session id>.jsonl` under either account root (the fake shim writes
+  one at every StartSession). `d.RemoveTranscripts` is the other side (a
+  resume whose transcript is gone).
 - LAUNCHER FAILURE: the fake browser and every other recorder executable take
   `SetExitCode(n)`, so `OpenExternal`'s `launch_failed` arm is driven by a
   launcher that really exits non-zero rather than by a stub.
@@ -117,6 +116,13 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   `internal/wsm`, `internal/workspace`, `internal/server`)
 
 ### session_lifecycle_test.go
+A session's lifecycle is proven in unit tests (`internal/workspace`,
+`internal/drain`, `internal/promptqueue`, `cmd/zettel`), each behavior's named
+in `docs/optimization/tier-moves/audit-deploy-session.tsv`. Only what a real
+process proves stays here: a boot after a crash (a surviving shim adopted with
+its turn, a dead one's conversation brought back, no manifest's session
+unaccounted for) and a restart that reaps the old shim before the new resumes.
+The behaviors:
 - OpenWorkspace spawns the fake shim with the contracted argv and env
   (assert on the fake's recorded argv: `--listen`, `--store-socket` = the
   explicitly passed socket (flag beats env ZETTEL_STORE_SOCKET),
@@ -300,29 +306,29 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   exit is `cmd/zettel`'s
 
 ### drain_rollout_test.go
-- UpdateShutdownSchedule{schedule{at, reason}} pushes drain_scheduled on
-  every WatchDaemon subscriber (Emacs + N webviews); {cancel} pushes
-  drain_cancelled; reason blank note refused
-- during a drain, new prompts are held with `shutdown` hold; the daemon
-  exits after the in-flight turn ends and never interrupts the vendor;
-  refusal logs are rate-limited (N refusals → one WARN with counts)
-- {now{reason}} announces shutdown_announced{cause immediate, no address}
-- handover: `rollout.Handover` test hook spawns a `-joining` successor;
-  WatchDaemon pushes shutdown_announced{address}; a busy workspace is not
-  transferred until its turn ends; at freeness the old daemon pushes
-  `transferred` on WatchHostWorkspace and WatchWebWorkspace{address};
-  per-workspace rpcs on the old answer transferring_away (intended arm);
-  on the new before adoption answer not_yet_adopted; AdoptHostWorkspace +
-  AdoptWebWorkspace both called → both succeed together, the new daemon
-  adopts the running fake shim (new WatchSession seen), the held intake
-  drains in order; headless workspace transfers without any adopt call;
-  the old daemon exits after the last transfer and the successor writes
-  daemon.addr
-- a never-free workspace leaves both daemons up with a periodic WARN
-- reload_webapp: the webapp-only trigger pushes reload_webapp with no address
-- asset origin: GET / serves index.html with Cache-Control: no-store;
-  rewriting index.html on disk is served on the next request without
-  restart; /assets/* is served without no-store
+Two real daemons, and a daemon's own exit, prove these; the rest of the drain
+and the handover is proven in `internal/drain`, `internal/rollout`,
+`internal/rostermirror` and `internal/server`, each behavior's test named in
+`docs/optimization/tier-moves/audit-deploy-session.tsv`.
+- {now{reason}} leaves no process of its tree behind, whatever each shim is
+  doing: a turn at a permission gate, a finished turn (whose stop rides no
+  bound), a bring-up still under way (whose start answers `relaunch_failed`)
+- during a drain the daemon exits after the in-flight turn ends and never
+  interrupts the vendor
+- handover of a free and a mid-turn workspace: shutdown_announced{address} is
+  the shared address; the old daemon pushes `transferred` on both watches;
+  the successor draws the busy row as the incumbent does; a per-workspace rpc
+  on the old daemon is forwarded and on the new answers not_yet_adopted;
+  AdoptHostWorkspace + AdoptWebWorkspace through the shared address succeed
+  together, the new daemon adopts the running fake shim (new WatchSession
+  seen), a select on it reaches the incumbent's roster, and the held intake
+  drains in order; the old daemon exits after the last transfer, and the
+  shared address answers for the successor
+
+### deploy_test.go
+- a deploy that finds only the webapp out of date pushes reload_webapp to the
+  stale webview, decides every other component up to date from one build with
+  no service restart, and draws its phases on the footer until it is done
 
 ### adopted_turns_test.go
 - a joining successor handed nothing (its incumbent SIGKILLed with a turn

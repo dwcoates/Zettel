@@ -594,7 +594,7 @@ func (c *controller) rendezvousSize() int {
 // manifest on disk, and a participant calling it then re-read that manifest,
 // armed the workspace for a self-adoption, and retried it until the real
 // successor's adoption made it fail (2026-11-24,
-// TestALateFactsRefusalIsOfferedAgainMidWork). The workspace is served here,
+// TestADaemonArmsNothingFromTheManifestItWrote). The workspace is served here,
 // and the caller is told no transfer was announced to this daemon.
 func (c *controller) armFromManifest() error {
 	m, found, err := ReadManifest(c.deps.IntentManifest)

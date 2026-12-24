@@ -164,6 +164,8 @@ func TestASessionThatCannotMoveStaysWithItsShim(t *testing.T) {
 		level string
 		// says is a part of the record that names the refusal.
 		says string
+		// facts are the record's fields that say why.
+		facts dlog.Context
 	}{
 		{name: "the workspace's next start routes elsewhere", level: dlog.LevelInfo, says: "may not move to the fresh shim",
 			arrange: func(c *carry) { c.fleet.heldBack = "the session's next start routes to another account root" }},
@@ -182,6 +184,7 @@ func TestASessionThatCannotMoveStaysWithItsShim(t *testing.T) {
 				c.old.detachAnswer = refusedDetach(&shimv1.DetachSessionFailure{Cause: &shimv1.DetachSessionFailure_NoSession{NoSession: &shimv1.DetachSessionNoSession{}}})
 			}},
 		{name: "the builds keep the state differently", level: dlog.LevelInfo, says: "keep the session's state differently",
+			facts: dlog.Context{"refusal": "shape_differs", "own_shape": "shape-0", "successor_shape": carriedShape},
 			arrange: func(c *carry) {
 				c.old.detachAnswer = refusedDetach(&shimv1.DetachSessionFailure{Cause: &shimv1.DetachSessionFailure_ShapeDiffers{ShapeDiffers: &shimv1.DetachSessionShapeDiffers{
 					Own: &shimv1.CarryShape{Value: "shape-0"}}}})
@@ -217,9 +220,14 @@ func TestASessionThatCannotMoveStaysWithItsShim(t *testing.T) {
 				t.Fatalf("steps = %v, want no hand-over begun and no verb left waiting", taken)
 			}
 			if !slices.ContainsFunc(records(c.log, opRelaunch), func(rec dlog.Record) bool {
+				for name, want := range tt.facts {
+					if rec.Context[name] != want {
+						return false
+					}
+				}
 				return rec.Level == tt.level && strings.Contains(rec.Message, tt.says)
 			}) {
-				t.Fatalf("records = %+v, want %q at %s", records(c.log, opRelaunch), tt.says, tt.level)
+				t.Fatalf("records = %+v, want %q at %s with %v", records(c.log, opRelaunch), tt.says, tt.level, tt.facts)
 			}
 		})
 	}

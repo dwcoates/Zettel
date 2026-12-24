@@ -790,14 +790,8 @@ func run(ctx context.Context, opts options, h hooks) error {
 	}
 	defer teardown.step("server_close", func() { srv.Close() })
 
-	// THE LATE BINDINGS ARE COMPLETED BEFORE ANYTHING IS SERVED: the rollout's
-	// and the drain's pushes, and the workspace verbs' host relay, all reach
-	// the surface that has just been built.
-	if built.Bind != nil {
-		built.Bind(srv)
-	}
 	leaveStep = steps.Enter("opening_views")
-	err = primeOpeningViews(startsteps.With(serving, steps), log, built.Prime)
+	err = openSurface(startsteps.With(serving, steps), log, srv, built)
 	leaveStep()
 	if err != nil {
 		return err
@@ -1286,7 +1280,7 @@ func serve(ctx context.Context, l net.Listener, h http.Handler, exit serveExit) 
 		// admitted, answered by nobody the exit waited for, and cut by the
 		// process exit: an incumbent asked something in its last milliseconds
 		// after a handover read `unexpected EOF` instead of its typed
-		// `transferring_away` (`TestARestartAskedOfAMovedWorkspaceIsForwardedToTheSuccessor`).
+		// `transferring_away` (2026-11-03, a restart asked of a moved workspace).
 		// The listener is closed now, so no connection arrives; every h2
 		// connection is sent its GOAWAY, after which a new stream is never
 		// admitted and its client opens it anew; and the streams admitted
@@ -1930,6 +1924,21 @@ func recordStartSteps(log dlog.Logger, steps *startsteps.Recorder) {
 	log.Info("daemon.cmd.start_steps", "the start's steps took {total_ms} ms in all", dlog.Context{
 		"total_ms": total.Milliseconds(), "steps_ms": took, "entered": entered,
 	})
+}
+
+// openSurface completes the late bindings onto SRV and then publishes the
+// opening views.
+//
+// THE LATE BINDINGS ARE COMPLETED BEFORE ANYTHING IS SERVED OR PUBLISHED: the
+// rollout's and the drain's pushes, and the workspace verbs' host relay, all
+// reach the surface that has just been built. A push before its binding is
+// dropped, so a standing shutdown schedule's banner published first would
+// never reach a client.
+func openSurface(serving context.Context, log dlog.Logger, srv server.Server, built *graph) error {
+	if built.Bind != nil {
+		built.Bind(srv)
+	}
+	return primeOpeningViews(serving, log, built.Prime)
 }
 
 // primeOpeningViews publishes what a client must be able to receive before it

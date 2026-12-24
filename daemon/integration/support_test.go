@@ -155,6 +155,14 @@ func (f *fixture) open() {
 	f.shim = f.d.OpenedShim(f.ws)
 }
 
+// selectWorkspace makes this workspace the current one.
+func (f *fixture) selectWorkspace() {
+	f.t.Helper()
+	if _, err := f.d.Client().SelectWorkspace(f.d.Ctx(), connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: f.ws})); err != nil {
+		f.t.Fatalf("SelectWorkspace = error %v, want a success", err)
+	}
+}
+
 // submit submits a prompt to the fixture's workspace.
 func (f *fixture) submit(text, key string, origin conversationv1.PromptOrigin) *zettelv1.SubmitPromptResponse {
 	f.t.Helper()

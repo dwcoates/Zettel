@@ -3095,11 +3095,6 @@ func TestAResumedFixingTurnThatLeftItsFixUncommittedIsPromptedToCommitAndTheMerg
 	}
 }
 
-// submittedText is the text a submission says.
-func submittedText(sub promptqueue.Submission) string {
-	return sub.Said.GetContent().GetBlocks()[0].GetText().GetText()
-}
-
 // rebaseCommitTurnsLeave scripts what each of the merge's rebase commit
 // turns (BriefRebaseCommit, a MERGE_CONFLICT_REPAIR submission) leaves in the
 // worktree: clean when states[n-1] is true, dirty when it is false.

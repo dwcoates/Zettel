@@ -899,8 +899,10 @@ type fakeVerbs struct {
 	// its teardown answers. teardownRan, when set, receives the error of the
 	// context each teardown ran under, read while it runs, after
 	// teardownRelease (when set) is closed.
-	beginErr        error
-	teardownErr     error
+	beginErr    error
+	teardownErr error
+	// teardownWork, when set, is what each teardown does before it answers.
+	teardownWork    func()
 	teardownRan     chan error
 	teardownRelease chan struct{}
 
@@ -933,6 +935,9 @@ func (f *fakeVerbs) begin() (workspace.Teardown, error) {
 		}
 		if f.teardownRan != nil {
 			f.teardownRan <- ctx.Err()
+		}
+		if f.teardownWork != nil {
+			f.teardownWork()
 		}
 		return f.teardownErr
 	}, nil

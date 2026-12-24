@@ -54,9 +54,8 @@
 // trip, and checking a passing test script in to the repository
 // (Repo.TestAllScript) so the merge gate passes —
 // exactly the mechanism daemon/integration/drain_rollout_test.go's own
-// TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous and
-// TestAHeadlessWorkspaceTransfersWithoutAnyAdoptCall use, reimplemented here
-// against a REAL shim's initial-turn completion (driven by a real
+// TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous
+// uses, reimplemented here against a REAL shim's initial-turn completion (driven by a real
 // "!prose-streamed" prompt, awaited on the feed) instead of that suite's
 // fake-shim scripting, since e2e never fakes the shim.
 package e2e
@@ -408,10 +407,12 @@ func adLeaveSessionDown(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceR
 // bounce, always." A workspace the incumbent serves with NO session is handed
 // over with a free lock; the successor used to adopt it on its WSM facts alone
 // and serve an empty feed until the user's next prompt revived it (ship-gns,
-// 2026-10-01 17:55). The successor now starts its session as it adopts it, so
-// the conversation's turn is drawn on the successor's feed with no prompt.
+// 2026-10-01 17:55). A HANDOVER STARTS NOTHING THAT WAS NOT ALREADY STARTED
+// (owner ruling, 2026-11-23), so the successor starts no session either: it
+// draws the conversation's turn from the history the store holds, with no
+// prompt.
 //
-// Seam: incumbent daemon -> successor daemon -> shim, a sessionless workspace's session started as it is adopted
+// Seam: incumbent daemon -> successor daemon -> store, a sessionless workspace's feed drawn from its stored history
 func testASessionlessWorkspaceHandedOverDrawsItsFeedWithNoPrompt(t *testing.T) {
 	// Arrange: a finished real conversation whose session the incumbent has
 	// left down. The shim deaths are what this test provokes: the link

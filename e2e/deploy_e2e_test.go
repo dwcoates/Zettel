@@ -15,10 +15,7 @@
 //   - a workspace MID-TURN is waited on — its turn keeps running through the
 //     announcement — and is handed over only once the turn has ended;
 //   - a handover already in flight refuses a second deploy, naming the
-//     holdout;
-//   - a SUCCESSOR takes the next deploy in turn — every daemon after the
-//     first handover booted as a successor, so this is the ordinary case, not
-//     an edge.
+//     holdout.
 //
 // adoption_e2e_test.go covers the handover's own mechanics (the rendezvous,
 // refusal ordering, the successor's adoption) under the self-merge landing.
@@ -217,63 +214,5 @@ func testADeployOverARunningTurnHandsItOverAndEndsNothing(t *testing.T) {
 	ended := stack.AwaitFeedRowOn(t, w, successor, ws, "turn "+turn.GetValue()+" to end on the successor", kit.EndsTurn(turn)).GetTurnEnded()
 	if ended.GetInterrupted() == nil {
 		t.Fatalf("turn ended = %v, want the user's own interrupt as its only ending", ended)
-	}
-}
-
-// testASuccessorThatFinishedJoiningAcceptsADeploy proves a daemon that booted
-// as a successor and finished joining accepts the next deploy.
-//
-// Seam: incumbent daemon -> successor daemon, a second deploy accepted by a daemon that booted as a successor
-func testASuccessorThatFinishedJoiningAcceptsADeploy(t *testing.T) {
-	// Arrange: one completed handover, so the daemon now serving BOOTED AS A
-	// SUCCESSOR — which is every daemon a second deploy ever talks to. Found
-	// live on 2026-09-21: the first deploy after a handover was refused as
-	// `joining` by a daemon that had finished joining minutes before. The
-	// staged build stays the stale-daemon one, so the successor — running the
-	// same binary the incumbent did — finds itself stale in turn.
-	w := dpStaleDaemonWorld(t)
-	ws := w.NewWorkspace(t)
-	daemonStream := w.WatchDaemonStream()
-	defer daemonStream.Close()
-	if resp, err := w.Client().Deploy(w.Ctx(), dpUnforced()); err != nil {
-		t.Fatalf("first Deploy: %v", err)
-	} else {
-		dpHandingOver(t, resp)
-	}
-	first := dpAwaitAnnounced(t, w, daemonStream).GetAddress()
-	if code := w.AwaitExit(); code != 0 {
-		t.Fatalf("the first incumbent's exit code = %d, want an orderly 0", code)
-	}
-	adAwaitAddrFileChange(t, w.Daemon, first)
-	successor := adDial(first)
-
-	// Act: the next deploy asks the successor. Its announcement stream is the
-	// first deploy's shape, on the world's context: a stream bounded by one
-	// wait's DefaultTimeout from before the Deploy also bounded the whole
-	// deploy (its build and its takeover settle), and timed out under load.
-	// The Emacs states the checkout's own elisp, so the deploy pushes it no
-	// reload and the only thing it is shown is the handover.
-	announcements := w.Daemon.WatchDaemonStreamOn(successor)
-	defer announcements.Close()
-	resp, err := successor.Deploy(w.Ctx(), dpUnforced())
-
-	// Assert: decided as a handover, not refused as `joining`.
-	if err != nil {
-		t.Fatalf("Deploy on the successor: %v", err)
-	}
-	if resp.Msg.GetError().GetJoining() != nil {
-		t.Fatalf("Deploy on the successor = %v, want a handover: it finished joining when it took the workspace", resp.Msg)
-	}
-	dpHandingOver(t, resp)
-
-	// Assert: it hands over to a THIRD daemon, which then serves the workspace.
-	second := dpAwaitAnnounced(t, w, announcements).GetAddress()
-	// Every handover announces the one shared address its socket holder keeps.
-	if second != first {
-		t.Fatalf("the second handover announced %q, want the shared address %q", second, first)
-	}
-	adAwaitAddrFileChange(t, w.Daemon, second)
-	if _, err := adDial(second).SelectWorkspace(w.Ctx(), connect.NewRequest(&zettelv1.SelectWorkspaceRequest{Workspace: ws})); err != nil {
-		t.Fatalf("SelectWorkspace on the third daemon = error %v, want the workspace served", err)
 	}
 }

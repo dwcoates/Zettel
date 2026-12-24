@@ -58,7 +58,6 @@ func TestEveryDurationKnobRefusesInTheSharedWords(t *testing.T) {
 		env     string
 		resolve func(value string) (time.Duration, error)
 	}{
-		{"handover facts bound", envHandoverFactsBound, resolveFactsBound},
 		{"start bound", envStartSessionBound, resolveStartBound},
 		{"footer dwell", envFooterMomentaryDwell, func(v string) (time.Duration, error) {
 			return resolveFooterMomentaryDwell(0, v)

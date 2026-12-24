@@ -952,11 +952,11 @@ docs. File-per-area grouping is given in section E.
 ### Refusal arms (retired from e2e, 2026-11-12)
 
 `refusals_e2e_test.go` is deleted: each arm is one system's relay of the
-shim's refusal, proven in `daemon/integration/` (`TestASubmitToASettledSubagentBubbleAnswersTheShimsNotDeliverableRefusal`,
+shim's refusal, proven in the daemon's own tests (`TestASubmitToASettledSubagentBubbleAnswersTheShimsNotDeliverableRefusal`,
 `TestASecondSubmitWhileATurnRunsOnTheSameAgentThroughTheBubblePathAnswersTheDaemonFaultRefusal`,
 `TestAnAnswerTheShimRefusesUnknownAgentIsRefusedByItsUnlandedArm`,
-`TestAVendorStartFailureIsRelayedByNameAndNeverEscapesAsInternal` and
-`TestTheStartAfterARejectedVendorStartReusesItsShim`). The entries below are
+`TestARestartWhoseStartFailsAnswersRelaunchFailed` and
+`TestTheStartAfterAFailedStartReusesItsShim`). The entries below are
 the original spec.
 
 51. **BubbleRefusedNotDeliverable** — `PROTO-CHANGES.md` Landing 7:

@@ -559,7 +559,11 @@ func TestFireWaitsForFreenessBeforeAnnouncing(t *testing.T) {
 
 	// Act
 	go func() { done <- h.fire(context.Background(), schedule) }()
-	<-h.freeness.calls
+	select {
+	case <-h.freeness.calls:
+	case err := <-done:
+		t.Fatalf("fire ended (%v) without waiting for the busy workspace to fall free", err)
+	}
 	announcedEarly := len(h.announcer.Shutdowns())
 	close(gate)
 	if err := <-done; err != nil {
@@ -1088,6 +1092,36 @@ func TestNewRefusesWithoutAMergeSuspension(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "merge suspension") {
 		t.Fatalf("New = %v, want the missing merge suspension refused", err)
+	}
+}
+
+// TestNewRefusesAParkToldToFewerSurfaces pins that everything a park is told
+// to is REQUIRED wiring: a surface left out goes on drawing the stand-down, and
+// says nothing. The daemon's own graph is held to it by booting at all.
+func TestNewRefusesAParkToldToFewerSurfaces(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		leave func(*Deps)
+		want  string
+	}{
+		{"the prompt queue", func(d *Deps) { d.LeaseChanged = nil }, "a lease listener is required"},
+		{"the host view", func(d *Deps) { d.PublishHost = nil }, "a host view publisher is required"},
+		{"the roster", func(d *Deps) { d.PublishRegistry = nil }, "a roster publisher is required"},
+		{"the footer and the topbar", func(d *Deps) { d.SetParked = nil }, "the session views' park is required"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			deps := newHarness(t).c.deps
+			tt.leave(&deps)
+
+			// Act
+			_, err := New(deps)
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("New = %v, want %q", err, tt.want)
+			}
+		})
 	}
 }
 

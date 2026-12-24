@@ -262,9 +262,6 @@ type server struct {
 	// wait for the first frame pushed: a live run the shim never saw the call
 	// of, whose rows are all the sidecar's, read from its spool.
 	awaitedBash map[string]bool
-	// silentReannouncements counts the next WatchSession opens that send no
-	// SessionStarted re-announcement.
-	silentReannouncements int
 	// onSessionStarted is called once a vendor session id is assigned, so the
 	// process can take the session kernel lock inside StartSession.
 	onSessionStarted func(vendorSessionID string)
@@ -339,25 +336,6 @@ func (s *server) bashAwaited(work string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.awaitedBash[work]
-}
-
-// silenceReannouncement makes the next WatchSession open re-announce nothing.
-func (s *server) silenceReannouncement() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.silentReannouncements++
-}
-
-// reannouncementSilenced takes one silenced re-announcement, reporting whether
-// there was one to take.
-func (s *server) reannouncementSilenced() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.silentReannouncements == 0 {
-		return false
-	}
-	s.silentReannouncements--
-	return true
 }
 
 // bashSilenced reports whether WatchBash opens for work go unanswered.
@@ -929,7 +907,7 @@ func (s *server) WatchSession(ctx context.Context, req *connect.Request[shimv1.W
 		// SessionStarted, once per watch, right after the opening
 		// diagnostics — on EVERY new watch, so a daemon that adopts an
 		// already-started shim learns the facts from the shim.
-		if started := s.startedSession(); started != nil && !s.reannouncementSilenced() {
+		if started := s.startedSession(); started != nil {
 			if err := stream.Send(&shimv1.WatchSessionResponse{
 				Frame: &shimv1.WatchSessionResponse_SessionStarted{SessionStarted: started},
 			}); err != nil {

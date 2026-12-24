@@ -347,17 +347,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, err
 	}
 
-	// THE WATCHER-START HOLD (workspace.EnvTestHoldFirstWatcherStart): a test
-	// pins the window between a session marked started and its watcher
-	// opening, on the same vendor guard as every test-run seam.
-	startWatcher, err := workspace.HoldFirstWatcherStartFromEnv(p.Contracts, os.Getenv, sessionwatcher.Start)
-	if err != nil {
-		log.Error(graphOperation, "the watcher-start hold was refused", dlog.Context{
-			"cause": err.Error(),
-		})
-		return nil, err
-	}
-
 	paths, err := resolvePaths(p.Opts)
 	if err != nil {
 		log.Error(graphOperation, "the checkout's paths could not be resolved", dlog.Context{
@@ -1177,7 +1166,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			Fake:         p.Contracts.Fake(),
 			ForbidVendor: p.Contracts.ForbidVendorCalls(),
 			StartBound:   startBound,
-			StartWatcher: startWatcher,
+			StartWatcher: sessionwatcher.Start,
 			// A FORK IS MADE while its parent's deliveries are held, through the
 			// queue the turn path builds after the fleet.
 			Deliveries: wiring.Deliveries,
@@ -1430,10 +1419,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		})
 		return nil, err
 	}
-	factsBound, err := resolveFactsBound(os.Getenv(envHandoverFactsBound))
-	if err != nil {
-		return nil, err
-	}
 	// THE CREATE GATE (creategate): every create holds a ticket from it for
 	// its whole run, and every way this daemon stands down closes it and
 	// waits the tickets out first -- a handover or restart before it lists
@@ -1468,7 +1453,6 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Moves:                   moves,
 		QueuedCreates:           queuedCreates,
 		HoldoutWarnEvery:        holdoutWarnEvery,
-		FactsBound:              factsBound,
 		AdoptAwaitsParticipants: adoptAwaitsParticipants,
 		PublishHost:             relay.PublishHostWorkspace,
 		SelfExe:                 selfExe,
@@ -2345,54 +2329,19 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			BringingUp:             path.BringingUp,
 			Log:                    p.Surfaces,
 		},
-		// PRIME IS WHERE A STANDING DRAIN COMES BACK. The daemon topic replays
-		// only this process's own latest value, so a schedule that outlived a
-		// bounce has to be announced again by the process that inherited it —
-		// after the push surface is bound and before anything is served.
 		Prime: func(ctx context.Context) error {
-			// Before the registry, so the roster it publishes first already
-			// states the version.
-			deployedVersion.Prime(ctx)
-			if err := verbs.PublishOpeningViews(ctx); err != nil {
-				return err
-			}
-			// THE CREATES A PREVIOUS DAEMON HELD FOR THE NETWORK are taken up
-			// before anything is served, so an identical request joins them.
-			// A JOINING DAEMON TAKES THEM UP AT ITS TAKEOVER instead: until the
-			// outgoing daemon is gone, they are still its own.
-			if p.Opts.joining == "" {
-				if err := verbs.RecoverQueuedCreates(ctx); err != nil {
-					return err
-				}
-			}
-			if err := drainController.Republish(ctx); err != nil {
-				return err
-			}
-			// THE FEED TEXT ZOOM COMES BACK the same way a standing drain does:
-			// the feed watch topic replays only this process's own latest
-			// value, so a zoom persisted across a bounce has to be published
-			// again by the process that inherited it — after the surface is
-			// bound and before anything is served. The push rides the bound
-			// server forwarder, exactly as the drain's republish does.
-			scale, err := p.DB.FeedTextScale(ctx)
-			if err != nil {
-				return err
-			}
-			pushes.SeedFeedTextScale(scale)
-			// THE SIDEBAR TEXT ZOOM COMES BACK the same way, onto the topic
-			// every sidebar's zoom subscription replays.
-			sidebarScale, err := p.DB.SidebarTextScale(ctx)
-			if err != nil {
-				return err
-			}
-			pushes.SeedSidebarTextScale(sidebarScale)
-			// THE PERSISTENT-WIFI STANDING IS STATED BEFORE ANYTHING IS SERVED,
-			// as unreachable until the service first answers, so no topbar chip
-			// or Emacs stream is drawn from a standing nobody read, and the
-			// boot never waits on the service: it fails and recovers
-			// independently of this daemon.
-			wifi.Start()
-			return nil
+			return prime(ctx, primeSteps{
+				Joining:              p.Opts.joining != "",
+				Version:              deployedVersion.Prime,
+				Registry:             verbs.PublishOpeningViews,
+				QueuedCreates:        verbs.RecoverQueuedCreates,
+				StandingDrain:        drainController.Republish,
+				FeedTextScale:        p.DB.FeedTextScale,
+				SeedFeedTextScale:    pushes.SeedFeedTextScale,
+				SidebarTextScale:     p.DB.SidebarTextScale,
+				SeedSidebarTextScale: pushes.SeedSidebarTextScale,
+				PersistentWifi:       wifi.Start,
+			})
 		},
 		Bind: func(srv server.Server) {
 			createProgress.Bind(srv)
@@ -2569,7 +2518,14 @@ func firstNonEmpty(values ...string) string {
 // conversion lives HERE because internal/workspace sits below internal/server
 // and cannot name its types: the composition root is the one place that knows
 // both sides.
-type hostSessionFacts struct{ fleet *workspace.Fleet }
+type hostSessionFacts struct{ fleet hostSessionFleet }
+
+// hostSessionFleet is the slice of the session fleet the host view's facts are
+// read from (workspace.Fleet).
+type hostSessionFleet interface {
+	HostSessionFacts(ws ids.WorkspaceID) (workspace.HostSessionFacts, bool)
+	ColdGateShown(ws ids.WorkspaceID) bool
+}
 
 func (h hostSessionFacts) HostSessionFacts(ws ids.WorkspaceID) (server.HostFacts, bool) {
 	facts, live := h.fleet.HostSessionFacts(ws)
@@ -2787,18 +2743,6 @@ func resolveAdoptAwaitsParticipants(contracts envc.Contracts, value string) (boo
 	default:
 		return false, fmt.Errorf("zettel: %s=%q is not 1", rollout.EnvTestAdoptAwaitsParticipants, value)
 	}
-}
-
-// envHandoverFactsBound overrides rollout.DefaultFactsBound. It exists for
-// the integration suite, whose subject includes an adopted shim that never
-// re-announces its session facts.
-const envHandoverFactsBound = "ZETTEL_HANDOVER_FACTS_BOUND"
-
-// resolveFactsBound reads the mid-work adoption's facts bound override. Empty
-// is rollout.DefaultFactsBound; a malformed or non-positive value is a
-// REFUSAL, as every duration knob's is.
-func resolveFactsBound(value string) (time.Duration, error) {
-	return resolveDurationKnob(envHandoverFactsBound, value, rollout.DefaultFactsBound)
 }
 
 // resumeKind translates the prompt queue's account of an owed resumption into

@@ -229,9 +229,7 @@ func (c *controller) releaseScheduleHolds(ctx context.Context, operation string,
 // leaseChanged tells the prompt queue a workspace's lease set moved, which is
 // what re-evaluates the holds taken against it.
 func (c *controller) leaseChanged(ws ids.WorkspaceID) {
-	if c.deps.LeaseChanged != nil {
-		c.deps.LeaseChanged(ws)
-	}
+	c.deps.LeaseChanged(ws)
 }
 
 // publishHost recomposes the workspace's host view after this controller
@@ -239,9 +237,7 @@ func (c *controller) leaseChanged(ws ids.WorkspaceID) {
 // server never sees a release, so a client's last push would otherwise stand
 // as `draining` after the drain is gone.
 func (c *controller) publishHost(ws ids.WorkspaceID) {
-	if c.deps.PublishHost != nil {
-		c.deps.PublishHost(ws)
-	}
+	c.deps.PublishHost(ws)
 }
 
 // Cancel clears the schedule in force and announces the cancellation. Nothing

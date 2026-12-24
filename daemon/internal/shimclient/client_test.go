@@ -1251,6 +1251,47 @@ func TestTheRedialLadderEndsLoudlyOnlyWhenNobodyAskedForTheTeardown(t *testing.T
 	}
 }
 
+// TestALivenessBreakAfterAStandDownWasAskedIsNotRedialed pins the gate at the
+// top of the monitor loop: an adopted shim's stream that ends once the daemon
+// asked for the stand-down is that ask's answer, so nothing is redialed and no
+// WARN says its link broke. The same break unasked climbs the ladder.
+func TestALivenessBreakAfterAStandDownWasAskedIsNotRedialed(t *testing.T) {
+	tests := []struct {
+		name      string
+		standDown bool
+		wantWarn  bool
+	}{
+		{name: "the daemon asked for the stand-down", standDown: true, wantWarn: false},
+		{name: "nobody asked", standDown: false, wantWarn: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: an adopted client whose liveness stream has broken, over
+			// a workspace lock the gone shim no longer holds.
+			log := dlog.NewTestLogger()
+			c := newClient(log, ids.WorkspaceID("ws-1"), filepath.Join(shortDir(t), "absent.sock"),
+				backoff{Initial: time.Millisecond, Max: 2 * time.Millisecond, Factor: 1},
+				func(ids.WorkspaceID) (bool, error) { return true, nil }, nil)
+			c.standDown.Store(tt.standDown)
+			frames := make(chan *shimv1.WatchSessionResponse)
+			errs := make(chan error, 1)
+			errs <- io.ErrUnexpectedEOF
+
+			// Act.
+			runMonitorToCompletion(t, c, frames, errs)
+
+			// Assert.
+			if got := hasRecordSaying(log, "warn", "daemon.shimclient.redial", "shim link broke; redialing"); got != tt.wantWarn {
+				t.Fatalf("a warn record of the broken link = %v, want %v: %+v", got, tt.wantWarn, log.Records())
+			}
+			if got := hasRecordSaying(log, "debug", "daemon.shimclient.redial",
+				"the liveness stream ended after a stand-down was asked of this shim; not redialing"); got == tt.wantWarn {
+				t.Fatalf("a record of the ordered ending = %v, want %v: %+v", got, !tt.wantWarn, log.Records())
+			}
+		})
+	}
+}
+
 // runMonitorToCompletion drives the liveness monitor until it returns, bounded
 // so a monitor that never stops fails the test instead of hanging the package.
 // The bound is a wide multiple of a run that costs two capped 2ms backoffs and

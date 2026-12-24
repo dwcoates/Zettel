@@ -259,9 +259,11 @@ func TestTheTakeoverRecordsEachDecisionWithItsFacts(t *testing.T) {
 	cases := []struct {
 		name    string
 		arrange func(t *testing.T, h *harness, ws ids.WorkspaceID)
-		rule    takeoverRule
-		message string
-		want    dlog.Context
+		// sessionless makes the workspace one with no session record at all.
+		sessionless bool
+		rule        takeoverRule
+		message     string
+		want        dlog.Context
 	}{
 		{
 			name:    "a session record that still reads running",
@@ -269,6 +271,14 @@ func TestTheTakeoverRecordsEachDecisionWithItsFacts(t *testing.T) {
 			rule:    takeoverRecordStale,
 			message: "the session record reads running but no shim held the workspace's lock at the handover; the takeover records the session's end and does not start it",
 			want:    dlog.Context{"was_up": true, "live": true, "cold_gate": false, "backlogged": false},
+		},
+		{
+			name:        "a workspace that never had a session",
+			sessionless: true,
+			arrange:     func(*testing.T, *harness, ids.WorkspaceID) {},
+			rule:        takeoverNotUp,
+			message:     "the workspace's shim was not up when the last daemon stopped; the takeover does not start it, and a prompt brings it up",
+			want:        dlog.Context{"was_up": false, "live": false, "cold_gate": false},
 		},
 		{
 			name: "a parked session",
@@ -297,15 +307,23 @@ func TestTheTakeoverRecordsEachDecisionWithItsFacts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			ws, _ := h.linkedWorkspace(t)
+			var ws ids.WorkspaceID
+			if tc.sessionless {
+				ws = h.neverStartedWorkspace(t)
+			} else {
+				ws, _ = h.linkedWorkspace(t)
+			}
 			tc.arrange(t, h, ws)
 			record := sessionlessRecord(t, h, ws)
 
 			// Act
 			h.c.bringUpSessionless([]wsm.Workspace{record}, dlog.Context{"lock": "free"})
-			h.Started()
+			started := h.Started()
 
 			// Assert
+			if len(started) != 0 {
+				t.Fatalf("started = %v, want none: a handover starts nothing that was not up", started)
+			}
 			rec, ok := dlog.FindRecord(records(h.log, opBringUp), dlog.RecordQuery{Level: dlog.LevelInfo, Message: tc.message})
 			if !ok {
 				t.Fatalf("bring-up records = %v, want %q", records(h.log, opBringUp), tc.message)
