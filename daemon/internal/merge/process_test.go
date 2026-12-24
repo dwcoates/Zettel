@@ -2335,6 +2335,7 @@ func TestACleanRebaseIsWorkedOutWholeAndMovedOnce(t *testing.T) {
 	landing(h, 3)
 	h.git.refs["HEAD"] = "tip0000000000"
 	h.git.replaysTogether()
+	h.git.refSeqs["feature"] = []string{"beforehead0001"}
 
 	// Act.
 	admitted(t, h)
@@ -2342,8 +2343,11 @@ func TestACleanRebaseIsWorkedOutWholeAndMovedOnce(t *testing.T) {
 	// Assert: git worked out the branch's commits onto the tip and moved once,
 	// and no rebase ran in the worktree.
 	h.git.mu.Lock()
-	replays, moves, commands := h.git.replays, h.git.moves, h.git.rebaseCommands
+	replays, heads, moves, commands := h.git.replays, h.git.replayHeads, h.git.moves, h.git.rebaseCommands
 	h.git.mu.Unlock()
+	if !slices.Equal(heads, []string{"beforehead0001"}) {
+		t.Fatalf("the replay was given the heads %v, want the branch's own before its commits were listed", heads)
+	}
 	if want := append([]string{"tip0000000000"}, shasOf(commits(3))...); len(replays) != 1 || !slices.Equal(replays[0], want) {
 		t.Fatalf("replays = %v, want the one of %v", replays, want)
 	}
@@ -2475,7 +2479,7 @@ func TestHowARebaseRanIsCountedAndRecorded(t *testing.T) {
 				t.Fatalf("rebases counted = %v, want the one %s for %s", counted, tt.path, tt.reason)
 			}
 			got := rebaseRecord(t, h).Context
-			wants := dlog.Context{"path": tt.path, "reason": tt.reason, "detail": tt.detail, "commits": 2, "batches": 2,
+			wants := dlog.Context{"path": tt.path, "reason": tt.reason, "detail": tt.detail, "commits": 2, "batches": 2, "conflicts": 0,
 				dlog.KeyWorkspaceID: string(theWorkspace), "branch": "feature", "worktree": h.sourceD, "onto": "tip0000000000", "error": nil}
 			for key, want := range wants {
 				if got[key] != want {
@@ -2486,6 +2490,53 @@ func TestHowARebaseRanIsCountedAndRecorded(t *testing.T) {
 				t.Fatalf("the record's duration_ms = %v, want how long the rebase took", got["duration_ms"])
 			}
 		})
+	}
+}
+
+func TestARebasesRecordCountsTheConflictsItsDurationHolds(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 3)
+	h.git.rebaseConflicts[1] = []string{"a.go"}
+	h.git.rebaseConflicts[3] = []string{"b.go"}
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	got := rebaseRecord(t, h).Context
+	if got["conflicts"] != 2 || got["path"] != RebaseInWorktree || got["error"] != nil {
+		t.Fatalf("the record = %+v, want a finished rebase in the worktree with 2 conflicts", got)
+	}
+}
+
+// TestTheHeadIsReadBeforeTheCommitsAreListed holds the order that lets a
+// replay see a commit made after the list.
+func TestTheHeadIsReadBeforeTheCommitsAreListed(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	landing(h, 2)
+	h.git.replaysTogether()
+
+	// Act.
+	admitted(t, h)
+
+	// Assert.
+	h.git.mu.Lock()
+	calls := slices.Clone(h.git.calls)
+	h.git.mu.Unlock()
+	replay := slices.Index(calls, "replay_commits")
+	if replay < 0 {
+		t.Fatalf("git was asked %v, want a replay", calls)
+	}
+	listed := replay - 1
+	for ; listed > 0 && calls[listed] != "commits_between"; listed-- {
+		if calls[listed] == "resolve_ref" {
+			t.Fatalf("git was asked %v, want no ref read between the list of the commits and the replay", calls)
+		}
+	}
+	if listed <= 0 || calls[listed-1] != "resolve_ref" {
+		t.Fatalf("git was asked %v, want the branch's head read right before its commits are listed", calls)
 	}
 }
 
@@ -2519,10 +2570,18 @@ func TestAReplayThatFailsFailsTheMergeAndNoOtherRebaseIsTried(t *testing.T) {
 				g.replaysTogether()
 				g.moveErr = &gitclient.Error{Stderr: "fatal: cannot move\n", ExitCode: 128}
 			}},
-		{name: "the branch moved while it was replayed", detail: "the branch moved",
+		{name: "the branch moved before it was replayed",
+			detail: "failed: the branch moved while its rebase was worked out, so it is left where it stands: it stands at 2222, not at 1111",
+			arrange: func(g *fakeGit) {
+				g.replayErr = fmt.Errorf("%w: it stands at 2222, not at 1111", gitclient.ErrBranchMoved)
+			}},
+		{name: "the branch moved while it was replayed",
+			// The refusal git gave is only how the move stopped.
+			detail: "failed: the branch moved while its rebase was worked out, so it is left where it stands: it stands at 2222, not at 1111",
 			arrange: func(g *fakeGit) {
 				g.replaysTogether()
-				g.moveErr = fmt.Errorf("%w: it stands elsewhere", gitclient.ErrBranchMoved)
+				g.moveErr = fmt.Errorf("%w: it stands at 2222, not at 1111: %w", gitclient.ErrBranchMoved,
+					&gitclient.Error{Args: []string{"rebase"}, Stderr: "error: there was a problem with the editor\n", ExitCode: 1})
 			}},
 	}
 	for _, tt := range tests {
@@ -2552,6 +2611,10 @@ func TestAReplayThatFailsFailsTheMergeAndNoOtherRebaseIsTried(t *testing.T) {
 			}
 			if counted := h.meter.rebasesCounted(); len(counted) != 0 {
 				t.Fatalf("rebases counted = %v, want none for a rebase that took neither way", counted)
+			}
+			ended := rebaseRecord(t, h).Context
+			if cause, _ := ended["error"].(string); ended["path"] != RebaseInObjects || !strings.Contains(cause, strings.TrimPrefix(tt.detail, "failed: ")) {
+				t.Fatalf("the rebase's record = %+v, want its failure %q", ended, tt.detail)
 			}
 			if _, recorded := recordWith(h, "error", "daemon.merge.fault"); !recorded {
 				t.Fatalf("records = %+v, want the merge's failure at ERROR", h.logs.Records())

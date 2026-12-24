@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -151,7 +152,7 @@ var replayCalls = []struct {
 	run        func(g *gatedGit) (gitclient.Replay, error)
 }{
 	{name: "ReplayCommits", call: "replay_commits", run: func(g *gatedGit) (gitclient.Replay, error) {
-		return g.ReplayCommits(context.Background(), "/repo", "tip", []string{"a"})
+		return g.ReplayCommits(context.Background(), "/repo", "tip", []string{"a"}, "head")
 	}},
 	{name: "MoveToReplay", call: "move_to_replay", run: func(g *gatedGit) (gitclient.Replay, error) {
 		return g.MoveToReplay(context.Background(), "/repo", scriptedReplay)
@@ -240,6 +241,82 @@ func TestACommandInFlightIsNotCutByTheRunsCancellation(t *testing.T) {
 	}
 	if got.err != nil || got.n != 7 {
 		t.Fatalf("CountCommits = %d, %v, want the inner git's 7 and no error", got.n, got.err)
+	}
+}
+
+// parkedReplay is a fake git whose ReplayCommits runs until its context ends,
+// as the git under it does, announcing itself on entered.
+type parkedReplay struct {
+	*fakeGit
+	entered chan struct{}
+	// ownEnd ends the command with no context of the gate's behind it.
+	ownEnd chan struct{}
+}
+
+func (p *parkedReplay) ReplayCommits(ctx context.Context, dir, _ string, _ []string, _ string) (gitclient.Replay, error) {
+	close(p.entered)
+	select {
+	case <-ctx.Done():
+	case <-p.ownEnd:
+	}
+	return gitclient.Replay{Head: "head"}, &gitclient.Cancelled{Args: []string{"merge-tree"}, Dir: dir, Cause: context.Canceled}
+}
+
+// TestAReplayInFlightIsCutByWhateverEndsTheRun holds the one command a gate
+// cuts, since it moves nothing.
+func TestAReplayInFlightIsCutByWhateverEndsTheRun(t *testing.T) {
+	tests := []struct {
+		name string
+		end  func(gate *gatedGit, cancel context.CancelCauseFunc, inner *parkedReplay)
+		want func(err error) bool
+	}{
+		{name: "the daemon's exit", want: func(err error) bool { return errors.Is(err, errMergeStopping) },
+			end: func(gate *gatedGit, _ context.CancelCauseFunc, _ *parkedReplay) { gate.stop() }},
+		{name: "the run's abandonment",
+			want: func(err error) bool {
+				var refused *gitRefused
+				var ab *abandonment
+				return errors.As(err, &refused) && refused.cut && errors.As(err, &ab) && ab.cause == CauseWorkspaceClosed &&
+					strings.Contains(err.Error(), "git ReplayCommits was cut, having moved nothing")
+			},
+			end: func(_ *gatedGit, cancel context.CancelCauseFunc, _ *parkedReplay) {
+				cancel(&abandonment{cause: CauseWorkspaceClosed})
+			}},
+		{name: "neither of them", want: gitclient.IsCancelled,
+			end: func(_ *gatedGit, _ context.CancelCauseFunc, inner *parkedReplay) { close(inner.ownEnd) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			inner := &parkedReplay{fakeGit: newFakeGit(counter()), entered: make(chan struct{}), ownEnd: make(chan struct{})}
+			gate := newGatedGit(inner, time.Now)
+			ctx, cancel := context.WithCancelCause(context.Background())
+			defer cancel(nil)
+			type answer struct {
+				replay gitclient.Replay
+				err    error
+			}
+			answered := make(chan answer, 1)
+			go func() {
+				replay, err := gate.ReplayCommits(ctx, "/repo", "tip", []string{"a"}, "head")
+				answered <- answer{replay, err}
+			}()
+			<-inner.entered
+
+			// Act.
+			tt.end(gate, cancel, inner)
+			got := <-answered
+
+			// Assert: the command is over, and the gate free.
+			if got.replay != (gitclient.Replay{}) || !tt.want(got.err) {
+				t.Fatalf("ReplayCommits = (%+v, %v), want nothing and what ended it", got.replay, got.err)
+			}
+			idle, running := gate.stop()
+			<-idle
+			if running.name != "" {
+				t.Fatalf("the cut replay is still named in flight: %q", running.name)
+			}
+		})
 	}
 }
 

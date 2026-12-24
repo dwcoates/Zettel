@@ -176,10 +176,11 @@ type Git interface {
 	// CommitIdentities lists the author and committer of every commit
 	// reachable from tip and not from base, oldest first, merges included.
 	CommitIdentities(ctx context.Context, dir, base, tip string) ([]CommitIdentity, error)
-	// ReplayCommits works out commits replayed onto onto in the object
-	// database, moving nothing, or answers why the rebase must run as
-	// StartRebase runs it.
-	ReplayCommits(ctx context.Context, dir, onto string, commits []string) (Replay, error)
+	// ReplayCommits works out commits, the branch's own up to head, replayed
+	// onto onto in the object database, moving nothing, or answers why the
+	// rebase must run as StartRebase runs it. A branch that no longer stands
+	// at head is ErrBranchMoved.
+	ReplayCommits(ctx context.Context, dir, onto string, commits []string, head string) (Replay, error)
 	// MoveToReplay moves dir's branch and worktree, once, to the commits a
 	// replay worked out, or answers the replay refused when git would not.
 	MoveToReplay(ctx context.Context, dir string, replay Replay) (Replay, error)

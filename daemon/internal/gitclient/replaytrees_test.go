@@ -45,7 +45,9 @@ func (s *scriptedMerges) run(merges []treeMerge) ([]mergedTree, error) {
 
 func TestSettleTreesReplaysEachCommitOntoTheTreeBeforeIt(t *testing.T) {
 	clean := func(tree string) mergedTree { return mergedTree{tree: tree} }
-	conflict := func(tree, path string) mergedTree { return mergedTree{tree: tree, conflicted: []string{path}} }
+	conflict := func(tree, path string) mergedTree {
+		return mergedTree{tree: tree, conflict: true, conflicted: []string{path}}
+	}
 	tests := []struct {
 		name    string
 		picks   []replayPick
@@ -64,7 +66,7 @@ func TestSettleTreesReplaysEachCommitOntoTheTreeBeforeIt(t *testing.T) {
 			answers: map[treeMerge]mergedTree{
 				{"tbase", "tip", "a"}: conflict("X", "f.go"),
 			},
-			want: replayedTrees{conflicted: []string{"f.go"}, batches: 1},
+			want: replayedTrees{conflict: true, conflicted: []string{"f.go"}, batches: 1},
 		},
 		{
 			name:  "guesses that hold settle everything in the second batch",
@@ -83,7 +85,7 @@ func TestSettleTreesReplaysEachCommitOntoTheTreeBeforeIt(t *testing.T) {
 			answers: map[treeMerge]mergedTree{
 				{"tbase", "tip", "a"}: conflict("X", "f.go"),
 			},
-			want: replayedTrees{conflicted: []string{"f.go"}, batches: 1},
+			want: replayedTrees{conflict: true, conflicted: []string{"f.go"}, batches: 1},
 		},
 		{
 			// The guess for b merges a and b at once and conflicts; b alone on
@@ -109,7 +111,29 @@ func TestSettleTreesReplaysEachCommitOntoTheTreeBeforeIt(t *testing.T) {
 				{"ta", "A", "b"}:      conflict("X", "f.go"),
 				{"tb", "G", "c"}:      clean("C"),
 			},
-			want: replayedTrees{trees: []string{"A"}, conflicted: []string{"f.go"}, batches: 2},
+			want: replayedTrees{trees: []string{"A"}, conflict: true, conflicted: []string{"f.go"}, batches: 2},
+		},
+		{
+			// A directory a rename splits conflicts with no path named.
+			name:  "a guess that conflicts naming no path while the real merge is clean",
+			picks: picksNamed("a", "b", "c"),
+			answers: map[treeMerge]mergedTree{
+				{"tbase", "tip", "a"}: clean("A"),
+				{"tbase", "tip", "b"}: {tree: "X", conflict: true},
+				{"ta", "A", "b"}:      clean("B"),
+				{"tb", "X", "c"}:      clean("Y"),
+				{"tb", "B", "c"}:      clean("C"),
+			},
+			want: replayedTrees{trees: []string{"A", "B", "C"}, batches: 3},
+		},
+		{
+			name:  "a real conflict that names no path",
+			picks: picksNamed("a", "b"),
+			answers: map[treeMerge]mergedTree{
+				{"tbase", "tip", "a"}: clean("A"),
+				{"ta", "A", "b"}:      {tree: "X", conflict: true},
+			},
+			want: replayedTrees{trees: []string{"A"}, conflict: true, batches: 2},
 		},
 		{
 			// c's first real merge ran on the guess G, not on b's true tree.
@@ -122,7 +146,7 @@ func TestSettleTreesReplaysEachCommitOntoTheTreeBeforeIt(t *testing.T) {
 				{"tb", "G", "c"}:      clean("wrong"),
 				{"tb", "B", "c"}:      conflict("X", "g.go"),
 			},
-			want: replayedTrees{trees: []string{"A", "B"}, conflicted: []string{"g.go"}, batches: 3},
+			want: replayedTrees{trees: []string{"A", "B"}, conflict: true, conflicted: []string{"g.go"}, batches: 3},
 		},
 	}
 	for _, tt := range tests {
@@ -270,9 +294,10 @@ func TestParseMergedTreesReadsEveryMerge(t *testing.T) {
 		{name: "nothing merged"},
 		{name: "a clean merge", out: "1\x00" + a + "\x00\x00", want: []mergedTree{{tree: a}}},
 		{name: "a conflicted merge", out: "0\x00" + a + "\x00f.go\x00dir/a b\n.go\x00\x00",
-			want: []mergedTree{{tree: a, conflicted: []string{"f.go", "dir/a b\n.go"}}}},
+			want: []mergedTree{{tree: a, conflict: true, conflicted: []string{"f.go", "dir/a b\n.go"}}}},
+		{name: "a conflicted merge that names no path", out: "0\x00" + a + "\x00\x00", want: []mergedTree{{tree: a, conflict: true}}},
 		{name: "several merges", out: "1\x00" + a + "\x00\x000\x00" + b + "\x00f.go\x00\x001\x00" + b + "\x00\x00",
-			want: []mergedTree{{tree: a}, {tree: b, conflicted: []string{"f.go"}}, {tree: b}}},
+			want: []mergedTree{{tree: a}, {tree: b, conflict: true, conflicted: []string{"f.go"}}, {tree: b}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -299,7 +324,6 @@ func TestParseMergedTreesRefusesWhatItCannotRead(t *testing.T) {
 		{name: "a tree that is none", out: "1\x00nothing\x00\x00", want: `"nothing" where a tree belongs`},
 		{name: "a status that is none", out: "2\x00" + a + "\x00\x00", want: `status "2"`},
 		{name: "a clean merge with conflicts", out: "1\x00" + a + "\x00f.go\x00\x00", want: `status "1" with 1 conflicted`},
-		{name: "a conflicted merge with none", out: "0\x00" + a + "\x00\x00", want: `status "0" with 0 conflicted`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

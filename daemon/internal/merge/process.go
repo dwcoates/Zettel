@@ -343,6 +343,8 @@ type replay struct {
 	head string
 	// tip is the target's tip the rebase replays onto.
 	tip string
+	// conflicts is how many conflicts of it were handed to a session.
+	conflicts int
 	// continued is whether the rebase is the one the merge's own conflict
 	// repair worked on, continued rather than started (continueResolved):
 	// a git-only rebase that meets a conflict in it leaves it standing.
@@ -464,6 +466,13 @@ func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved
 	if checkedOut != branch {
 		return nil, fmt.Errorf("merge: the worktree %s has %q checked out, not %s", dir, checkedOut, branch)
 	}
+	// THE BRANCH'S HEAD IS READ BEFORE ITS COMMITS ARE LISTED, so a commit made
+	// at any moment after is one the replay finds the branch moved by
+	// (gitclient.ErrBranchMoved), never one it drops.
+	head, err := r.git.ResolveRef(ctx, dir, branch)
+	if err != nil {
+		return nil, fmt.Errorf("merge: resolving %s before its rebase: %w", branch, err)
+	}
 	// ONLY THE BRANCH'S OWN COMMITS ARE REPLAYED: those since its chain base,
 	// so a merge ahead of it that did not land leaves nothing of its own
 	// behind in this branch.
@@ -471,7 +480,7 @@ func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved
 	if err != nil {
 		return nil, fmt.Errorf("merge: listing what %s replays onto %s: %w", branch, short(tip), err)
 	}
-	p := &replay{round: r.openTab(ctx, TabRebasing), commits: commits, tip: tip}
+	p := &replay{round: r.openTab(ctx, TabRebasing), commits: commits, head: head, tip: tip}
 	r.rebasing.beginReplay(commits, p.round.started.UnixMilli())
 	based, err := r.git.IsAncestor(ctx, dir, tip, branch)
 	if err != nil {
@@ -504,11 +513,6 @@ func (r *run) rebaseFrom(ctx context.Context, tip, targetBranch string, resolved
 		r.settleRebasing(ctx, p, "nothing to replay")
 		return nil, fmt.Errorf("merge: %s is not on %s's tip, yet has no commit to replay onto it", branch, targetBranch)
 	}
-	head, err := r.git.ResolveRef(ctx, dir, branch)
-	if err != nil {
-		return nil, fmt.Errorf("merge: resolving %s before its rebase: %w", branch, err)
-	}
-	p.head = head
 	replaying, err := r.replaying(ctx, len(commits), branch, targetBranch, tip)
 	if err != nil {
 		return nil, err
@@ -553,33 +557,46 @@ const (
 // happened to the branch: a stop before the move is read back as a rebase that
 // had not begun, and one after it as a rebase that finished (resumeRebase).
 //
-// WHICH WAY IT RAN IS COUNTED AND RECORDED, once per rebase, with the reason
-// when it ran in the worktree: otherwise nobody would see every rebase go back
-// to the slow way.
+// WHICH WAY IT RAN IS COUNTED AND RECORDED, once per rebase started, with the
+// reason when it ran in the worktree: otherwise nobody would see every rebase
+// go back to the slow way. The record is of every rebase, one that failed or
+// was stopped with its error, and its duration holds the turns that resolved
+// its conflicts, which it counts. The count is of those that took one of the
+// two ways, so none of a replay or a move that failed outright. A rebase a
+// later run goes on with, after a restart or a conflict resolved out of line,
+// is the same rebase: neither counted nor recorded again.
 func (r *run) startRebase(ctx context.Context, p *replay, tip, targetBranch string) (ended *outcome, err error) {
 	dir, began := r.subject.dir, r.o.deps.Now()
-	replayed, err := r.git.ReplayCommits(ctx, dir, tip, shasOf(p.commits))
-	if err == nil && replayed.Refused == "" {
-		r.drawRebaseCommand(moveCommand(replayed))
-		replayed, err = r.git.MoveToReplay(ctx, dir, replayed)
-	}
-	if err != nil {
-		return r.replayLoop(ctx, p, gitclient.RebaseStep{}, err, tip, targetBranch)
-	}
-	path, reason := RebaseInObjects, RebaseNoReason
-	if replayed.Refused != "" {
-		path, reason = RebaseInWorktree, string(replayed.Refused)
-	}
-	r.o.deps.Meter.CountRebase(r.repoName, path, reason)
+	path, reason, replayed := RebaseInObjects, RebaseNoReason, gitclient.Replay{}
 	defer func() {
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "branch": r.subject.branch, "worktree": dir, "onto": tip,
-			"path": path, "reason": reason, "detail": replayed.Detail, "commits": len(p.commits), "batches": replayed.Batches,
+			"path": path, "reason": reason, "detail": replayed.Detail, "commits": len(p.commits), "batches": replayed.Batches, "conflicts": p.conflicts,
 			"duration_ms": r.o.deps.Now().Sub(began).Milliseconds()}
 		if err != nil {
 			fields["error"] = err.Error()
 		}
 		r.o.log(ctx, r.ws).Info("daemon.merge.rebase_path", "the rebase ended", fields)
 	}()
+	replayed, err = r.git.ReplayCommits(ctx, dir, tip, shasOf(p.commits), p.head)
+	if err == nil && replayed.Refused == "" {
+		// A MERGE NO LONGER WANTED MOVES NOTHING: the move is asked of git, and
+		// drawn, only once the run is known to go on.
+		if err := stillWanted(ctx); err != nil {
+			return nil, err
+		}
+		r.drawRebaseCommand(moveCommand(replayed))
+		var moved gitclient.Replay
+		if moved, err = r.git.MoveToReplay(ctx, dir, replayed); err == nil {
+			replayed = moved
+		}
+	}
+	if err != nil {
+		return r.replayLoop(ctx, p, gitclient.RebaseStep{}, err, tip, targetBranch)
+	}
+	if replayed.Refused != "" {
+		path, reason = RebaseInWorktree, string(replayed.Refused)
+	}
+	r.o.deps.Meter.CountRebase(r.repoName, path, reason)
 	if replayed.Refused == "" {
 		r.replayedTogether(p)
 		return r.replayLoop(ctx, p, gitclient.RebaseStep{Done: true}, nil, tip, targetBranch)
@@ -647,7 +664,10 @@ func (r *run) replayLoop(ctx context.Context, p *replay, step gitclient.RebaseSt
 	resolvedAt := -1
 	for {
 		if err != nil {
-			if errors.Is(err, errMergeStopping) {
+			// A REBASE THE GATE STOPPED DID NOT FAIL: the exit's, or the run's
+			// own end, says what became of the merge.
+			var refused *gitRefused
+			if errors.Is(err, errMergeStopping) || errors.As(err, &refused) {
 				return nil, err
 			}
 			if errors.Is(err, gitclient.ErrDirtyWorktree) {
@@ -1010,6 +1030,7 @@ func (r *run) conflict(ctx context.Context, p *replay, files []string, targetBra
 		r.conflictCommit, r.conflictAttempts = commit.SHA, 0
 	}
 	r.conflictAttempts++
+	p.conflicts++
 	r.rebasing.Commits[i].Lines = append(r.rebasing.Commits[i].Lines, fmt.Sprintf("conflicted in %d file(s)", len(files)))
 	// THE LEDGER'S REBASING ROUND ENDS AT THE CONFLICT, and the rebase goes on
 	// in a new one once it is resolved. The bubble's rebasing tab and this
@@ -2012,8 +2033,13 @@ func pickLine(c gitclient.Commit) string {
 	return "pick " + commitLine(c.SHA, c.Subject)
 }
 
-// failureLine is an error's first line, git's own words when git failed.
+// failureLine is an error's first line, git's own words when git failed. A
+// branch that moved under its rebase is said so: git's words are then only how
+// it stopped.
 func failureLine(err error) string {
+	if errors.Is(err, gitclient.ErrBranchMoved) {
+		return strings.TrimPrefix(firstLine(err.Error()), "gitclient: ")
+	}
 	var failure *gitclient.Error
 	if errors.As(err, &failure) {
 		if line := firstLine(failure.Stderr); line != "no reason was given" {

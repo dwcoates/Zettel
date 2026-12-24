@@ -49,8 +49,10 @@ const (
 	// rebase git leaves standing.
 	ReplayConflict ReplayReason = "conflict"
 	// ReplayMoveRefused: git refused to move the branch and its worktree to
-	// the replayed commits, over uncommitted changes or an untracked file, so
-	// `git rebase` gives its own refusal.
+	// the replayed commits and the branch stands where it was: over
+	// uncommitted changes, an untracked file, or anything else that stops a
+	// `git rebase`, such as a lock another git holds. `git rebase` then gives
+	// its own refusal, or does the rebase when what stopped the move is gone.
 	ReplayMoveRefused ReplayReason = "move_refused"
 )
 

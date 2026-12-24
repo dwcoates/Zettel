@@ -38,7 +38,7 @@ import (
 
 // Replay is a rebase worked out in the object database.
 type Replay struct {
-	// Head is the commit the branch stood at when the replay began.
+	// Head is the commit the branch stood at before its commits were listed.
 	Head string
 	// Replayed is the commit the branch belongs at, empty when Refused.
 	Replayed string
@@ -56,8 +56,9 @@ func (r Replay) refuse(reason ReplayReason, detail string) Replay {
 	return r
 }
 
-// ErrBranchMoved is what MoveToReplay answers when the branch no longer stands
-// where it stood when the replay began. The branch is left as it is.
+// ErrBranchMoved is what ReplayCommits and MoveToReplay answer when the branch
+// no longer stands where its caller read it before it listed the commits. The
+// branch is left as it is.
 var ErrBranchMoved = errors.New("gitclient: the branch moved while its rebase was worked out, so it is left where it stands")
 
 // replayPick is one commit to replay.
@@ -71,14 +72,18 @@ type replayPick struct {
 }
 
 // ReplayCommits works out commits, in order, replayed onto onto, moving
-// nothing. commits must be what CommitsBetween(onto, HEAD) answers; an empty
-// list is refused, as StartRebase refuses one.
+// nothing. commits are the branch's own, up to head, the commit it stood at
+// before they were listed; an empty list is refused, as StartRebase refuses
+// one.
+//
+// A COMMIT MADE SINCE IS NEVER DROPPED: it is in no list a caller read before
+// it, so a branch that stands anywhere but at head fails as ErrBranchMoved.
 //
 // The processes it starts do not grow with the commits: one each for the
 // settings, the hooks' directory, the commits, the attributes, the committer
 // and the writing, and as many `merge-tree` batches as settleTrees takes,
 // which is two when every guess holds. `git version` runs once per daemon.
-func (c *client) ReplayCommits(ctx context.Context, dir, onto string, commits []string) (Replay, error) {
+func (c *client) ReplayCommits(ctx context.Context, dir, onto string, commits []string, head string) (Replay, error) {
 	const operation = "daemon.gitclient.replay"
 	if len(commits) == 0 {
 		c.log.Global().Error(operation, "refused a replay with no commits", dlog.Context{"dir": dir, "onto": onto})
@@ -113,7 +118,11 @@ func (c *client) ReplayCommits(ctx context.Context, dir, onto string, commits []
 	if err != nil {
 		return Replay{}, err
 	}
-	replay := Replay{Head: read.head.id}
+	if read.head.id != head {
+		c.log.Global().Error(operation, "the branch moved before its rebase was worked out; it is left where it stands", dlog.Context{"dir": dir, "onto": onto, "head": read.head.id, "listed_from": head})
+		return Replay{}, fmt.Errorf("%w: it stands at %s, not at %s", ErrBranchMoved, read.head.id, head)
+	}
+	replay := Replay{Head: head}
 	if read.unusual != "" {
 		return replay.refuse(ReplayUnusualCommit, read.unusual), nil
 	}
@@ -136,9 +145,12 @@ func (c *client) ReplayCommits(ctx context.Context, dir, onto string, commits []
 		return Replay{}, err
 	}
 	replay.Batches = merged.batches
-	if len(merged.conflicted) > 0 {
-		at := read.picks[len(merged.trees)]
-		return replay.refuse(ReplayConflict, at.commit+": "+strings.Join(merged.conflicted, ", ")), nil
+	if merged.conflict {
+		at, paths := read.picks[len(merged.trees)].commit, "git named no path"
+		if len(merged.conflicted) > 0 {
+			paths = strings.Join(merged.conflicted, ", ")
+		}
+		return replay.refuse(ReplayConflict, at+": "+paths), nil
 	}
 
 	committer, err := c.run(ctx, "daemon.gitclient.replay_committer", dir, "var", "GIT_COMMITTER_IDENT")

@@ -29,10 +29,13 @@ type treeMerge struct {
 	base, input, commit string
 }
 
-// mergedTree is one merge's answer: the tree it wrote, and the paths it left
-// conflicted, empty when it was clean.
+// mergedTree is one merge's answer: the tree it wrote, whether it conflicted,
+// and the paths it left conflicted. A CONFLICT MAY NAME NO PATH: two
+// directories a rename splits between is one git reports in its messages
+// alone (2.45.1, merge-ort.c, "CONFLICT (directory rename split)").
 type mergedTree struct {
 	tree       string
+	conflict   bool
 	conflicted []string
 }
 
@@ -41,8 +44,9 @@ type replayedTrees struct {
 	// trees holds each commit's tree, in order: every commit's when none
 	// conflicted, else those of the commits before the one that did.
 	trees []string
-	// conflicted lists the paths the first conflicting commit left, empty
-	// when every commit merged cleanly.
+	// conflict reports that a commit conflicted, the first after trees', and
+	// conflicted lists the paths it left, if git named any.
+	conflict   bool
 	conflicted []string
 	// batches is how many batches it took, the guess included.
 	batches int
@@ -93,8 +97,8 @@ func settleTrees(onto string, picks []replayPick, merge func([]treeMerge) ([]mer
 		// SETTLE every commit whose merge took the true tree before it.
 		before := len(out.trees)
 		for k := before; k < len(picks) && asked[k] == trueInput(onto, out.trees); k++ {
-			if len(answers[k].conflicted) > 0 {
-				out.conflicted = answers[k].conflicted
+			if answers[k].conflict {
+				out.conflict, out.conflicted = true, answers[k].conflicted
 				return out, nil
 			}
 			out.trees = append(out.trees, answers[k].tree)
@@ -166,7 +170,7 @@ func (c *client) mergeTrees(ctx context.Context, dir string, merges []treeMerge)
 
 // parseMergedTrees reads `merge-tree --stdin --no-messages --name-only`: for
 // each merge its status (1 clean, 0 conflicted), its tree, and each conflicted
-// path, every one ended by a NUL, and one more NUL after the last.
+// path git names, every one ended by a NUL, and one more NUL after the last.
 func parseMergedTrees(out string) ([]mergedTree, error) {
 	if out == "" {
 		return nil, nil
@@ -182,7 +186,7 @@ func parseMergedTrees(out string) ([]mergedTree, error) {
 		if len(fields) < 3 {
 			return nil, fmt.Errorf("gitclient: merge-tree's answer is cut short: %q", fields)
 		}
-		status, answer := fields[0], mergedTree{tree: fields[1]}
+		status, answer := fields[0], mergedTree{tree: fields[1], conflict: fields[0] == "0"}
 		fields = fields[2:]
 		for fields[0] != "" {
 			answer.conflicted = append(answer.conflicted, fields[0])
@@ -192,7 +196,7 @@ func parseMergedTrees(out string) ([]mergedTree, error) {
 		if !isObjectID(answer.tree) {
 			return nil, fmt.Errorf("gitclient: merge-tree answered %q where a tree belongs", answer.tree)
 		}
-		if clean := len(answer.conflicted) == 0; status != "1" && status != "0" || clean != (status == "1") {
+		if status != "0" && (status != "1" || len(answer.conflicted) > 0) {
 			return nil, fmt.Errorf("gitclient: merge-tree answered status %q with %d conflicted paths", status, len(answer.conflicted))
 		}
 		merged = append(merged, answer)

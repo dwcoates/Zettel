@@ -3086,15 +3086,19 @@ type fakeGit struct {
 	// empty when it works it out, which replaysTogether scripts. It stands at
 	// ReplayConflict until then: most tests of the rebase are about the one in
 	// the worktree. replayErr fails ReplayCommits outright.
-	replayRefused gitclient.ReplayReason
-	replayErr     error
+	// replayOutrunsCut has a replay whose context ended answer what it worked
+	// out all the same, as one that was already done.
+	replayRefused    gitclient.ReplayReason
+	replayErr        error
+	replayOutrunsCut bool
 	// moveRefused is why MoveToReplay moves nothing, and moveErr fails it.
 	moveRefused gitclient.ReplayReason
 	moveErr     error
-	// replays records every ReplayCommits as its onto and commits, and moves
-	// every MoveToReplay.
-	replays [][]string
-	moves   []gitclient.Replay
+	// replays records every ReplayCommits as its onto and commits, replayHeads
+	// the head each was given, and moves every MoveToReplay.
+	replays     [][]string
+	replayHeads []string
+	moves       []gitclient.Replay
 	// deletedBranches records DeleteBranchAt as BRANCH@HEAD; deleteBranchErr
 	// fails it.
 	deletedBranches []string
@@ -3522,11 +3526,15 @@ func (g *fakeGit) CommitIdentities(_ context.Context, _, base, tip string) ([]gi
 // scriptedReplay is what ReplayCommits works out when it is refused nothing.
 var scriptedReplay = gitclient.Replay{Head: "beforereplay01", Replayed: "afterreplay001", Batches: 2}
 
-func (g *fakeGit) ReplayCommits(_ context.Context, _, onto string, commits []string) (gitclient.Replay, error) {
+func (g *fakeGit) ReplayCommits(ctx context.Context, dir, onto string, commits []string, head string) (gitclient.Replay, error) {
 	g.record("replay_commits")
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.replays = append(g.replays, append([]string{onto}, commits...))
+	g.replayHeads = append(g.replayHeads, head)
+	if err := ctx.Err(); err != nil && !g.replayOutrunsCut {
+		return gitclient.Replay{}, &gitclient.Cancelled{Args: []string{"merge-tree"}, Dir: dir, Cause: err}
+	}
 	if g.replayErr != nil {
 		return gitclient.Replay{}, g.replayErr
 	}

@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1770,27 +1771,42 @@ func evictedDuring(t *testing.T, h *harness, call string) {
 }
 
 // TestAnAbandonWhileTheReplayRunsLeavesTheBranchWhereItStood holds the stop
-// between a rebase worked out whole and its one move.
+// between a rebase's start and its one move, whether the abandonment cut the
+// replay or came as it was done.
 func TestAnAbandonWhileTheReplayRunsLeavesTheBranchWhereItStood(t *testing.T) {
-	// Arrange.
-	h := newHarness(t)
-	landing(h, 2)
-	h.git.replaysTogether()
+	for _, done := range []bool{false, true} {
+		t.Run(fmt.Sprintf("the replay already done: %t", done), func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			landing(h, 2)
+			h.git.replaysTogether()
+			h.git.replayOutrunsCut = done
 
-	// Act.
-	evictedDuring(t, h, "replay_commits")
+			// Act.
+			evictedDuring(t, h, "replay_commits")
 
-	// Assert: nothing moved the branch, and no failure is recorded.
-	for _, never := range []string{"move_to_replay", "start_rebase", "restore_branch_head", "fast_forward"} {
-		if h.git.seen(never) {
-			t.Fatalf("git was asked %v, want nothing after the replay in flight", h.git.calls)
-		}
-	}
-	if _, found := recordAt(h, "info", "daemon.merge.abandoned"); !found {
-		t.Fatalf("records = %v, want the abandoned terminal", h.logs.Records())
-	}
-	if record, failed := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError}); failed {
-		t.Fatalf("an abandon during the replay produced an ERROR record: %+v", record)
+			// Assert: nothing moved the branch, the move was never drawn, and no
+			// failure is recorded or shown.
+			for _, never := range []string{"move_to_replay", "start_rebase", "restore_branch_head", "fast_forward"} {
+				if h.git.seen(never) {
+					t.Fatalf("git was asked %v, want nothing after the replay in flight", h.git.calls)
+				}
+			}
+			for _, f := range h.footer.all() {
+				if line := f.Line.GetRebasing().GetRunning().GetText(); line == moveCommand(scriptedReplay) {
+					t.Fatalf("the footer drew %q, which never ran", line)
+				}
+			}
+			if got := h.feed.lastTabOfKind(TabRebasing).GetRebasing().GetSettled().GetFailed().GetSummary(); got == "the rebase failed" {
+				t.Fatal("the rebasing tab says the rebase failed, want it only stopped")
+			}
+			if _, found := recordAt(h, "info", "daemon.merge.abandoned"); !found {
+				t.Fatalf("records = %v, want the abandoned terminal", h.logs.Records())
+			}
+			if record, failed := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError}); failed {
+				t.Fatalf("an abandon during the replay produced an ERROR record: %+v", record)
+			}
+		})
 	}
 }
 

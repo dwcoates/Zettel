@@ -58,6 +58,9 @@ func (s replayScript) commits() []string {
 	return out
 }
 
+// branchHead is the commit the branch stands at: the last to replay.
+func (s replayScript) branchHead() string { return s.commit(s.n) }
+
 // stored is commit k as git stores it.
 func (s replayScript) stored(k int) string {
 	if raw, scripted := s.raw[k]; scripted {
@@ -134,18 +137,22 @@ func (s replayScript) fixtures(overrides ...gitFixture) []gitFixture {
 		asked += s.commit(k) + "\n" + s.commit(k) + "^\n"
 		compared += s.commit(k) + "\n"
 	}
-	return append(overrides,
+	script := append(overrides,
 		ok("git version 2.45.1\n", "version"),
 		fails(1, "", "config", "-z", "--get-regexp"),
 		ok(s.hooks+"\n", "rev-parse", "--git-path", "hooks"),
 		gitFixture{Match: []string{"cat-file", "--batch"}, Input: asked, Stdout: s.objects()},
 		gitFixture{Match: []string{"diff-tree", "--stdin", "-r", "--name-only"}, Input: compared, Stdout: ""},
-		gitFixture{Match: mergeTreeCommand, Input: s.guess(), Stdout: clean(guessed...)},
 		gitFixture{Match: mergeTreeCommand, Input: s.own(), Stdout: clean(own...)},
 		ok(testCommitter+"\n", "var", "GIT_COMMITTER_IDENT"),
 		gitFixture{Match: []string{"hash-object", "-t", "commit", "-w", "--no-filters", "--stdin-paths"}, StoreCommits: true},
 		ok("", "rebase"),
 	)
+	if s.n > 1 {
+		// One commit is merged straight onto the tip, with no guess.
+		script = append(script, gitFixture{Match: mergeTreeCommand, Input: s.guess(), Stdout: clean(guessed...)})
+	}
+	return script
 }
 
 var mergeTreeCommand = []string{"merge-tree", "--write-tree", "--stdin", "--no-messages", "--name-only"}
@@ -194,7 +201,7 @@ func TestReplayCommitsWorksOutTheReplayedBranchAndMovesNothing(t *testing.T) {
 			tt.want.Head, tt.want.Replayed = script.commit(tt.n), script.head()
 
 			// Act.
-			got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits())
+			got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits(), script.branchHead())
 
 			// Assert.
 			if err != nil || got != tt.want {
@@ -222,7 +229,7 @@ func TestACleanRebaseStartsTheSameGitProcessesHoweverManyCommits(t *testing.T) {
 			fake := newFakeGit(t, script.fixtures()...)
 			rebase := func() {
 				t.Helper()
-				replay, err := git.ReplayCommits(context.Background(), dir, script.onto(), script.commits())
+				replay, err := git.ReplayCommits(context.Background(), dir, script.onto(), script.commits(), script.branchHead())
 				if err == nil {
 					replay, err = git.MoveToReplay(context.Background(), dir, replay)
 				}
@@ -281,7 +288,7 @@ func TestReplayCommitsRefusesNoCommits(t *testing.T) {
 	fake := newFakeGit(t)
 
 	// Act.
-	got, err := git.ReplayCommits(context.Background(), "/wt", "tip", nil)
+	got, err := git.ReplayCommits(context.Background(), "/wt", "tip", nil, oid(1))
 
 	// Assert.
 	if err == nil || got != (Replay{}) || len(fake.calls()) != 0 {
@@ -339,6 +346,10 @@ func TestReplayCommitsLeavesToARebaseWhatOnlyARebaseDoes(t *testing.T) {
 			override: func(s replayScript) []gitFixture {
 				return []gitFixture{{Match: mergeTreeCommand, Input: s.own(), Stdout: "0\x00" + oid(1) + "\x00f.go\x00g.go\x00\x00" + clean(oid(2))}}
 			}},
+		{name: "a conflict that names no path", reason: ReplayConflict, detail: second + "git named no path", last: "merge-tree",
+			override: func(s replayScript) []gitFixture {
+				return []gitFixture{{Match: mergeTreeCommand, Input: s.own(), Stdout: "0\x00" + oid(1) + "\x00\x00" + clean(oid(2))}}
+			}},
 		{name: "a message holding a NUL", reason: ReplayUnusualCommit, detail: second + "it holds a NUL byte", last: "var",
 			raw: raw(testAuthor, "nul \x00\n")},
 		{name: "a message that is not UTF-8", reason: ReplayUnusualCommit, detail: second + "it is not UTF-8 by git's own test", last: "var",
@@ -369,7 +380,7 @@ func TestReplayCommitsLeavesToARebaseWhatOnlyARebaseDoes(t *testing.T) {
 			fake := newFakeGit(t, script.fixtures(overrides...)...)
 
 			// Act.
-			got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits())
+			got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits(), script.branchHead())
 
 			// Assert.
 			if err != nil || got.Refused != tt.reason || got.Detail != tt.detail || got.Replayed != "" {
@@ -387,6 +398,34 @@ func TestReplayCommitsLeavesToARebaseWhatOnlyARebaseDoes(t *testing.T) {
 	}
 }
 
+// TestACommitMadeSinceTheCommitsWereListedIsNeverDropped holds the time
+// between a caller's list of the commits and the replay's read of the branch.
+func TestACommitMadeSinceTheCommitsWereListedIsNeverDropped(t *testing.T) {
+	// Arrange: the branch stands at its second commit, and only the first was
+	// listed, when the branch still stood at it.
+	git, surfaces := newTestClient(t)
+	script := newReplayScript(t, 1)
+	moved := object(script.commit(2), "commit", script.stored(2)) +
+		object(script.onto(), "commit", storedCommit(script.ontoTree(), oid(0x9998), testAuthor, testCommitter, "the tip\n")) +
+		object(script.commit(1), "commit", script.stored(1)) + object(script.commit(0), "commit", script.stored(0))
+	fake := newFakeGit(t, script.fixtures(ok(moved, "cat-file"))...)
+
+	// Act.
+	got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits(), script.branchHead())
+
+	// Assert.
+	if got != (Replay{}) || !errors.Is(err, ErrBranchMoved) || !strings.Contains(err.Error(), "it stands at "+script.commit(2)+", not at "+script.commit(1)) {
+		t.Fatalf("ReplayCommits = (%+v, %v), want the moved branch named", got, err)
+	}
+	if ran := commands(fake); ran[len(ran)-1] != "cat-file" {
+		t.Fatalf("git ran %v, want nothing after the read", ran)
+	}
+	record, logged := recordFor(surfaces.records(), "error", "daemon.gitclient.replay")
+	if !logged || record.Context["head"] != script.commit(2) || record.Context["listed_from"] != script.commit(1) || record.Context["dir"] != "/wt" {
+		t.Fatalf("record = %+v (logged %v), want where the branch stands and stood", record, logged)
+	}
+}
+
 func TestARootCommitIsLeftToARebase(t *testing.T) {
 	// Arrange: the one commit has no parent, which cat-file answers as missing.
 	git, _ := newTestClient(t)
@@ -398,7 +437,7 @@ func TestARootCommitIsLeftToARebase(t *testing.T) {
 	newFakeGit(t, script.fixtures(ok(objects, "cat-file"))...)
 
 	// Act.
-	got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits())
+	got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits(), script.branchHead())
 
 	// Assert.
 	if err != nil || got.Refused != ReplayUnusualCommit || got.Detail != script.commit(1)+": it has 0 parents" {
@@ -427,7 +466,7 @@ func TestAFailureOfAnyGitOfAReplayIsItsFailure(t *testing.T) {
 			fake := newFakeGit(t, script.fixtures(fails(128, "fatal: broken\n", tt.command...))...)
 
 			// Act.
-			got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits())
+			got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits(), script.branchHead())
 
 			// Assert.
 			var failure *Error
@@ -478,7 +517,7 @@ func TestAnAnswerAReplayCannotReadIsAFailureLoggedOnce(t *testing.T) {
 			newFakeGit(t, script.fixtures(ok(tt.answer, tt.command))...)
 
 			// Act.
-			got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits())
+			got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits(), script.branchHead())
 
 			// Assert.
 			if got != (Replay{}) || err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -510,7 +549,7 @@ func TestAReplayStoppedByItsContextIsCancelledNotRefused(t *testing.T) {
 	cancel()
 
 	// Act.
-	got, err := git.ReplayCommits(ctx, "/wt", script.onto(), script.commits())
+	got, err := git.ReplayCommits(ctx, "/wt", script.onto(), script.commits(), script.branchHead())
 
 	// Assert.
 	if got != (Replay{}) || !IsCancelled(err) {
@@ -544,7 +583,7 @@ func TestReplayedCommitsThatCannotBeWrittenFailBeforeGitStoresAny(t *testing.T) 
 			tt.arrange(t)
 
 			// Act.
-			got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits())
+			got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits(), script.branchHead())
 
 			// Assert.
 			if got != (Replay{}) || err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -598,7 +637,7 @@ func TestReplayedCommitsFilesAreRemovedAndOneThatStaysIsLogged(t *testing.T) {
 			}
 
 			// Act.
-			got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits())
+			got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits(), script.branchHead())
 
 			// Assert: the commits are stored either way.
 			if err != nil || got.Replayed != script.head() || files == "" {
@@ -679,7 +718,7 @@ func TestARebaseOfNoNewCommitsStoresNone(t *testing.T) {
 	fake := newFakeGit(t, script.fixtures(ok(clean(script.ontoTree()), "merge-tree"))...)
 
 	// Act.
-	got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits())
+	got, err := git.ReplayCommits(context.Background(), "/wt", script.onto(), script.commits(), script.branchHead())
 
 	// Assert.
 	if err != nil || got.Replayed != script.onto() || got.Refused != "" {
