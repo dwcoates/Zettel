@@ -3161,18 +3161,19 @@ authoritative.
   order, so they hold each matching record's place until the read ends.
   - Past a million records they fail before printing anything: narrow the
     read, or count it with `--tally`.
-  - `--tally`, `--sample` and `--harvest` hold only their groups, at any size.
+  - `--tally`, `--sample` and `--harvest` hold only their groups, at any size,
+    and `--stalls` only the stalls and deploys of its window.
 
 ### Querying compactly — read this before dumping raw records
 
 Every record is already structured JSONL, and `--json` dumps it verbatim, but
 `--json`/no-flag output is expensive for a limited context budget: a session
 that reads a window by eyeballing raw records burns tens of thousands of
-tokens on records that answer nothing. `bin/logs.sh` answers the four
+tokens on records that answer nothing. `bin/logs.sh` answers the five
 questions that come up over and over as COMPACT, first-class modes instead.
 **Prefer `--tally` first to see what happened; then drill in with
 `--sample`/`--fields`/`--timeline`; reach for `--json` only when a whole
-record's every field is genuinely needed.** All four compose with the
+record's every field is genuinely needed.** The first four compose with the
 existing selectors (`--workspace`/`--central`/`--all`, `--since`/`--until`,
 `--level`, comma-separated `--runtime`) exactly like `--json` and the default
 format do; `--sample` composes with `--tally`, and `--follow` works with
@@ -3205,6 +3206,14 @@ has nothing incremental to append to).
    ```sh
    bin/logs.sh --workspace <id|dir|name> --since 1h --runtime shim \
      --match '"operation":"shim\.turn\.' --fields operation,message,cause
+   ```
+
+5. "What froze the editor, and since which version?" — `--stalls`, the
+   editor's stalls ranked by what held it and then counted by the version
+   deployed, the host's sleep taken out. It selects its own logs and takes only
+   a window:
+   ```sh
+   bin/logs.sh --stalls --since 24h
    ```
 
 A service's `.err.log` (raw stderr — `shim-store.err.log`,

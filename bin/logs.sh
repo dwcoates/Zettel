@@ -13,6 +13,7 @@ Usage:
   bin/logs.sh --central --since VALUE [filters]
   bin/logs.sh --all --since VALUE [filters]
   bin/logs.sh --messages FILE [filters]
+  bin/logs.sh --stalls --since VALUE [--until RFC3339]
   bin/logs.sh --harvest <from> <to>
 
 Selectors:
@@ -43,6 +44,12 @@ Compact query modes (--sample composes with --tally; the rest are exclusive of e
                      (--json, the human format, --fields, and --timeline fail past a million records:
                      narrow the read, or count it with --tally)
   --width N          truncate the message shown by --sample/--timeline (default 120)
+
+Stalls:
+  --stalls           rank the editor's stalls by what held it, then count them by the version deployed;
+                     reads the editor's and the daemon's central logs itself, and takes out the host's
+                     sleep. A version runs from the daemon's record of it, so what comes before the
+                     window's first such record is "unknown": widen --since to name it
 
 Harvest:
   --harvest FROM TO  count every warn/error and sink finding across --all in the inclusive RFC3339 window
@@ -85,6 +92,7 @@ runtimes=""
 follow=0
 format=human
 harvest=0
+stalls=0
 harvest_from=""
 harvest_to=""
 tally=0
@@ -166,6 +174,11 @@ while [ "$#" -gt 0 ]; do
             harvest_to="$3"
             shift 3
             ;;
+        --stalls)
+            [ "$stalls" -eq 0 ] || fail '--stalls may be specified once'
+            stalls=1
+            shift
+            ;;
         --tally)
             [ "$tally" -eq 0 ] || fail '--tally may be specified once'
             tally=1
@@ -225,6 +238,19 @@ if [ "$sample_set" -eq 1 ] && [ "$timeline" -eq 1 ]; then fail '--sample and --t
 if [ "$sample_set" -eq 1 ] && [ -n "$fields" ]; then fail '--sample and --fields may not be combined'; fi
 if [ "$format" = json ] && { [ "$tally" -eq 1 ] || [ "$sample_set" -eq 1 ] || [ -n "$fields" ] || [ "$timeline" -eq 1 ]; }; then
     fail '--json may not be combined with --tally, --sample, --fields, or --timeline'
+fi
+
+if [ "$stalls" -eq 1 ]; then
+    [ -z "$scope" ] || fail '--stalls selects the central logs itself'
+    if [ "$harvest" -eq 1 ] || [ "$level_set" -eq 1 ] || [ -n "$runtimes" ] || [ -n "$match" ] || [ "$follow" -eq 1 ] ||
+        [ "$format" = json ] || [ "$tally" -eq 1 ] || [ "$sample_set" -eq 1 ] || [ -n "$fields" ] ||
+        [ "$timeline" -eq 1 ] || [ "$width_set" -eq 1 ] || [ -n "$messages_path" ]; then
+        fail '--stalls combines only with --since and --until'
+    fi
+    [ -n "$since" ] || fail '--stalls reads only a window: add --since (a lookback such as 24h, or an RFC3339 instant)'
+    scope=central
+    runtimes=emacs,daemon
+    format=stalls
 fi
 
 if [ "$harvest" -eq 1 ]; then
