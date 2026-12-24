@@ -1808,8 +1808,15 @@ network resume uses.
   a retry nobody would make.
 - **A chain ends** on a retry turn that ends any other way, on a `StartTurn`
   the vendor took or a prompt typed on claude.ai (someone else's prompt; one
-  that fails the same way opens a fresh chain), and at stand-down or the vendor
-  query dying. A keep-alive turn is never counted.
+  that fails the same way opens a fresh chain), on a rollback that drops its
+  failed turn, and at stand-down or the vendor query dying. A keep-alive turn
+  is never counted.
+- **A rollback past the failed turn abandons its retry**
+  (`VendorErrorRetry.rolledBack`, called once the vendor booted at the cut), and
+  the abandonment is stated, so the daemon stops awaiting it. A refused or
+  failed rollback, and one that keeps the failed turn, leaves the retry. The
+  two are never under way together: `rollBackSession` waits for a shim prompt
+  being delivered (`shimDeliveries`), which is then not sent.
 - **An answer in another turn withdraws the schedule, never the work**
   (2026-12-23). A turn the vendor started itself, or the shim's network
   resume, submits no prompt, so it does not end the chain. Its first answer to

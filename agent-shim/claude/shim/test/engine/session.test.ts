@@ -20439,6 +20439,289 @@ describe("RollBackSession", () => {
       expect([prompts[0]?.includes("prompt of turn-1"), prompts[0]?.includes("prompt of turn-2")]).toEqual([true, false]);
     });
   });
+
+  describe("past a turn waiting for its retry", () => {
+    const REFUSED_BOOT = (query: ScriptedQuery): void => {
+      query.supportedModels = () => Promise.reject(new Error("Claude Code process exited with code 1"));
+      query.emit(errorResultMessage({ errors: ["Resume rejected by --resume-drops-turn: no"] }));
+      query.end();
+    };
+    const DEAD_BOOT = (query: ScriptedQuery): void => {
+      query.supportedModels = () => Promise.reject(new Error("Claude Code process exited with code 1"));
+      query.end();
+    };
+
+    /** What H's session stream says of the retry: the arm, and the turn an abandonment names. */
+    async function retryStated(h: Harness): Promise<{ arm: string | undefined; failedTurn: string | undefined }> {
+      const stated = (await replayedSchedule(h))?.stated;
+      return { arm: stated?.case, failedTurn: stated?.case === "abandoned" ? stated.value.failedTurn?.value : undefined };
+    }
+
+    /** Three turns on disk, the last of which ran here and waits for its retry. */
+    async function retryWaiting(options: Parameters<typeof harness>[0] = {}): Promise<Harness> {
+      const h = await withTranscript(threeTurns(), options);
+      await failedTurn(h, "turn-2", [], OVERLOADED);
+      return h;
+    }
+
+    /** {@link retryWaiting}, with a keep-alive after the failed turn, so the retry rewinds the query before it is sent. */
+    async function retryOwingRewind(options: Parameters<typeof harness>[0] = {}): Promise<Harness> {
+      const h = await withTranscript(threeTurns(), options);
+      await failedTurn(h, "turn-2", [assistantMessage("a2")], OVERLOADED);
+      await keepaliveTurn(h, []);
+      return h;
+    }
+
+    it("ends the retry of a failed turn it drops", async () => {
+      // Arrange
+      const h = await retryWaiting();
+
+      // Act
+      await settleRollBack(h, rollBack("turn-2", ["turn-2"]));
+
+      // Assert
+      expect(h.retryScheduler.pendingTimeout()).toBeUndefined();
+    });
+
+    it("states the retry abandoned, naming the failed turn it dropped", async () => {
+      // Arrange
+      const h = await retryWaiting();
+
+      // Act
+      await settleRollBack(h, rollBack("turn-2", ["turn-2"]));
+
+      // Assert
+      expect(await retryStated(h)).toEqual({ arm: "abandoned", failedTurn: "turn-2" });
+    });
+
+    it("ends the retry of a failed turn dropped with an earlier prompt", async () => {
+      // Arrange
+      const h = await retryWaiting();
+
+      // Act
+      await settleRollBack(h, rollBack("turn-1", ["turn-1", "turn-2"]));
+
+      // Assert
+      expect(await retryStated(h)).toEqual({ arm: "abandoned", failedTurn: "turn-2" });
+    });
+
+    it("ends the retry when it empties the conversation", async () => {
+      // Arrange
+      const h = await retryWaiting();
+
+      // Act
+      await settleRollBack(h, rollBack("turn-0", ["turn-0", "turn-1", "turn-2"]));
+
+      // Assert
+      expect(await retryStated(h)).toEqual({ arm: "abandoned", failedTurn: "turn-2" });
+    });
+
+    it("ends the retry of a turn the vendor started, which no dropped turn names", async () => {
+      // Arrange: a turn the vendor started on its own fails after turn-2.
+      const h = await withTranscript(threeTurns());
+      await realTurn(h, "turn-2", []);
+      h.fold.resultFor = () => OVERLOADED;
+      await h.engine.onSdkMessage(assistantMessage("00000000-0000-4000-8000-0000000000a3"));
+      await h.engine.onSdkMessage(resultMessage());
+      await drainTurns();
+      const adoptedId = h.persistence.buffered.filter((entry) => entry.item.kind === "prompt").at(-1)?.turn?.value;
+
+      // Act
+      await settleRollBack(h, rollBack("turn-2", ["turn-2"]));
+
+      // Assert
+      expect([adoptedId?.startsWith("adopted-"), await retryStated(h)]).toEqual([true, { arm: "abandoned", failedTurn: adoptedId }]);
+    });
+
+    it("keeps the retry of a failed turn it does not drop", async () => {
+      // Arrange: a prompt typed on claude.ai ran as a turn after the failed one.
+      const h = harness();
+      await started(h);
+      await h.engine.setSessionRemoteControl(remoteControlRequest());
+      await failedTurn(h, "turn-1", [], OVERLOADED);
+      await h.engine.onSdkMessage(remoteEcho("from the phone", REMOTE_HEX));
+      await h.engine.onSdkMessage(assistantMessage("00000000-0000-4000-8000-0000000000a2"));
+      await h.engine.onSdkMessage(resultMessage());
+      writeTranscript(h.configDir, h.cwd, freshSessionId((await untilQuery(h, 0)).spec), [
+        ...threeTurns().slice(0, 4),
+        { ...promptLine("", "a1"), uuid: REMOTE_HEX },
+        answerLine("a2", REMOTE_HEX),
+      ]);
+
+      // Act
+      const response = await settleRollBack(h, rollBack(REMOTE_HEX, [REMOTE_HEX]));
+
+      // Assert
+      expect({ outcome: outcome(response), settled: lastSettle(h)?.outcome.case, stated: await retryStated(h) }).toEqual({
+        outcome: "success",
+        settled: "resumedAtCut",
+        stated: { arm: "scheduled", failedTurn: undefined },
+      });
+    });
+
+    it("leaves the retry when it is refused", async () => {
+      // Arrange
+      const h = await retryWaiting();
+
+      // Act: turn-2 is not named.
+      const response = await settleRollBack(h, rollBack("turn-1", ["turn-1"]));
+
+      // Assert
+      expect({ outcome: outcome(response), retryIn: h.retryScheduler.pendingTimeout()?.delayMs, stated: await retryStated(h) }).toEqual({
+        outcome: "unseenPrompt",
+        retryIn: VENDOR_ERROR_RETRY_INTERVAL_MS,
+        stated: { arm: "scheduled", failedTurn: undefined },
+      });
+    });
+
+    it.each([
+      { name: "the vendor refuses the cut", boot: REFUSED_BOOT, settled: "refused" },
+      { name: "the restarted vendor does not boot", boot: DEAD_BOOT, settled: "failed" },
+    ])("leaves the retry when $name", async ({ boot, settled }) => {
+      // Arrange
+      const h = await retryWaiting({
+        onQueryCreated: (query, _spec, index) => {
+          if (index === 1) boot(query);
+        },
+      });
+
+      // Act
+      await settleRollBack(h, rollBack("turn-2", ["turn-2"]));
+
+      // Assert
+      expect({ settled: lastSettle(h)?.outcome.case, retryIn: h.retryScheduler.pendingTimeout()?.delayMs, stated: await retryStated(h) }).toEqual({
+        settled,
+        retryIn: VENDOR_ERROR_RETRY_INTERVAL_MS,
+        stated: { arm: "scheduled", failedTurn: undefined },
+      });
+    });
+
+    it("sends no retry that comes due while the rollback settles", async () => {
+      // Arrange
+      const delivered: string[] = [];
+      const { h, release } = await withHeldBoot((options) => withTranscript(threeTurns(), { ...options, drainPrompts: delivered }));
+      await failedTurn(h, "turn-2", [], OVERLOADED);
+      await h.engine.rollBackSession(rollBack("turn-2", ["turn-2"]));
+
+      // Act
+      h.retryScheduler.fireTimeout();
+      await drainTurns();
+      const askedAgainIn = h.retryScheduler.pendingTimeout()?.delayMs;
+      release();
+      await drainTurns();
+
+      // Assert
+      expect({
+        askedAgainIn,
+        sent: delivered.filter(isVendorErrorRetryPrompt),
+        pending: h.retryScheduler.pendingTimeout(),
+        stated: await retryStated(h),
+      }).toEqual({
+        askedAgainIn: VENDOR_ERROR_RETRY_BUSY_MS,
+        sent: [],
+        pending: undefined,
+        stated: { arm: "abandoned", failedTurn: "turn-2" },
+      });
+    });
+
+    it("waits for a retry being made, which is then not sent", async () => {
+      // Arrange
+      const delivered: string[] = [];
+      const h = await retryOwingRewind({ drainPrompts: delivered });
+      const opened = h.queries.length;
+
+      // Act: the retry comes due, and the rollback arrives while it rewinds the query.
+      h.retryScheduler.fireTimeout();
+      const response = await settleRollBack(h, rollBack("turn-2", ["turn-2"]));
+
+      // Assert: the rewind's query, then the rollback's, one after the other.
+      expect({
+        outcome: outcome(response),
+        settled: lastSettle(h)?.outcome.case,
+        resumedAt: h.queries.slice(opened).map((created) => created.spec.resumeSessionAt),
+        sent: delivered.filter(isVendorErrorRetryPrompt),
+        stated: await retryStated(h),
+      }).toEqual({
+        outcome: "success",
+        settled: "resumedAtCut",
+        resumedAt: ["a2", "a1"],
+        sent: [],
+        stated: { arm: "abandoned", failedTurn: "turn-2" },
+      });
+    });
+
+    it("records that it waits for the retry being made", async () => {
+      // Arrange
+      const h = await retryOwingRewind();
+      const before = logSinkMark();
+
+      // Act
+      h.retryScheduler.fireTimeout();
+      await settleRollBack(h, rollBack("turn-2", ["turn-2"]));
+
+      // Assert
+      const waits = logRecordsSince(before).filter(
+        (record) => record.message === "the rollback waits for the shim's own prompt being delivered; one not yet pushed is not sent",
+      );
+      expect(waits.map((record) => [record.level, record.context["to_before"], record.context["deliveries"]])).toEqual([["info", "turn-2", 1]]);
+    });
+
+    it("leaves a retry it kept from being sent to ask again when it is refused", async () => {
+      // Arrange
+      const h = await retryOwingRewind();
+
+      // Act
+      h.retryScheduler.fireTimeout();
+      const response = await settleRollBack(h, rollBack("turn-1", ["turn-1"]));
+      await drainTurns();
+
+      // Assert
+      expect({ outcome: outcome(response), retryIn: h.retryScheduler.pendingTimeout()?.delayMs }).toEqual({
+        outcome: "unseenPrompt",
+        retryIn: VENDOR_ERROR_RETRY_BUSY_MS,
+      });
+    });
+
+    it("refuses no_session when the retry being made lost the query", async () => {
+      // Arrange: neither the rewind's query nor the plain one after it opens.
+      const h = await retryOwingRewind({ createQueryFailsFrom: 1 });
+
+      // Act
+      h.retryScheduler.fireTimeout();
+      const response = await settleRollBack(h, rollBack("turn-2", ["turn-2"]));
+
+      // Assert
+      expect(outcome(response)).toBe("noSession");
+    });
+
+    it("stops a retry already running as a turn, and abandons nothing", async () => {
+      // Arrange
+      const h = await retryWaiting();
+      const before = h.queries[0]?.query;
+      if (before === undefined) throw new Error("no query");
+      h.retryScheduler.fireTimeout();
+      await drainTurns();
+      h.fold.resultFor = () => ({
+        case: "success",
+        value: create(conversationv1.AgentSuccessSchema, {
+          outcome: { case: "interrupted", value: create(conversationv1.AgentInterruptedSchema, {}) },
+        }),
+      });
+
+      // Act
+      const rolling = settleRollBack(h, rollBack("turn-2", ["turn-2"]));
+      await settledUntil(() => before.calls.includes("interrupt"));
+      await h.engine.onSdkMessage(answering(h, errorResultMessage({ errors: ["Interrupted by user"] })));
+      const response = await rolling;
+
+      // Assert
+      expect({ outcome: outcome(response), pending: h.retryScheduler.pendingTimeout(), stated: await retryStated(h) }).toEqual({
+        outcome: "success",
+        pending: undefined,
+        stated: { arm: undefined, failedTurn: undefined },
+      });
+    });
+  });
 });
 
 /**

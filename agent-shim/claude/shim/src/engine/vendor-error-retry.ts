@@ -80,16 +80,23 @@
  *   being delivered goes on being delivered. Ended at the submission instead,
  *   the retry the failed turn was promised was lost with a prompt that never
  *   ran, and the daemon awaited it until some later turn ended.
+ * - A ROLLBACK THAT DROPS THE FAILED TURN ENDS THE CHAIN
+ *   ({@link VendorErrorRetry.rolledBack}), waiting, held or being delivered:
+ *   the retry asks the main agent to go on where it left off, and the
+ *   conversation no longer holds that place. The abandonment is stated, so the
+ *   daemon stops awaiting the retry. A rollback that keeps the failed turn (it
+ *   cuts before a turn that opened after it), and one that was refused or
+ *   failed, leaves the chain as it was.
  * - THE CHAIN ENDS on the first retry turn that ends any other way (answered,
  *   interrupted, a failure neither rule retries), on a prompt someone else
  *   submits and the vendor takes (the session is theirs again; a prompt of
  *   theirs that fails the same way opens a fresh chain), on one typed on
  *   claude.ai, which the vendor has taken already when the shim hears of it
- *   ({@link VendorErrorRetry.promptTaken}), and at stand-down. A chain the shim's
- *   stand-down or death cuts is not lost: the daemon reads the schedule this
- *   shim stated, and a departure it did not leave to the user owes the
- *   workspace the failed turn's resumption, which the next session pays
- *   (daemon promptqueue `oweRetry`).
+ *   ({@link VendorErrorRetry.promptTaken}), on a rollback past its failed
+ *   turn, and at stand-down. A chain the shim's stand-down or death cuts is
+ *   not lost: the daemon reads the schedule this shim stated, and a departure
+ *   it did not leave to the user owes the workspace the failed turn's
+ *   resumption, which the next session pays (daemon promptqueue `oweRetry`).
  * - AN ANSWER IN ANOTHER TURN WITHDRAWS THE SCHEDULE, NEVER THE WORK
  *   ({@link VendorErrorRetry.answered}, 2026-12-23). The vendor starts turns of
  *   its own, when background work ends, and the shim submits its network
@@ -317,6 +324,11 @@ interface Chain {
   /** The submissions holding the chain, while any is awaited. */
   held?: Hold;
   /**
+   * The turns that run after the chain's latest failed turn: a rollback to
+   * before one of them keeps the failed turn in the conversation.
+   */
+  readonly laterTurns: Set<string>;
+  /**
    * Whether the vendor answered another turn since the failure, so the retry
    * waits only for the main agent to be free. Never set beside `awaiting`.
    */
@@ -446,6 +458,7 @@ export class VendorErrorRetry {
     const retrying = chain ?? this.open(failure);
     retrying.awaiting = undefined;
     retrying.answered = false;
+    retrying.laterTurns.clear();
     // A NEWER FAILURE IS PROMISED A RETRY OF ITS OWN, so the ending an earlier
     // delivery left waiting on the hold no longer decides.
     if (retrying.held !== undefined) retrying.held.ending = undefined;
@@ -572,6 +585,33 @@ export class VendorErrorRetry {
       return;
     }
     this.schedule(chain, Math.max(0, atMs - now));
+  }
+
+  /** TURN_ID runs after whichever turn failed last: it opened since, or waited behind that turn. */
+  turnFollows(turnId: string): void {
+    this.chain?.laterTurns.add(turnId);
+  }
+
+  /**
+   * The conversation WAS rolled back to just before the prompt of TO_BEFORE. The chain
+   * ends when that dropped its failed turn, and stays when it did not.
+   *
+   * THE CUT TELLS, NEVER THE DROPPED TURNS' NAMES: the rollback's caller names
+   * the prompts it knows, and a turn the vendor or the shim started is none of
+   * them, though the cut drops it with the rest. The failed turn is kept only
+   * when TO_BEFORE runs after it. No turn outlives a rollback, so a retry still
+   * awaited as a turn went with the cut too.
+   */
+  rolledBack(toBefore: string): void {
+    const chain = this.chain;
+    if (chain === undefined) return;
+    if (chain.awaiting === undefined && chain.laterTurns.has(toBefore)) {
+      LOGGER.debug({ chain: chain.id, to_before: toBefore, failed_turn: chain.promisedTurn ?? "" }, "the rollback kept the failed turn; its retry stays");
+      return;
+    }
+    const why = LOGGER.message("the conversation was rolled back past the failed turn; its retry has nothing left to continue");
+    const cause = "the conversation was rolled back past the failed turn";
+    this.abandon(chain, { why, cause, level: "info", fields: { to_before: toBefore } }, () => this.end(chain, why, { to_before: toBefore }));
   }
 
   /**
@@ -737,6 +777,7 @@ export class VendorErrorRetry {
       mode: undefined,
       retries: 0,
       status: failure.status,
+      laterTurns: new Set(),
       answered: false,
       delivering: false,
     };
@@ -1003,7 +1044,8 @@ export class VendorErrorRetry {
    * A chain whose latest retry already ran made its promise good, and one
    * that promised nothing has nothing to take back: each ends as UNPROMISED
    * says. A stand-down records at INFO, as its end always did: standing down
-   * is the shim's own act, and the failure it leaves is drawn.
+   * is the shim's own act, and the failure it leaves is drawn. So does a
+   * rollback, which is the user's act and leaves no failure behind.
    */
   private abandon(chain: Chain, ending: ChainAbandonment, unpromised: () => void): void {
     const { why, cause, level, fields } = ending;

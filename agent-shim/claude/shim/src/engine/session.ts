@@ -1378,11 +1378,18 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   const stopConcluded = new Set<string>();
   /**
    * THE ROLLBACK IN PROGRESS, from its first step until its restart has
-   * settled. While it stands the keep-alive does not beat and the network
-   * resume does not deliver: either would send onto a query the rollback is
-   * about to replace.
+   * settled. While it stands the keep-alive does not beat and the shim
+   * delivers no prompt of its own ({@link deliverShimPrompt}): either would
+   * send onto a query the rollback is about to replace.
    */
   let rollingBack = false;
+  /**
+   * The shim's own prompts being delivered ({@link deliverShimPrompt}), each
+   * until it was pushed or came to nothing. A delivery may be replacing the
+   * query to settle a keep-alive's rewind, so a rollback waits for it before
+   * its first step. None rejects.
+   */
+  const shimDeliveries = new Set<Promise<void>>();
   /**
    * THE RESTART A ROLLBACK ANSWERED BEFORE, settling; resolved when none is
    * under way. RollBackSession answers once its cut is made and restarts the
@@ -3131,8 +3138,11 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       // against this one. The message's reach was read above, which is what
       // the decision reads the network fault for.
       if (output.turnEnded !== undefined && !attribution.keepalive) {
-        const promise = vendorErrorRetry.turnEnded(shimTurnOf(verdict.turn), output.turnEnded.frame);
+        const ended = shimTurnOf(verdict.turn);
+        const promise = vendorErrorRetry.turnEnded(ended, output.turnEnded.frame);
         if (promise !== undefined) stampRetryPromise(output.turnEnded.frame, promise);
+        // A PROMPT IN THE SEND SLOT WHILE ANOTHER TURN ENDS waited behind that turn.
+        if (open !== undefined && !open.keepalive && open.id.value !== ended) vendorErrorRetry.turnFollows(open.id.value);
       }
       const entries = [...output.entries];
       noteForegroundUnits(entries);
@@ -3375,6 +3385,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     const turn = mintAdoptedTurn(remote === undefined ? conversationv1.VendorCallCause.VENDOR_STARTED : causeOfOrigin(conversationv1.PromptOrigin.REMOTE_CONTROL), remote);
     adopted = turn;
     noteTurnSpend(turn);
+    vendorErrorRetry.turnFollows(turn.id.value);
     cadence?.pause();
     writeAdoptedPrompt(
       turn,
@@ -4205,6 +4216,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     const left = open;
     open = turn;
     if (turn !== undefined) noteTurnSpend(turn);
+    if (turn !== undefined && !turn.keepalive) vendorErrorRetry.turnFollows(turn.id.value);
     if (left !== turn) {
       // A KEEP-ALIVE HOLDS THE SHIM UP FROM HERE until it is answered, and
       // leaving the slot by any way at all ends its hold.
@@ -5777,6 +5789,13 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    *
    * NOTHING IS RETRIED. A cut the vendor refuses leaves the conversation whole:
    * the session is resumed plainly and the refusal answered.
+   *
+   * A PROMPT OF THE SHIM'S OWN AND A ROLLBACK ARE NEVER BOTH UNDER WAY. One
+   * being delivered may be replacing the query already, to settle a
+   * keep-alive's rewind, so the rollback stands first and then waits for that
+   * delivery: a prompt not yet pushed finds the rollback standing and is not
+   * sent, and one already pushed runs as a turn the rollback stops. A delivery
+   * that comes while the rollback stands is answered busy.
    */
   async function rollBackSession(request: shimv1.RollBackSessionRequest): Promise<shimv1.RollBackSessionResponse> {
     const context = {
@@ -5784,17 +5803,22 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       dropped_turns: request.droppedTurns.map((turn) => turn.value),
       files: request.files.case === "restoreFiles" ? "restore" : "keep",
     };
-    const current = identity;
-    if (!started || current === undefined || query === undefined) {
-      LOGGER.info({ ...context, outcome: "no_session" }, "refused RollBackSession: no session is open");
-      return rollBackSessionRefused({ kind: "noSession" }, "no session has been started on this shim");
-    }
     if (rollingBack) {
       throw new Error("shim session: a RollBackSession arrived while another is still in progress");
     }
     rollingBack = true;
     let restarting = false;
     try {
+      if (shimDeliveries.size > 0) {
+        LOGGER.info({ ...context, deliveries: shimDeliveries.size }, "the rollback waits for the shim's own prompt being delivered; one not yet pushed is not sent");
+        await Promise.all(shimDeliveries);
+      }
+      // READ ONCE NO DELIVERY IS REPLACING THE QUERY, which stands unbound meanwhile.
+      const current = identity;
+      if (!started || current === undefined || query === undefined) {
+        LOGGER.info({ ...context, outcome: "no_session" }, "refused RollBackSession: no session is open");
+        return rollBackSessionRefused({ kind: "noSession" }, "no session has been started on this shim");
+      }
       const answer = await rollBack(request, current, context, () => {
         restarting = true;
       });
@@ -5924,7 +5948,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // the files restored. The vendor judges the cut at its boot, and says how
     // on SessionRollbackSettled.
     restartBegins();
-    const settling = settleRestart(current, plan.forkPoint, dropsTurn, cut, context.dropped_turns, restored).finally(() => {
+    const settling = settleRestart(current, plan.forkPoint, dropsTurn, cut, context.to_before, context.dropped_turns, restored).finally(() => {
       if (restartSettling === settling) restartSettling = undefined;
     });
     restartSettling = settling;
@@ -5992,6 +6016,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     forkPoint: string | undefined,
     dropsTurn: string | undefined,
     cut: Record<string, unknown>,
+    toBefore: string,
     droppedTurns: readonly string[],
     restored: readonly string[] | undefined,
   ): Promise<void> {
@@ -6013,6 +6038,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
           for (const turn of droppedTurns) rolledBackTurns.add(turn);
           if (fresh === undefined) forkPoints.noteRolledBack();
           else await rotate(fresh);
+          // ONLY A CUT THAT STANDS ENDS A RETRY: a refused or failed one
+          // resumes the conversation whole, its failed turn included.
+          vendorErrorRetry.rolledBack(toBefore);
           LOGGER.info(
             { ...cut, resume_drops_turn: dropsTurn ?? "", outcome: "success", restored_paths: restored ?? [], vendor_session_id: fresh ?? current.vendorSessionId },
             fresh === undefined
@@ -8797,8 +8825,24 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    *
    * THE KEEP-ALIVE ROLLBACK IS OWED FIRST, as it is before any real prompt:
    * the prompt must not build on keep-alive context.
+   *
+   * A CONVERSATION ROLLBACK WAITS FOR IT ({@link shimDeliveries}), so the two
+   * never replace the query at once.
    */
-  async function deliverShimPrompt(text: string, source: ShimPromptSource, stillWanted: () => boolean = () => true): Promise<ShimPromptDelivery> {
+  function deliverShimPrompt(text: string, source: ShimPromptSource, stillWanted: () => boolean = () => true): Promise<ShimPromptDelivery> {
+    const delivery = submitShimPrompt(text, source, stillWanted);
+    // SETTLED EITHER WAY: a failed delivery is its caller's to record.
+    const settled = delivery.then(
+      () => undefined,
+      () => undefined,
+    );
+    shimDeliveries.add(settled);
+    void settled.then(() => shimDeliveries.delete(settled));
+    return delivery;
+  }
+
+  /** The delivery {@link deliverShimPrompt} makes. */
+  async function submitShimPrompt(text: string, source: ShimPromptSource, stillWanted: () => boolean): Promise<ShimPromptDelivery> {
     if (standingDown) return { kind: "unavailable", detail: "the session is standing down" };
     if (identity === undefined || query === undefined || prompts === undefined) {
       return { kind: "unavailable", detail: "no vendor query is accepting prompts" };

@@ -6,6 +6,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 )
 
 // A FAILURE ZETTEL RETRIES DRAWS NO ROW (retriedfailure.go): a terminal
@@ -261,6 +262,42 @@ func TestAnAbandonedRetryDrawsTheNoticesItsFailureWithheld(t *testing.T) {
 			}
 			if h.noticeRowDrawn("unit-1") {
 				t.Fatal("the notice was drawn as its own row beside the card")
+			}
+		})
+	}
+}
+
+func TestAnAbandonedRetryOfARolledBackTurnDrawsNoFailure(t *testing.T) {
+	cases := []struct {
+		name string
+		// rollBack drops t1, whose retry is then abandoned at the step ABANDON runs.
+		rollBack func(h *harness, abandon func())
+	}{
+		{name: "stated before the rollback settles", rollBack: func(h *harness, abandon func()) {
+			cutMade(h, "t1")
+			abandon()
+			settle(h, resumedAtCut, "t1")
+		}},
+		{name: "stated after the turn left the feed", rollBack: func(h *harness, abandon func()) {
+			if err := h.resolver.RollBackTurns(testWorkspace, []ids.TurnID{"t1"}); err != nil {
+				h.t.Fatalf("RollBackTurns: %v", err)
+			}
+			abandon()
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.deliverPrompt("t1", "question")
+			h.terminal("t1", nil, promised(unreachableFailure(), 1))
+
+			// Act
+			tc.rollBack(h, func() { h.abandonRetry("t1") })
+
+			// Assert
+			if got := turnRows(h, "t1"); len(got) != 0 {
+				t.Fatalf("t1 rows = %v, want none: the abandoned retry drew the failure of a turn that was rolled back", got)
 			}
 		})
 	}

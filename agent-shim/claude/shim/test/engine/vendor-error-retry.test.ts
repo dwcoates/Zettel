@@ -3176,6 +3176,231 @@ describe("a promised retry abandoned", () => {
 });
 
 // ---------------------------------------------------------------------------
+// A rollback of the conversation
+// ---------------------------------------------------------------------------
+
+describe("a conversation rolled back", () => {
+  const PAST = "the conversation was rolled back past the failed turn; its retry has nothing left to continue";
+  const KEPT = "the rollback kept the failed turn; its retry stays";
+  const ABANDONED: StatedRetry = {
+    abandoned: true,
+    failedTurn: "turn-1",
+    cause: "the conversation was rolled back past the failed turn",
+  };
+
+  /** Whether anything of H's chain is left: its standing, its timer, its latch. */
+  const left = (h: Harness): { standing: boolean; scheduled: boolean; latched: boolean } => ({
+    standing: h.retry.standing(),
+    scheduled: h.retry.scheduled(),
+    latched: h.retry.awaitingNetwork(),
+  });
+  const NOTHING = { standing: false, scheduled: false, latched: false };
+
+  it("changes nothing when no chain stands", () => {
+    // Arrange
+    const h = harness();
+
+    // Act
+    h.retry.rolledBack("turn-1");
+
+    // Assert
+    expect({ states: h.states, standings: h.standings }).toEqual({ states: [], standings: [] });
+  });
+
+  it.each([
+    { name: "waiting out its interval", terminal: OVERLOADED },
+    { name: "waiting for the network", terminal: UNREACHABLE },
+  ])("ends a chain $name", async ({ terminal }) => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1", terminal);
+
+    // Act
+    h.retry.rolledBack("turn-1");
+
+    // Assert
+    expect({ left: left(h), stated: h.states.at(-1) }).toEqual({ left: NOTHING, stated: ABANDONED });
+  });
+
+  it("ends a chain waiting for an exhausted allowance", async () => {
+    // Arrange
+    const h = harness();
+    h.reading = usage({ five_hour: { utilization: 100, resetsAtMs: START + 60 * MINUTE } });
+    await failedTurnEnds(h, "turn-1", BLOCKING_LIMIT);
+
+    // Act
+    h.retry.rolledBack("turn-1");
+
+    // Assert
+    expect({ left: left(h), stated: h.states.at(-1) }).toEqual({ left: NOTHING, stated: ABANDONED });
+  });
+
+  it("ends a chain held for a prompt being submitted", async () => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    submitting(h, "turn-2");
+
+    // Act
+    h.retry.rolledBack("turn-1");
+
+    // Assert
+    expect({ left: left(h), stated: h.states.at(-1) }).toEqual({ left: NOTHING, stated: ABANDONED });
+  });
+
+  it.each([
+    { name: "refuses", answer: (submission: Submission) => submission.refuse() },
+    { name: "takes", answer: (submission: Submission) => submission.take() },
+  ])("brings nothing back when the vendor then $name the prompt the chain was held for", async ({ answer }) => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    const submission = submitting(h, "turn-2");
+    h.retry.rolledBack("turn-1");
+
+    // Act
+    await answer(submission);
+
+    // Assert
+    expect({ left: left(h), stated: h.states.at(-1), standings: h.standings }).toEqual({
+      left: NOTHING,
+      stated: ABANDONED,
+      standings: [true, false],
+    });
+  });
+
+  it("ends a chain whose retry is being delivered, and a busy answer does not revive it", async () => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    const { land } = heldDelivery(h);
+    await fire(h);
+    h.retry.rolledBack("turn-1");
+
+    // Act
+    await land({ kind: "busy", detail: "a rollback is in progress" });
+
+    // Assert
+    expect({ left: left(h), stated: h.states.at(-1) }).toEqual({ left: NOTHING, stated: ABANDONED });
+  });
+
+  it("ends a chain whose retry ran as a turn, and abandons nothing", async () => {
+    // Arrange: the retry was made, so the promise was kept.
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    await fire(h);
+
+    // Act
+    h.retry.rolledBack("turn-1");
+
+    // Assert
+    expect({ left: left(h), stated: h.states.at(-1) }).toEqual({ left: NOTHING, stated: undefined });
+  });
+
+  it("abandons nothing for a chain that promised nothing", async () => {
+    // Arrange: the failure answered no turn of ours.
+    const h = harness();
+    await failedTurnEnds(h, undefined);
+
+    // Act
+    h.retry.rolledBack("turn-1");
+
+    // Assert
+    expect({ left: left(h), stated: h.states.at(-1) }).toEqual({ left: NOTHING, stated: undefined });
+  });
+
+  it("keeps the chain when it cuts before a turn that ran after the failed one", async () => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    h.retry.turnFollows("turn-2");
+
+    // Act
+    h.retry.rolledBack("turn-2");
+
+    // Assert
+    expect({ left: left(h), stated: h.states.at(-1) }).toEqual({
+      left: { standing: true, scheduled: true, latched: false },
+      stated: { attempt: 1, atMs: START + VENDOR_ERROR_RETRY_INTERVAL_MS, status: "API Error" },
+    });
+  });
+
+  it("ends the chain when it cuts before a turn that ran before the latest failed one", async () => {
+    // Arrange: turn-2 ran between the first failure and the retry that failed too.
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    h.retry.turnFollows("turn-2");
+    await fire(h);
+    await failedTurnEnds(h, "retry-1");
+
+    // Act
+    h.retry.rolledBack("turn-2");
+
+    // Assert
+    expect({ left: left(h), stated: h.states.at(-1) }).toEqual({ left: NOTHING, stated: { ...ABANDONED, failedTurn: "retry-1" } });
+  });
+
+  it("ends a chain whose schedule an answer withdrew, stating the abandonment", async () => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    h.retry.answered("vendor-turn");
+
+    // Act
+    h.retry.rolledBack("turn-1");
+
+    // Assert
+    expect({ left: left(h), stated: h.states.at(-1) }).toEqual({ left: NOTHING, stated: ABANDONED });
+  });
+
+  it("no longer owes a retry being delivered", async () => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    heldDelivery(h);
+    await fire(h);
+    const before = h.stillOwed();
+
+    // Act
+    h.retry.rolledBack("turn-1");
+
+    // Assert
+    expect([before, h.stillOwed()]).toEqual([true, false]);
+  });
+
+  it("records the ending at INFO, with the failed turn and where the cut was", async () => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    const before = logSinkMark();
+
+    // Act
+    h.retry.rolledBack("turn-0");
+
+    // Assert
+    const records = recordsSaying(logRecordsSince(before), PAST);
+    expect(records.map((record) => [record.level, record.context["failed_turn"], record.context["to_before"], record.context["abandoned"]])).toEqual([
+      ["info", "turn-1", "turn-0", true],
+    ]);
+  });
+
+  it("records a chain it keeps at DEBUG", async () => {
+    // Arrange
+    const h = harness();
+    await failedTurnEnds(h, "turn-1");
+    h.retry.turnFollows("turn-2");
+    const before = logSinkMark();
+
+    // Act
+    h.retry.rolledBack("turn-2");
+
+    // Assert
+    const records = recordsSaying(logRecordsSince(before), KEPT);
+    expect(records.map((record) => [record.level, record.context["failed_turn"], record.context["to_before"]])).toEqual([["debug", "turn-1", "turn-2"]]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // The one way a chain ends
 // ---------------------------------------------------------------------------
 
