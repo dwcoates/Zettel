@@ -36,6 +36,34 @@ describe("replaceFile", () => {
     expect(seen).toEqual(["new", "old"]);
   });
 
+  it("lets a writer stage the content a piece at a time, under the asked mode", () => {
+    const made = file();
+
+    replaceFile(
+      made,
+      (staged) => {
+        writeFileSync(staged, "one ");
+        writeFileSync(staged, "two");
+      },
+      { mode: 0o600 },
+    );
+
+    expect([readFileSync(made, "utf8"), statSync(made).mode & 0o777]).toEqual(["one two", 0o600]);
+  });
+
+  it("throws and leaves the file as it was when the writer fails part way", () => {
+    const made = file();
+
+    const replace = (): void =>
+      replaceFile(made, (staged) => {
+        writeFileSync(staged, "one ");
+        throw new Error("the source ended");
+      });
+
+    expect(replace).toThrow("the source ended");
+    expect(readFileSync(made, "utf8")).toBe("old");
+  });
+
   it("throws and leaves the file as it was when nothing can be staged", () => {
     const made = file();
     chmodSync(path.dirname(made), 0o500);

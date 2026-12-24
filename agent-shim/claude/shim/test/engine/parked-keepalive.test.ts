@@ -14,7 +14,7 @@ import { testTempDir } from "../temp-dir.js";
 import { writeTranscript } from "../vendor-transcript.js";
 import { KEEPALIVE_PROMPT_MARKER } from "../../src/engine/keepalive.js";
 import { beatParkedConversation, parkedResumeAnchor, type ParkedBeatQuery } from "../../src/engine/parked-keepalive.js";
-import { readTranscriptChain, type ChainRecord } from "../../src/engine/rollback.js";
+import { readNewestChain, type ChainRecord } from "../../src/engine/rollback.js";
 import { transcriptPath } from "../../src/engine/vendor-paths.js";
 import { VendorSpendLedger } from "../../src/engine/vendor-spend.js";
 import { shimv1 } from "../../src/proto.js";
@@ -66,7 +66,7 @@ function filed(lines: Record<string, unknown>[] | undefined): { configDir: strin
 
 function chainOf(lines: Record<string, unknown>[]): readonly ChainRecord[] {
   const { configDir, cwd } = filed(lines);
-  const read = readTranscriptChain(transcriptPath(configDir, cwd, PARKED_ID));
+  const read = readNewestChain(transcriptPath(configDir, cwd, PARKED_ID));
   if (read.kind !== "ok") throw new Error(`no chain: ${read.kind}`);
   return read.transcript.chain;
 }

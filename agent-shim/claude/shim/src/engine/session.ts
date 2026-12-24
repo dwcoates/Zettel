@@ -199,7 +199,6 @@ import {
   cacheRequestOf,
   judgeCold,
   readColdFacts,
-  readTranscriptFacts,
   sessionCacheLapse,
   sessionCold,
   underColdGateFloor,
@@ -8776,9 +8775,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     }
     // A MODEL SWITCH IS A COLD CACHE — the cache is per model — so the refusal
     // is immediate and above the caller's own threshold, not a warning after.
-    const facts = readTranscriptFacts(
-      transcriptPath(deps.env.configDir, deps.env.cwd, identity.vendorSessionId),
-    );
+    const facts = readColdFacts(transcriptPath(deps.env.configDir, deps.env.cwd, identity.vendorSessionId));
     if (
       facts !== undefined &&
       model.name !== effectiveModel &&

@@ -32,7 +32,6 @@ import {
   mkdirSync,
   openSync,
   readdirSync,
-  readFileSync,
   readSync,
   renameSync,
   rmdirSync,
@@ -47,7 +46,8 @@ import { workspaceLockKey } from "../locks.js";
 
 import { createAgentIdentityStore } from "./identity.js";
 import { createTranscriptIndex, liveEnd, readLiveChain } from "./rollback.js";
-import { rewriteTranscript, sessionDirOf } from "./transcript-rewrite.js";
+import { readLinesFromStart } from "./transcript-lines.js";
+import { replaceLines, sessionDirOf, type ReplacedLine } from "./transcript-rewrite.js";
 import { transcriptPath } from "./vendor-paths.js";
 
 const LOGGER = bindLog("shim.engine.fork-session", { component: "shim-engine-fork-session", operation: "shim.engine.fork_session" });
@@ -127,7 +127,12 @@ export interface ForkableRecord {
 
 /** Every forkable record in `file`, in file order. */
 export function forkableRecords(file: string): ForkableRecord[] {
-  return forkableIn(readFileSync(file, "utf8"));
+  const records: ForkableRecord[] = [];
+  readLinesFromStart(file, (line) => {
+    const record = forkableRecordOf(line);
+    if (record !== undefined) records.push(record);
+  });
+  return records;
 }
 
 /** How much of a transcript's end {@link lastForkableRecord} reads at first. */
@@ -167,27 +172,27 @@ export function lastForkableRecord(file: string): string | undefined {
 
 /** Every forkable record in a transcript's `text`, in order. */
 function forkableIn(text: string): ForkableRecord[] {
-  const records: ForkableRecord[] = [];
-  for (const line of text.split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed === "") continue;
-    let record: unknown;
-    try {
-      record = JSON.parse(trimmed);
-    } catch {
-      // A half-written trailing line is what a killed CLI leaves; the vendor's
-      // own reader skips it, so skipping is faithful, not lenient.
-      continue;
-    }
-    const { type, uuid, attachment, isSidechain } = record as { type?: unknown; uuid?: unknown; attachment?: unknown; isSidechain?: unknown };
-    // THE VENDOR'S FORK DROPS A SIDECHAIN RECORD, so it can never be cut at one.
-    if (isSidechain === true) continue;
-    if (typeof type === "string" && FORKABLE_TYPES.has(type) && typeof uuid === "string" && uuid !== "") {
-      const queuedSend = queuedCommandSource(type, attachment);
-      records.push(queuedSend === undefined ? { uuid } : { uuid, queuedSend });
-    }
+  return text.split("\n").flatMap((line) => forkableRecordOf(line) ?? []);
+}
+
+/** The forkable record LINE states, or absence. */
+function forkableRecordOf(line: string): ForkableRecord | undefined {
+  const trimmed = line.trim();
+  if (trimmed === "") return undefined;
+  let record: unknown;
+  try {
+    record = JSON.parse(trimmed);
+  } catch {
+    // A half-written trailing line is what a killed CLI leaves; the vendor's
+    // own reader skips it, so skipping is faithful, not lenient.
+    return undefined;
   }
-  return records;
+  const { type, uuid, attachment, isSidechain } = record as { type?: unknown; uuid?: unknown; attachment?: unknown; isSidechain?: unknown };
+  // THE VENDOR'S FORK DROPS A SIDECHAIN RECORD, so it can never be cut at one.
+  if (isSidechain === true) return undefined;
+  if (typeof type !== "string" || !FORKABLE_TYPES.has(type) || typeof uuid !== "string" || uuid === "") return undefined;
+  const queuedSend = queuedCommandSource(type, attachment);
+  return queuedSend === undefined ? { uuid } : { uuid, queuedSend };
 }
 
 /** The send a `queued_command` attachment files, or absence for any other record. */
@@ -542,29 +547,23 @@ export function removeImport(imported: ParentImport, context: Record<string, str
  * nothing the request carries changes but the boundaries the vendor reads.
  */
 export function repairForkedTranscript(file: string): number {
-  // A new fork has never been backed up.
-  return rewriteTranscript(file, null, (text) => {
-    const repaired = remapForkedCompactBoundaries(text);
-    // One entry per remapped reference, so the rewrite's count is theirs.
-    return { text: repaired.text, changes: Array.from({ length: repaired.remapped }, () => true) };
-  }).length;
-}
-
-/**
- * The transcript text with every `compact_boundary`'s `compactMetadata`
- * pointing at the forked records, and how many references were remapped. A
- * reference naming no forked record (a record the fork did not copy) is left
- * as it is.
- */
-export function remapForkedCompactBoundaries(text: string): { text: string; remapped: number } {
-  const lines = text.split("\n");
-  const records = lines.map((line) => (line.trim() === "" ? undefined : (JSON.parse(line) as Record<string, unknown>)));
   const forkedOf = new Map<string, string>();
-  for (const record of records) {
-    const from = record?.["forkedFrom"] as { messageUuid?: unknown } | undefined;
-    if (typeof from?.messageUuid === "string" && typeof record?.["uuid"] === "string") forkedOf.set(from.messageUuid, record["uuid"]);
-  }
+  const boundaries: { readonly start: number; readonly end: number; readonly record: Record<string, unknown> }[] = [];
+  // EVERY LINE IS PARSED, and one that is not JSON fails the fork: the vendor
+  // has just written the file whole. None is kept but the boundaries, since a
+  // forked transcript of 202 MB held whole took this step to 1.2 GB
+  // (measured 2026-12-23).
+  readLinesFromStart(file, (line, start, end) => {
+    if (line.trim() === "") return;
+    const record = JSON.parse(line) as Record<string, unknown>;
+    const from = record["forkedFrom"] as { messageUuid?: unknown } | undefined;
+    if (typeof from?.messageUuid === "string" && typeof record["uuid"] === "string") forkedOf.set(from.messageUuid, record["uuid"]);
+    if (record["type"] === "system" && record["subtype"] === "compact_boundary" && record["compactMetadata"] !== undefined) {
+      boundaries.push({ start, end, record });
+    }
+  });
   let remapped = 0;
+  // A reference naming no forked record (one the fork did not copy) is left as it is.
   const remap = (value: unknown): unknown => {
     if (typeof value === "string") {
       const forked = forkedOf.get(value);
@@ -578,12 +577,13 @@ export function remapForkedCompactBoundaries(text: string): { text: string; rema
     }
     return value;
   };
-  const out = lines.map((line, at) => {
-    const record = records[at];
-    if (record?.["type"] !== "system" || record["subtype"] !== "compact_boundary" || record["compactMetadata"] === undefined) return line;
+  const rewritten: ReplacedLine[] = [];
+  for (const { start, end, record } of boundaries) {
     const before = remapped;
-    const metadata = remap(record["compactMetadata"]);
-    return remapped === before ? line : JSON.stringify({ ...record, compactMetadata: metadata });
-  });
-  return { text: out.join("\n"), remapped };
+    const compactMetadata = remap(record["compactMetadata"]);
+    if (remapped > before) rewritten.push({ start, end, text: JSON.stringify({ ...record, compactMetadata }) });
+  }
+  // A new fork has never been backed up.
+  if (rewritten.length > 0) replaceLines(file, rewritten);
+  return remapped;
 }

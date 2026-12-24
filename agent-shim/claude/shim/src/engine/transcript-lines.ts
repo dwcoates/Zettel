@@ -5,10 +5,14 @@
  * WHY. A transcript reaches 200 MB, and a start used to decode, split and
  * JSON.parse all of it in four separate steps, over 2 s on the event loop
  * (measured 2026-12-23: reading 39 ms, decoding 290, splitting 167, parsing
- * 342, each time). Two readings replace them:
+ * 342, each time). These readings replace them, and none ever holds more of the
+ * file than a window, or its longest line:
  *   - {@link readLinesFromEnd}, for a question the newest records answer;
  *   - {@link scanMarkedLines}, for a question any line may answer: one pass
- *     over the bytes that hands out only the lines a byte search marked.
+ *     over the bytes that hands out only the lines a byte search marked;
+ *   - {@link readLinesFromStart} and {@link readCompleteLines}, for a question
+ *     every line answers. A whole file decoded at once cost four times its size
+ *     in memory: 874 MB for a 202 MB transcript (measured 2026-12-23).
  *
  * A MARK CAN NEVER MISS. JSON lets a writer put blanks around a colon and
  * spell any character of a name as `\u00xx`. A {@link LineMark} therefore
@@ -26,13 +30,15 @@
  * comparing them with a copy) read every byte the index was to spare, at about
  * the cost of the scan itself.
  */
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync, writeFileSync } from "node:fs";
 import type { ShimLogger } from "../log.js";
 
 /** How much of the file one step of either reading takes in. */
 const WINDOW_BYTES = 1 << 20;
 /** The first step from the end: the newest records are nearly always inside it. */
 const TAIL_BYTES = 1 << 18;
+/** The longest step from the end, which a reading that goes far back grows to. */
+const LONGEST_STEP_BYTES = 1 << 23;
 
 const NEWLINE = 0x0a;
 const QUOTE = 0x22;
@@ -129,34 +135,109 @@ export function scanMarkedLines(file: string, marks: readonly LineMark[], visit:
   const all = [...marks, ESCAPED_NAME];
   const fd = openSync(file, "r");
   try {
-    let window = Buffer.allocUnsafe(WINDOW_BYTES);
-    // WINDOW holds the file from BASE on: HELD bytes of a line not yet whole.
-    let base = 0;
-    let held = 0;
-    for (;;) {
-      if (held === window.length) {
-        const grown = Buffer.allocUnsafe(window.length * 2);
-        window.copy(grown);
-        window = grown;
-      }
-      const got = readSync(fd, window, held, window.length - held, base + held);
-      if (got === 0) break;
-      const filled = held + got;
-      const newline = window.subarray(held, filled).lastIndexOf(NEWLINE);
-      if (newline < 0) {
-        held = filled;
-        continue;
-      }
-      const whole = held + newline + 1;
-      visitMarked(window.subarray(0, whole), base, all, visit);
-      window.copyWithin(0, whole, filled);
-      base += whole;
-      held = filled - whole;
-    }
-    if (held > 0) visitMarked(window.subarray(0, held), base, all, visit);
-    return { bytes: base + held, completeBytes: base };
+    const { end, tail } = readWindows(fd, 0, Number.POSITIVE_INFINITY, (bytes, base) => visitMarked(bytes, base, all, visit));
+    if (tail.length > 0) visitMarked(tail, end, all, visit);
+    return { bytes: end + tail.length, completeBytes: end };
   } finally {
     closeSync(fd);
+  }
+}
+
+/**
+ * Hand VISIT every line of FILE in file order, the unterminated last line
+ * included, each with the offsets of its first byte and just past its last.
+ * Holds one window of the file at a time. Throws on any filesystem failure.
+ */
+export function readLinesFromStart(file: string, visit: (text: string, start: number, end: number) => void): void {
+  const fd = openSync(file, "r");
+  try {
+    const { end, tail } = eachLine(fd, 0, visit);
+    if (tail.length > 0) visit(tail.toString("utf8"), end, end + tail.length);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Where a reading of a file's complete lines stopped. */
+export interface CompleteLines {
+  /** Where the next line starts. */
+  readonly end: number;
+  /** The bytes read after the last newline, as text. */
+  readonly tail: string;
+  /** The offset just past the last byte read. */
+  readonly readTo: number;
+}
+
+/**
+ * Hand VISIT every newline-ended line of the file open at FD from the offset
+ * FROM on, in file order. Holds one window of the file at a time.
+ *
+ * With a LIMIT it stops after that many bytes once a line has been handed out,
+ * so a caller can take a long file in slices; a line longer than the limit is
+ * read to its end.
+ */
+export function readCompleteLines(fd: number, from: number, visit: (text: string) => void, limit = Number.POSITIVE_INFINITY): CompleteLines {
+  const { end, tail, readTo } = eachLine(fd, from, visit, limit);
+  return { end, tail: tail.toString("utf8"), readTo };
+}
+
+/** {@link readWindows}, handing VISIT each whole line and its offsets. */
+function eachLine(
+  fd: number,
+  from: number,
+  visit: (text: string, start: number, end: number) => void,
+  limit = Number.POSITIVE_INFINITY,
+): WindowsRead {
+  return readWindows(fd, from, limit, (bytes, base) => {
+    for (let at = 0; at < bytes.length; ) {
+      const newline = bytes.indexOf(NEWLINE, at);
+      visit(bytes.toString("utf8", at, newline), base + at, base + newline);
+      at = newline + 1;
+    }
+  });
+}
+
+/** Where {@link readWindows} stopped. */
+interface WindowsRead {
+  readonly end: number;
+  readonly tail: Buffer;
+  readonly readTo: number;
+}
+
+/**
+ * Read the file open at FD from the offset FROM to its end, or to LIMIT bytes
+ * past it once a whole line has been taken, handing TAKE each window's WHOLE lines and the offset they start at, and answer the offset just
+ * past the last newline and the bytes after it. The bytes TAKE is handed are
+ * overwritten by the next window, which grows only for a line longer than it.
+ */
+function readWindows(fd: number, from: number, limit: number, take: (wholeLines: Buffer, base: number) => void): WindowsRead {
+  let window = Buffer.allocUnsafe(WINDOW_BYTES);
+  // WINDOW holds the file from BASE on: HELD bytes of a line not yet whole.
+  let base = from;
+  let held = 0;
+  for (;;) {
+    if (held === window.length) {
+      const grown = Buffer.allocUnsafe(window.length * 2);
+      window.copy(grown);
+      window = grown;
+    }
+    const readTo = base + held;
+    const left = limit - (readTo - from);
+    if (left <= 0 && base > from) return { end: base, tail: window.subarray(0, held), readTo };
+    // Past the limit with no line yet, a limit's worth at a time finds its end.
+    const got = readSync(fd, window, held, Math.min(window.length - held, left > 0 ? left : limit), readTo);
+    if (got === 0) return { end: base, tail: window.subarray(0, held), readTo };
+    const filled = held + got;
+    const newline = window.subarray(held, filled).lastIndexOf(NEWLINE);
+    if (newline < 0) {
+      held = filled;
+      continue;
+    }
+    const whole = held + newline + 1;
+    take(window.subarray(0, whole), base);
+    window.copyWithin(0, whole, filled);
+    base += whole;
+    held = filled - whole;
   }
 }
 
@@ -200,7 +281,7 @@ export function readLinesFromEnd(file: string, visit: (text: string) => boolean)
       readExactly(fd, window, take, at - take);
       held.copy(window, take);
       at -= take;
-      step *= 2;
+      step = Math.min(step * 2, LONGEST_STEP_BYTES);
       let end = window.length;
       while (end > 0) {
         const newline = window.lastIndexOf(NEWLINE, end - 1);
@@ -225,6 +306,16 @@ export function readExactly(fd: number, into: Buffer, length: number, position: 
       throw new Error(`transcript read: the file ended at ${String(position + done)}, expected ${String(position + length)} bytes`);
     }
     done += got;
+  }
+}
+
+/** Write the bytes [START, END) of the file open at FROM to the file open at TO, where it stands. Holds one window of them. */
+export function copyRange(from: number, to: number, start: number, end: number): void {
+  const window = Buffer.allocUnsafe(Math.min(WINDOW_BYTES, end - start));
+  for (let at = start; at < end; at += window.length) {
+    const step = Math.min(window.length, end - at);
+    readExactly(from, window, step, at);
+    writeFileSync(to, window.subarray(0, step));
   }
 }
 

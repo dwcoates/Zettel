@@ -27,10 +27,10 @@
  * holds a line the edit wrote, and the backup has diverged from it
  * ({@link backupDiverged}). Where either is untrue there is nothing to do.
  */
-import { closeSync, existsSync, fstatSync, openSync, readFileSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { bindLog } from "../log.js";
 import { replaceFile } from "../replace-file.js";
-import { firstDifference } from "./transcript-lines.js";
+import { copyRange, firstDifference } from "./transcript-lines.js";
 
 const LOGGER = bindLog("shim.engine.transcript-rewrite", { component: "shim-engine-transcript-rewrite", operation: "shim.engine.rewrite_transcript" });
 
@@ -49,6 +49,39 @@ export function rewriteTranscript<Change>(file: string, backup: string | null, e
   if (backup !== null && existsSync(backup)) carryBackup(backup, original, next, edit);
   if (edited.changes.length > 0) replace(file, next);
   return edited.changes;
+}
+
+/** One line of a transcript given other text: the bytes [start, end), its newline left out. */
+export interface ReplacedLine {
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+}
+
+/**
+ * Replace LINES of `file`, in file order, and copy every byte between them as
+ * it is, so the file is never held whole. For a file that has no backup.
+ */
+export function replaceLines(file: string, lines: readonly ReplacedLine[]): void {
+  const original = openSync(file, "r");
+  try {
+    const { size, mode } = fstatSync(original);
+    replaceFile(
+      file,
+      (staged) => {
+        let copied = 0;
+        for (const { start, end, text } of lines) {
+          copyRange(original, staged, copied, start);
+          writeFileSync(staged, text);
+          copied = end;
+        }
+        copyRange(original, staged, copied, size);
+      },
+      { mode },
+    );
+  } finally {
+    closeSync(original);
+  }
 }
 
 /** Bring `backup` into step with a transcript going from `original` to `next`. */

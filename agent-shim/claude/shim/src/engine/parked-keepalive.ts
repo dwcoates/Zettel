@@ -32,12 +32,12 @@
 import { conversationv1, type shimv1 } from "../proto.js";
 import { bindLog } from "../log.js";
 import type { PermissionModeLike, QueryLike } from "../sdk/types.js";
-import { coverageContext, leftContextCached, readTranscriptFacts } from "./cold.js";
+import { coverageContext, leftContextCached, readColdFacts } from "./cold.js";
 import { chainPermissionMode } from "./conversation-text.js";
 import { anchorLapsesAtMs, keepalivePromptText, transcriptCacheAnchor } from "./keepalive.js";
 import { profileFromProto, type SessionProfile } from "./profile.js";
 import type { PromptQueue } from "./prompt-queue.js";
-import { isKeepaliveRecord, isPromptRecord, readTranscriptChain, type ChainRecord } from "./rollback.js";
+import { isKeepaliveRecord, isPromptRecord, readNewestChain, type ChainRecord } from "./rollback.js";
 import { askSideQuery } from "./side-query.js";
 import { transcriptPath } from "./vendor-paths.js";
 import type { VendorSpendLedger } from "./vendor-spend.js";
@@ -91,7 +91,7 @@ export async function beatParkedConversation(
   const vendorSessionId = parked.vendorSessionId;
   const context = { vendor_session_id: vendorSessionId };
   const file = transcriptPath(deps.configDir, deps.cwd, vendorSessionId);
-  const facts = readTranscriptFacts(file);
+  const facts = readColdFacts(file);
   if (facts === undefined) {
     const detail = `no transcript at ${file}`;
     LOGGER.error({ ...context, transcript: file, detail }, "the parked conversation's keep-alive was not sent: its transcript is not on disk");
@@ -116,7 +116,7 @@ export async function beatParkedConversation(
     LOGGER.info({ ...context, lapsed_at_ms: lapsesAtMs }, "the parked conversation's cache had already lapsed; no keep-alive was sent");
     return { kind: "lapsed", lapsedAtMs: lapsesAtMs };
   }
-  const chain = readTranscriptChain(file);
+  const chain = readNewestChain(file);
   if (chain.kind !== "ok") {
     const detail = chain.kind === "unreadable" ? chain.detail : `no transcript at ${file}`;
     LOGGER.error({ ...context, transcript: file, cause: detail }, "the parked conversation's keep-alive was not sent: its chain could not be read");

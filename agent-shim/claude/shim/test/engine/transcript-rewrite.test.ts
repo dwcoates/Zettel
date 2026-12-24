@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, 
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { mirrorTranscript } from "../../src/engine/backup.js";
-import { backupDiverged, rewriteTranscript, sessionDirOf, type TranscriptEdit } from "../../src/engine/transcript-rewrite.js";
+import { backupDiverged, replaceLines, rewriteTranscript, sessionDirOf, type TranscriptEdit } from "../../src/engine/transcript-rewrite.js";
 import { testTempDir } from "../temp-dir.js";
 
 function file(text: string): string {
@@ -38,6 +38,32 @@ describe("rewriteTranscript", () => {
 
     // Assert.
     expect([changes, readFileSync(made, "utf8"), statSync(made).ino]).toEqual([[], "old", inode]);
+  });
+});
+
+describe("replaceLines", () => {
+  it("replaces the lines and copies every byte between them, under the file's own mode", () => {
+    // Arrange: a stretch between them longer than a copy's window.
+    const long = "é".repeat(1 << 20);
+    const made = file(`a\nold\n${long}\nold\nb`);
+    const second = Buffer.byteLength(`a\nold\n${long}\n`);
+
+    // Act.
+    replaceLines(made, [
+      { start: 2, end: 5, text: "longer" },
+      { start: second, end: second + 3, text: "s" },
+    ]);
+
+    // Assert.
+    expect(readFileSync(made, "utf8") === `a\nlonger\n${long}\ns\nb`).toBe(true);
+    expect([statSync(made).mode & 0o777, readdirSync(path.dirname(made))]).toEqual([0o600, ["s.jsonl"]]);
+  });
+
+  it("throws and leaves the file as it was when a line lies past its end", () => {
+    const made = file("a\n");
+
+    expect(() => replaceLines(made, [{ start: 5, end: 6, text: "x" }])).toThrow(/the file ended/);
+    expect(readFileSync(made, "utf8")).toBe("a\n");
   });
 });
 

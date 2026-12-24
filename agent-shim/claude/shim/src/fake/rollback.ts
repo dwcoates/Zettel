@@ -9,7 +9,7 @@
  * reading of it too ({@link guardAttributes}), not the shim's prompt
  * predicate: what the shim refuses up front is exactly what this mock refuses.
  */
-import { guardAttributes, readTranscriptChain, RESUME_DROPS_TURN_REFUSAL_PREFIX } from "../engine/rollback.js";
+import { guardAttributes, readNewestChain, RESUME_DROPS_TURN_REFUSAL_PREFIX } from "../engine/rollback.js";
 import type { RewindFilesResultLike } from "../sdk/types.js";
 
 /** How a truncating resume boots: on through, or refused in the vendor's words. */
@@ -30,7 +30,7 @@ export function judgeTruncatingResume(
   resumeSessionAt: string,
   resumeDropsTurn: string | undefined,
 ): TruncatingResume {
-  const read = readTranscriptChain(transcript);
+  const read = readNewestChain(transcript);
   const chain = read.kind === "ok" ? read.transcript.chain : [];
   const at = chain.findIndex((record) => record.uuid === resumeSessionAt);
   if (at < 0) return { kind: "refused", message: `No message found with message.uuid of: ${resumeSessionAt}` };
@@ -62,7 +62,7 @@ const EDIT_TOOL_PATHS: Readonly<Record<string, string>> = {
  * restores nothing on disk: it reports what it would have restored.
  */
 export function fakeRewindFiles(transcript: string, userMessageId: string): RewindFilesResultLike {
-  const read = readTranscriptChain(transcript);
+  const read = readNewestChain(transcript);
   const chain = read.kind === "ok" ? read.transcript.chain : [];
   const at = chain.findIndex((record) => record.uuid === userMessageId && record.type === "user");
   if (at < 0) return { canRewind: false, error: `No file checkpoint found for message ${userMessageId}` };

@@ -6,10 +6,19 @@
  * which does not matter is never handed out. A missed line is a poisoned
  * transcript resumed as it is.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { memberValueByte, readLinesFromEnd, scanMarkedLines, warnUnparsableLines, type LineMark, type MarkedLine } from "../../src/engine/transcript-lines.js";
+import {
+  memberValueByte,
+  readCompleteLines,
+  readLinesFromEnd,
+  readLinesFromStart,
+  scanMarkedLines,
+  warnUnparsableLines,
+  type LineMark,
+  type MarkedLine,
+} from "../../src/engine/transcript-lines.js";
 import { bindLog } from "../../src/log.js";
 import { logRecordsSince, logSinkMark } from "../log-records.js";
 import { testTempDir } from "../temp-dir.js";
@@ -99,6 +108,71 @@ describe("scanMarkedLines", () => {
   });
 });
 
+/** Files whose lines fall every way across a reading's steps. */
+const SHAPES: [string, string][] = [
+  ["a terminated file", "a\nb\nc\n"],
+  ["an unterminated last line", "a\nb\nc"],
+  ["one line", "a"],
+  ["blank lines", "\n\na\n\n"],
+  ["lines longer than a read", `a\n${LONG}é\nb\n${LONG}\n`],
+  ["a line longer than the longest step", `a\n${LONG.repeat(6)}\nb\n`],
+];
+
+describe("readLinesFromStart", () => {
+  function fromStart(text: string): string[] {
+    const lines: string[] = [];
+    readLinesFromStart(file(text), (line) => void lines.push(line));
+    return lines;
+  }
+
+  it.each(SHAPES)("hands out every line oldest first: %s", (_name, text) => {
+    // The empty text after the last newline is a line only to `split`.
+    const whole = text.split("\n");
+    if (whole.at(-1) === "") whole.pop();
+    expect(fromStart(text)).toEqual(whole);
+  });
+
+  it("hands out nothing of an empty file", () => {
+    expect(fromStart("")).toEqual([]);
+  });
+
+  it("throws when there is no file", () => {
+    expect(() => readLinesFromStart(path.join(testTempDir("shim-lines-"), "none"), () => undefined)).toThrow(/ENOENT/);
+  });
+});
+
+describe("readCompleteLines", () => {
+  it("reads on from an offset, and answers where the next line starts and the text after the last newline", () => {
+    // Arrange.
+    const lines: string[] = [];
+    const fd = openSync(file("é\nb\nc\ntorn"), "r");
+
+    // Act.
+    const read = readCompleteLines(fd, Buffer.byteLength("é\n"), (line) => void lines.push(line));
+    closeSync(fd);
+
+    // Assert.
+    expect({ lines, read }).toEqual({ lines: ["b", "c"], read: { end: 7, tail: "torn", readTo: 11 } });
+  });
+
+  it.each([
+    ["stops at the limit, once a line has been handed out", "aa\nbb\ncc\n", 4, ["aa"], { end: 3, tail: "b", readTo: 4 }],
+    ["reads a line longer than the limit to its end", "aaaaaaaa\nbbbbbb\n", 4, ["aaaaaaaa"], { end: 9, tail: "bbb", readTo: 12 }],
+    ["reads a whole file shorter than the limit", "aa\n", 100, ["aa"], { end: 3, tail: "", readTo: 3 }],
+  ] as const)("with a limit, %s", (_name, text, limit, expected, stopped) => {
+    // Arrange.
+    const lines: string[] = [];
+    const fd = openSync(file(text), "r");
+
+    // Act.
+    const read = readCompleteLines(fd, 0, (line) => void lines.push(line), limit);
+    closeSync(fd);
+
+    // Assert.
+    expect({ lines, read }).toEqual({ lines: expected, read: stopped });
+  });
+});
+
 describe("readLinesFromEnd", () => {
   function fromEnd(text: string, until: (line: string) => boolean = () => false): string[] {
     const lines: string[] = [];
@@ -109,13 +183,7 @@ describe("readLinesFromEnd", () => {
     return lines;
   }
 
-  it.each([
-    ["a terminated file", "a\nb\nc\n"],
-    ["an unterminated last line", "a\nb\nc"],
-    ["one line", "a"],
-    ["blank lines", "\n\na\n\n"],
-    ["lines longer than a read", `a\n${LONG}é\nb\n${LONG}\n`],
-  ])("hands out every line newest first: %s", (_name, text) => {
+  it.each(SHAPES)("hands out every line newest first: %s", (_name, text) => {
     // The empty text before the first newline is a line only to `split`.
     const whole = text.split("\n").reverse();
     if (whole.at(-1) === "") whole.pop();
