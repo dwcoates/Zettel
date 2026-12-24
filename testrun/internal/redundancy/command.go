@@ -62,6 +62,9 @@ func (c *Common) Register(fs *flag.FlagSet) func() error {
 		if c.Procs < 1 {
 			return fmt.Errorf("-procs must be at least 1, got %d", c.Procs)
 		}
+		if c.Procs > proc.WideProcs {
+			return fmt.Errorf("-procs must be at most %d, the cores one process may hold seats for, got %d", proc.WideProcs, c.Procs)
+		}
 		u, err := ParseUniverse(*universe)
 		if err != nil {
 			return err

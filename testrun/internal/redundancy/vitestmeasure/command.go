@@ -72,8 +72,9 @@ func ParseArgs(argv []string, stderr io.Writer) (Args, error) {
 }
 
 // Command is `testrun redundancy vitest`: measure, then write
-// measurement.json and report.md under -out (redundancy.Run).
-func Command(ctx context.Context, log *run.Log, argv []string, exec proc.Exec) int {
+// measurement.json and report.md under -out (redundancy.Run), each process
+// holding its core seats.
+func Command(ctx context.Context, log *run.Log, argv []string, exec proc.Exec, seats *proc.Seats) int {
 	if code := redundancy.RefusedAtNormalPriority(log); code != 0 {
 		return code
 	}
@@ -84,7 +85,7 @@ func Command(ctx context.Context, log *run.Log, argv []string, exec proc.Exec) i
 	}
 	return redundancy.Run(log, a.Common, a.System+" "+a.ConfigFile, func(scratch string) (m *redundancy.Measurement, err error) {
 		cfg := a.Config
-		cfg.Scratch = scratch
+		cfg.Scratch, cfg.Seats = scratch, seats
 		cfg.Gate = proc.Gate{Log: log, MaxLoad: a.Common.MaxLoad, QuietWait: a.Common.QuietWait}
 		f, err := fence.New(ctx, log)
 		if err != nil {

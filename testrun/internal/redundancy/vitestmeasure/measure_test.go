@@ -144,6 +144,30 @@ func TestMeasureRunsTheTestsAloneInsideTheFence(t *testing.T) {
 	}
 }
 
+func TestEveryProcessOfAMeasurementHoldsItsSeats(t *testing.T) {
+	// Arrange
+	cfg, f := fakePackage(t)
+	held := 0
+	cfg.Seats = &proc.Seats{Log: quiet(), Now: time.Now, Hold: func(string, int, float64) (func() error, error) {
+		held++
+		return func() error { return nil }, nil
+	}}
+
+	// Act
+	_, err := Measure(context.Background(), cfg, f.exec, f.exec, quiet())
+
+	// Assert: all but the readings of the load.
+	want := 0
+	for _, c := range f.calls {
+		if !strings.HasPrefix(c, "sysctl ") {
+			want++
+		}
+	}
+	if err != nil || held != want || want == len(f.calls) {
+		t.Fatalf("%d of %d processes held seats, %d in all (%v)", held, want, len(f.calls), err)
+	}
+}
+
 func TestMeasureJoinsTheTraceAndStrykersKills(t *testing.T) {
 	// Arrange
 	cfg, f := fakePackage(t)

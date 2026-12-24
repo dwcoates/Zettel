@@ -665,6 +665,14 @@ alone, and never on the measurement alone: a reader decides each removal (see
   environment.
   A fault that blanks a path once made a test write into the source tree
   (2026-12-23). A new adapter runs its faulted processes through `fence.Exec`.
+- EVERY PROCESS A MEASUREMENT RUNS HOLDS CORE SEATS (`redundancy/proc.Seats`)
+  from before it starts until it ends, at the measurement's own rank and with a
+  unit's marks, as "THE HOST'S CORES ARE SEATED" says of a unit; its time
+  limit starts once it holds them. So a merge gate waits for one such process
+  at most, though a Stryker run is one process for its whole length. A process
+  may use at most `proc.WideProcs` (4) cores, a build's own. A measurement
+  offers to govern the host's tests as a test run does, and says at its end how
+  long its processes waited. Only the reading of the host's load holds no seat.
 - What the measure cannot see, so the reader of a removal must:
   - races and ordering: no fault reorders two events;
   - a scenario of several steps: each fault breaks one site, which a smaller

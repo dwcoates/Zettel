@@ -43,6 +43,7 @@ func (wallClock) After(d time.Duration) <-chan time.Time { return time.After(d) 
 // Logger is the module's one logging path (run.Log), as the gate uses it.
 type Logger interface {
 	Infof(format string, args ...any)
+	Errorf(format string, args ...any)
 }
 
 // Gate waits for a quiet host.

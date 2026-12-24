@@ -1,0 +1,106 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"runtime"
+	"time"
+
+	"zettel/logging/hostcpu"
+	"zettel/logging/hostpower"
+	"zettel/logging/testgovernor"
+	"zettel/logging/zettelhome"
+
+	"zettel/testrun/internal/cores"
+	"zettel/testrun/internal/life"
+	"zettel/testrun/internal/proctable"
+	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy/proc"
+	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/seats"
+)
+
+// govern offers to govern the CPU of the host's tests, deciding at every one
+// of ticks, for as long as background runs (cores.Governor).
+func govern(background *life.Background, pool seats.Pool, ticks <-chan time.Time, log *run.Log) error {
+	zettel, err := zettelhome.Resolve()
+	if err != nil {
+		return fmt.Errorf("find the CPU governor's switch: %w", err)
+	}
+	// The tests' own CPU: every process carrying the mark this run, and
+	// every other, sets on its units (cores.TestsCPU).
+	marked, err := proctable.NewMarked(cores.NestedEnv)
+	if err != nil {
+		return fmt.Errorf("read the tests' own CPU for the CPU governor: %w", err)
+	}
+	testsCPU := &cores.TestsCPU{Scan: marked.Scan}
+	// Each unit's own CPU, by the tag the runner sets on every unit
+	// (cores.UnitEnv), so the governor counts a just-started unit once.
+	unitMarked, err := proctable.NewMarked(cores.UnitEnv)
+	if err != nil {
+		return fmt.Errorf("read each unit's own CPU for the CPU governor: %w", err)
+	}
+	unitsCPU := &cores.TestsCPU{Scan: unitMarked.Scan}
+	// The host's power, which sets the governor's limits (cores.Limits).
+	power := &hostpower.Host{}
+	readPower := func() (cores.HostPower, error) {
+		return cores.ReadHostPower(power, power.EnergyMode, power.LidClosedAwake)
+	}
+	background.Go("the CPU governor", (&cores.Governor{Pool: pool, NumCPU: runtime.NumCPU(), Read: hostcpu.Read, Tests: testsCPU.Read, Units: unitsCPU.ReadByMark, Power: readPower, Off: testgovernor.For(zettel).Off, Now: time.Now, Ticks: ticks, Log: log}).Run)
+	return nil
+}
+
+// waitLinesEvery is how often a measurement says one of its processes waits
+// for its core seats: it starts thousands.
+const waitLinesEvery = time.Minute
+
+// measurementHost is the pool of core seats a redundancy measurement shares
+// with every test run on the host, taken at the rank its niceness gives it.
+func measurementHost(getenv func(string) string, numCPU int, dir string, log *run.Log) (cores.Host, error) {
+	if err := cores.Check(getenv); err != nil {
+		return cores.Host{}, err
+	}
+	if getenv(cores.UngovernedEnv) != "" {
+		return cores.Host{}, fmt.Errorf("%s is set; a measurement never runs outside the seats the host's test runs share", cores.UngovernedEnv)
+	}
+	rank, err := cores.Rank(getenv)
+	if err != nil {
+		return cores.Host{}, err
+	}
+	budget, err := cores.Budget(numCPU)
+	if err != nil {
+		return cores.Host{}, err
+	}
+	return cores.NewHost(dir, budget, rank, os.Getpid(), &proc.SparseLog{Log: log, Every: waitLinesEvery, Now: time.Now}), nil
+}
+
+// measured runs a redundancy measurement whose every process holds its core
+// seats, offering to govern the host's tests meanwhile as a test run does:
+// with no run beside it, nothing else holds back the seats the tests may not
+// use.
+func measured(ctx context.Context, log *run.Log, measure func(*proc.Seats) int) (code int) {
+	if code := redundancy.RefusedAtNormalPriority(log); code != 0 {
+		return code
+	}
+	host, err := measurementHost(os.Getenv, runtime.NumCPU(), cores.DefaultDir, log)
+	if err != nil {
+		log.Errorf("redundancy: %v", err)
+		return 1
+	}
+	ticker := time.NewTicker(cores.Tick)
+	defer ticker.Stop()
+	background := life.NewBackground(ctx, life.JoinBound, time.After, log)
+	defer func() {
+		if err := background.Stop(); err != nil {
+			code = 1
+		}
+	}()
+	if err := govern(background, host.Pool, ticker.C, log); err != nil {
+		log.Errorf("redundancy: %v", err)
+		return 1
+	}
+	held := &proc.Seats{Hold: host.Hold, Pid: os.Getpid(), Log: log, Now: time.Now}
+	defer held.Say()
+	return measure(held)
+}

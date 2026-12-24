@@ -93,7 +93,9 @@ type Config struct {
 	QuietWait time.Duration
 	// Procs is each process's GOMAXPROCS, and Jobs how many run at once.
 	Procs, Jobs int
-	Clock       proc.Clock
+	// Seats hands each process its core seats; nil holds none.
+	Seats *proc.Seats
+	Clock proc.Clock
 	// GoCache is the build cache of the rewritten module, kept out of the
 	// host's; empty is the host's own.
 	GoCache string
@@ -156,9 +158,9 @@ type pack struct {
 
 func newMeasurer(cfg Config, exec, fenced proc.Exec, log *run.Log) *measurer {
 	m := &measurer{cfg: cfg, log: log, caught: map[int]string{},
-		counter: &proc.Counter{Exec: exec, Name: "gomeasure", Procs: cfg.Procs},
-		tests:   &proc.Counter{Exec: fenced, Name: "gomeasure", Procs: cfg.Procs}}
-	m.quiet = &proc.Watch{Gate: proc.Gate{Run: m.counter.Run, Log: log, MaxLoad: cfg.MaxLoad, QuietWait: cfg.QuietWait, Clock: cfg.Clock}}
+		counter: &proc.Counter{Exec: exec, Name: "gomeasure", Procs: cfg.Procs, Seats: cfg.Seats},
+		tests:   &proc.Counter{Exec: fenced, Name: "gomeasure", Procs: cfg.Procs, Seats: cfg.Seats}}
+	m.quiet = &proc.Watch{Gate: proc.Gate{Run: m.counter.Ask, Log: log, MaxLoad: cfg.MaxLoad, QuietWait: cfg.QuietWait, Clock: cfg.Clock}}
 	return m
 }
 
@@ -379,7 +381,9 @@ func (m *measurer) ordered() []Suite {
 
 func (m *measurer) importPath(s Suite) string { return path.Join(m.module, s.Package) }
 
-func (m *measurer) width() int { return m.cfg.Procs * m.cfg.Jobs }
+// width is the cores a build may use: what the test processes would use
+// between them, within what one process may.
+func (m *measurer) width() int { return min(m.cfg.Procs*m.cfg.Jobs, proc.WideProcs) }
 
 // buildPrograms builds every roster program a suite spawns, from the schema
 // where the program is of the measured module.
