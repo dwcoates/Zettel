@@ -594,7 +594,7 @@ var Suites = []Suite{
 			"bin/ensure-deps.sh", "bin/lib-node-store.sh", "bin/lib-home.sh", "bin/background.sh", "bin/require-background.mjs",
 			// The capture script's tests run the fake git, which builds its model.
 			"bin/fake-git.sh", "bin/fake-git.go",
-		}, metapromptFiles...), Generated: []string{"agent-shim/claude/shim/node_modules/", "agent-shim/claude/shim/dist/", "agent-shim/claude/shim/.typecheck-cache/"},
+		}, metapromptFiles...), Generated: []string{"agent-shim/claude/shim/node_modules/", "agent-shim/claude/shim/.vite-cache/", "agent-shim/claude/shim/dist/", "agent-shim/claude/shim/.typecheck-cache/"},
 			Units: shimUnitInputs}},
 	// Its check-generated builds protoc-gen-swift from the launcher's package
 	// into a scratch path of its own (proto/Makefile SWIFT_BUILD), never into

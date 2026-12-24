@@ -27,6 +27,7 @@ import "../../../bin/require-background.mjs";
 import { defineConfig } from "vitest/config";
 import { zettelViteServer } from "../../../bin/vite-server.mjs";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases.js";
+import { viteCacheDir, vitestModuleCacheDir } from "./vite-cache.js";
 
 // Same reason as the unit config: the generated protobuf stubs live outside
 // this package, and vite's fs guard blocks them unless the server serves the
@@ -35,7 +36,10 @@ import { protobufRuntimeAliases } from "./protobuf-runtime-aliases.js";
 export default defineConfig({
   resolve: { alias: protobufRuntimeAliases },
   server: zettelViteServer,
+  // Out of node_modules, which is a link into the read-only shared store.
+  cacheDir: viteCacheDir,
   test: {
+    fsModuleCachePath: vitestModuleCacheDir,
     include: ["test/integration/**/*.test.ts"],
     // EVERY TEMP FILE THIS RUN MAKES lives under one root the run owns and
     // removes (test/run-tmp-root.ts has the measurement): a create in the
