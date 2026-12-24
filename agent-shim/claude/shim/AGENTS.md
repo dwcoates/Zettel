@@ -998,8 +998,15 @@ A plain resume that fails too has lost the query, and `resumePlainly` states
 that death itself (`query_died`), for a rewind and a rollback alike: no message
 loop is left to end and say it, and the daemon restarts the session only on
 that statement. A prompt that was still waiting for the rewind was never sent:
-its StartTurn is refused `query_dead` and its turn gets no terminal, so the
-daemon can deliver it again under the same turn id.
+its StartTurn is refused `query_dead` and its turn gets no terminal, whether the
+query died or the session stood down, so the daemon can deliver it again under
+the same turn id. A KillTurn for it waits until its rewind settled.
+
+**`query_dead` MEANS THE QUERY IS GONE FOR GOOD.** A StartTurn waits out a query
+that is only being replaced, on arrival and again before it opens its turn
+(`engine/turn.ts` `waitOutReplacement`): the daemon holds a prompt refused
+`query_dead` until the session restarts, which only a stated death or a
+stand-down brings.
 
 ## The keep-alive turn scope: what the keep-alive produced, and who may see it
 

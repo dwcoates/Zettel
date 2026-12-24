@@ -5388,14 +5388,27 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // keeps at most one keep-alive in the transcript (engine/keepalive.ts). The
     // real-prompt path is byte-for-byte the same rollback; nothing about it
     // changes.
-    unsentTurn = turn;
-    try {
-      await yieldObligation(said, turn.keepalive, uuid, peer);
-    } finally {
-      unsentTurn = undefined;
+    //
+    // WITH NO ROLLBACK OWED THE PUSH FOLLOWS IN THE SAME STEP, so nothing can
+    // replace the query between the caller's look at it and the push.
+    const rewinding = yieldObligation(said, turn.keepalive, uuid, peer);
+    if (rewinding !== undefined) {
+      unsentTurn = turn;
+      try {
+        await rewinding;
+      } finally {
+        unsentTurn = undefined;
+      }
     }
     const queue = prompts;
-    if (query === undefined || queue === undefined) throw new NoQueryError();
+    if (query === undefined || queue === undefined) {
+      // ONLY A LOST QUERY IS ANSWERED AS ONE: the daemon holds the prompt for
+      // the session it restarts, and it restarts one only on a stated death or
+      // a stand-down. A query missing for any other reason would hold the
+      // prompt for good, so that is a plain failure the user sees.
+      if (standingDeath !== undefined || standingDown) throw new NoQueryError();
+      throw new Error("shim session: INVARIANT VIOLATED: no query is bound to send the prompt on, though none was lost");
+    }
     cadence?.pause();
     const admitted = pushPeerSend(queue, content, { uuid, turnId: turn.id.value, keepalive: turn.keepalive }, false, peer);
     LOGGER.debug(
@@ -5555,14 +5568,15 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * A real prompt must never build on keep-alive context, so when keep-alive
    * turns have run since the last real record the query is REPLACED by one that
    * resumes only THROUGH that record (`resumeSessionAt`), via the shared
-   * {@link collapseToAnchor}.
+   * {@link collapseToAnchor}. Absence when nothing is owed: the query stays as
+   * it is, and the caller has nothing to await.
    */
-  async function yieldObligation(
+  function yieldObligation(
     said: conversationv1.UserSaid,
     keepalive: boolean,
     clientUuid: string,
     peer?: PeerDeclaration,
-  ): Promise<void> {
+  ): Promise<void> | undefined {
     const owed = rewind.obligation();
     if (owed === undefined) {
       // THE NEXT PROMPT ON A REWOUND QUERY whose own prompt was withdrawn is the
@@ -5571,10 +5585,19 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         const { anchorUuid, anchorTurnId } = rewindWatch;
         rewindWatch = { anchorUuid, anchorTurnId, said, keepalive, clientUuid, peer };
       }
-      return;
+      return undefined;
     }
     const current = identity;
-    if (current === undefined) return;
+    if (current === undefined) return undefined;
+    return rewindForPrompt(owed, current, { said, keepalive, clientUuid, peer });
+  }
+
+  /** Perform the rewind {@link yieldObligation} found OWED, and watch it land for the prompt SEND. */
+  async function rewindForPrompt(
+    owed: RewindObligation,
+    current: SessionIdentity,
+    send: { said: conversationv1.UserSaid; keepalive: boolean; clientUuid: string; peer: PeerDeclaration | undefined },
+  ): Promise<void> {
     // INFO, WITH THE ANCHOR'S PROVENANCE. This is the one step that can lose a
     // real prompt, and when it goes wrong the only evidence anyone has is this
     // line naming which turn's assistant record the shim chose to resume at. The
@@ -5585,9 +5608,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       anchor_turn_id: owed.anchorTurnId,
       discarded_keepalive_turns: owed.discardedKeepaliveTurns,
       discarded_span: owed.span.map((turn) => ({ turn_id: turn.turnId, kind: turn.kind, uuids: [...turn.uuids] })),
-      before: keepalive ? "keepalive" : "real_prompt",
+      before: send.keepalive ? "keepalive" : "real_prompt",
     };
-    if (keepalive) {
+    if (send.keepalive) {
       LOGGER.info(
         rewindContext,
         "REWINDING the vendor context past the outstanding keep-alive turn before submitting the next keep-alive; at most one keep-alive is ever in the transcript",
@@ -5611,10 +5634,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     rewindWatch = {
       anchorUuid: owed.resumeSessionAt,
       anchorTurnId: owed.anchorTurnId,
-      said,
-      keepalive,
-      clientUuid,
-      peer,
+      ...send,
     };
   }
 
@@ -5743,7 +5763,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         LOGGER.info({ cause }, "the session stood down under the plain resume that was to replace {replacing}; no query is reopened", { replacing });
         return false;
       }
-      LOGGER.error(
+      // The loss is recorded at ERROR once, where it is stated (onQueryLost).
+      LOGGER.info(
         { cause },
         "the plain resume that was to replace {replacing} ALSO failed; the session's own loss path owns this now", { replacing },
       );
@@ -6505,10 +6526,11 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * A SHIM PROMPT'S WHOLE DELIVERY IS WAITED OUT, not only its rewind: it finds
    * the start in flight, withdraws, and leaves the rewind's watch to carry the
    * start's prompt instead ({@link yieldObligation}). A replacement that began
-   * meanwhile is waited out too.
+   * meanwhile is waited out too. So is a rollback's restart, for a start that
+   * passed the wait at its entry ({@link afterRestart}) before it began.
    */
   function queryReplaced(): Promise<void> | undefined {
-    const underWay = [...shimDeliveries, ...queryReopenings];
+    const underWay = [...shimDeliveries, ...queryReopenings, ...(restartSettling === undefined ? [] : [restartSettling])];
     if (underWay.length === 0) return undefined;
     return Promise.all(underWay).then(() => queryReplaced());
   }
@@ -9037,6 +9059,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     adoptedTurn: () => adopted,
     shimTurnEnded,
     queryReplaced,
+    promptUnsent: () => unsentTurn !== undefined,
     keepaliveYieldBudgetMs: deps.keepaliveYieldBudgetMs ?? KEEPALIVE_YIELD_BUDGET_MS,
     // THE RETRY CHAIN YIELDS TO THE PROMPT FOR THE WHOLE SUBMISSION, and is
     // ended only by a prompt the vendor took (engine/vendor-error-retry.ts).
