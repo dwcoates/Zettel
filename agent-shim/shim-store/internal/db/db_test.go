@@ -10,6 +10,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -43,10 +44,32 @@ func TestMain(m *testing.M) {
 // ---- harness ----
 
 // sink captures both logging destinations so a test can assert the record a
-// branch was required to emit.
+// branch was required to emit. An ERROR record no test expects fails the test
+// it was written in (newSink).
 type sink struct {
 	file   bytes.Buffer
 	stderr bytes.Buffer
+	// expectedErrors is a part of the message of every error record the test
+	// provokes on purpose.
+	expectedErrors []string
+}
+
+// expectError declares that the test provokes an error record mentioning
+// SUBSTRING. assertLogged at "error" declares the record it asserts.
+func (s *sink) expectError(substring string) {
+	s.expectedErrors = append(s.expectedErrors, substring)
+}
+
+// assertNoUnexpectedError fails the test for every error record it did not
+// expect: a store that succeeds and still records an error is lying in one of
+// the two.
+func (s *sink) assertNoUnexpectedError(t *testing.T) {
+	t.Helper()
+	for _, message := range recordsAtLevel(t, s, "error") {
+		if !slices.ContainsFunc(s.expectedErrors, func(part string) bool { return strings.Contains(message, part) }) {
+			t.Errorf("an error record nothing expected: %s", message)
+		}
+	}
 }
 
 func (s *sink) records(t *testing.T) []map[string]any {
@@ -68,12 +91,27 @@ func (s *sink) records(t *testing.T) []map[string]any {
 // assertLogged fails unless some record at `level` mentions `substring`.
 func (s *sink) assertLogged(t *testing.T, level, substring string) {
 	t.Helper()
+	if level == "error" {
+		s.expectError(substring)
+	}
 	for _, record := range s.records(t) {
 		if record["level"] == level && strings.Contains(record["message"].(string), substring) {
 			return
 		}
 	}
 	t.Fatalf("no %s record mentioning %q; log was:\n%s", level, substring, s.file.String())
+}
+
+// assertLoggedAt is assertLogged for a record whose operation is asserted too:
+// the name an operator's query finds it by.
+func (s *sink) assertLoggedAt(t *testing.T, operation, level, substring string) {
+	t.Helper()
+	s.assertLogged(t, level, substring)
+	for _, record := range s.records(t) {
+		if message, _ := record["message"].(string); record["level"] == level && strings.Contains(message, substring) && record["operation"] != operation {
+			t.Errorf("the record %q is of operation %v, want %s", message, record["operation"], operation)
+		}
+	}
 }
 
 // recordsAtLevel returns every message logged at `level`, for an assertion
@@ -127,9 +165,12 @@ func (s *sink) assertContext(t *testing.T, key string, value any) {
 	t.Fatalf("no record with context %s=%v; log was:\n%s", key, value, s.file.String())
 }
 
+// newSink is a logger over a fresh sink, whose unexpected error records fail
+// the test once everything the test opened over it has closed.
 func newSink(t *testing.T) (*sink, *logging.Logger) {
 	t.Helper()
 	s := &sink{}
+	t.Cleanup(func() { s.assertNoUnexpectedError(t) })
 	return s, logging.New(&s.file, &s.stderr, true)
 }
 
@@ -238,6 +279,16 @@ func peerItem(agentID string) *storev1.StoreAgentItem {
 		Body:   "hi",
 		Id:     "u1",
 	}}}
+}
+
+// promptSaying is a prompt to an agent, of its own turn and in its own words.
+func promptSaying(agentID, turn, text string) *storev1.StoreAgentItem {
+	item := promptItem(agentID)
+	item.GetAgentPrompt().Id = &conversationv1.TurnId{Value: turn}
+	item.GetAgentPrompt().Said = &conversationv1.UserSaid{Content: &conversationv1.UserContent{Blocks: []*conversationv1.UserContentBlock{{
+		Block: &conversationv1.UserContentBlock_Text{Text: &conversationv1.TextBlock{Text: text}},
+	}}}}
+	return item
 }
 
 func promptItem(agentID string) *storev1.StoreAgentItem {
@@ -564,7 +615,7 @@ func TestOpenRecordsASupersededSchemaVersionAtInfo(t *testing.T) {
 	defer second.Close() //nolint:errcheck // test teardown
 
 	// Assert
-	s.assertLogged(t, "info", "the on-disk schema is a superseded version")
+	s.assertLoggedAt(t, "store.db.schema", "info", "the on-disk schema is a superseded version")
 	if warned := recordsAtLevel(t, s, "warn"); len(warned) != 0 {
 		t.Fatalf("a superseded schema logged %d warning(s), want none: %v", len(warned), warned)
 	}
@@ -653,7 +704,7 @@ func TestOpenReportsADatabaseCarryingNoSchemaStampAsAnError(t *testing.T) {
 	defer d.Close() //nolint:errcheck // test teardown
 
 	// Assert
-	s.assertLogged(t, "error", "was not created by this binary")
+	s.assertLoggedAt(t, "store.db.schema", "error", "was not created by this binary")
 }
 
 func TestOpenRemovesTheFileOfASupersededDatabase(t *testing.T) {
@@ -738,8 +789,10 @@ func TestOpenReplacesABulkySupersededDatabaseOnASmallCPUBudget(t *testing.T) {
 	if got := scalar[int](t, d, `SELECT COUNT(*) FROM entry`); got != 0 {
 		t.Fatalf("entry rows = %d, want an empty store", got)
 	}
+	// The race detector's own work is no measure of the open's (see
+	// racedetector_on_test.go), so the budget alone is left out under it.
 	const budget = 500 * time.Millisecond
-	if spent > budget {
+	if !raceEnabled && spent > budget {
 		t.Fatalf("opening over a %d MiB superseded database spent %v of CPU, want under %v", info.Size()>>20, spent, budget)
 	}
 }
@@ -1400,6 +1453,7 @@ func TestSettingAnUnreadableDatabaseAsideIsOneErrorRecordNamingTheCauseAndTheFil
 		t.Fatalf("OpenWithOptions = %v, want the file removed and recreated", err)
 	}
 	defer d.Close() //nolint:errcheck // test teardown
+	s.expectError("cannot be read by this binary")
 	var errored []map[string]any
 	for _, record := range s.records(t) {
 		if record["operation"] == "store.db.schema" && record["level"] == "error" {

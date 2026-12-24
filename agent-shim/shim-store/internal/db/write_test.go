@@ -9,10 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/protobuf/proto"
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-store/internal/logging"
+
+	"google.golang.org/protobuf/proto"
 )
 
 // ---- the routing arms ----
@@ -410,6 +411,9 @@ func assertOneWarnNamingWrite(t *testing.T, s *sink, writeID string) {
 	}
 	if len(warned) != 1 {
 		t.Fatalf("warn records = %v, want exactly one", warned)
+	}
+	if operation := warned[0]["operation"]; operation != "store.db.write-batch" {
+		t.Fatalf("warn record's operation = %v, want store.db.write-batch", operation)
 	}
 	if context, _ := warned[0]["context"].(map[string]any); context["write_id"] != writeID {
 		t.Fatalf("warn record = %v, want it to name write_id %q", warned[0], writeID)

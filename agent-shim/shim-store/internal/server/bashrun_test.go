@@ -2,9 +2,11 @@ package server
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+	"zettel/shim-store/internal/db"
 	"zettel/shim-store/internal/testclose"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -36,6 +38,20 @@ func lostBashRow(run string) BashRowWritten {
 		Cause: &conversationv1.AgentBashInterrupted_Lost{Lost: &conversationv1.DetachedLost{}},
 	}}
 	return row
+}
+
+// bashArms reads a watch to its end and names each row it delivered by the arm
+// bashRow gave it.
+func bashArms(stream *connect.ServerStreamForClient[storev1.WatchBashRunResponse]) []string {
+	var arms []string
+	for stream.Receive() {
+		arm := "start"
+		if db.BashRowIsTerminal(stream.Msg().GetRow()) {
+			arm = "terminal"
+		}
+		arms = append(arms, arm)
+	}
+	return arms
 }
 
 // bashWatcher is one WatchBashRun call driven off its own goroutine, because a
@@ -169,17 +185,14 @@ func TestWatchBashRunEndsAfterReplayingAnAlreadyStoredTerminal(t *testing.T) {
 	// Act.
 	w := startBashWatch(h, context.Background(), "run-1")
 	stream := w.open(t)
-	var rows int
-	for stream.Receive() {
-		rows++
-	}
+	rows := bashArms(stream)
 
 	// Assert.
 	if err := stream.Err(); err != nil {
 		t.Fatalf("stream error = %v, want a clean natural end", err)
 	}
-	if rows != 2 {
-		t.Fatalf("rows = %d, want 2", rows)
+	if want := []string{"start", "terminal"}; !slices.Equal(rows, want) {
+		t.Fatalf("rows = %v, want %v", rows, want)
 	}
 }
 
@@ -443,17 +456,14 @@ func TestWatchBashRunReplaysARowStoredAfterTheTerminal(t *testing.T) {
 	// Act.
 	w := startBashWatch(h, context.Background(), "run-1")
 	stream := w.open(t)
-	var rows int
-	for stream.Receive() {
-		rows++
-	}
+	rows := bashArms(stream)
 
 	// Assert.
 	if err := stream.Err(); err != nil {
 		t.Fatalf("stream error = %v, want a clean natural end", err)
 	}
-	if rows != 3 {
-		t.Fatalf("rows = %d, want every stored row including the one after the terminal", rows)
+	if want := []string{"start", "terminal", "start"}; !slices.Equal(rows, want) {
+		t.Fatalf("rows = %v, want %v: every stored row in its order, the one after the terminal included", rows, want)
 	}
 }
 

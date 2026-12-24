@@ -286,6 +286,7 @@ func TestOpenRefusesUnsafeAddresses(t *testing.T) {
 		addr string
 	}{
 		{name: "a wildcard bind would publish stacks to the network", addr: "0.0.0.0:6060"},
+		{name: "an IPv6 wildcard bind", addr: "[::]:6060"},
 		{name: "an empty host is a wildcard bind", addr: ":6060"},
 		{name: "a routable host is not loopback", addr: "10.0.0.4:6060"},
 		{name: "a bare port is neither a socket path nor an address", addr: "6060"},

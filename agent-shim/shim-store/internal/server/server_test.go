@@ -49,6 +49,32 @@ func TestMain(m *testing.M) {
 type syncBuffer struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
+	// expectedErrors are the operations whose error records the test provokes
+	// on purpose.
+	expectedErrors []string
+}
+
+// expectError declares that the test provokes an error record of OPERATION.
+// findRecord and oneNormalRecord declare the one they are asked for.
+func (b *syncBuffer) expectError(operation string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.expectedErrors = append(b.expectedErrors, operation)
+}
+
+// failOnUnexpectedErrors fails the test at its end for every error record it
+// did not expect: a server that answers well and still records an error is
+// lying in one of the two. Registered before the server is, it runs once the
+// server has stopped.
+func (b *syncBuffer) failOnUnexpectedErrors(t *testing.T) {
+	t.Helper()
+	t.Cleanup(func() {
+		for _, rec := range records(t, b) {
+			if rec.Level == "error" && !slices.Contains(b.expectedErrors, rec.Operation) {
+				t.Errorf("an error record nothing expected: %+v", rec)
+			}
+		}
+	})
 }
 
 // Reset drops everything recorded so far, so a test asserts only what its
@@ -97,6 +123,9 @@ func records(t *testing.T, sink *syncBuffer) []logRecord {
 
 func findRecord(t *testing.T, sink *syncBuffer, operation, level string) (logRecord, bool) {
 	t.Helper()
+	if level == "error" {
+		sink.expectError(operation)
+	}
 	for _, rec := range records(t, sink) {
 		if rec.Operation == operation && rec.Level == level {
 			return rec, true
@@ -119,6 +148,9 @@ func oneNormalRecord(t *testing.T, sink *syncBuffer) logRecord {
 	}
 	if len(normal) != 1 {
 		t.Fatalf("normal-level records = %+v, want exactly one", normal)
+	}
+	if normal[0].Level == "error" {
+		sink.expectError(normal[0].Operation)
 	}
 	return normal[0]
 }
@@ -476,6 +508,7 @@ func h2cClient() *http.Client {
 func newHarness(t *testing.T, store Store, watchBuffer int) *harness {
 	t.Helper()
 	sink := &syncBuffer{}
+	sink.failOnUnexpectedErrors(t)
 	log := logging.New(sink, io.Discard, true)
 	srv := New(store, log, watchBuffer)
 	ts := httptest.NewServer(srv.Handler())
@@ -1427,6 +1460,7 @@ func TestOutstandingTokensIsZeroAfterAOneTurnSessionsPageOnlyOpens(t *testing.T)
 func TestShutdownStatesTheOutstandingTokens(t *testing.T) {
 	// Arrange: two page-only opens mint no token, so the shutdown owes none.
 	sink := &syncBuffer{}
+	sink.failOnUnexpectedErrors(t)
 	srv := New(newFakeStore(), logging.New(sink, io.Discard, true), 0)
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
@@ -3762,6 +3796,7 @@ func TestServesOverH2CWithPriorKnowledge(t *testing.T) {
 	// Arrange. No TLS anywhere: the h2c wrapper is what makes an HTTP/2
 	// prior-knowledge client work on the same cleartext socket.
 	sink := &syncBuffer{}
+	sink.failOnUnexpectedErrors(t)
 	srv := New(newFakeStore(), logging.New(sink, io.Discard, true), 0)
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
@@ -3781,8 +3816,12 @@ func TestServesOverH2CWithPriorKnowledge(t *testing.T) {
 }
 
 func TestServesTheJSONCodec(t *testing.T) {
-	// Arrange. A plain POST with a JSON body is the shape a curl probe uses.
-	h := newHarness(t, newFakeStore(), 0)
+	// Arrange. A plain POST with a JSON body is the shape a curl probe uses,
+	// and it reads the answer's own names: Connect's client would accept them
+	// spelled either way.
+	store := newFakeStore()
+	store.live = &storev1.GetLiveWorkSuccess{LiveAgents: []*conversationv1.AgentId{agentID("sub-json")}}
+	h := newHarness(t, store, 0)
 
 	// Act.
 	res, err := h.http.Post(h.url+storev1connect.ShimStoreGetLiveWorkProcedure, "application/json", strings.NewReader(`{"session":{"value":"main-1"}}`))
@@ -3803,8 +3842,13 @@ func TestServesTheJSONCodec(t *testing.T) {
 	if err := json.Unmarshal(body, &decoded); err != nil {
 		t.Fatalf("decode %s: %v", body, err)
 	}
-	if _, ok := decoded["success"]; !ok {
-		t.Fatalf("body = %s, want a success arm", body)
+	success, _ := decoded["success"].(map[string]any)
+	agents, _ := success["liveAgents"].([]any)
+	if len(agents) != 1 {
+		t.Fatalf("body = %s, want success.liveAgents to hold one agent", body)
+	}
+	if agent, _ := agents[0].(map[string]any); agent["value"] != "sub-json" {
+		t.Fatalf("body = %s, want success.liveAgents[0].value to be sub-json", body)
 	}
 }
 
@@ -3932,6 +3976,7 @@ func TestServesOverAUnixSocket(t *testing.T) {
 	// Arrange. macOS caps sun_path at ~104 bytes, so the path is short by
 	// construction rather than under t.TempDir().
 	sink := &syncBuffer{}
+	sink.failOnUnexpectedErrors(t)
 	log := logging.New(sink, io.Discard, true)
 	path := shortSocketPath(t)
 	ln, err := Listen(path, log)
@@ -4375,13 +4420,12 @@ func TestAServerOriginRefusalNeverReachesTheStore(t *testing.T) {
 			}
 			return resp.Msg.GetFailure().GetInvalidRequest().GetField(), resp.Msg.GetFailure() != nil, nil
 		}},
-		// GetLiveWorkFailure has one arm, storage_failure, which carries no field.
-		{name: "GetLiveWork: no session", call: func(h *harness) (string, bool, error) {
+		{name: "GetLiveWork: no session", wantField: "session", call: func(h *harness) (string, bool, error) {
 			resp, err := h.client.GetLiveWork(context.Background(), connect.NewRequest(&storev1.GetLiveWorkRequest{}))
 			if err != nil {
 				return "", false, err
 			}
-			return "", resp.Msg.GetFailure() != nil, nil
+			return resp.Msg.GetFailure().GetInvalidRequest().GetField(), resp.Msg.GetFailure() != nil, nil
 		}},
 	}
 	for _, tc := range tests {
@@ -4440,6 +4484,7 @@ func TestASendThatFailsIsAWarningUnlessTheWatcherLeft(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			sink := &syncBuffer{}
+			sink.failOnUnexpectedErrors(t)
 			srv := New(newFakeStore(), logging.New(sink, io.Discard, true), 0)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()

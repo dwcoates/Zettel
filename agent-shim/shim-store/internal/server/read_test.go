@@ -55,6 +55,7 @@ type readHarness struct {
 func newReadHarness(t *testing.T, store ReadStore) *readHarness {
 	t.Helper()
 	sink := &syncBuffer{}
+	sink.failOnUnexpectedErrors(t)
 	srv := NewRead(store, logging.New(sink, io.Discard, true))
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)

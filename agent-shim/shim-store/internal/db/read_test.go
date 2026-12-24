@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -694,8 +695,8 @@ func TestAPromptLandsInItsRecipientsBookAlone(t *testing.T) {
 	// Arrange: a prompt to the main agent, and one to its subagent.
 	d, _ := newStore(t)
 	writeOK(t, d,
-		pageEntry("w-main", "turn-main", "main", promptItem("main")),
-		pageEntry("w-sub", "turn-sub", "sub-1", promptItem("sub-1")),
+		pageEntry("w-main", "turn-main", "main", promptSaying("main", "turn-main", "to main")),
+		pageEntry("w-sub", "turn-sub", "sub-1", promptSaying("sub-1", "turn-sub", "to the subagent")),
 	)
 
 	// Act
@@ -706,12 +707,27 @@ func TestAPromptLandsInItsRecipientsBookAlone(t *testing.T) {
 	if mainErr != nil || subErr != nil {
 		t.Fatalf("OpenPage: %v, %v", mainErr, subErr)
 	}
-	if got := len(mainBook.Page.GetLines()); got != 1 {
-		t.Fatalf("main's book holds %d line(s), want only its own prompt", got)
+	if got := promptLabels(mainBook.Page); !slices.Equal(got, []string{"turn-main: to main"}) {
+		t.Fatalf("main's book holds %q, want only its own prompt", got)
 	}
-	if got := len(subBook.Page.GetLines()); got != 1 {
-		t.Fatalf("the subagent's book holds %d line(s), want its own prompt", got)
+	if got := promptLabels(subBook.Page); !slices.Equal(got, []string{"turn-sub: to the subagent"}) {
+		t.Fatalf("the subagent's book holds %q, want only its own prompt", got)
 	}
+}
+
+// promptLabels renders each line of a page as the prompt it serves, its turn
+// and its words; a line that is no prompt renders as neither.
+func promptLabels(page *storev1.AgentSessionPage) []string {
+	var out []string
+	for _, line := range page.GetLines() {
+		prompt := line.GetLine().GetAgentItem().GetAgentPrompt()
+		label := prompt.GetId().GetValue() + ":"
+		for _, block := range prompt.GetSaid().GetContent().GetBlocks() {
+			label += " " + block.GetText().GetText()
+		}
+		out = append(out, label)
+	}
+	return out
 }
 
 // ---- ReadPage ----
@@ -771,6 +787,34 @@ func TestAnUpsertMidWalkKeepsTheRowsPlaceInTheContinuation(t *testing.T) {
 	}
 }
 
+func TestReadPageNeverReturnsAnUnservedRow(t *testing.T) {
+	// Arrange: an unserved row stored between two real lines.
+	d, _ := newStore(t)
+	older := seedBook(t, d, "agent-1", 1)
+	writeOK(t, d, unservedEntry("w-k", "u-k", &storev1.StoreUnservedItem{
+		UnservedItem: &storev1.StoreUnservedItem_VendorSpecific{VendorSpecific: &storev1.StoreVendorSpecific{Kind: "hook", Raw: rawRecord("hook")}},
+	}))
+	newer := seedBook(t, d, "agent-1", 1)
+
+	// Act
+	page, err := d.ReadPage(ctx(), "agent-1", newer[0])
+
+	// Assert
+	if err != nil {
+		t.Fatalf("ReadPage: %v", err)
+	}
+	var got []string
+	for _, line := range page.GetLines() {
+		got = append(got, line.GetAt().GetValue())
+	}
+	if !slices.Equal(got, []string{older[0].GetValue()}) {
+		t.Fatalf("continuation = %v, want only the older real line %q", got, older[0].GetValue())
+	}
+	if page.GetFloor() == nil {
+		t.Fatal("boundary = more, want floor: only an unserved row is left out")
+	}
+}
+
 func TestReadPageReportsTheFloorAtTheOldestRetainedLine(t *testing.T) {
 	// Arrange
 	d, _ := newStore(t)
@@ -808,19 +852,33 @@ func TestReadPageRefusesAnUnsetAfterPointer(t *testing.T) {
 }
 
 func TestReadPageRefusesAPointerFromAnotherBook(t *testing.T) {
-	// Arrange
-	d, s := newStore(t)
-	other := seedBook(t, d, "agent-2", 1)
-	seedBook(t, d, "agent-1", 1)
-
-	// Act
-	_, err := d.ReadPage(ctx(), "agent-1", other[0])
-
-	// Assert
-	if !errors.Is(err, ErrStalePointer) {
-		t.Fatalf("error = %v, want ErrStalePointer", err)
+	tests := []struct {
+		name string
+		// seed makes agent-1 a book the store knows.
+		seed func(t *testing.T, d *DB)
+	}{
+		{name: "a book with a line of its own", seed: func(t *testing.T, d *DB) { seedBook(t, d, "agent-1", 1) }},
+		{name: "a known book with no line yet", seed: func(t *testing.T, d *DB) {
+			writeOK(t, d, pageEntry("w-spawn", "u-spawn", "agent-2", frameItem(activityFrame("agent-2", "act-spawn", subagentStart("agent-1")))))
+		}},
 	}
-	s.assertTracedRefusal(t, "names no line of book")
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			d, s := newStore(t)
+			other := seedBook(t, d, "agent-2", 1)
+			tc.seed(t, d)
+
+			// Act
+			_, err := d.ReadPage(ctx(), "agent-1", other[0])
+
+			// Assert
+			if !errors.Is(err, ErrStalePointer) {
+				t.Fatalf("error = %v, want ErrStalePointer", err)
+			}
+			s.assertTracedRefusal(t, "names no line of book")
+		})
+	}
 }
 
 // ---- LinesSince ----
