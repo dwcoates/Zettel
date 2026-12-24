@@ -2,6 +2,7 @@ package storagesweep
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -82,6 +83,37 @@ func TestTheLogsRuleJudgesAWorkspaceByItsLastTouch(t *testing.T) {
 			}
 			if report.Kept[tt.wantKept] != 1 || len(report.Removed) != 0 {
 				t.Fatalf("report %+v, want one kept as %s", report, tt.wantKept)
+			}
+		})
+	}
+}
+
+func TestTheLogsRuleFindsAWorkspaceByAnyOfItsFiles(t *testing.T) {
+	const id = "00000000000000aa"
+	tests := []struct {
+		name, file    string
+		wantDiscarded bool
+	}{
+		{"a warnings file alone", "zettel-" + id + "-shim-1.warn.log", true},
+		{"a generation alone", "zettel-" + id + "-webapp-1.log.2", true},
+		{"a file under the former name", "agent" + "-repl-" + id + "-daemon-1.log", true},
+		{"a file of no known shape", "zettel-" + id + "-notes.txt", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the workspace's only file is the case's.
+			w := newWorld(t)
+			w.logged(id, 6*day, removedLog("/logs/a.log", 7))
+			if err := os.Rename(filepath.Join(w.logsDir(), "zettel-"+id+"-daemon-1.log"), filepath.Join(w.logsDir(), tt.file)); err != nil {
+				t.Fatalf("rename: %v", err)
+			}
+
+			// Act.
+			w.sweep(false)
+
+			// Assert.
+			if discarded := len(w.logs.calls) == 1; discarded != tt.wantDiscarded {
+				t.Fatalf("discard calls %+v, want discarded %v", w.logs.calls, tt.wantDiscarded)
 			}
 		})
 	}

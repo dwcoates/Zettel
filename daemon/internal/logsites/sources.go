@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+
+	"zettel/daemon/internal/dlog"
 )
 
 // A Dir is one directory whose log files the pass reads: every regular file
@@ -28,11 +30,19 @@ const generation = `(\.[1-9][0-9]*)?`
 // before the final `.log`).
 const warnings = `(\.warn)?`
 
-// stateLogFile matches every JSONL log under the state root's logs
-// directory (logging-contract.md "Persistence layout"): the run logs, the
-// Emacs central log, and every workspace target of every runtime, each with
-// its warnings file.
-var stateLogFile = regexp.MustCompile(`^((daemon|thaw-guard)\.run|emacs\.central|zettel-[0-9a-f]+-(daemon|shim|webapp|sidecar|emacs)-[A-Za-z0-9]+)` + warnings + `\.log` + generation + `$`)
+// centralLogFile matches every JSONL log under the state root's logs directory
+// that belongs to no workspace: the run logs and the Emacs central log, each
+// with its warnings file.
+var centralLogFile = regexp.MustCompile(`^((daemon|thaw-guard)\.run|emacs\.central)` + warnings + `\.log` + generation + `$`)
+
+// isStateLogFile answers whether base is a JSONL log under the state root's
+// logs directory (logging-contract.md "Persistence layout"): a central one, or
+// a workspace target of any runtime and any shape the daemon may remove
+// (dlog.ParseWorkspaceLogName), so no file goes without having been tallied.
+func isStateLogFile(base string) bool {
+	_, workspace := dlog.ParseWorkspaceLogName(base)
+	return workspace || centralLogFile.MatchString(base)
+}
 
 // cacheLogFile matches every Zettel service's own JSONL log under the
 // cache root's log directory: the store, the sidecar, learn, the Zettel launcher, the test
@@ -40,7 +50,7 @@ var stateLogFile = regexp.MustCompile(`^((daemon|thaw-guard)\.run|emacs\.central
 var cacheLogFile = regexp.MustCompile(`^(shim-store|shim-claude-sidecar|learn|launcher|tests|sockethold-[a-z]+)` + warnings + `\.log` + generation + `$`)
 
 // StateLogs is the state root's logs directory, as a Dir.
-func StateLogs(dir string) Dir { return Dir{Path: dir, Owned: stateLogFile.MatchString} }
+func StateLogs(dir string) Dir { return Dir{Path: dir, Owned: isStateLogFile} }
 
 // CacheLogs is the cache root's log directory, as a Dir.
 func CacheLogs(dir string) Dir { return Dir{Path: dir, Owned: cacheLogFile.MatchString} }

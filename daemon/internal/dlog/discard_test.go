@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/logging"
+
 	"golang.org/x/sys/unix"
 )
 
@@ -19,6 +21,9 @@ type discardFixture struct {
 	id      string
 	link    string
 	target  string
+	// warnings and warningsLink are the target's warnings file and its link.
+	warnings     string
+	warningsLink string
 }
 
 func newDiscardFixture(t *testing.T) discardFixture {
@@ -35,7 +40,8 @@ func newDiscardFixture(t *testing.T) discardFixture {
 	if err != nil {
 		t.Fatalf("read the canonical link: %v", err)
 	}
-	return discardFixture{s: s, logsDir: filepath.Dir(runLog), dir: dir, id: mintedTestID(dir), link: link, target: target}
+	return discardFixture{s: s, logsDir: filepath.Dir(runLog), dir: dir, id: mintedTestID(dir), link: link, target: target,
+		warnings: logging.WarningsPath(target), warningsLink: logging.WarningsPath(link)}
 }
 
 // present reports whether path names anything, a dangling link included.
@@ -63,13 +69,14 @@ func TestDiscardWorkspaceRemovesItsTargetsAndTheLinksThatNamedThem(t *testing.T)
 	if err != nil {
 		t.Fatalf("DiscardWorkspace: %v", err)
 	}
-	if len(report.Removed) != 1 || report.Removed[0].Path != f.target || report.Removed[0].Bytes != info.Size() {
-		t.Fatalf("Removed = %+v, want the one target %s with %d bytes", report.Removed, f.target, info.Size())
+	if want := (DiscardedLog{Path: f.target, Bytes: info.Size()}); len(report.Removed) != 2 || !slices.Contains(report.Removed, want) ||
+		!slices.Contains(report.Removed, DiscardedLog{Path: f.warnings}) {
+		t.Fatalf("Removed = %+v, want %+v and its empty warnings file", report.Removed, want)
 	}
-	if len(report.Links) != 1 || report.Links[0] != f.link {
-		t.Fatalf("Links = %v, want %s", report.Links, f.link)
+	if want := []string{f.link, f.warningsLink}; !slices.Equal(report.Links, want) {
+		t.Fatalf("Links = %v, want %v", report.Links, want)
 	}
-	if present(t, f.target) || present(t, f.link) {
+	if present(t, f.target) || present(t, f.link) || present(t, f.warnings) || present(t, f.warningsLink) {
 		t.Fatalf("the target or its canonical link is still on disk")
 	}
 }
@@ -96,6 +103,37 @@ func TestDiscardWorkspaceLeavesOtherWorkspacesAndEmacsFilesAlone(t *testing.T) {
 	}
 }
 
+func TestDiscardWorkspaceRemovesItsFilesUnderTheFormerName(t *testing.T) {
+	// Arrange: daemon-written files this workspace and another left under the
+	// former name, and this workspace's Emacs file.
+	f := newDiscardFixture(t)
+	mine := []string{"-daemon-1.log", "-shim-2.warn.log", "-webapp-3.log.5"}
+	kept := []string{formerLogPrefix + f.id + "-emacs-AbCdEf.log", formerLogPrefix + "ffffffffffffffff-daemon-1.log"}
+	for _, tail := range mine {
+		createIn(t, f.logsDir, formerLogPrefix+f.id+tail)
+	}
+	for _, name := range kept {
+		createIn(t, f.logsDir, name)
+	}
+
+	// Act.
+	if _, err := f.s.DiscardWorkspace(f.dir, f.id, false); err != nil {
+		t.Fatalf("DiscardWorkspace: %v", err)
+	}
+
+	// Assert.
+	for _, tail := range mine {
+		if present(t, filepath.Join(f.logsDir, formerLogPrefix+f.id+tail)) {
+			t.Errorf("the workspace's file %s under the former name is still on disk", tail)
+		}
+	}
+	for _, name := range kept {
+		if !present(t, filepath.Join(f.logsDir, name)) {
+			t.Errorf("%s was removed, want it left alone", name)
+		}
+	}
+}
+
 func TestDiscardWorkspaceSkipsAFamilyAnotherWriterHolds(t *testing.T) {
 	// Arrange: a second descriptor holds the target's shared lock, as a shim
 	// that inherited it does.
@@ -116,8 +154,9 @@ func TestDiscardWorkspaceSkipsAFamilyAnotherWriterHolds(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DiscardWorkspace: %v", err)
 	}
-	if len(report.Removed) != 0 || len(report.Links) != 0 || len(report.Held) != 1 || report.Held[0] != f.target {
-		t.Fatalf("report = %+v, want only the held target %s", report, f.target)
+	if len(report.Removed) != 1 || report.Removed[0].Path != f.warnings || !slices.Equal(report.Links, []string{f.warningsLink}) ||
+		!slices.Equal(report.Held, []string{f.target}) {
+		t.Fatalf("report = %+v, want %s held and only its unheld warnings file removed", report, f.target)
 	}
 	if !present(t, f.target) || !present(t, f.link) {
 		t.Fatalf("a held family or its canonical link was removed")
@@ -135,8 +174,8 @@ func TestDiscardWorkspaceJudgingOnlyRemovesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DiscardWorkspace: %v", err)
 	}
-	if len(report.Removed) != 1 || report.Removed[0].Path != f.target || len(report.Links) != 1 {
-		t.Fatalf("report = %+v, want the target and its link judged removable", report)
+	if len(report.Removed) != 2 || report.Removed[0].Path != f.target || report.Removed[1].Path != f.warnings || len(report.Links) != 2 {
+		t.Fatalf("report = %+v, want the target, its warnings file and both links judged removable", report)
 	}
 	if !present(t, f.target) || !present(t, f.link) {
 		t.Fatalf("a judgement removed the target or its canonical link")
@@ -161,7 +200,7 @@ func TestDiscardWorkspaceKeepsALinkNamingSomethingElse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DiscardWorkspace: %v", err)
 	}
-	if len(report.Links) != 0 || !present(t, f.link) {
+	if !slices.Equal(report.Links, []string{f.warningsLink}) || !present(t, f.link) {
 		t.Fatalf("Links = %v; a link naming a file that was not removed must stay", report.Links)
 	}
 }
@@ -201,8 +240,8 @@ func TestDiscardWorkspaceOfAGoneDirectoryRemovesItsTargets(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DiscardWorkspace: %v", err)
 	}
-	if len(report.Removed) != 1 || len(report.Links) != 0 || present(t, f.target) {
-		t.Fatalf("report = %+v, want the target removed and no link named", report)
+	if len(report.Removed) != 2 || len(report.Links) != 0 || present(t, f.target) || present(t, f.warnings) {
+		t.Fatalf("report = %+v, want the target and its warnings file removed and no link named", report)
 	}
 }
 

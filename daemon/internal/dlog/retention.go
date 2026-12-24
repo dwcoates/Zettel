@@ -23,10 +23,13 @@ import (
 //   - every daemon-written family nobody holds -- a closed workspace's
 //     targets, an older instance's generations -- by logging.PruneDirectory.
 //
-// Emacs's own files in the same directory (`emacs.central.log`, the
-// `zettel-<id>-emacs-*.log` targets) are NEVER touched here: Emacs opens
-// them per write and holds no lock, so the shared lock the prune relies on
-// cannot speak for them, and Emacs ages them itself (lisp/core.el).
+// Emacs's own files in the same directory (`emacs.central.log` and its
+// workspace targets, under the product's former name too) are NEVER touched
+// here: Emacs opens them per write and holds no lock, so the shared lock the
+// prune relies on cannot speak for them, and Emacs ages them itself
+// (lisp/core.el). A target under the former name is no exception: Emacs still
+// appends to whatever file in this directory a canonical link names
+// (`zettel-workspace--emacs-log-owned-target-p').
 const (
 	// retentionFirst is how long after boot the first pass runs: past the
 	// boot's own sink opens, and soon enough that a daemon restarted often
@@ -36,15 +39,20 @@ const (
 	retentionEvery = logging.DefaultExpireInterval
 )
 
-// daemonLogFamily matches the base of every log family the daemon writes under
-// the state root's logs directory: the run log and its warnings file, the
-// stdio log, and the per-workspace targets createTarget mints for every sink
-// and its warnings twin (an older instance's 8-hex directory-hash names
-// included).
-var daemonLogFamily = regexp.MustCompile(`^(daemon\.run(\.warn)?\.log|daemon\.stdio\.log|zettel-[0-9a-f]+-(daemon|shim|webapp|sidecar)-[A-Za-z0-9]+(\.warn)?\.log)$`)
+// daemonCentralLogFamily matches the base of every log family of the daemon's
+// own: the run log, its warnings file and the stdio log.
+var daemonCentralLogFamily = regexp.MustCompile(`^daemon\.(run(\.warn)?|stdio)\.log$`)
 
-// isDaemonLogFamily answers whether base names a daemon-written log family.
-func isDaemonLogFamily(base string) bool { return daemonLogFamily.MatchString(base) }
+// isDaemonLogFamily answers whether base names a log family the daemon writes
+// under the state root's logs directory: its own, or a workspace target of any
+// shape such a target has had (ParseWorkspaceLogName).
+func isDaemonLogFamily(base string) bool {
+	if daemonCentralLogFamily.MatchString(base) {
+		return true
+	}
+	_, ok := isDaemonWorkspaceLog(base)
+	return ok
+}
 
 // retainedDir is one directory RetainDirectory added to the pass.
 type retainedDir struct {

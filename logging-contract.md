@@ -41,8 +41,15 @@ A daemon-owned target the daemon MINTS is named
 minted 16-hex workspace id. A target an earlier instance minted under the
 8-character directory hash is APPENDED TO wherever the canonical link still
 names it, under the standing-target rule above: nothing is renamed, no history
-is orphaned, and only a new target carries the current scheme. The runtime
-records the scheme it used at INFO when it opens a sink.
+is orphaned, and only a new target carries the current scheme. The same holds
+for a target minted before the product was called Zettel, whose name begins
+with the former name. The runtime records the scheme it used at INFO when it
+opens a sink.
+
+`dlog.ParseWorkspaceLogName` is the daemon's one reader of these names, in every
+shape they have had. The retention pass, a workspace's discard, the storage
+sweep, the log site tally and the log size metric all ask it, and a file whose
+name it does not know is left alone.
 
 The daemon opens its workspace targets with append semantics and manages a
 64 MiB cap for `daemon.log`, `shim.log`, `webapp.log`, and `sidecar.log`.
@@ -182,7 +189,9 @@ that has proved no writer is left, renames or removes it:
   at first idle and then hourly. Emacs opens per write, so a removed target
   is created afresh by the next record, and a canonical link left naming
   nothing is retired on the next roster push. The daemon's pass never matches
-  an Emacs file, and the Emacs sweep never matches a daemon file.
+  an Emacs file, under the former name either, since Emacs appends to whatever
+  file of the `logs/` directory a canonical link names; and the Emacs sweep
+  never matches a daemon file.
 
 The daemon's stdout and stderr, which the Emacs detacher points at
 `<state>/logs/daemon.stdio.log`, are taken over at boot: the daemon re-opens

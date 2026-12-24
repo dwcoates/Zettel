@@ -30,6 +30,11 @@ func TestIsDaemonLogFamily(t *testing.T) {
 		{"zettel-0054899b8c24410e-shim-1.warn.log", true},
 		{"zettel-0054899b8c24410e-emacs-9A8fUl.warn.log", false},
 		{"zettel-0054899b8c24410e-emacs-9A8fUl.log", false},
+		{formerLogPrefix + "0054899b8c24410e-daemon-1.log", true},
+		{formerLogPrefix + "0054899b8c24410e-shim-1.warn.log", true},
+		{formerLogPrefix + "0054899b8c24410e-emacs-9A8fUl.log", false},
+		{formerLogPrefix + "notes.log", false},
+		{"zettel-0054899b8c24410e-daemon-1.log.1", false},
 		{"emacs.central.log", false},
 		{"daemon.run.log.1", false},
 		{"merge-diag.txt", false},
@@ -98,6 +103,11 @@ func TestRetainOnceRemovesOnlyExpiredDaemonFamiliesNobodyHolds(t *testing.T) {
 		{name: "an expired run log generation", file: "daemon.run.log.4", stale: true},
 		{name: "a fresh orphan workspace target", file: "zettel-0054899b8c24410e-webapp-1.log", wantKept: true},
 		{name: "an expired Emacs target", file: "zettel-0054899b8c24410e-emacs-9A8fUl.log", stale: true, wantKept: true},
+		{name: "an expired target under the former name", file: formerLogPrefix + "0054899b8c24410e-daemon-1.log", stale: true},
+		{name: "an expired warnings generation under the former name", file: formerLogPrefix + "0054899b8c24410e-webapp-1.warn.log.2", stale: true},
+		{name: "a fresh target under the former name", file: formerLogPrefix + "0054899b8c24410e-shim-1.log", wantKept: true},
+		{name: "an expired Emacs target under the former name", file: formerLogPrefix + "0054899b8c24410e-emacs-9A8fUl.log", stale: true, wantKept: true},
+		{name: "an expired file of no known shape", file: formerLogPrefix + "notes.log", stale: true, wantKept: true},
 		{name: "an expired Emacs central generation", file: "emacs.central.log.2", stale: true, wantKept: true},
 	}
 	for _, tc := range cases {
@@ -119,6 +129,28 @@ func TestRetainOnceRemovesOnlyExpiredDaemonFamiliesNobodyHolds(t *testing.T) {
 				t.Fatalf("%s kept = %v, want %v", tc.file, kept, tc.wantKept)
 			}
 		})
+	}
+}
+
+func TestRetainOnceKeepsAnExpiredFormerNameFileAWriterHolds(t *testing.T) {
+	// Arrange: a shim that inherited the descriptor holds its shared lock.
+	f := newRetentionFixture(t)
+	path := f.file(t, formerLogPrefix+"0054899b8c24410e-shim-1.log", f.stale())
+	holder, err := os.Open(path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = holder.Close() })
+	if err := unix.Flock(int(holder.Fd()), unix.LOCK_SH); err != nil {
+		t.Fatalf("hold: %v", err)
+	}
+
+	// Act.
+	f.s.retainOnce(f.now)
+
+	// Assert.
+	if _, err := os.Lstat(path); err != nil {
+		t.Fatalf("the held file is gone: %v", err)
 	}
 }
 
