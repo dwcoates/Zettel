@@ -43,6 +43,7 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/unconfigured"
+	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -158,6 +159,9 @@ type CreateSpec struct {
 	// value a bare CreateSpec{} carries is no kind, which validateCreate
 	// refuses.
 	originator lifecycleconfig.Originator
+	// steps times the create (pendingCreate.steps), set by the pending-create
+	// set as it runs the request; no part of the request itself.
+	steps *workspacesteps.Timer
 	// standing is whether the create is one of the daemon's own standing
 	// workspaces (leadSpec), whose Name is a standing name
 	// (IsStandingName). Settable only inside this package, so no request off
@@ -1055,6 +1059,9 @@ type Deps struct {
 	// ColdGateAnswers counts every cold gate answered, by the choice and how
 	// the answer ended (runtimemetrics.Surface). Required.
 	ColdGateAnswers ColdGateAnswerTelemetry
+	// Steps records where each create's and each open's time went
+	// (runtimemetrics.Surface). Required.
+	Steps workspacesteps.Recorder
 	// Browser opens a clicked link in the pinned external browser.
 	Browser externalbrowser.Opener
 	// Configuration is the Configuration Monitor: a verb serving a workspace
@@ -1541,6 +1548,8 @@ func New(deps Deps) (Verbs, error) {
 		return nil, missing("a state client")
 	case deps.ColdGateAnswers == nil:
 		return nil, missing("the cold gate answers' telemetry")
+	case deps.Steps == nil:
+		return nil, missing("the create and open steps' recorder")
 	case deps.Configuration == nil:
 		return nil, missing("the Configuration Monitor")
 	case deps.Derived == nil:

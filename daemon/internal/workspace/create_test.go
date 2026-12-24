@@ -20,10 +20,12 @@ import (
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/workspacesteps"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -3765,5 +3767,135 @@ func TestAWorktreeStepThatStopsMovingFailsTheCreateNamingItsQuietSpell(t *testin
 		Message: "the worktree step stopped making progress; git was killed and the create fails"})
 	if !ok || record.Context["quiet_ms"] != time.Minute.Milliseconds() {
 		t.Fatalf("no stall record carrying quiet_ms in %+v", f.log.logger.Records())
+	}
+}
+
+// createWork is what a create does, for the work clock: its admission by the
+// create gate, a naming call, a fetch, its creation job recorded, a worktree
+// cut, a registration, its spawn facts, a creation script, a session started, a prompt
+// submitted, the roster drawn, and a failed one's session stopped, worktree
+// destroyed and job removed.
+func createWork(f *fixture) []work {
+	return []work{
+		{"admitted", once(func() bool { return f.creates.InFlight() > 0 })},
+		{"named", func() int {
+			f.headless.mu.Lock()
+			defer f.headless.mu.Unlock()
+			return len(f.headless.calls)
+		}},
+		{"fetched", func() int { return len(f.git.fetched) }},
+		{"job", func() int { return len(f.db.putJobs) }},
+		{"cut", func() int { return len(f.git.created) }},
+		{"registered", func() int { return len(f.db.registered) }},
+		{"spawn_facts", func() int { return len(f.db.putSessions) }},
+		{"script", func() int { return len(f.hooks.calls) }},
+		{"started", func() int { return len(f.fleet.startCalls) }},
+		{"prompted", func() int { return len(f.queue.submissions) }},
+		{"roster", func() int { return len(f.sidebar.snapshotRegistries()) }},
+		{"destroyed", func() int { return len(f.git.nuked) }},
+		{"job_dropped", func() int { return len(f.db.deletedJobs) }},
+	}
+}
+
+func TestACreateIsTimedStepByStep(t *testing.T) {
+	tests := []struct {
+		name       string
+		arrange    func(f *fixture, spec *CreateSpec)
+		wantLabels string
+		want       []string
+	}{
+		{
+			name:       "one the model named",
+			arrange:    func(*fixture, *CreateSpec) {},
+			wantLabels: "create/ok/model/made/none",
+			want: []string{"other=", "waiting=admitted", "checking=job", "naming=named", "worktree=cut", "registration=registered+spawn_facts+roster",
+				"session=started", "prompt=prompted", "republish=roster"},
+		},
+		{
+			name:       "one whose request named it",
+			arrange:    func(_ *fixture, spec *CreateSpec) { spec.Name = "chosen-name" },
+			wantLabels: "create/ok/given/made/none",
+			want: []string{"other=", "waiting=admitted", "checking=job", "naming=", "worktree=cut", "registration=registered+spawn_facts+roster",
+				"session=started", "prompt=prompted", "republish=roster"},
+		},
+		{
+			name: "one cut from origin, with a creation script",
+			arrange: func(f *fixture, spec *CreateSpec) {
+				spec.FromOrigin, spec.Landing = true, &wsm.LandingChoice{}
+				f.creationHooks(anyTargetEntry(lifecycleconfig.ScriptHook("bin/setup.sh", 30)))
+			},
+			wantLabels: "create/ok/model/made/none",
+			want: []string{"other=", "waiting=admitted", "checking=job", "naming=named", "fetching_origin=fetched", "worktree=cut",
+				"registration=registered+spawn_facts+roster", "creation_scripts=script", "session=started", "prompt=prompted", "republish=roster"},
+		},
+		{
+			name:       "one with no prompt starts no session",
+			arrange:    func(_ *fixture, spec *CreateSpec) { spec.InitialPrompt = "" },
+			wantLabels: "create/ok/given/made/none",
+			want: []string{"other=", "waiting=admitted", "checking=job", "naming=", "worktree=cut", "registration=registered+spawn_facts+roster",
+				"republish=roster"},
+		},
+		{
+			name:       "one refused before its name",
+			arrange:    func(_ *fixture, spec *CreateSpec) { spec.PermissionMode = "bypassPermissions" },
+			wantLabels: "create/refused/none/none/none",
+			want:       []string{"other=", "waiting=admitted", "checking="},
+		},
+		{
+			name: "one whose name the model could not give",
+			arrange: func(f *fixture, _ *CreateSpec) {
+				refused := &headless.Error{Cause: headless.CauseGuardRefused, Detail: "forbidden"}
+				script(f, headlessAnswer{err: refused})
+			},
+			wantLabels: "create/refused/model/none/none",
+			want:       []string{"other=", "waiting=admitted", "checking=", "naming=named"},
+		},
+		{
+			name: "one refused as a fork of a parent with no conversation, before its name",
+			arrange: func(f *fixture, spec *CreateSpec) {
+				f.db.with(wsm.Workspace{ID: "parent", Dir: spec.RepoDir + "-parent", Repo: "repo-main", Name: "parent"})
+				spec.ForkFrom = ptr(ids.WorkspaceID("parent"))
+			},
+			wantLabels: "create/refused/none/none/none",
+			want:       []string{"other=", "waiting=admitted", "checking=", "naming="},
+		},
+		{
+			name:       "one whose worktree could not be cut is undone",
+			arrange:    func(f *fixture, _ *CreateSpec) { f.git.createErr = errors.New("branch already checked out") },
+			wantLabels: "create/failed/model/none/none",
+			want:       []string{"other=", "waiting=admitted", "checking=job", "naming=named", "worktree=", "undoing=job_dropped"},
+		},
+		{
+			name:       "one that could not be registered is undone, its worktree with it",
+			arrange:    func(f *fixture, _ *CreateSpec) { f.db.registerErr = errors.New("database is locked") },
+			wantLabels: "create/failed/model/made/none",
+			want: []string{"other=", "waiting=admitted", "checking=job", "naming=named", "worktree=cut", "registration=",
+				"undoing=destroyed+job_dropped"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			t.Setenv(PrefixEnv, "ABC")
+			spec := standardSpec(t, f)
+			tt.arrange(f, &spec)
+			stepWork := f.workClock(t, createWork(f))
+
+			// Act.
+			_, err := f.verbs.Create(context.Background(), spec)
+
+			// Assert.
+			got := f.steps.only(t, workspacesteps.Create)
+			if (err == nil) != (got.Outcome == workspacesteps.OK) {
+				t.Errorf("Create = %v, timed as %s", err, got.Outcome)
+			}
+			if labels := stepLabels(got); labels != tt.wantLabels {
+				t.Errorf("labels = %s, want %s (%v)", labels, tt.wantLabels, err)
+			}
+			if steps := stepWork(got); !slices.Equal(steps, tt.want) {
+				t.Errorf("steps = %v, want %v", steps, tt.want)
+			}
+		})
 	}
 }
