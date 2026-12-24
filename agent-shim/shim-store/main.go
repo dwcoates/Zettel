@@ -35,10 +35,10 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"zettel/logging/pprofsurface"
 
 	"zettel/shim-store/internal/db"
 	"zettel/shim-store/internal/logging"
-	"zettel/shim-store/internal/pprofsurface"
 	"zettel/shim-store/internal/server"
 
 	sharedlogging "zettel/logging"
@@ -71,7 +71,7 @@ func main() {
 	socketPath := flag.String("socket", socketDefault(zettel), "UDS path to serve store.v1.ShimStore on; defaults to $"+server.EnvSocket+" when set")
 	dbPath := flag.String("db", filepath.Join(zettel.Store(), "events.db"), "SQLite database path")
 	logPath := flag.String("log", filepath.Join(zettel.Log(), "shim-store.log"), "log file path (size-capped, rotated into N generations)")
-	pprofAddr := flag.String("pprof", envStr(pprofsurface.EnvAddr, ""), "OPT-IN Go profiling surface: a unix socket path, or an explicitly loopback host:port (127.0.0.1:6061). Empty = OFF, which is the default; there is no always-on listener. The resolved surface is named in the store.pprof.enabled record at startup")
+	pprofAddr := flag.String("pprof", envStr(pprofEnvAddr, ""), "OPT-IN Go profiling surface: a unix socket path, or an explicitly loopback host:port (127.0.0.1:6061). Empty = OFF, which is the default; there is no always-on listener. The resolved surface is named in the store.pprof.enabled record at startup")
 	metricsRoot := flag.String("metrics-root", "", "ALWAYS-ON metrics surface root: the store listens on an ephemeral loopback port and advertises it in targets/store.json under it. Empty = OFF; the launchd plist passes it")
 	watchBuffer := flag.Int("watch-buffer", server.DefaultWatchBuffer, "per-subscriber WatchAgentSession frame buffer; a subscriber that overflows it is ended and must re-open with known_through")
 	holderPath := flag.String("holder", "", "the socket holder's control socket: the store takes both its listeners from it instead of binding them, so its sockets outlive every restart. Empty = the store binds its own sockets (a test harness's private store)")
@@ -306,6 +306,15 @@ func joinClose(err *error, close func() error) {
 	}
 }
 
+// pprofEnvAddr is the environment variable the profiling surface's address
+// defaults from. Unset or empty means the capability is OFF, the shipped state.
+//
+// It is the store's own rather than the daemon's or the sidecar's: these
+// services are long-lived on one machine, and a shared variable would silently
+// open several profiling listeners, the second of which would fail to bind the
+// first's socket, whenever an operator meant to profile just one of them.
+const pprofEnvAddr = "ZETTEL_STORE_PPROF_ADDR"
+
 // openPprofSurface binds the opt-in profiling surface and records the decision
 // either way.
 //
@@ -322,12 +331,12 @@ func openPprofSurface(addr string, log *logging.Logger) (*pprofsurface.Surface, 
 	}
 	if surface == nil {
 		log.LogVerbose(logging.Fields{Operation: "store.pprof.disabled", Level: "debug"},
-			"Go profiling surface is off env={env} flag=--pprof", logging.Values{"env": pprofsurface.EnvAddr})
+			"Go profiling surface is off env={env} flag=--pprof", logging.Values{"env": pprofEnvAddr})
 		return nil, nil
 	}
 	log.Log(logging.Fields{Operation: "store.pprof.enabled", Level: "warn", Socket: surface.Address()},
 		"Go profiling surface is LISTENING; it exposes goroutine stacks, the command line and heap contents network={network} address={address} url={url} env={env}",
-		logging.Values{"network": surface.Network(), "address": surface.Address(), "url": surface.URL(), "env": pprofsurface.EnvAddr})
+		logging.Values{"network": surface.Network(), "address": surface.Address(), "url": surface.URL(), "env": pprofEnvAddr})
 	go func() {
 		if serveErr := surface.Serve(); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
 			log.Log(logging.Fields{Operation: "store.pprof.serve", Level: "error"}, "pprof surface serve ended: {cause}", logging.Values{"cause": serveErr.Error()})

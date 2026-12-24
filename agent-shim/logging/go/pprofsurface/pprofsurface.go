@@ -1,5 +1,5 @@
-// Package pprofsurface owns shim-store's OPT-IN, LOCAL-ONLY Go profiling
-// surface.
+// Package pprofsurface is the OPT-IN, LOCAL-ONLY Go profiling surface of the
+// store and of the sidecar.
 //
 // There is deliberately no always-on listener. A profiling endpoint exposes
 // goroutine stacks, command lines and heap contents, so it exists only when an
@@ -23,22 +23,13 @@ import (
 	"zettel/logging/singletonsocket"
 )
 
-// EnvAddr is the environment variable the surface's address defaults from.
-// Unset or empty means the capability is OFF, which is the shipped state.
-//
-// It is store-specific rather than the daemon's variable: both services are
-// long-lived on one machine, and a single shared variable would silently open
-// two profiling listeners — the second of which would fail to bind the first's
-// socket — whenever an operator meant to profile just one of them.
-const EnvAddr = "ZETTEL_STORE_PPROF_ADDR"
-
 // Path is the mount point every profile hangs off, matching net/http/pprof's
 // own convention so `go tool pprof` URLs need no translation.
 const Path = "/debug/pprof/"
 
 // loopbackHosts are the only TCP hosts a profiling listener may bind. A
 // wildcard bind (an empty host, "0.0.0.0", "::") is NOT among them: it would
-// publish the store's stacks and heap to the network.
+// publish the process's stacks and heap to the network.
 var loopbackHosts = map[string]bool{"127.0.0.1": true, "::1": true, "localhost": true}
 
 // Surface is a running profiling listener.

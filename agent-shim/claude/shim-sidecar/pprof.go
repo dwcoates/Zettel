@@ -4,9 +4,14 @@ import (
 	"errors"
 	"net/http"
 
+	"zettel/logging/pprofsurface"
 	"zettel/shim-claude-sidecar/internal/logging"
-	"zettel/shim-claude-sidecar/internal/pprofsurface"
 )
+
+// pprofEnvAddr is the environment variable the profiling surface's address
+// defaults from. Unset or empty means the capability is OFF, the shipped state.
+// It is the sidecar's own, for the reason the store's (shim-store/main.go) is.
+const pprofEnvAddr = "ZETTEL_SIDECAR_PPROF_ADDR"
 
 // openPprofSurface opens the OPT-IN profiling surface and starts serving it.
 //
@@ -21,11 +26,11 @@ func openPprofSurface(addr string, logf *logging.Bound) (*pprofsurface.Surface, 
 	}
 	if surface == nil {
 		logf.With(logging.Context{Operation: "pprof.disabled", Level: "debug"}).LogVerbose(
-			"Go profiling surface is off env={pprof_env} flag=--pprof", logging.Values{"pprof_env": pprofsurface.EnvAddr})
+			"Go profiling surface is off env={pprof_env} flag=--pprof", logging.Values{"pprof_env": pprofEnvAddr})
 		return nil, nil
 	}
 	logf.With(logging.Context{Operation: "pprof.enabled", Level: "warn"}).Log(
-		"Go profiling surface is LISTENING; it exposes goroutine stacks, the command line and heap contents network={surface_network} address={surface_address} url={surface_url} env={pprof_env}", logging.Values{"surface_network": surface.Network(), "surface_address": surface.Address(), "surface_url": surface.URL(), "pprof_env": pprofsurface.EnvAddr})
+		"Go profiling surface is LISTENING; it exposes goroutine stacks, the command line and heap contents network={surface_network} address={surface_address} url={surface_url} env={pprof_env}", logging.Values{"surface_network": surface.Network(), "surface_address": surface.Address(), "surface_url": surface.URL(), "pprof_env": pprofEnvAddr})
 	go func() {
 		if serveErr := surface.Serve(); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
 			logf.With(logging.Context{Operation: "pprof.serve", Level: "error"}).Log("pprof surface serve ended: {serve_cause}", logging.Values{"serve_cause": serveErr.Error()})

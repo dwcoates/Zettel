@@ -12,10 +12,10 @@ import (
 	"zettel/shim-store/internal/testclose"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/pprofsurface"
 	"zettel/logging/zettelhome"
 	"zettel/shim-store/internal/db"
 	"zettel/shim-store/internal/logging"
-	"zettel/shim-store/internal/pprofsurface"
 	"zettel/shim-store/internal/server"
 )
 

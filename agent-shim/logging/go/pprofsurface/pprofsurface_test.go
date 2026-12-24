@@ -3,13 +3,13 @@ package pprofsurface
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"zettel/shim-store/internal/testclose"
 )
 
 // shortSock keeps a socket path inside the platform's sun_path limit, which
@@ -22,6 +22,14 @@ func shortSock(t *testing.T, name string) string {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	return filepath.Join(dir, name)
+}
+
+// closeOrFail closes C, failing the test when it does not close.
+func closeOrFail(t *testing.T, c io.Closer) {
+	t.Helper()
+	if err := c.Close(); err != nil {
+		t.Errorf("close: %v", err)
+	}
 }
 
 // serve runs the surface and returns a client bound to whichever transport it
@@ -48,7 +56,7 @@ func serve(t *testing.T, s *Surface) *http.Client {
 }
 
 func TestOpenIsOffByDefault(t *testing.T) {
-	// Arrange, Act. An unset ZETTEL_PPROF_ADDR reaches Open as "".
+	// Arrange, Act. An unset address variable reaches Open as "".
 	surface, err := Open("")
 
 	// Assert. No listener exists at all: the capability is absent, not bound
@@ -74,7 +82,7 @@ func TestOpenServesProfilesOnAnExplicitLoopbackPort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET %s: %v", Path, err)
 	}
-	defer testclose.OrFail(t, response.Body)
+	defer closeOrFail(t, response.Body)
 
 	// Assert.
 	if response.StatusCode != http.StatusOK {
@@ -96,7 +104,7 @@ func TestOpenServesProfilesOnAUnixSocket(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET over unix socket: %v", err)
 	}
-	defer testclose.OrFail(t, response.Body)
+	defer closeOrFail(t, response.Body)
 
 	// Assert.
 	if response.StatusCode != http.StatusOK {
@@ -133,7 +141,7 @@ func TestServedClosesOnceTheSurfaceAnsweredARequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET %s: %v", Path, err)
 	}
-	testclose.OrFail(t, response.Body)
+	closeOrFail(t, response.Body)
 
 	// Assert. The response was fully read, so the handler has returned.
 	<-surface.Served()
@@ -198,7 +206,7 @@ func TestOpenRefusesUnsafeAddresses(t *testing.T) {
 
 			// Assert.
 			if err == nil {
-				testclose.OrFail(t, surface)
+				closeOrFail(t, surface)
 				t.Fatalf("Open(%q) = nil error, want a loud refusal", tc.addr)
 			}
 		})
@@ -217,7 +225,7 @@ func TestOpenRefusesToReplaceANonSocketPath(t *testing.T) {
 
 	// Assert. A profiling knob must never delete an operator's file.
 	if err == nil {
-		testclose.OrFail(t, surface)
+		closeOrFail(t, surface)
 		t.Fatal("Open over a regular file = nil error, want a refusal")
 	}
 	if _, statErr := os.Stat(path); statErr != nil {

@@ -6,8 +6,9 @@
 // METRICS ARE NOT PROFILING. A metric is a running number updated in
 // nanoseconds and safe to expose always; a profile samples call stacks, costs
 // CPU while it runs and exposes memory contents. The opt-in profiling
-// surfaces (pprofsurface in each runtime) stay where they are and serve
-// nothing from here, and this package serves `/metrics` and nothing else.
+// surfaces (the sibling package pprofsurface, and the daemon's own) stay where
+// they are and serve nothing from here, and this package serves `/metrics` and
+// nothing else.
 //
 // THE TARGET FILE IS THE ADVERTISEMENT. A runtime listens on an ephemeral
 // loopback port and, once it owns its role, atomically writes
