@@ -725,7 +725,7 @@ func TestOpenRemovesTheFileOfASupersededDatabase(t *testing.T) {
 	before := fileIdentity(t, path)
 
 	// Act
-	_, reopenLog := newSink(t)
+	s, reopenLog := newSink(t)
 	second, err := OpenWithOptions(path, reopenLog, Options{unsynced: true})
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
@@ -736,6 +736,7 @@ func TestOpenRemovesTheFileOfASupersededDatabase(t *testing.T) {
 	if after := fileIdentity(t, path); after == before {
 		t.Fatalf("the superseded database file survived the nuke (identity %v unchanged), want it removed and recreated", after)
 	}
+	s.assertLogged(t, "info", "the on-disk schema is a superseded version")
 }
 
 // TestOpenReplacesABulkySupersededDatabaseOnASmallCPUBudget: a deploy waits on
@@ -771,7 +772,7 @@ func TestOpenReplacesABulkySupersededDatabaseOnASmallCPUBudget(t *testing.T) {
 		t.Fatalf("staged %d bytes, want at least 64 MiB to discard", info.Size())
 	}
 	before := fileIdentity(t, path)
-	_, log := newSink(t)
+	s, log := newSink(t)
 	started := processCPU(t)
 
 	// Act
@@ -795,6 +796,7 @@ func TestOpenReplacesABulkySupersededDatabaseOnASmallCPUBudget(t *testing.T) {
 	if !raceEnabled && spent > budget {
 		t.Fatalf("opening over a %d MiB superseded database spent %v of CPU, want under %v", info.Size()>>20, spent, budget)
 	}
+	s.assertLogged(t, "info", "the on-disk schema is a superseded version")
 }
 
 // processCPU is the CPU this test process has used, user and system together.
@@ -831,7 +833,7 @@ func TestOpenRemovesTheWalSiblingsOfASupersededDatabase(t *testing.T) {
 	}
 
 	// Act
-	_, reopenLog := newSink(t)
+	s, reopenLog := newSink(t)
 	second, err := OpenWithOptions(path, reopenLog, Options{unsynced: true})
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
@@ -849,6 +851,7 @@ func TestOpenRemovesTheWalSiblingsOfASupersededDatabase(t *testing.T) {
 			t.Errorf("the nuke left the stale sibling %q behind", sibling)
 		}
 	}
+	s.assertLogged(t, "info", "the on-disk schema is a superseded version")
 }
 
 // failFirstOpen makes Open's first attempt fail with err.
@@ -1345,7 +1348,7 @@ func TestOpenRecordsAFailedLineageIndexBuildThroughItsLogger(t *testing.T) {
 func TestOpenReportsAFailedLineageIndexBuildAsAStorageFailure(t *testing.T) {
 	// Arrange
 	path := squattedIndexDatabase(t)
-	_, log := newSink(t)
+	s, log := newSink(t)
 
 	// Act
 	d, err := OpenWithOptions(path, log, Options{unsynced: true})
@@ -1358,6 +1361,7 @@ func TestOpenReportsAFailedLineageIndexBuildAsAStorageFailure(t *testing.T) {
 	if !errors.Is(err, ErrStorage) {
 		t.Fatalf("err = %v, want ErrStorage", err)
 	}
+	s.assertLogged(t, "error", "building the missing lineage indexes in place failed")
 }
 
 func TestOpenNeverNukesADatabaseWhoseLineageIndexBuildFailed(t *testing.T) {
@@ -1896,7 +1900,7 @@ func TestOpenRemovesTheWalSiblingsOfAnUnreadableDatabase(t *testing.T) {
 			t.Fatalf("stage %q: %v", name, err)
 		}
 	}
-	_, log := newSink(t)
+	s, log := newSink(t)
 
 	// Act
 	d, err := OpenWithOptions(path, log, Options{unsynced: true})
@@ -1913,6 +1917,7 @@ func TestOpenRemovesTheWalSiblingsOfAnUnreadableDatabase(t *testing.T) {
 	if data, readErr := os.ReadFile(path + "-shm"); readErr == nil && string(data) == "garbage" {
 		t.Fatal("the stale -shm survived the recreate")
 	}
+	s.assertLogged(t, "error", "cannot be read by this binary")
 }
 
 func TestOpenStillFailsWhenTheRecreateItselfCannotSucceed(t *testing.T) {
@@ -1928,7 +1933,7 @@ func TestOpenStillFailsWhenTheRecreateItselfCannotSucceed(t *testing.T) {
 		t.Fatalf("chmod: %v", err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
-	_, log := newSink(t)
+	s, log := newSink(t)
 
 	// Act
 	d, err := OpenWithOptions(path, log, Options{unsynced: true})
@@ -1938,6 +1943,8 @@ func TestOpenStillFailsWhenTheRecreateItselfCannotSucceed(t *testing.T) {
 		d.Close() //nolint:errcheck // test teardown
 		t.Fatal("OpenWithOptions succeeded on a read-only directory holding a garbage file")
 	}
+	s.assertLogged(t, "error", "cannot be read by this binary")
+	s.assertLogged(t, "error", "removing the superseded database failed")
 }
 
 func TestOpenStatesTheFailureToRecreateAfterTheSupersededFileIsGone(t *testing.T) {

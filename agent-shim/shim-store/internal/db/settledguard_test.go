@@ -94,7 +94,7 @@ func TestALateStartReDeliversTheSettledRow(t *testing.T) {
 
 func TestASettledRowThatCannotBeDecodedRefusesTheLateWrite(t *testing.T) {
 	// Arrange
-	d, _ := newStore(t)
+	d, s := newStore(t)
 	writeOK(t, d, onFilePlane(unitWrite("file-1", "loaded")))
 	if _, err := d.sql.ExecContext(ctx(), `UPDATE entry SET frame = x'ff' WHERE upsert_key = ?`, settledKey); err != nil {
 		t.Fatalf("corrupt the stored frame: %v", err)
@@ -107,6 +107,7 @@ func TestASettledRowThatCannotBeDecodedRefusesTheLateWrite(t *testing.T) {
 	if !errors.Is(err, ErrStorage) {
 		t.Fatalf("WriteBatch error = %v, want a storage failure", err)
 	}
+	s.assertLogged(t, "error", err.Error())
 }
 
 // writeUnit is one write of a file-write unit under settledKey, on ARM.

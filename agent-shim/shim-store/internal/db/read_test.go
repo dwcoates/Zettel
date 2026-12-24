@@ -1614,7 +1614,7 @@ func TestLinesSinceServesEachLineWithItsPlace(t *testing.T) {
 
 func TestAPageLineMissingFromThePlaceIndexIsAStorageFailure(t *testing.T) {
 	// Arrange: a damaged index, which placeRow never leaves behind.
-	d, _ := newStore(t)
+	d, s := newStore(t)
 	writeOK(t, d, placedLine("w1", "u1", "agent-1", 100, 0))
 	if _, err := d.sql.Exec(`DELETE FROM entry_place`); err != nil {
 		t.Fatalf("damaging the index: %v", err)
@@ -1627,6 +1627,7 @@ func TestAPageLineMissingFromThePlaceIndexIsAStorageFailure(t *testing.T) {
 	if !errors.Is(err, ErrStorage) {
 		t.Fatalf("LinesSince = %v, want a storage failure", err)
 	}
+	s.assertLogged(t, "error", err.Error())
 }
 
 // ---- OpenPage, vouched ----

@@ -369,7 +369,7 @@ func TestARemoteIsolationIsAnsweredWithItsHandlesUnset(t *testing.T) {
 
 func TestAnUnknownRecordedIsolationIsAStorageFailure(t *testing.T) {
 	// Arrange
-	d, _ := newStore(t)
+	d, s := newStore(t)
 	spawnWith(t, d, "toolu_spawn", everyPromptField())
 	if _, err := d.sql.Exec(`UPDATE agent SET isolation = 'teleport' WHERE agent_id = 'toolu_spawn'`); err != nil {
 		t.Fatalf("corrupt the isolation column: %v", err)
@@ -382,6 +382,7 @@ func TestAnUnknownRecordedIsolationIsAStorageFailure(t *testing.T) {
 	if !errors.Is(err, ErrStorage) || !errors.Is(err, errUnknownIsolation) {
 		t.Fatalf("err = %v, want a storage failure naming the unknown isolation", err)
 	}
+	s.assertLogged(t, "error", err.Error())
 }
 
 // subagentShellAnnouncedByMain is the incident's announcement: a shell the
