@@ -441,16 +441,16 @@ failed_build() {
 }
 
 # A build the compiler rejected at the tree's own source is the tree's
-# failure (exit 1, a fixing attempt), never the runner unavailable (75).
+# failure (exit 65, a status no runner exits), never the runner unavailable (75).
 test_a_build_the_compiler_rejected_at_the_trees_source_is_the_trees_failure() {
     local name errors
     while IFS='|' read -r name errors; do
         failed_build "$(printf '%b' "$errors")"
-        if [ "$RUN_RC" -eq 1 ] &&
+        if [ "$RUN_RC" -eq 65 ] &&
             grep -q 'ERROR: the test runner in .*/testrun does not compile' "$FAILED_BUILD_TREE/stdout" &&
             grep -qF 'internal/reuse/reuse.go:252:37' "$FAILED_BUILD_TREE/stdout" &&
             ! grep -qE '^(safe|testrun)' "$STUB_LOG"; then
-            pass "$name is the tree's failure (1), with the compiler's report in the run's output"
+            pass "$name is the tree's failure (65), with the compiler's report in the run's output"
         else
             fail "$name (rc=$RUN_RC): $(cat "$FAILED_BUILD_TREE/stdout")"
         fi

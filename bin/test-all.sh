@@ -196,7 +196,11 @@ RUNNER_UNAVAILABLE=75
 # (2026-12-22 22:09:11: reusable-e2e-and-scans, rebased onto a master whose
 # addProgramGraphs had gained an argument, no longer compiled; the run exited
 # RUNNER_UNAVAILABLE and the whole queue was held for a branch's own error).
-RUNNER_DOES_NOT_COMPILE=1
+# It is a status of its own, which no runner exits, so the daemon tells it
+# from a runner that compiled and died before reporting its end
+# (daemon/internal/merge/gate.go TestRunnerDoesNotCompile). 65 is sysexits'
+# EX_DATAERR.
+RUNNER_DOES_NOT_COMPILE=65
 
 command -v go >/dev/null 2>&1 || {
     err "go is not on PATH; the test runner (testrun) is a Go program"
