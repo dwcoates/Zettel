@@ -812,3 +812,37 @@ func TestTheGatherVerbsAreServedAsUnaries(t *testing.T) {
 		})
 	}
 }
+
+// TestARelayBetweenDaemonsIsRecordedAndRefused pins the editor relay's two
+// rpcs, which one daemon calls on another and Emacs never does.
+func TestARelayBetweenDaemonsIsRecordedAndRefused(t *testing.T) {
+	cases := []struct {
+		method string
+		call   func(*fakeServer) error
+	}{
+		{method: "RelayEditor", call: func(s *fakeServer) error {
+			return s.RelayEditor(context.Background(), connect.NewRequest(&zettelv1.RelayEditorRequest{}), nil)
+		}},
+		{method: "RelayEditorFocus", call: func(s *fakeServer) error {
+			_, err := s.RelayEditorFocus(context.Background(), connect.NewRequest(&zettelv1.RelayEditorFocusRequest{}))
+			return err
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.method, func(t *testing.T) {
+			// Arrange.
+			server := newFakeServer()
+
+			// Act.
+			err := tc.call(server)
+
+			// Assert.
+			if connect.CodeOf(err) != connect.CodeUnimplemented {
+				t.Fatalf("code = %v, want unimplemented", connect.CodeOf(err))
+			}
+			if calls := server.recordedCalls(); len(calls) != 1 || calls[0].Method != tc.method {
+				t.Fatalf("recorded calls = %+v, want the one %s call", calls, tc.method)
+			}
+		})
+	}
+}

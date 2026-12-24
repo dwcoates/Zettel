@@ -913,6 +913,27 @@ func (s *fakeServer) ReportDesktopBannerClicked(ctx context.Context, req *connec
 	return nil, s.launcherOnly(ctx, "ReportDesktopBannerClicked", req.Msg)
 }
 
+// The daemons' own surface. One live daemon relays the editor to another
+// (endpoint_relay_editor.proto, endpoint_relay_editor_focus.proto), and Emacs
+// calls neither, so this fake refuses both loudly.
+
+func (s *fakeServer) RelayEditor(ctx context.Context, req *connect.Request[v1.RelayEditorRequest], _ *connect.ServerStream[v1.RelayEditorResponse]) error {
+	return s.daemonsOnly(ctx, "RelayEditor", req.Msg)
+}
+
+func (s *fakeServer) RelayEditorFocus(ctx context.Context, req *connect.Request[v1.RelayEditorFocusRequest]) (*connect.Response[v1.RelayEditorFocusResponse], error) {
+	return nil, s.daemonsOnly(ctx, "RelayEditorFocus", req.Msg)
+}
+
+// daemonsOnly records and refuses one of the rpcs only a daemon calls.
+func (s *fakeServer) daemonsOnly(ctx context.Context, method string, msg proto.Message) error {
+	s.record(ctx, method, msg)
+	logWarn("fakedaemon.stream.not-mocked", "an rpc one daemon calls on another, which this fake does not mock, was called",
+		map[string]any{"method": method})
+	return connect.NewError(connect.CodeUnimplemented,
+		fmt.Errorf("fakedaemon mocks only Emacs's surface; %s is called by a daemon", method))
+}
+
 // launcherOnly records and refuses one of the launcher's rpcs.
 func (s *fakeServer) launcherOnly(ctx context.Context, method string, msg proto.Message) error {
 	s.record(ctx, method, msg)
