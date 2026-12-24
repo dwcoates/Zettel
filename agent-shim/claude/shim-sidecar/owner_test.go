@@ -1136,13 +1136,15 @@ func TestANotifiedRunWaitsForADormantSpoolWhileItExists(t *testing.T) {
 }
 
 func TestASpoolThatCannotBeLookedForIsWarnedOfOnce(t *testing.T) {
-	// Arrange: the launch names a path beneath a regular file.
+	// Arrange: the launch names a spool in a directory that may not be searched.
 	store := &fakeStore{}
 	h := newHarness(t, store)
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	unreachable := filepath.Join(h.spoolFile(t, "b1file", "x\n"), "b1unseen.output")
+	unreachable := filepath.Join(h.base, "closed", "b1unseen.output")
+	h.write(t, unreachable, "x\n")
+	h.unlistable(t, filepath.Dir(unreachable))
 	h.sc.TaskSpawned("b1unseen", "toolu_unseen", "", unreachable, false, "/workspace", "workspace-id", "session-1", noLaunch)
 
 	// Act.
