@@ -99,11 +99,21 @@ func TestADamagedCompressedFrameIsRefused(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AppendTo: %v", err)
 	}
+	secondClaimsMore, err := (&zstd.Header{SingleSegment: true, HasFCS: true, FrameContentSize: 900_000_000}).AppendTo(slices.Clone(whole))
+	if err != nil {
+		t.Fatalf("AppendTo: %v", err)
+	}
+	claimsNothing, err := (&zstd.Header{WindowSize: 1 << 20}).AppendTo(binary.AppendUvarint([]byte{compressedFrameLead}, 900_000_000))
+	if err != nil {
+		t.Fatalf("AppendTo: %v", err)
+	}
 	tests := []struct {
 		name   string
 		stored []byte
 		want   error
 	}{
+		{"a second compressed frame that claims far more", secondClaimsMore, errFrameLengthDisagrees},
+		{"a great length over compressed bytes that claim none", claimsNothing, errFrameLengthDisagrees},
 		{"a length one too long", compressedFrameStating(t, uint64(len(plain))+1, plain), errFrameLengthDisagrees},
 		{"a length one too short", compressedFrameStating(t, uint64(len(plain))-1, plain), errFrameLengthDisagrees},
 		{"a length no value can have", compressedFrameStating(t, maxPlainFrameBytes+1, plain), errFrameLengthDamaged},
@@ -307,9 +317,6 @@ func protoDecodes(file *ast.File) []string {
 	return found
 }
 
-// TestEveryStoredFrameIsReadThroughOneFunction: a frame decoded anywhere else
-// would fail on the first compressed row it met. The one other decode in the
-// store is of a batch's stored answer, which is no frame.
 // eachProductionFile hands every production source file of the store's module to
 // visit, parsed, with its path from the module's root.
 func eachProductionFile(t *testing.T, visit func(rel string, file *ast.File)) {
@@ -335,6 +342,9 @@ func eachProductionFile(t *testing.T, visit func(rel string, file *ast.File)) {
 	}
 }
 
+// TestEveryStoredFrameIsReadThroughOneFunction: a frame decoded anywhere else
+// would fail on the first compressed row it met. The one other decode in the
+// store is of a batch's stored answer, which is no frame.
 func TestEveryStoredFrameIsReadThroughOneFunction(t *testing.T) {
 	// Arrange
 	want := map[string]int{

@@ -36,9 +36,16 @@ const compressedFrameLead = 0x00
 
 // maxPlainFrameBytes is the longest plain frame a compressed one may state. It
 // is SQLite's own limit on a value, which every plain frame has always met, so
-// only a damaged length is above it. It is also the most that reading a damaged
-// frame can allocate.
+// only a damaged length is above it.
 const maxPlainFrameBytes = 1_000_000_000
+
+// The zstd encoder may leave its content's size out of a frame shorter than
+// unstatedSizeBelow, and states it in every longer one.
+const unstatedSizeBelow = 256
+
+// decoderSpare is how much room past the end of its output the decoder wants
+// before it copies in its faster way.
+const decoderSpare = 16
 
 var (
 	errFrameLengthDamaged   = errors.New("the compressed frame's stated length cannot be read")
@@ -49,7 +56,7 @@ var (
 var frameDecoder = newFrameDecoder()
 
 func newFrameDecoder() *zstd.Decoder {
-	decoder, err := zstd.NewReader(nil, zstd.WithDecoderMaxMemory(maxPlainFrameBytes))
+	decoder, err := zstd.NewReader(nil, zstd.WithDecoderMaxMemory(maxPlainFrameBytes), zstd.WithDecodeAllCapLimit(true))
 	if err != nil {
 		panic(fmt.Sprintf("shim-store db: the frame decoder's fixed options were refused: %v", err))
 	}
@@ -82,8 +89,9 @@ func plainFrame(stored []byte) ([]byte, error) {
 		return nil, errFrameLengthDamaged
 	}
 	compressed := stored[1+n:]
-	// THE DECODER ALLOCATES WHAT THE COMPRESSED BYTES CLAIM before it decodes
-	// any of them, so their claim is held to the stated length first.
+	// THE STATED LENGTH IS WHAT IS ALLOCATED, and the decoder writes no further
+	// (WithDecodeAllCapLimit). So a damaged length must not reach the allocation:
+	// the compressed bytes' own claim has to agree with it first.
 	var header zstd.Header
 	if err := header.Decode(compressed); err != nil {
 		return nil, fmt.Errorf("reading the compressed frame's header: %w", err)
@@ -91,7 +99,13 @@ func plainFrame(stored []byte) ([]byte, error) {
 	if header.HasFCS && header.FrameContentSize != length {
 		return nil, fmt.Errorf("%w: stated %d bytes, and its compressed bytes claim %d", errFrameLengthDisagrees, length, header.FrameContentSize)
 	}
-	plain, err := frameDecoder.DecodeAll(compressed, nil)
+	if !header.HasFCS && length >= unstatedSizeBelow {
+		return nil, fmt.Errorf("%w: stated %d bytes, and its compressed bytes claim no size", errFrameLengthDisagrees, length)
+	}
+	plain, err := frameDecoder.DecodeAll(compressed, make([]byte, 0, length+decoderSpare))
+	if errors.Is(err, zstd.ErrDecoderSizeExceeded) {
+		return nil, fmt.Errorf("%w: stated %d bytes, and it holds more: %w", errFrameLengthDisagrees, length, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("decompressing the frame: %w", err)
 	}
