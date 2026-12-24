@@ -59,10 +59,10 @@ const readinessTimeout = 250 * time.Millisecond
 // off the heads of the workspaces at that directory, one index probe of the
 // state database (workspacefind.Candidates). MEASURED 2026-11-25 against a
 // copy of the owner's ~1,700-workspace state database: under 1ms. What the
-// call waits on is the database's one connection, which the daemon budgets
-// each hold of at 250ms (wsm's connHoldBudget, past which a hold is
-// recorded), so the healthy worst case is one in-budget hold plus the read,
-// and 600ms is ~2.4x it.
+// call waits on is the database's connection. The daemon recorded every hold
+// of it past 250ms until 2026-12-23, so the healthy worst case is one hold just
+// under that plus the read, and 600ms is ~2.4x it. The holds are measured in
+// zettel_state_hold_seconds since; the goal is that none passes 50ms.
 //
 // It was 400ms over a read of the WHOLE registry, which by 2026-11-25 held
 // the connection ~330ms by itself (median over-budget list_workspaces hold

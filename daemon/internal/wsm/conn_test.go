@@ -6,6 +6,7 @@ import (
 	"errors"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -74,6 +75,15 @@ func TestOutsideAnOperationTheQuerierIsThePool(t *testing.T) {
 	}
 }
 
+// calledFrom answers the stack of a store call made by FN, a function outside
+// this package, so a test can arrange a caller by a real name.
+func calledFrom(fn any) callStack {
+	c := callStack{n: 1}
+	// A return address lies past its call, so past the function's entry.
+	c.pcs[0] = reflect.ValueOf(fn).Pointer() + 1
+	return c
+}
+
 func TestConnUseRecordsAHoldPastItsBudget(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -90,7 +100,7 @@ func TestConnUseRecordsAHoldPastItsBudget(t *testing.T) {
 			var u connUse
 
 			// Act
-			u.note(log, "daemon.wsm.sample", "server.caller", dlog.Context{"workspace": "w1"}, instant, instant.Add(10*time.Millisecond), instant.Add(10*time.Millisecond+tt.held))
+			u.note(log, OperationRead, "daemon.wsm.sample", calledFrom(strings.ToUpper), dlog.Context{"workspace": "w1"}, instant, instant.Add(10*time.Millisecond), instant.Add(10*time.Millisecond+tt.held))
 
 			// Assert
 			rec, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: opConnHold})
@@ -100,11 +110,52 @@ func TestConnUseRecordsAHoldPastItsBudget(t *testing.T) {
 			if !found {
 				return
 			}
-			want := dlog.Context{"workspace": "w1", "operation": "daemon.wsm.sample", "caller": "server.caller", "held_ms": tt.held.Milliseconds(), "waited_ms": int64(10), "budget_ms": connHoldBudget.Milliseconds()}
+			want := dlog.Context{"workspace": "w1", "operation": "daemon.wsm.sample", "caller": "strings.ToUpper", "held_ms": tt.held.Milliseconds(), "waited_ms": int64(10), "budget_ms": connHoldBudget.Milliseconds(), "holds_past_budget_since_last": 0}
 			if !reflect.DeepEqual(rec.Context, want) {
 				t.Fatalf("hold record context = %+v, want %+v", rec.Context, want)
 			}
 		})
+	}
+}
+
+// TestConnUseWritesOneHoldRecordPerInterval pins the bound on hold records: one
+// per interval, and the next says how many holds past budget it stands for and
+// which was the longest and how long ago.
+func TestConnUseWritesOneHoldRecordPerInterval(t *testing.T) {
+	// Arrange
+	log := dlog.NewTestLogger()
+	var u connUse
+	hold := func(op string, caller any, releasedAt, held time.Duration) {
+		released := instant.Add(releasedAt)
+		u.note(log, OperationWrite, op, calledFrom(caller), dlog.Context{}, released.Add(-held), released.Add(-held), released)
+	}
+
+	// Act: four holds past budget inside one interval, one past it, and a
+	// last one with nothing left out before it.
+	hold("daemon.wsm.first", strings.ToUpper, 0, connHoldBudget)
+	hold("daemon.wsm.short", strings.ToUpper, connHoldEvery/4, connHoldBudget)
+	hold("daemon.wsm.longest", strings.ToLower, connHoldEvery/3, 4*connHoldBudget)
+	hold("daemon.wsm.middle", strings.ToUpper, connHoldEvery/2, 2*connHoldBudget)
+	hold("daemon.wsm.next", strings.ToUpper, connHoldEvery, connHoldBudget)
+	hold("daemon.wsm.last", strings.ToUpper, 2*connHoldEvery, connHoldBudget)
+
+	// Assert
+	records := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Operation: opConnHold})
+	if len(records) != 3 {
+		t.Fatalf("hold records = %d, want one per interval (3); records = %+v", len(records), records)
+	}
+	want := dlog.Context{
+		"operation": "daemon.wsm.next", "caller": "strings.ToUpper", "held_ms": connHoldBudget.Milliseconds(), "waited_ms": int64(0),
+		"budget_ms": connHoldBudget.Milliseconds(), "holds_past_budget_since_last": 3,
+		"longest_since_last_operation": "daemon.wsm.longest", "longest_since_last_caller": "strings.ToLower",
+		"longest_since_last_held_ms":         (4 * connHoldBudget).Milliseconds(),
+		"longest_since_last_released_ms_ago": (connHoldEvery - connHoldEvery/3).Milliseconds(),
+	}
+	if !reflect.DeepEqual(records[1].Context, want) {
+		t.Fatalf("second hold record = %+v, want %+v", records[1].Context, want)
+	}
+	if _, named := records[2].Context["longest_since_last_operation"]; named || records[2].Context["holds_past_budget_since_last"] != 0 {
+		t.Fatalf("last hold record = %+v, want it to stand for itself alone", records[2].Context)
 	}
 }
 
@@ -115,19 +166,19 @@ func TestConnUseNamesWhatHeldTheConnectionDuringALongWait(t *testing.T) {
 	// Arrange: one hold before the wait, three during it.
 	log := dlog.NewTestLogger()
 	var u connUse
-	hold := func(op, caller string, releasedAt, held time.Duration) {
+	hold := func(op string, caller any, releasedAt, held time.Duration) {
 		released := instant.Add(releasedAt)
-		u.note(log, op, caller, dlog.Context{}, released.Add(-held), released.Add(-held), released)
+		u.note(log, OperationRead, op, calledFrom(caller), dlog.Context{}, released.Add(-held), released.Add(-held), released)
 	}
-	hold("daemon.wsm.before", "a.before", 0, 50*time.Millisecond)
-	hold("daemon.wsm.light", "a.light", 200*time.Millisecond, 10*time.Millisecond)
-	hold("daemon.wsm.heavy", "a.one", 600*time.Millisecond, 150*time.Millisecond)
-	hold("daemon.wsm.heavy", "a.two", 900*time.Millisecond, 250*time.Millisecond)
+	hold("daemon.wsm.before", strings.TrimSpace, 0, 50*time.Millisecond)
+	hold("daemon.wsm.light", strings.ToTitle, 200*time.Millisecond, 10*time.Millisecond)
+	hold("daemon.wsm.heavy", strings.ToUpper, 600*time.Millisecond, 150*time.Millisecond)
+	hold("daemon.wsm.heavy", strings.ToLower, 900*time.Millisecond, 250*time.Millisecond)
 
 	// Act: a waiter that asked after the first hold and waited the budget.
 	asked := instant.Add(100 * time.Millisecond)
 	taken := asked.Add(connWaitBudget)
-	u.note(log, "daemon.wsm.waiter", "a.waiter", dlog.Context{"workspace": "w1"}, asked, taken, taken.Add(time.Millisecond))
+	u.note(log, OperationRead, "daemon.wsm.waiter", calledFrom(strings.Fields), dlog.Context{"workspace": "w1"}, asked, taken, taken.Add(time.Millisecond))
 
 	// Assert
 	rec, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: opConnPressure})
@@ -135,10 +186,10 @@ func TestConnUseNamesWhatHeldTheConnectionDuringALongWait(t *testing.T) {
 		t.Fatalf("no pressure record; records = %+v", log.Records())
 	}
 	want := dlog.Context{
-		"workspace": "w1", "operation": "daemon.wsm.waiter", "caller": "a.waiter", "waited_ms": connWaitBudget.Milliseconds(),
+		"workspace": "w1", "operation": "daemon.wsm.waiter", "caller": "strings.Fields", "waited_ms": connWaitBudget.Milliseconds(),
 		"budget_ms": connWaitBudget.Milliseconds(), "holds_meanwhile": 3, "held_meanwhile_ms": int64(410),
 		"holders":                      []string{"daemon.wsm.heavy 2×400ms", "daemon.wsm.light 1×10ms"},
-		"callers":                      []string{"daemon.wsm.heavy<-a.two 1×250ms", "daemon.wsm.heavy<-a.one 1×150ms", "daemon.wsm.light<-a.light 1×10ms"},
+		"callers":                      []string{"daemon.wsm.heavy<-strings.ToLower 1×250ms", "daemon.wsm.heavy<-strings.ToUpper 1×150ms", "daemon.wsm.light<-strings.ToTitle 1×10ms"},
 		"waits_past_budget_since_last": 0,
 	}
 	if !reflect.DeepEqual(rec.Context, want) {
@@ -155,7 +206,7 @@ func TestConnUseWritesOnePressureRecordPerInterval(t *testing.T) {
 	var u connUse
 	wait := func(at time.Duration) {
 		taken := instant.Add(at)
-		u.note(log, "daemon.wsm.waiter", "a.waiter", dlog.Context{}, taken.Add(-connWaitBudget), taken, taken)
+		u.note(log, OperationRead, "daemon.wsm.waiter", calledFrom(strings.Fields), dlog.Context{}, taken.Add(-connWaitBudget), taken, taken)
 	}
 
 	// Act: three waits inside one interval, then one past it.
@@ -176,19 +227,19 @@ func TestConnUseWritesOnePressureRecordPerInterval(t *testing.T) {
 
 func TestConnUseNamesAtMostTheHeaviestHolders(t *testing.T) {
 	// Arrange: more distinct holders than a record names.
-	log := dlog.NewTestLogger()
-	var u connUse
+	var holds []connHold
+	var want time.Duration
 	for i := range connHoldersNamed + 2 {
-		released := instant.Add(time.Duration(i+1) * time.Millisecond)
-		u.note(log, "daemon.wsm.op"+strings.Repeat("x", i), "a.caller", dlog.Context{}, released, released, released.Add(time.Duration(i+1)*time.Millisecond))
+		held := time.Duration(i+1) * time.Millisecond
+		holds, want = append(holds, connHold{op: "daemon.wsm.op" + strings.Repeat("x", i), held: held}), want+held
 	}
 
 	// Act
-	holders, count, _ := u.holdersBetween(instant, instant.Add(time.Second))
+	holders, total := heaviestHolders(holds)
 
 	// Assert
-	if count != connHoldersNamed+2 {
-		t.Fatalf("holds counted = %d, want every one (%d)", count, connHoldersNamed+2)
+	if total != want {
+		t.Fatalf("held in all = %v, want every hold's (%v)", total, want)
 	}
 	if len(holders) != connHoldersNamed {
 		t.Fatalf("holders named = %d, want the heaviest %d", len(holders), connHoldersNamed)
@@ -200,37 +251,133 @@ func TestConnUseNamesAtMostTheHeaviestHolders(t *testing.T) {
 
 func TestConnUseNamesAtMostTheHeaviestCallers(t *testing.T) {
 	// Arrange: one operation made by more distinct callers than a record names.
-	log := dlog.NewTestLogger()
-	var u connUse
-	for i := range connCallersNamed + 2 {
-		released := instant.Add(time.Duration(i+1) * time.Millisecond)
-		u.note(log, "daemon.wsm.workspace", "a.caller"+strings.Repeat("x", i), dlog.Context{}, released, released, released.Add(time.Duration(i+1)*time.Millisecond))
+	callersOfIt := []any{
+		strings.ToUpper, strings.ToLower, strings.ToTitle, strings.TrimSpace, strings.Fields,
+		strings.Repeat, strings.Split, strings.Join, strings.Count, strings.EqualFold,
+	}
+	if len(callersOfIt) <= connCallersNamed {
+		t.Fatalf("callers arranged = %d, want more than the %d a record names", len(callersOfIt), connCallersNamed)
+	}
+	var holds []connHold
+	for i, fn := range callersOfIt {
+		holds = append(holds, connHold{op: "daemon.wsm.workspace", caller: calledFrom(fn), held: time.Duration(i+1) * time.Millisecond})
 	}
 
 	// Act
-	callers := u.callersBetween(instant, instant.Add(time.Second))
+	callers := heaviestCallers(holds)
 
 	// Assert
 	if len(callers) != connCallersNamed {
 		t.Fatalf("callers named = %d, want the heaviest %d", len(callers), connCallersNamed)
 	}
-	if want := "daemon.wsm.workspace<-a.caller" + strings.Repeat("x", connCallersNamed+1) + " "; !strings.HasPrefix(callers[0], want) {
-		t.Fatalf("heaviest caller = %q, want it to start %q", callers[0], want)
+	if want := "daemon.wsm.workspace<-strings.EqualFold 1×10ms"; callers[0] != want {
+		t.Fatalf("heaviest caller = %q, want %q", callers[0], want)
 	}
 }
 
-// TestFramesPastNamesTheCallersBeyondTheInsideFrames pins framesPast: the
+// TestHoldsOfOneCallerByTwoStacksAreOneCaller pins that callers are tallied by
+// name: two call sites in one function are two stacks and one caller.
+func TestHoldsOfOneCallerByTwoStacksAreOneCaller(t *testing.T) {
+	// Arrange
+	one, two := calledFrom(strings.ToUpper), calledFrom(strings.ToUpper)
+	two.pcs[0]++
+	holds := []connHold{
+		{op: "daemon.wsm.workspace", caller: one, held: time.Millisecond},
+		{op: "daemon.wsm.workspace", caller: two, held: 2 * time.Millisecond},
+	}
+
+	// Act
+	callers := heaviestCallers(holds)
+
+	// Assert
+	if want := []string{"daemon.wsm.workspace<-strings.ToUpper 2×3ms"}; !reflect.DeepEqual(callers, want) {
+		t.Fatalf("callers = %v, want %v", callers, want)
+	}
+}
+
+// TestTheRecentHoldsAreARingOfTheNewest pins the bound on what is kept: past
+// connHoldsKept the oldest hold is replaced.
+func TestTheRecentHoldsAreARingOfTheNewest(t *testing.T) {
+	// Arrange
+	var u connUse
+
+	// Act: two more holds than are kept.
+	for i := range connHoldsKept + 2 {
+		released := instant.Add(time.Duration(i) * time.Millisecond)
+		u.keep(connHold{op: "daemon.wsm.sample", released: released}, released, released)
+	}
+
+	// Assert
+	if len(u.holds) != connHoldsKept {
+		t.Fatalf("holds kept = %d, want %d", len(u.holds), connHoldsKept)
+	}
+	if got := u.releasedBetween(instant, instant.Add(time.Millisecond)); len(got) != 0 {
+		t.Fatalf("the two oldest holds are still kept: %+v", got)
+	}
+	if got := u.releasedBetween(instant.Add(2*time.Millisecond), instant.Add(time.Hour)); len(got) != connHoldsKept {
+		t.Fatalf("newest holds kept = %d, want every one of %d", len(got), connHoldsKept)
+	}
+}
+
+// TestUsesOnSeveralConnectionsAreAccountedTogether pins that operations on
+// different connections may be accounted at once and lose nothing.
+func TestUsesOnSeveralConnectionsAreAccountedTogether(t *testing.T) {
+	// Arrange
+	const goroutines, uses = 8, 50
+	log := dlog.NewTestLogger()
+	var u connUse
+	var done sync.WaitGroup
+	start := make(chan struct{})
+
+	// Act: every use past both budgets, all inside one interval.
+	for range goroutines {
+		done.Add(1)
+		go func() {
+			defer done.Done()
+			<-start
+			for range uses {
+				u.note(log, OperationRead, "daemon.wsm.sample", calledFrom(strings.ToUpper), dlog.Context{}, instant, instant.Add(connWaitBudget), instant.Add(connWaitBudget+connHoldBudget))
+			}
+		}()
+	}
+	close(start)
+	done.Wait()
+
+	// Assert
+	if len(u.holds) != goroutines*uses {
+		t.Fatalf("holds kept = %d, want every one of %d", len(u.holds), goroutines*uses)
+	}
+	for _, op := range []string{opConnHold, opConnPressure} {
+		if got := len(dlog.FilterRecords(log.Records(), dlog.RecordQuery{Operation: op})); got != 1 {
+			t.Fatalf("%s records = %d, want the interval's one", op, got)
+		}
+	}
+}
+
+// TestAStackNothingIsKnownOfIsAnUnknownCaller covers a stack with no frame past
+// the store.
+func TestAStackNothingIsKnownOfIsAnUnknownCaller(t *testing.T) {
+	// Act
+	got := callStack{}.outsideStore()
+
+	// Assert
+	if got != "unknown" {
+		t.Fatalf("caller = %q, want unknown", got)
+	}
+}
+
+// TestACallStackNamesTheCallersBeyondTheInsideFrames pins callStack.past: the
 // leading frames the predicate calls inside are passed over, and the next
 // callerFramesNamed are named innermost first.
-func TestFramesPastNamesTheCallersBeyondTheInsideFrames(t *testing.T) {
+func TestACallStackNamesTheCallersBeyondTheInsideFrames(t *testing.T) {
 	// Arrange: the store side is one helper deep; the caller side is another.
 	// Act
 	got := framesCallerSide()
 
 	// Assert
-	want := "wsm.framesCallerSide<-wsm.TestFramesPastNamesTheCallersBeyondTheInsideFrames<-testing.tRunner"
+	want := "wsm.framesCallerSide<-wsm.TestACallStackNamesTheCallersBeyondTheInsideFrames<-testing.tRunner"
 	if !strings.HasPrefix(got, want) || strings.Count(got, "<-") != callerFramesNamed-1 {
-		t.Fatalf("framesPast = %q, want %d frames starting %q", got, callerFramesNamed, want)
+		t.Fatalf("past = %q, want %d frames starting %q", got, callerFramesNamed, want)
 	}
 }
 
@@ -239,10 +386,10 @@ func framesCallerSide() string { return framesStoreSide() }
 
 // framesStoreSide stands for a store frame between the caller and the walk.
 func framesStoreSide() string {
-	return framesPast(func(function string) bool { return strings.HasSuffix(function, ".framesStoreSide") })
+	return captureStack().past(func(function string) bool { return strings.HasSuffix(function, ".framesStoreSide") })
 }
 
-// TestAStoreReadIsAttributedPastEveryStoreFrame pins callerOutsideStore
+// TestAStoreReadIsAttributedPastEveryStoreFrame pins callStack.outsideStore
 // through a real read: every frame of the read's own path is inside the
 // store, so in this package's tests the walk passes all of them and the
 // caller is named from beyond the package (the test runner).

@@ -51,6 +51,8 @@ func TestEveryClosedVocabularySeriesSharesTheHelper(t *testing.T) {
 		ResultsReadName:       {len(s.visibility.byReader.children), len(sidebar.ResultReadersAll)},
 		PageLoadsName:         {len(s.pages.byLoad.children), len(pageheld.LoadReasons)},
 		PageUnloadsName:       {len(s.pages.byUnload.children), len(pageheld.UnloadReasons)},
+		StateHoldName:         {len(s.state.holdsByKind.children), len(wsm.OperationKinds)},
+		StateWaitName:         {len(s.state.waitsByKind.children), len(wsm.OperationKinds)},
 	}
 	metrics := map[string]string{
 		PromptsSubmittedName:  s.prompts.byOrigin.metric,
@@ -58,6 +60,8 @@ func TestEveryClosedVocabularySeriesSharesTheHelper(t *testing.T) {
 		ResultsReadName:       s.visibility.byReader.metric,
 		PageLoadsName:         s.pages.byLoad.metric,
 		PageUnloadsName:       s.pages.byUnload.metric,
+		StateHoldName:         s.state.holdsByKind.metric,
+		StateWaitName:         s.state.waitsByKind.metric,
 	}
 
 	// Assert

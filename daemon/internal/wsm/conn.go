@@ -23,9 +23,15 @@ import (
 // waited for it and held it, and says so when either runs past its budget.
 
 // connHoldBudget is how long one operation may hold the connection before its
-// release is recorded. A healthy read or write holds it for milliseconds, and
-// while one holds it every other operation of the daemon waits.
-const connHoldBudget = 250 * time.Millisecond
+// release is recorded with its caller. The goal set on 2026-12-23 is that no
+// hold passes 50ms (250ms until then); a healthy read or write holds it for
+// milliseconds. The metrics count every hold, over the budget or not
+// (OperationMeter).
+const connHoldBudget = 50 * time.Millisecond
+
+// connHoldEvery bounds the hold records to one per interval. The next one
+// written counts the holds past budget it stands for and names the longest.
+const connHoldEvery = time.Second
 
 // connWaitBudget is how long one operation may wait for the connection before
 // the wait is recorded with what held the connection meanwhile. A tenth of
@@ -48,11 +54,15 @@ const connHoldersNamed = 8
 const connCallersNamed = 8
 
 // callerFramesNamed is how many frames past the store a hold's caller names
-// (callerOutsideStore).
+// (callStack.outsideStore).
 const callerFramesNamed = 4
 
+// callFramesKept is how many frames of an operation's stack are kept: the
+// store's own frames and callerFramesNamed past them.
+const callFramesKept = 24
+
 // wsmFunctionPrefix is the qualified-name prefix of this package's functions,
-// which a hold's caller is found past (callerOutsideStore).
+// which a hold's caller is found past (callStack.outsideStore).
 const wsmFunctionPrefix = "zettel/daemon/internal/wsm."
 
 // The connection's operations.
@@ -87,37 +97,59 @@ func (s *store) q(ctx context.Context) connQuerier {
 // and the hold. A call nested in an operation that already holds one runs on
 // it, unaccounted: its time is its outer operation's. acquired reports whether
 // the connection was taken; when it was not, err is why.
-func (s *store) withConn(ctx context.Context, db *sql.DB, op string, fields dlog.Context, fn func(context.Context) error) (acquired bool, err error) {
+func (s *store) withConn(ctx context.Context, db *sql.DB, kind OperationKind, op string, fields dlog.Context, fn func(context.Context) error) (acquired bool, err error) {
 	if _, held := ctx.Value(connKey{}).(*sql.Conn); held {
 		return true, fn(ctx)
 	}
-	caller := callerOutsideStore()
+	caller := captureStack()
 	asked := s.now()
 	conn, err := db.Conn(ctx)
 	if err != nil {
+		s.conns.abandon(kind, op, s.now().Sub(asked))
 		return false, err
 	}
+	// THE HOLD BEGINS HERE: the Watcher's views below are declared on the
+	// connection, so their time is time every other operation waits, and an
+	// operation whose views fail still held it.
+	taken := s.now()
 	// THE WATCHER'S VIEWS ARE THE CONNECTION'S, declared before any
 	// transaction begins on it (watcherservice.go).
 	// A caller that gave up mid-declaration is its own cancellation, which
 	// db.Conn above does not record either; the caller sees the error.
-	if err := s.ensureWatcherViews(ctx, conn); err != nil {
-		if ctx.Err() == nil {
-			s.log.Error(op, "could not give the connection the Watcher's views", withError(fields, err))
-		}
-		return true, errors.Join(err, conn.Close())
+	if err = s.ensureWatcherViews(ctx, conn); err == nil {
+		err = fn(context.WithValue(ctx, connKey{}, conn))
+	} else if ctx.Err() == nil {
+		s.log.Error(op, "could not give the connection the Watcher's views", withError(fields, err))
 	}
-	taken := s.now()
-	err = fn(context.WithValue(ctx, connKey{}, conn))
 	if closeErr := conn.Close(); closeErr != nil {
 		s.log.Error(op, "could not return the state database's connection to its pool", withError(fields, closeErr))
 		err = errors.Join(err, closeErr)
 	}
-	s.conns.note(s.log, op, caller, fields, asked, taken, s.now())
+	s.conns.note(s.log, kind, op, caller, fields, asked, taken, s.now())
 	return true, err
 }
 
-// callerOutsideStore names the functions outside this package that made the
+// callStack is where a store call came from: the return addresses alone.
+//
+// CAPTURED ON EVERY OPERATION, NAMED ONLY FOR A RECORD. Naming the frames is
+// most of a walk's cost: measured 2026-12-23 twenty frames deep, a named caller
+// cost 3.5 to 6.4us and six allocations, its addresses alone 1.3 to 1.9us and
+// none. The addresses are kept for every hold, not only one past its budget,
+// because a pressure record names the callers of the short holds that starved a
+// waiter together (outsideStore).
+type callStack struct {
+	pcs [callFramesKept]uintptr
+	n   int
+}
+
+// captureStack answers its caller's stack, innermost frame first.
+func captureStack() callStack {
+	var c callStack
+	c.n = runtime.Callers(2, c.pcs[:])
+	return c
+}
+
+// outsideStore names the functions outside this package that made the
 // store call being accounted: the first callerFramesNamed frames past every
 // wsm frame on the stack, innermost first, joined by "<-".
 //
@@ -129,17 +161,15 @@ func (s *store) withConn(ctx context.Context, db *sql.DB, op string, fields dlog
 // closure inside a generic read inside readRegistry, three frames deep)
 // whose own caller is the one that repeats: two named only the helpers on
 // the 19:29 handover.
-func callerOutsideStore() string {
-	return framesPast(func(function string) bool { return strings.HasPrefix(function, wsmFunctionPrefix) })
+func (c callStack) outsideStore() string {
+	return c.past(func(function string) bool { return strings.HasPrefix(function, wsmFunctionPrefix) })
 }
 
-// framesPast names the first callerFramesNamed frames of its caller's stack
-// past the leading run of frames INSIDE reports true for, innermost first,
-// joined by "<-", each without its "zettel/daemon/internal/" prefix.
-func framesPast(inside func(function string) bool) string {
-	var pcs [24]uintptr
-	n := runtime.Callers(2, pcs[:])
-	frames := runtime.CallersFrames(pcs[:n])
+// past names the first callerFramesNamed frames past the leading run of frames
+// INSIDE reports true for, innermost first, joined by "<-", each without its
+// "zettel/daemon/internal/" prefix.
+func (c callStack) past(inside func(function string) bool) string {
+	frames := runtime.CallersFrames(c.pcs[:c.n])
 	var named []string
 	for len(named) < callerFramesNamed {
 		frame, more := frames.Next()
@@ -156,13 +186,22 @@ func framesPast(inside func(function string) bool) string {
 	return strings.Join(named, "<-")
 }
 
-// connUse is the accounting of the connection's recent holds.
+// connUse is the accounting of the operations' use of the connection.
 type connUse struct {
+	// meter counts every wait and hold (WithOperationMeter); nil counts
+	// none. Set once at open.
+	meter OperationMeter
+
 	mu sync.Mutex
-	// holds is a ring of the most recent holds; next is where the next one
-	// goes.
+	// holds is a ring of the most recent holds, grown to connHoldsKept; next
+	// is where the next one goes.
 	holds []connHold
 	next  int
+	// overBudget admits one hold record per connHoldEvery, and counts the
+	// holds past budget it absorbed since; longestAbsorbed is the longest of
+	// those.
+	overBudget      ratewindow.Window
+	longestAbsorbed connHold
 	// pressure admits one pressure record per connPressureEvery, and counts
 	// the waits past budget it absorbed since.
 	pressure ratewindow.Window
@@ -171,75 +210,152 @@ type connUse struct {
 // connHold is one operation's hold of the connection.
 type connHold struct {
 	op string
-	// caller is the function outside the store that made the call
-	// (callerOutsideStore).
-	caller   string
+	// caller is where the call came from, named only for a record
+	// (callStack.outsideStore).
+	caller   callStack
 	released time.Time
 	held     time.Duration
 }
 
+// abandon accounts a wait that ended without the connection: its caller gave
+// up, or the pool closed. It is time a caller waited, and no run of the
+// operation.
+func (u *connUse) abandon(kind OperationKind, op string, waited time.Duration) {
+	if u.meter != nil {
+		u.meter.ObserveStateWait(op, kind, waited)
+	}
+}
+
 // note accounts one operation's use, made by CALLER: asked when it asked for
 // the connection, taken when it got it, released when it gave it back.
-func (u *connUse) note(log dlog.Logger, op, caller string, fields dlog.Context, asked, taken, released time.Time) {
+func (u *connUse) note(log dlog.Logger, kind OperationKind, op string, caller callStack, fields dlog.Context, asked, taken, released time.Time) {
 	waited, held := taken.Sub(asked), released.Sub(taken)
-	if held >= connHoldBudget {
+	if u.meter != nil {
+		u.meter.ObserveStateWait(op, kind, waited)
+		u.meter.ObserveStateHold(op, kind, held)
+	}
+	over, starved := u.keep(connHold{op: op, caller: caller, released: released, held: held}, asked, taken)
+	// THE RECORDS ARE BUILT AND WRITTEN OUTSIDE THE LOCK every operation takes.
+	if over.admitted {
+		record := dlog.Context{
+			"operation": op, "caller": caller.outsideStore(), "held_ms": held.Milliseconds(), "waited_ms": waited.Milliseconds(),
+			"budget_ms": connHoldBudget.Milliseconds(), "holds_past_budget_since_last": over.absorbed,
+		}
+		if over.absorbed > 0 {
+			record["longest_since_last_operation"] = over.longest.op
+			record["longest_since_last_caller"] = over.longest.caller.outsideStore()
+			record["longest_since_last_held_ms"] = over.longest.held.Milliseconds()
+			record["longest_since_last_released_ms_ago"] = released.Sub(over.longest.released).Milliseconds()
+		}
 		log.Info(opConnHold, "an operation held the state database's one connection past its budget; every other operation waited behind it",
+			dlog.Merge(fields, record))
+	}
+	if starved.admitted {
+		holders, total := heaviestHolders(starved.meanwhile)
+		log.Info(opConnPressure, "an operation waited past its budget for the state database's one connection; the operations named held it meanwhile",
 			dlog.Merge(fields, dlog.Context{
-				"operation": op, "caller": caller, "held_ms": held.Milliseconds(), "waited_ms": waited.Milliseconds(),
-				"budget_ms": connHoldBudget.Milliseconds(),
+				"operation": op, "caller": caller.outsideStore(), "waited_ms": waited.Milliseconds(), "budget_ms": connWaitBudget.Milliseconds(),
+				"holds_meanwhile": len(starved.meanwhile), "held_meanwhile_ms": total.Milliseconds(), "holders": holders,
+				"callers":                      heaviestCallers(starved.meanwhile),
+				"waits_past_budget_since_last": starved.absorbed,
 			}))
 	}
+}
+
+// overBudgetHold is what a hold record says beside the hold itself.
+type overBudgetHold struct {
+	admitted bool
+	// absorbed counts the holds past budget no record was written for since
+	// the last one, and longest is the longest of them.
+	absorbed int
+	longest  connHold
+}
+
+// starvedWait is what a pressure record says beside the wait itself.
+type starvedWait struct {
+	admitted bool
+	// absorbed counts the waits past budget no record was written for since
+	// the last one.
+	absorbed int
+	// meanwhile is every kept hold released while the operation waited.
+	meanwhile []connHold
+}
+
+// keep adds HOLD, asked for at ASKED and taken at TAKEN, to the recent holds,
+// and answers which records it is due.
+func (u *connUse) keep(hold connHold, asked, taken time.Time) (over overBudgetHold, starved starvedWait) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.holds == nil {
-		u.holds = make([]connHold, connHoldsKept)
-	}
-	if waited >= connWaitBudget {
-		u.pressure.Every = connPressureEvery
-		if admitted, suppressed := u.pressure.Admit(released); admitted {
-			holders, count, total := u.holdersBetween(asked, taken)
-			log.Info(opConnPressure, "an operation waited past its budget for the state database's one connection; the operations named held it meanwhile",
-				dlog.Merge(fields, dlog.Context{
-					"operation": op, "caller": caller, "waited_ms": waited.Milliseconds(), "budget_ms": connWaitBudget.Milliseconds(),
-					"holds_meanwhile": count, "held_meanwhile_ms": total.Milliseconds(), "holders": holders,
-					"callers":                      u.callersBetween(asked, taken),
-					"waits_past_budget_since_last": suppressed,
-				}))
+	if hold.held >= connHoldBudget {
+		u.overBudget.Every = connHoldEvery
+		over.admitted, over.absorbed = u.overBudget.Admit(hold.released)
+		if over.admitted {
+			over.longest, u.longestAbsorbed = u.longestAbsorbed, connHold{}
+		} else if hold.held > u.longestAbsorbed.held {
+			u.longestAbsorbed = hold
 		}
 	}
-	u.holds[u.next] = connHold{op: op, caller: caller, released: released, held: held}
-	u.next = (u.next + 1) % len(u.holds)
+	if taken.Sub(asked) >= connWaitBudget {
+		u.pressure.Every = connPressureEvery
+		starved.admitted, starved.absorbed = u.pressure.Admit(hold.released)
+		if starved.admitted {
+			starved.meanwhile = u.releasedBetween(asked, taken)
+		}
+	}
+	if u.next == len(u.holds) {
+		u.holds = append(u.holds, hold)
+	} else {
+		u.holds[u.next] = hold
+	}
+	u.next = (u.next + 1) % connHoldsKept
+	return over, starved
 }
 
-// holdersBetween names the heaviest holders among the holds released in
-// [from, to], each as "operation count×total_ms", heaviest first, with how
-// many holds there were and how long they held in all. Called with mu held.
-func (u *connUse) holdersBetween(from, to time.Time) (holders []string, count int, total time.Duration) {
-	return u.heaviestBetween(from, to, connHoldersNamed, func(h connHold) string { return h.op })
+// releasedBetween answers the kept holds released in [from, to]. Called with
+// mu held.
+func (u *connUse) releasedBetween(from, to time.Time) []connHold {
+	var holds []connHold
+	for _, h := range u.holds {
+		if !h.released.Before(from) && !h.released.After(to) {
+			holds = append(holds, h)
+		}
+	}
+	return holds
 }
 
-// callersBetween names the heaviest callers among the holds released in
-// [from, to], each as "operation<-caller count×total_ms", heaviest first.
-// Called with mu held.
-func (u *connUse) callersBetween(from, to time.Time) []string {
-	callers, _, _ := u.heaviestBetween(from, to, connCallersNamed, func(h connHold) string { return h.op + "<-" + h.caller })
+// heaviestHolders names the operations that held longest in all among HOLDS,
+// each as "operation count×total_ms", heaviest first, with how long every hold
+// took in all.
+func heaviestHolders(holds []connHold) (holders []string, total time.Duration) {
+	return heaviest(holds, connHoldersNamed, func(h connHold) string { return h.op })
+}
+
+// heaviestCallers names the callers that held longest in all among HOLDS, each
+// as "operation<-caller count×total_ms", heaviest first. Each distinct stack is
+// named once, however many holds it made.
+func heaviestCallers(holds []connHold) []string {
+	names := map[callStack]string{}
+	callers, _ := heaviest(holds, connCallersNamed, func(h connHold) string {
+		name, ok := names[h.caller]
+		if !ok {
+			name = h.caller.outsideStore()
+			names[h.caller] = name
+		}
+		return h.op + "<-" + name
+	})
 	return callers
 }
 
-// heaviestBetween tallies the holds released in [from, to] by KEY and names
-// the LIMIT heaviest, each as "key count×total_ms", heaviest first, with how
-// many holds there were and how long they held in all. Called with mu held.
-func (u *connUse) heaviestBetween(from, to time.Time, limit int, key func(connHold) string) (named []string, count int, total time.Duration) {
+// heaviest tallies HOLDS by KEY and names the LIMIT heaviest, each as
+// "key count×total_ms", heaviest first, with how long every hold took in all.
+func heaviest(holds []connHold, limit int, key func(connHold) string) (named []string, total time.Duration) {
 	type tally struct {
 		key   string
 		count int
 		held  time.Duration
 	}
 	byKey := map[string]*tally{}
-	for _, h := range u.holds {
-		if h.op == "" || h.released.Before(from) || h.released.After(to) {
-			continue
-		}
+	for _, h := range holds {
 		k := key(h)
 		t, ok := byKey[k]
 		if !ok {
@@ -248,7 +364,6 @@ func (u *connUse) heaviestBetween(from, to time.Time, limit int, key func(connHo
 		}
 		t.count++
 		t.held += h.held
-		count++
 		total += h.held
 	}
 	tallies := make([]*tally, 0, len(byKey))
@@ -268,5 +383,5 @@ func (u *connUse) heaviestBetween(from, to time.Time, limit int, key func(connHo
 	for _, t := range tallies {
 		named = append(named, t.key+" "+strconv.Itoa(t.count)+"×"+strconv.FormatInt(t.held.Milliseconds(), 10)+"ms")
 	}
-	return named, count, total
+	return named, total
 }
