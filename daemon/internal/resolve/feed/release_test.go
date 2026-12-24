@@ -38,6 +38,7 @@ func (r *resolver) state(ws ids.WorkspaceID) *wsState {
 var keptAfterRelease = map[string]string{
 	"released":    "the mark that it was released",
 	"names":       "its display name, which other workspaces' rows are drawn with",
+	"hostAsks":    "the ask that stood, which an Emacs still attached draws in its host view",
 	"pullTargets": "the repository its references link into, which a late sent prompt's row is drawn with",
 	"pullUnowned": "that its account has no owner for that repository, the other half of pullTargets",
 }
@@ -142,7 +143,7 @@ func TestAReleaseWithNoTailDropsEverythingAtOnce(t *testing.T) {
 	// Arrange.
 	h := drawnWorkspace(t)
 	filled := strings.Join(tablesHolding(h.resolver, testWorkspace), " ")
-	for _, table := range []string{"workspaces", "primes", "loggers", "held", "hostAsks", "pullKnown", "responseLinksSeen", "tokens", "deliveries"} {
+	for _, table := range []string{"workspaces", "primes", "loggers", "held", "pullKnown", "responseLinksSeen", "tokens", "deliveries"} {
 		if !strings.Contains(filled, table) {
 			t.Fatalf("tables filled = %s, want %s among them", filled, table)
 		}
@@ -545,7 +546,6 @@ func TestALateReadThatAnswersNoErrorAnswersAsForAWorkspaceThatHoldsNothing(t *te
 		{"StandingFor", func(r *resolver, ws ids.WorkspaceID) any { _, ok := r.StandingFor(ws, nil); return ok }},
 		{"ServedPermission", func(r *resolver, ws ids.WorkspaceID) any { _, _, ok := r.ServedPermission(ws, "ask-1"); return ok }},
 		{"ServedQuestion", func(r *resolver, ws ids.WorkspaceID) any { _, _, ok := r.ServedQuestion(ws, "ask-1"); return ok }},
-		{"HostAsk", func(r *resolver, ws ids.WorkspaceID) any { return r.HostAsk(ws) == nil }},
 		{"FinalResponses", func(r *resolver, ws ids.WorkspaceID) any { return len(r.FinalResponses(ws)) }},
 		{"RollbackPrompts", func(r *resolver, ws ids.WorkspaceID) any { return len(r.RollbackPrompts(ws)) }},
 		{"TurnBoundaries", func(r *resolver, ws ids.WorkspaceID) any { return len(r.TurnBoundaries(ws)) }},
@@ -750,4 +750,35 @@ func TestARenameOfAReleasedWorkspaceReachesOtherWorkspacesRows(t *testing.T) {
 		t.Fatalf("name = %q, %v; want the rename kept", name, err)
 	}
 	h.assertNothingHeld(testWorkspace)
+}
+
+func TestAReleasedWorkspacesHostAskStandsAsItStood(t *testing.T) {
+	// Arrange.
+	h := drawnWorkspace(t)
+	h.resolver.deps.DurableRows = newFakeDurableRows()
+	stood := h.resolver.HostAsk(testWorkspace)
+	if stood == nil {
+		t.Fatal("no ask stood before the release")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	moves, _ := h.resolver.WatchHostAsks(ctx)
+
+	// Act: release, write late, and then have the other workspace's ask move.
+	h.resolver.ReleaseWorkspace(testWorkspace)
+	push(h.resolver, stateAbandoned)
+	h.resolver.OnPermission(otherWorkspace, otherMainAgent(), &conversationv1.AgentPermission{
+		Id: &conversationv1.AgentPermissionId{Value: "perm-1"},
+		Result: &conversationv1.AgentPermission_Start{Start: &conversationv1.AgentPermissionStart{
+			Prompt: &conversationv1.AgentPermissionPrompt{Title: "Claude wants to run ls"},
+		}},
+	}, nil, nil)
+
+	// Assert: the first move announced is the other workspace's.
+	if ws := <-moves; ws != otherWorkspace {
+		t.Fatalf("the move announced names %q, want %q alone", ws, otherWorkspace)
+	}
+	if got := h.resolver.HostAsk(testWorkspace); !proto.Equal(got, stood) {
+		t.Fatalf("HostAsk = %+v, want the ask that stood, %+v", got, stood)
+	}
 }

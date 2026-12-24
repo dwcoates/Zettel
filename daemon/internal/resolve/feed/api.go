@@ -350,7 +350,8 @@ type Resolver interface {
 	// target) — the ask a user's typed send answers.
 	StandingAsk(ws ids.WorkspaceID, target *feedid.Ref) (StandingAsk, bool)
 	// HostAsk answers the root feed's oldest standing ask as the host view
-	// carries it (zettel.v1.HostWorkspace.ask), nil when none stands. It
+	// carries it (zettel.v1.HostWorkspace.ask), nil when none stands; a
+	// released workspace keeps answering the ask that stood at its release. It
 	// never takes the feed's lock, so the host view's composition can read it
 	// from anywhere (hostask.go).
 	HostAsk(ws ids.WorkspaceID) *zettelv1.HostAsk

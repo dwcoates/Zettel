@@ -31,9 +31,11 @@ import (
 //   - a read that answers an error answers ErrReleased.
 //
 // WHAT IS KEPT: the mark (releasedWorkspace), the workspace's display name
-// (names.go), which other workspaces' rows are drawn with, and the repository
-// its pull request references link into (pullrefs.go), which a late sent
-// prompt's row is drawn with.
+// (names.go), which other workspaces' rows are drawn with, the repository its
+// pull request references link into (pullrefs.go), which a late sent prompt's
+// row is drawn with, and the host view's ask (hostask.go): an Emacs still
+// attached keeps its host view until its stream ends, and a republish of that
+// view, for a rename, composes it from HostAsk again.
 
 // opRelease is the operation a release, and every call refused after it, is
 // recorded under.
@@ -101,9 +103,6 @@ func (r *resolver) release(ws ids.WorkspaceID) {
 	delete(r.workspaces, ws)
 	delete(r.loggers, ws)
 	delete(r.held, ws)
-	r.askMu.Lock()
-	delete(r.hostAsks, ws)
-	r.askMu.Unlock()
 	delete(r.pullKnown, ws)
 	delete(r.responseLinksSeen, ws)
 	maps.DeleteFunc(r.tokens, func(_ string, t *watchToken) bool { return t.ws == ws })
