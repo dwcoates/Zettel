@@ -1146,6 +1146,10 @@ CREATE INDEX IF NOT EXISTS entry_place_book_order ON entry_place(book_agent_id, 
 	// WHY IN PLACE AND NOT A VERSION BUMP: as for entry_place. A database that
 	// predates the table holds no writer, which reads as "nothing of this
 	// writer is committed yet", and every write it holds is in the ledger.
+	//
+	// ACROSS A ROLLBACK the build before leaves the table alone and records
+	// every write as it lands. A number it did not see is then higher than the
+	// row's, so the batch is judged write by write and the ledger answers.
 	{batchWriterTable, batchWriterDDL, "", nil},
 }
 
