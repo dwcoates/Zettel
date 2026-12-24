@@ -3,8 +3,8 @@
 Area 9 of `PLAN.md`, led by `production-performance`. Every number was read on
 2026-12-23 from the metrics store, the runtime's logs, the process table and the
 databases, without a profile session. "7 days" and "14 days" are the old
-repository's `agentrepl_*` series; the new names begin on 2026-12-23. Say so
-when a later number is taken another way.
+repository's series, under the product's former name; the `zettel_*` names begin
+on 2026-12-23. Say so when a later number is taken another way.
 
 **Memory is the sum at each instant, averaged afterward**:
 `avg_over_time((sum(zettel_process_footprint_bytes{process="shim"}))[1d:5m])`.
