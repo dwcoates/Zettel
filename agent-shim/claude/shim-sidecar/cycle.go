@@ -184,6 +184,9 @@ type sidecar struct {
 	// what the turns of the loop hand to one another (loop.go).
 	paths *pathWatches
 	loopState
+	// watchChunk is the constant of that name, but for a test that has fewer
+	// files than one chunk holds.
+	watchChunk int
 
 	watchers map[string]*watched // by resolved path
 	owners   *ownerIndex
@@ -464,6 +467,7 @@ func newSidecar(options Options, log *logging.Bound) *sidecar {
 		now:        time.Now,
 		timers:     clock.System{},
 		loopState:  newLoopState(),
+		watchChunk: watchChunk,
 		jitter:     jitterBackoff,
 		bootTimeMs: bootTimeMillis,
 	}
@@ -852,7 +856,7 @@ func (s *sidecar) rescan() {
 		if !s.readReported() {
 			return
 		}
-		chunk := scanned[:min(watchChunk, len(scanned))]
+		chunk := scanned[:min(s.watchChunk, len(scanned))]
 		scanned = scanned[len(chunk):]
 		if _, ok := s.watchTargets(chunk, now); !ok {
 			return
@@ -901,7 +905,13 @@ func (s *sidecar) discoverChanged() {
 	}
 	dirs := s.dirs
 	s.dirs = map[string]bool{}
-	s.dirsNotBefore = s.spaced(func() { s.watchDiscovered(s.disc.ScanChanged(dirs)) })
+	s.dirsNotBefore = s.spaced(func() {
+		changed, unread := s.disc.ScanChanged(dirs)
+		for _, dir := range unread {
+			s.again[dir] = true
+		}
+		s.watchDiscovered(changed)
+	})
 }
 
 // watchDiscovered watches what is new in the enumerated directories.
@@ -1345,6 +1355,9 @@ func (s *sidecar) rekeyRotations() {
 			continue
 		}
 		delete(s.parked, path)
+		// NOTHING ELSE MAKES IT DUE: the refused read took its report with it,
+		// and the bytes it is read again for were written before that.
+		w.changed, w.notBefore = true, time.Time{}
 		s.log.With(logging.Context{
 			Operation: "identity-remap", Path: path, Level: "warn",
 			VendorSessionID: observed, BookAgentID: resolved.Original, AgentID: resolved.Original,

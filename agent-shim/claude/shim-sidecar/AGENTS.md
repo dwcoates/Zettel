@@ -368,7 +368,7 @@ RE-DERIVED (`heal.go`, `internal/convert/version.go`).
   a retired row leaves every page and reaches every standing watch on the
   `retired` arm, which the shim relays and the daemon's feed removes.
 - **A HEAL NEVER HOLDS A LIVE FILE BACK.** `readChanged` skips a healing
-  watcher; `healStep` runs after it on half a read slice (`healBudgetFraction`),
+  watcher; `healStep` runs after it on half a read slice (`healBudget`),
   one file at a time, active conversations first, at least one bounded batch a
   step, and rests between two steps `healSpacing` times as long as a step took. A dormant transcript that owes a heal is admitted to the watched
   set for it (`owesHeal`, asked through `healDebt`, which reads no file's identity
@@ -835,8 +835,8 @@ second, and the median line waited 0.52s for its turn
   meta file something is waiting on.
 - EVERY PATH THE LOOP WANTS IS EITHER REPORTED OR LOOKED AT ONCE A SECOND. A
   path the kernel refuses (a host out of descriptors, a file not there yet) is
-  asked for again at every look and read whatever the answer. A refusal ends
-  nothing. It is `path-watch` ERROR once per path, verbose while it lasts, and
+  asked for again at every look and read whatever the answer. So is a directory
+  whose enumeration failed, though its watch stands. A refusal ends nothing. It is `path-watch` ERROR once per path, verbose while it lasts, and
   INFO when it is over.
 - WATCH FIRST, THEN READ. A path is registered before it is looked at, so a write
   between the two is reported.
@@ -848,8 +848,9 @@ second, and the median line waited 0.52s for its turn
   backfill requests, refused paths, and holds found at once.
 - A BURST DOES NOT FLOOD THE STORE. A quiet file's first change is read at once.
   After a write that file is read again no sooner than `writeSpacing` times as long
-  as the write took, its reports paused until then, so one file takes at most a
-  fifth of the store's time.
+  as the write took, and never later than a second, its reports paused until then.
+  So one file takes at most a fifth of the store's time while writes take under
+  250 ms, and a slow write holds the next line back no longer than the poll did.
 - WHAT JUST CHANGED IS READ BEFORE WHAT WAS NEVER READ. A boot's walk over the
   corpus takes minutes. It goes on a batch at a time while reports wait, newest
   discovery first, and `readSlice` at a time when none do. Realtest 9, sweep

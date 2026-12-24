@@ -614,7 +614,7 @@ func (s *sidecar) applyNotifiedUnread(taskID string) {
 	if output := s.owners.outputFor(taskID); output != "" {
 		_, err := os.Stat(output)
 		if err == nil {
-			bound.With(logging.Context{Path: output}).LogVerbose("the notified run's spool exists and is claimed on the next rescan; its terminal is written at the spool's end", nil)
+			bound.With(logging.Context{Path: output}).LogVerbose("the notified run's spool exists and is claimed on the next turn; its terminal is written at the spool's end", nil)
 			return
 		}
 		if !errors.Is(err, fs.ErrNotExist) {

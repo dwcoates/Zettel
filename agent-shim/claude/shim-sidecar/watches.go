@@ -281,6 +281,12 @@ func (p *pathWatches) reports(path string) bool {
 	return state != nil && state.refusal == nil && !state.paused
 }
 
+// isPaused says whether a path's reports are stopped until resume.
+func (p *pathWatches) isPaused(path string) bool {
+	state := p.paths[path]
+	return state != nil && state.paused
+}
+
 // ready is signaled when there is something to take; never while there is no
 // set to take it from.
 func (p *pathWatches) ready() <-chan struct{} {

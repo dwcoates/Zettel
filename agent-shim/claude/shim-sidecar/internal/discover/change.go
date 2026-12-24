@@ -98,9 +98,10 @@ func (d *Discoverer) IsCandidate(path string) bool {
 // and a candidate that is gone simply stops being a candidate: it is dropped
 // from the set and states nothing. A probe that fails for ANY OTHER reason is a
 // fault an operator has to see — the directory is real and unreadable, and
-// every file under it is now found only by the full rescan — so it is stated,
-// ONCE per directory per condition (see stateProbeFailure).
-func (d *Discoverer) ScanChanged(dirs map[string]bool) []ChangedDir {
+// every file under it waits — so it is stated, ONCE per directory per condition
+// (see stateProbeFailure), and the directory is among the unread ones answered:
+// its change was reported once, so it is the caller's to look at again.
+func (d *Discoverer) ScanChanged(dirs map[string]bool) (out []ChangedDir, unread []string) {
 	queue := make([]probeItem, 0, len(dirs))
 	for dir, named := range dirs {
 		if d.IsCandidate(dir) {
@@ -110,7 +111,6 @@ func (d *Discoverer) ScanChanged(dirs map[string]bool) []ChangedDir {
 	sort.Slice(queue, func(i, j int) bool { return queue[i].dir < queue[j].dir })
 	d.looking = true
 	defer func() { d.looking = false }()
-	var out []ChangedDir
 	stats, changed, found := 0, 0, 0
 	// The queue GROWS as directories discovered by this pass are appended, so it
 	// is walked by index rather than ranged over.
@@ -124,6 +124,7 @@ func (d *Discoverer) ScanChanged(dirs map[string]bool) []ChangedDir {
 				continue
 			}
 			d.stateProbeFailure(item.dir, err)
+			unread = append(unread, item.dir)
 			continue
 		}
 		if !info.IsDir() {
@@ -145,6 +146,7 @@ func (d *Discoverer) ScanChanged(dirs map[string]bool) []ChangedDir {
 				continue
 			}
 			d.stateProbeFailure(item.dir, err)
+			unread = append(unread, item.dir)
 			continue
 		}
 		changed++
@@ -197,7 +199,7 @@ func (d *Discoverer) ScanChanged(dirs map[string]bool) []ChangedDir {
 	}
 	d.log.With(logging.Context{Operation: "discover-change"}).LogVerbose(
 		"change probe: {stats} candidate director(ies) stat'd, {changed} changed, {found} target(s) re-enumerated", logging.Values{"stats": stats, "changed": changed, "found": found})
-	return out
+	return out, unread
 }
 
 // discoverable reports whether an entry's name can be a target's at all. Every
@@ -321,9 +323,9 @@ func (d *Discoverer) forgetDir(dir string) {
 // stateProbeFailure states a probe failure that is NOT a vanished directory.
 //
 // ONCE PER DIRECTORY PER CONDITION. A directory the process cannot read — a
-// permission it does not have, an I/O error — is one the kernel will not watch
-// either, so it is looked at every second and would otherwise write one record
-// each time for as long as the condition lasts.
+// permission it does not have, an I/O error, a full file table — is looked at
+// every second until it can be read, and would otherwise write one record each
+// time for as long as the condition lasts.
 // That is the same inverted-pyramid flood the discover-meta holds already
 // leveled, so the same shape answers it: the first statement of a condition is
 // the loud one, a repeat of the SAME condition is verbose, and a CHANGED
@@ -337,7 +339,7 @@ func (d *Discoverer) stateProbeFailure(dir string, err error) {
 	}
 	d.probeFailures[dir] = detail
 	bound.With(logging.Context{Level: "warn"}).Log(
-		"the change probe could not read this directory, so a file created under it is found only by the next full rescan rather than on the next poll: {cause}", logging.Values{"cause": err.Error()})
+		"the change probe could not read this directory, so a file created under it is found once it can be read, which is tried again every second: {cause}", logging.Values{"cause": err.Error()})
 }
 
 // registerAncestors registers the directory a discovered file lives in and

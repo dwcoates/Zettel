@@ -40,8 +40,9 @@ package main
 // in a directory a shim conversation also lives in stays held for as long as
 // nothing links it, which is stated once, at INFO, when the hold begins.
 //
-// It is re-examined on every poll tick — after `rekeyRotations` has asked the
-// link directories whether anything changed — so a link that lands is honored
+// It is re-examined at every look, and when it or a record changes (loop.go's
+// moveHolds) — after `rekeyRotations` has asked the link directories whether
+// anything changed — so a link that lands is honored
 // by the next read, not by the next rescan.
 
 import (

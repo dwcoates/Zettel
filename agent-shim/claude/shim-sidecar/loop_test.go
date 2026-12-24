@@ -502,6 +502,53 @@ func TestABurstIsReadAtOnceAndThenSpaced(t *testing.T) {
 	requireTaken(t, h.store, "line-2", "line-3", "line-4")
 }
 
+// TestASlowWriteHoldsTheNextLineBackNoLongerThanTheLook pins the ceiling: a
+// store busy with others answers one batch after five seconds, and the line
+// after that batch is not held back for twenty.
+func TestASlowWriteHoldsTheNextLineBackNoLongerThanTheLook(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", typed(1))
+	h.begin(t)
+	h.forget()
+	slowStore(h, 5*time.Second)
+	h.add(t, path, typed(2))
+	h.report(t, path)
+	h.settle(t)
+	h.add(t, path, typed(3))
+
+	// Act.
+	h.advance(lookInterval)
+	h.settle(t)
+
+	// Assert.
+	requireTaken(t, h.store, "line-2", "line-3")
+}
+
+func TestRest(t *testing.T) {
+	tests := []struct {
+		name string
+		took time.Duration
+		want time.Duration
+	}{
+		{name: "no time at all", took: 0, want: 0},
+		{name: "a quick piece of work", took: 10 * time.Millisecond, want: 40 * time.Millisecond},
+		{name: "the longest that is rested from in full", took: lookInterval / writeSpacing, want: lookInterval},
+		{name: "a slow one", took: 5 * time.Second, want: lookInterval},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act.
+			got := rest(tt.took)
+
+			// Assert.
+			if got != tt.want {
+				t.Fatalf("rest(%s) = %s, want %s", tt.took, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestAFileThatWaitedItsTurnIsReportedAgain(t *testing.T) {
 	// Arrange: a burst is over, with nothing written during its last wait.
 	const took = 10 * time.Millisecond
@@ -788,6 +835,50 @@ func TestTheRescanTellsOnAnUnreportedChange(t *testing.T) {
 	}
 }
 
+// TestAPausedPathsMissedChangeIsStatedOnceItCouldBeReported: a path is paused
+// between two reads of a burst, so its silence then is not the kernel's.
+func TestAPausedPathsMissedChangeIsStatedOnceItCouldBeReported(t *testing.T) {
+	// Arrange: a change the rescan found, on a path paused since.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", typed(1))
+	h.begin(t)
+	h.sc.missed[path] = h.clock
+	h.sc.paths.pause(path)
+	h.advance(lookInterval)
+
+	// Act: a look while it is paused, and one after.
+	h.settle(t)
+	h.requireNone(t, "path-watch", "warn")
+	h.sc.paths.resume(path)
+	h.advance(lookInterval)
+	h.settle(t)
+
+	// Assert.
+	h.requireOnce(t, "path-watch", "warn")
+}
+
+// TestAFileReadToCheckItsReportsIsNotPaused: a report still on its way would be
+// dropped by the pause (inotify), and the kernel blamed for it.
+func TestAFileReadToCheckItsReportsIsNotPaused(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	path := h.transcript(t, "sess-1", typed(1))
+	h.begin(t)
+	h.forget()
+	slowStore(h, 10*time.Millisecond)
+	h.add(t, path, typed(2))
+
+	// Act.
+	h.advance(h.sc.options.RescanInterval)
+	h.settle(t)
+
+	// Assert.
+	requireTaken(t, h.store, "line-2")
+	if !h.paths.watching[path] {
+		t.Fatal("the file's reports are paused while the kernel is asked for one")
+	}
+}
+
 func TestTheRescanTellsOnAnUnreportedFile(t *testing.T) {
 	// Arrange.
 	h := newHarness(t, &fakeStore{})
@@ -834,22 +925,36 @@ func TestAQuietRescanTellsOnNothing(t *testing.T) {
 }
 
 // TestAReportIsReadBetweenTheRescansSteps pins what keeps a rescan of seconds
-// from holding a line back: whatever is reported by the time it scans is read
-// before it goes on.
+// from holding a line back: whatever is reported while it runs is read before
+// its next step, not after its last.
 func TestAReportIsReadBetweenTheRescansSteps(t *testing.T) {
-	// Arrange: a line is reported as the rescan is about to scan.
+	// Arrange: a line is reported as the rescan begins, and each write it leads
+	// to has the next file's line reported.
 	h := newHarness(t, &fakeStore{})
-	path := h.transcript(t, "sess-1", typed(1))
+	h.sc.watchChunk = 1
+	paths := []string{
+		h.transcript(t, "sess-1", typed(1)),
+		h.transcript(t, "sess-2", typed(2)),
+		h.transcript(t, "sess-3", typed(3)),
+	}
 	h.begin(t)
 	h.forget()
-	h.add(t, path, typed(2))
-	h.report(t, path)
+	next := 0
+	writeNext := func() {
+		if next < len(paths) {
+			h.add(t, paths[next], typed(11+next))
+			h.report(t, paths[next])
+			next++
+		}
+	}
+	h.store.onWrite = writeNext
+	writeNext()
 
 	// Act: the rescan alone, not the turn's own reading.
 	h.sc.rescan()
 
 	// Assert.
-	requireTaken(t, h.store, "line-2")
+	requireTaken(t, h.store, "line-11", "line-12", "line-13")
 }
 
 func TestARescanEndsWhereAReportFindsTheStoreGone(t *testing.T) {
@@ -923,6 +1028,109 @@ func TestAVanishedFileIsTriedOnceASecond(t *testing.T) {
 
 	// Assert.
 	requireTaken(t, h.store, "line-2")
+}
+
+// TestAnUnparkedFileIsReadOnTheTurnThatUnparksIt: the read that parked the file
+// used its report up, and the link that un-parks it is a report of another path.
+func TestAnUnparkedFileIsReadOnTheTurnThatUnparksIt(t *testing.T) {
+	// Arrange: the store refuses a rotated transcript's lines as another book's.
+	// Its workspace's links directory is there already.
+	h := newHarness(t, &fakeStore{})
+	h.linkVendorSession(t, bookWorkspace, "cccccccc-cccc-4ccc-8ccc-cccccccccccc", bookOriginal)
+	path := h.transcript(t, bookRotated, typed(1))
+	h.begin(t)
+	h.forget()
+	h.store.writeFail = "would move the row from book " + bookOriginal + " to " + bookRotated
+	h.store.writeInvalidField = "batch.entries[0].upsert_key"
+	h.add(t, path, typed(2))
+	h.report(t, path)
+	h.sc.turn()
+	if !h.sc.parked[path] {
+		t.Fatal("precondition: the refusal did not park the file")
+	}
+	h.forget()
+	h.store.writeFail, h.store.writeInvalidField = "", ""
+
+	// Act: the shim's link lands, and nothing else changes.
+	h.mintIdentity(t, bookWorkspace, bookOriginal)
+	h.linkVendorSession(t, bookWorkspace, bookRotated, bookOriginal)
+	h.report(t, filepath.Join(h.state, "shim", bookWorkspace, linksDir))
+	h.settle(t)
+
+	// Assert.
+	h.requireOnce(t, "identity-remap", "warn")
+	requireTaken(t, h.store, "line-2")
+	h.advance(h.sc.options.RescanInterval)
+	h.settle(t)
+	h.advance(lookInterval)
+	h.settle(t)
+	h.requireNone(t, "path-watch", "warn")
+}
+
+// TestADirectoryThatCouldNotBeReadIsLookedAtAgain: its one report is used up by
+// the enumeration that failed, as every open does on a host out of descriptors.
+func TestADirectoryThatCouldNotBeReadIsLookedAtAgain(t *testing.T) {
+	// Arrange.
+	h := newHarness(t, &fakeStore{})
+	dir := filepath.Dir(h.transcript(t, "sess-1", typed(1)))
+	h.begin(t)
+	h.forget()
+	h.transcript(t, "sess-2", typed(2))
+	h.unlistable(t, dir)
+	h.report(t, dir)
+	h.settle(t)
+	requireTaken(t, h.store)
+
+	// Act: it can be read again, and the kernel has nothing more to say.
+	h.listable(t, dir)
+	h.advance(lookInterval)
+	h.settle(t)
+
+	// Assert.
+	requireTaken(t, h.store, "line-2")
+}
+
+func TestIdentityRecordsThatCouldNotBeReadAreLookedAtAgain(t *testing.T) {
+	// Arrange: a session starts while the records cannot be listed.
+	h := newHarness(t, &fakeStore{})
+	h.transcript(t, "sess-1", typed(1))
+	h.inactiveTranscript(t, "sess-new", typed(2))
+	h.begin(t)
+	h.forget()
+	root := filepath.Join(h.state, "shim")
+	key := h.activate(t, "sess-new")
+	h.unlistable(t, root)
+	h.report(t, root)
+	h.settle(t)
+	requireTaken(t, h.store)
+	h.requireOnce(t, "identity-refresh", "error")
+
+	// Act: they can be listed again, and the kernel has nothing more to say.
+	h.listable(t, root)
+	h.advance(lookInterval)
+	h.settle(t)
+
+	// Assert: the session is read, and its own directory is watched.
+	requireTaken(t, h.store, "line-2")
+	if own := filepath.Join(root, key); !h.paths.watching[own] {
+		t.Fatalf("%s is not watched", own)
+	}
+}
+
+// unlistable has dir refuse to be listed, though it is there, until listable.
+func (h *harness) unlistable(t testing.TB, dir string) {
+	t.Helper()
+	if err := os.Chmod(dir, 0o000); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+}
+
+func (h *harness) listable(t testing.TB, dir string) {
+	t.Helper()
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatalf("chmod: %v", err)
+	}
 }
 
 func TestAParkedFileIsNeitherReadNorWatched(t *testing.T) {

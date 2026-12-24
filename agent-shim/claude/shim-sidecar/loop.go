@@ -32,7 +32,7 @@ package main
 // times as long as the write took, and the kernel's reports of it are paused
 // until then, so a file written without rest takes a fifth of the store's time
 // however fast it is written. The bound is a ratio and not a window: it is
-// milliseconds on a store that answers in milliseconds.
+// milliseconds on a store that answers in milliseconds, and never over a second.
 //
 // A HELD RECORD IS NOT HURRIED (internal/tail, "the hold"). Its one redelivery
 // is forced, so it waits for a record to follow it, or for one lookInterval.
@@ -62,7 +62,8 @@ const (
 	// writeSpacing is how many times as long as its last write took a file's
 	// next read waits, so one file takes at most a fifth of the store's time.
 	// The enumeration of changed directories and the identity refresh are
-	// spaced by the same ratio of what they took.
+	// spaced by the same ratio of what they took. No wait is longer than
+	// lookInterval (rest).
 	writeSpacing = 4
 
 	// readSlice bounds one turn's reading, and with it how long a report waits
@@ -136,6 +137,9 @@ type loopState struct {
 	holdsMoved bool
 	// healNotBefore spaces the steps of the re-derivations (heal.go).
 	healNotBefore time.Time
+	// again are the directories whose look could not read them. The kernel may
+	// say nothing more of one, so the next look at everything takes them up.
+	again map[string]bool
 	// missed is every path a rescan found changed and the kernel had not
 	// reported by then, by when.
 	missed map[string]time.Time
@@ -149,7 +153,7 @@ type loopState struct {
 func newLoopState() loopState {
 	return loopState{
 		dirs: map[string]bool{}, records: map[string]bool{}, offered: map[string]bool{},
-		awaitingCWD: map[string]bool{}, missed: map[string]time.Time{},
+		awaitingCWD: map[string]bool{}, again: map[string]bool{}, missed: map[string]time.Time{},
 	}
 }
 
@@ -282,13 +286,20 @@ func (s *sidecar) untilNext() time.Duration {
 	return next.Sub(now)
 }
 
-// spaced runs work and answers the instant it may run again at: writeSpacing
-// times as long as it took from now.
+// spaced runs work and answers the instant it may run again at.
 func (s *sidecar) spaced(work func()) time.Time {
 	began := s.now()
 	work()
 	ended := s.now()
-	return ended.Add(writeSpacing * ended.Sub(began))
+	return ended.Add(rest(ended.Sub(began)))
+}
+
+// rest is how long to wait after work that took this long: writeSpacing times
+// as long, and never longer than lookInterval. A store that took five seconds
+// for one batch is behind other writers, and the line after that batch would
+// otherwise wait twenty more.
+func rest(took time.Duration) time.Duration {
+	return min(writeSpacing*took, lookInterval)
 }
 
 // takeReports takes what the kernel reported since the last take.
@@ -357,12 +368,17 @@ func (s *sidecar) watchPaths() {
 		want[meta] = true
 	}
 	for _, path := range s.paths.keep(want) {
-		s.noteChange(path, false)
-		if s.disc.IsCandidate(path) {
-			// ITS MTIME DECIDES NOTHING THE FIRST TIME: it may have been read
-			// after the change this look is for.
-			s.dirs[path] = true
-		}
+		s.lookAnew(path)
+	}
+}
+
+// lookAnew has a path looked at whatever was seen of it before.
+func (s *sidecar) lookAnew(path string) {
+	s.noteChange(path, false)
+	if s.disc.IsCandidate(path) {
+		// A DIRECTORY'S MTIME DECIDES NOTHING HERE: it may have been read after
+		// the change this look is for, or the look at that change failed.
+		s.dirs[path] = true
 	}
 }
 
@@ -373,8 +389,15 @@ func (s *sidecar) look() {
 	for _, path := range s.paths.retry() {
 		s.noteChange(path, false)
 	}
+	for path := range s.again {
+		s.lookAnew(path)
+	}
+	s.again = map[string]bool{}
 	s.stateMissed(now)
-	s.applyActive(now, false, false)
+	// THE IDENTITY RECORDS ARE LOOKED AT AS WELL AS WATCHED: a refresh the
+	// kernel prompted can fail to read one, and nothing reports that it can be
+	// read again. Asking costs a few stats when nothing moved.
+	s.refreshActive(now)
 	if s.cursors == nil {
 		return
 	}
@@ -446,7 +469,8 @@ func (s *sidecar) listRecordDirs() {
 	if err != nil {
 		if !os.IsNotExist(err) {
 			s.log.With(logging.Context{Operation: "identity-refresh", Path: root, Level: "error"}).Log(
-				"the identity-record directories could not be listed, so a new session's records are read at the next rescan: {cause}", logging.Values{"cause": err.Error()})
+				"the identity-record directories could not be listed, so a new session's records are looked for again in a second: {cause}", logging.Values{"cause": err.Error()})
+			s.again[root] = true
 			return
 		}
 		s.recordDirs = dirs
@@ -459,18 +483,16 @@ func (s *sidecar) listRecordDirs() {
 		dir := filepath.Join(root, entry.Name())
 		dirs = append(dirs, dir)
 		// A workspace that never rotated has no links, and its own directory
-		// changes when it gets some.
-		if links := filepath.Join(dir, linksDir); isDir(links) {
-			dirs = append(dirs, links)
+		// changes when it gets some. Links that cannot be examined are wanted
+		// all the same: the kernel's own refusal is stated and asked about again
+		// every second (watches.go).
+		links := filepath.Join(dir, linksDir)
+		if info, err := os.Stat(links); os.IsNotExist(err) || err == nil && !info.IsDir() {
+			continue
 		}
+		dirs = append(dirs, links)
 	}
 	s.recordDirs = dirs
-}
-
-// isDir reports whether path is a directory that can be seen.
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
 }
 
 // offerPaths classifies the paths something has just made readable, and
@@ -648,13 +670,14 @@ func (s *sidecar) readFile(path string) (more, abandon bool) {
 	// the read is reported.
 	s.paths.resume(path)
 	checking, offset, fileID := w.checking && !w.reported, w.tailer.Offset(), w.tailer.FileID()
-	w.changed, w.reported, w.checking, w.notBefore = false, false, false, time.Time{}
+	w.changed, w.reported, w.checking, w.notBefore = false, false, checking, time.Time{}
 	s.reads++
 	w.lastRead = s.reads
 	if s.now().Before(w.redeliverAt) && w.tailer.HoldStands() {
 		return false, false
 	}
 	more, abandon = s.pollOnce(path, w, s.now().UnixMilli())
+	w.checking = false
 	if abandon {
 		return false, true
 	}
@@ -683,7 +706,12 @@ func (s *sidecar) noteWrite(path string, w *watched, began time.Time) {
 		return
 	}
 	w.changed = true
-	w.notBefore = ended.Add(writeSpacing * took)
+	w.notBefore = ended.Add(rest(took))
+	if w.checking {
+		// WHETHER THE KERNEL REPORTS WHAT WAS JUST READ IS THE QUESTION, and a
+		// pause would drop a report still on its way (inotify).
+		return
+	}
 	s.paths.pause(path)
 }
 
@@ -711,7 +739,9 @@ func (s *sidecar) noteReadSet() {
 // THE RESCAN TELLS ON THE EVENTS. What this finds is read by it, a whole rescan
 // late, so nothing is lost; that the kernel said nothing is what a person must
 // hear of. A change made just before the rescan can still be on its way, so it
-// is stated only if no report has come by the next look (stateMissed).
+// is stated only if no report has come by the next look (stateMissed). Any report
+// settles it, a newer change's too: what is asked is whether the kernel still
+// reports the path, and it does.
 func (s *sidecar) checkReports(unseen []string) {
 	for path, w := range s.watchers {
 		// A held record's redelivery moves the cursor with nothing written, so
@@ -732,7 +762,8 @@ func (s *sidecar) checkReports(unseen []string) {
 // since, and registers its path anew.
 func (s *sidecar) stateMissed(now time.Time) {
 	for path, found := range s.missed {
-		if now.Sub(found) < lookInterval {
+		if now.Sub(found) < lookInterval || s.paths.isPaused(path) {
+			// A paused path cannot be reported, so its silence says nothing yet.
 			continue
 		}
 		delete(s.missed, path)

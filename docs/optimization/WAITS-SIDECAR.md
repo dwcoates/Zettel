@@ -73,7 +73,8 @@ its whole run, so its output would go unreported. A vnode watch reports each wri
    once. After a write the file is read again no sooner than four times as long as
    the write took, its reports paused until then, so one file takes at most a fifth
    of the store's time however fast it is written. That is a ratio and not a window,
-   so a test pays a few milliseconds.
+   so a test pays a few milliseconds. It ends at one second, so a store that took
+   five seconds for a batch does not hold the next line back for twenty.
 7. **The 30 s rescan stays, and tells on the events.** It remains the authority on
    what exists. A change it finds that no event reports within the next second is a
    WARN naming the path. A path that cannot be registered is an ERROR.

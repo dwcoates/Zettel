@@ -52,7 +52,8 @@ func probeAll(d *Discoverer) []ChangedDir {
 	for _, dir := range d.Dirs() {
 		dirs[dir] = false
 	}
-	return d.ScanChanged(dirs)
+	changed, _ := d.ScanChanged(dirs)
+	return changed
 }
 
 // reported enumerates the directories the kernel named.
@@ -61,7 +62,8 @@ func reported(d *Discoverer, dirs ...string) []ChangedDir {
 	for _, dir := range dirs {
 		named[Normalize(dir)] = true
 	}
-	return d.ScanChanged(named)
+	changed, _ := d.ScanChanged(named)
+	return changed
 }
 
 // paths names the targets of one enumeration, relative to base.
