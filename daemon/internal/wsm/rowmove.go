@@ -13,8 +13,8 @@ import (
 // build reads the file (alone.go), and never in a layout step: a step runs
 // beside the daemons that still read the older form. The daemon goes on
 // serving meanwhile, so the pass holds the database's one connection for one
-// row's read or one row's write at a time, and decodes, splits and compresses
-// with it released.
+// row's read or one row's write at a time, decodes, splits and compresses with it
+// released, and waits for no disk while it holds it (unflushed.go).
 
 // storedRowMovesDDL records each finished pass under the layout whose form it
 // moved the rows to, so a later start reads one small row and is done.
@@ -78,20 +78,14 @@ func (s *store) moveDurableRows(ctx context.Context, op string, layout int, edit
 		return nil
 	}
 	moved, refused := 0, 0
-	for _, key := range keys {
-		changed, err := s.moveDurableRow(ctx, op, key, edit)
-		var refusal *rowRefusedError
-		switch {
-		case errors.As(err, &refusal):
-			refused++
-			s.log.Error(op, "a stored feed row could not be moved and is left as it is", withError(dlog.Merge(fields, dlog.Context{"workspace": key.workspace, "row": key.row}), refusal.err))
-		case err != nil:
-			// The read or the write that failed recorded its cause.
-			s.log.Info(op, "the move of the stored feed rows ended early; the next start goes on with it", withError(dlog.Merge(fields, dlog.Context{"moved": moved, "rows": len(keys)}), err))
-			return err
-		case changed:
-			moved++
-		}
+	err = s.withoutCheckpoints(ctx, op, fields, func() (err error) {
+		moved, refused, err = s.moveEachDurableRow(ctx, op, fields, keys, edit)
+		return err
+	})
+	if err != nil {
+		// What failed recorded its cause.
+		s.log.Info(op, "the move of the stored feed rows ended early; the next start goes on with it", withError(dlog.Merge(fields, dlog.Context{"moved": moved, "rows": len(keys)}), err))
+		return err
 	}
 	fields["rows"], fields["moved"], fields["refused"], fields["took_ms"] = len(keys), moved, refused, s.now().Sub(started).Milliseconds()
 	if refused > 0 {
@@ -106,6 +100,26 @@ func (s *store) moveDurableRows(ctx context.Context, op string, layout int, edit
 	}
 	s.log.Info(op, "moved every stored feed row to its newer form", fields)
 	return nil
+}
+
+// moveEachDurableRow moves the rows at KEYS one by one, answering how many it
+// moved and how many EDIT refused. It ends at the first that could not be read
+// or written.
+func (s *store) moveEachDurableRow(ctx context.Context, op string, fields dlog.Context, keys []durableRowKey, edit func(key durableRowKey, raw []byte) (rowMove, error)) (moved, refused int, err error) {
+	for _, key := range keys {
+		changed, err := s.moveDurableRow(ctx, op, key, edit)
+		var refusal *rowRefusedError
+		switch {
+		case errors.As(err, &refusal):
+			refused++
+			s.log.Error(op, "a stored feed row could not be moved and is left as it is", withError(dlog.Merge(fields, dlog.Context{"workspace": key.workspace, "row": key.row}), refusal.err))
+		case err != nil:
+			return moved, refused, err
+		case changed:
+			moved++
+		}
+	}
+	return moved, refused, nil
 }
 
 // rowRefusedError is a stored row EDIT could not carry to the newer form.
@@ -146,7 +160,7 @@ func (s *store) moveDurableRow(ctx context.Context, op string, key durableRowKey
 			return false, nil
 		}
 		replaced := false
-		err = s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
+		err = s.writeUnflushed(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 			var err error
 			if replaced, err = replaceDurableRow(ctx, tx, key, raw, move.row); err != nil || !replaced {
 				return err

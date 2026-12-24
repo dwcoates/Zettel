@@ -157,6 +157,10 @@ type store struct {
 	// promotion (PutDurableFeedRow), under heldMu as heldVisibilities are.
 	heldDurableRows map[heldRowKey]DurableFeedRow
 
+	// pragma is runPragma, which the background passes set a connection aside
+	// with (unflushed.go). Injectable so a test can fail one.
+	pragma func(ctx context.Context, q connQuerier, pragma string) (int, error)
+
 	// conns accounts for every operation's use of the one connection
 	// (conn.go); now is its clock, time.Now outside a test.
 	conns connUse
@@ -386,7 +390,7 @@ func openStore(ctx context.Context, path, dsn string, readOnly bool, opts []Opti
 		handle.Close()
 		return nil, fmt.Errorf("wsm: open %q: %w", path, err)
 	}
-	s := &store{path: path, signal: commitSignal{open: openCommitSignal}, log: dlog.Nowhere(), canonicalDir: dirpath.Canonical, now: time.Now}
+	s := &store{path: path, signal: commitSignal{open: openCommitSignal}, log: dlog.Nowhere(), canonicalDir: dirpath.Canonical, now: time.Now, pragma: runPragma}
 	s.current.Store(&handleState{db: handle, readOnly: readOnly})
 	s.promoted = make(chan struct{})
 	s.alone = make(chan struct{})
@@ -661,6 +665,14 @@ func (s *store) writeEnded(err error, op string, failed logsite.Message, fields 
 // It is recorded at INFO at whichever step it struck; the error is still
 // returned unchanged.
 func (s *store) write(ctx context.Context, op string, fields dlog.Context, fn func(context.Context, *sql.Tx) error) error {
+	return s.writeHolding(ctx, op, fields, func(ctx context.Context) error {
+		return s.writeTx(ctx, op, fields, fn)
+	})
+}
+
+// writeHolding takes the writing connection for one write and runs it: write's
+// transaction, or writeUnflushed's.
+func (s *store) writeHolding(ctx context.Context, op string, fields dlog.Context, run func(context.Context) error) error {
 	// ONE LOAD: the flag and the handle it is checked against are the same
 	// publication, never one of each side of a promotion.
 	current := s.current.Load()
@@ -670,9 +682,7 @@ func (s *store) write(ctx context.Context, op string, fields dlog.Context, fn fu
 	}
 	// THE CONNECTION IS TAKEN FIRST, and its wait and hold accounted
 	// (conn.go); a wait cut short is a transaction that never began.
-	acquired, err := s.withConn(ctx, current.db, op, fields, func(ctx context.Context) error {
-		return s.writeTx(ctx, op, fields, fn)
-	})
+	acquired, err := s.withConn(ctx, current.db, op, fields, run)
 	if !acquired {
 		wrapped := fmt.Errorf("wsm: begin transaction: %w", err)
 		s.writeEnded(err, op, logsite.Msg("could not begin the transaction"), withError(fields, wrapped))
