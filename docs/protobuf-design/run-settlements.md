@@ -107,8 +107,10 @@ its notifications with it. "Ended" alone was not enough to decide that.
   - A terminal that cannot be read is answered unset, and recorded at ERROR. It
     does not fail the lookup: one bad row would leave every run asked about with
     it untracked.
-- A subagent's row is closed by its first terminal and later ones do not move
-  it, so `ending` and `ended_at_ms` both describe that first one.
+- A subagent's row is closed by the settle of its spawning activity. A later
+  settle does not move an ending on evidence, and replaces a LOST one: before
+  this, `closeDetachedByOrigin` closed live rows only, so a subagent concluded
+  LOST kept that terminal though the record held how it ended.
 - No source existed that needed no contract change and held across a restart. The
   sidecar's own memory of what it concluded LOST ends with its process.
 - The LOST terminal has a write identity of its own (`bash_lost`).
@@ -118,3 +120,5 @@ its notifications with it. "Ended" alone was not enough to decide that.
     the ending would have changed nothing there.
   - What the shared identity gave, a LOST after an exit absorbed, the store now
     gives by refusing the LOST.
+  - LOST rows written before this lands keep the old shared identity, so a late
+    notification for one of those runs may still be absorbed as a replay.

@@ -525,3 +525,92 @@ func TestAnAnnouncementAndARunFrameNameTheSameUnitRow(t *testing.T) {
 		t.Fatalf("announcement's unit key = %+v, want the run frame's %+v", fromAnnouncement, unitRowKey("act-shell"))
 	}
 }
+
+// ---- an activity's settle and an ending already on record ----
+
+func TestASettleReplacesOnlyALostEnding(t *testing.T) {
+	const firstAt, secondAt = 100, 200
+	announced := pageEntry("w-announce", "detached:r", "main",
+		frameItem(detachedFrame("main", detachedWork("task-r", "r", causeRequestedArm(), subagentKind("agent-2")))))
+	settledAs := func(writeID string) *storev1.StoreEntry {
+		return pageEntry(writeID, "activity:r", "main", frameItem(activityFrame("main", "r", subagentSuccess("r"))))
+	}
+	// The stream plane states a LOST the file plane's guard never sees.
+	streamLost := func(writeID string) *storev1.StoreEntry {
+		entry := fileSubagentLost(writeID, "r")
+		entry.Plane = streamPlane()
+		return entry
+	}
+	tests := []struct {
+		name          string
+		first, second *storev1.StoreEntry
+		wantEnding    RunEnding
+		wantAt        int64
+	}{
+		{name: "a LOST subagent that then settled", first: fileSubagentLost("w1", "r"), second: settledAs("w2"), wantEnding: RunEndingOnEvidence, wantAt: secondAt},
+		{name: "a subagent that settled twice", first: settledAs("w1"), second: settledAs("w2"), wantEnding: RunEndingOnEvidence, wantAt: firstAt},
+		{name: "a settled subagent then stated LOST", first: settledAs("w1"), second: streamLost("w2"), wantEnding: RunEndingOnEvidence, wantAt: firstAt},
+		{name: "a LOST subagent stated LOST again", first: fileSubagentLost("w1", "r"), second: streamLost("w2"), wantEnding: RunEndingLost, wantAt: firstAt},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange
+			now := int64(firstAt)
+			d := newStoreWithClock(t, func() int64 { return now })
+			writeOK(t, d, announced)
+			writeOK(t, d, test.first)
+
+			// Act
+			now = secondAt
+			writeOK(t, d, test.second)
+
+			// Assert
+			settled, err := d.RunSettlements(ctx(), []string{"r"})
+			if err != nil || len(settled) != 1 || settled[0].Ending != test.wantEnding || settled[0].EndedAtMs != test.wantAt {
+				t.Fatalf("settled = %+v err = %v, want ending %d at %d", settled, err, test.wantEnding, test.wantAt)
+			}
+		})
+	}
+}
+
+func TestASettleLeavesAnEndingItCannotReadAsItIs(t *testing.T) {
+	// Arrange: an ended row whose terminal is no message.
+	d, s := newStore(t)
+	if _, err := d.sql.Exec(`INSERT INTO detached_work (work_id, kind, origin_unit, announced_at_ms, ended_at_ms, terminal)
+	  VALUES ('task-r', 'subagent', 'r', 1, 5, x'1a7f01')`); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	// Act
+	writeOK(t, d, pageEntry("w1", "activity:r", "main", frameItem(activityFrame("main", "r", subagentSuccess("r")))))
+
+	// Assert
+	if got := scalar[int64](t, d, `SELECT ended_at_ms FROM detached_work WHERE origin_unit = 'r'`); got != 5 {
+		t.Errorf("ended_at_ms = %d, want the recorded 5", got)
+	}
+	s.assertLogged(t, "error", "no serialized message")
+	s.assertContext(t, "activity_id", "r")
+	s.assertContext(t, "task_id", "task-r")
+}
+
+func TestCloseDetachedByOriginReportsAStorageFailure(t *testing.T) {
+	// Arrange: a transaction already ended fails the lookup.
+	d, s := newStore(t)
+	tx, err := d.sql.Begin()
+	if err != nil {
+		t.Fatalf("begin: %v", err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+
+	// Act
+	err = d.closeDetachedByOrigin(ctx(), tx, "r", []byte{1}, false, testNow)
+
+	// Assert
+	if !errors.Is(err, ErrStorage) {
+		t.Fatalf("err = %v, want ErrStorage", err)
+	}
+	s.assertLogged(t, "error", "reading the detached work of origin unit")
+	s.assertContext(t, "activity_id", "r")
+}

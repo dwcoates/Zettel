@@ -30,8 +30,9 @@ import (
 // A run with no row is left out too: absence is "not settled", never an error.
 
 // runSettlementsSQL answers each asked run whose rows have all ended, with the
-// latest end instant and that row's terminal (SQLite reads a bare column from the
-// row MAX() chose). The `%s` is expanded to the asked ids (expandInList). At
+// latest end instant and that row's terminal: SQLite reads a bare column beside a
+// lone MAX() from the row that MAX() chose (https://www.sqlite.org/lang_select.html,
+// "Bare columns in an aggregate query"). The `%s` is expanded to the asked ids (expandInList). At
 // package scope so the suite EXPLAINs the production text itself.
 const runSettlementsSQL = `
 	  SELECT origin_unit, MAX(ended_at_ms), terminal FROM detached_work
@@ -91,7 +92,7 @@ func recordedEnding(terminal []byte) (RunEnding, error) {
 		if activity == nil || !activityIsTerminal(activity) {
 			return RunEndingUnread, errors.New("the terminal is an agent frame that settles no activity")
 		}
-		return endingOf(activityIsLost(activity) || bashIsLost(activity.GetBash())), nil
+		return endingOf(settlesLost(activity)), nil
 	}
 	bash := &conversationv1.AgentBash{}
 	if err := proto.Unmarshal(terminal, bash); err != nil {

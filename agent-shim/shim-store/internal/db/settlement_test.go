@@ -171,30 +171,43 @@ func TestRunSettlementsSaysWhatEachEndingRestsOn(t *testing.T) {
 }
 
 func TestRunSettlementsReadsTheEndingOfTheRowThatEndedLast(t *testing.T) {
-	// Arrange: two rows sharing one origin unit, which resolveDetachedRowKey
-	// never mints, written straight to the table.
-	d, _ := newStore(t)
-	for _, row := range []struct {
+	type row struct {
 		work     string
 		endedAt  int64
 		terminal *conversationv1.AgentBash
-	}{{"w1", 9, bashLost()}, {"w2", 5, bashSuccess()}} {
-		terminal, err := proto.Marshal(row.terminal)
-		if err != nil {
-			t.Fatalf("marshal: %v", err)
-		}
-		if _, err := d.sql.Exec(`INSERT INTO detached_work (work_id, kind, origin_unit, announced_at_ms, ended_at_ms, terminal)
-		  VALUES (?, 'bash', 'r', 1, ?, ?)`, row.work, row.endedAt, terminal); err != nil {
-			t.Fatalf("seed: %v", err)
-		}
 	}
+	later, earlier := row{"w-later", 9, bashLost()}, row{"w-earlier", 5, bashSuccess()}
+	tests := []struct {
+		name string
+		rows []row
+	}{
+		{name: "written first", rows: []row{later, earlier}},
+		{name: "written last", rows: []row{earlier, later}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange: two rows sharing one origin unit, which
+			// resolveDetachedRowKey never mints, written straight to the table.
+			d, _ := newStore(t)
+			for _, row := range test.rows {
+				terminal, err := proto.Marshal(row.terminal)
+				if err != nil {
+					t.Fatalf("marshal: %v", err)
+				}
+				if _, err := d.sql.Exec(`INSERT INTO detached_work (work_id, kind, origin_unit, announced_at_ms, ended_at_ms, terminal)
+				  VALUES (?, 'bash', 'r', 1, ?, ?)`, row.work, row.endedAt, terminal); err != nil {
+					t.Fatalf("seed: %v", err)
+				}
+			}
 
-	// Act
-	settled, err := d.RunSettlements(ctx(), []string{"r"})
+			// Act
+			settled, err := d.RunSettlements(ctx(), []string{"r"})
 
-	// Assert
-	if err != nil || len(settled) != 1 || settled[0].EndedAtMs != 9 || settled[0].Ending != RunEndingLost {
-		t.Fatalf("settled = %+v err = %v, want the later row's LOST at 9", settled, err)
+			// Assert
+			if err != nil || len(settled) != 1 || settled[0].EndedAtMs != 9 || settled[0].Ending != RunEndingLost {
+				t.Fatalf("settled = %+v err = %v, want the later row's LOST at 9", settled, err)
+			}
+		})
 	}
 }
 

@@ -100,7 +100,7 @@ func (d *DB) applyUpdateLifecycle(ctx context.Context, tx *sql.Tx, agentID strin
 		}
 	}
 	if activityIsTerminal(act) {
-		return d.closeDetachedByOrigin(ctx, tx, act.GetActivityId().GetValue(), blob, now)
+		return d.closeDetachedByOrigin(ctx, tx, act.GetActivityId().GetValue(), blob, settlesLost(act), now)
 	}
 	return nil
 }
@@ -526,26 +526,76 @@ func (d *DB) endDetachedWork(ctx context.Context, tx *sql.Tx, workID string, ter
 //
 // THE JOIN IS ONE INDEXED LOOKUP, which is the whole reason origin_unit is a
 // column: the alternative is walking the run's lineage, and the store holds no
-// lineage by design.
-func (d *DB) closeDetachedByOrigin(ctx context.Context, tx *sql.Tx, activityID string, terminal []byte, now int64) error {
+// lineage by design. Most activities spawned nothing, so it usually finds no row
+// and nothing more is run.
+//
+// AN ENDING ON RECORD STANDS, EXCEPT ONE THAT IS LOST. LOST is "we stopped seeing
+// it", so an activity that settles any other way says how the run really ended and
+// takes its place. The parameter lost says that this activity concludes the run LOST
+// itself, which replaces nothing. An ending that cannot be read stays as it is:
+// nothing says that it is LOST.
+func (d *DB) closeDetachedByOrigin(ctx context.Context, tx *sql.Tx, activityID string, terminal []byte, lost bool, now int64) error {
 	if activityID == "" {
 		return nil
 	}
-	const closeSQL = `UPDATE detached_work SET ended_at_ms = ?, terminal = ?
-	  WHERE origin_unit = ? AND ended_at_ms IS NULL`
-	result, err := tx.ExecContext(ctx, closeSQL, now, terminal, activityID)
+	open, err := d.detachedOpenTo(ctx, tx, activityID, lost)
 	if err != nil {
-		return d.queryError("store.db.write-batch", "detached_work", logging.Fields{ActivityID: activityID}, storagef(err, "closing detached work by origin unit %q", activityID))
+		return d.queryError("store.db.write-batch", "detached_work", logging.Fields{ActivityID: activityID}, err)
 	}
-	closed, err := result.RowsAffected()
-	if err != nil {
-		return d.queryError("store.db.write-batch", "detached_work", logging.Fields{ActivityID: activityID}, storagef(err, "counting detached work closed by origin unit %q", activityID))
+	for _, workID := range open {
+		if err := d.endDetachedWork(ctx, tx, workID, terminal, now); err != nil {
+			return err
+		}
 	}
-	if closed > 0 {
+	if len(open) > 0 {
 		d.log.LogVerbose(logging.Fields{Operation: "store.db.write-batch", Table: "detached_work", ActivityID: activityID},
-			"detached work closed by its origin unit's terminal rows={rows}", logging.Values{"rows": closed})
+			"detached work closed by its origin unit's terminal rows={rows}", logging.Values{"rows": len(open)})
 	}
 	return nil
+}
+
+// detachedByOriginSQL reads the rows an origin unit locates. At package scope so
+// the suite EXPLAINs the production text itself.
+const detachedByOriginSQL = `SELECT work_id, ended_at_ms, terminal FROM detached_work WHERE origin_unit = ?`
+
+// detachedOpenTo answers the rows of an origin unit that its settle ends: the live
+// ones, and unless the settle is LOST itself, the ones whose ending is.
+func (d *DB) detachedOpenTo(ctx context.Context, tx *sql.Tx, activityID string, lost bool) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, detachedByOriginSQL, activityID)
+	if err != nil {
+		return nil, storagef(err, "reading the detached work of origin unit %q", activityID)
+	}
+	defer rows.Close() //nolint:errcheck // the deferred close of a read
+	var open []string
+	for rows.Next() {
+		var workID string
+		var endedAtMs sql.NullInt64
+		var recorded []byte
+		if err := rows.Scan(&workID, &endedAtMs, &recorded); err != nil {
+			return nil, storagef(err, "reading a detached work row of origin unit %q", activityID)
+		}
+		if !endedAtMs.Valid {
+			open = append(open, workID)
+			continue
+		}
+		if lost {
+			continue
+		}
+		ending, err := recordedEnding(recorded)
+		if err != nil {
+			d.log.Log(logging.Fields{Operation: "store.db.write-batch", Table: "detached_work", TaskID: workID, ActivityID: activityID, Level: "error"},
+				"this detached work's recorded ending stands though its origin unit settled again: whether it is LOST could not be read off its stored terminal ({terminal_bytes} bytes): {cause}",
+				logging.Values{"terminal_bytes": len(recorded), "cause": err.Error()})
+			continue
+		}
+		if ending == RunEndingLost {
+			open = append(open, workID)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, storagef(err, "reading the detached work of origin unit %q", activityID)
+	}
+	return open, nil
 }
 
 // commissionRow is the agent row's commission columns, exactly as

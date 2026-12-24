@@ -53,6 +53,12 @@ func activityIsLost(activity *conversationv1.AgentActivity) bool {
 	return activity.GetSubagent().GetFailure().GetLost() != nil
 }
 
+// settlesLost reports whether an activity's settle concludes its run LOST, be the
+// run a subagent or a shell.
+func settlesLost(activity *conversationv1.AgentActivity) bool {
+	return activityIsLost(activity) || bashIsLost(activity.GetBash())
+}
+
 // refuseLostOverSettled refuses a file-plane LOST terminal for a run whose
 // detached_work row has already ended. One indexed lookup on
 // detached_work(origin_unit); every other entry passes untouched.

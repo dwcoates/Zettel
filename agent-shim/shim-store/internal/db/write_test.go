@@ -1168,6 +1168,11 @@ var writeBatchStatements = []struct {
 		args:      []any{"corpus-file-0", 100},
 	},
 	{
+		name:      "the detached work an activity's settle ends",
+		statement: detachedByOriginSQL,
+		args:      []any{"act-1"},
+	},
+	{
 		name:      "the restamp of an unchanged row",
 		statement: `UPDATE entry SET write_id = ?, frame = ? WHERE position = ?`,
 		args:      []any{"w", []byte{0}, 1},
