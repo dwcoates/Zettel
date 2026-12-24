@@ -489,14 +489,14 @@ func TestJournalEntryOtherCoresIsTheHostLessTheTests(t *testing.T) {
 func TestJournalEntrySaidNamesEverythingTheDecisionCounted(t *testing.T) {
 	// Arrange
 	e := JournalEntry{Cause: CauseWake, Took: 3 * time.Millisecond, Since: 400 * time.Millisecond, Measured: true,
-		HostCores: 6, TestsCores: 4, RampCores: 1.5, Limits: "base", TargetCores: 5.6, CeilingCores: 8,
+		HostCores: 6, TestsCores: 4, RampCores: 1.5, EndedCores: 0.5, Limits: "base", TargetCores: 5.6, CeilingCores: 8,
 		Waiting: 3, HeldUnits: map[string]string{"a": HoldRamp, "b": HoldBehind}}
 
 	// Act
 	got := e.Said()
 
 	// Assert
-	want := "cause wake, took 3ms, 400ms since the last; measured true: host 6.00 cores, tests 4.00, ramp 1.50, other 2.00; limits base (target 5.6, ceiling 8.0 cores); 3 waiting, 0 admitted, held [behind=1 ramp=1]"
+	want := "cause wake, took 3ms, 400ms since the last; measured true: host 6.00 cores, tests 4.00, ramp 1.50, ended 0.50, other 2.00; limits base (target 5.6, ceiling 8.0 cores); 3 waiting, 0 admitted, held [behind=1 ramp=1]"
 	if got != want {
 		t.Fatalf("Said =\n%s\nwant\n%s", got, want)
 	}

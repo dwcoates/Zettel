@@ -595,7 +595,8 @@ overload. This was tried; it is what produced the 253. The CPU governor is
 not that: it averages the last three one-second reads, not a decaying mean,
 and it alone admits units, one decision at a time, costing each just-started
 unit until the reads show it, so no crowd of waiters ever reads the same
-number and starts at once.
+number and starts at once. A unit that ended stops counting at once: what the
+averaged reads still hold of its own use is taken off.
 
 Two standing rules follow from the same measurement for direct, focused suite
 runs outside `testrun`:

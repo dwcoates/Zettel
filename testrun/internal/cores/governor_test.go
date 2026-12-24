@@ -1141,6 +1141,105 @@ func TestGovernorAdmitsTheUnitAJustStartedUnitsDoubleHeldBack(t *testing.T) {
 	}
 }
 
+// A UNIT THAT ENDED STOPS COUNTING AT ONCE: the averaged reads hold its use for
+// AverageTicks more, and the next unit does not wait for them to pass.
+func TestGovernorAdmitsTheNextUnitTheMomentAnotherEnds(t *testing.T) {
+	// Arrange: the target is 5.6 cores; one unit uses 4 of them, another 1,
+	// and the next needs 4.
+	r := newGovRig(t, t.TempDir())
+	long := r.clock.Now().Add(-time.Minute)
+	stays := r.running(t, UnitRecord{Unit: "stays", Rank: 19, Width: 1, Cores: 1, Tag: UnitTag(7, "stays")}, long)
+	defer stays.Release()
+	ends := UnitRecord{Unit: "ends", Rank: 19, Width: 1, Cores: 4, Tag: UnitTag(7, "ends"), Started: long}
+	endsPath := r.ask(t, ends)
+	r.ask(t, UnitRecord{Unit: "next", Rank: 19, Width: 1, Cores: 4})
+	r.host.setUnits(map[string]float64{UnitTag(7, "stays"): 1, UnitTag(7, "ends"): 4})
+	r.measured(5, 5)
+	defer r.halt()
+	before := r.tick(5, 5)
+
+	// Act: the unit ends, and the governor is woken before its next read.
+	if err := os.Remove(endsPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := wakeGovernor(r.pool.Dir); err != nil {
+		t.Fatal(err)
+	}
+	after := <-r.steps
+
+	// Assert
+	if before.Admit || before.Load.EndedCores != 0 {
+		t.Fatalf("decision = %+v; want the next unit held while the other runs", before)
+	}
+	if !after.Admit || after.Load.TestsCores != 5 || after.Load.EndedCores != 4 || after.Load.Tests() != 1 || after.Load.Other() != 0 {
+		t.Fatalf("decision = %+v; want the next unit admitted beside the 1 core still used", after)
+	}
+}
+
+func TestEndedCoresIsWhatTheReadsStillHoldOfUnitsThatEnded(t *testing.T) {
+	cases := []struct {
+		name  string
+		units map[string][]float64
+		ended map[string]int
+		tests []float64
+		want  float64
+	}{
+		{name: "nothing ended", units: map[string][]float64{"7/a": {3, 3, 3}}, tests: []float64{3, 3, 3}},
+		{name: "a unit just gone counts for nothing", units: map[string][]float64{"7/a": {3, 3, 3}}, ended: map[string]int{"7/a": 0}, tests: []float64{3, 3, 3}, want: 3},
+		{name: "the first read after its end holds its last use", units: map[string][]float64{"7/a": {3, 3, 1.5}}, ended: map[string]int{"7/a": 1}, tests: []float64{3, 3, 1.5}, want: 2.5},
+		{name: "a process that outlived it stays counted", units: map[string][]float64{"7/a": {3, 3, 3}}, ended: map[string]int{"7/a": 2}, tests: []float64{3, 3, 3}, want: 2},
+		{name: "a unit that ran inside one read is averaged over every read", units: map[string][]float64{"7/a": {3}}, ended: map[string]int{"7/a": 1}, tests: []float64{0, 0, 3}, want: 1},
+		{name: "a unit no read has seen holds nothing", ended: map[string]int{"7/a": 0}, tests: []float64{3, 3, 3}},
+		{name: "before the first read nothing is held", ended: map[string]int{"7/a": 0}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			s := &governing{units: tc.units, ended: tc.ended, tests: tc.tests}
+
+			// Act
+			got := s.endedCores()
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("ended cores = %v; want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestLeaveMarksTheUnitsGoneFromTheLedger(t *testing.T) {
+	started := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name    string
+		started map[string]bool
+		ended   map[string]int
+		records []UnitRecord
+		want    map[string]int
+	}{
+		{name: "a started unit gone has ended", started: map[string]bool{"7/a": true}, want: map[string]int{"7/a": 0}},
+		{name: "a unit still running has not", started: map[string]bool{"7/a": true}, records: []UnitRecord{{Tag: "7/a", Started: started}}, want: map[string]int{}},
+		{name: "a unit already ended keeps its reads", started: map[string]bool{"7/a": true}, ended: map[string]int{"7/a": 2}, want: map[string]int{"7/a": 2}},
+		{name: "a tag started again runs", ended: map[string]int{"7/a": 1}, records: []UnitRecord{{Tag: "7/a", Started: started}}, want: map[string]int{}},
+		{name: "a waiting unit neither runs nor ended", records: []UnitRecord{{Tag: "7/a"}}, want: map[string]int{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			s := &governing{started: tc.started, ended: map[string]int{}}
+			maps.Copy(s.ended, tc.ended)
+
+			// Act
+			s.leave(tc.records)
+
+			// Assert
+			if !maps.Equal(s.ended, tc.want) {
+				t.Fatalf("ended = %v; want %v", s.ended, tc.want)
+			}
+		})
+	}
+}
+
 func TestGovernorThatCannotReadEachUnitsCPUHoldsEveryUnitBackAndSaysSoOnce(t *testing.T) {
 	// Arrange
 	r := newGovRig(t, t.TempDir())

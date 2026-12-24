@@ -127,7 +127,9 @@ The governor's own code, for when it is turned back on. In the one governed gate
 whose decision journal is left (2026-12-22, 289s), units were held back for 57s
 on the expected use of units that had just started, while the tests used 6.8 of
 the 11.2 cores allowed. For 51s of those 57 a unit had ended within the last 3s,
-so its use was still in the governor's 3-second average.
+so its use was still in the governor's 3-second average. An ended unit's use now
+leaves the count at once. Unit tested only: the governor stays off, so no run has
+measured it.
 
 Goals, for gates with the governor off:
 
