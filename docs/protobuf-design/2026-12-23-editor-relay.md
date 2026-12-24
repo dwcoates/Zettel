@@ -24,6 +24,8 @@ This records the contract's decisions.
   the editor with it and nothing has to be cleaned up.
 - Why the elders ride the request: which of two streams is current is then read
   from the two requests alone, whatever order they arrive in.
+- `EditorHolder.stream` numbers a holder's own streams, so two relays of one
+  holder that cross are ordered too, whatever order they arrive in.
 - Rejected: reusing `WatchDaemon` with a "relayed" client arm. Most of its arms
   are a daemon's statements about itself, which must never cross. The relay
   names only the arms that do.
@@ -38,6 +40,14 @@ This records the contract's decisions.
 - Why: one return to Emacs must steer to one banner, the newest of all daemons.
 - `no_editor` is an answer, not a fault: the relay that stands the editor there
   carries the focus itself.
+
+### `zettel.v1.ReportRecencyReach`
+
+- What: comments only. The accepting daemon sends each report on to every other
+  live daemon by this same call, marked as forwarded, and a marked report is
+  sent on to nobody.
+- Rejected: a call of its own, or a field on the relay. The report means the
+  same wherever it is taken, and a stream's request cannot change once sent.
 
 ### `zettel.v1.WatchDaemonResponse.successor_accepting`
 

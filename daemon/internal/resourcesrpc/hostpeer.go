@@ -23,9 +23,9 @@ import (
 // opHost is the operation of every record of the host client.
 const opHost = "daemon.resourcesrpc.host"
 
-// HostBound bounds one HostProcesses call. The daemon answers it from two
-// slots it holds in memory, over loopback, so a serving daemon answers in
-// about a millisecond. But the address daemon.addr advertises is published
+// HostBound bounds one HostProcesses call. The daemon answers it from memory,
+// over loopback, after asking each other live daemon for its pages in turn,
+// at most daemonpeers.CallBound each. But the address daemon.addr advertises is published
 // at the START of the daemon's boot, before its server serves (cmd/zettel
 // publishOwnership), and by design a connection made meanwhile waits in the
 // listener's backlog until the boot reaches serving. So the call's expected
