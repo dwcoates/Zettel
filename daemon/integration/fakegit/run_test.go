@@ -2917,3 +2917,144 @@ func TestForEachRefAnswersATagsCreatorDate(t *testing.T) {
 		})
 	}
 }
+
+// --- a ready worktree, made before the workspace that takes it ------------
+
+// readyTree adds a locked, detached worktree of main and answers its directory.
+func readyTree(t *testing.T, s *State, dir string) string {
+	t.Helper()
+	tree := filepath.Join(filepath.Dir(dir), "ready", "0a1b")
+	if got := Run(s, "/", []string{"-C", dir, "worktree", "add", "--lock", "--reason", "kept", "--detach", tree, "main"}); got.Exit != 0 {
+		t.Fatalf("worktree add --lock = %+v", got)
+	}
+	return tree
+}
+
+func TestALockedWorktreeKeepsItsAdminDirectoryAndItsLockThroughAMove(t *testing.T) {
+	// Arrange.
+	s, repo, dir := world(t)
+	tree := readyTree(t, s, dir)
+	admin := filepath.Join(repo.CommonDir, "worktrees", "0a1b")
+	to := filepath.Join(filepath.Dir(dir), "fix")
+
+	// Act.
+	refused := Run(s, "/", []string{"-C", dir, "worktree", "move", tree, to})
+	moved := Run(s, "/", []string{"-C", dir, "worktree", "move", "--force", "--force", tree, to})
+
+	// Assert.
+	if refused.Exit == 0 || moved.Exit != 0 {
+		t.Fatalf("moves = %+v, %+v; want the unforced one refused and the doubly forced one done", refused, moved)
+	}
+	if got, _ := s.GitDirOf(to); got != admin {
+		t.Fatalf("the moved tree's admin directory = %q, want %q", got, admin)
+	}
+	if named, err := os.ReadFile(filepath.Join(to, ".git")); err != nil || string(named) != "gitdir: "+admin+"\n" {
+		t.Fatalf("the moved tree's .git = %q, %v; want it naming %s", named, err, admin)
+	}
+	if reason, err := os.ReadFile(filepath.Join(admin, "locked")); err != nil || string(reason) != "kept" {
+		t.Fatalf("the lock = %q, %v; want it held with its reason", reason, err)
+	}
+}
+
+func TestRemovingAWorktreesLockFileUnlocksIt(t *testing.T) {
+	// Arrange.
+	s, repo, dir := world(t)
+	tree := readyTree(t, s, dir)
+
+	// Act.
+	if err := os.Remove(filepath.Join(repo.CommonDir, "worktrees", "0a1b", "locked")); err != nil {
+		t.Fatal(err)
+	}
+
+	// Assert.
+	if got := Run(s, "/", []string{"-C", dir, "worktree", "list", "--porcelain"}); strings.Contains(got.Stdout, "locked") {
+		t.Fatalf("worktree list = %q, want no lock", got.Stdout)
+	}
+	if got := Run(s, "/", []string{"-C", dir, "worktree", "remove", tree}); got.Exit != 0 {
+		t.Fatalf("worktree remove = %+v, want it allowed", got)
+	}
+}
+
+func TestPruneKeepsALockedWorktreeWhoseDirectoryIsGone(t *testing.T) {
+	// Arrange.
+	s, repo, dir := world(t)
+	tree := readyTree(t, s, dir)
+	if err := os.RemoveAll(tree); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act.
+	Run(s, "/", []string{"-C", dir, "worktree", "prune"})
+
+	// Assert.
+	if repo.Worktree(tree) == nil {
+		t.Fatal("prune removed a locked registration, which git never does")
+	}
+}
+
+func TestSwitchPutsAWorktreeOnABranch(t *testing.T) {
+	tests := []struct {
+		name       string
+		args       []string
+		exit       int
+		wantBranch string
+	}{
+		{"onto a new branch", []string{"switch", "-c", "fix", "main"}, 0, "fix"},
+		{"onto a new branch whose name is taken", []string{"switch", "-c", "old", "main"}, 128, ""},
+		{"onto a new branch at no commit", []string{"switch", "-c", "fix", "absent"}, 128, ""},
+		{"onto an existing branch", []string{"switch", "--no-guess", "old"}, 0, "old"},
+		{"onto a branch another tree holds", []string{"switch", "--no-guess", "main"}, 128, ""},
+		{"onto a branch that is not there", []string{"switch", "--no-guess", "absent"}, 128, ""},
+		{"onto no branch", []string{"switch", "--detach", "old"}, 0, ""},
+		{"onto no commit", []string{"switch", "--detach", "absent"}, 128, ""},
+		{"any other way", []string{"switch", "old"}, 128, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			s, repo, dir := world(t)
+			repo.AddBranch("old", repo.BranchHeads["main"])
+			tree := readyTree(t, s, dir)
+
+			// Act.
+			got := Run(s, "/", append([]string{"-C", tree}, tc.args...))
+
+			// Assert.
+			if got.Exit != tc.exit || repo.Worktree(tree).Branch != tc.wantBranch {
+				t.Fatalf("%v = %+v on %q, want exit %d on %q", tc.args, got, repo.Worktree(tree).Branch, tc.exit, tc.wantBranch)
+			}
+		})
+	}
+}
+
+func TestRevParseAnswersAGitPathAndARevisionTogether(t *testing.T) {
+	// Arrange.
+	s, repo, dir := world(t)
+
+	// Act.
+	got := Run(s, "/", []string{"-C", dir, "rev-parse", "--git-path", "hooks/post-checkout", "--git-path", "info/attributes", "main^{commit}"})
+
+	// Assert.
+	if want := filepath.Join(repo.CommonDir, "hooks/post-checkout") + "\n" + filepath.Join(repo.CommonDir, "info/attributes") + "\n" + repo.BranchHeads["main"] + "\n"; got.Exit != 0 || got.Stdout != want {
+		t.Fatalf("rev-parse = %+v, want %q", got, want)
+	}
+}
+
+func TestLsTreeListsTheCheckedInFiles(t *testing.T) {
+	// Arrange.
+	s, repo, dir := world(t)
+	repo.CheckedIn = []string{"bin/test-all.sh"}
+
+	// Act.
+	got := Run(s, "/", []string{"-C", dir, "ls-tree", "-r", "-z", "--full-tree", "main"})
+	missing := Run(s, "/", []string{"-C", dir, "ls-tree", "-r", "-z", "--full-tree", "absent"})
+	other := Run(s, "/", []string{"-C", dir, "ls-tree", "main"})
+
+	// Assert.
+	if got.Exit != 0 || !strings.HasSuffix(got.Stdout, "\tbin/test-all.sh\x00") {
+		t.Fatalf("ls-tree = %+v, want the checked-in file", got)
+	}
+	if missing.Exit == 0 || other.Exit == 0 {
+		t.Fatalf("ls-tree of no commit = %+v, of another shape = %+v; want both refused", missing, other)
+	}
+}

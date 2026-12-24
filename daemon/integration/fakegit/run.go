@@ -166,6 +166,10 @@ func answer(s *State, cwd string, args []string, given Given) Result {
 		return forEachRef(repo, subject)
 	case "tag":
 		return tag(s, repo, wt, subject)
+	case "switch":
+		return switchTo(s, repo, wt, subject)
+	case "ls-tree":
+		return lsTree(s, repo, subject)
 	}
 	return Result{Stderr: fmt.Sprintf("fatal: fakegit has no fixture for `git %s`\n", strings.Join(subject, " ")), Exit: 128}
 }
@@ -490,6 +494,20 @@ func freeAdminName(repo *Repo, dir string) string {
 	return name
 }
 
+// lockFile is the admin file that holds a tree's lock, which `worktree add
+// --lock` writes and which goes when anybody unlocks the tree.
+func lockFile(repo *Repo, wt *Worktree) string { return filepath.Join(gitDir(repo, wt), "locked") }
+
+// isLocked reports whether git would call WT locked: a test marked it so, or
+// its admin directory holds the lock's file.
+func isLocked(repo *Repo, wt *Worktree) bool {
+	if wt.Locked {
+		return true
+	}
+	_, err := os.Stat(lockFile(repo, wt))
+	return err == nil
+}
+
 // GitDirOf answers the absolute git directory `rev-parse --absolute-git-dir`
 // reports for a worktree directory, without recording an invocation: a test
 // that needs to write a worktree's admin files asks here.
@@ -532,20 +550,24 @@ func revParse(s *State, repo *Repo, wt *Worktree, dir string, subject []string) 
 	// `--git-path <name>` names a path inside the worktree's own git dir,
 	// absolute, which is how a rebase in progress is found.
 	// Several are named in one call, a line for each. Hooks are the
-	// repository's, never one worktree's.
-	if len(subject) >= 3 && len(subject)%2 == 1 && subject[1] == "--git-path" && wt != nil {
+	// repository's, never one worktree's. A revision asked for in the same call,
+	// after the paths, is answered on the lines after theirs.
+	if len(subject) >= 3 && subject[1] == "--git-path" && wt != nil {
 		var b strings.Builder
-		for i := 1; i < len(subject); i += 2 {
-			if subject[i] != "--git-path" {
-				return Result{Stderr: fmt.Sprintf("fatal: fakegit has no fixture for `git %s`\n", strings.Join(subject, " ")), Exit: 128}
-			}
+		i := 1
+		for ; i+1 < len(subject) && subject[i] == "--git-path"; i += 2 {
 			root := gitDir(repo, wt)
 			if subject[i+1] == "hooks" || strings.HasPrefix(subject[i+1], "hooks/") {
 				root = repo.CommonDir
 			}
 			b.WriteString(filepath.Join(root, subject[i+1]) + "\n")
 		}
-		return Result{Stdout: b.String()}
+		if i == len(subject) {
+			return Result{Stdout: b.String()}
+		}
+		rest := revParse(s, repo, wt, dir, append([]string{"rev-parse"}, subject[i:]...))
+		rest.Stdout = b.String() + rest.Stdout
+		return rest
 	}
 	// A fixture repository has no remotes, so every `@{upstream}` reference
 	// is refused exactly as real git refuses it. This has to come first:
@@ -747,7 +769,7 @@ func worktree(s *State, repo *Repo, subject []string) Result {
 			return Result{Stderr: fmt.Sprintf("fatal: '%s' is not a working tree\n", dir), Exit: 128}
 		}
 		// Git refuses a LOCKED tree unless it is forced twice, missing or not.
-		if target.Locked && forceCount(subject) < 2 {
+		if isLocked(repo, target) && forceCount(subject) < 2 {
 			return Result{Stderr: "fatal: cannot remove a locked working tree;\nuse 'remove -f -f' to override or unlock first\n", Exit: 128}
 		}
 		// Real git refuses a tree with modified or untracked content unless
@@ -769,7 +791,7 @@ func worktree(s *State, repo *Repo, subject []string) Result {
 		}
 		// Git refuses to move a LOCKED tree unless it is forced twice, and
 		// never moves onto a path that exists.
-		if target.Locked && forceCount(subject) < 2 {
+		if isLocked(repo, target) && forceCount(subject) < 2 {
 			return Result{Stderr: "fatal: cannot move a locked working tree;\nuse 'move -f -f' to override or unlock first\n", Exit: 128}
 		}
 		if _, err := os.Lstat(to); err == nil {
@@ -804,7 +826,7 @@ func worktree(s *State, repo *Repo, subject []string) Result {
 			} else {
 				b.WriteString("branch refs/heads/" + wt.Branch + sep)
 			}
-			if wt.Locked {
+			if isLocked(repo, wt) {
 				b.WriteString("locked" + sep)
 			}
 			b.WriteString(sep)
@@ -818,7 +840,7 @@ func worktree(s *State, repo *Repo, subject []string) Result {
 				kept = append(kept, wt)
 				continue
 			}
-			if _, err := os.Stat(wt.Dir); err == nil {
+			if _, err := os.Stat(wt.Dir); err == nil || isLocked(repo, wt) {
 				kept = append(kept, wt)
 			}
 		}
@@ -836,9 +858,9 @@ func refuseMissingRegistered(repo *Repo, subject []string) (Result, bool) {
 	var dir string
 	for i := 2; i < len(subject); i++ {
 		switch subject[i] {
-		case "-b":
+		case "-b", "--reason":
 			i++
-		case "-f", "--force", "--detach":
+		case "-f", "--force", "--detach", "--lock":
 		default:
 			if dir == "" {
 				dir = subject[i]
@@ -853,10 +875,10 @@ func refuseMissingRegistered(repo *Repo, subject []string) (Result, bool) {
 		return Result{}, false
 	}
 	forced := forceCount(subject)
-	if wt.Locked && forced < 2 {
+	if isLocked(repo, wt) && forced < 2 {
 		return Result{Stderr: fmt.Sprintf("fatal: '%s' is a missing but locked worktree;\nuse 'add -f -f' to override, or 'unlock' and 'prune' or 'remove' to clear\n", dir), Exit: 128}, true
 	}
-	if !wt.Locked && forced < 1 {
+	if !isLocked(repo, wt) && forced < 1 {
 		return Result{Stderr: fmt.Sprintf("fatal: '%s' is a missing but already registered worktree;\nuse 'add -f' to override, or 'prune' or 'remove' to clear\n", dir), Exit: 128}, true
 	}
 	return Result{}, false
@@ -874,12 +896,21 @@ func forceCount(subject []string) int {
 	return n
 }
 
-// addDetached implements `worktree add --detach <dir> <commit>`: a tree that
-// names no branch.
+// addDetached implements `worktree add [--lock --reason <why>] --detach <dir>
+// <commit>`: the merge queue's scratch tree, which names no branch, and a ready
+// worktree, which is locked until a workspace takes it.
 func addDetached(s *State, repo *Repo, subject []string) Result {
 	var args []string
-	for _, a := range subject[2:] {
-		if a != "--detach" {
+	lock, reason := false, ""
+	for i := 2; i < len(subject); i++ {
+		switch a := subject[i]; {
+		case a == "--detach":
+		case a == "--lock":
+			lock = true
+		case a == "--reason" && i+1 < len(subject):
+			i++
+			reason = subject[i]
+		default:
 			args = append(args, a)
 		}
 	}
@@ -891,10 +922,81 @@ func addDetached(s *State, repo *Repo, subject []string) Result {
 	if !ok {
 		return Result{Stderr: fmt.Sprintf("fatal: invalid reference: %s\n", base), Exit: 128}
 	}
-	if res, ok := addWorktree(repo, &Worktree{Dir: dir, Head: head}); !ok {
+	wt := &Worktree{Dir: dir, Head: head}
+	if res, ok := addWorktree(repo, wt); !ok {
 		return res
 	}
+	if lock {
+		if err := os.WriteFile(lockFile(repo, wt), []byte(reason), 0o644); err != nil {
+			return Result{Stderr: err.Error() + "\n", Exit: 128}
+		}
+	}
 	return Result{Stdout: "Preparing worktree (detached HEAD)\n"}
+}
+
+// switchTo implements the three switches of a ready worktree: `switch --detach
+// <commit>`, `switch -c <branch> <base>` and `switch --no-guess <branch>`.
+func switchTo(s *State, repo *Repo, wt *Worktree, subject []string) Result {
+	if wt == nil {
+		return Result{Stderr: "fatal: this operation must be run in a work tree\n", Exit: 128}
+	}
+	move := func(branch, head string) Result {
+		wt.Branch, wt.Head = branch, head
+		content := head + "\n"
+		if branch != "" {
+			content = "ref: refs/heads/" + branch + "\n"
+		}
+		if err := os.WriteFile(filepath.Join(gitDir(repo, wt), "HEAD"), []byte(content), 0o644); err != nil {
+			return Result{Stderr: err.Error() + "\n", Exit: 128}
+		}
+		return Result{}
+	}
+	switch {
+	case len(subject) == 3 && subject[1] == "--detach":
+		head, ok := s.resolve(repo, wt, subject[2])
+		if !ok {
+			return Result{Stderr: fmt.Sprintf("fatal: invalid reference: %s\n", subject[2]), Exit: 128}
+		}
+		return move("", head)
+	case len(subject) == 4 && subject[1] == "-c":
+		if repo.HasBranch(subject[2]) {
+			return Result{Stderr: fmt.Sprintf("fatal: a branch named '%s' already exists\n", subject[2]), Exit: 128}
+		}
+		head, ok := s.resolve(repo, wt, subject[3])
+		if !ok {
+			return Result{Stderr: fmt.Sprintf("fatal: invalid reference: %s\n", subject[3]), Exit: 128}
+		}
+		repo.AddBranch(subject[2], head)
+		return move(subject[2], head)
+	case len(subject) == 3 && subject[1] == "--no-guess":
+		if !repo.HasBranch(subject[2]) {
+			return Result{Stderr: fmt.Sprintf("fatal: invalid reference: %s\n", subject[2]), Exit: 128}
+		}
+		for _, other := range repo.Worktrees {
+			if other.Branch == subject[2] && other != wt {
+				return Result{Stderr: fmt.Sprintf("fatal: '%s' is already checked out at '%s'\n", subject[2], other.Dir), Exit: 128}
+			}
+		}
+		return move(subject[2], repo.BranchHeads[subject[2]])
+	}
+	return Result{Stderr: "fatal: fakegit: unsupported switch\n", Exit: 128}
+}
+
+// lsTree implements `ls-tree -r -z --full-tree <commit>`: the files every
+// checkout of the repository carries.
+func lsTree(s *State, repo *Repo, subject []string) Result {
+	commit := subject[len(subject)-1]
+	if !contains(subject, "-r") || !contains(subject, "-z") || !contains(subject, "--full-tree") {
+		return Result{Stderr: "fatal: fakegit: only `ls-tree -r -z --full-tree <commit>` is modeled\n", Exit: 128}
+	}
+	if _, ok := s.resolve(repo, nil, commit); !ok {
+		return Result{Stderr: fmt.Sprintf("fatal: Not a valid object name %s\n", commit), Exit: 128}
+	}
+	var b strings.Builder
+	for _, rel := range repo.CheckedIn {
+		b.WriteString("100755 blob " + strings.Repeat("0", 40) + "\t" + rel + "\x00")
+	}
+	return Result{Stdout: b.String()}
 }
 
 // fastForward implements `merge --ff-only <commit>`: the branch checked out in
