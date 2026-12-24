@@ -111,6 +111,20 @@ func TestNewRefusesAMissingWebappDist(t *testing.T) {
 	}
 }
 
+func TestNewRefusesMissingPeers(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	deps := h.withoutDep(func(d *Deps) { d.Peers = nil })
+
+	// Act.
+	_, err := New(deps)
+
+	// Assert.
+	if err == nil || !strings.Contains(err.Error(), "the other live daemons") {
+		t.Fatalf("New = %v, want the refusal naming the other live daemons", err)
+	}
+}
+
 // TestBinaryCodecIsServed pins that the default binary Connect codec is served.
 func TestBinaryCodecIsServed(t *testing.T) {
 	// Arrange.
