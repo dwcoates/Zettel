@@ -91,7 +91,7 @@ func TestALonePlacementKeepsARecordOfItsOwnFields(t *testing.T) {
 
 	// Assert.
 	got := slices.Sorted(maps.Keys(onePlacement(t, h.records()).Context))
-	want := []string{"feed", "how", "index", "key", "plane", "quiet", "row", "seq", "turn", "workspace"}
+	want := []string{"feed", "how", "index", "key", "plane", "quiet", "row", "seq", "turn", "workspace_id"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("fields = %v, want %v", got, want)
 	}

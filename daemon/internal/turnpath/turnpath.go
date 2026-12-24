@@ -307,9 +307,8 @@ func New(deps Deps) (*Path, error) {
 		ResponseLinks: deps.ResponseLinks,
 		// THE FOOTER'S JUMP ROWS NAME THE ENTRY THE FEED DREW, on the feed that
 		// draws it: a subagent of a subagent lands on its parent's sub-feed,
-		// and only the feed knows that. Called under the feed's lock; the
-		// footer never calls back into the feed (the fault path above already
-		// takes the same feed-then-footer order).
+		// and only the feed knows that. Called off the feed's lock, before the
+		// frame that placed the entry reaches the footer.
 		EntryPlaced: footerResolver.OnEntryPlaced,
 		Pacing:      sources.Pacing,
 		ChessBoards: sources.ChessBoards,

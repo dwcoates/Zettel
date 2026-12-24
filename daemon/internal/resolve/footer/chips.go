@@ -1115,8 +1115,9 @@ func scheduledRows(panel *frontendv1.FooterExpandedCrons) int {
 // takes the same frame (the watcher routes every frame to the feed first), so
 // a row the frame opens already names its entry.
 //
-// CALLED UNDER THE FEED RESOLVER'S LOCK. It takes this resolver's lock and
-// nothing else, and nothing here calls back into the feed.
+// CALLED OFF THE FEED RESOLVER'S LOCK, once the hold that placed the entry is
+// released. It may read the state database to bind a workspace it has not met,
+// and nothing here calls back into the feed.
 func (r *resolver) OnEntryPlaced(ws ids.WorkspaceID, unit string, row *frontendv1.FeedId) {
 	if unit == "" || row.GetValue() == "" {
 		r.workspaceLog(ws).Error("daemon.footer.entry_unaddressed",
