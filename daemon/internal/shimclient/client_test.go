@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/clocktest"
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
 
@@ -804,22 +805,40 @@ func TestGracefulKillEscalatesInsideTheCallersStandBound(t *testing.T) {
 	dir := shortDir(t)
 	f, uds := startFakeShim(t, dir)
 	spec, sink := newTestSpec(t, dir, uds, helperIgnoreTerm)
-	client := spawnReady(t, f, spec)
+	shim := spawnReady(t, f, spec)
 	// THE RECORD IS THE DISPOSITION'S RECEIPT: the helper installs its SIGTERM
 	// ignore before it writes, so a parent that has read it knows the ignore is
 	// already in place and the SIGTERM below cannot win a race against it.
 	_ = sink.record(t)
-	ctx, cancel := context.WithTimeout(context.Background(), GracefulKillBound)
+	// The caller's bound and the grace run on one clock, so the order they end
+	// in is their lengths' alone.
+	clk := clocktest.NewFake(t, time.Unix(0, 0))
+	shim.(*client).clock = clk
+	ctx, cancel := clk.WithTimeout(context.Background(), GracefulKillBound)
 	defer cancel()
+	killed := make(chan error, 1)
 
 	// Act.
-	err := client.Kill(ctx, KillAttribution{Actor: "drain", Reason: "idle sweep"})
+	go func() { killed <- shim.Kill(ctx, KillAttribution{Actor: "drain", Reason: "idle sweep"}) }()
+	clk.AwaitArmed(DefaultKillGrace)
+	clk.Advance(DefaultKillGrace)
+	var err error
+	select {
+	case err = <-killed:
+	// The kill and the reap are the kernel's, so what the caller's bound leaves
+	// for them after the grace is real time.
+	case <-time.After(EscalationBound):
+		t.Fatalf("Kill() had not answered %s after the grace: the escalation must land inside the caller's bound", EscalationBound)
+	}
 
 	// Assert.
+	if DefaultKillGrace != 1250*time.Millisecond || GracefulKillBound != 1500*time.Millisecond {
+		t.Fatalf("the grace is %s inside a bound of %s, want 1.25s inside 1.5s", DefaultKillGrace, GracefulKillBound)
+	}
 	if err != nil {
 		t.Fatalf("Kill() error = %v, want nil: the escalation must land inside the caller's bound", err)
 	}
-	info := <-client.Exited()
+	info := <-shim.Exited()
 	if info.Signal != syscall.SIGKILL.String() {
 		t.Fatalf("signal = %q, want %q", info.Signal, syscall.SIGKILL.String())
 	}

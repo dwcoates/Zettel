@@ -130,6 +130,8 @@ type client struct {
 	// connections counts the links established (Connections, connected).
 	connections atomic.Uint64
 	grace       time.Duration
+	// clock is what a kill's grace and bounds are counted on; a test drives it.
+	clock clock.Source
 	// processGroup reads a pid's process group; nil is syscall.Getpgid. A test
 	// injects the answer a shim that exits between the peer read and the
 	// group read gives (killAdopted).
@@ -264,6 +266,7 @@ func newClient(log dlog.Logger, ws ids.WorkspaceID, udsPath string, back backoff
 		conns:           conns,
 		back:            back,
 		grace:           DefaultKillGrace,
+		clock:           clock.System{},
 		lockProbe:       probe,
 		link:            newLinkFeed(),
 		exit:            make(chan ExitInfo, 1),
@@ -544,7 +547,7 @@ func (c *client) Kill(ctx context.Context, attr KillAttribution) error {
 			// is already over whenever the reaper got there first.
 			return c.awaitReap(ctx, pgid, "the process group was already gone")
 		}
-		timer := clock.System{}.NewTimer(grace)
+		timer := c.clock.NewTimer(grace)
 		defer timer.Stop()
 		select {
 		case <-c.dead:
@@ -819,7 +822,7 @@ func (c *client) signalAdoptedGroup(sig syscall.Signal, pgid int) error {
 // sent the signal by the time this runs, so giving up here abandons an
 // OBSERVATION and never a process.
 func (c *client) awaitAdoptedGone(ctx context.Context, pgid int, bound time.Duration) bool {
-	waitCtx, cancel := clock.System{}.WithTimeout(ctx, bound)
+	waitCtx, cancel := c.clock.WithTimeout(ctx, bound)
 	defer cancel()
 	err := c.awaitAdoptedGroup()(waitCtx, pgid)
 	if err == nil {
@@ -1092,7 +1095,7 @@ func (c *client) releaseHold() {
 // states; the goroutine's channel is buffered, so a kill that lands after the
 // bound has passed still completes and never leaks a blocked writer.
 func (c *client) killWithin(ctx context.Context, bound time.Duration, attr KillAttribution) error {
-	within, cancel := clock.System{}.WithTimeout(ctx, bound)
+	within, cancel := c.clock.WithTimeout(ctx, bound)
 	defer cancel()
 
 	done := make(chan error, 1)
