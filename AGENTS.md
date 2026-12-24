@@ -331,6 +331,9 @@ it covers (`plan.HistoryKey`). Parallelism belongs to this scheduler:
   runs.
 
 `--suites a,b` selects a roster subset and refuses an unknown name.
+`--first a` holds every other selected suite back until `a` has passed; the
+merge gate runs its rule suites so, and the two phases are planned, recorded
+and measured apart (`testrun/internal/cli/phases.go`).
 `--coverage` explicitly adds Go and vitest instrumentation and report units;
 ordinary and merge-gate runs omit them. `--record` is reserved for the
 canonical post-merge timing run on master.
@@ -1821,6 +1824,22 @@ like an improvement still needs that conversation. Code:
   rule suites alone first, and the rest only once they pass (`gatePhases`,
   `rulesFirst` in `daemon/internal/merge/gate.go`), so a rule failure goes to
   its fixing attempt without the cost of the whole run.
+  - ONE START OF THE SCRIPT RUNS BOTH (2026-12-24,
+    `docs/investigations/2026-12-24-one-runner-for-both-gate-phases.md`).
+    `--first` names the rule suites, and the runner plans the rest while they
+    run, records them while the rest runs, and starts no unit of the rest
+    before every rule unit has passed. A plan made early stands only when no
+    path of the checkout changed since before it was made; otherwise the rest
+    is planned again.
+  - THE TREE SAYS WHICH FLAGS ITS SCRIPT TAKES, in `bin/test-all.sh.accepts`
+    (`testrun/gatephases`), because a branch may be gated by a daemon of
+    another version. A tree that does not list `--first` is started once for
+    each phase. A flag the daemon is to use on a tree is added there first,
+    with the command line that parses it in
+    `TestEveryFlagTheTestScriptDeclaresIsParsed`.
+  - A RESUMED GATE COUNTS ITS RECORDED RUN ONLY FOR THE SUITES IT WAS STARTED
+    WITH (`staleGate` in `gatestart.go`). When they are not those the gate
+    would run now, the run is stopped and the gate starts over in its round.
   - ONE RUN IS ALL THE TESTING OF ONE STAY IN THE TESTING STATE (owner
     ruling, 2026-12-22). Both stages share one tests round: one run tab, one
     clock, one suite list holding every selected suite from the start (those
