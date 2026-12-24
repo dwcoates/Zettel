@@ -323,6 +323,27 @@ func (h *handler) HandOff(ctx context.Context, ws ids.WorkspaceID, idempotencyKe
 	return nil
 }
 
+// EarlierTry reports how an earlier try of the submission stands. THE RUNNING
+// ONE IS READ FIRST: a try ends only after its acceptance is recorded, so one
+// that ends between the two reads is seen accepted by the second.
+func (h *handler) EarlierTry(ctx context.Context, ws ids.WorkspaceID, idempotencyKey string) error {
+	if running := h.keys.running(ws, idempotencyKey); running != nil {
+		return &InFlightError{Done: running}
+	}
+	accepted, err := h.deps.DB.SubmissionAccepted(ctx, ws, idempotencyKey)
+	if err != nil {
+		if log, lerr := h.logger(ctx, ws); lerr == nil {
+			log.Error(opSubmit, "could not read whether an earlier try of a submission was accepted",
+				dlog.WithCause(dlog.Context{"idempotency_key": idempotencyKey}, err))
+		}
+		return fmt.Errorf("prompthandler: read the earlier try of %q: %w", idempotencyKey, err)
+	}
+	if accepted {
+		return ErrDuplicateSubmission
+	}
+	return nil
+}
+
 // carriesWorkspaceNote reports whether a prompt may carry a note the daemon
 // owes the workspace's agent. Only a prompt that carries a directive does —
 // the user's own, or another workspace's agent's — and only one to the main

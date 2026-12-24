@@ -222,6 +222,13 @@ type Handler interface {
 	// leaves the key unaccepted, and its retry runs SEND again. SEND must
 	// itself be safe to run again after a process that died in it.
 	HandOff(ctx context.Context, ws ids.WorkspaceID, idempotencyKey string, send func() (taken bool, err error)) error
+	// EarlierTry reports how an earlier try of the submission IDEMPOTENCYKEY
+	// names stands, claiming nothing: ErrDuplicateSubmission when it was
+	// accepted, *InFlightError while it runs in this process, nil when there
+	// is none to be answered by. A re-driver asks it before it judges anything
+	// else about the submission, so a prompt already delivered is never judged
+	// by what has changed since.
+	EarlierTry(ctx context.Context, ws ids.WorkspaceID, idempotencyKey string) error
 	// Recognize reports what the daemon makes of a submission's text without
 	// acting on it. It is exported so the recognition table has one home and
 	// one test surface.

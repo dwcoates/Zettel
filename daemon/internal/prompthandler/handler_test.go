@@ -2089,3 +2089,78 @@ func TestHandOffSurfacesItsFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestEarlierTrySaysHowTheSubmissionStands(t *testing.T) {
+	tests := []struct {
+		name    string
+		claimed map[string]*fakeClaim
+		want    error
+	}{
+		{name: "never tried"},
+		{name: "claimed and never accepted", claimed: map[string]*fakeClaim{"key-1": {turn: "turn-1"}}},
+		{name: "accepted", claimed: map[string]*fakeClaim{"key-1": {turn: "turn-1", accepted: true}}, want: ErrDuplicateSubmission},
+		{name: "another submission accepted", claimed: map[string]*fakeClaim{"key-2": {turn: "turn-1", accepted: true}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			if tc.claimed != nil {
+				h.db.claimed = tc.claimed
+			}
+			before := len(h.db.claimed)
+
+			// Act
+			err := h.h.EarlierTry(context.Background(), theWorkspace, "key-1")
+
+			// Assert
+			if !errors.Is(err, tc.want) || (tc.want == nil && err != nil) {
+				t.Fatalf("EarlierTry = %v, want %v", err, tc.want)
+			}
+			if got := len(h.db.claimed); got != before {
+				t.Fatalf("%d claims stand, want the %d there were: asking claims nothing", got, before)
+			}
+		})
+	}
+}
+
+func TestEarlierTryOfARunningSubmissionNamesItsEnd(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.queue.entered = make(chan struct{}, 1)
+	h.queue.gate = make(chan struct{})
+	go func() {
+		if _, err := h.submit("hello"); err != nil {
+			t.Errorf("the first Submit: %v", err)
+		}
+	}()
+	<-h.queue.entered
+
+	// Act
+	err := h.h.EarlierTry(context.Background(), theWorkspace, "key-1")
+
+	// Assert
+	close(h.queue.gate)
+	var running *InFlightError
+	if !errors.As(err, &running) {
+		t.Fatalf("EarlierTry = %v, want the submission still running", err)
+	}
+	<-running.Done
+	if err := h.h.EarlierTry(context.Background(), theWorkspace, "key-1"); !errors.Is(err, ErrDuplicateSubmission) {
+		t.Fatalf("EarlierTry after its end = %v, want a duplicate", err)
+	}
+}
+
+func TestEarlierTryWhoseRecordCannotBeReadFailsAndIsLogged(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.db.claimErr = errors.New("the store is gone")
+
+	// Act
+	err := h.h.EarlierTry(context.Background(), theWorkspace, "key-1")
+
+	// Assert
+	if !errors.Is(err, h.db.claimErr) || !loggedAt(h, opSubmit, dlog.LevelError) {
+		t.Fatalf("EarlierTry = %v, want the read's failure, recorded at error", err)
+	}
+}

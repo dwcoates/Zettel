@@ -72,6 +72,18 @@ func (f *inflight) tryAcquire(ws ids.WorkspaceID, key string) (release func(), r
 	return f.takeLocked(k), nil
 }
 
+// running answers the channel that closes when the submission of key in flight
+// in this process ends, nil when none is in flight.
+func (f *inflight) running(ws ids.WorkspaceID, key string) <-chan struct{} {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	busy, taken := f.held[inflightKey{ws: ws, key: key}]
+	if !taken {
+		return nil
+	}
+	return busy
+}
+
 // takeLocked takes the free key K. The caller holds f.mu.
 func (f *inflight) takeLocked(k inflightKey) (release func()) {
 	done := make(chan struct{})
