@@ -337,7 +337,8 @@ Binds what `zettel-workspace-test-profiling--with-root' binds."
   `(zettel-workspace-test-profiling--with-root
      (let ((zettel-workspace-profiling--tour nil)
            (unread-command-events nil))
-       ,@body)))
+       (cl-letf (((symbol-function 'zettel-workspace--now-unix-ms) (lambda () 1700000000000)))
+         ,@body))))
 
 (defun zettel-workspace-test-profiling--queued ()
   "The keys queued so far, as `kbd' strings."
@@ -376,12 +377,12 @@ Binds what `zettel-workspace-test-profiling--with-root' binds."
     (zettel-workspace-profiling-switch-tour 1)
     (dotimes (_ 2) (zettel-workspace-test-profiling--run-step armed))
     (should (null zettel-workspace-profiling--tour))
-    (should (member '(info . "profiling.switch-tour-done label=tour switches=2") logged))))
+    (should (member '(info . "profiling.switch-tour-done label=tour started-ms=1700000000000 switches=2") logged))))
 
 (ert-deftest zettel-workspace-test-profiling-tour-records-each-key-it-queues ()
   (zettel-workspace-test-profiling--with-tour
     (zettel-workspace-profiling-switch-tour 1)
-    (should (member '(info . "profiling.switch-tour-key label=tour key=s-} remaining=1") logged))))
+    (should (member '(info . "profiling.switch-tour-key label=tour started-ms=1700000000000 key=s-} remaining=1") logged))))
 
 (ert-deftest zettel-workspace-test-profiling-tour-refuses-a-count-that-is-not-positive ()
   (zettel-workspace-test-profiling--with-tour
@@ -412,11 +413,11 @@ Binds what `zettel-workspace-test-profiling--with-root' binds."
         (zettel-workspace-profiling-switch-tour 1 0.25 "fast"))
       (should (equal seconds '(0.25))))))
 
-(ert-deftest zettel-workspace-test-profiling-tour-names-its-label-in-every-record ()
+(ert-deftest zettel-workspace-test-profiling-tour-names-its-label-and-start-in-every-record ()
   (zettel-workspace-test-profiling--with-tour
     (zettel-workspace-profiling-switch-tour 1 0.25 "fast")
-    (should (member '(info . "profiling.switch-tour-started label=fast count=1 interval=0.25") logged))
-    (should (member '(info . "profiling.switch-tour-key label=fast key=s-} remaining=1") logged))))
+    (should (member '(info . "profiling.switch-tour-started label=fast started-ms=1700000000000 count=1 interval=0.25") logged))
+    (should (member '(info . "profiling.switch-tour-key label=fast started-ms=1700000000000 key=s-} remaining=1") logged))))
 
 (ert-deftest zettel-workspace-test-profiling-tour-refuses-a-pace-that-is-not-positive ()
   (zettel-workspace-test-profiling--with-tour
