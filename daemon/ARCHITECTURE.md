@@ -331,6 +331,8 @@ type Git interface {
   RepositoryOf(ctx, dir string) (string, ok bool, err error)    // MainWorktree's PROBE half: outside every repo is an ordinary false, never an error record
   CommitMerge(ctx, merge MergeCommit) (sha string, error)       // a merge of the head's own tree; nothing checked out, no ref moved
   ConflictedFiles(ctx, dir string) ([]string, error); AbortMerge(ctx, dir string) error
+  ReplayCommits(ctx, dir, onto string, commits []string) (Replay, error)  // a clean rebase in the object database; Refused says why it needs the worktree
+  MoveToReplay(ctx, dir string, replay Replay) (Replay, error)            // the replay's one move of the branch and its worktree
   RevertMerge(ctx, targetDir, mergeCommit string) error
   LandedRange(ctx, targetDir, mergeCommit string) ([]Commit, error)  // second-parent history
   ChangedPaths(ctx, dir, rangeSpec string) ([]string, error)
@@ -341,7 +343,9 @@ type Git interface {
 Every invocation: `git -C dir ...`, inherited `GIT_DIR`/`GIT_WORK_TREE`/
 `GIT_INDEX_FILE`/`GIT_COMMON_DIR`/`GIT_PREFIX`/`GIT_OBJECT_DIRECTORY`/
 `GIT_ALTERNATE_OBJECT_DIRECTORIES` stripped; local only (never fetch/push).
-Failures carry the git stdout+stderr as evidence.
+Failures carry the git stdout+stderr as evidence. Every process is counted and
+timed by operation and outcome (`zettel_git_process_seconds`,
+`internal/gitmetrics`).
 
 ### publish (`internal/publish`)
 
