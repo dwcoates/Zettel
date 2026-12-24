@@ -1175,8 +1175,12 @@ func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.
 		failures = append(failures, err)
 	}
 	// THE MERGE A TRANSFER SUSPENDED RESUMES HERE, the workspace being this
-	// daemon's again.
-	if err := c.deps.Merges.AdoptWorkspace(ctx, ws); err != nil {
+	// daemon's again -- unless the daemon is exiting. The exit is what cut the
+	// transfer then, its merge's wait included, so the merge may not have let go
+	// yet, and the next daemon to serve the workspace takes it from its rows.
+	if c.lifetime(ctx).Err() != nil {
+		c.log.Info(opTransfer, "the daemon is exiting; the taken-back workspace's merges are left to the next daemon that serves it", fields)
+	} else if err := c.deps.Merges.AdoptWorkspace(ctx, ws); err != nil {
 		c.log.Error(opTransfer, "the taken-back workspace's merges could not be taken back", dlog.WithCause(fields, err))
 		failures = append(failures, fmt.Errorf("rollout: reclaim %q: take its merges back: %w", ws, err))
 	}

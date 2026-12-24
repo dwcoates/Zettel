@@ -3872,6 +3872,47 @@ func TestATakeBackThatIsNotMadeEndsTheHoldNobodyWasHanded(t *testing.T) {
 	}
 }
 
+func TestATakeBackTakesItsMergesUnlessTheDaemonIsExiting(t *testing.T) {
+	tests := []struct {
+		name    string
+		exiting bool
+		want    []string
+	}{
+		{name: "a daemon that serves on", want: []string{"adopt"}},
+		{name: "a daemon that is exiting", exiting: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ws, _ := h.workspace(t)
+			if tt.exiting {
+				h.endLifetime()
+			}
+
+			// Act
+			reclaimed, err := h.c.reclaim(context.Background(), ws, "", false, false, nil, dlog.Context{})
+
+			// Assert
+			if !reclaimed || err != nil {
+				t.Fatalf("reclaim = (%v, %v), want the workspace taken back", reclaimed, err)
+			}
+			var want []string
+			for _, call := range tt.want {
+				want = append(want, call+" "+string(ws))
+			}
+			if got := h.merges.called(); !slices.Equal(got, want) {
+				t.Fatalf("the merges were told %v, want %v", got, want)
+			}
+			_, left := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opTransfer,
+				Message: "the daemon is exiting; the taken-back workspace's merges are left to the next daemon that serves it"})
+			if left != tt.exiting {
+				t.Fatalf("merges left to the next daemon recorded: %v, want %v", left, tt.exiting)
+			}
+		})
+	}
+}
+
 // TestATransferOfAWorkspaceTheSuccessorAlreadyOwnedLeavesNothingBehind: its
 // adoption was over before the carry was written, so nobody would drain the
 // hold or retire the carry.
