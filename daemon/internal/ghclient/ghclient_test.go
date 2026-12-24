@@ -474,6 +474,30 @@ func TestAnOutageIsRecordedOncePerChangeOfReachability(t *testing.T) {
 	}
 }
 
+func TestAMissingGhIsToldApartFromAnOutageThatPasses(t *testing.T) {
+	// Arrange: a PATH that holds no gh.
+	bare := t.TempDir()
+	t.Setenv("PATH", bare)
+	c, log := newClient(t, "gh")
+
+	// Act: two calls, so the second finds the outage standing.
+	_, err := c.Get(context.Background(), "repos/o/r/pulls/1", "")
+	_, _ = c.Get(context.Background(), "repos/o/r/pulls/2", "")
+
+	// Assert
+	if !NotReached(err) {
+		t.Fatalf("Get = %v, want GitHub not reached", err)
+	}
+	warns := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "warn", Operation: "daemon.ghclient.get"})
+	if len(warns) != 1 || warns[0].Message != "gh is not on this process's PATH; nothing is read from GitHub until it is" ||
+		warns[0].Context["search_path"] != bare || warns[0].Context["binary"] != "gh" || warns[0].Context["path"] != "repos/o/r/pulls/1" {
+		t.Fatalf("warns = %+v, want the missing gh once, naming the PATH searched", warns)
+	}
+	if transient, marked := warns[0].Context["transient"]; marked {
+		t.Fatalf("transient = %v, want a missing gh never marked transient", transient)
+	}
+}
+
 func TestAnAnswerWithNoOutageRecordsNoEnd(t *testing.T) {
 	// Arrange
 	bin, _ := fakeGH(t, answer("200 OK", nil, "{}"), "", 0)

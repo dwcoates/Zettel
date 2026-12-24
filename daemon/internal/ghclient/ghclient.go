@@ -30,6 +30,7 @@ import (
 	"net/http"
 	"net/textproto"
 	"os"
+	"os/exec"
 	"sort"
 	"strconv"
 	"strings"
@@ -311,14 +312,24 @@ func (r *reachability) reach() (ended bool, since time.Time, failed int) {
 
 // unreached records F, a call that did not reach GitHub because `gh`
 // answered no status line, under OP with FIELDS: at WARN when it begins an
-// outage, at DEBUG while one stands.
-func (c *client) unreached(op string, f *Failure, fields dlog.Context) {
+// outage, at DEBUG while one stands. RUNERR is how its run ended.
+//
+// A MISSING gh IS NOT AN OUTAGE THAT PASSES. It is told apart and never
+// marked transient, so the deploy checks see it: from 2026-12-11 to
+// 2026-12-23 the Watcher ran on a service manager's bare PATH, read nothing
+// from GitHub, and said only that GitHub could not be reached.
+func (c *client) unreached(op string, f *Failure, runErr error, fields dlog.Context) {
 	now := c.cfg.Now()
 	began, since, failed := c.reach.fail(now)
 	fields = dlog.Merge(fields, dlog.Context{"kind": string(f.Kind), "stderr": f.Message})
 	if !began {
 		c.cfg.Log.Debug(op, "GitHub still cannot be reached; the outage stands", dlog.Merge(fields, dlog.Context{
 			"failed": failed, "since": since.UTC().Format(time.RFC3339Nano)}))
+		return
+	}
+	if errors.Is(runErr, exec.ErrNotFound) {
+		c.cfg.Log.Warn(op, "gh is not on this process's PATH; nothing is read from GitHub until it is", dlog.Merge(fields, dlog.Context{
+			"binary": c.cfg.Binary, "search_path": os.Getenv("PATH")}))
 		return
 	}
 	// warn: losing the network is an expected outage the caller records
@@ -444,7 +455,7 @@ func (c *client) call(ctx context.Context, op, method, path string, args []strin
 			detail = runErr.Error()
 		}
 		f := &Failure{Kind: KindUnreachable, Method: method, Path: path, Message: detail}
-		c.unreached(op, f, fields)
+		c.unreached(op, f, runErr, fields)
 		return Response{}, f
 	}
 	c.answered(op, fields)
