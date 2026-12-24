@@ -133,9 +133,9 @@ type WorldOpts struct {
 // -> store), so tearing the store down never races a live writer.
 //
 // GUARANTEE: a store or sidecar process that exits before the test's own
-// cleanup runs — for any reason OTHER than a deliberate Store.Stop /
-// Store.StartSameDB cycle — fails the test. This is automatic and requires
-// no action from the test; there is no opt-out. It mirrors
+// cleanup runs — for any reason OTHER than a deliberate Store.Stop — fails
+// the test. This is automatic and requires no action from the test; there is
+// no opt-out. It mirrors
 // harness.Daemon's own unconditional warning sweep for the same reason: a
 // check a test must remember to ask for is a check the tests that need it
 // most (a store or sidecar that silently died) will forget to ask for.
