@@ -288,6 +288,10 @@ yields too, which owes the primary nothing less.")
 Each carries the streams a promotion kept
 \(`zettel-workspace-link-keep-streams') and nothing else.")
 
+(defvar zettel-workspace-link--successor-ask nil
+  "The ask whether any daemon lives that `zettel-workspace-link--successor-tick'
+waits on, or nil (`zettel-workspace-link--ask-daemon-gone').")
+
 (defvar zettel-workspace-link--successor-timer nil
   "The pending `zettel-workspace-link--successor-tick' timer, or nil.")
 
@@ -376,6 +380,10 @@ whether a promotion passed while that work was in flight
 connections happen to stand.  Deliberately NOT reset by
 `zettel-workspace-link-teardown': an epoch that went back would answer \"no
 promotion passed\" for work begun before the teardown.")
+
+(defvar zettel-workspace-link--reconnect-ask nil
+  "The ask whether any daemon lives that `zettel-workspace-link--reconnect-tick'
+waits on, or nil (`zettel-workspace-link--ask-daemon-gone').")
 
 (defvar zettel-workspace-link--reconnect-timer nil
   "The pending reconnect timer, or nil when no reconnect is scheduled.")
@@ -504,6 +512,7 @@ armed reconnect loop: each is a way a roster can reach this Emacs, and
            zettel-workspace-link--pending
            zettel-workspace-link--successor
            zettel-workspace-link--pending-successor
+           zettel-workspace-link--reconnect-ask
            (timerp zettel-workspace-link--reconnect-timer))
        t))
 
@@ -770,10 +779,11 @@ ON-CLOSE runs with `(:cancelled)', which this file treats as normal."
 ;;;; ---- The reconnect loop ----
 
 (defun zettel-workspace-link--cancel-reconnect ()
-  "Cancel any pending reconnect timer and reset the backoff."
+  "Cancel any pending reconnect timer or ask and reset the backoff."
   (when (timerp zettel-workspace-link--reconnect-timer)
     (cancel-timer zettel-workspace-link--reconnect-timer))
   (setq zettel-workspace-link--reconnect-timer nil
+        zettel-workspace-link--reconnect-ask nil
         zettel-workspace-link--reconnect-interval nil))
 
 (defun zettel-workspace-link--next-interval ()
@@ -785,9 +795,10 @@ ON-CLOSE runs with `(:cancelled)', which this file treats as normal."
     interval))
 
 (defun zettel-workspace-link--schedule-reconnect ()
-  "Arm the reconnect poll, replacing any timer already pending."
+  "Arm the reconnect poll, replacing any timer or ask already pending."
   (when (timerp zettel-workspace-link--reconnect-timer)
     (cancel-timer zettel-workspace-link--reconnect-timer))
+  (setq zettel-workspace-link--reconnect-ask nil)
   (let ((interval (zettel-workspace-link--next-interval)))
     (zettel-workspace--log '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.reconnect-scheduled interval={interval} quiet-until={quiet_until}"
                      :interval (format "%.3f" interval) :quiet_until (prin1-to-string zettel-workspace-link--quiet-until-ms))
@@ -799,18 +810,30 @@ ON-CLOSE runs with `(:cancelled)', which this file treats as normal."
   (and zettel-workspace-link--quiet-until-ms
        (< (zettel-workspace--now-unix-ms) zettel-workspace-link--quiet-until-ms)))
 
-(defvar zettel-workspace-link-daemon-gone-function nil
-  "Function of no arguments answering non-nil when NO daemon is alive.
-daemon.el sets it to its boot-claim probe: the kernel lock on
-`daemon.lock\=' that a daemon holds for its whole life and releases only
+(defvar zettel-workspace-link-ask-daemon-gone-function nil
+  "Function asking whether NO daemon is alive, or nil.
+It is called with ANSWER and calls it once, now or later, with non-nil when
+no daemon lives.  daemon.el sets it to its boot-claim probe: the kernel lock
+on `daemon.lock\=' that a daemon holds for its whole life and releases only
 when its process ends, a crash included.  Nil (no probe installed) answers
 that a daemon may be alive.")
 
-(defun zettel-workspace-link--daemon-gone-p ()
-  "Return non-nil when `zettel-workspace-link-daemon-gone-function' says no daemon
-lives."
-  (and zettel-workspace-link-daemon-gone-function
-       (funcall zettel-workspace-link-daemon-gone-function)))
+(defun zettel-workspace-link--ask-daemon-gone (slot settle)
+  "Ask whether any daemon lives and call SETTLE with non-nil when none does.
+SLOT is the variable holding the ask its asker waits on.  THE PROBE IS A
+PROCESS AND THE EDITOR GOES ON MEANWHILE, so an asker cancelled or armed
+again before the answer has cleared SLOT, and that answer settles nothing."
+  (let ((ask (list slot)))
+    (set slot ask)
+    (funcall (or zettel-workspace-link-ask-daemon-gone-function
+                 (lambda (answer) (funcall answer nil)))
+             (lambda (gone)
+               (if (eq (symbol-value slot) ask)
+                   (progn
+                     (set slot nil)
+                     (funcall settle gone))
+                 (zettel-workspace--log '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.daemon-gone-ask-superseded slot={slot} gone={gone}"
+                                  :slot (symbol-name slot) :gone (prin1-to-string gone)))))))
 
 (defun zettel-workspace-link--abandon-pending ()
   "Close the transport still waiting to be accepted, and forget it."
@@ -846,7 +869,20 @@ link as much as `zettel-workspace-link-connect' is."
     (zettel-workspace--log '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.reconnect-quiet until={until} now={now}"
                      :until (prin1-to-string zettel-workspace-link--quiet-until-ms) :now (prin1-to-string (zettel-workspace--now-unix-ms)))
     (zettel-workspace-link--schedule-reconnect))
-   ((zettel-workspace-link--daemon-gone-p)
+   (t
+    (let ((pending zettel-workspace-link--pending))
+      (zettel-workspace-link--ask-daemon-gone
+       'zettel-workspace-link--reconnect-ask
+       (lambda (gone)
+         ;; A TRANSPORT DIALED WHILE THE CLAIM WAS READ is newer than the
+         ;; answer, and may stand on the daemon that has just started.
+         (zettel-workspace-link--reconnect-claimed
+          (and gone (eq pending zettel-workspace-link--pending)))))))))
+
+(defun zettel-workspace-link--reconnect-claimed (gone)
+  "Settle one poll of the reconnect loop; GONE says that no daemon lives."
+  (cond
+   (gone
     (zettel-workspace--warn '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.reconnect-daemon-gone pending={pending}"
                       :pending (prin1-to-string (and zettel-workspace-link--pending t)))
     (zettel-workspace-link--abandon-pending)
@@ -1098,7 +1134,8 @@ A successor already dialed or accepted is kept: no second one is dialed."
   "Cancel the pending watch over the successor\='s dial."
   (when (timerp zettel-workspace-link--successor-timer)
     (cancel-timer zettel-workspace-link--successor-timer))
-  (setq zettel-workspace-link--successor-timer nil))
+  (setq zettel-workspace-link--successor-timer nil
+        zettel-workspace-link--successor-ask nil))
 
 (defun zettel-workspace-link--arm-successor-tick ()
   "Arm `zettel-workspace-link--successor-tick', replacing any timer pending."
@@ -1116,10 +1153,26 @@ claim no process holds means no daemon accepts, so the link goes down and
 the reconnect loop starts a daemon, as for any daemon that died.  A claim
 that is held is a daemon to dial, unless a dial already waits on it."
   (setq zettel-workspace-link--successor-timer nil)
+  (if (zettel-workspace-link--successor-settled-p)
+      (zettel-workspace--log '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.successor-tick-settled")
+    (let ((dial zettel-workspace-link--pending-successor))
+      (zettel-workspace-link--ask-daemon-gone
+       'zettel-workspace-link--successor-ask
+       (lambda (gone)
+         ;; A dial made while the claim was read is newer than the answer.
+         (zettel-workspace-link--successor-claimed
+          (and gone (eq dial zettel-workspace-link--pending-successor))))))))
+
+(defun zettel-workspace-link--successor-settled-p ()
+  "Return non-nil when no successor is owed any more, or one has accepted."
+  (or (not (zettel-workspace-link--successor-owed-p)) zettel-workspace-link--successor))
+
+(defun zettel-workspace-link--successor-claimed (gone)
+  "Settle one watch over the owed successor; GONE says that no daemon lives."
   (cond
-   ((or (not (zettel-workspace-link--successor-owed-p)) zettel-workspace-link--successor)
+   ((zettel-workspace-link--successor-settled-p)
     (zettel-workspace--log '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.successor-tick-settled"))
-   ((zettel-workspace-link--daemon-gone-p)
+   (gone
     (let ((primary zettel-workspace-link--primary)
           (ended zettel-workspace-link--primary-ended))
       (zettel-workspace--warn '(:zettel-workspace-central "the resident daemon link spans workspaces")
