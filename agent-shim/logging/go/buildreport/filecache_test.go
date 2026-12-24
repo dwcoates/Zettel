@@ -1,4 +1,4 @@
-package buildid
+package buildreport
 
 import (
 	"os"
@@ -18,23 +18,23 @@ func writeBinary(t *testing.T, dir, body string) string {
 
 func fileHash(t *testing.T, p string) string {
 	t.Helper()
-	h, err := File(p)
+	h, err := HashFile(p)
 	if err != nil {
-		t.Fatalf("File(%s): %v", p, err)
+		t.Fatalf("HashFile(%s): %v", p, err)
 	}
 	return h
 }
 
-func TestFileCachedAnswersTheContentHashAndRecordsIt(t *testing.T) {
+func TestHashFileCachedAnswersTheContentHashAndRecordsIt(t *testing.T) {
 	// Arrange
 	p := writeBinary(t, t.TempDir(), "one build")
 
 	// Act
-	got, err := FileCached(p)
+	got, err := HashFileCached(p)
 
 	// Assert
 	if err != nil || got != fileHash(t, p) {
-		t.Fatalf("FileCached = %q, %v; want the content hash %q", got, err, fileHash(t, p))
+		t.Fatalf("HashFileCached = %q, %v; want the content hash %q", got, err, fileHash(t, p))
 	}
 	raw, err := os.ReadFile(p + ".buildid")
 	if err != nil || !strings.HasSuffix(strings.TrimSpace(string(raw)), got) {
@@ -42,7 +42,7 @@ func TestFileCachedAnswersTheContentHashAndRecordsIt(t *testing.T) {
 	}
 }
 
-func TestFileCachedUsesTheSidecarWhileTheIdentityHolds(t *testing.T) {
+func TestHashFileCachedUsesTheSidecarWhileTheIdentityHolds(t *testing.T) {
 	// Arrange: a sidecar for this exact identity, carrying a hash the bytes
 	// do not have, proves the cache is what answered.
 	p := writeBinary(t, t.TempDir(), "one build")
@@ -56,18 +56,18 @@ func TestFileCachedUsesTheSidecarWhileTheIdentityHolds(t *testing.T) {
 	}
 
 	// Act
-	got, err := FileCached(p)
+	got, err := HashFileCached(p)
 
 	// Assert
 	if err != nil || got != planted {
-		t.Fatalf("FileCached = %q, %v; want the sidecar's %q", got, err, planted)
+		t.Fatalf("HashFileCached = %q, %v; want the sidecar's %q", got, err, planted)
 	}
 }
 
-func TestFileCachedRehashesAFileRewrittenInPlace(t *testing.T) {
+func TestHashFileCachedRehashesAFileRewrittenInPlace(t *testing.T) {
 	// Arrange
 	p := writeBinary(t, t.TempDir(), "one build")
-	if _, err := FileCached(p); err != nil {
+	if _, err := HashFileCached(p); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(p, []byte("another build"), 0o755); err != nil {
@@ -75,19 +75,19 @@ func TestFileCachedRehashesAFileRewrittenInPlace(t *testing.T) {
 	}
 
 	// Act
-	got, err := FileCached(p)
+	got, err := HashFileCached(p)
 
 	// Assert
 	if err != nil || got != fileHash(t, p) {
-		t.Fatalf("FileCached = %q, %v; want the new content hash %q", got, err, fileHash(t, p))
+		t.Fatalf("HashFileCached = %q, %v; want the new content hash %q", got, err, fileHash(t, p))
 	}
 }
 
-func TestFileCachedRehashesAFileReplacedByRename(t *testing.T) {
+func TestHashFileCachedRehashesAFileReplacedByRename(t *testing.T) {
 	// Arrange: a deploy installs a new binary by rename.
 	dir := t.TempDir()
 	p := writeBinary(t, dir, "one build")
-	if _, err := FileCached(p); err != nil {
+	if _, err := HashFileCached(p); err != nil {
 		t.Fatal(err)
 	}
 	staged := filepath.Join(dir, "staged")
@@ -99,15 +99,15 @@ func TestFileCachedRehashesAFileReplacedByRename(t *testing.T) {
 	}
 
 	// Act
-	got, err := FileCached(p)
+	got, err := HashFileCached(p)
 
 	// Assert
 	if err != nil || got != fileHash(t, p) {
-		t.Fatalf("FileCached = %q, %v; want the replacement's hash %q", got, err, fileHash(t, p))
+		t.Fatalf("HashFileCached = %q, %v; want the replacement's hash %q", got, err, fileHash(t, p))
 	}
 }
 
-func TestFileCachedRewritesAMalformedSidecar(t *testing.T) {
+func TestHashFileCachedRewritesAMalformedSidecar(t *testing.T) {
 	// Arrange
 	p := writeBinary(t, t.TempDir(), "one build")
 	if err := os.WriteFile(p+".buildid", []byte("garbage\n"), 0o644); err != nil {
@@ -115,11 +115,11 @@ func TestFileCachedRewritesAMalformedSidecar(t *testing.T) {
 	}
 
 	// Act
-	got, err := FileCached(p)
+	got, err := HashFileCached(p)
 
 	// Assert
 	if err != nil || got != fileHash(t, p) {
-		t.Fatalf("FileCached = %q, %v; want the content hash", got, err)
+		t.Fatalf("HashFileCached = %q, %v; want the content hash", got, err)
 	}
 	raw, _ := os.ReadFile(p + ".buildid")
 	if !strings.HasSuffix(strings.TrimSpace(string(raw)), got) {
@@ -127,7 +127,7 @@ func TestFileCachedRewritesAMalformedSidecar(t *testing.T) {
 	}
 }
 
-func TestFileCachedAnswersWhenTheSidecarCannotBeWritten(t *testing.T) {
+func TestHashFileCachedAnswersWhenTheSidecarCannotBeWritten(t *testing.T) {
 	// Arrange: a directory nothing may be created in.
 	dir := t.TempDir()
 	p := writeBinary(t, dir, "one build")
@@ -137,20 +137,20 @@ func TestFileCachedAnswersWhenTheSidecarCannotBeWritten(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
 	// Act
-	got, err := FileCached(p)
+	got, err := HashFileCached(p)
 
 	// Assert
 	if err != nil || got != fileHash(t, p) {
-		t.Fatalf("FileCached = %q, %v; want the content hash with no sidecar", got, err)
+		t.Fatalf("HashFileCached = %q, %v; want the content hash with no sidecar", got, err)
 	}
 }
 
-func TestFileCachedRefusesAMissingFile(t *testing.T) {
+func TestHashFileCachedRefusesAMissingFile(t *testing.T) {
 	// Act
-	_, err := FileCached(filepath.Join(t.TempDir(), "absent"))
+	_, err := HashFileCached(filepath.Join(t.TempDir(), "absent"))
 
 	// Assert
 	if err == nil {
-		t.Fatal("FileCached answered a hash for a file that does not exist")
+		t.Fatal("HashFileCached answered a hash for a file that does not exist")
 	}
 }

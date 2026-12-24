@@ -1,4 +1,4 @@
-package buildid
+package buildreport
 
 import (
 	"os"
