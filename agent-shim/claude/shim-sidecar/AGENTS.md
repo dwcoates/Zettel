@@ -282,6 +282,9 @@ which the proto documents as never switched on.
 - Inferred records (the LOST sweep, a cancelled terminal) name no file
   position, so there is no tailer to park; an `invalid_request` for one is
   stated as the same producer defect and simply not restated.
+  Where one write concludes many runs (the shells from before the boot), a
+  refused batch is written again in halves until the refused run is alone, so
+  one run's defect never keeps the others open (`writePreBootLost`).
 
 ## Restart correctness: the boot rewind
 
