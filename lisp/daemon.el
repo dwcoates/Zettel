@@ -1236,8 +1236,10 @@ dependence on the scheduler and no sleep anywhere."
                            :status (prin1-to-string status) :run_log tail :stdio_log stdio)
         (zettel-workspace-daemon--cancel-boot-wait)
         (zettel-workspace-daemon--report-launch-failure
-         (format "the daemon exited (status %s) before it published its address: %s"
-                 status tail)))
+         ;; WHY IT DIED IS ON STDERR: the run log's last record is normally the
+         ;; exit's own, which says no more than that.
+         (format "the daemon exited (status %s) before it published its address: %s (its run log ends: %s)"
+                 status stdio tail)))
       (when on-ready (funcall on-ready nil)))
      ((>= (float-time) deadline)
       (zettel-workspace--error '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.boot-timeout seconds={seconds} file={file}"

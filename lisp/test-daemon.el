@@ -861,10 +861,12 @@ nothing is left to wait for."
             zettel-workspace-test-daemon--addr-pid 55
             zettel-workspace-test-daemon--alive-pids '(55)
             zettel-workspace-test-daemon--health-answer '(:failure "timed out"))
-      ;; Act
-      (zettel-workspace-daemon-ensure)
+      (cl-letf (((symbol-function 'zettel-workspace--frontend-run-log-tail) (lambda () "the run log"))
+                ((symbol-function 'zettel-workspace--frontend-stdio-log-tail) (lambda () "the claim is held")))
+        ;; Act
+        (zettel-workspace-daemon-ensure))
       ;; Assert
-      (should zettel-workspace-daemon-launch-failure)
+      (should (string-search "the claim is held" zettel-workspace-daemon-launch-failure))
       (should-not zettel-workspace-daemon--ensure-in-flight))))
 
 (ert-deftest zettel-workspace-test-daemon-a-lost-claim-is-no-failed-exit ()
@@ -1060,8 +1062,9 @@ overrides them."
       ;; Assert
       (should (equal outcomes (list nil))))))
 
-(ert-deftest zettel-workspace-test-daemon-early-exit-surfaces-the-run-log-tail ()
-  "The failure carries the run log's last line: WHY it died is the diagnosis."
+(ert-deftest zettel-workspace-test-daemon-early-exit-surfaces-both-log-tails ()
+  "The user is told the last line of stderr first, which says why it died, and
+the run log's, which often only records the exit."
   ;; Arrange
   (let ((zettel-workspace-daemon--boot-timer nil)
         (zettel-workspace-daemon--boot-deadline nil)
@@ -1072,13 +1075,13 @@ overrides them."
               ((symbol-function 'zettel-workspace-daemon--exited-p) (lambda (proc) (eq proc 'dead)))
               ((symbol-function 'process-exit-status) (lambda (_proc) 2))
               ((symbol-function 'zettel-workspace--frontend-run-log-tail)
-               (lambda () "Roots.Default is required"))
+               (lambda () "the daemon process ended"))
               ((symbol-function 'zettel-workspace--frontend-stdio-log-tail)
-               (lambda () "exit status 2")))
+               (lambda () "Roots.Default is required")))
       ;; Act
       (zettel-workspace-daemon--await-address #'ignore 'dead)
       ;; Assert
-      (should (string-match-p "Roots.Default is required"
+      (should (string-match-p "Roots.Default is required.*the daemon process ended"
                               (or zettel-workspace-daemon-launch-failure ""))))))
 
 (ert-deftest zettel-workspace-test-daemon-run-log-tail-passes-over-repeat-counts ()
