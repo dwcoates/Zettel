@@ -353,7 +353,7 @@ func VisibilityReasons(inputs []VisibilityInput) map[WorkspaceID]VisibilityReaso
 // persisted visibility, as its String names it. A row the previous build
 // writes keeps its column's value; a fresh row is not_visible until the
 // roster derives it. The fresh-file schema appends this same text
-// (schema.go), and seedVisibility fills every existing row.
+// (schemareplay_test.go), and seedVisibility fills every existing row.
 const visibilityDDL = `
 ALTER TABLE workspaces ADD COLUMN visibility TEXT NOT NULL DEFAULT 'not_visible'
   CHECK (visibility IN ('not_visible', 'unselected_visible', 'selected'));

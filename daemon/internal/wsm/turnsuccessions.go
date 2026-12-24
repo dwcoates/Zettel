@@ -30,7 +30,7 @@ import (
 // (gathersDDL). ONE ROW PER MOVE, keyed by the turn the prompt left and how:
 // a turn is left at most once each way, and the workspace's row cascades the
 // rows away when it is forgotten. The fresh-file schema appends this same text
-// (schema.go), so a migrated file and a created one cannot differ.
+// (schemareplay_test.go), so a migrated file and a created one cannot differ.
 const turnSuccessionsDDL = `
 CREATE TABLE turn_successions (
   turn_id      TEXT NOT NULL,

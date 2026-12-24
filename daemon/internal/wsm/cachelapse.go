@@ -31,7 +31,7 @@ import (
 //
 // IT IS ADDITIVE: the previous build's writes name neither column, so a row it
 // writes keeps NULL, which is "no projection known". The fresh-file schema
-// appends this same text (schema.go).
+// appends this same text (schemareplay_test.go).
 const cacheLapseDDL = `
 ALTER TABLE workspaces ADD COLUMN cache_lapses_at INTEGER;
 ALTER TABLE workspaces ADD COLUMN cache_lapse_gated_tokens INTEGER;

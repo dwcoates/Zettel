@@ -28,7 +28,7 @@ import (
 // workspaceSubscriptionsDDL is the layout-62 addition: one row per
 // subscription, keyed by its subscriber and the workspace it follows, with
 // the followed workspace indexed for the edge's lookup. The fresh-file schema
-// appends this same text (schema.go), so a migrated file and a created one
+// appends this same text (schemareplay_test.go), so a migrated file and a created one
 // cannot differ.
 const workspaceSubscriptionsDDL = `
 CREATE TABLE workspace_subscriptions (

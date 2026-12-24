@@ -36,7 +36,7 @@ CREATE TABLE workspace_summaries (
 );
 `
 
-// workspaceSummariesDDL is the table as a fresh file creates it (schema.go).
+// workspaceSummariesDDL is the table as a fresh file creates it (schemareplay_test.go).
 const workspaceSummariesDDL = `
 CREATE TABLE workspace_summaries (
   workspace_id    TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,

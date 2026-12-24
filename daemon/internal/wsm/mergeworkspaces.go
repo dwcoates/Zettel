@@ -19,7 +19,7 @@ package wsm
 //     once that row is gone, so a merge bubble can still say the workspace it
 //     names was removed and when.
 //
-// The fresh-file schema appends this same text (schema.go), so a migrated file
+// The fresh-file schema appends this same text (schemareplay_test.go), so a migrated file
 // and a created one cannot differ.
 const mergeWorkspacesDDL = `
 ALTER TABLE merge_queue ADD COLUMN source_detach_id TEXT;

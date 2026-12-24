@@ -19,7 +19,7 @@ import (
 // mergeRestoreModelDDL is the layout-224 addition: merge_restore_model, the
 // model a workspace ran on before its merge switched it, NULL when no merge
 // switched it. IT IS ADDITIVE: the previous build names no such column. The
-// fresh-file schema appends this same text (schema.go).
+// fresh-file schema appends this same text (schemareplay_test.go).
 const mergeRestoreModelDDL = `
 ALTER TABLE workspaces ADD COLUMN merge_restore_model TEXT;
 `

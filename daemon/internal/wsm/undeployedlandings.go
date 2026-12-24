@@ -24,7 +24,7 @@ import (
 // undeployedLandingsDDL adds undeployed_landings: one row per landing whose
 // deploy has not ended.
 //
-// The fresh-file schema appends this same text (schema.go), so a migrated file
+// The fresh-file schema appends this same text (schemareplay_test.go), so a migrated file
 // and a created one cannot differ.
 const undeployedLandingsDDL = `
 CREATE TABLE undeployed_landings (

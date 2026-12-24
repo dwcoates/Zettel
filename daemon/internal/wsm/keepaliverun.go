@@ -21,7 +21,7 @@ import (
 // the row, never in the keeper's memory, because daemon restarts are
 // frequent and a run outlives many of them. IT IS ADDITIVE: the previous
 // build's writes name neither column. The fresh-file schema appends this same
-// text (schema.go).
+// text (schemareplay_test.go).
 const keepaliveRunDDL = `
 ALTER TABLE workspaces ADD COLUMN keepalive_run_turn_at INTEGER;
 ALTER TABLE workspaces ADD COLUMN keepalive_run_beats INTEGER NOT NULL DEFAULT 0;
@@ -65,7 +65,7 @@ func countKeepalive(ctx context.Context, tx *sql.Tx, id WorkspaceID) error {
 // the row after a turn moves the clock (only the derived beats read 0), so
 // a run's end is read whenever it is recorded, and the ended flag records it
 // once. IT IS ADDITIVE: the previous build's writes name none of them. The
-// fresh-file schema appends this same text (schema.go).
+// fresh-file schema appends this same text (schemareplay_test.go).
 const keepaliveRunSpendDDL = `
 ALTER TABLE workspaces ADD COLUMN keepalive_run_uncached INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE workspaces ADD COLUMN keepalive_run_cache_read INTEGER NOT NULL DEFAULT 0;

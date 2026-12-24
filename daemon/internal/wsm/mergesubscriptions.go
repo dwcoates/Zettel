@@ -36,7 +36,7 @@ import (
 // repository's queue key (its common dir, as merge_queue.repo_key holds it),
 // or the empty string for the every-repository subscription; a NULL cannot take part in a
 // primary key's uniqueness, so the every-repository scope is the empty key.
-// The fresh-file schema appends this same text (schema.go), so a migrated
+// The fresh-file schema appends this same text (schemareplay_test.go), so a migrated
 // file and a created one cannot differ.
 const mergeQueueSubscriptionsDDL = `
 CREATE TABLE merge_queue_subscriptions (
