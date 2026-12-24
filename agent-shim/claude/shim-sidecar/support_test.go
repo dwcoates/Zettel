@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"connectrpc.com/connect"
 	sharedlogging "zettel/logging"
+	"zettel/logging/clock/clocktest"
 	storev1 "zettel/proto/store/v1"
 	"zettel/proto/store/v1/storev1connect"
 	"zettel/shim-claude-sidecar/internal/convert"
@@ -24,6 +24,8 @@ import (
 	"zettel/shim-claude-sidecar/internal/handler"
 	"zettel/shim-claude-sidecar/internal/livelock"
 	"zettel/shim-claude-sidecar/internal/logging"
+
+	"connectrpc.com/connect"
 )
 
 // currentConversion is the conversion a stored cursor states when this binary
@@ -361,6 +363,15 @@ func newHarnessAtLevel(t testing.TB, store *fakeStore, level sharedlogging.Level
 	// spool its launch claims belongs to an active workspace.
 	h.activate(t, "session-1")
 	return h
+}
+
+// drivesRPCs puts the store calls' bounds on a clock the test moves, so a
+// call's settle after a shutdown passes when the test says.
+func (h *harness) drivesRPCs(t *testing.T) *clocktest.Fake {
+	t.Helper()
+	fake := clocktest.NewFake(t, h.clock)
+	h.sc.rpcClock = fake
+	return fake
 }
 
 // buildSidecar builds one sidecar PROCESS over the harness's store, roots and

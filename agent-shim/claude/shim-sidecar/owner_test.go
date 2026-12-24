@@ -577,6 +577,7 @@ func TestAShutdownWithdrawingTheTerminalWriteIsNotAStoreFailure(t *testing.T) {
 	h.sc.pollAll()
 	shutdown, cancel := context.WithCancel(context.Background())
 	h.sc.shutdown = shutdown
+	rpcClock := h.drivesRPCs(t)
 	// Wedged only NOW: the setup's own reads must commit normally.
 	entered := make(chan struct{})
 	store.entered = entered
@@ -594,6 +595,8 @@ func TestAShutdownWithdrawingTheTerminalWriteIsNotAStoreFailure(t *testing.T) {
 		t.Fatal("the store was never asked to write, so nothing is wedged to withdraw")
 	}
 	cancel()
+	rpcClock.AwaitArmed(shutdownSettle)
+	rpcClock.Advance(shutdownSettle)
 	select {
 	case <-applied:
 	case <-time.After(2 * time.Second):
