@@ -109,8 +109,8 @@ the sizes `du` prints overstate what a deletion frees.
   before it renames and reopens, so running out of file descriptors at that moment
   closes the log for good. Every later record is refused. The daemon's workspace
   sinks are put out of service by the same failure. A roll that cannot finish
-  should go on writing to the file it holds and try again. Being built by
-  `roll-survives-failure`.
+  should go on writing to the file it holds and try again. Built in
+  `roll-survives-failure`, and in rework after its review.
 - **Closed workspaces' logs are discarded by a process that cannot do it well.** The
   storage sweep runs in `zettel-resources`, which has no tally of log sites and
   none of the daemon's open files. So the records it removes may never be counted,
