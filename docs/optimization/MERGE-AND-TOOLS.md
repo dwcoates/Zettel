@@ -126,6 +126,16 @@ Daemon start over the same 2 days: a cold daemon serves after 2.05 s on average
     merge's row. It needs a change to `frontend.v1` and a migration. Decide it on
     the rows drawn each hour, once those are measured.
 
+- `finish-moves-with-lead`, sent to the merge queue on 2026-12-24 with its tests
+  not run. A bug fix, not a speedup:
+  - During a handover, a merge queue lead's direct finish could run in the old
+    daemon and in the new one. Shown from the code; 8 finishes in 30 hours of logs
+    show no case of it.
+  - A transfer now ends the finish before the workspace moves. A landing or a
+    send-back under way is completed first, for up to 34 s.
+  - Not built there: the daemon's exit still cuts a landing under way, which can
+    leave the main checkout half written. `exit-finishes-landing` has that.
+
 ## Not this team's, passed on
 
 - Two test rounds were thrown away by a restart, 2,816 s of tests. For the test
