@@ -617,6 +617,10 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 			}
 			expectRPCCountAfter(t, successorIdle, newer, harness.RPCStartTurn, i+1)
 		}
+		// Nothing waits behind the last one: a prompt taken twice would be sent
+		// again once its turn ends.
+		newer.PushAgentFrame(mainAgent, successFrame(mainAgent, nil))
+		expectRPCCountAfter(t, successorIdle, newer, harness.RPCStartTurn, 3)
 		// Read off the shims' log, which holds what the replaced shim was
 		// asked too: the carried turn it started, and none of the prompts the
 		// newer one was sent.
