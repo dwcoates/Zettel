@@ -97,7 +97,9 @@ func (f *Fleet) summarize(ctx context.Context, log dlog.Logger, ws ids.Workspace
 	asked := f.now()
 	summarizeCtx, end := clock.System{}.WithTimeout(ctx, f.summarizeBound)
 	defer end()
+	stopYielding := f.yieldSlotWhileSummarizing(summarizeCtx, log, ws, client)
 	response, err := client.SummarizeConversation(summarizeCtx, req)
+	stopYielding()
 	fields["elapsed_ms"] = f.now().Sub(asked).Milliseconds()
 	if err != nil {
 		// A FIRED BOUND IS NAMED with its operation, the bound and the time
@@ -141,6 +143,9 @@ func (f *Fleet) summarize(ctx context.Context, log dlog.Logger, ws ids.Workspace
 		fields["tokens_before"] = success.GetCompacted().GetTokensBefore()
 		fields["tokens_after"] = success.GetCompacted().GetTokensAfter()
 		log.Info(opSummarize, "the shim wrote the summary the start needs", fields)
+		if err := f.takeSlotBack(ctx, log, ws); err != nil {
+			return nil, fmt.Errorf("summarize before the start for %q: %w", ws, err)
+		}
 		return success, nil
 	}
 	fields["detail"] = failure.GetDetail()
@@ -167,6 +172,58 @@ func (f *Fleet) summarize(ctx context.Context, log dlog.Logger, ws ids.Workspace
 			"invariant_violation": "SummarizeConversationFailure.cause is always set", "detail": failure.GetDetail()}, err))
 		return nil, err
 	}
+}
+
+// yieldSlotWhileSummarizing gives the start's vendor-start slot to the next in
+// line once the summarizer's own vendor process is up, and answers what the
+// caller runs when the summary has answered; after that runs, no slot is
+// yielded any more.
+//
+// THE SLOT CAPS VENDOR PROCESSES THAT ARE STARTING (startslots), and a
+// summarizer is one for well under a second: the 10 to 24 seconds that follow
+// are the model writing, which no other start may be kept waiting for. The shim
+// says where the one ends and the other begins
+// (conversation.v1.SessionSummarizerRunning).
+//
+// A SUMMARY THAT CANNOT BE WATCHED KEEPS ITS SLOT, as does one whose shim says
+// nothing: the starts behind it wait as long as it takes, and nothing fails.
+func (f *Fleet) yieldSlotWhileSummarizing(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client) func() {
+	stop, err := watchSessionUpdates(ctx, client, func(update *conversationv1.SessionUpdate) {
+		if update.GetSummarizerRunning() == nil || !f.startSlots.StepAside(ws) {
+			return
+		}
+		log.Info(opSummarize, "the summarizer's process is up; the start's slot goes to the next in line while the model writes", dlog.Context{
+			"slots": f.startSlots.Size(), "waiting": f.startSlots.Waiting(),
+		})
+	}, func(err error) {
+		log.Info(opSummarize, "the watch for the summarizer's process ended before the summary did", dlog.Context{"cause": err.Error()})
+	})
+	if err != nil {
+		if ctx.Err() == nil {
+			log.Warn(opSummarize, "the summary holds its start's slot throughout: the watch for the summarizer's process would not open",
+				dlog.Context{"cause": err.Error()})
+		}
+		return func() {}
+	}
+	return stop
+}
+
+// takeSlotBack waits for the vendor-start slot a summary yielded, before the
+// next vendor process of the same start: another summary's, or the session's.
+// A slot never yielded is still held, and answers at once.
+func (f *Fleet) takeSlotBack(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) error {
+	from := f.now()
+	if err := f.startSlots.StepBack(ctx, ws); err != nil {
+		if cut := startCut(ctx, log, "taking its vendor-start slot back after its summary", err); cut != nil {
+			return cut
+		}
+		log.Error(opSummarize, "the start did not get its vendor-start slot back before its caller's bound", dlog.Context{"cause": err.Error()})
+		return fmt.Errorf("take the vendor-start slot back: %w", err)
+	}
+	if waited := f.now().Sub(from); waited >= vendorSlotWaitReported {
+		log.Info(opSummarize, "the start waited to take its slot back after its summary", dlog.Context{"waited_ms": waited.Milliseconds(), "slots": f.startSlots.Size()})
+	}
+	return nil
 }
 
 // summarizeFields is the record's context for REQ: which use, which

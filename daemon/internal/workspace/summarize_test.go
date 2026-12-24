@@ -13,7 +13,9 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
+	"zettel/daemon/internal/startslots"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -404,6 +406,218 @@ func TestAsksForSummaryIsWhenASummaryIsAsked(t *testing.T) {
 			// Assert.
 			if asked := len(f.client.summaries) > 0; got != tt.want || asked != tt.want {
 				t.Fatalf("asksForSummary = %v with a summary asked %v, want both %v", got, asked, tt.want)
+			}
+		})
+	}
+}
+
+// compactingOnOneSlot is a fixture whose workspace compacts at its next start,
+// on a fleet that starts one vendor at a time, with a shim that says its
+// summarizer is up and then writes until the hold closes.
+func compactingOnOneSlot(t *testing.T) (*fleetFixture, ids.WorkspaceID) {
+	t.Helper()
+	f := newFleetFixture(t)
+	f.fleet.startSlots = startslots.New(1)
+	ws := owing(f, wsm.OwedStartWork{Compact: true})
+	f.client.summaryFrames = []*shimv1.WatchSessionResponse{summarizerRunningFrame()}
+	f.client.summarizeHold = make(chan struct{})
+	f.client.response = startedResponse("vendor-1")
+	return f, ws
+}
+
+// TestAnotherStartTakesTheSlotWhileASummaryIsWritten pins the goal: a start
+// never waits for another's summary, and the summarizing start holds a slot
+// again before its own session's vendor starts.
+func TestAnotherStartTakesTheSlotWhileASummaryIsWritten(t *testing.T) {
+	// Arrange.
+	f, ws := compactingOnOneSlot(t)
+	heldAtStart := false
+	f.client.onStart = func() { heldAtStart = f.fleet.startSlots.Holds(ws) }
+	started := make(chan error, 1)
+	go func() { started <- f.fleet.Start(context.Background(), ws) }()
+
+	// Act: this returns only once the one slot is free, the summary unwritten.
+	release, err := f.fleet.startSlots.Acquire(context.Background(), "another")
+	release()
+	close(f.client.summarizeHold)
+	startErr := <-started
+
+	// Assert.
+	if err != nil || startErr != nil {
+		t.Fatalf("the other start's Acquire = %v, Start = %v; want both to go through", err, startErr)
+	}
+	if !heldAtStart {
+		t.Fatal("the session's vendor started without a slot")
+	}
+	if _, ok := f.fleet.startSlots.TryAcquire("later"); !ok {
+		t.Fatal("the one slot is still taken after the start returned")
+	}
+}
+
+// TestAStartThatEndsDuringItsSummaryLeaksNoSlot pins every way a start ends
+// with its slot yielded.
+func TestAStartThatEndsDuringItsSummaryLeaksNoSlot(t *testing.T) {
+	tests := []struct {
+		name string
+		end  func(f *fleetFixture, cancel context.CancelFunc)
+		// arrange scripts what the summary answers once it is let go.
+		arrange func(f *fleetFixture)
+	}{
+		{
+			name: "the summary fails",
+			arrange: func(f *fleetFixture) {
+				f.client.summarizeResponse = summarizerRefusal(rejectedVendorStart(), "refused")
+			},
+			end: func(f *fleetFixture, _ context.CancelFunc) { close(f.client.summarizeHold) },
+		},
+		{
+			name:    "its shim dies",
+			arrange: func(f *fleetFixture) { f.client.summarizeErr = errors.New("unavailable: unexpected EOF") },
+			end:     func(f *fleetFixture, _ context.CancelFunc) { close(f.client.summarizeHold) },
+		},
+		{
+			name:    "its caller goes away",
+			arrange: func(*fleetFixture) {},
+			end:     func(_ *fleetFixture, cancel context.CancelFunc) { cancel() },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f, ws := compactingOnOneSlot(t)
+			tt.arrange(f)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			started := make(chan error, 1)
+			go func() { started <- f.fleet.Start(ctx, ws) }()
+			release, err := f.fleet.startSlots.Acquire(context.Background(), "another")
+			if err != nil {
+				t.Fatalf("arrange: the slot was not yielded: %v", err)
+			}
+
+			// Act.
+			tt.end(f, cancel)
+			startErr := <-started
+			release()
+
+			// Assert.
+			if startErr == nil {
+				t.Fatal("Start = nil, want the start to fail")
+			}
+			if _, ok := f.fleet.startSlots.TryAcquire("later"); !ok || f.fleet.startSlots.Waiting() != 0 {
+				t.Fatalf("the one slot is free = %v with %d in line, want it free and nobody waiting", ok, f.fleet.startSlots.Waiting())
+			}
+		})
+	}
+}
+
+// TestASummaryKeepsItsSlotWhenTheShimDoesNotSayItsSummarizerIsUp pins the
+// reading of silence: the process may still be starting.
+func TestASummaryKeepsItsSlotWhenTheShimDoesNotSayItsSummarizerIsUp(t *testing.T) {
+	tests := []struct {
+		name     string
+		arrange  func(f *fleetFixture)
+		wantWarn bool
+	}{
+		{name: "a shim that says nothing", arrange: func(*fleetFixture) {}},
+		{
+			name: "a shim that says something else",
+			arrange: func(f *fleetFixture) {
+				f.client.summaryFrames = []*shimv1.WatchSessionResponse{phaseFrame()}
+			},
+		},
+		{
+			name:     "a watch that does not open",
+			arrange:  func(f *fleetFixture) { f.client.watchSessionErr = errors.New("refused") },
+			wantWarn: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFleetFixture(t)
+			f.fleet.startSlots = startslots.New(1)
+			ws := resumable(f)
+			f.fleet.startSlots.TryAcquire(ws)
+			tt.arrange(f)
+
+			// Act.
+			_, err := f.fleet.summarizeBeforeStart(context.Background(), f.log.logger, ws, f.client, compactStart(), nil)
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("summarizeBeforeStart: %v", err)
+			}
+			if _, yielded := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opSummarize,
+				Message: "the summarizer's process is up; the start's slot goes to the next in line while the model writes"}); yielded || !f.fleet.startSlots.Holds(ws) {
+				t.Fatalf("yielded = %v, holds %v; want the slot kept throughout", yielded, f.fleet.startSlots.Holds(ws))
+			}
+			if _, warned := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "warn", Operation: opSummarize,
+				Message: "the summary holds its start's slot throughout: the watch for the summarizer's process would not open"}); warned != tt.wantWarn {
+				t.Fatalf("warned = %v, want %v", warned, tt.wantWarn)
+			}
+		})
+	}
+}
+
+// phaseFrame is one compaction phase on the session stream.
+func phaseFrame() *shimv1.WatchSessionResponse {
+	return &shimv1.WatchSessionResponse{Frame: &shimv1.WatchSessionResponse_Update{Update: &conversationv1.SessionUpdate{
+		Update: &conversationv1.SessionUpdate_CompactionProgress{CompactionProgress: &conversationv1.SessionCompactionProgress{}},
+	}}}
+}
+
+// TestAStartThatDoesNotGetItsSlotBackStops pins the wait after a summary: a
+// caller that left is no failure, and a caller's bound that ran out is one.
+func TestAStartThatDoesNotGetItsSlotBackStops(t *testing.T) {
+	tests := []struct {
+		name          string
+		ctx           func() (context.Context, context.CancelFunc)
+		want          error
+		wantOperation string
+		wantLevel     string
+		wantMessage   string
+	}{
+		{
+			name: "its caller went away",
+			ctx: func() (context.Context, context.CancelFunc) {
+				ctx, cancel := context.WithCancel(context.Background())
+				cancel()
+				return ctx, cancel
+			},
+			want: context.Canceled, wantOperation: opBringUp, wantLevel: "info",
+			wantMessage: "the start was cut short: its caller went away while it waited",
+		},
+		{
+			name: "its caller's bound ran out",
+			ctx: func() (context.Context, context.CancelFunc) {
+				return context.WithDeadline(context.Background(), time.Unix(0, 0))
+			},
+			want: context.DeadlineExceeded, wantOperation: opSummarize, wantLevel: "error",
+			wantMessage: "the start did not get its vendor-start slot back before its caller's bound",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: another start holds the one slot this one yielded.
+			f := newFleetFixture(t)
+			f.fleet.startSlots = startslots.New(1)
+			ws := resumable(f)
+			f.fleet.startSlots.TryAcquire(ws)
+			f.fleet.startSlots.StepAside(ws)
+			f.fleet.startSlots.TryAcquire("another")
+			ctx, cancel := tt.ctx()
+			defer cancel()
+
+			// Act.
+			err := f.fleet.takeSlotBack(ctx, f.log.logger, ws)
+
+			// Assert.
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("takeSlotBack = %v, want %v", err, tt.want)
+			}
+			if _, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: tt.wantLevel, Operation: tt.wantOperation, Message: tt.wantMessage}); !ok {
+				t.Fatalf("records = %+v, want %q at %s", f.log.logger.Records(), tt.wantMessage, tt.wantLevel)
 			}
 		})
 	}

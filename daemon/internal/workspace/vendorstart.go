@@ -214,7 +214,13 @@ func (f *Fleet) CancelVendorStart(ctx context.Context, ws ids.WorkspaceID) bool 
 // died under the call) is not retried here: the shim's death is its own edge.
 //
 // EACH ATTEMPT IS TIMED INTO TIMING: its wait for a slot, the summaries it asks
-// for first and its StartSession.
+// for first (with their wait to take the slot back) and its StartSession.
+//
+// THE SLOT IS HELD WHILE A VENDOR PROCESS STARTS, and released when the attempt
+// ends. An attempt that summarizes first steps aside from it while the model
+// writes (yieldSlotWhileSummarizing); the release here ends the hold wherever
+// it stands, so an attempt that fails, is cancelled or loses its shim in the
+// middle of a summary leaks nothing.
 func (f *Fleet) startSession(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, client shimclient.Client, src source, session wsm.Session, configDir string, timing sessionTiming) (*conversationv1.SessionStarted, error) {
 	for {
 		// TAKEN BEFORE THE ATTEMPT, so a reconnect that lands while the
