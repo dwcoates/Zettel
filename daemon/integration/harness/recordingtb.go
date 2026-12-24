@@ -73,14 +73,15 @@ func (r *RecordingTB) Failed() bool {
 }
 
 // RunCleanups runs the recorded cleanups last-registered-first, as the
-// testing package would at the test's end.
+// testing package would at the test's end: a Fatalf in one ends that one, and
+// those left still run.
 func (r *RecordingTB) RunCleanups() {
 	r.mu.Lock()
 	cleanups := r.cleanups
 	r.cleanups = nil
 	r.mu.Unlock()
 	for i := len(cleanups) - 1; i >= 0; i-- {
-		cleanups[i]()
+		Within(cleanups[i])
 	}
 }
 

@@ -87,6 +87,22 @@ func TestARecordingTBRunsItsCleanupsLastRegisteredFirst(t *testing.T) {
 	}
 }
 
+func TestARecordingTBRunsTheCleanupsLeftAfterOneThatIsFatal(t *testing.T) {
+	// Arrange
+	r := NewRecordingTB(t, "TestInner")
+	ran := false
+	r.Cleanup(func() { ran = true })
+	r.Cleanup(func() { r.Fatalf("boom") })
+
+	// Act
+	r.RunCleanups()
+
+	// Assert
+	if got := r.Failures(); !ran || got != "boom" {
+		t.Fatalf("the cleanup left ran: %v, failures = %q, want it run and boom recorded", ran, got)
+	}
+}
+
 func TestWithinAnswersCompletedForAnActThatFinishes(t *testing.T) {
 	// Act
 	completed := Within(func() {})
