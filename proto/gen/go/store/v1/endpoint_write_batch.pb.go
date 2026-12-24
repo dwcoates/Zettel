@@ -57,7 +57,23 @@ type WriteBatchRequest struct {
 	// THE CALLER STATES IT; THE STORE NEVER INFERS IT FROM CONTENT. The shim
 	// writes INTERACTIVE for everything it observes live; the sidecar writes BULK
 	// for everything it copies from disk.
-	WriteClass    *WriteClass `protobuf:"bytes,4,opt,name=write_class,json=writeClass,proto3" json:"write_class,omitempty"`
+	WriteClass *WriteClass `protobuf:"bytes,4,opt,name=write_class,json=writeClass,proto3" json:"write_class,omitempty"`
+	// TAG 5 is `writer_batch`, which another change in flight adds.
+	//
+	// THE OPEN TO PERFORM ONCE THE BATCH IS DURABLE, answered in
+	// WriteBatchSuccess.opened. It is OpenAgentSession itself, performed as if
+	// its caller had sent it the moment this write was answered: the page holds
+	// every row of the batch that belongs on it, and its bounds, its refusals and
+	// its watch token are that verb's own.
+	//
+	// For a caller that writes a row and reads the page holding it: two calls
+	// cost it two round trips, and on a busy machine the second one's wait is
+	// most of its cost. The shim states it on the write of a turn's prompt.
+	//
+	// THE OPEN NEVER DECIDES THE WRITE. A malformed or refused open is answered
+	// as that verb answers it, inside the success of a batch that is durable. A
+	// write that fails performs no open. Unset: nothing is opened.
+	ThenOpen      *OpenAgentSessionRequest `protobuf:"bytes,6,opt,name=then_open,json=thenOpen,proto3,oneof" json:"then_open,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -116,6 +132,13 @@ func (x *WriteBatchRequest) GetShapes() []*ShapeObservation {
 func (x *WriteBatchRequest) GetWriteClass() *WriteClass {
 	if x != nil {
 		return x.WriteClass
+	}
+	return nil
+}
+
+func (x *WriteBatchRequest) GetThenOpen() *OpenAgentSessionRequest {
+	if x != nil {
+		return x.ThenOpen
 	}
 	return nil
 }
@@ -497,7 +520,12 @@ type WriteBatchSuccess struct {
 	// commit in the same transaction. EACH IS AN ERROR, recorded at ERROR by the
 	// store and by the producer: a fact was observed and is not in the record.
 	// Empty on the ordinary path.
-	Unplaced      []*WriteBatchUnplacedEntry `protobuf:"bytes,2,rep,name=unplaced,proto3" json:"unplaced,omitempty"`
+	Unplaced []*WriteBatchUnplacedEntry `protobuf:"bytes,2,rep,name=unplaced,proto3" json:"unplaced,omitempty"`
+	// What the request's `then_open` answered: a success, or that verb's own
+	// failure. Unset when the request stated none. A store older than this field
+	// also leaves it unset, so a caller that asked and finds it unset asks with
+	// OpenAgentSession.
+	Opened        *OpenAgentSessionResponse `protobuf:"bytes,3,opt,name=opened,proto3,oneof" json:"opened,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -542,6 +570,13 @@ func (x *WriteBatchSuccess) GetSkipped() []*WriteBatchSkippedEntry {
 func (x *WriteBatchSuccess) GetUnplaced() []*WriteBatchUnplacedEntry {
 	if x != nil {
 		return x.Unplaced
+	}
+	return nil
+}
+
+func (x *WriteBatchSuccess) GetOpened() *OpenAgentSessionResponse {
+	if x != nil {
+		return x.Opened
 	}
 	return nil
 }
@@ -861,13 +896,16 @@ var File_store_v1_endpoint_write_batch_proto protoreflect.FileDescriptor
 
 const file_store_v1_endpoint_write_batch_proto_rawDesc = "" +
 	"\n" +
-	"#store/v1/endpoint_write_batch.proto\x12\bstore.v1\x1a\x14store/v1/store.proto\"\xc6\x01\n" +
+	"#store/v1/endpoint_write_batch.proto\x12\bstore.v1\x1a*store/v1/endpoint_open_agent_session.proto\x1a\x14store/v1/store.proto\"\x99\x02\n" +
 	"\x11WriteBatchRequest\x12\x1a\n" +
 	"\bproducer\x18\x01 \x01(\tR\bproducer\x12*\n" +
 	"\x05batch\x18\x02 \x01(\v2\x14.store.v1.EntryBatchR\x05batch\x122\n" +
 	"\x06shapes\x18\x03 \x03(\v2\x1a.store.v1.ShapeObservationR\x06shapes\x125\n" +
 	"\vwrite_class\x18\x04 \x01(\v2\x14.store.v1.WriteClassR\n" +
-	"writeClass\"\x90\x01\n" +
+	"writeClass\x12C\n" +
+	"\tthen_open\x18\x06 \x01(\v2!.store.v1.OpenAgentSessionRequestH\x00R\bthenOpen\x88\x01\x01B\f\n" +
+	"\n" +
+	"_then_open\"\x90\x01\n" +
 	"\n" +
 	"WriteClass\x12C\n" +
 	"\vinteractive\x18\x01 \x01(\v2\x1f.store.v1.WriteClassInteractiveH\x00R\vinteractive\x12.\n" +
@@ -885,10 +923,12 @@ const file_store_v1_endpoint_write_batch_proto_rawDesc = "" +
 	"\x12WriteBatchResponse\x127\n" +
 	"\asuccess\x18\x01 \x01(\v2\x1b.store.v1.WriteBatchSuccessH\x00R\asuccess\x127\n" +
 	"\afailure\x18\x02 \x01(\v2\x1b.store.v1.WriteBatchFailureH\x00R\afailureB\b\n" +
-	"\x06result\"\x8e\x01\n" +
+	"\x06result\"\xda\x01\n" +
 	"\x11WriteBatchSuccess\x12:\n" +
 	"\askipped\x18\x01 \x03(\v2 .store.v1.WriteBatchSkippedEntryR\askipped\x12=\n" +
-	"\bunplaced\x18\x02 \x03(\v2!.store.v1.WriteBatchUnplacedEntryR\bunplaced\"P\n" +
+	"\bunplaced\x18\x02 \x03(\v2!.store.v1.WriteBatchUnplacedEntryR\bunplaced\x12?\n" +
+	"\x06opened\x18\x03 \x01(\v2\".store.v1.OpenAgentSessionResponseH\x00R\x06opened\x88\x01\x01B\t\n" +
+	"\a_opened\"P\n" +
 	"\x17WriteBatchUnplacedEntry\x12\x1d\n" +
 	"\n" +
 	"upsert_key\x18\x01 \x01(\tR\tupsertKey\x12\x16\n" +
@@ -934,24 +974,28 @@ var file_store_v1_endpoint_write_batch_proto_goTypes = []any{
 	(*WriteBatchInvalidRequest)(nil), // 10: store.v1.WriteBatchInvalidRequest
 	(*WriteBatchStorageFailure)(nil), // 11: store.v1.WriteBatchStorageFailure
 	(*EntryBatch)(nil),               // 12: store.v1.EntryBatch
+	(*OpenAgentSessionRequest)(nil),  // 13: store.v1.OpenAgentSessionRequest
+	(*OpenAgentSessionResponse)(nil), // 14: store.v1.OpenAgentSessionResponse
 }
 var file_store_v1_endpoint_write_batch_proto_depIdxs = []int32{
 	12, // 0: store.v1.WriteBatchRequest.batch:type_name -> store.v1.EntryBatch
 	4,  // 1: store.v1.WriteBatchRequest.shapes:type_name -> store.v1.ShapeObservation
 	1,  // 2: store.v1.WriteBatchRequest.write_class:type_name -> store.v1.WriteClass
-	2,  // 3: store.v1.WriteClass.interactive:type_name -> store.v1.WriteClassInteractive
-	3,  // 4: store.v1.WriteClass.bulk:type_name -> store.v1.WriteClassBulk
-	6,  // 5: store.v1.WriteBatchResponse.success:type_name -> store.v1.WriteBatchSuccess
-	9,  // 6: store.v1.WriteBatchResponse.failure:type_name -> store.v1.WriteBatchFailure
-	8,  // 7: store.v1.WriteBatchSuccess.skipped:type_name -> store.v1.WriteBatchSkippedEntry
-	7,  // 8: store.v1.WriteBatchSuccess.unplaced:type_name -> store.v1.WriteBatchUnplacedEntry
-	10, // 9: store.v1.WriteBatchFailure.invalid_request:type_name -> store.v1.WriteBatchInvalidRequest
-	11, // 10: store.v1.WriteBatchFailure.storage_failure:type_name -> store.v1.WriteBatchStorageFailure
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	13, // 3: store.v1.WriteBatchRequest.then_open:type_name -> store.v1.OpenAgentSessionRequest
+	2,  // 4: store.v1.WriteClass.interactive:type_name -> store.v1.WriteClassInteractive
+	3,  // 5: store.v1.WriteClass.bulk:type_name -> store.v1.WriteClassBulk
+	6,  // 6: store.v1.WriteBatchResponse.success:type_name -> store.v1.WriteBatchSuccess
+	9,  // 7: store.v1.WriteBatchResponse.failure:type_name -> store.v1.WriteBatchFailure
+	8,  // 8: store.v1.WriteBatchSuccess.skipped:type_name -> store.v1.WriteBatchSkippedEntry
+	7,  // 9: store.v1.WriteBatchSuccess.unplaced:type_name -> store.v1.WriteBatchUnplacedEntry
+	14, // 10: store.v1.WriteBatchSuccess.opened:type_name -> store.v1.OpenAgentSessionResponse
+	10, // 11: store.v1.WriteBatchFailure.invalid_request:type_name -> store.v1.WriteBatchInvalidRequest
+	11, // 12: store.v1.WriteBatchFailure.storage_failure:type_name -> store.v1.WriteBatchStorageFailure
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_store_v1_endpoint_write_batch_proto_init() }
@@ -959,7 +1003,9 @@ func file_store_v1_endpoint_write_batch_proto_init() {
 	if File_store_v1_endpoint_write_batch_proto != nil {
 		return
 	}
+	file_store_v1_endpoint_open_agent_session_proto_init()
 	file_store_v1_store_proto_init()
+	file_store_v1_endpoint_write_batch_proto_msgTypes[0].OneofWrappers = []any{}
 	file_store_v1_endpoint_write_batch_proto_msgTypes[1].OneofWrappers = []any{
 		(*WriteClass_Interactive)(nil),
 		(*WriteClass_Bulk)(nil),
@@ -968,6 +1014,7 @@ func file_store_v1_endpoint_write_batch_proto_init() {
 		(*WriteBatchResponse_Success)(nil),
 		(*WriteBatchResponse_Failure)(nil),
 	}
+	file_store_v1_endpoint_write_batch_proto_msgTypes[6].OneofWrappers = []any{}
 	file_store_v1_endpoint_write_batch_proto_msgTypes[9].OneofWrappers = []any{
 		(*WriteBatchFailure_InvalidRequest)(nil),
 		(*WriteBatchFailure_StorageFailure)(nil),
