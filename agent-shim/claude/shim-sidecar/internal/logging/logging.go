@@ -18,6 +18,11 @@
 // the log call that wrote it (logsite.Key over the runtime "sidecar", the
 // function the call is written in and its template) and the template itself,
 // right after the message; a forwarded record carries both to the daemon.
+//
+// A RECORD THAT REPEATS ONE WRITTEN LESS THAN A MINUTE AGO IS COUNTED, not
+// written (zettel/logging/repeats, logging-contract.md "Repeated records"):
+// the global file and the forwarding queue each count their own. Warnings,
+// errors and sink emergencies never are.
 package logging
 
 import (
@@ -26,12 +31,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
 	sharedlogging "zettel/logging"
 	"zettel/logging/clock"
 	"zettel/logging/logsite"
+	"zettel/logging/repeats"
 )
 
 // Runtime is the runtime every sidecar record names, and part of every site
@@ -298,6 +305,11 @@ type Logger struct {
 	mu                    sync.Mutex
 	now                   func() time.Time
 	pid                   func() int
+	// afterFunc ends the window of a record's repeats.
+	afterFunc repeats.AfterFunc
+	// fileRepeats counts the repeats among the records of file, and
+	// forwardRepeats those among the records handed to the daemon.
+	fileRepeats, forwardRepeats *repeats.Folder
 	// threshold is the process's live level: a level other than info is a
 	// window that reverts to info by itself (see NewForwardingDurableOnlyWindow).
 	threshold *sharedlogging.Window
@@ -357,6 +369,8 @@ const (
 type Bound struct {
 	logger  *Logger
 	context Context
+	// measuring names the context fields that only measure (Measuring).
+	measuring []string
 }
 
 // LevelWindow is the process's live threshold, shared by every bound copy: a
@@ -381,14 +395,24 @@ func newLogger(stderr, file io.Writer, threshold *sharedlogging.Window) *Logger 
 	if threshold == nil {
 		panic("sidecar logging requires a level threshold")
 	}
-	return &Logger{
+	l := &Logger{
 		stderr:    stderr,
 		file:      file,
 		now:       time.Now,
 		pid:       os.Getpid,
+		afterFunc: repeats.SystemAfterFunc,
 		threshold: threshold,
 		files:     map[string]Context{},
 	}
+	afterFunc := func(d time.Duration, f func()) func() bool { return l.afterFunc(d, f) }
+	l.fileRepeats = repeats.New(repeats.Options{Write: l.writeCount, AfterFunc: afterFunc})
+	l.forwardRepeats = repeats.New(repeats.Options{Write: l.forwardCount, AfterFunc: afterFunc})
+	sharedlogging.BeforeRelease(file, func(file io.Writer) error {
+		return l.fileRepeats.Flush(func(c repeats.Count) error {
+			return writeAll(file, l.countLine(c))
+		})
+	})
+	return l
 }
 
 // NewDurableOnly constructs a logger that writes the record stream to the
@@ -466,7 +490,18 @@ func (b *Bound) With(ctx Context) *Bound {
 	if b == nil {
 		panic("sidecar logging: With called on nil Bound logger")
 	}
-	return &Bound{logger: b.logger, context: mergeContext(b.context, ctx)}
+	return &Bound{logger: b.logger, context: mergeContext(b.context, ctx), measuring: b.measuring}
+}
+
+// Measuring returns a logger whose records' context fields NAMES only measure:
+// a record that differs from an earlier one in nothing else repeats it, and
+// the count says the least and greatest value each took. A field named here
+// holds a number.
+func (b *Bound) Measuring(names ...string) *Bound {
+	if b == nil {
+		panic("sidecar logging: Measuring called on nil Bound logger")
+	}
+	return &Bound{logger: b.logger, context: b.context, measuring: append(slices.Clone(b.measuring), names...)}
 }
 
 // DefaultShutdownDrain bounds how long a process exit waits for the forwarding
@@ -535,6 +570,13 @@ func (l *Logger) beginClose() chan struct{} {
 	l.forwardMu.Lock()
 	defer l.forwardMu.Unlock()
 	if !l.forwardClosing {
+		// The counts of forwarded records go with the queue that drains.
+		if err := l.forwardRepeats.Flush(func(c repeats.Count) error {
+			l.enqueueCountLocked(c)
+			return nil
+		}); err != nil {
+			panic(fmt.Sprintf("sidecar logging: the forwarding queue refused a count: %v", err))
+		}
 		l.forwardClosing = true
 		close(l.forwardStop)
 		l.forwardReady.Broadcast()
@@ -583,7 +625,7 @@ func (b *Bound) Log(message template, values Values) {
 	if b == nil {
 		panic("sidecar logging: Log called on nil Bound logger")
 	}
-	b.logger.write(false, b.context, string(message), logsite.Caller(), values)
+	b.logger.write(false, b.context, b.measuring, string(message), logsite.Caller(), values)
 }
 
 // LogVerbose records a debug-level verbose diagnostic. ZETTEL_LOG_LEVEL
@@ -592,7 +634,7 @@ func (b *Bound) LogVerbose(message template, values Values) {
 	if b == nil {
 		panic("sidecar logging: LogVerbose called on nil Bound logger")
 	}
-	b.logger.write(true, b.context, string(message), logsite.Caller(), values)
+	b.logger.write(true, b.context, b.measuring, string(message), logsite.Caller(), values)
 }
 
 // LogMessage is Log of a message a helper forwards on its caller's behalf,
@@ -601,7 +643,7 @@ func (b *Bound) LogMessage(message logsite.Message, values Values) {
 	if b == nil {
 		panic("sidecar logging: LogMessage called on nil Bound logger")
 	}
-	b.logger.writeMessage(false, b.context, message, values)
+	b.logger.write(false, b.context, b.measuring, message.Template(), message.Forwarded(), values)
 }
 
 // LogVerboseMessage is LogVerbose of a forwarded message.
@@ -609,7 +651,7 @@ func (b *Bound) LogVerboseMessage(message logsite.Message, values Values) {
 	if b == nil {
 		panic("sidecar logging: LogVerboseMessage called on nil Bound logger")
 	}
-	b.logger.writeMessage(true, b.context, message, values)
+	b.logger.write(true, b.context, b.measuring, message.Template(), message.Forwarded(), values)
 }
 
 // BeginCatchup opens the startup catch-up window over the named operations.
@@ -755,16 +797,16 @@ func contextMap(ctx Context) map[string]any {
 }
 
 // writeMessage writes MESSAGE, a template made by logsite.Msg, keyed by the
-// function that made it: this package's own records, and a forwarded one.
+// function that made it: this package's own records.
 func (l *Logger) writeMessage(verbose bool, ctx Context, message logsite.Message, values Values) {
-	l.write(verbose, ctx, message.Template(), message.Forwarded(), values)
+	l.write(verbose, ctx, nil, message.Template(), message.Forwarded(), values)
 }
 
 // write records the call written as TEMPLATE in FUNCTION. A template naming
 // a value the record does not hold, or one whose braces do not parse, is a
 // defect of the call, which the static scan test (logsite_scan_test.go)
 // exists to catch: it panics.
-func (l *Logger) write(verbose bool, ctx Context, template, function string, values Values) {
+func (l *Logger) write(verbose bool, ctx Context, measuring []string, template, function string, values Values) {
 	if l == nil {
 		panic("sidecar logging: write called on nil Logger")
 	}
@@ -807,73 +849,164 @@ func (l *Logger) write(verbose bool, ctx Context, template, function string, val
 	for key, value := range values {
 		context[key] = value
 	}
-	message := logsite.MustRender(ctx.Operation, template, context)
 	verbosity := "normal"
 	if verbose {
 		verbosity = "verbose"
 	}
+	message := logsite.MustRender(ctx.Operation, template, context)
 	now := l.now().Local()
-	rec := record{
-		Timestamp:       sharedlogging.Timestamp(now),
+	id := repeats.Identity{
 		Runtime:         Runtime,
 		PID:             l.pid(),
 		Level:           level,
 		Verbosity:       verbosity,
 		Operation:       ctx.Operation,
-		Message:         message,
 		Site:            logsite.Key(Runtime, function, template),
 		Template:        template,
 		WorkspaceDir:    ctx.WorkspaceDir,
 		WorkspaceID:     ctx.WorkspaceID,
 		ClaudeSessionID: ctx.ClaudeSessionID,
 		RequestID:       ctx.RequestID,
-		Context:         context,
 	}
-	if l.forwarder != nil && ctx.WorkspaceDir != "" && !ctx.SinkEmergency {
-		forwardContext := cloneMap(rec.Context)
-		forwardContext["pid"] = rec.PID
-		forwardContext["claude_session_id"] = rec.ClaudeSessionID
-		l.enqueueForward(ForwardRecord{
-			Timestamp: rec.Timestamp, PID: rec.PID, Level: rec.Level,
-			Verbose: verbose, Operation: rec.Operation, Message: rec.Message,
-			Site: rec.Site, Template: rec.Template,
-			WorkspaceDir: rec.WorkspaceDir, WorkspaceID: rec.WorkspaceID,
-			ClaudeSessionID: rec.ClaudeSessionID, Context: forwardContext,
-		})
+	forwarded := l.forwarder != nil && ctx.WorkspaceDir != "" && !ctx.SinkEmergency
+	if !ctx.SinkEmergency {
+		folder := l.fileRepeats
+		if forwarded {
+			folder = l.forwardRepeats
+		}
+		// Neither sink refuses a record and is written again (the file is
+		// poisoned, and the queue takes all), so the ticket has no use.
+		if _, admitted := folder.Admit(id, now, context, measuring); !admitted {
+			return
+		}
+	}
+	if forwarded {
+		l.enqueueForward(id, now, message, context)
 		return
 	}
-	payload, err := json.Marshal(rec)
-	if err != nil {
-		panic(fmt.Sprintf("sidecar logging: encode record: %v", err))
-	}
-	line := append(payload, '\n')
+	line := encode(id, now, message, context)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if !ctx.SinkEmergency {
-		if l.poisoned != nil {
-			panic(fmt.Sprintf("sidecar logging: persistent sink previously failed: %v", l.poisoned))
-		}
+		l.requireSinkLocked()
 		if err := writeAll(l.file, line); err != nil {
-			l.poisoned = err
-			l.reportSinkFailure(now, ctx.Operation, err)
-			panic(fmt.Sprintf("sidecar logging: persistent sink failed: %v", err))
+			l.sinkFailedLocked(now, ctx.Operation, err)
 		}
 	}
-	if l.terminalEmergencyOnly && !ctx.SinkEmergency {
-		return
+	if !l.terminalEmergencyOnly || ctx.SinkEmergency {
+		l.writeTerminalLocked(line)
 	}
+}
+
+// requireSinkLocked panics once the persistent sink has refused a record. The
+// caller holds mu, as of sinkFailedLocked and writeTerminalLocked.
+func (l *Logger) requireSinkLocked() {
+	if l.poisoned != nil {
+		panic(fmt.Sprintf("sidecar logging: persistent sink previously failed: %v", l.poisoned))
+	}
+}
+
+// sinkFailedLocked poisons the persistent sink, which refused a record of
+// OPERATION with CAUSE, says so on the terminal, and panics.
+func (l *Logger) sinkFailedLocked(now time.Time, operation string, cause error) {
+	l.poisoned = cause
+	l.reportSinkFailure(now, operation, cause)
+	panic(fmt.Sprintf("sidecar logging: persistent sink failed: %v", cause))
+}
+
+func (l *Logger) writeTerminalLocked(line []byte) {
 	if err := writeAll(l.stderr, line); err != nil {
 		panic(fmt.Sprintf("sidecar logging: stderr sink failed: %v", err))
 	}
 }
 
-func (l *Logger) enqueueForward(rec ForwardRecord) {
+// writeCount writes one count of the file's repeated records
+// (repeats.Options.Write), under the same rule as every record: a sink that
+// refuses it is poisoned.
+func (l *Logger) writeCount(take func() (repeats.Count, bool)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var line []byte
+	var operation string
+	err := sharedlogging.WriteHeld(l.file, func() []byte {
+		if c, ok := take(); ok {
+			l.requireSinkLocked()
+			line, operation = l.countLine(c), c.Identity.Operation
+		}
+		return line
+	})
+	if err != nil {
+		l.sinkFailedLocked(l.now().Local(), operation, err)
+	}
+	if line != nil && !l.terminalEmergencyOnly {
+		l.writeTerminalLocked(line)
+	}
+}
+
+func (l *Logger) countLine(c repeats.Count) []byte {
+	return encode(c.Identity, l.now().Local(), c.Message, c.Context)
+}
+
+// encode answers the record's line.
+func encode(id repeats.Identity, at time.Time, message string, context map[string]any) []byte {
+	payload, err := json.Marshal(record{
+		Timestamp:       sharedlogging.Timestamp(at),
+		Runtime:         id.Runtime,
+		PID:             id.PID,
+		Level:           id.Level,
+		Verbosity:       id.Verbosity,
+		Operation:       id.Operation,
+		Message:         message,
+		Site:            id.Site,
+		Template:        id.Template,
+		WorkspaceDir:    id.WorkspaceDir,
+		WorkspaceID:     id.WorkspaceID,
+		ClaudeSessionID: id.ClaudeSessionID,
+		RequestID:       id.RequestID,
+		Context:         context,
+	})
+	if err != nil {
+		panic(fmt.Sprintf("sidecar logging: encode record: %v", err))
+	}
+	return append(payload, '\n')
+}
+
+func (l *Logger) enqueueForward(id repeats.Identity, at time.Time, message string, context map[string]any) {
 	l.forwardMu.Lock()
 	defer l.forwardMu.Unlock()
+	l.enqueueForwardLocked(id, at, message, context)
+}
+
+// forwardCount queues one count of the forwarded records' repeats
+// (repeats.Options.Write).
+func (l *Logger) forwardCount(take func() (repeats.Count, bool)) {
+	l.forwardMu.Lock()
+	defer l.forwardMu.Unlock()
+	if c, ok := take(); ok {
+		l.enqueueCountLocked(c)
+	}
+}
+
+func (l *Logger) enqueueCountLocked(c repeats.Count) {
+	l.enqueueForwardLocked(c.Identity, l.now().Local(), c.Message, c.Context)
+}
+
+// enqueueForwardLocked queues one record for the daemon. The caller holds
+// forwardMu.
+func (l *Logger) enqueueForwardLocked(id repeats.Identity, at time.Time, message string, context map[string]any) {
 	if l.forwardClosing {
 		panic("sidecar logging: file-scoped record written after forwarding closed")
 	}
-	l.forwardQueue = append(l.forwardQueue, rec)
+	forwardContext := cloneMap(context)
+	forwardContext["pid"] = id.PID
+	forwardContext["claude_session_id"] = id.ClaudeSessionID
+	l.forwardQueue = append(l.forwardQueue, ForwardRecord{
+		Timestamp: sharedlogging.Timestamp(at), PID: id.PID, Level: id.Level,
+		Verbose: id.Verbosity == "verbose", Operation: id.Operation, Message: message,
+		Site: id.Site, Template: id.Template,
+		WorkspaceDir: id.WorkspaceDir, WorkspaceID: id.WorkspaceID,
+		ClaudeSessionID: id.ClaudeSessionID, Context: forwardContext,
+	})
 	l.forwardReady.Signal()
 }
 
@@ -1162,13 +1295,9 @@ func (l *Logger) writeGlobal(rec record, now time.Time, targetOperation string) 
 	line := append(payload, '\n')
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.poisoned != nil {
-		panic(fmt.Sprintf("sidecar logging: persistent sink previously failed: %v", l.poisoned))
-	}
+	l.requireSinkLocked()
 	if err := writeAll(l.file, line); err != nil {
-		l.poisoned = err
-		l.reportSinkFailure(now, targetOperation, err)
-		panic(fmt.Sprintf("sidecar logging: persistent sink failed: %v", err))
+		l.sinkFailedLocked(now, targetOperation, err)
 	}
 }
 

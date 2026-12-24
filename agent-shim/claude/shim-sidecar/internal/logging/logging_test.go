@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +16,8 @@ import (
 
 	sharedlogging "zettel/logging"
 	"zettel/logging/logsite"
+	"zettel/logging/repeats"
+	"zettel/logging/repeats/repeatstest"
 )
 
 func TestMain(m *testing.M) {
@@ -1584,4 +1588,240 @@ func TestTheLevelWindowsRecordsAreKeyedWhereTheirNotesAreWritten(t *testing.T) {
 	if got := decode(t, strings.TrimSpace(file.String())); got.Site != want || got.Template != template {
 		t.Fatalf("record = %+v, want site %q, template %q", got, want, template)
 	}
+}
+
+// driven puts L on a clock the test advances.
+func driven(l *Logger) *repeatstest.Clock {
+	clock := repeatstest.NewClock(time.Date(2026, 12, 24, 10, 0, 0, 0, time.UTC))
+	l.now, l.afterFunc = clock.Now, clock.AfterFunc
+	return clock
+}
+
+func TestRepeatsInTheGlobalFileAreOneCountRecord(t *testing.T) {
+	// Arrange.
+	l, stderr, file := sinks(t, false)
+	clock := driven(l)
+	log := l.With(Context{Operation: "rescan", RequestID: "r1"}).Measuring("took_ms").With(Context{Path: "/p"})
+	say := func(took int) { log.Log("walked {path} in {took_ms} ms", Values{"took_ms": took}) }
+
+	// Act.
+	say(50)
+	say(9)
+	say(3)
+	inside := len(windowRecords(t, file.String()))
+	clock.Advance(repeats.Window)
+
+	// Assert.
+	records := windowRecords(t, file.String())
+	if inside != 1 || len(records) != 2 {
+		t.Fatalf("records = %d inside the window and %d after it, want 1 and 2", inside, len(records))
+	}
+	first, count := records[0], records[1]
+	if count.Message != "walked /p in 3..9 ms" || count.Context["repeats"] != 2.0 || count.Context["path"] != "/p" {
+		t.Errorf("count = %+v, want both repeats and their range", count)
+	}
+	if want := map[string]any{"least": 3.0, "greatest": 9.0}; !reflect.DeepEqual(count.Context["took_ms"], want) {
+		t.Errorf("took_ms = %v, want %v", count.Context["took_ms"], want)
+	}
+	if count.Timestamp != sharedlogging.Timestamp(clock.Now()) {
+		t.Errorf("timestamp = %s, want the window's end", count.Timestamp)
+	}
+	count.Timestamp, count.Message, count.Context = first.Timestamp, first.Message, first.Context
+	if !reflect.DeepEqual(count, first) {
+		t.Errorf("count = %+v, want the repeated record's identity %+v", count, first)
+	}
+	if stderr.String() != file.String() {
+		t.Errorf("a mirroring logger's terminal = %q, want what the file holds", stderr.String())
+	}
+}
+
+func TestWarningsErrorsAndEmergenciesAreNeverFolded(t *testing.T) {
+	// Arrange.
+	l, stderr, file := sinks(t, false)
+	clock := driven(l)
+
+	// Act.
+	for range 2 {
+		l.With(Context{Operation: "op", Level: "warn"}).Log("said", nil)
+		l.With(Context{Operation: "op", Level: "error"}).Log("said", nil)
+		l.With(Context{Operation: "op", SinkEmergency: true}).Log("said", nil)
+	}
+
+	// Assert.
+	if got := len(windowRecords(t, file.String())); got != 4 {
+		t.Errorf("file records = %d, want 4", got)
+	}
+	if got := len(windowRecords(t, stderr.String())); got != 6 || clock.Pending() != 0 {
+		t.Errorf("terminal records = %d with %d windows open, want 6 and none", got, clock.Pending())
+	}
+}
+
+func TestForwardedRepeatsAreOneForwardedCount(t *testing.T) {
+	// Arrange.
+	forwarder := &recordingForwarder{address: "127.0.0.1:8123"}
+	l, _, global := forwardingSinks(t, true, forwarder)
+	clock := driven(l)
+	say := func(workspace string) {
+		l.With(Context{Operation: "tail", WorkspaceDir: "/" + workspace, WorkspaceID: workspace, ClaudeSessionID: "c1"}).
+			LogVerbose("read {n} lines", Values{"n": 1})
+	}
+
+	// Act: two workspaces say the same, the first three times.
+	for _, workspace := range []string{"w1", "w2", "w1", "w1"} {
+		say(workspace)
+	}
+	clock.Advance(repeats.Window)
+	l.Close()
+
+	// Assert.
+	records := forwarder.Records()
+	if len(records) != 3 {
+		t.Fatalf("forwarded = %d, want one of each workspace and the first's count", len(records))
+	}
+	first, count := records[0], records[2]
+	if count.Context["repeats"] != 2 || count.Context["n"] != 1 || count.Context["pid"] != 4242 || count.Context["claude_session_id"] != "c1" {
+		t.Errorf("count's context = %v, want the record's, and its repeats", count.Context)
+	}
+	if count.Timestamp != sharedlogging.Timestamp(clock.Now()) {
+		t.Errorf("timestamp = %s, want the window's end", count.Timestamp)
+	}
+	count.Timestamp, count.Context = first.Timestamp, first.Context
+	if !reflect.DeepEqual(count, first) {
+		t.Errorf("count = %+v, want the repeated record's identity %+v", count, first)
+	}
+	if global.Len() != 0 {
+		t.Errorf("global = %q, want nothing", global.String())
+	}
+}
+
+func TestTheClosingQueueDrainsTheForwardedCounts(t *testing.T) {
+	// Arrange.
+	forwarder := &recordingForwarder{address: "127.0.0.1:8123"}
+	l, _, _ := forwardingSinks(t, false, forwarder)
+	clock := driven(l)
+	log := l.With(Context{Operation: "tail", WorkspaceDir: "/w", WorkspaceID: "w1"})
+	log.Log("said", nil)
+	log.Log("said", nil)
+
+	// Act.
+	_, drained := l.CloseWithin(DefaultShutdownDrain)
+
+	// Assert.
+	records := forwarder.Records()
+	if !drained || len(records) != 2 || records[1].Context["repeats"] != 1 {
+		t.Errorf("drained = %v, forwarded = %v; want the record and its count", drained, records)
+	}
+	if clock.Pending() != 0 {
+		t.Errorf("%d windows still open", clock.Pending())
+	}
+}
+
+func TestAFileLetGoOfHoldsItsCounts(t *testing.T) {
+	tests := []struct {
+		name  string
+		letGo func(file *sharedlogging.RotatingFile) error
+		in    string
+	}{
+		{"closed", (*sharedlogging.RotatingFile).Close, ""},
+		{"rolled", (*sharedlogging.RotatingFile).Roll, ".1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			path := filepath.Join(t.TempDir(), "sidecar.log")
+			file, err := sharedlogging.OpenRotating(path, 0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			terminal := &bytes.Buffer{}
+			l := NewDurableOnly(terminal, file)
+			clock := driven(l)
+			l.With(Context{Operation: "op"}).Log("said", nil)
+			l.With(Context{Operation: "op"}).Log("said", nil)
+
+			// Act.
+			if err := tt.letGo(file); err != nil {
+				t.Fatal(err)
+			}
+
+			// Assert.
+			body, err := os.ReadFile(path + tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			records := windowRecords(t, string(body))
+			if len(records) != 2 || records[1].Context["repeats"] != 1.0 {
+				t.Errorf("records = %v, want the record and its count", records)
+			}
+			if clock.Pending() != 0 || terminal.Len() != 0 {
+				t.Errorf("%d windows open, terminal %q; want nothing left", clock.Pending(), terminal.String())
+			}
+		})
+	}
+}
+
+// fillingFile refuses every write once it is full.
+type fillingFile struct {
+	bytes.Buffer
+	full bool
+}
+
+func (f *fillingFile) Write(p []byte) (int, error) {
+	if f.full {
+		return 0, errors.New("disk full")
+	}
+	return f.Buffer.Write(p)
+}
+
+func TestARefusedCountPoisonsTheSinkAsARecordDoes(t *testing.T) {
+	tests := []struct {
+		name     string
+		full     bool
+		poisoned error
+		want     string
+		terminal int
+	}{
+		{"the file refuses it", true, nil, "persistent sink failed: disk full", 1},
+		{"the file refused a record before it", false, errors.New("gone"), "previously failed: gone", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			file, terminal := &fillingFile{}, &bytes.Buffer{}
+			l := NewDurableOnly(terminal, file)
+			clock := driven(l)
+			l.With(Context{Operation: "op"}).Log("said", nil)
+			l.With(Context{Operation: "op"}).Log("said", nil)
+			file.full, l.poisoned = tt.full, tt.poisoned
+
+			// Act.
+			got := func() (got any) {
+				defer func() { got = recover() }()
+				clock.Advance(repeats.Window)
+				return nil
+			}()
+
+			// Assert.
+			if !strings.Contains(fmt.Sprint(got), tt.want) {
+				t.Errorf("panic = %v, want %q", got, tt.want)
+			}
+			emergencies := windowRecords(t, terminal.String())
+			if len(emergencies) != tt.terminal {
+				t.Fatalf("terminal = %v, want %d records", emergencies, tt.terminal)
+			}
+			if tt.terminal == 1 && (emergencies[0].Operation != "sidecar.logging.sink-failure" || emergencies[0].Context["target_operation"] != "op") {
+				t.Errorf("emergency = %+v, want the sink's failure, naming the count's operation", emergencies[0])
+			}
+		})
+	}
+}
+
+func TestMeasuringOnANilLoggerPanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("Measuring on a nil logger did not panic")
+		}
+	}()
+	(*Bound)(nil).Measuring("n")
 }
