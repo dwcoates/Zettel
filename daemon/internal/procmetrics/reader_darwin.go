@@ -9,6 +9,7 @@ package procmetrics
 #include <mach/mach.h>
 #include <mach/mach_host.h>
 #include <mach/mach_time.h>
+#include <sys/proc.h>
 #include <sys/resource.h>
 #include <sys/sysctl.h>
 
@@ -23,8 +24,10 @@ static int pm_rusage(pid_t pid, struct rusage_info_v6 *out) {
 	return proc_pid_rusage(pid, RUSAGE_INFO_V6, (rusage_info_t *)out);
 }
 
+// The argument 1 asks for an exited, unreaped process too, which 0 answers
+// ESRCH for.
 static int pm_bsdinfo(pid_t pid, struct proc_bsdinfo *out) {
-	return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, out, sizeof(*out));
+	return proc_pidinfo(pid, PROC_PIDTBSDINFO, 1, out, sizeof(*out));
 }
 
 static int pm_taskinfo(pid_t pid, struct proc_taskinfo *out) {
@@ -139,6 +142,7 @@ func (Kernel) Identity(pid int) (Identity, error) {
 		Name:            name,
 		Responsible:     int(C.pm_responsible(C.pid_t(pid))),
 		StartUnixMicros: int64(bsd.pbi_start_tvsec)*1e6 + int64(bsd.pbi_start_tvusec),
+		Exited:          bsd.pbi_status == C.SZOMB,
 	}, nil
 }
 

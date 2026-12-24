@@ -158,16 +158,20 @@ func TestProcfsUsage(t *testing.T) {
 	}
 }
 
-func TestProcfsUsageOfAZombieIsGone(t *testing.T) {
+func TestProcfsReadsAZombiesFinalCPU(t *testing.T) {
 	// Arrange: a zombie's status has no memory lines left.
 	p := newFixture(t, fixtureProc{pid: 42, stat: strings.Replace(liveStat, ") S ", ") Z ", 1), status: "Name:\tnode\nThreads:\t1\n"})
 
 	// Act
-	_, err := p.Usage(42)
+	id, idErr := p.Identity(42)
+	u, err := p.Usage(42)
 
 	// Assert
-	if !errors.Is(err, ErrGone) {
-		t.Fatalf("Usage = %v, want ErrGone", err)
+	if idErr != nil || !id.Exited || id.PPID != 1 {
+		t.Fatalf("Identity = (%+v, %v), want an exited process with its parent", id, idErr)
+	}
+	if want := (Usage{CPUSeconds: 2, ChildCPUSeconds: 0.5}); err != nil || u != want {
+		t.Fatalf("Usage = (%+v, %v), want only its CPU, %+v", u, err, want)
 	}
 }
 

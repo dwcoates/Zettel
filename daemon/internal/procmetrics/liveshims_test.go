@@ -60,6 +60,22 @@ func TestLiveShimsPassesOverAProcessThatExited(t *testing.T) {
 	}
 }
 
+func TestLiveShimsPassesOverAShimAwaitingItsReap(t *testing.T) {
+	// Arrange
+	r := shimHost()
+	exited := r.ids[31]
+	exited.Exited = true
+	r.ids[31] = exited
+
+	// Act
+	got, err := LiveShims(r, testSock)
+
+	// Assert
+	if want := []string{"ws1"}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("LiveShims = (%v, %v), want %v", got, err, want)
+	}
+}
+
 func TestLiveShimsFailsOnAReadItCannotJudge(t *testing.T) {
 	denied := errors.New("denied")
 	for _, tc := range []struct {

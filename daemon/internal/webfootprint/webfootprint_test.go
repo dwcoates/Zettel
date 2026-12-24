@@ -95,6 +95,28 @@ func newSamplerWith(t *testing.T, r *fakeReader, peer procmetrics.DaemonPeer) (*
 	return s, log
 }
 
+func TestSampleLeavesOutAnExitedProcess(t *testing.T) {
+	// Arrange: pid 2 awaits its reap.
+	exited := webContent(2, time.Minute)
+	exited.Exited = true
+	s, log := newSampler(t, &fakeReader{
+		ids:   map[int]procmetrics.Identity{1: webContent(1, time.Minute), 2: exited},
+		usage: map[int]procmetrics.Usage{1: {FootprintBytes: 1 << 20}, 2: {}},
+	})
+
+	// Act
+	s.Sample(context.Background())
+
+	// Assert
+	r, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: op})
+	if !ok {
+		t.Fatalf("records = %+v, want the sample at INFO", log.Records())
+	}
+	if procs := r.Context["processes"].([]map[string]any); len(procs) != 1 || procs[0]["pid"] != 1 {
+		t.Fatalf("processes = %+v, want pid 1 alone", procs)
+	}
+}
+
 func TestSampleRecordsEveryProcessLargestFirst(t *testing.T) {
 	// Arrange
 	s, log := newSampler(t, &fakeReader{

@@ -71,7 +71,7 @@ func (p procfs) Identity(pid int) (Identity, error) {
 	default:
 		return Identity{}, fmt.Errorf("procmetrics: read the executable of pid %d: %w", pid, err)
 	}
-	return Identity{PID: pid, PPID: int(ppid), Name: name, StartUnixMicros: start.UnixMicro()}, nil
+	return Identity{PID: pid, PPID: int(ppid), Name: name, StartUnixMicros: start.UnixMicro(), Exited: line.Fields[0] == zombie}, nil
 }
 
 // Usage reads stat, status, io and the descriptor table. The footprint is
@@ -82,11 +82,6 @@ func (p procfs) Usage(pid int) (Usage, error) {
 	line, err := p.tree.Stat(pid)
 	if err != nil {
 		return Usage{}, goneAs(err)
-	}
-	if line.Fields[0] == zombie {
-		// An exited process its parent has not reaped yet holds no memory,
-		// descriptors or status lines left to read.
-		return Usage{}, ErrGone
 	}
 	ticks, childTicks := uint64(0), uint64(0)
 	for _, f := range []struct {
@@ -101,6 +96,12 @@ func (p procfs) Usage(pid int) (Usage, error) {
 			return Usage{}, goneAs(err)
 		}
 		*f.sum += v
+	}
+	cpu := Usage{CPUSeconds: float64(ticks) / procstat.UserHZ, ChildCPUSeconds: float64(childTicks) / procstat.UserHZ}
+	if line.Fields[0] == zombie {
+		// An exited process its parent has not reaped yet holds no memory,
+		// descriptors or status lines left to read.
+		return cpu, nil
 	}
 	status, err := p.tree.Status(pid)
 	if err != nil {
@@ -139,8 +140,8 @@ func (p procfs) Usage(pid int) (Usage, error) {
 		return Usage{}, fmt.Errorf("procmetrics: list the descriptors of pid %d: %w", pid, err)
 	}
 	return Usage{
-		CPUSeconds:      float64(ticks) / procstat.UserHZ,
-		ChildCPUSeconds: float64(childTicks) / procstat.UserHZ,
+		CPUSeconds:      cpu.CPUSeconds,
+		ChildCPUSeconds: cpu.ChildCPUSeconds,
 		ResidentBytes:   memory["VmRSS"],
 		FootprintBytes:  memory["RssAnon"] + memory["VmSwap"],
 		DiskReadBytes:   disk["read_bytes"],

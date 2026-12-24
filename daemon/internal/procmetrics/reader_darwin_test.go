@@ -8,6 +8,9 @@ import (
 	"os/exec"
 	"slices"
 	"testing"
+	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // The kernel reader is proven against this test process itself: the kernel
@@ -78,6 +81,58 @@ func TestKernelReadsTheCPUOfTheChildrenThisProcessReaped(t *testing.T) {
 	}
 	if after.ChildCPUSeconds <= before.ChildCPUSeconds {
 		t.Fatalf("ChildCPUSeconds = %v after reaping a child, want more than %v", after.ChildCPUSeconds, before.ChildCPUSeconds)
+	}
+}
+
+func TestKernelReadsAnExitedChildUntilItIsReaped(t *testing.T) {
+	// Arrange: a child that ends when its input does, watched for its exit.
+	cmd := exec.Command("/bin/cat")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatalf("stdin: %v", err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start /bin/cat: %v", err)
+	}
+	pid := cmd.Process.Pid
+	running, err := Kernel{}.Identity(pid)
+	if err != nil {
+		t.Fatalf("Identity of the running child: %v", err)
+	}
+	exits, err := unix.Kqueue()
+	if err != nil {
+		t.Fatalf("kqueue: %v", err)
+	}
+	defer unix.Close(exits)
+	watch := []unix.Kevent_t{{Ident: uint64(pid), Filter: unix.EVFILT_PROC, Flags: unix.EV_ADD, Fflags: unix.NOTE_EXIT}}
+	if _, err := unix.Kevent(exits, watch, nil, nil); err != nil {
+		t.Fatalf("watch the child: %v", err)
+	}
+	if err := stdin.Close(); err != nil {
+		t.Fatalf("close the child's input: %v", err)
+	}
+	// cat ends within milliseconds of its input's end; the bound is only for
+	// a child that never does.
+	bound := unix.NsecToTimespec(int64(5 * time.Second))
+	if n, err := unix.Kevent(exits, nil, make([]unix.Kevent_t, 1), &bound); err != nil || n != 1 {
+		t.Fatalf("await the child's exit: %d events, %v", n, err)
+	}
+
+	// Act
+	exited, idErr := Kernel{}.Identity(pid)
+	usage, usageErr := Kernel{}.Usage(pid)
+	waitErr := cmd.Wait()
+	_, reapedErr := Kernel{}.Identity(pid)
+
+	// Assert
+	if running.Exited || idErr != nil || !exited.Exited || exited.PPID != os.Getpid() || exited.StartUnixMicros != running.StartUnixMicros {
+		t.Fatalf("Identity = %+v running, (%+v, %v) exited; want the same process, exited, under this one", running, exited, idErr)
+	}
+	if usageErr != nil || usage.CPUSeconds <= 0 {
+		t.Fatalf("Usage of the exited child = (%+v, %v), want its CPU", usage, usageErr)
+	}
+	if waitErr != nil || !errors.Is(reapedErr, ErrGone) {
+		t.Fatalf("Wait = %v, Identity once reaped = %v, want ErrGone", waitErr, reapedErr)
 	}
 }
 
