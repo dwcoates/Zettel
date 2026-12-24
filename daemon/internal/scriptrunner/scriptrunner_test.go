@@ -573,3 +573,66 @@ func TestRunLinesWithCancelledByItsCallerIsStillAnError(t *testing.T) {
 		t.Fatalf("RunLinesWith = %+v, %v; want the caller's cancellation, not a timeout", run, err)
 	}
 }
+
+// runCutMidway runs a script of BODY with GRACE and cancels it once it prints
+// "started". The script's $1 is the marker path answered.
+func runCutMidway(t *testing.T, log dlog.Logger, body string, grace time.Duration) (marker string, err error) {
+	t.Helper()
+	dir := t.TempDir()
+	marker = filepath.Join(dir, "cleaned")
+	script := writeScript(t, dir, "cut.sh", body)
+	r, err := New(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_, err = r.RunLinesWith(ctx, dir, []string{script, marker}, Options{Grace: grace}, func(line string) {
+		if line == "started" {
+			cancel()
+		}
+	})
+	return marker, err
+}
+
+func TestACutScriptCleansUpOnlyWithinAGrace(t *testing.T) {
+	const cleansUp = "trap 'echo x > \"$1\"; exit 3' TERM\nsleep 600 &\necho started\nwait\n"
+	tests := []struct {
+		name    string
+		body    string
+		grace   time.Duration
+		cleaned bool
+		levels  string
+	}{
+		// The grace is only what a hung test waits: a script that ends on
+		// SIGTERM ends the wait itself.
+		{name: "a script given a grace cleans up", body: cleansUp, grace: 10 * time.Second, cleaned: true, levels: "info"},
+		{name: "a script given none is killed at once", body: cleansUp, grace: 0, cleaned: false, levels: "info"},
+		{name: "a script that ignores SIGTERM is killed past its grace, recorded at WARN",
+			body: "trap '' TERM\necho started\nexec sleep 600\n", grace: time.Millisecond, cleaned: false, levels: "warn,info"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			log := dlog.NewTestLogger()
+
+			// Act.
+			marker, err := runCutMidway(t, log, tt.body, tt.grace)
+
+			// Assert.
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("RunLinesWith error = %v, want the caller's cancellation", err)
+			}
+			if _, statErr := os.Stat(marker); (statErr == nil) != tt.cleaned {
+				t.Fatalf("marker stat = %v, want cleaned up %v", statErr, tt.cleaned)
+			}
+			var levels []string
+			for _, rec := range log.Records() {
+				levels = append(levels, rec.Level)
+			}
+			if got := strings.Join(levels, ","); got != tt.levels {
+				t.Fatalf("record levels = %q, want %q: %+v", got, tt.levels, log.Records())
+			}
+		})
+	}
+}

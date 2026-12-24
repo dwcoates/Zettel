@@ -49,8 +49,8 @@ func TestRunKeptScriptRunsTheScriptFromTheRepositoryBoundedByItsTimeout(t *testi
 
 	// Assert
 	runs := h.hooks.ran()
-	want := hookRun{dir: h.repoRoot, argv: []string{"bash", filepath.Join(h.repoRoot, "bin/x.sh")}, env: []string{"A=b"}, timeout: 7 * time.Second}
-	if len(runs) != 1 || runs[0].dir != want.dir || !slices.Equal(runs[0].argv, want.argv) || !slices.Equal(runs[0].env, want.env) || runs[0].timeout != want.timeout {
+	want := hookRun{dir: h.repoRoot, argv: []string{"bash", filepath.Join(h.repoRoot, "bin/x.sh")}, env: []string{"A=b"}, timeout: 7 * time.Second, grace: keptScriptGrace}
+	if len(runs) != 1 || runs[0].dir != want.dir || !slices.Equal(runs[0].argv, want.argv) || !slices.Equal(runs[0].env, want.env) || runs[0].timeout != want.timeout || runs[0].grace != want.grace {
 		t.Fatalf("runs = %+v, want one %+v", runs, want)
 	}
 }
