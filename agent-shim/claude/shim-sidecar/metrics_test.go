@@ -11,6 +11,8 @@ import (
 
 	"zettel/logging/metrics"
 	"zettel/shim-claude-sidecar/internal/discover"
+
+	"github.com/prometheus/client_golang/prometheus"
 )
 
 func TestOpenMetricsSurface(t *testing.T) {
@@ -197,5 +199,55 @@ func TestDiscoverysMetricsNeedNoSurface(t *testing.T) {
 	logf, _ := sidecarPprofLogger()
 	if err := registerDiscoveryMetrics(nil, discover.New(nil, t.TempDir(), logf), logf); err != nil {
 		t.Fatalf("a surface that is off refused discovery's metrics: %v", err)
+	}
+}
+
+// TestRegister pins what every metric of the sidecar's shares: a refusal names
+// what was refused, is an error, and is on record once.
+func TestRegister(t *testing.T) {
+	gauge := func(name string) prometheus.Collector {
+		return prometheus.NewGauge(prometheus.GaugeOpts{Name: name, Help: "h"})
+	}
+	tests := []struct {
+		name       string
+		off        bool
+		collectors []prometheus.Collector
+		refused    bool
+	}{
+		{name: "every collector is served", collectors: []prometheus.Collector{gauge("zettel_test_a"), gauge("zettel_test_b")}},
+		{name: "a name taken is refused", collectors: []prometheus.Collector{gauge("zettel_test_a"), gauge("zettel_test_a")}, refused: true},
+		{name: "a surface that is off takes anything", off: true, collectors: []prometheus.Collector{gauge("zettel_test_a"), gauge("zettel_test_a")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			logf, durable := sidecarPprofLogger()
+			var surface *metrics.Server
+			if !tt.off {
+				opened, err := openMetricsSurface(t.TempDir(), logf)
+				if err != nil {
+					t.Fatalf("openMetricsSurface: %v", err)
+				}
+				t.Cleanup(func() { closeMetricsSurface(opened, logf) })
+				surface = opened
+			}
+
+			// Act.
+			err := register(surface, logf, "the test's gauges", tt.collectors...)
+
+			// Assert.
+			if (err != nil) != tt.refused {
+				t.Fatalf("register = %v, want refused = %v", err, tt.refused)
+			}
+			stated := 0
+			for _, r := range decodeSidecarPprofRecords(t, durable) {
+				if r.Operation == "metrics" && r.Level == "error" && strings.Contains(r.Message, "could not register the test's gauges") {
+					stated++
+				}
+			}
+			if (stated == 1) != tt.refused || stated > 1 {
+				t.Fatalf("the refusal was stated %d time(s), want refused = %v", stated, tt.refused)
+			}
+		})
 	}
 }

@@ -20,19 +20,24 @@ func openMetricsSurface(root string, logf *logging.Bound) (*metrics.Server, erro
 	return metrics.OpenService(metrics.ProgramSidecar, root, metricsRecord(logf), readmeter.Collector())
 }
 
-// registerDiscoveryMetrics serves what discovery records about its scans on an
-// open surface. The off surface (nil) serves nothing.
-func registerDiscoveryMetrics(surface *metrics.Server, disc *discover.Discoverer, logf *logging.Bound) error {
+// register serves collectors on an open surface. what names them in the record
+// of a refusal, which is a boot error. The off surface (nil) serves nothing.
+func register(surface *metrics.Server, logf *logging.Bound, what string, collectors ...prometheus.Collector) error {
 	if surface == nil {
 		return nil
 	}
-	for _, collector := range disc.Collectors() {
+	for _, collector := range collectors {
 		if err := surface.Registry().Register(collector); err != nil {
-			logf.With(logging.Context{Operation: "metrics", Level: "error"}).Log("could not register discovery's scan metrics: {cause}", logging.Values{"cause": err.Error()})
-			return fmt.Errorf("register discovery's scan metrics: %w", err)
+			logf.With(logging.Context{Operation: "metrics", Level: "error"}).Log("could not register {metric}: {cause}", logging.Values{"metric": what, "cause": err.Error()})
+			return fmt.Errorf("register %s: %w", what, err)
 		}
 	}
 	return nil
+}
+
+// registerDiscoveryMetrics serves what discovery records about its scans.
+func registerDiscoveryMetrics(surface *metrics.Server, disc *discover.Discoverer, logf *logging.Bound) error {
+	return register(surface, logf, "discovery's scan metrics", disc.Collectors()...)
 }
 
 // closeMetricsSurface stops an open surface, recording a failure to stop.
@@ -41,22 +46,15 @@ func closeMetricsSurface(surface *metrics.Server, logf *logging.Bound) {
 }
 
 // registerWatchMetrics serves how many paths the kernel watches for the loop
-// (watches.go) on an open surface. Each is one descriptor on macOS, on a host
-// that has run out of them. The off surface (nil) serves nothing.
+// (watches.go). Each is one descriptor on macOS, on a host that has run out of
+// them.
 func registerWatchMetrics(surface *metrics.Server, paths *pathWatches, logf *logging.Bound) error {
-	if surface == nil {
-		return nil
-	}
 	const name = "zettel_sidecar_watched_paths"
 	held := prometheus.NewGaugeFunc(prometheus.GaugeOpts{
 		Name: name,
 		Help: "Files and directories the kernel reports changes of to the sidecar.",
 	}, func() float64 { return float64(paths.held.Load()) })
-	if err := surface.Registry().Register(held); err != nil {
-		logf.With(logging.Context{Operation: "metrics", Level: "error"}).Log("could not register {metric}: {cause}", logging.Values{"metric": name, "cause": err.Error()})
-		return fmt.Errorf("register %s: %w", name, err)
-	}
-	return nil
+	return register(surface, logf, name, held)
 }
 
 // metricsRecord is the sidecar's canonical logger as the metrics surface
