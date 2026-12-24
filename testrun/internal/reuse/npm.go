@@ -36,6 +36,10 @@ type npmPackage struct {
 // package-lock.json, and names the first package that differs, or "" when the
 // tree is the lock's. A package the lock marks optional may be absent (npm
 // skips another platform's binaries), but never different.
+//
+// The npm store holds an entry to the same rule before it is linked
+// (node_tree_record_mismatch, bin/lib-node-store.sh). Both run every case of
+// testdata/npm-records.json, so neither changes alone.
 func NodeModulesMismatch(repo, nodeModules string) (string, error) {
 	pkgDir := path.Dir(nodeModules)
 	lock, err := readNPMLock(filepath.Join(repo, filepath.FromSlash(pkgDir), "package-lock.json"))

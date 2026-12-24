@@ -60,11 +60,13 @@ var hostTools = []hostTool{
 	{name: "sw_vers", version: []string{"-buildVersion"}, darwin: true},
 }
 
-// toolVersionBound bounds one version command. MEASURED 2026-12-22, all of
-// hostTools at once on a host at load 17: the slowest (swift, swiftc) answered
-// in 0.09s, so about 0.65s at the 7x a full run slows a wait-bound step, and
-// the bound is three times that.
-const toolVersionBound = 2 * time.Second
+// toolVersionBound bounds one version command. MEASURED 2026-12-24, all of
+// hostTools at once, twelve times on a host at load 74 to 99, which merge gates
+// and other workspaces' runs had it at: the slowest of each time took from
+// 0.55s to 2.76s (emacs, swift, swiftc and npx), and the bound is three times
+// the longest. The 2s before it was reckoned from a host at load 17, and failed
+// runs in which every tool was healthy.
+const toolVersionBound = 8 * time.Second
 
 // toolRunner runs a tool and answers its standard output.
 type toolRunner func(path string, args ...string) (string, error)

@@ -61,6 +61,18 @@ fi
 
 node_store_lock "$PWD/node_modules"
 trap 'node_store_unlock "$PWD/node_modules"' EXIT
+
+# A LINK TO THIS LOCKFILE'S ENTRY HAS THE ENTRY REPAIRED BEFORE THE PACKAGE IS
+# ASKED AGAIN. Asked first, the package could meet the broken tree just before
+# another worktree's repair replaced it; the entry, whole by then, would read as
+# one that does not satisfy this package, and the package would go private for
+# good.
+if entry="$(node_store_entry_of_link node_modules)" && own="$(node_store_entry_for "$PWD")" &&
+        [ "$(basename "$entry")" = "$(basename "$own")" ] &&
+        node_store_repair "$entry" "$PWD" && node_tree_complete "$PWD"; then
+    printf 'ensure-deps: repaired the store entry %s in place, in this run or another; the link is kept.\n' "$entry" >&2
+    exit 0
+fi
 if node_tree_complete "$PWD"; then
     exit 0
 fi
