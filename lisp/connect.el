@@ -1003,6 +1003,25 @@ arguments run once PENDING is empty (`zettel-workspace-connect--socket-ended')."
   (delivering-p nil)
   (exit nil))
 
+;; A CONNECTION IS AN ADDRESS AND ITS STREAMS, and each stream rides a
+;; socket of its own, so streams change connection without a byte moving.
+(defun zettel-workspace-connect-split (conn streams)
+  "Move STREAMS off CONN onto a new connection to the same daemon; answer it.
+Each stream goes on uninterrupted, and closing CONN no longer touches it.
+A stream that does not stand on CONN is an invariant breach, failed hard."
+  (let ((split (zettel-workspace-connect-open (zettel-workspace-connect-connection-address conn))))
+    (dolist (stream streams)
+      (unless (memq stream (zettel-workspace-connect-connection-streams conn))
+        (zettel-workspace--fatal (zettel-workspace-connect-stream-log-scope stream)
+                           "elisp.connect.split-stream-off-connection method={method} address={address}"
+                           :method (prin1-to-string (zettel-workspace-connect-stream-method stream))
+                           :address (prin1-to-string (zettel-workspace-connect-connection-address conn))))
+      (setf (zettel-workspace-connect-connection-streams conn)
+            (delq stream (zettel-workspace-connect-connection-streams conn))
+            (zettel-workspace-connect-stream-conn stream) split)
+      (push stream (zettel-workspace-connect-connection-streams split)))
+    split))
+
 (defun zettel-workspace-connect--end-frame-reason (method payload)
   "Return the ON-CLOSE outcome carried by terminal PAYLOAD of METHOD.
 `{}' is `(:ended)'; an `error' object is `(:error DETAIL)'.  A payload
