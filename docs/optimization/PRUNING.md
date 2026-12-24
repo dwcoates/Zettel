@@ -70,3 +70,42 @@ their numbers are in.
 `wsm`'s tests of anything but the file share a schema built once. About 130 open a
 new file and create its whole schema each time, which a copied file would save.
 That fix does not wait for the measurement.
+
+## What the measure cannot do yet
+
+`resolve/sidebar` is the first package measured. Its numbers are from the
+journal of 2026-12-24, whose last stage had not ended: 666 tests, 15,846 lines
+of them, 14,259 faults run, 5,642 of them caught.
+
+### Which rows of a table are needed
+
+The measure keeps or removes whole top-level tests. A quarter of the daemon's
+tests, 40% of their lines, are tables. In `sidebar` a cover of the faults caught
+so far keeps 129 tables with 593 rows, and 287 of those rows would catch every
+fault their table stands for. Cutting the rest saves about 1,900 lines, 12% of
+the package's tests, beyond the tests that go whole.
+
+The step follows the proof (`prove.go`), for each kept test with more than one
+subtest:
+
+1. Its faults are those the proof gave to it. Each fault has one prover, so
+   what one table must catch never depends on another table's rows.
+2. The proving run already says which rows failed under each fault. A greedy
+   cover picks the rows, by lines.
+3. The table runs with only those rows, once in the trace and once under each
+   of its faults, alone. A fault not caught again, or a line reached no more,
+   brings back a row that did it. If none does so alone, the table stays whole.
+4. The report names the rows that may go. The reader judges them as they judge
+   a test: a row stands for an input, and an input no fault models stays.
+
+Rows that are not subtests cannot be told apart, so their table stays whole. So
+does one whose subtests share a name, or whose rows build on each other.
+
+### A cheaper search
+
+The search for what catches a fault took most of `sidebar`'s 3h07m of CPU. A
+fault first runs alone against its cheapest tests, 400ms of them, then alone
+against 2s more, then in groups of 32. The second lone run took 1h30m and caught
+770 of 6,186 faults (12%), so most of it only showed that nothing fails.
+Groups of 8 in its place would make the search about 1.5 times cheaper. What is
+kept does not change with it: the proof runs every caught fault alone again.
