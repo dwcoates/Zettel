@@ -1,6 +1,7 @@
 package stack
 
 import (
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -55,8 +56,9 @@ func TestALifecycleStepThatNamesItsOwnStateRootIsRefused(t *testing.T) {
 }
 
 func TestAStoreThatBindsItsOwnSocketsIsNotRestarted(t *testing.T) {
-	// Arrange
-	store := &Store{exit: runningProcess()}
+	// Arrange: a running store no process stands behind, so a stop that went
+	// ahead ends in a failure of its own instead of a panic.
+	store := &Store{cmd: &exec.Cmd{}, exit: runningProcess()}
 	w := &World{Store: store}
 	r := harness.NewRecordingTB(t, "TestUser")
 
