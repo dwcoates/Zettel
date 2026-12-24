@@ -1738,6 +1738,16 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   and nothing of a workspace it handed away. Holding the handover until the
   merge ended was rejected: a handover never waits on work, and a merge's
   tests and repairs are unbounded.
+- **A LEAD'S DIRECT FINISH RUNS IN ONE DAEMON** (`finishrun.go`). The transfer
+  of the merge queue lead's workspace cuts the finish's run and waits for it to
+  be over before the workspace's serving is released, and the daemon that serves
+  the workspace next carries the finish on from its recorded step. A landing
+  (its script through its record) and a send-back (its step through the lead's
+  brief) are carried whole first. A run that outlives its bound refuses the
+  transfer at ERROR. A finish cut so is INFO `daemon.merge.deploy_remediation`
+  "moves with its workspace", never a failure sent back to the lead. A failed
+  transfer's take-back runs the finish again here, once. A restart of the lead's
+  session cuts no finish: the finish runs nothing in it.
 - **A RESTART SUSPENDS THE MERGE AND TAKES IT BACK** (owner ruling,
   2026-10-08). `RestartWorkspace` brings the workspace's merge to the
   handover's stopping point (`SuspendForRestart`), the relaunch proceeds
