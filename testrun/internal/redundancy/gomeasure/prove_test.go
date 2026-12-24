@@ -26,7 +26,8 @@ func TestChooseProvesEveryCaughtFault(t *testing.T) {
 		{"the kept test only met the fence", map[string]behavior{"TestA": refusals, "TestB": fails}, false, "TestA TestB", Proof{Test: 1}},
 		{"meeting the fence is all any test does", map[string]behavior{"TestA": refusals}, false, "TestA", Proof{Test: 0, Weak: true}},
 		{"a hang repeats", map[string]behavior{"TestA": hangs}, true, "TestA", Proof{Test: 0, Hang: true}},
-		{"a hang gives way to a failure", map[string]behavior{"TestB": fails}, true, "TestA TestB", Proof{Test: 1, Hang: true}},
+		{"a hang that does not repeat gives way to a failure", map[string]behavior{"TestB": fails}, true, "TestA TestB", Proof{Test: 1, Hang: true}},
+		{"a hang stands before what only met the fence", map[string]behavior{"TestA": refusals, "TestB": hangs}, false, "TestA TestB", Proof{Test: 1, Hang: true}},
 		{"a hang stands where the one failure was chance", map[string]behavior{"TestB": hangs}, false, "TestA TestB", Proof{Test: 1, Hang: true}},
 	}
 	for _, tc := range cases {
@@ -56,10 +57,11 @@ func TestChooseProvesEveryCaughtFault(t *testing.T) {
 
 // A CATCH NOTHING REPEATS IS NAMED, and a test that made it stays.
 func TestChooseNamesACatchNothingRepeats(t *testing.T) {
-	// Arrange: only TestB is said to catch fault 1, and TestA is kept.
+	// Arrange: TestA is said to catch fault 1 and is kept, and TestB may have
+	// been what ended that process.
 	b := &binary{does: map[string]map[string]behavior{"2": {"TestA": fails}}}
 	m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB")
-	x.Faults[0].Killers, x.Faults[1].Killers = []int{0, 1}, []int{0}
+	x.Faults[0].Killers, x.Faults[1].Killers = []int{0}, []int{0}
 
 	// Act
 	chosen(t, b, x, m, p)
@@ -71,7 +73,7 @@ func TestChooseNamesACatchNothingRepeats(t *testing.T) {
 	if !x.Faults[0].Unrepeated || x.Faults[0].Proof != nil || x.kept() != "TestA" {
 		t.Fatalf("keeps %q, fault %+v", x.kept(), x.Faults[0])
 	}
-	if m.note(x); m.caught[1] || !m.caught[2] {
+	if m.note(x); m.caught[1] != "" || m.caught[2] != "p" {
 		t.Fatalf("the packages after it are told %v is caught", m.caught)
 	}
 }
@@ -157,6 +159,24 @@ func TestProveAsksAloneWhatNoAttemptReached(t *testing.T) {
 	// Assert
 	if f := x.Faults[0]; x.kept() != "TestA TestE" || f.Proof == nil || f.Proof.Test != 4 {
 		t.Fatalf("keeps %q, fault %+v", x.kept(), f)
+	}
+}
+
+// A CRASH IS NOT ALWAYS THE RUNNING TEST'S: the one before it, which passed,
+// is asked alone before the fault is given up.
+func TestProveAsksAloneWhatACrashHid(t *testing.T) {
+	// Arrange: C was running when what B left behind ended the process, and in
+	// any other process D is.
+	b := &binary{does: map[string]map[string]behavior{"1": {"TestB": haunts}, "2": {"TestA": fails}}}
+	m, p, x := bench(t, b, 2, time.Millisecond, "TestA", "TestB", "TestC", "TestD")
+	x.Faults[0].Killers, x.Faults[1].Killers = []int{2}, []int{0}
+
+	// Act
+	chosen(t, b, x, m, p)
+
+	// Assert
+	if f := x.Faults[0]; x.kept() != "TestA TestB TestC" || f.Proof == nil || f.Proof.Test != 1 || f.Unrepeated {
+		t.Fatalf("keeps %q, fault %+v proved by %+v", x.kept(), f, f.Proof)
 	}
 }
 

@@ -177,6 +177,7 @@ func TestPrune(t *testing.T) {
 func TestPruneRefuses(t *testing.T) {
 	const head = "package shop\n\nimport \"testing\"\n\n"
 	cases := []struct{ name, src, want string }{
+		{"a test another starts by its name", head + "func TestGone(t *testing.T) {}\n\nfunc TestCaller(t *testing.T) { start(\"-test.run=^TestGone$\") }\n\nfunc start(string) {}\n", "a_test.go: TestCaller names TestGone in a string"},
 		{"a test the package does not hold", head + "func TestOther(t *testing.T) {}\n", "holds no such test: TestGone"},
 		{"a source that does not parse", "package", "a_test.go"},
 		{"an import whose name its path does not show", "package shop\n\nimport (\n\t\"testing\"\n\n\t\"x.org/go-yaml\"\n)\n\nfunc TestGone(t *testing.T) { yaml.X() }\n\nvar x = 1\n", "x.org/go-yaml"},
