@@ -5424,21 +5424,6 @@ func (f *fixture) hibernate(ws ids.WorkspaceID) {
 	}
 }
 
-// receive takes one value off ch, failing the test when none arrives inside
-// recordDeadline. A FAILURE bound, never a synchronization device: it returns
-// the moment the value lands.
-func receive[T any](t *testing.T, ch <-chan T, what string) T {
-	t.Helper()
-	select {
-	case v := <-ch:
-		return v
-	case <-time.After(recordDeadline):
-		t.Fatalf("%s never happened", what)
-		var zero T
-		return zero
-	}
-}
-
 // gateStarts arms the fleet's start gate: every Start announces itself on the
 // returned channel and then holds until release is closed.
 func (f *fixture) gateStarts(buffer int) (entered <-chan ids.WorkspaceID, release chan struct{}) {

@@ -980,22 +980,6 @@ func TestRecordBackloggedSurfacesAFailedWriteAtError(t *testing.T) {
 	}
 }
 
-// drawnOpen reports whether the last roster the sidebar was handed lists WS in
-// its Open section.
-func drawnOpen(t *testing.T, f *fixture, ws ids.WorkspaceID) bool {
-	t.Helper()
-	if len(f.sidebar.registries) == 0 {
-		t.Fatal("no roster was published")
-	}
-	for _, record := range f.sidebar.registries[len(f.sidebar.registries)-1].Workspaces {
-		if record.ID == ws {
-			return record.ListedOpen()
-		}
-	}
-	t.Fatalf("the published roster does not hold %s", ws)
-	return false
-}
-
 func TestSwapSwapsTheWorkspacesAndRepublishes(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
