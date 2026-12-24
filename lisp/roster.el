@@ -1354,10 +1354,6 @@ DECIDED is the roster facts that asked for it, recorded with the open."
     ;; boundary, which keeps `:last-killed-at' so the previous close stays
     ;; on the record.
     (zettel-workspace--ws-revive name)
-    (zettel-workspace--ws-put name :released nil)
-    (zettel-workspace--ws-create name dir)
-    (zettel-workspace-host-take-ref name ref)
-    (zettel-workspace--ws-put name :dir dir)
     ;; `:project-dir' is the identity key the REST of the system reads -- the
     ;; durable log sink, history, the composer's attachment root, panels,
     ;; magit.  `zettel-workspace--ws-create' seeds it only when persp-mode hands
@@ -1366,7 +1362,14 @@ DECIDED is the roster facts that asked for it, recorded with the open."
     ;; `(no repo)' stub for the rest of its life.  The row's ref is the only
     ;; authority on the directory, so the write happens here, unconditionally,
     ;; from the same `dir' `:dir' gets.
+    ;;
+    ;; FIRST OF THE WRITES, because the first one makes the entry: any other
+    ;; key made it a stub, which every new tab recorded with a backtrace.
     (zettel-workspace--ws-put name :project-dir dir)
+    (zettel-workspace--ws-put name :released nil)
+    (zettel-workspace--ws-create name dir)
+    (zettel-workspace-host-take-ref name ref)
+    (zettel-workspace--ws-put name :dir dir)
     ;; A THREAD IS MARKED AT ITS BIRTH, before its panels open below: the
     ;; tab bar's rule reads the mark the moment the thread's webview comes
     ;; on screen (`zettel-workspace--tabbar-target-rows'), and no later write

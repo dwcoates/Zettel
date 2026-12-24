@@ -1929,3 +1929,4 @@ commit and docs/REALTEST-JUDGEMENT-CALLS.md hold that.
 - 2026-12-25 deploy-mediator (landed in queue bypass mode): A deploy that moves the merge queue lead no longer sends the merge it is repairing back in line, and a vendor child holder that dies always has its own words in the log
 - 2026-12-24 workspace-open-latency: A workspace that opens in the background no longer flashes over the one on screen, and Emacs no longer stops about 50 ms to draw it.
 - 2026-12-24 workspace-open-latency: Closing a workspace no longer resolves the directory of every open one: 2.1 ms of CPU at the median with 90 open, from 7.2.
+- 2026-12-24 workspace-open-latency: A new tab is no longer recorded as a `STUB-CREATE`, an entry without a directory, with a backtrace.

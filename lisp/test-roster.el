@@ -6519,6 +6519,17 @@ included."
       (should (equal (zettel-workspace-test-roster--record-text infos "elisp.roster.tab-birth-cost: ws=one")
                      "elisp.roster.tab-birth-cost: ws=one elapsed-ms=6.5 allocated-kb=42")))))
 
+(ert-deftest zettel-workspace-test-roster-a-new-tab-is-never-a-stub ()
+  "A new workspace's directory is its first fact, so no entry is made without one."
+  (zettel-workspace-test-roster--with-editor
+    (let ((infos nil))
+      (cl-letf (((symbol-function 'zettel-workspace--emit-info) (zettel-workspace-test--record-into infos)))
+        ;; Act
+        (zettel-workspace-roster-apply (plist-put (zettel-workspace-test-roster--fold-roster nil) :revision 1)))
+      ;; Assert
+      (should (zettel-workspace-test-roster--record-text infos "elisp.roster.tab-open: ws=one"))
+      (should-not (seq-filter (lambda (text) (string-match-p "STUB-CREATE" text)) infos)))))
+
 (ert-deftest zettel-workspace-test-roster-a-tab-open-records-its-start-before-its-birth ()
   "The open's start record is made inside the measured birth, ahead of its closing
 record."
