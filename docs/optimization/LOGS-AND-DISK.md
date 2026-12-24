@@ -81,7 +81,7 @@ the sizes `du` prints overstate what a deletion frees.
 | `test-passes` | 1.4 GB | 1.3 GB | five days |
 | `src` | 1.0 GB | 0 | the source and build of Zettel's Emacs |
 | `archive` | 9.8 GB | at least 2.4 GB | nothing; the owner's question |
-| `~/.cache/zettel` | 11.0 GB | 2.0 GB | nothing, and no process has it open; the owner's question |
+| `~/.cache/zettel` | 11.0 GB | 2.0 GB | nothing; Chrome still runs the Claude extension's program from its `node-store`; the owner's question |
 
 ## The list, ranked
 

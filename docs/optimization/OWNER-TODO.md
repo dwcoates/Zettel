@@ -158,18 +158,22 @@ updated for a while.
 - Raised by: production performance, `perf-logs-and-disk`, 2026-12-24
 - What they are:
   - `~/.cache/zettel`, 11.0 GB: the home Zettel used before the move of
-    2026-12-23. No process has a file in it open, and no code reads it.
+    2026-12-23. One thing still runs from it: the program Chrome starts for the
+    Claude extension, out of its `node-store` (0.9 GB).
   - `archive/doom-repository`, 8.2 GB, under Zettel's home: the old repository's
     metrics, test records and settings, kept as the program's baseline.
-  - `archive/doom-tests-2026-12-23`, 1.6 GB, beside it: the test records again. The
-    folder above holds its own copy of them.
+  - `archive/doom-tests-2026-12-23`, 1.6 GB, beside it: the test records copied a
+    little earlier. The folder above holds nearly all of them; 3,107 small reuse
+    records (1 MB) are only here, and 2,906 differ.
 - What deleting frees: less than the sizes say, because the copies share blocks
   with each other and with the live files. All three together free at least 4.4 GB
   and at most 20.8.
 - Options:
-  - Recommended: delete `~/.cache/zettel` and `archive/doom-tests-2026-12-23` now,
-    and `archive/doom-repository` when this program ends. The baseline stays whole
-    until then.
+  - Recommended: delete nothing yet. When the program ends, delete both archive
+    folders. Delete `~/.cache/zettel` once Chrome's Claude extension starts from
+    Zettel's present home and has been restarted.
+  - Delete `archive/doom-tests-2026-12-23` now, and lose those reuse records. They
+    are no part of the baseline's figures.
   - Keep all three until the program ends.
 - Waits on the answer: only the deletion. No agent deletes any of it unasked.
 - Goes ahead without it: all other work on logs and disk space.
