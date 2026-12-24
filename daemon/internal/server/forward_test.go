@@ -12,8 +12,6 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"connectrpc.com/connect"
-	"golang.org/x/net/http2"
-	"golang.org/x/net/http2/h2c"
 	"google.golang.org/protobuf/proto"
 
 	zettelv1 "zettel/proto/zettel/v1"
@@ -95,31 +93,16 @@ func TestACallIsServedByTheDaemonThatServesItsWorkspace(t *testing.T) {
 func TestAForwardedStreamRelaysEveryMessageFromTheServingDaemon(t *testing.T) {
 	// Arrange: the serving daemon's stream sends two messages and ends; this
 	// daemon's forwards it.
-	const procedure = "/zettel.v1.Zettel/WatchHostWorkspace"
 	sawForwarded := make(chan bool, 1)
-	thereMux := http.NewServeMux()
-	thereMux.Handle(procedure, connect.NewServerStreamHandler(procedure,
-		func(_ context.Context, req *connect.Request[zettelv1.WatchHostWorkspaceRequest], stream *connect.ServerStream[zettelv1.WatchHostWorkspaceResponse]) error {
-			sawForwarded <- req.Header().Get(ForwardedHeader) != ""
-			for range 2 {
-				if err := stream.Send(&zettelv1.WatchHostWorkspaceResponse{}); err != nil {
-					return err
-				}
+	_, client := streamPair(t, forwardingServer(), func(_ context.Context, req *watchRequest, stream *watchStream) error {
+		sawForwarded <- req.Header().Get(ForwardedHeader) != ""
+		for range 2 {
+			if err := stream.Send(&zettelv1.WatchHostWorkspaceResponse{}); err != nil {
+				return err
 			}
-			return nil
-		}))
-	there := httptest.NewServer(h2c.NewHandler(thereMux, &http2.Server{}))
-	defer there.Close()
-	target, _ := url.Parse(there.URL)
-	s := &server{log: dlog.NewTestLogger(), life: context.Background(), deps: Deps{Forward: h2cclient.Client()}}
-	hereMux := http.NewServeMux()
-	hereMux.Handle(procedure, connect.NewServerStreamHandler(procedure,
-		func(ctx context.Context, req *connect.Request[zettelv1.WatchHostWorkspaceRequest], stream *connect.ServerStream[zettelv1.WatchHostWorkspaceResponse]) error {
-			return forwardStream[zettelv1.WatchHostWorkspaceRequest, zettelv1.WatchHostWorkspaceResponse](ctx, s, "WatchHostWorkspace", target.Host, req, stream)
-		}))
-	here := httptest.NewServer(h2c.NewHandler(hereMux, &http2.Server{}))
-	defer here.Close()
-	client := connect.NewClient[zettelv1.WatchHostWorkspaceRequest, zettelv1.WatchHostWorkspaceResponse](h2cclient.Client(), here.URL+procedure)
+		}
+		return nil
+	})
 
 	// Act
 	stream, err := client.CallServerStream(context.Background(), connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{Workspace: ref()}))
@@ -215,30 +198,19 @@ func TestARefusalNamesTheSharedAddressNeverAPrivateOne(t *testing.T) {
 
 func TestARelayedStreamEndsWithTheForwardingDaemonsLife(t *testing.T) {
 	// Arrange: the serving daemon's stream sends one message and stands.
-	const procedure = "/zettel.v1.Zettel/WatchHostWorkspace"
-	thereMux := http.NewServeMux()
-	thereMux.Handle(procedure, connect.NewServerStreamHandler(procedure,
-		func(ctx context.Context, _ *connect.Request[zettelv1.WatchHostWorkspaceRequest], stream *connect.ServerStream[zettelv1.WatchHostWorkspaceResponse]) error {
-			if err := stream.Send(&zettelv1.WatchHostWorkspaceResponse{}); err != nil {
-				return err
-			}
-			<-ctx.Done()
-			return nil
-		}))
-	there := httptest.NewServer(h2c.NewHandler(thereMux, &http2.Server{}))
-	defer there.Close()
-	target, _ := url.Parse(there.URL)
 	life, endLife := context.WithCancel(context.Background())
 	defer endLife()
-	s := &server{log: dlog.NewTestLogger(), life: life, deps: Deps{Forward: h2cclient.Client()}}
-	hereMux := http.NewServeMux()
-	hereMux.Handle(procedure, connect.NewServerStreamHandler(procedure,
-		func(ctx context.Context, req *connect.Request[zettelv1.WatchHostWorkspaceRequest], stream *connect.ServerStream[zettelv1.WatchHostWorkspaceResponse]) error {
-			return forwardStream[zettelv1.WatchHostWorkspaceRequest, zettelv1.WatchHostWorkspaceResponse](ctx, s, "WatchHostWorkspace", target.Host, req, stream)
-		}))
-	here := httptest.NewServer(h2c.NewHandler(hereMux, &http2.Server{}))
-	defer here.Close()
-	client := connect.NewClient[zettelv1.WatchHostWorkspaceRequest, zettelv1.WatchHostWorkspaceResponse](h2cclient.Client(), here.URL+procedure)
+	here := forwardingServer()
+	here.life = life
+	targetEnded := make(chan struct{})
+	_, client := streamPair(t, here, func(ctx context.Context, _ *watchRequest, stream *watchStream) error {
+		if err := stream.Send(&zettelv1.WatchHostWorkspaceResponse{}); err != nil {
+			return err
+		}
+		<-ctx.Done()
+		close(targetEnded)
+		return nil
+	})
 	stream, err := client.CallServerStream(context.Background(), connect.NewRequest(&zettelv1.WatchHostWorkspaceRequest{Workspace: ref()}))
 	if err != nil {
 		t.Fatalf("CallServerStream: %v", err)
@@ -258,6 +230,8 @@ func TestARelayedStreamEndsWithTheForwardingDaemonsLife(t *testing.T) {
 	if stream.Receive() || stream.Err() != nil {
 		t.Fatalf("the relayed stream went on after its ending (%v), want it ended cleanly", stream.Err())
 	}
+	// The serving daemon's stream ends too.
+	<-targetEnded
 }
 
 func TestPlannedEndingIsTheResponsesOwnArm(t *testing.T) {
