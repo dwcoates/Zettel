@@ -43,12 +43,22 @@ func (r KeptRun) Failure(script *repoconfigv1.HookScript) string {
 	return ""
 }
 
+// keptScriptGrace is how long a kept script cut short has to end on SIGTERM
+// before it is killed. A kept script runs git in the repository's main
+// checkout, and git removes its lock files on SIGTERM but never on SIGKILL: a
+// landing killed at its bound inside its changelog commit left index.lock
+// there, which refuses every later commit and merge (2026-12-23). A script
+// with git mid-commit under it took at most 28ms to end, in 250 runs on the
+// owner's machine under a load of 36 on 2026-12-23; 80ms is just under three
+// times that.
+const keptScriptGrace = 80 * time.Millisecond
+
 // RunKeptScript runs SCRIPT once from the repository's main checkout root
 // REPOROOT, with ARGS after it, bounded by its timeout and with ENV beside the
 // daemon's own, and keeps its whole output at logPath.
 func RunKeptScript(ctx context.Context, runner HookScriptRunner, repoRoot string, script *repoconfigv1.HookScript, env []string, logPath string, args ...string) KeptRun {
 	run, err := runner.RunLinesWith(ctx, repoRoot, append(lifecycleconfig.ScriptArgv(repoRoot, script), args...),
-		scriptrunner.Options{Env: env, Timeout: time.Duration(script.GetTimeoutSeconds()) * time.Second}, nil)
+		scriptrunner.Options{Env: env, Timeout: time.Duration(script.GetTimeoutSeconds()) * time.Second, Grace: keptScriptGrace}, nil)
 	return KeptRun{Run: run, Err: err, LogErr: writeLog(logPath, run.Output)}
 }
 

@@ -4532,6 +4532,7 @@ type hookRun struct {
 	argv    []string
 	env     []string
 	timeout time.Duration
+	grace   time.Duration
 }
 
 // harnessSelfAddress is the address the harness's daemon serves on.
@@ -4579,7 +4580,7 @@ func callingWorkspace(env []string) string {
 
 func (f *fakeHookRunner) RunLinesWith(ctx context.Context, dir string, argv []string, opts scriptrunner.Options, onLine func(string)) (scriptrunner.Run, error) {
 	f.mu.Lock()
-	f.runs = append(f.runs, hookRun{dir: dir, argv: argv, env: opts.Env, timeout: opts.Timeout})
+	f.runs = append(f.runs, hookRun{dir: dir, argv: argv, env: opts.Env, timeout: opts.Timeout, grace: opts.Grace})
 	script := argv[len(argv)-1]
 	exit, timedOut, lines, output, err := f.exits[script], f.timeouts[script], f.lines[script], f.outputs[script], f.err
 	f.mu.Unlock()

@@ -26,6 +26,7 @@ import (
 
 	"zettel/daemon/internal/childproc"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/procgroup"
 )
 
 // Runner runs a script in a directory. It is stateless beyond its logger, so
@@ -95,6 +96,10 @@ type Options struct {
 	// outlives it is killed and answered as TimedOut, never as an error: the
 	// caller set the bound, so reaching it is an outcome the caller judges.
 	Timeout time.Duration
+	// Grace is how long a run cut short (its timeout, its caller's
+	// cancellation) has to clean up: its group is sent SIGTERM, and SIGKILL
+	// only if it still stands once Grace has passed. Zero kills at once.
+	Grace time.Duration
 	// ExtraFiles are open files the script inherits after its standard
 	// streams, extra[i] as fd 3+i (a test run's events pipe). The caller keeps
 	// its own copies and closes them when the run answers.
@@ -146,7 +151,14 @@ func (r *Runner) RunLinesWith(ctx context.Context, dir string, argv []string, op
 	// it also runs after an ordinary exit, and under load it cut the output of
 	// scripts that had finished and answered.)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return childgroup.KillGroup(cmd.Process.Pid) }
+	graced := false
+	cmd.Cancel = func() error {
+		if opts.Grace > 0 {
+			graced = true
+			return r.terminateGroup(cmd.Process.Pid, opts.Grace, argv[0], dir)
+		}
+		return childgroup.KillGroup(cmd.Process.Pid)
+	}
 	cmd.Env = append(childgroup.ScrubRepositorySelectors(os.Environ()), opts.Env...)
 	cmd.ExtraFiles = opts.ExtraFiles
 	// stdout and stderr are combined, in order, into one buffer: a caller
@@ -181,7 +193,9 @@ func (r *Runner) RunLinesWith(ctx context.Context, dir string, argv []string, op
 		measured.TimedOut = true
 		return measured, nil
 	}
-	if errors.As(err, &exitErr) && exitErr.ExitCode() == -1 && ctx.Err() != nil {
+	// A script given a grace may answer its SIGTERM with an exit code of its
+	// own, which is the context ending all the same.
+	if errors.As(err, &exitErr) && (exitErr.ExitCode() == -1 || graced) && ctx.Err() != nil {
 		err = fmt.Errorf("%w (%v)", ctx.Err(), err)
 	}
 	if err == nil {
@@ -232,6 +246,42 @@ func (r *Runner) RunLinesWith(ctx context.Context, dir string, argv []string, op
 		"script": argv[0], "dir": dir, "cause": err.Error(),
 	})
 	return measured, fmt.Errorf("scriptrunner: run %s: %w", argv[0], err)
+}
+
+// termPass is how long terminateGroup waits for a group to end before it sends
+// SIGTERM again. It bounds no operation: a pass that finds the group standing
+// only signals it once more, until the grace ends.
+const termPass = 10 * time.Millisecond
+
+// terminateGroup ends process group PGID with SIGTERM, waiting up to GRACE for
+// it to be gone, and SIGKILLs what still stands. A group killed past its grace
+// is a WARN: whatever it held (a git lock file) may be left behind.
+//
+// ONE SIGTERM IS NOT ENOUGH, as one SIGKILL is not (childgroup.KillGroup): a
+// child the shell has forked but that has not yet run its program takes the
+// signal in the shell's own handler, which its program then never hears of. So
+// SIGTERM goes to the group again each pass, until no member lives.
+func (r *Runner) terminateGroup(pgid int, grace time.Duration, script, dir string) error {
+	until, done := context.WithTimeout(context.Background(), grace)
+	defer done()
+	for {
+		if err := procgroup.Signal(pgid, syscall.SIGTERM); err != nil {
+			return errors.Join(err, childgroup.KillGroup(pgid))
+		}
+		pass, passed := context.WithTimeout(until, termPass)
+		err := procgroup.AwaitGone(pass, pgid)
+		passed()
+		if err == nil {
+			return nil
+		}
+		if until.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+			continue
+		}
+		r.log.Warn("daemon.scriptrunner.run", "a script cut short did not end within its grace and was killed; what it held may be left behind", dlog.Context{
+			"script": script, "dir": dir, "grace_ms": grace.Milliseconds(), "cause": err.Error(),
+		})
+		return childgroup.KillGroup(pgid)
+	}
 }
 
 // lineWriter keeps everything written to it and hands each complete line to

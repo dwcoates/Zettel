@@ -466,6 +466,47 @@ test_judging_ancestry_never_runs_ps() {
   fi
 }
 
+# A pgrep that records each call and answers no children, so a walk of any
+# number of roots is exactly one call.
+COUNTING_PGREP_BIN="$TMP/counting-pgrep"
+PGREP_CALLS="$TMP/pgrep-calls"
+mkdir -p "$COUNTING_PGREP_BIN"
+printf '#!/usr/bin/env bash\necho "pgrep $*" >>"%s"\nexit 1\n' "$PGREP_CALLS" >"$COUNTING_PGREP_BIN/pgrep"
+chmod +x "$COUNTING_PGREP_BIN/pgrep"
+
+test_a_foreign_git_walks_the_tree_once_for_every_run() {
+  local repo
+  repo="$(mkrepo)"
+  register "$repo" run-a 101
+  register "$repo" run-b 102
+  register "$repo" run-c 103
+  rm -f "$PGREP_CALLS"
+  attempt "$repo" commit_on_feature_tx committed PATH="$COUNTING_PGREP_BIN:$PATH"
+
+  if [ "$RUN_RC" -eq 0 ] && [ -z "$RUN_OUT" ] && [ "$(cat "$PGREP_CALLS")" = "pgrep -a -P 101,102,103" ]; then
+    pass "a git no run owns is judged by one walk of every run's root together"
+  else
+    fail "a git no run owns is judged by one walk of every run's root together" "exit=$RUN_RC" "$RUN_OUT" "$(cat "$PGREP_CALLS" 2>/dev/null)"
+  fi
+}
+
+test_a_descendant_of_one_run_is_journaled_in_that_run_only() {
+  local repo owned other
+  repo="$(mkrepo)"
+  register "$repo" run-a "$NOT_AN_ANCESTOR"
+  other="$REGISTERED"
+  register "$repo" run-b "$$"
+  owned="$REGISTERED"
+  attempt "$repo" commit_on_feature_tx committed
+
+  if [ "$RUN_RC" -eq 0 ] && [ -z "$(journal_of "$repo" "$other")" ] &&
+    [ "$(journal_of "$repo" "$owned" | grep -c ' by=ancestry ')" -eq 2 ]; then
+    pass "a git descending from one of several runs is journaled in that run only"
+  else
+    fail "a git descending from one of several runs is journaled in that run only" "exit=$RUN_RC" "$RUN_OUT" "other=$(journal_of "$repo" "$other")" "owned=$(journal_of "$repo" "$owned")"
+  fi
+}
+
 test_a_failing_pgrep_fails_loudly() {
   local repo
   repo="$(mkrepo)"
@@ -592,6 +633,8 @@ test_aborted_by_a_marked_git_is_journaled_as_aborted_only
 test_aborted_by_a_foreign_git_is_not_journaled
 test_a_run_not_ending_in_a_pid_fails_loudly
 test_judging_ancestry_never_runs_ps
+test_a_foreign_git_walks_the_tree_once_for_every_run
+test_a_descendant_of_one_run_is_journaled_in_that_run_only
 test_a_failing_pgrep_fails_loudly
 test_a_tag_through_git_lands_in_the_journal
 test_a_refused_transaction_through_git_moves_nothing_and_journals_nothing

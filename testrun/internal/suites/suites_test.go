@@ -1775,7 +1775,7 @@ func TestVitestSuiteWithItsOwnConfig(t *testing.T) {
 			}
 			chunk := u.Splits[0].Chunk("webapp-rules#00", []string{"rules/a.rules.test.ts"})
 			argv := strings.Join(chunk.Argv, " ")
-			if !strings.HasPrefix(argv, "npx vitest run --config vitest.rules.config.ts --maxWorkers=1 ") || strings.Contains(argv, "--coverage") {
+			if !strings.HasPrefix(argv, "node node_modules/vitest/vitest.mjs run --config vitest.rules.config.ts --maxWorkers=1 ") || strings.Contains(argv, "--coverage") {
 				t.Fatalf("the chunk runs %q, want its own config, one worker, and no coverage", argv)
 			}
 			for _, e := range chunk.Env {
@@ -1809,6 +1809,45 @@ func TestVitestOrdinarySuiteRunsUnderNoConfigFlag(t *testing.T) {
 	chunk := u.Splits[0].Chunk("webapp#00", []string{"test/a.test.ts"})
 	if slices.Contains(chunk.Argv, "--config") {
 		t.Fatalf("the ordinary suite's chunk runs %v, want its package's default config", chunk.Argv)
+	}
+}
+
+// EVERY VITEST UNIT STARTS VITEST ITSELF: through npx each start boots npm
+// first, a fifth of a CPU-second a process (vitestArgv).
+func TestEveryVitestUnitStartsVitestItself(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+	l := Layout{Repo: dir, Work: t.TempDir(), Coverage: true}
+	s := roster.Suite{Name: "webapp", Kind: roster.Vitest, IntegrationConfig: "vitest.integration.config.ts"}
+	batches := soloBatches([]string{"test/a.test.ts"})
+
+	// Act
+	unit, err := vitestUnitsForBatches(l, s, dir, batches)
+	if err != nil {
+		t.Fatal(err)
+	}
+	integration, err := vitestIntegrationSplits(l, s, dir, batches)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Assert
+	units := []run.Spec{
+		unit.Splits[0].Chunk("webapp#00", []string{"test/a.test.ts"}),
+		integration[0].Chunk("webapp:integration#00", []string{"test/a.test.ts"}),
+	}
+	for _, a := range unit.Atomic {
+		if a.ID == "webapp:coverage" {
+			units = append(units, a)
+		}
+	}
+	if len(units) != 3 {
+		t.Fatalf("planned %d vitest units, want the unit chunk, the integration chunk and the coverage merge", len(units))
+	}
+	for _, u := range units {
+		if want := []string{"node", "node_modules/vitest/vitest.mjs", "run"}; !slices.Equal(u.Argv[:3], want) {
+			t.Errorf("%s starts with %q, want %q", u.ID, u.Argv[:3], want)
+		}
 	}
 }
 

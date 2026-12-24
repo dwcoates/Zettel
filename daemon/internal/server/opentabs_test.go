@@ -415,3 +415,93 @@ func TestReportPageDrawnRecordsAnAttachedPage(t *testing.T) {
 		t.Fatalf("ReportPageDrawn = %v, %v; want success", resp, err)
 	}
 }
+
+// TestOpenTabsOpensAWorkspaceAnOlderDaemonServesThere pins the handover of
+// 2026-12-23: the open of a workspace an older daemon kept was refused here
+// naming the shared address, which is this daemon, so the editor asked again at
+// once without end.
+func TestOpenTabsOpensAWorkspaceAnOlderDaemonServesThere(t *testing.T) {
+	// Arrange: the shared address both daemons are reached at.
+	older := newHarness(t)
+	newest := newHarness(t, func(d *Deps) {
+		d.Ownership = &fakeOwnership{standing: workspace.StandingNotYetAdopted}
+		d.SharedAddress = func() string { return "127.0.0.1:7000" }
+		d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) { return hostOf(t, older), true, nil }
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), openBound)
+	defer cancel()
+
+	// Act
+	stream, err := newest.Unmarked.OpenTabs(ctx, connect.NewRequest(&zettelv1.OpenTabsRequest{Workspaces: []*zettelv1.OpenTabsWorkspace{noPage(ref())}}))
+	if err != nil {
+		t.Fatalf("OpenTabs: %v", err)
+	}
+
+	// Assert
+	if opened := openedOf(t, stream); opened.GetReady() == nil {
+		t.Fatalf("opened = %v, want the older daemon's ready", opened)
+	}
+}
+
+func TestOpenTabsNamesNoDaemonForAWorkspaceNoneServes(t *testing.T) {
+	gone := func(context.Context, ids.WorkspaceID) (string, bool, error) { return "", false, nil }
+	elsewhere := func(context.Context, ids.WorkspaceID) (string, bool, error) { return "127.0.0.1:1", true, nil }
+	cases := []struct {
+		name      string
+		serving   func(context.Context, ids.WorkspaceID) (string, bool, error)
+		forwarded bool
+	}{
+		{name: "a workspace being adopted here", serving: gone},
+		{name: "an open carried here is carried no further", serving: elsewhere, forwarded: true},
+		{name: "a serving daemon that no longer accepts connections", serving: elsewhere},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, func(d *Deps) {
+				d.Ownership = &fakeOwnership{standing: workspace.StandingNotYetAdopted}
+				d.SharedAddress = func() string { return "127.0.0.1:7000" }
+				d.ServingElsewhere = tc.serving
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), openBound)
+			defer cancel()
+			req := connect.NewRequest(&zettelv1.OpenTabsRequest{Workspaces: []*zettelv1.OpenTabsWorkspace{noPage(ref())}})
+			if tc.forwarded {
+				req.Header().Set(ForwardedHeader, "1")
+			}
+
+			// Act
+			stream, err := h.Unmarked.OpenTabs(ctx, req)
+			if err != nil {
+				t.Fatalf("OpenTabs: %v", err)
+			}
+
+			// Assert
+			refused := openedOf(t, stream).GetRefused().GetNotYetAdopted()
+			if refused == nil || refused.Address != nil {
+				t.Fatalf("not_yet_adopted = %v, want it naming no daemon", refused)
+			}
+		})
+	}
+}
+
+func TestOpenTabsEndsWithTheErrorWhenTheServingRowCannotBeRead(t *testing.T) {
+	// Arrange
+	h := newHarness(t, func(d *Deps) {
+		d.Ownership = &fakeOwnership{standing: workspace.StandingNotYetAdopted}
+		d.ServingElsewhere = func(context.Context, ids.WorkspaceID) (string, bool, error) { return "", false, errors.New("locked") }
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), openBound)
+	defer cancel()
+
+	// Act
+	stream, err := h.Unmarked.OpenTabs(ctx, connect.NewRequest(&zettelv1.OpenTabsRequest{Workspaces: []*zettelv1.OpenTabsWorkspace{noPage(ref())}}))
+	if err != nil {
+		t.Fatalf("OpenTabs: %v", err)
+	}
+
+	// Assert
+	if stream.Receive() || stream.Err() == nil {
+		t.Fatalf("the open sent %v (%v), want the read's error", stream.Msg(), stream.Err())
+	}
+}

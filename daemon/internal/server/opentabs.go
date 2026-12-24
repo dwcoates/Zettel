@@ -13,6 +13,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/opentabs"
+	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -40,6 +41,13 @@ type Opens interface {
 // will not open is answered `refused` with the same checks every
 // per-workspace rpc takes (resolveRef); one that is not visible is
 // answered `hidden` and nothing is started for it.
+//
+// A WORKSPACE AN OLDER DAEMON STILL SERVES IS OPENED THERE (carryOpen), as
+// every other call about it is forwarded there. An open names many workspaces,
+// so no routing rule can forward it whole: refused here instead, naming the
+// one address every daemon is reached at, it was asked for again of this same
+// daemon at once, over 100 times a second for as long as the older daemon kept
+// the workspace (2026-12-23).
 func (s *server) OpenTabs(
 	ctx context.Context,
 	req *connect.Request[zettelv1.OpenTabsRequest],
@@ -52,7 +60,7 @@ func (s *server) OpenTabs(
 	streamCtx, cancel := s.streamContext(ctx)
 	defer cancel()
 
-	workspaces, err := s.resolveOpens(streamCtx, rpc, req.Msg.GetWorkspaces())
+	workspaces, err := s.resolveOpens(streamCtx, rpc, req)
 	if err != nil {
 		return err
 	}
@@ -91,9 +99,26 @@ func validateOpenTabsRequest(req *zettelv1.OpenTabsRequest) *connect.Error {
 	return nil
 }
 
-// resolveOpens resolves every workspace of an open: its refusal, or its
-// visibility, name and page.
-func (s *server) resolveOpens(ctx context.Context, rpc string, asked []*zettelv1.OpenTabsWorkspace) ([]opentabs.Workspace, error) {
+// carryOpen is REQ's open of the one workspace ASKED, carried to the daemon at
+// TARGET, which serves it. Its frames go to the relay it is given.
+func (s *server) carryOpen(rpc, target string, req *connect.Request[zettelv1.OpenTabsRequest], asked *zettelv1.OpenTabsWorkspace) func(context.Context, opentabs.Emit) error {
+	return func(ctx context.Context, relay opentabs.Emit) error {
+		one := forwardRequest(req)
+		one.Msg = &zettelv1.OpenTabsRequest{Workspaces: []*zettelv1.OpenTabsWorkspace{asked}}
+		return pipeStream[zettelv1.OpenTabsRequest, zettelv1.OpenTabsResponse](ctx, s, rpc, target, req.Spec().Procedure, one, openRelay(relay), func() {})
+	}
+}
+
+// openRelay is a carried open's sink: each frame goes to the open it is part
+// of.
+type openRelay opentabs.Emit
+
+func (r openRelay) Send(frame *zettelv1.OpenTabsResponse) error { return r(frame) }
+
+// resolveOpens resolves every workspace of REQ's open: its refusal, or its
+// visibility, name and page, and the older daemon that serves it, if one does.
+func (s *server) resolveOpens(ctx context.Context, rpc string, req *connect.Request[zettelv1.OpenTabsRequest]) ([]opentabs.Workspace, error) {
+	asked := req.Msg.GetWorkspaces()
 	out := make([]opentabs.Workspace, len(asked))
 	var records []wsm.Workspace
 	at := map[ids.WorkspaceID]int{}
@@ -103,6 +128,25 @@ func (s *server) resolveOpens(ctx context.Context, rpc string, asked []*zettelv1
 		subject, r, err := s.resolveRef(ctx, rpc, ref)
 		if err != nil {
 			return nil, failResolution(s.log, rpc, err)
+		}
+		if r != nil && r.Arm == workspace.ArmNotYetAdopted {
+			// AN OPEN CARRIED HERE IS NEVER CARRIED ON, as no forwarded call is.
+			target, elsewhere := "", false
+			if req.Header().Get(ForwardedHeader) == "" {
+				if target, elsewhere, err = s.servingTarget(ctx, rpc, ids.WorkspaceID(ref.GetId())); err != nil {
+					return nil, failResolution(s.log, rpc, err)
+				}
+			}
+			if elsewhere {
+				out[i].Carry = s.carryOpen(rpc, target, req, w)
+				if subject, r, err = s.resolveRegistered(ctx, rpc, ref); err != nil {
+					return nil, failResolution(s.log, rpc, err)
+				}
+			} else {
+				// NO OTHER DAEMON SERVES IT, so the refusal names none and
+				// the editor waits for the adoption.
+				delete(r.Fields, "address")
+			}
 		}
 		if r != nil {
 			refused := &zettelv1.OpenTabsOpenedRefused{}
