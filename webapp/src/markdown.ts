@@ -64,28 +64,39 @@ export function inline(escaped: string): string {
     codeSpans.push(code);
     return `\u0000${codeSpans.length - 1}\u0000`;
   });
+  // EMPHASIS IS NEVER WRITTEN INSIDE AN ANCHOR: every anchor is lifted out as
+  // it is drawn, under `<N>`, which escaped text cannot hold (it has no `<`) and
+  // the linkifier never takes into a URL. A link's own text is given its
+  // emphasis before the lift; a bare URL's text is never given any.
+  const anchors: string[] = [];
+  const lift = (anchor: string): string => `<${anchors.push(anchor) - 1}>`;
+  const link = (url: string, title: string | null, text: string): string =>
+    lift(anchorHtml(url, title, emphasize(text)));
   // Links: [text](url) — a web URL or a file link (path or bare file name).
   // A code span in the link text is restored here as plain text: a link is
   // never drawn as code, and it is already inside an anchor, so it must not
   // become one of its own below.
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (whole: string, text: string, url: string) => {
-    if (isWebHref(url)) return anchorHtml(url, null, linkTextWithoutCode(text, codeSpans));
+    if (isWebHref(url)) return link(url, null, linkTextWithoutCode(text, codeSpans));
     if (!isFileLinkHref(url)) return whole;
     // eslint-disable-next-line no-control-regex -- the code-span sentinel, as below
     const span = /^\u0000(\d+)\u0000$/.exec(text);
     const shown = span === null ? text : codeSpans[Number(span[1])];
-    if (!isPathLinkText(shown)) return anchorHtml(url, null, linkTextWithoutCode(text, codeSpans));
-    const label = fileLinkLabel(shown);
-    return anchorHtml(url, shown, label);
+    if (!isPathLinkText(shown)) return link(url, null, linkTextWithoutCode(text, codeSpans));
+    return link(url, shown, fileLinkLabel(shown));
   });
-  out = autolinkWebUrls(out);
-  // Bold before italic so ** is not consumed as two *.
-  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  out = out.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+  out = emphasize(liftBareUrls(out, lift));
+  out = out.replace(/<(\d+)>/g, (_m, i: string) => anchors[Number(i)]);
   // The NUL sentinel is the point: it is the one character that cannot survive HTML-escaping, so
   // a code span lifted out under it cannot be forged by the text being rendered. It is written as
   // an escape here rather than the literal byte it used to be, which was invisible in an editor.
   return restoreCodeSpans(out, codeSpans, true);
+}
+
+/** TEXT with its `**bold**` and `*italic*` drawn. Never handed an anchor's tag. */
+function emphasize(text: string): string {
+  // Bold before italic so ** is not consumed as two *.
+  return text.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/\*([^*]+)\*/g, "<em>$1</em>");
 }
 
 /**
@@ -121,23 +132,42 @@ function linkTextWithoutCode(text: string, codeSpans: readonly string[]): string
 const ESCAPED_CHAR = /&(?:amp|lt|gt|quot);/y;
 
 /**
+ * TEXT, `inline`'s working string, with every bare web URL drawn as a link and
+ * LIFTed out. The linkifier takes stars that follow a URL into it, so as many
+ * of a URL's closing stars as TEXT holds open before it are given back to the
+ * text, where they close that emphasis (`**see https://a.example/b**`). Every
+ * other star is the URL's own.
+ */
+function liftBareUrls(text: string, lift: (anchor: string) => string): string {
+  // Odd parts are the anchors; TEXT holds none of its own.
+  const parts = autolinkEscapedRun(text).split(/(<a [^>]*>[\s\S]*?<\/a>)/);
+  let out = "";
+  parts.forEach((part, i) => {
+    if (i % 2 === 0) {
+      out += part;
+      return;
+    }
+    const drawn = /^<a href="([^"]*)"[^>]*>([\s\S]*)<\/a>$/.exec(part);
+    if (drawn === null) throw new Error(`liftBareUrls: ${part} is not an anchor anchorHtml draws`);
+    const [, href, body] = drawn;
+    const open = (emphasize(out).match(/\*+(?![\s*])/g) ?? []).join("").length;
+    const closing = Math.min(open, body.length - body.replace(/\*+$/, "").length);
+    out += lift(anchorHtml(href.slice(0, href.length - closing), null, body.slice(0, body.length - closing)));
+    out += "*".repeat(closing);
+  });
+  return out;
+}
+
+/**
  * A BARE WEB URL IN `inline`'S TEXT IS A LINK, as the markdown-it pipeline's
  * `linkify` makes it one in a block (owner request, 2026-10-26). A metaprompt
  * tree's bullets are drawn by `inline`, so a URL the model wrote bare in a
  * tree was plain text. Matching is the pipeline's own linkifier (`md.linkify`)
  * run over the UNESCAPED text, so `&quot;` around a URL never joins it; only a
  * match written with an `http(s)://` scheme links, never a fuzzy bare host or
- * file name. ESCAPED is `inline`'s working string: the anchors it already drew
- * are skipped, and every character outside a link keeps its escaped form.
+ * file name. RUN is escaped text holding no anchor, and every character
+ * outside a link keeps its escaped form.
  */
-function autolinkWebUrls(escaped: string): string {
-  return escaped
-    .split(/(<a [^>]*>[\s\S]*?<\/a>)/)
-    .map((part, i) => (i % 2 === 1 ? part : autolinkEscapedRun(part)))
-    .join("");
-}
-
-/** `autolinkWebUrls` for one RUN of escaped text holding no anchor. */
 function autolinkEscapedRun(run: string): string {
   // starts[k] is where plain character k begins in RUN; one past the end closes it.
   let plain = "";

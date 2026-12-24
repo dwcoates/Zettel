@@ -383,6 +383,48 @@ describe("inline: bare web URLs", () => {
     expect(draw("<b> https://example.com & x")).toMatch(/^&lt;b&gt; <a [^>]*>https:\/\/example\.com<\/a> &amp; x$/);
   });
 
+  const anchor = (url: string, body = url): string =>
+    `<a href="${url}" target="_blank" rel="noopener noreferrer">${body}</a>`;
+
+  it.each([
+    { name: "one star", text: "see https://example.com/*.ts now", want: `see ${anchor("https://example.com/*.ts")} now` },
+    {
+      name: "a star in each of two URLs",
+      text: "see https://example.com/*.ts and https://example.com/*.go now",
+      want: `see ${anchor("https://example.com/*.ts")} and ${anchor("https://example.com/*.go")} now`,
+    },
+    { name: "two stars", text: "see https://example.com/**/a now", want: `see ${anchor("https://example.com/**/a")} now` },
+    { name: "closing stars nothing opened", text: "https://example.com/**", want: anchor("https://example.com/**") },
+    {
+      name: "an explicit link's address holding stars",
+      text: "[a](https://example.com/*.ts) [b](https://example.com/*.go)",
+      want: `${anchor("https://example.com/*.ts", "a")} ${anchor("https://example.com/*.go", "b")}`,
+    },
+    {
+      name: "bold around a URL with no path",
+      text: "**see https://example.com**",
+      want: `<strong>see ${anchor("https://example.com")}</strong>`,
+    },
+    {
+      name: "bold closing right after a URL's path",
+      text: "**see https://example.com/a**",
+      want: `<strong>see ${anchor("https://example.com/a")}</strong>`,
+    },
+    {
+      name: "italic around a URL holding a star",
+      text: "*https://example.com/*.ts*",
+      want: `<em>${anchor("https://example.com/*.ts")}</em>`,
+    },
+    {
+      name: "emphasis inside a link's text",
+      text: "[**bold**](https://example.com)",
+      want: anchor("https://example.com", "<strong>bold</strong>"),
+    },
+  ])("draws emphasis around an anchor and never in its tag: $name", ({ text, want }) => {
+    // Arrange + Act + Assert
+    expect(draw(text)).toBe(want);
+  });
+
   it("leaves text with no URL unchanged", () => {
     expect(draw(`a "b" & <c>`)).toBe("a &quot;b&quot; &amp; &lt;c&gt;");
   });
