@@ -93,6 +93,10 @@ type verbs struct {
 	// (takeStartBindings). The start runs the two one after the other, before
 	// anything else calls the verbs, so nothing guards it.
 	startBound *startBindings
+	// registryReads counts every whole registry read begun, and
+	// rosterRead is the one the roster holds, by that count; both
+	// guarded by selection.
+	registryReads, rosterRead uint64
 	// mintSelection mints each select's id (wsm.NewSelectionID).
 	mintSelection func() string
 	// naming is the process ready to name the workspace the user is typing a
@@ -220,49 +224,85 @@ const opRepublishRoster = "daemon.workspace.republish_roster"
 // is recorded by readRegistry, installs nothing, and is returned.
 //
 // THE READ HOLDS NO LOCK; THE INSTALL HOLDS THE SELECTION LOCK. The read
-// walks every workspace row and its sessions (15-230ms with 86 tabs, on the
-// store's one connection, 2026-11-09), and a select made meanwhile used to
+// walks every workspace row and its sessions (15-230ms with 86 tabs,
+// 2026-11-09), and a select made meanwhile used to
 // wait behind it. A select's store write and roster push (selectCurrent)
 // take the selection lock and count the selection (selectEpoch), so an
 // install finds, under that lock, whether a select landed after its read
 // began. A read that did is never installed, since it may predate that
 // select's write and would put the selection it left back on the roster: it
 // is taken again, and only a read no select overtook is installed.
+//
+// A READ NEVER REPLACES ONE BEGUN AFTER IT. The store serves reads side by side,
+// and commits beside them, so a republish that began before a write can finish
+// after the republish that write made, and would put the roster back as it stood
+// before it. The later read holds everything the earlier one was made to
+// publish, since each write commits before its republish begins to read.
 func (v *verbs) installRegistry(ctx context.Context, log dlog.Logger, operation string, install func(sidebar.Registry)) error {
 	for {
 		v.selection.Lock()
-		epoch := v.selectEpoch
+		v.registryReads++
+		read := registryRead{begun: v.registryReads, selects: v.selectEpoch}
 		v.selection.Unlock()
 		reg, err := v.readRegistry(ctx, log, operation)
 		if err != nil {
 			return err
 		}
-		installed, overtaken := v.installUnlessOvertaken(epoch, reg, install)
-		if installed {
+		outcome := v.installUnlessOvertaken(read, reg, install)
+		if outcome == registrySuperseded {
+			log.Debug(operation, "a registry read begun after this one is installed already, so the roster is ahead of this read, which is dropped", dlog.Context{
+				"read": read.begun,
+			})
+		}
+		if outcome != registryOvertaken {
 			// A WRITE THAT MADE A SPACE MADE ITS LEAD, which owes its
 			// worktree: every publish wakes the service that makes it.
 			v.deps.OwedWorktrees.Wake()
 			return nil
 		}
 		log.Debug(operation, "a select landed while the registry was read, so the read may predate its selection; it is taken again", dlog.Context{
-			"read_from_epoch": epoch, "select_epoch": overtaken,
+			"read_from_epoch": read.selects,
 		})
 	}
 }
 
-// installUnlessOvertaken installs REG under the selection lock unless a
-// select landed since EPOCH, answering whether it installed and the epoch it
-// found. THE LOCK IS RELEASED BY DEFER, so an install that panics (a roster
+// registryRead is one whole registry read, as it stood when it began.
+type registryRead struct {
+	// begun is its place among the reads (registryReads).
+	begun uint64
+	// selects is the selections counted by then (selectEpoch).
+	selects uint64
+}
+
+// registryOutcome is what became of a registry read.
+type registryOutcome int
+
+const (
+	// registryInstalled is a read the roster now holds.
+	registryInstalled registryOutcome = iota
+	// registrySuperseded is one the roster needs no more: it holds a read begun
+	// later.
+	registrySuperseded
+	// registryOvertaken is one a select landed during, to be taken again.
+	registryOvertaken
+)
+
+// installUnlessOvertaken installs REG, which READ read, under the selection lock,
+// unless the roster holds a later read or a select landed since. THE LOCK IS RELEASED BY DEFER, so an install that panics (a roster
 // invariant) leaves it free: a create's undo republishes the registry on its
 // way out of that panic, and a lock the panic held made the undo wait forever.
-func (v *verbs) installUnlessOvertaken(epoch uint64, reg sidebar.Registry, install func(sidebar.Registry)) (bool, uint64) {
+func (v *verbs) installUnlessOvertaken(read registryRead, reg sidebar.Registry, install func(sidebar.Registry)) registryOutcome {
 	v.selection.Lock()
 	defer v.selection.Unlock()
-	if v.selectEpoch != epoch {
-		return false, v.selectEpoch
+	if read.begun < v.rosterRead {
+		return registrySuperseded
+	}
+	if read.selects != v.selectEpoch {
+		return registryOvertaken
 	}
 	install(reg)
-	return true, epoch
+	v.rosterRead = read.begun
+	return registryInstalled
 }
 
 // selected counts a selection this daemon wrote or followed (selectEpoch).
