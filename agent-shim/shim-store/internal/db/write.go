@@ -1188,10 +1188,13 @@ func (d *DB) upsertCursor(ctx context.Context, tx *sql.Tx, c *storev1.CursorStat
 
 // upsertConversionSQL binds (file id, conversion version, healing_through or
 // NULL). At package scope so the suite EXPLAINs the production text.
+// An advance that leaves the conversion as it stands, which is nearly every one,
+// writes no page of this table.
 const upsertConversionSQL = `INSERT INTO cursor_conversion (file_id, version, healing_through)
   VALUES (?, ?, ?)
   ON CONFLICT(file_id) DO UPDATE SET
-    version = excluded.version, healing_through = excluded.healing_through`
+    version = excluded.version, healing_through = excluded.healing_through
+  WHERE version IS NOT excluded.version OR healing_through IS NOT excluded.healing_through`
 
 // fileTerminalHeld reports whether r is a stream-plane bash TERMINAL arriving
 // at a row that already holds a file-plane terminal. That is the one

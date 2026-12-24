@@ -1635,6 +1635,61 @@ func TestAHealWhoseThroughIsNotPastTheOffsetIsRefused(t *testing.T) {
 	}
 }
 
+func TestAnAdvanceUnderTheSameConversionLeavesTheConversionRowUnwritten(t *testing.T) {
+	// Arrange: any write of the row from here on fails its transaction.
+	d, _ := newStore(t)
+	healBatch(t, d, 10, 2, nil)
+	if _, err := d.sql.Exec(`CREATE TRIGGER conversion_written AFTER UPDATE ON cursor_conversion
+	  BEGIN SELECT RAISE(ABORT, 'the conversion row was written'); END`); err != nil {
+		t.Fatalf("creating the trigger: %v", err)
+	}
+
+	// Act
+	healBatch(t, d, 20, 2, nil)
+
+	// Assert
+	if got := scalar[int64](t, d, `SELECT offset FROM cursor`); got != 20 {
+		t.Fatalf("offset = %d, want the advance committed", got)
+	}
+}
+
+func TestAnAdvanceThatChangesTheConversionRecordsIt(t *testing.T) {
+	healing := cursorAt(10, 2)
+	healing.Conversion.State = &storev1.CursorConversion_Healing{Healing: &storev1.CursorConversionHealing{Through: 500}}
+	tests := []struct {
+		name         string
+		from, to     *storev1.CursorState
+		wantVersion  uint32
+		wantFinished bool
+	}{
+		{name: "a new version", from: cursorAt(10, 2), to: cursorAt(20, 3), wantVersion: 3, wantFinished: true},
+		{name: "a heal that begins", from: cursorAt(10, 2), to: healing, wantVersion: 2, wantFinished: false},
+		{name: "a heal that ends", from: healing, to: cursorAt(500, 2), wantVersion: 2, wantFinished: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			d, _ := newStore(t)
+			for _, cursor := range []*storev1.CursorState{tc.from, tc.to} {
+				// Act
+				if _, err := d.WriteBatch(ctx(), "test-sidecar", WriteBulk, &storev1.EntryBatch{CursorAdvance: cursor}, nil); err != nil {
+					t.Fatalf("WriteBatch: %v", err)
+				}
+			}
+			cursors, err := d.Cursors(ctx(), nil)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("Cursors: %v", err)
+			}
+			got := cursors[0].GetConversion()
+			if got.GetVersion() != tc.wantVersion || (got.GetCurrent() != nil) != tc.wantFinished {
+				t.Fatalf("conversion = %v, want version %d with finished %t", got, tc.wantVersion, tc.wantFinished)
+			}
+		})
+	}
+}
+
 // ---- the conversation place ----
 
 // servedPlaceOf reads back the one row of a book as a replay serves it.
