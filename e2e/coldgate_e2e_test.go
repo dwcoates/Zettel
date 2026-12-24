@@ -69,6 +69,7 @@ package e2e
 import (
 	"context"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -449,8 +450,9 @@ func assertGateRetiredByTheAnswer(t *testing.T, g *coldGate) {
 // session: the footer leaves the gate's waiting status behind, and a real
 // prompt afterwards runs to its terminal on the re-opened session.
 // SubmitPrompt (via driveScenarioToCompletion) fails the test on any refusal,
-// so a clean drive IS the assertion that the remediated resume landed.
-func assertSessionProceeds(t *testing.T, g *coldGate) {
+// so a clean drive IS the assertion that the remediated resume landed. It
+// answers that prompt's turn.
+func assertSessionProceeds(t *testing.T, g *coldGate) *conversationv1.TurnId {
 	t.Helper()
 	awaitColdFooter(t, g.w, g.footer, "the footer leaving the cold gate's waiting status", func(v *frontendv1.FooterView) bool {
 		return v.GetStrip().GetStatus().GetWaiting().GetColdGate() == nil
@@ -468,7 +470,78 @@ func assertSessionProceeds(t *testing.T, g *coldGate) {
 	defer cancel()
 	harness.AwaitSessionServes(t, ctx, host)
 
-	stack.DriveScenarioToCompletion(t, g.w, g.ws, g.configDir, "prose-streamed")
+	return stack.DriveScenarioToCompletion(t, g.w, g.ws, g.configDir, "prose-streamed")
+}
+
+// assertAStoreRestartLosesNothing restarts the store under the live shim,
+// sidecar and daemon, as every deploy that changes the store does, and proves
+// the session goes on over it: the scenario TURN ran before the restart draws
+// the same answer after it, once, beside every row that stood, and no system
+// records a warning.
+func assertAStoreRestartLosesNothing(t *testing.T, g *coldGate, turn *conversationv1.TurnId) {
+	t.Helper()
+	// THE SESSION IS QUIET FIRST. A write the sidecar has in flight as the
+	// store exits fails, and the sidecar rightly warns of it.
+	stack.AwaitTranscriptsRead(t, g.w, harness.ProjectDir(g.configDir, g.ws.GetDir()))
+	stood := feedRows(t, g)
+	warned := map[string]int{}
+	for _, warning := range systemWarnings(t, g.w) {
+		warned[warning]++
+	}
+
+	g.w.RestartStore(t)
+	next := stack.DriveScenarioToCompletion(t, g.w, g.ws, g.configDir, "prose-streamed")
+
+	drawn := feedRows(t, g)
+	if want, got := proseOf(stood, turn), proseOf(drawn, next); len(want) == 0 || !slices.Equal(got, want) {
+		t.Errorf("the answer after the store's restart is drawn as %q, want it as the same prompt's before the restart, %q", got, want)
+	}
+	ended := 0
+	for id, row := range drawn {
+		if kit.EndsTurn(next)(row) {
+			ended++
+		}
+		if _, old := stood[id]; !old && row.GetTurn() != nil && row.GetTurn().GetValue() != next.GetValue() {
+			t.Errorf("the feed gained a row of an earlier turn after the store's restart: %v", row)
+		}
+	}
+	if ended != 1 {
+		t.Errorf("the feed draws %d ends of the turn after the store's restart, want one", ended)
+	}
+	for id, row := range stood {
+		if _, still := drawn[id]; !still {
+			t.Errorf("the feed lost a row across the store's restart: %v", row)
+		}
+	}
+	for _, warning := range systemWarnings(t, g.w) {
+		if warned[warning]--; warned[warning] < 0 {
+			t.Errorf("a system warned across the store's restart: %s", warning)
+		}
+	}
+}
+
+// feedRows is the rows G's feed page draws, by identity.
+func feedRows(t *testing.T, g *coldGate) map[string]*frontendv1.FeedRow {
+	t.Helper()
+	page, stream := openRootFeed(t, g.w, g.ws)
+	stream.Close()
+	rows := map[string]*frontendv1.FeedRow{}
+	for _, row := range page {
+		rows[row.GetId().GetValue()] = row
+	}
+	return rows
+}
+
+// proseOf is the text of every answer row of TURN in ROWS, sorted.
+func proseOf(rows map[string]*frontendv1.FeedRow, turn *conversationv1.TurnId) []string {
+	var prose []string
+	for _, row := range rows {
+		if response := row.GetActivity().GetResponse(); response != nil && row.GetTurn().GetValue() == turn.GetValue() {
+			prose = append(prose, response.GetSuccess().GetProse().GetProse().GetSource().GetMarkdown())
+		}
+	}
+	slices.Sort(prose)
+	return prose
 }
 
 // remoteControlOff turns WS's remote control off. A repository's main worktree
@@ -487,10 +560,13 @@ func remoteControlOff(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef
 
 // testColdGate proves a cold resume is refused with its cost named, that the
 // conversation is drawn while the refusal stands, and that `clear` re-opens
-// a session whose rotated transcript lands in the same book.
+// a session whose rotated transcript lands in the same book. That session, its
+// shim, the sidecar and the daemon are then a whole live stack, so the store is
+// restarted under them here.
 //
 // Seam: cold-gate
 // Seam: clear-rotation
+// Seam: store -> shim, sidecar and daemon, a store restarted under a live session
 func testColdGate(t *testing.T) {
 	// Arrange
 	g := raiseColdGate(t)
@@ -502,5 +578,6 @@ func testColdGate(t *testing.T) {
 
 	// Assert
 	assertGateRetiredByTheAnswer(t, g)
-	assertSessionProceeds(t, g)
+	turn := assertSessionProceeds(t, g)
+	assertAStoreRestartLosesNothing(t, g, turn)
 }
