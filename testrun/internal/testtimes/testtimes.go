@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"zettel/logging/clock"
+	"zettel/logging/clock/census"
 	"zettel/logging/metrics/storeimport"
 	"zettel/testrun/internal/unitout"
 )
@@ -83,6 +84,12 @@ const (
 	// phase (Unit.Phases, testenv.PhasesOut), one sample per phase it
 	// recorded.
 	UnitPhaseCPUSeriesName = "zettel_test_unit_phase_cpu_seconds"
+	// UnitTimerFiresSeriesName and UnitTimerSecondsSeriesName are how often a
+	// timer armed at one site ran out in the unit's processes, and how long
+	// those waits were together (Unit.Timers), one sample each per kind of
+	// timer and site.
+	UnitTimerFiresSeriesName   = "zettel_test_unit_timer_fires"
+	UnitTimerSecondsSeriesName = "zettel_test_unit_timer_seconds"
 )
 
 // CompletionToAdmissionSeriesName is the gauge the time from a unit's
@@ -220,6 +227,9 @@ type Unit struct {
 	// Phases is the CPU its harness told apart by phase (testenv.ReadPhases);
 	// nil where it recorded none.
 	Phases map[string]float64
+	// Timers is what ran out in its processes, each kind and site once
+	// (census.Read); nil where no timer did, or the unit counts none.
+	Timers []census.Count
 	// Admission is how the CPU governor admitted the unit; nil for a unit
 	// the run's core seats never admitted.
 	Admission *Admission
@@ -408,6 +418,11 @@ func Encode(report Report, trigger string, at time.Time) []byte {
 		}
 		for _, phase := range slices.Sorted(maps.Keys(u.Phases)) {
 			fmt.Fprintf(&b, "%s{%s,phase=\"%s\"} %s %d\n", UnitPhaseCPUSeriesName, labels, labelValue(phase), num(u.Phases[phase]), ms)
+		}
+		for _, timer := range u.Timers {
+			site := fmt.Sprintf("%s,kind=\"%s\",site=\"%s\"", labels, labelValue(string(timer.Kind)), labelValue(timer.Site))
+			fmt.Fprintf(&b, "%s{%s} %d %d\n", UnitTimerFiresSeriesName, site, timer.Fires, ms)
+			fmt.Fprintf(&b, "%s{%s} %s %d\n", UnitTimerSecondsSeriesName, site, num(timer.Waited.Seconds()), ms)
 		}
 		if c := u.CompletionGap; c != nil {
 			fmt.Fprintf(&b, "%s{%s,admitted_suite=\"%s\"} %s %d\n", CompletionToAdmissionSeriesName, labels, labelValue(c.AdmittedSuite), num(c.Seconds), ms)

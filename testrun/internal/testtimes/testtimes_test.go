@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/logging/clock/census"
 	"zettel/testrun/internal/unitout"
 )
 
@@ -224,6 +225,34 @@ func TestEncodeLandsEachTestsAndUnitsCPUByProgramAndPhase(t *testing.T) {
 	}
 	if i, j := strings.Index(got, `program="daemon"} 3`), strings.Index(got, `program="test_binary"} 1`); i > j {
 		t.Fatalf("Encode wrote the unit's programs out of order:\n%s", got)
+	}
+}
+
+func TestEncodeLandsEachUnitsTimersByKindAndSite(t *testing.T) {
+	// Arrange.
+	at := time.UnixMilli(1_700_000_000_123)
+	unit := Unit{Suite: "daemon", ID: "daemon:x#00", Outcome: unitout.Pass, Timers: []census.Count{
+		{Kind: census.After, Site: "zettel/x.(*T).wait", Fires: 3, Waited: 1500 * time.Millisecond},
+		{Kind: census.Timeout, Site: "zettel/x.ask.func1", Fires: 1, Waited: 5 * time.Second},
+	}}
+
+	// Act.
+	got := string(Encode(Report{Units: []Unit{unit, {Suite: "daemon", ID: "daemon:y#00", Outcome: unitout.Pass}}}, "merge_queue", at))
+
+	// Assert: a unit no timer ran out in lands no sample.
+	labels := `{suite="daemon",unit="daemon:x#00",outcome="pass",trigger="merge_queue"`
+	for _, line := range []string{
+		`zettel_test_unit_timer_fires` + labels + `,kind="after",site="zettel/x.(*T).wait"} 3 1700000000123`,
+		`zettel_test_unit_timer_seconds` + labels + `,kind="after",site="zettel/x.(*T).wait"} 1.5 1700000000123`,
+		`zettel_test_unit_timer_fires` + labels + `,kind="timeout",site="zettel/x.ask.func1"} 1 1700000000123`,
+		`zettel_test_unit_timer_seconds` + labels + `,kind="timeout",site="zettel/x.ask.func1"} 5 1700000000123`,
+	} {
+		if !strings.Contains(got, line+"\n") {
+			t.Fatalf("Encode =\n%s\nwant a line\n%s", got, line)
+		}
+	}
+	if n := strings.Count(got, "zettel_test_unit_timer_"); n != 4 {
+		t.Fatalf("Encode wrote %d timer samples, want 4:\n%s", n, got)
 	}
 }
 

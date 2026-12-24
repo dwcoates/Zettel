@@ -17,6 +17,7 @@ import (
 	"zettel/testrun/internal/unitout"
 
 	"zettel/logging/clock"
+	"zettel/logging/clock/census"
 	"zettel/testrun/internal/sched"
 	"zettel/testrun/internal/testtimes"
 	"zettel/testrun/internal/verdict"
@@ -103,6 +104,10 @@ type Spec struct {
 	// (testenv.PhasesOut), which the runner reads into Result.Phases when the
 	// unit ends. "" for a unit whose harness records none.
 	Phases string
+	// Timers is the file every Go process of the unit writes the timers that
+	// ran out into (census.Env), which the runner reads into Result.Timers when
+	// the unit ends. "" for a unit that runs no Go tests.
+	Timers string
 }
 
 // Profiler is how a unit's own process writes a CPU profile.
@@ -175,6 +180,9 @@ type Result struct {
 	// Phases is the CPU the unit's harness told apart in each phase
 	// (testenv.ReadPhases of Spec.Phases).
 	Phases map[string]float64
+	// Timers is what fired in the unit's processes, by kind and by the function
+	// that armed it (census.Read of Spec.Timers).
+	Timers []census.Count
 	// CancelledBy names the failed dependency of a cancelled unit.
 	CancelledBy string
 	// TimedOut is a unit killed because it ran past its Bound.
@@ -539,6 +547,14 @@ func (r *Runner) Run(ctx context.Context, specs []Spec) ([]Result, []SuiteResult
 			}
 			judged = judged.Reported(err)
 			res.Phases = phases
+		}
+		if spec.Timers != "" {
+			timers, err := census.Read(spec.Timers)
+			if err != nil {
+				r.Log.Errorf("unit %s (%s) wrote a timer census the runner cannot read: %v", c.id, spec.Suite, err)
+			}
+			judged = judged.Reported(err)
+			res.Timers = timers
 		}
 		// A TEST THE RUNNER SKIPPED NEVER RAN: a vitest name that matched
 		// nothing reports every test of its file skipped (2026-11-21: a

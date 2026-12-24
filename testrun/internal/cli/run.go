@@ -619,7 +619,7 @@ func pushTimes(ctx context.Context, d Deps, results []run.Result, suiteResults [
 			Suite: r.Spec.Suite, ID: r.Spec.ID, Outcome: unitOutcomes[r.Outcome],
 			Wall: r.Wall(), CPU: r.Usage.CPU, MaxRSSBytes: r.Usage.MaxRSSBytes,
 			BlockReads: r.Usage.BlockReads, BlockWrites: r.Usage.BlockWrites,
-			Programs: r.Programs, Phases: r.Phases,
+			Programs: r.Programs, Phases: r.Phases, Timers: r.Timers,
 			Admission:     unitAdmission(admission, r.Spec.ID),
 			CompletionGap: completionGap(admission, r.Spec.ID, suiteOf),
 		})
