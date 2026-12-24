@@ -30,6 +30,33 @@ open often reads the disk.
 | 8 | Reading a transcript from its start for keep-alives | the 1,086 transcripts written that day hold 1.7 GB; there were 8 restarts | the design below |
 | 9 | Probing workspace locks | 2.5 ms of CPU a tick, 285 locks | after 6 lands |
 
+**Rows 1 to 3 are done** by `sidecar-cheap-rescan`. The table above is what they
+cost before; this is what the code cost before and after, run by itself in a
+program that only reads the live tree. The host was busy both times, so CPU is the
+number to compare and wall time is not. Disk reads are the kernel's count for that
+process. All on 2026-12-24.
+
+| # | What | Before (01:34, load 94, 8,540 files) | After (02:10, load 43, 9,426 files) |
+| --- | --- | --- | --- |
+| 1 | A scan with nothing changed | 0.45 to 0.69 s of CPU, 1.2 to 4.6 s of wall, 0.1 to 20.1 MB read, in five scans | 13 to 26 ms of CPU, 18 on average; 13 to 26 ms of wall; nothing read, in five scans |
+| 1 | The first scan of a process | the same | 0.24 s of CPU, 0.67 s of wall, 12.3 MB read |
+| 2 | Which dormant transcripts owe a re-derivation | 24 to 219 ms of CPU, 0.03 to 1.28 s of wall, up to 26 MB read, in two passes over 7,742 files | not taken by itself: one walk of about 4,300 cursors in memory, and no file is asked |
+| 3 | A refresh of the identity records | 17 to 24 ms of CPU, 20 to 111 ms of wall | 0.6 to 1.2 ms of CPU; 6 to 13 ms once every five minutes, when all are read again |
+| 3 | The identity check of a tick | 2.0 to 4.8 ms of CPU, two looks at every directory | 0.8 to 1.5 ms of CPU, one look at every directory and one at the links alone |
+
+- The first table's row 1 stands as it was read from the live process. Alone, the
+  scan was a little cheaper: its lower end is 0.45 s and it read at most 20.1 MB.
+- The second look of a tick stays. It runs right before the transcripts are read,
+  and a link that lands between the two looks would otherwise be missed by that
+  read, whose rows stay under the wrong conversation.
+- Row 2 was 0.11 s in the live process, inside the range above.
+- A scan now costs one stat for each directory, link, meta file and held
+  transcript, about 13 ms of system calls in a profile of 100 scans. It grows with
+  those, not with the number of transcripts.
+- From the landing on, `zettel_sidecar_scan_seconds`,
+  `zettel_sidecar_scan_directories_total` and `zettel_sidecar_read_bytes_total`
+  hold the live figures.
+
 Rows 1 to 3 and 9 add up to the idle cost, by arithmetic. The metric after the
 landing is what confirms it.
 
