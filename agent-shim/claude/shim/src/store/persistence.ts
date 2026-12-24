@@ -273,6 +273,9 @@ type PersistenceFailureKind =
   | "store_unavailable"
   | "unknown_agent"
   | "stale_pointer"
+  // The store cannot resume a cut watch from the write mark it had come to.
+  // The reader answers it itself, by opening from the last served pointer.
+  | "stale_write_mark"
   | "unknown_work"
   // A request THIS PROCESS malformed, refused before it could be answered — a
   // shim defect, never waited out and never read as an empty answer. Today

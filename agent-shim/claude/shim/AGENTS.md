@@ -752,9 +752,10 @@ way a refusal does.
    `link_fault` for a standing stream that ended while the session lived, and
    the shim's log held nothing at any level it runs at (workspace
    2b81f45a724642ef, 2026-09-13).
-   - An unasked end now takes the refused token's own recovery: re-open from
-     the LAST SERVED POINTER, on the read half's retry schedule, so a store
-     restart under a live shim does not sever every consumer's tail. It is
+   - An unasked end now takes the refused token's own recovery: the book is
+     opened again ("A cut tail is resumed by its write mark", below), on the
+     read half's retry schedule, so a store restart under a live shim does not
+     sever every consumer's tail. It is
      bounded by `UNASKED_END_BUDGET` consecutive ends that delivered nothing,
      after which the tail throws `store_unavailable` rather than spinning.
    - A watch the store ended because it OVERFLOWED (`ResourceExhausted`), and
@@ -791,8 +792,8 @@ on both store verbs; the shim holds no page budget of its own.
   book). The tail-only page is empty by request, so `newest` is what the
   session anchors on, and no extra page is read: it is noted as SERVED (a
   teardown concluding through that head ends at once instead of spending its
-  conclusion budget), it is the mark a refused or unasked-for end re-opens
-  from as `known_through` (never a repaint, which would replay history nobody
+  conclusion budget), it is the pointer a re-open without a usable write mark
+  states as `known_through` (never a repaint, which would replay history nobody
   asked for; a markless re-open happens only for a book that was empty, where
   everything is news), and `AgentPageSession.foundNothing` is exactly "the
   store named no newest" — what `watchAgent`'s unannounced-empty-book refusal
@@ -811,6 +812,29 @@ on both store verbs; the shim holds no page budget of its own.
 - **No history is read through a shim.** `ReadHistory` is retired
   (2026-10-28): the daemon reads every book from the store's read-only face
   (storeread.v1), so a conversation shows with no shim up.
+
+## A cut tail is resumed by its write mark
+
+A pointer names a line's POSITION, which an update and a retirement keep, so a
+re-open from the last served pointer never carries a line at or below it that
+was updated or retired while no watch stood. The store's write mark
+(store.v1 `StoreWriteMark`) covers every write, and `store/reader.ts` resumes a
+cut tail by it (`reopenCutTail`). The design and its refusals are
+`docs/protobuf-design/feed-watch-write-mark.md`.
+
+- The mark the tail holds is the open's, then the last one a frame stated. A
+  frame that states none moves none: the store replays what was missed in place
+  order and puts the mark on the LAST frame of it, so a replay cut part of the
+  way is resumed from before all of it.
+- During that replay the first frame at a pointer is withheld when the consumer
+  already holds it word for word, and a conclusion does not end the tail while
+  the rest is owed.
+- The re-open goes back to the last served pointer, with an INFO record naming
+  why, when the store states no mark in answer (it is older than marks and read
+  the opening as a repaint) or refuses the mark. A store that cannot answer is
+  retried by the mark.
+- The mark is the reader's own: no caller states one, and the daemon's re-opens
+  still state `known_through`.
 
 ## A retired line is relayed, never dropped
 
