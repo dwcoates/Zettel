@@ -54,7 +54,7 @@ capture."
                      (string-match-p regexp (cdr entry))))
               zettel-workspace-test-connect--logs))
 
-(defun zettel-workspace-test-connect--dial-stub (name host port request filter sentinel log-scope)
+(defun zettel-workspace-test-connect--dial-stub (name method host port request filter sentinel log-scope)
   "Stand in for `zettel-workspace-connect--open-socket' without dialing anything.
 Creates a pipe process (a real process object bound to no connection),
 records the exchange, and — when `zettel-workspace-test-connect--script' is set
@@ -69,7 +69,7 @@ records the exchange, and — when `zettel-workspace-test-connect--script' is se
                                      :coding 'no-conversion
                                      :filter #'ignore
                                      :sentinel #'ignore))
-         (record (list :name name :host host :port port :request request
+         (record (list :name name :method method :host host :port port :request request
                        :log-scope log-scope
                        :filter filter :sentinel sentinel :process process)))
     (push record zettel-workspace-test-connect--spawned)
@@ -205,9 +205,9 @@ delays."
     ;; Act
     (let ((envelope (zettel-workspace-connect-envelope-encode 0 payload)))
       ;; Assert
-      (should (= (zettel-workspace-connect--envelope-length envelope)
+      (should (= (zettel-workspace-connect--envelope-length envelope 0)
                  (string-bytes payload)))
-      (should (> (zettel-workspace-connect--envelope-length envelope)
+      (should (> (zettel-workspace-connect--envelope-length envelope 0)
                  (length payload))))))
 
 (ert-deftest zettel-workspace-test-connect-envelope-encode-writes-the-end-stream-flag ()
@@ -944,8 +944,8 @@ error."
              'error "elisp\\.connect\\.response-handler-error method=\"SelectWorkspace\" error=(error \"no tab to land on\")"))))
 
 (defun zettel-workspace-test-connect--timed-keys (open)
-  "Answer the stall-culprit keys timed while OPEN dials an exchange that is
-answered and ended.
+  "Answer the keys OPEN's exchange is timed under, from its dial to its end.
+Emacs reporting an end is a unit of its own around the exchange's, left out.
 OPEN is called with a connection and opens one exchange on it."
   (let ((zettel-workspace-stall-culprit--current nil)
         (zettel-workspace-stall-culprit--window nil)
@@ -954,7 +954,7 @@ OPEN is called with a connection and opens one exchange on it."
     (let ((record (zettel-workspace-test-connect--last-spawn)))
       (zettel-workspace-test-connect--feed record (zettel-workspace-test-connect--http 200 "{}"))
       (zettel-workspace-test-connect--exit record))
-    (sort (mapcar #'car zettel-workspace-stall-culprit--window)
+    (sort (remove '(process-output) (mapcar #'car zettel-workspace-stall-culprit--window))
           (lambda (a b) (string< (symbol-name (car a)) (symbol-name (car b)))))))
 
 (ert-deftest zettel-workspace-test-connect-unary-handlers-are-timed-under-their-method ()
@@ -2613,11 +2613,11 @@ Nothing happens until a test says so: a socket opens through
                  (delete-process process)))))))))
 
 (defun zettel-workspace-test-connect--dial (name &optional port)
-  "Dial PORT (4000 by default) as NAME, whose request is NAME too.
+  "Dial PORT (4000 by default) as NAME, whose rpc and request are NAME too.
 Answers what the real `zettel-workspace-connect--open-socket' does."
   (funcall (alist-get 'zettel-workspace-connect--open-socket
                       zettel-workspace-test--external-original-functions)
-           name "127.0.0.1" (or port 4000) name #'ignore
+           name name "127.0.0.1" (or port 4000) name #'ignore
            (lambda (process event)
              (setq zettel-workspace-test-connect--ends
                    (append zettel-workspace-test-connect--ends (list (list name process event)))))
@@ -2627,16 +2627,23 @@ Answers what the real `zettel-workspace-connect--open-socket' does."
   "Report PROCESS connected, as Emacs does from its loop."
   (funcall (process-sentinel process) process "open\n"))
 
-(defun zettel-workspace-test-connect--refuse (process &optional code)
+(defmacro zettel-workspace-test-connect--while-failed (process code &rest body)
+  "Run BODY while PROCESS stands failed with CODE, as Emacs leaves it."
+  (declare (indent 2))
+  `(let ((failed ,process)
+         (status (symbol-function 'process-status)))
+     (cl-letf (((symbol-function 'process-status)
+                (lambda (p) (if (and (eq p failed) (memq p (process-list)))
+                                'failed
+                              (funcall status p))))
+               ((symbol-function 'process-exit-status) (lambda (_p) ,code)))
+       ,@body)))
+
+(defun zettel-workspace-test-connect--fail-dial (process &optional code)
   "Report PROCESS's connection failing with CODE, as Emacs does from its loop.
 CODE is macOS's refusal by default.  Emacs leaves such a process undeleted."
-  (let ((code (or code 61))
-        (status (symbol-function 'process-status)))
-    (cl-letf (((symbol-function 'process-status)
-               (lambda (p) (if (and (eq p process) (memq p (process-list)))
-                               'failed
-                             (funcall status p))))
-              ((symbol-function 'process-exit-status) (lambda (_p) code)))
+  (let ((code (or code 61)))
+    (zettel-workspace-test-connect--while-failed process code
       (funcall (process-sentinel process) process (format "failed with code %d\n" code)))))
 
 (defun zettel-workspace-test-connect--run-armed (&optional late)
@@ -2645,6 +2652,10 @@ CODE is macOS's refusal by default.  Emacs leaves such a process undeleted."
     (setq zettel-workspace-test--clock (+ zettel-workspace-test--clock delay (or late 0)))
     (apply fn args)
     delay))
+
+(defun zettel-workspace-test-connect--run-all ()
+  "Run every armed timer, and those they arm, until none is left."
+  (while zettel-workspace-test-connect--armed (zettel-workspace-test-connect--run-armed)))
 
 (defun zettel-workspace-test-connect--dial-waits ()
   "Answer how many waits a whole bound of a dial counts."
@@ -2741,7 +2752,7 @@ CODE is macOS's refusal by default.  Emacs leaves such a process undeleted."
           (second (zettel-workspace-test-connect--dial "b")))
       (zettel-workspace-test-connect--open second)
       ;; Act
-      (zettel-workspace-test-connect--refuse first)
+      (zettel-workspace-test-connect--fail-dial first)
       ;; Assert
       (should (equal zettel-workspace-test-connect--written '("b"))))))
 
@@ -2749,7 +2760,7 @@ CODE is macOS's refusal by default.  Emacs leaves such a process undeleted."
   "A refused dial's exchange is told no socket ever stood."
   (zettel-workspace-test-connect--with-dials
     ;; Act
-    (zettel-workspace-test-connect--refuse (zettel-workspace-test-connect--dial "a"))
+    (zettel-workspace-test-connect--fail-dial (zettel-workspace-test-connect--dial "a"))
     ;; Assert
     (should (equal zettel-workspace-test-connect--ends
                    '(("a" nil "make client process failed: failed with code 61"))))))
@@ -2758,7 +2769,7 @@ CODE is macOS's refusal by default.  Emacs leaves such a process undeleted."
   "A refused dial is one ERROR record naming its address."
   (zettel-workspace-test-connect--with-dials
     ;; Act
-    (zettel-workspace-test-connect--refuse (zettel-workspace-test-connect--dial "a"))
+    (zettel-workspace-test-connect--fail-dial (zettel-workspace-test-connect--dial "a"))
     ;; Assert
     (should (= 1 (length (zettel-workspace-test-connect--logs-matching
                           'error "dial-failed name=\"a\" host=\"127.0.0.1\" port=4000 .*code 61"))))))
@@ -2777,7 +2788,7 @@ CODE is macOS's refusal by default.  Emacs leaves such a process undeleted."
       (should-not process)
       (should-not before)
       (should (equal zettel-workspace-test-connect--ends
-                     '(("a" nil "make client process failed: Too many open files")))))))
+                     '(("a" :unmade "make client process failed: Too many open files")))))))
 
 (ert-deftest zettel-workspace-test-connect-dial-that-signals-is-recorded-once ()
   "A dial Emacs refuses to make is one ERROR record and holds no place."
@@ -2806,7 +2817,7 @@ CODE is macOS's refusal by default.  Emacs leaves such a process undeleted."
                  (lambda (_p) (list 'file-error "make client process failed" "Connection refused"))))
         ;; Act
         (should-not (zettel-workspace-test-connect--dial "a"))
-        (zettel-workspace-test-connect--run-armed))
+        (zettel-workspace-test-connect--run-all))
       ;; Assert
       (should (equal zettel-workspace-test-connect--ends
                      '(("a" nil "make client process failed: Connection refused")))))))
@@ -2898,9 +2909,63 @@ CODE is macOS's refusal by default.  Emacs leaves such a process undeleted."
     ;; Arrange
     (let ((process (zettel-workspace-test-connect--dial "a")))
       ;; Act
-      (zettel-workspace-test-connect--refuse process)
+      (zettel-workspace-test-connect--fail-dial process)
+      (zettel-workspace-test-connect--run-all)
       ;; Assert
       (should-not (memq process (process-list))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-refused-is-deleted-on-a-later-turn ()
+  "A delete runs the other pending sentinels, so dials refused together would
+each end inside the one before, down to the end of Lisp's depth."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((process (zettel-workspace-test-connect--dial "a")))
+      ;; Act
+      (zettel-workspace-test-connect--fail-dial process)
+      ;; Assert
+      (should (memq process (process-list)))
+      (should (eq (process-sentinel process) #'ignore)))))
+
+(ert-deftest zettel-workspace-test-connect-dial-refused-behind-a-held-loop-ends-its-exchange ()
+  "A wait that comes due before Emacs reported the refusal reports it itself."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((process (zettel-workspace-test-connect--dial "a")))
+      ;; Act
+      (zettel-workspace-test-connect--while-failed process 61
+        (zettel-workspace-test-connect--run-armed 0.6))
+      ;; Assert
+      (should (equal zettel-workspace-test-connect--ends
+                     '(("a" nil "make client process failed: failed with code 61"))))
+      (should (= 1 (length (zettel-workspace-test-connect--logs-matching 'error "dial-failed")))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-hung-up-on-behind-a-held-loop-ends-its-exchange ()
+  "A wait that comes due before Emacs reported a hang-up reports it itself."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange: the end is there, and its sentinel has not run.
+    (let* ((process (zettel-workspace-test-connect--dial "a"))
+           (sentinel (process-sentinel process)))
+      (set-process-sentinel process #'ignore)
+      (delete-process process)
+      (set-process-sentinel process sentinel)
+      ;; Act
+      (zettel-workspace-test-connect--run-armed 0.6)
+      ;; Assert
+      (should (equal zettel-workspace-test-connect--ends
+                     (list (list "a" process "connection broken by remote peer\n")))))))
+
+(ert-deftest zettel-workspace-test-connect-dial-ended-is-told-past-a-throw-in-the-next-write ()
+  "A throw out of the write of the dial behind still leaves the end told."
+  (zettel-workspace-test-connect--with-dials
+    ;; Arrange
+    (let ((first (zettel-workspace-test-connect--dial "a")))
+      (zettel-workspace-test-connect--open (zettel-workspace-test-connect--dial "b"))
+      (setq zettel-workspace-test-connect--write (lambda (_request) (throw 'elsewhere nil)))
+      ;; Act
+      (catch 'elsewhere (zettel-workspace-test-connect--fail-dial first))
+      ;; Assert
+      (should (equal zettel-workspace-test-connect--ends
+                     '(("a" nil "make client process failed: failed with code 61")))))))
 
 (ert-deftest zettel-workspace-test-connect-dial-the-kernel-gave-up-on-is-not-refused ()
   "A connection that timed out in the kernel says nothing about who listens."
@@ -2908,7 +2973,7 @@ CODE is macOS's refusal by default.  Emacs leaves such a process undeleted."
     ;; Arrange
     (let ((process (zettel-workspace-test-connect--dial "a")))
       ;; Act
-      (zettel-workspace-test-connect--refuse process 60)
+      (zettel-workspace-test-connect--fail-dial process 60)
       ;; Assert
       (should (equal zettel-workspace-test-connect--ends
                      (list (list "a" process "make client process failed: failed with code 60")))))))
@@ -2948,7 +3013,7 @@ CODE is macOS's refusal by default.  Emacs leaves such a process undeleted."
     (let ((second (zettel-workspace-test-connect--dial "b")))
       (zettel-workspace-test-connect--open second)
       ;; Act
-      (zettel-workspace-test-connect--refuse second)
+      (zettel-workspace-test-connect--fail-dial second)
       ;; Assert
       (should (equal zettel-workspace-test-connect--ends
                      (list (list "b" second "failed with code 61\n"))))
@@ -3072,6 +3137,43 @@ no ERROR for the write that then fails."
       ;; Assert
       (should (zettel-workspace-test-connect--logs-matching
                'debug "elisp\\.connect\\.dial-opened name=\"a\" waited-ms=250")))))
+
+(ert-deftest zettel-workspace-test-connect-unmade-dial-is-not-unreached ()
+  "An editor out of descriptors says nothing about who listens."
+  ;; Act / Assert
+  (should-not (zettel-workspace-connect-failure-unreached-p
+               (zettel-workspace-connect--undelivered-failure
+                "AdoptHostWorkspace" "127.0.0.1:4000" :unmade "Too many open files"))))
+
+(defun zettel-workspace-test-connect--dial-timed-keys (open)
+  "Answer the keys timed when the dial OPEN makes on a connection opens."
+  (zettel-workspace-test-connect--with-dials
+    (cl-letf (((symbol-function 'zettel-workspace-connect--open-socket)
+               (alist-get 'zettel-workspace-connect--open-socket
+                          zettel-workspace-test--external-original-functions))
+              (zettel-workspace-stall-culprit--current nil)
+              (zettel-workspace-stall-culprit--window nil)
+              (zettel-workspace-stall-culprit--allocations nil))
+      (funcall open (zettel-workspace-test-connect--conn))
+      (zettel-workspace-test-connect--open
+       (plist-get (car zettel-workspace-test-connect--sockets) :process))
+      (should zettel-workspace-test-connect--written)
+      (mapcar #'car zettel-workspace-stall-culprit--window))))
+
+(ert-deftest zettel-workspace-test-connect-unary-dial-is-timed-under-its-method ()
+  "A stall's culprit names an rpc, and the daemon refuses a name that is none."
+  ;; Act / Assert
+  (should (equal (zettel-workspace-test-connect--dial-timed-keys
+                  (lambda (conn) (zettel-workspace-connect-unary conn "ReportLatencies" "{}"
+                                                           :timeout :none)))
+                 '((process-sentinel . "ReportLatencies")))))
+
+(ert-deftest zettel-workspace-test-connect-stream-dial-is-timed-under-its-method ()
+  "A stream's dial is timed under its rpc, not its socket's name."
+  ;; Act / Assert
+  (should (equal (zettel-workspace-test-connect--dial-timed-keys
+                  (lambda (conn) (zettel-workspace-connect-stream conn "WatchDaemon" "{}" #'ignore #'ignore)))
+                 '((process-sentinel . "WatchDaemon")))))
 
 (ert-deftest zettel-workspace-test-connect-unary-dial-out-of-time-is-not-unreached ()
   "A daemon that did not accept in time may still be there, so a retry goes on."

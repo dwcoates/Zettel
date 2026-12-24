@@ -918,12 +918,14 @@ waited there ran the event loop inside it, and pushes were lost."
           (progn
             (zettel-workspace-connect-stream
              conn "WatchDaemon" zettel-workspace-itest-connect--watch-daemon-body
-             (lambda (_push)
-               (setq depth (1+ depth) deepest (max deepest depth) pushes (1+ pushes))
-               (zettel-workspace-connect-unary
-                conn "RegisterWorkspace" (json-serialize '((dir . "/tmp/itest-ws")))
-                :on-response (lambda (_answer) (setq answers (1+ answers))))
-               (setq depth (1- depth)))
+             ;; The stream's own opening pushes are not counted.
+             (lambda (push)
+               (when (assq 'drainCancelled push)
+                 (setq depth (1+ depth) deepest (max deepest depth) pushes (1+ pushes))
+                 (zettel-workspace-connect-unary
+                  conn "RegisterWorkspace" (json-serialize '((dir . "/tmp/itest-ws")))
+                  :on-response (lambda (_answer) (setq answers (1+ answers))))
+                 (setq depth (1- depth))))
              #'ignore)
             (zettel-workspace-itest--await-subscriber daemon "daemon")
             ;; Act.

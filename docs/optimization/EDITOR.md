@@ -135,7 +135,7 @@ Left alone, and why:
   workspace switch that is 4 ms later at the median, 18 ms at p90 and 37 ms at p95
   (954 switches over two days). The frame and the page have moved by then.
 - **What can still hold the editor**: a request of more than about 700 KB to a
-  daemon that accepts and does not read, for one 2.5 s bound, and the calls that wait for an answer by
+  daemon that accepts and does not read, for a 2.5 s bound each, and the calls that wait for an answer by
   contract. Each is bounded by its own timeout, 10 s unless it names another.
   On the input path: finding the entry next to one in the composer's list
   (`prompt-entries.el`), naming and creating a workspace (`verbs.el`) and rolling
