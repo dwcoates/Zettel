@@ -3946,9 +3946,11 @@ type fakeSessions struct {
 	// start that follows a bind, and the only one that tells the shim to adopt
 	// the resumed conversation as the workspace's book.
 	rebound []ids.WorkspaceID
-	// efforts is every SetEffort asked of the fleet; effortErr its answer.
-	efforts   []effortCall
-	effortErr error
+	// efforts is every PickEffort asked of the fleet; effortErr its answer,
+	// and effortDeferred answers a pick a running turn defers.
+	efforts        []effortCall
+	effortErr      error
+	effortDeferred bool
 	// switches is every SwitchEffort asked of the fleet.
 	switches []effortCall
 	// remoteChanges is every SetRemoteControl asked of the fleet, answered
@@ -3988,10 +3990,11 @@ type stopCall struct {
 	Force bool
 }
 
-// SetEffort records the level asked for and answers effortErr.
-func (s *fakeSessions) SetEffort(_ context.Context, _ dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error {
+// PickEffort records the level asked for and answers effortErr, landed when
+// there is none and no turn defers it.
+func (s *fakeSessions) PickEffort(_ context.Context, _ dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) (bool, error) {
 	s.efforts = append(s.efforts, effortCall{WS: ws, Level: level})
-	return s.effortErr
+	return s.effortErr == nil && !s.effortDeferred, s.effortErr
 }
 
 // SwitchEffort records the ask; the fleet's switch runs off the caller's

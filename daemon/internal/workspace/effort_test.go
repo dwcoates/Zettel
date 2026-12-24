@@ -739,3 +739,217 @@ func TestAPutBackAHandoverCutIsNoFailure(t *testing.T) {
 		t.Errorf("info records = %v, want one carrying the cause", records)
 	}
 }
+
+// vendorRefusedEffort is the shim's refusal of a switch, with DETAIL.
+func vendorRefusedEffort(detail string) *shimv1.SetSessionEffortResponse {
+	return effortFailure(&shimv1.SetSessionEffortFailure{
+		Detail: detail,
+		Cause:  &shimv1.SetSessionEffortFailure_VendorRefused{VendorRefused: &shimv1.SetSessionEffortVendorRefused{}},
+	})
+}
+
+func TestPickEffortWithNoTurnRunningAnswersTheShimsOutcome(t *testing.T) {
+	tests := []struct {
+		name       string
+		response   *shimv1.SetSessionEffortResponse
+		wantLanded bool
+		wantArm    string
+		wantPicked conversationv1.AgentEffortLevel
+	}{
+		{name: "a level the shim confirmed", wantLanded: true, wantPicked: effortHigh},
+		{name: "a level the vendor refused", response: vendorRefusedEffort("the vendor said no"), wantArm: "vendor_refused"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFleetFixture(t)
+			ws := f.workspace("w1")
+			if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
+				t.Fatalf("Start: %v", err)
+			}
+			f.client.effortResponse = tt.response
+
+			// Act.
+			landed, err := f.fleet.PickEffort(context.Background(), f.log.logger, ws.ID, effortHigh)
+
+			// Assert.
+			arm := ""
+			var refusal *ShimRefusal
+			if errors.As(err, &refusal) {
+				arm = refusal.Arm
+			}
+			if landed != tt.wantLanded || arm != tt.wantArm || (err != nil) != (tt.wantArm != "") {
+				t.Fatalf("PickEffort = (%v, %v), want landed %v and the refusal %q", landed, err, tt.wantLanded, tt.wantArm)
+			}
+			if f.picked != tt.wantPicked {
+				t.Errorf("picked = %v, want %v", f.picked, tt.wantPicked)
+			}
+		})
+	}
+}
+
+func TestPickEffortNeverWaitsOutATurn(t *testing.T) {
+	tests := []struct {
+		name string
+		// opensLate opens the turn only once the shim holds the switch.
+		opensLate bool
+		response  *shimv1.SetSessionEffortResponse
+		level     string
+		message   string
+	}{
+		{name: "a turn already running", level: "info", message: "put the pick in effect"},
+		{name: "a turn that opens while the shim is asked", opensLate: true, level: "info", message: "put the pick in effect"},
+		{name: "a refusal at the turn's end is an error", response: vendorRefusedEffort("the vendor said no"),
+			level: "error", message: "the shim did not switch the effort"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the shim holds the switch until the turn ends.
+			f := newFleetFixture(t)
+			ws := f.workspace("w1")
+			if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
+				t.Fatalf("Start: %v", err)
+			}
+			turnEnds := make(chan struct{})
+			f.client.effortHold, f.client.effortAsked = turnEnds, make(chan struct{}, 1)
+			f.client.effortResponse = tt.response
+			f.watcher.turnOpened = make(chan struct{})
+			if tt.opensLate {
+				go func() {
+					<-f.client.effortAsked
+					close(f.watcher.turnOpened)
+				}()
+			} else {
+				close(f.watcher.turnOpened)
+			}
+
+			// Act: answered with the shim still holding the switch.
+			landed, err := f.fleet.PickEffort(context.Background(), f.log.logger, ws.ID, effortHigh)
+
+			// Assert.
+			if landed || err != nil {
+				t.Fatalf("PickEffort = (%v, %v), want it answered as not landed yet", landed, err)
+			}
+			if f.picked != effortHigh {
+				t.Errorf("picked = %v, want the pick kept while the turn runs", f.picked)
+			}
+			close(turnEnds)
+			awaitSwitch(t, f, tt.level, tt.message)
+		})
+	}
+}
+
+func TestPickEffortItsCallerLeftGoesOnToLand(t *testing.T) {
+	// Arrange.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	answers := make(chan struct{})
+	f.client.effortHold = answers
+	ctx, leave := context.WithCancel(context.Background())
+	leave()
+
+	// Act.
+	landed, err := f.fleet.PickEffort(ctx, f.log.logger, ws.ID, effortHigh)
+
+	// Assert.
+	if landed || !errors.Is(err, context.Canceled) {
+		t.Fatalf("PickEffort = (%v, %v), want the caller's cancellation", landed, err)
+	}
+	close(answers)
+	awaitSwitch(t, f, "info", "put the pick in effect")
+	if f.picked != effortHigh {
+		t.Errorf("picked = %v, want the switch landed all the same", f.picked)
+	}
+}
+
+func TestAnEffortSwitchALaterOneReplacedIsNoError(t *testing.T) {
+	// Arrange: the shim refuses the switch once a later one was asked.
+	f := newFleetFixture(t)
+	ws := f.workspace("w1")
+	if err := f.fleet.Start(context.Background(), ws.ID); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	f.client.effortResponse = vendorRefusedEffort("a later SetSessionEffort replaced this one before the turn ended")
+	f.client.effortHold, f.client.effortAsked = make(chan struct{}), make(chan struct{}, 1)
+	answered := make(chan error, 1)
+	go func() {
+		answered <- f.fleet.SetEffort(context.Background(), f.log.logger, ws.ID, effortHigh)
+	}()
+	<-f.client.effortAsked
+	f.fleet.effortAsks.begin(ws.ID)
+
+	// Act.
+	close(f.client.effortHold)
+	err := <-answered
+
+	// Assert.
+	var refusal *ShimRefusal
+	if !errors.As(err, &refusal) {
+		t.Fatalf("err = %v, want the shim's refusal kept", err)
+	}
+	if records := recordsAt(f.log, opSetEffort, "error"); len(records) != 0 {
+		t.Errorf("error records = %v, want none", records)
+	}
+	if records := recordsAt(f.log, opSetEffort, "info"); len(records) != 1 || records[0]["effort"] != effortHigh.String() || records[0]["cause"] == nil {
+		t.Errorf("info records = %v, want one naming the level and the cause", records)
+	}
+}
+
+func TestAConfirmedEffortStandsOverThePickAskedFor(t *testing.T) {
+	tests := []struct {
+		name string
+		act  func(p *effortPick)
+	}{
+		{name: "confirmed first", act: func(p *effortPick) { p.confirm(effortLow); p.keep(effortHigh) }},
+		{name: "kept first", act: func(p *effortPick) { p.keep(effortHigh); p.confirm(effortLow) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			var recorded conversationv1.AgentEffortLevel
+			pick := &effortPick{record: func(level conversationv1.AgentEffortLevel) { recorded = level }}
+
+			// Act.
+			tt.act(pick)
+
+			// Assert.
+			if recorded != effortLow {
+				t.Fatalf("recorded = %v, want the confirmed low", recorded)
+			}
+		})
+	}
+}
+
+func TestSetEffortRecordsALandingOnlyOnceTheSwitchLanded(t *testing.T) {
+	tests := []struct {
+		name     string
+		deferred bool
+		want     int
+	}{
+		{name: "a switch that landed", want: 1},
+		{name: "a switch a running turn defers", deferred: true, want: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			f.workspace("w1", t.TempDir())
+			f.cards.efforts, f.cards.hasEfforts = []conversationv1.AgentEffortLevel{effortHigh}, true
+			f.fleet.effortDeferred = tt.deferred
+
+			// Act.
+			err := f.verbs.SetEffort(context.Background(), "w1", effortHigh)
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("SetEffort: %v", err)
+			}
+			if got := len(recordsAt(f.log, opSetEffort, "info")); got != tt.want {
+				t.Fatalf("landed records = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}

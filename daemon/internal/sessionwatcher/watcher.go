@@ -177,6 +177,8 @@ type watcher struct {
 	linkNow atomic.Int32
 
 	turn *ids.TurnID
+	// turnOpened is closed exactly while turn is set (setTurnLocked).
+	turnOpened chan struct{}
 	// factsTurn is the turn a PURE ATTACH's re-announced facts stood in
 	// flight: one the shim was already running when this watcher attached. No StartTurn of this
 	// watcher's will ever name the main agent for it, so its main-watch
@@ -541,17 +543,18 @@ func start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 
 	runCtx, cancel := context.WithCancel(ctx)
 	w := &watcher{
-		ws:     ws,
-		sinks:  sinks,
-		clock:  sinks.Clock,
-		log:    log.With(dlog.Context{"workspace_id": string(ws)}),
-		ctx:    runCtx,
-		cancel: cancel,
-		link:   shimclient.LinkConnected,
-		agents: map[string]*agentWatch{},
-		shells: map[string]*shellWatch{},
-		live:   map[string]*liveItem{},
-		known:  map[string]*conversationv1.HistoryPointer{},
+		turnOpened: make(chan struct{}),
+		ws:         ws,
+		sinks:      sinks,
+		clock:      sinks.Clock,
+		log:        log.With(dlog.Context{"workspace_id": string(ws)}),
+		ctx:        runCtx,
+		cancel:     cancel,
+		link:       shimclient.LinkConnected,
+		agents:     map[string]*agentWatch{},
+		shells:     map[string]*shellWatch{},
+		live:       map[string]*liveItem{},
+		known:      map[string]*conversationv1.HistoryPointer{},
 
 		described: map[string]*conversationv1.AgentDetachedWork{},
 		pending:   map[string]*conversationv1.DetachedWorkId{},
@@ -705,6 +708,27 @@ func (w *watcher) TurnInFlight() *ids.TurnID {
 	}
 	turn := *w.turn
 	return &turn
+}
+
+// TurnOpened answers a channel that is closed once a turn is in flight: at
+// once when one already is.
+func (w *watcher) TurnOpened() <-chan struct{} {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.turnOpened
+}
+
+// setTurnLocked stands TURN in flight, nil for none. It is the one writer of
+// w.turn, so the latch TurnOpened answers never disagrees with it. w.mu is
+// held.
+func (w *watcher) setTurnLocked(turn *ids.TurnID) {
+	switch {
+	case w.turn == nil && turn != nil:
+		close(w.turnOpened)
+	case w.turn != nil && turn == nil:
+		w.turnOpened = make(chan struct{})
+	}
+	w.turn = turn
 }
 
 // Free reports freeness: no turn in flight, an empty live-work set, a vendor
@@ -1006,7 +1030,7 @@ func (w *watcher) standTurnLocked(turn ids.TurnID, operation string, message log
 		return false
 	}
 	before := ids.Optional(w.turn)
-	w.turn = &turn
+	w.setTurnLocked(&turn)
 	w.turnAccepted = true
 	if w.adopted != nil && *w.adopted != turn {
 		w.adopted = nil
@@ -1042,7 +1066,7 @@ func (w *watcher) OnTurnOpenFailed(ws ids.WorkspaceID, turn ids.TurnID) {
 		return
 	}
 	before := ids.Optional(w.turn)
-	w.turn = nil
+	w.setTurnLocked(nil)
 	w.log.Debug("daemon.sessionwatcher.turn_open_failed", "the shim refused a turn; it no longer stands in flight", dlog.Context{
 		"turn_id": string(turn), "state": "turn_in_flight", "before": before, "after": "",
 	})

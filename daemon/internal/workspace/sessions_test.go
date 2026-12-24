@@ -70,6 +70,8 @@ type fakeClient struct {
 	// effortHold, when set, holds each SetSessionEffort until it is closed,
 	// as the shim holds a switch asked mid-turn until the turn ends.
 	effortHold chan struct{}
+	// effortAsked, when set, is sent each SetSessionEffort before it is held.
+	effortAsked chan struct{}
 	// autoCompactions is every SetSessionAutoCompaction asked;
 	// autoCompactionResponse and autoCompactionErr script its answer, and
 	// autoCompactionAsked, when set, is sent each request.
@@ -391,6 +393,9 @@ func (c *fakeClient) PID() int { return c.pid }
 // scripted it confirms the level asked for.
 func (c *fakeClient) SetSessionEffort(_ context.Context, req *shimv1.SetSessionEffortRequest) (*shimv1.SetSessionEffortResponse, error) {
 	c.efforts = append(c.efforts, req)
+	if c.effortAsked != nil {
+		c.effortAsked <- struct{}{}
+	}
 	if c.effortHold != nil {
 		<-c.effortHold
 	}
@@ -562,6 +567,8 @@ type fakeWatcher struct {
 	closed bool
 	// turn is what TurnInFlight answers, nil for an idle session.
 	turn *ids.TurnID
+	// turnOpened is what TurnOpened answers.
+	turnOpened chan struct{}
 	// live is what LiveWork answers.
 	live sessionwatcher.LiveWorkSet
 	// standDown is the fixture's shared step order, appended to when the
@@ -677,6 +684,9 @@ func (w *fakeWatcher) AwaitSessionFacts(context.Context) error { return w.factsE
 func (w *fakeWatcher) AwaitMainWatching(context.Context) error { return nil }
 
 func (w *fakeWatcher) TurnInFlight() *ids.TurnID { return w.turn }
+
+// TurnOpened answers turnOpened, nil for a session no turn opens on.
+func (w *fakeWatcher) TurnOpened() <-chan struct{} { return w.turnOpened }
 
 func (w *fakeWatcher) RetryOwed() bool { return false }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"zettel/daemon/internal/standdown"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -55,7 +56,7 @@ func (v *verbs) SetEffort(ctx context.Context, ws ids.WorkspaceID, level convers
 		return refuse(log, "SetEffort", ArmEffortNotSupported,
 			fmt.Sprintf("the selector served %v and never offered %v", served, level), false)
 	}
-	err = v.deps.Sessions.SetEffort(ctx, log, ws, level)
+	landed, err := v.deps.Sessions.PickEffort(ctx, log, ws, level)
 	if refusedNoSession(err) {
 		// A PICK WITH NO SHIM STARTS ONE (owner request, 2026-10-29). The
 		// topbar holds the pick, which every start puts back in force
@@ -73,18 +74,114 @@ func (v *verbs) SetEffort(ctx context.Context, ws ids.WorkspaceID, level convers
 	if err != nil {
 		return err
 	}
-	log.Info(opSetEffort, "the effort change landed", dlog.Context{"effort": level.String()})
+	if landed {
+		log.Info(opSetEffort, "the effort change landed", dlog.Context{"effort": level.String()})
+	}
 	return nil
+}
+
+// effortAsks numbers the effort switches asked of each workspace's shim, so a
+// switch the shim answers knows whether a later one was asked meanwhile.
+type effortAsks struct {
+	mu   sync.Mutex
+	last map[ids.WorkspaceID]uint64
+}
+
+// begin numbers one switch asked of WS's shim and answers whether a later one
+// has been asked since.
+func (a *effortAsks) begin(ws ids.WorkspaceID) (replaced func() bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.last == nil {
+		a.last = map[ids.WorkspaceID]uint64{}
+	}
+	a.last[ws]++
+	number := a.last[ws]
+	return func() bool {
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.last[ws] != number
+	}
+}
+
+// effortPick is one pick's record on the topbar. The level the shim confirms
+// stands over the level asked for, whichever is recorded first.
+type effortPick struct {
+	mu        sync.Mutex
+	confirmed bool
+	record    func(conversationv1.AgentEffortLevel)
+}
+
+// confirm records LEVEL, which the shim put in effect.
+func (p *effortPick) confirm(level conversationv1.AgentEffortLevel) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.confirmed = true
+	p.record(level)
+}
+
+// keep records LEVEL, which was asked for, unless the shim confirmed one.
+func (p *effortPick) keep(level conversationv1.AgentEffortLevel) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.confirmed {
+		p.record(level)
+	}
+}
+
+// PickEffort asks the workspace's shim for LEVEL off the caller's goroutine
+// and answers the outcome: LANDED once the shim confirmed the level.
+//
+// THE CALLER NEVER WAITS ON A TURN. The shim holds a switch asked mid-turn
+// until that turn ends, which has no bound, so a call held for it was given up
+// on, asked again, and cut by whichever daemon exited meanwhile (2026-12-24
+// 08:33:50Z, one-go-listing). With a turn running, or one that opens while the
+// shim is asked, the pick is recorded and the call answered; the switch goes
+// on under the fleet's lifetime and lands when the turn ends. A refusal that
+// arrives only then is recorded at ERROR (setEffort). A refusal with no turn
+// running is the shim's prompt answer, and is the caller's.
+func (f *Fleet) PickEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) (landed bool, err error) {
+	// NO WATCHER, NO TURN TO WAIT OUT: a nil channel leaves the outcome alone
+	// to answer.
+	var turnOpened <-chan struct{}
+	if watcher, up := f.sessionWatcher(ws); up {
+		turnOpened = watcher.TurnOpened()
+	}
+	pick := &effortPick{record: func(level conversationv1.AgentEffortLevel) { f.deps.Topbar.SetPickedEffort(ws, level) }}
+	outcome := make(chan error, 1)
+	f.Detach(ws, func(life context.Context) { outcome <- f.setEffort(life, log, ws, level, pick) })
+	select {
+	case err := <-outcome:
+		return err == nil, err
+	case <-turnOpened:
+	case <-ctx.Done():
+		return false, fmt.Errorf("set effort on %q: %w", ws, ctx.Err())
+	}
+	// AN ANSWER ALREADY IN IS THE CALLER'S, though a turn opened beside it.
+	select {
+	case err := <-outcome:
+		return err == nil, err
+	default:
+	}
+	pick.keep(level)
+	log.Info(opSetEffort, "a turn is running; the pick is kept and the shim switches to it when the turn ends", dlog.Context{"effort": level.String()})
+	return false, nil
 }
 
 // SetEffort asks the workspace's shim for LEVEL and, once the shim confirms
 // it, states it to the topbar, which keeps it for the rest of the session.
 func (f *Fleet) SetEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error {
+	return f.setEffort(ctx, log, ws, level, &effortPick{record: func(level conversationv1.AgentEffortLevel) { f.deps.Topbar.SetPickedEffort(ws, level) }})
+}
+
+// setEffort is SetEffort recording the level on PICK.
+func (f *Fleet) setEffort(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel, pick *effortPick) error {
 	client, ok := f.Client(ws)
 	if !ok {
 		log.Info(opSetEffort, "the workspace has no session to set an effort on", dlog.Context{"effort": level.String()})
 		return &ShimRefusal{Verb: "SetSessionEffort", Arm: ArmShimNoSession, Detail: "the workspace has no live session"}
 	}
+	replaced := f.effortAsks.begin(ws)
 	effective, err := applyEffort(ctx, client, level)
 	if switchFoundNoShim(err) {
 		// A SHIM GONE OR UNREACHABLE HOLDS NO SESSION TO SWITCH, the same
@@ -107,7 +204,7 @@ func (f *Fleet) SetEffort(ctx context.Context, log dlog.Logger, ws ids.Workspace
 		// here so that every later start of the session holds it too, and the
 		// caller is answered that the workspace moved (2026-12-24 05:40:58Z,
 		// effort-survives-daemon-handover: recorded at ERROR, the pick lost).
-		f.deps.Topbar.SetPickedEffort(ws, level)
+		pick.keep(level)
 		log.Info(opSetEffort, "the workspace moved to another daemon with the effort switch still waiting in its shim; the pick is kept", dlog.Context{
 			"effort": level.String(), "cause": err.Error(),
 		})
@@ -132,13 +229,24 @@ func (f *Fleet) SetEffort(ctx context.Context, log dlog.Logger, ws ids.Workspace
 		})
 		return err
 	}
+	if err != nil && replaced() {
+		// A LATER SWITCH REPLACED THIS ONE: the shim holds one switch per turn
+		// and refuses the earlier when a later is asked. The later one's
+		// outcome is the workspace's (2026-12-24 08:36:34Z, one-go-listing: a
+		// second pick during one turn recorded the first at ERROR).
+		log.Info(opSetEffort, "a later effort switch replaced this one before the shim put it in effect", dlog.Context{
+			"effort": level.String(), "cause": err.Error(),
+		})
+		return fmt.Errorf("set effort on %q: %w", ws, err)
+	}
 	if err != nil {
 		log.Error(opSetEffort, "the shim did not switch the effort", dlog.Context{
 			"effort": level.String(), "cause": err.Error(),
 		})
 		return fmt.Errorf("set effort on %q: %w", ws, err)
 	}
-	f.deps.Topbar.SetPickedEffort(ws, effective)
+	pick.confirm(effective)
+	log.Info(opSetEffort, "put the pick in effect", dlog.Context{"effort": level.String(), "effective": effective.String()})
 	return nil
 }
 

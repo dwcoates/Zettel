@@ -69,8 +69,9 @@ func (s *server) SetDefaultModel(
 }
 
 // SetEffort switches the session's reasoning effort to the echoed level. It is
-// answered once the shim has the level in effect, which is after the running
-// turn ends; the selector's new state arrives on the topbar stream.
+// answered once the shim has the level in effect, or, with a turn running, once
+// the pick is recorded for that turn's end; the selector's new state arrives on
+// the topbar stream.
 func (s *server) SetEffort(
 	ctx context.Context,
 	req *connect.Request[zettelv1.SetEffortRequest],

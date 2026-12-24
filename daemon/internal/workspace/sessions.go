@@ -417,6 +417,8 @@ func (l *live) held() bool {
 // place, and it is what Deps.Sessions, Deps.Shim and Deps.Freeness are wired
 // from, so the four answers cannot disagree about one workspace.
 type Fleet struct {
+	// effortAsks numbers the effort switches asked of each workspace's shim.
+	effortAsks  effortAsks
 	deps        FleetDeps
 	probe       ProbeFunc
 	awaitLock   AwaitLockFunc

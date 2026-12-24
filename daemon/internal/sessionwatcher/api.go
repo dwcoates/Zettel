@@ -773,6 +773,10 @@ type Watcher interface {
 	NoteHistoryLoaded(agent *conversationv1.AgentId, page *conversationv1.HistoryPage, newest bool)
 	// TurnInFlight reports the open turn, nil when none is.
 	TurnInFlight() *ids.TurnID
+	// TurnOpened answers a channel closed once a turn is in flight, at once
+	// when one already is: what a caller that must not wait out a turn waits
+	// on beside its own answer.
+	TurnOpened() <-chan struct{}
 	// RetryOwed reports that the shim's latest statement of its vendor-error
 	// retry (conversation.v1.SessionVendorErrorRetry) is a retry still to be
 	// made: scheduled at an instant, or waiting for the network. A retry
