@@ -3,7 +3,7 @@
  *
  * # The spawn contract, whole
  *
- *   node dist/main.js --listen <uds> --store-socket <uds> --log-fd 3 --warnings-fd 6 [--spawn-gate-fd 4] [--ready-fd 5] [--fake]
+ *   node --max-semi-space-size=1 dist/main.js --listen <uds> --store-socket <uds> --log-fd 3 --warnings-fd 6 [--spawn-gate-fd 4] [--ready-fd 5] [--fake]
  *   node dist/main.js --version
  *
  * The inherited descriptors (fd 3 the log, fd 4 the spawn gate, fd 5 the

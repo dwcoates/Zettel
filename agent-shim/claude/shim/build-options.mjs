@@ -19,18 +19,24 @@ const dir = path.dirname(fileURLToPath(import.meta.url));
  *
  * V8 keeps a script's whole source in memory for the process's life, at ONE
  * byte a character while every character is Latin-1 and at TWO for all of them
- * as soon as one is not. The shim's 2.9MB bundle held 92 em dashes in comments
- * and one curly quote in a regular expression, and so 5.9MB of every shim's
- * heap (measured 2026-12-23).
+ * as soon as one is not. The shim's 2.8MB bundle held a few dozen em dashes in
+ * comments and one curly quote in a regular expression, and so 5.6MB of every
+ * shim's heap (measured 2026-12-23).
  *
  * esbuild already escapes strings (its default charset). What it leaves are
  * comments, where an escape is only text, and regular expressions, where it
- * names the same character. A TAGGED TEMPLATE would be the one place an escape
- * changes what the program reads (`raw`), so bundleOptions has esbuild write
- * templates as strings and the output holds none.
+ * names the same character. A character there may already stand behind a
+ * backslash of its own, which means the character alone: that backslash is
+ * dropped, since it would otherwise escape the new escape's own. A TAGGED
+ * TEMPLATE would be the one place an escape changes what the program reads
+ * (`raw`), so bundleOptions has esbuild write templates as strings and the
+ * output holds none.
  */
 export function asciiSource(source) {
-  return source.replace(/[^\x00-\x7f]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return source.replace(/(\\*)([\u0080-\uffff])/g, (_, backslashes, unit) => {
+    const own = backslashes.length % 2 === 1 ? backslashes.slice(1) : backslashes;
+    return `${own}\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`;
+  });
 }
 
 /** {@link asciiSource} over the finished bundle, as an esbuild plugin. */

@@ -200,7 +200,7 @@ read as free.
 
 ## Shim spawn (the common contract, verbatim)
 
-`node <module>/agent-shim/claude/shim/dist/main.js --listen <uds> --store-socket <store uds> --log-fd 3 [--fake]`
+`node --max-semi-space-size=1 <module>/agent-shim/claude/shim/dist/main.js --listen <uds> --store-socket <store uds> --log-fd 3 --warnings-fd 6 [--spawn-gate-fd 4] [--ready-fd 5] [--fake]`
 (the store socket is ALWAYS passed explicitly: `-store-socket` flag beats
 env `ZETTEL_STORE_SOCKET` beats the default
 `$ZETTEL_HOME/sock/store.sock`),
@@ -209,7 +209,9 @@ env = the daemon's OWN environment passed through (never an allowlist) with
 `ZETTEL_STATE_DIR`, `SHIM_BUILD_SHA`, `ZETTEL_SESSION_ID=<HostSessionId.value>`
 (log correlation only), `ZETTEL_WORKSPACE_DIR=<workspace dir>` (which
 workspace `zettel ... here` names when its caller runs in a separate
-worktree nested under a workspace's directory) set/overridden, and in tests
+worktree nested under a workspace's directory),
+`MallocSpaceEfficient=1` (which the shim takes off its environment, so nothing
+it starts inherits it) set/overridden, and in tests
 `ZETTEL_FORBID_VENDOR_CALLS=1` (which also forces `--fake` onto the argv);
 cwd is the workspace dir; fd 3 is the
 already-open shim log sink (never a pipe to the daemon's stderr). Process

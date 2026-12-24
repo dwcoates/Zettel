@@ -36,7 +36,7 @@ the vendor (`ZETTEL_FORBID_VENDOR_CALLS=1` in every process).
   `ScriptFailure(dir, exit, stderr, match...)`, `SetPaths`.
 - `Register(t, d, repo) WorkspaceRef` via RegisterWorkspace.
 - Fake shim (`daemon/integration/fakeshim`, a Go `main`): accepts the real
-  argv (`<main.js> --listen <uds> --store-socket <p> --log-fd 3 [--fake]`),
+  argv (`--max-semi-space-size=1 <main.js> --listen <uds> --store-socket <p> --log-fd 3 [--fake]`),
   takes the two kernel locks exactly as the shim contract states (workspace
   lock keyed by cwd; session lock keyed by the vendor session id once
   StartSession assigns one), writes JSONL to fd 3, serves shim.v1 on the

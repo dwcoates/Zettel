@@ -41,6 +41,8 @@ describe("asciiSource", () => {
     { what: "a regular expression", source: "/can\u2019t/", want: "/can\\u2019t/" },
     { what: "a Latin-1 character", source: "/* \u00e9 */", want: "/* \\u00e9 */" },
     { what: "a character beyond the basic plane", source: "/\u{1F600}/", want: "/\\ud83d\\ude00/" },
+    { what: "a character behind a backslash of its own", source: "/a\\\u2014b/", want: "/a\\u2014b/" },
+    { what: "a character behind an escaped backslash", source: "/a\\\\\u2014b/", want: "/a\\\\\\u2014b/" },
   ])("escapes $what", ({ source, want }) => {
     expect(asciiSource(source)).toBe(want);
   });
@@ -53,7 +55,7 @@ describe("a bundle built with bundleOptions", () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "shim-ascii-bundle-"));
     const entry = path.join(dir, "entry.js");
     const outfile = path.join(dir, "out", "bundle.mjs");
-    writeFileSync(entry, "export function f() {\n  // kept \u2014 here\n  return [/can\u2019t/.test('can\u2019t'), '\u00e9', String.raw`\u00e9\\n`];\n}\n");
+    writeFileSync(entry, "export function f() {\n  // kept \u2014 here\n  return [/can\u2019t/.test('can\u2019t'), /a\\\u2014b/.test('a\u2014b'), '\u00e9', String.raw`\u00e9\\n`];\n}\n");
 
     // Act.
     await build({ ...bundleOptions(entry, outfile), logLevel: "silent" });
@@ -61,7 +63,7 @@ describe("a bundle built with bundleOptions", () => {
     const { f } = (await import(outfile)) as { f: () => unknown };
 
     // Assert.
-    expect(/[^\x00-\x7f]/.test(written)).toBe(false);
-    expect(f()).toEqual([true, "\u00e9", "\u00e9\\n"]);
+    expect(/[\u0080-\uffff]/.test(written)).toBe(false);
+    expect(f()).toEqual([true, true, "\u00e9", "\u00e9\\n"]);
   });
 });
