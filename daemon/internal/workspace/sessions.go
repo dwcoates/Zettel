@@ -238,6 +238,9 @@ type FleetDeps struct {
 	// Deliveries holds a fork's PARENT's turn sequence while the fork is made
 	// (forking.go): the prompt queue's Exclusively.
 	Deliveries DeliveryExclusion
+	// ForkPeers says which daemon serves a fork's parent and reaches it when it
+	// is not this one.
+	ForkPeers ForkPeers
 	// Standing reads a workspace's serving standing (Ownership.Standing) at
 	// bring-up: a daemon never brings up or adopts the shim of a workspace it
 	// handed over or never had in its served set. Required.

@@ -1,0 +1,107 @@
+// endpoint_hold_fork_point.proto — HoldForkPoint: the daemon making a fork
+// asks the daemon SERVING the fork's parent where the fork ends.
+//
+// Several daemons may serve one state root at once
+// (docs/investigations/2026-11-16-several-daemons-plan.md), and a fork is made
+// by the newest while an older one may still serve its parent. Only the
+// serving daemon has the parent's shim, its delivery hold and its turn ends, so
+// only it can name a fork point and keep the parent still while the fork is
+// made. A daemon never answers this for a workspace it does not serve.
+//
+// DAEMON TO DAEMON ONLY: it is sent to the serving daemon's private address. No
+// client calls it.
+
+syntax = "proto3";
+
+package zettel.v1;
+
+import "conversation/v1/fork_point.proto";
+import "workspace/v1/workspace.proto";
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+message HoldForkPointRequest {
+  // The fork's parent. REQUIRED.
+  workspace.v1.WorkspaceRef workspace = 1;
+  // What the caller needs of the parent. Exactly one arm is set.
+  oneof purpose {
+    // Whether a fork taken now could be made: answered at once, holding
+    // nothing.
+    HoldForkPointProbe probe = 2;
+    // The fork is being made: hold the parent's turn sequence and name the
+    // point.
+    HoldForkPointHold hold = 3;
+    // Wait for the parent's conversation to have a finished turn.
+    HoldForkPointAwait await = 4;
+  }
+}
+
+message HoldForkPointProbe {}
+
+message HoldForkPointHold {}
+
+message HoldForkPointAwait {}
+
+// One message answers each call, and the stream then ends — except for a held
+// point, whose stream STANDS for as long as the parent is held.
+message HoldForkPointResponse {
+  oneof result {
+    HoldForkPointSuccess success = 1;
+    HoldForkPointError error = 2;
+  }
+}
+
+// THE ARM FOLLOWS THE PURPOSE ASKED.
+message HoldForkPointSuccess {
+  oneof outcome {
+    // Answers `probe` and `await`: a fork of the parent can be made.
+    HoldForkPointForkable forkable = 1;
+    // Answers `hold`: the parent is held.
+    HoldForkPointHeld held = 2;
+  }
+}
+
+message HoldForkPointForkable {}
+
+// THE PARENT STARTS NO TURN from this message until the caller releases the
+// hold (ReleaseForkPoint), closes the stream, or the serving daemon's bound on
+// the hold passes. Only a successful release says the hold stood throughout.
+message HoldForkPointHeld {
+  // Where the fork ends.
+  conversation.v1.ForkCut cut = 1;
+  // Names this hold to ReleaseForkPoint. Never empty.
+  string hold_id = 2;
+}
+
+// No point is held and no fork can be made from this answer. THE ARM IS WHY.
+message HoldForkPointError {
+  oneof cause {
+    // The workspace id is not in the daemon's registry.
+    HoldForkPointUnknownWorkspace unknown_workspace = 1;
+    // The echoed dir disagrees with the registry's dir for this id.
+    HoldForkPointWorkspaceRefMismatch workspace_ref_mismatch = 2;
+    // This daemon does not serve the parent. The caller reads which daemon
+    // does and asks that one.
+    HoldForkPointNotServedHere not_served_here = 3;
+    // The turn in flight is the parent's conversation's first.
+    HoldForkPointNothingFinished nothing_finished = 4;
+    // The serving daemon could name no point.
+    HoldForkPointNoPoint no_point = 5;
+  }
+}
+
+message HoldForkPointUnknownWorkspace {}
+
+message HoldForkPointWorkspaceRefMismatch {
+  // The dir the registry holds for this id.
+  string registry_dir = 1;
+}
+
+message HoldForkPointNotServedHere {}
+
+message HoldForkPointNothingFinished {}
+
+message HoldForkPointNoPoint {
+  // Why, for a human and for logs; never switched on.
+  string detail = 1;
+}

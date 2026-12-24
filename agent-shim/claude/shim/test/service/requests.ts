@@ -245,6 +245,6 @@ export function forkSessionRequest(): shimv1.ForkSessionRequest {
     parentVendorSessionId: "parent-session",
     parentWorkspaceDir: "/repo/parent",
     parentAccountRoot: "/accounts/parent",
-    point: create(shimv1.ForkPointSchema, { extent: { case: "whole", value: create(shimv1.ForkPointWholeSchema, {}) } }),
+    point: create(conversationv1.ForkPointSchema, { extent: { case: "whole", value: create(conversationv1.ForkPointWholeSchema, {}) } }),
   });
 }

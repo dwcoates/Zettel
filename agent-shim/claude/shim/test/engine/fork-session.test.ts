@@ -18,7 +18,7 @@ import {
 import { createAgentIdentityStore } from "../../src/engine/identity.js";
 import { forkFakeSession } from "../../src/fake/fork.js";
 import { workspaceLockKey } from "../../src/locks.js";
-import { shimv1 } from "../../src/proto.js";
+import { conversationv1, shimv1 } from "../../src/proto.js";
 import { logRecordsSince, logSinkMark } from "../log-records.js";
 import { testTempDir } from "../temp-dir.js";
 import { sequentialIds, writeTranscript } from "../vendor-transcript.js";
@@ -28,24 +28,24 @@ const PARENT_ID = "11111111-1111-4111-8111-111111111111";
 const PARENT_DIR = "/repo/parent";
 const CHILD_DIR = "/repo/child";
 
-function whole(): shimv1.ForkPoint {
-  return create(shimv1.ForkPointSchema, { extent: { case: "whole", value: create(shimv1.ForkPointWholeSchema, {}) } });
+function whole(): conversationv1.ForkPoint {
+  return create(conversationv1.ForkPointSchema, { extent: { case: "whole", value: create(conversationv1.ForkPointWholeSchema, {}) } });
 }
 
-function throughRecord(uuid: string): shimv1.ForkPoint {
-  return create(shimv1.ForkPointSchema, {
+function throughRecord(uuid: string): conversationv1.ForkPoint {
+  return create(conversationv1.ForkPointSchema, {
     extent: {
       case: "throughRecord",
-      value: create(shimv1.ForkPointThroughRecordSchema, { record: create(shimv1.ForkRecordTokenSchema, { value: uuid }) }),
+      value: create(conversationv1.ForkPointThroughRecordSchema, { record: create(conversationv1.ForkRecordTokenSchema, { value: uuid }) }),
     },
   });
 }
 
-function beforeRecord(uuid: string): shimv1.ForkPoint {
-  return create(shimv1.ForkPointSchema, {
+function beforeRecord(uuid: string): conversationv1.ForkPoint {
+  return create(conversationv1.ForkPointSchema, {
     extent: {
       case: "beforeRecord",
-      value: create(shimv1.ForkPointBeforeRecordSchema, { record: create(shimv1.ForkRecordTokenSchema, { value: uuid }) }),
+      value: create(conversationv1.ForkPointBeforeRecordSchema, { record: create(conversationv1.ForkRecordTokenSchema, { value: uuid }) }),
     },
   });
 }
@@ -182,7 +182,7 @@ describe("resolveUpTo", () => {
 
   it("throws on a point with no extent, which the validator never lets through", () => {
     // Act / Assert
-    expect(() => resolveUpTo(chain, create(shimv1.ForkPointSchema, {}))).toThrow(/no extent/);
+    expect(() => resolveUpTo(chain, create(conversationv1.ForkPointSchema, {}))).toThrow(/no extent/);
   });
 });
 

@@ -1,0 +1,37 @@
+// endpoint_release_fork_point.proto — ReleaseForkPoint: end a hold
+// HoldForkPoint took, and learn whether it stood until now.
+//
+// DAEMON TO DAEMON ONLY, sent to the private address of the daemon that took
+// the hold. A caller records its fork only on `success`: a hold that lapsed
+// while the fork was being made may have let the parent start a turn, so the
+// fork may carry an unfinished one.
+
+syntax = "proto3";
+
+package zettel.v1;
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+message ReleaseForkPointRequest {
+  // The hold to end, as HoldForkPointHeld named it. REQUIRED.
+  string hold_id = 1;
+}
+
+message ReleaseForkPointResponse {
+  oneof result {
+    ReleaseForkPointSuccess success = 1;
+    ReleaseForkPointError error = 2;
+  }
+}
+
+// The parent was held from the answered point until this release.
+message ReleaseForkPointSuccess {}
+
+message ReleaseForkPointError {
+  oneof cause {
+    // No hold of that id stands here: it lapsed, or this daemon restarted.
+    ReleaseForkPointLapsed lapsed = 1;
+  }
+}
+
+message ReleaseForkPointLapsed {}

@@ -889,6 +889,21 @@ func (s *requestLoggingServer) AcceptHandedWorkspace(
 	return serveUnary(s, ctx, "AcceptHandedWorkspace", req, s.server.AcceptHandedWorkspace)
 }
 
+func (s *requestLoggingServer) HoldForkPoint(
+	ctx context.Context,
+	req *connect.Request[zettelv1.HoldForkPointRequest],
+	stream *connect.ServerStream[zettelv1.HoldForkPointResponse],
+) error {
+	return serveStream(s, ctx, "HoldForkPoint", req, stream, s.server.HoldForkPoint)
+}
+
+func (s *requestLoggingServer) ReleaseForkPoint(
+	ctx context.Context,
+	req *connect.Request[zettelv1.ReleaseForkPointRequest],
+) (*connect.Response[zettelv1.ReleaseForkPointResponse], error) {
+	return serveUnary(s, ctx, "ReleaseForkPoint", req, s.server.ReleaseForkPoint)
+}
+
 func (s *requestLoggingServer) AdoptHostWorkspace(
 	ctx context.Context,
 	req *connect.Request[zettelv1.AdoptHostWorkspaceRequest],

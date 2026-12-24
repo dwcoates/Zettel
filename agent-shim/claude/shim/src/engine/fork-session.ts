@@ -25,7 +25,7 @@
  */
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, constants as fsConstants } from "node:fs";
 import path from "node:path";
-import type { shimv1 } from "../proto.js";
+import type { conversationv1, shimv1 } from "../proto.js";
 import { bindLog } from "../log.js";
 import { workspaceLockKey } from "../locks.js";
 
@@ -69,7 +69,7 @@ export interface ForkSessionAsk {
   readonly parentWorkspaceDir: string;
   /** The account root the parent's transcript is filed under. */
   readonly parentAccountRoot: string;
-  readonly point: shimv1.ForkPoint;
+  readonly point: conversationv1.ForkPoint;
 }
 
 /** What became of one fork. THE KIND IS THE OUTCOME. */
@@ -209,7 +209,7 @@ function upToBefore(
  */
 export function resolveUpTo(
   records: readonly ForkableRecord[],
-  point: shimv1.ForkPoint,
+  point: conversationv1.ForkPoint,
 ): ResolvedUpTo {
   switch (point.extent.case) {
     case "whole":

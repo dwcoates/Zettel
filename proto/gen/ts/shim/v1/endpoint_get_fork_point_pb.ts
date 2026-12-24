@@ -15,19 +15,15 @@
 
 import type { GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
-import type { ConversationThrough } from "../../conversation/v1/history_pb";
-import { file_conversation_v1_history } from "../../conversation/v1/history_pb";
-import type { TurnId } from "../../conversation/v1/turn_pb";
-import { file_conversation_v1_turn } from "../../conversation/v1/turn_pb";
-import type { ForkPoint } from "./fork_point_pb";
-import { file_shim_v1_fork_point } from "./fork_point_pb";
+import type { ForkCut } from "../../conversation/v1/fork_point_pb";
+import { file_conversation_v1_fork_point } from "../../conversation/v1/fork_point_pb";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file shim/v1/endpoint_get_fork_point.proto.
  */
 export const file_shim_v1_endpoint_get_fork_point: GenFile = /*@__PURE__*/
-  fileDesc("CiVzaGltL3YxL2VuZHBvaW50X2dldF9mb3JrX3BvaW50LnByb3RvEgdzaGltLnYxIhUKE0dldEZvcmtQb2ludFJlcXVlc3QiggEKFEdldEZvcmtQb2ludFJlc3BvbnNlEi8KB3N1Y2Nlc3MYASABKAsyHC5zaGltLnYxLkdldEZvcmtQb2ludFN1Y2Nlc3NIABIvCgdmYWlsdXJlGAIgASgLMhwuc2hpbS52MS5HZXRGb3JrUG9pbnRGYWlsdXJlSABCCAoGcmVzdWx0IqMBChNHZXRGb3JrUG9pbnRTdWNjZXNzEiEKBXBvaW50GAEgASgLMhIuc2hpbS52MS5Gb3JrUG9pbnQSNQoHdGhyb3VnaBgCIAEoCzIkLmNvbnZlcnNhdGlvbi52MS5Db252ZXJzYXRpb25UaHJvdWdoEjIKEXVuaW5oZXJpdGVkX3R1cm5zGAMgAygLMhcuY29udmVyc2F0aW9uLnYxLlR1cm5JZCKnAQoTR2V0Rm9ya1BvaW50RmFpbHVyZRI1Cgp1bnJlc29sdmVkGAEgASgLMh8uc2hpbS52MS5HZXRGb3JrUG9pbnRVbnJlc29sdmVkSAASQAoQbm90aGluZ19maW5pc2hlZBgDIAEoCzIkLnNoaW0udjEuR2V0Rm9ya1BvaW50Tm90aGluZ0ZpbmlzaGVkSAASDgoGZGV0YWlsGAIgASgJQgcKBWNhdXNlIhgKFkdldEZvcmtQb2ludFVucmVzb2x2ZWQiHQobR2V0Rm9ya1BvaW50Tm90aGluZ0ZpbmlzaGVkQh1aG3pldHRlbC9wcm90by9zaGltL3YxO3NoaW12MWIGcHJvdG8z", [file_conversation_v1_history, file_conversation_v1_turn, file_shim_v1_fork_point]);
+  fileDesc("CiVzaGltL3YxL2VuZHBvaW50X2dldF9mb3JrX3BvaW50LnByb3RvEgdzaGltLnYxIhUKE0dldEZvcmtQb2ludFJlcXVlc3QifgoUR2V0Rm9ya1BvaW50UmVzcG9uc2USKwoHc3VjY2VzcxgBIAEoCzIYLmNvbnZlcnNhdGlvbi52MS5Gb3JrQ3V0SAASLwoHZmFpbHVyZRgCIAEoCzIcLnNoaW0udjEuR2V0Rm9ya1BvaW50RmFpbHVyZUgAQggKBnJlc3VsdCKnAQoTR2V0Rm9ya1BvaW50RmFpbHVyZRI1Cgp1bnJlc29sdmVkGAEgASgLMh8uc2hpbS52MS5HZXRGb3JrUG9pbnRVbnJlc29sdmVkSAASQAoQbm90aGluZ19maW5pc2hlZBgDIAEoCzIkLnNoaW0udjEuR2V0Rm9ya1BvaW50Tm90aGluZ0ZpbmlzaGVkSAASDgoGZGV0YWlsGAIgASgJQgcKBWNhdXNlIhgKFkdldEZvcmtQb2ludFVucmVzb2x2ZWQiHQobR2V0Rm9ya1BvaW50Tm90aGluZ0ZpbmlzaGVkQh1aG3pldHRlbC9wcm90by9zaGltL3YxO3NoaW12MWIGcHJvdG8z", [file_conversation_v1_fork_point]);
 
 /**
  * Ask for the fork point of the shim's own conversation. The shim resolves it
@@ -60,9 +56,9 @@ export type GetForkPointResponse = Message<"shim.v1.GetForkPointResponse"> & {
     /**
      * The point, and how to bound the parent's stored rows to it.
      *
-     * @generated from field: shim.v1.GetForkPointSuccess success = 1;
+     * @generated from field: conversation.v1.ForkCut success = 1;
      */
-    value: GetForkPointSuccess;
+    value: ForkCut;
     case: "success";
   } | {
     /**
@@ -81,54 +77,6 @@ export type GetForkPointResponse = Message<"shim.v1.GetForkPointResponse"> & {
  */
 export const GetForkPointResponseSchema: GenMessage<GetForkPointResponse> = /*@__PURE__*/
   messageDesc(file_shim_v1_endpoint_get_fork_point, 1);
-
-/**
- * Where the fork ends, and which of the parent's stored rows it carries.
- *
- * THE ROWS A FORK INHERITS are the parent book's rows placed at or before
- * `through` that are stamped with none of `uninherited_turns`. Both parts are
- * needed: `through` keeps out everything the parent does after the fork, and
- * the stamps keep out the rows a turn still in flight wrote BEFORE the fork,
- * which `through` alone would admit.
- *
- * @generated from message shim.v1.GetForkPointSuccess
- */
-export type GetForkPointSuccess = Message<"shim.v1.GetForkPointSuccess"> & {
-  /**
-   * The extent of the parent's transcript the fork carries, relayed unchanged
-   * to ForkSession. `whole` from a shim with no session started, or one that is
-   * idle and has concluded no turn since it started.
-   *
-   * @generated from field: shim.v1.ForkPoint point = 1;
-   */
-  point?: ForkPoint | undefined;
-
-  /**
-   * An inclusive upper bound on the places of the parent book's inherited
-   * rows: the instant the fork point's turn concluded when the point names a
-   * concluded turn's final record, the instant the turn in flight opened when
-   * it names that turn's opener, and the instant of this answer for `whole`.
-   *
-   * @generated from field: conversation.v1.ConversationThrough through = 2;
-   */
-  through?: ConversationThrough | undefined;
-
-  /**
-   * The parent's turns open at this answer, in no meaningful order. Their rows
-   * are not the fork's even when placed at or before `through`. Empty when the
-   * parent is idle.
-   *
-   * @generated from field: repeated conversation.v1.TurnId uninherited_turns = 3;
-   */
-  uninheritedTurns: TurnId[];
-};
-
-/**
- * Describes the message shim.v1.GetForkPointSuccess.
- * Use `create(GetForkPointSuccessSchema)` to create a new message.
- */
-export const GetForkPointSuccessSchema: GenMessage<GetForkPointSuccess> = /*@__PURE__*/
-  messageDesc(file_shim_v1_endpoint_get_fork_point, 2);
 
 /**
  * The shim could not name a fork point. THE ARM IS WHY.
@@ -178,7 +126,7 @@ export type GetForkPointFailure = Message<"shim.v1.GetForkPointFailure"> & {
  * Use `create(GetForkPointFailureSchema)` to create a new message.
  */
 export const GetForkPointFailureSchema: GenMessage<GetForkPointFailure> = /*@__PURE__*/
-  messageDesc(file_shim_v1_endpoint_get_fork_point, 3);
+  messageDesc(file_shim_v1_endpoint_get_fork_point, 2);
 
 /**
  * No extent that excludes the turn in flight could be named.
@@ -193,7 +141,7 @@ export type GetForkPointUnresolved = Message<"shim.v1.GetForkPointUnresolved"> &
  * Use `create(GetForkPointUnresolvedSchema)` to create a new message.
  */
 export const GetForkPointUnresolvedSchema: GenMessage<GetForkPointUnresolved> = /*@__PURE__*/
-  messageDesc(file_shim_v1_endpoint_get_fork_point, 4);
+  messageDesc(file_shim_v1_endpoint_get_fork_point, 3);
 
 /**
  * The only turn the conversation holds is the one in flight.
@@ -208,5 +156,5 @@ export type GetForkPointNothingFinished = Message<"shim.v1.GetForkPointNothingFi
  * Use `create(GetForkPointNothingFinishedSchema)` to create a new message.
  */
 export const GetForkPointNothingFinishedSchema: GenMessage<GetForkPointNothingFinished> = /*@__PURE__*/
-  messageDesc(file_shim_v1_endpoint_get_fork_point, 5);
+  messageDesc(file_shim_v1_endpoint_get_fork_point, 4);
 

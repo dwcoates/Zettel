@@ -259,7 +259,7 @@ export function validateSummarizer(value: conversationv1.SessionColdCompact | un
  * `shim.v1.ForkPoint` — exactly one extent, and a cut names a record. The token
  * is opaque to the daemon, but an empty one is no record at all.
  */
-export function validateForkPoint(value: shimv1.ForkPoint | undefined, path: string): void {
+export function validateForkPoint(value: conversationv1.ForkPoint | undefined, path: string): void {
   if (value === undefined) throw unsetField(path);
   switch (value.extent.case) {
     case "whole":
@@ -275,7 +275,7 @@ export function validateForkPoint(value: shimv1.ForkPoint | undefined, path: str
   }
 }
 
-function validateForkRecordToken(value: shimv1.ForkRecordToken | undefined, path: string): void {
+function validateForkRecordToken(value: conversationv1.ForkRecordToken | undefined, path: string): void {
   if (value === undefined) throw unsetField(path);
   if (value.value === "") throw emptyIdentity(`${path}.value`);
 }

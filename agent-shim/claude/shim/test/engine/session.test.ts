@@ -20606,7 +20606,7 @@ describe("GetForkPoint and ForkSession", () => {
     await new Promise((resolve) => setImmediate(resolve));
   }
 
-  function success(response: shimv1.GetForkPointResponse): shimv1.GetForkPointSuccess {
+  function success(response: shimv1.GetForkPointResponse): conversationv1.ForkCut {
     if (response.result.case !== "success") throw new Error(`expected a fork point, got ${response.result.case ?? "nothing"}`);
     return response.result.value;
   }
@@ -20720,7 +20720,7 @@ describe("GetForkPoint and ForkSession", () => {
         parentVendorSessionId: "parent",
         parentWorkspaceDir: "/parent",
         parentAccountRoot: "/accounts/parent",
-        point: create(shimv1.ForkPointSchema, { extent: { case: "whole", value: create(shimv1.ForkPointWholeSchema, {}) } }),
+        point: create(conversationv1.ForkPointSchema, { extent: { case: "whole", value: create(conversationv1.ForkPointWholeSchema, {}) } }),
       }),
     );
 
@@ -20750,7 +20750,7 @@ describe("GetForkPoint and ForkSession", () => {
         parentVendorSessionId: "parent",
         parentWorkspaceDir: "/parent",
         parentAccountRoot: "/accounts/parent",
-        point: create(shimv1.ForkPointSchema, { extent: { case: "whole", value: create(shimv1.ForkPointWholeSchema, {}) } }),
+        point: create(conversationv1.ForkPointSchema, { extent: { case: "whole", value: create(conversationv1.ForkPointWholeSchema, {}) } }),
       }),
     );
 

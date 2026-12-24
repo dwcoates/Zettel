@@ -1077,8 +1077,8 @@ describe("validateForkSessionRequest", () => {
     return request;
   }
 
-  function record(value: string): shimv1.ForkRecordToken {
-    return create(shimv1.ForkRecordTokenSchema, { value });
+  function record(value: string): conversationv1.ForkRecordToken {
+    return create(conversationv1.ForkRecordTokenSchema, { value });
   }
 
   it.each([
@@ -1086,16 +1086,16 @@ describe("validateForkSessionRequest", () => {
     {
       name: "a fork through a record",
       edit: (r: shimv1.ForkSessionRequest): void => {
-        r.point = create(shimv1.ForkPointSchema, {
-          extent: { case: "throughRecord", value: create(shimv1.ForkPointThroughRecordSchema, { record: record("u1") }) },
+        r.point = create(conversationv1.ForkPointSchema, {
+          extent: { case: "throughRecord", value: create(conversationv1.ForkPointThroughRecordSchema, { record: record("u1") }) },
         });
       },
     },
     {
       name: "a fork before a record",
       edit: (r: shimv1.ForkSessionRequest): void => {
-        r.point = create(shimv1.ForkPointSchema, {
-          extent: { case: "beforeRecord", value: create(shimv1.ForkPointBeforeRecordSchema, { record: record("u1") }) },
+        r.point = create(conversationv1.ForkPointSchema, {
+          extent: { case: "beforeRecord", value: create(conversationv1.ForkPointBeforeRecordSchema, { record: record("u1") }) },
         });
       },
     },
@@ -1112,20 +1112,20 @@ describe("validateForkSessionRequest", () => {
     { name: "an empty parent directory", edit: (r: shimv1.ForkSessionRequest): void => void (r.parentWorkspaceDir = "") },
     { name: "an empty parent account root", edit: (r: shimv1.ForkSessionRequest): void => void (r.parentAccountRoot = "") },
     { name: "no point", edit: (r: shimv1.ForkSessionRequest): void => void (r.point = undefined) },
-    { name: "a point with no extent", edit: (r: shimv1.ForkSessionRequest): void => void (r.point = create(shimv1.ForkPointSchema, {})) },
+    { name: "a point with no extent", edit: (r: shimv1.ForkSessionRequest): void => void (r.point = create(conversationv1.ForkPointSchema, {})) },
     {
       name: "a cut with no record",
       edit: (r: shimv1.ForkSessionRequest): void => {
-        r.point = create(shimv1.ForkPointSchema, {
-          extent: { case: "throughRecord", value: create(shimv1.ForkPointThroughRecordSchema, {}) },
+        r.point = create(conversationv1.ForkPointSchema, {
+          extent: { case: "throughRecord", value: create(conversationv1.ForkPointThroughRecordSchema, {}) },
         });
       },
     },
     {
       name: "a cut at an empty record",
       edit: (r: shimv1.ForkSessionRequest): void => {
-        r.point = create(shimv1.ForkPointSchema, {
-          extent: { case: "beforeRecord", value: create(shimv1.ForkPointBeforeRecordSchema, { record: record("") }) },
+        r.point = create(conversationv1.ForkPointSchema, {
+          extent: { case: "beforeRecord", value: create(conversationv1.ForkPointBeforeRecordSchema, { record: record("") }) },
         });
       },
     },

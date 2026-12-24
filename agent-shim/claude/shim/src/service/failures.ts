@@ -1240,8 +1240,8 @@ export function internalFromUnknown(rpc: string, error: unknown): ConnectError {
 // ---------------------------------------------------------------------------
 
 /** A record token as the wire carries it. */
-function forkRecordToken(uuid: string): shimv1.ForkRecordToken {
-  return create(shimv1.ForkRecordTokenSchema, { value: uuid });
+function forkRecordToken(uuid: string): conversationv1.ForkRecordToken {
+  return create(conversationv1.ForkRecordTokenSchema, { value: uuid });
 }
 
 /** The fork point the engine named, or why it could not name one. */
@@ -1258,29 +1258,29 @@ export function forkPointAnswered(answer: ForkPointAnswer): shimv1.GetForkPointR
       },
     });
   }
-  let extent: shimv1.ForkPoint["extent"];
+  let extent: conversationv1.ForkPoint["extent"];
   switch (answer.kind) {
     case "whole":
-      extent = { case: "whole", value: create(shimv1.ForkPointWholeSchema, {}) };
+      extent = { case: "whole", value: create(conversationv1.ForkPointWholeSchema, {}) };
       break;
     case "through_record":
       extent = {
         case: "throughRecord",
-        value: create(shimv1.ForkPointThroughRecordSchema, { record: forkRecordToken(answer.recordUuid) }),
+        value: create(conversationv1.ForkPointThroughRecordSchema, { record: forkRecordToken(answer.recordUuid) }),
       };
       break;
     case "before_record":
       extent = {
         case: "beforeRecord",
-        value: create(shimv1.ForkPointBeforeRecordSchema, { record: forkRecordToken(answer.recordUuid) }),
+        value: create(conversationv1.ForkPointBeforeRecordSchema, { record: forkRecordToken(answer.recordUuid) }),
       };
       break;
   }
   return create(shimv1.GetForkPointResponseSchema, {
     result: {
       case: "success",
-      value: create(shimv1.GetForkPointSuccessSchema, {
-        point: create(shimv1.ForkPointSchema, { extent }),
+      value: create(conversationv1.ForkCutSchema, {
+        point: create(conversationv1.ForkPointSchema, { extent }),
         through: create(conversationv1.ConversationThroughSchema, { atMs: BigInt(answer.throughMs) }),
         uninheritedTurns: answer.uninherited.map((turn) => create(conversationv1.TurnIdSchema, { value: turn })),
       }),

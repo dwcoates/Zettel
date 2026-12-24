@@ -32,7 +32,7 @@ syntax = "proto3";
 package shim.v1;
 
 import "conversation/v1/agent_activity.proto";
-import "shim/v1/fork_point.proto";
+import "conversation/v1/fork_point.proto";
 
 option go_package = "zettel/proto/shim/v1;shimv1";
 
@@ -46,7 +46,7 @@ message ForkSessionRequest {
   string parent_workspace_dir = 2;
   // How much of the parent's transcript the fork carries: GetForkPoint's answer
   // from the parent's shim, or `whole` when the parent has no running session.
-  ForkPoint point = 3;
+  conversation.v1.ForkPoint point = 3;
   // The account root (a `CLAUDE_CONFIG_DIR`) the parent's transcript is filed
   // under: the root the parent's session was spawned under, as the daemon
   // recorded it. Never empty. Equal to this shim's own root, the fork reads

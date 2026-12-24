@@ -902,7 +902,7 @@ func TestValidateStartTurnRequestAcceptsEachOpening(t *testing.T) {
 
 // TestValidateForkSessionRequest covers the fork's illegal shapes.
 func TestValidateForkSessionRequest(t *testing.T) {
-	whole := &shimv1.ForkPoint{Extent: &shimv1.ForkPoint_Whole{Whole: &shimv1.ForkPointWhole{}}}
+	whole := &conversationv1.ForkPoint{Extent: &conversationv1.ForkPoint_Whole{Whole: &conversationv1.ForkPointWhole{}}}
 	tests := []struct {
 		name  string
 		req   *shimv1.ForkSessionRequest
@@ -913,18 +913,18 @@ func TestValidateForkSessionRequest(t *testing.T) {
 		{name: "no parent dir", req: &shimv1.ForkSessionRequest{ParentVendorSessionId: "v", Point: whole}, field: "ForkSessionRequest.parent_workspace_dir"},
 		{name: "no parent account root", req: &shimv1.ForkSessionRequest{ParentVendorSessionId: "v", ParentWorkspaceDir: "/p", Point: whole}, field: "ForkSessionRequest.parent_account_root"},
 		{name: "no point", req: &shimv1.ForkSessionRequest{ParentVendorSessionId: "v", ParentWorkspaceDir: "/p", ParentAccountRoot: "/a"}, field: "ForkSessionRequest.point"},
-		{name: "no extent", req: &shimv1.ForkSessionRequest{ParentVendorSessionId: "v", ParentWorkspaceDir: "/p", ParentAccountRoot: "/a", Point: &shimv1.ForkPoint{}}, field: "ForkSessionRequest.point.extent"},
+		{name: "no extent", req: &shimv1.ForkSessionRequest{ParentVendorSessionId: "v", ParentWorkspaceDir: "/p", ParentAccountRoot: "/a", Point: &conversationv1.ForkPoint{}}, field: "ForkSessionRequest.point.extent"},
 		{
 			name: "a cut naming no record",
-			req: &shimv1.ForkSessionRequest{ParentVendorSessionId: "v", ParentWorkspaceDir: "/p", ParentAccountRoot: "/a", Point: &shimv1.ForkPoint{
-				Extent: &shimv1.ForkPoint_ThroughRecord{ThroughRecord: &shimv1.ForkPointThroughRecord{}},
+			req: &shimv1.ForkSessionRequest{ParentVendorSessionId: "v", ParentWorkspaceDir: "/p", ParentAccountRoot: "/a", Point: &conversationv1.ForkPoint{
+				Extent: &conversationv1.ForkPoint_ThroughRecord{ThroughRecord: &conversationv1.ForkPointThroughRecord{}},
 			}},
 			field: "ForkSessionRequest.point.through_record.record",
 		},
 		{
 			name: "a cut before no record",
-			req: &shimv1.ForkSessionRequest{ParentVendorSessionId: "v", ParentWorkspaceDir: "/p", ParentAccountRoot: "/a", Point: &shimv1.ForkPoint{
-				Extent: &shimv1.ForkPoint_BeforeRecord{BeforeRecord: &shimv1.ForkPointBeforeRecord{Record: &shimv1.ForkRecordToken{}}},
+			req: &shimv1.ForkSessionRequest{ParentVendorSessionId: "v", ParentWorkspaceDir: "/p", ParentAccountRoot: "/a", Point: &conversationv1.ForkPoint{
+				Extent: &conversationv1.ForkPoint_BeforeRecord{BeforeRecord: &conversationv1.ForkPointBeforeRecord{Record: &conversationv1.ForkRecordToken{}}},
 			}},
 			field: "ForkSessionRequest.point.before_record.record",
 		},
@@ -943,8 +943,8 @@ func TestValidateForkSessionRequest(t *testing.T) {
 // TestValidateForkRequestsAcceptLegalShapes pins the shapes a fork sends.
 func TestValidateForkRequestsAcceptLegalShapes(t *testing.T) {
 	// Arrange.
-	fork := &shimv1.ForkSessionRequest{ParentVendorSessionId: "v", ParentWorkspaceDir: "/p", ParentAccountRoot: "/a", Point: &shimv1.ForkPoint{
-		Extent: &shimv1.ForkPoint_ThroughRecord{ThroughRecord: &shimv1.ForkPointThroughRecord{Record: &shimv1.ForkRecordToken{Value: "r"}}},
+	fork := &shimv1.ForkSessionRequest{ParentVendorSessionId: "v", ParentWorkspaceDir: "/p", ParentAccountRoot: "/a", Point: &conversationv1.ForkPoint{
+		Extent: &conversationv1.ForkPoint_ThroughRecord{ThroughRecord: &conversationv1.ForkPointThroughRecord{Record: &conversationv1.ForkRecordToken{Value: "r"}}},
 	}}
 
 	// Act, Assert.

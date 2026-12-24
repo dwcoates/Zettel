@@ -122,7 +122,7 @@ func (x *GetForkPointResponse) GetResult() isGetForkPointResponse_Result {
 	return nil
 }
 
-func (x *GetForkPointResponse) GetSuccess() *GetForkPointSuccess {
+func (x *GetForkPointResponse) GetSuccess() *v1.ForkCut {
 	if x != nil {
 		if x, ok := x.Result.(*GetForkPointResponse_Success); ok {
 			return x.Success
@@ -146,7 +146,7 @@ type isGetForkPointResponse_Result interface {
 
 type GetForkPointResponse_Success struct {
 	// The point, and how to bound the parent's stored rows to it.
-	Success *GetForkPointSuccess `protobuf:"bytes,1,opt,name=success,proto3,oneof"`
+	Success *v1.ForkCut `protobuf:"bytes,1,opt,name=success,proto3,oneof"`
 }
 
 type GetForkPointResponse_Failure struct {
@@ -157,83 +157,6 @@ type GetForkPointResponse_Failure struct {
 func (*GetForkPointResponse_Success) isGetForkPointResponse_Result() {}
 
 func (*GetForkPointResponse_Failure) isGetForkPointResponse_Result() {}
-
-// Where the fork ends, and which of the parent's stored rows it carries.
-//
-// THE ROWS A FORK INHERITS are the parent book's rows placed at or before
-// `through` that are stamped with none of `uninherited_turns`. Both parts are
-// needed: `through` keeps out everything the parent does after the fork, and
-// the stamps keep out the rows a turn still in flight wrote BEFORE the fork,
-// which `through` alone would admit.
-type GetForkPointSuccess struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The extent of the parent's transcript the fork carries, relayed unchanged
-	// to ForkSession. `whole` from a shim with no session started, or one that is
-	// idle and has concluded no turn since it started.
-	Point *ForkPoint `protobuf:"bytes,1,opt,name=point,proto3" json:"point,omitempty"`
-	// An inclusive upper bound on the places of the parent book's inherited
-	// rows: the instant the fork point's turn concluded when the point names a
-	// concluded turn's final record, the instant the turn in flight opened when
-	// it names that turn's opener, and the instant of this answer for `whole`.
-	Through *v1.ConversationThrough `protobuf:"bytes,2,opt,name=through,proto3" json:"through,omitempty"`
-	// The parent's turns open at this answer, in no meaningful order. Their rows
-	// are not the fork's even when placed at or before `through`. Empty when the
-	// parent is idle.
-	UninheritedTurns []*v1.TurnId `protobuf:"bytes,3,rep,name=uninherited_turns,json=uninheritedTurns,proto3" json:"uninherited_turns,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *GetForkPointSuccess) Reset() {
-	*x = GetForkPointSuccess{}
-	mi := &file_shim_v1_endpoint_get_fork_point_proto_msgTypes[2]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *GetForkPointSuccess) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*GetForkPointSuccess) ProtoMessage() {}
-
-func (x *GetForkPointSuccess) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_get_fork_point_proto_msgTypes[2]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use GetForkPointSuccess.ProtoReflect.Descriptor instead.
-func (*GetForkPointSuccess) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_get_fork_point_proto_rawDescGZIP(), []int{2}
-}
-
-func (x *GetForkPointSuccess) GetPoint() *ForkPoint {
-	if x != nil {
-		return x.Point
-	}
-	return nil
-}
-
-func (x *GetForkPointSuccess) GetThrough() *v1.ConversationThrough {
-	if x != nil {
-		return x.Through
-	}
-	return nil
-}
-
-func (x *GetForkPointSuccess) GetUninheritedTurns() []*v1.TurnId {
-	if x != nil {
-		return x.UninheritedTurns
-	}
-	return nil
-}
 
 // The shim could not name a fork point. THE ARM IS WHY.
 type GetForkPointFailure struct {
@@ -253,7 +176,7 @@ type GetForkPointFailure struct {
 
 func (x *GetForkPointFailure) Reset() {
 	*x = GetForkPointFailure{}
-	mi := &file_shim_v1_endpoint_get_fork_point_proto_msgTypes[3]
+	mi := &file_shim_v1_endpoint_get_fork_point_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -265,7 +188,7 @@ func (x *GetForkPointFailure) String() string {
 func (*GetForkPointFailure) ProtoMessage() {}
 
 func (x *GetForkPointFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_get_fork_point_proto_msgTypes[3]
+	mi := &file_shim_v1_endpoint_get_fork_point_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -278,7 +201,7 @@ func (x *GetForkPointFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetForkPointFailure.ProtoReflect.Descriptor instead.
 func (*GetForkPointFailure) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_get_fork_point_proto_rawDescGZIP(), []int{3}
+	return file_shim_v1_endpoint_get_fork_point_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *GetForkPointFailure) GetCause() isGetForkPointFailure_Cause {
@@ -346,7 +269,7 @@ type GetForkPointUnresolved struct {
 
 func (x *GetForkPointUnresolved) Reset() {
 	*x = GetForkPointUnresolved{}
-	mi := &file_shim_v1_endpoint_get_fork_point_proto_msgTypes[4]
+	mi := &file_shim_v1_endpoint_get_fork_point_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -358,7 +281,7 @@ func (x *GetForkPointUnresolved) String() string {
 func (*GetForkPointUnresolved) ProtoMessage() {}
 
 func (x *GetForkPointUnresolved) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_get_fork_point_proto_msgTypes[4]
+	mi := &file_shim_v1_endpoint_get_fork_point_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -371,7 +294,7 @@ func (x *GetForkPointUnresolved) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetForkPointUnresolved.ProtoReflect.Descriptor instead.
 func (*GetForkPointUnresolved) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_get_fork_point_proto_rawDescGZIP(), []int{4}
+	return file_shim_v1_endpoint_get_fork_point_proto_rawDescGZIP(), []int{3}
 }
 
 // The only turn the conversation holds is the one in flight.
@@ -383,7 +306,7 @@ type GetForkPointNothingFinished struct {
 
 func (x *GetForkPointNothingFinished) Reset() {
 	*x = GetForkPointNothingFinished{}
-	mi := &file_shim_v1_endpoint_get_fork_point_proto_msgTypes[5]
+	mi := &file_shim_v1_endpoint_get_fork_point_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -395,7 +318,7 @@ func (x *GetForkPointNothingFinished) String() string {
 func (*GetForkPointNothingFinished) ProtoMessage() {}
 
 func (x *GetForkPointNothingFinished) ProtoReflect() protoreflect.Message {
-	mi := &file_shim_v1_endpoint_get_fork_point_proto_msgTypes[5]
+	mi := &file_shim_v1_endpoint_get_fork_point_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -408,23 +331,19 @@ func (x *GetForkPointNothingFinished) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetForkPointNothingFinished.ProtoReflect.Descriptor instead.
 func (*GetForkPointNothingFinished) Descriptor() ([]byte, []int) {
-	return file_shim_v1_endpoint_get_fork_point_proto_rawDescGZIP(), []int{5}
+	return file_shim_v1_endpoint_get_fork_point_proto_rawDescGZIP(), []int{4}
 }
 
 var File_shim_v1_endpoint_get_fork_point_proto protoreflect.FileDescriptor
 
 const file_shim_v1_endpoint_get_fork_point_proto_rawDesc = "" +
 	"\n" +
-	"%shim/v1/endpoint_get_fork_point.proto\x12\ashim.v1\x1a\x1dconversation/v1/history.proto\x1a\x1aconversation/v1/turn.proto\x1a\x18shim/v1/fork_point.proto\"\x15\n" +
-	"\x13GetForkPointRequest\"\x94\x01\n" +
-	"\x14GetForkPointResponse\x128\n" +
-	"\asuccess\x18\x01 \x01(\v2\x1c.shim.v1.GetForkPointSuccessH\x00R\asuccess\x128\n" +
+	"%shim/v1/endpoint_get_fork_point.proto\x12\ashim.v1\x1a conversation/v1/fork_point.proto\"\x15\n" +
+	"\x13GetForkPointRequest\"\x90\x01\n" +
+	"\x14GetForkPointResponse\x124\n" +
+	"\asuccess\x18\x01 \x01(\v2\x18.conversation.v1.ForkCutH\x00R\asuccess\x128\n" +
 	"\afailure\x18\x02 \x01(\v2\x1c.shim.v1.GetForkPointFailureH\x00R\afailureB\b\n" +
-	"\x06result\"\xc5\x01\n" +
-	"\x13GetForkPointSuccess\x12(\n" +
-	"\x05point\x18\x01 \x01(\v2\x12.shim.v1.ForkPointR\x05point\x12>\n" +
-	"\athrough\x18\x02 \x01(\v2$.conversation.v1.ConversationThroughR\athrough\x12D\n" +
-	"\x11uninherited_turns\x18\x03 \x03(\v2\x17.conversation.v1.TurnIdR\x10uninheritedTurns\"\xcc\x01\n" +
+	"\x06result\"\xcc\x01\n" +
 	"\x13GetForkPointFailure\x12A\n" +
 	"\n" +
 	"unresolved\x18\x01 \x01(\v2\x1f.shim.v1.GetForkPointUnresolvedH\x00R\n" +
@@ -447,31 +366,25 @@ func file_shim_v1_endpoint_get_fork_point_proto_rawDescGZIP() []byte {
 	return file_shim_v1_endpoint_get_fork_point_proto_rawDescData
 }
 
-var file_shim_v1_endpoint_get_fork_point_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_shim_v1_endpoint_get_fork_point_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_shim_v1_endpoint_get_fork_point_proto_goTypes = []any{
 	(*GetForkPointRequest)(nil),         // 0: shim.v1.GetForkPointRequest
 	(*GetForkPointResponse)(nil),        // 1: shim.v1.GetForkPointResponse
-	(*GetForkPointSuccess)(nil),         // 2: shim.v1.GetForkPointSuccess
-	(*GetForkPointFailure)(nil),         // 3: shim.v1.GetForkPointFailure
-	(*GetForkPointUnresolved)(nil),      // 4: shim.v1.GetForkPointUnresolved
-	(*GetForkPointNothingFinished)(nil), // 5: shim.v1.GetForkPointNothingFinished
-	(*ForkPoint)(nil),                   // 6: shim.v1.ForkPoint
-	(*v1.ConversationThrough)(nil),      // 7: conversation.v1.ConversationThrough
-	(*v1.TurnId)(nil),                   // 8: conversation.v1.TurnId
+	(*GetForkPointFailure)(nil),         // 2: shim.v1.GetForkPointFailure
+	(*GetForkPointUnresolved)(nil),      // 3: shim.v1.GetForkPointUnresolved
+	(*GetForkPointNothingFinished)(nil), // 4: shim.v1.GetForkPointNothingFinished
+	(*v1.ForkCut)(nil),                  // 5: conversation.v1.ForkCut
 }
 var file_shim_v1_endpoint_get_fork_point_proto_depIdxs = []int32{
-	2, // 0: shim.v1.GetForkPointResponse.success:type_name -> shim.v1.GetForkPointSuccess
-	3, // 1: shim.v1.GetForkPointResponse.failure:type_name -> shim.v1.GetForkPointFailure
-	6, // 2: shim.v1.GetForkPointSuccess.point:type_name -> shim.v1.ForkPoint
-	7, // 3: shim.v1.GetForkPointSuccess.through:type_name -> conversation.v1.ConversationThrough
-	8, // 4: shim.v1.GetForkPointSuccess.uninherited_turns:type_name -> conversation.v1.TurnId
-	4, // 5: shim.v1.GetForkPointFailure.unresolved:type_name -> shim.v1.GetForkPointUnresolved
-	5, // 6: shim.v1.GetForkPointFailure.nothing_finished:type_name -> shim.v1.GetForkPointNothingFinished
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	5, // 0: shim.v1.GetForkPointResponse.success:type_name -> conversation.v1.ForkCut
+	2, // 1: shim.v1.GetForkPointResponse.failure:type_name -> shim.v1.GetForkPointFailure
+	3, // 2: shim.v1.GetForkPointFailure.unresolved:type_name -> shim.v1.GetForkPointUnresolved
+	4, // 3: shim.v1.GetForkPointFailure.nothing_finished:type_name -> shim.v1.GetForkPointNothingFinished
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_shim_v1_endpoint_get_fork_point_proto_init() }
@@ -479,12 +392,11 @@ func file_shim_v1_endpoint_get_fork_point_proto_init() {
 	if File_shim_v1_endpoint_get_fork_point_proto != nil {
 		return
 	}
-	file_shim_v1_fork_point_proto_init()
 	file_shim_v1_endpoint_get_fork_point_proto_msgTypes[1].OneofWrappers = []any{
 		(*GetForkPointResponse_Success)(nil),
 		(*GetForkPointResponse_Failure)(nil),
 	}
-	file_shim_v1_endpoint_get_fork_point_proto_msgTypes[3].OneofWrappers = []any{
+	file_shim_v1_endpoint_get_fork_point_proto_msgTypes[2].OneofWrappers = []any{
 		(*GetForkPointFailure_Unresolved)(nil),
 		(*GetForkPointFailure_NothingFinished)(nil),
 	}
@@ -494,7 +406,7 @@ func file_shim_v1_endpoint_get_fork_point_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shim_v1_endpoint_get_fork_point_proto_rawDesc), len(file_shim_v1_endpoint_get_fork_point_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

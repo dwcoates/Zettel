@@ -713,14 +713,14 @@ func validateForkSessionRequest(req *shimv1.ForkSessionRequest) error {
 		return invalid(m, m+".point", "is unset")
 	}
 	switch extent := point.GetExtent().(type) {
-	case *shimv1.ForkPoint_Whole:
+	case *conversationv1.ForkPoint_Whole:
 		return nil
-	case *shimv1.ForkPoint_ThroughRecord:
+	case *conversationv1.ForkPoint_ThroughRecord:
 		if extent.ThroughRecord.GetRecord().GetValue() == "" {
 			return invalid(m, m+".point.through_record.record", "names no record")
 		}
 		return nil
-	case *shimv1.ForkPoint_BeforeRecord:
+	case *conversationv1.ForkPoint_BeforeRecord:
 		if extent.BeforeRecord.GetRecord().GetValue() == "" {
 			return invalid(m, m+".point.before_record.record", "names no record")
 		}

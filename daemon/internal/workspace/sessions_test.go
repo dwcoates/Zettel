@@ -188,8 +188,8 @@ func (c *fakeClient) GetForkPoint(context.Context, *shimv1.GetForkPointRequest) 
 	if c.forkPoint != nil {
 		return c.forkPoint, nil
 	}
-	return &shimv1.GetForkPointResponse{Result: &shimv1.GetForkPointResponse_Success{Success: &shimv1.GetForkPointSuccess{
-		Point:   &shimv1.ForkPoint{Extent: &shimv1.ForkPoint_Whole{Whole: &shimv1.ForkPointWhole{}}},
+	return &shimv1.GetForkPointResponse{Result: &shimv1.GetForkPointResponse_Success{Success: &conversationv1.ForkCut{
+		Point:   &conversationv1.ForkPoint{Extent: &conversationv1.ForkPoint_Whole{Whole: &conversationv1.ForkPointWhole{}}},
 		Through: &conversationv1.ConversationThrough{AtMs: 1},
 	}}}, nil
 }

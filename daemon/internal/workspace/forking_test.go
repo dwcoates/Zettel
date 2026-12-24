@@ -57,9 +57,9 @@ func forkPointResponse(record string, throughMs int64, uninherited ...string) *s
 	for _, turn := range uninherited {
 		turns = append(turns, &conversationv1.TurnId{Value: turn})
 	}
-	return &shimv1.GetForkPointResponse{Result: &shimv1.GetForkPointResponse_Success{Success: &shimv1.GetForkPointSuccess{
-		Point: &shimv1.ForkPoint{Extent: &shimv1.ForkPoint_ThroughRecord{ThroughRecord: &shimv1.ForkPointThroughRecord{
-			Record: &shimv1.ForkRecordToken{Value: record},
+	return &shimv1.GetForkPointResponse{Result: &shimv1.GetForkPointResponse_Success{Success: &conversationv1.ForkCut{
+		Point: &conversationv1.ForkPoint{Extent: &conversationv1.ForkPoint_ThroughRecord{ThroughRecord: &conversationv1.ForkPointThroughRecord{
+			Record: &conversationv1.ForkRecordToken{Value: record},
 		}}},
 		Through:          &conversationv1.ConversationThrough{AtMs: throughMs},
 		UninheritedTurns: turns,

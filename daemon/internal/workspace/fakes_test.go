@@ -4185,6 +4185,18 @@ func (s *fakeSessions) ProbeForkPoint(_ context.Context, _ dlog.Logger, parent i
 	return s.forkProbeErr
 }
 
+// ForkableLatch is the fleet's local latch over the scripted probe: taken,
+// then the parent looked at again.
+func (s *fakeSessions) ForkableLatch(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, ends TurnEnds) <-chan struct{} {
+	latch := ends.Next(parent)
+	if err := s.ProbeForkPoint(ctx, log, parent); errors.Is(err, ErrForkNothingFinished) {
+		return latch
+	}
+	done := make(chan struct{})
+	close(done)
+	return done
+}
+
 func (s *fakeSessions) ResumeCold(_ context.Context, ws ids.WorkspaceID, resume ColdResume) error {
 	// The observer runs BEFORE anything else this fake does, which is what
 	// lets a test read the footer exactly as the shim would first be dialed.

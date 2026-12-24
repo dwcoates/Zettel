@@ -1457,6 +1457,9 @@ type Sessions interface {
 	// made (Fleet.ProbeForkPoint): nil, or why not, ErrForkNothingFinished
 	// for a parent still in its conversation's first turn.
 	ProbeForkPoint(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID) error
+	// ForkableLatch answers a channel closed once a fork of PARENT, met in
+	// its first turn, is worth asking for again (Fleet.ForkableLatch).
+	ForkableLatch(lifetime context.Context, log dlog.Logger, parent ids.WorkspaceID, ends TurnEnds) <-chan struct{}
 	// ServedByElder answers the older daemon still serving WS, empty when
 	// none does (Fleet.ServedByElder).
 	ServedByElder(ctx context.Context, ws ids.WorkspaceID) (ids.InstanceID, error)

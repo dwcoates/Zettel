@@ -62,7 +62,7 @@ type ForkSessionRequest struct {
 	ParentWorkspaceDir string `protobuf:"bytes,2,opt,name=parent_workspace_dir,json=parentWorkspaceDir,proto3" json:"parent_workspace_dir,omitempty"`
 	// How much of the parent's transcript the fork carries: GetForkPoint's answer
 	// from the parent's shim, or `whole` when the parent has no running session.
-	Point *ForkPoint `protobuf:"bytes,3,opt,name=point,proto3" json:"point,omitempty"`
+	Point *v1.ForkPoint `protobuf:"bytes,3,opt,name=point,proto3" json:"point,omitempty"`
 	// The account root (a `CLAUDE_CONFIG_DIR`) the parent's transcript is filed
 	// under: the root the parent's session was spawned under, as the daemon
 	// recorded it. Never empty. Equal to this shim's own root, the fork reads
@@ -116,7 +116,7 @@ func (x *ForkSessionRequest) GetParentWorkspaceDir() string {
 	return ""
 }
 
-func (x *ForkSessionRequest) GetPoint() *ForkPoint {
+func (x *ForkSessionRequest) GetPoint() *v1.ForkPoint {
 	if x != nil {
 		return x.Point
 	}
@@ -674,11 +674,11 @@ var File_shim_v1_endpoint_fork_session_proto protoreflect.FileDescriptor
 
 const file_shim_v1_endpoint_fork_session_proto_rawDesc = "" +
 	"\n" +
-	"#shim/v1/endpoint_fork_session.proto\x12\ashim.v1\x1a$conversation/v1/agent_activity.proto\x1a\x18shim/v1/fork_point.proto\"\xd9\x01\n" +
+	"#shim/v1/endpoint_fork_session.proto\x12\ashim.v1\x1a$conversation/v1/agent_activity.proto\x1a conversation/v1/fork_point.proto\"\xe1\x01\n" +
 	"\x12ForkSessionRequest\x127\n" +
 	"\x18parent_vendor_session_id\x18\x01 \x01(\tR\x15parentVendorSessionId\x120\n" +
-	"\x14parent_workspace_dir\x18\x02 \x01(\tR\x12parentWorkspaceDir\x12(\n" +
-	"\x05point\x18\x03 \x01(\v2\x12.shim.v1.ForkPointR\x05point\x12.\n" +
+	"\x14parent_workspace_dir\x18\x02 \x01(\tR\x12parentWorkspaceDir\x120\n" +
+	"\x05point\x18\x03 \x01(\v2\x1a.conversation.v1.ForkPointR\x05point\x12.\n" +
 	"\x13parent_account_root\x18\x04 \x01(\tR\x11parentAccountRoot\"\x91\x01\n" +
 	"\x13ForkSessionResponse\x127\n" +
 	"\asuccess\x18\x01 \x01(\v2\x1b.shim.v1.ForkSessionSuccessH\x00R\asuccess\x127\n" +
@@ -728,11 +728,11 @@ var file_shim_v1_endpoint_fork_session_proto_goTypes = []any{
 	(*ForkSessionAlreadyStarted)(nil),    // 7: shim.v1.ForkSessionAlreadyStarted
 	(*ForkSessionVendorFailed)(nil),      // 8: shim.v1.ForkSessionVendorFailed
 	(*ForkSessionImportFailed)(nil),      // 9: shim.v1.ForkSessionImportFailed
-	(*ForkPoint)(nil),                    // 10: shim.v1.ForkPoint
+	(*v1.ForkPoint)(nil),                 // 10: conversation.v1.ForkPoint
 	(*v1.AgentId)(nil),                   // 11: conversation.v1.AgentId
 }
 var file_shim_v1_endpoint_fork_session_proto_depIdxs = []int32{
-	10, // 0: shim.v1.ForkSessionRequest.point:type_name -> shim.v1.ForkPoint
+	10, // 0: shim.v1.ForkSessionRequest.point:type_name -> conversation.v1.ForkPoint
 	2,  // 1: shim.v1.ForkSessionResponse.success:type_name -> shim.v1.ForkSessionSuccess
 	3,  // 2: shim.v1.ForkSessionResponse.failure:type_name -> shim.v1.ForkSessionFailure
 	11, // 3: shim.v1.ForkSessionSuccess.parent_book:type_name -> conversation.v1.AgentId
@@ -754,7 +754,6 @@ func file_shim_v1_endpoint_fork_session_proto_init() {
 	if File_shim_v1_endpoint_fork_session_proto != nil {
 		return
 	}
-	file_shim_v1_fork_point_proto_init()
 	file_shim_v1_endpoint_fork_session_proto_msgTypes[1].OneofWrappers = []any{
 		(*ForkSessionResponse_Success)(nil),
 		(*ForkSessionResponse_Failure)(nil),
