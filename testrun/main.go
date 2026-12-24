@@ -234,7 +234,12 @@ func runnerCmd(argv []string) int {
 		log.Errorf("rank the run for the host's memory and cores: %v", err)
 		return runner.Finish(1, gone, func() error { return nil })
 	}
-	parent, prefix, release := runParent(ctx, cancel, log, module, runner, rank)
+	size, err := cli.DiskSizeMiB(args)
+	if err != nil {
+		// The run refuses the request itself once it reads it (cli.Run).
+		log.Infof("the run's RAM disk takes its full size, because the size its selection needs could not be told: %v", err)
+	}
+	parent, prefix, release := runParent(ctx, cancel, log, module, runner, rank, size)
 	if ctx.Err() != nil {
 		// CUT BEFORE IT RAN: nothing is planned or run for a caller that is
 		// gone; Finish reaps, releases and says the run was cut.
@@ -303,8 +308,9 @@ func runRooted(ctx context.Context, log *run.Log, args cli.Args, self, histPath,
 // ramdisk.EnvShortBase, the base the harnesses that need short, socket-safe
 // roots make them in instead of /tmp. A leaked RAM disk or a disk manager that
 // does not answer puts the run on the disk and opens the one workspace that
-// investigates it. A RAM disk that dies under the run cuts it (cancel).
-func runParent(ctx context.Context, cancel func(), log *run.Log, module string, runner *life.Runner, rank int) (string, []string, func() error) {
+// investigates it. A RAM disk that dies under the run cuts it (cancel). The
+// disk is of chosenMiB unless the environment sets its size.
+func runParent(ctx context.Context, cancel func(), log *run.Log, module string, runner *life.Runner, rank, chosenMiB int) (string, []string, func() error) {
 	disk := func() error { return nil }
 	if runtime.GOOS != "darwin" {
 		return run.DefaultTmpParent, nil, disk
@@ -323,7 +329,7 @@ func runParent(ctx context.Context, cancel func(), log *run.Log, module string, 
 	// NO REAP OF THE SESSION KILLS A DISK COMMAND MID-FLIGHT: the cut's reap
 	// runs while the acquire or the release still asks the disk manager.
 	m.Run = ramdisk.Unreaped(m.Run, runner.Unreaped)
-	size, err := ramdisk.SizeFromEnv(os.Getenv)
+	size, err := ramdisk.SizeFromEnv(os.Getenv, chosenMiB)
 	if err != nil {
 		log.Errorf("RAM DISK UNAVAILABLE, this run's root falls back to the disk at %s: %v", run.DefaultTmpParent, err)
 		return run.DefaultTmpParent, nil, disk

@@ -25,7 +25,7 @@ func MountUsed(mount string) (uint64, error) {
 const FullPercent = 98
 
 // use is the record of a RAM disk's space in use over its run: the most it
-// held at once, which is what the disk must be sized to (DefaultSizeMiB).
+// held at once, which is what its size must hold (DefaultSizeMiB, SmallSizeMiB).
 type use struct {
 	mu       sync.Mutex
 	peak     uint64
@@ -94,7 +94,7 @@ func (v *Volume) noteExhausted(used uint64) {
 		return
 	}
 	v.use.exhausted = true
-	v.m.Log.Errorf("RAM disk exhausted: %s at %s is full, %d MiB in use of its %d MiB, so writes fail with \"no space left on device\" and the suite failures that follow are this disk's, not the code's; DefaultSizeMiB or %s must be raised", v.Device, v.Mount, used>>20, v.SizeMiB, EnvSizeMiB)
+	v.m.Log.Errorf("RAM disk exhausted: %s at %s is full, %d MiB in use of its %d MiB, so writes fail with \"no space left on device\" and the suite failures that follow are this disk's, not the code's; the size of its kind of run (SmallSizeMiB, DefaultSizeMiB) or %s must be raised", v.Device, v.Mount, used>>20, v.SizeMiB, EnvSizeMiB)
 }
 
 // publishPeak states the disk's peak use in its memory seat when it grew by a

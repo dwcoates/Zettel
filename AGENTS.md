@@ -545,15 +545,23 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   is released, under two rules (owner ruling 2026-11-09, "I'm fine with 20
   gigs being used if we've got 30 free"; `testrun/internal/ramdisk/seats.go`
   keeps the history): every run's disk together wires at most
-  `ramdisk.CeilingMiB`, five twelfths of the host's memory (20 GiB, five 4 GiB
-  disks, on a 48 GiB host), and a seat is granted only while
+  `ramdisk.CeilingMiB`, five twelfths of the host's memory (20 GiB on a 48 GiB
+  host), and a seat is granted only while
   `ramdisk.FloorMiB` (10 GiB) stays available once every seated disk has
   filled (`ramdisk.Admits`, reading the kernel's `kern.memorystatus_level`).
   A seated disk counts for what it can still take, its size less the peak
   use it publishes in its seat (`seats.Seat.Publish`), since the kernel's
   reading already lacks what it wrote (owner ruling 2026-11-23).
+  A DISK IS SIZED TO ITS RUN (`cli.DiskSizeMiB`): `ramdisk.SmallSizeMiB` for a
+  request of at most 19 targets, 8 of them Go packages, and for the rule suites
+  alone, `ramdisk.DefaultSizeMiB` for the rest, so eight small ones fit under
+  the ceiling, or a full one and four small. While every run took the full size,
+  two runs filled the ceiling: 98 of the last 100 runs waited, half of them over
+  641s (2026-12-23).
   Seats go to waiting runs in rank order, the merge queue's head first, as
-  core seats do. A waiting run blocks on the held seats' locks, rereads the
+  core seats do, and within a rank in line: no run is seated past the one at the
+  head of its rank's line, so small disks never keep a full one waiting. A
+  waiting run blocks on the held seats' locks, rereads the
   memory every `ramdisk.MemoryRecheck`, and states every wait and grant in the
   run log with the memory reading, the ceiling, the wired total and the
   holders by workspace name (`testrun/seatwait`), which the merge bubble's
@@ -778,9 +786,10 @@ unreachable from a live process.
     registration guard and short enough for sockets; exported to units as
     `ZETTEL_TEST_SHORT_BASE`, which the daemon integration harness's run
     roots and the unit tests' exempt root follow (`tempdirstest.ShortBase`).
-  - Sized `ramdisk.DefaultSizeMiB`, 4 GiB (override
-    `ZETTEL_TEST_RAMDISK_MIB`): a full run's measured peak is 2511 MiB
-    (2026-10-23), which every run now logs at release (`RAM disk use: peak`).
+  - Sized to its run, `ramdisk.SmallSizeMiB` (2.5 GiB) or
+    `ramdisk.DefaultSizeMiB` (9.5 GiB), override `ZETTEL_TEST_RAMDISK_MIB`:
+    each two to three times the worst peak of its runs, 1,163 and 4,640 MiB
+    (2026-12-23), which every run logs at release (`RAM disk use: peak`).
     A RAM disk holds at most its size in memory, and tends toward all of it.
   - ITS UNITS RUN AT THE DEFAULT I/O TIER (`taskpolicy -d default`, owner
     ruling 2026-10-14), as the whole run has since 2026-11-13: a throttled

@@ -806,7 +806,7 @@ func TestSizeFromEnv(t *testing.T) {
 		want    int
 		wantErr bool
 	}{
-		{name: "unset is the default", raw: "", want: DefaultSizeMiB},
+		{name: "unset is the size chosen for the run", raw: "", want: SmallSizeMiB},
 		{name: "a positive size is honored", raw: "512", want: 512},
 		{name: "zero is refused", raw: "0", wantErr: true},
 		{name: "a non-number is refused", raw: "lots", wantErr: true},
@@ -817,7 +817,7 @@ func TestSizeFromEnv(t *testing.T) {
 			getenv := func(string) string { return tc.raw }
 
 			// Act
-			got, err := SizeFromEnv(getenv)
+			got, err := SizeFromEnv(getenv, SmallSizeMiB)
 
 			// Assert
 			if (err != nil) != tc.wantErr || got != tc.want {

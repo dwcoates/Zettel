@@ -24,27 +24,52 @@ func free(t *testing.T, p seats.Pool, i int) bool {
 
 const gib = uint64(1) << 30
 
-func TestCeilingAndMemorySeats(t *testing.T) {
+func TestCeilingMiB(t *testing.T) {
 	cases := []struct {
 		name        string
 		total       uint64
-		sizeMiB     int
 		wantCeiling uint64
-		wantSeats   int
 	}{
-		{name: "the 48 GiB host the ruling was made on seats five 4 GiB disks under 20 GiB", total: 48 * gib, sizeMiB: 4096, wantCeiling: 20480, wantSeats: 5},
-		{name: "a 64 GiB host's ceiling grows with it", total: 64 * gib, sizeMiB: 4096, wantCeiling: 27306, wantSeats: 6},
-		{name: "a ceiling that does not divide evenly rounds down", total: 16 * gib, sizeMiB: 4096, wantCeiling: 6826, wantSeats: 1},
-		{name: "a host whose ceiling is under one disk seats none", total: 8 * gib, sizeMiB: 4096, wantCeiling: 3413, wantSeats: 0},
+		{name: "the 48 GiB host the ruling was made on allows its disks 20 GiB", total: 48 * gib, wantCeiling: 20480},
+		{name: "a 64 GiB host's ceiling grows with it", total: 64 * gib, wantCeiling: 27306},
+		{name: "a ceiling that does not divide evenly rounds down", total: 16 * gib, wantCeiling: 6826},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act
-			ceiling, n := CeilingMiB(tc.total), MemorySeats(tc.total, tc.sizeMiB)
+			ceiling := CeilingMiB(tc.total)
 
 			// Assert
-			if ceiling != tc.wantCeiling || n != tc.wantSeats {
-				t.Fatalf("CeilingMiB, MemorySeats = %d, %d; want %d, %d", ceiling, n, tc.wantCeiling, tc.wantSeats)
+			if ceiling != tc.wantCeiling {
+				t.Fatalf("CeilingMiB = %d, want %d", ceiling, tc.wantCeiling)
+			}
+		})
+	}
+}
+
+func TestFitsCountsEveryHeldDiskAtItsWholeSize(t *testing.T) {
+	full, small := seats.Holder{Size: DefaultSizeMiB}, seats.Holder{Size: SmallSizeMiB}
+	cases := []struct {
+		name string
+		held []seats.Holder
+		size int
+		want bool
+	}{
+		{name: "a full disk alone", size: DefaultSizeMiB, want: true},
+		{name: "a second full disk", held: []seats.Holder{full}, size: DefaultSizeMiB, want: true},
+		{name: "a small disk beside two full ones", held: []seats.Holder{full, full}, size: SmallSizeMiB, want: false},
+		{name: "a fourth small disk beside a full one", held: []seats.Holder{full, small, small, small}, size: SmallSizeMiB, want: true},
+		{name: "a fifth small disk beside a full one", held: []seats.Holder{full, small, small, small, small}, size: SmallSizeMiB, want: false},
+		{name: "what a held disk has not used yet counts too", held: []seats.Holder{{Size: 20480, Used: 1}}, size: 1, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act: under the ceiling of the 48 GiB host.
+			got := fits(20480, tc.held, tc.size)
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("fits(20480, %+v, %d) = %v, want %v", tc.held, tc.size, got, tc.want)
 			}
 		})
 	}
@@ -113,11 +138,11 @@ func TestParseMemory(t *testing.T) {
 // took, whose holders name nobody and keep no watch.
 func TestTheMemorySeatsLiveInTheRegistrysSeatsDirectory(t *testing.T) {
 	// Act
-	got := seatPool("/reg", 4).Path(3)
+	got := seatPool("/reg").Path(3)
 
 	// Assert
 	if got != "/reg/seats/ram-3.lock" {
-		t.Fatalf("seatPool(/reg, 4).Path(3) = %q, want /reg/seats/ram-3.lock", got)
+		t.Fatalf("seatPool(/reg).Path(3) = %q, want /reg/seats/ram-3.lock", got)
 	}
 }
 
@@ -129,7 +154,7 @@ func TestAReleasedRAMDiskGivesItsSeatBack(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Acquire: %v", err)
 	}
-	if free(t, seatPool(m.Registry, 1), 0) {
+	if free(t, seatPool(m.Registry), 0) {
 		t.Fatal("seat 0 reads free while the run's disk holds it")
 	}
 
@@ -137,8 +162,47 @@ func TestAReleasedRAMDiskGivesItsSeatBack(t *testing.T) {
 	err = v.Release()
 
 	// Assert
-	if err != nil || !free(t, seatPool(m.Registry, 1), 0) {
-		t.Fatalf("Release = %v, seat free %v; want the seat given back", err, free(t, seatPool(m.Registry, 1), 0))
+	if err != nil || !free(t, seatPool(m.Registry), 0) {
+		t.Fatalf("Release = %v, seat free %v; want the seat given back", err, free(t, seatPool(m.Registry), 0))
+	}
+}
+
+func TestAnAttachedDiskLetsTheNextRunOfItsRankAsk(t *testing.T) {
+	// Arrange: while the disk is attached, and so not yet recorded, the next
+	// run of the rank still waits in line.
+	m := newManager(t, &fakeHost{})
+	m.Rank = 19
+	run, waitedInLine := m.Run, false
+	m.Run = func(name string, args ...string) (string, error) {
+		if name == "hdiutil" && args[0] == "attach" {
+			stop := errors.New("seen waiting")
+			_, err := seatPool(m.Registry).Admit(seats.Admission{
+				Me:      seats.Holder{Pid: 777, Rank: 19, Size: 16},
+				Check:   func([]seats.Holder) (seats.Why, error) { return seats.Granted, nil },
+				Waiting: func(w seats.Wait) error { waitedInLine = w.Why == seats.InLine; return stop },
+				Recheck: func() <-chan time.Time { return nil },
+			})
+			if !errors.Is(err, stop) {
+				t.Errorf("a run asking during the attach = %v; want it to wait", err)
+			}
+		}
+		return run(name, args...)
+	}
+	v, err := m.Acquire(16)
+	if err != nil {
+		t.Fatalf("Acquire: %v", err)
+	}
+	defer v.Release()
+
+	// Act: heldBy fails the test if the next run waits at all.
+	next := heldBy(t, m, seats.Holder{Pid: 777, Workspace: "fix-footer", Rank: 19, Size: 16})
+
+	// Assert
+	if next.Index != 1 || !waitedInLine {
+		t.Fatalf("the next run took seat %d, in line during the attach %v; want seat 1, once the disk is recorded", next.Index, waitedInLine)
+	}
+	if err := next.Release(); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -214,16 +278,19 @@ type seated struct {
 }
 
 // heldBy takes a seat of m's pool as another run of the host would.
-func heldBy(t *testing.T, m Manager, n int, h seats.Holder) *seats.Seat {
+func heldBy(t *testing.T, m Manager, h seats.Holder) *seats.Seat {
 	t.Helper()
-	s, err := seatPool(m.Registry, n).Admit(seats.Admission{
+	s, err := seatPool(m.Registry).Admit(seats.Admission{
 		Me:      h,
-		Check:   func([]seats.Holder) (bool, error) { return true, nil },
+		Check:   func([]seats.Holder) (seats.Why, error) { return seats.Granted, nil },
 		Waiting: func(w seats.Wait) error { return fmt.Errorf("the other run waited: %+v", w) },
 		Recheck: func() <-chan time.Time { return nil },
 	})
 	if err != nil {
 		t.Fatalf("hold a seat for %+v: %v", h, err)
+	}
+	if err := s.LetNext(); err != nil {
+		t.Fatal(err)
 	}
 	return s
 }
@@ -243,16 +310,16 @@ func TestSeatWaitsStatesItsWaitAndTakesTheSeat(t *testing.T) {
 		wantTook string
 	}{
 		{
-			name: "every seat under the ceiling held, woken by the holder letting go", total: 16, available: []uint64{15, 15, 15},
-			wantWait: `INFO RAM disk seat: waiting, reason=ceiling (every seat under the ceiling is held); holders=[workspace "fix-footer"]; available=15360MiB wired=4096MiB ceiling=6826MiB floor=10240MiB rank=10`,
+			name: "a held disk leaving no room under the ceiling, woken by its holder letting go", total: 16, available: []uint64{15, 15, 15},
+			wantWait: `INFO RAM disk seat: waiting, reason=ceiling (the runs ahead leave no room under the ceiling); holders=[workspace "fix-footer"]; available=15360MiB wired=4096MiB ceiling=6826MiB floor=10240MiB rank=10`,
 			wake:     "release",
-			wantTook: `INFO RAM disk seat: took seat 0 of 1 after `,
+			wantTook: `INFO RAM disk seat: took seat 0 of 32 after `,
 		},
 		{
 			name: "refused for memory, woken by the recheck once memory frees", total: 48, available: []uint64{20, 17, 30},
 			wantWait: `INFO RAM disk seat: waiting, reason=memory (taking a seat would leave less than the floor available); holders=[workspace "fix-footer"]; available=17408MiB wired=4096MiB ceiling=20480MiB floor=10240MiB rank=10`,
 			wake:     "recheck",
-			wantTook: `INFO RAM disk seat: took seat 1 of 5 after `,
+			wantTook: `INFO RAM disk seat: took seat 1 of 32 after `,
 		},
 	}
 	for _, tc := range cases {
@@ -270,8 +337,7 @@ func TestSeatWaitsStatesItsWaitAndTakesTheSeat(t *testing.T) {
 			}
 			recheck := make(chan time.Time, 1)
 			m.Recheck = func() <-chan time.Time { return recheck }
-			n := MemorySeats(tc.total*gib, 4096)
-			holder := heldBy(t, m, n, other)
+			holder := heldBy(t, m, other)
 			defer holder.Release()
 			done := make(chan seated, 1)
 
@@ -306,6 +372,43 @@ func TestSeatWaitsStatesItsWaitAndTakesTheSeat(t *testing.T) {
 				t.Fatalf("the wait line does not read back: %v, %v", ok, err)
 			}
 		})
+	}
+}
+
+func TestAWaitInLineIsStatedAsTheCeilings(t *testing.T) {
+	// Arrange: an earlier run of the rank is seated and has not let the next
+	// one ask.
+	m := newManager(t, &fakeHost{})
+	log := newLineLog()
+	m.Log, m.Rank = log, 19
+	m.Memory = func() (Memory, error) { return Memory{TotalBytes: 48 * gib, AvailableBytes: 40 * gib}, nil }
+	first, err := m.seat(16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-log.each
+	done := make(chan seated, 1)
+
+	// Act
+	go func() {
+		s, err := m.seat(16)
+		done <- seated{s, err}
+	}()
+	wait := <-log.each
+	if err := first.LetNext(); err != nil {
+		t.Fatal(err)
+	}
+	got := <-done
+
+	// Assert
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	if read, ok, err := seatwait.Parse(wait); err != nil || !ok || read.Reason != seatwait.Ceiling {
+		t.Fatalf("the wait line %q reads as %+v, %v, %v; want a ceiling wait", wait, read, ok, err)
+	}
+	if err := errors.Join(first.Release(), got.s.Release()); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -376,7 +479,7 @@ func TestSeatSaysNoSeatWasTakenWhenAWaitFails(t *testing.T) {
 	if !strings.HasPrefix(last, "INFO RAM disk seat: no seat was taken: ") || !seatwait.Ended(last) {
 		t.Fatalf("the last line = %q; want the wait's end", last)
 	}
-	if !free(t, seatPool(m.Registry, 5), 0) {
+	if !free(t, seatPool(m.Registry), 0) {
 		t.Fatal("the failed seat kept a seat")
 	}
 }
@@ -387,7 +490,7 @@ func TestASeatWaitTheRunCutAttachesNothing(t *testing.T) {
 	h := &fakeHost{}
 	m := newManager(t, h)
 	m.Memory = func() (Memory, error) { return Memory{TotalBytes: 16 * gib, AvailableBytes: 15 * gib}, nil }
-	other := heldBy(t, m, MemorySeats(16*gib, 4096), seats.Holder{Pid: 777, Workspace: "fix-footer", Rank: 19, Size: 4096})
+	other := heldBy(t, m, seats.Holder{Pid: 777, Workspace: "fix-footer", Rank: 19, Size: 4096})
 	defer other.Release()
 	cut := make(chan struct{})
 	close(cut)

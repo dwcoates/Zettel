@@ -17,8 +17,9 @@ import (
 // attached until it is released, and a seat is granted under two rules:
 //
 //   - A CEILING: every run's RAM disk together wires at most CeilingMiB, a
-//     share of the host's memory (CeilingNum/CeilingDen), so there are
-//     MemorySeats seats.
+//     share of the host's memory (CeilingNum/CeilingDen). It is kept by the
+//     disks' sizes, never by their count: a run of a few named tests takes a
+//     disk of SmallSizeMiB, a full one of DefaultSizeMiB.
 //   - DYNAMIC ADMISSION below it: a seat is granted only while FloorMiB stays
 //     available once every seated disk, this one included, has filled
 //     (Admits).
@@ -28,12 +29,19 @@ import (
 // naming its holder (seats.Pool.Admit), and the kernel drops a dead holder's
 // seat with it.
 //
-// HOW A WAITING RUN WAKES. A run refused for memory blocks on the kernel's
-// locks of the held seats, waking the moment one is let go, and re-reads the
-// memory every MemoryRecheck in between, since the rest of the host frees
-// memory with no seat let go. A run behind a full ceiling wakes only on a seat
-// let go; a run behind a better rank, only once that run has its seat. Never
-// a poll of the seats.
+// NO RUN IS SEATED PAST THE ONE AT THE HEAD OF ITS RANK'S LINE
+// (seats.Pool.Admit). Small disks fit where a large one does not, so without
+// the line a stream of them would keep a full run waiting for as long as it
+// lasted. A run lets the next one ask once its own disk is recorded (Acquire),
+// so the runs of one rank never queue for the registry lock, whose bound is
+// sized for one holder ahead (LockBound).
+//
+// HOW A WAITING RUN WAKES. A run refused for memory or for the ceiling blocks
+// on the kernel's locks of the held seats, waking the moment one is let go, and
+// asks again every MemoryRecheck in between, since the rest of the host frees
+// memory with no seat let go, and a smaller run may retake a seat before the
+// waiting one sees it go. A run behind a better rank wakes only once that run
+// has its seat, and a run in line only once the one ahead lets it ask.
 //
 // RULING HISTORY.
 //   - 2026-10-14: the RAM disk takes a memory seat, half the host's memory.
@@ -46,6 +54,11 @@ import (
 //     gigs being used if we've got 30 free": a 20 GiB ceiling (five 4 GiB
 //     disks) with admission keeping 10 GiB available after the disk, in rank
 //     order.
+//   - 2026-12-23: the disks had grown to 8 GiB on 2026-12-01, which made the
+//     same ceiling two seats. Of the last 100 runs 98 waited, half of them over
+//     641s, while a run of a few named tests used at most 1,163 MiB. The ceiling
+//     and the floor stand as ruled; the disks are sized to their runs, and the
+//     seats counted by size.
 
 // CeilingNum/CeilingDen is the share of the host's memory every run's RAM
 // disk together may wire: five twelfths, 20 GiB of the 48 GiB host the
@@ -62,8 +75,8 @@ const (
 // filled: 10 GiB, the owner's "30 free, 20 used" leaving 10.
 const FloorMiB = 10 << 10
 
-// MemoryRecheck is how often a run refused for memory reads the memory again
-// while no seat is let go.
+// MemoryRecheck is how often a run waiting for memory or for the ceiling asks
+// again while no seat is let go.
 const MemoryRecheck = 10 * time.Second
 
 // CeilingMiB is the most every run's RAM disk together may wire on a host of
@@ -72,10 +85,17 @@ func CeilingMiB(totalBytes uint64) uint64 {
 	return (totalBytes >> 20) * CeilingNum / CeilingDen
 }
 
-// MemorySeats is how many RAM disks of sizeMiB fit under the ceiling of a
-// host of totalBytes; zero when not even one does.
-func MemorySeats(totalBytes uint64, sizeMiB int) int {
-	return int(CeilingMiB(totalBytes) / uint64(sizeMiB))
+// MemorySeats is how many seats the pool has: more than any host's disks can
+// fill, since a run is bounded by its disk's size beside the held ones' (fits)
+// and never by the count. A CONSTANT, whatever the host or the disks' sizes, so
+// two builds of the runner never read pools of different sizes: a runner that
+// does not look at a seat does not count its disk.
+const MemorySeats = 32
+
+// fits reports whether a disk of sizeMiB fits under ceilingMiB beside the
+// held ones, each at its whole size.
+func fits(ceilingMiB uint64, held []seats.Holder, sizeMiB int) bool {
+	return wiredMiB(held)+uint64(sizeMiB) <= ceilingMiB
 }
 
 // Admits reports whether a disk of sizeMiB may be seated while the seated
@@ -97,13 +117,13 @@ func Admits(availableMiB, unfilledMiB uint64, sizeMiB int) bool {
 	return availableMiB >= unfilledMiB+uint64(sizeMiB)+FloorMiB
 }
 
-// seatPool is the registry's n memory seats: their lock files live in the
+// seatPool is the registry's memory seats: their lock files live in the
 // registry's seats directory, never beside the runs' records, which the
 // registry reads as every *.lock in it. Their prefix is "ram": each names its
 // holder and keeps a watch lock, which the single "seat" seat of the runners
 // before 2026-11-09 did not, so the two never share a file.
-func seatPool(registry string, n int) seats.Pool {
-	return seats.Pool{Dir: filepath.Join(registry, "seats"), Prefix: "ram", N: n, What: "RAM disk"}
+func seatPool(registry string) seats.Pool {
+	return seats.Pool{Dir: filepath.Join(registry, "seats"), Prefix: "ram", N: MemorySeats, What: "RAM disk"}
 }
 
 // unfilledMiB is what the held seats' disks may still wire together: each
@@ -134,9 +154,14 @@ func seatHolders(held []seats.Holder) []seatwait.Holder {
 	return out
 }
 
-// reasons is each seats wait as the seat lines name it.
+// reasons is each seats wait as the seat lines name it. A run in line waits for
+// what the earlier run waits for, room under the ceiling almost always, and the
+// line says ceiling for it: a daemon that predates a reason refuses the line
+// that names it, and the running one reads the gate of the build that would
+// replace it.
 var reasons = map[seats.Why]seatwait.Reason{
 	seats.Outranked: seatwait.Outranked,
+	seats.InLine:    seatwait.Ceiling,
 	seats.Full:      seatwait.Ceiling,
 	seats.Refused:   seatwait.Memory,
 }
@@ -150,8 +175,7 @@ func (m Manager) seat(sizeMiB int) (*seats.Seat, error) {
 		return nil, fmt.Errorf("read the host's memory to size the RAM disk seats: %w", err)
 	}
 	ceiling := CeilingMiB(mem.TotalBytes)
-	n := MemorySeats(mem.TotalBytes, sizeMiB)
-	if n < 1 {
+	if !fits(ceiling, nil, sizeMiB) {
 		return nil, fmt.Errorf("the host's %d MiB allow RAM disks %d MiB together, less than one %d MiB disk", mem.TotalBytes>>20, ceiling, sizeMiB)
 	}
 	if !Admits(mem.TotalBytes>>20, 0, sizeMiB) {
@@ -164,17 +188,23 @@ func (m Manager) seat(sizeMiB int) (*seats.Seat, error) {
 	latest := mem
 	var start time.Time
 	var last *seatwait.Wait
-	seat, err := seatPool(m.Registry, n).Admit(seats.Admission{
+	seat, err := seatPool(m.Registry).Admit(seats.Admission{
 		Me: seats.Holder{Pid: m.Pid, Workspace: m.Workspace, Rank: m.Rank, Size: sizeMiB},
-		Check: func(held []seats.Holder) (bool, error) {
-			if latest, err = m.Memory(); err != nil {
-				return false, fmt.Errorf("read the host's memory to admit a RAM disk seat: %w", err)
+		Check: func(held []seats.Holder) (seats.Why, error) {
+			if !fits(ceiling, held, sizeMiB) {
+				return seats.Full, nil
 			}
-			return Admits(latest.AvailableBytes>>20, unfilledMiB(held), sizeMiB), nil
+			if latest, err = m.Memory(); err != nil {
+				return seats.Refused, fmt.Errorf("read the host's memory to admit a RAM disk seat: %w", err)
+			}
+			if !Admits(latest.AvailableBytes>>20, unfilledMiB(held), sizeMiB) {
+				return seats.Refused, nil
+			}
+			return seats.Granted, nil
 		},
 		Waiting: func(w seats.Wait) error {
 			if w.Why != seats.Refused {
-				// The check did not run this turn, so the line's reading is
+				// The check read no memory this turn, so the line's reading is
 				// read now.
 				if latest, err = m.Memory(); err != nil {
 					return fmt.Errorf("read the host's memory to state the RAM disk seat wait: %w", err)
@@ -210,6 +240,6 @@ func (m Manager) seat(sizeMiB int) (*seats.Seat, error) {
 		waited = m.Now().Sub(start).Round(time.Millisecond).String()
 	}
 	held := append(slices.Clone(seat.Held), seats.Holder{Pid: m.Pid, Workspace: m.Workspace, Rank: m.Rank, Size: sizeMiB})
-	m.Log.Infof("%s", seatwait.TookLine(seat.Index, n, waited, reading(latest.AvailableBytes>>20, held)))
+	m.Log.Infof("%s", seatwait.TookLine(seat.Index, MemorySeats, waited, reading(latest.AvailableBytes>>20, held)))
 	return seat, nil
 }

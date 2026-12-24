@@ -31,7 +31,9 @@ type Reason string
 const (
 	// Outranked: a run of a better rank waits for a seat, and is granted first.
 	Outranked Reason = "outranked"
-	// Ceiling: every seat under the ceiling is held.
+	// Ceiling: the runs ahead leave no room under the ceiling: every seat is
+	// held, the held disks leave less than this one's size, or an earlier run
+	// of the same rank has not been seated yet.
 	Ceiling Reason = "ceiling"
 	// Memory: a seat is free, but taking it would leave less memory available
 	// than the floor once every seated disk filled.
@@ -41,7 +43,7 @@ const (
 // explain is each reason as the log line states it for a person.
 var explain = map[Reason]string{
 	Outranked: "a run that ranks above this one waits first",
-	Ceiling:   "every seat under the ceiling is held",
+	Ceiling:   "the runs ahead leave no room under the ceiling",
 	Memory:    "taking a seat would leave less than the floor available",
 }
 
