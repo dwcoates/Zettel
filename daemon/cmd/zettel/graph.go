@@ -2597,7 +2597,7 @@ func deployStamp(path string) func() (string, error) {
 }
 
 // orderlyExit ends the serving lifetime, which is what unwinds the boot
-// spine's deferred withdrawal, stream closes and handle closes in order.
+// spine's withdrawal, stream closes and handle closes in exitOrder's order.
 func orderlyExit(stop func()) func(context.Context) error {
 	return func(context.Context) error {
 		stop()

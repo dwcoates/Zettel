@@ -162,8 +162,14 @@ func runHooksIn(t *testing.T, root string, h hooks, adjust ...func(*options)) er
 // subject is that file.
 func runOverStateFile(t *testing.T, root string) error {
 	t.Helper()
+	return runHooksOverStateFile(t, root, newTestHooks().hooks)
+}
+
+// runHooksOverStateFile is runOverStateFile with the test's own hooks.
+func runHooksOverStateFile(t *testing.T, root string, h hooks) error {
+	t.Helper()
 	bootEnvironment(t)
-	return run(context.Background(), testOptions(t, root), newTestHooks().hooks)
+	return run(context.Background(), testOptions(t, root), h)
 }
 
 // testOptions are a test daemon's options over ROOT, served from the test's
@@ -1059,7 +1065,7 @@ func TestPprofServesOverAUnixSocketWhileTheDaemonRuns(t *testing.T) {
 	}
 }
 
-// TestThePprofSurfaceClosesWhenTheDaemonEnds pins run's deferred Close of an
+// TestThePprofSurfaceClosesWhenTheDaemonEnds pins the exit's close of an
 // open profiling surface: once run returns, its socket is gone.
 func TestThePprofSurfaceClosesWhenTheDaemonEnds(t *testing.T) {
 	// Arrange, Act.
@@ -1909,6 +1915,12 @@ func runCapturingDeaths(t *testing.T, root string, adjust ...func(*options)) []p
 // what the boot handed its graph.
 func runCapturingProcess(t *testing.T, root string, adjust ...func(*options)) process {
 	t.Helper()
+	return capturedProcess(t, func(h hooks) error { return runHooksIn(t, root, h, adjust...) })
+}
+
+// capturedProcess answers what the boot RUN makes hands its graph.
+func capturedProcess(t *testing.T, run func(hooks) error) process {
+	t.Helper()
 	th := newTestHooks()
 	var handed process
 	reached := false
@@ -1916,7 +1928,7 @@ func runCapturingProcess(t *testing.T, root string, adjust ...func(*options)) pr
 		handed, reached = p, true
 		return nil, errServed
 	}
-	_ = runHooksIn(t, root, th.hooks, adjust...)
+	_ = run(th.hooks)
 	if !reached {
 		t.Fatal("the spine never reached its graph")
 	}
@@ -1943,7 +1955,7 @@ func holdElder(t *testing.T, root, instance, address string) {
 
 // TestABootStandsToOlderDaemonsAsItsLookFound pins that an ordinary boot is the
 // last daemon only when it found no other running, and otherwise joins the one
-// it found.
+// it found. Its state is a file, which a boot beside another daemon demands.
 func TestABootStandsToOlderDaemonsAsItsLookFound(t *testing.T) {
 	const address = "127.0.0.1:41111"
 	tests := []struct {
@@ -1972,7 +1984,7 @@ func TestABootStandsToOlderDaemonsAsItsLookFound(t *testing.T) {
 			tt.arrange(t, root)
 
 			// Act
-			got := runCapturingProcess(t, root).Elders
+			got := capturedProcess(t, func(h hooks) error { return runHooksOverStateFile(t, root, h) }).Elders
 
 			// Assert
 			if got.joins() != tt.wantJoins || got.Beside != tt.wantJoins || got.Incumbent != tt.wantAddress {
@@ -3219,60 +3231,6 @@ func TestEveryHTTP1AnswerClosesItsConnection(t *testing.T) {
 	}
 }
 
-// TestCloseRosterChangersRunsItsStepsInOrder pins the 2026-11-25 exit that
-// wrote a roster status edge against the closed state client: the roster
-// settles after the banners close and before its durable writers do. The
-// headless processes end after the banners, whose summaries ask them. A
-// step the graph left nil is skipped as its neighbors are.
-func TestCloseRosterChangersRunsItsStepsInOrder(t *testing.T) {
-	tests := []struct {
-		name    string
-		nilStep string
-		want    string
-	}{
-		{name: "the roster settles after the banners and before the held writes are made", want: "close_watchers close_banners close_headless settle_roster close_roster_writes close_pace_writes"},
-		{name: "a nil settle is skipped", nilStep: "settle_roster", want: "close_watchers close_banners close_headless close_roster_writes close_pace_writes"},
-		{name: "a nil banner close is skipped", nilStep: "close_banners", want: "close_watchers close_headless settle_roster close_roster_writes close_pace_writes"},
-		{name: "a nil headless close is skipped", nilStep: "close_headless", want: "close_watchers close_banners settle_roster close_roster_writes close_pace_writes"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			var ran []string
-			record := func(name string) func() {
-				if name == tt.nilStep {
-					return nil
-				}
-				return func() { ran = append(ran, name) }
-			}
-			built := &graph{
-				CloseWatchers:     record("close_watchers"),
-				CloseBanners:      record("close_banners"),
-				CloseHeadless:     record("close_headless"),
-				SettleRoster:      record("settle_roster"),
-				CloseRosterWrites: record("close_roster_writes"),
-				ClosePaceWrites:   record("close_pace_writes"),
-			}
-			teardown := newTeardownClock(dlog.NewTestLogger())
-
-			// Act
-			closeRosterChangers(teardown, built)
-
-			// Assert
-			if got := strings.Join(ran, " "); got != tt.want {
-				t.Fatalf("ran %q, want %q", got, tt.want)
-			}
-			var stepped []string
-			for _, s := range teardown.steps {
-				stepped = append(stepped, s.name)
-			}
-			if got := strings.Join(stepped, " "); got != tt.want {
-				t.Fatalf("teardown steps %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 // TestRunEndsASpentScheduleWhileTheStateClientIsOpen pins that a daemon
 // standing down clears the drain schedule it carried out, before the state
 // client closes: a spent schedule left standing drained the next daemon at its
@@ -3325,36 +3283,6 @@ func TestABootEndingAtTheGraphStepJoinsTheSharedAcceptPumps(t *testing.T) {
 	}
 	if strings.Contains(string(stacks), "SharedAccept).pump") {
 		t.Fatalf("a SharedAccept pump outlived run:\n%s", stacks)
-	}
-}
-
-func TestMergesDrainRunsOnceHoweverOftenItIsDeferred(t *testing.T) {
-	tests := []struct {
-		name  string
-		built func(drains *int) *graph
-		want  int
-	}{
-		{name: "a graph with merges drains them once", want: 1, built: func(drains *int) *graph {
-			return &graph{DrainMerges: func(context.Context) { *drains++ }}
-		}},
-		{name: "a graph with none drains nothing", built: func(*int) *graph { return &graph{} }},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			drains := 0
-			teardown := newTeardownClock(dlog.NewTestLogger())
-			drain := mergesDrain(teardown, tt.built(&drains))
-
-			// Act
-			drain()
-			drain()
-
-			// Assert
-			if drains != tt.want || len(teardown.steps) != tt.want {
-				t.Fatalf("drained %d times in steps %+v, want %d", drains, teardown.steps, tt.want)
-			}
-		})
 	}
 }
 

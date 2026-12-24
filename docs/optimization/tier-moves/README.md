@@ -25,6 +25,4 @@ it, share its setup or tune its waits.
 ## Once the first two joint landings are on master
 
 1. The sidecar movers, from `audit-store-sidecar.tsv`.
-2. The order of the daemon's shutdown as one list with a test, agreed with
-   `daemon-decomposition`.
-3. The CPU of the tests that stay, measured in the gates, and the scoreboard.
+2. The CPU of the tests that stay, measured in the gates, and the scoreboard.

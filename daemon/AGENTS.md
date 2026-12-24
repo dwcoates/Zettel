@@ -544,8 +544,11 @@ environment. Every flag is optional.
     ends each standing stream with its end frame"), the BACKGROUND LOOPS and the PROMPT QUEUE's own
     goroutines are joined (both bounded by `loopJoinBound`, 2s, and an overrun
     is reported, never waited on), and then
-    the state client and the log sinks are closed. The join is registered last
-    so it runs FIRST of every teardown: a loop's iteration reads and writes the
+    the state client and the log sinks are closed. Every step of the exit
+    stands in one list, in its order and with its reason
+    (`cmd/zettel/exitorder.go`), and `run` arms a step where it makes what the
+    step ends. The merges drain first, with everything they use still running, and
+    the joins come next, before every other teardown: a loop's iteration reads and writes the
     state client off its own goroutine — the drain sweep's park releases
     the lease and then tells the prompt queue — and a SIGTERM landing inside one
     left `daemon.promptqueue.lease_changed: could not read the standing holds —
