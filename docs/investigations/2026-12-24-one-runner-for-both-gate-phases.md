@@ -111,36 +111,36 @@ visible instead of assuming it away.
 
 The state of the checkout is, for every file git lists (tracked, and untracked
 but not ignored): its device, inode, mode, size, modification time and change
-time; and for every directory holding such a file: the same, and the names in it
-that git does not list. The kernel sets the change time and nothing can set it
-back, so a file that was changed and restored still differs. Added and removed
-files change the list, and a file that came and went changes its directory.
+time. The kernel sets the change time and nothing can set it back, so a file that
+was changed and restored still differs. Added and removed files change the list.
 
 The state is taken before the first read and again after the rule units and the
 planning have both ended. If the two are equal, no file changed in between, so
 what the planning read is what it would have read at the end. Nothing is assumed
 about which files the rule units write.
 
-One change of a directory is not a changed input: the trees the run itself
-generates, which the roster declares (`Reuse.Generated`: `node_modules`,
-`.vite-cache`, `dist`, `.typecheck-cache`), appearing for the first time in a
-fresh worktree. Every gate of a workspace that never ran the webapp's tests would
-otherwise plan twice. So a directory whose only new names are generated trees is
-equal. For that to be sound the reuse layer must not read them either, so those
-that git ignores join its list of ignored paths from the start, whether or not
-they exist yet.
+Two things are not in the state:
 
-What is left uncovered: a file that comes and goes in the very directory where a
-generated tree first appears, during those seconds. It cannot cause a wrong pass.
-A unit planned for it fails, because it is gone; a key computed with it matches no
-record, because a record is only written after the inputs are read again.
+- **A file that came and went.** Directories are left out because the editor and
+  the workspace's own session rewrite ignored files beside the sources at any
+  time, and each rewrite would plan the main phase twice. Such a file cannot
+  cause a wrong pass. A unit planned for it fails, because it is gone. A key
+  computed with it matches no record, because a record is written only after the
+  inputs are read again. What it can cause is a suite failing that would have
+  passed, and no rule unit creates a file in the checkout.
+- **What git ignores.** No key reads it. The reuse layer lists it once, at the
+  start, so a tree the run itself generates for the first time in a fresh worktree
+  (`node_modules`, `.vite-cache`, `.typecheck-cache`) would be missing from that
+  list and be keyed as an input of any suite that lists its parent. Those trees
+  are declared in the roster (`Reuse.Generated`); the ones git ignores join the
+  list from the start, whether or not they exist yet.
 
 What lies outside the checkout (the Go module cache, the tools' versions, the
 shared `node_modules` store) is not in the state. No unit is given those to
 write, and other runs could change them under today's gate just as well.
 
-Taking the state costs about 10,000 `lstat` calls: 0.3s for git's list and 1.0s
-for the rest in a Python probe on a host at load 38.
+Taking the state costs about 10,000 `lstat` calls: 0.3s for git's list and at most
+1.0s for the rest, in a Python probe on a host at load 38.
 
 ### Stopping early
 
