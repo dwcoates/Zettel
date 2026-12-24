@@ -2,6 +2,7 @@ package profiling
 
 import (
 	"fmt"
+
 	"zettel/logging/logsite"
 )
 
@@ -13,11 +14,16 @@ import (
 // leave.
 //
 // A runtime started with ExitProfileEnvironment set profiles its whole life
-// into that directory instead (StartExitProfile), and the returned stop
+// into that directory instead (startExitProfile), and the returned stop
 // writes the profile.
 func Arm(runtime string, level LevelWindow, events func(Event), getenv func(string) string) (func(), error) {
+	return arm(runtime, level, runtimeCPU{}, events, getenv)
+}
+
+// arm is Arm over the CPU profile given.
+func arm(runtime string, level LevelWindow, cpu CPUProfile, events func(Event), getenv func(string) string) (func(), error) {
 	if dir := getenv(ExitProfileEnvironment); dir != "" {
-		stop, err := StartExitProfile(runtime, dir, events)
+		stop, err := startExitProfile(runtime, dir, cpu, events)
 		if err != nil {
 			return nil, fmt.Errorf("start the whole-life profile: %w", err)
 		}
@@ -27,7 +33,7 @@ func Arm(runtime string, level LevelWindow, events func(Event), getenv func(stri
 	if err != nil {
 		return nil, fmt.Errorf("resolve the profiles root: %w", err)
 	}
-	p, err := New(Options{Runtime: runtime, Root: root, Events: events, Level: level})
+	p, err := New(Options{Runtime: runtime, Root: root, Events: events, Level: level, CPU: cpu})
 	if err != nil {
 		return nil, fmt.Errorf("build the runtime profiler: %w", err)
 	}

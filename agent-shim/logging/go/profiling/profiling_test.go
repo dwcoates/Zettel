@@ -89,6 +89,7 @@ func newHarness(t *testing.T) *harness {
 	h := &harness{root: t.TempDir(), level: &fakeLevel{}}
 	p, err := New(Options{
 		Level:   h.level,
+		CPU:     newFakeCPU(t),
 		Runtime: "daemon",
 		Root:    h.root,
 		Events:  func(e Event) { h.events = append(h.events, e) },
@@ -385,7 +386,7 @@ func TestWatchReconcilesOnTheSignal(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := make(chan Event, 4)
-	p, err := New(Options{Runtime: "daemon", Root: root, Level: &fakeLevel{}, Events: func(e Event) { events <- e },
+	p, err := New(Options{Runtime: "daemon", Root: root, Level: &fakeLevel{}, CPU: newFakeCPU(t), Events: func(e Event) { events <- e },
 		After: func(time.Duration, func()) Timer { return &fakeTimer{} }})
 	if err != nil {
 		t.Fatal(err)
