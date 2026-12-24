@@ -184,7 +184,8 @@ func (d *DB) beginRead(ctx context.Context) (*sql.Tx, error) {
 //
 // A RESUME SERVES NO LINES EITHER, for the same reason and with the same floor,
 // and its pin is the MARK's write rather than the newest one. It is the one
-// opening that loses nothing: a catch-up serves lines FIRST WRITTEN after its
+// opening that loses nothing the book keeps (a hook's line is delivered live and
+// never kept): a catch-up serves lines FIRST WRITTEN after its
 // pointer, so an update or a retirement of a line at or below that pointer,
 // made while no watch stood, is on no page and before every pin.
 func (d *DB) OpenPage(ctx context.Context, agentID string, opening Opening) (OpenedPage, error) {

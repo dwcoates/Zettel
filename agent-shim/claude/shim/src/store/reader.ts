@@ -364,7 +364,10 @@ function toHistoryTurnHead(
  * open the book again. The budget bounds the one case that recovery cannot fix
  * — a store that mints a token and immediately refuses it, or ends its stream
  * again — so a shim cannot spin re-opening against it. EVERY {@link TailEnd}
- * SPENDS IT. IT IS GIVEN BACK by anything the store delivers, and by a watch
+ * SPENDS IT BUT ONE: a refusal straight after any other end, which is the other
+ * half of the same restart (the book was re-opened on the process going away,
+ * and the new one never minted that token). A refusal after a refusal spends it.
+ * IT IS GIVEN BACK by anything the store delivers, and by a watch
  * that stood longer than the read half's whole retry schedule: that one outlived
  * the restart the count was of, and an idle session meets many restarts in its
  * life with nothing written between them. Three,
@@ -783,7 +786,12 @@ export function createReader(options: ReaderOptions): Reader {
     try {
       return await readWithRetry(what, read, options);
     } catch (error) {
-      if (isRetryableRead(error)) {
+      if (error instanceof UnreadableAnswerError) {
+        LOGGER.error(
+          { agent: agent.value, read: what, detail: String(error) },
+          "gave up reading an agent's book: the store's answer stayed unreadable for the whole read retry schedule",
+        );
+      } else if (isRetryableRead(error)) {
         LOGGER.error(
           { agent: agent.value, read: what, detail: String(error) },
           "gave up reading an agent's book: the store stayed unreachable for the whole read retry schedule",
@@ -808,7 +816,8 @@ export function createReader(options: ReaderOptions): Reader {
    * the record of what may be missed:
    *
    *   - NO MARK HELD: the store that served this tail states none (it is older
-   *     than marks), so there is nothing to resume by.
+   *     than marks), so there is nothing to resume by. The caller records it,
+   *     once for the cut and not once for each attempt at the open.
    *   - A STORE THAT ANSWERS WITH NO MARK OF ITS OWN did not know the arm, read
    *     it as unset, and opened a repaint: a deploy put an older one back.
    *   - A REFUSED MARK: the database is not the one that minted it, or was put
@@ -830,14 +839,7 @@ export function createReader(options: ReaderOptions): Reader {
       agent: agent.value,
       served_through: servedThrough?.value,
     };
-    if (writtenThrough === undefined) {
-      // info: a store older than marks is met across a deploy, and each of its
-      // cuts may miss something.
-      LOGGER.info(
-        missable,
-        "no write mark is held for a cut tail, so it is re-opened from its last served pointer; an older line updated or retired meanwhile may be missed",
-      );
-    } else {
+    if (writtenThrough !== undefined) {
       try {
         const opened = await openSession(
           agent,
@@ -854,7 +856,9 @@ export function createReader(options: ReaderOptions): Reader {
           "the store does not know write marks, so a cut tail is re-opened from its last served pointer; an older line updated or retired meanwhile may be missed",
         );
       } catch (error) {
-        // Only the store's own word on the mark leads to the pointer.
+        // ONLY AN ANSWER LEADS TO THE POINTER, whichever refusal it is: the
+        // pointer's own open meets it too when it was not about the mark. A
+        // store that could not answer is asked again.
         if (!(error instanceof PersistenceError) || isRetryableRead(error))
           throw error;
         // info: the store judged the mark against a database that changed
@@ -1056,6 +1060,11 @@ export function createReader(options: ReaderOptions): Reader {
          * wedged case the budget bounds.
          */
         let barrenEnds = 0;
+        /**
+         * Whether the watch before this one ended by anything but a refusal,
+         * so a refusal now is the rest of that same end.
+         */
+        let recovering = false;
         for (;;) {
           if (stopped) return;
           const dialedAt = monotonicMs();
@@ -1155,9 +1164,9 @@ export function createReader(options: ReaderOptions): Reader {
             raised = transportFailure(error).message;
           }
           if (monotonicMs() - dialedAt > outlivesARestartMs) barrenEnds = 0;
-          /** The ends this recovery had absorbed before this one. */
-          const absorbed = barrenEnds;
-          barrenEnds += 1;
+          const sameRestart = end === "refused" && recovering;
+          recovering = end !== "refused";
+          if (!sameRestart) barrenEnds += 1;
           if (barrenEnds > UNASKED_END_BUDGET) {
             LOGGER.error(
               {
@@ -1183,9 +1192,9 @@ export function createReader(options: ReaderOptions): Reader {
             // THE REFUSED-OPEN CONVENTION: an unknown token means the store
             // forgot the session (a restart, a consumed token). Open the book
             // again and carry on.
-            if (absorbed > 0) {
-              // info: this tail is already inside the recovery from an
-              // unasked end, the store's restart. The book was re-opened on
+            if (sameRestart) {
+              // info: this tail is already inside the recovery from the end
+              // before it, the store's restart. The book was re-opened on
               // the store's old process in the instant before it exited, and
               // the new process, which never minted that token, refused it:
               // the same restart, ending between the re-open and its watch.
@@ -1193,14 +1202,14 @@ export function createReader(options: ReaderOptions): Reader {
                 {
                   agent: agent.value,
                   served_through: servedThrough?.value,
-                  attempt: absorbed,
+                  attempt: barrenEnds,
                   budget: UNASKED_END_BUDGET,
                 },
                 "the store refused the token of a book re-opened across its restart; re-opening the book again",
               );
             } else {
-              // No unasked end came before this refusal, so no restart of the
-              // store explains it.
+              // No other end came straight before this refusal, so no restart
+              // of the store explains it.
               // warn: a defect because the store refused a fresh token it minted for this tail's own open and forced a re-open.
               LOGGER.warn(
                 { agent: agent.value, served_through: servedThrough?.value },
@@ -1256,6 +1265,14 @@ export function createReader(options: ReaderOptions): Reader {
           // the store ended the watch is as absent as it was at the open.
           const from = servedThrough;
           const resumeBy = writtenThrough;
+          if (resumeBy === undefined) {
+            // info: a store older than marks is met across a deploy, and each
+            // of its cuts may miss something.
+            LOGGER.info(
+              { agent: agent.value, served_through: from?.value },
+              "no write mark is held for a cut tail, so it is re-opened from its last served pointer; an older line updated or retired meanwhile may be missed",
+            );
+          }
           const { opened: reopened, byMark } = await onReadRetrySchedule(
             "reopenAgentTail",
             agent,
@@ -1515,7 +1532,25 @@ export function createReader(options: ReaderOptions): Reader {
           // it, and a tail still unopened when entries are already flowing
           // would leave that subscription to be opened after the cancel.
           const rows = session.tail[Symbol.asyncIterator]();
-          let pending = rows.next();
+          /**
+           * The inner tail's next frame, asked for AHEAD of its turn. The tail
+           * can fail while the consumer still holds the frame before, and a
+           * rejection nobody awaits yet ends the whole process, so it is marked
+           * as handled here, and recorded for the consumer that never comes back
+           * to meet it. `next` itself is what the loop below awaits, and raises
+           * there.
+           */
+          const askAhead = (): ReturnType<typeof rows.next> => {
+            const next = rows.next();
+            next.catch((error: unknown) => {
+              LOGGER.debug(
+                { agent: agent.value, detail: String(error) },
+                "a deferred book's inner tail failed; its consumer meets the failure at its next frame",
+              );
+            });
+            return next;
+          };
+          let pending = askAhead();
           // THE ROWS THAT LANDED WHILE WE WAITED ARE OWED AS TAIL ENTRIES: the
           // opening page this consumer already has was empty, so the real
           // session's page is entirely news — and so is every older store page
@@ -1562,7 +1597,7 @@ export function createReader(options: ReaderOptions): Reader {
               }
               return;
             }
-            pending = rows.next();
+            pending = askAhead();
             // A retirement counts as served here exactly as in the inner
             // session (see its `retired` arm): the consumer has the last word
             // on that pointer, and the store will never serve it again.

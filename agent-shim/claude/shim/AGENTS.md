@@ -757,8 +757,9 @@ way a refusal does.
      read half's retry schedule, so a store restart under a live shim does not
      sever every consumer's tail. It is
      bounded by `UNASKED_END_BUDGET` consecutive ends that brought nothing on,
-     refused tokens included, after which the tail throws `store_unavailable`
-     rather than spinning. A line served, a write mark that moved, and a watch
+     after which the tail throws `store_unavailable` rather than spinning. A
+     refused token counts too, unless another end came straight before it: that
+     is one restart, met between the re-open and its watch. A line served, a write mark that moved, and a watch
      that stood longer than the read schedule each give the budget back, so an
      idle session's restarts days apart never add up.
    - A watch the store ended because it OVERFLOWED (`ResourceExhausted`), and

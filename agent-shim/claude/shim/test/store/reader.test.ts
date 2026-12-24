@@ -3685,6 +3685,33 @@ describe("an open that meets a restarting store", () => {
       }),
     );
   });
+
+  it("records giving up on a store whose every answer was unreadable as that, not as unreachable", async () => {
+    // Arrange. The store answers each open, naming no page.
+    const reader = readerOver({
+      openAgentSession: async () =>
+        create(storev1.OpenAgentSessionResponseSchema, {
+          result: {
+            case: "success",
+            value: create(storev1.OpenAgentSessionSuccessSchema, { watch: WATCH }),
+          },
+        }),
+    });
+    const before = logSinkMark();
+
+    // Act.
+    await expect(reader.openAgentPage(BOOK, REPAINT)).rejects.toBeInstanceOf(
+      UnreadableAnswerError,
+    );
+
+    // Assert.
+    const errors = logRecordsSince(before).filter(
+      (record) => record.level === "error",
+    );
+    expect(errors.map((record) => record.message)).toEqual([
+      "gave up reading an agent's book: the store's answer stayed unreadable for the whole read retry schedule",
+    ]);
+  });
 });
 
 describe("a line the store retired", () => {
@@ -5399,6 +5426,47 @@ describe("a cut watch resumed by its write mark", () => {
     expect(frames).toEqual(tt.want);
   });
 
+  it("raises a deferred book's failed tail to its consumer, though it failed while a line was still in hand", async () => {
+    // Arrange. The watch raises as soon as it is dialed, ahead of the page's
+    // line being taken, so nobody awaits the failure yet.
+    const unhandled: unknown[] = [];
+    const noteUnhandled = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    let failed = (): void => undefined;
+    const failure = new Promise<void>((resolve) => {
+      failed = resolve;
+    });
+    const { reader } = scripted(
+      [() => openedAt("m1", WATCH, [storedLine("1", "unit-a")])],
+      [
+        raisingWatch([], () => {
+          failed();
+          return new UnreadableAnswerError("the store pushed nothing readable");
+        }),
+      ],
+    );
+    reader.noteAgentMinted(BOOK.value);
+    const session = await reader.openAgentPage(BOOK, REPAINT, () => true);
+    const frames = session.tail[Symbol.asyncIterator]();
+    process.on("unhandledRejection", noteUnhandled);
+    try {
+      const first = frames.next();
+      reader.noteAgentRows([BOOK.value]);
+      await first;
+      await failure;
+      // Node names a rejection unhandled at the end of the turn it settled in,
+      // which is over once the next one runs.
+      await new Promise<void>((resolve) => setImmediate(resolve));
+
+      // Act, Assert.
+      await expect(frames.next()).rejects.toBeInstanceOf(UnreadableAnswerError);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", noteUnhandled);
+    }
+  });
+
   it("ends on a conclusion through the book's newest line once the replay is over", async () => {
     // A retirement of the head leaves an older line the newest, which a
     // tail-only consumer was never sent and no replay carries.
@@ -5625,6 +5693,36 @@ describe("a cut watch resumed by its write mark", () => {
     );
   });
 
+  it("records a cut with no mark to resume by once, however many attempts its re-open takes", async () => {
+    // Arrange. The store is down for the first two attempts of the re-open.
+    const down = (): never => {
+      throw new ConnectError("connect ENOENT store.sock", Code.Unavailable);
+    };
+    const { reader, openings } = scripted(
+      [
+        () => opened(floorPage([storedLine("1", "unit-a")]), WATCH),
+        down,
+        down,
+        () => opened(floorPage([storedLine("2", "unit-b")]), WATCH_2),
+      ],
+      [endingWatch([]), standingWatch([])],
+    );
+    const session = await reader.openAgentPage(BOOK, REPAINT);
+    const before = logSinkMark();
+
+    // Act.
+    await nextFrames(session.tail, 1);
+    session.close();
+
+    // Assert.
+    expect(openings).toHaveLength(4);
+    expect(
+      logRecordsSince(before).filter((record) =>
+        record.message.startsWith("no write mark is held for a cut tail"),
+      ),
+    ).toHaveLength(1);
+  });
+
   it("raises the refused pointer when the database was replaced under the tail", async () => {
     // A replaced database holds neither the mark's write nor the pointer's line.
     // Arrange.
@@ -5715,7 +5813,7 @@ describe("a cut watch resumed by its write mark", () => {
   }
 
   it("never gives up on a quiet book whose every watch outlived a restart", async () => {
-    // Four restarts of the store, days apart, under a session that says nothing.
+    // Five restarts of the store, days apart, under a session that says nothing.
     // Arrange.
     const quiet = 5;
     const { reader } = scripted(
@@ -5740,26 +5838,33 @@ describe("a cut watch resumed by its write mark", () => {
     {
       name: "ends watches that stood no longer than a restart takes",
       watch: () => endingWatch([]),
+      opens: 4,
     },
     {
       name: "refuses every token it mints",
       watch: () =>
         raisingWatch([], () => new ConnectError("unknown token", Code.NotFound)),
+      // The first refusal is the rest of the end that cut the tail.
+      opens: 5,
     },
     {
       name: "restates the mark the tail already stands on",
       watch: () => endingWatch([push("line", "1", "unit-a", "m1")]),
+      opens: 4,
     },
   ])("gives up on a store that $name", async (tt) => {
     // Arrange.
     const { reader, openings } = scripted(
       Array.from(
-        { length: 4 },
+        { length: tt.opens },
         (_, open) => () =>
           openedAt("m1", WATCH, open === 0 ? [storedLine("1", "unit-a")] : []),
       ),
       // The first watch only cuts the tail, so every later one is a resumed one.
-      [endingWatch([]), tt.watch(), tt.watch(), tt.watch()],
+      [
+        endingWatch([]),
+        ...Array.from({ length: tt.opens - 1 }, () => tt.watch()),
+      ],
       { monotonicMs: clockOf(SCHEDULE_MS) },
     );
     const session = await reader.openAgentPage(BOOK, REPAINT);
@@ -5768,7 +5873,7 @@ describe("a cut watch resumed by its write mark", () => {
     await expect(nextFrames(session.tail, 1)).rejects.toMatchObject({
       kind: "store_unavailable",
     });
-    expect(openings).toHaveLength(4);
+    expect(openings).toHaveLength(tt.opens);
   });
 
   it("counts a mark that moved on as progress, though its line was withheld", async () => {
