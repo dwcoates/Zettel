@@ -289,6 +289,8 @@ Every watch that RESTORES a cursor is rewound, once, before its first read:
 `tail.RewindToTurnStart` moves the restored cursor back to the first record of
 the in-progress turn — ONE bounded backward scan (`tail.DefaultRewindWindow`)
 ending at the committed offset, targeting the last user-prompt record within it.
+The scan reads from the cursor back, 64 KiB first and then as much again as it has
+read, and stops at that record, so a turn that began close by costs one piece.
 
 - WHY: the cursor is exactly-once for BYTES, but the converter's joins are
   in-memory. A tool result whose call was converted by an earlier converter has
@@ -301,7 +303,8 @@ ending at the committed offset, targeting the last user-prompt record within it.
   cold and the result of a call read before then was stored as
   `orphan_tool_result` residue: the settle was lost.
 - WHAT AN OUTAGE READS AGAIN, at most, for each transcript that is not at rest
-  (below): one backward scan of `tail.DefaultRewindWindow` (4 MiB), and the
+  (below): one backward scan, of the whole `tail.DefaultRewindWindow` (4 MiB)
+  only where the prompt is far back or not in it, and the
   bytes from the prompt found in it to the cursor, so 4 MiB more. A transcript at
   rest costs one `stat`. The next outage starts from the committed cursor again,
   so repeated outages never reach further back. (A prompt line over 1 MiB can be

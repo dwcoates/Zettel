@@ -412,7 +412,12 @@ func (t *Tailer) Commit(r PollResult) {
 }
 
 // readAt reads len(buf) bytes at off from path.
-func readAt(path string, buf []byte, off int64) (err error) {
+func readAt(path string, buf []byte, off int64) error {
+	return withFile(path, func(f io.ReaderAt) error { return readFileAt(f, path, buf, off) })
+}
+
+// withFile hands read the open file at path, and closes it after.
+func withFile(path string, read func(f io.ReaderAt) error) (err error) {
 	f, openErr := os.Open(path)
 	if openErr != nil {
 		return openErr
@@ -422,10 +427,16 @@ func readAt(path string, buf []byte, off int64) (err error) {
 			err = errors.Join(err, fmt.Errorf("tail: close %s after reading it: %w", path, closeErr))
 		}
 	}()
-	n, readErr := f.ReadAt(buf, off)
+	return read(f)
+}
+
+// readFileAt reads len(buf) bytes at off from f, the open file at path, and
+// counts them. Bytes past the file's end are left as they are.
+func readFileAt(f io.ReaderAt, path string, buf []byte, off int64) error {
+	n, err := f.ReadAt(buf, off)
 	readmeter.Add(path, n)
-	if readErr != nil && readErr != io.EOF {
-		return fmt.Errorf("tail: reading %d bytes at %d from %s: %w", len(buf), off, path, readErr)
+	if err != nil && err != io.EOF {
+		return fmt.Errorf("tail: reading %d bytes at %d from %s: %w", len(buf), off, path, err)
 	}
 	return nil
 }

@@ -6,13 +6,18 @@ package tail
 // what a turn start IS lives in IsUserPromptRecord below.
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/readmeter/readmetertest"
 )
 
 // rewindTailer lays down content and restores a cursor at offset.
@@ -151,6 +156,190 @@ func TestRewindIsLoggedAtNormalVerbosity(t *testing.T) {
 	if got, ok := rec.Context["offset"].(float64); !ok || int64(got) != 0 {
 		t.Fatalf("boot-rewind/info offset = %v, want 0 (the transcript's only turn start)", rec.Context["offset"])
 	}
+}
+
+func TestRewindReadsNoFurtherThanItsFirstPieceForANearTurnStart(t *testing.T) {
+	// Arrange: more than three pieces of finished work before the turn in progress.
+	before := strings.Repeat(assistantLine+"\n", 3*rewindPiece/len(assistantLine))
+	content := before + promptLine + "\n" + assistantLine + "\n"
+	tr, _ := rewindTailer(t, content, int64(len(content)))
+
+	// Act.
+	read := readmetertest.Counted(t, "transcript", func() {
+		tr.RewindToTurnStart(DefaultRewindWindow, IsUserPromptRecord)
+	})
+
+	// Assert.
+	if tr.offset != int64(len(before)) {
+		t.Fatalf("rewound offset = %d, want %d", tr.offset, len(before))
+	}
+	if read != rewindPiece {
+		t.Errorf("read %d byte(s), want the first piece's %d alone", read, rewindPiece)
+	}
+}
+
+func TestRewindLeavesTheCursorWhenTheWindowCannotBeRead(t *testing.T) {
+	// Arrange.
+	content := promptLine + "\n" + assistantLine + "\n"
+	tr, logs := rewindTailer(t, content, int64(len(content)))
+	if err := os.Remove(tr.path); err != nil {
+		t.Fatalf("removing the transcript: %v", err)
+	}
+
+	// Act.
+	rewound := tr.RewindToTurnStart(DefaultRewindWindow, IsUserPromptRecord)
+
+	// Assert.
+	if rewound || tr.offset != int64(len(content)) {
+		t.Fatalf("offset = %d, want the store's cursor %d", tr.offset, len(content))
+	}
+	rec := requireOnceIn(t, parseLogLines(t, *logs), "boot-rewind", "warn")
+	if !strings.Contains(rec.Message, "reading the rewind window failed") {
+		t.Fatalf("the record does not say the window could not be read: %q", rec.Message)
+	}
+}
+
+// The lines the scan's tests are built of, and what tells the turn's apart.
+const (
+	scanTurn  = `{"ts":1}` + "\n" // 9 bytes
+	scanOther = `{"a":1}` + "\n"  // 8 bytes
+	scanTorn  = `{"a":}` + "\n"   // 7 bytes, no JSON
+)
+
+func isScanTurn(record map[string]any) bool { return record["ts"] != nil }
+
+// recordingFile is an open file that keeps every range read of it, and fails a
+// read that begins before failBefore.
+type recordingFile struct {
+	*strings.Reader
+	failBefore int64
+	reads      [][2]int64
+}
+
+var errScanRead = errors.New("disk said no")
+
+func (f *recordingFile) ReadAt(p []byte, off int64) (int, error) {
+	f.reads = append(f.reads, [2]int64{off, off + int64(len(p))})
+	if off < f.failBefore {
+		return 0, errScanRead
+	}
+	return f.Reader.ReadAt(p, off)
+}
+
+func TestTheTurnStartScanReadsBackwardOnlyAsFarAsItMust(t *testing.T) {
+	const piece = 32
+	other := func(n int) string { return strings.Repeat(scanOther, n) }
+	tests := []struct {
+		name    string
+		content string
+		start   int64
+		want    int64 // -1 for no turn start
+		read    int64 // how many of the last bytes are read
+	}{
+		{name: "a turn start in the first piece", content: other(8) + scanTurn + other(1), want: 64, read: piece},
+		{name: "the last of two in the first piece", content: other(8) + scanTurn + scanTurn, want: 73, read: piece},
+		{name: "a turn start in a later piece", content: other(8) + scanTurn + other(5), want: 64, read: 2 * piece},
+		{name: "a turn start across a border", content: other(10) + scanTurn + other(3), want: 80, read: 2 * piece},
+		{name: "a turn start that begins at a border", content: other(10) + scanTurn + scanTorn + other(2), want: 80, read: 2 * piece},
+		{name: "a turn start that ends at a border", content: other(10) + scanTurn + other(4), want: 80, read: 2 * piece},
+		{name: "a line longer than a piece after the turn start", content: other(20) + scanTurn + `{"l":"` + strings.Repeat("x", 80) + `"}` + "\n", want: 160, read: 4 * piece},
+		{name: "a turn start longer than a piece", content: other(20) + `{"ts":1,"l":"` + strings.Repeat("x", 80) + `"}` + "\n", want: 160, read: 4 * piece},
+		{name: "a turn start the cursor stands at the end of, unterminated", content: other(8) + strings.TrimSuffix(scanTurn, "\n"), want: 64, read: piece},
+		{name: "no turn start in the window", content: scanTurn + other(20), start: 9 + 8, want: -1, read: 152},
+		{name: "a turn start the window begins inside", content: other(2) + scanTurn + other(10), start: 18, want: -1, read: 87},
+		{name: "a turn start the window begins at", content: other(2) + scanTurn + other(10), start: 16, want: -1, read: 89},
+		{name: "the file's first line, in a window that reaches it", content: scanTurn + other(10), want: 0, read: 89},
+		{name: "no turn start in a window that reaches the file's start", content: other(10), want: -1, read: 80},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := &recordingFile{Reader: strings.NewReader(tc.content)}
+			end := int64(len(tc.content))
+
+			// Act.
+			got, found, err := lastTurnStart(f, "/p/s.jsonl", tc.start, end, piece, isScanTurn)
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("lastTurnStart: %v", err)
+			}
+			if found != (tc.want >= 0) || (found && got != tc.want) {
+				t.Errorf("turn start = %d (found %t), want %d", got, found, tc.want)
+			}
+			// EVERY BYTE ONCE: each read ends where the one before it began.
+			at := end
+			for _, read := range f.reads {
+				if read[1] != at {
+					t.Fatalf("reads = %v, want each to end where the last began", f.reads)
+				}
+				at = read[0]
+			}
+			if end-at != tc.read {
+				t.Errorf("read the last %d byte(s) in %v, want %d", end-at, f.reads, tc.read)
+			}
+		})
+	}
+}
+
+func TestTheTurnStartScanAnswersAReadThatFailsInALaterPiece(t *testing.T) {
+	// Arrange: a turn start only the second piece holds.
+	content := scanTurn + strings.Repeat(scanOther, 10)
+	f := &recordingFile{Reader: strings.NewReader(content), failBefore: int64(len(content)) - 32}
+
+	// Act.
+	_, found, err := lastTurnStart(f, "/p/s.jsonl", 0, int64(len(content)), 32, isScanTurn)
+
+	// Assert.
+	if found || !errors.Is(err, errScanRead) {
+		t.Fatalf("found = %t, err = %v, want the read's failure", found, err)
+	}
+	if len(f.reads) != 2 {
+		t.Errorf("reads = %v, want the scan to end at the one that failed", f.reads)
+	}
+}
+
+// TestTheTurnStartScanAnswersWhatTheWholeWindowDoes asserts that no cursor, window
+// or piece makes the scan answer other than reading the whole window forward does,
+// a cursor past the end of a file cut short included.
+func TestTheTurnStartScanAnswersWhatTheWholeWindowDoes(t *testing.T) {
+	// Arrange.
+	content := scanTurn + scanOther + "\n" + scanTorn + ` {"ts":2} ` + "\n" + "null\n" + scanOther + scanTurn + scanOther
+	for end := int64(1); end <= int64(len(content))+5; end++ {
+		for start := int64(0); start < end; start++ {
+			window := make([]byte, end-start)
+			if start < int64(len(content)) {
+				copy(window, content[start:])
+			}
+			want, wantFound := wholeWindowTurnStart(window, start, isScanTurn)
+			for piece := int64(1); piece <= 12; piece++ {
+				// Act.
+				got, found, err := lastTurnStart(strings.NewReader(content), "/p/s.jsonl", start, end, piece, isScanTurn)
+
+				// Assert.
+				if err != nil || found != wantFound || got != want {
+					t.Fatalf("[%d,%d) in pieces from %d: %d (found %t) err %v, want %d (found %t)", start, end, piece, got, found, err, want, wantFound)
+				}
+			}
+		}
+	}
+}
+
+// wholeWindowTurnStart is the scan as its result is defined: every line of the
+// window in order, the leading one dropped where the window begins inside the
+// file, and the last turn start of them.
+func wholeWindowTurnStart(window []byte, start int64, isTurnStart func(map[string]any) bool) (int64, bool) {
+	var target int64
+	found := false
+	offset := start
+	for i, line := range bytes.SplitAfter(window, []byte("\n")) {
+		var obj map[string]any
+		if (i > 0 || start == 0) && json.Unmarshal(bytes.TrimSpace(line), &obj) == nil && isTurnStart(obj) {
+			target, found = offset, true
+		}
+		offset += int64(len(line))
+	}
+	return target, found
 }
 
 func TestRewindRejectsAMissingPredicate(t *testing.T) {

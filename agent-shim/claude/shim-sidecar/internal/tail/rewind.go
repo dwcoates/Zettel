@@ -3,6 +3,7 @@ package tail
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 
 	"zettel/shim-claude-sidecar/internal/logging"
 )
@@ -11,6 +12,12 @@ import (
 // transcript is far smaller than this; the bound exists so the scan costs a
 // constant, known amount however large the file has grown.
 const DefaultRewindWindow = 4 << 20
+
+// rewindPiece is how much of the window the scan reads first. The turn in
+// progress mostly begins close before the cursor: over the 618 transcripts that
+// had changed within an hour (2026-12-24), reading backward from this size read
+// 168 MB where reading every window whole read 836 MB.
+const rewindPiece = 64 << 10
 
 // RewindToTurnStart moves the RESTORED cursor back to the first record of the
 // in-progress turn. It is called at most ONCE per tailer, by the watch that
@@ -26,8 +33,9 @@ const DefaultRewindWindow = 4 << 20
 // the same success arm rather than duplicated.
 //
 // IT IS ONE BOUNDED BACKWARD SCAN, NEVER A PER-RECORD SEARCH: at most
-// `window` bytes ending at the committed offset are read once, and the LAST
-// record satisfying isTurnStart within them is the rewind target. When the
+// `window` bytes ending at the committed offset are read, each once and from the
+// cursor back only as far as the LAST record satisfying isTurnStart, which is the
+// rewind target (lastTurnStart). When the
 // window holds no turn start the cursor is left exactly where the store put it
 // — reading from an arbitrary older position would be worse than not rewinding.
 //
@@ -50,16 +58,19 @@ func (t *Tailer) RewindToTurnStart(window int64, isTurnStart func(map[string]any
 	if start < 0 {
 		start = 0
 	}
-	buf := make([]byte, t.offset-start)
-	if err := readAt(t.path, buf, start); err != nil {
+	var target int64
+	var found bool
+	if err := withFile(t.path, func(f io.ReaderAt) (err error) {
+		target, found, err = lastTurnStart(f, t.path, start, t.offset, rewindPiece, isTurnStart)
+		return err
+	}); err != nil {
 		// A file that cannot be read here is not a reason to guess a position:
 		// the cursor stays where the store put it and the ordinary poll path
 		// reports the read failure with its own context.
 		bound.With(logging.Context{Level: "warn"}).Log("no rewind: reading the rewind window failed: {cause}", logging.Values{"cause": err.Error()})
 		return false
 	}
-	target, ok := lastTurnStart(buf, start, start > 0, isTurnStart)
-	if !ok {
+	if !found {
 		// BENIGN NORMAL RESUME — debug, not warn, matching the sibling no-rewind
 		// outcome above (already read from start). No turn start in the window is
 		// the deliberate, correct path: the store's cursor stands because reading
@@ -68,7 +79,7 @@ func (t *Tailer) RewindToTurnStart(window int64, isTurnStart func(map[string]any
 		// for every such file at boot and flooded a cold re-scan's strict harvest at
 		// warn for a decision that was correct.
 		bound.LogVerbose(
-			"no rewind: no turn start within the {buf_length}-byte window ending at offset {cursor_offset}; resuming at the store's cursor", logging.Values{"buf_length": len(buf), "cursor_offset": t.offset})
+			"no rewind: no turn start within the {buf_length}-byte window ending at offset {cursor_offset}; resuming at the store's cursor", logging.Values{"buf_length": t.offset - start, "cursor_offset": t.offset})
 		return false
 	}
 	t.log.With(logging.Context{Operation: "boot-rewind", Path: t.path, FileID: t.fileID, Offset: logging.Off(target)}).Log(
@@ -82,45 +93,65 @@ func (t *Tailer) RewindToTurnStart(window int64, isTurnStart func(map[string]any
 	return true
 }
 
-// lastTurnStart finds the offset of the LAST line in buf satisfying isTurnStart.
-// skipFirst drops the leading line when the window began mid-file, because that
-// line is a fragment rather than a record.
-func lastTurnStart(buf []byte, startOffset int64, skipFirst bool, isTurnStart func(map[string]any) bool) (int64, bool) {
-	offset := startOffset
-	var target int64
-	found := false
-	first := true
-	for len(buf) > 0 {
+// lastTurnStart finds the offset of the LAST line within [start, end) of f, the
+// open file at path, that satisfies isTurnStart. A window that begins inside the
+// file drops its leading line, because that line is a fragment rather than a
+// record.
+//
+// IT READS BACKWARD FROM END, `piece` bytes first and then as much again as it has
+// read, and stops at the first turn start it meets, which is the last one. Every
+// byte is read once: a line whose beginning is not read yet is kept, and judged
+// once it is whole.
+func lastTurnStart(f io.ReaderAt, path string, start, end, piece int64, isTurnStart func(map[string]any) bool) (int64, bool, error) {
+	// head is the line that `from` lies in, from there to its end, or to the
+	// window's: where it begins is not known until what precedes it is read.
+	var head []byte
+	for from := end; from > start; {
+		next := max(from-piece, start)
+		buf := make([]byte, from-next, from-next+int64(len(head)))
+		if err := readFileAt(f, path, buf, next); err != nil {
+			return 0, false, err
+		}
+		buf = append(buf, head...)
+		from, piece = next, end-next
 		nl := bytes.IndexByte(buf, '\n')
-		var line []byte
-		consumed := len(buf)
-		if nl >= 0 {
-			line, consumed = buf[:nl], nl+1
-		} else {
-			line = buf
+		if nl < 0 {
+			head = buf
+			continue
 		}
-		lineOffset := offset
-		offset += int64(consumed)
-		buf = buf[consumed:]
-		if first {
-			first = false
-			if skipFirst {
-				continue
-			}
+		if at, ok := lastTurnLine(buf[nl+1:], isTurnStart); ok {
+			return from + int64(nl+1+at), true, nil
 		}
-		trimmed := bytes.TrimSpace(line)
-		if len(trimmed) == 0 {
+		head = buf[:nl+1]
+	}
+	if start == 0 {
+		// The file's first line has nothing before it, so it is whole.
+		if at, ok := lastTurnLine(head, isTurnStart); ok {
+			return int64(at), true, nil
+		}
+	}
+	return 0, false, nil
+}
+
+// lastTurnLine finds where the last line of buf satisfying isTurnStart begins.
+// buf begins at a line's start. A line that is no JSON object is passed over.
+func lastTurnLine(buf []byte, isTurnStart func(map[string]any) bool) (int, bool) {
+	for end := len(buf); end > 0; {
+		begin := bytes.LastIndexByte(buf[:end-1], '\n') + 1
+		line := bytes.TrimSpace(buf[begin:end])
+		end = begin
+		if len(line) == 0 {
 			continue
 		}
 		var obj map[string]any
-		if err := json.Unmarshal(trimmed, &obj); err != nil {
+		if err := json.Unmarshal(line, &obj); err != nil {
 			continue
 		}
 		if isTurnStart(obj) {
-			target, found = lineOffset, true
+			return begin, true
 		}
 	}
-	return target, found
+	return 0, false
 }
 
 // IsUserPromptRecord reports whether a transcript record is the first record of
