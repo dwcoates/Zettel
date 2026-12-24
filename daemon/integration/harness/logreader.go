@@ -65,7 +65,7 @@ var logReaders = struct {
 // holdLogReaders keeps every log t reads from now on until the cleanups
 // registered after this call have run. A fixture whose cleanup sweeps the logs
 // calls it before it registers that sweep; any other reader is held from its
-// first read (heldBy).
+// first read (logReaderFor).
 func holdLogReaders(t testing.TB) {
 	logReaders.mu.Lock()
 	defer logReaders.mu.Unlock()
