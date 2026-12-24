@@ -17,9 +17,9 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 
+	"zettel/daemon/internal/daemonpeers"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/workspace"
 )
@@ -159,7 +159,7 @@ type server struct {
 
 func (s *server) HoldForkPoint(ctx context.Context, req *connect.Request[zettelv1.HoldForkPointRequest], stream *connect.ServerStream[zettelv1.HoldForkPointResponse]) error {
 	s.asked = append(s.asked, req.Msg)
-	s.forwarded = append(s.forwarded, req.Header().Get(promptroute.ForwardedHeader))
+	s.forwarded = append(s.forwarded, req.Header().Get(daemonpeers.ForwardedHeader))
 	defer close(s.ended)
 	if s.silent {
 		<-ctx.Done()
@@ -183,7 +183,7 @@ func (s *server) HoldForkPoint(ctx context.Context, req *connect.Request[zettelv
 
 func (s *server) ReleaseForkPoint(ctx context.Context, req *connect.Request[zettelv1.ReleaseForkPointRequest]) (*connect.Response[zettelv1.ReleaseForkPointResponse], error) {
 	s.released = append(s.released, req.Msg.GetHoldId())
-	s.forwarded = append(s.forwarded, req.Header().Get(promptroute.ForwardedHeader))
+	s.forwarded = append(s.forwarded, req.Header().Get(daemonpeers.ForwardedHeader))
 	if s.releaseSilent {
 		<-ctx.Done()
 		return nil, ctx.Err()
