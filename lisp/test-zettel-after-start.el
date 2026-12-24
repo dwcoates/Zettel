@@ -67,13 +67,12 @@ when set."
 (ert-deftest zettel-test-after-start-go-native-leaves-a-changed-function-alone ()
   "Emacs is told a definition no function has, for one that is not as it was.
 It compares the two, and a function that was removed equals a missing entry."
-  (dolist (change '(compiled-again interpreted removed defined-twice never-bytecode))
+  (dolist (change '(compiled-again interpreted removed never-bytecode))
     (zettel-test-after-start--with-library t
       (pcase change
         ('compiled-again (fset 'zettel-test-after-start-defined (byte-compile (lambda () 'patched))))
         ('interpreted (fset 'zettel-test-after-start-defined (lambda () 'patched)))
         ('removed (fmakunbound 'zettel-test-after-start-defined))
-        ('defined-twice (setq functions (append functions functions)))
         ('never-bytecode (fset 'zettel-test-after-start-defined #'ignore)
                          (setq functions '((zettel-test-after-start-defined . ignore)))))
       (zettel-after-start--go-native library functions)
@@ -82,6 +81,12 @@ It compares the two, and a function that was removed equals a missing entry."
           (should loaded)
           (should-not (memq told '(nothing nil)))
           (should-not (eq told (symbol-function 'zettel-test-after-start-defined))))))))
+
+(ert-deftest zettel-test-after-start-defined-once-forgets-what-is-defined-twice ()
+  "A function with two definitions, in one library or in two, keeps its bytecode."
+  (should (equal (zettel-after-start--defined-once
+                  '(("one" (alone . 1) (in-two . 2)) ("none") ("two" (in-two . 3) (in-one . 4) (in-one . 5))))
+                 '(("one" (alone . 1) (in-two)) ("none") ("two" (in-two) (in-one) (in-one))))))
 
 (ert-deftest zettel-test-after-start-go-native-has-a-missing-file-compiled ()
   "A library with no native file it can use is compiled in the background."
@@ -190,6 +195,14 @@ prepare again and none say so."
       (let ((message (concat "the next start could not be prepared, so it will be slow: " why)))
         (should (equal reported `(((,message :error) . ,(concat "after-start: " message)))))))))
 
+(ert-deftest zettel-test-after-start-prepared-reports-with-this-emacss-load-path ()
+  "The report may load a library, which the path the start began with lacks."
+  (let ((zettel-prepared--load-path '("/began/with")) (load-path '("/packages")) with)
+    (cl-letf (((symbol-function 'zettel-prepared-current) #'ignore)
+              ((symbol-function 'zettel-after-start--failed) (lambda (&rest _) (setq with load-path))))
+      (zettel-after-start--check-prepared))
+    (should (equal with '("/packages")))))
+
 (ert-deftest zettel-test-after-start-prepared-waits-for-the-end ()
   "A child that is still running is left alone."
   (let (reported)
@@ -232,20 +245,22 @@ prepare again and none say so."
 ;;;; ---- What a start left -----------------------------------------------
 
 (defun zettel-test-after-start--run (index problem native)
-  "Return what a start with INDEX and PROBLEM leaves, in an Emacs with NATIVE code."
+  "Return what a start with INDEX and PROBLEM leaves, in an Emacs with NATIVE code.
+Its libraries are no longer held once they are handed on."
   (let ((zettel-prepared--index index) (zettel-prepared--problem problem)
-        (zettel-prepared--bytecode '("two" "one"))
+        (zettel-prepared--bytecode (list (list "two" '(f . 1)) (list "one" '(f . 2))))
         (native-comp-enable-subr-trampolines nil)
         did)
     (cl-letf (((symbol-function 'zettel-after-start--next) (lambda (libraries) (push libraries did)))
               ((symbol-function 'zettel-after-start--prepare) (lambda () (push 'prepare did)))
               ((symbol-function 'native-comp-available-p) (lambda () native)))
       (zettel-after-start))
+    (should-not zettel-prepared--bytecode)
     did))
 
 (ert-deftest zettel-test-after-start-goes-native-or-prepares ()
   "A prepared start has its native code left, and any other the preparing."
-  (pcase-dolist (`(,index ,native ,did) '(((:directory "7-x") t (("one" "two")))
+  (pcase-dolist (`(,index ,native ,did) '(((:directory "7-x") t ((("one" (f)) ("two" (f)))))
                                           ((:directory "7-x") nil nil)
                                           (nil t (prepare))
                                           (nil nil (prepare))))

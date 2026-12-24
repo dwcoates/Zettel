@@ -55,7 +55,7 @@
 (defvar zettel-prepared--bytecode nil
   "The libraries this start loaded as bytecode, newest first.
 Each is (FILE . FUNCTIONS), and FUNCTIONS (NAME . DEFINITION) for each function
-FILE defined, as FILE left it.")
+FILE defined, as the part of the start that loaded FILE left it.")
 
 (defvar zettel-prepared--load-path nil
   "The load path this start began with, which an index must have been made for.")
@@ -64,8 +64,9 @@ FILE defined, as FILE left it.")
   "The child's function, called with each part of the start as it is reached.")
 
 (defun zettel-prepared-directory ()
-  "Return the directory everything prepared stands in."
-  (file-name-as-directory (zettel-home "emacs/prepared")))
+  "Return the directory everything prepared stands in.
+Its name is the one `load' gives a file in it, however the home was named."
+  (file-name-as-directory (expand-file-name (zettel-home "emacs/prepared"))))
 
 (defun zettel-prepared-emacs ()
   "Return what tells this build of Emacs from another."
@@ -145,7 +146,9 @@ Without anything prepared they load as PART asks for them."
       (unless (assoc file load-history)
         (load file nil 'nomessage 'nosuffix)))
     ;; One of them may have loaded another, so take what Emacs says it loaded.
-    ;; Its functions are taken now, before anything can define one again.
+    ;; Its functions are taken now, before a later part or the user's own files
+    ;; can define one again.  What two of these libraries both define is for
+    ;; zettel-after-start.el to tell.
     (setq zettel-prepared--bytecode
           (nconc (mapcar #'zettel-prepared--functions (butlast load-history (length before)))
                  zettel-prepared--bytecode))))

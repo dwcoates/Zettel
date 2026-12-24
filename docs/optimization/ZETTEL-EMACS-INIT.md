@@ -94,7 +94,8 @@ out and compared. The differences:
   off, or has no compiler for it, keeps bytecode there.
 
 A function that the person, or a package, redefined or removed before the pause
-stays as they left it.
+stays as they left it. One that two of these libraries define, or one defines
+twice, keeps its bytecode, since Emacs cannot tell which definition stands.
 
 **Loading a package later was judged and left out.** Every one the defaults turn
 on is a mode that acts on the first key or file, so its cost would only move to
@@ -110,9 +111,11 @@ prepared files themselves. A start works all of that out again, for 37 M, and
 runs from its sources when anything differs.
 
 A package edited by hand after it was installed is the one thing it does not
-see: the installer's stamp stands for the package's files. Only its list of
-libraries could be out of date then, since the libraries themselves are never
-copied.
+see: the installer's stamp stands for the package's files. The libraries
+themselves are never copied, but the list of them, the stubs and the method
+dispatchers could be out of date then. One whose compiled file was removed by
+hand stops the start, saying it cannot open that file. Removing the package's
+directory and running `zettel-emacs-refresh` installs it and prepares again.
 
 ## A dumped image: rejected
 

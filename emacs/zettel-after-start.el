@@ -61,17 +61,30 @@ Its name holds the hash of the source, so another version's is never found."
 FUNCTIONS are as `zettel-prepared--bytecode' has them.  Emacs compares what a
 function is with what this table holds, and with nil for one that is not there,
 which a removed function equals.  So a function to be left alone gets a value no
-function can be.  One the library defines twice is left alone too: its native
-file would put the first definition in place."
-  (let ((changed (make-symbol "changed")) (seen (make-hash-table :test #'eq)))
+function can be."
+  (let ((changed (make-symbol "changed")))
     (pcase-dolist (`(,name . ,definition) functions)
       (puthash name (if (and (byte-code-function-p definition)
-                             (eq (symbol-function name) definition)
-                             (not (gethash name seen)))
+                             (eq (symbol-function name) definition))
                         definition
                       changed)
-               comp-deferred-pending-h)
-      (puthash name t seen))))
+               comp-deferred-pending-h))))
+
+(defun zettel-after-start--defined-once (libraries)
+  "Return LIBRARIES, with nil for the definition of a function defined twice.
+LIBRARIES are as `zettel-prepared--bytecode' has them.  What the function is now
+does not say which of the two definitions it came from, and the native code of
+the other one would replace it.  So it keeps its bytecode, whether one library
+defines it twice or two do."
+  (let ((times (make-hash-table :test #'eq)))
+    (pcase-dolist (`(,_ . ,functions) libraries)
+      (pcase-dolist (`(,name . ,_) functions)
+        (puthash name (1+ (gethash name times 0)) times)))
+    (mapcar (pcase-lambda (`(,library . ,functions))
+              (cons library (mapcar (pcase-lambda (`(,name . ,definition))
+                                      (cons name (and (eql (gethash name times) 1) definition)))
+                                    functions)))
+            libraries)))
 
 (defun zettel-after-start--go-native (library functions)
   "Put the native code of LIBRARY in place, or have Emacs compile it.
@@ -107,10 +120,10 @@ LIBRARIES are as `zettel-prepared--bytecode' has them."
   "Report it when a start like this one still could not use what was prepared.
 Every start would prepare again otherwise, and none would say so."
   (condition-case err
-      (let ((load-path zettel-prepared--load-path))
-        (unless (zettel-prepared-current)
-          (zettel-after-start--not-prepared
-           "the Emacs that prepared it has another load path, or a file changed since")))
+      ;; Reported with this Emacs's own load path, which the report may load from.
+      (unless (let ((load-path zettel-prepared--load-path)) (zettel-prepared-current))
+        (zettel-after-start--not-prepared
+         "the Emacs that prepared it has another load path, or a file changed since"))
     (error (zettel-after-start--not-prepared (error-message-string err)))))
 
 (defun zettel-after-start--prepared (process _event)
@@ -147,7 +160,10 @@ Every start would prepare again otherwise, and none would say so."
   (cond
    ((not zettel-prepared--index) (zettel-after-start--prepare))
    ;; An Emacs built without native compilation runs bytecode for good.
-   ((native-comp-available-p) (zettel-after-start--next (reverse zettel-prepared--bytecode)))))
+   ((native-comp-available-p)
+    (zettel-after-start--next (zettel-after-start--defined-once (reverse zettel-prepared--bytecode)))))
+  ;; The bytecode it holds is garbage once the native code is in place.
+  (setq zettel-prepared--bytecode nil))
 
 (provide 'zettel-after-start)
 

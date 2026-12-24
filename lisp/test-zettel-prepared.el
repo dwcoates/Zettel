@@ -120,6 +120,20 @@ CHANGES are properties to give another value."
 
 ;;;; ---- What a start loads ----------------------------------------------
 
+(ert-deftest zettel-test-prepared-load-takes-a-home-however-it-is-named ()
+  "A home named with a double slash, or by way of its parent, is the same home."
+  (dolist (named '("/home" "x/../home"))
+    (zettel-test-prepared--with-files
+        '(("checkout/lisp/zt.el" . "(push 'source zettel-test-prepared-loaded)")
+          ("home/emacs/prepared/7-x/zt.elc" . "(push 'prepared zettel-test-prepared-loaded)"))
+      (let ((process-environment (cons (concat "ZETTEL_HOME=" dir named) process-environment)))
+        (ert-info ((format "the home %s" named))
+          (should (equal (zettel-prepared-directory) (concat home "emacs/prepared/")))
+          (setq zettel-prepared--index '(:directory "7-x"))
+          (zettel-prepared-load "lisp/zt.el")
+          (should (equal zettel-test-prepared-loaded '(prepared)))
+          (should (assoc (concat checkout "lisp/zt.el") load-history)))))))
+
 (ert-deftest zettel-test-prepared-load-takes-the-compiled-file-when-there-is-one ()
   "The checkout's file loads from its source, or as it was prepared."
   (zettel-test-prepared--with-files
