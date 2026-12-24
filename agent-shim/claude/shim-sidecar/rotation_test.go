@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"zettel/shim-claude-sidecar/internal/discover"
+	"zettel/shim-claude-sidecar/internal/readmeter/readmetertest"
 )
 
 const (
@@ -341,5 +342,26 @@ func TestReadTranscriptOpeningOfAMissingFileIsNotExist(t *testing.T) {
 	// Assert.
 	if !os.IsNotExist(err) {
 		t.Errorf("readTranscriptOpening of a missing file = %v, want a not-exist error", err)
+	}
+}
+
+func TestWhatATranscriptsOpeningReadsIsCounted(t *testing.T) {
+	// Arrange.
+	path := filepath.Join(t.TempDir(), "opening.jsonl")
+	content := caveatLine + "\n" + clearLine + "\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+
+	// Act.
+	got := readmetertest.Counted(t, "transcript", func() {
+		if _, err := readTranscriptOpening(path); err != nil {
+			t.Fatalf("readTranscriptOpening: %v", err)
+		}
+	})
+
+	// Assert.
+	if got != len(content) {
+		t.Fatalf("%d byte(s) counted, want the opening's %d", got, len(content))
 	}
 }

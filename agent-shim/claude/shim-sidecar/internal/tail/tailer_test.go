@@ -11,6 +11,7 @@ import (
 
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/readmeter/readmetertest"
 	"zettel/shim-claude-sidecar/internal/testclose"
 )
 
@@ -820,4 +821,25 @@ func inodeOfPath(t *testing.T, path string) string {
 		t.Fatalf("identity %q names no inode", id)
 	}
 	return inode
+}
+
+func TestWhatATailerReadsIsCounted(t *testing.T) {
+	// Arrange: a resumed tailer, which reads its prefix to prime its handler
+	// and then the frame after it.
+	p := filepath.Join(t.TempDir(), "t.jsonl")
+	prefix, rest := `{"a":1}`+"\n", `{"c":3}`+"\n"
+	writeFile(t, p, prefix+rest)
+	tr, _ := newPrimedTailer(t, p, int64(len(prefix)), "")
+
+	// Act
+	got := readmetertest.Counted(t, "transcript", func() {
+		if _, err := tr.Poll(); err != nil {
+			t.Fatalf("poll: %v", err)
+		}
+	})
+
+	// Assert
+	if want := len(prefix) + len(rest); got != want {
+		t.Fatalf("%d byte(s) counted, want the prefix's and the frame's %d", got, want)
+	}
 }

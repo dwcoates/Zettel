@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	sharedlogging "zettel/logging"
+	"zettel/shim-claude-sidecar/internal/readmeter/readmetertest"
 	"zettel/shim-claude-sidecar/internal/tail"
 )
 
@@ -180,4 +181,25 @@ func quotedJSON(t *testing.T, value string) string {
 		t.Fatalf("marshal fixture string: %v", err)
 	}
 	return string(encoded)
+}
+
+func TestWhatTranscriptCWDReadsIsCounted(t *testing.T) {
+	// Arrange.
+	path := filepath.Join(t.TempDir(), "session.jsonl")
+	content := `{"cwd":"/work/project"}` + "\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+
+	// Act.
+	got := readmetertest.Counted(t, "transcript", func() {
+		if _, _, err := transcriptCWD(path, "-work-project"); err != nil {
+			t.Fatalf("transcriptCWD: %v", err)
+		}
+	})
+
+	// Assert.
+	if got != len(content) {
+		t.Fatalf("%d byte(s) counted, want the transcript's %d", got, len(content))
+	}
 }

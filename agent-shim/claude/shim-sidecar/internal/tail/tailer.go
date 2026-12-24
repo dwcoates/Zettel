@@ -11,6 +11,7 @@ import (
 
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/readmeter"
 )
 
 // MaxBatchBytes bounds one Poll's physical read, and so the bytes ONE store
@@ -332,7 +333,7 @@ func (t *Tailer) prime(start int64) error {
 		return fmt.Errorf("tail: opening %s to prime its handler with the %d byte(s) before the first delivered frame: %w", t.path, start, err)
 	}
 	defer f.Close()
-	if err := primer.Prime(io.NewSectionReader(f, 0, start), t.ctx); err != nil {
+	if err := primer.Prime(readmeter.Reader(t.path, io.NewSectionReader(f, 0, start)), t.ctx); err != nil {
 		return fmt.Errorf("tail: priming the handler of %s with the %d byte(s) before the first delivered frame: %w", t.path, start, err)
 	}
 	t.primed = true
@@ -352,7 +353,9 @@ func readAt(path string, buf []byte, off int64) (err error) {
 			err = errors.Join(err, fmt.Errorf("tail: close %s after reading it: %w", path, closeErr))
 		}
 	}()
-	if _, readErr := f.ReadAt(buf, off); readErr != nil && readErr != io.EOF {
+	n, readErr := f.ReadAt(buf, off)
+	readmeter.Add(path, n)
+	if readErr != nil && readErr != io.EOF {
 		return fmt.Errorf("tail: reading %d bytes at %d from %s: %w", len(buf), off, path, readErr)
 	}
 	return nil

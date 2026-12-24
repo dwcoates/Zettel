@@ -4,6 +4,7 @@ import (
 	"zettel/logging/logsite"
 	"zettel/logging/metrics"
 	"zettel/shim-claude-sidecar/internal/logging"
+	"zettel/shim-claude-sidecar/internal/readmeter"
 )
 
 // openMetricsSurface opens and advertises the sidecar's ALWAYS-ON metrics
@@ -11,7 +12,7 @@ import (
 // as metrics (metrics.OpenService). A configured surface that cannot open is
 // a boot error.
 func openMetricsSurface(root string, logf *logging.Bound) (*metrics.Server, error) {
-	return metrics.OpenService(metrics.ProgramSidecar, root, metricsRecord(logf))
+	return metrics.OpenService(metrics.ProgramSidecar, root, metricsRecord(logf), readmeter.Collector())
 }
 
 // closeMetricsSurface stops an open surface, recording a failure to stop.
