@@ -102,3 +102,21 @@ updated for a while.
      1 GB.
 - Waits on the answer: the change to the default. Nothing is built.
 - Goes ahead without it: everything that makes each running session lighter.
+## With the governor off, may the tests use more than 8 of the 16 cores' seats?
+
+- Raised by: Admission, `test-admission`, 2026-12-23
+- Why: with the governor off, the tests hold at most 8 seats, one per two cores.
+  Most units use one core per seat, so a full gate would use about 7.5 of the 16
+  cores and leave the rest idle while units wait. Its units take 215s at 8 seats
+  whatever order they run in.
+- Options, with the time of a full gate's units in simulation (it leaves out how
+  much units slow each other down, so real gains will be smaller):
+  - Stay at 8 seats: 217s.
+  - Open the whole pool of 11 seats: 163s, about 10 cores busy. Recommended: it
+    is the pool size already in force, and it leaves about 6 cores for the
+    owner's own work.
+  - 16 seats, one per core: 108s, all cores busy. Not recommended: an earlier
+    run with a seat per core overloaded the host about 2.4 times, and a typecheck
+    ran past its time limit (2026-11-12).
+- Waits on the answer: only the number of seats.
+- Goes ahead without it: everything else on the Admission list.
