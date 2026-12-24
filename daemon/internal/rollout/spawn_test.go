@@ -12,8 +12,10 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/kernelevent"
+	"zettel/logging/clock/clocktest"
 )
 
 func TestReportJoiningAddrRoundTripsTheAddress(t *testing.T) {
@@ -591,11 +593,13 @@ func TestReadyNamesTheExitOfASuccessorThatDiesBeforeAnswering(t *testing.T) {
 }
 
 func TestReadyGivesUpAtItsBoundOnASuccessorThatNeverAnswers(t *testing.T) {
-	// Arrange
+	// Arrange: the bound passes as the probe is refused.
+	clk := clocktest.NewFake(t, time.Unix(0, 0))
 	successor := spawnStandIn(t, "exec sleep 60\n", func(context.Context, string) error {
+		clk.Advance(DefaultReadyBound)
 		return errors.New("connection refused")
 	})
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	ctx, cancel := clk.WithTimeout(context.Background(), DefaultReadyBound)
 	defer cancel()
 
 	// Act
