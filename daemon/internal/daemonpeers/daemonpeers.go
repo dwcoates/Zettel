@@ -3,8 +3,9 @@
 // and the successor of a handover this daemon has under way.
 //
 // EVERY DAEMON KNOWS ITS ELDERS FROM ITS BOOT AND ITS SUCCESSOR FROM ITS OWN
-// HANDOVER, so no daemon is missed and none has to be discovered: a daemon
-// started after this one is this one's successor, or its successor's.
+// HANDOVER. A daemon started after this one that is not this one's successor
+// (its successor's own, or one Emacs started once a successor died) names this
+// one among its elders, and reaches it from there; this one never calls it.
 package daemonpeers
 
 import (
