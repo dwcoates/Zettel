@@ -1054,21 +1054,8 @@ func (s *sidecar) watchTargets(targets []discover.Target, now time.Time) (int, b
 				WorkspaceID: resolved.WorkspaceID, ClaudeSessionID: resolved.ClaudeSessionID,
 			})
 		}
-		identity, err := tail.Identity(resolved.Path)
-		if errors.Is(err, fs.ErrNotExist) {
-			s.forgetVanished(target, resolved, err)
-			continue
-		}
-		if err != nil {
-			// A FILE WHOSE IDENTITY CANNOT BE READ IS NOT WATCHED. Its cursor is
-			// keyed by that identity, so building a tailer without one would
-			// start it at offset 0 — a silent cold start on a file the store may
-			// well hold a position for, which is the one thing this cycle
-			// exists to prevent. It stays discovered and is retried on the next
-			// rescan.
-			s.log.With(logging.Context{
-				Operation: "watch", Path: resolved.Path, TaskID: resolved.TaskID, Level: "warn",
-			}).Log("not watching this file yet: its identity could not be read, and a tailer may only be built from the cursor that identity keys: {cause}", logging.Values{"cause": err.Error()})
+		identity, ok := s.identityToWatch(target, resolved)
+		if !ok {
 			continue
 		}
 		cursor, reached := s.cursorFor(resolved, identity)

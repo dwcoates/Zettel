@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -438,29 +439,59 @@ func TestAFailedReadOfAFileNoScanFindsAnyMoreIsForgotten(t *testing.T) {
 	}
 }
 
-func TestRescansWarnOnceAboutEachSpoolUnderAnUnreadableDirectory(t *testing.T) {
-	// Arrange: three agent spools are found, and then their directory cannot be
-	// searched, so every rescan offers what the last listing held.
-	h := newHarness(t, &fakeStore{})
-	var spools []string
-	for _, task := range []string{"a1", "a2", "a3"} {
-		spools = append(spools, h.spoolFile(t, task, "x\n"))
+func TestRescansWarnOnceAboutEachFileUnderAnUnreadableDirectory(t *testing.T) {
+	names := []string{"a1", "a2", "a3"}
+	tests := []struct {
+		name, operation string
+		// arrange writes one file per name into one directory, and answers their
+		// paths and the workspaces whose shims start once it is unreadable.
+		arrange func(t *testing.T, h *harness) (paths, starting []string)
+	}{
+		{name: "agent spools", operation: "spool-skip", arrange: func(t *testing.T, h *harness) (paths, starting []string) {
+			for _, name := range names {
+				paths = append(paths, h.spoolFile(t, name, "x\n"))
+			}
+			return paths, nil
+		}},
+		{name: "transcripts not watched yet", operation: "watch", arrange: func(t *testing.T, h *harness) (paths, starting []string) {
+			for _, name := range names {
+				starting = append(starting, h.closedWorkspace(t, "sess-"+name))
+				paths = append(paths, h.inactiveTranscript(t, "sess-"+name, promptLine))
+			}
+			return paths, starting
+		}},
 	}
-	if err := h.sc.beginCycle(); err != nil {
-		t.Fatalf("beginCycle: %v", err)
-	}
-	dir := filepath.Dir(spools[0])
-	setMode(t, dir, 0)
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a scan finds the files, and then their directory cannot be
+			// searched, so every rescan offers what the last listing held.
+			h := newHarness(t, &fakeStore{})
+			paths, starting := tt.arrange(t, h)
+			if err := h.sc.beginCycle(); err != nil {
+				t.Fatalf("beginCycle: %v", err)
+			}
+			dir := filepath.Dir(paths[0])
+			setMode(t, dir, 0)
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+			for _, key := range starting {
+				h.hold(t, key)
+			}
 
-	// Act.
-	h.sc.rescan()
-	h.sc.rescan()
-	h.sc.rescan()
+			// Act.
+			h.sc.rescan()
+			h.sc.rescan()
+			h.sc.rescan()
 
-	// Assert.
-	if got := len(h.opsAt(t, "spool-skip", "warn")); got != len(spools) {
-		t.Fatalf("%d warning(s) over three rescans, want one for each of the %d spools", got, len(spools))
+			// Assert.
+			var warned []string
+			for _, record := range h.opsAt(t, tt.operation, "warn") {
+				warned = append(warned, ctxString(t, record, "path"))
+			}
+			slices.Sort(warned)
+			if !slices.Equal(warned, paths) {
+				t.Fatalf("three rescans warned about %v, want each of %v once", warned, paths)
+			}
+		})
 	}
 }
 
