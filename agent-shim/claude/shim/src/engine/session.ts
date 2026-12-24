@@ -791,6 +791,13 @@ const VENDOR_STDERR_KEPT = 2_000;
 const LOG_SINK_COMPONENT = "log-sink";
 
 /**
+ * What a live handle no row of its owner's book describes is: work OWED a
+ * description, so a loss of the record; a RECORD CANDIDATE, no live shell after
+ * all; or a shell whose LAUNCH IS UNRECORDED, its owner not named yet.
+ */
+type LiveRunStanding = "owed" | "record_candidate" | "launch_unrecorded";
+
+/**
  * ONE COMPONENT PER OPERATION THAT CAN FAULT, and why that matters.
  *
  * A recovery is stated per COMPONENT — `SessionPushes.resolveComponent` clears
@@ -8129,15 +8136,16 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * THE ANNOUNCEMENTS FOR ONE OWNER'S LIVE HANDLES, described from that
    * owner's BOOK: each handle's recorded start, then a subagent resumed by a
    * send, named by the store and described by its spawn. A handle neither
-   * describes is reported as a record-plane loss when OWED says it is owed a
-   * description, and otherwise dropped as no live work. `described` and
-   * `resumed` are answered apart because a caller may filter only the first.
+   * describes is reported as a record-plane loss when STANDING says it is owed
+   * a description, and otherwise left out for the reason STANDING gives.
+   * `described` and `resumed` are answered apart because a caller may filter
+   * only the first.
    */
   async function describeLiveRuns(
     owner: conversationv1.AgentId,
     book: readonly conversationv1.HistoryEntryAt[],
     handles: readonly conversationv1.DetachedWorkId[],
-    owed: (handle: conversationv1.DetachedWorkId) => boolean,
+    standing: (handle: conversationv1.DetachedWorkId) => LiveRunStanding,
   ): Promise<{ described: conversationv1.AgentDetachedWork[]; resumed: conversationv1.AgentDetachedWork[] }> {
     const undescribed: conversationv1.DetachedWorkId[] = [];
     const described = announceLiveWork(
@@ -8145,12 +8153,23 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       handles,
       owner,
       (handle) => {
-        if (owed(handle)) undescribed.push(handle);
-        else
-          LOGGER.info(
-            { work: handle.value, owner: owner.value },
-            "a record candidate the book cannot describe is not a live shell; it is not re-announced",
-          );
+        switch (standing(handle)) {
+          case "owed":
+            undescribed.push(handle);
+            return;
+          case "record_candidate":
+            LOGGER.info(
+              { work: handle.value, owner: owner.value },
+              "a record candidate the book cannot describe is not a live shell; it is not re-announced",
+            );
+            return;
+          case "launch_unrecorded":
+            LOGGER.info(
+              { work: handle.value },
+              "a shell a background agent launched has not reached the record yet; its owner's book states it once it does",
+            );
+            return;
+        }
       },
       await bashStartsFor(bashUnitsWithoutCommand(book, handles)),
     );
@@ -8256,7 +8275,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       // RE-ADOPTED WORK IS ANNOUNCED `created`, NEVER `detached`: a daemon that
       // restarted was not there for the original announcement and has no element
       // to continue, so it must be told what the work IS.
-      const { described, resumed } = await describeLiveRuns(owner, book, readoptable, () => true);
+      const { described, resumed } = await describeLiveRuns(owner, book, readoptable, () => "owed");
       readopted.push(...described, ...resumed);
     }
 
@@ -9107,18 +9126,32 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       // the shim refused to stand down over a running shell (2026-10-14,
       // cpu-orphaned-test-processes).
       const levelIds = live.workIds(levelEntries());
-      const tableShellIds = live.workIds(tableShellEntries());
+      const tableShells = tableShellEntries();
+      const tableShellIds = live.workIds(tableShells);
       const owed = [...levelIds, ...tableShellIds];
       const inLevel = new Set(owed.map((id) => id.value));
       // EACH HANDLE IS DESCRIBED FROM ITS OWNER'S BOOK. The record names the
-      // owner of every run it holds open, a subagent's included; a handle only
-      // this process holds, which the record does not name, is the main
-      // agent's.
+      // owner of every run it holds open, a subagent's included; for a shell
+      // it does not name, the call that launched it does.
       const recorded = ownedRunsOf(open);
       const recordedOwner = new Map(recorded.map((run) => [run.work.value, run.owner]));
+      const callOwner = new Map(tableShells.map((entry) => [entry.toolUseId ?? "", deps.fold.taskOwner(entry.taskId)]));
+      // A BACKGROUND AGENT'S CALLS NEVER REACH THIS STREAM, so a shell it just
+      // launched has an owner only once the sidecar's row lands. Until then
+      // nothing names one, and that is no loss: the owner's own book will state
+      // the shell (2026-12-24: a watch opened in that window reported it lost).
+      const unnamed = new Set(
+        tableShellIds
+          .map((id) => id.value)
+          .filter((id) => !recordedOwner.has(id) && callOwner.get(id) === undefined),
+      );
+      const standing = (handle: conversationv1.DetachedWorkId): LiveRunStanding => {
+        if (unnamed.has(handle.value)) return "launch_unrecorded";
+        return inLevel.has(handle.value) ? "owed" : "record_candidate";
+      };
       const fromRecord = recorded.filter((run) => !inLevel.has(run.work.value));
       const handles: OwnedRun[] = [
-        ...owed.map((work) => ({ work, owner: recordedOwner.get(work.value) ?? agentId })),
+        ...owed.map((work) => ({ work, owner: recordedOwner.get(work.value) ?? callOwner.get(work.value) ?? agentId })),
         ...fromRecord,
       ];
       LOGGER.info(
@@ -9138,9 +9171,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
           owner,
           works.map((work) => work.value),
         );
-        // ONLY A LEVEL ITEM IS OWED A DESCRIPTION: a record candidate the book
-        // cannot describe is not known to be a shell, so it is not live.
-        const { described, resumed } = await describeLiveRuns(owner, book, works, (handle) => inLevel.has(handle.value));
+        // A RECORD CANDIDATE IS OWED NO DESCRIPTION: one the book cannot
+        // describe is not known to be a shell, so it is not live.
+        const { described, resumed } = await describeLiveRuns(owner, book, works, standing);
         announcements.push(
           ...described.filter((work) => inLevel.has(work.work?.value ?? "") || work.kind?.kind.case === "bash"),
           ...resumed,

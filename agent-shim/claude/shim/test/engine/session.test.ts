@@ -16234,6 +16234,46 @@ describe("re-announcing live background work whose row moved past its start", ()
     expect(live.map((work) => work.work?.value)).toEqual(["toolu_bg_shell"]);
   });
 
+  describe("a shell of its own table the record does not hold yet", () => {
+    const UNRECORDED =
+      "a shell a background agent launched has not reached the record yet; its owner's book states it once it does";
+    const UNDESCRIBABLE =
+      "live work of this session has no describable record, so its kind is unknown and it cannot be announced";
+
+    /** A session whose table holds `toolu_new` and whose store holds nothing of it. */
+    async function withUnrecordedShell(): Promise<Harness> {
+      const h = await adoptedWith("toolu_new", BACKGROUND_SHELL);
+      h.persistence.live = create(storev1.GetLiveWorkSuccessSchema, { liveDetachedRuns: [] });
+      return h;
+    }
+
+    it("is left out at INFO, never as a loss, when a background agent launched it", async () => {
+      // Arrange: its call never reached this stream, so nothing names its owner
+      // (2026-12-24, a watch opened before the sidecar's row landed).
+      const h = await withUnrecordedShell();
+      const before = logSinkMark();
+
+      // Act.
+      const live = await reannounced(h);
+
+      // Assert.
+      expect([live, logLevelFor(before, UNRECORDED), logLevelFor(before, UNDESCRIBABLE)]).toEqual([[], "info", undefined]);
+    });
+
+    it("is a loss at ERROR, naming the agent whose call launched it, when that call was seen", async () => {
+      // Arrange.
+      const h = await withUnrecordedShell();
+      h.fold.taskOwners.set("task-toolu_new", create(conversationv1.AgentIdSchema, { value: "sub-1" }));
+      const before = logSinkMark();
+
+      // Act.
+      await reannounced(h);
+
+      // Assert.
+      expect([logLevelFor(before, UNDESCRIBABLE), logContextFor(before, UNDESCRIBABLE)?.owner]).toEqual(["error", "sub-1"]);
+    });
+  });
+
   it("re-announces a live background shell described from its run's own start row", async () => {
     // Arrange.
     const h = await adoptedWith("toolu_bg_shell", BACKGROUND_SHELL);

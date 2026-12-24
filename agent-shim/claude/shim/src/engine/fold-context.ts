@@ -265,6 +265,8 @@ export interface EngineFold {
   noteCommissionAwaited(taskId: string): void;
   /** Which agent a vendor task is running, as the fold knows it. */
   taskAgent(taskId: string): TaskAgentKnowledge;
+  /** The agent whose call launched a vendor task, or `undefined` when no call of it reached this stream. */
+  taskOwner(taskId: string): conversationv1.AgentId | undefined;
   /**
    * The terminal of a turn the vendor ABSORBED into another: a vendor-started
    * turn that folded one of the shim's sends in, whose own `result` will
