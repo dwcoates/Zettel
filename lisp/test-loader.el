@@ -291,15 +291,6 @@ its process (2026-12-23: this one did)."
 
 ;;;; ---- The elisp build record ----
 
-(defun zettel-workspace-config-test--write-bytes (file content)
-  "Write CONTENT to FILE as its UTF-8 bytes, creating its directory."
-  (make-directory (file-name-directory file) t)
-  (with-temp-buffer
-    (set-buffer-multibyte nil)
-    (insert (encode-coding-string content 'utf-8))
-    (let ((coding-system-for-write 'no-conversion))
-      (write-region (point-min) (point-max) file nil 'silent))))
-
 (defmacro zettel-workspace-config-test--with-root (var &rest body)
   "Bind VAR to a fresh temp module root for BODY, deleted afterwards."
   (declare (indent 1))
@@ -311,7 +302,7 @@ its process (2026-12-23: this one did)."
     ;; Arrange
     (let ((file (expand-file-name "lisp/glyphs.el" root))
           (content ";; ⟢ — tree glyphs ├── └──\n"))
-      (zettel-workspace-config-test--write-bytes file content)
+      (zettel-workspace-test--write-bytes file content)
       ;; Act / Assert
       (should (equal (zettel-workspace--elisp-file-sha256 file)
                      (secure-hash 'sha256 (encode-coding-string content 'utf-8)))))))
@@ -331,8 +322,8 @@ its process (2026-12-23: this one did)."
   "Recording appends, so the record stays in load order."
   (zettel-workspace-config-test--with-root root
     ;; Arrange
-    (zettel-workspace-config-test--write-bytes (expand-file-name "lisp/a.el" root) "a")
-    (zettel-workspace-config-test--write-bytes (expand-file-name "lisp/b.el" root) "b")
+    (zettel-workspace-test--write-bytes (expand-file-name "lisp/a.el" root) "a")
+    (zettel-workspace-test--write-bytes (expand-file-name "lisp/b.el" root) "b")
     (let ((zettel-workspace--elisp-module-builds nil))
       ;; Act
       (zettel-workspace--elisp-record-module-build root "a")
@@ -357,7 +348,7 @@ loads."
   (zettel-workspace-config-test--with-root root
     ;; Arrange
     (let ((file (expand-file-name "lisp/probe.el" root)))
-      (zettel-workspace-config-test--write-bytes file ";;; probe.el\n")
+      (zettel-workspace-test--write-bytes file ";;; probe.el\n")
       (let ((zettel-workspace--elisp-module-builds nil)
             (zettel-workspace--load-errors nil)
             (load-file-name (expand-file-name "lisp/loader.el" root)))
@@ -376,9 +367,9 @@ and its log sites, expanded at compile time, would be missing from the
 load's expansions (the ert log-site scan, 2026-12-05)."
   (zettel-workspace-config-test--with-root root
     ;; Arrange: the source and a file named as its compiled form disagree.
-    (zettel-workspace-config-test--write-bytes (expand-file-name "lisp/probe.el" root)
+    (zettel-workspace-test--write-bytes (expand-file-name "lisp/probe.el" root)
                                          "(setq zettel-workspace-config-test--probe-loaded 'source)\n")
-    (zettel-workspace-config-test--write-bytes (expand-file-name "lisp/probe.elc" root)
+    (zettel-workspace-test--write-bytes (expand-file-name "lisp/probe.elc" root)
                                          "(setq zettel-workspace-config-test--probe-loaded 'compiled)\n")
     (defvar zettel-workspace-config-test--probe-loaded nil)
     (let ((zettel-workspace-config-test--probe-loaded nil)
@@ -396,7 +387,7 @@ load's expansions (the ert log-site scan, 2026-12-05)."
   "A module whose load signals is recorded and reported loudly, never as loaded."
   (zettel-workspace-config-test--with-root root
     ;; Arrange
-    (zettel-workspace-config-test--write-bytes (expand-file-name "lisp/probe.el" root)
+    (zettel-workspace-test--write-bytes (expand-file-name "lisp/probe.el" root)
                                          "(error \"probe boom\")\n")
     (let ((zettel-workspace--elisp-module-builds nil)
           (zettel-workspace--load-errors nil)
@@ -420,7 +411,7 @@ load's expansions (the ert log-site scan, 2026-12-05)."
 module); stubbed so here, the failing module is still recorded."
   (zettel-workspace-config-test--with-root root
     ;; Arrange
-    (zettel-workspace-config-test--write-bytes (expand-file-name "lisp/probe.el" root)
+    (zettel-workspace-test--write-bytes (expand-file-name "lisp/probe.el" root)
                                          "(error \"probe boom\")\n")
     (let ((zettel-workspace--elisp-module-builds nil)
           (zettel-workspace--load-errors nil)

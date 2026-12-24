@@ -1334,6 +1334,15 @@ BODY exits.  THE ONE temporary-directory fixture every suite uses
      (unwind-protect (progn ,@body)
        (delete-directory ,var t))))
 
+(defun zettel-workspace-test--write-bytes (file content)
+  "Write CONTENT to FILE as its UTF-8 bytes, creating its directory."
+  (make-directory (file-name-directory file) t)
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (insert (encode-coding-string content 'utf-8))
+    (let ((coding-system-for-write 'no-conversion))
+      (write-region (point-min) (point-max) file nil 'silent))))
+
 (defun zettel-workspace-test--module-sources ()
   "Every module source in `lisp/', suites (`test-*.el') aside.
 THE ONE list every source scan reads (test-rules-suites.el holds the scans

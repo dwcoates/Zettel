@@ -805,6 +805,20 @@ A zombie awaiting its reaper counts as gone: it holds no fds."
     ;; Assert
     (should-not (file-exists-p seen))))
 
+(ert-deftest zettel-workspace-test-helpers-write-bytes-writes-utf-8-under-a-new-directory ()
+  "`zettel-workspace-test--write-bytes' makes the directory and writes UTF-8 bytes."
+  (zettel-workspace-test--with-temp-dir dir "zettel-workspace-write-bytes-"
+    ;; Arrange
+    (let ((file (expand-file-name "made/probe.txt" dir)))
+      ;; Act
+      (zettel-workspace-test--write-bytes file "\u00e9\n")
+      ;; Assert
+      (should (equal (with-temp-buffer
+                       (set-buffer-multibyte nil)
+                       (insert-file-contents-literally file)
+                       (buffer-string))
+                     (unibyte-string #xc3 #xa9 ?\n))))))
+
 ;;;; ---- Source scans ----
 
 (ert-deftest zettel-workspace-test-helpers-file-forms-reads-every-top-level-form ()

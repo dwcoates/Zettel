@@ -1426,15 +1426,6 @@ scheduled push's own required field."
 (defvar zettel-workspace--elisp-module-builds)
 (defvar zettel-workspace--frontend-root)
 
-(defun zettel-workspace-itest-link--write-bytes (file content)
-  "Write CONTENT to FILE as its UTF-8 bytes, creating its directory."
-  (make-directory (file-name-directory file) t)
-  (with-temp-buffer
-    (set-buffer-multibyte nil)
-    (insert (encode-coding-string content 'utf-8))
-    (let ((coding-system-for-write 'no-conversion))
-      (write-region (point-min) (point-max) file nil 'silent))))
-
 (ert-deftest zettel-workspace-itest-link-watch-daemon-reports-the-elisp-build ()
   "The WatchDaemon the link opens names Emacs and the elisp build it loaded."
   ;; Arrange.
@@ -1598,11 +1589,11 @@ to."
         (zettel-workspace--elisp-module-builds zettel-workspace--elisp-module-builds))
     (unwind-protect
         (progn
-          (zettel-workspace-itest-link--write-bytes
+          (zettel-workspace-test--write-bytes
            (expand-file-name "lisp/loader.el" root)
            "(zettel-workspace--load-module \"core\")\n(zettel-workspace--load-module \"status\")\n")
-          (zettel-workspace-itest-link--write-bytes (expand-file-name "lisp/core.el" root) ";; core\n")
-          (zettel-workspace-itest-link--write-bytes (expand-file-name "lisp/status.el" root) ";; status\n")
+          (zettel-workspace-test--write-bytes (expand-file-name "lisp/core.el" root) ";; core\n")
+          (zettel-workspace-test--write-bytes (expand-file-name "lisp/status.el" root) ";; status\n")
           (let ((zettel-workspace--frontend-root root))
             (zettel-workspace-itest--with-fake-daemon daemon
               (zettel-workspace-itest-link--with-link daemon

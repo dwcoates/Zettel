@@ -37,15 +37,6 @@
   "Return the SHA-256 of CONTENT's UTF-8 bytes."
   (secure-hash 'sha256 (encode-coding-string content 'utf-8)))
 
-(defun zettel-workspace-test-eb--write-bytes (file content)
-  "Write CONTENT to FILE as its UTF-8 bytes, creating its directory."
-  (make-directory (file-name-directory file) t)
-  (with-temp-buffer
-    (set-buffer-multibyte nil)
-    (insert (encode-coding-string content 'utf-8))
-    (let ((coding-system-for-write 'no-conversion))
-      (write-region (point-min) (point-max) file nil 'silent))))
-
 (defmacro zettel-workspace-test-eb--with-root (var &rest body)
   "Bind VAR to a fresh temp module root for BODY, deleted afterwards."
   (declare (indent 1))
@@ -54,14 +45,14 @@
 (defun zettel-workspace-test-eb--write-root (root modules &optional absent)
   "Write a module root at ROOT: loader.el naming MODULES, and their sources.
 Every module in ABSENT is named by loader.el but gets no file."
-  (zettel-workspace-test-eb--write-bytes
+  (zettel-workspace-test--write-bytes
    (expand-file-name "lisp/loader.el" root)
    (concat ";;; loader.el\n"
            (mapconcat (lambda (m) (format "(zettel-workspace--load-module \"%s\")\n" m))
                       modules "")))
   (dolist (m modules)
     (unless (member m absent)
-      (zettel-workspace-test-eb--write-bytes
+      (zettel-workspace-test--write-bytes
        (expand-file-name (format "lisp/%s.el" m) root)
        (format ";;; %s.el\n" m)))))
 
@@ -208,7 +199,7 @@ a case binds it."
       (let ((names (mapcar (lambda (m) (alist-get 'name m)) (alist-get 'modules case))))
         (dolist (m (alist-get 'modules case))
           (when (alist-get 'content m)
-            (zettel-workspace-test-eb--write-bytes
+            (zettel-workspace-test--write-bytes
              (expand-file-name (format "lisp/%s.el" (alist-get 'name m)) root)
              (alist-get 'content m))))
         ;; Act
@@ -265,7 +256,7 @@ calls are log-site macros."
   "Only top-level lines count: an indented or commented mention is no module."
   (zettel-workspace-test-eb--with-root root
     ;; Arrange
-    (zettel-workspace-test-eb--write-bytes
+    (zettel-workspace-test--write-bytes
      (expand-file-name "lisp/loader.el" root)
      (concat "(zettel-workspace--load-module \"core\")\n"
              "  (zettel-workspace--load-module \"nested\")\n"
@@ -283,7 +274,7 @@ calls are log-site macros."
       (zettel-workspace-test-eb--with-root root
         ;; Arrange
         (dolist (file files)
-          (zettel-workspace-test-eb--write-bytes (expand-file-name file root) ";;; a loader\n"))
+          (zettel-workspace-test--write-bytes (expand-file-name file root) ";;; a loader\n"))
         ;; Act / Assert
         (should (equal (zettel-workspace--elisp-loader-file root) (expand-file-name want root)))))))
 
@@ -1446,7 +1437,7 @@ stay."
     (zettel-workspace-test-eb--with-retirable '(zettel-workspace-test-eb--file-defined)
       ;; Arrange
       (let ((file (expand-file-name "defines.el" root)))
-        (zettel-workspace-test-eb--write-bytes
+        (zettel-workspace-test--write-bytes
          file ";;; -*- lexical-binding: t; -*-\n(defun zettel-workspace-test-eb--file-defined () 'defined)\n")
         (unwind-protect
             (progn
