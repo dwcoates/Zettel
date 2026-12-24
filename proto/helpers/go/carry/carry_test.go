@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -36,7 +37,7 @@ const stopProcedure = testservicev1connect.TestsStopRunProcedure
 func served(t *testing.T, there stopHandler) string {
 	t.Helper()
 	mux := http.NewServeMux()
-	mux.Handle(stopProcedure, connect.NewUnaryHandler(stopProcedure, there))
+	mux.Handle(stopProcedure, connect.NewUnaryHandler(stopProcedure, there, connect.WithIdempotency(connect.IdempotencyNoSideEffects)))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv.URL + stopProcedure
@@ -68,12 +69,14 @@ type wire struct {
 }
 
 func (w *wire) Do(req *http.Request) (*http.Response, error) {
-	body, err := io.ReadAll(req.Body)
-	if err != nil {
-		return nil, err
+	w.method, w.url, w.header = req.Method, req.URL.String(), req.Header.Clone()
+	if req.Body != nil {
+		body, err := io.ReadAll(req.Body)
+		if err != nil {
+			return nil, err
+		}
+		w.body, req.Body = body, io.NopCloser(bytes.NewReader(body))
 	}
-	w.method, w.url, w.header, w.body = req.Method, req.URL.String(), req.Header.Clone(), body
-	req.Body = io.NopCloser(bytes.NewReader(body))
 	return http.DefaultClient.Do(req)
 }
 
@@ -86,7 +89,21 @@ var codecs = []struct {
 }
 
 func TestACarriedCallSendsWhatAPlainOneDoes(t *testing.T) {
-	for _, tt := range codecs {
+	get := []connect.ClientOption{connect.WithHTTPGet(), connect.WithIdempotency(connect.IdempotencyNoSideEffects)}
+	message := withUnknown(&testservicev1.StopRunRequest{Run: &testservicev1.RunId{Value: "r1"}})
+	tests := []struct {
+		name    string
+		message *testservicev1.StopRunRequest
+		options []connect.ClientOption
+		method  string
+	}{
+		{"binary", message, nil, http.MethodPost},
+		{"JSON", message, []connect.ClientOption{connect.WithProtoJSON()}, http.MethodPost},
+		{"a binary GET", message, get, http.MethodGet},
+		{"a JSON GET", message, append(slices.Clone(get), connect.WithProtoJSON()), http.MethodGet},
+		{"a nil message", nil, nil, http.MethodPost},
+	}
+	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			url := served(t, func(context.Context, *stopRequest) (*stopResponse, error) {
@@ -94,7 +111,7 @@ func TestACarriedCallSendsWhatAPlainOneDoes(t *testing.T) {
 			})
 			sent := func(client func(connect.HTTPClient, string, ...connect.ClientOption) stopCaller) wire {
 				var w wire
-				req := connect.NewRequest(withUnknown(&testservicev1.StopRunRequest{Run: &testservicev1.RunId{Value: "r1"}}))
+				req := connect.NewRequest(tt.message)
 				req.Header().Add("X-Asked", "one")
 				req.Header().Add("X-Asked", "two")
 				if _, err := client(&w, url, tt.options...).CallUnary(context.Background(), req); err != nil {
@@ -108,10 +125,83 @@ func TestACarriedCallSendsWhatAPlainOneDoes(t *testing.T) {
 			got := sent(carried)
 
 			// Assert
+			if want.method != tt.method {
+				t.Fatalf("the plain call went as %s, want the %s this case is about", want.method, tt.method)
+			}
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("the carried call sent %+v, want what the plain one sent, %+v", got, want)
 			}
 		})
+	}
+}
+
+// TestAnAnswerThatCannotBeDecodedNamesItsMessage pins that a call's failure
+// says which message was wrong, as a plain call's does.
+func TestAnAnswerThatCannotBeDecodedNamesItsMessage(t *testing.T) {
+	// Arrange: a truncated field.
+	truncated := connectFunc(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/proto"}}, Body: io.NopCloser(bytes.NewReader([]byte{0x0a, 0x05}))}, nil
+	})
+	call := func(client stopCaller) error {
+		_, err := client.CallUnary(context.Background(), connect.NewRequest(&testservicev1.StopRunRequest{}))
+		return err
+	}
+	want := call(plain(truncated, "http://there/rpc"))
+
+	// Act
+	got := call(carried(truncated, "http://there/rpc"))
+
+	// Assert
+	if want == nil || got == nil || got.Error() != want.Error() || !strings.Contains(got.Error(), "StopRunResponse") {
+		t.Fatalf("answered %v, want the plain call's %v, naming the message", got, want)
+	}
+}
+
+// TestACarriedGRPCCallReadsItsError covers the one message that is no rpc's and
+// that the carrier's codec decodes all the same: gRPC's status.
+func TestACarriedGRPCCallReadsItsError(t *testing.T) {
+	// Arrange
+	refusal := connect.NewError(connect.CodeFailedPrecondition, errors.New("the run is held"))
+	detail, err := connect.NewErrorDetail(&testservicev1.RunId{Value: "r1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refusal.AddDetail(detail)
+	mux := http.NewServeMux()
+	mux.Handle(stopProcedure, connect.NewUnaryHandler(stopProcedure, func(context.Context, *stopRequest) (*stopResponse, error) { return nil, refusal }))
+	srv := httptest.NewUnstartedServer(mux)
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+	call := func(client stopCaller) error {
+		_, err := client.CallUnary(context.Background(), connect.NewRequest(&testservicev1.StopRunRequest{}))
+		return err
+	}
+	want := call(plain(srv.Client(), srv.URL+stopProcedure, connect.WithGRPC()))
+
+	// Act
+	got := call(carried(srv.Client(), srv.URL+stopProcedure, connect.WithGRPC()))
+
+	// Assert
+	sameError(t, got, want)
+}
+
+// TestAMessagePrintsAsTheOneItHolds pins what fmt makes of a Message, which a
+// dry run falls back on for a request JSON cannot spell.
+func TestAMessagePrintsAsTheOneItHolds(t *testing.T) {
+	// Arrange
+	sent := &testservicev1.StopRunRequest{Run: &testservicev1.RunId{Value: "r\xff"}}
+	req, err := carry.Request(connect.NewRequest(sent))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	got := fmt.Sprintf("%v", req.Any())
+
+	// Assert
+	if want := fmt.Sprintf("%v", sent); got != want {
+		t.Fatalf("printed %q, want %q", got, want)
 	}
 }
 
@@ -314,7 +404,7 @@ func TestACarriedStreamAnswersEachMessageAsItsOwn(t *testing.T) {
 	}
 }
 
-// TestAWrongMessageIsRefusedBeforeAnythingIsSent holds every way in to an
+// TestAWrongMessageIsRefusedBeforeAnythingIsSent holds a wrong message to an
 // error, never a panic: a caller's defect must reach its caller's log.
 func TestAWrongMessageIsRefusedBeforeAnythingIsSent(t *testing.T) {
 	type notProto struct{}
@@ -362,6 +452,27 @@ func TestAWrongMessageIsRefusedBeforeAnythingIsSent(t *testing.T) {
 				t.Fatalf("answered %v, want a wrong message saying %q", err, tt.want)
 			}
 		})
+	}
+}
+
+// TestAMessageMadeByHandIsAnErrorToSend pins that a Message no Request made
+// fails its call instead of the process.
+func TestAMessageMadeByHandIsAnErrorToSend(t *testing.T) {
+	// Arrange
+	url := served(t, func(context.Context, *stopRequest) (*stopResponse, error) {
+		return connect.NewResponse(&testservicev1.StopRunResponse{}), nil
+	})
+	kind, err := carry.KindOf[testservicev1.StopRunResponse]()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, err = carry.NewCarrier(http.DefaultClient, url, kind).CallUnary(context.Background(), connect.NewRequest(&carry.Message{}))
+
+	// Assert
+	if !errors.Is(err, carry.ErrWrongMessage) || !strings.Contains(err.Error(), "a Message that holds nothing") {
+		t.Fatalf("answered %v, want a wrong message that holds nothing", err)
 	}
 }
 

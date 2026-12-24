@@ -12,6 +12,14 @@
 // the same bytes, the same content type, unknown fields included, in the
 // binary and the JSON form alike.
 //
+// WHAT IS NOT AS WITH A CLIENT PER RPC, none of which a caller here relies on:
+//   - The caller's own request learns nothing of its call: its Spec, Peer and
+//     HTTPMethod stay empty, and it gains no header connect or an interceptor
+//     adds.
+//   - An interceptor's Any() is a *Message, not the rpc's own Go type, and an
+//     answer it makes itself must hold one.
+//   - A failure to decode a JSON answer names Message, not the message.
+//
 // The generated clients carry their unary calls (proto/scripts/
 // carry-unary-clients.sh). Their server streams keep connect's client, whose
 // stream type no other package can make.
@@ -29,12 +37,13 @@ import (
 )
 
 // ErrWrongMessage is a call whose message is not what its rpc sends or
-// receives: a defect of the caller's code, found before anything is sent or
-// answered.
+// receives: a defect of the caller's code. A Client and Request find it before
+// anything is sent.
 var ErrWrongMessage = errors.New("carry: a message of the wrong type")
 
 // Message is a message of any rpc. Request and a client's answers make them;
-// As reads one.
+// As reads one. One made any other way holds nothing, and sending it is an
+// error.
 type Message struct {
 	of proto.Message
 }
@@ -42,6 +51,59 @@ type Message struct {
 // ProtoReflect is the held message's, which makes a Message that message to
 // everything that reads one: a codec, or an interceptor printing it.
 func (m *Message) ProtoReflect() protoreflect.Message { return m.of.ProtoReflect() }
+
+// String is the held message's text, for whatever prints a message with fmt.
+func (m *Message) String() string { return fmt.Sprint(m.of) }
+
+// binary is connect's own binary codec, but that it says which message an
+// answer could not be decoded into, where connect's would name Message, and
+// refuses a Message holding none. It is connect's protobuf codec for the whole
+// call, so it is handed more than Messages: a gRPC status, for one.
+type binary struct{}
+
+func (binary) Name() string   { return "proto" }
+func (binary) IsBinary() bool { return true }
+
+func (c binary) Marshal(message any) ([]byte, error) { return c.MarshalAppend(nil, message) }
+
+func (binary) MarshalAppend(dst []byte, message any) ([]byte, error) {
+	return appended(proto.MarshalOptions{}, dst, message)
+}
+
+func (binary) MarshalStable(message any) ([]byte, error) {
+	return appended(proto.MarshalOptions{Deterministic: true}, nil, message)
+}
+
+func appended(options proto.MarshalOptions, dst []byte, message any) ([]byte, error) {
+	m, err := held(message)
+	if err != nil {
+		return nil, err
+	}
+	return options.MarshalAppend(dst, m)
+}
+
+func (binary) Unmarshal(data []byte, message any) error {
+	m, err := held(message)
+	if err != nil {
+		return err
+	}
+	if err := proto.Unmarshal(data, m); err != nil {
+		return fmt.Errorf("unmarshal into %T: %w", m, err)
+	}
+	return nil
+}
+
+// held is the protobuf message in what connect hands a codec.
+func held(message any) (proto.Message, error) {
+	carried, ok := message.(*Message)
+	if !ok {
+		return messageOf(message)
+	}
+	if carried.of == nil {
+		return nil, fmt.Errorf("%w: a Message that holds nothing", ErrWrongMessage)
+	}
+	return carried.of, nil
+}
 
 // WHAT IS GENERIC BELOW IS COMPILED ONCE PER RPC, so it only names the rpc's
 // types; whatever it does goes in a function that is not.
@@ -107,6 +169,7 @@ func shareHeader(to, from http.Header) {
 // carrier's own.
 func NewCarrier(client connect.HTTPClient, url string, kind protoreflect.MessageType, options ...connect.ClientOption) *connect.Client[Message, Message] {
 	return connect.NewClient[Message, Message](client, url,
+		connect.WithCodec(binary{}),
 		connect.WithClientOptions(options...),
 		connect.WithResponseInitializer(func(_ connect.Spec, message any) error {
 			m, ok := message.(*Message)
