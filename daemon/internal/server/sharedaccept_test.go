@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -639,10 +640,16 @@ func TestAConnectionThePumpHoldsAtTheCloseIsHandedBack(t *testing.T) {
 	}
 	client, handed := tcpPair(t)
 	returned.conns <- handed
+	// The pump records a connection as it takes it, before it offers it to
+	// Accept.
+	taken, cancel := context.WithTimeout(context.Background(), guardBound)
+	defer cancel()
+	if _, err := log.Await(taken, dlog.RecordQuery{Level: "info", Message: "a connection a departing daemon handed back reached this daemon from the holder"}); err != nil {
+		t.Fatalf("the pump never took the connection: %v", err)
+	}
 
 	// Act: the pump has the connection and no Accept takes it; the close
 	// finds it held.
-	time.Sleep(20 * time.Millisecond)
 	closeErr := l.Close()
 
 	// Assert: the holder got it back, with the client's call still unread.
