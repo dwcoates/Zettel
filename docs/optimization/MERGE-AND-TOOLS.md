@@ -136,6 +136,33 @@ Daemon start over the same 2 days: a cold daemon serves after 2.05 s on average
   - Not built there: the daemon's exit still cuts a landing under way, which can
     leave the main checkout half written. `exit-finishes-landing` has that.
 
+- `daemon-serves-sooner`, sent to the merge queue on 2026-12-24, reviewed, its
+  changed tests passed. For a start with 346 workspaces, 8 repositories and
+  2 logins, counted by `TestTheStartReadsByKindNeverByWorkspace`:
+
+  | Work of the start's two walks | Before | After |
+  | --- | --- | --- |
+  | State database queries by the workspace verbs | 1,910 | 26 |
+  | Git processes | 346 | 8 |
+  | Reads of the account roots' files | 173 | 1 |
+  | Reads of an account root's settings | 173 | 2 |
+
+  - The largest cost was one git process for each workspace in both walks, to read
+    the same few origins (`bindPullTarget`).
+  - No start has been timed with it. Estimated from older logs: serving after
+    1.2 s with `lead-prompt-pause` landed, 1.7 s without. Read the record
+    `daemon.cmd.start_steps` and `zettel_restart_seconds` after the deploy.
+  - Not worth doing: opening a missing workspace's log sink on first use. A sink
+    costs 0.4 ms to open, and the walk writes to every one it opens.
+  - Still open: the walk after each landed merge took about 4 s and 160 git
+    processes. It now reads each origin once, but still reads each workspace's
+    rows one by one, because a serving daemon is writing them.
+
+- Two faults found by reading, fixed on this team's own branch:
+  - A merge whose cold gate was raised while a pause or a restart held it, and
+    passed before it was taken back, stayed skipped until the next boot.
+  - A refused pause or resume of production checks was recorded as an error.
+
 ## Not this team's, passed on
 
 - Two test rounds were thrown away by a restart, 2,816 s of tests. For the test
