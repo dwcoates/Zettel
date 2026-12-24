@@ -24,6 +24,7 @@ import (
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/startingshim"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // sequence is the boot sequence.
@@ -702,7 +703,7 @@ func (s *sequence) dialSurvivors(ctx context.Context, survivors []*survivor) {
 		// inflight: joined: the function that starts it waits for it.
 		go func(sv *survivor) {
 			defer wg.Done()
-			adoptCtx, cancelAdopt := context.WithTimeout(ctx, s.adoptBound)
+			adoptCtx, cancelAdopt := clock.System{}.WithTimeout(ctx, s.adoptBound)
 			defer cancelAdopt()
 			sv.client, sv.err = s.deps.Supervisor.Adopt(adoptCtx, sv.ws.ID, sv.ws.Dir, sv.socketPath)
 			sv.overran = sv.err != nil && errors.Is(adoptCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil

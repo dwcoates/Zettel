@@ -30,6 +30,7 @@ import (
 	"time"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
 
@@ -511,7 +512,7 @@ func (l *Logger) CloseWithin(d time.Duration) (pending int, drained bool) {
 		return 0, true
 	}
 	done := l.beginClose()
-	timer := time.NewTimer(d)
+	timer := clock.System{}.NewTimer(d)
 	defer timer.Stop()
 	select {
 	case <-done:
@@ -1042,7 +1043,7 @@ func (l *Logger) waitBeforeRetry(d time.Duration) bool {
 	if l.forwardWait != nil {
 		return l.forwardWait(d)
 	}
-	timer := time.NewTimer(d)
+	timer := clock.System{}.NewTimer(d)
 	defer timer.Stop()
 	select {
 	case <-timer.C:

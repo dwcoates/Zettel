@@ -32,6 +32,7 @@ import (
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/servicemain"
 	"zettel/daemon/internal/webfootprint"
+	"zettel/logging/clock"
 )
 
 // EnvSocket overrides the service socket's default path, so a test harness
@@ -148,7 +149,7 @@ func (s *Server) OpenWindow(_ context.Context, req *connect.Request[rmv1.OpenWin
 	}
 	s.windows[m.GetWindowId()] = s.deps.Windows.OpenWindow(restarttiming.Restart(m.GetRestart()), m.GetPhase(), bound, watch...)
 	id := m.GetWindowId()
-	time.AfterFunc(bound, func() { s.forget(id) })
+	clock.System{}.AfterFunc(bound, func() { s.forget(id) })
 	return connect.NewResponse(&rmv1.OpenWindowResponse{}), nil
 }
 

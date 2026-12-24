@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // Limit is how long one helper command may take.
@@ -72,7 +74,7 @@ func (c Call) run(stdout, stderr io.Writer, printed *bytes.Buffer) error {
 	if c.What == "" || l.Expected <= 0 || l.Bound < 2*l.Expected || l.Bound > 3*l.Expected {
 		panic(fmt.Sprintf("command: %q needs a name and a bound of two to three times its expected time, got %+v", c.What, l))
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), l.Bound)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), l.Bound)
 	defer cancel()
 	cmd := Bounded(ctx, c.Name, c.Args...)
 	cmd.Dir, cmd.Env = c.Dir, c.Env

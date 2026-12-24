@@ -25,6 +25,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/reqmanifest"
+	"zettel/logging/clock"
 	"zettel/logging/zettelhome"
 )
 
@@ -221,7 +222,7 @@ func (e *Ensurer) Ensure(ctx context.Context, control string) error {
 	}
 	fields["holder"] = id
 	e.Log.Info(op, "no holder serves the control socket; installing the holder its requirement declares", fields)
-	installCtx, cancel := context.WithTimeout(ctx, InstallBound)
+	installCtx, cancel := clock.System{}.WithTimeout(ctx, InstallBound)
 	defer cancel()
 	began := time.Now()
 	err = e.Install(installCtx, id)

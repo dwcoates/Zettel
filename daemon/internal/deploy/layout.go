@@ -11,6 +11,7 @@ import (
 	"zettel/daemon/internal/childproc"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // layoutProbeBound bounds one `-layout-version` question. The binary answers
@@ -23,7 +24,7 @@ const layoutProbeBound = 10 * time.Second
 // never read as any answer: its error carries the question and its stderr.
 // Every question a deploy asks the STAGED binary goes through here.
 func askBinary(ctx context.Context, bin, question string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, layoutProbeBound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, layoutProbeBound)
 	defer cancel()
 	cmd := childproc.CommandContext(ctx, childproc.Stable, bin, question)
 	out, stderr, runErr, err := childproc.Run(cmd, nil)

@@ -27,6 +27,7 @@ package handovercheck
 import (
 	"zettel/daemon/internal/childproc"
 	"zettel/daemon/internal/shorthash"
+	"zettel/logging/clock"
 
 	"archive/tar"
 	"bufio"
@@ -121,7 +122,7 @@ func Production() *Checker { return New(childproc.CommandContext, Bound) }
 // whose probe does not build, or a check past its bound, none of which the
 // branch can repair.
 func (c *Checker) Check(ctx context.Context, req Request) (Verdict, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.bound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, c.bound)
 	defer cancel()
 	// THE LOG IS WRITTEN FROM SEVERAL COPIES AT ONCE (the incumbent's output
 	// and its error output beside each later step), so its writes are

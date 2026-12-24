@@ -9,6 +9,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingbound"
+	"zettel/logging/clock"
 )
 
 // THE SERVING STANDING.
@@ -96,7 +97,7 @@ const adoptionBound = 20 * time.Second
 // AwaitAdopted implements Controller.
 func (c *controller) AwaitAdopted(ctx context.Context, ws ids.WorkspaceID) (Standing, error) {
 	limit := c.deps.AdoptionWaitBound
-	bound := time.NewTimer(limit)
+	bound := clock.System{}.NewTimer(limit)
 	defer bound.Stop()
 	for {
 		c.mu.Lock()

@@ -16,6 +16,7 @@ import (
 	"zettel/testrun/internal/cores"
 	"zettel/testrun/internal/unitout"
 
+	"zettel/logging/clock"
 	"zettel/testrun/internal/sched"
 	"zettel/testrun/internal/testtimes"
 	"zettel/testrun/internal/verdict"
@@ -269,7 +270,9 @@ type GoCache interface {
 }
 
 // AtDeadline is the real deadline timer.
-func AtDeadline(deadline time.Time) <-chan time.Time { return time.After(time.Until(deadline)) }
+func AtDeadline(deadline time.Time) <-chan time.Time {
+	return clock.System{}.After(time.Until(deadline))
+}
 
 // grant is a unit's answer from the host's core pool and its Go cache.
 type grant struct {

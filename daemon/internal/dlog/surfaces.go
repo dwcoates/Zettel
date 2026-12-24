@@ -15,6 +15,7 @@ import (
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/inflight"
 	"zettel/logging"
+	"zettel/logging/clock"
 
 	"golang.org/x/sys/unix"
 )
@@ -997,9 +998,9 @@ func (s *surfaces) reportSinkOpened(ws *workspaceSinks, name string, sk *sink, r
 // scanLoop runs the periodic cap scan and the retention pass until Close.
 func (s *surfaces) scanLoop() {
 	defer close(s.scanDone)
-	t := time.NewTicker(s.scanEvery)
+	t := clock.System{}.NewTicker(s.scanEvery)
 	defer t.Stop()
-	retain := time.NewTimer(s.retainFirst)
+	retain := clock.System{}.NewTimer(s.retainFirst)
 	defer retain.Stop()
 	for {
 		select {

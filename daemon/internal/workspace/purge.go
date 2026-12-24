@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 const opPurge = "daemon.workspace.purge"
@@ -361,7 +362,7 @@ func (p *Purger) Run(ctx context.Context) {
 		next := p.once(ctx)
 		var timer <-chan time.Time
 		if !next.IsZero() {
-			t := time.NewTimer(next.Sub(p.now()))
+			t := clock.System{}.NewTimer(next.Sub(p.now()))
 			defer t.Stop()
 			timer = t.C
 		}

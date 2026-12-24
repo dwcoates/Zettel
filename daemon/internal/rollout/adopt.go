@@ -28,6 +28,7 @@ import (
 	"zettel/daemon/internal/sessionwatcher"
 	"zettel/daemon/internal/standdown"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // Join is the JOINING daemon's half of the handover.
@@ -1058,7 +1059,7 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 	// to serve, so a late re-announcement is recorded at ERROR and the
 	// adoption completes; its row is drawn from its facts when they come.
 	if dial && dialErr == nil && parked == nil {
-		facts, cancel := context.WithTimeout(ctx, c.deps.FactsBound)
+		facts, cancel := clock.System{}.WithTimeout(ctx, c.deps.FactsBound)
 		err := c.deps.Shims.AwaitFacts(facts, ws)
 		cancel()
 		factsFields := dlog.Merge(fields, dlog.Context{"facts_bound": c.deps.FactsBound.String(), "mid_work": carried && carry.MidWork})

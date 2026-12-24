@@ -58,6 +58,7 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // Deps names every dependency the handler graph needs. It is a struct rather
@@ -1457,7 +1458,7 @@ func (s *server) awaitAnnouncement(waiting []*daemonWatcher) int {
 	// ONE DEADLINE FOR THE WHOLE SET, not one per stream: the bound is how
 	// long the exit is willing to be held, and a per-stream timer would
 	// multiply it by the number of clients.
-	deadline, cancel := context.WithTimeout(context.Background(), announcementFlush)
+	deadline, cancel := clock.System{}.WithTimeout(context.Background(), announcementFlush)
 	defer cancel()
 	undelivered := 0
 	for _, w := range waiting {

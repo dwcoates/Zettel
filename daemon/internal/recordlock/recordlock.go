@@ -52,6 +52,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/inflight"
+	"zettel/logging/clock"
 )
 
 // gates is this process's arbitration of its own holders, one per lock file,
@@ -538,7 +539,7 @@ func HoldShared(path string, bound time.Duration) (*Shared, error) {
 		answered = true
 		done <- werr
 	})
-	timer := time.NewTimer(bound)
+	timer := clock.System{}.NewTimer(bound)
 	defer timer.Stop()
 	select {
 	case werr := <-done:

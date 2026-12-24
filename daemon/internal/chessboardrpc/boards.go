@@ -190,7 +190,7 @@ func (b *Boards) Wait() { b.asks.Wait() }
 // recorded at ERROR and the board shows the service unreachable.
 func (b *Boards) ask(s Session) {
 	began := time.Now()
-	ctx, cancel := context.WithTimeout(b.deps.Life, b.bound)
+	ctx, cancel := clock.System{}.WithTimeout(b.deps.Life, b.bound)
 	defer cancel()
 	log := b.deps.Log.With(dlog.Context{"cee_session_id": s.ID, "cee_game_id": s.GameID})
 	resp, err := b.deps.RPC.GetBoard(ctx, connect.NewRequest(&chessboardv1.GetBoardRequest{
@@ -376,7 +376,7 @@ func errString(err error) string {
 // failure wraps ErrSessionGone or ErrBackend.
 func (b *Boards) InspectSquare(ctx context.Context, s Session, gamePoint int64, square uint32) ([]byte, error) {
 	log := b.deps.Log.With(dlog.Context{"cee_session_id": s.ID, "cee_game_id": s.GameID, "game_point": gamePoint, "square": square})
-	ctx, cancel := context.WithTimeout(ctx, InspectBound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, InspectBound)
 	defer cancel()
 	resp, err := b.deps.RPC.InspectSquare(ctx, connect.NewRequest(&chessboardv1.InspectSquareRequest{
 		BoardSession: s.named(),

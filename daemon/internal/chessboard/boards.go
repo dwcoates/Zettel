@@ -17,6 +17,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
+	"zettel/logging/clock"
 )
 
 // callTimeout bounds one CEE call: a widget resolution walks the whole game
@@ -235,7 +236,7 @@ func (b *Boards) resolve(s Session) {
 		return
 	}
 	b.setIfPreparing(s, stepLoadingGame)
-	ctx, cancel := context.WithTimeout(b.deps.Life, callTimeout)
+	ctx, cancel := clock.System{}.WithTimeout(b.deps.Life, callTimeout)
 	defer cancel()
 	poll, f := b.backend.pollSession(ctx, srv.checkout, s)
 	if f != nil {
@@ -349,7 +350,7 @@ func (b *Boards) InspectSquare(ctx context.Context, s Session, gamePoint int64, 
 	if f != nil {
 		return nil, fmt.Errorf("%w: %s", ErrBackend, f.reason)
 	}
-	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	answer, err := getSquareEvents(ctx, b.deps.HTTP, url, s, gamePoint, square)
 	switch {

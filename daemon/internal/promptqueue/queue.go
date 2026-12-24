@@ -19,6 +19,7 @@ import (
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
 
@@ -580,10 +581,12 @@ func (q *queue) Drain(bound time.Duration) bool {
 		q.bouncing.Wait()
 		close(left)
 	}()
+	expired := clock.System{}.NewTimer(bound)
+	defer expired.Stop()
 	select {
 	case <-left:
 		return true
-	case <-time.After(bound):
+	case <-expired.C:
 		return false
 	}
 }

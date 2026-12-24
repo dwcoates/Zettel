@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/childproc"
 	"zettel/daemon/internal/ids"
+	"zettel/logging/clock"
 )
 
 // EnvNotifierCmd overrides the banner program's binary. The platform's argv
@@ -72,7 +73,7 @@ type Runner interface {
 // failing on its own: a killed program's own error says only that it was
 // killed.
 func runWithin(ctx context.Context, bound time.Duration, runner Runner, bin string, args []string, started func()) (string, error) {
-	ctx, cancel := context.WithTimeoutCause(ctx, bound, errBoundPassed)
+	ctx, cancel := clock.System{}.WithTimeoutCause(ctx, bound, errBoundPassed)
 	defer cancel()
 	stdout, err := runner.Run(ctx, bin, args, started)
 	if err != nil && errors.Is(context.Cause(ctx), errBoundPassed) {

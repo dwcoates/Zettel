@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/recordlock"
+	"zettel/logging/clock"
 )
 
 // LockName is the boot-exclusivity lock file beside daemon.addr.
@@ -311,7 +312,7 @@ func acquireBootLockWithin(path string, wait time.Duration, mode BootMode, onRef
 		l, e := blockForBootLock(f, path)
 		settled <- outcome{lock: l, err: e}
 	}()
-	timer := time.NewTimer(wait)
+	timer := clock.System{}.NewTimer(wait)
 	defer timer.Stop()
 	select {
 	case got := <-settled:

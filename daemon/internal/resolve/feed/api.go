@@ -559,7 +559,7 @@ type Deps struct {
 	// AfterFunc schedules the response stall window, injected for the same
 	// reason Now is: the window is a DAEMON-SIDE timer, and a test that waited
 	// on the real one would be waiting on wall-clock rather than on a fact.
-	// Defaults to time.AfterFunc. nil disables the stall window entirely.
+	// Defaults to the wall clock's AfterFunc. nil disables the stall window entirely.
 	AfterFunc func(time.Duration, func()) Timer
 	// AnswerStall is how long an open response fold may go with neither a frame
 	// nor a terminal before the turn is called not timely. Defaults to

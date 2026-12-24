@@ -55,6 +55,7 @@ import (
 	"time"
 
 	"google.golang.org/protobuf/proto"
+	"zettel/logging/clock"
 	conversationv1 "zettel/proto/conversation/v1"
 	storev1 "zettel/proto/store/v1"
 	"zettel/shim-claude-sidecar/internal/convert"
@@ -555,12 +556,12 @@ func (s *sidecar) Run(stop <-chan os.Signal) error {
 		}
 	}()
 
-	pollT := time.NewTicker(s.options.PollInterval)
-	rescanT := time.NewTicker(s.options.RescanInterval)
-	sweepT := time.NewTicker(s.options.RescanInterval)
+	pollT := clock.System{}.NewTicker(s.options.PollInterval)
+	rescanT := clock.System{}.NewTicker(s.options.RescanInterval)
+	sweepT := clock.System{}.NewTicker(s.options.RescanInterval)
 	// The ladder's heartbeat. It runs for the life of the process, whatever
 	// production is doing, so suspended production is always being recovered.
-	attemptT := time.NewTicker(recoverTick)
+	attemptT := clock.System{}.NewTicker(recoverTick)
 	defer pollT.Stop()
 	defer rescanT.Stop()
 	defer sweepT.Stop()
@@ -2171,9 +2172,9 @@ func (s *sidecar) emit(what string, entries []*storev1.StoreEntry) bool {
 func (s *sidecar) rpcContext() (context.Context, context.CancelFunc) {
 	parent := s.shutdown
 	if parent == nil {
-		return context.WithTimeout(context.Background(), rpcTimeout)
+		return clock.System{}.WithTimeout(context.Background(), rpcTimeout)
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), rpcTimeout)
+	ctx, cancel := clock.System{}.WithTimeout(context.WithoutCancel(parent), rpcTimeout)
 	done := make(chan struct{})
 	go func() {
 		select {
@@ -2181,7 +2182,7 @@ func (s *sidecar) rpcContext() (context.Context, context.CancelFunc) {
 			return
 		case <-parent.Done():
 		}
-		settle := time.NewTimer(shutdownSettle)
+		settle := clock.System{}.NewTimer(shutdownSettle)
 		defer settle.Stop()
 		select {
 		case <-done:

@@ -32,6 +32,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/standdown"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // op is the operation every record of this package carries.
@@ -174,7 +175,7 @@ func (s *Service) make(ctx context.Context, lead wsm.Workspace, repos []wsm.Repo
 		cause = fmt.Errorf("repository %s is not registered", lead.Repo)
 	} else {
 		started := time.Now()
-		gitCtx, cancel := context.WithTimeout(ctx, s.deps.Bound)
+		gitCtx, cancel := clock.System{}.WithTimeout(ctx, s.deps.Bound)
 		cause = s.cut(gitCtx, log, repo.Dir, lead, fields)
 		overran := errors.Is(gitCtx.Err(), context.DeadlineExceeded)
 		cancel()
@@ -282,7 +283,7 @@ func (s *Service) Await(ctx context.Context, ws ids.WorkspaceID) error {
 	}
 	if record.WorktreeOwedFailure == "" {
 		s.Wake()
-		timer := time.NewTimer(s.deps.Bound)
+		timer := clock.System{}.NewTimer(s.deps.Bound)
 		defer timer.Stop()
 		select {
 		case <-ctx.Done():

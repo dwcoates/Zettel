@@ -12,6 +12,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/usersetup"
+	"zettel/logging/clock"
 )
 
 // energyModeLowPower is `pmset -a powermode`'s Low Power Mode, which the
@@ -118,7 +119,7 @@ func (c *Controller) joinHotspot(ctx context.Context, before reading, from strin
 	default:
 		started := c.clock.Now()
 		saved := c.hotspotSaved(ctx, before.device)
-		bounded, cancel := context.WithTimeout(ctx, c.hotspotJoinBound)
+		bounded, cancel := clock.System{}.WithTimeout(ctx, c.hotspotJoinBound)
 		defer cancel()
 		join, err := c.host.JoinHotspot(bounded, before.device, c.cfg.Hotspot, from)
 		c.recordHelperNotStopped("hotspot", err)
@@ -155,7 +156,7 @@ func (c *Controller) joinOutcome(ctx context.Context, join hotspotJoin, err erro
 // change signal, so an address that comes between the two wakes the wait.
 // STEPS gains whether the address came, the address, and how long it took.
 func (c *Controller) awaitAddress(ctx context.Context, network string, steps dlog.Context) hotspotOutcome {
-	bounded, cancel := context.WithTimeout(ctx, c.addressBound)
+	bounded, cancel := clock.System{}.WithTimeout(ctx, c.addressBound)
 	defer cancel()
 	start := c.clock.Now()
 	for {

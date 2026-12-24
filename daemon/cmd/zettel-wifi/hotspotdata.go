@@ -9,6 +9,7 @@ import (
 
 	"zettel/daemon/internal/hotspotdata"
 	"zettel/daemon/internal/stateroot"
+	"zettel/logging/clock"
 )
 
 // hotspotDataVerb is the install skill's verb for the hotspot's Low Data Mode
@@ -70,7 +71,7 @@ func hotspotDataMain(args []string) int {
 		fmt.Fprintf(os.Stderr, "zettel-wifi hotspot-data: %v\n", err)
 		return 1
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*hotspotdata.ToolTimeout)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), 3*hotspotdata.ToolTimeout)
 	defer cancel()
 	return runHotspotData(ctx, runtime.GOOS, args, os.Getenv, layout.Dir(), execTool, os.Stdout, os.Stderr)
 }

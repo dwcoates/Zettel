@@ -29,6 +29,7 @@ import (
 
 	"zettel/daemon/internal/childproc"
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock"
 )
 
 // gnsBinary is the `gns` every call runs: "gns", found on PATH, unless the
@@ -233,7 +234,7 @@ func (c *client) runBounded(ctx context.Context, bound time.Duration, healthy st
 // REFUSAL, unrecorded, so a caller that expects one refusal can take it as
 // an answer. Every other failure is recorded and answered as the error.
 func (c *client) attempt(ctx context.Context, bound time.Duration, healthy string, stdin []byte, args ...string) ([]byte, string, error) {
-	ctx, cancel := context.WithTimeout(ctx, bound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, bound)
 	defer cancel()
 	cmd := childproc.CommandContext(ctx, childproc.Stable, c.cfg.Binary, args...)
 	if stdin != nil {

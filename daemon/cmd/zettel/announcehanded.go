@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // acceptHandedBound bounds an older daemon's announcement of a move to the
@@ -29,7 +30,7 @@ const acceptHandedBound = 210 * time.Millisecond
 // not_newest refusal is rollout.ErrNotNewest; any other refusal or failure is
 // an error naming it.
 func announceHanded(ctx context.Context, address string, ws wsm.Workspace, outgoing ids.InstanceID, expected rollout.Participants) error {
-	ctx, cancel := context.WithTimeout(ctx, acceptHandedBound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, acceptHandedBound)
 	defer cancel()
 	return sendHanded(ctx, address, ws, outgoing, expected)
 }

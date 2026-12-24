@@ -18,6 +18,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // Cmd is one process the measurement runs.
@@ -84,7 +86,7 @@ func OSExec(ctx context.Context, c Cmd) (Result, error) {
 	if c.Timeout <= 0 {
 		return Result{}, fmt.Errorf("proc: %s has no timeout", c.Path)
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, c.Timeout)
 	defer cancel()
 	cmd := exec.Command(c.Path, c.Args...)
 	cmd.Dir = c.Dir

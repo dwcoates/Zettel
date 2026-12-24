@@ -11,6 +11,7 @@ import (
 	"zettel/daemon/internal/wsm"
 
 	"zettel/logging/causelog"
+	"zettel/logging/clock"
 	"zettel/logging/metrics"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -139,7 +140,7 @@ func (c *stateCollector) collectLogs(ch chan<- prometheus.Metric) {
 }
 
 func (c *stateCollector) collectWorkspaces(ch chan<- prometheus.Metric) {
-	ctx, cancel := context.WithTimeout(context.Background(), workspacesReadBound)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), workspacesReadBound)
 	defer cancel()
 	counts, err := c.counter.CountWorkspaces(ctx)
 	if !c.note("workspaces", err) {

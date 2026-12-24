@@ -49,6 +49,7 @@ import (
 	"syscall"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/proctable"
 	"zettel/testrun/internal/seats"
@@ -205,7 +206,7 @@ func RunBounded(bound time.Duration, name string, args ...string) (string, error
 
 // runBounded runs the command, killing it once bound has passed.
 func runBounded(bound time.Duration, name string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), bound)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), bound)
 	defer cancel()
 	out, err := command.Bounded(ctx, name, args...).CombinedOutput()
 	return commandOutcome(ctx, bound, name, args, out, err)
@@ -251,7 +252,7 @@ func RunWatched(bound time.Duration, name string, args ...string) (string, <-cha
 // runWatched runs the command for at most limit, and answers within bound.
 func runWatched(bound, limit time.Duration, name string, args ...string) (string, <-chan Late, error) {
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), limit)
 	type result struct {
 		out []byte
 		err error
@@ -261,7 +262,7 @@ func runWatched(bound, limit time.Duration, name string, args ...string) (string
 		out, err := command.Bounded(ctx, name, args...).CombinedOutput()
 		done <- result{out, err}
 	}()
-	timer := time.NewTimer(bound)
+	timer := clock.System{}.NewTimer(bound)
 	defer timer.Stop()
 	select {
 	case r := <-done:
@@ -376,7 +377,7 @@ func Default(log Logger) Manager {
 		Reap:  reap.OSReap(log),
 		Probe: RunBounded, Procs: proctable.List, Watch: RunWatched, Alive: ProcessAlive, Mounted: IsMountPoint, Log: log, Now: time.Now,
 		LockBound: LockBound, Memory: HostMemory, Used: MountUsed,
-		Recheck: func() <-chan time.Time { return time.After(MemoryRecheck) }, Rank: NoRank,
+		Recheck: func() <-chan time.Time { return clock.System{}.After(MemoryRecheck) }, Rank: NoRank,
 		WatchExit: WatchProcessExit,
 	}
 }
@@ -1265,7 +1266,7 @@ func (m Manager) lockRegistry() (func() error, error) {
 	}
 	taken := make(chan error, 1)
 	go func() { taken <- syscall.Flock(int(f.Fd()), syscall.LOCK_EX) }()
-	timer := time.NewTimer(m.LockBound)
+	timer := clock.System{}.NewTimer(m.LockBound)
 	defer timer.Stop()
 	select {
 	case err := <-taken:

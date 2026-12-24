@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/shimlife"
+	"zettel/logging/clock"
 )
 
 // DefaultRestartStopBound bounds the ONE stop a restart asks of the shim before
@@ -328,7 +329,7 @@ func (v *verbs) forceEndTurn(ctx context.Context, log dlog.Logger, ws ids.Worksp
 			"turn": string(*running.Turn), "cause": err.Error(),
 		})
 	}
-	stopCtx, cancel := context.WithTimeout(ctx, v.restartStopBound)
+	stopCtx, cancel := clock.System{}.WithTimeout(ctx, v.restartStopBound)
 	defer cancel()
 	if err := shim.KillTurn(stopCtx, *running.Turn, true, nil); err != nil {
 		log.Error(opRestart, "could not force-end the running turn; the forced bounce ends it with the shim", dlog.Context{

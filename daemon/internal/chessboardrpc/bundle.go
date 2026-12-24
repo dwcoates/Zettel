@@ -2,7 +2,6 @@ package chessboardrpc
 
 import (
 	"bytes"
-	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -12,6 +11,7 @@ import (
 	chessboardv1 "zettel/proto/chessboard/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock"
 )
 
 // ServeHTTP serves the widget bundle: BundleRoute, a build stamp, and one of
@@ -22,7 +22,7 @@ func (b *Boards) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rest := r.URL.Path[len(BundleRoute):]
 	stamp, name, _ := strings.Cut(rest, "/")
 	began := time.Now()
-	ctx, cancel := context.WithTimeout(r.Context(), BundleBound)
+	ctx, cancel := clock.System{}.WithTimeout(r.Context(), BundleBound)
 	defer cancel()
 	resp, err := b.deps.RPC.ReadBundleFile(ctx, connect.NewRequest(&chessboardv1.ReadBundleFileRequest{WidgetStamp: stamp, FileName: name}))
 	if err != nil {

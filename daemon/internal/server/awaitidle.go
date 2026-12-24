@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
+	"zettel/logging/clock"
 )
 
 // opAwaitIdle is the test barrier's record.
@@ -35,7 +36,7 @@ func (s *server) AwaitIdle(
 	}
 	if bound := req.Msg.GetBoundMs(); bound > 0 {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, time.Duration(bound)*time.Millisecond)
+		ctx, cancel = clock.System{}.WithTimeout(ctx, time.Duration(bound)*time.Millisecond)
 		defer cancel()
 	}
 	// A BARRIER NAMING WORKSPACES waits for their work and for work no

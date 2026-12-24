@@ -27,6 +27,7 @@ import (
 	"zettel/daemon/internal/childproc"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/procgroup"
+	"zettel/logging/clock"
 )
 
 // Runner runs a script in a directory. It is stateless beyond its logger, so
@@ -139,7 +140,7 @@ func (r *Runner) RunLinesWith(ctx context.Context, dir string, argv []string, op
 	caller := ctx
 	if opts.Timeout > 0 {
 		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, opts.Timeout)
+		ctx, cancel = clock.System{}.WithTimeout(ctx, opts.Timeout)
 		defer cancel()
 	}
 	cmd := childproc.CommandContext(ctx, dir, argv[0], argv[1:]...)
@@ -267,13 +268,13 @@ const termPass = 10 * time.Millisecond
 // signal in the shell's own handler, which its program then never hears of. So
 // SIGTERM goes to the group again each pass, until no member lives.
 func (r *Runner) terminateGroup(pgid int, grace time.Duration, script, dir string) error {
-	until, done := context.WithTimeout(context.Background(), grace)
+	until, done := clock.System{}.WithTimeout(context.Background(), grace)
 	defer done()
 	for {
 		if err := procgroup.Signal(pgid, syscall.SIGTERM); err != nil {
 			return errors.Join(err, childgroup.KillGroup(pgid))
 		}
-		pass, passed := context.WithTimeout(until, termPass)
+		pass, passed := clock.System{}.WithTimeout(until, termPass)
 		err := procgroup.AwaitGone(pass, pgid)
 		passed()
 		if err == nil {

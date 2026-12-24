@@ -38,6 +38,7 @@ import (
 
 	"zettel/daemon/internal/childproc"
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock"
 )
 
 // ghBinary is the `gh` every call runs: "gh", found on PATH, unless the build
@@ -205,7 +206,7 @@ func New(cfg Config) (Client, error) {
 	}
 	if cfg.Bound == nil {
 		cfg.Bound = func(ctx context.Context) (context.Context, context.CancelFunc) {
-			return context.WithTimeout(ctx, CallBound)
+			return clock.System{}.WithTimeout(ctx, CallBound)
 		}
 	}
 	if cfg.Now == nil {

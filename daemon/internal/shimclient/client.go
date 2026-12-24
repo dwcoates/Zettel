@@ -29,6 +29,7 @@ import (
 	"zettel/daemon/internal/protoarm"
 	"zettel/daemon/internal/shimsocket"
 	"zettel/daemon/internal/transportcut"
+	"zettel/logging/clock"
 )
 
 // HealthyStandDownExit is the MEASURED time a healthy shim takes to leave on
@@ -543,7 +544,7 @@ func (c *client) Kill(ctx context.Context, attr KillAttribution) error {
 			// is already over whenever the reaper got there first.
 			return c.awaitReap(ctx, pgid, "the process group was already gone")
 		}
-		timer := time.NewTimer(grace)
+		timer := clock.System{}.NewTimer(grace)
 		defer timer.Stop()
 		select {
 		case <-c.dead:
@@ -818,7 +819,7 @@ func (c *client) signalAdoptedGroup(sig syscall.Signal, pgid int) error {
 // sent the signal by the time this runs, so giving up here abandons an
 // OBSERVATION and never a process.
 func (c *client) awaitAdoptedGone(ctx context.Context, pgid int, bound time.Duration) bool {
-	waitCtx, cancel := context.WithTimeout(ctx, bound)
+	waitCtx, cancel := clock.System{}.WithTimeout(ctx, bound)
 	defer cancel()
 	err := c.awaitAdoptedGroup()(waitCtx, pgid)
 	if err == nil {
@@ -1091,7 +1092,7 @@ func (c *client) releaseHold() {
 // states; the goroutine's channel is buffered, so a kill that lands after the
 // bound has passed still completes and never leaks a blocked writer.
 func (c *client) killWithin(ctx context.Context, bound time.Duration, attr KillAttribution) error {
-	within, cancel := context.WithTimeout(ctx, bound)
+	within, cancel := clock.System{}.WithTimeout(ctx, bound)
 	defer cancel()
 
 	done := make(chan error, 1)

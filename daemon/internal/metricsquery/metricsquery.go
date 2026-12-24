@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // QueryTimeout bounds one instant query. The heaviest query the merge queue
@@ -47,7 +49,7 @@ func New(base string) *Client {
 // Query evaluates PROMQL now, bounded by QueryTimeout. An answer that is not
 // a successful vector is an error: it says what the store answered.
 func (c *Client) Query(ctx context.Context, promql string) ([]Sample, error) {
-	ctx, cancel := context.WithTimeout(ctx, QueryTimeout)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, QueryTimeout)
 	defer cancel()
 	target := c.base + "/api/v1/query?" + url.Values{"query": {promql}}.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)

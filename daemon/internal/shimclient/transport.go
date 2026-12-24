@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 	"zettel/daemon/internal/h2cclient"
+	"zettel/logging/clock"
 )
 
 // udsBaseURL is the base URL every shim connection uses. The authority is
@@ -249,7 +250,7 @@ func (b backoff) wait(ctx context.Context, dead <-chan struct{}, attempt int) er
 			return nil
 		}
 	}
-	timer := time.NewTimer(d)
+	timer := clock.System{}.NewTimer(d)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():

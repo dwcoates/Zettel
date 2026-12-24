@@ -42,6 +42,7 @@ import (
 	"zettel/shim-store/internal/server"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/clock"
 	"zettel/logging/storesocket"
 	"zettel/logging/zettelhome"
 )
@@ -267,7 +268,7 @@ func runWithLogger(socketPath, readSocketPath, holderPath, dbPath, pprofAddr, me
 	case first = <-errc:
 		log.Log(logging.Fields{Operation: "store.shutdown", Level: "error"}, "one of the store's servers stopped; stopping the other: {cause}", logging.Values{"cause": first.Error()})
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), shutdownGrace)
 	defer cancel()
 	if shutdownErr := errors.Join(srv.Shutdown(ctx), readSrv.Shutdown(ctx)); shutdownErr != nil {
 		return errors.Join(servingFailure(first), shutdownErr)
@@ -350,11 +351,13 @@ func holdPprofForDiagnosis(surface *pprofsurface.Surface, log *logging.Logger) {
 	}
 	log.Log(logging.Fields{Operation: "store.pprof.hold", Level: "warn", Socket: surface.Address()},
 		"the boot failed; holding the profiling surface open so it can be profiled url={url} grace_ms={grace_ms}", logging.Values{"url": surface.URL(), "grace_ms": pprofBootFailureGrace.Milliseconds()})
+	expired := clock.System{}.NewTimer(pprofBootFailureGrace)
+	defer expired.Stop()
 	select {
 	case <-surface.Served():
 		log.Log(logging.Fields{Operation: "store.pprof.hold", Level: "warn", Socket: surface.Address()},
 			"the failed boot was profiled; exiting", nil)
-	case <-time.After(pprofBootFailureGrace):
+	case <-expired.C:
 		log.Log(logging.Fields{Operation: "store.pprof.hold", Level: "warn", Socket: surface.Address()},
 			"nobody profiled the failed boot within the grace; exiting grace_ms={grace_ms}", logging.Values{"grace_ms": pprofBootFailureGrace.Milliseconds()})
 	}

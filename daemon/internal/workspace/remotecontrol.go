@@ -15,6 +15,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // REMOTE CONTROL: a workspace's session reachable from claude.ai (and its
@@ -306,7 +307,7 @@ type shimclientRemoteControl interface {
 // out.
 func (f *Fleet) remoteControlContext(ctx context.Context) (context.Context, func()) {
 	alive, release := ctxend.WithLife(context.WithoutCancel(ctx), f.detachedCtx)
-	bounded, cancel := context.WithTimeout(alive, RemoteControlBound)
+	bounded, cancel := clock.System{}.WithTimeout(alive, RemoteControlBound)
 	return bounded, func() {
 		cancel()
 		release()

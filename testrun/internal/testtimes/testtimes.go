@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/logging/metrics/storeimport"
 	"zettel/testrun/internal/unitout"
 )
@@ -470,7 +471,7 @@ const pushBound = 10 * time.Second
 // Push sends REPORT, stamped AT, to the store under the target's root,
 // labeled as the test runner's.
 func Push(ctx context.Context, client *http.Client, target Target, report Report, at time.Time) error {
-	ctx, cancel := context.WithTimeout(ctx, pushBound)
+	ctx, cancel := clock.System{}.WithTimeout(ctx, pushBound)
 	defer cancel()
 	body := Encode(report, target.Trigger, at)
 	if err := storeimport.Post(ctx, client, target.Root, body, "instance=testrun"); err != nil {

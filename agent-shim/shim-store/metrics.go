@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"zettel/logging/causelog"
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 	"zettel/logging/metrics"
 	"zettel/shim-store/internal/db"
@@ -105,7 +106,7 @@ func (p *peerMessages) Describe(ch chan<- *prometheus.Desc) { ch <- p.desc }
 
 // Collect implements prometheus.Collector.
 func (p *peerMessages) Collect(ch chan<- prometheus.Metric) {
-	ctx, cancel := context.WithTimeout(context.Background(), p.timeout)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), p.timeout)
 	defer cancel()
 	ends, err := p.ends.PeerMessageEnds(ctx)
 	answered := p.causes.Note("count", err, func(cause string) {
@@ -198,7 +199,7 @@ func (p *dbPages) Describe(ch chan<- *prometheus.Desc) { ch <- p.desc }
 
 // Collect implements prometheus.Collector.
 func (p *dbPages) Collect(ch chan<- prometheus.Metric) {
-	ctx, cancel := context.WithTimeout(context.Background(), p.timeout)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), p.timeout)
 	defer cancel()
 	counts, err := p.pages.PageCounts(ctx)
 	answered := p.causes.Note("pages", err, func(cause string) {

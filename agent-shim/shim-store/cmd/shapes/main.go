@@ -20,6 +20,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	"zettel/logging/clock"
 	"zettel/logging/zettelhome"
 	storev1 "zettel/proto/store/v1"
 	"zettel/proto/store/v1/storev1connect"
@@ -60,7 +61,7 @@ func run(socket, kind string, limit uint32, example bool) error {
 		},
 	}}, baseURL)
 
-	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
 
 	req := &storev1.ListResidueShapesRequest{Limit: limit, IncludeExample: example}

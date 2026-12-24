@@ -13,6 +13,7 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/landingbound"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 	"zettel/logging/logsite"
 )
 
@@ -470,9 +471,11 @@ func (e *lateLetGoError) Error() string {
 // an ERROR and refuses the suspension (lateLetGoError).
 func (o *orchestrator) awaitLetGo(ctx context.Context, log dlog.Logger, op string, r *run, fields dlog.Context) error {
 	bound := o.letGoBound()
+	expired := clock.System{}.NewTimer(bound)
+	defer expired.Stop()
 	select {
 	case <-r.finished:
-	case <-time.After(bound):
+	case <-expired.C:
 		err := &lateLetGoError{run: r, bound: bound}
 		log.Error(op, "a suspended merge did not let go before the transfer's bound; the transfer is refused", withField(fields, "error", err.Error()))
 		return err
@@ -538,9 +541,11 @@ func (o *orchestrator) ownEndBound() time.Duration {
 // transfer's is once the daemon exits, waits no longer: the exit gives its
 // background work far less than this bound.
 func (o *orchestrator) awaitEnd(ctx context.Context, log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, bound time.Duration, says ownEnd) error {
+	expired := clock.System{}.NewTimer(bound)
+	defer expired.Stop()
 	select {
 	case <-done:
-	case <-time.After(bound):
+	case <-expired.C:
 		err := fmt.Errorf(says.refusal, ws, bound)
 		log.Log(dlog.LevelError, op, says.late, withField(fields, "error", err.Error()))
 		return err

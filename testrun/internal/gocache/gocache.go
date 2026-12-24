@@ -28,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/run"
 )
@@ -82,7 +83,7 @@ func (g *Guard) Deadline(unit string, bound time.Duration) (time.Time, error) {
 	if err := g.makeDue(last, now); err != nil {
 		return time.Time{}, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), g.Bound)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), g.Bound)
 	defer cancel()
 	began := g.Clock.Now()
 	if err := g.Trim(ctx, g.Dir); err != nil {

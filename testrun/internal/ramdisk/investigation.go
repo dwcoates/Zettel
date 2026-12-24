@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"zettel/logging/clock"
 	"zettel/testrun/internal/command"
 )
 
@@ -228,7 +229,7 @@ func ScriptDispatch(cli string, bound time.Duration) func(args []string) ([]byte
 		if _, err := os.Stat(cli); err != nil {
 			return nil, fmt.Errorf("the agent CLI is missing: %w", err)
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), bound)
+		ctx, cancel := clock.System{}.WithTimeout(context.Background(), bound)
 		defer cancel()
 		cmd := command.Bounded(ctx, cli, args...)
 		var stderr bytes.Buffer

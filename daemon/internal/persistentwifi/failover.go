@@ -10,6 +10,7 @@ import (
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock"
 )
 
 const opFailover = "daemon.persistentwifi.failover"
@@ -294,7 +295,7 @@ func (c *Controller) bluetoothPower(ctx context.Context) (string, error) {
 // itself still stood answers an error naming WHAT, the bound and the call's
 // EXPECTED time; any other answer is CALL's own.
 func boundedCall(ctx context.Context, bound, expected time.Duration, what string, call func(bounded context.Context) error) error {
-	bounded, cancel := context.WithTimeout(ctx, bound)
+	bounded, cancel := clock.System{}.WithTimeout(ctx, bound)
 	defer cancel()
 	err := call(bounded)
 	if bounded.Err() != nil && ctx.Err() == nil {

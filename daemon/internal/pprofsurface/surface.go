@@ -15,6 +15,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/inflight"
+	"zettel/logging/clock"
 )
 
 // ErrNotLocal reports a refused bind: the profiling surface exposes goroutine
@@ -48,7 +49,7 @@ func (s *surface) URL() string { return s.url }
 
 // Close implements Surface.
 func (s *surface) Close() error {
-	ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), shutdownGrace)
 	defer cancel()
 	err := s.srv.Shutdown(ctx)
 	if s.socketPath != "" {

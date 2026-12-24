@@ -10,6 +10,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/goroutinedump"
 	"zettel/daemon/internal/ids"
+	"zettel/logging/clock"
 )
 
 // DefaultThreshold is how long one hold of a watched lock may last before the
@@ -181,7 +182,7 @@ func (w *Watchdog) Watch(m *Mutex, lock string, ws ids.WorkspaceID, log dlog.Log
 func (w *Watchdog) Run(ctx context.Context) error {
 	ticks := w.ticks
 	if ticks == nil {
-		ticker := time.NewTicker(w.every)
+		ticker := clock.System{}.NewTicker(w.every)
 		defer ticker.Stop()
 		ticks = ticker.C
 	}

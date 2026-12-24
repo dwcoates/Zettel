@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock"
 )
 
 // SharedAccept is the daemon's listener: its own private one, which every
@@ -315,7 +316,7 @@ func (l *SharedAccept) stopShared() (err error, asked bool) {
 // out.
 func (l *SharedAccept) awaitStreamEnd(ended <-chan struct{}, opts SharedOpts) {
 	start := time.Now()
-	timer := time.NewTimer(opts.EndBound)
+	timer := clock.System{}.NewTimer(opts.EndBound)
 	defer timer.Stop()
 	select {
 	case <-ended:

@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // opSummarize is the operation every record of a summary asked before a start
@@ -94,7 +95,7 @@ func (f *Fleet) summarize(ctx context.Context, log dlog.Logger, ws ids.Workspace
 	fields := summarizeFields(req)
 	log.Info(opSummarize, "asking the shim for the summary before the start", fields)
 	asked := f.now()
-	summarizeCtx, end := context.WithTimeout(ctx, f.summarizeBound)
+	summarizeCtx, end := clock.System{}.WithTimeout(ctx, f.summarizeBound)
 	defer end()
 	response, err := client.SummarizeConversation(summarizeCtx, req)
 	fields["elapsed_ms"] = f.now().Sub(asked).Milliseconds()

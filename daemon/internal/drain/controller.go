@@ -17,6 +17,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // The controller's operation names. Every logical branch records under one of
@@ -426,7 +427,7 @@ func (c *controller) ShutdownNow(ctx context.Context, reason *zettelv1.DrainReas
 // announcement and the merge drain, under load) failed the listing, and no
 // session at all was stood down.
 func (c *controller) standEverySessionDown(ctx context.Context) {
-	list, cancelList := context.WithTimeout(context.WithoutCancel(ctx), c.deps.StandBound)
+	list, cancelList := clock.System{}.WithTimeout(context.WithoutCancel(ctx), c.deps.StandBound)
 	workspaces, err := c.deps.DB.ListWorkspaces(list)
 	cancelList()
 	if err != nil {
@@ -436,7 +437,7 @@ func (c *controller) standEverySessionDown(ctx context.Context) {
 	}
 	for _, ws := range workspaces {
 		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)}
-		standDown, cancel := context.WithTimeout(shimlife.WithStandDown(context.WithoutCancel(ctx), shimlife.StandDownShutdown), c.deps.StandBound)
+		standDown, cancel := clock.System{}.WithTimeout(shimlife.WithStandDown(context.WithoutCancel(ctx), shimlife.StandDownShutdown), c.deps.StandBound)
 		err := c.deps.Stand.KillSession(standDown, ws.ID, true)
 		cancel()
 		if err != nil {
@@ -474,7 +475,7 @@ func (c *controller) standEverySessionDown(ctx context.Context) {
 // otherwise take this sweep's whole bound down with it, and the shim would be
 // left running with nothing left that can name it.
 func (c *controller) sweepInFlightSpawns(ctx context.Context) {
-	sweep, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.deps.StandBound)
+	sweep, cancel := clock.System{}.WithTimeout(context.WithoutCancel(ctx), c.deps.StandBound)
 	defer cancel()
 	if err := c.deps.Spawns.StandDownEverySpawn(sweep, "an immediate shutdown was requested"); err != nil {
 		c.log.Error(opNow, "a spawn in flight would not stand down before the immediate exit; its shim will outlive this daemon and hold the workspace lock",

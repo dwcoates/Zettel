@@ -49,6 +49,7 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // The deploy's operations. Every decision — built, stale, bounced now,
@@ -916,7 +917,7 @@ func (d *Deployer) DrainLandings(bound time.Duration) bool {
 		d.landings.Wait()
 		close(done)
 	}()
-	timer := time.NewTimer(bound)
+	timer := clock.System{}.NewTimer(bound)
 	defer timer.Stop()
 	select {
 	case <-done:

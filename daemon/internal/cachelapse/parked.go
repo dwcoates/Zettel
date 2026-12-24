@@ -11,6 +11,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
+	"zettel/logging/clock"
 )
 
 // A PARKED CONVERSATION IS KEPT WARM IN TANDEM WITH THE ONE THE SESSION RUNS
@@ -78,7 +79,7 @@ func (k *Keeper) beatParked(ctx context.Context, log dlog.Logger, ws ids.Workspa
 	inflight.ForWorkspace(string(ws)).Go(func() {
 		// THE BOUND IS A KEEP-ALIVE'S ANSWER BOUND (AnswerBound, measured over
 		// 2,798 keep-alives): the parked beat is one keep-alive request.
-		beatCtx, cancel := context.WithTimeout(ctx, AnswerBound)
+		beatCtx, cancel := clock.System{}.WithTimeout(ctx, AnswerBound)
 		answer, err := shim.BeatParked(beatCtx, parked)
 		cancel()
 		k.enqueue(edge{ws: ws, kind: edgeParkedAnswered, parked: answer, err: err, why: "the parked conversation's keep-alive was answered"})

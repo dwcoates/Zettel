@@ -16,6 +16,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"zettel/logging/clock"
 	"zettel/testrun/internal/atomicfile"
 	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/confine"
@@ -103,7 +104,7 @@ func toolGetenv(name string) string {
 // selected, 278 to 438 units each, over that one letter.)
 func execTool(bound time.Duration) toolRunner {
 	return func(path string, args ...string) (string, error) {
-		ctx, cancel := context.WithTimeout(context.Background(), bound)
+		ctx, cancel := clock.System{}.WithTimeout(context.Background(), bound)
 		defer cancel()
 		cmd := command.Bounded(ctx, path, args...)
 		cmd.Env = toolEnv()

@@ -21,6 +21,7 @@ import (
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/types/known/structpb"
+	"zettel/logging/clock"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -250,7 +251,7 @@ func (c *Client) Forward(record logging.ForwardRecord) (string, error) {
 	}
 	setLevel(requestRecord, record.Level)
 	client := zettelv1connect.NewZettelClient(c.http, "http://"+address)
-	ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), requestTimeout)
 	defer cancel()
 	dir, err := normalizeWorkspaceDir(record.WorkspaceDir)
 	if err != nil {
@@ -490,7 +491,7 @@ func (c *Client) locateWorkspace(
 	address string,
 	wanted string,
 ) (*workspacev1.WorkspaceRef, error) {
-	locateCtx, cancel := context.WithTimeout(ctx, locateTimeout)
+	locateCtx, cancel := clock.System{}.WithTimeout(ctx, locateTimeout)
 	defer cancel()
 	response, err := client.LocateWorkspace(locateCtx, connect.NewRequest(&zettelv1.LocateWorkspaceRequest{
 		By: &zettelv1.LocateWorkspaceRequest_At{At: &zettelv1.LocateWorkspaceAt{Dir: wanted}},

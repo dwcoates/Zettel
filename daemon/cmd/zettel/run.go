@@ -36,6 +36,7 @@ import (
 	"zettel/daemon/internal/stateroot"
 	"zettel/daemon/internal/tempdirs"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 	"zettel/logging/hostboot"
 	"zettel/logging/hostpower"
 	"zettel/logging/logsite"
@@ -970,7 +971,7 @@ func reconcile(ctx context.Context, log dlog.Logger, sequence boot.Sequence, bou
 		report, err := sequence.Run(ctx)
 		finished <- outcome{report: report, err: err}
 	}()
-	watchdog := time.NewTimer(bound)
+	watchdog := clock.System{}.NewTimer(bound)
 	defer watchdog.Stop()
 	select {
 	case done := <-finished:
@@ -1232,7 +1233,7 @@ func serve(ctx context.Context, l net.Listener, h http.Handler, exit serveExit) 
 		// daemon that never exits whenever anything is watching it, which is
 		// every handover. In-flight unary calls get the grace; whatever is
 		// still open when it expires is closed.
-		shutdown, cancel := context.WithTimeout(context.Background(), grace)
+		shutdown, cancel := clock.System{}.WithTimeout(context.Background(), grace)
 		defer cancel()
 		start = time.Now()
 		held := conns.summary()
@@ -1826,10 +1827,12 @@ func joinBackgroundLoops(loops *runningLoops, bound time.Duration, log dlog.Logg
 		loops.wg.Wait()
 		close(left)
 	}()
+	expired := clock.System{}.NewTimer(bound)
+	defer expired.Stop()
 	select {
 	case <-left:
 		log.Debug("daemon.cmd.serve", "every background loop left before the teardown", nil)
-	case <-time.After(bound):
+	case <-expired.C:
 		recordGoroutineDump(log, "daemon.cmd.serve", logsite.Msg("a background loop outlived its serving context; tearing down under it"), dlog.Context{
 			"bound_ms": bound.Milliseconds(),
 			"loops":    loops.outstanding(),

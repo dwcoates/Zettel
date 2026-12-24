@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock"
 )
 
 // THE WI-FI SCAN (owner ruling, 2026-11-14): the failover joins only networks
@@ -133,7 +134,7 @@ func helperLaunch(tools Tools, wait helperWait, verb, out string, flags ...strin
 // did not answer in time, failed, or names no network for want of the
 // permission is an error naming why. It runs OFF the lock.
 func (c *Controller) scanWifi(ctx context.Context) (wifiScan, error) {
-	bounded, cancel := context.WithTimeout(ctx, c.scanBound)
+	bounded, cancel := clock.System{}.WithTimeout(ctx, c.scanBound)
 	defer cancel()
 	start := c.clock.Now()
 	scan, err := c.host.Scan(bounded)
@@ -188,7 +189,7 @@ func (c *Controller) askAuthorization(ctx context.Context) {
 	}
 	c.authorizeAsked = true
 	c.mu.Unlock()
-	bounded, cancel := context.WithTimeout(ctx, c.scanBound)
+	bounded, cancel := clock.System{}.WithTimeout(ctx, c.scanBound)
 	defer cancel()
 	fields, err := c.host.AskScanPermission(bounded)
 	if err != nil {
@@ -230,7 +231,7 @@ func StopAsks(ctx context.Context, r Runner, tools Tools) (bool, error) {
 // of its argv matching TAIL (a regexp), bounded by pkillHelperBound. It
 // reports whether one was running; WHAT names the processes in an error.
 func pkillHelper(ctx context.Context, r Runner, tools Tools, what, verb, tail string) (bool, error) {
-	bounded, cancel := context.WithTimeout(ctx, pkillHelperBound)
+	bounded, cancel := clock.System{}.WithTimeout(ctx, pkillHelperBound)
 	defer cancel()
 	exe := filepath.Join(tools.WifiApp, wifiAppExecutable)
 	pattern := "^" + regexp.QuoteMeta(exe) + " " + verb + tail

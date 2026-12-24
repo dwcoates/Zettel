@@ -10,6 +10,7 @@ import (
 	persistentwifiv1 "zettel/proto/persistentwifi/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/clock"
 )
 
 const opWarp = "daemon.persistentwifi.warp"
@@ -132,7 +133,7 @@ func NewWarp(runner Runner, path string) Warp {
 // call runs one warp-cli verb, bounded, answering its output and how long it
 // took.
 func (w Warp) call(ctx context.Context, verb string) (string, time.Duration, error) {
-	bounded, cancel := context.WithTimeout(ctx, w.bound)
+	bounded, cancel := clock.System{}.WithTimeout(ctx, w.bound)
 	defer cancel()
 	start := time.Now()
 	out, err := run(bounded, w.runner, w.path, "--accept-tos", verb)

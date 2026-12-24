@@ -21,6 +21,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock"
 )
 
 // FaultAdoptionExpired is the fault kind an expired adoption window records.
@@ -291,7 +292,7 @@ func (c *controller) beginHandover(ctx context.Context, ask Ask) (*handoverPlan,
 	// held with no daemon serving it. So the handover stops here, before a
 	// single workspace is touched, unless the successor answers a health
 	// probe -- and a successor that dies first is named with its exit.
-	ready, cancelReady := context.WithTimeout(ctx, c.deps.ReadyBound)
+	ready, cancelReady := clock.System{}.WithTimeout(ctx, c.deps.ReadyBound)
 	err = successor.Ready(ready)
 	cancelReady()
 	if err != nil {
@@ -1186,7 +1187,7 @@ func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.
 // TestALateFactsRefusalIsOfferedAgainMidWork,
 // ~1 in 15 under -parallel 8: asked at .372, facts in at .374).
 func (c *controller) awaitReattachedFacts(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) error {
-	facts, cancel := context.WithTimeout(ctx, c.deps.FactsBound)
+	facts, cancel := clock.System{}.WithTimeout(ctx, c.deps.FactsBound)
 	defer cancel()
 	if err := c.deps.Shims.AwaitFacts(facts, ws); err != nil {
 		c.log.Error(opTransfer, "the re-attached shim never re-announced its session facts; this daemon cannot see its turn in flight, and the workspace is drawn degraded until it does",
@@ -1882,7 +1883,7 @@ func (c *controller) standDownLive(ctx context.Context, ws ids.WorkspaceID) (boo
 	if _, live := c.deps.Shims.Client(ws); !live {
 		return false, nil
 	}
-	bounded, end := context.WithTimeout(ctx, c.deps.StandDownCallBound)
+	bounded, end := clock.System{}.WithTimeout(ctx, c.deps.StandDownCallBound)
 	defer end()
 	return true, c.deps.Shims.StandDown(bounded, ws)
 }

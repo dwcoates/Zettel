@@ -4,6 +4,8 @@ import (
 	"context"
 	"net"
 	"time"
+
+	"zettel/logging/clock"
 )
 
 // TakeBound bounds taking one listener from a socket holder, and probing
@@ -28,7 +30,7 @@ type TakeFunc func(ctx context.Context, control, name string) (net.Listener, err
 // CONTROL within TakeBound, and answers how long it took, for the caller to
 // record through its own log.
 func TakeTimed(take TakeFunc, control, name string) (net.Listener, time.Duration, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), TakeBound)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), TakeBound)
 	defer cancel()
 	began := time.Now()
 	ln, err := take(ctx, control, name)
@@ -42,7 +44,7 @@ type ProbeFunc func(ctx context.Context, control string) error
 // TakeBound, the same holder start and exchange a take waits on, and answers
 // how long it took, for the caller to record through its own log.
 func ProbeTimed(probe ProbeFunc, control string) (time.Duration, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), TakeBound)
+	ctx, cancel := clock.System{}.WithTimeout(context.Background(), TakeBound)
 	defer cancel()
 	began := time.Now()
 	err := probe(ctx, control)

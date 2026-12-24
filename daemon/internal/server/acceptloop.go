@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/hostshortage"
+	"zettel/logging/clock"
 )
 
 // RetryAccept wraps a listener so a TRANSIENT accept failure is reported at
@@ -45,7 +46,7 @@ import (
 // it closes, so a wait that ran on would hold the daemon's exit for up to
 // hostshortage.BackoffCeiling.
 func RetryAccept(inner net.Listener, log dlog.Logger) net.Listener {
-	return &retryAccept{Listener: inner, log: log, after: time.After, closed: make(chan struct{})}
+	return &retryAccept{Listener: inner, log: log, after: clock.System{}.After, closed: make(chan struct{})}
 }
 
 // retryAccept is RetryAccept's listener.

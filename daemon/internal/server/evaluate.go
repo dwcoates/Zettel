@@ -14,6 +14,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/logging/clock"
 )
 
 const opEvaluate = "daemon.server.evaluate_in_editor"
@@ -195,7 +196,7 @@ func (s *server) EvaluateInEditor(
 	}
 	fields["editors"] = editors
 	subject.Log.Debug(opEvaluate, "pushed an evaluation to the editors", fields)
-	deadline := time.NewTimer(s.evalDeadline)
+	deadline := clock.System{}.NewTimer(s.evalDeadline)
 	defer deadline.Stop()
 	select {
 	case outcome := <-pending.answer:

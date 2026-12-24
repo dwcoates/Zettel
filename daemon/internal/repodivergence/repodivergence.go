@@ -203,7 +203,7 @@ func (m *Measurer) Sweep(ctx context.Context) {
 // measure takes one repository's measurement. STOPPED reports that the
 // caller's context ended, in which case there is no measure.
 func (m *Measurer) measure(parent context.Context, repo wsm.Repository) (measure Measure, stopped bool) {
-	ctx, cancel := context.WithTimeout(parent, m.deps.Timeout)
+	ctx, cancel := clock.System{}.WithTimeout(parent, m.deps.Timeout)
 	defer cancel()
 	fields := dlog.Context{"repo_id": string(repo.ID), "dir": repo.Dir}
 

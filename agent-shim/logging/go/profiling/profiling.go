@@ -24,6 +24,7 @@ import (
 	"time"
 
 	logging "zettel/logging"
+	"zettel/logging/clock"
 	"zettel/logging/zettelhome"
 )
 
@@ -129,7 +130,7 @@ type Options struct {
 	Events func(Event)
 	// Max overrides MaxDuration; zero is MaxDuration.
 	Max time.Duration
-	// After schedules the max-duration stop; nil is time.AfterFunc.
+	// After schedules the max-duration stop; nil is the wall clock's AfterFunc.
 	After func(time.Duration, func()) Timer
 	// Level is the runtime's live log threshold, which a session's
 	// LogLevelFile raises. Required: every runtime that profiles logs.
@@ -173,7 +174,7 @@ func New(opts Options) (*Profiler, error) {
 		opts.Max = MaxDuration
 	}
 	if opts.After == nil {
-		opts.After = func(d time.Duration, f func()) Timer { return time.AfterFunc(d, f) }
+		opts.After = func(d time.Duration, f func()) Timer { return clock.System{}.AfterFunc(d, f) }
 	}
 	return &Profiler{opts: opts, pid: os.Getpid()}, nil
 }

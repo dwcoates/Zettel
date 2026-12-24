@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/unconfigured"
 	"zettel/daemon/internal/usersetup"
+	"zettel/logging/clock"
 )
 
 // DefaultLaunchWindow is how long a launcher is given to exit before it is
@@ -352,7 +353,7 @@ func (o *opener) run(ctx context.Context, name string, args []string) error {
 	// inflight: joined: the function that starts it waits for it.
 	go func() { exited <- cmd.Wait() }()
 
-	timer := time.NewTimer(o.launchWindow)
+	timer := clock.System{}.NewTimer(o.launchWindow)
 	defer timer.Stop()
 
 	select {
