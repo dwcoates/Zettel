@@ -45,3 +45,12 @@ One daemon integration test with a daemon and a state file of its own:
   entries in the roster.
 - Estimated cost, not measured: under a second of test time, one more daemon and
   service, and one more program to link when the daemon changes.
+
+## The Wi-Fi helper's build script and the daemon
+
+A deploy's older daemon runs the newer `wifi-helper/build.sh`, and both spell
+`--reuse` and `Contents/Resources/source-sha256` for themselves
+(`daemon/internal/deploy/builder.go`). Nothing holds the two together. A renamed
+flag fails the deploy; a renamed path only builds and signs the helper again.
+Once `deploy-config-in-binary` has landed, both belong in its
+`proto/vocab/staged-build.json`, held from each side as the build's facts are.
