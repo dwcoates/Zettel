@@ -243,15 +243,17 @@ func (s *Syncer) Sync(ctx context.Context, prompts prompthandler.Submitter, repo
 		return
 	}
 	fields["workspace"] = string(main.ID)
-	// ASKED BEFORE ANYTHING IS HELD OR TOLD, so a put-off sync takes no hold
-	// and asks for no repair; fastForward asks again under the hold.
-	if s.putOff(repo.ID, main.ID, fields) {
-		return
-	}
+	// A DIVERGED BRANCH IS TOLD WHOEVER SERVES THE MAIN WORKSPACE: the prompt
+	// changes no file, and its route delivers it through the serving daemon.
 	if m.Ahead > 0 {
 		failure.Cause = &zettelv1.MainSyncFailureCause{Cause: &zettelv1.MainSyncFailureCause_Diverged{Diverged: &zettelv1.MainSyncFailureDiverged{
 			Ahead: uint32(m.Ahead), Behind: uint32(m.Behind)}}}
 		s.tell(ctx, prompts, main, failure, fields)
+		return
+	}
+	// ASKED BEFORE ANYTHING IS HELD, so a put-off sync takes no hold;
+	// fastForward asks again under it.
+	if s.putOff(repo.ID, main.ID, fields) {
 		return
 	}
 	release, held, err := s.deps.Target.HoldTargetForSync(ctx, repo.Dir)

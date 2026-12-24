@@ -2079,9 +2079,10 @@ workspace.
     asked right before the act.
 - An act put off is recorded once per serving daemon, never once per try, and
   is no failure: nobody is told to repair it.
-- The main sync (`internal/mainsync`) puts off the fast-forward, and the repair
-  prompt of a diverged branch, until the first sweep after the main workspace
-  is served here.
+- The main sync (`internal/mainsync`) puts off the fast-forward until the first
+  sweep after the main workspace is served here. The repair prompt of a
+  diverged branch changes no file, so it goes out at once, to whichever daemon
+  serves the workspace.
 
 ## A dead vendor query is restarted by the daemon
 

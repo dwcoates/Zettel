@@ -279,7 +279,6 @@ func TestASyncOfAWorkspaceServedElsewhereIsPutOff(t *testing.T) {
 	}{
 		{name: "before the hold is asked for", arrange: func(r *rig) { r.elsewhere = "elder" }, m: behind(0, 3), want: "info main-ws elder"},
 		{name: "a finished main workspace", arrange: func(r *rig) { r.elsewhere, r.store.main.Finished = "elder", true }, m: behind(0, 3), want: "info main-ws elder"},
-		{name: "a diverged branch asks for no repair", arrange: func(r *rig) { r.elsewhere = "elder" }, m: behind(1, 3), want: "info main-ws elder"},
 		{name: "it left before the hold was taken", arrange: func(r *rig) { r.turns.before = func() { r.elsewhere = "newer" } }, m: behind(0, 3), want: "info main-ws newer"},
 		{name: "the hold refuses it as moved away", arrange: func(r *rig) {
 			r.turns.refused = fmt.Errorf("promptqueue: main-ws: %w", bounce.ErrMovedAway)
@@ -319,6 +318,23 @@ func TestASyncOfAWorkspaceServedElsewhereIsPutOff(t *testing.T) {
 				t.Fatalf("the merge target was held %d times and released %d", r.target.held, r.target.released)
 			}
 		})
+	}
+}
+
+func TestADivergedBranchIsToldWhicheverDaemonServesItsWorkspace(t *testing.T) {
+	// Arrange
+	r := newRig(t)
+	r.elsewhere = "elder"
+
+	// Act
+	r.sync(behind(1, 3))
+
+	// Assert
+	if len(r.prompts.got) != 1 || len(r.git.ffs) != 0 {
+		t.Fatalf("told %q, fast-forwards %v; want the one repair prompt and nothing written", r.prompts.got, r.git.ffs)
+	}
+	if got := r.putOffs(); len(got) != 0 {
+		t.Fatalf("put-off records = %q, want none", got)
 	}
 }
 
