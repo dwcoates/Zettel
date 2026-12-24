@@ -77,7 +77,7 @@
 (declare-function zettel-workspace-link-live "daemon-link" ())
 (declare-function zettel-workspace-link-departing-p "daemon-link" (live &optional ended-planned-on))
 (declare-function zettel-workspace--ws-current-name "workspace" ())
-(declare-function zettel-workspace--ws-list-names "workspace" ())
+(declare-function zettel-workspace--ws-some-listed "workspace" (predicate))
 (declare-function zettel-workspace--ws-known-p "workspace" (ws))
 (declare-function zettel-workspace--ws-tombstoned-p "workspace" (ws))
 (declare-function zettel-workspace--ws-forget "workspace" (ws))
@@ -1944,11 +1944,11 @@ what the roster does not already say."
   (let ((mine (zettel-workspace-roster-last-interacted-ms ws)))
     (and mine
          (zettel-workspace-roster-viewed-for-ws ws)
-         (not (cl-some (lambda (name)
-                         (let ((theirs (and (not (equal name ws))
-                                            (zettel-workspace-roster-last-interacted-ms name))))
-                           (and theirs (> theirs mine))))
-                       (zettel-workspace--ws-list-names))))))
+         (not (zettel-workspace--ws-some-listed
+               (lambda (name)
+                 (let ((theirs (and (not (equal name ws))
+                                    (zettel-workspace-roster-last-interacted-ms name))))
+                   (and theirs (> theirs mine)))))))))
 
 (defun zettel-workspace-roster-last-turn-ended-ms (ws)
   "Return WS's durable last-turn-ended instant in epoch ms, or nil.

@@ -1155,7 +1155,8 @@ on."
       (cl-letf (((symbol-function 'zettel-workspace-roster-last-interacted-ms)
                  (lambda (ws) (cdr (assoc ws instants))))
                 ((symbol-function 'zettel-workspace-roster-viewed-for-ws) (lambda (_ws) viewed))
-                ((symbol-function 'zettel-workspace--ws-list-names) (lambda () '("w" "x"))))
+                ((symbol-function 'zettel-workspace--ws-some-listed)
+                 (lambda (predicate) (cl-some predicate '("w" "x")))))
         (should (eq (and (zettel-workspace-roster-interaction-standing-p "w") t)
                     (plist-get case :want)))))))
 

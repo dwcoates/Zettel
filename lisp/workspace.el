@@ -874,6 +874,22 @@ when `persp-names-cache' is unbound (vanilla Emacs / pre-persp init)."
        (member ws persp-names-cache)
        t))
 
+(defun zettel-workspace--ws-listed-p (name)
+  "Return non-nil when NAME, a perspective's, is a workspace of the tab-bar.
+Zettel registered it, and it is none of persp-mode's own perspectives
+\(`zettel-workspace--pseudo-workspace-name-p')."
+  (and (not (zettel-workspace--pseudo-workspace-name-p name))
+       (zettel-workspace--ws-known-p name)))
+
+(defun zettel-workspace--ws-some-listed (predicate)
+  "Return PREDICATE's first non-nil answer for a listed workspace's name, or nil.
+Asked of the names `zettel-workspace--ws-list-names' returns, in its order,
+without building that list: for a question asked on every key."
+  (and (boundp 'persp-names-cache)
+       (cl-loop for name in persp-names-cache
+                thereis (and (zettel-workspace--ws-listed-p name)
+                             (funcall predicate name)))))
+
 (defun zettel-workspace--ws-list-names ()
   "Return the list of workspace names visible in the tab-bar.
 Intersection of `persp-names-cache' membership and
@@ -901,8 +917,7 @@ zettel UI and should reflect Zettel's worldview.
 Returns nil when `persp-names-cache' is unbound."
   (when (boundp 'persp-names-cache)
     (cl-loop for name in persp-names-cache
-             when (and (not (zettel-workspace--pseudo-workspace-name-p name))
-                       (zettel-workspace--ws-known-p name))
+             when (zettel-workspace--ws-listed-p name)
              collect name)))
 
 (defun zettel-workspace--ws-all-names ()

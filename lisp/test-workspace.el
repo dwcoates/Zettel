@@ -1376,6 +1376,44 @@ kill-tombstoned."
         ;; on the unbound state.
         (setq persp-names-cache nil)))))
 
+;;;; ---- Tests: --ws-some-listed -----------------------------------------
+
+(ert-deftest zettel-workspace-test-ws-some-listed-asks-the-listed-names-in-order ()
+  "The predicate is asked of exactly the names the list holds, in its order."
+  (zettel-workspace-test--with-clean-state
+    ;; Arrange
+    (zettel-workspace--ws-put "b" :project-dir "/tmp/b")
+    (zettel-workspace--ws-put "a" :project-dir "/tmp/a")
+    (let ((zettel-perspectives-main-name "main")
+          (persp-names-cache '("main" "b" "unknown" "a"))
+          (asked nil))
+      ;; Act
+      (should-not (zettel-workspace--ws-some-listed (lambda (name) (push name asked) nil)))
+      ;; Assert
+      (should (equal (nreverse asked) (zettel-workspace--ws-list-names))))))
+
+(ert-deftest zettel-workspace-test-ws-some-listed-stops-at-the-first-answer ()
+  "The first non-nil answer is returned, and no later name is asked."
+  (zettel-workspace-test--with-clean-state
+    ;; Arrange
+    (zettel-workspace--ws-put "a" :project-dir "/tmp/a")
+    (zettel-workspace--ws-put "b" :project-dir "/tmp/b")
+    (let ((persp-names-cache '("a" "b")) (asked nil))
+      ;; Act
+      (let ((answer (zettel-workspace--ws-some-listed (lambda (name) (push name asked) (list name)))))
+        ;; Assert
+        (should (equal answer '("a")))
+        (should (equal asked '("a")))))))
+
+(ert-deftest zettel-workspace-test-ws-some-listed-is-nil-when-cache-unbound ()
+  "Nil rather than an error when persp-names-cache is unbound."
+  (zettel-workspace-test--with-clean-state
+    (let (persp-names-cache)
+      (makunbound 'persp-names-cache)
+      (unwind-protect
+          (should-not (zettel-workspace--ws-some-listed #'identity))
+        (setq persp-names-cache nil)))))
+
 ;;;; ---- Tests: --ws-list-names ------------------------------------------
 
 (ert-deftest zettel-workspace-test-ws-list-names-intersects-cache-and-known ()
