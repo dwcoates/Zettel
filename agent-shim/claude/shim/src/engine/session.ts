@@ -5114,6 +5114,26 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   }
 
   /**
+   * Unbind the session's query and close it, answering it, or absence when none
+   * was bound. UNBOUND BEFORE IT IS CLOSED, so its own loop reads as a released
+   * query's rather than as the live session dying. Its vendor process ends
+   * here, and nothing it ran outlives it: WHY is what ends that work, and the
+   * next process states its own level from empty.
+   */
+  function closeBoundQuery(why: string): QueryLike | undefined {
+    const bound = query;
+    const queue = prompts;
+    query = undefined;
+    prompts = undefined;
+    if (bound !== undefined) endVendorProcessWork(why);
+    letQueryGo();
+    abort = undefined;
+    queue?.close();
+    if (bound !== undefined) closeQuery(bound);
+    return bound;
+  }
+
+  /**
    * Run the message loop of `active`, which ends when the vendor's stream
    * does or the moment `stop` (the query's release, see `letQueryGo`) fires.
    *
@@ -6396,16 +6416,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   }
 
   async function runReplaceQuery(options: QueryReplacement): Promise<QueryLike> {
-    const previous = query;
-    const previousPrompts = prompts;
-    query = undefined;
-    prompts = undefined;
-    // THE PREVIOUS VENDOR PROCESS ENDS HERE, and nothing it ran outlives it:
-    // the next process states its own level from empty.
-    if (previous !== undefined) endVendorProcessWork("the vendor query was replaced by a new one");
-    letQueryGo();
-    previousPrompts?.close();
-    if (previous !== undefined) closeQuery(previous);
+    const previous = closeBoundQuery("the vendor query was replaced by a new one");
     // THE REPLACED QUERY ANSWERS NOTHING MORE, so nothing it announced can
     // settle; the fold lets go of it before the new query's first message.
     deps.fold.endQuery("the query was replaced");
@@ -7292,15 +7303,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       // transcript, and the first went on burning a session slot for the life
       // of the shim. Cleared BEFORE it is closed so its own loop reads as the
       // released query it now is rather than as the live session dying.
-      const orphan = query;
-      if (orphan !== undefined) {
-        query = undefined;
-        endVendorProcessWork("a failed start closed the vendor query it had opened");
-        prompts?.close();
-        prompts = undefined;
-        letQueryGo();
-        abort = undefined;
-        closeQuery(orphan);
+      if (closeBoundQuery("a failed start closed the vendor query it had opened") !== undefined) {
         LOGGER.info({ vendor_session_id: inForce }, "closed the vendor query the failed start had opened");
       }
       await releaseClaims();
