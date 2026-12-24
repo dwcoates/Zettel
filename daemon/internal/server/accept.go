@@ -149,10 +149,12 @@ func acceptWriterFrom(ctx context.Context) *acceptWriter {
 	return writer
 }
 
-// runAfterAnswer runs FN once the unary call CTX serves has sent its whole
-// answer, for work that must not reach the client in front of it. A request that did
-// not travel through the mux (which only a test can arrange) has no such
-// moment, so FN runs at once.
+// runAfterAnswer runs FN once the unary call CTX serves has sent its answer,
+// the whole of it for a 200 over HTTP/1.1 as the editor reads one, for work
+// that must not reach the client in front of it. An error answer, or one over
+// HTTP/2, is sent before FN too, but marked as ended only after. A request
+// that did not travel through the mux (which only a test can arrange) has no
+// such moment, so FN runs at once.
 func runAfterAnswer(ctx context.Context, fn func()) {
 	writer := acceptWriterFrom(ctx)
 	if writer == nil {
