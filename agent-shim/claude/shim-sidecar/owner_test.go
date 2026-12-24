@@ -1620,6 +1620,9 @@ func TestANotifiedTerminalTheStoreCanNeverAcceptIsMintedOnce(t *testing.T) {
 func TestANotificationWhoseSpoolsPastCannotBeReadIsHeld(t *testing.T) {
 	const task, run = "b1unread", "toolu_unread"
 	// Arrange.
+	if os.Geteuid() == 0 {
+		t.Skip("root reads a file closed to everyone")
+	}
 	store := &fakeStore{}
 	h, spool := lostShellRun(t, store, task, run)
 	h.restartKnowing(t, task, run, spool)
@@ -1637,6 +1640,9 @@ func TestANotificationWhoseSpoolsPastCannotBeReadIsHeld(t *testing.T) {
 	h.requireOnce(t, "notified-terminal", "error")
 	if got := terminalsFor(store.writes, run); len(got) != 1 {
 		t.Fatalf("terminals = %v, want the LOST one alone while the spool cannot be read", got)
+	}
+	if got := h.opsAt(t, "notified-terminal", "info"); len(got) != 0 {
+		t.Errorf("the held notification was recorded as replacing the LOST terminal: %s", h.logText())
 	}
 
 	// THE SPOOL CAN BE READ AGAIN, so its next end writes the terminal whole.

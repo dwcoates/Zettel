@@ -92,7 +92,8 @@ its notifications with it. "Ended" alone was not enough to decide that.
 - Unset, the sidecar writes the notification's terminal and says so at WARN.
   - Both harms were weighed. Writing can replace a terminal with one that states
     the same ending without its output and exit status, and only where the turn
-    was read again and its spool is gone. Not writing can leave a finished run
+    was read again and its spool is gone. It can also replace a person's stop
+    with an interruption that names nobody. Not writing can leave a finished run
     shown as lost for good.
   - Holding the notification back until a store answers would suspend production
     for as long as an older store runs, and forever over a terminal the store
