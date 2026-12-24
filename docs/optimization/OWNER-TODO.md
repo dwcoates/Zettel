@@ -31,3 +31,16 @@ Each entry:
     out of it sooner.
 - Waits on the answer: that one setting, because it is Claude Code's own config.
 - Goes ahead without it: everything else in the area.
+
+## May the page skip an unreadable row that a newer push replaced before it was drawn?
+- Raised by: area 9, `perf-webapp-feed` (change `feed-draw-newest-only`), 2026-12-23
+- What changes: the page will draw a row only in its newest state. A row that its card
+  cannot read is found out as it is drawn, so one replaced while it waited is no longer
+  reported. Every row that is drawn still reports it, and a push with a field the page does
+  not know is still refused as it arrives.
+- Options: accept it (recommended: nobody would have seen that state, and a daemon that keeps
+  sending unreadable rows is still reported by the newest one), or keep drawing every push of
+  a row, which gives up the change: 300 waiting pushes of one response took 306 ms to draw
+  and take 15 ms with it.
+- Waits on the answer: landing `feed-draw-newest-only`, which is finished and tested
+- Goes ahead without it: the team's other changes
