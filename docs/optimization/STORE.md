@@ -288,6 +288,9 @@ can carry text:
   ERROR and the book is opened again, which brings a start with the whole text. A
   fragment without a position, from an old shim, is appended as today.
 - **A start for a settled block draws nothing**, as a late fragment does today.
+- **A start never shortens a text.** After a store crash the row can hold less than the
+  daemon does, until the shim sends its start. A start whose text is a beginning of
+  the held text leaves it as it is.
 - **One block under two ids** (`settledWholeContaining`, `reconcileDivergentProse`): a
   start with text asks too. The checks go on matching the end of the whole. A late
   reader now holds a block's text from its beginning, exactly as a reader who was
