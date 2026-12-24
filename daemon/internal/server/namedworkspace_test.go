@@ -444,7 +444,7 @@ func TestACallNamingAWorkspaceAnotherDaemonServesIsAnsweredHere(t *testing.T) {
 // refused before its write, whichever side another daemon serves: past it, the
 // sites have moved and the folded child can be neither closed nor folded again.
 func TestAFoldOfARemediationAnotherDaemonServesWritesNothing(t *testing.T) {
-	cases := []struct {
+	sides := []struct {
 		name string
 		fold func(other *workspacev1.WorkspaceRef) *zettelv1.UpdateProductionCheckRequest
 	}{
@@ -455,22 +455,35 @@ func TestAFoldOfARemediationAnotherDaemonServesWritesNothing(t *testing.T) {
 			return foldOf(ref(), other)
 		}},
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			h, other := elsewhere(t)
+	standings := []struct {
+		name     string
+		standing workspace.Standing
+		arm      func(*zettelv1.UpdateProductionCheckError) bool
+	}{
+		{name: "not taken over yet", standing: workspace.StandingNotYetAdopted,
+			arm: func(e *zettelv1.UpdateProductionCheckError) bool { return e.GetNotYetAdopted() != nil }},
+		{name: "handed on", standing: workspace.StandingTransferringAway,
+			arm: func(e *zettelv1.UpdateProductionCheckError) bool { return e.GetTransferringAway() != nil }},
+	}
+	for _, side := range sides {
+		for _, tc := range standings {
+			t.Run(side.name+"/"+tc.name, func(t *testing.T) {
+				// Arrange
+				h, other := elsewhere(t)
+				h.Server.(*server).deps.Ownership = standingOf{"ws-2": tc.standing}
 
-			// Act
-			resp, err := answered(h.Unmarked.UpdateProductionCheck(context.Background(), connect.NewRequest(tc.fold(other))))
+				// Act
+				resp, err := h.Unmarked.UpdateProductionCheck(context.Background(), connect.NewRequest(side.fold(other)))
 
-			// Assert
-			if err == nil && succeeded(resp) {
-				t.Fatalf("answered %v, want the fold refused", resp)
-			}
-			if len(h.Merge.folds) != 0 {
-				t.Fatalf("folds = %v, want none", h.Merge.folds)
-			}
-		})
+				// Assert
+				if err != nil || !tc.arm(resp.Msg.GetError()) {
+					t.Fatalf("UpdateProductionCheck = (%v, %v), want the handover's own arm", resp, err)
+				}
+				if len(h.Merge.folds) != 0 {
+					t.Fatalf("folds = %v, want none", h.Merge.folds)
+				}
+			})
+		}
 	}
 }
 
