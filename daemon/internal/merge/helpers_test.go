@@ -3496,16 +3496,10 @@ func (g *fakeGit) seen(call string) bool {
 	return false
 }
 
-// fakeNames stands for the async merge name check: a name in taken is
-// refused, every claim's release is counted, and err fails the check.
+// fakeNames resolves a merge's branch names.
 type fakeNames struct {
 	// prefix is the workspace prefix names resolve under; unset is none.
-	prefix   string
-	mu       sync.Mutex
-	taken    map[string]bool
-	err      error
-	claims   []string
-	releases int
+	prefix string
 }
 
 // MergeBranch resolves NAME as the workspace verbs do: a name that already
@@ -3515,24 +3509,6 @@ func (n *fakeNames) MergeBranch(name string) string {
 		return name
 	}
 	return n.prefix + "/" + name
-}
-
-func (n *fakeNames) ClaimMergeName(_ context.Context, _, name string) (string, func(), bool, error) {
-	branch := n.MergeBranch(name)
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	if n.err != nil {
-		return "", nil, false, n.err
-	}
-	if n.taken[name] {
-		return branch, nil, true, nil
-	}
-	n.claims = append(n.claims, name)
-	return branch, func() {
-		n.mu.Lock()
-		n.releases++
-		n.mu.Unlock()
-	}, false, nil
 }
 
 // fakeQueue records what the merge submitted down the one delivery path.
