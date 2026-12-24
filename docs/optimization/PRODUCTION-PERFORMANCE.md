@@ -113,9 +113,12 @@ Each team's own document holds the detail and how it was measured.
 `fork-across-handover` read nine places in the code where a new daemon answers from
 its own empty memory while an older one still serves the workspace. None has been
 seen to happen. `perf-prompt-path` fixes them in this order: first the two that can
-change files under a running turn (the main checkout's fast-forward, and a merge's
-rebase in a second workspace's worktree), which will wait until this daemon serves
-the workspace. Then the reads get a third answer, "served elsewhere", that every
+change files under a running turn (the main checkout's fast-forward, and a one-shot
+that removes another workspace's worktree as it lands), which will wait until this
+daemon serves the workspace. The second replaces a rebase in another workspace's
+worktree, which no request has been able to ask for since 2026-10-13. A landing still
+moves its target's checkout whoever serves it, as it does with a single daemon:
+otherwise one busy lead on an older daemon would stop its whole queue. Then the reads get a third answer, "served elsewhere", that every
 caller must handle. The memory popup and a missed finish are left until seen.
 
 ## The teams
