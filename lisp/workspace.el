@@ -1800,6 +1800,15 @@ runs before FN — even when WS was already current, since the invariant
 FN depends on is about the FRAME's contents, not about whether a switch
 happened.
 
+NOTHING IS DRAWN MEANWHILE when WS is not the one on screen: the frame
+holds WS's windows between the switch-in and the switch back, and a
+redisplay there paints another workspace over the one the user is looking
+at.  The open placeholder forces one (`zettel-workspace--open-progress-start\='),
+which flashed on every arrival and was half of a tab's birth: of 19 births
+on 2026-12-23, 52 ms at the least and 61 ms at the median lay between the
+tab's record and its slot, where a batch Emacs, which never redisplays,
+takes under 1 ms.
+
 A MINIBUFFER HOLDS THE CALL (`zettel-workspace--when-minibuffer-free\='): the
 switch-in and the build select windows, which would take the user out of
 the prompt they are typing in.  A held call answers `:held\=' and runs FN
@@ -1811,9 +1820,13 @@ leaves nothing to build into and is recorded rather than switched to."
      (if (and released (not (member ws (zettel-workspace--ws-all-names))))
          (zettel-workspace--info '(:zettel-workspace-central "a closed workspace owns no sink")
                            "elisp.workspace.background-build-dropped ws={ws} reason=workspace-gone" :ws ws)
-       (let ((zettel-workspace--eager-open-in-progress t))
+       (let* ((zettel-workspace--eager-open-in-progress t)
+              (foreign (not (equal ws (zettel-workspace--ws-current-name))))
+              ;; An anchor inside another finds WS current, and must not let
+              ;; the frame draw again before the outer one has switched back.
+              (inhibit-redisplay (or foreign inhibit-redisplay)))
          (zettel-workspace--with-preserved-focus
-           (unless (equal ws (zettel-workspace--ws-current-name))
+           (when foreign
              (zettel-workspace--ws-switch ws))
            (zettel-workspace--clean-frame-foreign-windows ws)
            (funcall fn)))))))

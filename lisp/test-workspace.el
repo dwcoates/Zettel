@@ -4309,6 +4309,70 @@ recorded."
         (should seen)
         (should-not zettel-workspace--eager-open-in-progress)))))
 
+(defmacro zettel-workspace-test-ws--with-anchor (current &rest body)
+  "Run BODY with CURRENT, a string, as the workspace on screen until a switch."
+  (declare (indent 1))
+  `(zettel-workspace-test--with-clean-state
+     (let ((current ,current))
+       (cl-letf (((symbol-function 'zettel-workspace--ws-current-name) (lambda () current))
+                 ((symbol-function 'zettel-workspace--ws-switch)
+                  (lambda (ws &rest _) (setq current ws)))
+                 ((symbol-function 'zettel-workspace--clean-frame-foreign-windows) #'ignore))
+         ,@body))))
+
+(ert-deftest zettel-workspace-test-call-in-background-draws-nothing-meanwhile ()
+  "The frame is not drawn while it holds another workspace's windows."
+  (zettel-workspace-test-ws--with-anchor "caller-ws"
+    (let ((seen :unset))
+      ;; Act
+      (zettel-workspace--call-in-background-workspace
+       "target-ws" (lambda () (setq seen inhibit-redisplay)))
+      ;; Assert
+      (should (eq seen t)))))
+
+(ert-deftest zettel-workspace-test-call-in-background-switches-in-undrawn ()
+  "The switch-in itself is covered: it is what puts the other windows there."
+  (zettel-workspace-test-ws--with-anchor "caller-ws"
+    (let ((seen nil))
+      (cl-letf (((symbol-function 'zettel-workspace--ws-switch)
+                 (lambda (ws &rest _) (push inhibit-redisplay seen) (setq current ws))))
+        ;; Act
+        (zettel-workspace--call-in-background-workspace "target-ws" #'ignore)
+        ;; Assert: in, and back.
+        (should (equal seen '(t t)))))))
+
+(ert-deftest zettel-workspace-test-call-in-background-an-inner-anchor-stays-undrawn ()
+  "An anchor inside another finds its workspace current, and still draws nothing."
+  (zettel-workspace-test-ws--with-anchor "caller-ws"
+    (let ((seen :unset))
+      ;; Act
+      (zettel-workspace--call-in-background-workspace
+       "target-ws"
+       (lambda ()
+         (zettel-workspace--call-in-background-workspace
+          "target-ws" (lambda () (setq seen inhibit-redisplay)))))
+      ;; Assert
+      (should (eq seen t)))))
+
+(ert-deftest zettel-workspace-test-call-in-background-draws-the-workspace-on-screen ()
+  "A build in the workspace the user is on may redisplay: it is what they see."
+  (zettel-workspace-test-ws--with-anchor "target-ws"
+    (let ((seen :unset))
+      ;; Act
+      (zettel-workspace--call-in-background-workspace
+       "target-ws" (lambda () (setq seen inhibit-redisplay)))
+      ;; Assert
+      (should-not seen))))
+
+(ert-deftest zettel-workspace-test-call-in-background-draws-again-after-a-signal ()
+  "A build that fails leaves the editor drawing."
+  (zettel-workspace-test-ws--with-anchor "caller-ws"
+    ;; Act
+    (should-error (zettel-workspace--call-in-background-workspace
+                   "target-ws" (lambda () (error "boom"))))
+    ;; Assert
+    (should-not inhibit-redisplay)))
+
 (ert-deftest zettel-workspace-test-restore-focus-reselects-the-original-window ()
   "A live original window is selected again even when the body moved away."
   (zettel-workspace-test--with-clean-state
