@@ -128,8 +128,8 @@ type seriesKey struct {
 	workspace ids.WorkspaceID
 }
 
-// shimRun is the last measurements frame folded for one workspace's shim,
-// within one counting run.
+// shimRun is the last measurements frame admitted for one workspace's shim,
+// within one counting run: what a later frame of the run may not fall below.
 type shimRun struct {
 	since int64
 	// traffic is the run's last traffic figures, nil while the shim has not
@@ -143,7 +143,7 @@ type traffic struct{ sent, received float64 }
 
 // latencies holds every latency histogram and the vendor traffic counters
 // the daemon exposes: client observations add to them directly, shim
-// measurements are folded in from their cumulative figures. It is a
+// measurements by the growth claimed from their cumulative figures. It is a
 // prometheus.Collector reading only its own state, so a scrape never waits
 // on anything else.
 type latencies struct {
@@ -244,20 +244,20 @@ func (l *latencies) observeCulprit(c StallCulprit, buckets []float64, seconds fl
 	h.observe(seconds)
 }
 
-// foldShim folds one shim measurements frame for ws. Within a counting run
-// it adds each figure's growth since the run's last frame; a frame from a new
-// run (a different counting instant) adds its figures whole. A frame that
-// breaks the shim's own contract (an unknown kind, buckets that differ from
-// the vocabulary's, a figure that went down within one run) is refused whole,
-// recorded once per cause, and leaves the folded state as it was.
-func (l *latencies) foldShim(ws ids.WorkspaceID, m *shimv1.ShimMeasurements) {
+// admit judges one shim measurements frame's latencies and traffic for ws,
+// and takes its heap. A frame that breaks the shim's own contract (an unknown
+// kind, buckets that differ from the vocabulary's, a figure that went down
+// within one run) is refused whole, recorded once per cause, and leaves the
+// folded state as it was. What an admitted frame adds is what nothing has
+// counted yet (countLedger.claim, then add).
+func (l *latencies) admit(ws ids.WorkspaceID, m *shimv1.ShimMeasurements) bool {
 	if err := validateShim(m); err != nil {
 		if l.causes.Failed("shim:"+string(ws), err.Error()) {
 			l.log.Error(Operation, "a shim's measurements were refused; its figures are not folded until it sends valid ones", dlog.Context{
 				"workspace_id": string(ws), "error": err.Error(),
 			})
 		}
-		return
+		return false
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -270,31 +270,26 @@ func (l *latencies) foldShim(ws ids.WorkspaceID, m *shimv1.ShimMeasurements) {
 					"workspace_id": string(ws), "error": err.Error(),
 				})
 			}
-			return
+			return false
 		}
 	}
 	if l.causes.Succeeded("shim:" + string(ws)) {
 		l.log.Info(Operation, "a shim's measurements are folded again", dlog.Context{"workspace_id": string(ws)})
 	}
-	run := &shimRun{since: m.GetCountedSinceUnixMs(), hists: map[shimv1.ShimLatencyKind]*shimv1.ShimLatencyHistogram{}}
-	if vt := m.GetVendorTraffic(); vt != nil {
-		// A shim that counts no traffic leaves it unset, and no series is
-		// published for it rather than a zero.
-		t := l.traffic[ws]
-		if t == nil {
-			t = &traffic{}
-			l.traffic[ws] = t
+	run := &shimRun{since: m.GetCountedSinceUnixMs(), traffic: m.GetVendorTraffic(), hists: map[shimv1.ShimLatencyKind]*shimv1.ShimLatencyHistogram{}}
+	for _, sh := range m.GetLatencies() {
+		run.hists[sh.GetKind()] = sh
+	}
+	if sameRun {
+		// A figure the frame left out keeps the run's last one.
+		if run.traffic == nil {
+			run.traffic = prev.traffic
 		}
-		if sameRun && prev.traffic != nil {
-			t.sent += float64(vt.GetBytesSent() - prev.traffic.GetBytesSent())
-			t.received += float64(vt.GetBytesReceived() - prev.traffic.GetBytesReceived())
-		} else {
-			t.sent += float64(vt.GetBytesSent())
-			t.received += float64(vt.GetBytesReceived())
+		for k, v := range prev.hists {
+			if _, ok := run.hists[k]; !ok {
+				run.hists[k] = v
+			}
 		}
-		run.traffic = vt
-	} else if sameRun {
-		run.traffic = prev.traffic
 	}
 	// THE HEAP IS A SNAPSHOT: the frame's own replaces the last, and a new
 	// counting run with none yet drops the old process's.
@@ -304,7 +299,26 @@ func (l *latencies) foldShim(ws ids.WorkspaceID, m *shimv1.ShimMeasurements) {
 	case !sameRun:
 		delete(l.heaps, ws)
 	}
-	for _, sh := range m.GetLatencies() {
+	l.runs[ws] = run
+	return true
+}
+
+// add adds one claimed growth of ws's figures to its series.
+func (l *latencies) add(ws ids.WorkspaceID, growth *shimv1.ShimMeasurements) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if vt := growth.GetVendorTraffic(); vt != nil {
+		// A shim that counts no traffic leaves it unset, and no series is
+		// published for it rather than a zero.
+		t := l.traffic[ws]
+		if t == nil {
+			t = &traffic{}
+			l.traffic[ws] = t
+		}
+		t.sent += float64(vt.GetBytesSent())
+		t.received += float64(vt.GetBytesReceived())
+	}
+	for _, sh := range growth.GetLatencies() {
 		kind := ShimKinds[sh.GetKind()]
 		key := seriesKey{latency: kind.Name, workspace: ws}
 		h := l.series[key]
@@ -312,35 +326,12 @@ func (l *latencies) foldShim(ws ids.WorkspaceID, m *shimv1.ShimMeasurements) {
 			h = newHistogram(kind.Buckets)
 			l.series[key] = h
 		}
-		var before *shimv1.ShimLatencyHistogram
-		if sameRun {
-			before = prev.hists[sh.GetKind()]
-		}
 		for i, b := range sh.GetBuckets() {
-			grew := b.GetCumulativeCount()
-			if before != nil {
-				grew -= before.GetBuckets()[i].GetCumulativeCount()
-			}
-			h.counts[i] += grew
+			h.counts[i] += b.GetCumulativeCount()
 		}
-		grewCount, grewSum := sh.GetCount(), sh.GetSumSeconds()
-		if before != nil {
-			grewCount -= before.GetCount()
-			grewSum -= before.GetSumSeconds()
-		}
-		h.count += grewCount
-		h.sum += grewSum
-		run.hists[sh.GetKind()] = sh
+		h.count += sh.GetCount()
+		h.sum += sh.GetSumSeconds()
 	}
-	if sameRun {
-		// A kind the frame left out keeps the run's last figures for it.
-		for k, v := range prev.hists {
-			if _, ok := run.hists[k]; !ok {
-				run.hists[k] = v
-			}
-		}
-	}
-	l.runs[ws] = run
 }
 
 // validateShim checks a frame against the shim contract and the vocabulary.

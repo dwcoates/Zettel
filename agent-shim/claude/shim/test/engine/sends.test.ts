@@ -1151,3 +1151,72 @@ describe("a send ledger carried between shims", () => {
     expect(turnOf(next.attribute(streamEvent()))).toBe("send:turn-1");
   });
 });
+
+describe("a prompt's first reply is timed", () => {
+  const lifecycle = (uuid: string, state: string): SdkMessage =>
+    ({ type: "command_lifecycle", command_uuid: uuid, state }) as unknown as SdkMessage;
+
+  /** A ledger on a clock the test moves, and the first-reply times it reported. */
+  function timedLedger() {
+    const clock = { ms: 0 };
+    const timed: Array<[string, number]> = [];
+    const ledger = new SendLedger(
+      (send, seconds) => timed.push([send.turnId, seconds]),
+      () => clock.ms,
+    );
+    return { clock, timed, ledger };
+  }
+
+  it("leaves the wait for the running tool out of a prompt that joined a turn", () => {
+    // Arrange: the running turn has replied, and a second prompt is pushed
+    // while its tool runs.
+    const { clock, timed, ledger } = timedLedger();
+    ledger.sent(FIRST);
+    ledger.attribute(reply(stamp(FIRST.uuid)));
+    ledger.sent(SECOND);
+    ledger.attribute(lifecycle(SECOND.uuid, "queued"));
+    timed.length = 0;
+
+    // Act: the tool ends 35 s later, the vendor takes the prompt, and answers.
+    clock.ms = 35_000;
+    ledger.attribute(lifecycle(SECOND.uuid, "started"));
+    clock.ms = 36_500;
+    ledger.attribute(reply(stamp(FIRST.uuid, SECOND.uuid)));
+
+    // Assert
+    expect(timed).toEqual([[SECOND.turnId, 1.5]]);
+  });
+
+  it("leaves that wait out of a peer prompt folded into a vendor-started turn", () => {
+    // Arrange
+    const { clock, timed, ledger } = timedLedger();
+    ledger.attribute(reply());
+    ledger.sent({ ...SECOND, peer: true });
+
+    // Act
+    clock.ms = 35_000;
+    ledger.attribute(lifecycle(SECOND.uuid, "started"));
+    clock.ms = 35_500;
+    ledger.attribute(reply());
+
+    // Assert
+    expect(timed).toEqual([[SECOND.turnId, 0.5]]);
+  });
+
+  it.each([
+    ["the vendor takes it at once", true],
+    ["the vendor states no lifecycle", false],
+  ])("times an ordinary prompt to its reply when %s", (_name, stated) => {
+    // Arrange
+    const { clock, timed, ledger } = timedLedger();
+    ledger.sent(FIRST);
+
+    // Act
+    if (stated) ledger.attribute(lifecycle(FIRST.uuid, "started"));
+    clock.ms = 2_000;
+    ledger.attribute(reply(stamp(FIRST.uuid)));
+
+    // Assert
+    expect(timed).toEqual([[FIRST.turnId, 2]]);
+  });
+});

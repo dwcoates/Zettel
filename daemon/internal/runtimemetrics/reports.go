@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"time"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/wsm"
 
-	shimv1 "zettel/proto/shim/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 )
 
@@ -79,16 +79,6 @@ func (s *Surface) ObserveEditorLatency(kind LatencyKind, seconds float64) {
 	s.latencies.observe("", kind, seconds)
 }
 
-// FoldShimMeasurements folds one shim measurements frame for ws. The off
-// surface folds nothing.
-func (s *Surface) FoldShimMeasurements(ws ids.WorkspaceID, m *shimv1.ShimMeasurements) {
-	if s == nil {
-		return
-	}
-	s.latencies.foldShim(ws, m)
-	s.spend.foldShim(ws, m)
-}
-
 // ForgetWorkspace deletes every series of ws: it left the registry.
 func (s *Surface) ForgetWorkspace(ws ids.WorkspaceID) {
 	if s == nil {
@@ -97,6 +87,9 @@ func (s *Surface) ForgetWorkspace(ws ids.WorkspaceID) {
 	s.latencies.forget(ws)
 	s.spend.forget(ws)
 	s.restarts.forget(ws)
+	if err := s.counted.forget(ws); err != nil {
+		s.log.Error(Operation, "a forgotten workspace's count marks were not removed", dlog.Context{"workspace_id": string(ws), "error": err.Error()})
+	}
 }
 
 // ObserveForgets answers db with Forget also deleting the workspace's

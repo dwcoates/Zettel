@@ -196,6 +196,22 @@ test_session_state_is_skipped() {
     report "a session's state under .claude is skipped" $c $ok
 }
 
+test_the_merge_queues_failing_tests_file_is_skipped() {
+    local c=mergefile ok=0
+    file $c .zettel-merge-failing-tests "run all: zettel test run -harness '$FAKE_HOME/bin/test-x.sh'"
+    act $c
+    [ "$RUN_RC" -eq 0 ] && ok=1
+    report "the merge queue's list of failing tests is skipped" $c $ok
+}
+
+test_a_failing_tests_file_below_the_root_is_checked() {
+    local c=mergefile-nested ok=0
+    file $c docs/.zettel-merge-failing-tests "$FAKE_HOME"
+    act $c
+    [ "$RUN_RC" -eq 1 ] && grep -q 'docs/.zettel-merge-failing-tests:1' "$TMP/$c.stderr" && ok=1
+    report "a file of that name below the root is checked" $c $ok
+}
+
 test_a_worktrees_git_file_is_skipped() {
     local c=gitfile ok=0
     file $c .git "gitdir: $FAKE_HOME/repo/.git/worktrees/w"
@@ -249,6 +265,9 @@ test_anyones_values_fail_on_every_machine
 test_made_up_values_pass
 test_build_caches_are_skipped
 test_session_state_is_skipped
+test_the_merge_queues_failing_tests_file_is_skipped
+test_a_failing_tests_file_below_the_root_is_checked
+test_a_worktrees_git_file_is_skipped
 test_claude_settings_are_checked
 test_lineage_root_line_is_skipped
 test_build_output_is_skipped

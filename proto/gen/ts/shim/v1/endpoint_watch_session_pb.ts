@@ -335,8 +335,9 @@ export enum ShimLatencyKind {
   UNSPECIFIED = 0,
 
   /**
-   * From a prompt handed to the vendor to the first response text arriving:
-   * what the vendor's first token costs, plus the shim's own share.
+   * From the vendor taking a prompt into a turn to the first response text
+   * arriving: what the vendor's first token costs, plus the shim's own share.
+   * A tool that runs ahead of a prompt sent to join a turn is not in it.
    *
    * @generated from enum value: SHIM_LATENCY_KIND_FIRST_OUTPUT = 1;
    */
