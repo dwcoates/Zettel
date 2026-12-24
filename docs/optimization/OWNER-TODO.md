@@ -318,12 +318,3 @@ proves but says nothing of a statement that holds no fault.
   for the next restart of Emacs
 - Waits on the answer: protection from the same loop until then
 - Goes ahead without it: everything else
-
-## May a malformed feed row go unreported when a newer one replaces it before it is drawn?
-
-- Raised by: area 9, `perf-webapp-feed`, 2026-12-24
-- Options: yes (recommended: 300 waiting updates are drawn in 15 ms, not 306, and a
-  malformed row that is drawn is still reported), or no, and each replaced row is
-  still checked
-- Waits on the answer: landing `feed-draw-newest-only`
-- Goes ahead without it: the rest of the feed's work

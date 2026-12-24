@@ -64,7 +64,7 @@ Latencies are p50 and p95 over 14 days unless stated.
 | 11 | The sidecar | 0.025 cores and 3.2 kJ a day, close to the daemon group's 4.0 kJ; 1,305 of 4,000 records are one operation, `hold-spool` | `perf-sidecar` |
 | 12 | Merge queue outside its tests, git, and the daemon's start | `GetMergeQueueStatus` 51 s a day, p95 0.20 s; rebasing 4.7 s and committing 6.7 s p90; cold start to serving 2.1 s mean, a successor's 1.6 s | `perf-merge-and-tools` |
 | 13 | Metrics store, watcher, logs | above; the watcher logs an ERROR every 5 s while no daemon is up | implementers sent by the area lead |
-| 14 | Logs, disk writes and disk space | read 2026-12-24 for the day before, a day with an outage in it: log files holding 4.7 GB were written to, among them 1.6 GB of the daemon's per-workspace logs, about 1.3 GB of Emacs's and 0.5 GB of the webapp's; processes wrote 66 GB (store), 15 GB (daemon) and 1.1 GB (shims), and read 56 GB (shims), 43 GB (daemon), 27 GB (store) and 15 GB (sidecar). That is far above the six days before it: the store wrote 1 to 8 GB on five of them and 35 GB on one, the shims read 0.2 to 11 GB and the daemon 1.5 to 16 GB. The runtime's directory holds 35 GB, 5.6 of it logs, and an older `~/.cache/zettel` another 10 | `perf-logs-and-disk` |
+| 14 | Logs, disk writes and disk space | read 2026-12-24 for the day before, a day with an outage in it: 2.6 GB of log records were written, 75% of them repeats, into files holding 4.7 GB, among them 1.6 GB of the daemon's per-workspace logs, about 1.3 GB of Emacs's and 0.5 GB of the webapp's; processes wrote 66 GB (store), 15 GB (daemon) and 1.1 GB (shims), and read 56 GB (shims), 43 GB (daemon), 27 GB (store) and 15 GB (sidecar). That is far above the six days before it: the store wrote 1 to 8 GB on five of them and 35 GB on one, the shims read 0.2 to 11 GB and the daemon 1.5 to 16 GB. The runtime's directory holds 35 GB, 5.6 of it logs, and an older `~/.cache/zettel` another 10 | `perf-logs-and-disk` |
 | 15 | Starting the app, and the small services | nothing measures the time from opening the app to a usable window; the learn, login, wifi, resources, news, chess board and tests services, the launcher and their energy were never looked at one by one (the resources service reads 5 GB a day) | `perf-startup-and-services` |
 
 Deploys and the handover belong to `deploy-optimization`. `perf-merge-and-tools`
@@ -84,6 +84,29 @@ before.
   `FinishWorkspace`, 0.07 s and 0.62 s, and 0.21 s and 1.9 s on the busy day, to
   `perf-workspace-open`; `UpdateMergeQueue`, 0.35 s and 0.91 s, to
   `perf-merge-and-tools`.
+
+### What the teams found on 2026-12-24
+
+Each team's own document holds the detail and how it was measured.
+
+- **Disk reads.** The daemon's 44 GB are nearly all the state database, about two
+  thirds of it one scan of the open faults, run once per queued merge at every change
+  of the queue (`open-faults-index` ends it). The shims' 56 GB are nearly all the
+  transcript backup comparing whole files at every turn's end. The sidecar's 15 GB
+  are mostly a rescan of 8,440 files every 30 s.
+- **The daemon.** 82% of what it allocates is the sidebar drawn whole for changes it
+  does not show. A daemon that has handed its workspaces over drops nothing: 1,046 MB
+  of live heap.
+- **The queue.** Redrawing it holds up the merge itself, about 2 s each time with 70
+  waiting.
+- **The app's start** took 6.2 s from opening it to a drawn page, 2.4 s of that the
+  owner's own Emacs configuration.
+- **Web pages.** A hidden page never gives its freed memory back, because WebKit takes
+  it for visible: about 170 MB, and 123 once it has left its window for 6 s.
+- **Not worth doing.** The learn, login, wifi, news and tests services and the
+  launcher (6 to 30 MB each, idle). An instruction to agents not to search the whole
+  disk: 28 of 37,822 commands in a day did, about 20 minutes in all, so they do not
+  explain the 590 GB that sessions' tools read in five hours. What does is not known.
 
 ## The teams
 
@@ -179,5 +202,5 @@ use, by deployed version.
 | Daemon, mean footprint over 7 days | 0.66 GB | 0.25 GB |
 | Store database | 3.8 GB | 1.5 GB |
 | State database | 3.4 GB | 0.3 GB |
-| Log bytes a day | about 4.7 GB | 0.5 GB, with nothing lost that a diagnosis needs |
+| Log bytes a day | 2.6 GB on 2026-12-23, 0.37 GB on 2026-12-21 | 0.12 GB on a working day, with nothing lost that a diagnosis needs |
 | Written to disk by the runtime itself, a day | 82 GB on 2026-12-23, 2 to 41 GB on the six days before | 2 GB on an ordinary day, and no more than a few times that on a busy one |
