@@ -128,7 +128,10 @@ func actOut(scenario string, args []string) int {
 			}
 			alive.Write([]byte("x"))
 		}
-		if fail("hang") || fail("hang with a compiler") {
+		if fail("hang saying so") {
+			os.NewFile(3, "alive").Write([]byte("x"))
+		}
+		if fail("hang") || fail("hang saying so") || fail("hang with a compiler") {
 			// A build that never ends: blocked on a signal nobody sends,
 			// until the check's bound kills it.
 			never := make(chan os.Signal, 1)
@@ -329,19 +332,23 @@ func TestACheckPastItsBoundFails(t *testing.T) {
 // kill lands at once, so it ends only a wait for one that was never killed.
 const killWait = 5 * time.Second
 
-// TestACancelledCheckEndsWithItsWholeProcessGroup is a check cancelled in its
-// build: it answers an error, never a verdict of the branch, and neither the
-// build nor the compiler it started outlives it.
-func TestACancelledCheckEndsWithItsWholeProcessGroup(t *testing.T) {
-	// Arrange
+// errUnwanted is why a test cancels its check.
+var errUnwanted = errors.New("nobody wants it")
+
+// cancelledInItsBuild runs a check whose build acts out SCENARIO, one that
+// says it runs, with KILLGROUP in place of the group kill when given, and
+// cancels it once the build runs. It answers how the check ended and the pipe
+// every process of the build holds open until it is gone.
+func cancelledInItsBuild(t *testing.T, scenario string, killGroup func(int) error) (Verdict, *os.File, error) {
+	t.Helper()
 	req, _ := request(t)
 	alive, held, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer alive.Close()
+	t.Cleanup(func() { alive.Close() })
 	defer held.Close()
-	helper := helperCommander("hang with a compiler")
+	helper := helperCommander(scenario)
 	checker := New(func(ctx context.Context, dir, name string, args ...string) *exec.Cmd {
 		cmd := helper(ctx, dir, name, args...)
 		if name == "go" {
@@ -349,16 +356,16 @@ func TestACancelledCheckEndsWithItsWholeProcessGroup(t *testing.T) {
 		}
 		return cmd
 	}, time.Minute)
+	if killGroup != nil {
+		checker.killGroup = killGroup
+	}
 	ctx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
-	unwanted := errors.New("nobody wants it")
 	type end struct {
 		v   Verdict
 		err error
 	}
 	ended := make(chan end, 1)
-
-	// Act
 	go func() {
 		v, err := checker.Check(ctx, req)
 		ended <- end{v, err}
@@ -366,14 +373,23 @@ func TestACancelledCheckEndsWithItsWholeProcessGroup(t *testing.T) {
 	if _, err := alive.Read(make([]byte, 1)); err != nil {
 		t.Fatalf("the build never said it runs: %v", err)
 	}
-	cancel(unwanted)
+	cancel(errUnwanted)
 	got := <-ended
+	return got.v, alive, got.err
+}
+
+// TestACancelledCheckEndsWithItsWholeProcessGroup is a check cancelled in its
+// build: it answers an error, never a verdict of the branch, and neither the
+// build nor the compiler it started outlives it.
+func TestACancelledCheckEndsWithItsWholeProcessGroup(t *testing.T) {
+	// Act
+	v, alive, err := cancelledInItsBuild(t, "hang with a compiler", nil)
 
 	// Assert
-	if !errors.Is(got.err, unwanted) || got.v != (Verdict{}) {
-		t.Fatalf("Check = %+v, %v; want the cancellation as an error and no verdict", got.v, got.err)
+	var unkilled *UnkilledError
+	if !errors.Is(err, errUnwanted) || errors.As(err, &unkilled) || v != (Verdict{}) {
+		t.Fatalf("Check = %+v, %v; want the cancellation alone as an error and no verdict", v, err)
 	}
-	held.Close()
 	if err := alive.SetReadDeadline(time.Now().Add(killWait)); err != nil {
 		t.Fatal(err)
 	}
@@ -383,18 +399,37 @@ func TestACancelledCheckEndsWithItsWholeProcessGroup(t *testing.T) {
 }
 
 // TestACheckWhoseGroupCannotBeKilledStillEnds covers a group kill that fails:
-// the command itself is killed, so the check ends.
+// the command itself is killed, so the check ends, and it answers the kill
+// that failed beside why it was cut.
 func TestACheckWhoseGroupCannotBeKilledStillEnds(t *testing.T) {
 	// Arrange
-	checker, req := hungPastItsBound(t)
-	checker.killGroup = func(int) error { return errors.New("list the group: operation not permitted") }
+	refused := errors.New("list the group: operation not permitted")
 
 	// Act
-	_, err := checker.Check(context.Background(), req)
+	v, _, err := cancelledInItsBuild(t, "hang saying so", func(int) error { return refused })
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), pastBound) {
-		t.Fatalf("Check = %v, want it ended by its bound", err)
+	var unkilled *UnkilledError
+	if !errors.Is(err, errUnwanted) || !errors.As(err, &unkilled) || !errors.Is(unkilled, refused) || v != (Verdict{}) {
+		t.Fatalf("Check = %+v, %v; want the cancellation and the failed kill as an error and no verdict", v, err)
+	}
+}
+
+// TestACheckPastItsBoundWhoseGroupCannotBeKilledSaysBoth is the same failed
+// kill in a check its bound cut.
+func TestACheckPastItsBoundWhoseGroupCannotBeKilledSaysBoth(t *testing.T) {
+	// Arrange
+	refused := errors.New("list the group: operation not permitted")
+	checker, req := hungPastItsBound(t)
+	checker.killGroup = func(int) error { return refused }
+
+	// Act
+	v, err := checker.Check(context.Background(), req)
+
+	// Assert
+	var unkilled *UnkilledError
+	if err == nil || !strings.Contains(err.Error(), pastBound) || !errors.As(err, &unkilled) || !errors.Is(unkilled, refused) || v != (Verdict{}) {
+		t.Fatalf("Check = %+v, %v; want its bound and the failed kill as an error and no verdict", v, err)
 	}
 }
 

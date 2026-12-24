@@ -131,20 +131,65 @@ func Production() *Checker { return New(childproc.CommandContext, Bound) }
 func (c *Checker) Check(ctx context.Context, req Request) (Verdict, error) {
 	ctx, cancel := c.clock.WithTimeout(ctx, c.bound)
 	defer cancel()
+	kills := &failedKills{}
+	run := &Checker{command: c.command, bound: c.bound, clock: c.clock, killGroup: kills.keeping(c.killGroup)}
 	// THE LOG IS WRITTEN FROM SEVERAL COPIES AT ONCE (the incumbent's output
 	// and its error output beside each later step), so its writes are
 	// serialized.
 	req.Log = &lockedWriter{w: req.Log}
-	v, err := c.check(ctx, req)
+	v, err := run.check(ctx, req)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return Verdict{}, fmt.Errorf("handovercheck: the check ran past its %s bound (%v, %+v)", c.bound, err, v)
+		return Verdict{}, kills.with(fmt.Errorf("handovercheck: the check ran past its %s bound (%v, %+v)", c.bound, err, v))
 	}
 	// A CHECK ITS CALLER CANCELLED JUDGED NOTHING: the step it was cut in
 	// failed because it was killed, which says nothing of the branch.
 	if ctx.Err() != nil {
-		return Verdict{}, fmt.Errorf("handovercheck: the check was cancelled: %w (%v, %+v)", context.Cause(ctx), err, v)
+		return Verdict{}, kills.with(fmt.Errorf("handovercheck: the check was cancelled: %w (%v, %+v)", context.Cause(ctx), err, v))
 	}
 	return v, err
+}
+
+// UnkilledError is a check cut short that could not kill a process group it
+// started, so some of the group's processes may still run.
+type UnkilledError struct {
+	Err error
+}
+
+func (e *UnkilledError) Error() string {
+	return fmt.Sprintf("not every process it started could be killed: %v", e.Err)
+}
+func (e *UnkilledError) Unwrap() error { return e.Err }
+
+// failedKills keeps the kills of one check that failed. THEY ARE KEPT ASIDE
+// because exec drops them: Wait answers a killed command's own exit in place
+// of its Cancel's error.
+type failedKills struct {
+	mu   sync.Mutex
+	errs []error
+}
+
+// keeping answers KILL with each of its failures kept.
+func (k *failedKills) keeping(kill func(pid int) error) func(pid int) error {
+	return func(pid int) error {
+		err := kill(pid)
+		if err != nil && !errors.Is(err, os.ErrProcessDone) {
+			k.mu.Lock()
+			defer k.mu.Unlock()
+			k.errs = append(k.errs, err)
+		}
+		return err
+	}
+}
+
+// with answers CUT, how the check was cut short, joined by an *UnkilledError
+// when a kill failed.
+func (k *failedKills) with(cut error) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if len(k.errs) == 0 {
+		return cut
+	}
+	return fmt.Errorf("%w; %w", cut, &UnkilledError{Err: errors.Join(k.errs...)})
 }
 
 // start answers the command NAME runs as, leading a process group of its own
