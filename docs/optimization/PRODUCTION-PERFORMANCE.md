@@ -194,6 +194,12 @@ Not to be used as a baseline, for any team: Emacs and web page numbers from 21:3
 measured), and Emacs and daemon numbers from 23:08 to 23:39 that night (a request
 loop). Processor time from before `perf-cpu-attribution` cannot be compared with
 later figures.
+The footprints of the sidebar and host pages from 01:14 on 2026-12-24, until Emacs's
+link moves to a new daemon, are of pages that receive nothing.
+
+A web page's memory reads higher in a window that is not the active one: WebKit then
+runs no idle garbage collection and keeps up to 100,000 removed nodes a document. Every
+measurement says which it was (`perf-webapp-memory`, 2026-12-24).
 
 ## The goals
 
