@@ -184,7 +184,10 @@ func (d *Discoverer) ScanChanged(dirs map[string]bool) (out []ChangedDir, unread
 				continue
 			}
 			target, ok := d.Classify(path)
-			if !target.MetaMissing {
+			// A LINK THAT LEADS TO A HELD TRANSCRIPT IS SETTLED: what is held is
+			// the transcript, by its own name in its own directory.
+			leads := entry.Type()&os.ModeSymlink != 0 && target.Path != path
+			if !target.MetaMissing || leads {
 				listed[entry.Name()] = true
 			}
 			if ok {

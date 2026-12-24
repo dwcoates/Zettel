@@ -550,8 +550,8 @@ func TestAForgottenNameIsClassifiedAgain(t *testing.T) {
 	}
 }
 
-// TestForgettingANameNoEnumerationKnowsTeachesNothing: the file is found, once,
-// as any new one is.
+// TestForgettingANameNoEnumerationKnowsTeachesNothing: what takes the name is a
+// change like any other.
 func TestForgettingANameNoEnumerationKnowsTeachesNothing(t *testing.T) {
 	// Arrange.
 	const project = "config-a/projects/proj"
@@ -564,10 +564,38 @@ func TestForgettingANameNoEnumerationKnowsTeachesNothing(t *testing.T) {
 	d.NoteScanned(d.Scan())
 	d.Forget(at)
 
-	// Assert.
-	write(t, at)
+	// Assert: a link that leads nowhere is the one thing a forgotten name excuses.
+	link(t, at+".away", at)
 	if unseen := d.NoteScanned(d.Scan()); !slices.Equal(unseen, []string{dir}) {
 		t.Fatalf("the scan named %v, want the directory whose new file nothing looked at", unseen)
+	}
+}
+
+// TestALinkToAHeldTranscriptIsClassifiedOnce: the transcript waits for its meta
+// file by its own name, and when it goes the link's directory has not changed.
+func TestALinkToAHeldTranscriptIsClassifiedOnce(t *testing.T) {
+	// Arrange: a spool beside the link has its directory be a candidate.
+	const transcript = "config-a/projects/proj/sess-1/subagents/agent-a1.jsonl"
+	const tasks = "spool/claude-501/slug/run-1/tasks"
+	d, base, _, _ := fixture(t, transcript, tasks+"/b1.output")
+	d.NoteScanned(d.Scan())
+	linkSpool("a1")(t, base)
+	dir := filepath.Join(base, tasks)
+	if got := probed(reported(d, dir)); len(got) != 1 || !got[0].MetaMissing {
+		t.Fatalf("the enumeration answered %+v, want the held transcript the link leads to", got)
+	}
+
+	// Act.
+	again := probed(reported(d, dir))
+	must(t, os.Remove(filepath.Join(base, transcript)))
+	unseen := d.NoteScanned(d.Scan())
+
+	// Assert.
+	if len(again) != 0 {
+		t.Fatalf("the enumeration answered %+v again, want nothing", again)
+	}
+	if len(unseen) != 0 {
+		t.Fatalf("the scan named %v, want nothing: no directory gained a name", unseen)
 	}
 }
 
