@@ -110,7 +110,8 @@ the sizes `du` prints overstate what a deletion frees.
   closes the log for good. Every later record is refused. The daemon's workspace
   sinks are put out of service by the same failure. A roll that cannot finish
   should go on writing to the file it holds and try again. Built in
-  `roll-survives-failure`, and in rework after its review.
+  `roll-survives-failure`, reviewed twice. It lands third, after `log-retention-gaps`
+  and `fold-repeated-records`.
 - **Closed workspaces' logs are discarded by a process that cannot do it well.** The
   storage sweep runs in `zettel-resources`, which has no tally of log sites and
   none of the daemon's open files. So the records it removes may never be counted,
@@ -119,6 +120,15 @@ the sizes `du` prints overstate what a deletion frees.
 - **Emacs's 144 log files under the former name (69 MB) are removed by nobody.**
   Emacs can still write to three of them, so the daemon may not. `perf-emacs` is
   adding their name to Emacs's own sweep.
+
+- **Eleven programs drop the error of closing their log.** `roll-survives-failure`
+  makes a close answer a failed roll nobody recorded, so dropping it now loses a
+  failure. They are `daemon/cmd/zettel/run.go`, `zettel-login`, `zettel-watcher`,
+  `zettel-wifi` (`main.go` and `freeze.go`), `zettel-resources`,
+  `zettel-chessboard`, `zettel-newsdigest`, `learn/main.go`,
+  `testservice/main.go` and `agent-shim/vendor-holder/main.go`. Each takes one
+  line, `logging.CloseReporting`, from the file's owner once that branch has
+  landed.
 
 ## Next: folding in Emacs's log writer
 
