@@ -1002,6 +1002,14 @@ and not something this change touches.
   (`newestLineSQL`). A tail-only caller anchors on it: its teardown head, its
   lossless re-open mark (a catch-up from it is a superset of what was written
   since), and whether the book was empty.
+- **A WRITE MAY STATE THE OPEN TO PERFORM AFTER IT**
+  (`WriteBatchRequest.then_open`, answered in `WriteBatchSuccess.opened`), so a
+  producer that writes a row and then opens the book holding it makes one call.
+  The open runs once the batch has committed and published, exactly as
+  `OpenAgentSession` would run it then: the same checks, refusals, records and
+  token rule. Its outcome is that verb's own, INSIDE the write's success, since
+  the rows are durable whatever the open answered. A batch that failed performs
+  no open. Its records carry the `WriteBatch` procedure, the call it came in on.
 - `OpenAgentSession` answers the page plus a store-minted `AgentSessionToken`
   (128 random bits from `crypto/rand`, hex) — **UNLESS THE REQUEST SAID
   `page_only`**, which is the caller stating that no watch follows: nothing is
@@ -1009,7 +1017,7 @@ and not something this change touches.
   store cannot work it out — the rpc is unary and the service has no close, so
   a token minted for a page that is then abandoned can never be reclaimed and
   lives for the whole process lifetime (measured at two per turn, 2026-09-10;
-  every one-shot read in the shim — the turn's opening page, the teardown's
+  every one-shot read in the shim — a turn's opening page, the teardown's
   book head, the reconciliation read, the live-work re-announcement — now says
   `page_only`). A watch attempted from such an open has no token to present and
   meets the ordinary unknown/empty-token refusal; there is no arm of its own.
@@ -1179,7 +1187,8 @@ arms are derived from, and each one is logged once with `refusal_site`.
   the site and the field for anything INSIDE one come up from `internal/db`
   through the refusal it returns. Per verb: `WriteBatch`
   invalid_request|storage_failure (a stale pointer is unreachable — the verb
-  names no position); `OpenAgentSession`
+  names no position; a `then_open`'s failure is the open's own, inside the
+  success); `OpenAgentSession`
   invalid_request|stale_pointer|storage_failure|unknown_agent; `ReadAgentPage`
   the same four (`unknown_agent` only for a `through` read); `GetLiveWork`
   invalid_request|storage_failure (the request must name its session); `GetSidecarCursors`

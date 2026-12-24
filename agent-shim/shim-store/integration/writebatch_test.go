@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	storev1 "zettel/proto/store/v1"
+
+	"connectrpc.com/connect"
 )
 
 // TestWriteBatchCommitsRecordsAndCursorInOneTransaction is the durable-ack
@@ -249,5 +251,40 @@ func TestTheFileIdFilterAnswersEmptyForAFileWithNoCursor(t *testing.T) {
 	if len(got) != 0 {
 		t.Fatalf("the file_id filter answered %v for a file with no cursor, want nothing", got)
 	}
+	store.assertNoErrorRecords()
+}
+
+// TestWriteBatchAnswersAPageHoldingTheRowItWrote is the write that opens: the
+// page is read after the commit, so a catch-up from the newest line before the
+// write holds exactly the row the batch wrote.
+func TestWriteBatchAnswersAPageHoldingTheRowItWrote(t *testing.T) {
+	// Arrange.
+	store := startStore(t, storeOptions{})
+	ctx, cancel := callContext(t)
+	defer cancel()
+	cli := store.client()
+	shim := streamProducer(cli)
+	writeNumberedLines(ctx, t, shim, "main", 2)
+	mark := openSession(ctx, t, cli, "main", nil).GetNewest()
+
+	// Act.
+	res, err := cli.WriteBatch(ctx, connect.NewRequest(&storev1.WriteBatchRequest{
+		Producer:   shim.name,
+		WriteClass: shim.writeClass(),
+		Batch: &storev1.EntryBatch{Entries: []*storev1.StoreEntry{
+			shim.agentEntry("w-main-L3", "u-main-L3", frameLine(agentID("main"), responseFrame("main", "act-L3", "L3"))),
+		}},
+		ThenOpen: &storev1.OpenAgentSessionRequest{
+			Agent:    agentID("main"),
+			Opening:  &storev1.OpenAgentSessionRequest_KnownThrough{KnownThrough: mark},
+			PageOnly: true,
+		},
+	}))
+
+	// Assert.
+	if err != nil {
+		t.Fatalf("WriteBatch = %v, want nil", err)
+	}
+	assertTexts(t, "the page the write answered", pageTexts(res.Msg.GetSuccess().GetOpened().GetSuccess().GetPage()), []string{"L3"})
 	store.assertNoErrorRecords()
 }

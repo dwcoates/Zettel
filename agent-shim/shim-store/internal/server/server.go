@@ -261,7 +261,25 @@ func logOwnFailure(log *logging.Logger, operation string, ref *refusal, fields l
 
 // ---- WriteBatch ----
 
+// WriteBatch writes the batch and then, for a request that states `then_open`,
+// performs that open and answers it with the write.
+//
+// THE OPEN RUNS ONCE writeBatch HAS RETURNED: the batch is committed and
+// published, so the page holds its rows, and the commit order is released, so
+// no other write waits on a page being read. A write that failed opens nothing.
 func (s *Server) WriteBatch(ctx context.Context, req *connect.Request[storev1.WriteBatchRequest]) (*connect.Response[storev1.WriteBatchResponse], error) {
+	written, err := s.writeBatch(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if then, success := req.Msg.GetThenOpen(), written.Msg.GetSuccess(); then != nil && success != nil {
+		success.Opened = s.openAgentSession(ctx, storev1connect.ShimStoreWriteBatchProcedure, req.Header(), then).Msg
+	}
+	return written, nil
+}
+
+// writeBatch is WriteBatch's write: the batch, durable or refused.
+func (s *Server) writeBatch(ctx context.Context, req *connect.Request[storev1.WriteBatchRequest]) (*connect.Response[storev1.WriteBatchResponse], error) {
 	msg := req.Msg
 	attribution := batchAttribution(msg.GetBatch())
 	attribution.WriteClass = writeClassOf(msg.GetWriteClass()).String()
@@ -432,26 +450,32 @@ func (s *Server) publish(log *logging.Logger, producer string, lines []LineWritt
 // ---- OpenAgentSession ----
 
 func (s *Server) OpenAgentSession(ctx context.Context, req *connect.Request[storev1.OpenAgentSessionRequest]) (*connect.Response[storev1.OpenAgentSessionResponse], error) {
-	msg := req.Msg
+	return s.openAgentSession(ctx, storev1connect.ShimStoreOpenAgentSessionProcedure, req.Header(), req.Msg), nil
+}
+
+// openAgentSession performs one open, whichever procedure asked for it:
+// OpenAgentSession itself, or a write's `then_open`. Its records name that
+// procedure and the call's request id.
+func (s *Server) openAgentSession(ctx context.Context, procedure string, header http.Header, msg *storev1.OpenAgentSessionRequest) *connect.Response[storev1.OpenAgentSessionResponse] {
 	agentID := msg.GetAgent().GetValue()
-	log := s.rpcLogger(storev1connect.ShimStoreOpenAgentSessionProcedure, req.Header()).With(logging.Fields{AgentID: agentID, BookAgentID: agentID})
+	log := s.rpcLogger(procedure, header).With(logging.Fields{AgentID: agentID, BookAgentID: agentID})
 	log.LogVerbose(logging.Fields{Operation: "store.rpc.open-agent-session", AgentID: agentID},
 		"open opening={opening} page_only={page_only}", logging.Values{"opening": openingOf(msg).String(), "page_only": msg.GetPageOnly()})
 
 	if ref := validateOpenAgentSessionRequest(msg); ref != nil {
 		logRefusal(log, "store.rpc.open-agent-session", ref, logging.Fields{AgentID: agentID})
-		return openFailure(ref), nil
+		return openFailure(ref)
 	}
 
-	opened, err := s.store.OpenPage(correlated(ctx, req.Header()), agentID, openingOf(msg))
+	opened, err := s.store.OpenPage(correlated(ctx, header), agentID, openingOf(msg))
 	if err != nil {
 		ref := storeFailure(ctx, log, "store.rpc.open-agent-session", err, logging.Fields{AgentID: agentID})
-		return openFailure(ref), nil
+		return openFailure(ref)
 	}
 	if opened.Page == nil {
 		ref := refuseClass(classStorage, SiteDatabaseFailure, "", "the store produced no page for this open")
 		logOwnFailure(log, "store.rpc.open-agent-session", ref, logging.Fields{AgentID: agentID})
-		return openFailure(ref), nil
+		return openFailure(ref)
 	}
 
 	// A PAGE-ONLY OPEN MINTS NOTHING. OpenAgentSession is unary and the service
@@ -468,14 +492,14 @@ func (s *Server) OpenAgentSession(ctx context.Context, req *connect.Request[stor
 				Page:   opened.Page,
 				Newest: opened.Newest,
 			}},
-		}), nil
+		})
 	}
 
 	token, err := s.tokens.mint(agentID, opened.PinSeq)
 	if err != nil {
 		ref := refuseClass(classStorage, SiteDatabaseFailure, "", err.Error())
 		logOwnFailure(log, "store.rpc.open-agent-session", ref, logging.Fields{AgentID: agentID})
-		return openFailure(ref), nil
+		return openFailure(ref)
 	}
 	log.LogVerbose(logging.Fields{Operation: "store.rpc.open-agent-session", AgentID: agentID, WatchTokenHash: tokenHash(token), WriteSeq: opened.PinSeq},
 		"reading session opened lines={lines}", logging.Values{"lines": len(opened.Page.GetLines())})
@@ -485,7 +509,7 @@ func (s *Server) OpenAgentSession(ctx context.Context, req *connect.Request[stor
 			Watch:  &storev1.AgentSessionToken{Value: token},
 			Newest: opened.Newest,
 		}},
-	}), nil
+	})
 }
 
 // openingOf reads the request's `opening` arm, UNSET being the repaint, and
