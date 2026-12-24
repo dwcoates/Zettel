@@ -710,6 +710,8 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 			Lifecycles:      testRegistry(&fakeDB{}),
 			ColdDown:        func(ids.WorkspaceID, time.Time, bool) {},
 			VisitDown:       func(ids.WorkspaceID, time.Time) {},
+			IdleDown:        func(ids.WorkspaceID, time.Time) {},
+			ContextTokens:   func(ids.WorkspaceID) int64 { return 0 },
 			Restore:         func(ids.WorkspaceID, func(error)) {},
 			HandedOver:      func(error) bool { return false },
 			Clock:           clocktest.New(now),
@@ -722,6 +724,11 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 			KeepaliveSpent:  func(ids.WorkspaceID) *conversationv1.VendorTokens { return &conversationv1.VendorTokens{} },
 			NetworkStanding: func() (netstate.Verdict, bool) { return netstate.Verdict{}, false },
 		}
+	}
+	// Every refusal below is of the one collaborator its case strips, which
+	// holds only while the full set is accepted.
+	if _, err := New(full()); err != nil {
+		t.Fatalf("New with every collaborator: %v", err)
 	}
 	tests := []struct {
 		name  string
