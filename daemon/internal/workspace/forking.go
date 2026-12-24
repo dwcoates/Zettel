@@ -11,6 +11,7 @@ import (
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/followserving"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/resolve/feed"
@@ -87,14 +88,21 @@ var ErrForkNothingFinished = errors.New("workspace: the fork's parent has no fin
 var ErrForkParentMoved = errors.New("workspace: the fork's parent is served by another daemon")
 
 // errForkParentUnconnected is a parent this daemon serves whose shim runs and
-// is not connected here: it is being brought up, adopted or handed on.
+// is not connected here: it is being adopted, handed on, or stopped.
 var errForkParentUnconnected = errors.New("workspace: a shim runs the fork's parent and this daemon is not connected to it")
 
 // DefaultForkConnectBound bounds a fork's wait for this daemon to connect to its
-// parent's running shim: the longest a spawned shim has to report itself
-// listening, which is just over twice the slowest measured (see
-// shimclient.ShimReadyBound), and longer than an adoption's own bound.
-const DefaultForkConnectBound = shimclient.ShimReadyBound
+// parent's running shim, or to see it gone. Two things put a held lock beside no
+// connection: a survivor being adopted, and a shim being stopped; the bound is
+// one of each at its own bound. A shim being spawned is not one of them: it
+// takes the lock in StartSession, which this daemon calls connected.
+const DefaultForkConnectBound = shimclient.DefaultAdoptBound + shimclient.GracefulKillBound
+
+// DefaultForkHoldBound bounds how long a parent stays held for another daemon's
+// fork. The hold covers that daemon's ForkSession and two local calls: over the
+// 19 forks of the 14 days to 2026-12-24, a hold took 0.38s at the median and
+// 1.31s at the worst, so the bound is about 3 times the worst.
+const DefaultForkHoldBound = 4 * time.Second
 
 // madeFork is what one fork answered: the vendor id to resume, and its lineage.
 type madeFork struct {
@@ -248,11 +256,30 @@ func wholeForkPoint(at int64) *conversationv1.ForkCut {
 // daemon serving PARENT holds its turn sequence.
 func (f *Fleet) withParentHeld(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, use ForkUse) error {
 	return f.askForkParent(ctx, log, parent,
-		func() error { return f.HoldForkPoint(ctx, log, parent, use) },
+		func() error { return f.HoldForkPoint(ctx, log, parent, f.servedThroughout(log, parent, use)) },
 		func(address string) error {
 			log.Info(opBringUp, "another daemon serves the fork's parent; it holds the parent and names the fork point", dlog.Context{"address": address})
 			return f.deps.ForkPeers.Hold(ctx, address, parent, use)
 		})
+}
+
+// servedThroughout is USE, refusing what it made when this daemon stopped serving
+// PARENT meanwhile. A move waits for the hold to end, but a handover that gave up
+// on offering the workspace whole hands it over without waiting, and the daemon
+// that has it then delivers its prompts.
+func (f *Fleet) servedThroughout(log dlog.Logger, parent ids.WorkspaceID, use ForkUse) ForkUse {
+	return func(ctx context.Context, cut *conversationv1.ForkCut) error {
+		if err := use(ctx, cut); err != nil {
+			return err
+		}
+		err := f.ServesForkParent(ctx, log, parent)
+		if errors.Is(err, ErrForkParentMoved) {
+			log.Error(opBringUp, "the fork's parent was handed to another daemon while the fork was made; the fork is not used", dlog.Context{"cause": err.Error()})
+			// NOT ErrForkParentMoved, which says nothing was made.
+			return fmt.Errorf("%w: the parent %q was handed to another daemon while the fork was made: %s", ErrForkRefused, parent, err)
+		}
+		return err
+	}
 }
 
 // askForkParent asks the daemon serving PARENT: HERE when this one does, and
@@ -262,18 +289,16 @@ func (f *Fleet) withParentHeld(ctx context.Context, log dlog.Logger, parent ids.
 // not serve the parent, or that is gone, held nothing and ran nothing, so where
 // the parent went is read again; each daemon is asked at most once.
 func (f *Fleet) askForkParent(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, here func() error, there func(address string) error) error {
-	asked := map[string]bool{}
-	var moved error
+	var trail followserving.Trail
 	for {
 		address, err := f.forkParentDaemon(ctx, log, parent)
 		if err != nil {
 			return err
 		}
-		if asked[address] {
+		if first, moved := trail.Ask(address); !first {
 			log.Error(opBringUp, "no daemon asked serves the fork's parent; no fork is made", dlog.Context{"address": address, "cause": moved.Error()})
 			return fmt.Errorf("%w: no daemon asked serves the parent %q: %w", ErrForkRefused, parent, moved)
 		}
-		asked[address] = true
 		if address == "" {
 			err = here()
 		} else {
@@ -283,7 +308,7 @@ func (f *Fleet) askForkParent(ctx context.Context, log dlog.Logger, parent ids.W
 			return err
 		}
 		log.Info(opBringUp, "the daemon asked no longer serves the fork's parent; where it went is read again", dlog.Context{"address": address, "cause": err.Error()})
-		moved = err
+		trail.Moved(err)
 	}
 }
 
@@ -306,8 +331,9 @@ func (f *Fleet) forkParentDaemon(ctx context.Context, log dlog.Logger, parent id
 	return address, nil
 }
 
-// servedHere refuses, with ErrForkParentMoved, a parent another daemon serves.
-func (f *Fleet) servedHere(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID) error {
+// ServesForkParent refuses, with ErrForkParentMoved, a parent another daemon
+// serves.
+func (f *Fleet) ServesForkParent(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID) error {
 	address, err := f.forkParentDaemon(ctx, log, parent)
 	if err != nil {
 		return err
@@ -331,14 +357,14 @@ func (f *Fleet) HoldForkPoint(ctx context.Context, log dlog.Logger, parent ids.W
 	}
 	// ASKED BEFORE THE HOLD TOO: an adoption under way is waited out while the
 	// parent's deliveries, which that adoption may bring, are free to run.
-	if err := f.servedHere(ctx, log, parent); err != nil {
+	if err := f.ServesForkParent(ctx, log, parent); err != nil {
 		return err
 	}
 	return f.onceConnected(ctx, log, parent, func() error {
 		return f.deps.Deliveries.Exclusively(ctx, parent, forkCall, func(ctx context.Context) error {
-			// ASKED UNDER THE HOLD: a workspace moves only once no call stands on
-			// it, so what is served here now is served here until the hold ends.
-			if err := f.servedHere(ctx, log, parent); err != nil {
+			// ASKED UNDER THE HOLD: a move waits until no call stands on the
+			// workspace, so none is under way from here on.
+			if err := f.ServesForkParent(ctx, log, parent); err != nil {
 				return err
 			}
 			cut, err := f.forkPointHere(ctx, log, parent)
@@ -400,10 +426,15 @@ func (f *Fleet) onceConnected(ctx context.Context, log dlog.Logger, parent ids.W
 // forked only when the kernel lock a shim holds for its session's life is free,
 // and one that is held answers errForkParentUnconnected.
 func (f *Fleet) forkPointHere(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID) (*conversationv1.ForkCut, error) {
-	client, live := f.Client(parent)
-	if !live {
-		return f.unconnectedForkPoint(ctx, log, parent)
+	if client, live := f.Client(parent); live {
+		return shimForkPoint(ctx, log, client)
 	}
+	return f.unconnectedForkPoint(ctx, log, parent)
+}
+
+// shimForkPoint answers where the shim behind CLIENT says a fork of its
+// conversation ends.
+func shimForkPoint(ctx context.Context, log dlog.Logger, client shimclient.Client) (*conversationv1.ForkCut, error) {
 	resp, err := client.GetForkPoint(ctx, &shimv1.GetForkPointRequest{})
 	if err != nil {
 		if cut := startCut(ctx, log, "the parent shim's fork point", err); cut != nil {
@@ -470,14 +501,15 @@ func (f *Fleet) ProbeForkPoint(ctx context.Context, log dlog.Logger, parent ids.
 // LocalProbeForkPoint is ProbeForkPoint for a parent this daemon serves:
 // ErrForkParentMoved when it does not.
 //
-// IT HOLDS NOTHING UNLESS THE PARENT'S SHIM RUNS UNCONNECTED. A move detaches
-// the shim before this daemon's standing changes, and only the hold, which waits
-// a move out, tells that from a shim still coming up.
+// IT HOLDS NOTHING WHEN THE PARENT'S SHIM IS CONNECTED. A move detaches the shim
+// before this daemon's standing changes, and only the hold, which waits a move
+// out, tells that from a parent no shim runs.
 func (f *Fleet) LocalProbeForkPoint(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID) error {
-	if err := f.servedHere(ctx, log, parent); err != nil {
+	if err := f.ServesForkParent(ctx, log, parent); err != nil {
 		return err
 	}
-	if _, err := f.forkPointHere(ctx, log, parent); !errors.Is(err, errForkParentUnconnected) {
+	if client, live := f.Client(parent); live {
+		_, err := shimForkPoint(ctx, log, client)
 		return err
 	}
 	return f.HoldForkPoint(ctx, log, parent, func(context.Context, *conversationv1.ForkCut) error { return nil })
@@ -485,66 +517,55 @@ func (f *Fleet) LocalProbeForkPoint(ctx context.Context, log dlog.Logger, parent
 
 // ForkableLatch answers a channel closed once a fork of PARENT, met in its
 // first turn, is worth asking for again: that turn ended, or whether it did can
-// no longer be told and the next attempt says why. LIFETIME bounds the wait on
-// another daemon, and its end closes nothing: the held create is the next
-// daemon's then.
+// no longer be told and the next attempt says why. LIFETIME bounds the wait, and
+// its end closes nothing: the held create is the next daemon's then.
 func (f *Fleet) ForkableLatch(lifetime context.Context, log dlog.Logger, parent ids.WorkspaceID, ends TurnEnds) <-chan struct{} {
-	address, err := f.forkParentDaemon(lifetime, log, parent)
-	if err == nil && address == "" {
-		var latch <-chan struct{}
-		if latch, err = f.LocalForkableLatch(lifetime, log, parent, ends); err == nil {
-			return latch
-		}
-	}
 	done := make(chan struct{})
-	if err != nil {
-		if lifetime.Err() != nil {
-			return done
-		}
-		log.Info(opBringUp, "the fork's parent could not be waited on; the create is tried again at once", dlog.Context{"parent": string(parent), "cause": err.Error()})
-		close(done)
-		return done
-	}
 	// A wait, not work: it stands for as long as the parent's turn runs.
-	inflight.Standing(func() { f.awaitForkable(lifetime, log, address, parent, done) })
+	inflight.Standing(func() { f.awaitForkable(lifetime, log, parent, ends, done) })
 	return done
 }
 
-// awaitForkable closes DONE once the daemon at ADDRESS has seen PARENT finish a
-// turn, or can no longer be waited on, and never when LIFETIME ended the wait.
-func (f *Fleet) awaitForkable(lifetime context.Context, log dlog.Logger, address string, parent ids.WorkspaceID, done chan<- struct{}) {
-	err := f.deps.ForkPeers.Await(lifetime, address, parent)
+// awaitForkable closes DONE once PARENT has finished a turn, or can no longer be
+// waited on, and never when LIFETIME ended the wait. A parent that moves is
+// waited on where it went.
+func (f *Fleet) awaitForkable(lifetime context.Context, log dlog.Logger, parent ids.WorkspaceID, ends TurnEnds, done chan<- struct{}) {
+	err := f.askForkParent(lifetime, log, parent,
+		func() error { return f.LocalAwaitForkable(lifetime, log, parent, ends) },
+		func(address string) error { return f.deps.ForkPeers.Await(lifetime, address, parent) })
 	if lifetime.Err() != nil {
 		return
 	}
 	if err != nil {
-		log.Info(opBringUp, "the wait on the daemon serving the fork's parent ended without a finished turn", dlog.Context{
-			"parent": string(parent), "address": address, "cause": err.Error(),
+		log.Info(opBringUp, "the wait for the fork's parent to finish a turn ended without one; the create is tried again at once", dlog.Context{
+			"parent": string(parent), "cause": err.Error(),
 		})
 	}
 	close(done)
 }
 
-// LocalForkableLatch is ForkableLatch for a parent this daemon serves:
-// ErrForkParentMoved when it does not.
+// LocalAwaitForkable returns once a fork of PARENT, which this daemon serves,
+// could be made, or with why it could not be: ErrForkParentMoved, or the bounce
+// registry's own, once the parent is another daemon's.
 //
-// THE LATCH IS TAKEN, THEN THE TURN IS LOOKED AT: a turn that ended after the
-// caller looked, and before the latch was taken, would otherwise never release
-// it.
-func (f *Fleet) LocalForkableLatch(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, ends TurnEnds) (<-chan struct{}, error) {
-	if err := f.servedHere(ctx, log, parent); err != nil {
-		return nil, err
+// THE LATCH IS TAKEN, THEN THE TURN IS LOOKED AT, so a turn that ends between the
+// two is not missed. A PARENT THAT MOVES MID-TURN ENDS NO TURN HERE, so every
+// session change looks again.
+func (f *Fleet) LocalAwaitForkable(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, ends TurnEnds) error {
+	ended := ends.Next(parent)
+	for {
+		moved := f.sessionsMoved.Changed()
+		if err := f.LocalProbeForkPoint(ctx, log, parent); !errors.Is(err, ErrForkNothingFinished) {
+			return err
+		}
+		select {
+		case <-ended:
+			return nil
+		case <-moved:
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		}
 	}
-	latch := ends.Next(parent)
-	if _, err := f.forkPointHere(ctx, log, parent); !errors.Is(err, ErrForkNothingFinished) {
-		log.Info(opPendingCreate, "the fork's parent has a finished turn, or its fork would be refused for another reason; nothing is waited for", dlog.Context{
-			"parent": string(parent), "probe": errText(err),
-		})
-		done := make(chan struct{})
-		close(done)
-		return done, nil
-	}
-	return latch, nil
 }
 
 // forkThrough asks the child's shim for the vendor's fork at POINT of the

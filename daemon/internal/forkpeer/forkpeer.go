@@ -26,14 +26,17 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptroute"
+	"zettel/daemon/internal/protoarm"
+	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/workspace"
 )
 
 const op = "daemon.forkpeer"
 
-// DefaultAnswerBound bounds one answer from the serving daemon: it may first
-// wait out a call standing on the parent, as a forwarded prompt does.
-const DefaultAnswerBound = promptroute.DefaultForwardBound
+// DefaultAnswerBound bounds one answer from the serving daemon, which may first
+// wait out, each within its own bound, its adoption of the parent, its connection
+// to the parent's shim, and another fork's hold on the parent.
+const DefaultAnswerBound = rollout.DefaultAdoptionWaitBound + workspace.DefaultForkConnectBound + workspace.DefaultForkHoldBound
 
 // Deps are the peers' collaborators. All are required but AnswerBound.
 type Deps struct {
@@ -99,9 +102,9 @@ func (p *Peers) Probe(ctx context.Context, address string, parent ids.WorkspaceI
 }
 
 // Await implements workspace.ForkPeers. It waits as long as the parent's turn
-// runs, which has no expected time: CTX, the serving daemon's end and the
-// workspace's move are what end it. A wait that ends without a finished turn
-// refuses nothing, so it is its caller's to record.
+// runs, which has no expected time: CTX ends it, and so does the serving daemon
+// when it stops or the parent moves off it, with ErrForkParentMoved. A wait that
+// ends without a finished turn refuses nothing, so it is its caller's to record.
 func (p *Peers) Await(ctx context.Context, address string, parent ids.WorkspaceID) error {
 	req := &zettelv1.HoldForkPointRequest{Purpose: &zettelv1.HoldForkPointRequest_Await{Await: &zettelv1.HoldForkPointAwait{}}}
 	return p.askForkable(ctx, address, parent, req, 0)
@@ -141,7 +144,12 @@ func (p *Peers) Hold(ctx context.Context, address string, parent ids.WorkspaceID
 	if err := use(ctx, held.GetCut()); err != nil {
 		return err
 	}
-	return p.recorded(ctx, address, parent, p.release(ctx, address, parent, held.GetHoldId()))
+	err = p.release(ctx, address, parent, held.GetHoldId())
+	if err != nil && errors.Is(ctx.Err(), context.Canceled) {
+		// The call that kept the hold ended with its caller.
+		err = callerLeft(ctx, parent)
+	}
+	return p.recorded(ctx, address, parent, err)
 }
 
 // release ends the hold HOLDID, answering nil only when it stood until now. The
@@ -233,7 +241,11 @@ func (p *Peers) open(ctx context.Context, address string, parent ids.WorkspaceID
 	case *zettelv1.HoldForkPointError_NoPoint:
 		return nil, nil, refused(parent, cause.NoPoint.GetDetail())
 	default:
-		return nil, nil, refused(parent, fmt.Sprintf("it answered %T", cause))
+		arm, ok := protoarm.Name(resp.GetError().ProtoReflect(), "cause")
+		if !ok {
+			return nil, nil, refused(parent, "it answered neither a point nor why there is none")
+		}
+		return nil, nil, refused(parent, "it answered "+string(arm))
 	}
 }
 
@@ -242,15 +254,32 @@ func (p *Peers) open(ctx context.Context, address string, parent ids.WorkspaceID
 func unasked(ctx, callCtx context.Context, address string, parent ids.WorkspaceID, err error) error {
 	switch {
 	case errors.Is(ctx.Err(), context.Canceled):
-		return fmt.Errorf("forkpeer: the caller went away while the daemon serving %q was asked: %w", parent, errors.Join(ctx.Err(), context.Cause(ctx)))
+		return callerLeft(ctx, parent)
 	case promptroute.TargetGone(err):
 		// A daemon that ended serves nothing, so where the parent went is read
 		// again; a row still naming the ended daemon refuses the fork.
 		return fmt.Errorf("%w: the daemon at %s, which served %q, no longer runs: %w", workspace.ErrForkParentMoved, address, parent, err)
+	case context.Cause(callCtx) != nil:
+		return unreached(address, parent, context.Cause(callCtx))
+	case connect.CodeOf(err) == connect.CodeCanceled:
+		// Its caller is still here, so it is that daemon's serving that ended.
+		return fmt.Errorf("%w: the daemon at %s stopped serving while it was asked about %q: %w", workspace.ErrForkParentMoved, address, parent, err)
+	case connect.CodeOf(err) == connect.CodeUnavailable:
+		return unreached(address, parent, err)
 	case connect.CodeOf(err) == connect.CodeUnimplemented:
 		return refused(parent, "it runs an older version of Zettel that cannot name a fork point; fork again once the workspace has moved off it")
 	}
-	return fmt.Errorf("%w: the daemon serving %q at %s could not be reached: %w", workspace.ErrForkRefused, parent, address, endOf(callCtx, err))
+	return fmt.Errorf("%w: the daemon serving %q at %s failed to answer: %w", workspace.ErrForkRefused, parent, address, err)
+}
+
+// callerLeft is a call whose caller, whose context is CTX, went away.
+func callerLeft(ctx context.Context, parent ids.WorkspaceID) error {
+	return fmt.Errorf("forkpeer: the caller went away while the daemon serving %q was asked: %w", parent, errors.Join(ctx.Err(), context.Cause(ctx)))
+}
+
+// unreached is a fork whose parent's daemon at ADDRESS no answer came from.
+func unreached(address string, parent ids.WorkspaceID, err error) error {
+	return fmt.Errorf("%w: the daemon serving %q at %s could not be reached: %w", workspace.ErrForkRefused, parent, address, err)
 }
 
 // refused is a fork the daemon serving PARENT gave no usable point for.

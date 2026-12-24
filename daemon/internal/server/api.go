@@ -124,7 +124,8 @@ type Deps struct {
 	ForkPoints ForkPoints
 	// TurnEnds answers the turn-end latches HoldForkPoint's wait stands on.
 	TurnEnds workspace.TurnEnds
-	// ForkHoldBound bounds one held parent; zero means DefaultForkHoldBound.
+	// ForkHoldBound bounds one held parent; zero means
+	// workspace.DefaultForkHoldBound.
 	ForkHoldBound time.Duration
 	// Drain backs UpdateShutdownSchedule.
 	Drain drain.Controller

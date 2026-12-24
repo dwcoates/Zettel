@@ -4707,14 +4707,16 @@ func (v *fakeVerbs) LinkFollowsOf(context.Context, ids.WorkspaceID, []wsm.Worksp
 }
 
 // fakeForkPoints answers about the fork parents this daemon serves. Each hold
-// hands cut to its use and reports the use's return on returned; each latch
-// taken is announced on waiting.
+// hands cut to its use and reports the use's return on returned; each await is
+// announced on waiting and stands until latch closes.
 type fakeForkPoints struct {
 	cut      *conversationv1.ForkCut
 	probeErr error
 	latch    chan struct{}
-	latchErr error
+	awaitErr error
 	holdErr  error
+	// servesErr answers ServesForkParent.
+	servesErr error
 	// afterUse is what a hold answers once its use returned.
 	afterUse error
 	returned chan error
@@ -4739,9 +4741,21 @@ func (f *fakeForkPoints) LocalProbeForkPoint(context.Context, dlog.Logger, ids.W
 	return f.probeErr
 }
 
-func (f *fakeForkPoints) LocalForkableLatch(context.Context, dlog.Logger, ids.WorkspaceID, workspace.TurnEnds) (<-chan struct{}, error) {
+func (f *fakeForkPoints) LocalAwaitForkable(ctx context.Context, _ dlog.Logger, _ ids.WorkspaceID, _ workspace.TurnEnds) error {
 	if f.waiting != nil {
 		close(f.waiting)
 	}
-	return f.latch, f.latchErr
+	if f.awaitErr != nil {
+		return f.awaitErr
+	}
+	select {
+	case <-f.latch:
+		return nil
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+}
+
+func (f *fakeForkPoints) ServesForkParent(context.Context, dlog.Logger, ids.WorkspaceID) error {
+	return f.servesErr
 }

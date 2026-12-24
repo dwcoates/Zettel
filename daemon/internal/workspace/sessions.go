@@ -3947,6 +3947,12 @@ func (f *Fleet) teardown(ctx context.Context, ws ids.WorkspaceID, session *live,
 		Reason: reason,
 		Force:  force,
 	})
+	// THE SHIM IS GONE ONLY NOW. The entry left the map before the kill, so a
+	// wait that then met the workspace's lock still held (a fork's,
+	// onceConnected) is told again once it is free.
+	f.mu.Lock()
+	f.movedLocked()
+	f.mu.Unlock()
 	// THE VIEWS ARE TOLD HERE, not left to the connectivity feed, AND ON EVERY
 	// PATH OUT. The watcher was closed above, so the client's own LinkDead
 	// publish has nobody left to route it: whether the views ever saw the death

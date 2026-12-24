@@ -141,6 +141,9 @@ type server struct {
 	answer        *zettelv1.HoldForkPointResponse
 	releaseAnswer *zettelv1.ReleaseForkPointResponse
 	releaseErr    error
+	// holdErr and releaseSilent fail a question, and leave a release unanswered.
+	holdErr       error
+	releaseSilent bool
 	// silent, when set, leaves every question unanswered until its caller goes.
 	silent bool
 	// ended is closed once a question's call has ended here.
@@ -160,8 +163,8 @@ func (s *server) HoldForkPoint(ctx context.Context, req *connect.Request[zettelv
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	if s.answer == nil {
-		return nil
+	if s.holdErr != nil || s.answer == nil {
+		return s.holdErr
 	}
 	if err := stream.Send(s.answer); err != nil {
 		return err
@@ -176,9 +179,13 @@ func (s *server) HoldForkPoint(ctx context.Context, req *connect.Request[zettelv
 	return nil
 }
 
-func (s *server) ReleaseForkPoint(_ context.Context, req *connect.Request[zettelv1.ReleaseForkPointRequest]) (*connect.Response[zettelv1.ReleaseForkPointResponse], error) {
+func (s *server) ReleaseForkPoint(ctx context.Context, req *connect.Request[zettelv1.ReleaseForkPointRequest]) (*connect.Response[zettelv1.ReleaseForkPointResponse], error) {
 	s.released = append(s.released, req.Msg.GetHoldId())
 	s.forwarded = append(s.forwarded, req.Header().Get(promptroute.ForwardedHeader))
+	if s.releaseSilent {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
 	if s.releaseErr != nil {
 		return nil, s.releaseErr
 	}
@@ -289,8 +296,15 @@ func TestEveryQuestionReadsTheServingDaemonsErrorArm(t *testing.T) {
 		},
 		{
 			name:  "an unknown workspace",
-			error: &zettelv1.HoldForkPointError{Cause: &zettelv1.HoldForkPointError_UnknownWorkspace{}},
+			error: &zettelv1.HoldForkPointError{Cause: &zettelv1.HoldForkPointError_UnknownWorkspace{UnknownWorkspace: &zettelv1.HoldForkPointUnknownWorkspace{}}},
 			want:  []error{workspace.ErrForkRefused},
+			text:  "it answered unknown_workspace",
+		},
+		{
+			name:  "no reason at all",
+			error: &zettelv1.HoldForkPointError{},
+			want:  []error{workspace.ErrForkRefused},
+			text:  "neither a point nor why",
 		},
 	}
 	for _, tc := range cases {
@@ -328,7 +342,7 @@ func TestEveryQuestionRefusesAnAnswerItCannotUse(t *testing.T) {
 		{name: "a hold answered forkable", question: "hold", answer: forkableAnswer(), text: "a malformed answer"},
 		{name: "a hold with no id", question: "hold", answer: heldAnswer(""), text: "a malformed answer"},
 		{name: "a hold with no point", question: "hold", answer: heldAnswerAt("hold-1", nil), text: "a malformed answer"},
-		{name: "a call ended with no answer", question: "probe", answer: nil, text: "could not be reached"},
+		{name: "a call ended with no answer", question: "probe", answer: nil, text: "failed to answer"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -387,6 +401,8 @@ func TestADaemonThatDoesNotAnswerRefusesTheForkAndSaysWhy(t *testing.T) {
 	}{
 		{name: "a probe out of time", question: "probe", arrange: func(s *server) { s.silent = true }, text: "did not answer within 20ms"},
 		{name: "a hold out of time", question: "hold", arrange: func(s *server) { s.silent = true }, text: "did not answer within 20ms"},
+		{name: "a daemon going away", question: "probe", arrange: func(s *server) { s.holdErr = connect.NewError(connect.CodeUnavailable, errors.New("going away")) }, text: "could not be reached"},
+		{name: "a daemon that broke", question: "hold", arrange: func(s *server) { s.holdErr = connect.NewError(connect.CodeInternal, errors.New("boom")) }, text: "failed to answer"},
 		{name: "a probe of an older version", question: "probe", text: "an older version of Zettel"},
 		{name: "a hold on an older version", question: "hold", text: "an older version of Zettel"},
 	}
@@ -399,7 +415,10 @@ func TestADaemonThatDoesNotAnswerRefusesTheForkAndSaysWhy(t *testing.T) {
 			if tc.arrange != nil {
 				s, _ := newServer(t, nil)
 				tc.arrange(s)
-				address, deps.AnswerBound = s.address, bound
+				address = s.address
+				if s.silent {
+					deps.AnswerBound = bound
+				}
 			}
 			deps.Log = log
 
@@ -413,6 +432,24 @@ func TestADaemonThatDoesNotAnswerRefusesTheForkAndSaysWhy(t *testing.T) {
 			records := log.Records()
 			if len(records) != 1 || records[0].Level != "error" || records[0].Context["address"] != address {
 				t.Fatalf("records = %+v, want one error naming the address", records)
+			}
+		})
+	}
+}
+
+func TestADaemonThatStopsServingWhileAskedServesTheParentNoMore(t *testing.T) {
+	for _, question := range []string{"probe", "await", "hold"} {
+		t.Run(question, func(t *testing.T) {
+			// Arrange
+			s, p := newServer(t, nil)
+			s.holdErr = connect.NewError(connect.CodeCanceled, context.Canceled)
+
+			// Act
+			err := calls(p)[question](s.address)
+
+			// Assert
+			if !errors.Is(err, workspace.ErrForkParentMoved) {
+				t.Fatalf("%s = %v, want the parent read as moved", question, err)
 			}
 		})
 	}
@@ -528,6 +565,24 @@ func TestHoldRefusesAForkWhoseReleaseDidNotProveTheHold(t *testing.T) {
 				t.Fatalf("Hold = %v, want a refusal saying %q", err, tc.text)
 			}
 		})
+	}
+}
+
+func TestAReleaseNotAnsweredWithinTheBoundRefusesTheFork(t *testing.T) {
+	// Arrange: the bound is shortened only once the point is held, so it is the
+	// release alone that runs out of it.
+	s, p := newServer(t, heldAnswer("hold-1"))
+	s.releaseSilent = true
+
+	// Act
+	err := p.Hold(context.Background(), s.address, parent, func(context.Context, *conversationv1.ForkCut) error {
+		p.deps.AnswerBound = 20 * time.Millisecond
+		return nil
+	})
+
+	// Assert
+	if !errors.Is(err, workspace.ErrForkRefused) || !strings.Contains(err.Error(), "did not answer within 20ms") {
+		t.Fatalf("Hold = %v, want a refusal naming the bound", err)
 	}
 }
 

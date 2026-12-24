@@ -1174,7 +1174,7 @@ func (v *verbs) forkableParentSession(ctx context.Context, log dlog.Logger, pare
 				fmt.Sprintf("workspace %q is still in its conversation's first turn, and a fork carries only finished turns, so this fork would carry nothing: "+
 					"create the workspace with a fresh context and put what it must know in the initial prompt, or fork once that turn has ended", parent), false, parent)
 		}
-		// forkPoint recorded why at ERROR, where the parent's shim answered.
+		// Why was recorded at ERROR where it was found (ProbeForkPoint).
 		return wsm.Session{}, fmt.Errorf("fork from %q: %w", parent, err)
 	}
 	return parentConv.session, nil
