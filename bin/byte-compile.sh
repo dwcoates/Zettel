@@ -3,14 +3,24 @@
 # `byte-compile` suite's gate. Exits 1 when any file warns or fails, so a new
 # warning fails the merge gate instead of landing.
 #
-# The compile runs under bin/compile-prelude.el, which supplies the macro
-# shapes of the packages `emacs -Q' lacks.  The .elc files go to a directory of the run's own and
-# are removed with it: this script is a warning gate, not a build step.
-# loader.el loads every source by its full .el name with no suffix search, so
-# an .elc left in lisp/ shadows nothing, but lisp/ holds sources only.
+# THE MODULES COMPILE AS THE EDITOR HAS THEM COMPILED: the ones lisp/loader.el
+# names go through the cache of compiled modules (lisp/elisp-cache.el), each in
+# an Emacs of its own that sees the module and what it requires and nothing
+# else, into a cache of this run's own. Then what was compiled is loaded, in
+# loader.el's order, over the sources, as a deploy's reload does. So a module
+# that needs a macro it does not require, or whose compiled code does not
+# load, fails here and not in a running editor.
 #
-# With no argument it compiles every source. The test runner gives each source
-# a verdict of its own, by the protocol of its split harnesses:
+# The rest (loader.el, zettel.el, emacs/) compile one by one. Every file made
+# goes to a directory of the run's own and is removed with it: this script is
+# a gate, not a build step, and lisp/ holds sources only.
+#
+# With no argument it does all of that. The suite `compiled-modules' is the
+# modules' part alone (bin/compiled-modules.sh), since loading them reads them
+# all:
+#   --modules          compile loader.el's modules through the cache and load them
+# The suite `byte-compile' gives each source a verdict of its own, by the
+# protocol of the test runner's split harnesses, each compiled by itself:
 #   --list             print the sources, one a line, and compile nothing
 #   --only FILE[,FILE] compile these alone, and end each with the runner's
 #                      line `TESTRUN-ITEM <file> <seconds>`
@@ -31,8 +41,14 @@ is_source() {
 
 SOURCES=()
 ITEMS=0
+THROUGH_CACHE=0   # whether loader.el's modules compile through the cache and load
 case "${1:-}" in
+  --modules)
+    [ -f lisp/loader.el ] || { echo "byte-compile.sh: --modules needs lisp/loader.el, which names them" >&2; exit 2; }
+    THROUGH_CACHE=1
+    ;;
   ""|--list)
+    if [ -z "${1:-}" ] && [ -f lisp/loader.el ]; then THROUGH_CACHE=1; fi
     for f in lisp/*.el emacs/*.el; do
       if is_source "$f"; then SOURCES+=("$f"); fi
     done
@@ -68,6 +84,65 @@ fi
 OUT="$(mktemp -d "${TMPDIR:-/tmp}/byte-compile.XXXXXX")" || exit 1
 trap 'rm -rf "$OUT"' EXIT
 
+# Zettel's own files are this run's: its cache, and the log a loaded module
+# writes.
+export ZETTEL_HOME="$OUT/home" ZETTEL_STATE_DIR="$OUT/state"
+
+status=0
+compiled=0
+MODULES=""   # the modules the cache compiled, one a line
+
+# Loads every module the answer in ZETTEL_COMPILED names, compiled, and prints
+# one that does not load as a compile that said something is printed. The
+# editor's perspectives package is not part of a batch Emacs.
+LOAD_COMPILED='
+(let* ((answer (zettel-elisp-cache-answer (getenv "ZETTEL_COMPILED")))
+       (failed nil))
+  (dolist (entry (zettel-elisp-cache-read-manifest (plist-get answer :manifest) (plist-get answer :build)))
+    (when (plist-get entry :artifact)
+      (condition-case err
+          (zettel-elisp-cache-apply
+           (zettel-workspace--elisp-module-file default-directory (plist-get entry :module))
+           (zettel-elisp-cache-forms (plist-get entry :artifact)))
+        (error
+         (setq failed t)
+         (princ (format "=== lisp/%s.el\nits compiled code does not load: %S\n" (plist-get entry :module) err))))))
+  (setq kill-emacs-hook nil)
+  (kill-emacs (if failed 3 0)))'
+
+if [ "$THROUGH_CACHE" -eq 1 ]; then
+  # One compile at a time: the suite holds one core.
+  rc=0
+  answer="$(emacs -Q --batch -l lisp/home.el -l lisp/elisp-cache.el \
+                  -f zettel-elisp-cache-batch "$MODULE_DIR/" 1 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    printf '=== lisp/elisp-cache.el\nemacs exited %d\n%s\n' "$rc" "$answer"
+    echo 'FAIL: lisp/elisp-cache.el'
+    status=1
+  else
+    # A compile that ends well and clean says nothing at all.
+    if grep -q '^=== ' <<<"$answer"; then
+      sed '$d' <<<"$answer"
+      sed -n 's/^=== /FAIL: /p' <<<"$answer"
+      status=1
+    fi
+    MODULES="$(sed -n 's/^[^;"]*(zettel-workspace--load-module "\([^"]*\)").*/\1/p' lisp/loader.el)"
+    compiled="$(grep -c . <<<"$MODULES")"
+    rc=0
+    loaded="$(ZETTEL_COMPILED="$answer" emacs -Q --batch --eval '(defvar zettel-perspectives-external t)' \
+                    -l lisp/home.el -l lisp/elisp-cache.el -l lisp/loader.el --eval "$LOAD_COMPILED" 2>&1)" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      printf '=== the compiled modules, loaded in order\nemacs exited %d\n%s\n' "$rc" "$loaded"
+      if grep -q '^=== ' <<<"$loaded"; then
+        sed -n 's/^=== /FAIL: /p' <<<"$loaded"
+      else
+        echo 'FAIL: the compiled modules, loaded in order'
+      fi
+      status=1
+    fi
+  fi
+fi
+
 dest="(setq byte-compile-dest-file-function
         (lambda (f) (expand-file-name (concat (file-name-nondirectory f) \"c\") \"$OUT\")))"
 
@@ -75,13 +150,18 @@ dest="(setq byte-compile-dest-file-function
 # a library of Emacs's own (window.el, startup.el), and no compile may take one
 # for the library. It is also what lets the runner key a source on what it and
 # the sources it requires name (reuse.elispCompileReads).
-status=0
-for f in "${SOURCES[@]}"; do
+alone=0
+for f in ${SOURCES[@]+"${SOURCES[@]}"}; do
+  # A module the cache compiled is not compiled again.
+  case "$f" in
+    lisp/*) name="${f#lisp/}"; if grep -qxF "${name%.el}" <<<"$MODULES"; then continue; fi ;;
+  esac
+  alone=$((alone + 1))
   rc=0
   failed=0
   start="${EPOCHREALTIME:-}"
   start="${start//[!0-9]/}"
-  out="$(emacs -batch -Q -L :lisp -l bin/compile-prelude.el --eval "$dest" \
+  out="$(emacs -batch -Q -L :lisp --eval "$dest" \
                -f batch-byte-compile "$f" 2>&1)" || rc=$?
   # A COMPILE THAT DID NOT END WELL FAILS THE FILE whatever it printed: emacs
   # exiting nonzero is a failure the warning grep cannot be trusted to see.
@@ -105,6 +185,6 @@ for f in "${SOURCES[@]}"; do
 done
 
 if [ "$status" -eq 0 ]; then
-  printf 'byte-compile.sh: %d files compile with no warning\n' "${#SOURCES[@]}"
+  printf 'byte-compile.sh: %d files compile with no warning\n' "$((compiled + alone))"
 fi
 exit $status

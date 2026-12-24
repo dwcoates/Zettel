@@ -9,13 +9,10 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defvar zettel-workspace-test-pieces--ran nil "Every piece run, as (KEY WS), oldest first.")
 (defvar zettel-workspace-test-pieces--armed 0 "How often a turn was armed.")
-(defvar zettel-workspace-test-pieces--now 100.0 "What the stubbed clock answers.")
 (defvar zettel-workspace-test-pieces--step 0.0 "How long each piece takes on the stubbed clock.")
 
 (defmacro zettel-workspace-test-pieces--with (&rest body)
@@ -25,24 +22,23 @@ No turn runs but the ones BODY runs."
   `(zettel-workspace-test--with-clean-state
      (let ((zettel-workspace-test-pieces--ran nil)
            (zettel-workspace-test-pieces--armed 0)
-           (zettel-workspace-test-pieces--now 100.0)
            (zettel-workspace-test-pieces--step 0.0)
            (zettel-workspace-pieces-arm-function
             (lambda () (cl-incf zettel-workspace-test-pieces--armed))))
        (dolist (ws '("a" "b" "c"))
          (zettel-workspace--ws-put ws :ref (list :id (concat "id-" ws))))
-       (cl-letf (((symbol-function 'zettel-workspace--now) (lambda () zettel-workspace-test-pieces--now))
-                 ((symbol-function 'zettel-workspace--ws-current-name) #'ignore)
-                 ((symbol-function 'zettel-workspace-host-pending-selection-ref) #'ignore))
-         ,@body))))
+       (zettel-workspace-test--with-clock 100.0
+         (cl-letf (((symbol-function 'zettel-workspace--ws-current-name) #'ignore)
+                   ((symbol-function 'zettel-workspace-host-pending-selection-ref) #'ignore))
+           ,@body)))))
 
 (defun zettel-workspace-test-pieces--add (key ws)
   "Queue a piece KEY of workspace WS that records its run and takes the step."
   (zettel-workspace-pieces-add
    key (concat "id-" ws)
    (lambda (name)
-     (setq zettel-workspace-test-pieces--now
-           (+ zettel-workspace-test-pieces--now zettel-workspace-test-pieces--step))
+     (setq zettel-workspace-test--clock
+           (+ zettel-workspace-test--clock zettel-workspace-test-pieces--step))
      (setq zettel-workspace-test-pieces--ran
            (append zettel-workspace-test-pieces--ran (list (list key name)))))))
 

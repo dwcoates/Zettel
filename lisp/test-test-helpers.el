@@ -805,6 +805,8 @@ A zombie awaiting its reaper counts as gone: it holds no fds."
     ;; Assert
     (should-not (file-exists-p seen))))
 
+;;;; ---- Written files ----
+
 (ert-deftest zettel-workspace-test-helpers-write-bytes-writes-utf-8-under-a-new-directory ()
   "`zettel-workspace-test--write-bytes' makes the directory and writes UTF-8 bytes."
   (zettel-workspace-test--with-temp-dir dir "zettel-workspace-write-bytes-"
@@ -818,6 +820,15 @@ A zombie awaiting its reaper counts as gone: it holds no fds."
                        (insert-file-contents-literally file)
                        (buffer-string))
                      (unibyte-string #xc3 #xa9 ?\n))))))
+
+(ert-deftest zettel-workspace-test-helpers-cancel-all-timers-empties-both-registries ()
+  "`zettel-workspace-test--cancel-all-timers' cancels each timer and forgets it."
+  (let* ((timer (run-with-timer 3600 nil #'ignore))
+         (zettel-workspace--timers (list timer))
+         (zettel-workspace--keyed-timers (list (cons :test-key timer))))
+    (zettel-workspace-test--cancel-all-timers)
+    (should-not (memq timer timer-list))
+    (should (equal (list zettel-workspace--timers zettel-workspace--keyed-timers) '(nil nil)))))
 
 ;;;; ---- Source scans ----
 

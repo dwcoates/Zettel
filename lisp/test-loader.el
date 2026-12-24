@@ -296,28 +296,6 @@ its process (2026-12-23: this one did)."
   (declare (indent 1))
   `(zettel-workspace-test--with-temp-dir ,var "zettel-workspace-config-root" ,@body))
 
-(ert-deftest zettel-workspace-config-test-file-sha256-hashes-the-bytes ()
-  "A source's digest is the SHA-256 of its bytes on disk, non-ASCII included."
-  (zettel-workspace-config-test--with-root root
-    ;; Arrange
-    (let ((file (expand-file-name "lisp/glyphs.el" root))
-          (content ";; ⟢ — tree glyphs ├── └──\n"))
-      (zettel-workspace-test--write-bytes file content)
-      ;; Act / Assert
-      (should (equal (zettel-workspace--elisp-file-sha256 file)
-                     (secure-hash 'sha256 (encode-coding-string content 'utf-8)))))))
-
-(ert-deftest zettel-workspace-config-test-file-sha256-of-an-absent-file-is-nil ()
-  "An absent source has no digest."
-  (zettel-workspace-config-test--with-root root
-    ;; Arrange / Act / Assert
-    (should (null (zettel-workspace--elisp-file-sha256 (expand-file-name "lisp/ghost.el" root))))))
-
-(ert-deftest zettel-workspace-config-test-module-file-is-the-el-source ()
-  "A module's source is `lisp/NAME.el' under the root, never a `.elc'."
-  ;; Arrange / Act / Assert
-  (should (equal (zettel-workspace--elisp-module-file "/root/" "core") "/root/lisp/core.el")))
-
 (ert-deftest zettel-workspace-config-test-record-appends-in-load-order ()
   "Recording appends, so the record stays in load order."
   (zettel-workspace-config-test--with-root root
@@ -423,13 +401,115 @@ module); stubbed so here, the failing module is still recorded."
       ;; Assert
       (should (equal (mapcar #'car zettel-workspace--load-errors) '("probe"))))))
 
+;;;; ---- The compiled modules ----
+
+(defvar zettel-workspace-config-test--probe nil
+  "What the probe module set as it loaded.")
+
+(defmacro zettel-workspace-config-test--with-cached-probe (&rest body)
+  "Run BODY on a checkout, ROOT, whose one module, `probe', the cache holds.
+Loading the probe sets `zettel-workspace-config-test--probe' to `source' or to
+`compiled', by what was loaded.  Binds WARNS, the boot warnings, and ARTIFACT,
+the compiled code's name."
+  (declare (indent 0))
+  `(zettel-workspace-config-test--with-root root
+     (let ((process-environment (cons (concat "ZETTEL_HOME=" (expand-file-name "home" root)) process-environment))
+           (load-file-name (expand-file-name "lisp/loader.el" root))
+           (zettel-workspace--elisp-module-builds nil)
+           (zettel-workspace--elisp-loaded-artifacts nil)
+           (zettel-workspace--elisp-startup-manifest nil)
+           (zettel-workspace--load-errors nil)
+           (zettel-workspace-config-test--probe nil)
+           (warns nil)
+           (artifact nil))
+       (pcase-dolist (`(,name . ,text)
+                      '(("loader" . "(zettel-workspace--load-module \"probe\")\n")
+                        ("elisp-cache" . ";; the compiler\n")
+                        ("probe" . "(setq zettel-workspace-config-test--probe 'source)\n")))
+         (zettel-workspace-test--write-bytes (expand-file-name (format "lisp/%s.el" name) root) text))
+       (let ((bytes "(setq zettel-workspace-config-test--probe 'compiled)\n")
+             (entries (zettel-workspace-elisp-build-entries root '("probe"))))
+         (setq artifact (secure-hash 'sha256 bytes))
+         (zettel-elisp-cache--write (zettel-elisp-cache-file 'artifacts artifact) bytes)
+         (zettel-elisp-cache--write
+          (zettel-elisp-cache--manifest-file (zettel-elisp-cache-environment root) (zettel-workspace-elisp-build-of entries))
+          (prin1-to-string (list :emacs (zettel-elisp-cache-emacs)
+                                 :modules (list (list :module "probe" :sha (cdar entries) :artifact artifact))))))
+       (cl-letf (((symbol-function 'zettel-workspace--boot-emit)
+                  (lambda (warn message)
+                    (when warn (push (zettel-workspace-log-site-render (car message) (cdr message)) warns)))))
+         (unwind-protect (progn ,@body)
+           (setq load-history
+                 (assoc-delete-all (expand-file-name "lisp/probe.el" root) load-history)))))))
+
+(defun zettel-workspace-config-test--start (root)
+  "Load ROOT's probe module as an editor's start does."
+  (setq zettel-workspace--elisp-startup-manifest (zettel-workspace--elisp-startup-manifest root nil))
+  (eval '(zettel-workspace--load-module "probe") t))
+
+(ert-deftest zettel-workspace-config-test-a-start-loads-the-compiled-modules ()
+  "A module the cache holds loads compiled, recorded by its source's hash."
+  (zettel-workspace-config-test--with-cached-probe
+    (zettel-workspace-config-test--start root)
+    (should (equal (list zettel-workspace-config-test--probe zettel-workspace--elisp-loaded-artifacts
+                         zettel-workspace--elisp-module-builds warns)
+                   (list 'compiled (list (cons "probe" artifact))
+                         (zettel-workspace-elisp-build-entries root '("probe")) nil)))))
+
+(ert-deftest zettel-workspace-config-test-a-changed-source-is-never-loaded-compiled ()
+  "A source changed since its compile loads itself."
+  (zettel-workspace-config-test--with-cached-probe
+    (zettel-workspace-test--write-bytes (expand-file-name "lisp/probe.el" root)
+                                  "(setq zettel-workspace-config-test--probe 'changed)\n")
+    (zettel-workspace-config-test--start root)
+    (should (equal (list zettel-workspace-config-test--probe zettel-workspace--elisp-loaded-artifacts) '(changed nil)))))
+
+(ert-deftest zettel-workspace-config-test-a-damaged-module-loads-from-source ()
+  "Compiled code that cannot be read is a warning naming its module."
+  (zettel-workspace-config-test--with-cached-probe
+    (zettel-workspace-test--write-bytes (zettel-elisp-cache-file 'artifacts artifact) "damaged")
+    (zettel-workspace-config-test--start root)
+    (should (equal (list zettel-workspace-config-test--probe zettel-workspace--elisp-loaded-artifacts) '(source nil)))
+    (should (string-prefix-p "elisp-cache: probe.el loads from source" (car warns)))))
+
+(ert-deftest zettel-workspace-config-test-an-unreadable-cache-loads-the-sources ()
+  "A cache that cannot be asked is a warning, and the sources load."
+  (zettel-workspace-config-test--with-cached-probe
+    (delete-file (expand-file-name "lisp/elisp-cache.el" root))
+    (zettel-workspace-config-test--start root)
+    (should (eq zettel-workspace-config-test--probe 'source))
+    (should (string-prefix-p "elisp-cache: the compiled modules cannot be read" (car warns)))))
+
+(ert-deftest zettel-workspace-config-test-a-failing-compiled-module-is-a-load-error ()
+  "Compiled code that signals is recorded as its module's load error."
+  (zettel-workspace-config-test--with-cached-probe
+    (cl-letf (((symbol-function 'zettel-elisp-cache-forms) (lambda (_artifact) '((error "Boom")))))
+      (zettel-workspace-config-test--start root))
+    (should (equal zettel-workspace--load-errors '(("probe" error "Boom"))))
+    (should-not zettel-workspace--elisp-loaded-artifacts)))
+
+(ert-deftest zettel-workspace-config-test-a-batch-run-never-asks-the-cache ()
+  "A batch Emacs, as this suite's, loads its sources whatever the cache holds."
+  (zettel-workspace-config-test--with-cached-probe
+    (should-not (zettel-workspace--elisp-startup-manifest root t))))
+
+(ert-deftest zettel-workspace-config-test-a-start-has-its-sources-compiled ()
+  "An editor's start asks for the compile of its checkout; a batch run's does not."
+  (pcase-dolist (`(,batch . ,want) '((nil . ("/ours/zettel/")) (t . nil)))
+    (ert-info ((format "batch=%s" batch))
+      (let ((asked nil))
+        (cl-letf (((symbol-function 'zettel-workspace-elisp-compile-loaded) (lambda (root) (push root asked)))
+                  ((symbol-function 'zettel-workspace--boot-emit) #'ignore))
+          (zettel-workspace--elisp-compile-after-start "/ours/zettel/" batch))
+        (should (equal asked want))))))
+
 ;;;; ---- Every module loads ----
 
 (ert-deftest zettel-workspace-config-test-every-module-loads-in-batch ()
   "The harness\='s real load of every module loader.el names failed none.
 A module whose load fails is reported only at boot, so without this a
 broken module surfaced only as whatever downstream symptom it caused
-\(2026-11-02: a bytecode `module-not-loaded' record)."
+\(2026-11-02: a record that a module was not loaded)."
   (should (null zettel-workspace--load-errors)))
 
 ;;;; ---- What runs once every module had its turn ----

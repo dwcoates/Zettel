@@ -52,7 +52,7 @@
   (load (expand-file-name "test-daemon.el" dir) nil t)
   (load (expand-file-name "test-daemon-link.el" dir) nil t)
   (load (expand-file-name "test-elisp-build.el" dir) nil t)
-  (load (expand-file-name "test-bytecode.el" dir) nil t)
+  (load (expand-file-name "test-elisp-cache.el" dir) nil t)
   (load (expand-file-name "test-doctor.el" dir) nil t)
   (load (expand-file-name "test-doom-adapter.el" dir) nil t)
   (load (expand-file-name "test-emoji.el" dir) nil t)

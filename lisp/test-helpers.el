@@ -1334,6 +1334,12 @@ BODY exits.  THE ONE temporary-directory fixture every suite uses
      (unwind-protect (progn ,@body)
        (delete-directory ,var t))))
 
+(defun zettel-workspace-test--cancel-all-timers ()
+  "Cancel every registered timer and empty both timer registries."
+  (mapc #'cancel-timer zettel-workspace--timers)
+  (setq zettel-workspace--timers nil
+        zettel-workspace--keyed-timers nil))
+
 (defun zettel-workspace-test--write-bytes (file content)
   "Write CONTENT to FILE as its UTF-8 bytes, creating its directory."
   (make-directory (file-name-directory file) t)

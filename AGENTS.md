@@ -390,8 +390,8 @@ unit".
   integration build compiles the bundle it spawns from (the roster's
   `IntegrationEntries`), since its own imports never reach that code; an ERT file, the helpers and the modules `lisp/loader.el`
   loads, what the file loads, and the generated Go files it reads as text
-  (`ertloads.go`); an elisp source's compile, that source, the compiler's
-  prelude and script, every source it requires or loads, and the directory
+  (`ertloads.go`); an elisp source's compile, that source, the script,
+  every source it requires or loads, and the directory
   settings over it (`elispcompile.go`); a script suite's script.
   Every unit adds what its suite's `Reuse` declares (`Inputs` for every unit,
   `Units["<unit>"]` for one). Its toolchain (each tool
@@ -1780,7 +1780,7 @@ like an improvement still needs that conversation. Code:
     as in a test run.
 
 - **The gate runs the rule suites first** (owner ruling, 2026-12-01). The roster's rule suites (`Rules: true`,
-  `roster.RuleSuites`: `repo-scans`, `byte-compile`, `shellcheck`,
+  `roster.RuleSuites`: `repo-scans`, `byte-compile`, `compiled-modules`, `shellcheck`,
   `ert-rules`, `webapp-rules`) are the checks that read the module's sources
   and hold them to a structural rule, which no workspace's targeted run ever
   names; they failed 44 of the 93 failed gates between 2026-11-22 and
@@ -2249,8 +2249,12 @@ How the daemon puts each component into service:
      coalesce into TWO stages, replacement then transfer, and never one in
      place of the other (daemon/AGENTS.md, "A coalesced bounce runs every
      kind it was asked");
-   - a stale Emacs is pushed `reload_elisp` (the whole module set in
-     `lisp/loader.el`'s order, then the heartbeat and timer re-arm check). A
+   - a stale Emacs is pushed `reload_elisp`. A child Emacs compiles the
+     modules that changed into the cache of compiled modules
+     (`lisp/elisp-cache.el`) while the editor runs on; then the whole module
+     set loads compiled in one short piece, in `lisp/loader.el`'s order, with
+     the heartbeat and timer re-arm check (`lisp/elisp-build.el`). A push of
+     the build that already runs compiled loads nothing. A
      deploy that moves the daemon pushes none: its successor decides each
      Emacs `WatchDaemon` stream AS IT CONNECTS
      (`deploy.Deployer.ElispVerdict`), and the stream's first frame is the

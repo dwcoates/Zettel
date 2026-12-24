@@ -837,7 +837,7 @@ func TestRuleSuitesAreTheRulesSuitesInRosterOrder(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("RuleSuites() = %v, want %v", got, want)
 	}
-	for _, name := range []string{"repo-scans", "byte-compile", "shellcheck"} {
+	for _, name := range []string{"repo-scans", "byte-compile", "compiled-modules", "shellcheck"} {
 		if !slices.Contains(got, name) {
 			t.Fatalf("RuleSuites() = %v, missing %s", got, name)
 		}

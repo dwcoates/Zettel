@@ -14,14 +14,13 @@ import (
 func compileFixture(t *testing.T, f fixture) (roster.Suite, suites.Units) {
 	t.Helper()
 	for p, body := range map[string]string{
-		"bin/bc.sh":              "#!/bin/sh",
-		"bin/compile-prelude.el": "(require 'cl-lib)",
-		"lisp/base.el":           "(provide 'base)",
-		"lisp/mid.el":            "(require 'cl-lib)\n(require 'base)",
-		"lisp/top.el":            "(defun f ()\n  (require 'mid))",
-		"lisp/boot.el":           `(eval-and-compile (load (expand-file-name "base.el" dir) nil t t))`,
-		"lisp/test-base.el":      "(require 'base)",
-		"emacs/init.el":          "(message \"hi\")",
+		"bin/bc.sh":         "#!/bin/sh",
+		"lisp/base.el":      "(provide 'base)",
+		"lisp/mid.el":       "(require 'cl-lib)\n(require 'base)",
+		"lisp/top.el":       "(defun f ()\n  (require 'mid))",
+		"lisp/boot.el":      `(eval-and-compile (load (expand-file-name "base.el" dir) nil t t))`,
+		"lisp/test-base.el": "(require 'base)",
+		"emacs/init.el":     "(message \"hi\")",
 	} {
 		write(t, f.d.Repo, p, body)
 	}
@@ -47,11 +46,11 @@ func TestElispCompileReads(t *testing.T) {
 		{name: "a source that requires only Emacs's libraries", file: "lisp/base.el", want: []string{"lisp/base.el"}},
 		{name: "a require inside a function, and what it requires", file: "lisp/top.el", want: []string{"lisp/base.el", "lisp/mid.el", "lisp/top.el"}},
 		{name: "a sibling loaded by its file name", file: "lisp/boot.el", want: []string{"lisp/base.el", "lisp/boot.el"}},
+		{name: "siblings loaded from a list of their names", files: map[string]string{"lisp/boot.el": "(dolist (file '(\"base.el\"\n \"top.el\"))\n  (load (expand-file-name file dir)))"}, file: "lisp/boot.el", want: []string{"lisp/base.el", "lisp/boot.el", "lisp/mid.el", "lisp/top.el"}},
 		{name: "a source of emacs/ finds what it requires in lisp/", files: map[string]string{"emacs/init.el": "(require 'base)"}, file: "emacs/init.el", want: []string{"emacs/init.el", "lisp/base.el"}},
 		{name: "a file that takes a library's name", files: map[string]string{"lisp/cl-lib.el": "(provide 'cl-lib)"}, file: "lisp/mid.el", want: []string{"lisp/base.el", "lisp/cl-lib.el", "lisp/mid.el"}},
 		{name: "two sources that require each other", files: map[string]string{"lisp/base.el": "(require 'mid)"}, file: "lisp/base.el", want: []string{"lisp/base.el", "lisp/mid.el"}},
 		{name: "directory settings above it", files: map[string]string{"lisp/.dir-locals.el": "()", "lisp/.dir-locals-2.el": "()", ".dir-locals.el": "()", "emacs/.dir-locals.el": "()"}, file: "lisp/base.el", want: []string{".dir-locals.el", "lisp/.dir-locals-2.el", "lisp/.dir-locals.el", "lisp/base.el"}},
-		{name: "what the prelude requires", files: map[string]string{"bin/compile-prelude.el": "(require 'mid)"}, file: "emacs/init.el", want: []string{"emacs/init.el", "lisp/base.el", "lisp/mid.el"}},
 		{name: "a top-level require of no quoted name", files: map[string]string{"lisp/base.el": "(require feature)"}, file: "lisp/top.el", wantErr: "lisp/base.el requires what no scan can name ((require feature))"},
 		{name: "a require of a computed name inside a function", files: map[string]string{"lisp/base.el": "(defun g (feature)\n  (require feature))"}, file: "lisp/base.el", want: []string{"lisp/base.el"}},
 		{name: "a source that is not there", file: "lisp/gone.el", wantErr: "read lisp/gone.el"},
@@ -75,10 +74,8 @@ func TestElispCompileReads(t *testing.T) {
 				}
 				return
 			}
-			want := append([]string{elispCompilePrelude}, tt.want...)
-			slices.Sort(want)
-			if err != nil || !slices.Equal(got, want) {
-				t.Fatalf("reads = %v, %v; want %v", got, err, want)
+			if err != nil || !slices.Equal(got, tt.want) {
+				t.Fatalf("reads = %v, %v; want %v", got, err, tt.want)
 			}
 		})
 	}
@@ -95,7 +92,6 @@ func TestAnEditCompilesOnlyTheSourcesThatReadIt(t *testing.T) {
 		{name: "a new file of lisp/", file: "lisp/test-new.el"},
 		{name: "a source nothing requires", file: "lisp/top.el", want: []string{"lisp/top.el"}},
 		{name: "a source others require", file: "lisp/base.el", want: []string{"lisp/base.el", "lisp/boot.el", "lisp/mid.el", "lisp/top.el"}},
-		{name: "the prelude", file: "bin/compile-prelude.el", want: all},
 		{name: "the script", file: "bin/bc.sh", want: all},
 	}
 	for _, tt := range tests {
@@ -135,7 +131,7 @@ func TestDeriveElispCompileFailures(t *testing.T) {
 	}{
 		{"a unit that is no batch", func(u *suites.Units) { u.Atomic = append(u.Atomic, spec("bc:mystery")) }, "bc:mystery is no batch of sources"},
 		{"a group of no batch", func(u *suites.Units) { u.Splits[0].Group = "bc" }, "is no batch group of bc"},
-		{"a source outside the compiled directories", func(u *suites.Units) { u.Splits[0].Items = []string{"bin/compile-prelude.el"} }, "bin/compile-prelude.el, which lies in none of lisp, emacs"},
+		{"a source outside the compiled directories", func(u *suites.Units) { u.Splits[0].Items = []string{"bin/bc.sh"} }, "bin/bc.sh, which lies in none of lisp, emacs"},
 		{"two sources in one sandbox", func(u *suites.Units) { u.Splits[0].Items = []string{"lisp/base.el", "lisp/mid.el"} }, "compiles lisp/base.el, lisp/mid.el in one sandbox"},
 		{"one source in two batches", func(u *suites.Units) { u.Splits[1].Items = u.Splits[0].Items }, "runs lisp/base.el in two batches"},
 	}
@@ -172,8 +168,8 @@ func TestASourceIsCompiledInASandboxOfItsOwnInputsAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	set := unitsByName(su)["lisp/base.el"].Set
-	if !set.Contains("lisp/base.el") || !set.Contains(elispCompilePrelude) || set.Contains("lisp/mid.el") {
-		t.Fatalf("base.el's sandbox holds %v, want itself and the prelude, and not mid.el", set.Files())
+	if !set.Contains("lisp/base.el") || set.Contains("lisp/mid.el") {
+		t.Fatalf("base.el's sandbox holds %v, want itself, and not mid.el", set.Files())
 	}
 	if slices.Contains(set.Dirs(), "bin") {
 		t.Error("base.el is keyed on the listing of bin/, so any script added there would compile it again")

@@ -1,23 +1,5 @@
 # Test Coverage Analysis: core.el
 
-## Function: `zettel-workspace--cancel-all-timers`
-### Existing tests:
-- (none)
-### Missing edge cases:
-- Empty `zettel-workspace--timers` list (no-op path)
-- List with mix of valid timers and nil entries
-- List with already-cancelled timers (timerp returns nil)
-- Verify `zettel-workspace--timers` is set to nil after cancellation
-- Multiple calls in succession (idempotency)
-
-## Function: `zettel-debug/cancel-timers`
-### Existing tests:
-- (none)
-### Missing edge cases:
-- Verify it calls `zettel-workspace--cancel-all-timers`
-- Verify it emits a message
-- Interactive call with no timers active
-
 ## Function: `zettel-workspace--log-format`
 ### Existing tests:
 - (none)

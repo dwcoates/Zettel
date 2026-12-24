@@ -102,7 +102,10 @@ Each result is `(RELATIVE-FILE OWNER FORM)'."
         ;; The last pair is the same record rerouted centrally when the
         ;; workspace's directory went between routing and writing.
         ("core.el" zettel-workspace--emit-log-record zettel-workspace--log-record)
-        ("core.el" zettel-workspace--emit-log-record zettel-workspace--do-log-to-file))))))
+        ("core.el" zettel-workspace--emit-log-record zettel-workspace--do-log-to-file)
+        ;; The compiled modules' cache, which writes code and never a log.
+        ("elisp-cache.el" zettel-elisp-cache--write write-region)
+        ("elisp-cache.el" zettel-elisp-cache--write-sources write-region))))))
 
 (ert-deftest zettel-workspace-test-every-logging-rung-calls-the-canonical-emitter ()
   "Every public severity rung's emitter is a thin call into one emitter."
@@ -266,10 +269,16 @@ Each result is `(RELATIVE-FILE OWNER FORM)'."
     ("elisp-build.el" zettel-workspace--elisp-reload-report-heartbeat
      "zettel: elisp reload left required timers unarmed: %s"
      "tells the user the reload left the editor's heartbeat broken")
-    ("elisp-build.el" zettel-workspace--elisp-reload-run
+    ("elisp-build.el" zettel-workspace--elisp-reload-compiled
+     "zettel: the elisp could not be compiled, so it runs from source: %s"
+     "tells the user the editor runs interpreted code and why")
+    ("elisp-build.el" zettel-workspace--elisp-reload-items
+     "zettel: %s.el did not compile, so it runs from source"
+     "tells the user which module runs interpreted")
+    ("elisp-build.el" zettel-workspace--elisp-source-plan
      "zettel: elisp reload FAILED -- %s names no module"
      "tells the user the reload loaded nothing and why")
-    ("elisp-build.el" zettel-workspace--elisp-reload-run
+    ("elisp-build.el" zettel-workspace--elisp-source-plan
      "zettel: elisp reload FAILED -- %s could not be read: %s"
      "tells the user the reload loaded nothing and why")
     ("elisp-build.el" zettel-workspace--elisp-reload-finish

@@ -163,9 +163,9 @@
     },
     {
       "name": "elisp_reload",
-      "description": "a deploy's pushed elisp reload (first module load to heartbeat assertion done)",
-      "start": "the reload's first module load (elisp.elisp-build.reload-begin)",
-      "end": "the heartbeat assertion done (elisp.elisp-build.reload-heartbeat)",
+      "description": "a deploy's pushed elisp reload, the one piece of it that holds the editor (the compiled modules loaded, checked and finished; compiling and reading them comes before)",
+      "start": "the piece that loads begins (elisp.elisp-build.reload-begin)",
+      "end": "the reload finished (elisp.elisp-build.reload-complete)",
       "measured_by": "emacs",
       "threshold_ms": 100,
       "reason": "Emacs runs nothing else meanwhile",

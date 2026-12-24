@@ -35,26 +35,28 @@
 
 ;; Defined by the modules this file loads.
 (declare-function zettel-home-name-server "home" ())
-(declare-function zettel-workspace-bytecode-schedule "bytecode" (root modules))
+(declare-function zettel-workspace-elisp-compile-loaded "elisp-build" (root))
 (declare-function zettel-workspace-daemon-schedule-ensure "daemon" ())
 (declare-function zettel-workspace-heap-census-schedule "heap-census" ())
 (declare-function zettel-workspace-input-save-all-on-shutdown "input" ())
 (declare-function zettel-workspace-schedule-log-retention-sweep "core" ())
 
-;; Every log call is a log-site macro (lisp/log-site.el), and every form
-;; below this one is expanded as it loads, so log-site.el is loaded HERE,
-;; by hand, before the first of them.  It is pure definitions (no state, no
-;; logging), and it loads again as the first module below so the elisp build
-;; records it like every other source.
+;; THREE FILES ARE LOADED HERE, BY HAND, because this file uses them.  Every
+;; log call is a log-site macro (lisp/log-site.el), expanded as its form
+;; loads, and elisp-cache.el, which needs home.el, answers the compiled
+;; modules.  Each is pure definitions (no state, no logging), and each loads
+;; again as a module below, so the elisp build records it like every other
+;; source.
 (eval-and-compile
-  ;; The source by its full name, with no suffix search (NOSUFFIX): a
-  ;; stray log-site.elc beside it is never loaded in its place, as for
-  ;; every module below (`zettel-workspace--load-module').
-  (load (expand-file-name "log-site.el"
-                          (file-name-directory
-                           (or load-file-name buffer-file-name
-                               (bound-and-true-p byte-compile-current-file))))
-        nil 'nomessage t))
+  (dolist (file '("log-site.el" "home.el" "elisp-cache.el"))
+    ;; The source by its full name, with no suffix search (NOSUFFIX): a
+    ;; stray `.elc' beside it is never loaded in its place, as for every
+    ;; module below (`zettel-workspace--load-module').
+    (load (expand-file-name file
+                            (file-name-directory
+                             (or load-file-name buffer-file-name
+                                 (bound-and-true-p byte-compile-current-file))))
+          nil 'nomessage t)))
 
 (defun zettel-workspace--boot-emit (warn message)
   "Emit log MESSAGE, (SITE . VALUES), as a bootstrap notice or, with WARN, warning.
@@ -125,23 +127,6 @@ were when it was loaded.  A module whose file is absent records nothing.")
 
 (setq zettel-workspace--elisp-module-builds nil)
 
-(defun zettel-workspace--elisp-module-file (root module)
-  "Return the absolute path of MODULE's source, `lisp/MODULE.el' under ROOT.
-Always the `.el' source, even where a `.elc' exists: the build is the
-content hash of the source, which is what the daemon hashes too."
-  (expand-file-name (concat "lisp/" module ".el") root))
-
-(defun zettel-workspace--elisp-file-sha256 (file)
-  "Return the lowercase hex SHA-256 of FILE's bytes, or nil when FILE is absent.
-The file is read LITERALLY into a unibyte buffer, so the digest is of the
-bytes on disk — no decoding, no end-of-line conversion — which is what the
-daemon's Go side hashes from the checkout."
-  (when (file-exists-p file)
-    (with-temp-buffer
-      (set-buffer-multibyte nil)
-      (insert-file-contents-literally file)
-      (secure-hash 'sha256 (current-buffer)))))
-
 (defun zettel-workspace--elisp-record-module-build (root module)
   "Record MODULE's source under ROOT in `zettel-workspace--elisp-module-builds'.
 Appends (MODULE . SHA256) so the list stays in load order.  An absent file
@@ -154,11 +139,74 @@ and is reported on the loader's own path."
       (zettel-workspace--boot-info "elisp-build: {module}.el is absent under {root}; it records nothing"
                              :module module :root root))))
 
+;; ---- The compiled modules ----
+;;
+;; A module loads compiled when the cache holds the code of exactly the
+;; sources in the checkout (elisp-cache.el), and from source otherwise.  A
+;; build with any module the cache lacks is compiled by a child once the
+;; editor is up, and loaded then (elisp-build.el); this Emacs never compiles.
+
+(defun zettel-workspace--elisp-startup-manifest (root batch)
+  "Return the cache's manifest of the build in ROOT, or nil without one.
+nil in a BATCH run too: a suite stubs the functions its sources define, and
+nothing it runs may turn on what an editor on this host compiled.  A cache
+that cannot be read is reported, and every module then loads from source."
+  (unless batch
+    (condition-case err
+        (zettel-elisp-cache-manifest
+         (zettel-elisp-cache-environment root)
+         (zettel-workspace-elisp-build-of
+          (zettel-workspace-elisp-build-entries
+           root (zettel-workspace--elisp-config-modules (zettel-workspace--elisp-loader-file root)))))
+      (error
+       (zettel-workspace--boot-warn "elisp-cache: the compiled modules cannot be read, so each loads from source: {error}"
+                              :error (prin1-to-string err))
+       nil))))
+
+(defvar zettel-workspace--elisp-startup-manifest nil
+  "The compiled modules this load of loader.el loads, a manifest or nil.")
+
+(setq zettel-workspace--elisp-startup-manifest
+      (zettel-workspace--elisp-startup-manifest zettel-workspace--checkout-root noninteractive)
+      zettel-workspace--elisp-loaded-artifacts nil)
+
+(defun zettel-workspace--elisp-startup-forms (module)
+  "Return (COMPILED . FORMS), MODULE's part of the startup manifest, or nil.
+A compiled module that cannot be read is reported, and is nil: it loads from
+source."
+  (when-let* ((compiled (seq-find (lambda (item) (equal module (plist-get item :module)))
+                                  zettel-workspace--elisp-startup-manifest))
+              (artifact (plist-get compiled :artifact)))
+    (condition-case err
+        (cons compiled (zettel-elisp-cache-forms artifact))
+      (error
+       (zettel-workspace--boot-warn "elisp-cache: {module}.el loads from source, its compiled code cannot be read: {error}"
+                              :module module :error (prin1-to-string err))
+       nil))))
+
+(defun zettel-workspace--elisp-startup-load (root module)
+  "Load MODULE of ROOT, compiled when the startup manifest has it.
+What was loaded is recorded first, in `zettel-workspace--elisp-module-builds'
+\(the build this Emacs reports): the source the compiled code was made from,
+or the source loaded."
+  (let ((ready (zettel-workspace--elisp-startup-forms module)))
+    (if ready
+        (progn
+          (setq zettel-workspace--elisp-module-builds
+                (append zettel-workspace--elisp-module-builds
+                        (list (cons module (plist-get (car ready) :sha)))))
+          (zettel-elisp-cache-apply (zettel-workspace--elisp-module-file root module) (cdr ready))
+          (setq zettel-workspace--elisp-loaded-artifacts
+                (append zettel-workspace--elisp-loaded-artifacts
+                        (list (cons module (plist-get (car ready) :artifact))))))
+      (zettel-workspace--elisp-record-module-build root module)
+      (load (zettel-workspace--elisp-module-file root module) nil 'nomessage t))))
+
 (defmacro zettel-workspace--load-module (file)
-  "Load FILE with `load', recording any error for collective reporting.
-Before loading, FILE's source bytes are recorded in
-`zettel-workspace--elisp-module-builds' (the build this Emacs reports).
-FILE names a module source WITHOUT its `lisp/' prefix and `.el' suffix.
+  "Load the module FILE, recording any error for collective reporting.
+FILE names a module source WITHOUT its `lisp/' prefix and `.el' suffix.  It
+loads compiled from the cache, or from source
+\(`zettel-workspace--elisp-startup-load').
 THE SOURCE IS LOADED BY ITS FULL NAME, with no suffix search: `load' given
 a name without a suffix prefers a `.elc' beside the `.el', so a stray
 compiled file (one a byte-compile left in `lisp/') would be loaded in the
@@ -172,9 +220,10 @@ via `zettel-workspace--boot-info'; a load FAILURE is loud, via
 core.el ladder directly because the very first expansion of this macro is
 what loads core.el."
   `(condition-case err
-       (let ((root (file-name-directory (directory-file-name (file-name-directory (or load-file-name buffer-file-name))))))
-         (zettel-workspace--elisp-record-module-build root ,file)
-         (load (zettel-workspace--elisp-module-file root ,file) nil 'nomessage t)
+       (progn
+         (zettel-workspace--elisp-startup-load
+          (file-name-directory (directory-file-name (file-name-directory (or load-file-name buffer-file-name))))
+          ,file)
          (zettel-workspace--module-loaded ,file))
      (error
       (push (cons ,file err) zettel-workspace--load-errors)
@@ -285,6 +334,8 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 (zettel-workspace--load-module "log-site")
 ;; Every module after it asks where Zettel keeps its files.
 (zettel-workspace--load-module "home")
+;; What reads the compiled modules, and what the child compiles them with.
+(zettel-workspace--load-module "elisp-cache")
 (zettel-home-name-server)
 (zettel-workspace--load-module "core")
 (zettel-workspace--load-module "keys")
@@ -351,7 +402,6 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 ;; that push to it and rpc.el asks it for the build, both at call time; its
 ;; own needs are core.el's logging ladder and heartbeat assertion.
 (zettel-workspace--load-module "elisp-build")
-(zettel-workspace--load-module "bytecode")
 ;; WHY: workspace.el owns `zettel-workspace--workspaces' and the hash
 ;; accessors that nearly every other module uses.  Must load right
 ;; after core.el (which provides the logging primitives workspace.el
@@ -673,6 +723,13 @@ redisplay."
     (zettel-workspace--register-lifecycle-hook
      'emacs-startup-hook #'zettel-workspace-heap-census-schedule nil "heap census")))
 
+(defun zettel-workspace--elisp-compile-after-start (root batch)
+  "Have what this start loaded from ROOT's sources compiled, but in no BATCH run.
+It runs interpreted until a child has compiled it (elisp-build.el)."
+  (if batch
+      (zettel-workspace--boot-info "elisp-cache: no compile asked for batch={batch}" :batch batch)
+    (zettel-workspace-elisp-compile-loaded root)))
+
 (defun zettel-workspace--report-load-errors (errors)
   "Report ERRORS, the modules that failed to load, loudly, then signal.
 ERRORS is `zettel-workspace--load-errors', newest first.  Each failed module is
@@ -702,16 +759,8 @@ load, never the daemon."
     (zettel-workspace--report-load-errors zettel-workspace--load-errors)
   (zettel-workspace--info '(:zettel-workspace-central "module loading is process-wide")
                     "Loaded Zettel package.")
-  ;; EVERY MODULE WAS LOADED FROM SOURCE, so its functions run interpreted
-  ;; until bytecode.el compiles them in place, a slice at a time and never
-  ;; ahead of a keystroke.  GATED ON `noninteractive': a batch run's suites
-  ;; stub functions by redefining them, and a compile landing mid-suite
-  ;; would race those stubs.
-  (if noninteractive
-      (zettel-workspace--boot-info "bytecode: compile NOT scheduled batch={batch}" :batch noninteractive)
-    (zettel-workspace-bytecode-schedule
-     zettel-workspace--checkout-root
-     (mapcar #'car zettel-workspace--elisp-module-builds))))
+  (zettel-workspace--elisp-compile-after-start zettel-workspace--checkout-root noninteractive))
+(setq zettel-workspace--elisp-startup-manifest nil)
 
 (provide 'zettel-workspace)
 ;;; loader.el ends here

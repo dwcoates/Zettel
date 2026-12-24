@@ -76,8 +76,8 @@ func TestEveryShellScriptSelectsTheShellcheckSuite(t *testing.T) {
 }
 
 // TestEveryByteCompiledSourceSelectsTheByteCompileSuite checks a change to any
-// source the byte-compile gate compiles, or to the gate and its prelude,
-// selects that gate.
+// source the byte-compile gate compiles, or to the gate, selects
+// that gate.
 func TestEveryByteCompiledSourceSelectsTheByteCompileSuite(t *testing.T) {
 	// Arrange.
 	root := sourcescan.RepoRoot(t)
@@ -85,13 +85,13 @@ func TestEveryByteCompiledSourceSelectsTheByteCompileSuite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	paths := []string{"bin/byte-compile.sh", "bin/compile-prelude.el"}
+	paths := []string{"bin/byte-compile.sh"}
 	for _, src := range sources {
 		if !strings.HasPrefix(filepath.Base(src), "test-") {
 			paths = append(paths, "lisp/"+filepath.Base(src))
 		}
 	}
-	if len(paths) == 2 {
+	if len(paths) == 1 {
 		t.Fatal("lisp/ holds no source; the glob read nothing")
 	}
 	if _, err := os.Stat(filepath.Join(root, "bin", "byte-compile.sh")); err != nil {

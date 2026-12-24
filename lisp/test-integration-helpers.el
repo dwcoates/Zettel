@@ -1224,7 +1224,7 @@ signals."
            ;; than on the way out is deliberate — a scenario that dies mid-way
            ;; still cannot poison its successor.
            (zettel-workspace-itest--teardown-link)
-           (zettel-workspace--cancel-all-timers))))))
+           (zettel-workspace-test--cancel-all-timers))))))
 
 (defmacro zettel-workspace-itest--with-second-daemon (primary var &rest body)
   "Run BODY with VAR bound to a SECOND fake daemon sharing PRIMARY's state dir.

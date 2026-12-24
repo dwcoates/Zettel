@@ -51,30 +51,25 @@ to ask."
 ;; IDEMPOTENT: re-arming a key cancels and replaces the timer already held
 ;; under it instead of stacking a second one beside it.
 ;;
-;; The landmine this exists to disarm has two halves, both reachable by an
-;; ordinary hot-reload of a subset of the module's files:
-;;
-;;   (a) loading core.el WITHOUT its timer owners ran `--cancel-all-timers'
-;;       and nothing re-armed, leaving zero timers — a dead 1Hz heartbeat
-;;       and a frozen tab bar; and
-;;   (b) re-loading an owner file WITHOUT a preceding cancel-all pushed a
-;;       SECOND timer for the same job, so the heartbeat ran at 2Hz, 3Hz, …
-;;
-;; (b) is now structurally impossible: arming goes through the key, and a
-;; key holds at most one timer.  (a) is caught by
-;; `zettel-workspace--assert-heartbeat-armed' at the bottom of this file.
+;; LOADING THIS FILE TOUCHES NO TIMER, so any part of the modules can be loaded
+;; into a running Emacs.  A load of an owner file replaces its own timer,
+;; through the key, and leaves every other running; a timer whose function the
+;; new build dropped is cancelled as that function is retired
+;; (`zettel-workspace--elisp-retire-undefined').  Until 2026-12-23 loading this
+;; file cancelled them all, so loading it without the owners left a dead
+;; heartbeat and a frozen tab bar, and a reload had to load every module.
+;; `zettel-workspace--assert-heartbeat-armed', at the bottom of this file,
+;; still checks that each required timer runs.
 
 (defvar zettel-workspace--timers nil
   "List of active timers created by Zettel.
-Cancelled and reset whenever this file is re-evaluated.  Every entry is
-also reachable by key through `zettel-workspace--keyed-timers'.")
+Every entry is also reachable by key through `zettel-workspace--keyed-timers'.")
 
 (defvar zettel-workspace--keyed-timers nil
   "Alist of (KEY . TIMER) for every timer armed via
 `zettel-workspace--register-timer'.
 KEY is a keyword naming the JOB, not the timer object, so re-arming the
-same job replaces its timer rather than adding one.  Reset alongside
-`zettel-workspace--timers' by `zettel-workspace--cancel-all-timers'.")
+same job replaces its timer rather than adding one.")
 
 (defconst zettel-workspace--required-timer-keys
   '((:state-poll    . zettel-workspace--arm-state-poll-timer)
@@ -173,29 +168,6 @@ Returns non-nil when a timer was actually cancelled."
       (zettel-workspace--log '(:zettel-workspace-central "process-wide logging and utility state") "cancel-timer-key: key={key} cancelled=t keyed-count={keyed_count}"
                        :key key :keyed_count (length zettel-workspace--keyed-timers)))
     cancelled))
-
-(defun zettel-workspace--cancel-all-timers ()
-  "Cancel every timer in `zettel-workspace--timers' and reset both registries.
-
-THE ONLY TIMERS LEFT ARE REGISTERED ONES.  The workspace-state update
-chain this used to tear down separately — one-shot `run-at-time'
-continuations outside the registry — died with the local state machine:
-the roster pushes every workspace's state, so nothing polls and there is
-no unregistered chain to leave armed across a reload."
-  (let ((count (length zettel-workspace--timers))
-        (keyed-count (length zettel-workspace--keyed-timers)))
-    (dolist (timer zettel-workspace--timers)
-      (when (timerp timer)
-        (cancel-timer timer)))
-    (setq zettel-workspace--timers nil)
-    (setq zettel-workspace--keyed-timers nil)
-    ;; Guard: this function is called at load time (line below), before
-    ;; zettel-workspace--log is defined.  Only log when logging is available.
-    (when (fboundp 'zettel-workspace--emit-log-record)
-      (zettel-workspace--log '(:zettel-workspace-central "process-wide logging and utility state") "cancel-all-timers: cancelled={cancelled} keyed-cleared={keyed_cleared}"
-                       :cancelled count :keyed_cleared keyed-count))))
-
-(zettel-workspace--cancel-all-timers)
 
 ;;;; ---- Asking again after a refusal ----
 ;;
@@ -1423,7 +1395,6 @@ and logging its own resolution would recurse through the same boundary."
     ("  " . "indented module-load diagnostics are process-wide")
     ("cold-start:" . "module startup policy is process-wide")
     ("register-timer:" . "the timer registry is process-wide")
-    ("cancel-all-timers:" . "module reload clears the process-wide timer registry")
     ("assert-heartbeat-armed:" . "the process-wide heartbeat owns all workspaces")
     ("cancel-timer-key:" . "the timer registry is process-wide")
     ("data-dir:" . "the process data directory is shared")
@@ -4376,6 +4347,7 @@ introducing a sibling raw `make-process' site."
     zettel-workspace--frontend-run-log-tail
     zettel-workspace--frontend-stdio-log-tail
     zettel-workspace--elisp-reload-load-file
+    zettel-elisp-cache--spawn-worker
     zettel-workspace--frontend-make-webview-buffer
     zettel-workspace--frontend-webview-execute-script-value
     zettel-workspace--frontend-webview-live-widget
@@ -4821,24 +4793,18 @@ would abort the remaining reactions for that edge."
 
 ;;;; ---- Heartbeat assertion ----
 ;;
-;; `--cancel-all-timers' runs at the TOP of this file, and the timers it
-;; clears are re-armed only by their owner files.  A hot-load of a set that
-;; contains core.el but not all four owners therefore leaves the module with
-;; no heartbeat at all: the 1Hz `zettel-workspace--update-all-workspace-states'
-;; tick that repaints the tab bar is gone, and the tabs freeze.
-;;
-;; The assertion below closes that hole from the core side, so even a BARE
-;; core.el load self-heals.  It is deliberately loud: a re-arm here means
-;; something upstream stranded a timer, and that is worth a WARNING on the
-;; record even though the state is repaired.
+;; A required timer is armed by its owner file as that loads, and no load
+;; cancels another's.  The assertion below checks that they do run, at every
+;; load of this file and after every reload, and arms again one that does not.
+;; It is loud: a re-arm means something stranded a timer, and that is worth
+;; its record even though the state is repaired.
 
 (defvar zettel-workspace--heartbeat-assert-deferral-timer nil
   "Idle timer holding a deferred `zettel-workspace--assert-heartbeat-armed' run, or
 nil.
 Set by `zettel-workspace--assert-heartbeat-armed-when-owners-load' when the
-owner files have not been loaded yet.  Held OUTSIDE `zettel-workspace--timers'
-on purpose: it must survive the very `--cancel-all-timers' whose fallout
-it exists to check for.")
+owner files have not been loaded yet.  Held OUTSIDE `zettel-workspace--timers',
+since it checks the timers held there.")
 
 (defcustom zettel-workspace-heartbeat-assert-defer-delay 1.0
   "Idle seconds to wait before re-checking the timer contract on a cold load.
@@ -4924,8 +4890,8 @@ log line."
 
 (defun zettel-workspace--heartbeat-arm-functions-available-p ()
   "Return non-nil when every owner's arm function is defined.
-False during a COLD load, where core.el is evaluated before the four
-owner files that define the arm functions."
+False during a COLD load, where core.el is evaluated before the owner
+files that define the arm functions."
   (let ((all t))
     (dolist (entry zettel-workspace--required-timer-keys)
       (unless (fboundp (cdr entry))
@@ -4939,12 +4905,10 @@ This is core.el's load-time entry point.  Two cases, and the distinction
 is the whole point:
 
 - Every arm function is already defined, which is what a hot-load of
-  core.el into a RUNNING Emacs looks like.  The check runs immediately, so
-  the bare core.el load repairs the heartbeat its own `--cancel-all-timers'
-  just cleared.
+  core.el into a RUNNING Emacs looks like.  The check runs immediately.
 - Some arm function is undefined, which is what a COLD load looks like:
   loader.el loads core.el first and the owners afterwards.  Asserting now
-  would report four bogus strands, so the check is deferred onto an idle
+  would report a false strand for each, so the check is deferred onto an idle
   timer that fires once the load has settled.  Under `noninteractive' the
   idle timer never fires, which is correct — a batch run has no heartbeat
   to keep alive.

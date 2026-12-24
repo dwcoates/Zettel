@@ -21,6 +21,7 @@
   '(
 (zettel-workspace--load-module "log-site")
 (zettel-workspace--load-module "home")
+(zettel-workspace--load-module "elisp-cache")
 (zettel-workspace--load-module "core")
 (zettel-workspace--load-module "keys")
 (zettel-workspace--load-module "stall-culprit")
@@ -39,7 +40,6 @@
 (zettel-workspace--load-module "heap-census")
 (zettel-workspace--load-module "mutation-progress")
 (zettel-workspace--load-module "elisp-build")
-(zettel-workspace--load-module "bytecode")
 (zettel-workspace--load-module "perspectives")
 (zettel-workspace--load-module "workspace")
 (zettel-workspace--load-module "evaluate")

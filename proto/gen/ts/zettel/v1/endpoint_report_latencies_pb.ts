@@ -1598,9 +1598,9 @@ export enum EditorLatencyKind {
   STALL = 1,
 
   /**
-   * A deploy's pushed elisp reload (DaemonReloadElisp), from its first module
-   * load to its heartbeat assertion done. The editor runs nothing else
-   * meanwhile.
+   * A deploy's pushed elisp reload (DaemonReloadElisp): the one piece that loads
+   * the compiled modules and finishes the reload. The editor runs nothing else
+   * meanwhile; the compile before it runs in a child and is not counted.
    *
    * @generated from enum value: EDITOR_LATENCY_KIND_ELISP_RELOAD = 2;
    */

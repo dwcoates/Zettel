@@ -157,7 +157,7 @@ updated for a while.
 
 - Raised by: production performance, `perf-logs-and-disk`, 2026-12-24
 - What they are:
-  - `~/.cache/zettel`, 11.0 GB: the home Zettel used before the move of
+  - The `zettel` folder of `~/.cache`, 11.0 GB: the home Zettel used before the move of
     2026-12-23. One thing still runs from it: the program Chrome starts for the
     Claude extension, out of its `node-store` (0.9 GB). Chrome's settings already
     name the new home, so restarting Chrome ends that.
@@ -171,7 +171,7 @@ updated for a while.
   and at most 20.8.
 - Options:
   - Recommended: delete nothing yet. When the program ends, delete both archive
-    folders. Delete `~/.cache/zettel` after a restart of Chrome, once a check of
+    folders. Delete the `zettel` folder of `~/.cache` after a restart of Chrome, once a check of
     open files finds nothing in it.
   - Delete `archive/doom-tests-2026-12-23` now, and lose those reuse records.
   - Keep all three until the program ends.

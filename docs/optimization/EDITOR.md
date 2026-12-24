@@ -44,7 +44,7 @@ from the editor's central log, 2026-12-15 to 2026-12-23, 4,545 stall records and
 
 | # | What | Measured | How |
 | --- | --- | --- | --- |
-| 1 | The elisp reload and the compile after it | 0.9 to 9.6 s a deploy, then 60 slices; 40% of a day's allocation | compile outside the editor, load only what changed |
+| 1 | The elisp reload and the compile after it | 0.9 to 9.6 s a deploy, then 60 slices; 40% of a day's allocation | done 2026-12-23 (`precompiled-elisp-reload`): a child Emacs compiles what changed, the editor loads compiled code in one piece of 17 to 23 ms |
 | 2 | Stalls without a name | 1,280 s of 1,697 s, of which at least 284 s was the host asleep and no stall at all | built, see below |
 | 3 | Roster and host pushes, and opening a tab from one | 77 s, 1.7 GB a day | decode and apply only what changed; a tab's birth off the filter |
 | 4 | Garbage collection | 55 to 208 ms each | less allocation (1, 3, 5), a smaller heap, collections taken while nobody types |

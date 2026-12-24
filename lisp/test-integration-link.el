@@ -1418,12 +1418,16 @@ scheduled push's own required field."
 ;; boundary wrapper and disarm the harness's guards for the rest of the run.
 ;; So the scenario stubs that one call (and the heartbeat assertion, whose
 ;; timers the batch never arms) and drives everything else for real: the
-;; wire, the decode, the dispatch, the root check and the timer.
+;; wire, the decode, the dispatch, the root check and the timers.  The child
+;; that compiles is another boundary: it is stubbed to fail, so the modules
+;; load from source, and its ERROR is the one the scenario expects.
 
 (declare-function zettel-workspace-elisp-build "elisp-build")
 (declare-function zettel-workspace-elisp-build-of "elisp-build")
 (declare-function zettel-workspace-elisp-build-entries "elisp-build")
 (defvar zettel-workspace--elisp-module-builds)
+(defvar zettel-workspace--elisp-loaded-artifacts)
+(defvar zettel-workspace--elisp-reload)
 (defvar zettel-workspace--frontend-root)
 
 (ert-deftest zettel-workspace-itest-link-watch-daemon-reports-the-elisp-build ()
@@ -1582,11 +1586,17 @@ to."
           (should (equal (list loaded (zettel-workspace-link-up-p)) '(nil t))))))))
 
 (ert-deftest zettel-workspace-itest-link-reload-elisp-for-this-root-loads-the-set ()
-  "A reload naming this Emacs's root loads loader.el's modules in order."
+  "A reload naming this Emacs's root loads loader.el's modules in order.
+Its checkout has a cache of its own, which holds nothing, and the compile
+fails, so the sources are what loads."
   ;; Arrange.
   (let ((root (file-name-as-directory (make-temp-file "zettel-workspace-itest-root" t)))
         (loaded nil)
-        (zettel-workspace--elisp-module-builds zettel-workspace--elisp-module-builds))
+        (zettel-workspace--elisp-module-builds zettel-workspace--elisp-module-builds)
+        (zettel-workspace--elisp-loaded-artifacts nil)
+        (zettel-workspace--elisp-reload nil)
+        (process-environment process-environment))
+    (setenv "ZETTEL_HOME" root)
     (unwind-protect
         (progn
           (zettel-workspace-test--write-bytes
@@ -1594,11 +1604,17 @@ to."
            "(zettel-workspace--load-module \"core\")\n(zettel-workspace--load-module \"status\")\n")
           (zettel-workspace-test--write-bytes (expand-file-name "lisp/core.el" root) ";; core\n")
           (zettel-workspace-test--write-bytes (expand-file-name "lisp/status.el" root) ";; status\n")
+          (zettel-workspace-test--write-bytes (expand-file-name "lisp/elisp-cache.el" root) ";; the compiler\n")
           (let ((zettel-workspace--frontend-root root))
             (zettel-workspace-itest--with-fake-daemon daemon
               (zettel-workspace-itest-link--with-link daemon
                 (cl-letf (((symbol-function 'zettel-workspace--elisp-reload-load-file)
                            (lambda (file) (push (file-name-base file) loaded)))
+                          ((symbol-function 'zettel-workspace--async-command)
+                           (lambda (_label _dir _command callback &optional _input)
+                             ;; After the spawn has answered, as a sentinel runs.
+                             (run-at-time 0 nil callback nil "no compiler here")
+                             'child))
                           ((symbol-function 'zettel-workspace--assert-heartbeat-armed)
                            (lambda () '(:armed nil :rearmed nil :failed nil :unavailable nil))))
                   ;; Act.
@@ -1611,8 +1627,9 @@ to."
                   (zettel-workspace-itest--await-log daemon "elisp.elisp-build.reload-complete" "info")
                   ;; Assert.
                   (should (equal (list (reverse loaded)
-                                       (zettel-workspace-itest--logged-p daemon "elisp.elisp-build" "error"))
-                                 '(("core" "status") nil))))))))
+                                       (zettel-workspace-itest--logged-p daemon "elisp.elisp-build.compile-failed" "error")
+                                       (zettel-workspace-itest--logged-p daemon "elisp.elisp-build.reload" "error"))
+                                 '(("core" "status") t nil))))))))
       (delete-directory root t))))
 
 (provide 'test-integration-link)

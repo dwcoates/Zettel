@@ -106,7 +106,7 @@ The runner runs what it loads, and `test-rules-*.el' by name
   ;; Act
   (let ((names (mapcar #'file-name-nondirectory (zettel-workspace-test--module-sources))))
     ;; Assert
-    (should (member "bytecode.el" names))
+    (should (member "elisp-build.el" names))
     (should-not (cl-some (lambda (n) (string-prefix-p "test-" n)) names))))
 
 (ert-deftest zettel-workspace-test-helpers-every-suite-requires-the-shared-harness-once ()

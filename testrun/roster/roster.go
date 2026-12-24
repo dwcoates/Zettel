@@ -446,7 +446,7 @@ var Suites = []Suite{
 		// The check run over the module's own files is repo-scans' checkoutscans.
 		Reuse: &Reuse{Scripts: moduleScripts, Imports: []string{"bin/check-personal-values.mjs"}}},
 	{Name: "realtest-harness", Kind: Script, Path: "bin/test-realtest.sh", Harness: true, Reuse: scripts(moduleScripts, "e2e/realtest/")},
-	{Name: "byte-compile-harness", Kind: Script, Path: "bin/test-byte-compile.sh", Harness: true, Reuse: scripts(moduleScripts, "bin/compile-prelude.el")},
+	{Name: "byte-compile-harness", Kind: Script, Path: "bin/test-byte-compile.sh", Harness: true, Reuse: scripts(moduleScripts, "lisp/home.el", "lisp/elisp-cache.el")},
 	{Name: "shellcheck-harness", Kind: Script, Path: "bin/test-shellcheck.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "doctor-harness", Kind: Script, Path: "scripts/test-agent-shim-doctor.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
 	{Name: "bounce-harness", Kind: Script, Path: "scripts/test-bounce-zettel-forcefully.sh", Reuse: scripts([]string{"scripts/", "bin/"})},
@@ -759,6 +759,11 @@ var Suites = []Suite{
 	// accumulate. The byte-compiler over lisp/'s and emacs/'s sources, each
 	// reused on what its own compile reads (reuse.elispCompileReads):
 	{Name: "byte-compile", Kind: ElispCompile, Path: "bin/byte-compile.sh", Rules: true, Reuse: &Reuse{}},
+	// The same compiler over what lisp/loader.el loads: the modules compiled as
+	// the editor has them compiled, then loaded, compiled, in its order. One
+	// unit, since the load reads them all, with the vocabularies and the
+	// metaprompt they read as they load:
+	{Name: "compiled-modules", Kind: Script, Path: "bin/compiled-modules.sh", Rules: true, Reuse: harness("bin/byte-compile.sh", "lisp/", "proto/vocab/", "metaprompt.md")},
 	// shellcheck over every shell script of the module and of the
 	// repository's hooks, .claude scripts and bin/. It reads exactly the
 	// roots `bin/shellcheck.sh --roots` prints (ShellcheckRoots, which

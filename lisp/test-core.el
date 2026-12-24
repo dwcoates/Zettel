@@ -207,46 +207,6 @@ When t, it should call `message'."
   "Package should provide 'zettel-workspace feature."
   (should (featurep 'zettel-workspace)))
 
-;;;; ---- Tests: cancel-all-timers ----
-
-(ert-deftest zettel-workspace-test-cancel-all-timers-empty-list ()
-  "Cancelling timers with an empty list should be a no-op."
-  (let ((zettel-workspace--timers nil))
-    (zettel-workspace--cancel-all-timers)
-    (should (null zettel-workspace--timers))))
-
-(ert-deftest zettel-workspace-test-cancel-all-timers-mix-valid-and-nil ()
-  "Cancelling timers with mix of valid timers and nil entries should not error."
-  (let* ((timer1 (run-with-timer 9999 nil #'ignore))
-         (zettel-workspace--timers (list timer1 nil nil)))
-    (zettel-workspace--cancel-all-timers)
-    (should (null zettel-workspace--timers))))
-
-(ert-deftest zettel-workspace-test-cancel-all-timers-already-cancelled ()
-  "Cancelling already-cancelled timers should not error."
-  (let* ((timer1 (run-with-timer 9999 nil #'ignore)))
-    (cancel-timer timer1)
-    (let ((zettel-workspace--timers (list timer1)))
-      (zettel-workspace--cancel-all-timers)
-      (should (null zettel-workspace--timers)))))
-
-(ert-deftest zettel-workspace-test-cancel-all-timers-sets-nil ()
-  "After cancellation, `zettel-workspace--timers' should be nil."
-  (let* ((timer1 (run-with-timer 9999 nil #'ignore))
-         (timer2 (run-with-timer 9999 nil #'ignore))
-         (zettel-workspace--timers (list timer1 timer2)))
-    (zettel-workspace--cancel-all-timers)
-    (should (null zettel-workspace--timers))))
-
-(ert-deftest zettel-workspace-test-cancel-all-timers-idempotent ()
-  "Calling cancel-all-timers twice should be safe."
-  (let* ((timer1 (run-with-timer 9999 nil #'ignore))
-         (zettel-workspace--timers (list timer1)))
-    (zettel-workspace--cancel-all-timers)
-    (should (null zettel-workspace--timers))
-    (zettel-workspace--cancel-all-timers)
-    (should (null zettel-workspace--timers))))
-
 ;;;; ---- Tests: log-format ----
 
 (ert-deftest zettel-workspace-test-log-format-empty-string ()
@@ -4785,7 +4745,7 @@ survives into the rest of the batch run."
   `(let ((zettel-workspace--timers nil)
          (zettel-workspace--keyed-timers nil))
      (unwind-protect (progn ,@body)
-       (zettel-workspace--cancel-all-timers))))
+       (zettel-workspace-test--cancel-all-timers))))
 
 (defun zettel-workspace-test--armed-timer ()
   "Return a genuinely scheduled timer that will not fire during the run."
@@ -4816,32 +4776,6 @@ survives into the rest of the batch run."
         (should (equal 1 (length zettel-workspace--keyed-timers)))
         (should (eq second (cdr (assq :test-key zettel-workspace--keyed-timers))))
         (should-not (memq first timer-list))))))
-
-(ert-deftest zettel-workspace-test-cancel-all-then-one-arm-per-key-yields-one-each ()
-  "Cancel-all followed by a single arm per key leaves exactly one timer per key."
-  ;; Arrange
-  (zettel-workspace-test--with-timer-registry
-    (zettel-workspace--register-timer :key-a (zettel-workspace-test--armed-timer))
-    (zettel-workspace--register-timer :key-b (zettel-workspace-test--armed-timer))
-    (zettel-workspace--cancel-all-timers)
-    ;; Act
-    (zettel-workspace--register-timer :key-a (zettel-workspace-test--armed-timer))
-    (zettel-workspace--register-timer :key-b (zettel-workspace-test--armed-timer))
-    ;; Assert
-    (should (equal 2 (length zettel-workspace--timers)))
-    (should (equal 2 (length zettel-workspace--keyed-timers)))
-    (should (zettel-workspace--timer-armed-p :key-a))
-    (should (zettel-workspace--timer-armed-p :key-b))))
-
-(ert-deftest zettel-workspace-test-cancel-all-timers-clears-the-keyed-registry ()
-  "Cancel-all empties the keyed registry, not just the flat timer list."
-  ;; Arrange
-  (zettel-workspace-test--with-timer-registry
-    (zettel-workspace--register-timer :test-key (zettel-workspace-test--armed-timer))
-    ;; Act
-    (zettel-workspace--cancel-all-timers)
-    ;; Assert
-    (should (null zettel-workspace--keyed-timers))))
 
 (ert-deftest zettel-workspace-test-cancel-timer-key-deregisters-only-that-key ()
   "Cancelling one key leaves every other key's timer armed."

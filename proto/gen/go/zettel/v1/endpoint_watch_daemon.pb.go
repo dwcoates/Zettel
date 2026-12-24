@@ -1293,10 +1293,11 @@ func (x *DaemonStandingFault) GetOpenedAtMs() int64 {
 // Hot-load the checkout's elisp. EMACS OWNS THE LOAD: the daemon has no route
 // into the editor's runtime beyond this push.
 //
-// The WHOLE module set is loaded, in config.el's `zettel-workspace--load-module`
-// order — never a partial set: core.el cancels every module timer at load and
-// only their owner files re-arm them, so a partial set once left a live Emacs
-// with a dead heartbeat. After the load Emacs asserts every required timer is
+// Emacs has a child compile what changed, then loads the WHOLE module set in one
+// piece, in loader.el's `zettel-workspace--load-module` order — never a partial
+// set: a module's load reads and writes other modules' state, so a partial set
+// would leave the rest on what the old build gave them. A push of the build it
+// already runs loads nothing. After the load Emacs asserts every required timer is
 // armed (`zettel-workspace--assert-heartbeat-armed`), re-arms anything stranded, and
 // reports a timer it could not re-arm loudly.
 type DaemonReloadElisp struct {

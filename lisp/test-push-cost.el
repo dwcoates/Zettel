@@ -9,11 +9,8 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
-(defvar zettel-workspace-test-push-cost--now 100.0 "What the stubbed clock answers.")
 (defvar zettel-workspace-test-push-cost--bytes 0 "What the stubbed allocation counter answers.")
 (defvar zettel-workspace-test-push-cost--records nil "Every INFO record, newest first.")
 
@@ -21,19 +18,18 @@
   "Run BODY with an empty tally, a stepped clock and counter, INFO recorded."
   (declare (indent 0))
   `(zettel-workspace-test--with-clean-state
-     (let ((zettel-workspace-test-push-cost--now 100.0)
-           (zettel-workspace-test-push-cost--bytes 0)
+     (let ((zettel-workspace-test-push-cost--bytes 0)
            (zettel-workspace-test-push-cost--records nil))
-       (cl-letf (((symbol-function 'zettel-workspace--now) (lambda () zettel-workspace-test-push-cost--now))
-                 ((symbol-function 'zettel-workspace-stall-culprit--allocated)
-                  (lambda () zettel-workspace-test-push-cost--bytes))
-                 ((symbol-function 'zettel-workspace--emit-info)
-                  (zettel-workspace-test--record-into zettel-workspace-test-push-cost--records)))
-         ,@body))))
+       (zettel-workspace-test--with-clock 100.0
+         (cl-letf (((symbol-function 'zettel-workspace-stall-culprit--allocated)
+                    (lambda () zettel-workspace-test-push-cost--bytes))
+                   ((symbol-function 'zettel-workspace--emit-info)
+                    (zettel-workspace-test--record-into zettel-workspace-test-push-cost--records)))
+           ,@body)))))
 
 (defun zettel-workspace-test-push-cost--spend (ms kb)
   "Let MS milliseconds pass and allocate KB kilobytes."
-  (setq zettel-workspace-test-push-cost--now (+ zettel-workspace-test-push-cost--now (/ ms 1000.0))
+  (setq zettel-workspace-test--clock (+ zettel-workspace-test--clock (/ ms 1000.0))
         zettel-workspace-test-push-cost--bytes (+ zettel-workspace-test-push-cost--bytes (* kb 1024))))
 
 (defun zettel-workspace-test-push-cost--read (decoded &optional decode-ms apply-ms)
