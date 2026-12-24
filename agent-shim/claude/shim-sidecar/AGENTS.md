@@ -400,6 +400,35 @@ offset, so a restart re-reads it too.
   and each of those loses or duplicates records.
 - DEFERRING IS NOT SKIPPING, and the bound is what keeps that true.
 
+## A drained file stays dropped until it is owed something again
+
+`active.go`. A conversation whose shim is gone DRAINS file by file, and stays
+`draining` while any file of it is still owed something, such as a run the LOST
+policy tracks.
+
+- A file dropped as drained is remembered on its draining conversation with its
+  identity, its size and the offset the store held for it (`drainedFile`).
+- `admits` is the one gate the dormant set and every scan go through. For a
+  dropped file it asks `owedAgain`, which offers the file only when one of the
+  three has changed (it grew, was truncated or replaced, or the store lost its
+  rows), or when it cannot be read about (`watch-admit`, WARN once per path per
+  distinct error).
+- While a conversation drains, a file of it with no drop on record is always
+  read, such as one found for the first time after its session ended.
+- The memory lives in the `drainingConversation`, so it ends when the
+  conversation becomes active or is retired. A file that is gone is forgotten
+  with it.
+- A run whose LOST terminal the store REFUSED as an invalid request is dropped
+  and remembered like any other file, so the drain never mints the refused
+  terminal again (ruling R-S2). An activation watches its spool again.
+- A watched file SHORTER than its cursor, or replaced under its name, has not
+  drained: its next poll reads it from its start. A parked file is never polled,
+  so neither keeps it.
+- A CONVERSATION IS RETIRED ONLY ON A POLL TICK (`retireDrained`), never inside a
+  rescan: the first rescan after a store outage starts with no watcher, so
+  nothing yet says its files are owed nothing. One whose dropped file has moved
+  since, or cannot be read about, is kept for one more full scan.
+
 ## Backfill requests
 
 `backfill.go`. Only an active workspace's files are watched (`active.go`), so
@@ -411,6 +440,7 @@ session id per line. Write it under a `.tmp` name and rename it into place.
 - Each named conversation that is not already active is entered as DRAINING.
   Its dormant files are admitted, read from the store's cursor, and dropped
   back to dormant by the ordinary drain bounds. There is no second read path.
+  It enters with no file dropped as drained yet, so every file of it is read.
   One that is draining already is entered afresh, so its drained files are
   read again too.
 - An applied request is removed. A request that cannot be read or parsed is
@@ -678,9 +708,8 @@ lands in another run's card.
   per poll for rows nobody stored. A spool ALREADY on disk when the reader first
   scanned is startup backlog and is summarized instead (see "Startup catch-up").
 - A DRAINED FILE IS NOT ADMITTED AGAIN while its ended workspace is still
-  draining, unless it owes something (bytes past where it was dropped, or
-  another file under its name), so a finished spool is claimed and read once
-  (`active.go`, `drainedFile`).
+  draining, unless it is owed a read again, so a finished spool is claimed and
+  read once ("A drained file stays dropped until it is owed something again").
 - A CLAIM IS STATED: `spool-claim` (INFO, path, task, activity) names the kind
   the spool is read as. A refusal (two claims, a path mismatch) is stated at
   ERROR once per path and verbose on every later rescan.
@@ -2174,3 +2203,4 @@ and its commit (or the open item). Test-performance lessons also go into the
 - The spool glob `/tmp/*/*/tasks/*.output` listed the children of every /tmp entry, including a dead RAM-disk mount, and hung the live sidecar uninterruptibly (state U); its restart then cost launchd's 20s ExitTimeOut. Spools are globbed only below a uid dir (741051189, 02afdccf7's spelling fix).
 - Two integration tests booted a full sidecar with no ZETTEL_LOCK_DIR and overwrote the live sidecar's build report, so every boot read the live sidecar as stale and restarted it; a test's sidecar reports into its own run directory (496a17d14).
 - A rescan cost the whole tree's size (2026-12-24, about 8,540 targets, a host with a full vnode table): seven globs a pass took 453-687 ms of CPU, 1.2-4.6 s of wall and up to 20.1 MB of disk reads, during which no transcript was read. Asking whether each dormant transcript owed a re-derivation added 24-219 ms of CPU and up to 1.3 s. Re-reading every identity record cost 17-24 ms, on every rescan and every tick that found a change, and its two fingerprints 2.0-4.8 ms on every other tick. Keeping each listing and record under its directory's stamp brought the unchanged scan to 13-26 ms of CPU and no disk read, over 9,426 targets, the re-derivation question to a walk of the cursors in memory, the identity refresh to 0.6-1.2 ms and a tick's two looks to 0.8-1.5 ms.
+- A file dropped as drained was admitted again by every lock change, identity change and rescan while its conversation kept draining, and dropped again on the next tick without being read: 163,217 admissions and 247,727 drops in the day before 2026-12-24, 195,875 `spool-claim` records for 710 spools (190 MB, each also a ClientLog call), and about 13,000 repeated `identity-resolve` records. The drop is now remembered (`active.go` `owedAgain`). Newly held spools are counted in at most one record per rescan instead of one record each, 10,024 a day.

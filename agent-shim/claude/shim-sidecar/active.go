@@ -50,6 +50,17 @@ package main
 // vanishing: its files stay watched until nothing is owed, by the LOST policy's
 // own bounds (drained, below). Only then are they dropped back to dormant.
 //
+// A DRAINED FILE STAYS DROPPED UNTIL IT IS OWED SOMETHING AGAIN. Files drain
+// one by one, and the conversation keeps draining while any other file of it is
+// still owed something. A dropped file is therefore remembered with the
+// position it was dropped at (drainedFile), and `admits`, the one gate both the
+// dormant set and every scan go through, offers it again only when it moved
+// from that position (owedAgain). Without that memory every lock change,
+// identity change and rescan admitted the same drained files and the next tick
+// dropped them unread: 163,217 admissions and 195,875 spool claims for 710
+// spools in one day (2026-12-23). The memory is held BY the draining
+// conversation, so it ends with the drain and an activation reads every file.
+//
 // A DRAINING CONVERSATION OUTLIVES ITS UNDISCOVERED FILES. A session can end
 // before discovery has found the transcript it wrote (a fast turn, then the
 // idle sweep's stand-down, inside one change-probe tick). Retiring it for
@@ -67,7 +78,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"sort"
 	"time"
 
@@ -78,42 +88,28 @@ import (
 )
 
 // drainingConversation is a conversation whose lock was released: its
-// workspace key, and the full-scan count when it ended.
+// workspace key, the full-scan count when it ended, and each file of it dropped
+// as drained since, by path.
 type drainingConversation struct {
 	key        string
 	scansAtEnd uint64
-	// drained is, by path, where each of its files stood when it was dropped as
-	// drained. A FILE THAT HAS DRAINED IS NOT ADMITTED AGAIN while it owes
-	// nothing more: the conversation can stay draining for as long as one
-	// transcript is within its silence window, and every admission in between
-	// watched, asked the store about, read and dropped every finished spool
-	// again (2026-12-24: 260 files, 95,603 admissions in half an hour). It is
-	// part of this entry so that it ends with the draining: a conversation
-	// that becomes active again is read again whole.
-	drained map[string]drainedFile
+	drained    map[string]drainedFile
 }
 
-// drainedFile is the file a watcher had read to its end when it was dropped.
+// newDraining is a conversation that starts draining now, with nothing dropped
+// yet, so every file of it is still to be read.
+func newDraining(key string, fullScans uint64) drainingConversation {
+	return drainingConversation{key: key, scansAtEnd: fullScans, drained: map[string]drainedFile{}}
+}
+
+// drainedFile is where a file stood when it was dropped as drained: which file
+// it was, its size, and the offset this cycle's store held for it, which is that
+// size for every file but a parked one. All three are read the same way at the
+// drop and at every later question, so an untouched file always compares equal.
 type drainedFile struct {
 	fileID string
-	offset int64
-}
-
-func newDrainingConversation(key string, scansAtEnd uint64) drainingConversation {
-	return drainingConversation{key: key, scansAtEnd: scansAtEnd, drained: map[string]drainedFile{}}
-}
-
-// owes reports whether the file at path holds anything past where it was
-// dropped: bytes beyond that offset, or another file under the name. A file
-// that cannot be examined owes, so watchTargets meets the failure and states
-// it, or forgets a file that is gone.
-func (f drainedFile) owes(path string) bool {
-	identity, err := tail.Identity(path)
-	if err != nil || identity != f.fileID {
-		return true
-	}
-	info, err := os.Stat(path)
-	return err != nil || info.Size() > f.offset
+	size   int64
+	stored int64
 }
 
 // liveProbe answers, for each workspace lock path, whether a live shim holds
@@ -144,22 +140,83 @@ func (s *sidecar) conversationOf(target discover.Target) (string, bool) {
 }
 
 // admits reports whether a discovered target may be watched: its conversation
-// is active or draining, or it names no conversation yet and is left to the
-// hold. A draining conversation's file that has already drained is admitted
-// only if it owes something again.
+// is active, or is draining and owes the file a read, or it names no
+// conversation yet and is left to the hold.
+//
+// EVERY DOOR ASKS HERE: admitDormant for the dormant set, and watchTargets for
+// what a scan or a changed directory found.
 func (s *sidecar) admits(target discover.Target) bool {
 	original, known := s.conversationOf(target)
 	if !known {
 		return true
 	}
-	if !s.member(original) {
-		return false
+	if _, active := s.active[original]; active {
+		return true
 	}
-	file, drained := s.draining[original].drained[target.Path]
-	return !drained || file.owes(target.Path)
+	ended, draining := s.draining[original]
+	return draining && s.owedAgain(ended, target)
 }
 
-// member reports whether a conversation's files are watched.
+// owedAgain reports whether a file of a draining conversation is owed a read.
+//
+// A file with no drop on record is: it was found for the first time after the
+// session ended, or a backfill just entered its conversation. A dropped one is
+// only once it is not where it was dropped: it grew, it is shorter, another
+// file has its name, or this cycle's store holds another position for it (a
+// store that lost its rows is read into again). The record is forgotten as soon
+// as the file is owed or gone.
+//
+// A FILE THAT CANNOT BE READ ABOUT IS OFFERED. "Could not tell" is never "owed
+// nothing"; the failure is stated once, and the drop stays on record so the
+// question is asked again.
+func (s *sidecar) owedAgain(ended drainingConversation, target discover.Target) bool {
+	path := target.Path
+	at, dropped := ended.drained[path]
+	if !dropped {
+		return true
+	}
+	fileID, info, err := tail.Examine(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		s.stateOwedFailure(target, err)
+		return true
+	}
+	delete(s.drainFailures, path)
+	if err != nil {
+		// GONE: watchTargets forgets a vanished file itself (forgetVanished).
+		delete(ended.drained, path)
+		return true
+	}
+	now := s.standing(fileID, info)
+	if now == at {
+		return false
+	}
+	delete(ended.drained, path)
+	s.log.With(logging.Context{
+		Operation: "watch-admit", Path: path, TaskID: target.TaskID, VendorSessionID: target.SessionID,
+		FileID: fileID, Offset: logging.Off(now.stored),
+	}).LogVerbose("owed a read again: it was dropped as drained as file {dropped_file_id} of {dropped_size} byte(s) with the store at offset {dropped_stored}, and is now {size} byte(s) with the store at offset {stored}", logging.Values{"dropped_file_id": at.fileID, "dropped_size": at.size, "dropped_stored": at.stored, "size": now.size, "stored": now.stored})
+	return true
+}
+
+// standing is where a file stands now, for comparing with where it was dropped.
+func (s *sidecar) standing(fileID string, info fs.FileInfo) drainedFile {
+	return drainedFile{fileID: fileID, size: info.Size(), stored: s.cursors[fileID].GetOffset()}
+}
+
+// stateOwedFailure states once per path per distinct error that a file dropped
+// as drained could not be tested for being owed a read again; it is offered.
+func (s *sidecar) stateOwedFailure(target discover.Target, err error) {
+	detail := err.Error()
+	bound := s.log.With(logging.Context{Operation: "watch-admit", Path: target.Path, TaskID: target.TaskID, VendorSessionID: target.SessionID, Level: "warn"})
+	if s.drainFailures[target.Path] == detail {
+		bound.With(logging.Context{Level: "debug"}).LogVerbose("still cannot tell whether this drained file has changed; it is offered for watching again: {cause}", logging.Values{"cause": detail})
+		return
+	}
+	s.drainFailures[target.Path] = detail
+	bound.Log("cannot tell whether this file has changed since it was dropped as drained, so it is offered for watching again: {cause}", logging.Values{"cause": detail})
+}
+
+// member reports whether a conversation is active or draining.
 func (s *sidecar) member(original string) bool {
 	if _, ok := s.active[original]; ok {
 		return true
@@ -187,7 +244,7 @@ func (s *sidecar) goDormant(target discover.Target) {
 // It runs on every poll tick and inside every rescan.
 func (s *sidecar) refreshActive(now time.Time) {
 	s.requireCursors("refreshActive")
-	s.applyActive(now, s.identity.RefreshIfMoved())
+	s.applyActive(now, s.identity.RefreshIfMoved(), false)
 }
 
 // refreshActiveAfterRescanRefresh is refreshActive for the rescan, which has
@@ -201,20 +258,25 @@ func (s *sidecar) refreshActiveAfterRescanRefresh(now time.Time) {
 	// ONLY A RESCAN REACHES HERE, so the pass now running states the newly held
 	// spools when it ends (held.go).
 	s.held.summaryDue = true
-	s.applyActive(now, false)
+	s.applyActive(now, false, true)
 }
 
 // applyActive is the body of both: probe the locks, then reconcile the watched
 // set. recordsMoved says an identity record changed, which can change which
 // conversation a dormant file belongs to without any lock changing.
-func (s *sidecar) applyActive(now time.Time, recordsMoved bool) {
+//
+// NOTHING IS RETIRED WHILE A RESCAN IS STILL TO ENUMERATE (rescanning). The
+// first rescan after a store outage starts with no watcher at all, so "none of
+// its files is watched" is not yet a fact about any conversation; the next poll
+// tick asks, once the scan has rebuilt the watchers.
+func (s *sidecar) applyActive(now time.Time, recordsMoved, rescanning bool) {
 	refreshed := recordsMoved
 	next := s.probeActive()
 	var started, ended int
 	for original, key := range s.active {
 		if _, still := next[original]; !still {
 			ended++
-			s.draining[original] = newDrainingConversation(key, s.fullScans)
+			s.draining[original] = newDraining(key, s.fullScans)
 		}
 	}
 	for original := range next {
@@ -238,6 +300,9 @@ func (s *sidecar) applyActive(now time.Time, recordsMoved bool) {
 		}
 	}
 	dropped := s.dropDrained(now)
+	if !rescanning {
+		s.retireDrained()
+	}
 	if started+ended+admitted+dropped == 0 {
 		return
 	}
@@ -297,7 +362,7 @@ func (s *sidecar) stateLockFailure(path, key string, err error) {
 }
 
 // admitDormant offers every dormant file that now belongs to an active or
-// draining conversation to watchTargets, which reads it from its stored cursor.
+// draining conversation and is owed a read (admits) to watchTargets, which reads it from its stored cursor.
 // It answers how many it started watching, and false when the store could not
 // answer for one (production is then suspended).
 func (s *sidecar) admitDormant(now time.Time) (int, bool) {
@@ -314,17 +379,14 @@ func (s *sidecar) admitDormant(now time.Time) (int, bool) {
 	for _, target := range ready {
 		s.log.With(logging.Context{
 			Operation: "watch-admit", Path: target.Path, TaskID: target.TaskID, VendorSessionID: target.SessionID,
-		}).LogVerbose("its workspace's conversation is active; it is read from the cursor the store holds", nil)
+		}).LogVerbose("its workspace's conversation is active, or is draining and owes it a read; it is read from the cursor the store holds", nil)
 	}
 	return s.watchTargets(ready, now)
 }
 
 // dropDrained drops every watched file whose conversation is no longer active
-// and which the file plane owes nothing more, and retires a draining
-// conversation once none of its files is still watched and a full scan has
-// completed since it ended. It answers how many files it dropped.
+// and which the file plane owes nothing more, and answers how many it dropped.
 func (s *sidecar) dropDrained(now time.Time) int {
-	owed := map[string]bool{}
 	dropped := 0
 	paths := make([]string, 0, len(s.watchers))
 	for path := range s.watchers {
@@ -340,26 +402,68 @@ func (s *sidecar) dropDrained(now time.Time) int {
 		if _, active := s.active[original]; active {
 			continue
 		}
-		if !s.drained(path, w, now) {
-			owed[original] = true
+		at, drained := s.drained(path, w, now)
+		if !drained {
 			continue
 		}
 		s.drop(path, w)
-		if ended, draining := s.draining[original]; draining {
-			ended.drained[path] = drainedFile{fileID: w.tailer.FileID(), offset: w.tailer.Offset()}
-		}
 		dropped++
-	}
-	for original, ended := range s.draining {
-		if !owed[original] && s.fullScans > ended.scansAtEnd {
-			delete(s.draining, original)
+		if ended, draining := s.draining[original]; draining && at != nil {
+			ended.drained[path] = *at
 		}
 	}
 	return dropped
 }
 
+// retireDrained retires every draining conversation that is owed nothing: none
+// of its files is still watched, a full scan has completed since it ended, and
+// no file dropped as drained has moved since.
+//
+// A FILE THAT MOVED AFTER ITS DROP KEEPS THE CONVERSATION FOR ONE MORE FULL
+// SCAN, which admits it. Retiring first would leave its new bytes unread until
+// the workspace is next active.
+func (s *sidecar) retireDrained() {
+	watched := map[string]bool{}
+	for _, w := range s.watchers {
+		if original, known := s.conversationOf(w.target); known {
+			watched[original] = true
+		}
+	}
+	for original, ended := range s.draining {
+		if watched[original] || s.fullScans <= ended.scansAtEnd {
+			continue
+		}
+		if s.anyOwedAgain(ended) {
+			ended.scansAtEnd = s.fullScans
+			s.draining[original] = ended
+			continue
+		}
+		delete(s.draining, original)
+	}
+}
+
+// anyOwedAgain asks owedAgain of every file dropped from a draining
+// conversation, and forgets the drop of each one that is, so one file keeps the
+// conversation for one more full scan and no longer. That bounds a file nothing
+// can be learned about too: the scan offers it, and is the last to wait for it.
+func (s *sidecar) anyOwedAgain(ended drainingConversation) bool {
+	owed := false
+	for path := range ended.drained {
+		target, dormant := s.dormant[path]
+		if !dormant {
+			target = discover.Target{Path: path}
+		}
+		if s.owedAgain(ended, target) {
+			delete(ended.drained, path)
+			owed = true
+		}
+	}
+	return owed
+}
+
 // drained reports whether a watched file of a conversation that is no longer
-// active is owed nothing more.
+// active is owed nothing more, and where it stood; a file that is gone stood
+// nowhere, and answers nil.
 //
 // THE BOUND IS THE LOST POLICY'S, REUSED RATHER THAN DUPLICATED:
 //
@@ -367,7 +471,10 @@ func (s *sidecar) dropDrained(now time.Time) int {
 //     store's word on whether it already settled — is owed a conclusion: its
 //     own terminal, or LOST once its kind's silence window passes, so it stays
 //     watched until the policy has one;
-//   - durable bytes past the committed cursor are owed a read;
+//   - durable bytes past the committed cursor are owed a read, and so is a file
+//     that is shorter than the cursor or is another file under the same name:
+//     the next poll reads those from their start. A PARKED file is never polled,
+//     so neither of the two can ever be read and neither keeps it;
 //   - a transcript is owed its tail until it has been silent for the tracker's
 //     agent-silence window, the same "an agent has stopped working on this"
 //     bound the boot rewind's at-rest test uses: a vendor process that outlived
@@ -375,33 +482,40 @@ func (s *sidecar) dropDrained(now time.Time) int {
 //
 // A FILE THAT IS GONE IS OWED NOTHING. A file whose size cannot be read for any
 // other reason is kept, and the failure is stated once.
-func (s *sidecar) drained(path string, w *watched, now time.Time) bool {
+func (s *sidecar) drained(path string, w *watched, now time.Time) (*drainedFile, bool) {
 	if s.tracking(path) {
-		return false
+		return nil, false
 	}
 	if w.heal != nil {
 		// A RE-DERIVATION IN PROGRESS IS OWED. Dropping it would leave the rows
 		// the older conversion made wrong standing until the workspace is next
 		// active; the stored cursor would resume it then, but nothing says when.
-		return false
+		return nil, false
 	}
-	info, err := os.Stat(path)
+	fileID, info, err := tail.Examine(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return true
+			return nil, true
 		}
 		s.stateDrainFailure(path, err)
-		return false
+		return nil, false
 	}
 	delete(s.drainFailures, path)
 	if w.tailer.Offset() < info.Size() {
-		return false
+		return nil, false
 	}
+	known := w.tailer.FileID()
+	replaced := known != "" && known != fileID
+	if !s.parked[path] && (w.tailer.Offset() > info.Size() || replaced) {
+		return nil, false
+	}
+	standing := s.standing(fileID, info)
+	at := &standing
 	switch w.target.Kind {
 	case tail.KindSessionTranscript, tail.KindAgentTranscript, tail.KindWorkflowJournal:
-		return now.Sub(info.ModTime()) > s.tracker.Windows().AgentSilence
+		return at, now.Sub(info.ModTime()) > s.tracker.Windows().AgentSilence
 	default:
-		return true
+		return at, true
 	}
 }
 
@@ -444,7 +558,7 @@ func (s *sidecar) drop(path string, w *watched) {
 // second each). A file that appears under the name again is rediscovered by
 // the next scan or change probe.
 func (s *sidecar) forgetVanished(target, resolved discover.Target, err error) {
-	delete(s.dormant, target.Path)
+	s.forgetDormant(target.Path)
 	s.log.With(logging.Context{
 		Operation: "watch-vanished", Path: resolved.Path, TaskID: resolved.TaskID,
 	}).LogVerbose("not watched: the file no longer exists, so it is forgotten until a scan finds it again: {cause}", logging.Values{"cause": err.Error()})
@@ -460,8 +574,17 @@ func (s *sidecar) pruneDormant(scanned []discover.Target) {
 	}
 	for path := range s.dormant {
 		if !present[path] {
-			delete(s.dormant, path)
+			s.forgetDormant(path)
 		}
+	}
+}
+
+// forgetDormant forgets a file that is no longer there, and with it any drop on
+// record, so a file that appears under the name later is read like a new one.
+func (s *sidecar) forgetDormant(path string) {
+	delete(s.dormant, path)
+	for _, ended := range s.draining {
+		delete(ended.drained, path)
 	}
 }
 

@@ -246,3 +246,24 @@ func TestParseBackfillRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestEveryFileOfABackfilledConversationIsRead(t *testing.T) {
+	// Arrange: a closed workspace's main transcript, its subagent's, and a
+	// finished shell's spool.
+	h := newHarness(t, &fakeStore{})
+	spool := h.spoolFile(t, "b1", "done\nEXIT=0\n")
+	h.sc.TaskSpawned("b1", "call-1", "", "", false, "/workspace", "workspace-id", "sess-idle", noLaunch)
+	subagent := h.subagentTranscript(t, "sess-idle", "a1", promptLine, assistantLine)
+	main := closedTranscriptInCycle(t, h, "sess-idle")
+	h.requestBackfill(t, "req", "sess-idle\n")
+
+	// Act.
+	h.tick()
+
+	// Assert.
+	for _, path := range []string{main, subagent, spool} {
+		if got, want := h.sc.cursors[identityOf(t, path)].GetOffset(), fileSizeOf(t, path); got != want {
+			t.Errorf("%s was read to offset %d, want its end %d", path, got, want)
+		}
+	}
+}

@@ -142,7 +142,7 @@ func (s *sidecar) enterBackfill(sessions []string) (entered, already int) {
 			already++
 			continue
 		}
-		s.draining[original] = newDrainingConversation(s.draining[original].key, s.fullScans)
+		s.draining[original] = newDraining(s.draining[original].key, s.fullScans)
 		s.log.With(logging.Context{Operation: "backfill-request", VendorSessionID: session}).LogVerbose(
 			"conversation {original} is read once from the store's cursor and dropped when drained", logging.Values{"original": original})
 		entered++
