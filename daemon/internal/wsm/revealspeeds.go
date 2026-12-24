@@ -39,7 +39,7 @@ CREATE TABLE reveal_gaps (
 // A new table rather than a reset of reveal_gaps, so the build handing over
 // can never write a per-fragment gap where this build reads burst gaps. Kept
 // apart from the rest of the schema for the reason forkLineageDDL is: a
-// fresh file gets it as part of schemaDDL, a layout-29 file from the 29 -> 30
+// fresh file gets it as part of schemaDDL's replay, a layout-29 file from the 29 -> 30
 // migration.
 //
 // RETIRED AT LAYOUT 31, and kept only for the build before it. A gap window
@@ -65,7 +65,7 @@ CREATE TABLE reveal_burst_gaps (
 // A new table rather than a reuse of reveal_burst_gaps, so the build handing
 // over can never write a gap where this build reads a speed. Kept apart from
 // the rest of the schema for the reason forkLineageDDL is: a fresh file gets
-// it as part of schemaDDL, a layout-30 file from the 30 -> 31 migration.
+// it as part of schemaDDL's replay, a layout-30 file from the 30 -> 31 migration.
 //
 // A window is its rows in position order, oldest first. It belongs to no
 // workspace: a model streams at the same speed whichever workspace runs it.

@@ -2383,13 +2383,18 @@ exited without ever pushing that workspace's transfer notice.
 
 ## Adding a layout step
 
-A step is written in three places, in this order (`internal/wsm`):
+A step that changes what a FRESH file holds, its tables, columns, indexes,
+triggers or seeded rows, is written in three places, in this order
+(`internal/wsm`). A step that only repairs, re-encodes or drops what a fresh
+file never held stops at the first.
 
 1. Its DDL constant, and its entry at the end of `migrations` (`migrate.go`)
    with its `Kind`: what carries an EXISTING file forward.
 2. The same constant at the end of `schemaDDL` (`schemareplay_test.go`): what a
    FRESH file holds. A step that also repairs or removes what a fresh file
    never held names a constant of its fresh shape there instead.
+   `TestAFileCarriedForwardHoldsWhatAFreshOneDoes` fails when this list and
+   `migrations` disagree.
 3. `freshschema.sql`, which is GENERATED from `schemaDDL` and never edited:
 
    ```bash

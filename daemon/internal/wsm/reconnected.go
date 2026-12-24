@@ -4,7 +4,7 @@ import "context"
 
 // reconnectedTurnsDDL is the layout-82 addition, kept apart from the rest of
 // the schema for the reason rolledBackTurnsDDL is: a fresh file gets it as
-// part of schemaDDL, a layout-81 file from the 81 -> 82 migration. A row says
+// part of schemaDDL's replay, a layout-81 file from the 81 -> 82 migration. A row says
 // a turn ended on a request that never reached the API, and the network has
 // since come back: the feed never draws that turn's connection-failed ending
 // again.
