@@ -67,7 +67,10 @@ var (
 )
 
 // openShownBuckets bound a workspace's open as the editor shows it, finest
-// around its one-second threshold.
+// around its one-second threshold. Emacs making a tab and its panels took 0.10s
+// to 0.51s over 19 tabs (2026-12-23), and the daemon's workspace_open holds two
+// opens in 30 days, one of 2s to 3s and one of 3s to 5s (2026-12-24). Emacs
+// measures no open older than the last bucket.
 var openShownBuckets = []float64{0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5, 8, 13, 30}
 
 // ReportedKinds are the latencies Emacs and the webapp report.

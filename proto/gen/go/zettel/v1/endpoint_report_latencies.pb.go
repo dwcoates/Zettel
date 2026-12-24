@@ -207,9 +207,12 @@ const (
 	// from the instant Emacs sent the OpenWorkspace the person asked for, to
 	// the instant the workspace's panels stood in its own perspective. The end
 	// is the panels, not the page inside them (REPORTED_LATENCY_KIND_PAGE_BOOT)
-	// nor a later switch to the workspace. An open that is refused, fails or
-	// goes unanswered is not measured, nor is a workspace that arrives without
-	// the person having opened it here.
+	// nor a later switch to the workspace. An open asked for again before the
+	// panels stand is measured from the first asking. An open the daemon does not
+	// answer in time is measured all the same once its panels stand, up to 30
+	// seconds after it was sent, so the slowest opens are counted. An open that is
+	// refused, reaches no daemon or brings no panels by then is not measured, nor
+	// is a workspace that arrives without the person having opened it here.
 	EditorLatencyKind_EDITOR_LATENCY_KIND_WORKSPACE_OPEN_SHOWN EditorLatencyKind = 5
 )
 
