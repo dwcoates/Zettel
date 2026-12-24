@@ -558,24 +558,30 @@ EVERY ANSWER THAT ENDS THE OP ON THIS RPC FORGETS IT FIRST: a success, a
 refusal and no answer at all each mean no further push will ever arrive
 for OP-ID, so the registration is retired before ON-SUCCESS, ON-ERROR or
 ON-TRANSPORT-FAILURE runs (an ON-ERROR still claims its arm by answering
-non-nil).  Only an `accepted' ack keeps it: that op\='s end is still on its
-way.  RPC, CONN, REQUEST and the remaining KEYS pass through unchanged."
+non-nil).  A send that signals started nothing, so it forgets the op too.
+Only an `accepted' ack keeps it: that op\='s end is still on its way.  RPC,
+CONN, REQUEST and the remaining KEYS pass through unchanged."
   (let ((forget (lambda () (zettel-workspace-mutation-progress-forget op-id)))
         (passed (cl-loop for (key value) on keys by #'cddr
                          unless (memq key '(:on-success :on-error :on-transport-failure))
-                         append (list key value))))
-    (apply #'zettel-workspace-verbs--send rpc conn request
-           :on-success (lambda (value)
-                         (funcall forget)
-                         (when on-success (funcall on-success value)))
-           :on-error (lambda (value)
-                       (funcall forget)
-                       (and on-error (funcall on-error value)))
-           :on-transport-failure (lambda (detail)
-                                   (funcall forget)
-                                   (when on-transport-failure
-                                     (funcall on-transport-failure detail)))
-           passed)))
+                         append (list key value)))
+        (sent nil))
+    (unwind-protect
+        (prog1
+            (apply #'zettel-workspace-verbs--send rpc conn request
+                   :on-success (lambda (value)
+                                 (funcall forget)
+                                 (when on-success (funcall on-success value)))
+                   :on-error (lambda (value)
+                               (funcall forget)
+                               (and on-error (funcall on-error value)))
+                   :on-transport-failure (lambda (detail)
+                                           (funcall forget)
+                                           (when on-transport-failure
+                                             (funcall on-transport-failure detail)))
+                   passed)
+          (setq sent t))
+      (unless sent (funcall forget)))))
 
 ;;;; ---- Editor-state updates ---------------------------------------------
 
@@ -1515,7 +1521,8 @@ and the new workspace's tab arrives through the roster push."
     (zettel-workspace-workspace-progress-report :create :requested)
     ;; NOTHING THAT CAN SIGNAL STANDS BETWEEN THE REGISTRATION AND THE SEND: a
     ;; form that is refused or a daemon that is not there ends the command
-    ;; first, and leaves no op registered that nothing will ever end.
+    ;; first, and a send that signals retires the op itself, so none is left
+    ;; registered that nothing will ever end.
     (setq conn (or conn (zettel-workspace-verbs--conn)))
     (zettel-workspace-verbs-register-create-progress
      op-id arrival-reason (lambda () (setq progressed t)))

@@ -4403,9 +4403,12 @@ name are fixed."
   (declare (indent 0))
   `(let ((zettel-workspace-roster-view
           (zettel-workspace-test-verbs--roster (list (zettel-workspace-test-verbs--row)) nil
-                                         (zettel-workspace-test-verbs--zettel-spaces))))
+                                         (zettel-workspace-test-verbs--zettel-spaces)))
+         ;; A real connection, which the create prompt's report reads.
+         (link (zettel-workspace-connect-connection-create :address "127.0.0.1:1")))
      (zettel-workspace-test-verbs--with-zettel-repo "/tmp/zettel-workspace-test/doom/.git"
-       (cl-letf (((symbol-function 'zettel-workspace-verbs--repo-space-of-ws)
+       (cl-letf (((symbol-function 'zettel-workspace-link-live) (lambda () link))
+                 ((symbol-function 'zettel-workspace-verbs--repo-space-of-ws)
                   (lambda (&rest _) (zettel-workspace-test-verbs--repo-space)))
                  ((symbol-function 'zettel-workspace-verbs--read-repository)
                   (lambda (&rest _) (zettel-workspace-test-verbs--repo-ref)))
@@ -6394,6 +6397,15 @@ ANSWER is (KEY . VALUE): the callback KEY the fake dispatcher invokes."
                                            (gethash "op-e" zettel-workspace-mutation-progress--pending))))))
       (should-not (gethash "op-e" zettel-workspace-mutation-progress--pending))
       (should-not seen-registered))))
+
+(ert-deftest zettel-workspace-verbs-send-op-forgets-the-op-of-a-send-that-signals ()
+  "A send that signals started nothing, so it retires the op and passes on."
+  (clrhash zettel-workspace-mutation-progress--pending)
+  (zettel-workspace-mutation-progress-register "op-s" :on-stage #'ignore)
+  (cl-letf (((symbol-function 'zettel-workspace-verbs--send)
+             (lambda (&rest _) (user-error "The connection is closed"))))
+    (should-error (zettel-workspace-verbs--send-op "op-s" #'ignore nil nil) :type 'user-error))
+  (should-not (gethash "op-s" zettel-workspace-mutation-progress--pending)))
 
 (ert-deftest zettel-workspace-verbs-send-op-keeps-an-accepted-op ()
   "An accepted ack keeps the op: its end is still on the progress channel."
