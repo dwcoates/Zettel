@@ -430,6 +430,7 @@ var Suites = []Suite{
 	{Name: "poll-lib-harness", Kind: Script, Path: "bin/test-lib-poll.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "stat-lib-harness", Kind: Script, Path: "bin/test-lib-stat.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "build-launcher-harness", Kind: Script, Path: "bin/test-build-launcher.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "launcher/Bundle/")},
+	{Name: "bounded-lib-harness", Kind: Script, Path: "bin/test-lib-bounded.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "signing-lib-harness", Kind: Script, Path: "bin/test-lib-signing.sh", Harness: true, Reuse: scripts(moduleScripts, "requirements.json", "wifi-helper/")},
 	{Name: "service-lib-harness", Kind: Script, Path: "bin/test-lib-service.sh", Harness: true, Reuse: scripts(moduleScripts)},
 	{Name: "linux-vm-harness", Kind: Script, Path: "bin/test-linux-vm.sh", Harness: true, Reuse: scripts(moduleScripts)},
