@@ -71,13 +71,15 @@ func (w *watcher) noteNewestPageLocked(key string, entries []*conversationv1.His
 }
 
 // streamStandsLocked reports whether the watch of KEY has a stream, so a row
-// written now is served rather than owed by the next open.
+// written now is served rather than owed by the next open. A STREAM THAT ENDED
+// STAYS ON ITS WATCH until the fleet is opened again, so a fleet known to be
+// down, or a session on its way out, has none standing.
 func (w *watcher) streamStandsLocked(key string) bool {
 	watch := w.agents[key]
 	if key == mainWatchKey {
 		watch = w.main
 	}
-	return watch != nil && watch.stream != nil
+	return watch != nil && watch.stream != nil && !w.degraded && !w.endingLocked()
 }
 
 // placeAfter reports whether A sits later in the conversation than B. No place

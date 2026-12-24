@@ -409,12 +409,18 @@ func TestAReadersFirstPageSaysNothingWhileACatchUpIsOwed(t *testing.T) {
 	cut := func() *conversationv1.HistoryEntryAt {
 		return placedAt(cutEntryAt("ptr-cut", clearedCut()), 200, 0)
 	}
+	sub := &conversationv1.AgentId{Value: "sub-1"}
+	noStream := func(_ *harness, watch *agentWatch) { watch.stream = nil }
 	tests := []struct {
 		name  string
 		agent *conversationv1.AgentId
+		// down takes the watch's stream down.
+		down func(h *harness, watch *agentWatch)
 	}{
-		{name: "the main agent's"},
-		{name: "a subagent's", agent: &conversationv1.AgentId{Value: "sub-1"}},
+		{name: "the main agent's watch has no stream", down: noStream},
+		{name: "a subagent's watch has no stream", agent: sub, down: noStream},
+		{name: "its stream ended, and the fleet is not open again", down: func(h *harness, _ *agentWatch) { h.w.degraded = true }},
+		{name: "the session is on its way out", down: func(h *harness, _ *agentWatch) { h.w.sessionEnded = true }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -431,7 +437,7 @@ func TestAReadersFirstPageSaysNothingWhileACatchUpIsOwed(t *testing.T) {
 				defer delete(h.w.agents, key)
 			}
 			standing := watch.stream
-			watch.stream = nil
+			tt.down(h, watch)
 
 			// Act.
 			h.w.noteNewestPageLocked(key, []*conversationv1.HistoryEntryAt{cut()})
@@ -442,7 +448,7 @@ func TestAReadersFirstPageSaysNothingWhileACatchUpIsOwed(t *testing.T) {
 			}
 
 			// Act: the watch stands again.
-			watch.stream = standing
+			watch.stream, h.w.degraded, h.w.sessionEnded = standing, false, false
 			h.w.noteNewestPageLocked(key, []*conversationv1.HistoryEntryAt{cut()})
 
 			// Assert.
@@ -456,25 +462,50 @@ func TestAReadersFirstPageSaysNothingWhileACatchUpIsOwed(t *testing.T) {
 // TestACutMissedWhileTheWatchWasDownIsAnEdgeThoughAReaderDrewItFirst is the
 // whole path of the same loss, from the re-open's page.
 func TestACutMissedWhileTheWatchWasDownIsAnEdgeThoughAReaderDrewItFirst(t *testing.T) {
-	// Arrange: a watcher that holds a pointer and was told of no place, whose
-	// shim is gone when the reader's first page is loaded.
-	h := newHarness(t, Session{Started: sessionStarted(""), Opening: ResumeFrom(Pointers{Main: heldAt("ptr-9", "mark-9")})})
-	h.route(h.main, pageFrame())
-	cut := placedAt(cutEntryAt("ptr-cut", clearedCut()), 200, 0)
-	h.client.StandDown()
-	h.w.LetGo()
-	h.main.AwaitDrained(t)
-	newestPage(h, cut)
-	next := watchtest.NewClient()
-	if err := h.w.TakeUp(next); err != nil {
-		t.Fatalf("TakeUp() = %v, want nil", err)
+	type watch = watchtest.Stream[*shimv1.WatchAgentResponse]
+	cut := func() *conversationv1.HistoryEntryAt {
+		return placedAt(cutEntryAt("ptr-cut", clearedCut()), 200, 0)
 	}
+	tests := []struct {
+		name string
+		// down takes the watch down, has a reader load its first page, and
+		// answers the watch opened again.
+		down func(t *testing.T, h *harness) *watch
+	}{
+		{name: "its shim was replaced", down: func(t *testing.T, h *harness) *watch {
+			h.client.StandDown()
+			h.w.LetGo()
+			h.main.AwaitDrained(t)
+			newestPage(h, cut())
+			next := watchtest.NewClient()
+			if err := h.w.TakeUp(next); err != nil {
+				t.Fatalf("TakeUp() = %v, want nil", err)
+			}
+			return next.NextAgentOpenFor(t, "").Stream
+		}},
+		{name: "the store could not serve it", down: func(t *testing.T, h *harness) *watch {
+			h.main.Fail(storeOutageMidRun())
+			h.clock.awaitArmed(t)
+			newestPage(h, cut())
+			h.clock.fireLast()
+			h.client.NextSessionOpen(t)
+			return h.client.NextAgentOpenFor(t, "").Stream
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a watcher that holds a pointer and was told of no place.
+			h := newHarness(t, Session{Started: sessionStarted(""), Opening: ResumeFrom(Pointers{Main: heldAt("ptr-9", "mark-9")})})
+			h.route(h.main, pageFrame())
+			stream := tt.down(t, h)
 
-	// Act.
-	got := h.route(next.NextAgentOpenFor(t, "").Stream, pageFrame(cut))
+			// Act.
+			got := h.route(stream, pageFrame(cut()))
 
-	// Assert.
-	requireEvent(t, got, "footer.OnContextCut")
+			// Assert.
+			requireEvent(t, got, "footer.OnContextCut")
+		})
+	}
 }
 
 // TestARestatedCutThisWatcherServedIsAReplay covers a cut later than what was
