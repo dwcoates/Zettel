@@ -97,6 +97,21 @@ Daemon start over the same 2 days: a cold daemon serves after 2.05 s on average
    - While a successor starts, the old daemon still serves, but the deploy, and so
      the merge queue, waits.
 
+## Built
+
+- `landing-steps-overlap`, sent to the merge queue on 2026-12-24 with its tests
+  not run:
+  - The merge commit takes 4 git processes and no checkout, from 6 processes and
+    one full checkout. Counted from the code, and pinned by tests.
+  - The handover check starts with the gate, and its verdict is read after the
+    suites pass. Its bound is 2 minutes, from 45.7 s measured with an empty build
+    cache.
+  - The 0.2 to 3.7 s after the runner's end was the daemon looking up race findings:
+    two queries for each of about 95,400 passed tests, 1.66 to 5.19 s on two real
+    runs. It now looks up only tests that some gate failed.
+  - Not measured yet: the time a landing takes after it. Read `committing` and the
+    records between the last suite and the merge commit once it is deployed.
+
 ## Not this team's, passed on
 
 - Two test rounds were thrown away by a restart, 2,816 s of tests. For the test
