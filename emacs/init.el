@@ -48,37 +48,39 @@ limit is known for this file's own.")
     (progn
       (load (expand-file-name "emacs/zettel-prepared.el" zettel-init-checkout) nil 'nomessage 'nosuffix)
       (zettel-prepared-open)
-      (zettel-prepared-load "lisp/log-site.el")
-      (zettel-prepared-load "lisp/user-config.el")
-      (zettel-prepared-load "emacs/zettel-env.el")
-      (zettel-prepared-load "emacs/zettel-packages.el")
+      (unwind-protect
+          (progn
+            (zettel-prepared-load "lisp/log-site.el")
+            (zettel-prepared-load "lisp/user-config.el")
+            (zettel-prepared-load "emacs/zettel-env.el")
+            (zettel-prepared-load "emacs/zettel-packages.el")
 
-      ;; The environment.  Each new daemon reads the same file, whose default
-      ;; place this is (daemon.el).
-      (setq zettel-workspace-env-file (expand-file-name "env" (zettel-home-state-dir)))
-      (zettel-env-load zettel-workspace-env-file)
+            ;; The environment.  Each new daemon reads the same file, whose default
+            ;; place this is (daemon.el).
+            (setq zettel-workspace-env-file (expand-file-name "env" (zettel-home-state-dir)))
+            (zettel-env-load zettel-workspace-env-file)
 
-      ;; The packages.
-      (let ((dir (zettel-home "emacs/packages")))
-        (zettel-packages-activate (expand-file-name "emacs/packages.json" zettel-init-checkout) dir
-                                  (zettel-prepared-file "autoloads.elc"))
-        (zettel-user-config-try "packages.json" (lambda (file) (zettel-packages-activate file dir))))
+            ;; The packages.
+            (let ((dir (zettel-home "emacs/packages")))
+              (zettel-packages-activate (expand-file-name "emacs/packages.json" zettel-init-checkout) dir
+                                        (zettel-prepared-file "autoloads.elc"))
+              (zettel-user-config-try "packages.json" (lambda (file) (zettel-packages-activate file dir))))
 
-      ;; The defaults.
-      (zettel-prepared-load "emacs/zettel-defaults.el")
+            ;; The defaults.
+            (zettel-prepared-load "emacs/zettel-defaults.el")
 
-      ;; `emacsclient' reaches this Emacs by the name of its install.  Started
-      ;; before the user's files and Zettel, so an Emacs one of them broke still
-      ;; answers.
-      (zettel-home-name-server)
-      (unless noninteractive
-        (require 'server)
-        (if (server-running-p)
-            (display-warning 'zettel (format "Another Emacs already serves `%s', so `emacsclient' does not reach this one."
-                                             server-name))
-          (server-start)))
-
-      (zettel-prepared-finish))
+            ;; `emacsclient' reaches this Emacs by the name of its install.  Started
+            ;; before the user's files and Zettel, so an Emacs one of them broke still
+            ;; answers.
+            (zettel-home-name-server)
+            (unless noninteractive
+              (require 'server)
+              (if (server-running-p)
+                  (display-warning 'zettel (format "Another Emacs already serves `%s', so `emacsclient' does not reach this one."
+                                                   server-name))
+                (server-start))))
+        ;; However far it came, an index that could not be read is reported.
+        (zettel-prepared-finish)))
   ;; Before the user's files, which may keep the limit they find to put it back
   ;; later.  A package that set another meanwhile keeps its own.
   (when (eql gc-cons-threshold zettel-init-collect-limit)

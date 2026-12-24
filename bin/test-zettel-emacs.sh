@@ -297,6 +297,16 @@ test_init_stops_when_a_package_of_zettels_is_not_installed() {
   else fail "package missing" "rc=$RC" "$OUT"; fi
 }
 
+test_a_start_that_stops_still_says_the_index_could_not_be_read() {
+  init_case; rm -r "$HOME_DIR/emacs/packages/stand-in"
+  mkdir -p "$HOME_DIR/emacs/prepared"; echo "(:directory" >"$HOME_DIR/emacs/prepared/index.el"
+  run_init
+  if [ "$RC" -ne 0 ] && grep -q "the package stand-in, named by .* is not installed" <<<"$OUT" \
+    && grep -q "what was prepared for this start could not be read: .*prepared/index.el: End of file during parsing" <<<"$OUT"; then
+    pass "a start that stops partway still says that its index could not be read"
+  else fail "stopped start's index" "rc=$RC" "$OUT"; fi
+}
+
 test_init_puts_back_when_emacs_collects_its_garbage() {
   local config want bad=""
   while IFS='|' read -r config want; do
@@ -307,7 +317,7 @@ test_init_puts_back_when_emacs_collects_its_garbage() {
 |900001
 (setq gc-cons-threshold 700002)|700002
 (setq gc-cons-threshold (* 256 1024 1024))|268435456
-(let ((found gc-cons-threshold)) (setq gc-cons-threshold most-positive-fixnum) (add-hook 'after-load-functions (lambda (_) (setq gc-cons-threshold found))))|900001
+(defvar found gc-cons-threshold) (setq gc-cons-threshold most-positive-fixnum) (add-hook 'after-load-functions (lambda (_) (setq gc-cons-threshold found)))|900001
 CASES
   if [ -z "$bad" ]; then pass "the start puts back when Emacs collects garbage, or leaves what the user set"; else fail "collect limit" "$bad"; fi
 }
@@ -354,7 +364,7 @@ EOF
 # which an Emacs without native code never needs.
 PREPARED_INIT='(progn (load init)
   (message "PREPARED %s, ahead %s, stub %s" (and zettel-prepared--index t)
-           (and (seq-some (lambda (file) (string-suffix-p "/zt-evil.elc" file)) zettel-prepared--bytecode) t)
+           (and (seq-some (lambda (library) (string-suffix-p "/zt-evil.elc" (car library))) zettel-prepared--bytecode) t)
            (or (not (native-comp-available-p)) (and (gethash (quote select-window) comp-installed-trampolines-h) t))))'
 
 test_a_prepared_start_loads_the_same_in_the_same_order() {
