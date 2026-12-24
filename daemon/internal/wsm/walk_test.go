@@ -109,20 +109,6 @@ func walkShape(t *testing.T, s *store, repo RepoID) []string {
 	return out
 }
 
-// walkNames answers REPO's roots in walk order, a subsection's where it stands.
-func walkNames(t *testing.T, s *store, repo RepoID) []string {
-	t.Helper()
-	var out []string
-	for _, entry := range walkShape(t, s, repo) {
-		if !strings.HasPrefix(entry, "[") {
-			out = append(out, entry)
-			continue
-		}
-		out = append(out, strings.Fields(strings.Trim(entry, "[]"))[1:]...)
-	}
-	return out
-}
-
 // walkWorld is a repository a, b, c in that order, with subsection s holding
 // x, standing at the bottom.
 type walkWorld struct {

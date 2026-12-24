@@ -2,24 +2,16 @@ package watcherstore
 
 import (
 	"context"
-	"database/sql"
 	"testing"
 	"time"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/tempdirs"
 	"zettel/daemon/internal/watcherstore/watcherstoretest"
 	"zettel/daemon/internal/wsm"
 )
 
 // THE DAEMON'S SIDE OF EVERY CASE IS THE REAL STATE STORE
 // (watcherstoretest): the attach reads the daemon's own schema.
-
-// daemonTemplate is a fresh daemon file built from the shared template.
-func copyFile(t *testing.T, from, to string) { watcherstoretest.CopyFile(t, from, to) }
-
-// testGuard admits the workspaces a case registers under DIR.
-func testGuard(t *testing.T, dir string) tempdirs.Guard { return watcherstoretest.Guard(t, dir) }
 
 // rig is one case's two stores: the Watcher's, under test, and the daemon's,
 // which registers, links, closes and reopens the workspaces the Watcher reads
@@ -105,6 +97,3 @@ func hasRecord(log *dlog.TestLogger, level, op, message string) bool {
 	_, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: level, Operation: op, Message: message})
 	return ok
 }
-
-// rawDB is the Watcher's file's connection, for a raw read.
-func rawDB(s *rig) *sql.DB { return s.db }
