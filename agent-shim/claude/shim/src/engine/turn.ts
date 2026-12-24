@@ -53,6 +53,7 @@ import { conversationv1, shimv1 } from "../proto.js";
 import { promptUpsertKey } from "../store/keys.js";
 import {
   PersistenceError,
+  UnreadableAnswerError,
   isStoreOutage,
   openingOf,
   type AgentOpening,
@@ -1974,7 +1975,10 @@ export class TurnEngine {
         throw storeUnavailable(`WatchBash(${work.value}): the session stood down before the store held how the run ended`);
       }
     } catch (err) {
-      if (err instanceof PersistenceError && err.kind === "store_unavailable") {
+      // An answer this shim cannot read is neither an outage nor a refusal of
+      // the run: it goes out as itself, and the route records it.
+      if (err instanceof UnreadableAnswerError) throw err;
+      if (err instanceof PersistenceError && isStoreOutage(err)) {
         LOGGER.info(
           { work_id: work.value, detail: err.message },
           "WatchBash could not be served: the store stayed unreachable through the read retry schedule",

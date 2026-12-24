@@ -4462,6 +4462,13 @@ describe("WatchBash's failure arms", () => {
     });
   });
 
+  it("lets an answer it cannot read out as itself, as no outage of the store", async () => {
+    const unreadable = new UnreadableAnswerError("the store pushed a bash row with no frame");
+    const h = await harness(new FailingBashStore(unreadable));
+
+    await expect(drain(h.turns.watchBash(request))).rejects.toBe(unreadable);
+  });
+
   it("ends a watch still waiting for its first row the moment the consumer's call aborts", async () => {
     // Arrange: the store holds no row of the run, so the pull below is parked.
     const store = new WaitingBashStore();
