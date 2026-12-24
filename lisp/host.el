@@ -666,9 +666,10 @@ allows for as long as the takeover lasts."
 
 (defvar zettel-workspace-host--reselect-on-reattach nil
   "The workspace whose selection a handover refused, or nil.
-Its `not_yet_adopted' named the daemon that serves it, so WS is re-attached
-there, and the selection is sent again when that walk finishes
-\(`zettel-workspace-host--reattached').")
+Its `not_yet_adopted' re-attaches WS to the daemon that serves it or is
+adopting it, and the selection is sent again when that walk finishes
+\(`zettel-workspace-host--reattached').  A newer selection takes its place
+\(`zettel-workspace-host-select-ref').")
 
 (defun zettel-workspace-host-serving-address (arm-plist)
   "Return the daemon address ARM-PLIST\='s `not_yet_adopted' names, or nil.
@@ -717,7 +718,7 @@ dropped it while the call was in flight."
       ;; A SELECTION A HANDOVER REFUSED IS STILL THE USER\='S: it is sent
       ;; again once WS stands on the daemon that serves it.  Marked BEFORE
       ;; the routing below, whose walk may finish at once.
-      (when (and (equal op "select") (zettel-workspace-host-serving-address arm))
+      (when (and (equal op "select") (eq keyword :not-yet-adopted))
         (setq zettel-workspace-host--reselect-on-reattach ws))
       ;; A `not_yet_adopted' NAMING THE DAEMON THAT SERVES WS is routed at
       ;; once: WS is viewed there, so nothing waits on the takeover.  One
@@ -957,7 +958,8 @@ SWITCH-STARTED-MS, NARROW-KEYS and ROLLBACK are as
 documents; so is the one selection in flight, behind which this one
 waits.  The request is tagged with the roster stream standing now
 (`zettel-workspace-host--pending-stream')."
-  (setq zettel-workspace-host--pending-stream (bound-and-true-p zettel-workspace-roster--stream))
+  (setq zettel-workspace-host--pending-stream (bound-and-true-p zettel-workspace-roster--stream)
+        zettel-workspace-host--reselect-on-reattach nil)
   (if zettel-workspace-host--select-in-flight
       (let ((older zettel-workspace-host--select-queued))
         (setq zettel-workspace-host--select-queued (list ref on-settled keep-history switch-started-ms narrow-keys rollback))

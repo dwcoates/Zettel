@@ -670,6 +670,30 @@ func TestFoldChildrenCollapseOverTheCurrentDescendantSelectsTheParentAndFolds(t 
 	}
 }
 
+// TestACollapseSelectsALeadAnotherDaemonServes pins that a fold's lead need only
+// be registered: the selection is the registry's, and the daemon serving the
+// lead follows it.
+func TestACollapseSelectsALeadAnotherDaemonServes(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	sub := ids.SubsectionID("sub-1")
+	f.db.repositories = append(f.db.repositories, wsm.Repository{ID: "repo-1"})
+	f.db.subsections = append(f.db.subsections, wsm.Subsection{ID: sub, Repo: "repo-1", Name: "later", Place: 1})
+	inside := f.workspace("inside", t.TempDir())
+	inside.Repo, inside.Subsection = "repo-1", &sub
+	f.db.with(inside)
+	current(f, "inside")
+	f.owner.standing = StandingNotYetAdopted
+
+	// Act
+	err := foldSubsection(context.Background(), f, "sub-1", true, testRequester)
+
+	// Assert
+	if err != nil || f.db.current == nil || *f.db.current != "sub-1" {
+		t.Fatalf("(FoldSpace = %v) current = %v, want the space's lead selected", err, f.db.current)
+	}
+}
+
 func TestFoldChildrenCollapseOverAnUnrelatedCurrentWorkspaceSelectsNothing(t *testing.T) {
 	// Arrange
 	f := newFixture(t)
