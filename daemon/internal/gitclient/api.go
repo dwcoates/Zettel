@@ -211,12 +211,19 @@ type Git interface {
 	// AheadBehind counts the commits on local that upstream lacks (ahead) and
 	// on upstream that local lacks (behind).
 	AheadBehind(ctx context.Context, dir, local, upstream string) (ahead, behind int, err error)
-	// AnyPatchEquivalent reports whether at least one commit of HEAD that
-	// UPSTREAM does not reach has a patch-equivalent commit in UPSTREAM
-	// (`git cherry UPSTREAM HEAD`'s "-" lines): work of HEAD that landed
-	// rebased or cherry-picked. A HEAD UPSTREAM already reaches lists no
-	// commit and answers false; ask IsAncestor for that.
-	AnyPatchEquivalent(ctx context.Context, dir, upstream, head string) (bool, error)
+	// OwnCommitLanded reports whether work of HEAD's OWN landed on UPSTREAM
+	// rebased or cherry-picked: at least one commit on HEAD's own line that
+	// UPSTREAM does not reach has the same patch as a commit of UPSTREAM.
+	//
+	// HEAD's own line is what its first parents reach, less the merge
+	// commits. A commit that came in when HEAD merged another branch is that
+	// branch's, so its landing is not HEAD's. A branch CUT FROM another branch
+	// has the commits it was cut with on its own line: git records no
+	// difference between them and its own, so they count.
+	//
+	// A HEAD UPSTREAM already reaches has no such commit and answers false;
+	// ask IsAncestor for that.
+	OwnCommitLanded(ctx context.Context, dir, upstream, head string) (bool, error)
 }
 
 // Worktree is one entry of `git worktree list --porcelain`.

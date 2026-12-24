@@ -480,7 +480,8 @@ func TestEveryExitCauseKeepsOrEndsItsRequest(t *testing.T) {
 type landedScript struct {
 	branchGone bool
 	ancestor   bool
-	equivalent bool
+	// ownLanded is a commit of the branch's own landed under another commit.
+	ownLanded bool
 }
 
 // offQueueLandedHarness evicts the harness's own merge and scripts git as
@@ -502,7 +503,7 @@ func offQueueLandedHarness(t *testing.T, script landedScript) (*harness, string)
 		h.git.ancestry = map[string]bool{}
 	}
 	h.git.ancestry["b1>m1"] = script.ancestor
-	h.git.patchEquivalent = map[string]bool{"m1>b1": script.equivalent}
+	h.git.ownLanded = map[string]bool{"m1>b1": script.ownLanded}
 	return h, branch
 }
 
@@ -537,7 +538,7 @@ func TestAMergeOffItsQueueWithWorkOnMasterIsNotDrawn(t *testing.T) {
 		wantShown bool
 	}{
 		{name: "a branch master holds by ancestry is left out", script: landedScript{ancestor: true}},
-		{name: "a branch with one patch-equivalent commit among unlanded ones is left out", script: landedScript{equivalent: true}},
+		{name: "a branch with one commit of its own landed among unlanded ones is left out", script: landedScript{ownLanded: true}},
 		{name: "a branch with nothing landed is drawn", wantShown: true},
 		{name: "a branch that is gone is left out", script: landedScript{branchGone: true}},
 	}
@@ -594,7 +595,7 @@ func TestAMergeWhoseWorkspaceEndedWhileItWasJudgedIsDropped(t *testing.T) {
 
 func TestAHiddenMergeOffItsQueueIsStillRequeuedByName(t *testing.T) {
 	// Arrange.
-	h, _ := offQueueLandedHarness(t, landedScript{equivalent: true})
+	h, _ := offQueueLandedHarness(t, landedScript{ownLanded: true})
 	h.o.refreshOffQueueLanded(context.Background())
 
 	// Act.
@@ -606,6 +607,25 @@ func TestAHiddenMergeOffItsQueueIsStillRequeuedByName(t *testing.T) {
 	}
 }
 
+func TestAJudgementGitCannotMakeLeavesTheMergeDrawnAndIsRecorded(t *testing.T) {
+	// Arrange
+	h, _ := offQueueLandedHarness(t, landedScript{})
+	h.git.ownLandedErr = errors.New("git cherry's answer could not be read")
+
+	// Act
+	h.o.refreshOffQueueLanded(context.Background())
+	statuses, err := h.o.Status(context.Background(), nil)
+
+	// Assert
+	if err != nil || len(statuses[0].OffQueue) != 1 {
+		t.Fatalf("Status = %+v, %v; want the merge still listed", statuses, err)
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.merge.off_queue_landed",
+		Message: "could not judge whether a merge off its queue has work on master; its row is drawn as it was"}); !ok {
+		t.Fatalf("records = %v, want the failed judgement at ERROR", h.logs.Records())
+	}
+}
+
 func TestTheLandedJudgementIsMadeAgainWhenMasterMoves(t *testing.T) {
 	// Arrange: judged shown at master m1.
 	h, _ := offQueueLandedHarness(t, landedScript{})
@@ -613,15 +633,15 @@ func TestTheLandedJudgementIsMadeAgainWhenMasterMoves(t *testing.T) {
 	if !drawnOffQueue(h) {
 		t.Fatal("the merge with nothing landed is not drawn")
 	}
-	asked := gitCalls(h, "any_patch_equivalent")
+	asked := gitCalls(h, "own_commit_landed")
 
 	// Act: a judgement at unchanged heads asks git nothing more; then master
-	// moves to m2, which holds a patch-equivalent of the branch's work.
+	// moves to m2, which holds a commit of the branch's own under another.
 	h.o.refreshOffQueueLanded(context.Background())
-	reused := gitCalls(h, "any_patch_equivalent") == asked
+	reused := gitCalls(h, "own_commit_landed") == asked
 	h.git.mu.Lock()
 	h.git.refs["refs/heads/master"] = "m2"
-	h.git.patchEquivalent["m2>b1"] = true
+	h.git.ownLanded["m2>b1"] = true
 	h.git.mu.Unlock()
 	h.o.refreshOffQueueLanded(context.Background())
 
@@ -637,13 +657,13 @@ func TestTheLandedJudgementIsMadeAgainWhenMasterMoves(t *testing.T) {
 func TestThePublishOfMergesOffTheQueueNeverAsksGit(t *testing.T) {
 	// Arrange.
 	h, _ := offQueueLandedHarness(t, landedScript{})
-	before := gitCalls(h, "any_patch_equivalent") + gitCalls(h, "is_ancestor")
+	before := gitCalls(h, "own_commit_landed") + gitCalls(h, "is_ancestor")
 
 	// Act.
 	h.o.publishOffQueue(context.Background())
 
 	// Assert.
-	if after := gitCalls(h, "any_patch_equivalent") + gitCalls(h, "is_ancestor"); after != before {
+	if after := gitCalls(h, "own_commit_landed") + gitCalls(h, "is_ancestor"); after != before {
 		t.Fatalf("the publish asked git %d times, want none", after-before)
 	}
 }

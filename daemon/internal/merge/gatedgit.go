@@ -686,13 +686,13 @@ func (g *gatedGit) AheadBehind(ctx context.Context, dir, local, upstream string)
 	return g.inner.AheadBehind(ctx, dir, local, upstream)
 }
 
-func (g *gatedGit) AnyPatchEquivalent(ctx context.Context, dir, upstream, head string) (bool, error) {
-	ctx, err := g.enter(ctx, "AnyPatchEquivalent")
+func (g *gatedGit) OwnCommitLanded(ctx context.Context, dir, upstream, head string) (bool, error) {
+	ctx, err := g.enter(ctx, "OwnCommitLanded")
 	if err != nil {
 		return false, err
 	}
 	defer g.leave()
-	return g.inner.AnyPatchEquivalent(ctx, dir, upstream, head)
+	return g.inner.OwnCommitLanded(ctx, dir, upstream, head)
 }
 
 func (g *gatedGit) RemoteURL(ctx context.Context, repoDir, remote string) (string, bool, error) {

@@ -15,10 +15,12 @@ import (
 // This file decides which merges off their queues are SHOWN (owner request,
 // 2026-11-12: "if any (not necessarily all) of the workspace's commits made
 // it into master, we should not display it"). A merge whose branch is gone,
-// or any of whose commits master holds, by ancestry or as a patch-equivalent
-// commit (`git cherry`'s "-"), is left out of the roster's off-queue rows and
-// out of `merge-queue status`. Its record is KEPT: the owner asked to hide
-// it, not to discard it, and a requeue still finds it by name.
+// whose head master reaches, or whose branch has a commit OF ITS OWN that
+// master holds under another commit (gitclient.Git.OwnCommitLanded), is left
+// out of the roster's off-queue rows and out of `merge-queue status`. A
+// commit that came in when the branch merged another is that branch's, so
+// its landing hides nothing here. The record is KEPT: the owner asked to hide
+// it, not to discard it.
 //
 // THE JUDGEMENT IS GIT'S, AND NO RENDER WAITS ON IT. It is made off every
 // lock (judgeOffQueue), cached per (branch head, master head), and read from
@@ -46,7 +48,7 @@ type offQueueLanded struct {
 // landedFact is one merge's judgement and the two heads it was made at.
 type landedFact struct {
 	branchHead, masterHead string
-	// hidden reports that the branch is gone, or master holds some of its
+	// hidden reports that the branch is gone, or master holds some of its own
 	// work.
 	hidden bool
 }
@@ -226,7 +228,7 @@ func (o *orchestrator) judgementCut(ctx context.Context, op string) bool {
 }
 
 // judgeOne judges RECORD: hidden when its branch is gone, its head is master's
-// ancestor, or master holds a patch-equivalent of one of its commits. Two
+// ancestor, or a commit of the branch's own landed under another commit. Two
 // heads equal to the cached judgement's reuse it without asking further.
 func (o *orchestrator) judgeOne(ctx context.Context, record wsm.OffQueueMerge, mains map[ids.RepoID]string) (landedFact, error) {
 	ws, err := o.deps.DB.Workspace(ctx, record.Workspace)
@@ -279,7 +281,7 @@ func (o *orchestrator) judgeOne(ctx context.Context, record wsm.OffQueueMerge, m
 		fact.hidden = true
 		return fact, nil
 	}
-	if fact.hidden, err = o.deps.Git.AnyPatchEquivalent(ctx, main, masterHead, branchHead); err != nil {
+	if fact.hidden, err = o.deps.Git.OwnCommitLanded(ctx, main, masterHead, branchHead); err != nil {
 		return landedFact{}, err
 	}
 	return fact, nil
