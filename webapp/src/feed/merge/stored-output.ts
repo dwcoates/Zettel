@@ -18,6 +18,11 @@
  * the run has moved on is still logged and still files its chip, since the call
  * failed all the same; only the panel says nothing of it.
  *
+ * A SETTLING DRAWN FROM ITS ROW IS NOT ASKED FOR. A row can carry its output
+ * inline: an older daemon could still read the row, or the output could not be
+ * stored apart. A later push of the same settling can then mark it; its boxes
+ * hold that output already and stand.
+ *
  * THE FILL IS PART OF THE OPENING: a tab opens at its newest page, so output
  * that arrives a moment later is brought to its newest page too, unless the
  * reader scrolled in between (`finishOpeningAtNewest`). Output a PUSH brought,
@@ -81,7 +86,7 @@ export interface StoredOutput {
 
 /** One read of a run's stored output. */
 interface Read {
-  /** The settling it answers for: when the run ended, and MARKED. */
+  /** The settling it answers for (`settlingOf` MARKED). */
   readonly settling: string;
   /** The suites that settling says have output. */
   readonly marked: readonly string[];
@@ -95,6 +100,8 @@ interface Read {
 export function createStoredOutput(host: HTMLElement, row: FeedId, ctx: AppContext): StoredOutput {
   /** The read of the settling the run now stands at, null while it says it has no output. */
   let current: Read | null = null;
+  /** The settling whose output the row itself carried and the panel drew, null when it carried none. */
+  let inline: string | null = null;
 
   const begin = (settling: string, marked: readonly string[], opening: boolean): void => {
     letGo();
@@ -146,10 +153,13 @@ export function createStoredOutput(host: HTMLElement, row: FeedId, ctx: AppConte
       const marked = output.suites.filter((suite) => suite.outputStored !== undefined).map((suite) => suite.name);
       if (marked.length === 0) {
         letGo();
+        const carried = output.suites.filter((suite) => suite.output.length > 0).map((suite) => suite.name);
+        inline = carried.length === 0 ? null : settlingOf(endedMs, carried);
         return;
       }
-      const settling = JSON.stringify([endedMs ?? null, marked]);
-      if (current?.settling === settling) return;
+      const settling = settlingOf(endedMs, marked);
+      if (current?.settling === settling || inline === settling) return;
+      inline = null;
       begin(settling, marked, false);
     },
     opened() {
@@ -160,6 +170,11 @@ export function createStoredOutput(host: HTMLElement, row: FeedId, ctx: AppConte
       begin(current.settling, current.marked, true);
     },
   };
+}
+
+/** One settling of a run: when it ended, and the NAMES of the suites that have output. */
+function settlingOf(endedMs: number | undefined, names: readonly string[]): string {
+  return JSON.stringify([endedMs ?? null, names]);
 }
 
 /** The line under the suites saying their output could not be read. */

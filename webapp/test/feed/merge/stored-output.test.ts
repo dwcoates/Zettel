@@ -212,6 +212,48 @@ describe("a run that settles more than once", () => {
     expect([before, d.outputs()]).toEqual([["FAIL first"], []]);
   });
 
+  const INLINE = { ...FAILED_UNIT, output: [{ text: "FAIL inline", paintClass: "" }] };
+
+  it("keeps the output its row carried, asking for nothing, when a push marks the same settling", async () => {
+    // Arrange
+    const d = drawRun(runTab("settled", [INLINE], 5_000n), inOrder());
+    const box = d.suite("unit")?.querySelector(".merge-suite-output");
+    // Act
+    d.panel.update(first());
+    d.panel.update(first());
+    await d.settled();
+    // Assert
+    expect([d.h.calls.readMergeTestsRunOutput.length, d.outputs(), d.suite("unit")?.querySelector(".merge-suite-output") === box]).toEqual([
+      0,
+      ["FAIL inline"],
+      true,
+    ]);
+  });
+
+  it.each<[string, () => MergeTab]>([
+    ["ended at another time", second],
+    ["has output in other suites", () => runTab("settled", [FAILED_UNIT, { ...PASSED_E2E, ...STORED }], 5_000n)],
+  ])("asks for a marked settling that %s than the one its row carried", async (_why, next) => {
+    // Arrange
+    const d = drawRun(runTab("settled", [INLINE], 5_000n), {});
+    // Act
+    d.panel.update(next());
+    // Assert
+    await d.settled();
+    expect(d.h.calls.readMergeTestsRunOutput.length).toBe(1);
+  });
+
+  it("asks once the run it drew from its row went live between", async () => {
+    // Arrange
+    const d = drawRun(runTab("settled", [INLINE], 5_000n), inOrder(() => said("FAIL stored")));
+    d.panel.update(live());
+    // Act
+    d.panel.update(first());
+    await d.settled();
+    // Assert
+    expect([d.h.calls.readMergeTestsRunOutput.length, d.outputs()]).toEqual([1, ["FAIL stored"]]);
+  });
+
   it("asks again when the suites that have output changed", async () => {
     // Arrange
     const d = drawRun(
