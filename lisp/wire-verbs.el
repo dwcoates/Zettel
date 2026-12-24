@@ -6745,8 +6745,8 @@ Answers (:ended-at-ms INTEGER :slept-seconds NUMBER)."
 (defun zettel-workspace-wire-decode-report-latencies-success (json)
   "Decode ReportLatenciesSuccess from JSON.
 Answers (:arm ARM :value V :slept-stalls S).  Every arm is an answer to a
-valid report, so every arm ends the batch.  S is the reported stalls the host
-slept through, each one's plist from
+valid report, so every arm ends the batch.  S is the reported stalls the
+host slept through, each one's plist from
 `zettel-workspace-wire-decode-report-latencies-slept-stall', and is left out
 when there are none."
   (let* ((message "ReportLatenciesSuccess")
