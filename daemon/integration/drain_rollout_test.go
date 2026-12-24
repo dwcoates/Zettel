@@ -626,8 +626,18 @@ func TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous(t *testing.
 			expectRPCCountAfter(t, successorIdle, newer, harness.RPCStartTurn, i+1)
 		}
 		// Read off the shims' log, which holds what the replaced shim was
-		// asked too.
+		// asked too: the carried turn it started, and none of the prompts the
+		// newer one was sent.
 		asked := harness.ShimVerbOrder(t, busy.ws.GetDir())
+		started := 0
+		for _, rpc := range asked {
+			if rpc == harness.RPCStartTurn {
+				started++
+			}
+		}
+		if want := 4; started != want {
+			t.Errorf("the busy workspace's two shims were sent %d StartTurns, want %d, the carried turn's and one for each waiting prompt: %v", started, want, asked)
+		}
 		for _, rpc := range []string{harness.RPCKillTurn, harness.RPCStopBash} {
 			if slices.Contains(asked, rpc) {
 				t.Errorf("%s was called; a handover interrupts nothing: %v", rpc, asked)
