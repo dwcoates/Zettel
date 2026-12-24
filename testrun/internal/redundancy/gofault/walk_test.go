@@ -93,6 +93,27 @@ func TestAFaultNamesItsFunction(t *testing.T) {
 	}
 }
 
+// A FAULT NAMES THE TEXT IT REPLACES, so one inside another is known to be.
+func TestAFaultNamesItsText(t *testing.T) {
+	// Arrange
+	const src = "package p\n\nfunc f(n int) int {\n\tif n > 1 {\n\t\tn = n - 2\n\t}\n\treturn n\n}\n"
+
+	// Act
+	s, _ := rewriteOf(t, src)
+
+	// Assert
+	texts := map[string]string{}
+	for _, f := range s.Faults {
+		if f.Start < 0 || f.End <= f.Start || f.End > len(src) {
+			t.Fatalf("%s is at %d to %d of %d bytes", f.Key(), f.Start, f.End, len(src))
+		}
+		texts[f.Op] = src[f.Start:f.End]
+	}
+	if texts["> -> >="] != "n > 1" || texts["- -> +"] != "n - 2" {
+		t.Errorf("the faults' texts: %q", texts)
+	}
+}
+
 func TestTheLoggersLevelNeedsAReceiverSafeToWriteTwice(t *testing.T) {
 	// Act
 	s, _ := rewriteOf(t, `package p

@@ -47,7 +47,7 @@ const (
 
 // version is part of what a measurement depends on: raise it when how a
 // verdict is reached changes, so none reached the old way is taken up again.
-const version = 6
+const version = 7
 
 // Suite is one test package whose tests are measured.
 type Suite struct {

@@ -138,7 +138,7 @@ func (c *choice) proveAll(ctx context.Context) error {
 	})
 	var mu sync.Mutex
 	var found []int
-	err := c.m.grouped(ctx, c.p, c.x, deal(c.x, hidden, 1), c.p.Name+": the faults nothing caught, against the tests that would go",
+	err := c.m.grouped(ctx, c.p, c.x, deal(c.x, hidden, manyFaults, 1), c.p.Name+": the faults nothing caught, against the tests that would go",
 		func(i int) []int { return gone[i] },
 		func(i int, v verdict, alone bool) {
 			f := &c.x.Faults[i]
