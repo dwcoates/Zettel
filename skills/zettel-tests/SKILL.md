@@ -214,7 +214,7 @@ cores fit the ceiling. A unit costs its own history (`plan.CoresKey`), else 2
 cores per slot. It admits, never pauses. Tests keep normal CPU and disk
 priority (a lower one made their time depend on the owner's work and tripped
 limits). The mechanics are in `AGENTS.md`,
-"THE HOST'S TOTAL CPU IS CAPPED" and "A UNIT'S WIDTH MUST BE THE CORES IT
+"THE TESTS HAVE A TARGET AND THE HOST A CEILING" and "A UNIT'S WIDTH MUST BE THE CORES IT
 USES"; read those for how it works, not restated here.
 
 The user may turn the governor off for every run on the host (owner ruling,
