@@ -1468,6 +1468,8 @@ func TestDamageIsBelievedOnlyWhenReadAndSaidAgain(t *testing.T) {
 			if said := recordsAtLevel(t, s, "error"); len(said) != 1 || !strings.Contains(said[0], tt.says) {
 				t.Errorf("error records = %q, want one saying %q", said, tt.says)
 			}
+			// What the first try said stays on record, whatever the second one does.
+			s.assertLogged(t, "info", damaged.Error())
 		})
 	}
 }

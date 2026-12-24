@@ -426,6 +426,10 @@ func OpenWithOptions(path string, log *logging.Logger, opts Options) (*DB, error
 	// SQLITE_CORRUPT, the code of a damaged file, so the first word alone would move
 	// a whole database out of its place for one failed read.
 	if unreadableDatabase(err) && isRegularFile(path) {
+		// The socket is absent while a large file is read, and the second try may
+		// fail for another reason, so the first one's word is recorded here.
+		log.Log(logging.Fields{Operation: "store.db.open", DatabasePath: path},
+			"SQLite calls the database damaged, so its files are read to the end and it is opened once more: {cause}", logging.Values{"cause": err.Error()})
 		if readErr := readThrough(path); readErr != nil {
 			failed := errors.Join(err, readErr)
 			log.Log(logging.Fields{Operation: "store.db.open", DatabasePath: path, Level: "error", ErrorCause: failed.Error()},
