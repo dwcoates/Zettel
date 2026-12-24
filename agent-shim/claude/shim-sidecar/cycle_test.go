@@ -671,8 +671,7 @@ func TestALadderBuiltWithACeilingBelowItsFloorCannotDescend(t *testing.T) {
 // nothing downstream has to know what zero means.
 func TestTheConfiguredRecoveryLadderReachesTheCycle(t *testing.T) {
 	// Arrange.
-	var logs []string
-	log := logging.New(sliceWriter{lines: &logs}, io.Discard).With(logging.Context{Component: "sidecar-test"})
+	log := logging.New(io.Discard, io.Discard).With(logging.Context{Component: "sidecar-test"})
 	options := Options{
 		StoreSocket:       filepath.Join(os.TempDir(), "ar-unused.sock"),
 		LockDir:           t.TempDir(),
@@ -799,8 +798,7 @@ func TestNoHeartbeatPathRemains(t *testing.T) {
 // a window that never reaches internal/stale is a flag that does nothing.
 func TestTheConfiguredLostWindowsReachTheTracker(t *testing.T) {
 	// Arrange: windows no production default could be confused with.
-	var logs []string
-	log := logging.New(sliceWriter{lines: &logs}, io.Discard).With(logging.Context{Component: "sidecar-test"})
+	log := logging.New(io.Discard, io.Discard).With(logging.Context{Component: "sidecar-test"})
 	options := Options{
 		StoreSocket: filepath.Join(os.TempDir(), "ar-unused.sock"),
 		LockDir:     t.TempDir(),
@@ -825,8 +823,7 @@ func TestTheConfiguredLostWindowsReachTheTracker(t *testing.T) {
 // unclaimed-spool wait, which is the other wall-clock window a caller sits out.
 func TestTheConfiguredHoldWindowReachesTheHeldIndex(t *testing.T) {
 	// Arrange.
-	var logs []string
-	log := logging.New(sliceWriter{lines: &logs}, io.Discard).With(logging.Context{Component: "sidecar-test"})
+	log := logging.New(io.Discard, io.Discard).With(logging.Context{Component: "sidecar-test"})
 	options := Options{
 		StoreSocket:        filepath.Join(os.TempDir(), "ar-unused.sock"),
 		LockDir:            t.TempDir(),
@@ -2599,7 +2596,7 @@ func TestTheCatchupSummaryStatesTheNewShapeCount(t *testing.T) {
 
 	// Assert.
 	if !strings.Contains(h.logText(), "cataloguing 1 shape(s) this process had not seen before") {
-		t.Fatalf("logs = %v, want the summary to state the new shape count", *h.logs)
+		t.Fatalf("logs = %v, want the summary to state the new shape count", h.logs.Lines())
 	}
 }
 
@@ -2784,7 +2781,7 @@ func TestAnIdleChangeProbeStatesNothing(t *testing.T) {
 	if err := h.sc.beginCycle(); err != nil {
 		t.Fatalf("beginCycle: %v", err)
 	}
-	*h.logs = nil
+	h.logs.Reset()
 
 	// Act.
 	h.lookEverywhere()

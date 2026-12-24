@@ -160,7 +160,7 @@ func TestChangeProbeSkipsAVanishedDirectoryWithoutAnErrorRecord(t *testing.T) {
 	probeAll(d)
 
 	// Assert: the vanishing states nothing at all.
-	records := parseLogLines(t, *logs)
+	records := parseLogLines(t, logs.Lines())
 	for _, level := range []string{"warn", "error"} {
 		if got := opsAt(records, "discover-change", level); len(got) != 0 {
 			t.Fatalf("a vanished directory wrote %d discover-change record(s) at %s: %+v", len(got), level, got)
@@ -227,14 +227,14 @@ func TestChangeProbeStatesEveryTickAtDebug(t *testing.T) {
 	// Arrange: a probe that found nothing at all.
 	d, _, _, logs := fixture(t, "config-a/projects/proj/sess-1.jsonl")
 	d.Scan()
-	*logs = nil
+	logs.Reset()
 
 	// Act.
 	probeAll(d)
 
 	// Assert: the per-tick record exists and is debug, so a 1Hz probe never
 	// contributes a line to a normal-verbosity log.
-	got := opsAt(parseLogLines(t, *logs), "discover-change", "")
+	got := opsAt(parseLogLines(t, logs.Lines()), "discover-change", "")
 	if len(got) != 1 {
 		t.Fatalf("one probe wrote %d discover-change record(s), want exactly one", len(got))
 	}
@@ -264,7 +264,7 @@ func TestChangeProbeStatesAnUnreadableDirectoryOnce(t *testing.T) {
 	probeAll(d)
 
 	// Assert.
-	rec := requireOnceIn(t, parseLogLines(t, *logs), "discover-change", "warn")
+	rec := requireOnceIn(t, parseLogLines(t, logs.Lines()), "discover-change", "warn")
 	if got := ctxString(t, rec, "path"); got != Normalize(project) {
 		t.Fatalf("the refusal names path %q, want the unreadable directory %q", got, Normalize(project))
 	}

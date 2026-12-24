@@ -414,11 +414,11 @@ func TestADirectoryThatCannotBeReadKeepsItsTargets(t *testing.T) {
 			if !reflect.DeepEqual(during, before) {
 				t.Fatalf("while unreadable the scan answered %v, want the last listing's %v", pathsOf(during), pathsOf(before))
 			}
-			stated := requireOnceIn(t, parseLogLines(t, *logs), "discover-scan", "warn")
+			stated := requireOnceIn(t, parseLogLines(t, logs.Lines()), "discover-scan", "warn")
 			if got := ctxString(t, stated, "path"); got != dir {
 				t.Fatalf("the failure names %q, want %q", got, dir)
 			}
-			requireOnceIn(t, parseLogLines(t, *logs), "discover-scan", "info")
+			requireOnceIn(t, parseLogLines(t, logs.Lines()), "discover-scan", "info")
 			find(t, after, "agent-new.jsonl")
 		})
 	}
@@ -437,7 +437,7 @@ func TestAFailedDirectoryThatGoesEndsItsFailure(t *testing.T) {
 
 	// Act.
 	d.Scan()
-	ended := opsAt(parseLogLines(t, *logs), "discover-scan", "info")
+	ended := opsAt(parseLogLines(t, logs.Lines()), "discover-scan", "info")
 	must(t, os.Rename(session+"-away", session))
 	d.Scan()
 
@@ -445,7 +445,7 @@ func TestAFailedDirectoryThatGoesEndsItsFailure(t *testing.T) {
 	if len(ended) != 1 {
 		t.Fatalf("the end of a gone directory's failure was stated %d time(s), want once", len(ended))
 	}
-	if got := opsAt(parseLogLines(t, *logs), "discover-scan", "warn"); len(got) != 2 {
+	if got := opsAt(parseLogLines(t, logs.Lines()), "discover-scan", "warn"); len(got) != 2 {
 		t.Fatalf("a directory unreadable twice over was stated %d time(s), want twice", len(got))
 	}
 }
@@ -465,7 +465,7 @@ func TestAFailureUnderAFailedDirectoryStands(t *testing.T) {
 	d.Scan()
 
 	// Assert: each was stated once, and only the upper one ended.
-	records := parseLogLines(t, *logs)
+	records := parseLogLines(t, logs.Lines())
 	if got := opsAt(records, "discover-scan", "warn"); len(got) != 2 {
 		t.Fatalf("two unreadable directories were stated %d time(s), want once each", len(got))
 	}
@@ -493,7 +493,7 @@ func TestAFailureBehindALinkStandsWhileTheLinkCannotBeAskedAbout(t *testing.T) {
 	d.Scan()
 
 	// Assert: each was stated once, and only the project's ended.
-	records := parseLogLines(t, *logs)
+	records := parseLogLines(t, logs.Lines())
 	if got := opsAt(records, "discover-scan", "warn"); len(got) != 2 {
 		t.Fatalf("two unreadable directories were stated %d time(s), want once each", len(got))
 	}
@@ -552,7 +552,7 @@ func TestAChangedReadFailureIsStatedAgain(t *testing.T) {
 	d.Scan()
 
 	// Assert.
-	if got := opsAt(parseLogLines(t, *logs), "discover-scan", "warn"); len(got) != 2 {
+	if got := opsAt(parseLogLines(t, logs.Lines()), "discover-scan", "warn"); len(got) != 2 {
 		t.Fatalf("two different failures were stated %d times, want twice", len(got))
 	}
 }
@@ -568,7 +568,7 @@ func TestAVanishedDirectoryIsNoFailure(t *testing.T) {
 	d.Scan()
 
 	// Assert.
-	if got := opsAt(parseLogLines(t, *logs), "discover-scan", "warn"); len(got) != 0 {
+	if got := opsAt(parseLogLines(t, logs.Lines()), "discover-scan", "warn"); len(got) != 0 {
 		t.Fatalf("a directory the vendor deleted was stated as a failure: %+v", got)
 	}
 }

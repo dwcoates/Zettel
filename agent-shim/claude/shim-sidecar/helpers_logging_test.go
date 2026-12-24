@@ -131,7 +131,7 @@ func ctxInt(t *testing.T, r logRecord, key string) int {
 
 func (h *harness) records(t *testing.T) []logRecord {
 	t.Helper()
-	return parseLogLines(t, *h.logs)
+	return parseLogLines(t, h.logs.Lines())
 }
 
 func (h *harness) ops(t *testing.T, operation string) []logRecord {
