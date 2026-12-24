@@ -659,7 +659,7 @@ export function isBubbleBody(el: Element | null | undefined): el is BubbleBody {
 }
 
 /** Each revealing slot's reveal window in rendered characters; absent = whole. */
-const slotReveals = new WeakMap<HTMLElement, RevealWindow>();
+const slotReveals = new WeakMap<Element, RevealWindow>();
 
 /** The slots the painter has drawn at least once. */
 const paintedSlots = new WeakSet<HTMLElement>();
@@ -690,6 +690,11 @@ export function revealSlot(body: BubbleBody, slot: HTMLElement, shown: number | 
   const window = typeof shown === "number" ? { shown, tailFrom: Number.POSITIVE_INFINITY } : shown;
   slotReveals.set(slot, window);
   if (paintedSlots.has(slot)) applyTextReveal(slot, window.shown, window.tailFrom);
+}
+
+/** Whether a type-out shows only part of SLOT's text now (`revealSlot`). */
+export function isRevealingSlot(slot: Element): boolean {
+  return slotReveals.has(slot);
 }
 
 /**

@@ -70,7 +70,7 @@ import { mountSidebar } from "./sidebar/sidebar.js";
 import { mountTopbar } from "./topbar/topbar.js";
 import { installNavigationGuard, installProseLinkRouting, installRunControlRouting } from "./link.js";
 import { installLinkHoverPopup } from "./link-hover.js";
-import { MENTION_TEXT_CLASS, installWorkspaceMentionClicks, watchWorkspaceMentions } from "./feed/workspace-mentions.js";
+import { installWorkspaceMentionClicks, mentionScopesIn, watchWorkspaceMentions } from "./feed/workspace-mentions.js";
 import { installPullRequestOwnerClicks } from "./feed/pull-request-owner.js";
 import { bootFailed } from "./failure/sink.js";
 import { createLocalFailures, type LocalFailures } from "./failure/local.js";
@@ -107,7 +107,7 @@ import type { SubmitPromptCommandPanel } from "../../proto/gen/ts/zettel/v1/endp
 import type { FeedId } from "../../proto/gen/ts/frontend/v1/feed_pb";
 import { shellElements } from "./shell.js";
 import { composerClosedFor, installColorValues } from "./vocab.js";
-import { childrenMatching, queryAll } from "./dom.js";
+import { childrenMatching } from "./dom.js";
 import { errorCause } from "./error-cause.js";
 
 const log = createLogger("webapp.main");
@@ -449,9 +449,9 @@ export async function boot(): Promise<void> {
     } else {
       mountWorkspaceFooter(shell, ctx, workspaceFeed, gate, editorNotices, workspaceMove, restart);
       // A WORKSPACE'S NAME IN A RESPONSE'S TREE SWITCHES TO IT
-      // (feed/workspace-mentions.ts): the daemon serves the names, every push
-      // re-links the response trees already drawn, and a click selects.
-      watchWorkspaceMentions(ctx, () => queryAll(shell.feedScroll, `.${MENTION_TEXT_CLASS}`));
+      // (feed/workspace-mentions.ts): the daemon serves the names, a push
+      // draws again the bubbles whose links it changes, and a click selects.
+      watchWorkspaceMentions(ctx, () => mentionScopesIn(shell.feedScroll));
       installWorkspaceMentionClicks(ctx, shell.feedScroll);
     }
 
