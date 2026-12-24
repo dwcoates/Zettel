@@ -19,7 +19,9 @@ import (
 	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/testrun/internal/outtail"
+	"zettel/testrun/internal/ramdisk"
 	"zettel/testrun/internal/run"
+	"zettel/testrun/internal/seats"
 	"zettel/testrun/internal/testtimes"
 )
 
@@ -202,6 +204,46 @@ func (e *Emitter) CPUWaitEnded(id string, waited time.Duration) {
 	e.write(&testrunv1.TestRunEvent{Event: &testrunv1.TestRunEvent_CpuWaitEnded{CpuWaitEnded: &testrunv1.TestRunCpuWaitEnded{
 		UnitId: id, WaitedMs: waited.Milliseconds(),
 	}}})
+}
+
+// WaitingForRAMDisk states that the run waits for a RAM disk, and for what.
+func (e *Emitter) WaitingForRAMDisk(w ramdisk.SeatWait) {
+	e.write(&testrunv1.TestRunEvent{Event: &testrunv1.TestRunEvent_WaitingForRamDisk{WaitingForRamDisk: waitingForRAMDiskOf(w)}})
+}
+
+func waitingForRAMDiskOf(w ramdisk.SeatWait) *testrunv1.TestRunWaitingForRamDisk {
+	out := &testrunv1.TestRunWaitingForRamDisk{}
+	switch w.Why {
+	case seats.Outranked:
+		out.Reason = &testrunv1.TestRunWaitingForRamDisk_Outranked{Outranked: &testrunv1.TestRunWaitingForRamDiskOutranked{}}
+	case seats.InLine:
+		out.Reason = &testrunv1.TestRunWaitingForRamDisk_InLine{InLine: &testrunv1.TestRunWaitingForRamDiskInLine{RunsAhead: uint32(w.Ahead)}}
+	case seats.Full:
+		out.Reason = &testrunv1.TestRunWaitingForRamDisk_NoRoom{NoRoom: &testrunv1.TestRunWaitingForRamDiskNoRoom{NeededMib: w.NeededMiB, CeilingMib: w.CeilingMiB}}
+	case seats.Refused:
+		out.Reason = &testrunv1.TestRunWaitingForRamDisk_LowMemory{LowMemory: &testrunv1.TestRunWaitingForRamDiskLowMemory{AvailableMib: w.AvailableMiB, FloorMib: w.FloorMiB}}
+	default:
+		panic(fmt.Sprintf("events: a run waits for a RAM disk for no reason the seats define: %d", w.Why))
+	}
+	for _, h := range w.Holders {
+		holder := &testrunv1.TestRunRamDiskHolder{Run: &testrunv1.TestRunRamDiskHolder_ByHand{ByHand: &testrunv1.TestRunRamDiskHolderByHand{Pid: uint32(h.Pid)}}}
+		if h.Workspace != "" {
+			holder.Run = &testrunv1.TestRunRamDiskHolder_Workspace{Workspace: &testrunv1.TestRunRamDiskHolderWorkspace{Name: h.Workspace}}
+		}
+		out.Holders = append(out.Holders, holder)
+	}
+	return out
+}
+
+// RAMDiskWaitEnded states that the run's wait for a RAM disk is over after
+// waited: with its disk, or without one because of failed.
+func (e *Emitter) RAMDiskWaitEnded(waited time.Duration, failed error) {
+	ended := &testrunv1.TestRunRamDiskWaitEnded{WaitedMs: waited.Milliseconds(),
+		Outcome: &testrunv1.TestRunRamDiskWaitEnded_Granted{Granted: &testrunv1.TestRunRamDiskWaitEndedGranted{}}}
+	if failed != nil {
+		ended.Outcome = &testrunv1.TestRunRamDiskWaitEnded_Failed{Failed: &testrunv1.TestRunRamDiskWaitEndedFailed{Detail: failed.Error()}}
+	}
+	e.write(&testrunv1.TestRunEvent{Event: &testrunv1.TestRunEvent_RamDiskWaitEnded{RamDiskWaitEnded: ended}})
 }
 
 // Read reads the next event off r: the daemon's side of the stream.

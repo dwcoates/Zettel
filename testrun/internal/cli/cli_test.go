@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -1817,6 +1818,55 @@ func TestRunWhoseUnitsAreAllReusedNeverStartsTheSuite(t *testing.T) {
 		if !strings.Contains(h.out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, h.out)
 		}
+	}
+}
+
+func TestAbortStatesWhyARunStoppedBeforeItReadItsRequest(t *testing.T) {
+	cases := []struct {
+		name      string
+		args      Args
+		selection string
+	}{
+		{name: "a selection names its file", args: Args{Selection: "/tmp/selection.pb"}, selection: "the selection in /tmp/selection.pb"},
+		{name: "a run of suites names its arguments", selection: "the suites its arguments select"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			var stream, errs bytes.Buffer
+			log := &run.Log{Out: io.Discard, Err: &errs}
+
+			// Act
+			code := Abort(context.Background(), log, events.New(&stream, log), tc.args, "make %s: %v", "the root", errors.New("no space"))
+
+			// Assert
+			evs := eventsOf(t, &stream)
+			if code != 1 || len(evs) != 1 {
+				t.Fatalf("exit = %d, events = %v; want 1 and one aborted", code, evs)
+			}
+			if got := evs[0].GetAborted(); got.GetSelection() != tc.selection || got.GetDetail() != "make the root: no space" {
+				t.Fatalf("aborted = %v, want selection %q and the cause", got, tc.selection)
+			}
+			if !strings.Contains(errs.String(), "make the root: no space") {
+				t.Fatalf("errors = %q, want the cause logged", errs.String())
+			}
+		})
+	}
+}
+
+func TestAbortOfACutRunIsOnlyLogged(t *testing.T) {
+	// Arrange
+	var stream, errs bytes.Buffer
+	log := &run.Log{Out: io.Discard, Err: &errs}
+	ctx, cut := context.WithCancel(context.Background())
+	cut()
+
+	// Act
+	code := Abort(ctx, log, events.New(&stream, log), Args{}, "make %s: %v", "the root", errors.New("no such directory"))
+
+	// Assert
+	if code != 1 || stream.Len() != 0 || !strings.Contains(errs.String(), "make the root: no such directory") {
+		t.Fatalf("exit = %d, %d bytes stated, errors = %q; want 1, nothing stated and the failure logged", code, stream.Len(), errs.String())
 	}
 }
 

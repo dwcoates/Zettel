@@ -306,7 +306,7 @@ fi
 # ============================================================================
 #
 # This harness itself runs at its target niceness or above: 19, or the one
-# ZETTEL_TEST_NICENESS names (a merge gate's 10 or 15). Its prologue saw
+# ZETTEL_TEST_NICENESS names (a merge gate's 10). Its prologue saw
 # to that: below the target it was demoted to it, at or above it passed
 # straight through, as when the whole run was started at macOS's 20, and an unprivileged process
 # can never lower its niceness again, so the wrap from normal priority is

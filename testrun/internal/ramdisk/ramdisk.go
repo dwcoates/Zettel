@@ -326,6 +326,9 @@ type Manager struct {
 	// Recheck answers a channel that fires when a run waiting for a seat
 	// asks again (MemoryRecheck).
 	Recheck func() <-chan time.Time
+	// Waiting is told of the run's wait for a seat when it begins and each time
+	// what it waits for changes; nil tells nobody.
+	Waiting func(SeatWait)
 	// Rank is the run's rank for a seat (cores.Rank: zero is the best). A
 	// Manager that never seats leaves it at NoRank, and a seat taken at NoRank
 	// is refused.

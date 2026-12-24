@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"google.golang.org/protobuf/proto"
 	"os"
 	"path/filepath"
@@ -12,6 +14,8 @@ import (
 	"testing"
 	testrunv1 "zettel/proto/testrun/v1"
 
+	"zettel/testrun/internal/cli"
+	"zettel/testrun/internal/events"
 	"zettel/testrun/internal/gobuild"
 	"zettel/testrun/internal/run"
 )
@@ -204,6 +208,68 @@ func TestEventsStreamRefusesAClosedDescriptor(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "is not an open file") {
 		t.Fatalf("eventsStream = %v, want a descriptor that is no file refused", err)
+	}
+}
+
+func TestARunThatCannotBeSetUpStatesItsAbort(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	cases := []struct {
+		name       string
+		start      func(*run.Log, *events.Emitter) int
+		wantDetail string
+	}{
+		{name: "no temp root can be made", start: func(log *run.Log, ev *events.Emitter) int {
+			return runRooted(context.Background(), log, cli.Args{}, "", "", missing, nil, nil, ev, 0)
+		}, wantDetail: "create the run's temp root: "},
+		{name: "no scratch directory can be made", start: func(log *run.Log, ev *events.Emitter) int {
+			return runIn(context.Background(), log, cli.Args{}, "", "", missing, nil, ev, 0)
+		}, wantDetail: "create the run's scratch directory: "},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: runIn moves TMPDIR to the run's root.
+			t.Setenv("TMPDIR", os.TempDir())
+			log, _, errs := logBuffers()
+			var stream bytes.Buffer
+
+			// Act
+			code := tc.start(log, events.New(&stream, log))
+
+			// Assert
+			ev, err := events.Read(bufio.NewReader(&stream))
+			if code != 1 || err != nil || !strings.HasPrefix(ev.GetAborted().GetDetail(), tc.wantDetail) {
+				t.Fatalf("exit = %d, event = %v, %v; want 1 and an aborted saying %q", code, ev, err, tc.wantDetail)
+			}
+			if !strings.Contains(errs.String(), tc.wantDetail) {
+				t.Fatalf("errors = %q, want the cause logged", errs.String())
+			}
+		})
+	}
+}
+
+func TestARunThatFailsBeforeItsRunnerStartsStatesItsAbort(t *testing.T) {
+	// Arrange: a module with no requirements manifest, and the events on a pipe
+	// whose write end the runner takes over and closes.
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	fd, err := syscall.Dup(int(w.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	code := runnerCmd([]string{"--module", t.TempDir(), "--events-fd", strconv.Itoa(fd)})
+
+	// Assert
+	ev, err := events.Read(bufio.NewReader(r))
+	if code != 1 || err != nil || ev.GetAborted().GetDetail() == "" {
+		t.Fatalf("exit = %d, event = %v, %v; want 1 and an aborted with its cause", code, ev, err)
 	}
 }
 

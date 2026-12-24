@@ -9,11 +9,16 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/proto"
+
 	testrunv1 "zettel/proto/testrun/v1"
 
+	"zettel/testrun/internal/ramdisk"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/sched"
+	"zettel/testrun/internal/seats"
 	"zettel/testrun/internal/testtimes"
+	"zettel/testrun/seatwait"
 )
 
 func readAll(t *testing.T, buf *bytes.Buffer) []*testrunv1.TestRunEvent {
@@ -312,4 +317,80 @@ func TestABatchsTestNamingAFileOutsideTheBatchPanics(t *testing.T) {
 func digested(res run.Result, digest string) run.Result {
 	res.Spec.InputsDigest = digest
 	return res
+}
+
+func TestAWaitForARAMDiskSaysWhatItWaitsFor(t *testing.T) {
+	reading := seatwait.Reading{Holders: []seatwait.Holder{{Workspace: "fix-footer", Pid: 7}, {Pid: 8}}, AvailableMiB: 11000, CeilingMiB: 20480, FloorMiB: 10240}
+	holders := []*testrunv1.TestRunRamDiskHolder{
+		{Run: &testrunv1.TestRunRamDiskHolder_Workspace{Workspace: &testrunv1.TestRunRamDiskHolderWorkspace{Name: "fix-footer"}}},
+		{Run: &testrunv1.TestRunRamDiskHolder_ByHand{ByHand: &testrunv1.TestRunRamDiskHolderByHand{Pid: 8}}},
+	}
+	cases := []struct {
+		name string
+		wait ramdisk.SeatWait
+		want *testrunv1.TestRunWaitingForRamDisk
+	}{
+		{name: "a better rank", wait: ramdisk.SeatWait{Why: seats.Outranked, Reading: reading},
+			want: &testrunv1.TestRunWaitingForRamDisk{Reason: &testrunv1.TestRunWaitingForRamDisk_Outranked{Outranked: &testrunv1.TestRunWaitingForRamDiskOutranked{}}, Holders: holders}},
+		{name: "runs that came earlier", wait: ramdisk.SeatWait{Why: seats.InLine, Ahead: 3, Reading: reading},
+			want: &testrunv1.TestRunWaitingForRamDisk{Reason: &testrunv1.TestRunWaitingForRamDisk_InLine{InLine: &testrunv1.TestRunWaitingForRamDiskInLine{RunsAhead: 3}}, Holders: holders}},
+		{name: "room under the ceiling", wait: ramdisk.SeatWait{Why: seats.Full, NeededMiB: 9728, Reading: reading},
+			want: &testrunv1.TestRunWaitingForRamDisk{Reason: &testrunv1.TestRunWaitingForRamDisk_NoRoom{NoRoom: &testrunv1.TestRunWaitingForRamDiskNoRoom{NeededMib: 9728, CeilingMib: 20480}}, Holders: holders}},
+		{name: "memory, with no disk in use", wait: ramdisk.SeatWait{Why: seats.Refused, Reading: seatwait.Reading{AvailableMiB: 11000, FloorMiB: 10240}},
+			want: &testrunv1.TestRunWaitingForRamDisk{Reason: &testrunv1.TestRunWaitingForRamDisk_LowMemory{LowMemory: &testrunv1.TestRunWaitingForRamDiskLowMemory{AvailableMib: 11000, FloorMib: 10240}}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			var buf bytes.Buffer
+			e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard})
+
+			// Act
+			e.WaitingForRAMDisk(tc.wait)
+
+			// Assert
+			if evs := readAll(t, &buf); len(evs) != 1 || !proto.Equal(evs[0].GetWaitingForRamDisk(), tc.want) {
+				t.Fatalf("events = %v, want %v", evs, tc.want)
+			}
+		})
+	}
+}
+
+func TestAWaitForNoKnownReasonPanics(t *testing.T) {
+	// Arrange
+	defer func() {
+		// Assert
+		if recover() == nil {
+			t.Fatal("a wait that is no wait was stated")
+		}
+	}()
+
+	// Act
+	New(io.Discard, &run.Log{Out: io.Discard, Err: io.Discard}).WaitingForRAMDisk(ramdisk.SeatWait{Why: seats.Granted})
+}
+
+func TestTheEndOfAWaitForARAMDiskSaysWhetherTheRunHasOne(t *testing.T) {
+	cases := []struct {
+		name   string
+		failed error
+		want   *testrunv1.TestRunRamDiskWaitEnded
+	}{
+		{name: "it has", want: &testrunv1.TestRunRamDiskWaitEnded{WaitedMs: 1500, Outcome: &testrunv1.TestRunRamDiskWaitEnded_Granted{Granted: &testrunv1.TestRunRamDiskWaitEndedGranted{}}}},
+		{name: "it has not", failed: errors.New("hdiutil hung"), want: &testrunv1.TestRunRamDiskWaitEnded{WaitedMs: 1500, Outcome: &testrunv1.TestRunRamDiskWaitEnded_Failed{Failed: &testrunv1.TestRunRamDiskWaitEndedFailed{Detail: "hdiutil hung"}}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			var buf bytes.Buffer
+			e := New(&buf, &run.Log{Out: io.Discard, Err: io.Discard})
+
+			// Act
+			e.RAMDiskWaitEnded(1500*time.Millisecond, tc.failed)
+
+			// Assert
+			if evs := readAll(t, &buf); len(evs) != 1 || !proto.Equal(evs[0].GetRamDiskWaitEnded(), tc.want) {
+				t.Fatalf("events = %v, want %v", evs, tc.want)
+			}
+		})
+	}
 }

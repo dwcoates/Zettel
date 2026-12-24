@@ -476,12 +476,11 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   own ancestor holds.
 - PRIORITY ORDERS THEM. `bin/background.sh` demotes every test run to the
   niceness `ZETTEL_TEST_NICENESS` names, 19 by default; the merge queue's
-  head gate names 10 and the merge behind it 15 (`merge.HeadNice`,
-  `merge.SpeculativeNice`). That niceness is also the run's rank for core
+  gate names 10 and a run its lead asks for 11 (`merge.HeadNice`,
+  `merge.LeadNice`). That niceness is also the run's rank for core
   seats (`cores.Rank`): a run never gathers seats while a run that outranks it
-  is waiting for some (`seats.Pool.TakeN`'s lanes). So the head's units get
-  cores first, then the merge behind it, then every ad-hoc run, and all of
-  them yield the CPU to the owner's processes at 0.
+  is waiting for some (`seats.Pool.TakeN`'s lanes). So the gate's units get
+  cores first, then the lead's, then every ad-hoc run's, and all of them yield the CPU to the owner's processes at 0.
 - THE TESTS HAVE A TARGET AND THE HOST A CEILING (owner ruling,
   2026-11-13, replacing the 2026-10-26 cap on the host's TOTAL CPU, which let
   the owner's other work eat the tests' share). Every test on the host
@@ -559,9 +558,9 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   two runs filled the ceiling: 98 of the last 100 runs waited, half of them over
   641s (2026-12-23).
   Seats go to waiting runs in rank order, the merge queue's head first, as
-  core seats do, and within a rank in line: no run is seated past the one at the
-  head of its rank's line, so small disks never keep a full one waiting. A
-  waiting run blocks on the held seats' locks, rereads the
+  core seats do, and within a rank in the order the runs came
+  (`testrun/internal/seats/line.go`): no run is seated past the one at the head
+  of its rank's line, so small disks never keep a full one waiting. A waiting run blocks on the held seats' locks, rereads the
   memory every `ramdisk.MemoryRecheck`, and states every wait and grant in the
   run log with the memory reading, the ceiling, the wired total and the
   holders by workspace name (`testrun/seatwait`), which the merge bubble's

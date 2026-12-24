@@ -27,10 +27,10 @@ import (
 //   - ONE TAKER OF A RANK ASKS AT A TIME. Seats may cost the host different
 //     sizes (Holder.Size), so a taker of a small one could be admitted, again
 //     and again, past a waiting taker of a large one until the large one never
-//     ran. So a taker first takes its rank's line, exclusive, and holds it until
-//     it has let the next one ask (Seat.LetNext): nobody of its rank is admitted
-//     past it, whatever it needs. Which of the takers behind it holds the line
-//     next is the kernel's choice, not the order they came in.
+//     ran. So a taker first stands in its rank's line (line.go), and leaves it
+//     once it has let the next one ask (Seat.LetNext): nobody of its rank is
+//     admitted past it, whatever it needs, and the line moves in the order its
+//     takers came.
 //   - RANK ORDER, as TakeN keeps it: a taker holds its rank's lane, shared,
 //     while it waits, and a taker finding a better rank's lane held waits for
 //     it to empty before it even checks admission.
@@ -83,6 +83,9 @@ const (
 // Wait is one wait of an admitting taker: why, and every held seat's holder.
 type Wait struct {
 	Why Why
+	// Ahead is how many takers of the same rank stand in line before this one,
+	// zero unless Why is InLine.
+	Ahead int
 	// Held is every held seat's holder, in seat order.
 	Held []Holder
 	// at is the held seats' indexes, Held's order: the seats a full or
@@ -117,8 +120,8 @@ type Seat struct {
 	// Held is every OTHER seat's holder when this one was taken.
 	Held        []Holder
 	lock, watch *os.File
-	// line is the taker's rank's line, held until LetNext.
-	line *os.File
+	// line is the taker's place in its rank's line, held until LetNext.
+	line *ticket
 	pool Pool
 	pid  int
 }
@@ -179,10 +182,7 @@ func (s *Seat) LetNext() error {
 	}
 	line := s.line
 	s.line = nil
-	if err := line.Close(); err != nil {
-		return fmt.Errorf("let the line for the %s seats go: %w", s.pool.What, err)
-	}
-	return nil
+	return line.leave()
 }
 
 // Release lets the seat go: its used file first, then its lock, so a taker
@@ -204,45 +204,6 @@ func (s *Seat) Release() error {
 // watchPath is seat i's watch lock.
 func (p Pool) watchPath(i int) string {
 	return filepath.Join(p.Dir, fmt.Sprintf("%s-%d.watch", p.Prefix, i))
-}
-
-// linePath is the lock the one taker of rank that may ask holds.
-func (p Pool) linePath(rank int) string {
-	return filepath.Join(p.Dir, fmt.Sprintf("%s.line-%d", p.Prefix, rank))
-}
-
-// joinLine takes the taker's rank's line, stating the wait for it first when
-// another taker holds it. Cut while it waits, it takes nothing: the line is let
-// go the moment it arrives.
-func (p Pool) joinLine(a Admission) (*os.File, error) {
-	path := p.linePath(a.Me.Rank)
-	line, err := p.lock(path, syscall.LOCK_EX|syscall.LOCK_NB)
-	if !errors.Is(err, syscall.EWOULDBLOCK) {
-		return line, err
-	}
-	wait, err := p.heldNow(InLine)
-	if err != nil {
-		return nil, err
-	}
-	if err := a.Waiting(wait); err != nil {
-		return nil, err
-	}
-	arrived := make(chan *os.File, 1)
-	err = untilCut(a.Cut, p, func() error {
-		f, err := p.lock(path, syscall.LOCK_EX)
-		if err != nil {
-			return err
-		}
-		arrived <- f
-		return nil
-	})
-	if errors.Is(err, ErrCut) {
-		go func() { (<-arrived).Close() }()
-	}
-	if err != nil {
-		return nil, err
-	}
-	return <-arrived, nil
 }
 
 // heldNow surveys the pool for a wait of WHY.
@@ -285,18 +246,16 @@ func (p Pool) Admit(a Admission) (*Seat, error) {
 	// Closing the lane's file drops the taker's share of it: the deferred
 	// close is the one release, on every path.
 	defer lane.Close()
-	line, err := p.joinLine(a)
+	line, err := p.joinLine(a.Me)
 	if err != nil {
 		return nil, err
 	}
-	// The line's file names who holds it, for a person reading a line that
-	// does not move.
-	if err := writeHolder(line, a.Me); err != nil {
-		return nil, errors.Join(err, line.Close())
+	if err := p.awaitHead(line, a); err != nil {
+		return nil, errors.Join(err, line.leave())
 	}
 	seat, err := p.admitNext(a)
 	if err != nil {
-		return nil, errors.Join(err, line.Close())
+		return nil, errors.Join(err, line.leave())
 	}
 	seat.line = line
 	return seat, nil

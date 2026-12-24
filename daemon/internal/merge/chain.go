@@ -548,7 +548,8 @@ func (r *run) reuseTested(ctx context.Context, tip, head string) (bool, error) {
 // THE GATE HAS THE PROCESSOR AHEAD OF AD-HOC RUNS. Every test run is demoted
 // by bin/background.sh to the niceness ZETTEL_TEST_NICENESS names, 19 by
 // default; the gate names a better one, so under contention the queue's head
-// yields only to the owner's live runtime and every ad-hoc run yields to it.
+// yields only to the owner's live runtime and every ad-hoc run yields to it. A
+// run of the merge queue's lead comes next (LeadNice).
 // No processor is reserved and no run waits for another: priority only
 // orders who runs first when the processors are contended.
 
@@ -558,6 +559,17 @@ const testNicenessEnv = "ZETTEL_TEST_NICENESS"
 // HeadNice is the niceness the gate runs at: ahead of every other test run,
 // behind the owner's processes.
 const HeadNice = 10
+
+// LeadNice is the niceness of a test run the merge queue's lead asks for: behind
+// a gate, ahead of every other ad-hoc run. While the lead repairs a deploy the
+// whole queue waits for it, so its runs wait for nobody else's.
+const LeadNice = HeadNice + 1
+
+// LeadTestArgv is the command line of a test run the merge queue's lead asks
+// for: ARGV under LeadNice.
+func LeadTestArgv(argv []string) []string {
+	return append([]string{"env", fmt.Sprintf("%s=%d", testNicenessEnv, LeadNice)}, argv...)
+}
 
 // UngovernedNice is the niceness an ungoverned test run runs at: the best a
 // test run may have (bin/background.sh admits 1 to 19), ahead of the gate's

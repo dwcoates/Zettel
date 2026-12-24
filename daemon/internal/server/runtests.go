@@ -29,6 +29,7 @@ import (
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/workspace"
+	"zettel/daemon/internal/wsm"
 )
 
 // runtests.go — RunTests: the daemon is the one runner of tests on the host.
@@ -43,7 +44,7 @@ import (
 // THE STREAM IS RELAYED, TYPED. The runner writes testrun.v1.TestRunEvent
 // messages to the pipe as it plans, as each unit ends and as it ends; each is
 // sent on as it arrives. Nothing is parsed out of the run's text: the text is
-// the run's log, which the runner keeps and names in its first event.
+// the run's log, which the runner keeps and names in `planned`.
 //
 // A RUN THAT DOES NOT SAY HOW IT ENDED ENDS IN AN ERROR. A runner that dies,
 // or a script that fails before the runner starts, leaves the stream without
@@ -158,12 +159,20 @@ func (s *server) RunTests(
 	}
 	defer os.Remove(selection) //nolint:errcheck // a temp file the run is done with
 	argv := runTestsArgv(merge.TestCommandFor(dir, script, w.name), msg.GetCpuLoad().GetLoops(), selection)
+	record, err := s.testRunWorkspace(ctx, w, dir)
+	if err != nil {
+		return err
+	}
 	// EVERY RUN IS GOVERNED unless the user asks for an ungoverned one
 	// (owner ruling, 2026-11-13, replacing the 2026-11-12 ruling that a queue
 	// bypass holder tests ungoverned: its full run starved the machine).
-	if msg.GetUngoverned() {
+	switch {
+	case msg.GetUngoverned():
 		argv = merge.UngovernedTestArgv(argv)
 		log.Info(opRunTests, "the user asked for an ungoverned run; it takes every core at the test runs' best priority", dlog.Context{"dir": dir, "workspace": string(w.id)})
+	case record.LeadsMergeQueue():
+		argv = merge.LeadTestArgv(argv)
+		log.Info(opRunTests, "the merge queue's lead asked for this run; it goes ahead of every other but a merge's gate", dlog.Context{"dir": dir, "workspace": string(w.id)})
 	}
 	// THE DAEMON'S EXIT STOPS THE RUN AND HANDS IT ON. A run is this daemon's
 	// child, so a deploy's handover cannot carry it; until 2026-11-14 the exit
@@ -548,12 +557,9 @@ type handCutWorktree struct {
 // worktree of that repository, and an error only when the registry cannot be
 // read.
 func (s *server) handCutWorktreeOf(ctx context.Context, own testWorktree, dir string) (handCutWorktree, string, error) {
-	// The head a run is resolved by carries no derived fact, so the kind of
-	// space the workspace leads is read off its whole row here.
-	record, err := s.deps.DB.Workspace(ctx, own.id)
+	record, err := s.testRunWorkspace(ctx, own, dir)
 	if err != nil {
-		own.log.Error(opRunTests, "could not read the workspace to judge a test run's worktree", dlog.WithCause(dlog.Context{"worktree": dir}, err))
-		return handCutWorktree{}, "", connect.NewError(connect.CodeInternal, fmt.Errorf("run tests in %s: read the workspace: %w", dir, err))
+		return handCutWorktree{}, "", err
 	}
 	if !record.LeadsRepository() {
 		return handCutWorktree{}, fmt.Sprintf("the workspace at %s is not its repository's main workspace; only a main workspace runs tests in a worktree it cut by hand", own.dir), nil
@@ -573,6 +579,22 @@ func (s *server) handCutWorktreeOf(ctx context.Context, own testWorktree, dir st
 		return handCutWorktree{err: &noTestScriptError{cause: err}}, "", nil
 	}
 	return handCutWorktree{worktree: cut}, "", nil
+}
+
+// testRunWorkspace reads the whole row of the workspace whose run W is, for
+// what it leads: the head a run is resolved by carries no derived fact. DIR is
+// the worktree the run is for. A read its caller left is no failure.
+func (s *server) testRunWorkspace(ctx context.Context, w testWorktree, dir string) (wsm.Workspace, error) {
+	record, err := s.deps.DB.Workspace(ctx, w.id)
+	switch {
+	case err == nil:
+		return record, nil
+	case ctx.Err() != nil && errors.Is(err, ctx.Err()):
+		w.log.Info(opRunTests, "a test run's caller went away before its run started", dlog.WithCause(dlog.Context{"dir": dir}, err))
+		return wsm.Workspace{}, connect.NewError(connect.CodeCanceled, err)
+	}
+	w.log.Error(opRunTests, "could not read the workspace a test run is for", dlog.WithCause(dlog.Context{"dir": dir}, err))
+	return wsm.Workspace{}, connect.NewError(connect.CodeInternal, fmt.Errorf("run tests in %s: read the workspace: %w", dir, err))
 }
 
 // testScriptOf is the test script the worktree's deploy config names, read

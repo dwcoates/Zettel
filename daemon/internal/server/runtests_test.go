@@ -1012,37 +1012,78 @@ func TestRunTestsAnswersAHandCutWorktreeWithNoTestScript(t *testing.T) {
 }
 
 func TestRunTestsFailsWhenItsWorkspaceCannotBeRead(t *testing.T) {
+	tests := []struct {
+		name     string
+		worktree *zettelv1.RunTestsWorktree
+	}{
+		{name: "to judge the worktree it names", worktree: &zettelv1.RunTestsWorktree{Dir: "/nowhere"}},
+		{name: "to rank its run"},
+	}
+	const record = "could not read the workspace a test run is for"
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			log := dlog.NewTestLogger()
+			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			ref := mainTestsWorkspace(t, h)
+			h.DB.rowErr = errors.New("disk I/O error")
+
+			// Act
+			stream, err := h.Client.RunTests(context.Background(), connect.NewRequest(&zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent(), Worktree: tt.worktree}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer stream.Close()
+			for stream.Receive() {
+			}
+
+			// Assert
+			if connect.CodeOf(stream.Err()) != connect.CodeInternal {
+				t.Fatalf("stream ended %v, want Internal", stream.Err())
+			}
+			if _, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opRunTests, Message: record}); !found {
+				t.Fatalf("records = %+v, want %q", log.Records(), record)
+			}
+			if h.Tests.argv != nil {
+				t.Fatalf("ran %q; want no run", h.Tests.argv)
+			}
+		})
+	}
+}
+
+func TestATestRunWhoseCallerLeftBeforeItStartedIsNoError(t *testing.T) {
 	// Arrange
 	log := dlog.NewTestLogger()
-	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
-	ref := mainTestsWorkspace(t, h)
-	h.DB.rowErr = errors.New("disk I/O error")
+	h := newHarness(t)
+	ref := testsWorkspace(t, h, testsDeploy)
+	h.DB.rowErr = context.Canceled
+	s := &server{deps: Deps{DB: h.DB}}
+	ctx, leave := context.WithCancel(context.Background())
+	leave()
 
 	// Act
-	stream, err := h.Client.RunTests(context.Background(), connect.NewRequest(&zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: agent(),
-		Worktree: &zettelv1.RunTestsWorktree{Dir: "/nowhere"}}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stream.Close()
-	for stream.Receive() {
-	}
+	_, err := s.testRunWorkspace(ctx, testWorktree{log: log, id: ids.WorkspaceID(ref.GetId())}, ref.GetDir())
 
 	// Assert
-	if connect.CodeOf(stream.Err()) != connect.CodeInternal {
-		t.Fatalf("stream ended %v, want Internal", stream.Err())
+	if connect.CodeOf(err) != connect.CodeCanceled {
+		t.Fatalf("err = %v, want Canceled", err)
 	}
-	if _, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opRunTests}); !found {
-		t.Fatalf("records = %+v, want the failed read recorded", log.Records())
+	if _, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: opRunTests, Message: "a test run's caller went away before its run started"}); !found {
+		t.Fatalf("records = %+v, want the departure at INFO", log.Records())
+	}
+	if _, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError}); found {
+		t.Fatalf("records = %+v, want no error for a caller that left", log.Records())
 	}
 }
 
 // EVERY RUN IS GOVERNED unless the user asks for an ungoverned one (owner
-// ruling, 2026-11-13), a queue bypass holder's included.
-func TestRunTestsGovernsEveryRunUnlessTheUserAsksForAnUngovernedOne(t *testing.T) {
+// ruling, 2026-11-13), a queue bypass holder's included, and the merge queue's
+// lead's runs go ahead of every other.
+func TestRunTestsRanksAndGovernsARunByWhoAsksForIt(t *testing.T) {
 	tests := []struct {
 		name       string
 		holds      bool
+		leads      wsm.SpaceKind
 		ungoverned bool
 		want       string
 		record     string
@@ -1052,6 +1093,12 @@ func TestRunTestsGovernsEveryRunUnlessTheUserAsksForAnUngovernedOne(t *testing.T
 		{name: "a run the user asked to be ungoverned", ungoverned: true,
 			want:   "env ZETTEL_TEST_NICENESS=1 ZETTEL_TEST_UNGOVERNED=1 env ZETTEL_TEST_RUN_BY_DAEMON=1 ",
 			record: "the user asked for an ungoverned run; it takes every core at the test runs' best priority"},
+		{name: "the merge queue's lead's run", leads: wsm.SpaceMergeQueue,
+			want:   "env ZETTEL_TEST_NICENESS=11 env ZETTEL_TEST_RUN_BY_DAEMON=1 ",
+			record: "the merge queue's lead asked for this run; it goes ahead of every other but a merge's gate"},
+		{name: "the merge queue's lead's run, asked to be ungoverned", leads: wsm.SpaceMergeQueue, ungoverned: true,
+			want: "env ZETTEL_TEST_NICENESS=1 ZETTEL_TEST_UNGOVERNED=1 env ZETTEL_TEST_RUN_BY_DAEMON=1 "},
+		{name: "another lead's run", leads: wsm.SpaceSubsection, want: "env ZETTEL_TEST_RUN_BY_DAEMON=1 "},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1061,6 +1108,9 @@ func TestRunTestsGovernsEveryRunUnlessTheUserAsksForAnUngovernedOne(t *testing.T
 			h.Surfaces.workspace, h.Surfaces.global = log, log
 			ref := testsWorkspace(t, h, testsDeploy)
 			h.DB.bypass = map[ids.WorkspaceID]wsm.QueueBypass{ids.WorkspaceID(ref.GetId()): {Holds: tt.holds}}
+			record := h.DB.workspaces[ids.WorkspaceID(ref.GetId())]
+			record.Leads = tt.leads
+			h.DB.workspaces[record.ID] = record
 			h.Tests.events = []*testrunv1.TestRunEvent{endedPassed()}
 
 			// Act
