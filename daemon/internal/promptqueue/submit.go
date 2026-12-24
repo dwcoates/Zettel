@@ -1040,7 +1040,15 @@ func (q *queue) revive(ctx context.Context, ws ids.WorkspaceID, cause revivalCau
 		// relaunch's resubmission can race the forget, and the registry no
 		// longer holding the workspace is an ordinary schedule; the
 		// forget's own records say it.
-		if bringup.IsStandDown(err) {
+		// A WORKSPACE ANOTHER DAEMON SERVES IS NOT REVIVED HERE, and its
+		// submission is not lost: it is durable, and the daemon serving the
+		// workspace delivers it at its next event, or the one that adopts it
+		// does. The daemon's own prompts are routed there instead
+		// (internal/promptroute), so only one that raced the move meets this.
+		if errors.Is(err, bringup.ErrServedElsewhere) {
+			log.Info(opSubmit, "another daemon serves the workspace, so it is not revived here; the submission waits for the daemon that serves it",
+				dlog.Context{"cause": err.Error()})
+		} else if bringup.IsStandDown(err) {
 			log.Info(opSubmit, "a stand-down this daemon ordered cut the revival short; the submission waits for the session's next bring-up",
 				dlog.Context{"cause": err.Error()})
 		} else if errors.Is(err, bringup.ErrWorkspaceClosed) {
