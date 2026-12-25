@@ -666,10 +666,18 @@ func worktree(s *State, repo *Repo, subject []string) Result {
 		if !ok {
 			return Result{Stderr: fmt.Sprintf("fatal: invalid reference: %s\n", base), Exit: 128}
 		}
+		// THE BRANCH IS DURABLE BEFORE THE TREE, as real git's `worktree add -b`
+		// runs `git branch` first: an add killed while it fills the directory
+		// leaves the branch standing, which is how the daemon knows the
+		// directory is a leftover to clear (2026-12-25,
+		// TestAHoldTakenBeforeARestartKeepsTheSuccessorsLandingFromDeploying).
+		repo.AddBranch(branchName, head)
+		if err := s.save(); err != nil {
+			return Result{Stderr: "fatal: " + err.Error() + "\n", Exit: 128}
+		}
 		if res, ok := addWorktree(repo, &Worktree{Dir: dir, Branch: branchName, Head: head}); !ok {
 			return res
 		}
-		repo.AddBranch(branchName, head)
 		return Result{Stdout: "Preparing worktree\n"}
 
 	case len(subject) >= 2 && subject[1] == "remove":

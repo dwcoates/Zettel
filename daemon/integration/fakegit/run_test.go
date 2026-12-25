@@ -1,6 +1,7 @@
 package fakegit
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -336,6 +337,41 @@ func TestWorktreeAddCreatesTheTreeAndTheBranch(t *testing.T) {
 	}
 	if !repo.HasBranch("feature") || repo.Worktree(target) == nil {
 		t.Fatalf("worktree add registered branches=%v worktrees=%v", repo.Branches, repo.Worktrees)
+	}
+}
+
+// A fake killed while `worktree add -b` fills the directory has saved the
+// branch and nothing after it, as a killed git leaves it.
+func TestAWorktreeAddSavesItsBranchBeforeItsDirectory(t *testing.T) {
+	// Arrange: a world on disk, and a target the add cannot make a directory of.
+	s, repo, dir := world(t)
+	statePath := filepath.Join(t.TempDir(), "state.json")
+	if err := Save(statePath, s); err != nil {
+		t.Fatal(err)
+	}
+	blocked := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocked, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	killed := errors.New("the command ends here")
+
+	// Act: the command's own end saves nothing.
+	err := WithLock(statePath, func(world *State) error {
+		Run(world, "/", []string{"-C", dir, "worktree", "add", "-b", "feature", filepath.Join(blocked, "wt"), "main"})
+		return killed
+	})
+
+	// Assert
+	if !errors.Is(err, killed) {
+		t.Fatalf("WithLock = %v", err)
+	}
+	saved, err := Load(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := saved.Repo(repo.Dir)
+	if !got.HasBranch("feature") || len(got.Worktrees) != len(repo.Worktrees) {
+		t.Fatalf("saved branches=%v worktrees=%v, want the branch and no new worktree", got.Branches, got.Worktrees)
 	}
 }
 
