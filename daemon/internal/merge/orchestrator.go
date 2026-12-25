@@ -147,16 +147,6 @@ type orchestrator struct {
 	// publishes a new tip, so a waiter that read the chain under mu and then
 	// waits on the channel it read misses no change.
 	chainSignals map[wsm.RepoKey]chan struct{}
-	// waitingPass marks the repositories whose waiting members are being
-	// rebased now, and waitingAgain those whose landing asked for one more
-	// pass (rebasewaiting.go). Guarded by mu.
-	waitingPass, waitingAgain map[wsm.RepoKey]bool
-	// onWaitingRebased, when set, is called each time a waiting member's
-	// rebase settled back into line. TEST-ONLY.
-	onWaitingRebased func(ws ids.WorkspaceID)
-	// onWaitingPass, when set, is called each time a pass over a queue's
-	// waiting members ended. TEST-ONLY.
-	onWaitingPass func(repo wsm.RepoKey)
 	// repoLocks are the repositories' kernel locks this process holds: taken
 	// when a repository's first run is admitted, released when its chain and
 	// slot are both empty again.
@@ -411,8 +401,6 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		running:            map[wsm.RepoKey]*run{},
 		chains:             map[wsm.RepoKey][]*run{},
 		chainSignals:       map[wsm.RepoKey]chan struct{}{},
-		waitingPass:        map[wsm.RepoKey]bool{},
-		waitingAgain:       map[wsm.RepoKey]bool{},
 		repoLocks:          map[wsm.RepoKey]*repoLock{},
 		checking:           map[checkClaim]bool{},
 		kicked:             map[wsm.RepoKey]bool{},

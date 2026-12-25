@@ -305,8 +305,7 @@ Either kind (a landing child's placement and version go on its own
   required; `all` names every repository's queue.
 - `merge-queue pause -hard -repository here|DIR|all` is a HARD STOP: it pauses
   the queue and also interrupts the agent turn of every merge stopped at a
-  fixing attempt or a conflict resolution, and of every waiting merge's
-  background rebase. A turn at any other step (a deploy-stage prompt)
+  fixing attempt or a conflict resolution. A turn at any other step (a deploy-stage prompt)
   is left to finish. A queue already paused is not refused. On resume, each
   interrupted step is prompted again without spending an attempt.
   - CRITICAL: hard-stop ONLY when the user asks to stop the queue's work now.
@@ -322,32 +321,25 @@ Either kind (a landing child's placement and version go on its own
 - Each queue has two exclusive slots, each held by at most one merge: the
   HEAD (the one merge running the test gate and landing) and FIXING TESTS (one
   merge fixing its failing tests out of line).
-  - RESOLVING CONFLICTS takes no slot: every merge whose rebase conflicted
-    resolves its conflicts out of line at once, and none waits for another.
-- A merge whose next step waits on an agent turn of its own STEPS ASIDE, for
-  one of two reasons: its WHOLE test suite finished with any failure (its
-  session fixes them), or its rebase onto the target's tip hit conflicts (its
-  session resolves them).
-  - The head steps aside for either reason; no other member steps aside.
-  - A merge fixing tests takes the fixing-tests slot, or waits for it out of
-    line, in order, when another merge holds it; a merge resolving conflicts
-    starts at once. The next merge in line takes the head at once.
+- ONLY THE HEAD REBASES: a waiting merge keeps its base until it heads the
+  queue, and a head whose rebase conflicts resolves them in its session while
+  it holds the head, so the merges behind it wait for that turn.
+- A head whose WHOLE test suite finished with any failure STEPS ASIDE for its
+  session to fix them.
+  - It takes the fixing-tests slot, or waits for it out of line, in order, when
+    another merge holds it. The next merge in line takes the head at once.
   - A merge waiting for the fixing-tests slot has its brief delivered once it
     holds the slot, not before; nothing is handed its session until the
     holder's return grants it the slot.
-  - `merge-queue status` lists it at stage `fixing_tests`,
-    `resolving_conflicts` or `awaiting_repair` (the fixing-tests slot awaited,
-    and its 1-based place). The sidebar draws "fixing tests", each
-    "resolving conflicts", and each "waiting to fix tests", under the head.
-  - A waiting merge's background rebase runs git only: a conflict aborts the
-    rebase and steps the merge aside to resolve; it runs the resolving
-    rebase in its session at once and returns to the line.
+  - `merge-queue status` lists it at stage `fixing_tests` or
+    `awaiting_repair` (the fixing-tests slot awaited, and its 1-based place).
+    The sidebar draws "fixing tests", and each "waiting to fix tests", under
+    the head.
   - Once its turn ends it goes back in line at the first waiting place, next
     after the merge being worked on, never evicting it. It then rebases onto
     the tip and reruns its whole suite when it heads the queue.
   - A test step aside spends one of its fixing attempts: a failing suite
-    after its last one fails it out. A conflict step aside spends no fixing
-    attempt, and if its rebase on return conflicts again it steps aside again.
+    after its last one fails it out. Resolving a conflict spends none.
   - A merge with nobody in line behind it repairs in place, holding the head.
   - It survives a daemon restart.
 - `merge-queue subscribe [-repository here|DIR]` has this workspace told, in

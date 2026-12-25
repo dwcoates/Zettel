@@ -345,9 +345,7 @@ func (d *worktreeDirty) Error() string {
 // commit them (BriefRebaseCommit), while the merge keeps its place: the
 // changes are the requester's, and a rebase never goes over work it would
 // lose. A retry is a fresh rebaseOnce, so it replays exactly what the
-// commits made the branch. A git-only background rebase prompts nothing: its
-// dirt is answered (worktreeDirty) and the member keeps its base. The
-// prompts are MaxCommitPrompts for the whole rebase; a worktree still dirty
+// commits made the branch. The prompts are MaxCommitPrompts for the whole rebase; a worktree still dirty
 // after the last fails the merge in its conflicts.
 func (r *run) untilCommitted(ctx context.Context, tip, targetBranch string, first func() (*outcome, error)) (*outcome, error) {
 	const op = "daemon.merge.rebase"
@@ -357,9 +355,6 @@ func (r *run) untilCommitted(ctx context.Context, tip, targetBranch string, firs
 		var dirty *worktreeDirty
 		if !errors.As(err, &dirty) {
 			return out, err
-		}
-		if r.inLine() {
-			return nil, err
 		}
 		fields := dlog.Context{"workspace": string(r.ws), "lease": string(r.lease.ID), "worktree": dirty.dir, "refused_by_git": dirty.refused != nil}
 		r.o.log(ctx, r.ws).Info(op, "the rebase met uncommitted changes in the worktree; the workspace is prompted to commit them and the merge keeps its place", fields)
@@ -883,13 +878,6 @@ func (r *run) conflict(ctx context.Context, p *replay, files []string, targetBra
 	const op = "daemon.merge.conflicts"
 	i := p.commitAt()
 	commit := p.commits[i]
-	// A WAITING MERGE'S BACKGROUND REBASE RUNS GIT ONLY (rebasewaiting.go):
-	// its conflict is no prompt, but the step aside for the resolving slot
-	// its caller makes (settleBackground).
-	if r.inLine() {
-		r.settleRebasing(ctx, p, "the rebase conflicted; the merge resolves it in the resolving-conflicts slot")
-		return nil, &waitingConflict{commit: commit.SHA, files: files, kept: p.continued}
-	}
 	// THE ATTEMPTS COUNT PER COMMIT (owner ruling, 2026-10-12): a conflict on
 	// a commit the rebase has not met before starts its count afresh, so a
 	// rebase that advanced is never failed for the attempts an earlier commit
@@ -929,9 +917,8 @@ func (r *run) promptConflict(ctx context.Context, p *replay, commit gitclient.Co
 	if err := r.o.deps.DB.RecordResolvedRebase(ctx, r.repo, r.ws, wsm.ResolvedRebase{Tip: p.tip, BranchHead: p.head, Turn: turn}); err != nil {
 		return nil, fmt.Errorf("merge: recording the rebase of %s onto %s that turn %s resolves: %w", r.subject.branch, short(p.tip), turn, err)
 	}
-	// A HEAD WITH A MERGE IN LINE BEHIND IT steps aside to resolve out of
-	// line, for the resolving-conflicts slot, so that merge takes its place
-	// (remediate.go); otherwise it resolves in place.
+	// THE HEAD RESOLVES IN PLACE, whoever waits behind it (stepsAside): the
+	// next merge starts no rebase while this one's stands.
 	close, err := r.handOff(ctx, AsideForConflicts, turn, text, func(d *progressDoc) {
 		d.Replayed, d.ConflictFiles, d.Turn = p.done, files, string(turn)
 	})
