@@ -3,6 +3,8 @@ package merge
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -2945,7 +2947,13 @@ func TestAOneShotWhoseCloseAfterClosedMeanwhileClosesNothingMore(t *testing.T) {
 }
 
 func TestAOneShotsCleanupOfItsSourceWorktreeOnLanding(t *testing.T) {
-	const source = "/wt/agent-fix"
+	source := t.TempDir()
+	gone := filepath.Join(source, "gone")
+	plain := filepath.Join(t.TempDir(), "plain")
+	if err := os.WriteFile(plain, nil, 0o600); err != nil {
+		t.Fatalf("write the plain file: %v", err)
+	}
+	unreadable := filepath.Join(plain, "worktree")
 	tests := []struct {
 		name        string
 		effects     *wsm.LandingEffects
@@ -2962,6 +2970,10 @@ func TestAOneShotsCleanupOfItsSourceWorktreeOnLanding(t *testing.T) {
 			level: "info", message: "kept the source worktree a one-shot was created to clean up: it holds uncommitted changes"},
 		{name: "a removal git refuses is recorded and the merge still lands", effects: &wsm.LandingEffects{CleanupDir: source}, removeErr: errors.New("locked"),
 			level: "error", message: "could not remove the source worktree a one-shot was created to clean up"},
+		{name: "a worktree already gone is asked nothing of git", effects: &wsm.LandingEffects{CleanupDir: gone},
+			level: "info", message: "the source worktree a one-shot was created to clean up is already gone"},
+		{name: "a worktree that cannot be looked for is recorded and the merge still lands", effects: &wsm.LandingEffects{CleanupDir: unreadable},
+			level: "error", message: "could not look for the worktree to clean up; it is left as it stands"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
