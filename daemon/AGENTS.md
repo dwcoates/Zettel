@@ -2053,6 +2053,11 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   refused mid-work adoption and a workspace the incumbent took back
   (`ErrReclaimed`) answer `transfer_deferred`. An attempt answered as a bare
   failure closed two pages' streams for good (2026-12-23).
+- **An adoption the daemon's own exit cuts short is no failure.** A daemon may
+  exit while it still waits on another daemon's release. The wait then ends
+  with `errAdoptionCutShort`, recorded once at INFO and not retried
+  (`endedWithDaemon`); a change watch that fails in a live daemon stays an
+  ERROR and is retried.
 - **The successor drains the handover hold by its identity.** The transfer's
   quiesce lease rides the carry (`rollout.Carry.Hold`, empty when another
   holder's lease already held the intake), and `handover.Intake.DrainIntake`

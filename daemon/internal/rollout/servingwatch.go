@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 
+	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/wsm"
@@ -54,6 +55,19 @@ type servingRead struct {
 	err   error
 	// watchFailed reports that err is the change watch's, not the read's.
 	watchFailed bool
+	// lifetimeEnded reports that nothing failed: the daemon's lifetime ended,
+	// and err is that ending. It is never set with watchFailed.
+	lifetimeEnded bool
+}
+
+// failedRead is the answer for ERR, met under the daemon's lifetime CTX: the
+// lifetime's own end when that is what cut the call short, and otherwise a
+// failure, the change watch's when WATCHFAILED.
+func failedRead(ctx context.Context, err error, watchFailed bool) servingRead {
+	if ctx.Err() != nil && ctxend.Is(err) {
+		return servingRead{err: err, lifetimeEnded: true}
+	}
+	return servingRead{err: err, watchFailed: watchFailed}
 }
 
 func newServingWatch(c *controller) *servingWatch {
@@ -102,12 +116,12 @@ func (w *servingWatch) run(ctx context.Context) {
 		w.answer(ctx, waiters)
 		select {
 		case <-ctx.Done():
-			w.fail(servingRead{err: fmt.Errorf("rollout: serving watch: %w", context.Cause(ctx)), watchFailed: true})
+			w.fail(servingRead{err: fmt.Errorf("rollout: serving watch: %w", context.Cause(ctx)), lifetimeEnded: true})
 			return
 		case <-w.kick:
 		case err := <-changes:
 			if err != nil {
-				w.fail(servingRead{err: err, watchFailed: true})
+				w.fail(failedRead(ctx, err, true))
 				return
 			}
 		}
@@ -143,8 +157,10 @@ func (w *servingWatch) answer(ctx context.Context, waiters []*servingWaiter) {
 	}
 	owners, err := w.c.deps.DB.ServingOf(ctx, workspaces)
 	for _, waiter := range waiters {
-		read := servingRead{err: err}
-		if err == nil {
+		var read servingRead
+		if err != nil {
+			read = failedRead(ctx, err, false)
+		} else {
 			owner, held := owners[waiter.ws]
 			read.owner = owner
 			if !held {

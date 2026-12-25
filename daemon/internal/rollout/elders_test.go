@@ -306,8 +306,8 @@ func TestAnAdoptionWaitingOutAHandoverEndsWithTheDaemon(t *testing.T) {
 	err := h.c.admitAdoption("ws-1", nil)
 
 	// Assert
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("admitAdoption = %v, want the ended lifetime", err)
+	if !errors.Is(err, errAdoptionCutShort) || !errors.Is(err, context.Canceled) {
+		t.Fatalf("admitAdoption = %v, want the adoption cut short by the ended lifetime", err)
 	}
 	h.c.mu.Lock()
 	defer h.c.mu.Unlock()
