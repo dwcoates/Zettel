@@ -3,6 +3,7 @@ package measure
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -192,5 +193,16 @@ func TestNote(t *testing.T) {
 	// Assert
 	if len(m.Caught) != 2 || m.Caught[2] != "p" || m.Caught[4] != "earlier" {
 		t.Fatalf("they are told %v is caught", m.Caught)
+	}
+}
+
+// WHAT ANOTHER SEARCH FOUND IS NOT TAKEN UP: a pack's inputs name the search
+// beside what its adapter lists, and nothing where that lists none.
+func TestAPacksInputsNameTheSearch(t *testing.T) {
+	if got, want := (&Pack{Inputs: "i"}).inputs(), fmt.Sprintf("search %d i", search); got != want {
+		t.Errorf("inputs %q, want %q", got, want)
+	}
+	if got := (&Pack{}).inputs(); got != "" {
+		t.Errorf("inputs that cannot be listed are named %q", got)
 	}
 }

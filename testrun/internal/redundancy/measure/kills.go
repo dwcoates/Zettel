@@ -11,17 +11,19 @@ import (
 	"time"
 )
 
-// How much of the tests' own time a fault gets before it waits for the group
-// runs: a fault needs one test that catches it, not every one, and most are
-// caught among the cheapest.
+// How much of the tests' own time a fault gets alone, then among a few others,
+// before it waits for the largest groups: a fault needs one test that catches
+// it, not every one, and most are caught among the cheapest. Of 14,259 faults of
+// a package, 12% of those left by firstBudget were caught within secondBudget
+// (2026-12-24), so eight together are mostly cleared by one run.
 const (
 	firstBudget  = 400 * time.Millisecond
 	secondBudget = 2 * time.Second
 	// maxAttempts bounds the processes one trial costs when a fault ends
 	// them (a crash outside the test's own goroutine, a hang).
 	maxAttempts = 3
-	// groupSize is how many faults a group run activates at once.
-	groupSize = 32
+	// fewFaults and manyFaults are how many a group run activates at once.
+	fewFaults, manyFaults = 8, 32
 	// hangPatience stretches a test's bound where its hang must stand for a
 	// kill: load slows a test past its first bound, and seldom past this.
 	hangPatience = 4
@@ -201,7 +203,7 @@ func take(p *Pack, tests []int, budget time.Duration, least int) (now, later []i
 }
 
 // Kills finds, for every fault of the package some test's run was changed
-// by, tests that catch it: the cheapest first, and past secondBudget in
+// by, tests that catch it: the cheapest first, and past firstBudget in
 // groups of faults, whose one clean run clears them all.
 func (m *Measurer) Kills(ctx context.Context, p *Pack, x *Matrix) error {
 	var trial []int
@@ -245,55 +247,69 @@ func (m *Measurer) Kills(ctx context.Context, p *Pack, x *Matrix) error {
 	conclude := func(f *FaultResult) {
 		switch {
 		case len(f.Killers) > 0:
-			f.Status = Killed
+			f.Status, f.Grouped = Killed, false
 		case len(f.Hung) > 0:
-			f.Status = Hung
+			f.Status, f.Grouped = Hung, false
 		default:
 			f.Status = Survived
 		}
 	}
-	err := m.Each(ctx, len(trial), p.Name+": faults", func(ctx context.Context, k int) error {
-		i := trial[k]
+	// judge takes what a run of some of fault i's tests found, later being
+	// those it is still to face.
+	judge := func(i int, v verdict, later []int) {
 		f := &x.Faults[i]
-		left := changed[i]
-		for n, budget := range []time.Duration{firstBudget, secondBudget} {
-			now, later := take(p, left, budget, 1-n)
-			if len(now) == 0 {
-				break
-			}
-			v, err := m.try(ctx, p, []int{f.ID}, now, 1)
-			if err != nil {
-				return err
-			}
-			left = append(slices.Clone(v.unrun), later...)
-			if settle(f, v) || len(left) == 0 {
-				conclude(f)
-				return nil
-			}
+		left := append(slices.Clone(v.unrun), later...)
+		if settle(f, v) || len(left) == 0 {
+			conclude(f)
+			return
 		}
 		mu.Lock()
 		defer mu.Unlock()
 		rest[i] = left
 		deferred = append(deferred, i)
-		return nil
-	})
-	if err != nil {
+	}
+	if err := m.Each(ctx, len(trial), p.Name+": faults", func(ctx context.Context, k int) error {
+		i := trial[k]
+		now, later := take(p, changed[i], firstBudget, 1)
+		v, err := m.try(ctx, p, []int{x.Faults[i].ID}, now, 1)
+		if err == nil {
+			judge(i, v, later)
+		}
+		return err
+	}); err != nil {
 		return err
 	}
-	return m.grouped(ctx, p, x, deal(x, deferred, 0), p.Name+": groups of the faults left",
+	var few []int
+	now := make([][]int, len(x.Faults))
+	deferred = slices.DeleteFunc(deferred, func(i int) bool {
+		if now[i], rest[i] = take(p, rest[i], secondBudget, 0); len(now[i]) == 0 {
+			return false
+		}
+		few = append(few, i)
+		return true
+	})
+	if err := m.grouped(ctx, p, x, deal(x, few, fewFaults, 0), p.Name+": small groups of the faults left",
+		func(i int) []int { return now[i] },
+		func(i int, v verdict, alone bool) {
+			x.Faults[i].Grouped = !alone
+			judge(i, v, rest[i])
+		}); err != nil {
+		return err
+	}
+	return m.grouped(ctx, p, x, deal(x, deferred, manyFaults, 0), p.Name+": groups of the faults left",
 		func(i int) []int { return rest[i] },
 		func(i int, v verdict, alone bool) {
 			f := &x.Faults[i]
 			settle(f, v)
-			f.Unrun, f.Grouped = v.unrun, !alone
+			f.Unrun, f.Grouped = v.unrun, f.Grouped || !alone
 			conclude(f)
 		})
 }
 
-// deal splits faults into groups that hold no two known to overlap: of two
+// deal splits faults into groups of about size that hold no two known to overlap: of two
 // that do, one would go untried, and the clean run clear it all the same. more
 // adds groups, so that another dealing parts what this one put together.
-func deal(x *Matrix, faults []int, more int) [][]int {
+func deal(x *Matrix, faults []int, size, more int) [][]int {
 	if len(faults) == 0 {
 		return nil
 	}
@@ -310,7 +326,7 @@ func deal(x *Matrix, faults []int, more int) [][]int {
 			n++
 		}
 	}
-	first := atLeast((len(faults) + groupSize - 1) / groupSize)
+	first := atLeast((len(faults) + size - 1) / size)
 	if more == 0 {
 		return first
 	}

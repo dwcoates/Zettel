@@ -83,8 +83,8 @@ type Pack struct {
 	// Programs says its tests spawn programs that hold faults, so it is only
 	// traced.
 	Programs bool
-	// Inputs names everything its measurement depends on, "" where it cannot
-	// be listed.
+	// Inputs names everything its measurement depends on but the search of
+	// this package (search), "" where it cannot be listed.
 	Inputs string
 	Tests  []*Candidate
 	// Started is what a process running none of the tests reaches and changes:

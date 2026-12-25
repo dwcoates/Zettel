@@ -30,6 +30,18 @@ type Traced struct {
 	Unmeasured string
 }
 
+// search is how this package reaches its verdicts, whatever the language. RAISE
+// IT WHEN THAT CHANGES, so that no adapter takes up what was reached another way.
+const search = 2
+
+// inputs names all p's measurement depends on, "" where that cannot be listed.
+func (p *Pack) inputs() string {
+	if p.Inputs == "" {
+		return ""
+	}
+	return fmt.Sprintf("search %d %s", search, p.Inputs)
+}
+
 // Measure measures the package p names with a, writing what it finds beneath
 // m.Out and keeping a journal on the way, so one cut short goes on where it
 // stopped. A measurement of the same inputs already there is read instead.
@@ -40,7 +52,7 @@ type Traced struct {
 func (m *Measurer) Measure(ctx context.Context, p *Pack, a Adapter) (_ *Matrix, err error) {
 	start, cpu := time.Now(), m.Used()
 	p.Runner = a
-	if x, err := ReadMatrix(m.Out, p, p.Inputs); x != nil || err != nil {
+	if x, err := ReadMatrix(m.Out, p, p.inputs()); x != nil || err != nil {
 		if err == nil {
 			m.Log.Infof("redundancy: %s: measured already, in %s", p.Name, m.Out)
 			m.note(x)
@@ -54,7 +66,7 @@ func (m *Measurer) Measure(ctx context.Context, p *Pack, a Adapter) (_ *Matrix, 
 		return nil, err
 	}
 	m.Log.Infof("redundancy: %s: %d tests, built in %s", p.Name, len(p.Tests), time.Since(start).Round(time.Millisecond))
-	if p.Journal, err = OpenJournal(OutDir(m.Out, p.Name, p.Tags, p.Programs), JournalHead(p.Inputs, m.Procs)); err != nil {
+	if p.Journal, err = OpenJournal(OutDir(m.Out, p.Name, p.Tags, p.Programs), JournalHead(p.inputs(), m.Procs)); err != nil {
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, p.Journal.Close()) }()
@@ -68,7 +80,7 @@ func (m *Measurer) Measure(ctx context.Context, p *Pack, a Adapter) (_ *Matrix, 
 		by := m.Caught[f.ID]
 		return m.Shipped[f.Pkg] && (by == "" || by == p.Name)
 	})
-	x.Inputs = p.Inputs
+	x.Inputs = p.inputs()
 	if p.Programs {
 		x.AddResidue(p, m.Faults, m.Caught)
 	} else {

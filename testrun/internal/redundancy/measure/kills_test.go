@@ -279,6 +279,43 @@ func TestKills(t *testing.T) {
 	}
 }
 
+// PAST ITS FIRST TESTS A FAULT SHARES ITS RUNS, with a few others and then
+// with many: what a small group clears is cleared of those tests alone.
+func TestKillsGroupsAFewFaultsAndThenMany(t *testing.T) {
+	// Arrange: of tests of 1s each one fills the first budget and two the
+	// second. TestB catches fault 1 and TestD fault 3; TestC and TestD do not
+	// reach fault 4.
+	b := &binary{does: map[string]map[string]behavior{"1": {"TestB": fails}, "3": {"TestD": fails}}}
+	m, p, x := bench(t, b, 4, time.Second, "TestA", "TestB", "TestC", "TestD")
+	for _, late := range p.Tests[2:] {
+		late.Reached, late.Changed = redundancy.NewIndexSet(4), redundancy.NewIndexSet(4)
+		for f := range 3 {
+			late.Reached.Add(f)
+			late.Changed.Add(f)
+		}
+	}
+
+	// Act
+	err := m.Kills(context.Background(), p, x)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"1 TestA", "2 TestA", "3 TestA", "4 TestA", "1,2,3,4 TestB TestC", "1,2 TestB TestC", "1 TestB TestC", "2 TestB TestC", "3,4 TestB TestC",
+		"2,3 TestD", "2 TestD", "3 TestD"}; !slices.Equal(b.runs, want) {
+		t.Errorf("runs %q, want %q", b.runs, want)
+	}
+	for i, want := range []struct {
+		status  Status
+		grouped bool
+	}{{Killed, false}, {Survived, false}, {Killed, false}, {Survived, true}} {
+		if f := x.Faults[i]; f.Status != want.status || f.Grouped != want.grouped {
+			t.Errorf("fault %d is %s, only beside others: %t; want %s, %t", f.ID, f.Status, f.Grouped, want.status, want.grouped)
+		}
+	}
+}
+
 // TWO FAULTS OF ONE SITE NEVER SHARE A GROUP: the site applies only one.
 func TestDeal(t *testing.T) {
 	// Arrange: faults 0 to 39 on a line each, 40 to 43 on one site, of which
@@ -305,7 +342,7 @@ func TestDeal(t *testing.T) {
 	}
 
 	// Act
-	once, again := deal(x, all, 0), where(deal(x, all, 1))
+	once, again := deal(x, all, manyFaults, 0), where(deal(x, all, manyFaults, 1))
 
 	// Assert
 	at := where(once)
@@ -318,7 +355,7 @@ func TestDeal(t *testing.T) {
 	if at[0] != at[4] || again[0] == again[4] {
 		t.Errorf("faults 0 and 4 are together twice: %v", once)
 	}
-	if deal(x, nil, 1) != nil {
+	if deal(x, nil, manyFaults, 1) != nil {
 		t.Error("no fault makes a group")
 	}
 }
@@ -335,7 +372,7 @@ func TestDealPartsNestedFaults(t *testing.T) {
 
 	for _, more := range []int{0, 1} {
 		// Act
-		groups := deal(x, []int{0, 1, 2, 3, 4, 5}, more)
+		groups := deal(x, []int{0, 1, 2, 3, 4, 5}, manyFaults, more)
 
 		// Assert
 		if len(groups) != 3+more {
@@ -369,7 +406,7 @@ func TestDealAlwaysAnswers(t *testing.T) {
 
 	for more := range 7 {
 		// Act
-		groups := deal(x, []int{0, 1, 2, 3, 4}, more)
+		groups := deal(x, []int{0, 1, 2, 3, 4}, manyFaults, more)
 
 		// Assert
 		if n := len(slices.Concat(groups...)); n != len(x.Faults) {
