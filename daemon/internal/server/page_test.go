@@ -1435,7 +1435,8 @@ func TestAPlannedCloseEndsAPageInOrder(t *testing.T) {
 // once, at the successor, and reads no subscription's end as a failure.
 func TestEndingThePageStreamsEndsEachPageInOrder(t *testing.T) {
 	// Arrange
-	h := newHarness(t)
+	log := dlog.NewTestLogger()
+	h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	stream := attachPageStream(t, h, ctx, "page-1")
@@ -1459,6 +1460,10 @@ func TestEndingThePageStreamsEndsEachPageInOrder(t *testing.T) {
 	}
 	if _, attached := h.Server.(*server).pageFor("page-1"); attached {
 		t.Fatal("the page is still attached here after its stream ended")
+	}
+	ended, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: "WatchPage", Message: "the page's stream ended for the successor, which now accepts on the shared address"})
+	if !ok || ended.Context["ending_sent"] != true {
+		t.Fatalf("record = %+v, want the page's end saying its ending was sent", ended)
 	}
 }
 
