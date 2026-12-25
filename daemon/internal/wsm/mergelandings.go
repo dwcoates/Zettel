@@ -145,8 +145,8 @@ type MergeLanding struct {
 	// Version is the version tag the landing created, "" when it moved none
 	// or was recorded before layout 226.
 	Version string
-	// JudgedAt is when the landing's deploy verdict was told to its
-	// workspace; zero while it has not been (TakeUnjudgedMergeLandings).
+	// JudgedAt is when how the landing's deploy ended was told to its
+	// workspace's followers; zero while it has not been (TakeUnjudgedMergeLandings).
 	JudgedAt time.Time
 }
 
@@ -252,9 +252,9 @@ func (s *store) MergeLandingsIn(ctx context.Context, repo RepoKey, since, until 
 }
 
 // TakeUnjudgedMergeLandings marks every landing of REPO at or before UNTIL
-// whose deploy verdict has not been told as told AT, and answers them, oldest
-// first: the landings a released deploy check tells its verdict to. A second
-// take answers none of them, so a verdict is told to each landing once.
+// not yet told how its deploy ended as told AT, and answers them, oldest first:
+// the landings the ended deploy carried. A second take answers none of them, so
+// each landing is told once.
 func (s *store) TakeUnjudgedMergeLandings(ctx context.Context, repo RepoKey, until, at time.Time) ([]MergeLanding, error) {
 	const op = "daemon.wsm.take_unjudged_merge_landings"
 	fields := dlog.Context{"repo": string(repo), "until": until, "at": at}
@@ -289,8 +289,8 @@ func (s *store) TakeUnjudgedMergeLandings(ctx context.Context, repo RepoKey, unt
 	return out, nil
 }
 
-// UnjudgedLandingOf reports whether workspace WS has a landing on REPO whose
-// deploy verdict has not been told: a landing still awaiting its deploy check.
+// UnjudgedLandingOf reports whether workspace WS has a landing on REPO not
+// yet told how its deploy ended.
 func (s *store) UnjudgedLandingOf(ctx context.Context, repo RepoKey, ws WorkspaceID) (bool, error) {
 	const op = "daemon.wsm.unjudged_landing_of"
 	fields := dlog.Context{"repo": string(repo), "workspace": string(ws)}

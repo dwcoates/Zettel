@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"zettel/daemon/internal/dlog"
@@ -10,35 +11,39 @@ import (
 	"zettel/daemon/internal/wsm"
 )
 
-// This file is THE VERDICT ON A LANDING'S DEPLOY, told to whoever waits for
-// it. A landing in a repository whose deploys the merge queue lead checks is
-// not done when it lands: its deploy may be held and remediated. A parent's
-// one update about its one-shot child's landing therefore waits for the
-// check's release, which is the one place the verdict is known
-// (releaseCheck), and is told from there, never by a poll or a delay.
+// This file is HOW A LANDING'S DEPLOY ENDED, told to whoever waits for it. A
+// landing in a repository whose deploys the merge queue lead checks is running
+// once its deploy rolled out, so a parent's one update about its one-shot
+// child's landing waits for that end and is told from there, never by a poll or
+// a delay (owner ruling, 2026-12-25: a deploy that happened needs no approval to
+// have happened; what its check finds is fixed by a landing of its own).
 //
-// THE LANDINGS A VERDICT COVERS are taken from the landings' own durable
-// record (wsm merge_landings): every landing recorded at or before the
-// released check's deploy whose verdict was not told yet, marked told as they
-// are taken (TakeUnjudgedMergeLandings), so each landing hears one verdict
-// (2026-12-14: every release re-told every landing ever recorded, and the
-// purged ones among them failed to read, 902 times in two releases). A take
-// that failed marks nothing and tells no one, so the next verdict covers them.
+// A CHECK'S RELEASE TELLS WHAT NO ENDING TOLD: a deploy whose ending was never
+// recorded, or a daemon's crash, which is no deploy, leaves its landings to the
+// release of the check that covers them.
+//
+// THE LANDINGS IT COVERS are taken from the landings' own durable record (wsm
+// merge_landings): every landing recorded at or before the deploy's start that
+// was not told yet, marked told as they are taken (TakeUnjudgedMergeLandings),
+// so each landing is told once (2026-12-14: every release re-told every landing
+// ever recorded, and the purged ones among them failed to read, 902 times in two
+// releases). A take that failed marks nothing and tells no one, so the next
+// deploy covers them.
 
 const opJudgment = "daemon.merge.judgment"
 
-// DeployJudgment is a deploy check's verdict on the landings it covers.
+// DeployJudgment is how the deploy that carried its landings ended.
 type DeployJudgment struct {
 	// Repo is the checked repository's queue key.
 	Repo wsm.RepoKey
-	// Landed are the workspaces whose landings the released check covers.
+	// Landed are the workspaces whose landings the deploy carried.
 	Landed []ids.WorkspaceID
-	// Approved reports that the deploy was approved: by the lead, by
-	// changing nothing, by a quiet window, or by the repository checking its
-	// deploys no more. False is a check released as escalated: the deploy was
-	// never approved.
-	Approved bool
-	// Outcome is how the check ended (DeployCheck*).
+	// Deployed reports that the build carrying them runs. False is a rollout
+	// that stopped short, or a check released as escalated whose deploy's
+	// ending was never recorded.
+	Deployed bool
+	// Outcome is how the deploy ended (wsm.DeployEnding), or how its check did
+	// (DeployCheck*) when no ending was recorded.
 	Outcome string
 }
 
@@ -47,28 +52,37 @@ type DeployJudgments interface {
 	DeployJudged(j DeployJudgment)
 }
 
-// approvedOutcome reports whether a check that ended OUTCOME approved its
-// deploy. An outcome that releases a check and is none of these is a broken
+// deployedOutcome reports whether a deploy that ended OUTCOME, or whose check
+// did, runs what it carried. An outcome that is none of these is a broken
 // invariant.
-func approvedOutcome(outcome string) bool {
+func deployedOutcome(outcome string) bool {
 	switch outcome {
-	case DeployCheckApproved, DeployCheckUnchanged, DeployCheckQuiet, DeployCheckUnchecked:
+	case string(wsm.DeployFinished), DeployCheckApproved, DeployCheckUnchanged, DeployCheckQuiet, DeployCheckUnchecked:
 		return true
-	case DeployCheckEscalated:
+	case string(wsm.DeployStoppedShort), DeployCheckEscalated:
 		return false
 	}
-	panic(fmt.Sprintf("merge: a check released as %q, which is no verdict on its deploy", outcome))
+	panic(fmt.Sprintf("merge: a deploy ended as %q, which does not say whether it runs", outcome))
 }
 
-// judgeLandings tells the verdict of the check M of REPO, released as OUTCOME,
-// to every workspace whose landing it covers. A failed read is recorded at
-// ERROR, and no one is told: their updates stay unspent for the next verdict.
+// deployEnded tells the landings the deploy of REPO that began AT carried that it
+// ended as ENDING. A crash is no deploy: its landings wait for its check's release.
+func (o *orchestrator) deployEnded(ctx context.Context, repo wsm.RepoKey, at time.Time, ending wsm.DeployEnding) {
+	if ending == wsm.DaemonCrashed {
+		return
+	}
+	o.judgeLandings(ctx, repo, wsm.DeployCheck{OwedAt: at}, string(ending))
+}
+
+// judgeLandings tells how the deploy the check M of REPO is of ended, as OUTCOME,
+// to every workspace whose landing it carried and that was not told yet. A failed
+// read is recorded at ERROR, and no one is told: the next deploy covers them.
 func (o *orchestrator) judgeLandings(ctx context.Context, repo wsm.RepoKey, m wsm.DeployCheck, outcome string) {
-	approved := approvedOutcome(outcome)
+	deployed := deployedOutcome(outcome)
 	fields := dlog.Context{"repo": string(repo), "outcome": outcome, "owed_at": m.OwedAt.UTC().Format(time.RFC3339Nano)}
 	landings, err := o.deps.DB.TakeUnjudgedMergeLandings(ctx, repo, m.OwedAt, o.deps.Now())
 	if err != nil {
-		o.deps.Log.Global().Error(opJudgment, "could not take the landings the released check covers; their parents are not told its verdict, and the next verdict covers them", dlog.WithCause(fields, err))
+		o.deps.Log.Global().Error(opJudgment, "could not take the landings the deploy carried; their parents are not told how it ended, and the next deploy covers them", dlog.WithCause(fields, err))
 		return
 	}
 	seen := map[ids.WorkspaceID]bool{}
@@ -83,13 +97,13 @@ func (o *orchestrator) judgeLandings(ctx context.Context, repo wsm.RepoKey, m ws
 	if len(landed) == 0 {
 		return
 	}
-	o.deps.Log.Global().Info(opJudgment, "told the verdict of the released check to the landings it covers", withField(fields, "landed", len(landed)))
-	o.deps.Judgments.DeployJudged(DeployJudgment{Repo: repo, Landed: landed, Approved: approved, Outcome: outcome})
+	o.deps.Log.Global().Info(opJudgment, "told the landings the deploy carried how it ended", withField(fields, "landed", len(landed)))
+	o.deps.Judgments.DeployJudged(DeployJudgment{Repo: repo, Landed: landed, Deployed: deployed, Outcome: outcome})
 }
 
 // LandingAwaitsJudgment implements Orchestrator.
 func (o *orchestrator) LandingAwaitsJudgment(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
-	const what = "whether a landing awaits its deploy's verdict"
+	const what = "whether a landing awaits its deploy's end"
 	fields := dlog.Context{"workspace": string(ws)}
 	record, err := o.deps.DB.Workspace(ctx, ws)
 	if err != nil {
@@ -112,10 +126,27 @@ func (o *orchestrator) LandingAwaitsJudgment(ctx context.Context, ws ids.Workspa
 		if err != nil {
 			return false, err
 		}
+		if !awaits {
+			if awaits, err = o.landedInBatch(ctx, key, ws); err != nil {
+				return false, err
+			}
+		}
 		if awaits {
-			o.deps.Log.Global().Info(opJudgment, "a landing awaits its deploy's verdict", fields)
+			o.deps.Log.Global().Info(opJudgment, "a landing awaits its deploy's end", fields)
 		}
 		return awaits, nil
 	}
 	return false, fmt.Errorf("merge: %s's repository %s is not registered", ws, record.Repo)
+}
+
+// landedInBatch reports whether WS's landing on REPO was its batch's, which its
+// deploy's end tells even when that came first: a batch's merges conclude one
+// after another, so the last may conclude past it, and is not told twice.
+func (o *orchestrator) landedInBatch(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) (bool, error) {
+	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
+	if err != nil || !mode.Batch.Landed() || !mode.Batch.Has(ws) {
+		return false, err
+	}
+	landings, _, err := o.deps.DB.MergeLandingsIn(ctx, repo, mode.Batch.LandedAt, o.deps.Now())
+	return slices.ContainsFunc(landings, func(l wsm.MergeLanding) bool { return l.Workspace == ws }), err
 }

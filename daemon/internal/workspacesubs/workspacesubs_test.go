@@ -234,20 +234,20 @@ func TestEachEdgeIsToldToTheSubscribersThatAskedForIt(t *testing.T) {
 		{name: "a turn starting", edge: func(s *Service) { s.TurnStarted(followed) }, event: wsm.WorkspaceEventTurnStarted, words: "started a turn."},
 		{name: "a turn ending", edge: func(s *Service) { s.TurnEnded(followed) }, event: wsm.WorkspaceEventTurnEnded, words: "ended a turn."},
 		{name: "an ask opening", edge: func(s *Service) { s.NeedsInput(followed) }, event: wsm.WorkspaceEventNeedsInput, words: "is waiting on the user"},
-		{name: "a landing", edge: func(s *Service) { s.Landed(followed) }, event: wsm.WorkspaceEventDeployed, words: "deployed: its change is merged and, where its repository's deploy is checked, the check approved it."},
+		{name: "a landing", edge: func(s *Service) { s.Landed(followed) }, event: wsm.WorkspaceEventDeployed, words: "deployed: its change is merged and, where its repository's deploys are checked, the build carrying it runs."},
 		{name: "a landed finish", edge: func(s *Service) { s.Finished(wsm.Workspace{ID: followed}, wsm.OutcomeLanded) }, event: wsm.WorkspaceEventFinished, words: "finished: its work landed."},
 		{name: "a delivered finish", edge: func(s *Service) { s.Finished(wsm.Workspace{ID: followed}, wsm.OutcomeDelivered) }, event: wsm.WorkspaceEventFinished,
 			words: "finished: its work was delivered with nothing to land."},
 		{name: "an abandoned finish", edge: func(s *Service) { s.Finished(wsm.Workspace{ID: followed}, wsm.OutcomeAbandoned) }, event: wsm.WorkspaceEventFinished,
 			words: "finished: its work was abandoned."},
-		{name: "a deploy the lead approved", edge: func(s *Service) {
-			s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Approved: true, Outcome: "approved"})
+		{name: "a deploy that rolled out", edge: func(s *Service) {
+			s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Deployed: true, Outcome: "finished"})
 		}, event: wsm.WorkspaceEventDeployed,
-			words: "deployed: its change is merged and, where its repository's deploy is checked, the check approved it."},
-		{name: "a deploy the lead never approved", edge: func(s *Service) {
-			s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Outcome: "escalated"})
+			words: "deployed: its change is merged and, where its repository's deploys are checked, the build carrying it runs."},
+		{name: "a deploy that stopped short", edge: func(s *Service) {
+			s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Outcome: "stopped_short"})
 		}, event: wsm.WorkspaceEventDeployed,
-			words: "landed, but its deploy failed (the merge queue lead never approved it, ending its check as escalated): its change is not known to be running."},
+			words: "landed, but its deploy failed (it ended as stopped short): its change is not known to be running."},
 		{name: "an eviction", edge: func(s *Service) { s.Evicted(followed, "pick failed") }, event: wsm.WorkspaceEventEvicted,
 			words: "had its merge leave the queue without landing (pick failed)."},
 		{name: "a cold gate", edge: func(s *Service) { s.ColdGated(followed) }, event: wsm.WorkspaceEventColdGated,
@@ -944,7 +944,7 @@ func TestAParentsLandingUpdateWaitsForTheMergeQueueLeadsVerdictOnlyForAJudgedLan
 				t.Fatalf("spent = %v, want %v", spent, tt.wantSpent)
 			}
 			_, logged := dlog.FindRecord(f.logs.Records(), dlog.RecordQuery{Level: "error", Operation: op,
-				Message: "could not read whether the landing awaits its deploy's verdict; nobody is told its change deployed at the landing, and the verdict tells them if one comes"})
+				Message: "could not read whether the landing awaits its deploy's end; nobody is told its change deployed at the landing, and the deploy's end tells them if one comes"})
 			if logged != tt.wantError {
 				t.Fatalf("error recorded = %v, want %v (records %+v)", logged, tt.wantError, f.logs.Records())
 			}
@@ -971,21 +971,21 @@ func TestAnExplicitSubscriberToDeployedHearsAJudgedLandingOnlyAtTheVerdict(t *te
 func TestTheVerdictOnAJudgedLandingIsToldToWhoeverFollowsItsDeployedChange(t *testing.T) {
 	tests := []struct {
 		name      string
-		approved  bool
+		deployed  bool
 		outcome   string
 		parent    bool
 		events    wsm.WorkspaceEvents
 		want      string
 		wantSpent bool
 	}{
-		{name: "an approval is told as the one-line landing notice", approved: true, outcome: "approved", parent: true,
+		{name: "a build that runs is told as the one-line landing notice", deployed: true, outcome: "finished", parent: true,
 			events: wsm.NewWorkspaceEvents(wsm.WorkspaceEventDeployed), want: "child-deployed|followed", wantSpent: true},
-		{name: "a rejection is told as a failed deploy", outcome: "escalated", parent: true,
+		{name: "a rollout that stopped short is told as a failed deploy", outcome: "stopped_short", parent: true,
 			events: wsm.NewWorkspaceEvents(wsm.WorkspaceEventDeployed), want: briefText + "workspace `followed`: deploy failed|", wantSpent: true},
-		{name: "a parent whose update is spent is told nothing", approved: true, outcome: "approved", parent: true},
-		{name: "an explicit subscriber to deployed is told at the verdict", approved: true, outcome: "approved",
+		{name: "a parent whose update is spent is told nothing", deployed: true, outcome: "finished", parent: true},
+		{name: "an explicit subscriber to deployed is told at the deploy's end", deployed: true, outcome: "finished",
 			events: wsm.NewWorkspaceEvents(wsm.WorkspaceEventDeployed), want: briefText + "workspace `followed`: deployed|"},
-		{name: "an explicit subscriber to something else is told nothing", approved: true, outcome: "approved",
+		{name: "an explicit subscriber to something else is told nothing", deployed: true, outcome: "finished",
 			events: wsm.NewWorkspaceEvents(wsm.WorkspaceEventFinished)},
 	}
 	for _, tt := range tests {
@@ -996,7 +996,7 @@ func TestTheVerdictOnAJudgedLandingIsToldToWhoeverFollowsItsDeployedChange(t *te
 			f.subs.subs = []wsm.WorkspaceSubscription{sub}
 
 			// Act
-			f.s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Approved: tt.approved, Outcome: tt.outcome})
+			f.s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Deployed: tt.deployed, Outcome: tt.outcome})
 			f.deliverAll()
 
 			// Assert
@@ -1007,8 +1007,8 @@ func TestTheVerdictOnAJudgedLandingIsToldToWhoeverFollowsItsDeployedChange(t *te
 			if told && !strings.HasPrefix(f.prompts.got[0].text, tt.want) {
 				t.Fatalf("notice = %q, want it to start %q", f.prompts.got[0].text, tt.want)
 			}
-			if told && !tt.approved && !strings.Contains(f.prompts.got[0].text, "never approved it") {
-				t.Fatalf("notice = %q, want it to say the lead never approved it", f.prompts.got[0].text)
+			if told && !tt.deployed && !strings.Contains(f.prompts.got[0].text, "it ended as stopped short") {
+				t.Fatalf("notice = %q, want it to say how the deploy ended", f.prompts.got[0].text)
 			}
 			if spent := len(f.subs.updated) == 1; spent != tt.wantSpent {
 				t.Fatalf("spent = %v, want %v", spent, tt.wantSpent)
@@ -1025,13 +1025,13 @@ func TestALandingsRequesterIsCompactedBehindTheParentsNoticeWhicheverEdgeToldIt(
 		wantNote string
 	}{
 		{name: "an unjudged landing compacts at the landing", report: func(f *fixture) { f.s.Landed(followed) }, wantNote: "child-deployed|followed"},
-		{name: "a judged landing is told and compacts once, at its approval", awaits: true, report: func(f *fixture) {
+		{name: "a judged landing is told and compacts once, as its build runs", awaits: true, report: func(f *fixture) {
 			f.s.Landed(followed)
-			f.s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Approved: true, Outcome: "approved"})
+			f.s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Deployed: true, Outcome: "finished"})
 		}, wantNote: "child-deployed|followed"},
-		{name: "a judged landing is told and compacts once, at its rejection", awaits: true, report: func(f *fixture) {
+		{name: "a judged landing is told and compacts once, as its rollout stops short", awaits: true, report: func(f *fixture) {
 			f.s.Landed(followed)
-			f.s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Outcome: "escalated"})
+			f.s.DeployJudged(merge.DeployJudgment{Repo: "repo", Landed: []ids.WorkspaceID{followed}, Outcome: "stopped_short"})
 		}, wantNote: briefText + "workspace `followed`: deploy failed|"},
 	}
 	for _, tt := range tests {

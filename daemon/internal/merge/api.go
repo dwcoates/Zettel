@@ -118,7 +118,7 @@ type Orchestrator interface {
 	// finish records (landings.go).
 	RecordDirectLanding(ctx context.Context, report DirectLanding) (wsm.LandingPath, error)
 	// LandingAwaitsJudgment reports whether WS's landing on its repository's
-	// main branch is one its merge queue lead judges: the repository checks its
+	// main branch is told by its deploy's end: the repository checks its
 	// deploys, and the landing is recorded (landingjudgment.go).
 	LandingAwaitsJudgment(ctx context.Context, ws ids.WorkspaceID) (bool, error)
 	// Landings answers the scoped repository's landings in [since, until],
@@ -749,8 +749,8 @@ type Deps struct {
 	// the queue as it stands after it: the merge queue subscriptions' notices
 	// (internal/mergenotice).
 	QueueEvents QueueObserver
-	// Judgments is told each deploy check's verdict on the landings it
-	// covers (landingjudgment.go): a parent's one update about a one-shot
+	// Judgments is told how each checked deploy ended for the landings it
+	// carried (landingjudgment.go): a parent's one update about a one-shot
 	// child's landing in a checked repository waits for it.
 	Judgments DeployJudgments
 	// Names resolves a merge's name as an agent may spell it.

@@ -385,6 +385,7 @@ func (o *orchestrator) NoteDeployEnding(ctx context.Context, at time.Time, endin
 		}
 		if recorded {
 			o.deps.Log.Global().Info(opDeployCheck, "recorded how the deploy ended on its check", fields)
+			o.deployEnded(ctx, q.key, at, ending)
 		}
 	}
 	if err := o.noteProductionEnding(ctx, at, ending); err != nil {
@@ -441,6 +442,7 @@ func (o *orchestrator) NoteTakenOverDeployEnding(ctx context.Context, ending wsm
 		}
 		if recorded {
 			o.deps.Log.Global().Info(opDeployCheck, "recorded how the taken-over deploy ended on its check", fields)
+			o.deployEnded(ctx, q.key, start, ending)
 		}
 	}
 	if err := o.noteTakenOverProductionEnding(ctx, ending); err != nil {

@@ -15,8 +15,7 @@
   - A change landing through Zettel's own merge queue (no pull request)
     is told by `workspace subscribe OTHER` (the default lifecycle bundle
     tells deployed (the change is done: in Zettel's own repository once the
-    merge queue lead approves its deploy, after any remediations, and
-    elsewhere when its merge lands), or evicted with a reason; there is no
+    build carrying it runs, and elsewhere when its merge lands), or evicted with a reason; there is no
     notice that a branch merely landed).
     OTHER need not have a merge in line yet. The queue as a whole is told by
     `/zettel-merge-queue`'s `merge-queue subscribe -repository DIR`, which

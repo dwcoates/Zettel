@@ -2,6 +2,7 @@ package merge
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -27,12 +28,12 @@ func TestReleasingACheckTellsItsVerdictToTheLandingsItCovers(t *testing.T) {
 	tests := []struct {
 		name         string
 		outcome      string
-		wantApproved bool
+		wantDeployed bool
 	}{
-		{name: "an approval", outcome: DeployCheckApproved, wantApproved: true},
-		{name: "a deploy that changed nothing", outcome: DeployCheckUnchanged, wantApproved: true},
-		{name: "a quiet window", outcome: DeployCheckQuiet, wantApproved: true},
-		{name: "the repository checking its deploys no more", outcome: DeployCheckUnchecked, wantApproved: true},
+		{name: "an approval", outcome: DeployCheckApproved, wantDeployed: true},
+		{name: "a deploy that changed nothing", outcome: DeployCheckUnchanged, wantDeployed: true},
+		{name: "a quiet window", outcome: DeployCheckQuiet, wantDeployed: true},
+		{name: "the repository checking its deploys no more", outcome: DeployCheckUnchecked, wantDeployed: true},
 		{name: "an escalation released", outcome: DeployCheckEscalated},
 	}
 	for _, tt := range tests {
@@ -59,8 +60,8 @@ func TestReleasingACheckTellsItsVerdictToTheLandingsItCovers(t *testing.T) {
 				t.Fatalf("verdicts = %v, want one", verdicts)
 			}
 			got := verdicts[0]
-			if got.Approved != tt.wantApproved || got.Outcome != tt.outcome || got.Repo != deployCheckKey(h) {
-				t.Fatalf("verdict = %+v, want approved %v for %s", got, tt.wantApproved, tt.outcome)
+			if got.Deployed != tt.wantDeployed || got.Outcome != tt.outcome || got.Repo != deployCheckKey(h) {
+				t.Fatalf("verdict = %+v, want deployed %v for %s", got, tt.wantDeployed, tt.outcome)
 			}
 			if len(got.Landed) != 2 || (got.Landed[0] != "ws-early" && got.Landed[1] != "ws-early") ||
 				(got.Landed[0] != "ws-latest" && got.Landed[1] != "ws-latest") {
@@ -213,5 +214,101 @@ func TestALandingToldItsVerdictAwaitsJudgmentNoMore(t *testing.T) {
 	// Assert
 	if beforeErr != nil || afterErr != nil || !before || after {
 		t.Fatalf("awaits before %v (%v), after %v (%v); want true then false", before, beforeErr, after, afterErr)
+	}
+}
+
+func TestADeploysEndIsToldToTheLandingsItCarried(t *testing.T) {
+	tests := []struct {
+		name         string
+		ending       wsm.DeployEnding
+		takenOver    bool
+		wantTold     bool
+		wantDeployed bool
+	}{
+		{name: "rolled out", ending: wsm.DeployFinished, wantTold: true, wantDeployed: true},
+		{name: "rolled out, seen by the daemon that took it over", ending: wsm.DeployFinished, takenOver: true, wantTold: true, wantDeployed: true},
+		{name: "nothing to roll out", ending: wsm.DeployUnchanged, wantTold: true, wantDeployed: true},
+		{name: "stopped short", ending: wsm.DeployStoppedShort, wantTold: true},
+		{name: "a crash is no deploy", ending: wsm.DaemonCrashed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := checked(t)
+			owe(t, h)
+			recordLandings(t, h, map[ids.WorkspaceID]time.Time{"ws-a": deployStarted.Add(-time.Minute), "ws-after": deployStarted.Add(time.Minute)})
+
+			// Act
+			var err error
+			if tt.takenOver {
+				err = h.o.NoteTakenOverDeployEnding(context.Background(), tt.ending)
+			} else {
+				err = h.o.NoteDeployEnding(context.Background(), deployStarted, tt.ending)
+			}
+
+			// Assert
+			told := h.judged.verdicts()
+			if err != nil || (len(told) == 1) != tt.wantTold {
+				t.Fatalf("told %v (%v), want told %v", told, err, tt.wantTold)
+			}
+			if tt.wantTold && (told[0].Deployed != tt.wantDeployed || !slices.Equal(told[0].Landed, []ids.WorkspaceID{"ws-a"})) {
+				t.Fatalf("told %+v, want ws-a alone, deployed %v", told[0], tt.wantDeployed)
+			}
+		})
+	}
+}
+
+func TestACheckReleasedAfterItsDeploysEndTellsNothingMore(t *testing.T) {
+	// Arrange
+	h := checked(t)
+	owe(t, h)
+	withLead(t, h)
+	recordLandings(t, h, map[ids.WorkspaceID]time.Time{"ws-a": deployStarted.Add(-time.Minute)})
+	if err := h.o.NoteDeployEnding(context.Background(), deployStarted, wsm.DeployFinished); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	released, err := h.o.releaseCheck(context.Background(), deployCheckKey(h), *owedCheck(t, h), DeployCheckEscalated)
+
+	// Assert
+	if told := h.judged.verdicts(); err != nil || !released || len(told) != 1 || !told[0].Deployed {
+		t.Fatalf("released %v (%v), told %v; want the deploy's end alone", released, err, told)
+	}
+}
+
+func TestABatchsMergeConcludingAfterItsDeployEndedIsNotToldAtItsLanding(t *testing.T) {
+	tests := []struct {
+		name     string
+		recorded bool
+		want     bool
+	}{
+		{name: "its landing was recorded, so the deploy's end told it", recorded: true, want: true},
+		{name: "its landing was never recorded, so nothing else tells it"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := checked(t)
+			owe(t, h)
+			at := deployStarted.Add(-time.Minute)
+			setMode(t, h, func(m *wsm.QueueBatching) {
+				m.Batch = &wsm.QueueBatch{LandedHead: "made-1", LandedAt: at, Members: []wsm.BatchMember{{Workspace: theWorkspace}}}
+			})
+			if tt.recorded {
+				recordLandings(t, h, map[ids.WorkspaceID]time.Time{theWorkspace: at})
+			}
+			if err := h.o.NoteDeployEnding(context.Background(), deployStarted, wsm.DeployFinished); err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			got, err := h.o.LandingAwaitsJudgment(context.Background(), theWorkspace)
+
+			// Assert
+			if err != nil || got != tt.want {
+				t.Fatalf("LandingAwaitsJudgment = (%v, %v), want %v", got, err, tt.want)
+			}
+		})
 	}
 }

@@ -3988,6 +3988,28 @@ child is quiet to its parent.
   cannot disagree. A held or unread rollout is reported at once, saying why
   nothing deployed the landing.
 
+- **A child's deployed notice waits for its deploy's end, never its check**
+  (owner ruling, 2026-12-25; `internal/merge/landingjudgment.go`). In a
+  repository whose deploys are checked, the landings a deploy carried are told
+  as its check records how it ended: deployed, or a rollout that stopped short.
+  Each is told once (`merge_landings.judged_at`); the check's release tells only
+  those whose deploy's ending was never recorded.
+
+## A landed merge is no longer in its queue
+
+Owner ruling, 2026-12-25. A merge leaves the queue at its landing, a batch's
+merges all at once, and stands under Recently Merged.
+
+- What its deploy is at holds back the next merge and nothing else, so the
+  queue's header says it (`deployWord`, `internal/resolve/sidebar/queuespace.go`),
+  never a workspace's row. A merge the hold suspended at its step is drawn
+  "waiting", in no color of work.
+- A landed batch's merges conclude under that hold (`concludesUnderHold`,
+  `internal/merge/batching.go`): the one thing admitted while it stands, and only
+  while a branch is still what landed. A pause or a handover stops them too.
+- The header's "N today" counts workspaces, so a batch of seven adds seven, at
+  its landing.
+
 ## The news digest is its own service (`cmd/zettel-newsdigest`, `internal/newsdigest`, `internal/newsdigestrpc`, `internal/newsdigeststore`, `internal/newsdigestfront`)
 
 A daily digest of Claude news (new features, and above all announced changes

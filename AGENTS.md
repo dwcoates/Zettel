@@ -1869,6 +1869,8 @@ worktree), `daemon/internal/wsm/queuebatching.go` (what is recorded).
 - **THE QUEUE'S ORDER STILL BINDS.** Front-placed merges go before the others, a
   merge placed behind another never goes before it, and the merge at the front
   may be passed over three times at most.
+- **ITS MERGES CONCLUDE AS IT LANDS**, whatever its deploy is at
+  (`daemon/AGENTS.md`, "A landed merge is no longer in its queue").
 - **A BATCH LANDS ONLY AS IT WAS GATED.** A main branch that moved, a branch that
   changed or a merge that left sends it back to its gate.
 - **A BATCH NOBODY REPAIRS IS TAKEN APART**: each of its merges lands alone, and
