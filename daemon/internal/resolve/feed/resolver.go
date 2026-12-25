@@ -1365,7 +1365,8 @@ const QuietViewName = "feed"
 // holdQuiet keeps one publication for the tails while the quiet gate stands.
 // A ROW IS HELD ONCE, AT ITS LATEST: an upsert or removal of a row already
 // held replaces it and moves to the end, so the release hands each row its
-// current state once, after every held-section change it followed. A held
+// current state once, after every held-section change it followed
+// (parentsFirst brings a parent back before its children). A held
 // section's change is kept in order, every one, because each carries the
 // rows that moved with it.
 func holdQuiet(f *feedState, pub Publication) {
@@ -1383,10 +1384,42 @@ func holdQuiet(f *feedState, pub Publication) {
 	f.quietHeld = append(f.quietHeld, &held)
 }
 
+// parentsFirst is the held publications in the order a tail is handed them:
+// as holdQuiet kept them, except that a held row's PARENT GOES BEFORE IT. The
+// row drawn first is always the parent, but a row republished while held moves
+// to the end, so a tests tab that settled after its first run would otherwise
+// reach the reader behind that run, which then names no row the reader holds
+// (2026-12-24 21:11:41, webapp merge.unplaced-row). SLOTS is each held row's
+// index in HELD. Only an upsert is brought forward: a removal stays where it
+// was made. Rows with a parent live in a merge's sub-feed and held-section
+// changes on the root feed, so no row crosses a change it followed.
+func parentsFirst(held []*Publication, slots map[string]int) []*Publication {
+	ordered := make([]*Publication, 0, len(slots))
+	taken := make([]bool, len(held))
+	var take func(slot int)
+	take = func(slot int) {
+		if held[slot] == nil || taken[slot] {
+			return
+		}
+		taken[slot] = true
+		if parent := held[slot].Row.GetParent().GetRow().GetValue(); parent != "" {
+			if at, ok := slots[parent]; ok && held[at].Row.GetRemoved() == nil {
+				take(at)
+			}
+		}
+		ordered = append(ordered, held[slot])
+	}
+	for slot := range held {
+		take(slot)
+	}
+	return ordered
+}
+
 // followQuiet is the quiet gate's follower: leaving the quiet state hands
 // every tail each feed's held publications, judged against the feed as it now
 // stands exactly as a history replay's release is (holdPushes), so a row the
-// feed no longer delivers never reaches a tail. Entering needs nothing.
+// feed no longer delivers never reaches a tail, and each row after the parent
+// it names (parentsFirst). Entering needs nothing.
 func (r *resolver) followQuiet(quiet bool) {
 	if quiet {
 		return
@@ -1396,12 +1429,9 @@ func (r *resolver) followQuiet(quiet bool) {
 	for ws, s := range r.workspaces {
 		released := 0
 		for _, f := range s.feeds {
-			held := f.quietHeld
+			held := parentsFirst(f.quietHeld, f.quietSlot)
 			f.quietHeld, f.quietSlot = nil, nil
 			for _, pub := range held {
-				if pub == nil {
-					continue
-				}
 				if row := pub.Row; row != nil {
 					if _, stands := f.rows[row.GetId().GetValue()]; row.GetRemoved() == nil && !stands {
 						continue
