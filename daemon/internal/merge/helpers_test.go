@@ -260,7 +260,10 @@ type fakeDB struct {
 	// switched its workspace's model.
 	contextOff                             wsm.QueueContextOptimization
 	contextErr, setContextErr, switchedErr error
-	deploySkipErr                          error
+	// batchingErr fails the read of the batching mode, and updateBatchingErr
+	// its write.
+	batchingErr, updateBatchingErr error
+	deploySkipErr                  error
 	// deployHoldLater, when set, is the hold every read after the first
 	// answers, so a test sees a second read.
 	deployHoldLater *wsm.DeployHold
@@ -2675,6 +2678,28 @@ func (f *fakeDB) QueueContextOptimizationOf(context.Context, wsm.RepoKey) (wsm.Q
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return wsm.QueueContextOptimization{Compaction: !f.contextOff.Compaction, ModelSwitch: !f.contextOff.ModelSwitch}, f.contextErr
+}
+
+// QueueBatchingOf and UpdateQueueBatching keep the batching mode in the
+// checks' real store, beside the finishes a batch is landed through.
+func (f *fakeDB) QueueBatchingOf(ctx context.Context, repo wsm.RepoKey) (wsm.QueueBatching, error) {
+	f.mu.Lock()
+	err := f.batchingErr
+	f.mu.Unlock()
+	if err != nil {
+		return wsm.QueueBatching{}, err
+	}
+	return f.checks.QueueBatchingOf(ctx, repo)
+}
+
+func (f *fakeDB) UpdateQueueBatching(ctx context.Context, repo wsm.RepoKey, at time.Time, change func(*wsm.QueueBatching) error) (wsm.QueueBatching, error) {
+	f.mu.Lock()
+	err := f.updateBatchingErr
+	f.mu.Unlock()
+	if err != nil {
+		return wsm.QueueBatching{}, err
+	}
+	return f.checks.UpdateQueueBatching(ctx, repo, at, change)
 }
 
 func (f *fakeDB) MergeSwitchedModel(_ context.Context, id ids.WorkspaceID) (bool, error) {
@@ -6291,6 +6316,9 @@ type fakeDeployChecks struct {
 	contextTokens int64
 	// contextErr fails every ContextTokens.
 	contextErr error
+	// batchingErr fails the read of the batching mode, and updateBatchingErr its
+	// write.
+	batchingErr, updateBatchingErr error
 	// createCtxErrs records each check workspace's creation context error.
 	createCtxErrs []error
 	// efforts records each effort set, "ROLE:WS", and
