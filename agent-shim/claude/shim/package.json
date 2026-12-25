@@ -21,7 +21,7 @@
     "lint": "eslint .",
     "pretypecheck": "npm run ensure-deps",
     "typecheck": "node node_modules/typescript-native/bin/tsc -p tsconfig.json --noEmit false --declaration --emitDeclarationOnly --outDir .typecheck-cache/declarations --incremental --tsBuildInfoFile .typecheck-cache/tsbuildinfo",
-    "knip": "knip --no-progress",
+    "knip": "knip --no-progress --no-gitignore",
     "presmoke": "../../../bin/background.sh sh -c 'npm run build && npm run build:lock'",
     "smoke": "../../../bin/background.sh node scripts/run-smoke.mjs",
     "build:integration": "node test/integration-support/build-hosted-shim.mjs && npm run build:lock && npm run build:holder",
