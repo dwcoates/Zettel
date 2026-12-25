@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"sort"
 	"time"
 
@@ -724,8 +726,9 @@ func (o *orchestrator) retireLandedWorktree(ctx context.Context, log dlog.Logger
 
 // cleanupLanded removes the source worktree a landed one-shot was created to
 // clean up (wsm.LandingEffects.CleanupDir) through git's clean door, never forced: a
-// worktree that holds uncommitted changes is kept, and says so. The branch is
-// never deleted.
+// worktree that holds uncommitted changes is kept, and says so. One already
+// gone (its maker removed it while the merge stood in line) leaves nothing to
+// clean up, so git is asked nothing of it. The branch is never deleted.
 func (r *run) cleanupLanded(ctx context.Context, log dlog.Logger) {
 	const op = "daemon.merge.teardown"
 	dir := r.subject.cleanupDir
@@ -733,6 +736,13 @@ func (r *run) cleanupLanded(ctx context.Context, log dlog.Logger) {
 		return
 	}
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "worktree": dir}
+	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
+		log.Info(op, "the source worktree a one-shot was created to clean up is already gone", fields)
+		return
+	} else if err != nil {
+		log.Error(op, "could not look for the worktree to clean up; it is left as it stands", withField(fields, "error", err.Error()))
+		return
+	}
 	clean, err := r.git.IsClean(ctx, dir)
 	if err != nil {
 		log.Error(op, "could not read whether the worktree to clean up is clean; it is kept", withField(fields, "error", err.Error()))
