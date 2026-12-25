@@ -599,6 +599,82 @@ func TestALandingResumedAfterARestartEndsOnlyAWorkspaceItFinishes(t *testing.T) 
 	}
 }
 
+func TestAMergeResumedUnderALaterLandingHasLandedItsOwnCommit(t *testing.T) {
+	// Arrange: another landing stands on the recorded merge commit, so the
+	// target's tip is no longer that commit, and the branch is on the target.
+	const laterTip = "later00000000001"
+	h := newHarness(t)
+	interruptedAt(t, h, atCommit)
+	h.ownCheckout() // its deploy hook asks for the rollout
+	h.git.refs["HEAD"] = laterTip
+	h.git.contained = true
+	h.git.ancestry = map[string]bool{mergeSHA + ">" + laterTip: true}
+
+	// Act.
+	resume(t, h)
+
+	// Assert: it landed its recorded commit, never "already on the target".
+	record, logged := h.recordFor(dlog.LevelInfo, "daemon.merge.finish")
+	if !logged || record.Message != "a merge landed" || record.Context["commit"] != mergeSHA {
+		t.Fatalf("finish record = %+v (logged %v), want the merge landed as %s", record, logged, mergeSHA)
+	}
+	if slices.Contains(h.git.calls, "merge_no_ff") || slices.Contains(h.git.calls, "fast_forward") {
+		t.Fatalf("calls = %v, want nothing made again for a landed merge", h.git.calls)
+	}
+	if landings := landingsOf(t, h, h.repoKey()); len(landings) != 1 || landings[0].Head != mergeSHA {
+		t.Fatalf("landings = %+v, want its own landing recorded as %s", landings, mergeSHA)
+	}
+	if h.rollout.fired != 1 {
+		t.Fatalf("deploys started = %d, want its own one", h.rollout.fired)
+	}
+}
+
+func TestAMergeResumedOnATargetThatMovedWithoutItsCommitStartsOver(t *testing.T) {
+	// Arrange: the fast-forward never happened, and another landing moved the
+	// target meanwhile.
+	const otherTip = "other00000000001"
+	h := newHarness(t)
+	interruptedAt(t, h, atCommit)
+	h.git.refs["HEAD"] = otherTip
+	h.git.refs["feature"] = gatedHead
+	h.landsCleanly("merge0000000002")
+	h.gatePasses("daemon")
+
+	// Act.
+	resume(t, h)
+
+	// Assert: it was rebased and committed again, never taken as landed.
+	if !slices.Contains(h.git.fastForwards, h.targetD+"@merge0000000002") {
+		t.Fatalf("fast-forwards = %v, want the merge made again on the moved target", h.git.fastForwards)
+	}
+	if landings := landingsOf(t, h, h.repoKey()); len(landings) != 1 || landings[0].Head != "merge0000000002" {
+		t.Fatalf("landings = %+v, want only the commit made again recorded", landings)
+	}
+}
+
+func TestAMergeResumedAtItsCommitFailsWhenTheTargetsAncestryCannotBeRead(t *testing.T) {
+	// Arrange.
+	const laterTip = "later00000000001"
+	h := newHarness(t)
+	interruptedAt(t, h, atCommit)
+	h.git.refs["HEAD"] = laterTip
+	h.git.ancestryErrs = map[string]error{mergeSHA + ">" + laterTip: errors.New("git: bad object")}
+
+	// Act.
+	resume(t, h)
+
+	// Assert: the failure is surfaced and recorded, and nothing moves the target.
+	if facts := h.footer.last(); facts.State != StateFailed || !strings.Contains(facts.Detail, "bad object") {
+		t.Fatalf("facts = %+v, want a failure naming the read that failed", facts)
+	}
+	if _, logged := h.recordFor(dlog.LevelError, "daemon.merge.fault"); !logged {
+		t.Fatal("the failed ancestry read was not recorded at ERROR")
+	}
+	if len(h.git.fastForwards) != 0 {
+		t.Fatalf("fast-forwards = %v, want none", h.git.fastForwards)
+	}
+}
+
 func TestAMergeResumedBeforeItsFastForwardCommitsAgain(t *testing.T) {
 	// Arrange: the target still stands at the tip.
 	h := newHarness(t)
