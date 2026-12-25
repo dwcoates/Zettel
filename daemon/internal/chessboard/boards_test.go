@@ -29,6 +29,8 @@ type boardsFixture struct {
 	webapp *fakeWebapp
 	log    *dlog.TestLogger
 	cli    string
+	// end ends the boards' lifetime.
+	end context.CancelFunc
 	// settles receives every session whose resolution ended.
 	settles chan Session
 	// telemetry counts the resolutions' outcomes.
@@ -63,7 +65,7 @@ func newBoardsFixture(t *testing.T) *boardsFixture {
 	})
 	settles := make(chan Session, 64)
 	b.settled = func(s Session) { settles <- s }
-	return &boardsFixture{boards: b, runner: r, webapp: w, log: log, cli: cli, settles: settles, telemetry: telemetry}
+	return &boardsFixture{boards: b, runner: r, webapp: w, log: log, cli: cli, end: cancel, settles: settles, telemetry: telemetry}
 }
 
 // settled waits for s's next resolution to end and answers its state.
@@ -412,6 +414,40 @@ func TestWaitJoinsAResolutionUnderWay(t *testing.T) {
 		}
 	default:
 		t.Fatal("Wait returned while the board's resolution was still under way")
+	}
+}
+
+// THE END OF THE BOARDS' LIFE CUTS A RESOLUTION LOOSE FROM ITS READYING RUN,
+// which goes on until its command returns; Wait joins that run too, so nothing
+// it writes lands after Wait.
+func TestWaitJoinsTheReadyingRunACutResolutionLeft(t *testing.T) {
+	// Arrange: a resolution cut by the end of the boards' life while the
+	// readying run it waited on is still in its widget build.
+	f := newBoardsFixture(t)
+	entered, release := blockTheWidgetBuild(f, f.cli)
+	f.boards.Board(testSession)
+	<-entered
+	run := f.boards.backend.join()
+	f.end()
+	f.settled(t, testSession)
+	returned := make(chan bool, 1)
+	go func() {
+		f.boards.Wait()
+		select {
+		case <-run.done:
+			returned <- true
+		default:
+			returned <- false
+		}
+	}()
+	f.boards.resolutions.Wait()
+
+	// Act.
+	close(release)
+
+	// Assert.
+	if !<-returned {
+		t.Fatal("Wait returned while the readying run was still under way")
 	}
 }
 

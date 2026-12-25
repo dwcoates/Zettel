@@ -75,6 +75,10 @@ type backend struct {
 	// it, because every waiting board shares it.
 	life context.Context
 
+	// runs counts every readying run under way, so wait joins them: ensure
+	// leaves a run when its caller's context ends, while the run goes on.
+	runs sync.WaitGroup
+
 	mu sync.Mutex
 	// inflight is the readying run under way, nil when none is.
 	inflight *readying
@@ -159,9 +163,19 @@ func (b *backend) join() *readying {
 	if b.inflight == nil {
 		b.inflight = &readying{done: make(chan struct{})}
 		life, readying := b.life, b.inflight
-		inflight.Go(func() { b.ready(life, readying) })
+		b.runs.Add(1)
+		inflight.Go(func() {
+			defer b.runs.Done()
+			b.ready(life, readying)
+		})
 	}
 	return b.inflight
+}
+
+// wait blocks until the readying run under way has ended. Its caller has seen
+// every caller of ensure off first, so no run starts once it is waiting.
+func (b *backend) wait() {
+	b.runs.Wait()
 }
 
 // ready performs one readying run and releases its waiters.
