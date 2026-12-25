@@ -423,3 +423,35 @@ func TestTheProfileRefusesWhatActsForTheUser(t *testing.T) {
 		t.Errorf("of what the user installed, %q may start, want %q", allowed, want)
 	}
 }
+
+func TestAskSaysWhatTheProgramAnsweredOrWhyItDidNot(t *testing.T) {
+	was := askLimit
+	t.Cleanup(func() { askLimit = was })
+	cases := []struct {
+		name, script, want, wantErr string
+		bound                       time.Duration
+		exited                      bool
+	}{
+		{name: "an answer", script: "echo here", want: "here\n", bound: was.Bound},
+		{name: "a refusal carries its status and its words", script: "echo none >&2; exit 2", wantErr: "exit status 2: none", bound: was.Bound, exited: true},
+		{name: "no answer within the bound", script: "exec sleep 300", wantErr: "did not answer within 50ms", bound: 50 * time.Millisecond},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			askLimit.Bound = tc.bound
+
+			// Act
+			got, err := ask(context.Background(), "/bin/sh", "-c", tc.script)
+
+			// Assert
+			var exit *exec.ExitError
+			if got != tc.want || (err == nil) != (tc.wantErr == "") || errors.As(err, &exit) != tc.exited {
+				t.Fatalf("ask = %q, %v", got, err)
+			}
+			if err != nil && !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("ask failed with %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}

@@ -45,7 +45,9 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
+	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/ramdisk"
 	"zettel/testrun/internal/redundancy/proc"
 	"zettel/testrun/reap"
@@ -120,6 +122,25 @@ const xcrunCache = `(allow file-write* (regex #"^/private/var/folders/.*/T/xcrun
 // sandbox, and only read.
 var unsandboxedPrograms = []string{"/bin/ps"}
 
+// askLimit bounds each question New and Refresh ask of the host (xcode-select,
+// netstat): 89ms at worst over 850 runs of each at the tests' priority on a
+// host at load 12 (2026-12-25), and about 7x that beside a full test run, as
+// reuse's limits have it.
+var askLimit = command.Limit{Expected: 600 * time.Millisecond, Bound: 1500 * time.Millisecond}
+
+// ask answers what one of the host's programs prints, held to askLimit.
+func ask(ctx context.Context, name string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, askLimit.Bound)
+	defer cancel()
+	out, err := command.Bounded(ctx, name, args...).Output()
+	var printed []byte
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		printed = exit.Stderr
+	}
+	return string(out), command.Outcome(ctx, askLimit.Bound, command.Line(name, args), "", printed, err)
+}
+
 // Fence holds the roots of the processes one measurement runs.
 type Fence struct {
 	base string
@@ -164,9 +185,9 @@ func New(ctx context.Context, log reap.Logger) (*Fence, error) {
 	// The Xcode in use: /usr/bin's clang, make and python3 only start the ones
 	// in it. It exits non-zero where there is none.
 	var none *exec.ExitError
-	switch dir, err := exec.CommandContext(ctx, "/usr/bin/xcode-select", "-p").Output(); {
+	switch dir, err := ask(ctx, "/usr/bin/xcode-select", "-p"); {
 	case err == nil:
-		f.tools = append(f.tools, developerTools(strings.TrimSpace(string(dir)))...)
+		f.tools = append(f.tools, developerTools(strings.TrimSpace(dir))...)
 	case !errors.As(err, &none):
 		return nil, fmt.Errorf("fence: find Xcode: %w", err)
 	}
@@ -249,11 +270,11 @@ func (f *Fence) Refresh(ctx context.Context) error {
 	}
 	var listed strings.Builder
 	for _, protocol := range []string{"tcp", "udp"} {
-		out, err := exec.CommandContext(ctx, "/usr/sbin/netstat", "-an", "-p", protocol).Output()
+		out, err := ask(ctx, "/usr/sbin/netstat", "-an", "-p", protocol)
 		if err != nil {
 			return fmt.Errorf("fence: list the open %s ports: %w", protocol, err)
 		}
-		listed.Write(out)
+		listed.WriteString(out)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
