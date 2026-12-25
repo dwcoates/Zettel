@@ -2208,12 +2208,13 @@ encoded here."
 `releaseEscalation', which the sidebar and the CLI send, `giveUp',
 which only a merge's own agent sends, through the CLI,
 `alreadyLanded', which only a merge's own agent sends, through the CLI, and
-`contextOptimization', `ignoredRecords' and `move', which only the CLI sends."
+`batch', `batching', `contextOptimization', `ignoredRecords' and `move', which
+only the CLI sends."
   (should (equal (sort (zettel-workspace-test--generated-oneof-arms
                         "zettel/v1/endpoint_update_merge_queue.pb.go"
                         "UpdateMergeQueueRequest")
                        #'string<)
-                 '("alreadyLanded" "contextOptimization" "evict" "giveUp" "ignoredRecords" "mediation" "move" "moveDown" "moveTo" "moveUp" "pause" "releaseEscalation" "resume"))))
+                 '("alreadyLanded" "batch" "batching" "contextOptimization" "evict" "giveUp" "ignoredRecords" "mediation" "move" "moveDown" "moveTo" "moveUp" "pause" "releaseEscalation" "resume"))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-daemon-health-arms-pinned ()
   "DaemonHealthSuccess's health oneof has exactly the two verdict arms decoded
@@ -3737,8 +3738,53 @@ at."
   (should (equal (sort (zettel-workspace-test--generated-oneof-arms
                         "zettel/v1/endpoint_update_merge_queue.pb.go" "UpdateMergeQueueError")
                        #'string<)
-                 (sort (list "unknownWorkspace" "workspaceRefMismatch" "transferringAway" "notYetAdopted" "alreadyPaused" "notPaused" "noSuchQueuedMerge" "unknownRepository" "notMediator" "noMediationOwed" "remediationBoundReached" "problemsUnowned" "problemsRecurring" "noEscalationHeld" "noRepairTurn" "placementBehindNotInLine" "indexOutOfRange" "moveBlocked" "unknownRaceFinding")
+                 (sort (list "unknownWorkspace" "workspaceRefMismatch" "transferringAway" "notYetAdopted" "alreadyPaused" "notPaused" "noSuchQueuedMerge" "unknownRepository" "notMediator" "noMediationOwed" "remediationBoundReached" "problemsUnowned" "problemsRecurring" "noEscalationHeld" "noRepairTurn" "placementBehindNotInLine" "indexOutOfRange" "moveBlocked" "unknownRaceFinding" "noMergeQueueLead" "batchRefused")
                        #'string<))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-no-merge-queue-lead-arm ()
+  "UpdateMergeQueueError's `no_merge_queue_lead' arm decodes."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-decode-update-merge-queue-error
+                    (zettel-workspace-test-wire-verbs--parse "{\"noMergeQueueLead\":{}}"))
+                   '(:cause (:arm :no-merge-queue-lead :value nil))))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-arms-pinned ()
+  "UpdateMergeQueueBatchRefused's cause set is exactly what the schema declares."
+  (should (equal (sort (zettel-workspace-test--generated-oneof-arms
+                        "zettel/v1/endpoint_update_merge_queue.pb.go" "UpdateMergeQueueBatchRefused")
+                       #'string<)
+                 '("merges" "notAsked" "notRepairing" "unfinished"))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-merges ()
+  "A batch refused for its merges decodes each with its reason and closest names."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-decode-update-merge-queue-error
+                    (zettel-workspace-test-wire-verbs--parse
+                     "{\"batchRefused\":{\"merges\":{\"refused\":[{\"name\":\"fo\",\"why\":\"none\",\"closest\":[\"foo\"]}]}}}"))
+                   '(:cause (:arm :batch-refused
+                             :value (:cause (:arm :merges
+                                             :value (:refused ((:name "fo" :why "none" :closest ("foo"))))))))))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-not-asked ()
+  "A batch nobody asked for decodes."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-decode-update-merge-queue-error
+                    (zettel-workspace-test-wire-verbs--parse "{\"batchRefused\":{\"notAsked\":{}}}"))
+                   '(:cause (:arm :batch-refused :value (:cause (:arm :not-asked :value nil))))))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-not-repairing ()
+  "A repair of no batch decodes."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-decode-update-merge-queue-error
+                    (zettel-workspace-test-wire-verbs--parse "{\"batchRefused\":{\"notRepairing\":{}}}"))
+                   '(:cause (:arm :batch-refused :value (:cause (:arm :not-repairing :value nil))))))))
+
+(ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-batch-refused-unfinished ()
+  "An unfinished repair decodes with why."
+  (zettel-workspace-test-wire-verbs--with-common
+    (should (equal (zettel-workspace-wire-decode-update-merge-queue-error
+                    (zettel-workspace-test-wire-verbs--parse "{\"batchRefused\":{\"unfinished\":{\"why\":\"dirty\"}}}"))
+                   '(:cause (:arm :batch-refused :value (:cause (:arm :unfinished :value (:why "dirty")))))))))
 
 (ert-deftest zettel-workspace-test-wire-verbs-merge-queue-error-placement-behind-not-in-line-arm ()
   "UpdateMergeQueueError's `placement_behind_not_in_line' arm decodes the

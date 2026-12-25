@@ -1926,7 +1926,8 @@ The merge a placement asked to stand behind is in no queue."
     (finishFailed . :finish-failed)
     (aheadDidNotLand . :ahead-did-not-land)
     (backloggedAtColdGate . :backlogged-at-cold-gate)
-    (gaveUp . :gave-up))
+    (gaveUp . :gave-up)
+    (droppedFromBatch . :dropped-from-batch))
   "Every arm of MergeQueueStatusOffQueueCause, as (WIRE-SYMBOL . KEYWORD).
 Each arm is an empty message: the arm is the cause.")
 
@@ -4223,12 +4224,62 @@ not hold."
   "Decode UpdateMergeQueueError's `unknown_race_finding' cause arm from JSON."
   (zettel-workspace-wire-decode-update-merge-queue-unknown-race-finding json))
 
+(defun zettel-workspace-wire-decode-update-merge-queue-error-no-merge-queue-lead (json)
+  "Decode UpdateMergeQueueError's `no_merge_queue_lead' cause arm from JSON.
+Empty: the repository has no merge queue lead to choose its batches."
+  (zettel-workspace-wire-verbs--decode-empty "UpdateMergeQueueNoMergeQueueLead" json))
+
+(defun zettel-workspace-wire-decode-update-merge-queue-batch-refused-merge (json)
+  "Decode UpdateMergeQueueBatchRefusedMerge from JSON.
+Answers (:name NAME :why WHY :closest NAMES): a merge a batch cannot hold,
+and the names closest to one no merge has."
+  (let ((message "UpdateMergeQueueBatchRefusedMerge"))
+    (zettel-workspace-wire-verbs--check-keys message json '(name why closest))
+    (list :name (zettel-workspace-wire-verbs--decode-string message 'name json)
+          :why (zettel-workspace-wire-verbs--decode-string message 'why json)
+          :closest (zettel-workspace-wire--decode-repeated-string message 'closest json))))
+
+(defun zettel-workspace-wire-decode-update-merge-queue-batch-refused-merges (json)
+  "Decode UpdateMergeQueueBatchRefusedMerges from JSON into (:refused MERGES)."
+  (let ((message "UpdateMergeQueueBatchRefusedMerges"))
+    (zettel-workspace-wire-verbs--check-keys message json '(refused))
+    (list :refused (mapcar #'zettel-workspace-wire-decode-update-merge-queue-batch-refused-merge
+                           (alist-get 'refused json)))))
+
+(defun zettel-workspace-wire-decode-update-merge-queue-batch-refused-not-asked (json)
+  "Decode UpdateMergeQueueBatchRefusedNotAsked from JSON.  Empty."
+  (zettel-workspace-wire-verbs--decode-empty "UpdateMergeQueueBatchRefusedNotAsked" json))
+
+(defun zettel-workspace-wire-decode-update-merge-queue-batch-refused-not-repairing (json)
+  "Decode UpdateMergeQueueBatchRefusedNotRepairing from JSON.  Empty."
+  (zettel-workspace-wire-verbs--decode-empty "UpdateMergeQueueBatchRefusedNotRepairing" json))
+
+(defun zettel-workspace-wire-decode-update-merge-queue-batch-refused-unfinished (json)
+  "Decode UpdateMergeQueueBatchRefusedUnfinished from JSON into (:why WHY)."
+  (let ((message "UpdateMergeQueueBatchRefusedUnfinished"))
+    (zettel-workspace-wire-verbs--check-keys message json '(why))
+    (list :why (zettel-workspace-wire-verbs--decode-string message 'why json))))
+
+(defun zettel-workspace-wire-decode-update-merge-queue-error-batch-refused (json)
+  "Decode UpdateMergeQueueError's `batch_refused' cause arm from JSON.
+Answers (:cause (:arm ARM :value V)): why the merge queue lead's word on a
+batch was refused."
+  (let ((message "UpdateMergeQueueBatchRefused"))
+    (zettel-workspace-wire-verbs--check-keys message json '(notAsked merges notRepairing unfinished))
+    (list :cause
+          (zettel-workspace-wire-verbs--decode-oneof
+           message "cause" json
+           (list (list 'notAsked :not-asked #'zettel-workspace-wire-decode-update-merge-queue-batch-refused-not-asked)
+                 (list 'merges :merges #'zettel-workspace-wire-decode-update-merge-queue-batch-refused-merges)
+                 (list 'notRepairing :not-repairing #'zettel-workspace-wire-decode-update-merge-queue-batch-refused-not-repairing)
+                 (list 'unfinished :unfinished #'zettel-workspace-wire-decode-update-merge-queue-batch-refused-unfinished))))))
+
 (defun zettel-workspace-wire-decode-update-merge-queue-error (json)
   "Decode UpdateMergeQueueError from JSON into (:cause (:arm ARM :value V)).
 THE ARM IS THE REFUSAL, so an unset cause is a contract breach and an
 arm this codec does not know is refused as an unknown field."
   (let ((message "UpdateMergeQueueError"))
-    (zettel-workspace-wire-verbs--check-keys message json '(unknownWorkspace workspaceRefMismatch transferringAway notYetAdopted alreadyPaused notPaused noSuchQueuedMerge unknownRepository notMediator noMediationOwed remediationBoundReached problemsUnowned problemsRecurring noEscalationHeld noRepairTurn placementBehindNotInLine indexOutOfRange moveBlocked unknownRaceFinding))
+    (zettel-workspace-wire-verbs--check-keys message json '(unknownWorkspace workspaceRefMismatch transferringAway notYetAdopted alreadyPaused notPaused noSuchQueuedMerge unknownRepository notMediator noMediationOwed remediationBoundReached problemsUnowned problemsRecurring noEscalationHeld noRepairTurn placementBehindNotInLine indexOutOfRange moveBlocked unknownRaceFinding noMergeQueueLead batchRefused))
     (list :cause
           (zettel-workspace-wire-verbs--decode-oneof
            message "cause" json
@@ -4250,7 +4301,9 @@ arm this codec does not know is refused as an unknown field."
          (list 'remediationBoundReached :remediation-bound-reached #'zettel-workspace-wire-decode-update-merge-queue-error-remediation-bound-reached)
          (list 'problemsUnowned :problems-unowned #'zettel-workspace-wire-decode-update-merge-queue-error-problems-unowned)
          (list 'problemsRecurring :problems-recurring #'zettel-workspace-wire-decode-update-merge-queue-error-problems-recurring)
-         (list 'unknownRaceFinding :unknown-race-finding #'zettel-workspace-wire-decode-update-merge-queue-error-unknown-race-finding))))))
+         (list 'unknownRaceFinding :unknown-race-finding #'zettel-workspace-wire-decode-update-merge-queue-error-unknown-race-finding)
+         (list 'noMergeQueueLead :no-merge-queue-lead #'zettel-workspace-wire-decode-update-merge-queue-error-no-merge-queue-lead)
+         (list 'batchRefused :batch-refused #'zettel-workspace-wire-decode-update-merge-queue-error-batch-refused))))))
 
 (defun zettel-workspace-wire-decode-update-merge-queue-response-success (json)
   "Decode UpdateMergeQueueResponse's `success' arm from JSON."
