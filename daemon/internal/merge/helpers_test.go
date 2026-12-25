@@ -1713,8 +1713,25 @@ func (f *fakeDB) requestMergeLocked(repo wsm.RepoKey, id ids.WorkspaceID, source
 		Repo: repo, Workspace: id, State: wsm.MergeRequested, Source: source, EnqueuedAt: at,
 		WaitsOn: source.Behind, WaitsOnName: source.BehindName,
 	})
+	f.resumeWaitsOnLocked(repo, id, source.Behind)
 	f.renumber(repo)
 	return nil
+}
+
+// resumeWaitsOnLocked stands for wsm.resumeWaitsOn, in the write that puts
+// ID's request, placed behind BEHIND, on REPO's queue: every entry that
+// recorded it gone without landing waits on it again, and BEHIND itself is
+// released. A circle through further waits is the store's tests' to cover.
+func (f *fakeDB) resumeWaitsOnLocked(repo wsm.RepoKey, id, behind ids.WorkspaceID) {
+	for i, entry := range f.queues[repo] {
+		if entry.WaitsOn != id || !entry.AheadFailed() {
+			continue
+		}
+		f.queues[repo][i].WaitsOnLeft = ""
+		if entry.Workspace == behind {
+			f.queues[repo][i].WaitsOn, f.queues[repo][i].WaitsOnName = "", ""
+		}
+	}
 }
 
 // settleWaitsOnLocked stands for wsm.settleWaitsOn, in the removal of ID's
@@ -2346,13 +2363,9 @@ func (f *fakeDB) RequeueOffQueueMerge(_ context.Context, repo wsm.RepoKey, id id
 		f.sessions[id] = session
 	}
 	delete(f.offQueue, id)
-	for i, entry := range f.queues[repo] {
-		if entry.WaitsOn == id && entry.AheadFailed() && entry.Workspace != source.Behind {
-			f.queues[repo][i].WaitsOnLeft = ""
-		}
-	}
 	f.queues[repo] = append(f.queues[repo], wsm.MergeQueueEntry{Repo: repo, Workspace: id, State: wsm.MergeRequested, Source: source, EnqueuedAt: rec.RequestedAt,
 		WaitsOn: source.Behind, WaitsOnName: source.BehindName})
+	f.resumeWaitsOnLocked(repo, id, source.Behind)
 	f.renumber(repo)
 	return source, nil
 }

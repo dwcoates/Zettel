@@ -369,7 +369,7 @@ func (s *store) RequeueOffQueueMerge(ctx context.Context, repo RepoKey, id Works
 	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id), "front": place.Front, "behind": string(place.Behind), "model": model}
 	var (
 		source  MergeSource
-		resumed int64
+		resumed resumedWaits
 	)
 	err = s.writeQueue(ctx, op, fields, key, func(ctx context.Context, tx *sql.Tx) error {
 		if err := refuseQueued(ctx, tx, key, id); err != nil {
@@ -392,10 +392,7 @@ func (s *store) RequeueOffQueueMerge(ctx context.Context, repo RepoKey, id Works
 		// stands on its queue at every statement and its workspace never
 		// leaves the merge queue's space between the two
 		// (merge_queue_member_leaves_off_the_queue, queuemembers.go).
-		if err := insertRequest(ctx, tx, key, id, source, rec.RequestedAt); err != nil {
-			return err
-		}
-		if resumed, err = resumeWaitsOn(ctx, tx, key, id); err != nil {
+		if resumed, err = insertRequest(ctx, tx, key, id, source, rec.RequestedAt); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM off_queue_merges WHERE workspace_id = ?`, id); err != nil {
@@ -409,7 +406,7 @@ func (s *store) RequeueOffQueueMerge(ctx context.Context, repo RepoKey, id Works
 	if err != nil {
 		return MergeSource{}, err
 	}
-	s.log.Info(op, "put a request that stood off its queue back on it, as itself", dlog.Merge(fields, dlog.Context{"waits_resumed": resumed}))
+	s.log.Info(op, "put a request that stood off its queue back on it, as itself", dlog.Merge(fields, resumed.fields()))
 	return source, nil
 }
 
