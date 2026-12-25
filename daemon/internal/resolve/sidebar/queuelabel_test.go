@@ -71,8 +71,8 @@ func (f *labelFixture) since(t *testing.T) time.Time {
 func TestAMergesTimerCountsFromItsLastLabel(t *testing.T) {
 	first, second, third := epoch.Add(time.Minute), epoch.Add(2*time.Minute), epoch.Add(3*time.Minute)
 	waiting := sidebar.QueueEntry{}
-	tested := sidebar.QueueEntry{Batch: sidebar.BatchTesting}
-	fixed := sidebar.QueueEntry{Batch: sidebar.BatchFixingTests}
+	tested := sidebar.QueueEntry{Batch: sidebar.BatchRunning}
+	fixed := sidebar.QueueEntry{Repair: sidebar.QueueRepairFixingTests}
 	tests := []struct {
 		name    string
 		entries []sidebar.QueueEntry
@@ -86,6 +86,7 @@ func TestAMergesTimerCountsFromItsLastLabel(t *testing.T) {
 		{name: "back in line it counts its whole time again", entries: []sidebar.QueueEntry{tested, waiting}, want: labelQueued},
 		{name: "given its label again after the line it starts again", entries: []sidebar.QueueEntry{tested, waiting, tested}, want: third},
 		{name: "waiting its turn to fix its tests is no label", entries: []sidebar.QueueEntry{tested, {Repair: sidebar.QueueRepairWaiting}}, want: labelQueued},
+		{name: "a batch whose tests the lead fixes is no label", entries: []sidebar.QueueEntry{tested, {Batch: sidebar.BatchFixingTests}}, want: labelQueued},
 		{name: "resolving conflicts out of line is a label", entries: []sidebar.QueueEntry{waiting, {Repair: sidebar.QueueRepairResolvingConflicts}}, want: second},
 	}
 	for _, tt := range tests {
@@ -141,18 +142,21 @@ func TestARestartKeepsTheInstantOfAMergesLabel(t *testing.T) {
 	tests := []struct {
 		name  string
 		entry sidebar.QueueEntry
-		want  time.Time
-		told  []wsm.QueueLabel
+		// stored is the merge's durable label.
+		stored string
+		want   time.Time
+		told   []wsm.QueueLabel
 	}{
-		{name: "the same label counts on", entry: sidebar.QueueEntry{Batch: sidebar.BatchTesting}, want: given},
-		{name: "a merge whose step is not told yet counts on", entry: sidebar.QueueEntry{Admitted: true}, want: given},
-		{name: "another label starts again", entry: sidebar.QueueEntry{Batch: sidebar.BatchFixingTests}, want: now, told: []wsm.QueueLabel{{Word: "fixing tests", Since: now}}},
-		{name: "no label counts the whole time in the queue", want: labelQueued, told: []wsm.QueueLabel{{}}},
+		{name: "the same label counts on", entry: sidebar.QueueEntry{Repair: sidebar.QueueRepairFixingTests}, stored: "fixing tests", want: given},
+		{name: "a merge whose step is not told yet counts on", entry: sidebar.QueueEntry{Admitted: true}, stored: "testing", want: given},
+		{name: "a batch whose merge's step is not told yet counts on", entry: sidebar.QueueEntry{Admitted: true, Batch: sidebar.BatchRunning}, stored: "testing", want: given},
+		{name: "another label starts again", entry: sidebar.QueueEntry{Repair: sidebar.QueueRepairFixingTests}, stored: "testing", want: now, told: []wsm.QueueLabel{{Word: "fixing tests", Since: now}}},
+		{name: "no label counts the whole time in the queue", stored: "testing", want: labelQueued, told: []wsm.QueueLabel{{}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange: a new daemon, which renders before it is told the queue.
-			f := newLabelFixture(t, &wsm.QueueLabel{Word: "testing", Since: given})
+			f := newLabelFixture(t, &wsm.QueueLabel{Word: tt.stored, Since: given})
 			if len(f.told) != 0 {
 				t.Fatalf("labels told before the queue was = %v, want none", f.told)
 			}

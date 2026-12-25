@@ -2388,7 +2388,6 @@ func validateMergeQueueBatch(req *zettelv1.UpdateMergeQueueRequest, batch *zette
 		if strings.TrimSpace(word.Choose.GetWhy()) == "" {
 			return invalid("batch.choose.why", "a batch says why its merges land together")
 		}
-	case *zettelv1.UpdateMergeQueueBatch_Repaired:
 	case *zettelv1.UpdateMergeQueueBatch_Drop:
 		if strings.TrimSpace(word.Drop.GetMerge()) == "" {
 			return invalid("batch.drop.merge", "the merge taken out of the batch is named")
@@ -2397,7 +2396,7 @@ func validateMergeQueueBatch(req *zettelv1.UpdateMergeQueueRequest, batch *zette
 			return invalid("batch.drop.why", "a merge taken out of its batch is told why")
 		}
 	default:
-		return invalid("batch.word", "the word is a choice, a finished repair or a dropped merge")
+		return invalid("batch.word", "the word is a choice or a dropped merge")
 	}
 	return nil
 }

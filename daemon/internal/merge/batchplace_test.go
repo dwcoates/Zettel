@@ -1,0 +1,326 @@
+package merge
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/wsm"
+)
+
+func TestABatchIsTestedOnceLandsAtOnceAndDeploysOnce(t *testing.T) {
+	// Arrange
+	b := batching(t, "alpha", "beta", "gamma")
+	b.chooses(t, "beta alpha")
+
+	// Act
+	b.settle(t)
+
+	// Assert
+	if b.gates() != 1 || b.runner.ran(b.dirs["ws-alpha"]) != 1 {
+		t.Fatalf("%d test runs, want one, in the last merge's worktree", b.gates())
+	}
+	if len(b.git.landings) != 1 || b.git.tree("master") != "alpha1+base+beta1" {
+		t.Fatalf("the main branch moved %d times to hold %s; want once, to hold both", len(b.git.landings), b.git.tree("master"))
+	}
+	if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta"}) || b.h.rollout.fired > 1 || len(b.h.hooks.runs) != 1 {
+		t.Fatalf("landings %v with %d deploys, want each merge's own landing and one deploy", got, len(b.h.hooks.runs))
+	}
+	if got := b.line(); !slices.Equal(got, []string{"gamma"}) {
+		t.Fatalf("queue %v, want the landed merges closed and gamma waiting for the lead", got)
+	}
+}
+
+func TestEachMergeOfABatchLandsAsAMergeOfItsOwn(t *testing.T) {
+	// Arrange
+	b := batching(t, "alpha", "beta")
+	b.chooses(t, "alpha beta")
+
+	// Act
+	b.settle(t)
+
+	// Assert: one merge commit each on the main branch's own line, tagged in order.
+	head := b.git.ref("master")
+	first := b.git.commits[head].parents[0]
+	if own := b.git.commits[first].parents; len(own) != 2 || own[0] != "c001-base" || own[1] == "" {
+		t.Fatalf("the main branch's first parent %s has parents %v, want alpha's own merge onto the old tip", first, own)
+	}
+	if got := b.git.createdTags; len(got) != 2 || got[0] != "0.4.8@"+first+": adds alpha." || got[1] != "0.4.9@"+head+": adds beta." {
+		t.Fatalf("tags %v, want one version for each merge commit, in landing order", got)
+	}
+}
+
+func TestTheRosterIsToldABatchsMergesLandedAsItLands(t *testing.T) {
+	// Arrange
+	b := batching(t, "alpha", "beta")
+	b.chooses(t, "alpha beta")
+
+	// Act
+	b.settle(t)
+
+	// Assert
+	told := b.h.sidebar.lastQueueTold().Landed
+	var got []ids.WorkspaceID
+	for _, l := range told {
+		got = append(got, l.Workspace)
+	}
+	if !slices.Equal(got, []ids.WorkspaceID{"ws-alpha", "ws-beta"}) || told[0].At.IsZero() || !told[0].At.Equal(told[1].At) {
+		t.Fatalf("the roster was told %v landed, want both at one instant", told)
+	}
+}
+
+func TestAConflictInABatchIsTheLeadsToResolve(t *testing.T) {
+	// Arrange
+	b := batching(t, "alpha", "beta")
+	b.git.conflict("beta1", "alpha1", "lisp/a.el")
+	b.chooses(t, "alpha beta")
+
+	// Act
+	b.settle(t)
+
+	// Assert
+	if got := b.briefs(); !slices.Equal(got, []string{BriefBatchChoose, BriefBatchRepair}) {
+		t.Fatalf("briefs %v, want the conflict handed to the lead", got)
+	}
+	values := b.lastBrief(t, BriefBatchRepair)
+	if values["merge"] != "beta" || values["worktree_dir"] != b.dirs["ws-beta"] || values["merges"] != "alpha, beta" || values["choose"] != "" || !strings.HasPrefix(values["repair"], BriefConflictResolve) {
+		t.Fatalf("brief values %v, want the ordinary conflict in beta's worktree, with no batch asked for", values)
+	}
+	if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta"}) {
+		t.Fatalf("landed %v, want both once resolved", got)
+	}
+	for _, sub := range b.h.queue.submissions {
+		if sub.WS == "ws-alpha" || sub.WS == "ws-beta" {
+			t.Fatalf("a merge's own workspace %s was prompted: %s", sub.WS, submittedText(sub))
+		}
+	}
+}
+
+func TestABatchWithNoMergeBehindItFixesItsTestsAtTheHead(t *testing.T) {
+	// Arrange
+	b := batching(t, "alpha", "beta")
+	b.repairs = "beta"
+	b.runner.script(b.dirs["ws-beta"], failingSuiteRun)
+	b.chooses(t, "alpha beta")
+
+	// Act
+	b.settle(t)
+
+	// Assert
+	if got := b.briefs(); !slices.Equal(got, []string{BriefBatchChoose, BriefBatchRepair}) {
+		t.Fatalf("briefs %v, want the failing tests handed to the lead", got)
+	}
+	if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta"}) || b.gates() != 2 || b.git.tree("master") != "alpha1+base+beta1+fix" {
+		t.Fatalf("landed %v holding %s after %d test runs, want both with the fix after two", got, b.git.tree("master"), b.gates())
+	}
+	b.promptedOwn(t)
+}
+
+func TestTheNextBatchRunsWhileAFailedOnesTestsAreFixed(t *testing.T) {
+	// Arrange: alpha and beta fail their tests with gamma and delta behind them.
+	b := batching(t, "alpha", "beta", "gamma", "delta")
+	b.repairs = "beta"
+	b.runner.script(b.dirs["ws-beta"], failingSuiteRun)
+	b.chooses(t, "alpha beta")
+	b.settle(t)
+	if mode := b.mode(t); mode.Batch != nil || len(mode.Repairing) != 1 || mode.Request == nil || !mode.Request.Repairing {
+		t.Fatalf("mode %+v, want the failed batch aside and the next one asked for with its repair", mode)
+	}
+
+	// Act: the lead chooses at the start of the turn that fixes them.
+	b.acts[BriefBatchRepair] = []func(){b.choose(t, "gamma")}
+	b.fixed(t, "beta")
+	values := b.lastBrief(t, BriefBatchRepair)
+	between := b.mode(t)
+	b.settle(t)
+
+	// Assert
+	if !strings.Contains(values["choose"], BriefBatchChoose) || !strings.HasPrefix(values["repair"], BriefTestFailureResolve) || values["worktree_dir"] != b.dirs["ws-beta"] {
+		t.Fatalf("brief values %v, want the next batch asked for and then beta's worktree repaired", values)
+	}
+	if between.Batch == nil || !slices.Equal(batchNames(*between.Batch), []string{"gamma"}) {
+		t.Fatalf("mode %+v, want gamma at the head as the repair ends", between)
+	}
+	if len(b.git.landings) != 2 || b.git.tree(b.git.landings[0]) != "base+gamma1" {
+		t.Fatalf("landings %v, the first holding %s; want the batch that ran meanwhile first, and the fixed one", b.git.landings, b.git.tree(b.git.landings[0]))
+	}
+	if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta", "gamma"}) || b.git.tree("master") != "alpha1+base+beta1+fix+gamma1" {
+		t.Fatalf("landed %v holding %s, want the fixed batch next, ahead of any new one", got, b.git.tree("master"))
+	}
+	if got := b.briefs(); !slices.Equal(got[:3], []string{BriefBatchChoose, BriefBatchRepair, BriefBatchChoose}) {
+		t.Fatalf("briefs %v, want no batch asked for apart from the repair until the fixed one landed", got)
+	}
+	b.promptedOwn(t)
+}
+
+func TestABatchThatCannotBeRepairedLeavesItsMergesInLineAndIsToldToTheLead(t *testing.T) {
+	// Arrange: every test run fails.
+	b := batching(t, "alpha", "beta")
+	b.repairs = "beta"
+	for range MaxFixAttempts + 1 {
+		b.runner.script(b.dirs["ws-beta"], failingSuiteRun)
+	}
+	b.chooses(t, "alpha beta")
+
+	// Act
+	b.settle(t)
+
+	// Assert
+	got := b.line()
+	slices.Sort(got)
+	if !slices.Equal(got, []string{"alpha", "beta"}) || len(b.landed(t)) != 0 {
+		t.Fatalf("queue %v with %v landed, want both merges still in line", got, b.landed(t))
+	}
+	if n := b.prompts("ws-fixer", fixOrigin); n != MaxFixAttempts {
+		t.Fatalf("%d repairs, want %d", n, MaxFixAttempts)
+	}
+	if ended := b.lastBrief(t, BriefBatchChoose)["ended"]; !strings.HasPrefix(ended, "alpha, beta: ") {
+		t.Fatalf("the next request says %q ended, want the batch and why", ended)
+	}
+}
+
+func TestABatchOfOneThatCannotBeRepairedFailsAsAnyMergeDoes(t *testing.T) {
+	// Arrange
+	b := batching(t, "alpha")
+	b.repairs = "alpha"
+	for range MaxFixAttempts + 1 {
+		b.runner.script(b.dirs["ws-alpha"], failingSuiteRun)
+	}
+	b.chooses(t, "alpha")
+
+	// Act
+	b.settle(t)
+
+	// Assert
+	if got := b.line(); len(got) != 0 {
+		t.Fatalf("queue %v, want the failed merge off it", got)
+	}
+	if mode := b.mode(t); mode.Batch != nil || mode.Request != nil {
+		t.Fatalf("mode %+v, want nothing left of the batch", mode)
+	}
+}
+
+func TestABatchLandsOnlyWhatItsTestsRanOn(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(b *batched)
+		want   []string
+		holds  string
+	}{
+		{name: "the main branch moved", change: func(b *batched) { b.git.commitOn("master", "m1") },
+			want: []string{"alpha", "beta"}, holds: "alpha1+base+beta1+m1"},
+		{name: "an earlier merge's branch got a commit", change: func(b *batched) { b.git.commitOn("alpha", "alpha2") },
+			want: []string{"alpha", "beta"}, holds: "alpha1+alpha2+base+beta1"},
+		{name: "an earlier merge left the queue", want: []string{"beta"}, holds: "base+beta1",
+			change: func(b *batched) {
+				if err := b.h.o.dequeue(context.Background(), "ws-alpha", CauseUserDequeue); err != nil {
+					b.h.t.Errorf("Dequeue: %v", err)
+				}
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: it changes while the tests run.
+			b := batching(t, "alpha", "beta")
+			b.chooses(t, "alpha beta")
+			entered, release := b.runner.hold(b.dirs["ws-beta"])
+			b.round()
+			b.promote(t)
+			done := admitAsync(b.h, context.Background())
+			receiveWithin(t, entered, "the batch's tests starting")
+
+			// Act
+			tt.change(b)
+			close(release)
+			if err := receiveWithin(t, done, "the batch's last merge ending its pass"); err != nil {
+				t.Fatal(err)
+			}
+			b.settle(t)
+
+			// Assert
+			if got := b.landed(t); !slices.Equal(got, tt.want) || b.git.tree("master") != tt.holds || b.gates() != 2 {
+				t.Fatalf("landed %v holding %s after %d test runs, want %v holding %s after two", got, b.git.tree("master"), b.gates(), tt.want, tt.holds)
+			}
+		})
+	}
+}
+
+func TestAMergeLeftStandingOnOneThatNeverLandedLandsItsOwnWorkAlone(t *testing.T) {
+	// Arrange: beta was rebased onto alpha in a batch, and alpha left.
+	b := batching(t, "alpha", "beta")
+	b.git.conflict("beta1", "alpha1", "x.go")
+	b.chooses(t, "alpha beta")
+	entered, release := b.runner.hold(b.dirs["ws-beta"])
+	b.round()
+	b.promote(t)
+	done := admitAsync(b.h, context.Background())
+	receiveWithin(t, entered, "the batch's tests starting")
+
+	// Act
+	if err := b.h.o.dequeue(context.Background(), "ws-alpha", CauseUserDequeue); err != nil {
+		t.Fatal(err)
+	}
+	close(release)
+	if err := receiveWithin(t, done, "beta ending its pass"); err != nil {
+		t.Fatal(err)
+	}
+	b.settle(t)
+
+	// Assert
+	if got := b.git.tree("master"); got != "base+beta1" {
+		t.Fatalf("the main branch holds %s, want none of alpha's work", got)
+	}
+	if bases := b.mode(t).Bases; len(bases) != 0 {
+		t.Fatalf("bases %v kept once beta landed", bases)
+	}
+}
+
+func TestAPausedQueueHoldsItsBatchAndAResumeLandsIt(t *testing.T) {
+	// Arrange: the queue is paused before the last merge runs.
+	b := batching(t, "alpha", "beta")
+	b.chooses(t, "alpha beta")
+	b.round()
+	b.promote(t)
+	scope := RepositoryScope{ID: theRepository}
+	if err := b.h.db.SetMergeQueuePaused(context.Background(), scopedKey(b.h), &wsm.MergeQueuePause{}); err != nil {
+		t.Fatal(err)
+	}
+	b.settle(t)
+	if len(b.landed(t)) != 0 || b.gates() != 0 {
+		t.Fatalf("landed %v after %d test runs under a pause", b.landed(t), b.gates())
+	}
+
+	// Act
+	err := b.h.o.Unpause(context.Background(), &scope)
+	b.settle(t)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := b.landed(t); len(got) != 2 || b.gates() != 1 || len(b.briefs()) != 1 {
+		t.Fatalf("landed %v after %d test runs and briefs %v, want the batch gone on with", got, b.gates(), b.briefs())
+	}
+}
+
+func TestBatchingTurnedOffLeavesABatchsMergesToLandOnTheirOwn(t *testing.T) {
+	// Arrange: beta stands rebased on alpha, whose merge is not on main.
+	b := batching(t, "alpha", "beta")
+	b.chooses(t, "alpha beta")
+	b.round()
+	b.promote(t)
+
+	// Act
+	err := b.h.o.SetBatching(context.Background(), RepositoryScope{ID: theRepository}, false)
+	b.settle(t)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := b.landed(t); !slices.Equal(got, []string{"alpha", "beta"}) || b.gates() != 2 || len(b.git.landings) != 2 {
+		t.Fatalf("landed %v after %d test runs in %d landings, want each on its own", got, b.gates(), len(b.git.landings))
+	}
+}

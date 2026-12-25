@@ -79,9 +79,9 @@ export type MergeLandingThroughQueue = Message<"zettel.v1.MergeLandingThroughQue
   branch: string;
 
   /**
-   * The main branch's commit once the merge landed: the merge commit. A merge
-   * landed in a batch names its own branch's commit as the batch took it, since
-   * the main branch moved once for the whole batch.
+   * The merge's own merge commit, which the main branch carries. For one of a
+   * batch, which moves the main branch once, it is not always the branch's tip
+   * then.
    *
    * @generated from field: string landed_head = 3;
    */

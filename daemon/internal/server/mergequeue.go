@@ -211,11 +211,14 @@ func batchingStatusOf(b merge.BatchingStatus) *zettelv1.MergeQueueStatusBatching
 		return &zettelv1.MergeQueueStatusBatching{Mode: &zettelv1.MergeQueueStatusBatching_Off{Off: &zettelv1.MergeQueueStatusBatchingOff{}}}
 	}
 	on := &zettelv1.MergeQueueStatusBatchingOn{}
+	for _, repairing := range b.Repairing {
+		on.Repairing = append(on.Repairing, batchStatusOf(repairing))
+	}
 	switch {
 	case b.Batch != nil:
 		on.Stage = &zettelv1.MergeQueueStatusBatchingOn_Batch{Batch: batchStatusOf(*b.Batch)}
 	case !b.AskedAt.IsZero():
-		on.Stage = &zettelv1.MergeQueueStatusBatchingOn_Choosing{Choosing: &zettelv1.MergeQueueStatusBatchingChoosing{AskedAtMs: b.AskedAt.UnixMilli()}}
+		on.Stage = &zettelv1.MergeQueueStatusBatchingOn_Choosing{Choosing: &zettelv1.MergeQueueStatusBatchingChoosing{AskedAtMs: b.AskedAt.UnixMilli(), Unanswered: b.Unanswered}}
 	default:
 		on.Stage = &zettelv1.MergeQueueStatusBatchingOn_Idle{Idle: &zettelv1.MergeQueueStatusBatchingIdle{}}
 	}

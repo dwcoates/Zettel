@@ -292,9 +292,12 @@ func TestABatchsMergeConcludingAfterItsDeployEndedIsNotToldAtItsLanding(t *testi
 			h := checked(t)
 			owe(t, h)
 			at := deployStarted.Add(-time.Minute)
-			setMode(t, h, func(m *wsm.QueueBatching) {
-				m.Batch = &wsm.QueueBatch{LandedHead: "made-1", LandedAt: at, Members: []wsm.BatchMember{{Workspace: theWorkspace}}}
-			})
+			if _, err := h.db.UpdateQueueBatching(context.Background(), scopedKey(h), h.clock(), func(m *wsm.QueueBatching) error {
+				m.Landed = []wsm.QueueBatch{{LandedHead: "made-1", LandedAt: at, Members: []wsm.BatchMember{{Workspace: theWorkspace}}}}
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
 			if tt.recorded {
 				recordLandings(t, h, map[ids.WorkspaceID]time.Time{theWorkspace: at})
 			}

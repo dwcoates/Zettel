@@ -385,8 +385,8 @@ func (r *run) landedAt(ctx context.Context, log dlog.Logger, op string) time.Tim
 		log.Error(op, "could not read whether the merge landed in a batch; its landing is stamped with its conclusion", dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "error": err.Error()})
 		return now
 	}
-	if mode.Batch.Landed() && mode.Batch.Has(r.ws) && !mode.Batch.LandedAt.IsZero() {
-		return mode.Batch.LandedAt
+	if batch := mode.LandedBatchOf(r.ws); batch != nil && !batch.LandedAt.IsZero() {
+		return batch.LandedAt
 	}
 	return now
 }

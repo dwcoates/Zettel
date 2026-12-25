@@ -90,6 +90,10 @@ type run struct {
 	// fixing attempts the merge made, ahead of its turn or at the head. All
 	// three are the run goroutine's own and are recorded in its progress.
 	chainBase string
+	// batch is how far the merge's batch had come when the run last looked, with
+	// this merge the next of it; nil for a merge in no batch (placeInBatch). The
+	// run goroutine's own.
+	batch     *batchWalk
 	tested    *testedDoc
 	fixesUsed int
 	// failedHead is the head the last gate failed on, which the fixing
@@ -935,6 +939,12 @@ func (r *run) execute(ctx context.Context) error {
 		r.end(ctx, err)
 		return err
 	}
+	// A MERGE THAT GOES BACK TO ITS PLACE IN LINE for its batch ends as any
+	// abandonment does, unless another took the run first.
+	if outcome.abandoned != "" {
+		r.putBackForBatch(ctx, outcome.abandoned)
+		return nil
+	}
 	if outcome.failed != "" && r.abandonedFor() == "" && r.putBackDisabled(context.WithoutCancel(ctx), outcome.failed) {
 		return nil
 	}
@@ -1019,6 +1029,9 @@ type outcome struct {
 	// version is the version tag the landing created, nil when the merge
 	// carried no increment or its tag could not be made.
 	version *landedVersion
+	// inBatch marks a merge that landed with the last merge of its batch, whose
+	// deploy is that one's (concludeLanded).
+	inBatch bool
 }
 
 // failedIn is the outcome of a merge that gave up in one area.
@@ -1036,7 +1049,13 @@ func failedIn(area footer.MergeFailedArea, summary string) outcome {
 // leading run of stages concurrently: a deploy behind its chain's head waits
 // at that stage's boundary for its turn (concurrent.go, awaitTurnFor).
 func (r *run) method(ctx context.Context) (outcome, error) {
-	if !r.resumingPast(TabPreDeploy) {
+	// A MERGE THAT LANDED WITH ITS BATCH ran its pre-deploy hooks before it was
+	// brought in.
+	concludes, err := r.landedWithBatch(ctx)
+	if err != nil {
+		return outcome{}, err
+	}
+	if !concludes && !r.resumingPast(TabPreDeploy) {
 		if err := r.awaitTurnFor(ctx, lifecycleconfig.StagePreDeploy); err != nil {
 			return outcome{}, err
 		}
@@ -1054,7 +1073,7 @@ func (r *run) method(ctx context.Context) (outcome, error) {
 		} else {
 			var err error
 			out, err = r.process(ctx)
-			if err != nil || out.failed != "" {
+			if err != nil || out.failed != "" || out.abandoned != "" {
 				return out, err
 			}
 			// THE LANDING IS RECORDED THE MOMENT IT HAPPENS, so a run resumed
@@ -1065,7 +1084,7 @@ func (r *run) method(ctx context.Context) (outcome, error) {
 			}
 		}
 	}
-	if !r.resumingPast(TabDeploy) {
+	if !out.inBatch && !r.resumingPast(TabDeploy) {
 		if err := r.awaitTurnFor(ctx, lifecycleconfig.StageDeploy); err != nil {
 			return outcome{}, err
 		}
@@ -1202,7 +1221,13 @@ func (o *orchestrator) submitThen(ctx context.Context, ws ids.WorkspaceID, turn 
 // THE GATE IS PASSED BEFORE THAT SWITCH, which a workspace parked at its gate
 // refuses, and read again after it, before the submission.
 func (o *orchestrator) handOff(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) error {
-	if origin == fixOrigin {
+	// THE MERGE QUEUE LEAD REPAIRING A BATCH keeps its own model and its
+	// conversation, which holds what it knows of the merges.
+	repairsBatch, err := o.repairsBatch(ctx, ws)
+	if err != nil {
+		return err
+	}
+	if origin == fixOrigin && !repairsBatch {
 		if err := o.passColdGate(ctx, ws, turn, origin); err != nil {
 			return err
 		}

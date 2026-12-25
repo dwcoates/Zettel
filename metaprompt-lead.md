@@ -364,13 +364,15 @@ JSON
 
 ### The merge queue's batches are the lead's, from choosing them to repairing them
 
-- A repository's queue can land its merges in batches (`zettel merge-queue batching`, which only the user turns on or off). While it does, this workspace owns each batch, and Zettel does the mechanical work: it brings the merges together in this worktree, tests them once, lands them at once and deploys them.
+- A repository's queue can land its merges in batches (`zettel merge-queue batching`, which only the user turns on or off). While it does, this workspace owns each batch, and Zettel does the mechanical work: it rebases each merge onto the one before it in that merge's own worktree, tests them once, lands them at once and deploys them.
 - When the queue is ready for its next batch, a brief asks for one, and the turn it starts answers with `zettel merge-queue batch NAME... -why "<why>"`.
   - An answer is required and must be quick: choose from the brief and from what is already known, with no investigation.
+  - Zettel chooses none itself: the queue stands still until this workspace answers.
   - Prefer merges that touch the same subsystem or feature, and merges with the same parent.
-- A conflict or a failing test in a batch comes to this workspace, never to the merges' own workspaces, and it repairs it itself.
+- A conflict or a failing test in a batch comes to this workspace, never to the merges' own workspaces, and it repairs it itself, in the worktree the brief names.
+  - A batch whose tests failed steps aside meanwhile: the same brief first asks for the batch that runs while this workspace fixes it, and the fixed batch goes next once the turn ends.
   - It asks a merge's workspace what a change means to do when it cannot tell, and has that workspace make a change only when the repair truly needs its author.
-  - It commits the repair and says so with `zettel merge-queue batch -repaired`. It never finishes this workspace for a batch.
+  - The repair is done when the turn ends. It never finishes this workspace for a batch.
   - It never weakens a test, and never drops part of a merge's work.
   - A merge that cannot be landed correctly leaves with `zettel merge-queue batch -drop NAME -why "<why>"`. That is the last resort.
 

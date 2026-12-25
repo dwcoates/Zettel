@@ -279,11 +279,10 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 		// the header (deployWord). A landed batch's merges wait only for their
 		// turn to conclude, and are drawn as any merge in line.
 		place := 0
+		batch := r.batchWord(q)
 		for i, entry := range q.line {
-			if !entry.Admitted && entry.Batch != BatchNone && entry.Batch != BatchLanded {
-				standing := activeStanding(repo, i, batchWord(q, entry.Batch), nil)
-				standing.batched = true
-				out.standings[entry.Workspace] = standing
+			if entry.Batch != BatchNone && entry.Batch != BatchLanded {
+				out.standings[entry.Workspace] = batchStanding(repo, i, entry, batch)
 				continue
 			}
 			if !entry.Admitted {
@@ -298,7 +297,7 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 			// nothing until the check ends: it is drawn waiting, never at work
 			// (owner ruling, 2026-12-25). A pause is drawn over the hold.
 			if q.deployCheck != nil && q.pause == nil {
-				out.standings[entry.Workspace] = waitingAtStep(repo, own.Progress, i)
+				out.standings[entry.Workspace] = greyStanding(repo, own.Progress, i, waitingWord)
 				continue
 			}
 			word := pausedWord(q, entry.Workspace == head, own)
@@ -307,6 +306,10 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 			out.standings[entry.Workspace] = standing
 		}
 		for i, entry := range q.remediating {
+			if entry.Batch != BatchNone && entry.Batch != BatchLanded {
+				out.standings[entry.Workspace] = batchStanding(repo, len(q.line)+i, entry, batch)
+				continue
+			}
 			out.standings[entry.Workspace] = repairStanding(repo, len(q.line)+i, entry)
 		}
 		for i, entry := range q.offQueue {
@@ -327,13 +330,13 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 	return out
 }
 
-// landedInBatch is when each merge of a queue's landed batch landed, whether or
+// landedInBatch is when each merge of a queue's landed batches landed, whether or
 // not its workspace records it yet.
 func (r *resolver) landedInBatch() map[ids.WorkspaceID]time.Time {
 	out := map[ids.WorkspaceID]time.Time{}
 	for _, q := range r.state.queues {
-		for _, ws := range q.landed {
-			out[ws] = q.landedAt
+		for _, m := range q.landed {
+			out[m.Workspace] = m.At
 		}
 	}
 	return out
@@ -359,12 +362,12 @@ func (r *resolver) activeWord(ws ids.WorkspaceID) mergestepword.QueueWord {
 // turn to fix its tests, or its queue's deploy check.
 const waitingWord = "waiting"
 
-// waitingAtStep is the standing of a merge that waits past its place in line,
-// drawn grey with waitingWord, PROGRESS along its steps.
-func waitingAtStep(repo ids.RepoID, progress, seq int) queueStanding {
+// greyStanding is the standing of a merge past its place in line that the queue
+// does nothing for now, drawn grey with WORD, PROGRESS along its steps.
+func greyStanding(repo ids.RepoID, progress, seq int, word string) queueStanding {
 	return queueStanding{repo: repo, tier: tierActive, progress: progress, seq: seq, row: &frontendv1.RosterRowQueue{
 		Standing: &frontendv1.RosterRowQueue_AwaitingRepair{AwaitingRepair: &frontendv1.RosterRowQueueAwaitingRepair{
-			Word: &frontendv1.RosterRowQueueWord{Text: waitingWord}}}}}
+			Word: &frontendv1.RosterRowQueueWord{Text: word}}}}}
 }
 
 // repairStanding is ENTRY's merge out of line, by the repair it stands at
@@ -381,7 +384,7 @@ func repairStanding(repo ids.RepoID, seq int, entry QueueEntry) queueStanding {
 	case QueueRepairResolvingConflicts:
 		return activeStanding(repo, seq, mergestepword.QueueWordOf(footer.StepConflictResolution), nil)
 	case QueueRepairWaiting:
-		return waitingAtStep(repo, 0, seq)
+		return greyStanding(repo, 0, seq, waitingWord)
 	}
 	panic(fmt.Sprintf("sidebar: the merge of %s is out of line at no repair (%d)", entry.Workspace, int(entry.Repair)))
 }
@@ -417,22 +420,62 @@ func pausedWord(q repoQueue, head bool, word mergestepword.QueueWord) mergestepw
 	return word
 }
 
-// batchWord is the word of a merge whose batch stands at STEP in queue Q. A PAUSE
-// STOPS A BATCH AT ITS TEST, and never the lead's repair of it.
-func batchWord(q repoQueue, step BatchStep) mergestepword.QueueWord {
-	switch step {
-	case BatchTesting:
-		word := mergestepword.QueueWordOf(footer.StepTesting)
-		if q.pause != nil {
-			word.Text = "paused"
+// batchAt is what the batch at a queue's head draws, and whether the queue is at
+// work on it.
+type batchAt struct {
+	word   mergestepword.QueueWord
+	active bool
+	// untold is whether word is the first step because the roster was not told
+	// the running merge's step yet (queueStanding.stepUntold).
+	untold bool
+}
+
+// batchWord is the word of the batch at Q's head: the step of the merge of it that
+// runs, or the first step between two of them, "waiting" while a deploy check holds
+// the queue, and "paused" while the queue is, which stops everything but the lead's
+// repair.
+func (r *resolver) batchWord(q repoQueue) batchAt {
+	word, untold := mergestepword.QueueWordOf(footer.StepRebasing), false
+	for _, entry := range q.line {
+		if entry.Admitted && entry.Batch == BatchRunning {
+			word, untold = r.activeWord(entry.Workspace), r.state.workspace(entry.Workspace).merge.Step == ""
+			break
 		}
-		return word
-	case BatchResolvingConflicts:
-		return mergestepword.QueueWordOf(footer.StepConflictResolution)
-	case BatchFixingTests:
-		return mergestepword.QueueWordOf(footer.StepFixing)
 	}
-	panic(fmt.Sprintf("sidebar: a batch stands at no step (%d)", int(step)))
+	switch {
+	case word == mergestepword.QueueWordOf(footer.StepFixing), word == mergestepword.QueueWordOf(footer.StepConflictResolution):
+		return batchAt{word: word}
+	case q.pause != nil:
+		word.Text = "paused"
+		return batchAt{word: word}
+	case q.deployCheck != nil:
+		word.Text = waitingWord
+		return batchAt{word: word}
+	}
+	return batchAt{word: word, active: true, untold: untold}
+}
+
+// batchStanding is the standing of ENTRY, a merge of a batch: every merge of a
+// batch draws its batch's word. ONLY THE BATCH THE QUEUE WORKS ON IS PURPLE (owner
+// ruling, 2026-12-25): one whose tests are fixed, whose conflict is resolved or
+// that waits is grey. AT is the word of the batch at the head (batchWord).
+func batchStanding(repo ids.RepoID, seq int, entry QueueEntry, at batchAt) queueStanding {
+	var standing queueStanding
+	switch entry.Batch {
+	case BatchRunning:
+		if standing = greyStanding(repo, at.word.Progress, seq, at.word.Text); at.active {
+			standing = activeStanding(repo, seq, at.word, nil)
+			standing.stepUntold = at.untold
+		}
+	case BatchFixingTests:
+		standing = greyStanding(repo, 0, seq, mergestepword.QueueWordOf(footer.StepFixing).Text)
+	case BatchWaiting:
+		standing = greyStanding(repo, 0, seq, waitingWord)
+	default:
+		panic(fmt.Sprintf("sidebar: the merge of %s is in a batch that stands nowhere (%d)", entry.Workspace, int(entry.Batch)))
+	}
+	standing.batched, standing.stages = true, entry.Stages
+	return standing
 }
 
 // deployWord is what Q's last deploy is at, as the queue's header says it, empty

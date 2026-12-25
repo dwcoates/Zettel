@@ -78,9 +78,13 @@ message MergeQueueStatusBatchingOn {
     MergeQueueStatusBatchingIdle idle = 1;
     // The lead was asked for the next batch and has not answered.
     MergeQueueStatusBatchingChoosing choosing = 2;
-    // A batch is on its way to the main branch, or just landed.
+    // A batch is at the head, on its way to the main branch, or just landed.
     MergeQueueStatusBatch batch = 3;
   }
+  // The batches out of line while the lead fixes the tests they failed, in the
+  // order they left it, whatever the stage. Each goes back to the head ahead of
+  // any new one. (Added 2026-12-25.)
+  repeated MergeQueueStatusBatch repairing = 4;
 }
 // No batch at hand. No fields.
 message MergeQueueStatusBatchingIdle {}
@@ -88,16 +92,20 @@ message MergeQueueStatusBatchingIdle {}
 message MergeQueueStatusBatchingChoosing {
   // When it was last asked, epoch ms. Never zero.
   int64 asked_at_ms = 1;
+  // Whether it chose none though it was asked twice: the user was told, and the
+  // queue waits for its choice. (Added 2026-12-25.)
+  bool unanswered = 2;
 }
 // One batch. Its merges stay among the queue's entries until they conclude.
 message MergeQueueStatusBatch {
   // The merges' names, in landing order. Never empty.
   repeated string merges = 1;
-  // Why the lead chose them; empty for a batch the daemon made itself.
+  // Why the lead chose them, or what the batch was made of when batching was
+  // turned on.
   string why = 2;
   // THE ARM IS THE BATCH'S STAGE.
   oneof stage {
-    // Its merges are brought together and its full suite runs.
+    // Its merges are rebased one onto another, and its full suite runs.
     MergeQueueStatusBatchTesting testing = 3;
     // The lead resolves a merge's conflict with the ones before it.
     MergeQueueStatusBatchResolvingConflicts resolving_conflicts = 4;
@@ -201,8 +209,7 @@ message MergeQueueStatusOffQueueCause {
     // ITS OWN AGENT GAVE IT UP from a repair turn the queue gave it
     // (zettel.v1.UpdateMergeQueueRequest.give_up). (Added 2026-11-17.)
     MergeQueueStatusOffQueueCauseGaveUp gave_up = 11;
-    // The merge queue lead took it out of a batch, or it failed in a batch of
-    // its own. (Added 2026-12-25.)
+    // The merge queue lead took it out of its batch. (Added 2026-12-25.)
     MergeQueueStatusOffQueueCauseDroppedFromBatch dropped_from_batch = 12;
   }
   // Tags 6 (`pick_failed`, an async merge whose preparing instruction failed)

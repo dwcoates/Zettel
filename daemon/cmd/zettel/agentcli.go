@@ -272,7 +272,7 @@ var cliNouns = map[string]map[string]cliCommand{
 		"resume":             {usage: "resume -repository here|DIR|all", run: queuePause(false)},
 		"context":            {usage: "context on|off -repository here|DIR [-only compaction|model-switch]", run: queueContext},
 		"batching":           {usage: "batching on|off -repository here|DIR", run: queueBatching},
-		"batch":              {usage: "batch MERGE... -why TEXT | batch -repaired | batch -drop MERGE -why TEXT (the merge queue lead's word on a batch)", run: queueBatch},
+		"batch":              {usage: "batch MERGE... -why TEXT | batch -drop MERGE -why TEXT (the merge queue lead's word on a batch)", run: queueBatch},
 		"release-escalation": {usage: "release-escalation -repository here|DIR", run: queueReleaseEscalation},
 		"give-up":            {usage: "give-up -reason TEXT", run: queueGiveUp},
 		"already-landed":     {usage: "already-landed -reason TEXT", run: queueAlreadyLanded},
@@ -3193,33 +3193,23 @@ func queueBatching(c *cliCall, args []string) int {
 }
 
 // queueBatch is the merge queue lead's word on a batch: the merges of the next
-// one, that its repair is done, or that a merge leaves it.
+// one, or that a merge leaves its batch.
 func queueBatch(c *cliCall, args []string) int {
 	fs, stateDir := c.flags()
 	why := fs.String("why", "", "why these merges land together, or why the dropped one cannot land (required for both)")
-	repaired := fs.Bool("repaired", false, "the repair the batch was handed over for is done and committed")
-	drop := fs.String("drop", "", "the one merge taken out of the batch, and off the queue")
+	drop := fs.String("drop", "", "the one merge taken out of its batch, and off the queue")
 	names, ok := c.parse(fs, args)
 	if !ok {
 		return exitFailure
 	}
-	said := 0
-	for _, given := range []bool{len(names) > 0, *repaired, *drop != ""} {
-		if given {
-			said++
-		}
+	if (len(names) > 0) == (*drop != "") {
+		return c.usageFailed("the command names the next batch's merges in landing order, or -drop MERGE")
 	}
-	if said != 1 {
-		return c.usageFailed("the command names the next batch's merges in landing order, or -repaired, or -drop MERGE")
-	}
-	if !*repaired && strings.TrimSpace(*why) == "" {
+	if strings.TrimSpace(*why) == "" {
 		return c.usageFailed("-why is required, in a sentence")
 	}
-	batch := &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Repaired{Repaired: &zettelv1.UpdateMergeQueueBatchRepaired{}}}
-	switch {
-	case len(names) > 0:
-		batch.Word = &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: names, Why: *why}}
-	case *drop != "":
+	batch := &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: names, Why: *why}}}
+	if *drop != "" {
 		batch.Word = &zettelv1.UpdateMergeQueueBatch_Drop{Drop: &zettelv1.UpdateMergeQueueBatchDrop{Merge: *drop, Why: *why}}
 	}
 	if !c.dial(*stateDir) {

@@ -3,4 +3,4 @@ Your last turn ended without choosing the merge queue's next batch, and the queu
 
 `zettel merge-queue batch NAME NAME ... -why "<why these land together>"`
 
-If you do not, Zettel lands the first merge on its own. Waiting, front first: {{waiting}}
+If you do not, the queue stops and the user is told. Waiting, front first: {{waiting}}

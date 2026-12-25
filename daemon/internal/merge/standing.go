@@ -39,9 +39,9 @@ func (o *orchestrator) speculationHeld(ctx context.Context, repo wsm.RepoKey) (b
 	if err != nil || held {
 		return held, err
 	}
-	// WHILE THE QUEUE LANDS ITS MERGES IN BATCHES nothing is prepared ahead: a
-	// waiting merge is brought together with its batch's others, in the lead's
-	// worktree (batchrun.go).
+	// WHILE THE QUEUE LANDS ITS MERGES IN BATCHES nothing is prepared ahead: what a
+	// merge lands on is known once the one before it in its batch is in
+	// (batchwalk.go).
 	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
 	return mode.Enabled, err
 }

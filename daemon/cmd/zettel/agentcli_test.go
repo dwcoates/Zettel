@@ -5512,8 +5512,6 @@ func TestQueueBatchSaysTheLeadsWord(t *testing.T) {
 	}{
 		{name: "the next batch", args: []string{"b", "a", "-why", "one subsystem"},
 			want: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: []string{"b", "a"}, Why: "one subsystem"}}}},
-		{name: "a finished repair", args: []string{"-repaired"},
-			want: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Repaired{Repaired: &zettelv1.UpdateMergeQueueBatchRepaired{}}}},
 		{name: "a dropped merge", args: []string{"-drop", "a", "-why", "it undoes b"},
 			want: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Drop{Drop: &zettelv1.UpdateMergeQueueBatchDrop{Merge: "a", Why: "it undoes b"}}}},
 	}
@@ -5548,7 +5546,7 @@ func TestQueueBatchingAndBatchRefuseAnUnclearCommand(t *testing.T) {
 		{name: "a batch of nothing", args: []string{"batch"}},
 		{name: "a batch with no reason", args: []string{"batch", "a"}},
 		{name: "a drop with no reason", args: []string{"batch", "-drop", "a"}},
-		{name: "a choice and a repair at once", args: []string{"batch", "a", "-repaired", "-why", "x"}},
+		{name: "a choice and a drop at once", args: []string{"batch", "a", "-drop", "b", "-why", "x"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

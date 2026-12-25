@@ -6716,9 +6716,10 @@ export type RosterRowQueue = Message<"frontend.v1.RosterRowQueue"> & {
     case: "github";
   } | {
     /**
-     * The merge waits past its place in line: out of line for its turn to fix
-     * its tests while another merge fixes its own, or suspended at its step
-     * while the queue's last deploy is checked. Nothing of it runs, so its row is drawn
+     * The merge is past its place in line, and the queue does nothing for it now:
+     * out of line for its turn to fix its tests while another merge fixes its own,
+     * suspended at its step while the queue's last deploy is checked, or in a batch
+     * whose tests or conflict the merge queue lead repairs. Its row is drawn
      * grey, dot and name, as a waiting merge's is, with its word. It draws no
      * place and is never dragged.
      *
@@ -6737,14 +6738,15 @@ export const RosterRowQueueSchema: GenMessage<RosterRowQueue> = /*@__PURE__*/
   messageDesc(file_frontend_v1_sidebar, 187);
 
 /**
- * A merge waiting past its place in line: its turn to fix its tests, or the end
- * of the queue's deploy check.
+ * A merge past its place in line that the queue does nothing for now.
  *
  * @generated from message frontend.v1.RosterRowQueueAwaitingRepair
  */
 export type RosterRowQueueAwaitingRepair = Message<"frontend.v1.RosterRowQueueAwaitingRepair"> & {
   /**
-   * The word, always "waiting".
+   * What it waits for, drawn verbatim: "waiting" for its turn to fix its tests or
+   * the end of the queue's deploy check, and, for a merge of a batch, "fixing
+   * tests", "resolving conflicts" or "paused" too.
    *
    * @generated from field: frontend.v1.RosterRowQueueWord word = 1;
    */

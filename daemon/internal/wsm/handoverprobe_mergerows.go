@@ -255,7 +255,7 @@ var corpusMergeRows = []corpusStep{
 			mode.Told = []BatchTold{{Workspace: c.lead.ID, Name: c.lead.Name}}
 			mode.PassedOver = map[WorkspaceID]int{c.lead.ID: 1}
 			mode.Request = &BatchRequest{Turn: NewTurnID(), AskedAt: now}
-			mode.Batch = &QueueBatch{Members: []BatchMember{{Workspace: c.lead.ID, Name: c.lead.Name, Branch: c.lead.Branch}}, ByLead: true, ChosenAt: now}
+			mode.Batch = &QueueBatch{Members: []BatchMember{{Workspace: c.lead.ID, Name: c.lead.Name, Branch: c.lead.Branch}}, Why: "one piece of work", ChosenAt: now}
 			return nil
 		}); err != nil {
 			return err

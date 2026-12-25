@@ -205,10 +205,13 @@ Either kind (a landing child's placement and version go on its own
   ONE repository's queue lands its merges in BATCHES. It is off unless turned
   on, and survives restarts. Change it only when the user asks.
   - While it is on, the merge queue lead chooses which waiting merges go
-    together and in what order. They are brought together in its worktree,
-    tested once, landed at once under one version, and deployed once.
+    together and in what order. Zettel chooses none itself. They run as
+    ordinary merges, each rebased onto the one before it with a merge commit
+    and version of its own, are tested once, landed at once and deployed once.
   - The lead repairs a batch's conflicts and failing tests, not the merges' own
-    workspaces. A workspace may be asked about its change.
+    workspaces. A workspace may be asked about its change. A batch whose tests
+    failed steps aside while the lead fixes it, another runs meanwhile, and the
+    fixed one goes next.
   - A merge the lead cannot land leaves the queue with cause
     `dropped_from_batch`, and its workspace is told why; `requeue` puts it back.
   - Turned off, a batch that has not landed is taken apart, and its merges land
@@ -217,7 +220,7 @@ Either kind (a landing child's placement and version go on its own
     `deploy_checks`), `unknown_repository`.
 - `merge-queue batch` is the merge queue lead's word on a batch, given only in
   answer to a brief that asks for it: `batch MERGE... -why TEXT` chooses the
-  next one in landing order, `batch -repaired` hands back a repaired one, and
+  next one in landing order, and
   `batch -drop MERGE -why TEXT` takes a merge out of it and off the queue.
   - Refused `not_merge_queue_lead` from any other workspace. `batch_refused`
     says what to correct, and a refused choice changed nothing.

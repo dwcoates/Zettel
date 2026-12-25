@@ -406,10 +406,10 @@ func TestDeployHoldOfReadsTheLandedMergeStillDeploying(t *testing.T) {
 
 func TestAQueueThatBatchesPreparesNothingAhead(t *testing.T) {
 	// Arrange
-	h := batching(t, "alpha", "beta")
+	b := batching(t, "alpha", "beta")
 
 	// Act
-	held, err := h.o.speculationHeld(context.Background(), scopedKey(h))
+	held, err := b.h.o.speculationHeld(context.Background(), scopedKey(b.h))
 
 	// Assert
 	if err != nil || !held {

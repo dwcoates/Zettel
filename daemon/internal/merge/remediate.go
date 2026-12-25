@@ -214,15 +214,37 @@ type remediation struct {
 // the slot. The run answers the step aside's cut, and is taken back as a
 // merge remediating. A step aside that could not be made is recorded at
 // ERROR, and the merge repairs where it stands.
+//
+// A MERGE OF A BATCH IS REPAIRED BY THE MERGE QUEUE LEAD (fixer), whose turn opens
+// with the request for the batch that runs meanwhile when it steps aside
+// (chooseWhileRepairing).
 func (r *run) handOff(ctx context.Context, why AsideReason, turn ids.TurnID, text string, record func(*progressDoc)) (wsm.TurnClose, error) {
 	if r.o.stepsAside(ctx, r, why) {
+		fixer, err := r.fixer(ctx)
+		if err != nil {
+			return wsm.CloseFailed, err
+		}
+		var ask *batchAsk
+		choose := ""
+		if fixer != r.ws {
+			if ask, err = r.o.chooseWhileRepairing(ctx, r.repo, turn); err != nil {
+				return wsm.CloseFailed, err
+			}
+			if ask != nil {
+				choose = ask.brief
+			}
+		}
+		brief, err := r.forLead(ctx, fixer, text, choose)
+		if err != nil {
+			return wsm.CloseFailed, err
+		}
 		if err := r.checkpoint(ctx, why.step(), func(d *progressDoc) {
 			record(d)
-			d.Brief = text
+			d.Fixer, d.Brief = string(fixer), brief
 		}); err != nil {
 			return wsm.CloseFailed, err
 		}
-		if stepped, cause := r.o.stepAside(ctx, r, why); stepped {
+		if stepped, cause := r.o.stepAside(ctx, r, why, ask); stepped {
 			return wsm.CloseFailed, cause
 		}
 	}
@@ -230,15 +252,26 @@ func (r *run) handOff(ctx context.Context, why AsideReason, turn ids.TurnID, tex
 }
 
 // handOffInPlace is handOff for a merge that repairs where it stands: the
-// record is written, and the brief submitted to its session at once.
+// record is written, and the brief submitted at once to the session that repairs it
+// (fixer).
 func (r *run) handOffInPlace(ctx context.Context, why AsideReason, turn ids.TurnID, text string, record func(*progressDoc)) (wsm.TurnClose, error) {
-	if err := r.checkpoint(ctx, why.step(), record); err != nil {
+	fixer, err := r.fixer(ctx)
+	if err != nil {
 		return wsm.CloseFailed, err
 	}
-	if err := r.ensureSession(ctx); err != nil {
+	if text, err = r.forLead(ctx, fixer, text, ""); err != nil {
+		return wsm.CloseFailed, err
+	}
+	if err := r.checkpoint(ctx, why.step(), func(d *progressDoc) {
+		record(d)
+		d.Fixer = string(fixer)
+	}); err != nil {
+		return wsm.CloseFailed, err
+	}
+	if err := r.o.ensureSession(ctx, fixer); err != nil {
 		return wsm.CloseFailed, fmt.Errorf("merge: starting a session for the %s repair: %w", why, err)
 	}
-	return r.o.submit(ctx, r.ws, turn, text, why.origin())
+	return r.o.submit(ctx, fixer, turn, text, why.origin())
 }
 
 // stepsAside reports whether R steps aside for WHY: its tests failed, it heads
@@ -248,6 +281,10 @@ func (r *run) handOffInPlace(ctx context.Context, why AsideReason, turn ids.Turn
 // A CONFLICT NEVER STEPS ASIDE (owner ruling, 2026-12-25): only one merge of
 // a queue rebases at a time, and a conflict is a rebase standing, so the head
 // keeps its place until its session resolved it.
+//
+// A MERGE OF A BATCH STEPS ASIDE FOR ANOTHER BATCH, never for its own: when a merge
+// waits that its batch does not hold, or another batch is being fixed, which goes
+// ahead of it.
 func (o *orchestrator) stepsAside(ctx context.Context, r *run, why AsideReason) bool {
 	if why == AsideForConflicts {
 		return false
@@ -263,6 +300,17 @@ func (o *orchestrator) stepsAside(ctx context.Context, r *run, why AsideReason) 
 		o.log(ctx, r.ws).Error(opRemediate, "could not read the queue to decide whether the merge steps aside; it repairs where it stands",
 			dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "reason": why.String(), "error": err.Error()})
 		return false
+	}
+	mode, err := o.deps.DB.QueueBatchingOf(ctx, r.repo)
+	if err != nil {
+		o.log(ctx, r.ws).Error(opRemediate, "could not read the queue's batch to decide whether the merge steps aside; it repairs where it stands",
+			dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "reason": why.String(), "error": err.Error()})
+		return false
+	}
+	if mode.Batch.Has(r.ws) {
+		return len(mode.Repairing) > 0 || slices.ContainsFunc(admissible(inLine(entries)), func(entry wsm.MergeQueueEntry) bool {
+			return mode.BatchOf(entry.Workspace) == nil && mode.LandedBatchOf(entry.Workspace) == nil && !slices.Contains(mode.Ending, entry.Workspace)
+		})
 	}
 	line := admissible(inLine(entries))
 	at := slices.IndexFunc(line, func(entry wsm.MergeQueueEntry) bool { return entry.Workspace == r.ws })
@@ -282,7 +330,11 @@ func (o *orchestrator) stepsAside(ctx context.Context, r *run, why AsideReason) 
 // the store write failed (recorded at ERROR), and the merge repairs where it
 // stands. The take-back waits for the run to let go, so it alone runs on its
 // own goroutine (takeBackSteppedAside).
-func (o *orchestrator) stepAside(ctx context.Context, r *run, why AsideReason) (bool, error) {
+//
+// A MERGE'S BATCH STEPS ASIDE WITH IT, written BEFORE its entry leaves the line:
+// a batch without its last merge would land untested otherwise. ASK is the request
+// for the next batch the repair's brief opens with, nil for none.
+func (o *orchestrator) stepAside(ctx context.Context, r *run, why AsideReason, ask *batchAsk) (bool, error) {
 	settle := context.WithoutCancel(ctx)
 	log := o.log(settle, r.ws)
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "reason": why.String()}
@@ -297,9 +349,14 @@ func (o *orchestrator) stepAside(ctx context.Context, r *run, why AsideReason) (
 		if r.abandonedFor().requeues() {
 			return errMergeStopping
 		}
+		if err := o.batchAside(settle, r.repo, r.ws, ask); err != nil {
+			return err
+		}
 		var err error
-		slot, err = o.deps.DB.StepAsideMerge(settle, r.repo, r.ws, why.aside())
-		return err
+		if slot, err = o.deps.DB.StepAsideMerge(settle, r.repo, r.ws, why.aside()); err != nil {
+			return errors.Join(err, o.batchBack(settle, r.repo, r.ws))
+		}
+		return nil
 	})
 	if errors.Is(err, errMergeStopping) {
 		log.Info(opRemediate, "the merge does not step aside: its workspace parked at its cold gate or was disabled, which puts the merge back at its place in line", fields)
@@ -487,19 +544,22 @@ func (o *orchestrator) waitThenReturn(ctx context.Context, ws ids.WorkspaceID, r
 		log.Error(opRemediate, "a merge holding a repair slot has a record that waits on no repairing turn; it returns to the line", withField(fields, "error", err.Error()))
 	} else {
 		log.Info(opRemediate, "the merge remediates out of line; it returns to the line once its repairing turn ends", fields)
-		closed, err := o.reattachTurn(ctx, ws, fields, ids.TurnID(doc.Turn), doc.Brief, why.origin())
+		fixer := doc.fixerFor(ws)
+		fields["fixer"] = string(fixer)
+		closed, err := o.reattachTurn(ctx, fixer, fields, ids.TurnID(doc.Turn), doc.Brief, why.origin())
 		switch {
 		case standdown.CutShort(ctx, err):
 			log.Info(opRemediate, "the wait on the repairing turn was withdrawn", fields)
 			return
-		case err != nil && o.mergeDisabled(ctx, ws):
+		case err != nil && o.mergeDisabled(ctx, fixer):
 			log.Info(opRemediate, "the workspace was disabled under its repairing turn; the merge returns to the line, skipped until it is enabled", withField(fields, "cause", err.Error()))
 		case err != nil:
 			log.Error(opRemediate, "could not deliver or follow the repairing turn; the merge returns to the line and takes its turn up again when it heads the queue",
 				withField(fields, "error", err.Error()))
 		default:
 			fields["close"] = closed.String()
-			if why == AsideForTests {
+			// THE MERGE QUEUE LEAD keeps its own model throughout (handOff).
+			if why == AsideForTests && fixer == ws {
 				o.backToEnqueueModel(context.WithoutCancel(ctx), ws)
 			}
 		}

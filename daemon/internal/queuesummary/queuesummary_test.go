@@ -722,9 +722,12 @@ func TestRenderBatching(t *testing.T) {
 	}{
 		{"idle", merge.BatchingStatus{On: true}, "Batching: on, no batch at hand"},
 		{"choosing", merge.BatchingStatus{On: true, AskedAt: now.Add(-2 * time.Minute)}, "Batching: the merge queue lead chooses the next batch, asked 2m ago"},
+		{"unanswered", merge.BatchingStatus{On: true, AskedAt: now.Add(-2 * time.Minute), Unanswered: true}, "Batching: the queue waits for the merge queue lead to choose the next batch, last asked 2m ago"},
+		{"another repaired out of line", merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting), Repairing: []merge.BatchStatus{{Merges: []string{"c"}, Stage: merge.BatchFixingTests}}},
+			"Batching: 2 merges together (a, b), testing; out of line, 1 merge together (c), the merge queue lead fixes its tests"},
 		{"testing", merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting)}, "Batching: 2 merges together (a, b), testing"},
-		{"resolving", merge.BatchingStatus{On: true, Batch: batch(merge.BatchResolvingConflicts)}, "Batching: 2 merges together (a, b), the merge queue lead resolves a conflict with b"},
-		{"fixing", merge.BatchingStatus{On: true, Batch: batch(merge.BatchFixingTests)}, "Batching: 2 merges together (a, b), the merge queue lead repairs it"},
+		{"resolving", merge.BatchingStatus{On: true, Batch: batch(merge.BatchResolvingConflicts)}, "Batching: 2 merges together (a, b), the merge queue lead resolves a conflict of b"},
+		{"fixing", merge.BatchingStatus{On: true, Batch: batch(merge.BatchFixingTests)}, "Batching: 2 merges together (a, b), the merge queue lead fixes its tests"},
 		{"landed", merge.BatchingStatus{On: true, Batch: batch(merge.BatchLanded)}, "Batching: 2 merges together (a, b), landed, its deploy is checked"},
 	}
 	for _, tc := range tests {

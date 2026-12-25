@@ -60,6 +60,8 @@ type chainGit struct {
 	trees     map[string]string
 	n         int
 	landings  []string
+	// tags are the version tags made, by name, with the commit each is on.
+	tags map[string]string
 	// rebaseHolds parks the next rebase started in a worktree; a stubborn
 	// one ignores its caller's cancellation, as a git command mid-flight does.
 	rebaseHolds holdSet
@@ -78,7 +80,7 @@ type chainGit struct {
 
 func newChainGit(inner *fakeGit) *chainGit {
 	g := &chainGit{
-		fakeGit: inner, commits: map[string]*chainCommit{}, refs: map[string]string{},
+		fakeGit: inner, tags: map[string]string{}, commits: map[string]*chainCommit{}, refs: map[string]string{},
 		rebases: map[string]*chainRebase{}, conflicts: map[[2]string][]string{}, recorded: map[[2]string]bool{},
 		trees: map[string]string{}, stubborn: map[string]bool{}, refusedDirty: map[string]int{}, starts: map[string][][]string{},
 	}
@@ -235,6 +237,56 @@ func (g *chainGit) ResolveRef(_ context.Context, dir, ref string) (string, error
 	g.cmu.Lock()
 	defer g.cmu.Unlock()
 	return g.resolveLocked(dir, ref)
+}
+
+// TagsMerged answers the scripted tags, and every one made on a commit COMMIT
+// reaches.
+func (g *chainGit) TagsMerged(ctx context.Context, dir, commit string) ([]string, error) {
+	out, err := g.fakeGit.TagsMerged(ctx, dir, commit)
+	g.cmu.Lock()
+	defer g.cmu.Unlock()
+	reached := g.reachableLocked(commit)
+	for name, at := range g.tags {
+		if reached[at] {
+			out = append(slices.Clone(out), name)
+		}
+	}
+	return out, err
+}
+
+func (g *chainGit) TagsAt(ctx context.Context, dir, commit string) ([]string, error) {
+	out, err := g.fakeGit.TagsAt(ctx, dir, commit)
+	g.cmu.Lock()
+	defer g.cmu.Unlock()
+	for name, at := range g.tags {
+		if at == commit {
+			out = append(slices.Clone(out), name)
+		}
+	}
+	return out, err
+}
+
+func (g *chainGit) CreateAnnotatedTag(ctx context.Context, dir, name, commit, message string) error {
+	g.cmu.Lock()
+	_, taken := g.tags[name]
+	g.cmu.Unlock()
+	if taken {
+		return fmt.Errorf("fatal: tag '%s' already exists", name)
+	}
+	if err := g.fakeGit.CreateAnnotatedTag(ctx, dir, name, commit, message); err != nil {
+		return err
+	}
+	g.cmu.Lock()
+	defer g.cmu.Unlock()
+	g.tags[name] = commit
+	return nil
+}
+
+func (g *chainGit) BranchExists(_ context.Context, _, branch string) (bool, error) {
+	g.cmu.Lock()
+	defer g.cmu.Unlock()
+	_, ok := g.refs[branch]
+	return ok, nil
 }
 
 func (g *chainGit) IsAncestor(_ context.Context, dir, ancestor, descendant string) (bool, error) {

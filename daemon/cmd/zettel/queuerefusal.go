@@ -235,11 +235,7 @@ func describeQueueUnsubscribeRefusal(subscriber string, e *zettelv1.UnsubscribeM
 func describeBatchRefused(r *zettelv1.UpdateMergeQueueBatchRefused) (string, error) {
 	switch why := r.GetCause().(type) {
 	case *zettelv1.UpdateMergeQueueBatchRefused_NotAsked:
-		return "the queue waits for no batch now: it was chosen already, the queue is held, or the time to answer passed", nil
-	case *zettelv1.UpdateMergeQueueBatchRefused_NotRepairing:
-		return "no batch is with you for repair", nil
-	case *zettelv1.UpdateMergeQueueBatchRefused_Unfinished:
-		return "the repair is not finished: " + why.Unfinished.GetWhy(), nil
+		return "the queue waits for no batch now: it was chosen already, or none is asked for", nil
 	case *zettelv1.UpdateMergeQueueBatchRefused_Merges:
 		lines := []string{"nothing was changed; correct these merges and send the whole command again:"}
 		for _, m := range why.Merges.GetRefused() {

@@ -36,6 +36,10 @@ func TestChooseFrom(t *testing.T) {
 		line.merges[at].entry.WaitsOn, line.merges[at].entry.WaitsOnName = ids.WorkspaceID("ws-"+on), on
 		return line
 	}
+	elsewhere := func(line waitingLine, at int) waitingLine {
+		line.merges[at].target = "/another"
+		return line
+	}
 	tests := []struct {
 		name      string
 		line      waitingLine
@@ -52,6 +56,10 @@ func TestChooseFrom(t *testing.T) {
 		{name: "one placed behind another that is left out", line: behind(aLine("a", "b"), 1, "a"), names: []string{"b"}, want: []string{"b"},
 			wantWrong: []RefusedBatchMerge{{Name: "b", Why: "it lands only after a, which must come before it in the batch"}}},
 		{name: "one placed behind another that comes first", line: behind(aLine("a", "b"), 1, "a"), names: []string{"a", "b"}, want: []string{"a", "b"}},
+		{name: "one that lands elsewhere with another", line: elsewhere(aLine("a", "b"), 1), names: []string{"a", "b"}, want: []string{"a", "b"},
+			wantWrong: []RefusedBatchMerge{{Name: "b", Why: "it does not land on the main branch, so it is a batch of its own"}}},
+		{name: "one that lands elsewhere alone", line: elsewhere(aLine("a", "b"), 1), names: []string{"b"}, want: []string{"b"}},
+		{name: "none", line: aLine("a"), wantWrong: []RefusedBatchMerge{{Why: "a batch has at least one merge"}}},
 		{name: "a subset of the front placed ones", line: front(aLine("a", "b", "c"), 0, 1), names: []string{"b"}, want: []string{"b"}},
 		{name: "an ordinary one while a front placed one is left out", line: front(aLine("a", "b"), 0), names: []string{"b"}, want: []string{"b"},
 			wantWrong: []RefusedBatchMerge{{Name: "a", Why: "it was placed at the front of the queue, so it comes before b, which was not"}}},
@@ -77,8 +85,9 @@ func TestChooseFrom(t *testing.T) {
 }
 
 func TestTheLeadIsToldOfWhatIsNewInTheQueue(t *testing.T) {
-	// Arrange: alpha was told of before, and delta has left since.
-	h := batching(t, "alpha", "beta", "gamma")
+	// Arrange: alpha was told of before, delta has left since, and a batch ended.
+	b := batching(t, "alpha", "beta", "gamma")
+	h := b.h
 	parent := ids.WorkspaceID("ws-parent")
 	h.registerOther(parent, "sidebar-work", "sidebar-work")
 	h.db.mu.Lock()
@@ -89,16 +98,20 @@ func TestTheLeadIsToldOfWhatIsNewInTheQueue(t *testing.T) {
 	}
 	h.db.summaries = map[ids.WorkspaceID]wsm.WorkspaceSummary{"ws-beta": {Long: "Draws the\nrow anew.", Short: "row"}, "ws-gamma": {Short: "Only short"}}
 	h.db.mu.Unlock()
-	h.git.changedIn["main-0...beta-1"] = [][]string{{"daemon/internal/merge/a.go", "daemon/internal/merge/b.go", "lisp/x.el"}}
-	h.git.changedIn["main-0...gamma-1"] = [][]string{{"lisp/x.el"}}
-	entry(h, "gamma", func(e *wsm.MergeQueueEntry) { e.Source.Front = true })
-	setMode(t, h, func(m *wsm.QueueBatching) {
+	changes := func(name string, paths ...string) {
+		h.git.changedIn[b.git.ref("master")+"..."+b.git.ref(name)] = [][]string{paths}
+	}
+	changes("beta", "daemon/internal/merge/a.go", "daemon/internal/merge/b.go", "lisp/x.el")
+	changes("gamma", "lisp/x.el")
+	b.entry("gamma", func(e *wsm.MergeQueueEntry) { e.Source.Front = true })
+	b.setMode(t, func(m *wsm.QueueBatching) {
 		m.Told = []wsm.BatchTold{{Workspace: "ws-alpha", Name: "alpha"}, {Workspace: "ws-delta", Name: "delta"}}
+		m.Ended = &wsm.BatchEnded{Names: []string{"alpha", "beta"}, Why: "its tests failed"}
 	})
-	leadAnswers(h, map[string][]func(){BriefBatchChoose: {chooses(t, h, "gamma")}})
+	b.chooses(t, "gamma")
 
 	// Act
-	round(h)
+	b.round()
 
 	// Assert
 	want := map[string]string{
@@ -107,20 +120,24 @@ func TestTheLeadIsToldOfWhatIsNewInTheQueue(t *testing.T) {
 		"left":    "delta",
 		"waiting": "`alpha` (child of `sidebar-work`)",
 		"must":    "- These were placed at the front of the queue, so the batch takes no other merge while one of them is left out: gamma.",
+		"ended":   "alpha, beta: its tests failed",
 	}
-	if got := h.briefValues[0]; !reflect.DeepEqual(got, want) {
+	if got := b.lastBrief(t, BriefBatchChoose); !reflect.DeepEqual(got, want) {
 		t.Fatalf("brief values\n%v\nwant\n%v", got, want)
 	}
 	var told []string
-	for _, m := range batchingOf(t, h).Told {
+	for _, m := range b.mode(t).Told {
 		told = append(told, m.Name)
 	}
 	if !slices.Equal(told, []string{"alpha", "beta", "gamma"}) {
 		t.Fatalf("told %v, want every waiting merge", told)
 	}
+	if ended := b.mode(t).Ended; ended != nil {
+		t.Fatalf("ended %+v, want it told once", ended)
+	}
 }
 
-func TestALeadThatChoosesNothingIsNotWaitedFor(t *testing.T) {
+func TestALeadThatChoosesNothingHoldsTheQueueAndTheUserIsTold(t *testing.T) {
 	tests := []struct {
 		name       string
 		arrange    func(h *harness)
@@ -130,215 +147,250 @@ func TestALeadThatChoosesNothingIsNotWaitedFor(t *testing.T) {
 		{name: "two turns without an answer", wantBriefs: []string{BriefBatchChoose, BriefBatchChooseAgain}, wantWhy: "the merge queue lead chose no batch, asked twice"},
 		{name: "an interrupted turn", arrange: func(h *harness) { h.turnCloses = []wsm.TurnClose{wsm.CloseKilled} },
 			wantBriefs: []string{BriefBatchChoose}, wantWhy: "the turn asking the merge queue lead for a batch was interrupted"},
-		{name: "a turn past its bound", arrange: func(h *harness) { h.o.batchChoiceBound = time.Nanosecond; h.awaitGate = make(chan struct{}) },
-			wantBriefs: []string{BriefBatchChoose}, wantWhy: "the merge queue lead did not choose a batch in time"},
+		{name: "two turns past their bound", arrange: func(h *harness) { h.o.batchChoiceBound = time.Nanosecond; h.awaitGate = make(chan struct{}) },
+			wantBriefs: []string{BriefBatchChoose, BriefBatchChooseAgain}, wantWhy: "the merge queue lead did not choose a batch in time, asked twice"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			h := batching(t, "alpha", "beta")
+			b := batching(t, "alpha", "beta")
 			if tt.arrange != nil {
-				tt.arrange(h)
+				tt.arrange(b.h)
 			}
-			h.git.tree.conflicts["alpha-1"] = []string{"a.go"}
 
-			// Act
-			round(h)
+			// Act: a second round finds the same merges waiting.
+			b.round()
+			b.round()
 
 			// Assert
-			if got := briefsTo(h); len(got) < len(tt.wantBriefs) || !slices.Equal(got[:len(tt.wantBriefs)], tt.wantBriefs) {
-				t.Fatalf("briefs %v, want %v first", got, tt.wantBriefs)
+			if got := b.briefs(); !slices.Equal(got, tt.wantBriefs) {
+				t.Fatalf("briefs %v, want %v and no more while nothing changes", got, tt.wantBriefs)
 			}
-			batch := batchingOf(t, h).Batch
-			if batch == nil || batch.ByLead || !slices.Equal(batchNames(*batch), []string{"alpha"}) || batch.Why != tt.wantWhy {
-				t.Fatalf("batch %+v, want the first merge alone because %q", batch, tt.wantWhy)
+			mode := b.mode(t)
+			if mode.Batch != nil || mode.Request == nil || !mode.Request.Unanswered || len(b.line()) != 2 || b.gates() != 0 {
+				t.Fatalf("mode %+v, want nothing chosen for the lead and its answer still taken", mode)
 			}
-			if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "warn", Operation: opBatching, Message: "the daemon made a batch of one merge itself"}); !ok {
-				t.Fatal("the daemon's own choice was not recorded at WARN")
+			rec, ok := dlog.FindRecord(b.h.logs.Records(), dlog.RecordQuery{Level: "warn", Operation: opBatching})
+			if !ok || rec.Context["why"] != tt.wantWhy {
+				t.Fatalf("record %+v, want a warning that says %q", rec, tt.wantWhy)
+			}
+			if raised := b.h.banners.raised; len(raised) != 1 || !strings.Contains(raised[0].text, tt.wantWhy) {
+				t.Fatalf("banners %+v, want the user told once", raised)
 			}
 		})
 	}
 }
 
-func TestARoundAsksNobodyWhenThereIsNothingToChoose(t *testing.T) {
+func TestALateChoiceIsTaken(t *testing.T) {
+	// Arrange: the lead was asked twice and chose none.
+	b := batching(t, "alpha", "beta")
+	b.round()
+
+	// Act
+	b.choose(t, "beta")()
+
+	// Assert
+	if mode := b.mode(t); mode.Batch == nil || !slices.Equal(batchNames(*mode.Batch), []string{"beta"}) || mode.Request != nil {
+		t.Fatalf("mode %+v, want the late choice taken", mode)
+	}
+}
+
+func TestAnUnansweredLeadIsAskedAgainWhenTheLineChanges(t *testing.T) {
+	// Arrange
+	b := batching(t, "alpha")
+	b.round()
+	asked := len(b.briefs())
+
+	// Act
+	b.waits(t, "beta")
+	b.round()
+
+	// Assert
+	if got := b.briefs(); len(got) <= asked || got[asked] != BriefBatchChoose {
+		t.Fatalf("briefs %v, want the lead asked again once another merge waits", got)
+	}
+}
+
+func TestARoundAsksOnlyWhenThereIsSomethingToChoose(t *testing.T) {
 	tests := []struct {
 		name    string
 		merges  []string
-		arrange func(t *testing.T, h *harness)
+		arrange func(t *testing.T, b *batched)
 		want    []string
 	}{
-		{name: "one merge waits", merges: []string{"alpha"}, want: []string{"alpha"}},
-		{name: "a merge of a batch taken apart lands alone", merges: []string{"alpha", "beta"}, want: []string{"beta"},
-			arrange: func(t *testing.T, h *harness) {
-				setMode(t, h, func(m *wsm.QueueBatching) { m.Alone = []ids.WorkspaceID{"ws-beta"} })
-			}},
+		{name: "one merge waits, which the lead chooses too", merges: []string{"alpha"}, want: []string{BriefBatchChoose, BriefBatchChooseAgain}},
 		{name: "none waits"},
 		{name: "the queue is paused", merges: []string{"alpha", "beta"},
-			arrange: func(t *testing.T, h *harness) { h.db.paused[scopedKey(h)] = true }},
+			arrange: func(t *testing.T, b *batched) { b.h.db.paused[scopedKey(b.h)] = true }},
 		{name: "batching is off", merges: []string{"alpha", "beta"},
-			arrange: func(t *testing.T, h *harness) { setMode(t, h, func(m *wsm.QueueBatching) { m.Enabled = false }) }},
+			arrange: func(t *testing.T, b *batched) { b.setMode(t, func(m *wsm.QueueBatching) { m.Enabled = false }) }},
+		{name: "a batch stands", merges: []string{"alpha", "beta"},
+			arrange: func(t *testing.T, b *batched) {
+				b.setMode(t, func(m *wsm.QueueBatching) { m.Request = &wsm.BatchRequest{Turn: "t"} })
+				b.choose(t, "alpha")()
+			}},
 		{name: "every merge is parked", merges: []string{"alpha", "beta"},
-			arrange: func(t *testing.T, h *harness) {
+			arrange: func(t *testing.T, b *batched) {
 				for _, name := range []string{"alpha", "beta"} {
-					entry(h, name, func(e *wsm.MergeQueueEntry) { e.ColdGated = true })
+					b.entry(name, func(e *wsm.MergeQueueEntry) { e.ColdGated = true })
 				}
 			}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			h := batching(t, tt.merges...)
+			b := batching(t, tt.merges...)
 			if tt.arrange != nil {
-				tt.arrange(t, h)
+				tt.arrange(t, b)
 			}
 
 			// Act
-			round(h)
+			b.round()
 
 			// Assert
-			if got := landedMerges(t, h); !slices.Equal(got, tt.want) || len(briefsTo(h)) != 0 {
-				t.Fatalf("landed %v with briefs %v, want %v and nobody asked", got, briefsTo(h), tt.want)
+			if got := b.briefs(); !slices.Equal(got, tt.want) {
+				t.Fatalf("briefs %v, want %v", got, tt.want)
 			}
 		})
 	}
 }
 
-func TestAMergeABatchCannotHoldTakesTheOrdinaryPath(t *testing.T) {
+func TestAMergeWithNothingToLandEndsWithoutTheLead(t *testing.T) {
 	tests := []struct {
 		name    string
-		arrange func(h *harness)
+		arrange func(b *batched)
 	}{
-		{name: "its branch is on the main branch already", arrange: func(h *harness) { h.git.tree.contains["main-0"] = []string{"alpha-1"} }},
-		{name: "its branch is gone", arrange: func(h *harness) { delete(h.git.refs, "refs/heads/alpha") }},
-		{name: "its gate is to be profiled", arrange: func(h *harness) { entry(h, "alpha", func(e *wsm.MergeQueueEntry) { e.Source.ProfileGate = true }) }},
-		{name: "its rebase stands resolved", arrange: func(h *harness) {
-			entry(h, "alpha", func(e *wsm.MergeQueueEntry) { e.Resolved = &wsm.ResolvedRebase{} })
-		}},
-		{name: "it lands into another workspace", arrange: func(h *harness) {
-			job := h.db.jobs["ws-alpha"]
-			job.Layout.TargetDir = "/another"
-			h.db.jobs["ws-alpha"] = job
-		}},
+		{name: "its branch is on the main branch already", arrange: func(b *batched) { b.git.refs["master"] = b.git.refs["alpha"] }},
+		{name: "its branch is gone", arrange: func(b *batched) { delete(b.git.refs, "alpha") }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			h := batching(t, "alpha", "beta")
-			tt.arrange(h)
-			var kicked int
-			h.o.onKick = func(wsm.RepoKey) { kicked++ }
+			b := batching(t, "alpha")
+			tt.arrange(b)
 
 			// Act
-			round(h)
+			b.settle(t)
 
 			// Assert
-			if mode := batchingOf(t, h); !slices.Equal(mode.Direct, []ids.WorkspaceID{"ws-alpha"}) || mode.Batch != nil || kicked == 0 {
-				t.Fatalf("mode %+v, kicked %d; want it left to the ordinary path, which runs", mode, kicked)
+			if got := b.line(); len(got) != 0 || len(b.briefs()) != 0 || b.gates() != 0 {
+				t.Fatalf("queue %v, briefs %v; want it ended by the daemon alone", got, b.briefs())
 			}
 		})
 	}
 }
 
-func TestARoundWaitsForTheOrdinaryPath(t *testing.T) {
+func TestEveryKindOfMergeIsTheLeadsToChoose(t *testing.T) {
 	tests := []struct {
-		name       string
-		change     func(e *wsm.MergeQueueEntry)
-		wantBriefs int
+		name    string
+		arrange func(b *batched)
+		want    string
 	}{
-		{name: "a merge it has yet to admit", change: func(e *wsm.MergeQueueEntry) {}},
-		{name: "the merge it runs", change: func(e *wsm.MergeQueueEntry) { e.State = wsm.MergeAdmitted }},
-		{name: "not for one parked at its cold gate", change: func(e *wsm.MergeQueueEntry) { e.ColdGated = true }, wantBriefs: 1},
+		{name: "one whose tests are to be profiled", arrange: func(b *batched) { b.entry("alpha", func(e *wsm.MergeQueueEntry) { e.Source.ProfileGate = true }) }},
+		{name: "one whose rebase stands resolved", arrange: func(b *batched) {
+			b.entry("alpha", func(e *wsm.MergeQueueEntry) { e.Resolved = &wsm.ResolvedRebase{} })
+		}},
+		{name: "one that lands into another workspace", arrange: func(b *batched) {
+			b.h.registerOther("ws-other", "other", "other")
+			b.git.branch("other", "other1")
+			b.h.git.mainWorktrees = map[string]string{b.h.db.workspaces["ws-other"].Dir: b.h.targetD}
+			job := b.h.db.jobs["ws-alpha"]
+			job.Layout.TargetDir = b.h.db.workspaces["ws-other"].Dir
+			b.h.db.jobs["ws-alpha"] = job
+		}, want: "so it is a batch of its own"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange: alpha was set aside for the ordinary path by an earlier round.
-			h := batching(t, "alpha", "beta", "gamma")
-			setMode(t, h, func(m *wsm.QueueBatching) { m.Direct = []ids.WorkspaceID{"ws-alpha"} })
-			entry(h, "alpha", tt.change)
-			leadAnswers(h, map[string][]func(){BriefBatchChoose: {chooses(t, h, "beta", "gamma")}})
-			kicked := 0
-			h.o.onKick = func(wsm.RepoKey) { kicked++ }
+			// Arrange
+			b := batching(t, "alpha", "beta")
+			tt.arrange(b)
+			b.chooses(t, "alpha")
 
 			// Act
-			round(h)
+			b.round()
 
 			// Assert
-			if got := len(briefsTo(h)); got != tt.wantBriefs || (tt.wantBriefs == 0 && kicked == 0) {
-				t.Fatalf("the lead got %d briefs with the queue kicked %d times, want %d briefs and the ordinary path run before any", got, kicked, tt.wantBriefs)
+			if mode := b.mode(t); mode.Batch == nil || !mode.Batch.Has("ws-alpha") || !strings.Contains(b.lastBrief(t, BriefBatchChoose)["new"], tt.want) {
+				t.Fatalf("mode %+v, want the lead's choice of it taken", mode)
 			}
 		})
 	}
 }
 
 func TestABatchIsRefusedFromAnyoneNotAskedForIt(t *testing.T) {
-	// Arrange
-	h := batching(t, "alpha", "beta")
+	tests := []struct {
+		name string
+		by   ids.WorkspaceID
+		want func(t *testing.T, err error)
+	}{
+		{name: "a workspace that is not the lead", by: "ws-alpha", want: func(t *testing.T, err error) {
+			if refused, ok := Refused(err); !ok || refused.Arm != ArmNotMergeQueueLead {
+				t.Fatalf("ChooseBatch = %v, want it refused", err)
+			}
+		}},
+		{name: "the lead with no request standing", by: "ws-fixer", want: func(t *testing.T, err error) { wantBatchRefusal(t, err, BatchRefusal{NotAsked: true}) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			b := batching(t, "alpha", "beta")
 
-	t.Run("a workspace that is not the lead", func(t *testing.T) {
-		// Act
-		err := h.o.ChooseBatch(context.Background(), "ws-alpha", []string{"alpha"}, "mine")
+			// Act
+			err := b.h.o.ChooseBatch(context.Background(), tt.by, []string{"alpha"}, "why")
 
-		// Assert
-		if refused, ok := Refused(err); !ok || refused.Arm != ArmNotMergeQueueLead {
-			t.Fatalf("ChooseBatch = %v, want it refused", err)
-		}
-	})
-	t.Run("the lead with no request standing", func(t *testing.T) {
-		// Act
-		err := h.o.ChooseBatch(context.Background(), "ws-fixer", []string{"alpha"}, "why")
-
-		// Assert
-		wantBatchRefusal(t, err, BatchRefusal{NotAsked: true})
-	})
+			// Assert
+			tt.want(t, err)
+		})
+	}
 }
 
 func TestAMisspelledChoiceChangesNothingAndCanBeCorrected(t *testing.T) {
 	// Arrange
-	h := batching(t, "alpha", "beta")
-	leadAnswers(h, map[string][]func(){BriefBatchChoose: {func() {
-		err := h.o.ChooseBatch(context.Background(), "ws-fixer", []string{"alpha", "betta"}, "why")
+	b := batching(t, "alpha", "beta")
+	b.acts[BriefBatchChoose] = []func(){func() {
+		err := b.h.o.ChooseBatch(context.Background(), "ws-fixer", []string{"alpha", "betta"}, "why")
 		if refused, ok := Refused(err); !ok || !strings.Contains(refused.Reason, "closest: beta") {
 			t.Errorf("ChooseBatch = %v, want it refused naming the closest", err)
 		}
-		if mode := batchingOf(t, h); mode.Batch != nil || mode.Request == nil {
+		if mode := b.mode(t); mode.Batch != nil || mode.Request == nil {
 			t.Errorf("mode %+v, want the request still standing", mode)
 		}
-		chooses(t, h, "alpha", "beta")()
-	}}})
+		b.choose(t, "alpha beta")()
+	}}
 
 	// Act
-	round(h)
+	b.round()
 
 	// Assert
-	if got := landedMerges(t, h); len(got) != 2 {
-		t.Fatalf("landed %v, want the corrected batch", got)
+	if mode := b.mode(t); mode.Batch == nil || len(mode.Batch.Members) != 2 {
+		t.Fatalf("mode %+v, want the corrected batch", mode)
 	}
 }
 
 func TestAMergeLeftOutAtTheFrontIsCounted(t *testing.T) {
 	// Arrange
-	h := batching(t, "alpha", "beta")
-	leadAnswers(h, map[string][]func(){BriefBatchChoose: {chooses(t, h, "beta")}})
+	b := batching(t, "alpha", "beta")
+	b.chooses(t, "beta")
 
 	// Act
-	round(h)
+	b.round()
 
 	// Assert
-	if got := batchingOf(t, h).PassedOver["ws-alpha"]; got != 1 {
+	if got := b.mode(t).PassedOver["ws-alpha"]; got != 1 {
 		t.Fatalf("passed over %d times, want 1", got)
 	}
 }
 
 func TestACompactedLeadIsToldOfEveryMergeAgain(t *testing.T) {
 	// Arrange
-	h := batching(t, "alpha")
-	setMode(t, h, func(m *wsm.QueueBatching) { m.Told = []wsm.BatchTold{{Workspace: "ws-alpha", Name: "alpha"}} })
+	b := batching(t, "alpha")
+	b.setMode(t, func(m *wsm.QueueBatching) { m.Told = []wsm.BatchTold{{Workspace: "ws-alpha", Name: "alpha"}} })
 
 	// Act
-	h.o.forgetTold(context.Background(), scopedKey(h), dlog.Context{})
+	b.h.o.forgetTold(context.Background(), scopedKey(b.h), dlog.Context{})
 
 	// Assert
-	if told := batchingOf(t, h).Told; len(told) != 0 {
+	if told := b.mode(t).Told; len(told) != 0 {
 		t.Fatalf("told %v, want nothing remembered", told)
 	}
 }

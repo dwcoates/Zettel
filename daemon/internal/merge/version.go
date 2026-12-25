@@ -113,7 +113,7 @@ type landedVersion struct {
 	part semver.Part
 }
 
-// tagVersion creates the landing's version tag on commit, the merge commit
+// tagVersion creates the version tag INCREMENT asks for on commit, the merge commit
 // the target now carries, counting from the highest version reachable from
 // base (see landed). It answers nil when the merge carries no increment.
 //
@@ -124,9 +124,8 @@ type landedVersion struct {
 // THE DAEMON'S EXIT IS NO FAULT, and it is the one error answered: the step
 // must stop BEFORE its landing is recorded, so the next boot resumes it at
 // the committing step, finds the target on the merge commit, and tags it then.
-func (r *run) tagVersion(ctx context.Context, commit, base string) (*landedVersion, error) {
+func (r *run) tagVersion(ctx context.Context, increment *wsm.VersionIncrement, commit, base string) (*landedVersion, error) {
 	const op = "daemon.merge.version"
-	increment := r.source.Version
 	if increment == nil {
 		return nil, nil
 	}

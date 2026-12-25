@@ -73,6 +73,9 @@ type progressDoc struct {
 	// conflict resolution, a fixing attempt) submitted.
 	PromptIndex int    `json:"prompt_index"`
 	Turn        string `json:"turn,omitempty"`
+	// Fixer is the workspace the repairing turn runs in when it is not the
+	// merge's own: the merge queue lead, for a merge of a batch (fixer).
+	Fixer string `json:"fixer,omitempty"`
 	// Brief is the repairing brief a merge that stepped aside out of line
 	// hands its session as Turn once it holds its repair slot (handOff,
 	// waitThenReturn); empty for every other record.
@@ -243,6 +246,8 @@ type outcomeDoc struct {
 	// Version is the version tag the landing created, absent when it created
 	// none.
 	Version *versionDoc `json:"version,omitempty"`
+	// InBatch marks a merge that landed with the last one of its batch.
+	InBatch bool `json:"in_batch,omitempty"`
 }
 
 // toCommitDocs and fromCommitDocs carry commits through the record.
@@ -270,7 +275,7 @@ func fromCommitDocs(docs []commitDoc) []gitclient.Commit {
 
 // toOutcomeDoc and outcome carry a landing through the record.
 func toOutcomeDoc(out outcome) *outcomeDoc {
-	return &outcomeDoc{Landed: out.landed, Target: out.target, Commits: toCommitDocs(out.commits), AlreadyOn: out.alreadyOn, Version: toVersionDoc(out.version)}
+	return &outcomeDoc{Landed: out.landed, Target: out.target, Commits: toCommitDocs(out.commits), AlreadyOn: out.alreadyOn, Version: toVersionDoc(out.version), InBatch: out.inBatch}
 }
 
 // outcome reads the landing back. A recorded version that does not parse, or a
@@ -287,7 +292,7 @@ func (d *outcomeDoc) outcome() (outcome, error) {
 	if err != nil {
 		return outcome{}, fmt.Errorf("merge: reading the recorded landing's version: %w", err)
 	}
-	return outcome{landed: d.Landed, target: d.Target, commits: fromCommitDocs(d.Commits), alreadyOn: d.AlreadyOn, version: version}, nil
+	return outcome{landed: d.Landed, target: d.Target, commits: fromCommitDocs(d.Commits), alreadyOn: d.AlreadyOn, version: version, inBatch: d.InBatch}, nil
 }
 
 // subject and toSubjectDoc carry the subject through the record: what a
