@@ -7910,3 +7910,20 @@ record it."
           (should (buffer-live-p buf)))
       (with-current-buffer buf (setq-local kill-buffer-hook nil))
       (kill-buffer buf))))
+
+;;;; ---- Asking again after a refusal ----
+
+(ert-deftest zettel-workspace-test-core-ask-again-next-grows-and-starts-over ()
+  "The wait doubles between its bounds, and a refusal long after the last is a first."
+  (dolist (case '((:name "first" :was nil :first 2 :now 1000 :want (2 . 3000))
+                  (:name "first at once" :was nil :first 0 :now 1000 :want (0 . 1000))
+                  (:name "after one at once" :was (0 . 1000) :first 0 :now 1000 :want (0.2 . 1200))
+                  (:name "doubled" :was (2 . 3000) :first 2 :now 3010 :want (4 . 7010))
+                  (:name "bounded" :was (8 . 3000) :first 2 :now 3010 :want (10 . 13010))
+                  (:name "bounded lower" :was (1.6 . 3000) :first 0.2 :now 3010 :longest 2 :want (2 . 5010))
+                  (:name "still in a row" :was (4 . 3000) :first 2 :now 62999 :want (8 . 70999))
+                  (:name "quiet since" :was (4 . 3000) :first 2 :now 63000 :want (2 . 65000))))
+    (ert-info ((plist-get case :name))
+      (should (equal (zettel-workspace--ask-again-next (plist-get case :was) (plist-get case :first)
+                                                 (plist-get case :now) (plist-get case :longest))
+                     (plist-get case :want))))))

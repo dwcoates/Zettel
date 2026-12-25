@@ -4659,7 +4659,9 @@ stands, before its own registration there lands (2026-12-23)."
     (should (null zettel-workspace-test-host--dialled))))
 
 (ert-deftest zettel-workspace-test-host-adopt-transferring-away-goes-to-the-handover ()
-  "AdoptHostWorkspace is a per-workspace rpc and carries the handover arms too."
+  "AdoptHostWorkspace is a per-workspace rpc and carries the handover arms too.
+Its refusal is the walk's own answer, so it is handed on through the delay
+that grows, with the address it named."
   (zettel-workspace-test-host--with-harness
     ;; Arrange
     (setq zettel-workspace-test-host--successor (zettel-workspace-connect-open "127.0.0.1:9100")
@@ -4670,8 +4672,8 @@ stands, before its own registration there lands (2026-12-23)."
                                                 :value (list :address "127.0.0.1:9200"))))))
     (zettel-workspace-test-host--subscribe "ws-1")
     (let ((seen nil))
-      (cl-letf (((symbol-function 'zettel-workspace-host-handle-refusal)
-                 (lambda (_ws arm) (setq seen arm))))
+      (cl-letf (((symbol-function 'zettel-workspace-host--ask-after-refusal)
+                 (lambda (_ws arm _first) (setq seen arm))))
         ;; Act
         (zettel-workspace-test-host--push "ws-1" (list :arm :transferred :value nil))
         ;; Assert
@@ -4709,7 +4711,477 @@ stands, before its own registration there lands (2026-12-23)."
         ;; Act
         (zettel-workspace-test-host--push "ws-1" (list :arm :transferred :value nil))
         ;; Assert
-        (should (eq (nth 1 scheduled) #'zettel-workspace-host-handle-refusal))))))
+        (should (eq (nth 1 scheduled) #'zettel-workspace-host--refused-ask-due))))))
+
+;;;; ---- A refusal that keeps coming ----
+
+(defconst zettel-workspace-test-host--served-elsewhere
+  '(:arm :not-yet-adopted :value (:address "127.0.0.1:6666"))
+  "A `not_yet_adopted' naming the daemon that serves the workspace meanwhile.")
+
+(defvar zettel-workspace-test-host--now-ms 0
+  "The Unix millisecond the fake clock stands at.")
+
+(defmacro zettel-workspace-test-host--refused-for-long (&rest body)
+  "Run BODY with ws-1 standing on a daemon that refuses its every adopt.
+The refusal is `not_yet_adopted'.  The clock is fake and stands still, and
+nothing was adopted or timed yet."
+  (declare (indent 0))
+  `(zettel-workspace-test-host--with-harness
+     (let ((zettel-workspace-test-host--now-ms 1000000)
+           (zettel-workspace-host--reselect-on-reattach nil))
+       (cl-letf (((symbol-function 'zettel-workspace--now-unix-ms)
+                  (lambda () zettel-workspace-test-host--now-ms)))
+         (setq zettel-workspace-test-host--live (zettel-workspace-connect-open "127.0.0.1:9001")
+               zettel-workspace-test-host--adopt-answer
+               (list :response (list :arm :error
+                                     :value (list :cause (list :arm :not-yet-adopted :value nil)))))
+         (zettel-workspace-test-host--subscribe "ws-1" zettel-workspace-test-host--live)
+         (setq zettel-workspace-test-host--calls nil)
+         ,@body))))
+
+(defun zettel-workspace-test-host--adopts ()
+  "How many adopts were sent."
+  (cl-count "AdoptHostWorkspace" zettel-workspace-test-host--calls :key #'car :test #'equal))
+
+(defun zettel-workspace-test-host--elapse ()
+  "Move the clock to the newest timer's instant and run it; answer its delay."
+  (let ((delay (car (car zettel-workspace-test-host--timers))))
+    (cl-incf zettel-workspace-test-host--now-ms (round (* 1000 delay)))
+    (zettel-workspace-test-host--run-retry)
+    delay))
+
+(defun zettel-workspace-test-host--refuse-a-call ()
+  "Refuse a call of ws-1's that nobody waits for."
+  (zettel-workspace-host--on-refused "ws-1" "page-state" (list :cause zettel-workspace-test-host--served-elsewhere)))
+
+(defun zettel-workspace-test-host--adopt-lands ()
+  "Have every adopt from here on succeed."
+  (setq zettel-workspace-test-host--adopt-answer
+        (list :response (list :arm :success :value (list :workspace (zettel-workspace-test-host--ref))))))
+
+(ert-deftest zettel-workspace-test-host-a-refusal-that-keeps-coming-waits-longer-each-time ()
+  "The first refusal walks at once, and every adopt refused after it waits
+twice as long as the last, to a bound."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Act
+    (zettel-workspace-test-host--refuse-a-call)
+    (let ((delays (cl-loop repeat 8 collect (zettel-workspace-test-host--elapse))))
+      ;; Assert
+      (should (equal delays '(0.2 0.4 0.8 1.6 3.2 6.4 10 10)))
+      (should (= (zettel-workspace-test-host--adopts) 9)))))
+
+(ert-deftest zettel-workspace-test-host-refusals-while-one-walk-is-owed-add-none ()
+  "Every other call refused while the walk waits arms no walk of its own."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (zettel-workspace-test-host--refuse-a-call)
+    ;; Act
+    (zettel-workspace-host--on-refused "ws-1" "page-state" '(:cause (:arm :not-yet-adopted :value nil)))
+    (zettel-workspace-test-host--refuse-a-call)
+    (zettel-workspace-host--on-refused
+     "ws-1" "open" '(:cause (:arm :transferring-away :value (:address "127.0.0.1:9001"))))
+    ;; Assert
+    (should (= (length zettel-workspace-test-host--timers) 1))
+    (should (= (zettel-workspace-test-host--adopts) 1))))
+
+(ert-deftest zettel-workspace-test-host-an-adopt-handed-on-again-waits ()
+  "An adopt answered `transferring_away' is not sent again from inside its answer."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (setq zettel-workspace-test-host--adopt-answer
+          (list :response (list :arm :error
+                                :value (list :cause (list :arm :transferring-away
+                                                          :value (list :address "127.0.0.1:9001"))))))
+    ;; Act
+    (zettel-workspace-test-host--push "ws-1" (list :arm :transferred :value nil))
+    ;; Assert
+    (should (= (zettel-workspace-test-host--adopts) 1))
+    (should (= (car (car zettel-workspace-test-host--timers)) 0.2))))
+
+(ert-deftest zettel-workspace-test-host-an-event-walks-the-owed-refusal-at-once ()
+  "A transfer, the user's switch and a rename each walk now what waited."
+  (dolist (event (list (lambda ()
+                         (zettel-workspace-test-host--push "ws-1" (list :arm :transferred :value nil)))
+                       (lambda ()
+                         (zettel-workspace-test-host--moving "ws-1" '("ws-1")
+                           (zettel-workspace-host-request-switch "ws-1" 'cycle)))
+                       (lambda ()
+                         (setq zettel-workspace-test-host--current-ws "ws-1")
+                         (zettel-workspace-host--on-workspace-activated))
+                       (lambda () (zettel-workspace-host-rename "ws-1" "ws-9"))))
+    (zettel-workspace-test-host--refused-for-long
+      ;; Arrange
+      (zettel-workspace-test-host--refuse-a-call)
+      (zettel-workspace-test-host--elapse)
+      (zettel-workspace-test-host--elapse)
+      (let ((adopts (zettel-workspace-test-host--adopts)))
+        ;; Act
+        (funcall event)
+        ;; Assert
+        (should (= (zettel-workspace-test-host--adopts) (1+ adopts)))
+        ;; The refusal after the event is a first one again.
+        (should (= (car (car zettel-workspace-test-host--timers)) 0.2))))))
+
+(ert-deftest zettel-workspace-test-host-the-switchs-select-goes-out-before-the-adopt-it-wakes ()
+  "An adopt in flight holds WS's calls, so the user's selection is sent first."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (zettel-workspace-test-host--refuse-a-call)
+    (setq zettel-workspace-test-host--calls nil)
+    ;; Act
+    (zettel-workspace-test-host--moving "ws-1" '("ws-1")
+      (zettel-workspace-host-request-switch "ws-1" 'cycle))
+    ;; Assert
+    (should (equal (reverse (mapcar #'car zettel-workspace-test-host--calls))
+                   '("SelectWorkspace" "AdoptHostWorkspace")))))
+
+(ert-deftest zettel-workspace-test-host-a-refused-prompt-or-verb-walks-at-once ()
+  "What the user asked for is not put off by a walk that waits."
+  (dolist (refuse (list (lambda (arm) (zettel-workspace-host-handle-refusal "ws-1" arm))
+                        (lambda (arm) (zettel-workspace-host-route-handover "ws-1" arm "elisp.x.handover-refusal"))))
+    (zettel-workspace-test-host--refused-for-long
+      ;; Arrange
+      (zettel-workspace-test-host--refuse-a-call)
+      ;; Act
+      (funcall refuse '(:arm :not-yet-adopted :value nil))
+      ;; Assert
+      (should (= (zettel-workspace-test-host--adopts) 2)))))
+
+(ert-deftest zettel-workspace-test-host-a-selection-refused-after-every-adopt-waits-longer ()
+  "An adopt that lands and a selection refused right after it never spin.
+The workspace is the one on screen, which every attach selects by itself."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (setq zettel-workspace-test-host--current-ws "ws-1"
+          zettel-workspace-test-host--select-answer '(:held))
+    (zettel-workspace-test-host--adopt-lands)
+    (zettel-workspace-test-host--refuse-a-call)
+    ;; Act
+    (let ((delays (cl-loop repeat 5 collect
+                           (progn
+                             (setq zettel-workspace-host--select-in-flight nil)
+                             (zettel-workspace-host--on-refused
+                              "ws-1" "select" '(:cause (:arm :not-yet-adopted :value nil)))
+                             (zettel-workspace-test-host--elapse)))))
+      ;; Assert
+      (should (equal delays '(0.2 0.4 0.8 1.6 3.2))))))
+
+(ert-deftest zettel-workspace-test-host-a-stream-refused-after-every-adopt-waits-longer ()
+  "An adopt that lands and a stream refused right after it never spin."
+  (dolist (shown '("ws-1" nil))
+    (zettel-workspace-test-host--refused-for-long
+      (zettel-workspace-test-host--with-dir
+        ;; Arrange
+        (setq zettel-workspace-test-host--current-ws shown
+              zettel-workspace-test-host--select-answer '(:held))
+        (zettel-workspace-test-host--adopt-lands)
+        ;; Act
+        (zettel-workspace-test-host--refuse-not-yet-adopted "ws-1")
+        (let ((delays (cl-loop repeat 4 collect
+                               (progn
+                                 (zettel-workspace-test-host--refuse-not-yet-adopted "ws-1")
+                                 (zettel-workspace-test-host--elapse)))))
+          ;; Assert
+          (should (equal delays '(0.2 0.4 0.8 1.6)))
+          (should (= (zettel-workspace-test-host--adopts) 5)))))))
+
+(ert-deftest zettel-workspace-test-host-selecting-a-severed-workspace-keeps-its-owed-walk ()
+  "A selection that only waits for the promotion leaves the owed walk armed."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (zettel-workspace-test-host--refuse-a-call)
+    (zettel-workspace-host--put "ws-1" :detached t)
+    (setq zettel-workspace-test-host--successor-pending t
+          zettel-workspace-test-host--select-answer '(:held))
+    ;; Act
+    (zettel-workspace-host-select "ws-1")
+    ;; Assert
+    (should (plist-get (zettel-workspace-host--entry "ws-1") :refused-ask))))
+
+(ert-deftest zettel-workspace-test-host-a-walk-that-lands-ends-the-walk-owed ()
+  "A workspace that stands is not adopted again for an earlier refusal, and the
+next refusal still waits longer."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (zettel-workspace-test-host--refuse-a-call)
+    ;; Act
+    (zettel-workspace-host--reattach-finished "ws-1" zettel-workspace-test-host--live "test")
+    ;; Assert
+    (should-not (plist-get (zettel-workspace-host--entry "ws-1") :refused-ask))
+    (zettel-workspace-test-host--refuse-a-call)
+    (should (= (car (car zettel-workspace-test-host--timers)) 0.4))))
+
+(ert-deftest zettel-workspace-test-host-an-ended-refusal-leaves-no-walk-owed ()
+  "A withdrawn transfer and a teardown each cancel the timer of what was owed."
+  (dolist (end (list #'zettel-workspace-host--transfer-withdrawn #'zettel-workspace-host-forget))
+    (dolist (key '(:refused-ask :adopt-ask))
+      (zettel-workspace-test-host--refused-for-long
+        ;; Arrange
+        (let ((timer (timer-create)) (cancelled nil))
+          (zettel-workspace-host--put "ws-1" key (list :args '(x) :timer timer))
+          (cl-letf (((symbol-function 'cancel-timer) (lambda (it) (push it cancelled))))
+            ;; Act
+            (funcall end "ws-1"))
+          ;; Assert
+          (should (equal cancelled (list timer)))
+          (should-not (plist-get (zettel-workspace-host--entry "ws-1") key)))))))
+
+(ert-deftest zettel-workspace-test-host-a-link-up-walks-each-owed-refusal-once ()
+  "A link-up walks a kept workspace's refusal now and registers the rest."
+  (dolist (kept '(t nil))
+    (zettel-workspace-test-host--refused-for-long
+      (zettel-workspace-test-host--with-dirs '("ws-1")
+        ;; Arrange
+        (zettel-workspace-test-host--refuse-a-call)
+        (cl-letf (((symbol-function 'zettel-workspace-host--kept-p) (lambda (_ws) kept)))
+          ;; Act
+          (zettel-workspace-host-on-link-up zettel-workspace-test-host--live))
+        ;; Assert
+        (should (= (zettel-workspace-test-host--adopts) (if kept 2 1)))
+        (should (= (length (zettel-workspace-test-host--batch-of zettel-workspace-test-host--live))
+                   (if kept 0 1)))
+        (should (eq (and (plist-get (zettel-workspace-host--entry "ws-1") :refused-ask) t) kept))))))
+
+(ert-deftest zettel-workspace-test-host-a-promotion-walks-an-owed-refusal-at-once ()
+  "The promoted daemon may have taken over what the old one refused."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (zettel-workspace-test-host--refuse-a-call)
+    (let ((old (zettel-workspace-connect-open "127.0.0.1:9002"))
+          (promoted (zettel-workspace-connect-open "127.0.0.1:9003")))
+      (setq zettel-workspace-test-host--live promoted)
+      ;; Act
+      (zettel-workspace-host-on-link-promote old promoted)
+      ;; Assert
+      (should (= (zettel-workspace-test-host--adopts) 2))
+      (should (eq (nth 1 (assoc "AdoptHostWorkspace" zettel-workspace-test-host--calls)) promoted)))))
+
+(ert-deftest zettel-workspace-test-host-an-adopt-that-keeps-failing-waits-longer-each-time ()
+  "Each transport failure in a row waits longer, and an adopt that lands ends the row."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (setq zettel-workspace-test-host--adopt-answer
+          (list :failure (list :kind :timeout :message "no answer")))
+    ;; Act
+    (zettel-workspace-test-host--push "ws-1" (list :arm :transferred :value nil))
+    ;; Assert
+    (should (equal (cl-loop repeat 5 collect (zettel-workspace-test-host--elapse))
+                   '(0.2 0.4 0.8 1.6 2)))
+    ;; Act
+    (zettel-workspace-test-host--adopt-lands)
+    (zettel-workspace-test-host--elapse)
+    ;; Assert
+    (should-not (plist-get (zettel-workspace-host--entry "ws-1") :adopt-wait))
+    (should-not (plist-get (zettel-workspace-host--entry "ws-1") :adopt-ask))))
+
+(ert-deftest zettel-workspace-test-host-an-adopt-lost-in-transport-is-sent-at-once-on-an-event ()
+  "The user's switch and a rename send the lost adopt again now, under the
+workspace's name of that moment."
+  (dolist (event (list (cons "ws-1" (lambda ()
+                                      (zettel-workspace-test-host--moving "ws-1" '("ws-1")
+                                        (zettel-workspace-host-request-switch "ws-1" 'cycle))))
+                       (cons "ws-9" (lambda () (zettel-workspace-host-rename "ws-1" "ws-9")))))
+    (zettel-workspace-test-host--refused-for-long
+      ;; Arrange
+      (setq zettel-workspace-test-host--adopt-answer
+            (list :failure (list :kind :timeout :message "no answer")))
+      (zettel-workspace-test-host--push "ws-1" (list :arm :transferred :value nil))
+      (zettel-workspace-test-host--adopt-lands)
+      ;; Act
+      (funcall (cdr event))
+      ;; Assert
+      (should (= (zettel-workspace-test-host--adopts) 2))
+      (should-not (plist-get (zettel-workspace-host--entry (car event)) :reattach)))))
+
+(ert-deftest zettel-workspace-test-host-a-rename-owing-both-asks-leaves-none-under-the-old-name ()
+  "A rename with a refusal owed beside a lost adopt strands neither: the adopt
+goes out, and its refusal arms an ask under the new name."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (let ((refused zettel-workspace-test-host--adopt-answer))
+      (setq zettel-workspace-test-host--adopt-answer
+            (list :failure (list :kind :timeout :message "no answer")))
+      (zettel-workspace-test-host--push "ws-1" (list :arm :transferred :value nil))
+      (zettel-workspace-host--on-refused "ws-1" "page-state" '(:cause (:arm :not-yet-adopted :value nil)))
+      (setq zettel-workspace-test-host--adopt-answer refused))
+    ;; Act
+    (zettel-workspace-host-rename "ws-1" "ws-9")
+    ;; Assert
+    (should (= (zettel-workspace-test-host--adopts) 2))
+    (should (equal (nth 2 (car zettel-workspace-test-host--timers)) "ws-9"))
+    (should (plist-get (zettel-workspace-host--entry "ws-9") :refused-ask))))
+
+(ert-deftest zettel-workspace-test-host-a-malformed-refusal-leaves-no-dead-ask ()
+  "A `transferring_away' with no address, put off, is not left marked owed once
+its timer ran, so the next refusal still arms a walk."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (zettel-workspace-test-host--refuse-a-call)
+    (zettel-workspace-test-host--adopt-lands)
+    (zettel-workspace-test-host--elapse)
+    ;; Act
+    (zettel-workspace-host--on-refused
+     "ws-1" "page-state" '(:cause (:arm :transferring-away :value (:address ""))))
+    (zettel-workspace-test-host--elapse)
+    ;; Assert
+    (should-not (plist-get (zettel-workspace-host--entry "ws-1") :refused-ask))))
+
+(ert-deftest zettel-workspace-test-host-the-users-switch-starts-the-delay-over ()
+  "With nothing owed, a selection the user made is refused as a first one is."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (zettel-workspace-host--put "ws-1" :refused-wait (cons 10 zettel-workspace-test-host--now-ms))
+    (setq zettel-workspace-test-host--select-answer '(:held))
+    ;; Act
+    (zettel-workspace-test-host--moving "ws-1" '("ws-1")
+      (zettel-workspace-host-request-switch "ws-1" 'cycle))
+    (zettel-workspace-host--on-refused "ws-1" "select" '(:cause (:arm :not-yet-adopted :value nil)))
+    ;; Assert
+    (should (= (car (car zettel-workspace-test-host--timers)) 0.2))))
+
+(ert-deftest zettel-workspace-test-host-switching-to-a-severed-workspace-walks-its-refusal ()
+  "The user's switch adopts a severed workspace that owes a walk, promotion or not."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (zettel-workspace-test-host--refuse-a-call)
+    (zettel-workspace-host--put "ws-1" :detached t)
+    (setq zettel-workspace-test-host--successor-pending t
+          zettel-workspace-test-host--select-answer '(:held))
+    ;; Act
+    (zettel-workspace-test-host--moving "ws-1" '("ws-1")
+      (zettel-workspace-host-request-switch "ws-1" 'cycle))
+    ;; Assert
+    (should (= (zettel-workspace-test-host--adopts) 2))))
+
+(ert-deftest zettel-workspace-test-host-an-event-during-a-walk-leaves-its-owed-ask-armed ()
+  "A walk in flight is left to its answer, and the ask beside it keeps its timer."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (zettel-workspace-test-host--refuse-a-call)
+    (zettel-workspace-host--begin-walk "ws-1" zettel-workspace-test-host--live :adopt "test")
+    ;; Act
+    (zettel-workspace-host--wake-asks "ws-1" "select")
+    ;; Assert
+    (should (= (zettel-workspace-test-host--adopts) 1))
+    (should (plist-get (zettel-workspace-host--entry "ws-1") :refused-ask))))
+
+(ert-deftest zettel-workspace-test-host-a-batch-that-fails-leaves-the-owed-walk-armed ()
+  "A link-up whose registration is lost in transport keeps what walks WS again."
+  (zettel-workspace-test-host--refused-for-long
+    (zettel-workspace-test-host--with-dirs '("ws-1")
+      ;; Arrange
+      (zettel-workspace-test-host--refuse-a-call)
+      (setq zettel-workspace-test-host--register-all-answer
+            (list :failure (list :kind :timeout :message "no answer")))
+      ;; Act
+      (zettel-workspace-host-on-link-up zettel-workspace-test-host--live)
+      ;; Assert
+      (should (plist-get (zettel-workspace-host--entry "ws-1") :refused-ask)))))
+
+(ert-deftest zettel-workspace-test-host-an-owed-walk-lets-a-registration-in-flight-land ()
+  "The ask that falls due while a batch registers WS waits again, and the
+registration that lands then ends it."
+  (zettel-workspace-test-host--refused-for-long
+    (zettel-workspace-test-host--with-dirs '("ws-1")
+      ;; Arrange
+      (zettel-workspace-test-host--refuse-a-call)
+      (setq zettel-workspace-test-host--register-all-answer '(:held))
+      (zettel-workspace-host-on-link-up zettel-workspace-test-host--live)
+      (let ((token (plist-get (plist-get (zettel-workspace-host--entry "ws-1") :reattach) :token)))
+        ;; Act
+        (zettel-workspace-test-host--elapse)
+        ;; Assert
+        (should (= (zettel-workspace-test-host--adopts) 1))
+        (should (plist-get (zettel-workspace-host--entry "ws-1") :refused-ask))
+        ;; Act
+        (zettel-workspace-host--register-settled
+         "ws-1" zettel-workspace-test-host--live token "link-up" "/tmp/ws-1" (zettel-workspace-test-host--ref))
+        ;; Assert
+        (should-not (plist-get (zettel-workspace-host--entry "ws-1") :reattach))
+        (should-not (plist-get (zettel-workspace-host--entry "ws-1") :refused-ask))))))
+
+(ert-deftest zettel-workspace-test-host-a-registration-refused-after-the-forget-makes-no-entry ()
+  "A registration answered `transferring_away' once WS is gone is one INFO record."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (zettel-workspace-host-forget "ws-1")
+    ;; Act
+    (zettel-workspace-host--record-registration
+     "ws-1" "/tmp/ws-1" :refused
+     '(:cause (:arm :transferring-away :value (:address "127.0.0.1:9001"))) "ws-1")
+    ;; Assert
+    (should-not (zettel-workspace-host--entry "ws-1"))
+    (should (zettel-workspace-test-host--logged-p :info "elisp.host.refusal-after-forget ws=ws-1"))
+    (should-not (zettel-workspace-test-host--logged-p :error "adopt-without-ref"))))
+
+(ert-deftest zettel-workspace-test-host-a-refusal-with-no-address-costs-nothing-owed ()
+  "A malformed `transferring_away' leaves a verb's owed walk armed, and a
+registration so refused is the failure it was."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (zettel-workspace-test-host--refuse-a-call)
+    (let ((malformed '(:arm :transferring-away :value (:address "")))
+          (token (zettel-workspace-host--begin-walk "ws-1" zettel-workspace-test-host--live :register "link-up")))
+      ;; Act
+      (zettel-workspace-host-handle-refusal "ws-1" malformed)
+      ;; Assert
+      (should (plist-get (zettel-workspace-host--entry "ws-1") :refused-ask))
+      ;; Act
+      (zettel-workspace-host--register-settled
+       "ws-1" zettel-workspace-test-host--live token "link-up" "/tmp/ws-1"
+       (zettel-workspace-host--record-registration
+        "ws-1" "/tmp/ws-1" :refused (list :cause malformed) "ws-1"))
+      ;; Assert
+      (should (zettel-workspace-host-detached-p "ws-1")))))
+
+(ert-deftest zettel-workspace-test-host-a-registration-handed-on-waits-its-turn ()
+  "A registration refused `transferring_away' while a walk is owed sends no adopt
+of its own, and is no failed registration."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (zettel-workspace-test-host--refuse-a-call)
+    (let ((token (zettel-workspace-host--begin-walk "ws-1" zettel-workspace-test-host--live :register "link-up")))
+      ;; Act
+      (zettel-workspace-host--register-settled
+       "ws-1" zettel-workspace-test-host--live token "link-up" "/tmp/ws-1"
+       (zettel-workspace-host--record-registration
+        "ws-1" "/tmp/ws-1" :refused
+        '(:cause (:arm :transferring-away :value (:address "127.0.0.1:9001"))) "ws-1")))
+    ;; Assert
+    (should (= (zettel-workspace-test-host--adopts) 1))
+    (should (plist-get (zettel-workspace-host--entry "ws-1") :refused-ask))
+    (should (zettel-workspace-test-host--logged-p :info "elisp.host.link-up-register-handed-over"))
+    (should-not (zettel-workspace-test-host--logged-p :error "register-failed"))))
+
+(ert-deftest zettel-workspace-test-host-a-stream-handed-on-with-no-address-waits-longer ()
+  "A stream refused `transferring_away' with no address, after adopts that land,
+is walked like any refusal rather than at once each time."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (zettel-workspace-test-host--adopt-lands)
+    (cl-flet ((refuse ()
+                (funcall (plist-get (zettel-workspace-host-stream "ws-1") :on-close)
+                         (list :error (list :kind :http :code "failed_precondition" :status nil
+                                            :message "WatchHostWorkspace closed the stream: transferring_away: moved")))))
+      ;; Act
+      (refuse)
+      (refuse)
+      ;; Assert
+      (should (= (zettel-workspace-test-host--adopts) 1))
+      (should (= (car (car zettel-workspace-test-host--timers)) 0.2)))))
+
+(ert-deftest zettel-workspace-test-host-a-newer-walk-cancels-the-adopt-an-older-one-owes ()
+  "A walk that supersedes another ends the adopt the older one waited to send."
+  (zettel-workspace-test-host--refused-for-long
+    ;; Arrange
+    (setq zettel-workspace-test-host--adopt-answer
+          (list :failure (list :kind :timeout :message "no answer")))
+    (zettel-workspace-test-host--push "ws-1" (list :arm :transferred :value nil))
+    ;; Act
+    (zettel-workspace-host--begin-walk "ws-1" zettel-workspace-test-host--live :register "link-up")
+    ;; Assert
+    (should-not (plist-get (zettel-workspace-host--entry "ws-1") :adopt-ask))))
 
 (ert-deftest zettel-workspace-test-host-adopt-transfer-deferred-is-info-not-an-error ()
   "The incumbent took the workspace back; that is news, not a failure."
@@ -4771,10 +5243,6 @@ retry is scheduled: retrying flipped the webview between the daemons."
       (should (equal (car zettel-workspace-test-host--calls)
                      (list "AdoptHostWorkspace" successor
                            (list :workspace (zettel-workspace-test-host--ref))))))))
-
-(defconst zettel-workspace-test-host--served-elsewhere
-  '(:arm :not-yet-adopted :value (:address "127.0.0.1:6666"))
-  "A `not_yet_adopted' naming the daemon that serves the workspace meanwhile.")
 
 (defmacro zettel-workspace-test-host--with-serving-conns (&rest body)
   "Run BODY with no connection kept for a serving daemon yet."

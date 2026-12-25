@@ -1014,16 +1014,29 @@ raises no fatal."
   "Every timer armed under `zettel-workspace-test-open-tabs--with-timers', newest first.
 Each is (SECONDS REPEAT FUNCTION); none is ever scheduled.")
 
+(defvar zettel-workspace-test-open-tabs--now-ms 0
+  "The Unix millisecond the fake clock stands at.")
+
+(defun zettel-workspace-test-open-tabs--run-timer ()
+  "Move the clock to the newest timer's instant and run it."
+  (let ((timer (car zettel-workspace-test-open-tabs--timers)))
+    (cl-incf zettel-workspace-test-open-tabs--now-ms (round (* 1000 (car timer))))
+    (funcall (nth 2 timer))))
+
 (defmacro zettel-workspace-test-open-tabs--with-timers (&rest body)
-  "Run BODY with every timer it arms recorded and never scheduled."
+  "Run BODY with every timer it arms recorded and never scheduled.
+The clock stands at `zettel-workspace-test-open-tabs--now-ms' until BODY moves it."
   (declare (indent 0))
   `(let ((zettel-workspace-test-open-tabs--timers nil)
+         (zettel-workspace-test-open-tabs--now-ms 1000000)
          (zettel-workspace--timers nil)
          (zettel-workspace--keyed-timers nil))
      (cl-letf (((symbol-function 'run-with-timer)
                 (lambda (seconds repeat function &rest _)
                   (push (list seconds repeat function) zettel-workspace-test-open-tabs--timers)
-                  (timer-create))))
+                  (timer-create)))
+               ((symbol-function 'zettel-workspace--now-unix-ms)
+                (lambda () zettel-workspace-test-open-tabs--now-ms)))
        ,@body)))
 
 (defun zettel-workspace-test-open-tabs--handover (id &optional cause)
@@ -1117,12 +1130,11 @@ and nothing is said of it: a daemon that adopts it may tell this editor nothing.
     ;; Assert
     (should (= (length zettel-workspace-test-open-tabs--requests) 1))
     (should (equal zettel-workspace-test-open-tabs--timers
-                   (list (list zettel-workspace-open-tabs--waiting-ask-seconds nil
-                               #'zettel-workspace-open-tabs--ask-owed))))
+                   (list (list 2.0 nil #'zettel-workspace-open-tabs--ask-waiting))))
     (should-not (member "a: moving to the new daemon; its tab opens once it has."
                         zettel-workspace-test-open-tabs--lines))
     ;; Act
-    (funcall (nth 2 (car zettel-workspace-test-open-tabs--timers)))
+    (zettel-workspace-test-open-tabs--run-timer)
     ;; Assert
     (should (= (length zettel-workspace-test-open-tabs--requests) 2)))))
 
@@ -1213,13 +1225,15 @@ Every daemon is reached at one shared address, so \"a\" stands there too."
     (should (= (length zettel-workspace-test-open-tabs--requests) 1))))
 
 (ert-deftest zettel-workspace-test-open-tabs-each-wake-asks-once-after-a-self-named-refusal ()
-  "A reattach, a walk, a link-up or the timer asks once more for a waiting tab."
+  "A reattach, a change of its row, a link-up or the timer asks once more for a
+waiting tab."
   (dolist (wake (list (lambda ()
                         (run-hook-with-args 'zettel-workspace-host-reattached-functions "a"))
                       (lambda ()
-                        (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a")))
+                        (zettel-workspace-test-open-tabs--walk
+                         (plist-put (zettel-workspace-test-open-tabs--row "a") :untabbed t)))
                       (lambda () (zettel-workspace-open-tabs--ask-owed 'conn))
-                      (lambda () (funcall (nth 2 (car zettel-workspace-test-open-tabs--timers))))))
+                      #'zettel-workspace-test-open-tabs--run-timer))
     (zettel-workspace-test-open-tabs--with-self-named-refusal
       ;; Arrange
       (should (= (length zettel-workspace-test-open-tabs--requests) 1))
@@ -1232,8 +1246,7 @@ Every daemon is reached at one shared address, so \"a\" stands there too."
   "A tab so refused is asked for again after the wait, by one single timer."
   (zettel-workspace-test-open-tabs--with-self-named-refusal
     (should (equal zettel-workspace-test-open-tabs--timers
-                   (list (list zettel-workspace-open-tabs--waiting-ask-seconds nil
-                               #'zettel-workspace-open-tabs--ask-owed))))))
+                   (list (list 2.0 nil #'zettel-workspace-open-tabs--ask-waiting))))))
 
 (ert-deftest zettel-workspace-test-open-tabs-a-reload-arms-the-ask-of-a-waiting-tab-again ()
   "A load after every timer was cancelled arms the ask again for a waiting tab."
@@ -1241,7 +1254,7 @@ Every daemon is reached at one shared address, so \"a\" stands there too."
     ;; Arrange
     (setq zettel-workspace-test-open-tabs--timers nil)
     ;; Act
-    (zettel-workspace-open-tabs--rearm-waiting-ask)
+    (zettel-workspace-open-tabs--arm-waiting-ask)
     ;; Assert
     (should (= (length zettel-workspace-test-open-tabs--timers) 1))))
 
@@ -1249,8 +1262,135 @@ Every daemon is reached at one shared address, so \"a\" stands there too."
   "A load arms nothing when no tab waits."
   (zettel-workspace-test-open-tabs--with
     (zettel-workspace-test-open-tabs--with-timers
-      (zettel-workspace-open-tabs--rearm-waiting-ask)
+      (zettel-workspace-open-tabs--arm-waiting-ask)
       (should-not zettel-workspace-test-open-tabs--timers))))
+
+(defun zettel-workspace-test-open-tabs--refuse-self-named (id)
+  "Refuse workspace ID in the newest request, naming the daemon it was asked of."
+  (zettel-workspace-test-open-tabs--frame
+   (zettel-workspace-test-open-tabs--served-elsewhere id "127.0.0.1:7777")
+   (1- (length zettel-workspace-test-open-tabs--requests))))
+
+(ert-deftest zettel-workspace-test-open-tabs-each-refusal-in-a-row-waits-longer ()
+  "A tab refused again and again is asked for twice as late each time, to a bound."
+  (zettel-workspace-test-open-tabs--with-self-named-refusal
+    ;; Act
+    (dotimes (_ 4)
+      (zettel-workspace-test-open-tabs--run-timer)
+      (zettel-workspace-test-open-tabs--refuse-self-named "a"))
+    ;; Assert
+    (should (equal (reverse (mapcar #'car zettel-workspace-test-open-tabs--timers))
+                   '(2.0 4.0 8.0 10.0 10.0)))
+    (should (= (length zettel-workspace-test-open-tabs--requests) 5))))
+
+(ert-deftest zettel-workspace-test-open-tabs-an-event-starts-the-wait-over ()
+  "A refusal after a reattach or a link-up waits as a first one does."
+  (dolist (event (list (lambda ()
+                         (run-hook-with-args 'zettel-workspace-host-reattached-functions "a"))
+                       (lambda () (zettel-workspace-open-tabs--ask-owed 'conn))))
+    (zettel-workspace-test-open-tabs--with-self-named-refusal
+      ;; Arrange
+      (zettel-workspace-test-open-tabs--run-timer)
+      (zettel-workspace-test-open-tabs--refuse-self-named "a")
+      (should (= (caar zettel-workspace-test-open-tabs--timers) 4.0))
+      ;; Act
+      (funcall event)
+      (zettel-workspace-test-open-tabs--refuse-self-named "a")
+      ;; Assert
+      (should (= (caar zettel-workspace-test-open-tabs--timers) 2.0)))))
+
+(ert-deftest zettel-workspace-test-open-tabs-what-is-no-news-of-a-waiting-tab-asks-nothing ()
+  "Another workspace's row and a dropped page leave a waiting tab to its time."
+  (dolist (other (list (lambda ()
+                         (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a")
+                                                          (zettel-workspace-test-open-tabs--row "b")))
+                       #'zettel-workspace-open-tabs--ask-owed))
+    (zettel-workspace-test-open-tabs--with-self-named-refusal
+      ;; Act
+      (funcall other)
+      ;; Assert
+      (should (= 1 (cl-count-if (lambda (request)
+                                  (cl-find "a" (car request)
+                                           :key (lambda (w) (plist-get (plist-get w :workspace) :id))
+                                           :test #'equal))
+                                zettel-workspace-test-open-tabs--requests))))))
+
+(ert-deftest zettel-workspace-test-open-tabs-a-tab-left-waiting-by-older-code-is-asked-for ()
+  "A waiting tab with no wait of its own, as the code before left it, starts one."
+  (zettel-workspace-test-open-tabs--with-self-named-refusal
+    ;; Arrange
+    (clrhash zettel-workspace-open-tabs--waits)
+    (setq zettel-workspace-test-open-tabs--timers nil
+          zettel-workspace-open-tabs--waiting-due-ms nil)
+    ;; Act
+    (zettel-workspace-open-tabs--arm-waiting-ask)
+    (zettel-workspace-test-open-tabs--run-timer)
+    ;; Assert
+    (should (= (length zettel-workspace-test-open-tabs--requests) 2))))
+
+(ert-deftest zettel-workspace-test-open-tabs-an-answered-tab-keeps-no-wait ()
+  "A tab that opened, was torn down or left the roster leaves no wait behind."
+  (dolist (end (list (lambda ()
+                       (zettel-workspace-test-open-tabs--run-timer)
+                       (zettel-workspace-test-open-tabs--frame
+                        (zettel-workspace-test-open-tabs--opened "a" :ready) 1))
+                     (lambda () (zettel-workspace-open-tabs-forget "a"))
+                     (lambda () (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "b")))))
+    (zettel-workspace-test-open-tabs--with-self-named-refusal
+      ;; Act
+      (funcall end)
+      ;; Assert
+      (should-not (gethash "a" zettel-workspace-open-tabs--waits)))))
+
+(ert-deftest zettel-workspace-test-open-tabs-tabs-refused-together-are-asked-for-in-one-request ()
+  "Tabs refused moments apart are named by one later request."
+  (zettel-workspace-test-open-tabs--with
+   (zettel-workspace-test-open-tabs--with-timers
+    ;; Arrange
+    (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a")
+                                     (zettel-workspace-test-open-tabs--row "b"))
+    (zettel-workspace-test-open-tabs--frame (zettel-workspace-test-open-tabs--handover "a" :not-yet-adopted))
+    (cl-incf zettel-workspace-test-open-tabs--now-ms 500)
+    (zettel-workspace-test-open-tabs--frame (zettel-workspace-test-open-tabs--handover "b" :not-yet-adopted))
+    ;; Act
+    (setq zettel-workspace-test-open-tabs--now-ms 1002000)
+    (zettel-workspace-open-tabs--ask-waiting)
+    ;; Assert
+    (should (equal (sort (zettel-workspace-test-open-tabs--asked) #'string<) '("a" "b"))))))
+
+(ert-deftest zettel-workspace-test-open-tabs-the-timer-moves-only-to-an-earlier-tab ()
+  "An armed ask stands for a tab due later, and gives way to one due sooner."
+  (dolist (case '((:due 1000000 :timers 1) (:due 1009000 :timers 2)))
+    (zettel-workspace-test-open-tabs--with
+     (zettel-workspace-test-open-tabs--with-timers
+      (cl-letf (((symbol-function 'zettel-workspace--timer-armed-p)
+                 (lambda (key) (and (assq key zettel-workspace--keyed-timers) t))))
+        ;; Arrange
+        (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a")
+                                         (zettel-workspace-test-open-tabs--row "b"))
+        (zettel-workspace-test-open-tabs--frame (zettel-workspace-test-open-tabs--handover "a" :not-yet-adopted))
+        (setq zettel-workspace-open-tabs--waiting-due-ms (plist-get case :due))
+        ;; Act
+        (zettel-workspace-test-open-tabs--frame (zettel-workspace-test-open-tabs--handover "b" :not-yet-adopted))
+        ;; Assert
+        (should (= (length zettel-workspace-test-open-tabs--timers) (plist-get case :timers))))))))
+
+(ert-deftest zettel-workspace-test-open-tabs-a-tab-not-yet-due-is-left-waiting ()
+  "The ask of one tab leaves another, refused much later, to its own wait."
+  (zettel-workspace-test-open-tabs--with
+   (zettel-workspace-test-open-tabs--with-timers
+    ;; Arrange
+    (zettel-workspace-test-open-tabs--walk (zettel-workspace-test-open-tabs--row "a")
+                                     (zettel-workspace-test-open-tabs--row "b"))
+    (zettel-workspace-test-open-tabs--frame (zettel-workspace-test-open-tabs--handover "a" :not-yet-adopted))
+    (cl-incf zettel-workspace-test-open-tabs--now-ms 1500)
+    (zettel-workspace-test-open-tabs--frame (zettel-workspace-test-open-tabs--handover "b" :not-yet-adopted))
+    ;; Act
+    (setq zettel-workspace-test-open-tabs--now-ms 1002000)
+    (zettel-workspace-open-tabs--ask-waiting)
+    ;; Assert
+    (should (equal (zettel-workspace-test-open-tabs--asked) '("a")))
+    (should (= (caar zettel-workspace-test-open-tabs--timers) 1.5)))))
 
 (ert-deftest zettel-workspace-test-open-tabs-a-later-ask-already-armed-is-not-put-off ()
   "A second refusal leaves the armed ask to run when it was going to."
