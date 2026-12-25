@@ -1133,16 +1133,16 @@ that is held is a daemon to dial, unless a dial already waits on it."
       ;; said it would.
       (let ((zettel-workspace-link-down-still-served
              (or (null ended) (zettel-workspace-link--ended-planned-p primary ended))))
-        (if ended
-            (zettel-workspace-link--primary-ended-down primary ended)
-          (zettel-workspace-link--primary-down primary)))))
+        (zettel-workspace-link--primary-ended-down primary ended))))
    (t (zettel-workspace-link--dial-owed-successor))))
 
 (defun zettel-workspace-link--primary-ended-down (conn outcome)
   "Take the link down because the primary CONN\='s stream ended with OUTCOME.
 No successor stands to promote.  A stream whose last frame was the
 planned ending (`zettel-workspace-link--ending-conn') went down on purpose and
-is recorded at INFO; any other end is a loss and is a WARNING."
+is recorded at INFO; any other end is a loss and is a WARNING.  OUTCOME is
+nil for a stream that still stands while no daemon accepts, which the
+caller has recorded."
   (if (zettel-workspace-link--ended-planned-p conn outcome)
       (progn
         ;; THE DAEMON SAID SO FIRST: a planned stand-down with no successor
@@ -1151,8 +1151,9 @@ is recorded at INFO; any other end is a loss and is a WARNING."
         (zettel-workspace--info '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.down-planned address={address}"
                           :address (prin1-to-string (zettel-workspace-connect-connection-address conn)))
         (zettel-workspace-link--primary-down conn t))
-    (zettel-workspace--warn '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.down outcome={outcome} address={address}" :outcome (prin1-to-string outcome)
-                      :address (prin1-to-string (zettel-workspace-connect-connection-address conn)))
+    (when outcome
+      (zettel-workspace--warn '(:zettel-workspace-central "the resident daemon link spans workspaces") "elisp.link.down outcome={outcome} address={address}" :outcome (prin1-to-string outcome)
+                        :address (prin1-to-string (zettel-workspace-connect-connection-address conn))))
     (zettel-workspace-link--primary-down conn)))
 
 (defun zettel-workspace-link--primary-down (conn &optional planned)

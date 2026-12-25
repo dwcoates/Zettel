@@ -1329,7 +1329,9 @@ accepts nothing, so the reconnect loop has to start one."
       (should-not zettel-workspace-link--pending-successor)
       (should-not zettel-workspace-link--successor-owed)
       (should zettel-workspace-link--reconnect-timer)
-      (should (zettel-workspace-test-link--logged-p :warn "elisp.link.successor-gone")))))
+      (should (zettel-workspace-test-link--logged-p :warn "elisp.link.successor-gone"))
+      ;; The old stream still stands, so nothing says it was lost.
+      (should-not (zettel-workspace-test-link--logged-p :warn "elisp.link.down outcome=")))))
 
 (ert-deftest zettel-workspace-test-link-the-tick-says-whether-the-old-daemon-still-serves ()
   "Only the successor is gone while the old stream stands, or ended as announced;
