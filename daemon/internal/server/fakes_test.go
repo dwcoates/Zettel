@@ -1682,6 +1682,10 @@ type fakeMerge struct {
 	// contextErr what each answers.
 	contextChanges []fakeContextChange
 	contextErr     error
+	// batchCalls is every batching verb asked, in words, and batchErr what each
+	// answers.
+	batchCalls []string
+	batchErr   error
 	// productionPauseScopes and productionResumeScopes are every pause and
 	// resume asked; productionPaused answers a pause and productionPauseErr
 	// fails either.
@@ -2140,6 +2144,26 @@ type fakeContextChange struct {
 func (f *fakeMerge) SetContextOptimization(_ context.Context, scope merge.RepositoryScope, change merge.ContextOptimizationChange) error {
 	f.contextChanges = append(f.contextChanges, fakeContextChange{scope: scope, change: change})
 	return f.contextErr
+}
+
+func (f *fakeMerge) SetBatching(_ context.Context, scope merge.RepositoryScope, on bool) error {
+	f.batchCalls = append(f.batchCalls, fmt.Sprintf("set %s %v", scope.ID, on))
+	return f.batchErr
+}
+
+func (f *fakeMerge) ChooseBatch(_ context.Context, ws ids.WorkspaceID, names []string, why string) error {
+	f.batchCalls = append(f.batchCalls, fmt.Sprintf("choose %s %v %s", ws, names, why))
+	return f.batchErr
+}
+
+func (f *fakeMerge) RepairBatch(_ context.Context, ws ids.WorkspaceID) error {
+	f.batchCalls = append(f.batchCalls, "repaired "+string(ws))
+	return f.batchErr
+}
+
+func (f *fakeMerge) DropFromBatch(_ context.Context, ws ids.WorkspaceID, merge, why string) error {
+	f.batchCalls = append(f.batchCalls, fmt.Sprintf("drop %s %s %s", ws, merge, why))
+	return f.batchErr
 }
 
 func (f *fakeMerge) ReleaseEscalation(_ context.Context, scope merge.RepositoryScope) error {

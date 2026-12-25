@@ -161,6 +161,7 @@ func mergeQueueStatusOf(status merge.QueueStatus) *zettelv1.MergeQueueStatus {
 		ContextOptimization: &zettelv1.MergeQueueStatusContextOptimization{
 			Compaction: status.ContextOptimization.Compaction, ModelSwitch: status.ContextOptimization.ModelSwitch},
 	}
+	out.Batching = batchingStatusOf(status.Batching)
 	// EVERY MERGE OUT OF LINE IS LISTED AFTER THE LINE: each repair slot's
 	// holder, then the merges awaiting each slot in the order each will be
 	// granted it (zettel.v1.MergeQueueStatus.entries).
@@ -200,6 +201,42 @@ func mergeQueueStatusOf(status merge.QueueStatus) *zettelv1.MergeQueueStatus {
 		})
 	}
 	out.Size = queueSizeOf(out)
+	return out
+}
+
+// batchingStatusOf renders whether a queue lands its merges in batches, and the
+// batch at hand.
+func batchingStatusOf(b merge.BatchingStatus) *zettelv1.MergeQueueStatusBatching {
+	if !b.On {
+		return &zettelv1.MergeQueueStatusBatching{Mode: &zettelv1.MergeQueueStatusBatching_Off{Off: &zettelv1.MergeQueueStatusBatchingOff{}}}
+	}
+	on := &zettelv1.MergeQueueStatusBatchingOn{}
+	switch {
+	case b.Batch != nil:
+		on.Stage = &zettelv1.MergeQueueStatusBatchingOn_Batch{Batch: batchStatusOf(*b.Batch)}
+	case !b.AskedAt.IsZero():
+		on.Stage = &zettelv1.MergeQueueStatusBatchingOn_Choosing{Choosing: &zettelv1.MergeQueueStatusBatchingChoosing{AskedAtMs: b.AskedAt.UnixMilli()}}
+	default:
+		on.Stage = &zettelv1.MergeQueueStatusBatchingOn_Idle{Idle: &zettelv1.MergeQueueStatusBatchingIdle{}}
+	}
+	return &zettelv1.MergeQueueStatusBatching{Mode: &zettelv1.MergeQueueStatusBatching_On{On: on}}
+}
+
+// batchStatusOf renders one batch.
+func batchStatusOf(b merge.BatchStatus) *zettelv1.MergeQueueStatusBatch {
+	out := &zettelv1.MergeQueueStatusBatch{Merges: b.Merges, Why: b.Why}
+	switch b.Stage {
+	case merge.BatchTesting:
+		out.Stage = &zettelv1.MergeQueueStatusBatch_Testing{Testing: &zettelv1.MergeQueueStatusBatchTesting{}}
+	case merge.BatchResolvingConflicts:
+		out.Stage = &zettelv1.MergeQueueStatusBatch_ResolvingConflicts{ResolvingConflicts: &zettelv1.MergeQueueStatusBatchResolvingConflicts{Merge: b.Resolving}}
+	case merge.BatchFixingTests:
+		out.Stage = &zettelv1.MergeQueueStatusBatch_FixingTests{FixingTests: &zettelv1.MergeQueueStatusBatchFixingTests{}}
+	case merge.BatchLanded:
+		out.Stage = &zettelv1.MergeQueueStatusBatch_Landed{Landed: &zettelv1.MergeQueueStatusBatchLanded{Head: b.Landed}}
+	default:
+		panic(fmt.Sprintf("server: a batch stands at no stage (%+v)", b))
+	}
 	return out
 }
 

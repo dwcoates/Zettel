@@ -1837,6 +1837,34 @@ like an improvement still needs that conversation. Code:
   its start, the test runner's first line, the runner's end, the
   verdict with its total, and a cut.
 
+## The merge queue lands merges in batches when it is told to
+
+Owner rulings, 2026-12-25. Off unless turned on, per repository
+(`zettel merge-queue batching on|off`). Code: `daemon/internal/merge/batching.go`
+(the mode), `batchround.go` (choosing), `batchrun.go` (the batch in the lead's
+worktree), `daemon/internal/wsm/queuebatching.go` (what is recorded).
+
+- **THE LEAD OWNS THE BATCH; THE DAEMON DOES THE MECHANICAL WORK.** The daemon
+  brings the merges together, gates, lands and deploys them, as it does the
+  lead's own finish. Every failure on the way goes to the merge queue lead,
+  never to the merges' own workspaces.
+- **AN ANSWER IS ALWAYS HAD, AND QUICKLY.** The daemon tells the lead which
+  merges are new since it was last told, each with its parent and its summary.
+  A lead that does not choose is asked once more, and then the first merge
+  waiting lands alone, recorded at WARN.
+- **THE LEAD PREFERS WHAT BELONGS TOGETHER**: the same subsystem or feature, and
+  the same parent.
+- **THE QUEUE'S ORDER STILL BINDS.** Front-placed merges go before the others, a
+  merge placed behind another never goes before it, and the merge at the front
+  may be passed over three times at most.
+- **A BATCH LANDS ONLY AS IT WAS GATED.** A main branch that moved, a branch that
+  changed or a merge that left sends it back to its gate.
+- **A BATCH NOBODY REPAIRS IS TAKEN APART**: each of its merges lands alone, and
+  one that fails alone leaves the queue.
+- A merge a batch cannot hold (its branch landed already or is gone, its commits
+  are under another identity, its gate is to be profiled, it lands elsewhere
+  than the main branch) takes the ordinary path between batches.
+
 ## A finished branch lands on master at once, with no question asked
 
 Owner policy, standing (2026-09-27). A branch whose work is done — its

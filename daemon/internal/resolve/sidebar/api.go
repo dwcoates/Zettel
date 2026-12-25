@@ -462,11 +462,31 @@ type QueueEntry struct {
 	// Repair is what a merge out of line is doing (MergeQueue.Remediating),
 	// QueueRepairNone for one in line.
 	Repair QueueRepair
+	// Batch is where the batch the merge is landed in stands, BatchNone for a
+	// merge in none. A merge of a batch runs nothing of its own, so it is not
+	// Admitted until the batch landed, and is drawn at the batch's work.
+	Batch BatchStep
 	// Stages are the merge's stages so far, read from its ledger, as the
 	// row's detail panel draws them (frontend.v1.RosterRowDetail.merge_stages).
 	// Only a merge at active work carries them.
 	Stages []*frontendv1.RosterRowDetailMergeStage
 }
+
+// BatchStep is where a batch of merges landed together stands.
+type BatchStep int
+
+const (
+	// BatchNone is no batch.
+	BatchNone BatchStep = iota
+	// BatchTesting: its merges are brought together and tested, or land.
+	BatchTesting
+	// BatchResolvingConflicts: the merge queue lead resolves a conflict in it.
+	BatchResolvingConflicts
+	// BatchFixingTests: the merge queue lead repairs anything else in it.
+	BatchFixingTests
+	// BatchDeploying: it landed, and its deploy is under way or checked.
+	BatchDeploying
+)
 
 // FooterStatus is the footer resolver's answers to what a workspace's strip
 // shows: the status every roster row projects (footer.Resolver.Status), the

@@ -134,6 +134,36 @@ func TestAQueueMembersRowCarriesItsStanding(t *testing.T) {
 	}
 }
 
+func TestAMergeInABatchDrawsTheBatchsStep(t *testing.T) {
+	tests := []struct {
+		name  string
+		step  sidebar.BatchStep
+		pause *wsm.MergeQueuePause
+		want  string
+	}{
+		{name: "in no batch it waits", step: sidebar.BatchNone, want: "waiting:1"},
+		{name: "being tested", step: sidebar.BatchTesting, want: "active:testing"},
+		{name: "being tested in a paused queue", step: sidebar.BatchTesting, pause: &wsm.MergeQueuePause{}, want: "active:paused"},
+		{name: "with the lead for a conflict", step: sidebar.BatchResolvingConflicts, want: "active:resolving conflicts"},
+		{name: "with the lead for its tests", step: sidebar.BatchFixingTests, want: "active:fixing tests"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, _ := newResolver(t)
+			r.SetRegistry(newQueueFixture().reg)
+
+			// Act
+			r.SetMergeQueue(theRepo, sidebar.MergeQueue{Pause: tt.pause, Line: []sidebar.QueueEntry{{Workspace: "w-wait-1", Batch: tt.step}}})
+
+			// Assert
+			if got := standingName(openRowOf(t, latest(t, r), "w-wait-1").GetRow().GetQueue()); got != tt.want {
+				t.Fatalf("standing = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestAMergeOutOfLineDrawsTheRepairItStandsAt(t *testing.T) {
 	tests := []struct {
 		name   string

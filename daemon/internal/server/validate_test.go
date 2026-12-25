@@ -678,6 +678,33 @@ func TestEachRequestValidatorNamesTheFieldItRefusesWithTargetsAndSources(t *test
 				r.GetStandard().DeployHooks = &zettelv1.CreateWorkspaceDeployHooks{PostDeploy: []*repoconfigv1.Hook{{Hook: &repoconfigv1.Hook_Builtin{Builtin: &repoconfigv1.HookBuiltIn{}}}}}
 			}))
 		}, field: "standard.deploy_hooks.post_deploy[0]"},
+		{name: "batching of no repository", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_Batching{Batching: &zettelv1.UpdateMergeQueueBatching{Mode: &zettelv1.UpdateMergeQueueBatching_On{On: &zettelv1.UpdateMergeQueueBatchingOn{}}}}})
+		}, field: "batching.repository"},
+		{name: "batching neither on nor off", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_Batching{Batching: &zettelv1.UpdateMergeQueueBatching{Repository: &workspacev1.RepositoryRef{Id: "repo-1", Dir: "/tmp/repo"}}}})
+		}, field: "batching.mode"},
+		{name: "a batch from the user", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Repaired{Repaired: &zettelv1.UpdateMergeQueueBatchRepaired{}}}}})
+		}, field: "requester"},
+		{name: "a batch saying nothing", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{}}})
+		}, field: "batch.word"},
+		{name: "a batch of no merge", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Why: "x"}}}}})
+		}, field: "batch.choose.merges"},
+		{name: "a batch with a blank merge", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: []string{"a", " "}, Why: "x"}}}}})
+		}, field: "batch.choose.merges[1]"},
+		{name: "a batch with no reason", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: []string{"a"}}}}}})
+		}, field: "batch.choose.why"},
+		{name: "a drop of no merge", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Drop{Drop: &zettelv1.UpdateMergeQueueBatchDrop{Why: "x"}}}}})
+		}, field: "batch.drop.merge"},
+		{name: "a drop with no reason", check: func() *connect.Error {
+			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Drop{Drop: &zettelv1.UpdateMergeQueueBatchDrop{Merge: "a"}}}}})
+		}, field: "batch.drop.why"},
 		{name: "a resume naming its repository by nothing", check: func() *connect.Error {
 			return validateUpdateMergeQueueRequest(&zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
 				Action: &zettelv1.UpdateMergeQueueRequest_Resume{Resume: &zettelv1.UpdateMergeQueueResume{Repository: &workspacev1.RepositoryRef{}}}})

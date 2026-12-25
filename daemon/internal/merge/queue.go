@@ -189,8 +189,19 @@ func (o *orchestrator) pauseRepos(ctx context.Context, op string, repos []wsm.Re
 		return errors.Join(suspended, o.redrawPaused(ctx, op, changed))
 	}
 	redrawn := o.redrawPaused(ctx, op, changed)
+	batch := false
 	for _, repo := range repos {
 		o.kick(repo)
+		// A BATCH THE PAUSE STOPPED AT ITS STEP is its lead's finish, which a
+		// pass takes up (batchPaused).
+		underWay, _, err := o.batchUnderWay(ctx, repo)
+		if err != nil {
+			return errors.Join(redrawn, err)
+		}
+		batch = batch || underWay != nil
+	}
+	if batch {
+		o.checkAgain(context.WithoutCancel(ctx))
 	}
 	return redrawn
 }
@@ -511,6 +522,9 @@ const (
 	// (causeFailed, whose off-queue arm and queue change it shares) for the
 	// user to answer the gate and requeue it.
 	CauseColdGateAnswerFailed AbandonCause = causeFailed
+	// CauseBatchDropped is a merge the merge queue lead took out of a batch, or
+	// that failed in a batch of its own (batchrun.go).
+	CauseBatchDropped AbandonCause = "dropped_from_batch"
 	// CausePromptStepAside is a waiting merge stepping off its queue for an
 	// imperative prompt its workspace was sent (stepaside.go). The request
 	// stands off the queue, and the workspace's next turn end puts it back in
@@ -560,6 +574,7 @@ var abandonSummaries = map[AbandonCause]string{
 	CauseDisabled:             "the workspace is disabled; the merge waits at its place in line until it is enabled",
 	CauseColdGate:             "the workspace's session parked at its cold gate; the merge waits at its place in line until the gate is passed",
 	CauseBackloggedAtColdGate: "the workspace was backlogged at its cold gate while this merge was waiting in the queue",
+	CauseBatchDropped:         "the merge queue lead took this merge out of its batch",
 	CausePromptStepAside:      "the workspace was sent an imperative prompt, so this merge stepped off the queue until the workspace has done the work",
 	CauseColdGateAnswerFailed: "the queue could not answer the workspace's cold gate by a compaction; the merge left the queue, and the gate stands for the user to answer before the merge is requeued",
 }
@@ -594,7 +609,7 @@ func (c AbandonCause) releases() bool {
 // parked (parkQueued) is brought back up for it (returnSession). A close, a
 // shutdown, a backlog at a cold gate or a failed gate answer leave it parked.
 func (c AbandonCause) returnsSession() bool {
-	return c == CauseUserDrop || c == CauseUserDequeue || c == CauseAheadDidNotLand
+	return c == CauseUserDrop || c == CauseUserDequeue || c == CauseAheadDidNotLand || c == CauseBatchDropped
 }
 
 // requeues reports whether C puts the merge back at its place in line rather
@@ -1267,6 +1282,9 @@ func (o *orchestrator) queuedSentence(ws ids.WorkspaceID, cause AbandonCause, en
 	if cause == CauseAheadDidNotLand {
 		return fmt.Sprintf("the merge %s this one was placed behind left the queue without landing (%s)", entry.WaitsOnName, entry.WaitsOnLeft)
 	}
+	if cause == CauseBatchDropped {
+		return o.batchDropSentence(ws)
+	}
 	return o.abandonedSentence(ws, cause, false)
 }
 
@@ -1833,6 +1851,14 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	if !o.enterAdmission() {
 		return "", nil, false, nil
 	}
+	// THE NEXT BATCH'S ROUND STARTS WITH THE LINE LET GO: it suspends what runs
+	// in the queue and may admit through it.
+	batchDue := false
+	defer func() {
+		if batchDue {
+			o.startBatchRound(repo)
+		}
+	}()
 	defer o.leaveAdmission()
 	line := o.lineLock(repo)
 	line.Lock()
@@ -1899,6 +1925,20 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	if failed, found := aheadFailed(entries); found {
 		o.failBehind(ctx, repo, failed)
 		return "", nil, false, nil
+	}
+	// A QUEUE THAT BATCHES admits only what needs no batch (batchAdmissible);
+	// with none of those to admit, its next batch is due (batchround.go).
+	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
+	if err != nil {
+		return "", nil, false, err
+	}
+	if mode.Enabled {
+		waiting := len(entries) > 0
+		entries = batchAdmissible(mode, entries)
+		if _, found, _ := nextInLine(entries, o.awayOf); !found {
+			batchDue = waiting
+			return "", nil, false, nil
+		}
 	}
 	// A MERGE THAT TOUCHES A WORKSPACE THIS DAEMON DOES NOT SERVE IS PASSED
 	// OVER, at any place in line (owner ruling, 2026-11-15; awayOf): an older

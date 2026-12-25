@@ -177,6 +177,10 @@ func describeUpdateQueueRefusal(ws string, e *zettelv1.UpdateMergeQueueError) (s
 			r.IndexOutOfRange.GetIndex(), r.IndexOutOfRange.GetWaiting(), ws), nil
 	case *zettelv1.UpdateMergeQueueError_MoveBlocked:
 		return describeMoveBlocked(ws, r.MoveBlocked)
+	case *zettelv1.UpdateMergeQueueError_NoMergeQueueLead:
+		return "the repository has no merge queue lead to choose its batches: its lifecycle config sets no deploy_checks", nil
+	case *zettelv1.UpdateMergeQueueError_BatchRefused:
+		return describeBatchRefused(r.BatchRefused)
 	}
 	return "", undescribed("updating the merge queue", e)
 }
@@ -223,4 +227,29 @@ func describeQueueUnsubscribeRefusal(subscriber string, e *zettelv1.UnsubscribeM
 		return noRepositoryFlag, nil
 	}
 	return "", undescribed("unsubscribing "+subscriber+" from the merge queues", e)
+}
+
+// describeBatchRefused says why the merge queue lead's word on a batch was
+// refused, naming every merge it got wrong with the names closest to it, so one
+// corrected command answers them all.
+func describeBatchRefused(r *zettelv1.UpdateMergeQueueBatchRefused) (string, error) {
+	switch why := r.GetCause().(type) {
+	case *zettelv1.UpdateMergeQueueBatchRefused_NotAsked:
+		return "the queue waits for no batch now: it was chosen already, the queue is held, or the time to answer passed", nil
+	case *zettelv1.UpdateMergeQueueBatchRefused_NotRepairing:
+		return "no batch is with you for repair", nil
+	case *zettelv1.UpdateMergeQueueBatchRefused_Unfinished:
+		return "the repair is not finished: " + why.Unfinished.GetWhy(), nil
+	case *zettelv1.UpdateMergeQueueBatchRefused_Merges:
+		lines := []string{"nothing was changed; correct these merges and send the whole command again:"}
+		for _, m := range why.Merges.GetRefused() {
+			line := fmt.Sprintf("- %s: %s", m.GetName(), m.GetWhy())
+			if closest := m.GetClosest(); len(closest) > 0 {
+				line += "; the closest names are " + strings.Join(closest, ", ")
+			}
+			lines = append(lines, line)
+		}
+		return strings.Join(lines, "\n"), nil
+	}
+	return "", fmt.Errorf("the refused batch names no cause (%v)", r)
 }

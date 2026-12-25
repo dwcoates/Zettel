@@ -27,6 +27,9 @@ type QueueStatus struct {
 	// ContextOptimization is what the queue does to the context of a workspace
 	// entering it (queuecontext.go).
 	ContextOptimization wsm.QueueContextOptimization
+	// Batching is whether the queue lands its merges in batches, and the batch
+	// at hand (batching.go).
+	Batching BatchingStatus
 }
 
 // Status implements Orchestrator.
@@ -90,7 +93,12 @@ func (o *orchestrator) Status(ctx context.Context, scope *RepositoryScope) ([]Qu
 			o.deps.Log.Global().Error(op, "could not read what a repository's queue does to the context of a workspace entering it", dlog.WithCause(dlog.Context{"repository": string(repository.ID)}, err))
 			return nil, fmt.Errorf("merge: reading the context optimization of %s: %w", repository.ID, err)
 		}
-		status := QueueStatus{Repository: repository, Queue: queue, OffQueue: off, DeployCheck: deployCheck, ContextOptimization: optimization}
+		batching, err := o.batchingStatusOf(ctx, key)
+		if err != nil {
+			o.deps.Log.Global().Error(op, "could not read whether a repository's queue lands its merges in batches", dlog.WithCause(dlog.Context{"repository": string(repository.ID)}, err))
+			return nil, fmt.Errorf("merge: reading the batching of %s: %w", repository.ID, err)
+		}
+		status := QueueStatus{Repository: repository, Queue: queue, OffQueue: off, DeployCheck: deployCheck, ContextOptimization: optimization, Batching: batching}
 		if deploying != nil {
 			member := deployingMember(*deploying)
 			status.Deploying = &member

@@ -1567,6 +1567,18 @@ func validateUpdateMergeQueueRequest(req *zettelv1.UpdateMergeQueueRequest) *con
 		}
 		return validateRepositoryRef("context_optimization.repository", context.GetRepository())
 	}
+	if batching := req.GetBatching(); batching != nil {
+		if batching.Repository == nil {
+			return invalid("batching.repository", "a batching mode names the repository whose queue it is")
+		}
+		if batching.GetMode() == nil {
+			return invalid("batching.mode", "batching is turned on or off")
+		}
+		return validateRepositoryRef("batching.repository", batching.GetRepository())
+	}
+	if batch := req.GetBatch(); batch != nil {
+		return validateMergeQueueBatch(req, batch)
+	}
 	if release := req.GetReleaseEscalation(); release != nil {
 		if release.Repository == nil {
 			return invalid("release_escalation.repository", "a release names the repository whose queue the escalation holds")
@@ -2345,6 +2357,39 @@ func validateRowLabel(field string, row *frontendv1.FeedId, label, why string) *
 	}
 	if label == "" {
 		return invalid(field+".label", why)
+	}
+	return nil
+}
+
+// validateMergeQueueBatch checks the merge queue lead's word on a batch: a
+// workspace says it, and it is whole.
+func validateMergeQueueBatch(req *zettelv1.UpdateMergeQueueRequest, batch *zettelv1.UpdateMergeQueueBatch) *connect.Error {
+	if requesterID(req.GetRequester()) == nil {
+		return invalid("requester", "only a repository's merge queue lead speaks for a batch")
+	}
+	switch word := batch.GetWord().(type) {
+	case *zettelv1.UpdateMergeQueueBatch_Choose:
+		if len(word.Choose.GetMerges()) == 0 {
+			return invalid("batch.choose.merges", "a batch names at least one merge")
+		}
+		for i, name := range word.Choose.GetMerges() {
+			if strings.TrimSpace(name) == "" {
+				return invalid(fmt.Sprintf("batch.choose.merges[%d]", i), "a merge's name is not blank")
+			}
+		}
+		if strings.TrimSpace(word.Choose.GetWhy()) == "" {
+			return invalid("batch.choose.why", "a batch says why its merges land together")
+		}
+	case *zettelv1.UpdateMergeQueueBatch_Repaired:
+	case *zettelv1.UpdateMergeQueueBatch_Drop:
+		if strings.TrimSpace(word.Drop.GetMerge()) == "" {
+			return invalid("batch.drop.merge", "the merge taken out of the batch is named")
+		}
+		if strings.TrimSpace(word.Drop.GetWhy()) == "" {
+			return invalid("batch.drop.why", "a merge taken out of its batch is told why")
+		}
+	default:
+		return invalid("batch.word", "the word is a choice, a finished repair or a dropped merge")
 	}
 	return nil
 }

@@ -98,6 +98,14 @@ type orchestrator struct {
 	// checking marks the checks whose intake round runs now (Check): one
 	// round per check at a time. Guarded by mu.
 	checking map[checkClaim]bool
+	// batchRounds are the rounds making a queue's next batch, by repository: one
+	// at a time (batchround.go). batchDrops say why a merge being taken out of its
+	// batch leaves the queue, by workspace, while it does (leaveBatch). Guarded by
+	// mu.
+	batchRounds map[wsm.RepoKey]*batchRound
+	batchDrops  map[ids.WorkspaceID]string
+	// batchChoiceBound is batchChoiceBound; a test gives the lead no time.
+	batchChoiceBound time.Duration
 	// remediationRuns are the remediation finishes running here, by
 	// workspace: one run per finish at a time (finishrun.go). Guarded by mu.
 	remediationRuns map[ids.WorkspaceID]*finishRun
@@ -411,6 +419,9 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		repoLocks:          map[wsm.RepoKey]*repoLock{},
 		checking:           map[checkClaim]bool{},
 		remediationRuns:    map[ids.WorkspaceID]*finishRun{},
+		batchRounds:        map[wsm.RepoKey]*batchRound{},
+		batchDrops:         map[ids.WorkspaceID]string{},
+		batchChoiceBound:   batchChoiceBound,
 		finishMoves:        map[ids.WorkspaceID]finishMove{},
 		kicked:             map[wsm.RepoKey]bool{},
 		syncing:            map[wsm.RepoKey]bool{},
