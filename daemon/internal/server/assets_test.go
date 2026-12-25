@@ -1,8 +1,11 @@
 package server
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -394,6 +397,62 @@ func TestPageLoadAssetsAreRecordedAtTheirLevels(t *testing.T) {
 			// Assert.
 			if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: tt.wantLevel, Operation: "daemon.server.assets", Message: tt.wantMsg}); !ok {
 				t.Fatalf("records = %+v, want a %s %q record", log.Records(), tt.wantLevel, tt.wantMsg)
+			}
+		})
+	}
+}
+
+// cutWriter is a response whose connection is gone after KEEP bytes.
+type cutWriter struct {
+	*httptest.ResponseRecorder
+	keep int
+}
+
+func (w *cutWriter) Write(p []byte) (int, error) {
+	if len(p) <= w.keep {
+		w.keep -= len(p)
+		return len(p), nil
+	}
+	n := w.keep
+	w.keep = 0
+	return n, errors.New("broken pipe")
+}
+
+// TestAnAssetCutBeforeItsEndIsRecorded pins the record of a bundle a page never
+// received whole, which leaves the page blank (2026-12-25).
+func TestAnAssetCutBeforeItsEndIsRecorded(t *testing.T) {
+	tests := []struct {
+		name    string
+		keep    int
+		wantCut bool
+	}{
+		{name: "an answer cut", keep: 4, wantCut: true},
+		{name: "an answer sent whole", keep: 1 << 20},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			log := dlog.NewTestLogger()
+			h := newHarness(t, func(deps *Deps) { deps.Log = &fakeSurfaces{global: log, workspace: log} })
+			target := filepath.Join(h.WebappDist, "assets/app-1.js")
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+				t.Fatalf("make the asset's directory: %v", err)
+			}
+			if err := os.WriteFile(target, []byte("0123456789"), 0o644); err != nil {
+				t.Fatalf("write the asset: %v", err)
+			}
+
+			// Act.
+			h.Server.(*server).assets().ServeHTTP(&cutWriter{ResponseRecorder: httptest.NewRecorder(), keep: tt.keep},
+				httptest.NewRequest(http.MethodGet, "/assets/app-1.js", nil))
+
+			// Assert.
+			record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: "daemon.server.assets", Message: "an asset's answer was cut before its end"})
+			if ok != tt.wantCut {
+				t.Fatalf("recorded a cut: %v, want %v: %+v", ok, tt.wantCut, log.Records())
+			}
+			if ok && (fmt.Sprint(record.Context["sent"]) != "4" || fmt.Sprint(record.Context["size"]) != "10" || record.Context["cause"] != "broken pipe") {
+				t.Fatalf("record = %+v, want 4 of 10 bytes sent and the cause", record.Context)
 			}
 		})
 	}

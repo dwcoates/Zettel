@@ -3102,6 +3102,64 @@ nowhere."
     (should (equal (cadr (car zettel-workspace-test-wh--calls)) 'zettel-workspace--webhost-on-page-boot))
     (should (string-search "window.zettelPage" (caar zettel-workspace-test-wh--calls)))))
 
+;;;; ---- A page that lost one of its files ----
+
+(defun zettel-workspace-test-wh--page-boot (ws started &rest errors)
+  "WS's page answers its boot read: STARTED or not, having kept ERRORS."
+  (zettel-workspace--webhost-on-page-boot
+   (json-serialize (list :started (if started t :false) :workspace (concat "id-" ws)
+                         :hooked t :errors (vconcat errors)))))
+
+(ert-deftest zettel-workspace-test-wh-the-boot-script-asks-for-the-documents-workspace ()
+  "The boot answer names the workspace, which is how its view is found."
+  (should (string-search "workspace:new URLSearchParams(location.search).get('workspace')"
+                         (zettel-workspace--webview-boot-script "zettelPage"))))
+
+(ert-deftest zettel-workspace-test-wh-a-page-that-lost-a-file-is-loaded-again-once ()
+  "A blank page asks for nothing itself, so Emacs loads it again, once per loss."
+  (zettel-workspace-test-wh--with-host
+    (zettel-workspace-webhost-ensure-page "alpha" 'shown)
+    (setq zettel-workspace-test-wh--navigated nil)
+    (zettel-workspace-test-wh--capturing
+      ;; Act
+      (zettel-workspace-test-wh--page-boot "alpha" nil "failed to load: http://h/assets/app-1.js")
+      ;; Assert
+      (should (equal (mapcar #'car zettel-workspace-test-wh--navigated) (list (zettel-workspace-test-wh--view-xw "alpha"))))
+      (should (zettel-workspace-test-wh--logged-p 'info "elisp.webhost.page-loaded-again id=id-alpha"))
+      ;; Act: the second load loses it too.
+      (zettel-workspace-test-wh--page-boot "alpha" nil "failed to load: http://h/assets/app-1.js")
+      ;; Assert
+      (should (= (length zettel-workspace-test-wh--navigated) 1))
+      (should (zettel-workspace-test-wh--logged-p 'error "elisp.webhost.page-lost-twice id=id-alpha")))))
+
+(ert-deftest zettel-workspace-test-wh-a-page-that-started-may-be-loaded-again-for-a-later-loss ()
+  "A page that started has mended, so its next loss is a loss of its own."
+  (zettel-workspace-test-wh--with-host
+    (zettel-workspace-webhost-ensure-page "alpha" 'shown)
+    (setq zettel-workspace-test-wh--navigated nil)
+    ;; Act
+    (zettel-workspace-test-wh--page-boot "alpha" nil "failed to load: http://h/assets/app-1.js")
+    (zettel-workspace-test-wh--page-boot "alpha" t)
+    (zettel-workspace-test-wh--page-boot "alpha" nil "failed to load: http://h/assets/app-1.js")
+    ;; Assert
+    (should (= (length zettel-workspace-test-wh--navigated) 2))))
+
+(ert-deftest zettel-workspace-test-wh-only-a-lost-file-loads-a-page-again ()
+  "A page that started, one that threw, and one no view holds are left alone."
+  (pcase-dolist (`(,ws ,started . ,errors)
+                 '(("alpha" t "failed to load: http://h/assets/icon.png")
+                   ("alpha" nil "error: ReferenceError")
+                   ("alpha" nil)
+                   ("gone" nil "failed to load: http://h/assets/app-1.js")))
+    (ert-info ((format "%s %s %s" ws started errors))
+      (zettel-workspace-test-wh--with-host
+        (zettel-workspace-webhost-ensure-page "alpha" 'shown)
+        (setq zettel-workspace-test-wh--navigated nil)
+        ;; Act
+        (apply #'zettel-workspace-test-wh--page-boot ws started errors)
+        ;; Assert
+        (should-not zettel-workspace-test-wh--navigated)))))
+
 (ert-deftest zettel-workspace-test-wh-page-buffers-name-each-view-by-workspace ()
   "Every page view standing is listed under its workspace's name."
   (zettel-workspace-test-wh--with-host
