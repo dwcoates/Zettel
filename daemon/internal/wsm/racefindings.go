@@ -212,6 +212,13 @@ func (s *store) RecordGateFailures(ctx context.Context, repo RepoKey, failures [
 // answers every finding a pass promoted, and every pass that promoted nothing
 // while candidates of its test stand under other digests, in the order of
 // PASSES.
+//
+// THE PASSES ARE MATCHED OFF THE CONNECTION. A run passes tens of thousands of
+// tests and nearly every one matches no candidate, so a query for each held
+// the state database's one connection for about a second after every run
+// (2026-12-23). One short read takes the candidates (raceCandidatesIn), the
+// passes are matched against them in memory (planRaces), and only a match
+// opens a transaction (settleRaces), which reads the matched candidates again.
 func (s *store) PromoteRaces(ctx context.Context, repo RepoKey, passes []TestPass) (RacePromotions, error) {
 	const op = "daemon.wsm.promote_races"
 	fields := dlog.Context{"repo": string(repo), "passes": len(passes)}
@@ -228,16 +235,110 @@ func (s *store) PromoteRaces(ctx context.Context, repo RepoKey, passes []TestPas
 			return RacePromotions{}, err
 		}
 	}
+	// A READ-ONLY HANDLE REFUSES EVERY PROMOTION, before the read, so the
+	// refusal never depends on what the passes match.
+	if s.ReadOnly() {
+		s.log.Error(op, "refused a write on a read-only handle", withError(fields, ErrReadOnly))
+		return RacePromotions{}, ErrReadOnly
+	}
+	if len(passes) == 0 {
+		return RacePromotions{}, nil
+	}
+	var candidates []raceCandidate
+	if err := s.read(ctx, op, fields, func(ctx context.Context) (err error) {
+		candidates, err = raceCandidatesIn(ctx, s.q(ctx), string(key))
+		return err
+	}); err != nil {
+		return RacePromotions{}, err
+	}
+	return s.settleRaces(ctx, op, fields, string(key), planRaces(candidates, passes))
+}
+
+// raceCandidate is one gate failure awaiting a pass, by what a pass is matched
+// on and what an unmatched one answers.
+type raceCandidate struct {
+	ref           RaceFindingRef
+	digest, merge string
+}
+
+// raceCandidatesIn reads every candidate of REPO through Q, ordered by test,
+// digest and merge. The primary key holds every column it names, so the read
+// never touches a failure's text.
+func raceCandidatesIn(ctx context.Context, q sqlrows.Querier, repo string) ([]raceCandidate, error) {
+	return sqlrows.ListRows(ctx, q, `SELECT suite, test, inputs_digest, merge_name FROM queue_gate_failures WHERE repo_key = ? ORDER BY suite, test, inputs_digest, merge_name`, scanRaceCandidate, repo)
+}
+
+// scanRaceCandidate decodes a suite, test, inputs_digest, merge_name row.
+func scanRaceCandidate(r interface{ Scan(...any) error }) (raceCandidate, error) {
+	var c raceCandidate
+	return c, r.Scan(&c.ref.Suite, &c.ref.Test, &c.digest, &c.merge)
+}
+
+// raceStep is what one pass comes to: UNMATCHED when candidates of its test
+// stand only under other digests, and a promotion of PASS's candidates when
+// nil.
+type raceStep struct {
+	pass      TestPass
+	unmatched *UnmatchedPass
+}
+
+// planRaces matches PASSES in order against CANDIDATES, answering a step for
+// each pass that matches one or is unmatched, and none for a pass whose test
+// has no candidate. A matched pass takes its candidates, so a later pass of
+// the same test is judged against what is left, as it is once the promotion
+// is written.
+func planRaces(candidates []raceCandidate, passes []TestPass) []raceStep {
+	standing := make(map[RaceFindingRef][]raceCandidate)
+	for _, c := range candidates {
+		standing[c.ref] = append(standing[c.ref], c)
+	}
+	var steps []raceStep
+	for _, p := range passes {
+		of := standing[p.Ref]
+		if len(of) == 0 {
+			continue
+		}
+		left := slices.DeleteFunc(slices.Clone(of), func(c raceCandidate) bool { return c.digest == p.InputsDigest })
+		if len(left) == len(of) {
+			steps = append(steps, raceStep{pass: p, unmatched: unmatchedAmong(p, of)})
+			continue
+		}
+		standing[p.Ref] = left
+		steps = append(steps, raceStep{pass: p})
+	}
+	return steps
+}
+
+// settleRaces promotes the candidates of REPO that STEPS matched, answering
+// what every step came to, in order. Steps that matched none open no
+// transaction and commit nothing.
+//
+// THE CANDIDATES ARE READ AGAIN INSIDE THE TRANSACTION, since another writer
+// may have taken one after the read the steps were planned from. Such a pass
+// promotes nothing, and is unmatched when candidates of its test still stand.
+func (s *store) settleRaces(ctx context.Context, op string, fields dlog.Context, repo string, steps []raceStep) (RacePromotions, error) {
 	var out RacePromotions
-	err = s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
+	if !slices.ContainsFunc(steps, func(step raceStep) bool { return step.unmatched == nil }) {
+		for _, step := range steps {
+			out.Unmatched = append(out.Unmatched, *step.unmatched)
+		}
+		s.log.Debug(op, "no pass matched a gate failure awaiting one; nothing was written", dlog.Merge(fields, dlog.Context{"unmatched": len(out.Unmatched)}))
+		return out, nil
+	}
+	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		out = RacePromotions{}
-		for _, p := range passes {
-			promoted, err := promoteRace(ctx, tx, string(key), p)
+		for _, step := range steps {
+			if step.unmatched != nil {
+				out.Unmatched = append(out.Unmatched, *step.unmatched)
+				continue
+			}
+			p := step.pass
+			promoted, err := promoteRace(ctx, tx, repo, p)
 			if err != nil {
 				return err
 			}
 			if promoted == nil {
-				unmatched, err := unmatchedPass(ctx, tx, string(key), p)
+				unmatched, err := unmatchedPass(ctx, tx, repo, p)
 				if err != nil {
 					return err
 				}
@@ -246,7 +347,7 @@ func (s *store) PromoteRaces(ctx context.Context, repo RepoKey, passes []TestPas
 				}
 				continue
 			}
-			finding, found, err := raceFindingIn(ctx, tx, string(key), p.Ref)
+			finding, found, err := raceFindingIn(ctx, tx, repo, p.Ref)
 			if err != nil {
 				return err
 			}
@@ -265,26 +366,27 @@ func (s *store) PromoteRaces(ctx context.Context, repo RepoKey, passes []TestPas
 // REPO, all under other digests (promoteRace found none under its own), and
 // nil when its test has none.
 func unmatchedPass(ctx context.Context, tx *sql.Tx, repo string, p TestPass) (*UnmatchedPass, error) {
-	type candidate struct{ digest, merge string }
-	candidates, err := sqlrows.ListRows(ctx, tx, `SELECT inputs_digest, merge_name FROM queue_gate_failures WHERE repo_key = ? AND suite = ? AND test = ? ORDER BY inputs_digest, merge_name`,
-		func(r interface{ Scan(...any) error }) (candidate, error) {
-			var c candidate
-			return c, r.Scan(&c.digest, &c.merge)
-		}, repo, p.Ref.Suite, p.Ref.Test)
+	candidates, err := sqlrows.ListRows(ctx, tx, `SELECT suite, test, inputs_digest, merge_name FROM queue_gate_failures WHERE repo_key = ? AND suite = ? AND test = ? ORDER BY inputs_digest, merge_name`,
+		scanRaceCandidate, repo, p.Ref.Suite, p.Ref.Test)
 	if err != nil || len(candidates) == 0 {
 		return nil, err
 	}
+	return unmatchedAmong(p, candidates), nil
+}
+
+// unmatchedAmong answers P as unmatched among CANDIDATES, its test's, each of
+// their digests and merges once, sorted.
+func unmatchedAmong(p TestPass, candidates []raceCandidate) *UnmatchedPass {
 	out := &UnmatchedPass{Pass: p}
 	for _, c := range candidates {
-		if !slices.Contains(out.CandidateDigests, c.digest) {
-			out.CandidateDigests = append(out.CandidateDigests, c.digest)
-		}
-		if !slices.Contains(out.Merges, c.merge) {
-			out.Merges = append(out.Merges, c.merge)
-		}
+		out.CandidateDigests = append(out.CandidateDigests, c.digest)
+		out.Merges = append(out.Merges, c.merge)
 	}
+	slices.Sort(out.CandidateDigests)
 	slices.Sort(out.Merges)
-	return out, nil
+	out.CandidateDigests = slices.Compact(out.CandidateDigests)
+	out.Merges = slices.Compact(out.Merges)
+	return out
 }
 
 // promoteRace promotes P's candidates in REPO, answering nil when P passed
@@ -353,25 +455,51 @@ func (s *store) UnpromotedGateFailures(ctx context.Context, repo RepoKey, merge 
 	if err != nil {
 		return nil, err
 	}
+	if len(failed) == 0 {
+		return nil, nil
+	}
 	var out []RaceFindingRef
-	err = s.read(ctx, op, fields, func(ctx context.Context) error {
-		out = nil
-		for _, f := range failed {
-			var pending, promoted int
-			if err := s.q(ctx).QueryRowContext(ctx, `SELECT
-				(SELECT count(*) FROM queue_gate_failures WHERE repo_key = ? AND suite = ? AND test = ? AND inputs_digest = ? AND merge_name = ?),
-				(SELECT count(*) FROM queue_race_finding_merges WHERE repo_key = ? AND suite = ? AND test = ? AND merge_name = ?)`,
-				string(key), f.Ref.Suite, f.Ref.Test, f.InputsDigest, merge,
-				string(key), f.Ref.Suite, f.Ref.Test, merge).Scan(&pending, &promoted); err != nil {
-				return err
-			}
-			if pending > 0 || promoted == 0 {
-				out = append(out, f.Ref)
-			}
-		}
-		return nil
+	err = s.read(ctx, op, fields, func(ctx context.Context) (err error) {
+		out, err = unpromotedIn(ctx, s.q(ctx), string(key), merge, failed)
+		return err
 	})
 	return out, err
+}
+
+// unpromotedIn is UnpromotedGateFailures read through Q, in two statements
+// however many tests FAILED names: a gate can fail hundreds.
+func unpromotedIn(ctx context.Context, q sqlrows.Querier, repo, merge string, failed []TestPass) ([]RaceFindingRef, error) {
+	candidates, err := sqlrows.ListRows(ctx, q, `SELECT suite, test, inputs_digest FROM queue_gate_failures WHERE repo_key = ? AND merge_name = ?`,
+		func(r interface{ Scan(...any) error }) (TestPass, error) {
+			var c TestPass
+			return c, r.Scan(&c.Ref.Suite, &c.Ref.Test, &c.InputsDigest)
+		}, repo, merge)
+	if err != nil {
+		return nil, err
+	}
+	found, err := sqlrows.ListRows(ctx, q, `SELECT suite, test FROM queue_race_finding_merges WHERE repo_key = ? AND merge_name = ?`,
+		func(r interface{ Scan(...any) error }) (RaceFindingRef, error) {
+			var ref RaceFindingRef
+			return ref, r.Scan(&ref.Suite, &ref.Test)
+		}, repo, merge)
+	if err != nil {
+		return nil, err
+	}
+	pending := make(map[TestPass]bool, len(candidates))
+	for _, c := range candidates {
+		pending[c] = true
+	}
+	promoted := make(map[RaceFindingRef]bool, len(found))
+	for _, ref := range found {
+		promoted[ref] = true
+	}
+	var out []RaceFindingRef
+	for _, f := range failed {
+		if pending[f] || !promoted[f.Ref] {
+			out = append(out, f.Ref)
+		}
+	}
+	return out, nil
 }
 
 // RaceFindings answers every race finding REPO holds, the oldest first.
@@ -382,26 +510,40 @@ func (s *store) RaceFindings(ctx context.Context, repo RepoKey) ([]RaceFinding, 
 		return nil, err
 	}
 	var out []RaceFinding
-	err = s.read(ctx, op, dlog.Context{"repo": string(key)}, func(ctx context.Context) error {
-		out = nil
-		refs, err := sqlrows.ListRows(ctx, s.q(ctx), `SELECT suite, test FROM queue_race_findings WHERE repo_key = ? ORDER BY first_seen, suite, test`,
-			func(r interface{ Scan(...any) error }) (RaceFindingRef, error) {
-				var ref RaceFindingRef
-				return ref, r.Scan(&ref.Suite, &ref.Test)
-			}, string(key))
-		if err != nil {
-			return err
-		}
-		for _, r := range refs {
-			f, _, err := raceFindingIn(ctx, s.q(ctx), string(key), r)
-			if err != nil {
-				return err
-			}
-			out = append(out, f)
-		}
-		return nil
+	err = s.read(ctx, op, dlog.Context{"repo": string(key)}, func(ctx context.Context) (err error) {
+		out, err = raceFindingsIn(ctx, s.q(ctx), string(key))
+		return err
 	})
 	return out, err
+}
+
+// raceFindingsIn is RaceFindings read through Q, in two statements however
+// many findings REPO holds: none is ever deleted.
+func raceFindingsIn(ctx context.Context, q sqlrows.Querier, repo string) ([]RaceFinding, error) {
+	out, err := sqlrows.ListRows(ctx, q, `SELECT `+raceFindingColumns+` FROM queue_race_findings WHERE repo_key = ? ORDER BY first_seen, suite, test`, scanRaceFinding, repo)
+	if err != nil {
+		return nil, err
+	}
+	type failedMerge struct {
+		ref  RaceFindingRef
+		name string
+	}
+	merges, err := sqlrows.ListRows(ctx, q, `SELECT suite, test, merge_name FROM queue_race_finding_merges WHERE repo_key = ? ORDER BY failed_at, merge_name`,
+		func(r interface{ Scan(...any) error }) (failedMerge, error) {
+			var m failedMerge
+			return m, r.Scan(&m.ref.Suite, &m.ref.Test, &m.name)
+		}, repo)
+	if err != nil {
+		return nil, err
+	}
+	of := make(map[RaceFindingRef][]string, len(out))
+	for _, m := range merges {
+		of[m.ref] = append(of[m.ref], m.name)
+	}
+	for i := range out {
+		out[i].Merges = of[out[i].Ref]
+	}
+	return out, nil
 }
 
 // findingQuerier is what raceFindingIn reads through: a transaction or the
@@ -411,20 +553,32 @@ type findingQuerier interface {
 	rowQuerier
 }
 
-// raceFindingIn reads REF's finding in REPO through Q, false when none.
-func raceFindingIn(ctx context.Context, q findingQuerier, repo string, ref RaceFindingRef) (RaceFinding, bool, error) {
-	f := RaceFinding{Ref: ref}
+// raceFindingColumns are the columns scanRaceFinding decodes, in its order.
+const raceFindingColumns = `suite, test, first_seen, last_seen, recurrences, failure, artifacts, taken_on_at, fixed_at, fixes`
+
+// scanRaceFinding decodes one finding's raceFindingColumns. Its merges are
+// rows of their own (queue_race_finding_merges), which the caller reads.
+func scanRaceFinding(r interface{ Scan(...any) error }) (RaceFinding, error) {
+	var f RaceFinding
 	var first, last int64
 	var taken, fixed sql.NullInt64
-	err := q.QueryRowContext(ctx, `SELECT first_seen, last_seen, recurrences, failure, artifacts, taken_on_at, fixed_at, fixes FROM queue_race_findings WHERE repo_key = ? AND suite = ? AND test = ?`,
-		repo, ref.Suite, ref.Test).Scan(&first, &last, &f.Recurrences, &f.Failure, &f.Artifacts, &taken, &fixed, &f.Fixes)
+	if err := r.Scan(&f.Ref.Suite, &f.Ref.Test, &first, &last, &f.Recurrences, &f.Failure, &f.Artifacts, &taken, &fixed, &f.Fixes); err != nil {
+		return RaceFinding{}, err
+	}
+	f.FirstSeen, f.LastSeen, f.TakenOnAt, f.FixedAt = sqlrows.FromNanos(first), sqlrows.FromNanos(last), optTime(taken), optTime(fixed)
+	return f, nil
+}
+
+// raceFindingIn reads REF's finding in REPO through Q, false when none.
+func raceFindingIn(ctx context.Context, q findingQuerier, repo string, ref RaceFindingRef) (RaceFinding, bool, error) {
+	f, err := scanRaceFinding(q.QueryRowContext(ctx, `SELECT `+raceFindingColumns+` FROM queue_race_findings WHERE repo_key = ? AND suite = ? AND test = ?`,
+		repo, ref.Suite, ref.Test))
 	if errors.Is(err, sql.ErrNoRows) {
 		return RaceFinding{}, false, nil
 	}
 	if err != nil {
 		return RaceFinding{}, false, err
 	}
-	f.FirstSeen, f.LastSeen, f.TakenOnAt, f.FixedAt = sqlrows.FromNanos(first), sqlrows.FromNanos(last), optTime(taken), optTime(fixed)
 	f.Merges, err = sqlrows.ListRows(ctx, q, `SELECT merge_name FROM queue_race_finding_merges WHERE repo_key = ? AND suite = ? AND test = ? ORDER BY failed_at, merge_name`,
 		func(r interface{ Scan(...any) error }) (string, error) {
 			var m string
