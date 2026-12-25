@@ -6,11 +6,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/logsites"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -28,6 +31,8 @@ func TestParseLogLinesKeepsEachRecordVerbatim(t *testing.T) {
 	}{
 		{name: "records, with the reader's own account between them", text: "{\"level\":\"warn\",\"operation\":\"a\",\"message\":\"m\"}\nlogs: sink unreadable\n\n",
 			want: []LogRecord{{Level: "warn", Operation: "a", Message: "m", Raw: `{"level":"warn","operation":"a","message":"m"}`}}},
+		{name: "a record naming its log site", text: "{\"level\":\"warn\",\"operation\":\"a\",\"message\":\"m\",\"site\":\"f72729174ed6\"}\n",
+			want: []LogRecord{{Level: "warn", Operation: "a", Message: "m", Site: "f72729174ed6", Raw: `{"level":"warn","operation":"a","message":"m","site":"f72729174ed6"}`}}},
 		{name: "nothing logged", text: ""},
 		{name: "a record that does not decode", text: "{\"level\":", wantErr: true},
 		{name: "a record marked transient is left out", text: "{\"level\":\"warn\",\"operation\":\"daemon.ghclient.get\",\"message\":\"GitHub could not be reached\",\"context\":{\"transient\":true}}\n"},
@@ -48,16 +53,27 @@ func TestParseLogLinesKeepsEachRecordVerbatim(t *testing.T) {
 	}
 }
 
+// recAt is rec, written by log site SITE.
+func recAt(site, level, op, msg string) LogRecord {
+	r := rec(level, op, msg)
+	r.Site = site
+	return r
+}
+
 func TestSortFindingsMarksEachGroupNewOrSeenBefore(t *testing.T) {
-	// Arrange
+	// Arrange: the shim's site logged another value before, and the merge's
+	// group was written by two sites, one of them seen before at two levels.
 	window := []LogRecord{
-		rec("warn", "daemon.reap", "slow pass"),
-		rec("error", "daemon.merge", "boom"),
-		rec("warn", "daemon.reap", "slow pass"),
-		rec("warn", "daemon.shim", "tail lag"),
-		rec("error", "daemon.reap", "slow pass"),
+		recAt("reap", "warn", "daemon.reap", "slow pass"),
+		recAt("boom", "error", "daemon.merge", "boom"),
+		recAt("reap", "warn", "daemon.reap", "slow pass"),
+		recAt("tail", "warn", "daemon.shim", "tail lag 9s"),
+		recAt("reap", "error", "daemon.reap", "slow pass"),
+		recAt("boom2", "error", "daemon.merge", "boom"),
+		recAt("boom2", "error", "daemon.merge", "boom"),
+		rec("warn", "stderr", "a line of no site"),
 	}
-	before := []LogRecord{rec("warn", "daemon.shim", "tail lag"), rec("warn", "daemon.shim", "tail lag")}
+	before := []logsites.Site{{Key: "tail", Level: "warn", Count: 2}, {Key: "boom2", Level: "warn", Count: 3}, {Key: "boom2", Level: "error", Count: 4}, {Key: "", Count: 5}}
 
 	// Act
 	got := SortFindings(window, before)
@@ -66,42 +82,88 @@ func TestSortFindingsMarksEachGroupNewOrSeenBefore(t *testing.T) {
 	// group's level is its most severe record's.
 	want := []FindingGroup{
 		{Operation: "daemon.reap", Message: "slow pass", Level: "error", Count: 3, Sample: rec("warn", "daemon.reap", "slow pass").Raw},
-		{Operation: "daemon.merge", Message: "boom", Level: "error", Count: 1, Sample: rec("error", "daemon.merge", "boom").Raw},
-		{Operation: "daemon.shim", Message: "tail lag", Level: "warn", Count: 1, Before: 2, Sample: rec("warn", "daemon.shim", "tail lag").Raw},
+		{Operation: "stderr", Message: "a line of no site", Level: "warn", Count: 1, Sample: rec("warn", "stderr", "a line of no site").Raw},
+		{Operation: "daemon.merge", Message: "boom", Level: "error", Count: 3, Before: 7, Sample: rec("error", "daemon.merge", "boom").Raw},
+		{Operation: "daemon.shim", Message: "tail lag 9s", Level: "warn", Count: 1, Before: 2, Sample: rec("warn", "daemon.shim", "tail lag 9s").Raw},
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("SortFindings = %+v\nwant %+v", got, want)
 	}
 }
 
-func TestTheIntakesBriefSortsTheWindowAgainstTheSpanBeforeTheDeploy(t *testing.T) {
+func TestTheIntakesBriefSortsTheWindowAgainstTheTallyOfTheSpanBeforeTheDeploy(t *testing.T) {
+	oldest := deployStarted.Add(time.Hour)
+	tests := []struct {
+		name string
+		// before is what the tally answers of the span before the window.
+		before    logsites.Answer
+		beforeErr error
+		wantClass wsm.WindowClass
+		wantErr   string
+		wantInfo  bool
+	}{
+		{name: "a site that fired before is seen before", before: logsites.Answer{Sites: []logsites.Site{{Key: "tail", Count: 2}}}, wantClass: wsm.WindowSeenBefore},
+		{name: "a site that did not is new", wantClass: wsm.WindowNew},
+		{name: "a span the tally no longer keeps leaves the group new", beforeErr: &logsites.UnrecordedWindowError{Oldest: oldest}, wantClass: wsm.WindowNew, wantInfo: true},
+		{name: "a tally that cannot be read fails the brief", beforeErr: errors.New("database is locked"), wantErr: "read the log sites of the span before the window: database is locked"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the window's own tally counts a flood.
+			h := checked(t)
+			owe(t, h)
+			var spans [][2]time.Time
+			h.logRecords = func(since, until time.Time) ([]LogRecord, error) {
+				spans = append(spans, [2]time.Time{since, until})
+				return []LogRecord{recAt("tail", "warn", "daemon.shim", "tail lag")}, nil
+			}
+			h.sites.answers[deployStarted] = logsites.Answer{Sites: []logsites.Site{{Key: "tail", Count: 600_000}, {Key: "other", Count: 1}}}
+			h.sites.ending = map[time.Time]tallied{deployStarted: {answer: tt.before, err: tt.beforeErr}}
+			q, ok, err := h.o.checkedQueueOf(context.Background(), deployCheckKey(h))
+			if err != nil || !ok {
+				t.Fatalf("checkedQueueOf = (%v, %v)", ok, err)
+			}
+
+			// Act
+			_, window, _, err := h.o.intakeBrief(context.Background(), q, *owedCheck(t, h))
+
+			// Assert: only the window is read from the raw logs, told how many
+			// records it holds.
+			if len(spans) != 1 || !spans[0][0].Equal(deployStarted) || !slices.Equal(h.logsExpected, []int64{600_001}) {
+				t.Fatalf("read the raw logs over %v expecting %v, want the window alone expecting 600001", spans, h.logsExpected)
+			}
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("intakeBrief = %v, want %q", err, tt.wantErr)
+				}
+				return
+			}
+			if want := deployStarted.Add(-window.Through.Sub(deployStarted)); len(h.sites.asked) != 2 || !h.sites.asked[1].Equal(want) {
+				t.Fatalf("asked the tally from %v, want the span before to start at %v, as long as the window", h.sites.asked, want)
+			}
+			if err != nil || len(window.Groups) != 1 || window.Groups[0].Class != tt.wantClass {
+				t.Fatalf("intakeBrief = %v with groups %+v, want one %s", err, window.Groups, tt.wantClass)
+			}
+			_, told := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opDeployCheck,
+				Message: "the log-site tally keeps no row of the span before the window; every group of the window stands as new"})
+			if told != tt.wantInfo {
+				t.Fatalf("the lost span recorded = %t, want %t", told, tt.wantInfo)
+			}
+		})
+	}
+}
+
+func TestAWindowThatCannotBeCountedEscalatesTheCheck(t *testing.T) {
 	// Arrange
 	h := checked(t)
 	owe(t, h)
-	var spans [][2]time.Time
-	h.logRecords = func(since, until time.Time) ([]LogRecord, error) {
-		spans = append(spans, [2]time.Time{since, until})
-		if until.Equal(deployStarted) {
-			return []LogRecord{rec("warn", "daemon.shim", "tail lag")}, nil
-		}
-		return []LogRecord{rec("warn", "daemon.shim", "tail lag"), rec("error", "daemon.merge", "boom")}, nil
-	}
-	q, ok, err := h.o.checkedQueueOf(context.Background(), deployCheckKey(h))
-	if err != nil || !ok {
-		t.Fatalf("checkedQueueOf = (%v, %v)", ok, err)
-	}
+	h.sites.errs[deployStarted] = errors.New("database is locked")
 
 	// Act
-	_, _, _, err = h.o.intakeBrief(context.Background(), q, *owedCheck(t, h))
+	h.o.Check(context.Background())
 
 	// Assert
-	if err != nil || len(spans) != 2 {
-		t.Fatalf("intakeBrief = %v after reading %v, want both spans read", err, spans)
-	}
-	window, before := spans[0], spans[1]
-	if !window[0].Equal(deployStarted) || !before[1].Equal(deployStarted) || before[1].Sub(before[0]) != window[1].Sub(window[0]) {
-		t.Fatalf("read window %v and before %v, want equal spans either side of the deploy", window, before)
-	}
+	assertBriefFailureEscalated(t, h, "the deploy check's brief could not be composed", "count the deploy's window: database is locked")
 }
 
 func TestTheIntakesBriefStatesTheDeployAndNothingTheWindowHolds(t *testing.T) {
@@ -403,8 +465,7 @@ func TestACheckWindowIsItsLanding(t *testing.T) {
 			// Act
 			h.o.Check(context.Background())
 
-			// Assert: the window is the first read; the second is the span
-			// before it.
+			// Assert
 			want := tc.want(firstRead, second)
 			if len(reads) == 0 || !reads[0].Equal(want) {
 				t.Fatalf("the second check read from %v, want %v", reads, want)

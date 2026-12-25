@@ -31,13 +31,23 @@ import (
 // 17:48-22:05Z, each read during the handover that brought the daemon up, took
 // 319-1621ms, the first read of each handover the slower (536-1621ms).
 //
-// logsReadMeasured is that healthy worst case under handover load, named in
-// the failure a read past the bound records.
+// logsReadMeasured is that healthy worst case under handover load, of a
+// window holding few records.
 const logsReadMeasured = 1621 * time.Millisecond
 
-// logsReadBound bounds one window read at three times its measured handover
-// worst case.
-const logsReadBound = 3 * logsReadMeasured
+// logsReadPerRecord is what each record the window holds adds: 623,915
+// records read in 5.34-5.61s, 9.0us each, measured 2026-12-25 over the window
+// that outlived the fixed bound of 4.863s this file held until then.
+const logsReadPerRecord = 9 * time.Microsecond
+
+// logsReadExpected is how long a healthy read of a window holding RECORDS
+// records takes.
+func logsReadExpected(records int64) time.Duration {
+	return logsReadMeasured + time.Duration(records)*logsReadPerRecord
+}
+
+// logsReadBound bounds a read at three times its expected time.
+func logsReadBound(records int64) time.Duration { return 3 * logsReadExpected(records) }
 
 // opLogsRead is the operation of the record every window read leaves.
 const opLogsRead = "daemon.merge.logs_read"
@@ -53,24 +63,26 @@ type lineRunner interface {
 // facts are never a guess.
 func logsReader(runner lineRunner, moduleRoot string, log dlog.Logger) merge.LogReader {
 	script := filepath.Join(moduleRoot, "bin", "logs.sh")
-	return func(ctx context.Context, repoDir string, since, until time.Time) ([]merge.LogRecord, error) {
+	return func(ctx context.Context, repoDir string, since, until time.Time, expected int64) ([]merge.LogRecord, error) {
+		bound := logsReadBound(expected)
 		argv := []string{script, "--all", "--json", "--level", "warn",
 			"--since", since.UTC().Format(time.RFC3339Nano), "--until", until.UTC().Format(time.RFC3339Nano)}
-		run, err := runner.RunLinesWith(ctx, repoDir, argv, scriptrunner.Options{Timeout: logsReadBound}, func(string) {})
+		run, err := runner.RunLinesWith(ctx, repoDir, argv, scriptrunner.Options{Timeout: bound}, func(string) {})
 		if err != nil {
 			return nil, fmt.Errorf("zettel: run %s: %w", script, err)
 		}
 		fields := dlog.Context{
-			"duration_ms": run.Wall.Milliseconds(),
-			"bound_ms":    logsReadBound.Milliseconds(),
-			"measured_ms": logsReadMeasured.Milliseconds(),
-			"since":       since.UTC().Format(time.RFC3339Nano),
-			"until":       until.UTC().Format(time.RFC3339Nano),
+			"duration_ms":      run.Wall.Milliseconds(),
+			"bound_ms":         bound.Milliseconds(),
+			"expected_ms":      logsReadExpected(expected).Milliseconds(),
+			"expected_records": expected,
+			"since":            since.UTC().Format(time.RFC3339Nano),
+			"until":            until.UTC().Format(time.RFC3339Nano),
 		}
 		if run.TimedOut {
 			fields["outcome"] = "timed_out"
 			log.Error(opLogsRead, "the deploy's window read outlived its bound", fields)
-			return nil, fmt.Errorf("zettel: %s outlived its bound of %s (measured at %s)", script, logsReadBound, logsReadMeasured)
+			return nil, fmt.Errorf("zettel: %s outlived its bound of %s (expected %s for %d records)", script, bound, logsReadExpected(expected), expected)
 		}
 		if run.ExitCode != 0 {
 			return nil, fmt.Errorf("zettel: %s exited %d: %s", script, run.ExitCode, run.Output)
