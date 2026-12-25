@@ -78,23 +78,6 @@ func TestAnEnabledMergeIsAdmittedAgain(t *testing.T) {
 	}
 }
 
-func TestALandingNeverRebasesADisabledMerge(t *testing.T) {
-	// Arrange: C's commit conflicts with what the head lands.
-	w := newWaitingWorld(t, "ws-c")
-	w.git.conflict("w1", "a1", "x.go")
-	setDisabled(t, w.h, "ws-c", true)
-
-	// Act
-	w.land(t)
-	w.awaitPass(t)
-
-	// Assert
-	if entry := w.entryOf(t, "ws-c"); entry.State != wsm.MergeQueued || entry.Aside != wsm.MergeAsideNone {
-		t.Fatalf("C's entry = %+v, want it untouched at its place", entry)
-	}
-	wantNoError(t, w.h)
-}
-
 func TestARunningMergeWhoseWorkspaceIsDisabledGoesBackToItsPlace(t *testing.T) {
 	// Arrange
 	c := newChain(t)
@@ -130,7 +113,7 @@ func TestAResolvingMergeRefusedItsDisabledSessionReturnsToTheLine(t *testing.T) 
 	w := newWaitingWorld(t, "ws-c")
 	w.git.conflict("w1", "a1", "x.go")
 	w.land(t)
-	w.awaitPass(t)
+	w.strand(t, "ws-c")
 	setDisabled(t, w.h, "ws-c", true)
 	w.h.queue.mu.Lock()
 	w.h.queue.err = bringup.ErrWorkspaceDisabled

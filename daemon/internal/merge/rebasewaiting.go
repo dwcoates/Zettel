@@ -2,183 +2,35 @@ package merge
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
-	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
 
-// This file is the WAITING MEMBERS' REBASE (owner rulings, 2026-10-12 and
-// 2026-11-11): every landing rebases each merge still waiting in line behind
-// the head onto the target's new tip. A waiting member never runs tests; it is
-// only kept close to the target, so that its turn at the head finds little
-// left to replay.
+// This file is the RESOLVING REBASE of a merge an earlier build left out of
+// line, and the settling of a rebase standing in a merge's worktree.
 //
-// THE PASS STARTS THE MOMENT THE LANDING COMMITS (owner request, 2026-11-25),
-// while the head goes on to its deploy (run.method): the target's tip is
-// final once the commit lands, so nothing the deploy does is waited for. The
-// landing still heads the line while it deploys, so the merge that heads it
-// next is rebased here too, and its admission waits for that rebase to settle
-// (queue.go).
+// ONLY THE HEAD REBASES (owner ruling, 2026-12-25): a merge waiting in line
+// keeps its base until it heads the queue, and a head whose rebase conflicts
+// resolves it where it stands (stepsAside), so a queue has at most one merge
+// rebasing. Until then every landing rebased every waiting merge, and each
+// one that conflicted was handed to its own session, up to 11 at once
+// (2026-12-24), most to be rebased again at the next landing.
 //
-// THE REBASE RUNS GIT ONLY. A replayed commit that conflicts is no prompt: the
-// rebase is aborted, the branch keeps its base, and the member steps aside out
-// of line for the RESOLVING-CONFLICTS SLOT (wsm.MergeAsideWaitingConflicts),
-// holding it when nobody does or waiting for it in order (remediate.go). The
-// slot's holder runs its RESOLVING REBASE (resolveWaiting): the same rebase,
-// its conflicts resolved by its own session through the usual prompts and
-// recorded resolutions, after which it returns to the line at the first
-// waiting place and the slot passes on.
-//
-// ONE AT A TIME, IN QUEUE ORDER. A landing never fans out a rebase per member
-// at once: one background rebase runs across the whole repository's queue,
-// member by member. A landing during the pass asks for one more pass once
-// this one ends; nothing is restarted mid-rebase.
-//
-// A MEMBER THAT IS BUSY IS SKIPPED, never waited for (owner ruling): a turn in
-// flight, live detached work, a worktree with uncommitted changes or another
-// branch checked out is the requester's own business, so that member keeps
-// its base this round, said at INFO, and catches up at a later landing. Its
-// freeness is read only once its lease is held (excludedUnderLease), so no
-// turn starts between the read and the rebase.
+// A MERGE ALREADY OUT OF LINE FOR SUCH A CONFLICT
+// (wsm.MergeAsideWaitingConflicts), recorded by the build before this ruling,
+// is still brought home: its session resolves the conflict and it returns to
+// the line (resolveWaiting). Nothing steps a merge aside so any more.
 //
 // THE REBASE HOLDS THE MERGE LEASE ONLY WHILE IT RUNS. A waiting sync merge's
 // requester stays usable (no hold from enqueue); during its rebase the lease
 // holds its prompts, because the rebase rewrites the worktree its session
-// works in. The lease is released the moment the rebase settles. A background
-// rebase records no progress: a restart in the middle simply leaves the
-// member to catch up at the next landing, and a resolving rebase the restart
-// cut runs again from its start once the boot takes its slot back.
-
-// rebaseWaiting asks for a pass over repo's waiting members, once a merge
-// landed: it starts one, or asks the pass running now for one more.
-func (o *orchestrator) rebaseWaiting(repo wsm.RepoKey) {
-	o.mu.Lock()
-	if o.draining {
-		o.mu.Unlock()
-		return
-	}
-	if o.waitingPass[repo] {
-		o.waitingAgain[repo] = true
-		o.mu.Unlock()
-		return
-	}
-	o.waitingPass[repo] = true
-	o.mu.Unlock()
-	o.live.Add(1)
-	inflight.Standing(func() {
-		defer o.live.Done()
-		ctx := context.Background()
-		for {
-			o.rebaseWaitingPass(ctx, repo)
-			if o.onWaitingPass != nil {
-				o.onWaitingPass(repo)
-			}
-			o.mu.Lock()
-			again := o.waitingAgain[repo] && !o.draining
-			delete(o.waitingAgain, repo)
-			if !again {
-				delete(o.waitingPass, repo)
-				o.mu.Unlock()
-				return
-			}
-			o.mu.Unlock()
-		}
-	})
-}
-
-// rebaseWaitingPass rebases each waiting member of repo in queue order, one
-// at a time.
-func (o *orchestrator) rebaseWaitingPass(ctx context.Context, repo wsm.RepoKey) {
-	const op = "daemon.merge.rebase_waiting"
-	stored, err := o.deps.DB.MergeQueue(ctx, repo)
-	if err != nil {
-		o.deps.Log.Global().Error(op, "could not read the queue to rebase its waiting merges", dlog.Context{"repo": string(repo), "error": err.Error()})
-		return
-	}
-	paused, err := o.speculationHeld(ctx, repo)
-	if err != nil {
-		o.deps.Log.Global().Error(op, "could not read whether the queue is paused to rebase its waiting merges", dlog.Context{"repo": string(repo), "error": err.Error()})
-		return
-	}
-	if paused {
-		o.deps.Log.Global().Info(op, "the queue is held (paused, or a handover is in flight); its waiting merges are not rebased", dlog.Context{"repo": string(repo)})
-		return
-	}
-	line := admissible(inLine(stored))
-	if len(line) <= 1 {
-		return
-	}
-	for _, entry := range line[1:] {
-		if o.isDraining() {
-			return
-		}
-		// A MERGE BACK IN LINE FROM ITS REPAIR keeps its record for its
-		// resume, which rebases at the head (admitFront): it takes no
-		// background rebase, whose conflict would step it aside as a merge
-		// with no record.
-		if entry.State != wsm.MergeQueued || !o.deps.Standing.ServesWorkspace(entry.Workspace) || o.pendingResume(entry.Workspace) {
-			continue
-		}
-		o.rebaseWaitingMember(ctx, repo, entry)
-	}
-}
-
-// rebaseWaitingMember runs one waiting member's background rebase to its end.
-//
-// THE RUN IS REGISTERED BY ITS WORKSPACE ONLY, never as its repository's
-// running merge nor in its chain: it is no head, and the admission never sees
-// it. The registration by workspace is what an eviction
-// and the shutdown drain find it by, and what keeps the admission from
-// starting the member while its rebase runs.
-func (o *orchestrator) rebaseWaitingMember(ctx context.Context, repo wsm.RepoKey, entry wsm.MergeQueueEntry) {
-	const op = "daemon.merge.rebase_waiting"
-	ws := entry.Workspace
-	log := o.log(ctx, ws)
-	fields := dlog.Context{"workspace": string(ws), "repo": string(repo)}
-	queuedMS, err := enqueuedMS(entry)
-	if err != nil {
-		log.Error(op, "could not read when a waiting merge was queued; it keeps its base this round", withField(fields, "error", err.Error()))
-		return
-	}
-	runCtx, cancel := context.WithCancelCause(context.Background())
-	defer cancel(nil)
-	r := o.newBackgroundRun(runCtx, cancel, repo, ws, queuedMS)
-	r.source = entry.Source
-	if !o.registerBackground(r) {
-		return
-	}
-	defer close(r.finished)
-	lease, err := o.deps.DB.AcquireLeaseAs(ctx, ws, o.ledgerOfEntry(entry), wsm.HolderMerge, wsm.PolicyHold)
-	// A WORKSPACE ANOTHER HOLDER HOLDS IS BUSY, as one with work in flight is
-	// above: freeness reads the session, not the lease, so a shim restart's
-	// lease passes it (2026-10-25: a skills bounce held a waiting merge's
-	// workspace, and the skip was stated at ERROR).
-	if other, held := heldByAnother(err); held {
-		fields["holder"], fields["lease"] = other.Holder.String(), string(other.Lease)
-		log.Info(op, "a waiting merge's workspace is held by another lease; it keeps its base this round and catches up at a later landing", fields)
-		o.unregisterBackground(r)
-		return
-	}
-	if err != nil {
-		log.Error(op, "could not take the merge lease to rebase a waiting merge", withField(fields, "error", err.Error()))
-		o.unregisterBackground(r)
-		return
-	}
-	r.lease = lease
-	o.deps.Queue.OnLeaseChanged(ws)
-	if why := r.excludedUnderLease(); why != "" {
-		fields["why"] = why
-		log.Info(op, "a waiting merge's workspace is busy; it keeps its base this round and catches up at a later landing", fields)
-		r.giveBack(ctx)
-		return
-	}
-	r.settleBackground(runCtx, r.rebaseInBackground(runCtx, fields))
-}
+// works in. The lease is released the moment the rebase settles. It records
+// no progress: a resolving rebase a restart cut runs again from its start
+// once the boot takes its slot back.
 
 // excludedUnderLease answers why nothing of a background run may touch its
 // worktree, or "" when the run may: it is read once the run holds its
@@ -254,52 +106,23 @@ func (r *run) rebaseInBackground(ctx context.Context, fields dlog.Context) backg
 		}
 	}
 	switch {
-	case r.resolving:
+	case resolved == nil:
 		log.Info(op, "the merge holds the resolving-conflicts slot; it rebases onto the target's tip, its session resolving the conflicts", withField(fields, "onto", tip))
-	case resolved != nil:
-		log.Info(op, "a waiting merge's worktree holds the rebase its own conflict repair worked on; it is continued and kept, then rebased onto the target's tip", withField(fields, "onto", tip))
 	default:
-		log.Info(op, "a landing moved the target; the waiting merge rebases onto its new tip", withField(fields, "onto", tip))
+		log.Info(op, "a waiting merge's worktree holds the rebase its own conflict repair worked on; it is continued and kept, then rebased onto the target's tip", withField(fields, "onto", tip))
 	}
 	gaveUp, err := r.untilCommitted(ctx, tip, targetBranch, func() (*outcome, error) { return r.rebaseFrom(ctx, tip, targetBranch, resolved) })
-	var conflicted *waitingConflict
-	if errors.As(err, &conflicted) {
-		return backgroundEnd{conflict: conflicted}
-	}
-	// UNCOMMITTED CHANGES MET BY A GIT-ONLY REBASE are the requester's own,
-	// as backgroundSkip's are: the member keeps its base this round.
-	var dirty *worktreeDirty
-	if errors.As(err, &dirty) {
-		log.Log(dlog.LevelInfo, op, notReady, withField(fields, "why", dirty.Error()))
-		return backgroundEnd{}
-	}
 	if err == nil && gaveUp == nil {
 		log.Info(op, "the waiting merge stands on the target's new tip", fields)
 	}
 	return backgroundEnd{gaveUp: gaveUp, err: err}
 }
 
-// waitingConflict is the end of a git-only background rebase that met a
-// conflict: the commit it conflicted on and the files. KEPT is a conflict met
-// continuing the rebase the merge's own conflict repair worked on, which is
-// left standing rather than aborted, so its resolution is never lost.
-type waitingConflict struct {
-	commit string
-	files  []string
-	kept   bool
-}
-
-func (c *waitingConflict) Error() string {
-	return fmt.Sprintf("merge: the waiting merge's rebase conflicted on %s in %d file(s)", short(c.commit), len(c.files))
-}
-
 // backgroundEnd is how a waiting member's rebase ended: an error, an outcome
-// its conflict resolution gave up on, a conflict a git-only rebase met, or
-// none of them when it settled.
+// its conflict resolution gave up on, or neither when it settled.
 type backgroundEnd struct {
-	gaveUp   *outcome
-	err      error
-	conflict *waitingConflict
+	gaveUp *outcome
+	err    error
 }
 
 // settleBackground lands a waiting member's rebase on its one end.
@@ -314,70 +137,19 @@ func (r *run) settleBackground(ctx context.Context, end backgroundEnd) {
 	switch {
 	case r.exiting():
 		r.standDownBackground(settle)
-	case r.resolving && (end.err != nil || end.gaveUp != nil) && r.abandonedFor() == "" && r.o.mergeDisabled(settle, r.ws):
+	case (end.err != nil || end.gaveUp != nil) && r.abandonedFor() == "" && r.o.mergeDisabled(settle, r.ws):
 		r.giveBackDisabled(settle)
-	case end.conflict != nil:
-		r.stepAsideWaiting(settle, end.conflict)
 	case end.err != nil:
 		r.end(ctx, end.err)
 	case end.gaveUp != nil:
 		_ = r.finish(settle, *end.gaveUp)
-	case r.resolving:
+	default:
 		r.giveBack(settle)
 		if err := r.o.returnRemediated(settle, r.ws, r.repo); err != nil {
 			r.o.log(settle, r.ws).Error(opRemediate, "could not return the merge whose resolving rebase settled to the line; it stays out of line, holding its slot, until the next boot",
 				dlog.Context{"workspace": string(r.ws), "repo": string(r.repo), "error": err.Error()})
 		}
-	default:
-		r.keepInLine(settle)
 	}
-}
-
-// stepAsideWaiting ends a git-only background rebase that met CONFLICT: the
-// rebase is aborted so the branch keeps its base -- or, for the rebase the
-// merge's own repair worked on (kept), left standing with its resolution --
-// the merge gives back what the rebase held, and it steps aside out of line
-// for the resolving-conflicts slot, holding it or waiting for it
-// (wsm.StepAsideMerge, MergeAsideWaitingConflicts), whose resolving rebase
-// goes on with whatever stands. A step that fails is recorded at ERROR, and
-// the merge keeps its place, meeting the conflict at the head.
-func (r *run) stepAsideWaiting(ctx context.Context, conflict *waitingConflict) {
-	const op = "daemon.merge.rebase_waiting"
-	o, log := r.o, r.o.log(ctx, r.ws)
-	fields := dlog.Context{"workspace": string(r.ws), "repo": string(r.repo), "commit": conflict.commit, "files": len(conflict.files), "kept": conflict.kept}
-	if !conflict.kept {
-		if err := r.git.AbortRebase(ctx, r.subject.dir); err != nil {
-			log.Error(op, "could not abort the waiting merge's conflicted rebase; it is left as git left it", withField(fields, "error", err.Error()))
-			r.giveBack(ctx)
-			return
-		}
-	}
-	r.giveBack(ctx)
-	var slot wsm.MergeSlot
-	if err := o.lineWrite(r.repo, func() error {
-		var err error
-		slot, err = o.deps.DB.StepAsideMerge(ctx, r.repo, r.ws, wsm.MergeAsideWaitingConflicts)
-		return err
-	}); err != nil {
-		log.Error(op, "could not step the conflicted waiting merge aside; it keeps its base and its place, and meets the conflict at the head", withField(fields, "error", err.Error()))
-		return
-	}
-	fields["slot"] = slot.String()
-	o.registerRemediation(r.ws, &remediation{repo: r.repo, waiting: true})
-	settled := "it was aborted"
-	if conflict.kept {
-		settled = "the rebase its own repair resolved is left standing with its resolution"
-	}
-	if slot.Awaiting() {
-		log.With(fields).Info(op, "the waiting merge's rebase conflicted; {settled}, and the merge waits out of line for the resolving-conflicts slot, in order", dlog.Context{"settled": settled})
-	} else {
-		log.With(fields).Info(op, "the waiting merge's rebase conflicted; {settled}, and the merge holds the resolving-conflicts slot", dlog.Context{"settled": settled})
-	}
-	if err := o.republishQueue(ctx, r.repo); err != nil {
-		log.Error(op, "could not republish the queue", withField(fields, "error", err.Error()))
-	}
-	o.armRepairs(ctx, r.repo)
-	o.kick(r.repo)
 }
 
 // resolveWaiting is the resolving-conflicts slot's work for WS, a waiting
@@ -410,7 +182,6 @@ func (o *orchestrator) resolveWaiting(ctx context.Context, repo wsm.RepoKey, ws 
 	runCtx, cancel := context.WithCancelCause(context.Background())
 	defer cancel(nil)
 	r := o.newBackgroundRun(runCtx, cancel, repo, ws, queuedMS)
-	r.resolving = true
 	r.source = entry.Source
 	if !o.registerBackground(r) {
 		giveUp(logsite.Msg("the merge holding the resolving-conflicts slot has another run in this daemon; it returns to the line"))
@@ -670,21 +441,6 @@ func (r *run) backgroundSkip(ctx context.Context) string {
 		return fmt.Sprintf("the worktree has %q checked out, not %s", checkedOut, r.subject.branch)
 	}
 	return ""
-}
-
-// keepInLine ends a background rebase that settled: the member gives back what
-// it held, and its entry stands where it stood, its bubble redrawn with the
-// queue.
-func (r *run) keepInLine(ctx context.Context) {
-	const op = "daemon.merge.rebase_waiting"
-	r.giveBack(ctx)
-	if err := r.o.republishQueue(ctx, r.repo); err != nil {
-		r.o.log(ctx, r.ws).Error(op, "could not republish the queue", dlog.Context{"repo": string(r.repo), "error": err.Error()})
-	}
-	if r.o.onWaitingRebased != nil {
-		r.o.onWaitingRebased(r.ws)
-	}
-	r.o.kick(r.repo)
 }
 
 // giveBack releases the occupancy, the lease and the registration a waiting

@@ -1782,9 +1782,9 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   (`harness.CommitWork`); a rebase conflict is scripted per commit
   (`harness.ScriptRebaseConflict`) and stands until `harness.ResolveConflicts`.
 
-## A queue holds three slots: the head, fixing tests, resolving conflicts
+## A queue holds two slots: the head and fixing tests
 
-Owner rulings, 2026-11-11 (`internal/merge/slot.go`, `internal/merge/remediate.go`,
+Owner rulings, 2026-11-11 and 2026-12-25 (`internal/merge/slot.go`, `internal/merge/remediate.go`,
 `internal/merge/rebasewaiting.go`, `internal/wsm/mergeslot.go`). The queue races
 no more: the window, the race to land, the test turn, speculative gates and the
 gate governor are gone.
@@ -1815,11 +1815,11 @@ gate governor are gone.
   (`resolveWaiting`). An arming that finds another merge still armed for the
   same slot is recorded at ERROR and panics. A step aside the store refuses is
   recorded at ERROR and the merge repairs in place.
-- **A WAITING MERGE'S BACKGROUND REBASE RUNS GIT ONLY.** Every merge behind the
-  head is rebased after a landing; a conflict aborts the rebase and steps the
-  merge aside for the resolving-conflicts slot with no lease and no record
-  (`stepAsideWaiting`). Its holder runs the same rebase with prompts
-  (`run.resolving`) and returns to the line, waiting, at the first waiting place.
+- **ONLY THE HEAD REBASES** (owner ruling, 2026-12-25). A merge waiting in line
+  keeps its base until it heads the queue, and a head whose rebase conflicts
+  resolves it holding the head (`stepsAside` answers false for a conflict), so
+  a queue never has two merges rebasing. The conflict asides and
+  `resolveWaiting` remain only for entries an earlier build left out of line.
 - **A MERGE BACK IN LINE IS DRAWN WAITING** (`drawBackInLine`). Its return
   settles its repairing tab, records it `BackInLine` (cleared by the next live
   checkpoint), and `republishQueue` and `recoverResumable` draw it as a merge
