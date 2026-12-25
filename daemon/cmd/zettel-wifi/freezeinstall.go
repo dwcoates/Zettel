@@ -11,6 +11,7 @@ import (
 
 	"zettel/daemon/internal/appfreeze"
 	"zettel/daemon/internal/childproc"
+	"zettel/daemon/internal/clock"
 )
 
 // The install skill's two verbs. They are run by hand from a shell
@@ -85,14 +86,7 @@ func execTool(ctx context.Context, argv []string) (string, error) {
 }
 
 func sleepFor(ctx context.Context, seconds int) error {
-	t := time.NewTimer(time.Duration(seconds) * time.Second)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
+	return clock.Pause(ctx, time.Duration(seconds)*time.Second)
 }
 
 func freezeInstallMain(verb string, args []string) int {

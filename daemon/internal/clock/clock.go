@@ -43,3 +43,16 @@ func Repeat(ctx context.Context, c Clock, first, every time.Duration, fn func(co
 		wait = every
 	}
 }
+
+// Pause waits D on the wall clock, or until ctx ends, whose error it answers.
+// It is the one such wait: a command that pauses between two asks takes it.
+func Pause(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
