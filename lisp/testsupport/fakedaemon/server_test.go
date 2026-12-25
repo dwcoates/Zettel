@@ -863,6 +863,13 @@ func TestAnRpcEmacsNeverCallsIsRecordedAndRefused(t *testing.T) {
 			_, err := s.ReleaseForkPoint(ctx, connect.NewRequest(&zettelv1.ReleaseForkPointRequest{}))
 			return err
 		}},
+		{method: "RelayEditor", whose: "is one daemon's to ask of another", call: func(ctx context.Context, s *fakeServer) error {
+			return s.RelayEditor(ctx, connect.NewRequest(&zettelv1.RelayEditorRequest{}), nil)
+		}},
+		{method: "RelayEditorFocus", whose: "is one daemon's to ask of another", call: func(ctx context.Context, s *fakeServer) error {
+			_, err := s.RelayEditorFocus(ctx, connect.NewRequest(&zettelv1.RelayEditorFocusRequest{}))
+			return err
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.method, func(t *testing.T) {

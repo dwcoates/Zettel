@@ -820,6 +820,63 @@ func TestServeThenEndFollowsACleanBodyWithTheEnding(t *testing.T) {
 	}
 }
 
+// goneSink is the sink of a client that went away.
+type goneSink struct{ endingSink }
+
+func (s *goneSink) Send(r *zettelv1.WatchDaemonResponse) error {
+	_ = s.endingSink.Send(r)
+	return errors.New("the client went away")
+}
+
+// TestEndOwnStreamSendsTheOneEnding pins that a body which ends its own stream
+// is followed by nothing: its ending is the last frame, whether or not the
+// daemon's lifetime ends beside it, and a client that left first is no error.
+func TestEndOwnStreamSendsTheOneEnding(t *testing.T) {
+	cases := []struct {
+		name       string
+		lifeEnded  bool
+		clientGone bool
+		wantRecord string
+	}{
+		{name: "the daemon lives on", wantRecord: "sent the standing stream's planned ending"},
+		{name: "the daemon's lifetime ended too", lifeEnded: true, wantRecord: "sent the standing stream's planned ending"},
+		{name: "the client went away first", clientGone: true, wantRecord: "the standing stream's client went away before its planned ending"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			life, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tc.lifeEnded {
+				cancel()
+			}
+			log := &recordingLogger{}
+			s := &server{life: life, log: log}
+			gone := &goneSink{}
+			sink, sent := streamSink[zettelv1.WatchDaemonResponse](&gone.endingSink), &gone.endingSink
+			if tc.clientGone {
+				sink = gone
+			}
+
+			// Act.
+			err := serveThenEnd(s, "WatchDaemon", sink, daemonEnding(), func() error {
+				return endOwnStream(s, "WatchDaemon", sink, daemonEnding())
+			})
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("serveThenEnd answered %v, want a clean end", err)
+			}
+			if len(sent.sent) != 1 || sent.sent[0].GetEnding() == nil {
+				t.Fatalf("frames sent = %v, want the one ending", sent.sent)
+			}
+			if got := log.records(); len(got) != 1 || got[0].Operation != opStreamEnding || got[0].Message != tc.wantRecord {
+				t.Fatalf("records = %+v, want one %q under %s", got, tc.wantRecord, opStreamEnding)
+			}
+		})
+	}
+}
+
 // standingFaults is a one-fault standing set.
 func standingFaults(id string) *zettelv1.DaemonFaultsStanding {
 	return &zettelv1.DaemonFaultsStanding{Faults: []*zettelv1.DaemonStandingFault{{

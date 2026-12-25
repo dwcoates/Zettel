@@ -68,7 +68,7 @@ func (s *server) RecordDirectLanding(
 	log := s.log
 	report := merge.DirectLanding{Repository: *scopeOf(req.Msg.GetRepository()), Branch: req.Msg.GetBranch(), Head: req.Msg.GetLandedHead()}
 	if req.Msg.Caller != nil {
-		caller, refused, done := s.resolveNaming(ctx, rpc, resp, req.Msg.GetCaller(), callerRenames)
+		caller, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, req.Msg.GetCaller(), callerRenames)
 		if done {
 			return answer(resp, refused)
 		}

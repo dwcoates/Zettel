@@ -230,7 +230,7 @@ func TestNotificationClickedReachesTheEditorsDaemonStream(t *testing.T) {
 
 	// Act
 	h.Server.NotificationClicked(testWorkspaceID)
-	push := <-w.elisp
+	push := nextAddressed(w)
 	push.sent()
 
 	// Assert
@@ -249,10 +249,8 @@ func TestANotificationClickOnAnUnreadableWorkspaceSwitchesNothing(t *testing.T) 
 	h.Server.NotificationClicked(testWorkspaceID)
 
 	// Assert
-	select {
-	case push := <-w.elisp:
+	if push, waited := w.elisp.take(); waited {
 		t.Fatalf("pushed %v, want nothing for an unreadable workspace", push.push)
-	default:
 	}
 	for _, record := range log.at("ERROR") {
 		if record.Operation == "daemon.server.notification_clicked" &&

@@ -131,6 +131,18 @@ func (f *serverForwarder) EndPageStreams() {
 	}
 }
 
+func (f *serverForwarder) RelayEditors() {
+	if target, ok := f.bound(); ok {
+		target.RelayEditors()
+	}
+}
+
+func (f *serverForwarder) MoveEditorsToSuccessor() {
+	if target, ok := f.bound(); ok {
+		target.MoveEditorsToSuccessor()
+	}
+}
+
 func (f *serverForwarder) PushReloadWebapp(ws ids.WorkspaceID) {
 	if target, ok := f.bound(); ok {
 		target.PushReloadWebapp(ws)

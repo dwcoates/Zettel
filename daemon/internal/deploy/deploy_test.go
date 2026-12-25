@@ -269,6 +269,44 @@ func TestElispIsUpToDateWhenEveryEmacsRunsIt(t *testing.T) {
 	}
 }
 
+func TestElispWithNoEmacsConnectedIsNeverUpToDate(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+
+	// Act
+	result, err := h.d.Deploy(context.Background(), false)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("Deploy: %v", err)
+	}
+	if got := outcome(t, result, ComponentElisp); got.Kind != NoEditor || got.Build != h.elisp || len(h.clients.elispPushes) != 0 {
+		t.Fatalf("elisp = %+v, pushes %v; want no editor, naming the fresh build %q", got, h.clients.elispPushes, h.elisp)
+	}
+	rec, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "info", Operation: opDecide,
+		Message: "no Emacs is connected to this daemon; its elisp is decided when one connects"})
+	if !ok || rec.Context["fresh"] != h.elisp || rec.Context["trigger"] != ElispOnDeploy {
+		t.Fatalf("records = %+v, want the missing editor at INFO with the fresh build", h.log.Records())
+	}
+}
+
+func TestAnEmacsArrivingAfterADeployThatFoundNoneIsDecidedThen(t *testing.T) {
+	// Arrange: a deploy that found no editor.
+	h := newHarness(t)
+	result, err := h.d.Deploy(context.Background(), false)
+	if err != nil || outcome(t, result, ComponentElisp).Kind != NoEditor {
+		t.Fatalf("Deploy = (%+v, %v), want no editor", result, err)
+	}
+
+	// Act: the editor an older daemon still held moves over, on older elisp.
+	verdict, err := h.d.ElispVerdict("moved-over", "older")
+
+	// Assert
+	if err != nil || !verdict.Stale || verdict.Fresh != h.elisp {
+		t.Fatalf("ElispVerdict = (%+v, %v), want stale against the deployed build %q", verdict, err, h.elisp)
+	}
+}
+
 func TestAMovingDaemonLeavesTheElispReloadToItsSuccessor(t *testing.T) {
 	// Arrange: this daemon runs the OLD build, and an Emacs runs older elisp.
 	h := newHarness(t)
@@ -2168,11 +2206,13 @@ func TestUpdatedSaysWhetherTheDeployChangedNothing(t *testing.T) {
 	}{
 		{name: "every component up to date", want: true},
 		{name: "a stale shim bounced", arrange: func(h *harness) { h.rollout.stale["ws-a"] = true }},
+		{name: "no Emacs connected", arrange: func(h *harness) { h.clients.emacs = nil }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
+			h.clients.emacs = []EmacsClient{{ID: "current", Build: h.elisp}}
 			if tc.arrange != nil {
 				tc.arrange(h)
 			}
@@ -2196,6 +2236,7 @@ func TestUnchangedIsEveryOutcomeUpToDate(t *testing.T) {
 		want     bool
 	}{
 		{name: "every component up to date", outcomes: []Outcome{{Component: ComponentStore, Kind: UpToDate}, {Component: ComponentElisp, Kind: UpToDate}}, want: true},
+		{name: "no editor connected and the rest up to date", outcomes: []Outcome{{Component: ComponentStore, Kind: UpToDate}, {Component: ComponentElisp, Kind: NoEditor}}},
 		{name: "one component restarted", outcomes: []Outcome{{Component: ComponentStore, Kind: UpToDate}, {Component: ComponentSidecar, Kind: Restarted}}},
 		{name: "no component decided"},
 	}
@@ -2411,6 +2452,10 @@ func TestAFailedBuildFailsItsHotReload(t *testing.T) {
 	}
 }
 
+// freshElisp stands in a table for the elisp build of the harness's checkout,
+// which is known only once the harness stands.
+const freshElisp = "the checkout's"
+
 func TestElispTellsItsHotReload(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -2418,13 +2463,19 @@ func TestElispTellsItsHotReload(t *testing.T) {
 		want  string
 	}{
 		{"an Emacs on older elisp", []EmacsClient{{ID: "e1", Build: "old"}}, "elisp_pushed:1"},
-		{"every Emacs current", nil, "elisp_current"},
+		{"every Emacs current", []EmacsClient{{ID: "e1", Build: freshElisp}}, "elisp_current"},
+		{"no Emacs connected", nil, "elisp_no_editor"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
-			h.clients.emacs = tc.emacs
+			for _, client := range tc.emacs {
+				if client.Build == freshElisp {
+					client.Build = h.elisp
+				}
+				h.clients.emacs = append(h.clients.emacs, client)
+			}
 
 			// Act
 			if _, err := h.d.Deploy(context.Background(), false); err != nil {

@@ -217,7 +217,9 @@ func (v *verbs) recordFold(ctx context.Context, log dlog.Logger, spec foldTabsSp
 // SPEC is about to fold away. A selection that moved under the lock is a
 // broken lock, and fails.
 func (v *verbs) selectLeadOverCurrent(ctx context.Context, log dlog.Logger, spec foldTabsSpec, current ids.WorkspaceID) error {
-	_, leadLog, err := v.owned(ctx, "SelectWorkspace", spec.lead)
+	// THE LEAD MAY BE ANOTHER DAEMON'S: the selection is the registry's, and
+	// that daemon follows the stored one (FollowStoredSelection).
+	_, leadLog, err := v.record(ctx, "SelectWorkspace", spec.lead)
 	if err != nil {
 		return err
 	}

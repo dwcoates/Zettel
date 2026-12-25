@@ -198,7 +198,9 @@ message UpdateProductionCheckError {
     UpdateProductionCheckUnknownWorkspace unknown_workspace = 1;
     // The echoed dir disagrees with the registry's dir for this id.
     UpdateProductionCheckWorkspaceRefMismatch workspace_ref_mismatch = 2;
-    // This daemon released the workspace to a successor; dial `address`.
+    // A fold naming a workspace this daemon released to a successor. Nothing
+    // was folded: a fold acts on both its workspaces, so the lead folds again
+    // once one daemon serves both.
     UpdateProductionCheckTransferringAway transferring_away = 3;
     // The caller is not its repository's lead.
     UpdateProductionCheckNotRepositoryLead not_repository_lead = 4 [json_name = "notProductionMediator"];
@@ -218,6 +220,9 @@ message UpdateProductionCheckError {
     // they are resumed, and nothing it asked for was done. Never answered to
     // `dispatch_approved`.
     UpdateProductionCheckPaused paused = 9;
+    // A fold naming a workspace an older daemon still serves. Nothing was
+    // folded: the lead folds again once the handover is over.
+    UpdateProductionCheckNotYetAdopted not_yet_adopted = 10;
   }
 }
 // The unknown-workspace refusal. No fields: the caller holds the ref it sent.
@@ -231,6 +236,14 @@ message UpdateProductionCheckWorkspaceRefMismatch {
 message UpdateProductionCheckTransferringAway {
   // The successor's `127.0.0.1:<port>`, so a lagging client dials it.
   string address = 1;
+}
+// Adoption of a workspace the fold names is still in progress. Nothing was
+// folded; the lead folds again once it is adopted.
+message UpdateProductionCheckNotYetAdopted {
+  // The `127.0.0.1:<port>` of the daemon that serves the workspace until this
+  // one adopts it. UNSET when both share one address, or when no live daemon
+  // serves the workspace.
+  optional string address = 1;
 }
 // The not-the-lead refusal. No fields: the caller knows who it is.
 message UpdateProductionCheckNotRepositoryLead {}

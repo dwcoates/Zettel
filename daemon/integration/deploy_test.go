@@ -61,7 +61,7 @@ func TestADeployOfWhatAlreadyRunsDecidesEveryComponentUpToDate(t *testing.T) {
 	// Assert
 	components := []zettelv1.DeployComponent{
 		zettelv1.DeployComponent_DEPLOY_COMPONENT_STORE, zettelv1.DeployComponent_DEPLOY_COMPONENT_SIDECAR,
-		zettelv1.DeployComponent_DEPLOY_COMPONENT_ELISP, zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON,
+		zettelv1.DeployComponent_DEPLOY_COMPONENT_DAEMON,
 		zettelv1.DeployComponent_DEPLOY_COMPONENT_SHIM, zettelv1.DeployComponent_DEPLOY_COMPONENT_WEBAPP,
 	}
 	// On macOS the fake launcher's build report names the build the deploy
@@ -74,6 +74,10 @@ func TestADeployOfWhatAlreadyRunsDecidesEveryComponentUpToDate(t *testing.T) {
 		if o.GetUpToDate() == nil || o.GetBuild() == "" {
 			t.Fatalf("%s = %v, want up to date and naming the fresh build", component, o)
 		}
+	}
+	// No Emacs is connected, so its elisp is never said to be current.
+	if o := outcomes[zettelv1.DeployComponent_DEPLOY_COMPONENT_ELISP]; o.GetNoEditor() == nil || o.GetBuild() == "" {
+		t.Fatalf("elisp = %v, want no editor and naming the fresh build", o)
 	}
 	if got := len(d.Deploy.Invocations()); got != 1 {
 		t.Fatalf("builds = %d, want one", got)

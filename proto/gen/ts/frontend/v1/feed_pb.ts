@@ -13491,7 +13491,8 @@ export type FeedHotReloadState = Message<"frontend.v1.FeedHotReloadState"> & {
     case: "failed";
   } | {
     /**
-     * Will not be done because the deploy stopped before it. A grey dash.
+     * Not done, and the deploy does no more about it: it stopped first, or
+     * there was nothing connected to do it to. A grey dash.
      *
      * @generated from field: frontend.v1.FeedHotReloadSkipped skipped = 7;
      */
@@ -13682,13 +13683,14 @@ export const FeedHotReloadFailedSchema: GenMessage<FeedHotReloadFailed> = /*@__P
   messageDesc(file_frontend_v1_feed, 432);
 
 /**
- * Not done because the deploy stopped first.
+ * Not done, and the deploy does no more about it.
  *
  * @generated from message frontend.v1.FeedHotReloadSkipped
  */
 export type FeedHotReloadSkipped = Message<"frontend.v1.FeedHotReloadSkipped"> & {
   /**
-   * Why ("the build failed"), resolved by the daemon.
+   * Why ("the deploy stopped first", "its web view closed"), resolved by the
+   * daemon.
    *
    * @generated from field: frontend.v1.FeedHotReloadWords words = 1;
    */

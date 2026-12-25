@@ -142,10 +142,6 @@ func (s *server) resolveOpens(ctx context.Context, rpc string, req *connect.Requ
 				if subject, r, err = s.resolveRegistered(ctx, rpc, ref); err != nil {
 					return nil, failResolution(s.log, rpc, err)
 				}
-			} else {
-				// NO OTHER DAEMON SERVES IT, so the refusal names none and
-				// the editor waits for the adoption.
-				delete(r.Fields, "address")
 			}
 		}
 		if r != nil {

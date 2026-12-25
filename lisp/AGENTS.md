@@ -91,6 +91,25 @@ so the page URL), INFO `elisp.host.reattached ... trigger=`, and
 - With no link a workspace is marked `:detached` and INFO
   `elisp.host.reattach-awaiting-link` is written; the link-up edge (or a
   promotion) walks it. Nothing polls.
+- The link moves to a successor when the outgoing daemon says it accepts
+  (`successor_accepting`), not when that daemon exits: the new link is dialed
+  with the old one standing, and the old daemon ends its stream once Emacs
+  stands on the new one. Until one is accepted
+  `zettel-workspace-link--successor-tick` watches over the dial.
+- That promotion keeps the stream of every workspace the outgoing daemon still
+  serves on the old connection (`zettel-workspace-host--keep-streams`,
+  `zettel-workspace-link-keep-streams`): the stream moves at the workspace's
+  own adopt, and the connection closes with the last of them. A stream opened
+  there past the yield stands on the successor already, so it only changes
+  connection (`zettel-workspace-host--rehome-streams`). A link that goes down
+  because its successor is gone keeps them the same way
+  (`zettel-workspace-link-down-still-served`). Any other promotion or loss keeps
+  none: nothing says the old daemon still serves.
+- An adopt during that window leaves the stream for the promotion to move
+  (`:stream-due`); after it, with the outgoing daemon still handing over what
+  was busy, the stream moves at once, unless the new primary is itself handing
+  over (`zettel-workspace-link-handing-over-p`). An adopt told of with no link
+  up is owed to the next one (`:adopt-pending`).
 - A loss on a daemon that is itself handing over waits for the successor's
   promotion (`zettel-workspace-host-on-link-promote`), which walks every workspace
   still on the old connection and every detached one.

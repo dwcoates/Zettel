@@ -1854,7 +1854,8 @@ OpenTabs streams."
                  (sort (list "shutdownAnnounced" "drainScheduled" "drainCancelled"
                              "mutationProgress" "reloadElisp" "elispCurrent" "ending" "faultsStanding"
                              "persistentWifi" "newsDigest" "reloadWebhost" "newThreadRequested"
-                             "addRepositoryRequested" "notificationClicked" "selectRequested" "evaluate" "projectCreated")
+                             "addRepositoryRequested" "notificationClicked" "selectRequested" "evaluate" "projectCreated"
+                             "successorAccepting")
                        #'string<))))
 
 ;;;; ---- OpenTabs ----
@@ -2317,6 +2318,13 @@ declare is refused."
                   #'zettel-workspace-wire-decode-watch-daemon-response
                   "{\"drainCancelled\":{}}")
                  '(:arm :drain-cancelled :value nil))))
+
+(ert-deftest zettel-workspace-test-wire-host-successor-accepting-decodes-to-its-arm ()
+  "Presence is the fact: another daemon accepts at the shared address now."
+  (should (equal (zettel-workspace-test-wire-host--decode
+                  #'zettel-workspace-wire-decode-watch-daemon-response
+                  "{\"successorAccepting\":{}}")
+                 '(:arm :successor-accepting :value nil))))
 
 (ert-deftest zettel-workspace-test-wire-host-daemon-push-unset-is-a-breach ()
   "A daemon push carrying no arm is a breach."

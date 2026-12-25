@@ -17,7 +17,10 @@
 //
 // THE REACH LIVES AND DIES WITH EMACS'S WatchDaemon STREAM, as its desktop
 // focus does (ReportEditorFocus): a stream's attach starts with no reach, the
-// stream's end clears it, and a later stream supersedes an earlier one. So
+// stream's end clears it, and a later stream supersedes an earlier one. A
+// stream that takes over from another of the same Emacs, as a handover moves
+// it, keeps the reach that one held. The daemon a report reaches sends it on,
+// unchanged, to every other live daemon the editor stands on (RelayEditor). So
 // the sidebar never draws a reach no connected Emacs walks. A report with no
 // Emacs stream standing is refused, and the stream that comes back is
 // reported to again.

@@ -446,6 +446,23 @@ there is no daemon-to-daemon channel, so the CLIENT is the relay."
           (should (eq (car (car handovers)) (zettel-workspace-link-primary)))
           (should (eq (cdr (car handovers)) (zettel-workspace-link-successor))))))))
 
+(ert-deftest zettel-workspace-itest-link-successor-accepting-dials-the-shared-address ()
+  "`successor_accepting' dials the primary's own address, keeping the primary.
+One fake stands for both daemons, as one shared address does."
+  ;; Arrange.
+  (zettel-workspace-itest--with-fake-daemon daemon
+    (zettel-workspace-itest-link--with-link daemon
+      (let ((primary (zettel-workspace-link-primary)))
+        ;; Act.
+        (zettel-workspace-itest--push daemon "daemon" '((successorAccepting . ())))
+        ;; Assert.
+        (zettel-workspace-itest--wait-until
+         #'zettel-workspace-link-successor nil "the successor to be ACCEPTED")
+        (should (eq (zettel-workspace-link-primary) primary))
+        (should (equal (zettel-workspace-connect-connection-address (zettel-workspace-link-successor))
+                       (zettel-workspace-itest-daemon-address daemon)))
+        (should (equal 2 (length (zettel-workspace-itest--subscribers daemon "daemon"))))))))
+
 (ert-deftest zettel-workspace-itest-link-old-stream-close-promotes-the-successor ()
   "When the old daemon's stream closes after a handover, the successor is
 promoted to PRIMARY silently — no down/up hooks, because the workspaces

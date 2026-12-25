@@ -1521,8 +1521,8 @@ sentinel reports later is heard as the plan it was."
 (defun zettel-workspace-daemon-on-link-promote (old _new)
   "Note that the daemon on OLD handed over, when it is the one THIS Emacs spawned.
 Registered on `zettel-workspace-link-promote-functions'.  A promotion is the
-handover completing: the outgoing daemon transferred everything and ended
-its stream, so its exit is the plan.  An exit already PARKED on OLD's
+handover completing: the outgoing daemon hands over what it still serves and
+then exits, so its exit is the plan.  An exit already PARKED on OLD's
 address is decided now, at INFO; otherwise the process is remembered
 \(`zettel-workspace-daemon--handed-over') for the sentinel that reports it."
   (let ((address (and old (zettel-workspace-connect-connection-address old)))

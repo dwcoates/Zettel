@@ -166,31 +166,33 @@ func TestNewRefusesNoForwardingClientOrSharedAddressSource(t *testing.T) {
 	}
 }
 
-func TestARefusalNamesTheSharedAddressNeverAPrivateOne(t *testing.T) {
+func TestAHandoverRefusalNamesOnlyADaemonOtherThanTheOneAnswering(t *testing.T) {
+	const shared, incumbent = "127.0.0.1:41000", "127.0.0.1:8888"
 	cases := []struct {
-		name     string
-		standing workspace.Standing
+		name   string
+		arm    string
+		shared string
+		fields map[string]any
+		want   any
 	}{
-		{name: "transferring_away", standing: workspace.StandingTransferringAway},
-		{name: "not_yet_adopted", standing: workspace.StandingNotYetAdopted},
+		{name: "transferring_away names the shared address the successor takes over", arm: workspace.ArmTransferringAway, shared: shared, want: shared},
+		{name: "not_yet_adopted names none while the daemons share an address", arm: workspace.ArmNotYetAdopted, shared: shared},
+		{name: "not_yet_adopted drops the shared address its component set", arm: workspace.ArmNotYetAdopted, shared: shared, fields: map[string]any{"address": shared}},
+		{name: "not_yet_adopted names the incumbent at an address of its own", arm: workspace.ArmNotYetAdopted, want: incumbent},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			// Arrange: a forwarded call reaches a daemon that does not serve it.
+			// Arrange
 			h := newHarness(t)
-			h.SharedAddress = "127.0.0.1:41000"
-			h.Ownership.standing = tc.standing
+			h.SharedAddress = tc.shared
+			h.IncumbentAddress = incumbent
 
 			// Act
-			s := h.Server.(*server)
-			got := s.fill(refusal{Arm: map[workspace.Standing]string{
-				workspace.StandingTransferringAway: workspace.ArmTransferringAway,
-				workspace.StandingNotYetAdopted:    workspace.ArmNotYetAdopted,
-			}[tc.standing]})
+			got := h.Server.(*server).fill(refusal{Arm: tc.arm, Fields: tc.fields})
 
 			// Assert
-			if got.Fields["address"] != "127.0.0.1:41000" {
-				t.Fatalf("the refusal named %v, want the shared address", got.Fields["address"])
+			if got.Fields["address"] != tc.want {
+				t.Fatalf("the refusal named %v, want %v", got.Fields["address"], tc.want)
 			}
 		})
 	}
@@ -711,7 +713,7 @@ func TestPipeStreamAnswersATargetThatNoLongerAcceptsAsGone(t *testing.T) {
 		t.Fatalf("pipeStream = %v (accepted %v), want errTargetGone and nothing accepted", err, accepted)
 	}
 	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: "daemon.server.forward",
-		Message: "the daemon a stream was forwarded to no longer accepts connections; the stream is served here"}); !ok {
+		Message: "the daemon a stream was forwarded to no longer accepts connections"}); !ok {
 		t.Fatalf("records = %v, want the refused stream recorded", log.Records())
 	}
 }

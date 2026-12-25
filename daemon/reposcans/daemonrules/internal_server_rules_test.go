@@ -142,12 +142,18 @@ func TestEveryWrapperAnswersABoundaryFailureThroughTheOneHelper(t *testing.T) {
 
 func TestEveryEditorPushGoesThroughPushToEditors(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
-	// Arrange / Act: only pushToEditors writes an Emacs stream's addressed queue.
-	sites := sourcescan.Count(t, internalServerDir, "w.elisp <- ")
+	// Arrange / Act: only queuePush writes an Emacs stream's addressed queue.
+	writes := sourcescan.Sites(t, internalServerDir, "elisp.put(")
+	queues := sourcescan.Sites(t, internalServerDir, "s.queuePush(")
 
-	// Assert
-	if sites != 1 {
-		t.Fatalf("Emacs addressed pushes are written at %d sites, want 1: pushToEditors", sites)
+	// Assert: a push to the editors is queued by pushToEditors alone. The
+	// others address the one stream they hold: attachEditor's two to a stream
+	// just attached, and a relay's push crossing from the daemon it relays to.
+	if want := []string{"deploy.go"}; !slices.Equal(writes, want) {
+		t.Fatalf("Emacs addressed queues are written in %v, want %v (queuePush)", writes, want)
+	}
+	if want := []string{"deploy.go", "editorrelay.go", "editorrelay.go", "editorrelay.go"}; !slices.Equal(queues, want) {
+		t.Fatalf("queuePush call sites = %v, want %v (pushToEditors, attachEditor's two, the relay's crossing push)", queues, want)
 	}
 }
 
@@ -329,9 +335,9 @@ func TestPageTestsSubscribeThroughTheHelper(t *testing.T) {
 
 func TestEveryRefListIsResolvedThroughResolveAllNaming(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
-	// Arrange: a loop over refs calling resolveNaming is resolveAllNaming
-	// written again.
-	handRolled := regexp.MustCompile(`for _, ref := range [^\n]*\n[^\n]*resolveNaming\(`)
+	// Arrange: a loop over refs calling resolveRegisteredNaming is
+	// resolveAllNaming written again.
+	handRolled := regexp.MustCompile(`for _, ref := range [^\n]*\n[^\n]*resolveRegisteredNaming\(`)
 	var offenders []string
 
 	// Act.
@@ -788,7 +794,8 @@ func TestEveryClickSelectsThroughSelectClicked(t *testing.T) {
 
 // TestEveryEndingStreamServesThroughServeThenEnd pins that no stream re-spells
 // serveThenEnd: outside it, endStandingStream is called only by the page's own
-// drain and the host stream, whose endings follow work of their own.
+// drain and the host stream, whose endings follow work of their own, and a
+// body that ends its own stream does it through endOwnStream.
 func TestEveryEndingStreamServesThroughServeThenEnd(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Act.
@@ -796,6 +803,7 @@ func TestEveryEndingStreamServesThroughServeThenEnd(t *testing.T) {
 	// A call matches whether or not its answer is used; the declaration, whose
 	// name its type parameter follows, does not.
 	sends := sourcescan.Sites(t, internalServerDir, "sendStandingEnding(")
+	ended := sourcescan.Sites(t, internalServerDir, "return errStreamEnded")
 
 	// Assert: the lifetime's ending is serveThenEnd's and the host stream's;
 	// the page's drain sends its ending through the one sender at the exit
@@ -804,8 +812,11 @@ func TestEveryEndingStreamServesThroughServeThenEnd(t *testing.T) {
 	if !slices.Equal(sites, want) {
 		t.Fatalf("endStandingStream call sites = %v, want %v (serveThenEnd, the host stream)", sites, want)
 	}
-	if wantSends := []string{"page.go", "streams.go"}; !slices.Equal(sends, wantSends) {
-		t.Fatalf("sendStandingEnding call sites = %v, want %v (the page's drain, endStandingStream)", sends, wantSends)
+	if wantSends := []string{"page.go", "streams.go", "streams.go"}; !slices.Equal(sends, wantSends) {
+		t.Fatalf("sendStandingEnding call sites = %v, want %v (the page's drain, endStandingStream, endOwnStream)", sends, wantSends)
+	}
+	if wantEnded := []string{"streams.go"}; !slices.Equal(ended, wantEnded) {
+		t.Fatalf("errStreamEnded is answered in %v, want %v (endOwnStream)", ended, wantEnded)
 	}
 }
 

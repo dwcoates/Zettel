@@ -236,6 +236,22 @@ func mustValue(t *testing.T, get func(string, ...string) (float64, bool), want f
 	}
 }
 
+// processGauges are the metrics that say what a group holds now.
+var processGauges = []string{
+	"zettel_process_resident_bytes", "zettel_process_footprint_bytes", "zettel_process_threads",
+	"zettel_process_open_fds", "zettel_process_count",
+}
+
+// mustBeAbsent asserts that none of NAMES has a series with LABELS.
+func mustBeAbsent(t *testing.T, get func(string, ...string) (float64, bool), names []string, labels ...string) {
+	t.Helper()
+	for _, name := range names {
+		if got, ok := get(name, labels...); ok {
+			t.Fatalf("%s%v = %v, want no series", name, labels, got)
+		}
+	}
+}
+
 func shimTools() []string { return []string{"process", ProcessShimTools, "workspace", "ws1"} }
 func shim() []string      { return []string{"process", ProcessShim, "workspace", "ws1"} }
 
@@ -933,9 +949,52 @@ func TestTheEmacsGroupLeavesWhenTheDaemonStatesNone(t *testing.T) {
 	h.host.processes.Emacs = 0
 	get := h.scrape(t)
 
-	// Assert: the group keeps its counters, and its gauges read nothing live.
-	mustValue(t, get, 0, "zettel_process_resident_bytes", "process", ProcessEmacs)
-	mustValue(t, get, 0, "zettel_process_count", "process", ProcessEmacs)
+	// Assert: the group keeps its counters, and has no gauge at all: a zero
+	// would read as an Emacs that holds no memory.
+	mustValue(t, get, 0, "zettel_process_cpu_seconds_total", "process", ProcessEmacs)
+	mustBeAbsent(t, get, processGauges, "process", ProcessEmacs)
+}
+
+func TestTheWebKitGroupsLeaveWithTheirEmacs(t *testing.T) {
+	// Arrange
+	reader := newWorld()
+	groups := map[string]string{
+		"WebContent": ProcessWebKitWebContent, "Networking": ProcessWebKitNetworking, "GPU": ProcessWebKitGPU,
+	}
+	pid := 20
+	for role := range groups {
+		reader.ids[pid] = Identity{PID: pid, PPID: 1, Name: "com.apple.WebKit." + role, Responsible: testEmacs, StartUnixMicros: int64(pid)}
+		reader.usage[pid] = Usage{ResidentBytes: 90}
+		pid++
+	}
+	h := newHarness(t, reader)
+	present := h.scrape(t)
+
+	// Act
+	h.host.processes.Emacs = 0
+	get := h.scrape(t)
+
+	// Assert
+	for _, group := range groups {
+		mustValue(t, present, 90, "zettel_process_resident_bytes", "process", group)
+		mustValue(t, get, 0, "zettel_process_cpu_seconds_total", "process", group)
+		mustBeAbsent(t, get, processGauges, "process", group)
+	}
+}
+
+func TestAZettelGroupWithNoProcessLeftStillReadsZero(t *testing.T) {
+	// Arrange
+	reader := newWorld()
+	h := newHarness(t, reader)
+	h.scrape(t)
+	delete(reader.ids, 40)
+
+	// Act
+	get := h.scrape(t)
+
+	// Assert
+	mustValue(t, get, 0, "zettel_process_resident_bytes", shimTools()...)
+	mustValue(t, get, 0, "zettel_process_count", shimTools()...)
 }
 
 func TestTheServiceAndItsToolsAreTheResourcesGroup(t *testing.T) {

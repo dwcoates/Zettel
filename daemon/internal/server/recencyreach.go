@@ -9,6 +9,7 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -22,13 +23,23 @@ const opRecencyReach = "daemon.server.report_recency_reach"
 // as its open rows' gutters (endpoint_report_recency_reach.proto). The reach
 // belongs to Emacs's WatchDaemon stream, so a report with none standing is
 // refused, exactly as a focus report is (ReportEditorFocus).
+//
+// EVERY LIVE DAEMON HOLDS THE ONE REACH: each other one is told in this call,
+// so the daemon that accepts next draws the gutters from its first page. A
+// report another daemon sent on is told to nobody.
 func (s *server) ReportRecencyReach(
-	_ context.Context,
+	ctx context.Context,
 	req *connect.Request[zettelv1.ReportRecencyReachRequest],
 ) (*connect.Response[zettelv1.ReportRecencyReachResponse], error) {
 	reach, err := recencyReachOf(req.Msg.GetReaches())
 	if err != nil {
 		return nil, err
+	}
+	onward := req.Header().Get(ForwardedHeader) == ""
+	if onward {
+		// REPORTS ARE TOLD ONWARD IN THE ORDER THEY WERE TAKEN HERE.
+		s.reachMu.Lock()
+		defer s.reachMu.Unlock()
 	}
 	resp := &zettelv1.ReportRecencyReachResponse{}
 	if err := s.deps.Sidebar.ReportRecencyReach(reach); err != nil {
@@ -48,8 +59,44 @@ func (s *server) ReportRecencyReach(
 		return connect.NewResponse(resp), nil
 	}
 	s.log.Debug(opRecencyReach, "the roster took Emacs's recency reach", dlog.Context{"reaches": len(reach)})
+	s.setReach(req.Msg.GetReaches())
+	if onward {
+		tellPeers(s, func(address string) struct{} { s.relayReach(ctx, address, req.Msg.GetReaches()); return struct{}{} })
+	}
 	resp.Result = &zettelv1.ReportRecencyReachResponse_Success{Success: &zettelv1.ReportRecencyReachSuccess{}}
 	return connect.NewResponse(resp), nil
+}
+
+// setReach records REACHES as what the standing Emacs last reported, nil for
+// an Emacs that has reported none.
+func (s *server) setReach(reaches []*zettelv1.RecencyReach) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.reaches = reaches
+}
+
+// restateReach tells the daemon at ADDRESS, which just stood the editor, the
+// reach Emacs last reported here; one with none reported is told nothing.
+func (s *server) restateReach(ctx context.Context, address string) {
+	s.reachMu.Lock()
+	defer s.reachMu.Unlock()
+	s.mu.Lock()
+	reaches := s.reaches
+	s.mu.Unlock()
+	if reaches == nil {
+		return
+	}
+	s.relayReach(ctx, address, reaches)
+}
+
+// relayReach tells the daemon at ADDRESS that Emacs's reach is REACHES.
+func (s *server) relayReach(caller context.Context, address string, reaches []*zettelv1.RecencyReach) {
+	resp, told := tellPeer[zettelv1.ReportRecencyReachRequest, zettelv1.ReportRecencyReachResponse](
+		caller, s, opRecencyReach, address, zettelv1connect.ZettelReportRecencyReachProcedure,
+		&zettelv1.ReportRecencyReachRequest{Reaches: reaches}, dlog.Context{"reaches": len(reaches)})
+	if told && resp.GetSuccess() == nil {
+		s.peerLacksEditor(opRecencyReach, address)
+	}
 }
 
 // recencyReachOf reads REACHES into the roster's gutters by workspace,

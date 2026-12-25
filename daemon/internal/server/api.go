@@ -192,7 +192,9 @@ type Deps struct {
 	// workspace this joining daemon has not adopted yet, which is
 	// `not_yet_adopted{address}`'s only field: the client views and acts on
 	// the workspace there until the adoption re-homes it. It answers the empty
-	// string when no other daemon serves it, and the arm then names none.
+	// string when no other daemon serves it, and the arm then names none. The
+	// arm also names none while the daemons share one address, which is this
+	// daemon's own (fill).
 	IncumbentAddress func() string
 	// ServingElsewhere answers the private address of the OTHER live daemon
 	// whose serving row holds the workspace, with ok true, or ok false when
@@ -213,6 +215,9 @@ type Deps struct {
 	// (forward.go instanceTarget). An instance that no longer runs answers
 	// alive false and no error. Required.
 	InstanceAddress func(instance ids.InstanceID) (address string, alive bool, err error)
+	// Peers are the other live daemons of this state root: Emacs is stood on
+	// each of them (editorrelay.go), and its focus told to each. Required.
+	Peers DaemonPeers
 	// Forward is the client a call for a workspace another daemon serves is
 	// forwarded on (forward.go): h2c to that daemon's private address.
 	// Required.
@@ -491,7 +496,8 @@ type server struct {
 	// subscriber so it draws the current banner the instant it attaches.
 	daemonTopic publish.Topic[*zettelv1.WatchDaemonResponse]
 	// daemonEventTopic carries daemon-level EVENTS — workspace-mutation
-	// progress — merged onto the same WatchDaemon wire. It is SEPARATE from
+	// progress — merged onto a WEBVIEW's WatchDaemon wire (an Emacs is told
+	// them on its own stream's queue: MutationProgress). It is SEPARATE from
 	// daemonTopic for the reason webTopics is separate from webStateTopics: a
 	// Topic replays exactly its latest value, so an event sharing the state
 	// topic would be replayed to a late subscriber IN PLACE OF the standing
@@ -537,6 +543,28 @@ type server struct {
 	// daemon is standing down from the announcement rather than from the
 	// socket going away underneath it.
 	daemonWatchers map[*daemonWatcher]struct{}
+	// editorAttachMu makes standing an Emacs stream one step: which stream
+	// stands, and the focus, reach and process that are its (attachEditor).
+	// Taken before mu, never the other way round.
+	editorAttachMu sync.Mutex
+	// focusMu orders Emacs's focus changes with their relay to the other live
+	// daemons (ReportEditorFocus, restateFocus). It is never taken by a call
+	// another daemon makes here, so two daemons telling each other cannot wait
+	// on one another.
+	focusMu sync.Mutex
+	// reachMu orders Emacs's recency reaches with their relay in the same way,
+	// under the same rule (ReportRecencyReach, restateReach).
+	reachMu sync.Mutex
+	// reaches is the reach the standing Emacs last reported, nil for none
+	// (setReach). Guarded by mu.
+	reaches []*zettelv1.RecencyReach
+	// editorsHandedOff is set once the successor accepts on the shared address
+	// (MoveEditorsToSuccessor): an Emacs that connects after is told so as it
+	// attaches. Guarded by mu.
+	editorsHandedOff bool
+	// latestProgress is the last workspace-mutation progress pushed, which an
+	// Emacs that connects after it is told (attachEditor). Guarded by mu.
+	latestProgress *zettelv1.WatchDaemonResponse
 	// daemonWatcherSeq names each WatchDaemon stream, so a deploy's elisp
 	// reload is addressed to exactly the Emacs streams it judged stale.
 	daemonWatcherSeq uint64
@@ -746,6 +774,8 @@ func New(deps Deps) (Server, error) {
 		return nil, missing("the serving-row lookup")
 	case deps.InstanceAddress == nil:
 		return nil, missing("the daemon instance address lookup")
+	case deps.Peers == nil:
+		return nil, missing("the other live daemons")
 	case deps.ColdGateOf == nil:
 		return nil, missing("the cold gate lookup")
 	case deps.Forward == nil:
@@ -1110,7 +1140,7 @@ func (s *server) NotificationClicked(ws ids.WorkspaceID) {
 		s.log.Error(op, "could not read the clicked banner's workspace; the click switches nothing", dlog.WithCause(fields, err))
 		return
 	}
-	editors := s.pushToEditors(op, &zettelv1.WatchDaemonResponse{
+	editors := s.pushToEditors(&zettelv1.WatchDaemonResponse{
 		Push: &zettelv1.WatchDaemonResponse_NotificationClicked{
 			NotificationClicked: &zettelv1.DaemonWorkspaceNotificationClicked{Workspace: record.Ref()},
 		},
@@ -1124,7 +1154,7 @@ func (s *server) NotificationClicked(ws ids.WorkspaceID) {
 // ask, rides the event to the editor's select. It answers how many Emacs
 // streams the event was handed to.
 func (s *server) pushSelectRequested(ref *workspacev1.WorkspaceRef, narrow *zettelv1.NarrowKeysToSelection) int {
-	return s.pushToEditors("SelectInEditor", &zettelv1.WatchDaemonResponse{
+	return s.pushToEditors(&zettelv1.WatchDaemonResponse{
 		Push: &zettelv1.WatchDaemonResponse_SelectRequested{
 			SelectRequested: &zettelv1.DaemonWorkspaceSelectRequested{Workspace: ref, NarrowKeys: narrow},
 		},
@@ -1325,37 +1355,51 @@ const announcementFlush = 2 * time.Second
 type daemonWatcher struct {
 	once sync.Once
 	sent chan struct{}
-	// id names the stream for an addressed push.
-	id string
+	// id names the stream for an addressed push, and seq orders this daemon's
+	// streams by their arrival.
+	id  string
+	seq uint64
 	// emacs reports that the client is Emacs, which states elispBuild.
 	emacs      bool
 	elispBuild string
-	// elisp carries the pushes addressed to this stream alone, each counted
+	// editor, process and holder are an Emacs stream's: which Emacs it is,
+	// the process it stated (nil for none), and the daemon holding that
+	// Emacs's own stream -- this one, unless RELAYED, when the stream is that
+	// daemon's relay of it (editorrelay.go).
+	editor  string
+	process *zettelv1.EditorProcess
+	holder  editorHolder
+	relayed bool
+	// unattached is an Emacs stream not standing yet: its verdict is not
+	// decided. superseded is one a newer daemon's stream took the place of,
+	// and moved is closed as it is. Both flags are guarded by the server's mu.
+	unattached bool
+	superseded bool
+	moved      chan struct{}
+	// ctx ends with the stream, and cancel ends it.
+	ctx    context.Context
+	cancel context.CancelFunc
+	// relaying are the daemons this stream's Emacs is being stood on, by
+	// address, guarded by the server's mu; relays counts them.
+	relaying map[string]*editorRelay
+	relays   sync.WaitGroup
+	// elisp holds the pushes addressed to this stream alone, each counted
 	// on publish.StreamPushes until the stream sent it.
-	elisp chan addressedPush
+	elisp *editorQueue
 }
+
+// standsEditor reports whether an Emacs stands on this daemon by this stream.
+// The caller holds the server's lock.
+func (w *daemonWatcher) standsEditor() bool { return w.emacs && !w.unattached && !w.superseded }
 
 func (w *daemonWatcher) done() { w.once.Do(func() { close(w.sent) }) }
-
-// editorPushQueue is how many addressed pushes an Emacs daemon stream holds
-// before a push to it is dropped and recorded at ERROR (pushToEditors). The
-// stream's own loop writes each as it comes, so the queue only absorbs a
-// burst: a rail or banner click, and an agent's evaluation each, besides the
-// deploy's reloads, and several agents may evaluate at once.
-const editorPushQueue = 64
-
-// addressedPush is one push addressed to a single WatchDaemon stream, and the
-// end of its count: the stream calls sent once it has sent it.
-type addressedPush struct {
-	push *zettelv1.WatchDaemonResponse
-	sent func()
-}
 
 func (s *server) addDaemonWatcher(w *daemonWatcher) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.daemonWatcherSeq++
-	w.id = "watch-daemon-" + strconv.FormatUint(s.daemonWatcherSeq, 10)
+	w.seq = s.daemonWatcherSeq
+	w.id = "watch-daemon-" + strconv.FormatUint(w.seq, 10)
 	s.daemonWatchers[w] = struct{}{}
 }
 
@@ -1368,16 +1412,24 @@ func (s *server) removeDaemonWatcher(w *daemonWatcher) {
 	s.evals.editorGone(w)
 	s.mu.Unlock()
 	w.done()
+	// ITS RELAYS END WITH IT, before its queue is emptied: each still writes
+	// onto that queue, and none is opened for a removed stream.
+	if w.cancel != nil {
+		w.cancel()
+	}
+	w.relays.Wait()
 	// NOTHING IS SENT TO A REMOVED STREAM: pushes are queued under the lock
 	// the removal took, so what is queued now is all there will be, and none
 	// of it will be written. Its counts end here.
+	if w.elisp == nil {
+		return
+	}
 	for {
-		select {
-		case pending := <-w.elisp:
-			pending.sent()
-		default:
+		pending, more := w.elisp.take()
+		if !more {
 			return
 		}
+		pending.sent()
 	}
 }
 

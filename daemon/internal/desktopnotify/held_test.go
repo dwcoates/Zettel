@@ -3,6 +3,7 @@ package desktopnotify
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -29,6 +30,10 @@ func heldFixture(t *testing.T) notifierFixture {
 func claimTarget(ws ids.WorkspaceID) Target {
 	return Target{ID: ws, Dir: named.workspace.Dir}
 }
+
+// sameClaim reports whether two claims name the same banner: whether one was
+// held, and its workspace. When it was made has its own cases.
+func sameClaim(a, b Claim) bool { return a.Held == b.Held && a.Target == b.Target }
 
 // claimRecorded asserts the claim's one INFO record and its context.
 func claimRecorded(t *testing.T, f notifierFixture, held int, want Claim) {
@@ -64,7 +69,7 @@ func TestClaimAnswersTheNewestHeldBanner(t *testing.T) {
 			got := f.notifier.Claim()
 
 			// Assert
-			if got != tc.want {
+			if !sameClaim(got, tc.want) {
 				t.Fatalf("Claim = %+v, want %+v", got, tc.want)
 			}
 			claimRecorded(t, f, tc.held, tc.want)
@@ -119,7 +124,7 @@ func TestClaimAnswersAReadBackBannerStillShowing(t *testing.T) {
 	// Assert
 	close(f.backend.block)
 	f.notifier.wg.Wait()
-	if got != (Claim{Held: true, Target: claimTarget("ws1")}) {
+	if !sameClaim(got, Claim{Held: true, Target: claimTarget("ws1")}) {
 		t.Fatalf("Claim = %+v, want the showing banner's ws1", got)
 	}
 }
@@ -148,7 +153,7 @@ func TestAHandedBannerStaysHeldAfterItsProgramExits(t *testing.T) {
 	postSettled(f, "ws1")
 
 	// Assert
-	if got := f.notifier.Claim(); got != (Claim{Held: true, Target: claimTarget("ws1")}) {
+	if got := f.notifier.Claim(); !sameClaim(got, Claim{Held: true, Target: claimTarget("ws1")}) {
 		t.Fatalf("Claim = %+v, want ws1: the platform holds a handed banner", got)
 	}
 	r, ok := hasRecord(f.log, "debug", "settled the held banner")
@@ -255,12 +260,61 @@ func TestDropLetsGoOfOnlyThatWorkspacesBanner(t *testing.T) {
 			f.notifier.Drop(tc.drop, "the workspace was forgotten")
 
 			// Assert
-			if got := f.notifier.Claim(); got != tc.want {
+			if got := f.notifier.Claim(); !sameClaim(got, tc.want) {
 				t.Fatalf("Claim = %+v, want %+v", got, tc.want)
 			}
 			r, ok := hasRecord(f.log, "debug", "let go of a workspace's held banner")
 			if !ok || r.Context[dlog.KeyWorkspaceID] != string(tc.drop) || r.Context["reason"] != "the workspace was forgotten" {
 				t.Fatalf("record = %+v (found=%v), want the drop recorded with its workspace and reason", r, ok)
+			}
+		})
+	}
+}
+
+func TestAClaimNamesWhenItsBannerWasMade(t *testing.T) {
+	// Arrange
+	f := heldFixture(t)
+	before := time.Now()
+	postSettled(f, "ws1")
+	after := time.Now()
+
+	// Act
+	got := f.notifier.Claim()
+
+	// Assert
+	if got.MadeAt.Before(before) || got.MadeAt.After(after) {
+		t.Fatalf("MadeAt = %v, want between %v and %v", got.MadeAt, before, after)
+	}
+	if !got.LastChoice.IsZero() {
+		t.Fatalf("LastChoice = %v, want zero: the user chose nothing", got.LastChoice)
+	}
+}
+
+func TestAClaimNamesTheUsersLatestChoiceWhetherOrNotABannerIsHeld(t *testing.T) {
+	cases := []struct {
+		name string
+		post bool
+	}{
+		{name: "no banner held"},
+		{name: "a banner made after the choice", post: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := heldFixture(t)
+			before := time.Now()
+			f.notifier.Forget("the user selected a workspace")
+			after := time.Now()
+			if tc.post {
+				postSettled(f, "ws1")
+			}
+
+			// Act
+			got := f.notifier.Claim()
+
+			// Assert
+			if got.Held != tc.post || got.LastChoice.Before(before) || got.LastChoice.After(after) {
+				t.Fatalf("Claim = %+v, want held=%v and the choice between %v and %v", got, tc.post, before, after)
 			}
 		})
 	}

@@ -200,9 +200,9 @@ func (s *server) CreateWorkspace(
 			spec.Effects = &effects
 		}
 		if about := oneShot.GetContext(); about != nil {
-			// The context must be a registered workspace this daemon serves; a
-			// refusal names it on the create's own arm.
-			subject, refused, done := s.resolveNaming(ctx, rpc, resp, about.GetWorkspace(),
+			// The context must be a registered workspace, whichever daemon
+			// serves it; a refusal names it on the create's own arm.
+			subject, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, about.GetWorkspace(),
 				map[string]string{workspace.ArmUnknownWorkspace: "unknown_context_workspace"})
 			if done {
 				return answer(resp, refused)
@@ -210,7 +210,9 @@ func (s *server) CreateWorkspace(
 			id := subject.Record.ID
 			spec.ContextWorkspace = &id
 			// The bubble its feed has selected as the request arrives is the
-			// part of its view the commission most likely cites.
+			// part of its view the commission most likely cites. The daemon
+			// serving it holds that selection, so one another daemon serves
+			// is named with none.
 			spec.ContextSelection = s.contextSelection(id)
 			subject.Log.Info("daemon.server.create_workspace", "a one-shot names this workspace as its context",
 				dlog.Context{"selected": spec.ContextSelection != nil})
@@ -928,7 +930,7 @@ func (s *server) CreateProject(
 	ref := created.Workspace.Ref()
 	// THE EDITOR LANDS, NEVER THE DAEMON. An Emacs that is not connected has
 	// no frame to move; the project exists either way, and the roster draws it.
-	reached := s.pushToEditors(rpc, &zettelv1.WatchDaemonResponse{Push: &zettelv1.WatchDaemonResponse_ProjectCreated{
+	reached := s.pushToEditors(&zettelv1.WatchDaemonResponse{Push: &zettelv1.WatchDaemonResponse_ProjectCreated{
 		ProjectCreated: &zettelv1.DaemonProjectCreated{Workspace: ref},
 	}}, everyEditor, nil)
 	s.log.Info("daemon.server.create_project", "made a project and asked the editors to land on it", dlog.Context{
@@ -1463,10 +1465,10 @@ func (s *server) SelectInEditor(
 	if done {
 		return answer(resp, cerr)
 	}
-	// A FEED'S JUMP NAMES THE PAGE IT WAS CLICKED IN, which is resolved as the
-	// subject is and told it was read before either route switches.
+	// A FEED'S JUMP NAMES THE PAGE IT WAS CLICKED IN, whichever daemon serves
+	// it, which is told it was read before either route switches.
 	if from := req.Msg.GetFollowedFrom(); from != nil {
-		source, cerr, done := s.subjectForField(ctx, rpc, "followed_from", from, resp)
+		source, cerr, done := s.registeredForField(ctx, rpc, "followed_from", from, resp)
 		if done {
 			return answer(resp, cerr)
 		}
@@ -2065,24 +2067,12 @@ var parentArms = map[string]string{
 	workspace.ArmWorkspaceRefMismatch: "parent_ref_mismatch",
 }
 
-// resolveNaming resolves one of a request's workspace refs, and on a refusal
-// encodes it onto resp with the refused ref on the arm's `workspace` field,
-// the arm renamed through rename when the request spells it differently.
-// `done` reports that the caller must answer at once with the returned error.
-func (s *server) resolveNaming(
-	ctx context.Context,
-	rpc string,
-	resp proto.Message,
-	ref *workspacev1.WorkspaceRef,
-	rename map[string]string,
-) (resolved, *connect.Error, bool) {
-	subject, r, err := s.resolveRef(ctx, rpc, ref)
-	return s.answerResolution(rpc, resp, ref, rename, subject, r, err)
-}
-
-// resolveRegisteredNaming is resolveNaming for a ref resolved against the
-// registry alone (resolveRegistered): a workspace named as what is read or
-// followed, whichever daemon serves it.
+// resolveRegisteredNaming resolves a workspace a request NAMES and does not act
+// on, against the registry alone (resolveRegistered), whichever daemon serves
+// it. A refusal is encoded onto resp with the refused ref on the arm's
+// `workspace` field, the arm renamed through rename when the request spells it
+// differently. `done` reports that the caller must answer at once with the
+// returned error.
 func (s *server) resolveRegisteredNaming(
 	ctx context.Context,
 	rpc string,
@@ -2091,22 +2081,6 @@ func (s *server) resolveRegisteredNaming(
 	rename map[string]string,
 ) (resolved, *connect.Error, bool) {
 	subject, r, err := s.resolveRegistered(ctx, rpc, ref)
-	return s.answerResolution(rpc, resp, ref, rename, subject, r, err)
-}
-
-// answerResolution is the one answer of a ref's resolution for resolveNaming
-// and resolveRegisteredNaming: the subject, or the refusal encoded onto RESP
-// with the refused ref on the arm's `workspace` field and the arm renamed
-// through RENAME.
-func (s *server) answerResolution(
-	rpc string,
-	resp proto.Message,
-	ref *workspacev1.WorkspaceRef,
-	rename map[string]string,
-	subject resolved,
-	r *refusal,
-	err error,
-) (resolved, *connect.Error, bool) {
 	if err != nil {
 		return resolved{}, failResolution(s.log, rpc, err), true
 	}
@@ -2124,9 +2098,10 @@ func (s *server) answerResolution(
 	return resolved{}, s.refuse(s.log, rpc, resp, named), true
 }
 
-// resolveAllNaming resolves REFS in order through resolveNaming, each
-// refusal naming the ref it refused. The first refusal answers at once, so
-// nothing after it is resolved; `done' says the caller answers with refused.
+// resolveAllNaming resolves REFS, the workspaces an arrangement of the sidebar
+// names, in order through resolveRegisteredNaming, each refusal naming the ref
+// it refused. The first refusal answers at once, so nothing after it is
+// resolved; `done' says the caller answers with refused.
 func (s *server) resolveAllNaming(
 	ctx context.Context,
 	rpc string,
@@ -2135,7 +2110,7 @@ func (s *server) resolveAllNaming(
 ) ([]resolved, *connect.Error, bool) {
 	subjects := make([]resolved, 0, len(refs))
 	for _, ref := range refs {
-		subject, refused, done := s.resolveNaming(ctx, rpc, resp, ref, nil)
+		subject, refused, done := s.resolveRegisteredNaming(ctx, rpc, resp, ref, nil)
 		if done {
 			return nil, refused, true
 		}
@@ -2164,10 +2139,34 @@ func (s *server) subjectForField(
 	ref *workspacev1.WorkspaceRef,
 	resp proto.Message,
 ) (resolved, *connect.Error, bool) {
+	return s.resolveField(ctx, rpc, field, ref, resp, s.resolveRef)
+}
+
+// registeredForField is subjectForField for a workspace the call names and
+// does not act on: its record is read whichever daemon serves it.
+func (s *server) registeredForField(
+	ctx context.Context,
+	rpc, field string,
+	ref *workspacev1.WorkspaceRef,
+	resp proto.Message,
+) (resolved, *connect.Error, bool) {
+	return s.resolveField(ctx, rpc, field, ref, resp, s.resolveRegistered)
+}
+
+// resolveField is the one body of subjectForField and registeredForField:
+// REF validated under FIELD, resolved through RESOLVE, and a refusal encoded
+// onto RESP.
+func (s *server) resolveField(
+	ctx context.Context,
+	rpc, field string,
+	ref *workspacev1.WorkspaceRef,
+	resp proto.Message,
+	resolve func(context.Context, string, *workspacev1.WorkspaceRef) (resolved, *refusal, error),
+) (resolved, *connect.Error, bool) {
 	if err := validateWorkspaceRef(field, ref); err != nil {
 		return resolved{}, err, true
 	}
-	subject, r, err := s.resolveRef(ctx, rpc, ref)
+	subject, r, err := resolve(ctx, rpc, ref)
 	if err != nil {
 		return resolved{}, failResolution(s.log, rpc, err), true
 	}
