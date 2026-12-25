@@ -26,7 +26,7 @@ const fixerStoppedSummary = "the merge queue lead's turn ended without landing a
 // store, which the boot's pass reads. THE TURN IS THE CHECK'S OWN RECORD
 // (wsm.DeployCheck.FixerTurn), the latest brief the daemon gave the lead
 // for its fix; one held or never submitted is brought on (bringTurnOn). A
-// finish under way owns the queue from there (runRemediationFinish), and
+// finish under way owns the queue from there (finishFromStep), and
 // its failed gate briefs the lead again (briefFixer).
 func (o *orchestrator) watchFixer(ctx context.Context, q checkedQueue, m wsm.DeployCheck, fields dlog.Context) {
 	finish, err := o.finishUnderWay(ctx, q.key)
@@ -124,8 +124,9 @@ func (o *orchestrator) briefFixer(ctx context.Context, repo wsm.RepoKey, ws wsm.
 	}
 	if watched {
 		// THE PASS RUNS EITHER WAY: a brief that did not reach the queue is
-		// submitted again by the round that waits on it (reattachTurn).
-		defer o.checkAgain(ctx)
+		// submitted again by the round that waits on it (reattachTurn). It
+		// outlives the caller's work, whose context ends with it.
+		defer o.checkAgain(context.WithoutCancel(ctx))
 	}
 	if _, err := o.submitCheckPrompt(ctx, ws, turn.ID, text, origin); err != nil {
 		o.deps.Log.Global().Error(opDeployCheck, "the lead's brief could not be submitted", withField(withField(fields, "error", err.Error()), "watched", watched))

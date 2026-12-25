@@ -723,8 +723,8 @@ func TestAwaitAdopted(t *testing.T) {
 }
 
 // TestTheAdoptionWaitCoversTheTransferInsideIt holds the caller's bound over
-// what it waits for: the transfer may first wait a whole landing's end out, and
-// the slowest adoption measured (8.05s) comes after it.
+// what it waits for: the transfer may first wait a whole landing's end out, or a
+// merge queue lead's finish, and the slowest adoption measured (8.05s) comes after it.
 func TestTheAdoptionWaitCoversTheTransferInsideIt(t *testing.T) {
 	// Arrange
 	slowestAdoption := 8050 * time.Millisecond
@@ -733,7 +733,7 @@ func TestTheAdoptionWaitCoversTheTransferInsideIt(t *testing.T) {
 	got := DefaultAdoptionWaitBound
 
 	// Assert
-	if want := landingbound.End + 2*slowestAdoption; got < want {
-		t.Fatalf("DefaultAdoptionWaitBound = %v, want at least %v: a landing's end (%v) and twice the slowest adoption", got, want, landingbound.End)
+	if want := landingbound.Transfer + 2*slowestAdoption; got < want {
+		t.Fatalf("DefaultAdoptionWaitBound = %v, want at least %v: a transfer's wait (%v) and twice the slowest adoption", got, want, landingbound.Transfer)
 	}
 }

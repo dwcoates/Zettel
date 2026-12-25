@@ -402,7 +402,19 @@ func (o *orchestrator) noteQuietCheck(ctx context.Context, q wsm.RepoKey, fields
 // runs no summarizer, and its caller tells the rollout of the landing only
 // after it, on CTX, the deploy check's lifetime.
 func (o *orchestrator) compactLeadAfterRemediation(ctx context.Context, q wsm.RepoKey, fields dlog.Context) {
+	// A CUT IS NO FAILURE: the finish stands deploying, and the daemon that
+	// takes it up owes the compaction.
+	cut := func(err error) bool {
+		if !cutUnder(ctx, err) {
+			return false
+		}
+		o.deps.Log.Global().Info(opDeployCheck, "owing the merge queue lead's compaction was cut with its finish; the daemon that takes the finish up owes it", withField(fields, "cause", err.Error()))
+		return true
+	}
 	recorded, found, err := o.leadOfQueue(ctx, wsm.SpaceMergeQueue, q)
+	if cut(err) {
+		return
+	}
 	if err != nil {
 		o.deps.Log.Global().Error(opDeployCheck, "could not read the merge queue lead to compact; it is not compacted", withField(fields, "error", err.Error()))
 		return
@@ -413,6 +425,9 @@ func (o *orchestrator) compactLeadAfterRemediation(ctx context.Context, q wsm.Re
 	fields = withField(withField(fields, "workspace", string(recorded.Workspace)), "why", "the lead's remediation concluded and its deploy starts")
 	started := o.deps.Now()
 	owed, err := o.deps.DeployChecks.OweCompaction(ctx, recorded.Workspace)
+	if cut(err) {
+		return
+	}
 	o.deps.Meter.ObserveLeadCompaction(leadOwedCompactionOutcome(owed, err), o.deps.Now().Sub(started))
 	if err != nil {
 		o.deps.Log.Global().Error(opDeployCheck, "the merge queue lead's compaction could not be owed to its next start", withField(fields, "error", err.Error()))

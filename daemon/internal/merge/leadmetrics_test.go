@@ -351,6 +351,30 @@ func TestEachCompactionOwedAfterARemediationIsTimedByHowItEnded(t *testing.T) {
 	}
 }
 
+func TestACompactionCutWithItsFinishIsNeitherTimedNorAnError(t *testing.T) {
+	// Arrange
+	h := checked(t)
+	withLead(t, h)
+	h.checks.oweErr = context.Canceled
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	h.o.compactLeadAfterRemediation(ctx, deployCheckKey(h), dlog.Context{})
+
+	// Assert
+	for _, m := range h.meter.all() {
+		if strings.HasPrefix(m, "lead_compaction:") {
+			t.Fatalf("timed %q, want a cut not timed", m)
+		}
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployCheck,
+		Message: "owing the merge queue lead's compaction was cut with its finish; the daemon that takes the finish up owes it"}); !ok {
+		t.Fatalf("records = %v, want the cut at INFO", h.logs.Records())
+	}
+	noErrors(t, h)
+}
+
 func TestLeadOwedCompactionOutcome(t *testing.T) {
 	tests := []struct {
 		name string

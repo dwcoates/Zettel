@@ -524,7 +524,7 @@ func TestAwaitEndWaitsPastTheDrainBoundForALandingToEnd(t *testing.T) {
 	go close(done)
 
 	// Act
-	err := h.o.awaitEnd(context.Background(), h.logs.Global(), suspendTransfer.op, theWorkspace, dlog.Context{}, done, ownEnd{
+	err := h.o.awaitEnd(context.Background(), h.logs.Global(), suspendTransfer.op, theWorkspace, dlog.Context{}, done, h.o.ownEndBound(), ownEnd{
 		refusal: "merge: %s outlived %s", late: logsite.Msg("the landing outlived the bound"), ended: logsite.Msg("the landing ended")})
 
 	// Assert
@@ -718,7 +718,7 @@ func TestAwaitOwnEnd(t *testing.T) {
 			}
 
 			// Act.
-			err := h.o.awaitOwnEnd(context.Background(), h.logs.Global(), "daemon.merge.pause", theWorkspace, dlog.Context{"workspace": string(theWorkspace)}, done, says)
+			err := h.o.awaitOwnEnd(context.Background(), h.logs.Global(), "daemon.merge.pause", theWorkspace, dlog.Context{"workspace": string(theWorkspace)}, done, h.o.ownEndBound(), says)
 
 			// Assert.
 			if (err != nil) != tc.wantErr {
@@ -897,6 +897,45 @@ func TestAnOwnTakeBackTakesBackOnlyWhatNoTransferHandedOnSince(t *testing.T) {
 				t.Fatalf("mark standing = %v after the take-back, want %v", away, !tt.wantTook)
 			}
 		})
+	}
+}
+
+func TestAFailedTakeBackLeavesItsWorkspaceToTheNextRestart(t *testing.T) {
+	// Arrange: a transfer failed, and the workspace came back while its merges
+	// could not be read.
+	ctx := context.Background()
+	h := newHarness(t)
+	if err := h.o.SuspendForTransfer(ctx, theWorkspace); err != nil {
+		t.Fatalf("SuspendForTransfer: %v", err)
+	}
+	h.db.mu.Lock()
+	h.db.allQueuesErr = errors.New("database is locked")
+	h.db.mu.Unlock()
+	if err := h.o.AdoptWorkspace(ctx, theWorkspace); err == nil {
+		t.Fatal("AdoptWorkspace answered no error, want the unread queues")
+	}
+	if !loggedLike(h, logLike{level: "info", op: "daemon.merge.adopt", text: "the workspace came back but its merges could not be taken",
+		context: map[string]string{"workspace": string(theWorkspace)}}) {
+		t.Fatalf("records = %v, want the workspace recorded as owed its merges", h.logs.Records())
+	}
+	h.db.mu.Lock()
+	h.db.allQueuesErr = nil
+	h.db.mu.Unlock()
+
+	// Act
+	suspendErr := h.o.SuspendForRestart(ctx, theWorkspace)
+	resumeErr := h.o.ResumeAfterRestart(ctx, theWorkspace)
+
+	h.o.mu.Lock()
+	_, away := h.o.takenAway[theWorkspace]
+	h.o.mu.Unlock()
+
+	// Assert
+	if suspendErr != nil || resumeErr != nil {
+		t.Fatalf("SuspendForRestart = %v, ResumeAfterRestart = %v; want the restart to go through", suspendErr, resumeErr)
+	}
+	if away || !loggedLike(h, logLike{level: "info", op: "daemon.merge.adopt", text: "took the workspace's merges"}) {
+		t.Fatalf("records = %v, want the merges taken back and no mark left", h.logs.Records())
 	}
 }
 

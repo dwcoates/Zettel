@@ -77,14 +77,15 @@ func (c *controller) Standing(ws ids.WorkspaceID) Standing {
 
 // DefaultAdoptionWaitBound is how long AwaitAdopted waits for a workspace a joining
 // daemon has not adopted yet: the longest its transfer may first wait for one
-// landing to end, then its adoption. A repository lands one merge at a time, so
+// landing to end, or a merge queue lead's finish to let go, then its adoption. A repository lands one merge at a time, so
 // a second landing to wait out right behind the first is not provided for.
 //
 // THE TRANSFER'S WAIT IS INSIDE THIS ONE, so its bound is taken from the same
-// number (landingbound.End): the outgoing daemon lets a workspace go only once
-// a landing that is ending it has removed its worktrees, and a caller who gave
+// number (landingbound.Transfer): the outgoing daemon lets a workspace go only
+// once a landing that is ending it has removed its worktrees, or the act its
+// lead's finish carries is done, and a caller who gave
 // up before that was told of a failure while the handover went as it should.
-const DefaultAdoptionWaitBound = landingbound.End + adoptionBound
+const DefaultAdoptionWaitBound = landingbound.Transfer + adoptionBound
 
 // adoptionBound is the adoption's own share of DefaultAdoptionWaitBound.
 // Measured 2026-11-16 (the 13:32 rollout, 121 workspaces): a workspace's

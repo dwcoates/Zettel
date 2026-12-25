@@ -432,7 +432,8 @@ type Orchestrator interface {
 	// FinishRemediation runs remediation workspace WS's finish: the full
 	// gate, the direct landing and the deploy, each step recorded before it
 	// starts (remediationfinish.go). The finish holds the queue from its
-	// record until its deploy owes the next check.
+	// record until its deploy owes the next check. It is refused while WS
+	// moves to another daemon (finishrun.go).
 	FinishRemediation(ctx context.Context, ws ids.WorkspaceID, version *wsm.VersionIncrement) error
 	// FollowStanding holds every queue still while this daemon may not
 	// advance it (a handover in flight, or a successor not up yet), and
@@ -454,12 +455,14 @@ type Orchestrator interface {
 	PublishRosterQueues(ctx context.Context) error
 	// SuspendForTransfer brings a workspace's merge to a stopping point for a
 	// handover's transfer and stops this daemon admitting any merge of it;
-	// the successor resumes it (AdoptWorkspace).
+	// the successor resumes it (AdoptWorkspace). A merge queue lead's direct
+	// finish running here is over once it answers (finishrun.go).
 	SuspendForTransfer(ctx context.Context, ws ids.WorkspaceID) error
 	// AdoptWorkspace takes every merge of a workspace this daemon now serves
 	// from its durable rows, resuming an admitted one at its recorded step.
 	// The adoption of a merge queue lead also runs the deploy check pass, for
-	// the rounds it was not served here for (checkAdopted).
+	// the rounds it was not served here for (checkAdopted), and takes up its
+	// direct finish at the recorded step.
 	AdoptWorkspace(ctx context.Context, ws ids.WorkspaceID) error
 	// ServingWidened runs the deploy check pass once this daemon serves
 	// workspaces no adoption of its own told it of (rollout.MergeMover).
@@ -492,7 +495,8 @@ type Orchestrator interface {
 	SuspendForRestart(ctx context.Context, ws ids.WorkspaceID) error
 	// ResumeAfterRestart takes the workspace's merges back from their durable
 	// rows once the restart's bounce has finished, whatever its outcome: a
-	// merge that was waiting waits again on the fresh session.
+	// merge that was waiting waits again on the fresh session. A workspace a
+	// transfer took meanwhile stays the transfer's.
 	ResumeAfterRestart(ctx context.Context, ws ids.WorkspaceID) error
 }
 

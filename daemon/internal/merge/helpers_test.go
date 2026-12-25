@@ -187,6 +187,8 @@ type fakeDB struct {
 	// escalateErr fails EscalateDeployCheck.
 	escalateErr          error
 	remediationFinishErr error
+	// remediationFinishOfErrs fail the next RemediationFinishOf calls, one each.
+	remediationFinishOfErrs []error
 	// remediationFinishesErr fails RemediationFinishes.
 	remediationFinishesErr error
 	// deployCheckHoldErr fails DeployCheckHoldOf.
@@ -1039,6 +1041,15 @@ func (f *fakeDB) AdvanceRemediationFinish(ctx context.Context, ws ids.WorkspaceI
 }
 
 func (f *fakeDB) RemediationFinishOf(ctx context.Context, ws ids.WorkspaceID) (*wsm.RemediationFinish, error) {
+	f.mu.Lock()
+	var err error
+	if len(f.remediationFinishOfErrs) > 0 {
+		err, f.remediationFinishOfErrs = f.remediationFinishOfErrs[0], f.remediationFinishOfErrs[1:]
+	}
+	f.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
 	return f.checks.RemediationFinishOf(ctx, ws)
 }
 
@@ -4654,6 +4665,8 @@ type fakeRollout struct {
 	landingsAtFire int
 	db             *fakeDB
 	handBacks      *fakeHandBacks
+	// onLanded, when set, runs inside each Landed, outside the lock.
+	onLanded func()
 }
 
 func (t *fakeRollout) Landed(_ context.Context, landed []gitclient.Commit) {
@@ -4667,7 +4680,11 @@ func (t *fakeRollout) Landed(_ context.Context, landed []gitclient.Commit) {
 	if t.handBacks != nil {
 		t.handbacksAtFire = len(t.handBacks.sent())
 	}
+	hook := t.onLanded
 	t.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 }
 
 func (d *fakeDB) RecordUndeployedLanding(_ context.Context, landing wsm.UndeployedLanding) error {

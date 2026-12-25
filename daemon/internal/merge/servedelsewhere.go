@@ -130,7 +130,7 @@ func (o *orchestrator) awaitClosingLandings(ctx context.Context, ws ids.Workspac
 	o.mu.Unlock()
 	for _, mark := range closing {
 		fields := dlog.Context{"workspace": string(ws), "closed_by": string(mark.ws), "lease": string(mark.lease)}
-		if err := o.awaitEnd(ctx, o.deps.Log.Global(), op, ws, fields, mark.done, ownEnd{
+		if err := o.awaitEnd(ctx, o.deps.Log.Global(), op, ws, fields, mark.done, o.ownEndBound(), ownEnd{
 			refusal: "merge: the landing that closes %s did not finish its terminal within %s",
 			late:    logsite.Msg("a landing that closes the workspace did not finish before the transfer's bound; the transfer is refused"),
 			ended:   logsite.Msg("a landing that closes the workspace finished before the workspace moved"),
