@@ -402,3 +402,16 @@ func TestDeployHoldOfReadsTheLandedMergeStillDeploying(t *testing.T) {
 		t.Fatalf("deployHoldOf = (%+v, %v), want the landed merge %s holding", hold, err, want.Workspace)
 	}
 }
+
+func TestAQueueThatBatchesPreparesNothingAhead(t *testing.T) {
+	// Arrange
+	h := batching(t, "alpha", "beta")
+
+	// Act
+	held, err := h.o.speculationHeld(context.Background(), scopedKey(h))
+
+	// Assert
+	if err != nil || !held {
+		t.Fatalf("speculationHeld = (%v, %v), want no merge prepared ahead", held, err)
+	}
+}

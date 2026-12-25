@@ -149,6 +149,17 @@ func (o *orchestrator) FinishRemediation(ctx context.Context, ws ids.WorkspaceID
 		return err
 	}
 	fields["repo"] = string(repo)
+	// A BATCH WITH THE LEAD IS ANSWERED BY ITS OWN VERBS (batchrun.go): a finish
+	// would name one version for work that is the batch's merges'.
+	batch, _, err := o.batchUnderWay(ctx, repo)
+	if err != nil {
+		o.deps.Log.Global().Error(opRemediationFinish, "could not read whether the lead holds a batch", withField(fields, "error", err.Error()))
+		return err
+	}
+	if batch != nil {
+		o.deps.Log.Global().Info(opRemediationFinish, "refused a finish of the merge queue lead while a batch is in its worktree", fields)
+		return refuse(ArmAlreadyMerging, ws, "a batch of the merge queue is in your worktree, and it is not finished: hand its repair back with `zettel merge-queue batch -repaired`")
+	}
 	target, err := o.remediationTarget(ctx, ws)
 	if err != nil {
 		o.deps.Log.Global().Error(opRemediationFinish, "could not read where the remediation lands", withField(fields, "error", err.Error()))
@@ -471,6 +482,12 @@ func (o *orchestrator) finishStepEnded(ctx context.Context, r *finishRun, f wsm.
 // too does the finish stand, recorded at ERROR.
 func (o *orchestrator) remediationStepFailed(ctx context.Context, r *finishRun, f wsm.RemediationFinish, fields dlog.Context, err error) {
 	o.deps.Log.Global().Error(opRemediationFinish, "the remediation's finish step failed; it goes back to its lead to finish again", withField(fields, "error", err.Error()))
+	if retried, retryErr := o.landBatchAgain(ctx, r, f.Workspace, fields); retryErr != nil {
+		o.finishStepEnded(ctx, r, f, fields, retryErr)
+		return
+	} else if retried {
+		return
+	}
 	resumeErr := o.sendFailedStepBack(ctx, r, &f, fields, err)
 	if resumeErr == nil {
 		return
@@ -492,6 +509,11 @@ func (o *orchestrator) remediationStepFailed(ctx context.Context, r *finishRun, 
 // abandonUnsent puts run R's finish F, whose send-back failed with SENDERR,
 // before the user (abandonFinish): nobody was told to finish it again.
 func (o *orchestrator) abandonUnsent(ctx context.Context, r *finishRun, f wsm.RemediationFinish, sendErr error, fields dlog.Context) error {
+	if batch, _, err := o.batchUnderWay(ctx, f.Repo); err != nil {
+		return err
+	} else if batch != nil {
+		return o.dissolveBatch(ctx, r, f, "the merge queue lead could not be handed its repair: "+sendErr.Error(), true, fields)
+	}
 	summary := fmt.Sprintf("the merge queue lead's finish failed at its %s step and could not be sent back to it; the queue waits for you", f.Step)
 	if err := o.abandonFinish(ctx, f, summary, withField(withField(fields, "resume_error", sendErr.Error()), "failed_step", string(f.Step))); err != nil {
 		return err
@@ -556,6 +578,9 @@ func (o *orchestrator) remediationGate(ctx context.Context, r *finishRun, f wsm.
 	}
 	target, err := o.remediationTarget(ctx, f.Workspace)
 	if err != nil {
+		return err
+	}
+	if ready, err := o.assembleBatch(ctx, r, f, record, target.repoRoot, fields); err != nil || !ready {
 		return err
 	}
 	mainBranch, err := o.deps.Git.CurrentBranch(ctx, target.repoRoot)
@@ -751,6 +776,11 @@ func (o *orchestrator) resumeRemediation(ctx context.Context, r *finishRun, f ws
 
 // sendBack is resumeRemediation's act.
 func (o *orchestrator) sendBack(ctx context.Context, r *finishRun, f wsm.RemediationFinish, brief string, values map[string]string, fields dlog.Context) error {
+	if batch, _, err := o.batchUnderWay(ctx, f.Repo); err != nil {
+		return err
+	} else if batch != nil {
+		return o.sendBatchBack(ctx, r, f, *batch, brief, values, fields)
+	}
 	if f.GateRounds+1 > MaxFixAttempts {
 		if err := o.giveUpRemediation(ctx, f, fields); err != nil {
 			return err
@@ -855,6 +885,12 @@ func (o *orchestrator) settleStoppedFix(ctx context.Context, repo wsm.RepoKey, w
 	}
 	if !idle {
 		o.deps.Log.Global().Info(opRemediationFinish, "the lead sent back to fix has more to do; its finish holds the queue for it", fields)
+		return
+	}
+	if settled, err := o.settleBatchFix(ctx, *f, fields); err != nil {
+		o.deps.Log.Global().Error(opRemediationFinish, "the batch the lead stopped repairing could not be settled; it holds the queue until the next turn's end", withField(fields, "error", err.Error()))
+		return
+	} else if settled {
 		return
 	}
 	o.deps.Log.Global().Info(opRemediationFinish, "the merge queue lead stopped without finishing the fix its failed gate sent it back to; the finish is abandoned", withField(fields, "gate_rounds", f.GateRounds))
@@ -1004,6 +1040,25 @@ func (o *orchestrator) remediationLand(ctx context.Context, r *finishRun, f wsm.
 	if f.Version != nil {
 		part, line = f.Version.Part.String(), f.Version.ChangelogLine
 	}
+	batch, mode, err := o.batchUnderWay(ctx, f.Repo)
+	if err != nil {
+		return err
+	}
+	if batch != nil {
+		lands, again, err := o.batchGateStands(ctx, f, *batch, mode, record.Dir, target.repoRoot, before, fields)
+		switch {
+		case err != nil:
+			return err
+		case again:
+			return o.gateBatchAgain(ctx, r, f, fields)
+		case !lands:
+			return nil
+		}
+		part, line = batchVersion(*batch)
+		if target.localMerge().GetVersionTag() == nil {
+			part = "none"
+		}
+	}
 	script := &repoconfigv1.HookScript{Path: filepath.Join(filepath.Dir(o.deps.PromptsDir), landDirectScript), TimeoutSeconds: landDirectBoundSeconds}
 	logPath := LifecycleLogPath(o.deps.StateDir, lifecycleconfig.StageFinish, o.deps.Now(), 0)
 	// A LANDING IS OF THE COMMIT ITS GATE PASSED ON (GatedHead), which a
@@ -1026,6 +1081,21 @@ func (o *orchestrator) remediationLand(ctx context.Context, r *finishRun, f wsm.
 	})
 	if err != nil {
 		return err
+	}
+	if refusal != "" && batch != nil {
+		// A MAIN BRANCH THAT MOVED UNDER THE LANDING is nothing for the lead to
+		// repair: the batch is brought onto it and gated again.
+		tip, err := o.deps.Git.ResolveRef(ctx, target.repoRoot, "HEAD")
+		if err != nil {
+			return err
+		}
+		current, err := o.deps.Git.IsAncestor(ctx, target.repoRoot, tip, f.GatedHead)
+		if err != nil {
+			return err
+		}
+		if !current {
+			return o.gateBatchAgain(ctx, r, f, withField(fields, "refusal", refusal))
+		}
 	}
 	if refusal != "" {
 		return o.resumeRemediation(ctx, r, f, BriefRemediationBehind, map[string]string{"main_branch": mainBranch, "why": refusal}, fields)
@@ -1087,6 +1157,18 @@ func (o *orchestrator) landBranch(ctx context.Context, r *finishRun, f wsm.Remed
 	if err != nil || !moved {
 		return "", finishMoved(err, moved, f, wsm.RemediationDeploying)
 	}
+	batch, _, err := o.batchUnderWay(ctx, f.Repo)
+	if err != nil {
+		return "", err
+	}
+	if batch != nil {
+		if err := o.batchLanded(ctx, f, after); err != nil {
+			return "", err
+		}
+		r.step = wsm.RemediationDeploying
+		o.republishDeployCheck(ctx, f.Repo)
+		return "", nil
+	}
 	// THE LANDING'S RECORD (landings.go); a failed write was recorded there,
 	// and the landing deploys all the same.
 	_ = o.recordLanding(ctx, wsm.MergeLanding{
@@ -1107,6 +1189,13 @@ func (o *orchestrator) landBranch(ctx context.Context, r *finishRun, f wsm.Remed
 // no deploy that owes a check yet, and its rollout is started (again, when a
 // restart cut the first short).
 func (o *orchestrator) remediationDeploy(ctx context.Context, f wsm.RemediationFinish, fields dlog.Context) error {
+	batch, err := o.deployingBatch(ctx, f)
+	if err != nil {
+		if cutUnder(ctx, err) {
+			return context.Cause(ctx)
+		}
+		return err
+	}
 	if err := o.closeRemediation(ctx, f, fields); err != nil {
 		return err
 	}
@@ -1117,7 +1206,10 @@ func (o *orchestrator) remediationDeploy(ctx context.Context, f wsm.RemediationF
 	// of the landing, so nothing is in flight for the rollout's handover to
 	// cut (2026-11-22: a compacting start beside the rollout was cut 30s in,
 	// every time).
-	o.compactLeadAfterRemediation(ctx, f.Repo, fields)
+	// A BATCH THE LEAD REPAIRED NOTHING OF gave it no work to compact away.
+	if batch == nil || batch.FixRounds+batch.ConflictRounds > 0 {
+		o.compactLeadAfterRemediation(ctx, f.Repo, fields)
+	}
 	// A RUN CUT BY NOW STARTS NO DEPLOY: the finish stands deploying, and the
 	// daemon that takes it up starts it.
 	if ctx.Err() != nil {
@@ -1152,6 +1244,18 @@ func (o *orchestrator) remediationDeployed(ctx context.Context, repo wsm.RepoKey
 		}
 		moved = true
 		o.deps.Log.Global().Info(opRemediationFinish, "the deploy that carries the remediation began; it owes the chain's next check", dlog.Context{"workspace": string(f.Workspace), "repo": string(repo)})
+		// A BATCH FIXES NO PROBLEM OF A CHECK'S: it is queued work.
+		batch, err := o.landedBatchOf(ctx, f)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if batch != nil {
+			if _, err := o.deps.DB.EndRemediationFinish(ctx, f.Workspace); err != nil {
+				errs = append(errs, err)
+			}
+			continue
+		}
 		// ITS PROBLEMS ARE FIXED, NOT CLOSED: a later window that logs one
 		// again finds it RECURRED, with the lead's findings beside it.
 		if _, err := o.deps.DB.FixDeployProblems(ctx, repo, at); err != nil {

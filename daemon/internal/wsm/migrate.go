@@ -575,6 +575,9 @@ var migrations = []migration{
 	// IT IS ADDITIVE: one nullable column the previous build never names
 	// (disabled.go).
 	{To: 267, Name: "workspace_disabled", Kind: MigrationAdditive, DDL: disabledDDL},
+	// IT IS ADDITIVE: a table the previous build never names
+	// (queuebatching.go).
+	{To: 268, Name: "queue_batching", Kind: MigrationAdditive, DDL: queueBatchingDDL},
 }
 
 // coldGateHoldsDDL is the layout-265 rewrite (owner ruling, 2026-12-22): a

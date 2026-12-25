@@ -5483,6 +5483,89 @@ func TestQueueContextTurnsTheHalvesNamedOnOrOff(t *testing.T) {
 	}
 }
 
+func TestQueueBatchingTurnsTheModeOnOrOff(t *testing.T) {
+	for _, word := range []string{"on", "off"} {
+		t.Run(word, func(t *testing.T) {
+			// Arrange
+			f := newCLIFixture()
+
+			// Act
+			code := f.run(mergeQueueNoun, "batching", word, "-repository", "here")
+
+			// Assert
+			if code != exitSuccess {
+				t.Fatalf("exit %d, stderr %q", code, f.errOut.String())
+			}
+			got := only[*zettelv1.UpdateMergeQueueRequest](t, f).GetBatching()
+			if got.GetRepository() == nil || (got.GetOn() != nil) != (word == "on") || (got.GetOff() != nil) != (word == "off") {
+				t.Fatalf("change = %v, want batching %s for the repository", got, word)
+			}
+		})
+	}
+}
+
+func TestQueueBatchSaysTheLeadsWord(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+		want *zettelv1.UpdateMergeQueueBatch
+	}{
+		{name: "the next batch", args: []string{"b", "a", "-why", "one subsystem"},
+			want: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: []string{"b", "a"}, Why: "one subsystem"}}}},
+		{name: "a finished repair", args: []string{"-repaired"},
+			want: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Repaired{Repaired: &zettelv1.UpdateMergeQueueBatchRepaired{}}}},
+		{name: "a dropped merge", args: []string{"-drop", "a", "-why", "it undoes b"},
+			want: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Drop{Drop: &zettelv1.UpdateMergeQueueBatchDrop{Merge: "a", Why: "it undoes b"}}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newCLIFixture()
+
+			// Act
+			code := f.run(mergeQueueNoun, append([]string{"batch"}, tt.args...)...)
+
+			// Assert
+			if code != exitSuccess {
+				t.Fatalf("exit %d, stderr %q", code, f.errOut.String())
+			}
+			if got := only[*zettelv1.UpdateMergeQueueRequest](t, f).GetBatch(); !proto.Equal(got, tt.want) {
+				t.Fatalf("batch = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestQueueBatchingAndBatchRefuseAnUnclearCommand(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{name: "batching neither on nor off", args: []string{"batching", "-repository", "here"}},
+		{name: "batching sideways", args: []string{"batching", "sideways", "-repository", "here"}},
+		{name: "batching of no repository", args: []string{"batching", "on"}},
+		{name: "batching of every repository", args: []string{"batching", "on", "-repository", "all"}},
+		{name: "a batch of nothing", args: []string{"batch"}},
+		{name: "a batch with no reason", args: []string{"batch", "a"}},
+		{name: "a drop with no reason", args: []string{"batch", "-drop", "a"}},
+		{name: "a choice and a repair at once", args: []string{"batch", "a", "-repaired", "-why", "x"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newCLIFixture()
+
+			// Act
+			code := f.run(mergeQueueNoun, tt.args...)
+
+			// Assert
+			if code == exitSuccess || len(f.client.requests) != 0 {
+				t.Fatalf("exit %d with requests %v, want it refused before any call", code, f.client.requests)
+			}
+		})
+	}
+}
+
 func TestQueueContextRefusesAnUnclearChange(t *testing.T) {
 	tests := []struct {
 		name string

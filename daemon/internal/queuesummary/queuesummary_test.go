@@ -710,3 +710,46 @@ func TestRenderWhatAQueueLeavesOffOfItsContextOptimization(t *testing.T) {
 		})
 	}
 }
+
+func TestRenderBatching(t *testing.T) {
+	batch := func(stage merge.BatchStage) *merge.BatchStatus {
+		return &merge.BatchStatus{Merges: []string{"a", "b"}, Stage: stage, Resolving: "b"}
+	}
+	tests := []struct {
+		name     string
+		batching merge.BatchingStatus
+		want     string
+	}{
+		{"idle", merge.BatchingStatus{On: true}, "Batching: on, no batch at hand"},
+		{"choosing", merge.BatchingStatus{On: true, AskedAt: now.Add(-2 * time.Minute)}, "Batching: the merge queue lead chooses the next batch, asked 2m ago"},
+		{"testing", merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting)}, "Batching: 2 merges together (a, b), testing"},
+		{"resolving", merge.BatchingStatus{On: true, Batch: batch(merge.BatchResolvingConflicts)}, "Batching: 2 merges together (a, b), the merge queue lead resolves a conflict with b"},
+		{"fixing", merge.BatchingStatus{On: true, Batch: batch(merge.BatchFixingTests)}, "Batching: 2 merges together (a, b), the merge queue lead repairs it"},
+		{"landed", merge.BatchingStatus{On: true, Batch: batch(merge.BatchLanded)}, "Batching: 2 merges together (a, b), landed, its deploy is checked"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := facts()
+			f.Status.Batching = tc.batching
+
+			// Act
+			got := lines(t, Render(input(f)))
+
+			// Assert
+			has(t, got, tc.want)
+		})
+	}
+}
+
+func TestRenderAMergeDroppedFromItsBatch(t *testing.T) {
+	// Arrange
+	f := facts()
+	f.Status.OffQueue = []merge.OffQueueMember{{Name: "lost", Cause: "dropped_from_batch", LeftAt: now.Add(-2 * time.Hour)}}
+
+	// Act
+	got := lines(t, Render(input(f)))
+
+	// Assert
+	has(t, got, "Left the queue without landing: lost, the merge queue lead took it out of its batch, 2h ago. Requeue or discard it.")
+}

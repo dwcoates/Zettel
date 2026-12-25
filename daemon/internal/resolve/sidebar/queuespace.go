@@ -81,6 +81,9 @@ type queueStanding struct {
 	seq int
 	// row is the row's queue standing (frontend.v1.RosterRow.queue).
 	row *frontendv1.RosterRowQueue
+	// batched is whether the merge is worked on in its batch alone: its own
+	// workspace waits, with no session status beneath a merge of its own.
+	batched bool
 	// stages are the merge's stages, for the head at active work alone
 	// (frontend.v1.RosterRowDetail.merge_stages).
 	stages []*frontendv1.RosterRowDetailMergeStage
@@ -171,13 +174,18 @@ func (r *resolver) queueRowOf(rec wsm.Workspace, s *wsState, session *wsm.Sessio
 	if row.GetActive() == nil {
 		return row
 	}
+	beneath := r.footer.SessionStatus(rec.ID)
+	if beneath == nil && rc.queue.standings[rec.ID].batched {
+		// ITS OWN ARM IS ITS WAITING MERGE'S, never a session's.
+		return row
+	}
 	sessionArm := arm
 	if held, _, isHeld := r.heldArms(rec.ID, s); isHeld {
 		if held.Session == "" {
 			return row
 		}
 		sessionArm = held.Session
-	} else if beneath := r.footer.SessionStatus(rec.ID); beneath != nil {
+	} else if beneath != nil {
 		sessionArm = statusArm(s, rec, session, beneath, r.now(), log)
 	}
 	out := proto.Clone(row).(*frontendv1.RosterRowQueue)
@@ -259,6 +267,12 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 		}
 		place := 0
 		for i, entry := range q.line {
+			if !entry.Admitted && entry.Batch != BatchNone {
+				standing := activeStanding(repo, i, batchWord(q, entry.Batch), nil)
+				standing.batched = true
+				out.standings[entry.Workspace] = standing
+				continue
+			}
 			if !entry.Admitted {
 				place++
 				out.standings[entry.Workspace] = queueStanding{repo: repo, tier: tierWaiting, seq: i, row: &frontendv1.RosterRowQueue{
@@ -376,6 +390,26 @@ func heldWord(q repoQueue, member activeMember, word mergestepword.QueueWord) me
 		word.Text = "checking"
 	}
 	return word
+}
+
+// batchWord is the word of a merge whose batch stands at STEP in queue Q. A PAUSE
+// STOPS A BATCH AT ITS TEST, and never the lead's repair of it.
+func batchWord(q repoQueue, step BatchStep) mergestepword.QueueWord {
+	switch step {
+	case BatchTesting:
+		word := mergestepword.QueueWordOf(footer.StepTesting)
+		if q.pause != nil {
+			word.Text = "paused"
+		}
+		return word
+	case BatchResolvingConflicts:
+		return mergestepword.QueueWordOf(footer.StepConflictResolution)
+	case BatchFixingTests:
+		return mergestepword.QueueWordOf(footer.StepFixing)
+	case BatchDeploying:
+		return deployingWord(q)
+	}
+	panic(fmt.Sprintf("sidebar: a batch stands at no step (%d)", int(step)))
 }
 
 // deployingWord is the word of Q's landed merge still deploying, the

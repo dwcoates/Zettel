@@ -83,6 +83,15 @@ message UpdateMergeQueueRequest {
     // (MergeQueueStatus.context_optimization). Durable. A merge already in the
     // queue keeps the model it entered on. (Added 2026-12-23.)
     UpdateMergeQueueContextOptimization context_optimization = 21;
+    // Turn ONE repository's BATCHING on or off (MergeQueueStatus.batching):
+    // while it is on, the queue brings several merges together, tests them
+    // once and lands them at once. Durable. (Added 2026-12-25.)
+    UpdateMergeQueueBatching batching = 22;
+    // The merge queue lead's word on a batch: which merges it is made of, that
+    // its repair is done, or that a merge leaves it. Only the repository's
+    // merge queue lead may give it (UpdateMergeQueueError.not_merge_queue_lead
+    // otherwise). (Added 2026-12-25.)
+    UpdateMergeQueueBatch batch = 23;
   }
   // WHO ASKED. REQUIRED: the user (the editor, the webapp) or a workspace's
   // agent (`zettel`'s command line). Every action on a queue is recorded
@@ -100,6 +109,55 @@ message UpdateMergeQueueRequest {
   // switch to disable or enable.
   reserved 5, 6, 9, 10, 11, 12;
   reserved "hold_rollouts", "release_rollouts", "subscribe", "unsubscribe", "disable_racing", "enable_racing";
+}
+// Turn one repository's batching on or off. Setting the mode it already has is
+// no refusal. Turning it off takes apart a batch that has not landed: its
+// merges stay in line and land one at a time.
+message UpdateMergeQueueBatching {
+  // REQUIRED. Which repository's queue.
+  workspace.v1.RepositoryRef repository = 1;
+  // REQUIRED. THE ARM IS THE MODE.
+  oneof mode {
+    UpdateMergeQueueBatchingOn on = 2;
+    UpdateMergeQueueBatchingOff off = 3;
+  }
+}
+// Batching on. No fields.
+message UpdateMergeQueueBatchingOn {}
+// Batching off. No fields.
+message UpdateMergeQueueBatchingOff {}
+// The merge queue lead's word on a batch.
+message UpdateMergeQueueBatch {
+  // REQUIRED. THE ARM IS WHAT THE LEAD SAYS.
+  oneof word {
+    // The next batch, answering the daemon's request for one.
+    UpdateMergeQueueBatchChoose choose = 1;
+    // The repair the batch was handed to the lead for is done and committed:
+    // the queue takes the batch on from there.
+    UpdateMergeQueueBatchRepaired repaired = 2;
+    // One merge leaves the batch the lead is repairing, and the queue with it,
+    // because it cannot be landed as it is. The batch is brought together
+    // again without it.
+    UpdateMergeQueueBatchDrop drop = 3;
+  }
+}
+// The next batch.
+message UpdateMergeQueueBatchChoose {
+  // REQUIRED, at least one. The merges in landing order, each by the name the
+  // queue lists it under. One that cannot be taken refuses the whole choice.
+  repeated string merges = 1;
+  // REQUIRED, never blank. Why these land together, in a sentence.
+  string why = 2;
+}
+// The repair is done. No fields: the lead's commits are the repair.
+message UpdateMergeQueueBatchRepaired {}
+// One merge leaves the batch and the queue.
+message UpdateMergeQueueBatchDrop {
+  // REQUIRED. The merge, by the name the queue lists it under.
+  string merge = 1;
+  // REQUIRED, never blank. Why it cannot land, in a sentence. Its workspace is
+  // told it.
+  string why = 2;
 }
 // One change to the log records the deploy checks leave out.
 message UpdateMergeQueueIgnoredRecords {
@@ -501,6 +559,13 @@ message UpdateMergeQueueError {
     // not hold, by DeployProblem.race_findings. Nothing was decided.
     // (Added 2026-11-25.)
     UpdateMergeQueueUnknownRaceFinding unknown_race_finding = 26;
+    // Batching turned on for a repository that has no merge queue lead to
+    // choose its batches: its lifecycle config sets no `deploy_checks`.
+    // (Added 2026-12-25.)
+    UpdateMergeQueueNoMergeQueueLead no_merge_queue_lead = 27;
+    // The lead's word on a batch could not be taken. Nothing changed, and the
+    // lead answers again. (Added 2026-12-25.)
+    UpdateMergeQueueBatchRefused batch_refused = 28;
   }
 }
 message UpdateMergeQueueUnknownWorkspace {}
@@ -612,4 +677,45 @@ message UpdateMergeQueueRemediationBoundReached {
   // The repository's bound, which the chain had reached
   // (repoconfig.v1.DeployChecks.remediations_before_escalation).
   uint32 remediations_before_escalation = 1;
+}
+// The no-lead refusal. No fields: the repository is the one the caller named.
+message UpdateMergeQueueNoMergeQueueLead {}
+// Why the lead's word on a batch was refused.
+message UpdateMergeQueueBatchRefused {
+  oneof cause {
+    // A choice while the queue waits for none: it was made already, the queue
+    // is held, or the time to answer passed.
+    UpdateMergeQueueBatchRefusedNotAsked not_asked = 1;
+    // A choice naming merges that cannot be taken, or leaving out one that
+    // must be: every one of them, so the lead corrects them all at once.
+    UpdateMergeQueueBatchRefusedMerges merges = 2;
+    // A repair declared done, or a merge dropped, while no batch is with the
+    // lead for repair.
+    UpdateMergeQueueBatchRefusedNotRepairing not_repairing = 3;
+    // A repair declared done over a worktree that cannot be taken on.
+    UpdateMergeQueueBatchRefusedUnfinished unfinished = 4;
+  }
+}
+// No choice is asked. No fields.
+message UpdateMergeQueueBatchRefusedNotAsked {}
+// The merges a choice got wrong, never empty.
+message UpdateMergeQueueBatchRefusedMerges {
+  repeated UpdateMergeQueueBatchRefusedMerge refused = 1;
+}
+// One merge a choice got wrong.
+message UpdateMergeQueueBatchRefusedMerge {
+  // The merge: as the lead spelled it, or the one it left out.
+  string name = 1;
+  // What is wrong with it, in a sentence.
+  string why = 2;
+  // The waiting merges whose names are closest to a name no merge has, the
+  // closest first; empty otherwise.
+  repeated string closest = 3;
+}
+// No batch is with the lead for repair. No fields.
+message UpdateMergeQueueBatchRefusedNotRepairing {}
+// The lead's worktree cannot be taken on.
+message UpdateMergeQueueBatchRefusedUnfinished {
+  // What is unfinished in it, in a sentence.
+  string why = 1;
 }

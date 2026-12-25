@@ -35,7 +35,15 @@ func (o *orchestrator) queueHeld(ctx context.Context, repo wsm.RepoKey) (bool, e
 // wait. Once a fix is dispatched or finishing, its landing would make that
 // work stale, so none starts until it lands.
 func (o *orchestrator) speculationHeld(ctx context.Context, repo wsm.RepoKey) (bool, error) {
-	return o.held(ctx, repo, deployHold.holdsSpeculation)
+	held, err := o.held(ctx, repo, deployHold.holdsSpeculation)
+	if err != nil || held {
+		return held, err
+	}
+	// WHILE THE QUEUE LANDS ITS MERGES IN BATCHES nothing is prepared ahead: a
+	// waiting merge is brought together with its batch's others, in the lead's
+	// worktree (batchrun.go).
+	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
+	return mode.Enabled, err
 }
 
 // held answers whether REPO's queue is paused, held by a handover, or held

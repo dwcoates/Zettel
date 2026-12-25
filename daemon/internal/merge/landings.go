@@ -107,6 +107,17 @@ func (o *orchestrator) RecordDirectLanding(ctx context.Context, report DirectLan
 			return "", err
 		}
 		if record.Branch == report.Branch {
+			// A BATCH IN THE LEAD'S WORKTREE IS THE QUEUE'S LANDING, recorded by
+			// the finish that lands it, once for each of its merges (batchLanded).
+			batch, _, err := o.batchUnderWay(ctx, key)
+			if err != nil {
+				o.deps.Log.Global().Error(opRecordLanding, "could not read whether the merge queue lead's landing is a batch's", dlog.WithCause(fields, err))
+				return "", err
+			}
+			if batch != nil {
+				o.deps.Log.Global().Info(opRecordLanding, "the landing is a batch's; its finish records each of its merges", fields)
+				return wsm.LandingThroughQueue, nil
+			}
 			landing.Path, landing.Workspace = wsm.LandingMergeQueueLead, lead.Workspace
 		}
 	}

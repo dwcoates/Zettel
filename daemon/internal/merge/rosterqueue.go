@@ -118,6 +118,13 @@ func (d rosterQueueDB) PrioritizeMerge(ctx context.Context, repo wsm.RepoKey, id
 	return moved, d.republishedIf(ctx, repo, moved, err)
 }
 
+// UpdateQueueBatching changes a queue's batching mode and republishes the queue,
+// whose merges in a batch draw the batch's step.
+func (d rosterQueueDB) UpdateQueueBatching(ctx context.Context, repo wsm.RepoKey, at time.Time, change func(*wsm.QueueBatching) error) (wsm.QueueBatching, error) {
+	mode, err := d.DB.UpdateQueueBatching(ctx, repo, at, change)
+	return mode, d.republished(ctx, repo, err)
+}
+
 // SetMergeQueuePaused pauses or resumes a queue and republishes it, so the
 // roster's merge indicators follow the pause at once.
 func (d rosterQueueDB) SetMergeQueuePaused(ctx context.Context, repo wsm.RepoKey, pause *wsm.MergeQueuePause) error {
@@ -235,6 +242,22 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
 		return
 	}
+	mode, err := o.deps.DB.QueueBatchingOf(ctx, repo)
+	step := sidebar.BatchNone
+	if err == nil && mode.Batch != nil {
+		step, err = o.rosterBatchStep(ctx, repo, *mode.Batch)
+	}
+	if err != nil {
+		recordFailed(o.deps.Log.Global(), op, logsite.Msg("could not read the queue's batch, so the roster is not told the queue"),
+			logsite.Msg("the batch's read ended when its context was cancelled; the roster is not told the queue"),
+			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
+		return
+	}
+	// A BATCH'S FINISH IS THE QUEUE'S OWN WORK, not a hold of it: its merges draw
+	// their batch's step.
+	if mode.Batch.UnderWay() {
+		hold.finish = nil
+	}
 	queue := sidebar.MergeQueue{Repository: repository.ID, Pause: pause, DeployCheck: rosterDeployCheck(hold)}
 	for _, entry := range entries {
 		queue.Workspaces = append(queue.Workspaces, entry.Workspace)
@@ -266,6 +289,13 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 			logsite.Msg("the line's read ended when its context was cancelled; the roster is not told the queue"),
 			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
 		return
+	}
+	if mode.Batch != nil {
+		for i := range line {
+			if mode.Batch.Has(line[i].Workspace) {
+				line[i].Batch = step
+			}
+		}
 	}
 	queue.Line = line
 	remediating, err := o.rosterLine(ctx, outOfLine(entries), false, queueHeld)

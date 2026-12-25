@@ -434,6 +434,9 @@ func (o *orchestrator) compactLeadAfterRemediation(ctx context.Context, q wsm.Re
 		return
 	}
 	o.deps.Log.Global().Info(opDeployCheck, "owed the merge queue lead's compaction to its next start", withField(fields, "owed", owed))
+	if owed {
+		o.forgetTold(ctx, q, fields)
+	}
 }
 
 // compactLead compacts queue Q's lead by Haiku NOW (owner ruling,
@@ -464,6 +467,9 @@ func (o *orchestrator) compactLead(ctx context.Context, q wsm.RepoKey, why strin
 			return
 		}
 		o.deps.Log.Global().Info(opDeployCheck, "compacted the merge queue lead", withField(fields, "compacted", compacted))
+		if compacted {
+			o.forgetTold(ctx, q, fields)
+		}
 	}
 	life, leave, entered := o.enterDeployCheck()
 	if !entered {

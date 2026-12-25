@@ -250,6 +250,16 @@ var corpusMergeRows = []corpusStep{
 		if err := db.SetQueueContextOptimization(ctx, c.queue, QueueContextOptimization{Compaction: true}); err != nil {
 			return err
 		}
+		if _, err := db.UpdateQueueBatching(ctx, c.queue, now, func(mode *QueueBatching) error {
+			mode.Enabled = true
+			mode.Told = []BatchTold{{Workspace: c.lead.ID, Name: c.lead.Name}}
+			mode.PassedOver = map[WorkspaceID]int{c.lead.ID: 1}
+			mode.Request = &BatchRequest{Turn: NewTurnID(), AskedAt: now}
+			mode.Batch = &QueueBatch{Members: []BatchMember{{Workspace: c.lead.ID, Name: c.lead.Name, Branch: c.lead.Branch}}, ByLead: true, ChosenAt: now}
+			return nil
+		}); err != nil {
+			return err
+		}
 		return db.RecordDeploySkip(ctx, c.queue)
 	}},
 	{"a merge ledger with a settled round and a held live round", func(ctx context.Context, db DB, c *corpus) error {
@@ -484,6 +494,10 @@ var readMergeRows = []readStep{
 	})},
 	{"QueueContextOptimizationOf", eachQueueKey(func(ctx context.Context, db DB, key RepoKey) error {
 		_, err := db.QueueContextOptimizationOf(ctx, key)
+		return err
+	})},
+	{"QueueBatchingOf", eachQueueKey(func(ctx context.Context, db DB, key RepoKey) error {
+		_, err := db.QueueBatchingOf(ctx, key)
 		return err
 	})},
 	{"QueueDrainOwed", eachQueueKey(func(ctx context.Context, db DB, key RepoKey) error {

@@ -846,3 +846,44 @@ func TestRosterRepairOf(t *testing.T) {
 		})
 	}
 }
+
+func TestTheRosterDrawsEachMergeOfTheBatchAtItsStep(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(*wsm.QueueBatch)
+		fixing bool
+		want   sidebar.BatchStep
+	}{
+		{name: "being tested", want: sidebar.BatchTesting},
+		{name: "with the lead for a conflict", change: func(b *wsm.QueueBatch) { b.Resolving = "alpha" }, fixing: true, want: sidebar.BatchResolvingConflicts},
+		{name: "with the lead for its tests", fixing: true, want: sidebar.BatchFixingTests},
+		{name: "landed", change: func(b *wsm.QueueBatch) { b.LandedHead = "abc" }, want: sidebar.BatchDeploying},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: alpha is in the batch, beta waits.
+			h := batching(t, "alpha", "beta")
+			if tt.fixing {
+				standFinish(t, h, scopedKey(h), wsm.RemediationFixing, false)
+			}
+
+			// Act: the write itself republishes the queue.
+			_, err := h.o.deps.DB.UpdateQueueBatching(context.Background(), scopedKey(h), h.clock(), func(m *wsm.QueueBatching) error {
+				m.Batch = &wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}, Started: true}
+				if tt.change != nil {
+					tt.change(m.Batch)
+				}
+				return nil
+			})
+
+			// Assert
+			if err != nil {
+				t.Fatal(err)
+			}
+			line := h.sidebar.queueOf(scopedKey(h)).Line
+			if len(line) != 2 || line[0].Batch != tt.want || line[1].Batch != sidebar.BatchNone {
+				t.Fatalf("line %+v, want alpha at step %d and beta in no batch", line, tt.want)
+			}
+		})
+	}
+}

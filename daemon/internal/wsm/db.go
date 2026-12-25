@@ -873,6 +873,12 @@ type DB interface {
 	// QueueContextOptimizationOf answers it, both halves on for a repository
 	// that turned nothing off.
 	QueueContextOptimizationOf(ctx context.Context, repo RepoKey) (QueueContextOptimization, error)
+	// QueueBatchingOf answers one repository's batching mode, off for one that
+	// never turned it on (queuebatching.go).
+	QueueBatchingOf(ctx context.Context, repo RepoKey) (QueueBatching, error)
+	// UpdateQueueBatching changes it in one transaction, answering it as
+	// changed; an error CHANGE answers writes nothing.
+	UpdateQueueBatching(ctx context.Context, repo RepoKey, at time.Time, change func(*QueueBatching) error) (QueueBatching, error)
 	// QueueDrainOwed reports whether a merge was admitted into one
 	// repository's queue since its queue_drained scripts last all succeeded.
 	QueueDrainOwed(ctx context.Context, repo RepoKey) (bool, error)

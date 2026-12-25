@@ -167,6 +167,18 @@ type Orchestrator interface {
 	// already in the queue keeps the model it entered on. An unregistered
 	// repository is refused (unknown_repository).
 	SetContextOptimization(ctx context.Context, scope RepositoryScope, change ContextOptimizationChange) error
+	// SetBatching turns the batching of the queue of the repository SCOPE names
+	// on or off, durably (batching.go). A repository with no merge queue lead is
+	// refused (ArmNoMergeQueueLead).
+	SetBatching(ctx context.Context, scope RepositoryScope, on bool) error
+	// ChooseBatch is merge queue lead WS's choice of the next batch it was asked
+	// for: the merges NAMES, in landing order, because WHY (batchround.go).
+	// RepairBatch says the repair of the batch it was handed is done, and
+	// DropFromBatch takes one merge of it off the queue, because WHY
+	// (batchrun.go). Each is refused ArmNotMergeQueueLead or ArmBatchRefused.
+	ChooseBatch(ctx context.Context, ws ids.WorkspaceID, names []string, why string) error
+	RepairBatch(ctx context.Context, ws ids.WorkspaceID) error
+	DropFromBatch(ctx context.Context, ws ids.WorkspaceID, merge, why string) error
 	// HoldDeploys holds the deploy stage of the repository SCOPE names,
 	// durably: its deploys keep running their pre- and
 	// post-deploy stages and skip their deploy hook. A hold of a held

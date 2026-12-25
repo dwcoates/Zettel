@@ -184,7 +184,9 @@ Either kind (a landing child's placement and version go on its own
   branch, kind and cause, and its `size` counts the queue now: `inQueue`
   (running, waiting and out of line together), `running`, `waiting`,
   `outOfLine` and `offQueue`. Its `contextOptimization` says what the queue
-  does to a workspace entering it (`merge-queue context`, next).
+  does to a workspace entering it (`merge-queue context`, next). Its
+  `batching` says whether it lands its merges in batches, and which merges the
+  batch at hand holds, why, and where it stands (`merge-queue batching`).
   - **A NEW QUEUE FEATURE OR SETTING UPDATES THIS REPORT IN THE SAME CHANGE**
     (owner ruling, 2026-12-23): whatever changes how a queue treats its merges
     is read here, so nobody has to guess it from the merges' behavior.
@@ -199,6 +201,26 @@ Either kind (a landing child's placement and version go on its own
     workspace keeps its own model throughout.
   - A merge already in the queue keeps the model it entered on.
   - Change it only when the user asks.
+- `merge-queue batching on|off -repository here|DIR` turns on or off whether
+  ONE repository's queue lands its merges in BATCHES. It is off unless turned
+  on, and survives restarts. Change it only when the user asks.
+  - While it is on, the merge queue lead chooses which waiting merges go
+    together and in what order. They are brought together in its worktree,
+    tested once, landed at once under one version, and deployed once.
+  - The lead repairs a batch's conflicts and failing tests, not the merges' own
+    workspaces. A workspace may be asked about its change.
+  - A merge the lead cannot land leaves the queue with cause
+    `dropped_from_batch`, and its workspace is told why; `requeue` puts it back.
+  - Turned off, a batch that has not landed is taken apart, and its merges land
+    one at a time.
+  - Refusals: `no_merge_queue_lead` (the lifecycle config sets no
+    `deploy_checks`), `unknown_repository`.
+- `merge-queue batch` is the merge queue lead's word on a batch, given only in
+  answer to a brief that asks for it: `batch MERGE... -why TEXT` chooses the
+  next one in landing order, `batch -repaired` hands back a repaired one, and
+  `batch -drop MERGE -why TEXT` takes a merge out of it and off the queue.
+  - Refused `not_merge_queue_lead` from any other workspace. `batch_refused`
+    says what to correct, and a refused choice changed nothing.
 - `merge-queue summary [-repository here|DIR|-all] [-window AGE]` prints the
   queue's state as plain text, for the owner to read on a phone while
   remote-controlling a workspace. It is the answer to "how is the queue",

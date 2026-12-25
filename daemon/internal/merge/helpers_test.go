@@ -143,6 +143,9 @@ type fakeDB struct {
 	// drainOwed is each queue's owed drain, which AdmitMerge sets as the
 	// store's does; drainReadErr and drainClearErr fail its read and clear.
 	drainOwed map[wsm.RepoKey]bool
+	// summaries are the workspaces' summaries, and summaryErr fails their read.
+	summaries  map[ids.WorkspaceID]wsm.WorkspaceSummary
+	summaryErr error
 	// checks is a real in-memory store every deploy check and remediation
 	// finish call goes to, so the harness keeps the store's own rules;
 	// deployCheckErr fails a check's read, dispatchErr a dispatch's record,
@@ -264,7 +267,10 @@ type fakeDB struct {
 	// switched its workspace's model.
 	contextOff                             wsm.QueueContextOptimization
 	contextErr, setContextErr, switchedErr error
-	deploySkipErr                          error
+	// batchingErr fails the read of the batching mode, and updateBatchingErr
+	// its write.
+	batchingErr, updateBatchingErr error
+	deploySkipErr                  error
 	// deployHoldLater, when set, is the hold every read after the first
 	// answers, so a test sees a second read.
 	deployHoldLater *wsm.DeployHold
@@ -1441,6 +1447,28 @@ func (f *fakeDB) HeldPrompts(_ context.Context, id ids.WorkspaceID) ([]wsm.HeldP
 	return append([]wsm.HeldPrompt(nil), f.heldPrompts[id]...), nil
 }
 
+// queueKeyLocked is the spelling REPO's queue is kept under here: the real store
+// answers one queue for every spelling of its key (sameQueue).
+func (f *fakeDB) queueKeyLocked(repo wsm.RepoKey) wsm.RepoKey {
+	if _, kept := f.queues[repo]; kept || !filepath.IsAbs(string(repo)) {
+		return repo
+	}
+	for key := range f.queues {
+		if filepath.IsAbs(string(key)) && sameQueue(key, repo) {
+			return key
+		}
+	}
+	return repo
+}
+
+// WorkspaceSummaryOf answers the summary a test gave workspace ID.
+func (f *fakeDB) WorkspaceSummaryOf(_ context.Context, id ids.WorkspaceID) (wsm.WorkspaceSummary, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	summary, found := f.summaries[id]
+	return summary, found, f.summaryErr
+}
+
 func (f *fakeDB) OpenTurns(_ context.Context, id ids.WorkspaceID) ([]wsm.Turn, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -2548,7 +2576,7 @@ func (f *fakeDB) MergeQueue(_ context.Context, repo wsm.RepoKey) ([]wsm.MergeQue
 // workspace its own workspace's record says it closes once it lands, and
 // whether that one has finished.
 func (f *fakeDB) queueLocked(repo wsm.RepoKey) []wsm.MergeQueueEntry {
-	entries := append([]wsm.MergeQueueEntry(nil), f.queues[repo]...)
+	entries := append([]wsm.MergeQueueEntry(nil), f.queues[f.queueKeyLocked(repo)]...)
 	for i := range entries {
 		effects := f.workspaces[entries[i].Workspace].Effects
 		if effects == nil || effects.CloseAfter == "" {
@@ -2688,6 +2716,28 @@ func (f *fakeDB) QueueContextOptimizationOf(context.Context, wsm.RepoKey) (wsm.Q
 	return wsm.QueueContextOptimization{Compaction: !f.contextOff.Compaction, ModelSwitch: !f.contextOff.ModelSwitch}, f.contextErr
 }
 
+// QueueBatchingOf and UpdateQueueBatching keep the batching mode in the
+// checks' real store, beside the finishes a batch is landed through.
+func (f *fakeDB) QueueBatchingOf(ctx context.Context, repo wsm.RepoKey) (wsm.QueueBatching, error) {
+	f.mu.Lock()
+	err := f.batchingErr
+	f.mu.Unlock()
+	if err != nil {
+		return wsm.QueueBatching{}, err
+	}
+	return f.checks.QueueBatchingOf(ctx, repo)
+}
+
+func (f *fakeDB) UpdateQueueBatching(ctx context.Context, repo wsm.RepoKey, at time.Time, change func(*wsm.QueueBatching) error) (wsm.QueueBatching, error) {
+	f.mu.Lock()
+	err := f.updateBatchingErr
+	f.mu.Unlock()
+	if err != nil {
+		return wsm.QueueBatching{}, err
+	}
+	return f.checks.UpdateQueueBatching(ctx, repo, at, change)
+}
+
 func (f *fakeDB) MergeSwitchedModel(_ context.Context, id ids.WorkspaceID) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -2718,7 +2768,7 @@ func (f *fakeDB) MergeQueuePaused(_ context.Context, repo wsm.RepoKey) (bool, er
 	if f.pausedReadErr != nil {
 		return false, f.pausedReadErr
 	}
-	return f.paused[repo], nil
+	return f.paused[f.queueKeyLocked(repo)], nil
 }
 
 // SubscribeMergeQueue records a subscription in the fake's set, replacing the
@@ -2824,6 +2874,9 @@ type fakeGit struct {
 	// refSeqs are ResolveRef answers scripted per ref, consumed in order with
 	// the last one standing.
 	refSeqs map[string][]string
+	// tree, when set, answers every commit question of a batch's worktree and
+	// the main branch from one modelled history (batchrun_test.go).
+	tree *batchTree
 	// outcomes are the MergeNoFF answers, consumed in order.
 	outcomes []gitclient.MergeOutcome
 	// conflicted are the ConflictedFiles answers, consumed in order.
@@ -3017,17 +3070,25 @@ func (g *fakeGit) RefExists(_ context.Context, _, ref string) (bool, error) {
 	g.record("ref_exists")
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.tree != nil && ref == "MERGE_HEAD" {
+		return g.tree.standing != "", nil
+	}
 	_, ok := g.refs[ref]
 	return ok, nil
 }
 
-func (g *fakeGit) ResolveRef(_ context.Context, _, ref string) (string, error) {
+func (g *fakeGit) ResolveRef(_ context.Context, dir, ref string) (string, error) {
 	g.record("resolve_ref")
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	// A SCRIPTED SEQUENCE answers in order and then keeps answering its last
 	// value, so a ref that moves once (a repair commit, a target that moved
 	// under the gate) is scripted as its two values.
+	if g.tree != nil {
+		if sha, ok := g.tree.head(dir, ref); ok {
+			return sha, nil
+		}
+	}
 	sha := "0000000000000000000000000000000000000000"
 	if seq := g.refSeqs[ref]; len(seq) > 0 {
 		if len(seq) > 1 {
@@ -3137,10 +3198,13 @@ func (g *fakeGit) CreateAnnotatedTag(_ context.Context, _, name, commit, message
 	return nil
 }
 
-func (g *fakeGit) IsAncestor(_ context.Context, _, ancestor, descendant string) (bool, error) {
+func (g *fakeGit) IsAncestor(_ context.Context, dir, ancestor, descendant string) (bool, error) {
 	g.record("is_ancestor")
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.tree != nil {
+		return g.tree.holds(dir, ancestor, descendant), nil
+	}
 	if ancestor == "feature" {
 		// A REBASE SCRIPTED TO DROP EVERY COMMIT leaves the branch on the
 		// tip once it finishes (keptCommits).
@@ -3204,11 +3268,17 @@ func (g *fakeGit) RepositoryOf(_ context.Context, dir string) (string, bool, err
 	return dir, true, nil
 }
 
-func (g *fakeGit) MergeNoFF(_ context.Context, dir, _, _ string) (gitclient.MergeOutcome, error) {
+func (g *fakeGit) MergeNoFF(_ context.Context, dir, commit, _ string) (gitclient.MergeOutcome, error) {
 	g.record("merge_no_ff")
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.mergeDirs = append(g.mergeDirs, dir)
+	if g.tree != nil {
+		if g.mergeErr != nil {
+			return gitclient.MergeOutcome{}, g.mergeErr
+		}
+		return g.tree.merge(commit), nil
+	}
 	// The outcomes answer in order and the LAST ONE STANDS: every attempt
 	// makes the merge again, and a branch nobody changed merges the same way.
 	var out gitclient.MergeOutcome
@@ -3267,6 +3337,11 @@ func (g *fakeGit) Commit(_ context.Context, _, message string) (string, error) {
 
 func (g *fakeGit) AbortMerge(context.Context, string) error {
 	g.record("abort_merge")
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.tree != nil {
+		g.tree.standing = ""
+	}
 	return nil
 }
 
@@ -3387,6 +3462,9 @@ func (g *fakeGit) RestoreBranchHead(_ context.Context, _, head string) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.restoredHeads = append(g.restoredHeads, head)
+	if g.tree != nil && g.restoreErr == nil {
+		g.tree.lead = head
+	}
 	return g.restoreErr
 }
 
@@ -3516,7 +3594,13 @@ func (g *fakeGit) RemoveCleanWorktree(_ context.Context, _, worktreeDir string) 
 	return nil
 }
 
-func (g *fakeGit) PreserveWorktree(context.Context, string, string, string, string) (string, error) {
+func (g *fakeGit) PreserveWorktree(_ context.Context, _, _, ref, _ string) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.tree != nil {
+		g.tree.kept = append(g.tree.kept, ref)
+		return g.tree.lead, nil
+	}
 	return "", errors.New("merge fake git: PreserveWorktree is not a merge operation")
 }
 
@@ -4767,6 +4851,8 @@ type fakeHookRunner struct {
 	// outputs is each script's whole output (scriptrunner.Run.Output).
 	outputs map[string]string
 	err     error
+	// onRun, when set, is told of every script run before it answers.
+	onRun func(argv []string)
 	// holds parks the next run of a script for one calling workspace, keyed
 	// by holdKey, until its release or the run's end.
 	holds holdSet
@@ -4796,6 +4882,12 @@ func (f *fakeHookRunner) RunLinesWith(ctx context.Context, dir string, argv []st
 	f.mu.Lock()
 	f.runs = append(f.runs, hookRun{dir: dir, argv: argv, env: opts.Env, timeout: opts.Timeout, grace: opts.Grace})
 	script := argv[len(argv)-1]
+	onRun := f.onRun
+	f.mu.Unlock()
+	if onRun != nil {
+		onRun(argv)
+	}
+	f.mu.Lock()
 	exit, timedOut, lines, output, err := f.exits[script], f.timeouts[script], f.lines[script], f.outputs[script], f.err
 	f.mu.Unlock()
 	if hold, held := f.holds.claim(holdKey(script, callingWorkspace(opts.Env))); held && !hold.park(ctx) {

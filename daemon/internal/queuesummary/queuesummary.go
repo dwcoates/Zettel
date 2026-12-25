@@ -105,6 +105,9 @@ func queueState(now time.Time, f merge.SummaryFacts) []string {
 	if words := contextWords(f.Status.ContextOptimization); words != "" {
 		lines = append(lines, "Context: "+words)
 	}
+	if words := batchingWords(now, f.Status.Batching); words != "" {
+		lines = append(lines, "Batching: "+words)
+	}
 	return lines
 }
 
@@ -121,6 +124,27 @@ func contextWords(does wsm.QueueContextOptimization) string {
 		return "workspaces enter on Sonnet, not compacted"
 	}
 	return "workspaces enter as they are, neither compacted nor switched"
+}
+
+// batchingWords says where the next batch of a queue that lands its merges in
+// batches stands, empty for one that lands them one at a time, every queue's
+// default.
+func batchingWords(now time.Time, b merge.BatchingStatus) string {
+	switch {
+	case !b.On:
+		return ""
+	case b.Batch == nil && b.AskedAt.IsZero():
+		return "on, no batch at hand"
+	case b.Batch == nil:
+		return "the merge queue lead chooses the next batch, asked " + ago(now, b.AskedAt)
+	}
+	step := map[merge.BatchStage]string{
+		merge.BatchTesting:            "testing",
+		merge.BatchResolvingConflicts: "the merge queue lead resolves a conflict with " + b.Batch.Resolving,
+		merge.BatchFixingTests:        "the merge queue lead repairs it",
+		merge.BatchLanded:             "landed, its deploy is checked",
+	}[b.Batch.Stage]
+	return fmt.Sprintf("%d %s together (%s), %s", len(b.Batch.Merges), plural(len(b.Batch.Merges), "merge", "merges"), strings.Join(b.Batch.Merges, ", "), step)
 }
 
 // pauser says who paused a queue, and why when the host did.
@@ -385,6 +409,8 @@ func causeWords(cause string) string {
 		return "its workspace was closed over it"
 	case "gave_up":
 		return "its agent gave it up"
+	case "dropped_from_batch":
+		return "the merge queue lead took it out of its batch"
 	case wsm.MergeLeftAheadDidNotLand:
 		return "the merge ahead of it did not land"
 	case "daemon_shutdown":

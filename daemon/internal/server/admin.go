@@ -151,6 +151,35 @@ func (s *server) UpdateMergeQueue(
 		return s.mergeQueueActed(resp)
 	}
 
+	if batching := req.Msg.GetBatching(); batching != nil {
+		if err := s.deps.Merge.SetBatching(ctx, *scopeOf(batching.GetRepository()), batching.GetOn() != nil); err != nil {
+			return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
+		}
+		return s.mergeQueueActed(resp)
+	}
+
+	if batch := req.Msg.GetBatch(); batch != nil {
+		_, lead := askerOf(req.Msg.GetRequester())
+		var err error
+		switch word := batch.GetWord().(type) {
+		case *zettelv1.UpdateMergeQueueBatch_Choose:
+			err = s.deps.Merge.ChooseBatch(ctx, lead, word.Choose.GetMerges(), word.Choose.GetWhy())
+		case *zettelv1.UpdateMergeQueueBatch_Repaired:
+			err = s.deps.Merge.RepairBatch(ctx, lead)
+		case *zettelv1.UpdateMergeQueueBatch_Drop:
+			err = s.deps.Merge.DropFromBatch(ctx, lead, word.Drop.GetMerge(), word.Drop.GetWhy())
+		default:
+			panic(fmt.Sprintf("server: UpdateMergeQueue batch word %T past validation", batch.GetWord()))
+		}
+		if refused, ok := merge.Refused(err); ok && refused.Arm == merge.ArmBatchRefused {
+			return s.batchRefused(resp, refused)
+		}
+		if err != nil {
+			return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
+		}
+		return s.mergeQueueActed(resp)
+	}
+
 	if release := req.Msg.GetReleaseEscalation(); release != nil {
 		if err := s.deps.Merge.ReleaseEscalation(ctx, *scopeOf(release.GetRepository())); err != nil {
 			return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
@@ -207,6 +236,33 @@ func (s *server) actOnQueuedMerge(
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
 	return s.mergeQueueActed(resp)
+}
+
+// batchRefused answers REFUSED, the lead's word on a batch refused, with every
+// merge it got wrong. The orchestrator recorded it.
+func (s *server) batchRefused(resp *zettelv1.UpdateMergeQueueResponse, refused *merge.RefusalError) (*connect.Response[zettelv1.UpdateMergeQueueResponse], error) {
+	why, ok := refused.Fields[merge.BatchRefusalField].(merge.BatchRefusal)
+	if !ok {
+		return nil, fail(s.log, "UpdateMergeQueue", fmt.Errorf("a refused batch says no cause: %w", refused))
+	}
+	out := &zettelv1.UpdateMergeQueueBatchRefused{}
+	switch {
+	case why.NotAsked:
+		out.Cause = &zettelv1.UpdateMergeQueueBatchRefused_NotAsked{NotAsked: &zettelv1.UpdateMergeQueueBatchRefusedNotAsked{}}
+	case why.NotRepairing:
+		out.Cause = &zettelv1.UpdateMergeQueueBatchRefused_NotRepairing{NotRepairing: &zettelv1.UpdateMergeQueueBatchRefusedNotRepairing{}}
+	case why.Unfinished != "":
+		out.Cause = &zettelv1.UpdateMergeQueueBatchRefused_Unfinished{Unfinished: &zettelv1.UpdateMergeQueueBatchRefusedUnfinished{Why: why.Unfinished}}
+	default:
+		merges := &zettelv1.UpdateMergeQueueBatchRefusedMerges{}
+		for _, m := range why.Merges {
+			merges.Refused = append(merges.Refused, &zettelv1.UpdateMergeQueueBatchRefusedMerge{Name: m.Name, Why: m.Why, Closest: m.Closest})
+		}
+		out.Cause = &zettelv1.UpdateMergeQueueBatchRefused_Merges{Merges: merges}
+	}
+	resp.Result = &zettelv1.UpdateMergeQueueResponse_Error{Error: &zettelv1.UpdateMergeQueueError{
+		Cause: &zettelv1.UpdateMergeQueueError_BatchRefused{BatchRefused: out}}}
+	return connect.NewResponse(resp), nil
 }
 
 // mergeQueueActed is the one success every UpdateMergeQueue arm answers. THE
@@ -266,6 +322,10 @@ func mergeQueueActionName(req *zettelv1.UpdateMergeQueueRequest) string {
 		return "ignored_records"
 	case *zettelv1.UpdateMergeQueueRequest_ContextOptimization:
 		return "context_optimization"
+	case *zettelv1.UpdateMergeQueueRequest_Batching:
+		return "batching"
+	case *zettelv1.UpdateMergeQueueRequest_Batch:
+		return "batch"
 	}
 	panic(fmt.Sprintf("server: UpdateMergeQueue arm %T past validation has no name", req.GetAction()))
 }

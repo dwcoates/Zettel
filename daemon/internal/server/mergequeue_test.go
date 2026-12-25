@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -467,4 +468,54 @@ func TestMergeQueueStatusOfSaysWhatTheQueueDoesToAnEnteringContext(t *testing.T)
 	if got == nil || !got.GetCompaction() || got.GetModelSwitch() {
 		t.Fatalf("context optimization = %v, want the compaction on and the model switch off", got)
 	}
+}
+
+func TestMergeQueueStatusOfSaysWhereTheBatchStands(t *testing.T) {
+	asked := time.UnixMilli(1700000000000)
+	batch := func(stage merge.BatchStage) *merge.BatchStatus {
+		return &merge.BatchStatus{Merges: []string{"a", "b"}, Why: "one subsystem", Stage: stage, Resolving: "b", Landed: "abc"}
+	}
+	tests := []struct {
+		name   string
+		status merge.BatchingStatus
+		want   *zettelv1.MergeQueueStatusBatching
+	}{
+		{name: "off", want: &zettelv1.MergeQueueStatusBatching{Mode: &zettelv1.MergeQueueStatusBatching_Off{Off: &zettelv1.MergeQueueStatusBatchingOff{}}}},
+		{name: "idle", status: merge.BatchingStatus{On: true}, want: batchingOn(&zettelv1.MergeQueueStatusBatchingOn{
+			Stage: &zettelv1.MergeQueueStatusBatchingOn_Idle{Idle: &zettelv1.MergeQueueStatusBatchingIdle{}}})},
+		{name: "choosing", status: merge.BatchingStatus{On: true, AskedAt: asked}, want: batchingOn(&zettelv1.MergeQueueStatusBatchingOn{
+			Stage: &zettelv1.MergeQueueStatusBatchingOn_Choosing{Choosing: &zettelv1.MergeQueueStatusBatchingChoosing{AskedAtMs: 1700000000000}}})},
+		{name: "testing", status: merge.BatchingStatus{On: true, Batch: batch(merge.BatchTesting)}, want: batchAt(&zettelv1.MergeQueueStatusBatch{
+			Stage: &zettelv1.MergeQueueStatusBatch_Testing{Testing: &zettelv1.MergeQueueStatusBatchTesting{}}})},
+		{name: "resolving a conflict", status: merge.BatchingStatus{On: true, Batch: batch(merge.BatchResolvingConflicts)}, want: batchAt(&zettelv1.MergeQueueStatusBatch{
+			Stage: &zettelv1.MergeQueueStatusBatch_ResolvingConflicts{ResolvingConflicts: &zettelv1.MergeQueueStatusBatchResolvingConflicts{Merge: "b"}}})},
+		{name: "fixing tests", status: merge.BatchingStatus{On: true, Batch: batch(merge.BatchFixingTests)}, want: batchAt(&zettelv1.MergeQueueStatusBatch{
+			Stage: &zettelv1.MergeQueueStatusBatch_FixingTests{FixingTests: &zettelv1.MergeQueueStatusBatchFixingTests{}}})},
+		{name: "landed", status: merge.BatchingStatus{On: true, Batch: batch(merge.BatchLanded)}, want: batchAt(&zettelv1.MergeQueueStatusBatch{
+			Stage: &zettelv1.MergeQueueStatusBatch_Landed{Landed: &zettelv1.MergeQueueStatusBatchLanded{Head: "abc"}}})},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			queue := aQueue()
+			queue.Batching = tt.status
+
+			// Act
+			got := mergeQueueStatusOf(queue).GetBatching()
+
+			// Assert
+			if !proto.Equal(got, tt.want) {
+				t.Fatalf("batching = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func batchingOn(on *zettelv1.MergeQueueStatusBatchingOn) *zettelv1.MergeQueueStatusBatching {
+	return &zettelv1.MergeQueueStatusBatching{Mode: &zettelv1.MergeQueueStatusBatching_On{On: on}}
+}
+
+func batchAt(batch *zettelv1.MergeQueueStatusBatch) *zettelv1.MergeQueueStatusBatching {
+	batch.Merges, batch.Why = []string{"a", "b"}, "one subsystem"
+	return batchingOn(&zettelv1.MergeQueueStatusBatchingOn{Stage: &zettelv1.MergeQueueStatusBatchingOn_Batch{Batch: batch}})
 }

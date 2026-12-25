@@ -1975,3 +1975,74 @@ func TestUpdateMergeQueueRefusesAnIncompleteContextOptimization(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdateMergeQueueTakesBatchingAndTheLeadsWord(t *testing.T) {
+	repo := &workspacev1.RepositoryRef{Id: "repo-1", Dir: "/tmp/repo"}
+	batch := func(b *zettelv1.UpdateMergeQueueBatch) *zettelv1.UpdateMergeQueueRequest {
+		return &zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()), Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: b}}
+	}
+	tests := []struct {
+		name string
+		req  *zettelv1.UpdateMergeQueueRequest
+		want string
+	}{
+		{name: "batching on", want: "set repo-1 true", req: &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+			Action: &zettelv1.UpdateMergeQueueRequest_Batching{Batching: &zettelv1.UpdateMergeQueueBatching{Repository: repo, Mode: &zettelv1.UpdateMergeQueueBatching_On{On: &zettelv1.UpdateMergeQueueBatchingOn{}}}}}},
+		{name: "batching off", want: "set repo-1 false", req: &zettelv1.UpdateMergeQueueRequest{Requester: userRequester(),
+			Action: &zettelv1.UpdateMergeQueueRequest_Batching{Batching: &zettelv1.UpdateMergeQueueBatching{Repository: repo, Mode: &zettelv1.UpdateMergeQueueBatching_Off{Off: &zettelv1.UpdateMergeQueueBatchingOff{}}}}}},
+		{name: "a choice", want: "choose " + string(testWorkspaceID) + " [a b] why", req: batch(&zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Choose{Choose: &zettelv1.UpdateMergeQueueBatchChoose{Merges: []string{"a", "b"}, Why: "why"}}})},
+		{name: "a repair", want: "repaired " + string(testWorkspaceID), req: batch(&zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Repaired{Repaired: &zettelv1.UpdateMergeQueueBatchRepaired{}}})},
+		{name: "a drop", want: "drop " + string(testWorkspaceID) + " a why", req: batch(&zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Drop{Drop: &zettelv1.UpdateMergeQueueBatchDrop{Merge: "a", Why: "why"}}})},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+
+			// Act.
+			resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(tt.req))
+
+			// Assert.
+			if err != nil || resp.Msg.GetSuccess() == nil || !slices.Equal(h.Merge.batchCalls, []string{tt.want}) {
+				t.Fatalf("UpdateMergeQueue = (%v, %v), calls %q; want success and %q", resp, err, h.Merge.batchCalls, tt.want)
+			}
+		})
+	}
+}
+
+func TestUpdateMergeQueueAnswersEveryBatchRefusal(t *testing.T) {
+	batchRefusal := func(why merge.BatchRefusal) error {
+		return &merge.RefusalError{Arm: merge.ArmBatchRefused, Reason: "refused", Fields: map[string]any{merge.BatchRefusalField: why}}
+	}
+	tests := []struct {
+		name string
+		err  error
+		want *zettelv1.UpdateMergeQueueBatchRefused
+	}{
+		{name: "not asked", err: batchRefusal(merge.BatchRefusal{NotAsked: true}),
+			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_NotAsked{NotAsked: &zettelv1.UpdateMergeQueueBatchRefusedNotAsked{}}}},
+		{name: "not repairing", err: batchRefusal(merge.BatchRefusal{NotRepairing: true}),
+			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_NotRepairing{NotRepairing: &zettelv1.UpdateMergeQueueBatchRefusedNotRepairing{}}}},
+		{name: "unfinished", err: batchRefusal(merge.BatchRefusal{Unfinished: "dirty"}),
+			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_Unfinished{Unfinished: &zettelv1.UpdateMergeQueueBatchRefusedUnfinished{Why: "dirty"}}}},
+		{name: "merges", err: batchRefusal(merge.BatchRefusal{Merges: []merge.RefusedBatchMerge{{Name: "x", Why: "none", Closest: []string{"y"}}}}),
+			want: &zettelv1.UpdateMergeQueueBatchRefused{Cause: &zettelv1.UpdateMergeQueueBatchRefused_Merges{Merges: &zettelv1.UpdateMergeQueueBatchRefusedMerges{
+				Refused: []*zettelv1.UpdateMergeQueueBatchRefusedMerge{{Name: "x", Why: "none", Closest: []string{"y"}}}}}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.Merge.batchErr = tt.err
+
+			// Act.
+			resp, err := h.Client.UpdateMergeQueue(context.Background(), connect.NewRequest(&zettelv1.UpdateMergeQueueRequest{Requester: workspaceRequester(ref()),
+				Action: &zettelv1.UpdateMergeQueueRequest_Batch{Batch: &zettelv1.UpdateMergeQueueBatch{Word: &zettelv1.UpdateMergeQueueBatch_Repaired{Repaired: &zettelv1.UpdateMergeQueueBatchRepaired{}}}}}))
+
+			// Assert.
+			if err != nil || !proto.Equal(resp.Msg.GetError().GetBatchRefused(), tt.want) {
+				t.Fatalf("UpdateMergeQueue = (%v, %v), want %v", resp, err, tt.want)
+			}
+		})
+	}
+}

@@ -94,6 +94,9 @@ var offQueueCauses = map[string]func() *zettelv1.MergeQueueStatusOffQueueCause{
 	string(CauseBackloggedAtColdGate): func() *zettelv1.MergeQueueStatusOffQueueCause {
 		return &zettelv1.MergeQueueStatusOffQueueCause{Cause: &zettelv1.MergeQueueStatusOffQueueCause_BackloggedAtColdGate{BackloggedAtColdGate: &zettelv1.MergeQueueStatusOffQueueCauseBackloggedAtColdGate{}}}
 	},
+	string(CauseBatchDropped): func() *zettelv1.MergeQueueStatusOffQueueCause {
+		return &zettelv1.MergeQueueStatusOffQueueCause{Cause: &zettelv1.MergeQueueStatusOffQueueCause_DroppedFromBatch{DroppedFromBatch: &zettelv1.MergeQueueStatusOffQueueCauseDroppedFromBatch{}}}
+	},
 	string(CauseAgentGaveUp): func() *zettelv1.MergeQueueStatusOffQueueCause {
 		return &zettelv1.MergeQueueStatusOffQueueCause{Cause: &zettelv1.MergeQueueStatusOffQueueCause_GaveUp{GaveUp: &zettelv1.MergeQueueStatusOffQueueCauseGaveUp{}}}
 	},
