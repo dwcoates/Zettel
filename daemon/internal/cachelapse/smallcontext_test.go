@@ -19,6 +19,8 @@ func TestScheduleBySmallContext(t *testing.T) {
 	}{
 		{name: "a context one token above the line is kept warm", tokens: SmallContextTokens + 1, armed: true},
 		{name: "a context at the line owes no keep-alive", tokens: SmallContextTokens},
+		{name: "a context at the cold gate's floor of 150,000 owes no keep-alive", tokens: 150_000},
+		{name: "a context the cold gate asks about is kept warm", tokens: 150_001, armed: true},
 		{name: "a context well below the line owes no keep-alive", tokens: 1000},
 		{name: "a context the vendor has not reported is kept warm", tokens: 0, armed: true},
 		{name: "a small context owes none even with a merge queued", tokens: SmallContextTokens, queued: true},

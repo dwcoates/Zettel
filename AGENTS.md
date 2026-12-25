@@ -4036,8 +4036,9 @@ pids, the views told, the roster republished):
   `wsm.Workspace.CacheKnownCold`), and no keep-alive is owed until a real
   turn closes after the mark.
   A SMALL CONTEXT IS NOT KEPT WARM (owner request, 2026-11-26): a workspace
-  whose context, as the topbar chip states it, is at or below 80k tokens
-  (`cachelapse.SmallContextTokens`) owes no keep-alive, since the rewrite a beat
+  whose context, as the topbar chip states it, is at or below 150k tokens
+  (`cachelapse.SmallContextTokens`, the cold gate's floor,
+  `COLD_GATE_FLOOR_TOKENS`; owner request, 2026-12-24) owes no keep-alive, since the rewrite a beat
   protects against costs less than the beat; zero means none reported, which
   is kept warm.
 - A SETTINGS VISIT: the switch away from a model, permission-mode or effort
