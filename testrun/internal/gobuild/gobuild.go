@@ -55,7 +55,7 @@ type Options struct {
 	Tags string
 	// Cover instruments every binary (-cover -coverpkg=./...).
 	Cover bool
-	// DebugInfo links every binary with its DWARF debug information, which a
+	// DebugInfo builds every binary with its DWARF debug information, which a
 	// build otherwise drops (LinkFlags).
 	DebugInfo bool
 	// Packages are the packages to build, relative to Module ("." the root).
@@ -92,6 +92,27 @@ func GoTmpDir(binDir string) string { return filepath.Join(binDir, ".gotmp") }
 // debugger reads DWARF, so a run keeps it only when asked
 // (testrun.v1.TestRunRequest.debug_info).
 
+// NoDWARF is the build flag that compiles every package, the standard
+// library's included, without DWARF. Every go command of a run carries it in
+// GOFLAGS (suites.PinnedEnv), builds, vets and what a test builds alike, and so
+// do the deploy's builds (bin/build-frontend.sh), so all of them share one
+// compiled copy of each package. The links drop DWARF anyway (LinkFlags).
+// MEASURED 2026-12-23, compiling and linking every daemon test binary into an
+// empty build cache, one run each: 311 CPU-seconds and 1,957 MB with it, 276
+// and 1,446 without.
+const NoDWARF = "-gcflags=all=-dwarf=false"
+
+// CompileFlags is the -gcflags argument of every go command that builds a test
+// binary or program in a run: nothing, for GOFLAGS carries NoDWARF, unless
+// debugInfo asks for DWARF. The last -gcflags matching a package wins, and the
+// command line's follow GOFLAGS', so an empty one for every package undoes it.
+func CompileFlags(debugInfo bool) []string {
+	if !debugInfo {
+		return nil
+	}
+	return []string{"-gcflags=all="}
+}
+
 // LinkFlags is the -ldflags argument of every go command that links a test
 // binary or program in a run: -w unless debugInfo, then extra (each one
 // linker flag, such as "-X pkg.var=value"). It answers nothing when there is
@@ -125,6 +146,7 @@ func GoTestArgs(o Options) ([]string, error) {
 	if o.Cover {
 		args = append(args, "-cover", "-coverpkg=./...")
 	}
+	args = append(args, CompileFlags(o.DebugInfo)...)
 	args = append(args, LinkFlags(o.DebugInfo)...)
 	args = append(args, "-run", "^$")
 	for _, rel := range o.Packages {

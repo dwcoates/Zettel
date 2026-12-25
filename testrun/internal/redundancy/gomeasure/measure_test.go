@@ -159,8 +159,6 @@ func (f *fakeGo) exec(_ context.Context, c Cmd) (Result, error) {
 	switch {
 	case base == "sysctl":
 		return Result{Lines: lines(f.loadAvg())}, nil
-	case base == "go" && c.Args[0] == "list" && c.Args[1] == "-m":
-		return Result{Lines: lines("fix")}, nil
 	case base == "go" && c.Args[0] == "list":
 		return Result{Lines: lines("fix/p\t" + f.dir)}, nil
 	case base == "go" && c.Args[0] == "build":
@@ -242,7 +240,7 @@ func (f *fakeGo) exec(_ context.Context, c Cmd) (Result, error) {
 
 func fakeConfig(t *testing.T) (Config, string) {
 	t.Helper()
-	dir := writeFiles(t, map[string]string{"p.go": fakeProd, "p_test.go": fakeTests})
+	dir := writeFiles(t, map[string]string{"go.mod": "module fix\n", "p.go": fakeProd, "p_test.go": fakeTests})
 	return Config{
 		Module: dir, Suites: []Suite{{Package: ".", Tests: []string{"p_test.go"}}}, Mutate: []string{"."},
 		Runs: 2, PinCalls: []string{"FindRecord"}, Scratch: t.TempDir(), Go: "go", HangBound: 3 * time.Second,
@@ -418,6 +416,15 @@ func TestMeasureRefuses(t *testing.T) {
 				f.schemaErr = "/elsewhere/q.go:1:1: undefined: x\n"
 			},
 			want: "no error names a mutated file",
+		},
+		{
+			name: "a module whose go.mod names no module",
+			setup: func(cfg *Config, _ *fakeGo) {
+				if err := os.WriteFile(filepath.Join(cfg.Module, "go.mod"), []byte("go 1.24\n"), 0o644); err != nil {
+					panic(err)
+				}
+			},
+			want: "has no module directive",
 		},
 		{
 			name:  "zero runs",

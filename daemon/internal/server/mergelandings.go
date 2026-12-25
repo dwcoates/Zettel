@@ -78,8 +78,17 @@ func (s *server) RecordDirectLanding(
 	if err != nil {
 		return answer(resp, s.answerRefusal(log, rpc, resp, err, nil))
 	}
-	resp.Result = &zettelv1.RecordDirectLandingResponse_Success{Success: &zettelv1.RecordDirectLandingSuccess{Path: otherwisePathOf(path)}}
+	resp.Result = &zettelv1.RecordDirectLandingResponse_Success{Success: directLandingOf(path)}
 	return connect.NewResponse(resp), nil
+}
+
+// directLandingOf renders the path a reported landing took. The queue's own is a
+// batch's landing, whose finish records each of its merges.
+func directLandingOf(path wsm.LandingPath) *zettelv1.RecordDirectLandingSuccess {
+	if path == wsm.LandingThroughQueue {
+		return &zettelv1.RecordDirectLandingSuccess{Recorded: &zettelv1.RecordDirectLandingSuccess_Batch{Batch: &zettelv1.RecordDirectLandingBatch{}}}
+	}
+	return &zettelv1.RecordDirectLandingSuccess{Recorded: &zettelv1.RecordDirectLandingSuccess_Path{Path: otherwisePathOf(path)}}
 }
 
 // mergeLandingsOf is THE ONE MAPPING from the store's landings to the

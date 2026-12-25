@@ -54,6 +54,7 @@ func ProgramUnits(l Layout, needed []string, owner func(roster.Program) string) 
 // (e.g. an -overlay) go before the output.
 func ProgramBuild(l Layout, p roster.Program, extra ...string) ([]string, string, error) {
 	argv := []string{"go", "build", "-buildvcs=false"}
+	argv = append(argv, gobuild.CompileFlags(l.DebugInfo)...)
 	var links []string
 	for _, link := range p.Links {
 		links = append(links, "-X "+link.Var+"="+filepath.Join(l.ProgramsDir(), link.Program))

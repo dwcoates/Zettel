@@ -273,7 +273,7 @@ report_helper() {
     if [ ! -x "$binary" ]; then
         mkdir -p "$build_root" || die "could not create $build_root"
         tmp="$binary.tmp.$$"
-        go build -trimpath -o "$tmp" "$source" || {
+        go build -trimpath -gcflags=all=-dwarf=false -o "$tmp" "$source" || {
             rm -f "$tmp"
             die 'could not build the report helper'
         }

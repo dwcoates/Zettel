@@ -1495,9 +1495,9 @@ Per-site exception, deliberately NOT tightened by this pass:
 `zettel/proto` (generated Go for `store.v1` and `conversation.v1`, plus the
 `storev1connect` handlers and clients), `zettel/logging`,
 `connectrpc.com/connect` **v1.17.0**, `golang.org/x/net` **v0.43.0**,
-`modernc.org/sqlite`. Both pins are project rulings: keep them, keep the module
-at `go 1.23.0` with no `toolchain` line so the host toolchain builds it without
-a switch, and never edit `proto/gen/go/go.mod`.
+`modernc.org/sqlite`. Both pins are project rulings: keep them. The module's Go
+version is the workspace's (`AGENTS.md`, "The Go modules build as one workspace,
+which decides nothing a module compiles").
 
 ## Tests open in-memory databases unless the FILE is the subject
 

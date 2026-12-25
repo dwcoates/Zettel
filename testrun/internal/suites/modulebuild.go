@@ -10,7 +10,7 @@ import (
 
 // BuildSlots is a module build's width, the widest unit's
 // (cores.FirstUnitSeats): the build's go command is pinned to it by
-// WidePinnedEnv.
+// goToolEnv.
 const BuildSlots = 2
 
 // GoBuild is one Go module pass's build unit (internal/gobuild): every
@@ -58,14 +58,28 @@ func (b GoBuild) Spec(rels []string) run.Spec {
 
 // pinnedBuild holds a unit whose go command builds and links (a module's
 // test binaries, a roster program) to BuildSlots, pinned there by
-// WidePinnedEnv. MEASURED (merge gates of 2026-11-20): a program build held
+// goToolEnv. MEASURED (merge gates of 2026-11-20): a program build held
 // to one slot used 1.17-1.45 cores, the go command compiling one package at
 // a time while its compiler and linker ran on both of their GOMAXPROCS.
 func pinnedBuild(sp run.Spec) run.Spec {
-	sp.Env = WidePinnedEnv(BuildSlots)
+	sp.Env = goToolEnv(BuildSlots)
 	sp.Slots = BuildSlots
 	return sp
 }
+
+// goToolGC lets a unit's compiles, links and vets, each a Go program of its
+// own, grow their heap fivefold between collections, where Go's default is
+// twofold. No build cache key holds it, so its builds and every other's share
+// one compiled copy of a package. MEASURED 2026-12-24, compiling and linking
+// the test binaries of five of the heaviest daemon packages under these pins,
+// means of three alternating runs on a loaded host: 59.6 CPU-seconds without
+// it and 51.8 with it, the largest compile holding 1.9 GB instead of 1.3.
+// GOGC=800 saved 2 points more and held more still.
+const goToolGC = "GOGC=400"
+
+// goToolEnv is WidePinnedEnv for a unit that only builds or vets. A unit that
+// runs tests keeps Go's default, which production has.
+func goToolEnv(slots int) []string { return append(WidePinnedEnv(slots), goToolGC) }
 
 // Finish places each of u's module builds and vets over exactly the packages
 // whose units u still holds, replacing any build or vet unit placed before;

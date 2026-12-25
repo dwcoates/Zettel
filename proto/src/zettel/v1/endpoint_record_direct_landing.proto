@@ -6,7 +6,8 @@
 // say: a branch the repository's merge queue lead stands on is the lead's
 // landing whoever ran the script, a caller holding the repository's queue
 // bypass mode made a queue-bypass landing, and any other caller a direct one
-// (zettel.v1.MergeLandingOtherwisePath). A second report of the same head
+// (zettel.v1.MergeLandingOtherwisePath). The lead's branch carrying a batch
+// under way is the queue's own landing (RecordDirectLandingBatch). A second report of the same head
 // keeps the first record, so the lead's landing, which the daemon's own
 // finish also records, is counted once.
 
@@ -39,11 +40,20 @@ message RecordDirectLandingResponse {
     RecordDirectLandingError error = 2;
   }
 }
-// The landing is recorded (or was already).
+// The daemon took the report.
 message RecordDirectLandingSuccess {
-  // The path the daemon recorded it under.
-  MergeLandingOtherwisePath path = 1;
+  // THE ARM SAYS WHOSE THE LANDING'S RECORD IS.
+  oneof recorded {
+    // The landing is recorded (or was already) under this path.
+    MergeLandingOtherwisePath path = 1;
+    // The landing is a batch's, so this report recorded nothing.
+    RecordDirectLandingBatch batch = 2;
+  }
 }
+// The lead's branch carried a batch of the merge queue's merges. The finish
+// landing it records each of them as a landing through the queue, one per
+// merge. No fields: the arm is the fact.
+message RecordDirectLandingBatch {}
 message RecordDirectLandingError {
   oneof cause {
     // `repository` names a RepositoryRef the daemon's registry does not hold.

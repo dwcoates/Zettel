@@ -86,8 +86,7 @@ run never depends on the network."
              (output (expand-file-name (format "zettel-workspace-fakedaemon-%d" (emacs-pid))
                                        temporary-file-directory))
              (default-directory zettel-workspace-itest--fakedaemon-source-dir)
-             (process-environment (append '("GOFLAGS=-mod=mod" "GOPROXY=off")
-                                          process-environment))
+             (process-environment (cons "GOPROXY=off" process-environment))
              (log (generate-new-buffer "*zettel-workspace-itest-go-build*"))
              ;; -buildvcs=false: a test build never asks git to stamp the
              ;; binary (no test runs real git, owner rule).

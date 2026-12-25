@@ -3,21 +3,19 @@ module zettel/e2e
 go 1.24.0
 
 require (
+	connectrpc.com/connect v1.17.0
+	golang.org/x/net v0.43.0
+	google.golang.org/protobuf v1.36.11
+	modernc.org/sqlite v1.46.1
 	zettel/daemon v0.0.0-00010101000000-000000000000
 	zettel/e2e/kit v0.0.0
 	zettel/logging v0.0.0
 	zettel/proto v0.0.0
 	zettel/protohelpers v0.0.0
 	zettel/testrun v0.0.0
-	connectrpc.com/connect v1.17.0
-	golang.org/x/net v0.43.0
-	google.golang.org/protobuf v1.36.11
-	modernc.org/sqlite v1.46.1
 )
 
 require (
-	zettel/tldr v0.0.0 // indirect
-	zettel/tldrprompt v0.0.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/creack/pty v1.1.24 // indirect
@@ -42,6 +40,8 @@ require (
 	modernc.org/libc v1.67.6 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
+	zettel/tldr v0.0.0 // indirect
+	zettel/tldrprompt v0.0.0 // indirect
 )
 
 replace zettel/daemon => ../daemon

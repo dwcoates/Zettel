@@ -56,7 +56,7 @@ import (
 //	-record                  append the timings (-every-suite alone)
 //	-remeasure               bound every unit as one never measured, so a
 //	                         unit that got slower passes and records its peak
-//	-debug-info              link test binaries and programs with their DWARF
+//	-debug-info              build test binaries and programs with their DWARF
 //	                         debug information, for a debugger (temporary)
 //	-runs N                  repeat the run N times, each its own run
 //	-stop-at-first-failure   stop repeating at the first failing run
@@ -155,7 +155,7 @@ func testRun(c *cliCall, args []string) int {
 	record := fs.Bool("record", false, "append the run's timings to the history (-every-suite alone)")
 	profile := fs.Bool("profile", false, "profile every unit that runs and the production processes its tests start; the ended event names the profiles directory")
 	remeasure := fs.Bool("remeasure", false, "bound every unit as one never measured, so a unit that got slower passes and records its new peak")
-	debugInfo := fs.Bool("debug-info", false, "link test binaries and programs with their DWARF debug information, for a debugger (a temporary debugging measure)")
+	debugInfo := fs.Bool("debug-info", false, "build test binaries and programs with their DWARF debug information, for a debugger (a temporary debugging measure)")
 	noReuse := fs.Bool("no-reuse", false, "run every selected unit, reusing no earlier pass (the user's alone: needs -as-user)")
 	ungoverned := fs.Bool("ungoverned", false, "run with no CPU governor, on every core (the user's alone: needs -as-user)")
 	runs := fs.Uint("runs", 1, "how many times the run repeats, each its own run")

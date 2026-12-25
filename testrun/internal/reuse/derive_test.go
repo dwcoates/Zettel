@@ -136,6 +136,12 @@ func TestDeriveGoCutsAModuleIntoPackagesVetsAndInfra(t *testing.T) {
 		if byName[vet].Set == nil {
 			t.Errorf("%s has no input set", vet)
 		}
+		if !byName[vet].Set.Contains("go.work") {
+			t.Errorf("%s runs go itself, yet is refused the workspace it builds in", vet)
+		}
+	}
+	if byName["."].Set.Contains("go.work") {
+		t.Error("a package's tests are keyed on the workspace, which decides nothing they compile")
 	}
 	if byName["coverage"].Never == "" {
 		t.Error("the coverage report is keyed")

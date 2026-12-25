@@ -151,6 +151,10 @@ func SuiteInputs(d Deps, s roster.Suite) (*InputSet, error) {
 		if err := AddPatternWalk(set, d.Repo, rel); err != nil {
 			return nil, err
 		}
+		// The unit builds and vets the module itself, inside its confinement.
+		if err := AddWorkspace(set, d.Repo); err != nil {
+			return nil, err
+		}
 		for _, tags := range tagSets {
 			pkgs, err := d.GoList(dir, tags, true, "./...")
 			if err != nil {
@@ -179,6 +183,9 @@ func SuiteInputs(d Deps, s roster.Suite) (*InputSet, error) {
 			return nil, err
 		}
 		if err := addRunnerDir(d, set, "testrun/ert"); err != nil {
+			return nil, err
+		}
+		if err := AddWorkspace(set, d.Repo); err != nil {
 			return nil, err
 		}
 		pkgs, err := d.GoList(filepath.Join(roster.Resolve(d.Repo, s.Path), "testsupport", "fakedaemon"), "", false, ".")

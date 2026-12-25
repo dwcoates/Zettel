@@ -1,0 +1,33 @@
+// THE GO MODULES OF THIS REPOSITORY BUILD AS ONE WORKSPACE, so a package that
+// several modules import is compiled once for all of them. Built module by
+// module, each saw the others as replaced dependencies and compiled its own
+// copy of the same source.
+//
+// IT DECIDES NOTHING ABOUT WHICH SOURCE A MODULE COMPILES. Every module
+// requires the versions the workspace selects and names the same Go version,
+// and this file names no toolchain, godebug or replacement. The test runner
+// refuses to run while that does not hold (testrun/internal/gowork), so a
+// module's own go.mod and go.sum stay the whole statement of what it builds: a
+// test unit's reuse key and a deploy's source id read them and never this file.
+go 1.24.0
+
+use (
+	./agent-shim/claude/shim-sidecar
+	./agent-shim/logging/go
+	./agent-shim/shim-lock
+	./agent-shim/shim-store
+	./agent-shim/sockethold
+	./agent-shim/vendor-holder
+	./daemon
+	./daemon/reposcans
+	./e2e
+	./e2e/kit
+	./learn
+	./lisp/testsupport/fakedaemon
+	./proto/gen/go
+	./proto/helpers/go
+	./testrun
+	./testservice
+	./tree-sitter-tldr/tldr/src
+	./tree-sitter-tldr/tldr_prompt/src
+)

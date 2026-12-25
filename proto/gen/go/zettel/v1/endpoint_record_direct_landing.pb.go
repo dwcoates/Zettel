@@ -6,7 +6,8 @@
 // say: a branch the repository's merge queue lead stands on is the lead's
 // landing whoever ran the script, a caller holding the repository's queue
 // bypass mode made a queue-bypass landing, and any other caller a direct one
-// (zettel.v1.MergeLandingOtherwisePath). A second report of the same head
+// (zettel.v1.MergeLandingOtherwisePath). The lead's branch carrying a batch
+// under way is the queue's own landing (RecordDirectLandingBatch). A second report of the same head
 // keeps the first record, so the lead's landing, which the daemon's own
 // finish also records, is counted once.
 
@@ -191,11 +192,16 @@ func (*RecordDirectLandingResponse_Success) isRecordDirectLandingResponse_Result
 
 func (*RecordDirectLandingResponse_Error) isRecordDirectLandingResponse_Result() {}
 
-// The landing is recorded (or was already).
+// The daemon took the report.
 type RecordDirectLandingSuccess struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The path the daemon recorded it under.
-	Path          *MergeLandingOtherwisePath `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	// THE ARM SAYS WHOSE THE LANDING'S RECORD IS.
+	//
+	// Types that are valid to be assigned to Recorded:
+	//
+	//	*RecordDirectLandingSuccess_Path
+	//	*RecordDirectLandingSuccess_Batch
+	Recorded      isRecordDirectLandingSuccess_Recorded `protobuf_oneof:"recorded"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -230,11 +236,86 @@ func (*RecordDirectLandingSuccess) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_endpoint_record_direct_landing_proto_rawDescGZIP(), []int{2}
 }
 
-func (x *RecordDirectLandingSuccess) GetPath() *MergeLandingOtherwisePath {
+func (x *RecordDirectLandingSuccess) GetRecorded() isRecordDirectLandingSuccess_Recorded {
 	if x != nil {
-		return x.Path
+		return x.Recorded
 	}
 	return nil
+}
+
+func (x *RecordDirectLandingSuccess) GetPath() *MergeLandingOtherwisePath {
+	if x != nil {
+		if x, ok := x.Recorded.(*RecordDirectLandingSuccess_Path); ok {
+			return x.Path
+		}
+	}
+	return nil
+}
+
+func (x *RecordDirectLandingSuccess) GetBatch() *RecordDirectLandingBatch {
+	if x != nil {
+		if x, ok := x.Recorded.(*RecordDirectLandingSuccess_Batch); ok {
+			return x.Batch
+		}
+	}
+	return nil
+}
+
+type isRecordDirectLandingSuccess_Recorded interface {
+	isRecordDirectLandingSuccess_Recorded()
+}
+
+type RecordDirectLandingSuccess_Path struct {
+	// The landing is recorded (or was already) under this path.
+	Path *MergeLandingOtherwisePath `protobuf:"bytes,1,opt,name=path,proto3,oneof"`
+}
+
+type RecordDirectLandingSuccess_Batch struct {
+	// The landing is a batch's, so this report recorded nothing.
+	Batch *RecordDirectLandingBatch `protobuf:"bytes,2,opt,name=batch,proto3,oneof"`
+}
+
+func (*RecordDirectLandingSuccess_Path) isRecordDirectLandingSuccess_Recorded() {}
+
+func (*RecordDirectLandingSuccess_Batch) isRecordDirectLandingSuccess_Recorded() {}
+
+// The lead's branch carried a batch of the merge queue's merges. The finish
+// landing it records each of them as a landing through the queue, one per
+// merge. No fields: the arm is the fact.
+type RecordDirectLandingBatch struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordDirectLandingBatch) Reset() {
+	*x = RecordDirectLandingBatch{}
+	mi := &file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordDirectLandingBatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordDirectLandingBatch) ProtoMessage() {}
+
+func (x *RecordDirectLandingBatch) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordDirectLandingBatch.ProtoReflect.Descriptor instead.
+func (*RecordDirectLandingBatch) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_record_direct_landing_proto_rawDescGZIP(), []int{3}
 }
 
 type RecordDirectLandingError struct {
@@ -250,7 +331,7 @@ type RecordDirectLandingError struct {
 
 func (x *RecordDirectLandingError) Reset() {
 	*x = RecordDirectLandingError{}
-	mi := &file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[3]
+	mi := &file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -262,7 +343,7 @@ func (x *RecordDirectLandingError) String() string {
 func (*RecordDirectLandingError) ProtoMessage() {}
 
 func (x *RecordDirectLandingError) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[3]
+	mi := &file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -275,7 +356,7 @@ func (x *RecordDirectLandingError) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordDirectLandingError.ProtoReflect.Descriptor instead.
 func (*RecordDirectLandingError) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_record_direct_landing_proto_rawDescGZIP(), []int{3}
+	return file_zettel_v1_endpoint_record_direct_landing_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *RecordDirectLandingError) GetCause() isRecordDirectLandingError_Cause {
@@ -330,7 +411,7 @@ type RecordDirectLandingUnknownRepository struct {
 
 func (x *RecordDirectLandingUnknownRepository) Reset() {
 	*x = RecordDirectLandingUnknownRepository{}
-	mi := &file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[4]
+	mi := &file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -342,7 +423,7 @@ func (x *RecordDirectLandingUnknownRepository) String() string {
 func (*RecordDirectLandingUnknownRepository) ProtoMessage() {}
 
 func (x *RecordDirectLandingUnknownRepository) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[4]
+	mi := &file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -355,7 +436,7 @@ func (x *RecordDirectLandingUnknownRepository) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use RecordDirectLandingUnknownRepository.ProtoReflect.Descriptor instead.
 func (*RecordDirectLandingUnknownRepository) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_record_direct_landing_proto_rawDescGZIP(), []int{4}
+	return file_zettel_v1_endpoint_record_direct_landing_proto_rawDescGZIP(), []int{5}
 }
 
 // Empty: the echoed ref is the only identity involved.
@@ -367,7 +448,7 @@ type RecordDirectLandingUnknownCaller struct {
 
 func (x *RecordDirectLandingUnknownCaller) Reset() {
 	*x = RecordDirectLandingUnknownCaller{}
-	mi := &file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[5]
+	mi := &file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -379,7 +460,7 @@ func (x *RecordDirectLandingUnknownCaller) String() string {
 func (*RecordDirectLandingUnknownCaller) ProtoMessage() {}
 
 func (x *RecordDirectLandingUnknownCaller) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[5]
+	mi := &file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -392,7 +473,7 @@ func (x *RecordDirectLandingUnknownCaller) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordDirectLandingUnknownCaller.ProtoReflect.Descriptor instead.
 func (*RecordDirectLandingUnknownCaller) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_record_direct_landing_proto_rawDescGZIP(), []int{5}
+	return file_zettel_v1_endpoint_record_direct_landing_proto_rawDescGZIP(), []int{6}
 }
 
 var File_zettel_v1_endpoint_record_direct_landing_proto protoreflect.FileDescriptor
@@ -412,9 +493,13 @@ const file_zettel_v1_endpoint_record_direct_landing_proto_rawDesc = "" +
 	"\x1bRecordDirectLandingResponse\x12A\n" +
 	"\asuccess\x18\x01 \x01(\v2%.zettel.v1.RecordDirectLandingSuccessH\x00R\asuccess\x12;\n" +
 	"\x05error\x18\x02 \x01(\v2#.zettel.v1.RecordDirectLandingErrorH\x00R\x05errorB\b\n" +
-	"\x06result\"V\n" +
-	"\x1aRecordDirectLandingSuccess\x128\n" +
-	"\x04path\x18\x01 \x01(\v2$.zettel.v1.MergeLandingOtherwisePathR\x04path\"\xdb\x01\n" +
+	"\x06result\"\xa1\x01\n" +
+	"\x1aRecordDirectLandingSuccess\x12:\n" +
+	"\x04path\x18\x01 \x01(\v2$.zettel.v1.MergeLandingOtherwisePathH\x00R\x04path\x12;\n" +
+	"\x05batch\x18\x02 \x01(\v2#.zettel.v1.RecordDirectLandingBatchH\x00R\x05batchB\n" +
+	"\n" +
+	"\brecorded\"\x1a\n" +
+	"\x18RecordDirectLandingBatch\"\xdb\x01\n" +
 	"\x18RecordDirectLandingError\x12`\n" +
 	"\x12unknown_repository\x18\x01 \x01(\v2/.zettel.v1.RecordDirectLandingUnknownRepositoryH\x00R\x11unknownRepository\x12T\n" +
 	"\x0eunknown_caller\x18\x02 \x01(\v2+.zettel.v1.RecordDirectLandingUnknownCallerH\x00R\runknownCallerB\a\n" +
@@ -434,31 +519,33 @@ func file_zettel_v1_endpoint_record_direct_landing_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_record_direct_landing_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
 var file_zettel_v1_endpoint_record_direct_landing_proto_goTypes = []any{
 	(*RecordDirectLandingRequest)(nil),           // 0: zettel.v1.RecordDirectLandingRequest
 	(*RecordDirectLandingResponse)(nil),          // 1: zettel.v1.RecordDirectLandingResponse
 	(*RecordDirectLandingSuccess)(nil),           // 2: zettel.v1.RecordDirectLandingSuccess
-	(*RecordDirectLandingError)(nil),             // 3: zettel.v1.RecordDirectLandingError
-	(*RecordDirectLandingUnknownRepository)(nil), // 4: zettel.v1.RecordDirectLandingUnknownRepository
-	(*RecordDirectLandingUnknownCaller)(nil),     // 5: zettel.v1.RecordDirectLandingUnknownCaller
-	(*v1.RepositoryRef)(nil),                     // 6: workspace.v1.RepositoryRef
-	(*v1.WorkspaceRef)(nil),                      // 7: workspace.v1.WorkspaceRef
-	(*MergeLandingOtherwisePath)(nil),            // 8: zettel.v1.MergeLandingOtherwisePath
+	(*RecordDirectLandingBatch)(nil),             // 3: zettel.v1.RecordDirectLandingBatch
+	(*RecordDirectLandingError)(nil),             // 4: zettel.v1.RecordDirectLandingError
+	(*RecordDirectLandingUnknownRepository)(nil), // 5: zettel.v1.RecordDirectLandingUnknownRepository
+	(*RecordDirectLandingUnknownCaller)(nil),     // 6: zettel.v1.RecordDirectLandingUnknownCaller
+	(*v1.RepositoryRef)(nil),                     // 7: workspace.v1.RepositoryRef
+	(*v1.WorkspaceRef)(nil),                      // 8: workspace.v1.WorkspaceRef
+	(*MergeLandingOtherwisePath)(nil),            // 9: zettel.v1.MergeLandingOtherwisePath
 }
 var file_zettel_v1_endpoint_record_direct_landing_proto_depIdxs = []int32{
-	6, // 0: zettel.v1.RecordDirectLandingRequest.repository:type_name -> workspace.v1.RepositoryRef
-	7, // 1: zettel.v1.RecordDirectLandingRequest.caller:type_name -> workspace.v1.WorkspaceRef
+	7, // 0: zettel.v1.RecordDirectLandingRequest.repository:type_name -> workspace.v1.RepositoryRef
+	8, // 1: zettel.v1.RecordDirectLandingRequest.caller:type_name -> workspace.v1.WorkspaceRef
 	2, // 2: zettel.v1.RecordDirectLandingResponse.success:type_name -> zettel.v1.RecordDirectLandingSuccess
-	3, // 3: zettel.v1.RecordDirectLandingResponse.error:type_name -> zettel.v1.RecordDirectLandingError
-	8, // 4: zettel.v1.RecordDirectLandingSuccess.path:type_name -> zettel.v1.MergeLandingOtherwisePath
-	4, // 5: zettel.v1.RecordDirectLandingError.unknown_repository:type_name -> zettel.v1.RecordDirectLandingUnknownRepository
-	5, // 6: zettel.v1.RecordDirectLandingError.unknown_caller:type_name -> zettel.v1.RecordDirectLandingUnknownCaller
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	4, // 3: zettel.v1.RecordDirectLandingResponse.error:type_name -> zettel.v1.RecordDirectLandingError
+	9, // 4: zettel.v1.RecordDirectLandingSuccess.path:type_name -> zettel.v1.MergeLandingOtherwisePath
+	3, // 5: zettel.v1.RecordDirectLandingSuccess.batch:type_name -> zettel.v1.RecordDirectLandingBatch
+	5, // 6: zettel.v1.RecordDirectLandingError.unknown_repository:type_name -> zettel.v1.RecordDirectLandingUnknownRepository
+	6, // 7: zettel.v1.RecordDirectLandingError.unknown_caller:type_name -> zettel.v1.RecordDirectLandingUnknownCaller
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_record_direct_landing_proto_init() }
@@ -472,7 +559,11 @@ func file_zettel_v1_endpoint_record_direct_landing_proto_init() {
 		(*RecordDirectLandingResponse_Success)(nil),
 		(*RecordDirectLandingResponse_Error)(nil),
 	}
-	file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[3].OneofWrappers = []any{
+	file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[2].OneofWrappers = []any{
+		(*RecordDirectLandingSuccess_Path)(nil),
+		(*RecordDirectLandingSuccess_Batch)(nil),
+	}
+	file_zettel_v1_endpoint_record_direct_landing_proto_msgTypes[4].OneofWrappers = []any{
 		(*RecordDirectLandingError_UnknownRepository)(nil),
 		(*RecordDirectLandingError_UnknownCaller)(nil),
 	}
@@ -482,7 +573,7 @@ func file_zettel_v1_endpoint_record_direct_landing_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_record_direct_landing_proto_rawDesc), len(file_zettel_v1_endpoint_record_direct_landing_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

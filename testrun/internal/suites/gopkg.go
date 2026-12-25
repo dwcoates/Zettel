@@ -46,14 +46,21 @@ import (
 // run over every package of the module in dir, which the compiled test
 // binaries never run.
 func goVet(suite, dir string) run.Spec {
-	return spec(suite+":vet", suite, dir, append(append([]string{"go", "vet"}, govet.Flags...), "./..."))
+	return goToolSpec(suite+":vet", suite, dir, append(append([]string{"go", "vet"}, govet.Flags...), "./..."))
 }
 
 // goVetTagged is a vet unit over pattern under one build tag, exactly the
 // analyzers goVet runs.
 func goVetTagged(suite, dir, tag, pattern string) run.Spec {
-	return spec(suite+":vet["+tag+"]", suite, dir,
+	return goToolSpec(suite+":vet["+tag+"]", suite, dir,
 		append(append([]string{"go", "vet", "-tags", tag}, govet.Flags...), pattern))
+}
+
+// goToolSpec is a unit of one slot whose command only builds or vets.
+func goToolSpec(id, suite, dir string, argv []string, env ...string) run.Spec {
+	sp := spec(id, suite, dir, argv)
+	sp.Env = append(goToolEnv(1), env...)
+	return sp
 }
 
 // goVets is a Go suite's vet units: the module's own, and goTaggedVets'.

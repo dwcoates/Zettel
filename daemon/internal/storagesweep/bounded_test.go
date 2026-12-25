@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 // goCache lays out a Go build cache under the world's root: its bookkeeping
@@ -30,13 +31,15 @@ func TestTheBoundedRule(t *testing.T) {
 	tests := []struct {
 		name      string
 		bound     int64
+		target    int64
 		dryRun    bool
 		wantGone  []int
 		wantFreed int64
 	}{
-		{name: "a cache within its bound is only measured", bound: 30},
-		{name: "a cache past its bound loses its least recently used entries until it is back under", bound: 15, wantGone: []int{0, 1}, wantFreed: 20},
-		{name: "a dry run deletes nothing and reports what would go", bound: 15, dryRun: true, wantFreed: 20},
+		{name: "a cache within its bound is only measured, though past its target", bound: 30, target: 10},
+		{name: "a cache past its bound loses its least recently used entries until it is down to its target", bound: 29, target: 15, wantGone: []int{0, 1}, wantFreed: 20},
+		{name: "a cache whose target is its bound loses only what is past it", bound: 20, target: 20, wantGone: []int{0}, wantFreed: 10},
+		{name: "a dry run deletes nothing and reports what would go", bound: 29, target: 15, dryRun: true, wantFreed: 20},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -44,7 +47,7 @@ func TestTheBoundedRule(t *testing.T) {
 			w := newWorld(t)
 			dir, oldest, middle, newest := w.goCache()
 			entries := []string{oldest, middle, newest}
-			w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: tt.bound}}
+			w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: tt.bound, Target: tt.target}}
 
 			// Act
 			report := w.sweep(tt.dryRun)
@@ -85,7 +88,7 @@ func TestTheBuildCachesOwnTrimsKeepItUnderItsBound(t *testing.T) {
 	// Arrange
 	w := newWorld(t)
 	dir, oldest, middle, newest := w.goCache()
-	w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: 15}}
+	w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: 15, Target: 15}}
 
 	// Act
 	report := w.trim(false)
@@ -179,7 +182,7 @@ func TestABoundedTrimStopsWithItsContext(t *testing.T) {
 			report := Report{Kept: map[KeepReason]int{}}
 
 			// Act
-			tt.act(w.sweeper(), BoundedDir{Name: "go-build", Dir: dir, Bound: 1}, entries, &report)
+			tt.act(w.sweeper(), BoundedDir{Name: "go-build", Dir: dir, Bound: 1, Target: 1}, entries, &report)
 
 			// Assert
 			if !exists(oldest) || !exists(middle) || report.Failures != 0 || len(report.Removed) != 0 || len(w.errors()) != 0 {
@@ -204,7 +207,7 @@ func TestAnEntryUsedSinceItWasMeasuredIsKept(t *testing.T) {
 	report := Report{Kept: map[KeepReason]int{}}
 
 	// Act
-	w.sweeper().trimOldest(context.Background(), BoundedDir{Name: "go-build", Dir: dir, Bound: 20}, entries, 30, &report)
+	w.sweeper().trimOldest(context.Background(), BoundedDir{Name: "go-build", Dir: dir, Bound: 20, Target: 20}, entries, 30, &report)
 
 	// Assert
 	if !exists(oldest) || exists(middle) || !exists(newest) {
@@ -212,17 +215,55 @@ func TestAnEntryUsedSinceItWasMeasuredIsKept(t *testing.T) {
 	}
 }
 
+// TestATrimAnswersTheRoomItLeft trims entries that are already gone, whose
+// recorded sizes alone count.
+func TestATrimAnswersTheRoomItLeft(t *testing.T) {
+	bounded := BoundedDir{Name: "go-build", Bound: 64 * gib, Target: 56 * gib}
+	tests := []struct {
+		name  string
+		sizes []int64
+		want  int64
+	}{
+		{name: "trimmed to its target", sizes: []int64{14 * gib, 56 * gib}, want: 8 * gib},
+		{name: "trimmed below its target by the last entry it took", sizes: []int64{20 * gib, 50 * gib}, want: 14 * gib},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			w := newWorld(t)
+			b := bounded
+			b.Dir = w.root
+			var entries []boundedEntry
+			var total int64
+			for i, size := range tt.sizes {
+				entries = append(entries, boundedEntry{path: filepath.Join(w.root, "0a", string(rune('a'+i))+"-d"), bytes: size, used: now.Add(time.Duration(i-9) * time.Hour)})
+				total += size
+			}
+			report := Report{Kept: map[KeepReason]int{}}
+
+			// Act
+			room := w.sweeper().trimOldest(context.Background(), b, entries, total, &report)
+
+			// Assert
+			if room != tt.want {
+				t.Fatalf("room %d, want %d", room, tt.want)
+			}
+		})
+	}
+}
+
 func TestAMissingBoundedCacheIsNothingToMeasure(t *testing.T) {
 	// Arrange
 	w := newWorld(t)
-	w.bounded = []BoundedDir{{Name: "go-build", Dir: filepath.Join(w.root, "absent"), Bound: 1}}
+	w.bounded = []BoundedDir{{Name: "go-build", Dir: filepath.Join(w.root, "absent"), Bound: 1, Target: 1}}
 
 	// Act
-	report := w.sweep(false)
+	report := Report{Kept: map[KeepReason]int{}}
+	room := w.sweeper().sweepBounded(context.Background(), w.bounded[0], &report)
 
 	// Assert
-	if report.Failures != 0 || len(report.Measured) != 0 || len(w.errors()) != 0 {
-		t.Fatalf("report %+v errors %v, want a quiet sweep that measured nothing", report, w.errors())
+	if report.Failures != 0 || len(report.Measured) != 0 || len(w.errors()) != 0 || room != minBuildCacheRoom {
+		t.Fatalf("report %+v errors %v room %d, want a quiet rule that measured nothing and left the least room", report, w.errors(), room)
 	}
 }
 
@@ -235,10 +276,10 @@ func TestAnUnreadableBoundedCacheIsAnErrorAndIsNotTrimmed(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
-	w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: 1}}
+	report := Report{Kept: map[KeepReason]int{}}
 
 	// Act
-	report := w.sweep(false)
+	room := w.sweeper().sweepBounded(context.Background(), BoundedDir{Name: "go-build", Dir: dir, Bound: 1, Target: 1}, &report)
 
 	// Assert
 	if err := os.Chmod(locked, 0o755); err != nil {
@@ -246,8 +287,8 @@ func TestAnUnreadableBoundedCacheIsAnErrorAndIsNotTrimmed(t *testing.T) {
 	}
 	errs := w.errors()
 	if report.Failures != 1 || len(report.Removed) != 0 || !exists(oldest) || len(errs) != 1 ||
-		errs[0].Operation != opBounded || errs[0].Context["name"] != "go-build" || errs[0].Context["dir"] != dir {
-		t.Fatalf("report %+v errors %v, want one recorded failure and nothing deleted", report, errs)
+		errs[0].Operation != opBounded || errs[0].Context["name"] != "go-build" || errs[0].Context["dir"] != dir || room != minBuildCacheRoom {
+		t.Fatalf("report %+v errors %v room %d, want one recorded failure, nothing deleted and the least room left", report, errs, room)
 	}
 }
 
@@ -262,7 +303,7 @@ func TestAnEntryThatCannotBeDeletedIsAnErrorAndTheTrimGoesOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(stuck, 0o755) })
-	w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: 25}}
+	w.bounded = []BoundedDir{{Name: "go-build", Dir: dir, Bound: 25, Target: 25}}
 
 	// Act
 	report := w.sweep(false)

@@ -57,7 +57,11 @@ func actOut(scenario string, args []string) int {
 				return 128
 			}
 		case "show":
-			fmt.Print("module zettel/daemon\n\nreplace zettel/proto => ../proto/gen/go\nreplace example.com/x => example.com/y v1.0.0\n")
+			version := "go 1.24.0\n\n"
+			if fail("no go version") {
+				version = ""
+			}
+			fmt.Print("module zettel/daemon\n\n" + version + "replace zettel/proto => ../proto/gen/go\nreplace example.com/x => example.com/y v1.0.0\n")
 		case "archive":
 			if fail("archive") {
 				fmt.Fprintln(os.Stderr, "fatal: not a tree")
@@ -68,18 +72,30 @@ func actOut(scenario string, args []string) int {
 			if fail("archive escapes") {
 				name = "../outside"
 			}
+			if fail("workspace") {
+				name = "go.work/taken"
+			}
 			tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: 2, Typeflag: tar.TypeReg})
 			tw.Write([]byte("x\n"))
 			tw.Close()
 		}
 	case "go":
-		if os.Getenv("GOMAXPROCS") != "2" || os.Getenv("GOWORK") != "off" {
-			fmt.Fprintln(os.Stderr, "the build ran without its pinned environment")
-			return 1
-		}
 		out := args[slices.Index(args, "-o")+1]
 		dir, _ := os.Getwd()
 		tip := strings.Contains(dir, string(filepath.Separator)+"tip"+string(filepath.Separator))
+		// Both sides build in the workspace of the checkout they stand in.
+		work, _ := filepath.EvalSymlinks(filepath.Dir(os.Getenv("GOWORK")))
+		if os.Getenv("GOMAXPROCS") != "2" || os.Getenv("GODEBUG") != "goindex=0" || filepath.Join(work, "daemon") != dir {
+			fmt.Fprintln(os.Stderr, "the build ran without its pinned environment")
+			return 1
+		}
+		if tip {
+			said, _ := os.ReadFile(os.Getenv("GOWORK"))
+			if string(said) != "go 1.24.0\nuse ./daemon\nuse ./proto/gen/go\n" {
+				fmt.Fprintf(os.Stderr, "the tip's workspace says %q\n", said)
+				return 1
+			}
+		}
 		if (tip && fail("tip build")) || (!tip && fail("branch build")) {
 			fmt.Fprintln(os.Stderr, "undefined: wsm.SeedCorpus")
 			return 1
@@ -221,6 +237,8 @@ func TestCheckErrorsTheBranchCannotRepair(t *testing.T) {
 	}{
 		{scenario: "archive", want: "archive the tip"},
 		{scenario: "archive escapes", want: "lands outside"},
+		{scenario: "workspace", want: "write the tip's workspace"},
+		{scenario: "no go version", want: "the tip's daemon go.mod names no Go version"},
 		{scenario: "tip build", want: "build the tip's state probe"},
 	}
 	for _, tc := range tests {
@@ -265,7 +283,7 @@ func TestTheLogHoldsEveryCommandAndItsOutput(t *testing.T) {
 	}
 
 	// Assert
-	for _, want := range []string{"git cat-file -e 0123456789abcdef:", "go build -trimpath -buildvcs=false -p 2", "incumbent", "ready 245", "join", "a workspace leads at most one space"} {
+	for _, want := range []string{"git cat-file -e 0123456789abcdef:", "go build -trimpath -gcflags=all=-dwarf=false -buildvcs=false -p 2", "incumbent", "ready 245", "join", "a workspace leads at most one space"} {
 		if !strings.Contains(log.String(), want) {
 			t.Errorf("the log lacks %q:\n%s", want, log)
 		}
@@ -282,7 +300,7 @@ func TestTheBuildKeepsTheCommandersEnvironment(t *testing.T) {
 	c := New(helperCommander("pass"), time.Minute)
 
 	// Act
-	err := c.build(context.Background(), req, req.WorkDir, filepath.Join(req.WorkDir, "probe"))
+	err := c.build(context.Background(), req, req.Repo, "daemon", filepath.Join(req.WorkDir, "probe"))
 
 	// Assert
 	if err != nil {

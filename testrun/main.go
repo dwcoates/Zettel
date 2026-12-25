@@ -51,6 +51,7 @@ import (
 	"zettel/testrun/internal/gobuild"
 	"zettel/testrun/internal/gocache"
 	"zettel/testrun/internal/govet"
+	"zettel/testrun/internal/gowork"
 	"zettel/testrun/internal/history"
 	"zettel/testrun/internal/hostfiles"
 	"zettel/testrun/internal/life"
@@ -600,6 +601,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		Cores:       host,
 		HistoryPath: histPath,
 		Build:       suites.Build,
+		Workspace:   func(repo string) error { return gowork.Check(repo, gowork.ExecSelect) },
 		Lister:      suites.Lister{},
 		Git:         gitinfo.Head,
 		Self:        self,

@@ -70,7 +70,7 @@ ISOLATION_ROOT ?= ..
 # regenerate into a scratch tree and never write the committed one.
 GEN ?= gen
 
-.PHONY: all go ts swift generator-id lint codegen-gate conversation-isolation check-gen-version test-check-conversation-isolation test-check-generated test-generator-id check-generated validate clean
+.PHONY: all go ts swift generator-id lint codegen-gate conversation-isolation check-gen-version test-check-conversation-isolation test-check-generated test-generator-id test-carry-unary-clients check-generated validate clean
 
 all: go ts swift
 
@@ -85,6 +85,7 @@ go: codegen-gate
 	mkdir -p $(GEN)/go
 	protoc -I src --go_out=$(GEN)/go --go_opt=paths=source_relative \
 	  --connect-go_out=$(GEN)/go --connect-go_opt=paths=source_relative $(PROTOS)
+	./scripts/carry-unary-clients.sh $(GEN)/go
 
 # THE SWIFT BINDINGS ARE THE LAUNCHER'S, AND ONLY WHAT IT SPEAKS: launcher.v1,
 # the click it reports on zettel.v1, and their imports, never the whole
@@ -208,8 +209,11 @@ test-check-generated:
 test-generator-id:
 	$(BACKGROUND) ./scripts/test-generator-id.sh
 
+test-carry-unary-clients:
+	$(BACKGROUND) ./scripts/test-carry-unary-clients.sh
+
 # Validate both the source schema and the checked-in Go/TS generated artifacts.
-validate: lint test-check-conversation-isolation test-check-generated test-generator-id check-generated
+validate: lint test-check-conversation-isolation test-check-generated test-generator-id test-carry-unary-clients check-generated
 
 clean:
 	rm -rf gen

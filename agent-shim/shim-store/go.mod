@@ -3,15 +3,15 @@ module zettel/shim-store
 go 1.24.0
 
 require (
-	zettel/logging v0.0.0
-	zettel/proto v0.0.0
-	zettel/protohelpers v0.0.0
-	zettel/testrun v0.0.0
 	connectrpc.com/connect v1.17.0
 	github.com/prometheus/client_golang v1.23.2
 	golang.org/x/net v0.43.0
 	google.golang.org/protobuf v1.36.11
 	modernc.org/sqlite v1.46.1
+	zettel/logging v0.0.0
+	zettel/proto v0.0.0
+	zettel/protohelpers v0.0.0
+	zettel/testrun v0.0.0
 )
 
 require (

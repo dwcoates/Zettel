@@ -403,6 +403,9 @@ func deriveGo(d Deps, s roster.Suite, u suites.Units) ([]Unit, []string, error) 
 			if err := AddPatternWalk(set, d.Repo, modRel); err != nil {
 				return nil, nil, err
 			}
+			if err := AddWorkspace(set, d.Repo); err != nil {
+				return nil, nil, err
+			}
 			if err := AddGoPackages(set, d.Repo, listed[tag]); err != nil {
 				return nil, nil, err
 			}

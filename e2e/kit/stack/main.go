@@ -392,8 +392,8 @@ func GoBuildOnce(moduleDir, out string) (string, error) {
 }
 
 // goBuildCovered builds one module's binary into out, INSTRUMENTED whenever
-// the run collects coverage: `go build -cover` covers the built module's own
-// packages, and this suite's spawn sites hand the resulting process its
+// the run collects coverage: the build covers the built module's own packages
+// (harness.CoverageBuildArgs), and this suite's spawn sites hand the resulting process its
 // GOCOVERDIR.
 //
 // It is deliberately NOT used for shim-lock. That binary is spawned by the

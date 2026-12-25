@@ -2411,21 +2411,22 @@ free, and the stale address it left behind is what the boot overwrites."
     ;; Act / Assert
     (should (equal (zettel-workspace-daemon--stale-targets nil) '("vendor-holder")))))
 
-;; The proto helper module is compiled into both Go readers of the roster, so
-;; a change there must make both stale, not only whichever named it.
+;; The proto helper module is compiled into every Go program that reads the
+;; bindings, whose clients call through it, so a change there must make each
+;; stale.
 (ert-deftest zettel-workspace-test-daemon-newer-proto-helper-source-stales-its-readers ()
-  "A newer source under proto/helpers/go makes the daemon and the sidecar stale."
+  "A newer source under proto/helpers/go makes the daemon, store and sidecar stale."
   (zettel-workspace-test-daemon--with-harness
     ;; Arrange
-    (zettel-workspace-test-daemon--mark-fresh "shim" "webapp" "daemon" "lock" "sidecar")
+    (zettel-workspace-test-daemon--mark-fresh "shim" "webapp" "daemon" "lock" "store" "sidecar")
     (let ((helpers (expand-file-name "proto/helpers/go" zettel-workspace--frontend-root)))
       (push (cons helpers '("/proto/helpers/go/rosterwalk/rosterwalk.go"))
             zettel-workspace-test-daemon--source-files)
       (push (cons "/proto/helpers/go/rosterwalk/rosterwalk.go" 200.0)
             zettel-workspace-test-daemon--mtimes))
     ;; Act / Assert
-    (should (equal (zettel-workspace-daemon--stale-targets '("daemon" "sidecar"))
-                   '("daemon" "sidecar")))))
+    (should (equal (zettel-workspace-daemon--stale-targets '("daemon" "store" "sidecar"))
+                   '("daemon" "store" "sidecar")))))
 
 (ert-deftest zettel-workspace-test-daemon-stale-tree-spawns-exactly-one-build ()
   "A stale tree spawns the script ONCE, whatever the stale count."

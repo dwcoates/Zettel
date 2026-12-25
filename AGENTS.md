@@ -301,7 +301,7 @@ tier never feed this one's plan), then assigns the longest remaining
 dependency chain first. Parallelism belongs to this scheduler:
 
 - every Go package is compiled once and split by top-level test; the go
-  command carries `GOFLAGS=-p=1`, every process carries `GOMAXPROCS=2`, and
+  command carries `-p=1`, `-trimpath`, `-gcflags=all=-dwarf=false` (`gobuild.NoDWARF`) and `GODEBUG=goindex=0`, every process carries `GOMAXPROCS=2`, and
   chunks carry `-test.parallel=1`, except the wait-bound packages the roster
   names in `TestParallel`, whose chunks overlap their tests and hold the
   measured cores that takes (`roster.Parallel`'s `Tests` and `Slots`);
@@ -926,25 +926,37 @@ inflate every Go and vitest suite's figure. A future change to what a run
 measures (a different figure, or pinning) gets a NEW measure name, never a
 reuse of an old one, so its first rows start a fresh baseline.
 
-### Every Go module pins a shared third-party dependency at one version
+### The Go modules build as one workspace, which decides nothing a module compiles
 
-The store, daemon and e2e modules once each pinned `modernc.org/sqlite`
-independently, and one driver bug (a statement leaked on context cancel,
-pinning the SQLite WAL) sat in two systems at once. `bin/check-go-deps.sh`
-reads every `go.mod` under this module (direct and `// indirect` requires, block
-and single-line forms) and fails, naming the dependency, each version and the
-go.mod files pinning it, whenever a third-party module path is required at more
-than one version.
+`go.work` lists every Go module of the repository, so a package several of them
+import is compiled once for all of them. Building in it compiles the same source,
+at the same versions, as building each module alone. That is what lets a reuse
+key and a deploy's source id read a module's own `go.mod` and `go.sum` and never
+`go.work`. Three checks hold it:
 
-- Our own modules replaced by a local path (`replace ... => ./` or `../`, such as
-  `zettel/proto` and `zettel/logging`) are exempt, detected from each
-  go.mod's own `replace` directives.
-- `go.mod` files under `node_modules`, `testdata`, `fixture` and `fixtures` are
-  skipped.
-- `bin/test-check-go-deps.sh` (the `go-deps-harness` suite) covers the check on
-  fixture trees and runs it against the real tree as the gate.
-- An upgrade of a shared dependency lands in EVERY module that requires it, in
-  the same commit, followed by each affected module's tests.
+- Every test run starts by comparing `go.work` and every module's `go.mod`, and
+  is refused, naming every difference (`testrun/internal/gowork`).
+- Reuse lists each Go suite's module alone (`GOWORK=off`), so one whose `go.mod`
+  or `go.sum` lacks what it imports fails its run.
+- `TestEveryGoModuleIsInTheWorkspace` (`daemon/reposcans`) finds a module
+  `go.work` does not list.
+
+The rules:
+
+- A new Go module is added to `go.work` in the change that adds it.
+- Every module names the Go version `go.work` names, with no `toolchain` or
+  `godebug` line.
+- Every module requires a shared third-party dependency at one version. The
+  store, daemon and e2e modules once each pinned `modernc.org/sqlite` on their
+  own, and one driver bug (a statement leaked on context cancel, pinning the
+  SQLite WAL) sat in two systems at once.
+  - An upgrade lands in EVERY module that requires the dependency, in the same
+    commit, with `go.work.sum`, followed by each affected module's tests.
+- A module replaces only another module of the workspace, by its directory.
+- A go command the deploy or a test runs in a partial copy of the repository
+  names its own workspace (`GOWORK=<file>`) or none (`GOWORK=off`).
+- The go command refuses `-mod=mod` in a workspace: change a requirement with
+  `GOWORK=off go get` or `go mod tidy` in its module.
 
 ### The metaprompt is Zettel's rules, then the user's
 

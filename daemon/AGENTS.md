@@ -3604,8 +3604,8 @@ background loop (`storage_sweep` in the service's `main.go`): the first sweep
 `<lock dir>/storage-sweep.lock`. `zettel runtime prune-storage
 [-preview]` (`zettel.v1.PruneStorage`) runs one now; `-preview` judges
 exactly as a sweep does and deletes nothing. Beside it, on its own goroutine
-and under the same guard, the Go build cache is trimmed alone as the daemon
-starts and then every `1h` (below).
+and under the same guard, the Go build cache is trimmed alone as the service
+starts, as the cache grows, and at least every `1h` (below).
 
 **Shim state** (`<state root>/shim/<key>`, `sessionlock.WorkspaceKey` of the
 workspace directory, the shim's identity and transcript backups). The
@@ -3671,15 +3671,24 @@ names, resolved at boot without running the go command (`goBuildCacheDir` in
 command's environment file, else `<user cache dir>/go-build`; `off` is a host
 with no cache). NEVER `go clean -cache` and never the directory itself:
 everything in it but those entry files stays. The whole sweep trims it, and
-so does the trim's own schedule (`Sweeper.TrimBuildCache`: at the daemon's
-start, then every `1h`), because a daily trim alone lets a day of entries past
-the window pile up; a trim that finds a sweep running leaves the cache to it.
+so does the trim's own schedule (`Sweeper.TrimBuildCache`: at the service's
+start, then whenever one is due, below), because a daily trim alone lets a day
+of entries past the window pile up; a trim that finds a sweep running leaves the cache to it.
 Wherever the age rule runs, the cache's size bound (`bounded.go`: past 64 GiB,
-least recently used entries first, `over_bound`) runs right AFTER it
-(`Sweeper.trimCaches`), so the bound measures and trims only what the age rule
-left, and holds at the trims' cadence (measured 2026-12-23: 41 GB in 75
-minutes with about 60 worktrees building); both read the one cache
-`goBuildCacheDir` resolved.
+down to 56 GiB, least recently used entries first, `over_bound`) runs right
+AFTER it (`Sweeper.trimCaches`), so the bound measures and trims only what the
+age rule left; both read the one cache `goBuildCacheDir` resolved.
+A trim is due once the cache may have reached its bound (`growth.go`). Each
+pass records the volume's free space and the ROOM it left under the bound, at
+least 4 GiB; every minute (`DefaultBuildCacheCheckEvery`) the free space is read
+again (one `statfs`), and once the volume has filled by that room the cache is
+measured and trimmed. Space something else frees moves the count's start up, so
+it hides no growth after the check that sees it. A pass costs about 4
+CPU-seconds on 225,000 files, so the cache is never walked just to learn its
+size. A volume that cannot be read is one ERROR until it can be read again, and
+leaves the trims to the hour. A trim that cannot take the sweep's lock is one
+ERROR, tried again once the volume has filled by 4 GiB. Why not the hour alone: on 2026-12-23,
+with about 60 worktrees building, the cache reached 152 GiB between two trims.
 Each trim is one INFO record (`daemon.storagesweep.build_cache`) with its
 cutoff, entry count, bytes and kept count; a subdirectory's failures are one
 ERROR record with their count and the first one's path and cause, and an
