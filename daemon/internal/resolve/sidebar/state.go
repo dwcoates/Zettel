@@ -126,6 +126,12 @@ type wsState struct {
 	// this resolver knows; a render whose viewed arm differs reports it
 	// (noteViewed).
 	persistedViewed string
+	// queueLabel is the word the workspace's merge at work draws in its queue's
+	// space and when it was given it, nil while it holds none
+	// (noteQueueLabels); queueLabelSettled is whether it was seeded from the
+	// durable record (restoreQueueLabel).
+	queueLabel        *wsm.QueueLabel
+	queueLabelSettled bool
 	// leftAt is when the user last switched away from the workspace, nil
 	// until this roster saw them do so; leftFirstViewed reports that the visit
 	// left then first marked it viewed, and visitBeganViewed whether the

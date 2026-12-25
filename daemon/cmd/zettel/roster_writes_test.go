@@ -10,13 +10,14 @@ import (
 	"zettel/daemon/internal/wsm"
 )
 
-// heldSinks are the roster's four writes, recorded, and held mid-write on
+// heldSinks are the roster's five writes, recorded, and held mid-write on
 // their gate for the first workspace named "ws-held" until it is closed.
 type heldSinks struct {
 	mu       sync.Mutex
 	results  []*wsm.TurnResult
 	viewed   []string
 	statuses []time.Time
+	labels   []*wsm.QueueLabel
 	visible  []wsm.Visibility
 	gate     chan struct{}
 	entered  chan struct{}
@@ -62,6 +63,15 @@ func (h *heldSinks) status(ws ids.WorkspaceID, at time.Time) {
 	h.statuses = append(h.statuses, at)
 }
 
+func (h *heldSinks) queueLabel(ws ids.WorkspaceID, label *wsm.QueueLabel) {
+	if h.hold(ws) {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.labels = append(h.labels, label)
+}
+
 func (h *heldSinks) visibility(ws ids.WorkspaceID, v wsm.Visibility) {
 	if h.hold(ws) {
 		return
@@ -73,7 +83,7 @@ func (h *heldSinks) visibility(ws ids.WorkspaceID, v wsm.Visibility) {
 
 // writes is the roster's writes over SINKS.
 func (h *heldSinks) writes() *rosterWrites {
-	return newRosterWrites(h.result, h.viewedArm, h.status, h.visibility)
+	return newRosterWrites(h.result, h.viewedArm, h.status, h.queueLabel, h.visibility)
 }
 
 func TestRosterWritesReturnWhileTheWriteIsHeld(t *testing.T) {
@@ -84,6 +94,7 @@ func TestRosterWritesReturnWhileTheWriteIsHeld(t *testing.T) {
 		{name: "a result", submit: func(w *rosterWrites) { w.ResultSink()("ws-held", &wsm.TurnResult{End: "completed"}) }},
 		{name: "a viewed fact", submit: func(w *rosterWrites) { w.ViewedSink()("ws-held", "done") }},
 		{name: "a status change", submit: func(w *rosterWrites) { w.StatusChangeSink()("ws-held", statusChangeInstant) }},
+		{name: "a queue label", submit: func(w *rosterWrites) { w.QueueLabelSink()("ws-held", nil) }},
 		{name: "a visibility", submit: func(w *rosterWrites) {
 			w.VisibilitySink()(map[ids.WorkspaceID]wsm.Visibility{"ws-held": wsm.NotVisible})
 		}},
@@ -163,6 +174,25 @@ func TestRosterWritesKeepTheLaterStatusChange(t *testing.T) {
 	// Assert
 	if !reflect.DeepEqual(sinks.statuses, []time.Time{later}) {
 		t.Fatalf("instants written = %v, want only the later one", sinks.statuses)
+	}
+}
+
+func TestRosterWritesKeepTheNewerQueueLabel(t *testing.T) {
+	// Arrange: a write is held, so two labels of one workspace wait behind it.
+	sinks := newHeldSinks()
+	w := sinks.writes()
+	w.QueueLabelSink()("ws-held", nil)
+	<-sinks.entered
+
+	// Act: the merge was given a label, then lost it.
+	w.QueueLabelSink()("ws-1", &wsm.QueueLabel{Word: "testing", Since: statusChangeInstant})
+	w.QueueLabelSink()("ws-1", nil)
+	close(sinks.gate)
+	w.Close()
+
+	// Assert
+	if !reflect.DeepEqual(sinks.labels, []*wsm.QueueLabel{nil}) {
+		t.Fatalf("labels written = %v, want only the newer, cleared one", sinks.labels)
 	}
 }
 

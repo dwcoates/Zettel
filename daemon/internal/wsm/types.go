@@ -137,6 +137,9 @@ type Workspace struct {
 	// empty when the workspace is not viewed. The roster draws the row viewed
 	// exactly while this is its arm (frontend.v1.RosterRowViewed).
 	ViewedStatus string
+	// QueueLabel is the word the sidebar draws the workspace's merge at work
+	// with and when it was given it (SetQueueLabel); nil when it holds none.
+	QueueLabel *QueueLabel
 	// InteractedAt is when the user last interacted with the workspace
 	// (SetInteractedAt): the recency the roster states as
 	// frontend.v1.RosterRowLastInteracted. Nil when the user never has. It

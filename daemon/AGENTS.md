@@ -3097,6 +3097,19 @@ stood. The interaction instant (`wsm.SetInteractedAt`) is the row's
 the newest publishes no roster (`newestInteracted`). The module-root
 AGENTS.md section "The viewed mode" owns the cross-surface invariant.
 
+## A merge queue member's timer counts its label
+
+Owner ruling, 2026-12-25 (`internal/resolve/sidebar/queuelabel.go`): while a
+row draws a word of active work in its merge queue's space ("testing", "fixing
+tests"), its when-column counts from when the workspace was last given that
+word; with no such word it counts the merge's whole time in the queue.
+
+- `noteQueueLabels` stamps the word when the drawn one changes, and hands it to
+  the queue label sink (`rosterQueueLabels`, `wsm.SetQueueLabel`, layout 269),
+  so a restart counts on from the same instant.
+- A workspace in no queue keeps its label: a daemon renders before it is told
+  any queue. The label goes when the workspace next stands in a queue without one.
+
 ## THE LIVE-SHIM INVARIANT: a workspace whose shim is live carries NO terminal session record
 
 Owner ruling, 2026-09-20. A workspace's session row records a terminal — its

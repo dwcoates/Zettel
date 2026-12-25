@@ -3635,7 +3635,9 @@ func (*RosterOpenRowSpaceMergeQueue_Running) isRosterOpenRowSpaceMergeQueue_Run(
 
 func (*RosterOpenRowSpaceMergeQueue_Paused) isRosterOpenRowSpaceMergeQueue_Run() {}
 
-// The instant a repository's last merge landed.
+// The instant a repository's last merge landed. A MERGE OF A BATCH LANDS WITH
+// ITS BATCH, and counts from then, before the batch's deploy is approved and
+// its workspace concludes.
 type RosterOpenRowSpaceMergeQueueLastMerge struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// When it landed, epoch MILLISECONDS on the daemon's clock. Never zero.
@@ -12109,7 +12111,9 @@ func (x *RosterRowCurrent) GetCurrent() bool {
 }
 
 // The when-column: ONE value, chosen by the daemon. The daemon's precedence
-// is: MERGED wins ("the workspace is done" is the more interesting fact);
+// is: a member of a merge queue drawing a word of active work
+// (RosterRowQueueActive.word) counts SYNC_MERGING from when it was last given
+// that word (owner ruling, 2026-12-25); else MERGED wins ("the workspace is done" is the more interesting fact);
 // else BACKLOGGED (a workspace in the backlog counts from when it was
 // backlogged, owner request 2026-10-13); else, for every row of the open
 // workspaces section, the WORK CLOCK: SYNC_MERGING while a sync merge stands
@@ -12520,9 +12524,11 @@ func (x *RosterRowWhenNoTurnRunning) GetLastTurnEndedAtMs() int64 {
 }
 
 // A SYNC merge stands in the workspace -- waiting in its repository's queue or
-// being worked on -- and the row counts how long: from when the merge joined
-// the queue, in epoch MILLISECONDS on the daemon's clock. The instant is the
-// queue's durable record, so a daemon restart does not reset the count. The
+// being worked on -- and the row counts how long, in epoch MILLISECONDS on the
+// daemon's clock: while its row draws a word of active work
+// (RosterRowQueueActive.word), from when it was last given that word; with no
+// such word, from when the merge joined the queue. Both instants are durable
+// records, so a daemon restart does not reset the count. The
 // client ticks the elapsed time from it with the footer clock's own
 // formatter, exactly as for TURN_RUNNING.
 type RosterRowWhenSyncMerging struct {

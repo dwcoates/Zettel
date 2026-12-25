@@ -84,6 +84,9 @@ type queueStanding struct {
 	// batched is whether the merge is worked on in its batch alone: its own
 	// workspace waits, with no session status beneath a merge of its own.
 	batched bool
+	// stepUntold is whether the row draws the first step because the roster
+	// was not told the merge's step yet (activeWord).
+	stepUntold bool
 	// stages are the merge's stages, for the head at active work alone
 	// (frontend.v1.RosterRowDetail.merge_stages).
 	stages []*frontendv1.RosterRowDetailMergeStage
@@ -285,7 +288,11 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 						Place: &frontendv1.RosterRowQueuePlace{Number: uint32(place)}}}}}
 				continue
 			}
-			out.standings[entry.Workspace] = activeStanding(repo, i, heldWord(q, activeMember{head: entry.Workspace == head}, r.activeWord(entry.Workspace)), entry.Stages)
+			own := r.activeWord(entry.Workspace)
+			word := heldWord(q, activeMember{head: entry.Workspace == head}, own)
+			standing := activeStanding(repo, i, word, entry.Stages)
+			standing.stepUntold = word == own && r.state.workspace(entry.Workspace).merge.Step == ""
+			out.standings[entry.Workspace] = standing
 		}
 		for i, entry := range q.remediating {
 			out.standings[entry.Workspace] = repairStanding(repo, len(q.line)+i, entry)

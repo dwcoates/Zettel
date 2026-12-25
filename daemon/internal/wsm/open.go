@@ -145,6 +145,10 @@ type store struct {
 	// asked to record, latest per workspace, written at the promotion
 	// (SetStatusChangedAt), under heldMu as heldUsage is.
 	heldStatusChanges map[WorkspaceID]time.Time
+	// heldQueueLabels are the merge queue labels a READ-ONLY handle was asked
+	// to record, latest per workspace (nil clearing one), written at the
+	// promotion (SetQueueLabel), under heldMu as heldStatusChanges are.
+	heldQueueLabels map[WorkspaceID]*QueueLabel
 	// heldVisibilities are the visibilities a READ-ONLY handle was asked to
 	// record, latest per workspace, written at the promotion
 	// (SetVisibilities), under heldMu as heldStatusChanges are.
@@ -629,6 +633,7 @@ func (s *store) Promote(ctx context.Context) error {
 	// waits and lands after the held one it supersedes, never before it.
 	s.writeHeldUsageLocked(ctx)
 	s.writeHeldStatusChangesLocked(ctx)
+	s.writeHeldQueueLabelsLocked(ctx)
 	s.writeHeldVisibilitiesLocked(ctx)
 	s.writeHeldDurableRowsLocked(ctx)
 	return nil

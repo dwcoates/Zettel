@@ -178,7 +178,7 @@ func (r *resolver) row(rec wsm.Workspace, rc rowContext, log dlog.Logger) *front
 		// for every surface that draws the name (nameprefix).
 		Name:     &frontendv1.RosterRowName{Text: rec.Name, Prefix: nameprefix.Of(rec)},
 		Current:  &frontendv1.RosterRowCurrent{Current: current},
-		When:     when(rec, mergeStartedAt, clock),
+		When:     when(rec, rc.queue.labelledSince(rec, s), mergeStartedAt, clock),
 		Detail:   detail(rec, s.title, rc),
 		Finished: &frontendv1.RosterRowFinished{Finished: finished},
 		// ALWAYS SET: an editor opens the workspace only once this leaves
@@ -531,13 +531,20 @@ func recedes(rec wsm.Workspace, session *wsm.Session) bool {
 // resolution, fixing) are the merge's work, so the row counts the whole merge
 // rather than restarting at each of them.
 //
-// Both instants are the footer's PUBLISHED ones (footer.Resolver's
+// A LABEL OUTRANKS EVERYTHING (owner ruling, 2026-12-25): a member of a merge
+// queue drawing a word of active work counts from when it was given that word
+// (LABELLEDSINCE, queuelabel.go), one that landed and still deploys included.
+//
+// The merge's and the turn's instants are the footer's PUBLISHED ones (footer.Resolver's
 // MergeStartedAt and TurnClock), never state this resolver keeps for itself,
 // so the row and the strip cannot disagree; a clock with a start and an end
 // is the last turn's, frozen, and no turn is running.
-func when(rec wsm.Workspace, mergeStartedAt *int64, clock *frontendv1.FooterClock) *frontendv1.RosterRowWhen {
+func when(rec wsm.Workspace, labelledSince *time.Time, mergeStartedAt *int64, clock *frontendv1.FooterClock) *frontendv1.RosterRowWhen {
 	out := &frontendv1.RosterRowWhen{}
 	switch {
+	case labelledSince != nil:
+		out.Shown = &frontendv1.RosterRowWhen_SyncMerging{
+			SyncMerging: &frontendv1.RosterRowWhenSyncMerging{StartedAtMs: labelledSince.UnixMilli()}}
 	case rec.MergedAt != nil:
 		out.Shown = &frontendv1.RosterRowWhen_Merged{
 			Merged: &frontendv1.RosterRowWhenMerged{AtMs: rec.MergedAt.UnixMilli()}}
