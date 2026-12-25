@@ -444,8 +444,6 @@ func TestATakeBackAfterAStepAsideRecordsWhatFailed(t *testing.T) {
 		arrange func(h *harness, r *run)
 		message string
 	}{
-		{name: "the run never lets go", arrange: func(h *harness, r *run) { h.o.drainBound = time.Nanosecond },
-			message: "the merge that stepped aside did not let go"},
 		{name: "the take-back cannot read the queues", arrange: func(h *harness, r *run) {
 			close(r.finished)
 			h.db.mu.Lock()
@@ -469,6 +467,41 @@ func TestATakeBackAfterAStepAsideRecordsWhatFailed(t *testing.T) {
 				t.Fatalf("ERROR record = %+v (found %v), want %q naming the workspace and the error", record, ok, tc.message)
 			}
 		})
+	}
+}
+
+func TestAMergeThatStepsAsideAndLetsGoLateIsStillTakenBack(t *testing.T) {
+	// Arrange: the wait runs out while the merge still ends.
+	h := newHarness(t)
+	h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Nanosecond
+	r, _ := stepAsideRun(t, h, wsm.MergeRemediating)
+	h.db.mu.Lock()
+	h.db.queues[h.repoKey()][0].Aside = wsm.MergeAsideWaitingConflicts
+	h.db.mu.Unlock()
+	h.o.mu.Lock()
+	h.o.takenAway[theWorkspace] = suspendAsideForTests
+	h.o.mu.Unlock()
+	forgetTakeBackAtCleanup(t, h, theWorkspace)
+	named := map[string]string{"workspace": string(theWorkspace)}
+	h.o.takeBackSteppedAside(r, suspendAsideForTests, dlog.Context{"workspace": string(theWorkspace)})
+	h.o.mu.Lock()
+	_, held := h.o.takenAway[theWorkspace]
+	h.o.mu.Unlock()
+
+	// Act
+	close(r.finished)
+	h.o.live.Wait()
+
+	// Assert
+	h.o.mu.Lock()
+	_, away := h.o.takenAway[theWorkspace]
+	h.o.mu.Unlock()
+	if !held || away {
+		t.Fatalf("taken away before it let go %v and after %v, want it taken back only once it let go: %+v", held, away, h.logs.Records())
+	}
+	if !loggedLike(h, logLike{level: "error", op: opRemediate, text: "the merge that stepped aside did not let go", context: named}) ||
+		!loggedLike(h, logLike{level: "info", op: suspendAsideForTests.op, text: "is taken back", context: named}) {
+		t.Fatalf("records = %+v, want the late let-go and the take-back recorded", h.logs.Records())
 	}
 }
 
@@ -608,11 +641,11 @@ func TestLeaveLine(t *testing.T) {
 // order: the head's entry leaves the line, marked, while its run still stands
 // uncut, so the run never releases its slot ahead of its entry.
 func TestAStepAsideTakesTheEntryOutOfLineBeforeItCutsTheRun(t *testing.T) {
-	// Arrange: the take-back is held until the test ends.
+	// Arrange: the take-back is held until the test ends, as the run is.
 	h := newHarness(t)
 	r, cause := stepAsideRun(t, h, wsm.MergeAdmitted)
 	held := make(chan struct{})
-	t.Cleanup(func() { close(held); h.o.live.Wait() })
+	t.Cleanup(func() { close(r.finished); close(held); h.o.live.Wait() })
 	h.o.onStepAside = func(ids.WorkspaceID) { <-held }
 	var cutAtWrite, markedAtWrite bool
 	h.db.beforeStepAside = func(ids.WorkspaceID) {

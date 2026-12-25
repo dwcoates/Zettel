@@ -470,31 +470,17 @@ func TestAHeldQueueSuspendsItsRunningMergesInWorkspaceOrder(t *testing.T) {
 	}
 }
 
-func TestLetGoBound(t *testing.T) {
-	tests := []struct {
-		name       string
-		background bool
-		want       time.Duration
-	}{
-		{name: "a run at the front lets go within the drain's bound", background: false, want: 2 * time.Second},
-		{name: "a waiting member's rebase lets go through git, within both bounds", background: true, want: 12 * time.Second},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			h := newHarness(t)
-			h.o.drainBound, h.o.gitBound = 2*time.Second, 10*time.Second
-			r := liveRun(t, h, theWorkspace)
-			r.background = tc.background
+func TestLetGoBoundCoversAGitStopAndTheStoresWrites(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.o.drainBound, h.o.gitBound = 2*time.Second, 10*time.Second
 
-			// Act
-			got := h.o.letGoBound(r)
+	// Act
+	got := h.o.letGoBound()
 
-			// Assert
-			if got != tc.want {
-				t.Fatalf("letGoBound = %v, want %v", got, tc.want)
-			}
-		})
+	// Assert
+	if want := 12 * time.Second; got != want {
+		t.Fatalf("letGoBound = %v, want %v", got, want)
 	}
 }
 
@@ -567,24 +553,88 @@ func TestASuspensionWaitsNoLongerForAnEndOnceItsCallerIsGone(t *testing.T) {
 	}
 }
 
-func TestATransferWaitsPastTheDrainBoundForAWaitingMembersRebaseToLetGo(t *testing.T) {
-	// Arrange: the drain's bound is gone at once; the run lets go only once
-	// the test has seen it cut, as a rebase abort does after the cut.
-	h := newHarness(t)
-	h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Minute
-	r := liveRun(t, h, theWorkspace)
-	r.background = true
-	go func() {
-		<-r.ctx.Done()
-		close(r.finished)
-	}()
+func TestASuspensionWaitsPastTheDrainBoundForARebaseToLetGo(t *testing.T) {
+	tests := []struct {
+		name       string
+		background bool
+	}{
+		{name: "the head's own rebase"},
+		{name: "a waiting member's rebase", background: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the drain's bound is gone at once; the run lets go only
+			// once the test has seen it cut, as a stopped rebase does.
+			h := newHarness(t)
+			h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Minute
+			r := liveRun(t, h, theWorkspace)
+			r.background = tc.background
+			go func() {
+				<-r.ctx.Done()
+				close(r.finished)
+			}()
 
-	// Act
-	err := h.o.suspendFor(context.Background(), theWorkspace, suspendTransfer)
+			// Act
+			err := h.o.suspendFor(context.Background(), theWorkspace, suspendTransfer)
 
-	// Assert
-	if err != nil {
-		t.Fatalf("suspendFor = %v, want the waiting member's rebase let go", err)
+			// Assert
+			if err != nil {
+				t.Fatalf("suspendFor = %v, want the rebase let go", err)
+			}
+		})
+	}
+}
+
+func TestAHeldMergeThatLetsGoLateIsTakenBack(t *testing.T) {
+	tests := []struct {
+		name    string
+		readErr error
+		level   string
+		message string
+		away    bool
+	}{
+		{name: "it is taken back once it lets go", level: "info",
+			message: "a merge let go after its suspension's bound and is taken back"},
+		{name: "a take-back that fails is an error", readErr: errors.New("store gone"), level: "error",
+			message: "a merge that let go after its suspension's bound could not be taken back", away: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the pause's wait runs out while the merge still ends.
+			h := newHarness(t)
+			seedQueue(h, h.repoKey(), true)
+			h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Nanosecond
+			r := liveRun(t, h, theWorkspace)
+			err := h.o.suspendHeldOne(context.Background(), theWorkspace, suspendPause)
+			var late *lateLetGoError
+			if !errors.As(err, &late) {
+				t.Fatalf("suspendHeldOne = %v, want the late merge's refusal", err)
+			}
+			h.o.mu.Lock()
+			_, held := h.o.takenAway[theWorkspace]
+			h.o.mu.Unlock()
+			if !held {
+				t.Fatal("the merge was taken back before it let go")
+			}
+			h.db.mu.Lock()
+			h.db.allQueuesErr = tc.readErr
+			h.db.mu.Unlock()
+
+			// Act
+			close(r.finished)
+			h.o.live.Wait()
+
+			// Assert
+			h.o.mu.Lock()
+			_, away := h.o.takenAway[theWorkspace]
+			h.o.mu.Unlock()
+			if away != tc.away {
+				t.Fatalf("still taken away = %v, want %v", away, tc.away)
+			}
+			if !loggedLike(h, logLike{level: tc.level, op: suspendPause.op, text: tc.message, context: map[string]string{"workspace": string(theWorkspace)}}) {
+				t.Fatalf("records = %+v, want %q at %s", h.logs.Records(), tc.message, tc.level)
+			}
+		})
 	}
 }
 
@@ -737,7 +787,9 @@ func TestAwaitLetGoWaitsForTheCutRunToFinish(t *testing.T) {
 		logs string
 	}{
 		{name: "a run that finished is let go and forgotten", arrange: func(h *harness, r *run, _ context.CancelFunc) { close(r.finished) }, forgets: true},
-		{name: "a run that outlives the bound refuses the suspension", arrange: func(h *harness, r *run, _ context.CancelFunc) { h.o.drainBound = time.Nanosecond },
+		{name: "a run that outlives the bound refuses the suspension", arrange: func(h *harness, r *run, _ context.CancelFunc) {
+			h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Nanosecond
+		},
 			wantErr: true, logs: "a suspended merge did not let go before the transfer's bound; the transfer is refused"},
 		{name: "a caller that left ends the wait", arrange: func(h *harness, r *run, cancel context.CancelFunc) { cancel() }, wantErr: true},
 	}
