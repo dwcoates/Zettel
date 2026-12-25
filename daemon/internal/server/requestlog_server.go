@@ -53,7 +53,11 @@ func serveUnary[Req, Resp any](
 		return nil, boundaryFailure(err)
 	} else if ok {
 		phase = "forward"
-		resp, err := forwardUnary[Req, Resp](ctx, s.server, rpc, target, req.Spec().Procedure, req)
+		forward := forwardUnary[Req, Resp]
+		if repeatableRPCs[rpc] {
+			forward = forwardRepeatable[Req, Resp]
+		}
+		resp, err := forward(ctx, s.server, rpc, target, req.Spec().Procedure, req)
 		if !errors.Is(err, errTargetGone) {
 			return resp, err
 		}

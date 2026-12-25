@@ -166,17 +166,21 @@ func TestSubmitAnswersWithTheQueuesDisposition(t *testing.T) {
 func TestSubmitRefusesADuplicateIdempotencyKey(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	if _, err := h.submit("hello"); err != nil {
+	first, err := h.submit("hello")
+	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
 	// Act: the same key again, as a retried request would.
-	_, err := h.submit("hello")
+	_, err = h.submit("hello")
 	// Assert
 	if !errors.Is(err, ErrDuplicateSubmission) {
 		t.Fatalf("err = %v, want ErrDuplicateSubmission", err)
 	}
-	if len(h.queue.forwarded()) != 1 {
+	var duplicate *DuplicateSubmission
+	if forwarded := h.queue.forwarded(); len(forwarded) != 1 {
 		t.Fatal("a retried request must not become a second turn")
+	} else if !errors.As(err, &duplicate) || duplicate.Turn != first.Turn {
+		t.Fatalf("err = %v, want it to name the first submission's turn %q", err, first.Turn)
 	}
 }
 

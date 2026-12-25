@@ -11,6 +11,8 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
 )
@@ -22,7 +24,8 @@ const setModelOp = "daemon.server.set_workspace_model"
 // compaction submits as turn "t-compact".
 func setModelHarness(t *testing.T) (*harness, *dlog.TestLogger) {
 	t.Helper()
-	h := newHarness(t)
+	log := dlog.NewTestLogger()
+	h := newHarness(t, func(d *Deps) { d.Log.(*fakeSurfaces).global = log })
 	repo := registeredRepoRef(h)
 	record := h.DB.workspaces[testWorkspaceID]
 	record.Repo = wsm.RepoID(repo.GetId())
@@ -30,14 +33,13 @@ func setModelHarness(t *testing.T) (*harness, *dlog.TestLogger) {
 	h.Verbs.creationCatalog = workspace.CreationCatalog{ConfigDir: "/home/.claude", Known: true,
 		Options: []*conversationv1.ModelOption{modelOption("opus"), modelOption("sonnet")}}
 	h.Prompts.outcome.Turn = "t-compact"
-	log := dlog.NewTestLogger()
 	h.Surfaces.workspace = log
 	return h, log
 }
 
 func setWorkspaceModel(h *harness, model string) (*connect.Response[zettelv1.SetWorkspaceModelResponse], error) {
 	return h.Client.SetWorkspaceModel(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceModelRequest{
-		Workspace: ref(), Requester: workspaceRequester(ref()), Model: &conversationv1.AgentModel{Name: model}}))
+		Workspace: ref(), Requester: workspaceRequester(ref()), Model: &conversationv1.AgentModel{Name: model}, IdempotencyKey: "key-1"}))
 }
 
 func TestSetWorkspaceModelSetsTheModelOnlyAfterTheCompactionFinished(t *testing.T) {
@@ -62,6 +64,9 @@ func TestSetWorkspaceModelSetsTheModelOnlyAfterTheCompactionFinished(t *testing.
 	text := h.Prompts.lastSaid.GetContent().GetBlocks()[0].GetText().GetText()
 	if text != "/compact" || h.Prompts.lastOrigin != conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_COMPACT || h.Prompts.lastDelivery != wsm.DeliveryDeferred {
 		t.Fatalf("submitted %q as %s %v; want a deferred workspace compaction", text, h.Prompts.lastOrigin, h.Prompts.lastDelivery)
+	}
+	if h.Prompts.lastKey != "key-1" {
+		t.Fatalf("submitted under key %q, want the request's own", h.Prompts.lastKey)
 	}
 	if h.Verbs.setModel != "" {
 		t.Fatalf("the model was set to %q while the compaction was still running", h.Verbs.setModel)
@@ -153,20 +158,91 @@ func TestSetWorkspaceModelIsRefused(t *testing.T) {
 	}
 }
 
-func TestSetWorkspaceModelFailsLoudlyWhenItCannotAwaitTheCompaction(t *testing.T) {
+func TestSetWorkspaceModelFailsLoudly(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(h *harness)
+	}{
+		{name: "when it cannot await the compaction", arrange: func(h *harness) { h.Turns.err = errors.New("no live session") }},
+		{name: "when it cannot read whether the compaction ended", arrange: func(h *harness) { h.DB.turnClosesErr = errors.New("disk gone") }},
+		{name: "when it cannot await the workspace's adoption", arrange: func(h *harness) { h.Ownership.adoptErr = errors.New("disk gone") }},
+		{name: "when the compaction names no turn", arrange: func(h *harness) { h.Prompts.outcome.Turn = "" }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h, log := setModelHarness(t)
+			tt.arrange(h)
+
+			// Act
+			_, err := setWorkspaceModel(h, "opus")
+
+			// Assert
+			if connectCode(t, err) != connect.CodeInternal || h.Verbs.setModel != "" {
+				t.Fatalf("err = %v, set %q; want an internal error and the model unchanged", err, h.Verbs.setModel)
+			}
+			if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: setModelOp}); !ok {
+				t.Fatalf("records = %+v, want the failure recorded", log.Records())
+			}
+		})
+	}
+}
+
+// TestSetWorkspaceModelAnswersAHandoverUnderItsWait pins that a handover taking
+// the workspace while its compaction runs is answered as its typed arm, never
+// as a failed rpc: ten model changes failed at the 2026-12-25 handover.
+func TestSetWorkspaceModelAnswersAHandoverUnderItsWait(t *testing.T) {
 	// Arrange
 	h, log := setModelHarness(t)
-	h.Turns.err = errors.New("no live session")
+	h.Turns.err = workspace.ErrTurnMovedAway
 
 	// Act
-	_, err := setWorkspaceModel(h, "opus")
+	resp, err := setWorkspaceModel(h, "opus")
 
 	// Assert
-	if connectCode(t, err) != connect.CodeInternal || h.Verbs.setModel != "" {
-		t.Fatalf("err = %v, set %q; want an internal error and the model unchanged", err, h.Verbs.setModel)
+	if err != nil || resp.Msg.GetError().GetTransferringAway().GetAddress() == "" || h.Verbs.setModel != "" {
+		t.Fatalf("SetWorkspaceModel = %v, %v, set %q; want transferring_away and the model unchanged", resp, err, h.Verbs.setModel)
 	}
-	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: setModelOp}); !ok {
-		t.Fatalf("records = %+v, want the failure recorded", log.Records())
+	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: setModelOp, Message: "answered a typed refusal"}); !ok {
+		t.Fatalf("records = %+v, want the refusal at INFO", log.Records())
+	}
+	if record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error"}); ok {
+		t.Fatalf("recorded at ERROR: %+v", record)
+	}
+}
+
+// TestARepeatedSetWorkspaceModelTakesUpTheCompactionAlreadySubmitted pins what
+// makes the repeat after a handover safe: the key's earlier compaction is
+// awaited, by its record when it ended before this daemon served the workspace.
+func TestARepeatedSetWorkspaceModelTakesUpTheCompactionAlreadySubmitted(t *testing.T) {
+	tests := []struct {
+		name      string
+		closes    map[ids.TurnID]wsm.RecordedClose
+		wantWaits int
+		wantSet   string
+	}{
+		{name: "one still running is awaited", wantWaits: 1, wantSet: "sonnet"},
+		{name: "one recorded as completed is not", closes: map[ids.TurnID]wsm.RecordedClose{"t-first": {How: wsm.CloseCompleted}}, wantSet: "sonnet"},
+		{name: "one recorded as failed leaves the model", closes: map[ids.TurnID]wsm.RecordedClose{"t-first": {How: wsm.CloseFailed}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h, _ := setModelHarness(t)
+			h.Prompts.err = &prompthandler.DuplicateSubmission{Turn: "t-first"}
+			h.DB.turnCloses = tt.closes
+
+			// Act
+			resp, err := setWorkspaceModel(h, "sonnet")
+
+			// Assert
+			if err != nil || (resp.Msg.GetSuccess() != nil) != (tt.wantSet != "") || h.Verbs.setModel != tt.wantSet {
+				t.Fatalf("SetWorkspaceModel = %v, %v, set %q; want %q set", resp, err, h.Verbs.setModel, tt.wantSet)
+			}
+			if len(h.Turns.awaited) != tt.wantWaits || (tt.wantWaits > 0 && h.Turns.awaited[0] != "t-first") {
+				t.Fatalf("awaited %v, want %d waits, on t-first", h.Turns.awaited, tt.wantWaits)
+			}
+		})
 	}
 }
 
@@ -178,7 +254,7 @@ func TestSetWorkspaceModelRefusesAnUnknownWorkspace(t *testing.T) {
 
 	// Act
 	resp, err := h.Client.SetWorkspaceModel(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceModelRequest{
-		Workspace: missing, Requester: userRequester(), Model: &conversationv1.AgentModel{Name: "opus"}}))
+		Workspace: missing, Requester: userRequester(), Model: &conversationv1.AgentModel{Name: "opus"}, IdempotencyKey: "key-1"}))
 
 	// Assert
 	if err != nil || resp.Msg.GetError().GetUnknownWorkspace() == nil || h.Prompts.submits != 0 {
@@ -194,12 +270,13 @@ func TestSetWorkspaceModelRejectsAMalformedRequest(t *testing.T) {
 		{name: "no model", edit: func(r *zettelv1.SetWorkspaceModelRequest) { r.Model = nil }},
 		{name: "a blank model name", edit: func(r *zettelv1.SetWorkspaceModelRequest) { r.Model = &conversationv1.AgentModel{} }},
 		{name: "no requester", edit: func(r *zettelv1.SetWorkspaceModelRequest) { r.Requester = nil }},
+		{name: "no idempotency key", edit: func(r *zettelv1.SetWorkspaceModelRequest) { r.IdempotencyKey = "" }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h, _ := setModelHarness(t)
-			req := &zettelv1.SetWorkspaceModelRequest{Workspace: ref(), Requester: userRequester(), Model: &conversationv1.AgentModel{Name: "opus"}}
+			req := &zettelv1.SetWorkspaceModelRequest{Workspace: ref(), Requester: userRequester(), Model: &conversationv1.AgentModel{Name: "opus"}, IdempotencyKey: "key-1"}
 			tt.edit(req)
 
 			// Act

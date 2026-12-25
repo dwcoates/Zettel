@@ -245,6 +245,40 @@ func forwardUnary[Req, Resp any](ctx context.Context, s *server, rpc, target, pr
 	return resp, nil
 }
 
+// repeatableRPCs are the unary calls that wait on a workspace's work, for as
+// long as a turn takes, and whose caller repeats one answered
+// `transferring_away`: the repeat, under the same idempotency key, takes up the
+// same work (SetWorkspaceModel).
+var repeatableRPCs = map[string]bool{"SetWorkspaceModel": true}
+
+// forwardRepeatable is forwardUnary for a call of repeatableRPCs, HANDED BACK
+// AT THE PROMOTION. Once the successor accepts on the shared address
+// (EndPageStreams) the caller's next connection reaches it, so the forward ends
+// there with `transferring_away` and the caller repeats the call at the
+// successor. Held to its answer instead, it kept this daemon's exit waiting out
+// its whole grace and was then cut with no answer at all.
+func forwardRepeatable[Req, Resp any](ctx context.Context, s *server, rpc, target, procedure string, req *connect.Request[Req]) (*connect.Response[Resp], error) {
+	forwardCtx, release := ctxend.WithLife(ctx, s.handedOff)
+	defer release()
+	resp, err := forwardUnary[Req, Resp](forwardCtx, s, rpc, target, procedure, req)
+	if err == nil || s.handedOff.Err() == nil || ctx.Err() != nil || connect.CodeOf(err) != connect.CodeCanceled {
+		return resp, err
+	}
+	handedBack := new(Resp)
+	message, ok := any(handedBack).(proto.Message)
+	if !ok {
+		panic(fmt.Sprintf("server: the response %T of %s is not a protobuf message", handedBack, rpc))
+	}
+	if cerr := s.refuse(s.log, rpc, message, s.fill(refusal{
+		Arm:    workspace.ArmTransferringAway,
+		Reason: "the successor now accepts on the shared address; the call is repeated there",
+		Info:   true,
+	})); cerr != nil {
+		return nil, cerr
+	}
+	return connect.NewResponse(handedBack), nil
+}
+
 // forwardStream re-issues the server-streaming call REQ to the daemon at
 // TARGET and relays every message it sends onto STREAM until it ends.
 //

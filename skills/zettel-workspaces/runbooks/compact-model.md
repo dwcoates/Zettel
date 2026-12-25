@@ -19,6 +19,8 @@
     compaction takes. A compaction that fails is `compaction_failed` and
     leaves the model unchanged. A conversation too short to compact is no
     failure: nothing is cut and the model is set.
+  - A daemon restart under it needs nothing from you: the command carries on
+    with the next daemon, which awaits the same compaction.
   - **CRITICAL: Because it compacts, setting another workspace's model is
     NEVER autonomous.** Ask the user for permission first, every time, naming
     the workspace and the model, exactly as for `workspace compact`.

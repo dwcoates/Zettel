@@ -18,6 +18,12 @@
 // Success means the model is SET: unlike CompactWorkspace's success
 // (SUBMITTED), this rpc answers once the compaction has finished, which may
 // be after a running turn ends.
+//
+// A HANDOVER UNDER THE WAIT LOSES NOTHING. The compaction runs on in the shim,
+// and the departing daemon answers `transferring_away`. The caller repeats the
+// SAME request, and the daemon that serves the workspace next finds the
+// compaction already submitted under its `idempotency_key`, awaits that one,
+// and sets the model.
 
 syntax = "proto3";
 
@@ -39,6 +45,10 @@ message SetWorkspaceModelRequest {
   // (conversation.v1.ModelOption.model). A name outside it is refused
   // (SetWorkspaceModelError.model_not_in_catalog), never guessed.
   conversation.v1.AgentModel model = 3;
+  // The key the caller minted for this change, and the same one on every
+  // repeat of it: the compaction is submitted under it, so a repeat awaits the
+  // compaction already submitted rather than compacting again. REQUIRED.
+  string idempotency_key = 4;
 }
 
 // THE ARM IS THE OUTCOME.
@@ -74,6 +84,9 @@ message SetWorkspaceModelError {
     SetWorkspaceModelVendorRefused vendor_refused = 9;
     // The compaction completed and the model switch raised the cold gate.
     SetWorkspaceModelCold cold = 10;
+    // This daemon handed the workspace to a successor before the model was
+    // set. The caller repeats the request (idempotency_key).
+    SetWorkspaceModelTransferringAway transferring_away = 11;
   }
 }
 message SetWorkspaceModelUnknownWorkspace {}
@@ -110,3 +123,7 @@ message SetWorkspaceModelVendorRefused {
   string detail = 1;
 }
 message SetWorkspaceModelCold {}
+message SetWorkspaceModelTransferringAway {
+  // The successor's `127.0.0.1:<port>`.
+  string address = 1;
+}

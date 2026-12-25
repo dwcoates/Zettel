@@ -2710,6 +2710,65 @@ func TestAwaitTurnEndReturnsAWatchersCloseUnchanged(t *testing.T) {
 	}
 }
 
+// TestATurnWaitCutByAHandoverSaysTheTurnMovedAway pins the answer a caller
+// repeats its request on: the turn goes on under the next daemon. It still reads
+// as the watcher's close, which merge.cutByHandover matches.
+func TestATurnWaitCutByAHandoverSaysTheTurnMovedAway(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(f *fleetFixture)
+	}{
+		{name: "a watcher the handover closed", arrange: func(f *fleetFixture) {
+			w := &fakeWatcher{turnErr: make(chan error, 1)}
+			w.turnErr <- sessionwatcher.ErrWatcherClosed
+			f.fleet.remember("ws-1", &live{client: f.client, watcher: w})
+			f.fleet.handedOver["ws-1"] = true
+		}},
+		{name: "a held turn whose session never came up here", arrange: func(f *fleetFixture) {
+			f.db.holds = map[ids.TurnID]wsm.HeldPrompt{"t-1": {Workspace: "ws-1", Turn: "t-1"}}
+			if _, err := f.fleet.HandOver("ws-1"); err != nil {
+				panic(err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFleetFixture(t)
+			tt.arrange(f)
+
+			// Act
+			_, err := f.fleet.AwaitTurnEnd(context.Background(), "ws-1", "t-1")
+
+			// Assert
+			if !errors.Is(err, ErrTurnMovedAway) || !errors.Is(err, sessionwatcher.ErrWatcherClosed) {
+				t.Fatalf("AwaitTurnEnd = %v, want ErrTurnMovedAway, which is a watcher's close", err)
+			}
+		})
+	}
+}
+
+// TestAHandoverWakesAWaitOnAHeldTurnWithNoSession pins that a wait already
+// standing on a session to come up ends with the handover, which has no session
+// to detach.
+func TestAHandoverWakesAWaitOnAHeldTurnWithNoSession(t *testing.T) {
+	// Arrange
+	f := newFleetFixture(t)
+	moved := f.fleet.sessionsMoved.Changed()
+
+	// Act
+	if _, err := f.fleet.HandOver("ws-1"); err != nil {
+		t.Fatalf("HandOver: %v", err)
+	}
+
+	// Assert
+	select {
+	case <-moved:
+	default:
+		t.Fatal("the handover woke no wait")
+	}
+}
+
 // TestAwaitTurnEndSurfacesAHoldReadFailureBeforeAWatchersWait pins that the
 // hold read a standing watcher's wait now begins with is refused loudly, with
 // its ERROR record, rather than read as "not held".

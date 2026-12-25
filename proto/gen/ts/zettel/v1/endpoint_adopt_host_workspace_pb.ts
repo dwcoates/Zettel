@@ -27,7 +27,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_adopt_host_workspace.proto.
  */
 export const file_zettel_v1_endpoint_adopt_host_workspace: GenFile = /*@__PURE__*/
-  fileDesc("Ci16ZXR0ZWwvdjEvZW5kcG9pbnRfYWRvcHRfaG9zdF93b3Jrc3BhY2UucHJvdG8SCXpldHRlbC52MSJKChlBZG9wdEhvc3RXb3Jrc3BhY2VSZXF1ZXN0Ei0KCXdvcmtzcGFjZRgBIAEoCzIaLndvcmtzcGFjZS52MS5Xb3Jrc3BhY2VSZWYilAEKGkFkb3B0SG9zdFdvcmtzcGFjZVJlc3BvbnNlEjcKB3N1Y2Nlc3MYASABKAsyJC56ZXR0ZWwudjEuQWRvcHRIb3N0V29ya3NwYWNlU3VjY2Vzc0gAEjMKBWVycm9yGAIgASgLMiIuemV0dGVsLnYxLkFkb3B0SG9zdFdvcmtzcGFjZUVycm9ySABCCAoGcmVzdWx0IhsKGUFkb3B0SG9zdFdvcmtzcGFjZVN1Y2Nlc3MizgQKF0Fkb3B0SG9zdFdvcmtzcGFjZUVycm9yEkoKEXVua25vd25fd29ya3NwYWNlGAEgASgLMi0uemV0dGVsLnYxLkFkb3B0SG9zdFdvcmtzcGFjZVVua25vd25Xb3Jrc3BhY2VIABJTChZ3b3Jrc3BhY2VfcmVmX21pc21hdGNoGAIgASgLMjEuemV0dGVsLnYxLkFkb3B0SG9zdFdvcmtzcGFjZVdvcmtzcGFjZVJlZk1pc21hdGNoSAASSgoRdHJhbnNmZXJyaW5nX2F3YXkYAyABKAsyLS56ZXR0ZWwudjEuQWRvcHRIb3N0V29ya3NwYWNlVHJhbnNmZXJyaW5nQXdheUgAEkUKD25vdF95ZXRfYWRvcHRlZBgEIAEoCzIqLnpldHRlbC52MS5BZG9wdEhvc3RXb3Jrc3BhY2VOb3RZZXRBZG9wdGVkSAASUQoVbm9fdHJhbnNmZXJfYW5ub3VuY2VkGAUgASgLMjAuemV0dGVsLnYxLkFkb3B0SG9zdFdvcmtzcGFjZU5vVHJhbnNmZXJBbm5vdW5jZWRIABJXChhwYXJ0aWNpcGFudF9ub3RfZXhwZWN0ZWQYBiABKAsyMy56ZXR0ZWwudjEuQWRvcHRIb3N0V29ya3NwYWNlUGFydGljaXBhbnROb3RFeHBlY3RlZEgAEkoKEXRyYW5zZmVyX2RlZmVycmVkGAcgASgLMi0uemV0dGVsLnYxLkFkb3B0SG9zdFdvcmtzcGFjZVRyYW5zZmVyRGVmZXJyZWRIAEIHCgVjYXVzZSIkCiJBZG9wdEhvc3RXb3Jrc3BhY2VVbmtub3duV29ya3NwYWNlIj4KJkFkb3B0SG9zdFdvcmtzcGFjZVdvcmtzcGFjZVJlZk1pc21hdGNoEhQKDHJlZ2lzdHJ5X2RpchgBIAEoCSI1CiJBZG9wdEhvc3RXb3Jrc3BhY2VUcmFuc2ZlcnJpbmdBd2F5Eg8KB2FkZHJlc3MYASABKAkiQwofQWRvcHRIb3N0V29ya3NwYWNlTm90WWV0QWRvcHRlZBIUCgdhZGRyZXNzGAEgASgJSACIAQFCCgoIX2FkZHJlc3MiJwolQWRvcHRIb3N0V29ya3NwYWNlTm9UcmFuc2ZlckFubm91bmNlZCIqCihBZG9wdEhvc3RXb3Jrc3BhY2VQYXJ0aWNpcGFudE5vdEV4cGVjdGVkIiQKIkFkb3B0SG9zdFdvcmtzcGFjZVRyYW5zZmVyRGVmZXJyZWRCIVofemV0dGVsL3Byb3RvL3pldHRlbC92MTt6ZXR0ZWx2MWIGcHJvdG8z", [file_workspace_v1_workspace]);
+  fileDesc("Ci16ZXR0ZWwvdjEvZW5kcG9pbnRfYWRvcHRfaG9zdF93b3Jrc3BhY2UucHJvdG8SCXpldHRlbC52MSJKChlBZG9wdEhvc3RXb3Jrc3BhY2VSZXF1ZXN0Ei0KCXdvcmtzcGFjZRgBIAEoCzIaLndvcmtzcGFjZS52MS5Xb3Jrc3BhY2VSZWYilAEKGkFkb3B0SG9zdFdvcmtzcGFjZVJlc3BvbnNlEjcKB3N1Y2Nlc3MYASABKAsyJC56ZXR0ZWwudjEuQWRvcHRIb3N0V29ya3NwYWNlU3VjY2Vzc0gAEjMKBWVycm9yGAIgASgLMiIuemV0dGVsLnYxLkFkb3B0SG9zdFdvcmtzcGFjZUVycm9ySABCCAoGcmVzdWx0IhsKGUFkb3B0SG9zdFdvcmtzcGFjZVN1Y2Nlc3Mi+wMKF0Fkb3B0SG9zdFdvcmtzcGFjZUVycm9yEkoKEXVua25vd25fd29ya3NwYWNlGAEgASgLMi0uemV0dGVsLnYxLkFkb3B0SG9zdFdvcmtzcGFjZVVua25vd25Xb3Jrc3BhY2VIABJTChZ3b3Jrc3BhY2VfcmVmX21pc21hdGNoGAIgASgLMjEuemV0dGVsLnYxLkFkb3B0SG9zdFdvcmtzcGFjZVdvcmtzcGFjZVJlZk1pc21hdGNoSAASSgoRdHJhbnNmZXJyaW5nX2F3YXkYAyABKAsyLS56ZXR0ZWwudjEuQWRvcHRIb3N0V29ya3NwYWNlVHJhbnNmZXJyaW5nQXdheUgAEkUKD25vdF95ZXRfYWRvcHRlZBgEIAEoCzIqLnpldHRlbC52MS5BZG9wdEhvc3RXb3Jrc3BhY2VOb3RZZXRBZG9wdGVkSAASUQoVbm9fdHJhbnNmZXJfYW5ub3VuY2VkGAUgASgLMjAuemV0dGVsLnYxLkFkb3B0SG9zdFdvcmtzcGFjZU5vVHJhbnNmZXJBbm5vdW5jZWRIABJKChF0cmFuc2Zlcl9kZWZlcnJlZBgHIAEoCzItLnpldHRlbC52MS5BZG9wdEhvc3RXb3Jrc3BhY2VUcmFuc2ZlckRlZmVycmVkSABCBwoFY2F1c2VKBAgGEAciJAoiQWRvcHRIb3N0V29ya3NwYWNlVW5rbm93bldvcmtzcGFjZSI+CiZBZG9wdEhvc3RXb3Jrc3BhY2VXb3Jrc3BhY2VSZWZNaXNtYXRjaBIUCgxyZWdpc3RyeV9kaXIYASABKAkiNQoiQWRvcHRIb3N0V29ya3NwYWNlVHJhbnNmZXJyaW5nQXdheRIPCgdhZGRyZXNzGAEgASgJIkMKH0Fkb3B0SG9zdFdvcmtzcGFjZU5vdFlldEFkb3B0ZWQSFAoHYWRkcmVzcxgBIAEoCUgAiAEBQgoKCF9hZGRyZXNzIicKJUFkb3B0SG9zdFdvcmtzcGFjZU5vVHJhbnNmZXJBbm5vdW5jZWQiJAoiQWRvcHRIb3N0V29ya3NwYWNlVHJhbnNmZXJEZWZlcnJlZEIhWh96ZXR0ZWwvcHJvdG8vemV0dGVsL3YxO3pldHRlbHYxYgZwcm90bzM", [file_workspace_v1_workspace]);
 
 /**
  * @generated from message zettel.v1.AdoptHostWorkspaceRequest
@@ -146,14 +146,6 @@ export type AdoptHostWorkspaceError = Message<"zettel.v1.AdoptHostWorkspaceError
     case: "noTransferAnnounced";
   } | {
     /**
-     * The caller's stream was not open at announcement.
-     *
-     * @generated from field: zettel.v1.AdoptHostWorkspaceParticipantNotExpected participant_not_expected = 6;
-     */
-    value: AdoptHostWorkspaceParticipantNotExpected;
-    case: "participantNotExpected";
-  } | {
-    /**
      * This daemon refused to adopt the workspace mid-work, so the incumbent
      * took it back and keeps serving it until it is free. Nothing will change
      * here until then: the caller stays on the incumbent and adopts again
@@ -262,19 +254,6 @@ export const AdoptHostWorkspaceNoTransferAnnouncedSchema: GenMessage<AdoptHostWo
   messageDesc(file_zettel_v1_endpoint_adopt_host_workspace, 8);
 
 /**
- * @generated from message zettel.v1.AdoptHostWorkspaceParticipantNotExpected
- */
-export type AdoptHostWorkspaceParticipantNotExpected = Message<"zettel.v1.AdoptHostWorkspaceParticipantNotExpected"> & {
-};
-
-/**
- * Describes the message zettel.v1.AdoptHostWorkspaceParticipantNotExpected.
- * Use `create(AdoptHostWorkspaceParticipantNotExpectedSchema)` to create a new message.
- */
-export const AdoptHostWorkspaceParticipantNotExpectedSchema: GenMessage<AdoptHostWorkspaceParticipantNotExpected> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_adopt_host_workspace, 9);
-
-/**
  * The successor refused a mid-work adoption and the incumbent serves the
  * workspace until it is free; it carries nothing because the incumbent's next
  * `transferred` push, not this answer, says when and where to adopt. Distinct
@@ -291,5 +270,5 @@ export type AdoptHostWorkspaceTransferDeferred = Message<"zettel.v1.AdoptHostWor
  * Use `create(AdoptHostWorkspaceTransferDeferredSchema)` to create a new message.
  */
 export const AdoptHostWorkspaceTransferDeferredSchema: GenMessage<AdoptHostWorkspaceTransferDeferred> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_adopt_host_workspace, 10);
+  messageDesc(file_zettel_v1_endpoint_adopt_host_workspace, 9);
 

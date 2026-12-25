@@ -231,6 +231,10 @@ func (f *Fleet) movedLocked() {
 // the check escalated, though the turn ran on the started session right
 // after (2026-11-21 21:38:14). Every other answer -- ErrWatcherClosed for a
 // turn the watcher had in hand included -- is returned unchanged.
+//
+// A WORKSPACE HANDED TO ANOTHER DAEMON ENDS THE WAIT WITH ErrTurnMovedAway:
+// the turn runs on, or is delivered, under the daemon that adopts it, and no
+// watcher of this one ever sees its end.
 func (f *Fleet) AwaitTurnEnd(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) (wsm.TurnClose, error) {
 	return f.awaitTurn(ctx, ws, turn, sessionwatcher.Watcher.AwaitTurnEnd)
 }
@@ -243,6 +247,12 @@ func (f *Fleet) AwaitTurnSettled(ctx context.Context, ws ids.WorkspaceID, turn i
 	return f.awaitTurn(ctx, ws, turn, sessionwatcher.Watcher.AwaitTurnSettled)
 }
 
+// ErrTurnMovedAway is what a turn wait answers when a handover took the
+// workspace from this daemon under it: the turn goes on, and its end is the
+// next daemon's to tell. It wraps sessionwatcher.ErrWatcherClosed, so a caller
+// that only asks whether the watcher closed still reads that.
+var ErrTurnMovedAway = fmt.Errorf("workspace: the workspace was handed to another daemon, where the turn goes on: %w", sessionwatcher.ErrWatcherClosed)
+
 // awaitTurn is the wait AwaitTurnEnd states, made on each watcher by WAIT.
 func (f *Fleet) awaitTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, wait func(sessionwatcher.Watcher, context.Context, ids.TurnID) (wsm.TurnClose, error)) (wsm.TurnClose, error) {
 	waiting := false
@@ -253,13 +263,20 @@ func (f *Fleet) awaitTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.Turn
 			watcher = session.watcher
 		}
 		moved := f.sessionsMoved.Changed()
+		movedAway := f.handedOver[ws]
 		f.mu.RUnlock()
+		if movedAway && watcher == nil {
+			return 0, ErrTurnMovedAway
+		}
 		held, err := f.turnHeld(ctx, ws, turn)
 		if err != nil {
 			return 0, err
 		}
 		if watcher != nil {
 			how, err := wait(watcher, ctx, turn)
+			if errors.Is(err, sessionwatcher.ErrWatcherClosed) && f.isHandedOver(ws) {
+				return 0, ErrTurnMovedAway
+			}
 			if !held || !errors.Is(err, sessionwatcher.ErrClosedBeforeTurn) {
 				return how, err
 			}
@@ -289,6 +306,14 @@ func (f *Fleet) awaitTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.Turn
 			return 0, err
 		}
 	}
+}
+
+// isHandedOver reports whether a handover has taken WS from this daemon
+// (HandOver marks it before it closes the workspace's watcher).
+func (f *Fleet) isHandedOver(ws ids.WorkspaceID) bool {
+	f.mu.RLock()
+	defer f.mu.RUnlock()
+	return f.handedOver[ws]
 }
 
 // turnHeld reports whether TURN stands held for WS: submitted, and not yet
@@ -1198,12 +1223,12 @@ func (f *Fleet) HandOver(ws ids.WorkspaceID) (bool, error) {
 	// holds nothing to detach -- so its shim, once spawned, is left to the
 	// successor rather than held and served (hold).
 	f.handedOver[ws] = true
+	f.movedLocked()
 	session, ok := f.sessions[ws]
 	var watcher sessionwatcher.Watcher
 	if ok {
 		watcher = session.watcher
 		session.watcher = nil
-		f.movedLocked()
 	}
 	f.mu.Unlock()
 	if !ok {

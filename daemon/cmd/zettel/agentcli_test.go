@@ -42,6 +42,8 @@ type cliClient struct {
 	gathered     *zettelv1.GatherWorkspacesResponse
 	gatherStatus *zettelv1.GetGatherStatusResponse
 	create       *zettelv1.CreateWorkspaceResponse
+	// setModels, when set, answers each SetWorkspaceModel in turn.
+	setModels []*zettelv1.SetWorkspaceModelResponse
 	// creates, when set, answers each CreateWorkspace in turn, before create.
 	creates []*zettelv1.CreateWorkspaceResponse
 	// createErr, when set, fails CreateWorkspace alone, so the reads a
@@ -307,7 +309,11 @@ func (c *cliClient) KeepLiveWorkspace(_ context.Context, req *connect.Request[ze
 }
 
 func (c *cliClient) SetWorkspaceModel(_ context.Context, req *connect.Request[zettelv1.SetWorkspaceModelRequest]) (*connect.Response[zettelv1.SetWorkspaceModelResponse], error) {
-	return connect.NewResponse(&zettelv1.SetWorkspaceModelResponse{}), c.record(req.Msg)
+	resp := &zettelv1.SetWorkspaceModelResponse{}
+	if len(c.setModels) > 0 {
+		resp, c.setModels = c.setModels[0], c.setModels[1:]
+	}
+	return connect.NewResponse(resp), c.record(req.Msg)
 }
 
 func (c *cliClient) PassColdGate(_ context.Context, req *connect.Request[zettelv1.PassColdGateRequest]) (*connect.Response[zettelv1.PassColdGateResponse], error) {
@@ -438,6 +444,9 @@ type cliFixture struct {
 	worktrees []string
 	// home answers the user's home directory; nil answers /home/u.
 	home func() (string, error)
+	// pauses are the pauses the command took; pauseErr fails each.
+	pauses   []time.Duration
+	pauseErr error
 }
 
 // cliNow is the instant the fixture's commands read as now.
@@ -524,6 +533,10 @@ func (f *cliFixture) run(noun string, args ...string) int {
 		now:            func() time.Time { return cliNow },
 		home:           f.homeDir,
 		stdin:          strings.NewReader(f.stdin),
+		pause: func(_ context.Context, period time.Duration) error {
+			f.pauses = append(f.pauses, period)
+			return f.pauseErr
+		},
 	}
 	return runNoun(context.Background(), noun, args, deps, &f.out, &f.errOut)
 }
@@ -1948,6 +1961,49 @@ func TestWorkspaceModelSendsTheModelAndTheRequester(t *testing.T) {
 				t.Fatalf("requester %v; want a workspace requester %v", req.GetRequester(), tt.wantRequester)
 			}
 		})
+	}
+}
+
+func movedAway() *zettelv1.SetWorkspaceModelResponse {
+	return &zettelv1.SetWorkspaceModelResponse{Result: &zettelv1.SetWorkspaceModelResponse_Error{Error: &zettelv1.SetWorkspaceModelError{
+		Cause: &zettelv1.SetWorkspaceModelError_TransferringAway{TransferringAway: &zettelv1.SetWorkspaceModelTransferringAway{Address: "127.0.0.1:9"}}}}}
+}
+
+// TestWorkspaceModelRepeatsTheSameRequestPastAHandover pins the one request the
+// command makes of every daemon it meets: under one key, each over a connection
+// of its own, since a kept one still reaches the daemon that is leaving.
+func TestWorkspaceModelRepeatsTheSameRequestPastAHandover(t *testing.T) {
+	// Arrange
+	f := newCLIFixture()
+	f.client.setModels = []*zettelv1.SetWorkspaceModelResponse{movedAway(), movedAway(),
+		{Result: &zettelv1.SetWorkspaceModelResponse_Success{Success: &zettelv1.SetWorkspaceModelSuccess{}}}}
+
+	// Act
+	code := f.run(workspaceNoun, "model", "peer", "-model", "sonnet")
+
+	// Assert
+	if code != exitSuccess || len(f.client.requests) != 3 || len(f.dialed) != 3 || !slices.Equal(f.pauses, []time.Duration{movedAskPause, movedAskPause}) {
+		t.Fatalf("exit %d, %d requests, dialed %v, pauses %v; want three asks, each dialed, a pause between", code, len(f.client.requests), f.dialed, f.pauses)
+	}
+	for _, req := range f.client.requests {
+		if key := req.(*zettelv1.SetWorkspaceModelRequest).GetIdempotencyKey(); key != "workspace-model-1" {
+			t.Fatalf("asked under key %q, want the one key the command minted", key)
+		}
+	}
+}
+
+func TestWorkspaceModelStopsRepeatingWhenTheCommandIsStopped(t *testing.T) {
+	// Arrange
+	f := newCLIFixture()
+	f.client.setModels = []*zettelv1.SetWorkspaceModelResponse{movedAway()}
+	f.pauseErr = context.Canceled
+
+	// Act
+	code := f.run(workspaceNoun, "model", "peer", "-model", "sonnet")
+
+	// Assert
+	if code != exitFailure || len(f.client.requests) != 1 || f.errOut.Len() == 0 {
+		t.Fatalf("exit %d, %d requests, stderr %q; want one ask and the failure said", code, len(f.client.requests), f.errOut.String())
 	}
 }
 

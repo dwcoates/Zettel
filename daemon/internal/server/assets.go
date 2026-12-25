@@ -73,8 +73,36 @@ func (s *server) assets() http.Handler {
 		} else {
 			s.log.Debug(opAssets, "served an asset", dlog.Context{"path": clean})
 		}
-		http.ServeFile(w, r, target)
+		answer := &assetAnswer{ResponseWriter: w}
+		http.ServeFile(answer, r, target)
+		// A CUT ANSWER IS RECORDED, which http.ServeFile itself never tells: a
+		// page that lost one bundle never starts, and without this record a
+		// request that never arrived reads like one answered in part
+		// (2026-12-25, a page left blank by one lost bundle). INFO: a page
+		// that unloads mid-load ends its own requests this way.
+		if answer.err != nil {
+			s.log.Info(opAssets, "an asset's answer was cut before its end", dlog.Context{
+				"path": clean, "size": info.Size(), "sent": answer.sent, "remote": r.RemoteAddr, "host": r.Host, "cause": answer.err.Error()})
+		}
 	})
+}
+
+// assetAnswer is the response an asset is served on, keeping what went out and
+// the first write that failed.
+type assetAnswer struct {
+	http.ResponseWriter
+	sent int64
+	err  error
+}
+
+// Write implements http.ResponseWriter.
+func (a *assetAnswer) Write(p []byte) (int, error) {
+	n, err := a.ResponseWriter.Write(p)
+	a.sent += int64(n)
+	if err != nil && a.err == nil {
+		a.err = err
+	}
+	return n, err
 }
 
 // serveEntryPoint answers the entry document, RE-STAT'D on every request so a

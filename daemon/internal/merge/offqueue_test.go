@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -788,5 +789,31 @@ func TestACutJudgementKeepsWhatIsDrawn(t *testing.T) {
 	// Assert
 	if changed {
 		t.Fatal("judgeOffQueue = changed on a cut context, want nothing judged")
+	}
+}
+
+// TestARequeueItsCallerLeftIsACutNeverAFailure pins the level of a requeue whose
+// read ended with its own context: the old daemon's exit under one was recorded
+// at ERROR (2026-12-25).
+func TestARequeueItsCallerLeftIsACutNeverAFailure(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	h.db.offQueueErr = fmt.Errorf("wsm: read the merges off their queue: %w", context.Canceled)
+
+	// Act
+	_, err := h.o.Requeue(ctx, Requeue{Workspace: theWorkspace, By: RequestedByUser})
+
+	// Assert
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Requeue = %v, want the caller's own cancellation", err)
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.requeue",
+		Message: "the requeue's caller left before the merge was back in line; the request stands off its queue as it did"}); !ok {
+		t.Fatalf("no INFO record of the cut: %v", h.logs.Records())
+	}
+	if record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError}); ok {
+		t.Fatalf("the caller's leaving was recorded at ERROR: %+v", record)
 	}
 }

@@ -204,6 +204,8 @@ func describeSetWorkspaceModelRefusal(ws, model string, e *zettelv1.SetWorkspace
 		return fmt.Sprintf("%s was compacted, and the vendor refused the change to %q (%s)", ws, model, r.VendorRefused.GetDetail()), nil
 	case *zettelv1.SetWorkspaceModelError_Cold:
 		return fmt.Sprintf("%s was compacted, and switching to %q raised its cold gate, which the user must answer", ws, model), nil
+	case *zettelv1.SetWorkspaceModelError_TransferringAway:
+		return sayHandedOver(ws, r.TransferringAway.GetAddress(), "set the model again"), nil
 	}
 	return "", undescribed("setting the model of "+ws, e)
 }

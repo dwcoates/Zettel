@@ -214,7 +214,6 @@ type AdoptHostWorkspaceError struct {
 	//	*AdoptHostWorkspaceError_TransferringAway
 	//	*AdoptHostWorkspaceError_NotYetAdopted
 	//	*AdoptHostWorkspaceError_NoTransferAnnounced
-	//	*AdoptHostWorkspaceError_ParticipantNotExpected
 	//	*AdoptHostWorkspaceError_TransferDeferred
 	Cause         isAdoptHostWorkspaceError_Cause `protobuf_oneof:"cause"`
 	unknownFields protoimpl.UnknownFields
@@ -303,15 +302,6 @@ func (x *AdoptHostWorkspaceError) GetNoTransferAnnounced() *AdoptHostWorkspaceNo
 	return nil
 }
 
-func (x *AdoptHostWorkspaceError) GetParticipantNotExpected() *AdoptHostWorkspaceParticipantNotExpected {
-	if x != nil {
-		if x, ok := x.Cause.(*AdoptHostWorkspaceError_ParticipantNotExpected); ok {
-			return x.ParticipantNotExpected
-		}
-	}
-	return nil
-}
-
 func (x *AdoptHostWorkspaceError) GetTransferDeferred() *AdoptHostWorkspaceTransferDeferred {
 	if x != nil {
 		if x, ok := x.Cause.(*AdoptHostWorkspaceError_TransferDeferred); ok {
@@ -350,11 +340,6 @@ type AdoptHostWorkspaceError_NoTransferAnnounced struct {
 	NoTransferAnnounced *AdoptHostWorkspaceNoTransferAnnounced `protobuf:"bytes,5,opt,name=no_transfer_announced,json=noTransferAnnounced,proto3,oneof"`
 }
 
-type AdoptHostWorkspaceError_ParticipantNotExpected struct {
-	// The caller's stream was not open at announcement.
-	ParticipantNotExpected *AdoptHostWorkspaceParticipantNotExpected `protobuf:"bytes,6,opt,name=participant_not_expected,json=participantNotExpected,proto3,oneof"`
-}
-
 type AdoptHostWorkspaceError_TransferDeferred struct {
 	// This daemon refused to adopt the workspace mid-work, so the incumbent
 	// took it back and keeps serving it until it is free. Nothing will change
@@ -372,8 +357,6 @@ func (*AdoptHostWorkspaceError_TransferringAway) isAdoptHostWorkspaceError_Cause
 func (*AdoptHostWorkspaceError_NotYetAdopted) isAdoptHostWorkspaceError_Cause() {}
 
 func (*AdoptHostWorkspaceError_NoTransferAnnounced) isAdoptHostWorkspaceError_Cause() {}
-
-func (*AdoptHostWorkspaceError_ParticipantNotExpected) isAdoptHostWorkspaceError_Cause() {}
 
 func (*AdoptHostWorkspaceError_TransferDeferred) isAdoptHostWorkspaceError_Cause() {}
 
@@ -589,42 +572,6 @@ func (*AdoptHostWorkspaceNoTransferAnnounced) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_endpoint_adopt_host_workspace_proto_rawDescGZIP(), []int{8}
 }
 
-type AdoptHostWorkspaceParticipantNotExpected struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AdoptHostWorkspaceParticipantNotExpected) Reset() {
-	*x = AdoptHostWorkspaceParticipantNotExpected{}
-	mi := &file_zettel_v1_endpoint_adopt_host_workspace_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AdoptHostWorkspaceParticipantNotExpected) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AdoptHostWorkspaceParticipantNotExpected) ProtoMessage() {}
-
-func (x *AdoptHostWorkspaceParticipantNotExpected) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_adopt_host_workspace_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AdoptHostWorkspaceParticipantNotExpected.ProtoReflect.Descriptor instead.
-func (*AdoptHostWorkspaceParticipantNotExpected) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_adopt_host_workspace_proto_rawDescGZIP(), []int{9}
-}
-
 // The successor refused a mid-work adoption and the incumbent serves the
 // workspace until it is free; it carries nothing because the incumbent's next
 // `transferred` push, not this answer, says when and where to adopt. Distinct
@@ -638,7 +585,7 @@ type AdoptHostWorkspaceTransferDeferred struct {
 
 func (x *AdoptHostWorkspaceTransferDeferred) Reset() {
 	*x = AdoptHostWorkspaceTransferDeferred{}
-	mi := &file_zettel_v1_endpoint_adopt_host_workspace_proto_msgTypes[10]
+	mi := &file_zettel_v1_endpoint_adopt_host_workspace_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -650,7 +597,7 @@ func (x *AdoptHostWorkspaceTransferDeferred) String() string {
 func (*AdoptHostWorkspaceTransferDeferred) ProtoMessage() {}
 
 func (x *AdoptHostWorkspaceTransferDeferred) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_adopt_host_workspace_proto_msgTypes[10]
+	mi := &file_zettel_v1_endpoint_adopt_host_workspace_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -663,7 +610,7 @@ func (x *AdoptHostWorkspaceTransferDeferred) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use AdoptHostWorkspaceTransferDeferred.ProtoReflect.Descriptor instead.
 func (*AdoptHostWorkspaceTransferDeferred) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_adopt_host_workspace_proto_rawDescGZIP(), []int{10}
+	return file_zettel_v1_endpoint_adopt_host_workspace_proto_rawDescGZIP(), []int{9}
 }
 
 var File_zettel_v1_endpoint_adopt_host_workspace_proto protoreflect.FileDescriptor
@@ -677,16 +624,15 @@ const file_zettel_v1_endpoint_adopt_host_workspace_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\v2$.zettel.v1.AdoptHostWorkspaceSuccessH\x00R\asuccess\x12:\n" +
 	"\x05error\x18\x02 \x01(\v2\".zettel.v1.AdoptHostWorkspaceErrorH\x00R\x05errorB\b\n" +
 	"\x06result\"\x1b\n" +
-	"\x19AdoptHostWorkspaceSuccess\"\xd6\x05\n" +
+	"\x19AdoptHostWorkspaceSuccess\"\xeb\x04\n" +
 	"\x17AdoptHostWorkspaceError\x12\\\n" +
 	"\x11unknown_workspace\x18\x01 \x01(\v2-.zettel.v1.AdoptHostWorkspaceUnknownWorkspaceH\x00R\x10unknownWorkspace\x12i\n" +
 	"\x16workspace_ref_mismatch\x18\x02 \x01(\v21.zettel.v1.AdoptHostWorkspaceWorkspaceRefMismatchH\x00R\x14workspaceRefMismatch\x12\\\n" +
 	"\x11transferring_away\x18\x03 \x01(\v2-.zettel.v1.AdoptHostWorkspaceTransferringAwayH\x00R\x10transferringAway\x12T\n" +
 	"\x0fnot_yet_adopted\x18\x04 \x01(\v2*.zettel.v1.AdoptHostWorkspaceNotYetAdoptedH\x00R\rnotYetAdopted\x12f\n" +
-	"\x15no_transfer_announced\x18\x05 \x01(\v20.zettel.v1.AdoptHostWorkspaceNoTransferAnnouncedH\x00R\x13noTransferAnnounced\x12o\n" +
-	"\x18participant_not_expected\x18\x06 \x01(\v23.zettel.v1.AdoptHostWorkspaceParticipantNotExpectedH\x00R\x16participantNotExpected\x12\\\n" +
+	"\x15no_transfer_announced\x18\x05 \x01(\v20.zettel.v1.AdoptHostWorkspaceNoTransferAnnouncedH\x00R\x13noTransferAnnounced\x12\\\n" +
 	"\x11transfer_deferred\x18\a \x01(\v2-.zettel.v1.AdoptHostWorkspaceTransferDeferredH\x00R\x10transferDeferredB\a\n" +
-	"\x05cause\"$\n" +
+	"\x05causeJ\x04\b\x06\x10\a\"$\n" +
 	"\"AdoptHostWorkspaceUnknownWorkspace\"K\n" +
 	"&AdoptHostWorkspaceWorkspaceRefMismatch\x12!\n" +
 	"\fregistry_dir\x18\x01 \x01(\tR\vregistryDir\">\n" +
@@ -696,8 +642,7 @@ const file_zettel_v1_endpoint_adopt_host_workspace_proto_rawDesc = "" +
 	"\aaddress\x18\x01 \x01(\tH\x00R\aaddress\x88\x01\x01B\n" +
 	"\n" +
 	"\b_address\"'\n" +
-	"%AdoptHostWorkspaceNoTransferAnnounced\"*\n" +
-	"(AdoptHostWorkspaceParticipantNotExpected\"$\n" +
+	"%AdoptHostWorkspaceNoTransferAnnounced\"$\n" +
 	"\"AdoptHostWorkspaceTransferDeferredB!Z\x1fzettel/proto/zettel/v1;zettelv1b\x06proto3"
 
 var (
@@ -712,23 +657,22 @@ func file_zettel_v1_endpoint_adopt_host_workspace_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_adopt_host_workspace_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_adopt_host_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_zettel_v1_endpoint_adopt_host_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_zettel_v1_endpoint_adopt_host_workspace_proto_goTypes = []any{
-	(*AdoptHostWorkspaceRequest)(nil),                // 0: zettel.v1.AdoptHostWorkspaceRequest
-	(*AdoptHostWorkspaceResponse)(nil),               // 1: zettel.v1.AdoptHostWorkspaceResponse
-	(*AdoptHostWorkspaceSuccess)(nil),                // 2: zettel.v1.AdoptHostWorkspaceSuccess
-	(*AdoptHostWorkspaceError)(nil),                  // 3: zettel.v1.AdoptHostWorkspaceError
-	(*AdoptHostWorkspaceUnknownWorkspace)(nil),       // 4: zettel.v1.AdoptHostWorkspaceUnknownWorkspace
-	(*AdoptHostWorkspaceWorkspaceRefMismatch)(nil),   // 5: zettel.v1.AdoptHostWorkspaceWorkspaceRefMismatch
-	(*AdoptHostWorkspaceTransferringAway)(nil),       // 6: zettel.v1.AdoptHostWorkspaceTransferringAway
-	(*AdoptHostWorkspaceNotYetAdopted)(nil),          // 7: zettel.v1.AdoptHostWorkspaceNotYetAdopted
-	(*AdoptHostWorkspaceNoTransferAnnounced)(nil),    // 8: zettel.v1.AdoptHostWorkspaceNoTransferAnnounced
-	(*AdoptHostWorkspaceParticipantNotExpected)(nil), // 9: zettel.v1.AdoptHostWorkspaceParticipantNotExpected
-	(*AdoptHostWorkspaceTransferDeferred)(nil),       // 10: zettel.v1.AdoptHostWorkspaceTransferDeferred
-	(*v1.WorkspaceRef)(nil),                          // 11: workspace.v1.WorkspaceRef
+	(*AdoptHostWorkspaceRequest)(nil),              // 0: zettel.v1.AdoptHostWorkspaceRequest
+	(*AdoptHostWorkspaceResponse)(nil),             // 1: zettel.v1.AdoptHostWorkspaceResponse
+	(*AdoptHostWorkspaceSuccess)(nil),              // 2: zettel.v1.AdoptHostWorkspaceSuccess
+	(*AdoptHostWorkspaceError)(nil),                // 3: zettel.v1.AdoptHostWorkspaceError
+	(*AdoptHostWorkspaceUnknownWorkspace)(nil),     // 4: zettel.v1.AdoptHostWorkspaceUnknownWorkspace
+	(*AdoptHostWorkspaceWorkspaceRefMismatch)(nil), // 5: zettel.v1.AdoptHostWorkspaceWorkspaceRefMismatch
+	(*AdoptHostWorkspaceTransferringAway)(nil),     // 6: zettel.v1.AdoptHostWorkspaceTransferringAway
+	(*AdoptHostWorkspaceNotYetAdopted)(nil),        // 7: zettel.v1.AdoptHostWorkspaceNotYetAdopted
+	(*AdoptHostWorkspaceNoTransferAnnounced)(nil),  // 8: zettel.v1.AdoptHostWorkspaceNoTransferAnnounced
+	(*AdoptHostWorkspaceTransferDeferred)(nil),     // 9: zettel.v1.AdoptHostWorkspaceTransferDeferred
+	(*v1.WorkspaceRef)(nil),                        // 10: workspace.v1.WorkspaceRef
 }
 var file_zettel_v1_endpoint_adopt_host_workspace_proto_depIdxs = []int32{
-	11, // 0: zettel.v1.AdoptHostWorkspaceRequest.workspace:type_name -> workspace.v1.WorkspaceRef
+	10, // 0: zettel.v1.AdoptHostWorkspaceRequest.workspace:type_name -> workspace.v1.WorkspaceRef
 	2,  // 1: zettel.v1.AdoptHostWorkspaceResponse.success:type_name -> zettel.v1.AdoptHostWorkspaceSuccess
 	3,  // 2: zettel.v1.AdoptHostWorkspaceResponse.error:type_name -> zettel.v1.AdoptHostWorkspaceError
 	4,  // 3: zettel.v1.AdoptHostWorkspaceError.unknown_workspace:type_name -> zettel.v1.AdoptHostWorkspaceUnknownWorkspace
@@ -736,13 +680,12 @@ var file_zettel_v1_endpoint_adopt_host_workspace_proto_depIdxs = []int32{
 	6,  // 5: zettel.v1.AdoptHostWorkspaceError.transferring_away:type_name -> zettel.v1.AdoptHostWorkspaceTransferringAway
 	7,  // 6: zettel.v1.AdoptHostWorkspaceError.not_yet_adopted:type_name -> zettel.v1.AdoptHostWorkspaceNotYetAdopted
 	8,  // 7: zettel.v1.AdoptHostWorkspaceError.no_transfer_announced:type_name -> zettel.v1.AdoptHostWorkspaceNoTransferAnnounced
-	9,  // 8: zettel.v1.AdoptHostWorkspaceError.participant_not_expected:type_name -> zettel.v1.AdoptHostWorkspaceParticipantNotExpected
-	10, // 9: zettel.v1.AdoptHostWorkspaceError.transfer_deferred:type_name -> zettel.v1.AdoptHostWorkspaceTransferDeferred
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	9,  // 8: zettel.v1.AdoptHostWorkspaceError.transfer_deferred:type_name -> zettel.v1.AdoptHostWorkspaceTransferDeferred
+	9,  // [9:9] is the sub-list for method output_type
+	9,  // [9:9] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_adopt_host_workspace_proto_init() }
@@ -760,7 +703,6 @@ func file_zettel_v1_endpoint_adopt_host_workspace_proto_init() {
 		(*AdoptHostWorkspaceError_TransferringAway)(nil),
 		(*AdoptHostWorkspaceError_NotYetAdopted)(nil),
 		(*AdoptHostWorkspaceError_NoTransferAnnounced)(nil),
-		(*AdoptHostWorkspaceError_ParticipantNotExpected)(nil),
 		(*AdoptHostWorkspaceError_TransferDeferred)(nil),
 	}
 	file_zettel_v1_endpoint_adopt_host_workspace_proto_msgTypes[7].OneofWrappers = []any{}
@@ -770,7 +712,7 @@ func file_zettel_v1_endpoint_adopt_host_workspace_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_adopt_host_workspace_proto_rawDesc), len(file_zettel_v1_endpoint_adopt_host_workspace_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

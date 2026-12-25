@@ -3,6 +3,7 @@ package daemonrules
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"zettel/daemon/reposcans/internal/repofiles"
@@ -46,5 +47,36 @@ func TestNoOtherPackageDeclaresItsOwnWaitingClock(t *testing.T) {
 	}
 	if len(offenders) != 0 {
 		t.Fatalf("hand-rolled clocks in %v; take clock.Clock", offenders)
+	}
+}
+
+// pauseByHand is clock.Pause written out: a select answering nil for a timer's
+// tick and the context's error for its end, in either order.
+var pauseByHand = regexp.MustCompile(`case <-\w+\.C:\n\s*return nil\n\s*case <-ctx\.Done\(\):\n\s*return ctx\.Err\(\)|case <-ctx\.Done\(\):\n\s*return ctx\.Err\(\)\n\s*case <-\w+\.C:\n\s*return nil`)
+
+// TestNoSiteHandRollsThePause pins the daemon's commands and packages to the
+// one wait bounded by a context.
+func TestNoSiteHandRollsThePause(t *testing.T) {
+	sourcescan.InPackage(t, internalClockDir)
+	for _, root := range []string{"..", "../../cmd"} {
+		// Act.
+		err := repofiles.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			body, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+
+			// Assert.
+			if pauseByHand.Match(body) && filepath.Base(path) != "clock.go" {
+				t.Errorf("%s hand-rolls clock.Pause", path)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walking %s: %v", root, err)
+		}
 	}
 }

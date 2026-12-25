@@ -185,6 +185,10 @@ type Requeued struct {
 	InLine   bool
 }
 
+// requeueCut is the record of a requeue whose caller left before it was put
+// in line: the request stands off its queue as it did.
+var requeueCut = logsite.Msg("the requeue's caller left before the merge was back in line; the request stands off its queue as it did")
+
 // Requeue puts workspace req.Workspace's merge, standing off its queue, back
 // in line AS ITSELF: the same workspace, branch and request, at the placement
 // asked for. It refuses, changing nothing, a merge that holds no request
@@ -201,6 +205,10 @@ type Requeued struct {
 // leaves its queue as failed (answerQueuedColdGate). It was refused before
 // (cold_gated), which left the user to answer the gate and press requeue
 // again.
+//
+// A REQUEUE CUT BY ITS CALLER LEAVING IS RECORDED AT INFO, as requeueCut: the
+// daemon it was asked of exited, or its command was stopped (2026-12-25, a
+// handover's exit recorded as a queue that could not be read).
 func (o *orchestrator) Requeue(ctx context.Context, req Requeue) (Requeued, error) {
 	const op = "daemon.merge.requeue"
 	ws := req.Workspace
@@ -213,7 +221,7 @@ func (o *orchestrator) Requeue(ctx context.Context, req Requeue) (Requeued, erro
 	}
 	record, err := o.deps.DB.Workspace(ctx, ws)
 	if err != nil {
-		log.Error(op, "could not read the workspace of the merge to requeue", withField(fields, "error", err.Error()))
+		recordFailedUnder(ctx, log, op, logsite.Msg("could not read the workspace of the merge to requeue"), requeueCut, fields, err)
 		return Requeued{}, err
 	}
 	rec, err := o.offQueueRecord(ctx, op, log, record, fields)
@@ -225,7 +233,7 @@ func (o *orchestrator) Requeue(ctx context.Context, req Requeue) (Requeued, erro
 	fields["branch"] = branch
 	exists, err := o.deps.Git.BranchExists(ctx, record.Dir, branch)
 	if err != nil {
-		log.Error(op, "could not read whether the requeued merge's branch exists", withField(fields, "error", err.Error()))
+		recordFailedUnder(ctx, log, op, logsite.Msg("could not read whether the requeued merge's branch exists"), requeueCut, fields, err)
 		return Requeued{}, fmt.Errorf("merge: asking whether branch %q exists: %w", branch, err)
 	}
 	if !exists {
@@ -241,7 +249,7 @@ func (o *orchestrator) Requeue(ctx context.Context, req Requeue) (Requeued, erro
 			if _, refused := Refused(err); refused {
 				logRefusal(log, op, logsite.Msg("refused a requeue placed behind a merge not in its queue"), fields, err)
 			} else {
-				log.Error(op, "could not read the queue a requeue is placed in", withField(fields, "error", err.Error()))
+				recordFailedUnder(ctx, log, op, logsite.Msg("could not read the queue a requeue is placed in"), requeueCut, fields, err)
 			}
 			return Requeued{}, err
 		}
@@ -249,12 +257,12 @@ func (o *orchestrator) Requeue(ctx context.Context, req Requeue) (Requeued, erro
 	}
 	repo, err := o.repoKeyFor(ctx, record.Dir)
 	if err != nil {
-		log.Error(op, "could not resolve the requeued merge's repository", withField(fields, "error", err.Error()))
+		recordFailedUnder(ctx, log, op, logsite.Msg("could not resolve the requeued merge's repository"), requeueCut, fields, err)
 		return Requeued{}, err
 	}
 	fields["repo"] = string(repo)
 	if _, err := o.deps.DB.RequeueOffQueueMerge(ctx, repo, ws, place, req.Model, o.deps.Now()); err != nil {
-		log.Error(op, "could not put the request back on its queue", withField(fields, "error", err.Error()))
+		recordFailedUnder(ctx, log, op, logsite.Msg("could not put the request back on its queue"), requeueCut, fields, err)
 		return Requeued{}, err
 	}
 	o.mu.Lock()
@@ -307,7 +315,7 @@ func (o *orchestrator) offQueueRecord(ctx context.Context, op string, log dlog.L
 	}
 	rec, found, err := o.deps.DB.OffQueueMergeOf(ctx, ws)
 	if err != nil {
-		log.Error(op, "could not read the merge's request off its queue", withField(fields, "error", err.Error()))
+		recordFailedUnder(ctx, log, op, logsite.Msg("could not read the merge's request off its queue"), requeueCut, fields, err)
 		return wsm.OffQueueMerge{}, err
 	}
 	if found {
@@ -318,7 +326,7 @@ func (o *orchestrator) offQueueRecord(ctx context.Context, op string, log dlog.L
 		logRefusal(log, op, logsite.Msg("refused a merge that stands in its queue"), fields, refusal)
 		return wsm.OffQueueMerge{}, refusal
 	} else if _, refused := Refused(err); !refused {
-		log.Error(op, "could not read whether the merge stands in its queue", withField(fields, "error", err.Error()))
+		recordFailedUnder(ctx, log, op, logsite.Msg("could not read whether the merge stands in its queue"), requeueCut, fields, err)
 		return wsm.OffQueueMerge{}, err
 	}
 	refusal := refuse(ArmUnknownMerge, ws, "no request of this workspace's merge stands, in line or off it")
