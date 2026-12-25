@@ -1008,17 +1008,51 @@ func TestAFailedReadOfWhetherTheWorkLandedFailsTheMerge(t *testing.T) {
 	}
 }
 
-// --- a repair never changes the merge machinery mid-merge ----------------
+// --- a repair may change any file ------------------------------------------
 
-// TestMachineryTheBranchAlreadyChangedIsNotARepairsChange covers the other
-// side: a branch whose own work is in the merge package still merges.
-func TestMachineryTheBranchAlreadyChangedIsNotARepairsChange(t *testing.T) {
+// TestATestRepairMayChangeTheMergeAndItsGate covers the owner's ruling
+// (2026-12-25): a test repair that newly changes the merge queue, the test
+// runner or the suite script goes on to the next gate run and lands.
+func TestATestRepairMayChangeTheMergeAndItsGate(t *testing.T) {
+	for _, path := range []string{"daemon/internal/merge/run.go", "testrun/roster/roster.go", "bin/test-all.sh"} {
+		t.Run(path, func(t *testing.T) {
+			// Arrange: the branch changes none of them until its repair does.
+			h := newHarness(t)
+			landing(h, 1)
+			h.runner.runs = nil
+			h.gateFails("daemon")
+			h.gatePasses(AllSuites...)
+			h.queue.onSubmit = func(sub promptqueue.Submission) {
+				if sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR {
+					return
+				}
+				h.git.mu.Lock()
+				defer h.git.mu.Unlock()
+				h.git.changed = []string{"daemon/x.go", path}
+			}
+
+			// Act.
+			admitted(t, h)
+
+			// Assert.
+			if got := h.footer.last().State; got != StateMerged {
+				t.Fatalf("state = %q, want the repaired merge landed", got)
+			}
+			if got := len(h.runner.runs); got != 0 {
+				t.Fatalf("%d scripted gate run(s) unused, want the gate run again after the repair", got)
+			}
+		})
+	}
+}
+
+// TestABranchsOwnChangeToTheMergeLandsThroughATestRepair covers the author's
+// own side: a branch whose work is in the merge package is repaired and lands.
+func TestABranchsOwnChangeToTheMergeLandsThroughATestRepair(t *testing.T) {
 	// Arrange: the branch's own work touches the merge package throughout.
 	h := newHarness(t)
 	h.emacsRepo()
 	h.landsCleanly("abc123def4567")
 	h.git.changed = []string{"daemon/internal/merge/run.go"}
-	h.git.changedIn["master...feature"] = [][]string{{"daemon/internal/merge/run.go"}}
 	h.gateFails("daemon")
 	h.gatePasses("daemon")
 	enqueue(t, h)
@@ -1030,54 +1064,15 @@ func TestMachineryTheBranchAlreadyChangedIsNotARepairsChange(t *testing.T) {
 
 	// Assert.
 	if facts, _ := h.o.Facts(theWorkspace); facts.State != StateMerged {
-		t.Fatalf("the merge is %q, want the author's own machinery change landed", facts.State)
+		t.Fatalf("the merge is %q, want the author's own change landed", facts.State)
 	}
 }
 
-// TestTheTestRepairBriefForbidsChangingTheMergeMachinery pins the brief's
-// half of the ruling: the test repair agent is told before it is refused.
-func TestTheTestRepairBriefForbidsChangingTheMergeMachinery(t *testing.T) {
-	// Arrange.
-	dir := filepath.Join("..", "..", "..", "prompts")
-
-	// Act.
-	brief, err := LoadBrief(dir, BriefTestFailureResolve)
-
-	// Assert.
-	if err != nil {
-		t.Fatalf("loading the %s brief: %v", BriefTestFailureResolve, err)
-	}
-	for _, m := range mergeMachinery {
-		if !strings.Contains(brief.Body, "`"+m+"`") {
-			t.Errorf("the %s brief does not forbid changing the merge machinery %s", BriefTestFailureResolve, m)
-		}
-	}
-}
-
-// TestTheConflictBriefLeavesTheMergeMachineryOpen pins that a conflict
-// resolution is never told off the merge machinery: a conflict there is the
-// branch's own change meeting master's, and only a resolution there lands it.
-func TestTheConflictBriefLeavesTheMergeMachineryOpen(t *testing.T) {
-	// Arrange.
-	dir := filepath.Join("..", "..", "..", "prompts")
-
-	// Act.
-	brief, err := LoadBrief(dir, BriefConflictResolve)
-
-	// Assert.
-	if err != nil {
-		t.Fatalf("loading the %s brief: %v", BriefConflictResolve, err)
-	}
-	if strings.Contains(brief.Body, "merge machinery") {
-		t.Fatalf("the %s brief forbids the merge machinery to a conflict resolution:\n%s", BriefConflictResolve, brief.Body)
-	}
-}
-
-// TestAConflictResolutionMayChangeTheMergeMachinery covers the ruling: a
-// resolution that edits merge machinery the branch did not change before
-// still resolves, and the merge lands.
-func TestAConflictResolutionMayChangeTheMergeMachinery(t *testing.T) {
-	// Arrange: the branch changes no machinery, and its resolution does.
+// TestAConflictResolutionMayChangeTheMergePackage covers a resolution that
+// edits the merge package the branch did not change before: it resolves and
+// the merge lands.
+func TestAConflictResolutionMayChangeTheMergePackage(t *testing.T) {
+	// Arrange: only the resolution changes the merge package.
 	h := newHarness(t)
 	landing(h, 2)
 	h.git.rebaseConflicts[2] = []string{"daemon/internal/merge/run.go"}
@@ -1089,34 +1084,6 @@ func TestAConflictResolutionMayChangeTheMergeMachinery(t *testing.T) {
 	// Assert.
 	if got := h.footer.last().State; got != StateMerged {
 		t.Fatalf("state = %q, want the resolved merge landed", got)
-	}
-	if loggedLike(h, logLike{op: "daemon.merge.machinery"}) {
-		t.Fatalf("a conflict resolution was refused for the merge machinery: %+v", h.logs.Records())
-	}
-}
-
-// TestATestRepairKeepsAResolvedConflictsMachineryAsTheBranchs covers the
-// rebaseline: machinery a resolved conflict changed is the branch's own by
-// the time a test repair is judged, so the repair is not refused for it.
-func TestATestRepairKeepsAResolvedConflictsMachineryAsTheBranchs(t *testing.T) {
-	// Arrange: a resolution edits the merge package, then a test repair runs.
-	h := newHarness(t)
-	landing(h, 2)
-	h.git.rebaseConflicts[2] = []string{"daemon/internal/merge/run.go"}
-	h.git.changed = []string{"daemon/internal/merge/run.go"}
-	h.runner.runs = nil
-	h.gateFails("daemon")
-	h.gatePasses("daemon")
-
-	// Act.
-	admitted(t, h)
-
-	// Assert.
-	if got := h.footer.last().State; got != StateMerged {
-		t.Fatalf("state = %q, want the merge landed after its test repair", got)
-	}
-	if loggedLike(h, logLike{op: "daemon.merge.machinery"}) {
-		t.Fatalf("a test repair was refused for the resolution's machinery: %+v", h.logs.Records())
 	}
 }
 
@@ -1890,29 +1857,6 @@ func TestTheCommittingLineIsTheMergeCommitsSubject(t *testing.T) {
 	}
 	if subject != "merge(master): feature" {
 		t.Fatalf("committing line = %q, want the merge commit's subject", subject)
-	}
-}
-
-// TestIsMachinery covers what a repair may not change: the merge itself, the
-// gate's entry point, and the runner the entry point builds.
-func TestIsMachinery(t *testing.T) {
-	tests := []struct {
-		path string
-		want bool
-	}{
-		{"daemon/internal/merge/gate.go", true},
-		{"bin/test-all.sh", true},
-		{"testrun/internal/sched/plan.go", true},
-		{"bin/test-e2e.sh", false},
-		{"daemon/internal/server/server.go", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.path, func(t *testing.T) {
-			// Act / Assert.
-			if got := isMachinery(tt.path); got != tt.want {
-				t.Fatalf("isMachinery(%q) = %v, want %v", tt.path, got, tt.want)
-			}
-		})
 	}
 }
 

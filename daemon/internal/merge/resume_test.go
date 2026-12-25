@@ -511,6 +511,40 @@ func TestAMergeResumedAtAFixWhoseTurnEndedGoesOnWithoutWaiting(t *testing.T) {
 	}
 }
 
+// TestARecordAnOlderDaemonSavedWithItsMachineryStillResumes covers the
+// deploy that drops the fields: a record still carrying them resumes and lands.
+func TestARecordAnOlderDaemonSavedWithItsMachineryStillResumes(t *testing.T) {
+	// Arrange: the stored record carries the retired fields.
+	h := newHarness(t)
+	interruptedAt(t, h, atFix(t))
+	completed := wsm.CloseCompleted
+	recordTurn(h, &completed)
+	landsAfterResume(h)
+	h.db.mu.Lock()
+	record := h.db.progress[theWorkspace]
+	var fields map[string]any
+	if err := json.Unmarshal(record.Document, &fields); err != nil {
+		t.Fatalf("decoding the record: %v", err)
+	}
+	fields["machinery"] = []string{"daemon/internal/merge/run.go"}
+	fields["machinery_noted"] = true
+	encoded, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatalf("encoding the record: %v", err)
+	}
+	record.Document = encoded
+	h.db.progress[theWorkspace] = record
+	h.db.mu.Unlock()
+
+	// Act.
+	resume(t, h)
+
+	// Assert.
+	if got := h.footer.last().State; got != StateMerged {
+		t.Fatalf("state = %q, want the resumed merge landed", got)
+	}
+}
+
 func TestAMergeResumedAtAFixWhoseTurnNeverReachedTheSessionSubmitsIt(t *testing.T) {
 	// Arrange: the record names a turn no store knows.
 	h := newHarness(t)

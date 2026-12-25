@@ -64,10 +64,6 @@ type progressDoc struct {
 	Open   []roundDoc     `json:"open"`
 	// Facts are the footer's standing facts, drawn again at once on resume.
 	Facts factsDoc `json:"facts"`
-	// Machinery is the merge machinery the branch changed before the first
-	// repair; MachineryNoted says it was read.
-	Machinery      []string `json:"machinery"`
-	MachineryNoted bool     `json:"machinery_noted"`
 	// Displaced is the user turn the admission displaced, put back when the
 	// merge ends.
 	Displaced *displacedDoc `json:"displaced,omitempty"`
@@ -358,7 +354,7 @@ func decodeProgress(stored wsm.MergeProgress) (progressDoc, error) {
 
 // checkpoint records the run's progress at a step boundary: the step it now
 // stands on, with the step's own facts applied by mutate, and the tab rounds,
-// footer facts and machinery the run holds now.
+// and footer facts the run holds now.
 //
 // A RECORD THAT CANNOT BE WRITTEN STOPS THE MERGE. A step taken without its
 // record is a step a restart could not resume, so the failure is returned and
@@ -407,12 +403,6 @@ func (r *run) checkpoint(ctx context.Context, step string, mutate func(*progress
 		Attempt: r.facts.Attempt, MaxAttempts: r.facts.MaxAttempts,
 	}
 	doc.TreeAttempts = r.attempts
-	doc.MachineryNoted = r.machinery != nil
-	doc.Machinery = doc.Machinery[:0:0]
-	for path := range r.machinery {
-		doc.Machinery = append(doc.Machinery, path)
-	}
-	sort.Strings(doc.Machinery)
 	if r.displaced != nil {
 		doc.Displaced = &displacedDoc{Turn: string(r.displaced.Turn), Text: r.displaced.Text}
 	} else {
@@ -522,7 +512,7 @@ func (r *run) stopAtStepBoundary() bool {
 }
 
 // restoreFrom stands a resumed run where its record left it: the tab rounds,
-// the footer facts, the machinery and the displaced turn.
+// the footer facts and the displaced turn.
 func (r *run) restoreFrom(doc progressDoc) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -551,12 +541,6 @@ func (r *run) restoreFrom(doc progressDoc) {
 	}
 	r.facts = doc.footerFacts(r.o.deps.Now())
 	r.attempts = doc.TreeAttempts
-	if doc.MachineryNoted {
-		r.machinery = map[string]bool{}
-		for _, path := range doc.Machinery {
-			r.machinery[path] = true
-		}
-	}
 	if doc.Displaced != nil {
 		r.displaced = &Displaced{Turn: ids.TurnID(doc.Displaced.Turn), Text: doc.Displaced.Text}
 	}

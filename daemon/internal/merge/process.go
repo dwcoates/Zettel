@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"zettel/logging/logsite"
@@ -1045,11 +1044,6 @@ func (r *run) conflictSettled(ctx context.Context, p *replay, round tabRound, cl
 	case len(remaining) > 0:
 		why = fmt.Sprintf("%d file(s) still conflict: %s", len(remaining), strings.Join(remaining, ", "))
 	}
-	// A RESOLUTION MAY EDIT THE MERGE MACHINERY (owner ruling, 2026-10-14): a
-	// conflict there is the branch's own change meeting master's, and only a
-	// resolution in those files can land it. What it resolves is the branch's
-	// work, and the gate tests it like any of the branch's work.
-	//
 	// A RESOLUTION THAT DID NOT RESOLVE IS TRIED AGAIN on the same commit, up
 	// to MaxConflictAttempts in a row (owner ruling, 2026-10-12); only then
 	// does the merge fail.
@@ -1095,10 +1089,6 @@ func (r *run) conflictSettled(ctx context.Context, p *replay, round tabRound, cl
 	// A RESOLUTION THAT RESOLVED ENDS THE RUN OF FAILURES: the next conflict
 	// starts its count afresh.
 	r.conflictCommit, r.conflictAttempts = "", 0
-	// ITS EDITS ARE THE BRANCH'S OWN from here on: the next test repair takes
-	// the branch's merge machinery afresh (noteMachinery), so it is refused
-	// only for machinery it adds itself.
-	r.machinery = nil
 	// THE REBASE CONTINUES IN A NEW LEDGER ROUND, drawn in the same rebasing
 	// tab and the same commit's subtab.
 	p.round = r.openTab(ctx, TabRebasing)
@@ -1348,7 +1338,7 @@ func (r *run) fixesExhausted(ctx context.Context, archive string, extra dlog.Con
 
 // fix hands one failing run to the requester's session, which repairs the
 // branch in its worktree: fixing attempt x of MaxFixAttempts. It answers the
-// failed outcome when the agent escalated or changed the merge machinery.
+// failed outcome when the agent escalated.
 func (r *run) fix(ctx context.Context, attempt int, failing GateResult, targetBranch string) (*outcome, error) {
 	return r.fixThen(ctx, attempt, failing, targetBranch, false)
 }
@@ -1371,9 +1361,6 @@ func (r *run) promptFixThen(ctx context.Context, attempt int, suites []string, a
 	n := r.testsRound()
 	round := r.openTab(ctx, TabFixes)
 	r.drawFixing(ctx, round, n, attempt, suites)
-	if err := r.noteMachinery(ctx, targetBranch); err != nil {
-		return nil, err
-	}
 	// THE AGENT RUNS EXACTLY THE FAILING TESTS (owner ruling, 2026-10-12):
 	// they are read off the failing run's archive into the worktree, and into
 	// the brief itself, before the brief is sent.
@@ -1425,8 +1412,7 @@ func (r *run) fixBrief(attempt int, suites []string, archive, tail, failingTests
 }
 
 // fixSettled reads a fixing attempt's end: the failed outcome when the agent
-// escalated or changed the merge machinery, nil when the gate runs again. An
-// attempt a restart cut short is prompted again as the same attempt, in the
+// escalated, nil when the gate runs again. An attempt a restart cut short is prompted again as the same attempt, in the
 // same run's fixing sub-subtab: it never counts (owner ruling, 2026-10-12).
 func (r *run) fixSettled(ctx context.Context, round tabRound, n, attempt int, suites []string, archive, tail, targetBranch string, close wsm.TurnClose, resumed bool) (*outcome, error) {
 	const op = "daemon.merge.fixes"
@@ -1440,11 +1426,6 @@ func (r *run) fixSettled(ctx context.Context, round tabRound, n, attempt int, su
 		r.o.log(ctx, r.ws).Info(op, "{cut} cut the fixing attempt short; it is prompted again and spends no attempt", dlog.Context{
 			"cut": cut, "workspace": string(r.ws), "attempt": attempt, "of": MaxFixAttempts, "close": close.String()})
 		return r.promptFix(ctx, attempt, suites, archive, tail, targetBranch)
-	}
-	if line, refused, err := r.machineryChanged(ctx, targetBranch); err != nil {
-		return nil, err
-	} else if refused {
-		return r.fixGaveUp(ctx, round, n, attempt, line), nil
 	}
 	// A FIXING TURN NEVER HANDS THE MERGE BACK WITH UNCOMMITTED WORK: the
 	// rebase that follows refuses a dirty worktree, which once failed a whole
@@ -1870,85 +1851,6 @@ func (r *run) dropTree(ctx context.Context) {
 		r.o.log(ctx, r.ws).Error("daemon.merge.tree", "could not remove the queue's merge tree", dlog.Context{
 			"workspace": string(r.ws), "tree": tree, "error": err.Error()})
 	}
-}
-
-// mergeMachinery is what a repair may never change in the middle of a merge:
-// the merge orchestrator itself and the gate's entrypoint (owner ruling,
-// 2026-09-28). A fix to either goes through a branch of its own and a deploy.
-var mergeMachinery = []string{
-	"daemon/internal/merge/",
-	"bin/test-all.sh",
-	// The entry point's logic: test-all.sh builds and runs this.
-	"testrun/",
-}
-
-// isMachinery reports whether a repository path is merge machinery.
-func isMachinery(path string) bool {
-	for _, m := range mergeMachinery {
-		if path == m || (strings.HasSuffix(m, "/") && strings.HasPrefix(path, m)) {
-			return true
-		}
-	}
-	return false
-}
-
-// machineryIn answers the merge machinery the branch changes against the
-// target: `<target>...<branch>`, the branch's own contribution since the two
-// diverged, so what the target itself brought in is never counted.
-func (r *run) machineryIn(ctx context.Context, targetBranch string) (map[string]bool, error) {
-	rangeSpec := targetBranch + "..." + r.subject.branch
-	paths, err := r.git.ChangedPaths(ctx, r.subject.dir, rangeSpec)
-	if err != nil {
-		return nil, fmt.Errorf("merge: reading what %s changes: %w", rangeSpec, err)
-	}
-	found := map[string]bool{}
-	for _, path := range paths {
-		if isMachinery(path) {
-			found[path] = true
-		}
-	}
-	return found, nil
-}
-
-// noteMachinery records, before the first TEST repair turn since the branch
-// last changed (a resolved conflict changes it), the merge machinery the
-// branch already changes: that is the author's own work, which the merge is
-// there to land. Only what a test repair adds to it is refused; a conflict
-// resolution is never refused for it.
-func (r *run) noteMachinery(ctx context.Context, targetBranch string) error {
-	if r.machinery != nil {
-		return nil
-	}
-	found, err := r.machineryIn(ctx, targetBranch)
-	if err != nil {
-		return err
-	}
-	r.machinery = found
-	return nil
-}
-
-// machineryChanged answers why a repair that changed merge machinery the
-// branch did not already change is refused, and whether one did.
-func (r *run) machineryChanged(ctx context.Context, targetBranch string) (string, bool, error) {
-	found, err := r.machineryIn(ctx, targetBranch)
-	if err != nil {
-		return "", false, err
-	}
-	var added []string
-	for path := range found {
-		if !r.machinery[path] {
-			added = append(added, path)
-		}
-	}
-	if len(added) == 0 {
-		return "", false, nil
-	}
-	sort.Strings(added)
-	line := fmt.Sprintf("the repair changed the merge machinery mid-merge (%s); a fix to the merge or its gate lands through a branch of its own",
-		strings.Join(added, ", "))
-	r.o.log(ctx, r.ws).Warn("daemon.merge.machinery", "refused a repair that changed the merge machinery mid-merge", dlog.Context{
-		"workspace": string(r.ws), "branch": r.subject.branch, "paths": strings.Join(added, ", ")})
-	return line, true, nil
 }
 
 // pickLine is the rebase command replaying one commit, as the footer draws it.

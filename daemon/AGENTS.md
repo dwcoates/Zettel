@@ -1659,12 +1659,10 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
 - **NOTHING PARKS.** A failed merge leaves the queue at once as `merge_failed`
   with its area (conflicts, tests, other), turquoise on the roster, logged
   ERROR as `daemon.merge.abort`. A gate that failed to run (missing script,
-  unstartable runner, exit 127 or 126), uncommitted changes, an escalation, a
-  TEST repair that changes merge machinery (`daemon/internal/merge/`,
-  `testrun/`, `bin/test-all.sh`) the branch did not already change, and a
-  failed pre prompt all fail the merge (a CONFLICT resolution may edit the
-  machinery: it lands the branch's own change); a failed post
-  prompt is logged and the merge still lands.
+  unstartable runner, exit 127 or 126), uncommitted changes, an escalation and
+  a failed pre prompt all fail the merge; a failed post prompt is logged and
+  the merge still lands. A repair, of a test or of a conflict, may change any
+  file, the merge queue's and the test runner's included.
 - **ONE SLOT PER REPOSITORY.** The pump grants the slot to the queue front; the
   repository's kernel lock travels with it.
 - **EVERY END GOES THROUGH THE ONE TEARDOWN.** Evict and the dequeue answer
