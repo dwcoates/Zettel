@@ -87,9 +87,29 @@ func TestTheWorkspaceReadsLookUpTheirDerivedColumnsByKey(t *testing.T) {
 	s, _ := testStore(t)
 
 	// Act
-	rows, err := s.db().QueryContext(context.Background(), `EXPLAIN QUERY PLAN SELECT `+workspaceColumns+` FROM workspaces ORDER BY created_at, id`)
+	plan := queryPlan(t, s, `SELECT `+workspaceColumns+` FROM workspaces ORDER BY created_at, id`)
+
+	// Assert: the outer SCAN of workspaces is the read itself; nothing under
+	// it scans a table. The root subsection's recursive walk scans `up`, its
+	// own few rows of ancestors, which is no table.
+	scans := 0
+	for _, step := range plan {
+		if strings.HasPrefix(step, "SCAN ") && step != "SCAN up" {
+			scans++
+		}
+	}
+	if scans != 1 {
+		t.Fatalf("plan scans %d tables, want only the outer workspaces read; plan:\n%s", scans, strings.Join(plan, "\n"))
+	}
+}
+
+// queryPlan answers the steps SQLite plans QUERY in, in order, as EXPLAIN
+// QUERY PLAN words them.
+func queryPlan(t *testing.T, s *store, query string, args ...any) []string {
+	t.Helper()
+	rows, err := s.db().QueryContext(context.Background(), `EXPLAIN QUERY PLAN `+query, args...)
 	if err != nil {
-		t.Fatalf("EXPLAIN: %v", err)
+		t.Fatalf("EXPLAIN %s: %v", query, err)
 	}
 	defer rows.Close()
 	var plan []string
@@ -104,17 +124,5 @@ func TestTheWorkspaceReadsLookUpTheirDerivedColumnsByKey(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatalf("plan rows: %v", err)
 	}
-
-	// Assert: the outer SCAN of workspaces is the read itself; nothing under
-	// it scans a table. The root subsection's recursive walk scans `up`, its
-	// own few rows of ancestors, which is no table.
-	scans := 0
-	for _, step := range plan {
-		if strings.HasPrefix(step, "SCAN ") && step != "SCAN up" {
-			scans++
-		}
-	}
-	if scans != 1 {
-		t.Fatalf("plan scans %d tables, want only the outer workspaces read; plan:\n%s", scans, strings.Join(plan, "\n"))
-	}
+	return plan
 }

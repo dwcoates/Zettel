@@ -11,7 +11,7 @@ CREATE TABLE layout (
   id      INTEGER PRIMARY KEY CHECK (id = 1),
   version INTEGER NOT NULL,
   additive_through INTEGER
-);
+, alone_through INTEGER);
 
 -- table repositories
 CREATE TABLE repositories (
@@ -1530,4 +1530,21 @@ CREATE TABLE merge_queue_batching (
   enabled    INTEGER NOT NULL DEFAULT 0,
   state      TEXT NOT NULL DEFAULT '{}',
   updated_at INTEGER NOT NULL
+);
+
+-- index faults_open
+CREATE INDEX faults_open ON faults(opened_at, id) WHERE resolved_at IS NULL;
+
+-- table merge_tests_run_outputs
+CREATE TABLE merge_tests_run_outputs (
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  row_id       TEXT NOT NULL,
+  output       BLOB NOT NULL,
+  PRIMARY KEY (workspace_id, row_id)
+);
+
+-- table stored_row_moves
+CREATE TABLE stored_row_moves (
+  layout      INTEGER PRIMARY KEY,
+  finished_at INTEGER NOT NULL
 );

@@ -896,21 +896,26 @@ func TestFreshBootSettle(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			settle := freshBootSettle(tt.joining, settlingController{})
+			settle, alone := freshBootSettle(tt.joining, settlingController{}), freshBootAlone(tt.joining, settlingController{})
 
 			// Assert
 			if (settle != nil) != tt.want {
 				t.Fatalf("freshBootSettle(joining=%v) present = %v, want %v", tt.joining, settle != nil, tt.want)
 			}
+			if (alone != nil) != tt.want {
+				t.Fatalf("freshBootAlone(joining=%v) present = %v, want %v", tt.joining, alone != nil, tt.want)
+			}
 		})
 	}
 }
 
-// settlingController is a rollout controller whose only method in use is
-// SettleBoot.
+// settlingController is a rollout controller whose only methods in use are
+// SettleBoot and StateAlone.
 type settlingController struct{ rollout.Controller }
 
 func (settlingController) SettleBoot(context.Context) {}
+
+func (settlingController) StateAlone(context.Context) {}
 
 // supersedingQueue is a prompt queue whose only verb is Supersede, answering
 // retired and recording what it was asked.

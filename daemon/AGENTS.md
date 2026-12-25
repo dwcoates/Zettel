@@ -477,7 +477,9 @@ environment. Every flag is optional.
    ONCE — removed as soon as every disposition it names is durably recorded,
    kept only while a record failed or is deferred behind a read-only handle,
    and an incumbent removes any leftover before it spawns a successor, so no
-   later boot and no joining successor ever reads an earlier bounce's intent),
+   later boot and no joining successor ever reads an earlier bounce's intent;
+   with NO manifest an adopted session is logged PRESERVED and writes no fault,
+   so a crash loop writes nothing per boot),
    restore the holds
    all-or-nothing, close the orphaned turns of the CLIENT-LESS workspaces in one
    transaction each (an adopted workspace's in-flight turns are re-opened by its
@@ -2513,6 +2515,30 @@ run; the contract steps between them are owed. So every deploy is a handover,
 and two daemons serve side by side for as long as a busy turn keeps a
 workspace on the old one.
 
+A NEW FORM OF STORED DATA THAT THE PREVIOUS BUILD REFUSES IS WRITTEN ONLY ONCE
+`layout.alone_through` SAYS NO OLDER BUILD CAN READ THE FILE
+(`internal/wsm/alone.go`): a field its descriptors lack, or a value it does not
+decode. The layout step runs beside the older daemon, and so does its
+successor's every write until the last older daemon ends, so a step's rewrite
+and a plain write are both too early. `alone_through` is the newest layout at
+which a daemon has been alone on the file, stated by the last daemon of a
+handover (`rollout`'s `lastDaemonsDuties`) or by an ordinary boot once every
+daemon it finds running has ended (`rollout.StateAlone`). THE LOOK FOR OTHER
+DAEMONS COMES AFTER THE FILE IS OPENED, never before: a daemon takes its life
+lock before it opens the file, so one that opened it before this build's stamp is
+found, and one that comes after is refused by the stamp. So:
+
+- The layout step only adds the shapes the new form needs.
+- Every writer asks `readsOnlyFrom(LAYOUT)` INSIDE its own transaction and writes
+  the old form until it answers true; a row held on a read-only handle is decided
+  when the promotion writes it. The background pass below asks once, before it
+  starts: it writes nothing until the answer is true, which never turns back.
+- Every reader reads both forms.
+- The rows in the old form are moved by `moveDurableRows` (`rowmove.go`), a
+  background pass started on the `Alone` latch, on a connection of its own
+  (`passstore.go`) that takes turns with the daemon's writes, one row a turn. Never move
+  them in the step.
+
 The deploy asks the STAGED daemon binary its layout (`zettel
 -layout-version`, `deploy.BinaryLayout`), and when it differs from the running
 one, what the steps between them are (`zettel -migration-kind-from=N`,
@@ -4266,7 +4292,7 @@ and its commit (or the open item). Test-performance lessons also go into the
 `/zettel-profile`.
 
 - Debug-log volume: test daemons run at debug, ~680 records per test. The roster re-logged every workspace's unchanged row decisions on every render, in each of its three views (26% of a test daemon's records); 40482a061 logs a row's decisions only when they change and counts what it skipped.
-- Merge "tests" feed rows carry every suite's output inline: avg 1.4MB, max 9.6MB, ~300MB of wsm.db (415MB by 15:45), re-marshalled, rewritten and pushed on every counted test line and never retired; the live daemon's footprint was 551MB (peak 682MB), 547MB of it Go heap (docs/investigations/2026-10-12-first-switch-and-daemon-rss.md). Open item: keep counts and a tail in the row and read the full output from the gate's archive on demand.
+- Merge "tests" feed rows carried every suite's output inline, held by every feed that loaded and sent to its page: 313 of the 321 MB of `durable_feed_rows` on 2026-12-23, the largest row 6.6 MB; on 2026-10-12 they were most of the live daemon's 547 MB Go heap (docs/investigations/2026-10-12-first-switch-and-daemon-rss.md). Fixed (layout 271, `internal/wsm/mergetestsrunoutput.go`): the row marks the suites that have output, which is stored compressed in a table of its own and read when a page draws the tab; the rows stored before are moved in the background once no older daemon can read the file. Never put bytes a reader may not open into a durable row.
 - The idle sweep could hibernate the shim an open was bringing up (it read the previous engagement before the start recorded the new one): only the sweep skips a start in flight (Fleet.StartUnderWay, dcec14621). Fixing it by changing Serving instead blocked held prompts on session-up; keep predicates narrow.
 - The merge pump read a run's lease and chain base from its own goroutine while the run wrote them (a data race the race detector caught 2 in 6 runs); they are read under the run's lock (db277cff6).
 - SQLite allocations paid an mmap and munmap pair per turnover under modernc.org/memory v1.11.0 (43-64% of `internal/wsm`'s test CPU in profiles, 21% of `internal/merge`'s, 31% of an integration daemon's under concurrent turns, 3% of the live daemon's in use, 2026-11-25); v1.12.1 keeps emptied regions, and the runner's unit CPU fell 6% for `wsm` and 21% for `merge` (/zettel-tests pitfall 25).

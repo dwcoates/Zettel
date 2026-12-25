@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"strings"
 
 	"zettel/daemon/internal/dlog"
 )
@@ -99,7 +98,7 @@ func (s *store) ClearMergeColdGated(ctx context.Context, repo RepoKey, id Worksp
 			args = append(args, ws)
 		}
 		var last sql.NullInt64
-		if err := tx.QueryRowContext(ctx, `SELECT max(seq) FROM merge_queue WHERE repo_key = ? AND workspace_id IN (?`+strings.Repeat(`, ?`, len(workedOn)-1)+`)`, args...).Scan(&last); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT max(seq) FROM merge_queue WHERE repo_key = ? AND workspace_id IN (`+placeholders(len(workedOn))+`)`, args...).Scan(&last); err != nil {
 			return err
 		}
 		if !last.Valid || last.Int64 < own {

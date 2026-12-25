@@ -13,6 +13,7 @@ import (
 
 	"zettel/daemon/internal/backoff"
 	"zettel/daemon/internal/bringup"
+	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/deployprogress"
 	"zettel/daemon/internal/dlog"
@@ -1547,7 +1548,7 @@ func (c *controller) becomeIncumbent(fields dlog.Context) {
 	// ended left a moment with neither, in which the incumbent still served
 	// and a not_yet_adopted named no address to act on it at (merge gate
 	// 2026-11-19, TestHandoverTransfersAFreeWorkspaceThroughTheAdoptionRendezvous).
-	elders := c.probeElders(fields)
+	elders, eldersKnown := c.probeElders(fields)
 	served := c.readElderServed(elders, fields)
 	c.mu.Lock()
 	was := c.joiningMode
@@ -1591,7 +1592,7 @@ func (c *controller) becomeIncumbent(fields dlog.Context) {
 	// may do waits for every one of them to end (afterElders).
 	if len(elders) == 0 {
 		c.closeEldersGone()
-		c.lastDaemonsDuties(promoted, &c.stragglerAdoptions, fields)
+		c.lastDaemonsDuties(promoted, eldersKnown, &c.stragglerAdoptions, fields)
 	} else {
 		c.log.Info(opAdopt, "older daemons still serve workspaces busy on them; this daemon takes over now, and does what only the last daemon may once they have ended",
 			dlog.Merge(fields, dlog.Context{"elders": elders}))
@@ -1645,19 +1646,20 @@ func (c *controller) reviewQueues(failed logsite.Message, fields dlog.Context) {
 }
 
 // probeElders answers the daemons older than this one still running, nil
-// when none does or none is wired. A probe that fails is recorded and read
-// as no elders: the life locks are the only record of them, and the takeover
-// then runs as it always has.
-func (c *controller) probeElders(fields dlog.Context) []string {
+// when none does or none is wired, and whether that is known. A probe that
+// fails is recorded and read as no elders: the life locks are the only record
+// of them, and the takeover then runs as it always has, but for the one duty
+// that must be certain of it (lastDaemonsDuties).
+func (c *controller) probeElders(fields dlog.Context) (elders []string, known bool) {
 	if c.deps.LiveElders == nil {
-		return nil
+		return nil, true
 	}
 	elders, err := c.deps.LiveElders()
 	if err != nil {
 		c.log.Error(opAdopt, "could not read which older daemons still run; the takeover runs as if none did", dlog.WithCause(fields, err))
-		return nil
+		return nil, false
 	}
-	return elders
+	return elders, true
 }
 
 // lastDaemonsDuties is what only the last daemon of a state root may do,
@@ -1667,7 +1669,12 @@ func (c *controller) probeElders(fields dlog.Context) []string {
 // WG), the adoptions still in flight are watched to their end (on WG too, so
 // a failed one's merges are handed), and the shims nothing adopted are
 // recovered.
-func (c *controller) lastDaemonsDuties(promoted bool, wg *sync.WaitGroup, fields dlog.Context) {
+//
+// KNOWN says the older daemons are known to have ended, rather than unreadable
+// (probeElders). Only then does this daemon state in the file that it is alone
+// on it: stored data then takes forms an older build refuses, which no later
+// start undoes, so an unread elder leaves it to the next daemon.
+func (c *controller) lastDaemonsDuties(promoted, known bool, wg *sync.WaitGroup, fields dlog.Context) {
 	// THE HANDOVER IS OVER, AND THE MIRROR WITH IT: every row is this
 	// daemon's own from here on.
 	c.stopRosterMirror("no older daemon serves anything; this daemon took over")
@@ -1677,8 +1684,14 @@ func (c *controller) lastDaemonsDuties(promoted bool, wg *sync.WaitGroup, fields
 	// store; this daemon serves on the shapes it reads either way.
 	if promoted {
 		if err := c.deps.DB.ApplyContracts(c.lifetime(context.Background())); err != nil {
-			c.log.Error(opAdopt, "the contract steps the join left could not be applied; they are applied at the next boot", dlog.WithCause(fields, err))
+			ctxend.Log(err, c.log, dlog.LevelInfo, opAdopt, logsite.Msg("the daemon's lifetime ended before the contract steps the join left were applied; they are applied at the next boot"),
+				logsite.Msg("the contract steps the join left could not be applied; they are applied at the next boot"), dlog.WithCause(fields, err))
 		}
+	}
+	// APART FROM THE CONTRACT STEPS: a file that owes none, or whose step
+	// failed, is this daemon's alone all the same.
+	if promoted && known {
+		c.recordAlone(c.lifetime(context.Background()), opAdopt, fields)
 	}
 	c.adoptStragglers(wg, fields)
 	if !promoted {
@@ -1687,6 +1700,46 @@ func (c *controller) lastDaemonsDuties(promoted bool, wg *sync.WaitGroup, fields
 	}
 	c.releaseGoneServing(fields)
 	c.recoverOrphans(fields)
+}
+
+// recordAlone states in the state database that this daemon is the only one on
+// it, under operation OP. A statement that fails is recorded and changes
+// nothing else.
+func (c *controller) recordAlone(ctx context.Context, op string, fields dlog.Context) {
+	if err := c.deps.DB.RecordAlone(ctx); err != nil {
+		ctxend.Log(err, c.log, dlog.LevelInfo, op, logsite.Msg("the daemon's lifetime ended before it stated that it is the only one on the state database; the next daemon states it"),
+			logsite.Msg("could not state that this daemon is the only one on the state database; stored data keeps the forms older builds read until a later daemon states it"), dlog.WithCause(fields, err))
+	}
+}
+
+// StateAlone states that a fresh boot's daemon is alone on the state database,
+// once every daemon it finds running has ended.
+//
+// A FRESH BOOT CAN HAVE ANOTHER DAEMON BESIDE IT: one that handed over and
+// serves what is busy on it, its successor dead. THE LOOK COMES AFTER THE OPEN,
+// which stamped the file: a daemon takes its life lock before it opens the
+// file, so an older one that opened it before the stamp is found here, and one
+// that comes after is refused by the stamp.
+func (c *controller) StateAlone(ctx context.Context) {
+	const op = "daemon.rollout.state_alone"
+	var elders []string
+	if c.deps.LiveElders != nil {
+		var err error
+		if elders, err = c.deps.LiveElders(); err != nil {
+			c.log.Error(op, "could not read which other daemons run beside this fresh boot; stored data keeps the forms older builds read until a later daemon is known to be alone", dlog.WithCause(nil, err))
+			return
+		}
+	}
+	fields := dlog.Context{"elders": elders}
+	if len(elders) > 0 {
+		c.log.Info(op, "other daemons still run beside this fresh boot; stored data keeps the forms older builds read until they have ended", fields)
+		if err := c.deps.AwaitElders(ctx, elders); err != nil {
+			ctxend.Log(err, c.log, dlog.LevelDebug, op, logsite.Msg("the daemon's lifetime ended while other daemons still ran beside it"),
+				logsite.Msg("could not wait for the other daemons to end; stored data keeps the forms older builds read until a later daemon is known to be alone"), dlog.WithCause(fields, err))
+			return
+		}
+	}
+	c.recordAlone(ctx, op, fields)
 }
 
 // opReleaseGone is the operation the release of what daemons that no longer
@@ -1746,6 +1799,12 @@ func (c *controller) afterElders(elders []string, promoted bool, fields dlog.Con
 		c.settleUndecided("the wait for the older daemons failed", fields)
 		return
 	}
+	// THE LAST OF THEM CAN END AS THIS DAEMON DOES. What is left is then the
+	// next daemon's: a write on an ended lifetime fails, and is no failure.
+	if lifetime.Err() != nil {
+		c.log.Debug(opAdopt, "every older daemon has ended, and so has this daemon's lifetime; the next daemon does what only the last may", dlog.Merge(fields, dlog.Context{"elders": elders}))
+		return
+	}
 	c.log.Info(opAdopt, "every older daemon has ended; this daemon now does what only the last daemon may",
 		dlog.Merge(fields, dlog.Context{"elders": elders}))
 	// EACH ENDED DAEMON'S OWN LEAVINGS ARE TAKEN OVER FIRST (takeOverEnded).
@@ -1758,7 +1817,7 @@ func (c *controller) afterElders(elders []string, promoted bool, fields dlog.Con
 		return
 	}
 	var stragglers sync.WaitGroup
-	c.lastDaemonsDuties(promoted, &stragglers, fields)
+	c.lastDaemonsDuties(promoted, true, &stragglers, fields)
 	c.endClaimed()
 	// THE STRAGGLERS JUST MARKED OWNED ARE TOLD TO THE MERGE QUEUE, as the
 	// takeover tells it of the rest (becomeIncumbent): one whose adoption

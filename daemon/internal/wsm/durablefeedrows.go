@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 
 	"zettel/daemon/internal/dlog"
 )
@@ -33,6 +32,28 @@ type DurableFeedRow struct {
 	SettledFrom string
 	// Row is the encoded frontend.v1.FeedRow as last published.
 	Row []byte
+	// split is the row in two when it is a run carrying its test output
+	// inline, for the write to store instead of Row once the file lets it
+	// (storesOutputApart). Set by prepare alone.
+	split *splitRun
+}
+
+// prepare answers the row ready to be written: judged drawable (validate), and
+// a run that carries its test output inline split in two beside it
+// (splitRunRow). WHICH FORM IS STORED IS THE WRITE'S TO DECIDE, in its own
+// transaction (writeDurableFeedRow), so a row held on a read-only handle is
+// decided when the promotion writes it, not when it is held. The split is made
+// here so its compression holds no connection.
+func (r DurableFeedRow) prepare() (DurableFeedRow, error) {
+	if err := r.validate(); err != nil {
+		return DurableFeedRow{}, err
+	}
+	split, err := splitRunRow(r.Row)
+	if err != nil {
+		return DurableFeedRow{}, fmt.Errorf("wsm: a durable feed row does not split from its test output: %w", err)
+	}
+	r.split = split
+	return r, nil
 }
 
 // validate refuses a row that could not be drawn again. THE ROW CARRIES ITS
@@ -79,7 +100,8 @@ func (r DurableFeedRow) validate() error {
 func (s *store) PutDurableFeedRow(ctx context.Context, row DurableFeedRow) error {
 	const op = "daemon.wsm.put_durable_feed_row"
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(row.Workspace), "row": row.RowID, "order_key": row.OrderKey}
-	if err := row.validate(); err != nil {
+	row, err := row.prepare()
+	if err != nil {
 		s.log.Error(op, "refused a durable feed row that could not be drawn again", withError(fields, err))
 		return err
 	}
@@ -146,8 +168,24 @@ func (s *store) writeHeldDurableRowsLocked(ctx context.Context) {
 // so the row is recorded at its settled key as a first publication. A settle
 // of an unrecorded row that was not held is still refused: nothing drew the
 // pin it claims to move from.
+//
+// A RUN'S TEST OUTPUT GOES INTO ITS OWN TABLE, in this transaction, once no
+// build that would refuse the marked row can read the file (storesOutputApart);
+// until then the row is stored as it was given, its output inline.
 func (s *store) writeDurableFeedRow(ctx context.Context, op string, fields dlog.Context, row DurableFeedRow, held bool) error {
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
+		if row.split != nil {
+			apart, err := storesOutputApart(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if apart {
+				if err := writeRunOutput(ctx, tx, row.Workspace, row.RowID, row.split.output); err != nil {
+					return err
+				}
+				row.Row = row.split.row
+			}
+		}
 		var key string
 		err := tx.QueryRowContext(ctx, `SELECT order_key FROM durable_feed_rows WHERE workspace_id = ? AND row_id = ?`,
 			row.Workspace, row.RowID).Scan(&key)
@@ -232,7 +270,7 @@ func (s *store) MatchDurableFeedRows(ctx context.Context, scope []WorkspaceID, m
 	err := s.read(ctx, "daemon.wsm.match_durable_feed_rows", fields, func(ctx context.Context) error {
 		query, args := `SELECT workspace_id, row_id FROM durable_feed_rows`, []any{}
 		if len(scope) > 0 {
-			query += ` WHERE workspace_id IN (?` + strings.Repeat(`, ?`, len(scope)-1) + `)`
+			query += ` WHERE workspace_id IN (` + placeholders(len(scope)) + `)`
 			for _, ws := range scope {
 				args = append(args, ws)
 			}
@@ -271,7 +309,10 @@ func (s *store) MatchDurableFeedRows(ctx context.Context, scope []WorkspaceID, m
 }
 
 // ClearDurableFeedRows drops every durable feed row of one workspace. Clearing
-// a workspace with none is not a refusal: the rows are gone either way.
+// a workspace with none is not a refusal: the rows are gone either way. The
+// test output its runs stored STAYS until the workspace goes: a merge still
+// running redraws its settled runs into the reset feed, and each still says it
+// has output (mergetestsrunoutput.go).
 func (s *store) ClearDurableFeedRows(ctx context.Context, id WorkspaceID) error {
 	return s.write(ctx, "daemon.wsm.clear_durable_feed_rows", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `DELETE FROM durable_feed_rows WHERE workspace_id = ?`, id)

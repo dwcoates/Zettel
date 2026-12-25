@@ -250,6 +250,8 @@ var schemaDDL = strings.Join([]string{
 	disabledDDL,
 	queueBatchingDDL,
 	queueLabelDDL,
+	openFaultsIndexDDL,
+	mergeTestsRunOutputsDDL,
 }, "")
 
 // originalTablesDDL is the tables the first layouts declared, with the columns
@@ -334,8 +336,8 @@ CREATE UNIQUE INDEX workspaces_one_current ON workspaces(is_current) WHERE is_cu
 -- One workspace per place, so two siblings can never tie and a swap can never
 -- exchange two equal places into a no-op. See workspacePlaceDDL and place.go.
 --
--- The comment lives here, not inside the table: SQLite's DROP COLUMN rewrite
--- of a last column preceded by a comment leaves the table text unparsable.
+-- The comment lives here, not inside the table: SQLite's rewrite
+-- of a table whose last column, preceded by a comment, is dropped leaves the table text unparsable.
 CREATE UNIQUE INDEX workspaces_by_place ON workspaces(place);
 CREATE TRIGGER workspaces_land_unplaced AFTER INSERT ON workspaces WHEN NEW.place = 0
 BEGIN

@@ -229,6 +229,15 @@ type fakeDB struct {
 	// fails every MatchDurableFeedRows.
 	durable  map[ids.WorkspaceID]map[string]wsm.DurableFeedRow
 	matchErr error
+	// runOutputs is every run's painted output the merge stored, by the run's
+	// row; runOutputErr fails every write of one. runOutputsLate names each
+	// row that already said it had output when that output was stored.
+	// runOutputsInline stands for a file an older build can still read, where
+	// no output is stored apart from its row.
+	runOutputs       map[string]*frontendv1.FeedMergeTestsRunPaintedOutput
+	runOutputErr     error
+	runOutputsInline bool
+	runOutputsLate   []string
 
 	mu sync.Mutex
 
@@ -2614,6 +2623,33 @@ func (f *fakeDB) putDurable(ws ids.WorkspaceID, row *frontendv1.FeedRow, pinned 
 	}
 	id := row.GetId().GetValue()
 	f.durable[ws][id] = wsm.DurableFeedRow{Workspace: ws, RowID: id, Plane: 2, OrderKey: key, Row: raw}
+}
+
+func (f *fakeDB) PutMergeTestsRunOutput(_ context.Context, ws ids.WorkspaceID, row string, output *frontendv1.FeedMergeTestsRunPaintedOutput) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.runOutputErr != nil {
+		return false, f.runOutputErr
+	}
+	if f.runOutputsInline {
+		return false, nil
+	}
+	if standing, ok := f.durable[ws][row]; ok {
+		drawn := &frontendv1.FeedRow{}
+		if err := proto.Unmarshal(standing.Row, drawn); err != nil {
+			panic(fmt.Sprintf("fakeDB: decoding a durable row: %v", err))
+		}
+		for _, suite := range drawn.GetMergeTab().GetTestsRun().GetOutput().GetSuites() {
+			if suite.GetOutputStored() != nil {
+				f.runOutputsLate = append(f.runOutputsLate, row)
+			}
+		}
+	}
+	if f.runOutputs == nil {
+		f.runOutputs = map[string]*frontendv1.FeedMergeTestsRunPaintedOutput{}
+	}
+	f.runOutputs[row] = output
+	return true, nil
 }
 
 func (f *fakeDB) MatchDurableFeedRows(_ context.Context, scope []ids.WorkspaceID, match func(ids.WorkspaceID, string) bool) ([]wsm.DurableFeedRow, error) {

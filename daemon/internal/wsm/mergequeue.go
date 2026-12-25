@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"zettel/daemon/internal/dlog"
@@ -1023,7 +1022,7 @@ func takeFirstWaitingPlace(ctx context.Context, tx *sql.Tx, key RepoKey, id Work
 		WHERE q.repo_key = ? AND q.workspace_id <> ? AND q.state = ?`
 	args := []any{key, id, int(MergeQueued)}
 	if len(workedOn) > 0 {
-		query += ` AND q.workspace_id NOT IN (?` + strings.Repeat(`, ?`, len(workedOn)-1) + `)`
+		query += ` AND q.workspace_id NOT IN (` + placeholders(len(workedOn)) + `)`
 		for _, ws := range workedOn {
 			args = append(args, ws)
 		}

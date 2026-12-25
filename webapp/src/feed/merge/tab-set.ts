@@ -53,8 +53,8 @@ export interface TabPanel {
   update(tab: MergeTab): boolean;
   /**
    * The reader clicked BADGE, the badge of the tab this panel already shows.
-   * A panel with views of its own (a run's tests and remediation) offers them
-   * here; a panel without leaves it unset, and the click only pins the tab.
+   * A run whose output could not be read asks for it again here; a panel with
+   * nothing to do leaves it unset, and the click only pins the tab.
    */
   reselect?: (badge: HTMLElement) => void;
   /**

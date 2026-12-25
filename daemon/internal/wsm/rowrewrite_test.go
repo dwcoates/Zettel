@@ -1,7 +1,10 @@
 package wsm
 
 import (
+	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	frontendv1 "zettel/proto/frontend/v1"
@@ -291,5 +294,86 @@ func TestKeyFeedRowRefusesARowThatDoesNotDecode(t *testing.T) {
 	// Assert
 	if err == nil {
 		t.Fatal("keyFeedRow re-keyed a row that does not decode")
+	}
+}
+
+// editStoredRows runs editDurableRows with EDIT over the store's rows in one
+// transaction, committed when it succeeds, and answers its counts.
+func editStoredRows(t *testing.T, s *store, edit func(key durableRowKey, raw []byte) (rowEdit, error)) (rewritten, dropped int, err error) {
+	t.Helper()
+	tx, err := s.db().BeginTx(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("BeginTx: %v", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if rewritten, dropped, err = editDurableRows(context.Background(), tx, edit); err != nil {
+		return rewritten, dropped, err
+	}
+	return rewritten, dropped, tx.Commit()
+}
+
+// threeStoredRows is a store holding rows keep, change and drop of one
+// workspace.
+func threeStoredRows(t *testing.T) (*store, WorkspaceID) {
+	t.Helper()
+	s, _ := testStore(t)
+	ws := testWorkspace(t, s)
+	for i, id := range []string{"change", "drop", "keep"} {
+		if err := s.PutDurableFeedRow(context.Background(), durableRow(ws.ID, id, fmt.Sprintf("2.%d", i), id)); err != nil {
+			t.Fatalf("PutDurableFeedRow: %v", err)
+		}
+	}
+	return s, ws.ID
+}
+
+func TestEditDurableRowsKeepsRewritesAndDropsEachRowAsTheEditSays(t *testing.T) {
+	// Arrange
+	s, ws := threeStoredRows(t)
+
+	// Act
+	rewritten, dropped, err := editStoredRows(t, s, func(key durableRowKey, raw []byte) (rowEdit, error) {
+		if key.workspace != string(ws) {
+			return rowEdit{}, fmt.Errorf("the edit was handed a row of %q, want %q", key.workspace, ws)
+		}
+		return rowEdit{rewrite: key.row == "change", drop: key.row == "drop", row: append(bytes.Clone(raw), raw...)}, nil
+	})
+
+	// Assert
+	if err != nil || rewritten != 1 || dropped != 1 {
+		t.Fatalf("editDurableRows = %d rewritten, %d dropped, %v; want 1, 1", rewritten, dropped, err)
+	}
+	rows, err := s.DurableFeedRows(context.Background(), ws)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("DurableFeedRows = %d rows, %v; want change and keep", len(rows), err)
+	}
+	for _, row := range rows {
+		was := durableRow(ws, row.RowID, row.OrderKey, row.RowID).Row
+		if row.RowID == "change" {
+			was = append(bytes.Clone(was), was...)
+		}
+		if !bytes.Equal(row.Row, was) {
+			t.Fatalf("row %s = %x, want %x", row.RowID, row.Row, was)
+		}
+	}
+}
+
+func TestEditDurableRowsNamesTheRowTheEditRefused(t *testing.T) {
+	// Arrange
+	s, ws := threeStoredRows(t)
+
+	// Act
+	_, _, err := editStoredRows(t, s, func(key durableRowKey, raw []byte) (rowEdit, error) {
+		if key.row == "drop" {
+			return rowEdit{}, errors.New("torn")
+		}
+		return rowEdit{drop: true}, nil
+	})
+
+	// Assert
+	if err == nil || err.Error() != fmt.Sprintf("durable feed row %s/drop: torn", ws) {
+		t.Fatalf("editDurableRows = %v, want the refused row named with its cause", err)
+	}
+	if rows, err := s.DurableFeedRows(context.Background(), ws); err != nil || len(rows) != 3 {
+		t.Fatalf("DurableFeedRows = %d rows, %v; want all 3 standing", len(rows), err)
 	}
 }

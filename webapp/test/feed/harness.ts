@@ -45,6 +45,10 @@ import {
   type FoldMergeBubbleRequest,
   type FoldMergeBubbleResponse,
 } from "../../../proto/gen/ts/zettel/v1/endpoint_fold_merge_bubble_pb";
+import type {
+  ReadMergeTestsRunOutputRequest,
+  ReadMergeTestsRunOutputResponse,
+} from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
 import {
   SubmitPromptResponseSchema,
   type SubmitPromptRequest,
@@ -222,6 +226,10 @@ export interface FeedScript {
   selectFeedRow?: (req: SelectFeedRowRequest) => SelectFeedRowResponse;
   /** Answers FoldMergeBubble; a success when unscripted. */
   foldMergeBubble?: (req: FoldMergeBubbleRequest) => FoldMergeBubbleResponse;
+  /** Answers ReadMergeTestsRunOutput; a run whose row marks stored output must script it. */
+  readMergeTestsRunOutput?: (
+    req: ReadMergeTestsRunOutputRequest,
+  ) => ReadMergeTestsRunOutputResponse | Promise<ReadMergeTestsRunOutputResponse>;
   /** Answers SubmitPrompt (an outcome marker's resend); a minted turn when unscripted. */
   submitPrompt?: (req: SubmitPromptRequest) => SubmitPromptResponse;
   /** Answers OpenFeedImage; a success when unscripted. A throw is a transport failure. */
@@ -241,6 +249,7 @@ export interface FeedCalls {
   loadFeedThrough: LoadFeedThroughRequest[];
   selectFeedRow: SelectFeedRowRequest[];
   foldMergeBubble: FoldMergeBubbleRequest[];
+  readMergeTestsRunOutput: ReadMergeTestsRunOutputRequest[];
   submitPrompt: SubmitPromptRequest[];
   openFeedImage: OpenFeedImageRequest[];
   closeFeedImage: CloseFeedImageRequest[];
@@ -255,7 +264,7 @@ export interface Harness {
 
 /** A context whose client speaks to the scripted daemon. */
 export function harness(script: FeedScript = {}): Harness {
-  const calls: FeedCalls = { openFeed: [], watchFeed: [], getFeedPage: [], interrupt: [], loadFeedThrough: [], selectFeedRow: [], foldMergeBubble: [], submitPrompt: [], openFeedImage: [], closeFeedImage: [] };
+  const calls: FeedCalls = { openFeed: [], watchFeed: [], getFeedPage: [], interrupt: [], loadFeedThrough: [], selectFeedRow: [], foldMergeBubble: [], readMergeTestsRunOutput: [], submitPrompt: [], openFeedImage: [], closeFeedImage: [] };
   const channels = script.channels ?? new Map<string, Channel<WatchFeedResponse>>();
   const sink = new RecordingSink();
   const transport = createRouterTransport(({ service }) => {
@@ -313,6 +322,11 @@ export function harness(script: FeedScript = {}): Harness {
           script.foldMergeBubble?.(req) ??
           create(FoldMergeBubbleResponseSchema, { result: { case: "success", value: {} } })
         );
+      },
+      readMergeTestsRunOutput: (req) => {
+        calls.readMergeTestsRunOutput.push(req);
+        if (script.readMergeTestsRunOutput === undefined) throw new Error("the harness was asked for a run's output it was not scripted for");
+        return script.readMergeTestsRunOutput(req);
       },
       openFeedImage: (req) => {
         calls.openFeedImage.push(req);

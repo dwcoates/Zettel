@@ -330,7 +330,7 @@ func TestTheFreshSchemaIsWhatTheReplayProduces(t *testing.T) {
 // writes.
 func TestAFreshFileHoldsWhatTheReplayProduces(t *testing.T) {
 	// Arrange
-	want, err := createdBy(t, schemaDDL+fmt.Sprintf(`INSERT INTO layout (id, version) VALUES (1, %d);`, LayoutVersion))
+	want, err := createdBy(t, schemaDDL+fmt.Sprintf(`INSERT INTO layout (id, version, alone_through) VALUES (1, %d, %d);`, LayoutVersion, LayoutVersion))
 	if err != nil {
 		t.Fatalf("replay schemaDDL: %v", err)
 	}

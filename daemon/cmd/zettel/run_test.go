@@ -2890,3 +2890,49 @@ func TestABootsStandDownOfDisabledWorkspacesIsRecordedByWhatEndedIt(t *testing.T
 		})
 	}
 }
+
+// --- the move of the runs stored with their output inline -----------------
+
+// movingDB is a state client that is alone once ALONE closes, and counts the
+// moves asked of it.
+type movingDB struct {
+	wsm.DB
+	alone chan struct{}
+	moves int
+}
+
+func (d *movingDB) Alone() <-chan struct{} { return d.alone }
+
+func (d *movingDB) MoveMergeTestsRunOutputs(context.Context) error {
+	d.moves++
+	return nil
+}
+
+func TestMoveRunOutputsMovesThemOnceTheDaemonIsAlone(t *testing.T) {
+	// Arrange
+	db := &movingDB{alone: make(chan struct{})}
+	close(db.alone)
+
+	// Act
+	moveRunOutputs(context.Background(), db)
+
+	// Assert
+	if db.moves != 1 {
+		t.Fatalf("moved %d times, want once", db.moves)
+	}
+}
+
+func TestMoveRunOutputsOfADaemonThatEndsBeforeItIsAloneMovesNothing(t *testing.T) {
+	// Arrange
+	db := &movingDB{alone: make(chan struct{})}
+	serving, end := context.WithCancel(context.Background())
+	end()
+
+	// Act
+	moveRunOutputs(serving, db)
+
+	// Assert
+	if db.moves != 0 {
+		t.Fatalf("moved %d times, want none", db.moves)
+	}
+}
