@@ -62,6 +62,9 @@ dir="${1:-$PWD}"
 cd "$dir"
 
 if node_tree_complete "$PWD"; then
+    # An entry installed before the store's trees were read-only is made so by
+    # the first checkout that finds it whole.
+    node_store_seal_linked "$PWD"
     exit 0
 fi
 

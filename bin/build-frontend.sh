@@ -742,12 +742,16 @@ protected_keys() {
     done < <(worktree_roots)
 }
 
-# gc_collect NAME PATH — remove PATH, or under --dry-run say it would be, adding
-# it to the caller's freed_kb and removed (gc_store's). A PATH that cannot be
+# gc_collect NAME PATH ENTRY — remove PATH, the store entry ENTRY or a tree of
+# it, or under --dry-run say it would be, adding it to the caller's freed_kb and
+# removed (gc_store's). It holds ENTRY's repair lock, so it never removes what a
+# repair or a seal is working on: held by another, ENTRY is left for the next
+# sweep. An ENTRY to be removed whole is looked up once more under the lock, as a
+# checkout may have linked it since the sweep began. A PATH that cannot be
 # removed is said and left, and the sweep goes on: a sweep that stopped here
 # would fail the build it follows and leave its lock behind.
 gc_collect() {
-    local name="$1" path="$2" size
+    local name="$1" path="$2" entry="$3" size keys rc=0
     if ! size="$(entry_size_kb "$path")"; then
         echo "[build-frontend] gc: could not measure all of $path" >&2
     fi
@@ -755,8 +759,22 @@ gc_collect() {
     if [ "$DRY_RUN" -eq 1 ]; then
         echo "[build-frontend] gc: WOULD collect $name ($(human_kb "$size"))"
     else
+        if ! node_store_try_lock "$entry"; then
+            echo "[build-frontend] gc: keep $name (its entry's repair lock is not free)"
+            return 0
+        fi
+        if [ "$path" = "$entry" ]; then
+            keys="$(protected_keys)"
+            if grep -qxF "$(basename "$entry")" <<<"$keys"; then
+                echo "[build-frontend] gc: keep $name (referenced since the sweep began)"
+                node_store_unlock "$entry"
+                return 0
+            fi
+        fi
         echo "[build-frontend] gc: collecting $name ($(human_kb "$size"))"
-        if ! rm -rf "$path"; then
+        node_store_remove "$path" || rc=1
+        node_store_unlock "$entry"
+        if [ "$rc" -ne 0 ]; then
             echo "[build-frontend] gc: could not remove $path" >&2
             return 0
         fi
@@ -804,7 +822,7 @@ gc_store() {
         if grep -qxF "$base" "$keep_file"; then
             [ "$VERBOSE" -eq 1 ] && echo "[build-frontend] gc: keep $base (referenced)"
             while IFS= read -r tree; do
-                gc_collect "$base's retired tree $(basename "$tree")" "$tree"
+                gc_collect "$base's retired tree $(basename "$tree")" "$tree" "$entry"
             done < <(node_store_retired_trees "$entry")
             continue
         fi
@@ -815,7 +833,7 @@ gc_store() {
             continue
         fi
 
-        gc_collect "$base" "$entry"
+        gc_collect "$base" "$entry" "$entry"
     done
 
     rm -f "$keep_file"

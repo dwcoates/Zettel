@@ -22,8 +22,9 @@
 # never by whether a directory exists.
 #
 # HOW A REPAIR IS SAFE.
-#   - EXCLUSIVE PER ENTRY. `mkdir <store>/.<entry>.lock` is the lock (atomic
-#     everywhere; flock(1) does not exist on macOS), holding the holder's pid.
+#   - EXCLUSIVE PER ENTRY. The directory `<store>/.<entry>.lock` is the lock,
+#     renamed into place with its holder's pid in it (flock(1) does not exist on
+#     macOS). The store's gc takes it too, before it removes anything of ENTRY.
 #     A second repairer WAITS for it, then re-checks: the entry the first one
 #     repaired is healthy, and the second skips. A lock whose pid is dead is
 #     broken, loudly. The wait is bounded
@@ -44,6 +45,15 @@
 #   - NOTHING RUNS `npm ci` THROUGH A SYMLINK. The install's cwd is the fresh
 #     tree, whose node_modules does not exist yet.
 #   - The trees live INSIDE the entry, so the store's gc removes them with it.
+#
+# A FINISHED TREE IS READ-ONLY (node_store_seal). Every directory and file of it
+# loses its write permission, node_modules itself and its .package-lock.json
+# included, so an npm command run through a checkout's link fails instead of
+# changing what every other checkout runs on. On 2026-12-23 `npm install
+# --package-lock-only` rewrote a shared .package-lock.json that way, and every
+# gate then reran the webapp and e2e tests. Only NODE_STORE_WRITABLE_DIRS stay
+# writable. Whatever removes a tree goes through node_store_remove, which gives
+# the permission back first. A private install is never sealed.
 #
 # Every repair line goes to stderr with the `[node-store]` prefix, and a repair
 # is always announced, with why: it means a tree other checkouts were running on
@@ -69,6 +79,20 @@ NODE_STORE_PACKAGES=(agent-shim/claude/shim webapp tree-sitter-tldr)
 # as tree-sitter-cli's postinstall did for 30+ minutes on 2026-11-09 (a bare
 # https.get with no timeout) and held the merge queue with it.
 NODE_STORE_INSTALL_SECS="${ZETTEL_NODE_INSTALL_SECS:-50}"
+
+# NODE_STORE_WRITABLE_DIRS — the directories of a sealed tree's node_modules
+# that stay writable, because a tool keeps its own files there. THE ONE LIST,
+# read from the installed tools on 2026-12-24:
+#   .cache         jiti's compiled configs (knip's too, under its --cache flag)
+#   .vite          vite's default cache, and vitest's results in it
+#   .vite-temp     vite bundles a config here before importing it
+#   .vitest-cache  vitest's default module cache; no config here uses it any
+#                  more, but a branch from before 2026-12-24 still does
+# A name added here reaches only the trees locked after it.
+# eslint, typescript, esbuild, stryker and tree-sitter write nothing here, nor
+# do `npm ls` and `npm run`. vitest writes .vitest only when it cannot write the
+# user's own data directory, which has never happened to a tree of the store.
+NODE_STORE_WRITABLE_DIRS=(.cache .vite .vite-temp .vitest-cache)
 
 # NODE_STORE_RETIRED_MINS — how long a tree a repair replaced is kept, in
 # minutes: a day, far past the longest test run or build that may have started
@@ -187,7 +211,7 @@ node_store_link() {
     fi
     if [ -n "$linked" ] && [ "$(basename "$linked")" = "$(basename "$entry")" ]; then
         if ! node_store_repair "$linked" "$dir"; then
-            node_store_say "the store entry $linked that $dir links is broken and could not be repaired"
+            node_store_say "the store entry $linked that $dir links could not be repaired or made read-only"
             return 1
         fi
         return 0
@@ -364,29 +388,70 @@ node_store_rename_over() {
     fi
 }
 
-# node_store_lock ENTRY — take ENTRY's exclusive repair lock, waiting for a
-# live holder and breaking a dead one's. Fails, loudly, when the wait times out,
-# and at once when the lock cannot be made for any reason but a holder having
-# it: a directory this process may not write never becomes writable by waiting.
+# node_store_lock_path ENTRY — ENTRY's repair lock.
+node_store_lock_path() {
+    printf '%s/.%s.lock\n' "$(dirname "$1")" "$(basename "$1")"
+}
+
+# node_store_lock_holder LOCK — print the pid LOCK names, or nothing. An older
+# version of this script keeps it in a file `pid` instead.
+node_store_lock_holder() {
+    local marker
+    for marker in "$1"/holder.*; do
+        [ -e "$marker" ] || continue
+        printf '%s\n' "${marker##*.}"
+        return 0
+    done
+    [ ! -f "$1/pid" ] || cat "$1/pid" 2>/dev/null || true
+}
+
+# node_store_try_lock ENTRY — take ENTRY's repair lock if nobody holds it,
+# breaking a dead holder's. Answers 1 when a live process holds it, and 2,
+# loudly, when the lock cannot be made for any other reason.
+#
+# THE LOCK IS A DIRECTORY HOLDING ONE FILE NAMED BY ITS HOLDER'S PID, made
+# beside its place and renamed into it. rename(2) replaces no directory that
+# holds anything, so only one process gets it, and it never stands without its
+# holder's name. Breaking it removes the dead holder's file alone, so whoever
+# took it meanwhile keeps it. A lock with no name in it, which an older version
+# of this script killed half way leaves, is replaced.
+node_store_try_lock() {
+    local lock mine holder refusal rc=0
+    lock="$(node_store_lock_path "$1")"
+    mine="$lock.$$"
+    holder="$(node_store_lock_holder "$lock")"
+    if [ -n "$holder" ]; then
+        kill -0 "$holder" 2>/dev/null && return 1
+        node_store_say "breaking $lock: its holder (pid $holder) is gone"
+        rm -f "$lock/holder.$holder" "$lock/pid"
+    fi
+    if ! refusal="$( { mkdir -p "$mine" && : > "$mine/holder.$$"; } 2>&1 )"; then
+        node_store_say "could not take the repair lock $lock: $refusal"
+        return 2
+    fi
+    refusal="$(perl -MErrno=ENOTEMPTY,EEXIST -e '
+        rename($ARGV[0], $ARGV[1]) and exit 0;
+        exit 1 if $! == ENOTEMPTY || $! == EEXIST;
+        print "$!";
+        exit 2;
+    ' "$mine" "$lock")" || rc=$?
+    [ "$rc" -eq 0 ] || rm -rf "$mine"
+    [ "$rc" -le 1 ] || node_store_say "could not take the repair lock $lock: $refusal"
+    return "$rc"
+}
+
+# node_store_lock ENTRY — take ENTRY's repair lock, waiting for a live holder.
+# Fails, loudly, when the wait times out, and at once when the lock cannot be
+# made for any reason but a holder having it: a directory this process may not
+# write never becomes writable by waiting.
 node_store_lock() {
-    local entry="$1" lock holder refusal waited=0 announced=0
+    local entry="$1" lock holder rc waited=0 announced=0
     local limit="${ZETTEL_NODE_STORE_REPAIR_WAIT_SECS:-900}"
-    lock="$(dirname "$entry")/.$(basename "$entry").lock"
+    lock="$(node_store_lock_path "$entry")"
     mkdir -p "$(dirname "$entry")"
-    while ! refusal="$(LC_ALL=C mkdir "$lock" 2>&1)"; do
-        case "$refusal" in
-            *"File exists"*) ;;
-            *)
-                node_store_say "could not take the repair lock $lock: $refusal"
-                return 1
-                ;;
-        esac
-        holder="$(cat "$lock/pid" 2>/dev/null || true)"
-        if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then
-            node_store_say "breaking $lock: its holder (pid $holder) is gone"
-            rm -rf "$lock"
-            continue
-        fi
+    while rc=0; node_store_try_lock "$entry" || rc=$?; [ "$rc" -ne 0 ]; do
+        [ "$rc" -eq 1 ] || return 1
+        holder="$(node_store_lock_holder "$lock")"
         if [ "$announced" -eq 0 ]; then
             node_store_say "waiting for the repair of $entry that pid ${holder:-unknown} holds ($lock)"
             announced=1
@@ -398,20 +463,85 @@ node_store_lock() {
         sleep 0.2
         waited=$((waited + 1))
     done
-    echo "$$" > "$lock/pid"
 }
 
-# node_store_unlock ENTRY — release ENTRY's repair lock.
+# node_store_unlock ENTRY — release ENTRY's repair lock, which this process
+# holds. It is renamed away whole, so it is never seen empty, as an abandoned
+# one is.
 node_store_unlock() {
-    rm -rf "$(dirname "$1")/.$(basename "$1").lock"
+    local lock
+    lock="$(node_store_lock_path "$1")"
+    mv "$lock" "$lock.$$" && rm -rf "$lock.$$"
+}
+
+# node_store_sealed MODULES — succeed when the tree at MODULES (a node_modules)
+# is sealed. Its .package-lock.json is the last file node_store_seal takes the
+# permission from, so that one file answers for the whole tree.
+node_store_sealed() {
+    [ -f "$1/.package-lock.json" ] && [ -z "$(find "$1/.package-lock.json" -maxdepth 0 -perm -u+w)" ]
+}
+
+# node_store_seal MODULES — take write permission off the tree at MODULES (a
+# node_modules), but for NODE_STORE_WRITABLE_DIRS, which are made first.
+#
+# SAFE WHILE TESTS RUN FROM THE TREE: reading and running need no write
+# permission, and what a tool does write is in a directory never touched here.
+# A seal cut short leaves .package-lock.json writable, so the next one finishes
+# it.
+node_store_seal() {
+    local name keep=()
+    for name in "${NODE_STORE_WRITABLE_DIRS[@]}"; do
+        # Never `mkdir -p`: a tree that is gone must not come back empty.
+        [ -d "$1/$name" ] || mkdir "$1/$name" || [ -d "$1/$name" ] || return 1
+        keep+=(-path "./$name" -prune -o)
+    done
+    ( cd "$1" &&
+        find . "${keep[@]}" -path ./.package-lock.json -o ! -type l -perm -u+w -exec chmod a-w {} + &&
+        chmod a-w .package-lock.json )
+}
+
+# node_store_remove PATH — remove a tree or an entry of the store, sealed or
+# not. THE ONE WAY to remove either: `rm` cannot empty a directory it may not
+# write. The records get the permission back first, so a removal cut short
+# leaves a tree that reads as not sealed, and the next check seals it again.
+node_store_remove() {
+    [ -e "$1" ] || [ -L "$1" ] || return 0
+    find "$1" -name .package-lock.json ! -perm -u+w -exec chmod u+w {} + &&
+        find "$1" -type d ! -perm -u+w -exec chmod u+w {} + &&
+        rm -rf "$1"
+}
+
+# node_store_seal_healthy ENTRY — seal ENTRY, a healthy entry, when it was
+# installed before trees were sealed. It holds ENTRY's repair lock, so no repair
+# or removal meets a tree half sealed.
+node_store_seal_healthy() {
+    local entry="$1" rc=0
+    node_store_sealed "$entry/node_modules" && return 0
+    node_store_lock "$entry" || return 1
+    if ! node_store_sealed "$entry/node_modules"; then
+        node_store_say "making $entry read-only: it was installed before the store's trees were"
+        node_store_seal "$entry/node_modules" || rc=1
+    fi
+    node_store_unlock "$entry"
+    [ "$rc" -eq 0 ] || node_store_say "could not make $entry read-only"
+    return "$rc"
+}
+
+# node_store_seal_linked DIR — node_store_seal_healthy for the entry DIR's
+# complete node_modules links. A private install, or a link to anywhere but an
+# entry of the store, is left as it is.
+node_store_seal_linked() {
+    local entry
+    entry="$(node_store_entry_of_link "$1/node_modules")" || return 0
+    node_store_seal_healthy "$entry"
 }
 
 # node_store_install_tree ENTRY SOURCE — install SOURCE's manifests into a fresh
-# tree under ENTRY and swap ENTRY/node_modules onto it. The caller holds the
-# lock. Every step is checked explicitly, because a caller testing this in an
-# `if` has `set -e` suspended: a failure before the swap removes the fresh tree
-# and leaves the live node_modules untouched. The tree it replaces is RETIRED,
-# not removed (node_store_retired_trees).
+# tree under ENTRY, seal it, and swap ENTRY/node_modules onto it. The caller
+# holds the lock. Every step is checked explicitly, because a caller testing
+# this in an `if` has `set -e` suspended: a failure before the swap removes the
+# fresh tree and leaves the live node_modules untouched. The tree it replaces is
+# RETIRED, not removed (node_store_retired_trees).
 node_store_install_tree() {
     local entry="$1" source="$2" id tree live="" old=""
     id="$(date +%Y%m%d%H%M%S)-$$"
@@ -420,20 +550,26 @@ node_store_install_tree() {
     if ! node_store_copy_manifests "$source" "$tree" ||
             { [ "$source" != "$entry" ] && ! node_store_copy_manifests "$source" "$entry"; }; then
         node_store_say "could not copy $source's manifests into $entry"
-        rm -rf "$tree"
+        node_store_remove "$tree"
         return 1
     fi
     local verb=install
     [ -f "$tree/package-lock.json" ] && verb=ci
     if ! ( cd "$tree" && node_store_bounded "npm $verb of $entry" npm "$verb" --no-audit --no-fund >&2 ); then
-        rm -rf "$tree"
+        node_store_remove "$tree"
         return 1
     fi
     # JUDGED BEFORE THE SWAP: the tree it would replace may still be usable, and
     # is not given up for one that is no better.
     if ! node_tree_complete "$tree"; then
         node_store_say "the fresh install for $entry does not satisfy its lockfile: $(node_tree_problem "$tree")"
-        rm -rf "$tree"
+        node_store_remove "$tree"
+        return 1
+    fi
+    # Sealed before the swap, so no checkout ever links a tree it could write.
+    if ! node_store_seal "$tree/node_modules"; then
+        node_store_say "could not make the fresh tree $tree read-only"
+        node_store_remove "$tree"
         return 1
     fi
 
@@ -447,19 +583,19 @@ node_store_install_tree() {
     # meets it unlinked and old.
     if [ -d "$live" ] && ! touch "$live"; then
         node_store_say "could not mark $live as retired now"
-        rm -rf "$tree"
+        node_store_remove "$tree"
         return 1
     fi
     # A LEGACY real directory cannot be replaced by rename; it is moved aside
-    # first.
-    if [ -n "$old" ] && ! mv "$live" "$old"; then
+    # first, writable, since moving a directory rewrites its `..`.
+    if [ -n "$old" ] && { ! chmod u+w "$live" || ! mv "$live" "$old"; }; then
         node_store_say "could not move the broken $entry/node_modules aside"
-        rm -rf "$tree"
+        node_store_remove "$tree"
         return 1
     fi
     if ! node_store_point_link "$entry/node_modules" ".trees/$id/node_modules"; then
         node_store_say "could not swap $entry/node_modules onto the fresh tree"
-        rm -rf "$tree"
+        node_store_remove "$tree"
         return 1
     fi
     node_store_remove_retired "$entry"
@@ -486,7 +622,7 @@ node_store_retired_trees() {
 node_store_remove_retired() {
     local tree
     while IFS= read -r tree; do
-        if rm -rf "$tree"; then
+        if node_store_remove "$tree"; then
             node_store_say "removed $tree, retired more than a day ago"
         else
             node_store_say "the retired tree $tree could not be removed"
@@ -504,11 +640,15 @@ node_store_copy_manifests() {
 
 # node_store_repair ENTRY [CANDIDATE] — make ENTRY satisfy its lockfile,
 # installing it when absent and repairing it in place when broken. A healthy
-# entry is left exactly as it is. CANDIDATE is the checkout asking, whose
-# manifests are used when they key to ENTRY. Succeeds only with ENTRY healthy.
+# entry is left as it is, sealed if it was not yet. CANDIDATE is the checkout
+# asking, whose manifests are used when they key to ENTRY. Succeeds only with
+# ENTRY healthy and sealed.
 node_store_repair() {
     local entry="$1" candidate="${2:-}" source absent=0
-    node_store_entry_healthy "$entry" && return 0
+    if node_store_entry_healthy "$entry"; then
+        node_store_seal_healthy "$entry"
+        return
+    fi
     [ -d "$entry/node_modules" ] || [ -L "$entry/node_modules" ] || absent=1
 
     node_store_lock "$entry" || return 1
@@ -517,7 +657,8 @@ node_store_repair() {
     if node_store_entry_healthy "$entry"; then
         node_store_say "$entry was repaired concurrently; skipping"
         node_store_unlock "$entry"
-        return 0
+        node_store_seal_healthy "$entry"
+        return
     fi
     if ! source="$(node_store_manifest_source "$entry" "$candidate")"; then
         node_store_say "cannot repair $entry: it keeps no manifests and ${candidate:-no checkout} is not on its lockfile"

@@ -4,6 +4,7 @@ import "../../../bin/require-background.mjs";
 import { defineConfig } from "vitest/config";
 import { zettelViteServer } from "../../../bin/vite-server.mjs";
 import { protobufRuntimeAliases } from "./protobuf-runtime-aliases.js";
+import { viteCacheDir, vitestModuleCacheDir } from "./vite-cache.js";
 
 // The generated protobuf TS stubs live at proto/gen/ts, outside this
 // package. Vite's dev-server fs guard blocks files outside the project
@@ -14,7 +15,10 @@ import { protobufRuntimeAliases } from "./protobuf-runtime-aliases.js";
 export default defineConfig({
   resolve: { alias: protobufRuntimeAliases },
   server: zettelViteServer,
+  // Out of node_modules, which is a link into the read-only shared store.
+  cacheDir: viteCacheDir,
   test: {
+    fsModuleCachePath: vitestModuleCacheDir,
     // WORKER COUNT IS CAPPED. Vitest defaults to one worker per CPU, which is
     // a claim on the whole machine; measured on a 16-CPU host that is 2-5 GiB
     // for one run, and several concurrent runs took the box to a load average

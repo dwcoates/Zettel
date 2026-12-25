@@ -281,7 +281,7 @@ hand any more:
 - A broken entry (empty, partial or falsely recorded) is REPAIRED IN PLACE, by
   both `link_node_modules` and `ensure-deps.sh`, through the one repair path in
   `bin/lib-node-store.sh`:
-  - under an exclusive per-entry lock, `mkdir <store>/.<entry>.lock` (flock is
+  - under an exclusive per-entry lock, `<store>/.<entry>.lock` (flock is
     not on macOS); a second repairer waits, re-checks, and skips the entry the
     first one fixed; a dead holder's lock is broken, loudly;
   - the replaced tree is kept for a day for whatever still runs on it, then
@@ -291,6 +291,29 @@ hand any more:
     reader of the link never sees a half tree;
   - announced on stderr with the `[node-store]` prefix.
 - NOTHING EVER RUNS `npm ci` THROUGH A SYMLINK: that is what emptied the entry.
+- AN ENTRY'S TREE IS READ-ONLY (`node_store_seal`), so an npm command that
+  would change it through a checkout's link fails with `EACCES`. Only the
+  directories tools write to stay writable (`NODE_STORE_WRITABLE_DIRS`). Never
+  `chmod` a tree back: every worktree on that lockfile runs on it.
+  - `npm ci` changes nothing. `npm install --package-lock-only` fails too, but
+    by then npm may have rewritten this checkout's own lockfile.
+  - Plain `npm install` does not fail: npm removes the link and installs a
+    private `node_modules` here, which nothing links back. To return to the
+    store, remove `node_modules` and run `bin/build-frontend.sh deps`.
+- TO CHANGE A LOCKFILE, run npm away from the link, in a scratch directory,
+  and copy the result back. From the package's directory, with npm's own
+  arguments in place of `<package>`:
+
+  ```text
+  scratch="$(mktemp -d)"
+  cp package.json package-lock.json "$scratch"
+  (cd "$scratch" && npm install --package-lock-only <package>)
+  cp "$scratch/package.json" "$scratch/package-lock.json" .
+  ```
+
+  The next `bin/ensure-deps.sh` (every `pre*` hook runs it) installs the new
+  lockfile's own entry and links it; the old entry stays as it is for the
+  checkouts still on it.
 - `ensure-deps.sh` keeps the link when the repair works. A link to ANOTHER
   lockfile's entry is replaced by one to this lockfile's own, installed in the
   store when it is not there yet. It removes the link (never the entry) and
