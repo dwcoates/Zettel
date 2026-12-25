@@ -143,6 +143,14 @@ func (o *orchestrator) runBatchRound(ctx context.Context, repo wsm.RepoKey, fiel
 		}
 		return o.startBatch(ctx, q, fields)
 	}
+	// THE ORDINARY PATH GOES FIRST: a round asked for before the merges set aside
+	// for it were recorded runs again after, and would otherwise suspend the one
+	// just admitted (2026-12-25). The last of them to leave asks for the next.
+	if line.ordinary {
+		log.Debug(opBatching, "the queue's ordinary path has a merge to run; the next batch waits for it", fields)
+		o.kick(repo)
+		return nil
+	}
 	if len(line.direct) > 0 || mode.Batch != nil {
 		// WHAT IS LEFT OF A LANDED BATCH (a merge parked at its cold gate) takes
 		// the ordinary path once it can, beside what never needed a batch.
@@ -396,6 +404,8 @@ type waitingLine struct {
 	merges []waitingMerge
 	// direct are the ones the ordinary path takes, not noted as such before.
 	direct []ids.WorkspaceID
+	// ordinary is whether the ordinary path runs a merge, or has one to admit.
+	ordinary bool
 	// standing holds every merge in line, a parked one included.
 	standing map[ids.WorkspaceID]bool
 }
@@ -453,7 +463,9 @@ func (o *orchestrator) waitingLine(ctx context.Context, q checkedQueue, mode wsm
 		return waitingLine{}, err
 	}
 	out := waitingLine{standing: map[ids.WorkspaceID]bool{}}
+	_, out.ordinary, _ = nextInLine(batchAdmissible(mode, stored), o.awayOf)
 	for _, entry := range inLine(stored) {
+		out.ordinary = out.ordinary || entry.State == wsm.MergeAdmitted
 		out.standing[entry.Workspace] = true
 		if entry.State != wsm.MergeQueued || entry.Skipped() || entry.AheadFailed() || slices.Contains(mode.Direct, entry.Workspace) {
 			continue
