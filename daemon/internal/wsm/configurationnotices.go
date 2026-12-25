@@ -41,7 +41,7 @@ var errEmptyFeature = errors.New("a configuration notice always names its featur
 // defect in the caller and is refused.
 func (s *store) ClaimConfigurationNotice(ctx context.Context, id WorkspaceID, feature string) (bool, error) {
 	const op = "daemon.wsm.claim_configuration_notice"
-	fields := dlog.Context{"workspace": string(id), "feature": feature}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "feature": feature}
 	if feature == "" {
 		s.log.Error(op, "refused a configuration notice naming no feature", withError(fields, errEmptyFeature))
 		return false, errEmptyFeature
@@ -68,7 +68,7 @@ func (s *store) ClaimConfigurationNotice(ctx context.Context, id WorkspaceID, fe
 // later meeting tells the workspace again: the notice the claim was for was
 // never submitted. Releasing a claim that does not stand is not an error.
 func (s *store) ReleaseConfigurationNotice(ctx context.Context, id WorkspaceID, feature string) error {
-	return s.write(ctx, "daemon.wsm.release_configuration_notice", dlog.Context{"workspace": string(id), "feature": feature},
+	return s.write(ctx, "daemon.wsm.release_configuration_notice", dlog.Context{dlog.KeyWorkspaceID: string(id), "feature": feature},
 		func(ctx context.Context, tx *sql.Tx) error {
 			_, err := tx.ExecContext(ctx, `DELETE FROM configuration_notices WHERE workspace_id = ? AND feature = ?`, id, feature)
 			return err

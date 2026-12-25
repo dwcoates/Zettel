@@ -46,7 +46,7 @@ func (o *orchestrator) queueEntryOf(ctx context.Context, ws ids.WorkspaceID, op 
 			return wsm.MergeQueueEntry{}, false, nil
 		}
 		recordFailed(o.log(ctx, ws), op, logsite.Msg("could not tell where the workspace's merge stands in line"),
-			logsite.Msg("the read of where the workspace's merge stands in line ended when its caller went away"), dlog.Context{"workspace": string(ws)}, err)
+			logsite.Msg("the read of where the workspace's merge stands in line ended when its caller went away"), dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err)
 		return wsm.MergeQueueEntry{}, false, err
 	}
 	entry, err := o.entryOf(ctx, repo, ws)
@@ -55,7 +55,7 @@ func (o *orchestrator) queueEntryOf(ctx context.Context, ws ids.WorkspaceID, op 
 	}
 	if err != nil {
 		recordFailed(o.log(ctx, ws), op, logsite.Msg("could not read the queue entry of the workspace's merge"),
-			logsite.Msg("the read of the queue entry of the workspace's merge ended when its caller went away"), dlog.Context{"workspace": string(ws), "repo": string(repo)}, err)
+			logsite.Msg("the read of the queue entry of the workspace's merge ended when its caller went away"), dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}, err)
 		return wsm.MergeQueueEntry{}, false, err
 	}
 	return entry, true, nil
@@ -75,7 +75,7 @@ func (o *orchestrator) StepAsideForPrompt(ctx context.Context, ws ids.WorkspaceI
 		// takeOffQueue and dropQueued record their own failures.
 		return false, err
 	}
-	o.log(ctx, ws).Info(op, "the waiting merge stepped off its queue for an imperative prompt; its workspace's turn end puts it back in line", dlog.Context{"workspace": string(ws)})
+	o.log(ctx, ws).Info(op, "the waiting merge stepped off its queue for an imperative prompt; its workspace's turn end puts it back in line", dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	return true, nil
 }
 
@@ -84,7 +84,7 @@ func (o *orchestrator) RequeueSteppedAside(ctx context.Context, ws ids.Workspace
 	const op = "daemon.merge.requeue_stepped_aside"
 	rec, found, err := o.deps.DB.OffQueueMergeOf(ctx, ws)
 	if err != nil {
-		o.log(ctx, ws).Error(op, "could not read the workspace's request off its queue", dlog.Context{"workspace": string(ws), "error": err.Error()})
+		o.log(ctx, ws).Error(op, "could not read the workspace's request off its queue", dlog.Context{dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		return false, err
 	}
 	if !found || rec.Cause != string(CausePromptStepAside) {
@@ -94,7 +94,7 @@ func (o *orchestrator) RequeueSteppedAside(ctx context.Context, ws ids.Workspace
 	if _, err := o.Requeue(ctx, Requeue{Workspace: ws}); err != nil {
 		return false, err
 	}
-	o.log(ctx, ws).Info(op, "the merge that stepped aside for a prompt is back in line", dlog.Context{"workspace": string(ws)})
+	o.log(ctx, ws).Info(op, "the merge that stepped aside for a prompt is back in line", dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	return true, nil
 }
 
@@ -104,7 +104,7 @@ func (o *orchestrator) StepAsideTurnEnded(ctx context.Context, ws ids.WorkspaceI
 	const op = "daemon.merge.step_aside_turn_ended"
 	rec, found, err := o.deps.DB.OffQueueMergeOf(ctx, ws)
 	if err != nil {
-		o.log(ctx, ws).Error(op, "could not read the workspace's request off its queue after its turn ended", dlog.Context{"workspace": string(ws), "error": err.Error()})
+		o.log(ctx, ws).Error(op, "could not read the workspace's request off its queue after its turn ended", dlog.Context{dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		return
 	}
 	if !found || rec.Cause != string(CausePromptStepAside) {
@@ -112,11 +112,11 @@ func (o *orchestrator) StepAsideTurnEnded(ctx context.Context, ws ids.WorkspaceI
 	}
 	held, err := o.deps.DB.HeldPrompts(ctx, ws)
 	if err != nil {
-		o.log(ctx, ws).Error(op, "could not read the prompts the workspace still holds; the merge stays off its queue", dlog.Context{"workspace": string(ws), "error": err.Error()})
+		o.log(ctx, ws).Error(op, "could not read the prompts the workspace still holds; the merge stays off its queue", dlog.Context{dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		return
 	}
 	if len(held) > 0 {
-		o.log(ctx, ws).Debug(op, "the workspace still holds prompts; the merge stays off its queue", dlog.Context{"workspace": string(ws), "held": len(held)})
+		o.log(ctx, ws).Debug(op, "the workspace still holds prompts; the merge stays off its queue", dlog.Context{dlog.KeyWorkspaceID: string(ws), "held": len(held)})
 		return
 	}
 	// A failure is recorded by RequeueSteppedAside, and the request stands

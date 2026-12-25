@@ -32,7 +32,7 @@ CREATE TABLE workspace_book (
 func (s *store) WorkspaceBook(ctx context.Context, id WorkspaceID) (string, bool, error) {
 	var book string
 	found := false
-	err := s.read(ctx, "daemon.wsm.workspace_book", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.workspace_book", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		err := s.q(ctx).QueryRowContext(ctx, `SELECT book_agent_id FROM workspace_book WHERE workspace_id = ?`, id).Scan(&book)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
@@ -49,7 +49,7 @@ func (s *store) WorkspaceBook(ctx context.Context, id WorkspaceID) (string, bool
 // SetWorkspaceBook records BOOK as workspace ID's book, replacing any earlier
 // one (a rebind adopts another conversation's book).
 func (s *store) SetWorkspaceBook(ctx context.Context, id WorkspaceID, book string) error {
-	fields := dlog.Context{"workspace": string(id), "book": book}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "book": book}
 	if book == "" {
 		return fmt.Errorf("wsm: book of %s: a book names its agent", id)
 	}

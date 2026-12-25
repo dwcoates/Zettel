@@ -187,7 +187,7 @@ func (s *store) RecordMergeLanding(ctx context.Context, landing MergeLanding) (b
 	const op = "daemon.wsm.record_merge_landing"
 	fields := dlog.Context{
 		"repo": string(landing.Repo), "head": landing.Head, "path": string(landing.Path), "branch": landing.Branch,
-		"workspace": string(landing.Workspace), "landed_at": landing.LandedAt}
+		dlog.KeyWorkspaceID: string(landing.Workspace), "landed_at": landing.LandedAt}
 	if landing.Repo == "" || landing.Head == "" || landing.Branch == "" || landing.LandedAt.IsZero() || !landing.Path.valid() {
 		s.log.Error(op, "refused an incomplete landing record", withError(fields, ErrIncompleteLanding))
 		return false, ErrIncompleteLanding
@@ -293,7 +293,7 @@ func (s *store) TakeUnjudgedMergeLandings(ctx context.Context, repo RepoKey, unt
 // yet told how its deploy ended.
 func (s *store) UnjudgedLandingOf(ctx context.Context, repo RepoKey, ws WorkspaceID) (bool, error) {
 	const op = "daemon.wsm.unjudged_landing_of"
-	fields := dlog.Context{"repo": string(repo), "workspace": string(ws)}
+	fields := dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(ws)}
 	repo, err := s.normalizedRepoKey(op, repo, fields)
 	if err != nil {
 		return false, err

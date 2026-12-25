@@ -345,7 +345,7 @@ func TestDeliverFailures(t *testing.T) {
 			if !ok {
 				t.Fatalf("no error record %q: %+v", tc.message, f.logs.Records())
 			}
-			if record.Context["workspace"] != string(child) || record.Context["source"] != string(source) || record.Context["event"] != "created" {
+			if record.Context[dlog.KeyWorkspaceID] != string(child) || record.Context["source"] != string(source) || record.Context["event"] != "created" {
 				t.Errorf("record context = %+v, want the child, its source and the event", record.Context)
 			}
 		})

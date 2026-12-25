@@ -73,7 +73,7 @@ func TestWorkspaceFleetTransitionsRecordTheirBeforeAndAfter(t *testing.T) {
 			// Assert.
 			for _, record := range f.log.logger.Records()[beforeRecords:] {
 				if record.Level == "debug" && record.Operation == "daemon.workspace.state_transition" &&
-					record.Context["workspace"] == string(ws) && record.Context["state"] == tt.state &&
+					record.Context[dlog.KeyWorkspaceID] == string(ws) && record.Context["state"] == tt.state &&
 					reflect.DeepEqual(record.Context["before"], tt.before) && reflect.DeepEqual(record.Context["after"], tt.after) {
 					return
 				}
@@ -148,7 +148,7 @@ func TestFleetLifecycleEdgesRecordTheirCompletionAtInfo(t *testing.T) {
 			// Assert.
 			for _, record := range f.log.logger.Records()[before:] {
 				if record.Level == "info" && record.Operation == tt.operation && record.Message == tt.message &&
-					record.Context["workspace"] == string(ws) {
+					record.Context[dlog.KeyWorkspaceID] == string(ws) {
 					return
 				}
 			}

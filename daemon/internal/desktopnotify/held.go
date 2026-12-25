@@ -80,7 +80,7 @@ func (n *Notifier) Claim() Claim {
 	clear(n.held.banners)
 	n.heldMu.Unlock()
 	n.deps.Log.Info(opClaim, "a focus gain claimed the newest held banner", dlog.Context{
-		"held": held, "claimed": claim.Held, "workspace": string(claim.Target.ID),
+		"held": held, "claimed": claim.Held, dlog.KeyWorkspaceID: string(claim.Target.ID),
 	})
 	return claim
 }
@@ -104,5 +104,5 @@ func (n *Notifier) Drop(ws ids.WorkspaceID, reason string) {
 	_, held := n.held.banners[ws]
 	delete(n.held.banners, ws)
 	n.heldMu.Unlock()
-	n.deps.Log.Debug(opClaim, "let go of a workspace's held banner", dlog.Context{"workspace": string(ws), "reason": reason, "held": held})
+	n.deps.Log.Debug(opClaim, "let go of a workspace's held banner", dlog.Context{dlog.KeyWorkspaceID: string(ws), "reason": reason, "held": held})
 }

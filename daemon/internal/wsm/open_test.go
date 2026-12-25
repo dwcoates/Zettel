@@ -673,7 +673,7 @@ func TestReadRecordsACancelledCallerWithoutAnError(t *testing.T) {
 			// Act. A cancelled context makes the driver refuse the query; the
 			// background case is refused by the broken statement instead.
 			ctx := tc.ctx(t)
-			err := s.read(ctx, "daemon.wsm.test_read", dlog.Context{"workspace": string(ws.ID)},
+			err := s.read(ctx, "daemon.wsm.test_read", dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)},
 				func(ctx context.Context) error {
 					return s.q(ctx).QueryRowContext(ctx, "SELECT no_such_column FROM workspaces").Scan(new(int))
 				})
@@ -849,14 +849,14 @@ func TestAWriteWhoseRollbackFailsRecordsItAtError(t *testing.T) {
 	s, log := testStore(t)
 
 	// Act
-	_ = s.write(context.Background(), "daemon.wsm.test", dlog.Context{"workspace": "ws-1"}, commitBehindTheTx)
+	_ = s.write(context.Background(), "daemon.wsm.test", dlog.Context{dlog.KeyWorkspaceID: "ws-1"}, commitBehindTheTx)
 
 	// Assert
 	failures := rollbackFailures(log)
 	if len(failures) != 1 || failures[0].Level != "error" || failures[0].Operation != "daemon.wsm.test" {
 		t.Fatalf("rollback failure records = %+v, want one ERROR at the write's operation", failures)
 	}
-	if failures[0].Context["workspace"] != "ws-1" || !strings.Contains(failures[0].Context["error"].(string), "no transaction is active") {
+	if failures[0].Context[dlog.KeyWorkspaceID] != "ws-1" || !strings.Contains(failures[0].Context["error"].(string), "no transaction is active") {
 		t.Fatalf("context = %v, want the write's fields and SQLite's cause", failures[0].Context)
 	}
 }

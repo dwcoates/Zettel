@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"zettel/daemon/internal/dlog"
 )
 
 func countPtr(n uint32) *uint32 { return &n }
@@ -89,7 +91,7 @@ func TestSetLiveCommitCountRefusesAnUnknownWorkspace(t *testing.T) {
 	}
 	found := false
 	for _, r := range log.Records() {
-		if r.Operation == "daemon.wsm.set_live_commit_count" && r.Context["workspace"] == "absent" {
+		if r.Operation == "daemon.wsm.set_live_commit_count" && r.Context[dlog.KeyWorkspaceID] == "absent" {
 			found = true
 		}
 	}

@@ -157,13 +157,13 @@ func TestARemediationsDeployOwesTheLeadsCompactionBeforeTheRollout(t *testing.T)
 	}{
 		{name: "an owed compaction is recorded at INFO", level: "info",
 			message: "owed the merge queue lead's compaction to its next start",
-			context: dlog.Context{"workspace": "ws-fixer", "owed": true}},
+			context: dlog.Context{dlog.KeyWorkspaceID: "ws-fixer", "owed": true}},
 		{name: "a lead with nothing to compact is recorded at INFO", notOwed: true, level: "info",
 			message: "owed the merge queue lead's compaction to its next start",
-			context: dlog.Context{"workspace": "ws-fixer", "owed": false}},
+			context: dlog.Context{dlog.KeyWorkspaceID: "ws-fixer", "owed": false}},
 		{name: "a compaction that cannot be owed is recorded at ERROR and the rollout still starts", oweErr: errors.New("database is locked"), level: "error",
 			message: "the merge queue lead's compaction could not be owed to its next start",
-			context: dlog.Context{"workspace": "ws-fixer", "error": "database is locked"}},
+			context: dlog.Context{dlog.KeyWorkspaceID: "ws-fixer", "error": "database is locked"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1490,7 +1490,7 @@ func TestAFinishIsTakenUpOnlyWhereItsWorkspaceIsServed(t *testing.T) {
 				t.Fatalf("finish %+v, want it left deploying, where it stood", f)
 			}
 			rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployCheck, Message: notServedMessage(tt.standing)})
-			if !ok || rec.Context["workspace"] != "ws-fixer" || rec.Context["standing"] != tt.standing.String() || rec.Context["finish_step"] != string(wsm.RemediationDeploying) {
+			if !ok || rec.Context[dlog.KeyWorkspaceID] != "ws-fixer" || rec.Context["standing"] != tt.standing.String() || rec.Context["finish_step"] != string(wsm.RemediationDeploying) {
 				t.Fatalf("records = %v, want the finish passed over at INFO, naming its workspace, standing and step", h.logs.Records())
 			}
 		})

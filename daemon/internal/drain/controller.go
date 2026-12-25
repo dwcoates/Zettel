@@ -193,7 +193,7 @@ func (c *controller) holdForSchedule(ctx context.Context, fields dlog.Context) {
 			// Another holder has the lease; its own policy already parks or
 			// refuses intake, so the drain needs none of its own.
 			c.log.Debug(opSchedule, "a workspace's lease is already held; leaving it as it stands",
-				dlog.Merge(fields, dlog.Context{"workspace": string(ws.ID), "cause": err.Error()}))
+				dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "cause": err.Error()}))
 			continue
 		}
 		taken[ws.ID] = lease.ID
@@ -217,7 +217,7 @@ func (c *controller) releaseScheduleHolds(ctx context.Context, operation string,
 	for ws, lease := range taken {
 		if err := c.deps.DB.ReleaseLease(context.WithoutCancel(ctx), lease); err != nil {
 			c.log.Warn(operation, "could not release a schedule's drain hold",
-				dlog.Merge(fields, dlog.Context{"workspace": string(ws), "lease": string(lease), "cause": err.Error()}))
+				dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws), "lease": string(lease), "cause": err.Error()}))
 			continue
 		}
 		c.leaseChanged(ws)
@@ -435,7 +435,7 @@ func (c *controller) standEverySessionDown(ctx context.Context) {
 		return
 	}
 	for _, ws := range workspaces {
-		fields := dlog.Context{"workspace": string(ws.ID)}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)}
 		standDown, cancel := context.WithTimeout(shimlife.WithStandDown(context.WithoutCancel(ctx), shimlife.StandDownShutdown), c.deps.StandBound)
 		err := c.deps.Stand.KillSession(standDown, ws.ID, true)
 		cancel()
@@ -525,7 +525,7 @@ func (c *controller) fire(f *firing, s wsm.DrainSchedule) error {
 	for _, ws := range workspaces {
 		if lease, own := standing[ws.ID]; own {
 			c.log.Debug(opFire, "the standing schedule's own drain hold already holds this workspace",
-				dlog.Merge(fields, dlog.Context{"workspace": string(ws.ID), "lease": string(lease)}))
+				dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "lease": string(lease)}))
 			continue
 		}
 		lease, err := c.deps.DB.AcquireLease(ctx, ws.ID, wsm.HolderDrain, wsm.PolicyHold)
@@ -538,17 +538,17 @@ func (c *controller) fire(f *firing, s wsm.DrainSchedule) error {
 			// ordinary course.
 			c.log.Info(opFire, "a workspace's lease is held by another holder; the drain will wait on it as it stands",
 				dlog.Merge(fields, dlog.Context{
-					"workspace": string(ws.ID), "holder": otherHolder.Holder.String(), "lease": string(otherHolder.Lease),
+					dlog.KeyWorkspaceID: string(ws.ID), "holder": otherHolder.Holder.String(), "lease": string(otherHolder.Lease),
 				}))
 			continue
 		case err != nil:
 			c.log.Error(opFire, "could not take the drain hold on a workspace; the drain waits on it unheld",
-				dlog.Merge(fields, dlog.Context{"workspace": string(ws.ID), "cause": err.Error()}))
+				dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "cause": err.Error()}))
 			continue
 		}
 		held = append(held, lease)
 		c.log.Debug(opFire, "took the drain hold on a workspace",
-			dlog.Merge(fields, dlog.Context{"workspace": string(ws.ID), "lease": string(lease.ID)}))
+			dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "lease": string(lease.ID)}))
 	}
 
 	// THE HOLDS TAKEN HERE LIVE AS LONG AS THIS FIRE AND NO LONGER. A freeness
@@ -578,17 +578,17 @@ func (c *controller) fire(f *firing, s wsm.DrainSchedule) error {
 	for _, ws := range workspaces {
 		if c.deps.Freeness.Free(ws.ID) {
 			c.log.Debug(opFire, "a workspace was already free",
-				dlog.Merge(fields, dlog.Context{"workspace": string(ws.ID)}))
+				dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)}))
 			continue
 		}
 		c.log.Info(opFire, "waiting for a workspace to fall free; nothing is interrupted",
-			dlog.Merge(fields, dlog.Context{"workspace": string(ws.ID)}))
+			dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)}))
 		if err := c.deps.Freeness.AwaitFree(ctx, ws.ID); err != nil {
 			if c.fireWithdrawn(f) {
 				return errFireWithdrawn
 			}
 			c.log.Error(opFire, "the freeness wait ended before the workspace fell free",
-				dlog.Merge(fields, dlog.Context{"workspace": string(ws.ID), "cause": err.Error()}))
+				dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "cause": err.Error()}))
 			return fmt.Errorf("drain: fire: wait for %q: %w", ws.ID, err)
 		}
 	}

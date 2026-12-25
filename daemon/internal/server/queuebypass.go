@@ -120,13 +120,13 @@ const bypassReminder = "this workspace holds its repository's queue bypass mode,
 func (s *server) refuseWhileBypassing(ctx context.Context, log dlog.Logger, rpc string, resp proto.Message, ws ids.WorkspaceID, what string) (*connect.Error, bool, error) {
 	standing, err := s.deps.DB.QueueBypass(ctx, ws)
 	if err != nil {
-		log.Error(rpc, "could not read whether the requester holds the queue bypass mode; nothing was dispatched", dlog.Context{"workspace": string(ws), "cause": err.Error()})
+		log.Error(rpc, "could not read whether the requester holds the queue bypass mode; nothing was dispatched", dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 		return nil, false, fmt.Errorf("%s: read the queue bypass standing of %s: %w", rpc, ws, err)
 	}
 	if !standing.Holds {
 		return nil, false, nil
 	}
-	log.Info(rpc, "refused a dispatch from a workspace holding the queue bypass mode", dlog.Context{"workspace": string(ws), "dispatch": what})
+	log.Info(rpc, "refused a dispatch from a workspace holding the queue bypass mode", dlog.Context{dlog.KeyWorkspaceID: string(ws), "dispatch": what})
 	return s.refuse(log, rpc, resp, s.fill(refusal{Arm: ArmRequesterBypassingQueue,
 		Reason: what + " refused: " + bypassReminder, Fields: map[string]any{"detail": what + " refused: " + bypassReminder}})), true, nil
 }

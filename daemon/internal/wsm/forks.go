@@ -217,7 +217,7 @@ type ForkLineage struct {
 // PutPendingFork records that a workspace is to be forked from its parent.
 func (s *store) PutPendingFork(ctx context.Context, fork PendingFork) error {
 	const op = "daemon.wsm.put_pending_fork"
-	fields := dlog.Context{"workspace": string(fork.Workspace), "parent": string(fork.Parent), "parent_vendor_session_id": fork.ParentVendorSessionID,
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(fork.Workspace), "parent": string(fork.Parent), "parent_vendor_session_id": fork.ParentVendorSessionID,
 		"parent_dir": fork.Transcript.Dir, "parent_account_root": fork.Transcript.AccountRoot}
 	if err := validPendingFork(fork); err != nil {
 		s.log.Error(op, "refused a pending fork whose workspace, parent and conversation disagree", withError(fields, err))
@@ -234,7 +234,7 @@ func (s *store) PendingFork(ctx context.Context, id WorkspaceID) (PendingFork, b
 		out   PendingFork
 		found bool
 	)
-	err := s.read(ctx, "daemon.wsm.pending_fork", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.pending_fork", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var (
 			parent                              string
 			parentVendor, parentDir, parentRoot sql.NullString
@@ -262,7 +262,7 @@ func (s *store) PendingFork(ctx context.Context, id WorkspaceID) (PendingFork, b
 func (s *store) ResolveFork(ctx context.Context, vendorSessionID string, lineage ForkLineage) error {
 	const op = "daemon.wsm.resolve_fork"
 	fields := dlog.Context{
-		"workspace": string(lineage.Workspace), "parent": string(lineage.Parent),
+		dlog.KeyWorkspaceID: string(lineage.Workspace), "parent": string(lineage.Parent),
 		"vendor_session_id": vendorSessionID, "parent_book": lineage.ParentBook,
 		"through_ms": lineage.ThroughMs, "uninherited_turns": len(lineage.Uninherited),
 	}
@@ -330,7 +330,7 @@ const maxForkDepth = 256
 // bind, so nothing lies past it.
 func (s *store) Lineage(ctx context.Context, id WorkspaceID) ([]ForkLineage, error) {
 	var out []ForkLineage
-	err := s.read(ctx, "daemon.wsm.fork_lineage", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.fork_lineage", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		type key struct {
 			ws   WorkspaceID
 			conv string

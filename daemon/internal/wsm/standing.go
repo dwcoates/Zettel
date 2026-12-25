@@ -71,7 +71,7 @@ func (StandingParked) String() string { return "parked" }
 func (s *store) Standing(ctx context.Context, id WorkspaceID) (Standing, error) {
 	const op = "daemon.wsm.standing"
 	var out Standing
-	err := s.read(ctx, op, dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		q := s.q(ctx)
 		remote, err := readRemoteControl(ctx, q, id)
 		if err != nil {
@@ -87,7 +87,7 @@ func (s *store) Standing(ctx context.Context, id WorkspaceID) (Standing, error) 
 		case parked && remote.On:
 			err := fmt.Errorf("wsm: workspace %s is parked with remote control on: %w", id, ErrRemoteControlOn)
 			s.log.Error(op, "the workspace's standing is both parked and in remote control", dlog.Context{
-				"workspace": string(id), "invariant_violation": "a workspace never parks with remote control on", "cause": err.Error(),
+				dlog.KeyWorkspaceID: string(id), "invariant_violation": "a workspace never parks with remote control on", "cause": err.Error(),
 			})
 			return err
 		case parked:

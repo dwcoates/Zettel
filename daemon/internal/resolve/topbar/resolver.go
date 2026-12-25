@@ -823,12 +823,12 @@ func (r *resolver) RequestSignIn(ws ids.WorkspaceID) {
 	if root == "" {
 		r.log.Global().Error("daemon.topbar.request_sign_in",
 			"a sign-in was found needed for a workspace whose account root the topbar was never told; the login cannot be asked for",
-			dlog.Context{"workspace": string(ws)})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		return
 	}
 	var id string
 	r.eachStrip("daemon.topbar.request_sign_in", logsite.Msg("the account must sign in again; every strip spending as it asks for the login"),
-		dlog.Context{"config_dir": root, "workspace": string(ws)},
+		dlog.Context{"config_dir": root, dlog.KeyWorkspaceID: string(ws)},
 		func() {
 			r.signInSeq++
 			id = strconv.FormatUint(r.signInSeq, 10)

@@ -545,7 +545,7 @@ func TestHandoverSkipsASessionlessForeignWorkspaceAtDebug(t *testing.T) {
 	// Assert
 	skips := 0
 	for _, rec := range h.log.Records() {
-		if rec.Operation == opHandover && rec.Context["workspace"] == string(theirs) && strings.Contains(rec.Message, "it is not handed over") {
+		if rec.Operation == opHandover && rec.Context[dlog.KeyWorkspaceID] == string(theirs) && strings.Contains(rec.Message, "it is not handed over") {
 			if rec.Level != dlog.LevelDebug {
 				t.Fatalf("skip record level = %q, want debug", rec.Level)
 			}
@@ -3143,7 +3143,7 @@ func TestOpenAdoptionFaultThatCannotBeWrittenSaysSoAtError(t *testing.T) {
 	}
 
 	// Act
-	h.c.openAdoptionFault(context.Background(), ws, opHandover, "the detail", nil, dlog.Context{"workspace": string(ws)})
+	h.c.openAdoptionFault(context.Background(), ws, opHandover, "the detail", nil, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
 	// Assert
 	if !loggedError(h.log, opHandover, "could not record the workspace's failed adoption") {

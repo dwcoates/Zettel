@@ -144,7 +144,7 @@ func (o *orchestrator) leadStanding(ctx context.Context, r leadRole, repo wsm.Re
 // end before the pass does, and the pass is bounded by the deploy check's
 // lifetime (enterDeployCheck), which the daemon's exit cuts.
 func (o *orchestrator) checkAdopted(ctx context.Context, ws ids.WorkspaceID) {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	var (
 		repo   wsm.RepoKey
 		isLead bool

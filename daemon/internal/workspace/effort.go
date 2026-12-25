@@ -482,12 +482,12 @@ func (v *verbs) publishEffortSettings(log dlog.Logger, record wsm.Workspace, con
 	settings, err := v.deps.ReadEffortSettings(configDir)
 	if err != nil {
 		log.Error(opEffortSettings, "the config root's settings file could not be read for its effort level", dlog.Context{
-			"workspace": string(record.ID), "config_dir": configDir, "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(record.ID), "config_dir": configDir, "cause": err.Error(),
 		})
 		settings = claudesettings.Effort{Path: settings.Path}
 	}
 	log.Info(opEffortSettings, "read the config root's persisted effort level", dlog.Context{
-		"workspace":           string(record.ID),
+		dlog.KeyWorkspaceID:   string(record.ID),
 		"path":                settings.Path,
 		"effort_level":        effortlevel.Word(settings.Default),
 		"model_settings_keys": len(settings.PerModel),

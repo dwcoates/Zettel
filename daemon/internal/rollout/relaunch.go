@@ -37,7 +37,7 @@ const FaultRelaunchFailed = health.KindResumeFailed
 // drains the workspace while the engine below runs. What this package owns is
 // the engine itself (shimBounce).
 func (c *controller) BounceShim(ctx context.Context, ws ids.WorkspaceID, reason RelaunchReason, force bool, endWork func(context.Context), done func(error)) (bounce.Decision, error) {
-	fields := dlog.Context{"workspace": string(ws), "reason": string(reason), "force": force}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "reason": string(reason), "force": force}
 	if c.deferToTakeBack(ws, func() {
 		// A refused request never calls its Done, and this asker has gone on.
 		if _, err := c.BounceShim(context.WithoutCancel(ctx), ws, reason, force, endWork, done); err != nil && done != nil {
@@ -146,7 +146,7 @@ func (c *controller) BounceShim(ctx context.Context, ws ids.WorkspaceID, reason 
 // that means to resume the same context moments later.
 func (c *controller) shimBounce(reason RelaunchReason, force bool, endWork func(context.Context)) bounce.Func {
 	return func(ctx context.Context, ws ids.WorkspaceID) error {
-		fields := dlog.Context{"workspace": string(ws), "reason": string(reason), "force": force}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "reason": string(reason), "force": force}
 
 		old, hasOld := c.deps.Shims.Client(ws)
 		// A MERGE IN FLIGHT DEFERS AN UNFORCED STALE-BUILD BOUNCE. The merge
@@ -909,7 +909,7 @@ func (c *controller) ShimReported(ws ids.WorkspaceID, build string) {
 		// the contract said so — exactly the shim a deploy must not leave
 		// alone. It is said out loud, and judged stale below.
 		c.log.Error(opStaleness, "the shim reported no build; it cannot be proven current, so it is judged stale",
-			dlog.Context{"workspace": string(ws)})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	}
 	c.judgeStaleAsync(ws, judgedForShimReport)
 }
@@ -927,7 +927,7 @@ func (c *controller) judgeStaleAsync(ws ids.WorkspaceID, why staleTrigger) {
 			c.releaseStrandedHolds(ctx, holdsOf{only: []ids.WorkspaceID{ws}}, dlog.Context{"found_at": "shim_report"})
 		}
 		if _, err := c.checkStale(ctx, ws, c.takeoverForce(ws), why); err != nil {
-			c.log.Error(opStaleness, "the reported shim build could not be judged", dlog.WithCause(dlog.Context{"workspace": string(ws), "judged_for": string(why)}, err))
+			c.log.Error(opStaleness, "the reported shim build could not be judged", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws), "judged_for": string(why)}, err))
 		}
 	})
 }
@@ -965,7 +965,7 @@ func (c *controller) CheckStaleness(ctx context.Context, ws ids.WorkspaceID, for
 // a bounce started then would race the adoption for the shim; the adoption's
 // own end re-runs this check.
 func (c *controller) checkStale(ctx context.Context, ws ids.WorkspaceID, force bool, why staleTrigger) (StaleCheck, error) {
-	fields := dlog.Context{"workspace": string(ws), "force": force, "judged_for": string(why)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "force": force, "judged_for": string(why)}
 	if standing := c.Standing(ws); standing != StandingOwned {
 		c.log.Debug(opStaleness, "the workspace is not this daemon's to bounce yet; its adoption re-checks it",
 			dlog.Merge(fields, dlog.Context{"standing": standing.String()}))
@@ -1144,6 +1144,6 @@ func (c *controller) settleStaleBounce(ws ids.WorkspaceID, err error) {
 // a side effect.
 func (c *controller) ReloadWebapp(_ context.Context, ws ids.WorkspaceID) error {
 	c.deps.Pusher.PushReloadWebapp(ws)
-	c.log.Info(opReloadWebap, "pushed the webapp reload", dlog.Context{"workspace": string(ws)})
+	c.log.Info(opReloadWebap, "pushed the webapp reload", dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	return nil
 }

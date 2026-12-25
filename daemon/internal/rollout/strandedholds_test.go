@@ -116,7 +116,7 @@ func TestOnlyAHoldNoRunningDaemonWillReleaseIsReleased(t *testing.T) {
 			wantHold(t, h, ws, "")
 			wantToldOfHold(t, h, ws)
 			rec, found := dlog.FindRecord(records(h.log, opReleaseGone), dlog.RecordQuery{Level: dlog.LevelInfo, Message: releasedHold})
-			if !found || rec.Context["workspace"] != string(ws) || rec.Context["lease"] != string(hold) {
+			if !found || rec.Context[dlog.KeyWorkspaceID] != string(ws) || rec.Context["lease"] != string(hold) {
 				t.Fatalf("record = %+v (%v), want the release at INFO naming the workspace and the hold", rec, found)
 			}
 		})

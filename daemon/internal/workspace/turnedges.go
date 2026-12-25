@@ -43,7 +43,7 @@ type TurnEdgeRunner struct {
 func newTurnEdgeRunner(edge turnEdge, op string, untold logsite.Message, failed logsite.Message, carry func(ctx context.Context, ws ids.WorkspaceID) error, log dlog.Logger) *TurnEdgeRunner {
 	r := &TurnEdgeRunner{edge: edge, op: op, failed: failed, carry: carry, log: log}
 	r.loop = noticeloop.New(func(ws ids.WorkspaceID) {
-		log.Log(dlog.LevelInfo, op, untold, dlog.Context{"workspace": string(ws)})
+		log.Log(dlog.LevelInfo, op, untold, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	})
 	return r
 }
@@ -92,7 +92,7 @@ func (r *TurnEdgeRunner) Retargeted(wsm.ParentChange) {}
 func (r *TurnEdgeRunner) Run(ctx context.Context) {
 	r.loop.Run(ctx, func(ctx context.Context, ws ids.WorkspaceID) {
 		if err := r.carry(ctx, ws); err != nil {
-			r.log.Log(dlog.LevelError, r.op, r.failed, dlog.WithCause(dlog.Context{"workspace": string(ws)}, err))
+			r.log.Log(dlog.LevelError, r.op, r.failed, dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err))
 		}
 	})
 }

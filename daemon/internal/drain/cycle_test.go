@@ -441,7 +441,7 @@ func TestAClosedWorkspaceWhoseQueuesCannotBeReadIsNotStoodDown(t *testing.T) {
 	if !ok {
 		t.Fatalf("records = %+v, want the queue read's failure at error", records(h.log, opCycle))
 	}
-	if rec.Context["workspace"] != string(ws) || !strings.Contains(fmt.Sprint(rec.Context["cause"]), errFake.Error()) {
+	if rec.Context[dlog.KeyWorkspaceID] != string(ws) || !strings.Contains(fmt.Sprint(rec.Context["cause"]), errFake.Error()) {
 		t.Fatalf("record context = %v, want the workspace and the cause", rec.Context)
 	}
 }
@@ -762,7 +762,7 @@ func TestAMergeQueuedParkParksTheSessionForItsOwnReason(t *testing.T) {
 	if !ok {
 		t.Fatalf("records = %+v, want the park recorded at info", records(h.log, opMergeQueued))
 	}
-	if rec.Context["workspace"] != string(ws) || rec.Context["repo"] != string(m.repo) || rec.Context["merge_entry"] != string(m.ledger) {
+	if rec.Context[dlog.KeyWorkspaceID] != string(ws) || rec.Context["repo"] != string(m.repo) || rec.Context["merge_entry"] != string(m.ledger) {
 		t.Fatalf("record context = %v, want the workspace and the queue entry", rec.Context)
 	}
 	if h.cyclePending(ws) {
@@ -880,7 +880,7 @@ func TestAMergeQueuedParkIsNotTaken(t *testing.T) {
 			if !ok {
 				t.Fatalf("records = %+v, want %q at info", records(h.log, opMergeQueued), tt.message)
 			}
-			if rec.Context["workspace"] != string(ws) || rec.Context["merge_entry"] != string(m.ledger) {
+			if rec.Context[dlog.KeyWorkspaceID] != string(ws) || rec.Context["merge_entry"] != string(m.ledger) {
 				t.Fatalf("record context = %v, want the workspace and the queue entry", rec.Context)
 			}
 		})
@@ -1057,7 +1057,7 @@ func TestAMergeQueuedParkThatFailsIsDroppedAndRecorded(t *testing.T) {
 			if !ok {
 				t.Fatalf("records = %+v, want %q at error", records(h.log, opMergeQueued), tt.message)
 			}
-			if rec.Context["workspace"] != string(ws) || rec.Context["merge_entry"] != string(m.ledger) || rec.Context["repo"] != string(m.repo) ||
+			if rec.Context[dlog.KeyWorkspaceID] != string(ws) || rec.Context["merge_entry"] != string(m.ledger) || rec.Context["repo"] != string(m.repo) ||
 				!strings.Contains(fmt.Sprint(rec.Context["cause"]), errFake.Error()) {
 				t.Fatalf("record context = %v, want the workspace, the queue entry and the cause", rec.Context)
 			}
@@ -1115,7 +1115,7 @@ func TestAMergeQueuedParkThatFindsNothingToStandDownSaysSoAtInfo(t *testing.T) {
 			if !ok {
 				t.Fatalf("records = %+v, want %q at info", records(h.log, opMergeQueued), tt.message)
 			}
-			if rec.Context["workspace"] != string(ws) || rec.Context["repo"] != string(m.repo) || rec.Context["merge_entry"] != string(m.ledger) {
+			if rec.Context[dlog.KeyWorkspaceID] != string(ws) || rec.Context["repo"] != string(m.repo) || rec.Context["merge_entry"] != string(m.ledger) {
 				t.Fatalf("record context = %v, want the workspace and the queue entry", rec.Context)
 			}
 			for key, want := range tt.state {
@@ -1196,7 +1196,7 @@ func TestAnEdgeForAPendingMergeQueuedParkIsRecordedAtInfo(t *testing.T) {
 				t.Fatalf("records = %+v, want one %q at %s", records(h.log, opCycle), message, tt.wantLevel)
 			}
 			rec := edges[0]
-			if rec.Context["workspace"] != string(ws) {
+			if rec.Context[dlog.KeyWorkspaceID] != string(ws) {
 				t.Fatalf("record context = %v, want the workspace", rec.Context)
 			}
 			if tt.wantMerge && (rec.Context["repo"] != string(m.repo) || rec.Context["merge_entry"] != string(m.ledger)) {

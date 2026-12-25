@@ -33,7 +33,7 @@ const opRecordLanding = "daemon.merge.record_landing"
 func (o *orchestrator) recordLanding(ctx context.Context, landing wsm.MergeLanding) error {
 	fields := dlog.Context{
 		"repo": string(landing.Repo), "head": landing.Head, "path": string(landing.Path), "branch": landing.Branch,
-		"workspace": string(landing.Workspace), "workspace_name": landing.WorkspaceName, "landed_at": landing.LandedAt}
+		dlog.KeyWorkspaceID: string(landing.Workspace), "workspace_name": landing.WorkspaceName, "landed_at": landing.LandedAt}
 	added, err := o.deps.DB.RecordMergeLanding(ctx, landing)
 	if err != nil {
 		o.deps.Log.Global().Error(opRecordLanding, "could not record a landing on the main branch; the landing stands, and the landings read will not list it", dlog.WithCause(fields, err))

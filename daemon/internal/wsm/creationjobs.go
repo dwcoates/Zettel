@@ -15,7 +15,7 @@ import (
 // is current state, never an append-only history.
 func (s *store) PutCreationJob(ctx context.Context, job CreationJob) error {
 	const op = "daemon.wsm.put_creation_job"
-	fields := dlog.Context{"workspace": string(job.Workspace), "materialized": job.Materialized, "one_shot": job.OneShot, "finish_placement": string(job.FinishPlacement)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(job.Workspace), "materialized": job.Materialized, "one_shot": job.OneShot, "finish_placement": string(job.FinishPlacement)}
 	if !job.FinishPlacement.valid() || (job.FinishPlacement != FinishPlacementAsked && !job.OneShot) {
 		err := fmt.Errorf("wsm: a creation job fixes a finish placement of front or back on a one-shot only, not %q (one-shot %v)", job.FinishPlacement, job.OneShot)
 		s.log.Error(op, "refused a creation job's finish placement", withError(fields, err))
@@ -69,7 +69,7 @@ func writeCreationJob(ctx context.Context, tx *sql.Tx, job CreationJob, before, 
 // gone is no error.
 func (s *store) DeleteCreationJob(ctx context.Context, id WorkspaceID) error {
 	const op = "daemon.wsm.delete_creation_job"
-	return s.write(ctx, op, dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		var registered bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM workspaces WHERE id = ?)`, id).Scan(&registered); err != nil {
 			return err
@@ -90,7 +90,7 @@ func (s *store) CreationJob(ctx context.Context, id WorkspaceID) (CreationJob, b
 		job   CreationJob
 		found bool
 	)
-	err := s.read(ctx, "daemon.wsm.creation_job", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.creation_job", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var (
 			before, after string
 			created       int64

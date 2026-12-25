@@ -153,7 +153,7 @@ func TestSendBackloggedKeepalivesReportsEachOutcome(t *testing.T) {
 				t.Fatalf("outcomes = %v, want a-backlogged:%s", got, tt.outcome)
 			}
 			rec, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: tt.level, Operation: opBeat, Message: tt.message})
-			if !ok || rec.Context["workspace"] != "a-backlogged" {
+			if !ok || rec.Context[dlog.KeyWorkspaceID] != "a-backlogged" {
 				t.Fatalf("%s record %q = %+v, %v; want one naming the workspace", tt.level, tt.message, rec, ok)
 			}
 		})

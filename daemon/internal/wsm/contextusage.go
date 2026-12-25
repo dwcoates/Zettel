@@ -64,7 +64,7 @@ type ContextUsageRecord struct {
 func (s *store) WorkspaceContextUsage(ctx context.Context, id WorkspaceID) (ContextUsageRecord, bool, error) {
 	var out ContextUsageRecord
 	found := false
-	err := s.read(ctx, "daemon.wsm.workspace_context_usage", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.workspace_context_usage", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var blob []byte
 		var cut bool
 		err := s.q(ctx).QueryRowContext(ctx,
@@ -93,7 +93,7 @@ func (s *store) WorkspaceContextUsage(ctx context.Context, id WorkspaceID) (Cont
 // loudly.
 func (s *store) PutWorkspaceContextUsage(ctx context.Context, id WorkspaceID, usage *conversationv1.SessionContextUsage) error {
 	const op = "daemon.wsm.put_workspace_context_usage"
-	fields := dlog.Context{"workspace": string(id), "total_tokens": usage.GetTotalTokens(), "max_tokens": usage.GetMaxTokens()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "total_tokens": usage.GetTotalTokens(), "max_tokens": usage.GetMaxTokens()}
 	if usage == nil {
 		err := fmt.Errorf("wsm: a workspace's context reading is a reading (workspace %s)", id)
 		s.log.Error(op, "refused a nil context reading", withError(fields, err))
@@ -113,7 +113,7 @@ func (s *store) PutWorkspaceContextUsage(ctx context.Context, id WorkspaceID, us
 // refused loudly.
 func (s *store) PutWorkspaceContextCut(ctx context.Context, id WorkspaceID, banked int64) error {
 	const op = "daemon.wsm.put_workspace_context_cut"
-	fields := dlog.Context{"workspace": string(id), "banked_tokens": banked}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "banked_tokens": banked}
 	if banked < 0 {
 		err := fmt.Errorf("wsm: a workspace's banked context is not negative (workspace %s, %d)", id, banked)
 		s.log.Error(op, "refused a negative banked context", withError(fields, err))

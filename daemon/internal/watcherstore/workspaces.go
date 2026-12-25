@@ -22,7 +22,7 @@ type WorkspaceRecord struct {
 // ErrNotFound.
 func (s *Store) Workspace(ctx context.Context, id WorkspaceID) (WorkspaceRecord, error) {
 	var out WorkspaceRecord
-	err := s.read(ctx, "watcher.store.workspace", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "watcher.store.workspace", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var life int64
 		err := s.db.QueryRowContext(ctx, `SELECT id, name, life, closed FROM daemon.workspaces WHERE id = ?`, id).Scan(&out.ID, &out.Name, &life, &out.Closed)
 		if errors.Is(err, sql.ErrNoRows) {

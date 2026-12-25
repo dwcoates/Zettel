@@ -76,7 +76,7 @@ func TestACappedRunStatesWhyItOwesNoKeepalive(t *testing.T) {
 	// Assert
 	record, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "info", Operation: opDrive, Message: "the workspace owes no keep-alive"})
 	why, _ := record.Context["why"].(string)
-	if !ok || !strings.Contains(why, "break-even") || record.Context["workspace"] != string(theWorkspace) {
+	if !ok || !strings.Contains(why, "break-even") || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 		t.Fatalf("records = %+v, want the cap's reason for the workspace", h.log.Records())
 	}
 }
@@ -104,7 +104,7 @@ func TestACappedRunRecordsItsBreakEvenWithTheRunAndThePrices(t *testing.T) {
 	// Assert
 	record, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "info", Operation: opDrive,
 		Message: "the workspace's keep-alive run reached its break-even; its cache is left to lapse and marked cold"})
-	got := []any{record.Context["workspace"], record.Context["run_beats"], record.Context["run_cap"], record.Context["read_price_tenths"], record.Context["write_price_tenths"]}
+	got := []any{record.Context[dlog.KeyWorkspaceID], record.Context["run_beats"], record.Context["run_cap"], record.Context["read_price_tenths"], record.Context["write_price_tenths"]}
 	want := []any{string(theWorkspace), KeepaliveRunCap, KeepaliveRunCap, CacheReadPriceTenths, CacheWritePriceTenths}
 	if !ok || !slices.Equal(got, want) {
 		t.Fatalf("record = %+v (found %v), want %v", record.Context, ok, want)

@@ -76,6 +76,6 @@ func (t *Tracker) Served(page string, ws ids.WorkspaceID) {
 	}
 	t.reported[page] = true
 	t.log.Error(op, "a page that a newer page replaced is still subscribing: an unloaded page's script is running", dlog.Context{
-		"page": page, "workspace": string(ws), "superseded_by": newest, "pages_since": len(pages) - 1 - at,
+		"page": page, dlog.KeyWorkspaceID: string(ws), "superseded_by": newest, "pages_since": len(pages) - 1 - at,
 	})
 }

@@ -304,7 +304,7 @@ func (s *server) CreateWorkspace(
 // ruling, 2026-11-18).
 func (s *server) createdSuccess(created wsm.Workspace) *zettelv1.CreateWorkspaceSuccess {
 	success := &zettelv1.CreateWorkspaceSuccess{Workspace: created.Ref()}
-	fields := dlog.Context{"workspace": string(created.ID), "dir": created.Dir}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(created.ID), "dir": created.Dir}
 	if cold, ok := s.deps.ColdGateOf(created.ID); ok {
 		success.HeldAtColdGate = &zettelv1.CreateWorkspaceHeldAtColdGate{ContextTokens: cold.GetContextTokens()}
 		fields["held_at_cold_gate"] = true
@@ -585,7 +585,7 @@ func (s *server) CreateProgress(opID string) workspace.CreateProgress {
 // publishCreated publishes a create's terminal success on OPID.
 func (s *server) publishCreated(opID string, created wsm.Workspace) {
 	s.log.Info("daemon.server.create_workspace", "created a workspace",
-		dlog.Context{"workspace": string(created.ID), "dir": created.Dir, "op_id": opID})
+		dlog.Context{dlog.KeyWorkspaceID: string(created.ID), "dir": created.Dir, "op_id": opID})
 	s.publishCreateStep(opID, &zettelv1.WorkspaceCreateProgress{
 		Step: &zettelv1.WorkspaceCreateProgress_Succeeded{
 			Succeeded: &zettelv1.WorkspaceCreateSucceeded{Workspace: created.Ref(), Name: created.Name},
@@ -752,7 +752,7 @@ func (s *server) RegisterWorkspace(
 		return answer(resp, s.answerRefusal(s.log, rpc, resp, err, nil))
 	}
 	s.log.Info("daemon.server.register_workspace", "registered a workspace",
-		dlog.Context{"workspace": string(record.ID), "dir": record.Dir})
+		dlog.Context{dlog.KeyWorkspaceID: string(record.ID), "dir": record.Dir})
 	success, err := s.registered(ctx, rpc, record)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
@@ -842,7 +842,7 @@ func (s *server) RegisterRepository(
 		dlog.Context{
 			"path": req.Msg.GetPath(), "repository": string(registered.Repository.ID),
 			"dir": registered.Repository.Dir, "already_known": registered.RepositoryAlreadyKnown,
-			"workspace":               string(registered.Workspace.ID),
+			dlog.KeyWorkspaceID:       string(registered.Workspace.ID),
 			"workspace_already_known": registered.WorkspaceAlreadyKnown,
 		})
 	resp.Result = &zettelv1.RegisterRepositoryResponse_Success{
@@ -933,7 +933,7 @@ func (s *server) CreateProject(
 	}}, everyEditor, nil)
 	s.log.Info("daemon.server.create_project", "made a project and asked the editors to land on it", dlog.Context{
 		"name": req.Msg.GetName(), "repository": string(created.Repository.ID), "dir": created.Repository.Dir,
-		"workspace": string(created.Workspace.ID), "editors": reached,
+		dlog.KeyWorkspaceID: string(created.Workspace.ID), "editors": reached,
 	})
 	resp.Result = &zettelv1.CreateProjectResponse_Success{
 		Success: &zettelv1.CreateProjectSuccess{

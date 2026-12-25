@@ -522,7 +522,7 @@ func (r *run) writeFailingTests(ctx context.Context, archive string) (string, er
 		unnamed += len(s.unnamed)
 	}
 	r.o.log(ctx, r.ws).Info(op, "wrote the failing tests the fixing attempt runs", dlog.Context{
-		"workspace": string(r.ws), "path": path, "archive": archive, "tests": named, "unnamed_units": unnamed})
+		dlog.KeyWorkspaceID: string(r.ws), "path": path, "archive": archive, "tests": named, "unnamed_units": unnamed})
 	return body, nil
 }
 
@@ -578,7 +578,7 @@ func (r *run) excludeFromCommits(ctx context.Context, name string) error {
 		return fmt.Errorf("merge: closing %s: %w", path, err)
 	}
 	r.o.log(ctx, r.ws).Info("daemon.merge.fixes", "excluded a merge file from commits in the repository's info/exclude", dlog.Context{
-		"workspace": string(r.ws), "exclude": path, "entry": entry})
+		dlog.KeyWorkspaceID: string(r.ws), "exclude": path, "entry": entry})
 	return nil
 }
 
@@ -589,7 +589,7 @@ func (r *run) excludeFromCommits(ctx context.Context, name string) error {
 func (o *orchestrator) recordFailingCases(ctx context.Context, ws ids.WorkspaceID, found failingTests, fields dlog.Context) error {
 	const op = "daemon.merge.fixes"
 	cases := found.cases()
-	fields = dlog.Merge(fields, dlog.Context{"workspace": string(ws), "cases": len(cases)})
+	fields = dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws), "cases": len(cases)})
 	if len(cases) == 0 {
 		o.log(ctx, ws).Info(op, "the failing gate run named no case to record", fields)
 		return nil

@@ -53,7 +53,7 @@ type Selections struct {
 func (s *store) WorkspaceSelections(ctx context.Context, id WorkspaceID) (Selections, bool, error) {
 	var out Selections
 	found := false
-	err := s.read(ctx, "daemon.wsm.workspace_selections", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.workspace_selections", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var model, mode sql.NullString
 		var effort sql.NullInt64
 		err := s.q(ctx).QueryRowContext(ctx,
@@ -88,7 +88,7 @@ const (
 
 // putSelection records VALUE in workspace ID's COLUMN, keeping its others.
 func (s *store) putSelection(ctx context.Context, op string, id WorkspaceID, column selectionColumn, value any) error {
-	fields := dlog.Context{"workspace": string(id), string(column): value}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), string(column): value}
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		return putSelectionInTx(ctx, tx, id, column, value)
 	})
@@ -120,7 +120,7 @@ func (s *store) PutWorkspacePermissionMode(ctx context.Context, id WorkspaceID, 
 	if strings.TrimSpace(mode) == "" {
 		return fmt.Errorf("wsm: a workspace's permission mode names a mode (workspace %s)", id)
 	}
-	fields := dlog.Context{"workspace": string(id), string(selectionPermissionMode): mode}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), string(selectionPermissionMode): mode}
 	return s.write(ctx, "daemon.wsm.put_workspace_permission_mode", fields, func(ctx context.Context, tx *sql.Tx) error {
 		if err := putSelectionInTx(ctx, tx, id, selectionPermissionMode, mode); err != nil {
 			return err
@@ -144,7 +144,7 @@ func (s *store) PutWorkspaceEffort(ctx context.Context, id WorkspaceID, level co
 // not the workspace's, and one a later pick replaced is left alone, in the same
 // statement.
 func (s *store) RetractWorkspaceEffort(ctx context.Context, id WorkspaceID, refused, previous conversationv1.AgentEffortLevel) error {
-	fields := dlog.Context{"workspace": string(id), "refused": refused.String(), "previous": previous.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "refused": refused.String(), "previous": previous.String()}
 	return s.write(ctx, "daemon.wsm.retract_workspace_effort", fields, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE workspace_selections SET effort = NULLIF(?, 0) WHERE workspace_id = ? AND effort = ?`,
 			int64(previous), id, int64(refused))

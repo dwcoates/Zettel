@@ -25,7 +25,7 @@ func TestEveryDaemonLogSiteIsSound(t *testing.T) {
 	sourcescan.InPackage(t, daemonRootDir)
 	// bin holds the built programs, which are no source and which the test
 	// runner lets no suite read.
-	spec := scan.Spec{Runtime: "daemon", Module: "zettel", Root: ".", Calls: daemonLogCalls, Skip: func(dir string) bool { return dir == "bin" }}
+	spec := scan.Spec{Runtime: "daemon", Module: "zettel/daemon", Root: ".", Calls: daemonLogCalls, Skip: func(dir string) bool { return dir == "bin" }}
 
 	// Act and Assert.
 	started := time.Now()

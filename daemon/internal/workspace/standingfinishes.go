@@ -47,7 +47,7 @@ type finishTarget struct{ ws ids.WorkspaceID }
 func NewStandingFinishes(one func(ctx context.Context, ws ids.WorkspaceID) error, all func(ctx context.Context) error, log dlog.Logger) *StandingFinishes {
 	s := &StandingFinishes{one: one, all: all, log: log}
 	s.loop = noticeloop.New(func(target finishTarget) {
-		log.Info(opStandingFinish, "an edge arrived after the standing finishes stopped, as the daemon stood down; the next daemon judges the request", dlog.Context{"workspace": string(target.ws)})
+		log.Info(opStandingFinish, "an edge arrived after the standing finishes stopped, as the daemon stood down; the next daemon judges the request", dlog.Context{dlog.KeyWorkspaceID: string(target.ws)})
 	})
 	return s
 }
@@ -111,7 +111,7 @@ func (s *StandingFinishes) Run(ctx context.Context) {
 			err = s.one(ctx, target.ws)
 		}
 		if err != nil {
-			s.log.Error(opStandingFinish, "could not judge a standing finish request; it keeps standing for the next edge", dlog.WithCause(dlog.Context{"workspace": string(target.ws)}, err))
+			s.log.Error(opStandingFinish, "could not judge a standing finish request; it keeps standing for the next edge", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(target.ws)}, err))
 		}
 	})
 }

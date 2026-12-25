@@ -896,11 +896,11 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			dir, err := workspaceDir(ws)
 			if err != nil {
 				log.Error(graphOperation, "the chat service could not resolve a workspace's directory for its records", dlog.Context{
-					"workspace": string(ws), "cause": err.Error(),
+					dlog.KeyWorkspaceID: string(ws), "cause": err.Error(),
 				})
-				return log.With(dlog.Context{"workspace": string(ws)})
+				return log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 			}
-			return p.Surfaces.WorkspaceOrCentral(dir).With(dlog.Context{"workspace": string(ws)})
+			return p.Surfaces.WorkspaceOrCentral(dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		},
 	})
 
@@ -2828,10 +2828,10 @@ func capturePause(log dlog.Logger) merge.AdmissionPause {
 		return nil
 	}
 	return func(ctx context.Context, ws ids.WorkspaceID) {
-		fields := dlog.Context{"workspace": string(ws), "rendezvous": path}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "rendezvous": path}
 		if err := os.WriteFile(path, []byte(string(ws)), 0o644); err != nil {
 			log.Error(op, "the merge capture rendezvous file could not be written; the run is not held",
-				dlog.Context{"workspace": string(ws), "rendezvous": path, "error": err.Error()})
+				dlog.Context{dlog.KeyWorkspaceID: string(ws), "rendezvous": path, "error": err.Error()})
 			return
 		}
 		log.Info(op, "holding the merge run after the displaced capture", fields)
@@ -2862,10 +2862,10 @@ func terminalPause(serving context.Context, log dlog.Logger) merge.AdmissionPaus
 		return nil
 	}
 	return func(_ context.Context, ws ids.WorkspaceID) {
-		fields := dlog.Context{"workspace": string(ws), "rendezvous": path}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "rendezvous": path}
 		if err := os.WriteFile(path, []byte(string(ws)), 0o644); err != nil {
 			log.Error(op, "the merge terminal rendezvous file could not be written; the run is not held",
-				dlog.Context{"workspace": string(ws), "rendezvous": path, "error": err.Error()})
+				dlog.Context{dlog.KeyWorkspaceID: string(ws), "rendezvous": path, "error": err.Error()})
 			return
 		}
 		log.Info(op, "holding the merge run inside its terminal", fields)

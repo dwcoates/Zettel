@@ -89,7 +89,7 @@ func TestLinkVerbsRecordAndRepublish(t *testing.T) {
 				t.Errorf("merge heads restated for %v, want once for w1", f.merge.linksChanged)
 			}
 			r, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opChangeLinks})
-			if !ok || r.Message != tt.wantLine || r.Context["workspace"] != "w1" {
+			if !ok || r.Message != tt.wantLine || r.Context[dlog.KeyWorkspaceID] != "w1" {
 				t.Errorf("record = %+v, want an INFO %s saying %q and naming the workspace", r, opChangeLinks, tt.wantLine)
 			}
 		})
@@ -257,7 +257,7 @@ func TestLinkVerbsFailLoudlyWhenTheStoreWillNotWrite(t *testing.T) {
 		t.Errorf("topbar links = %+v, want none", f.topbarLinks)
 	}
 	r, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opChangeLinks})
-	if !ok || r.Context["url"] != docLink.URL || r.Context["workspace"] != "w1" || r.Context["cause"] == nil {
+	if !ok || r.Context["url"] != docLink.URL || r.Context[dlog.KeyWorkspaceID] != "w1" || r.Context["cause"] == nil {
 		t.Errorf("record = %+v, want an ERROR %s naming the workspace, the url and the cause", r, opChangeLinks)
 	}
 }
@@ -763,7 +763,7 @@ func TestRepublishLinksSurfacesAnUnreadableLinkSet(t *testing.T) {
 		t.Fatalf("RepublishLinks = %v, want the read failure", err)
 	}
 	r, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opRepublishLinks})
-	if !ok || r.Context["workspace"] != "w1" || r.Context["cause"] != errFake.Error() {
+	if !ok || r.Context[dlog.KeyWorkspaceID] != "w1" || r.Context["cause"] != errFake.Error() {
 		t.Errorf("record = %+v, want an ERROR naming the workspace and the cause", r)
 	}
 	if len(f.topbarLinks) != 0 || len(f.sidebar.openOwned) != 0 {

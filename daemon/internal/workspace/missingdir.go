@@ -84,7 +84,7 @@ func (v *verbs) SettleMissingDirectory(ctx context.Context, op string, ws wsm.Wo
 	// as a restore does, so a recreated answer always means a bound
 	// workspace, whoever brought the directory back.
 	if _, err := os.Stat(ws.Dir); err == nil {
-		wsLog := v.deps.Log.WorkspaceOrCentral(ws.Dir).With(dlog.Context{"workspace": string(ws.ID)})
+		wsLog := v.deps.Log.WorkspaceOrCentral(ws.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)})
 		if err := v.bringUpViewsAlone(ctx, wsLog, ws); err != nil {
 			return false, fmt.Errorf("bring up the views of %q, restored meanwhile: %w", ws.ID, err)
 		}

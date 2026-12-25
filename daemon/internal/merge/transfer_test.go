@@ -435,7 +435,7 @@ func TestASuspensionLeavesAnAbandonedRunToItsEnd(t *testing.T) {
 		t.Fatal("the pause took a run that was already abandoned")
 	}
 	if !loggedLike(h, logLike{level: "info", op: "daemon.merge.pause", text: "the merge was abandoned before the suspension took it",
-		context: map[string]string{"workspace": string(theWorkspace), "cause": string(CauseUserDrop)}}) {
+		context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "cause": string(CauseUserDrop)}}) {
 		t.Fatalf("no record of the abandoned run left alone: %v", h.logs.Records())
 	}
 }
@@ -462,7 +462,7 @@ func TestAHeldQueueSuspendsItsRunningMergesInWorkspaceOrder(t *testing.T) {
 	var order []string
 	for _, rec := range h.logs.Records() {
 		if rec.Operation == "daemon.merge.pause" && strings.HasPrefix(rec.Message, "the merge was abandoned before the suspension took it") {
-			order = append(order, fmt.Sprint(rec.Context["workspace"]))
+			order = append(order, fmt.Sprint(rec.Context[dlog.KeyWorkspaceID]))
 		}
 	}
 	if !slices.Equal(order, []string{"ws-a", "ws-b"}) {
@@ -631,7 +631,7 @@ func TestAHeldMergeThatLetsGoLateIsTakenBack(t *testing.T) {
 			if away != tc.away {
 				t.Fatalf("still taken away = %v, want %v", away, tc.away)
 			}
-			if !loggedLike(h, logLike{level: tc.level, op: suspendPause.op, text: tc.message, context: map[string]string{"workspace": string(theWorkspace)}}) {
+			if !loggedLike(h, logLike{level: tc.level, op: suspendPause.op, text: tc.message, context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace)}}) {
 				t.Fatalf("records = %+v, want %q at %s", h.logs.Records(), tc.message, tc.level)
 			}
 		})
@@ -658,7 +658,7 @@ func TestASuspensionRefusesAnAbandonedRunThatDoesNotEndWithinItsBound(t *testing
 		t.Fatal("the refused pause still took the run")
 	}
 	if !loggedLike(h, logLike{level: "error", op: "daemon.merge.pause", text: "an abandoned merge did not end before the suspension's bound",
-		context: map[string]string{"workspace": string(theWorkspace), "error": err.Error()}}) {
+		context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "error": err.Error()}}) {
 		t.Fatalf("no error record of the refusal: %v", h.logs.Records())
 	}
 }
@@ -687,7 +687,7 @@ func TestATakeBackWhoseHeldAbandonmentFailsAnswersTheFailure(t *testing.T) {
 		t.Fatalf("the take-back left the mark (%v) or the abandonment (%v) behind", away, held)
 	}
 	if !loggedLike(h, logLike{level: "info", op: "daemon.merge.adopt", text: "an abandonment that reached the merge while a suspension held it",
-		context: map[string]string{"workspace": string(theWorkspace), "cause": string(CauseUserDrop)}}) {
+		context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "cause": string(CauseUserDrop)}}) {
 		t.Fatalf("no record of the abandonment applied: %v", h.logs.Records())
 	}
 }
@@ -718,7 +718,7 @@ func TestAwaitOwnEnd(t *testing.T) {
 			}
 
 			// Act.
-			err := h.o.awaitOwnEnd(context.Background(), h.logs.Global(), "daemon.merge.pause", theWorkspace, dlog.Context{"workspace": string(theWorkspace)}, done, h.o.ownEndBound(), says)
+			err := h.o.awaitOwnEnd(context.Background(), h.logs.Global(), "daemon.merge.pause", theWorkspace, dlog.Context{dlog.KeyWorkspaceID: string(theWorkspace)}, done, h.o.ownEndBound(), says)
 
 			// Assert.
 			if (err != nil) != tc.wantErr {
@@ -733,7 +733,7 @@ func TestAwaitOwnEnd(t *testing.T) {
 			if remembered == tc.ended {
 				t.Fatalf("the merge's ledger identity remembered = %v, want it forgotten only once the run ended", remembered)
 			}
-			want := map[string]string{"workspace": string(theWorkspace)}
+			want := map[string]string{dlog.KeyWorkspaceID: string(theWorkspace)}
 			if err != nil {
 				want["error"] = err.Error()
 			}
@@ -759,7 +759,7 @@ func TestCutSuspendedCutsTheRunWithItsSuspensionsCause(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
 	r, cause := suspendedRun(t, h, suspendPause)
-	fields := dlog.Context{"workspace": string(theWorkspace)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(theWorkspace)}
 
 	// Act.
 	h.o.cutSuspended(h.logs.Global(), r, suspendPause, fields)
@@ -806,7 +806,7 @@ func TestAwaitLetGoWaitsForTheCutRunToFinish(t *testing.T) {
 			tc.arrange(h, r, cancel)
 
 			// Act.
-			err := h.o.awaitLetGo(ctx, h.logs.Global(), "daemon.merge.pause", r, dlog.Context{"workspace": string(theWorkspace)})
+			err := h.o.awaitLetGo(ctx, h.logs.Global(), "daemon.merge.pause", r, dlog.Context{dlog.KeyWorkspaceID: string(theWorkspace)})
 
 			// Assert.
 			if (err != nil) != tc.wantErr {
@@ -820,7 +820,7 @@ func TestAwaitLetGoWaitsForTheCutRunToFinish(t *testing.T) {
 			}
 			if tc.logs != "" {
 				record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.merge.pause", Message: tc.logs})
-				if !ok || record.Context["workspace"] != string(theWorkspace) || record.Context["error"] == nil {
+				if !ok || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || record.Context["error"] == nil {
 					t.Fatalf("ERROR record = %+v (found %v), want one naming the workspace and the error", record, ok)
 				}
 			}
@@ -915,7 +915,7 @@ func TestAFailedTakeBackLeavesItsWorkspaceToTheNextRestart(t *testing.T) {
 		t.Fatal("AdoptWorkspace answered no error, want the unread queues")
 	}
 	if !loggedLike(h, logLike{level: "info", op: "daemon.merge.adopt", text: "the workspace came back but its merges could not be taken",
-		context: map[string]string{"workspace": string(theWorkspace)}}) {
+		context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace)}}) {
 		t.Fatalf("records = %v, want the workspace recorded as owed its merges", h.logs.Records())
 	}
 	h.db.mu.Lock()

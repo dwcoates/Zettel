@@ -76,7 +76,7 @@ func (f *Fleet) NetworkChanged(ctx context.Context) {
 		// inflight: joined: the function that starts it waits for it.
 		go func() {
 			defer wg.Done()
-			f.tellNetworkChanged(ctx, log.With(dlog.Context{"workspace": string(ws)}), client)
+			f.tellNetworkChanged(ctx, log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}), client)
 		}()
 	}
 	wg.Wait()

@@ -73,7 +73,7 @@ func TestANilContextReadingIsRefused(t *testing.T) {
 		t.Fatalf("%d rows after the refusal, want none", n)
 	}
 	records := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.wsm.put_workspace_context_usage"})
-	if len(records) != 1 || records[0].Context["workspace"] != string(ws) {
+	if len(records) != 1 || records[0].Context[dlog.KeyWorkspaceID] != string(ws) {
 		t.Fatalf("records = %+v, want one ERROR naming the workspace", log.Records())
 	}
 }
@@ -214,7 +214,7 @@ func TestANegativeBankedContextIsRefused(t *testing.T) {
 		t.Fatalf("%d rows after the refusal, want none", n)
 	}
 	records := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.wsm.put_workspace_context_cut"})
-	if len(records) != 1 || records[0].Context["workspace"] != string(ws) {
+	if len(records) != 1 || records[0].Context[dlog.KeyWorkspaceID] != string(ws) {
 		t.Fatalf("records = %+v, want one ERROR naming the workspace", log.Records())
 	}
 }

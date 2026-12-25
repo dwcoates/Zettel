@@ -10,6 +10,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/desktopnotify"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
 
@@ -255,7 +256,7 @@ func TestANotificationClickOnAnUnreadableWorkspaceSwitchesNothing(t *testing.T) 
 	}
 	for _, record := range log.at("ERROR") {
 		if record.Operation == "daemon.server.notification_clicked" &&
-			record.Context["workspace"] == string(testWorkspaceID) && record.Context["cause"] == "database is locked" {
+			record.Context[dlog.KeyWorkspaceID] == string(testWorkspaceID) && record.Context["cause"] == "database is locked" {
 			return
 		}
 	}

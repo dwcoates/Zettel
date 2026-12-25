@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"zettel/daemon/internal/dlog"
 )
 
 func TestSetNameRecordsTheNameAndLeavesBranchAndDir(t *testing.T) {
@@ -48,7 +50,7 @@ func TestSetNameRefusesAnEmptyNameAndWritesNothing(t *testing.T) {
 	}
 	found := false
 	for _, r := range log.Records() {
-		if r.Operation == "daemon.wsm.set_name" && r.Level == "error" && r.Context["workspace"] == string(ws.ID) {
+		if r.Operation == "daemon.wsm.set_name" && r.Level == "error" && r.Context[dlog.KeyWorkspaceID] == string(ws.ID) {
 			found = true
 		}
 	}

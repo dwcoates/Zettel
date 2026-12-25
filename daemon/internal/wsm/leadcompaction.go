@@ -23,7 +23,7 @@ import (
 func (s *store) SetAutoCompactionOff(ctx context.Context, ws WorkspaceID, off bool) (bool, error) {
 	const op = "daemon.wsm.set_auto_compaction_off"
 	var changed bool
-	err := s.write(ctx, op, dlog.Context{"workspace": string(ws), "off": off}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(ws), "off": off}, func(ctx context.Context, tx *sql.Tx) error {
 		var current bool
 		if err := scanWorkspaceRow(ctx, tx, ws, "auto_compaction_off", &current); err != nil {
 			return err

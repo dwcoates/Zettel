@@ -315,7 +315,10 @@ mechanics (`integration/shareddaemon_test.go`).
   sibling's record. A record that names no workspace (a refused stream open,
   a boot record) is awaited through `Daemon.AwaitUnscopedRunLogRecord`. A log
   site stamps its workspace under `dlog.KeyWorkspaceID`, never a bare
-  `"workspace"` context key, or no view owns the record.
+  `"workspace"` context key, or no view owns the record
+  (`reposcans/daemonrules` refuses the bare key). A record whose logger is
+  already bound to another workspace stays that one's, and the id the call
+  named is kept as `named_workspace_id` (`dlog.KeyNamedWorkspaceID`).
 - **A view's idle barrier is its own slice's** (`ExpectNoPush`,
   `ExpectNoPushMatching`, `ExpectFileUnchanged`, `Daemon.AwaitIdle`): it names
   the view's workspaces (`zettel.v1.AwaitIdleRequest.workspaces`) and waits

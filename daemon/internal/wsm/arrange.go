@@ -172,7 +172,7 @@ var ErrNotAChild = errors.New("wsm: the workspace is top-level, so it has no sib
 // child of WS's parent is ErrNotSiblings.
 func (s *store) MoveChild(ctx context.Context, ws WorkspaceID, before *WorkspaceID) error {
 	const op = "daemon.wsm.move_child"
-	fields := dlog.Context{"workspace": string(ws), "before": ids.Optional(before)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "before": ids.Optional(before)}
 	if before != nil && *before == ws {
 		err := fmt.Errorf("wsm: move child: %s before itself", ws)
 		s.log.Error(op, "refused to move a child before itself", withError(fields, err))
@@ -578,7 +578,7 @@ func placeFamilies(ctx context.Context, tx *sql.Tx, ws []WorkspaceID, into *Subs
 // ErrOtherRepository, and any other pairing ErrNotSiblings.
 func (s *store) MoveWorkspace(ctx context.Context, ws, target WorkspaceID) error {
 	const op = "daemon.wsm.move_workspace"
-	fields := dlog.Context{"workspace": ws, "target": target}
+	fields := dlog.Context{dlog.KeyWorkspaceID: ws, "target": target}
 	if ws == target {
 		err := fmt.Errorf("wsm: workspace %s cannot move onto its own tab", ws)
 		s.log.Error(op, "refused a malformed move", withError(fields, err))

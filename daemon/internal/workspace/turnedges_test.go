@@ -73,7 +73,7 @@ func TestTurnEdgeRunnerRecordsWorkItCannotCarryOut(t *testing.T) {
 
 	// Assert
 	record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: "test.op", Message: "could not carry it out"})
-	if !ok || record.Context["workspace"] != "w1" {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != "w1" {
 		t.Fatalf("no error record naming the workspace: %+v", log.Records())
 	}
 }
@@ -94,7 +94,7 @@ func TestTurnEdgeRunnerRecordsAnEdgeAfterItStopped(t *testing.T) {
 
 	// Assert
 	record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: "test.op", Message: "reported after the runner stopped"})
-	if !ok || record.Context["workspace"] != "w1" {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != "w1" {
 		t.Fatalf("no info record naming the workspace: %+v", log.Records())
 	}
 }

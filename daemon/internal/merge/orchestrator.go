@@ -597,7 +597,7 @@ func checkQueuedAt(log dlog.Logger, ws ids.WorkspaceID, facts MergeFacts) {
 	}
 	log.Error("daemon.merge.publish", "a merge in line or in flight was published with no queue instant",
 		dlog.Context{
-			"workspace":           string(ws),
+			dlog.KeyWorkspaceID:   string(ws),
 			"state":               facts.State,
 			"step":                string(facts.Step),
 			"queued_at_ms":        facts.QueuedAt.UnixMilli(),

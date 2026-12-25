@@ -80,7 +80,7 @@ func (f Filing) String() string {
 // carries (SubsectionExistsError); an unknown workspace (ErrNotFound).
 func (s *store) FileIntoSpace(ctx context.Context, ws WorkspaceID, filing Filing) (WorkspaceID, error) {
 	const op = "daemon.wsm.file_into_space"
-	fields := dlog.Context{"workspace": string(ws), "filing": filing.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "filing": filing.String()}
 	if filing.Space == nil {
 		if _, err := subsectionName(filing.NewSubsection); err != nil {
 			s.log.Debug(op, "refused a blank subsection name", withError(fields, err))

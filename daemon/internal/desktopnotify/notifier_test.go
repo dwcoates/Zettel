@@ -299,7 +299,7 @@ func TestNotifierRecordsAHandedBannerAndRelaysNoClick(t *testing.T) {
 		t.Fatalf("clicks = %v, want none: a handed banner's click is reported on its own", got)
 	}
 	r, ok := hasRecord(f.log, "info", "the platform holds the banner; its click is reported on its own")
-	if !ok || r.Context["workspace"] != "ws1" || r.Context["kind"] != "turn_ended" {
+	if !ok || r.Context[dlog.KeyWorkspaceID] != "ws1" || r.Context["kind"] != "turn_ended" {
 		t.Fatalf("record = %+v (found=%v), want the handed banner recorded with its workspace and kind", r, ok)
 	}
 }
@@ -348,7 +348,7 @@ func TestNotifierRecordsAFailedProgram(t *testing.T) {
 	if !ok {
 		t.Fatal("a failed banner program left no ERROR record")
 	}
-	if r.Context["cause"] != "exit status 64" || r.Context["workspace"] != "ws1" || r.Context["title"] != "title ws-name" {
+	if r.Context["cause"] != "exit status 64" || r.Context[dlog.KeyWorkspaceID] != "ws1" || r.Context["title"] != "title ws-name" {
 		t.Fatalf("record context = %v, want the cause, workspace and title", r.Context)
 	}
 	if got := f.clicks.clicked(); len(got) != 0 {
@@ -477,7 +477,7 @@ func TestNotifierRingsTheChimeOnceTheBannerIsMade(t *testing.T) {
 		t.Fatalf("played %d chimes for one made banner, want 1", got)
 	}
 	r, ok := hasRecord(f.log, "info", "playing the chime")
-	if !ok || r.Context["workspace"] != "ws1" || r.Context["kind"] != KindTurnEnded || r.Context["program"] != "fake-chime" {
+	if !ok || r.Context[dlog.KeyWorkspaceID] != "ws1" || r.Context["kind"] != KindTurnEnded || r.Context["program"] != "fake-chime" {
 		t.Fatalf("record = %+v (found %v), want the workspace, kind and program", r, ok)
 	}
 	if _, ok := hasRecord(f.log, "debug", "the chime played"); !ok {
@@ -657,7 +657,7 @@ func TestNotifierRecordsAFailedChime(t *testing.T) {
 
 	// Assert
 	r, ok := hasRecord(f.log, "error", "the chime program failed")
-	if !ok || r.Context["cause"] != "exit status 1" || r.Context["workspace"] != "ws1" || r.Context["program"] != "fake-chime" {
+	if !ok || r.Context["cause"] != "exit status 1" || r.Context[dlog.KeyWorkspaceID] != "ws1" || r.Context["program"] != "fake-chime" {
 		t.Fatalf("record = %+v (found %v), want the cause, workspace and program", r, ok)
 	}
 }
@@ -676,7 +676,7 @@ func TestNotifierRecordsAMissingChime(t *testing.T) {
 
 	// Assert
 	r, ok := hasRecord(log, "error", "no chime program; the chime was not played")
-	if !ok || r.Context["cause"] != "afplay is not installed" || r.Context["workspace"] != "ws1" {
+	if !ok || r.Context["cause"] != "afplay is not installed" || r.Context[dlog.KeyWorkspaceID] != "ws1" {
 		t.Fatalf("record = %+v (found %v), want the missing program's cause", r, ok)
 	}
 }
@@ -767,7 +767,7 @@ func TestNotifierChimesOnlyWhereTheOutputPlays(t *testing.T) {
 			if want := tc.wantBy != ""; silenced != want {
 				t.Fatalf("a record of the silenced chime = %v, want %v", silenced, want)
 			}
-			if silenced && (r.Context["decided_by"] != string(tc.wantBy) || r.Context["workspace"] != "ws1") {
+			if silenced && (r.Context["decided_by"] != string(tc.wantBy) || r.Context[dlog.KeyWorkspaceID] != "ws1") {
 				t.Fatalf("record = %+v, want decided by %s for ws1", r, tc.wantBy)
 			}
 		})
@@ -912,7 +912,7 @@ func TestNotifierNotifyRecordsItsKind(t *testing.T) {
 
 	// Assert
 	r, ok := hasRecord(f.log, "info", "Emacs is focused; no desktop banner")
-	if !ok || r.Context["kind"] != KindWorkspaceNotify || r.Context["workspace"] != "ws1" {
+	if !ok || r.Context["kind"] != KindWorkspaceNotify || r.Context[dlog.KeyWorkspaceID] != "ws1" {
 		t.Fatalf("record = %+v (found %v), want the workspace_notify kind and the target", r, ok)
 	}
 }
@@ -969,7 +969,7 @@ func TestNotifierClickedLetsGoOfHeldBannersAndAsksEmacsToSelect(t *testing.T) {
 		t.Fatalf("claim = %+v, want nothing held after a click", claim)
 	}
 	r, ok := hasRecord(f.log, "info", "a held banner was clicked; asking Emacs to select the workspace")
-	if !ok || r.Context["workspace"] != "ws2" {
+	if !ok || r.Context[dlog.KeyWorkspaceID] != "ws2" {
 		t.Fatalf("record = %+v (found=%v), want the click recorded with its workspace", r, ok)
 	}
 }
@@ -995,8 +995,8 @@ func TestABannersRecordsNameTheirWorkspaceAsTheRecordsOwn(t *testing.T) {
 
 			// Assert
 			r, ok := hasRecord(f.log, "", tc.message)
-			if !ok || r.Context[dlog.KeyWorkspaceID] != "ws1" || r.Context["workspace"] != "ws1" {
-				t.Fatalf("record = %+v (found=%v), want workspace_id and workspace both ws1", r, ok)
+			if !ok || r.Context[dlog.KeyWorkspaceID] != "ws1" {
+				t.Fatalf("record = %+v (found=%v), want workspace_id ws1", r, ok)
 			}
 		})
 	}

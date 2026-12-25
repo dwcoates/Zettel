@@ -281,7 +281,7 @@ const repairPutOffMessage = "the main workspace is served by another daemon, or 
 func (r *rig) putOffs() []string {
 	var out []string
 	for _, rec := range r.log.Records() {
-		named := fmt.Sprint(rec.Level, " ", rec.Context["workspace"], " ", rec.Context["serving_daemon"])
+		named := fmt.Sprint(rec.Level, " ", rec.Context[dlog.KeyWorkspaceID], " ", rec.Context["serving_daemon"])
 		switch rec.Message {
 		case putOffMessage:
 			out = append(out, named)
@@ -414,7 +414,7 @@ func TestAFailureToHoldOrReadTheMainWorkspaceIsRecordedAndNotTold(t *testing.T) 
 				t.Fatalf("fast-forwards %v, told %q, recorded %v; want none", r.git.ffs, r.prompts.got, r.store.told)
 			}
 			rec, ok := dlog.FindRecord(r.log.Records(), dlog.RecordQuery{Level: "error", Operation: opSync, Message: "could not hold the main workspace's turns, or read whether one runs; its checkout is not synced this sweep"})
-			if !ok || rec.Context["workspace"] != "main-ws" || !strings.Contains(fmt.Sprint(rec.Context["cause"]), "the store is closed") {
+			if !ok || rec.Context[dlog.KeyWorkspaceID] != "main-ws" || !strings.Contains(fmt.Sprint(rec.Context["cause"]), "the store is closed") {
 				t.Fatalf("record = %+v, want the failure at ERROR with its workspace and cause", rec)
 			}
 			if got := r.putOffs(); len(got) != 0 {

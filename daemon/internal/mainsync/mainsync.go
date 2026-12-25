@@ -253,7 +253,7 @@ func (s *Syncer) Sync(ctx context.Context, prompts prompthandler.Submitter, repo
 		s.deps.Log.Error(opSync, "the repository's main checkout has no workspace; it is not synced, since a failure would have no agent to tell", dlog.WithCause(fields, err))
 		return
 	}
-	fields["workspace"] = string(main.ID)
+	fields[dlog.KeyWorkspaceID] = string(main.ID)
 	// A DIVERGED BRANCH IS TOLD WHOEVER SERVES THE MAIN WORKSPACE: the prompt
 	// changes no file, and its route delivers it through the serving daemon.
 	if m.Ahead > 0 {

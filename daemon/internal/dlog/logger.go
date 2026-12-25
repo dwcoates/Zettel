@@ -69,7 +69,7 @@ func (l *logger) emit(level, operation, template, function string, ctx Context) 
 	if !l.s.admits(level) {
 		return
 	}
-	merged := merge(l.base, ctx)
+	merged := stamp(l.base, ctx)
 	rec := newKeyedRecord(l.s.now(), l.runtime, level, operation, template, function, merged, l.s.pid)
 	l.deliver(rec)
 	l.s.count(l.runtime, level, operation)

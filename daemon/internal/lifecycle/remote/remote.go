@@ -51,7 +51,7 @@ func New(ws ids.WorkspaceID, session Session, log dlog.Logger) *Lifecycle {
 	if session == nil {
 		panic(fmt.Sprintf("remote: the lifecycle of %s is built without its session", ws))
 	}
-	return &Lifecycle{ws: ws, session: session, log: log.With(dlog.Context{"workspace": string(ws)})}
+	return &Lifecycle{ws: ws, session: session, log: log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})}
 }
 
 // Workspace answers the workspace this lifecycle belongs to.

@@ -227,7 +227,7 @@ func (o *orchestrator) batchMembersNow(ctx context.Context, f wsm.RemediationFin
 		}
 		if why != "" {
 			o.deps.Log.Global().Info(opBatching, "a merge is out of its batch", dlog.Context{
-				"repo": string(f.Repo), "merge": m.Name, "workspace": string(m.Workspace), "why": why, "was_brought_in": held})
+				"repo": string(f.Repo), "merge": m.Name, dlog.KeyWorkspaceID: string(m.Workspace), "why": why, "was_brought_in": held})
 			rebuild = rebuild || held
 			continue
 		}
@@ -737,7 +737,7 @@ func (o *orchestrator) gateRepairedBatch(ctx context.Context, q checkedQueue, pr
 
 // RepairBatch implements Orchestrator.
 func (o *orchestrator) RepairBatch(ctx context.Context, ws ids.WorkspaceID) error {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	return o.asBatchLead(ws, fields, func(ctx context.Context, q checkedQueue) error {
 		_, f, err := o.batchInRepair(ctx, q, ws)
 		if err != nil {
@@ -773,7 +773,7 @@ func (o *orchestrator) RepairBatch(ctx context.Context, ws ids.WorkspaceID) erro
 // alone: the batch's gate then finds it gone and brings the rest together without
 // it (batchMembersNow).
 func (o *orchestrator) DropFromBatch(ctx context.Context, ws ids.WorkspaceID, merge, why string) error {
-	fields := dlog.Context{"workspace": string(ws), "merge": merge, "why": why}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "merge": merge, "why": why}
 	return o.asBatchLead(ws, fields, func(ctx context.Context, q checkedQueue) error {
 		batch, f, err := o.batchInRepair(ctx, q, ws)
 		if err != nil {

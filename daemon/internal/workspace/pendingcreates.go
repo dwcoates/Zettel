@@ -470,7 +470,7 @@ func (v *verbs) settle(ctx context.Context, log dlog.Logger, entry *pendingCreat
 			fields["cause"] = err.Error()
 			log.Info(opPendingCreate, "the held create ended without a workspace", fields)
 		} else {
-			fields["workspace"] = string(created.ID)
+			fields[dlog.KeyWorkspaceID] = string(created.ID)
 			log.Info(opPendingCreate, "the held create was created", fields)
 		}
 		v.tellRequesterDequeued(context.WithoutCancel(ctx), log, entry.spec, heldFor, created, err)

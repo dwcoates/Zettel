@@ -225,7 +225,7 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) b
 	if !ok {
 		return false
 	}
-	fields := dlog.Context{"workspace": string(ws), "repo": string(repo)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}
 	marked, taken, waiting, gated := false, false, false, false
 	var state wsm.MergeQueueState
 	err := o.lineWrite(repo, func() error {
@@ -312,7 +312,7 @@ func (o *orchestrator) coldGateRaised(ctx context.Context, ws ids.WorkspaceID) b
 // gone is not the queue's to answer. An answer compacts the workspace's
 // conversation.
 func (o *orchestrator) staysInLine(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) bool {
-	fields := dlog.Context{"workspace": string(ws), "repo": string(repo)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}
 	still, err := o.stillQueued(ctx, repo, ws)
 	if err != nil {
 		o.log(ctx, ws).Error(opColdGate, "could not read whether the merge of a workspace at its cold gate is still on its queue; its gate is left standing", withField(fields, "error", err.Error()))
@@ -351,7 +351,7 @@ func (o *orchestrator) compactQueuedColdGate(ctx context.Context, ws ids.Workspa
 // did. The failed answer's own cause is recorded where its re-open failed
 // (daemon.workspace.answer_cold_gate).
 func (o *orchestrator) leaveFailedColdGateStanding(ctx context.Context, ws ids.WorkspaceID) {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	if repo, err := o.queueOf(ctx, ws); err == nil {
 		fields["repo"] = string(repo)
 	}
@@ -437,7 +437,7 @@ type coldAnswer struct {
 // coldGateFields are the fields of every record of WS's gate's answer: the
 // workspace, its queue and its merge's ledger, where known.
 func (o *orchestrator) coldGateFields(ctx context.Context, ws ids.WorkspaceID) dlog.Context {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	if repo, err := o.queueOf(ctx, ws); err == nil {
 		fields["repo"] = string(repo)
 	}
@@ -589,7 +589,7 @@ func (o *orchestrator) coldGateRetired(ctx context.Context, ws ids.WorkspaceID) 
 // reason, and republishes and kicks the queue when it changed.
 func (o *orchestrator) unmarkColdGated(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, why string) {
 	log := o.log(ctx, ws)
-	fields := dlog.Context{"workspace": string(ws), "repo": string(repo), "why": why}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "why": why}
 	cleared := false
 	err := o.lineWrite(repo, func() error {
 		var err error
@@ -623,7 +623,7 @@ func (o *orchestrator) coldGateQueue(ctx context.Context, ws ids.WorkspaceID, ed
 	if err == nil {
 		return repo, true
 	}
-	fields := dlog.Context{"workspace": string(ws), "edge": edge}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "edge": edge}
 	if _, refused := Refused(err); refused {
 		o.log(ctx, ws).Debug(opColdGate, "the workspace has no merge on any queue; its gate's edge changes nothing there", fields)
 		return "", false
@@ -654,7 +654,7 @@ func (o *orchestrator) backloggedAtColdGate(ctx context.Context, ws ids.Workspac
 		return
 	}
 	if err != nil {
-		o.log(ctx, ws).Error(opColdGate, "could not read the queue entry of the backlogged workspace", dlog.Context{"workspace": string(ws), "repo": string(repo), "error": err.Error()})
+		o.log(ctx, ws).Error(opColdGate, "could not read the queue entry of the backlogged workspace", dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "error": err.Error()})
 		return
 	}
 	o.mu.Lock()
@@ -664,7 +664,7 @@ func (o *orchestrator) backloggedAtColdGate(ctx context.Context, ws ids.Workspac
 		return
 	}
 	if err := o.dequeue(ctx, ws, CauseBackloggedAtColdGate); err != nil {
-		o.log(ctx, ws).Error(opColdGate, "could not take the merge of a workspace backlogged at its cold gate off its queue", dlog.Context{"workspace": string(ws), "repo": string(repo), "error": err.Error()})
+		o.log(ctx, ws).Error(opColdGate, "could not take the merge of a workspace backlogged at its cold gate off its queue", dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "error": err.Error()})
 	}
 }
 
@@ -679,12 +679,12 @@ func (o *orchestrator) recoverColdGated(ctx context.Context, repo wsm.RepoKey, e
 	_, standing, err := o.deps.DB.ColdGate(ctx, ws)
 	if err != nil {
 		o.log(ctx, ws).Error(opColdGate, "could not read whether the cold gate of a merge kept at it still stands; it stays skipped",
-			dlog.Context{"workspace": string(ws), "repo": string(repo), "error": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "error": err.Error()})
 		return
 	}
 	if standing {
 		o.log(ctx, ws).Debug(opColdGate, "the taken-back merge's cold gate still stands; it stays skipped at its place", dlog.Context{
-			"workspace": string(ws), "repo": string(repo)})
+			dlog.KeyWorkspaceID: string(ws), "repo": string(repo)})
 		return
 	}
 	o.unmarkColdGated(ctx, repo, ws, "its cold gate has no record any more")

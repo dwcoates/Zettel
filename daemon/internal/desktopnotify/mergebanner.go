@@ -72,7 +72,7 @@ func NewMergeBanners(poster Poster, log dlog.Logger) *MergeBanners {
 // banner's composition.
 func (m *MergeBanners) Resolved(ws ids.WorkspaceID, end MergeEnd, summary string) {
 	if end == MergeLanded {
-		m.log.Info(opMergeBanner, "a landed merge raises no desktop banner", dlog.Context{"workspace": string(ws)})
+		m.log.Info(opMergeBanner, "a landed merge raises no desktop banner", dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		return
 	}
 	mark := mergeEndMark(end)

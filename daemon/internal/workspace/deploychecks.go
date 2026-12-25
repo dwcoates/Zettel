@@ -128,7 +128,7 @@ func (v *verbs) SetLeadAgent(ctx context.Context, ws wsm.WorkspaceID, cfg *repoc
 // setLeadModel records MODEL as WS's session model when it is not
 // already, and switches a live session to it.
 func (v *verbs) setLeadModel(ctx context.Context, ws wsm.WorkspaceID, model string) error {
-	fields := dlog.Context{"workspace": string(ws), "model": model}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "model": model}
 	session, found, err := v.deps.DB.Session(ctx, ws)
 	if err != nil {
 		v.deps.Log.Global().Error(opDeployChecks, "the standing lead's recorded model could not be read", dlog.WithCause(fields, err))
@@ -180,7 +180,7 @@ func (v *verbs) recordFirstLeadModel(ctx context.Context, ws wsm.WorkspaceID, mo
 // setLeadEffort puts WS at EFFORT. A sessionless workspace's shim starts
 // for it, so its standing is recorded before.
 func (v *verbs) setLeadEffort(ctx context.Context, ws wsm.WorkspaceID, effort conversationv1.AgentEffortLevel) error {
-	fields := dlog.Context{"workspace": string(ws), "effort": effort.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "effort": effort.String()}
 	// unset records the effort's failure, ERR, once for every way it fails.
 	unset := func(err error) error {
 		v.deps.Log.Global().Error(opDeployChecks, "the standing lead's effort could not be set", dlog.WithCause(fields, err))
@@ -337,7 +337,7 @@ func (v *verbs) AnswerDeployCheckColdGate(ctx context.Context, ws wsm.WorkspaceI
 	if err != nil || !record.LeadsMergeQueue() {
 		return err
 	}
-	log := v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{"workspace": string(ws)})
+	log := v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	first, err := v.deps.Ownership.Standing(ctx, ws)
 	if err != nil {
 		return fmt.Errorf("answer the deploy check %s's cold gate: read its serving standing: %w", ws, err)
@@ -463,6 +463,6 @@ func (v *verbs) ResumeDeployCheck(ctx context.Context, ws wsm.WorkspaceID) error
 
 // withWorkspace is FIELDS naming workspace WS.
 func withWorkspace(fields dlog.Context, ws wsm.WorkspaceID) dlog.Context {
-	fields["workspace"] = string(ws)
+	fields[dlog.KeyWorkspaceID] = string(ws)
 	return fields
 }

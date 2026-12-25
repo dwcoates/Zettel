@@ -330,7 +330,7 @@ func (c *controller) reconcile(ctx context.Context, survivors Survivors, m Manif
 			probed, err := c.deps.LockProbe(session.Dir)
 			if err != nil {
 				c.log.Warn(opReconcile, "a workspace's lock probe could not tell", dlog.WithCause(dlog.Context{
-					"workspace": string(session.Workspace), "dir": session.Dir,
+					dlog.KeyWorkspaceID: string(session.Workspace), "dir": session.Dir,
 				}, err))
 			}
 			state = probed
@@ -363,7 +363,7 @@ func (c *controller) reconcile(ctx context.Context, survivors Survivors, m Manif
 		out = append(out, d)
 		if gone, why := c.workspaceGone(ctx, session.Workspace); gone {
 			c.log.Info(opReconcile, "the manifest names a workspace nothing can serve any more; its disposition is recorded here only", dlog.Context{
-				"workspace": string(session.Workspace), "intent": string(d.Intent), "lock": d.Lock.String(),
+				dlog.KeyWorkspaceID: string(session.Workspace), "intent": string(d.Intent), "lock": d.Lock.String(),
 				"disposition": string(d.Kind), "shim_pid": session.ShimPID,
 				"vendor_session_id": session.VendorSessionID, "why": why,
 			})
@@ -602,7 +602,7 @@ func (c *controller) flushDispositions(ctx context.Context, ws ids.WorkspaceID) 
 	retire := left == 0 && !c.dispositionUnlanded
 	c.unlock()
 	c.log.Debug(opReconcile, "wrote the workspace's bounce dispositions deferred by the read-only window",
-		dlog.Context{"workspace": string(ws), "dispositions": len(mine), "recorded": landed, "still_deferred": left})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "dispositions": len(mine), "recorded": landed, "still_deferred": left})
 	// THE DEFERRED ACCOUNTING IS WHAT KEPT THE MANIFEST: once all of it is
 	// written, the manifest has been consumed.
 	if retire {
@@ -633,16 +633,16 @@ func (c *controller) recordDisposition(ctx context.Context, session ManifestSess
 		c.logTransition(opReconcile, ws, "pending_dispositions", before, after,
 			dlog.Context{"disposition": string(d.Kind)})
 		c.log.Debug(opReconcile, "deferred a bounce disposition until the state handle writes",
-			dlog.Context{"workspace": string(ws), "disposition": string(d.Kind)})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "disposition": string(d.Kind)})
 		return false
 	}
 	c.unlock()
 	fields := dlog.Context{
-		"workspace":   string(ws),
-		"intent":      string(d.Intent),
-		"lock":        d.Lock.String(),
-		"disposition": string(d.Kind),
-		"shim_pid":    session.ShimPID,
+		dlog.KeyWorkspaceID: string(ws),
+		"intent":            string(d.Intent),
+		"lock":              d.Lock.String(),
+		"disposition":       string(d.Kind),
+		"shim_pid":          session.ShimPID,
 	}
 	record := wsm.Fault{
 		Workspace: &ws,

@@ -23,7 +23,7 @@ ALTER TABLE workspaces ADD COLUMN children_folded INTEGER NOT NULL DEFAULT 0;
 // (resolve/sidebar's openTree). An unknown workspace is refused (ErrNotFound),
 // never a write that touched nothing.
 func (s *store) SetChildrenFolded(ctx context.Context, id WorkspaceID, folded bool) error {
-	return s.write(ctx, "daemon.wsm.set_children_folded", dlog.Context{"workspace": string(id), "folded": folded},
+	return s.write(ctx, "daemon.wsm.set_children_folded", dlog.Context{dlog.KeyWorkspaceID: string(id), "folded": folded},
 		func(ctx context.Context, tx *sql.Tx) error {
 			res, err := tx.ExecContext(ctx, `UPDATE workspaces SET children_folded = ? WHERE id = ?`, folded, id)
 			if err != nil {
@@ -53,7 +53,7 @@ type OpenedFold struct {
 func (s *store) ExpandChildrenWithAncestry(ctx context.Context, id WorkspaceID) ([]OpenedFold, error) {
 	var opened []OpenedFold
 	var walked []ancestorStep
-	err := s.write(ctx, "daemon.wsm.expand_children_with_ancestry", dlog.Context{"workspace": string(id)},
+	err := s.write(ctx, "daemon.wsm.expand_children_with_ancestry", dlog.Context{dlog.KeyWorkspaceID: string(id)},
 		func(ctx context.Context, tx *sql.Tx) error {
 			opened, walked = nil, nil
 			res, err := tx.ExecContext(ctx, `UPDATE workspaces SET children_folded = 0 WHERE id = ?`, id)
@@ -122,7 +122,7 @@ func (s *store) logAncestryWalk(id WorkspaceID, walked []ancestorStep) {
 		chain[i] = string(step.id)
 	}
 	for _, step := range walked {
-		fields := dlog.Context{"workspace": string(id), "ancestor": string(step.id), "leads": step.leads, "parent_chain": chain}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "ancestor": string(step.id), "leads": step.leads, "parent_chain": chain}
 		if step.wasFolded {
 			s.log.Info(op, "opened the fold of an ancestor of the expanded workspace", fields)
 		} else {

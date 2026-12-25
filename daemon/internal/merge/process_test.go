@@ -3027,7 +3027,7 @@ func TestARebaseDroppingEveryCommitItsResolutionDeclaredLandedConcludesWithNothi
 	}
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.rebase",
 		Message: "the rebase dropped every commit its conflict resolution declared already on the target; the merge concludes with nothing to land"})
-	if !ok || record.Context["declared"] != theDeclaration || record.Context["workspace"] != string(theWorkspace) {
+	if !ok || record.Context["declared"] != theDeclaration || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 		t.Fatalf("records = %+v, want the conclusion at INFO with the declaration", h.logs.Records())
 	}
 	if _, bad := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError}); bad {
@@ -3089,7 +3089,7 @@ func TestADeclaredLandingConcludesOnlyAtTheFront(t *testing.T) {
 			r.background = tt.background
 
 			// Act
-			out := r.declaredLanded(context.Background(), "tip-sha", "master", dlog.Context{"workspace": string(theWorkspace), "declared": theDeclaration})
+			out := r.declaredLanded(context.Background(), "tip-sha", "master", dlog.Context{dlog.KeyWorkspaceID: string(theWorkspace), "declared": theDeclaration})
 
 			// Assert
 			if tt.wantOutcome && (out == nil || !reflect.DeepEqual(*out, outcome{landed: "tip-sha", target: "master", alreadyOn: "master"})) {
@@ -3216,7 +3216,7 @@ func TestAConflictTurnIsHandedOverOnlyOnceItsRebaseIsRecordedOnTheEntry(t *testi
 // summary names text.
 func faultNaming(h *harness, text string) bool {
 	for _, rec := range h.logs.Records() {
-		if rec.Level == "error" && rec.Operation == "daemon.merge.fault" && rec.Context["workspace"] == string(theWorkspace) &&
+		if rec.Level == "error" && rec.Operation == "daemon.merge.fault" && rec.Context[dlog.KeyWorkspaceID] == string(theWorkspace) &&
 			strings.Contains(fmt.Sprint(rec.Context["summary"]), text) {
 			return true
 		}

@@ -42,7 +42,7 @@ func (r FoldRequester) context() dlog.Context {
 // as it folds (recordFold). An unknown workspace is refused
 // unknown_workspace.
 func (v *verbs) FoldSpace(ctx context.Context, lead ids.WorkspaceID, folded bool, requester FoldRequester) error {
-	log := v.deps.Log.Global().With(dlog.Merge(dlog.Context{"workspace": string(lead), "folded": folded}, requester.context()))
+	log := v.deps.Log.Global().With(dlog.Merge(dlog.Context{dlog.KeyWorkspaceID: string(lead), "folded": folded}, requester.context()))
 	record, err := v.deps.DB.Workspace(ctx, lead)
 	if err != nil {
 		if errors.Is(err, wsm.ErrNotFound) {
@@ -226,7 +226,7 @@ func (v *verbs) selectLeadOverCurrent(ctx context.Context, log dlog.Logger, spec
 		return fmt.Errorf("fold %s %q: select its lead over %q: %w", spec.what, spec.target, current, err)
 	}
 	if !applied {
-		log.Error(spec.op, "the selection moved under the selection lock while a collapse selected its space's lead", dlog.Context{"workspace": string(current)})
+		log.Error(spec.op, "the selection moved under the selection lock while a collapse selected its space's lead", dlog.Context{dlog.KeyWorkspaceID: string(current)})
 		return fmt.Errorf("fold %s %q: select its lead over %q: the selection moved under the selection lock", spec.what, spec.target, current)
 	}
 	leadLog.Info(spec.op, "the collapse over the current workspace selected the space's lead", dlog.Context{"what": spec.what, "from": string(current)})

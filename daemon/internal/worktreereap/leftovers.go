@@ -70,7 +70,7 @@ func (s *repoSweep) sweepLeftovers(ctx context.Context, worktrees []gitclient.Wo
 func (s *repoSweep) judgeLeftover(ctx context.Context, dir string) {
 	fields := dlog.Context{"repo": string(s.repo.ID), "repo_dir": s.repo.Dir, "dir": dir}
 	if ws, ok := s.known.byDir[canonical(dir)]; ok && !ws.Closed {
-		fields["workspace"] = string(ws.ID)
+		fields[dlog.KeyWorkspaceID] = string(ws.ID)
 		s.keepLeftover(keepOpenWorkspace, fields)
 		return
 	}

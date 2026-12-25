@@ -74,7 +74,7 @@ func (r *Registry) Of(ctx context.Context, ws ids.WorkspaceID) (Lifecycle, error
 		ctxend.Log(err, r.log, dlog.LevelInfo, OpRegistry,
 			logsite.Msg("the standing read ended with its caller's context, so the workspace's lifecycle is not decided"),
 			logsite.Msg("could not read the workspace's standing, so its lifecycle is not decided"),
-			dlog.Context{"workspace": string(ws), "cause": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 		return nil, fmt.Errorf("decide the lifecycle of %q: %w", ws, err)
 	}
 	_, remoteOn := standing.(wsm.StandingLiveRemote)
@@ -100,7 +100,7 @@ func (r *Registry) Of(ctx context.Context, ws ids.WorkspaceID) (Lifecycle, error
 	}
 	r.held[ws] = next
 	if had {
-		r.log.Info(OpRegistry, "the workspace's remote-control mode swapped its lifecycle", dlog.Context{"workspace": string(ws), "standing": standing.String(), "lifecycle": kind})
+		r.log.Info(OpRegistry, "the workspace's remote-control mode swapped its lifecycle", dlog.Context{dlog.KeyWorkspaceID: string(ws), "standing": standing.String(), "lifecycle": kind})
 	}
 	return next, nil
 }

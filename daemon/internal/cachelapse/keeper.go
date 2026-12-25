@@ -563,7 +563,7 @@ func (k *Keeper) SessionFree(ws ids.WorkspaceID, workEnded bool) {
 func (k *Keeper) workEnded(ws ids.WorkspaceID) {
 	at := k.deps.Clock.Now()
 	if err := k.deps.DB.RecordWork(context.Background(), ws, at, wsm.WorkEnded); err != nil {
-		k.deps.Log.Global().With(dlog.Context{"workspace": string(ws)}).Error(opOwner, "could not record that the workspace's work ended; its park is measured from its earlier work", dlog.Context{"at": at, "cause": err.Error()})
+		k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}).Error(opOwner, "could not record that the workspace's work ended; its park is measured from its earlier work", dlog.Context{"at": at, "cause": err.Error()})
 	}
 }
 
@@ -805,7 +805,7 @@ func (k *Keeper) apply(ctx context.Context, e edge) {
 		k.record(ctx, e.ws, e.lapse)
 		k.projectGate(ctx, e.ws, e.lapse)
 	case edgeGateRaised:
-		k.retireGateProjection(ctx, k.deps.Log.Global().With(dlog.Context{"workspace": string(e.ws)}), e.ws, "a cold gate was raised")
+		k.retireGateProjection(ctx, k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(e.ws)}), e.ws, "a cold gate was raised")
 		k.reconcile(ctx, e.ws, e.why)
 	case edgeFree:
 		k.schedule(ctx, e.ws, e.why)
@@ -828,10 +828,10 @@ func (k *Keeper) apply(ctx context.Context, e edge) {
 	case edgeKeepLiveStoodDown:
 		k.keepLiveStoodDown(e.run, e.stoodDown)
 	case edgeTurnClosed:
-		k.endRun(ctx, k.deps.Log.Global().With(dlog.Context{"workspace": string(e.ws)}), e.ws, wsm.RunEndingTurnClosed)
+		k.endRun(ctx, k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(e.ws)}), e.ws, wsm.RunEndingTurnClosed)
 		k.reconcile(ctx, e.ws, e.why)
 	case edgeClosure:
-		k.endRun(ctx, k.deps.Log.Global().With(dlog.Context{"workspace": string(e.ws)}), e.ws, wsm.RunEndingClosure)
+		k.endRun(ctx, k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(e.ws)}), e.ws, wsm.RunEndingClosure)
 		k.reconcile(ctx, e.ws, e.why)
 	default:
 		k.reconcile(ctx, e.ws, e.why)
@@ -842,7 +842,7 @@ func (k *Keeper) apply(ctx context.Context, e edge) {
 // arms it. A workspace shown or reopened meanwhile takes none: the store
 // refuses it in the statement that reads the visibility and the close.
 func (k *Keeper) record(ctx context.Context, ws ids.WorkspaceID, stated *conversationv1.SessionCacheLapse) {
-	log := k.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	lapse := lapseOf(stated)
 	if stated.GetAfterLapse() == nil {
 		// A VERDICT THIS SCHEMA REVISION DOES NOT NAME is read as no gate:
@@ -896,7 +896,7 @@ func (k *Keeper) store(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID,
 // lapse, a hidden merge workspace whose merge has ended is stood down, and the
 // next keep-alive is armed afresh (schedule).
 func (k *Keeper) reconcile(ctx context.Context, ws ids.WorkspaceID, why string) {
-	log := k.deps.Log.Global().With(dlog.Context{"workspace": string(ws), "edge": why})
+	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws), "edge": why})
 	record, err := k.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		if errors.Is(err, wsm.ErrNotFound) {
@@ -964,7 +964,7 @@ func (k *Keeper) lapseDue(ctx context.Context) {
 // row so a show or a later projection meanwhile is honored. It answers
 // whether the lapse stood.
 func (k *Keeper) lapse(ctx context.Context, ws ids.WorkspaceID, now time.Time) bool {
-	log := k.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	record, err := k.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		if errors.Is(err, wsm.ErrNotFound) {

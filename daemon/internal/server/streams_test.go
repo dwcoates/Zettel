@@ -1490,7 +1490,7 @@ func TestReportPageUnloadingIsRecordedWithTheHops(t *testing.T) {
 	// Assert.
 	for _, rec := range log.at("INFO") {
 		if rec.Operation == "daemon.server.participants" &&
-			rec.Context["workspace"] == string(testWorkspaceID) && rec.Context["web_hop"] == true {
+			rec.Context[dlog.KeyWorkspaceID] == string(testWorkspaceID) && rec.Context["web_hop"] == true {
 			return
 		}
 	}

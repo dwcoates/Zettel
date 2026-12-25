@@ -256,7 +256,7 @@ func TestRequireInstance(t *testing.T) {
 			s, log := testStore(t)
 
 			// Act
-			err := s.requireInstance("daemon.wsm.test_write", dlog.Context{"workspace": "w1"}, tt.daemon, logsite.Msg("refused a test write with no instance"))
+			err := s.requireInstance("daemon.wsm.test_write", dlog.Context{dlog.KeyWorkspaceID: "w1"}, tt.daemon, logsite.Msg("refused a test write with no instance"))
 
 			// Assert
 			if gotErr := err != nil; gotErr != tt.wantErr {

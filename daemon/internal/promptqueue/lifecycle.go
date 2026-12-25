@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
 	"zettel/logging/logsite"
 
 	conversationv1 "zettel/proto/conversation/v1"
@@ -26,7 +27,7 @@ func (q *queue) OnTurnEnded(ws ids.WorkspaceID, turn ids.TurnID, how sessionwatc
 		// THE TURN STILL CLOSES. A workspace this queue cannot resolve is
 		// recorded by q.logger at ERROR; its turn is closed and its ending
 		// drawn all the same, and nothing is delivered.
-		global := q.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+		global := q.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		q.mu.Lock()
 		folded := q.stateLocked(ws).takeFoldedLocked(turn)
 		q.mu.Unlock()
@@ -311,7 +312,7 @@ func (q *queue) OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionwatcher.Adopt
 func (q *queue) adoptionLog(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) dlog.Logger {
 	log, err := q.logger(ctx, ws)
 	if err != nil {
-		log = q.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+		log = q.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	}
 	return log.With(dlog.Context{"turn": string(turn)})
 }
@@ -950,7 +951,7 @@ func (q *queue) reconcileTurns(ctx context.Context, ws ids.WorkspaceID, global d
 	open, err := q.deps.DB.OpenTurns(ctx, ws)
 	if err != nil {
 		global.Error(opRestore, "could not read a workspace's open turns", dlog.Context{
-			"workspace": string(ws), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "cause": err.Error(),
 		})
 		return
 	}
@@ -959,14 +960,14 @@ func (q *queue) reconcileTurns(ctx context.Context, ws ids.WorkspaceID, global d
 	}
 	if _, live := q.deps.Client(ws); live {
 		global.Info(opRestore, "a live session's in-flight turns are left to the watcher", dlog.Context{
-			"workspace": string(ws), "open_turns": len(open),
+			dlog.KeyWorkspaceID: string(ws), "open_turns": len(open),
 		})
 		return
 	}
 	report, err := q.CloseOrphans(ctx, ws, q.deps.Now(), wsm.ResumeCut)
 	if err != nil {
 		global.Error(opRestore, "could not close a dead session's in-flight turns", dlog.Context{
-			"workspace": string(ws), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "cause": err.Error(),
 		})
 		return
 	}
@@ -978,12 +979,12 @@ func (q *queue) reconcileTurns(ctx context.Context, ws ids.WorkspaceID, global d
 	// that debt was recorded; an orphan nobody owes is a turn lost.
 	if q.allOwed(ctx, ws, report.Turns, global) {
 		global.Info(opRestore, "closed the in-flight turns the daemon's own stand-down cut; their work is resumed when the session serves", dlog.Context{
-			"workspace": string(ws), "orphans": len(report.Turns),
+			dlog.KeyWorkspaceID: string(ws), "orphans": len(report.Turns),
 		})
 		return
 	}
 	global.Warn(opRestore, "closed the in-flight turns of a workspace with no session", dlog.Context{
-		"workspace": string(ws), "orphans": len(report.Turns),
+		dlog.KeyWorkspaceID: string(ws), "orphans": len(report.Turns),
 	})
 }
 
@@ -993,7 +994,7 @@ func (q *queue) allOwed(ctx context.Context, ws ids.WorkspaceID, turns []ids.Tur
 	owed, err := q.deps.DB.OwedTurns(ctx, ws)
 	if err != nil {
 		global.Error(opRestore, "could not read the resumptions the workspace is owed", dlog.Context{
-			"workspace": string(ws), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "cause": err.Error(),
 		})
 		return false
 	}

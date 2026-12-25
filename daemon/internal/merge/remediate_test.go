@@ -462,7 +462,7 @@ func TestAColdGateRaisedAsItsMergeStepsAsidePutsItBackInLine(t *testing.T) {
 		t.Fatalf("abandoned by %q, suspending %v, marked out of line %v; want the gate's end alone", abandoned, suspending, left)
 	}
 	if !loggedLike(h, logLike{level: "info", op: opRemediate, text: "the merge does not step aside: its workspace parked at its cold gate",
-		context: map[string]string{"workspace": string(theWorkspace)}}) {
+		context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace)}}) {
 		t.Fatalf("the refused step aside was not recorded: %v", h.logs.Records())
 	}
 }
@@ -490,7 +490,7 @@ func TestAStepAsideThatCannotLeaveTheLineFixesAtTheHead(t *testing.T) {
 		t.Fatalf("entry state = %v, want it unchanged", got)
 	}
 	record, ok := h.recordFor("error", opRemediate)
-	if !ok || record.Context["workspace"] != string(theWorkspace) || record.Context["error"] == nil {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || record.Context["error"] == nil {
 		t.Fatalf("ERROR record = %+v (found %v), want one naming the workspace and the error", record, ok)
 	}
 }
@@ -516,11 +516,11 @@ func TestATakeBackAfterAStepAsideRecordsWhatFailed(t *testing.T) {
 			tc.arrange(h, r)
 
 			// Act
-			h.o.takeBackSteppedAside(r, suspendAsideForTests, dlog.Context{"workspace": string(theWorkspace)})
+			h.o.takeBackSteppedAside(r, suspendAsideForTests, dlog.Context{dlog.KeyWorkspaceID: string(theWorkspace)})
 
 			// Assert
 			record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediate, Message: tc.message})
-			if !ok || record.Context["workspace"] != string(theWorkspace) || record.Context["error"] == nil {
+			if !ok || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || record.Context["error"] == nil {
 				t.Fatalf("ERROR record = %+v (found %v), want %q naming the workspace and the error", record, ok, tc.message)
 			}
 		})
@@ -539,8 +539,8 @@ func TestAMergeThatStepsAsideAndLetsGoLateIsStillTakenBack(t *testing.T) {
 	h.o.takenAway[theWorkspace] = suspendAsideForTests
 	h.o.mu.Unlock()
 	forgetTakeBackAtCleanup(t, h, theWorkspace)
-	named := map[string]string{"workspace": string(theWorkspace)}
-	h.o.takeBackSteppedAside(r, suspendAsideForTests, dlog.Context{"workspace": string(theWorkspace)})
+	named := map[string]string{dlog.KeyWorkspaceID: string(theWorkspace)}
+	h.o.takeBackSteppedAside(r, suspendAsideForTests, dlog.Context{dlog.KeyWorkspaceID: string(theWorkspace)})
 	h.o.mu.Lock()
 	_, held := h.o.takenAway[theWorkspace]
 	h.o.mu.Unlock()
@@ -821,7 +821,7 @@ func (c *chain) steppedAsideFor(ws ids.WorkspaceID, why AsideReason) int {
 	n := 0
 	for _, rec := range c.h.logs.Records() {
 		if rec.Level == "info" && rec.Operation == opRemediate && rec.Message == why.suspension().moved.Template() &&
-			rec.Context["workspace"] == string(ws) && rec.Context["reason"] == why.String() {
+			rec.Context[dlog.KeyWorkspaceID] == string(ws) && rec.Context["reason"] == why.String() {
 			n++
 		}
 	}
@@ -1089,7 +1089,7 @@ func TestStepsAside(t *testing.T) {
 			}
 			rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediate,
 				Message: "could not read the queue to decide whether the merge steps aside; it repairs where it stands"})
-			if !ok || rec.Context["workspace"] != "ws-a" || rec.Context["reason"] != tc.why.String() || rec.Context["error"] == nil {
+			if !ok || rec.Context[dlog.KeyWorkspaceID] != "ws-a" || rec.Context["reason"] != tc.why.String() || rec.Context["error"] == nil {
 				t.Fatalf("ERROR record = %+v (found %v), want the workspace, the reason and the error", rec, ok)
 			}
 		})
@@ -1214,7 +1214,7 @@ func TestATakeBackOfARemediatingMergeWhoseRecordWaitsOnNoTurnIsRefused(t *testin
 	}
 	rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediate,
 		Message: "a merge remediating out of line has a progress record that waits on no repairing turn of its repair; it is not taken back"})
-	if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["step"] != TabTests || rec.Context["error"] == nil {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["step"] != TabTests || rec.Context["error"] == nil {
 		t.Fatalf("ERROR record = %+v (found %v), want the workspace, the step and the error", rec, ok)
 	}
 	h.o.mu.Lock()

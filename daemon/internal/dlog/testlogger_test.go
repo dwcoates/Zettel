@@ -342,3 +342,42 @@ func TestTestLoggerRecordCarriesSiteAndTemplate(t *testing.T) {
 		})
 	}
 }
+
+func TestAMadeUpWorkspaceIDGivesWayToTheOneACallNames(t *testing.T) {
+	tests := []struct {
+		name      string
+		bind      bool
+		rebind    bool
+		wantID    string
+		wantNamed any
+	}{
+		{"made up: the call's id is the record's", false, false, "called", nil},
+		{"made up, then rebound by With: the With's id stands", false, true, "rebound", "called"},
+		{"looked up: the bound id stands", true, false, "looked-up", "called"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			surfaces := NewTestSurfaces()
+			if tt.bind {
+				surfaces.BindWorkspaceIDs(func(string) (string, error) { return "looked-up", nil })
+			}
+			log, err := surfaces.Workspace("/tree/ws")
+			if err != nil {
+				t.Fatalf("Workspace: %v", err)
+			}
+			if tt.rebind {
+				log = log.With(Context{KeyWorkspaceID: "rebound"})
+			}
+
+			// Act.
+			log.Info("op.test", "named one", Context{KeyWorkspaceID: "called"})
+
+			// Assert.
+			got := surfaces.Global().(*TestLogger).Records()[0].Context
+			if got[KeyWorkspaceID] != tt.wantID || got[KeyNamedWorkspaceID] != tt.wantNamed {
+				t.Fatalf("context = %v, want workspace_id %v named %v", got, tt.wantID, tt.wantNamed)
+			}
+		})
+	}
+}

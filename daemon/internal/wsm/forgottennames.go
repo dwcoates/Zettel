@@ -72,7 +72,7 @@ ON CONFLICT (workspace_id) DO NOTHING;
 // before layout 259 that never landed, is ErrNotFound.
 func (s *store) WorkspaceName(ctx context.Context, id WorkspaceID) (string, error) {
 	var name string
-	err := s.read(ctx, "daemon.wsm.workspace_name", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.workspace_name", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		err := s.q(ctx).QueryRowContext(ctx, `SELECT name FROM (
 			SELECT name, 0 AS standing FROM workspaces WHERE id = ?
 			UNION ALL

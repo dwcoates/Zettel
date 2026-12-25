@@ -542,7 +542,7 @@ func (s *store) RegisterWorkspace(ctx context.Context, dir string, facts Registe
 	}
 	if vacated != nil {
 		s.log.Info(op, "a create claimed a landed workspace's directory; the landed row moved off it", dlog.Context{
-			"dir": normalized, "workspace": string(out.ID), "landed_workspace": string(vacated.ID),
+			"dir": normalized, dlog.KeyWorkspaceID: string(out.ID), "landed_workspace": string(vacated.ID),
 			"landed_name": vacated.Name, "vacated_dir": VacatedDir(normalized, vacated.ID)})
 	}
 	s.recordUnparented(op, unparented)
@@ -658,7 +658,7 @@ func ensureRepo(ctx context.Context, tx *sql.Tx, repoDir, defaultBranch, workspa
 // Workspace loads one workspace by id.
 func (s *store) Workspace(ctx context.Context, id WorkspaceID) (Workspace, error) {
 	var out Workspace
-	err := s.read(ctx, "daemon.wsm.workspace", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.workspace", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		ws, err := scanWorkspace(s.q(ctx).QueryRowContext(ctx, `SELECT `+workspaceColumns+` FROM workspaces WHERE id = ?`, id))
 		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("wsm: workspace %s: %w", id, ErrNotFound)
@@ -841,7 +841,7 @@ type workspaceColumn struct {
 // update of a workspace's own columns, and it refuses an unknown workspace
 // rather than silently affecting no rows.
 func (s *store) setWorkspaceColumns(ctx context.Context, op string, id WorkspaceID, fields dlog.Context, columns ...workspaceColumn) error {
-	fields["workspace"] = string(id)
+	fields[dlog.KeyWorkspaceID] = string(id)
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		return updateWorkspaceColumns(ctx, tx, id, columns...)
 	})
@@ -914,7 +914,7 @@ func (s *store) MarkFinished(ctx context.Context, id WorkspaceID, finish Finish)
 func (s *store) FinishDeparentingChildren(ctx context.Context, id WorkspaceID, finish Finish) ([]FamilyRef, error) {
 	if !finish.By.IsGesture() {
 		err := fmt.Errorf("wsm: workspace %s: a finish by %q never de-parents children; only a user's or an agent's does", id, finish.By)
-		s.log.Error("daemon.wsm.finish_deparenting_children", "refused to de-parent the children of a finish no user or agent asked for", withError(dlog.Context{"workspace": string(id), "finish_by": string(finish.By)}, err))
+		s.log.Error("daemon.wsm.finish_deparenting_children", "refused to de-parent the children of a finish no user or agent asked for", withError(dlog.Context{dlog.KeyWorkspaceID: string(id), "finish_by": string(finish.By)}, err))
 		return nil, err
 	}
 	return s.markFinished(ctx, "daemon.wsm.finish_deparenting_children", id, finish, ChildrenDeparent)
@@ -924,7 +924,7 @@ func (s *store) FinishDeparentingChildren(ctx context.Context, id WorkspaceID, f
 // finish written under CHILDREN (markFinishedInTx), and its effects recorded
 // under OP once it commits.
 func (s *store) markFinished(ctx context.Context, op string, id WorkspaceID, finish Finish, children ChildrenPolicy) ([]FamilyRef, error) {
-	fields := dlog.Context{"workspace": string(id), "finish_at": finish.At, "finish_by": string(finish.By), "finish_outcome": finish.Outcome.String(), "children": children.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "finish_at": finish.At, "finish_by": string(finish.By), "finish_outcome": finish.Outcome.String(), "children": children.String()}
 	if !finish.By.valid() {
 		err := fmt.Errorf("wsm: workspace %s: unknown finish cause %q", id, finish.By)
 		s.log.Error(op, "refused a finish with no declared cause", withError(fields, err))
@@ -1057,30 +1057,30 @@ func markFinishedInTx(ctx context.Context, tx *sql.Tx, id WorkspaceID, finish Fi
 func (s *store) logCloseEffects(op string, id WorkspaceID, effects closeEffects) {
 	if effects.released.Valid && effects.released.String != "" {
 		s.log.Info(op, "the close released the workspace's serving ownership",
-			dlog.Context{"workspace": string(id), "instance": effects.released.String})
+			dlog.Context{dlog.KeyWorkspaceID: string(id), "instance": effects.released.String})
 	}
 	if effects.subscriptions > 0 {
 		s.log.Info(op, "the close ended the workspace's merge queue subscriptions",
-			dlog.Context{"workspace": string(id), "subscriptions": effects.subscriptions})
+			dlog.Context{dlog.KeyWorkspaceID: string(id), "subscriptions": effects.subscriptions})
 	}
 	if effects.followings > 0 {
 		s.log.Info(op, "the close ended the workspace's subscriptions to other workspaces",
-			dlog.Context{"workspace": string(id), "subscriptions": effects.followings})
+			dlog.Context{dlog.KeyWorkspaceID: string(id), "subscriptions": effects.followings})
 	}
 	if effects.offQueue {
 		s.log.Info(op, "the close ended the workspace's merge request standing off its queue",
-			dlog.Context{"workspace": string(id)})
+			dlog.Context{dlog.KeyWorkspaceID: string(id)})
 	}
 	if effects.releasedQueueBypass {
 		s.log.Info(op, "the close released the workspace's hold on its repository's queue bypass mode",
-			dlog.Context{"workspace": string(id)})
+			dlog.Context{dlog.KeyWorkspaceID: string(id)})
 	}
 	for _, child := range effects.deparented {
 		s.log.Info(op, "the finish de-parented an open child; it stands in its repository's own space with no parent, and keeps where it lands", dlog.Context{
-			"workspace": string(id), "child": string(child.ID), "child_name": child.Name})
+			dlog.KeyWorkspaceID: string(id), "child": string(child.ID), "child_name": child.Name})
 	}
 	if sub := effects.removedSubsection; sub != nil {
-		fields := dlog.Context{"workspace": string(id), "subsection": string(sub.ID), "name": sub.Name, "repo_id": string(sub.Repo), "write": op}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "subsection": string(sub.ID), "name": sub.Name, "repo_id": string(sub.Repo), "write": op}
 		s.log.Info(opRemoveUserClosedSubsection, "removed the subsection the user's close left with no open workspace", fields)
 	}
 }
@@ -1116,7 +1116,7 @@ func (s *store) logCloseEffects(op string, id WorkspaceID, effects closeEffects)
 // the row is still backlogged, whose projection is the hide's.
 func (s *store) Reopen(ctx context.Context, id WorkspaceID, serving InstanceID) error {
 	const op = "daemon.wsm.reopen"
-	fields := dlog.Context{"workspace": string(id), "instance": string(serving)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "instance": string(serving)}
 	if err := s.requireInstance(op, fields, serving, logsite.Msg("refused a re-open with no instance to serve it")); err != nil {
 		return err
 	}
@@ -1188,7 +1188,7 @@ func (s *store) Reopen(ctx context.Context, id WorkspaceID, serving InstanceID) 
 // groups rather than the one process meant.
 func (s *store) SetSpawnedShim(ctx context.Context, id WorkspaceID, spawn *ProcessIdentity) error {
 	const op = "daemon.wsm.set_spawned_shim"
-	fields := dlog.Context{"workspace": string(id)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	var pid, start any
 	if spawn != nil {
 		if spawn.PID <= 0 {
@@ -1213,7 +1213,7 @@ func (s *store) SetSpawnedShim(ctx context.Context, id WorkspaceID, spawn *Proce
 // that spawn's, and is left as it stands.
 func (s *store) RetireSpawnedShim(ctx context.Context, id WorkspaceID, spawn ProcessIdentity) (bool, error) {
 	const op = "daemon.wsm.retire_spawned_shim"
-	fields := dlog.Context{"workspace": string(id), "shim_pid": spawn.PID, "shim_start_unix_micros": spawn.StartUnixMicros}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "shim_pid": spawn.PID, "shim_start_unix_micros": spawn.StartUnixMicros}
 	retired := false
 	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE workspaces SET spawned_shim_pid = NULL, spawned_shim_start = NULL `+
@@ -1237,7 +1237,7 @@ func (s *store) SetAttention(ctx context.Context, id WorkspaceID, on bool) error
 // trip over.
 func (s *store) SetResult(ctx context.Context, id WorkspaceID, result *TurnResult) error {
 	const op = "daemon.wsm.set_result"
-	fields := dlog.Context{"workspace": string(id)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	var end any
 	if result != nil {
 		if !result.End.valid() {
@@ -1257,7 +1257,7 @@ func (s *store) SetResult(ctx context.Context, id WorkspaceID, result *TurnResul
 // count the workspace's turns last recorded.
 func (s *store) SetMergedAt(ctx context.Context, id WorkspaceID, at time.Time, commits *uint32) error {
 	const op = "daemon.wsm.set_merged_at"
-	fields := dlog.Context{"workspace": string(id), "merged_at": at}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "merged_at": at}
 	if commits == nil {
 		fields["commit_count"] = nil
 		return s.setWorkspaceField(ctx, op, "merged_at", id, sqlrows.Nanos(at), fields)
@@ -1274,7 +1274,7 @@ func (s *store) SetMergedAt(ctx context.Context, id WorkspaceID, at time.Time, c
 // priority is refused rather than stored for a later read to trip over.
 func (s *store) SetPriority(ctx context.Context, id WorkspaceID, p *Priority) error {
 	const op = "daemon.wsm.set_priority"
-	fields := dlog.Context{"workspace": string(id)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	if p == nil {
 		fields["priority"] = nil
 		return s.setWorkspaceField(ctx, op, "priority", id, nil, fields)
@@ -1285,7 +1285,7 @@ func (s *store) SetPriority(ctx context.Context, id WorkspaceID, p *Priority) er
 		return err
 	}
 	fields["priority"] = int(*p)
-	fields["workspace"] = string(id)
+	fields[dlog.KeyWorkspaceID] = string(id)
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE workspaces SET priority = ? WHERE id = ?`, int(*p), id)
 		if err != nil {
@@ -1316,7 +1316,7 @@ func (s *store) SetPriority(ctx context.Context, id WorkspaceID, p *Priority) er
 // statement's transaction, for good (backlogRow).
 func (s *store) SetBacklogged(ctx context.Context, id WorkspaceID, backlogged bool, at time.Time) error {
 	const op = "daemon.wsm.set_backlogged"
-	fields := dlog.Context{"workspace": string(id), "backlogged": backlogged}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "backlogged": backlogged}
 	if backlogged {
 		fields["backlogged_at"] = at
 	}
@@ -1401,7 +1401,7 @@ func (s *store) recordUnparented(op string, done ...*unparenting) {
 			continue
 		}
 		s.log.Info(op, "unparented a workspace moved into the backlog; it is top-level from now on", dlog.Context{
-			"workspace": string(u.workspace), "former_parent": string(u.formerParent)})
+			dlog.KeyWorkspaceID: string(u.workspace), "former_parent": string(u.formerParent)})
 	}
 }
 
@@ -1484,7 +1484,7 @@ func (s *store) setCurrent(ctx context.Context, op string, id WorkspaceID, stamp
 
 // selectionFields is the record context every selection write carries.
 func selectionFields(id WorkspaceID, stamp, walked *time.Time) dlog.Context {
-	fields := dlog.Context{"workspace": string(id)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	if stamp != nil {
 		fields["at"] = *stamp
 	}
@@ -1765,7 +1765,7 @@ func deleteRepositoryRows(ctx context.Context, tx *sql.Tx, repo RepoID, repoDir 
 // repository is gone or a repository whose workspaces are.
 func (s *store) Forget(ctx context.Context, id WorkspaceID) (ForgetReport, error) {
 	var out ForgetReport
-	err := s.write(ctx, "daemon.wsm.forget", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, "daemon.wsm.forget", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		out = ForgetReport{}
 		var (
 			repo    RepoID

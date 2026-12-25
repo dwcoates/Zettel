@@ -238,7 +238,7 @@ func leaveOut(records []LogRecord, kinds []wsm.IgnoredRecordKind) ([]LogRecord, 
 
 // IgnoreRecords implements Orchestrator.
 func (o *orchestrator) IgnoreRecords(ctx context.Context, ws ids.WorkspaceID, kind wsm.IgnoredRecordKind) error {
-	fields := dlog.Context{"workspace": string(ws), "operation": kind.Operation, "message_contains": kind.MessageContains, "why": kind.Why}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "operation": kind.Operation, "message_contains": kind.MessageContains, "why": kind.Why}
 	if err := o.leadOnly(ctx, ws, fields); err != nil {
 		return err
 	}
@@ -253,7 +253,7 @@ func (o *orchestrator) IgnoreRecords(ctx context.Context, ws ids.WorkspaceID, ki
 
 // UnignoreRecords implements Orchestrator.
 func (o *orchestrator) UnignoreRecords(ctx context.Context, ws ids.WorkspaceID, operation, messageContains string) error {
-	fields := dlog.Context{"workspace": string(ws), "operation": operation, "message_contains": messageContains}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "operation": operation, "message_contains": messageContains}
 	if err := o.leadOnly(ctx, ws, fields); err != nil {
 		return err
 	}

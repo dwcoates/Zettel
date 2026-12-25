@@ -270,7 +270,7 @@ func (r *run) deployStage(ctx context.Context, out outcome) (outcome, error) {
 		return out, nil
 	}
 	log := r.o.log(ctx, r.ws)
-	fields := dlog.Context{"workspace": string(r.ws), "repo": string(r.repo), "lease": string(r.lease.ID)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "lease": string(r.lease.ID)}
 	hold, err := r.o.deps.DB.DeployHoldOf(ctx, r.repo)
 	switch {
 	case err != nil:
@@ -342,7 +342,7 @@ func (r *run) runHook(ctx context.Context, stage stageOf, i int, hook *repoconfi
 			// A CONFIG THAT NAMES A THREAD THE OWNER HAS NONE OF is the
 			// repository's defect, and the hook fails before it is drawn.
 			r.o.log(ctx, r.ws).Error("daemon.merge.hook", "a prompt hook names the originating Slack thread of a workspace created for none; the deploy fails", dlog.Context{
-				"workspace": string(r.ws), "lease": string(r.lease.ID), "stage": stage.kind, "hook": i, "originator": r.target.owner.kind.String(), "cause": err.Error()})
+				dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "stage": stage.kind, "hook": i, "originator": r.target.owner.kind.String(), "cause": err.Error()})
 			return fmt.Sprintf("its %s prompt hook %v", stageWords(stage.kind), err), nil
 		}
 		// A PULL REQUEST THE TURN OPENS IS STORED AS THE WORKSPACE'S OWNED
@@ -352,7 +352,7 @@ func (r *run) runHook(ctx context.Context, stage stageOf, i int, hook *repoconfi
 		submitted, err := r.o.deps.Briefs(BriefHookPrompt, map[string]string{"prompt": text})
 		if err != nil {
 			r.o.log(ctx, r.ws).Error("daemon.merge.hook", "could not compose a prompt hook's brief; the deploy fails", dlog.Context{
-				"workspace": string(r.ws), "lease": string(r.lease.ID), "stage": stage.kind, "hook": i, "cause": err.Error()})
+				dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "stage": stage.kind, "hook": i, "cause": err.Error()})
 			return fmt.Sprintf("its %s prompt hook could not be composed (%v)", stageWords(stage.kind), err), nil
 		}
 		round, close, err := r.configuredPrompt(ctx, stage.kind, stage.step, i, text, submitted, stage.origin, doc)
@@ -367,7 +367,7 @@ func (r *run) runHook(ctx context.Context, stage stageOf, i int, hook *repoconfi
 				return "", err
 			}
 			r.o.log(ctx, r.ws).Info("daemon.merge.hook", "a prompt hook did not complete; the deploy fails", dlog.Context{
-				"workspace": string(r.ws), "stage": stage.kind, "hook": i, "close": close.String()})
+				dlog.KeyWorkspaceID: string(r.ws), "stage": stage.kind, "hook": i, "close": close.String()})
 			return summary, nil
 		}
 		r.upsert(round, hookPromptTab(round.settled(r.o.nowMS(), "")))
@@ -375,7 +375,7 @@ func (r *run) runHook(ctx context.Context, stage stageOf, i int, hook *repoconfi
 		// THE SUCCESS IS RECORDED, as a script hook's is: before it, a prompt
 		// hook that ran and succeeded left no record at all.
 		r.o.log(ctx, r.ws).Info("daemon.merge.hook", "a prompt hook succeeded", dlog.Context{
-			"workspace": string(r.ws), "lease": string(r.lease.ID), "stage": stage.kind, "hook": i, "close": close.String()})
+			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "stage": stage.kind, "hook": i, "close": close.String()})
 		return "", nil
 	case *repoconfigv1.Hook_Script:
 		return r.runScriptHook(ctx, stage, i, h.Script)
@@ -491,7 +491,7 @@ func (r *run) runScriptHook(ctx context.Context, stage stageOf, i int, script *r
 	if err := r.checkpoint(ctx, stage.kind, func(d *progressDoc) { d.PromptIndex, d.Turn = i, "" }); err != nil {
 		return "", err
 	}
-	fields := dlog.Context{"workspace": string(r.ws), "lease": string(r.lease.ID), "stage": stage.kind, "hook": i,
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "stage": stage.kind, "hook": i,
 		"script": script.GetPath(), "repo_root": r.target.repoRoot, "log": view.logPath, "timeout_seconds": script.GetTimeoutSeconds()}
 	logFile, err := r.o.openHookLog(view.logPath)
 	if err != nil {
@@ -613,7 +613,7 @@ func (o *orchestrator) RollOutLanding(ctx context.Context, ledger ids.LeaseID) (
 	found.rolloutRequested = true
 	found.mu.Unlock()
 	o.log(ctx, found.ws).Info(op, "registered the rollout of the deploy's landing; it fires at the deploy's teardown", dlog.Context{
-		"workspace": string(found.ws), "ledger": string(ledger)})
+		dlog.KeyWorkspaceID: string(found.ws), "ledger": string(ledger)})
 	return true, nil
 }
 

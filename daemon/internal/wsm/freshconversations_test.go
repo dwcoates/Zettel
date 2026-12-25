@@ -99,7 +99,7 @@ func TestAnAnnouncementNamingNoConversationIsRefusedAndLogged(t *testing.T) {
 		t.Fatalf("AnnounceFreshConversation = %v, want errEmptyFreshConversation", err)
 	}
 	logged, ok := dlog.FindRecord(rec.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.wsm.announce_fresh_conversation"})
-	if !ok || logged.Context["workspace"] != string(ws.ID) {
+	if !ok || logged.Context[dlog.KeyWorkspaceID] != string(ws.ID) {
 		t.Fatalf("no error record naming the workspace: %+v", rec.Records())
 	}
 	if n := scalar[int](t, s, `SELECT count(*) FROM fresh_conversations`); n != 0 {

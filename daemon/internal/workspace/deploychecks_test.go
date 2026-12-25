@@ -937,7 +937,7 @@ func TestALeadWithNoSessionYetWhoseModelCannotBeRecordedIsRecorded(t *testing.T)
 				t.Fatal("SetLeadAgent answered success for a model it could not record")
 			}
 			record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "error", Operation: opDeployChecks, Message: tc.message})
-			if !ok || record.Context["workspace"] != string(ws) || record.Context["model"] != DefaultLaunchModel {
+			if !ok || record.Context[dlog.KeyWorkspaceID] != string(ws) || record.Context["model"] != DefaultLaunchModel {
 				t.Fatalf("records = %+v, want %q at ERROR naming the lead and its model", f.log.logger.Records(), tc.message)
 			}
 			if _, written := f.db.sessions[ws]; written || f.topbarPicked == leadEffort {

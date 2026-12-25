@@ -99,8 +99,8 @@ func TestNetworkChangedRecordsEachAnswer(t *testing.T) {
 			if !ok {
 				t.Fatalf("no %s record %q: %+v", tt.level, tt.message, f.log.logger.Records())
 			}
-			if record.Context["workspace"] != "w1" {
-				t.Fatalf("record names workspace %v, want w1", record.Context["workspace"])
+			if record.Context[dlog.KeyWorkspaceID] != "w1" {
+				t.Fatalf("record names workspace %v, want w1", record.Context[dlog.KeyWorkspaceID])
 			}
 			if want := []string{tt.outcome + " 3ms"}; !reflect.DeepEqual(f.shimLife.networkAnswers, want) {
 				t.Fatalf("answers observed = %v, want %v", f.shimLife.networkAnswers, want)

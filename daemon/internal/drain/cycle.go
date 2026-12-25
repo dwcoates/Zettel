@@ -289,7 +289,7 @@ func (c *controller) askDownFor(ws ids.WorkspaceID, beat time.Time, reason stand
 		st.dones = append(st.dones, done)
 	}
 	c.mu.Unlock()
-	c.log.Debug(reason.op, "a stand-down was asked for", merge.fields(dlog.Context{"workspace": string(ws), "since": beat}))
+	c.log.Debug(reason.op, "a stand-down was asked for", merge.fields(dlog.Context{dlog.KeyWorkspaceID: string(ws), "since": beat}))
 	c.kickCycle(ws, st)
 }
 
@@ -307,7 +307,7 @@ func (c *controller) retryCycle(ws ids.WorkspaceID) {
 		return
 	}
 	c.log.Log(settledLevel(merge), opCycle, logsite.Msg("an edge arrived for a pending stand-down; asking again"),
-		merge.fields(dlog.Context{"workspace": string(ws)}))
+		merge.fields(dlog.Context{dlog.KeyWorkspaceID: string(ws)}))
 	c.kickCycle(ws, st)
 }
 
@@ -337,7 +337,7 @@ func (c *controller) kickCycle(ws ids.WorkspaceID, st *cycleState) {
 				st.again = false
 				c.mu.Unlock()
 				c.log.Debug(reason.op, "the sync merge's park was not taken; the stand-down it outranked is asked now",
-					merge.fields(dlog.Context{"workspace": string(ws), "outranked": outranked}))
+					merge.fields(dlog.Context{dlog.KeyWorkspaceID: string(ws), "outranked": outranked}))
 				continue
 			}
 			var dones []func(CycleOutcome)
@@ -383,7 +383,7 @@ func (m *queuedMerge) fields(fields dlog.Context) dlog.Context {
 // given, scopes the attempt to that queue entry (MergeQueuedDown).
 func (c *controller) cycleDown(ctx context.Context, ws ids.WorkspaceID, beat time.Time, reason standDownReason, merge *queuedMerge) (withheldOutcome, CycleOutcome) {
 	op := reason.op
-	fields := merge.fields(dlog.Context{"workspace": string(ws), "since": beat})
+	fields := merge.fields(dlog.Context{dlog.KeyWorkspaceID: string(ws), "since": beat})
 	// THE HOLD IS THE LAST ATTEMPT'S: each attempt states its own afresh.
 	c.deps.Why.ClearHold(ws)
 	if err := ctx.Err(); err != nil {

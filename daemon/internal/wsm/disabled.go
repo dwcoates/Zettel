@@ -24,7 +24,7 @@ func (w Workspace) Disabled() bool { return w.DisabledAt != nil }
 // already disabled keeps the instant it was first disabled at. An unknown
 // workspace is refused (ErrNotFound).
 func (s *store) SetDisabled(ctx context.Context, id WorkspaceID, disabled bool, at time.Time) error {
-	return s.write(ctx, "daemon.wsm.set_disabled", dlog.Context{"workspace": string(id), "disabled": disabled}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, "daemon.wsm.set_disabled", dlog.Context{dlog.KeyWorkspaceID: string(id), "disabled": disabled}, func(ctx context.Context, tx *sql.Tx) error {
 		var since sql.NullInt64
 		if err := scanWorkspaceRow(ctx, tx, id, "disabled_at", &since); err != nil {
 			return err

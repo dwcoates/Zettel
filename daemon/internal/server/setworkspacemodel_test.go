@@ -151,7 +151,7 @@ func TestSetWorkspaceModelIsRefused(t *testing.T) {
 				query.Message = "answered a typed refusal"
 			}
 			record, ok := dlog.FindRecord(log.Records(), query)
-			if !ok || record.Context["model"] != tt.model || record.Context["workspace"] != string(testWorkspaceID) {
+			if !ok || record.Context["model"] != tt.model || record.Context[dlog.KeyWorkspaceID] != string(testWorkspaceID) {
 				t.Fatalf("records = %+v, want a %s record under %s naming the workspace and the model", log.Records(), tt.wantLevel, setModelOp)
 			}
 		})

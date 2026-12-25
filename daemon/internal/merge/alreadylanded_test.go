@@ -80,7 +80,7 @@ func TestAlreadyLandedRecordsTheConflictResolutionsDeclaration(t *testing.T) {
 		t.Fatalf("declaration = %q, want %q", got, theDeclaration)
 	}
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.already_landed"})
-	if !ok || record.Context["workspace"] != string(theWorkspace) || record.Context["reason"] != theDeclaration || record.Context["repo"] != string(repo) {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || record.Context["reason"] != theDeclaration || record.Context["repo"] != string(repo) {
 		t.Fatalf("records = %v, want the declaration at INFO with the workspace, its reason and its queue", h.logs.Records())
 	}
 }
@@ -165,7 +165,7 @@ func TestAlreadyLandedThatCannotReadOrRecordFailsLoudly(t *testing.T) {
 				t.Fatalf("declaration = %q, want none recorded", got)
 			}
 			record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.already_landed", Message: tt.wantRecord})
-			if !ok || record.Context["workspace"] != string(theWorkspace) || record.Context["error"] != tt.wantErr.Error() {
+			if !ok || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || record.Context["error"] != tt.wantErr.Error() {
 				t.Fatalf("records = %v, want %q at ERROR with the workspace and the cause", h.logs.Records(), tt.wantRecord)
 			}
 		})

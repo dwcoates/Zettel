@@ -1567,7 +1567,7 @@ func TestRegistrationRefusesWhenTheLinksCannotBeRead(t *testing.T) {
 	}
 	r, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opRegister,
 		Message: "could not read the workspace's links for its title"})
-	if !ok || r.Context["workspace"] != "w1" {
+	if !ok || r.Context[dlog.KeyWorkspaceID] != "w1" {
 		t.Errorf("record = %+v, want an ERROR naming the workspace", r)
 	}
 }
@@ -1907,7 +1907,7 @@ func TestPublishNamingRecordsAnUnreadableAccountRootAtError(t *testing.T) {
 	if !ok {
 		t.Fatalf("no ERROR record of the account root: %+v", f.log.logger.Records())
 	}
-	if got.Context["workspace"] != "w1" || !strings.Contains(fmt.Sprint(got.Context["cause"]), "the state client is closed") {
+	if got.Context[dlog.KeyWorkspaceID] != "w1" || !strings.Contains(fmt.Sprint(got.Context["cause"]), "the state client is closed") {
 		t.Fatalf("record = %+v, want the workspace and the cause", got)
 	}
 }

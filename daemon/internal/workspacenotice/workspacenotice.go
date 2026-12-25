@@ -348,7 +348,7 @@ func (s *Service) tellFamily(ctx context.Context, prompts prompthandler.Submitte
 	}
 	composer := briefprompt.Composer{Briefs: s.deps.Briefs, MintKey: s.deps.MintKey, Meter: s.deps.Notices}
 	submit := func(to ids.WorkspaceID, brief string, values map[string]string) {
-		fields := dlog.Context{"workspace": string(ws.ID), "event": event.Kind.String(), "told": string(to), "brief": brief}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "event": event.Kind.String(), "told": string(to), "brief": brief}
 		turn, err := composer.Submit(ctx, prompts, to, brief, values, "derived-workspace-notice", OriginDerived)
 		if err != nil {
 			log.Log(prompthandler.FailureLevel(err), op, logsite.Msg("could not tell a family member about a child; it is not told"), dlog.WithCause(fields, err))
@@ -467,7 +467,7 @@ func eventSentence(event Event) string {
 }
 
 func eventFields(event Event) dlog.Context {
-	return dlog.Context{"workspace": string(event.Workspace.ID), "event": event.Kind.String(),
+	return dlog.Context{dlog.KeyWorkspaceID: string(event.Workspace.ID), "event": event.Kind.String(),
 		"owner": ids.Optional(event.Workspace.Parent), "context_from": ids.Optional(event.Workspace.ContextFrom),
 		"requested_by": ids.Optional(event.Workspace.RequestedBy)}
 }

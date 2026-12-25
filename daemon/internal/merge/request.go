@@ -38,7 +38,7 @@ func (o *orchestrator) Enqueue(ctx context.Context, req Request) error {
 	const op = "daemon.merge.enqueue"
 	ws := req.Workspace
 	log := o.log(ctx, ws)
-	fields := dlog.Context{"workspace": string(ws), "source": req.Source.Kind.String(), "requested_by": req.By.String(), "one_shot": req.OneShot}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "source": req.Source.Kind.String(), "requested_by": req.By.String(), "one_shot": req.OneShot}
 	// A ONE-SHOT IS AN IN-PLACE OWN-BRANCH MERGE THAT CLOSES ITS REQUESTER:
 	// the boundary that builds the request guarantees it, so a request that
 	// breaks it is a defect in that caller.
@@ -389,14 +389,14 @@ func (o *orchestrator) waitThenQueue(wait *requestWait) {
 	log := o.log(ctx, ws)
 	if turn, inFlight := o.deps.TurnInFlight(ws); inFlight {
 		log.Info(op, "the merge request waits for the turn that asked for it to end; nothing about it is reported before then",
-			dlog.Context{"workspace": string(ws), "turn": string(turn)})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(turn)})
 		if _, err := o.deps.AwaitTurnEnd(ctx, ws, turn); err != nil {
 			if ctx.Err() != nil {
 				log.Info(op, "the merge request was withdrawn before the requesting turn ended",
-					dlog.Context{"workspace": string(ws), "turn": string(turn), "cause": err.Error()})
+					dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(turn), "cause": err.Error()})
 				return
 			}
-			fields := dlog.Context{"workspace": string(ws), "repo": string(wait.repo), "turn": string(turn)}
+			fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(wait.repo), "turn": string(turn)}
 			log.Error(op, "could not wait for the requesting turn to end; the request is withdrawn off the queue", withField(fields, "error", err.Error()))
 			o.withdrawEnqueueFailed(ctx, ws, wait.repo, fields, "the wait for the turn that asked for it to end failed: "+err.Error())
 			return
@@ -407,10 +407,10 @@ func (o *orchestrator) waitThenQueue(wait *requestWait) {
 	failure, err := o.runFinishStage(ctx, ws, wait.repo)
 	if err != nil {
 		if ctx.Err() != nil {
-			log.Info(op, "the merge request was withdrawn during its finish stage", dlog.Context{"workspace": string(ws), "cause": err.Error()})
+			log.Info(op, "the merge request was withdrawn during its finish stage", dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 			return
 		}
-		fields := dlog.Context{"workspace": string(ws), "repo": string(wait.repo)}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(wait.repo)}
 		log.Error(op, "the finish stage could not be run; the request is withdrawn off the queue", withField(fields, "error", err.Error()))
 		o.withdrawEnqueueFailed(ctx, ws, wait.repo, fields, "its finish stage could not be run: "+err.Error())
 		return
@@ -424,21 +424,21 @@ func (o *orchestrator) waitThenQueue(wait *requestWait) {
 	failure, err = o.compactForQueue(ctx, ws, wait.repo)
 	if err != nil {
 		if ctx.Err() != nil {
-			log.Info(op, "the merge request was withdrawn during its enqueue compaction", dlog.Context{"workspace": string(ws), "cause": err.Error()})
+			log.Info(op, "the merge request was withdrawn during its enqueue compaction", dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 			return
 		}
 		// THE WORKSPACE MOVED TO THE SUCCESSOR DAEMON mid-compaction (a
 		// deploy's handover): the successor re-runs the request on adoption,
 		// so it is withdrawn here, not failed.
 		if errors.Is(err, bounce.ErrMovedAway) {
-			log.Info(op, "the merge request's workspace moved to the successor daemon during its enqueue compaction; the successor carries the request on, and it is not put in line here", dlog.Context{"workspace": string(ws), "cause": err.Error()})
+			log.Info(op, "the merge request's workspace moved to the successor daemon during its enqueue compaction; the successor carries the request on, and it is not put in line here", dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 			return
 		}
 		// THE COMPACTION'S FAILURE IS RECORDED ONCE, by compactForQueue
 		// (enqueueFailed). The request leaves the requested state for the
 		// queue's own off-queue state, where requeue compacts again and
 		// discard ends it.
-		o.withdrawEnqueueFailed(ctx, ws, wait.repo, dlog.Context{"workspace": string(ws), "repo": string(wait.repo)}, "its enqueue compaction failed: "+err.Error())
+		o.withdrawEnqueueFailed(ctx, ws, wait.repo, dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(wait.repo)}, "its enqueue compaction failed: "+err.Error())
 		return
 	}
 	if failure != "" {
@@ -447,7 +447,7 @@ func (o *orchestrator) waitThenQueue(wait *requestWait) {
 	}
 	if err := o.queueRequest(ctx, ws, wait.repo); err != nil {
 		recordFailedUnder(ctx, log, op, logsite.Msg("could not put the merge request in line"),
-			logsite.Msg("the merge request was withdrawn as it was put in line"), dlog.Context{"workspace": string(ws)}, err)
+			logsite.Msg("the merge request was withdrawn as it was put in line"), dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err)
 	}
 }
 
@@ -527,7 +527,7 @@ func (o *orchestrator) queueRequestGated(ctx context.Context, ws ids.WorkspaceID
 	const op = "daemon.merge.request"
 	if o.isDraining() {
 		o.log(ctx, ws).Info(op, "the daemon is draining; the merge request stays recorded for the next boot",
-			dlog.Context{"workspace": string(ws)})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		return 0, false, false, nil
 	}
 	entry, found, err := o.requestOf(ctx, repo, ws)
@@ -537,7 +537,7 @@ func (o *orchestrator) queueRequestGated(ctx context.Context, ws ids.WorkspaceID
 	if !found {
 		err := fmt.Errorf("merge: %s has no recorded request to put in line", ws)
 		o.log(ctx, ws).Error(op, "a merge to put in line has no recorded request", dlog.Context{
-			"workspace": string(ws), "repo": string(repo), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "error": err.Error()})
 		return 0, false, false, err
 	}
 	// THE BUBBLE EXISTS FROM HERE: the ledger identity it is addressed by is
@@ -566,7 +566,7 @@ func (o *orchestrator) queueRequestGated(ctx context.Context, ws ids.WorkspaceID
 		return 0, false, false, err
 	}
 	o.log(ctx, ws).Info(op, "put a merge in line; it is reported from here", dlog.Context{
-		"workspace": string(ws), "repo": string(repo), "position": position})
+		dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "position": position})
 	o.parkQueued(ctx, op, repo, entry.Source, ws, ledger)
 	// A merge put in line raises no banner: only its end does (ended), and
 	// desktopnotify.MergeBanners raises one only when it did not land.
@@ -597,7 +597,7 @@ func (o *orchestrator) requestOf(ctx context.Context, repo wsm.RepoKey, ws ids.W
 // next refreshes the registry. The request already stands, so a failed
 // republish is recorded and the request is not undone.
 func (o *orchestrator) publishOneShot(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) {
-	o.republishRoster(ctx, log, "daemon.merge.enqueue", logsite.Msg("could not republish the roster after marking the requester a one-shot"), dlog.Context{"workspace": string(ws)})
+	o.republishRoster(ctx, log, "daemon.merge.enqueue", logsite.Msg("could not republish the roster after marking the requester a one-shot"), dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 }
 
 // placeBehind resolves the merge REQ is placed behind, by the name the queue
@@ -667,6 +667,6 @@ func (o *orchestrator) parkQueued(ctx context.Context, op string, repo wsm.RepoK
 		return
 	}
 	o.log(ctx, ws).Info(op, "asked for the park of the workspace's session while its merge waits in line", dlog.Context{
-		"workspace": string(ws), "repo": string(repo), "merge_entry": string(ledger)})
+		dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "merge_entry": string(ledger)})
 	o.deps.ParkQueued(ws, repo, ledger)
 }

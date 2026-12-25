@@ -253,7 +253,7 @@ func (o *orchestrator) extendOnce(ctx context.Context, repo wsm.RepoKey) bool {
 	o.signalChainLocked(repo)
 	o.mu.Unlock()
 	o.deps.Log.Global().Info(op, "a merge joined its queue's chain behind the merge ahead of it", dlog.Context{
-		"repo": string(repo), "workspace": string(r.ws), "behind": string(tail.ws), "rank": len(chain), "resumed": resuming})
+		"repo": string(repo), dlog.KeyWorkspaceID: string(r.ws), "behind": string(tail.ws), "rank": len(chain), "resumed": resuming})
 	// THE ADMISSION IS WRITTEN HERE, UNDER THE LINE LOCK, as admitFront writes
 	// a head's: a chain member left waiting in the store until its run wrote
 	// its admission read as waiting to every move, prioritize and dequeue made
@@ -306,13 +306,13 @@ func (o *orchestrator) admitBehind(ctx context.Context, r *run) (speculativeAdmi
 		_, err = enqueuedMS(entry)
 	}
 	if err != nil {
-		log.Error(op, "could not read what the merge behind the head lands", dlog.Context{"workspace": string(ws), "error": err.Error()})
+		log.Error(op, "could not read what the merge behind the head lands", dlog.Context{dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		o.unstart(ctx, r, err)
 		return speculativeAdmission{}, false
 	}
 	job, _, err := o.deps.DB.CreationJob(ctx, ws)
 	if err != nil {
-		log.Error(op, "could not read the requester's creation job", dlog.Context{"workspace": string(ws), "error": err.Error()})
+		log.Error(op, "could not read the requester's creation job", dlog.Context{dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		o.unstart(ctx, r, err)
 		return speculativeAdmission{}, false
 	}
@@ -332,7 +332,7 @@ func (o *orchestrator) admitBehind(ctx context.Context, r *run) (speculativeAdmi
 	lease, err := o.deps.DB.AcquireLeaseAs(ctx, ws, o.ledgerOfEntry(entry), wsm.HolderMerge, wsm.PolicyHold)
 	if other, held := heldByAnother(err); held {
 		log.Info(op, "the workspace of the merge behind the head is held by another lease; it is admitted once that lease changes",
-			dlog.Context{"workspace": string(ws), "repo": string(r.repo), "holder": other.Holder.String(), "lease": string(other.Lease)})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(r.repo), "holder": other.Holder.String(), "lease": string(other.Lease)})
 		o.unstart(ctx, r, nil)
 		return speculativeAdmission{}, false
 	}
@@ -340,15 +340,15 @@ func (o *orchestrator) admitBehind(ctx context.Context, r *run) (speculativeAdmi
 	delete(o.leaseWaits, ws)
 	o.mu.Unlock()
 	if err != nil {
-		log.Error(op, "could not take the merge lease of the merge behind the head", dlog.Context{"workspace": string(ws), "error": err.Error()})
+		log.Error(op, "could not take the merge lease of the merge behind the head", dlog.Context{dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		o.unstart(ctx, r, err)
 		return speculativeAdmission{}, false
 	}
 	if err := o.deps.DB.AdmitMerge(ctx, r.repo, ws); err != nil {
 		if releaseErr := o.deps.DB.ReleaseLease(ctx, lease.ID); releaseErr != nil {
-			log.Error(op, "could not release the lease of a merge whose admission failed", dlog.Context{"workspace": string(ws), "lease": string(lease.ID), "error": releaseErr.Error()})
+			log.Error(op, "could not release the lease of a merge whose admission failed", dlog.Context{dlog.KeyWorkspaceID: string(ws), "lease": string(lease.ID), "error": releaseErr.Error()})
 		}
-		log.Error(op, "could not admit the merge behind the head", dlog.Context{"workspace": string(ws), "error": err.Error()})
+		log.Error(op, "could not admit the merge behind the head", dlog.Context{dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		o.unstart(ctx, r, err)
 		return speculativeAdmission{}, false
 	}
@@ -373,7 +373,7 @@ func (o *orchestrator) startSpeculative(ctx context.Context, r *run, admitted sp
 	r.mu.Unlock()
 	r.startedMS = o.deps.Now().UnixMilli()
 	log.Info(op, "admitted a merge behind its queue's head; it takes its steps ahead of its turn", dlog.Context{
-		"workspace": string(ws), "repo": string(r.repo), "lease": string(lease.ID)})
+		dlog.KeyWorkspaceID: string(ws), "repo": string(r.repo), "lease": string(lease.ID)})
 	// THE PUMP MAY BE WAITING ON THIS VERY ADMISSION to promote the merge,
 	// when the head ended while it was starting.
 	o.kick(r.repo)
@@ -386,7 +386,7 @@ func (o *orchestrator) startSpeculative(ctx context.Context, r *run, admitted sp
 func (o *orchestrator) unstart(ctx context.Context, r *run, err error) {
 	settle := context.WithoutCancel(ctx)
 	o.releaseSlot(settle, r)
-	fields := dlog.Context{"workspace": string(r.ws), "repo": string(r.repo)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo)}
 	if err != nil {
 		fields["error"] = err.Error()
 	}
@@ -493,7 +493,7 @@ func (o *orchestrator) promote(repo wsm.RepoKey, entries []wsm.MergeQueueEntry) 
 	o.mu.Unlock()
 	lease, base := r.leaseAndBase()
 	o.log(context.Background(), r.ws).Info("daemon.merge.chain", "the merge reached its queue's head; it lands from here", dlog.Context{
-		"workspace": string(r.ws), "repo": string(repo), "lease": string(lease), "chain_base": base})
+		dlog.KeyWorkspaceID: string(r.ws), "repo": string(repo), "lease": string(lease), "chain_base": base})
 	return r, true
 }
 
@@ -569,7 +569,7 @@ func (r *run) reuseTested(ctx context.Context, tip, head string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("merge: reading the tree of %s: %w", short(head), err)
 	}
-	fields := dlog.Context{"workspace": string(r.ws), "lease": string(r.lease.ID), "tip": tip, "head": head, "tree": tree,
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "tip": tip, "head": head, "tree": tree,
 		"tested_base": tested.Base, "tested_head": tested.Head, "tested_tree": tested.Tree}
 	if tree == tested.Tree {
 		r.o.log(ctx, r.ws).Info("daemon.merge.tests", "the branch rebased to the very tree its gate passed; the pass stands and the tests are not run again", fields)

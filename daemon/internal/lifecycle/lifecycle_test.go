@@ -134,7 +134,7 @@ func TestAStandingThatCannotBeReadDecidesNoLifecycleAndIsRecordedAtError(t *test
 		t.Fatalf("Of = %v, %v; want the cause and no lifecycle", life, err)
 	}
 	record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: OpRegistry, Message: "could not read the workspace's standing, so its lifecycle is not decided"})
-	if !ok || record.Context["workspace"] != "ws-1" || record.Context["cause"] != boom.Error() {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != "ws-1" || record.Context["cause"] != boom.Error() {
 		t.Fatalf("records = %+v, want the failure at error with the workspace and cause", log.Records())
 	}
 }
@@ -154,7 +154,7 @@ func TestAStandingReadItsContextEndedDecidesNoLifecycleAndIsRecordedAtInfo(t *te
 		t.Fatalf("Of = %v, %v; want the cancellation and no lifecycle", life, err)
 	}
 	record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: OpRegistry, Message: "the standing read ended with its caller's context, so the workspace's lifecycle is not decided"})
-	if !ok || record.Context["workspace"] != "ws-1" || record.Context["cause"] != ended.Error() {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != "ws-1" || record.Context["cause"] != ended.Error() {
 		t.Fatalf("records = %+v, want the ended read at info with the workspace and cause", log.Records())
 	}
 	if errs := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "error"}); len(errs) != 0 {

@@ -57,7 +57,7 @@ func (f *Fleet) ReadHistory(ctx context.Context, ws ids.WorkspaceID, target *con
 	if after == nil && target == nil && f.freshStartPending(ws) {
 		f.deps.Log.Global().Debug("daemon.workspace.history_fresh",
 			"the workspace's fresh session has not started; its newest page is empty",
-			dlog.Context{"workspace": string(ws)})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		return emptyHistory(), nil
 	}
 	book, stated, recorded, err := f.historyBook(ctx, ws, target)
@@ -143,7 +143,7 @@ func (f *Fleet) historyBook(ctx context.Context, ws ids.WorkspaceID, target *con
 		ctxend.Log(err, log, dlog.LevelInfo, "daemon.workspace.history_book",
 			logsite.Msg("the workspace's recorded book was not read: the read's request ended first"),
 			logsite.Msg("could not read the workspace's recorded book; its history is not read"),
-			dlog.Context{"workspace": string(ws), "cause": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 		return "", false, false, fmt.Errorf("read the recorded book of %q: %w", ws, err)
 	}
 	if target != nil {
@@ -199,7 +199,7 @@ func (f *Fleet) ReadInherited(ctx context.Context, ws ids.WorkspaceID, book *con
 func (f *Fleet) readEndedInStandDown(ws ids.WorkspaceID, err error) error {
 	f.deps.Log.Global().Info("daemon.workspace.history_stood_down",
 		"a history read ended in a stand-down this daemon ordered; the reader waits for the next shim",
-		dlog.Context{"workspace": string(ws), "cause": err.Error()})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 	return fmt.Errorf("%w: %w", feed.ErrNoHistorySource, err)
 }
 
@@ -219,6 +219,6 @@ func (f *Fleet) noteHistoryWithoutWatcher(ws ids.WorkspaceID, target *conversati
 	}
 	f.deps.Log.Global().Info("daemon.workspace.history_without_session",
 		"a history page was read with no session watcher up; the views were told its main agent",
-		dlog.Context{"workspace": string(ws), "agent_id": agent.GetValue(), "entries": len(page.GetEntries()), "targeted": target != nil})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "agent_id": agent.GetValue(), "entries": len(page.GetEntries()), "targeted": target != nil})
 	f.deps.Footer.OnHistoryPage(ws, agent, page)
 }

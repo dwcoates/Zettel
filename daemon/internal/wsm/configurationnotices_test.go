@@ -124,7 +124,7 @@ func TestAClaimNamingNoFeatureIsRefusedAndLogged(t *testing.T) {
 		t.Fatalf("ClaimConfigurationNotice = %v, want errEmptyFeature", err)
 	}
 	logged, ok := dlog.FindRecord(rec.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.wsm.claim_configuration_notice"})
-	if !ok || logged.Context["workspace"] != string(ws.ID) {
+	if !ok || logged.Context[dlog.KeyWorkspaceID] != string(ws.ID) {
 		t.Fatalf("no error record naming the workspace: %+v", rec.Records())
 	}
 	if n := scalar[int](t, s, `SELECT count(*) FROM configuration_notices`); n != 0 {

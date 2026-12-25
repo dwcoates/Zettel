@@ -107,7 +107,7 @@ func TestARunWhoseCasesCannotBeRecordedDoesNotStart(t *testing.T) {
 		t.Fatalf("stream ended %v after %d runs, want Internal and no run", err, h.Tests.calls)
 	}
 	rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opTestCases})
-	if !ok || rec.Context["workspace"] != string(testsWS) || rec.Context["cause"] == nil {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(testsWS) || rec.Context["cause"] == nil {
 		t.Fatalf("records = %+v, want the failed record logged with the workspace and its cause", log.Records())
 	}
 }
@@ -174,7 +174,7 @@ func TestARerunWhoseDroppedCasesCannotBeForgottenFailsLoudly(t *testing.T) {
 		t.Fatalf("stream ended %v after %d frames, want Internal after the run's two", err, len(frames))
 	}
 	rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opTestCases})
-	if !ok || rec.Context["workspace"] != string(testsWS) || rec.Context["dropped"] != 1 {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(testsWS) || rec.Context["dropped"] != 1 {
 		t.Fatalf("records = %+v, want the failed forgetting logged with the workspace and the cases", log.Records())
 	}
 }
@@ -210,7 +210,7 @@ func TestARerunWhoseRecordCannotBeReadDoesNotStart(t *testing.T) {
 		t.Fatalf("stream ended %v after %d runs, want Internal and no run", err, h.Tests.calls)
 	}
 	rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opTestCases})
-	if !ok || rec.Context["workspace"] != string(testsWS) || rec.Context["cause"] == nil {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(testsWS) || rec.Context["cause"] == nil {
 		t.Fatalf("records = %+v, want the failed read logged with the workspace and its cause", log.Records())
 	}
 }

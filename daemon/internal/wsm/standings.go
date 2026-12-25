@@ -38,7 +38,7 @@ func (s *store) SetAwaiting(ctx context.Context, id WorkspaceID, awaited *Worksp
 // on a repository's main workspace is refused, ErrMainWorkspaceOneShot.
 func (s *store) SetOneShot(ctx context.Context, id WorkspaceID, oneShot bool) error {
 	const op = "daemon.wsm.set_one_shot"
-	return s.write(ctx, op, dlog.Context{"workspace": string(id), "one_shot": oneShot}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id), "one_shot": oneShot}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := refuseMainWorkspaceOneShot(ctx, tx, id, oneShot); err != nil {
 			return err
 		}

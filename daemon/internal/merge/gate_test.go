@@ -988,7 +988,7 @@ func TestAGateWhoseWorkspaceNameCannotBeReadRunsNothing(t *testing.T) {
 	if started != 0 {
 		t.Fatalf("the runner was started %d times with no name for its seat, want none", started)
 	}
-	if !loggedLike(h, logLike{level: "error", op: "daemon.merge.tests", text: "could not read a workspace's name", context: map[string]string{"workspace": string(theWorkspace)}}) {
+	if !loggedLike(h, logLike{level: "error", op: "daemon.merge.tests", text: "could not read a workspace's name", context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace)}}) {
 		t.Fatalf("no ERROR record names the unreadable workspace: %+v", h.logs.Records())
 	}
 }

@@ -985,7 +985,7 @@ func TestADepletionRecordsEachSubscriptionItEnds(t *testing.T) {
 	if !ok {
 		t.Fatalf("no record of the ended subscription: %+v", f.logs.Records())
 	}
-	want := dlog.Context{"subscriber": string(alice), "scope": string(repoDoom), "repo": string(repoDoom), "change": "landed", "workspace": "ws-fix", "depleted": true}
+	want := dlog.Context{"subscriber": string(alice), "scope": string(repoDoom), "repo": string(repoDoom), "change": "landed", dlog.KeyWorkspaceID: "ws-fix", "depleted": true}
 	for k, v := range want {
 		if record.Context[k] != v {
 			t.Fatalf("record context %s = %v, want %v (%+v)", k, record.Context[k], v, record.Context)

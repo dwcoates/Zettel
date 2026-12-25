@@ -374,7 +374,7 @@ func (k *Keeper) endVisit(ctx context.Context, log dlog.Logger, ws ids.Workspace
 // daemon serves it then. A visit that cannot be written is recorded at
 // ERROR, and its session is owned as any other session is.
 func (k *Keeper) SettingsVisitStarted(ws ids.WorkspaceID, at time.Time) {
-	log := k.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	if err := k.deps.DB.SetSettingsVisit(context.Background(), ws, at); err != nil {
 		log.Error(opVisit, "could not record the settings visit; its session's stand-down is owned as though no pick had started it", dlog.Context{"since": at, "cause": err.Error()})
 		return

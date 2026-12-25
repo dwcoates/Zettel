@@ -1767,7 +1767,7 @@ func TestStartAwaitsTheWorktreeAWorkspaceOwes(t *testing.T) {
 				}
 				record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opBringUp,
 					Message: "refused to start a session in a workspace whose owed worktree was not made"})
-				if !ok || record.Context["workspace"] != "w1" || record.Context["dir"] != "/tree/w1" {
+				if !ok || record.Context[dlog.KeyWorkspaceID] != "w1" || record.Context["dir"] != "/tree/w1" {
 					t.Fatalf("records = %+v, want the refusal recorded with the workspace and its directory", f.log.logger.Records())
 				}
 				return
@@ -1820,7 +1820,7 @@ func TestStartRefusesAClosedWorkspace(t *testing.T) {
 			}
 			record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opBringUp,
 				Message: "refused to start a session in a closed workspace; only the open verb brings it back"})
-			if !ok || record.Context["workspace"] != "w1" || record.Context["dir"] != "/tree/w1" {
+			if !ok || record.Context[dlog.KeyWorkspaceID] != "w1" || record.Context["dir"] != "/tree/w1" {
 				t.Fatalf("records = %+v, want the refusal recorded with the workspace and its directory", f.log.logger.Records())
 			}
 		})

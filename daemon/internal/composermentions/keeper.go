@@ -107,7 +107,7 @@ func New(ctx context.Context, deps Deps) (*Keeper, error) {
 // instant is a defect upstream, logged and recorded nowhere; a failed write
 // is logged, and the record in hand keeps the change.
 func (k *Keeper) Answered(ws ids.WorkspaceID, markdown string, settledAtMs int64) {
-	fields := dlog.Context{"workspace": string(ws), "settled_at_ms": settledAtMs}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "settled_at_ms": settledAtMs}
 	if settledAtMs <= 0 {
 		k.deps.Log.Error(opAnswered, "a final response reached the composer mentions with no settle instant; its mentions are not recorded", fields)
 		return

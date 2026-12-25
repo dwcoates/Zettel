@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
 )
@@ -185,7 +186,7 @@ func TestAnEnqueueCompactionThatFailsKeepsTheMergeOutOfLine(t *testing.T) {
 				t.Fatalf("switches = %v, want switched to %s: %v", h.modelSwitches, EnqueueModel, tt.wantSwitch)
 			}
 			recs := h.recordsFor("error", opEnqueueCompaction, tt.message)
-			if len(recs) != 1 || recs[0].Context["workspace"] != string(theWorkspace) {
+			if len(recs) != 1 || recs[0].Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 				t.Fatalf("records = %v, want one error naming the workspace: %q", h.logs.Records(), tt.message)
 			}
 			if len(h.recordsFor("info", "daemon.merge.request", withdrewMessage)) != 1 {
@@ -237,7 +238,7 @@ func TestAnEnqueueCompactionThatEndsUncompletedWithdrawsTheDeploy(t *testing.T) 
 				t.Fatalf("handbacks = %+v, want the failure %q handed back", sent, wantFailure)
 			}
 			recs := h.recordsFor("info", opEnqueueCompaction, "the compaction of the workspace whose merge enters the queue did not complete; the deploy is withdrawn")
-			if len(recs) != 1 || recs[0].Context["close"] != tt.closed.String() || recs[0].Context["workspace"] != string(theWorkspace) {
+			if len(recs) != 1 || recs[0].Context["close"] != tt.closed.String() || recs[0].Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 				t.Fatalf("records = %v, want one naming the workspace and its close", h.logs.Records())
 			}
 			if len(h.recordsFor("info", opFinishStage, "withdrew the deploy that failed before it was put in line; the workspace is told")) != 1 {
@@ -345,7 +346,7 @@ func TestAnEnqueueCompactionTheWorkspaceMovedAwayFromIsNoError(t *testing.T) {
 					t.Fatalf("records = %v, want no error under %s for a workspace moved away", h.logs.Records(), op)
 				}
 			}
-			if recs := h.recordsFor("info", opEnqueueCompaction, movedHere); len(recs) != 1 || recs[0].Context["workspace"] != string(theWorkspace) {
+			if recs := h.recordsFor("info", opEnqueueCompaction, movedHere); len(recs) != 1 || recs[0].Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 				t.Fatalf("records = %v, want the move recorded once at info naming the workspace", h.logs.Records())
 			}
 			if recs := h.recordsFor("info", "daemon.merge.request", withdrawn); len(recs) != 1 {
@@ -737,7 +738,7 @@ func TestATestRepairThatCannotReadyItsModelIsNeverHandedToTheWorkspace(t *testin
 				t.Fatalf("repair turns submitted = %d, want none", got)
 			}
 			recs := h.recordsFor("error", opEnqueueCompaction, tt.message)
-			if len(recs) != 1 || recs[0].Context["workspace"] != string(theWorkspace) || recs[0].Context["switched_to"] != RemediationModel {
+			if len(recs) != 1 || recs[0].Context[dlog.KeyWorkspaceID] != string(theWorkspace) || recs[0].Context["switched_to"] != RemediationModel {
 				t.Fatalf("records = %v, want one error naming the workspace and %s: %q", h.logs.Records(), RemediationModel, tt.message)
 			}
 		})

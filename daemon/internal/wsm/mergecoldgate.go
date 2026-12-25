@@ -42,11 +42,11 @@ ALTER TABLE merge_queue ADD COLUMN cold_gated INTEGER NOT NULL DEFAULT 0;
 // lost track of the queue. A workspace with no entry is ErrNotFound.
 func (s *store) SetMergeColdGated(ctx context.Context, repo RepoKey, id WorkspaceID) (bool, error) {
 	const op = "daemon.wsm.set_merge_cold_gated"
-	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})
+	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id)})
 	if err != nil {
 		return false, err
 	}
-	fields := dlog.Context{"repo": string(key), "workspace": string(id)}
+	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id)}
 	changed := false
 	err = s.writeQueue(ctx, op, fields, key, func(ctx context.Context, tx *sql.Tx) error {
 		_, state, gated, err := gatedEntry(ctx, tx, key, id)
@@ -73,11 +73,11 @@ func (s *store) SetMergeColdGated(ctx context.Context, repo RepoKey, id Workspac
 // ErrNotFound.
 func (s *store) ClearMergeColdGated(ctx context.Context, repo RepoKey, id WorkspaceID, workedOn []WorkspaceID) (bool, error) {
 	const op = "daemon.wsm.clear_merge_cold_gated"
-	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})
+	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id)})
 	if err != nil {
 		return false, err
 	}
-	fields := dlog.Context{"repo": string(key), "workspace": string(id), "worked_on": len(workedOn)}
+	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id), "worked_on": len(workedOn)}
 	changed := false
 	err = s.writeQueue(ctx, op, fields, key, func(ctx context.Context, tx *sql.Tx) error {
 		own, _, gated, err := gatedEntry(ctx, tx, key, id)
@@ -122,11 +122,11 @@ func (s *store) ClearMergeColdGated(ctx context.Context, repo RepoKey, id Worksp
 // not admitted is a refusal.
 func (s *store) RequeueAdmittedMerge(ctx context.Context, repo RepoKey, id WorkspaceID, lease, ledger LeaseID, coldGated bool) error {
 	const op = "daemon.wsm.requeue_cold_gated_merge"
-	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})
+	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id)})
 	if err != nil {
 		return err
 	}
-	fields := dlog.Context{"repo": string(key), "workspace": string(id), "lease": string(lease), "ledger": string(ledger), "cold_gated": coldGated}
+	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id), "lease": string(lease), "ledger": string(ledger), "cold_gated": coldGated}
 	if ledger == "" {
 		err := fmt.Errorf("wsm: a merge put back in line at its cold gate carries its new bubble's ledger identity")
 		s.log.Error(op, "refused to put a merge back in line with no ledger identity", withError(fields, err))

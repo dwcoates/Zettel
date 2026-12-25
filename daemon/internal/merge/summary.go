@@ -161,14 +161,14 @@ func (o *orchestrator) summaryActive(ctx context.Context, repository wsm.Reposit
 	if err != nil {
 		active.VersionErr = err
 		o.deps.Log.Global().Error(op, "could not read the version tags the active merge's version counts from", dlog.WithCause(dlog.Context{
-			"repository": string(repository.ID), "workspace": string(entry.Member.Workspace), "dir": repository.Dir, "branch": repository.DefaultBranch}, err))
+			"repository": string(repository.ID), dlog.KeyWorkspaceID: string(entry.Member.Workspace), "dir": repository.Dir, "branch": repository.DefaultBranch}, err))
 		return active, nil
 	}
 	previous, ok := semver.Highest(reachable)
 	if !ok {
 		active.VersionErr = fmt.Errorf("no version tag is reachable from %s", repository.DefaultBranch)
 		o.deps.Log.Global().Error(op, "no version tag is reachable, so the active merge's version cannot be told", dlog.Context{
-			"repository": string(repository.ID), "workspace": string(entry.Member.Workspace), "dir": repository.Dir, "branch": repository.DefaultBranch})
+			"repository": string(repository.ID), dlog.KeyWorkspaceID: string(entry.Member.Workspace), "dir": repository.Dir, "branch": repository.DefaultBranch})
 		return active, nil
 	}
 	active.NextVersion = previous.Next(entry.Version.Part).String()

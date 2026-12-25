@@ -465,7 +465,7 @@ func TestResumeOwnPauseThatCannotReadThePauseLeavesTheQueueAndRecordsWhy(t *test
 		t.Fatalf("ResumeOwnPause = (%v, %v), want the read's failure", resumed, err)
 	}
 	rec, ok := h.recordFor("error", "daemon.merge.resume_own_pause")
-	if !ok || rec.Context["workspace"] != string(theWorkspace) || !strings.Contains(rec.Context["error"].(string), "db gone") {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || !strings.Contains(rec.Context["error"].(string), "db gone") {
 		t.Fatalf("ERROR record = %+v (%v), want one naming the workspace and the cause", rec, ok)
 	}
 	h.db.mu.Lock()

@@ -167,7 +167,7 @@ func (k *Keeper) Restore(ctx context.Context, ws ids.WorkspaceID) error {
 	if err := k.restoreActivity(ctx, ws); err != nil {
 		return err
 	}
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	summary, found, err := k.deps.Store.WorkspaceSummaryOf(ctx, ws)
 	if err != nil {
 		k.deps.Log.Error(opRestore, "the stored workspace summary could not be read", dlog.WithCause(fields, err))
@@ -188,7 +188,7 @@ func (k *Keeper) Restore(ctx context.Context, ws ids.WorkspaceID) error {
 // ValidateShort); a write that fails is recorded and returned, with the
 // topbar left on the summary it had.
 func (k *Keeper) Set(ctx context.Context, ws ids.WorkspaceID, summary wsm.WorkspaceSummary) error {
-	fields := dlog.Context{"workspace": string(ws), "short_summary": summary.Short, "long_summary": summary.Long}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "short_summary": summary.Short, "long_summary": summary.Long}
 	if err := k.deps.Store.PutWorkspaceSummary(ctx, ws, summary); err != nil {
 		k.deps.Log.Error(opSet, "the workspace summary could not be recorded", dlog.WithCause(fields, err))
 		return fmt.Errorf("record the summary of %q: %w", ws, err)
@@ -205,7 +205,7 @@ func (k *Keeper) Set(ctx context.Context, ws ids.WorkspaceID, summary wsm.Worksp
 // would have dropped standing.
 func (k *Keeper) OnContextReset(ws ids.WorkspaceID) {
 	k.resetActivity(ws)
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	dropped, err := k.deps.Store.DropWorkspaceSummary(context.Background(), ws)
 	if err != nil {
 		k.deps.Log.Error(opReset, "the summary a /clear ended could not be dropped; it stands until the workspace sets another", dlog.WithCause(fields, err))
@@ -223,7 +223,7 @@ func (k *Keeper) OnContextReset(ws ids.WorkspaceID) {
 // drops the stored one. It is no summary: the workspace still owes one. A
 // write that fails is recorded and leaves the stored title as it was.
 func (k *Keeper) OnVendorTitle(ws ids.WorkspaceID, title string) {
-	fields := dlog.Context{"workspace": string(ws), "title": title}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "title": title}
 	if title == "" {
 		dropped, err := k.deps.Store.DropVendorTitle(context.Background(), ws)
 		if err != nil {
@@ -246,7 +246,7 @@ func (k *Keeper) OnVendorTitle(ws ids.WorkspaceID, title string) {
 // stands. A read or a brief that fails is recorded and returned, so a prompt
 // is never sent without the note it owes.
 func (k *Keeper) OwedNote(ctx context.Context, ws ids.WorkspaceID) (string, bool, error) {
-	fields := dlog.Context{"workspace": string(ws), "brief": BriefOwed}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "brief": BriefOwed}
 	summary, found, err := k.deps.Store.WorkspaceSummaryOf(ctx, ws)
 	if err != nil {
 		k.deps.Log.Error(opOwed, "could not read whether the workspace owes a summary", dlog.WithCause(fields, err))

@@ -57,7 +57,7 @@ func (o *orchestrator) mergeDisabled(ctx context.Context, ws ids.WorkspaceID) bo
 	}
 	if !errors.Is(err, errNoQueueEntry) {
 		o.log(ctx, ws).Error(opDisabled, "could not read whether the merge's workspace is disabled; the merge is treated as an enabled one's", dlog.Context{
-			"workspace": string(ws), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 	}
 	return false
 }
@@ -68,7 +68,7 @@ func (o *orchestrator) workspaceDisabled(ctx context.Context, ws ids.WorkspaceID
 	if !ok {
 		return
 	}
-	log, fields := o.log(ctx, ws), dlog.Context{"workspace": string(ws), "repo": string(repo)}
+	log, fields := o.log(ctx, ws), dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}
 	worked := false
 	err := o.lineWrite(repo, func() error {
 		entry, err := o.entryOf(ctx, repo, ws)
@@ -123,7 +123,7 @@ func (o *orchestrator) workspaceEnabled(ctx context.Context, ws ids.WorkspaceID)
 	if !ok {
 		return
 	}
-	log, fields := o.log(ctx, ws), dlog.Context{"workspace": string(ws), "repo": string(repo)}
+	log, fields := o.log(ctx, ws), dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}
 	entry, err := o.entryOf(ctx, repo, ws)
 	if errors.Is(err, errNoQueueEntry) {
 		log.Debug(opDisabled, "the enabled workspace's merge left its queue first", fields)
@@ -150,7 +150,7 @@ func (o *orchestrator) redrawAndKick(ctx context.Context, repo wsm.RepoKey, ws i
 	o.armRepairs(ctx, repo)
 	if err := o.republishQueue(ctx, repo); err != nil {
 		o.log(ctx, ws).Error(opDisabled, "could not republish the queue of a workspace disabled or enabled", dlog.Context{
-			"workspace": string(ws), "repo": string(repo), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "error": err.Error()})
 	}
 	o.kick(repo)
 }
@@ -163,7 +163,7 @@ func (r *run) putBackDisabled(ctx context.Context, why string) bool {
 		return false
 	}
 	r.o.log(ctx, r.ws).Info(opDisabled, "the merge needed its workspace's session, which is disabled; it goes back to its place in line", dlog.Context{
-		"workspace": string(r.ws), "repo": string(r.repo), "cause": why})
+		dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "cause": why})
 	r.abandonTerminal(ctx, CauseDisabled)
 	return true
 }
@@ -174,7 +174,7 @@ func (r *run) putBackDisabled(ctx context.Context, why string) bool {
 // continues it (abortStandingRebase); any other is aborted.
 func (r *run) giveBackDisabled(ctx context.Context) {
 	o, log := r.o, r.o.log(ctx, r.ws)
-	fields := dlog.Context{"workspace": string(r.ws), "repo": string(r.repo)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo)}
 	r.abortStandingRebase(ctx, opDisabled, fields, true)
 	r.closeOpenRounds(ctx, "abandoned")
 	r.giveBack(ctx)

@@ -54,7 +54,7 @@ func TestRosterVisibilityRecordsAFailedWriteAtError(t *testing.T) {
 	if !ok {
 		t.Fatalf("records = %+v, want the failed write at ERROR", log.Records())
 	}
-	if record.Context["workspace"] != "ws-1" || record.Context["cause"] != "disk full" || record.Context["visibility"] != wsm.Selected.String() {
+	if record.Context[dlog.KeyWorkspaceID] != "ws-1" || record.Context["cause"] != "disk full" || record.Context["visibility"] != wsm.Selected.String() {
 		t.Fatalf("record context = %v, want the workspace, the visibility and the cause", record.Context)
 	}
 }

@@ -124,7 +124,7 @@ func (v *verbs) registerRow(ctx context.Context, dir string, facts wsm.RegisterF
 	switch {
 	case err == nil && held.Kind != wsm.WorkspaceKindRepository:
 		global.Debug(opRegister, "the announced directory is a workspace of a kind git does not describe", dlog.Context{
-			"workspace": string(held.ID), "kind": string(held.Kind),
+			dlog.KeyWorkspaceID: string(held.ID), "kind": string(held.Kind),
 		})
 		record, err := v.settleRegistered(ctx, global, normalized, held, false, facts)
 		return record, false, err
@@ -240,7 +240,7 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 	log, err := v.deps.Log.Workspace(normalized)
 	if err != nil {
 		global.Error(opRegister, "could not resolve the workspace log sink", dlog.Context{
-			"workspace": string(record.ID), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(record.ID), "cause": err.Error(),
 		})
 		return wsm.Workspace{}, fmt.Errorf("register %q: resolve log sink: %w", normalized, err)
 	}
@@ -250,11 +250,11 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 		// may answer it not_yet_adopted here.
 		v.deps.Ownership.Created(record.ID)
 		log.Info(opRegister, "registered a new workspace", dlog.Context{
-			"workspace": string(record.ID), "branch": record.Branch, "repo": string(record.Repo),
+			dlog.KeyWorkspaceID: string(record.ID), "branch": record.Branch, "repo": string(record.Repo),
 		})
 	} else {
 		log.Debug(opRegister, "the workspace was already registered", dlog.Context{
-			"workspace": string(record.ID),
+			dlog.KeyWorkspaceID: string(record.ID),
 		})
 	}
 	// A REGISTERED WORKSPACE IS AN OPEN WORKSPACE. Registration is idempotent
@@ -292,13 +292,13 @@ func (v *verbs) settleRegistered(ctx context.Context, global dlog.Logger, normal
 				return wsm.Workspace{}, err
 			}
 			log.Error(opRegister, "could not re-open the announced workspace", dlog.Context{
-				"workspace": string(record.ID), "cause": err.Error(),
+				dlog.KeyWorkspaceID: string(record.ID), "cause": err.Error(),
 			})
 			return wsm.Workspace{}, fmt.Errorf("register %q: re-open the closed workspace: %w", normalized, err)
 		}
 		record.Finished = false
 		log.Info(opRegister, "the announcement re-opened a closed workspace", dlog.Context{
-			"workspace": string(record.ID), "dir": record.Dir,
+			dlog.KeyWorkspaceID: string(record.ID), "dir": record.Dir,
 		})
 	}
 	if err := v.admit(ctx, log, record, created); err != nil {
@@ -341,7 +341,7 @@ func (v *verbs) admit(ctx context.Context, log dlog.Logger, record wsm.Workspace
 	v.deps.Footer.Prime(record.ID)
 	standings, err := v.readProductionStandings(ctx)
 	if err != nil {
-		log.Error(opRegister, "could not read the repositories' production standings for the workspace's topbar", dlog.WithCause(dlog.Context{"workspace": string(record.ID)}, err))
+		log.Error(opRegister, "could not read the repositories' production standings for the workspace's topbar", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 		return err
 	}
 	if err := v.publishNaming(ctx, log, record, standings); err != nil {
@@ -364,19 +364,19 @@ func (v *verbs) admit(ctx context.Context, log dlog.Logger, record wsm.Workspace
 		elder, err := v.deps.Sessions.ServedByElder(ctx, record.ID)
 		if err != nil {
 			log.Error(opRegister, "could not read whether an older daemon still serves the workspace; its serving is not claimed", dlog.WithCause(dlog.Context{
-				"workspace": string(record.ID), "instance": string(v.deps.Instance),
+				dlog.KeyWorkspaceID: string(record.ID), "instance": string(v.deps.Instance),
 			}, err))
 			return fmt.Errorf("claim serving: elder standing: %w", err)
 		}
 		if elder != "" {
 			log.Info(opRegister, "an older daemon still serves the workspace; its serving stays that daemon's until it moves here", dlog.Context{
-				"workspace": string(record.ID), "elder": string(elder),
+				dlog.KeyWorkspaceID: string(record.ID), "elder": string(elder),
 			})
 			return nil
 		}
 		if err := v.deps.DB.ClaimServing(ctx, record.ID, v.deps.Instance); err != nil {
 			log.Error(opRegister, "could not claim the workspace's serving ownership", dlog.Context{
-				"workspace": string(record.ID), "instance": string(v.deps.Instance), "cause": err.Error(),
+				dlog.KeyWorkspaceID: string(record.ID), "instance": string(v.deps.Instance), "cause": err.Error(),
 			})
 			return fmt.Errorf("claim serving: %w", err)
 		}
@@ -398,7 +398,7 @@ func (v *verbs) refuseHandedAway(ctx context.Context, log dlog.Logger, held wsm.
 	standing, err := v.deps.Ownership.Standing(ctx, held.ID)
 	if err != nil {
 		log.Error(opRegister, "could not read whether the workspace was handed to a successor; nothing is registered", dlog.Context{
-			"workspace": string(held.ID), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(held.ID), "cause": err.Error(),
 		})
 		return fmt.Errorf("register %q: serving standing: %w", held.Dir, err)
 	}
@@ -484,7 +484,7 @@ func (v *verbs) ensureMainWorktree(ctx context.Context, log dlog.Logger, repoDir
 		return true, fmt.Errorf("ensure the main worktree %q: %w", repoDir, err)
 	}
 	log.Info(opRegister, "registered the repository's main worktree as its open lead", dlog.Context{
-		"repo_dir": repoDir, "workspace": string(main.ID),
+		"repo_dir": repoDir, dlog.KeyWorkspaceID: string(main.ID),
 	})
 	return true, nil
 }
@@ -563,7 +563,7 @@ func (v *verbs) nameMainWorktree(ctx context.Context, log dlog.Logger, repo wsm.
 	if main.Name == name {
 		return false, nil
 	}
-	fields := dlog.Context{"workspace": string(main.ID), "name": name, "previous": main.Name, "repo_dir": repo.Dir}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(main.ID), "name": name, "previous": main.Name, "repo_dir": repo.Dir}
 	v.names.mu.Lock()
 	defer v.names.mu.Unlock()
 	held, err := v.holdersLocked(ctx)
@@ -611,7 +611,7 @@ func (v *verbs) bindResolvers(ctx context.Context, log dlog.Logger, record wsm.W
 	for _, b := range binds {
 		if err := b.bind(id, dir); err != nil {
 			log.Error(opRegister, "a resolver could not be bound to the workspace's directory", dlog.Context{
-				"resolver": b.name, "workspace": string(id), "cause": err.Error(),
+				"resolver": b.name, dlog.KeyWorkspaceID: string(id), "cause": err.Error(),
 			})
 			return fmt.Errorf("bind the %s resolver to %q: %w", b.name, dir, err)
 		}
@@ -620,7 +620,7 @@ func (v *verbs) bindResolvers(ctx context.Context, log dlog.Logger, record wsm.W
 		return err
 	}
 	log.Debug(opRegister, "bound the workspace's directory on every resolver that needs it", dlog.Context{
-		"workspace": string(id),
+		dlog.KeyWorkspaceID: string(id),
 	})
 	return nil
 }
@@ -652,7 +652,7 @@ func (v *verbs) bringUpViewsAlone(ctx context.Context, log dlog.Logger, record w
 	if !record.IsThread() {
 		read, err := v.readProductionStandings(ctx)
 		if err != nil {
-			log.Error(opRegister, "could not read the repositories' production standings for the workspace's topbar", dlog.WithCause(dlog.Context{"workspace": string(record.ID)}, err))
+			log.Error(opRegister, "could not read the repositories' production standings for the workspace's topbar", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 			return err
 		}
 		standings = read
@@ -669,12 +669,12 @@ func (v *verbs) topbarName(ctx context.Context, log dlog.Logger, record wsm.Work
 	}
 	repos, err := v.deps.DB.ListRepositories(ctx)
 	if err != nil {
-		log.Error(opRegister, "could not read the repositories for the lead's topbar name", dlog.WithCause(dlog.Context{"workspace": string(record.ID)}, err))
+		log.Error(opRegister, "could not read the repositories for the lead's topbar name", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 		return "", fmt.Errorf("read the repositories for %q's topbar name: %w", record.ID, err)
 	}
 	repo, found := wsm.RepositoryWithID(repos, record.Repo)
 	if !found {
-		log.Error(opRegister, "the lead's repository is not registered, so its topbar name has no repository name", dlog.Context{"workspace": string(record.ID), "repo": string(record.Repo)})
+		log.Error(opRegister, "the lead's repository is not registered, so its topbar name has no repository name", dlog.Context{dlog.KeyWorkspaceID: string(record.ID), "repo": string(record.Repo)})
 		return "", fmt.Errorf("workspace %q's repository %q is not registered", record.ID, record.Repo)
 	}
 	return wsm.LeadDisplayName(record, repo.Name), nil
@@ -693,7 +693,7 @@ func (v *verbs) topbarName(ctx context.Context, log dlog.Logger, record wsm.Work
 func (v *verbs) publishNaming(ctx context.Context, log dlog.Logger, record wsm.Workspace, standings productionStandings) error {
 	configDir, err := v.accountRoot(ctx, record)
 	if err != nil {
-		log.Error(opRegister, "could not read the workspace's account root for its topbar", dlog.WithCause(dlog.Context{"workspace": string(record.ID)}, err))
+		log.Error(opRegister, "could not read the workspace's account root for its topbar", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 		return err
 	}
 	if err := v.publishAccount(ctx, log, record, configDir); err != nil {
@@ -704,13 +704,13 @@ func (v *verbs) publishNaming(ctx context.Context, log dlog.Logger, record wsm.W
 	// completes already draws its chip (topbar remotecontrol.go).
 	remote, err := v.deps.DB.RemoteControl(ctx, record.ID)
 	if err != nil {
-		log.Error(opRegister, "could not read the workspace's remote-control mode for its topbar", dlog.WithCause(dlog.Context{"workspace": string(record.ID)}, err))
+		log.Error(opRegister, "could not read the workspace's remote-control mode for its topbar", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 		return fmt.Errorf("read the remote-control mode of %q: %w", record.ID, err)
 	}
 	// THE QUEUE-BYPASS CHIP RIDES THE NAMING TOO, for the same reason.
 	bypass, err := v.queueBypassChip(ctx, record)
 	if err != nil {
-		log.Error(opRegister, "could not read the workspace's queue bypass standing for its topbar", dlog.WithCause(dlog.Context{"workspace": string(record.ID)}, err))
+		log.Error(opRegister, "could not read the workspace's queue bypass standing for its topbar", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 		return err
 	}
 	// THE PRODUCTION-CHECKS CHIP RIDES THE NAMING TOO, for the same reason. A
@@ -720,7 +720,7 @@ func (v *verbs) publishNaming(ctx context.Context, log dlog.Logger, record wsm.W
 	if !record.IsThread() {
 		production, err = v.productionChecksOf(ctx, standings, record.Repo)
 		if err != nil {
-			log.Error(opRegister, "could not read the workspace's repository's production-check standing for its topbar", dlog.WithCause(dlog.Context{"workspace": string(record.ID)}, err))
+			log.Error(opRegister, "could not read the workspace's repository's production-check standing for its topbar", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 			return err
 		}
 	}
@@ -740,12 +740,12 @@ func (v *verbs) publishNaming(ctx context.Context, log dlog.Logger, record wsm.W
 	// links the workspace had.
 	links, err := v.deps.DB.WorkspaceLinks(ctx, record.ID)
 	if err != nil {
-		log.Error(opRegister, "could not read the workspace's links for its title", dlog.WithCause(dlog.Context{"workspace": string(record.ID)}, err))
+		log.Error(opRegister, "could not read the workspace's links for its title", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}, err))
 		return fmt.Errorf("read the links of %q: %w", record.ID, err)
 	}
 	v.publishLinks(record.ID, links)
 	log.Debug(opRegister, "installed the topbar's naming and account lines", dlog.Context{
-		"workspace": string(record.ID), "config_dir": configDir,
+		dlog.KeyWorkspaceID: string(record.ID), "config_dir": configDir,
 	})
 	if err := v.deps.Summaries.Restore(ctx, record.ID); err != nil {
 		return fmt.Errorf("restore the summary of %q: %w", record.ID, err)
@@ -815,7 +815,7 @@ func (v *verbs) publishAccount(ctx context.Context, log dlog.Logger, record wsm.
 	// so every workspace on one root draws the figures any of them learns.
 	v.deps.Footer.SetAccount(record.ID, configDir)
 	log.Debug(opRegister, "installed the topbar's account cell", dlog.Context{
-		"workspace": string(record.ID), "config_dir": configDir,
+		dlog.KeyWorkspaceID: string(record.ID), "config_dir": configDir,
 		"logged_in": current.LoggedIn, "options": len(options),
 	})
 	return nil
@@ -849,7 +849,7 @@ func (v *verbs) BindViews(ctx context.Context) error {
 	for _, ws := range workspaces {
 		if _, err := os.Stat(ws.Dir); errors.Is(err, fs.ErrNotExist) {
 			global.Debug(opRegister, "the workspace's directory is gone; its views are not bound", dlog.Context{
-				"workspace": string(ws.ID), "dir": ws.Dir,
+				dlog.KeyWorkspaceID: string(ws.ID), "dir": ws.Dir,
 			})
 			// ITS ROW IS STILL DRAWN (a finished workspace, its worktree
 			// removed), and the row's detail states its summary.
@@ -984,7 +984,7 @@ func (v *verbs) settleGoneDirectory(ctx context.Context, ws wsm.Workspace) (bool
 		}
 	}
 	v.deps.Log.Global().Debug(opRegister, "the workspace's directory is gone; its views are not bound", dlog.Context{
-		"workspace": string(ws.ID), "dir": ws.Dir,
+		dlog.KeyWorkspaceID: string(ws.ID), "dir": ws.Dir,
 	})
 	return false, nil
 }

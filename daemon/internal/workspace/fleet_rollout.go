@@ -185,7 +185,7 @@ func (f *Fleet) AwaitFree(ctx context.Context, ws ids.WorkspaceID) error {
 func (f *Fleet) logFor(ctx context.Context, ws ids.WorkspaceID) dlog.Logger {
 	record, err := f.deps.DB.Workspace(ctx, ws)
 	if err != nil {
-		return f.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+		return f.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	}
 	return f.deps.Log.WorkspaceOrCentral(record.Dir)
 }
@@ -396,7 +396,7 @@ func (f *Fleet) CaptureDisplaced(ctx context.Context, ws ids.WorkspaceID) (Displ
 		// mark. That is a fact about the record, not a reason to displace
 		// silently: the caller is told nothing was captured.
 		f.deps.Log.Global().Warn(opFleetRollout, "the in-flight turn has no open durable record to displace", dlog.Context{
-			"workspace": string(ws), "turn": string(*inFlight),
+			dlog.KeyWorkspaceID: string(ws), "turn": string(*inFlight),
 		})
 		return Displaced{}, false, nil
 	}
@@ -412,7 +412,7 @@ func (f *Fleet) CaptureDisplaced(ctx context.Context, ws ids.WorkspaceID) (Displ
 		// A kill that found no turn open is the turn having ended on its own
 		// between the in-flight read and the kill, an expected race: the
 		// release's claim keeps the close the turn already has.
-		fields := dlog.Context{"workspace": string(ws), "turn": string(*inFlight), "cause": err.Error()}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(*inFlight), "cause": err.Error()}
 		if refusal, ok := AsShimRefusal(err); ok && refusal.KillFoundNoTurnOpen() {
 			f.deps.Log.Global().Info(opFleetRollout, "the displaced turn had already ended when the kill landed", fields)
 		} else if shimGone(err) {
@@ -422,7 +422,7 @@ func (f *Fleet) CaptureDisplaced(ctx context.Context, ws ids.WorkspaceID) (Displ
 		}
 	}
 	f.deps.Log.Global().Debug(opFleetRollout, "captured the displaced turn", dlog.Context{
-		"workspace": string(ws), "turn": string(*inFlight),
+		dlog.KeyWorkspaceID: string(ws), "turn": string(*inFlight),
 	})
 	return Displaced{Turn: *inFlight, Text: record.Text}, true, nil
 }
@@ -451,7 +451,7 @@ func (f *Fleet) oweCutTurn(ctx context.Context, ws ids.WorkspaceID) {
 	if inFlight == nil {
 		return
 	}
-	fields := dlog.Context{"workspace": string(ws), "turn": string(*inFlight)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(*inFlight)}
 	if err := f.deps.DB.OweResumption(ctx, ws, *inFlight, f.now()); err != nil {
 		f.deps.Log.Global().Error(opFleetRollout, "could not record the resumption the stand-down owes; the cut turn will not be resumed",
 			dlog.WithCause(fields, err))
@@ -489,7 +489,7 @@ func (f *Fleet) Prelaunch(ctx context.Context, ws ids.WorkspaceID) (shimclient.C
 	build, release, err := f.deps.ShimBundle.Hold()
 	if err != nil {
 		log.Error(opFleetRollout, "the installed shim bundle's build is unresolvable; no shim is prelaunched", dlog.Context{
-			"workspace": string(ws), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "cause": err.Error(),
 		})
 		return nil, fmt.Errorf("workspace: prelaunch %q: %w", ws, err)
 	}
@@ -515,15 +515,15 @@ func (f *Fleet) Prelaunch(ctx context.Context, ws ids.WorkspaceID) (shimclient.C
 	})
 	if err != nil {
 		log.Error(opFleetRollout, "the inert prelaunch did not come up", dlog.Context{
-			"workspace": string(ws), "uds": uds, "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "uds": uds, "cause": err.Error(),
 		})
 		return nil, fmt.Errorf("workspace: prelaunch %q: %w", ws, err)
 	}
 	log.Debug(opFleetRollout, "prelaunched an inert shim beside the running one", dlog.Context{
-		"workspace": string(ws), "uds": uds, "pid": client.PID(),
+		dlog.KeyWorkspaceID: string(ws), "uds": uds, "pid": client.PID(),
 	})
 	log.Info(opFleetRollout, "the replacement shim is prelaunched and inert", dlog.Context{
-		"workspace": string(ws), "uds": uds, "pid": client.PID(),
+		dlog.KeyWorkspaceID: string(ws), "uds": uds, "pid": client.PID(),
 	})
 	return client, nil
 }
@@ -634,7 +634,7 @@ func (f *Fleet) Install(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cl
 	// holding a client with no watches and no started session that its caller
 	// believed it had given up (live deploy 2026-09-24 15:07, three orphans on
 	// a successor whose handle was still read-only).
-	if err := f.claimServing(ctx, f.deps.Log.Global().With(dlog.Context{"workspace": string(ws)}), ws); err != nil {
+	if err := f.claimServing(ctx, f.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}), ws); err != nil {
 		return err
 	}
 	// THE TURNS OPEN AT ATTACH ARE READ BEFORE THE CLIENT CAN BE SERVED. An
@@ -719,9 +719,9 @@ func (f *Fleet) Install(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cl
 	}
 
 	f.deps.Log.Global().Debug(opFleetRollout, "installed a new shim client", dlog.Context{
-		"workspace": string(ws), "pid": c.PID(), "retired": previous != nil,
+		dlog.KeyWorkspaceID: string(ws), "pid": c.PID(), "retired": previous != nil,
 	})
-	f.deps.Log.Global().With(dlog.Context{"workspace": string(ws)}).Info(opFleetRollout,
+	f.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}).Info(opFleetRollout,
 		"installed the replacement shim client", dlog.Context{
 			"pid": c.PID(), "retired": previous != nil,
 		})
@@ -762,7 +762,7 @@ func (f *Fleet) retireTerminal(ctx context.Context, ws ids.WorkspaceID) error {
 	if err != nil {
 		return fmt.Errorf("workspace: retire the terminal session record for %q: %w", ws, err)
 	}
-	log := f.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{"workspace": string(ws)})
+	log := f.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	return f.clearTerminal(ctx, log, opFleetRollout, ws)
 }
 
@@ -783,7 +783,7 @@ func (f *Fleet) Adopt(ctx context.Context, ws ids.WorkspaceID) (shimclient.Clien
 	if logErr != nil {
 		return nil, fmt.Errorf("workspace: adopt %q: resolve the workspace log sink: %w", ws, logErr)
 	}
-	log = log.With(dlog.Context{"workspace": string(ws)})
+	log = log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	// THE SOCKET IS THE SHIM'S CURRENT GENERATION, not the layout's base
 	// name, exactly as boot's adopt and bringUpClient resolve it: a relaunch
 	// moves the shim onto `<base>.nN.sock` and the counter that minted N lived
@@ -852,7 +852,7 @@ func (f *Fleet) watchInstalled(ctx context.Context, ws ids.WorkspaceID, c shimcl
 	if err != nil {
 		return fmt.Errorf("workspace: install a shim for %q: resolve log sink: %w", ws, err)
 	}
-	log = log.With(dlog.Context{"workspace": string(ws)})
+	log = log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
 	recorded, err := readRecordedSession(ctx, f.deps.DB, ws)
 	if err != nil {
@@ -906,7 +906,7 @@ func (f *Fleet) Resume(ctx context.Context, ws ids.WorkspaceID, c shimclient.Cli
 	if err != nil {
 		return rollout.Resumed{}, fmt.Errorf("workspace: resume %q: resolve log sink: %w", ws, err)
 	}
-	log = log.With(dlog.Context{"workspace": string(ws)})
+	log = log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 
 	session, exists, err := f.deps.DB.Session(ctx, ws)
 	if err != nil {
@@ -1040,7 +1040,7 @@ func (f *Fleet) Hibernate(ctx context.Context, ws ids.WorkspaceID) (*shimv1.Hibe
 	if err != nil {
 		return nil, err
 	}
-	f.deps.Log.Global().With(dlog.Context{"workspace": string(ws)}).Info(opFleetRollout,
+	f.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}).Info(opFleetRollout,
 		"hibernated the workspace session", dlog.Context{"shim_pid": client.PID()})
 	return response, nil
 }
@@ -1156,7 +1156,7 @@ func (f *Fleet) killSessionUnforced(ctx context.Context, ws ids.WorkspaceID) err
 		err := shim.KillSession(ctx, false)
 		if refusal, ok := AsShimRefusal(err); ok && refusal.Arm == ArmShimTurnLive {
 			f.logFor(ctx, ws).Info(opBringUp, "the shim refused the unforced session kill: work is live in it, so it keeps serving and nothing is stopped",
-				dlog.Context{"workspace": string(ws), "refusal": refusal.Arm, "detail": refusal.Detail})
+				dlog.Context{dlog.KeyWorkspaceID: string(ws), "refusal": refusal.Arm, "detail": refusal.Detail})
 			return fmt.Errorf("workspace: kill session %q: %w: %w", ws, drain.ErrSessionLive, err)
 		}
 		if err != nil {
@@ -1183,7 +1183,7 @@ func (f *Fleet) killSessionUnforced(ctx context.Context, ws ids.WorkspaceID) err
 func (f *Fleet) logKillDidNotAnswer(ctx context.Context, ws ids.WorkspaceID, force, ordered bool, cause error) {
 	killUnanswered := logsite.Msg("the session kill did not answer; stopping the process anyway")
 	log := f.logFor(context.WithoutCancel(ctx), ws)
-	evidence := dlog.Context{"workspace": string(ws), "force": force, "cause": cause.Error()}
+	evidence := dlog.Context{dlog.KeyWorkspaceID: string(ws), "force": force, "cause": cause.Error()}
 	if ordered {
 		log.Log(dlog.LevelInfo, opBringUp, killUnanswered, evidence)
 		return
@@ -1197,7 +1197,7 @@ func (f *Fleet) logKillDidNotAnswer(ctx context.Context, ws ids.WorkspaceID, for
 // both reach it -- and the stop it precedes is recorded on its own.
 func (f *Fleet) logNoSessionToKill(ctx context.Context, ws ids.WorkspaceID, force bool) {
 	f.logFor(ctx, ws).Debug(opBringUp, "no session was started on this shim; stopping the process",
-		dlog.Context{"workspace": string(ws), "force": force})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "force": force})
 }
 
 // HandOver ends this daemon's supervision of a workspace's shim for a handover:
@@ -1257,7 +1257,7 @@ func (f *Fleet) HandOver(ws ids.WorkspaceID) (bool, error) {
 	f.logTransition(ws, "session_live", true, false,
 		dlog.Context{"reason": "handed_over", "shim_pid": session.client.PID()})
 	f.deps.Log.Global().Info(opFleetRollout, "handed the workspace's shim over; its watches are closed and the process keeps running", dlog.Context{
-		"workspace": string(ws), "shim_pid": session.client.PID(), "watched": watcher != nil,
+		dlog.KeyWorkspaceID: string(ws), "shim_pid": session.client.PID(), "watched": watcher != nil,
 	})
 	return true, nil
 }
@@ -1334,7 +1334,7 @@ func (f *Fleet) AdoptParked(ctx context.Context, ws ids.WorkspaceID, cold *conve
 	if err != nil {
 		return nil, fmt.Errorf("workspace: adopt the parked shim of %q: resolve the workspace log sink: %w", ws, err)
 	}
-	log = log.With(dlog.Context{"workspace": string(ws)})
+	log = log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	session, _, err := f.deps.DB.Session(ctx, ws)
 	if err != nil {
 		log.Error(opFleetRollout, "could not read the parked session's record", dlog.Context{"cause": err.Error()})
@@ -1399,7 +1399,7 @@ func (f *Fleet) StandDownInert(ctx context.Context, ws ids.WorkspaceID) (int, bo
 	defer gate.Unlock()
 	if client, ok := f.Client(ws); ok {
 		f.logFor(ctx, ws).Info(opFleetRollout, "the workspace's shim is this daemon's own; it is no inert survivor and keeps serving", dlog.Context{
-			"workspace": string(ws), "shim_pid": client.PID(),
+			dlog.KeyWorkspaceID: string(ws), "shim_pid": client.PID(),
 		})
 		return 0, false, nil
 	}
@@ -1426,7 +1426,7 @@ func (f *Fleet) adoptInert(ctx context.Context, ws ids.WorkspaceID) (shimclient.
 	if err != nil {
 		return nil, false, fmt.Errorf("workspace: adopt the inert survivor of %q: resolve the workspace log sink: %w", ws, err)
 	}
-	log = log.With(dlog.Context{"workspace": string(ws)})
+	log = log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	socketPath, socket, socketErr := shimsocket.NewestLive(f.socketProbe, f.deps.SocketPath(ws))
 	switch socket {
 	case shimsocket.StateLive:
@@ -1480,7 +1480,7 @@ func (f *Fleet) RaiseCarriedColdGate(ctx context.Context, ws ids.WorkspaceID, co
 		return fmt.Errorf("workspace: raise the carried cold gate of %q: read the session record: %w", ws, err)
 	}
 	f.standCarriedColdGate(ws, session.VendorSessionID, cold, spawnRootFor(f.deps.Accounts, record.Dir, session))
-	f.deps.Log.Global().With(dlog.Context{"workspace": string(ws)}).Info(opFleetRollout,
+	f.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}).Info(opFleetRollout,
 		"raised the carried cold gate over the adopted parked shim; the gate stands on this daemon", dlog.Context{
 			"vendor_session_id": session.VendorSessionID,
 		})

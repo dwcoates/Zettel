@@ -86,7 +86,7 @@ func (o *orchestrator) hasFinishStage(deploy deployTarget, record wsm.Workspace)
 // (withdrawEnqueueFailed), where requeue and discard reach it.
 func (o *orchestrator) runFinishStage(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey) (failure string, err error) {
 	log := o.log(ctx, ws)
-	fields := dlog.Context{"workspace": string(ws), "repo": string(repo)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}
 	entry, found, err := o.requestOf(ctx, repo, ws)
 	if err != nil {
 		return "", finishStageFailed(ctx, log, logsite.Msg("could not read the finishing workspace's request"), fields, err)
@@ -244,7 +244,7 @@ func (o *orchestrator) clearFinish(ctx context.Context, log dlog.Logger, fields 
 // bubble to settle.
 func (o *orchestrator) withdrawFinished(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey, failure string) {
 	log := o.log(ctx, ws)
-	fields := dlog.Context{"workspace": string(ws), "repo": string(repo), "failure": failure}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "failure": failure}
 	if err := o.clearFinish(ctx, log, fields, ws); err != nil {
 		return
 	}

@@ -113,7 +113,7 @@ func (r *run) concludedTerminal(ctx context.Context, log dlog.Logger, op string,
 		finished := r.stampClosed(ctx, log, op, nil)
 		r.o.ended(ctx, r.ws, Ending{Kind: EndingLanded, Summary: fmt.Sprintf("the branch was already on %s; nothing needed merging", out.alreadyOn)})
 		log.Info(op, "a merge concluded with its branch already on the target", dlog.Context{
-			"workspace": string(r.ws), "lease": string(r.lease.ID), "target": out.alreadyOn, "tip": out.landed})
+			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "target": out.alreadyOn, "tip": out.landed})
 		return finished
 	default:
 		r.head(landedHead{success: r.success(endedMS, out), version: headVersion(out.version)})
@@ -126,7 +126,7 @@ func (r *run) concludedTerminal(ctx context.Context, log dlog.Logger, op string,
 		}
 		r.o.ended(ctx, r.ws, Ending{Kind: EndingLanded, Summary: landedSummary(out), MergedInto: out.target, Deploy: deploy})
 		fields := dlog.Context{
-			"workspace": string(r.ws), "lease": string(r.lease.ID), "commit": out.landed, "commits": len(out.commits),
+			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "commit": out.landed, "commits": len(out.commits),
 			"source": r.source.Kind.String(), "closes": string(r.subject.closes)}
 		if out.version != nil {
 			fields["version"] = out.version.tag
@@ -154,7 +154,7 @@ func (r *run) recordUndeployed(ctx context.Context, log dlog.Logger, out outcome
 		return
 	}
 	landing := wsm.UndeployedLanding{MergeWorkspace: r.ws, MergeName: name, LandedAt: r.o.deps.Now()}
-	fields := dlog.Context{"workspace": string(r.ws), "merge_name": name, "commit": out.landed}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "merge_name": name, "commit": out.landed}
 	if err := r.o.deps.DB.RecordUndeployedLanding(ctx, landing); err != nil {
 		log.Error("daemon.merge.record_undeployed", "could not record the landing as waiting for its deploy; the deploy's notice will not name it", dlog.WithCause(fields, err))
 		return
@@ -190,7 +190,7 @@ func (r *run) failedTerminal(ctx context.Context, summary string, area footer.Me
 	// its own site (daemon.merge.fault for an abort, the gate's and the
 	// prompt's own records), so this record is INFO whatever the area.
 	r.o.log(ctx, r.ws).Info("daemon.merge.abort", "a merge failed and the workspace is handed back", dlog.Context{
-		"workspace": string(r.ws), "lease": string(r.lease.ID), "summary": summary, "area": string(area)})
+		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "summary": summary, "area": string(area)})
 	r.o.ended(ctx, r.ws, Ending{Kind: EndingFailed, Summary: summary})
 }
 
@@ -206,7 +206,7 @@ func (o *orchestrator) ended(ctx context.Context, ws ids.WorkspaceID, out Ending
 		o.bubbleTabs.forget(lease)
 	}
 	o.log(ctx, ws).Debug("daemon.merge.ended", "a merge left the queue for good; handing it back and raising its resolved banner", dlog.Context{
-		"workspace": string(ws), "outcome": out.Kind.String()})
+		dlog.KeyWorkspaceID: string(ws), "outcome": out.Kind.String()})
 	o.tellThenRaise(ws, out, func() { o.settle(ctx, ws, out) })
 }
 
@@ -257,7 +257,7 @@ func (o *orchestrator) tellThenRaise(ws ids.WorkspaceID, out Ending, tell func()
 func (o *orchestrator) raiseResolved(ws ids.WorkspaceID, out Ending) {
 	if out.Released() {
 		o.deps.Log.Global().Info("daemon.merge.ended", "a released merge raises no resolved banner: whoever released it already knows",
-			dlog.Context{"workspace": string(ws), "outcome": out.Kind.String(), "cause": string(out.Cause)})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "outcome": out.Kind.String(), "cause": string(out.Cause)})
 		return
 	}
 	o.deps.Banners.Resolved(ws, out.Kind.mergeEnd(), out.bannerLine())
@@ -283,7 +283,7 @@ func (o *orchestrator) handBackInPlace(ctx context.Context, ws ids.WorkspaceID, 
 	record, err := o.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		o.log(ctx, ws).Error("daemon.merge.handback", "could not read the workspace whose merge ended; it is not told", dlog.Context{
-			"workspace": string(ws), "outcome": out.Kind.String(), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(ws), "outcome": out.Kind.String(), "error": err.Error()})
 		return
 	}
 	out.Branch = record.Branch
@@ -297,7 +297,7 @@ func (o *orchestrator) handBackInPlace(ctx context.Context, ws ids.WorkspaceID, 
 	}
 	if err := o.deps.HandBacks.HandBack(ctx, ws, record, out); err != nil {
 		o.log(ctx, ws).Debug("daemon.merge.handback", "the handback of an in-place merge failed; its owner recorded why", dlog.Context{
-			"workspace": string(ws), "outcome": out.Kind.String(), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(ws), "outcome": out.Kind.String(), "error": err.Error()})
 	}
 }
 
@@ -344,7 +344,7 @@ func (r *run) stampClosed(ctx context.Context, log dlog.Logger, op string, lande
 		// stamp that failed leaves the workspace open rather than finished as
 		// landed with no landing on record.
 		if err := r.o.deps.DB.SetMergedAt(ctx, closes, landedAt, landed); err != nil {
-			log.Error(op, "could not stamp the merge's landing; the workspace is left open", dlog.Context{"workspace": string(closes), "error": err.Error()})
+			log.Error(op, "could not stamp the merge's landing; the workspace is left open", dlog.Context{dlog.KeyWorkspaceID: string(closes), "error": err.Error()})
 			continue
 		}
 		// A WORKSPACE IS FINISHED ONLY ONCE ITS OWNED PULL REQUESTS HAVE
@@ -353,14 +353,14 @@ func (r *run) stampClosed(ctx context.Context, log dlog.Logger, op string, lande
 		// open, and the pull request watcher tells it when the last one
 		// merges, finishing it being its own (TellOwnedPullRequestsMerged).
 		if open, err := r.awaitsOwnedPullRequests(ctx, closes); err != nil {
-			log.Error(op, "could not read whether the merged workspace's owned pull requests have merged; it is left open", dlog.Context{"workspace": string(closes), "error": err.Error()})
+			log.Error(op, "could not read whether the merged workspace's owned pull requests have merged; it is left open", dlog.Context{dlog.KeyWorkspaceID: string(closes), "error": err.Error()})
 			continue
 		} else if open {
-			log.Info(op, "the merged workspace owns pull requests not yet merged; it stays open until they merge", dlog.Context{"workspace": string(closes)})
+			log.Info(op, "the merged workspace owns pull requests not yet merged; it stays open until they merge", dlog.Context{dlog.KeyWorkspaceID: string(closes)})
 			continue
 		}
 		if err := r.o.deps.DB.MarkFinished(ctx, closes, wsm.Finish{At: r.o.deps.Now(), By: wsm.FinishByMerge, Outcome: wsm.OutcomeLanded}); err != nil {
-			log.Error(op, "could not finish the merged workspace", dlog.Context{"workspace": string(closes), "error": err.Error()})
+			log.Error(op, "could not finish the merged workspace", dlog.Context{dlog.KeyWorkspaceID: string(closes), "error": err.Error()})
 			continue
 		}
 		finished = append(finished, closes)
@@ -368,7 +368,7 @@ func (r *run) stampClosed(ctx context.Context, log dlog.Logger, op string, lande
 	closes := closings[0]
 	// THE ROSTER'S DURABLE HALF MOVED: merged_at and closed are what put the
 	// row under `recently_merged`, and nothing else republishes them.
-	r.o.republishRoster(ctx, log, op, logsite.Msg("could not republish the roster after the landing"), dlog.Context{"workspace": string(closes)})
+	r.o.republishRoster(ctx, log, op, logsite.Msg("could not republish the roster after the landing"), dlog.Context{dlog.KeyWorkspaceID: string(closes)})
 	return finished
 }
 
@@ -418,11 +418,11 @@ func (r *run) closings(ctx context.Context, log dlog.Logger) []ids.WorkspaceID {
 	switch {
 	case err != nil:
 		log.Error("daemon.merge.teardown", "could not read the workspace a one-shot closes once it lands; it is kept open", dlog.Context{
-			"workspace": string(r.ws), "close_after": string(also), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(r.ws), "close_after": string(also), "error": err.Error()})
 		return out
 	case record.Finished:
 		log.Info("daemon.merge.teardown", "the workspace a one-shot closes once it lands is already closed", dlog.Context{
-			"workspace": string(r.ws), "close_after": string(also)})
+			dlog.KeyWorkspaceID: string(r.ws), "close_after": string(also)})
 		return out
 	case !r.claimClosing(log, also):
 		return out
@@ -441,7 +441,7 @@ func (r *run) abort(ctx context.Context, summary string) {
 	// so it takes stop's account and abandons what it holds to the recovery.
 	if r.exiting() {
 		r.o.deps.Log.Global().Info("daemon.merge.stop", "a merge ended when the daemon exited", dlog.Context{
-			"workspace": string(r.ws), "lease": string(r.lease.ID), "cause": summary})
+			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "cause": summary})
 		r.teardown(ctx, outcome{failed: summary, area: footer.FailedOther}, nil)
 		return
 	}
@@ -449,7 +449,7 @@ func (r *run) abort(ctx context.Context, summary string) {
 	// run could not continue past. The failed terminal's own record is the
 	// outcome, at INFO, as for every failed merge.
 	r.o.log(ctx, r.ws).Error("daemon.merge.fault", "a merge could not continue past an error; it fails", dlog.Context{
-		"workspace": string(r.ws), "lease": string(r.lease.ID), "summary": summary})
+		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "summary": summary})
 	r.teardown(ctx, outcome{failed: summary, area: footer.FailedOther}, func() []ids.WorkspaceID {
 		r.failedTerminal(ctx, summary, footer.FailedOther)
 		return nil
@@ -468,7 +468,7 @@ func (r *run) stop(ctx context.Context, err error) {
 	r.enterTerminal(terminalOwedFailed)
 	defer r.leaveTerminal()
 	r.o.log(ctx, r.ws).Info("daemon.merge.stop", "a merge stopped when its git was cancelled", dlog.Context{
-		"workspace": string(r.ws), "lease": string(r.lease.ID), "cause": err.Error()})
+		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "cause": err.Error()})
 	r.teardown(ctx, outcome{failed: err.Error()}, nil)
 }
 
@@ -517,13 +517,13 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 	}
 	if err := r.o.deps.DB.ReleaseLease(ctx, r.lease.ID); err != nil {
 		log.Error(op, "could not release the merge lease", dlog.Context{
-			"workspace": string(r.ws), "lease": string(r.lease.ID), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "error": err.Error()})
 	}
 	// THE PROGRESS RECORD GOES WITH THE LEASE: the merge is over, and nothing
 	// is left to resume.
 	if _, err := r.o.deps.DB.DropMergeProgress(ctx, r.lease.ID); err != nil {
 		log.Error(op, "could not drop the finished merge's progress record", dlog.Context{
-			"workspace": string(r.ws), "lease": string(r.lease.ID), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "error": err.Error()})
 	}
 	r.keepOpenForHeldPrompts(ctx, log)
 	r.o.deps.Queue.OnLeaseChanged(r.ws)
@@ -545,7 +545,7 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 
 	if err := r.o.settleLeavingQueueTab(ctx, r.repo, r.ws, r.lease.ID, terminalCause(out)); err != nil {
 		log.Error(op, "could not settle the finished merge's queue tab", dlog.Context{
-			"workspace": string(r.ws), "repo": string(r.repo), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "error": err.Error()})
 	}
 	// THE RUN LEAVES ITS LINE BEFORE ITS CHAIN (leaveLine). The exit keeps
 	// the request off the queue unless the merge landed or its workspace is
@@ -575,7 +575,7 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 	deploying.settle(r, left)
 	if left != nil {
 		log.Error(op, "could not drop the finished merge's queue entry", dlog.Context{
-			"workspace": string(r.ws), "repo": string(r.repo), "requeued": requeued, "deploying": deploying.merge != nil, "error": left.Error()})
+			dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "requeued": requeued, "deploying": deploying.merge != nil, "error": left.Error()})
 		requeued = false
 	}
 	defer r.o.armRepairs(ctx, r.repo)
@@ -618,7 +618,7 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 	if r.subject.made && out.area != footer.FailedConflicts {
 		if err := r.git.RemoveWorktree(ctx, r.subject.targetDir, r.subject.dir); err != nil {
 			log.Error(op, "could not remove the worktree the merge made for the branch", dlog.Context{
-				"workspace": string(r.ws), "worktree": r.subject.dir, "error": err.Error()})
+				dlog.KeyWorkspaceID: string(r.ws), "worktree": r.subject.dir, "error": err.Error()})
 		}
 	}
 	// THE ONE RELEASE PATH ENDS WITH THE SLOT: the queue tree an attempt was
@@ -654,7 +654,7 @@ func (r *run) keepOpenForHeldPrompts(ctx context.Context, log dlog.Logger) {
 	entry, err := r.o.entryOf(ctx, r.repo, r.ws)
 	if err != nil {
 		log.Error(op, "could not read whether a held prompt keeps the requester open; it is kept open", dlog.Context{
-			"workspace": string(r.ws), "repo": string(r.repo), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "error": err.Error()})
 		r.subject.closes = ""
 		return
 	}
@@ -662,7 +662,7 @@ func (r *run) keepOpenForHeldPrompts(ctx context.Context, log dlog.Logger) {
 		return
 	}
 	log.Info(op, "a prompt held during the merge keeps the requester open", dlog.Context{
-		"workspace": string(r.ws), "lease": string(r.lease.ID)})
+		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID)})
 	r.subject.closes = ""
 }
 
@@ -675,7 +675,7 @@ func (r *run) closeLanded(ctx context.Context, log dlog.Logger, closes ids.Works
 	job, err := r.o.layoutFor(ctx, closes)
 	if err != nil {
 		log.Error(op, "could not read the closed workspace's worktree to remove it", dlog.Context{
-			"workspace": string(closes), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(closes), "error": err.Error()})
 		return
 	}
 	// A failure is recorded by the teardown itself; the landing stands.
@@ -696,19 +696,19 @@ func (o *orchestrator) retireLandedWorktree(ctx context.Context, log dlog.Logger
 	defer release()
 	if err := o.stopSessionForced(ctx, ws, shimlife.StandDownLanded); err != nil {
 		log.Error(op, "could not stop the merged workspace's session before removing its worktree", dlog.Context{
-			"workspace": string(ws), "worktree": dir, "force": true, "error": err.Error()})
+			dlog.KeyWorkspaceID: string(ws), "worktree": dir, "force": true, "error": err.Error()})
 		return err
 	}
 	if err := git.RemoveWorktree(ctx, repo, dir); err != nil {
 		log.Error(op, "could not remove the merged worktree", dlog.Context{
-			"workspace": string(ws), "worktree": dir, "error": err.Error()})
+			dlog.KeyWorkspaceID: string(ws), "worktree": dir, "error": err.Error()})
 		return err
 	}
 	// INFO, not DEBUG: the worktree going is the edge every client sees its
 	// workspace's directory vanish at, and a diagnosis of what a client did
 	// next reads the removal off this record (owner SOP, 2026-10-06).
 	log.Info(op, "stopped the merged workspace's session and removed its worktree", dlog.Context{
-		"workspace": string(ws), "worktree": dir, "force": true})
+		dlog.KeyWorkspaceID: string(ws), "worktree": dir, "force": true})
 	// THE LANDED BRANCH GOES WITH ITS WORKTREE, verified against what the
 	// target checkout now holds (landedbranch.Retire): a branch left behind
 	// refuses every later create of the same name. Retire records its own
@@ -718,7 +718,7 @@ func (o *orchestrator) retireLandedWorktree(ctx context.Context, log dlog.Logger
 	// itself, in its own worktree, and the merge commit's second parent is
 	// the branch's tip.
 	_, _ = landedbranch.Retire(ctx, git, log, op, targetDir, branch, landedbranch.Landing{Into: "HEAD"},
-		dlog.Context{"workspace": string(ws)})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	return nil
 }
 
@@ -732,7 +732,7 @@ func (r *run) cleanupLanded(ctx context.Context, log dlog.Logger) {
 	if dir == "" {
 		return
 	}
-	fields := dlog.Context{"workspace": string(r.ws), "worktree": dir}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "worktree": dir}
 	clean, err := r.git.IsClean(ctx, dir)
 	if err != nil {
 		log.Error(op, "could not read whether the worktree to clean up is clean; it is kept", withField(fields, "error", err.Error()))
@@ -844,9 +844,9 @@ func (r *run) abandonToRecovery(ctx context.Context, owed string) {
 	r.o.deps.Log.Global().Info("daemon.merge.teardown",
 		"the daemon exited before this merge's terminal could be written; the boot recovery owns what it left",
 		dlog.Context{
-			"workspace": string(r.ws),
-			"lease":     string(r.lease.ID),
-			"unstamped": owed,
+			dlog.KeyWorkspaceID: string(r.ws),
+			"lease":             string(r.lease.ID),
+			"unstamped":         owed,
 		})
 }
 
@@ -963,7 +963,7 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 	o.awaitStoppingPoints(op, suspended)
 	for _, r := range suspended {
 		step := r.progressStep()
-		fields := dlog.Context{"workspace": string(r.ws), "lease": string(r.lease.ID), "step": step, "tab": r.activeTab()}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "step": step, "tab": r.activeTab()}
 		if r.activeTab() == TabTests {
 			log.Info(op, "the daemon's exit suspends the merge in its test gate; its run goes on on the test service, and the resumed merge watches it again", fields)
 		} else {
@@ -1014,7 +1014,7 @@ func (o *orchestrator) drainRuns(ctx context.Context, log dlog.Logger, op string
 		if !drainStep(ctx, log, op, expired.C, r.finished,
 			logsite.Msg("a suspended merge did not let go before the drain's bound; the state client closes under it"),
 			logsite.Msg("the drain was cancelled while a suspended merge was letting go; the state client closes under it"),
-			dlog.Context{"workspace": string(r.ws), "lease": string(r.lease.ID), "bound": bound.String()}) {
+			dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "bound": bound.String()}) {
 			return nil
 		}
 	}
@@ -1091,7 +1091,7 @@ func (o *orchestrator) awaitStoppingPoints(op string, suspended []*run) {
 		o.onGitStopWait()
 	}
 	for _, st := range all {
-		fields := dlog.Context{"workspace": string(st.r.ws), "lease": string(st.r.lease.ID)}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(st.r.ws), "lease": string(st.r.lease.ID)}
 		if st.running.name == "" {
 			log.Debug(op, "the merge had no git in flight; it stops here", fields)
 			continue
@@ -1132,11 +1132,11 @@ func (o *orchestrator) warnUndrained(op string, waits []*terminal, bound time.Du
 		}
 		o.deps.Log.Global().Warn(op, "a merge's terminal did not finish before the daemon exited; the boot recovery owns what it left",
 			dlog.Context{
-				"workspace": string(mark.ws),
-				"lease":     string(mark.lease),
-				"unstamped": mark.owed,
-				"bound":     bound.String(),
-				"why":       why,
+				dlog.KeyWorkspaceID: string(mark.ws),
+				"lease":             string(mark.lease),
+				"unstamped":         mark.owed,
+				"bound":             bound.String(),
+				"why":               why,
 			})
 	}
 }
@@ -1177,7 +1177,7 @@ func (r *run) resubmitDisplaced(ctx context.Context) {
 	}
 	displaced := *r.displaced
 	r.displaced = nil
-	fields := dlog.Context{"workspace": string(r.ws), "turn": string(displaced.Turn)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "turn": string(displaced.Turn)}
 	// THE CLAIM GOES DOWN BEFORE THE SUBMISSION, AND THE DATABASE ARBITRATES
 	// IT. Clearing the durable mark is what tells the boot recovery's sweep
 	// this record is spent; a submission made first, with a crash before the
@@ -1253,7 +1253,7 @@ func (r *run) selfReload(ctx context.Context, out outcome) {
 	// ONE DEPLOY IS ONE LANDING, AND ONE ROLLOUT: the rollout is told once
 	// with every commit the deploy landed, never once per commit.
 	r.o.log(ctx, r.ws).Info(op, "the deploy hook asked for the rollout of the deploy's landing; it is told once",
-		dlog.Context{"workspace": string(r.ws), "commit": out.landed, "commits": len(out.commits)})
+		dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "commit": out.landed, "commits": len(out.commits)})
 	r.o.deps.Rollout.Landed(ctx, out.commits)
 }
 
@@ -1290,7 +1290,7 @@ func (o *orchestrator) abandonedSentence(ws ids.WorkspaceID, cause AbandonCause,
 		return summary
 	}
 	o.deps.Log.Global().Error("daemon.merge.abandoned", "a merge was abandoned under a cause with no declared summary",
-		dlog.Context{"workspace": string(ws), "cause": string(cause)})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": string(cause)})
 	return fmt.Sprintf(fallback, cause)
 }
 
@@ -1304,7 +1304,7 @@ func (o *orchestrator) publishAbandonedWith(ctx context.Context, ws ids.Workspac
 	// ends a merge had is exactly what a reader of the run log comes for, and
 	// the cause key is what makes them countable.
 	o.deps.Log.Global().Info(op, "a merge left the queue without running",
-		dlog.Context{"workspace": string(ws), "cause": string(cause), "summary": summary})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": string(cause), "summary": summary})
 	if ledger != "" && !o.endAbandonedBubble(ctx, ws, ledger, entry, cause, summary) {
 		return
 	}
@@ -1336,7 +1336,7 @@ func (o *orchestrator) endAbandonedBubble(ctx context.Context, ws ids.WorkspaceI
 	queued, err := enqueuedMS(entry)
 	if err != nil {
 		o.deps.Log.Global().Error(op, "an abandoned merge's queue entry carries no queued time; its bubble is not ended",
-			dlog.Context{"workspace": string(ws), "error": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		return false
 	}
 	o.publishHead(ws, ledger, o.abandonedLabel(ctx, ws, entry.Source), queued,
@@ -1358,7 +1358,7 @@ func (o *orchestrator) abandonedLabel(ctx context.Context, ws ids.WorkspaceID, s
 	if err != nil {
 		o.deps.Log.Global().Error("daemon.merge.abandoned",
 			"the abandoned merge's label could not be read; its id stands in",
-			dlog.Context{"workspace": string(ws), "error": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		return unreadLine(ws)
 	}
 	return label
@@ -1378,7 +1378,7 @@ func (o *orchestrator) RetireConcluded(ctx context.Context, ws ids.WorkspaceID) 
 		return
 	}
 	o.log(ctx, ws).Info("daemon.merge.retire", "retired a concluded merge's standing state; the workspace moved on", dlog.Context{
-		"workspace": string(ws), "state": facts.State})
+		dlog.KeyWorkspaceID: string(ws), "state": facts.State})
 	o.forget(ws)
 }
 
@@ -1398,7 +1398,7 @@ func (o *orchestrator) OnInterrupt(ctx context.Context, ws ids.WorkspaceID) bool
 		// merge. Anything else is a store failure and is surfaced.
 		if _, refused := Refused(err); !refused {
 			log.Error(op, "could not tell whether the interrupted workspace has a queued merge",
-				dlog.Context{"workspace": string(ws), "error": err.Error()})
+				dlog.Context{dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		}
 		return false
 	}
@@ -1409,10 +1409,10 @@ func (o *orchestrator) OnInterrupt(ctx context.Context, ws ids.WorkspaceID) bool
 	})
 	if !live {
 		log.Debug(op, "the interrupted workspace's merge has no live bubble yet; no question is raised",
-			dlog.Context{"workspace": string(ws), "drawn": drawn})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "drawn": drawn})
 		return false
 	}
-	log.Info(op, "raised the merge-queue question in the pinned merge bubble", dlog.Context{"workspace": string(ws)})
+	log.Info(op, "raised the merge-queue question in the pinned merge bubble", dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	return true
 }
 
@@ -1428,7 +1428,7 @@ func (o *orchestrator) AnswerQueueOffer(ctx context.Context, ws ids.WorkspaceID,
 	if !standing {
 		return refuse(ArmNoOfferStanding, ws, "no merge-queue question is standing for this workspace")
 	}
-	fields := dlog.Context{"workspace": string(ws), "answer": answer.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "answer": answer.String()}
 	switch answer {
 	case QueueOfferCancel:
 		log.Debug(op, "left the queue as it is on the user's answer", fields)
@@ -1537,7 +1537,7 @@ func (r *run) dropRequeued(ctx context.Context, cause AbandonCause) error {
 		err := r.o.dequeue(context.WithoutCancel(ctx), r.ws, cause)
 		if refusal, refused := Refused(err); refused && refusal.Arm == ArmNoSuchQueuedMerge {
 			r.o.log(ctx, r.ws).Info("daemon.merge.abandon", "the merge its cold gate put back in line had left its queue before its abandonment took it off", dlog.Context{
-				"workspace": string(r.ws), "cause": string(cause), "refusal": err.Error()})
+				dlog.KeyWorkspaceID: string(r.ws), "cause": string(cause), "refusal": err.Error()})
 			return
 		}
 		r.requeuedDropErr = err
@@ -1559,7 +1559,7 @@ func (o *orchestrator) abandonRunning(ctx context.Context, r *run, cause Abandon
 	const op = "daemon.merge.abandon"
 	log := o.log(ctx, r.ws)
 	log.Info(op, "abandoning a running merge", dlog.Context{
-		"workspace": string(r.ws), "lease": string(r.lease.ID), "cause": string(cause), "step": string(r.currentStep())})
+		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "cause": string(cause), "step": string(r.currentStep())})
 	r.cancel(&abandonment{cause: cause})
 	select {
 	case <-r.finished:
@@ -1569,7 +1569,7 @@ func (o *orchestrator) abandonRunning(ctx context.Context, r *run, cause Abandon
 	if why, suspended := r.suspendedFor(); suspended {
 		err := fmt.Errorf("merge: %s took the merge of %s before it ended; %s", why.by, r.ws, why.resumes)
 		log.Info(op, "the abandoned merge was suspended before it ended; the abandonment is refused", dlog.Context{
-			"workspace": string(r.ws), "lease": string(r.lease.ID), "cause": string(cause), "by": why.by, "error": err.Error()})
+			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "cause": string(cause), "by": why.by, "error": err.Error()})
 		return err
 	}
 	return nil
@@ -1591,7 +1591,7 @@ func (r *run) abandonTerminal(ctx context.Context, cause AbandonCause) {
 		return
 	}
 	summary := r.o.abandonedSentence(r.ws, cause, true)
-	fields := dlog.Context{"workspace": string(r.ws), "lease": string(r.lease.ID), "cause": string(cause)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "cause": string(cause)}
 	if r.abortStandingRebase(ctx, op, fields, cause.requeues()) {
 		summary += "; the rebase it left standing was aborted, and the branch keeps its base"
 		fields["rebase_aborted"] = true
@@ -1654,9 +1654,9 @@ func (o *orchestrator) closeReleasedBubble(ctx context.Context, ws ids.Workspace
 	}
 	if !o.deps.Feed.SetMergeFold(ws, headFeedID(ws, lease), true) {
 		o.log(ctx, ws).Error(op, "a released merge's bubble could not be closed: its head is not in the feed", dlog.Context{
-			"workspace": string(ws), "lease": string(lease), "cause": string(cause)})
+			dlog.KeyWorkspaceID: string(ws), "lease": string(lease), "cause": string(cause)})
 		return
 	}
 	o.log(ctx, ws).Info(op, "closed the released merge's bubble", dlog.Context{
-		"workspace": string(ws), "lease": string(lease), "cause": string(cause)})
+		dlog.KeyWorkspaceID: string(ws), "lease": string(lease), "cause": string(cause)})
 }

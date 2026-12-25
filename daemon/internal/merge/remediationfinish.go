@@ -137,7 +137,7 @@ func (o *orchestrator) directLandingRepo(ctx context.Context, ws ids.WorkspaceID
 // and runs it, refusing a finish already running and a version increment
 // that does not match the repository.
 func (o *orchestrator) FinishRemediation(ctx context.Context, ws ids.WorkspaceID, version *wsm.VersionIncrement) error {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	repo, err := o.directLandingRepo(ctx, ws)
 	if err != nil {
 		o.deps.Log.Global().Error(opRemediationFinish, "could not read the role of the workspace finishing", withField(fields, "error", err.Error()))
@@ -286,7 +286,7 @@ func (o *orchestrator) takeUpFinishes(ctx context.Context, wanted func(ids.Works
 		if !wanted(f.Workspace) {
 			continue
 		}
-		fields := dlog.Context{"workspace": string(f.Workspace), "repo": string(f.Repo)}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(f.Workspace), "repo": string(f.Repo)}
 		// A FINISH IS TAKEN UP ONLY WHERE ITS MEDIATOR IS SERVED, as a round
 		// is (Check): it shows and briefs the lead, and settling one it
 		// stopped escalates through it. The lead's adoption here takes it
@@ -319,7 +319,7 @@ func (o *orchestrator) takeUpFinishes(ctx context.Context, wanted func(ids.Works
 // just made again. A run a pass already started of the very finish ACCEPTED is
 // the finish's own, and nothing follows it (finishRun.end).
 func (o *orchestrator) startRemediationFinish(f wsm.RemediationFinish, accepted bool) {
-	fields := dlog.Context{"workspace": string(f.Workspace), "repo": string(f.Repo)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(f.Workspace), "repo": string(f.Repo)}
 	life, leave, entered := o.enterDeployCheck()
 	if !entered {
 		o.deps.Log.Global().Info(opRemediationFinish, deployCheckNotRun, fields)
@@ -364,7 +364,7 @@ func (o *orchestrator) startRemediationFinish(f wsm.RemediationFinish, accepted 
 func (o *orchestrator) runFinishOnce(ctx context.Context, r *finishRun, f wsm.RemediationFinish, leave func()) (again bool) {
 	defer leave()
 	defer func() { again = r.end() }()
-	fields := dlog.Context{"workspace": string(f.Workspace), "repo": string(f.Repo)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(f.Workspace), "repo": string(f.Repo)}
 	r.step = f.Step
 	recorded, err := o.deps.DB.RemediationFinishOf(ctx, f.Workspace)
 	if err != nil {
@@ -411,7 +411,7 @@ func (o *orchestrator) runFinishOnce(ctx context.Context, r *finishRun, f wsm.Re
 // by another daemon awaits the same turn, which goes on across the move, and
 // never one the user has begun with the lead since.
 func (o *orchestrator) awaitFinishingTurn(ctx context.Context, f wsm.RemediationFinish) error {
-	fields := dlog.Context{"workspace": string(f.Workspace), "repo": string(f.Repo)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(f.Workspace), "repo": string(f.Repo)}
 	open, err := o.deps.DB.OpenTurns(ctx, f.Workspace)
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
@@ -439,7 +439,7 @@ func (o *orchestrator) awaitFinishingTurn(ctx context.Context, f wsm.Remediation
 // finishFromStep carries finish F on, in run R, from its step to the
 // deploy.
 func (o *orchestrator) finishFromStep(ctx context.Context, r *finishRun, f wsm.RemediationFinish) {
-	fields := dlog.Context{"workspace": string(f.Workspace), "repo": string(f.Repo), "step": string(f.Step), "gate_rounds": f.GateRounds}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(f.Workspace), "repo": string(f.Repo), "step": string(f.Step), "gate_rounds": f.GateRounds}
 	var err error
 	switch f.Step {
 	case wsm.RemediationGating:
@@ -1243,7 +1243,7 @@ func (o *orchestrator) remediationDeployed(ctx context.Context, repo wsm.RepoKey
 			continue
 		}
 		moved = true
-		o.deps.Log.Global().Info(opRemediationFinish, "the deploy that carries the remediation began; it owes the chain's next check", dlog.Context{"workspace": string(f.Workspace), "repo": string(repo)})
+		o.deps.Log.Global().Info(opRemediationFinish, "the deploy that carries the remediation began; it owes the chain's next check", dlog.Context{dlog.KeyWorkspaceID: string(f.Workspace), "repo": string(repo)})
 		// A BATCH FIXES NO PROBLEM OF A CHECK'S: it is queued work.
 		batch, err := o.landedBatchOf(ctx, f)
 		if err != nil {
@@ -1326,7 +1326,7 @@ func (o *orchestrator) closeRemediation(ctx context.Context, f wsm.RemediationFi
 // deploying is left to its deploy, which owes the next check. Any other
 // workspace's finish is no check's.
 func (o *orchestrator) remediationFinished(ctx context.Context, ws ids.WorkspaceID) {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	repo, isLead, err := o.queueOfLead(ctx, wsm.SpaceMergeQueue, ws)
 	if err != nil {
 		o.deps.Log.Global().Error(opRemediationFinish, "could not read whether a finished workspace was a merge queue lead", withField(fields, "error", err.Error()))

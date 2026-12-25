@@ -221,7 +221,7 @@ func (o *orchestrator) concludesUnderHold(ctx context.Context, repo wsm.RepoKey)
 			continue
 		}
 		member := mode.Batch.Members[at]
-		fields := dlog.Context{"repo": string(repo), "workspace": string(entry.Workspace), "branch": member.Branch, "landed": member.Head}
+		fields := dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(entry.Workspace), "branch": member.Branch, "landed": member.Head}
 		head, err := o.deps.Git.ResolveRef(ctx, string(repo), member.Branch)
 		if err != nil {
 			o.deps.Log.Global().Error(opBatching, "could not read the branch of a landed batch's merge; it concludes once its deploy lets the queue go", dlog.WithCause(fields, err))

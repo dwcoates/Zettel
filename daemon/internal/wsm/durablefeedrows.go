@@ -78,7 +78,7 @@ func (r DurableFeedRow) validate() error {
 // each as a row a new daemon would not draw).
 func (s *store) PutDurableFeedRow(ctx context.Context, row DurableFeedRow) error {
 	const op = "daemon.wsm.put_durable_feed_row"
-	fields := dlog.Context{"workspace": string(row.Workspace), "row": row.RowID, "order_key": row.OrderKey}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(row.Workspace), "row": row.RowID, "order_key": row.OrderKey}
 	if err := row.validate(); err != nil {
 		s.log.Error(op, "refused a durable feed row that could not be drawn again", withError(fields, err))
 		return err
@@ -133,7 +133,7 @@ func (s *store) writeHeldDurableRowsLocked(ctx context.Context) {
 	s.heldDurableRows = nil
 	s.heldMu.Unlock()
 	for _, row := range held {
-		fields := dlog.Context{"workspace": string(row.Workspace), "row": row.RowID, "order_key": row.OrderKey, "held": true}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(row.Workspace), "row": row.RowID, "order_key": row.OrderKey, "held": true}
 		if err := s.writeDurableFeedRow(ctx, op, fields, row, true); err == nil {
 			s.log.Debug(op, "wrote the durable feed row held while this handle was read-only", fields)
 		}
@@ -186,7 +186,7 @@ func (s *store) DurableFeedRowRank(ctx context.Context, id WorkspaceID, rowID st
 		key   string
 		found bool
 	)
-	err := s.read(ctx, op, dlog.Context{"workspace": string(id), "row": rowID}, func(ctx context.Context) error {
+	err := s.read(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id), "row": rowID}, func(ctx context.Context) error {
 		err := s.q(ctx).QueryRowContext(ctx, `SELECT plane, order_key FROM durable_feed_rows WHERE workspace_id = ? AND row_id = ?`, id, rowID).Scan(&plane, &key)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -201,7 +201,7 @@ func (s *store) DurableFeedRowRank(ctx context.Context, id WorkspaceID, rowID st
 // order.
 func (s *store) DurableFeedRows(ctx context.Context, id WorkspaceID) ([]DurableFeedRow, error) {
 	var out []DurableFeedRow
-	err := s.read(ctx, "daemon.wsm.durable_feed_rows", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.durable_feed_rows", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		rows, err := s.q(ctx).QueryContext(ctx,
 			`SELECT row_id, plane, order_key, row FROM durable_feed_rows WHERE workspace_id = ? ORDER BY order_key, row_id`, id)
 		if err != nil {
@@ -273,7 +273,7 @@ func (s *store) MatchDurableFeedRows(ctx context.Context, scope []WorkspaceID, m
 // ClearDurableFeedRows drops every durable feed row of one workspace. Clearing
 // a workspace with none is not a refusal: the rows are gone either way.
 func (s *store) ClearDurableFeedRows(ctx context.Context, id WorkspaceID) error {
-	return s.write(ctx, "daemon.wsm.clear_durable_feed_rows", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, "daemon.wsm.clear_durable_feed_rows", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `DELETE FROM durable_feed_rows WHERE workspace_id = ?`, id)
 		return err
 	})

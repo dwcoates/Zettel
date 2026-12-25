@@ -863,7 +863,7 @@ func renderSite(b *strings.Builder, site logsites.Site) {
 // a refusal at any step undoes every child made, so a dispatch is whole or
 // nothing. It answers the children made, in the request's order.
 func (o *orchestrator) DecideProduction(ctx context.Context, ws ids.WorkspaceID, d ProductionDecisionRequest) ([]wsm.Workspace, error) {
-	fields := dlog.Context{"workspace": string(ws), "children": len(d.Children)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "children": len(d.Children)}
 	q, c, err := o.toldProductionCheck(ctx, ws, fields)
 	if err != nil {
 		return nil, err
@@ -895,7 +895,7 @@ func (o *orchestrator) DecideProduction(ctx context.Context, ws ids.WorkspaceID,
 // check the automatic checks owe, if any, stays owed. It answers the
 // children made, in the request's order.
 func (o *orchestrator) DispatchApprovedProduction(ctx context.Context, ws ids.WorkspaceID, d ProductionDecisionRequest) ([]wsm.Workspace, error) {
-	fields := dlog.Context{"workspace": string(ws), "children": len(d.Children), "approved": true}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "children": len(d.Children), "approved": true}
 	if len(d.Children) == 0 {
 		panic(fmt.Sprintf("merge: an approved production dispatch from %s names no child past validation", ws))
 	}
@@ -1169,7 +1169,7 @@ func (o *orchestrator) childCommission(lead ids.WorkspaceID, names []string, i i
 // survivor is told the folded child's branch and findings, and the folded
 // child is closed.
 func (o *orchestrator) FoldProduction(ctx context.Context, ws, folded, surviving ids.WorkspaceID) error {
-	fields := dlog.Context{"workspace": string(ws), "folded": string(folded), "surviving": string(surviving)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "folded": string(folded), "surviving": string(surviving)}
 	repo, isLead, err := o.queueOfLead(ctx, wsm.SpaceRepository, ws)
 	if err != nil {
 		o.deps.Log.Global().Error(opProduction, "could not read whether the folding workspace is a repository lead", withField(fields, "error", err.Error()))

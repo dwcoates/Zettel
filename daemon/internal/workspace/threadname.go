@@ -31,14 +31,14 @@ func (v *verbs) NameThread(ctx context.Context, ws ids.WorkspaceID, name string)
 	record, err := v.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		v.names.mu.Unlock()
-		v.deps.Log.Global().Error(opThreadName, "could not read the thread to name it", dlog.Context{"workspace": string(ws), "name": name, "cause": err.Error()})
+		v.deps.Log.Global().Error(opThreadName, "could not read the thread to name it", dlog.Context{dlog.KeyWorkspaceID: string(ws), "name": name, "cause": err.Error()})
 		return fmt.Errorf("name thread %s: %w", ws, err)
 	}
 	if !record.IsThread() {
 		v.names.mu.Unlock()
 		panic(fmt.Sprintf("workspace: NameThread named %s, which is no thread", ws))
 	}
-	log := v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{"workspace": string(ws)})
+	log := v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	if record.Name == name {
 		v.names.mu.Unlock()
 		log.Debug(opThreadName, "the thread already holds its name", dlog.Context{"name": name})

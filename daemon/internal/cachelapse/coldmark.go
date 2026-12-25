@@ -41,7 +41,7 @@ func (k *Keeper) ColdGateAnswered(ctx context.Context, ws ids.WorkspaceID) error
 // records its own outcome: INFO on the mark, ERROR on a failure, which it
 // answers.
 func (k *Keeper) markCold(ctx context.Context, ws ids.WorkspaceID, why string) error {
-	log := k.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	marked, err := k.deps.DB.MarkCacheCold(ctx, ws)
 	if err != nil {
 		if !leaving(ctx, log, opColdMark, "marking the cache cold", err) {
@@ -69,7 +69,7 @@ func (k *Keeper) markCold(ctx context.Context, ws ids.WorkspaceID, why string) e
 // over the session, which the drain parks for the workspace in view too.
 func (k *Keeper) parkCold(ws ids.WorkspaceID, since time.Time, why string, atGate bool) {
 	k.deps.Log.Global().Info(opColdMark, "the cache is known cold; its session is parked", dlog.Context{
-		"workspace": string(ws), "why": why, "since": since, "at_gate": atGate,
+		dlog.KeyWorkspaceID: string(ws), "why": why, "since": since, "at_gate": atGate,
 	})
 	k.deps.ColdDown(ws, since, atGate)
 }

@@ -823,7 +823,7 @@ func TestPublishHostWorkspaceIsQuietWhenTheStreamsContextIsCancelled(t *testing.
 				}
 				info := log.at("INFO")
 				if tc.wantInfo != "" {
-					if len(info) != 1 || info[0].Message != tc.wantInfo || info[0].Context["workspace"] != string(testWorkspaceID) {
+					if len(info) != 1 || info[0].Message != tc.wantInfo || info[0].Context[dlog.KeyWorkspaceID] != string(testWorkspaceID) {
 						t.Fatalf("INFO records = %v, want exactly one saying %q for the workspace", info, tc.wantInfo)
 					}
 					return
@@ -1516,17 +1516,17 @@ func TestLogHostStreamReadLevelsByCause(t *testing.T) {
 		{
 			name: "cancelled", err: context.Canceled, level: "INFO",
 			msg:  "the view was not composed; the stream's context was cancelled",
-			want: dlog.Context{"workspace": "ws-1", "stream": "WatchHostWorkspace", "cause": context.Canceled.Error()},
+			want: dlog.Context{dlog.KeyWorkspaceID: "ws-1", "stream": "WatchHostWorkspace", "cause": context.Canceled.Error()},
 		},
 		{
 			name: "deadline exceeded", err: context.DeadlineExceeded, level: "INFO",
 			msg:  "the view was not composed; the stream's context was cancelled",
-			want: dlog.Context{"workspace": "ws-1", "stream": "WatchHostWorkspace", "cause": context.DeadlineExceeded.Error()},
+			want: dlog.Context{dlog.KeyWorkspaceID: "ws-1", "stream": "WatchHostWorkspace", "cause": context.DeadlineExceeded.Error()},
 		},
 		{
 			name: "a genuine read failure", err: errors.New("the database is gone"), level: "ERROR",
 			msg:  "could not read the thing",
-			want: dlog.Context{"workspace": "ws-1", "cause": "the database is gone"},
+			want: dlog.Context{dlog.KeyWorkspaceID: "ws-1", "cause": "the database is gone"},
 		},
 	}
 	for _, tc := range tests {
@@ -1536,7 +1536,7 @@ func TestLogHostStreamReadLevelsByCause(t *testing.T) {
 
 			// Act.
 			logHostStreamRead(log, "daemon.server.test", logsite.Msg("the view was not composed; the stream's context was cancelled"),
-				logsite.Msg("could not read the thing"), tc.err, dlog.Context{"workspace": "ws-1"})
+				logsite.Msg("could not read the thing"), tc.err, dlog.Context{dlog.KeyWorkspaceID: "ws-1"})
 
 			// Assert.
 			if len(log.records()) != 1 {
@@ -1557,13 +1557,13 @@ func TestLogHostStreamReadLevelsByCause(t *testing.T) {
 // context map is merged from, never written into.
 func TestLogHostStreamReadLeavesTheCallersFieldsAlone(t *testing.T) {
 	// Arrange.
-	fields := dlog.Context{"workspace": "ws-1"}
+	fields := dlog.Context{dlog.KeyWorkspaceID: "ws-1"}
 
 	// Act.
 	logHostStreamRead(&recordingLogger{}, "op", logsite.Msg("skipped; the stream's context was cancelled"), logsite.Msg("failed"), context.Canceled, fields)
 
 	// Assert.
-	if !reflect.DeepEqual(fields, dlog.Context{"workspace": "ws-1"}) {
+	if !reflect.DeepEqual(fields, dlog.Context{dlog.KeyWorkspaceID: "ws-1"}) {
 		t.Fatalf("fields = %v, want them unchanged", fields)
 	}
 }

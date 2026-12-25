@@ -45,7 +45,7 @@ var errNoCases = errors.New("a workspace's test cases are recorded or forgotten 
 // keeps its row. An unknown workspace is ErrNotFound.
 func (s *store) RecordTestCases(ctx context.Context, id WorkspaceID, cases []*testrunv1.TestSelection, at int64) error {
 	const op = "daemon.wsm.record_test_cases"
-	fields := dlog.Context{"workspace": string(id), "cases": len(cases)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "cases": len(cases)}
 	if len(cases) == 0 {
 		s.log.Error(op, "refused to record no test case", withError(fields, errNoCases))
 		return errNoCases
@@ -82,7 +82,7 @@ func (s *store) RecordTestCases(ctx context.Context, id WorkspaceID, cases []*te
 // read as a DecodeError naming its case.
 func (s *store) TestCasesOf(ctx context.Context, id WorkspaceID) ([]*testrunv1.TestSelection, error) {
 	var out []*testrunv1.TestSelection
-	err := s.read(ctx, "daemon.wsm.test_cases_of", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.test_cases_of", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var err error
 		out, err = sqlrows.ListRows(ctx, s.q(ctx),
 			`SELECT case_key, selection FROM workspace_test_cases WHERE workspace_id = ? ORDER BY recorded_at, rowid`,
@@ -113,7 +113,7 @@ func (s *store) TestCasesOf(ctx context.Context, id WorkspaceID) ([]*testrunv1.T
 // many stood: a case that was not recorded is no error.
 func (s *store) ForgetTestCases(ctx context.Context, id WorkspaceID, cases []*testrunv1.TestSelection) (int, error) {
 	const op = "daemon.wsm.forget_test_cases"
-	fields := dlog.Context{"workspace": string(id), "cases": len(cases)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "cases": len(cases)}
 	if len(cases) == 0 {
 		s.log.Error(op, "refused to forget no test case", withError(fields, errNoCases))
 		return 0, errNoCases

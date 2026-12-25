@@ -80,7 +80,7 @@ func NewIntake(db wsm.DB, queue promptqueue.Queue, log dlog.Logger) (*Intake, er
 // nothing held. It is an answer the caller acts on, never a failed acquire: the
 // store holds nothing of a workspace that serves no more.
 func (i *Intake) Quiesce(ctx context.Context, ws ids.WorkspaceID) (wsm.LeaseID, error) {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	lease, err := i.db.AcquireLease(ctx, ws, QuiesceHolder, wsm.PolicyHold)
 	var heldErr *wsm.LeaseHeldError
 	if errors.As(err, &heldErr) {
@@ -129,7 +129,7 @@ func (i *Intake) Quiesce(ctx context.Context, ws ids.WorkspaceID) (wsm.LeaseID, 
 // names no hold: its quiesce hold is found by its holder as before
 // (drainByHolder), because leaving it standing would refuse every prompt.
 func (i *Intake) DrainIntake(ctx context.Context, ws ids.WorkspaceID, hold *ids.LeaseID) error {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	if hold == nil {
 		return i.drainByHolder(ctx, ws, fields)
 	}
@@ -217,7 +217,7 @@ func NewViews(t topbar.Resolver, f footer.Resolver, s sidebar.Resolver, log dlog
 // empty topbar drawn over a real one is worse than the client's own last
 // paint, and the workspace's own frames will publish it as they arrive.
 func (v *Views) PublishViews(_ context.Context, ws ids.WorkspaceID) error {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	republished := 0
 	if republish(v.topbar.Topic(ws)) {
 		republished++

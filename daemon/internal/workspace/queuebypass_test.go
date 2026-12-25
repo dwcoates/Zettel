@@ -496,7 +496,7 @@ func TestLetQueueThroughAfterBypassTurnRecordsAWorkspaceNoLongerRegistered(t *te
 	if err != nil {
 		t.Fatalf("LetQueueThroughAfterBypassTurn: %v", err)
 	}
-	if rec, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opBypassTurnEnd}); !ok || rec.Context["workspace"] != "w1" {
+	if rec, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opBypassTurnEnd}); !ok || rec.Context[dlog.KeyWorkspaceID] != "w1" {
 		t.Fatalf("no INFO record naming the workspace: %+v", f.log.logger.Records())
 	}
 }
@@ -544,7 +544,7 @@ func TestBypassTurnEndsRecordsAResumeItCannotCarryOut(t *testing.T) {
 
 	// Assert
 	if rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opBypassTurnEnd,
-		Message: "could not let the merge queue through at the end of a turn"}); !ok || rec.Context["workspace"] != "w1" {
+		Message: "could not let the merge queue through at the end of a turn"}); !ok || rec.Context[dlog.KeyWorkspaceID] != "w1" {
 		t.Fatalf("no ERROR record naming the workspace: %+v", log.Records())
 	}
 }

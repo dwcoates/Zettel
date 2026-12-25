@@ -88,7 +88,7 @@ type recentLevel struct {
 // recentTurns reads up to `limit` of one level's turns, newest first.
 func (s *store) recentTurns(ctx context.Context, level recentLevel, limit int) ([]Turn, error) {
 	var out []Turn
-	fields := dlog.Context{"workspace": string(level.workspace), "limit": limit, "through_ms": level.throughMs}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(level.workspace), "limit": limit, "through_ms": level.throughMs}
 	err := s.read(ctx, "daemon.wsm.recent_conversation_prompts", fields, func(ctx context.Context) error {
 		skip := make(map[TurnID]bool, len(level.excluded))
 		for _, turn := range level.excluded {

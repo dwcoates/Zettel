@@ -192,7 +192,7 @@ func TestRetireParkInRemoteControlRetiresOnlyAParkInRemoteControl(t *testing.T) 
 			if tt.wantRetired {
 				wantRecords = 1
 			}
-			if got := retireRecords(log); len(got) != wantRecords || (wantRecords == 1 && (got[0].Message != "retired the park an earlier build recorded for a workspace in remote control; a workspace in remote control never parks" || got[0].Context["workspace"] != string(ws.ID))) {
+			if got := retireRecords(log); len(got) != wantRecords || (wantRecords == 1 && (got[0].Message != "retired the park an earlier build recorded for a workspace in remote control; a workspace in remote control never parks" || got[0].Context[dlog.KeyWorkspaceID] != string(ws.ID))) {
 				t.Fatalf("retire records = %+v, want %d naming the workspace", got, wantRecords)
 			}
 		})

@@ -145,7 +145,7 @@ func TestAMoveThatMovesNothingIsRefusedWithItsCause(t *testing.T) {
 					records = append(records, rec)
 				}
 			}
-			if len(records) != 1 || records[0].Level != "info" || records[0].Context["workspace"] != string(tt.ws) ||
+			if len(records) != 1 || records[0].Level != "info" || records[0].Context[dlog.KeyWorkspaceID] != string(tt.ws) ||
 				records[0].Context["blocker"] != map[bool]any{true: string(tt.wantBlocker), false: nil}[tt.wantBlocker != ""] {
 				t.Fatalf("daemon.merge.move records = %+v, want the one INFO refusal naming the merge and its blocker", records)
 			}
@@ -249,7 +249,7 @@ func TestMoveToRecordsAFailedMoveAndRedrawsNothing(t *testing.T) {
 		t.Fatalf("MoveTo = %v, %v; want the store's failure", moved, err)
 	}
 	record, logged := h.recordFor("error", "daemon.merge.move_to")
-	if !logged || record.Context["error"] != "database is locked" || record.Context["workspace"] != "ws-2" ||
+	if !logged || record.Context["error"] != "database is locked" || record.Context[dlog.KeyWorkspaceID] != "ws-2" ||
 		record.Context["anchor"] != string(theWorkspace) || record.Context["side"] != "ahead_of" {
 		t.Fatalf("the failed move was not recorded at ERROR with its context: %+v", h.logs.Records())
 	}
@@ -292,7 +292,7 @@ func TestMoveRecordsAFailedMoveAndRedrawsNothing(t *testing.T) {
 		t.Fatal("Move = nil; want the store's failure")
 	}
 	record, logged := h.recordFor("error", "daemon.merge.move")
-	if !logged || record.Context["error"] != "database is locked" || record.Context["workspace"] != "ws-2" || record.Context["move"] != "up" {
+	if !logged || record.Context["error"] != "database is locked" || record.Context[dlog.KeyWorkspaceID] != "ws-2" || record.Context["move"] != "up" {
 		t.Fatalf("the failed move was not recorded at ERROR with its context: %+v", h.logs.Records())
 	}
 	if got := h.factsOf("ws-2"); got.QueuePlace != 2 {
@@ -1347,7 +1347,7 @@ func TestALeavingMergesQueueTabIsSettledAtInfo(t *testing.T) {
 
 	// Assert.
 	for _, rec := range h.logs.Records() {
-		if rec.Level == "info" && rec.Operation == "daemon.merge.queue" && strings.Contains(rec.Message, "settled the leaving merge's queue tab") && rec.Context["workspace"] == "ws-3" {
+		if rec.Level == "info" && rec.Operation == "daemon.merge.queue" && strings.Contains(rec.Message, "settled the leaving merge's queue tab") && rec.Context[dlog.KeyWorkspaceID] == "ws-3" {
 			return
 		}
 	}
@@ -1424,7 +1424,7 @@ func TestReorderRecordsAStoreFailureOnceWithItsContext(t *testing.T) {
 	}
 	record, logged := h.recordFor("error", "daemon.merge.test_reorder")
 	if !logged || record.Context["error"] != "database is locked" || record.Context["how"] != "test" ||
-		record.Context["workspace"] != string(theWorkspace) || record.Context["repo"] == nil {
+		record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || record.Context["repo"] == nil {
 		t.Fatalf("the failure was not recorded at ERROR with its context: %+v", h.logs.Records())
 	}
 }
@@ -1694,7 +1694,7 @@ func TestAFailedDropOfAMergeTakenBackLeavesItToResume(t *testing.T) {
 		t.Fatalf("after the refused drop: pending %v, %d entries; want the merge left to resume", pending, len(entries))
 	}
 	rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.merge.drop_pending_resume"})
-	if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["lease"] == "" || rec.Context["error"] == nil {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["lease"] == "" || rec.Context["error"] == nil {
 		t.Fatalf("the refused drop was recorded as %+v, want an ERROR naming the workspace, its lease and the cause", rec)
 	}
 }
@@ -1897,7 +1897,7 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 			if abandoned != tc.wantAbandoned || recorded != tc.wantRecorded {
 				t.Fatalf("abandoned %q and left for the take-back %q, want %q and %q", abandoned, recorded, tc.wantAbandoned, tc.wantRecorded)
 			}
-			if !loggedLike(h, logLike{level: "info", op: "daemon.merge.abandon", text: tc.wantRecord, context: map[string]string{"workspace": string(theWorkspace)}}) {
+			if !loggedLike(h, logLike{level: "info", op: "daemon.merge.abandon", text: tc.wantRecord, context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace)}}) {
 				t.Fatalf("no info record %q of the workspace: %v", tc.wantRecord, h.logs.Records())
 			}
 		})
@@ -1962,7 +1962,7 @@ func TestAQueuedMergesLabelThatCannotBeReadIsRecordedByWhyItFailed(t *testing.T)
 				t.Fatalf("label = %+v, want the workspace's id standing in", label)
 			}
 			recs := dlog.FilterRecords(h.logs.Records(), dlog.RecordQuery{Operation: "daemon.merge.queue"})
-			if len(recs) != 1 || recs[0].Level != tt.wantLevel || recs[0].Context["workspace"] != string(theWorkspace) {
+			if len(recs) != 1 || recs[0].Level != tt.wantLevel || recs[0].Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 				t.Fatalf("records = %+v, want one %s record naming the workspace", recs, tt.wantLevel)
 			}
 		})
@@ -2329,7 +2329,7 @@ func TestRelabelFailsLoudlyWhenTheQueuesCannotBeRead(t *testing.T) {
 		t.Fatalf("Relabel = %v, want the read's error", err)
 	}
 	for _, rec := range h.logs.Records() {
-		if rec.Level == "error" && rec.Operation == "daemon.merge.relabel" && rec.Context["workspace"] == string(theWorkspace) {
+		if rec.Level == "error" && rec.Operation == "daemon.merge.relabel" && rec.Context[dlog.KeyWorkspaceID] == string(theWorkspace) {
 			return
 		}
 	}
@@ -2573,7 +2573,7 @@ func TestAMergePlacedBehindAMergeStillInTheQueueIsNotAdmitted(t *testing.T) {
 	}
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.behind",
 		Message: "a merge in line is passed over: it waits for the merge it was placed behind to leave the queue, and the merges behind it are admitted past it"})
-	if !ok || record.Context["workspace"] != string(theWorkspace) || record.Context["behind_name"] != "ahead-merge" {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || record.Context["behind_name"] != "ahead-merge" {
 		t.Fatalf("hold record = %+v, %v; want it naming the held merge and the merge ahead", record, ok)
 	}
 }
@@ -2682,7 +2682,7 @@ func TestAMergeKeptBehindItsRequeuedMergeAheadRecordsAQueueItCannotRepublish(t *
 	// Assert
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.merge.behind",
 		Message: "could not republish the queue of a merge kept behind its requeued merge ahead"})
-	if !ok || record.Context["workspace"] != string(theWorkspace) || record.Context["error"] != "disk I/O error" {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || record.Context["error"] != "disk I/O error" {
 		t.Fatalf("record = %+v, %v; want the failed republish naming the merge and its cause", record, ok)
 	}
 	h.db.mu.Lock()
@@ -3006,7 +3006,7 @@ func TestAPassedOverMergeIsRecordedOncePerReason(t *testing.T) {
 				if r.Level != dlog.LevelInfo || !strings.HasPrefix(r.Message, "a merge in line is passed over") {
 					continue
 				}
-				said := fmt.Sprint(r.Operation, " ", r.Context["workspace"], " ")
+				said := fmt.Sprint(r.Operation, " ", r.Context[dlog.KeyWorkspaceID], " ")
 				if waitsFor, elsewhere := r.Context["waits_for"]; elsewhere {
 					by := r.Context["serving_daemon"]
 					if by == nil {
@@ -3194,7 +3194,7 @@ func TestPlaceRedrawsTheQueueInItsNewOrder(t *testing.T) {
 				}
 			}
 			record, logged := h.recordFor("info", "daemon.merge.place")
-			if !logged || record.Context["workspace"] != string(tt.ws) || record.Context["place"] != tt.place.Kind.String() {
+			if !logged || record.Context[dlog.KeyWorkspaceID] != string(tt.ws) || record.Context["place"] != tt.place.Kind.String() {
 				t.Fatalf("the move was not recorded with its context: %+v", h.logs.Records())
 			}
 		})
@@ -3291,7 +3291,7 @@ func TestPlaceRefusesAndRecordsTheRefusal(t *testing.T) {
 				}
 			}
 			record, logged := h.recordFor("info", "daemon.merge.place")
-			if !logged || record.Context["arm"] != tt.wantArm || record.Context["workspace"] != string(tt.ws) {
+			if !logged || record.Context["arm"] != tt.wantArm || record.Context[dlog.KeyWorkspaceID] != string(tt.ws) {
 				t.Fatalf("the refusal was not recorded at INFO with its arm: %+v", h.logs.Records())
 			}
 			if _, failed := h.recordFor("error", "daemon.merge.place"); failed {
@@ -3321,7 +3321,7 @@ func TestPlaceRecordsAFailedMoveAndRedrawsNothing(t *testing.T) {
 		t.Fatalf("Place = %v, %v; want the store's failure", moved, err)
 	}
 	record, logged := h.recordFor("error", "daemon.merge.place")
-	if !logged || record.Context["error"] != "database is locked" || record.Context["workspace"] != "ws-2" ||
+	if !logged || record.Context["error"] != "database is locked" || record.Context[dlog.KeyWorkspaceID] != "ws-2" ||
 		record.Context["place"] != "index" || record.Context["index"] != 0 {
 		t.Fatalf("the failed move was not recorded at ERROR with its context: %+v", h.logs.Records())
 	}
@@ -3346,7 +3346,7 @@ func TestPlaceACallerThatLeftIsNoFailure(t *testing.T) {
 	if moved || !errors.Is(err, context.Canceled) {
 		t.Fatalf("Place = %v, %v; want the caller's cancellation", moved, err)
 	}
-	if record, logged := h.recordFor("info", "daemon.merge.place"); !logged || record.Context["workspace"] != "ws-2" {
+	if record, logged := h.recordFor("info", "daemon.merge.place"); !logged || record.Context[dlog.KeyWorkspaceID] != "ws-2" {
 		t.Fatalf("the ended request was not recorded at INFO with its context: %+v", h.logs.Records())
 	}
 	if _, failed := h.recordFor("error", "daemon.merge.place"); failed {

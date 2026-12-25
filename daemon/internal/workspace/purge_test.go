@@ -568,7 +568,7 @@ func TestPurgerRecordsEachFailureOnceAndSkipsItAfter(t *testing.T) {
 	}
 	var failed int
 	for _, r := range log.Records() {
-		if r.Level == dlog.LevelError && r.Operation == opPurge && r.Context["workspace"] == "w1" {
+		if r.Level == dlog.LevelError && r.Operation == opPurge && r.Context[dlog.KeyWorkspaceID] == "w1" {
 			failed++
 		}
 	}

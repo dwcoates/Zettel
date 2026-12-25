@@ -71,7 +71,7 @@ func TestSeveralPullRequestsAreRecordedAtInfo(t *testing.T) {
 
 	// Assert
 	rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opHeadPullRequest})
-	if !ok || rec.Context["workspace"] != string(theWorkspace) {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 		t.Fatalf("records = %+v, want one INFO record naming the workspace", h.logs.Records())
 	}
 }

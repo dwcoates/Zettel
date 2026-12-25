@@ -180,7 +180,7 @@ func (h *deployCheckHook) turnEnded(ws ids.WorkspaceID) {
 func (h *deployCheckHook) turnSpent(ws ids.WorkspaceID, spent footer.TurnSpent) {
 	o := h.orchestrator()
 	if o == nil {
-		h.log.Info(opDeployCheckHook, "a turn ended before the merge queue was built; its spend is not metered", dlog.Context{"workspace": string(ws), "turn": string(spent.Turn)})
+		h.log.Info(opDeployCheckHook, "a turn ended before the merge queue was built; its spend is not metered", dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(spent.Turn)})
 		return
 	}
 	inflight.Go(func() { o.LeadTurnSpent(h.ctx, ws, spent) })

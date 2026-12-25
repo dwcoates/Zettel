@@ -670,7 +670,7 @@ func (s *store) ProductionChildOf(ctx context.Context, ws WorkspaceID) (Producti
 		out   ProductionChild
 		found bool
 	)
-	err := s.read(ctx, op, dlog.Context{"workspace": string(ws)}, func(ctx context.Context) error {
+	err := s.read(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(ws)}, func(ctx context.Context) error {
 		c, err := scanProductionChild(s.q(ctx).QueryRowContext(ctx, `SELECT `+productionChildColumns+` FROM production_children WHERE workspace_id = ?`, string(ws)))
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -823,7 +823,7 @@ func (s *store) FoldProductionChild(ctx context.Context, folded, surviving Works
 // answers false when WS is no open production child.
 func (s *store) EndProductionChild(ctx context.Context, ws WorkspaceID, how ProductionChildEnding, at time.Time) (bool, error) {
 	const op = "daemon.wsm.end_production_child"
-	fields := dlog.Context{"workspace": string(ws), "ending": string(how)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "ending": string(how)}
 	if how != ProductionChildLanded && how != ProductionChildClosed {
 		err := fmt.Errorf("wsm: a production child ends landed or closed, never %q", how)
 		s.log.Error(op, "refused a production child's ending", withError(fields, err))

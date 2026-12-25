@@ -51,7 +51,7 @@ func (v *verbs) OpenExternal(ctx context.Context, ws ids.WorkspaceID, link strin
 		// `detail`, so the click is answered rather than collapsed into
 		// CodeInternal.
 		log.Error(opOpenExternal, "the external browser did not open the link", dlog.Context{
-			"workspace": string(record.ID), "url": link, "email": email, "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(record.ID), "url": link, "email": email, "cause": err.Error(),
 		})
 		return refuseWith(log, "OpenExternal", ArmLaunchFailed,
 			fmt.Sprintf("the external browser did not open %q: %v", link, err), false,

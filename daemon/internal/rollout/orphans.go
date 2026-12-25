@@ -129,7 +129,7 @@ func (c *controller) recoverOrphans(fields dlog.Context) {
 		inflight.Go(func() {
 			defer c.stragglerAdoptions.Done()
 			defer c.deps.FactsSettled(ws)
-			wsFields := dlog.Merge(fields, dlog.Context{"workspace": string(ws)})
+			wsFields := dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 			if err := c.admitAdoption(ws, wsFields); err != nil {
 				c.log.Debug(opOrphans, "the daemon's lifetime ended before a shim nothing adopted was adopted", dlog.WithCause(wsFields, err))
 				return
@@ -157,7 +157,7 @@ const (
 // nothing is done for it where nothing is.
 func (c *controller) orphanVerdict(ws wsm.Workspace, fields dlog.Context) orphanVerdict {
 	probeUntold := logsite.Msg("the workspace lock probe could not tell; a shim that may be running is not recovered")
-	wsFields := dlog.Merge(fields, dlog.Context{"workspace": string(ws.ID)})
+	wsFields := dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)})
 	if ws.Finished {
 		return orphanNone
 	}
@@ -222,7 +222,7 @@ func (c *controller) standDownWithheldInert(ctx context.Context, withheld []wsm.
 		inflight.Go(func() {
 			ws := ws.ID
 			defer c.stragglerAdoptions.Done()
-			c.standDownInert(ctx, ws, dlog.Merge(fields, dlog.Context{"workspace": string(ws)}))
+			c.standDownInert(ctx, ws, dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}))
 		})
 	}
 }

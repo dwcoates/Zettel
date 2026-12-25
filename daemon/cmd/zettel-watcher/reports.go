@@ -106,7 +106,7 @@ func (r hostReports) Commented(ws ids.WorkspaceID, author, comment string) {
 	defer cancel()
 	if _, err := r.host.ReportComments(ctx, &watcherv1.ReportCommentsRequest{Workspace: &watcherv1.Workspace{Id: string(ws)},
 		Comments: []*watcherv1.ReportCommentsComment{{Author: author, Markdown: comment}}}); err != nil {
-		r.log.Error(opReports, "could not report a comment for its desktop banner; the banner is not raised", dlog.Context{"workspace": string(ws), "author": author, "cause": err.Error()})
+		r.log.Error(opReports, "could not report a comment for its desktop banner; the banner is not raised", dlog.Context{dlog.KeyWorkspaceID: string(ws), "author": author, "cause": err.Error()})
 	}
 }
 

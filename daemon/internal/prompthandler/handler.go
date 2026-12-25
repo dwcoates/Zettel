@@ -883,7 +883,7 @@ func (h *handler) logger(ctx context.Context, ws ids.WorkspaceID) (dlog.Logger, 
 		ctxend.Log(err, h.deps.Log.Global(), dlog.LevelInfo, opSubmit,
 			logsite.Msg("the submission's context ended before its workspace was resolved; nothing is submitted"),
 			logsite.Msg("could not resolve the workspace"),
-			dlog.Context{"workspace": string(ws), "cause": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 		return nil, fmt.Errorf("resolve workspace %q: %w", ws, err)
 	}
 	// RESOLVING A NAMED WORKSPACE'S SINK IS A TOTAL FUNCTION, and a prompt is
@@ -891,7 +891,7 @@ func (h *handler) logger(ctx context.Context, ws ids.WorkspaceID) (dlog.Logger, 
 	// host a durable sink routes to the central sink carrying
 	// `unroutable_workspace'; only the WORKSPACE READ above can refuse.
 	log := h.deps.Log.WorkspaceOrCentral(record.Dir)
-	return log.With(dlog.Context{"workspace": string(ws)}), nil
+	return log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}), nil
 }
 
 // RefusalReason composes the sentence a refusal card draws. It is composed HERE

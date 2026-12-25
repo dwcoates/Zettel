@@ -161,6 +161,6 @@ func (o *orchestrator) requireTestingSlot(ctx context.Context, r *run, round tab
 		held = string(holder.ws)
 	}
 	o.log(ctx, r.ws).Error("daemon.merge.slot", "a merge that does not hold its queue's testing slot reached the test gate", dlog.Context{
-		"workspace": string(r.ws), "repo": string(r.repo), "round": round.n, "holder": held})
+		dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "round": round.n, "holder": held})
 	panic(fmt.Sprintf("merge: %s reached the test gate of %s while %q holds its testing slot", r.ws, r.repo, held))
 }

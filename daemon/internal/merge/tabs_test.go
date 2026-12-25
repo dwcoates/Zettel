@@ -646,7 +646,7 @@ func TestAStaleLiveHeadIsRecordedWithTheCauseThatDrewIt(t *testing.T) {
 	rec, found := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{
 		Level: "debug", Operation: "daemon.merge.head",
 		Message: "a live head publication came after its ledger resolved; the resolved head stands and the live one is not drawn"})
-	if !found || rec.Context["cause"] != "queue" || rec.Context["ledger"] != "lease-1" || rec.Context["workspace"] != string(theWorkspace) {
+	if !found || rec.Context["cause"] != "queue" || rec.Context["ledger"] != "lease-1" || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 		t.Fatalf("record = %+v (found %v), want the stale publication recorded with its cause, ledger and workspace", rec, found)
 	}
 }

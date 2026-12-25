@@ -184,7 +184,7 @@ func TestATransferEndsTheFinishsRunBeforeTheWorkspaceMoves(t *testing.T) {
 				t.Fatalf("finish %+v, want it still gating with no round counted", f)
 			}
 			record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opRemediationFinish, Message: finishMovedRecord})
-			if !ok || record.Context["workspace"] != "ws-fixer" || record.Context["step"] != string(wsm.RemediationGating) {
+			if !ok || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" || record.Context["step"] != string(wsm.RemediationGating) {
 				t.Fatalf("moved record %+v (found %v), want it naming the workspace and its step", record, ok)
 			}
 			noErrors(t, h)
@@ -399,7 +399,7 @@ func TestCarry(t *testing.T) {
 			if ok != tt.wantRecord {
 				t.Fatalf("ERROR record %+v (found %v), want one %v", record, ok, tt.wantRecord)
 			}
-			if ok && (record.Message != finishFailedMoving || record.Context["workspace"] != "ws-fixer" || record.Context["step"] != string(wsm.RemediationLanding) || record.Context["error"] != failure.Error()) {
+			if ok && (record.Message != finishFailedMoving || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" || record.Context["step"] != string(wsm.RemediationLanding) || record.Context["error"] != failure.Error()) {
 				t.Fatalf("record %+v, want the failed act with its workspace, step and error", record)
 			}
 		})
@@ -419,7 +419,7 @@ func TestAFinishRefusedItsNextActForTheMoveIsMovedThoughTheExitCutItFirst(t *tes
 	refused := r.carry(ctx, time.Second, func() error { return nil })
 
 	// Act
-	h.o.finishStepEnded(ctx, r, *finishOf(t, h), dlog.Context{"workspace": "ws-fixer"}, refused)
+	h.o.finishStepEnded(ctx, r, *finishOf(t, h), dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"}, refused)
 
 	// Assert
 	if !errors.Is(refused, errHandedOver) || !logged(h, "info", finishMovedRecord) {
@@ -465,7 +465,7 @@ func TestAFinishThatDoesNotLetGoRefusesTheTransfer(t *testing.T) {
 	}
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opTransferSuspension,
 		Message: "the merge queue lead's finish did not let go before the transfer's bound; the transfer is refused"})
-	if !ok || record.Context["workspace"] != "ws-fixer" || record.Context["error"] != err.Error() || record.Context["bound"] != time.Millisecond.String() {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" || record.Context["error"] != err.Error() || record.Context["bound"] != time.Millisecond.String() {
 		t.Fatalf("record %+v (found %v), want the refusal at ERROR with its workspace, bound and error", record, ok)
 	}
 
@@ -675,7 +675,7 @@ func TestAFinishCutBeforeItsRolloutStartsNone(t *testing.T) {
 	cancel(errHandedOver)
 
 	// Act
-	err := h.o.remediationDeploy(ctx, *finishOf(t, h), dlog.Context{"workspace": "ws-fixer"})
+	err := h.o.remediationDeploy(ctx, *finishOf(t, h), dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
 
 	// Assert
 	if !errors.Is(err, errHandedOver) || rolloutsFired(h) != 0 {
@@ -788,7 +788,7 @@ func TestAStoppedFixHandedOnIsSettledByTheNextDaemon(t *testing.T) {
 	}
 
 	// Act
-	h.o.settleStoppedFix(context.Background(), deployCheckKey(h), "ws-fixer", dlog.Context{"workspace": "ws-fixer"})
+	h.o.settleStoppedFix(context.Background(), deployCheckKey(h), "ws-fixer", dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"})
 
 	// Assert
 	if f := finishOf(t, h); f == nil || f.Step != wsm.RemediationFixing {
@@ -969,7 +969,7 @@ func TestASendBackThatFailsAsItsWorkspaceMovesIsPutBeforeTheUser(t *testing.T) {
 		t.Fatalf("finish %+v, check %+v; want the finish ended and escalated", f, m)
 	}
 	record, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediationFinish, Message: finishUnbriefedRecord})
-	if !ok || record.Context["workspace"] != "ws-fixer" || record.Context["error"] != "the prompt queue is closed" {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != "ws-fixer" || record.Context["error"] != "the prompt queue is closed" {
 		t.Fatalf("record %+v (found %v), want the failed brief at ERROR with its workspace and error", record, ok)
 	}
 	if logged(h, "info", finishMovedRecord) {

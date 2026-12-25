@@ -249,7 +249,7 @@ func (o *orchestrator) Requeue(ctx context.Context, req Requeue) (Requeued, erro
 	const op = "daemon.merge.requeue"
 	ws := req.Workspace
 	log := o.log(ctx, ws)
-	fields := dlog.Context{"workspace": string(ws), "requested_by": req.By.String(), "front": req.Front, "place_behind": req.PlaceBehind, "model": req.Model}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "requested_by": req.By.String(), "front": req.Front, "place_behind": req.PlaceBehind, "model": req.Model}
 	if req.Front && req.PlaceBehind != "" {
 		err := fmt.Errorf("merge: the requeue of %s is placed at the front and behind %q at once", ws, req.PlaceBehind)
 		log.Error(op, "a requeue contradicts itself about its placement", withField(fields, "error", err.Error()))
@@ -380,7 +380,7 @@ func (o *orchestrator) offQueueRecord(ctx context.Context, op string, log dlog.L
 func (o *orchestrator) Discard(ctx context.Context, ws ids.WorkspaceID) error {
 	const op = "daemon.merge.discard"
 	log := o.log(ctx, ws)
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	record, err := o.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		log.Error(op, "could not read the workspace of the merge to discard", withField(fields, "error", err.Error()))
@@ -419,7 +419,7 @@ func (o *orchestrator) Discard(ctx context.Context, ws ids.WorkspaceID) error {
 func (o *orchestrator) republishOffQueue(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, repo wsm.RepoKey) {
 	const op = "daemon.merge.discard"
 	if err := o.republishQueue(ctx, repo); err != nil {
-		log.Error(op, "could not republish the queue after a discard", dlog.Context{"workspace": string(ws), "repo": string(repo), "error": err.Error()})
+		log.Error(op, "could not republish the queue after a discard", dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "error": err.Error()})
 	}
 }
 

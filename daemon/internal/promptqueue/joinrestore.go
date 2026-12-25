@@ -42,7 +42,7 @@ func (q *queue) OnJoiningRestored(ws ids.WorkspaceID, turn, into ids.TurnID) {
 	if err != nil {
 		// q.logger recorded the workspace it could not resolve; the join is
 		// still restored, so its fold is met as the join it is.
-		log = q.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+		log = q.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	}
 	if q.holdsJoin(ws, turn) {
 		log.Debug(opJoin, "the session's facts name a join this queue already holds; nothing is restored", fields)

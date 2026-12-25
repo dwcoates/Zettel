@@ -134,14 +134,14 @@ type verbs struct {
 // on its own logging turned every per-workspace rpc on such a workspace into an
 // internal error in place of the verb's own answer.
 func (v *verbs) record(ctx context.Context, rpc string, ws ids.WorkspaceID) (wsm.Workspace, dlog.Logger, error) {
-	global := v.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+	global := v.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	record, err := v.deps.DB.Workspace(ctx, ws)
 	if err != nil {
 		return wsm.Workspace{}, nil, refuse(global, rpc, ArmUnknownWorkspace,
 			fmt.Sprintf("no workspace %q is registered", ws), true)
 	}
 	log := v.deps.Log.WorkspaceOrCentral(record.Dir)
-	return record, log.With(dlog.Context{"workspace": string(ws)}), nil
+	return record, log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}), nil
 }
 
 // owned resolves a workspace AND refuses it when this daemon does not serve it.

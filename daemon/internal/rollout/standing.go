@@ -116,7 +116,7 @@ func (c *controller) AwaitAdopted(ctx context.Context, ws ids.WorkspaceID) (Stan
 		case <-bound.C:
 			err := fmt.Errorf("rollout: workspace %q was not adopted within %s (its adoption is expected within about 8s of its transfer)", ws, limit)
 			c.log.Error(opAdopt, "a workspace a caller waited on was not adopted before the bound", dlog.Context{
-				"workspace": string(ws), "bound": limit.String(), "expected": "8.05s", "error": err.Error()})
+				dlog.KeyWorkspaceID: string(ws), "bound": limit.String(), "expected": "8.05s", "error": err.Error()})
 			return standing, err
 		}
 	}
@@ -213,7 +213,7 @@ func (c *controller) recordTransfer(ws ids.WorkspaceID, successor string) {
 	c.unlock()
 	c.logTransition(opTransfer, ws, "serving_standing", previous, successor, nil)
 	c.log.Debug(opTransfer, "the workspace's serving standing is transferring_away", dlog.Context{
-		"workspace": string(ws), "successor": successor,
+		dlog.KeyWorkspaceID: string(ws), "successor": successor,
 	})
 }
 

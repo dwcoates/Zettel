@@ -56,7 +56,7 @@ func TestASmallContextStatesWhyItOwesNoKeepaliveAndMarksNothingCold(t *testing.T
 	// Assert
 	record, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "info", Operation: opDrive, Message: "the workspace owes no keep-alive"})
 	why, _ := record.Context["why"].(string)
-	if !ok || !strings.Contains(why, "50000 tokens") || record.Context["workspace"] != string(theWorkspace) {
+	if !ok || !strings.Contains(why, "50000 tokens") || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 		t.Fatalf("records = %+v, want the small context's reason for the workspace", h.log.Records())
 	}
 	if h.db.coldMarks != 0 {

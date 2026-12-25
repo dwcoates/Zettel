@@ -75,13 +75,13 @@ func (r *run) awaitTurn(ctx context.Context) error {
 		case place.head:
 			if logged {
 				log.Info(op, "the deploy's turn came; it runs its one-at-a-time stages", dlog.Context{
-					"workspace": string(r.ws), "repo": string(r.repo)})
+					dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo)})
 			}
 			return nil
 		case place.rank < 0:
 			err := errors.New("merge: a deploy waiting for its turn is no member of its chain")
 			log.Error(op, "a deploy behind the head stands in no chain; it cannot take its turn", dlog.Context{
-				"workspace": string(r.ws), "repo": string(r.repo)})
+				dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo)})
 			return err
 		}
 		ahead, found := r.o.runFor(place.ahead)
@@ -102,7 +102,7 @@ func (r *run) awaitTurn(ctx context.Context) error {
 		if !logged {
 			logged = true
 			log.Info(op, "the deploy finished its concurrent stages; it waits for the deploys ahead of it to finish theirs one at a time", dlog.Context{
-				"workspace": string(r.ws), "repo": string(r.repo), "ahead": place.rank, "next_ahead": string(place.ahead)})
+				dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "ahead": place.rank, "next_ahead": string(place.ahead)})
 		}
 		if err := r.idle(ctx, place.changed); err != nil {
 			return err

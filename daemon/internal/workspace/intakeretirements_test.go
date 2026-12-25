@@ -74,7 +74,7 @@ func TestIntakeRetirementsRecordARetirementTheyCannotCarryOut(t *testing.T) {
 
 	// Assert
 	if record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opIntakeRetirement,
-		Message: "could not retire an intake workspace at its turn's end"}); !ok || record.Context["workspace"] != "w1" {
+		Message: "could not retire an intake workspace at its turn's end"}); !ok || record.Context[dlog.KeyWorkspaceID] != "w1" {
 		t.Fatalf("no error record naming the workspace: %+v", log.Records())
 	}
 }

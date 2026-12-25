@@ -36,7 +36,7 @@ func unparentBackloggedChildren(ctx context.Context, tx *sql.Tx, log dlog.Logger
 			return err
 		}
 		log.Info("daemon.wsm.open", "unparented a workspace backlogged before a backlogged workspace had no parent", dlog.Context{
-			"workspace": string(u.workspace), "former_parent": string(u.formerParent)})
+			dlog.KeyWorkspaceID: string(u.workspace), "former_parent": string(u.formerParent)})
 	}
 	log.Info("daemon.wsm.open", "unparented every workspace backlogged under a parent", dlog.Context{"unparented": len(children)})
 	return nil
