@@ -455,7 +455,8 @@ unit".
   out; `TestEveryScanEnumeratesThroughRepofiles` refuses any other.
 - **`--no-reuse` runs everything** and still records. `--record` and
   `--coverage` imply it. A targeted run, narrowed below whole units (a
-  test-name filter), neither reuses nor records.
+  test-name filter), neither reuses nor records, and is confined like any
+  other.
 - **Every file is placed.** Each file of the checkout is in a keyed suite's
   envelope, in `roster.AlwaysRunRegions`, or in `roster.ReadByNoSuite`; an
   unplaced file fails the run (`placement: <file> is read by no suite and
