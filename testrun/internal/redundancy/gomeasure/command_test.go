@@ -3,410 +3,159 @@ package gomeasure
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"zettel/testrun/internal/redundancy"
-	"zettel/testrun/roster"
+	"zettel/testrun/internal/redundancy/proc"
+	"zettel/testrun/internal/run"
 )
 
-func TestParseArgsDefaults(t *testing.T) {
-	// Act
-	a, err := ParseArgs([]string{"-module", os.TempDir(), "-pkg", "./p", "-tests", "a_test.go, b_test.go", "-out", "/o"}, &bytes.Buffer{})
+// root is a repository holding only what marks one, and a module in it.
+func root(t *testing.T) string {
+	t.Helper()
+	return filepath.Join(writeModule(t, map[string]string{"testrun/roster/roster.go": "", "m/go.mod": "module m\n"}), "m")
+}
 
-	// Assert
-	if err != nil {
+func TestParseArgs(t *testing.T) {
+	module := root(t)
+	file := filepath.Join(t.TempDir(), "s.json")
+	if err := os.WriteFile(file, []byte(`[{"Package":"./a"},{"Package":"./b","Tags":"integration","Programs":["git"]}]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(a.Suites, []Suite{{Package: "./p", Tests: []string{"a_test.go", "b_test.go"}}}) {
-		t.Fatalf("suites = %+v", a.Suites)
+	cases := []struct {
+		name   string
+		argv   []string
+		suites []Suite
+		mutate []string
+	}{
+		{"several packages", []string{"-pkg", "./a, ./b"}, []Suite{{Package: "./a"}, {Package: "./b"}}, []string{"./..."}},
+		{"files narrow the candidates", []string{"-pkg", "./a", "-tests", "x_test.go,y_test.go"}, []Suite{{Package: "./a", Tests: []string{"x_test.go", "y_test.go"}}}, []string{"./..."}},
+		{"a package that spawns programs", []string{"-pkg", "./a", "-tags", "integration", "-programs", "git"}, []Suite{{Package: "./a", Tags: "integration", Programs: []string{"git"}}}, []string{"./..."}},
+		{"a file of packages", []string{"-suites", file}, []Suite{{Package: "./a"}, {Package: "./b", Tags: "integration", Programs: []string{"git"}}}, []string{"./..."}},
+		{"the packages holding faults are named", []string{"-pkg", "./a", "-mutate", "./a,./b"}, []Suite{{Package: "./a"}}, []string{"./a", "./b"}},
 	}
-	if !reflect.DeepEqual(a.Mutate, []string{"./p"}) || a.Runs != 3 || a.Common.Universe != redundancy.KillsOnly || a.Common.Overhead != DefaultOverhead || a.HangBound != DefaultHangBound || a.Common.Budget.MaxDrop != redundancy.DefaultMaxDrop {
-		t.Fatalf("defaults = %+v", a)
-	}
-	if !reflect.DeepEqual(a.PinCalls, DefaultPinCalls) {
-		t.Fatalf("pin calls = %v", a.PinCalls)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			a, err := ParseArgs(append([]string{"-module", module, "-out", "/o"}, tc.argv...), &bytes.Buffer{})
+
+			// Assert
+			if err != nil || !reflect.DeepEqual(a.Suites, tc.suites) || !reflect.DeepEqual(a.Mutate, tc.mutate) {
+				t.Fatalf("%+v, %v", a, err)
+			}
+			if a.Module != module || a.Root != filepath.Dir(module) || a.Runs != 2 || a.Jobs != DefaultJobs() || a.Procs != proc.DefaultProcs || a.Go != "go" || a.GoCache != goCache {
+				t.Fatalf("defaults %+v", a)
+			}
+		})
 	}
 }
 
 func TestParseArgsRefuses(t *testing.T) {
-	base := []string{"-module", os.TempDir(), "-pkg", "./p", "-tests", "a_test.go", "-out", "/o"}
-	tests := []struct {
-		name string
-		argv []string
-		want string
-	}{
-		{name: "no -module", argv: []string{"-pkg", "./p", "-tests", "a_test.go", "-out", "/o"}, want: "-module is required"},
-		{name: "neither -pkg nor -suites", argv: []string{"-module", os.TempDir(), "-out", "/o"}, want: "exactly one of -pkg, -suites and -roster-suite"},
-		{name: "both -pkg and -suites", argv: []string{"-module", os.TempDir(), "-pkg", "./p", "-suites", "/s.json", "-out", "/o"}, want: "exactly one of -pkg, -suites and -roster-suite"},
-		{name: "-tests beside -suites", argv: []string{"-module", os.TempDir(), "-suites", "/s.json", "-tests", "a_test.go", "-out", "/o"}, want: "each suite says its own"},
-		{name: "an unreadable -suites", argv: []string{"-module", os.TempDir(), "-suites", "/gone.json", "-out", "/o"}, want: "read -suites /gone.json"},
-		{name: "an unknown universe", argv: append(base, "-universe", "lines"), want: "unknown universe"},
-		{name: "a stray argument", argv: append(base, "extra"), want: "unexpected arguments: extra"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Act
-			_, err := ParseArgs(tt.argv, &bytes.Buffer{})
-
-			// Assert
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("err = %v, want %q", err, tt.want)
-			}
-		})
-	}
-}
-
-func TestCommandRefusesToRunAtNormalPriority(t *testing.T) {
-	// Arrange
-	t.Setenv(EnvBackground, "")
-	log, out := quietLog()
-
-	// Act
-	code := Command(context.Background(), log, nil, nil)
-
-	// Assert
-	if code != 78 || !strings.Contains(out.String(), "ERROR: redundancy: refused at normal priority") {
-		t.Fatalf("code %d, log %q", code, out.String())
-	}
-}
-
-func TestCommandLogsAFailedMeasurementOnce(t *testing.T) {
-	// Arrange
-	t.Setenv(EnvBackground, "1")
-	cfg, dir := fakeConfig(t)
-	f := &fakeGo{dir: dir, reaches: map[string]bool{"TestA": true}, coverFail: "TestA"}
-	log, out := quietLog()
-	outDir := t.TempDir()
-
-	// Act
-	code := Command(context.Background(), log, []string{"-module", cfg.Module, "-pkg", ".", "-tests", "p_test.go", "-out", outDir, "-runs", "1"}, f.exec)
-
-	// Assert
-	if code != 1 {
-		t.Fatalf("code %d", code)
-	}
-	if n := strings.Count(out.String(), "ERROR:"); n != 1 || !strings.Contains(out.String(), "redundancy: measure .: gomeasure: 1 cases failed with no mutant") {
-		t.Fatalf("log = %q, want one error naming the package and the cause", out.String())
-	}
-	if _, err := os.Stat(filepath.Join(outDir, "measurement.json")); !os.IsNotExist(err) {
-		t.Fatalf("a failed measurement wrote measurement.json (stat err %v)", err)
-	}
-}
-
-func TestCommandWritesTheMeasurementAndTheReport(t *testing.T) {
-	// Arrange
-	t.Setenv(EnvBackground, "1")
-	cfg, dir := fakeConfig(t)
-	f := &fakeGo{dir: dir, reaches: map[string]bool{"TestA": true}}
-	pass := func(string) Result { return Result{Lines: passLines("TestA")} }
-	f.mutant = map[string]func(string) Result{"1": pass, "2": pass}
-	log, _ := quietLog()
-	outDir := t.TempDir()
-
-	// Act
-	code := Command(context.Background(), log, []string{"-module", cfg.Module, "-pkg", ".", "-tests", "p_test.go", "-out", outDir, "-runs", "1"}, f.exec)
-
-	// Assert
-	if code != 0 {
-		t.Fatalf("code %d", code)
-	}
-	m, err := redundancy.ReadMeasurement(filepath.Join(outDir, "measurement.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(m.Cases) != 4 {
-		t.Fatalf("%d cases saved, want 4", len(m.Cases))
-	}
-	report, err := os.ReadFile(filepath.Join(outDir, "report.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(report), "- Cases: 4, pinned: 1,") {
-		t.Fatalf("report = %s", report)
-	}
-}
-
-func TestParseArgsReadsASuitesFile(t *testing.T) {
-	// Arrange
-	path := filepath.Join(t.TempDir(), "suites.json")
-	body := `[{"Package":"./internal/workspace"},{"Package":"./integration","Tags":"integration","Programs":["zettel"],"Kept":true}]`
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	// Act
-	a, err := ParseArgs([]string{"-module", os.TempDir(), "-suites", path, "-mutate", "./internal/workspace", "-out", "/o"}, &bytes.Buffer{})
-
-	// Assert
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []Suite{{Package: "./internal/workspace"}, {Package: "./integration", Tags: "integration", Programs: []string{"zettel"}, Kept: true}}
-	if !reflect.DeepEqual(a.Suites, want) {
-		t.Fatalf("suites = %+v", a.Suites)
-	}
-}
-
-func TestParseArgsRefusesASuitesFile(t *testing.T) {
-	tests := []struct {
-		name, body, want string
-		mutate           bool
-	}{
-		{name: "several suites with no -mutate", body: `[{"Package":"a"},{"Package":"b"}]`, want: "-mutate is required"},
-		{name: "no suite", body: `[]`, mutate: true, want: "names no suite"},
-		{name: "a suite with no package", body: `[{"Tags":"x"}]`, mutate: true, want: "suite 0 names no Package"},
-		{name: "not JSON", body: `[`, mutate: true, want: "decode -suites"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			path := filepath.Join(t.TempDir(), "suites.json")
-			if err := os.WriteFile(path, []byte(tt.body), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			argv := []string{"-module", os.TempDir(), "-suites", path, "-out", "/o"}
-			if tt.mutate {
-				argv = append(argv, "-mutate", "a")
-			}
-
-			// Act
-			_, err := ParseArgs(argv, &bytes.Buffer{})
-
-			// Assert
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("err = %v, want %q", err, tt.want)
-			}
-		})
-	}
-}
-
-func TestParseArgsReadsADeletionSet(t *testing.T) {
-	// Arrange
-	path := filepath.Join(t.TempDir(), "delete.txt")
-	if err := os.WriteFile(path, []byte("# the audit's rows\n./integration:TestA\n\n./integration:TestB\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	// Act
-	a, err := ParseArgs([]string{"-module", os.TempDir(), "-pkg", "./p", "-out", "/o", "-delete", path, "-estimate"}, &bytes.Buffer{})
-
-	// Assert
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(a.Delete, []string{"./integration:TestA", "./integration:TestB"}) || !a.Estimate {
-		t.Fatalf("delete %v estimate %t", a.Delete, a.Estimate)
-	}
-}
-
-func TestParseArgsRefusesADeletionSet(t *testing.T) {
-	tests := []struct {
-		name string
-		body *string
-		argv []string
-		want string
-	}{
-		{name: "an estimate of nothing", argv: []string{"-estimate"}, want: "-estimate needs -delete"},
-		{name: "an empty deletion set", body: strPtr("# nothing\n"), want: "names no case"},
-		{name: "a missing deletion set", want: "read -delete"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			argv := append([]string{"-module", os.TempDir(), "-pkg", "./p", "-out", "/o"}, tt.argv...)
-			if tt.argv == nil {
-				path := filepath.Join(t.TempDir(), "delete.txt")
-				if tt.body != nil {
-					if err := os.WriteFile(path, []byte(*tt.body), 0o644); err != nil {
-						t.Fatal(err)
-					}
-				}
-				argv = append(argv, "-delete", path)
-			}
-
-			// Act
-			_, err := ParseArgs(argv, &bytes.Buffer{})
-
-			// Assert
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Fatalf("err = %v, want %q", err, tt.want)
-			}
-		})
-	}
-}
-
-func strPtr(s string) *string { return &s }
-
-func TestParseArgsMeasuresARosterSuitesEveryPackage(t *testing.T) {
-	// Act: the daemon, found from this test's own place in the repository.
-	a, err := ParseArgs([]string{"-roster-suite", "daemon", "-mutate", "./internal/...", "-out", "/o"}, &bytes.Buffer{})
-
-	// Assert
-	if err != nil {
-		t.Fatal(err)
-	}
-	if filepath.Base(a.Module) != "daemon" {
-		t.Fatalf("module = %s, want the daemon's", a.Module)
-	}
-	var sawUnit, sawIntegration bool
-	for _, s := range a.Suites {
-		if s.Package == "./internal/workspace" && s.Tags == "" && len(s.Programs) == 0 {
-			sawUnit = true
-		}
-		if s.Package == "./integration" && s.Tags == "integration" && reflect.DeepEqual(s.Programs, []string{"zettel", "fakeshim", "git", "zettel-tests", "zettel-wifi", "zettel-login", "zettel-chessboard", "zettel-newsdigest", "zettel-resources"}) {
-			sawIntegration = true
-		}
-	}
-	if !sawUnit || !sawIntegration {
-		t.Fatalf("suites lack the workspace unit package (%t) or the tagged integration pass with its programs (%t): %+v", sawUnit, sawIntegration, a.Suites)
-	}
-}
-
-func TestParseArgsRefusesARosterSuiteThatIsNoGoSuite(t *testing.T) {
-	for _, name := range []string{"webapp", "no-such"} {
-		// Act
-		_, err := ParseArgs([]string{"-roster-suite", name, "-out", "/o"}, &bytes.Buffer{})
-
-		// Assert
-		if err == nil || !strings.Contains(err.Error(), "is no Go suite of the roster") {
-			t.Errorf("%s: err = %v", name, err)
-		}
-	}
-}
-
-func TestFindRootRefusesADirectoryOutsideTheRepository(t *testing.T) {
-	// Act
-	_, err := FindRoot(t.TempDir())
-
-	// Assert
-	if err == nil || !strings.Contains(err.Error(), "holds testrun/roster") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestParseArgsMeasuresTheE2ESuiteBesideTheDaemon(t *testing.T) {
-	// Arrange
-	root, err := FindRoot(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Act
-	a, err := ParseArgs([]string{"-roster-suite", "daemon,e2e", "-module", filepath.Join(root, "daemon"), "-mutate", "./internal/...", "-out", "/o"}, &bytes.Buffer{})
-
-	// Assert: the root suite carries every program the roster's e2e suite builds.
-	if err != nil {
-		t.Fatal(err)
-	}
-	var want []string
-	for _, s := range roster.Suites {
-		if s.Name == "e2e" {
-			want = s.Programs["."]
-		}
-	}
-	if len(want) == 0 {
-		t.Fatal("the roster's e2e suite builds no program")
-	}
-	sawE2E := false
-	for _, s := range a.Suites {
-		if s.Module == "e2e" && s.Package == "./." && s.Prebuild && reflect.DeepEqual(s.Programs, want) {
-			sawE2E = true
-		}
-		if s.Module == "" {
-			t.Errorf("suite %s names no module though the measurement spans two", s.Package)
-		}
-	}
-	if !sawE2E {
-		t.Fatalf("no e2e root suite with its prebuild and the programs %v: %+v", want, a.Suites)
-	}
-}
-
-func TestParseArgsRefusesSeveralRosterSuitesWithNoModule(t *testing.T) {
-	// Act
-	_, err := ParseArgs([]string{"-roster-suite", "daemon,e2e", "-out", "/o"}, &bytes.Buffer{})
-
-	// Assert
-	if err == nil || !strings.Contains(err.Error(), "-module must name the mutated one") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestParseArgsHasTheParentsLoadGateByDefault(t *testing.T) {
-	// Act
-	a, err := ParseArgs([]string{"-module", os.TempDir(), "-pkg", "./p", "-out", "/o"}, &bytes.Buffer{})
-
-	// Assert
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a.MaxLoad != 32 || a.QuietWait != time.Hour {
-		t.Fatalf("max load %g, quiet wait %s", a.MaxLoad, a.QuietWait)
-	}
-}
-
-// TestEveryDefaultPinCallIsAHarnessOrLoggerFunction holds the default pin
-// list to the code: a renamed helper would silently stop pinning.
-func TestEveryDefaultPinCallIsAHarnessOrLoggerFunction(t *testing.T) {
-	root, err := FindRoot(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var src strings.Builder
-	for _, glob := range []string{"daemon/internal/dlog/*.go", "daemon/integration/harness/*.go"} {
-		files, err := filepath.Glob(filepath.Join(root, glob))
-		if err != nil {
+	module := root(t)
+	file := func(s string) string {
+		p := filepath.Join(t.TempDir(), "s.json")
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		for _, f := range files {
-			b, err := os.ReadFile(f)
-			if err != nil {
-				t.Fatal(err)
+		return p
+	}
+	cases := []struct {
+		name string
+		argv []string
+		want string
+	}{
+		{"no -out", []string{"-module", module, "-pkg", "./a"}, "-out is required"},
+		{"no -module", []string{"-pkg", "./a", "-out", "/o"}, "-module is required"},
+		{"no subject", []string{"-module", module, "-out", "/o"}, "exactly one of -pkg, -suites and -roster-suite"},
+		{"two subjects", []string{"-module", module, "-out", "/o", "-pkg", "./a", "-roster-suite", "daemon"}, "exactly one of -pkg, -suites and -roster-suite"},
+		{"-tests beside -suites", []string{"-module", module, "-out", "/o", "-suites", "/s", "-tests", "a_test.go"}, "each package says its own"},
+		{"no worker", []string{"-module", module, "-out", "/o", "-pkg", "./a", "-jobs", "0"}, "-jobs must be at least 1"},
+		{"no core", []string{"-module", module, "-out", "/o", "-pkg", "./a", "-procs", "0"}, "-procs must be at least 1"},
+		{"a stray argument", []string{"-module", module, "-out", "/o", "-pkg", "./a", "extra"}, "unexpected arguments: extra"},
+		{"a module outside a repository", []string{"-module", t.TempDir(), "-out", "/o", "-pkg", "./a"}, "roster"},
+		{"an unreadable -suites", []string{"-module", module, "-out", "/o", "-suites", "/gone.json"}, "read -suites /gone.json"},
+		{"a -suites that is no list", []string{"-module", module, "-out", "/o", "-suites", file("{")}, "decode -suites"},
+		{"an empty -suites", []string{"-module", module, "-out", "/o", "-suites", file("[]")}, "names no suite"},
+		{"a suite with no package", []string{"-module", module, "-out", "/o", "-suites", file(`[{"Tags":"x"}]`)}, "suite 0 names no Package"},
+		{"a suite the roster lacks", []string{"-module", module, "-out", "/o", "-roster-suite", "nope"}, `"nope" is no Go suite`},
+		{"a flag of the retired measurement", []string{"-module", module, "-out", "/o", "-pkg", "./a", "-hang-bound", "1s"}, "-hang-bound"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Act
+			_, err := ParseArgs(tc.argv, &bytes.Buffer{})
+
+			// Assert
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("ParseArgs: %v, want %q", err, tc.want)
 			}
-			src.Write(b)
-		}
-	}
-	for _, name := range DefaultPinCalls {
-		if !regexp.MustCompile(`func (\([^)]*\) )?` + name + `\(`).MatchString(src.String()) {
-			t.Errorf("no dlog or harness function is named %s", name)
-		}
+		})
 	}
 }
 
-func TestParseArgsResolvesTheModulesRealPath(t *testing.T) {
-	// Arrange: a module reached through a symlink, as /tmp is /private/tmp.
-	real, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
+func TestCommandLogsAFailureOnce(t *testing.T) {
+	module := root(t)
+	never := func(context.Context, proc.Cmd) (proc.Result, error) {
+		return proc.Result{}, errors.New("no such command")
 	}
-	link := filepath.Join(t.TempDir(), "module")
-	if err := os.Symlink(real, link); err != nil {
-		t.Fatal(err)
+	cases := []struct {
+		name, background string
+		argv             []string
+		code             int
+		want             string
+	}{
+		{"at normal priority", "", nil, 78, "refused at normal priority"},
+		{"with a bad command line", "1", nil, 2, "-out is required"},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			t.Setenv(redundancy.EnvBackground, tc.background)
+			var out, errs bytes.Buffer
+			log := &run.Log{Out: &out, Err: &errs}
 
-	// Act
-	a, err := ParseArgs([]string{"-module", link, "-pkg", "./p", "-out", "/o"}, &bytes.Buffer{})
+			// Act
+			code := Command(context.Background(), log, append([]string{"-module", module}, tc.argv...), never)
 
-	// Assert
-	if err != nil || a.Module != real {
-		t.Fatalf("module = %q, %v, want %q", a.Module, err, real)
+			// Assert
+			if code != tc.code || strings.Count(errs.String(), "ERROR:") != 1 || !strings.Contains(errs.String(), tc.want) {
+				t.Fatalf("code %d, log %q", code, errs.String())
+			}
+		})
 	}
 }
 
-func TestParseArgsRefusesAMissingModule(t *testing.T) {
+// EVERY REWRITTEN BINARY RUNS INSIDE THE FENCE, whatever the command is asked.
+func TestFencedMeasureFencesEveryTestRun(t *testing.T) {
 	// Arrange
-	missing := filepath.Join(t.TempDir(), "gone")
+	t.Setenv("GOWORK", "off")
+	module, scratch := writeModule(t, shop), t.TempDir()
+	fenced, bare := 0, []string{}
+	exec := func(ctx context.Context, c proc.Cmd) (proc.Result, error) {
+		switch {
+		case c.Path == "go", c.Path == "sysctl":
+			return proc.OSExec(ctx, c)
+		case c.Path == "/usr/bin/sandbox-exec":
+			fenced++
+			return proc.Result{Lines: []proc.Line{{Text: "--- SKIP: TestTotal (0.00s)"}}}, nil
+		}
+		bare = append(bare, c.Path)
+		return proc.Result{}, nil
+	}
+	log, said := quietLog()
 
 	// Act
-	_, err := ParseArgs([]string{"-module", missing, "-pkg", "./p", "-out", "/o"}, &bytes.Buffer{})
+	_, err := fencedMeasure(context.Background(), Config{Module: module, Suites: []Suite{{Package: "./cart"}}, Mutate: []string{"./..."}, Runs: 1,
+		Out: t.TempDir(), Scratch: scratch, Go: "go", MaxLoad: 1e9, QuietWait: time.Minute, Procs: proc.DefaultProcs, Jobs: 1}, exec, log)
 
-	// Assert
-	if err == nil || !strings.Contains(err.Error(), "resolve "+missing) {
-		t.Fatalf("err = %v, want the module named", err)
+	// Assert: the process with no test in it, and one a test.
+	if err != nil || fenced != 4 || len(bare) != 0 {
+		t.Fatalf("%d fenced runs, others %q (%v)\n%s", fenced, bare, err, said)
 	}
 }

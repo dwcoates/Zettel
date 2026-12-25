@@ -1,7 +1,7 @@
 // redundancy.proto — WHAT ONE `testrun redundancy` MEASUREMENT OR REPORT DOES.
 //
-// A test case may be removed only if the cases that remain catch every bug it
-// catches, and "catches" is measured by mutants killed (owner ruling,
+// A test may be removed only if the tests that remain catch every bug it
+// catches, and "catches" is measured by injected faults (owner ruling,
 // 2026-10-14). `testrun redundancy` is the one tool that measures it; this is
 // its request, which the daemon hands the workspace's runner whole
 // (zettel.v1.RunRedundancy). Every field is one of the tool's flags,
@@ -39,10 +39,14 @@ enum RedundancyUniverse {
   REDUNDANCY_UNIVERSE_STRICT = 2;
 }
 
-// What every measurement shares (the tool's common flags).
+// What a measurement is told (the tool's common flags). A Go measurement takes
+// only out_dir, pins, keep_scratch, max_load, quiet_wait_ms and procs: it
+// writes its own report per package and chooses the kept tests itself, so the
+// tool refuses the rest there.
 message RedundancyMeasurement {
-  // REQUIRED. The absolute directory measurement.json and report.md are
-  // written to (-out).
+  // REQUIRED. The absolute directory the measurement's files are written to
+  // (-out). A Go measurement finding its own package there, measured from the
+  // same sources, does not measure it again.
   string out_dir = 1;
   // Which universe the kept set covers (-universe).
   RedundancyUniverse universe = 2;
@@ -83,43 +87,44 @@ message RedundancyGo {
   oneof subject {
     // One package (-pkg, with -tests, -tags and -programs).
     RedundancyGoPackage package = 3;
-    // Every package of these roster Go suites, integration passes included
+    // Every package of one roster Go suite, its integration pass included
     // (-roster-suite).
     RedundancyGoRosterSuites roster_suites = 4;
     // Suites named one by one (-suites).
     RedundancyGoSuiteList suites = 5;
   }
-  // The packages mutated, relative to the module (-mutate); empty is the one
-  // package measured.
+  // The package patterns whose production files hold faults, relative to the
+  // module (-mutate); empty is the measured packages, or the whole module when
+  // one of them spawns programs. Naming more than the measured packages also
+  // asks each package's tests about the packages it uses.
   repeated string mutate = 6;
-  // Coverage runs per case, unioned (-runs).
+  // Traced runs per test, unioned (-runs).
   optional int32 runs = 7;
-  // The calls that make a test a log-record assertion (-pin-calls); unset is
-  // the tool's default list.
-  RedundancyGoPinCalls pin_calls = 8;
-  // With delete_cases: stop after the unit tier and report what the rest
-  // would cost (-estimate).
-  bool estimate = 9;
-  // How long a case that hung reruns alone to confirm the hang, in
-  // milliseconds (-hang-bound).
-  optional int64 hang_bound_ms = 10;
+  reserved 8 to 10;
+  reserved "pin_calls", "estimate", "hang_bound_ms";
+  // How many test processes run at once (-jobs), each on the measurement's
+  // procs cores.
+  optional int32 jobs = 11;
 }
 
 // One package measured.
 message RedundancyGoPackage {
   // REQUIRED. The package, relative to the module, e.g. "./internal/workspace".
   string package = 1;
-  // The test files whose cases are measured; empty is every test file.
+  // The test files whose tests may be called redundant; empty is every one.
   repeated string test_files = 2;
   // The build tags its tests compile under.
   string tags = 3;
-  // The roster programs its tests spawn.
+  // The roster programs its tests spawn. A package that spawns programs is
+  // only traced: its report says what each test reaches that no unit test
+  // measured beside it catches.
   repeated string programs = 4;
 }
 
 // Roster Go suites measured whole.
 message RedundancyGoRosterSuites {
-  // REQUIRED, at least one. Roster suite names, e.g. "daemon".
+  // REQUIRED, exactly one: a measurement rewrites one module. A roster suite
+  // name, e.g. "daemon".
   repeated string names = 1;
 }
 
@@ -131,25 +136,16 @@ message RedundancyGoSuiteList {
 
 // One suite of a hand-named list.
 message RedundancyGoSuite {
-  // REQUIRED. The package, relative to its module.
+  // REQUIRED. The package, relative to the module.
   string package = 1;
   // The build tags its tests compile under.
   string tags = 2;
-  // The test files whose cases are measured; empty is every test file.
+  // The test files whose tests may be called redundant; empty is every one.
   repeated string test_files = 3;
-  // The roster programs its tests spawn.
+  // The roster programs its tests spawn, as RedundancyGoPackage.programs.
   repeated string programs = 4;
-  // The kept population: measured so what it catches counts, never removed.
-  bool kept = 5;
-  // Its Go module, relative to the Zettel module, when it is not the
-  // measurement's own.
-  string module = 6;
-}
-
-// The calls that make a test a log-record assertion.
-message RedundancyGoPinCalls {
-  // The call names, e.g. "FindRecord".
-  repeated string calls = 1;
+  reserved 5, 6;
+  reserved "kept", "module";
 }
 
 // A vitest measurement.

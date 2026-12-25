@@ -42,7 +42,7 @@ func TestVerifyMatrix(t *testing.T) {
 	if !reflect.DeepEqual(v.Proven, []string{"a.test.ts:del dear"}) {
 		t.Fatalf("proven %v", v.Proven)
 	}
-	if v.Reached != 3 || v.SettledByTier != 1 || v.SurvivedDeleted != 1 {
+	if v.Reached != 3 || v.CaughtByKept != 1 || v.SurvivedDeleted != 1 {
 		t.Fatalf("verification = %+v", v)
 	}
 }
@@ -59,7 +59,7 @@ func TestVerifyMatrixKeepsAPutBackCaseForLaterMutants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(v.PutBack) != 1 || v.SettledByTier != 1 {
+	if len(v.PutBack) != 1 || v.CaughtByKept != 1 {
 		t.Fatalf("verification = %+v", v)
 	}
 }

@@ -57,3 +57,20 @@ Each entry:
 - Options: (a) the bubble holds one fixed sentence, for example "This conversation was short, so it was kept word for word instead of being summarized."; (b) the bubble holds the raw text, with its tool calls and their results; (c) the divider alone, with no bubble; (d) leave it as it is and keep the wait. Recommended: (a). The same conversation already stands in the feed above the divider, so (b) repeats it in a form that is hard to read, and (c) does not say why there is no summary.
 - Waits on the answer: skipping the model call for short conversations.
 - Goes ahead without it: `short-chats-skip-summary` stops a compacting start from holding up other workspaces' starts.
+## How old a daemon database must a new version still open?
+
+Today a new Zettel opens a database written by any version since October, by
+running up to 263 upgrade steps in turn. Your own database takes each step once
+and never needs it again. The steps matter only to an install that has not been
+updated for a while.
+
+- Raised by: Pruning, `test-pruning`, 2026-12-23
+- Options:
+  1. Recommended: open databases up to 30 days old. An older one is refused with a
+     message naming the release to install first, which still holds every step. The
+     old steps and their tests go, some 170 tests and 3,800 lines at most, in the
+     most expensive unit test package there is.
+  2. Keep every step for good. Each new step then makes every older step's test
+     slower.
+- Waits on the answer: removing old steps and their tests.
+- Goes ahead without it: making the package's other tests cheaper.

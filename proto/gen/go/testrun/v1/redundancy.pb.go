@@ -1,7 +1,7 @@
 // redundancy.proto — WHAT ONE `testrun redundancy` MEASUREMENT OR REPORT DOES.
 //
-// A test case may be removed only if the cases that remain catch every bug it
-// catches, and "catches" is measured by mutants killed (owner ruling,
+// A test may be removed only if the tests that remain catch every bug it
+// catches, and "catches" is measured by injected faults (owner ruling,
 // 2026-10-14). `testrun redundancy` is the one tool that measures it; this is
 // its request, which the daemon hands the workspace's runner whole
 // (zettel.v1.RunRedundancy). Every field is one of the tool's flags,
@@ -191,11 +191,15 @@ func (*RedundancyRequest_Vitest) isRedundancyRequest_Command() {}
 
 func (*RedundancyRequest_Report) isRedundancyRequest_Command() {}
 
-// What every measurement shares (the tool's common flags).
+// What a measurement is told (the tool's common flags). A Go measurement takes
+// only out_dir, pins, keep_scratch, max_load, quiet_wait_ms and procs: it
+// writes its own report per package and chooses the kept tests itself, so the
+// tool refuses the rest there.
 type RedundancyMeasurement struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// REQUIRED. The absolute directory measurement.json and report.md are
-	// written to (-out).
+	// REQUIRED. The absolute directory the measurement's files are written to
+	// (-out). A Go measurement finding its own package there, measured from the
+	// same sources, does not measure it again.
 	OutDir string `protobuf:"bytes,1,opt,name=out_dir,json=outDir,proto3" json:"out_dir,omitempty"`
 	// Which universe the kept set covers (-universe).
 	Universe RedundancyUniverse `protobuf:"varint,2,opt,name=universe,proto3,enum=testrun.v1.RedundancyUniverse" json:"universe,omitempty"`
@@ -350,20 +354,16 @@ type RedundancyGo struct {
 	//	*RedundancyGo_RosterSuites
 	//	*RedundancyGo_Suites
 	Subject isRedundancyGo_Subject `protobuf_oneof:"subject"`
-	// The packages mutated, relative to the module (-mutate); empty is the one
-	// package measured.
+	// The package patterns whose production files hold faults, relative to the
+	// module (-mutate); empty is the measured packages, or the whole module when
+	// one of them spawns programs. Naming more than the measured packages also
+	// asks each package's tests about the packages it uses.
 	Mutate []string `protobuf:"bytes,6,rep,name=mutate,proto3" json:"mutate,omitempty"`
-	// Coverage runs per case, unioned (-runs).
+	// Traced runs per test, unioned (-runs).
 	Runs *int32 `protobuf:"varint,7,opt,name=runs,proto3,oneof" json:"runs,omitempty"`
-	// The calls that make a test a log-record assertion (-pin-calls); unset is
-	// the tool's default list.
-	PinCalls *RedundancyGoPinCalls `protobuf:"bytes,8,opt,name=pin_calls,json=pinCalls,proto3" json:"pin_calls,omitempty"`
-	// With delete_cases: stop after the unit tier and report what the rest
-	// would cost (-estimate).
-	Estimate bool `protobuf:"varint,9,opt,name=estimate,proto3" json:"estimate,omitempty"`
-	// How long a case that hung reruns alone to confirm the hang, in
-	// milliseconds (-hang-bound).
-	HangBoundMs   *int64 `protobuf:"varint,10,opt,name=hang_bound_ms,json=hangBoundMs,proto3,oneof" json:"hang_bound_ms,omitempty"`
+	// How many test processes run at once (-jobs), each on the measurement's
+	// procs cores.
+	Jobs          *int32 `protobuf:"varint,11,opt,name=jobs,proto3,oneof" json:"jobs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -460,23 +460,9 @@ func (x *RedundancyGo) GetRuns() int32 {
 	return 0
 }
 
-func (x *RedundancyGo) GetPinCalls() *RedundancyGoPinCalls {
-	if x != nil {
-		return x.PinCalls
-	}
-	return nil
-}
-
-func (x *RedundancyGo) GetEstimate() bool {
-	if x != nil {
-		return x.Estimate
-	}
-	return false
-}
-
-func (x *RedundancyGo) GetHangBoundMs() int64 {
-	if x != nil && x.HangBoundMs != nil {
-		return *x.HangBoundMs
+func (x *RedundancyGo) GetJobs() int32 {
+	if x != nil && x.Jobs != nil {
+		return *x.Jobs
 	}
 	return 0
 }
@@ -491,7 +477,7 @@ type RedundancyGo_Package struct {
 }
 
 type RedundancyGo_RosterSuites struct {
-	// Every package of these roster Go suites, integration passes included
+	// Every package of one roster Go suite, its integration pass included
 	// (-roster-suite).
 	RosterSuites *RedundancyGoRosterSuites `protobuf:"bytes,4,opt,name=roster_suites,json=rosterSuites,proto3,oneof"`
 }
@@ -512,11 +498,13 @@ type RedundancyGoPackage struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// REQUIRED. The package, relative to the module, e.g. "./internal/workspace".
 	Package string `protobuf:"bytes,1,opt,name=package,proto3" json:"package,omitempty"`
-	// The test files whose cases are measured; empty is every test file.
+	// The test files whose tests may be called redundant; empty is every one.
 	TestFiles []string `protobuf:"bytes,2,rep,name=test_files,json=testFiles,proto3" json:"test_files,omitempty"`
 	// The build tags its tests compile under.
 	Tags string `protobuf:"bytes,3,opt,name=tags,proto3" json:"tags,omitempty"`
-	// The roster programs its tests spawn.
+	// The roster programs its tests spawn. A package that spawns programs is
+	// only traced: its report says what each test reaches that no unit test
+	// measured beside it catches.
 	Programs      []string `protobuf:"bytes,4,rep,name=programs,proto3" json:"programs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -583,7 +571,8 @@ func (x *RedundancyGoPackage) GetPrograms() []string {
 // Roster Go suites measured whole.
 type RedundancyGoRosterSuites struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// REQUIRED, at least one. Roster suite names, e.g. "daemon".
+	// REQUIRED, exactly one: a measurement rewrites one module. A roster suite
+	// name, e.g. "daemon".
 	Names         []string `protobuf:"bytes,1,rep,name=names,proto3" json:"names,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -675,19 +664,14 @@ func (x *RedundancyGoSuiteList) GetSuites() []*RedundancyGoSuite {
 // One suite of a hand-named list.
 type RedundancyGoSuite struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// REQUIRED. The package, relative to its module.
+	// REQUIRED. The package, relative to the module.
 	Package string `protobuf:"bytes,1,opt,name=package,proto3" json:"package,omitempty"`
 	// The build tags its tests compile under.
 	Tags string `protobuf:"bytes,2,opt,name=tags,proto3" json:"tags,omitempty"`
-	// The test files whose cases are measured; empty is every test file.
+	// The test files whose tests may be called redundant; empty is every one.
 	TestFiles []string `protobuf:"bytes,3,rep,name=test_files,json=testFiles,proto3" json:"test_files,omitempty"`
-	// The roster programs its tests spawn.
-	Programs []string `protobuf:"bytes,4,rep,name=programs,proto3" json:"programs,omitempty"`
-	// The kept population: measured so what it catches counts, never removed.
-	Kept bool `protobuf:"varint,5,opt,name=kept,proto3" json:"kept,omitempty"`
-	// Its Go module, relative to the Zettel module, when it is not the
-	// measurement's own.
-	Module        string `protobuf:"bytes,6,opt,name=module,proto3" json:"module,omitempty"`
+	// The roster programs its tests spawn, as RedundancyGoPackage.programs.
+	Programs      []string `protobuf:"bytes,4,rep,name=programs,proto3" json:"programs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -750,66 +734,6 @@ func (x *RedundancyGoSuite) GetPrograms() []string {
 	return nil
 }
 
-func (x *RedundancyGoSuite) GetKept() bool {
-	if x != nil {
-		return x.Kept
-	}
-	return false
-}
-
-func (x *RedundancyGoSuite) GetModule() string {
-	if x != nil {
-		return x.Module
-	}
-	return ""
-}
-
-// The calls that make a test a log-record assertion.
-type RedundancyGoPinCalls struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// The call names, e.g. "FindRecord".
-	Calls         []string `protobuf:"bytes,1,rep,name=calls,proto3" json:"calls,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RedundancyGoPinCalls) Reset() {
-	*x = RedundancyGoPinCalls{}
-	mi := &file_testrun_v1_redundancy_proto_msgTypes[7]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RedundancyGoPinCalls) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RedundancyGoPinCalls) ProtoMessage() {}
-
-func (x *RedundancyGoPinCalls) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_redundancy_proto_msgTypes[7]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RedundancyGoPinCalls.ProtoReflect.Descriptor instead.
-func (*RedundancyGoPinCalls) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_redundancy_proto_rawDescGZIP(), []int{7}
-}
-
-func (x *RedundancyGoPinCalls) GetCalls() []string {
-	if x != nil {
-		return x.Calls
-	}
-	return nil
-}
-
 // A vitest measurement.
 type RedundancyVitest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -835,7 +759,7 @@ type RedundancyVitest struct {
 
 func (x *RedundancyVitest) Reset() {
 	*x = RedundancyVitest{}
-	mi := &file_testrun_v1_redundancy_proto_msgTypes[8]
+	mi := &file_testrun_v1_redundancy_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -847,7 +771,7 @@ func (x *RedundancyVitest) String() string {
 func (*RedundancyVitest) ProtoMessage() {}
 
 func (x *RedundancyVitest) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_redundancy_proto_msgTypes[8]
+	mi := &file_testrun_v1_redundancy_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -860,7 +784,7 @@ func (x *RedundancyVitest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RedundancyVitest.ProtoReflect.Descriptor instead.
 func (*RedundancyVitest) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_redundancy_proto_rawDescGZIP(), []int{8}
+	return file_testrun_v1_redundancy_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *RedundancyVitest) GetMeasurement() *RedundancyMeasurement {
@@ -925,7 +849,7 @@ type RedundancyReport struct {
 
 func (x *RedundancyReport) Reset() {
 	*x = RedundancyReport{}
-	mi := &file_testrun_v1_redundancy_proto_msgTypes[9]
+	mi := &file_testrun_v1_redundancy_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -937,7 +861,7 @@ func (x *RedundancyReport) String() string {
 func (*RedundancyReport) ProtoMessage() {}
 
 func (x *RedundancyReport) ProtoReflect() protoreflect.Message {
-	mi := &file_testrun_v1_redundancy_proto_msgTypes[9]
+	mi := &file_testrun_v1_redundancy_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -950,7 +874,7 @@ func (x *RedundancyReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RedundancyReport.ProtoReflect.Descriptor instead.
 func (*RedundancyReport) Descriptor() ([]byte, []int) {
-	return file_testrun_v1_redundancy_proto_rawDescGZIP(), []int{9}
+	return file_testrun_v1_redundancy_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *RedundancyReport) GetMeasurementFile() string {
@@ -1017,7 +941,7 @@ const file_testrun_v1_redundancy_proto_rawDesc = "" +
 	"\f_overhead_usB\v\n" +
 	"\t_max_loadB\x10\n" +
 	"\x0e_quiet_wait_msB\b\n" +
-	"\x06_procs\"\x94\x04\n" +
+	"\x06_procs\"\xca\x03\n" +
 	"\fRedundancyGo\x12C\n" +
 	"\vmeasurement\x18\x01 \x01(\v2!.testrun.v1.RedundancyMeasurementR\vmeasurement\x12\x1d\n" +
 	"\n" +
@@ -1026,14 +950,11 @@ const file_testrun_v1_redundancy_proto_rawDesc = "" +
 	"\rroster_suites\x18\x04 \x01(\v2$.testrun.v1.RedundancyGoRosterSuitesH\x00R\frosterSuites\x12;\n" +
 	"\x06suites\x18\x05 \x01(\v2!.testrun.v1.RedundancyGoSuiteListH\x00R\x06suites\x12\x16\n" +
 	"\x06mutate\x18\x06 \x03(\tR\x06mutate\x12\x17\n" +
-	"\x04runs\x18\a \x01(\x05H\x01R\x04runs\x88\x01\x01\x12=\n" +
-	"\tpin_calls\x18\b \x01(\v2 .testrun.v1.RedundancyGoPinCallsR\bpinCalls\x12\x1a\n" +
-	"\bestimate\x18\t \x01(\bR\bestimate\x12'\n" +
-	"\rhang_bound_ms\x18\n" +
-	" \x01(\x03H\x02R\vhangBoundMs\x88\x01\x01B\t\n" +
+	"\x04runs\x18\a \x01(\x05H\x01R\x04runs\x88\x01\x01\x12\x17\n" +
+	"\x04jobs\x18\v \x01(\x05H\x02R\x04jobs\x88\x01\x01B\t\n" +
 	"\asubjectB\a\n" +
-	"\x05_runsB\x10\n" +
-	"\x0e_hang_bound_ms\"~\n" +
+	"\x05_runsB\a\n" +
+	"\x05_jobsJ\x04\b\b\x10\vR\tpin_callsR\bestimateR\rhang_bound_ms\"~\n" +
 	"\x13RedundancyGoPackage\x12\x18\n" +
 	"\apackage\x18\x01 \x01(\tR\apackage\x12\x1d\n" +
 	"\n" +
@@ -1043,17 +964,13 @@ const file_testrun_v1_redundancy_proto_rawDesc = "" +
 	"\x18RedundancyGoRosterSuites\x12\x14\n" +
 	"\x05names\x18\x01 \x03(\tR\x05names\"N\n" +
 	"\x15RedundancyGoSuiteList\x125\n" +
-	"\x06suites\x18\x01 \x03(\v2\x1d.testrun.v1.RedundancyGoSuiteR\x06suites\"\xa8\x01\n" +
+	"\x06suites\x18\x01 \x03(\v2\x1d.testrun.v1.RedundancyGoSuiteR\x06suites\"\x96\x01\n" +
 	"\x11RedundancyGoSuite\x12\x18\n" +
 	"\apackage\x18\x01 \x01(\tR\apackage\x12\x12\n" +
 	"\x04tags\x18\x02 \x01(\tR\x04tags\x12\x1d\n" +
 	"\n" +
 	"test_files\x18\x03 \x03(\tR\ttestFiles\x12\x1a\n" +
-	"\bprograms\x18\x04 \x03(\tR\bprograms\x12\x12\n" +
-	"\x04kept\x18\x05 \x01(\bR\x04kept\x12\x16\n" +
-	"\x06module\x18\x06 \x01(\tR\x06module\",\n" +
-	"\x14RedundancyGoPinCalls\x12\x14\n" +
-	"\x05calls\x18\x01 \x03(\tR\x05calls\"\xe2\x01\n" +
+	"\bprograms\x18\x04 \x03(\tR\bprogramsJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\x04keptR\x06module\"\xe2\x01\n" +
 	"\x10RedundancyVitest\x12C\n" +
 	"\vmeasurement\x18\x01 \x01(\v2!.testrun.v1.RedundancyMeasurementR\vmeasurement\x12\x1f\n" +
 	"\vpackage_dir\x18\x02 \x01(\tR\n" +
@@ -1090,7 +1007,7 @@ func file_testrun_v1_redundancy_proto_rawDescGZIP() []byte {
 }
 
 var file_testrun_v1_redundancy_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_testrun_v1_redundancy_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_testrun_v1_redundancy_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_testrun_v1_redundancy_proto_goTypes = []any{
 	(RedundancyUniverse)(0),          // 0: testrun.v1.RedundancyUniverse
 	(*RedundancyRequest)(nil),        // 1: testrun.v1.RedundancyRequest
@@ -1100,28 +1017,26 @@ var file_testrun_v1_redundancy_proto_goTypes = []any{
 	(*RedundancyGoRosterSuites)(nil), // 5: testrun.v1.RedundancyGoRosterSuites
 	(*RedundancyGoSuiteList)(nil),    // 6: testrun.v1.RedundancyGoSuiteList
 	(*RedundancyGoSuite)(nil),        // 7: testrun.v1.RedundancyGoSuite
-	(*RedundancyGoPinCalls)(nil),     // 8: testrun.v1.RedundancyGoPinCalls
-	(*RedundancyVitest)(nil),         // 9: testrun.v1.RedundancyVitest
-	(*RedundancyReport)(nil),         // 10: testrun.v1.RedundancyReport
+	(*RedundancyVitest)(nil),         // 8: testrun.v1.RedundancyVitest
+	(*RedundancyReport)(nil),         // 9: testrun.v1.RedundancyReport
 }
 var file_testrun_v1_redundancy_proto_depIdxs = []int32{
 	3,  // 0: testrun.v1.RedundancyRequest.go:type_name -> testrun.v1.RedundancyGo
-	9,  // 1: testrun.v1.RedundancyRequest.vitest:type_name -> testrun.v1.RedundancyVitest
-	10, // 2: testrun.v1.RedundancyRequest.report:type_name -> testrun.v1.RedundancyReport
+	8,  // 1: testrun.v1.RedundancyRequest.vitest:type_name -> testrun.v1.RedundancyVitest
+	9,  // 2: testrun.v1.RedundancyRequest.report:type_name -> testrun.v1.RedundancyReport
 	0,  // 3: testrun.v1.RedundancyMeasurement.universe:type_name -> testrun.v1.RedundancyUniverse
 	2,  // 4: testrun.v1.RedundancyGo.measurement:type_name -> testrun.v1.RedundancyMeasurement
 	4,  // 5: testrun.v1.RedundancyGo.package:type_name -> testrun.v1.RedundancyGoPackage
 	5,  // 6: testrun.v1.RedundancyGo.roster_suites:type_name -> testrun.v1.RedundancyGoRosterSuites
 	6,  // 7: testrun.v1.RedundancyGo.suites:type_name -> testrun.v1.RedundancyGoSuiteList
-	8,  // 8: testrun.v1.RedundancyGo.pin_calls:type_name -> testrun.v1.RedundancyGoPinCalls
-	7,  // 9: testrun.v1.RedundancyGoSuiteList.suites:type_name -> testrun.v1.RedundancyGoSuite
-	2,  // 10: testrun.v1.RedundancyVitest.measurement:type_name -> testrun.v1.RedundancyMeasurement
-	0,  // 11: testrun.v1.RedundancyReport.universe:type_name -> testrun.v1.RedundancyUniverse
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	7,  // 8: testrun.v1.RedundancyGoSuiteList.suites:type_name -> testrun.v1.RedundancyGoSuite
+	2,  // 9: testrun.v1.RedundancyVitest.measurement:type_name -> testrun.v1.RedundancyMeasurement
+	0,  // 10: testrun.v1.RedundancyReport.universe:type_name -> testrun.v1.RedundancyUniverse
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_testrun_v1_redundancy_proto_init() }
@@ -1140,15 +1055,15 @@ func file_testrun_v1_redundancy_proto_init() {
 		(*RedundancyGo_RosterSuites)(nil),
 		(*RedundancyGo_Suites)(nil),
 	}
+	file_testrun_v1_redundancy_proto_msgTypes[7].OneofWrappers = []any{}
 	file_testrun_v1_redundancy_proto_msgTypes[8].OneofWrappers = []any{}
-	file_testrun_v1_redundancy_proto_msgTypes[9].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_testrun_v1_redundancy_proto_rawDesc), len(file_testrun_v1_redundancy_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   10,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

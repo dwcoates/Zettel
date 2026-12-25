@@ -603,58 +603,102 @@ runs outside `testrun`:
 
 ### Which tests are redundant: `testrun redundancy`
 
-A test case may be removed only if the cases that remain catch every bug it
-catches. "Catches" is measured by MUTANTS KILLED, not lines reached (owner
-ruling, 2026-10-14), and `testrun redundancy` is the one tool that measures
-it. Never delete a test on a judgement of overlap alone. The daemon runs it
-(`zettel test redundancy go|vitest|report`, with the flags below); the
-`zettel-tests` skill says how.
+A test may be removed only if the tests that remain catch every injected
+FAULT it catches and reach every line it reaches. `testrun redundancy` is the
+one tool that measures it. Never delete a test on a judgement of overlap
+alone, and never on the measurement alone: a reader decides each removal (see
+"What the measure cannot see"). The daemon runs the tool
+(`zettel test redundancy go|vitest|report`); the `zettel-tests` skill says how.
 
-- `go -module daemon -pkg ./internal/workspace -tests sessions_test.go -out DIR`
-  measures each leaf case alone: its reached blocks (unioned over `-runs`,
-  default 3, so a path only a race reaches still counts), its runtime, and
-  the mutants it kills. It writes `measurement.json` and `report.md`: the
-  cheapest set that still kills every killed mutant, each removable case
-  with what catches its bugs instead.
-  - `-roster-suite daemon` measures a whole Go suite, integration pass
-    included; `-suites FILE` names suites by hand. A suite that spawns
-    programs runs them from the tool's own programs directories:
-    cover-built for coverage, built from the mutant schema for mutants.
-  - `-delete FILE` VERIFIES an audit's deletion set instead: each mutant a
-    deleted case reaches is settled by a kept unit case, then by the
-    deleted cases (none kills it: nothing lost), then by a kept integration
-    or e2e case; a mutant only a deleted case kills puts that case back.
-    `-estimate` stops after the unit tier and reports the rest's cost.
-  - `report -in measurement.json` redraws a report under
-    either universe (`-universe kills-only`, the default, or `strict`,
-    which also keeps every reached block) without measuring again.
-- Mutants are a SCHEMA (`internal/redundancy/gomut`): every mutant is
-  compiled into one binary behind `ZETTEL_MUTANT`, applied through `go
-  -overlay`, so no source file is ever written.
+- `go -module daemon -pkg ./internal/deploy,./internal/sessionwatcher -out DIR`
+  measures each package's top-level tests and writes `matrix.json` and
+  `report.md` per package under `DIR`: the kept set, each removable test with
+  what catches its faults instead, and how much the measure itself misses.
+  - Faults are a SCHEMA (`internal/redundancy/gofault`): every fault is
+    compiled into one binary behind `ZETTEL_MUTANT`, applied through
+    `go -overlay`, so no source file is ever written. They break conditions,
+    operators, statements, values (assigned, stored, passed, returned),
+    constants, strings, calls (answering their own argument), log records and
+    SQL.
+  - A test runs only under the faults that changed something in its own
+    traced run. A test no fault changes stays, and so does one changed only by
+    what starts every process (package variables, `TestMain`): the measure
+    cannot judge it.
+  - The kept set catches every caught fault and reaches every reached fault
+    site of the package's own. THE PROOF: every caught fault is caught again by
+    one kept test running alone, and one that is not brings a test back.
+    A test that also fails under a fault it does not reach proves nothing and
+    stays; one whose catches did not all repeat must repeat each it proves
+    three times more. A hang counts as a catch only past four times the test's
+    bound, and only where nothing fails.
+  - `report.md` names each fault caught once and never again (one test that
+    caught it stays), and counts those caught only where the fence refused the
+    test something, and those cleared only beside other faults. A refusal is
+    seen only in output saying "operation not permitted".
+  - `removed.tsv` lists, for each removed test and each caught fault that
+    changes its run, the kept test seen to catch that fault, marked where that
+    was only a refusal of the fence. A fault caught once and never again has a
+    row for each removed test it changes. It is what the reader of a
+    removal reads.
+  - Packages are measured after the packages they import. A fault a package's
+    own kept tests miss is asked of the packages that use it, so a test there
+    that alone catches it stays; one of a package no program is built from
+    (a test helper's) is not. `-mutate` (default `./...`) narrows which
+    packages hold faults, and so hides that.
+  - `-roster-suite daemon` measures a whole Go suite; `-suites FILE` lists
+    packages by hand. A suite that spawns programs is only traced: its report
+    is the RESIDUE, the faults each test is changed by that no measured unit
+    test catches. It is evidence for moving a test down a tier, never a
+    removal.
+  - A package whose inputs did not change since the `matrix.json` in `DIR` is
+    not measured again, so an interrupted measurement resumes with the same
+    `-out`. One whose reads the roster cannot list (`Reuse.Never`) always is.
+  - Each build tag's pass of a package is a measurement of its own. A test may
+    go only where every pass holding it says so.
+- EVERY PROCESS A FAULT RUNS IN IS FENCED (`internal/redundancy/fence`), by
+  the kernel: it writes only beneath its own throwaway root, signals only its
+  own processes, reaches only localhost ports nothing else listened on when
+  its package began, starts no application, no installed program but a
+  toolchain's, and none that acts through a system service, and gets a clean
+  environment.
+  A fault that blanks a path once made a test write into the source tree
+  (2026-12-23). A new adapter runs its faulted processes through `fence.Exec`.
+- What the measure cannot see, so the reader of a removal must:
+  - races and ordering: no fault reorders two events;
+  - a scenario of several steps: each fault breaks one site, which a smaller
+    test often catches too;
+  - a test asserting that a program or a connection fails, which passes in the
+    fence because the fence refused it;
+  - an input nobody's fault models, such as a parser's odd line. The report's
+    "What the measure misses" table estimates how much, by choosing tests
+    without one kind of fault and counting what that choice loses.
 - `vitest -package agent-shim/claude/shim -mutate 'src/**/*.ts,!src/fake/**' -out DIR`
-  is the same measurement for a vitest package. It traces each test's
-  istanbul statements (`testrun/vitest/redundancy-trace.mjs`) and joins them
-  with Stryker's per-test kills.
+  traces each test's istanbul statements
+  (`testrun/vitest/redundancy-trace.mjs`) and joins them with Stryker's
+  per-test kills.
   - Stryker MUTATES THE PACKAGE'S SOURCES IN PLACE, because its sandbox copy
     breaks every import out of the package. Run it only in a worktree
     nothing else edits or builds from. It refuses a package whose tracked
     files differ from `HEAD`, both before Stryker and after it.
-- What stays regardless:
-  - a Go case that asserts a canonical log record (its body or a helper it
-    calls uses `-pin-calls`, default `FindRecord,Records`);
-  - a vitest case that reads a source Stryker mutates, since it would read
-    the mutant switches (Stryker's runs skip it);
-  - any case named with `-pin`.
-- A kill by hang counts only when it reproduces at `-hang-bound` (11s): a
-  mutant that merely slows a case is no kill, and a false kill would make
-  other cases look dominated.
-- COVERAGE BUDGET (owner ruling, 2026-10-14): the owner's 5 points of
-  statement coverage per system is ONE budget across every workspace, which
-  the parent workspace of the test-slimming effort shares out. The report
-  holds a removal set to `-max-coverage-drop` (default 1, where a workspace
-  reports to that parent) against `-baseline testrun/coverage-baseline.json`
-  and puts back the cases that bring back the most lost statements per unit
-  of runtime.
+  - A test that reads a source Stryker mutates stays, since it would read the
+    mutant switches (Stryker's runs skip it).
+  - `-delete FILE` verifies a deletion set instead of choosing one, and
+    `report -in measurement.json` redraws a report under either universe
+    (`-universe kills-only`, the default, or `strict`, which also keeps every
+    reached block) without measuring again.
+- `testrun redundancy prune -dir DIR -delete FILE`, run with `go run .` in
+  `testrun/`, takes the tests FILE lists out of one Go package, with the
+  helpers, types, imports and files only they used, and prints each helper. It
+  runs no test. It refuses a test that a string of the remaining code names,
+  which another test may start by that name. Read its diff: a comment standing between two tests stays, and
+  a package's `testdata` is not looked at.
+- A test named with `-pin` stays regardless, in either language.
+- COVERAGE BUDGET (owner ruling, 2026-10-14), which the vitest adapter's
+  removal sets are held to: the owner's 5 points of statement coverage per
+  system is ONE budget across every workspace. The report holds a removal set
+  to `-max-coverage-drop` (default 1) against
+  `-baseline testrun/coverage-baseline.json` and puts back the cases that
+  bring back the most lost statements per unit of runtime.
   - The baseline is each system's all-tier statement coverage at one master
     commit. `bin/test-all.sh --coverage` cover-builds every system program,
     measures what the integration and e2e tiers' spawned systems reach, and
@@ -666,9 +710,10 @@ it. Never delete a test on a judgement of overlap alone. The daemon runs it
     profile block by block, so two coverage runs (before and after removing
     or moving tests) are compared block by block: a function's percentage
     hides a block one removal lost when another test gained a block there.
-- It is the heaviest test load there is: it refuses to run at normal
-  priority, runs one process at a time, and a multi-hour batch runs only on
-  AC power.
+- It is the heaviest test load there is. It refuses to run at normal
+  priority, waits while the host's load is over `-max-load`, and runs `-jobs`
+  processes at once at `-procs` cores each; lower both on a busy host. A
+  multi-hour batch runs only on AC power.
 
 ### No test writes to the user's temp directory
 
