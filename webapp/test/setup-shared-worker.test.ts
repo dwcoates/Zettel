@@ -5,6 +5,7 @@
  * one test what the setup must have undone by the next.
  */
 import { describe, expect, it, vi } from "vitest";
+import { boxedOverlay, overlayDismissal } from "../src/overlay/dismiss.js";
 
 describe("the shared worker's clock", () => {
   it("leaves a test free to install a fake clock it never uninstalls", () => {
@@ -73,6 +74,19 @@ describe("the shared worker's page", () => {
   it("hands the next test a bare root element", () => {
     // Assert
     expect(document.documentElement.getAttributeNames()).toEqual([]);
+  });
+
+  it("leaves a test free to leave an overlay registered with the page", () => {
+    // Arrange / Act
+    overlayDismissal(document).register(boxedOverlay("left-behind", document.createElement("div"), () => false));
+
+    // Assert
+    expect(overlayDismissal(document).registered()).toEqual(["left-behind"]);
+  });
+
+  it("hands the next test a page holding no overlay", () => {
+    // Assert
+    expect(overlayDismissal(document).registered()).toEqual([]);
   });
 
   let environmentView: (Window & typeof globalThis) | null = null;
