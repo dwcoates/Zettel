@@ -630,6 +630,9 @@ var ErrStandDownUnanswered = fmt.Errorf("rollout: the shim did not answer the un
 // than an invariant.
 func (c *controller) standDown(ctx context.Context, old shimclient.Client, ws ids.WorkspaceID, reason RelaunchReason, force bool, fields dlog.Context) error {
 	exited := old.Exited()
+	if !force {
+		c.deps.Shims.StandDownAsked(ws)
+	}
 
 	// THE CALL IS BOUNDED. A shim whose vendor is unreachable can hold the
 	// stand-down rpc forever, and an unbounded call never reaches the window

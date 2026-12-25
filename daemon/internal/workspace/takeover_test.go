@@ -214,6 +214,19 @@ func TestATakeUpWhoseWatcherClosedStillServesTheNextShim(t *testing.T) {
 	}
 }
 
+func TestStandDownAskedReachesTheSessionsWatcher(t *testing.T) {
+	// Arrange
+	f, ws, _ := moving(t)
+
+	// Act
+	f.fleet.StandDownAsked(ws.ID)
+
+	// Assert
+	if want := []string{"stand_down_asked"}; !slices.Equal(f.watcher.moves, want) {
+		t.Fatalf("the watcher was told %v, want %v", f.watcher.moves, want)
+	}
+}
+
 func TestLetGoAndLostReachTheSessionsWatcher(t *testing.T) {
 	// Arrange
 	f, ws, _ := moving(t)

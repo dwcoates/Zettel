@@ -779,6 +779,9 @@ func (f *fakeFleet) HoldVerbs(ids.WorkspaceID) func() {
 	return func() { f.order.record("release_verbs") }
 }
 
+// StandDownAsked records that the watcher was told.
+func (f *fakeFleet) StandDownAsked(ids.WorkspaceID) { f.order.record("stand_down_asked") }
+
 // LetGo records that the watcher was told.
 func (f *fakeFleet) LetGo(ids.WorkspaceID) { f.order.record("let_go") }
 

@@ -788,12 +788,18 @@ type Watcher interface {
 	// in it (ShimLive). Never judged except while holding the workspace's
 	// lease.
 	Free() bool
+	// StandDownAsked marks that an unforced stand-down is about to be asked
+	// of the shim, whose refusal OnStandDownRefusedLive may hand over much
+	// later: what the shim states in between is newer than that refusal.
+	StandDownAsked()
 	// OnStandDownRefusedLive takes the shim's refusal of an unforced
 	// stand-down as `live` (shim.v1.KillSessionFailure.live) as a fact: the
 	// shim is the sole authority on its own liveness, so the workspace is not
 	// free until the shim itself states a change -- the named turn's end, a
 	// re-announcement or session update leaving the refusal's facts behind, or
-	// this watcher's close or departure. Never on a timer (shimlive.go).
+	// this watcher's close or departure. Never on a timer (shimlive.go). A
+	// refusal whose work the shim stated over since StandDownAsked holds
+	// nothing.
 	OnStandDownRefusedLive(live *conversationv1.SessionLive)
 	// ShimLive reports the shim's standing statement of work live in it, and
 	// false when none stands.

@@ -887,6 +887,10 @@ type ShimFleet interface {
 	// the release is called, so none reaches a shim letting its session go.
 	// The release may be called more than once.
 	HoldVerbs(ws ids.WorkspaceID) (release func())
+	// StandDownAsked tells the session's watcher that an unforced stand-down
+	// is about to be asked of its shim, so a refusal handed over after the run
+	// is not judged against what the shim stated after it.
+	StandDownAsked(ws ids.WorkspaceID)
 	// LetGo tells the session's watcher that its shim let the session go, so
 	// that shim's exit is not read as the session's end. TakeUp or Lost
 	// follows.
