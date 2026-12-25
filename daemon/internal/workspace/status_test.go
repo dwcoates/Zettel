@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -158,6 +159,60 @@ func TestStatusFailsWhenItsTurnActivityCannotBeRead(t *testing.T) {
 	r, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opStatus})
 	if !ok || r.Context["workspace"] != "ws-1" || r.Context["cause"] == nil {
 		t.Fatalf("record = %+v, want an ERROR %s naming the workspace and the cause", r, opStatus)
+	}
+}
+
+func TestStatusAnswersTheWorkspacesModelAndEffort(t *testing.T) {
+	tests := []struct {
+		name         string
+		record       wsm.Workspace
+		session      *wsm.Session
+		loginDefault string
+		inForce      map[string]conversationv1.AgentEffortLevel
+		// owesFork files a fork the workspace has not made yet.
+		owesFork   bool
+		wantModel  *conversationv1.AgentModel
+		wantEffort *conversationv1.AgentEffortLevel
+	}{
+		{name: "the recorded model, at the level in force on it", session: &wsm.Session{Model: "opus", ConfigDir: "/config"},
+			inForce:   map[string]conversationv1.AgentEffortLevel{"opus": effortHigh},
+			wantModel: &conversationv1.AgentModel{Name: "opus"}, wantEffort: ptrTo(effortHigh)},
+		{name: "a model no level is known on", session: &wsm.Session{Model: "opus", ConfigDir: "/config"},
+			wantModel: &conversationv1.AgentModel{Name: "opus"}},
+		{name: "a workspace no session ran in answers the login's default", session: &wsm.Session{ConfigDir: "/config"}, loginDefault: "sonnet",
+			wantModel: &conversationv1.AgentModel{Name: "sonnet"}},
+		{name: "a session that recorded no model answers none", session: &wsm.Session{VendorSessionID: "vendor-1", ConfigDir: "/config"}, loginDefault: "sonnet"},
+		{name: "a fork not made yet answers none", session: &wsm.Session{ConfigDir: "/config"}, loginDefault: "sonnet", owesFork: true},
+		{name: "a finished workspace still answers what it ran under", record: wsm.Workspace{Finished: true},
+			session: &wsm.Session{Model: "opus", ConfigDir: "/config"}, inForce: map[string]conversationv1.AgentEffortLevel{"opus": effortLow},
+			wantModel: &conversationv1.AgentModel{Name: "opus"}, wantEffort: ptrTo(effortLow)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			tt.record.ID, tt.record.Name = "ws-1", "one"
+			f.db.workspaces["ws-1"] = tt.record
+			tt.session.Workspace = "ws-1"
+			f.db.sessions["ws-1"] = *tt.session
+			if tt.owesFork {
+				f.db.pendingForks = map[ids.WorkspaceID]wsm.PendingFork{"ws-1": {Workspace: "ws-1", Parent: "ws-source"}}
+			}
+			f.db.defaultModels = map[string]string{"/config": tt.loginDefault}
+			f.topbarInForce = tt.inForce
+			f.footer.statuses = map[ids.WorkspaceID]*frontendv1.FooterStatus{"ws-1": footerIdle()}
+
+			// Act
+			got, err := f.verbs.Status(context.Background(), "ws-1")
+
+			// Assert
+			if err != nil {
+				t.Fatalf("Status: %v", err)
+			}
+			if want := (&zettelv1.WorkspaceStatus{Model: tt.wantModel, Effort: tt.wantEffort}); !proto.Equal(&zettelv1.WorkspaceStatus{Model: got.Model, Effort: got.Effort}, want) {
+				t.Errorf("model %v effort %v, want %v and %v", got.Model, got.Effort, tt.wantModel, tt.wantEffort)
+			}
+		})
 	}
 }
 
@@ -436,6 +491,10 @@ func TestStatusFails(t *testing.T) {
 			f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1"}
 			f.db.activityErr = errors.New("db gone")
 		}, message: "could not read the activity of the workspace whose status was asked"},
+		{name: "an unreadable model", arrange: func(f *fixture) {
+			f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1"}
+			f.db.sessionErr = errors.New("db gone")
+		}, message: "could not read the model of the workspace whose status was asked"},
 		{name: "unreadable open children", arrange: func(f *fixture) {
 			f.db.workspaces["ws-1"] = wsm.Workspace{ID: "ws-1"}
 			f.db.openChildrenErr = errors.New("db gone")
@@ -538,6 +597,8 @@ func TestStatusWhoseReadTheRequestEndedIsNoFailure(t *testing.T) {
 			message: "the summary of the workspace whose status was asked was not read: the status request ended first"},
 		{name: "its activity", arrange: func(f *fixture, cut error) { f.db.activityErr = cut },
 			message: "the activity of the workspace whose status was asked was not read: the status request ended first"},
+		{name: "its model", arrange: func(f *fixture, cut error) { f.db.sessionErr = cut },
+			message: "the model of the workspace whose status was asked was not read: the status request ended first"},
 		{name: "its open children", arrange: func(f *fixture, cut error) { f.db.openChildrenErr = cut },
 			message: "the open children of the workspace whose status was asked were not read: the status request ended first"},
 	}

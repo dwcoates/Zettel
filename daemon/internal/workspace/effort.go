@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 	"zettel/daemon/internal/standdown"
 
@@ -35,26 +34,41 @@ const (
 	opEffortSettings = "daemon.workspace.effort_settings"
 )
 
-// ArmEffortNotSupported is a level the selected model was not served as
-// accepting, and the shim's own SetSessionEffortFailure.not_supported: the
-// SAME spelling on both sides, so the shim's arm relays by name.
-const ArmEffortNotSupported = "not_supported"
+// The arms SetEffort is refused with (zettel.v1.SetEffortError).
+const (
+	// ArmEffortNotSupported is a level the model is KNOWN not to accept, and
+	// the shim's own SetSessionEffortFailure.not_supported: the SAME spelling
+	// on both sides, so the shim's arm relays by name.
+	ArmEffortNotSupported = "not_supported"
+	// ArmEffortCapabilitiesUnknown is a level nothing known can check: no
+	// session on the login has stated what the model accepts. It carries
+	// `model` when one is recorded.
+	ArmEffortCapabilitiesUnknown = "capabilities_unknown"
+	// ArmEffortColdGate is a workspace parked at its cold gate, which is
+	// answered before any setting of its session changes.
+	ArmEffortColdGate = "cold_gate"
+)
 
 // SetEffort switches the session's reasoning effort to LEVEL, validated
-// against exactly the levels the topbar's selector served.
+// against the levels the session's model accepts: the ones the topbar's
+// selector served, else the ones the login's catalog states for the model the
+// workspace is recorded under.
+//
+// NOT KNOWN IS NEVER ANSWERED AS NOT SUPPORTED. A workspace that has never had
+// a session has no model on its topbar, and reading that as "takes no level"
+// refused a level the model does accept, for as long as the session took to
+// start (2026-12-23).
 func (v *verbs) SetEffort(ctx context.Context, ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error {
-	_, log, err := v.owned(ctx, "SetEffort", ws)
+	record, log, err := v.owned(ctx, "SetEffort", ws)
 	if err != nil {
 		return err
 	}
-	served, ok := v.deps.Cards.EffortLevels(ws)
-	if !ok {
-		return refuse(log, "SetEffort", ArmEffortNotSupported,
-			fmt.Sprintf("workspace %q serves no effort level for its model", ws), false)
+	if _, standing := v.deps.Cards.ColdGate(ws); standing {
+		return refuse(log, "SetEffort", ArmEffortColdGate,
+			fmt.Sprintf("workspace %q is parked at its cold gate, which is answered before its effort is set", ws), false)
 	}
-	if !slices.Contains(served, level) {
-		return refuse(log, "SetEffort", ArmEffortNotSupported,
-			fmt.Sprintf("the selector served %v and never offered %v", served, level), false)
+	if err := v.checkEffort(ctx, log, record, level); err != nil {
+		return err
 	}
 	// THE PICK IS RECORDED BEFORE THE SHIM IS ASKED. The shim holds a switch
 	// asked mid-turn until the turn ends, and a daemon that hands the workspace
@@ -67,7 +81,7 @@ func (v *verbs) SetEffort(ctx context.Context, ws ids.WorkspaceID, level convers
 		})
 		return fmt.Errorf("set effort on %q: read the effort picked before: %w", ws, err)
 	}
-	if err := v.deps.Topbar.SetPickedEffort(ws, level); err != nil {
+	if err := v.pickEffort(ws, level); err != nil {
 		return fmt.Errorf("set effort on %q: %w", ws, err)
 	}
 	// A refusal may come long after this call is answered, so the taking back is
@@ -75,9 +89,14 @@ func (v *verbs) SetEffort(ctx context.Context, ws ids.WorkspaceID, level convers
 	landed, err := v.deps.Sessions.PickEffort(ctx, log, ws, level, func() error {
 		return v.deps.Topbar.RetractPickedEffort(ws, level, recorded.Effort)
 	})
-	if refusedNoSession(err) {
+	if switchFoundNoSession(err) {
 		// A PICK WITH NO SHIM STARTS ONE (owner request, 2026-10-29), and the
-		// start states the recorded pick.
+		// start states the recorded pick. A shim stood down, dead or unreachable
+		// is no shim either: the pick stands for the one that replaces it.
+		//
+		// NO START CAN MISS THE PICK. A start holds its shim before it reads the
+		// recorded pick, so one this ask found no shim of reads it after it was
+		// recorded, and one it did find has the shim put the newer ask first.
 		if err := v.deps.Queue.ReviveForSettings(ctx, ws); err != nil {
 			log.Error(opSetEffort, "the effort pick could not start the workspace's shim", dlog.Context{
 				"effort": level.String(), "cause": err.Error(),
@@ -87,7 +106,7 @@ func (v *verbs) SetEffort(ctx context.Context, ws ids.WorkspaceID, level convers
 		log.Info(opSetEffort, "the workspace has no shim; the pick is kept and the shim started for it", dlog.Context{"effort": level.String()})
 		return nil
 	}
-	if refusalArm(err) == ArmShimEffortNotLanded && !switchFoundNoSession(err) {
+	if refusalArm(err) == ArmShimEffortNotLanded {
 		// A later pick took this one's place, or the session ended first. The
 		// record says which level the next start states; nothing failed.
 		return nil
@@ -99,6 +118,87 @@ func (v *verbs) SetEffort(ctx context.Context, ws ids.WorkspaceID, level convers
 		log.Info(opSetEffort, "the effort change landed", dlog.Context{"effort": level.String()})
 	}
 	return nil
+}
+
+// pickEffort records LEVEL as WS's pick. With no session running, or one whose
+// shim is gone, it is STAGED, so the level the last shim pushed no longer reads
+// as the one in force; a live session's own stands until its switch lands.
+func (v *verbs) pickEffort(ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error {
+	if v.deps.Sessions.Live(ws) && v.deps.Sessions.Held(ws) {
+		return v.deps.Topbar.SetPickedEffort(ws, level)
+	}
+	return v.deps.Topbar.StageEffort(ws, level)
+}
+
+// checkEffort refuses LEVEL for RECORD's workspace unless the model it runs
+// under, or starts under next, is known to accept it.
+func (v *verbs) checkEffort(ctx context.Context, log dlog.Logger, record wsm.Workspace, level conversationv1.AgentEffortLevel) error {
+	support := v.deps.Cards.EffortSupport(record.ID)
+	if !support.Known() {
+		model, configDir, err := v.recordedModelOf(ctx, record)
+		if err != nil {
+			log.Error(opSetEffort, "the workspace's model could not be read to check the effort", dlog.Context{"effort": level.String(), "cause": err.Error()})
+			return fmt.Errorf("check the effort of %q: %w", record.ID, err)
+		}
+		catalog, _, err := v.deps.DB.AccountModelCatalog(ctx, configDir)
+		if err != nil {
+			log.Error(opSetEffort, "the login's model catalog could not be read to check the effort", dlog.Context{"config_dir": configDir, "effort": level.String(), "cause": err.Error()})
+			return fmt.Errorf("read the model catalog of login %q: %w", configDir, err)
+		}
+		support = effortlevel.SupportOf(catalog.GetOptions(), model)
+		if !support.Known() {
+			return refuseWith(log, "SetEffort", ArmEffortCapabilitiesUnknown,
+				uncheckedEffort(level, configDir, model), false, modelField(map[string]any{}, model))
+		}
+	}
+	if !support.Accepts(level) {
+		return refuse(log, "SetEffort", ArmEffortNotSupported,
+			fmt.Sprintf("the model accepts %v and never %v", support.Accepted(), level), false)
+	}
+	return nil
+}
+
+// recordedModelOf is the model RECORD's workspace runs under, and the login
+// root it spends as: the model its session row records, a choice or what its
+// session started under, else, for one no session ever ran in, the login's
+// default. The model is empty for a session that recorded none, and for a fork
+// not made yet, which continues its source under a model nobody recorded.
+func (v *verbs) recordedModelOf(ctx context.Context, record wsm.Workspace) (model, configDir string, err error) {
+	session, _, err := v.deps.DB.Session(ctx, record.ID)
+	if err != nil {
+		return "", "", fmt.Errorf("read the session record of %q: %w", record.ID, err)
+	}
+	configDir = spawnRootFor(v.deps.Accounts, record.Dir, session)
+	if session.Model != "" || session.VendorSessionID != "" {
+		return session.Model, configDir, nil
+	}
+	_, owed, err := v.deps.DB.PendingFork(ctx, record.ID)
+	if err != nil {
+		return "", "", fmt.Errorf("read the pending fork of %q: %w", record.ID, err)
+	}
+	if owed {
+		return "", configDir, nil
+	}
+	model, err = loginDefaultModel(ctx, v.deps.DB, v.deps.Accounts, configDir)
+	return model, configDir, err
+}
+
+// uncheckedEffort says why LEVEL cannot be checked on the login at CONFIGDIR:
+// nothing states what MODEL accepts, or no model is recorded to look up.
+func uncheckedEffort(level conversationv1.AgentEffortLevel, configDir, model string) string {
+	if model == "" {
+		return fmt.Sprintf("the effort %q cannot be checked: the model it would run on is not recorded", effortlevel.Word(level))
+	}
+	return fmt.Sprintf("the effort %q cannot be checked: no session on login %q has stated what the model %q accepts", effortlevel.Word(level), configDir, model)
+}
+
+// modelField adds MODEL to a refusal's FIELDS, left out while none is known:
+// the arm's field is optional, and absence is the field's.
+func modelField(fields map[string]any, model string) map[string]any {
+	if model != "" {
+		fields["model"] = model
+	}
+	return fields
 }
 
 // PickEffort asks the workspace's shim for LEVEL, which the caller has recorded

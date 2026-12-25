@@ -14,6 +14,7 @@ package zettel.v1;
 
 import "zettel/v1/workspace_finish.proto";
 import "zettel/v1/workspace_links.proto";
+import "conversation/v1/api.proto";
 import "frontend/v1/feed.proto";
 import "workspace/v1/workspace.proto";
 
@@ -89,6 +90,17 @@ message WorkspaceStatus {
   // Whether the workspace is DISABLED (SetWorkspaceDisabled): it accepts no
   // prompt and runs no session, whatever `standing` says of it.
   bool disabled = 20;
+  // The model the workspace is set to run under: the one a create or a model
+  // change named, as it was named (an alias stays an alias), else the one its
+  // session started under, else, before its first session, its login's default.
+  // UNSET only for a workspace whose session recorded none.
+  optional conversation.v1.AgentModel model = 21;
+  // The reasoning effort in force, or, while no session runs, the one the
+  // next session starts at. A create's `effort` and SetEffort are both read
+  // back here, before the first turn as after it. UNSET when the model takes
+  // no effort level, or when no level is known to be in force. Never
+  // UNSPECIFIED.
+  optional conversation.v1.AgentEffortLevel effort = 22;
 }
 
 // A standing finish request: who asked, when, how the work ended, and what it

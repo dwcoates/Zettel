@@ -23,6 +23,7 @@ import (
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
+	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/externalbrowser"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/gitclient"
@@ -166,6 +167,9 @@ type CreateSpec struct {
 	// Model is the model the session starts under, empty for the vendor's
 	// default.
 	Model string
+	// Effort is the reasoning effort the session starts at, UNSPECIFIED for
+	// the login's own level.
+	Effort conversationv1.AgentEffortLevel
 	// PermissionMode is the permission mode the session starts under, empty
 	// for the vendor's default.
 	PermissionMode string
@@ -1385,10 +1389,9 @@ type Cards interface {
 	// served, false when the workspace has served no picker. SetPermissionMode
 	// validates against it, because the daemon accepts only what it offered.
 	PermissionModes(ws ids.WorkspaceID) ([]string, bool)
-	// EffortLevels answers exactly the levels the topbar's effort selector
-	// served for the selected model, false when it served none. SetEffort
-	// validates against it.
-	EffortLevels(ws ids.WorkspaceID) ([]conversationv1.AgentEffortLevel, bool)
+	// EffortSupport answers which levels the topbar's selected model accepts,
+	// not known when nothing has stated it. SetEffort validates against it.
+	EffortSupport(ws ids.WorkspaceID) effortlevel.Support
 	// Models answers exactly the model catalog the topbar's selector served,
 	// reporting false when none has been served. SetModel validates against
 	// it: the daemon accepts only the tokens it offered.

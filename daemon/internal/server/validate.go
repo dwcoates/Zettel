@@ -599,6 +599,11 @@ func validateCreateWorkspaceRequest(req *zettelv1.CreateWorkspaceRequest) *conne
 	if req.GetForm() == nil {
 		return invalid("form", "a creation form arm is required")
 	}
+	if req.Effort != nil {
+		if err := validateEffortLevel(req.GetEffort()); err != nil {
+			return err
+		}
+	}
 	if standard := req.GetStandard(); standard != nil {
 		if standard.InitialPrompt != nil {
 			if err := validateCreationPrompt("standard.initial_prompt", standard.GetInitialPrompt()); err != nil {
@@ -962,10 +967,16 @@ func validateSetEffortRequest(req *zettelv1.SetEffortRequest) *connect.Error {
 	if err := validateWorkspaceRef("workspace", req.GetWorkspace()); err != nil {
 		return err
 	}
-	if req.GetEffort() == conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
+	return validateEffortLevel(req.GetEffort())
+}
+
+// validateEffortLevel requires LEVEL, a request's `effort`, to name a level
+// this contract defines.
+func validateEffortLevel(level conversationv1.AgentEffortLevel) *connect.Error {
+	if level == conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
 		return invalid("effort", "an effort level is required")
 	}
-	if _, known := conversationv1.AgentEffortLevel_name[int32(req.GetEffort())]; !known {
+	if _, known := conversationv1.AgentEffortLevel_name[int32(level)]; !known {
 		return invalid("effort", "the effort level is not one this contract defines")
 	}
 	return nil

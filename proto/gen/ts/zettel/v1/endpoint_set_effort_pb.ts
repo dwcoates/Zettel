@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_set_effort.proto.
  */
 export const file_zettel_v1_endpoint_set_effort: GenFile = /*@__PURE__*/
-  fileDesc("CiN6ZXR0ZWwvdjEvZW5kcG9pbnRfc2V0X2VmZm9ydC5wcm90bxIJemV0dGVsLnYxInQKEFNldEVmZm9ydFJlcXVlc3QSLQoJd29ya3NwYWNlGAEgASgLMhoud29ya3NwYWNlLnYxLldvcmtzcGFjZVJlZhIxCgZlZmZvcnQYAiABKA4yIS5jb252ZXJzYXRpb24udjEuQWdlbnRFZmZvcnRMZXZlbCJ5ChFTZXRFZmZvcnRSZXNwb25zZRIuCgdzdWNjZXNzGAEgASgLMhsuemV0dGVsLnYxLlNldEVmZm9ydFN1Y2Nlc3NIABIqCgVlcnJvchgCIAEoCzIZLnpldHRlbC52MS5TZXRFZmZvcnRFcnJvckgAQggKBnJlc3VsdCISChBTZXRFZmZvcnRTdWNjZXNzItYDCg5TZXRFZmZvcnRFcnJvchJBChF1bmtub3duX3dvcmtzcGFjZRgBIAEoCzIkLnpldHRlbC52MS5TZXRFZmZvcnRVbmtub3duV29ya3NwYWNlSAASSgoWd29ya3NwYWNlX3JlZl9taXNtYXRjaBgCIAEoCzIoLnpldHRlbC52MS5TZXRFZmZvcnRXb3Jrc3BhY2VSZWZNaXNtYXRjaEgAEkEKEXRyYW5zZmVycmluZ19hd2F5GAMgASgLMiQuemV0dGVsLnYxLlNldEVmZm9ydFRyYW5zZmVycmluZ0F3YXlIABI8Cg9ub3RfeWV0X2Fkb3B0ZWQYBCABKAsyIS56ZXR0ZWwudjEuU2V0RWZmb3J0Tm90WWV0QWRvcHRlZEgAEjMKCm5vX3Nlc3Npb24YBSABKAsyHS56ZXR0ZWwudjEuU2V0RWZmb3J0Tm9TZXNzaW9uSAASOQoNbm90X3N1cHBvcnRlZBgGIAEoCzIgLnpldHRlbC52MS5TZXRFZmZvcnROb3RTdXBwb3J0ZWRIABI7Cg52ZW5kb3JfcmVmdXNlZBgHIAEoCzIhLnpldHRlbC52MS5TZXRFZmZvcnRWZW5kb3JSZWZ1c2VkSABCBwoFY2F1c2UiGwoZU2V0RWZmb3J0VW5rbm93bldvcmtzcGFjZSI1Ch1TZXRFZmZvcnRXb3Jrc3BhY2VSZWZNaXNtYXRjaBIUCgxyZWdpc3RyeV9kaXIYASABKAkiLAoZU2V0RWZmb3J0VHJhbnNmZXJyaW5nQXdheRIPCgdhZGRyZXNzGAEgASgJIjoKFlNldEVmZm9ydE5vdFlldEFkb3B0ZWQSFAoHYWRkcmVzcxgBIAEoCUgAiAEBQgoKCF9hZGRyZXNzIhQKElNldEVmZm9ydE5vU2Vzc2lvbiIXChVTZXRFZmZvcnROb3RTdXBwb3J0ZWQiKAoWU2V0RWZmb3J0VmVuZG9yUmVmdXNlZBIOCgZkZXRhaWwYASABKAlCIVofemV0dGVsL3Byb3RvL3pldHRlbC92MTt6ZXR0ZWx2MWIGcHJvdG8z", [file_workspace_v1_workspace, file_conversation_v1_api]);
+  fileDesc("CiN6ZXR0ZWwvdjEvZW5kcG9pbnRfc2V0X2VmZm9ydC5wcm90bxIJemV0dGVsLnYxInQKEFNldEVmZm9ydFJlcXVlc3QSLQoJd29ya3NwYWNlGAEgASgLMhoud29ya3NwYWNlLnYxLldvcmtzcGFjZVJlZhIxCgZlZmZvcnQYAiABKA4yIS5jb252ZXJzYXRpb24udjEuQWdlbnRFZmZvcnRMZXZlbCJ5ChFTZXRFZmZvcnRSZXNwb25zZRIuCgdzdWNjZXNzGAEgASgLMhsuemV0dGVsLnYxLlNldEVmZm9ydFN1Y2Nlc3NIABIqCgVlcnJvchgCIAEoCzIZLnpldHRlbC52MS5TZXRFZmZvcnRFcnJvckgAQggKBnJlc3VsdCISChBTZXRFZmZvcnRTdWNjZXNzItIECg5TZXRFZmZvcnRFcnJvchJBChF1bmtub3duX3dvcmtzcGFjZRgBIAEoCzIkLnpldHRlbC52MS5TZXRFZmZvcnRVbmtub3duV29ya3NwYWNlSAASSgoWd29ya3NwYWNlX3JlZl9taXNtYXRjaBgCIAEoCzIoLnpldHRlbC52MS5TZXRFZmZvcnRXb3Jrc3BhY2VSZWZNaXNtYXRjaEgAEkEKEXRyYW5zZmVycmluZ19hd2F5GAMgASgLMiQuemV0dGVsLnYxLlNldEVmZm9ydFRyYW5zZmVycmluZ0F3YXlIABI8Cg9ub3RfeWV0X2Fkb3B0ZWQYBCABKAsyIS56ZXR0ZWwudjEuU2V0RWZmb3J0Tm90WWV0QWRvcHRlZEgAEjMKCm5vX3Nlc3Npb24YBSABKAsyHS56ZXR0ZWwudjEuU2V0RWZmb3J0Tm9TZXNzaW9uSAASOQoNbm90X3N1cHBvcnRlZBgGIAEoCzIgLnpldHRlbC52MS5TZXRFZmZvcnROb3RTdXBwb3J0ZWRIABI7Cg52ZW5kb3JfcmVmdXNlZBgHIAEoCzIhLnpldHRlbC52MS5TZXRFZmZvcnRWZW5kb3JSZWZ1c2VkSAASRwoUY2FwYWJpbGl0aWVzX3Vua25vd24YCCABKAsyJy56ZXR0ZWwudjEuU2V0RWZmb3J0Q2FwYWJpbGl0aWVzVW5rbm93bkgAEjEKCWNvbGRfZ2F0ZRgJIAEoCzIcLnpldHRlbC52MS5TZXRFZmZvcnRDb2xkR2F0ZUgAQgcKBWNhdXNlIhsKGVNldEVmZm9ydFVua25vd25Xb3Jrc3BhY2UiNQodU2V0RWZmb3J0V29ya3NwYWNlUmVmTWlzbWF0Y2gSFAoMcmVnaXN0cnlfZGlyGAEgASgJIiwKGVNldEVmZm9ydFRyYW5zZmVycmluZ0F3YXkSDwoHYWRkcmVzcxgBIAEoCSI6ChZTZXRFZmZvcnROb3RZZXRBZG9wdGVkEhQKB2FkZHJlc3MYASABKAlIAIgBAUIKCghfYWRkcmVzcyIUChJTZXRFZmZvcnROb1Nlc3Npb24iFwoVU2V0RWZmb3J0Tm90U3VwcG9ydGVkIigKFlNldEVmZm9ydFZlbmRvclJlZnVzZWQSDgoGZGV0YWlsGAEgASgJIjwKHFNldEVmZm9ydENhcGFiaWxpdGllc1Vua25vd24SEgoFbW9kZWwYASABKAlIAIgBAUIICgZfbW9kZWwiEwoRU2V0RWZmb3J0Q29sZEdhdGVCIVofemV0dGVsL3Byb3RvL3pldHRlbC92MTt6ZXR0ZWx2MWIGcHJvdG8z", [file_workspace_v1_workspace, file_conversation_v1_api]);
 
 /**
  * @generated from message zettel.v1.SetEffortRequest
@@ -138,7 +138,9 @@ export type SetEffortError = Message<"zettel.v1.SetEffortError"> & {
     case: "notYetAdopted";
   } | {
     /**
-     * The workspace has no session to set an effort on.
+     * The workspace has no session to set an effort on, and none could be
+     * started for it. A workspace whose session has merely not started yet is
+     * not refused: the level is kept and its session starts at it.
      *
      * @generated from field: zettel.v1.SetEffortNoSession no_session = 5;
      */
@@ -146,8 +148,9 @@ export type SetEffortError = Message<"zettel.v1.SetEffortError"> & {
     case: "noSession";
   } | {
     /**
-     * The session's model does not accept this level (or takes no effort
-     * level at all).
+     * The session's model is KNOWN not to accept this level (or to take no
+     * effort level at all). A model whose levels are not known answers
+     * `capabilities_unknown` instead.
      *
      * @generated from field: zettel.v1.SetEffortNotSupported not_supported = 6;
      */
@@ -161,6 +164,25 @@ export type SetEffortError = Message<"zettel.v1.SetEffortError"> & {
      */
     value: SetEffortVendorRefused;
     case: "vendorRefused";
+  } | {
+    /**
+     * Which levels the workspace's model accepts is not known, so the level
+     * cannot be checked: no session on the workspace's login has stated it.
+     * Nothing was changed; the same request succeeds once a session has.
+     *
+     * @generated from field: zettel.v1.SetEffortCapabilitiesUnknown capabilities_unknown = 8;
+     */
+    value: SetEffortCapabilitiesUnknown;
+    case: "capabilitiesUnknown";
+  } | {
+    /**
+     * The session is parked at its cold gate, which is answered before any
+     * setting of the session is changed. Nothing was changed.
+     *
+     * @generated from field: zettel.v1.SetEffortColdGate cold_gate = 9;
+     */
+    value: SetEffortColdGate;
+    case: "coldGate";
   } | { case: undefined; value?: undefined };
 };
 
@@ -290,4 +312,39 @@ export type SetEffortVendorRefused = Message<"zettel.v1.SetEffortVendorRefused">
  */
 export const SetEffortVendorRefusedSchema: GenMessage<SetEffortVendorRefused> = /*@__PURE__*/
   messageDesc(file_zettel_v1_endpoint_set_effort, 10);
+
+/**
+ * @generated from message zettel.v1.SetEffortCapabilitiesUnknown
+ */
+export type SetEffortCapabilitiesUnknown = Message<"zettel.v1.SetEffortCapabilitiesUnknown"> & {
+  /**
+   * The model whose levels are not known. UNSET when no model is recorded for
+   * the workspace either.
+   *
+   * @generated from field: optional string model = 1;
+   */
+  model?: string | undefined;
+};
+
+/**
+ * Describes the message zettel.v1.SetEffortCapabilitiesUnknown.
+ * Use `create(SetEffortCapabilitiesUnknownSchema)` to create a new message.
+ */
+export const SetEffortCapabilitiesUnknownSchema: GenMessage<SetEffortCapabilitiesUnknown> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_set_effort, 11);
+
+/**
+ * Parked at the cold gate. DELIBERATELY EMPTY: the gate's own card states it.
+ *
+ * @generated from message zettel.v1.SetEffortColdGate
+ */
+export type SetEffortColdGate = Message<"zettel.v1.SetEffortColdGate"> & {
+};
+
+/**
+ * Describes the message zettel.v1.SetEffortColdGate.
+ * Use `create(SetEffortColdGateSchema)` to create a new message.
+ */
+export const SetEffortColdGateSchema: GenMessage<SetEffortColdGate> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_set_effort, 12);
 

@@ -197,6 +197,12 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 	if err := v.checkCreateModel(ctx, global, spec, repoDir); err != nil {
 		return wsm.Workspace{}, err
 	}
+	// THE EFFORT TOO, against the model the session will start under
+	// (creationeffort.go).
+	effortModel, err := v.checkCreateEffort(ctx, global, spec, repoDir)
+	if err != nil {
+		return wsm.Workspace{}, err
+	}
 
 	// A ONE-SHOT RUNS THE REPOSITORY'S OWN POLICY, so the policy is resolved
 	// and required HERE — before the id is minted, before the NAMING CALL is
@@ -534,7 +540,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 	// withholding it for the life of the workspace. Bring-up rotates the
 	// identity when it starts a fresh conversation, exactly as it does for any
 	// other record; what it must never have to do is invent the first one.
-	session := v.spawnFacts(record, spec.Model, spec.PermissionMode)
+	session := v.spawnFacts(record, spec.startModel(effortModel), spec.PermissionMode)
 	if spec.ForkFrom != nil {
 		// A FORK IS REFUSED HERE, before anything else is written for it, when
 		// its parent holds no conversation.
@@ -545,6 +551,15 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 	if err := v.deps.DB.PutSession(ctx, session); err != nil {
 		log.Error(opCreate, "could not record the spawn facts", dlog.Context{"cause": err.Error()})
 		return wsm.Workspace{}, fmt.Errorf("create %q: record the spawn facts: %w", branch, err)
+	}
+	// THE EFFORT IS STAGED BEFORE ANY SESSION COMES UP: every start states the
+	// recorded pick (startSessionRequest), so the first turn runs at it, whether
+	// that start is the one below or a later prompt's. One that could not be
+	// recorded fails the create: its session would start at another level.
+	if spec.Effort != conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
+		if err := v.deps.Topbar.StageEffort(record.ID, spec.Effort); err != nil {
+			return wsm.Workspace{}, fmt.Errorf("create %q: %w", branch, err)
+		}
 	}
 	if fork, owed := spec.pendingFork(record.ID); owed {
 		// THE FORK IS OWED, NOT MADE: the bring-up makes it through the

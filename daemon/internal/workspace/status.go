@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"zettel/logging/logsite"
+	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -75,6 +76,9 @@ func (v *verbs) Status(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.Works
 	if hasActivity {
 		out.TurnActivity = &turnActivity
 	}
+	if err := v.sessionSettingsOf(ctx, record, out); err != nil {
+		return nil, err
+	}
 	if record.Awaiting != nil {
 		awaited, err := v.refOf(ctx, *record.Awaiting, "the workspace it awaits")
 		if err != nil {
@@ -98,6 +102,24 @@ func (v *verbs) Status(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.Works
 	}
 	out.Standing = &zettelv1.WorkspaceStatusStanding{Standing: &zettelv1.WorkspaceStatusStanding_Open{Open: &zettelv1.WorkspaceStatusOpen{Activity: activity}}}
 	return out, nil
+}
+
+// sessionSettingsOf fills OUT's model and effort: what RECORD's workspace runs
+// under, or starts under next. A fact nobody recorded is left unset.
+func (v *verbs) sessionSettingsOf(ctx context.Context, record wsm.Workspace, out *zettelv1.WorkspaceStatus) error {
+	model, _, err := v.recordedModelOf(ctx, record)
+	if err != nil {
+		v.logStatusRead(err, logsite.Msg("the model of the workspace whose status was asked was not read: the status request ended first"),
+			logsite.Msg("could not read the model of the workspace whose status was asked"), dlog.Context{"workspace": string(record.ID)})
+		return fmt.Errorf("status: read the model of %q: %w", record.ID, err)
+	}
+	if model != "" {
+		out.Model = &conversationv1.AgentModel{Name: model}
+	}
+	if level, known := v.deps.Topbar.EffortInForce(record.ID, model); known {
+		out.Effort = &level
+	}
+	return nil
 }
 
 // mergeTargetOf answers where RECORD's branch lands: the workspace whose

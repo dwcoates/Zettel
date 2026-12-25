@@ -34,6 +34,7 @@ import (
 
 	"zettel/daemon/internal/claudesettings"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/viewbind"
@@ -247,10 +248,17 @@ type Resolver interface {
 	// RetractPickedEffort puts the pick back to PREVIOUS, UNSPECIFIED being
 	// none, when it is still REFUSED, the level the vendor refused.
 	RetractPickedEffort(ws ids.WorkspaceID, refused, previous conversationv1.AgentEffortLevel) error
-	// EffortLevels answers the levels the selected model accepts, false when
-	// it takes none or its capabilities were never stated. SetEffort
-	// validates against it.
-	EffortLevels(ws ids.WorkspaceID) ([]conversationv1.AgentEffortLevel, bool)
+	// StageEffort records a pick made while no session runs, as SetPickedEffort
+	// does: the next session starts at it, and the level the last shim pushed no
+	// longer stands.
+	StageEffort(ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error
+	// EffortSupport answers which levels the selected model accepts, not known
+	// when its capabilities were never stated. SetEffort validates against it.
+	EffortSupport(ws ids.WorkspaceID) effortlevel.Support
+	// EffortInForce answers the level the workspace runs at, or its next
+	// session starts at, false when none is known. MODEL is the model the
+	// workspace is recorded under, read while no session has stated its own.
+	EffortInForce(ws ids.WorkspaceID, model string) (conversationv1.AgentEffortLevel, bool)
 	// ContextWindow answers the window, in tokens, the context chip measures
 	// the workspace's figure against: the vendor's stated window, else the
 	// assumed 1,000,000. The cold gate's figure is measured against it too.

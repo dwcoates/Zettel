@@ -3,7 +3,6 @@ package topbar
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -48,18 +47,41 @@ func (r *resolver) SetEffortSettings(ws ids.WorkspaceID, settings claudesettings
 }
 
 // SetPickedEffort records LEVEL as the workspace's picked effort, which every
-// later start of its session states. The store is written first, under pickMu,
-// so a seed read beside it (seedSelections) never puts the pick it replaced
-// back on the strip.
+// later start of its session states.
 func (r *resolver) SetPickedEffort(ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error {
+	return r.recordPick(ws, level, func() {
+		r.mutate(ws, "daemon.topbar.set_picked_effort", "the topbar took the picked effort level",
+			dlog.Context{"effort": level.String()},
+			func(s *wsState) { s.pickedEffort = level })
+	})
+}
+
+// StageEffort records LEVEL as the pick of a workspace NO SESSION RUNS IN: its
+// next session starts at it. The level the last shim pushed is dropped with the
+// same change, since it is that shim's and not the next one's, so the strip and
+// a status read state the level the workspace will run at.
+func (r *resolver) StageEffort(ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error {
+	return r.recordPick(ws, level, func() {
+		r.mutate(ws, "daemon.topbar.stage_effort", "the topbar took the effort level the next session starts at",
+			dlog.Context{"effort": level.String()},
+			func(s *wsState) {
+				s.pushedEffort = conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED
+				s.pickedEffort = level
+			})
+	})
+}
+
+// recordPick writes LEVEL to the store as WS's pick and then has DRAW put it on
+// the strip. The store is written first, under pickMu, so a seed read beside it
+// (seedSelections) never puts the pick it replaced back on the strip. A pick
+// the store did not take leaves the strip as it was.
+func (r *resolver) recordPick(ws ids.WorkspaceID, level conversationv1.AgentEffortLevel, draw func()) error {
 	r.pickMu.Lock()
 	defer r.pickMu.Unlock()
 	if err := r.remember(ws, "effort", func(ctx context.Context, st SelectionStore) error { return st.PutWorkspaceEffort(ctx, ws, level) }); err != nil {
 		return fmt.Errorf("record the effort picked for %q: %w", ws, err)
 	}
-	r.mutate(ws, "daemon.topbar.set_picked_effort", "the topbar took the picked effort level",
-		dlog.Context{"effort": level.String()},
-		func(s *wsState) { s.pickedEffort = level })
+	draw()
 	return nil
 }
 
@@ -83,68 +105,68 @@ func (r *resolver) RetractPickedEffort(ws ids.WorkspaceID, refused, previous con
 	return nil
 }
 
-// EffortLevels answers the levels the selected model accepts, in the vendor's
-// order, reporting false when the model takes no level or its capabilities
-// were never stated. SetEffort validates against it: the daemon forwards only
-// a level the selected model was served as accepting.
-func (r *resolver) EffortLevels(ws ids.WorkspaceID) ([]conversationv1.AgentEffortLevel, bool) {
+// EffortSupport answers which levels the selected model accepts, not known
+// when its capabilities were never stated, no model is selected yet, or a
+// standing cold gate withholds the controls. SetEffort validates against it.
+func (r *resolver) EffortSupport(ws ids.WorkspaceID) effortlevel.Support {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s := r.stateLocked(ws)
 	if s.controlsWithheld() {
-		return nil, false
+		return effortlevel.Support{}
 	}
-	levels, supported := acceptedLevels(selectedOption(s))
-	return levels, supported
+	return effortlevel.OptionSupport(selectedOption(s))
 }
 
-// selectedOption is the catalog row the session's model is: the row named
-// exactly so, else the row whose vendor resolution it is (the vendor reports a
-// dated id where the catalog offers an alias). Nil when no row is.
+// EffortInForce answers the level the workspace runs at, or the one its next
+// session starts at, false when none is known. MODEL is the model the
+// workspace is recorded under, read only while no session has stated its own.
+//
+// THE SELECTOR'S RULE HOLDS HERE TOO: a level the model is known not to accept
+// is not in force. While nothing is known of the model, only a level the
+// vendor pushed or a pick put in force is answered, never the settings' one.
+func (r *resolver) EffortInForce(ws ids.WorkspaceID, model string) (conversationv1.AgentEffortLevel, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.stateLocked(ws)
+	if s.model != "" {
+		model = s.model
+	}
+	level, source := effortCurrentOn(s, model)
+	support := effortlevel.SupportOf(s.catalog, model)
+	stated := source == effortSourcePushed || source == effortSourcePicked
+	if support.Accepts(level) || (!support.Known() && stated) {
+		return level, true
+	}
+	return conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED, false
+}
+
+// selectedOption is the catalog row the session's model is, nil when no row is.
 func selectedOption(s *wsState) *conversationv1.ModelOption {
-	for _, option := range s.catalog {
-		if option.GetModel().GetName() == s.model {
-			return option
-		}
-	}
-	for _, option := range s.catalog {
-		if resolved := option.GetCapabilities().GetResolvedModel(); resolved != nil && resolved.GetName() == s.model {
-			return option
-		}
-	}
-	return nil
-}
-
-// acceptedLevels reads a catalog row's effort support. The second result is
-// false for a row that takes no level AND for one that stated nothing; the
-// caller that must tell the two apart reads the arm itself.
-func acceptedLevels(option *conversationv1.ModelOption) ([]conversationv1.AgentEffortLevel, bool) {
-	supported := option.GetCapabilities().GetEffortSupported()
-	if supported == nil {
-		return nil, false
-	}
-	// A level the shim could not spell arrives UNSPECIFIED, and an option is
-	// never UNSPECIFIED (topbar.proto): it is not offered.
-	levels := make([]conversationv1.AgentEffortLevel, 0, len(supported.GetLevels()))
-	for _, level := range supported.GetLevels() {
-		if level != conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
-			levels = append(levels, level)
-		}
-	}
-	return levels, true
+	return effortlevel.Option(s.catalog, s.model)
 }
 
 // effortCurrent is the level in force and where it was read from: the
 // vendor's push, else the pick, else the config root's persisted level for the
 // session's model.
 func effortCurrent(s *wsState) (conversationv1.AgentEffortLevel, string) {
+	return effortCurrentOn(s, s.model)
+}
+
+// effortCurrentOn is effortCurrent for a workspace running MODEL. The settings
+// key a model's own level by its canonical name, so an alias ("opus") is looked
+// up by the model the catalog says it resolves to as well.
+func effortCurrentOn(s *wsState, model string) (conversationv1.AgentEffortLevel, string) {
 	if s.pushedEffort != conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
 		return s.pushedEffort, effortSourcePushed
 	}
 	if s.pickedEffort != conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
 		return s.pickedEffort, effortSourcePicked
 	}
-	level, source := s.effortSettings.For(s.model)
+	level, source := s.effortSettings.For(model)
+	if resolved := effortlevel.Option(s.catalog, model).GetCapabilities().GetResolvedModel().GetName(); resolved != "" && source != claudesettings.SourceModelSettings {
+		level, source = s.effortSettings.For(resolved)
+	}
 	return level, string(source)
 }
 
@@ -158,16 +180,13 @@ func effortSelector(s *wsState) *frontendv1.TopbarEffortSelector {
 			Support: &frontendv1.TopbarEffortSelector_Unsupported{Unsupported: &frontendv1.TopbarEffortSelectorUnsupported{}},
 		}
 	}
-	levels, supported := acceptedLevels(option)
-	if !supported {
-		return nil
-	}
+	support := effortlevel.OptionSupport(option)
 	current, _ := effortCurrent(s)
-	if !slices.Contains(levels, current) {
+	if !support.Accepts(current) {
 		return nil
 	}
-	options := make([]*frontendv1.TopbarEffortOption, 0, len(levels))
-	for _, level := range levels {
+	options := make([]*frontendv1.TopbarEffortOption, 0, len(support.Accepted()))
+	for _, level := range support.Accepted() {
 		options = append(options, effortOption(level))
 	}
 	return &frontendv1.TopbarEffortSelector{
@@ -203,8 +222,7 @@ func effortStanding(s *wsState) string {
 	if level == conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED {
 		return "level_unknown:" + source
 	}
-	levels, _ := acceptedLevels(option)
-	if !slices.Contains(levels, level) {
+	if !effortlevel.OptionSupport(option).Accepts(level) {
 		return "level_not_accepted:" + effortDisplayName(level) + ":" + source
 	}
 	return effortDisplayName(level) + ":" + source

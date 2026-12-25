@@ -32,7 +32,9 @@
   text every brief that asks for a workspace name splices in: at most four
   words and forty characters, lowercase and hyphenated, naming the SUBJECT,
   with no prefix or suffix of your own.
-- Give `-priority` or `-model` only when the user named one.
+- Give `-priority`, `-model` or `-effort` only when the user named one (or a
+  brief you work under does). `-effort LEVEL` puts the first turn at that
+  level; its levels and refusals: `topbar-settings`.
 - `-backlogged` creates the workspace BORN BACKLOGGED: its row is inserted in the backlog, so
   no sidebar draws it even for an instant. Use it for a workspace nobody is
   meant to open, such as an intake that works out a request and hands it on.

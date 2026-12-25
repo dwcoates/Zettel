@@ -397,6 +397,10 @@ func setArmFields(armMessage protoreflect.Message, fields map[string]any) {
 			if number, ok := value.(uint32); ok {
 				armMessage.Set(field, protoreflect.ValueOfUint32(number))
 			}
+		case protoreflect.EnumKind:
+			if value, ok := value.(protoreflect.Enum); ok && value.Descriptor() == field.Enum() {
+				armMessage.Set(field, protoreflect.ValueOfEnum(value.Number()))
+			}
 		case protoreflect.BoolKind:
 			if flag, ok := value.(bool); ok {
 				armMessage.Set(field, protoreflect.ValueOfBool(flag))
@@ -405,9 +409,9 @@ func setArmFields(armMessage protoreflect.Message, fields map[string]any) {
 	}
 }
 
-// setListField fills one REPEATED arm field from the refusal's value. Only the
-// string element kind is supported, which is every repeated arm field the
-// contract spells today; an element kind or value type it cannot convert
+// setListField fills one REPEATED arm field from the refusal's value. The
+// message, effort level and string element kinds are supported, which is every
+// repeated arm field the contract spells today; an element kind or value type it cannot convert
 // leaves the field unset rather than writing a wrong value, and the refusal's
 // prose still states the evidence.
 func setListField(armMessage protoreflect.Message, field protoreflect.FieldDescriptor, value any) {
@@ -421,6 +425,18 @@ func setListField(armMessage protoreflect.Message, field protoreflect.FieldDescr
 		list := armMessage.NewField(field).List()
 		for _, message := range messages {
 			list.Append(protoreflect.ValueOfMessage(message.ProtoReflect()))
+		}
+		armMessage.Set(field, protoreflect.ValueOfList(list))
+		return
+	}
+	// THE LEVELS A MODEL ACCEPTS (CreateWorkspaceEffortNotSupported.accepted).
+	if levels, ok := value.([]conversationv1.AgentEffortLevel); ok {
+		if field.Kind() != protoreflect.EnumKind || field.Enum() != conversationv1.AgentEffortLevel(0).Descriptor() {
+			return
+		}
+		list := armMessage.NewField(field).List()
+		for _, level := range levels {
+			list.Append(protoreflect.ValueOfEnum(level.Number()))
 		}
 		armMessage.Set(field, protoreflect.ValueOfList(list))
 		return

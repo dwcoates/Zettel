@@ -205,6 +205,8 @@ describe("the pick", () => {
     noSession: {},
     notSupported: {},
     vendorRefused: { detail: "no" },
+    capabilitiesUnknown: { model: "opus" },
+    coldGate: {},
   };
 
   for (const arm of oneofArms(SetEffortErrorSchema, "cause")) {
@@ -217,6 +219,22 @@ describe("the pick", () => {
       );
       // Assert
       expect(host.querySelector(".refusal")?.getAttribute("data-arm")).toBe(arm);
+    });
+  }
+
+  for (const [value, sentence] of [
+    [{ model: "opus" }, "no session has stated which effort levels opus accepts yet"],
+    [{}, "this workspace's model is not recorded yet, so its effort levels are not known; try again once its session has started"],
+  ] as const) {
+    it(`says ${JSON.stringify(sentence)}`, async () => {
+      // Arrange / Act
+      const host = await pick(() =>
+        create(SetEffortResponseSchema, {
+          result: { case: "error", value: { cause: { case: "capabilitiesUnknown", value } } },
+        }),
+      );
+      // Assert
+      expect(host.querySelector(".refusal")?.textContent).toContain(sentence);
     });
   }
 

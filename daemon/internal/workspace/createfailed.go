@@ -9,6 +9,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/wsm"
@@ -104,6 +105,8 @@ var createRefusalArms = map[string]bool{
 	ArmInvalidName:                  true,
 	ArmModelNotInCatalog:            true,
 	ArmModelCatalogUnknown:          true,
+	ArmCreateEffortNotSupported:     true,
+	ArmCreateEffortUnknown:          true,
 	"unknown_context_workspace":     true,
 	"parent_not_open":               true,
 	ArmUnknownOwner:                 true,
@@ -246,6 +249,7 @@ func describeCreateRequest(spec CreateSpec) string {
 	}
 	add("forked from transcript", spec.ForkTranscript)
 	add("model", spec.Model)
+	add("effort", effortlevel.Word(spec.Effort))
 	add("permission mode", spec.PermissionMode)
 	if prompt := strings.TrimSpace(spec.InitialPrompt); prompt != "" {
 		lines = append(lines, "- initial prompt:", "", replyquote.Fenced(prompt))

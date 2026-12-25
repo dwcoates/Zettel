@@ -149,6 +149,18 @@ message CreateWorkspaceRequest {
   // placement on a child (`placement_on_child`) is refused, because a child
   // sits wherever its owner does.
   optional CreateWorkspacePlacement placement = 16;
+
+  // The reasoning effort the workspace's session runs at, from its first turn
+  // on. UNSET = the level the creating login's own settings give. UNSPECIFIED
+  // is Connect InvalidArgument: absence is the field's, never the enum's.
+  //
+  // ONLY A LEVEL THE MODEL IS KNOWN TO ACCEPT IS TAKEN, judged before anything
+  // is named or built. The model is the one the session will start under:
+  // `model` when set, else the forked workspace's, else the login's default.
+  // A level that model does not accept is refused `effort_not_supported`, and
+  // any level at all when what the model accepts is not known is refused
+  // `effort_capabilities_unknown`.
+  optional conversation.v1.AgentEffortLevel effort = 17;
 }
 
 // Where a created workspace is filed (CreateWorkspaceRequest.placement).
@@ -691,7 +703,40 @@ message CreateWorkspaceError {
     // user asks for explicitly, sent as the user's own, is let through.
     // Nothing was created.
     CreateWorkspaceRequestedWhileBypassingQueue requested_while_bypassing_queue = 74;
+    // The model the workspace would start under does not accept the requested
+    // effort. Nothing was named or built.
+    CreateWorkspaceEffortNotSupported effort_not_supported = 75;
+    // An effort was requested, but which levels the model accepts is not
+    // known, so the level cannot be checked. Nothing was named or built; the
+    // same create without an effort runs at the login's own level.
+    CreateWorkspaceEffortCapabilitiesUnknown effort_capabilities_unknown = 76;
   }
+}
+// A requested effort the workspace's model does not accept.
+message CreateWorkspaceEffortNotSupported {
+  // The effort as requested.
+  conversation.v1.AgentEffortLevel effort = 1;
+  // The model the workspace would have started under.
+  string model = 2;
+  // The account root (login) the workspace would spend as, whose catalog
+  // states what the model accepts.
+  string config_dir = 3;
+  // The levels the model accepts, in the vendor's order: the levels a create
+  // under it may name. EMPTY = the model takes no effort level at all.
+  repeated conversation.v1.AgentEffortLevel accepted = 4;
+}
+// A requested effort that cannot be checked: the login has served no catalog
+// yet, its catalog does not hold the model, or it states nothing of what the
+// model accepts.
+message CreateWorkspaceEffortCapabilitiesUnknown {
+  // The effort as requested.
+  conversation.v1.AgentEffortLevel effort = 1;
+  // The model the workspace would have started under. UNSET when that is not
+  // known either (a fork of a conversation whose model is not recorded), in
+  // which case naming `model` on the create lets the effort be checked.
+  optional string model = 2;
+  // The account root (login) the workspace would spend as.
+  string config_dir = 3;
 }
 // A create into the merge queue's space. DELIBERATELY EMPTY: the request
 // named the merge queue's lead as the parent.

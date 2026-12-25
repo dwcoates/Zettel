@@ -280,19 +280,30 @@ func TestAModelChangeIsKept(t *testing.T) {
 }
 
 func TestAPickedEffortIsKept(t *testing.T) {
-	// Arrange
-	store := newFakeSelections()
-	h := newHarness(t, WithSelectionStore(store))
-	h.ready(t)
-
-	// Act
-	if err := h.r.SetPickedEffort(testWS, effortLow); err != nil {
-		t.Fatalf("SetPickedEffort: %v", err)
+	tests := []struct {
+		name string
+		pick func(r *resolver) error
+	}{
+		{name: "a pick", pick: func(r *resolver) error { return r.SetPickedEffort(testWS, effortLow) }},
+		{name: "a level staged for the next session", pick: func(r *resolver) error { return r.StageEffort(testWS, effortLow) }},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			store := newFakeSelections()
+			h := newHarness(t, WithSelectionStore(store))
+			h.ready(t)
 
-	// Assert
-	if got := store.selections[testWS].Effort; got != effortLow {
-		t.Fatalf("kept effort = %v, want the pick", got)
+			// Act
+			if err := tt.pick(h.r); err != nil {
+				t.Fatalf("record the pick: %v", err)
+			}
+
+			// Assert
+			if got := store.selections[testWS].Effort; got != effortLow {
+				t.Fatalf("kept effort = %v, want the pick", got)
+			}
+		})
 	}
 }
 
@@ -332,6 +343,7 @@ func TestAPickTheStoreDidNotTakeIsAnErrorAndLeavesTheStrip(t *testing.T) {
 		act  func(r *resolver) error
 	}{
 		{name: "a pick", act: func(r *resolver) error { return r.SetPickedEffort(testWS, effortHigh) }},
+		{name: "a staged level", act: func(r *resolver) error { return r.StageEffort(testWS, effortHigh) }},
 		{name: "a retraction", act: func(r *resolver) error { return r.RetractPickedEffort(testWS, effortLow, effortHigh) }},
 	}
 	for _, tt := range tests {

@@ -26,6 +26,7 @@ import (
 	"zettel/daemon/internal/claudesettings"
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/effortlevel"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/headless"
@@ -3925,6 +3926,8 @@ type fakeSessions struct {
 	// held marks a workspace whose shim is held with no session on it.
 	held map[ids.WorkspaceID]bool
 	live map[ids.WorkspaceID]bool
+	// gone marks a workspace whose shim is gone, whatever live says of it.
+	gone map[ids.WorkspaceID]bool
 	// db is the store ReconcileLiveTerminal retires a live workspace's
 	// terminal on, as the fleet does.
 	db       *fakeDB
@@ -3997,6 +4000,8 @@ type fakeSessions struct {
 	effortErr   error
 	// effortDeferred answers a pick a running turn defers.
 	effortDeferred bool
+	// onStart, when set, runs as each start is entered.
+	onStart func()
 	// switches is every SwitchEffort asked of the fleet.
 	switches []effortCall
 	// remoteChanges is every SetRemoteControl asked of the fleet, answered
@@ -4089,6 +4094,9 @@ func (s *fakeSessions) Start(ctx context.Context, ws ids.WorkspaceID) error {
 	if s.startHold != nil {
 		<-s.startHold
 	}
+	if s.onStart != nil {
+		s.onStart()
+	}
 	s.startMu.Lock()
 	defer s.startMu.Unlock()
 	s.startCtxErr = ctx.Err()
@@ -4143,7 +4151,9 @@ func (s *fakeSessions) ReconcileLiveTerminal(ctx context.Context, log dlog.Logge
 func (s *fakeSessions) StandingDown() bool { return s.standingDown }
 
 // Held answers a live session's shim, or a shim held with no session (held).
-func (s *fakeSessions) Held(ws ids.WorkspaceID) bool { return s.live[ws] || s.held[ws] }
+func (s *fakeSessions) Held(ws ids.WorkspaceID) bool {
+	return !s.gone[ws] && (s.live[ws] || s.held[ws])
+}
 
 func (s *fakeSessions) FenceStarts(_ context.Context, ws ids.WorkspaceID) (func(), error) {
 	if s.fenceErr != nil {
@@ -4489,8 +4499,7 @@ type fakeCards struct {
 	hasModes         bool
 	models           []string
 	hasModels        bool
-	efforts          []conversationv1.AgentEffortLevel
-	hasEfforts       bool
+	effort           effortlevel.Support
 	// edits is every draft edit applied, in order; draftOutcome and draftErr
 	// are what EditQuestionDraft answers. released is every ask whose
 	// delivery claim was freed.
@@ -4616,8 +4625,8 @@ func (c *fakeCards) Models(ids.WorkspaceID) ([]string, bool) {
 	return c.models, c.hasModels
 }
 
-func (c *fakeCards) EffortLevels(ids.WorkspaceID) ([]conversationv1.AgentEffortLevel, bool) {
-	return c.efforts, c.hasEfforts
+func (c *fakeCards) EffortSupport(ids.WorkspaceID) effortlevel.Support {
+	return c.effort
 }
 
 // fakeSurfaces is a dlog.Surfaces backed by one capturing logger.
@@ -4771,6 +4780,11 @@ type fixture struct {
 	topbarPickErr error
 	// topbarPicked is the effort the topbar seam was handed as picked.
 	topbarPicked conversationv1.AgentEffortLevel
+	// topbarStaged is every effort the topbar seam was handed for a next
+	// session, in order.
+	topbarStaged []conversationv1.AgentEffortLevel
+	// topbarInForce is the effort level in force under each model.
+	topbarInForce map[string]conversationv1.AgentEffortLevel
 	// creates is the create gate the verbs hold a ticket from.
 	creates *creategate.Gate
 	// network is the network state a failed naming call is classified by.
@@ -4980,7 +4994,7 @@ func newFixture(t *testing.T) *fixture {
 			return rec
 		},
 		DB: f.db, Derived: f.derived, Git: f.git, Creates: f.creates, Accounts: f.account, PullOwners: f.pullOwners, Queue: f.queue, TurnStops: f.queue, Merge: f.merge,
-		Rollout: f.rollout, Feed: f.feed, Footer: f.footer, Topbar: stubTopbar{picked: &f.topbarPicked, pickErr: &f.topbarPickErr, parked: &f.topbarParked, coldGates: &f.topbarColdGates, accounts: &f.topbarAccounts, loginDefaults: &f.topbarLoginDefaults, effortSettings: &f.topbarEffortSettings, links: &f.topbarLinks, names: &f.topbarNames, namings: &f.topbarNamings, namePrefixes: &f.topbarNamePrefixes, productionChecks: &f.topbarProductionChecks}, Browser: f.browser, Configuration: f.configuration, HookRunner: f.hooks, Lifecycle: f.lifecycle, StateDir: f.stateDir, Watcher: f.follows,
+		Rollout: f.rollout, Feed: f.feed, Footer: f.footer, Topbar: stubTopbar{picked: &f.topbarPicked, staged: &f.topbarStaged, inForce: &f.topbarInForce, pickErr: &f.topbarPickErr, parked: &f.topbarParked, coldGates: &f.topbarColdGates, accounts: &f.topbarAccounts, loginDefaults: &f.topbarLoginDefaults, effortSettings: &f.topbarEffortSettings, links: &f.topbarLinks, names: &f.topbarNames, namings: &f.topbarNamings, namePrefixes: &f.topbarNamePrefixes, productionChecks: &f.topbarProductionChecks}, Browser: f.browser, Configuration: f.configuration, HookRunner: f.hooks, Lifecycle: f.lifecycle, StateDir: f.stateDir, Watcher: f.follows,
 		Sidebar: f.sidebar, Host: f.host, Banners: f.banners, Sessions: f.fleet, Threads: f.threads, ColdGateAnswers: &f.gateAnswers,
 		Headless:   f.headless,
 		Health:     f.health,
@@ -5198,6 +5212,10 @@ type stubTopbar struct {
 	effortSettings *[]claudesettings.Effort
 	// picked is the level the topbar holds as picked; nil holds none.
 	picked *conversationv1.AgentEffortLevel
+	// staged records every level staged for a next session; nil records none.
+	staged *[]conversationv1.AgentEffortLevel
+	// inForce is the level in force under each model; nil holds none.
+	inForce *map[string]conversationv1.AgentEffortLevel
 	// parked records every park state the verbs installed or lifted, in order.
 	parked *[]bool
 	// coldGates records every cold-gate state the verbs stated, in order.
@@ -5310,6 +5328,28 @@ func (s stubTopbar) SetEffortSettings(_ ids.WorkspaceID, settings claudesettings
 		*s.effortSettings = append(*s.effortSettings, settings)
 	}
 }
+
+// StageEffort holds LEVEL as the pick, as the topbar does for a workspace whose
+// next session starts at it.
+func (s stubTopbar) StageEffort(ws ids.WorkspaceID, level conversationv1.AgentEffortLevel) error {
+	if err := s.SetPickedEffort(ws, level); err != nil {
+		return err
+	}
+	if s.staged != nil {
+		*s.staged = append(*s.staged, level)
+	}
+	return nil
+}
+
+// EffortInForce answers the level the fixture states for MODEL.
+func (s stubTopbar) EffortInForce(_ ids.WorkspaceID, model string) (conversationv1.AgentEffortLevel, bool) {
+	if s.inForce == nil {
+		return conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED, false
+	}
+	level, known := (*s.inForce)[model]
+	return level, known
+}
+
 func (s stubTopbar) SetPickedEffort(_ ids.WorkspaceID, level conversationv1.AgentEffortLevel) error {
 	if s.pickErr != nil && *s.pickErr != nil {
 		return *s.pickErr

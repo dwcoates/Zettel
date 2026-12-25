@@ -649,6 +649,16 @@ func TestEachRequestValidatorNamesTheFieldItRefusesWithTargetsAndSources(t *test
 				r.Placement = &zettelv1.CreateWorkspacePlacement{Target: &zettelv1.CreateWorkspacePlacement_Subsection{Subsection: " "}}
 			}))
 		}, field: "placement.subsection"},
+		{name: "create with an unspecified effort", check: func() *connect.Error {
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.Effort = conversationv1.AgentEffortLevel_AGENT_EFFORT_LEVEL_UNSPECIFIED.Enum()
+			}))
+		}, field: "effort"},
+		{name: "create with an effort the contract does not define", check: func() *connect.Error {
+			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) {
+				r.Effort = conversationv1.AgentEffortLevel(99).Enum()
+			}))
+		}, field: "effort"},
 		{name: "create naming no originator", check: func() *connect.Error {
 			return validateCreateWorkspaceRequest(validCreate(func(r *zettelv1.CreateWorkspaceRequest) { r.Originator = nil }))
 		}, field: "originator"},

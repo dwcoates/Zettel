@@ -217,6 +217,8 @@ type SetEffortError struct {
 	//	*SetEffortError_NoSession
 	//	*SetEffortError_NotSupported
 	//	*SetEffortError_VendorRefused
+	//	*SetEffortError_CapabilitiesUnknown
+	//	*SetEffortError_ColdGate
 	Cause         isSetEffortError_Cause `protobuf_oneof:"cause"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -322,6 +324,24 @@ func (x *SetEffortError) GetVendorRefused() *SetEffortVendorRefused {
 	return nil
 }
 
+func (x *SetEffortError) GetCapabilitiesUnknown() *SetEffortCapabilitiesUnknown {
+	if x != nil {
+		if x, ok := x.Cause.(*SetEffortError_CapabilitiesUnknown); ok {
+			return x.CapabilitiesUnknown
+		}
+	}
+	return nil
+}
+
+func (x *SetEffortError) GetColdGate() *SetEffortColdGate {
+	if x != nil {
+		if x, ok := x.Cause.(*SetEffortError_ColdGate); ok {
+			return x.ColdGate
+		}
+	}
+	return nil
+}
+
 type isSetEffortError_Cause interface {
 	isSetEffortError_Cause()
 }
@@ -347,19 +367,35 @@ type SetEffortError_NotYetAdopted struct {
 }
 
 type SetEffortError_NoSession struct {
-	// The workspace has no session to set an effort on.
+	// The workspace has no session to set an effort on, and none could be
+	// started for it. A workspace whose session has merely not started yet is
+	// not refused: the level is kept and its session starts at it.
 	NoSession *SetEffortNoSession `protobuf:"bytes,5,opt,name=no_session,json=noSession,proto3,oneof"`
 }
 
 type SetEffortError_NotSupported struct {
-	// The session's model does not accept this level (or takes no effort
-	// level at all).
+	// The session's model is KNOWN not to accept this level (or to take no
+	// effort level at all). A model whose levels are not known answers
+	// `capabilities_unknown` instead.
 	NotSupported *SetEffortNotSupported `protobuf:"bytes,6,opt,name=not_supported,json=notSupported,proto3,oneof"`
 }
 
 type SetEffortError_VendorRefused struct {
 	// The vendor refused the change.
 	VendorRefused *SetEffortVendorRefused `protobuf:"bytes,7,opt,name=vendor_refused,json=vendorRefused,proto3,oneof"`
+}
+
+type SetEffortError_CapabilitiesUnknown struct {
+	// Which levels the workspace's model accepts is not known, so the level
+	// cannot be checked: no session on the workspace's login has stated it.
+	// Nothing was changed; the same request succeeds once a session has.
+	CapabilitiesUnknown *SetEffortCapabilitiesUnknown `protobuf:"bytes,8,opt,name=capabilities_unknown,json=capabilitiesUnknown,proto3,oneof"`
+}
+
+type SetEffortError_ColdGate struct {
+	// The session is parked at its cold gate, which is answered before any
+	// setting of the session is changed. Nothing was changed.
+	ColdGate *SetEffortColdGate `protobuf:"bytes,9,opt,name=cold_gate,json=coldGate,proto3,oneof"`
 }
 
 func (*SetEffortError_UnknownWorkspace) isSetEffortError_Cause() {}
@@ -375,6 +411,10 @@ func (*SetEffortError_NoSession) isSetEffortError_Cause() {}
 func (*SetEffortError_NotSupported) isSetEffortError_Cause() {}
 
 func (*SetEffortError_VendorRefused) isSetEffortError_Cause() {}
+
+func (*SetEffortError_CapabilitiesUnknown) isSetEffortError_Cause() {}
+
+func (*SetEffortError_ColdGate) isSetEffortError_Cause() {}
 
 type SetEffortUnknownWorkspace struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -669,6 +709,89 @@ func (x *SetEffortVendorRefused) GetDetail() string {
 	return ""
 }
 
+type SetEffortCapabilitiesUnknown struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The model whose levels are not known. UNSET when no model is recorded for
+	// the workspace either.
+	Model         *string `protobuf:"bytes,1,opt,name=model,proto3,oneof" json:"model,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetEffortCapabilitiesUnknown) Reset() {
+	*x = SetEffortCapabilitiesUnknown{}
+	mi := &file_zettel_v1_endpoint_set_effort_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetEffortCapabilitiesUnknown) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetEffortCapabilitiesUnknown) ProtoMessage() {}
+
+func (x *SetEffortCapabilitiesUnknown) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_set_effort_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetEffortCapabilitiesUnknown.ProtoReflect.Descriptor instead.
+func (*SetEffortCapabilitiesUnknown) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_set_effort_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *SetEffortCapabilitiesUnknown) GetModel() string {
+	if x != nil && x.Model != nil {
+		return *x.Model
+	}
+	return ""
+}
+
+// Parked at the cold gate. DELIBERATELY EMPTY: the gate's own card states it.
+type SetEffortColdGate struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetEffortColdGate) Reset() {
+	*x = SetEffortColdGate{}
+	mi := &file_zettel_v1_endpoint_set_effort_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetEffortColdGate) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetEffortColdGate) ProtoMessage() {}
+
+func (x *SetEffortColdGate) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_set_effort_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetEffortColdGate.ProtoReflect.Descriptor instead.
+func (*SetEffortColdGate) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_set_effort_proto_rawDescGZIP(), []int{12}
+}
+
 var File_zettel_v1_endpoint_set_effort_proto protoreflect.FileDescriptor
 
 const file_zettel_v1_endpoint_set_effort_proto_rawDesc = "" +
@@ -681,7 +804,7 @@ const file_zettel_v1_endpoint_set_effort_proto_rawDesc = "" +
 	"\asuccess\x18\x01 \x01(\v2\x1b.zettel.v1.SetEffortSuccessH\x00R\asuccess\x121\n" +
 	"\x05error\x18\x02 \x01(\v2\x19.zettel.v1.SetEffortErrorH\x00R\x05errorB\b\n" +
 	"\x06result\"\x12\n" +
-	"\x10SetEffortSuccess\"\xc7\x04\n" +
+	"\x10SetEffortSuccess\"\xe2\x05\n" +
 	"\x0eSetEffortError\x12S\n" +
 	"\x11unknown_workspace\x18\x01 \x01(\v2$.zettel.v1.SetEffortUnknownWorkspaceH\x00R\x10unknownWorkspace\x12`\n" +
 	"\x16workspace_ref_mismatch\x18\x02 \x01(\v2(.zettel.v1.SetEffortWorkspaceRefMismatchH\x00R\x14workspaceRefMismatch\x12S\n" +
@@ -690,7 +813,9 @@ const file_zettel_v1_endpoint_set_effort_proto_rawDesc = "" +
 	"\n" +
 	"no_session\x18\x05 \x01(\v2\x1d.zettel.v1.SetEffortNoSessionH\x00R\tnoSession\x12G\n" +
 	"\rnot_supported\x18\x06 \x01(\v2 .zettel.v1.SetEffortNotSupportedH\x00R\fnotSupported\x12J\n" +
-	"\x0evendor_refused\x18\a \x01(\v2!.zettel.v1.SetEffortVendorRefusedH\x00R\rvendorRefusedB\a\n" +
+	"\x0evendor_refused\x18\a \x01(\v2!.zettel.v1.SetEffortVendorRefusedH\x00R\rvendorRefused\x12\\\n" +
+	"\x14capabilities_unknown\x18\b \x01(\v2'.zettel.v1.SetEffortCapabilitiesUnknownH\x00R\x13capabilitiesUnknown\x12;\n" +
+	"\tcold_gate\x18\t \x01(\v2\x1c.zettel.v1.SetEffortColdGateH\x00R\bcoldGateB\a\n" +
 	"\x05cause\"\x1b\n" +
 	"\x19SetEffortUnknownWorkspace\"B\n" +
 	"\x1dSetEffortWorkspaceRefMismatch\x12!\n" +
@@ -704,7 +829,11 @@ const file_zettel_v1_endpoint_set_effort_proto_rawDesc = "" +
 	"\x12SetEffortNoSession\"\x17\n" +
 	"\x15SetEffortNotSupported\"0\n" +
 	"\x16SetEffortVendorRefused\x12\x16\n" +
-	"\x06detail\x18\x01 \x01(\tR\x06detailB!Z\x1fzettel/proto/zettel/v1;zettelv1b\x06proto3"
+	"\x06detail\x18\x01 \x01(\tR\x06detail\"C\n" +
+	"\x1cSetEffortCapabilitiesUnknown\x12\x19\n" +
+	"\x05model\x18\x01 \x01(\tH\x00R\x05model\x88\x01\x01B\b\n" +
+	"\x06_model\"\x13\n" +
+	"\x11SetEffortColdGateB!Z\x1fzettel/proto/zettel/v1;zettelv1b\x06proto3"
 
 var (
 	file_zettel_v1_endpoint_set_effort_proto_rawDescOnce sync.Once
@@ -718,7 +847,7 @@ func file_zettel_v1_endpoint_set_effort_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_set_effort_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_set_effort_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_zettel_v1_endpoint_set_effort_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_zettel_v1_endpoint_set_effort_proto_goTypes = []any{
 	(*SetEffortRequest)(nil),              // 0: zettel.v1.SetEffortRequest
 	(*SetEffortResponse)(nil),             // 1: zettel.v1.SetEffortResponse
@@ -731,12 +860,14 @@ var file_zettel_v1_endpoint_set_effort_proto_goTypes = []any{
 	(*SetEffortNoSession)(nil),            // 8: zettel.v1.SetEffortNoSession
 	(*SetEffortNotSupported)(nil),         // 9: zettel.v1.SetEffortNotSupported
 	(*SetEffortVendorRefused)(nil),        // 10: zettel.v1.SetEffortVendorRefused
-	(*v1.WorkspaceRef)(nil),               // 11: workspace.v1.WorkspaceRef
-	(v11.AgentEffortLevel)(0),             // 12: conversation.v1.AgentEffortLevel
+	(*SetEffortCapabilitiesUnknown)(nil),  // 11: zettel.v1.SetEffortCapabilitiesUnknown
+	(*SetEffortColdGate)(nil),             // 12: zettel.v1.SetEffortColdGate
+	(*v1.WorkspaceRef)(nil),               // 13: workspace.v1.WorkspaceRef
+	(v11.AgentEffortLevel)(0),             // 14: conversation.v1.AgentEffortLevel
 }
 var file_zettel_v1_endpoint_set_effort_proto_depIdxs = []int32{
-	11, // 0: zettel.v1.SetEffortRequest.workspace:type_name -> workspace.v1.WorkspaceRef
-	12, // 1: zettel.v1.SetEffortRequest.effort:type_name -> conversation.v1.AgentEffortLevel
+	13, // 0: zettel.v1.SetEffortRequest.workspace:type_name -> workspace.v1.WorkspaceRef
+	14, // 1: zettel.v1.SetEffortRequest.effort:type_name -> conversation.v1.AgentEffortLevel
 	2,  // 2: zettel.v1.SetEffortResponse.success:type_name -> zettel.v1.SetEffortSuccess
 	3,  // 3: zettel.v1.SetEffortResponse.error:type_name -> zettel.v1.SetEffortError
 	4,  // 4: zettel.v1.SetEffortError.unknown_workspace:type_name -> zettel.v1.SetEffortUnknownWorkspace
@@ -746,11 +877,13 @@ var file_zettel_v1_endpoint_set_effort_proto_depIdxs = []int32{
 	8,  // 8: zettel.v1.SetEffortError.no_session:type_name -> zettel.v1.SetEffortNoSession
 	9,  // 9: zettel.v1.SetEffortError.not_supported:type_name -> zettel.v1.SetEffortNotSupported
 	10, // 10: zettel.v1.SetEffortError.vendor_refused:type_name -> zettel.v1.SetEffortVendorRefused
-	11, // [11:11] is the sub-list for method output_type
-	11, // [11:11] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	11, // 11: zettel.v1.SetEffortError.capabilities_unknown:type_name -> zettel.v1.SetEffortCapabilitiesUnknown
+	12, // 12: zettel.v1.SetEffortError.cold_gate:type_name -> zettel.v1.SetEffortColdGate
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_set_effort_proto_init() }
@@ -770,15 +903,18 @@ func file_zettel_v1_endpoint_set_effort_proto_init() {
 		(*SetEffortError_NoSession)(nil),
 		(*SetEffortError_NotSupported)(nil),
 		(*SetEffortError_VendorRefused)(nil),
+		(*SetEffortError_CapabilitiesUnknown)(nil),
+		(*SetEffortError_ColdGate)(nil),
 	}
 	file_zettel_v1_endpoint_set_effort_proto_msgTypes[7].OneofWrappers = []any{}
+	file_zettel_v1_endpoint_set_effort_proto_msgTypes[11].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_set_effort_proto_rawDesc), len(file_zettel_v1_endpoint_set_effort_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

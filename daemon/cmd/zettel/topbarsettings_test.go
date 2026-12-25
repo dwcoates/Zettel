@@ -379,6 +379,12 @@ var topbarSettingRefusals = func() []describedRefusal {
 				refusalCase{name: "no_session", err: armed(effort, "no_session", nil), want: "ws has no session to set an effort on"},
 				refusalCase{name: "not_supported", err: armed(effort, "not_supported", nil),
 					want: `ws's model does not accept the effort "high", or takes no effort level at all`},
+				refusalCase{name: "capabilities_unknown", err: armedWith(effort, "capabilities_unknown", map[string]any{"model": "opus"}),
+					want: `no session on ws's login has stated which efforts the model opus accepts, so the effort "high" cannot be checked; set it again once a session has run there`},
+				refusalCase{name: "capabilities_unknown with no model", err: armed(effort, "capabilities_unknown", nil),
+					want: `the model ws runs under is not recorded, so the effort "high" cannot be checked; set it again once its session has started`},
+				refusalCase{name: "cold_gate", err: armed(effort, "cold_gate", nil),
+					want: "ws is parked at its cold gate; set its effort once the gate is answered"},
 				refusalCase{name: "vendor_refused", err: armedWith(effort, "vendor_refused", map[string]any{"detail": "no"}),
 					want: `the vendor refused the effort "high" for ws (no)`}),
 			describe: func(e proto.Message) (string, error) {

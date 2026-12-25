@@ -915,11 +915,11 @@ a catalog, so model M could not be named."
 THE ARM IS THE REFUSAL, so an unset cause is a contract breach and an
 arm this codec does not know is refused as an unknown field.  The
 source-branch, subagent and close-after arms, `origin_fetch_failed',
-`origin_remote_missing' and `unknown_landing_target' are not decoded:
-a create cut from a source branch, forking a subagent, closing another
-workspace, cut from origin or naming a landing target is an agent\='s
-request, never the editor\='s, so one answering an editor create is a
-breach."
+`origin_remote_missing', `unknown_landing_target' and the two effort
+arms are not decoded: a create cut from a source branch, forking a
+subagent, closing another workspace, cut from origin, naming a landing
+target or naming a reasoning effort is an agent\='s request, never the
+editor\='s, so one answering an editor create is a breach."
   (let ((message "CreateWorkspaceError"))
     (zettel-workspace-wire-verbs--check-keys message json '(ungatedWithoutConsent noSlug briefMissing unknownRepository worktreeCreationFailed spawnFailed oneShotPolicyMissing namingFailed insideTemporaryDirectory unknownForkSource forkSourceHasNoConversation forkSourceHasNoFinishedTurn nameReserved nameHeld nameBranchExists invalidName unknownContextWorkspace unknownOwner unknownRequester parentNotOpen transferringAway standingDown modelNotInCatalog modelCatalogUnknown lifecycleConfigInvalid creationHookFailed))
     (list :cause
@@ -6775,7 +6775,7 @@ CAUSE a conversation.v1.VendorCallCause spelling such as
 (defconst zettel-workspace-wire-workspace-status-keys
   '(workspace name branch mergeTarget backlogged standing oneShot awaiting repository
     links relationship owner createdBy children longSummary shortSummary turnActivity disabled
-    finishRequest)
+    finishRequest model effort)
   "The JSON names of every WorkspaceStatus field workspace_status.proto declares.
 A test pins this list to the proto, so a field the daemon adds is accepted.")
 

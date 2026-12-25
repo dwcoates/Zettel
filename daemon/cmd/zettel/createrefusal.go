@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	zettelv1 "zettel/proto/zettel/v1"
+
+	"zettel/daemon/internal/effortlevel"
 )
 
 // describeCreateRefusal says in one plain sentence why no workspace was
@@ -93,6 +95,18 @@ func describeCreateRefusal(e *zettelv1.CreateWorkspaceError) (string, error) {
 	case *zettelv1.CreateWorkspaceError_ModelCatalogUnknown:
 		m := r.ModelCatalogUnknown
 		return fmt.Sprintf("no session on the login at %s has served a model catalog yet, so the model %s is unknown; create it without -model to run under the daemon's default", m.GetConfigDir(), m.GetModel()), nil
+	case *zettelv1.CreateWorkspaceError_EffortNotSupported:
+		m := r.EffortNotSupported
+		if len(m.GetAccepted()) == 0 {
+			return fmt.Sprintf("the model %s takes no reasoning effort at all, so not %s either; create it without -effort", m.GetModel(), effortlevel.Word(m.GetEffort())), nil
+		}
+		return fmt.Sprintf("the model %s does not accept the effort %s on the login at %s, only %s", m.GetModel(), effortlevel.Word(m.GetEffort()), m.GetConfigDir(), effortWordsOf(m.GetAccepted())), nil
+	case *zettelv1.CreateWorkspaceError_EffortCapabilitiesUnknown:
+		m := r.EffortCapabilitiesUnknown
+		if m.Model == nil {
+			return fmt.Sprintf("the model the forked conversation runs under is not recorded, so the effort %s cannot be checked; name one with -model, or create it without -effort", effortlevel.Word(m.GetEffort())), nil
+		}
+		return fmt.Sprintf("no session on the login at %s has stated which efforts the model %s accepts, so the effort %s cannot be checked; create it without -effort to run at the login's own", m.GetConfigDir(), m.GetModel(), effortlevel.Word(m.GetEffort())), nil
 	case *zettelv1.CreateWorkspaceError_LifecycleConfigInvalid:
 		return fmt.Sprintf("the repository's %s is unusable (%s), so its creation stage cannot be read", r.LifecycleConfigInvalid.GetPath(), r.LifecycleConfigInvalid.GetDetail()), nil
 	case *zettelv1.CreateWorkspaceError_CreationHookFailed:
