@@ -29,6 +29,7 @@ import (
 	"zettel/protohelpers/rosterwalk"
 
 	"zettel/daemon/internal/agentverbs"
+	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/ghrefs"
@@ -120,7 +121,17 @@ type cliDeps struct {
 	// stdin is what a verb reading its input from standard input reads (a
 	// deploy intake's dispatched problems).
 	stdin io.Reader
+	// pause waits PERIOD between two asks of one request, or until ctx ends.
+	pause func(ctx context.Context, period time.Duration) error
 }
+
+// movedAskPause is how long a request a handover interrupted waits before it
+// is asked again. NOTHING RESTS ON ITS LENGTH: whichever daemon the next ask
+// reaches answers it rightly at any instant. It only keeps the few
+// milliseconds between a daemon letting a workspace go and its standing
+// saying so (3.6ms, 2026-12-25) from being filled with asks. It is the pause
+// Emacs leaves a handover's refusal (host.el, 0.2s).
+const movedAskPause = 200 * time.Millisecond
 
 // productionCLIDeps reaches the real serving daemon.
 func productionCLIDeps() cliDeps {
@@ -142,6 +153,7 @@ func productionCLIDeps() cliDeps {
 		now:            time.Now,
 		home:           os.UserHomeDir,
 		stdin:          os.Stdin,
+		pause:          clock.Pause,
 	}
 }
 
@@ -1978,6 +1990,12 @@ func workspaceCompact(c *cliCall, args []string) int {
 // workspaceModel sets WS's model after compacting it
 // (zettel.v1.SetWorkspaceModel). It answers once the compaction has
 // finished and the model is set, which may be after WS's running turn ends.
+//
+// A DAEMON THAT HANDS WS OVER UNDER THE CALL IS ASKED PAST: the same request
+// goes out again under the same idempotency key, so whichever daemon serves WS
+// next awaits the compaction already submitted and sets the model. EACH ASK
+// DIALS ANEW: a connection kept from the last one still reaches the daemon
+// that is leaving, and a new one the daemon that now accepts.
 func workspaceModel(c *cliCall, args []string) int {
 	fs, stateDir := c.flags()
 	model := fs.String("model", "", "the model to set, a name from the catalog")
@@ -1996,8 +2014,22 @@ func workspaceModel(c *cliCall, args []string) int {
 	if !ok {
 		return exitFailure
 	}
-	resp, err := c.client.SetWorkspaceModel(c.ctx, connect.NewRequest(&zettelv1.SetWorkspaceModelRequest{
-		Workspace: ref, Requester: requester, Model: &conversationv1.AgentModel{Name: *model}}))
+	key, err := c.deps.mintKey("workspace-model")
+	if err != nil {
+		c.failed("mint the model change's idempotency key: %v", err)
+		return exitFailure
+	}
+	req := &zettelv1.SetWorkspaceModelRequest{Workspace: ref, Requester: requester, Model: &conversationv1.AgentModel{Name: *model}, IdempotencyKey: key}
+	resp, err := c.client.SetWorkspaceModel(c.ctx, connect.NewRequest(req))
+	for err == nil && resp.Msg.GetError().GetTransferringAway() != nil {
+		if err = c.deps.pause(c.ctx, movedAskPause); err != nil {
+			break
+		}
+		if !c.dial(*stateDir) {
+			return exitFailure
+		}
+		resp, err = c.client.SetWorkspaceModel(c.ctx, connect.NewRequest(req))
+	}
 	return answerDescribed(c, resp, err, func(msg *zettelv1.SetWorkspaceModelResponse) (string, error) {
 		return describeSetWorkspaceModelRefusal(named, *model, msg.GetError())
 	})

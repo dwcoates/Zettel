@@ -33,7 +33,7 @@ func (s *server) CompactWorkspace(
 	if done {
 		return answer(resp, cerr)
 	}
-	outcome, refused, err := s.submitCompaction(ctx, subject, req.Msg.GetInstructions())
+	outcome, refused, err := s.submitCompaction(ctx, subject, req.Msg.GetInstructions(), prompthandler.MintKey)
 	if err != nil {
 		return nil, fail(subject.Log, rpc, err)
 	}
@@ -50,19 +50,21 @@ func (s *server) CompactWorkspace(
 // submitCompaction submits the compaction of the resolved workspace to its
 // prompt queue, deferred behind its running turn: the ONE submission both
 // CompactWorkspace and SetWorkspaceModel make, so the two compact a workspace
-// the same way. A closed workspace or the queue's refusal answers REFUSED,
+// the same way. MINT answers the submission's idempotency key: a new one for
+// CompactWorkspace, the request's own for SetWorkspaceModel. A closed workspace or the queue's refusal answers REFUSED,
 // which the caller renders on its own rpc's error arms (closed, no_session and
 // cold_gate are spelled alike on both); any other failure answers err.
 func (s *server) submitCompaction(
 	ctx context.Context,
 	subject resolved,
 	instructions *zettelv1.CompactWorkspaceInstructions,
+	mint func(prefix string) (string, error),
 ) (outcome prompthandler.Outcome, refused error, err error) {
 	if subject.Record.Closed {
 		return prompthandler.Outcome{}, &workspace.Refusal{Arm: "finished", Reason: "a finished workspace runs no session to compact"}, nil
 	}
 	outcome, err = prompthandler.SubmitCompaction(ctx, s.deps.Prompts, subject.Record.ID, instructions.GetText(),
-		conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_COMPACT, prompthandler.MintKey, "workspace-compact")
+		conversationv1.PromptOrigin_PROMPT_ORIGIN_WORKSPACE_COMPACT, mint, "workspace-compact")
 	if errors.Is(err, prompthandler.ErrCompactionKey) {
 		return prompthandler.Outcome{}, nil, err
 	}

@@ -98,7 +98,7 @@ var lifecycleRefusals = func() []describedRefusal {
 				return describeCompactRefusal("ws", e.(*zettelv1.CompactWorkspaceError))
 			}},
 		{name: "set_model", empty: setModel, oneof: "cause",
-			cases: append(sharedWorkspaceCases(setModel, "", "unknown_workspace", "workspace_ref_mismatch"),
+			cases: append(sharedWorkspaceCases(setModel, "set the model again", "unknown_workspace", "workspace_ref_mismatch", "transferring_away"),
 				refusalCase{name: "finished", err: armed(setModel, "finished", nil), want: "ws is closed, so no session runs to compact or set a model on"},
 				refusalCase{name: "no_session", err: armed(setModel, "no_session", nil), want: "ws has no session to compact or set a model on"},
 				refusalCase{name: "cold_gate", err: armed(setModel, "cold_gate", nil),

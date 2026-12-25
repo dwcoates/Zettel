@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	conversationv1 "zettel/proto/conversation/v1"
 
 	"connectrpc.com/connect"
 	"golang.org/x/net/http2"
@@ -696,3 +697,44 @@ func TestPipeStreamAnswersATargetThatNoLongerAcceptsAsGone(t *testing.T) {
 type discardSink[Resp any] struct{}
 
 func (discardSink[Resp]) Send(*Resp) error { return nil }
+
+// TestAForwardedModelChangeIsHandedBackAtThePromotion pins that a model change
+// this daemon forwarded is not held to its answer once the successor accepts:
+// its caller is told to repeat it there.
+func TestAForwardedModelChangeIsHandedBackAtThePromotion(t *testing.T) {
+	// Arrange: the successor's compaction runs until the forward is cut.
+	there, _ := setModelHarness(t)
+	there.Turns.entered = make(chan struct{})
+	there.Turns.release = make(chan struct{})
+	t.Cleanup(func() { close(there.Turns.release) })
+	target := hostOf(t, there)
+	log := dlog.NewTestLogger()
+	here := newHarness(t, func(d *Deps) {
+		d.Log = &fakeSurfaces{global: log, workspace: log}
+		d.Ownership = &fakeOwnership{standing: workspace.StandingTransferringAway}
+		d.SuccessorAddress = func() string { return target }
+	})
+	type answer struct {
+		resp *connect.Response[zettelv1.SetWorkspaceModelResponse]
+		err  error
+	}
+	answered := make(chan answer, 1)
+	go func() {
+		resp, err := here.Unmarked.SetWorkspaceModel(context.Background(), connect.NewRequest(&zettelv1.SetWorkspaceModelRequest{
+			Workspace: ref(), Requester: userRequester(), Model: &conversationv1.AgentModel{Name: "opus"}, IdempotencyKey: "key-1"}))
+		answered <- answer{resp, err}
+	}()
+	<-there.Turns.entered
+
+	// Act
+	here.Server.(*server).EndPageStreams()
+
+	// Assert
+	got := <-answered
+	if got.err != nil || got.resp.Msg.GetError().GetTransferringAway() == nil {
+		t.Fatalf("SetWorkspaceModel = %v, %v; want transferring_away", got.resp, got.err)
+	}
+	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: "SetWorkspaceModel", Message: "answered a typed refusal"}); !ok {
+		t.Fatalf("records = %+v, want the hand-back at INFO", log.Records())
+	}
+}

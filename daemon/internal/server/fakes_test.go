@@ -141,6 +141,10 @@ type fakeDB struct {
 	// workspaceLinksErr fails the read.
 	workspaceLinks    map[ids.WorkspaceID][]wsm.WorkspaceLink
 	workspaceLinksErr error
+	// turnCloses are the turns with a recorded close (TurnCloses);
+	// turnClosesErr fails the read.
+	turnCloses    map[ids.TurnID]wsm.RecordedClose
+	turnClosesErr error
 	// bypass is each workspace's queue-bypass standing, and bypassErr fails
 	// its read.
 	bypass map[ids.WorkspaceID]wsm.QueueBypass
@@ -406,6 +410,10 @@ func (f *fakeDB) ForgetTestCases(_ context.Context, id ids.WorkspaceID, cases []
 	return before - len(f.testCases[id]), nil
 }
 
+func (f *fakeDB) TurnCloses(context.Context, ids.WorkspaceID, []ids.TurnID) (map[ids.TurnID]wsm.RecordedClose, error) {
+	return f.turnCloses, f.turnClosesErr
+}
+
 func (f *fakeDB) ListRepositories(context.Context) ([]wsm.Repository, error) {
 	if f.listRepositoriesErr != nil {
 		return nil, f.listRepositoriesErr
@@ -503,6 +511,8 @@ func (f *fakeDB) FeedTextScale(context.Context) (float64, error) {
 type fakeOwnership struct {
 	standing workspace.Standing
 	err      error
+	// adoptErr fails AwaitAdopted alone.
+	adoptErr error
 }
 
 func (f *fakeOwnership) Standing(context.Context, ids.WorkspaceID) (workspace.Standing, error) {
@@ -510,6 +520,9 @@ func (f *fakeOwnership) Standing(context.Context, ids.WorkspaceID) (workspace.St
 }
 
 func (f *fakeOwnership) AwaitAdopted(context.Context, ids.WorkspaceID) (workspace.Standing, error) {
+	if f.adoptErr != nil {
+		return f.standing, f.adoptErr
+	}
 	return f.standing, f.err
 }
 
@@ -1443,6 +1456,8 @@ type fakePrompts struct {
 	outcome  prompthandler.Outcome
 	err      error
 	lastSaid *conversationv1.UserSaid
+	// lastKey is the idempotency key the last submission was handed with.
+	lastKey string
 	// lastDelivery is the delivery the last submission was handed with.
 	lastDelivery wsm.Delivery
 	// lastOrigin is the origin the last submission was handed with.
@@ -1471,9 +1486,10 @@ func (f *fakePrompts) SubmitThreadQuestion(_ context.Context, ws ids.WorkspaceID
 	return f.outcome, f.err
 }
 
-func (f *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, _ string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (f *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
 	f.lastWorkspace = ws
 	f.lastSaid = said
+	f.lastKey = key
 	f.lastSentBy = sentBy
 	f.lastDelivery = delivery
 	f.lastOrigin = origin

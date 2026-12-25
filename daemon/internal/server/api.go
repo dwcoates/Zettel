@@ -543,10 +543,13 @@ type server struct {
 	// (PageAttachment.sequence): never reissued, so a call left over from a
 	// page's earlier attachment is told apart from its current one's.
 	pageSeq uint64
-	// pagesHandedOff is set once the successor accepts on the shared address
-	// (EndPageStreams): every page stream here is ended for it, and one that
-	// attaches after is ended at once.
-	pagesHandedOff bool
+	// handedOff ends once the successor accepts on the shared address
+	// (EndPageStreams): every page stream here is ended for it, one that
+	// attaches after is ended at once, and a repeatable call being forwarded
+	// is handed back to its caller (forwardRepeatable).
+	handedOff context.Context
+	// handOff ends handedOff.
+	handOff context.CancelFunc
 	// pagePresence counts what holds each page id connected to this daemon:
 	// its own stream here (attachPage), and every relayed subscription
 	// another daemon runs here for it (holdRelayedPage). The opens are told
@@ -812,7 +815,10 @@ func New(deps Deps) (Server, error) {
 	}
 
 	life, cancel := context.WithCancel(context.Background())
+	handedOff, handOff := context.WithCancel(context.Background())
 	s := &server{
+		handedOff:               handedOff,
+		handOff:                 handOff,
 		addressedPushes:         publish.StreamPushes,
 		deps:                    deps,
 		log:                     deps.Log.Global(),

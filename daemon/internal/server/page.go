@@ -176,7 +176,7 @@ func (s *server) attachPage(id string, ctx context.Context, cancel context.Cance
 	// daemon stopped accepting, and reached here after EndPageStreams) is
 	// handed off at once, so no page is left on a daemon that is not the one
 	// accepting.
-	if s.pagesHandedOff {
+	if s.handedOff.Err() != nil {
 		p.handOffOnce.Do(func() { close(p.handOff) })
 	}
 	s.pages[id] = p
@@ -387,7 +387,7 @@ func (s *server) WatchPage(
 // however long this daemon goes on serving workspaces still busy here.
 func (s *server) EndPageStreams() {
 	s.mu.Lock()
-	s.pagesHandedOff = true
+	s.handOff()
 	pages := make([]*pageStream, 0, len(s.pages))
 	for _, p := range s.pages {
 		pages = append(pages, p)

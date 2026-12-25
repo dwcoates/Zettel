@@ -1827,6 +1827,9 @@ func validateSetWorkspaceModelRequest(req *zettelv1.SetWorkspaceModelRequest) *c
 	if err := validateWorkspaceRequester("requester", req.GetRequester()); err != nil {
 		return err
 	}
+	if req.GetIdempotencyKey() == "" {
+		return invalid("idempotency_key", "an idempotency key is required")
+	}
 	return validateAgentModel("model", req.GetModel())
 }
 

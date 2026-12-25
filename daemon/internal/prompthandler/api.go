@@ -52,10 +52,21 @@ var (
 	// ErrFeedNotInWorkspace is an echoed FeedId belonging to another workspace.
 	ErrFeedNotInWorkspace = errors.New("prompthandler: the addressed feed belongs to another workspace")
 	// ErrDuplicateSubmission is a retried request whose idempotency key is
-	// already claimed. The claim answers with the turn already minted, so the
-	// retry is not a second turn.
+	// already claimed. The claim answers with the turn already minted
+	// (DuplicateSubmission), so the retry is not a second turn.
 	ErrDuplicateSubmission = errors.New("prompthandler: that idempotency key already claimed a turn")
 )
+
+// DuplicateSubmission is the ErrDuplicateSubmission Submit answers, naming the
+// turn the key's earlier submission runs as, so a caller repeating a request
+// can await that turn.
+type DuplicateSubmission struct {
+	Turn ids.TurnID
+}
+
+func (d *DuplicateSubmission) Error() string { return ErrDuplicateSubmission.Error() }
+
+func (d *DuplicateSubmission) Unwrap() error { return ErrDuplicateSubmission }
 
 // WithRedrive marks ctx's submission as a re-drive of an attempt its caller
 // already made under the same idempotency key -- the held-prompt ingress's
