@@ -665,20 +665,18 @@ func TestALandingClearsTheFinishsCover(t *testing.T) {
 	}
 }
 
-func TestTheMigrationReadsAnEarlierDeployingFinishAsUncovered(t *testing.T) {
-	// Arrange
-	path := fixtureAt(t, 206)
-	execRaw(t, path, `INSERT INTO deploy_remediation_finishes (workspace_id, repo_key, step, step_at, started_at) VALUES ('remedy', '/w/doom', 'deploying', 1, 1)`)
+// deployingFinishRows is a remediation's finish, deploying before coverage was
+// recorded.
+var deployingFinishRows = commonCarry.rows("a deploying remediation finish", 206, func(_ *testing.T, write rowWriter) {
+	write(`INSERT INTO deploy_remediation_finishes (workspace_id, repo_key, step, step_at, started_at) VALUES ('remedy', '/w/doom', 'deploying', 1, 1)`)
+})
 
+func TestTheMigrationReadsAnEarlierDeployingFinishAsUncovered(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-206 database: %v", err)
-	}
-	defer handle.Close()
+	s := deployingFinishRows.open(t)
 
 	// Assert
-	if step, covered := finishCovered(t, handle, "remedy"); step != RemediationDeploying || covered {
+	if step, covered := finishCovered(t, s, "remedy"); step != RemediationDeploying || covered {
 		t.Fatalf("finish at %s covered %v, want deploying and uncovered", step, covered)
 	}
 }

@@ -34,7 +34,7 @@ import (
 // last did real work, in nanoseconds; NULL when it never has. Each existing
 // row is filled from last_activity_at, the latest turn start or close, which
 // no bring-up ever moved. IT IS ADDITIVE: the previous build's writes name no
-// such column. The fresh-file schema appends this same text (schema.go).
+// such column. The fresh-file schema appends this same text (schemareplay_test.go).
 const lastWorkDDL = `
 ALTER TABLE workspaces ADD COLUMN last_work_at INTEGER;
 UPDATE workspaces SET last_work_at = last_activity_at;

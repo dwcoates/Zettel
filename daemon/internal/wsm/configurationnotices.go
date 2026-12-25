@@ -22,7 +22,7 @@ import (
 // tells the workspace again.
 
 // configurationNoticesDDL is the layout-235 step and the table a fresh file
-// creates (schema.go). IT IS ADDITIVE: one new table the previous build
+// creates (schemareplay_test.go). IT IS ADDITIVE: one new table the previous build
 // never names.
 const configurationNoticesDDL = `
 CREATE TABLE configuration_notices (

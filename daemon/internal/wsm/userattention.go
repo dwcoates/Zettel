@@ -14,7 +14,7 @@ import (
 // workspace a prompt, and when they last opened a fold themselves. The
 // deploy's fold sweep reads both to leave what the user is working in
 // unfolded (internal/foldsweep). The fresh-file schema appends this same
-// text (schema.go), so a migrated file and a created one cannot differ.
+// text (schemareplay_test.go), so a migrated file and a created one cannot differ.
 //
 // IT IS ADDITIVE: a new table the previous build never names. A row keys a
 // kind and a target id, not a foreign key: a stamp of a target since deleted

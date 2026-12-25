@@ -11,7 +11,7 @@ import "context"
 
 // workspaceUntoldNoticesDDL is the layout-70 addition: one row per subscriber
 // and followed workspace (untold.go). The fresh-file schema appends this same
-// text (schema.go), so a migrated file and a created one cannot differ.
+// text (schemareplay_test.go), so a migrated file and a created one cannot differ.
 const workspaceUntoldNoticesDDL = `
 CREATE TABLE workspace_untold_notices (
   subscriber TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,

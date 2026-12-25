@@ -5,6 +5,7 @@ import (
 	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
+	frontendv1 "zettel/proto/frontend/v1"
 	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/daemon/internal/pullrefs"
@@ -40,6 +41,11 @@ type DB interface {
 	// ApplyContracts applies the contract steps a joining open left, once the
 	// daemon serves alone (MigrationContract).
 	ApplyContracts(ctx context.Context) error
+	// RecordAlone states that this daemon is the only one on the file, so no
+	// build from before its layout reads it again (alone.go). Alone answers
+	// the latch it closes.
+	RecordAlone(ctx context.Context) error
+	Alone() <-chan struct{}
 	// Changes reports every commit to the database, by this process or any
 	// other daemon on the same file, until ctx ends or the stop it answers is
 	// called: nil once per commit (commits that land before the reader takes
@@ -1391,6 +1397,10 @@ type DB interface {
 	// open or resolved — the read that keeps a verdict replayed from history
 	// from being raised afresh on every boot.
 	FaultRecorded(ctx context.Context, m FaultMatch) (bool, error)
+	// PruneResolvedFaults drops every fault of kinds resolved before before, in
+	// short steps, and answers how many went. An open fault is never dropped,
+	// and a kind FaultRecorded is asked about is never named.
+	PruneResolvedFaults(ctx context.Context, kinds []string, before time.Time) (int64, error)
 
 	// PutDrainSchedule puts a drain schedule in force, replacing any current
 	// one.
@@ -1414,6 +1424,17 @@ type DB interface {
 	// workspace and id selects, over a scope of workspaces or all of them
 	// (durablefeedrows.go).
 	MatchDurableFeedRows(ctx context.Context, scope []WorkspaceID, match func(WorkspaceID, string) bool) ([]DurableFeedRow, error)
+
+	// PutMergeTestsRunOutput stores the painted output of the merge test run
+	// drawn at one durable row, before the row that marks it is published, and
+	// answers whether it did: while an older build can still read the file it
+	// does not, and the run keeps its output inline (mergetestsrunoutput.go).
+	PutMergeTestsRunOutput(ctx context.Context, id WorkspaceID, rowID string, output *frontendv1.FeedMergeTestsRunPaintedOutput) (stored bool, err error)
+	// MoveMergeTestsRunOutputs moves the output of the runs stored before the
+	// file was this build's alone out of their rows, once.
+	MoveMergeTestsRunOutputs(ctx context.Context) error
+	// MergeTestsRunOutput reads one run's stored output, false when none is.
+	MergeTestsRunOutput(ctx context.Context, id WorkspaceID, rowID string) (*frontendv1.FeedMergeTestsRunPaintedOutput, bool, error)
 
 	// PutFeedTextScale persists the single daemon-global feed text zoom.
 	PutFeedTextScale(ctx context.Context, scale float64) error

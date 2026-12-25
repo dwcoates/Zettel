@@ -74,11 +74,8 @@ func TestTheAsyncMergeRetirementDropsEveryRetiredShape(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			path := fixtureAt(t, 221)
-
-			// Act
-			execRaw(t, path, migrationTo(t, 222).DDL)
+			// Act: the build of this fixture applies the step last.
+			path := fixtureAt(t, 222)
 
 			// Assert
 			if got := columnCount(t, path, tt.table, tt.columns...); got != 0 {
@@ -91,11 +88,8 @@ func TestTheAsyncMergeRetirementDropsEveryRetiredShape(t *testing.T) {
 func TestTheAsyncMergeRetirementDropsTheAsyncTables(t *testing.T) {
 	for _, table := range []string{"async_merge_requests", "owed_handbacks", "removed_merge_workspaces"} {
 		t.Run(table, func(t *testing.T) {
-			// Arrange
-			path := fixtureAt(t, 221)
-
-			// Act
-			execRaw(t, path, migrationTo(t, 222).DDL)
+			// Act: the build of this fixture applies the step last.
+			path := fixtureAt(t, 222)
 
 			// Assert
 			if got := rawScalar[int](t, path, `SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, table); got != 0 {
@@ -106,11 +100,8 @@ func TestTheAsyncMergeRetirementDropsTheAsyncTables(t *testing.T) {
 }
 
 func TestTheAsyncMergeRetirementKeepsTheLandingEffects(t *testing.T) {
-	// Arrange
-	path := fixtureAt(t, 221)
-
-	// Act
-	execRaw(t, path, migrationTo(t, 222).DDL)
+	// Act: the build of this fixture applies the step last.
+	path := fixtureAt(t, 222)
 
 	// Assert
 	if got := columnCount(t, path, "workspaces", landingEffectColumns...); got != len(landingEffectColumns) {

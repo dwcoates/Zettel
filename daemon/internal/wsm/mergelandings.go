@@ -36,8 +36,8 @@ import (
 // apart from one in which nothing landed. IT IS ADDITIVE: two new tables the
 // previous build never names.
 //
-// The fresh-file schema appends this same text (schema.go), so a migrated file
-// and a created one cannot differ.
+// The fresh schema's replay appends this same text (schemareplay_test.go), so a
+// migrated file and a created one cannot differ.
 const mergeLandingsDDL = `
 CREATE TABLE merge_landings (
   repo_key       TEXT NOT NULL,
@@ -56,8 +56,14 @@ CREATE TABLE merge_landings_recording (
   began_at INTEGER NOT NULL
 );
 INSERT INTO merge_landings_recording (id, began_at)
-  VALUES (1, CAST((julianday('now') - 2440587.5) * 86400000000000 AS INTEGER));
+  VALUES (1, ` + recordingBeganAtSQL + `);
 `
+
+// recordingBeganAtSQL is the instant the statement runs, in unix nanoseconds.
+// The generated fresh schema carries this expression, never a value of it, so
+// a fresh file's recording begins when the file is made (schema_test.go,
+// creationValues).
+const recordingBeganAtSQL = `CAST((julianday('now') - 2440587.5) * 86400000000000 AS INTEGER)`
 
 // mergeLandingsDurationVersionDDL is the layout-226 addition: how long a
 // queue landing took from its enqueue to its landing (duration, ns) and the
@@ -66,7 +72,7 @@ INSERT INTO merge_landings_recording (id, began_at)
 // duration from what the daemon recorded. Both are NULL for a landing recorded
 // before this layout and for any landing that is not the queue's or moved no
 // version. IT IS ADDITIVE: the previous build names neither column. The
-// fresh-file schema appends this same text (schema.go).
+// fresh-file schema appends this same text (schemareplay_test.go).
 const mergeLandingsDurationVersionDDL = `
 ALTER TABLE merge_landings ADD COLUMN duration INTEGER;
 ALTER TABLE merge_landings ADD COLUMN version TEXT;
@@ -82,7 +88,7 @@ ALTER TABLE merge_landings ADD COLUMN version TEXT;
 // times in two releases). Every landing recorded before this layout was told
 // its verdict by the releases since, so the backfill marks them all. IT IS
 // ADDITIVE: the previous build never names the column. The fresh-file schema
-// appends this same text (schema.go).
+// appends this same text (schemareplay_test.go).
 const mergeLandingsJudgedDDL = `
 ALTER TABLE merge_landings ADD COLUMN judged_at INTEGER;
 UPDATE merge_landings SET judged_at = landed_at;

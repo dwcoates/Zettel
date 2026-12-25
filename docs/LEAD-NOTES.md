@@ -220,6 +220,13 @@ Its brief names this file, and it is the lead's to write.
   the cause. The record now names what was read last (`last_received`,
   `last_arm`, `last_subscription`, `pushes`), and the daemon's `WatchPage` end
   says `ending_sent`: read both before anything else when it is seen again.
+  Seen again on 2026-12-25 17:16:20, on the same workspace's page: the record
+  read the pushed object's `$typeName` as `WatchDaemonResponse`, the stream's
+  own type, while the library's `assertOwn` had just read the same object's
+  `$typeName` as `WatchPageResponse`. So the daemon and the page's routing
+  handed over the right message, and two reads of one object's type disagreed.
+  A fault in the page's JavaScript engine would explain that, but no record
+  confirms it. The page drew the stream afresh within the same second.
 - A `daemon.merge.remediate` error `has no live session to await turn` on a
   successor within seconds of its takeover, preceded by `daemon.merge.review`
   "takes up a merge no handover gave this daemon" for the same workspace and

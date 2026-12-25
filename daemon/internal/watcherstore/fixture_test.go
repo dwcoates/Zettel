@@ -15,7 +15,7 @@ import (
 // THE DAEMON'S SIDE OF EVERY CASE IS THE REAL STATE STORE
 // (watcherstoretest): the attach reads the daemon's own schema.
 
-// daemonTemplate is a fresh daemon file built from the shared template.
+// copyFile copies FROM to TO.
 func copyFile(t *testing.T, from, to string) { watcherstoretest.CopyFile(t, from, to) }
 
 // testGuard admits the workspaces a case registers under DIR.

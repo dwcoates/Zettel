@@ -2440,10 +2440,8 @@ export function openAtNewest(content: HTMLElement): void {
  * while CONTENT is not laid out (detached, or under a hidden ancestor).
  */
 function pinToNewest(content: HTMLElement): boolean {
-  if (!content.isConnected || content.getClientRects().length === 0) return false;
-  const bubble = content.closest<HTMLElement>(BUBBLE_FOLD_SELECTOR);
-  if (bubble === null) throw new Error("scroll: a merge tab's output was opened outside a sub-feed bubble");
-  const box = ancestorMatching<HTMLElement>(content, bubble, (node) => isScrollBox(domMetrics(node)));
+  if (!isLaidOut(content)) return false;
+  const box = outputBox(content);
   if (box === null) {
     log.debug("an opened merge tab's output is short enough to show whole", {
       operation: "scroll.open-at-newest",
@@ -2451,16 +2449,49 @@ function pinToNewest(content: HTMLElement): boolean {
     });
     return true;
   }
-  const delta =
-    box === content
-      ? tailGap(box)
-      : content.getBoundingClientRect().bottom - (box.getBoundingClientRect().top + box.clientTop + box.clientHeight);
+  const delta = newestGap(content, box);
   box.scrollTop += delta;
   log.debug("an opened merge tab's output shows its newest page", {
     operation: "scroll.open-at-newest",
     context: { content: nodeLabel(content), box: nodeLabel(box), moved: true, delta: Math.round(delta) },
   });
   return true;
+}
+
+/**
+ * Run FILL, which draws the rest of what an opened merge tab's CONTENT shows:
+ * a run's stored output, which arrives a moment after its tab opened. IT IS THE
+ * SAME OPENING (`openAtNewest`), finished: where CONTENT still shows its newest
+ * page, it shows the filled content's newest page after, and a reader who
+ * scrolled away in that moment is left where they are. Content not laid out yet
+ * is still waited on by its opening, which finds it filled.
+ */
+export function finishOpeningAtNewest(content: HTMLElement, fill: () => void): void {
+  const box = isLaidOut(content) ? outputBox(content) : null;
+  const atNewest = isLaidOut(content) && (box === null || newestGap(content, box) < PIN_PX);
+  fill();
+  if (atNewest) pinToNewest(content);
+}
+
+/** Whether CONTENT is laid out: neither detached nor under a hidden ancestor. */
+function isLaidOut(content: HTMLElement): boolean {
+  return content.isConnected && content.getClientRects().length > 0;
+}
+
+/**
+ * The box a merge tab's CONTENT scrolls in: the nearest one at or above it
+ * inside its sub-feed bubble, or null when nothing there scrolls.
+ */
+function outputBox(content: HTMLElement): HTMLElement | null {
+  const bubble = content.closest<HTMLElement>(BUBBLE_FOLD_SELECTOR);
+  if (bubble === null) throw new Error("scroll: a merge tab's output was opened outside a sub-feed bubble");
+  return ancestorMatching<HTMLElement>(content, bubble, (node) => isScrollBox(domMetrics(node)));
+}
+
+/** How far below BOX's bottom edge CONTENT's end stands. */
+function newestGap(content: HTMLElement, box: HTMLElement): number {
+  if (box === content) return tailGap(box);
+  return content.getBoundingClientRect().bottom - (box.getBoundingClientRect().top + box.clientTop + box.clientHeight);
 }
 
 /**

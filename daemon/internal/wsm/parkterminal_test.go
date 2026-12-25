@@ -3,8 +3,6 @@ package wsm
 import (
 	"context"
 	"testing"
-
-	"zettel/daemon/internal/dlog"
 )
 
 func TestTheParkedTerminalStepRewritesBothOldParks(t *testing.T) {
@@ -70,6 +68,17 @@ func TestTheParkedTerminalStepIsBreaking(t *testing.T) {
 	}
 }
 
+// oldParkRows is a session parked by each of the two old parks, in a workspace
+// named for its kind.
+var oldParkRows = commonCarry.rows("the two old parks", 106, func(_ *testing.T, write rowWriter) {
+	for i, kind := range []string{"hibernated", "keepalive_cycle"} {
+		write(`INSERT INTO workspaces (id, repo_id, dir, name, branch, parent_branch, closed, attention, is_current, created_at, place)
+			VALUES (?, 'repo-1', '/tmp/' || ?, ?, ?, 'master', 0, 0, 0, 1, ?)`, "ws-"+kind, kind, kind, kind, 50+i)
+		write(`INSERT INTO sessions (workspace_id, host_session_id, vendor_session_id, config_dir, model, permission_mode, started_at, last_engagement_at, terminal_kind, terminal_detail, terminal_at)
+			VALUES (?, 'h', 'v', '/c', 'opus', 'auto', 1, 1, ?, 'why', 7)`, "ws-"+kind, kind)
+	}
+})
+
 func TestAMigratedParkReadsAsTheOnePark(t *testing.T) {
 	tests := []struct {
 		name string
@@ -81,14 +90,10 @@ func TestAMigratedParkReadsAsTheOnePark(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			path := fixtureAt(t, 106)
-			execRaw(t, path, `INSERT INTO sessions (workspace_id, host_session_id, vendor_session_id, config_dir, model, permission_mode, started_at, last_engagement_at, terminal_kind, terminal_detail, terminal_at)
-				VALUES (?, 'h', 'v', '/c', 'opus', 'auto', 1, 1, ?, 'why', 7)`, string(fixtureWorkspaceID), tt.kind)
-			db := openStoreAt(t, path, dlog.NewTestLogger())
-			t.Cleanup(func() { db.Close() })
+			db := oldParkRows.open(t)
 
 			// Act
-			session, found, err := db.Session(context.Background(), fixtureWorkspaceID)
+			session, found, err := db.Session(context.Background(), WorkspaceID("ws-"+tt.kind))
 
 			// Assert
 			if err != nil || !found {

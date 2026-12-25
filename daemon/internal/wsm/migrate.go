@@ -581,6 +581,13 @@ var migrations = []migration{
 	// IT IS ADDITIVE: two nullable columns the previous build never names
 	// (queuelabel.go).
 	{To: 269, Name: "queue_label", Kind: MigrationAdditive, DDL: queueLabelDDL},
+	// IT IS ADDITIVE: an index the previous build's statements never name, and
+	// which only speeds the ones it serves (faults.go).
+	{To: 270, Name: "open_faults_index", Kind: MigrationAdditive, DDL: openFaultsIndexDDL},
+	// IT IS ADDITIVE: two tables and a nullable column the previous build never
+	// names. The rows that move into the first are moved later, once no older
+	// build reads them (mergetestsrunoutput.go, alone.go).
+	{To: 271, Name: "merge_tests_run_outputs", Kind: MigrationAdditive, DDL: mergeTestsRunOutputsDDL},
 }
 
 // coldGateHoldsDDL is the layout-265 rewrite (owner ruling, 2026-12-22): a
@@ -652,7 +659,7 @@ const mergeQueueFrontDDL = `
 ALTER TABLE merge_queue ADD COLUMN source_front INTEGER NOT NULL DEFAULT 0;
 `
 
-// workspacePlaceDDL adds the registry order (schema.go's `place`) and seeds it
+// workspacePlaceDDL adds the registry order (schemareplay_test.go's `place`) and seeds it
 // from the tab order the bar drew before places existed, so the first bar
 // after the upgrade looks exactly like the last one before it: repository
 // sections by name, each section's rows by priority (strongest first,
@@ -707,7 +714,7 @@ END;
 // daemon's.
 //
 // Like the other column-add steps this ALTER cannot reuse the fresh-file DDL:
-// the fresh-file table declares the column inline in schema.go.
+// the fresh-file table declares the column inline in schemareplay_test.go.
 const repositoriesFoldedDDL = `
 ALTER TABLE repositories ADD COLUMN folded INTEGER NOT NULL DEFAULT 0;
 `
@@ -721,7 +728,7 @@ ALTER TABLE repositories ADD COLUMN folded INTEGER NOT NULL DEFAULT 0;
 // column and needs no DDL.
 //
 // Like the other column-add steps this ALTER cannot reuse the fresh-file DDL:
-// the fresh-file table declares the columns inline in schema.go.
+// the fresh-file table declares the columns inline in schemareplay_test.go.
 const mergeQueueSourceDDL = `
 ALTER TABLE merge_queue ADD COLUMN source_kind INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE merge_queue ADD COLUMN source_keep_open INTEGER NOT NULL DEFAULT 0;
@@ -736,7 +743,7 @@ ALTER TABLE merge_queue ADD COLUMN source_branch TEXT;
 // build before this one held an act durably or coalesced a prompt.
 //
 // Like the other column-add steps this ALTER cannot reuse the fresh-file DDL:
-// the fresh-file table declares the columns inline in schema.go.
+// the fresh-file table declares the columns inline in schemareplay_test.go.
 const heldPromptsActDDL = `
 ALTER TABLE held_prompts ADD COLUMN act_kind TEXT;
 ALTER TABLE held_prompts ADD COLUMN act_value TEXT;
@@ -752,7 +759,7 @@ ALTER TABLE held_prompts ADD COLUMN coalesced INTEGER NOT NULL DEFAULT 0;
 // its live state until its next turn ends.
 //
 // Like the other column-add steps this ALTER cannot reuse the fresh-file DDL:
-// the fresh-file table declares the columns inline in schema.go.
+// the fresh-file table declares the columns inline in schemareplay_test.go.
 const turnResultDDL = `
 ALTER TABLE workspaces ADD COLUMN result_end TEXT;
 ALTER TABLE workspaces ADD COLUMN result_read INTEGER NOT NULL DEFAULT 0;
@@ -765,7 +772,7 @@ ALTER TABLE workspaces ADD COLUMN result_read INTEGER NOT NULL DEFAULT 0;
 // could hold a prompt any other way.
 //
 // Like the other column-add steps this ALTER cannot reuse the fresh-file DDL:
-// the fresh-file table declares the column inline in schema.go.
+// the fresh-file table declares the column inline in schemareplay_test.go.
 const heldPromptsDeliveryDDL = `
 ALTER TABLE held_prompts ADD COLUMN delivery INTEGER NOT NULL DEFAULT 0;
 `
@@ -784,7 +791,7 @@ ALTER TABLE held_prompts ADD COLUMN delivery INTEGER NOT NULL DEFAULT 0;
 // a retry of it is re-driven, which is exactly the rule this build enforces.
 //
 // Like the other column-add steps this ALTER cannot reuse the fresh-file DDL:
-// the fresh-file table declares the column inline in schema.go.
+// the fresh-file table declares the column inline in schemareplay_test.go.
 const acceptedAtDDL = `
 ALTER TABLE idempotency_keys ADD COLUMN accepted_at INTEGER;
 UPDATE idempotency_keys SET accepted_at = claimed_at
@@ -801,7 +808,7 @@ WHERE turn_id IN (SELECT id FROM turns) OR turn_id IN (SELECT turn_id FROM held_
 // turn — so it is a workspace column beside last_selected_at and merged_at.
 //
 // Like the other column-add steps this ALTER cannot reuse the fresh-file DDL:
-// the fresh-file table declares the column inline in schema.go. One meaning,
+// the fresh-file table declares the column inline in schemareplay_test.go. One meaning,
 // two spellings that must not drift, which is why both name the same column
 // with the same type.
 const lastActivityAtDDL = `

@@ -57,6 +57,7 @@ import {
   type RevealGeometry,
   heldRowName,
   entryOf,
+  finishOpeningAtNewest,
   openAtNewest,
 } from "../src/scroll.js";
 import { captureLogRecords, forwardedRecord, type LogCapture } from "./log-capture.js";
@@ -5314,6 +5315,73 @@ describe("openAtNewest", () => {
     // Assert
     const record = await forwardedRecord(capture, "scroll.open-at-newest");
     expect(record.context).toMatchObject({ moved: true, delta: 700 });
+  });
+});
+
+describe("finishOpeningAtNewest", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
+  /** A laid-out 300px scroll box in a sub-feed bubble, holding HEIGHT px. */
+  function outputView(height: number): { view: HTMLElement; grow: (to: number) => void } {
+    const bubble = document.createElement("div");
+    bubble.className = "tool-card bubble-fold";
+    const view = document.createElement("div");
+    bubble.append(view);
+    document.body.append(bubble);
+    view.getClientRects = () => [boxRect({ top: 0, height: 300 })] as unknown as DOMRectList;
+    view.getBoundingClientRect = () => boxRect({ top: 0, height: 300 });
+    view.style.overflowY = "auto";
+    Object.defineProperty(view, "clientHeight", { value: 300, configurable: true });
+    const grow = (to: number): void => {
+      Object.defineProperty(view, "scrollHeight", { value: to, configurable: true });
+    };
+    grow(height);
+    return { view, grow };
+  }
+
+  it("shows the filled content's newest page when the opening's still showed", () => {
+    // Arrange — opened at the end of its suites.
+    const { view, grow } = outputView(1000);
+    openAtNewest(view);
+    // Act
+    finishOpeningAtNewest(view, () => grow(5000));
+    // Assert
+    expect(view.scrollTop).toBe(4700);
+  });
+
+  it("shows the newest page of content that was too short to scroll before it filled", () => {
+    // Arrange
+    const { view, grow } = outputView(200);
+    openAtNewest(view);
+    // Act
+    finishOpeningAtNewest(view, () => grow(5000));
+    // Assert
+    expect(view.scrollTop).toBe(4700);
+  });
+
+  it("leaves a reader who scrolled away where they are", () => {
+    // Arrange
+    const { view, grow } = outputView(1000);
+    openAtNewest(view);
+    view.scrollTop = 100;
+    // Act
+    finishOpeningAtNewest(view, () => grow(5000));
+    // Assert
+    expect(view.scrollTop).toBe(100);
+  });
+
+  it("fills content that is not laid out yet and leaves the move to its opening", () => {
+    // Arrange
+    const view = document.createElement("div");
+    let filled = false;
+    // Act
+    finishOpeningAtNewest(view, () => {
+      filled = true;
+    });
+    // Assert
+    expect([filled, view.scrollTop]).toEqual([true, 0]);
   });
 });
 

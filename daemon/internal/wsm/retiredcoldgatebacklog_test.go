@@ -1,7 +1,6 @@
 package wsm
 
 import (
-	"context"
 	"testing"
 )
 
@@ -34,7 +33,7 @@ func TestTheColdGateBacklogRetirementKeepsEveryBacklog(t *testing.T) {
 			path := coldGateBackloggedFixture(t)
 
 			// Act
-			handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+			handle, err := openForward(t, path)
 			if err != nil {
 				t.Fatalf("Open: %v", err)
 			}

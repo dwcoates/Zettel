@@ -86,7 +86,7 @@ func FindSlackThreadSubscription(subs []SlackThreadSubscription, thread slacklin
 // notices, the pull request each link names (a link's ownership is layout
 // 92's, linkOwnershipDDL), and the failure of each repository's main sync
 // last told (mainsync.go). The
-// fresh-file schema appends this same text (schema.go), so a migrated file
+// fresh-file schema appends this same text (schemareplay_test.go), so a migrated file
 // and a created one cannot differ.
 const pullRequestsDDL = `
 CREATE TABLE pull_request_subscriptions (
@@ -129,7 +129,7 @@ ALTER TABLE workspace_links ADD COLUMN pr_number INTEGER;
 
 // githubMergeQueuesDDL is the layout-104 addition: the subscriptions and
 // their owed notices. The fresh-file schema appends this same text
-// (schema.go), so a migrated file and a created one cannot differ.
+// (schemareplay_test.go), so a migrated file and a created one cannot differ.
 const githubMergeQueuesDDL = `
 CREATE TABLE github_merge_queue_subscriptions (
   subscriber        TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -168,7 +168,7 @@ UPDATE pull_request_subscriptions SET events = events | 64 WHERE origin = 'owned
 
 // githubWorkflowRunsDDL is the layout-184 addition: the subscriptions and
 // their owed notices. The fresh-file schema appends this same text
-// (schema.go), so a migrated file and a created one cannot differ.
+// (schemareplay_test.go), so a migrated file and a created one cannot differ.
 const githubWorkflowRunsDDL = `
 CREATE TABLE github_workflow_run_subscriptions (
   subscriber        TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -197,7 +197,7 @@ CREATE TABLE github_workflow_run_untold_notices (
 // slackThreadsDDL is the layout-195 addition: the thread subscriptions and
 // their pending messages and post nonces, and the reaction initiator's
 // settings, bindings and fired ledger (slackreactions.go). The fresh-file
-// schema appends this same text (schema.go), so a migrated file and a created
+// schema appends this same text (schemareplay_test.go), so a migrated file and a created
 // one cannot differ. IT IS ADDITIVE: six new tables the previous build never
 // names.
 const slackThreadsDDL = `

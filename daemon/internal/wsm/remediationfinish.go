@@ -116,7 +116,7 @@ type RemediationFinish struct {
 // serves next deploys it again (merge.DeployUncheckedLandings) rather than
 // taking a deploy that may not carry it for its own.
 //
-// The fresh-file schema appends this same text (schema.go), so a migrated file
+// The fresh-file schema appends this same text (schemareplay_test.go), so a migrated file
 // and a created one cannot differ.
 const remediationFinishCoveredDDL = `
 ALTER TABLE deploy_remediation_finishes ADD COLUMN covered INTEGER NOT NULL DEFAULT 0;

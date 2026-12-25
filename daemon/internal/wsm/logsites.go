@@ -472,15 +472,13 @@ func (s *store) LogSiteRows(ctx context.Context, from, to time.Time, levels []st
 	err := s.read(ctx, op, fields, func(ctx context.Context) error {
 		out = nil
 		args := []any{sqlrows.Nanos(from), sqlrows.Nanos(to)}
-		marks := make([]string, len(levels))
-		for i, l := range levels {
-			marks[i] = "?"
+		for _, l := range levels {
 			args = append(args, l)
 		}
 		rows, err := s.q(ctx).QueryContext(ctx, `
 SELECT deploy_at, site, level, hour, runtime, template, operation, count,
        first_seen, last_seen, sample_message, sample_workspace, sample_context
-FROM log_site_tally WHERE hour >= ? AND hour < ? AND level IN (`+strings.Join(marks, ",")+`)
+FROM log_site_tally WHERE hour >= ? AND hour < ? AND level IN (`+placeholders(len(levels))+`)
 ORDER BY site, level, hour, deploy_at`, args...)
 		if err != nil {
 			return err

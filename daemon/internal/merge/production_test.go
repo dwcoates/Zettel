@@ -38,7 +38,7 @@ func production(t *testing.T) *harness {
 	h.briefs[BriefProductionChild] = []string{"kind", "findings", "siblings"}
 	h.briefs[BriefProductionChildFolded] = []string{"folded", "branch", "dir"}
 	h.briefs[BriefProductionRun] = []string{"window_since", "window_until", "sites", "refired_sites", "site_file", "open_children", "name_rule"}
-	if _, err := h.db.checks.RecordLogSiteDeploy(context.Background(), func() time.Time { return priorDeploy }); err != nil {
+	if _, err := h.db.checks().RecordLogSiteDeploy(context.Background(), func() time.Time { return priorDeploy }); err != nil {
 		t.Fatal(err)
 	}
 	h.now = deployStarted.Add(time.Minute)
@@ -170,7 +170,7 @@ func TestALandingWhoseRepositoriesCannotBeListedOwesNoSpan(t *testing.T) {
 func TestARepositoryWithoutProductionChecksOwesNoSpan(t *testing.T) {
 	// Arrange: the deploy checks alone are on.
 	h := checked(t)
-	if _, err := h.db.checks.RecordLogSiteDeploy(context.Background(), func() time.Time { return priorDeploy }); err != nil {
+	if _, err := h.db.checks().RecordLogSiteDeploy(context.Background(), func() time.Time { return priorDeploy }); err != nil {
 		t.Fatal(err)
 	}
 
@@ -642,7 +642,7 @@ func TestADispatchIsRefusedWholeAndUndone(t *testing.T) {
 			if err := h.db.DecideProductionCheck(context.Background(), deployCheckKey(h), deployStarted, deployStarted, wsm.ProductionDispatched, "held", []wsm.ProductionChild{{Workspace: "holder", Kind: wsm.ProductionRemediation, Sites: []string{"aaaaaaaaaaaa"}}}); err != nil {
 				t.Fatal(err)
 			}
-			if _, _, err := h.db.checks.OweProductionCheck(context.Background(), deployCheckKey(h), deployStarted.Add(time.Hour), ""); err != nil {
+			if _, _, err := h.db.checks().OweProductionCheck(context.Background(), deployCheckKey(h), deployStarted.Add(time.Hour), ""); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := h.db.MarkProductionChecksDue(context.Background(), deployCheckKey(h), deployStarted.Add(time.Hour)); err != nil {

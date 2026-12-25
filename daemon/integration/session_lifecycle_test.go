@@ -563,7 +563,7 @@ func TestRestartWorkspaceReapsTheOldShimBeforeResumingOnTheNew(t *testing.T) {
 //
 // A SESSION THE SUCCESSOR ADOPTED IS ACCOUNTED FOR BY ITS ADOPTION: it
 // survived, a process answered the dial, and it is served. So the successor
-// records it PRESERVED and resolved, and records NO bounce_unknown for it at
+// logs it PRESERVED, writes no fault, and records NO bounce_unknown for it at
 // all -- no WARN, no fault, nothing for the healthy attach to close. Before,
 // the boot recorded bounce_unknown at WARN ("needs a human") for the workspace
 // it had just adopted, and the adoption's healthy attach closed it at once. A

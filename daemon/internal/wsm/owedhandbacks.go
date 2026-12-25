@@ -20,7 +20,7 @@ package wsm
 // owedHandBacksDDL adds owed_handbacks: one row per landed async merge whose
 // report waits for its deploy.
 //
-// The fresh-file schema appends this same text (schema.go), so a migrated file
+// The fresh-file schema appends this same text (schemareplay_test.go), so a migrated file
 // and a created one cannot differ.
 const owedHandBacksDDL = `
 CREATE TABLE owed_handbacks (

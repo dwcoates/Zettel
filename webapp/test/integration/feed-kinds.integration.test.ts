@@ -32,6 +32,7 @@ import {
   FeedColdGateSchema,
   FeedColdGateResolvedSchema,
   FeedMergeTabSchema,
+  FeedMergeTestSuiteSchema,
   FeedMergeUpdatingMainStepSchema,
   FeedCommandPanelSchema,
   FeedDiffLineSchema,
@@ -40,6 +41,7 @@ import {
 
 import { HARNESS_EPOCH_MS, bootColdOnce, filedFailureArms, sharedMount, startHarness, type Harness } from "./harness";
 import { FoldMergeBubbleResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_fold_merge_bubble_pb";
+import { ReadMergeTestsRunOutputResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_read_merge_tests_run_output_pb";
 import { ROOT_FEED } from "./fake-daemon";
 import {
   OpenInEditorRequestSchema,
@@ -1820,6 +1822,35 @@ describe("merge tabs", () => {
     const row = await drawRow(mergeTabRow("testsRun"));
     // Assert
     expect(row.textContent).toContain("vitest");
+  });
+
+  it("asks for a settled run's stored output by its row and draws it in the suite's box", async () => {
+    // Arrange
+    harness = await shared();
+    harness.fake.answer(
+      "readMergeTestsRunOutput",
+      create(ReadMergeTestsRunOutputResponseSchema, {
+        result: {
+          case: "success",
+          value: { output: { suites: [{ suiteName: "vitest", spans: [{ text: "PASS ", paintClass: "ansi-fg-green" }] }] } },
+        },
+      }),
+    );
+    const run = mergeTabRow("testsRun", "settled", { id: feedId("tab-stored") });
+    if (run.row.case !== "mergeTab" || run.row.value.kind.case !== "testsRun") throw new Error("the fixture is no run");
+    const output = run.row.value.kind.value.output;
+    if (output === undefined) throw new Error("the fixture's run has no output");
+    output.suites = [
+      create(FeedMergeTestSuiteSchema, { name: "vitest", state: { case: "passed", value: {} }, outputStored: {} }),
+    ];
+    // Act
+    const row = await drawRow(run);
+    // Assert
+    const requests = harness.fake.calls<{ workspace?: { id: string }; row?: { value: string } }>("readMergeTestsRunOutput");
+    expect([
+      requests.map((r) => [r.workspace?.id, r.row?.value]),
+      row.querySelector('[data-suite="vitest"] .merge-suite-output')?.textContent,
+    ]).toEqual([[[WORKSPACE_ID, "tab-stored"]], "PASS "]);
   });
 
   it("paints a run's spans from the vocabulary", async () => {

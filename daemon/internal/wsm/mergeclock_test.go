@@ -341,22 +341,18 @@ func (q *slotQueue) clockColumns(t *testing.T) [3]int64 {
 	}
 }
 
-func TestTheClockMigrationGivesEveryQueuedMergeTheClockItsStandingGives(t *testing.T) {
-	// Arrange: a layout-179 file holding a merge in each standing.
-	path := fixtureAt(t, 179)
-	execRaw(t, path, `INSERT INTO merge_queue (repo_key, workspace_id, seq, state, enqueued_at, source_kind, slot, slot_since, aside) VALUES
+// unclockedMergeRows is a merge in each standing.
+var unclockedMergeRows = orderCarry.rows("merges in each standing", 179, func(_ *testing.T, write rowWriter) {
+	write(`INSERT INTO merge_queue (repo_key, workspace_id, seq, state, enqueued_at, source_kind, slot, slot_since, aside) VALUES
 	 ('/repo', 'head', 1, 1, 10, 0, 2, 100, 0), ('/repo', 'waits', 2, 0, 20, 0, 1, 200, 0),
 	 ('/repo', 'fixes', 3, 3, 30, 0, 4, 300, 1), ('/repo', 'awaits', 4, 3, 40, 0, 6, 400, 1),
 	 ('/repo', 'resolves', 5, 3, 50, 0, 5, 500, 2), ('/repo', 'asked', 6, 2, 60, 0, 0, 600, 0),
 	 ('/other', 'unadmitted', 1, 0, 70, 0, 2, 700, 0)`)
+})
 
+func TestTheClockMigrationGivesEveryQueuedMergeTheClockItsStandingGives(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-179 database: %v", err)
-	}
-	defer handle.Close()
-	s := handle.(*store)
+	s := unclockedMergeRows.open(t)
 
 	// Assert
 	want := []struct {

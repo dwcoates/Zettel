@@ -14,6 +14,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 // t0 is the instant every fixture's clock starts at.
@@ -66,11 +67,7 @@ type fixture struct {
 // newFixture builds a fixture whose clock answers f.now.
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	db, err := wsm.OpenInMemory(context.Background(), wsm.WithLogger(dlog.Nowhere()))
-	if err != nil {
-		t.Fatalf("OpenInMemory: %v", err)
-	}
-	t.Cleanup(func() { db.Close() })
+	db := wsmtest.OpenMemory(t, wsm.WithLogger(dlog.Nowhere()))
 	f := &fixture{dir: t.TempDir(), store: &fakeStore{Store: db}, log: dlog.NewTestLogger(), now: t0.Add(time.Hour)}
 	f.t = New(Options{Store: f.store, Log: f.log, Dirs: []Dir{StateLogs(f.dir)}, Now: func() time.Time { return f.now }, PassBound: time.Minute})
 	return f

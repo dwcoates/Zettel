@@ -535,7 +535,7 @@ func finishOutcomeOnRecordsFixture(t *testing.T) string {
 // decode: the boot that could not list the workspaces (2026-12-14) failed here.
 func finishOutcomesOf(t *testing.T, path string) map[string]*Finish {
 	t.Helper()
-	db, err := Open(context.Background(), path, WithUnsyncedWrites(), WithLogger(dlog.NewTestLogger()))
+	db, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
@@ -570,7 +570,7 @@ func TestTheFinishOutcomeMigrationBackfillsWhatTheRecordProves(t *testing.T) {
 			path := finishOutcomeFixture(t)
 
 			// Act
-			handle, err := Open(context.Background(), path, WithUnsyncedWrites(), WithLogger(dlog.NewTestLogger()))
+			handle, err := openForward(t, path)
 			if err != nil {
 				t.Fatalf("Open: %v", err)
 			}
@@ -630,7 +630,7 @@ func TestTheFinishOutcomeOnRecordsRepairClearsOutcomesOffRowsWithNoFinishRecord(
 			path := finishOutcomeOnRecordsFixture(t)
 
 			// Act
-			handle, err := Open(context.Background(), path, WithUnsyncedWrites(), WithLogger(dlog.NewTestLogger()))
+			handle, err := openForward(t, path)
 			if err != nil {
 				t.Fatalf("Open: %v", err)
 			}

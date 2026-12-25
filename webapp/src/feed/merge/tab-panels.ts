@@ -40,6 +40,7 @@ import { stopTicking } from "../ticking.js";
 import { AGENTIC_KINDS, childTabsOf, type MergeTab } from "./tab-strip.js";
 import { createTabSet, type TabPanel } from "./tab-set.js";
 import { createFeedMergeQueueTable } from "./queue.js";
+import { createStoredOutput } from "./stored-output.js";
 import {
   drawFeedMergeTestsRunOutput,
   updateFeedMergeTestsRunOutput,
@@ -280,7 +281,8 @@ function parentPanel(
 /**
  * A run's panel: its suites and its log, updated where they stand, so a push
  * on every unit's verdict neither redraws a suite nor moves a scroll. It opens
- * at its newest page.
+ * at its newest page. A settled run's output is asked for as the panel is drawn
+ * (`createStoredOutput`), and fills in a moment after.
  */
 function runPanel(tab: MergeTab, rc: RowContext): TabPanel {
   const path = `${PATH}.tests_run.output`;
@@ -288,16 +290,23 @@ function runPanel(tab: MergeTab, rc: RowContext): TabPanel {
   const host = document.createElement("div");
   host.className = "merge-run merge-run-output";
   host.append(...drawFeedMergeTestsRunOutput(shownOutput, rc.ctx, path));
+  const stored = createStoredOutput(host, requireMessage(tab.row.id, "FeedRow.id"), rc.ctx);
+  stored.offer(shownOutput, tab.endedMs);
   return {
     nodes: [host],
     update(next: MergeTab): boolean {
       const output = outputOf(next);
       updateFeedMergeTestsRunOutput(host, output, shownOutput, rc.ctx, path);
       shownOutput = output;
+      stored.offer(output, next.endedMs);
       return true;
     },
     opened(): void {
       openAtNewest(host);
+      stored.opened();
+    },
+    reselect(): void {
+      stored.retry();
     },
   };
 }

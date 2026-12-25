@@ -269,6 +269,7 @@ type DB interface {
   OpenMergeLedger(id WorkspaceID, lease LeaseID) error; RecordTabInterval(lease LeaseID, TabInterval) error; MergeLedger(id WorkspaceID) ([]MergeLedgerEntry, error)
   // faults (open/closed with persisted resolved-at)
   OpenFault(Fault) (FaultID, error); CloseFault(FaultID, at time.Time) error; OpenFaults(scope FaultScope) ([]Fault, error)
+  PruneResolvedFaults(kinds []string, before time.Time) (int64, error)  // short steps; health.RetainFaults names the momentary kinds, daily
   // drain schedule
   PutDrainSchedule(DrainSchedule) error; ClearDrainSchedule() error; DrainSchedule() (*DrainSchedule, error)
   // serving ownership (handover)
@@ -548,7 +549,14 @@ Tabs are FeedMergeTab rows on the merge bubble's sub-feed
 (head and tabs) is published through `feed.Resolver.UpsertDurable`, which
 records it in wsm's `durable_feed_rows` at its order key, so a new daemon
 (restart or handover) draws the bubble again where it stood; no store replays
-it. A held prompt keeps the requester open past the landing
+it. A SETTLED RUN'S PAINTED TEST OUTPUT IS NO PART OF ITS ROW: the row marks
+each suite that has some, the output is stored compressed in wsm's
+`merge_tests_run_outputs` before the row that marks it is published, and the
+page reads it when it draws the run's tab (`zettel.v1.ReadMergeTestsRunOutput`;
+`internal/wsm/mergetestsrunoutput.go`). While a build that cannot read the marks
+can still read the file, the run keeps its output inline, and the runs stored so
+are moved in the background once none can (`internal/wsm/alone.go`,
+`rowmove.go`). A held prompt keeps the requester open past the landing
 (`wsm.bindMergeHold`). Briefs are read
 from `prompts/` at use time (`merge-conflict-resolve.md`,
 `merge-test-failure-resolve.md`). A merge always runs in the workspace that

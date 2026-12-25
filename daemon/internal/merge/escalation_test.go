@@ -637,7 +637,7 @@ func TestTheApprovedWindowOfACheckThatCouldNotRunEndsAtALogSiteMark(t *testing.T
 	if err != nil || readErr != nil || !found {
 		t.Fatalf("DecideDeployCheck = %v, CheckedThrough = (%v, %v)", err, found, readErr)
 	}
-	edge, err := h.db.checks.LogSiteEdgeAt(context.Background(), through)
+	edge, err := h.db.checks().LogSiteEdgeAt(context.Background(), through)
 	if err != nil || edge != wsm.LogSiteEdgeMark {
 		t.Fatalf("LogSiteEdgeAt(%v) = (%v, %v), want a mark", through, edge, err)
 	}

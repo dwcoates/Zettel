@@ -295,6 +295,10 @@ type graph struct {
 	// is judged against the installed build, and every owed landing report is
 	// paid. A joining successor has none; its takeover does the same.
 	SettleBoot func(ctx context.Context)
+	// StateAlone waits until no other daemon runs on the state root and then
+	// says in the state database that this one is alone on it. A joining
+	// successor has none; its takeover does the same.
+	StateAlone func(ctx context.Context)
 }
 
 // backgroundLoop is one long-running loop the daemon runs for its whole
@@ -2300,6 +2304,9 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			purger.Run(ctx)
 			return ctx.Err()
 		}},
+		{Name: "fault_retention", Run: func(ctx context.Context) error {
+			return health.RetainFaults(ctx, p.DB, clock.System{}, log)
+		}},
 		// THE DIGEST WATCH DIALS ONLY ONCE THE STANDALONE STEP HAS RETURNED,
 		// for the reason the persistent-wifi standing watch does.
 		{Name: "news_digest_standing", Run: afterGate(standalones, digest.Run)},
@@ -2534,6 +2541,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		AwaitCreates:      awaitCreatesAtExit(creates, holdoutWarnEvery, time.After, log),
 		StandDownDisabled: verbs.StandDownDisabled,
 		SettleBoot:        settleThenCheck(freshBootSettle(p.Opts.joining != "", rolloutController), deployCheck, standingFinishes),
+		StateAlone:        freshBootAlone(p.Opts.joining != "", rolloutController),
 	}, nil
 }
 
@@ -3133,6 +3141,16 @@ func freshBootSettle(joining bool, controller rollout.Controller) func(ctx conte
 		return nil
 	}
 	return controller.SettleBoot
+}
+
+// freshBootAlone answers what states that a fresh boot's daemon is alone on the
+// state database: the rollout's, none for a joining successor, whose takeover
+// states it instead.
+func freshBootAlone(joining bool, controller rollout.Controller) func(ctx context.Context) {
+	if joining {
+		return nil
+	}
+	return controller.StateAlone
 }
 
 // settleThenCheck is a fresh boot's settle, followed by the rounds of every

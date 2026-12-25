@@ -196,12 +196,12 @@ func TestSidebarViewSurvivesAReopen(t *testing.T) {
 // TestTheMigrationAddsTheSidebarView pins the layout-23 step.
 func TestTheMigrationAddsTheSidebarView(t *testing.T) {
 	// Arrange
-	path := fixtureAt(t, 22)
+	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
-		t.Fatalf("Open on a layout-22 database: %v", err)
+		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
 	defer handle.Close()
 
@@ -225,12 +225,12 @@ func TestTheDefaultViewExpandsTheBacklog(t *testing.T) {
 // TestTheMigrationAddsTheHiddenWorkspaces pins the layout-32 step.
 func TestTheMigrationAddsTheHiddenWorkspaces(t *testing.T) {
 	// Arrange
-	path := fixtureAt(t, 31)
+	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
-		t.Fatalf("Open on a layout-31 database: %v", err)
+		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
 	defer handle.Close()
 
@@ -253,12 +253,12 @@ func TestTheDefaultViewExpandsTheOpenSection(t *testing.T) {
 // TestTheMigrationAddsTheOpenSectionFold pins the layout-46 step.
 func TestTheMigrationAddsTheOpenSectionFold(t *testing.T) {
 	// Arrange
-	path := fixtureAt(t, 45)
+	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
-		t.Fatalf("Open on a layout-45 database: %v", err)
+		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
 	defer handle.Close()
 
@@ -276,20 +276,16 @@ func TestTheMigrationAddsTheOpenSectionFold(t *testing.T) {
 	}
 }
 
+// foldedBeforeShowsRows is a view someone had already changed.
+var foldedBeforeShowsRows = commonCarry.rows("a view before the shows column", 75, func(_ *testing.T, write rowWriter) {
+	write(`INSERT INTO sidebar_view (id, merged_folded, grouping, hidden_folded, open_folded) VALUES (1, 1, 'repository', 1, 1)`)
+})
+
 // TestAMigratedViewKeepsItsFoldsWhenTheShowsColumnLands pins that the
 // layout-76 step leaves a view someone had already changed as it stood.
 func TestAMigratedViewKeepsItsFoldsWhenTheShowsColumnLands(t *testing.T) {
-	// Arrange
-	path := fixtureAt(t, 75)
-	execRaw(t, path, `INSERT INTO sidebar_view (id, merged_folded, grouping, hidden_folded, open_folded) VALUES (1, 1, 'repository', 1, 1)`)
-
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-75 database: %v", err)
-	}
-	defer handle.Close()
-	view, err := handle.(*store).SidebarView(context.Background())
+	view, err := foldedBeforeShowsRows.open(t).SidebarView(context.Background())
 
 	// Assert
 	want := SidebarView{MergedFolded: true, BacklogFolded: true, OpenFolded: true}
@@ -298,21 +294,17 @@ func TestAMigratedViewKeepsItsFoldsWhenTheShowsColumnLands(t *testing.T) {
 	}
 }
 
+// foldedBeforeMergeQueueRows is a view someone had already changed.
+var foldedBeforeMergeQueueRows = orderCarry.rows("a view before the Merge Queue fold", 96, func(_ *testing.T, write rowWriter) {
+	write(`INSERT INTO sidebar_view (id, merged_folded, grouping, hidden_folded, open_folded) VALUES (1, 1, 'repository', 1, 0)`)
+})
+
 // TestTheMigrationAddsTheMergeQueueSectionFold pins the layout-97 step: a
 // view someone had already changed keeps its folds. The column it adds is
 // read by nothing since the Merge Queue section was retired.
 func TestTheMigrationAddsTheMergeQueueSectionFold(t *testing.T) {
-	// Arrange
-	path := fixtureAt(t, 96)
-	execRaw(t, path, `INSERT INTO sidebar_view (id, merged_folded, grouping, hidden_folded, open_folded) VALUES (1, 1, 'repository', 1, 0)`)
-
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-96 database: %v", err)
-	}
-	defer handle.Close()
-	view, err := handle.(*store).SidebarView(context.Background())
+	view, err := foldedBeforeMergeQueueRows.open(t).SidebarView(context.Background())
 
 	// Assert
 	want := SidebarView{MergedFolded: true, BacklogFolded: true}

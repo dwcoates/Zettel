@@ -552,6 +552,19 @@ var corpusSessionsAndTurns = []corpusStep{
 		}
 		return db.ClearDurableFeedRows(ctx, cleared.ID)
 	}},
+	{"a merge's test output, stored beside its run's row", func(ctx context.Context, db DB, c *corpus) error {
+		ws, err := c.named(ctx, db, stTurns)
+		if err != nil {
+			return err
+		}
+		_, err = db.PutMergeTestsRunOutput(ctx, ws.ID, "row-plain", &frontendv1.FeedMergeTestsRunPaintedOutput{Suites: []*frontendv1.FeedMergeTestSuitePaintedOutput{
+			{SuiteName: "daemon", Spans: []*frontendv1.FeedMergeTestSpan{{Text: "ok"}}},
+		}})
+		if err != nil {
+			return err
+		}
+		return db.MoveMergeTestsRunOutputs(ctx)
+	}},
 	{"a fault open, a daemon's fault and a fault closed", func(ctx context.Context, db DB, c *corpus) error {
 		ws, err := c.named(ctx, db, stTurns)
 		if err != nil {
@@ -568,7 +581,22 @@ var corpusSessionsAndTurns = []corpusStep{
 		if err != nil {
 			return err
 		}
-		return db.CloseFault(ctx, closed, now.Add(time.Second))
+		if err := db.CloseFault(ctx, closed, now.Add(time.Second)); err != nil {
+			return err
+		}
+		// A FAULT OF ITS OWN IS PRUNED, so the prune's delete runs as well as
+		// its walk, and the resolved fault above stays for the reads.
+		if _, err := db.OpenFault(ctx, Fault{Kind: "probe_pruned", OpenedAt: now, ResolvedAt: &now}); err != nil {
+			return err
+		}
+		pruned, err := db.PruneResolvedFaults(ctx, []string{"probe_pruned"}, now.Add(time.Second))
+		if err != nil {
+			return err
+		}
+		if pruned != 1 {
+			return fmt.Errorf("the prune of one resolved fault dropped %d", pruned)
+		}
+		return nil
 	}},
 	{"a drain schedule", func(ctx context.Context, db DB, _ *corpus) error {
 		now := time.Now().UTC()
@@ -721,6 +749,18 @@ var readSessionsAndTurns = []readStep{
 		for _, row := range rows {
 			if _, _, _, err := db.DurableFeedRowRank(ctx, ws.ID, row.RowID); err != nil {
 				return fmt.Errorf("the rank of row %s: %w", row.RowID, err)
+			}
+		}
+		return nil
+	})},
+	{"MergeTestsRunOutput", eachWorkspace(func(ctx context.Context, db DB, ws Workspace) error {
+		rows, err := db.DurableFeedRows(ctx, ws.ID)
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			if _, _, err := db.MergeTestsRunOutput(ctx, ws.ID, row.RowID); err != nil {
+				return fmt.Errorf("the test output of row %s: %w", row.RowID, err)
 			}
 		}
 		return nil

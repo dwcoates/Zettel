@@ -105,7 +105,8 @@ type Git interface {
 	RepositoryOf(ctx context.Context, dir string) (string, bool, error)
 	// MergeNoFF merges sourceBranch into targetDir's checkout with --no-ff.
 	// The outcome is an ANSWER: Landed with the merge commit, or Conflicted
-	// with the conflicted files.
+	// with the files no recorded resolution (rerere) resolved. A merge whose
+	// every conflict one resolved is Landed.
 	MergeNoFF(ctx context.Context, targetDir, sourceBranch, message string) (MergeOutcome, error)
 	// Commit records the staged index as a commit and answers its full sha.
 	// It is how a RESOLVED conflict is completed: the resolution flow leaves
@@ -263,7 +264,7 @@ type MergeTreeOutcome struct {
 type MergeOutcome struct {
 	// Landed is the merge commit when the merge succeeded, nil otherwise.
 	Landed *Commit
-	// Conflicted lists the conflicted paths when the merge stopped, nil
+	// Conflicted lists the paths still in conflict when the merge stopped, nil
 	// otherwise.
 	Conflicted []string
 }

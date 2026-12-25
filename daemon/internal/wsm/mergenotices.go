@@ -19,7 +19,7 @@ import (
 // and queue, keyed by the queue's key (its common dir). turn_id is the turn the
 // notice was submitted as, empty when its submission failed; sentences is the
 // JSON array of every change it says, oldest first. The fresh-file schema
-// appends this same text (schema.go), so a migrated file and a created one
+// appends this same text (schemareplay_test.go), so a migrated file and a created one
 // cannot differ.
 const mergeQueueUntoldNoticesDDL = `
 CREATE TABLE merge_queue_untold_notices (

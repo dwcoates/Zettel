@@ -3376,13 +3376,29 @@ func TestASettledTakeoverTellsServingSettledAfterItsLatch(t *testing.T) {
 	}
 }
 
-// contractsDB records each ApplyContracts the takeover asks, failing it with
-// err when set.
+// contractsDB records each ApplyContracts and RecordAlone the takeover asks,
+// failing them with err and aloneErr when set.
 type contractsDB struct {
 	wsm.DB
-	mu      sync.Mutex
-	applied int
-	err     error
+	mu       sync.Mutex
+	applied  int
+	err      error
+	alone    int
+	aloneErr error
+}
+
+func (d *contractsDB) RecordAlone(ctx context.Context) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.alone++
+	return d.aloneErr
+}
+
+// statedAlone answers how often the takeover stated that it is alone.
+func (d *contractsDB) statedAlone() int {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.alone
 }
 
 func (d *contractsDB) ApplyContracts(ctx context.Context) error {
@@ -3546,6 +3562,246 @@ func TestATakeoverWhoseEldersCannotBeReadRunsAsIfNoneRan(t *testing.T) {
 	}
 	if !hasRecord(h, opAdopt, "error", "could not read which older daemons still run; the takeover runs as if none did") {
 		t.Fatal("the unreadable elders were not recorded at ERROR")
+	}
+}
+
+func TestATakeoverStatesItIsAloneOnlyOnceTheOlderDaemonsAreKnownToHaveEnded(t *testing.T) {
+	tests := []struct {
+		name        string
+		elder       func(d *Deps)
+		contractErr error
+		want        int
+	}{
+		{name: "no older daemon runs", elder: func(d *Deps) {}, want: 1},
+		{name: "a contract step fails", elder: func(d *Deps) {}, contractErr: errors.New("rolled back"), want: 1},
+		{name: "whether one runs cannot be read", elder: func(d *Deps) {
+			d.LiveElders = func() ([]string, error) { return nil, errors.New("the life locks' directory is unreadable") }
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			db := &contractsDB{err: tt.contractErr}
+			h := newHarness(t, tt.elder, func(d *Deps) {
+				db.DB = d.DB
+				d.DB = db
+			})
+
+			// Act
+			takeOver(h)
+
+			// Assert
+			if got := db.statedAlone(); got != tt.want {
+				t.Fatalf("the takeover stated %d times that it is alone, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestATakeoverBesideARunningElderDoesNotStateItIsAlone(t *testing.T) {
+	// Arrange
+	release := make(chan struct{})
+	db := &contractsDB{}
+	h := newHarness(t, withElder(release), func(d *Deps) {
+		db.DB = d.DB
+		d.DB = db
+	})
+
+	// Act
+	takeOver(h)
+	beside := db.statedAlone()
+	close(release)
+	<-h.c.eldersGoneSignal()
+
+	// Assert
+	if after := db.statedAlone(); beside != 0 || after != 1 {
+		t.Fatalf("stated %d times beside the elder and %d after it ended, want 0 and 1", beside, after)
+	}
+}
+
+func TestAFailedWaitForTheOlderDaemonsDoesNotStateItIsAlone(t *testing.T) {
+	// Arrange
+	db := &contractsDB{}
+	h := newHarness(t, func(d *Deps) {
+		db.DB = d.DB
+		d.DB = db
+		d.AwaitElders = func(context.Context, []string) error { return errors.New("the life lock cannot be watched") }
+	})
+
+	// Act
+	h.c.afterElders([]string{"elder"}, true, nil)
+
+	// Assert
+	if got := db.statedAlone(); got != 0 {
+		t.Fatalf("stated %d times that it is alone, want none: an older build may still be reading", got)
+	}
+}
+
+func TestATakeoverThatCannotStateItIsAloneSaysSoAndGoesOn(t *testing.T) {
+	// Arrange
+	h := newHarness(t, func(d *Deps) {
+		d.DB = &contractsDB{DB: d.DB, aloneErr: errors.New("database is locked")}
+	})
+
+	// Act
+	takeOver(h)
+
+	// Assert
+	record, found := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opAdopt,
+		Message: "could not state that this daemon is the only one on the state database; stored data keeps the forms older builds read until a later daemon states it"})
+	if !found || record.Context["cause"] != "database is locked" {
+		t.Fatalf("records = %+v, want the failure at ERROR with its cause", h.log.Records())
+	}
+	if calls := h.merges.called(); !slices.Contains(calls, "review") {
+		t.Fatalf("merge calls = %v, want the takeover to go on", calls)
+	}
+}
+
+func TestADaemonEndingAsItsEldersDoRecordsNoFailure(t *testing.T) {
+	tests := []struct {
+		name string
+		end  func(h *harness, cancel context.CancelFunc)
+		want string
+	}{
+		{
+			name: "its lifetime ends before the last elder does",
+			end: func(h *harness, cancel context.CancelFunc) {
+				cancel()
+				h.c.afterElders([]string{"elder"}, true, nil)
+			},
+			want: "every older daemon has ended, and so has this daemon's lifetime; the next daemon does what only the last may",
+		},
+		{
+			name: "its lifetime ends under the contract steps",
+			end: func(h *harness, cancel context.CancelFunc) {
+				cancel()
+				h.c.lastDaemonsDuties(true, true, &sync.WaitGroup{}, nil)
+			},
+			want: "the daemon's lifetime ended before it stated that it is the only one on the state database; the next daemon states it",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			lifetime, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			h := newHarness(t, func(d *Deps) {
+				d.Lifetime = lifetime
+				d.DB = &contractsDB{DB: d.DB, err: context.Canceled, aloneErr: context.Canceled}
+				d.AwaitElders = func(context.Context, []string) error { return nil }
+			})
+
+			// Act
+			tt.end(h, cancel)
+
+			// Assert
+			for _, r := range h.log.Records() {
+				if r.Level == dlog.LevelError && r.Operation == opAdopt && r.Context["cause"] == context.Canceled.Error() {
+					t.Fatalf("recorded %q at ERROR for the daemon's own end", r.Message)
+				}
+			}
+			if !hasRecord(h, opAdopt, "debug", tt.want) && !hasRecord(h, opAdopt, "info", tt.want) {
+				t.Fatalf("records = %+v, want %q", h.log.Records(), tt.want)
+			}
+		})
+	}
+}
+
+func TestATakeoverThatDidNotPromoteItsHandleDoesNotStateItIsAlone(t *testing.T) {
+	// Arrange
+	db := &contractsDB{}
+	h := newHarness(t, func(d *Deps) {
+		db.DB = d.DB
+		d.DB = db
+	})
+
+	// Act
+	h.c.lastDaemonsDuties(false, true, &sync.WaitGroup{}, nil)
+
+	// Assert
+	if got := db.statedAlone(); got != 0 {
+		t.Fatalf("stated %d times on a handle that cannot write, want none", got)
+	}
+}
+
+// --- a fresh boot beside daemons that still run ------------------------------
+
+func TestAFreshBootStatesItIsAloneOnlyOnceNoOtherDaemonRuns(t *testing.T) {
+	unreadable := errors.New("the life locks' directory is unreadable")
+	tests := []struct {
+		name    string
+		elders  []string
+		readErr error
+		waitErr error
+		want    int
+		// level and record are what the boot says of a wait, none when empty.
+		level, record string
+	}{
+		{name: "none runs", want: 1},
+		{name: "one runs and ends", elders: []string{"elder"}, want: 1,
+			level: "info", record: "other daemons still run beside this fresh boot; stored data keeps the forms older builds read until they have ended"},
+		{name: "whether one runs cannot be read", readErr: unreadable,
+			level: "error", record: "could not read which other daemons run beside this fresh boot; stored data keeps the forms older builds read until a later daemon is known to be alone"},
+		{name: "the wait fails", elders: []string{"elder"}, waitErr: errors.New("the life lock cannot be watched"),
+			level: "error", record: "could not wait for the other daemons to end; stored data keeps the forms older builds read until a later daemon is known to be alone"},
+		{name: "this daemon ends first", elders: []string{"elder"}, waitErr: context.Canceled,
+			level: "debug", record: "the daemon's lifetime ended while other daemons still ran beside it"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			db := &contractsDB{}
+			var waited []string
+			h := newHarness(t, func(d *Deps) {
+				db.DB = d.DB
+				d.DB = db
+				d.LiveElders = func() ([]string, error) { return tt.elders, tt.readErr }
+				d.AwaitElders = func(_ context.Context, elders []string) error {
+					if db.statedAlone() != 0 {
+						t.Error("stated that it is alone before the others had ended")
+					}
+					waited = elders
+					return tt.waitErr
+				}
+			})
+
+			// Act
+			h.c.StateAlone(context.Background())
+
+			// Assert
+			if got := db.statedAlone(); got != tt.want || !slices.Equal(waited, tt.elders) {
+				t.Fatalf("stated %d times and waited for %v, want %d and %v", got, waited, tt.want, tt.elders)
+			}
+			if tt.record != "" && !hasRecord(h, "daemon.rollout.state_alone", tt.level, tt.record) {
+				t.Fatalf("records = %+v, want %q at %s", h.log.Records(), tt.record, tt.level)
+			}
+		})
+	}
+}
+
+func TestAFreshBootThatCannotStateItIsAloneSaysWhy(t *testing.T) {
+	tests := []struct {
+		name, level, record string
+		err                 error
+	}{
+		{name: "the write fails", err: errors.New("database is locked"), level: "error",
+			record: "could not state that this daemon is the only one on the state database; stored data keeps the forms older builds read until a later daemon states it"},
+		{name: "the daemon ends", err: context.Canceled, level: "info",
+			record: "the daemon's lifetime ended before it stated that it is the only one on the state database; the next daemon states it"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, func(d *Deps) { d.DB = &contractsDB{DB: d.DB, aloneErr: tt.err} })
+
+			// Act
+			h.c.StateAlone(context.Background())
+
+			// Assert
+			if !hasRecord(h, "daemon.rollout.state_alone", tt.level, tt.record) {
+				t.Fatalf("records = %+v, want %q at %s", h.log.Records(), tt.record, tt.level)
+			}
+		})
 	}
 }
 

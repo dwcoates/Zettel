@@ -16,7 +16,7 @@ package wsm
 // because the walk and the selection that ends it may land on two daemons
 // across a handover. At most one row carries it: setCurrent clears it on
 // every selection. IT IS ADDITIVE: the previous build's writes name no such
-// column. The fresh-file schema appends this same text (schema.go).
+// column. The fresh-file schema appends this same text (schemareplay_test.go).
 const walkLandingDDL = `
 ALTER TABLE workspaces ADD COLUMN walk_landed_at INTEGER;
 `

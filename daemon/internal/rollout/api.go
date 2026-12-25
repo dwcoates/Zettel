@@ -194,6 +194,13 @@ type Controller interface {
 	// then every owed landing report is paid, since what this daemon runs
 	// carries every landing before it started.
 	SettleBoot(ctx context.Context)
+	// StateAlone waits until no other daemon runs on the state root of a FRESH
+	// boot, and then states in the state database that this one is alone on it
+	// (wsm.RecordAlone). It is asked once the state file has been opened, so an
+	// older daemon that opened it first holds a life lock this finds. When it
+	// cannot tell, it states nothing, and the next daemon does. A successor's
+	// takeover states it instead.
+	StateAlone(ctx context.Context)
 	// PreflightSpawn proves this daemon can spawn its own successor: every
 	// step of that spawn short of the exec (SuccessorSpawner.Preflight). A
 	// joining successor answers a failure, and its boot ends before it
@@ -534,8 +541,9 @@ type Deps struct {
 	// LiveElders answers the daemons older than this one still running on
 	// its state root (daemonaddr.LiveOthers), and AwaitElders returns once
 	// each of them has ended (daemonaddr.AwaitGone). What only the last
-	// daemon may do waits on them: contract steps, recovering shims no daemon
-	// owns, the creates an outgoing daemon held for the network. Nil in tests
+	// daemon may do waits on them: contract steps, the statement that this
+	// daemon is alone on the state database, recovering shims no daemon owns,
+	// the creates an outgoing daemon held for the network. Nil in tests
 	// with no elders.
 	LiveElders  func() ([]string, error)
 	AwaitElders func(ctx context.Context, elders []string) error

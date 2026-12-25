@@ -25,7 +25,7 @@ import (
 // closes through the prompt queue's door like any other, and the debt is about
 // the workspace's conversation, not the turn's record.
 //
-// The fresh-file schema appends this same text (schema.go), so a migrated file
+// The fresh-file schema appends this same text (schemareplay_test.go), so a migrated file
 // and a created one cannot differ.
 const owedResumptionsDDL = `
 CREATE TABLE owed_resumptions (

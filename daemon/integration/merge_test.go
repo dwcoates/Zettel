@@ -5,6 +5,7 @@ package integration
 import (
 	"database/sql"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -636,36 +637,40 @@ func TestTheTestsTabPaintsANSISpansFromTheScriptedOutput(t *testing.T) {
 	})
 	d.AwaitLandingDeployed()
 
-	// Assert: the settled tests tab carries the scripted run's output as
-	// DAEMON-PARSED paint spans — the client never sees the raw escape. This
-	// searches every selected suite's output rather than assuming a single
-	// suite named "daemon": how many suites the blast radius selects is not
-	// this test's concern, only that the ANSI escape was parsed into a span
-	// wherever it landed, and that no raw escape reached the wire on any of
-	// them.
-	// The gate runs the rule suites before the rest, both in one run, which
-	// settles once: the settled run whose suites hold a green span carries the
-	// scripted output.
-	carriesGreen := func(row *frontendv1.FeedRow) bool {
-		if row.GetMergeTab().GetTestsRun().GetSettled() == nil {
-			return false
-		}
-		for _, suite := range row.GetMergeTab().GetTestsRun().GetOutput().GetSuites() {
-			for _, span := range suite.GetOutput() {
-				if span.GetPaintClass() == "ansi-fg-green" && strings.Contains(span.GetText(), "all green") {
-					return true
-				}
-			}
-		}
-		return false
+	// Assert: the settled run's row marks the suites whose output is stored and
+	// carries none of it, and the daemon answers that output as DAEMON-PARSED
+	// paint spans: the client never sees the raw escape. This searches every
+	// selected suite's output rather than assuming a single suite named
+	// "daemon": how many suites the blast radius selects is not this test's
+	// concern, only that the ANSI escape was parsed into a span wherever it
+	// landed, and that no raw escape reached the wire on any of them.
+	marksOutput := func(row *frontendv1.FeedRow) bool {
+		run := row.GetMergeTab().GetTestsRun()
+		return run.GetSettled() != nil && slices.ContainsFunc(run.GetOutput().GetSuites(), func(suite *frontendv1.FeedMergeTestSuite) bool {
+			return suite.GetOutputStored() != nil
+		})
 	}
-	runRow := f.awaitRowInFeed(mergeRow.GetId(), "the settled run carrying the green span", carriesGreen)
+	runRow := f.awaitRowInFeed(mergeRow.GetId(), "the settled run marking its stored output", marksOutput)
 	for _, suite := range runRow.GetMergeTab().GetTestsRun().GetOutput().GetSuites() {
-		for _, span := range suite.GetOutput() {
+		if len(suite.GetOutput()) != 0 {
+			t.Fatalf("suite %s's row carries %d spans of output inline, want it stored apart from the row", suite.GetName(), len(suite.GetOutput()))
+		}
+	}
+	answer, err := d.Client().ReadMergeTestsRunOutput(d.Ctx(), connect.NewRequest(&zettelv1.ReadMergeTestsRunOutputRequest{Workspace: f.ws, Row: runRow.GetId()}))
+	if err != nil || answer.Msg.GetSuccess() == nil {
+		t.Fatalf("ReadMergeTestsRunOutput = %v, error %v; want the run's stored output", answer, err)
+	}
+	green := false
+	for _, suite := range answer.Msg.GetSuccess().GetOutput().GetSuites() {
+		for _, span := range suite.GetSpans() {
 			if strings.ContainsAny(span.GetText(), "\x1b") {
 				t.Fatalf("a raw ANSI escape reached the wire: span = %+v, want the daemon to have parsed it", span)
 			}
+			green = green || span.GetPaintClass() == "ansi-fg-green" && strings.Contains(span.GetText(), "all green")
 		}
+	}
+	if !green {
+		t.Fatalf("stored output = %v, want the scripted run's green span", answer.Msg.GetSuccess().GetOutput())
 	}
 }
 

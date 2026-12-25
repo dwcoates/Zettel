@@ -1,7 +1,6 @@
 package wsm
 
 import (
-	"context"
 	"database/sql"
 	"testing"
 )
@@ -42,7 +41,7 @@ func TestTheBacklogMigrationCarriesEveryHiddenValue(t *testing.T) {
 			path := backlogFixture(t)
 
 			// Act
-			handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+			handle, err := openForward(t, path)
 			if err != nil {
 				t.Fatalf("Open: %v", err)
 			}
@@ -72,7 +71,7 @@ func TestTheRetiredHiddenColumnsAreGone(t *testing.T) {
 			path := backlogFixture(t)
 
 			// Act
-			handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+			handle, err := openForward(t, path)
 			if err != nil {
 				t.Fatalf("Open: %v", err)
 			}
@@ -91,7 +90,7 @@ func TestTheRetiredHiddenShapesLeaveNoIndexOrTrigger(t *testing.T) {
 	path := backlogFixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}

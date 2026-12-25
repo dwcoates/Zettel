@@ -326,15 +326,13 @@ var monthlySpendColumns = []string{"monthly_spent_minor", "monthly_limit_minor",
 // accountUsageColumns.
 func accountUsageUpsert() string {
 	cols := accountUsageColumns()
-	marks := make([]string, len(cols))
 	sets := make([]string, 0, len(cols)-1)
-	for i, col := range cols {
-		marks[i] = "?"
+	for _, col := range cols {
 		if col != "config_dir" {
 			sets = append(sets, col+" = excluded."+col)
 		}
 	}
-	return "INSERT INTO account_usage (" + strings.Join(cols, ", ") + ")\nVALUES (" + strings.Join(marks, ", ") +
+	return "INSERT INTO account_usage (" + strings.Join(cols, ", ") + ")\nVALUES (" + placeholders(len(cols)) +
 		")\nON CONFLICT(config_dir) DO UPDATE SET " + strings.Join(sets, ", ")
 }
 

@@ -22,7 +22,7 @@ package wsm
 //
 // IT IS ADDITIVE: the previous build's INSERTs name none of the columns, so a
 // row it writes takes the defaults, which are exactly what that build asked
-// for. The fresh-file schema appends this same text (schema.go), so a migrated
+// for. The fresh-file schema appends this same text (schemareplay_test.go), so a migrated
 // file and a created one cannot differ.
 const asyncLandingDDL = `
 ALTER TABLE merge_queue ADD COLUMN source_close_on_landing TEXT;

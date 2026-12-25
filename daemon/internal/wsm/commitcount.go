@@ -24,7 +24,7 @@ import (
 // which reads exactly as "never counted": the panel draws no count line until
 // the workspace's next turn ends.
 //
-// The fresh-file schema appends this same text (schema.go), so a migrated file
+// The fresh-file schema appends this same text (schemareplay_test.go), so a migrated file
 // and a created one cannot differ.
 const commitCountDDL = `
 ALTER TABLE workspaces ADD COLUMN commit_count INTEGER;

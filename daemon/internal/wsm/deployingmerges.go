@@ -47,7 +47,7 @@ import (
 // deployingMergesDDL is the layout-205 addition: one row per queue whose
 // landed merge is still deploying.
 //
-// The fresh-file schema appends this same text (schema.go), so a migrated file
+// The fresh-file schema appends this same text (schemareplay_test.go), so a migrated file
 // and a created one cannot differ.
 const deployingMergesDDL = `
 CREATE TABLE deploying_merges (
@@ -69,7 +69,7 @@ CREATE TABLE deploying_merges (
 // stage (DeployingStage). A row the previous build wrote was recorded once
 // its deploy's check was owed, so it reads as checked.
 //
-// The fresh-file schema appends this same text (schema.go), so a migrated file
+// The fresh-file schema appends this same text (schemareplay_test.go), so a migrated file
 // and a created one cannot differ.
 const deployingMergeStageDDL = `
 ALTER TABLE deploying_merges ADD COLUMN stage INTEGER NOT NULL DEFAULT 2 CHECK (stage IN (0, 1, 2));

@@ -24,7 +24,7 @@ import (
 // closed instead of vanishing from it.
 
 // gathersDDL is the layout-122 addition, with turnSuccessionsDDL. The
-// fresh-file schema appends this same text (schema.go), so a migrated file and
+// fresh-file schema appends this same text (schemareplay_test.go), so a migrated file and
 // a created one cannot differ.
 const gathersDDL = `
 CREATE TABLE gathers (

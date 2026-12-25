@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/sync/semaphore"
+
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dirpath"
 	"zettel/daemon/internal/dlog"
@@ -27,9 +29,9 @@ import (
 // user's data and is never thrown away over an additive schema change. Only a
 // layout this build genuinely cannot interpret is refused — see LayoutError.
 //
-// A NEW VERSION IS A NEW ENTRY IN `migrations`, and nothing else: the
-// version is the last step's To, so a build cannot write a layout no step
-// reaches, nor carry a step past the layout it writes (2026-11-10:
+// A NEW VERSION IS A NEW ENTRY IN `migrations`, and never a number edited
+// here (daemon/AGENTS.md, "Adding a layout step"): the version is the last
+// step's To, so a build cannot write a layout no step reaches, nor carry a step past the layout it writes (2026-11-10:
 // intake_workspaces landed as step 115 with a hand-kept constant left at 114,
 // and the step never ran).
 var LayoutVersion = migrations[len(migrations)-1].To
@@ -108,6 +110,9 @@ type store struct {
 	// writing handle, and by Promote at the swap of a read-only one, after
 	// the writing handle is in force. Made once at open; closed once.
 	promoted chan struct{}
+	// alone is the latch Alone answers, closed once by RecordAlone.
+	alone     chan struct{}
+	aloneOnce sync.Once
 	// keeper holds an in-memory handle's database for the handle's life
 	// (memory.go); nil for a file. Closed with the handle.
 	keeper io.Closer
@@ -157,6 +162,12 @@ type store struct {
 	// to record, latest per row (a held settle kept), written at the
 	// promotion (PutDurableFeedRow), under heldMu as heldVisibilities are.
 	heldDurableRows map[heldRowKey]DurableFeedRow
+
+	// writeTurn is held by the transactions that may write the file: the
+	// daemon's together, or one of a background pass's alone (inTurn,
+	// passstore.go). apart says that this store is a background pass's.
+	writeTurn *semaphore.Weighted
+	apart     bool
 
 	// conns accounts for every operation's use of the one connection
 	// (conn.go); now is its clock, time.Now outside a test.
@@ -387,9 +398,10 @@ func openStore(ctx context.Context, path, dsn string, readOnly bool, opts []Opti
 		handle.Close()
 		return nil, fmt.Errorf("wsm: open %q: %w", path, err)
 	}
-	s := &store{path: path, signal: commitSignal{open: openCommitSignal}, log: dlog.Nowhere(), canonicalDir: dirpath.Canonical, now: time.Now}
+	s := &store{path: path, signal: commitSignal{open: openCommitSignal}, log: dlog.Nowhere(), canonicalDir: dirpath.Canonical, now: time.Now, writeTurn: semaphore.NewWeighted(wholeTurn)}
 	s.current.Store(&handleState{db: handle, readOnly: readOnly})
 	s.promoted = make(chan struct{})
+	s.alone = make(chan struct{})
 	if !readOnly {
 		close(s.promoted)
 	}
@@ -481,19 +493,20 @@ func (s *store) refuseLayout(version int, reason string) error {
 	return refusal
 }
 
-// createSchema writes the whole schema and the layout stamp in ONE
-// transaction, so a crash mid-create can never leave a half-schema file that
-// the next open would read as a valid store.
+// createSchema writes the whole schema (freshSchema) and the layout stamp in
+// ONE transaction, so a crash mid-create can never leave a half-schema file that
+// the next open would read as a valid store. The stamp states this daemon alone
+// on the file (alone.go), since no older build has ever read a file just made.
 func (s *store) createSchema(ctx context.Context) error {
 	tx, err := s.db().BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("wsm: begin schema creation on %q: %w", s.path, err)
 	}
 	defer s.endTx(tx, "daemon.wsm.open", dlog.Context{"path": s.path})
-	if _, err := tx.ExecContext(ctx, schemaDDL); err != nil {
+	if _, err := tx.ExecContext(ctx, freshSchema); err != nil {
 		return fmt.Errorf("wsm: create schema in %q: %w", s.path, err)
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO layout (id, version) VALUES (1, ?)`, LayoutVersion); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO layout (id, version, alone_through) VALUES (1, ?, ?)`, LayoutVersion, LayoutVersion); err != nil {
 		return fmt.Errorf("wsm: stamp layout version in %q: %w", s.path, err)
 	}
 	if err := committed(ctx, tx.Commit()); err != nil {
@@ -668,10 +681,23 @@ func (s *store) write(ctx context.Context, op string, fields dlog.Context, fn fu
 		s.log.Error(op, "refused a write on a read-only handle", withError(fields, ErrReadOnly))
 		return ErrReadOnly
 	}
-	// THE CONNECTION IS TAKEN FIRST, and its wait and hold accounted
-	// (conn.go); a wait cut short is a transaction that never began.
-	acquired, err := s.withConn(ctx, current.db, OperationWrite, op, fields, func(ctx context.Context) error {
-		return s.writeTx(ctx, op, fields, fn)
+	// THE TURN IS TAKEN BEFORE THE CONNECTION, so what waits for a background
+	// pass holds nothing a read needs (inTurn). A write inside an operation that
+	// holds the connection would wait for its turn behind one waiting for that
+	// connection, for good, so there is none, and one is refused.
+	if holdsConn(ctx) {
+		err := errors.New("wsm: a write was asked for inside an operation that holds the connection")
+		s.log.Error(op, "refused a write inside another operation", withError(fields, err))
+		return err
+	}
+	// THE CONNECTION IS TAKEN NEXT, and the wait for both and its hold
+	// accounted (conn.go); a wait cut short is a transaction that never began.
+	asked, acquired := s.now(), false
+	err := s.inTurn(ctx, op, fields, func(taken time.Time) (err error) {
+		acquired, err = s.takeConn(ctx, current.db, asked, OperationWrite, op, waitedForAPass(fields, taken.Sub(asked)), func(ctx context.Context) error {
+			return s.writeTx(ctx, op, fields, fn)
+		})
+		return err
 	})
 	if !acquired {
 		wrapped := fmt.Errorf("wsm: begin transaction: %w", err)
@@ -689,6 +715,8 @@ func (s *store) write(ctx context.Context, op string, fields dlog.Context, fn fu
 func (s *store) writeTx(ctx context.Context, op string, fields dlog.Context, fn func(context.Context, *sql.Tx) error) error {
 	tx, err := s.q(ctx).BeginTx(ctx, nil)
 	if err != nil {
+		// The driver answers a BEGIN its caller cut with its own error.
+		err = errors.Join(err, ctx.Err())
 		wrapped := fmt.Errorf("wsm: begin transaction: %w", err)
 		s.writeEnded(err, op, logsite.Msg("could not begin the transaction"), withError(fields, wrapped))
 		return wrapped

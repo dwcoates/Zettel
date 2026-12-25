@@ -60,12 +60,12 @@ func TestNoteEditorInstanceRefusesAnEmptyInstance(t *testing.T) {
 
 func TestTheMigrationAddsTheRedisplayColumnsAndTheEditorInstanceTable(t *testing.T) {
 	// Arrange
-	path := fixtureAt(t, 19)
+	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
-		t.Fatalf("Open on a layout-19 database: %v", err)
+		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
 	defer handle.Close()
 

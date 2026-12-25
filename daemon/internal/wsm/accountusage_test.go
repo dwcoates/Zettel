@@ -362,12 +362,12 @@ func TestAccountUsagesIsEmptyOnAFreshStore(t *testing.T) {
 
 func TestTheMigrationAddsTheModelWindowAndVerdictResetColumns(t *testing.T) {
 	// Arrange
-	path := fixtureAt(t, 71)
+	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
-		t.Fatalf("Open on a layout-71 database: %v", err)
+		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
 	defer handle.Close()
 
@@ -386,12 +386,12 @@ WHERE name LIKE 'weekly_opus_%' OR name LIKE 'weekly_sonnet_%' OR name LIKE '%_v
 // TestTheMigrationAddsTheAccountUsage pins the layout-24 step.
 func TestTheMigrationAddsTheAccountUsage(t *testing.T) {
 	// Arrange
-	path := fixtureAt(t, 23)
+	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
-		t.Fatalf("Open on a layout-23 database: %v", err)
+		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
 	defer handle.Close()
 
@@ -416,12 +416,12 @@ const accountUsageFreshColumns = "config_dir,observed_at,weekly_utilization,week
 // no_allowance leave the table.
 func TestTheMigrationDropsTheUnproducedAccountUsageColumns(t *testing.T) {
 	// Arrange
-	path := fixtureAt(t, 90)
+	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
-		t.Fatalf("Open on a layout-90 database: %v", err)
+		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
 	if err := handle.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
@@ -433,21 +433,17 @@ func TestTheMigrationDropsTheUnproducedAccountUsageColumns(t *testing.T) {
 	}
 }
 
-func TestTheMigrationKeepsTheStandingWeeklyFigures(t *testing.T) {
-	// Arrange: a layout-90 row holding a sampled five-hour and weekly figure.
-	path := fixtureAt(t, 90)
-	execRaw(t, path, `INSERT INTO account_usage (config_dir, observed_at, no_allowance,
+// weeklyFigureRows is a sampled five-hour and weekly figure.
+var weeklyFigureRows = commonCarry.rows("sampled account usage", 90, func(_ *testing.T, write rowWriter) {
+	write(`INSERT INTO account_usage (config_dir, observed_at, no_allowance,
   session_utilization, session_resets_at_s, session_sampled_at_ms, session_verdict,
   weekly_utilization, weekly_resets_at_s, weekly_sampled_at_ms, weekly_verdict, weekly_verdict_resets_at_s)
 VALUES ('/home/a/.claude', 5, 0, 0.44, 1791299399, 1791294066973, 'allowed', 0.53, 1791532799, 1791294066973, 'rejected', 1791532799)`)
+})
 
+func TestTheMigrationKeepsTheStandingWeeklyFigures(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-90 database: %v", err)
-	}
-	defer handle.Close()
-	got, err := handle.(*store).AccountUsages(context.Background())
+	got, err := weeklyFigureRows.open(t).AccountUsages(context.Background())
 
 	// Assert
 	want := AccountUsage{ConfigDir: "/home/a/.claude", ObservedAt: sqlrows.FromNanos(5),
@@ -457,23 +453,19 @@ VALUES ('/home/a/.claude', 5, 0, 0.44, 1791299399, 1791294066973, 'allowed', 0.5
 	}
 }
 
+// spendlessUsageRows is a weekly figure at the layout just before the
+// account_usage_monthly_spend step.
+var spendlessUsageRows = orderCarry.rowsBefore("account usage before the spend", "account_usage_monthly_spend", func(_ *testing.T, write rowWriter) {
+	write(`INSERT INTO account_usage (config_dir, observed_at, weekly_utilization, weekly_resets_at_s, weekly_verdict)
+VALUES ('/home/a/.claude', 5, 0.53, 1791532799, '')`)
+})
+
 // TestTheMigrationAddsTheMonthlySpend pins the account_usage_monthly_spend
 // step: a row the build before it stored keeps its windows and reloads with
 // no spend.
 func TestTheMigrationAddsTheMonthlySpend(t *testing.T) {
-	// Arrange: a row with a weekly figure, at the layout just before the step.
-	before := stepNamed(t, "account_usage_monthly_spend") - 1
-	path := fixtureAt(t, before)
-	execRaw(t, path, `INSERT INTO account_usage (config_dir, observed_at, weekly_utilization, weekly_resets_at_s, weekly_verdict)
-VALUES ('/home/a/.claude', 5, 0.53, 1791532799, '')`)
-
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-%d database: %v", before, err)
-	}
-	defer handle.Close()
-	got, err := handle.(*store).AccountUsages(context.Background())
+	got, err := spendlessUsageRows.open(t).AccountUsages(context.Background())
 
 	// Assert
 	want := AccountUsage{ConfigDir: "/home/a/.claude", ObservedAt: sqlrows.FromNanos(5),
@@ -486,10 +478,10 @@ VALUES ('/home/a/.claude', 5, 0.53, 1791532799, '')`)
 func TestAMigratedAccountUsageTableMatchesAFreshOne(t *testing.T) {
 	// Arrange: one file migrated from before the table existed, one created
 	// at this build's layout.
-	migrated := fixtureAt(t, 23)
-	handle, err := Open(context.Background(), migrated, WithUnsyncedWrites())
+	migrated := layout3Fixture(t)
+	handle, err := openForward(t, migrated)
 	if err != nil {
-		t.Fatalf("Open on a layout-23 database: %v", err)
+		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
 	if err := handle.Close(); err != nil {
 		t.Fatalf("Close: %v", err)

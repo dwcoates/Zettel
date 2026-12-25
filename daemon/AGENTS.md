@@ -477,7 +477,9 @@ environment. Every flag is optional.
    ONCE — removed as soon as every disposition it names is durably recorded,
    kept only while a record failed or is deferred behind a read-only handle,
    and an incumbent removes any leftover before it spawns a successor, so no
-   later boot and no joining successor ever reads an earlier bounce's intent),
+   later boot and no joining successor ever reads an earlier bounce's intent;
+   with NO manifest an adopted session is logged PRESERVED and writes no fault,
+   so a crash loop writes nothing per boot),
    restore the holds
    all-or-nothing, close the orphaned turns of the CLIENT-LESS workspaces in one
    transaction each (an adopted workspace's in-flight turns are re-opened by its
@@ -2412,6 +2414,61 @@ replaced by the restart verb that joined it, the restart ran on the outgoing
 daemon, the transfer's requester was told it had finished, and the daemon
 exited without ever pushing that workspace's transfer notice.
 
+## Adding a layout step
+
+A step that changes what a FRESH file holds, its tables, columns, indexes,
+triggers or seeded rows, is written in three places, in this order
+(`internal/wsm`). A step that only repairs, re-encodes or drops what a fresh
+file never held stops at the first.
+
+1. Its DDL constant, and its entry at the end of `migrations` (`migrate.go`)
+   with its `Kind`: what carries an EXISTING file forward.
+2. The same constant at the end of `schemaDDL` (`schemareplay_test.go`): what a
+   FRESH file holds. A step that also repairs or removes what a fresh file
+   never held names a constant of its fresh shape there instead.
+   `TestAFileCarriedForwardHoldsWhatAFreshOneDoes` fails when this list and
+   `migrations` disagree.
+3. `freshschema.sql`, which is GENERATED from `schemaDDL` and never edited:
+
+   ```bash
+   go -C "$(git rev-parse --show-toplevel)/daemon" test ./internal/wsm -run '^TestTheFreshSchemaIsWhatTheReplayProduces$' -update
+   ```
+
+- **`Open` creates a fresh file from `freshschema.sql` alone.** The replay of
+  `schemaDDL` runs only in the tests, because SQLite re-parses the whole schema
+  at each of its hundreds of `ALTER TABLE` statements. So a step left out of the
+  snapshot is missing from every new database, and
+  `TestTheFreshSchemaIsWhatTheReplayProduces` fails until it is regenerated.
+- **A merge conflict in `freshschema.sql` is never resolved by hand**: resolve
+  `schemaDDL` and `migrations`, then regenerate. A merge with no conflict there
+  is held to the same test.
+- **A step may seed rows**, and the snapshot carries them. A seeded value a file
+  takes at its own creation, such as an instant read from `'now'`, is declared
+  in `creationValues` (`schema_test.go`), so the snapshot holds the expression
+  and not the instant it was generated at.
+
+### Testing a layout step
+
+Carrying a file from layout 3 to this build's costs 430 ms of CPU, so cases
+share one chain wherever their files allow (`internal/wsm/carryforward_test.go`).
+Every case still reads its own copy of the finished file.
+
+- **What the step made in a file with no rows of the case's own**:
+  `openForward(t, layout3Fixture(t))`. Cases whose files are the same bytes share
+  one opening.
+- **What the step did to stored rows**: a package variable,
+  `commonCarry.rows(name, layout, write)`, whose rows are written at the layout
+  before the step on the one chain all such cases share, and `rows.open(t)` in
+  the test. The rows name workspaces, queues and turns no other case names, and
+  the assertions name them, or read a table no other case of the carry writes.
+  `orderCarry` is for the few cases that would meet
+  another's rows there: one that reads a whole list, or one whose table holds a
+  single row, or whose names or keys a `commonCarry` case also uses. A case
+  about one step names it with `rowsBefore` instead of its layout.
+- **What the step alone does, before later steps**: `fixtureAt(t, layout)` and
+  the step's DDL, or `withStepsThrough`.
+- **A refusal, or an opening no other case shares**: `Open` itself.
+
 ## Every state layout change is handed over: additive steps at the join, contract and constraint steps once the successor serves alone
 
 Every step in `internal/wsm/migrate.go` declares its `Kind`
@@ -2457,6 +2514,30 @@ The file's stamp is two numbers for that (`internal/wsm/layoutstamp.go`):
 run; the contract steps between them are owed. So every deploy is a handover,
 and two daemons serve side by side for as long as a busy turn keeps a
 workspace on the old one.
+
+A NEW FORM OF STORED DATA THAT THE PREVIOUS BUILD REFUSES IS WRITTEN ONLY ONCE
+`layout.alone_through` SAYS NO OLDER BUILD CAN READ THE FILE
+(`internal/wsm/alone.go`): a field its descriptors lack, or a value it does not
+decode. The layout step runs beside the older daemon, and so does its
+successor's every write until the last older daemon ends, so a step's rewrite
+and a plain write are both too early. `alone_through` is the newest layout at
+which a daemon has been alone on the file, stated by the last daemon of a
+handover (`rollout`'s `lastDaemonsDuties`) or by an ordinary boot once every
+daemon it finds running has ended (`rollout.StateAlone`). THE LOOK FOR OTHER
+DAEMONS COMES AFTER THE FILE IS OPENED, never before: a daemon takes its life
+lock before it opens the file, so one that opened it before this build's stamp is
+found, and one that comes after is refused by the stamp. So:
+
+- The layout step only adds the shapes the new form needs.
+- Every writer asks `readsOnlyFrom(LAYOUT)` INSIDE its own transaction and writes
+  the old form until it answers true; a row held on a read-only handle is decided
+  when the promotion writes it. The background pass below asks once, before it
+  starts: it writes nothing until the answer is true, which never turns back.
+- Every reader reads both forms.
+- The rows in the old form are moved by `moveDurableRows` (`rowmove.go`), a
+  background pass started on the `Alone` latch, on a connection of its own
+  (`passstore.go`) that takes turns with the daemon's writes, one row a turn. Never move
+  them in the step.
 
 The deploy asks the STAGED daemon binary its layout (`zettel
 -layout-version`, `deploy.BinaryLayout`), and when it differs from the running
@@ -4211,10 +4292,12 @@ and its commit (or the open item). Test-performance lessons also go into the
 `/zettel-profile`.
 
 - Debug-log volume: test daemons run at debug, ~680 records per test. The roster re-logged every workspace's unchanged row decisions on every render, in each of its three views (26% of a test daemon's records); 40482a061 logs a row's decisions only when they change and counts what it skipped.
-- Merge "tests" feed rows carry every suite's output inline: avg 1.4MB, max 9.6MB, ~300MB of wsm.db (415MB by 15:45), re-marshalled, rewritten and pushed on every counted test line and never retired; the live daemon's footprint was 551MB (peak 682MB), 547MB of it Go heap (docs/investigations/2026-10-12-first-switch-and-daemon-rss.md). Open item: keep counts and a tail in the row and read the full output from the gate's archive on demand.
+- Merge "tests" feed rows carried every suite's output inline, held by every feed that loaded and sent to its page: 313 of the 321 MB of `durable_feed_rows` on 2026-12-23, the largest row 6.6 MB; on 2026-10-12 they were most of the live daemon's 547 MB Go heap (docs/investigations/2026-10-12-first-switch-and-daemon-rss.md). Fixed (layout 271, `internal/wsm/mergetestsrunoutput.go`): the row marks the suites that have output, which is stored compressed in a table of its own and read when a page draws the tab; the rows stored before are moved in the background once no older daemon can read the file. Never put bytes a reader may not open into a durable row.
 - The idle sweep could hibernate the shim an open was bringing up (it read the previous engagement before the start recorded the new one): only the sweep skips a start in flight (Fleet.StartUnderWay, dcec14621). Fixing it by changing Serving instead blocked held prompts on session-up; keep predicates narrow.
 - The merge pump read a run's lease and chain base from its own goroutine while the run wrote them (a data race the race detector caught 2 in 6 runs); they are read under the run's lock (db277cff6).
 - SQLite allocations paid an mmap and munmap pair per turnover under modernc.org/memory v1.11.0 (43-64% of `internal/wsm`'s test CPU in profiles, 21% of `internal/merge`'s, 31% of an integration daemon's under concurrent turns, 3% of the live daemon's in use, 2026-11-25); v1.12.1 keeps emptied regions, and the runner's unit CPU fell 6% for `wsm` and 21% for `merge` (/zettel-tests pitfall 25).
+- A fresh state database replayed 216 layout steps, 279 `ALTER TABLE` statements among them, each re-parsing the whole schema: 298 ms of CPU per file, 64% of the samples of a profiled fresh boot. It is created from its generated final statements now (`internal/wsm/freshschema.sql`): 8.7 ms, `Open` included (2026-12-23, /zettel-tests pitfall 27, "Adding a layout step").
+- A query per item held the state database's one connection: `wsm.PromoteRaces` ran two for each of a run's 10,000 to 59,000 passes in one write transaction, 934ms on average and 2.8s at most over the 89 holds past budget of 2026-12-21 to 2026-12-23. It now reads the candidates in one statement, matches the passes in memory, and opens a transaction only for a match: 35,000 passes against 3,079 candidates went from 945ms held to 2.4ms (from 889ms to 10.2ms with 45 matches). Read the small side whole and match off the connection, never query per item of the large side.
 - Tests: fake git hard-linked, not copied (~3GB per daemon suite, da3219969); test logs stay in files: the log pipe (49cfaafc6) was reverted (4e5d4c563) because one collector in the test process became the bottleneck under load, even with non-blocking daemon writes (see /zettel-tests pitfall 2); test state in memory unless a test restarts on the same root (DurableState); isZombie reads the kernel in process instead of spawning ps (409602c36).
 
 ## A workspace subscription tells the agent a workspace's outcomes, under the hood

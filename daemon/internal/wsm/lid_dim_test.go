@@ -71,7 +71,7 @@ func TestTheMigrationAddsTheLidDimTable(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}

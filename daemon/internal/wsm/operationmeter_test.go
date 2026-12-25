@@ -64,7 +64,8 @@ func TestEveryOperationIsMeteredByItsKind(t *testing.T) {
 			act: func(ctx context.Context, s *store) error {
 				return s.write(ctx, "daemon.wsm.sample", nil, func(context.Context, *sql.Tx) error { return nil })
 			},
-			want: []observation{{"wait", "daemon.wsm.sample", OperationWrite, step}, {"hold", "daemon.wsm.sample", OperationWrite, step}},
+			// Its wait is for its turn and then for the connection, one reading each.
+			want: []observation{{"wait", "daemon.wsm.sample", OperationWrite, 2 * step}, {"hold", "daemon.wsm.sample", OperationWrite, step}},
 		},
 		{
 			name: "a read that fails still held its connection",

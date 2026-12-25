@@ -2,7 +2,6 @@ package wsm
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -99,7 +98,7 @@ func TestTheMigrationRewritesStoredActionsAsPromptHooks(t *testing.T) {
 	 VALUES ('/repo', 'ws-1', 1, 0, 1, '[]', '["post"]')`)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-66 database: %v", err)
 	}
@@ -208,21 +207,18 @@ func TestRewriteRetiredMergeTabLeavesEveryOtherRowAlone(t *testing.T) {
 	}
 }
 
-func TestTheMigrationRewritesStoredRetiredPromptTabs(t *testing.T) {
-	// Arrange -- a layout-66 file holding a stored post-prompt tab row.
-	path := fixtureAt(t, 66)
-	execRaw(t, path, `INSERT INTO durable_feed_rows (workspace_id, row_id, plane, order_key, row) VALUES ('ws-1', 'tab-1', 0, 'k', ?)`,
+// promptTabRows is a stored post-prompt tab row.
+var promptTabRows = commonCarry.rows("a post-prompt tab", 66, func(t *testing.T, write rowWriter) {
+	write(`INSERT INTO durable_feed_rows (workspace_id, row_id, plane, order_key, row) VALUES ('ws-prompt-tab', 'post-prompt-tab', 0, 'k', ?)`,
 		retiredPromptTabRow(t, retiredPostPromptTag))
+})
 
+func TestTheMigrationRewritesStoredRetiredPromptTabs(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-66 database: %v", err)
-	}
-	defer handle.Close()
+	s := promptTabRows.open(t)
 
 	// Assert
-	raw := scalar[[]byte](t, handle.(*store), `SELECT row FROM durable_feed_rows WHERE row_id = 'tab-1'`)
+	raw := scalar[[]byte](t, s, `SELECT row FROM durable_feed_rows WHERE row_id = 'post-prompt-tab'`)
 	row := &frontendv1.FeedRow{}
 	if err := proto.Unmarshal(raw, row); err != nil || row.GetMergeTab().GetHookPrompt() == nil {
 		t.Fatalf("stored row = %v, %v; want it a hook prompt tab", row, err)
@@ -312,22 +308,18 @@ func TestRewriteRetiredProgressRefusesARecordThatIsNoJSON(t *testing.T) {
 	}
 }
 
-func TestTheMigrationCarriesSuspendedMergesIntoTheDeployQueue(t *testing.T) {
-	// Arrange -- a layout-66 file with a merged-upstream entry suspended at
-	// updating main, and an own-branch entry suspended at its post-merge prompt.
-	path := fixtureAt(t, 66)
-	execRaw(t, path, `INSERT INTO merge_queue (repo_key, workspace_id, seq, state, enqueued_at, source_kind, source_actions_before, source_actions_after)
-	 VALUES ('/repo', 'ws-up', 1, 1, 1, 3, '[]', '[]'), ('/repo', 'ws-own', 2, 1, 1, 0, '[]', '[]')`)
-	execRaw(t, path, `INSERT INTO merge_progress (workspace_id, lease_id, updated_at, document)
-	 VALUES ('ws-up', 'l-up', 1, '{"step":"updating_main"}'), ('ws-own', 'l-own', 1, '{"step":"post_prompt","self_checkout":true}')`)
+// suspendedMergeRows is a merged-upstream entry suspended at updating main, and
+// an own-branch entry suspended at its post-merge prompt.
+var suspendedMergeRows = commonCarry.rows("suspended merges", 66, func(_ *testing.T, write rowWriter) {
+	write(`INSERT INTO merge_queue (repo_key, workspace_id, seq, state, enqueued_at, source_kind, source_actions_before, source_actions_after)
+	 VALUES ('/suspended', 'ws-up', 1, 1, 1, 3, '[]', '[]'), ('/suspended', 'ws-post-prompt', 2, 1, 1, 0, '[]', '[]')`)
+	write(`INSERT INTO merge_progress (workspace_id, lease_id, updated_at, document)
+	 VALUES ('ws-up', 'l-up', 1, '{"step":"updating_main"}'), ('ws-post-prompt', 'l-own', 1, '{"step":"post_prompt","self_checkout":true}')`)
+})
 
+func TestTheMigrationCarriesSuspendedMergesIntoTheDeployQueue(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-66 database: %v", err)
-	}
-	defer handle.Close()
-	s := handle.(*store)
+	s := suspendedMergeRows.open(t)
 
 	// Assert
 	if kind := scalar[int](t, s, `SELECT source_kind FROM merge_queue WHERE workspace_id = 'ws-up'`); kind != int(MergeSourceOwnBranch) {
@@ -336,7 +328,7 @@ func TestTheMigrationCarriesSuspendedMergesIntoTheDeployQueue(t *testing.T) {
 	if n := scalar[int](t, s, `SELECT COUNT(*) FROM merge_progress WHERE workspace_id = 'ws-up'`); n != 0 {
 		t.Fatalf("the updating-main record survived (%d), want it dropped", n)
 	}
-	doc := scalar[string](t, s, `SELECT document FROM merge_progress WHERE workspace_id = 'ws-own'`)
+	doc := scalar[string](t, s, `SELECT document FROM merge_progress WHERE workspace_id = 'ws-post-prompt'`)
 	if doc != `{"rollout_requested":true,"step":"post_deploy"}` {
 		t.Fatalf("the post-prompt record = %s, want it at the post-deploy stage with its rollout requested", doc)
 	}

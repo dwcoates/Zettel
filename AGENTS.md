@@ -725,8 +725,11 @@ unreachable from a live process.
 
 - UNIT TESTS USE IN-MEMORY SQLITE (the real engine).
   - Daemon: `wsm.OpenInMemory` (refused outside a test binary via
-    `testing.Testing`); `testStore` and the drain, promptqueue and handover
-    harnesses use it.
+    `testing.Testing`), which a test outside `wsm` reaches only through
+    `wsmtest.OpenMemory`, `OpenFile` or `MemoryOnDemand`: they close it with the
+    test (`TestEveryTestOpensItsStateThroughWsmtest`). A fixture many
+    tests open a new file through may write it first with
+    `wsmtest.FreshFile`, which saves its creation.
   - Store: `db.openInMemory` (unexported, same refusal): one shared memdb
     database per handle, so the write, read and checkpoint pools see one
     database; `newStore`/`newStoreWithClock` and the tuned-store helpers use it.
@@ -734,7 +737,8 @@ unreachable from a live process.
     handle copies it with SQLite's online-backup API. Not
     `sqlite3_deserialize`: modernc v1.46.1 hands SQLite a TLS-stack buffer
     with FREEONCLOSE and the close segfaults.
-  - Migration tests still migrate from scratch.
+  - Migration tests still migrate old files, each distinct file once
+    (`daemon/AGENTS.md`, "Testing a layout step").
 - TESTS WHOSE SUBJECT IS THE FILE STAY ON FILES: migrating or reopening a file,
   read-only and joining opens, two handles on one file (leases, the boot tests' previous-process lease and
   the rollout tests' joining handle, each `newFileHarness`),

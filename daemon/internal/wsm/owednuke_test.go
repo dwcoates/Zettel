@@ -116,10 +116,10 @@ func TestForgetRetiresTheOwedPurgeWithTheRow(t *testing.T) {
 // already registered owes no purge.
 func TestTheOwedPurgeStepAddsAnUnsetMark(t *testing.T) {
 	// Arrange
-	path := fixtureAt(t, stepNamed(t, "owed_nukes")-1)
+	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}

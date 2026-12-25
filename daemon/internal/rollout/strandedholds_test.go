@@ -12,6 +12,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 const releasedHold = "released a restart hold that no running daemon would have released"
@@ -20,10 +21,7 @@ const releasedHold = "released a restart hold that no running daemon would have 
 // after that daemon's state handle has closed. H is on a file (newFileHarness).
 func leaveHold(t *testing.T, h *harness, ws ids.WorkspaceID, holder wsm.LeaseHolder) ids.LeaseID {
 	t.Helper()
-	other, err := wsm.Open(context.Background(), filepath.Join(h.state, "wsm.db"), wsm.WithUnsyncedWrites(), wsm.WithLogger(dlog.NewTestLogger()))
-	if err != nil {
-		t.Fatalf("open the other daemon's handle: %v", err)
-	}
+	other := wsmtest.OpenFile(t, filepath.Join(h.state, "wsm.db"), wsm.WithLogger(dlog.NewTestLogger()))
 	lease, err := other.AcquireLease(context.Background(), ws, holder, wsm.PolicyHold)
 	if err != nil {
 		t.Fatalf("AcquireLease: %v", err)

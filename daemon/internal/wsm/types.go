@@ -1701,8 +1701,8 @@ type MergeQueueEntry struct {
 	// WaitsOnLeft is the cause WaitsOn's merge left the queue for, written in
 	// the transaction that removed it (settleWaitsOn): "" while it still
 	// stands, MergeLeftLanded once it landed, and any other cause when it
-	// left without landing. A requeue of WaitsOn's merge takes such a cause
-	// back (resumeWaitsOn): that merge stands in the queue again.
+	// left without landing. WaitsOn's merge coming back, requeued or asked for
+	// again, takes such a cause back (resumeWaitsOn): it stands in the queue.
 	WaitsOnLeft string
 	// Resolved is the rebase the merge's own conflict repair worked on, left
 	// standing in its worktree for the merge to continue

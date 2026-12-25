@@ -9,6 +9,12 @@
  * never heard of draws the text unstyled rather than throwing — the text is the
  * substance, the color is decoration (`vocab.paintClass` logs the drift).
  *
+ * A SETTLED RUN'S OUTPUT IS NOT ON ITS ROW. A suite says whether it has some
+ * (`output_stored`), and the run's panel asks the daemon for it and fills the
+ * boxes (`stored-output.ts`, `fillSuiteOutputs`). Until no older daemon can
+ * read the row, and when its output could not be stored apart, a row carries it
+ * inline and draws it as it stands.
+ *
  * THE OUTPUT IS ALREADY CAPPED by the daemon; the client scrolls what it was
  * given inside the block rather than growing the bubble without bound.
  *
@@ -39,6 +45,7 @@
 import { createLogger } from "../../log.js";
 import { childrenMatching, decorativeElement, placeChildren, placeOptional, repaintMark } from "../../dom.js";
 import { requireCase, requireMessage } from "../../rpc/strict.js";
+import { MalformedView } from "../../rpc/malformed.js";
 import { paintSpanClass } from "../cards/paint.js";
 import { armName } from "../renderers.js";
 import { unreachableArm } from "../../rpc/strict.js";
@@ -48,6 +55,7 @@ import {
   FeedMergeTestLogSchema,
   FeedMergeTestsRunSeatWaitSchema,
   type FeedMergeTestsRunOutput,
+  type FeedMergeTestsRunPaintedOutput,
   type FeedMergeTestsRunSeatHolder,
   type FeedMergeTestsRunSeatWait,
   type FeedMergeTestCounts,
@@ -104,8 +112,7 @@ export function updateFeedMergeTestsRunOutput(
   ctx: AppContext,
   path: string,
 ): void {
-  const suites = host.querySelector<HTMLElement>(":scope > .merge-suites");
-  if (suites === null) throw new Error("merge: a drawn run's output lost its suites");
+  const suites = suitesOf(host);
   const wait = host.querySelector(":scope > .merge-seat-wait");
   if (u.seatWait === undefined) {
     wait?.remove();
@@ -124,6 +131,13 @@ export function updateFeedMergeTestsRunOutput(
   const next = drawFeedMergeTestLog(u.log, ctx, `${path}.log`);
   if (logLine === null) host.append(next);
   else logLine.replaceWith(next);
+}
+
+/** The suites' list in HOST, a run's output as `drawFeedMergeTestsRunOutput` drew it. */
+export function suitesOf(host: HTMLElement): HTMLElement {
+  const suites = host.querySelector<HTMLElement>(":scope > .merge-suites");
+  if (suites === null) throw new Error("merge: a drawn run's output lost its suites");
+  return suites;
 }
 
 /**
@@ -246,10 +260,7 @@ export function drawTestSuites(suites: readonly FeedMergeTestSuite[]): HTMLEleme
  * on unbroken.
  */
 export function updateTestSuites(el: HTMLElement, suites: readonly FeedMergeTestSuite[]): void {
-  const held = new Map<string, HTMLElement>();
-  for (const child of childrenMatching<HTMLElement>(el, ".merge-suite")) {
-    held.set(child.getAttribute(SUITE_NAME_ATTRIBUTE) ?? "", child);
-  }
+  const held = suitesByName(el);
   const next = suitesInListOrder(suites).map((suite) => {
     const existing = held.get(suite.name);
     if (existing === undefined) return drawFeedMergeTestSuite(suite);
@@ -257,6 +268,15 @@ export function updateTestSuites(el: HTMLElement, suites: readonly FeedMergeTest
     return existing;
   });
   placeChildren(el, next);
+}
+
+/** The suites EL, a run's list, draws now, by name. */
+function suitesByName(el: HTMLElement): Map<string, HTMLElement> {
+  const held = new Map<string, HTMLElement>();
+  for (const child of childrenMatching<HTMLElement>(el, ".merge-suite")) {
+    held.set(child.getAttribute(SUITE_NAME_ATTRIBUTE) ?? "", child);
+  }
+  return held;
 }
 
 /** The attribute a suite's element carries its name under, to be found again. */
@@ -305,9 +325,8 @@ export function updateFeedMergeTestSuite(el: HTMLElement, suite: FeedMergeTestSu
 /**
  * Paint EL, a suite's element, as SUITE. THE GLYPH AND THE OUTPUT KEEP THEIR
  * ELEMENTS: a glyph is repainted only where its state moved, so a running
- * suite's breathing dot is never restarted, and the output box keeps the
- * element the reader may have scrolled, its spans replaced only when they
- * changed.
+ * suite's breathing dot is never restarted, and the output box is kept too
+ * (`placeSuiteOutput`).
  */
 function paintSuite(el: HTMLElement, suite: FeedMergeTestSuite): void {
   const state = requireCase(suite.state, `${PATH}.state`);
@@ -358,8 +377,54 @@ function paintSuite(el: HTMLElement, suite: FeedMergeTestSuite): void {
 
   placeFeedMergeTestCounts(glyph.parentElement as HTMLElement, suite.counts);
 
+  // STORED OUTPUT is the run panel's to fill: the box it filled stands.
+  if (suite.outputStored !== undefined) return;
+  placeSuiteOutput(el, suite.output);
+}
+
+/**
+ * Fill SUITES, a run's suites as `drawTestSuites` drew them, with OUTPUT, the
+ * run's stored output: each suite it names draws its own box.
+ *
+ * EVERY SUITE THAT SAYS IT HAS OUTPUT IS IN THE ANSWER, and only those: MARKED
+ * is their names, and an answer that leaves one out, or names one the run does
+ * not draw as having output, is a malformed view.
+ */
+export function fillSuiteOutputs(
+  suites: HTMLElement,
+  output: FeedMergeTestsRunPaintedOutput,
+  marked: readonly string[],
+): void {
+  const path = "ReadMergeTestsRunOutputSuccess.output.suites";
+  const given = output.suites.map((suite) => suite.suiteName);
+  const missing = marked.filter((name) => !given.includes(name));
+  if (missing.length > 0) throw new MalformedView(path, `leaves out ${missing.join(", ")}, which the run says it has output for`);
+  const unasked = given.filter((name) => !marked.includes(name));
+  if (unasked.length > 0) throw new MalformedView(path, `names ${unasked.join(", ")}, which the run says it has no output for`);
+  for (const suite of output.suites) {
+    if (suite.spans.length === 0) throw new MalformedView(path, `gives ${suite.suiteName} no output`);
+  }
+  const drawn = suitesByName(suites);
+  for (const suite of output.suites) {
+    const el = drawn.get(suite.suiteName);
+    if (el === undefined) throw new Error(`merge: the run lost its suite ${suite.suiteName}`);
+    placeSuiteOutput(el, suite.spans);
+  }
+}
+
+/** Take the output boxes of the suites named MARKED out of SUITES, a run's suites as `drawTestSuites` drew them. */
+export function clearSuiteOutputs(suites: HTMLElement, marked: readonly string[]): void {
+  for (const [name, el] of suitesByName(suites)) if (marked.includes(name)) placeSuiteOutput(el, []);
+}
+
+/**
+ * Bring EL's output box, a suite's last child, to SPANS: drawn once there are
+ * some, dropped while there are none, and kept as the element the reader may
+ * have scrolled, its spans replaced only when they changed.
+ */
+function placeSuiteOutput(el: HTMLElement, output: readonly FeedMergeTestSpan[]): void {
   let pre = el.querySelector<HTMLElement>(":scope > .merge-suite-output");
-  if (suite.output.length === 0) {
+  if (output.length === 0) {
     pre?.remove();
     return;
   }
@@ -368,7 +433,7 @@ function paintSuite(el: HTMLElement, suite: FeedMergeTestSuite): void {
     pre.className = "merge-suite-output";
     el.append(pre);
   }
-  const spans = suite.output.map(drawFeedMergeTestSpan);
+  const spans = output.map(drawFeedMergeTestSpan);
   const same =
     spans.length === pre.children.length && spans.every((span, i) => span.isEqualNode(pre.children[i] ?? null));
   if (!same) pre.replaceChildren(...spans);

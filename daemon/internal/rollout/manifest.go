@@ -58,9 +58,10 @@ const (
 	// DispositionRolled is a session meant to end that did: its lock is free.
 	DispositionRolled DispositionKind = "ROLLED"
 	// DispositionDied is a session meant to survive whose lock is free — it
-	// died silently, and this record is the only place that says so. It is
+	// died silently, and only this record and its INFO log record say so. It is
 	// recorded RESOLVED: the free lock proves the process owns nothing, and
-	// the workspace takes the ordinary dead-shim path.
+	// the workspace takes the ordinary dead-shim path. A resolved record is
+	// kept for health.MomentaryRetention.
 	DispositionDied DispositionKind = "DIED"
 	// DispositionUnknown is a probe that could not tell, or a session meant to
 	// end whose lock is still held. Never read as either of the other two.
@@ -283,6 +284,8 @@ func ReadManifest(path string) (Manifest, bool, error) {
 // session's free lock is the kernel's proof its shim is gone, and the boot's
 // ordinary client-less path takes the workspace from there. Only UNKNOWN
 // stays OPEN, because the probe could not say what became of the session.
+// With NO MANIFEST an adopted session's PRESERVED is logged and writes no
+// fault (reconcileWithoutManifest).
 //
 // A MANIFEST IS CONSUMED EXACTLY ONCE. It is one outgoing daemon's statement
 // about one bounce, so once every disposition it names is durably recorded it
@@ -471,11 +474,19 @@ func (c *controller) clearStaleManifest(fields dlog.Context) error {
 // survivors, which is what makes the ordinary case ordinary.
 //
 // A SESSION THIS BOOT ADOPTED IS ACCOUNTED FOR by its adoption: it survived,
-// a process answered the dial, and it is served. It is recorded PRESERVED —
-// resolved as it is recorded — so the per-session accounting stands without a
-// fault, a WARN, or a line on the strip. It used to be recorded
+// a process answered the dial, and it is served. It is answered PRESERVED and
+// logged at INFO, naming its workspace and the process that survived, with no
+// fault, no WARN, and no line on the strip. It used to be recorded
 // bounce_unknown at WARN, which the adoption's own healthy attach then closed
 // in the same boot.
+//
+// AN ADOPTED SESSION WRITES NOTHING TO THE STATE DATABASE. This is the path of
+// a daemon that keeps dying: it comes back every ten seconds, and each boot
+// adopts the same survivors again. Recording each as a resolved fault wrote
+// 64,890 rows in 18 hours, ten workspaces a boot (2026-12-13, a panic in the
+// sidebar's registry at every start), which every read of the open faults then
+// scanned, and nothing ever read one. With no manifest there is no stated
+// intent to reconcile, so there is nothing for a durable record to settle.
 //
 // A SESSION THE LOCK SAYS MAY SURVIVE AND THIS BOOT DID NOT ADOPT is the one
 // the boot genuinely cannot account for: nothing states what the crash meant
@@ -504,10 +515,10 @@ func (c *controller) reconcileWithoutManifest(ctx context.Context, survivors Sur
 			Kind:      DispositionPreserved,
 		}
 		out = append(out, d)
-		c.recordDisposition(ctx, ManifestSession{
-			Workspace: session.Workspace,
-			ShimPID:   session.ShimPID,
-		}, d)
+		c.log.Info(opReconcile, "a session survived a bounce that wrote no intent manifest, and this boot adopted it", dlog.Context{
+			dlog.KeyWorkspaceID: string(d.Workspace), "intent": string(d.Intent), "lock": d.Lock.String(),
+			"disposition": string(d.Kind), "shim_pid": session.ShimPID,
+		})
 	}
 	for _, session := range survivors.Unadopted {
 		d := Disposition{
@@ -685,13 +696,30 @@ func (c *controller) recordDisposition(ctx context.Context, session ManifestSess
 		c.log.Debug(opReconcile, "recorded an ordinary bounce disposition", fields)
 		return true
 	}
-	if _, err := c.deps.DB.OpenFault(ctx, record); err != nil {
-		c.log.Error(opReconcile, "could not record a session's bounce disposition", dlog.WithCause(fields, err))
-		return false
+	if !c.bounceUnknownStands(ctx, ws, fields) {
+		if _, err := c.deps.DB.OpenFault(ctx, record); err != nil {
+			c.log.Error(opReconcile, "could not record a session's bounce disposition", dlog.WithCause(fields, err))
+			return false
+		}
 	}
 	// AN UNDETERMINED DISPOSITION STANDS until the workspace next attaches or
 	// starts healthy (health/lifetime.go); the boot's own adoption of a
 	// surviving shim is such an attach, and it fires after this record.
 	c.log.Warn(opReconcile, "a session's bounce disposition needs a human", fields)
 	return true
+}
+
+// bounceUnknownStands reports whether WS already carries an open
+// bounce_unknown. A second would tell its reader nothing the first does not,
+// and a daemon that keeps dying would open one on every boot for a survivor it
+// can never adopt; each boot's own reading is in the log record. A read that
+// fails is recorded at ERROR and answers false, so the disposition is recorded
+// rather than lost.
+func (c *controller) bounceUnknownStands(ctx context.Context, ws ids.WorkspaceID, fields dlog.Context) bool {
+	open, err := c.deps.DB.OpenFaults(ctx, wsm.FaultScope{Workspace: &ws, Kind: health.KindBounceUnknown})
+	if err != nil {
+		c.log.Error(opReconcile, "could not read whether an undetermined bounce already stands; this one is recorded anyway", dlog.WithCause(fields, err))
+		return false
+	}
+	return len(open) > 0
 }

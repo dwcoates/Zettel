@@ -30,7 +30,7 @@ func TestEveryStateOperationNameIsWrittenInTheSource(t *testing.T) {
 	})
 
 	// Act
-	names, problems := operationNames(fset, files, "op", "withConn", "note", "abandon")
+	names, problems := operationNames(fset, files, "op", "withConn", "takeConn", "note", "abandon")
 
 	// Assert
 	if len(problems) != 0 {

@@ -12,6 +12,7 @@ import (
 	"time"
 	"zettel/daemon/internal/creategate"
 	"zettel/daemon/internal/tempdirs/tempdirstest"
+	"zettel/daemon/internal/wsm/wsmtest"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -1547,22 +1548,13 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 	t.Helper()
 	log := dlog.NewTestSurfaces()
 	state := t.TempDir()
-	opts := []wsm.Option{wsm.WithLogger(log.Global()), wsm.WithUnsyncedWrites(), wsm.WithTemporaryGuard(tempdirstest.Guard(t))}
+	opts := []wsm.Option{wsm.WithLogger(log.Global()), wsm.WithTemporaryGuard(tempdirstest.Guard(t))}
 	var db wsm.DB
-	var err error
 	if onFile {
-		db, err = wsm.Open(context.Background(), filepath.Join(state, "wsm.db"), opts...)
+		db = wsmtest.OpenFile(t, filepath.Join(state, "wsm.db"), opts...)
 	} else {
-		db, err = wsm.OpenInMemory(context.Background(), opts...)
+		db = wsmtest.OpenMemory(t, opts...)
 	}
-	if err != nil {
-		t.Fatalf("open the test's state client: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
-			t.Errorf("close the test's state client: %v", err)
-		}
-	})
 
 	// THE TEST IS THE DAEMON'S LIFETIME. Work the controller runs past the
 	// call that started it (a handover followed to its end, a transfer the
