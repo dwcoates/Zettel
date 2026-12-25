@@ -64,7 +64,9 @@ type Config struct {
 	Trace string
 	Skip  string
 	// Procs caps every process the measurement runs (proc.Counter).
-	Procs   int
+	Procs int
+	// Seats hands each process its core seats; nil holds none.
+	Seats   *proc.Seats
 	Scratch string
 	Gate    proc.Gate
 }
@@ -88,8 +90,10 @@ type skipped struct {
 type measurer struct {
 	cfg     Config
 	counter *proc.Counter
-	log     *run.Log
-	cost    redundancy.Cost
+	// tests runs the processes that run the package's tests.
+	tests *proc.Counter
+	log   *run.Log
+	cost  redundancy.Cost
 	// skips are the tests that read a source Stryker mutates.
 	skips []skipped
 }
@@ -102,15 +106,19 @@ func (m *measurer) run(ctx context.Context, c proc.Cmd) (proc.Result, error) {
 // Measure traces every test's statements, has Stryker kill-matrix every
 // mutant of Mutate, and answers the measurement: a verification when Delete
 // is set.
-func Measure(ctx context.Context, cfg Config, exec proc.Exec, log *run.Log) (*redundancy.Measurement, error) {
+//
+// exec runs git; fenced runs vitest and Stryker, and must let them write
+// beneath Package and Scratch and hold every mutant to its own run.
+func Measure(ctx context.Context, cfg Config, exec, fenced proc.Exec, log *run.Log) (*redundancy.Measurement, error) {
 	if cfg.Runs < 1 {
 		return nil, fmt.Errorf("vitestmeasure: runs must be at least 1, got %d", cfg.Runs)
 	}
 	if len(cfg.Mutate) == 0 {
 		return nil, fmt.Errorf("vitestmeasure: nothing to mutate")
 	}
-	m := &measurer{cfg: cfg, counter: &proc.Counter{Exec: exec, Name: "vitestmeasure", Procs: cfg.Procs}, log: log}
-	cfg.Gate.Run = m.run
+	m := &measurer{cfg: cfg, counter: &proc.Counter{Exec: exec, Name: "vitestmeasure", Procs: cfg.Procs, Seats: cfg.Seats}, log: log,
+		tests: &proc.Counter{Exec: fenced, Name: "vitestmeasure", Procs: cfg.Procs, Seats: cfg.Seats}}
+	cfg.Gate.Run = m.counter.Ask
 	m.cfg.Gate = cfg.Gate
 	if err := cfg.Gate.Check(); err != nil {
 		return nil, fmt.Errorf("vitestmeasure: %w", err)
@@ -168,7 +176,7 @@ func Measure(ctx context.Context, cfg Config, exec proc.Exec, log *run.Log) (*re
 		phase("deletion-set verification")
 	}
 	m.cost.Wall = time.Since(start)
-	m.cost.Processes, m.cost.CPU = m.counter.Processes, m.counter.CPU
+	m.cost.Processes, m.cost.CPU = m.counter.Processes+m.tests.Processes, m.counter.Used()+m.tests.Used()
 	out.Cost = m.cost
 	return out, nil
 }
@@ -240,7 +248,7 @@ func (m *measurer) trace(ctx context.Context) ([]redundancy.Case, map[string]int
 			return nil, nil, err
 		}
 		tracePath := filepath.Join(dir, "trace.jsonl")
-		res, err := m.run(ctx, proc.Cmd{Dir: m.cfg.Package, Path: "npx", Args: []string{"vitest", "run", "--config", cfgPath}, Env: []string{TraceEnv + "=" + tracePath}, Timeout: TraceTimeout})
+		res, err := m.tests.Run(ctx, proc.Cmd{Dir: m.cfg.Package, Path: "npx", Args: []string{"vitest", "run", "--config", cfgPath}, Env: []string{TraceEnv + "=" + tracePath}, Timeout: TraceTimeout})
 		if err != nil {
 			return nil, nil, err
 		}
@@ -416,7 +424,9 @@ func (m *measurer) stryker(ctx context.Context) (*Matrix, error) {
 	if len(m.skips) > 0 {
 		m.log.Infof("redundancy: %d tests read a source Stryker mutates; Stryker skips them and they are pinned", len(m.skips))
 	}
-	vitestConfig, err := m.wrapConfig(m.cfg.Scratch, "stryker.vitest.config.mjs", fmt.Sprintf(`{ setupFiles: [%q] }`, m.cfg.Skip))
+	// Isolated, as the traced runs are: a file whose tests pass only after
+	// another's would else seem to catch the mutants that end the other.
+	vitestConfig, err := m.wrapConfig(m.cfg.Scratch, "stryker.vitest.config.mjs", fmt.Sprintf(`{ setupFiles: [%q], isolate: true }`, m.cfg.Skip))
 	if err != nil {
 		return nil, err
 	}
@@ -427,7 +437,7 @@ func (m *measurer) stryker(ctx context.Context) (*Matrix, error) {
 	if err := m.cleanTree(ctx, "before"); err != nil {
 		return nil, err
 	}
-	res, err := m.run(ctx, proc.Cmd{Dir: m.cfg.Package, Path: "npx", Args: []string{"stryker", "run", cfgPath}, Env: []string{SkipEnv + "=" + skipList}, Timeout: StrykerTimeout})
+	res, err := m.tests.Run(ctx, proc.Cmd{Dir: m.cfg.Package, Path: "npx", Args: []string{"stryker", "run", cfgPath}, Env: []string{SkipEnv + "=" + skipList}, Timeout: StrykerTimeout})
 	if err != nil {
 		return nil, err
 	}

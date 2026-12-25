@@ -2,7 +2,8 @@
 
 The test service, `com.zettel.tests`: a singleton process the platform's
 service manager keeps running, like the store and the sidecar, that owns
-every merge queue gate's run and serves `testservice.v1.Tests`
+every merge queue gate's run and every redundancy measurement, and serves
+`testservice.v1.Tests`
 (`proto/src/testservice/v1/`) over Connect on a unix socket. The daemon is
 its only caller (`daemon/internal/testsclient`). Its service entry is
 `requirements.json`, rendered as `services/AGENTS.md` says.
@@ -20,20 +21,41 @@ daemon:
 - A gate whose merge was taken back, or whose resume found the target moved,
   stops its run.
 
+A redundancy measurement (`zettel test redundancy`) takes longer than a daemon
+serves between deploys, so it runs here too
+(`daemon/internal/server/runredundancy.go`): the daemon starts it with its
+request as the run's input and a no-watcher bound, relays its watch, and the
+command watches the same run again on the next daemon.
+
 ## Glossary
 
 | Term | Meaning | Known synonyms / code identifier |
 |---|---|---|
-| run | One command the service started for a gate, in its own process group, with its output kept by line. | code: `runs.Spec` (what it runs), `runs.End` (how it ended) |
-| run registry | The directory holding every run: `<root>/<id>/` with `run.json` (its spec and group), `output.log` and, once it ended, `end.json`. | code: `runs.Registry` |
+| run | One command the service started for a gate or a measurement, in its own process group, with its output kept by line. | code: `runs.Spec` (what it runs), `runs.End` (how it ended) |
+| run registry | The directory holding every run: `<root>/<id>/` with `run.json` (its spec and group), `output.log`, `input` while a run given one runs, and, once it ended, `end.json`. | code: `runs.Registry` |
 | watch | A read of a run's lines from any line, following it live until it ends. | |
 | lost | A run a previous life of the service left without an end: the next life kills its group and settles it as lost. | |
+| no-watcher bound | How long a run may stand with no watch open before the service stops it; a run started with none is never stopped for it. | code: `runs.Spec.UnwatchedBound`, wire: `unwatched_bound_ms` |
+| unwatched | A run the service stopped because its no-watcher bound passed. | wire: `testservice.v1.RunUnwatched` |
 
 ## Rules
 
-- **A run ends only with its command, a Stop, or the service's next life.**
-  The service's own shutdown leaves its runs going; the next life settles
-  each one it finds unended as lost, killing its group.
+- **A run ends only with its command, a Stop, its no-watcher bound, or the
+  service's next life.** The service's own shutdown leaves its runs going; the
+  next life settles each one it finds unended as lost, killing its group.
+- **A run with a no-watcher bound is asked to end before it is killed.** Its
+  group is sent SIGTERM and killed `unwatchedKillGrace` later, both when its
+  bound passes and when the next life of the service finds it left over, so a
+  measurement ends the process groups it started and removes its scratch
+  directories. A Stop, and a run with no bound, are killed at once.
+- **The no-watcher bound is the one thing that stops an abandoned run.** A
+  caller that left and a daemon that exited look the same here, and neither
+  stops the run itself. The bound counts from the start and again each time
+  the last watch ends. A merge gate sets none: its run waits for the merge's
+  resume however long that takes.
+- **A run's input lives as long as the run.** The service writes it, appends
+  its path to the command, and removes it once the run ends or is settled as
+  lost, so no caller keeps a file for a run that outlives it.
 - **A stop kills the whole group**, until no live member is left
   (`zettel/logging/childgroup.KillGroup`): a script's background children
   die with it.

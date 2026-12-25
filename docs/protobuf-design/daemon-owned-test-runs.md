@@ -61,7 +61,7 @@ becomes a daemon request instead.
 | `bin/test-all.sh --record` | `testrun.v1.TestRunRequest.record` with `every_suite` |
 | `bin/e2e-repeat.sh` | `zettel.v1.RunTestsRequest.runs` and `stop_at_first_failure`; each frame names its run (`zettel.v1.RunTestsResponse.run`) |
 | `bin/with-cpu-load.sh` by hand | `zettel.v1.RunTestsRequest.cpu_load`, refused unless `zettel.v1.RunTestsRequest.requester` is the user; the daemon runs the script itself |
-| `testrun redundancy` | `zettel.v1.RunRedundancy` carrying `testrun.v1.RedundancyRequest` |
+| `testrun redundancy` | `zettel.v1.RunRedundancy` carrying `testrun.v1.RedundancyRequest`, followed across daemons with `zettel.v1.WatchRedundancy` (`measurement-outlives-deploys.md`) |
 
 Decisions:
 

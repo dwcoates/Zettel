@@ -13,6 +13,7 @@ import (
 	"zettel/proto/testservice/v1/testservicev1connect"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	"zettel/daemon/internal/h2cclient/h2ctest"
 )
@@ -80,6 +81,36 @@ func TestStartSendsTheSpecAndAnswersTheRun(t *testing.T) {
 	}
 }
 
+func TestStartSendsAnInputAndABoundOnlyWhenTheSpecHasThem(t *testing.T) {
+	tests := []struct {
+		name    string
+		spec    Spec
+		input   []byte
+		boundMs *int64
+	}{
+		{name: "neither", spec: Spec{Dir: "/d", Argv: []string{"x"}, Label: "l"}},
+		{name: "both", spec: Spec{Dir: "/d", Argv: []string{"x"}, Label: "l", Input: []byte("in"), UnwatchedBound: 30 * time.Second},
+			input: []byte("in"), boundMs: proto.Int64(30_000)},
+		{name: "an empty input is still an input", spec: Spec{Dir: "/d", Argv: []string{"x"}, Label: "l", Input: []byte{}}, input: []byte{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := &fakeTests{start: &testservicev1.StartRunResponse{Result: &testservicev1.StartRunResponse_Success{Success: &testservicev1.StartRunSuccess{Run: &testservicev1.RunId{Value: "r1"}}}}}
+			c := serve(t, f)
+
+			// Act
+			_, err := c.Start(context.Background(), tt.spec)
+
+			// Assert
+			want := &testservicev1.StartRunRequest{Dir: "/d", Argv: []string{"x"}, Label: "l", Input: tt.input, UnwatchedBoundMs: tt.boundMs}
+			if err != nil || !proto.Equal(f.started, want) {
+				t.Fatalf("Start = %v, sent %v; want %v", err, f.started, want)
+			}
+		})
+	}
+}
+
 func TestAStartTheServiceRefusesNamesItsArm(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -119,6 +150,8 @@ func TestWatchTellsEveryLineThenAnswersTheEnd(t *testing.T) {
 			want: End{ExitCode: -1, Stopped: true}},
 		{name: "a lost run", end: &testservicev1.RunEnd{How: &testservicev1.RunEnd_Lost{Lost: &testservicev1.RunLost{Detail: "gone"}}},
 			want: End{ExitCode: -1, Lost: true, LostDetail: "gone"}},
+		{name: "an unwatched run", end: &testservicev1.RunEnd{How: &testservicev1.RunEnd_Unwatched{Unwatched: &testservicev1.RunUnwatched{BoundMs: 30_000}}},
+			want: End{ExitCode: -1, Unwatched: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

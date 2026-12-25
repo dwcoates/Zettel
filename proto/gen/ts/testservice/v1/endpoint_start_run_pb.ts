@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file testservice/v1/endpoint_start_run.proto.
  */
 export const file_testservice_v1_endpoint_start_run: GenFile = /*@__PURE__*/
-  fileDesc("Cid0ZXN0c2VydmljZS92MS9lbmRwb2ludF9zdGFydF9ydW4ucHJvdG8SDnRlc3RzZXJ2aWNlLnYxIkgKD1N0YXJ0UnVuUmVxdWVzdBILCgNkaXIYASABKAkSDAoEYXJndhgCIAMoCRILCgNlbnYYAyADKAkSDQoFbGFiZWwYBCABKAkihAEKEFN0YXJ0UnVuUmVzcG9uc2USMgoHc3VjY2VzcxgBIAEoCzIfLnRlc3RzZXJ2aWNlLnYxLlN0YXJ0UnVuU3VjY2Vzc0gAEjIKB2ZhaWx1cmUYAiABKAsyHy50ZXN0c2VydmljZS52MS5TdGFydFJ1bkZhaWx1cmVIAEIICgZyZXN1bHQiNQoPU3RhcnRSdW5TdWNjZXNzEiIKA3J1bhgBIAEoCzIVLnRlc3RzZXJ2aWNlLnYxLlJ1bklkIusBCg9TdGFydFJ1bkZhaWx1cmUSDgoGZGV0YWlsGAEgASgJEkEKD2ludmFsaWRfcmVxdWVzdBgCIAEoCzImLnRlc3RzZXJ2aWNlLnYxLlN0YXJ0UnVuSW52YWxpZFJlcXVlc3RIABI6Cgt1bnN0YXJ0YWJsZRgDIAEoCzIjLnRlc3RzZXJ2aWNlLnYxLlN0YXJ0UnVuVW5zdGFydGFibGVIABJBCg9zdG9yYWdlX2ZhaWx1cmUYBCABKAsyJi50ZXN0c2VydmljZS52MS5TdGFydFJ1blN0b3JhZ2VGYWlsdXJlSABCBgoEa2luZCInChZTdGFydFJ1bkludmFsaWRSZXF1ZXN0Eg0KBWZpZWxkGAEgASgJIhUKE1N0YXJ0UnVuVW5zdGFydGFibGUiGAoWU3RhcnRSdW5TdG9yYWdlRmFpbHVyZUIrWil6ZXR0ZWwvcHJvdG8vdGVzdHNlcnZpY2UvdjE7dGVzdHNlcnZpY2V2MWIGcHJvdG8z", [file_testservice_v1_run]);
+  fileDesc("Cid0ZXN0c2VydmljZS92MS9lbmRwb2ludF9zdGFydF9ydW4ucHJvdG8SDnRlc3RzZXJ2aWNlLnYxIp4BCg9TdGFydFJ1blJlcXVlc3QSCwoDZGlyGAEgASgJEgwKBGFyZ3YYAiADKAkSCwoDZW52GAMgAygJEg0KBWxhYmVsGAQgASgJEhIKBWlucHV0GAUgASgMSACIAQESHwoSdW53YXRjaGVkX2JvdW5kX21zGAYgASgDSAGIAQFCCAoGX2lucHV0QhUKE191bndhdGNoZWRfYm91bmRfbXMihAEKEFN0YXJ0UnVuUmVzcG9uc2USMgoHc3VjY2VzcxgBIAEoCzIfLnRlc3RzZXJ2aWNlLnYxLlN0YXJ0UnVuU3VjY2Vzc0gAEjIKB2ZhaWx1cmUYAiABKAsyHy50ZXN0c2VydmljZS52MS5TdGFydFJ1bkZhaWx1cmVIAEIICgZyZXN1bHQiNQoPU3RhcnRSdW5TdWNjZXNzEiIKA3J1bhgBIAEoCzIVLnRlc3RzZXJ2aWNlLnYxLlJ1bklkIusBCg9TdGFydFJ1bkZhaWx1cmUSDgoGZGV0YWlsGAEgASgJEkEKD2ludmFsaWRfcmVxdWVzdBgCIAEoCzImLnRlc3RzZXJ2aWNlLnYxLlN0YXJ0UnVuSW52YWxpZFJlcXVlc3RIABI6Cgt1bnN0YXJ0YWJsZRgDIAEoCzIjLnRlc3RzZXJ2aWNlLnYxLlN0YXJ0UnVuVW5zdGFydGFibGVIABJBCg9zdG9yYWdlX2ZhaWx1cmUYBCABKAsyJi50ZXN0c2VydmljZS52MS5TdGFydFJ1blN0b3JhZ2VGYWlsdXJlSABCBgoEa2luZCInChZTdGFydFJ1bkludmFsaWRSZXF1ZXN0Eg0KBWZpZWxkGAEgASgJIhUKE1N0YXJ0UnVuVW5zdGFydGFibGUiGAoWU3RhcnRSdW5TdG9yYWdlRmFpbHVyZUIrWil6ZXR0ZWwvcHJvdG8vdGVzdHNlcnZpY2UvdjE7dGVzdHNlcnZpY2V2MWIGcHJvdG8z", [file_testservice_v1_run]);
 
 /**
  * Starts ARGV in DIR, in a process group of its own, its environment the
@@ -53,6 +53,30 @@ export type StartRunRequest = Message<"testservice.v1.StartRunRequest"> & {
    * @generated from field: string label = 4;
    */
   label: string;
+
+  /**
+   * A file the command reads. The service writes these bytes to a file of the
+   * run's own, appends that file's path to ARGV as its last argument, and
+   * removes the file once the run ends, so it lives exactly as long as the run
+   * needs it, whatever becomes of the caller. UNSET: no file, and ARGV is run
+   * as given.
+   *
+   * @generated from field: optional bytes input = 5;
+   */
+  input?: Uint8Array | undefined;
+
+  /**
+   * How long the run may stand with no watcher before the service stops it:
+   * its process group is sent SIGTERM, to end what it started, and killed a
+   * few seconds later. It counts from the start, and again each time the last
+   * watcher leaves; a watcher arriving inside it keeps the run. The run then
+   * ends `unwatched`. Above zero when set. UNSET: the run is
+   * never stopped for having no watcher, and goes on until it exits, is
+   * stopped or the service is.
+   *
+   * @generated from field: optional int64 unwatched_bound_ms = 6;
+   */
+  unwatchedBoundMs?: bigint | undefined;
 };
 
 /**

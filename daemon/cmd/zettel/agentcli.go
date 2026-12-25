@@ -115,14 +115,18 @@ type cliDeps struct {
 	mintKey func(prefix string) (string, error)
 	// now is the current instant, which a relative time flag counts back from.
 	now func() time.Time
+	// pause waits D, or answers ctx's error once it ends first: the wait between
+	// two asks of one request, and a follow's before it watches again.
+	pause func(ctx context.Context, d time.Duration) error
+	// after runs F once D has passed, answering a stop (time.AfterFunc): a
+	// follow's bound on a watch no daemon has answered.
+	after func(d time.Duration, f func()) (stop func())
 	// home answers the user's home directory, which a leading `~/` in a path
 	// flag names.
 	home func() (string, error)
 	// stdin is what a verb reading its input from standard input reads (a
 	// deploy intake's dispatched problems).
 	stdin io.Reader
-	// pause waits PERIOD between two asks of one request, or until ctx ends.
-	pause func(ctx context.Context, period time.Duration) error
 }
 
 // movedAskPause is how long a request a handover interrupted waits before it
@@ -151,9 +155,13 @@ func productionCLIDeps() cliDeps {
 		isWorktreeRoot: isWorktreeRoot,
 		mintKey:        prompthandler.MintKey,
 		now:            time.Now,
-		home:           os.UserHomeDir,
-		stdin:          os.Stdin,
 		pause:          clock.Pause,
+		after: func(d time.Duration, f func()) func() {
+			t := time.AfterFunc(d, f)
+			return func() { t.Stop() }
+		},
+		home:  os.UserHomeDir,
+		stdin: os.Stdin,
 	}
 }
 

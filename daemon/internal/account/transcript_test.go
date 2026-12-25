@@ -215,11 +215,6 @@ func TestTranscriptPath(t *testing.T) {
 	}
 }
 
-// identitylessRecord is a well-formed vendor record with NO identity in it, so
-// a fork's re-minting pass carries it through byte for byte and a test about
-// WHERE a transcript lands can still assert on its exact bytes.
-const identitylessRecord = `{"type":"summary"}`
-
 // transcriptFixture is one test's pair of config roots plus a workspace dir.
 type transcriptFixture struct {
 	def   string

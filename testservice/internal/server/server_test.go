@@ -124,6 +124,7 @@ func TestAStartMissingAFieldIsRefusedNamingIt(t *testing.T) {
 		{name: "no command", req: &testservicev1.StartRunRequest{Dir: "/", Label: "l"}, field: "argv"},
 		{name: "an empty command", req: &testservicev1.StartRunRequest{Dir: "/", Argv: []string{" "}, Label: "l"}, field: "argv"},
 		{name: "no label", req: &testservicev1.StartRunRequest{Dir: "/", Argv: []string{"true"}}, field: "label"},
+		{name: "a bound of nothing", req: &testservicev1.StartRunRequest{Dir: "/", Argv: []string{"true"}, Label: "l", UnwatchedBoundMs: new(int64)}, field: "unwatched_bound_ms"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -212,6 +213,34 @@ func TestAStoppedRunEndsStopped(t *testing.T) {
 	got := f.watch(t, run, 0)
 	if end := got[len(got)-1].GetEnded().GetExited(); !end.GetStopped() || end.GetExitCode() != -1 {
 		t.Fatalf("end = %v, want a stopped run killed by a signal", got[len(got)-1])
+	}
+}
+
+func TestAStartsInputReachesTheRun(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	bound := int64(30_000)
+
+	// Act
+	resp, err := f.client.StartRun(context.Background(), connect.NewRequest(&testservicev1.StartRunRequest{
+		Dir: t.TempDir(), Argv: []string{"sh", "-c", `cat "$1"`, "sh"}, Label: "ws-1", Input: []byte("payload\n"), UnwatchedBoundMs: &bound}))
+
+	// Assert
+	if err != nil || resp.Msg.GetSuccess() == nil {
+		t.Fatalf("StartRun = (%v, %v)", resp, err)
+	}
+	if got := texts(f.watch(t, resp.Msg.GetSuccess().GetRun().GetValue(), 0)); !slices.Equal(got, []string{"payload"}) {
+		t.Fatalf("lines = %v, want the input read back", got)
+	}
+}
+
+func TestARunStoppedForGoingUnwatchedIsSaidAsUnwatched(t *testing.T) {
+	// Act
+	got := endOf(runs.End{ExitCode: -1, Stopped: true, UnwatchedBound: 30 * time.Second})
+
+	// Assert
+	if got.GetUnwatched().GetBoundMs() != 30_000 || got.GetExited() != nil {
+		t.Fatalf("endOf = %v, want an unwatched end naming its bound", got)
 	}
 }
 

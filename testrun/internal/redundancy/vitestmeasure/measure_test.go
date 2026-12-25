@@ -118,12 +118,62 @@ func quiet() *run.Log {
 	return &run.Log{Out: &b, Err: &b}
 }
 
+func TestMeasureRunsTheTestsAloneInsideTheFence(t *testing.T) {
+	// Arrange
+	cfg, f := fakePackage(t)
+	var outside, fenced []string
+	seen := func(into *[]string) proc.Exec {
+		return func(ctx context.Context, c proc.Cmd) (proc.Result, error) {
+			*into = append(*into, filepath.Base(c.Path))
+			return f.exec(ctx, c)
+		}
+	}
+
+	// Act
+	_, err := Measure(context.Background(), cfg, seen(&outside), seen(&fenced), quiet())
+
+	// Assert: two traced runs and Stryker.
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(fenced, " ") != "npx npx npx" {
+		t.Errorf("fenced processes = %v", fenced)
+	}
+	if strings.Contains(strings.Join(outside, " "), "npx") {
+		t.Errorf("a test process ran outside the fence: %v", outside)
+	}
+}
+
+func TestEveryProcessOfAMeasurementHoldsItsSeats(t *testing.T) {
+	// Arrange
+	cfg, f := fakePackage(t)
+	held := 0
+	cfg.Seats = &proc.Seats{Log: quiet(), Now: time.Now, Hold: func(string, int, float64) (func() error, error) {
+		held++
+		return func() error { return nil }, nil
+	}}
+
+	// Act
+	_, err := Measure(context.Background(), cfg, f.exec, f.exec, quiet())
+
+	// Assert: all but the readings of the load.
+	want := 0
+	for _, c := range f.calls {
+		if !strings.HasPrefix(c, "sysctl ") {
+			want++
+		}
+	}
+	if err != nil || held != want || want == len(f.calls) {
+		t.Fatalf("%d of %d processes held seats, %d in all (%v)", held, want, len(f.calls), err)
+	}
+}
+
 func TestMeasureJoinsTheTraceAndStrykersKills(t *testing.T) {
 	// Arrange
 	cfg, f := fakePackage(t)
 
 	// Act
-	m, err := Measure(context.Background(), cfg, f.exec, quiet())
+	m, err := Measure(context.Background(), cfg, f.exec, f.exec, quiet())
 
 	// Assert
 	if err != nil {
@@ -162,7 +212,7 @@ func TestMeasureVerifiesADeletionSet(t *testing.T) {
 	cfg.Delete = []string{"test/a.test.ts:a > compares"}
 
 	// Act
-	m, err := Measure(context.Background(), cfg, f.exec, quiet())
+	m, err := Measure(context.Background(), cfg, f.exec, f.exec, quiet())
 
 	// Assert
 	if err != nil {
@@ -197,7 +247,7 @@ func TestMeasureRefuses(t *testing.T) {
 			tt.setup(&cfg, f)
 
 			// Act
-			_, err := Measure(context.Background(), cfg, f.exec, quiet())
+			_, err := Measure(context.Background(), cfg, f.exec, f.exec, quiet())
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -239,7 +289,7 @@ func TestStrykerMutatesThePackageInPlace(t *testing.T) {
 	cfg, f := fakePackage(t)
 
 	// Act
-	if _, err := Measure(context.Background(), cfg, f.exec, quiet()); err != nil {
+	if _, err := Measure(context.Background(), cfg, f.exec, f.exec, quiet()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -278,7 +328,7 @@ func TestMeasureRefusesATreeThatIsNotClean(t *testing.T) {
 			f.dirty, f.gitFail = tt.dirty, tt.gitFail
 
 			// Act
-			_, err := Measure(context.Background(), cfg, f.exec, quiet())
+			_, err := Measure(context.Background(), cfg, f.exec, f.exec, quiet())
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tt.want) || !strings.Contains(err.Error(), cfg.Package) {
@@ -364,7 +414,7 @@ func TestMeasurePinsAndSkipsATestThatReadsAMutatedSource(t *testing.T) {
 			f.traced[0].Read = []string{filepath.Join(cfg.Package, tt.read)}
 
 			// Act
-			m, err := Measure(context.Background(), cfg, f.exec, quiet())
+			m, err := Measure(context.Background(), cfg, f.exec, f.exec, quiet())
 
 			// Assert
 			if err != nil {
@@ -402,7 +452,7 @@ func TestStrykerRunsThroughTheSkipSetupFile(t *testing.T) {
 	cfg.Skip = "/m/testrun/vitest/redundancy-skip.mjs"
 
 	// Act
-	if _, err := Measure(context.Background(), cfg, f.exec, quiet()); err != nil {
+	if _, err := Measure(context.Background(), cfg, f.exec, f.exec, quiet()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -425,6 +475,9 @@ func TestStrykerRunsThroughTheSkipSetupFile(t *testing.T) {
 	}
 	if !strings.Contains(string(wrapped), `setupFiles: ["/m/testrun/vitest/redundancy-skip.mjs"]`) {
 		t.Fatalf("Stryker's vitest config adds no skip setup file:\n%s", wrapped)
+	}
+	if !strings.Contains(string(wrapped), "isolate: true") {
+		t.Fatalf("Stryker's test files share their modules:\n%s", wrapped)
 	}
 	if len(f.strykerEnv) == 0 || f.strykerEnv[0] != SkipEnv+"="+filepath.Join(cfg.Scratch, "skip.json") {
 		t.Fatalf("Stryker's env = %v, want the skip list named", f.strykerEnv)

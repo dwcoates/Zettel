@@ -2,6 +2,7 @@ package vitestmeasure
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 
 	"zettel/testrun/caselist"
 	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy/fence"
 	"zettel/testrun/internal/redundancy/proc"
 	"zettel/testrun/internal/run"
 )
@@ -70,8 +72,9 @@ func ParseArgs(argv []string, stderr io.Writer) (Args, error) {
 }
 
 // Command is `testrun redundancy vitest`: measure, then write
-// measurement.json and report.md under -out (redundancy.Run).
-func Command(ctx context.Context, log *run.Log, argv []string, exec proc.Exec) int {
+// measurement.json and report.md under -out (redundancy.Run), each process
+// holding its core seats.
+func Command(ctx context.Context, log *run.Log, argv []string, exec proc.Exec, seats *proc.Seats) int {
 	if code := redundancy.RefusedAtNormalPriority(log); code != 0 {
 		return code
 	}
@@ -80,10 +83,17 @@ func Command(ctx context.Context, log *run.Log, argv []string, exec proc.Exec) i
 		log.Errorf("redundancy: %v", err)
 		return 2
 	}
-	return redundancy.Run(log, a.Common, a.System+" "+a.ConfigFile, func(scratch string) (*redundancy.Measurement, error) {
+	return redundancy.Run(log, a.Common, a.System+" "+a.ConfigFile, func(scratch string) (m *redundancy.Measurement, err error) {
 		cfg := a.Config
-		cfg.Scratch = scratch
+		cfg.Scratch, cfg.Seats = scratch, seats
 		cfg.Gate = proc.Gate{Log: log, MaxLoad: a.Common.MaxLoad, QuietWait: a.Common.QuietWait}
-		return Measure(ctx, cfg, exec, log)
+		f, err := fence.New(ctx, log)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { err = errors.Join(err, f.Close()) }()
+		// Stryker mutates the package in place, so its tests may write there:
+		// Measure refuses one whose tracked files are not as committed after.
+		return Measure(ctx, cfg, exec, f.Exec(exec, cfg.Package, scratch), log)
 	})
 }

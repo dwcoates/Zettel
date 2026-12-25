@@ -420,18 +420,18 @@ var Suites = []Suite{
 			// Their tests list the runner's ERT driver directory, the
 			// daemon's and the webapp's trees, and the module's root.
 			"gofunc":                            {"e2e/"},
-			"internal/redundancy/gomeasure":     {"daemon/", "e2e/", "agent-shim/logging/go/", "proto/gen/go/", "proto/helpers/go/", "tree-sitter-tldr/"},
 			"internal/redundancy/vitestmeasure": {"webapp"},
 			// Its test reads every typechecked package's script and ignores.
 			"internal/typecheck": {"webapp/package.json", "webapp/.gitignore", "agent-shim/claude/shim/package.json", "agent-shim/claude/shim/.gitignore"},
 		},
 		Never: map[string]string{
-			"internal/reuse":   "its tests apply seatbelt profiles themselves, and the kernel refuses a sandbox inside another",
-			"roster":           "its scans walk the whole repository for test scripts and every path the roster names",
-			"internal/suites":  "its tests plan every roster suite against the real tree, running the go command and Emacs over it",
-			"internal/run":     "its test walks the whole module for every Go test file",
-			"internal/testdir": "its test walks the whole module for every Go test file",
-			"testenv":          "its test walks the whole module for every suite's program use",
+			"internal/reuse":            "its tests apply seatbelt profiles themselves, and the kernel refuses a sandbox inside another",
+			"internal/redundancy/fence": "its tests run commands inside the fence's own seatbelt profile, and the kernel refuses a sandbox inside another",
+			"roster":                    "its scans walk the whole repository for test scripts and every path the roster names",
+			"internal/suites":           "its tests plan every roster suite against the real tree, running the go command and Emacs over it",
+			"internal/run":              "its test walks the whole module for every Go test file",
+			"internal/testdir":          "its test walks the whole module for every Go test file",
+			"testenv":                   "its test walks the whole module for every suite's program use",
 		}}},
 	// THE INTEGRATION SUITES RIDE THEIR SYSTEM'S SUITE, so a full run and
 	// `--suites daemon` (or webapp, shim) run unit and integration together,

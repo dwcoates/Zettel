@@ -329,19 +329,6 @@ func TestACompactionWithNothingToCompactWarnsOfNothing(t *testing.T) {
 	}
 }
 
-// contains reports whether needle appears in haystack.
-func contains(haystack, needle string) bool {
-	if len(needle) > len(haystack) {
-		return false
-	}
-	for i := 0; i+len(needle) <= len(haystack); i++ {
-		if haystack[i:i+len(needle)] == needle {
-			return true
-		}
-	}
-	return false
-}
-
 // hasLevel reports whether any record matches the level and operation.
 // TestTheStatusArmIsRecordedWhenItChanges — a later disagreement between the
 // strip and the roster is diagnosed from the log, so every MOVE of the

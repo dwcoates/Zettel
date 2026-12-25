@@ -37,9 +37,23 @@ type StartRunRequest struct {
 	Env []string `protobuf:"bytes,3,rep,name=env,proto3" json:"env,omitempty"`
 	// Who the run is for, in one line, for the service's records (a
 	// workspace's name and its round). REQUIRED.
-	Label         string `protobuf:"bytes,4,opt,name=label,proto3" json:"label,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Label string `protobuf:"bytes,4,opt,name=label,proto3" json:"label,omitempty"`
+	// A file the command reads. The service writes these bytes to a file of the
+	// run's own, appends that file's path to ARGV as its last argument, and
+	// removes the file once the run ends, so it lives exactly as long as the run
+	// needs it, whatever becomes of the caller. UNSET: no file, and ARGV is run
+	// as given.
+	Input []byte `protobuf:"bytes,5,opt,name=input,proto3,oneof" json:"input,omitempty"`
+	// How long the run may stand with no watcher before the service stops it:
+	// its process group is sent SIGTERM, to end what it started, and killed a
+	// few seconds later. It counts from the start, and again each time the last
+	// watcher leaves; a watcher arriving inside it keeps the run. The run then
+	// ends `unwatched`. Above zero when set. UNSET: the run is
+	// never stopped for having no watcher, and goes on until it exits, is
+	// stopped or the service is.
+	UnwatchedBoundMs *int64 `protobuf:"varint,6,opt,name=unwatched_bound_ms,json=unwatchedBoundMs,proto3,oneof" json:"unwatched_bound_ms,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *StartRunRequest) Reset() {
@@ -98,6 +112,20 @@ func (x *StartRunRequest) GetLabel() string {
 		return x.Label
 	}
 	return ""
+}
+
+func (x *StartRunRequest) GetInput() []byte {
+	if x != nil {
+		return x.Input
+	}
+	return nil
+}
+
+func (x *StartRunRequest) GetUnwatchedBoundMs() int64 {
+	if x != nil && x.UnwatchedBoundMs != nil {
+		return *x.UnwatchedBoundMs
+	}
+	return 0
 }
 
 // The outcome of StartRun.
@@ -463,12 +491,16 @@ var File_testservice_v1_endpoint_start_run_proto protoreflect.FileDescriptor
 
 const file_testservice_v1_endpoint_start_run_proto_rawDesc = "" +
 	"\n" +
-	"'testservice/v1/endpoint_start_run.proto\x12\x0etestservice.v1\x1a\x18testservice/v1/run.proto\"_\n" +
+	"'testservice/v1/endpoint_start_run.proto\x12\x0etestservice.v1\x1a\x18testservice/v1/run.proto\"\xce\x01\n" +
 	"\x0fStartRunRequest\x12\x10\n" +
 	"\x03dir\x18\x01 \x01(\tR\x03dir\x12\x12\n" +
 	"\x04argv\x18\x02 \x03(\tR\x04argv\x12\x10\n" +
 	"\x03env\x18\x03 \x03(\tR\x03env\x12\x14\n" +
-	"\x05label\x18\x04 \x01(\tR\x05label\"\x96\x01\n" +
+	"\x05label\x18\x04 \x01(\tR\x05label\x12\x19\n" +
+	"\x05input\x18\x05 \x01(\fH\x00R\x05input\x88\x01\x01\x121\n" +
+	"\x12unwatched_bound_ms\x18\x06 \x01(\x03H\x01R\x10unwatchedBoundMs\x88\x01\x01B\b\n" +
+	"\x06_inputB\x15\n" +
+	"\x13_unwatched_bound_ms\"\x96\x01\n" +
 	"\x10StartRunResponse\x12;\n" +
 	"\asuccess\x18\x01 \x01(\v2\x1f.testservice.v1.StartRunSuccessH\x00R\asuccess\x12;\n" +
 	"\afailure\x18\x02 \x01(\v2\x1f.testservice.v1.StartRunFailureH\x00R\afailureB\b\n" +
@@ -529,6 +561,7 @@ func file_testservice_v1_endpoint_start_run_proto_init() {
 		return
 	}
 	file_testservice_v1_run_proto_init()
+	file_testservice_v1_endpoint_start_run_proto_msgTypes[0].OneofWrappers = []any{}
 	file_testservice_v1_endpoint_start_run_proto_msgTypes[1].OneofWrappers = []any{
 		(*StartRunResponse_Success)(nil),
 		(*StartRunResponse_Failure)(nil),

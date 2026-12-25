@@ -131,13 +131,22 @@ absolute or relative to the working directory; every other path relative to
 the working directory, inside the worktree). It prints the measurement's
 output as it comes and exits 0 when the measurement succeeded.
 
+The measurement runs on the tests service, so a daemon deploy does not end
+it: the command follows it to the next daemon and prints each line once. It
+gives up, with the reason, once the run cannot be watched again for
+`testsclient.UnwatchedBound`. A command that is ended (Ctrl-C, a killed session) ends the measurement too,
+since the service stops a run nobody has watched for
+`testsclient.UnwatchedBound`. A restart of the tests service loses a
+measurement; the command says so and never starts it again, and running it
+again with the same `-out` resumes it.
+
 What the tool measures and every flag's meaning:
 `AGENTS.md`, "Which tests are redundant".
 
 Example, run from the repository root:
 
 ```bash
-~/.claude/skills/zettel-workspaces/zettel test redundancy go -module daemon -pkg ./internal/workspace -tests sessions_test.go -out /tmp/redundancy-sessions
+~/.claude/skills/zettel-workspaces/zettel test redundancy go -module daemon -pkg ./internal/sessionwatcher -out /tmp/redundancy-sessionwatcher
 ~/.claude/skills/zettel-workspaces/zettel test redundancy vitest -package agent-shim/claude/shim -mutate 'src/**/*.ts,!src/fake/**' -out /tmp/redundancy-shim
 ```
 
@@ -662,9 +671,9 @@ coverage impact (always none).
 
 ## Measuring a test change
 
-- Whether a case is REDUNDANT (may be deleted): `zettel test redundancy`,
-  never judgement. It measures the mutants each case kills and proves which
-  cases the rest dominate; see AGENTS.md, "Which tests are redundant".
+- Whether a test is REDUNDANT (may be deleted): `zettel test redundancy`
+  proposes it, and a reader of the test and of what catches its faults instead
+  decides; see AGENTS.md, "Which tests are redundant".
 
 - Wall and CPU: `/usr/bin/time -p <command>` (user+sys is CPU), before and after, same host load.
 - Where a suite's CPU goes in the merge gates, with no run of your own: each unit's CPU by program (the test binary, the daemon, fakeshim, covdata...) and the daemon harness's phases (each daemon's boot until it serves, shared or fresh, and the test binary's setup and teardown) are pushed with every gate, `zettel_test_unit_program_cpu_seconds` and `zettel_test_unit_phase_cpu_seconds` (`/zettel-metrics` CATALOG.md). A daemon's serving is its program's CPU less its boots.

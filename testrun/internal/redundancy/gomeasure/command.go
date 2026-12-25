@@ -3,6 +3,7 @@ package gomeasure
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -12,87 +13,45 @@ import (
 
 	"zettel/testrun/caselist"
 	"zettel/testrun/internal/redundancy"
+	"zettel/testrun/internal/redundancy/fence"
+	"zettel/testrun/internal/redundancy/measure"
+	"zettel/testrun/internal/redundancy/proc"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/suites"
 	"zettel/testrun/roster"
 )
 
-// EnvBackground is redundancy's, kept here for this package's callers.
-const EnvBackground = redundancy.EnvBackground
+// goCache is the rewritten builds' cache, which every measurement shares so
+// the next relinks only. The go command drops what none used for days.
+const goCache = "/tmp/zettel-redundancy-gocache"
 
-// DefaultOverhead is redundancy's.
-const DefaultOverhead = redundancy.DefaultOverhead
-
-// DefaultPinCalls are the calls that assert a canonical log record: the
-// unit tier's dlog test logger (FindRecord, Records) and the integration
-// harness's record and operation awaits. A test reaching one stays whatever
-// it covers (owner rule: a test pinning an error path and its canonical log
-// record stays). The harness's AwaitShimLoggedRequest reads the fake shim's
-// request log, not a record, and is not one.
-var DefaultPinCalls = []string{
-	"FindRecord", "Records",
-	"AwaitLogRecord", "AwaitLogRecordWithin", "AwaitLogRecordAfter",
-	"AwaitWorkspaceLogRecord", "AwaitWorkspaceLogRecordInState", "AwaitRunLogRecordFromAnyProcess",
-	"AwaitRunLogOperation", "AwaitWorkspaceLogOperation", "AwaitWorkspaceLogOperationCount",
-}
-
-// Args are `testrun redundancy go`'s arguments: the measurement's own and
-// the flags every adapter shares.
+// Args are `testrun redundancy go`'s arguments.
 type Args struct {
 	Config
-	Common redundancy.Common
+	KeepScratch bool
 }
 
-// rosterSuites are the suites of the named roster Go suites (comma
-// separated): every ordinary tested package and every package of a tagged
-// integration pass, each with the programs the roster says it spawns; an
-// e2e suite's root package fills its shared prebuild first, as a run's does.
-// The measurement's module is module, or the one named suite's own, found
-// from the working directory, when module is "". With several suites each
-// names its own module.
-func rosterSuites(names, module string) ([]Suite, string, error) {
-	start := module
-	if start == "" {
-		wd, err := os.Getwd()
-		if err != nil {
-			return nil, "", fmt.Errorf("resolve the working directory: %w", err)
-		}
-		start = wd
+// rosterSuites are the suites of one named roster Go suite: every tested
+// package, and every package of its tagged integration pass, each with the
+// programs the roster says it spawns. The ordinary packages come first, so
+// what they catch is known when the integration pass is read against it.
+func rosterSuites(root, name string) ([]Suite, string, error) {
+	s, ok := roster.Lookup(name)
+	if !ok || (s.Kind != roster.GoModule && s.Kind != roster.E2E) {
+		return nil, "", fmt.Errorf("-roster-suite %q is no Go suite of the roster", name)
 	}
-	root, err := FindRoot(start)
+	pkgs, ipkgs, err := suites.GoSuitePackages(suites.Layout{Repo: root}, s)
 	if err != nil {
 		return nil, "", err
 	}
-	list := caselist.SplitList(names)
-	if len(list) > 1 && module == "" {
-		return nil, "", fmt.Errorf("-roster-suite names several suites, so -module must name the mutated one")
-	}
-	l := suites.Layout{Repo: root}
 	var out []Suite
-	for _, name := range list {
-		s, ok := roster.Lookup(name)
-		if !ok || (s.Kind != roster.GoModule && s.Kind != roster.E2E) {
-			return nil, "", fmt.Errorf("-roster-suite %q is no Go suite of the roster", name)
-		}
-		if module == "" {
-			module = filepath.Join(root, s.Path)
-		}
-		own := ""
-		if len(list) > 1 {
-			own = s.Path
-		}
-		pkgs, ipkgs, err := suites.GoSuitePackages(l, s)
-		if err != nil {
-			return nil, "", err
-		}
-		for _, rel := range pkgs {
-			out = append(out, Suite{Package: "./" + rel, Programs: s.Programs[rel], Module: own, Prebuild: s.Kind == roster.E2E && rel == "."})
-		}
-		for _, rel := range ipkgs {
-			out = append(out, Suite{Package: "./" + rel, Tags: s.IntegrationTags, Programs: s.Programs[rel], Module: own})
-		}
+	for _, rel := range pkgs {
+		out = append(out, Suite{Package: "./" + rel, Programs: s.Programs[rel]})
 	}
-	return out, module, nil
+	for _, rel := range ipkgs {
+		out = append(out, Suite{Package: "./" + rel, Tags: s.IntegrationTags, Programs: s.Programs[rel]})
+	}
+	return out, filepath.Join(root, s.Path), nil
 }
 
 // readSuites reads a -suites file.
@@ -121,72 +80,80 @@ func ParseArgs(argv []string, stderr io.Writer) (Args, error) {
 	fs := flag.NewFlagSet("testrun redundancy go", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	var a Args
-	var pkg, tests, tags, programs, suitesFile, mutate, pinCalls string
-	finish := a.Common.Register(fs)
-	fs.StringVar(&a.Module, "module", "", "the Go module's root (required)")
-	fs.StringVar(&pkg, "pkg", "", "one package under measurement, relative to -module, e.g. ./internal/workspace")
-	fs.StringVar(&tests, "tests", "", "comma-separated test files of -pkg whose cases are measured (default: all of its tests)")
+	var pkg, tests, tags, programs, suitesFile, rosterSuite, mutate, pins string
+	fs.StringVar(&a.Out, "out", "", "directory each package's matrix.json and report.md are written under (required)")
+	fs.StringVar(&a.Module, "module", "", "the Go module's root (required without -roster-suite)")
+	fs.StringVar(&pkg, "pkg", "", "comma-separated packages to measure, relative to -module, e.g. ./internal/workspace")
+	fs.StringVar(&tests, "tests", "", "comma-separated test files whose tests are candidates (default: every one); the package's other tests still count as catching what they catch")
 	fs.StringVar(&tags, "tags", "", "the build tags -pkg's tests compile under")
-	fs.StringVar(&programs, "programs", "", "comma-separated roster programs -pkg's tests spawn")
-	fs.StringVar(&suitesFile, "suites", "", "a JSON file listing the suites to measure ([{Package, Tags, Tests, Programs, Kept}]), instead of -pkg")
-	rosterSuite := fs.String("roster-suite", "", "measure every package of these roster Go suites (comma separated, e.g. daemon or daemon,e2e), integration passes included, instead of -pkg; -module defaults to the one suite's module")
-	fs.StringVar(&mutate, "mutate", "", "comma-separated packages to mutate, relative to -module (default: the one -pkg)")
-	fs.IntVar(&a.Runs, "runs", 3, "coverage runs per case, unioned")
-	fs.StringVar(&pinCalls, "pin-calls", strings.Join(DefaultPinCalls, ","), "comma-separated calls that make a test a log-record assertion")
-	fs.BoolVar(&a.Estimate, "estimate", false, "with -delete: stop after the unit tier and report what the rest would cost")
+	fs.StringVar(&programs, "programs", "", "comma-separated roster programs -pkg's tests spawn; such a package is traced, never chosen from")
+	fs.StringVar(&suitesFile, "suites", "", "a JSON file listing the packages to measure ([{Package, Tags, Tests, Programs}]), instead of -pkg")
+	fs.StringVar(&rosterSuite, "roster-suite", "", "measure every package of this roster Go suite, its integration pass traced last, instead of -pkg")
+	fs.StringVar(&mutate, "mutate", "./...", "comma-separated package patterns that hold faults; naming fewer than all hides what the measured tests alone catch of the packages they use")
+	fs.IntVar(&a.Runs, "runs", 2, "traces per test, unioned")
+	fs.StringVar(&pins, "pin", "", "comma-separated tests kept whatever they catch")
 	fs.StringVar(&a.Go, "go", "go", "the go command")
-	fs.DurationVar(&a.HangBound, "hang-bound", DefaultHangBound, "how long a case that hung reruns alone to confirm the hang; just over twice the longest real wait the measured tests allow themselves")
+	fs.BoolVar(&a.KeepScratch, "keep-scratch", false, "keep the scratch directory")
+	fs.Float64Var(&a.MaxLoad, "max-load", proc.DefaultMaxLoad, "the most one-minute load average the measurement goes on under")
+	fs.DurationVar(&a.QuietWait, "quiet-wait", proc.DefaultQuietWait, "how long to wait for the load to drop before failing")
+	fs.IntVar(&a.Procs, "procs", proc.DefaultProcs, "GOMAXPROCS for every test process the measurement runs and they spawn")
+	fs.IntVar(&a.Jobs, "jobs", DefaultJobs(), "how many test processes run at once")
 	if err := fs.Parse(argv); err != nil {
 		return Args{}, err
 	}
 	if fs.NArg() != 0 {
 		return Args{}, fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
 	}
-	if err := finish(); err != nil {
-		return Args{}, err
-	}
-	a.Delete, a.Pins, a.MaxLoad, a.QuietWait, a.Procs = a.Common.Delete, a.Common.Pins, a.Common.MaxLoad, a.Common.QuietWait, a.Common.Procs
 	named := 0
-	for _, v := range []string{pkg, suitesFile, *rosterSuite} {
+	for _, v := range []string{pkg, suitesFile, rosterSuite} {
 		if v != "" {
 			named++
 		}
 	}
 	switch {
+	case a.Out == "":
+		return Args{}, fmt.Errorf("-out is required")
+	case a.Procs < 1:
+		return Args{}, fmt.Errorf("-procs must be at least 1, got %d", a.Procs)
+	case a.Procs > proc.WideProcs:
+		return Args{}, fmt.Errorf("-procs must be at most %d, the cores one process may hold seats for, got %d", proc.WideProcs, a.Procs)
+	case a.Jobs < 1:
+		return Args{}, fmt.Errorf("-jobs must be at least 1, got %d", a.Jobs)
 	case named != 1:
 		return Args{}, fmt.Errorf("name exactly one of -pkg, -suites and -roster-suite")
 	case pkg == "" && (tests != "" || tags != "" || programs != ""):
-		return Args{}, fmt.Errorf("-tests, -tags and -programs describe -pkg; with -suites or -roster-suite each suite says its own")
-	case *rosterSuite != "":
-		s, module, err := rosterSuites(*rosterSuite, a.Module)
-		if err != nil {
-			return Args{}, err
-		}
-		a.Suites, a.Module = s, module
-	case pkg != "":
-		a.Suites = []Suite{{Package: pkg, Tags: tags, Tests: caselist.SplitList(tests), Programs: caselist.SplitList(programs)}}
-	default:
-		s, err := readSuites(suitesFile)
-		if err != nil {
-			return Args{}, err
-		}
-		a.Suites = s
-	}
-	if a.Module == "" {
+		return Args{}, fmt.Errorf("-tests, -tags and -programs describe -pkg; with -suites or -roster-suite each package says its own")
+	case a.Module == "" && rosterSuite == "":
 		return Args{}, fmt.Errorf("-module is required")
 	}
-	a.Mutate = caselist.SplitList(mutate)
-	if len(a.Mutate) == 0 {
-		if len(a.Suites) != 1 {
-			return Args{}, fmt.Errorf("-mutate is required when -suites names several")
-		}
-		a.Mutate = []string{a.Suites[0].Package}
+	from := a.Module
+	if from == "" {
+		from = "."
 	}
-	if a.Estimate && len(a.Delete) == 0 {
-		return Args{}, fmt.Errorf("-estimate needs -delete")
-	}
-	a.PinCalls = caselist.SplitList(pinCalls)
 	var err error
+	if a.Root, err = redundancy.FindRoot(from); err != nil {
+		return Args{}, err
+	}
+	switch {
+	case rosterSuite != "":
+		s, module, err := rosterSuites(a.Root, rosterSuite)
+		if err != nil {
+			return Args{}, err
+		}
+		if a.Suites = s; a.Module == "" {
+			a.Module = module
+		}
+	case pkg != "":
+		for _, p := range caselist.SplitList(pkg) {
+			a.Suites = append(a.Suites, Suite{Package: p, Tags: tags, Tests: caselist.SplitList(tests), Programs: caselist.SplitList(programs)})
+		}
+	default:
+		if a.Suites, err = readSuites(suitesFile); err != nil {
+			return Args{}, err
+		}
+	}
+	a.Pins = caselist.SplitList(pins)
+	a.Mutate, a.GoCache = caselist.SplitList(mutate), goCache
 	// The real path, as go list answers every package's directory.
 	if a.Module, err = redundancy.RealPath(a.Module); err != nil {
 		return Args{}, err
@@ -194,9 +161,25 @@ func ParseArgs(argv []string, stderr io.Writer) (Args, error) {
 	return a, nil
 }
 
-// Command is `testrun redundancy go`: measure, then write measurement.json
-// and report.md under -out (redundancy.Run).
-func Command(ctx context.Context, log *run.Log, argv []string, exec Exec) int {
+// fencedMeasure is Measure with every test binary inside a fence.
+func fencedMeasure(ctx context.Context, cfg Config, exec proc.Exec, log *run.Log) (done []*measure.Matrix, err error) {
+	for _, d := range []string{TraceDir(cfg.Scratch), ProgramsDir(cfg.Scratch)} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return nil, fmt.Errorf("gomeasure: %w", err)
+		}
+	}
+	f, err := fence.New(ctx, log)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	cfg.Before = f.Refresh
+	return Measure(ctx, cfg, exec, f.Exec(exec, TraceDir(cfg.Scratch), ProgramsDir(cfg.Scratch)), log)
+}
+
+// Command is `testrun redundancy go`: measure each package and write its
+// matrix.json and report.md under -out, each process holding its core seats.
+func Command(ctx context.Context, log *run.Log, argv []string, exec proc.Exec, seats *proc.Seats) int {
 	if code := redundancy.RefusedAtNormalPriority(log); code != 0 {
 		return code
 	}
@@ -205,13 +188,20 @@ func Command(ctx context.Context, log *run.Log, argv []string, exec Exec) int {
 		log.Errorf("redundancy: %v", err)
 		return 2
 	}
-	var names []string
-	for _, s := range a.Suites {
-		names = append(names, s.Package)
+	scratch, remove, err := redundancy.Scratch(log, a.KeepScratch)
+	if err != nil {
+		log.Errorf("redundancy: %v", err)
+		return 1
 	}
-	return redundancy.Run(log, a.Common, strings.Join(names, ", "), func(scratch string) (*redundancy.Measurement, error) {
-		cfg := a.Config
-		cfg.Scratch = scratch
-		return Measure(ctx, cfg, exec, log)
-	})
+	defer remove()
+	a.Scratch, a.Seats = scratch, seats
+	done, err := fencedMeasure(ctx, a.Config, exec, log)
+	for _, x := range done {
+		log.Infof("redundancy: %s", x.Summary())
+	}
+	if err != nil {
+		log.Errorf("redundancy: %v", err)
+		return 1
+	}
+	return 0
 }

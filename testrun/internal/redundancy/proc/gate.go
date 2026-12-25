@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -42,6 +43,7 @@ func (wallClock) After(d time.Duration) <-chan time.Time { return time.After(d) 
 // Logger is the module's one logging path (run.Log), as the gate uses it.
 type Logger interface {
 	Infof(format string, args ...any)
+	Errorf(format string, args ...any)
 }
 
 // Gate waits for a quiet host.
@@ -93,6 +95,28 @@ func (g Gate) Check() error {
 	if g.MaxLoad <= 0 || g.QuietWait <= 0 {
 		return fmt.Errorf("the load gate needs a positive max load and quiet wait, got %g and %s", g.MaxLoad, g.QuietWait)
 	}
+	return nil
+}
+
+// Watch is a Gate many workers pass before each thing they run: all of them
+// wait while the host is loaded, and one reading serves them all for LoadPoll.
+type Watch struct {
+	Gate Gate
+	mu   sync.Mutex // held through a wait, so every worker waits with it
+	read time.Time
+}
+
+// Await is Gate.AwaitQuiet, unless the load was read less than LoadPoll ago.
+func (w *Watch) Await(ctx context.Context, before string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.read.IsZero() && w.Gate.clock().Now().Sub(w.read) < LoadPoll {
+		return nil
+	}
+	if err := w.Gate.AwaitQuiet(ctx, before); err != nil {
+		return err
+	}
+	w.read = w.Gate.clock().Now()
 	return nil
 }
 

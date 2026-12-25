@@ -1,0 +1,88 @@
+// redundancy_run.proto — what RunRedundancy and WatchRedundancy both say
+// about one measurement's run: its id, its lines, how it ended, or why it can
+// no longer be watched.
+syntax = "proto3";
+
+package zettel.v1;
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+// A measurement's run, as RunRedundancy names it and WatchRedundancy is asked
+// for it.
+message RedundancyRunId {
+  // The tests service's id for the run.
+  string value = 1;
+}
+
+// One line of a measurement's output.
+message RedundancyRunLine {
+  // Its place in the output, from one.
+  uint64 number = 1;
+  // The line, without its newline.
+  string text = 2;
+}
+
+// How the measurement ended.
+message RedundancyRunEnded {
+  // The tool's exit status: 0 measured, anything else failed (its output says
+  // why); -1 when a signal ended it.
+  int32 exit_code = 1;
+}
+
+// Why the stream stops before the measurement's end. Two causes are followed:
+// the run goes on, and the caller watches it again on the daemon now serving,
+// from the line after the last it was told (WatchRedundancy). Every other
+// cause is the measurement's end for its caller: it is never started again on
+// the caller's behalf.
+message RedundancyRunFailure {
+  // A one-line account, for the caller to say.
+  string detail = 1;
+  oneof cause {
+    // The tests service holds no run of that id: never started there, or
+    // pruned a day after it ended.
+    RedundancyRunUnknownRun unknown_run = 2;
+    // The tests service stopped while the measurement ran, which killed it.
+    RedundancyRunLost lost = 3;
+    // Nobody watched the measurement for as long as it was allowed to stand
+    // unwatched, so the tests service stopped it.
+    RedundancyRunUnwatched unwatched = 4;
+    // The tests service could not be reached.
+    RedundancyRunServiceUnavailable service_unavailable = 5;
+    // The tests service answered that it cannot show the run.
+    RedundancyRunUnreadable unreadable = 6;
+    // This daemon is handing over to a successor: watch again (followed).
+    RedundancyRunTransferringAway transferring_away = 7;
+    // This daemon is stopping with no successor yet: watch again on the next
+    // one (followed).
+    RedundancyRunDaemonStopping daemon_stopping = 8;
+    // The watch names no run.
+    RedundancyRunNoRun no_run = 9;
+  }
+}
+
+// The tests service holds no run of that id.
+message RedundancyRunUnknownRun {}
+
+// The tests service stopped while the measurement ran.
+message RedundancyRunLost {}
+
+// The measurement stood unwatched past its bound and was stopped.
+message RedundancyRunUnwatched {}
+
+// The tests service could not be reached.
+message RedundancyRunServiceUnavailable {}
+
+// The tests service cannot show the run.
+message RedundancyRunUnreadable {}
+
+// This daemon is handing over to a successor.
+message RedundancyRunTransferringAway {
+  // The successor's `127.0.0.1:<port>`, where the run is watched on.
+  string address = 1;
+}
+
+// This daemon is stopping with no successor yet.
+message RedundancyRunDaemonStopping {}
+
+// The watch names no run.
+message RedundancyRunNoRun {}

@@ -3215,7 +3215,9 @@ type harness struct {
 	Selections *fakeSelections
 	Surfaces   *fakeSurfaces
 	Tests      *fakeTests
-	WebappDist string
+	// TestService is the tests service a measurement runs on.
+	TestService *fakeRedundancyTests
+	WebappDist  string
 }
 
 // fakeBanners answers one scripted claim and one scripted notify decision, and
@@ -3389,6 +3391,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	h.Opens = opens
 
 	h.Tests = &fakeTests{}
+	h.TestService = &fakeRedundancyTests{run: "r1"}
 	if h.Notices == nil {
 		h.Notices = &briefprompttest.Meter{}
 	}
@@ -3398,6 +3401,8 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		PromptStages:      h.Stages,
 		DeployConfig:      lifecycleconfig.OnDisk{},
 		Tests:             h.Tests,
+		TestService:       h.TestService,
+		TestServiceEnv:    []string{"PATH=/gate/bin"},
 		SubagentMakers:    h.Makers,
 		DB:                h.DB,
 		Prompts:           h.Prompts,
