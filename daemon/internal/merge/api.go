@@ -114,7 +114,8 @@ type Orchestrator interface {
 	ObserveTestRun(ctx context.Context, dir string, workspace ids.WorkspaceID, units []*testrunv1.TestRunUnitEnded)
 	// RecordDirectLanding records a landing land-direct.sh made on a
 	// repository's main branch, classified by the daemon's own state, and
-	// answers the path recorded (landings.go).
+	// answers the path recorded: the queue's for a batch's landing, which its
+	// finish records (landings.go).
 	RecordDirectLanding(ctx context.Context, report DirectLanding) (wsm.LandingPath, error)
 	// LandingAwaitsJudgment reports whether WS's landing on its repository's
 	// main branch is one its merge queue lead judges: the repository checks its
