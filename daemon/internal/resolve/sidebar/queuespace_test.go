@@ -1,8 +1,10 @@
 package sidebar_test
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,7 +109,8 @@ func TestAQueueMembersRowCarriesItsStanding(t *testing.T) {
 		check *sidebar.DeployCheckHold
 		want  string
 	}{
-		{name: "a merge at work in a queue held for its deploy check draws checking", ws: "w-testing", check: &sidebar.DeployCheckHold{}, want: "active:checking"},
+		{name: "a merge suspended at its step by a deploy check waits", ws: "w-testing", check: &sidebar.DeployCheckHold{}, want: "awaiting repair:waiting"},
+		{name: "a pause is drawn over the deploy check's hold", ws: "w-testing", pause: &wsm.MergeQueuePause{}, check: &sidebar.DeployCheckHold{}, want: "active:paused"},
 		{name: "a merge at work draws its step's word", ws: "w-testing", want: "active:testing"},
 		{name: "a merge resolving its conflicts says so", ws: "w-rebasing", want: "active:resolving conflicts"},
 		{name: "a merge at work in a paused queue draws paused", ws: "w-testing", pause: &wsm.MergeQueuePause{}, want: "active:paused"},
@@ -146,7 +149,7 @@ func TestAMergeInABatchDrawsTheBatchsStep(t *testing.T) {
 		{name: "being tested in a paused queue", step: sidebar.BatchTesting, pause: &wsm.MergeQueuePause{}, want: "active:paused"},
 		{name: "with the lead for a conflict", step: sidebar.BatchResolvingConflicts, want: "active:resolving conflicts"},
 		{name: "with the lead for its tests", step: sidebar.BatchFixingTests, want: "active:fixing tests"},
-		{name: "landed and deploying", step: sidebar.BatchDeploying, want: "active:deploying"},
+		{name: "landed, waiting its turn to conclude", step: sidebar.BatchLanded, want: "waiting:1"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -395,7 +398,7 @@ func TestAWorkspaceInAGithubMergeQueueStaysWhereItIsFiled(t *testing.T) {
 	}
 }
 
-func TestALandedMergeStillDeployingIsTheFirstMemberAtWork(t *testing.T) {
+func TestALandedMergeStillDeployingIsNoMemberOfItsQueue(t *testing.T) {
 	// Arrange
 	r, _ := newResolver(t)
 	r.SetRegistry(newQueueFixture().reg)
@@ -407,12 +410,46 @@ func TestALandedMergeStillDeployingIsTheFirstMemberAtWork(t *testing.T) {
 		Mediation: &sidebar.QueueDeployCheck{Repo: repo.ID, Stage: sidebar.MediationChecking}})
 
 	// Assert
-	space := latest(t, r).GetRepository().GetSpaces()[0]
-	if got := entryShape(space); !equal(got, []string{"parent", "[Merge queue: fix w-wait-2 w-testing w-wait-1 w-evicted]"}) {
-		t.Fatalf("the repository's members = %v, want the deploying merge first among the merges", got)
+	if got := queueSpaceOf(t, latest(t, r)); strings.Contains(fmt.Sprint(got), "w-wait-2") {
+		t.Fatalf("the queue's space = %v, want the landed merge no member of it", got)
 	}
-	if got := standingName(openRowOf(t, latest(t, r), "w-wait-2").GetRow().GetQueue()); got != "active:checking" {
-		t.Fatalf("the deploying merge's standing = %s, want active:checking", got)
+	if got := standingName(openRowOf(t, latest(t, r), "w-wait-2").GetRow().GetQueue()); got != "none" {
+		t.Fatalf("the landed merge's standing = %s, want none", got)
+	}
+}
+
+func TestTheQueuesHeaderSaysWhatItsLastDeployIsAt(t *testing.T) {
+	check := func(stage sidebar.MediationStage) sidebar.MergeQueue {
+		return sidebar.MergeQueue{Repository: repo.ID, Mediation: &sidebar.QueueDeployCheck{Repo: repo.ID, Stage: stage, Lead: "w-lead"}}
+	}
+	tests := []struct {
+		name  string
+		queue sidebar.MergeQueue
+		want  string
+	}{
+		{name: "nothing deploying", queue: sidebar.MergeQueue{Repository: repo.ID}},
+		{name: "landed, its deploy not begun", queue: sidebar.MergeQueue{Repository: repo.ID, Deploying: &sidebar.QueueEntry{Workspace: "w-wait-1", Admitted: true}}, want: "deploying"},
+		{name: "rolling out", queue: check(sidebar.MediationWaiting), want: "deploying"},
+		{name: "checked by the lead", queue: check(sidebar.MediationChecking), want: "checking deploy"},
+		{name: "fixed by the lead", queue: check(sidebar.MediationFixing), want: "fixing deploy"},
+		{name: "its fix tested", queue: check(sidebar.MediationTesting), want: "testing deploy fix"},
+		{name: "escalated, said by its release control", queue: check(sidebar.MediationEscalated)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, _ := newResolver(t)
+			r.SetRegistry(newQueueFixture().reg)
+
+			// Act
+			r.SetMergeQueue(theRepo, tt.queue)
+
+			// Assert
+			got := queueSpaceOf(t, latest(t, r)).GetSpace().GetMergeQueue().GetDeploy()
+			if got.GetText() != tt.want || (got != nil) != (tt.want != "") {
+				t.Fatalf("the header's deploy = %v, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -547,6 +584,45 @@ func TestTheMergeQueueHeaderCountsTheMergesThatLandedToday(t *testing.T) {
 			// Assert
 			if got := header.GetLastMerge().GetMergesToday(); got != tt.want {
 				t.Fatalf("merges today = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestTheMergeQueueHeaderCountsALandedBatchBeforeItsMergesConclude(t *testing.T) {
+	landed, earlier := epoch.Add(-time.Minute), epoch.Add(-time.Hour)
+	tests := []struct {
+		name string
+		// concluded is when each concluded merge says it landed.
+		concluded map[ids.WorkspaceID]*time.Time
+		landed    []ids.WorkspaceID
+		wantAt    time.Time
+		wantToday uint32
+	}{
+		{name: "every merge of the batch counts from its landing", concluded: map[ids.WorkspaceID]*time.Time{"w-evicted": &earlier},
+			landed: []ids.WorkspaceID{"w-wait-1", "w-wait-2"}, wantAt: landed, wantToday: 3},
+		{name: "a concluded merge of the batch counts once", concluded: map[ids.WorkspaceID]*time.Time{"w-wait-1": &landed},
+			landed: []ids.WorkspaceID{"w-wait-1", "w-wait-2"}, wantAt: landed, wantToday: 2},
+		{name: "a queue with no landed batch counts the concluded alone", concluded: map[ids.WorkspaceID]*time.Time{"w-evicted": &earlier}, wantAt: earlier, wantToday: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, _ := newResolver(t)
+			f := newQueueFixture()
+			for i, ws := range f.reg.Workspaces {
+				f.reg.Workspaces[i].MergedAt = tt.concluded[ws.ID]
+			}
+			r.SetRegistry(f.reg)
+
+			// Act
+			r.SetMergeQueue(theRepo, sidebar.MergeQueue{Repository: repo.ID, Landed: tt.landed, LandedAt: landed, Line: []sidebar.QueueEntry{
+				{Workspace: "w-wait-1", Batch: sidebar.BatchLanded}, {Workspace: "w-wait-2", Batch: sidebar.BatchLanded}}})
+
+			// Assert
+			last := queueSpaceOf(t, latest(t, r)).GetSpace().GetMergeQueue().GetLastMerge()
+			if last.GetMergedAtMs() != tt.wantAt.UnixMilli() || last.GetMergesToday() != tt.wantToday {
+				t.Fatalf("last merge = %v, want %d merges today, the last at %d", last, tt.wantToday, tt.wantAt.UnixMilli())
 			}
 		})
 	}

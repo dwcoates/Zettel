@@ -23,14 +23,15 @@ type rosterWrites struct {
 	results       *latestwrite.Writer[ids.WorkspaceID, *wsm.TurnResult]
 	viewed        *latestwrite.Writer[ids.WorkspaceID, string]
 	statusChanges *latestwrite.Writer[ids.WorkspaceID, time.Time]
+	queueLabels   *latestwrite.Writer[ids.WorkspaceID, *wsm.QueueLabel]
 	visibilities  *latestwrite.Writer[ids.WorkspaceID, wsm.Visibility]
 }
 
-// newRosterWrites starts the writers behind the roster's four sinks: RESULTS,
-// VIEWED, STATUS CHANGES and VISIBILITY make the writes themselves
-// (rosterResults, rosterViewed, rosterStatusChanges, rosterVisibility) and
+// newRosterWrites starts the writers behind the roster's five sinks: RESULTS,
+// VIEWED, STATUS CHANGES, QUEUE LABELS and VISIBILITY make the writes themselves
+// (rosterResults, rosterViewed, rosterStatusChanges, rosterQueueLabels, rosterVisibility) and
 // record their own failures.
-func newRosterWrites(results sidebar.ResultSink, viewed sidebar.ViewedSink, statusChanges sidebar.StatusChangeSink, visibility func(ids.WorkspaceID, wsm.Visibility)) *rosterWrites {
+func newRosterWrites(results sidebar.ResultSink, viewed sidebar.ViewedSink, statusChanges sidebar.StatusChangeSink, queueLabels sidebar.QueueLabelSink, visibility func(ids.WorkspaceID, wsm.Visibility)) *rosterWrites {
 	return &rosterWrites{
 		// THE NEWER RESULT IS THE ONE THAT STANDS: a result submitted later
 		// replaces one not yet written, as its write would have overwritten it.
@@ -49,6 +50,9 @@ func newRosterWrites(results sidebar.ResultSink, viewed sidebar.ViewedSink, stat
 				}
 				return held
 			}),
+		// THE NEWER LABEL IS THE ONE THAT STANDS, as a viewed fact is.
+		queueLabels: latestwrite.New(func(ws ids.WorkspaceID, label *wsm.QueueLabel) { queueLabels(ws, label) },
+			func(_, next *wsm.QueueLabel) *wsm.QueueLabel { return next }),
 		// THE NEWER VISIBILITY IS THE ONE THAT STANDS, as a result is.
 		visibilities: latestwrite.New(visibility, func(_, next wsm.Visibility) wsm.Visibility { return next }),
 	}
@@ -63,6 +67,10 @@ func (w *rosterWrites) ViewedSink() sidebar.ViewedSink { return w.viewed.Submit 
 // StatusChangeSink is the roster's status change sink: it submits the change
 // and returns.
 func (w *rosterWrites) StatusChangeSink() sidebar.StatusChangeSink { return w.statusChanges.Submit }
+
+// QueueLabelSink is the roster's queue label sink: it submits the change and
+// returns.
+func (w *rosterWrites) QueueLabelSink() sidebar.QueueLabelSink { return w.queueLabels.Submit }
 
 // VisibilitySink is the roster's visibility sink: it submits each change and
 // returns.
@@ -79,5 +87,6 @@ func (w *rosterWrites) Close() {
 	w.results.Close()
 	w.viewed.Close()
 	w.statusChanges.Close()
+	w.queueLabels.Close()
 	w.visibilities.Close()
 }

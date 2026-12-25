@@ -239,6 +239,37 @@ func TestAMergeABatchCannotHoldTakesTheOrdinaryPath(t *testing.T) {
 	}
 }
 
+func TestARoundWaitsForTheOrdinaryPath(t *testing.T) {
+	tests := []struct {
+		name       string
+		change     func(e *wsm.MergeQueueEntry)
+		wantBriefs int
+	}{
+		{name: "a merge it has yet to admit", change: func(e *wsm.MergeQueueEntry) {}},
+		{name: "the merge it runs", change: func(e *wsm.MergeQueueEntry) { e.State = wsm.MergeAdmitted }},
+		{name: "not for one parked at its cold gate", change: func(e *wsm.MergeQueueEntry) { e.ColdGated = true }, wantBriefs: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: alpha was set aside for the ordinary path by an earlier round.
+			h := batching(t, "alpha", "beta", "gamma")
+			setMode(t, h, func(m *wsm.QueueBatching) { m.Direct = []ids.WorkspaceID{"ws-alpha"} })
+			entry(h, "alpha", tt.change)
+			leadAnswers(h, map[string][]func(){BriefBatchChoose: {chooses(t, h, "beta", "gamma")}})
+			kicked := 0
+			h.o.onKick = func(wsm.RepoKey) { kicked++ }
+
+			// Act
+			round(h)
+
+			// Assert
+			if got := len(briefsTo(h)); got != tt.wantBriefs || (tt.wantBriefs == 0 && kicked == 0) {
+				t.Fatalf("the lead got %d briefs with the queue kicked %d times, want %d briefs and the ordinary path run before any", got, kicked, tt.wantBriefs)
+			}
+		})
+	}
+}
+
 func TestABatchIsRefusedFromAnyoneNotAskedForIt(t *testing.T) {
 	// Arrange
 	h := batching(t, "alpha", "beta")

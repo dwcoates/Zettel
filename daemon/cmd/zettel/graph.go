@@ -715,6 +715,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		}))
 	rosterDurable := newRosterWrites(rosterResults(p.DB, p.Surfaces.Global()), rosterViewed(p.DB, p.Surfaces.Global()),
 		rosterStatusChanges(p.DB, p.Surfaces.Global()),
+		rosterQueueLabels(p.DB, p.Surfaces.Global()),
 		rosterVisibility(p.DB, p.Surfaces.Global()))
 	// THE CHILDREN TRACKER draws into the feed resolver built below, so the
 	// roster reaches it late-bound (childrenForwarder).
@@ -725,6 +726,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		sidebar.WithResultSink(rosterDurable.ResultSink()),
 		sidebar.WithViewedSink(rosterDurable.ViewedSink()),
 		sidebar.WithStatusChangeSink(rosterDurable.StatusChangeSink()),
+		// AND EVERY MERGE'S LABEL IN ITS QUEUE: its row's timer counts from it.
+		sidebar.WithQueueLabelSink(rosterDurable.QueueLabelSink()),
 		sidebar.WithVisibilitySink(rosterDurable.VisibilitySink()),
 		// THE SHIM HOLD REACHES THE CACHE KEEPER, built after the roster, so
 		// late-bound (shimHoldForwarder).

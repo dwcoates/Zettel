@@ -862,9 +862,24 @@ message RosterOpenRowSpaceMergeQueue {
   // "last merge D ago - N today", folded or not, in the name's own ink in a
   // smaller, regular weight. UNSET while no merge of the repository ever landed.
   optional RosterOpenRowSpaceMergeQueueLastMerge last_merge = 7;
+  // WHAT THE QUEUE'S LAST DEPLOY IS AT, drawn right after the header's name in
+  // the purple of a merge's word, folded or not. It holds back the next merge
+  // and nothing else, so it stands here and on no workspace's row (owner ruling,
+  // 2026-12-25). UNSET while no deploy holds the queue, and while its check is
+  // escalated, which `escalation` says. (Added 2026-12-25.)
+  optional RosterOpenRowSpaceMergeQueueDeploy deploy = 8;
 }
 
-// The instant a repository's last merge landed.
+// What a merge queue's last deploy is at.
+message RosterOpenRowSpaceMergeQueueDeploy {
+  // The words, drawn verbatim: "deploying" while it rolls out, "checking deploy"
+  // while the merge queue lead checks it, "fixing deploy" while the lead fixes
+  // what it broke, and "testing deploy fix" while that fix is tested and lands.
+  string text = 1;
+}
+
+// The instant a repository's last merge landed. A MERGE OF A BATCH LANDS WITH
+// ITS BATCH, and counts from then, before its workspace concludes.
 message RosterOpenRowSpaceMergeQueueLastMerge {
   // When it landed, epoch MILLISECONDS on the daemon's clock. Never zero.
   int64 merged_at_ms = 1;
@@ -2880,7 +2895,9 @@ message RosterRowCurrent {
 }
 
 // The when-column: ONE value, chosen by the daemon. The daemon's precedence
-// is: MERGED wins ("the workspace is done" is the more interesting fact);
+// is: a member of a merge queue drawing a word of active work
+// (RosterRowQueueActive.word) counts SYNC_MERGING from when it was last given
+// that word (owner ruling, 2026-12-25); else MERGED wins ("the workspace is done" is the more interesting fact);
 // else BACKLOGGED (a workspace in the backlog counts from when it was
 // backlogged, owner request 2026-10-13); else, for every row of the open
 // workspaces section, the WORK CLOCK: SYNC_MERGING while a sync merge stands
@@ -2966,9 +2983,11 @@ message RosterRowWhenNoTurnRunning {
 }
 
 // A SYNC merge stands in the workspace -- waiting in its repository's queue or
-// being worked on -- and the row counts how long: from when the merge joined
-// the queue, in epoch MILLISECONDS on the daemon's clock. The instant is the
-// queue's durable record, so a daemon restart does not reset the count. The
+// being worked on -- and the row counts how long, in epoch MILLISECONDS on the
+// daemon's clock: while its row draws a word of active work
+// (RosterRowQueueActive.word), from when it was last given that word; with no
+// such word, from when the merge joined the queue. Both instants are durable
+// records, so a daemon restart does not reset the count. The
 // client ticks the elapsed time from it with the footer clock's own
 // formatter, exactly as for TURN_RUNNING.
 message RosterRowWhenSyncMerging {
@@ -3009,15 +3028,17 @@ message RosterRowQueue {
     // a workspace never joins Zettel's queue, so it stays drawn where it
     // is filed, with its GitHub place beside its name.
     RosterRowQueueGithub github = 4;
-    // The merge is out of line, waiting its turn to fix its tests while
-    // another merge fixes its own: nothing of it runs, so its row is drawn
+    // The merge waits past its place in line: out of line for its turn to fix
+    // its tests while another merge fixes its own, or suspended at its step
+    // while the queue's last deploy is checked. Nothing of it runs, so its row is drawn
     // grey, dot and name, as a waiting merge's is, with its word. It draws no
     // place and is never dragged.
     RosterRowQueueAwaitingRepair awaiting_repair = 5;
   }
 }
 
-// A merge out of line, waiting its turn to fix its tests.
+// A merge waiting past its place in line: its turn to fix its tests, or the end
+// of the queue's deploy check.
 message RosterRowQueueAwaitingRepair {
   // The word, always "waiting".
   RosterRowQueueWord word = 1;

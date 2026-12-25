@@ -857,7 +857,7 @@ func TestTheRosterDrawsEachMergeOfTheBatchAtItsStep(t *testing.T) {
 		{name: "being tested", want: sidebar.BatchTesting},
 		{name: "with the lead for a conflict", change: func(b *wsm.QueueBatch) { b.Resolving = "alpha" }, fixing: true, want: sidebar.BatchResolvingConflicts},
 		{name: "with the lead for its tests", fixing: true, want: sidebar.BatchFixingTests},
-		{name: "landed", change: func(b *wsm.QueueBatch) { b.LandedHead = "abc" }, want: sidebar.BatchDeploying},
+		{name: "landed", change: func(b *wsm.QueueBatch) { b.LandedHead = "abc" }, want: sidebar.BatchLanded},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

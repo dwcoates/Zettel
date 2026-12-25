@@ -3100,6 +3100,19 @@ stood. The interaction instant (`wsm.SetInteractedAt`) is the row's
 the newest publishes no roster (`newestInteracted`). The module-root
 AGENTS.md section "The viewed mode" owns the cross-surface invariant.
 
+## A merge queue member's timer counts its label
+
+Owner ruling, 2026-12-25 (`internal/resolve/sidebar/queuelabel.go`): while a
+row draws a word of active work in its merge queue's space ("testing", "fixing
+tests"), its when-column counts from when the workspace was last given that
+word; with no such word it counts the merge's whole time in the queue.
+
+- `noteQueueLabels` stamps the word when the drawn one changes, and hands it to
+  the queue label sink (`rosterQueueLabels`, `wsm.SetQueueLabel`, layout 269),
+  so a restart counts on from the same instant.
+- A workspace in no queue keeps its label: a daemon renders before it is told
+  any queue. The label goes when the workspace next stands in a queue without one.
+
 ## THE LIVE-SHIM INVARIANT: a workspace whose shim is live carries NO terminal session record
 
 Owner ruling, 2026-09-20. A workspace's session row records a terminal — its
@@ -3977,6 +3990,28 @@ child is quiet to its parent.
   The report carries it and `selfReload` acts on the same one, so the two
   cannot disagree. A held or unread rollout is reported at once, saying why
   nothing deployed the landing.
+
+- **A child's deployed notice waits for its deploy's end, never its check**
+  (owner ruling, 2026-12-25; `internal/merge/landingjudgment.go`). In a
+  repository whose deploys are checked, the landings a deploy carried are told
+  as its check records how it ended: deployed, or a rollout that stopped short.
+  Each is told once (`merge_landings.judged_at`); the check's release tells only
+  those whose deploy's ending was never recorded.
+
+## A landed merge is no longer in its queue
+
+Owner ruling, 2026-12-25. A merge leaves the queue at its landing, a batch's
+merges all at once, and stands under Recently Merged.
+
+- What its deploy is at holds back the next merge and nothing else, so the
+  queue's header says it (`deployWord`, `internal/resolve/sidebar/queuespace.go`),
+  never a workspace's row. A merge the hold suspended at its step is drawn
+  "waiting", in no color of work.
+- A landed batch's merges conclude under that hold (`concludesUnderHold`,
+  `internal/merge/batching.go`): the one thing admitted while it stands, and only
+  while a branch is still what landed. A pause or a handover stops them too.
+- The header's "N today" counts workspaces, so a batch of seven adds seven, at
+  its landing.
 
 ## The news digest is its own service (`cmd/zettel-newsdigest`, `internal/newsdigest`, `internal/newsdigestrpc`, `internal/newsdigeststore`, `internal/newsdigestfront`)
 

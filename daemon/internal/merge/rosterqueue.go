@@ -297,6 +297,14 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 			}
 		}
 	}
+	// A BATCH'S MERGES LANDED WITH IT, and conclude one after another, so the
+	// queue itself says they landed until each says so.
+	if mode.Batch.Landed() && !mode.Batch.LandedAt.IsZero() {
+		for _, m := range mode.Batch.Members {
+			queue.Landed = append(queue.Landed, m.Workspace)
+		}
+		queue.LandedAt = mode.Batch.LandedAt
+	}
 	queue.Line = line
 	remediating, err := o.rosterLine(ctx, outOfLine(entries), false, queueHeld)
 	if err != nil {
@@ -313,7 +321,11 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 			dlog.Context{"repo": string(repo), "entries": len(entries)}, err)
 		return
 	}
-	queue.Mediation = deployCheck
+	// A BATCH'S FINISH IS THE QUEUE'S OWN WORK here too: its gate tests no
+	// deploy's fix, so the header names no deploy for it.
+	if !mode.Batch.UnderWay() {
+		queue.Mediation = deployCheck
+	}
 	if read.Deploying != nil {
 		queue.Deploying, err = o.rosterDeploying(ctx, *read.Deploying)
 	}

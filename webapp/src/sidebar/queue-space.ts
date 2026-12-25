@@ -73,6 +73,9 @@ export const QUEUE_PAUSED_ATTRIBUTE = "data-paused";
 /** The class of the merge glyph on the queue's header, the control that pauses or resumes it. */
 export const QUEUE_GLYPH_CLASS = "sb-mq-glyph";
 
+/** The class of what the last deploy is at on the queue's header. */
+export const QUEUE_DEPLOY_CLASS = "sb-mq-deploy";
+
 /** The class of the "last merge D ago" on the queue's header. */
 export const QUEUE_LAST_MERGE_CLASS = "sb-mq-last-merge";
 
@@ -294,8 +297,8 @@ export function queuePausedValue(u: RosterOpenRowSpaceMergeQueue, path: string):
  * Decorate the merge queue space's header, its label LABEL, in its box BOX,
  * with what the queue U (at PATH) carries: the glyph before the label,
  * whose click pauses or resumes the queue and never reaches the header's own
- * click; the paused look on the box; and when the last merge landed after the
- * label, with today's count of merges, whose click shows Recently Merged.
+ * click; the paused look on the box; what the last deploy is at; and when the
+ * last merge landed after the label, with today's count of merges, whose click shows Recently Merged.
  */
 export function decorateQueueHeader(box: HTMLElement, label: HTMLElement, u: RosterOpenRowSpaceMergeQueue, sc: SidebarContext, path: string): void {
   const repository = requireMessage(requireMessage(u.key, `${path}.key`).repository, `${path}.key.repository`);
@@ -319,6 +322,15 @@ export function decorateQueueHeader(box: HTMLElement, label: HTMLElement, u: Ros
   const count = drawSpaceCount(requireMessage(u.count, `${path}.count`).hidden);
   if (count !== null) label.after(count);
   let last: HTMLElement = count ?? label;
+  // WHAT THE LAST DEPLOY IS AT, in the purple of a merge's word: it holds back
+  // the next merge, and no workspace's row says it.
+  if (u.deploy !== undefined) {
+    const deploy = document.createElement("span");
+    deploy.className = QUEUE_DEPLOY_CLASS;
+    deploy.textContent = u.deploy.text;
+    last.after(deploy);
+    last = deploy;
+  }
   if (u.lastMerge !== undefined) {
     const landedMs = msOf(u.lastMerge.mergedAtMs, `${path}.last_merge.merged_at_ms`);
     const mergesToday = u.lastMerge.mergesToday;

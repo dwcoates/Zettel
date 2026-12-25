@@ -1,0 +1,58 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/wsm"
+)
+
+// fakeQueueLabelWriter records SetQueueLabel calls and answers err.
+type fakeQueueLabelWriter struct {
+	calls []*wsm.QueueLabel
+	err   error
+}
+
+func (f *fakeQueueLabelWriter) SetQueueLabel(_ context.Context, _ wsm.WorkspaceID, label *wsm.QueueLabel) error {
+	f.calls = append(f.calls, label)
+	return f.err
+}
+
+func TestRosterQueueLabelsWritesEachReportedLabel(t *testing.T) {
+	tests := []struct {
+		name  string
+		label *wsm.QueueLabel
+		err   error
+		// wantLabel is the label a failed write's record names.
+		wantLabel string
+	}{
+		{name: "a label", label: &wsm.QueueLabel{Word: "testing", Since: statusChangeInstant}},
+		{name: "a cleared label"},
+		{name: "a label that failed to be written", label: &wsm.QueueLabel{Word: "testing", Since: statusChangeInstant}, err: errors.New("disk full"), wantLabel: "testing"},
+		{name: "a clearing that failed to be written", err: errors.New("disk full")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			db := &fakeQueueLabelWriter{err: tt.err}
+			log := dlog.NewTestLogger()
+
+			// Act
+			rosterQueueLabels(db, log)("ws-1", tt.label)
+
+			// Assert
+			if len(db.calls) != 1 || db.calls[0] != tt.label {
+				t.Fatalf("labels written = %v, want exactly the reported one", db.calls)
+			}
+			record, failed := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.cmd.roster_queue_labels"})
+			if failed != (tt.err != nil) {
+				t.Fatalf("records = %+v, want an error only for a failed write", log.Records())
+			}
+			if failed && (record.Context[dlog.KeyWorkspaceID] != "ws-1" || record.Context["queue_label"] != tt.wantLabel) {
+				t.Fatalf("record context = %v, want the workspace and the label", record.Context)
+			}
+		})
+	}
+}

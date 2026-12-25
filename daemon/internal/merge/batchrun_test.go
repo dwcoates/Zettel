@@ -286,7 +286,52 @@ func TestABatchIsTestedOnceLandsOnceAndDeploysOnce(t *testing.T) {
 		t.Fatalf("mode %+v, want the batch landed", mode)
 	}
 	if got := queuedNames(h); !slices.Equal(got, []string{"alpha", "beta", "gamma"}) {
-		t.Fatalf("queue %v, want its merges in line until their deploy is approved", got)
+		t.Fatalf("queue %v, want its merges in line until each concludes", got)
+	}
+}
+
+func TestALandedBatchsMergesConcludeWhileItsDeployHoldsTheQueue(t *testing.T) {
+	// Arrange
+	h := batching(t, "alpha", "beta", "gamma")
+	leadAnswers(h, map[string][]func(){BriefBatchChoose: {chooses(t, h, "beta", "alpha")}})
+	kicked := 0
+	h.o.onKick = func(wsm.RepoKey) { kicked++ }
+	round(h)
+	if held, err := h.o.queueHeld(context.Background(), scopedKey(h)); err != nil || !held || kicked == 0 {
+		t.Fatalf("held %v (%v), kicked %d times; want the batch's deploy holding the queue, and its landing offering its merges", held, err, kicked)
+	}
+
+	// Act
+	for range 3 {
+		if _, err := h.o.pumpOnce(context.Background(), scopedKey(h)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Assert
+	if got := queuedNames(h); !slices.Equal(got, []string{"gamma"}) {
+		t.Fatalf("queue %v, want only the merge the batch did not carry", got)
+	}
+	if len(h.runner.argv) != 1 || len(h.hooks.runs) != 1 {
+		t.Fatalf("gates %d, landings %d; want the batch's own alone", len(h.runner.argv), len(h.hooks.runs))
+	}
+}
+
+func TestTheRosterIsToldABatchsMergesLandedAsItLands(t *testing.T) {
+	// Arrange
+	h := batching(t, "alpha", "beta", "gamma")
+	leadAnswers(h, map[string][]func(){BriefBatchChoose: {chooses(t, h, "beta", "alpha")}})
+
+	// Act
+	round(h)
+
+	// Assert
+	told := h.sidebar.lastQueueTold()
+	if !slices.Equal(told.Landed, []ids.WorkspaceID{"ws-beta", "ws-alpha"}) || told.LandedAt.IsZero() {
+		t.Fatalf("the roster was told %v landed at %v, want the batch's merges from its landing", told.Landed, told.LandedAt)
+	}
+	if mode := batchingOf(t, h); !mode.Batch.LandedAt.Equal(told.LandedAt) {
+		t.Fatalf("the batch landed at %v, the roster was told %v", mode.Batch.LandedAt, told.LandedAt)
 	}
 }
 

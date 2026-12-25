@@ -100,6 +100,13 @@ type core struct {
 	// the lock is released.
 	pendingStatusChanges []statusChange
 
+	// queueLabels is told every change of a workspace's merge queue label, so
+	// the daemon keeps it durable (wsm.SetQueueLabel). nil tells nobody.
+	queueLabels QueueLabelSink
+	// pendingQueueLabels are the label changes a render found, reported after
+	// the lock is released.
+	pendingQueueLabels []queueLabelChange
+
 	// registries is told every whole registry the roster installs, so the
 	// children tracker reads the very registry the rows are drawn from
 	// (internal/children). nil tells nobody.
@@ -492,6 +499,7 @@ func (r *resolver) applyBatch(batch []*mutation) batchOutcome {
 		results:       r.pendingResults,
 		viewed:        r.pendingViewed,
 		statusChanges: r.pendingStatusChanges,
+		queueLabels:   r.pendingQueueLabels,
 		marks:         r.pendingMarks,
 		visibilities:  r.pendingVisibilities,
 		shimHolds:     r.pendingShimHolds,
@@ -499,6 +507,7 @@ func (r *resolver) applyBatch(batch []*mutation) batchOutcome {
 	r.pendingResults = nil
 	r.pendingViewed = nil
 	r.pendingStatusChanges = nil
+	r.pendingQueueLabels = nil
 	r.pendingMarks = nil
 	r.pendingVisibilities = nil
 	r.pendingShimHolds = nil
@@ -569,6 +578,9 @@ func (r *resolver) report(batch []*mutation, out batchOutcome) {
 	}
 	for _, change := range out.statusChanges {
 		r.statusChanges(change.ws, change.at)
+	}
+	for _, change := range out.queueLabels {
+		r.queueLabels(change.ws, change.label)
 	}
 	if r.markChanges != nil {
 		for _, change := range out.marks {
@@ -710,6 +722,7 @@ func (r *resolver) render(log dlog.Logger, cause string) (*frontendv1.RosterPush
 	reg := r.coldGatedFolded(r.state.reg)
 	reg.Current = r.state.selected
 	rc.queue = r.queueSpace(log)
+	r.noteQueueLabels(rc.queue)
 	spaces, orphans := r.openTree(reg, rc.queue, log)
 	r.state.oneShotsMembers = oneShotsMembersOf(spaces)
 	var judged map[ids.WorkspaceID]string

@@ -156,10 +156,9 @@ Either kind (a landing child's placement and version go on its own
   on Zettel's master arrives once the build carrying it runs; a report that
   the repository's deploy stage is held or the rollout failed means the
   running build does NOT carry it. The line arrives once the child's change is
-  deployed: for a merge in Zettel's own repository only after the merge
-  queue lead approves the landing's deploy (it may hold and remediate it first),
-  and in any other repository at the landing. If the lead never approves,
-  you are told as for a failed deploy ("workspace `X`: deploy failed") instead.
+  deployed: for a merge in Zettel's own repository once the build
+  carrying it runs, and in any other repository at the landing. If the rollout
+  stops short, you are told of a failed deploy ("workspace `X`: deploy failed") instead.
 - d. A notice that a subscribed queue depleted, was paused or was resumed: act
   only as far as the work the subscription was taken for calls for; otherwise
   report it in one line and STOP. A paused notice means the queue is held; the
@@ -377,10 +376,9 @@ Either kind (a landing child's placement and version go on its own
 - To watch ONE workspace's merge land, deploy or be evicted, subscribe to that
   workspace, not the queue: `workspace subscribe WS` (`/zettel-workspaces`)
   holds `-events lifecycle` by default, which tells deployed (the change is
-  done: in Zettel's own repository once the merge queue lead approves its
-  deploy, after any remediations, and elsewhere when its merge lands; a deploy
-  the lead never approved is told as failed, and means the change is NOT
-  known to be running), evicted (with the reason),
+  done: in Zettel's own repository once the build carrying it runs, and
+  elsewhere when its merge lands; a rollout that stopped short is told as
+  failed, and means the change is NOT known to be running), evicted (with the reason),
   finished (its notice says how the work ended: landed, delivered or abandoned) and cold_gated. WS need not have a merge
   in line yet, and each workspace watched takes its own subscription, which
   ends on its terminal notice or on `workspace unsubscribe WS`. Waiting for
@@ -397,6 +395,9 @@ Either kind (a landing child's placement and version go on its own
     sight for good, and the queue's purple label opens it too;
     its conversation is compacted by Haiku the moment three quiet checks
     follow a dispatch or an escalation, never cleared.
+  - The merge queue's header says what the last deploy is at ("deploying",
+    "checking deploy", "fixing deploy", "testing deploy fix"). It holds back the
+    next merge only: a landed merge leaves the queue at its landing.
   - The sidebar labels the repository in purple: "HOT-LOADING LEARN" while
     a build rolls out (a landing's or a landed fix's), "ASSESSING LEARN
     HEALTH" while the lead checks it, "FIXING LEARN" while the

@@ -3068,6 +3068,51 @@ func TestADropOfARequeuedMergeAnswersHowItEnded(t *testing.T) {
 	}
 }
 
+func TestAMergeIsStampedWithWhenItLanded(t *testing.T) {
+	landedAt := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+	batchOf := func(ws ids.WorkspaceID, at time.Time) *wsm.QueueBatch {
+		return &wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: ws}}, LandedHead: "abc", LandedAt: at}
+	}
+	tests := []struct {
+		name  string
+		batch *wsm.QueueBatch
+		err   error
+		// own is whether the merge is stamped with its batch's landing.
+		own     bool
+		wantLog bool
+	}{
+		{name: "a merge of a landed batch landed with it", batch: batchOf(theWorkspace, landedAt), own: true},
+		{name: "a merge of its own lands as it concludes"},
+		{name: "a merge beside a landed batch lands as it concludes", batch: batchOf("ws-other", landedAt)},
+		{name: "a batch landed by an earlier build has no instant", batch: batchOf(theWorkspace, time.Time{})},
+		{name: "a batch that cannot be read is said", batch: batchOf(theWorkspace, landedAt), err: errors.New("disk gone"), wantLog: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			if _, err := h.db.UpdateQueueBatching(context.Background(), h.repoKey(), h.clock(), func(m *wsm.QueueBatching) error { m.Batch = tt.batch; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			h.db.batchingErr = tt.err
+			before := h.clock()
+			r := &run{o: h.o, repo: h.repoKey(), ws: theWorkspace}
+
+			// Act
+			got := r.landedAt(context.Background(), h.logs.Global(), "daemon.merge.teardown")
+
+			// Assert
+			if tt.own != got.Equal(landedAt) || (!tt.own && got.Before(before)) {
+				t.Fatalf("landed at %v, want its batch's landing: %v", got, tt.own)
+			}
+			_, logged := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Message: "could not read whether the merge landed in a batch; its landing is stamped with its conclusion"})
+			if logged != tt.wantLog {
+				t.Fatalf("the failed read was recorded: %v, want %v", logged, tt.wantLog)
+			}
+		})
+	}
+}
+
 // A landed finish is recorded only over a stamped landing: a stamp that failed
 // leaves the workspace open, and says so.
 func TestALandingWhoseStampFailsLeavesTheWorkspaceOpen(t *testing.T) {

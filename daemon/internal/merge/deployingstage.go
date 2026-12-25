@@ -18,8 +18,8 @@ import (
 
 // THE MERGE'S DEPLOYING STAGE SPANS ITS DEPLOY'S CHECK (owner request,
 // 2026-11-24). A landing whose deploy a deploy check is owed of leaves its
-// run as its deploy starts (selfReload), but the queue shows it as deploying,
-// at its front, from its deploying step's start until the check ends: the
+// run as its deploy starts (selfReload), but the queue's status and step
+// measures count it as deploying, ahead of the line, from its deploying step's start until the check ends: the
 // merge queue lead's approval, an escalation, a dispatch of what the deploy
 // broke, or a release without the lead's word (a deploy that changed
 // nothing, a quiet window, a repository that checks no deploys now). Its

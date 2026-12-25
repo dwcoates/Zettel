@@ -526,6 +526,9 @@ var corpusSessionsAndTurns = []corpusStep{
 		if err := db.SetInteractedAt(ctx, turns.ID, now); err != nil {
 			return err
 		}
+		if err := db.SetQueueLabel(ctx, turns.ID, &QueueLabel{Word: "testing", Since: now}); err != nil {
+			return err
+		}
 		return db.SetStatusChangedAt(ctx, turns.ID, now)
 	}},
 	{"a durable feed row, and a pinned one settled", func(ctx context.Context, db DB, c *corpus) error {

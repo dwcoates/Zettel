@@ -535,12 +535,13 @@ func (o *orchestrator) batchDropSentence(ws ids.WorkspaceID) string {
 }
 
 // batchLanded records the batch finish F carried as landed at HEAD, each merge
-// under its own commit: they went through the queue, and conclude once the lead
-// approved their deploy. Recorded a second time it changes nothing.
+// under its own commit: they went through the queue, and conclude from here
+// (concludesUnderHold). Recorded a second time it changes nothing.
 func (o *orchestrator) batchLanded(ctx context.Context, f wsm.RemediationFinish, head string) error {
+	now := o.deps.Now()
 	mode, err := o.updateBatching(ctx, f.Repo, func(m *wsm.QueueBatching) error {
 		if m.Batch.UnderWay() {
-			m.Batch.LandedHead = head
+			m.Batch.LandedHead, m.Batch.LandedAt = head, now
 		}
 		return nil
 	})
@@ -550,7 +551,6 @@ func (o *orchestrator) batchLanded(ctx context.Context, f wsm.RemediationFinish,
 	if !mode.Batch.Landed() || mode.Batch.LandedHead != head {
 		return nil
 	}
-	now := o.deps.Now()
 	version := ""
 	tags, err := o.deps.Git.TagsAt(ctx, string(f.Repo), head)
 	if err != nil {
@@ -565,8 +565,9 @@ func (o *orchestrator) batchLanded(ctx context.Context, f wsm.RemediationFinish,
 			Repo: f.Repo, Head: m.Head, Path: wsm.LandingThroughQueue, Branch: m.Branch,
 			Workspace: m.Workspace, WorkspaceName: m.Name, LandedAt: now, Duration: now.Sub(m.EnqueuedAt), Version: version})
 	}
-	o.deps.Log.Global().Info(opBatching, "the batch landed; its merges conclude once its deploy is approved", dlog.Context{
+	o.deps.Log.Global().Info(opBatching, "the batch landed; its merges conclude", dlog.Context{
 		"repo": string(f.Repo), "head": head, "merges": strings.Join(batchNames(*mode.Batch), ","), "took": now.Sub(mode.Batch.ChosenAt).String()})
+	o.kick(f.Repo)
 	return nil
 }
 

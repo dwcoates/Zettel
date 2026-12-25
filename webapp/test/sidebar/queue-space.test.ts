@@ -19,6 +19,7 @@ import { RequeueMergeResponseSchema } from "../../../proto/gen/ts/zettel/v1/endp
 import { UpdateMergeQueueResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_update_merge_queue_pb";
 import {
   RosterOpenRowSpaceMergeQueueCountSchema,
+  RosterOpenRowSpaceMergeQueueDeploySchema,
   RosterOpenRowSpaceMergeQueueSchema,
   RosterRowStatusMergingSchema,
   RosterRowDetailMergeStageSchema,
@@ -285,6 +286,29 @@ describe("the merge queue's header", () => {
       [...box2.children].map((el) => el.textContent),
       box2.hasAttribute(QUEUE_PAUSED_ATTRIBUTE),
     ]).toEqual([["sb-mq-glyph", "sb-subsection-label", "sb-space-count"], "pause", [MERGE_GLYPH, "", "(6)", `last merge ${formatAge(sc.ctx.ticker.now() - 1_000)} ago - 3 today`], false]);
+  });
+
+  it("draws what the last deploy is at right after the name and count", () => {
+    const box = document.createElement("div");
+    const label = document.createElement("span");
+    box.append(label);
+    const queue = header({ case: "running", value: {} }, 0n);
+    queue.deploy = create(RosterOpenRowSpaceMergeQueueDeploySchema, { text: "checking deploy" });
+
+    decorateQueueHeader(box, label, queue, sidebarContext(), "r");
+
+    expect([...box.children].map((e) => e.className).slice(-2)).toEqual(["sb-mq-deploy", "sb-mq-last-merge"]);
+    expect(box.querySelector(".sb-mq-deploy")?.textContent).toBe("checking deploy");
+  });
+
+  it("draws no deploy on a queue none holds", () => {
+    const box = document.createElement("div");
+    const label = document.createElement("span");
+    box.append(label);
+
+    decorateQueueHeader(box, label, running, sidebarContext(), "r");
+
+    expect(box.querySelector(".sb-mq-deploy")).toBeNull();
   });
 
   it("draws no count on a queue that hides nothing, its last merge right after its name", () => {

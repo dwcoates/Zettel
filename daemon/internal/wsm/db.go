@@ -272,6 +272,10 @@ type DB interface {
 	// SetStatusChangedAt advances the instant the roster's status arm for the
 	// workspace last moved; it never moves backward (see statuschanged.go).
 	SetStatusChangedAt(ctx context.Context, id WorkspaceID, at time.Time) error
+	// SetQueueLabel records the word the sidebar draws the workspace's merge
+	// at work with and when it was given it, or clears it with nil
+	// (queuelabel.go).
+	SetQueueLabel(ctx context.Context, id WorkspaceID, label *QueueLabel) error
 	// SetMergedAt records that the workspace's merge landed and, when commits
 	// is set, the commit count it brought in (see commitcount.go).
 	SetMergedAt(ctx context.Context, id WorkspaceID, at time.Time, commits *uint32) error
@@ -591,11 +595,11 @@ type DB interface {
 	// oldest first, and the instant recording began.
 	MergeLandingsIn(ctx context.Context, repo RepoKey, since, until time.Time) ([]MergeLanding, time.Time, error)
 	// TakeUnjudgedMergeLandings marks every landing of a repository at or
-	// before an instant whose deploy verdict has not been told as told now,
+	// before an instant not yet told how its deploy ended as told now,
 	// and answers them oldest first (mergelandings.go).
 	TakeUnjudgedMergeLandings(ctx context.Context, repo RepoKey, until, at time.Time) ([]MergeLanding, error)
 	// UnjudgedLandingOf reports whether a workspace has a landing on a
-	// repository whose deploy verdict has not been told.
+	// repository not yet told how its deploy ended.
 	UnjudgedLandingOf(ctx context.Context, repo RepoKey, ws WorkspaceID) (bool, error)
 	// CoverUndeployedLandings marks every waiting landing covered by the
 	// deploy committing now, and answers how many it newly covered.

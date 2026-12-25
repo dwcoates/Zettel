@@ -1401,12 +1401,12 @@ it."
 (defun zettel-workspace-wire-decode-roster-open-row-space-merge-queue (value)
   "Decode VALUE as `RosterOpenRowSpaceMergeQueue', the merge queue space's header.
 Its fields (`key', the `running' or `paused' run, `escalation',
-`count', `lastMerge') are
+`count', `lastMerge', `deploy') are
 accepted and not decoded: the sidebar draws them, and nothing in Emacs
 reads them.  The kind arm is the fact Emacs takes, so it decodes to nil,
 as an empty arm does."
   (let ((object (zettel-workspace-wire--object "RosterOpenRowSpaceMergeQueue" value)))
-    (zettel-workspace-wire--check-keys "RosterOpenRowSpaceMergeQueue" object '(key running paused escalation count lastMerge))
+    (zettel-workspace-wire--check-keys "RosterOpenRowSpaceMergeQueue" object '(key running paused escalation count lastMerge deploy))
     nil))
 
 (defun zettel-workspace-wire-decode-roster-open-row-space (value)

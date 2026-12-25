@@ -126,6 +126,12 @@ type wsState struct {
 	// this resolver knows; a render whose viewed arm differs reports it
 	// (noteViewed).
 	persistedViewed string
+	// queueLabel is the word the workspace's merge at work draws in its queue's
+	// space and when it was given it, nil while it holds none
+	// (noteQueueLabels); queueLabelSettled is whether it was seeded from the
+	// durable record (restoreQueueLabel).
+	queueLabel        *wsm.QueueLabel
+	queueLabelSettled bool
 	// leftAt is when the user last switched away from the workspace, nil
 	// until this roster saw them do so; leftFirstViewed reports that the visit
 	// left then first marked it viewed, and visitBeganViewed whether the
@@ -647,11 +653,15 @@ type mergeQueue struct {
 	// deploying is the landed merge still deploying (MergeQueue.Deploying),
 	// nil for none.
 	deploying *QueueEntry
+	// landed are the merges of the queue's landed batch, and landedAt when it
+	// landed (MergeQueue.Landed).
+	landed   []ids.WorkspaceID
+	landedAt time.Time
 }
 
 // newMergeQueue indexes one stated queue.
 func newMergeQueue(q MergeQueue) mergeQueue {
-	return mergeQueue{repository: q.Repository, pause: q.Pause, deployCheck: q.DeployCheck, members: setOf(q.Workspaces), line: q.Line, remediating: q.Remediating, mediation: q.Mediation, deploying: q.Deploying}
+	return mergeQueue{repository: q.Repository, pause: q.Pause, deployCheck: q.DeployCheck, members: setOf(q.Workspaces), line: q.Line, remediating: q.Remediating, mediation: q.Mediation, deploying: q.Deploying, landed: q.Landed, landedAt: q.LandedAt}
 }
 
 // brokenHold names a broken hold: the landed merge still deploying, which
@@ -663,9 +673,10 @@ type brokenHold struct {
 }
 
 // brokenHold answers the queue's broken hold, and whether it holds one: a
-// landed merge still deploying while the front of the line is admitted.
+// landed merge still deploying while the front of the line is admitted. A merge of
+// a landed batch lands nothing, and concludes whatever holds the head.
 func (q mergeQueue) brokenHold() (brokenHold, bool) {
-	if q.deploying == nil || len(q.line) == 0 || !q.line[0].Admitted {
+	if q.deploying == nil || len(q.line) == 0 || !q.line[0].Admitted || q.line[0].Batch == BatchLanded {
 		return brokenHold{}, false
 	}
 	return brokenHold{deploying: q.deploying.Workspace, admitted: q.line[0].Workspace}, true

@@ -1662,7 +1662,7 @@ TAB is the tab's JSON member, untabbed by default."
   "The merge queue's header fields are accepted, and the arm decodes to nil."
   (should-not (zettel-workspace-test-wire-roster--decode
                #'zettel-workspace-wire-decode-roster-open-row-space-merge-queue
-               "{\"key\":{},\"paused\":{\"hard\":true},\"lastMerge\":{\"mergedAtMs\":\"1000\"},\"escalation\":{\"release\":{}},\"count\":{\"members\":6}}")))
+               "{\"key\":{},\"paused\":{\"hard\":true},\"lastMerge\":{\"mergedAtMs\":\"1000\"},\"escalation\":{\"release\":{}},\"count\":{\"members\":6},\"deploy\":{\"text\":\"deploying\"}}")))
 
 (ert-deftest zettel-workspace-test-wire-roster-merge-queue-space-refuses-an-unknown-field ()
   "A field the merge queue's header does not declare is refused."

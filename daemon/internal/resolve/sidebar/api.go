@@ -394,16 +394,21 @@ type MergeQueue struct {
 	// space at active work, as that repair (frontend.v1.RosterRowQueueActive).
 	Remediating []QueueEntry
 	// Mediation is the deploy check the queue waits on, nil while no
-	// deploy owes one: its escalation is released from the queue's space
-	// header (frontend.v1.RosterOpenRowSpaceMergeQueueEscalation), and its
-	// standing names the deploying merge's word.
+	// deploy owes one: the queue's space header says what it is at
+	// (frontend.v1.RosterOpenRowSpaceMergeQueueDeploy) and releases its
+	// escalation (frontend.v1.RosterOpenRowSpaceMergeQueueEscalation).
 	Mediation *QueueDeployCheck
 	// Deploying is the queue's landed merge whose deploy's check is still
-	// owed, nil while none stands: drawn as the head, being worked on, until
-	// the check ends, with every merge in line drawn waiting behind it. It
+	// owed, nil while none stands. It is drawn nowhere in the queue: it stands
+	// under Recently Merged, and the header says what its deploy is at. It
 	// holds the queue's head from its landing's teardown (merge.deployHold),
 	// so no merge in line is admitted beside it.
 	Deploying *QueueEntry
+	// Landed are the merges of the queue's landed batch, in landing order, and
+	// LandedAt when it landed: the queue's header counts each from its landing,
+	// though its workspace records it only as it concludes.
+	Landed   []ids.WorkspaceID
+	LandedAt time.Time
 }
 
 // LineWorkspaces answers the workspace each merge in line runs in, front
@@ -484,8 +489,8 @@ const (
 	BatchResolvingConflicts
 	// BatchFixingTests: the merge queue lead repairs anything else in it.
 	BatchFixingTests
-	// BatchDeploying: it landed, and its deploy is under way or checked.
-	BatchDeploying
+	// BatchLanded: it landed, and its merges wait to conclude one by one.
+	BatchLanded
 )
 
 // FooterStatus is the footer resolver's answers to what a workspace's strip

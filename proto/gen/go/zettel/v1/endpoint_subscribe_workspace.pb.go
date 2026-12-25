@@ -71,9 +71,8 @@ const (
 	WorkspaceNoticeEvent_WORKSPACE_NOTICE_EVENT_PULL_REQUEST WorkspaceNoticeEvent = 6
 	// The followed workspace's change is DEPLOYED: its merge left the deploy
 	// queue with nothing more owed. In a repository whose deploys the deploy
-	// lead checks (Zettel's own master) that is the lead's
-	// approval of the landing's deploy, after any remediations it needed. If
-	// the deploy was never approved (its check was released as escalated), the
+	// lead checks (Zettel's own master) that is the end of the landing's
+	// rollout, whatever its check finds after. If the rollout stopped short, the
 	// notice says it failed and the change is NOT known to be running. In any
 	// other repository, or for a merge into a parent workspace's branch, it is
 	// the landing itself.

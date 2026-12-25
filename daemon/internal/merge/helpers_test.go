@@ -2874,6 +2874,8 @@ type fakeGit struct {
 	// refSeqs are ResolveRef answers scripted per ref, consumed in order with
 	// the last one standing.
 	refSeqs map[string][]string
+	// refErrs fails ResolveRef of a ref.
+	refErrs map[string]error
 	// tree, when set, answers every commit question of a batch's worktree and
 	// the main branch from one modelled history (batchrun_test.go).
 	tree *batchTree
@@ -3084,6 +3086,9 @@ func (g *fakeGit) ResolveRef(_ context.Context, dir, ref string) (string, error)
 	// A SCRIPTED SEQUENCE answers in order and then keeps answering its last
 	// value, so a ref that moves once (a repair commit, a target that moved
 	// under the gate) is scripted as its two values.
+	if err := g.refErrs[ref]; err != nil {
+		return "", err
+	}
 	if g.tree != nil {
 		if sha, ok := g.tree.head(dir, ref); ok {
 			return sha, nil
@@ -3203,6 +3208,10 @@ func (g *fakeGit) IsAncestor(_ context.Context, dir, ancestor, descendant string
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.tree != nil {
+		// A BRANCH IS ASKED OF BY NAME, as git resolves one.
+		if sha, ok := g.refs["refs/heads/"+ancestor]; ok {
+			ancestor = sha
+		}
 		return g.tree.holds(dir, ancestor, descendant), nil
 	}
 	if ancestor == "feature" {
@@ -4302,6 +4311,14 @@ func (s *fakeSidebar) queueOf(repo wsm.RepoKey) sidebar.MergeQueue {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.queues[repo]
+}
+
+// lastQueueTold answers the queue the roster was last told, whichever
+// repository's it was.
+func (s *fakeSidebar) lastQueueTold() sidebar.MergeQueue {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.told[len(s.told)-1]
 }
 
 // toldCount answers how many queues the roster was told.
