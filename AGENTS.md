@@ -268,8 +268,9 @@ the path as its FIRST line and again, with the exit status, as its LAST:
 `[zettel-tests] this run's full log: <path>`.
 
 - The path is `/tmp/zettel-test-runs/<UTC timestamp>-<pid>/test-all.log`
-  (`ZETTEL_TEST_LOG_ROOT` moves the root); the newest 100 runs are kept, and a
-  run still going keeps its directory however many are newer.
+  (`ZETTEL_TEST_LOG_ROOT` moves the root). The newest 100 finished runs are
+  kept, and a live run's directory is never removed: each run holds a kernel
+  lock on `<root>/.<run>.lock` for its whole life.
 - Read that file for a run's results. Never redirect a run into a path of your
   own choosing, and never into a scratchpad file: scratchpad directories are
   shared between sessions, and on 2026-10-06 two agents that both wrote
