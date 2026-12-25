@@ -932,7 +932,8 @@ type Deps struct {
 	// (workspace.Verbs). REQUIRED.
 	DeployChecks DeployCheckWorkspaces
 	// LogSites answers the log sites that fired in a window, for the
-	// production checks' site files (production.go). REQUIRED.
+	// production checks' site files (production.go) and the deploy checks'
+	// window (intakefacts.go). REQUIRED.
 	LogSites LogSiteTally
 	// ProductionChildren makes, undoes and closes the repository lead's
 	// children (workspace.Verbs). REQUIRED.

@@ -32,15 +32,15 @@ func TestTheLogsReaderReadsEveryWarningAndErrorOfTheSpan(t *testing.T) {
 	runner := &fakeLines{run: scriptrunner.Run{Output: "{\"level\":\"warn\",\"operation\":\"a\",\"message\":\"m\"}\nlogs: one sink unreadable\n"}}
 
 	// Act
-	got, err := logsReader(runner, "/module", dlog.NewTestLogger())(context.Background(), "/repo", since, since.Add(time.Minute))
+	got, err := logsReader(runner, "/module", dlog.NewTestLogger())(context.Background(), "/repo", since, since.Add(time.Minute), 0)
 
 	// Assert
 	if err != nil || len(got) != 1 || got[0].Operation != "a" {
 		t.Fatalf("read = (%+v, %v), want the one record", got, err)
 	}
 	wantArgv := []string{"/module/bin/logs.sh", "--all", "--json", "--level", "warn", "--since", "2026-11-14T12:00:00Z", "--until", "2026-11-14T12:01:00Z"}
-	if runner.dir != "/repo" || !slices.Equal(runner.argv, wantArgv) || runner.opts.Timeout != logsReadBound {
-		t.Fatalf("ran %v in %s bounded %v, want %v in /repo bounded %v", runner.argv, runner.dir, runner.opts.Timeout, wantArgv, logsReadBound)
+	if runner.dir != "/repo" || !slices.Equal(runner.argv, wantArgv) || runner.opts.Timeout != logsReadBound(0) {
+		t.Fatalf("ran %v in %s bounded %v, want %v in /repo bounded %v", runner.argv, runner.dir, runner.opts.Timeout, wantArgv, logsReadBound(0))
 	}
 }
 
@@ -51,14 +51,14 @@ func TestTheLogsReaderFailsLoudly(t *testing.T) {
 		want   string
 	}{
 		{name: "a reader that cannot run", runner: &fakeLines{err: errors.New("no such file")}, want: "no such file"},
-		{name: "a reader that outlives its bound", runner: &fakeLines{run: scriptrunner.Run{TimedOut: true}}, want: "outlived its bound of 4.863s (measured at 1.621s)"},
+		{name: "a reader that outlives its bound", runner: &fakeLines{run: scriptrunner.Run{TimedOut: true}}, want: "outlived its bound of 4.863s (expected 1.621s for 0 records)"},
 		{name: "a reader that exits non-zero", runner: &fakeLines{run: scriptrunner.Run{ExitCode: 2, Output: "logs: no sink"}}, want: "exited 2"},
 		{name: "a record that does not decode", runner: &fakeLines{run: scriptrunner.Run{Output: "{\"level\":"}}, want: "no record"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			_, err := logsReader(tt.runner, "/module", dlog.NewTestLogger())(context.Background(), "/repo", time.Now(), time.Now())
+			_, err := logsReader(tt.runner, "/module", dlog.NewTestLogger())(context.Background(), "/repo", time.Now(), time.Now(), 0)
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -74,6 +74,7 @@ func TestTheLogsReaderRecordsEveryReadsOutcome(t *testing.T) {
 	tests := []struct {
 		name      string
 		run       scriptrunner.Run
+		expected  int64
 		wantErr   bool
 		wantLevel string
 		want      dlog.Context
@@ -82,14 +83,21 @@ func TestTheLogsReaderRecordsEveryReadsOutcome(t *testing.T) {
 			name:      "a read that succeeds records its duration and record count",
 			run:       scriptrunner.Run{Wall: 1234 * time.Millisecond, Output: "{\"level\":\"warn\",\"operation\":\"a\",\"message\":\"m\"}\n"},
 			wantLevel: "INFO",
-			want:      dlog.Context{"duration_ms": int64(1234), "records": 1},
+			want:      dlog.Context{"duration_ms": int64(1234), "records": 1, "bound_ms": int64(4863), "expected_ms": int64(1621), "expected_records": int64(0)},
 		},
 		{
 			name:      "a read that outlives its bound records the bound and measurement",
 			run:       scriptrunner.Run{Wall: 4864 * time.Millisecond, TimedOut: true},
 			wantErr:   true,
 			wantLevel: "ERROR",
-			want:      dlog.Context{"duration_ms": int64(4864), "outcome": "timed_out"},
+			want:      dlog.Context{"duration_ms": int64(4864), "outcome": "timed_out", "bound_ms": int64(4863), "expected_ms": int64(1621), "expected_records": int64(0)},
+		},
+		{
+			name:      "a window holding a flood of records is bounded by how many it holds",
+			run:       scriptrunner.Run{Wall: 5610 * time.Millisecond, Output: "{\"level\":\"warn\",\"operation\":\"a\",\"message\":\"m\"}\n"},
+			expected:  600_000,
+			wantLevel: "INFO",
+			want:      dlog.Context{"duration_ms": int64(5610), "bound_ms": int64(21063), "expected_ms": int64(7021), "expected_records": int64(600_000)},
 		},
 	}
 	for _, tt := range tests {
@@ -98,7 +106,7 @@ func TestTheLogsReaderRecordsEveryReadsOutcome(t *testing.T) {
 			log := dlog.NewTestLogger()
 
 			// Act
-			_, err := logsReader(&fakeLines{run: tt.run}, "/module", log)(context.Background(), "/repo", since, until)
+			_, err := logsReader(&fakeLines{run: tt.run}, "/module", log)(context.Background(), "/repo", since, until, tt.expected)
 
 			// Assert
 			if (err != nil) != tt.wantErr {
@@ -112,7 +120,6 @@ func TestTheLogsReaderRecordsEveryReadsOutcome(t *testing.T) {
 				t.Fatalf("level = %q, want %q", rec.Level, tt.wantLevel)
 			}
 			want := dlog.Context{
-				"bound_ms": int64(4863), "measured_ms": int64(1621),
 				"since": "2026-11-25T01:30:00Z", "until": "2026-11-25T01:50:00Z",
 			}
 			for k, v := range tt.want {
@@ -132,7 +139,7 @@ func TestTheLogsReaderRecordsNothingForANonZeroExit(t *testing.T) {
 	log := dlog.NewTestLogger()
 
 	// Act
-	_, err := logsReader(&fakeLines{run: scriptrunner.Run{ExitCode: 2, Output: "x"}}, "/module", log)(context.Background(), "/repo", time.Now(), time.Now())
+	_, err := logsReader(&fakeLines{run: scriptrunner.Run{ExitCode: 2, Output: "x"}}, "/module", log)(context.Background(), "/repo", time.Now(), time.Now(), 0)
 
 	// Assert
 	if err == nil || len(log.Records()) != 0 {

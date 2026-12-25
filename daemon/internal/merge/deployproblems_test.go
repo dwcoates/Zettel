@@ -73,7 +73,7 @@ func TestTheIntakesWindowStartsWhereTheLastCheckRead(t *testing.T) {
 			_, window, _, err := h.o.intakeBrief(context.Background(), q, *owedCheck(t, h))
 
 			// Assert
-			if err != nil || len(sinces) != 2 || !sinces[0].Equal(tt.wantSince) || !window.Start.Equal(tt.wantSince) || !window.Through.Equal(h.now) {
+			if err != nil || len(sinces) != 1 || !sinces[0].Equal(tt.wantSince) || !window.Start.Equal(tt.wantSince) || !window.Through.Equal(h.now) {
 				t.Fatalf("intakeBrief = %v, read from %v, window %+v; want it read from %v through %v", err, sinces, window, tt.wantSince, h.now)
 			}
 		})

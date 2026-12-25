@@ -4283,6 +4283,8 @@ type harness struct {
 	children   *fakeChildren
 	sites      *fakeTally
 	logRecords func(since, until time.Time) ([]LogRecord, error)
+	// logsExpected is how many records each ReadLogs was told to expect.
+	logsExpected []int64
 	// standing is the rollout controller's queue standing: serving, and
 	// every workspace served, unless a test says otherwise.
 	standing *fakeStanding
@@ -5004,10 +5006,11 @@ func (h *harness) deps() Deps {
 		DeployChecks:       h.checks,
 		ProductionChildren: h.children,
 		LogSites:           h.sites,
-		ReadLogs: func(_ context.Context, _ string, since, until time.Time) ([]LogRecord, error) {
+		ReadLogs: func(_ context.Context, _ string, since, until time.Time, expected int64) ([]LogRecord, error) {
 			// A WINDOW HOLDS A WARNING UNLESS A TEST SAYS OTHERWISE, so a
 			// round tells the lead: a window with none releases the
 			// check without it (releaseQuiet).
+			h.logsExpected = append(h.logsExpected, expected)
 			if h.logRecords == nil {
 				return []LogRecord{rec("warn", "daemon.standing", "a warning every window of these tests holds")}, nil
 			}
@@ -5663,20 +5666,32 @@ func (f *fakeMeter) ObserveProductionChild(event string) {
 	f.got = append(f.got, "production_child:"+event)
 }
 
+// tallied is one scripted answer of a fakeTally.
+type tallied struct {
+	answer logsites.Answer
+	err    error
+}
+
 // fakeTally is a LogSiteTally answering each window from answers, keyed by
 // the window's start, and recording every window asked.
 type fakeTally struct {
 	mu      sync.Mutex
 	answers map[time.Time]logsites.Answer
 	// errs, keyed like answers, fail a window's read.
-	errs  map[time.Time]error
-	asked []time.Time
+	errs map[time.Time]error
+	// ending answers a window by its end, before answers and errs: a span
+	// whose start the clock decides.
+	ending map[time.Time]tallied
+	asked  []time.Time
 }
 
 func (f *fakeTally) Window(_ context.Context, since, until time.Time, minimum string) (logsites.Answer, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, since)
+	if scripted, ok := f.ending[until]; ok {
+		return scripted.answer, scripted.err
+	}
 	if err := f.errs[since]; err != nil {
 		return logsites.Answer{}, err
 	}

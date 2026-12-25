@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/logsites"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -26,14 +28,18 @@ type LogRecord struct {
 	Level     string
 	Operation string
 	Message   string
+	// Site is the key of the log call that wrote it, empty for a record of a
+	// sink that keys none (raw stderr, an Emacs message).
+	Site string
 	// Raw is the record's line, verbatim: the evidence the intake quotes.
 	Raw string
 }
 
 // LogReader reads every warning and error every system logged from SINCE
 // through UNTIL (bin/logs.sh --all --level warn), for the repository at
-// REPODIR, whose reader it runs.
-type LogReader func(ctx context.Context, repoDir string, since, until time.Time) ([]LogRecord, error)
+// REPODIR, whose reader it runs. EXPECTED is how many records the log-site
+// tally counts in the span, which the read's bound is sized by.
+type LogReader func(ctx context.Context, repoDir string, since, until time.Time, expected int64) ([]LogRecord, error)
 
 // ParseLogLines reads the JSONL the log reader prints into records, keeping
 // each line verbatim. The reader's own account of its sinks shares its
@@ -53,6 +59,7 @@ func ParseLogLines(text string) ([]LogRecord, error) {
 			Level     string         `json:"level"`
 			Operation string         `json:"operation"`
 			Message   string         `json:"message"`
+			Site      string         `json:"site"`
 			Context   map[string]any `json:"context"`
 		}
 		if err := json.Unmarshal([]byte(line), &rec); err != nil {
@@ -61,7 +68,7 @@ func ParseLogLines(text string) ([]LogRecord, error) {
 		if transient, _ := rec.Context[dlog.TransientKey].(bool); transient {
 			continue
 		}
-		out = append(out, LogRecord{Level: rec.Level, Operation: rec.Operation, Message: rec.Message, Raw: line})
+		out = append(out, LogRecord{Level: rec.Level, Operation: rec.Operation, Message: rec.Message, Site: rec.Site, Raw: line})
 	}
 	return out, nil
 }
@@ -72,10 +79,11 @@ type FindingGroup struct {
 	Message   string
 	// Level is the most severe level among them.
 	Level string
-	// Count is how many the window holds, and Before how many the same span
-	// before the deploy held: 0 is a NEW group.
+	// Count is how many the window holds, and Before how many records the
+	// log sites that wrote them logged in the span before the deploy: 0 is a
+	// NEW group.
 	Count  int
-	Before int
+	Before int64
 	// Sample is the group's first record, verbatim.
 	Sample string
 	// Class is how the group stands against the problems the repository's
@@ -135,25 +143,33 @@ func windowGroups(groups []FindingGroup) []wsm.WindowGroup {
 func (g FindingGroup) New() bool { return g.Before == 0 }
 
 // SortFindings groups WINDOW's records by operation and message against
-// BEFORE's, the same span before the deploy: NEW groups first, then the most
-// severe and the most frequent.
-func SortFindings(window, before []LogRecord) []FindingGroup {
+// BEFORE, the log sites that fired in the span before the deploy: NEW groups
+// first, then the most severe and the most frequent. A group was seen before
+// when a site that wrote one of its records was, whatever values that site's
+// messages carried then. A record of no site was never seen before.
+func SortFindings(window []LogRecord, before []logsites.Site) []FindingGroup {
 	type key struct{ op, msg string }
-	seen := map[key]int{}
-	for _, r := range before {
-		seen[key{r.Operation, r.Message}]++
+	fired := map[string]int64{}
+	for _, site := range before {
+		fired[site.Key] += site.Count
 	}
 	groups := map[key]*FindingGroup{}
+	credited := map[key]map[string]bool{}
 	var order []key
 	for _, r := range window {
 		k := key{r.Operation, r.Message}
 		g, ok := groups[k]
 		if !ok {
-			g = &FindingGroup{Operation: r.Operation, Message: r.Message, Level: r.Level, Before: seen[k], Sample: r.Raw}
+			g = &FindingGroup{Operation: r.Operation, Message: r.Message, Level: r.Level, Sample: r.Raw}
 			groups[k] = g
+			credited[k] = map[string]bool{}
 			order = append(order, k)
 		}
 		g.Count++
+		if r.Site != "" && !credited[k][r.Site] {
+			credited[k][r.Site] = true
+			g.Before += fired[r.Site]
+		}
 		if severity(r.Level) > severity(g.Level) {
 			g.Level = r.Level
 		}
@@ -349,6 +365,46 @@ func (o *orchestrator) writeDigest(repo wsm.RepoKey, window []LogRecord, left []
 	return path, nil
 }
 
+// sitesBefore is every warning and error site that fired in the span as long
+// as SINCE to THROUGH that ended at SINCE, from the log-site tally.
+//
+// IT IS NEVER READ FROM THE RAW LOGS: the span holds however many records a
+// fault that is long over logged in it, and the check of a deploy that did
+// nothing wrong failed on 620,000 of them (2026-12-25). The tally keeps one
+// row per site and hour. A span older than the tally's oldest row answers no
+// site, recorded at INFO: every group then stands as new.
+func (o *orchestrator) sitesBefore(ctx context.Context, since, through time.Time) ([]logsites.Site, error) {
+	from := since.Add(-through.Sub(since))
+	answer, err := o.deps.LogSites.Window(ctx, from, since, "warn")
+	if unrecorded := (*logsites.UnrecordedWindowError)(nil); errors.As(err, &unrecorded) {
+		o.deps.Log.Global().Info(opDeployCheck, "the log-site tally keeps no row of the span before the window; every group of the window stands as new",
+			dlog.Context{"since": from.UTC().Format(time.RFC3339Nano), "until": since.UTC().Format(time.RFC3339Nano), "oldest_kept": unrecorded.Oldest.UTC().Format(time.RFC3339Nano)})
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("merge: read the log sites of the span before the window: %w", err)
+	}
+	return answer.Sites, nil
+}
+
+// readWindow reads the deploy's window, SINCE through THROUGH, from the raw
+// logs, sized by how many records the log-site tally counts in it.
+func (o *orchestrator) readWindow(ctx context.Context, repoDir string, since, through time.Time) ([]LogRecord, error) {
+	tallied, err := o.deps.LogSites.Window(ctx, since, through, "warn")
+	if err != nil {
+		return nil, fmt.Errorf("merge: count the deploy's window: %w", err)
+	}
+	var expected int64
+	for _, site := range tallied.Sites {
+		expected += site.Count
+	}
+	window, err := o.deps.ReadLogs(ctx, repoDir, since, through, expected)
+	if err != nil {
+		return nil, fmt.Errorf("merge: read the deploy's window: %w", err)
+	}
+	return window, nil
+}
+
 // intakeBrief composes the intake's brief of check M on queue Q, and answers
 // the window the check covers.
 //
@@ -378,24 +434,21 @@ func (o *orchestrator) intakeBrief(ctx context.Context, q checkedQueue, m wsm.De
 	if err != nil {
 		return "", wsm.CheckWindow{}, false, err
 	}
-	span := now.Sub(since)
-	window, err := o.deps.ReadLogs(ctx, q.repository.Dir, since, now)
+	window, err := o.readWindow(ctx, q.repository.Dir, since, now)
 	if err != nil {
-		return "", wsm.CheckWindow{}, false, fmt.Errorf("merge: read the deploy's window: %w", err)
+		return "", wsm.CheckWindow{}, false, err
 	}
-	before, err := o.deps.ReadLogs(ctx, q.repository.Dir, since.Add(-span), since)
+	before, err := o.sitesBefore(ctx, since, now)
 	if err != nil {
-		return "", wsm.CheckWindow{}, false, fmt.Errorf("merge: read the span before the window: %w", err)
+		return "", wsm.CheckWindow{}, false, err
 	}
 	// THE KINDS OF RECORD KNOWN TO BE TRANSIENT OR IGNORABLE ARE LEFT OUT
-	// (wsm ignoredrecords.go), of the window and of the span before it alike:
-	// a window holding only such records holds nothing for the lead.
+	// (wsm ignoredrecords.go): a window holding only such records holds nothing for the lead.
 	kinds, err := o.deps.DB.IgnoredRecordKinds(ctx)
 	if err != nil {
 		return "", wsm.CheckWindow{}, false, fmt.Errorf("merge: read the kinds of record the checks leave out: %w", err)
 	}
 	window, left := leaveOut(window, kinds)
-	before, _ = leaveOut(before, kinds)
 	problems, err := o.deps.DB.DeployProblems(ctx, q.key)
 	if err != nil {
 		return "", wsm.CheckWindow{}, false, fmt.Errorf("merge: read the repository's deploy problems: %w", err)
