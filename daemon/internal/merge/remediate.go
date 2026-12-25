@@ -18,20 +18,21 @@ import (
 	"zettel/daemon/internal/wsm"
 )
 
-// This file is the STEP ASIDE and the queue's two REPAIR SLOTS (owner
-// rulings, 2026-10-31, 2026-11-03 and 2026-11-11): a merge at the head of its
-// queue whose next step waits on an agent turn of its own -- fixing the
-// failures its WHOLE test suite finished with, or resolving the conflicts its
-// rebase met -- gives up the head at once and repairs OUT OF LINE, so the next
-// merge in line takes the head and runs while it does. At most ONE merge of a
-// queue fixes tests out of line and at most ONE resolves conflicts out of
-// line; with the head, a queue has at most three active merges.
+// This file is the STEP ASIDE and the queue's REPAIRS OUT OF LINE (owner
+// rulings, 2026-10-31, 2026-11-03, 2026-11-11 and 2026-12-25): a merge at the
+// head of its queue whose WHOLE test suite finished with failures gives up the
+// head at once and fixes them OUT OF LINE, so the next merge in line takes the
+// head and runs while it does. At most ONE merge of a queue fixes tests out of
+// line.
 //
-//   - THE TRIGGERS are the end of the whole suite with a failure (the gate's
-//     verdict, read once every unit ran, never its first failing unit), and a
-//     replayed commit that conflicts. A merge with nobody in line behind it
-//     has nobody to yield to, and repairs in place, holding the head
-//     (stepsAside).
+//   - THE TRIGGER is the end of the whole suite with a failure (the gate's
+//     verdict, read once every unit ran, never its first failing unit). A
+//     merge with nobody in line behind it has nobody to yield to, and repairs
+//     in place, holding the head (stepsAside).
+//   - A CONFLICT IS NO TRIGGER: only the head rebases, and it resolves its
+//     conflicts holding the head. The conflict asides (wsm.MergeAsideConflicts,
+//     wsm.MergeAsideWaitingConflicts) are those an earlier build recorded,
+//     which are still repaired out of line and returned.
 //   - THE SLOTS ARE THE STORE'S (wsm.MergeSlot): the step aside's one write
 //     (wsm.StepAsideMerge) takes the repair's slot when nobody holds it, or
 //     a place awaiting it behind every merge that stepped aside for that
@@ -50,11 +51,6 @@ import (
 //     reattachTurn: a turn already delivered is followed, one never delivered
 //     is submitted under its recorded id); a merge awaiting the slot has
 //     nothing delivered until it is granted.
-//   - A WAITING MERGE'S BACKGROUND REBASE RUNS GIT ONLY (rebasewaiting.go): a
-//     conflict it meets aborts the rebase and steps the merge aside for the
-//     resolving-conflicts slot (wsm.MergeAsideWaitingConflicts), with no
-//     lease and no record, and the slot's holder runs its resolving rebase
-//     (startResolving).
 //   - RETURNING: once the repair ends, the merge goes back in line at the
 //     FIRST WAITING PLACE -- ahead of every merge waiting, behind every merge
 //     being worked on, which it never evicts (wsm.ReturnRemediatedMerge) --
@@ -67,8 +63,7 @@ import (
 //     it heads the queue it is admitted under its ledger again and resumes
 //     from that record (admitFront): it reads
 //     the turn's end, rebases onto the target's tip and runs its whole suite
-//     again. After a test step aside that suite run is the one fixing
-//     attempt; a conflict step aside spends no fixing attempt.
+//     again, which is the one fixing attempt.
 //   - A RESTART KEEPS ALL OF IT: the entry's state, aside and slot are
 //     durable, and the boot's take-back of a remediating entry re-arms its
 //     slot's wait when it holds the slot (recoverRemediating).
@@ -246,10 +241,17 @@ func (r *run) handOffInPlace(ctx context.Context, why AsideReason, turn ids.Turn
 	return r.o.submit(ctx, r.ws, turn, text, why.origin())
 }
 
-// stepsAside reports whether R steps aside for WHY: it heads its queue and
-// another merge stands in line behind it. A read that fails is recorded at
-// ERROR and answers false, so the merge repairs where it stands.
+// stepsAside reports whether R steps aside for WHY: its tests failed, it heads
+// its queue and another merge stands in line behind it. A read that fails is
+// recorded at ERROR and answers false, so the merge repairs where it stands.
+//
+// A CONFLICT NEVER STEPS ASIDE (owner ruling, 2026-12-25): only one merge of
+// a queue rebases at a time, and a conflict is a rebase standing, so the head
+// keeps its place until its session resolved it.
 func (o *orchestrator) stepsAside(ctx context.Context, r *run, why AsideReason) bool {
+	if why == AsideForConflicts {
+		return false
+	}
 	o.mu.Lock()
 	head := o.running[r.repo] == r
 	o.mu.Unlock()
@@ -337,6 +339,10 @@ func (o *orchestrator) takeBackSteppedAside(r *run, aside suspension, fields dlo
 	log := o.log(ctx, r.ws)
 	if err := o.awaitLetGo(ctx, o.deps.Log.Global(), opRemediate, r, fields); err != nil {
 		log.Error(opRemediate, "the merge that stepped aside did not let go", withField(fields, "error", err.Error()))
+		var late *lateLetGoError
+		if errors.As(err, &late) {
+			o.takeBackOnceLetGo(late.run, aside)
+		}
 		return
 	}
 	took, err := o.takeBackOwn(ctx, r.ws, aside)

@@ -48,7 +48,10 @@ import (
 // A RUN THAT DOES NOT SAY HOW IT ENDED ENDS IN AN ERROR. A runner that dies,
 // or a script that fails before the runner starts, leaves the stream without
 // its `ended` (or `refused`); the daemon then answers runner_failed with the
-// exit status and the script's last lines, never a silent close.
+// exit status and the script's last lines, never a silent close. It is an
+// ERROR of the daemon's record, except when the script exits
+// merge.TestRunnerDoesNotCompile: the workspace's own source did not compile,
+// which is the caller's to fix and is recorded at INFO.
 
 const opRunTests = "daemon.server.run_tests"
 
@@ -259,15 +262,18 @@ const (
 	runFailed
 	runRefused
 	// runAborted is a run the runner stopped before it planned, on its own
-	// failure (testrun.v1.TestRunAborted).
+	// failure or its worktree's (testrun.v1.TestRunAborted).
 	runAborted
 	// runCutByExit is a run this daemon stopped before its end because it is
 	// exiting (answerRunCutByExit); nothing about its end was sent.
 	runCutByExit
+	// runUncompiled is a run whose runner the compiler rejected at the
+	// worktree's own source, so it never started (runner_failed sent).
+	runUncompiled
 )
 
 func (o runOutcome) String() string {
-	return [...]string{"unended", "passed", "failed", "refused", "aborted", "cut_by_exit"}[o]
+	return [...]string{"unended", "passed", "failed", "refused", "aborted", "cut_by_exit", "uncompiled"}[o]
 }
 
 // answerRunCutByExit ends the stream of run RUN, which this daemon's exit
@@ -354,7 +360,14 @@ relay:
 			outcome = runRefused
 		case ev.GetAborted() != nil:
 			outcome = runAborted
-			log.Error(opRunTests, "a test run stopped before it planned", dlog.Context{"dir": dir, "run": run, "selection": ev.GetAborted().GetSelection(), "cause": ev.GetAborted().GetDetail()})
+			abort := dlog.Context{"dir": dir, "run": run, "selection": ev.GetAborted().GetSelection(), "cause": ev.GetAborted().GetDetail()}
+			if ev.GetAborted().GetTreeFault() != nil {
+				// The worktree's own half-made edit, its author's to fix:
+				// the caller is told, and nothing of the daemon's failed.
+				log.Info(opRunTests, "a test run could not be planned from its worktree as it stands", abort)
+			} else {
+				log.Error(opRunTests, "a test run stopped before it planned", abort)
+			}
 		}
 		seen(ev)
 		if ev.GetEnded() != nil {
@@ -415,6 +428,10 @@ relay:
 	case result.err != nil:
 		log.Error(opRunTests, "a test run could not be run", dlog.Context{"dir": dir, "run": run, "cause": result.err.Error()})
 		return runUnended, sendRunnerFailed(stream, run, -1, fmt.Sprintf("run %s: %v", strings.Join(argv, " "), result.err))
+	case outcome == runUnended && result.run.ExitCode == merge.TestRunnerDoesNotCompile:
+		log.Info(opRunTests, "a test run's runner does not compile in its worktree, so no test ran", dlog.Context{"dir": dir, "run": run, "exit_code": result.run.ExitCode, "tail": tail.String()})
+		return runUncompiled, sendRunnerFailed(stream, run, int32(result.run.ExitCode), fmt.Sprintf(
+			"the test runner does not compile in %s, so no test ran; fix its source:\n%s", dir, tail.String()))
 	case outcome == runUnended:
 		log.Error(opRunTests, "a test run ended without reporting its end", dlog.Context{"dir": dir, "run": run, "exit_code": result.run.ExitCode, "tail": tail.String()})
 		return runUnended, sendRunnerFailed(stream, run, int32(result.run.ExitCode), fmt.Sprintf(

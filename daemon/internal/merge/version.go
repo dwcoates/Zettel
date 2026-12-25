@@ -22,10 +22,11 @@ import (
 // THE VERSION IS COMPUTED WHEN THE MERGE LANDS, from the highest version tag
 // reachable from the tip it lands on, so merges reordered in the queue still
 // produce consecutive versions. The tag is created in the committing step
-// itself, right after the target moves: a restart that finds the target on the
-// recorded merge commit re-enters that step's landed path (resumeCommit),
-// which creates the tag if it is still missing. A landed merge therefore never
-// stays without the tag it asked for.
+// itself, right after the target moves: a restart that finds the target
+// carrying the recorded merge commit re-enters that step's landed path
+// (resumeCommit), which creates the tag if it is still missing. When another
+// landing stands on the merge commit by then, the version counts from the
+// target's tip: it is higher than the tag above it, and never one already taken.
 
 // The version refusals' arms (zettel.v1.FinishWorkspaceError).
 const (
@@ -114,8 +115,7 @@ type landedVersion struct {
 
 // tagVersion creates the landing's version tag on commit, the merge commit
 // the target now carries, counting from the highest version reachable from
-// base, the tip it landed on. It answers nil when the merge carries no
-// increment.
+// base (see landed). It answers nil when the merge carries no increment.
 //
 // A FAULT HERE NEVER UN-LANDS THE MERGE: the target has already moved. A tag
 // that cannot be made is recorded at ERROR with what the step knew, and the

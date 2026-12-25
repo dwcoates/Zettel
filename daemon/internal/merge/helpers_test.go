@@ -103,6 +103,10 @@ type fakeDB struct {
 	// restoreModels are the models each workspace returns to when its merge
 	// ends without landing (HoldMergeRestoreModel).
 	restoreModels map[ids.WorkspaceID]string
+	// restoreReadErr and restoreClearErr fail the read and the clear of a
+	// restore model; duringRestoreRead runs inside the read.
+	restoreReadErr, restoreClearErr error
+	duringRestoreRead               func()
 
 	// workspaceErr, when set, is what every Workspace read answers.
 	workspaceErr error
@@ -116,6 +120,8 @@ type fakeDB struct {
 	finish        map[ids.WorkspaceID]wsm.FinishProgress
 	finishHistory []wsm.FinishProgress
 	finishErr     error
+	// finishClearErr fails the clear of a finish progress.
+	finishClearErr error
 
 	// sweeps counts SweepOrphanedMergeState calls; swept and sweepErr are
 	// what it answers.
@@ -428,6 +434,9 @@ func (d *fakeDB) WorkspaceFinishProgress(_ context.Context, ws ids.WorkspaceID) 
 func (d *fakeDB) ClearFinishProgress(_ context.Context, ws ids.WorkspaceID) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	if d.finishClearErr != nil {
+		return d.finishClearErr
+	}
 	delete(d.finish, ws)
 	return nil
 }
@@ -1245,12 +1254,31 @@ func (f *fakeDB) HoldMergeRestoreModel(_ context.Context, id ids.WorkspaceID, mo
 	return nil
 }
 
-func (f *fakeDB) TakeMergeRestoreModel(_ context.Context, id ids.WorkspaceID) (string, bool, error) {
+// MergeRestoreModel answers a cancelled read as the store does.
+func (f *fakeDB) MergeRestoreModel(ctx context.Context, id ids.WorkspaceID) (string, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.duringRestoreRead != nil {
+		f.duringRestoreRead()
+	}
+	if err := ctx.Err(); err != nil {
+		return "", false, fmt.Errorf("wsm: begin transaction: %w", err)
+	}
 	model, held := f.restoreModels[id]
+	return model, held, f.restoreReadErr
+}
+
+func (f *fakeDB) ClearMergeRestoreModel(ctx context.Context, id ids.WorkspaceID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if f.restoreClearErr != nil {
+		return f.restoreClearErr
+	}
 	delete(f.restoreModels, id)
-	return model, held, nil
+	return nil
 }
 
 func (f *fakeDB) Session(_ context.Context, id ids.WorkspaceID) (wsm.Session, bool, error) {
@@ -2230,6 +2258,31 @@ func (f *fakeDB) OffQueueMergeOf(_ context.Context, id ids.WorkspaceID) (wsm.Off
 	return rec, ok, nil
 }
 
+// MergesNamed reads both of the store's tables, as its one statement does.
+func (f *fakeDB) MergesNamed(_ context.Context, name string) (wsm.NamedMerges, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.offQueueErr != nil {
+		return wsm.NamedMerges{}, f.offQueueErr
+	}
+	var out wsm.NamedMerges
+	for id := range f.offQueue {
+		if f.workspaces[id].Name == name {
+			out.OffQueue = append(out.OffQueue, id)
+		}
+	}
+	for _, entries := range f.queues {
+		for _, entry := range entries {
+			if f.workspaces[entry.Workspace].Name == name {
+				out.Queued = append(out.Queued, entry.Workspace)
+			}
+		}
+	}
+	slices.Sort(out.OffQueue)
+	slices.Sort(out.Queued)
+	return out, nil
+}
+
 // RequeueOffQueueMerge stands for the store's one transaction: the record
 // goes and the request is written back, requested, at the back.
 func (f *fakeDB) RequeueOffQueueMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, place wsm.RequeuePlacement, model string, _ time.Time) (wsm.MergeSource, error) {
@@ -2782,10 +2835,12 @@ type fakeGit struct {
 	// fastForwards records every landing, as "<dir>@<commit>".
 	fastForwards   []string
 	fastForwardErr error
-	// tagsMerged answers TagsMerged; tagsMergedErr fails it. tagsAt answers
-	// TagsAt by commit. createdTags records every CreateAnnotatedTag as
-	// "<name>@<commit>: <message>"; createTagErr fails it.
-	tagsMerged []string
+	// tagsMerged answers TagsMerged, but for a commit tagsMergedAt names;
+	// tagsMergedErr fails it. tagsAt answers TagsAt by commit. createdTags
+	// records every CreateAnnotatedTag as "<name>@<commit>: <message>";
+	// createTagErr fails it, as does a name one of the scripted tags holds.
+	tagsMerged   []string
+	tagsMergedAt map[string][]string
 	// mainWorktrees answers MainWorktree by directory; an unnamed directory
 	// is its own main worktree.
 	mainWorktrees map[string]string
@@ -2800,8 +2855,10 @@ type fakeGit struct {
 	ancestry  map[string]bool
 	// ancestryErrs fails IsAncestor for the pairs it keys as ancestry does.
 	ancestryErrs map[string]error
-	// patchEquivalent answers AnyPatchEquivalent by "UPSTREAM>HEAD".
-	patchEquivalent map[string]bool
+	// ownLanded answers OwnCommitLanded by "UPSTREAM>HEAD", unless
+	// ownLandedErr, when set, fails it.
+	ownLanded    map[string]bool
+	ownLandedErr error
 	// branches answers CurrentBranch by directory, "master" when unscripted.
 	branches map[string]string
 	// between answers CommitsBetween; nil answers one commit of work.
@@ -3015,10 +3072,13 @@ func (g *fakeGit) FastForward(_ context.Context, dir, commit string) error {
 	return g.fastForwardErr
 }
 
-func (g *fakeGit) TagsMerged(context.Context, string, string) ([]string, error) {
+func (g *fakeGit) TagsMerged(_ context.Context, _, commit string) ([]string, error) {
 	g.record("tags_merged")
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if at, ok := g.tagsMergedAt[commit]; ok {
+		return at, g.tagsMergedErr
+	}
 	return g.tagsMerged, g.tagsMergedErr
 }
 
@@ -3040,6 +3100,13 @@ func (g *fakeGit) CreateAnnotatedTag(_ context.Context, _, name, commit, message
 	defer g.mu.Unlock()
 	if g.createTagErr != nil {
 		return g.createTagErr
+	}
+	taken := slices.Contains(g.tagsMerged, name)
+	for _, tags := range g.tagsMergedAt {
+		taken = taken || slices.Contains(tags, name)
+	}
+	if taken {
+		return fmt.Errorf("fatal: tag '%s' already exists", name)
 	}
 	g.createdTags = append(g.createdTags, name+"@"+commit+": "+message)
 	return nil
@@ -3063,11 +3130,11 @@ func (g *fakeGit) IsAncestor(_ context.Context, _, ancestor, descendant string) 
 	return g.ancestry[ancestor+">"+descendant], nil
 }
 
-func (g *fakeGit) AnyPatchEquivalent(_ context.Context, _, upstream, head string) (bool, error) {
-	g.record("any_patch_equivalent")
+func (g *fakeGit) OwnCommitLanded(_ context.Context, _, upstream, head string) (bool, error) {
+	g.record("own_commit_landed")
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.patchEquivalent[upstream+">"+head], nil
+	return g.ownLanded[upstream+">"+head], g.ownLandedErr
 }
 
 func (g *fakeGit) Nuke(context.Context, string, string, string) error {

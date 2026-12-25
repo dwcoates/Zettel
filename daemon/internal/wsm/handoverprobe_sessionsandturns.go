@@ -514,7 +514,7 @@ var corpusSessionsAndTurns = []corpusStep{
 		if err := db.HoldMergeRestoreModel(ctx, cut.ID, "claude-opus"); err != nil {
 			return err
 		}
-		if _, _, err := db.TakeMergeRestoreModel(ctx, cut.ID); err != nil {
+		if err := db.ClearMergeRestoreModel(ctx, cut.ID); err != nil {
 			return err
 		}
 		if err := db.HoldMergeRestoreModel(ctx, bound.ID, "claude-opus"); err != nil {

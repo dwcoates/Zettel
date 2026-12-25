@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"zettel/logging/logsite"
@@ -345,9 +344,7 @@ func (d *worktreeDirty) Error() string {
 // commit them (BriefRebaseCommit), while the merge keeps its place: the
 // changes are the requester's, and a rebase never goes over work it would
 // lose. A retry is a fresh rebaseOnce, so it replays exactly what the
-// commits made the branch. A git-only background rebase prompts nothing: its
-// dirt is answered (worktreeDirty) and the member keeps its base. The
-// prompts are MaxCommitPrompts for the whole rebase; a worktree still dirty
+// commits made the branch. The prompts are MaxCommitPrompts for the whole rebase; a worktree still dirty
 // after the last fails the merge in its conflicts.
 func (r *run) untilCommitted(ctx context.Context, tip, targetBranch string, first func() (*outcome, error)) (*outcome, error) {
 	const op = "daemon.merge.rebase"
@@ -357,9 +354,6 @@ func (r *run) untilCommitted(ctx context.Context, tip, targetBranch string, firs
 		var dirty *worktreeDirty
 		if !errors.As(err, &dirty) {
 			return out, err
-		}
-		if r.inLine() {
-			return nil, err
 		}
 		fields := dlog.Context{"workspace": string(r.ws), "lease": string(r.lease.ID), "worktree": dirty.dir, "refused_by_git": dirty.refused != nil}
 		r.o.log(ctx, r.ws).Info(op, "the rebase met uncommitted changes in the worktree; the workspace is prompted to commit them and the merge keeps its place", fields)
@@ -883,13 +877,6 @@ func (r *run) conflict(ctx context.Context, p *replay, files []string, targetBra
 	const op = "daemon.merge.conflicts"
 	i := p.commitAt()
 	commit := p.commits[i]
-	// A WAITING MERGE'S BACKGROUND REBASE RUNS GIT ONLY (rebasewaiting.go):
-	// its conflict is no prompt, but the step aside for the resolving slot
-	// its caller makes (settleBackground).
-	if r.inLine() {
-		r.settleRebasing(ctx, p, "the rebase conflicted; the merge resolves it in the resolving-conflicts slot")
-		return nil, &waitingConflict{commit: commit.SHA, files: files, kept: p.continued}
-	}
 	// THE ATTEMPTS COUNT PER COMMIT (owner ruling, 2026-10-12): a conflict on
 	// a commit the rebase has not met before starts its count afresh, so a
 	// rebase that advanced is never failed for the attempts an earlier commit
@@ -929,9 +916,8 @@ func (r *run) promptConflict(ctx context.Context, p *replay, commit gitclient.Co
 	if err := r.o.deps.DB.RecordResolvedRebase(ctx, r.repo, r.ws, wsm.ResolvedRebase{Tip: p.tip, BranchHead: p.head, Turn: turn}); err != nil {
 		return nil, fmt.Errorf("merge: recording the rebase of %s onto %s that turn %s resolves: %w", r.subject.branch, short(p.tip), turn, err)
 	}
-	// A HEAD WITH A MERGE IN LINE BEHIND IT steps aside to resolve out of
-	// line, for the resolving-conflicts slot, so that merge takes its place
-	// (remediate.go); otherwise it resolves in place.
+	// THE HEAD RESOLVES IN PLACE, whoever waits behind it (stepsAside): the
+	// next merge starts no rebase while this one's stands.
 	close, err := r.handOff(ctx, AsideForConflicts, turn, text, func(d *progressDoc) {
 		d.Replayed, d.ConflictFiles, d.Turn = p.done, files, string(turn)
 	})
@@ -1045,11 +1031,6 @@ func (r *run) conflictSettled(ctx context.Context, p *replay, round tabRound, cl
 	case len(remaining) > 0:
 		why = fmt.Sprintf("%d file(s) still conflict: %s", len(remaining), strings.Join(remaining, ", "))
 	}
-	// A RESOLUTION MAY EDIT THE MERGE MACHINERY (owner ruling, 2026-10-14): a
-	// conflict there is the branch's own change meeting master's, and only a
-	// resolution in those files can land it. What it resolves is the branch's
-	// work, and the gate tests it like any of the branch's work.
-	//
 	// A RESOLUTION THAT DID NOT RESOLVE IS TRIED AGAIN on the same commit, up
 	// to MaxConflictAttempts in a row (owner ruling, 2026-10-12); only then
 	// does the merge fail.
@@ -1095,10 +1076,6 @@ func (r *run) conflictSettled(ctx context.Context, p *replay, round tabRound, cl
 	// A RESOLUTION THAT RESOLVED ENDS THE RUN OF FAILURES: the next conflict
 	// starts its count afresh.
 	r.conflictCommit, r.conflictAttempts = "", 0
-	// ITS EDITS ARE THE BRANCH'S OWN from here on: the next test repair takes
-	// the branch's merge machinery afresh (noteMachinery), so it is refused
-	// only for machinery it adds itself.
-	r.machinery = nil
 	// THE REBASE CONTINUES IN A NEW LEDGER ROUND, drawn in the same rebasing
 	// tab and the same commit's subtab.
 	p.round = r.openTab(ctx, TabRebasing)
@@ -1348,7 +1325,7 @@ func (r *run) fixesExhausted(ctx context.Context, archive string, extra dlog.Con
 
 // fix hands one failing run to the requester's session, which repairs the
 // branch in its worktree: fixing attempt x of MaxFixAttempts. It answers the
-// failed outcome when the agent escalated or changed the merge machinery.
+// failed outcome when the agent escalated.
 func (r *run) fix(ctx context.Context, attempt int, failing GateResult, targetBranch string) (*outcome, error) {
 	return r.fixThen(ctx, attempt, failing, targetBranch, false)
 }
@@ -1371,9 +1348,6 @@ func (r *run) promptFixThen(ctx context.Context, attempt int, suites []string, a
 	n := r.testsRound()
 	round := r.openTab(ctx, TabFixes)
 	r.drawFixing(ctx, round, n, attempt, suites)
-	if err := r.noteMachinery(ctx, targetBranch); err != nil {
-		return nil, err
-	}
 	// THE AGENT RUNS EXACTLY THE FAILING TESTS (owner ruling, 2026-10-12):
 	// they are read off the failing run's archive into the worktree, and into
 	// the brief itself, before the brief is sent.
@@ -1425,8 +1399,7 @@ func (r *run) fixBrief(attempt int, suites []string, archive, tail, failingTests
 }
 
 // fixSettled reads a fixing attempt's end: the failed outcome when the agent
-// escalated or changed the merge machinery, nil when the gate runs again. An
-// attempt a restart cut short is prompted again as the same attempt, in the
+// escalated, nil when the gate runs again. An attempt a restart cut short is prompted again as the same attempt, in the
 // same run's fixing sub-subtab: it never counts (owner ruling, 2026-10-12).
 func (r *run) fixSettled(ctx context.Context, round tabRound, n, attempt int, suites []string, archive, tail, targetBranch string, close wsm.TurnClose, resumed bool) (*outcome, error) {
 	const op = "daemon.merge.fixes"
@@ -1440,11 +1413,6 @@ func (r *run) fixSettled(ctx context.Context, round tabRound, n, attempt int, su
 		r.o.log(ctx, r.ws).Info(op, "{cut} cut the fixing attempt short; it is prompted again and spends no attempt", dlog.Context{
 			"cut": cut, "workspace": string(r.ws), "attempt": attempt, "of": MaxFixAttempts, "close": close.String()})
 		return r.promptFix(ctx, attempt, suites, archive, tail, targetBranch)
-	}
-	if line, refused, err := r.machineryChanged(ctx, targetBranch); err != nil {
-		return nil, err
-	} else if refused {
-		return r.fixGaveUp(ctx, round, n, attempt, line), nil
 	}
 	// A FIXING TURN NEVER HANDS THE MERGE BACK WITH UNCOMMITTED WORK: the
 	// rebase that follows refuses a dirty worktree, which once failed a whole
@@ -1718,7 +1686,8 @@ func (r *run) commitIn(ctx context.Context, round tabRound, tip, head, targetBra
 }
 
 // landed reads what a merge commit targetBranch now carries brought in, and
-// tags it with the merge's version, counted from base, the tip it landed on.
+// tags it with the merge's version, counted from base: the tip it landed on, or
+// the target's tip when a resume finds the merge already landed.
 //
 // It answers an error only for the daemon's exit while tagging, which stops
 // the step before its landing is recorded (tagVersion).
@@ -1743,11 +1712,16 @@ func (r *run) landed(ctx context.Context, commit, base, targetBranch string) (ou
 }
 
 // resumeCommit goes on with a committing step a restart interrupted. What the
-// step can leave is: the target at the recorded merge commit (the
-// fast-forward happened), or the target still at the tip (it did not, and the
-// commit is made again). A target that moved elsewhere moved under the merge,
-// and the process starts over on it exactly as it would have before the
-// restart.
+// step can leave is: the target carrying the recorded merge commit (the
+// fast-forward happened, whatever landed on top of it since), or the target
+// still at the tip (it did not, and the commit is made again). A target that
+// moved without the recorded commit moved under the merge, and the process
+// starts over on it exactly as it would have before the restart.
+//
+// CARRIED, NOT EQUAL: a direct landing made while the daemon was away stands
+// on the merge commit, so the target's tip is no longer that commit. Read as
+// "moved elsewhere", the landed merge concluded as already on its target, with
+// no version tag, no landing record and no deploy.
 func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool, error) {
 	const op = "daemon.merge.resume"
 	target, branch := r.subject.targetDir, r.subject.branch
@@ -1757,12 +1731,19 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 		return outcome{}, false, fmt.Errorf("merge: resolving %s's tip: %w", target, err)
 	}
 	message := fmt.Sprintf("merge(%s): %s", res.TargetBranch, branch)
-	if res.MergeCommit != "" && now == res.MergeCommit {
+	carried, err := r.targetCarries(ctx, now, res)
+	if err != nil {
+		return outcome{}, false, err
+	}
+	if carried {
 		r.o.log(ctx, r.ws).Info(op, "the target was fast-forwarded to the merge commit before the restart; the merge has landed", dlog.Context{
-			"workspace": string(r.ws), "target": res.TargetBranch, "commit": res.MergeCommit})
+			"workspace": string(r.ws), "target": res.TargetBranch, "commit": res.MergeCommit, "tip": now})
 		r.upsert(round, committingTab(round.settled(r.o.nowMS(), ""), message))
 		r.closeTab(ctx, round, "succeeded")
-		out, err := r.landed(ctx, res.MergeCommit, res.Tip, res.TargetBranch)
+		// THE VERSION COUNTS FROM WHAT THE TARGET HOLDS NOW, never from the tip
+		// the merge was made on: a landing on top of an untagged merge commit
+		// took the number that tip answers.
+		out, err := r.landed(ctx, res.MergeCommit, now, res.TargetBranch)
 		return out, false, err
 	}
 	head, err := r.git.ResolveRef(ctx, r.subject.dir, branch)
@@ -1785,6 +1766,24 @@ func (r *run) resumeCommit(ctx context.Context, res *progressDoc) (outcome, bool
 		return outcome{}, false, err
 	}
 	return r.commitIn(ctx, round, res.Tip, head, res.TargetBranch)
+}
+
+// targetCarries reports whether the target, at NOW, holds the merge commit RES
+// recorded before its fast-forward: at its tip, or beneath what landed since.
+// A recorded commit git no longer has fails the merge: nothing says then
+// whether it landed.
+func (r *run) targetCarries(ctx context.Context, now string, res *progressDoc) (bool, error) {
+	if res.MergeCommit == "" {
+		return false, nil
+	}
+	if now == res.MergeCommit {
+		return true, nil
+	}
+	carried, err := r.git.IsAncestor(ctx, r.subject.targetDir, res.MergeCommit, now)
+	if err != nil {
+		return false, fmt.Errorf("merge: asking whether %s carries the recorded merge commit %s: %w", res.TargetBranch, short(res.MergeCommit), err)
+	}
+	return carried, nil
 }
 
 // stillWanted answers the reason a run must stop -- an abandon, the daemon's
@@ -1839,85 +1838,6 @@ func (r *run) dropTree(ctx context.Context) {
 		r.o.log(ctx, r.ws).Error("daemon.merge.tree", "could not remove the queue's merge tree", dlog.Context{
 			"workspace": string(r.ws), "tree": tree, "error": err.Error()})
 	}
-}
-
-// mergeMachinery is what a repair may never change in the middle of a merge:
-// the merge orchestrator itself and the gate's entrypoint (owner ruling,
-// 2026-09-28). A fix to either goes through a branch of its own and a deploy.
-var mergeMachinery = []string{
-	"daemon/internal/merge/",
-	"bin/test-all.sh",
-	// The entry point's logic: test-all.sh builds and runs this.
-	"testrun/",
-}
-
-// isMachinery reports whether a repository path is merge machinery.
-func isMachinery(path string) bool {
-	for _, m := range mergeMachinery {
-		if path == m || (strings.HasSuffix(m, "/") && strings.HasPrefix(path, m)) {
-			return true
-		}
-	}
-	return false
-}
-
-// machineryIn answers the merge machinery the branch changes against the
-// target: `<target>...<branch>`, the branch's own contribution since the two
-// diverged, so what the target itself brought in is never counted.
-func (r *run) machineryIn(ctx context.Context, targetBranch string) (map[string]bool, error) {
-	rangeSpec := targetBranch + "..." + r.subject.branch
-	paths, err := r.git.ChangedPaths(ctx, r.subject.dir, rangeSpec)
-	if err != nil {
-		return nil, fmt.Errorf("merge: reading what %s changes: %w", rangeSpec, err)
-	}
-	found := map[string]bool{}
-	for _, path := range paths {
-		if isMachinery(path) {
-			found[path] = true
-		}
-	}
-	return found, nil
-}
-
-// noteMachinery records, before the first TEST repair turn since the branch
-// last changed (a resolved conflict changes it), the merge machinery the
-// branch already changes: that is the author's own work, which the merge is
-// there to land. Only what a test repair adds to it is refused; a conflict
-// resolution is never refused for it.
-func (r *run) noteMachinery(ctx context.Context, targetBranch string) error {
-	if r.machinery != nil {
-		return nil
-	}
-	found, err := r.machineryIn(ctx, targetBranch)
-	if err != nil {
-		return err
-	}
-	r.machinery = found
-	return nil
-}
-
-// machineryChanged answers why a repair that changed merge machinery the
-// branch did not already change is refused, and whether one did.
-func (r *run) machineryChanged(ctx context.Context, targetBranch string) (string, bool, error) {
-	found, err := r.machineryIn(ctx, targetBranch)
-	if err != nil {
-		return "", false, err
-	}
-	var added []string
-	for path := range found {
-		if !r.machinery[path] {
-			added = append(added, path)
-		}
-	}
-	if len(added) == 0 {
-		return "", false, nil
-	}
-	sort.Strings(added)
-	line := fmt.Sprintf("the repair changed the merge machinery mid-merge (%s); a fix to the merge or its gate lands through a branch of its own",
-		strings.Join(added, ", "))
-	r.o.log(ctx, r.ws).Warn("daemon.merge.machinery", "refused a repair that changed the merge machinery mid-merge", dlog.Context{
-		"workspace": string(r.ws), "branch": r.subject.branch, "paths": strings.Join(added, ", ")})
-	return line, true, nil
 }
 
 // pickLine is the rebase command replaying one commit, as the footer draws it.

@@ -43,20 +43,15 @@ func (s *store) HoldMergeRestoreModel(ctx context.Context, id WorkspaceID, model
 	})
 }
 
-// TakeMergeRestoreModel answers the model workspace ID returns to and clears
-// it in the same write, false when no merge switched it. A workspace no
-// longer registered is refused.
-func (s *store) TakeMergeRestoreModel(ctx context.Context, id WorkspaceID) (string, bool, error) {
+// MergeRestoreModel answers the model workspace ID returns to, false when no
+// merge switched it. It clears nothing: a model is forgotten only once the
+// session is switched back to it (ClearMergeRestoreModel), so a switch back
+// that was cut short is made by whoever re-runs it. A workspace no longer
+// registered is refused.
+func (s *store) MergeRestoreModel(ctx context.Context, id WorkspaceID) (string, bool, error) {
 	var model sql.NullString
-	err := s.write(ctx, "daemon.wsm.take_merge_restore_model", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
-		if err := scanWorkspaceRow(ctx, tx, id, "merge_restore_model", &model); err != nil {
-			return err
-		}
-		if !model.Valid {
-			return nil
-		}
-		_, err := tx.ExecContext(ctx, `UPDATE workspaces SET merge_restore_model = NULL WHERE id = ?`, id)
-		return err
+	err := s.read(ctx, "daemon.wsm.merge_restore_model", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+		return scanWorkspaceRow(ctx, s.q(ctx), id, "merge_restore_model", &model)
 	})
 	if err != nil {
 		return "", false, err
@@ -64,13 +59,22 @@ func (s *store) TakeMergeRestoreModel(ctx context.Context, id WorkspaceID) (stri
 	return model.String, model.Valid, nil
 }
 
+// ClearMergeRestoreModel forgets the model workspace ID returns to; one with
+// none held stays so. A workspace no longer registered is refused.
+func (s *store) ClearMergeRestoreModel(ctx context.Context, id WorkspaceID) error {
+	return s.write(ctx, "daemon.wsm.clear_merge_restore_model", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE workspaces SET merge_restore_model = NULL WHERE id = ?`, id)
+		if err != nil {
+			return fmt.Errorf("wsm: clear the restore model of workspace %s: %w", id, err)
+		}
+		return requireOneRow(res, fmt.Sprintf("wsm: workspace %s", id))
+	})
+}
+
 // MergeSwitchedModel answers whether a merge switched workspace ID's model:
 // whether a model it returns to is held. A workspace no longer registered is
 // refused.
 func (s *store) MergeSwitchedModel(ctx context.Context, id WorkspaceID) (bool, error) {
-	var model sql.NullString
-	err := s.read(ctx, "daemon.wsm.merge_switched_model", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
-		return scanWorkspaceRow(ctx, s.q(ctx), id, "merge_restore_model", &model)
-	})
-	return model.Valid, err
+	_, held, err := s.MergeRestoreModel(ctx, id)
+	return held, err
 }

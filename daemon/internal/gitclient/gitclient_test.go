@@ -680,13 +680,13 @@ func TestCreateWorktreeMakesTheBranchAndTheTreeInOneCommand(t *testing.T) {
 	}
 
 	// Assert.
-	fake.assertSubject(0, "worktree", "add", "-b", "feature/one", "/wt", "main")
+	assertAdded(t, fake, "worktree", "add", "-b", "feature/one", "/wt", "main")
 }
 
 func TestCreateWorktreeFailurePropagatesTheGitEvidence(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
-	newFakeGit(t, fails(128, "fatal: a branch named 'feature/one' already exists\n"))
+	newAddGit(t, fails(128, "fatal: a branch named 'feature/one' already exists\n", "worktree", "add"))
 
 	// Act.
 	err := git.CreateWorktree(context.Background(), "/repo", "feature/one", "main", "/wt")
@@ -720,7 +720,7 @@ func TestCreateWorktreeReattachesTheDirectoryToItsLogSinks(t *testing.T) {
 func TestCreateWorktreeThatFailsAttachesNothing(t *testing.T) {
 	// Arrange.
 	git, surfaces := newTestClient(t)
-	newFakeGit(t, fails(128, "fatal: a branch named 'feature/one' already exists\n"))
+	newAddGit(t, fails(128, "fatal: a branch named 'feature/one' already exists\n", "worktree", "add"))
 
 	// Act.
 	_ = git.CreateWorktree(context.Background(), "/repo", "feature/one", "main", "/wt")
@@ -760,13 +760,13 @@ func TestRestoreWorktreeChecksTheExistingBranchOutWithoutCreatingOne(t *testing.
 	}
 
 	// Assert.
-	fake.assertSubject(0, "worktree", "add", "/wt", "feature/one")
+	assertAdded(t, fake, "worktree", "add", "/wt", "feature/one")
 }
 
 func TestRestoreWorktreeFailurePropagatesTheGitEvidence(t *testing.T) {
 	// Arrange.
 	git, _ := newTestClient(t)
-	newFakeGit(t, fails(128, "fatal: invalid reference: feature/one\n"))
+	newAddGit(t, fails(128, "fatal: invalid reference: feature/one\n", "worktree", "add"))
 
 	// Act.
 	err := git.RestoreWorktree(context.Background(), "/repo", "/wt", "feature/one")
@@ -800,7 +800,7 @@ func TestRestoreWorktreeReattachesTheDirectoryToItsLogSinks(t *testing.T) {
 func TestRestoreWorktreeThatFailsAttachesNothing(t *testing.T) {
 	// Arrange.
 	git, surfaces := newTestClient(t)
-	newFakeGit(t, fails(128, "fatal: invalid reference: feature/one\n"))
+	newAddGit(t, fails(128, "fatal: invalid reference: feature/one\n", "worktree", "add"))
 
 	// Act.
 	_ = git.RestoreWorktree(context.Background(), "/repo", "/wt", "feature/one")
@@ -2630,7 +2630,7 @@ func TestAWorktreeLifecycleFailureIsRecordedAsTheWorkspaces(t *testing.T) {
 			operation: "daemon.gitclient.create_worktree",
 			arrange: func(t *testing.T, s *testSurfaces, _ string) {
 				s.attachFailure = errors.New("attach refused")
-				newFakeGit(t, ok("", "worktree", "add"))
+				newAddGit(t, ok("", "worktree", "add"))
 			},
 			act: func(git Git, worktreeDir string) error {
 				return git.CreateWorktree(context.Background(), "/repo", "feature", "master", worktreeDir)
@@ -2641,7 +2641,7 @@ func TestAWorktreeLifecycleFailureIsRecordedAsTheWorkspaces(t *testing.T) {
 			operation: "daemon.gitclient.restore_worktree",
 			arrange: func(t *testing.T, s *testSurfaces, _ string) {
 				s.attachFailure = errors.New("attach refused")
-				newFakeGit(t, ok("", "worktree", "add"))
+				newAddGit(t, ok("", "worktree", "add"))
 			},
 			act: func(git Git, worktreeDir string) error {
 				return git.RestoreWorktree(context.Background(), "/repo", worktreeDir, "feature")

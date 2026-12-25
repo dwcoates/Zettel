@@ -1086,7 +1086,7 @@ func TestNewRunAndNewBackgroundRunBuildTheShapeBuildRunMakes(t *testing.T) {
 			r := tc.build(h.o, ctx, cancel, h.repoKey(), theWorkspace, 1)
 
 			// Assert.
-			if r.background != tc.wantBackground || r.resolving || r.ws != theWorkspace || r.repo != h.repoKey() || r.finished == nil || r.atBoundary == nil {
+			if r.background != tc.wantBackground || r.ws != theWorkspace || r.repo != h.repoKey() || r.finished == nil || r.atBoundary == nil {
 				t.Fatalf("built run = %+v, want background %v and the shape buildRun makes", r, tc.wantBackground)
 			}
 		})

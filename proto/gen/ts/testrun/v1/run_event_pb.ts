@@ -33,7 +33,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file testrun/v1/run_event.proto.
  */
 export const file_testrun_v1_run_event: GenFile = /*@__PURE__*/
-  fileDesc("Chp0ZXN0cnVuL3YxL3J1bl9ldmVudC5wcm90bxIKdGVzdHJ1bi52MSK0BAoMVGVzdFJ1bkV2ZW50Ei0KB3BsYW5uZWQYASABKAsyGi50ZXN0cnVuLnYxLlRlc3RSdW5QbGFubmVkSAASMgoKdW5pdF9lbmRlZBgCIAEoCzIcLnRlc3RydW4udjEuVGVzdFJ1blVuaXRFbmRlZEgAEikKBWVuZGVkGAMgASgLMhgudGVzdHJ1bi52MS5UZXN0UnVuRW5kZWRIABItCgdyZWZ1c2VkGAQgASgLMhoudGVzdHJ1bi52MS5UZXN0UnVuUmVmdXNlZEgAEjsKD3dhaXRpbmdfZm9yX2NwdRgFIAEoCzIgLnRlc3RydW4udjEuVGVzdFJ1bldhaXRpbmdGb3JDcHVIABI5Cg5jcHVfd2FpdF9lbmRlZBgGIAEoCzIfLnRlc3RydW4udjEuVGVzdFJ1bkNwdVdhaXRFbmRlZEgAEi0KB2Fib3J0ZWQYByABKAsyGi50ZXN0cnVuLnYxLlRlc3RSdW5BYm9ydGVkSAASLQoHZHJvcHBlZBgIIAEoCzIaLnRlc3RydW4udjEuVGVzdFJ1bkRyb3BwZWRIABJEChR3YWl0aW5nX2Zvcl9yYW1fZGlzaxgJIAEoCzIkLnRlc3RydW4udjEuVGVzdFJ1bldhaXRpbmdGb3JSYW1EaXNrSAASQgoTcmFtX2Rpc2tfd2FpdF9lbmRlZBgKIAEoCzIjLnRlc3RydW4udjEuVGVzdFJ1blJhbURpc2tXYWl0RW5kZWRIAEIHCgVldmVudCI/Cg5UZXN0UnVuRHJvcHBlZBItCgVjYXNlcxgBIAMoCzIeLnRlc3RydW4udjEuVGVzdFJ1bkRyb3BwZWRDYXNlIlIKElRlc3RSdW5Ecm9wcGVkQ2FzZRIsCglzZWxlY3Rpb24YASABKAsyGS50ZXN0cnVuLnYxLlRlc3RTZWxlY3Rpb24SDgoGZGV0YWlsGAIgASgJImQKDlRlc3RSdW5QbGFubmVkEi0KBXVuaXRzGAEgAygLMh4udGVzdHJ1bi52MS5UZXN0UnVuUGxhbm5lZFVuaXQSIwoDbG9nGAIgASgLMhYudGVzdHJ1bi52MS5UZXN0UnVuTG9nIjQKElRlc3RSdW5QbGFubmVkVW5pdBIPCgd1bml0X2lkGAEgASgJEg0KBXN1aXRlGAIgASgJIhoKClRlc3RSdW5Mb2cSDAoEcGF0aBgBIAEoCSLTAgoQVGVzdFJ1blVuaXRFbmRlZBIPCgd1bml0X2lkGAEgASgJEg0KBXN1aXRlGAIgASgJEg8KB3dhbGxfbXMYAyABKAMSLwoGcGFzc2VkGAQgASgLMh0udGVzdHJ1bi52MS5UZXN0UnVuVW5pdFBhc3NlZEgAEi8KBmZhaWxlZBgFIAEoCzIdLnRlc3RydW4udjEuVGVzdFJ1blVuaXRGYWlsZWRIABI1CgljYW5jZWxsZWQYByABKAsyIC50ZXN0cnVuLnYxLlRlc3RSdW5Vbml0Q2FuY2VsbGVkSAASLAoFdGVzdHMYCCADKAsyHS50ZXN0cnVuLnYxLlRlc3RSdW5UZXN0UmVzdWx0EhoKDWlucHV0c19kaWdlc3QYCSABKAlIAYgBAUIJCgd2ZXJkaWN0QhAKDl9pbnB1dHNfZGlnZXN0SgQIBhAHUghkZWNsaW5lZCITChFUZXN0UnVuVW5pdFBhc3NlZCI7ChFUZXN0UnVuVW5pdEZhaWxlZBIRCglleGl0X2NvZGUYASABKAUSEwoLb3V0cHV0X3RhaWwYAiABKAkiNAoUVGVzdFJ1blVuaXRDYW5jZWxsZWQSHAoUY2FuY2VsbGVkX2J5X3VuaXRfaWQYASABKAkigAIKEVRlc3RSdW5UZXN0UmVzdWx0EgwKBG5hbWUYASABKAkSDwoHd2FsbF9tcxgCIAEoAxIvCgZwYXNzZWQYAyABKAsyHS50ZXN0cnVuLnYxLlRlc3RSdW5UZXN0UGFzc2VkSAASLwoGZmFpbGVkGAQgASgLMh0udGVzdHJ1bi52MS5UZXN0UnVuVGVzdEZhaWxlZEgAEjEKB3NraXBwZWQYBSABKAsyHi50ZXN0cnVuLnYxLlRlc3RSdW5UZXN0U2tpcHBlZEgAEhoKDWlucHV0c19kaWdlc3QYBiABKAlIAYgBAUIJCgdvdXRjb21lQhAKDl9pbnB1dHNfZGlnZXN0IhMKEVRlc3RSdW5UZXN0UGFzc2VkIhMKEVRlc3RSdW5UZXN0RmFpbGVkIhQKElRlc3RSdW5UZXN0U2tpcHBlZCLGAQoMVGVzdFJ1bkVuZGVkEjAKBnBhc3NlZBgBIAEoCzIeLnRlc3RydW4udjEuVGVzdFJ1bkVuZGVkUGFzc2VkSAASMAoGZmFpbGVkGAIgASgLMh4udGVzdHJ1bi52MS5UZXN0UnVuRW5kZWRGYWlsZWRIABIyCgdwbGFubmVkGAMgASgLMh8udGVzdHJ1bi52MS5UZXN0UnVuRW5kZWRQbGFubmVkSAASEwoLcHJvZmlsZV9kaXIYBCABKAlCCQoHb3V0Y29tZSIsChNUZXN0UnVuRW5kZWRQbGFubmVkEhUKDXBsYW5uZWRfdW5pdHMYASABKAUiQAoSVGVzdFJ1bkVuZGVkUGFzc2VkEhQKDHBhc3NlZF91bml0cxgBIAEoBUoECAIQA1IOZGVjbGluZWRfdW5pdHMibwoSVGVzdFJ1bkVuZGVkRmFpbGVkEhQKDGZhaWxlZF91bml0cxgBIAEoBRIXCg9jYW5jZWxsZWRfdW5pdHMYAiABKAUSFAoMcGFzc2VkX3VuaXRzGAMgASgFEhQKDHJ1bl9mYWlsdXJlcxgEIAMoCSIzCg5UZXN0UnVuQWJvcnRlZBIRCglzZWxlY3Rpb24YASABKAkSDgoGZGV0YWlsGAIgASgJIl0KDlRlc3RSdW5SZWZ1c2VkEg4KBmRldGFpbBgBIAEoCRI7Cgxub3RoaW5nX2xlZnQYAiABKAsyJS50ZXN0cnVuLnYxLlRlc3RSdW5SZWZ1c2VkTm90aGluZ0xlZnQiGwoZVGVzdFJ1blJlZnVzZWROb3RoaW5nTGVmdCJSChRUZXN0UnVuV2FpdGluZ0ZvckNwdRIPCgd1bml0X2lkGAEgASgJEhQKDGJ1c3lfcGVyY2VudBgCIAEoARITCgtjYXBfcGVyY2VudBgDIAEoDSI5ChNUZXN0UnVuQ3B1V2FpdEVuZGVkEg8KB3VuaXRfaWQYASABKAkSEQoJd2FpdGVkX21zGAIgASgDIt4CChhUZXN0UnVuV2FpdGluZ0ZvclJhbURpc2sSQgoJb3V0cmFua2VkGAEgASgLMi0udGVzdHJ1bi52MS5UZXN0UnVuV2FpdGluZ0ZvclJhbURpc2tPdXRyYW5rZWRIABI9Cgdpbl9saW5lGAIgASgLMioudGVzdHJ1bi52MS5UZXN0UnVuV2FpdGluZ0ZvclJhbURpc2tJbkxpbmVIABI9Cgdub19yb29tGAMgASgLMioudGVzdHJ1bi52MS5UZXN0UnVuV2FpdGluZ0ZvclJhbURpc2tOb1Jvb21IABJDCgpsb3dfbWVtb3J5GAQgASgLMi0udGVzdHJ1bi52MS5UZXN0UnVuV2FpdGluZ0ZvclJhbURpc2tMb3dNZW1vcnlIABIxCgdob2xkZXJzGAUgAygLMiAudGVzdHJ1bi52MS5UZXN0UnVuUmFtRGlza0hvbGRlckIICgZyZWFzb24iIwohVGVzdFJ1bldhaXRpbmdGb3JSYW1EaXNrT3V0cmFua2VkIjQKHlRlc3RSdW5XYWl0aW5nRm9yUmFtRGlza0luTGluZRISCgpydW5zX2FoZWFkGAEgASgNIkkKHlRlc3RSdW5XYWl0aW5nRm9yUmFtRGlza05vUm9vbRISCgpuZWVkZWRfbWliGAEgASgEEhMKC2NlaWxpbmdfbWliGAIgASgEIk0KIVRlc3RSdW5XYWl0aW5nRm9yUmFtRGlza0xvd01lbW9yeRIVCg1hdmFpbGFibGVfbWliGAEgASgEEhEKCWZsb29yX21pYhgCIAEoBCKYAQoUVGVzdFJ1blJhbURpc2tIb2xkZXISPgoJd29ya3NwYWNlGAEgASgLMikudGVzdHJ1bi52MS5UZXN0UnVuUmFtRGlza0hvbGRlcldvcmtzcGFjZUgAEjkKB2J5X2hhbmQYAiABKAsyJi50ZXN0cnVuLnYxLlRlc3RSdW5SYW1EaXNrSG9sZGVyQnlIYW5kSABCBQoDcnVuIi0KHVRlc3RSdW5SYW1EaXNrSG9sZGVyV29ya3NwYWNlEgwKBG5hbWUYASABKAkiKQoaVGVzdFJ1blJhbURpc2tIb2xkZXJCeUhhbmQSCwoDcGlkGAEgASgNIrMBChdUZXN0UnVuUmFtRGlza1dhaXRFbmRlZBIRCgl3YWl0ZWRfbXMYASABKAMSPQoHZ3JhbnRlZBgCIAEoCzIqLnRlc3RydW4udjEuVGVzdFJ1blJhbURpc2tXYWl0RW5kZWRHcmFudGVkSAASOwoGZmFpbGVkGAMgASgLMikudGVzdHJ1bi52MS5UZXN0UnVuUmFtRGlza1dhaXRFbmRlZEZhaWxlZEgAQgkKB291dGNvbWUiIAoeVGVzdFJ1blJhbURpc2tXYWl0RW5kZWRHcmFudGVkIi8KHVRlc3RSdW5SYW1EaXNrV2FpdEVuZGVkRmFpbGVkEg4KBmRldGFpbBgBIAEoCUIjWiF6ZXR0ZWwvcHJvdG8vdGVzdHJ1bi92MTt0ZXN0cnVudjFiBnByb3RvMw", [file_testrun_v1_selection]);
+  fileDesc("Chp0ZXN0cnVuL3YxL3J1bl9ldmVudC5wcm90bxIKdGVzdHJ1bi52MSK0BAoMVGVzdFJ1bkV2ZW50Ei0KB3BsYW5uZWQYASABKAsyGi50ZXN0cnVuLnYxLlRlc3RSdW5QbGFubmVkSAASMgoKdW5pdF9lbmRlZBgCIAEoCzIcLnRlc3RydW4udjEuVGVzdFJ1blVuaXRFbmRlZEgAEikKBWVuZGVkGAMgASgLMhgudGVzdHJ1bi52MS5UZXN0UnVuRW5kZWRIABItCgdyZWZ1c2VkGAQgASgLMhoudGVzdHJ1bi52MS5UZXN0UnVuUmVmdXNlZEgAEjsKD3dhaXRpbmdfZm9yX2NwdRgFIAEoCzIgLnRlc3RydW4udjEuVGVzdFJ1bldhaXRpbmdGb3JDcHVIABI5Cg5jcHVfd2FpdF9lbmRlZBgGIAEoCzIfLnRlc3RydW4udjEuVGVzdFJ1bkNwdVdhaXRFbmRlZEgAEi0KB2Fib3J0ZWQYByABKAsyGi50ZXN0cnVuLnYxLlRlc3RSdW5BYm9ydGVkSAASLQoHZHJvcHBlZBgIIAEoCzIaLnRlc3RydW4udjEuVGVzdFJ1bkRyb3BwZWRIABJEChR3YWl0aW5nX2Zvcl9yYW1fZGlzaxgJIAEoCzIkLnRlc3RydW4udjEuVGVzdFJ1bldhaXRpbmdGb3JSYW1EaXNrSAASQgoTcmFtX2Rpc2tfd2FpdF9lbmRlZBgKIAEoCzIjLnRlc3RydW4udjEuVGVzdFJ1blJhbURpc2tXYWl0RW5kZWRIAEIHCgVldmVudCI/Cg5UZXN0UnVuRHJvcHBlZBItCgVjYXNlcxgBIAMoCzIeLnRlc3RydW4udjEuVGVzdFJ1bkRyb3BwZWRDYXNlIlIKElRlc3RSdW5Ecm9wcGVkQ2FzZRIsCglzZWxlY3Rpb24YASABKAsyGS50ZXN0cnVuLnYxLlRlc3RTZWxlY3Rpb24SDgoGZGV0YWlsGAIgASgJImQKDlRlc3RSdW5QbGFubmVkEi0KBXVuaXRzGAEgAygLMh4udGVzdHJ1bi52MS5UZXN0UnVuUGxhbm5lZFVuaXQSIwoDbG9nGAIgASgLMhYudGVzdHJ1bi52MS5UZXN0UnVuTG9nIjQKElRlc3RSdW5QbGFubmVkVW5pdBIPCgd1bml0X2lkGAEgASgJEg0KBXN1aXRlGAIgASgJIhoKClRlc3RSdW5Mb2cSDAoEcGF0aBgBIAEoCSLTAgoQVGVzdFJ1blVuaXRFbmRlZBIPCgd1bml0X2lkGAEgASgJEg0KBXN1aXRlGAIgASgJEg8KB3dhbGxfbXMYAyABKAMSLwoGcGFzc2VkGAQgASgLMh0udGVzdHJ1bi52MS5UZXN0UnVuVW5pdFBhc3NlZEgAEi8KBmZhaWxlZBgFIAEoCzIdLnRlc3RydW4udjEuVGVzdFJ1blVuaXRGYWlsZWRIABI1CgljYW5jZWxsZWQYByABKAsyIC50ZXN0cnVuLnYxLlRlc3RSdW5Vbml0Q2FuY2VsbGVkSAASLAoFdGVzdHMYCCADKAsyHS50ZXN0cnVuLnYxLlRlc3RSdW5UZXN0UmVzdWx0EhoKDWlucHV0c19kaWdlc3QYCSABKAlIAYgBAUIJCgd2ZXJkaWN0QhAKDl9pbnB1dHNfZGlnZXN0SgQIBhAHUghkZWNsaW5lZCITChFUZXN0UnVuVW5pdFBhc3NlZCI7ChFUZXN0UnVuVW5pdEZhaWxlZBIRCglleGl0X2NvZGUYASABKAUSEwoLb3V0cHV0X3RhaWwYAiABKAkiNAoUVGVzdFJ1blVuaXRDYW5jZWxsZWQSHAoUY2FuY2VsbGVkX2J5X3VuaXRfaWQYASABKAkigAIKEVRlc3RSdW5UZXN0UmVzdWx0EgwKBG5hbWUYASABKAkSDwoHd2FsbF9tcxgCIAEoAxIvCgZwYXNzZWQYAyABKAsyHS50ZXN0cnVuLnYxLlRlc3RSdW5UZXN0UGFzc2VkSAASLwoGZmFpbGVkGAQgASgLMh0udGVzdHJ1bi52MS5UZXN0UnVuVGVzdEZhaWxlZEgAEjEKB3NraXBwZWQYBSABKAsyHi50ZXN0cnVuLnYxLlRlc3RSdW5UZXN0U2tpcHBlZEgAEhoKDWlucHV0c19kaWdlc3QYBiABKAlIAYgBAUIJCgdvdXRjb21lQhAKDl9pbnB1dHNfZGlnZXN0IhMKEVRlc3RSdW5UZXN0UGFzc2VkIhMKEVRlc3RSdW5UZXN0RmFpbGVkIhQKElRlc3RSdW5UZXN0U2tpcHBlZCLGAQoMVGVzdFJ1bkVuZGVkEjAKBnBhc3NlZBgBIAEoCzIeLnRlc3RydW4udjEuVGVzdFJ1bkVuZGVkUGFzc2VkSAASMAoGZmFpbGVkGAIgASgLMh4udGVzdHJ1bi52MS5UZXN0UnVuRW5kZWRGYWlsZWRIABIyCgdwbGFubmVkGAMgASgLMh8udGVzdHJ1bi52MS5UZXN0UnVuRW5kZWRQbGFubmVkSAASEwoLcHJvZmlsZV9kaXIYBCABKAlCCQoHb3V0Y29tZSIsChNUZXN0UnVuRW5kZWRQbGFubmVkEhUKDXBsYW5uZWRfdW5pdHMYASABKAUiQAoSVGVzdFJ1bkVuZGVkUGFzc2VkEhQKDHBhc3NlZF91bml0cxgBIAEoBUoECAIQA1IOZGVjbGluZWRfdW5pdHMibwoSVGVzdFJ1bkVuZGVkRmFpbGVkEhQKDGZhaWxlZF91bml0cxgBIAEoBRIXCg9jYW5jZWxsZWRfdW5pdHMYAiABKAUSFAoMcGFzc2VkX3VuaXRzGAMgASgFEhQKDHJ1bl9mYWlsdXJlcxgEIAMoCSKAAQoOVGVzdFJ1bkFib3J0ZWQSEQoJc2VsZWN0aW9uGAEgASgJEg4KBmRldGFpbBgCIAEoCRI8Cgp0cmVlX2ZhdWx0GAMgASgLMiMudGVzdHJ1bi52MS5UZXN0UnVuQWJvcnRlZFRyZWVGYXVsdEgAiAEBQg0KC190cmVlX2ZhdWx0IhkKF1Rlc3RSdW5BYm9ydGVkVHJlZUZhdWx0Il0KDlRlc3RSdW5SZWZ1c2VkEg4KBmRldGFpbBgBIAEoCRI7Cgxub3RoaW5nX2xlZnQYAiABKAsyJS50ZXN0cnVuLnYxLlRlc3RSdW5SZWZ1c2VkTm90aGluZ0xlZnQiGwoZVGVzdFJ1blJlZnVzZWROb3RoaW5nTGVmdCJSChRUZXN0UnVuV2FpdGluZ0ZvckNwdRIPCgd1bml0X2lkGAEgASgJEhQKDGJ1c3lfcGVyY2VudBgCIAEoARITCgtjYXBfcGVyY2VudBgDIAEoDSI5ChNUZXN0UnVuQ3B1V2FpdEVuZGVkEg8KB3VuaXRfaWQYASABKAkSEQoJd2FpdGVkX21zGAIgASgDIt4CChhUZXN0UnVuV2FpdGluZ0ZvclJhbURpc2sSQgoJb3V0cmFua2VkGAEgASgLMi0udGVzdHJ1bi52MS5UZXN0UnVuV2FpdGluZ0ZvclJhbURpc2tPdXRyYW5rZWRIABI9Cgdpbl9saW5lGAIgASgLMioudGVzdHJ1bi52MS5UZXN0UnVuV2FpdGluZ0ZvclJhbURpc2tJbkxpbmVIABI9Cgdub19yb29tGAMgASgLMioudGVzdHJ1bi52MS5UZXN0UnVuV2FpdGluZ0ZvclJhbURpc2tOb1Jvb21IABJDCgpsb3dfbWVtb3J5GAQgASgLMi0udGVzdHJ1bi52MS5UZXN0UnVuV2FpdGluZ0ZvclJhbURpc2tMb3dNZW1vcnlIABIxCgdob2xkZXJzGAUgAygLMiAudGVzdHJ1bi52MS5UZXN0UnVuUmFtRGlza0hvbGRlckIICgZyZWFzb24iIwohVGVzdFJ1bldhaXRpbmdGb3JSYW1EaXNrT3V0cmFua2VkIjQKHlRlc3RSdW5XYWl0aW5nRm9yUmFtRGlza0luTGluZRISCgpydW5zX2FoZWFkGAEgASgNIkkKHlRlc3RSdW5XYWl0aW5nRm9yUmFtRGlza05vUm9vbRISCgpuZWVkZWRfbWliGAEgASgEEhMKC2NlaWxpbmdfbWliGAIgASgEIk0KIVRlc3RSdW5XYWl0aW5nRm9yUmFtRGlza0xvd01lbW9yeRIVCg1hdmFpbGFibGVfbWliGAEgASgEEhEKCWZsb29yX21pYhgCIAEoBCKYAQoUVGVzdFJ1blJhbURpc2tIb2xkZXISPgoJd29ya3NwYWNlGAEgASgLMikudGVzdHJ1bi52MS5UZXN0UnVuUmFtRGlza0hvbGRlcldvcmtzcGFjZUgAEjkKB2J5X2hhbmQYAiABKAsyJi50ZXN0cnVuLnYxLlRlc3RSdW5SYW1EaXNrSG9sZGVyQnlIYW5kSABCBQoDcnVuIi0KHVRlc3RSdW5SYW1EaXNrSG9sZGVyV29ya3NwYWNlEgwKBG5hbWUYASABKAkiKQoaVGVzdFJ1blJhbURpc2tIb2xkZXJCeUhhbmQSCwoDcGlkGAEgASgNIrMBChdUZXN0UnVuUmFtRGlza1dhaXRFbmRlZBIRCgl3YWl0ZWRfbXMYASABKAMSPQoHZ3JhbnRlZBgCIAEoCzIqLnRlc3RydW4udjEuVGVzdFJ1blJhbURpc2tXYWl0RW5kZWRHcmFudGVkSAASOwoGZmFpbGVkGAMgASgLMikudGVzdHJ1bi52MS5UZXN0UnVuUmFtRGlza1dhaXRFbmRlZEZhaWxlZEgAQgkKB291dGNvbWUiIAoeVGVzdFJ1blJhbURpc2tXYWl0RW5kZWRHcmFudGVkIi8KHVRlc3RSdW5SYW1EaXNrV2FpdEVuZGVkRmFpbGVkEg4KBmRldGFpbBgBIAEoCUIjWiF6ZXR0ZWwvcHJvdG8vdGVzdHJ1bi92MTt0ZXN0cnVudjFiBnByb3RvMw", [file_testrun_v1_selection]);
 
 /**
  * One thing a run reports.
@@ -98,9 +98,10 @@ export type TestRunEvent = Message<"testrun.v1.TestRunEvent"> & {
     case: "cpuWaitEnded";
   } | {
     /**
-     * The run stopped before it planned, on the runner's own failure: the
-     * run's last event. Only a runner that was stopped, or that could not read
-     * its arguments or write its events, exits before planning without it.
+     * The run stopped before it planned, on the runner's own failure or on a
+     * fault of the tested tree's: the run's last event. Only a runner that was
+     * stopped, or that could not read its arguments or write its events, exits
+     * before planning without it.
      *
      * @generated from field: testrun.v1.TestRunAborted aborted = 7;
      */
@@ -698,9 +699,9 @@ export const TestRunEndedFailedSchema: GenMessage<TestRunEndedFailed> = /*@__PUR
   messageDesc(file_testrun_v1_run_event, 17);
 
 /**
- * The run stopped before it planned, on a failure of the runner's own rather
- * than of the selection: an input it could not read, a plan it could not
- * build.
+ * The run stopped before it planned, on a failure that is not the selection's:
+ * an input the runner could not read, a plan it could not build, or a tree the
+ * go command could not list.
  *
  * @generated from message testrun.v1.TestRunAborted
  */
@@ -721,6 +722,16 @@ export type TestRunAborted = Message<"testrun.v1.TestRunAborted"> & {
    * @generated from field: string detail = 2;
    */
   detail: string;
+
+  /**
+   * Set when the tested tree's own contents are the whole cause, so its author
+   * fixes it and nothing of the runner or its host failed. UNSET when any part
+   * of the cause is the runner's or its host's, or is not known to be the
+   * tree's; a consumer that records failures treats unset as the runner's.
+   *
+   * @generated from field: optional testrun.v1.TestRunAbortedTreeFault tree_fault = 3;
+   */
+  treeFault?: TestRunAbortedTreeFault | undefined;
 };
 
 /**
@@ -729,6 +740,23 @@ export type TestRunAborted = Message<"testrun.v1.TestRunAborted"> & {
  */
 export const TestRunAbortedSchema: GenMessage<TestRunAborted> = /*@__PURE__*/
   messageDesc(file_testrun_v1_run_event, 18);
+
+/**
+ * The tested tree cannot be planned as it stands: its go.mod lacks what its
+ * packages import, or a package imports one that is not there. `detail` holds
+ * the go command's own report, which names the fix.
+ *
+ * @generated from message testrun.v1.TestRunAbortedTreeFault
+ */
+export type TestRunAbortedTreeFault = Message<"testrun.v1.TestRunAbortedTreeFault"> & {
+};
+
+/**
+ * Describes the message testrun.v1.TestRunAbortedTreeFault.
+ * Use `create(TestRunAbortedTreeFaultSchema)` to create a new message.
+ */
+export const TestRunAbortedTreeFaultSchema: GenMessage<TestRunAbortedTreeFault> = /*@__PURE__*/
+  messageDesc(file_testrun_v1_run_event, 19);
 
 /**
  * The selection could not be run.
@@ -759,7 +787,7 @@ export type TestRunRefused = Message<"testrun.v1.TestRunRefused"> & {
  * Use `create(TestRunRefusedSchema)` to create a new message.
  */
 export const TestRunRefusedSchema: GenMessage<TestRunRefused> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 19);
+  messageDesc(file_testrun_v1_run_event, 20);
 
 /**
  * A rerun whose every case the tree no longer holds.
@@ -774,7 +802,7 @@ export type TestRunRefusedNothingLeft = Message<"testrun.v1.TestRunRefusedNothin
  * Use `create(TestRunRefusedNothingLeftSchema)` to create a new message.
  */
 export const TestRunRefusedNothingLeftSchema: GenMessage<TestRunRefusedNothingLeft> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 20);
+  messageDesc(file_testrun_v1_run_event, 21);
 
 /**
  * A unit waits to start for the host's CPU. Every test and build on the host
@@ -811,7 +839,7 @@ export type TestRunWaitingForCpu = Message<"testrun.v1.TestRunWaitingForCpu"> & 
  * Use `create(TestRunWaitingForCpuSchema)` to create a new message.
  */
 export const TestRunWaitingForCpuSchema: GenMessage<TestRunWaitingForCpu> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 21);
+  messageDesc(file_testrun_v1_run_event, 22);
 
 /**
  * A unit that waited for the host's CPU has its cores and starts.
@@ -839,7 +867,7 @@ export type TestRunCpuWaitEnded = Message<"testrun.v1.TestRunCpuWaitEnded"> & {
  * Use `create(TestRunCpuWaitEndedSchema)` to create a new message.
  */
 export const TestRunCpuWaitEndedSchema: GenMessage<TestRunCpuWaitEnded> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 22);
+  messageDesc(file_testrun_v1_run_event, 23);
 
 /**
  * The run waits for a RAM disk, as things stood when this was stated. A later
@@ -904,7 +932,7 @@ export type TestRunWaitingForRamDisk = Message<"testrun.v1.TestRunWaitingForRamD
  * Use `create(TestRunWaitingForRamDiskSchema)` to create a new message.
  */
 export const TestRunWaitingForRamDiskSchema: GenMessage<TestRunWaitingForRamDisk> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 23);
+  messageDesc(file_testrun_v1_run_event, 24);
 
 /**
  * A run that ranks above this one waits for a RAM disk: a merge's gate ranks
@@ -920,7 +948,7 @@ export type TestRunWaitingForRamDiskOutranked = Message<"testrun.v1.TestRunWaiti
  * Use `create(TestRunWaitingForRamDiskOutrankedSchema)` to create a new message.
  */
 export const TestRunWaitingForRamDiskOutrankedSchema: GenMessage<TestRunWaitingForRamDiskOutranked> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 24);
+  messageDesc(file_testrun_v1_run_event, 25);
 
 /**
  * Runs of this one's rank came earlier and have not been given a disk yet.
@@ -942,7 +970,7 @@ export type TestRunWaitingForRamDiskInLine = Message<"testrun.v1.TestRunWaitingF
  * Use `create(TestRunWaitingForRamDiskInLineSchema)` to create a new message.
  */
 export const TestRunWaitingForRamDiskInLineSchema: GenMessage<TestRunWaitingForRamDiskInLine> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 25);
+  messageDesc(file_testrun_v1_run_event, 26);
 
 /**
  * Every RAM disk together may take a fixed share of the host's memory, and the
@@ -971,7 +999,7 @@ export type TestRunWaitingForRamDiskNoRoom = Message<"testrun.v1.TestRunWaitingF
  * Use `create(TestRunWaitingForRamDiskNoRoomSchema)` to create a new message.
  */
 export const TestRunWaitingForRamDiskNoRoomSchema: GenMessage<TestRunWaitingForRamDiskNoRoom> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 26);
+  messageDesc(file_testrun_v1_run_event, 27);
 
 /**
  * The run's disk would leave the host less memory than must stay available
@@ -1000,7 +1028,7 @@ export type TestRunWaitingForRamDiskLowMemory = Message<"testrun.v1.TestRunWaiti
  * Use `create(TestRunWaitingForRamDiskLowMemorySchema)` to create a new message.
  */
 export const TestRunWaitingForRamDiskLowMemorySchema: GenMessage<TestRunWaitingForRamDiskLowMemory> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 27);
+  messageDesc(file_testrun_v1_run_event, 28);
 
 /**
  * One run that holds a RAM disk.
@@ -1037,7 +1065,7 @@ export type TestRunRamDiskHolder = Message<"testrun.v1.TestRunRamDiskHolder"> & 
  * Use `create(TestRunRamDiskHolderSchema)` to create a new message.
  */
 export const TestRunRamDiskHolderSchema: GenMessage<TestRunRamDiskHolder> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 28);
+  messageDesc(file_testrun_v1_run_event, 29);
 
 /**
  * The workspace whose run holds a RAM disk.
@@ -1059,7 +1087,7 @@ export type TestRunRamDiskHolderWorkspace = Message<"testrun.v1.TestRunRamDiskHo
  * Use `create(TestRunRamDiskHolderWorkspaceSchema)` to create a new message.
  */
 export const TestRunRamDiskHolderWorkspaceSchema: GenMessage<TestRunRamDiskHolderWorkspace> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 29);
+  messageDesc(file_testrun_v1_run_event, 30);
 
 /**
  * A run started outside Zettel, which has no workspace to be named by.
@@ -1080,7 +1108,7 @@ export type TestRunRamDiskHolderByHand = Message<"testrun.v1.TestRunRamDiskHolde
  * Use `create(TestRunRamDiskHolderByHandSchema)` to create a new message.
  */
 export const TestRunRamDiskHolderByHandSchema: GenMessage<TestRunRamDiskHolderByHand> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 30);
+  messageDesc(file_testrun_v1_run_event, 31);
 
 /**
  * A run's wait for a RAM disk is over: the disk is made and mounted, or the run
@@ -1126,7 +1154,7 @@ export type TestRunRamDiskWaitEnded = Message<"testrun.v1.TestRunRamDiskWaitEnde
  * Use `create(TestRunRamDiskWaitEndedSchema)` to create a new message.
  */
 export const TestRunRamDiskWaitEndedSchema: GenMessage<TestRunRamDiskWaitEnded> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 31);
+  messageDesc(file_testrun_v1_run_event, 32);
 
 /**
  * The run runs on a RAM disk.
@@ -1141,7 +1169,7 @@ export type TestRunRamDiskWaitEndedGranted = Message<"testrun.v1.TestRunRamDiskW
  * Use `create(TestRunRamDiskWaitEndedGrantedSchema)` to create a new message.
  */
 export const TestRunRamDiskWaitEndedGrantedSchema: GenMessage<TestRunRamDiskWaitEndedGranted> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 32);
+  messageDesc(file_testrun_v1_run_event, 33);
 
 /**
  * The run runs on the host's own disk, which is slower and wears it.
@@ -1162,5 +1190,5 @@ export type TestRunRamDiskWaitEndedFailed = Message<"testrun.v1.TestRunRamDiskWa
  * Use `create(TestRunRamDiskWaitEndedFailedSchema)` to create a new message.
  */
 export const TestRunRamDiskWaitEndedFailedSchema: GenMessage<TestRunRamDiskWaitEndedFailed> = /*@__PURE__*/
-  messageDesc(file_testrun_v1_run_event, 33);
+  messageDesc(file_testrun_v1_run_event, 34);
 

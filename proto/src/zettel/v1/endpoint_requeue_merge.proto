@@ -23,10 +23,17 @@ import "workspace/v1/workspace.proto";
 option go_package = "zettel/proto/zettel/v1;zettelv1";
 
 message RequeueMergeRequest {
-  // The workspace whose merge off its queue goes back in line, landing its
-  // own branch. The command line resolves the name `merge-queue status` lists the merge under
-  // (zettel.v1.MergeQueueStatusOffQueue.name) to this ref.
-  workspace.v1.WorkspaceRef workspace = 1;
+  // WHICH merge off its queue goes back in line, landing its own branch.
+  // REQUIRED.
+  oneof merge {
+    // The merge's workspace.
+    workspace.v1.WorkspaceRef workspace = 1;
+    // The merge's name, which is its workspace's. THE DAEMON RESOLVES IT
+    // among the requests that stand off their queues, across every
+    // repository. A merge `merge-queue status` leaves out, because work of its
+    // own is on the main branch, is named like any other.
+    string name = 6;
+  }
   // Where the merge joins its queue. REQUIRED: no placement is implied, as
   // for every merge put in line.
   MergeQueuePlacement placement = 2;
@@ -71,8 +78,9 @@ message RequeueMergeError {
     RequeueMergeUnknownWorkspace unknown_workspace = 1;
     // The echoed dir disagrees with the registry's dir for this id.
     RequeueMergeWorkspaceRefMismatch workspace_ref_mismatch = 2;
-    // The workspace holds no merge request at all: none off its queue, none in
-    // line, and it never landed one.
+    // The merge named holds no request, off its queue or in line. Named by its
+    // `workspace`, it also never landed; a `name` whose merge landed is
+    // answered here.
     RequeueMergeUnknownMerge unknown_merge = 3;
     // The workspace's merge stands in line already (waiting, running, or
     // repairing in one of its repair slots): there is nothing to put back.
@@ -99,6 +107,9 @@ message RequeueMergeError {
     // its place once the session is up. The arm stays declared so a client
     // built before the change still decodes it.
     RequeueMergeColdGated cold_gated = 13;
+    // `name` is shared by several merges off their queues, so it names none
+    // of them. Each is still requeued by its `workspace`.
+    RequeueMergeAmbiguousName ambiguous_name = 14;
   }
   // Tags 7-9 (`version_increment_required`, `version_increment_unexpected`,
   // `version_already_recorded`) are RETIRED with RequeueMergeRequest.version.
@@ -110,7 +121,7 @@ message RequeueMergeWorkspaceRefMismatch {
   // The dir the registry holds for this id.
   string registry_dir = 1;
 }
-// No request of this workspace's merge stands, in line or out of it.
+// No request of the merge named stands, in line or off its queue.
 message RequeueMergeUnknownMerge {}
 // The merge stands in line. No fields: `merge-queue status` says where.
 message RequeueMergeStillQueued {}
@@ -129,3 +140,8 @@ message RequeueMergeNotInCatalog {}
 // The workspace is parked at its cold gate. No fields: the gate is the
 // workspace's feed's to show.
 message RequeueMergeColdGated {}
+// The name is shared by several merges off their queues.
+message RequeueMergeAmbiguousName {
+  // How many share it: at least two.
+  uint32 merges = 1;
+}

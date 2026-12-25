@@ -361,6 +361,31 @@ func TestAMergeResumedAfterItsFastForwardTagsTheVersionTheExitCutOff(t *testing.
 	}
 }
 
+func TestAMergeResumedUnderALaterLandingTagsAVersionThatLandingDidNotTake(t *testing.T) {
+	// Arrange: a direct landing stands on the untagged merge commit, and took
+	// the version the merge would have had from the tip it was made on.
+	const laterTip = "later00000000001"
+	h := newHarness(t)
+	interruptedAt(t, h, atCommit)
+	h.db.mu.Lock()
+	h.db.queues[h.repoKey()][0].Source.Version = aPatch()
+	h.db.mu.Unlock()
+	h.git.refs["HEAD"] = laterTip
+	h.git.ancestry = map[string]bool{mergeSHA + ">" + laterTip: true}
+	h.git.tagsMergedAt = map[string][]string{resumeTip: {"0.4.7"}, laterTip: {"0.4.7", "0.4.8"}}
+
+	// Act
+	resume(t, h)
+
+	// Assert
+	if want := "0.4.9@" + mergeSHA + ": Fix the footer"; len(h.git.createdTags) != 1 || h.git.createdTags[0] != want {
+		t.Fatalf("tags created = %q, want %q", h.git.createdTags, want)
+	}
+	if landings := landingsOf(t, h, h.repoKey()); len(landings) != 1 || landings[0].Version != "0.4.9" {
+		t.Fatalf("landings %+v; want one recording the version 0.4.9 it tagged", landings)
+	}
+}
+
 func TestALandedVersionRoundTripsThroughTheRecord(t *testing.T) {
 	tests := []struct {
 		name string

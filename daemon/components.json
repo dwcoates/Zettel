@@ -292,6 +292,7 @@
         "internal/kernelevent",
         "internal/keyedmutex",
         "internal/notimpl",
+        "internal/proccpu",
         "internal/procgroup",
         "internal/protoarm",
         "internal/publish",

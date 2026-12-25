@@ -29,6 +29,9 @@ const (
 	// ArmStillQueued refuses a requeue or discard of a merge that stands in
 	// line.
 	ArmStillQueued = "still_queued"
+	// ArmAmbiguousName refuses a requeue or discard by a name two or more
+	// requests off their queues share.
+	ArmAmbiguousName = "ambiguous_name"
 	// ArmBranchGone refuses a requeue whose branch no longer exists.
 	ArmBranchGone = "branch_gone"
 	// ArmAlreadyLanded refuses a requeue of a merge that landed.
@@ -158,6 +161,36 @@ func requestBranch(ws wsm.Workspace, source wsm.MergeSource) string {
 		return source.Branch
 	}
 	return ws.Branch
+}
+
+// OffQueueMergeNamed answers the workspace whose request off its queue NAME
+// names, whichever repository it is in. NAME is the workspace's name, exactly
+// as the status lists its merge.
+//
+// IT READS THE STORED REQUESTS, NEVER THE LISTING (offQueueOf), so a merge
+// left out of the status because work of its own landed (offqueuelanded.go)
+// is still named.
+//
+// It refuses a name two or more such requests share (ambiguous_name, with how
+// many), one only a merge in line carries (still_queued), and one no request
+// carries (unknown_merge). It records nothing: a refused or failed name has
+// no workspace to record it on, and its callers record it once each.
+func (o *orchestrator) OffQueueMergeNamed(ctx context.Context, name string) (ids.WorkspaceID, error) {
+	named, err := o.deps.DB.MergesNamed(ctx, name)
+	if err != nil {
+		return "", fmt.Errorf("merge: reading the merges named %q: %w", name, err)
+	}
+	switch {
+	case len(named.OffQueue) == 1:
+		return named.OffQueue[0], nil
+	case len(named.OffQueue) > 1:
+		refusal := refuse(ArmAmbiguousName, "", "%d merges off their queues are named %q", len(named.OffQueue), name)
+		refusal.Fields = map[string]any{"merges": uint32(len(named.OffQueue))}
+		return "", refusal
+	case len(named.Queued) > 0:
+		return "", refuse(ArmStillQueued, "", "the merge named %q stands in its queue", name)
+	}
+	return "", refuse(ArmUnknownMerge, "", "no merge off any queue is named %q", name)
 }
 
 // Requeue is one request to put a merge off its queue back in line.

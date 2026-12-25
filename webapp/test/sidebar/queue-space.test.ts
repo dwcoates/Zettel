@@ -98,11 +98,11 @@ function recording(): { calls: string[]; sc: ReturnType<typeof sidebarContext> }
   const sc = sidebarContext(
     appContext({
       requeueMerge: (request) => {
-        calls.push(`requeue ${request.workspace?.id ?? ""} ${request.placement?.place.case ?? ""}`);
+        calls.push(`requeue ${request.merge.case === "workspace" ? request.merge.value.id : ""} ${request.placement?.place.case ?? ""}`);
         return create(RequeueMergeResponseSchema, { result: { case: "success", value: {} } });
       },
       discardMerge: (request) => {
-        calls.push(`discard ${request.workspace?.id ?? ""}`);
+        calls.push(`discard ${request.merge.case === "workspace" ? request.merge.value.id : ""}`);
         return create(DiscardMergeResponseSchema, { result: { case: "success", value: {} } });
       },
       selectInEditor: (request) => {

@@ -46,7 +46,9 @@ var queueRefusals = func() []describedRefusal {
 		{name: "requeue", empty: requeue, oneof: "cause",
 			cases: append(sharedWorkspaceCases(requeue, "", "unknown_workspace", "workspace_ref_mismatch"),
 				refusalCase{name: "unknown_merge", err: armed(requeue, "unknown_merge", nil),
-					want: "ws holds no merge request: none off its queue, none in line, and it never landed one"},
+					want: `no merge off any queue is named "ws"`},
+				refusalCase{name: "ambiguous_name", err: armed(requeue, "ambiguous_name", &zettelv1.RequeueMergeAmbiguousName{Merges: 2}),
+					want: "2 merges off the queues are named \"ws\", so the name says none of them; run `zettel merge-queue requeue here` in the workspace of the one meant"},
 				refusalCase{name: "still_queued", err: armed(requeue, "still_queued", nil), want: "ws's merge stands in line already, so there is nothing to put back"},
 				refusalCase{name: "branch_gone", err: armedWith(requeue, "branch_gone", map[string]any{"branch": "b"}),
 					want: "the branch b that ws's merge lands no longer exists, so the merge could never run; end it with `zettel merge-queue discard ws`"},
@@ -64,7 +66,9 @@ var queueRefusals = func() []describedRefusal {
 			}},
 		{name: "discard", empty: discard, oneof: "cause",
 			cases: append(sharedWorkspaceCases(discard, "", "unknown_workspace", "workspace_ref_mismatch"),
-				refusalCase{name: "unknown_merge", err: armed(discard, "unknown_merge", nil), want: "no request of ws's merge stands off its queue"},
+				refusalCase{name: "unknown_merge", err: armed(discard, "unknown_merge", nil), want: `no merge off any queue is named "ws"`},
+				refusalCase{name: "ambiguous_name", err: armed(discard, "ambiguous_name", &zettelv1.DiscardMergeAmbiguousName{Merges: 2}),
+					want: "2 merges off the queues are named \"ws\", so the name says none of them; run `zettel merge-queue discard here` in the workspace of the one meant"},
 				refusalCase{name: "still_queued", err: armed(discard, "still_queued", nil),
 					want: "ws's merge stands in line; take it off with `zettel merge-queue dequeue ws` first"}),
 			describe: func(e proto.Message) (string, error) {
@@ -134,4 +138,30 @@ var queueRefusals = func() []describedRefusal {
 
 func TestDescribeQueueRefusals(t *testing.T) {
 	testDescribedRefusals(t, queueRefusals)
+}
+
+func TestAnUnknownMergeAskedForAsHereIsSaidOfTheWorkspace(t *testing.T) {
+	tests := []struct {
+		name     string
+		describe func() (string, error)
+		want     string
+	}{
+		{name: "requeue", describe: func() (string, error) {
+			return describeRequeueRefusal(here, &zettelv1.RequeueMergeError{Cause: &zettelv1.RequeueMergeError_UnknownMerge{UnknownMerge: &zettelv1.RequeueMergeUnknownMerge{}}})
+		}, want: "here holds no merge request: none off its queue, none in line, and it never landed one"},
+		{name: "discard", describe: func() (string, error) {
+			return describeDiscardRefusal(here, &zettelv1.DiscardMergeError{Cause: &zettelv1.DiscardMergeError_UnknownMerge{UnknownMerge: &zettelv1.DiscardMergeUnknownMerge{}}})
+		}, want: "no request of here's merge stands off its queue"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got, err := tt.describe()
+
+			// Assert
+			if err != nil || got != tt.want {
+				t.Fatalf("describe = %q, %v; want %q", got, err, tt.want)
+			}
+		})
+	}
 }

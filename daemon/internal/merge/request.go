@@ -446,7 +446,8 @@ func (o *orchestrator) waitThenQueue(wait *requestWait) {
 		return
 	}
 	if err := o.queueRequest(ctx, ws, wait.repo); err != nil {
-		log.Error(op, "could not put the merge request in line", dlog.Context{"workspace": string(ws), "error": err.Error()})
+		recordFailedUnder(ctx, log, op, logsite.Msg("could not put the merge request in line"),
+			logsite.Msg("the merge request was withdrawn as it was put in line"), dlog.Context{"workspace": string(ws)}, err)
 	}
 }
 

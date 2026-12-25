@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/landingbound"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
@@ -249,10 +250,42 @@ func (o *orchestrator) suspendHeldOne(ctx context.Context, ws ids.WorkspaceID, w
 			logsite.Msg("could not suspend a running merge for {by}"),
 			logsite.Msg("the suspension of a running merge for {by} ended with its caller"),
 			dlog.Context{"by": why.by, "workspace": string(ws)}, err)
+		var late *lateLetGoError
+		if errors.As(err, &late) {
+			o.takeBackOnceLetGo(late.run, why)
+		}
 		return err
 	}
 	_, err = o.takeBackOwnLocked(ctx, ws, why)
 	return err
+}
+
+// takeBackOnceLetGo takes back, once it lets go, the merge of R, which a
+// suspension of this daemon's own (WHY: a hold, a step aside) cut and which
+// outlived the suspension's wait.
+//
+// A CUT MERGE IS TAKEN BACK HOWEVER LATE IT LETS GO. The hold stands though its
+// wait was refused, so nothing else ever took the merge back: it stayed
+// admitted at the head of its queue with nothing here to resume it, and the
+// queue ran nothing more once it was released (2026-12-25: a paused head let
+// go 2.33s after its cut, against a bound of 2s).
+func (o *orchestrator) takeBackOnceLetGo(r *run, why suspension) {
+	o.live.Add(1)
+	inflight.Go(func() {
+		defer o.live.Done()
+		<-r.finished
+		o.forgetMoved(r.ws)
+		log := o.deps.Log.Global()
+		fields := dlog.Context{"workspace": string(r.ws), "by": why.by}
+		took, err := o.takeBackOwn(context.Background(), r.ws, why)
+		if err != nil {
+			log.Error(why.op, "a merge that let go after its suspension's bound could not be taken back", withField(fields, "error", err.Error()))
+			return
+		}
+		if took {
+			log.Info(why.op, "a merge let go after its suspension's bound and is taken back", fields)
+		}
+	})
 }
 
 // takeBackOwn takes back WS's merges a suspension of this daemon's own
@@ -401,16 +434,27 @@ func (o *orchestrator) cutSuspended(log dlog.Logger, r *run, why suspension, fie
 	r.cancel(why.cause)
 }
 
+// lateLetGoError refuses a suspension whose cut RUN outlived BOUND. The run is
+// still ending, so whoever owns its merge next waits for it.
+type lateLetGoError struct {
+	run   *run
+	bound time.Duration
+}
+
+func (e *lateLetGoError) Error() string {
+	return fmt.Sprintf("merge: the merge of %s did not let go within %s", e.run.ws, e.bound)
+}
+
 // awaitLetGo waits, within its let-go bound, for the cut run R to finish,
 // then forgets what this daemon remembers of its merges in memory: their
 // durable rows are what a take-back reads. A run that outlives the bound is
-// an ERROR and refuses the suspension.
+// an ERROR and refuses the suspension (lateLetGoError).
 func (o *orchestrator) awaitLetGo(ctx context.Context, log dlog.Logger, op string, r *run, fields dlog.Context) error {
-	bound := o.letGoBound(r)
+	bound := o.letGoBound()
 	select {
 	case <-r.finished:
 	case <-time.After(bound):
-		err := fmt.Errorf("merge: the merge of %s did not let go within %s", r.ws, bound)
+		err := &lateLetGoError{run: r, bound: bound}
 		log.Error(op, "a suspended merge did not let go before the transfer's bound; the transfer is refused", withField(fields, "error", err.Error()))
 		return err
 	case <-ctx.Done():
@@ -420,19 +464,18 @@ func (o *orchestrator) awaitLetGo(ctx context.Context, log dlog.Logger, op strin
 	return nil
 }
 
-// letGoBound is how long a suspension waits for the cut run R to let go.
+// letGoBound is how long a suspension waits for a cut run to let go.
 //
-// A WAITING MEMBER'S REBASE LETS GO THROUGH GIT. The cut stands it down by
-// aborting the rebase standing in its worktree (standDownBackground), which is
-// git work, and the terminal drain's bound is sized for SQLite writes, not
-// for git: the git bound is given on top of it (2026-10-26: a waiting
-// member's abort took 2.3s against 2s, and the handover's transfer of its
-// workspace was refused).
-func (o *orchestrator) letGoBound(r *run) time.Duration {
-	if r.background {
-		return o.gitStopBound() + o.terminalDrainBound()
-	}
-	return o.terminalDrainBound()
+// A REBASE LETS GO THROUGH GIT, a waiting member's and the head's own alike.
+// The cut stops the rebase standing in the merge's worktree (a waiting
+// member's by aborting it, standDownBackground), which is git work, and the
+// terminal drain's bound is sized for SQLite writes, not for git: the git
+// bound is given on top of it (2026-10-26: a waiting member's abort took 2.3s
+// against 2s, and the handover's transfer of its workspace was refused;
+// 2026-12-25: a head cut in its rebase let go after 2.33s, and its queue's
+// pause was refused).
+func (o *orchestrator) letGoBound() time.Duration {
+	return o.gitStopBound() + o.terminalDrainBound()
 }
 
 // ownEnd is what awaitOwnEnd says of one way a run ends by itself: the

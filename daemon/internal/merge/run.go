@@ -78,13 +78,10 @@ type run struct {
 	// conflictAttempts how many it has had in a row (process.go conflict).
 	conflictCommit   string
 	conflictAttempts int
-	// background reports a waiting member's rebase (rebasewaiting.go): it
-	// records no progress and settles back into its place in line. Its git
-	// runs alone (a conflict it meets steps it aside for the resolving slot)
-	// unless resolving: the rebase the resolving-conflicts slot's holder runs
-	// for a waiting merge's conflict, whose session resolves it in place.
+	// background reports the resolving rebase of a merge an earlier build
+	// left out of line for a waiting merge's conflict (rebasewaiting.go): it
+	// records no progress, and its merge returns to the line once it settles.
 	background bool
-	resolving  bool
 	// chainBase is the commit the branch's OWN commits stand on: the tip its
 	// last rebase replayed them onto, empty before its first. A rebase replays
 	// exactly chainBase..branch, so a merge never carries the commits of a
@@ -238,11 +235,6 @@ type run struct {
 	tree string
 	// attempts counts the scratch trees made, one per committing attempt.
 	attempts int
-	// machinery is the merge machinery the branch ALREADY changed when the
-	// first repair began, nil until then. A repair that changes more of it is
-	// refused (owner ruling, 2026-09-28): the merge must not change the gate
-	// that is judging it.
-	machinery map[string]bool
 }
 
 // agenticRow is the row an agentic round is drawn in, kept so a merge-tab
@@ -1067,13 +1059,6 @@ func (r *run) method(ctx context.Context) (outcome, error) {
 			if err := r.checkpoint(ctx, TabCommitting, func(d *progressDoc) { d.Outcome = toOutcomeDoc(out) }); err != nil {
 				return outcome{}, err
 			}
-		}
-		// A LANDING MOVED THE TARGET THE MOMENT IT COMMITTED: every merge
-		// still waiting in line rebases onto it now, never after the deploy
-		// (rebasewaiting.go). A run resumed past its commit asks again, since
-		// the exit cut whatever pass the dead run started.
-		if out.landed != "" && out.alreadyOn == "" {
-			r.o.rebaseWaiting(r.repo)
 		}
 	}
 	if !r.resumingPast(TabDeploy) {

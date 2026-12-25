@@ -1144,3 +1144,45 @@ func TestARemoteTheNetworkCannotReachIsRecordedAtInfo(t *testing.T) {
 		})
 	}
 }
+
+func TestGitCommandSelectsTheDirectoryInTheScrubbedEnvironment(t *testing.T) {
+	// Arrange
+	t.Setenv("GIT_DIR", "/elsewhere")
+
+	// Act
+	cmd := gitCommand(context.Background(), "/usr/bin/git", "/repo", []string{"EXTRA=1"}, []string{"status"})
+
+	// Assert
+	if got := strings.Join(cmd.Args[1:], " "); got != "-C /repo status" {
+		t.Fatalf("args = %q", got)
+	}
+	if len(envValues(cmd.Env, "GIT_DIR")) != 0 || len(envValues(cmd.Env, "EXTRA")) != 1 || len(envValues(cmd.Env, "LC_ALL")) != 1 {
+		t.Fatalf("env = %v, want it scrubbed, pinned and carrying EXTRA", cmd.Env)
+	}
+}
+
+func TestAnswerTrimsAZeroExitAndRefusesAnyOther(t *testing.T) {
+	tests := []struct {
+		name    string
+		exit    int
+		want    string
+		wantErr bool
+	}{
+		{name: "a zero exit", want: "main"},
+		{name: "a nonzero exit", exit: 128, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			c := &client{log: newTestSurfaces()}
+
+			// Act
+			got, err := c.answer("daemon.gitclient.test", invocation{exitCode: tt.exit, stdout: "main\n"})
+
+			// Assert
+			if got != tt.want || (err != nil) != tt.wantErr {
+				t.Fatalf("answer = %q, %v; want %q, error %v", got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}

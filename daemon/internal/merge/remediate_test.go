@@ -444,8 +444,6 @@ func TestATakeBackAfterAStepAsideRecordsWhatFailed(t *testing.T) {
 		arrange func(h *harness, r *run)
 		message string
 	}{
-		{name: "the run never lets go", arrange: func(h *harness, r *run) { h.o.drainBound = time.Nanosecond },
-			message: "the merge that stepped aside did not let go"},
 		{name: "the take-back cannot read the queues", arrange: func(h *harness, r *run) {
 			close(r.finished)
 			h.db.mu.Lock()
@@ -469,6 +467,41 @@ func TestATakeBackAfterAStepAsideRecordsWhatFailed(t *testing.T) {
 				t.Fatalf("ERROR record = %+v (found %v), want %q naming the workspace and the error", record, ok, tc.message)
 			}
 		})
+	}
+}
+
+func TestAMergeThatStepsAsideAndLetsGoLateIsStillTakenBack(t *testing.T) {
+	// Arrange: the wait runs out while the merge still ends.
+	h := newHarness(t)
+	h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Nanosecond
+	r, _ := stepAsideRun(t, h, wsm.MergeRemediating)
+	h.db.mu.Lock()
+	h.db.queues[h.repoKey()][0].Aside = wsm.MergeAsideWaitingConflicts
+	h.db.mu.Unlock()
+	h.o.mu.Lock()
+	h.o.takenAway[theWorkspace] = suspendAsideForTests
+	h.o.mu.Unlock()
+	forgetTakeBackAtCleanup(t, h, theWorkspace)
+	named := map[string]string{"workspace": string(theWorkspace)}
+	h.o.takeBackSteppedAside(r, suspendAsideForTests, dlog.Context{"workspace": string(theWorkspace)})
+	h.o.mu.Lock()
+	_, held := h.o.takenAway[theWorkspace]
+	h.o.mu.Unlock()
+
+	// Act
+	close(r.finished)
+	h.o.live.Wait()
+
+	// Assert
+	h.o.mu.Lock()
+	_, away := h.o.takenAway[theWorkspace]
+	h.o.mu.Unlock()
+	if !held || away {
+		t.Fatalf("taken away before it let go %v and after %v, want it taken back only once it let go: %+v", held, away, h.logs.Records())
+	}
+	if !loggedLike(h, logLike{level: "error", op: opRemediate, text: "the merge that stepped aside did not let go", context: named}) ||
+		!loggedLike(h, logLike{level: "info", op: suspendAsideForTests.op, text: "is taken back", context: named}) {
+		t.Fatalf("records = %+v, want the late let-go and the take-back recorded", h.logs.Records())
 	}
 }
 
@@ -608,11 +641,11 @@ func TestLeaveLine(t *testing.T) {
 // order: the head's entry leaves the line, marked, while its run still stands
 // uncut, so the run never releases its slot ahead of its entry.
 func TestAStepAsideTakesTheEntryOutOfLineBeforeItCutsTheRun(t *testing.T) {
-	// Arrange: the take-back is held until the test ends.
+	// Arrange: the take-back is held until the test ends, as the run is.
 	h := newHarness(t)
 	r, cause := stepAsideRun(t, h, wsm.MergeAdmitted)
 	held := make(chan struct{})
-	t.Cleanup(func() { close(held); h.o.live.Wait() })
+	t.Cleanup(func() { close(r.finished); close(held); h.o.live.Wait() })
 	h.o.onStepAside = func(ids.WorkspaceID) { <-held }
 	var cutAtWrite, markedAtWrite bool
 	h.db.beforeStepAside = func(ids.WorkspaceID) {
@@ -658,9 +691,10 @@ func (c *chain) settle(t *testing.T, what string) {
 	receiveWithin(t, settled, what)
 }
 
-// conflictAsideScenario runs a head whose rebase conflicts with what master
-// moved to (m1) with ws-b in line behind it, on a one-merge window, until the
-// head stepped aside and its step aside settled.
+// conflictAsideScenario is a merge an earlier build stepped aside from the
+// head for its rebase's conflict with what master moved to (m1), ws-b in line
+// behind it: a head steps aside for no conflict now (stepsAside), so the
+// scenario takes that step itself, as the conflict turn is handed over.
 func conflictAsideScenario(t *testing.T) *chain {
 	t.Helper()
 	return conflictAsideScenarioWith(t, func(*chain) {})
@@ -677,6 +711,19 @@ func conflictAsideScenarioWith(t *testing.T, arrange func(*chain)) *chain {
 	c.git.conflict("a1", "m1", "x.go")
 	enqueue(t, c.h)
 	c.queue(t, "ws-b", "b1")
+	var once sync.Once
+	c.h.queue.mu.Lock()
+	keep := c.h.queue.onSubmit
+	c.h.queue.onSubmit = func(sub promptqueue.Submission) {
+		keep(sub)
+		once.Do(func() {
+			c.h.o.mu.Lock()
+			r := c.h.o.running[c.h.repoKey()]
+			c.h.o.mu.Unlock()
+			c.h.o.stepAside(context.Background(), r, AsideForConflicts)
+		})
+	}
+	c.h.queue.mu.Unlock()
 	if err := receiveWithin(t, admitAsync(c.h, context.Background()), "the conflicting head's admission ending"); err != nil {
 		t.Fatalf("the conflicting head's admission ended on: %v", err)
 	}
@@ -724,36 +771,67 @@ func (c *chain) steppedAsideFor(ws ids.WorkspaceID, why AsideReason) int {
 	return n
 }
 
-func TestAHeadWhoseRebaseConflictsStepsAsideOutOfLine(t *testing.T) {
-	// Arrange + Act
-	c := conflictAsideScenario(t)
+func TestAConflictingHeadKeepsTheHeadWhileItResolves(t *testing.T) {
+	// Arrange: the head conflicts with what master moved to; ws-b waits
+	// behind it.
+	c := newChain(t)
+	c.keepMergeTurns()
+	c.git.commitOn("master", "m1")
+	c.git.conflict("a1", "m1", "x.go")
+	enqueue(t, c.h)
+	c.queue(t, "ws-b", "b1")
+	var line []ids.WorkspaceID
+	var behind string
+	c.h.queue.mu.Lock()
+	keep := c.h.queue.onSubmit
+	c.h.queue.onSubmit = func(sub promptqueue.Submission) {
+		keep(sub)
+		line, behind = c.lineOrder(t), c.git.tree("b-ws-b")
+	}
+	c.h.queue.mu.Unlock()
+
+	// Act
+	c.drain(t)
 
 	// Assert
-	entry, ok := c.entryOf(t, theWorkspace)
-	if !ok || entry.State != wsm.MergeRemediating {
-		t.Fatalf("entry = %+v (standing %v), want the conflicting head remediating", entry, ok)
+	if want := []ids.WorkspaceID{theWorkspace, "ws-b"}; !slices.Equal(line, want) {
+		t.Fatalf("line while the head resolved = %v, want %v", line, want)
 	}
-	if got := c.lineOrder(t); !slices.Equal(got, []ids.WorkspaceID{"ws-b"}) {
-		t.Fatalf("line = %v, want only ws-b in line", got)
+	if behind != "b1+base" {
+		t.Fatalf("ws-b held %s while the head resolved, want its base kept", behind)
 	}
-	if got := c.prompts(theWorkspace, conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); got != 0 {
-		t.Fatalf("conflict prompts = %d, want none: the slot's wait delivers the resolving brief", got)
+	if got := c.steppedAsideFor(theWorkspace, AsideForConflicts); got != 0 {
+		t.Fatalf("conflict step aside records = %d, want none", got)
 	}
-	if entry.Aside != wsm.MergeAsideConflicts || entry.Slot != wsm.MergeSlotResolvingConflicts {
-		t.Fatalf("entry = %+v, want it holding the resolving-conflicts slot", entry)
-	}
-	if got := c.steppedAsideFor(theWorkspace, AsideForConflicts); got != 1 {
-		t.Fatalf("conflict step aside records = %d, want 1", got)
+	got := c.git.landedOwn()
+	if len(got) != 2 || !slices.Equal(got[0], []string{"a1"}) || !slices.Equal(got[1], []string{"b1"}) {
+		t.Fatalf("landings brought %v, want a1 then b1", got)
 	}
 }
 
-func TestAHeadThatStepsAsideToResolveConflictsLeavesTheHeadAsNeedingConflictResolution(t *testing.T) {
-	// Arrange + Act
-	c := conflictAsideScenario(t)
+func TestAMergeThatConflictsAgainOnItsReturnResolvesAtTheHead(t *testing.T) {
+	// Arrange: a1 conflicts with master's m1; a2 conflicts with b1, which
+	// lands while a1 is resolved out of line; ws-c waits behind.
+	c := conflictAsideScenarioWith(t, func(c *chain) {
+		c.git.commitOn("feature", "a2")
+		c.git.conflict("a2", "b1", "y.go")
+	})
+	c.queue(t, "ws-c", "c1")
+	c.drainUntil(t, "ws-b landing", func() bool { return len(c.git.landedOwn()) == 1 })
+
+	// Act
+	if err := c.h.o.returnRemediated(context.Background(), theWorkspace, c.h.repoKey()); err != nil {
+		t.Fatalf("returnRemediated: %v", err)
+	}
+	c.drain(t)
 
 	// Assert
-	if exits, _ := c.h.meter.headStays(); len(exits) == 0 || exits[0] != HeadExitNeededConflictResolution {
-		t.Fatalf("head stays = %v, want the conflicting head's stay first, as needing conflict resolution", exits)
+	if got := c.steppedAsideFor(theWorkspace, AsideForConflicts); got != 1 {
+		t.Fatalf("conflict step aside records = %d, want only the earlier build's", got)
+	}
+	got := c.git.landedOwn()
+	if len(got) != 3 || !slices.Equal(got[0], []string{"b1"}) || !slices.Equal(got[1], []string{"a1", "a2"}) || !slices.Equal(got[2], []string{"c1"}) {
+		t.Fatalf("landings brought %v, want b1, a1 a2, then c1", got)
 	}
 }
 
@@ -876,38 +954,6 @@ func TestAConflictStepAsideSpendsNoFixingAttempt(t *testing.T) {
 	}
 }
 
-func TestAMergeThatConflictsAgainOnItsReturnStepsAsideAgain(t *testing.T) {
-	// Arrange: a1 conflicts with master's m1; a2 conflicts with b1, which
-	// lands while a1 is resolved out of line; ws-c waits behind.
-	c := conflictAsideScenarioWith(t, func(c *chain) {
-		c.git.commitOn("feature", "a2")
-		c.git.conflict("a2", "b1", "y.go")
-	})
-	c.queue(t, "ws-c", "c1")
-	c.drainUntil(t, "ws-b landing", func() bool { return len(c.git.landedOwn()) == 1 })
-
-	// Act: the return rebases onto b1's landing, conflicts on a2 and steps
-	// aside again; ws-c lands; the second return lands it.
-	if err := c.h.o.returnRemediated(context.Background(), theWorkspace, c.h.repoKey()); err != nil {
-		t.Fatalf("the first returnRemediated: %v", err)
-	}
-	c.drainUntil(t, "ws-c landing", func() bool { return len(c.git.landedOwn()) == 2 })
-	c.settle(t, "the second step aside settling")
-	if err := c.h.o.returnRemediated(context.Background(), theWorkspace, c.h.repoKey()); err != nil {
-		t.Fatalf("the second returnRemediated: %v", err)
-	}
-	c.drain(t)
-
-	// Assert
-	if got := c.steppedAsideFor(theWorkspace, AsideForConflicts); got != 2 {
-		t.Fatalf("conflict step aside records = %d, want 2", got)
-	}
-	got := c.git.landedOwn()
-	if len(got) != 3 || !slices.Equal(got[0], []string{"b1"}) || !slices.Equal(got[1], []string{"c1"}) || !slices.Equal(got[2], []string{"a1", "a2"}) {
-		t.Fatalf("landings brought %v, want b1, c1, then a1 a2", got)
-	}
-}
-
 func TestARestartMidConflictStepAsideTakesTheMergeBackRemediatingItsConflicts(t *testing.T) {
 	// Arrange: the head stepped aside for its conflicts; the daemon restarts.
 	c := conflictAsideScenario(t)
@@ -949,14 +995,14 @@ func TestStepsAside(t *testing.T) {
 	}{
 		{name: "a head with a merge behind it steps aside for its tests", line: []wsm.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
 			head: true, why: AsideForTests, want: true},
-		{name: "a head with a merge behind it steps aside for its conflicts", line: []wsm.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
-			head: true, why: AsideForConflicts, want: true},
-		{name: "a head alone in line repairs in place", line: []wsm.MergeQueueEntry{admittedEntry("ws-a")},
+		{name: "a head with a merge behind it keeps its place for its conflicts", line: []wsm.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
 			head: true, why: AsideForConflicts},
+		{name: "a head alone in line repairs in place", line: []wsm.MergeQueueEntry{admittedEntry("ws-a")},
+			head: true, why: AsideForTests},
 		{name: "a run that does not head its queue never steps aside", line: []wsm.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
-			why: AsideForConflicts},
+			why: AsideForTests},
 		{name: "a queue that cannot be read keeps the head where it stands", line: []wsm.MergeQueueEntry{admittedEntry("ws-a"), queuedEntry("ws-b")},
-			head: true, why: AsideForConflicts, readErr: errors.New("store gone")},
+			head: true, why: AsideForTests, readErr: errors.New("store gone")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1229,10 +1275,11 @@ func TestARequeuedMergeBackFromItsConflictsContinuesItsResolvedRebase(t *testing
 	c.drain(t)
 
 	// Assert
-	// THE REPAIR TURN IS THE TEST'S OWN return above: the start prompts no
-	// conflict again, since it continues the rebase that turn resolved.
-	if n := c.prompts(theWorkspace, conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); n != 0 {
-		t.Fatalf("conflict prompts = %d, want none: the start continues the resolved rebase", n)
+	// THE ONE PROMPT IS THE SCENARIO'S, handed over before the step aside: the
+	// start prompts no conflict again, since it continues the rebase that turn
+	// resolved.
+	if n := c.prompts(theWorkspace, conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); n != 1 {
+		t.Fatalf("conflict prompts = %d, want only the scenario's: the start continues the resolved rebase", n)
 	}
 	if got := c.steppedAsideFor(theWorkspace, AsideForConflicts); got != 1 {
 		t.Fatalf("conflict step aside records = %d, want 1", got)
@@ -1398,32 +1445,6 @@ func TestAWaitingReturnerAtItsColdGateKeepsItsPlaceAndItsRecord(t *testing.T) {
 	}
 }
 
-func TestTheBackgroundRebasePassesOverAWaitingReturner(t *testing.T) {
-	// Arrange: ws-b heads; the returner waits behind it, then ws-c.
-	c := stepAsideScenario(t)
-	c.queue(t, "ws-c", "c1")
-	if _, _, admitted, err := c.h.o.admitFront(context.Background(), c.h.repoKey()); err != nil || !admitted {
-		t.Fatalf("admitFront = %v, %v; want ws-b admitted", admitted, err)
-	}
-	if err := c.h.o.returnRemediated(context.Background(), theWorkspace, c.h.repoKey()); err != nil {
-		t.Fatalf("returnRemediated: %v", err)
-	}
-
-	// Act
-	c.h.o.rebaseWaitingPass(context.Background(), c.h.repoKey())
-
-	// Assert
-	rebased := map[string]bool{}
-	for _, rec := range c.h.logs.Records() {
-		if rec.Operation == "daemon.merge.rebase_waiting" {
-			rebased[fmtAny(rec.Context["workspace"])] = true
-		}
-	}
-	if rebased[string(theWorkspace)] || !rebased["ws-c"] {
-		t.Fatalf("background rebases = %v, want ws-c rebased and the returner passed over", rebased)
-	}
-}
-
 // TestARequeuedMergeBackFromItsConflictsWhoseTargetMovedKeepsItsResolution
 // is the 2026-11-20 gh-workflow-run-subscribe loss: a merge whose rebase its
 // own repair resolved met a target that moved since, and must continue and
@@ -1456,8 +1477,8 @@ func TestARequeuedMergeBackFromItsConflictsWhoseTargetMovedKeepsItsResolution(t 
 	c.drain(t)
 
 	// Assert
-	if n := c.prompts(theWorkspace, conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); n != 0 {
-		t.Fatalf("conflict prompts = %d, want none: the resolution is kept", n)
+	if n := c.prompts(theWorkspace, conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); n != 1 {
+		t.Fatalf("conflict prompts = %d, want only the scenario's: the resolution is kept", n)
 	}
 	c.git.cmu.Lock()
 	aborts := c.git.aborts

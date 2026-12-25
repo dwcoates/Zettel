@@ -365,9 +365,12 @@ type DB interface {
 	// its merge ends without landing, keeping one already held
 	// (mergerestoremodel.go).
 	HoldMergeRestoreModel(ctx context.Context, id WorkspaceID, model string) error
-	// TakeMergeRestoreModel answers and clears the model a workspace returns
-	// to, false when no merge switched it (mergerestoremodel.go).
-	TakeMergeRestoreModel(ctx context.Context, id WorkspaceID) (string, bool, error)
+	// MergeRestoreModel answers the model a workspace returns to, false when
+	// no merge switched it (mergerestoremodel.go).
+	MergeRestoreModel(ctx context.Context, id WorkspaceID) (string, bool, error)
+	// ClearMergeRestoreModel forgets the model a workspace returns to, once
+	// it is switched back (mergerestoremodel.go).
+	ClearMergeRestoreModel(ctx context.Context, id WorkspaceID) error
 	// MergeSwitchedModel answers whether a merge switched a workspace's model:
 	// whether a model it returns to is held (mergerestoremodel.go).
 	MergeSwitchedModel(ctx context.Context, id WorkspaceID) (bool, error)
@@ -832,6 +835,9 @@ type DB interface {
 	// OffQueueMergeOf answers one workspace's request off its queue; false
 	// when it holds none.
 	OffQueueMergeOf(ctx context.Context, id WorkspaceID) (OffQueueMerge, bool, error)
+	// MergesNamed answers the merges whose workspace is named NAME, off
+	// their queues and on them, across every repository, in one read.
+	MergesNamed(ctx context.Context, name string) (NamedMerges, error)
 	// RequeueOffQueueMerge puts a request off its queue back on it as
 	// itself, REQUESTED, at PLACE, recording MODEL (when set) as its
 	// session's model, in one transaction.

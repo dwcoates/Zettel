@@ -30,20 +30,38 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_requeue_merge.proto.
  */
 export const file_zettel_v1_endpoint_requeue_merge: GenFile = /*@__PURE__*/
-  fileDesc("CiZ6ZXR0ZWwvdjEvZW5kcG9pbnRfcmVxdWV1ZV9tZXJnZS5wcm90bxIJemV0dGVsLnYxIvMBChNSZXF1ZXVlTWVyZ2VSZXF1ZXN0Ei0KCXdvcmtzcGFjZRgBIAEoCzIaLndvcmtzcGFjZS52MS5Xb3Jrc3BhY2VSZWYSMQoJcGxhY2VtZW50GAIgASgLMh4uemV0dGVsLnYxLk1lcmdlUXVldWVQbGFjZW1lbnQSMAoJcmVxdWVzdGVyGAQgASgLMh0uemV0dGVsLnYxLldvcmtzcGFjZVJlcXVlc3RlchIvCgVtb2RlbBgFIAEoCzIbLmNvbnZlcnNhdGlvbi52MS5BZ2VudE1vZGVsSACIAQFCCAoGX21vZGVsSgQIAxAEUgd2ZXJzaW9uIoIBChRSZXF1ZXVlTWVyZ2VSZXNwb25zZRIxCgdzdWNjZXNzGAEgASgLMh4uemV0dGVsLnYxLlJlcXVldWVNZXJnZVN1Y2Nlc3NIABItCgVlcnJvchgCIAEoCzIcLnpldHRlbC52MS5SZXF1ZXVlTWVyZ2VFcnJvckgAQggKBnJlc3VsdCI5ChNSZXF1ZXVlTWVyZ2VTdWNjZXNzEhUKCHBvc2l0aW9uGAEgASgNSACIAQFCCwoJX3Bvc2l0aW9uIqEGChFSZXF1ZXVlTWVyZ2VFcnJvchJEChF1bmtub3duX3dvcmtzcGFjZRgBIAEoCzInLnpldHRlbC52MS5SZXF1ZXVlTWVyZ2VVbmtub3duV29ya3NwYWNlSAASTQoWd29ya3NwYWNlX3JlZl9taXNtYXRjaBgCIAEoCzIrLnpldHRlbC52MS5SZXF1ZXVlTWVyZ2VXb3Jrc3BhY2VSZWZNaXNtYXRjaEgAEjwKDXVua25vd25fbWVyZ2UYAyABKAsyIy56ZXR0ZWwudjEuUmVxdWV1ZU1lcmdlVW5rbm93bk1lcmdlSAASOgoMc3RpbGxfcXVldWVkGAQgASgLMiIuemV0dGVsLnYxLlJlcXVldWVNZXJnZVN0aWxsUXVldWVkSAASOAoLYnJhbmNoX2dvbmUYBSABKAsyIS56ZXR0ZWwudjEuUmVxdWV1ZU1lcmdlQnJhbmNoR29uZUgAEj4KDmFscmVhZHlfbGFuZGVkGAYgASgLMiQuemV0dGVsLnYxLlJlcXVldWVNZXJnZUFscmVhZHlMYW5kZWRIABJVChxwbGFjZW1lbnRfYmVoaW5kX25vdF9pbl9saW5lGAogASgLMi0uemV0dGVsLnYxLk1lcmdlUXVldWVQbGFjZW1lbnRCZWhpbmROb3RJbkxpbmVIABJGChJ3b3Jrc3BhY2VfZmluaXNoZWQYCyABKAsyKC56ZXR0ZWwudjEuUmVxdWV1ZU1lcmdlV29ya3NwYWNlRmluaXNoZWRIABI9Cg5ub3RfaW5fY2F0YWxvZxgMIAEoCzIjLnpldHRlbC52MS5SZXF1ZXVlTWVyZ2VOb3RJbkNhdGFsb2dIABI2Cgpjb2xkX2dhdGVkGA0gASgLMiAuemV0dGVsLnYxLlJlcXVldWVNZXJnZUNvbGRHYXRlZEgAQgcKBWNhdXNlSgQIBxAISgQICBAJSgQICRAKUhp2ZXJzaW9uX2luY3JlbWVudF9yZXF1aXJlZFIcdmVyc2lvbl9pbmNyZW1lbnRfdW5leHBlY3RlZFIYdmVyc2lvbl9hbHJlYWR5X3JlY29yZGVkIh4KHFJlcXVldWVNZXJnZVVua25vd25Xb3Jrc3BhY2UiOAogUmVxdWV1ZU1lcmdlV29ya3NwYWNlUmVmTWlzbWF0Y2gSFAoMcmVnaXN0cnlfZGlyGAEgASgJIhoKGFJlcXVldWVNZXJnZVVua25vd25NZXJnZSIZChdSZXF1ZXVlTWVyZ2VTdGlsbFF1ZXVlZCIoChZSZXF1ZXVlTWVyZ2VCcmFuY2hHb25lEg4KBmJyYW5jaBgBIAEoCSIbChlSZXF1ZXVlTWVyZ2VBbHJlYWR5TGFuZGVkIh8KHVJlcXVldWVNZXJnZVdvcmtzcGFjZUZpbmlzaGVkIhoKGFJlcXVldWVNZXJnZU5vdEluQ2F0YWxvZyIXChVSZXF1ZXVlTWVyZ2VDb2xkR2F0ZWRCIVofemV0dGVsL3Byb3RvL3pldHRlbC92MTt6ZXR0ZWx2MWIGcHJvdG8z", [file_zettel_v1_workspace_topology, file_conversation_v1_api, file_workspace_v1_workspace]);
+  fileDesc("CiZ6ZXR0ZWwvdjEvZW5kcG9pbnRfcmVxdWV1ZV9tZXJnZS5wcm90bxIJemV0dGVsLnYxIo4CChNSZXF1ZXVlTWVyZ2VSZXF1ZXN0Ei8KCXdvcmtzcGFjZRgBIAEoCzIaLndvcmtzcGFjZS52MS5Xb3Jrc3BhY2VSZWZIABIOCgRuYW1lGAYgASgJSAASMQoJcGxhY2VtZW50GAIgASgLMh4uemV0dGVsLnYxLk1lcmdlUXVldWVQbGFjZW1lbnQSMAoJcmVxdWVzdGVyGAQgASgLMh0uemV0dGVsLnYxLldvcmtzcGFjZVJlcXVlc3RlchIvCgVtb2RlbBgFIAEoCzIbLmNvbnZlcnNhdGlvbi52MS5BZ2VudE1vZGVsSAGIAQFCBwoFbWVyZ2VCCAoGX21vZGVsSgQIAxAEUgd2ZXJzaW9uIoIBChRSZXF1ZXVlTWVyZ2VSZXNwb25zZRIxCgdzdWNjZXNzGAEgASgLMh4uemV0dGVsLnYxLlJlcXVldWVNZXJnZVN1Y2Nlc3NIABItCgVlcnJvchgCIAEoCzIcLnpldHRlbC52MS5SZXF1ZXVlTWVyZ2VFcnJvckgAQggKBnJlc3VsdCI5ChNSZXF1ZXVlTWVyZ2VTdWNjZXNzEhUKCHBvc2l0aW9uGAEgASgNSACIAQFCCwoJX3Bvc2l0aW9uIuEGChFSZXF1ZXVlTWVyZ2VFcnJvchJEChF1bmtub3duX3dvcmtzcGFjZRgBIAEoCzInLnpldHRlbC52MS5SZXF1ZXVlTWVyZ2VVbmtub3duV29ya3NwYWNlSAASTQoWd29ya3NwYWNlX3JlZl9taXNtYXRjaBgCIAEoCzIrLnpldHRlbC52MS5SZXF1ZXVlTWVyZ2VXb3Jrc3BhY2VSZWZNaXNtYXRjaEgAEjwKDXVua25vd25fbWVyZ2UYAyABKAsyIy56ZXR0ZWwudjEuUmVxdWV1ZU1lcmdlVW5rbm93bk1lcmdlSAASOgoMc3RpbGxfcXVldWVkGAQgASgLMiIuemV0dGVsLnYxLlJlcXVldWVNZXJnZVN0aWxsUXVldWVkSAASOAoLYnJhbmNoX2dvbmUYBSABKAsyIS56ZXR0ZWwudjEuUmVxdWV1ZU1lcmdlQnJhbmNoR29uZUgAEj4KDmFscmVhZHlfbGFuZGVkGAYgASgLMiQuemV0dGVsLnYxLlJlcXVldWVNZXJnZUFscmVhZHlMYW5kZWRIABJVChxwbGFjZW1lbnRfYmVoaW5kX25vdF9pbl9saW5lGAogASgLMi0uemV0dGVsLnYxLk1lcmdlUXVldWVQbGFjZW1lbnRCZWhpbmROb3RJbkxpbmVIABJGChJ3b3Jrc3BhY2VfZmluaXNoZWQYCyABKAsyKC56ZXR0ZWwudjEuUmVxdWV1ZU1lcmdlV29ya3NwYWNlRmluaXNoZWRIABI9Cg5ub3RfaW5fY2F0YWxvZxgMIAEoCzIjLnpldHRlbC52MS5SZXF1ZXVlTWVyZ2VOb3RJbkNhdGFsb2dIABI2Cgpjb2xkX2dhdGVkGA0gASgLMiAuemV0dGVsLnYxLlJlcXVldWVNZXJnZUNvbGRHYXRlZEgAEj4KDmFtYmlndW91c19uYW1lGA4gASgLMiQuemV0dGVsLnYxLlJlcXVldWVNZXJnZUFtYmlndW91c05hbWVIAEIHCgVjYXVzZUoECAcQCEoECAgQCUoECAkQClIadmVyc2lvbl9pbmNyZW1lbnRfcmVxdWlyZWRSHHZlcnNpb25faW5jcmVtZW50X3VuZXhwZWN0ZWRSGHZlcnNpb25fYWxyZWFkeV9yZWNvcmRlZCIeChxSZXF1ZXVlTWVyZ2VVbmtub3duV29ya3NwYWNlIjgKIFJlcXVldWVNZXJnZVdvcmtzcGFjZVJlZk1pc21hdGNoEhQKDHJlZ2lzdHJ5X2RpchgBIAEoCSIaChhSZXF1ZXVlTWVyZ2VVbmtub3duTWVyZ2UiGQoXUmVxdWV1ZU1lcmdlU3RpbGxRdWV1ZWQiKAoWUmVxdWV1ZU1lcmdlQnJhbmNoR29uZRIOCgZicmFuY2gYASABKAkiGwoZUmVxdWV1ZU1lcmdlQWxyZWFkeUxhbmRlZCIfCh1SZXF1ZXVlTWVyZ2VXb3Jrc3BhY2VGaW5pc2hlZCIaChhSZXF1ZXVlTWVyZ2VOb3RJbkNhdGFsb2ciFwoVUmVxdWV1ZU1lcmdlQ29sZEdhdGVkIisKGVJlcXVldWVNZXJnZUFtYmlndW91c05hbWUSDgoGbWVyZ2VzGAEgASgNQiFaH3pldHRlbC9wcm90by96ZXR0ZWwvdjE7emV0dGVsdjFiBnByb3RvMw", [file_zettel_v1_workspace_topology, file_conversation_v1_api, file_workspace_v1_workspace]);
 
 /**
  * @generated from message zettel.v1.RequeueMergeRequest
  */
 export type RequeueMergeRequest = Message<"zettel.v1.RequeueMergeRequest"> & {
   /**
-   * The workspace whose merge off its queue goes back in line, landing its
-   * own branch. The command line resolves the name `merge-queue status` lists the merge under
-   * (zettel.v1.MergeQueueStatusOffQueue.name) to this ref.
+   * WHICH merge off its queue goes back in line, landing its own branch.
+   * REQUIRED.
    *
-   * @generated from field: workspace.v1.WorkspaceRef workspace = 1;
+   * @generated from oneof zettel.v1.RequeueMergeRequest.merge
    */
-  workspace?: WorkspaceRef | undefined;
+  merge: {
+    /**
+     * The merge's workspace.
+     *
+     * @generated from field: workspace.v1.WorkspaceRef workspace = 1;
+     */
+    value: WorkspaceRef;
+    case: "workspace";
+  } | {
+    /**
+     * The merge's name, which is its workspace's. THE DAEMON RESOLVES IT
+     * among the requests that stand off their queues, across every
+     * repository. A merge `merge-queue status` leaves out, because work of its
+     * own is on the main branch, is named like any other.
+     *
+     * @generated from field: string name = 6;
+     */
+    value: string;
+    case: "name";
+  } | { case: undefined; value?: undefined };
 
   /**
    * Where the merge joins its queue. REQUIRED: no placement is implied, as
@@ -166,8 +184,9 @@ export type RequeueMergeError = Message<"zettel.v1.RequeueMergeError"> & {
     case: "workspaceRefMismatch";
   } | {
     /**
-     * The workspace holds no merge request at all: none off its queue, none in
-     * line, and it never landed one.
+     * The merge named holds no request, off its queue or in line. Named by its
+     * `workspace`, it also never landed; a `name` whose merge landed is
+     * answered here.
      *
      * @generated from field: zettel.v1.RequeueMergeUnknownMerge unknown_merge = 3;
      */
@@ -240,6 +259,15 @@ export type RequeueMergeError = Message<"zettel.v1.RequeueMergeError"> & {
      */
     value: RequeueMergeColdGated;
     case: "coldGated";
+  } | {
+    /**
+     * `name` is shared by several merges off their queues, so it names none
+     * of them. Each is still requeued by its `workspace`.
+     *
+     * @generated from field: zettel.v1.RequeueMergeAmbiguousName ambiguous_name = 14;
+     */
+    value: RequeueMergeAmbiguousName;
+    case: "ambiguousName";
   } | { case: undefined; value?: undefined };
 };
 
@@ -283,7 +311,7 @@ export const RequeueMergeWorkspaceRefMismatchSchema: GenMessage<RequeueMergeWork
   messageDesc(file_zettel_v1_endpoint_requeue_merge, 5);
 
 /**
- * No request of this workspace's merge stands, in line or out of it.
+ * No request of the merge named stands, in line or off its queue.
  *
  * @generated from message zettel.v1.RequeueMergeUnknownMerge
  */
@@ -394,4 +422,25 @@ export type RequeueMergeColdGated = Message<"zettel.v1.RequeueMergeColdGated"> &
  */
 export const RequeueMergeColdGatedSchema: GenMessage<RequeueMergeColdGated> = /*@__PURE__*/
   messageDesc(file_zettel_v1_endpoint_requeue_merge, 12);
+
+/**
+ * The name is shared by several merges off their queues.
+ *
+ * @generated from message zettel.v1.RequeueMergeAmbiguousName
+ */
+export type RequeueMergeAmbiguousName = Message<"zettel.v1.RequeueMergeAmbiguousName"> & {
+  /**
+   * How many share it: at least two.
+   *
+   * @generated from field: uint32 merges = 1;
+   */
+  merges: number;
+};
+
+/**
+ * Describes the message zettel.v1.RequeueMergeAmbiguousName.
+ * Use `create(RequeueMergeAmbiguousNameSchema)` to create a new message.
+ */
+export const RequeueMergeAmbiguousNameSchema: GenMessage<RequeueMergeAmbiguousName> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_requeue_merge, 13);
 

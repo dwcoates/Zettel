@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
@@ -304,6 +305,160 @@ func TestTheQueueLeadsOwnRepairFollowsTheQueueItLeads(t *testing.T) {
 			}
 			if held, ok := h.db.restoreModels["ws-fixer"]; ok {
 				t.Fatalf("held %q for the lead, whose finish has no ending that restores it", held)
+			}
+		})
+	}
+}
+
+// TestARestoreCutShortKeepsTheModelHeld pins that a switch back its request's
+// end or a handover cut ends the request with its model still held, so the
+// daemon that re-runs the request restores it, and records no error.
+func TestARestoreCutShortKeepsTheModelHeld(t *testing.T) {
+	withdraw := func(h *harness) func() { return func() { h.o.withdrawRequest(theWorkspace) } }
+	tests := []struct {
+		name    string
+		arrange func(h *harness)
+	}{
+		{name: "the withdrawal cuts the read", arrange: func(h *harness) { h.db.duringRestoreRead = withdraw(h) }},
+		{name: "the withdrawal cuts the switch", arrange: func(h *harness) {
+			h.duringModelSwitch, h.modelSwitchErr = withdraw(h), context.Canceled
+		}},
+		{name: "the workspace moved to the successor", arrange: func(h *harness) { h.modelSwitchErr = bounce.ErrMovedAway }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.db.contextOff = wsm.QueueContextOptimization{ModelSwitch: true}
+			h.db.restoreModels[theWorkspace] = "opus"
+			tt.arrange(h)
+
+			// Act
+			requestAndWait(t, h)
+
+			// Assert
+			if got := h.db.restoreModels[theWorkspace]; got != "opus" {
+				t.Errorf("model held = %q, want opus kept for the re-run", got)
+			}
+			if _, logged := h.recordFor("error", opEnqueueCompaction); logged {
+				t.Errorf("records = %v, want no error", h.logs.Records())
+			}
+			if len(h.queueCompactions) != 0 {
+				t.Errorf("compactions = %v, want none once the restore was cut", h.queueCompactions)
+			}
+			if state, _ := h.entryState(); state != wsm.MergeRequested {
+				t.Errorf("queue entry state = %v, want still only requested", state)
+			}
+		})
+	}
+}
+
+func TestAFailedRestoreOnEntryIsRecordedAndTheMergeGoesInLine(t *testing.T) {
+	tests := []struct {
+		name     string
+		arrange  func(h *harness)
+		message  string
+		wantHeld bool
+	}{
+		{name: "the read fails", arrange: func(h *harness) { h.db.restoreReadErr = errors.New("disk I/O error") },
+			message: "could not read the model the handed-back workspace returns to; its model is not restored", wantHeld: true},
+		{name: "the switch fails", arrange: func(h *harness) { h.modelSwitchErr = errors.New("not_in_catalog") },
+			message: "could not switch the handed-back workspace back to its model"},
+		{name: "the clear fails", arrange: func(h *harness) { h.db.restoreClearErr = errors.New("disk I/O error") },
+			message: "switched the handed-back workspace back to its model but could not forget it; the model stays held", wantHeld: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.db.contextOff = wsm.QueueContextOptimization{ModelSwitch: true}
+			h.db.restoreModels[theWorkspace] = "opus"
+			tt.arrange(h)
+
+			// Act
+			requestAndWait(t, h)
+
+			// Assert
+			if recs := h.recordsFor("error", opEnqueueCompaction, tt.message); len(recs) != 1 {
+				t.Fatalf("records = %v, want one error %q", h.logs.Records(), tt.message)
+			}
+			if _, held := h.db.restoreModels[theWorkspace]; held != tt.wantHeld {
+				t.Fatalf("model held = %v, want %v", held, tt.wantHeld)
+			}
+			if state, _ := h.entryState(); state != wsm.MergeQueued {
+				t.Fatalf("queue entry state = %v, want queued", state)
+			}
+		})
+	}
+}
+
+func TestAHandbackRestoresTheModelThoughItsContextEnded(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.db.restoreModels[theWorkspace] = "opus"
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	h.o.handBackInPlace(ctx, theWorkspace, Ending{Kind: EndingFailed})
+
+	// Assert
+	if want := []modelSwitch{{ws: theWorkspace, model: "opus"}}; !slices.Equal(h.modelSwitches, want) {
+		t.Fatalf("switches = %v, want %v", h.modelSwitches, want)
+	}
+	if held, ok := h.db.restoreModels[theWorkspace]; ok {
+		t.Fatalf("model held = %q, want it forgotten once restored", held)
+	}
+}
+
+func TestASwitchBackCutByItsRunsEndIsNoError(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.db.restoreModels[theWorkspace] = "opus"
+	ctx, cancel := context.WithCancel(context.Background())
+	h.duringModelSwitch, h.modelSwitchErr = cancel, context.Canceled
+
+	// Act
+	h.o.backToEnqueueModel(ctx, theWorkspace)
+
+	// Assert
+	if _, logged := h.recordFor("error", opEnqueueCompaction); logged {
+		t.Fatalf("records = %v, want no error", h.logs.Records())
+	}
+	if recs := h.recordsFor("info", opEnqueueCompaction, "the merge's run ended while the workspace was switched back to the queue's model after its test repair"); len(recs) != 1 {
+		t.Fatalf("records = %v, want the cut recorded once at info", h.logs.Records())
+	}
+}
+
+func TestPuttingARequestInLineIsAnErrorOnlyWhileItStands(t *testing.T) {
+	tests := []struct {
+		name      string
+		withdrawn bool
+		err       error
+		level     string
+		message   string
+	}{
+		{name: "the request was withdrawn", withdrawn: true, err: context.Canceled, level: "info", message: "the merge request was withdrawn as it was put in line"},
+		{name: "the store broke", err: errors.New("disk I/O error"), level: "error", message: "could not put the merge request in line"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the model switch is the last step before the line.
+			h := newHarness(t)
+			h.db.queueErr = tt.err
+			if tt.withdrawn {
+				h.duringModelSwitch = func() { h.o.withdrawRequest(theWorkspace) }
+			}
+
+			// Act
+			requestAndWait(t, h)
+
+			// Assert
+			if recs := h.recordsFor(tt.level, "daemon.merge.request", tt.message); len(recs) != 1 {
+				t.Fatalf("records = %v, want one %q at %s", h.logs.Records(), tt.message, tt.level)
+			}
+			if _, logged := h.recordFor("error", "daemon.merge.request"); logged != (tt.level == "error") {
+				t.Fatalf("records = %v, want an error only for a broken store", h.logs.Records())
 			}
 		})
 	}

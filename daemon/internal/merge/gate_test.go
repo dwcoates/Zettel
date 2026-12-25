@@ -736,6 +736,29 @@ func TestAGateWhoseRunnerCannotBeBuiltSpendsNoFixingAttempt(t *testing.T) {
 	}
 }
 
+func TestAGateWhoseRunnerDoesNotCompileTakesAFixingAttempt(t *testing.T) {
+	// Arrange: the branch's runner does not compile, and does once fixed.
+	h := newHarness(t)
+	h.emacsRepo()
+	h.landsCleanly("abc123def4567")
+	h.git.changed = []string{"daemon/x.go"}
+	h.runner.runs = append(h.runner.runs, scriptedRun{Code: TestRunnerDoesNotCompile, Output: "" +
+		"# zettel/testrun/internal/reuse\ninternal/reuse/reuse.go:252:37: undefined: placeGo\n" +
+		"[zettel-tests] ERROR: the test runner in /w/testrun does not compile: the tree's own failure, to fix in its source\n"})
+	h.gatePasses("daemon")
+	enqueue(t, h)
+
+	// Act.
+	if err := h.admit(context.Background()); err != nil {
+		t.Fatalf("the merge failed: %v", err)
+	}
+
+	// Assert.
+	if fixing := h.feed.labelsOfKind(rowTestsRunFixing); !slices.Equal(fixing, []string{"run 1"}) {
+		t.Fatalf("the fixing attempts drawn are %v, want the one that followed run 1", fixing)
+	}
+}
+
 func TestAGateWhoseRunnerCannotBeBuiltIsRecordedAtErrorNamingTheCause(t *testing.T) {
 	// Arrange, Act.
 	c := hostFaulted(t)

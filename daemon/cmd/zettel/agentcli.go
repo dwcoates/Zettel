@@ -2893,7 +2893,7 @@ func queueRecordLanding(c *cliCall, args []string) int {
 	})
 }
 
-// queuedArg answers the merge a queue verb names: `here`, the calling
+// queuedArg answers the merge in line a queue verb names: `here`, the calling
 // workspace's own merge, or a merge's NAME as the queues list it, which must
 // name exactly one merge across every queue.
 //
@@ -2901,47 +2901,9 @@ func queueRecordLanding(c *cliCall, args []string) int {
 // workspaces out, so a verb that read the name off the roster could not
 // address a backlogged workspace's merge.
 func (c *cliCall) queuedArg(fs *flag.FlagSet, stateDir *string, args []string) (string, *workspacev1.WorkspaceRef, []string, bool) {
-	return c.mergeArg(fs, stateDir, args, "in any queue", "in the queues", func(queue *zettelv1.MergeQueueStatus) []namedMerge {
-		var out []namedMerge
-		for _, entry := range queue.GetEntries() {
-			out = append(out, namedMerge{name: entry.GetName(), ref: entry.GetWorkspace()})
-		}
-		return out
-	})
-}
-
-// offQueueArg answers the merge off its queue a requeue or discard names:
-// `here`, or a merge's NAME as the queues list it off the queue
-// (zettel.v1.MergeQueueStatus.off_queue), which must name exactly one.
-func (c *cliCall) offQueueArg(fs *flag.FlagSet, stateDir *string, args []string) (string, *workspacev1.WorkspaceRef, []string, bool) {
-	return c.mergeArg(fs, stateDir, args, "off any queue", "off the queues", func(queue *zettelv1.MergeQueueStatus) []namedMerge {
-		var out []namedMerge
-		for _, off := range queue.GetOffQueue() {
-			out = append(out, namedMerge{name: off.GetName(), ref: off.GetWorkspace()})
-		}
-		return out
-	})
-}
-
-// namedMerge is one merge a queue's status lists, by its name.
-type namedMerge struct {
-	name string
-	ref  *workspacev1.WorkspaceRef
-}
-
-// mergeArg is the one reading of a merge verb's MERGE argument: `here`, the
-// calling workspace's own merge, or a NAME, matched against the merges LIST
-// reads off every queue's status, which must name exactly one. NONE and MANY
-// say in the failure where no merge, or more than one, was found.
-func (c *cliCall) mergeArg(fs *flag.FlagSet, stateDir *string, args []string, none, many string, list func(*zettelv1.MergeQueueStatus) []namedMerge) (string, *workspacev1.WorkspaceRef, []string, bool) {
-	positionals, ok := c.targetArgs(fs, stateDir, args, "merge")
-	if !ok {
-		return "", nil, nil, false
-	}
-	name := positionals[0]
-	if name == here {
-		ref, ok := c.calling()
-		return name, ref, positionals[1:], ok
+	name, ref, rest, ok := c.mergeArg(fs, stateDir, args)
+	if !ok || ref != nil {
+		return name, ref, rest, ok
 	}
 	resp, err := c.client.GetMergeQueueStatus(c.ctx, connect.NewRequest(&zettelv1.GetMergeQueueStatusRequest{}))
 	if err != nil {
@@ -2953,28 +2915,46 @@ func (c *cliCall) mergeArg(fs *flag.FlagSet, stateDir *string, args []string, no
 	}
 	var found []*workspacev1.WorkspaceRef
 	for _, queue := range success.GetQueues() {
-		for _, merge := range list(queue) {
-			if merge.name == name {
-				found = append(found, merge.ref)
+		for _, entry := range queue.GetEntries() {
+			if entry.GetName() == name {
+				found = append(found, entry.GetWorkspace())
 			}
 		}
 	}
 	switch len(found) {
 	case 0:
-		return "", nil, nil, c.failed("no merge %s is named %q", none, name)
+		return "", nil, nil, c.failed("no merge in any queue is named %q", name)
 	case 1:
-		return name, found[0], positionals[1:], true
+		return name, found[0], rest, true
 	}
-	return "", nil, nil, c.failed("%d merges %s are named %q", len(found), many, name)
+	return "", nil, nil, c.failed("%d merges in the queues are named %q", len(found), name)
+}
+
+// mergeArg is the one reading of a merge verb's MERGE argument, the first
+// positional: `here`, answered with the calling workspace's ref, or a merge's
+// NAME, answered as typed with no ref.
+func (c *cliCall) mergeArg(fs *flag.FlagSet, stateDir *string, args []string) (string, *workspacev1.WorkspaceRef, []string, bool) {
+	positionals, ok := c.targetArgs(fs, stateDir, args, "merge")
+	if !ok {
+		return "", nil, nil, false
+	}
+	name, rest := positionals[0], positionals[1:]
+	if name != here {
+		return name, nil, rest, true
+	}
+	ref, ok := c.calling()
+	return name, ref, rest, ok
 }
 
 // queueRequeue puts a merge that left its queue without landing back in line
-// as itself. Its placement defaults to the back.
+// as itself. Its placement defaults to the back. The daemon resolves the
+// merge's name, which may be of a merge the status leaves out
+// (zettel.v1.RequeueMergeRequest.merge).
 func queueRequeue(c *cliCall, args []string) int {
 	fs, stateDir := c.flags()
 	place := fs.String("placement", "back", "back, front or behind=MERGE")
 	model := fs.String("model", "", "the model the merge's session resumes under, from its login's catalog")
-	named, ref, rest, ok := c.offQueueArg(fs, stateDir, args)
+	named, ref, rest, ok := c.mergeArg(fs, stateDir, args)
 	if !ok {
 		return exitFailure
 	}
@@ -2989,7 +2969,10 @@ func queueRequeue(c *cliCall, args []string) int {
 	if !ok {
 		return exitFailure
 	}
-	req := &zettelv1.RequeueMergeRequest{Workspace: ref, Placement: where, Requester: requester}
+	req := &zettelv1.RequeueMergeRequest{Merge: &zettelv1.RequeueMergeRequest_Name{Name: named}, Placement: where, Requester: requester}
+	if ref != nil {
+		req.Merge = &zettelv1.RequeueMergeRequest_Workspace{Workspace: ref}
+	}
 	if *model != "" {
 		req.Model = &conversationv1.AgentModel{Name: *model}
 	}
@@ -2999,10 +2982,11 @@ func queueRequeue(c *cliCall, args []string) int {
 	})
 }
 
-// queueDiscard ends a merge's request standing off its queue.
+// queueDiscard ends a merge's request standing off its queue, named as
+// queueRequeue's is.
 func queueDiscard(c *cliCall, args []string) int {
 	fs, stateDir := c.flags()
-	named, ref, rest, ok := c.offQueueArg(fs, stateDir, args)
+	named, ref, rest, ok := c.mergeArg(fs, stateDir, args)
 	if !ok || len(rest) != 0 {
 		return exitFailure
 	}
@@ -3010,7 +2994,11 @@ func queueDiscard(c *cliCall, args []string) int {
 	if !ok {
 		return exitFailure
 	}
-	resp, err := c.client.DiscardMerge(c.ctx, connect.NewRequest(&zettelv1.DiscardMergeRequest{Workspace: ref, Requester: requester}))
+	req := &zettelv1.DiscardMergeRequest{Merge: &zettelv1.DiscardMergeRequest_Name{Name: named}, Requester: requester}
+	if ref != nil {
+		req.Merge = &zettelv1.DiscardMergeRequest_Workspace{Workspace: ref}
+	}
+	resp, err := c.client.DiscardMerge(c.ctx, connect.NewRequest(req))
 	return answerDescribed(c, resp, err, func(msg *zettelv1.DiscardMergeResponse) (string, error) {
 		return describeDiscardRefusal(named, msg.GetError())
 	})

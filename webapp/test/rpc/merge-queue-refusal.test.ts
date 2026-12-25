@@ -33,6 +33,7 @@ describe("requeueMergeRefusal", () => {
     { arm: "workspaceFinished", value: {}, want: "this merge's workspace is finished" },
     { arm: "notInCatalog", value: {}, want: "that model is not in this login's catalog" },
     { arm: "coldGated", value: {}, want: "this merge's workspace is parked at its cold gate; answer the gate first" },
+    { arm: "ambiguousName", value: { merges: 2 }, want: "2 merges off the queues share this name" },
   ])("words $arm", ({ arm, value, want }) => {
     expect(requeueMergeRefusal({ case: arm, value })).toBe(want);
   });
@@ -44,10 +45,11 @@ describe("requeueMergeRefusal", () => {
 
 describe("discardMergeRefusal", () => {
   it.each([
-    { arm: "unknownMerge", want: "this merge no longer holds a request" },
-    { arm: "stillQueued", want: "this merge is back in line; take it off the queue first" },
-  ])("words $arm", ({ arm, want }) => {
-    expect(discardMergeRefusal({ case: arm, value: {} })).toBe(want);
+    { arm: "unknownMerge", value: {}, want: "this merge no longer holds a request" },
+    { arm: "stillQueued", value: {}, want: "this merge is back in line; take it off the queue first" },
+    { arm: "ambiguousName", value: { merges: 2 }, want: "2 merges off the queues share this name" },
+  ])("words $arm", ({ arm, value, want }) => {
+    expect(discardMergeRefusal({ case: arm, value })).toBe(want);
   });
 
   it("refuses an arm this build has no sentence for as a malformed view", () => {

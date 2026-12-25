@@ -3747,3 +3747,23 @@ func TestCreateRefusesLandingEffectsOutsideAOneShot(t *testing.T) {
 		})
 	}
 }
+
+func TestAWorktreeStepThatStopsMovingFailsTheCreateNamingItsQuietSpell(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.git.createErr = &gitclient.Stalled{Args: []string{"worktree", "add"}, Dir: "/repo", Quiet: time.Minute}
+
+	// Act.
+	_, err := f.verbs.Create(context.Background(), standardSpec(t, f))
+
+	// Assert.
+	var stalled *gitclient.Stalled
+	if !errors.As(err, &stalled) || len(f.db.registered) != 0 {
+		t.Fatalf("Create() = %v with %d registered, want the stall and nothing registered", err, len(f.db.registered))
+	}
+	record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "error", Operation: opCreate,
+		Message: "the worktree step stopped making progress; git was killed and the create fails"})
+	if !ok || record.Context["quiet_ms"] != time.Minute.Milliseconds() {
+		t.Fatalf("no stall record carrying quiet_ms in %+v", f.log.logger.Records())
+	}
+}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"slices"
 	"testing"
-	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -162,74 +161,6 @@ func mergeStatusesTold(f *fakeFooter, ws ids.WorkspaceID) []string {
 	return out
 }
 
-func TestAWaitingMergesRebaseKeepsItInLineOnTheFooter(t *testing.T) {
-	// Arrange
-	w := newWaitingWorld(t, "ws-c")
-
-	// Act
-	w.land(t)
-	w.awaitPass(t)
-
-	// Assert
-	if got := mergeStatusesTold(w.h.footer, "ws-c"); !slices.Equal(got, []string{"merge_queued"}) {
-		t.Fatalf("ws-c's footer drew %v across the landing's rebase, want it in line throughout", got)
-	}
-	w.finish(t)
-}
-
-func TestAWaitingMergesRebaseShowsItsProgressOnItsStandingInLine(t *testing.T) {
-	// Arrange
-	w := newWaitingWorld(t, "ws-c")
-
-	// Act
-	w.land(t)
-	w.awaitPass(t)
-
-	// Assert
-	w.h.footer.mu.Lock()
-	var shown bool
-	for i, facts := range w.h.footer.facts {
-		if w.h.footer.told[i] == "ws-c" && facts.State == StateQueued && facts.Line.GetRebasing() != nil {
-			shown = true
-			if facts.QueuePlace != 2 || facts.QueueWaiting != 2 {
-				t.Errorf("the rebase's progress stood at enqueued %d/%d, want the place the queue drew behind ws-b (2/2)", facts.QueuePlace, facts.QueueWaiting)
-			}
-		}
-	}
-	w.h.footer.mu.Unlock()
-	if !shown {
-		t.Fatal("ws-c's footer never showed its rebase's progress on its standing in line")
-	}
-	w.finish(t)
-}
-
-func TestAHandoverCuttingAWaitingMergesRebaseChangesNoStatus(t *testing.T) {
-	// Arrange: ws-c's background rebase is parked mid-way when a handover
-	// holds the queue, and its command ends once the cut waits for it.
-	w := newWaitingWorld(t, "ws-c")
-	entered, release := w.git.holdRebase(w.dirs["ws-c"])
-	w.land(t)
-	receiveWithin(t, entered, "ws-c's background rebase starting")
-
-	w.h.o.onGitStopWait = func() { close(release) }
-
-	// Act: the handover's cut waits for the parked command, which then ends.
-	w.h.standing.set(false)
-	serves, _ := w.h.o.followStandingOnce(context.Background(), true)
-	w.awaitPass(t)
-	w.h.standing.set(true)
-	w.h.o.followStandingOnce(context.Background(), serves)
-	if err := w.h.o.AdoptWorkspace(context.Background(), "ws-c"); err != nil {
-		t.Fatalf("taking ws-c's merges back after the handover = %v", err)
-	}
-
-	// Assert
-	if got := mergeStatusesTold(w.h.footer, "ws-c"); !slices.Equal(got, []string{"merge_queued"}) {
-		t.Fatalf("ws-c's footer drew %v across the handover, want it in line throughout", got)
-	}
-	w.finish(t)
-}
-
 func TestAHandoverChangesNoStatusOfTheRunningMerge(t *testing.T) {
 	// Arrange: the head holds in its gate.
 	c, done, release := headHeldInGate(t)
@@ -270,37 +201,20 @@ func TestARunningMergeThatGoesBackInLineStillSaysSo(t *testing.T) {
 }
 
 func TestPublishFacts(t *testing.T) {
-	queued := int64(1_700_000_000_000)
 	line := rebaseCommandLine("pick abc123 a commit")
 	tests := []struct {
 		name       string
 		background bool
-		resolving  bool
-		standing   *footer.MergeFacts
-		wantState  string
-		wantStep   footer.MergeStep
-		wantPlace  int
-		wantSilent bool
 	}{
-		{name: "a head's step is published as its own", wantState: StateMerging, wantStep: footer.StepRebasing},
-		{name: "a resolving rebase stands out of line and publishes its step", background: true, resolving: true,
-			wantState: StateMerging, wantStep: footer.StepRebasing},
-		{name: "a waiting member's rebase annotates its standing in line", background: true,
-			standing:  &footer.MergeFacts{State: StateQueued, QueuedAt: time.UnixMilli(queued), Step: footer.StepEnqueued, QueuePlace: 2, QueueWaiting: 3},
-			wantState: StateQueued, wantStep: footer.StepEnqueued, wantPlace: 2},
-		{name: "a waiting member with no standing drawn publishes nothing", background: true, wantSilent: true},
-		{name: "a waiting member whose standing is not in line publishes nothing", background: true,
-			standing: &footer.MergeFacts{State: StateFailed}, wantSilent: true},
+		{name: "a head's step is published as its own"},
+		{name: "a resolving rebase stands out of line and publishes its step", background: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			r := steppedRun(h)
-			r.queuedMS, r.background, r.resolving = queued, tt.background, tt.resolving
-			if tt.standing != nil {
-				h.o.publish(h.repoKey(), theWorkspace, *tt.standing)
-			}
+			r.queuedMS, r.background = 1_700_000_000_000, tt.background
 			before := len(h.footer.facts)
 
 			// Act
@@ -310,51 +224,8 @@ func TestPublishFacts(t *testing.T) {
 			h.footer.mu.Lock()
 			told := h.footer.facts[before:]
 			h.footer.mu.Unlock()
-			if tt.wantSilent {
-				if len(told) != 0 {
-					t.Fatalf("published %+v, want nothing", told)
-				}
-				if !loggedLike(h, logLike{level: "error", op: "daemon.merge.rebase_waiting", text: "has no standing in line drawn",
-					context: map[string]string{"workspace": string(theWorkspace), "repo": string(h.repoKey()), "step": string(footer.StepRebasing)}}) {
-					t.Fatalf("records = %+v, want the missing standing at ERROR with its context", h.logs.Records())
-				}
-				return
-			}
-			if len(told) != 1 {
-				t.Fatalf("published %d facts, want one", len(told))
-			}
-			got := told[0]
-			if got.State != tt.wantState || got.Step != tt.wantStep || got.QueuePlace != tt.wantPlace || got.Line != line {
-				t.Fatalf("published %+v, want state %s at step %s, place %d, with the rebase's line", got, tt.wantState, tt.wantStep, tt.wantPlace)
-			}
-			if r.currentStep() != footer.StepRebasing {
-				t.Fatalf("the run stands at %s, want its own step kept as rebasing", r.currentStep())
-			}
-		})
-	}
-}
-
-func TestInLine(t *testing.T) {
-	tests := []struct {
-		name                  string
-		background, resolving bool
-		want                  bool
-	}{
-		{name: "a head runs out of line", want: false},
-		{name: "a waiting member's rebase stays in line", background: true, want: true},
-		{name: "the resolving-conflicts slot's rebase stands out of line", background: true, resolving: true, want: false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Arrange
-			r := &run{background: tt.background, resolving: tt.resolving}
-
-			// Act
-			got := r.inLine()
-
-			// Assert
-			if got != tt.want {
-				t.Fatalf("inLine() = %v, want %v", got, tt.want)
+			if len(told) != 1 || told[0].State != StateMerging || told[0].Step != footer.StepRebasing || told[0].Line != line {
+				t.Fatalf("published %+v, want one merging fact at the rebasing step with the rebase's line", told)
 			}
 		})
 	}

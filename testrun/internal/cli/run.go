@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -147,11 +148,15 @@ func Abort(ctx context.Context, log *run.Log, ev *events.Emitter, a Args, format
 
 // aborted ends a run that stops before it plans: the failure is logged and
 // stated as the run's last event (testrun.v1.TestRunAborted), so no run leaves
-// its caller without its end. It answers the run's exit status.
+// its caller without its end. An abort whose cause is the tree's own fault says
+// so (reuse.OnlyTreeFaults). It answers the run's exit status.
 func aborted(log *run.Log, ev *events.Emitter, selection, format string, args ...any) int {
 	detail := fmt.Sprintf(format, args...)
 	log.Errorf("%s", detail)
-	ev.Aborted(selection, detail)
+	ev.Aborted(selection, detail, slices.ContainsFunc(args, func(arg any) bool {
+		err, ok := arg.(error)
+		return ok && reuse.OnlyTreeFaults(err)
+	}))
 	return 1
 }
 

@@ -27,7 +27,7 @@ func (o *orchestrator) queueHeld(ctx context.Context, repo wsm.RepoKey) (bool, e
 }
 
 // speculationHeld reports whether REPO's queue may start no new SPECULATIVE
-// work behind its head now -- a chain's extension, a waiting merge's rebase:
+// work behind its head now -- a chain's extension:
 // it is paused, a handover holds it, a fix is dispatched for the deploy its
 // check is owed of (owner ruling, 2026-11-14), or the lead's remediation
 // finish stands. While the intake only assesses, that work goes on: most

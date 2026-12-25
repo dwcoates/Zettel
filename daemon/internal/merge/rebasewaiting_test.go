@@ -18,12 +18,9 @@ import (
 
 // waitingWorld is a queue of the head, the merge behind it (ws-b), which
 // heads the line once the head lands, and the waiting members named queued
-// behind ws-b; the members' rebases and the passes' ends are reported on
-// channels. The head is held inside its gate until land.
+// behind ws-b. The head is held inside its gate until land.
 type waitingWorld struct {
 	*chain
-	rebased     chan ids.WorkspaceID
-	passes      chan wsm.RepoKey
 	releaseHead chan struct{}
 	done        <-chan error
 }
@@ -31,9 +28,7 @@ type waitingWorld struct {
 func newWaitingWorld(t *testing.T, waiting ...ids.WorkspaceID) *waitingWorld {
 	t.Helper()
 	c := newChain(t)
-	w := &waitingWorld{chain: c, rebased: make(chan ids.WorkspaceID, 16), passes: make(chan wsm.RepoKey, 16)}
-	c.h.o.onWaitingRebased = func(ws ids.WorkspaceID) { w.rebased <- ws }
-	c.h.o.onWaitingPass = func(repo wsm.RepoKey) { w.passes <- repo }
+	w := &waitingWorld{chain: c}
 	enqueue(t, c.h)
 	c.queue(t, "ws-b", "b1")
 	for i, ws := range waiting {
@@ -71,10 +66,14 @@ func (w *waitingWorld) land(t *testing.T) {
 	}
 }
 
-// awaitPass waits for one pass over the waiting members to end.
-func (w *waitingWorld) awaitPass(t *testing.T) {
+// strand puts WS out of line resolving a waiting merge's conflict, as the
+// build that still rebased waiting merges recorded one.
+func (w *waitingWorld) strand(t *testing.T, ws ids.WorkspaceID) {
 	t.Helper()
-	receiveWithin(t, w.passes, "a pass over the waiting members ending")
+	if _, err := w.h.db.StepAsideMerge(context.Background(), w.h.repoKey(), ws, wsm.MergeAsideWaitingConflicts); err != nil {
+		t.Fatalf("StepAsideMerge: %v", err)
+	}
+	w.h.o.registerRemediation(ws, &remediation{repo: w.h.repoKey(), waiting: true})
 }
 
 // finish drains the queue.
@@ -83,205 +82,25 @@ func (w *waitingWorld) finish(t *testing.T) {
 	w.drain(t)
 }
 
-func TestALandingRebasesEveryWaitingMergeOntoTheNewTip(t *testing.T) {
-	// Arrange
+func TestALandingLeavesEveryWaitingMergeOnItsBase(t *testing.T) {
+	// Arrange: C's commit would conflict with what the head lands.
 	w := newWaitingWorld(t, "ws-c", "ws-d")
+	w.git.conflict("w1", "a1", "x.go")
 
 	// Act
 	w.land(t)
-	w.awaitPass(t)
+	w.settle(t, "everything the landing started ending")
 
 	// Assert
-	for ws, want := range map[ids.WorkspaceID]string{"ws-c": "a1+base+w1", "ws-d": "a1+base+w2"} {
+	for ws, want := range map[ids.WorkspaceID]string{"ws-b": "b1+base", "ws-c": "base+w1", "ws-d": "base+w2"} {
 		if got := w.git.tree("b-" + string(ws)); got != want {
-			t.Errorf("%s holds %s after the landing, want %s", ws, got, want)
+			t.Errorf("%s holds %s after the landing, want its base kept (%s)", ws, got, want)
+		}
+		if entry := w.entryOf(t, ws); entry.State != wsm.MergeQueued || entry.Aside != wsm.MergeAsideNone {
+			t.Errorf("%s = %+v, want it still waiting in line", ws, entry)
 		}
 	}
 	w.finish(t)
-}
-
-func TestALandingRebasesTheWaitingMergesOnceItCommitsWhileItsDeployStillRuns(t *testing.T) {
-	// Arrange: the head's deploy hook is held, so the head stands committed
-	// and still deploying.
-	c := newChain(t)
-	c.h.mu.Lock()
-	c.h.config.Deploy = forUsers(anyTarget(scriptHookOf(checkScript)))
-	c.h.mu.Unlock()
-	passes := make(chan wsm.RepoKey, 16)
-	c.h.o.onWaitingPass = func(repo wsm.RepoKey) { passes <- repo }
-	enqueue(t, c.h)
-	c.queue(t, "ws-b", "b1")
-	c.queue(t, "ws-c", "w1")
-	deploying, release := c.h.hooks.hold(c.h.scriptAt(checkScript), c.dirs[theWorkspace])
-	done := admitAsync(c.h, context.Background())
-	receiveWithin(t, deploying, "the head's deploy hook starting")
-
-	// Act
-	receiveWithin(t, passes, "a pass over the waiting members ending while the head deploys")
-
-	// Assert
-	if got, want := c.git.tree("b-ws-c"), "a1+base+w1"; got != want {
-		t.Errorf("ws-c holds %s while the head deploys, want %s", got, want)
-	}
-	close(release)
-	if err := <-done; err != nil {
-		t.Fatalf("the head ended on: %v", err)
-	}
-	c.drain(t)
-}
-
-func TestAWaitingMergesRebaseIsCountedFromWhenItWasQueued(t *testing.T) {
-	// Arrange
-	w := newWaitingWorld(t, "ws-c")
-
-	// Act
-	w.land(t)
-	w.awaitPass(t)
-
-	// Assert
-	w.h.footer.mu.Lock()
-	var told int
-	for i, facts := range w.h.footer.facts {
-		if w.h.footer.told[i] != "ws-c" || (facts.State != StateQueued && facts.State != StateMerging) {
-			continue
-		}
-		told++
-		if facts.QueuedAt.UnixMilli() <= 0 {
-			t.Errorf("ws-c was told %s at step %s with no queue instant", facts.State, facts.Step)
-		}
-	}
-	w.h.footer.mu.Unlock()
-	if told == 0 {
-		t.Fatal("ws-c's footer was told no merge in line or in flight")
-	}
-	w.finish(t)
-}
-
-func TestAWaitingMergeWithNoQueueInstantIsNotRebasedAndSaysSo(t *testing.T) {
-	// Arrange
-	h := newHarness(t)
-	entry := wsm.MergeQueueEntry{Workspace: "ws-c", Repo: h.repoKey(), State: wsm.MergeQueued}
-
-	// Act
-	h.o.rebaseWaitingMember(context.Background(), h.repoKey(), entry)
-
-	// Assert
-	rec, ok := h.recordFor("error", "daemon.merge.rebase_waiting")
-	if !ok || rec.Context["workspace"] != "ws-c" || rec.Context["error"] == nil {
-		t.Fatalf("records = %+v, want the waiting merge's missing queue instant at ERROR", h.logs.Records())
-	}
-	if h.footer.toldTo("ws-c") {
-		t.Fatal("ws-c's footer was told a merge whose rebase never started")
-	}
-}
-
-func TestWaitingMergesAreRebasedOneAtATimeInQueueOrder(t *testing.T) {
-	// Arrange: the head's deploy hook is held, so the head stands committed
-	// and still in line while the pass reads the queue. Without the hold the
-	// head can leave the line first, and the pass then starts at ws-b as the
-	// new head and never rebases it.
-	c := newChain(t)
-	c.h.mu.Lock()
-	c.h.config.Deploy = forUsers(anyTarget(scriptHookOf(checkScript)))
-	c.h.mu.Unlock()
-	rebased := make(chan ids.WorkspaceID, 16)
-	passes := make(chan wsm.RepoKey, 16)
-	c.h.o.onWaitingRebased = func(ws ids.WorkspaceID) { rebased <- ws }
-	c.h.o.onWaitingPass = func(repo wsm.RepoKey) { passes <- repo }
-	enqueue(t, c.h)
-	c.queue(t, "ws-b", "b1")
-	c.queue(t, "ws-c", "w1")
-	c.queue(t, "ws-d", "w2")
-	deploying, release := c.h.hooks.hold(c.h.scriptAt(checkScript), c.dirs[theWorkspace])
-	done := admitAsync(c.h, context.Background())
-	receiveWithin(t, deploying, "the head's deploy hook starting")
-
-	// Act: a pass's end is reported after every rebase of that pass, so the
-	// three notifications are already buffered once it ends.
-	receiveWithin(t, passes, "a pass over the waiting members ending while the head deploys")
-
-	// Assert
-	first := receiveWithin(t, rebased, "the first waiting merge's rebase")
-	second := receiveWithin(t, rebased, "the second waiting merge's rebase")
-	third := receiveWithin(t, rebased, "the third waiting merge's rebase")
-	if first != "ws-b" || second != "ws-c" || third != "ws-d" {
-		t.Fatalf("rebased %s, %s, %s, want ws-b, ws-c, ws-d", first, second, third)
-	}
-	close(release)
-	if err := <-done; err != nil {
-		t.Fatalf("the head ended on: %v", err)
-	}
-	c.drain(t)
-}
-
-func TestAWaitingMergeRunsNoTests(t *testing.T) {
-	// Arrange
-	w := newWaitingWorld(t, "ws-c")
-
-	// Act
-	w.land(t)
-	w.awaitPass(t)
-
-	// Assert
-	if got := w.runner.ran(w.dirs["ws-c"]); got != 0 {
-		t.Fatalf("the waiting merge ran its gate %d times, want none", got)
-	}
-	w.finish(t)
-}
-
-func TestAWaitingMergesConflictStepsItAsideForTheResolvingSlot(t *testing.T) {
-	// Arrange: C's commit conflicts with what the head lands.
-	w := newWaitingWorld(t, "ws-c")
-	w.git.conflict("w1", "a1", "x.go")
-
-	// Act
-	w.land(t)
-	w.awaitPass(t)
-
-	// Assert
-	if got := w.prompts("ws-c", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); got != 0 {
-		t.Fatalf("C's session got %d conflict prompts from its git-only rebase, want none", got)
-	}
-	entry := w.entryOf(t, "ws-c")
-	if entry.State != wsm.MergeRemediating || entry.Aside != wsm.MergeAsideWaitingConflicts || entry.Slot != wsm.MergeSlotResolvingConflicts {
-		t.Fatalf("C's entry = %+v, want it out of line holding the resolving-conflicts slot", entry)
-	}
-	if standing, _ := w.git.RebaseInProgress(context.Background(), w.dirs["ws-c"]); standing {
-		t.Fatal("the conflicted rebase still stands in C's worktree")
-	}
-	if got := w.git.tree("b-ws-c"); got != "base+w1" {
-		t.Fatalf("C holds %s, want its base kept (base+w1)", got)
-	}
-	w.h.db.mu.Lock()
-	_, held := w.h.db.leases["ws-c"]
-	w.h.db.mu.Unlock()
-	if held {
-		t.Fatal("C's lease outlived its git-only rebase")
-	}
-	if !w.recorded("info", "daemon.merge.rebase_waiting", "the merge holds the resolving-conflicts slot") {
-		t.Fatal("the step aside was not recorded")
-	}
-}
-
-func TestEveryWaitingConflictResolvesAtOnce(t *testing.T) {
-	// Arrange: C's and D's commits both conflict with what the head lands.
-	w := newWaitingWorld(t, "ws-c", "ws-d")
-	w.git.conflict("w1", "a1", "x.go")
-	w.git.conflict("w2", "a1", "y.go")
-
-	// Act
-	w.land(t)
-	w.awaitPass(t)
-
-	// Assert: neither waits for the other (owner ruling, 2026-11-14).
-	for _, ws := range []ids.WorkspaceID{"ws-c", "ws-d"} {
-		if got := w.entryOf(t, ws).Slot; got != wsm.MergeSlotResolvingConflicts {
-			t.Fatalf("%s = %s, want it resolving its conflicts", ws, got)
-		}
-	}
-	if w.recorded("info", "daemon.merge.rebase_waiting", "waits out of line for the resolving-conflicts slot") {
-		t.Fatal("a conflicted merge was recorded waiting for another to resolve")
-	}
 }
 
 func TestTheResolvingSlotsHolderResolvesInItsSessionAndReturnsToTheLine(t *testing.T) {
@@ -289,7 +108,7 @@ func TestTheResolvingSlotsHolderResolvesInItsSessionAndReturnsToTheLine(t *testi
 	w := newWaitingWorld(t, "ws-c")
 	w.git.conflict("w1", "a1", "x.go")
 	w.land(t)
-	w.awaitPass(t)
+	w.strand(t, "ws-c")
 
 	// Act
 	w.h.o.resolveWaiting(context.Background(), w.h.repoKey(), "ws-c")
@@ -322,7 +141,7 @@ func TestABusyResolvingSlotHolderReturnsToTheLineAndSaysSo(t *testing.T) {
 	w := newWaitingWorld(t, "ws-c")
 	w.git.conflict("w1", "a1", "x.go")
 	w.land(t)
-	w.awaitPass(t)
+	w.strand(t, "ws-c")
 	w.h.freeness.mu.Lock()
 	w.h.freeness.busyWS = map[ids.WorkspaceID]bool{"ws-c": true}
 	w.h.freeness.mu.Unlock()
@@ -345,7 +164,7 @@ func TestAResolvingSlotHolderWithAnotherRunReturnsToTheLineWithoutThatRunsLease(
 	w := newWaitingWorld(t, "ws-c")
 	w.git.conflict("w1", "a1", "x.go")
 	w.land(t)
-	w.awaitPass(t)
+	w.strand(t, "ws-c")
 	other, err := w.h.db.AcquireLease(context.Background(), "ws-c", wsm.HolderMerge, wsm.PolicyHold)
 	if err != nil {
 		t.Fatalf("AcquireLease: %v", err)
@@ -377,102 +196,6 @@ func TestAResolvingSlotHolderWithAnotherRunReturnsToTheLineWithoutThatRunsLease(
 	}
 }
 
-func TestAConflictedWaitingMergeWhoseStepAsideFailsKeepsItsPlaceAndSaysSo(t *testing.T) {
-	// Arrange: C's commit conflicts; the store refuses its step aside.
-	w := newWaitingWorld(t, "ws-c")
-	w.git.conflict("w1", "a1", "x.go")
-	w.h.db.mu.Lock()
-	w.h.db.stepAsideErr = errors.New("the store is unwell")
-	w.h.db.mu.Unlock()
-
-	// Act
-	w.land(t)
-	w.awaitPass(t)
-
-	// Assert
-	if got := w.entryOf(t, "ws-c"); got.State != wsm.MergeQueued {
-		t.Fatalf("C = %+v, want it still waiting in its place", got)
-	}
-	if !w.recorded("error", "daemon.merge.rebase_waiting", "could not step the conflicted waiting merge aside") {
-		t.Fatal("the failed step aside was not recorded at ERROR")
-	}
-	if standing, _ := w.git.RebaseInProgress(context.Background(), w.dirs["ws-c"]); standing {
-		t.Fatal("the conflicted rebase still stands in C's worktree")
-	}
-}
-
-func TestABusyWaitingMergeIsSkippedAndSaysSo(t *testing.T) {
-	// Arrange: C's workspace has a turn in flight.
-	w := newWaitingWorld(t, "ws-c")
-	w.h.freeness.mu.Lock()
-	w.h.freeness.busyWS = map[ids.WorkspaceID]bool{"ws-c": true}
-	w.h.freeness.mu.Unlock()
-
-	// Act
-	w.land(t)
-	w.awaitPass(t)
-
-	// Assert
-	if got := w.git.tree("b-ws-c"); got != "base+w1" {
-		t.Fatalf("the busy merge holds %s, want its base kept (base+w1)", got)
-	}
-	if !w.recorded("info", "daemon.merge.rebase_waiting", "a waiting merge's workspace is busy") {
-		t.Fatal("the skip was not recorded")
-	}
-	w.h.freeness.mu.Lock()
-	w.h.freeness.busyWS = nil
-	w.h.freeness.mu.Unlock()
-	w.finish(t)
-}
-
-func TestAWaitingMergeHeldByAnotherLeaseIsSkippedAtInfo(t *testing.T) {
-	// Arrange: a shim restart holds C's workspace.
-	w := newWaitingWorld(t, "ws-c")
-	restart, err := w.h.db.AcquireLease(context.Background(), "ws-c", wsm.HolderRestart, wsm.PolicyHold)
-	if err != nil {
-		t.Fatalf("AcquireLease: %v", err)
-	}
-
-	// Act
-	w.land(t)
-	w.awaitPass(t)
-
-	// Assert
-	if got := w.git.tree("b-ws-c"); got != "base+w1" {
-		t.Fatalf("the held merge holds %s, want its base kept (base+w1)", got)
-	}
-	if !w.recorded("info", "daemon.merge.rebase_waiting", "a waiting merge's workspace is held by another lease") {
-		t.Fatal("the skip was not recorded at INFO")
-	}
-	if w.recorded("error", "daemon.merge.rebase_waiting", "") {
-		t.Fatal("the skip was recorded at ERROR")
-	}
-	if err := w.h.db.ReleaseLease(context.Background(), restart.ID); err != nil {
-		t.Fatalf("ReleaseLease: %v", err)
-	}
-	w.finish(t)
-}
-
-func TestAWaitingMergesRebaseKeepsItsPlaceInLine(t *testing.T) {
-	// Arrange
-	w := newWaitingWorld(t, "ws-c")
-
-	// Act
-	w.land(t)
-	w.awaitPass(t)
-
-	// Assert
-	stored, err := w.h.db.MergeQueue(context.Background(), w.h.repoKey())
-	if err != nil {
-		t.Fatal(err)
-	}
-	line := inLine(stored)
-	if len(line) != 2 || line[1].Workspace != "ws-c" || line[1].State != wsm.MergeQueued {
-		t.Fatalf("queue after the rebase = %+v, want ws-c still waiting second", line)
-	}
-	w.finish(t)
-}
-
 // TestTheDaemonsExitKeepsAResolvingRebaseItsConflictTurnWorksOn: the turn
 // handed over is recorded on C's entry before it starts, so the exit leaves
 // the rebase standing with whatever the turn resolves, for the next run to
@@ -484,7 +207,7 @@ func TestTheDaemonsExitKeepsAResolvingRebaseItsConflictTurnWorksOn(t *testing.T)
 	w := newWaitingWorld(t, "ws-c")
 	w.git.conflict("w1", "a1", "x.go")
 	w.land(t)
-	w.awaitPass(t)
+	w.strand(t, "ws-c")
 	prompted := make(chan struct{})
 	var turn ids.TurnID
 	w.h.queue.mu.Lock()
@@ -539,32 +262,7 @@ func TestTheDaemonsExitKeepsAResolvingRebaseItsConflictTurnWorksOn(t *testing.T)
 	}
 }
 
-func TestAWaitingRebaseGitRefusesOverChangesKeepsItsBaseAndPromptsNothing(t *testing.T) {
-	// Arrange: git refuses C's rebase over changes its clean check missed.
-	w := newWaitingWorld(t, "ws-c")
-	w.git.refuseDirty(w.dirs["ws-c"], 1)
-
-	// Act
-	w.land(t)
-	w.awaitPass(t)
-
-	// Assert
-	if got := w.git.tree("b-ws-c"); got != "base+w1" {
-		t.Fatalf("C holds %s, want its base kept (base+w1)", got)
-	}
-	if got := w.prompts("ws-c", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); got != 0 {
-		t.Fatalf("C's session got %d prompts, want none from a git-only rebase", got)
-	}
-	if !w.recorded("info", "daemon.merge.rebase_waiting", "a waiting merge's worktree is not ready to rebase") {
-		t.Fatal("the kept base was not recorded")
-	}
-	if got := w.entryOf(t, "ws-c"); got.State != wsm.MergeQueued {
-		t.Fatalf("C = %+v, want it still waiting in its place", got)
-	}
-	w.finish(t)
-}
-
-func TestAWaitingMergesFreenessIsReadOnlyUnderItsLease(t *testing.T) {
+func TestAResolvingMergesFreenessIsReadOnlyUnderItsLease(t *testing.T) {
 	// Arrange: every freeness read of C records whether C's lease was held.
 	w := newWaitingWorld(t, "ws-c")
 	var mu sync.Mutex
@@ -583,11 +281,13 @@ func TestAWaitingMergesFreenessIsReadOnlyUnderItsLease(t *testing.T) {
 	}
 	w.h.freeness.mu.Unlock()
 
-	// Act
 	w.land(t)
-	w.awaitPass(t)
+	w.strand(t, "ws-c")
 
-	// Assert: the hook watches the pass alone; the queue's drain reads
+	// Act
+	w.h.o.resolveWaiting(context.Background(), w.h.repoKey(), "ws-c")
+
+	// Assert: the hook watches the resolving rebase alone; the queue's drain reads
 	// freeness with the store's lock held.
 	w.h.freeness.mu.Lock()
 	w.h.freeness.onFree = nil
@@ -628,7 +328,7 @@ func TestAResolvingSlotHolderThisDaemonNoLongerServesTakesNothing(t *testing.T) 
 	w := newWaitingWorld(t, "ws-c")
 	w.git.conflict("w1", "a1", "x.go")
 	w.land(t)
-	w.awaitPass(t)
+	w.strand(t, "ws-c")
 	w.h.standing.mu.Lock()
 	w.h.standing.notServed["ws-c"] = true
 	w.h.standing.mu.Unlock()
@@ -660,7 +360,7 @@ func TestTheDaemonsExitLeavesAResolvingRebaseStandingWhileItsTurnStillWorks(t *t
 	w := newWaitingWorld(t, "ws-c")
 	w.git.conflict("w1", "a1", "x.go")
 	w.land(t)
-	w.awaitPass(t)
+	w.strand(t, "ws-c")
 	prompted := make(chan struct{})
 	w.h.queue.mu.Lock()
 	w.h.queue.onSubmit = func(sub promptqueue.Submission) {
@@ -708,7 +408,7 @@ func TestAResolvingRebaseClearsARebaseACutRunLeftStandingOnceFree(t *testing.T) 
 	w := newWaitingWorld(t, "ws-c")
 	w.git.conflict("w1", "a1", "x.go")
 	w.land(t)
-	w.awaitPass(t)
+	w.strand(t, "ws-c")
 	dir := w.dirs["ws-c"]
 	w.git.cmu.Lock()
 	w.git.rebases[dir] = &chainRebase{branch: "b-ws-c"}
@@ -965,7 +665,7 @@ func TestSettleStandingRebaseFailures(t *testing.T) {
 	}
 }
 
-func TestAWaitingMergeContinuesAndKeepsTheRebaseItsOwnRepairResolvedOnceTheTargetMoved(t *testing.T) {
+func TestAResolvingMergeContinuesAndKeepsTheRebaseItsOwnRepairResolvedOnceTheTargetMoved(t *testing.T) {
 	// Arrange: C's worktree holds the rebase its own conflict repair
 	// resolved onto the target's tip, which the head's landing then moves.
 	w := newWaitingWorld(t, "ws-c")
@@ -974,9 +674,11 @@ func TestAWaitingMergeContinuesAndKeepsTheRebaseItsOwnRepairResolvedOnceTheTarge
 	w.git.standResolved(dir, resolvedOn)
 	w.h.db.carryResolved(t, w.h.repoKey(), "ws-c", &wsm.ResolvedRebase{Tip: resolvedOn, BranchHead: original, Turn: "turn-c"})
 
-	// Act
 	w.land(t)
-	w.awaitPass(t)
+	w.strand(t, "ws-c")
+
+	// Act
+	w.h.o.resolveWaiting(context.Background(), w.h.repoKey(), "ws-c")
 
 	// Assert
 	if standing, _ := w.git.RebaseInProgress(context.Background(), dir); standing {
@@ -1004,32 +706,5 @@ func TestAWaitingMergeContinuesAndKeepsTheRebaseItsOwnRepairResolvedOnceTheTarge
 	}
 	if n := w.prompts("ws-c", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR); n != 0 {
 		t.Fatalf("C's session got %d conflict prompts, want none", n)
-	}
-}
-
-func TestAWaitingMergeWhoseResolvedRebaseMeetsAConflictGitOnlyLeavesItStanding(t *testing.T) {
-	// Arrange: C's resolved rebase stands with a later commit that
-	// conflicts, which a git-only pass cannot resolve.
-	w := newWaitingWorld(t, "ws-c")
-	w.git.commitOn("b-ws-c", "w2")
-	w.git.conflict("w2", "base", "y.go")
-	dir, resolvedOn := w.dirs["ws-c"], w.git.ref("master")
-	w.git.standResolved(dir, resolvedOn)
-	w.h.db.carryResolved(t, w.h.repoKey(), "ws-c", &wsm.ResolvedRebase{Tip: resolvedOn, BranchHead: w.git.ref("b-ws-c"), Turn: "turn-c"})
-
-	// Act
-	w.land(t)
-	w.awaitPass(t)
-
-	// Assert
-	w.git.cmu.Lock()
-	aborts := w.git.aborts
-	w.git.cmu.Unlock()
-	if aborts != 0 {
-		t.Fatalf("aborts = %d, want the resolved rebase left standing", aborts)
-	}
-	if !loggedLike(w.h, logLike{level: "info", op: "daemon.merge.rebase_waiting", text: "the rebase its own repair resolved is left standing with its resolution",
-		context: map[string]string{"workspace": "ws-c", "kept": "true"}}) {
-		t.Fatal("leaving the resolved rebase standing was not recorded with its context")
 	}
 }

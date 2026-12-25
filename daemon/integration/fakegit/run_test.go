@@ -722,6 +722,40 @@ func TestRevListCountsTheRange(t *testing.T) {
 	}
 }
 
+func TestRevListFirstParentLeavesOutWhatAMergeBroughtIn(t *testing.T) {
+	// Arrange: feature has a commit of its own on either side of its merge of
+	// other, which has one.
+	s, repo, dir := world(t)
+	base := repo.BranchHeads["main"]
+	repo.AddBranch("feature", base)
+	repo.AddBranch("other", base)
+	before := s.AddCommit(repo, "feature", "before", []string{base}, []string{"a.txt"})
+	brought := s.AddCommit(repo, "other", "brought", []string{base}, []string{"b.txt"})
+	merge := s.AddCommit(repo, "feature", "merge other", []string{before.SHA, brought.SHA}, nil)
+	after := s.AddCommit(repo, "feature", "after", []string{merge.SHA}, []string{"c.txt"})
+
+	// Act.
+	got := Run(s, "/", []string{"-C", dir, "rev-list", "--first-parent", "--no-merges", "--end-of-options", "main..feature"})
+
+	// Assert.
+	if want := before.SHA + "\n" + after.SHA + "\n"; got.Exit != 0 || got.Stdout != want {
+		t.Fatalf("rev-list --first-parent = %+v, want %q", got, want)
+	}
+}
+
+func TestRevListFirstParentOfAnEmptyRangeListsNothing(t *testing.T) {
+	// Arrange.
+	s, _, dir := world(t)
+
+	// Act.
+	got := Run(s, "/", []string{"-C", dir, "rev-list", "--first-parent", "main..main"})
+
+	// Assert.
+	if got.Exit != 0 || got.Stdout != "" {
+		t.Fatalf("rev-list --first-parent = %+v, want nothing", got)
+	}
+}
+
 func TestCherryMarksEachCommitByWhetherUpstreamHoldsItsPatch(t *testing.T) {
 	tests := []struct {
 		name string

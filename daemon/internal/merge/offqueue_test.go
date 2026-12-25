@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -481,7 +482,8 @@ func TestEveryExitCauseKeepsOrEndsItsRequest(t *testing.T) {
 type landedScript struct {
 	branchGone bool
 	ancestor   bool
-	equivalent bool
+	// ownLanded is a commit of the branch's own landed under another commit.
+	ownLanded bool
 }
 
 // offQueueLandedHarness evicts the harness's own merge and scripts git as
@@ -503,7 +505,7 @@ func offQueueLandedHarness(t *testing.T, script landedScript) (*harness, string)
 		h.git.ancestry = map[string]bool{}
 	}
 	h.git.ancestry["b1>m1"] = script.ancestor
-	h.git.patchEquivalent = map[string]bool{"m1>b1": script.equivalent}
+	h.git.ownLanded = map[string]bool{"m1>b1": script.ownLanded}
 	return h, branch
 }
 
@@ -538,7 +540,7 @@ func TestAMergeOffItsQueueWithWorkOnMasterIsNotDrawn(t *testing.T) {
 		wantShown bool
 	}{
 		{name: "a branch master holds by ancestry is left out", script: landedScript{ancestor: true}},
-		{name: "a branch with one patch-equivalent commit among unlanded ones is left out", script: landedScript{equivalent: true}},
+		{name: "a branch with one commit of its own landed among unlanded ones is left out", script: landedScript{ownLanded: true}},
 		{name: "a branch with nothing landed is drawn", wantShown: true},
 		{name: "a branch that is gone is left out", script: landedScript{branchGone: true}},
 	}
@@ -593,17 +595,126 @@ func TestAMergeWhoseWorkspaceEndedWhileItWasJudgedIsDropped(t *testing.T) {
 	}
 }
 
+// offQueueVerbs are the two actions on a merge off its queue, by its
+// workspace.
+var offQueueVerbs = []struct {
+	name string
+	act  func(h *harness, ws ids.WorkspaceID) error
+}{
+	{name: "requeue", act: func(h *harness, ws ids.WorkspaceID) error {
+		_, err := h.o.Requeue(context.Background(), Requeue{Workspace: ws, By: RequestedByUser})
+		return err
+	}},
+	{name: "discard", act: func(h *harness, ws ids.WorkspaceID) error { return h.o.Discard(context.Background(), ws) }},
+}
+
 func TestAHiddenMergeOffItsQueueIsStillRequeuedByName(t *testing.T) {
-	// Arrange.
-	h, _ := offQueueLandedHarness(t, landedScript{equivalent: true})
+	for _, verb := range offQueueVerbs {
+		for _, hidden := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, hidden %v", verb.name, hidden), func(t *testing.T) {
+				// Arrange
+				h, _ := offQueueLandedHarness(t, landedScript{ownLanded: hidden})
+				h.o.refreshOffQueueLanded(context.Background())
+				if drawnOffQueue(h) == hidden {
+					t.Fatalf("drawn %v, want hidden %v", !hidden, hidden)
+				}
+
+				// Act
+				ws, err := h.o.OffQueueMergeNamed(context.Background(), h.db.workspaces[theWorkspace].Name)
+				if err != nil || ws != theWorkspace {
+					t.Fatalf("OffQueueMergeNamed = %q, %v; want the merge's workspace", ws, err)
+				}
+				err = verb.act(h, ws)
+
+				// Assert: acted on, so no request stands off the queue.
+				if err != nil {
+					t.Fatalf("%s: %v", verb.name, err)
+				}
+				if rec, kept, _ := h.db.OffQueueMergeOf(context.Background(), theWorkspace); kept {
+					t.Fatalf("the request still stands off its queue: %+v", rec)
+				}
+			})
+		}
+	}
+}
+
+func TestANameThatNamesNoOneMergeOffAQueueIsRefused(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, h *harness) string
+		wantArm string
+		fields  map[string]any
+	}{
+		{name: "a merge in line", arrange: func(t *testing.T, h *harness) string {
+			enqueue(t, h)
+			return h.db.workspaces[theWorkspace].Name
+		}, wantArm: ArmStillQueued},
+		{name: "no merge", arrange: func(t *testing.T, h *harness) string {
+			evicted(t, h)
+			return "nobody"
+		}, wantArm: ArmUnknownMerge},
+		{name: "a workspace that holds no merge", arrange: func(t *testing.T, h *harness) string {
+			return h.db.workspaces[theWorkspace].Name
+		}, wantArm: ArmUnknownMerge},
+		{name: "two merges off their queues", arrange: func(t *testing.T, h *harness) string {
+			rec := evicted(t, h)
+			twin := h.db.workspaces[theWorkspace]
+			twin.ID, rec.Workspace = "ws-twin", "ws-twin"
+			h.db.workspaces[twin.ID], h.db.offQueue[twin.ID] = twin, rec
+			return twin.Name
+		}, wantArm: ArmAmbiguousName, fields: map[string]any{"merges": uint32(2)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			name := tt.arrange(t, h)
+
+			// Act
+			ws, err := h.o.OffQueueMergeNamed(context.Background(), name)
+
+			// Assert
+			refusal, refused := Refused(err)
+			if !refused || ws != "" || refusal.Arm != tt.wantArm || !reflect.DeepEqual(refusal.Fields, tt.fields) {
+				t.Fatalf("OffQueueMergeNamed(%q) = %q, %v; want %s with %v", name, ws, err, tt.wantArm, tt.fields)
+			}
+			if !strings.Contains(err.Error(), strconv.Quote(name)) || strings.Contains(err.Error(), "(workspace") {
+				t.Fatalf("refusal %q, want the name it was asked and no workspace", err)
+			}
+		})
+	}
+}
+
+func TestAMergesNameThatCannotBeReadIsAnError(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.db.offQueueErr = errors.New("the store is gone")
+
+	// Act
+	ws, err := h.o.OffQueueMergeNamed(context.Background(), "fix")
+
+	// Assert: a failure, never a refusal that says no such merge stands.
+	if _, refused := Refused(err); refused || !errors.Is(err, h.db.offQueueErr) || ws != "" {
+		t.Fatalf("OffQueueMergeNamed = %q, %v; want the store's failure", ws, err)
+	}
+}
+
+func TestAJudgementGitCannotMakeLeavesTheMergeDrawnAndIsRecorded(t *testing.T) {
+	// Arrange
+	h, _ := offQueueLandedHarness(t, landedScript{})
+	h.git.ownLandedErr = errors.New("git cherry's answer could not be read")
+
+	// Act
 	h.o.refreshOffQueueLanded(context.Background())
+	statuses, err := h.o.Status(context.Background(), nil)
 
-	// Act.
-	_, err := h.o.Requeue(context.Background(), Requeue{Workspace: theWorkspace, By: RequestedByUser})
-
-	// Assert.
-	if err != nil {
-		t.Fatalf("Requeue of a hidden merge: %v", err)
+	// Assert
+	if err != nil || len(statuses[0].OffQueue) != 1 {
+		t.Fatalf("Status = %+v, %v; want the merge still listed", statuses, err)
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.merge.off_queue_landed",
+		Message: "could not judge whether a merge off its queue has work on master; its row is drawn as it was"}); !ok {
+		t.Fatalf("records = %v, want the failed judgement at ERROR", h.logs.Records())
 	}
 }
 
@@ -614,15 +725,15 @@ func TestTheLandedJudgementIsMadeAgainWhenMasterMoves(t *testing.T) {
 	if !drawnOffQueue(h) {
 		t.Fatal("the merge with nothing landed is not drawn")
 	}
-	asked := gitCalls(h, "any_patch_equivalent")
+	asked := gitCalls(h, "own_commit_landed")
 
 	// Act: a judgement at unchanged heads asks git nothing more; then master
-	// moves to m2, which holds a patch-equivalent of the branch's work.
+	// moves to m2, which holds a commit of the branch's own under another.
 	h.o.refreshOffQueueLanded(context.Background())
-	reused := gitCalls(h, "any_patch_equivalent") == asked
+	reused := gitCalls(h, "own_commit_landed") == asked
 	h.git.mu.Lock()
 	h.git.refs["refs/heads/master"] = "m2"
-	h.git.patchEquivalent["m2>b1"] = true
+	h.git.ownLanded["m2>b1"] = true
 	h.git.mu.Unlock()
 	h.o.refreshOffQueueLanded(context.Background())
 
@@ -638,13 +749,13 @@ func TestTheLandedJudgementIsMadeAgainWhenMasterMoves(t *testing.T) {
 func TestThePublishOfMergesOffTheQueueNeverAsksGit(t *testing.T) {
 	// Arrange.
 	h, _ := offQueueLandedHarness(t, landedScript{})
-	before := gitCalls(h, "any_patch_equivalent") + gitCalls(h, "is_ancestor")
+	before := gitCalls(h, "own_commit_landed") + gitCalls(h, "is_ancestor")
 
 	// Act.
 	h.o.publishOffQueue(context.Background())
 
 	// Assert.
-	if after := gitCalls(h, "any_patch_equivalent") + gitCalls(h, "is_ancestor"); after != before {
+	if after := gitCalls(h, "own_commit_landed") + gitCalls(h, "is_ancestor"); after != before {
 		t.Fatalf("the publish asked git %d times, want none", after-before)
 	}
 }

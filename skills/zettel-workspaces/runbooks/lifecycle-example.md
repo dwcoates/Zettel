@@ -41,7 +41,7 @@ queue_drained:
 
 | configured per repository | fixed in the daemon |
 |---|---|
-| every creation, finish, pre-deploy, deploy and post-deploy hook, per kind of workspace, and each one's scope | the queue: its order, placement, pause, eviction and three slots (the head, fixing tests, resolving conflicts) |
+| every creation, finish, pre-deploy, deploy and post-deploy hook, per kind of workspace, and each one's scope | the queue: its order, placement, pause, eviction and two slots (the head, fixing tests) |
 | which leading stages run concurrently (`concurrent`) | that the rest are entered one deploy at a time, in queue order |
 | whether a local merge runs, and its test runner | the local merge's own steps: rebase with conflict resolution, the test gate with fixing attempts, the non-fast-forward merge commit |
 | whether the repository is versioned (`version_tag`) | the version arithmetic and the tag's form |

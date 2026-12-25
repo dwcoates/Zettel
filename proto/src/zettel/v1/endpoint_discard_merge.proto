@@ -15,9 +15,16 @@ import "workspace/v1/workspace.proto";
 option go_package = "zettel/proto/zettel/v1;zettelv1";
 
 message DiscardMergeRequest {
-  // The workspace whose merge off its queue is discarded, landing its own
-  // branch. The command line resolves the name `merge-queue status` lists the merge under to this ref.
-  workspace.v1.WorkspaceRef workspace = 1;
+  // WHICH merge off its queue is discarded. REQUIRED.
+  oneof merge {
+    // The merge's workspace.
+    workspace.v1.WorkspaceRef workspace = 1;
+    // The merge's name, which is its workspace's. THE DAEMON RESOLVES IT
+    // among the requests that stand off their queues, across every
+    // repository. A merge `merge-queue status` leaves out, because work of its
+    // own is on the main branch, is named like any other.
+    string name = 3;
+  }
   // WHO ASKED. REQUIRED: the user (the sidebar) or a workspace's agent
   // (`zettel merge-queue discard`).
   WorkspaceRequester requester = 2;
@@ -45,11 +52,14 @@ message DiscardMergeError {
     DiscardMergeUnknownWorkspace unknown_workspace = 1;
     // The echoed dir disagrees with the registry's dir for this id.
     DiscardMergeWorkspaceRefMismatch workspace_ref_mismatch = 2;
-    // No request of this workspace's merge stands off its queue.
+    // No request of the merge named stands off its queue.
     DiscardMergeUnknownMerge unknown_merge = 3;
     // The workspace's merge stands in line: take it off with
     // `merge-queue dequeue` first, which leaves it off its queue.
     DiscardMergeStillQueued still_queued = 4;
+    // `name` is shared by several merges off their queues, so it names none
+    // of them. Each is still discarded by its `workspace`.
+    DiscardMergeAmbiguousName ambiguous_name = 5;
   }
 }
 message DiscardMergeUnknownWorkspace {}
@@ -61,3 +71,8 @@ message DiscardMergeWorkspaceRefMismatch {
 message DiscardMergeUnknownMerge {}
 // In line. No fields: `merge-queue status` says where.
 message DiscardMergeStillQueued {}
+// The name is shared by several merges off their queues.
+message DiscardMergeAmbiguousName {
+  // How many share it: at least two.
+  uint32 merges = 1;
+}
