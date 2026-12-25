@@ -30,6 +30,7 @@ import { create, getOption } from "@bufbuild/protobuf";
 import type { NormalizedApiUsage } from "../api-usage.js";
 import { normalizeApiUsage } from "../api-usage.js";
 import { bindLog } from "../log.js";
+import { spawningCallOfMessage } from "../convert/fold-context.js";
 import { conversationv1 } from "../proto.js";
 import { transcriptCacheAnchor } from "./keepalive.js";
 import { CACHE_READ_PRICE, CACHE_TTL_1H_MS, CACHE_TTL_5M_MS, CACHE_WRITE_PRICE, isCliSynthesized, type TranscriptFacts } from "./cold.js";
@@ -189,8 +190,8 @@ function forgetOldest(map: Map<string, unknown>): void {
 }
 
 /** Names one stream of responses: the query of AGENT, and the loop in it that PARENT's call started. */
-function streamKey(agent: Agent, parent: unknown): string {
-  return JSON.stringify([agent.chain, typeof parent === "string" ? parent : ""]);
+function streamKey(agent: Agent, message: object): string {
+  return JSON.stringify([agent.chain, spawningCallOfMessage(message) ?? ""]);
 }
 
 /** One agent of the session, as the ledger knows it. */
@@ -449,10 +450,10 @@ export class VendorSpendLedger {
    * vendor sends several. Any other message states no output. AGENT is whose query the event came from: a side query
    * streams beside the main loop, and neither may end the other's response.
    */
-  noteStreamEvent(message: { readonly type?: unknown; readonly event?: unknown; readonly parent_tool_use_id?: unknown }, agent: Agent): void {
+  noteStreamEvent(message: { readonly type?: unknown; readonly event?: unknown }, agent: Agent): void {
     if (message.type !== "stream_event") return;
     const event = message.event as { type?: unknown; message?: { id?: unknown }; usage?: { output_tokens?: unknown } } | undefined;
-    const stream = streamKey(agent, message.parent_tool_use_id);
+    const stream = streamKey(agent, message);
     if (event?.type === "message_start") {
       if (typeof event.message?.id === "string") this.streaming.set(stream, event.message.id);
       return;

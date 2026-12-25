@@ -125,6 +125,31 @@ func TestACallsOutputIsTheOneItsEndStates(t *testing.T) {
 	}
 }
 
+func TestAStreamLinesEventIsReadOnAStreamEventAlone(t *testing.T) {
+	tests := []struct {
+		name       string
+		line       string
+		wantBroken bool
+	}{
+		{name: "a system line's event is a string", line: `{"type":"system","subtype":"ui_invalidate","event":"ui.render"}`},
+		{name: "a stream event's is not one", line: `{"type":"stream_event","event":"ui.render"}`, wantBroken: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var s stream
+
+			// Act
+			s.read(tt.line)
+
+			// Assert
+			if broken := s.err != nil; broken != tt.wantBroken {
+				t.Fatalf("err = %v, want broken: %v", s.err, tt.wantBroken)
+			}
+		})
+	}
+}
+
 func TestAFailedRunsAccountLeavesOutThePartialMessages(t *testing.T) {
 	// Arrange
 	delta := eventLine("", `{"type":"content_block_delta"}`)

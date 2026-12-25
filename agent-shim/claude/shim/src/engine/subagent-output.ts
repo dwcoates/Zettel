@@ -21,6 +21,7 @@
  */
 import * as fs from "node:fs/promises";
 import path from "node:path";
+import { isAgentTaskType } from "../convert/detached.js";
 import { bindLog } from "../log.js";
 import { sessionDirOf } from "./transcript-rewrite.js";
 import { isTokenCount, type VendorSpendLedger } from "./vendor-spend.js";
@@ -74,7 +75,7 @@ export class SubagentOutput {
     switch (message.subtype) {
       case "task_started":
         // A RESUMED SUBAGENT keeps its file, and so its place in it.
-        if (message.task_type !== "local_agent") return;
+        if (!isAgentTaskType(typeof message.task_type === "string" ? message.task_type : undefined)) return;
         if (known !== undefined) known.said += 1;
         else this.followed.set(message.task_id, { file: subagentTranscriptPath(transcript(), message.task_id), offset: 0, said: 1, taken: 0 });
         return;

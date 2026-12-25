@@ -36,13 +36,9 @@ type streamLine struct {
 		Usage *streamUsage `json:"usage"`
 	} `json:"message"`
 	// Event is the vendor API's own stream event, on a `stream_event` line.
-	Event *struct {
-		Type    string `json:"type"`
-		Message struct {
-			ID string `json:"id"`
-		} `json:"message"`
-		Usage *streamUsage `json:"usage"`
-	} `json:"event"`
+	// It is decoded there alone: other lines carry an `event` of another shape
+	// (a `system` line's is a string).
+	Event json.RawMessage `json:"event"`
 	// Parent is the call whose subagent the line belongs to, "" for the run's
 	// own loop.
 	Parent  string `json:"parent_tool_use_id"`
@@ -140,6 +136,15 @@ func (s *stream) read(line string) {
 	}
 }
 
+// vendorEvent is the slice of one vendor stream event this package reads.
+type vendorEvent struct {
+	Type    string `json:"type"`
+	Message struct {
+		ID string `json:"id"`
+	} `json:"message"`
+	Usage *streamUsage `json:"usage"`
+}
+
 // readEvent takes one of the vendor's own stream events: a `message_start`
 // names the response its loop answers with, and the `message_delta` that ends
 // it states what it wrote.
@@ -147,21 +152,26 @@ func (s *stream) readEvent(l streamLine) {
 	if l.Event == nil {
 		return
 	}
-	switch l.Event.Type {
+	var event vendorEvent
+	if err := json.Unmarshal(l.Event, &event); err != nil {
+		s.err = fmt.Errorf("stream line %d's event did not parse: %w", s.lines, err)
+		return
+	}
+	switch event.Type {
 	case "message_start":
 		if s.answering == nil {
 			s.answering = map[string]string{}
 		}
-		s.answering[l.Parent] = l.Event.Message.ID
+		s.answering[l.Parent] = event.Message.ID
 	case "message_delta":
 		id := s.answering[l.Parent]
 		i, counted := s.byID[id]
-		if !counted || l.Event.Usage == nil {
+		if !counted || event.Usage == nil {
 			return
 		}
 		// ITS INPUT IS NOT READ: it carries no tier split, so an hour's write
 		// would be counted again at the five-minute tier.
-		s.calls[i].Tokens.Output = max(s.calls[i].Tokens.Output, l.Event.Usage.OutputTokens)
+		s.calls[i].Tokens.Output = max(s.calls[i].Tokens.Output, event.Usage.OutputTokens)
 		if s.ended == nil {
 			s.ended = map[string]bool{}
 		}

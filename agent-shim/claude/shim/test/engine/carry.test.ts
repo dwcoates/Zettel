@@ -272,7 +272,11 @@ const OWNERS: readonly Owner[] = [
   { file: "engine/measurements.ts", name: "Measurements" },
   { file: "engine/measurements.ts", name: "CumulativeHistogram" },
   { file: "engine/vendor-spend.ts", name: "VendorSpendLedger" },
-  { file: "engine/sends.ts", name: "SendLedger" },
+  {
+    file: "engine/sends.ts",
+    name: "SendLedger",
+    left: { awaitingFirstText: "a prompt in flight across a replacement is not timed, rather than timed from text that may be its second" },
+  },
   { file: "engine/response-wait.ts", name: "ResponseWait" },
   { file: "engine/replays.ts", name: "OwnSends" },
   { file: "engine/remote-control.ts", name: "RemoteControl", left: { chain: `a change under way is a verb or background work: ${BLOCKS}` } },
