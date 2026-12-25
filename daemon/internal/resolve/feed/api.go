@@ -261,6 +261,14 @@ type Resolver interface {
 	// A row already placed is never pinned again: the call is refused at
 	// ERROR and the row keeps its place.
 	UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow)
+	// TakeDurableRows reads the workspace's durable rows again and draws what
+	// another daemon added, changed or dropped since this one first read them.
+	// It is called as this daemon claims a workspace another one served: a
+	// successor reads the rows at its boot, while its elder still serves the
+	// workspace and goes on drawing, so without it a merge's tab drawn in
+	// between was missing and its rows stood loose under the bubble
+	// (2026-12-25). It returns once the rows are drawn.
+	TakeDurableRows(ws ids.WorkspaceID)
 	// UpsertAtTurnAddress upserts a daemon-synthesized row of one turn at
 	// THE ADDRESS THAT TURN DRAWS AT rather than a named feed: the accepted
 	// prompt of a merge's own turn belongs in its tab, and every other

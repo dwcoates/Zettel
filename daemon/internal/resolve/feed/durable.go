@@ -2,6 +2,7 @@ package feed
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"strconv"
 
@@ -43,6 +44,7 @@ func (r *resolver) recordDurable(s *wsState, feed feedid.Feed, id, settledFrom s
 		log.Error(opDurable, "a durable row could not be encoded; a new daemon will not draw it", fields)
 		return
 	}
+	s.noteRecorded(id, rank.key, encoded, false)
 	row := wsm.DurableFeedRow{
 		Workspace: s.id, RowID: id, Plane: int(rank.plane), OrderKey: rank.key, SettledFrom: settledFrom, Row: encoded,
 	}
@@ -62,7 +64,6 @@ func (r *resolver) recordDurable(s *wsState, feed feedid.Feed, id, settledFrom s
 // A ROW THAT CANNOT BE READ BACK IS AN ERROR and is drawn nowhere; the others
 // are still drawn.
 func (r *resolver) restoreDurable(s *wsState, primed *primedWorkspace) {
-	undecodable := logsite.Msg("a durable row could not be decoded and is drawn nowhere")
 	if r.deps.DurableRows == nil {
 		return
 	}
@@ -74,52 +75,160 @@ func (r *resolver) restoreDurable(s *wsState, primed *primedWorkspace) {
 	}
 	drawn := 0
 	for _, stored := range rows {
-		fields := dlog.Context{"row": stored.RowID, "key": stored.OrderKey}
-		// A MERGE HEAD STORED WITH ITS RETIRED LABEL is read as layout 175
-		// will rewrite it, so a head the layout step has not yet reached
-		// is drawn rather than refused.
-		row, raw, err := wsm.DecodeDurableFeedRow(stored.Row)
-		if err != nil {
-			fields["cause"] = err.Error()
-			log.Log(dlog.LevelError, opDurable, undecodable, fields)
-			continue
+		if r.drawStored(s, stored) {
+			drawn++
 		}
-		if retiredMergeTab(row) {
-			log.Info(opDurable, "a durable merge tab of a kind this daemon no longer draws is not drawn again", fields)
-			continue
-		}
-		// A ROW CARRYING FIELDS THIS BUILD HAS NO DESCRIPTOR FOR is refused
-		// alone: served, the webapp refuses the whole page it is on. A retired
-		// shape is re-encoded by a wsm layout step, so one reaching here is a
-		// retirement no step carried over.
-		if carriesUnknownFields(raw, row) {
-			log.Error(opDurable, "a durable row carries fields this build has no descriptor for and is drawn nowhere", fields)
-			continue
-		}
-		ref, err := r.deps.Decode(row.GetId())
-		if err != nil {
-			fields["cause"] = err.Error()
-			log.Error(opDurable, "a durable row's id names no feed and is drawn nowhere", fields)
-			continue
-		}
-		rank := rowRank{plane: rowPlane(stored.Plane), key: stored.OrderKey}
-		// A restored merge head is repainted with the daemon's default unless
-		// the reader folded it (mergefold.go).
-		r.resettleRestoredMergeFold(s, row)
-		if err := reserveOrder(r.feed(s, ref.Feed), stored.OrderKey); err != nil {
-			fields["cause"] = err.Error()
-			log.Error(opDurable, "a durable row's order key cannot be read and the row is drawn nowhere", fields)
-			continue
-		}
-		// The row keeps the instant it was first drawn, which its hover
-		// stamp recorded, rather than this daemon's (hover.go).
-		recordRestoredDrawn(r.feed(s, ref.Feed), row.GetId().GetValue(), row)
-		r.upsert(s, placement{feed: ref.Feed, inherit: &rank}, row, true)
-		drawn++
 	}
 	if drawn > 0 {
 		log.Info(opDurable, "drew this workspace's durable rows again, each where it stood", dlog.Context{"rows": drawn})
 	}
+}
+
+// drawStored draws one durable row as the store records it, at the order key
+// recorded there, and reports whether it drew it. A row standing here already
+// takes the recorded content, and the recorded key when another daemon settled
+// it from its pin (pinAsRecorded). The caller holds the lock.
+func (r *resolver) drawStored(s *wsState, stored wsm.DurableFeedRow) bool {
+	log := r.logger(s.id)
+	undecodable := logsite.Msg("a durable row could not be decoded and is drawn nowhere")
+	fields := dlog.Context{"row": stored.RowID, "key": stored.OrderKey}
+	s.noteRecorded(stored.RowID, stored.OrderKey, stored.Row, true)
+	// A MERGE HEAD STORED WITH ITS RETIRED LABEL is read as layout 175
+	// will rewrite it, so a head the layout step has not yet reached
+	// is drawn rather than refused.
+	row, raw, err := wsm.DecodeDurableFeedRow(stored.Row)
+	if err != nil {
+		fields["cause"] = err.Error()
+		log.Log(dlog.LevelError, opDurable, undecodable, fields)
+		return false
+	}
+	if retiredMergeTab(row) {
+		log.Info(opDurable, "a durable merge tab of a kind this daemon no longer draws is not drawn again", fields)
+		return false
+	}
+	// A ROW CARRYING FIELDS THIS BUILD HAS NO DESCRIPTOR FOR is refused
+	// alone: served, the webapp refuses the whole page it is on. A retired
+	// shape is re-encoded by a wsm layout step, so one reaching here is a
+	// retirement no step carried over.
+	if carriesUnknownFields(raw, row) {
+		log.Error(opDurable, "a durable row carries fields this build has no descriptor for and is drawn nowhere", fields)
+		return false
+	}
+	ref, err := r.deps.Decode(row.GetId())
+	if err != nil {
+		fields["cause"] = err.Error()
+		log.Error(opDurable, "a durable row's id names no feed and is drawn nowhere", fields)
+		return false
+	}
+	rank := rowRank{plane: rowPlane(stored.Plane), key: stored.OrderKey}
+	// A restored merge head is repainted with the daemon's default unless
+	// the reader folded it (mergefold.go).
+	r.resettleRestoredMergeFold(s, row)
+	if err := reserveOrder(r.feed(s, ref.Feed), stored.OrderKey); err != nil {
+		fields["cause"] = err.Error()
+		log.Error(opDurable, "a durable row's order key cannot be read and the row is drawn nowhere", fields)
+		return false
+	}
+	// The row keeps the instant it was first drawn, which its hover
+	// stamp recorded, rather than this daemon's (hover.go).
+	recordRestoredDrawn(r.feed(s, ref.Feed), row.GetId().GetValue(), row)
+	r.upsert(s, placement{feed: ref.Feed, inherit: &rank, pin: pinAsRecorded}, row, true)
+	return true
+}
+
+// recordedRow is one durable row's record as this daemon last knew it.
+type recordedRow struct {
+	key     string
+	content [sha256.Size]byte
+	// restored marks a row this daemon drew from the record and has not
+	// published itself since.
+	restored bool
+}
+
+// noteRecorded keeps what the record of durable row ID holds, written by this
+// daemon or, when RESTORED, read from the store. The caller holds the lock.
+func (s *wsState) noteRecorded(id, key string, content []byte, restored bool) {
+	s.recorded[id] = recordedRow{key: key, content: sha256.Sum256(content), restored: restored}
+	if s.taking != nil && !restored {
+		s.taking[id] = true
+	}
+}
+
+// TakeDurableRows draws what another daemon recorded for WS since this one
+// last read its durable rows (api.go).
+//
+// THE READ IS A QUEUED STORE STEP (storework.go), so every row this daemon
+// published before it is recorded by the time it runs, and the store's answer
+// is the newest of both daemons'. A row this daemon publishes while the read
+// runs is newer than that answer: it is marked in wsState.taking, under the
+// lock its publication holds, and keeps what was published.
+//
+// A ROW RESTORED HERE THAT THE STORE NO LONGER HOLDS was dropped by the other
+// daemon's reset (forgetDurable), and is retired.
+func (r *resolver) TakeDurableRows(ws ids.WorkspaceID) {
+	r.prime(ws)
+	if r.deps.DurableRows == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := r.state(ws)
+	if s.taking != nil {
+		panic(fmt.Sprintf("feed: workspace %s's durable rows were taken twice at once; one daemon's claim of a workspace takes them once", ws))
+	}
+	s.taking = map[string]bool{}
+	r.afterUnlock(func(hold storeHold) {
+		rows, err := r.deps.DurableRows.DurableFeedRows(context.Background(), ws)
+		hold.settle(func() {
+			published := s.taking
+			s.taking = nil
+			log := r.logger(ws)
+			if err != nil {
+				log.Error(opDurable, "the durable rows another daemon recorded could not be read; the rows it drew since this daemon's first read are not drawn", dlog.Context{"cause": err.Error()})
+				return
+			}
+			if r.workspaces[ws] != s {
+				log.Info(opDurable, "the workspace's feed was reset while its durable rows were read; none of them is drawn", dlog.Context{"rows": len(rows)})
+				return
+			}
+			r.installTaken(s, rows, published)
+		})
+	})
+}
+
+// installTaken draws each of ROWS whose record differs from the one this
+// daemon knew, and retires each restored row ROWS no longer holds, leaving
+// alone every row in PUBLISHED. The caller holds the lock.
+func (r *resolver) installTaken(s *wsState, rows []wsm.DurableFeedRow, published map[string]bool) {
+	log := r.logger(s.id)
+	held := make(map[string]bool, len(rows))
+	drawn, retired := 0, 0
+	for _, stored := range rows {
+		held[stored.RowID] = true
+		known, ok := s.recorded[stored.RowID]
+		if published[stored.RowID] || ok && known.key == stored.OrderKey && known.content == sha256.Sum256(stored.Row) {
+			continue
+		}
+		if r.drawStored(s, stored) {
+			drawn++
+		}
+	}
+	for id, known := range s.recorded {
+		if held[id] || !known.restored {
+			continue
+		}
+		delete(s.recorded, id)
+		ref, err := r.deps.Decode(&frontendv1.FeedId{Value: id})
+		if err != nil {
+			log.Error(opDurable, "a dropped durable row's id names no feed, so it cannot be retired", dlog.Context{"row": id, "cause": err.Error()})
+			continue
+		}
+		if r.retire(s, ref.Feed, id) {
+			retired++
+		}
+	}
+	log.Info(opDurable, "took the durable rows another daemon recorded since this one read them",
+		dlog.Context{"rows": len(rows), "drawn": drawn, "retired": retired})
 }
 
 // forgetDurable drops a workspace's recorded durable rows, as a reset drops

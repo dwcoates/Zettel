@@ -1242,6 +1242,10 @@ func TestATakeBackLearnsTheReAttachedShimsFactsBeforeAskingForTheTransferAtFreen
 	if facts < 0 || request < facts {
 		t.Fatalf("steps = %v, want the re-attached shim's facts awaited before freeness is judged", taken)
 	}
+	// The rows the other daemon drew are taken before the shim's watches open.
+	if rows := indexOf(taken, "take_feed_rows"); rows < 0 || facts < rows {
+		t.Fatalf("steps = %v, want the workspace's feed rows taken before the shim is re-attached", taken)
+	}
 }
 
 func TestATakeBackWhoseReAttachedShimNeverReAnnouncesIsNotTransferredAgain(t *testing.T) {

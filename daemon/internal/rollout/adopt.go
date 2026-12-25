@@ -986,6 +986,7 @@ func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source strin
 			dlog.WithCause(dlog.Merge(fields, dlog.Context{"serving_daemon": string(holder)}), err))
 		return err
 	}
+	c.deps.TakeFeedRows(ws)
 	// FROM THE CLAIM ON, THE HANDOVER HOLD IS THIS DAEMON'S TO DRAIN, and it
 	// is drained whether or not the shim answers: a workspace this daemon
 	// serves with the incumbent's hold still standing refuses every prompt

@@ -566,6 +566,48 @@ func TestAdoptionDrainsTheHeldIntakeBeforePublishingViews(t *testing.T) {
 	}
 }
 
+// An adoption takes the durable feed rows the elder drew since this daemon's
+// boot, before any watch of its own can deliver a row under one, and whether
+// or not there is a shim to dial.
+func TestAdoptionTakesTheEldersFeedRowsOnceItOwnsTheWorkspace(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		lock sessionlock.State
+		dial bool
+	}{
+		{name: "with its shim", lock: sessionlock.StateHeld, dial: true},
+		{name: "with no shim", lock: sessionlock.StateFree},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			var owner *ids.InstanceID
+			var h *harness
+			h = newHarness(t, func(d *Deps) {
+				d.LockProbe = func(string) (sessionlock.State, error) { return tt.lock, nil }
+				inner := d.TakeFeedRows
+				d.TakeFeedRows = func(ws ids.WorkspaceID) {
+					owner, _ = h.db.Serving(context.Background(), ws)
+					inner(ws)
+				}
+			})
+			ws, _ := h.workspace(t)
+
+			// Act
+			arm(t, h, ws, Participants{})
+
+			// Assert
+			taken := h.order.Taken()
+			rows, adopt, publish := indexOf(taken, "take_feed_rows"), indexOf(taken, "adopt"), indexOf(taken, "publish_views")
+			if rows < 0 || publish < rows || (adopt >= 0) != tt.dial || tt.dial && adopt < rows {
+				t.Fatalf("steps = %v, want the feed rows taken before the shim is dialed and the views published", taken)
+			}
+			if owner == nil || *owner != selfInstance {
+				t.Fatalf("owner as the rows were taken = %v, want this daemon", owner)
+			}
+		})
+	}
+}
+
 // TestAdoptionClaimsServingBeforeDialingTheShim pins the arbitration order
 // (invariant D): the incumbent's reclaim of an expired window and this
 // adoption race for one released row, and only the side whose claim stood may

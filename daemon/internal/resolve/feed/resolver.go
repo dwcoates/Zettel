@@ -195,6 +195,12 @@ type wsState struct {
 	// keeps a fork's inherited past below the rows the fork draws for itself
 	// no matter which of the two arrives first.
 	plane rowPlane
+	// recorded is each durable row's record as this daemon last knew it, by
+	// row id, which TakeDurableRows compares the store's answer with.
+	recorded map[string]recordedRow
+	// taking, non-nil while TakeDurableRows reads the store, is every durable
+	// row this daemon published meanwhile.
+	taking map[string]bool
 	// lineage is where a fork's inherited past is read from, nearest
 	// generation first, and inheritedAgents its books: a row of one of them is
 	// a root-feed row (lineage.go). Both empty for a workspace that is no fork.
@@ -890,6 +896,8 @@ func newWSState(ws ids.WorkspaceID, born time.Time) *wsState {
 
 		contextReadings: map[string]contextReading{},
 
+		recorded: map[string]recordedRow{},
+
 		plane: planeLive,
 	}
 }
@@ -1071,6 +1079,10 @@ const (
 	// pinSettle settles a pinned row where it stands (settleRank); a row that
 	// is not pinned is restated, and one first drawn this way is placed.
 	pinSettle
+	// pinAsRecorded files the row at the rank it inherits, first drawn or
+	// standing: the store's record of it, which another daemon may have
+	// settled from its pin since this one drew it (drawStored).
+	pinAsRecorded
 )
 
 // place answers where an agent's rows go, and whether they can go anywhere,

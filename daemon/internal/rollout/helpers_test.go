@@ -1697,6 +1697,7 @@ func newHarnessOn(t *testing.T, onFile bool, adjust ...func(*Deps)) *harness {
 			return h.startErr[ws]
 		},
 		ServingSettled: func(context.Context) { h.servingSettled <- struct{}{} },
+		TakeFeedRows:   func(ids.WorkspaceID) { order.record("take_feed_rows") },
 		FactsSettled: func(ws ids.WorkspaceID) {
 			if h.isBuiltInLead(ws) {
 				return

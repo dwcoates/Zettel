@@ -486,6 +486,12 @@ type Deps struct {
 	// ended, so the stand-down's dead link is never drawn as a fault.
 	// Required.
 	Replacing func(ws ids.WorkspaceID, replacing bool)
+	// TakeFeedRows draws the durable feed rows the workspace's other daemon
+	// recorded since this one read them (feed.Resolver.TakeDurableRows). It
+	// runs right after either serving claim, an adoption's or a take-back's:
+	// the daemon that released the workspace writes no more of its rows, and
+	// no watch of this daemon has delivered a row under one yet. Required.
+	TakeFeedRows func(ws ids.WorkspaceID)
 	// FactsSettled declares a workspace's own facts established
 	// (sidebar.Resolver.SettleFacts), each by the event that establishes them:
 	// an adoption once the rest of it, past ownership, has run; a session the
@@ -1071,6 +1077,9 @@ func New(deps Deps) (Controller, error) {
 	}
 	if deps.BringingUp == nil {
 		return nil, errors.New("rollout: the bring-up marker is required; a workspace whose session is starting must not read as usable")
+	}
+	if deps.TakeFeedRows == nil {
+		return nil, errors.New("rollout: the feed rows' taking is required; a workspace claimed without it lacks the rows its other daemon drew")
 	}
 	if deps.FactsSettled == nil {
 		return nil, errors.New("rollout: the facts-settled declaration is required; a successor must not draw an adopted row from facts it has not taken")

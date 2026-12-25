@@ -1599,6 +1599,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		StartSession:            fleet.Start,
 		BringingUp:              bringingUp,
 		Replacing:               replacing,
+		TakeFeedRows:            feedResolver.TakeDurableRows,
 		FactsSettled:            sidebarResolver.SettleFacts,
 		OweFacts:                sidebarResolver.OweFacts,
 		// THE FOLDS' STAND-DOWNS ARE DERIVED AGAIN once this daemon owns what

@@ -838,3 +838,154 @@ func TestUpsertDurableAtRefusesTheZeroMoment(t *testing.T) {
 	// Act
 	r.UpsertDurableAt(testWorkspace, rootFeed(), childRow("ws-child"), time.Time{})
 }
+
+// readHookRows is a fakeDurableRows that runs READING inside every read of
+// the workspace's rows, once the read's answer is taken.
+type readHookRows struct {
+	*fakeDurableRows
+	reading func()
+}
+
+func (f *readHookRows) DurableFeedRows(ctx context.Context, id ids.WorkspaceID) ([]wsm.DurableFeedRow, error) {
+	rows, err := f.fakeDurableRows.DurableFeedRows(ctx, id)
+	if f.reading != nil {
+		f.reading()
+	}
+	return rows, err
+}
+
+// A SUCCESSOR READS A WORKSPACE'S DURABLE ROWS WHILE ITS ELDER STILL DRAWS
+// THEM, so what the elder records after that read is taken at the claim
+// (2026-12-25: a conflict repair's tab drawn 2s before the transfer was
+// missing, and its rows were drawn loose beneath the merge's tabs).
+func TestTakeDurableRowsDrawsWhatTheElderDrewSinceTheFirstRead(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		first func(elder *resolver)
+		then  func(elder *resolver)
+	}{
+		{name: "a row added", then: func(elder *resolver) {
+			elder.UpsertDurable(testWorkspace, rootFeed(), childRow("late"))
+		}},
+		{name: "a row changed in place", first: func(elder *resolver) {
+			elder.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("queued"))
+		}, then: func(elder *resolver) {
+			elder.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("landed"))
+		}},
+		{name: "a pinned row settled above a later one", first: func(elder *resolver) {
+			elder.UpsertDurablePinned(testWorkspace, rootFeed(), mergeHeadRow("queued"))
+		}, then: func(elder *resolver) {
+			elder.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("landed"))
+			elder.UpsertDurable(testWorkspace, rootFeed(), childRow("late"))
+		}},
+		{name: "every row dropped by a reset", first: func(elder *resolver) {
+			elder.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("queued"))
+		}, then: func(elder *resolver) {
+			elder.ResetWorkspace(testWorkspace, "a new conversation was bound")
+		}},
+		{name: "nothing", first: func(elder *resolver) {
+			elder.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("queued"))
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			store := newFakeDurableRows()
+			elder, _ := daemonOver(t, store)
+			if tt.first != nil {
+				tt.first(elder)
+			}
+			successor, _ := daemonOver(t, store)
+			_ = feedRows(successor, rootFeed())
+			if tt.then != nil {
+				tt.then(elder)
+			}
+
+			// Act
+			successor.TakeDurableRows(testWorkspace)
+
+			// Assert
+			got, want := feedRows(successor, rootFeed()), feedRows(elder, rootFeed())
+			if len(got) != len(want) {
+				t.Fatalf("successor draws %d rows, want the elder's %d", len(got), len(want))
+			}
+			for i := range want {
+				if got[i].GetId().GetValue() != want[i].GetId().GetValue() || got[i].GetOrder().GetKey() != want[i].GetOrder().GetKey() ||
+					(got[i].GetOrder().GetPinned() == nil) != (want[i].GetOrder().GetPinned() == nil) || !proto.Equal(got[i].GetActivity(), want[i].GetActivity()) {
+					t.Fatalf("row %d = %+v, want the elder's %+v", i, got[i], want[i])
+				}
+			}
+		})
+	}
+}
+
+func TestTakeDurableRowsKeepsARowThisDaemonPublishedDuringTheRead(t *testing.T) {
+	// Arrange: the elder changes the head, and this daemon publishes it anew
+	// after the read took its answer.
+	rows := newFakeDurableRows()
+	elder, _ := daemonOver(t, rows)
+	elder.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("queued"))
+	store := &readHookRows{fakeDurableRows: rows}
+	successor, _ := daemonOver(t, store)
+	_ = feedRows(successor, rootFeed())
+	elder.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("elder"))
+	store.reading = func() {
+		storeHold{r: successor}.settle(func() {
+			successor.drawDurable(successor.state(testWorkspace), placement{feed: rootFeed()}, mergeHeadRow("own"))
+		})
+	}
+
+	// Act
+	successor.TakeDurableRows(testWorkspace)
+
+	// Assert
+	got := feedRows(successor, rootFeed())
+	if label := got[0].GetActivity().GetMerge().GetHead().GetBranchLine().GetSource().GetText(); len(got) != 1 || label != "own" {
+		t.Fatalf("rows = %+v, want the row this daemon published during the read", got)
+	}
+}
+
+func TestTakeDurableRowsDrawsNothingInAFeedResetDuringTheRead(t *testing.T) {
+	// Arrange
+	rows := newFakeDurableRows()
+	elder, _ := daemonOver(t, rows)
+	store := &readHookRows{fakeDurableRows: rows}
+	successor, _ := daemonOver(t, store)
+	_ = feedRows(successor, rootFeed())
+	elder.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("queued"))
+	store.reading = func() {
+		storeHold{r: successor}.settle(func() {
+			successor.workspaces[testWorkspace] = newWSState(testWorkspace, time.Now())
+		})
+	}
+
+	// Act
+	successor.TakeDurableRows(testWorkspace)
+
+	// Assert
+	if got := feedRows(successor, rootFeed()); len(got) != 0 {
+		t.Fatalf("rows = %+v, want the reset feed left empty", got)
+	}
+}
+
+func TestTakeDurableRowsThatCannotBeReadIsAnErrorAndTheRowsStand(t *testing.T) {
+	// Arrange
+	store := newFakeDurableRows()
+	elder, _ := daemonOver(t, store)
+	elder.UpsertDurable(testWorkspace, rootFeed(), mergeHeadRow("queued"))
+	successor, log := daemonOver(t, store)
+	_ = feedRows(successor, rootFeed())
+	store.mu.Lock()
+	store.readErr = errors.New("disk gone")
+	store.mu.Unlock()
+
+	// Act
+	successor.TakeDurableRows(testWorkspace)
+
+	// Assert
+	if got := feedRows(successor, rootFeed()); len(got) != 1 {
+		t.Fatalf("rows = %+v, want the row drawn before kept", got)
+	}
+	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opDurable, Message: "the durable rows another daemon recorded could not be read; the rows it drew since this daemon's first read are not drawn"}); !ok {
+		t.Fatalf("records = %+v, want the failed read at ERROR", log.Records())
+	}
+}
