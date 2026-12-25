@@ -104,9 +104,8 @@ func (s *server) HoldForkPoint(
 	parent := subject.Record.ID
 	// The hold and the wait end with this daemon's serving life, as every
 	// standing stream does.
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	defer context.AfterFunc(s.life, cancel)()
+	ctx, release := ctxend.WithLife(ctx, s.life)
+	defer release()
 
 	var err error
 	switch req.Msg.GetPurpose().(type) {

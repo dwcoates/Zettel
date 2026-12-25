@@ -109,6 +109,9 @@ describe("the page's connection budget", () => {
       // than exempted.
       "runTests",
       "runRedundancy",
+      // One daemon's hold on a fork's parent in another: no page has any
+      // business opening it.
+      "holdForkPoint",
     ];
 
     // Act.
