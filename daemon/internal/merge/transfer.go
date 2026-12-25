@@ -245,8 +245,10 @@ func (o *orchestrator) suspendHeldOne(ctx context.Context, ws ids.WorkspaceID, w
 		return nil
 	}
 	if err != nil {
-		o.deps.Log.Global().Error(why.op, "could not suspend a running merge for {by}", dlog.Context{
-			"by": why.by, "workspace": string(ws), "error": err.Error()})
+		recordFailedUnder(ctx, o.deps.Log.Global(), why.op,
+			logsite.Msg("could not suspend a running merge for {by}"),
+			logsite.Msg("the suspension of a running merge for {by} ended with its caller"),
+			dlog.Context{"by": why.by, "workspace": string(ws)}, err)
 		return err
 	}
 	_, err = o.takeBackOwnLocked(ctx, ws, why)

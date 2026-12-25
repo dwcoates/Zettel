@@ -1314,6 +1314,11 @@ func (o *orchestrator) redrawQueue(ctx context.Context, repo wsm.RepoKey) error 
 	place := 0
 	var drawn, unledgered []string
 	for _, entry := range entries {
+		// A REDRAW WHOSE CONTEXT ENDED STOPS AT THE MERGE IT REACHED, so the
+		// daemon's exit never waits for the rest of a long line.
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		// EVERY MERGE IN LINE HAS A BUBBLE, from the moment it is queued, PINNED
 		// to the feed's bottom until it resolves (owner ruling, 2026-10-10;
 		// publishHead), so every row the workspace writes while the merge

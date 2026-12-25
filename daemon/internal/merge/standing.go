@@ -6,6 +6,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // opStanding is the operation every record of the queue's standing is filed
@@ -212,7 +213,12 @@ func (o *orchestrator) standingMoved(ctx context.Context, serves bool) {
 	if !serves {
 		o.deps.Log.Global().Info(opStanding, "a handover holds every queue: running merges are suspended at their step and nothing is admitted", dlog.Context{"repos": len(repos)})
 		if err := o.suspendHeld(ctx, repos, suspendHandover); err != nil {
-			o.deps.Log.Global().Error(opStanding, "could not suspend every running merge for the handover", dlog.Context{"error": err.Error()})
+			// THE DAEMON'S EXIT ENDS THE HOLD'S OWN CONTEXT once its workspaces
+			// moved: the drain suspends what still runs, and nothing failed.
+			recordFailedUnder(ctx, o.deps.Log.Global(), opStanding,
+				logsite.Msg("could not suspend every running merge for the handover"),
+				logsite.Msg("the daemon's exit ended the handover's suspension of the running merges; the exit's drain suspends the rest"),
+				dlog.Context{"repos": len(repos)}, err)
 		}
 		return
 	}
