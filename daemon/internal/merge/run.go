@@ -238,11 +238,6 @@ type run struct {
 	tree string
 	// attempts counts the scratch trees made, one per committing attempt.
 	attempts int
-	// machinery is the merge machinery the branch ALREADY changed when the
-	// first repair began, nil until then. A repair that changes more of it is
-	// refused (owner ruling, 2026-09-28): the merge must not change the gate
-	// that is judging it.
-	machinery map[string]bool
 }
 
 // agenticRow is the row an agentic round is drawn in, kept so a merge-tab
