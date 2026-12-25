@@ -39,6 +39,11 @@ type gateVerdict struct {
 	// broken is the failure line of a gate that FAILED TO RUN, empty when it
 	// ran (to a pass or a failure).
 	broken string
+	// roster is the tested tree's roster, which this gate's selection
+	// answered: a failed run's output is read by it, so reading the failures
+	// asks no tree again. It is nil for a gate that ran no selection, whose
+	// output names no suite.
+	roster treeRoster
 }
 
 // THE RULE SUITES RUN FIRST (owner ruling, 2026-12-01). The repository's rule
@@ -173,6 +178,7 @@ func (r *run) gatePhases(ctx context.Context, round tabRound, tip, head string, 
 		if verdict, err = r.gate(ctx, g); err != nil {
 			return gateVerdict{}, err
 		}
+		verdict.roster = selection.Roster
 		if verdict.broken != "" || !verdict.result.Passed {
 			if !g.last {
 				g.recordRestNotRun(ctx, starts[i].Suites, starts[i+1].Suites)

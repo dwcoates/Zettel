@@ -1392,7 +1392,7 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 		// THE WHOLE SUITE RAN AND FAILED: a head with a merge in line behind it
 		// steps aside to fix out of line, for the fixing-tests slot, so that
 		// merge takes the head (remediate.go); otherwise it fixes in place.
-		if gaveUp, err := r.fixThen(ctx, attempt+1, verdict.result, targetBranch, true); err != nil || gaveUp != nil {
+		if gaveUp, err := r.fixThen(ctx, attempt+1, verdict, targetBranch, true); err != nil || gaveUp != nil {
 			return "", gaveUp, err
 		}
 		r.fixesUsed = attempt + 1
@@ -1494,22 +1494,22 @@ func (r *run) fixesExhausted(ctx context.Context, archive string, extra dlog.Con
 // failed outcome when the agent escalated, and steps the merge aside for the
 // fixing-tests slot when MAYSTEPASIDE and it has a merge in line behind it
 // (handOff).
-func (r *run) fixThen(ctx context.Context, attempt int, failing GateResult, targetBranch string, mayStepAside bool) (*outcome, error) {
+func (r *run) fixThen(ctx context.Context, attempt int, failing gateVerdict, targetBranch string, mayStepAside bool) (*outcome, error) {
 	// THE AGENT RUNS EXACTLY THE FAILING TESTS (owner ruling, 2026-10-12): they
 	// are read off the failing run's archive into the worktree and the brief.
 	//
-	// THEY ARE READ HERE ONLY, on the tree the gate just tested, and recorded
-	// with the attempt: reading them asks that tree for its roster, and a
-	// resume or a repeated prompt finds the tree as the fixing turn left it,
-	// which may not compile, under a daemon newer than it, which may ask what
-	// it cannot answer (2026-12-25: a merge whose fix was finished failed that
-	// way at its resume).
-	tests, err := r.writeFailingTests(ctx, failing.ArchivePath)
+	// THEY ARE READ HERE ONLY, by the roster the failing gate selected with, and
+	// recorded with the attempt: a resume or a repeated prompt finds the tree as
+	// the fixing turn left it, which may not compile, under a daemon newer than
+	// it, which may ask what it cannot answer (2026-12-25: a merge whose fix was
+	// finished failed that way at its resume).
+	result := failing.result
+	tests, err := r.writeFailingTests(ctx, result.ArchivePath, failing.roster)
 	if err != nil {
 		return nil, err
 	}
 	return r.promptFixThen(ctx, attempt, failingRun{
-		suites: failedSuites(failing.Suites), archive: failing.ArchivePath, tail: failing.Tail, tests: tests,
+		suites: failedSuites(result.Suites), archive: result.ArchivePath, tail: result.Tail, tests: tests,
 	}, targetBranch, mayStepAside)
 }
 
@@ -1601,6 +1601,11 @@ func (r *run) fixSettled(ctx context.Context, round tabRound, n, attempt int, fa
 		r.closeTab(ctx, round, "restarted")
 		r.o.log(ctx, r.ws).Info(op, "{cut} cut the fixing attempt short; it is prompted again and spends no attempt", dlog.Context{
 			"cut": cut, dlog.KeyWorkspaceID: string(r.ws), "attempt": attempt, "of": MaxFixAttempts, "close": close.String()})
+		// THE REPEATED PROMPT HANDS OVER WHAT THE FIRST DID, in the file too,
+		// which the cut turn may have changed.
+		if err := r.putFailingTests(ctx, failing.tests); err != nil {
+			return nil, err
+		}
 		return r.promptFix(ctx, attempt, failing, targetBranch)
 	}
 	// A FIXING TURN NEVER HANDS THE MERGE BACK WITH UNCOMMITTED WORK: the
@@ -1747,9 +1752,18 @@ func (r *run) resumeFix(ctx context.Context, res *progressDoc, targetBranch stri
 	round := r.activeRound()
 	n := r.testsRound()
 	// THE RECORD HOLDS THE WHOLE BRIEF, its failing tests included, so a
-	// resume asks the worktree nothing (fixThen).
+	// resume asks the worktree's tree nothing (fixThen).
 	failing := res.failingRun()
 	r.drawFixing(ctx, round, n, res.FixAttempt, failing.suites)
+	if failing.tests == "" {
+		var err error
+		if failing.tests, err = r.unrecordedFailingTests(); err != nil {
+			return nil, err
+		}
+	}
+	if err := r.putFailingTests(ctx, failing.tests); err != nil {
+		return nil, err
+	}
 	text, err := r.fixBrief(res.FixAttempt, failing, targetBranch)
 	if err != nil {
 		return nil, err

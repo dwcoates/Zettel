@@ -121,7 +121,8 @@ type progressDoc struct {
 	// FailingArchive, FailingTail and FailingTests are the failing gate run a
 	// fixing attempt's brief states (failingRun), kept so a brief the restart
 	// cut off before it reached the session is composed again whole, from the
-	// record alone. FailingTests is empty on a record an older daemon wrote.
+	// record alone. FailingTests is empty on a record an older daemon wrote,
+	// whose attempt reads its worktree's file (unrecordedFailingTests).
 	FailingArchive string `json:"failing_archive,omitempty"`
 	FailingTail    string `json:"failing_tail,omitempty"`
 	FailingTests   string `json:"failing_tests,omitempty"`

@@ -1963,8 +1963,10 @@ like an improvement still needs that conversation. Code:
   file is kept out of commits through the repository's `info/exclude`. A failed
   unit whose tests cannot be named is said so, pointing at its block in the
   archive. The fixing brief carries the same list inline and names the file;
-  a fixing attempt resumed after a restart reads the list off the same archive
-  again. The agent loops on exactly those test cases: run them with their
+  the merge's progress record holds the list too, so a fixing attempt resumed
+  or prompted again is handed the same one. That path asks no tree for its
+  roster, since its branch is not yet rebased and may be older than the daemon.
+  The agent loops on exactly those test cases: run them with their
   targeted commands, fix, rerun them, and repeat until every one passes. Only
   then is the remediation resolved, and the agent commits and ends its turn.
 - **A fixing turn never hands the merge back with uncommitted work.** When

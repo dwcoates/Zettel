@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -479,18 +478,27 @@ func TestAMergeResumedAtItsTestsFailsWhenARebaseStands(t *testing.T) {
 	}
 }
 
-// atFix stands a record at fixing attempt 1, whose turn is deadTurn, with the
-// failing run's archive on disk and its failing tests on the record, which a
-// resumed fixing attempt's brief states them from.
+// resumedFailingTests is the failing tests atFix's record was handed.
+const resumedFailingTests = "- TestResumed\n"
+
+// atFix stands a record at fixing attempt 1, whose turn is deadTurn, holding
+// the failing tests that attempt was handed.
 func atFix(t *testing.T) func(*progressDoc) {
-	archive := filepath.Join(t.TempDir(), "tests-1.log")
-	if err := os.WriteFile(archive, []byte(failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestResumed (0.01s)")), 0o644); err != nil {
-		t.Fatalf("writing the archive: %v", err)
+	bare := atFixWithNoRecordedTests(t)
+	return func(d *progressDoc) {
+		bare(d)
+		d.FailingTests = resumedFailingTests
 	}
+}
+
+// atFixWithNoRecordedTests is atFix as a daemon that recorded no failing
+// tests wrote it.
+func atFixWithNoRecordedTests(t *testing.T) func(*progressDoc) {
+	archive := filepath.Join(t.TempDir(), "tests-1.log")
 	return func(d *progressDoc) {
 		atStep(TabFixes, 1)(d)
 		d.FixAttempt, d.Turn, d.FailingSuites = 1, string(deadTurn), []string{"daemon"}
-		d.FailingArchive, d.FailingTests = archive, "- TestResumed\n"
+		d.FailingArchive = archive
 	}
 }
 

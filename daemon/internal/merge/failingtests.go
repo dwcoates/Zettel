@@ -491,13 +491,12 @@ func (f failingTests) render(intro, archive string) string {
 	return b.String()
 }
 
-// writeFailingTests reads the failing gate run's archive and writes its
-// failing tests to FailingTestsFile at the root of the merging worktree,
-// excluded from commits through the repository's info/exclude. It answers the
-// file's body, which the fixing brief also carries inline: the agent is handed
-// the failing tests in the prompt itself, and the file keeps them at hand
-// through the turn.
-func (r *run) writeFailingTests(ctx context.Context, archive string) (string, error) {
+// writeFailingTests reads the failing gate run's archive by ROSTER, the roster
+// of the tree the run tested, and puts its failing tests in the worktree
+// (putFailingTests). It answers the file's body, which the fixing brief also
+// carries inline: the agent is handed the failing tests in the prompt itself,
+// and the file keeps them at hand through the turn.
+func (r *run) writeFailingTests(ctx context.Context, archive string, roster treeRoster) (string, error) {
 	const op = "daemon.merge.fixes"
 	// THE FAILING GATE'S OWN OUTPUT: the run's log may hold an earlier gate of
 	// the same run before it, one cut before its verdict.
@@ -505,10 +504,7 @@ func (r *run) writeFailingTests(ctx context.Context, archive string) (string, er
 	if err != nil {
 		return "", fmt.Errorf("merge: reading the failing run's archive %s: %w", archive, err)
 	}
-	if err := r.excludeFromCommits(ctx, FailingTestsFile); err != nil {
-		return "", err
-	}
-	found, err := readFailingTests(output, r.subject.dir, func() (treeRoster, error) { return r.treeRoster(ctx) })
+	found, err := readFailingTests(output, r.subject.dir, func() (treeRoster, error) { return roster, nil })
 	if err != nil {
 		return "", err
 	}
@@ -517,10 +513,9 @@ func (r *run) writeFailingTests(ctx context.Context, archive string) (string, er
 	if err := r.o.recordFailingCases(ctx, r.ws, found, dlog.Context{"archive": archive}); err != nil {
 		return "", err
 	}
-	path := filepath.Join(r.subject.dir, FailingTestsFile)
 	body := found.render(gateFailingIntro, archive)
-	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
-		return "", fmt.Errorf("merge: writing the failing tests to %s: %w", path, err)
+	if err := r.putFailingTests(ctx, body); err != nil {
+		return "", err
 	}
 	named, unnamed := 0, 0
 	for _, s := range found.suites {
@@ -530,22 +525,36 @@ func (r *run) writeFailingTests(ctx context.Context, archive string) (string, er
 		unnamed += len(s.unnamed)
 	}
 	r.o.log(ctx, r.ws).Info(op, "wrote the failing tests the fixing attempt runs", dlog.Context{
-		dlog.KeyWorkspaceID: string(r.ws), "path": path, "archive": archive, "tests": named, "unnamed_units": unnamed})
+		dlog.KeyWorkspaceID: string(r.ws), "path": filepath.Join(r.subject.dir, FailingTestsFile), "archive": archive, "tests": named, "unnamed_units": unnamed})
 	return body, nil
 }
 
-// treeRoster asks the merging worktree's runner for its roster.
-func (r *run) treeRoster(ctx context.Context) (treeRoster, error) {
-	name, err := r.o.workspaceName(ctx, "daemon.merge.fixes", r.ws)
-	if err != nil {
-		return nil, err
+// putFailingTests writes body to FailingTestsFile at the root of the merging
+// worktree, excluded from commits through the repository's info/exclude.
+func (r *run) putFailingTests(ctx context.Context, body string) error {
+	if err := r.excludeFromCommits(ctx, FailingTestsFile); err != nil {
+		return err
 	}
-	selection, err := r.o.answeredSelection(ctx, r.o.log(ctx, r.ws), r.subject.dir, r.target.testScript(), name,
-		everySuiteRequest("the failing run's suites are read"))
-	if err != nil {
-		return nil, err
+	path := filepath.Join(r.subject.dir, FailingTestsFile)
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		return fmt.Errorf("merge: writing the failing tests to %s: %w", path, err)
 	}
-	return selection.Roster, nil
+	return nil
+}
+
+// unrecordedFailingTests reads the failing tests of a fixing attempt whose
+// record does not hold them: a daemon that recorded no body wrote them to the
+// worktree's FailingTestsFile before it recorded the attempt.
+func (r *run) unrecordedFailingTests() (string, error) {
+	path := filepath.Join(r.subject.dir, FailingTestsFile)
+	body, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("merge: the fixing attempt's record holds no failing tests, and their file %s cannot be read: %w", path, err)
+	}
+	if len(body) == 0 {
+		return "", fmt.Errorf("merge: the fixing attempt's record holds no failing tests, and their file %s is empty", path)
+	}
+	return string(body), nil
 }
 
 // excludeFromCommits adds name to the repository's info/exclude, once. The

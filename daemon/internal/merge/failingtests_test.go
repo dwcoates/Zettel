@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -558,7 +559,7 @@ func TestWriteFailingTestsReadsOnlyTheFailingGatesOutput(t *testing.T) {
 	r.setGateLog(int64(len(earlier)), int64(len(earlier)))
 
 	// Act.
-	body, err := r.writeFailingTests(context.Background(), archive)
+	body, err := r.writeFailingTests(context.Background(), archive, realRoster(t))
 
 	// Assert.
 	if err != nil || !strings.Contains(body, "- TestA") || strings.Contains(body, "TestStale") {
@@ -583,7 +584,7 @@ func TestWriteFailingTestsWritesTheFileAtTheWorktreesRoot(t *testing.T) {
 	archive := writeArchive(t, failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)"))
 
 	// Act.
-	_, err := r.writeFailingTests(context.Background(), archive)
+	_, err := r.writeFailingTests(context.Background(), archive, realRoster(t))
 
 	// Assert.
 	body, readErr := os.ReadFile(filepath.Join(h.sourceD, FailingTestsFile))
@@ -599,7 +600,7 @@ func TestWriteFailingTestsAnswersTheBodyItWrote(t *testing.T) {
 	archive := writeArchive(t, failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)"))
 
 	// Act.
-	answered, err := r.writeFailingTests(context.Background(), archive)
+	answered, err := r.writeFailingTests(context.Background(), archive, realRoster(t))
 
 	// Assert.
 	written, readErr := os.ReadFile(filepath.Join(h.sourceD, FailingTestsFile))
@@ -615,7 +616,7 @@ func TestWriteFailingTestsExcludesTheFileFromCommits(t *testing.T) {
 	archive := writeArchive(t, "")
 
 	// Act.
-	_, err := r.writeFailingTests(context.Background(), archive)
+	_, err := r.writeFailingTests(context.Background(), archive, realRoster(t))
 
 	// Assert.
 	body, readErr := os.ReadFile(filepath.Join(string(h.repoKey()), "info", "exclude"))
@@ -632,7 +633,7 @@ func TestWriteFailingTestsExcludesTheFileOnce(t *testing.T) {
 
 	// Act.
 	for range 2 {
-		if _, err := r.writeFailingTests(context.Background(), archive); err != nil {
+		if _, err := r.writeFailingTests(context.Background(), archive, realRoster(t)); err != nil {
 			t.Fatalf("writeFailingTests: %v", err)
 		}
 	}
@@ -658,7 +659,7 @@ func TestWriteFailingTestsKeepsTheExcludesOwnLines(t *testing.T) {
 	}
 
 	// Act.
-	_, err := r.writeFailingTests(context.Background(), writeArchive(t, ""))
+	_, err := r.writeFailingTests(context.Background(), writeArchive(t, ""), realRoster(t))
 
 	// Assert.
 	body, _ := os.ReadFile(exclude)
@@ -673,7 +674,7 @@ func TestWriteFailingTestsFailsLoudlyOnAMissingArchive(t *testing.T) {
 	r := failingTestsRun(t, h)
 
 	// Act.
-	_, err := r.writeFailingTests(context.Background(), filepath.Join(t.TempDir(), "gone.log"))
+	_, err := r.writeFailingTests(context.Background(), filepath.Join(t.TempDir(), "gone.log"), realRoster(t))
 
 	// Assert.
 	if err == nil || !strings.Contains(err.Error(), "gone.log") {
@@ -745,7 +746,7 @@ func TestAResumedFixingAttemptsBriefCarriesTheFailingTestCasesInline(t *testing.
 	resume(t, h)
 
 	// Assert.
-	if got := fixingBriefValues(t, h)["failing_tests"]; !strings.Contains(got, "- TestResumed") {
+	if got := fixingBriefValues(t, h)["failing_tests"]; got != resumedFailingTests {
 		t.Fatalf("failing_tests = %q, want the resumed attempt's failing test named", got)
 	}
 }
@@ -818,6 +819,180 @@ func TestAProgressRecordKeepsTheFailingRunItsAttemptRepairs(t *testing.T) {
 	if got := back.failingRun(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("failing run = %+v, want %+v", got, want)
 	}
+}
+
+// A record with no failing tests is one a daemon that recorded none wrote:
+// the file it put in the worktree is what its attempt was handed.
+func TestAResumedFixingAttemptWithNoRecordedTestsReadsTheWorktreesFile(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	interruptedAt(t, h, atFixWithNoRecordedTests(t))
+	if err := os.WriteFile(filepath.Join(h.sourceD, FailingTestsFile), []byte("- TestFiled\n"), 0o644); err != nil {
+		t.Fatalf("writing the file: %v", err)
+	}
+	landsAfterResume(h)
+
+	// Act
+	resume(t, h)
+
+	// Assert
+	if got := fixingBriefValues(t, h)["failing_tests"]; got != "- TestFiled\n" {
+		t.Fatalf("failing_tests = %q, want the file's body", got)
+	}
+}
+
+func TestAResumedFixingAttemptWithNoFailingTestsAnywhereFailsLoudly(t *testing.T) {
+	tests := []struct {
+		name string
+		// file is the worktree file's body, nil when there is none.
+		file []byte
+	}{
+		{name: "no file"},
+		{name: "an empty file", file: []byte{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			interruptedAt(t, h, atFixWithNoRecordedTests(t))
+			if tt.file != nil {
+				if err := os.WriteFile(filepath.Join(h.sourceD, FailingTestsFile), tt.file, 0o644); err != nil {
+					t.Fatalf("writing the file: %v", err)
+				}
+			}
+
+			// Act
+			resume(t, h)
+
+			// Assert
+			if facts := h.footer.last(); facts.State != StateFailed || !strings.Contains(facts.Detail, FailingTestsFile) {
+				t.Fatalf("facts = %+v, want a failure naming the failing tests file", facts)
+			}
+			if rec, ok := h.recordFor("error", "daemon.merge.fault"); !ok || !strings.Contains(fmt.Sprint(rec.Context["summary"]), FailingTestsFile) {
+				t.Fatalf("record %+v (found %v), want the fault at ERROR naming the file", rec, ok)
+			}
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			for _, values := range h.briefValues {
+				if _, ok := values["failing_tests"]; ok {
+					t.Fatalf("a fixing brief was composed with no failing tests: %v", values)
+				}
+			}
+		})
+	}
+}
+
+// A RESUMED FIX ASKS THE WORKTREE'S TREE NOTHING: it has not been rebased, so
+// it may be older than the daemon (2026-12-25, land-editor-stalls). The only
+// queries are the gate's, over the changed paths.
+func TestAResumedFixingAttemptAsksNoTreeForItsRoster(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	interruptedAt(t, h, atFix(t))
+	landsAfterResume(h)
+
+	// Act
+	resume(t, h)
+
+	// Assert
+	for _, request := range h.selector.requests {
+		if request.GetEverySuite() != nil {
+			t.Fatalf("queries = %v, want none for every suite", h.selector.requests)
+		}
+	}
+}
+
+func TestAResumedFixingAttemptPutsItsFailingTestsBackInTheWorktree(t *testing.T) {
+	// Arrange: the record holds the tests and the worktree holds no file.
+	h := newHarness(t)
+	interruptedAt(t, h, atFix(t))
+	landsAfterResume(h)
+
+	// Act
+	resume(t, h)
+
+	// Assert
+	body, err := os.ReadFile(filepath.Join(h.sourceD, FailingTestsFile))
+	if err != nil || string(body) != resumedFailingTests {
+		t.Fatalf("file = %q, %v; want the recorded tests", body, err)
+	}
+}
+
+func TestAResumedFixingAttemptPromptedAgainIsHandedTheSameFailingTests(t *testing.T) {
+	// Arrange: the fixing turn was reconciled with no terminal.
+	h := newHarness(t)
+	interruptedAt(t, h, atFix(t))
+	orphaned := wsm.CloseOrphaned
+	recordTurn(h, &orphaned)
+	landsAfterResume(h)
+
+	// Act
+	resume(t, h)
+
+	// Assert
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var handed []string
+	for _, values := range h.briefValues {
+		if tests, ok := values["failing_tests"]; ok {
+			handed = append(handed, tests)
+		}
+	}
+	if len(handed) == 0 || handed[len(handed)-1] != resumedFailingTests {
+		t.Fatalf("briefs were handed %q, want the recorded tests again", handed)
+	}
+}
+
+func TestACutFixingAttemptPutsItsFailingTestsBackBeforeItIsPromptedAgain(t *testing.T) {
+	// Arrange: the cut turn left the file changed, and the repeated prompt
+	// stops at its brief, so only what precedes it can restore the file.
+	h := newHarness(t)
+	r := failingTestsRun(t, h)
+	path := filepath.Join(r.subject.dir, FailingTestsFile)
+	if err := os.WriteFile(path, []byte("changed by the cut turn"), 0o644); err != nil {
+		t.Fatalf("writing the file: %v", err)
+	}
+	stopped := errors.New("no brief")
+	r.o.deps.Briefs = func(string, map[string]string) (string, error) { return "", stopped }
+	ctx := context.Background()
+
+	// Act
+	_, err := r.fixSettled(ctx, r.openTab(ctx, TabFixes), 1, 1, failingRun{suites: []string{"daemon"}, tests: resumedFailingTests}, "master", wsm.CloseOrphaned, false)
+
+	// Assert
+	if !errors.Is(err, stopped) {
+		t.Fatalf("err = %v, want the repeated prompt's brief refused", err)
+	}
+	if body, err := os.ReadFile(path); err != nil || string(body) != resumedFailingTests {
+		t.Fatalf("file = %q, %v; want the attempt's failing tests", body, err)
+	}
+}
+
+func TestAFixingAttemptsRecordHoldsTheFailingTestsItWasHanded(t *testing.T) {
+	// Arrange: one failing gate, then a pass.
+	h := newHarness(t)
+	landing(h, 1)
+	h.runner.runs = nil
+	h.gateFails("daemon")
+	h.gatePasses("daemon")
+
+	// Act
+	admitted(t, h)
+
+	// Assert
+	handed := fixingBriefValues(t, h)["failing_tests"]
+	h.db.mu.Lock()
+	defer h.db.mu.Unlock()
+	for _, p := range h.db.progressHistory {
+		var doc progressDoc
+		if err := json.Unmarshal(p.Document, &doc); err != nil {
+			t.Fatalf("decoding the record: %v", err)
+		}
+		if doc.Step == TabFixes && doc.FailingTests == handed && handed != "" {
+			return
+		}
+	}
+	t.Fatalf("no record of the fixing attempt holds its failing tests %q", handed)
 }
 
 func TestAFixingAttemptWritesTheFailingTestsBeforeItsBrief(t *testing.T) {
@@ -992,7 +1167,7 @@ func TestWriteFailingTestsRecordsTheRunsCasesForTheWorkspace(t *testing.T) {
 	archive := writeArchive(t, failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)"))
 
 	// Act
-	_, err := r.writeFailingTests(context.Background(), archive)
+	_, err := r.writeFailingTests(context.Background(), archive, realRoster(t))
 
 	// Assert
 	want := []*testrunv1.TestSelection{testcases.GoPackage("daemon/internal/merge", []string{"TestA"})}
@@ -1010,7 +1185,7 @@ func TestWriteFailingTestsThatCannotRecordItsCasesWritesNothing(t *testing.T) {
 	archive := writeArchive(t, failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)"))
 
 	// Act
-	_, err := r.writeFailingTests(context.Background(), archive)
+	_, err := r.writeFailingTests(context.Background(), archive, realRoster(t))
 
 	// Assert
 	if !errors.Is(err, h.db.recordCasesErr) {
