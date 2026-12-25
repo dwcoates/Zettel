@@ -1172,16 +1172,39 @@ and never started is loaded again
     (cond
      ((plist-get state :started)
       (setf (zettel-workspace-webhost-view-loaded-again view) nil))
-     ((seq-some (lambda (err) (string-prefix-p "failed to load: " err)) (plist-get state :errors))
-      (zettel-workspace--webhost-load-lost-page-again view)))))
+     (t
+      (when-let ((lost (seq-keep (lambda (err)
+                                   (and (string-prefix-p "failed to load: " err)
+                                        (string-remove-prefix "failed to load: " err)))
+                                 (plist-get state :errors))))
+        (zettel-workspace--webhost-load-lost-page-again view lost))))))
 
-(defun zettel-workspace--webhost-load-lost-page-again (view)
-  "Load VIEW's page again after it lost one of its files and never started.
+(defconst zettel-workspace--webhost-lost-file-bound-ms 2000
+  "How long a page asks for each file it lost before it loads again regardless.
+A file came whole in 2ms from the page that lost it (2026-12-25), and the
+load that follows asks for it again anyway.")
+
+(defun zettel-workspace--webhost-lost-files-script (urls)
+  "The script that fetches URLS past the page's cache, then loads the page again.
+Each body is read to its end, which is what replaces the cached copy.  A fetch
+that fails or runs past its bound never keeps the page from loading again."
+  (format (concat "Promise.allSettled(%s.map((url)=>"
+                  "fetch(url,{cache:'reload',signal:AbortSignal.timeout(%d)}).then((r)=>r.arrayBuffer())"
+                  ")).then(()=>location.replace(location.href));1")
+          (json-serialize (vconcat urls))
+          zettel-workspace--webhost-lost-file-bound-ms))
+
+(defun zettel-workspace--webhost-load-lost-page-again (view lost)
+  "Load VIEW's page again after it lost LOST, some of its files, and never started.
 A PAGE THAT LOST A FILE IS BLANK FOR GOOD: its entry never runs, so nothing
 in it can ask again, and it stood blank until something else reloaded it
 \(2026-12-25, one bundle of seventeen lost).  A load is cut whenever the
 daemon serving it exits under it, so a lost file is an ordinary end of a
 load, and the document's own load is the one thing that makes a page whole.
+
+THE LOST FILES ARE FETCHED PAST THE CACHE FIRST: an ordinary load of the same
+page lost the same file again while the daemon served it whole, and the load
+after such a fetch started (2026-12-25 12:50).
 
 ONCE PER LOSS: a page that loses a file again before it ever started has
 something wrong that a third load would only repeat.  Each loss is on record
@@ -1192,7 +1215,11 @@ at ERROR already (`zettel-workspace--webview-record-boot')."
                            "elisp.webhost.page-lost-twice id={id}: the page lost a file on its second load too; it is left as it is" :id id)
       (setf (zettel-workspace-webhost-view-loaded-again view) t)
       (zettel-workspace--info zettel-workspace--webhost-central "elisp.webhost.page-loaded-again id={id}" :id id)
-      (zettel-workspace--webhost-reload-view view (zettel-workspace--now-unix-ms) nil))))
+      (zettel-workspace--webhost-forget-facts view (zettel-workspace--now-unix-ms) nil)
+      (zettel-workspace--frontend-webview-execute-script-value
+       (zettel-workspace--webhost-view-xwidget view)
+       (zettel-workspace--webhost-lost-files-script lost)
+       'ignore))))
 
 (defun zettel-workspace--webhost-take-page-back (view uri)
   "Navigate VIEW, which strayed to URI, back to its page.
@@ -1568,14 +1595,18 @@ load in during a reload does not matter."
       (setq why 'held-before-reasons))
     why))
 
-(defun zettel-workspace--webhost-reload-view (view started downtime)
-  "Load VIEW's page again at its URL, in its own view, from STARTED.
-Its facts are forgotten until it says hello again."
+(defun zettel-workspace--webhost-forget-facts (view started downtime)
+  "Forget VIEW's facts, for a load from STARTED, until its page says hello again."
   (setf (zettel-workspace-webhost-view-hello view) nil
         (zettel-workspace-webhost-view-drawn view) nil
         (zettel-workspace-webhost-view-pending-switch view) nil
         (zettel-workspace-webhost-view-pending-reload view) started
-        (zettel-workspace-webhost-view-pending-downtime view) downtime)
+        (zettel-workspace-webhost-view-pending-downtime view) downtime))
+
+(defun zettel-workspace--webhost-reload-view (view started downtime)
+  "Load VIEW's page again at its URL, in its own view, from STARTED.
+Its facts are forgotten until it says hello again."
+  (zettel-workspace--webhost-forget-facts view started downtime)
   (zettel-workspace--frontend-webview-navigate-widget (zettel-workspace--webhost-view-xwidget view)
                                                 (zettel-workspace-webhost-view-url view)))
 
