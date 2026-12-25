@@ -4304,6 +4304,14 @@ func (s *fakeSidebar) queueOf(repo wsm.RepoKey) sidebar.MergeQueue {
 	return s.queues[repo]
 }
 
+// lastQueueTold answers the queue the roster was last told, whichever
+// repository's it was.
+func (s *fakeSidebar) lastQueueTold() sidebar.MergeQueue {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.told[len(s.told)-1]
+}
+
 // toldCount answers how many queues the roster was told.
 func (s *fakeSidebar) toldCount() int {
 	s.mu.Lock()

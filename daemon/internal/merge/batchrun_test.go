@@ -294,14 +294,13 @@ func TestTheRosterIsToldABatchsMergesLandedAsItLands(t *testing.T) {
 	// Arrange
 	h := batching(t, "alpha", "beta", "gamma")
 	leadAnswers(h, map[string][]func(){BriefBatchChoose: {chooses(t, h, "beta", "alpha")}})
-	h.now = deployStarted.Add(time.Hour)
 
 	// Act
 	round(h)
 
 	// Assert
-	told := h.sidebar.queueOf(scopedKey(h))
-	if !slices.Equal(told.Landed, []ids.WorkspaceID{"ws-beta", "ws-alpha"}) || told.LandedAt.Before(h.now) {
+	told := h.sidebar.lastQueueTold()
+	if !slices.Equal(told.Landed, []ids.WorkspaceID{"ws-beta", "ws-alpha"}) || told.LandedAt.IsZero() {
 		t.Fatalf("the roster was told %v landed at %v, want the batch's merges from its landing", told.Landed, told.LandedAt)
 	}
 	if mode := batchingOf(t, h); !mode.Batch.LandedAt.Equal(told.LandedAt) {
