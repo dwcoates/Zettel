@@ -60,6 +60,9 @@ func (o *orchestrator) Recover(ctx context.Context) error {
 	if err := o.seedLiveBubbles(ctx, nil); err != nil {
 		return err
 	}
+	if err := o.endStaleLandings(ctx, nil); err != nil {
+		return err
+	}
 	queues, err := o.deps.DB.AllMergeQueues(ctx)
 	if err != nil {
 		return err

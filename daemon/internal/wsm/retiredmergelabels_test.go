@@ -88,6 +88,26 @@ func TestCarryRetiredMergeHeadLabelRefuses(t *testing.T) {
 	}
 }
 
+func TestDecodeDurableFeedRowReadsARetiredLandingCard(t *testing.T) {
+	// Act
+	row, _, err := DecodeDurableFeedRow(retiredCardRow(&frontendv1.FeedTurnActivity{}, retiredFixGateTag, marshalledOrPanic(retiredGate())))
+
+	// Assert
+	if err != nil || row.GetActivity().GetLanding() == nil {
+		t.Fatalf("DecodeDurableFeedRow = (%v, %v), want the card read as a landing", row, err)
+	}
+}
+
+func TestDecodeDurableFeedRowRefusesARetiredCardThatDoesNotDecode(t *testing.T) {
+	// Act
+	_, _, err := DecodeDurableFeedRow(retiredCardRow(&frontendv1.FeedTurnActivity{}, retiredFixGateTag, []byte{0xff}))
+
+	// Assert
+	if err == nil {
+		t.Fatal("DecodeDurableFeedRow read a card that does not decode")
+	}
+}
+
 // TestDecodeDurableFeedRow covers the one decode every reader of a stored row
 // shares: a retired label is carried onto the branch line, today's row reads
 // as stored, and bytes that are no row are refused.

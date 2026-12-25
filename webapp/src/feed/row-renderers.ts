@@ -15,9 +15,8 @@ import { drawFeedWorkspaceDisabled } from "../panels/workspace-disabled.js";
 import { drawFeedArtifact } from "./cards/artifact.js";
 import { drawFeedChessBoard } from "./cards/chess-board.js";
 import { drawFeedFindings } from "./cards/findings.js";
-import { drawFeedFixGate } from "./cards/fix-gate.js";
-import { drawFeedHotReload } from "./cards/hot-reload.js";
 import { drawFeedHook } from "./cards/hook.js";
+import { drawFeedLanding } from "./cards/landing.js";
 import { drawFeedPlan } from "./cards/plan.js";
 import { drawFeedResponse } from "./cards/response.js";
 import { drawFeedShellBody, drawFeedShellHead } from "./cards/shell.js";
@@ -68,8 +67,7 @@ export function createRowRenderers(_ctx: AppContext): RowRenderers {
     findings: withCardQuestion(drawFeedFindings),
     chessBoard: withCardQuestion(drawFeedChessBoard),
     subagentResult: withCardQuestion(drawFeedSubagentResult),
-    fixGate: withCardQuestion(drawFeedFixGate),
-    hotReload: withCardQuestion(drawFeedHotReload),
+    landing: withCardQuestion(drawFeedLanding),
     shell: withCardQuestion(drawFeedShellBody),
     shellHead: withCardQuestion(drawFeedShellHead),
     permission: withCardQuestion(drawFeedPermission),

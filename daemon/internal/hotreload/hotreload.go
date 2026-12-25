@@ -1,7 +1,9 @@
 // Package hotreload draws A DEPLOY'S HOT RELOAD (frontend.v1.FeedHotReload;
 // owner request, 2026-11-20): one card per runtime deploy, in the root feed of
 // the merge queue lead of the repository the runtime is deployed from, telling
-// every service the deploy builds and puts back into service as it does it.
+// every service the deploy builds and puts back into service as it does it. The
+// card is a tab of the lead's landing (internal/leadlanding): of the one the deploy
+// carries, or of a bubble of its own when it carries none.
 //
 // THE TRACKER IS THE CARD'S ONE AUTHOR. The deploy, the rollout controller and
 // the server each tell it what happened (the build's steps, the install, each
@@ -22,14 +24,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strconv"
 	"sync"
 	"time"
 
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 )
 
@@ -151,15 +151,21 @@ var buildTargets = map[string]struct{ service, step string }{
 // target: it builds every service at once.
 const buildEverything = "build"
 
-// Publisher draws the card's row. The feed resolver is the production one.
-type Publisher interface {
-	UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool
+// Landings draws the card as a tab of the lead's landing. The landing book is
+// the production one (leadlanding.Book).
+type Landings interface {
+	// TakeLanded answers the start, epoch ms, of the landing of WS the deploy
+	// beginning now carries, zero for none.
+	TakeLanded(ws ids.WorkspaceID) int64
+	// Reloading draws the card of the deploy that began at DEPLOYMS as a tab of
+	// the landing begun at LANDINGMS, zero for a bubble of its own.
+	Reloading(ws ids.WorkspaceID, landingMS, deployMS int64, card *frontendv1.FeedHotReload)
 }
 
 // Deps are a Tracker's collaborators.
 type Deps struct {
-	// Feed draws the card.
-	Feed Publisher
+	// Landings draws the card.
+	Landings Landings
 	// Lead answers the merge queue lead the card is drawn for, and whether
 	// the repository has one.
 	Lead func(ctx context.Context) (ids.WorkspaceID, bool, error)
@@ -192,8 +198,8 @@ type Tracker struct {
 // New builds a Tracker.
 func New(deps Deps) (*Tracker, error) {
 	switch {
-	case deps.Feed == nil:
-		return nil, errors.New("hotreload: a feed to draw the card in is required")
+	case deps.Landings == nil:
+		return nil, errors.New("hotreload: the landings to draw the card in are required")
 	case deps.Lead == nil:
 		return nil, errors.New("hotreload: the merge queue lead lookup is required")
 	case deps.WorkspaceName == nil:
@@ -273,8 +279,11 @@ type Service struct {
 type Card struct {
 	Workspace ids.WorkspaceID `json:"workspace"`
 	StartedMS int64           `json:"started_ms"`
-	Steps     []Step          `json:"steps"`
-	Services  []*Service      `json:"services"`
+	// LandingMS is the start of the landing the deploy carries, whose bubble
+	// the card is a tab of; zero for a deploy that carries none.
+	LandingMS int64      `json:"landing_ms,omitempty"`
+	Steps     []Step     `json:"steps"`
+	Services  []*Service `json:"services"`
 	// Failure is the deploy's one-line account when it failed.
 	Failure string `json:"failure,omitempty"`
 }
@@ -368,7 +377,8 @@ func (t *Tracker) Begin(ctx context.Context, started time.Time) {
 		return
 	}
 	t.card, t.publishing, t.settled = newCard(ws, started, t.deps.Launcher), true, false
-	t.deps.Log.Info(opHotReload, "drawing the deploy's hot reload in the merge queue lead's feed", dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}))
+	t.card.LandingMS = t.deps.Landings.TakeLanded(ws)
+	t.deps.Log.Info(opHotReload, "drawing the deploy's hot reload in the merge queue lead's feed", dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws), "landing_started_ms": t.card.LandingMS}))
 	t.publishLocked()
 }
 
@@ -952,12 +962,5 @@ func (t *Tracker) publishLocked() {
 		t.settled = true
 		t.deps.Log.Info(opHotReload, "the deploy's hot reload settled", dlog.Context{dlog.KeyWorkspaceID: string(t.card.Workspace), "failure": t.card.Failure})
 	}
-	t.deps.Feed.UpsertDurable(t.card.Workspace, feedid.Feed{Root: true}, Row(t.card.Workspace, t.card.StartedMS, card))
-}
-
-// Row is a deploy's card as its feed row, keyed by the deploy's start.
-func Row(ws ids.WorkspaceID, startedMS int64, card *frontendv1.FeedHotReload) *frontendv1.FeedRow {
-	return feedid.RootCardRow(ws,
-		feedid.RowKey{Kind: feedid.KindHotReload, ID: strconv.FormatInt(startedMS, 10)},
-		&frontendv1.FeedTurnActivity{Unit: &frontendv1.FeedTurnActivity_HotReload{HotReload: card}})
+	t.deps.Landings.Reloading(t.card.Workspace, t.card.LandingMS, t.card.StartedMS, card)
 }

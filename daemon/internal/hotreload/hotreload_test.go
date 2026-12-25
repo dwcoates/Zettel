@@ -8,51 +8,70 @@ import (
 	"testing"
 	"time"
 
-	"google.golang.org/protobuf/proto"
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 )
 
 // start is the instant every test's deploy begins at.
 var start = time.UnixMilli(1_000_000)
 
-// fakeFeed records every row the tracker drew.
-type fakeFeed struct {
-	mu   sync.Mutex
-	ws   []ids.WorkspaceID
-	rows []*frontendv1.FeedRow
+// draw is one card the tracker drew: whose feed, in which landing, of which
+// deploy.
+type draw struct {
+	ws                  ids.WorkspaceID
+	landingMS, deployMS int64
+	card                *frontendv1.FeedHotReload
 }
 
-func (f *fakeFeed) UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool {
-	if !feed.Root {
-		panic("the card was drawn off the root feed")
+// fakeLandings records every card the tracker drew, and hands each deploy the
+// landing it was given.
+type fakeLandings struct {
+	mu     sync.Mutex
+	landed int64
+	draws  []draw
+}
+
+func (f *fakeLandings) TakeLanded(ws ids.WorkspaceID) int64 {
+	if ws != "lead" {
+		panic("a landing was taken for a workspace that is no lead")
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.ws = append(f.ws, ws)
-	f.rows = append(f.rows, row)
-	return true
+	landed := f.landed
+	f.landed = 0
+	return landed
 }
 
-// drawn counts the rows drawn.
-func (f *fakeFeed) drawn() int {
+func (f *fakeLandings) Reloading(ws ids.WorkspaceID, landingMS, deployMS int64, card *frontendv1.FeedHotReload) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return len(f.rows)
+	f.draws = append(f.draws, draw{ws: ws, landingMS: landingMS, deployMS: deployMS, card: card})
 }
 
-// last answers the last card drawn.
-func (f *fakeFeed) last(t *testing.T) *frontendv1.FeedHotReload {
+// drawn counts the cards drawn.
+func (f *fakeLandings) drawn() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.draws)
+}
+
+// nth answers the draw BACK from the last, zero being the last.
+func (f *fakeLandings) nth(t *testing.T, back int) draw {
 	t.Helper()
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if len(f.rows) == 0 {
-		t.Fatal("no card was drawn")
+	if len(f.draws) <= back {
+		t.Fatalf("%d cards were drawn, want more than %d", len(f.draws), back)
 	}
-	return f.rows[len(f.rows)-1].GetActivity().GetHotReload()
+	return f.draws[len(f.draws)-1-back]
+}
+
+// last answers the last card drawn.
+func (f *fakeLandings) last(t *testing.T) *frontendv1.FeedHotReload {
+	t.Helper()
+	return f.nth(t, 0).card
 }
 
 // clock is a settable clock.
@@ -64,7 +83,7 @@ func (c *clock) advance(d time.Duration) { c.now = c.now.Add(d) }
 // fixture is a tracker over a fake feed, a settable clock and a test logger.
 type fixture struct {
 	t     *Tracker
-	feed  *fakeFeed
+	feed  *fakeLandings
 	clock *clock
 	log   *dlog.TestLogger
 }
@@ -80,10 +99,10 @@ func newFixture(t *testing.T) *fixture {
 // LAUNCHER is set.
 func newFixtureOn(t *testing.T, launcher bool) *fixture {
 	t.Helper()
-	f := &fixture{feed: &fakeFeed{}, clock: &clock{now: start}, log: dlog.NewTestLogger()}
+	f := &fixture{feed: &fakeLandings{}, clock: &clock{now: start}, log: dlog.NewTestLogger()}
 	tracker, err := New(Deps{
-		Feed: f.feed,
-		Lead: func(context.Context) (ids.WorkspaceID, bool, error) { return "lead", true, nil },
+		Landings: f.feed,
+		Lead:     func(context.Context) (ids.WorkspaceID, bool, error) { return "lead", true, nil },
 		WorkspaceName: func(_ context.Context, ws ids.WorkspaceID) (string, error) {
 			return "name-" + string(ws), nil
 		},
@@ -191,7 +210,7 @@ func TestNewRefusesAMissingDependency(t *testing.T) {
 		strip func(*Deps)
 		want  string
 	}{
-		{"no feed", func(d *Deps) { d.Feed = nil }, "feed"},
+		{"no landings", func(d *Deps) { d.Landings = nil }, "landings"},
 		{"no lead lookup", func(d *Deps) { d.Lead = nil }, "lead"},
 		{"no name lookup", func(d *Deps) { d.WorkspaceName = nil }, "name"},
 		{"no clock", func(d *Deps) { d.Now = nil }, "clock"},
@@ -201,7 +220,7 @@ func TestNewRefusesAMissingDependency(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			deps := Deps{
-				Feed:          &fakeFeed{},
+				Landings:      &fakeLandings{},
 				Lead:          func(context.Context) (ids.WorkspaceID, bool, error) { return "", false, nil },
 				WorkspaceName: func(context.Context, ids.WorkspaceID) (string, error) { return "", nil },
 				Now:           time.Now,
@@ -240,8 +259,8 @@ func TestBeginDrawsEveryServiceScheduledInTheLeadsRootFeed(t *testing.T) {
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("services %v, want %v", names, want)
 	}
-	if badge(card) != "live" || card.GetHead().GetLabel().GetText() != "hot-reloading" || f.feed.ws[0] != "lead" {
-		t.Fatalf("card badge %s label %q in %s, want a live hot-reloading card in the lead's feed", badge(card), card.GetHead().GetLabel().GetText(), f.feed.ws[0])
+	if badge(card) != "live" || card.GetHead().GetLabel().GetText() != "reloading" || f.feed.nth(t, 0).ws != "lead" {
+		t.Fatalf("card badge %s label %q in %s, want a live reloading card in the lead's feed", badge(card), card.GetHead().GetLabel().GetText(), f.feed.nth(t, 0).ws)
 	}
 }
 
@@ -290,17 +309,45 @@ func TestTheLaunchersBuildTargetDrawsOnItsBuildStep(t *testing.T) {
 	}
 }
 
-func TestTheCardsRowIsKeyedByTheDeploysStart(t *testing.T) {
+func TestTheCardJoinsTheLandingItsDeployCarries(t *testing.T) {
+	tests := []struct {
+		name   string
+		landed int64
+	}{
+		{"a deploy that carries a landing", 900_000},
+		{"a deploy that carries none", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := newFixture(t)
+			f.feed.landed = tt.landed
+
+			// Act
+			f.t.Begin(context.Background(), start)
+
+			// Assert
+			if got := f.feed.nth(t, 0); got.ws != "lead" || got.landingMS != tt.landed || got.deployMS != 1_000_000 {
+				t.Fatalf("drawn %+v, want the lead's deploy 1000000 in landing %d", got, tt.landed)
+			}
+		})
+	}
+}
+
+func TestASuccessorDrawsTheCardInTheSameLanding(t *testing.T) {
 	// Arrange
-	f := newFixture(t)
+	incumbent := newFixture(t)
+	incumbent.feed.landed = 900_000
+	incumbent.t.Begin(context.Background(), start)
+	incumbent.t.DaemonMoving(context.Background(), "handing over every workspace", nil)
+	s := successor(t, incumbent)
 
 	// Act
-	f.t.Begin(context.Background(), start)
+	s.t.TookOver()
 
 	// Assert
-	ref, err := feedid.Decode(f.feed.rows[0].GetId())
-	if err != nil || ref.WS != "lead" || ref.Row.Kind != feedid.KindHotReload || ref.Row.ID != "1000000" {
-		t.Fatalf("row id = %+v (%v), want the lead's hot_reload row keyed 1000000", ref, err)
+	if got := s.feed.nth(t, 0); got.landingMS != 900_000 || got.deployMS != 1_000_000 {
+		t.Fatalf("drawn %+v, want the incumbent's deploy in its landing", got)
 	}
 }
 
@@ -825,9 +872,7 @@ func TestANewDeploySettlesTheLastOnesStillLiveCard(t *testing.T) {
 	f.t.Begin(context.Background(), start.Add(time.Hour))
 
 	// Assert
-	f.feed.mu.Lock()
-	earlier := f.feed.rows[len(f.feed.rows)-2].GetActivity().GetHotReload()
-	f.feed.mu.Unlock()
+	earlier := f.feed.nth(t, 1).card
 	in := service(t, earlier, ServiceShim).GetInstances()[0]
 	if badge(earlier) != "succeeded" || arm(in.GetState()) != "skipped:carried on by the next deploy" {
 		t.Fatalf("earlier card %s, instance %s, want settled with its wait carried on", badge(earlier), arm(in.GetState()))
@@ -948,9 +993,8 @@ func TestASuccessorDrawsTheCardOnlyOnceItTakesOver(t *testing.T) {
 	if len(shim.GetInstances()) != 1 || arm(shim.GetInstances()[0].GetState()) != "running:replacing" {
 		t.Fatalf("shim instances %v, want ws-a replacing", shim.GetInstances())
 	}
-	ref, _ := feedid.Decode(s.feed.rows[0].GetId())
-	if ref.Row.ID != "1000000" || s.feed.ws[0] != "lead" {
-		t.Fatalf("drawn under %+v in %s, want the incumbent's row", ref, s.feed.ws[0])
+	if got := s.feed.nth(t, 0); got.deployMS != 1_000_000 || got.ws != "lead" {
+		t.Fatalf("drawn %+v, want the incumbent's deploy in the lead's feed", got)
 	}
 }
 
@@ -1111,20 +1155,5 @@ func TestHandoverEndsWithNoCardDoNothing(t *testing.T) {
 	// Assert
 	if f.feed.drawn() != 0 {
 		t.Fatalf("drew %d cards with none tracked", f.feed.drawn())
-	}
-}
-
-func TestAHotReloadRowIsARootCardRow(t *testing.T) {
-	// Arrange
-	card := &frontendv1.FeedHotReload{}
-
-	// Act
-	row := Row("lead", 7, card)
-
-	// Assert
-	want := feedid.RootCardRow("lead", feedid.RowKey{Kind: feedid.KindHotReload, ID: "7"},
-		&frontendv1.FeedTurnActivity{Unit: &frontendv1.FeedTurnActivity_HotReload{HotReload: card}})
-	if !proto.Equal(row, want) {
-		t.Fatalf("row = %v, want the shared root card row %v", row, want)
 	}
 }

@@ -49,6 +49,65 @@ func TestARemediationFinishBeginsAtItsGate(t *testing.T) {
 	}
 }
 
+func TestALandingBeginsWithItsFinishAndAgainAfterEachDeploy(t *testing.T) {
+	again := instant.Add(time.Hour)
+	tests := []struct {
+		name string
+		move func(ctx context.Context, s *store) (bool, error)
+		want time.Time
+	}{
+		{name: "a finish sent back to fix is the same landing", want: instant, move: func(ctx context.Context, s *store) (bool, error) {
+			moved, _, err := s.SendRemediationBack(ctx, "remedy", RemediationGating, aFixerTurn, instant.Add(time.Minute))
+			return moved, err
+		}},
+		{name: "a finish after a deploy is a new one", want: again, move: func(ctx context.Context, s *store) (bool, error) {
+			return s.AdvanceRemediationFinish(ctx, "remedy", RemediationGating, RemediationDeployed, instant.Add(time.Minute))
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s, _ := testStore(t)
+			ctx := context.Background()
+			repo := RepoKey(t.TempDir())
+			if first := beginFinish(t, s, repo, instant, nil); !first.LandingStartedAt.Equal(instant) {
+				t.Fatalf("the first landing began %v, want its finish's start", first.LandingStartedAt)
+			}
+			if ok, err := tt.move(ctx, s); err != nil || !ok {
+				t.Fatalf("the finish's move = (%v, %v)", ok, err)
+			}
+
+			// Act
+			got, err := s.BeginRemediationFinish(ctx, RemediationFinish{Workspace: "remedy", Repo: repo, StartedAt: again})
+
+			// Assert
+			stored, readErr := s.RemediationFinishOf(ctx, "remedy")
+			if err != nil || readErr != nil || !got.LandingStartedAt.Equal(tt.want) || !stored.LandingStartedAt.Equal(tt.want) {
+				t.Fatalf("answered %+v (%v), stored %+v (%v); want the landing began %v", got, err, stored, readErr, tt.want)
+			}
+		})
+	}
+}
+
+func TestAFinishThePreviousBuildBeganIsOnItsFirstLanding(t *testing.T) {
+	// Arrange
+	path := fixtureAt(t, 273)
+	execRaw(t, path, `INSERT INTO deploy_remediation_finishes (workspace_id, repo_key, step, step_at, started_at) VALUES ('remedy', '/w/doom', 'gating', 5000000, 5000000)`)
+
+	// Act
+	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	if err != nil {
+		t.Fatalf("Open on a layout-273 database: %v", err)
+	}
+	defer handle.Close()
+
+	// Assert
+	f, err := handle.RemediationFinishOf(context.Background(), "remedy")
+	if err != nil || f == nil || !f.LandingStartedAt.Equal(f.StartedAt) || f.StartedAt.UnixMilli() != 5 {
+		t.Fatalf("finish %+v (%v), want its landing began with it", f, err)
+	}
+}
+
 func TestARemediationFinishIsRefusedWhileItRuns(t *testing.T) {
 	for _, step := range []RemediationStep{RemediationGating, RemediationLanding, RemediationDeploying} {
 		t.Run(string(step), func(t *testing.T) {

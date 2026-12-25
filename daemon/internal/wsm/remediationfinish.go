@@ -90,6 +90,11 @@ type RemediationFinish struct {
 	Version *VersionIncrement
 	// StartedAt is the first finish's instant.
 	StartedAt time.Time
+	// LandingStartedAt is when the landing under way began: the first
+	// finish's instant, and a restored workspace's own finish's after each
+	// deploy. A finish sent back to fix is the same landing. The lead's bubble
+	// of the landing is keyed by it (internal/leadlanding).
+	LandingStartedAt time.Time
 	// LandedHead is the main branch's head the last landing made, empty
 	// before one; LandedPaths every path the workspace's landings changed.
 	LandedHead string
@@ -143,6 +148,15 @@ ALTER TABLE deploy_remediation_finishes ADD COLUMN sent_back_brief TEXT;
 ALTER TABLE deploy_remediation_finishes ADD COLUMN sent_back_origin INTEGER;
 `
 
+// remediationLandingStartDDL is the layout-274 addition: when a finish's
+// landing under way began (RemediationFinish.LandingStartedAt). Zero is a
+// finish the previous build began, whose landing is its first
+// (scanRemediationFinishRow). IT IS ADDITIVE: a defaulted column the previous
+// build never names.
+const remediationLandingStartDDL = `
+ALTER TABLE deploy_remediation_finishes ADD COLUMN landing_started_at INTEGER NOT NULL DEFAULT 0;
+`
+
 // remediationEscalationDDL is the layout-167 addition: the escalation a
 // remediation finish serves (RemediationFinish.ServesEscalation), which was
 // read off its workspace (deploy_escalations) until one workspace both fixed
@@ -191,18 +205,18 @@ func (s *store) BeginRemediationFinish(ctx context.Context, f RemediationFinish)
 		switch {
 		case prior == nil:
 			_, err = tx.ExecContext(ctx,
-				`INSERT INTO deploy_remediation_finishes (workspace_id, repo_key, step, step_at, gate_rounds, version_part, changelog_line, started_at, serves_escalation) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?)`,
-				string(f.Workspace), string(key), string(RemediationGating), sqlrows.Nanos(f.StartedAt), part, line, sqlrows.Nanos(f.StartedAt), f.ServesEscalation)
-			out = RemediationFinish{Workspace: f.Workspace, Repo: key, Step: RemediationGating, StepAt: f.StartedAt.UTC(), Version: f.Version, StartedAt: f.StartedAt.UTC(), ServesEscalation: f.ServesEscalation}
+				`INSERT INTO deploy_remediation_finishes (workspace_id, repo_key, step, step_at, gate_rounds, version_part, changelog_line, started_at, landing_started_at, serves_escalation) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+				string(f.Workspace), string(key), string(RemediationGating), sqlrows.Nanos(f.StartedAt), part, line, sqlrows.Nanos(f.StartedAt), sqlrows.Nanos(f.StartedAt), f.ServesEscalation)
+			out = RemediationFinish{Workspace: f.Workspace, Repo: key, Step: RemediationGating, StepAt: f.StartedAt.UTC(), Version: f.Version, StartedAt: f.StartedAt.UTC(), LandingStartedAt: f.StartedAt.UTC(), ServesEscalation: f.ServesEscalation}
 		case prior.Step == RemediationFixing || prior.Step == RemediationDeployed:
 			out = *prior
 			out.SentBack = nil
 			if prior.Step == RemediationDeployed {
-				out.GateRounds = 0
+				out.GateRounds, out.LandingStartedAt = 0, f.StartedAt.UTC()
 			}
 			_, err = tx.ExecContext(ctx,
-				`UPDATE deploy_remediation_finishes SET step = ?, step_at = ?, version_part = ?, changelog_line = ?, gate_rounds = ?, serves_escalation = ?, sent_back_turn = NULL, sent_back_brief = NULL, sent_back_origin = NULL WHERE workspace_id = ?`,
-				string(RemediationGating), sqlrows.Nanos(f.StartedAt), part, line, out.GateRounds, f.ServesEscalation, string(f.Workspace))
+				`UPDATE deploy_remediation_finishes SET step = ?, step_at = ?, version_part = ?, changelog_line = ?, gate_rounds = ?, landing_started_at = ?, serves_escalation = ?, sent_back_turn = NULL, sent_back_brief = NULL, sent_back_origin = NULL WHERE workspace_id = ?`,
+				string(RemediationGating), sqlrows.Nanos(f.StartedAt), part, line, out.GateRounds, sqlrows.Nanos(out.LandingStartedAt), f.ServesEscalation, string(f.Workspace))
 			out.Step, out.StepAt, out.Version, out.ServesEscalation = RemediationGating, f.StartedAt.UTC(), f.Version, f.ServesEscalation
 		default:
 			return ErrRemediationFinishing
@@ -513,7 +527,7 @@ func (s *store) endFinish(ctx context.Context, op string, fields dlog.Context, q
 }
 
 // remediationFinishQuery reads the finish columns; callers add the WHERE.
-const remediationFinishQuery = `SELECT workspace_id, repo_key, step, step_at, gate_rounds, version_part, changelog_line, started_at, landed_head, landed_paths, gated_head, serves_escalation, covered, sent_back_turn, sent_back_brief, sent_back_origin FROM deploy_remediation_finishes`
+const remediationFinishQuery = `SELECT workspace_id, repo_key, step, step_at, gate_rounds, version_part, changelog_line, started_at, landed_head, landed_paths, gated_head, serves_escalation, covered, sent_back_turn, sent_back_brief, sent_back_origin, landing_started_at FROM deploy_remediation_finishes`
 
 // scanRemediationFinish decodes ROW, nil when there is none.
 func scanRemediationFinish(row *sql.Row) (*RemediationFinish, error) {
@@ -531,12 +545,12 @@ func scanRemediationFinish(row *sql.Row) (*RemediationFinish, error) {
 // version part the daemon never writes is a DecodeError.
 func scanRemediationFinishRow(row interface{ Scan(...any) error }) (RemediationFinish, error) {
 	var ws, repo, step, part, line, head, paths, gated string
-	var stepAt, started int64
+	var stepAt, started, landingStarted int64
 	var rounds int
 	var escalation, covered bool
 	var turn, brief sql.NullString
 	var origin sql.NullInt32
-	if err := row.Scan(&ws, &repo, &step, &stepAt, &rounds, &part, &line, &started, &head, &paths, &gated, &escalation, &covered, &turn, &brief, &origin); err != nil {
+	if err := row.Scan(&ws, &repo, &step, &stepAt, &rounds, &part, &line, &started, &head, &paths, &gated, &escalation, &covered, &turn, &brief, &origin, &landingStarted); err != nil {
 		return RemediationFinish{}, err
 	}
 	f := RemediationFinish{Workspace: WorkspaceID(ws), Repo: RepoKey(repo), Step: RemediationStep(step), StepAt: sqlrows.FromNanos(stepAt),
@@ -546,6 +560,10 @@ func scanRemediationFinishRow(row interface{ Scan(...any) error }) (RemediationF
 		if err := f.SentBack.valid(); err != nil {
 			return RemediationFinish{}, &DecodeError{Table: "deploy_remediation_finishes", Row: ws, Field: "sent_back_brief", Err: err}
 		}
+	}
+	f.LandingStartedAt = f.StartedAt
+	if landingStarted != 0 {
+		f.LandingStartedAt = sqlrows.FromNanos(landingStarted)
 	}
 	if paths != "" {
 		f.LandedPaths = strings.Split(paths, "\n")

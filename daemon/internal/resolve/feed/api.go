@@ -273,6 +273,10 @@ type Resolver interface {
 	// between was missing and its rows stood loose under the bubble
 	// (2026-12-25). It returns once the rows are drawn.
 	TakeDurableRows(ws ids.WorkspaceID)
+	// PublishedRow answers the row ID of a feed as it stands published, false
+	// when none does. The row is the published one: the caller reads it and
+	// changes nothing of it.
+	PublishedRow(ws ids.WorkspaceID, feed feedid.Feed, id *frontendv1.FeedId) (*frontendv1.FeedRow, bool)
 	// UpsertAtTurnAddress upserts a daemon-synthesized row of one turn at
 	// THE ADDRESS THAT TURN DRAWS AT rather than a named feed: the accepted
 	// prompt of a merge's own turn belongs in its tab, and every other

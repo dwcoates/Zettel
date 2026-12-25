@@ -850,7 +850,7 @@ CREATE TABLE deploy_remediation_finishes (
   started_at     INTEGER NOT NULL,
   landed_head    TEXT NOT NULL DEFAULT '',
   landed_paths   TEXT NOT NULL DEFAULT ''
-, gated_head TEXT NOT NULL DEFAULT '', serves_escalation INTEGER NOT NULL DEFAULT 0, covered INTEGER NOT NULL DEFAULT 0, sent_back_turn TEXT, sent_back_brief TEXT, sent_back_origin INTEGER);
+, gated_head TEXT NOT NULL DEFAULT '', serves_escalation INTEGER NOT NULL DEFAULT 0, covered INTEGER NOT NULL DEFAULT 0, sent_back_turn TEXT, sent_back_brief TEXT, sent_back_origin INTEGER, landing_started_at INTEGER NOT NULL DEFAULT 0);
 
 -- table fork_lineage
 CREATE TABLE "fork_lineage" (

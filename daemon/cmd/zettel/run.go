@@ -858,7 +858,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	// is alone on the state database: at once after an ordinary boot, and after
 	// a takeover once the last older daemon has ended. It joins with the loops,
 	// so an orderly exit cuts it between two rows and never under one.
-	loops.Go("move_run_outputs", func() { moveRunOutputs(serving, db) })
+	loops.Go("move_stored_rows", func() { moveStoredRows(serving, db) })
 	// AND THE STATE ROOT IS WATCHED FOR AS LONG AS IT IS SERVED. A loss ends
 	// the serving lifetime, and the exit reports it as the cause rather than
 	// as an orderly one. It joins with the loops above.
@@ -1050,18 +1050,22 @@ func openState(ctx context.Context, layout stateroot.Layout, log dlog.Logger, jo
 	return db, nil
 }
 
-// moveRunOutputs waits until DB's daemon is alone on the state database and then
-// moves the stored runs' output out of their rows, which an earlier start may
-// have finished (wsm.MoveMergeTestsRunOutputs). A daemon that ends first, or
-// that never learns it is alone, moves nothing. The store records how the move
-// ended; one that failed is taken up at the next start.
-func moveRunOutputs(serving context.Context, db wsm.DB) {
+// moveStoredRows waits until DB's daemon is alone on the state database and then
+// moves the stored feed rows to the forms only its layout and newer ones read:
+// the stored runs' output out of their rows (wsm.MoveMergeTestsRunOutputs), and
+// the retired gate and hot-reload cards into landings
+// (wsm.MoveRetiredLandingCards). An earlier start may have finished either. A
+// daemon that ends first, or that never learns it is alone, moves nothing. The
+// store records how each move ended; one that failed holds up no other and is
+// taken up at the next start.
+func moveStoredRows(serving context.Context, db wsm.DB) {
 	select {
 	case <-db.Alone():
 	case <-serving.Done():
 		return
 	}
 	_ = db.MoveMergeTestsRunOutputs(serving)
+	_ = db.MoveRetiredLandingCards(serving)
 }
 
 // workspaceIDLookup answers a workspace directory's daemon-minted id out of

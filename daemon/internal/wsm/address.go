@@ -162,6 +162,7 @@ var rowKinds = map[feedid.RowKind]struct{}{
 	feedid.KindDetachedShell:     {},
 	feedid.KindShellHead:         {},
 	feedid.KindSynth:             {},
+	feedid.KindLanding:           {},
 	feedid.KindFixGate:           {},
 	feedid.KindHotReload:         {},
 	feedid.KindChild:             {},

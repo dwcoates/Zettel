@@ -8,6 +8,9 @@ selecting it shows that service's detail (for the shim, every workspace's shim
 and its state), with a back control to the list. The detail should give the
 pertinent facts without noise, so the reader learns what a hot reload does.
 
+SUPERSEDED IN PART (2026-12-25, `2026-12-25-landing-bubble.md`): the card is a
+tab of the landing's one bubble, not a bubble of its own. What it holds stands.
+
 Designed autonomously (create-or-update-protobufs, autonomous mode).
 
 ## Assumptions

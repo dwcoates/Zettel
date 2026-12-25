@@ -1491,3 +1491,33 @@ func TestFindRowMissesAnAbsentRow(t *testing.T) {
 		t.Fatalf("findRow found a row the feed never held")
 	}
 }
+
+func TestPublishedRowAnswersTheRowAsItStands(t *testing.T) {
+	// Arrange: one daemon drew the row, and its successor never has.
+	store := newFakeDurableRows()
+	first, _ := daemonOver(t, store)
+	row := mergeHeadRow("landed")
+	first.UpsertDurable(testWorkspace, rootFeed(), row)
+	successor, _ := daemonOver(t, store)
+	tests := []struct {
+		name string
+		r    Resolver
+		id   *frontendv1.FeedId
+		want bool
+	}{
+		{"a row this daemon drew", first, row.GetId(), true},
+		{"a row an earlier daemon drew", successor, row.GetId(), true},
+		{"a row never drawn", first, &frontendv1.FeedId{Value: "none"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got, found := tt.r.PublishedRow(testWorkspace, rootFeed(), tt.id)
+
+			// Assert
+			if found != tt.want || (found && labelOf(got) != "landed") {
+				t.Fatalf("PublishedRow = (%v, %v), want found %v", got, found, tt.want)
+			}
+		})
+	}
+}

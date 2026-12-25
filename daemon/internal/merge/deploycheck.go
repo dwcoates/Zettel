@@ -19,6 +19,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/resolve/sidebar"
@@ -698,7 +699,7 @@ func (o *orchestrator) endUncheckedDeploys(ctx context.Context, repo wsm.RepoKey
 		if !f.Covered {
 			continue
 		}
-		did, err := o.deps.DB.EndRemediationFinish(ctx, f.Workspace)
+		did, err := o.endFinish(ctx, f, leadlanding.Deployed)
 		if err != nil {
 			errs = append(errs, err)
 			continue

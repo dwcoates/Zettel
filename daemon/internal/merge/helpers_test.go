@@ -31,6 +31,7 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/handovercheck"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/logsites"
 	"zettel/daemon/internal/paint"
@@ -4301,6 +4302,19 @@ type synthesized struct {
 	Pinned bool
 }
 
+// PublishedRow answers the last push of row ID on FEED, as the resolver answers
+// the row as it stands.
+func (f *fakeFeed) PublishedRow(ws ids.WorkspaceID, feed feedid.Feed, id *frontendv1.FeedId) (*frontendv1.FeedRow, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range slices.Backward(f.rows) {
+		if r.WS == ws && r.Feed == feed && r.Row.GetId().GetValue() == id.GetValue() {
+			return r.Row, true
+		}
+	}
+	return nil, false
+}
+
 // UpsertDurable is the ONE way the orchestrator publishes a row: every merge
 // row is drawn again by a new daemon. The fake declares no UpsertSynthesized,
 // so a merge row published any other way panics on the embedded nil
@@ -4875,11 +4889,13 @@ type harness struct {
 	// admitted owns the goroutines admitAsync admits merges on.
 	admitted *admissions
 	// events records every queue change the orchestrator reports.
-	events   *fakeQueueEvents
-	judged   *fakeJudgments
-	git      *fakeGit
-	queue    *fakeQueue
-	feed     *fakeFeed
+	events *fakeQueueEvents
+	judged *fakeJudgments
+	git    *fakeGit
+	queue  *fakeQueue
+	feed   *fakeFeed
+	// landings is the landing book the lead's gate attempts are drawn through.
+	landings *leadlanding.Book
 	footer   *fakeFooter
 	sidebar  *fakeSidebar
 	runner   *fakeRunner
@@ -5443,6 +5459,11 @@ func newHarness(t *testing.T) *harness {
 	h.queue = &fakeQueue{db: h.db, fixing: func(promptqueue.Submission) { h.git.fixCommitted() }}
 	h.git = newFakeGit(h.next)
 	h.feed = &fakeFeed{seq: h.next, db: h.db}
+	landings, err := leadlanding.New(h.feed, h.clock, h.logs.Global())
+	if err != nil {
+		t.Fatalf("building the landing book: %v", err)
+	}
+	h.landings = landings
 	h.rollout = &fakeRollout{db: h.db, handBacks: h.handBacks}
 	h.checks = &fakeDeployChecks{db: h.db, repo: theRepository, rollout: h.rollout, key: func() wsm.RepoKey { return scopedKey(h) }}
 	h.children = &fakeChildren{db: h.db}
@@ -5509,7 +5530,7 @@ func (h *harness) deps() Deps {
 		Meter:       h.meter,
 		QueueEvents: h.events,
 		Judgments:   h.judged,
-		DB:          h.db, Git: h.git, Queue: h.queue, Feed: h.feed, Footer: h.footer,
+		DB:          h.db, Git: h.git, Queue: h.queue, Feed: h.feed, Landings: h.landings, Footer: h.footer,
 		Sidebar: h.sidebar, Asks: h.asks, Banners: h.banners, PromptsDir: "prompts",
 		DeployConfig: harnessConfig{h: h},
 		Builtins:     lifecycleconfig.Builtins{CheckoutRoot: harnessCheckoutRoot},

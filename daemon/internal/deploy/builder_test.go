@@ -16,7 +16,6 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/hotreload"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/restarttiming"
@@ -618,10 +617,12 @@ func TestTheBuildStagesTheHolders(t *testing.T) {
 	}
 }
 
-// discardFeed is a hot reload card's feed that draws nowhere.
-type discardFeed struct{}
+// discardLandings is a hot reload card's landing book that draws nowhere.
+type discardLandings struct{}
 
-func (discardFeed) UpsertDurable(ids.WorkspaceID, feedid.Feed, *frontendv1.FeedRow) bool { return true }
+func (discardLandings) TakeLanded(ids.WorkspaceID) int64 { return 0 }
+
+func (discardLandings) Reloading(ids.WorkspaceID, int64, int64, *frontendv1.FeedHotReload) {}
 
 // TestEveryBuildStepIsATrackedTarget holds the builder's steps and the hot
 // reload card's build targets in step: a step the card does not know panics
@@ -645,7 +646,7 @@ func TestEveryBuildStepIsATrackedTarget(t *testing.T) {
 			b, _, _ := newScriptBuilder(t, nil)
 			b.Launcher, b.WifiInstalled, b.Override = tt.launcher, tt.wifi, tt.override
 			tracker, err := hotreload.New(hotreload.Deps{
-				Feed:          discardFeed{},
+				Landings:      discardLandings{},
 				Lead:          func(context.Context) (ids.WorkspaceID, bool, error) { return "lead", true, nil },
 				WorkspaceName: func(_ context.Context, ws ids.WorkspaceID) (string, error) { return string(ws), nil },
 				Launcher:      tt.launcher,

@@ -1779,6 +1779,15 @@ func (r *resolver) UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row
 	return
 }
 
+// PublishedRow answers a row as it stands published (api.go).
+func (r *resolver) PublishedRow(ws ids.WorkspaceID, feed feedid.Feed, id *frontendv1.FeedId) (*frontendv1.FeedRow, bool) {
+	r.prime(ws)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	row, found := r.feed(r.state(ws), feed).rows[id.GetValue()]
+	return row, found
+}
+
 // upsertDurable is the one durable write: the row is published, then recorded
 // at the key it was published with — and when this publication settled a
 // pinned row, recorded as moving from its pin key (wsm.DurableFeedRow

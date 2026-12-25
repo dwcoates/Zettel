@@ -1,61 +1,31 @@
 /**
- * fix-gate — A DEPLOY MEDIATOR'S FIX AT ITS GATE (owner ruling, 2026-11-19).
+ * fix-gate — ONE GATE ATTEMPT OF A MERGE QUEUE LEAD'S LANDING (owner ruling,
+ * 2026-11-19): the panel of its tab in the landing's bubble (landing.ts).
  *
- * THE MERGE BUBBLE'S FRAME WITH NO TAB STRIP (`drawMergeFrame`): the head
- * reads as a merge head does (glyph, label, badge, clock), and the body is the
- * tests tab's run output and nothing else, drawn by the tests tab's own drawing
- * (`drawFeedMergeTestsRunOutput`), so the suites, the seat wait and the log
- * link read exactly as a queue merge's do.
- *
- * ONE CARD PER GATE ATTEMPT, drawn in the lead's own feed: an attempt that
- * failed and sent the fix back stays above the next one's.
- *
- * THE CLOCK IS THE CLIENT'S: a live attempt counts up from `live.started_at_ms`
- * through the shared ticker; a settled one shows the span that ran and stops.
+ * The attempt's line ("attempt 2 of 3", then a failed attempt's one-line
+ * account), over the tests tab's run output, drawn by the tests tab's own
+ * drawing (`drawFeedMergeTestsRunOutput`), so the suites, the seat wait and the
+ * log link read exactly as a queue merge's do.
  */
 import { requireMessage } from "../../rpc/strict.js";
 import type { RowContext } from "../renderers.js";
 import { drawFeedMergeTestsRunOutput } from "../merge/tests-tab.js";
-import { drawMergeFrame } from "./merge-frame.js";
-import type { FeedFixGate, FeedFixGateHead } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
+import type { FeedFixGate } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 
 const PATH = "FeedFixGate";
 
-/** The badge words, by the attempt's state. */
-export const FIX_GATE_WORDS = {
-  live: "testing",
-  succeeded: "passed",
-  failed: "failed",
-} as const;
-
-/** A fix's gate attempt: the merge-styled head over the run's output. */
-export function drawFeedFixGate(msg: FeedFixGate, rc: RowContext): HTMLElement {
+/** A gate attempt's panel: its line over the run's output. */
+export function drawFixGatePanel(msg: FeedFixGate, rc: RowContext): HTMLElement {
   const head = requireMessage(msg.head, `${PATH}.head`);
-  const card = drawMergeFrame(
-    {
-      kind: "fix-gate",
-      label: requireMessage(head.label, `${PATH}.head.label`).text,
-      props: [drawAttempt(head)],
-      words: FIX_GATE_WORDS,
-    },
-    msg.state,
-    rc,
-    `${PATH}.state`,
-  );
-  const output = requireMessage(msg.output, `${PATH}.output`);
   const body = document.createElement("div");
-  body.className = "merge-run merge-run-output fix-gate-run";
-  body.append(...drawFeedMergeTestsRunOutput(output, rc.ctx, `${PATH}.output`));
-  card.append(body);
-  return card;
-}
-
-/** The head's attempt ("attempt 2 of 3"). */
-function drawAttempt(head: FeedFixGateHead): HTMLElement {
-  const attempt = document.createElement("span");
-  attempt.className = "fix-gate-attempt";
-  attempt.textContent = attemptText(head.attempt, head.maxAttempts);
-  return attempt;
+  body.className = "merge-run-output fix-gate-run";
+  const line = document.createElement("div");
+  line.className = "fix-gate-attempt";
+  const account = msg.state.case === "settled" && msg.state.value.outcome.case === "failed" ? msg.state.value.outcome.value.summary : "";
+  const attempt = attemptText(head.attempt, head.maxAttempts);
+  line.textContent = account === "" ? attempt : `${attempt} · ${account}`;
+  body.append(line, ...drawFeedMergeTestsRunOutput(requireMessage(msg.output, `${PATH}.output`), rc.ctx, `${PATH}.output`));
+  return body;
 }
 
 /** "attempt 2 of 3". */

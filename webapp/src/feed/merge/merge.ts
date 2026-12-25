@@ -279,8 +279,8 @@ export function liveWord(update: FeedMergeUpdate): string {
 
 /**
  * A merge-styled head's badge: the word for the work as a whole, in its tone
- * (`is-live`, `is-succeeded`, `is-failed`). No counts (R5). Shared with the
- * fix gate's card (cards/fix-gate.ts), which wears the merge head's frame.
+ * (`is-live`, `is-succeeded`, `is-failed`). No counts (R5). Shared with a
+ * landing's card (cards/landing.ts), which wears the merge head's frame.
  */
 export function mergeBadge(word: string, tone: string): HTMLElement {
   const el = document.createElement("span");

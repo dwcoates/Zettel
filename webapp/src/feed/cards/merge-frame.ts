@@ -1,12 +1,11 @@
 /**
- * merge-frame — THE MERGE BUBBLE'S FRAME WITHOUT ITS TAB STRIP: the head line a
- * card drawn in a merge queue lead's feed shares with a merge bubble (glyph,
- * label, the card's own props, badge, clock), over the card's own body.
+ * merge-frame — THE MERGE BUBBLE'S FRAME: the head line a card drawn in a merge
+ * queue lead's feed (a landing, landing.ts) shares with a merge bubble (glyph,
+ * label, badge, clock), over the card's own body.
  *
- * Every such card (a fix at its gate, a deploy's hot reload) is drawn through
- * here, so their heads read alike and as a merge head does: a live card ticks
- * its clock from `live.started_at_ms`, a settled one shows the span that ran,
- * stops ticking, and a failed one carries the daemon's one-line account.
+ * The head reads as a merge head does: a live card ticks its clock from
+ * `live.started_at_ms`, a settled one shows the span that ran, stops ticking,
+ * and a failed one carries the daemon's one-line account.
  */
 import { msOf, requireCase, unreachableArm } from "../../rpc/strict.js";
 import { MERGE_GLYPH } from "../../merge-glyph.js";
@@ -22,22 +21,14 @@ export type MergeFrameState =
   | { case: "settled"; value: FeedMergeTabSettled }
   | { case: undefined; value?: undefined };
 
-/** The badge words a framed card says in each state. */
-export interface MergeFrameWords {
-  readonly live: string;
-  readonly succeeded: string;
-  readonly failed: string;
-}
-
 /** What a framed card's head draws. */
 export interface MergeFrameHead {
-  /** The card's kind, its class beside `tool-card` ("fix-gate"). */
+  /** The card's kind, its class beside `tool-card` ("landing"). */
   readonly kind: string;
   /** The daemon's label, drawn verbatim. */
   readonly label: string;
-  /** The card's own props, drawn after the label. */
-  readonly props: readonly HTMLElement[];
-  readonly words: MergeFrameWords;
+  /** The daemon's badge word, drawn verbatim in the state's tone. */
+  readonly badge: string;
 }
 
 /**
@@ -58,7 +49,7 @@ export function drawMergeFrame(head: MergeFrameHead, state: MergeFrameState, rc:
   switch (st.case) {
     case "live": {
       card.setAttribute("data-state", "live");
-      line.append(mergeBadge(head.words.live, "is-live"));
+      line.append(mergeBadge(head.badge, "is-live"));
       end.append(liveMergeClock(msOf(st.value.startedAtMs, `${path}.live.started_at_ms`), rc));
       break;
     }
@@ -69,11 +60,11 @@ export function drawMergeFrame(head: MergeFrameHead, state: MergeFrameState, rc:
       switch (outcome.case) {
         case "succeeded":
           card.setAttribute("data-state", "succeeded");
-          line.append(mergeBadge(head.words.succeeded, "is-succeeded"));
+          line.append(mergeBadge(head.badge, "is-succeeded"));
           break;
         case "failed":
           card.setAttribute("data-state", "failed");
-          line.append(mergeBadge(head.words.failed, "is-failed"));
+          line.append(mergeBadge(head.badge, "is-failed"));
           if (outcome.value.summary !== "") line.append(failureSummary(head.kind, outcome.value.summary));
           break;
         default:
@@ -91,7 +82,7 @@ export function drawMergeFrame(head: MergeFrameHead, state: MergeFrameState, rc:
   return card;
 }
 
-/** The head's glyph, label and the card's own props. */
+/** The head's glyph and label. */
 function drawProps(head: MergeFrameHead): HTMLElement {
   const props = document.createElement("span");
   props.className = "merge-head-props";
@@ -101,7 +92,7 @@ function drawProps(head: MergeFrameHead): HTMLElement {
   const label = document.createElement("span");
   label.className = "merge-label";
   label.textContent = head.label;
-  props.append(glyph, label, ...head.props);
+  props.append(glyph, label);
   return props;
 }
 

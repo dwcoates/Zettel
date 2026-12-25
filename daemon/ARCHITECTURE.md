@@ -85,6 +85,9 @@ daemon/
     children/       the children tracker: the ONE reader of each parent's children (fed by the roster's
                    registry, status arms and summaries); draws each as a feed bubble, a footer row
                    (open) or a topbar summary-menu row (not open)
+    leadlanding/    the one bubble of a merge queue lead's landing in its feed: a tab per gate attempt (handed over
+                   by merge/) and one for the deploy's hot reload (handed over by hotreload/), its badge and state
+                   resolved from them
     landingreports/ a merge that did not land, handed back in place; a deploy's cover and end reports
                    to every workspace whose landing it carries
     merge/         merge orchestrator (per-repo queue, two methods, tabs, lease, test gate at the head, the two repair slots, briefs, ledger,

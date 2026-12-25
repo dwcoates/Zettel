@@ -563,7 +563,10 @@ var corpusSessionsAndTurns = []corpusStep{
 		if err != nil {
 			return err
 		}
-		return db.MoveMergeTestsRunOutputs(ctx)
+		if err := db.MoveMergeTestsRunOutputs(ctx); err != nil {
+			return err
+		}
+		return db.MoveRetiredLandingCards(ctx)
 	}},
 	{"a fault open, a daemon's fault and a fault closed", func(ctx context.Context, db DB, c *corpus) error {
 		ws, err := c.named(ctx, db, stTurns)

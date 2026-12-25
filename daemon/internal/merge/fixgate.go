@@ -8,20 +8,38 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/leadlanding"
 	"zettel/daemon/internal/wsm"
 )
 
-// A DEPLOY MEDIATOR'S FIX AT ITS GATE (frontend.v1.FeedFixGate; owner ruling,
-// 2026-11-19). The full gate remediationGate runs on the lead's branch is
-// drawn in the MEDIATOR'S OWN FEED as it runs: one card per gate attempt, the
-// merge bubble's head over the tests tab's run output. Its lines are read by
-// the same suiteTracker a queue merge's gate reads its lines through, so the
-// two draw a run alike.
+// A MERGE QUEUE LEAD'S BRANCH AT ITS GATE (frontend.v1.FeedFixGate; owner
+// ruling, 2026-11-19). The full gate remediationGate runs on the lead's branch
+// is drawn in the LEAD'S OWN FEED as it runs: one tab per gate attempt in the
+// bubble of the lead's landing (internal/leadlanding), holding the tests tab's run
+// output. Its lines are read by the same suiteTracker a queue merge's gate
+// reads its lines through, so the two draw a run alike.
 
-// fixGateLabel is the card's head label.
-const fixGateLabel = "testing the fix"
+// Landings draws a lead's landing in its feed. The landing book is the
+// production one (leadlanding.Book).
+type Landings interface {
+	// Testing draws gate attempt GATE of the landing WS began at STARTED.
+	Testing(ws ids.WorkspaceID, started time.Time, gate *frontendv1.FeedFixGate)
+	// Landed records that the landing is on the main branch, for the next
+	// deploy's hot reload to join its bubble.
+	Landed(ws ids.WorkspaceID, started time.Time)
+	// End settles the landing's bubble once the lead's part is over.
+	End(ws ids.WorkspaceID, started time.Time, standing leadlanding.Standing)
+}
+
+// fixGateLabel is what attempt ATTEMPT's tab is called: its number is said from
+// the second on.
+func fixGateLabel(attempt int) string {
+	if attempt == 1 {
+		return "testing"
+	}
+	return fmt.Sprintf("testing %d", attempt)
+}
 
 // fixGateLog names the log of attempt ROUND of merge queue lead WS's gate: its
 // token is the lead and the attempt, which TestLogPath resolves for the
@@ -93,8 +111,8 @@ func (g *fixGateRun) settled(outcome any) *frontendv1.FeedFixGate {
 	return &frontendv1.FeedFixGate{State: &frontendv1.FeedFixGate_Settled{Settled: st}}
 }
 
-// publish draws CARD, with the head and the run's tests view, in the
-// lead's root feed under the attempt's own row. WRITTEN reports that the
+// publish draws CARD, with the head and the run's tests view, as the attempt's
+// tab of the lead's landing. WRITTEN reports that the
 // run's log is on disk, so the card links it.
 func (g *fixGateRun) publish(card *frontendv1.FeedFixGate, written bool) {
 	var link *frontendv1.FeedMergeTestLog
@@ -102,21 +120,68 @@ func (g *fixGateRun) publish(card *frontendv1.FeedFixGate, written bool) {
 		link = g.o.testLogLink(g.log)
 	}
 	card.Head = &frontendv1.FeedFixGateHead{
-		Label:       &frontendv1.FeedFixGateLabel{Text: fixGateLabel},
+		Label:       &frontendv1.FeedFixGateLabel{Text: fixGateLabel(g.attempt)},
 		Attempt:     uint32(g.attempt),
 		MaxAttempts: uint32(MaxFixAttempts),
 	}
 	card.Output = g.tracker.view(link)
-	g.o.deps.Feed.UpsertDurable(g.f.Workspace, feedid.Feed{Root: true}, fixGateRow(g.f, g.attempt, card))
+	g.o.deps.Landings.Testing(g.f.Workspace, g.f.LandingStartedAt, card)
 }
 
-// fixGateRow is attempt ATTEMPT of finish F's card as its feed row. THE ROW
-// IS KEYED BY THE FINISH AND THE ATTEMPT, so a later chain's first attempt
-// never overwrites an earlier chain's card.
-func fixGateRow(f wsm.RemediationFinish, attempt int, card *frontendv1.FeedFixGate) *frontendv1.FeedRow {
-	return feedid.RootCardRow(f.Workspace,
-		feedid.RowKey{Kind: feedid.KindFixGate, ID: fmt.Sprintf("%d-%d", f.StartedAt.UnixMilli(), attempt)},
-		&frontendv1.FeedTurnActivity{Unit: &frontendv1.FeedTurnActivity_FixGate{FixGate: card}})
+// endFinish removes F's finish, answering whether one was recorded, and settles
+// its landing's bubble as STANDING. EVERY REMOVAL OF A FINISH SETTLES ITS BUBBLE,
+// here or, for one only as its lead stopped at it, in endStoppedFinish: a bubble
+// is live between a landing's tabs, so a finish ended any other way would leave
+// it live for good.
+func (o *orchestrator) endFinish(ctx context.Context, f wsm.RemediationFinish, standing leadlanding.Standing) (bool, error) {
+	ended, err := o.deps.DB.EndRemediationFinish(ctx, f.Workspace)
+	if err != nil {
+		return false, err
+	}
+	o.deps.Landings.End(f.Workspace, f.LandingStartedAt, standing)
+	return ended, nil
+}
+
+// endStaleLandings settles every bubble the durable store holds of a landing
+// still on its lead's part, in the feeds of SCOPE (every workspace when empty),
+// that no finish is under way for: a daemon that stopped between ending a
+// finish and settling its bubble left it live. One whose newest gate passed had
+// landed. A read that fails is an ERROR answered to the caller.
+func (o *orchestrator) endStaleLandings(ctx context.Context, scope []ids.WorkspaceID) error {
+	rows, err := o.deps.DB.MatchDurableFeedRows(ctx, scope, func(_ ids.WorkspaceID, id string) bool {
+		_, isLanding := leadlanding.StartOf(id)
+		return isLanding
+	})
+	if err != nil {
+		o.deps.Log.Global().Error(opLiveBubbles, "could not read the landing bubbles the store holds", dlog.WithCause(dlog.Context{"workspaces": len(scope)}, err))
+		return err
+	}
+	for _, stored := range rows {
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(stored.Workspace), "row": stored.RowID}
+		row, err := decodeStored(stored)
+		if err != nil {
+			o.deps.Log.Global().Error(opLiveBubbles, "a stored landing bubble could not be decoded", dlog.WithCause(fields, err))
+			return err
+		}
+		started, passed, open := leadlanding.Open(stored.RowID, row)
+		if !open {
+			continue
+		}
+		f, err := o.deps.DB.RemediationFinishOf(ctx, stored.Workspace)
+		if err != nil {
+			o.deps.Log.Global().Error(opLiveBubbles, "could not read the finish of a landing bubble the store holds live", dlog.WithCause(fields, err))
+			return err
+		}
+		if f != nil && f.Step != wsm.RemediationDeployed && f.LandingStartedAt.UnixMilli() == started.UnixMilli() {
+			continue
+		}
+		standing := leadlanding.GivenUp
+		if passed {
+			standing = leadlanding.Deployed
+		}
+		o.deps.Landings.End(stored.Workspace, started, standing)
+	}
+	return nil
 }
 
 // fixGateLogPath resolves merge queue lead WS's own gate log for ROUND, or

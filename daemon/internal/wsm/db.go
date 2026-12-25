@@ -1471,6 +1471,10 @@ type DB interface {
 	// MoveMergeTestsRunOutputs moves the output of the runs stored before the
 	// file was this build's alone out of their rows, once.
 	MoveMergeTestsRunOutputs(ctx context.Context) error
+	// MoveRetiredLandingCards carries the gate and hot-reload cards stored
+	// before the file was this build's alone into landings, once
+	// (retiredlandingcards.go).
+	MoveRetiredLandingCards(ctx context.Context) error
 	// MergeTestsRunOutput reads one run's stored output, false when none is.
 	MergeTestsRunOutput(ctx context.Context, id WorkspaceID, rowID string) (*frontendv1.FeedMergeTestsRunPaintedOutput, bool, error)
 
