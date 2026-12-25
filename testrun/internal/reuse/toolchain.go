@@ -2,8 +2,10 @@ package reuse
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,6 +14,9 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sys/unix"
+
+	"zettel/testrun/internal/atomicfile"
 	"zettel/testrun/internal/command"
 	"zettel/testrun/roster"
 )
@@ -60,12 +65,13 @@ var hostTools = []hostTool{
 	{name: "sw_vers", version: []string{"-buildVersion"}, darwin: true},
 }
 
-// toolVersionBound bounds one version command. MEASURED 2026-12-24, all of
-// hostTools at once, twelve times on a host at load 74 to 99, which merge gates
-// and other workspaces' runs had it at: the slowest of each time took from
-// 0.55s to 2.76s (emacs, swift, swiftc and npx), and the bound is three times
-// the longest. The 2s before it was reckoned from a host at load 17, and failed
-// runs in which every tool was healthy.
+// toolVersionBound bounds one version command, asked only when the tool's
+// files changed since its version was last recorded (versionCache). MEASURED
+// 2026-12-24, all of hostTools at once, twelve times on a host at load 74 to
+// 99, which merge gates and other workspaces' runs had it at: the slowest of
+// each time took from 0.55s to 2.76s (emacs, swift, swiftc and npx), and the
+// bound is three times the longest. An Apple stub whose xcrun lookup is not
+// cached took 1.33s with swift's own answer (2026-12-23, load 35 to 41).
 const toolVersionBound = 8 * time.Second
 
 // toolRunner runs a tool and answers its standard output.
@@ -90,13 +96,17 @@ func execTool(bound time.Duration) toolRunner {
 // hostToolchain answers the tool versions every keyed suite is built and run
 // with, once per run, as this process's PATH resolves them (the runner's own,
 // UseCanonicalPath).
-func hostToolchain() func(roster.Kind) (map[string]string, error) {
+func hostToolchain(storeDir string) func(roster.Kind) (map[string]string, error) {
 	var once sync.Once
 	var tools map[string]string
 	var toolsErr error
 	return func(roster.Kind) (map[string]string, error) {
 		once.Do(func() {
-			tools, toolsErr = readToolchain(runtime.GOOS, os.Getenv("PATH"), execTool(toolVersionBound))
+			cache := versionCache{dir: filepath.Join(storeDir, versionCacheDir), getenv: os.Getenv}
+			if runtime.GOOS == "darwin" {
+				cache.stubs = darwinStubs
+			}
+			tools, toolsErr = readToolchain(runtime.GOOS, os.Getenv("PATH"), execTool(toolVersionBound), cache)
 		})
 		return tools, toolsErr
 	}
@@ -104,7 +114,7 @@ func hostToolchain() func(roster.Kind) (map[string]string, error) {
 
 // readToolchain is each tool's resolved path and version, and the Go
 // toolchain's target. A tool path does not hold is an error naming it.
-func readToolchain(goos, path string, run toolRunner) (map[string]string, error) {
+func readToolchain(goos, path string, run toolRunner, cache versionCache) (map[string]string, error) {
 	goTool, err := findTool(path, "go")
 	if err != nil {
 		return nil, err
@@ -131,7 +141,7 @@ func readToolchain(goos, path string, run toolRunner) (map[string]string, error)
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			values[i], errs[i] = toolFact(path, t, run)
+			values[i], errs[i] = toolFact(path, t, run, cache)
 		}()
 	}
 	wg.Wait()
@@ -145,7 +155,7 @@ func readToolchain(goos, path string, run toolRunner) (map[string]string, error)
 }
 
 // toolFact is what the key holds about one tool.
-func toolFact(path string, t hostTool, run toolRunner) (string, error) {
+func toolFact(path string, t hostTool, run toolRunner, cache versionCache) (string, error) {
 	found, err := findTool(path, t.name)
 	if err != nil {
 		return "", err
@@ -153,15 +163,194 @@ func toolFact(path string, t hostTool, run toolRunner) (string, error) {
 	if t.version == nil {
 		return found.resolved, nil
 	}
-	out, err := run(found.run, t.version...)
+	version, err := cache.version(t, found, run)
 	if err != nil {
-		return "", fmt.Errorf("reuse: %s %s: %w", t.name, strings.Join(t.version, " "), err)
-	}
-	version := strings.TrimSpace(out)
-	if version == "" {
-		return "", fmt.Errorf("reuse: %s %s printed no version", t.name, strings.Join(t.version, " "))
+		return "", err
 	}
 	return found.resolved + " " + version, nil
+}
+
+// THE VERSION IS ASKED ONLY WHEN THE TOOL CHANGED. Asking every tool on every
+// run made a run depend on the slowest of them answering in time, and on a
+// stalled host one did not (2026-12-23). So what a tool printed is recorded
+// under the identity of the files that answer for it, and read back while
+// that identity stands, with no program started.
+
+// versionCacheDir is the directory of the pass store that holds the recorded
+// versions, one file per tool. Its dot keeps it from ever being a suite's name.
+const versionCacheDir = "tool.versions"
+
+// versionCache is the host's record of what each tool printed as its version.
+type versionCache struct {
+	dir    string
+	stubs  stubLayout
+	getenv func(string) string
+}
+
+// stubLayout is where the platform's stand-in programs and what they run are.
+// macOS's /usr/bin holds stubs (swift, clang, make, python3, ...) whose own
+// bytes never change with the toolchain they run, so their identity also
+// covers the selected developer directory's files. The zero value is a
+// platform with none.
+type stubLayout struct {
+	// bin is the directory the stubs stand in.
+	bin string
+	// selected is the link xcode-select points at the developer directory,
+	// absent until one is selected.
+	selected string
+	// defaults are the developer directories used when none is selected, the
+	// first that exists.
+	defaults []string
+	// system is the file an OS update rewrites.
+	system string
+}
+
+var darwinStubs = stubLayout{
+	bin:      "/usr/bin",
+	selected: "/var/db/xcode_select_link",
+	defaults: []string{"/Applications/Xcode.app/Contents/Developer", "/Library/Developer/CommandLineTools"},
+	system:   "/System/Library/CoreServices/SystemVersion.plist",
+}
+
+// versionRecord is one tool's file in the cache.
+type versionRecord struct {
+	Identity string `json:"identity"`
+	Printed  string `json:"printed"`
+}
+
+// version is what t prints as its version: the recorded answer while the
+// tool's identity is the one it was recorded under, else asked of run and
+// recorded. Only an answer is recorded.
+func (c versionCache) version(t hostTool, found foundTool, run toolRunner) (string, error) {
+	command := t.name + " " + strings.Join(t.version, " ")
+	identity, stable, err := c.identity(t, found)
+	if err != nil {
+		return "", fmt.Errorf("reuse: identify %s: %w", t.name, err)
+	}
+	file := filepath.Join(c.dir, t.name+".json")
+	why := "its files cannot all be identified, so it is asked on every run"
+	if stable {
+		data, err := os.ReadFile(file)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			why = "no version of it was recorded"
+		case err != nil:
+			return "", fmt.Errorf("reuse: read %s's recorded version: %w", t.name, err)
+		default:
+			var r versionRecord
+			if err := json.Unmarshal(data, &r); err != nil {
+				return "", fmt.Errorf("reuse: %s is not a recorded version: %w", file, err)
+			}
+			if r.Identity == identity && r.Printed != "" {
+				return r.Printed, nil
+			}
+			why = "it changed since its version was recorded"
+		}
+	}
+	out, err := run(found.run, t.version...)
+	if err != nil {
+		return "", fmt.Errorf("reuse: %s: waiting for %s to print its version, asked because %s: %w", command, found.run, why, err)
+	}
+	printed := strings.TrimSpace(out)
+	if printed == "" {
+		return "", fmt.Errorf("reuse: %s printed no version", command)
+	}
+	if !stable {
+		return printed, nil
+	}
+	data, err := json.Marshal(versionRecord{Identity: identity, Printed: printed})
+	if err != nil {
+		return "", fmt.Errorf("reuse: encode %s's version: %w", t.name, err)
+	}
+	if err := os.MkdirAll(c.dir, 0o755); err != nil {
+		return "", fmt.Errorf("reuse: record %s's version: %w", t.name, err)
+	}
+	if err := atomicfile.Replace(file, t.name+".*.tmp", data); err != nil {
+		return "", fmt.Errorf("reuse: record %s's version: %w", t.name, err)
+	}
+	return printed, nil
+}
+
+// identity describes the files that decide what found prints, and how it was
+// asked. It is not stable, so nothing is recorded under it, for a stub told to
+// run a named toolchain (TOOLCHAINS), whose files are not located here.
+func (c versionCache) identity(t hostTool, found foundTool) (string, bool, error) {
+	self, err := pathIdentity(found.resolved)
+	if err != nil {
+		return "", false, err
+	}
+	parts := []string{found.run, strings.Join(t.version, " "), self}
+	if c.stubs.bin == "" || filepath.Dir(found.run) != c.stubs.bin {
+		return strings.Join(parts, "\n"), true, nil
+	}
+	if c.getenv("TOOLCHAINS") != "" {
+		return "", false, nil
+	}
+	developer, err := c.developerDir()
+	if err != nil {
+		return "", false, err
+	}
+	files := []string{c.stubs.system}
+	if developer != "" {
+		files = append(files,
+			filepath.Join(developer, "usr", "bin", t.name),
+			filepath.Join(developer, "Toolchains", "XcodeDefault.xctoolchain", "usr", "bin", t.name),
+			// An Xcode update rewrites it beside the developer directory.
+			filepath.Join(filepath.Dir(developer), "version.plist"),
+		)
+	}
+	parts = append(parts, "developer "+developer)
+	for _, f := range files {
+		id, err := pathIdentity(f)
+		if errors.Is(err, fs.ErrNotExist) {
+			id = f + " absent"
+		} else if err != nil {
+			return "", false, err
+		}
+		parts = append(parts, id)
+	}
+	return strings.Join(parts, "\n"), true, nil
+}
+
+// developerDir is the directory the stubs run programs from, as xcrun chooses
+// it: DEVELOPER_DIR, else the selected one, else the first default that
+// exists, else none.
+func (c versionCache) developerDir() (string, error) {
+	if dir := c.getenv("DEVELOPER_DIR"); dir != "" {
+		return dir, nil
+	}
+	dir, err := os.Readlink(c.stubs.selected)
+	if err == nil {
+		return dir, nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("read the selected developer directory: %w", err)
+	}
+	for _, d := range c.stubs.defaults {
+		_, err := os.Stat(d)
+		if err == nil {
+			return d, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("look for the developer directory: %w", err)
+		}
+	}
+	return "", nil
+}
+
+// pathIdentity is the file at path, links followed: its fileIdentity (size,
+// modification time, mode, inode) and its change time, which moves though a
+// rewrite preserved all of those.
+func pathIdentity(path string) (string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	var st unix.Stat_t
+	if err := unix.Stat(path, &st); err != nil {
+		return "", &fs.PathError{Op: "stat", Path: path, Err: err}
+	}
+	return fmt.Sprintf("%s %s %d.%d", path, fileIdentity(info), st.Ctim.Sec, st.Ctim.Nsec), nil
 }
 
 // foundTool is a tool as path holds it: the file to run (a shim acts on the

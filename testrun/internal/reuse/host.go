@@ -45,7 +45,7 @@ func HostDeps(module, self, profileDir string, seats SeatHolder, log Logger) (De
 		Repo: repo, DenyRoots: roots, Ignored: ignored, Bindings: bindings,
 		ListIgnored: func() (Ignored, error) { return ExecIgnored(repo) },
 		Store:       Store{Dir: storeDir}, GoList: MemoGoList(HeldGoList(seats, ExecGoList)), Hashes: NewHashCache(),
-		Toolchain: hostToolchain(), Environ: os.Environ(),
+		Toolchain: hostToolchain(storeDir), Environ: os.Environ(),
 		Self: self, ProfileDir: profileDir,
 		Probe: func() error {
 			return ProbeSandbox(execProbe)

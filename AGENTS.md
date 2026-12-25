@@ -421,6 +421,11 @@ unit".
   system build standing for the system programs that print no version. A tool
   the list names that is not on the runner's `PATH` fails the run, naming it.
   A suite that starts running a new tool adds it there.
+  - A tool's version is asked only when the tool changed (`versionCache`): it
+    is recorded under the identity of the files that answer for it (path,
+    inode, size, modification and change time, and for macOS's `/usr/bin`
+    stubs the developer directory's), so a stalled host stops no run on a
+    version already known.
 - **Every suite declares its inputs**, or a written reason it never can be
   reused (`NeverReused`: a container's daemon reads outside any profile, a
   harness walks the whole module, a latency measurement). `roster.Check`

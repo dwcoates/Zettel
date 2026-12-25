@@ -1,11 +1,14 @@
 package reuse
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"zettel/testrun/internal/command"
 )
 
 // writeTool puts an executable file named name in dir.
@@ -56,9 +59,26 @@ func versions(v map[string]string) toolRunner {
 	}
 }
 
+// freshCache is a version cache with nothing recorded, on a platform with no
+// stubs.
+func freshCache(t *testing.T) versionCache {
+	t.Helper()
+	return versionCache{dir: filepath.Join(t.TempDir(), versionCacheDir), getenv: func(string) string { return "" }}
+}
+
+// counted is a toolRunner answering "v1", counting how often it was asked.
+func counted(asked *int) toolRunner {
+	return func(string, ...string) (string, error) {
+		*asked++
+		return "v1\n", nil
+	}
+}
+
+var nodeTool = hostTool{name: "node", version: []string{"--version"}}
+
 func toolchainKey(t *testing.T, path string, run toolRunner) string {
 	t.Helper()
-	tools, err := readToolchain("darwin", path, run)
+	tools, err := readToolchain("darwin", path, run, freshCache(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +98,7 @@ func TestReadToolchainHoldsEveryToolsPathAndVersion(t *testing.T) {
 	}
 
 	// Act
-	got, err := readToolchain("darwin", dir, versions(map[string]string{"jq": "jq-9\n"}))
+	got, err := readToolchain("darwin", dir, versions(map[string]string{"jq": "jq-9\n"}), freshCache(t))
 
 	// Assert
 	if err != nil {
@@ -142,7 +162,7 @@ func TestReadToolchainNamesAMissingTool(t *testing.T) {
 			dir := toolsDir(t, tool)
 
 			// Act
-			_, err := readToolchain("darwin", dir, versions(nil))
+			_, err := readToolchain("darwin", dir, versions(nil), freshCache(t))
 
 			// Assert
 			if err == nil || !strings.Contains(err.Error(), `the tool "`+tool+`" is not on the runner's PATH`) {
@@ -157,7 +177,7 @@ func TestReadToolchainAsksForNoDarwinToolElsewhere(t *testing.T) {
 	dir := toolsDir(t, "swift", "swiftc", "sw_vers")
 
 	// Act
-	_, err := readToolchain("linux", dir, versions(nil))
+	_, err := readToolchain("linux", dir, versions(nil), freshCache(t))
 
 	// Assert
 	if err != nil {
@@ -167,7 +187,7 @@ func TestReadToolchainAsksForNoDarwinToolElsewhere(t *testing.T) {
 
 func TestReadToolchainRefusesAToolThatPrintsNoVersion(t *testing.T) {
 	// Act
-	_, err := readToolchain("darwin", toolsDir(t), versions(map[string]string{"jq": "\n"}))
+	_, err := readToolchain("darwin", toolsDir(t), versions(map[string]string{"jq": "\n"}), freshCache(t))
 
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "jq --version printed no version") {
@@ -202,5 +222,199 @@ func TestExecToolKillsACommandPastItsBound(t *testing.T) {
 	// Assert
 	if err == nil || !strings.Contains(err.Error(), "did not answer within 50ms") {
 		t.Fatalf("execTool err = %v", err)
+	}
+}
+
+func TestAnUnchangedToolIsNotAskedItsVersionAgain(t *testing.T) {
+	// Arrange
+	dir, cache, asked := toolsDir(t), freshCache(t), 0
+	first, err := toolFact(dir, nodeTool, counted(&asked), cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	again, err := toolFact(dir, nodeTool, counted(&asked), cache)
+
+	// Assert
+	if err != nil || again != first || asked != 1 {
+		t.Fatalf("toolFact = %q, %v after %d asks; want %q after 1", again, err, asked, first)
+	}
+}
+
+func TestAChangedToolIsAskedItsVersionAgain(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(t *testing.T, tool string)
+	}{
+		{"another size", func(t *testing.T, tool string) {
+			if err := os.WriteFile(tool, []byte("#!/bin/sh\n#longer\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"replaced with the same size and modification time", func(t *testing.T, tool string) {
+			info, err := os.Stat(tool)
+			if err != nil {
+				t.Fatal(err)
+			}
+			next := writeTool(t, t.TempDir(), "node")
+			if err := os.Chtimes(next, info.ModTime(), info.ModTime()); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(next, tool); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir, cache, asked := toolsDir(t), freshCache(t), 0
+			if _, err := toolFact(dir, nodeTool, counted(&asked), cache); err != nil {
+				t.Fatal(err)
+			}
+			tt.change(t, filepath.Join(dir, "node"))
+
+			// Act
+			_, err := toolFact(dir, nodeTool, counted(&asked), cache)
+
+			// Assert
+			if err != nil || asked != 2 {
+				t.Fatalf("asked %d times, %v; want 2", asked, err)
+			}
+		})
+	}
+}
+
+func TestAStubIsAskedAgainOnceWhatItRunsChanges(t *testing.T) {
+	tests := []struct {
+		name string
+		// changed is the file written between the two reads, under the root.
+		changed string
+		env     map[string]string
+		want    int
+	}{
+		{name: "nothing changed", want: 1},
+		{name: "the developer directory's program", changed: "Developer/usr/bin/node", want: 2},
+		{name: "the toolchain's program", changed: "Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/node", want: 2},
+		{name: "the developer directory's version", changed: "version.plist", want: 2},
+		{name: "the system's version", changed: "SystemVersion.plist", want: 2},
+		{name: "a named toolchain is asked every time", env: map[string]string{"TOOLCHAINS": "other"}, want: 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir, root, asked := toolsDir(t), t.TempDir(), 0
+			cache := freshCache(t)
+			cache.getenv = func(name string) string { return tt.env[name] }
+			cache.stubs = stubLayout{
+				bin:      dir,
+				selected: filepath.Join(root, "selected"),
+				defaults: []string{filepath.Join(root, "Developer")},
+				system:   filepath.Join(root, "SystemVersion.plist"),
+			}
+			if err := os.Mkdir(filepath.Join(root, "Developer"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := toolFact(dir, nodeTool, counted(&asked), cache); err != nil {
+				t.Fatal(err)
+			}
+			if tt.changed != "" {
+				p := filepath.Join(root, tt.changed)
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte("new"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			// Act
+			_, err := toolFact(dir, nodeTool, counted(&asked), cache)
+
+			// Assert
+			if err != nil || asked != tt.want {
+				t.Fatalf("asked %d times, %v; want %d", asked, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestDeveloperDirIsChosenAsXcrunChoosesIt(t *testing.T) {
+	root := t.TempDir()
+	selected, fallback := filepath.Join(root, "selected"), filepath.Join(root, "fallback")
+	if err := os.Symlink("/picked", selected); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(fallback, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(root, "missing")
+	tests := []struct {
+		name  string
+		env   string
+		stubs stubLayout
+		want  string
+	}{
+		{"the environment's", "/env", stubLayout{selected: selected, defaults: []string{fallback}}, "/env"},
+		{"the selected one", "", stubLayout{selected: selected, defaults: []string{fallback}}, "/picked"},
+		{"the first default that exists", "", stubLayout{selected: missing, defaults: []string{missing, fallback}}, fallback},
+		{"none", "", stubLayout{selected: missing, defaults: []string{missing}}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			cache := versionCache{stubs: tt.stubs, getenv: func(string) string { return tt.env }}
+
+			// Act
+			got, err := cache.developerDir()
+
+			// Assert
+			if err != nil || got != tt.want {
+				t.Fatalf("developerDir = %q, %v; want %q", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestAToolThatDoesNotAnswerIsTheNamedFailure(t *testing.T) {
+	// Arrange
+	dir, cache := toolsDir(t), freshCache(t)
+	silent := func(path string, args ...string) (string, error) {
+		return "", &command.Unanswered{Line: command.Line(path, args), Bound: toolVersionBound, Cause: context.DeadlineExceeded}
+	}
+
+	// Act
+	_, err := toolFact(dir, nodeTool, silent, cache)
+
+	// Assert
+	node := filepath.Join(dir, "node")
+	want := "reuse: node --version: waiting for " + node + " to print its version, asked because no version of it was recorded: " +
+		node + " --version did not answer within 8s: context deadline exceeded"
+	if err == nil || err.Error() != want {
+		t.Fatalf("toolFact err = %v, want %s", err, want)
+	}
+	if _, err := os.Stat(filepath.Join(cache.dir, "node.json")); !os.IsNotExist(err) {
+		t.Fatalf("a version was recorded for a tool that did not answer: %v", err)
+	}
+}
+
+func TestACorruptRecordedVersionFailsNamingItsFile(t *testing.T) {
+	// Arrange
+	dir, cache, asked := toolsDir(t), freshCache(t), 0
+	if err := os.MkdirAll(cache.dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(cache.dir, "node.json")
+	if err := os.WriteFile(file, []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_, err := toolFact(dir, nodeTool, counted(&asked), cache)
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), file+" is not a recorded version") || asked != 0 {
+		t.Fatalf("toolFact err = %v after %d asks", err, asked)
 	}
 }
