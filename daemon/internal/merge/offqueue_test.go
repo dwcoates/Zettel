@@ -462,14 +462,18 @@ var exitCauses = map[string]string{
 	"CauseBackloggedAtColdGate": string(CauseBackloggedAtColdGate),
 	"CauseColdGateAnswerFailed": string(CauseColdGateAnswerFailed),
 	"CauseBatchDropped":         string(CauseBatchDropped),
+	"CauseInBatch":              string(CauseInBatch),
+	"CauseBatchMoved":           string(CauseBatchMoved),
+	"CauseBatchEnded":           string(CauseBatchEnded),
 	"CausePromptStepAside":      string(CausePromptStepAside),
 	"CauseForcedFinish":         string(CauseForcedFinish),
 }
 
 // notQueueExits are the causes that never take a queue row off: a run taken
-// off at its workspace's cold gate, or as it is disabled, leaves its run only, its entry staying at
-// its place (wsm.RequeueAdmittedMerge).
-var notQueueExits = map[string]bool{string(CauseColdGate): true, string(CauseDisabled): true}
+// off at its workspace's cold gate, as it is disabled, or for its batch, leaves
+// its run only, its entry staying at its place (wsm.RequeueAdmittedMerge).
+var notQueueExits = map[string]bool{string(CauseColdGate): true, string(CauseDisabled): true,
+	string(CauseInBatch): true, string(CauseBatchMoved): true, string(CauseBatchEnded): true}
 
 // TestEveryExitCauseKeepsOrEndsItsRequest holds every cause a merge leaves its
 // queue for to exactly one fate: it ends the request (wsm.EndsRequest), or it
