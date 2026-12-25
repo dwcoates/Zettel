@@ -862,11 +862,24 @@ message RosterOpenRowSpaceMergeQueue {
   // "last merge D ago - N today", folded or not, in the name's own ink in a
   // smaller, regular weight. UNSET while no merge of the repository ever landed.
   optional RosterOpenRowSpaceMergeQueueLastMerge last_merge = 7;
+  // WHAT THE QUEUE'S LAST DEPLOY IS AT, drawn right after the header's name in
+  // the purple of a merge's word, folded or not. It holds back the next merge
+  // and nothing else, so it stands here and on no workspace's row (owner ruling,
+  // 2026-12-25). UNSET while no deploy holds the queue, and while its check is
+  // escalated, which `escalation` says. (Added 2026-12-25.)
+  optional RosterOpenRowSpaceMergeQueueDeploy deploy = 8;
+}
+
+// What a merge queue's last deploy is at.
+message RosterOpenRowSpaceMergeQueueDeploy {
+  // The words, drawn verbatim: "deploying" while it rolls out, "checking deploy"
+  // while the merge queue lead checks it, "fixing deploy" while the lead fixes
+  // what it broke, and "testing deploy fix" while that fix is tested and lands.
+  string text = 1;
 }
 
 // The instant a repository's last merge landed. A MERGE OF A BATCH LANDS WITH
-// ITS BATCH, and counts from then, before the batch's deploy is approved and
-// its workspace concludes.
+// ITS BATCH, and counts from then, before its workspace concludes.
 message RosterOpenRowSpaceMergeQueueLastMerge {
   // When it landed, epoch MILLISECONDS on the daemon's clock. Never zero.
   int64 merged_at_ms = 1;
@@ -3015,15 +3028,17 @@ message RosterRowQueue {
     // a workspace never joins Zettel's queue, so it stays drawn where it
     // is filed, with its GitHub place beside its name.
     RosterRowQueueGithub github = 4;
-    // The merge is out of line, waiting its turn to fix its tests while
-    // another merge fixes its own: nothing of it runs, so its row is drawn
+    // The merge waits past its place in line: out of line for its turn to fix
+    // its tests while another merge fixes its own, or suspended at its step
+    // while the queue's last deploy is checked. Nothing of it runs, so its row is drawn
     // grey, dot and name, as a waiting merge's is, with its word. It draws no
     // place and is never dragged.
     RosterRowQueueAwaitingRepair awaiting_repair = 5;
   }
 }
 
-// A merge out of line, waiting its turn to fix its tests.
+// A merge waiting past its place in line: its turn to fix its tests, or the end
+// of the queue's deploy check.
 message RosterRowQueueAwaitingRepair {
   // The word, always "waiting".
   RosterRowQueueWord word = 1;

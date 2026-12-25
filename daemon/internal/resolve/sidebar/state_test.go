@@ -106,6 +106,8 @@ func TestBrokenHoldNamesTheDeployingMergeAndTheAdmittedFront(t *testing.T) {
 		{name: "an admitted front behind a deploying merge is a broken hold",
 			queue: MergeQueue{Deploying: deploying, Line: []QueueEntry{admitted}},
 			want:  brokenHold{deploying: "w-landed", admitted: "w2"}, wantOk: true},
+		{name: "a landed batch's merge concluding behind a deploying merge breaks nothing",
+			queue: MergeQueue{Deploying: deploying, Line: []QueueEntry{{Workspace: "w2", Admitted: true, Batch: BatchLanded}}}},
 		{name: "nothing deploying holds no broken hold",
 			queue: MergeQueue{Line: []QueueEntry{admitted}}},
 		{name: "an empty line holds no broken hold",

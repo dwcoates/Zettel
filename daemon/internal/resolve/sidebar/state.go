@@ -673,9 +673,10 @@ type brokenHold struct {
 }
 
 // brokenHold answers the queue's broken hold, and whether it holds one: a
-// landed merge still deploying while the front of the line is admitted.
+// landed merge still deploying while the front of the line is admitted. A merge of
+// a landed batch lands nothing, and concludes whatever holds the head.
 func (q mergeQueue) brokenHold() (brokenHold, bool) {
-	if q.deploying == nil || len(q.line) == 0 || !q.line[0].Admitted {
+	if q.deploying == nil || len(q.line) == 0 || !q.line[0].Admitted || q.line[0].Batch == BatchLanded {
 		return brokenHold{}, false
 	}
 	return brokenHold{deploying: q.deploying.Workspace, admitted: q.line[0].Workspace}, true

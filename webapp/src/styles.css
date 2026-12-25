@@ -1164,6 +1164,12 @@ body {
   color: var(--muted); opacity: 0.6; cursor: pointer;
 }
 #ws-sidebar:not(.sb-hover-suspended) .sb-subsection-head > ar-button.sb-mq-release:hover { opacity: 1; text-decoration: underline; }
+/* WHAT THE LAST DEPLOY IS AT is a word of the queue's work, in a member's word's
+   purple. */
+#ws-sidebar .sb-subsection-head > .sb-mq-deploy {
+  margin-left: 0.5em; letter-spacing: normal; font-weight: 400; text-transform: none; font-size: 0.85em; white-space: nowrap;
+  color: var(--blocked);
+}
 /* THE LAST MERGE'S AGE wears the header name's own ink, folded, empty, open or
    paused, in a regular weight and a smaller size than the name. */
 #ws-sidebar .sb-subsection-head > .sb-mq-last-merge {

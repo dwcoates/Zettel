@@ -121,25 +121,17 @@ func TestAnAdmittedMergesTimerCountsItsStep(t *testing.T) {
 	}
 }
 
-func TestALandedMergeStillDeployingCountsItsLabel(t *testing.T) {
-	// Arrange: the merge concluded, and its deploy still holds the queue.
+func TestAMergeSuspendedByADeployCheckCountsItsWholeTimeInTheQueue(t *testing.T) {
+	// Arrange
 	f := newLabelFixture(t, nil)
-	reg := newQueueFixture().reg
-	landed := epoch
-	for i, ws := range reg.Workspaces {
-		if ws.ID == "w-wait-1" {
-			reg.Workspaces[i].MergedAt = &landed
-		}
-	}
-	f.SetRegistry(reg)
-	f.now = epoch.Add(time.Minute)
+	f.queue(epoch.Add(time.Minute), sidebar.QueueEntry{Admitted: true})
 
 	// Act
-	f.SetMergeQueue(theRepo, sidebar.MergeQueue{Repository: repo.ID, Deploying: &sidebar.QueueEntry{Workspace: "w-wait-1", Admitted: true}})
+	f.SetMergeQueue(theRepo, sidebar.MergeQueue{Repository: repo.ID, DeployCheck: &sidebar.DeployCheckHold{}, Line: []sidebar.QueueEntry{{Workspace: "w-wait-1", Admitted: true}}})
 
 	// Assert
-	if got := f.since(t); !got.Equal(f.now) {
-		t.Fatalf("the row counts from %v, want %v, when it was given its label", got, f.now)
+	if got := f.since(t); !got.Equal(labelQueued) {
+		t.Fatalf("the row counts from %v, want %v, when it joined the queue", got, labelQueued)
 	}
 }
 
