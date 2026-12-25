@@ -621,9 +621,13 @@ func (f *Fleet) awaitForkable(lifetime context.Context, log dlog.Logger, parent 
 // session change looks again.
 func (f *Fleet) LocalAwaitForkable(ctx context.Context, log dlog.Logger, parent ids.WorkspaceID, ends TurnEnds) error {
 	ended := ends.Next(parent)
-	for {
+	for waited := false; ; waited = true {
 		moved := f.sessionsMoved.Changed()
 		if err := f.LocalProbeForkPoint(ctx, log, parent); !errors.Is(err, ErrForkNothingFinished) {
+			if err == nil && !waited {
+				// What held the create was over before anything waited on it.
+				log.Info(opBringUp, "the fork's parent had already finished a turn when the wait for it began", dlog.Context{"parent": string(parent)})
+			}
 			return err
 		}
 		select {

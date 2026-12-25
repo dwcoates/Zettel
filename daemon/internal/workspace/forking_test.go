@@ -1037,8 +1037,10 @@ func TestLocalAwaitForkable(t *testing.T) {
 		// flight is the conversation's first unless ask changes the answer.
 		ask  func(f *fleetFixture, parent ids.WorkspaceID, ends *turnlatch.Latches, leave func())
 		want error
+		// wantAlready is whether the wait is recorded as over before it began.
+		wantAlready bool
 	}{
-		{name: "a parent with a finished turn waits for nothing", ask: func(f *fleetFixture, _ ids.WorkspaceID, _ *turnlatch.Latches, _ func()) {
+		{name: "a parent with a finished turn waits for nothing", wantAlready: true, ask: func(f *fleetFixture, _ ids.WorkspaceID, _ *turnlatch.Latches, _ func()) {
 			f.client.forkPoint = forkPointResponse("rec-9", 777)
 		}},
 		{name: "a turn that ends just after it was looked at", ask: func(_ *fleetFixture, parent ids.WorkspaceID, ends *turnlatch.Latches, _ func()) {
@@ -1069,6 +1071,9 @@ func TestLocalAwaitForkable(t *testing.T) {
 			// Assert
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("LocalAwaitForkable = %v, want %v", err, tc.want)
+			}
+			if logged := fleetLogged(f, "info", opBringUp, "the fork's parent had already finished a turn when the wait for it began"); logged != tc.wantAlready {
+				t.Fatalf("records = %+v, want the wait recorded as already over = %t", f.log.logger.Records(), tc.wantAlready)
 			}
 		})
 	}
