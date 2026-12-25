@@ -76,12 +76,31 @@ func openCount(rows []*frontendv1.RosterOpenRow) *frontendv1.RosterOpenCount {
 			count.Unfolded++
 		case *frontendv1.RosterOpenRowTab_Folded:
 			count.Workspaces++
+			// A FOLDED TAB IS NOT A HIDDEN ROW: a row no fold covers (a merge
+			// waiting in its queue) is off the tab bar and still drawn.
+			if !foldHidden(row) {
+				count.Unfolded++
+			}
 		case *frontendv1.RosterOpenRowTab_Untabbed:
 		default:
 			panic(fmt.Sprintf("sidebar: open row %s carries no tab arm (%T)", row.GetRow().GetWorkspace().GetWorkspace().GetId(), tab))
 		}
 	}
 	return count
+}
+
+// foldHidden reports whether a fold hides ROW from the sidebar: its
+// fold_cover is `hidden`, the one fact a client draws or hides the row by. A
+// row without a cover arm is a resolver that skipped stating it, and panics.
+func foldHidden(row *frontendv1.RosterOpenRow) bool {
+	switch cover := row.GetFoldCover().GetCover().(type) {
+	case *frontendv1.RosterOpenRowFoldCover_Hidden:
+		return true
+	case *frontendv1.RosterOpenRowFoldCover_Uncovered, *frontendv1.RosterOpenRowFoldCover_Surfaced:
+		return false
+	default:
+		panic(fmt.Sprintf("sidebar: open row %s carries no fold cover arm (%T)", row.GetRow().GetWorkspace().GetWorkspace().GetId(), cover))
+	}
 }
 
 // foldHides states the fold indicator (frontendv1.RosterFoldHides, owner
