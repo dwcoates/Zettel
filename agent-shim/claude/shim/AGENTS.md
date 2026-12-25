@@ -51,6 +51,7 @@ src/
     held-child.ts      the vendor child held by agent-shim/vendor-holder: spawn, cut, attach
   service/
     server.ts          the UDS listener (h2c + HTTP/1.1 on one socket)
+    ending-calls.ts    the calls that may end this shim, and which the exit still waits on
     routes.ts          the shim.v1 implementation: one handler per rpc
     failures.ts        one constructor per failure message + arm
     validate/          fields.ts (per non-primitive field), requests.ts (per request message)
@@ -283,9 +284,10 @@ means the daemon and this build disagree about the contract.
   `hookBlockingText`, shared by the gate and the drawn hook row so they cannot
   drift.
 - **`KillSession`'s exit waits for the daemon to hang up.** `main.ts`
-  `endProcess` waits until the daemon has closed every connection a
-  `KillSession` came in on (`ShimServer.hungUp`), then closes the listener and
-  exits. There is no drain before it and no bounded quiet wait: the daemon has
+  `endProcess` waits until the daemon has closed the connection the
+  `KillSession` that ended the session came in on (`ShimServer.hungUp`), then
+  closes the listener and exits. A call the shim refused is never waited on,
+  whoever still holds its connection (`service/ending-calls.ts`). There is no drain before it and no bounded quiet wait: the daemon has
   read everything owed on a connection it closed, and `close()` still lets any
   other connection's owed bytes leave before cutting it. The daemon hangs up only once it has
   READ the answer, so the exit cannot overtake it; an exit on the answer
