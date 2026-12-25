@@ -936,10 +936,16 @@ func (c *client) RepositoryOf(ctx context.Context, dir string) (string, bool, er
 // abort would destroy the very state the conflict agent is dispatched to work
 // in. AbortMerge exists for the caller that decides to give up; this method
 // never decides that for it.
+//
+// A MERGE WHOSE EVERY CONFLICT RERERE RESOLVED LANDS: the resolutions are staged
+// and the merge is committed here. git itself stops such a merge with a nonzero
+// exit, and where the user's config has rerere stage what it resolves, with no
+// path in conflict either, which read as a failed merge and cost a batch a repair
+// (2026-12-25). It runs under rebaseEnv, so the same two answers tell them apart.
 func (c *client) MergeNoFF(ctx context.Context, targetDir, sourceBranch, message string) (MergeOutcome, error) {
 	const operation = "daemon.gitclient.merge_no_ff"
 
-	in, err := c.runRaw(ctx, operation, targetDir,
+	in, err := c.runRawWithEnv(ctx, operation, targetDir, rebaseEnv,
 		"merge", "--no-ff", "--no-edit", "-m", message, sourceBranch)
 	if err != nil {
 		return MergeOutcome{}, err
@@ -967,15 +973,32 @@ func (c *client) MergeNoFF(ctx context.Context, targetDir, sourceBranch, message
 		return MergeOutcome{}, failure
 	}
 
-	c.log.Global().Warn(operation, "the merge conflicted; the index is left staged for resolution", dlog.Context{
+	resolved, remaining, err := c.stageRerereResolved(ctx, targetDir, conflicted)
+	if err != nil {
+		return MergeOutcome{}, err
+	}
+	fields := dlog.Context{
 		"dir":           targetDir,
 		"source_branch": sourceBranch,
 		"exit_code":     in.exitCode,
-		"conflicted":    conflicted,
+		"resolved":      resolved,
 		"stdout":        in.stdout,
 		"stderr":        in.stderr,
-	})
-	return MergeOutcome{Conflicted: conflicted}, nil
+	}
+	if len(remaining) == 0 {
+		if _, err := c.Commit(ctx, targetDir, message); err != nil {
+			return MergeOutcome{}, err
+		}
+		landed, err := c.commitAt(ctx, operation, targetDir, "HEAD")
+		if err != nil {
+			return MergeOutcome{}, err
+		}
+		c.log.Global().Info(operation, "the merge's conflicts were all resolved from recorded resolutions, and it is committed", fields)
+		return MergeOutcome{Landed: &landed}, nil
+	}
+	fields["conflicted"] = remaining
+	c.log.Global().Warn(operation, "the merge conflicted; the index is left staged for resolution", fields)
+	return MergeOutcome{Conflicted: remaining}, nil
 }
 
 // Commit records whatever is staged as a commit and answers its full sha.

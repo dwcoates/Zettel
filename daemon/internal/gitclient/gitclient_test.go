@@ -1806,6 +1806,7 @@ func TestMergeNoFFConflictAnswersTheConflictedFiles(t *testing.T) {
 	newFakeGit(t,
 		fails(1, "CONFLICT (content): Merge conflict in shared.txt\n", "merge"),
 		ok("shared.txt\x00", "diff"),
+		ok("shared.txt\n", "rerere", "remaining"),
 	)
 
 	// Act.
@@ -1826,6 +1827,7 @@ func TestMergeNoFFConflictLandsNothing(t *testing.T) {
 	newFakeGit(t,
 		fails(1, "CONFLICT\n", "merge"),
 		ok("shared.txt\x00", "diff"),
+		ok("shared.txt\n", "rerere", "remaining"),
 	)
 
 	// Act.
@@ -1847,6 +1849,7 @@ func TestMergeNoFFNeverAbortsAConflictedMerge(t *testing.T) {
 	fake := newFakeGit(t,
 		fails(1, "CONFLICT\n", "merge"),
 		ok("shared.txt\x00", "diff"),
+		ok("shared.txt\n", "rerere", "remaining"),
 	)
 
 	// Act.
@@ -1866,6 +1869,7 @@ func TestMergeNoFFConflictIsLoggedAtWarning(t *testing.T) {
 	newFakeGit(t,
 		fails(1, "CONFLICT\n", "merge"),
 		ok("shared.txt\x00", "diff"),
+		ok("shared.txt\n", "rerere", "remaining"),
 	)
 
 	// Act.
@@ -1876,6 +1880,78 @@ func TestMergeNoFFConflictIsLoggedAtWarning(t *testing.T) {
 	// Assert.
 	if _, found := recordFor(surfaces.records(), "warn", "daemon.gitclient.merge_no_ff"); !found {
 		t.Fatalf("a conflicted merge was not logged at WARN: %+v", surfaces.records())
+	}
+}
+
+func TestMergeNoFFOfConflictsWithRecordedResolutions(t *testing.T) {
+	tests := []struct {
+		name           string
+		remaining      string
+		wantLanded     bool
+		wantConflicted []string
+		wantStaged     []string
+	}{
+		{name: "every conflict resolved is staged and the merge lands", remaining: "", wantLanded: true, wantStaged: []string{"a.go", "b.go"}},
+		{name: "one left is the conflict, the rest staged", remaining: "b.go\n", wantConflicted: []string{"b.go"}, wantStaged: []string{"a.go"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			git, _ := newTestClient(t)
+			fake := newFakeGit(t,
+				fails(1, "Resolved 'a.go' using previous resolution.\n", "merge"),
+				ok("a.go\x00b.go\x00", "diff"), ok(tt.remaining, "rerere", "remaining"), ok("", "add"),
+				ok("", "commit"), ok("aaaabbbb\n", "rev-parse"),
+				ok(commitLine("aaaabbbb", "merge feature", "Test Author", "2026-08-29T10:00:00Z")+"\n", "show"),
+			)
+
+			// Act.
+			outcome, err := git.MergeNoFF(context.Background(), "/repo", "feature", "merge feature")
+
+			// Assert.
+			if err != nil {
+				t.Fatalf("MergeNoFF: %v", err)
+			}
+			if landed := outcome.Landed != nil && outcome.Landed.SHA == "aaaabbbb"; landed != tt.wantLanded || !reflect.DeepEqual(outcome.Conflicted, tt.wantConflicted) {
+				t.Fatalf("MergeOutcome = %+v, want landed %v and conflicted %v", outcome, tt.wantLanded, tt.wantConflicted)
+			}
+			if staged := stagedPaths(fake); !reflect.DeepEqual(staged, tt.wantStaged) {
+				t.Fatalf("staged %v, want %v", staged, tt.wantStaged)
+			}
+			if !tt.wantLanded {
+				fake.assertNever("commit")
+			}
+		})
+	}
+}
+
+func TestMergeNoFFFailsWhenARecordedResolutionCannotBeUsed(t *testing.T) {
+	tests := []struct {
+		name     string
+		fixtures []gitFixture
+	}{
+		{name: "rerere cannot list what remains", fixtures: []gitFixture{fails(128, "fatal: rerere broke\n", "rerere", "remaining")}},
+		{name: "the resolution cannot be staged", fixtures: []gitFixture{ok("", "rerere", "remaining"), fails(128, "fatal: index locked\n", "add")}},
+		{name: "the merge cannot be committed", fixtures: []gitFixture{ok("", "rerere", "remaining"), ok("", "add"), fails(1, "error: hook refused\n", "commit")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			git, surfaces := newTestClient(t)
+			newFakeGit(t, append([]gitFixture{fails(1, "CONFLICT\n", "merge"), ok("a.go\x00", "diff")}, tt.fixtures...)...)
+
+			// Act.
+			outcome, err := git.MergeNoFF(context.Background(), "/repo", "feature", "merge feature")
+
+			// Assert.
+			var failure *Error
+			if !errors.As(err, &failure) || outcome.Landed != nil {
+				t.Fatalf("MergeNoFF = %+v, %v; want git's own evidence and nothing landed", outcome, err)
+			}
+			if !slices.ContainsFunc(surfaces.records(), func(r dlog.Record) bool { return r.Level == "error" }) {
+				t.Fatalf("the failure was not logged at ERROR: %+v", surfaces.records())
+			}
+		})
 	}
 }
 

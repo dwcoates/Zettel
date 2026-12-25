@@ -49,7 +49,8 @@ type RebaseStep struct {
 // commit message as it stands (the replayed commit's own, or a resolved
 // conflict's). The sequence editor is set per start, where the todo is known.
 //
-// REUSE RECORDED RESOLUTION IS ON FOR EVERY QUEUE REBASE. The merge queue
+// REUSE RECORDED RESOLUTION IS ON FOR EVERY QUEUE REBASE, and for MergeNoFF, a
+// batch's merges among them. The merge queue
 // rebases a branch more than once onto commits carrying the same conflicting
 // hunks (a chained rebase onto the merge ahead, a restack when that merge's tip
 // moves, the landing rebase onto the target), so rerere records each
@@ -177,16 +178,9 @@ func (c *client) rebaseCommand(ctx context.Context, operation, dir string, env [
 		c.log.Global().Error(operation, "the rebase failed without leaving conflicts", c.stopEvidence(ctx, dir, in.logContext()))
 		return RebaseStep{}, in.fail()
 	}
-	// WHAT RERERE RESOLVED IS STAGED HERE; what it did not is the conflict.
-	remaining, err := c.rerereRemaining(ctx, dir)
+	resolved, remaining, err := c.stageRerereResolved(ctx, dir, conflicted)
 	if err != nil {
 		return RebaseStep{}, err
-	}
-	resolved := without(conflicted, remaining)
-	if len(resolved) > 0 {
-		if _, err := c.run(ctx, "daemon.gitclient.stage_rerere_resolution", dir, append([]string{"add", "--"}, resolved...)...); err != nil {
-			return RebaseStep{}, err
-		}
 	}
 	fields := dlog.Context{
 		"dir":       dir,
@@ -217,6 +211,22 @@ func (c *client) refusedOverChanges(ctx context.Context, dir string) (bool, erro
 		return false, err
 	}
 	return !clean, nil
+}
+
+// stageRerereResolved stages the paths of CONFLICTED that rerere resolved from a
+// recorded resolution, and answers them and the ones it did not, which are the
+// conflict. The command that conflicted ran under rebaseEnv, so rerere staged
+// nothing itself.
+func (c *client) stageRerereResolved(ctx context.Context, dir string, conflicted []string) (resolved, remaining []string, err error) {
+	if remaining, err = c.rerereRemaining(ctx, dir); err != nil {
+		return nil, nil, err
+	}
+	if resolved = without(conflicted, remaining); len(resolved) > 0 {
+		if _, err := c.run(ctx, "daemon.gitclient.stage_rerere_resolution", dir, append([]string{"add", "--"}, resolved...)...); err != nil {
+			return nil, nil, err
+		}
+	}
+	return resolved, remaining, nil
 }
 
 // rerereRemaining answers the conflicted paths rerere did not resolve from a
