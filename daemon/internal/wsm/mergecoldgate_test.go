@@ -318,6 +318,28 @@ func TestRequeueAdmittedMergeWithNoLeaseRequeuesTheEntryAlone(t *testing.T) {
 	}
 }
 
+func TestRequeueAdmittedMergeWhoseGateWasPassedIsNotMarked(t *testing.T) {
+	// Arrange
+	s, _ := testStore(t)
+	ctx := context.Background()
+	repo := RepoKey(t.TempDir())
+	first, _, _ := threeInLine(t, s, repo)
+	if err := s.AdmitMerge(ctx, repo, first); err != nil {
+		t.Fatalf("AdmitMerge: %v", err)
+	}
+
+	// Act
+	err := s.RequeueAdmittedMerge(ctx, repo, first, "", NewLeaseID(), false)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("RequeueAdmittedMerge: %v", err)
+	}
+	if entry := entryOfQueue(t, s, repo, first); entry.State != MergeQueued || entry.ColdGated {
+		t.Fatalf("entry = %s, cold gated %v; want waiting and unmarked", entry.State, entry.ColdGated)
+	}
+}
+
 func TestRequeueAdmittedMergeRefusesAWaitingMergeAndChangesNothing(t *testing.T) {
 	// Arrange
 	s, _ := testStore(t)

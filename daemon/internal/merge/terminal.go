@@ -534,8 +534,10 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 	// closed (wsm.leaveQueueInTx): the terminal above already closed an async
 	// merge's hidden merge workspace on every end but an eviction (settle), so
 	// only an evicted one stands off the queue to be requeued. A RUN TAKEN OFF
-	// AT ITS WORKSPACE'S COLD GATE, or as the workspace is disabled, leaves it only to stand at its own place
-	// again, waiting and skipped, under a new bubble (coldgate.go, disabled.go).
+	// AT ITS WORKSPACE'S COLD GATE, or as the workspace is disabled, leaves it
+	// only to stand at its own place again, waiting, and skipped while the gate
+	// stands or the workspace is disabled, under a new bubble (coldgate.go,
+	// disabled.go).
 	// THE LANDING DEPLOYING IS RECORDED IN THE WRITE THAT TAKES IT OUT OF
 	// ITS LINE (deployingExit), so the queue draws it in one place or the
 	// other at every instant. A landing that leaves still deploying is never
@@ -548,7 +550,7 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 	}
 	left := r.o.leaveLine(r, func() error {
 		if requeued {
-			return r.o.deps.DB.RequeueAdmittedMerge(ctx, r.repo, r.ws, "", ledger, out.abandoned == CauseColdGate)
+			return r.o.deps.DB.RequeueAdmittedMerge(ctx, r.repo, r.ws, "", ledger, r.o.standsAtColdGate(r.ws))
 		}
 		return deploying.leave(ctx, r, terminalCause(out))
 	})
@@ -1487,11 +1489,42 @@ func (r *run) abandonedFor() AbandonCause {
 
 // endedAbandoned reports whether the run's teardown ended it on the
 // abandoned terminal of the abandonment recorded on it (abandonTerminal), as
-// against a run an abandonment reached only after it concluded.
+// against a run an abandonment reached only after it concluded. A run its
+// cold gate ended counts even once an abandonment that ends the merge took
+// the gate's place on it (dequeue, gives).
 func (r *run) endedAbandoned() bool {
 	r.o.mu.Lock()
 	defer r.o.mu.Unlock()
-	return r.abandonedBy != "" && r.endExit == string(r.abandonedBy)
+	return r.abandonedBy != "" && (r.endExit == string(r.abandonedBy) || AbandonCause(r.endExit).requeues())
+}
+
+// endedRequeued reports whether the run's teardown ended it on an abandonment
+// that puts its merge back in line (AbandonCause.requeues).
+func (r *run) endedRequeued() bool {
+	r.o.mu.Lock()
+	defer r.o.mu.Unlock()
+	return AbandonCause(r.endExit).requeues()
+}
+
+// dropRequeued takes the run's merge off its queue for CAUSE, an abandonment
+// recorded on the run as its cold gate put the merge back in line. THE RAISE
+// AND THE ABANDONMENT BOTH END HERE, ON ONE DROP: whichever comes first makes
+// it and the other waits for it, so a raise never answers the gate of a merge
+// about to leave, a merge requeued after its eviction is never dropped by the
+// raise's own, and an eviction whose caller went away is still carried out.
+// A merge another drop took off since the run left it in line is off, which is
+// what was asked.
+func (r *run) dropRequeued(ctx context.Context, cause AbandonCause) error {
+	r.requeuedDrop.Do(func() {
+		err := r.o.dequeue(context.WithoutCancel(ctx), r.ws, cause)
+		if refusal, refused := Refused(err); refused && refusal.Arm == ArmNoSuchQueuedMerge {
+			r.o.log(ctx, r.ws).Info("daemon.merge.abandon", "the merge its cold gate put back in line had left its queue before its abandonment took it off", dlog.Context{
+				"workspace": string(r.ws), "cause": string(cause), "refusal": err.Error()})
+			return
+		}
+		r.requeuedDropErr = err
+	})
+	return r.requeuedDropErr
 }
 
 // abandonRunning ABANDONS a merge that is running, whatever step it is on,

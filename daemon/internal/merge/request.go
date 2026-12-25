@@ -519,7 +519,10 @@ func (o *orchestrator) queueRequestAt(ctx context.Context, ws ids.WorkspaceID, r
 // LINE UNMARKED IS ADMISSIBLE, so a merge whose session is parked would be
 // admitted between the two writes. The gate is read under the line lock,
 // which its retirement's unmark takes too (unmarkColdGated): a gate passed
-// meanwhile is either read as passed here, or unmarks after this.
+// meanwhile is either read as passed here, or unmarks after this. BOTH ITS
+// READINGS MUST SAY IT STANDS. The fleet's (Deps.AtColdGate) goes on standing
+// after the retirement until the answer's re-open is over, and the edges'
+// (standsAtColdGate) goes on standing after a kill, which sends no edge.
 func (o *orchestrator) queueRequestGated(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey, markAtGate bool) (int, bool, bool, error) {
 	const op = "daemon.merge.request"
 	if o.isDraining() {
@@ -545,7 +548,7 @@ func (o *orchestrator) queueRequestGated(ctx context.Context, ws ids.WorkspaceID
 	position, gated := 0, false
 	queue := func() error {
 		var err error
-		if position, err = o.deps.DB.QueueMerge(ctx, repo, ws, ledger); err != nil || !markAtGate || !o.deps.AtColdGate(ws) {
+		if position, err = o.deps.DB.QueueMerge(ctx, repo, ws, ledger); err != nil || !markAtGate || !o.deps.AtColdGate(ws) || !o.standsAtColdGate(ws) {
 			return err
 		}
 		gated, err = o.deps.DB.SetMergeColdGated(ctx, repo, ws)

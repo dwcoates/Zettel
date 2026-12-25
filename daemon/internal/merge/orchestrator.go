@@ -186,6 +186,9 @@ type orchestrator struct {
 	// turn answers it again (ColdGateStoodAfterFailedAnswer). Only a requeue,
 	// which owns one answer of its own, or the gate's retirement clears it.
 	coldFailed map[ids.WorkspaceID]bool
+	// coldStanding holds the workspaces whose cold gate stands as the edges
+	// applied so far say, guarded by coldMu (standsAtColdGate).
+	coldStanding map[ids.WorkspaceID]bool
 	// events serializes the queue's reported changes (subscriptions.go). It
 	// is its own lock, never taken with mu.
 	events *queueEvents
@@ -414,6 +417,7 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		displaces:          map[ids.WorkspaceID]bool{},
 		coldAnswering:      map[ids.WorkspaceID]*coldAnswer{},
 		coldFailed:         map[ids.WorkspaceID]bool{},
+		coldStanding:       map[ids.WorkspaceID]bool{},
 		runsByWorkspace:    map[ids.WorkspaceID]*run{},
 		requested:          map[ids.WorkspaceID]*requestWait{},
 		requestingTurns:    map[ids.WorkspaceID]ids.TurnID{},

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"zettel/daemon/internal/dlog"
 )
 
 // pausedAt pauses REPO's production checks at AT, failing the test on error.
@@ -86,6 +88,7 @@ func TestAPauseOrResumeOutOfTurnIsRefusedAndChangesNothing(t *testing.T) {
 		act        func(s *store, repo RepoKey) error
 		want       error
 		wantPaused bool
+		wantOp     string
 	}{
 		{
 			name:    "a pause of paused checks",
@@ -94,7 +97,7 @@ func TestAPauseOrResumeOutOfTurnIsRefusedAndChangesNothing(t *testing.T) {
 				_, err := s.PauseProduction(context.Background(), repo, instant.Add(time.Hour))
 				return err
 			},
-			want: ErrProductionPaused, wantPaused: true,
+			want: ErrProductionPaused, wantPaused: true, wantOp: "daemon.wsm.pause_production",
 		},
 		{
 			name:    "a resume of a repository never paused",
@@ -102,7 +105,7 @@ func TestAPauseOrResumeOutOfTurnIsRefusedAndChangesNothing(t *testing.T) {
 			act: func(s *store, repo RepoKey) error {
 				return s.ResumeProduction(context.Background(), repo, instant)
 			},
-			want: ErrProductionNotPaused,
+			want: ErrProductionNotPaused, wantOp: "daemon.wsm.resume_production",
 		},
 		{
 			name: "a resume of checks already resumed",
@@ -115,13 +118,13 @@ func TestAPauseOrResumeOutOfTurnIsRefusedAndChangesNothing(t *testing.T) {
 			act: func(s *store, repo RepoKey) error {
 				return s.ResumeProduction(context.Background(), repo, instant.Add(time.Hour))
 			},
-			want: ErrProductionNotPaused,
+			want: ErrProductionNotPaused, wantOp: "daemon.wsm.resume_production",
 		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			s, _ := testStore(t)
+			s, log := testStore(t)
 			repo, _ := productionRepo(t)
 			tc.arrange(t, s, repo)
 
@@ -135,6 +138,13 @@ func TestAPauseOrResumeOutOfTurnIsRefusedAndChangesNothing(t *testing.T) {
 			pause, err := s.ProductionPauseOf(context.Background(), repo)
 			if err != nil || pause.Paused != tc.wantPaused || (tc.wantPaused && !pause.Since.Equal(instant)) {
 				t.Fatalf("ProductionPauseOf = (%+v, %v), want paused %v from the first pause", pause, err, tc.wantPaused)
+			}
+			rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "debug", Operation: tc.wantOp, Message: "the production checks already stand that way; nothing was written"})
+			if !ok || rec.Context["error"] != tc.want.Error() || rec.Context["repo"] == nil {
+				t.Fatalf("the refusal's record = %+v (found %v), want a DEBUG one naming the repository and the refusal", rec, ok)
+			}
+			if loggedOperation(log, tc.wantOp, "error") {
+				t.Fatalf("the refusal was recorded at ERROR: %v", log.Records())
 			}
 		})
 	}

@@ -121,18 +121,6 @@ func sayInvalidName(n *zettelv1.CreateWorkspaceInvalidName) (string, error) {
 	return "", undescribed("invalid_name", n)
 }
 
-// sayVersionUnexpected says why a merge that carries a version increment
-// takes none.
-func sayVersionUnexpected(e *zettelv1.MergeWorkspaceVersionIncrementUnexpected) (string, error) {
-	switch e.GetReason().(type) {
-	case *zettelv1.MergeWorkspaceVersionIncrementUnexpected_UnversionedRepository:
-		return "its repository's deploy config versions nothing", nil
-	case *zettelv1.MergeWorkspaceVersionIncrementUnexpected_NotDefaultBranch:
-		return "it lands into a parent workspace's checkout, not the main branch", nil
-	}
-	return "", undescribed("version_increment_unexpected", e)
-}
-
 // sayGithubFailure says why GitHub did not answer a read or a post.
 func sayGithubFailure(f *zettelv1.PullRequestGitHubFailure) (string, error) {
 	switch c := f.GetCause().(type) {
