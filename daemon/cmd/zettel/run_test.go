@@ -2843,3 +2843,43 @@ func TestABootEndingAtTheGraphStepJoinsTheSharedAcceptPumps(t *testing.T) {
 		t.Fatalf("a SharedAccept pump outlived run:\n%s", stacks)
 	}
 }
+
+func TestABootsStandDownOfDisabledWorkspacesIsRecordedByWhatEndedIt(t *testing.T) {
+	live := context.Background()
+	exited, exit := context.WithCancel(context.Background())
+	exit()
+	tests := []struct {
+		name string
+		ctx  context.Context
+		err  error
+		// want is the record's level, "" for no record.
+		want string
+	}{
+		{name: "it ended every session", ctx: live},
+		{name: "a session would not end", ctx: live, err: errors.New("disk I/O error"), want: dlog.LevelError},
+		{name: "a session would not end in its own time", ctx: live, err: context.DeadlineExceeded, want: dlog.LevelError},
+		{name: "the exit cut it short", ctx: exited, err: context.Canceled, want: dlog.LevelInfo},
+		{name: "a session would not end as the daemon exited", ctx: exited, err: errors.New("disk I/O error"), want: dlog.LevelError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			log := dlog.NewTestLogger()
+
+			// Act
+			standDownDisabled(tt.ctx, log, func(context.Context) error { return tt.err })
+
+			// Assert
+			records := log.Records()
+			if tt.want == "" {
+				if len(records) != 0 {
+					t.Fatalf("records = %+v, want none", records)
+				}
+				return
+			}
+			if _, ok := dlog.FindRecord(records, dlog.RecordQuery{Level: tt.want, Operation: "daemon.boot.disabled"}); !ok || len(records) != 1 {
+				t.Fatalf("records = %+v, want one at %s", records, tt.want)
+			}
+		})
+	}
+}

@@ -136,6 +136,79 @@ func TestStandDownDisabledEndsOnlyTheDisabledHeldSessions(t *testing.T) {
 	}
 }
 
+func TestStandDownDisabledRecordsAFailureByWhatEndedIt(t *testing.T) {
+	broken := errors.New("disk I/O error")
+	list := func(f *fixture, err error) { f.db.listWorkspacesErr = err }
+	fence := func(f *fixture, err error) { f.fleet.fenceErr = err }
+	tests := []struct {
+		name   string
+		fail   func(f *fixture, err error)
+		err    error
+		exited bool
+		want   string
+	}{
+		{name: "the list failed", fail: list, err: broken, want: dlog.LevelError},
+		{name: "the list ran out of its own time", fail: list, err: context.DeadlineExceeded, want: dlog.LevelError},
+		{name: "the list was cut by the exit", fail: list, err: context.Canceled, exited: true, want: dlog.LevelInfo},
+		{name: "the list failed as the daemon exited", fail: list, err: broken, exited: true, want: dlog.LevelError},
+		{name: "the fence failed", fail: fence, err: broken, want: dlog.LevelError},
+		{name: "the fence was cut by the exit", fail: fence, err: context.Canceled, exited: true, want: dlog.LevelInfo},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the exit, where there is one, comes with the failure.
+			f := newFixture(t)
+			record := disabledRecord(f.workspace("w1", t.TempDir()))
+			f.db.with(record)
+			f.fleet.live["w1"] = true
+			tt.fail(f, tt.err)
+			ctx, exit := context.WithCancel(context.Background())
+			defer exit()
+			if tt.exited {
+				exit()
+			}
+
+			// Act
+			var err error
+			if f.db.listWorkspacesErr != nil {
+				err = f.verbs.StandDownDisabled(ctx)
+			} else {
+				err = f.verbs.(*verbs).standDownDisabled(ctx, f.log.logger, "w1")
+			}
+
+			// Assert
+			if !errors.Is(err, tt.err) || len(f.fleet.stopped) != 0 {
+				t.Fatalf("err = %v, stops = %+v; want %v surfaced and nothing ended", err, f.fleet.stopped, tt.err)
+			}
+			if !hasRecord(f, tt.want, opSetDisabled) || hasRecord(f, dlog.LevelError, opSetDisabled) != (tt.want == dlog.LevelError) {
+				t.Fatalf("records = %+v, want the failure at %s alone", f.log.logger.Records(), tt.want)
+			}
+		})
+	}
+}
+
+func TestStandDownDisabledBeginsNoWorkspaceAfterTheExit(t *testing.T) {
+	// Arrange: the exit comes while the first of two is stood down.
+	f := newFixture(t)
+	f.db.with(disabledRecord(f.workspace("w1", t.TempDir())))
+	f.db.with(disabledRecord(f.workspace("w2", t.TempDir())))
+	f.fleet.live["w1"], f.fleet.live["w2"] = true, true
+	ctx, exit := context.WithCancel(context.Background())
+	defer exit()
+	f.fleet.onFence = exit
+
+	// Act
+	err := f.verbs.StandDownDisabled(ctx)
+
+	// Assert
+	if !errors.Is(err, context.Canceled) || len(f.fleet.stopped) != 1 {
+		t.Fatalf("StandDownDisabled = %v, stops = %+v; want the exit surfaced and one session ended", err, f.fleet.stopped)
+	}
+	if hasRecord(f, dlog.LevelError, opSetDisabled) || hasRecord(f, dlog.LevelError, opKill) {
+		t.Fatalf("records = %+v, want no error for a pass the exit cut", f.log.logger.Records())
+	}
+}
+
 func TestAnswerColdGateOfADisabledWorkspaceSpendsNothing(t *testing.T) {
 	// Arrange
 	f := newFixture(t)

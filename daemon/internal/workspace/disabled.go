@@ -7,6 +7,7 @@ import (
 	frontendv1 "zettel/proto/frontend/v1"
 
 	"zettel/daemon/internal/bringup"
+	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
@@ -86,7 +87,11 @@ func (v *verbs) SetDisabled(ctx context.Context, ws ids.WorkspaceID, disabled bo
 func (v *verbs) standDownDisabled(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID) error {
 	release, err := v.deps.Sessions.FenceStarts(ctx, ws)
 	if err != nil {
-		log.Error(opSetDisabled, "the disabled workspace's start under way did not end", dlog.Context{"cause": err.Error()})
+		if cutByExit(ctx, err) {
+			log.Info(opSetDisabled, "the daemon's exit cut the wait for the disabled workspace's start under way short; the next boot's stand-down completes it", dlog.Context{"cause": err.Error()})
+		} else {
+			log.Error(opSetDisabled, "the disabled workspace's start under way did not end", dlog.Context{"cause": err.Error()})
+		}
 		return err
 	}
 	defer release()
@@ -104,10 +109,18 @@ func (v *verbs) standDownDisabled(ctx context.Context, log dlog.Logger, ws ids.W
 // StandDownDisabled implements Verbs: the boot's pass over the sessions it
 // adopted. A daemon that died between a disable's mark and its stop left the
 // session running, and the daemon that adopts it ends it.
+//
+// IT RUNS UNDER THE SERVING LIFETIME, so the daemon's exit cuts it short. What
+// that leaves running the next boot's own pass ends, so a cut is recorded at
+// INFO, and no further workspace is begun after it.
 func (v *verbs) StandDownDisabled(ctx context.Context) error {
 	workspaces, err := v.deps.DB.ListWorkspaces(ctx)
 	if err != nil {
-		v.deps.Log.Global().Error(opSetDisabled, "could not list the workspaces to stand the disabled ones down", dlog.Context{"cause": err.Error()})
+		if cutByExit(ctx, err) {
+			v.deps.Log.Global().Info(opSetDisabled, "the daemon's exit cut the list of workspaces to stand down short; the next boot's stand-down completes it", dlog.Context{"cause": err.Error()})
+		} else {
+			v.deps.Log.Global().Error(opSetDisabled, "could not list the workspaces to stand the disabled ones down", dlog.Context{"cause": err.Error()})
+		}
 		return fmt.Errorf("stand the disabled workspaces down: %w", err)
 	}
 	for _, record := range workspaces {
@@ -115,12 +128,25 @@ func (v *verbs) StandDownDisabled(ctx context.Context) error {
 			continue
 		}
 		log := v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{"workspace": string(record.ID)})
+		if cut := ctx.Err(); cut != nil {
+			log.Info(opSetDisabled, "the daemon's exit left the disabled workspace's session running; the next boot's stand-down ends it", dlog.Context{"cause": cut.Error()})
+			if err == nil {
+				err = fmt.Errorf("stand disabled %q down: %w", record.ID, cut)
+			}
+			continue
+		}
 		// Recorded at ERROR where it failed; the others are still stood down.
 		if failed := v.standDownDisabled(ctx, log, record.ID); failed != nil && err == nil {
 			err = fmt.Errorf("stand disabled %q down: %w", record.ID, failed)
 		}
 	}
 	return err
+}
+
+// cutByExit reports that ERR is CTX's own end. A deadline of the failed call's
+// own, under a CTX still live, is a failure.
+func cutByExit(ctx context.Context, err error) bool {
+	return ctxend.Is(err) && ctx.Err() != nil
 }
 
 // disabledRowID is the disabled row's identity, one per workspace.
