@@ -102,9 +102,9 @@ export interface QueueStandingParts {
  */
 export const QUEUE_WORD_ATTRIBUTE = "data-queue-word";
 
-/** One queue word, in the queue's label style. */
+/** One queue word (a repair's is two), in the queue's label style. */
 function drawQueueWord(text: string, path: string): HTMLElement {
-  if (text === "" || /\s/.test(text)) throw new Error(`invariant: ${path} is one word, not ${JSON.stringify(text)}`);
+  if (text.trim() === "") throw new Error(`invariant: ${path} names a word, not ${JSON.stringify(text)}`);
   const word = document.createElement("span");
   word.className = QUEUE_WORD_CLASS;
   word.setAttribute(QUEUE_WORD_ATTRIBUTE, text);

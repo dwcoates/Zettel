@@ -338,7 +338,7 @@ Either kind (a landing child's placement and version go on its own
   - `merge-queue status` lists it at stage `fixing_tests`,
     `resolving_conflicts` or `awaiting_repair` (the fixing-tests slot awaited,
     and its 1-based place). The sidebar draws "fixing tests", each
-    "resolving conflicts", and each "waiting to fix tests", under the head.
+    "resolving conflicts", and "waiting" for each merge awaiting the fixing-tests slot, under the head.
   - A waiting merge's background rebase runs git only: a conflict aborts the
     rebase and steps the merge aside to resolve; it runs the resolving
     rebase in its session at once and returns to the line.

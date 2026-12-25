@@ -136,6 +136,7 @@ describe("drawRosterRowQueue", () => {
   it.each([
     ["a waiting merge draws its place before its name", waiting(2), { place: "2", word: undefined, waiting: true }],
     ["an active merge draws its word", active("testing"), { place: undefined, word: "testing", waiting: false }],
+    ["a repairing merge draws its two words", active("resolving conflicts"), { place: undefined, word: "resolving conflicts", waiting: false }],
     ["an evicted merge draws its word", evicted(), { place: undefined, word: "evicted", waiting: false }],
     ["a GitHub merge queue's place is drawn before the name", github(), { place: "#3 of 5", word: undefined, waiting: false }],
   ])("%s", (_name, u, want) => {
@@ -154,8 +155,8 @@ describe("drawRosterRowQueue", () => {
     expect([parts.requeue?.getAttribute("data-verb"), parts.discard?.id]).toEqual(["requeue", MERGE.id]);
   });
 
-  it("refuses a word that is not one word", () => {
-    expect(() => drawRosterRowQueue(active("fixing tests"), "ready", sidebarContext(), () => undefined, "q")).toThrow(/one word/);
+  it.each([[""], [" "]])("refuses a blank word %j", (text) => {
+    expect(() => drawRosterRowQueue(active(text), "ready", sidebarContext(), () => undefined, "q")).toThrow(/names a word/);
   });
 
   it("refuses a standing with no arm", () => {
@@ -761,7 +762,7 @@ describe("a paused queue's ink", () => {
   it.each([
     ["the head's word", "paused", "pause", ORANGE],
     ["an active member's word", "testing", "pause", "var(--blocked)"],
-    ["a repairing member's word", "fixing", "pause", "var(--blocked)"],
+    ["a repairing member's word", "fixing tests", "pause", "var(--blocked)"],
     ["an evicted member's word", "evicted", "pause", "var(--blocked)"],
     ["a deploy check's held word", "checking", "check", "var(--blocked)"],
   ])("inks %s in a paused queue %s", (_what, word, paused, want) => {

@@ -6736,7 +6736,7 @@ export const RosterRowQueuePlaceSchema: GenMessage<RosterRowQueuePlace> = /*@__P
  */
 export type RosterRowQueueActive = Message<"frontend.v1.RosterRowQueueActive"> & {
   /**
-   * The step the merge stands on, as one word.
+   * The step the merge stands on, or the repair it is out of line for.
    *
    * @generated from field: frontend.v1.RosterRowQueueWord word = 1;
    */
@@ -6801,9 +6801,10 @@ export const RosterRowQueueSessionStatusSchema: GenMessage<RosterRowQueueSession
   messageDesc(file_frontend_v1_sidebar, 190);
 
 /**
- * THE ONE PURPLE WORD a queue member draws after its name, always one word
- * from the daemon's closed list: finishing, rebasing, building, testing,
- * fixing, committing, deploying, checking, paused, evicted. Drawn verbatim in the
+ * THE PURPLE LABEL a queue member draws after its name, from the daemon's
+ * closed list: finishing, rebasing, building, testing, fixing tests, resolving
+ * conflicts, waiting (its turn to fix its tests), committing, deploying,
+ * checking, paused, evicted. Drawn verbatim in the
  * queue's label style. Only "paused", the head's word while its queue is
  * paused, draws in the paused ink, as its space's ring and header do; every
  * other word keeps the queue's purple in a paused queue too.
@@ -6812,7 +6813,7 @@ export const RosterRowQueueSessionStatusSchema: GenMessage<RosterRowQueueSession
  */
 export type RosterRowQueueWord = Message<"frontend.v1.RosterRowQueueWord"> & {
   /**
-   * The word, lower case, never empty and never more than one word.
+   * The label, lower case, never empty.
    *
    * @generated from field: string text = 1;
    */

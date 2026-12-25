@@ -82,7 +82,7 @@ func TestOfPanicsOnAStepOutsideTheTable(t *testing.T) {
 
 // TestEveryQueueStepHasOneWord walks the footer's merge steps, as
 // TestEveryFooterMergeStepHasAWord does: every step a merge in Zettel's
-// queue stands on has a one-word queue word, and only the GitHub merge
+// queue stands on has a queue word, one word but for the two repairs, and only the GitHub merge
 // queue's step has none.
 func TestEveryQueueStepHasOneWord(t *testing.T) {
 	oneof := (&frontendv1.FooterStatusMerging{}).ProtoReflect().Descriptor().Oneofs().ByName("substatus")
@@ -96,8 +96,9 @@ func TestEveryQueueStepHasOneWord(t *testing.T) {
 			word, ok := queueWords[footer.MergeStep(name)]
 
 			// Assert
-			if !ok || word.Text == "" || strings.ContainsAny(word.Text, " -") || word.Progress < 1 {
-				t.Fatalf("merge step %q has queue word %+v, want one word and a progress", name, word)
+			repair := footer.MergeStep(name) == footer.StepFixing || footer.MergeStep(name) == footer.StepConflictResolution
+			if !ok || word.Text == "" || strings.ContainsAny(word.Text, " -") != repair || word.Progress < 1 {
+				t.Fatalf("merge step %q has queue word %+v, want one word (two for a repair) and a progress", name, word)
 			}
 		})
 	}
@@ -108,8 +109,8 @@ func TestQueueWordOfCollapsesEachStepToItsWord(t *testing.T) {
 		step footer.MergeStep
 		want QueueWord
 	}{
-		{footer.StepConflictResolution, QueueWord{Text: "fixing", Progress: 2}},
-		{footer.StepFixing, QueueWord{Text: "fixing", Progress: 4}},
+		{footer.StepConflictResolution, QueueWord{Text: "resolving conflicts", Progress: 2}},
+		{footer.StepFixing, QueueWord{Text: "fixing tests", Progress: 4}},
 		{footer.StepPreDeploy, QueueWord{Text: "building", Progress: 3}},
 		{footer.StepPostDeploy, QueueWord{Text: "deploying", Progress: 6}},
 		{footer.StepCommitting, QueueWord{Text: "committing", Progress: 5}},

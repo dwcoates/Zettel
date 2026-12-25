@@ -391,7 +391,7 @@ type MergeQueue struct {
 	// Remediating are the merges OUT OF LINE (owner rulings, 2026-10-31 and
 	// 2026-11-11), in the order they stepped aside, each carrying the repair
 	// slot it holds or awaits (QueueEntry.Repair): each drawn in the queue's
-	// space at active work, fixing (frontend.v1.RosterRowQueueActive).
+	// space at active work, as that repair (frontend.v1.RosterRowQueueActive).
 	Remediating []QueueEntry
 	// Mediation is the deploy check the queue waits on, nil while no
 	// deploy owes one: its escalation is released from the queue's space
@@ -434,6 +434,22 @@ type OffQueueEntry struct {
 	Workspace ids.WorkspaceID
 }
 
+// QueueRepair is what a merge out of line for a repair is doing.
+type QueueRepair int
+
+const (
+	// QueueRepairNone is a merge in line: it stands at no repair.
+	QueueRepairNone QueueRepair = iota
+	// QueueRepairFixingTests is the merge fixing its failing tests.
+	QueueRepairFixingTests
+	// QueueRepairResolvingConflicts is a merge resolving its rebase's
+	// conflicts.
+	QueueRepairResolvingConflicts
+	// QueueRepairWaiting is a merge waiting for the merge fixing its tests to
+	// end before it fixes its own.
+	QueueRepairWaiting
+)
+
 // QueueEntry is one merge in line, as its repository's merge queue space
 // draws it.
 type QueueEntry struct {
@@ -443,6 +459,9 @@ type QueueEntry struct {
 	// Admitted reports that the merge's run was admitted: it is being worked
 	// on rather than waiting.
 	Admitted bool
+	// Repair is what a merge out of line is doing (MergeQueue.Remediating),
+	// QueueRepairNone for one in line.
+	Repair QueueRepair
 	// Stages are the merge's stages so far, read from its ledger, as the
 	// row's detail panel draws them (frontend.v1.RosterRowDetail.merge_stages).
 	// Only a merge at active work carries them.

@@ -12794,7 +12794,7 @@ func (x *RosterRowQueuePlace) GetNumber() uint32 {
 // A merge at active work.
 type RosterRowQueueActive struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The step the merge stands on, as one word.
+	// The step the merge stands on, or the repair it is out of line for.
 	Word *RosterRowQueueWord `protobuf:"bytes,1,opt,name=word,proto3" json:"word,omitempty"`
 	// The status the member's own session stands on beneath its merge. See
 	// RosterRowQueueSessionStatus, which carries the field's whole contract.
@@ -12914,15 +12914,16 @@ func (x *RosterRowQueueSessionStatus) GetArm() string {
 	return ""
 }
 
-// THE ONE PURPLE WORD a queue member draws after its name, always one word
-// from the daemon's closed list: finishing, rebasing, building, testing,
-// fixing, committing, deploying, checking, paused, evicted. Drawn verbatim in the
+// THE PURPLE LABEL a queue member draws after its name, from the daemon's
+// closed list: finishing, rebasing, building, testing, fixing tests, resolving
+// conflicts, waiting (its turn to fix its tests), committing, deploying,
+// checking, paused, evicted. Drawn verbatim in the
 // queue's label style. Only "paused", the head's word while its queue is
 // paused, draws in the paused ink, as its space's ring and header do; every
 // other word keeps the queue's purple in a paused queue too.
 type RosterRowQueueWord struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The word, lower case, never empty and never more than one word.
+	// The label, lower case, never empty.
 	Text          string `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -1178,7 +1178,7 @@ body {
 #ws-sidebar .sb-subsection[data-empty] > .sb-subsection-head > .sb-mq-last-merge { color: var(--repo-head-collapsed); }
 #ws-sidebar .sb-subsection-head > .sb-mq-head-word { margin-left: 0.5em; letter-spacing: normal; font-weight: 400; text-transform: none; }
 /* A PAUSED QUEUE INKS ITS HEADER AND ITS HEAD'S WORD ORANGE, and no other row
-   changes (mock B): a member's "testing", "fixing" or "evicted" keeps the
+   changes (mock B): a member's "testing", "fixing tests" or "evicted" keeps the
    queue's purple. */
 #ws-sidebar .sb-subsection[data-paused] > .sb-subsection-head > .sb-subsection-label,
 #ws-sidebar .sb-subsection[data-paused] > .sb-subsection-head > .sb-mq-label,

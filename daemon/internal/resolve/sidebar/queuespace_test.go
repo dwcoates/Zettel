@@ -67,7 +67,7 @@ func queueAllHeld(r sidebar.Resolver, pause *wsm.MergeQueuePause, check *sidebar
 		{Workspace: "w-wait-2"},
 	}
 	r.SetMergeQueue(theRepo, sidebar.MergeQueue{Pause: pause, DeployCheck: check, Line: line,
-		Remediating: []sidebar.QueueEntry{{Workspace: "w-rebasing"}}})
+		Remediating: []sidebar.QueueEntry{{Workspace: "w-rebasing", Repair: sidebar.QueueRepairResolvingConflicts}}})
 	r.SetOffQueue([]sidebar.OffQueueEntry{{Workspace: "w-evicted"}})
 }
 
@@ -108,9 +108,10 @@ func TestAQueueMembersRowCarriesItsStanding(t *testing.T) {
 	}{
 		{name: "a merge at work in a queue held for its deploy check draws checking", ws: "w-testing", check: &sidebar.DeployCheckHold{}, want: "active:checking"},
 		{name: "a merge at work draws its step's word", ws: "w-testing", want: "active:testing"},
-		{name: "a merge repairing its rebase draws fixing", ws: "w-rebasing", want: "active:fixing"},
+		{name: "a merge resolving its conflicts says so", ws: "w-rebasing", want: "active:resolving conflicts"},
 		{name: "a merge at work in a paused queue draws paused", ws: "w-testing", pause: &wsm.MergeQueuePause{}, want: "active:paused"},
-		{name: "a repairing member behind the head keeps fixing in a paused queue", ws: "w-rebasing", pause: &wsm.MergeQueuePause{}, want: "active:fixing"},
+		{name: "a repairing member behind the head keeps its word in a paused queue", ws: "w-rebasing", pause: &wsm.MergeQueuePause{}, want: "active:resolving conflicts"},
+		{name: "a repairing member keeps its word in a queue held for its deploy check", ws: "w-rebasing", check: &sidebar.DeployCheckHold{}, want: "active:resolving conflicts"},
 		{name: "a waiting merge draws its place among the waiting", ws: "w-wait-2", want: "waiting:3"},
 		{name: "an evicted merge draws evicted and its controls", ws: "w-evicted", want: "evicted:evicted:w-evicted"},
 		{name: "the lead's own fix draws no standing", ws: "w-fix", want: "none"},
@@ -126,6 +127,33 @@ func TestAQueueMembersRowCarriesItsStanding(t *testing.T) {
 
 			// Assert
 			if got := standingName(openRowOf(t, latest(t, r), tt.ws).GetRow().GetQueue()); got != tt.want {
+				t.Fatalf("standing = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAMergeOutOfLineDrawsTheRepairItStandsAt(t *testing.T) {
+	tests := []struct {
+		name   string
+		repair sidebar.QueueRepair
+		want   string
+	}{
+		{name: "the merge fixing its tests", repair: sidebar.QueueRepairFixingTests, want: "active:fixing tests"},
+		{name: "a merge resolving conflicts", repair: sidebar.QueueRepairResolvingConflicts, want: "active:resolving conflicts"},
+		{name: "a merge waiting to fix its tests", repair: sidebar.QueueRepairWaiting, want: "active:waiting"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, _ := newResolver(t)
+			r.SetRegistry(newQueueFixture().reg)
+
+			// Act
+			r.SetMergeQueue(theRepo, sidebar.MergeQueue{Remediating: []sidebar.QueueEntry{{Workspace: "w-rebasing", Repair: tt.repair}}})
+
+			// Assert
+			if got := standingName(openRowOf(t, latest(t, r), "w-rebasing").GetRow().GetQueue()); got != tt.want {
 				t.Fatalf("standing = %s, want %s", got, tt.want)
 			}
 		})
@@ -242,8 +270,8 @@ func TestARepairingHeadKeepsFixingInAPausedQueue(t *testing.T) {
 	// Assert: a repair is a running turn the pause does not stop, so the
 	// header alone says the queue is paused.
 	roster := latest(t, r)
-	if got := standingName(openRowOf(t, roster, "w-testing").GetRow().GetQueue()); got != "active:fixing" {
-		t.Fatalf("the repairing head's standing = %s, want active:fixing", got)
+	if got := standingName(openRowOf(t, roster, "w-testing").GetRow().GetQueue()); got != "active:fixing tests" {
+		t.Fatalf("the repairing head's standing = %s, want active:fixing tests", got)
 	}
 	if queueSpaceOf(t, roster).GetSpace().GetMergeQueue().GetPaused() == nil {
 		t.Fatalf("the queue's header draws no pause, want the header to say the queue is paused")
