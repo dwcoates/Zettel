@@ -32,8 +32,8 @@ type sharedRedraws struct {
 	idle chan struct{}
 }
 
-// errRedrawsStopped is the answer to a redraw asked for once the daemon's exit
-// stopped them.
+// errRedrawsStopped is the answer to a redraw the daemon's exit stopped: one
+// asked for after the stop, one waiting at it, and one it cut while it drew.
 var errRedrawsStopped = errors.New("merge: the daemon is exiting; it redraws no queue")
 
 // stop has no redraw open from here, for the daemon's exit, and answers the
@@ -41,10 +41,20 @@ var errRedrawsStopped = errors.New("merge: the daemon is exiting; it redraws no 
 // drain waits on it before the state client closes, because a redraw reads the
 // store and writes the feed's durable rows (2026-12-24: a redraw outlived the
 // drain and read a closed database).
+//
+// IT CUTS THE REDRAW RUNNING AND DRAWS NONE THAT WAITS. A redraw's length grows
+// with its queue, so no bound of the exit's could wait one out (2026-12-25: a
+// redraw of some ninety merges outlived the drain's two seconds), and nothing
+// is lost: the next daemon draws the whole queue from the same store.
 func (s *sharedRedraws) stop() <-chan struct{} {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.stopped = true
+	for _, q := range s.queues {
+		if q.running != nil {
+			q.running.end(errRedrawsStopped)
+		}
+	}
 	if s.opened == 0 {
 		return nil
 	}
@@ -67,6 +77,8 @@ type redraw struct {
 	// cut is a redraw that failed as the context of the caller running it
 	// ended, which says nothing of the callers sharing it.
 	cut bool
+	// end ends the context the redraw draws under, set as it starts running.
+	end context.CancelCauseFunc
 }
 
 // do answers once a redraw of REPO that started after the call has ended,
@@ -121,7 +133,8 @@ func (s *sharedRedraws) join(repo wsm.RepoKey) (*redraw, bool) {
 	return q.waiting, true
 }
 
-// run waits out REPO's running redraw, then runs MINE, its waiting one.
+// run waits out REPO's running redraw, then runs MINE, its waiting one, unless
+// the daemon's exit stopped the redraws first.
 func (s *sharedRedraws) run(ctx context.Context, repo wsm.RepoKey, mine *redraw, draw func(context.Context) error) error {
 	s.mu.Lock()
 	q := s.queues[repo]
@@ -134,7 +147,11 @@ func (s *sharedRedraws) run(ctx context.Context, repo wsm.RepoKey, mine *redraw,
 	// FROM HERE A NEW CALLER OPENS THE NEXT REDRAW: this one may read the
 	// store before that caller's write.
 	q.running, q.waiting = mine, nil
+	drawing, end := context.WithCancelCause(ctx)
+	mine.end = end
+	stopped := s.stopped
 	s.mu.Unlock()
+	defer end(nil)
 	defer func() {
 		s.mu.Lock()
 		q.running = nil
@@ -146,7 +163,17 @@ func (s *sharedRedraws) run(ctx context.Context, repo wsm.RepoKey, mine *redraw,
 		s.mu.Unlock()
 		close(mine.done)
 	}()
-	mine.err = draw(ctx)
+	if stopped {
+		mine.err = errRedrawsStopped
+		return mine.err
+	}
+	mine.err = draw(drawing)
+	// ONLY THE CUT ITSELF IS THE EXIT'S: a draw that failed on anything else
+	// as it was cut answers its own failure.
+	if cutUnder(drawing, mine.err) && errors.Is(context.Cause(drawing), errRedrawsStopped) {
+		mine.err = errRedrawsStopped
+		return mine.err
+	}
 	mine.cut = standdown.CutShort(ctx, mine.err)
 	return mine.err
 }

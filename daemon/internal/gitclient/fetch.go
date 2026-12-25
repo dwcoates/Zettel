@@ -51,13 +51,10 @@ const fetchRefLockWait = "180"
 // fetchEnv is the environment a fetch's git runs under beyond the scrubbed
 // one: the helper's lock file and git, and the ref lock wait.
 func fetchEnv(lockPath string) []string {
-	return []string{
+	return append([]string{
 		fetchLockEnv + "=" + lockPath,
 		fetchGitEnv + "=" + gitBinary,
-		"GIT_CONFIG_COUNT=1",
-		"GIT_CONFIG_KEY_0=core.filesRefLockTimeout",
-		"GIT_CONFIG_VALUE_0=" + fetchRefLockWait,
-	}
+	}, settingsEnv(gitSetting{"core.filesRefLockTimeout", fetchRefLockWait})...)
 }
 
 // PrivateRemoteRef is the ref FetchBranch writes remote's branch into: the one

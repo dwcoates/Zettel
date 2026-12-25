@@ -188,13 +188,10 @@ func TestFetchEnvNamesTheLockGitAndTheRefLockWait(t *testing.T) {
 	got := fetchEnv("/repo/.git/zettel-fetch.lock")
 
 	// Assert.
-	want := []string{
+	want := append([]string{
 		fetchLockEnv + "=/repo/.git/zettel-fetch.lock",
 		fetchGitEnv + "=" + gitBinary,
-		"GIT_CONFIG_COUNT=1",
-		"GIT_CONFIG_KEY_0=core.filesRefLockTimeout",
-		"GIT_CONFIG_VALUE_0=" + fetchRefLockWait,
-	}
+	}, settingsEnv(gitSetting{"core.filesRefLockTimeout", fetchRefLockWait})...)
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("fetchEnv = %v, want %v", got, want)
 	}

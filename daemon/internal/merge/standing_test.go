@@ -209,6 +209,51 @@ func TestAHandoverSuspendsTheRunningMergeAsTheHandoversNotAPause(t *testing.T) {
 	}
 }
 
+func TestAHandoverThatCannotSuspendAMergeIsAnErrorUnlessTheExitEndedIt(t *testing.T) {
+	tests := []struct {
+		name string
+		// exited is the daemon's exit ending the hold's context.
+		exited bool
+		level  string
+		all    string
+		one    string
+	}{
+		{name: "a merge that never lets go", level: "error",
+			all: "could not suspend every running merge for the handover",
+			one: "could not suspend a running merge for the handover"},
+		{name: "the daemon exited meanwhile", exited: true, level: "info",
+			all: "the daemon's exit ended the handover's suspension of the running merges; the exit's drain suspends the rest",
+			one: "the suspension of a running merge for the handover ended with its caller"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a merge running in the queue, which lets go of nothing.
+			h := newHarness(t)
+			seedQueue(h, h.repoKey(), false)
+			liveRun(t, h, theWorkspace)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tt.exited {
+				cancel()
+			} else {
+				h.o.drainBound = time.Nanosecond
+			}
+
+			// Act
+			h.o.standingMoved(ctx, false)
+
+			// Assert
+			if !loggedLike(h, logLike{level: tt.level, op: opStanding, text: tt.all}) ||
+				!loggedLike(h, logLike{level: tt.level, op: suspendHandover.op, text: tt.one, context: map[string]string{"workspace": string(theWorkspace)}}) {
+				t.Fatalf("records = %+v, want both steps recorded at %s", h.logs.Records(), tt.level)
+			}
+			if _, failed := h.recordFor("error", opStanding); failed != (tt.level == "error") {
+				t.Fatalf("recorded at ERROR %v, want %v", failed, tt.level == "error")
+			}
+		})
+	}
+}
+
 func TestFollowStandingOnceActsOnlyOnAChange(t *testing.T) {
 	// Arrange
 	h := newHarness(t)

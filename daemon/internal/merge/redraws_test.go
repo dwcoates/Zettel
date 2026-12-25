@@ -194,8 +194,72 @@ func TestRepublishingAQueueSharesTheRedrawWaiting(t *testing.T) {
 	}
 }
 
+func TestTheStopCutsTheRedrawRunning(t *testing.T) {
+	failed := errors.New("the store is gone")
+	for _, tt := range []struct {
+		name string
+		// ends is how the draw ends once the stop ended its context.
+		ends func(context.Context) error
+		want error
+	}{
+		{name: "a redraw cut mid-draw is the exit's, no failure", ends: context.Context.Err, want: errRedrawsStopped},
+		{name: "a redraw that failed on its own as it was cut", ends: func(context.Context) error { return failed }, want: failed},
+		{name: "a redraw that ended whole", ends: func(context.Context) error { return nil }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: a redraw that ends only with its context, and a caller
+			// sharing it.
+			s := &sharedRedraws{}
+			mine, _ := s.join(redrawnRepo)
+			started, ended := make(chan struct{}), make(chan error, 1)
+			go func() {
+				ended <- s.run(context.Background(), redrawnRepo, mine, func(ctx context.Context) error {
+					close(started)
+					<-ctx.Done()
+					return tt.ends(ctx)
+				})
+			}()
+			<-started
+
+			// Act
+			idle := s.stop()
+
+			// Assert
+			<-idle
+			shared := s.await(context.Background(), redrawnRepo, mine, func(context.Context) error {
+				t.Error("a caller sharing the redraw drew again after the stop")
+				return nil
+			})
+			if err := <-ended; !errors.Is(err, tt.want) || !errors.Is(shared, tt.want) {
+				t.Fatalf("the redraw answered %v and its sharer %v, want %v", err, shared, tt.want)
+			}
+		})
+	}
+}
+
+func TestARedrawStopsAtTheMergeItsContextEndedOn(t *testing.T) {
+	// Arrange: a queue whose merges have no bubble here, so a redraw run to
+	// its end would record them.
+	h := newHarness(t)
+	seedQueue(h, h.repoKey(), false)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	err := h.o.redrawQueue(ctx, h.repoKey())
+
+	// Assert
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("redrawQueue = %v, want its context's end", err)
+	}
+	if recordedAt(h, "debug", "redrew the queue tab of every merge in line") {
+		t.Fatal("a redraw whose context ended drew the line to its end")
+	}
+}
+
 func TestStoppedRedrawsOpenNoneAndEndThoseOpened(t *testing.T) {
-	// Arrange: one redraw running and one waiting behind it.
+	// Arrange: one redraw running, deaf to its context, and one waiting
+	// behind it.
 	s := &sharedRedraws{}
 	release, ended := heldRedraw(s, context.Background(), redrawnRepo, nil)
 	mine, _ := s.join(redrawnRepo)
@@ -220,8 +284,12 @@ func TestStoppedRedrawsOpenNoneAndEndThoseOpened(t *testing.T) {
 		t.Fatal("the stop ended with a redraw still waiting")
 	default:
 	}
-	if err := s.run(context.Background(), redrawnRepo, mine, func(context.Context) error { return nil }); err != nil {
-		t.Fatalf("the redraw waiting ended on %v", err)
+	waited := s.run(context.Background(), redrawnRepo, mine, func(context.Context) error {
+		t.Error("the redraw waiting was drawn after the stop")
+		return nil
+	})
+	if !errors.Is(waited, errRedrawsStopped) {
+		t.Fatalf("the redraw waiting ended on %v, want %v", waited, errRedrawsStopped)
 	}
 	<-idle
 	if again := s.stop(); again != nil {
