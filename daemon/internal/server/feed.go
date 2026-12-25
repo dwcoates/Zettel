@@ -15,6 +15,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/resolve/feed"
 )
 
@@ -95,6 +96,11 @@ func (s *server) OpenFeed(
 	}
 	resp := &zettelv1.OpenFeedResponse{}
 	began := time.Now()
+	// A PAGE REOPENS ITS FEEDS AS SOON AS THE SUCCESSOR ACCEPTS, which is
+	// before the workspaces still busy on the older daemon are adopted here
+	// (EndPageStreams), so its open waits for the adoption rather than being
+	// refused (2026-12-25 16:55:55, `feed.root-open-refused`).
+	s.awaitAdoptionUnderWay(ctx, rpc, ids.WorkspaceID(req.Msg.GetWorkspace().GetId()))
 	subject, r, err := s.resolveRef(ctx, rpc, req.Msg.GetWorkspace())
 	if err != nil {
 		return nil, failResolution(s.log, rpc, err)
