@@ -3,17 +3,14 @@ module zettel/e2e/kit
 go 1.24.0
 
 require (
+	connectrpc.com/connect v1.17.0
 	zettel/daemon v0.0.0-00010101000000-000000000000
 	zettel/logging v0.0.0
 	zettel/proto v0.0.0
 	zettel/testrun v0.0.0
-	connectrpc.com/connect v1.17.0
 )
 
 require (
-	zettel/protohelpers v0.0.0 // indirect
-	zettel/tldr v0.0.0 // indirect
-	zettel/tldrprompt v0.0.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/creack/pty v1.1.24 // indirect
@@ -41,6 +38,9 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 	modernc.org/sqlite v1.46.1 // indirect
+	zettel/protohelpers v0.0.0 // indirect
+	zettel/tldr v0.0.0 // indirect
+	zettel/tldrprompt v0.0.0 // indirect
 )
 
 replace zettel/daemon => ../../daemon

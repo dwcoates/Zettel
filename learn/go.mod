@@ -3,13 +3,13 @@ module zettel/learn
 go 1.24.0
 
 require (
-	zettel/logging v0.0.0
-	zettel/proto v0.0.0
-	zettel/testrun v0.0.0
 	connectrpc.com/connect v1.17.0
 	golang.org/x/net v0.43.0
 	google.golang.org/protobuf v1.36.11
 	modernc.org/sqlite v1.46.1
+	zettel/logging v0.0.0
+	zettel/proto v0.0.0
+	zettel/testrun v0.0.0
 )
 
 require (
@@ -24,6 +24,7 @@ require (
 	modernc.org/libc v1.67.6 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
+	zettel/protohelpers v0.0.0 // indirect
 )
 
 replace zettel/proto => ../proto/gen/go
@@ -31,3 +32,5 @@ replace zettel/proto => ../proto/gen/go
 replace zettel/logging => ../agent-shim/logging/go
 
 replace zettel/testrun => ../testrun
+
+replace zettel/protohelpers => ../proto/helpers/go

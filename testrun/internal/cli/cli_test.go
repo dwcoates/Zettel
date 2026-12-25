@@ -532,6 +532,7 @@ func newHarness(t *testing.T, exits map[string]int, buildErr map[string]error) h
 		Cores:       freeCores{},
 		HistoryPath: filepath.Join(root, "history.json"),
 		Roster:      roster.Lookup,
+		Workspace:   func(string) error { return nil },
 		Build: func(_ suites.Layout, s roster.Suite) (suites.Units, error) {
 			if err := buildErr[s.Name]; err != nil {
 				return suites.Units{}, err
@@ -558,6 +559,24 @@ func (h harness) run(t *testing.T, argv ...string) int {
 		t.Fatal(err)
 	}
 	return Run(context.Background(), h.deps, a)
+}
+
+func TestRunRefusesAWorkspaceThatWouldBuildSomethingElse(t *testing.T) {
+	// Arrange
+	h := newHarness(t, nil, nil)
+	var asked string
+	h.deps.Workspace = func(repo string) error { asked = repo; return errors.New("lib/go.mod is behind") }
+
+	// Act
+	code := h.run(t)
+
+	// Assert
+	if code != 1 || len(h.exec.ran) != 0 || asked != h.module {
+		t.Fatalf("exit = %d with %d units run, asked of %q; want 1 with none, asked of %q", code, len(h.exec.ran), asked, h.module)
+	}
+	if !strings.Contains(h.errOut.String(), "the Go workspace is refused: lib/go.mod is behind") {
+		t.Fatalf("stderr:\n%s\nwant the refusal and its cause", h.errOut)
+	}
 }
 
 func TestRunEverySuitePassing(t *testing.T) {

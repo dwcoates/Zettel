@@ -14,7 +14,8 @@
 //   - the daemon-written logs of each closed workspace nobody touched for days (see
 //     logs.go), which their writers' last-write retention never reaches;
 //   - the Go build cache's entries nothing used for two business days (see
-//     buildcache.go), which it also trims on its own hourly schedule.
+//     buildcache.go), which it also trims on its own schedule: as the cache
+//     grows, and at least once an hour (see growth.go).
 //
 // Worktrees are the landed-worktree reaper's (internal/worktreereap), and
 // every other log is its writer's own retention's; neither is touched here.
@@ -110,12 +111,16 @@ type Deps struct {
 	Logs    Logs
 	// BuildCacheDir is the Go build cache (`go env GOCACHE`), walked through
 	// BuildCacheFS; empty on a host that has none. Zone is the zone its
-	// business days are counted in, and BuildCacheEvery the cadence of its
-	// own trims.
-	BuildCacheDir   string
-	BuildCacheFS    BuildCacheFS
-	Zone            *time.Location
-	BuildCacheEvery time.Duration
+	// business days are counted in, and BuildCacheEvery the longest it goes
+	// between trims. VolumeFree answers how many bytes a directory's volume
+	// has free, read every BuildCacheCheckEvery to trim the cache sooner as it
+	// grows.
+	BuildCacheDir        string
+	BuildCacheFS         BuildCacheFS
+	Zone                 *time.Location
+	BuildCacheEvery      time.Duration
+	BuildCacheCheckEvery time.Duration
+	VolumeFree           func(dir string) (int64, error)
 	// LandedAfter, ClosedAfter, LogsAfter, StartDelay and Every are the
 	// windows; see the defaults.
 	LandedAfter time.Duration
@@ -130,6 +135,8 @@ type Deps struct {
 type Sweeper struct {
 	deps  Deps
 	guard *sweepguard.Guard
+	// growth is what the build cache's next trim is judged by.
+	growth cacheGrowth
 }
 
 // New builds the sweep, refusing a missing collaborator or a non-positive
@@ -152,11 +159,13 @@ func New(deps Deps) (*Sweeper, error) {
 		return nil, errors.New("storagesweep: BuildCacheFS is required")
 	case deps.Zone == nil:
 		return nil, errors.New("storagesweep: Zone is required")
+	case deps.VolumeFree == nil:
+		return nil, errors.New("storagesweep: VolumeFree is required")
 	case deps.Log == nil:
 		return nil, errors.New("storagesweep: Log is required")
-	case deps.LandedAfter <= 0, deps.ClosedAfter <= 0, deps.LogsAfter <= 0, deps.StartDelay <= 0, deps.Every <= 0, deps.BuildCacheEvery <= 0:
-		return nil, fmt.Errorf("storagesweep: the windows must be positive (landed after %v, closed after %v, logs after %v, start delay %v, every %v, build cache every %v)",
-			deps.LandedAfter, deps.ClosedAfter, deps.LogsAfter, deps.StartDelay, deps.Every, deps.BuildCacheEvery)
+	case deps.LandedAfter <= 0, deps.ClosedAfter <= 0, deps.LogsAfter <= 0, deps.StartDelay <= 0, deps.Every <= 0, deps.BuildCacheEvery <= 0, deps.BuildCacheCheckEvery <= 0:
+		return nil, fmt.Errorf("storagesweep: the windows must be positive (landed after %v, closed after %v, logs after %v, start delay %v, every %v, build cache every %v, checked every %v)",
+			deps.LandedAfter, deps.ClosedAfter, deps.LogsAfter, deps.StartDelay, deps.Every, deps.BuildCacheEvery, deps.BuildCacheCheckEvery)
 	}
 	for _, a := range deps.Aged {
 		if a.Name == "" || a.Dir == "" || a.After <= 0 {
@@ -164,8 +173,8 @@ func New(deps Deps) (*Sweeper, error) {
 		}
 	}
 	for _, b := range deps.Bounded {
-		if b.Name == "" || b.Dir == "" || b.Bound <= 0 {
-			return nil, fmt.Errorf("storagesweep: a bounded cache needs a name, a directory and a positive bound (%+v)", b)
+		if b.Name == "" || b.Dir == "" || b.Target <= 0 || b.Target > b.Bound {
+			return nil, fmt.Errorf("storagesweep: a bounded cache needs a name, a directory, and a positive target no larger than its bound (%+v)", b)
 		}
 	}
 	return &Sweeper{deps: deps, guard: sweepguard.New("storagesweep", deps.LockPath, opSweep)}, nil
@@ -274,7 +283,7 @@ func summary(r Report) dlog.Context {
 func (s *Sweeper) Run(ctx context.Context) error {
 	s.deps.Log.Debug(opRun, "the storage sweep is scheduled", dlog.Context{
 		"start_delay": s.deps.StartDelay.String(), "every": s.deps.Every.String(),
-		"build_cache_every": s.deps.BuildCacheEvery.String(),
+		"build_cache_every": s.deps.BuildCacheEvery.String(), "build_cache_check_every": s.deps.BuildCacheCheckEvery.String(),
 	})
 	trims := make(chan struct{})
 	// inflight: joined: the function that starts it waits for it.

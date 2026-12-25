@@ -8,8 +8,8 @@
 // (profiling sessions, the test runner's reuse records), judged by age, the
 // daemon-written logs of each workspace nobody touched for five days, and the
 // Go build cache's entries nothing used for two business days. It also runs
-// on its own once a day, and trims the build cache alone once an hour; this
-// asks for a whole sweep now.
+// on its own once a day, and trims the build cache alone as that cache grows,
+// at least once an hour; this asks for a whole sweep now.
 //
 // A DRY RUN JUDGES EXACTLY AS A SWEEP DOES and deletes nothing, so what it
 // answers is what a sweep at that instant would delete.

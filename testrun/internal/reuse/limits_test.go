@@ -55,6 +55,19 @@ func TestEveryHangingPlanningCommandFailsAtItsBound(t *testing.T) {
 	}
 }
 
+func TestExecGoListListsTheModuleAlone(t *testing.T) {
+	// Arrange: a go that answers only outside a workspace.
+	commandtest.OnPath(t, "go", "#!/bin/sh\n[ \"$GOWORK\" = off ] || { echo \"GOWORK is '$GOWORK'\" >&2; exit 1; }\necho '{\"ImportPath\": \"x\"}'\n")
+
+	// Act
+	pkgs, err := ExecGoList(t.TempDir(), "", true, "./...")
+
+	// Assert
+	if err != nil || len(pkgs) != 1 || pkgs[0].ImportPath != "x" {
+		t.Fatalf("ExecGoList = %v, %v; want the one package", pkgs, err)
+	}
+}
+
 func TestExecProbeAnswersTheCommandsOutcome(t *testing.T) {
 	tests := []struct {
 		name    string

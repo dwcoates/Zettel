@@ -121,7 +121,7 @@ if [ ! -x "$binary" ]; then
     mkdir -p "$build_root" || fail "could not create the fake git's build directory: $build_root"
     build_tmp="$binary.tmp.$$"
     # The build itself must never see this fake as `git`, nor stamp VCS state.
-    if ! GOFLAGS=-buildvcs=false go build -trimpath -o "$build_tmp" "$SOURCE"; then
+    if ! GOFLAGS=-buildvcs=false go build -trimpath -gcflags=all=-dwarf=false -o "$build_tmp" "$SOURCE"; then
         rm -f "$build_tmp"
         fail 'could not build the fake git'
     fi

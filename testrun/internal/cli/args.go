@@ -53,7 +53,7 @@ type Args struct {
 	// Remeasure bounds every unit as one never measured
 	// (testrun.v1.TestRunRequest.remeasure).
 	Remeasure bool
-	// DebugInfo links every test binary and program with its DWARF debug
+	// DebugInfo builds every test binary and program with its DWARF debug
 	// information (testrun.v1.TestRunRequest.debug_info).
 	DebugInfo bool
 	// Profile (--profile) profiles every unit that runs, into the profiles

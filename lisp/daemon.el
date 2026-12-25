@@ -744,7 +744,8 @@ is worth starting at all.")
        (list "store"
              :artifact (expand-file-name "shim-store" cache-bin)
              :sources (list (at "agent-shim/shim-store") (at "agent-shim/wire")
-                            (at "agent-shim/logging/go") (at "proto/gen/go"))
+                            (at "agent-shim/logging/go") (at "proto/gen/go")
+                            (at "proto/helpers/go"))
              :match zettel-workspace-daemon--go-source-regexp)
        (list "sidecar"
              :artifact (expand-file-name "shim-claude-sidecar" cache-bin)

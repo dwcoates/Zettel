@@ -3,10 +3,6 @@ module zettel/daemon
 go 1.24.0
 
 require (
-	zettel/logging v0.0.0-00010101000000-000000000000
-	zettel/proto v0.0.0
-	zettel/protohelpers v0.0.0
-	zettel/testrun v0.0.0
 	connectrpc.com/connect v1.17.0
 	github.com/creack/pty v1.1.24
 	github.com/godbus/dbus/v5 v5.2.4
@@ -19,6 +15,10 @@ require (
 	golang.org/x/text v0.28.0
 	google.golang.org/protobuf v1.36.11
 	modernc.org/sqlite v1.46.1
+	zettel/logging v0.0.0-00010101000000-000000000000
+	zettel/proto v0.0.0
+	zettel/protohelpers v0.0.0
+	zettel/testrun v0.0.0
 )
 
 require github.com/mattn/go-pointer v0.0.1 // indirect
@@ -34,8 +34,6 @@ require (
 )
 
 require (
-	zettel/tldr v0.0.0
-	zettel/tldrprompt v0.0.0
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/ncruces/go-strftime v1.0.0 // indirect
@@ -44,6 +42,8 @@ require (
 	modernc.org/libc v1.67.6 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
+	zettel/tldr v0.0.0
+	zettel/tldrprompt v0.0.0
 )
 
 replace zettel/proto => ../proto/gen/go

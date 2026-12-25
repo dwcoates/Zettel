@@ -38,7 +38,7 @@ What moved, and what it touched in the daemon before the move.
   (`fleet.Workspaces`).
 - Timeouts: the sweeps run on their own schedules
   (`worktreereap.DefaultStartDelay`/`DefaultEvery`,
-  `storagesweep.DefaultStartDelay`/`DefaultEvery`/`DefaultBuildCacheEvery`)
+  `storagesweep.DefaultStartDelay`/`DefaultEvery`/`DefaultBuildCacheEvery`/`DefaultBuildCacheCheckEvery`)
   with their operator knobs; the agent API calls were bounded only by the
   caller.
 

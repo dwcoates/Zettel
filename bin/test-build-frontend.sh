@@ -362,6 +362,7 @@ if [ "${1:-}" = tool ] && [ "${2:-}" = buildid ]; then
     exit 0
 fi
 args="$*"
+[ "${1:-}" != build ] || echo "${GODEBUG:-}" >> "$(dirname "$STUB_LOG")/godebug.log"
 # `go version` answers the toolchain.
 if [ "${1:-}" = version ]; then
     echo "go $args" >> "$STUB_LOG"
@@ -1498,6 +1499,22 @@ t_in_place_go_builds_pass_trimpath() {
     rm -rf "$root"
 }
 
+# The go command's module index keeps a failed read of a package's directory in
+# the build cache, where it fails every later build on the host.
+t_in_place_go_builds_run_without_the_module_index() {
+    local root; root="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    make_tree "$root"; make_stubs "$root/stubs"
+    : > "$root/stub.log"
+    GODEBUG=gctrace=1 run_script "$root" daemon store sidecar lock >/dev/null
+    if [ "$(sort -u "$root/godebug.log")" = "gctrace=1,goindex=0" ]; then
+        pass "goindex: every in-place go build turns the module index off and keeps the caller's debug settings"
+    else
+        fail "goindex: every in-place go build turns the module index off and keeps the caller's debug settings" \
+             "$(cat "$root/godebug.log" 2>/dev/null)"
+    fi
+    rm -rf "$root"
+}
+
 # Every go build goes through build-frontend.sh go_build: a `go build` written
 # anywhere else in the script would skip the flags every binary must carry.
 t_every_go_build_goes_through_go_build() {
@@ -1984,10 +2001,11 @@ t_out_go_builds_link_without_dwarf() {
     local root; root="$(new_staging_root)"
     run_script "$root" --out "$root/staging" daemon store sidecar lock >/dev/null
     if [ "$(grep -c '^go build' "$root/stub.log")" -eq 4 ] &&
-           go_builds_all_pass "-ldflags -w" "$root/stub.log"; then
-        pass "link: every staged go build links without DWARF, -w first in its one -ldflags"
+           go_builds_all_pass "-ldflags -w" "$root/stub.log" &&
+           go_builds_all_pass "-gcflags=all=-dwarf=false" "$root/stub.log"; then
+        pass "link: every staged go build compiles and links without DWARF, -w first in its one -ldflags"
     else
-        fail "link: every staged go build links without DWARF, -w first in its one -ldflags" \
+        fail "link: every staged go build compiles and links without DWARF, -w first in its one -ldflags" \
              "stub.log: $(cat "$root/stub.log")"
     fi
     rm -rf "$root"
@@ -3101,6 +3119,7 @@ build_group_revision_staleness() {
     t_daemon_build_removes_a_stale_snapshot_when_there_is_no_config
     t_in_place_go_builds_pass_buildvcs_false
     t_in_place_go_builds_pass_trimpath
+    t_in_place_go_builds_run_without_the_module_index
     t_daemon_build_stamps_its_checkout
     t_every_go_build_goes_through_go_build
     t_every_go_build_passes_one_ldflags

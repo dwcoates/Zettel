@@ -276,6 +276,28 @@ test_go_files_are_the_packages_the_build_compiles() {
     fi
 }
 
+# The checkout is a Go workspace (go.work). In it every module is a main one, so
+# a listing taken there would name every contributing module's go.sum.
+test_go_files_are_the_same_in_a_workspace() {
+    local root alone within
+    root="$(new_go_fixture)"
+    write "$root" proto/gen/go/go.sum ''
+    alone="$(deploy_stamp_system_files shim-store "$root" "")"
+    write "$root" go.work 'go 1.24.0
+
+use (
+	./agent-shim/logging/go
+	./agent-shim/shim-store
+	./proto/gen/go
+)'
+    within="$(unset GOWORK; GOFLAGS='' deploy_stamp_system_files shim-store "$root" "")"
+    if [ -n "$alone" ] && [ "$within" = "$alone" ]; then
+        pass "go: a workspace around the module changes none of its files"
+    else
+        fail "go: a workspace around the module changes none of its files" "alone: $alone" "within: $within"
+    fi
+}
+
 test_go_change_in_a_package_the_target_does_not_import_keeps_the_id() {
     local root; root="$(new_go_fixture)"
     assert_edit_effect keeps "go: a change in a generated package the target does not import keeps its id" \

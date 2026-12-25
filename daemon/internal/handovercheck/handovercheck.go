@@ -149,10 +149,10 @@ func (c *Checker) check(ctx context.Context, req Request) (Verdict, error) {
 		return Verdict{}, err
 	}
 	tipProbe, branchProbe := filepath.Join(req.WorkDir, "tip-probe"), filepath.Join(req.WorkDir, "branch-probe")
-	if err := c.build(ctx, req, filepath.Join(tipTree, filepath.FromSlash(daemon)), tipProbe); err != nil {
+	if err := c.build(ctx, req, tipTree, daemon, tipProbe); err != nil {
 		return Verdict{}, fmt.Errorf("handovercheck: build the tip's state probe: %w", err)
 	}
-	if err := c.build(ctx, req, filepath.Join(req.Repo, filepath.FromSlash(daemon)), branchProbe); err != nil {
+	if err := c.build(ctx, req, req.Repo, daemon, branchProbe); err != nil {
 		return Verdict{Failed: fmt.Sprintf("the branch's state probe does not build: %v", err)}, nil
 	}
 	return c.handover(ctx, req, tipProbe, branchProbe)
@@ -240,8 +240,18 @@ func (c *Checker) stepFailed(step string, err error, output *bytes.Buffer) strin
 	return fmt.Sprintf("%s (%v): %s", step, err, strings.TrimSpace(output.String()))
 }
 
+// workFile is the Go workspace's file at a checkout's root.
+const workFile = "go.work"
+
 // extractTip writes the tip's daemon module, and every module its go.mod
-// replaces with a directory, under DEST.
+// replaces with a directory, under DEST, with a workspace of exactly those
+// modules beside them.
+//
+// A DEPLOY BUILDS IN THE REPOSITORY'S WORKSPACE, and go caches a package built
+// in a workspace apart from the same package built as a replaced dependency, so
+// only a build in a workspace reuses what the tip's deploy compiled. Which
+// other modules a workspace holds changes neither the packages nor their cache
+// entries.
 func (c *Checker) extractTip(ctx context.Context, req Request, daemon, dest string) error {
 	goMod, err := c.output(ctx, req, req.Repo, "git", "show", req.Tip+":"+path.Join(daemon, "go.mod"))
 	if err != nil {
@@ -279,7 +289,28 @@ func (c *Checker) extractTip(ctx context.Context, req Request, daemon, dest stri
 	if untarErr != nil {
 		return fmt.Errorf("handovercheck: extract the tip: %w", untarErr)
 	}
+	version := goVersion(goMod)
+	if version == "" {
+		return fmt.Errorf("handovercheck: the tip's daemon go.mod names no Go version")
+	}
+	work := "go " + version + "\n"
+	for _, tree := range trees {
+		work += "use ./" + tree + "\n"
+	}
+	if err := os.WriteFile(filepath.Join(dest, workFile), []byte(work), 0o644); err != nil {
+		return fmt.Errorf("handovercheck: write the tip's workspace: %w", err)
+	}
 	return nil
+}
+
+// goVersion is the Go version GOMOD's go directive names, "" when it has none.
+func goVersion(goMod []byte) string {
+	for line := range strings.Lines(string(goMod)) {
+		if fields := strings.Fields(line); len(fields) == 2 && fields[0] == "go" {
+			return fields[1]
+		}
+	}
+	return ""
 }
 
 // localReplacements are the directories GOMOD's replace directives name,
@@ -344,14 +375,17 @@ func untar(r io.Reader, dest string) error {
 	}
 }
 
-// build builds the probe of the daemon module in DIR into OUT, held to
-// buildCores. -trimpath keeps the build cache's keys free of DIR, so the
-// tip's extracted tree reuses what its deploy already compiled.
-func (c *Checker) build(ctx context.Context, req Request, dir, out string) error {
-	cmd := c.command(ctx, dir, "go", "build", "-trimpath", "-buildvcs=false", "-p", strconv.Itoa(buildCores), "-o", out, ProbePackage)
+// build builds the probe of the module DAEMON of the checkout at TREE into OUT,
+// in TREE's workspace, held to buildCores. -trimpath keeps the build cache's
+// keys free of TREE, and -dwarf=false is how a deploy compiles
+// (bin/build-frontend.sh), so the tip's extracted tree reuses what its deploy
+// already compiled.
+func (c *Checker) build(ctx context.Context, req Request, tree, daemon, out string) error {
+	cmd := c.command(ctx, filepath.Join(tree, filepath.FromSlash(daemon)), "go", "build", "-trimpath", "-gcflags=all=-dwarf=false", "-buildvcs=false", "-p", strconv.Itoa(buildCores), "-o", out, ProbePackage)
 	// THE ENVIRONMENT IS ADDED TO, NEVER REPLACED: the commander's own
-	// environment stands under it.
-	cmd.Env = append(cmd.Environ(), "GOMAXPROCS="+strconv.Itoa(buildCores), "GOWORK=off", "GOFLAGS=")
+	// environment stands under it. goindex=0 keeps a failed read of a package's
+	// directory out of the build cache, where the module index would keep it.
+	cmd.Env = append(cmd.Environ(), "GOMAXPROCS="+strconv.Itoa(buildCores), "GODEBUG=goindex=0", "GOWORK="+filepath.Join(tree, workFile), "GOFLAGS=")
 	var output bytes.Buffer
 	if err := c.runInto(req, cmd, &output); err != nil {
 		return fmt.Errorf("%w: %s", err, strings.TrimSpace(output.String()))

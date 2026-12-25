@@ -157,9 +157,9 @@ func TestProgramBuildLinksDebugInfoOnlyWhenAsked(t *testing.T) {
 		{"a program without links drops DWARF", "shim-store", false,
 			[]string{"go", "build", "-buildvcs=false", "-ldflags=-w", "-o", "/w/programs/shim-store", "."}},
 		{"a program without links keeps DWARF on request, with no -ldflags", "shim-store", true,
-			[]string{"go", "build", "-buildvcs=false", "-o", "/w/programs/shim-store", "."}},
+			[]string{"go", "build", "-buildvcs=false", "-gcflags=all=", "-o", "/w/programs/shim-store", "."}},
 		{"a linked program keeps its links and DWARF on request", "zettel", true,
-			[]string{"go", "build", "-buildvcs=false", "-ldflags=-X zettel/daemon/internal/gitclient.gitBinary=/w/programs/git", "-o", "/w/programs/zettel", "./cmd/zettel"}},
+			[]string{"go", "build", "-buildvcs=false", "-gcflags=all=", "-ldflags=-X zettel/daemon/internal/gitclient.gitBinary=/w/programs/git", "-o", "/w/programs/zettel", "./cmd/zettel"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

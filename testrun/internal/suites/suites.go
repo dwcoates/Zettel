@@ -31,6 +31,9 @@
 // it, every worktree shares one cache entry per package. A test finds its
 // files from its working directory, which is its package's directory, never
 // from a compiled-in source path, which -trimpath removes.
+//
+// NO GO BUILD WRITES DWARF (GOFLAGS gobuild.NoDWARF), for no link of a run keeps
+// it.
 package suites
 
 import (
@@ -39,6 +42,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"zettel/testrun/internal/gobuild"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/roster"
 )
@@ -53,8 +57,9 @@ type Layout struct {
 	Self string
 	// Coverage adds expensive coverage instrumentation and report units.
 	Coverage bool
-	// DebugInfo links every test binary and program with its DWARF debug
-	// information, which the run otherwise drops (gobuild.LinkFlags).
+	// DebugInfo builds every test binary and program with its DWARF debug
+	// information, which the run otherwise leaves out (gobuild.NoDWARF,
+	// gobuild.LinkFlags).
 	DebugInfo bool
 	// IgnoredList is the file naming what git ignores in the checkout
 	// (testenv.WriteIgnored), handed to the tests of a suite that reads
@@ -139,22 +144,35 @@ const UnitSlotsEnv = "ZETTEL_UNIT_SLOTS"
 
 // PinnedEnv is the environment every unit adds to its own: the pins the
 // package comment promises, plus the GOFLAGS the caller already had.
-func PinnedEnv() []string {
-	return []string{GoFlagsEnv(), "GOMAXPROCS=2"}
+func PinnedEnv() []string { return WidePinnedEnv(1) }
+
+// GoDebugEnv is the GODEBUG binding every go command of a run carries: the
+// caller's own settings, then goindex=0.
+//
+// THE GO COMMAND'S MODULE INDEX IS OFF. It stores what it read of a package's
+// directory in the build cache, a failed read included: on 2026-12-23 the host
+// ran out of open files for ten seconds, and until 22 cache entries were
+// deleted by hand every go command of every worktree failed on that error.
+// Read afresh, a failure ends with the command that met it. Measured
+// 2026-12-23, three runs each: listing every daemon package with its tests
+// cost 1.1 CPU-seconds with the index and 1.5 without.
+func GoDebugEnv() string {
+	settings := []string{"goindex=0"}
+	if inherited := os.Getenv("GODEBUG"); inherited != "" {
+		settings = append([]string{inherited}, settings...)
+	}
+	return "GODEBUG=" + strings.Join(settings, ",")
 }
 
-// GoFlagsEnv is the GOFLAGS binding every go command a unit runs carries: the
-// caller's own flags, then extra, then the pins the package comment promises.
-// A unit that needs flags of its own passes them here rather than setting
-// GOFLAGS itself, which would drop the pins.
-func GoFlagsEnv(extra ...string) string {
-	return goFlagsEnv(1, extra...)
-}
-
-func goFlagsEnv(packages int, extra ...string) string {
-	parts := append([]string{os.Getenv("GOFLAGS")}, extra...)
+// goFlagsEnv is the GOFLAGS binding every go command of a run carries:
+// gobuild.NoDWARF, the caller's own flags, then the pins the package comment
+// promises, building packages packages at a time. The last -gcflags matching a
+// package wins, so the caller's own stand over NoDWARF; -debug-info's, on the
+// command line (gobuild.CompileFlags), stand over both.
+func goFlagsEnv(packages int) string {
+	parts := append([]string{gobuild.NoDWARF}, strings.Fields(os.Getenv("GOFLAGS"))...)
 	parts = append(parts, fmt.Sprintf("-p=%d", packages), "-trimpath")
-	return "GOFLAGS=" + strings.Join(strings.Fields(strings.Join(parts, " ")), " ")
+	return "GOFLAGS=" + strings.Join(parts, " ")
 }
 
 // WidePinnedEnv is PinnedEnv for a go command holding slots slots: it builds
@@ -163,7 +181,7 @@ func goFlagsEnv(packages int, extra ...string) string {
 // averaged 1.5 cores (74 CPU-seconds in 48s), within two slots; -p=4 with
 // GOMAXPROCS=4 averaged 2.6 under a full run, past them.
 func WidePinnedEnv(slots int) []string {
-	return []string{goFlagsEnv(slots), "GOMAXPROCS=2"}
+	return []string{goFlagsEnv(slots), GoDebugEnv(), "GOMAXPROCS=2"}
 }
 
 func spec(id, suite, dir string, argv []string, env ...string) run.Spec {

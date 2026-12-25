@@ -45,11 +45,13 @@ type world struct {
 	cacheDir string
 	cache    *fakeCacheFS
 	zone     *time.Location
+	// volume is the volume the build cache lies on.
+	volume *fakeVolume
 }
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	return &world{t: t, root: t.TempDir(), reg: &registry{}, clock: clocktest.New(now), log: dlog.NewTestLogger(), logs: &fakeLogs{}, cache: newFakeCacheFS(), zone: time.UTC}
+	return &world{t: t, root: t.TempDir(), reg: &registry{}, clock: clocktest.New(now), log: dlog.NewTestLogger(), logs: &fakeLogs{}, cache: newFakeCacheFS(), zone: time.UTC, volume: &fakeVolume{}}
 }
 
 func (w *world) logsDir() string { return filepath.Join(w.root, "logs") }
@@ -62,6 +64,7 @@ func (w *world) sweeper() *Sweeper {
 		Registry: w.reg, Clock: w.clock, LockPath: filepath.Join(w.root, "run", "sweep.lock"),
 		ShimDir: w.shimDir(), Aged: w.aged, Bounded: w.bounded, LogsDir: w.logsDir(), Logs: w.logs,
 		BuildCacheDir: w.cacheDir, BuildCacheFS: w.cache, Zone: w.zone, BuildCacheEvery: DefaultBuildCacheEvery,
+		BuildCacheCheckEvery: DefaultBuildCacheCheckEvery, VolumeFree: w.volume.readFree,
 		LandedAfter: DefaultLandedAfter, ClosedAfter: DefaultClosedAfter, LogsAfter: DefaultLogsAfter,
 		StartDelay: DefaultStartDelay, Every: DefaultEvery, Log: w.log,
 	})
@@ -506,13 +509,16 @@ func TestNewRefusesAZeroValue(t *testing.T) {
 		{"no build cache filesystem", func(d *Deps) { d.BuildCacheFS = nil }},
 		{"no zone", func(d *Deps) { d.Zone = nil }},
 		{"a zero build cache cadence", func(d *Deps) { d.BuildCacheEvery = 0 }},
+		{"a zero build cache check cadence", func(d *Deps) { d.BuildCacheCheckEvery = 0 }},
+		{"no reader of a volume's free space", func(d *Deps) { d.VolumeFree = nil }},
 		{"a zero window", func(d *Deps) { d.ClosedAfter = 0 }},
 		{"a zero logs window", func(d *Deps) { d.LogsAfter = 0 }},
 		{"an unnamed aged directory", func(d *Deps) { d.Aged = []AgedDir{{Dir: "/d", After: day}} }},
 		{"an aged directory with no age", func(d *Deps) { d.Aged = []AgedDir{{Name: "n", Dir: "/d"}} }},
-		{"an unnamed bounded cache", func(d *Deps) { d.Bounded = []BoundedDir{{Dir: "/d", Bound: 1}} }},
-		{"a bounded cache with no directory", func(d *Deps) { d.Bounded = []BoundedDir{{Name: "n", Bound: 1}} }},
-		{"a bounded cache with no bound", func(d *Deps) { d.Bounded = []BoundedDir{{Name: "n", Dir: "/d"}} }},
+		{"an unnamed bounded cache", func(d *Deps) { d.Bounded = []BoundedDir{{Dir: "/d", Bound: 1, Target: 1}} }},
+		{"a bounded cache with no directory", func(d *Deps) { d.Bounded = []BoundedDir{{Name: "n", Bound: 1, Target: 1}} }},
+		{"a bounded cache with no target", func(d *Deps) { d.Bounded = []BoundedDir{{Name: "n", Dir: "/d", Bound: 1}} }},
+		{"a bounded cache whose target is past its bound", func(d *Deps) { d.Bounded = []BoundedDir{{Name: "n", Dir: "/d", Bound: 1, Target: 2}} }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -521,6 +527,7 @@ func TestNewRefusesAZeroValue(t *testing.T) {
 				Registry: &registry{}, Clock: clocktest.New(now), LockPath: "/l", ShimDir: "/s",
 				LogsDir: "/logs", Logs: &fakeLogs{},
 				BuildCacheFS: newFakeCacheFS(), Zone: time.UTC, BuildCacheEvery: day,
+				BuildCacheCheckEvery: day, VolumeFree: (&fakeVolume{}).readFree,
 				LandedAfter: day, ClosedAfter: day, LogsAfter: day, StartDelay: day, Every: day, Log: dlog.NewTestLogger(),
 			}
 			tt.edit(&deps)

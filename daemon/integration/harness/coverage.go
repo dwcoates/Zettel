@@ -87,11 +87,12 @@ func NodeCoverageEnv(root string) ([]string, error) {
 }
 
 // CoverageBuildArgs answers the extra `go build` arguments an instrumented
-// build needs, or nil when coverage is off. `-cover` instruments the main
-// module's own packages, which is exactly the code this suite exercises.
+// build needs, or nil when coverage is off. `-coverpkg=./...` instruments the
+// packages of the module built, which is exactly the code this suite
+// exercises; without it `-cover` reaches every module of the Go workspace.
 func CoverageBuildArgs(root string) []string {
 	if root == "" {
 		return nil
 	}
-	return []string{"-cover"}
+	return []string{"-cover", "-coverpkg=./..."}
 }

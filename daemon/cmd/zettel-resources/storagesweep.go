@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/stateroot"
@@ -61,10 +63,12 @@ func buildStorageSweep(registry storagesweep.Registry, logs storagesweep.Logs, l
 		LogsDir:  layout.LogsDir(),
 		Logs:     logs,
 
-		BuildCacheDir:   buildCache,
-		BuildCacheFS:    storagesweep.OSBuildCacheFS{},
-		Zone:            time.Local,
-		BuildCacheEvery: storagesweep.DefaultBuildCacheEvery,
+		BuildCacheDir:        buildCache,
+		BuildCacheFS:         storagesweep.OSBuildCacheFS{},
+		Zone:                 time.Local,
+		BuildCacheEvery:      storagesweep.DefaultBuildCacheEvery,
+		BuildCacheCheckEvery: storagesweep.DefaultBuildCacheCheckEvery,
+		VolumeFree:           volumeFree,
 
 		LandedAfter: storagesweep.DefaultLandedAfter,
 		ClosedAfter: storagesweep.DefaultClosedAfter,
@@ -159,7 +163,18 @@ func storageBoundedDirs(buildCache string) []storagesweep.BoundedDir {
 	if buildCache == "" {
 		return nil
 	}
-	return []storagesweep.BoundedDir{{Name: "go-build", Dir: buildCache, Bound: storagesweep.DefaultGoBuildCacheBound}}
+	return []storagesweep.BoundedDir{{
+		Name: "go-build", Dir: buildCache, Bound: storagesweep.DefaultGoBuildCacheBound, Target: storagesweep.DefaultGoBuildCacheTarget,
+	}}
+}
+
+// volumeFree is how many bytes the volume holding DIR has free for this user.
+func volumeFree(dir string) (int64, error) {
+	var stat unix.Statfs_t
+	if err := unix.Statfs(dir, &stat); err != nil {
+		return 0, fmt.Errorf("statfs %s: %w", dir, err)
+	}
+	return int64(stat.Bavail) * int64(stat.Bsize), nil
 }
 
 // openProfileSession answers the profiling root's entries kept whatever their

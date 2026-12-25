@@ -74,8 +74,8 @@ func TestAModulePlansOneBuildOverEveryPackage(t *testing.T) {
 	if b.ID != "m:build" || b.Dir != module || !reflect.DeepEqual(b.Argv, wantArgv) {
 		t.Fatalf("build = %s in %s: %v, want m:build in the module: %v", b.ID, b.Dir, b.Argv, wantArgv)
 	}
-	if b.Slots != BuildSlots || !reflect.DeepEqual(b.Env, WidePinnedEnv(BuildSlots)) {
-		t.Fatalf("build holds %d slots pinned by %v, want %d pinned by %v", b.Slots, b.Env, BuildSlots, WidePinnedEnv(BuildSlots))
+	if b.Slots != BuildSlots || !reflect.DeepEqual(b.Env, goToolEnv(BuildSlots)) {
+		t.Fatalf("build holds %d slots pinned by %v, want %d pinned by %v", b.Slots, b.Env, BuildSlots, goToolEnv(BuildSlots))
 	}
 	for _, sp := range u.Splits {
 		if !reflect.DeepEqual(sp.Deps, []string{"m:build"}) {
@@ -307,14 +307,51 @@ func TestANeedNamingTwoPackagesPanics(t *testing.T) {
 
 func TestWidePinnedEnvPinsTheCoresItsSlotsGive(t *testing.T) {
 	// Arrange
-	t.Setenv("GOFLAGS", "-mod=mod")
+	t.Setenv("GOFLAGS", "-race")
+	t.Setenv("GODEBUG", "")
 
 	// Act
 	got := WidePinnedEnv(2)
 
 	// Assert
-	if want := []string{"GOFLAGS=-mod=mod -p=2 -trimpath", "GOMAXPROCS=2"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"GOFLAGS=-gcflags=all=-dwarf=false -race -p=2 -trimpath", "GODEBUG=goindex=0", "GOMAXPROCS=2"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("WidePinnedEnv(2) = %v, want %v", got, want)
+	}
+}
+
+// TestOnlyBuildsAndVetsCollectLess pins which units run the Go toolchain with a
+// larger heap: every build and vet a module plans, and no unit of its tests,
+// which run with the collector production has.
+func TestOnlyBuildsAndVetsCollectLess(t *testing.T) {
+	// Arrange
+	module := moduleFixture(t, map[string]string{"a": "func TestA(t *testing.T) {}\n", "b": "func TestB(t *testing.T) {}\n"})
+	l := Layout{Repo: module, Work: t.TempDir(), Self: "/testrun"}
+
+	// Act
+	u, err := goModuleUnitsForPackages(l, roster.Suite{Name: "m"}, module, []string{"a", "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	specs := append(u.Atomic, goVet("m", module), goVetTagged("m", module, "perf", "./..."))
+
+	// Assert
+	tools := 0
+	for _, sp := range specs {
+		tool := slices.Contains(sp.Argv, "build-tests") || slices.Contains(sp.Argv, "vet-module") || slices.Contains(sp.Argv, "vet")
+		if tool {
+			tools++
+		}
+		if got := slices.Contains(sp.Env, goToolGC); got != tool {
+			t.Errorf("%s (%v) has %v = %v, want %v", sp.ID, sp.Argv, goToolGC, got, tool)
+		}
+	}
+	for _, sp := range u.Splits {
+		if tests := sp.Chunk(sp.Group+"#00", []string{"TestA"}); slices.Contains(tests.Env, goToolGC) {
+			t.Errorf("the tests %s run with %s", tests.ID, goToolGC)
+		}
+	}
+	if tools < 4 || len(u.Splits) != 2 {
+		t.Fatalf("saw %d builds and vets and %d packages' tests, too few to say anything", tools, len(u.Splits))
 	}
 }
 
@@ -360,7 +397,7 @@ func TestEveryRosterGoSuitePlansOneBuildPerPass(t *testing.T) {
 	}
 }
 
-func TestPinnedBuildHoldsBuildSlotsPinnedByWidePinnedEnv(t *testing.T) {
+func TestPinnedBuildHoldsBuildSlotsPinnedByGoToolEnv(t *testing.T) {
 	// Arrange
 	sp := spec("x:build", "x", "/m", []string{"go", "build", "-buildvcs=false"})
 
@@ -368,8 +405,8 @@ func TestPinnedBuildHoldsBuildSlotsPinnedByWidePinnedEnv(t *testing.T) {
 	got := pinnedBuild(sp)
 
 	// Assert
-	if got.Slots != BuildSlots || !reflect.DeepEqual(got.Env, WidePinnedEnv(BuildSlots)) {
-		t.Fatalf("pinnedBuild = %d slots pinned by %v, want %d pinned by %v", got.Slots, got.Env, BuildSlots, WidePinnedEnv(BuildSlots))
+	if got.Slots != BuildSlots || !reflect.DeepEqual(got.Env, goToolEnv(BuildSlots)) {
+		t.Fatalf("pinnedBuild = %d slots pinned by %v, want %d pinned by %v", got.Slots, got.Env, BuildSlots, goToolEnv(BuildSlots))
 	}
 	if got.ID != sp.ID || !reflect.DeepEqual(got.Argv, sp.Argv) || got.Dir != sp.Dir {
 		t.Fatalf("pinnedBuild changed the unit's command: %+v from %+v", got, sp)

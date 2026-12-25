@@ -65,6 +65,9 @@ type Deps struct {
 	IgnoredList string
 	// Pid names the run in the CSV.
 	Pid int
+	// Workspace refuses a Go workspace that would build something a module's
+	// own go.mod does not state (gowork.Check).
+	Workspace func(repo string) error
 	// Reuse cuts each selected suite into its units, decides which an
 	// earlier run's pass covers, confines the rest, and records their
 	// outcomes (zettel/testrun/internal/reuse).
@@ -183,6 +186,11 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	moduleRoot, err := filepath.Abs(a.Module)
 	if err != nil {
 		return abort("resolve the module root %s: %v", a.Module, err)
+	}
+	// A RECORD NAMES A MODULE'S OWN go.mod AND NEVER THE WORKSPACE, so a run
+	// whose workspace would build something else records what is not true.
+	if err := d.Workspace(moduleRoot); err != nil {
+		return abort("the Go workspace is refused: %v", err)
 	}
 	// A SELECTION FILE IS READ FIRST: a request of whole suites lowers onto
 	// the ordinary suite run (its coverage and record included) before
