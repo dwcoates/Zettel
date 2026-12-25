@@ -200,7 +200,8 @@ func endStandingStream[R any](s *server, rpc string, log dlog.Logger, out stream
 
 // sendStandingEnding sends a standing stream's planned ending ENDING as its
 // last frame. endStandingStream sends it when the daemon's own lifetime ended
-// the stream; the page's drain sends it at that exit and when the successor
+// the stream; endOwnStream sends it for a stream that is over while the daemon
+// lives on; the page's drain sends it at that exit and when the successor
 // takes the shared address over (page.go), where the lifetime has not ended.
 func sendStandingEnding[R any](rpc string, log dlog.Logger, out streamSink[R], ending *R) {
 	if err := out.Send(ending); err != nil {
@@ -226,6 +227,14 @@ func serveThenEnd[R any](s *server, rpc string, out streamSink[R], ending *R, bo
 	}
 	endStandingStream(s, rpc, s.log, out, ending)
 	return nil
+}
+
+// endOwnStream ends a standing stream whose body is over while the daemon lives
+// on, as one the editor stands here by no more: ENDING is its last frame, and
+// the error it answers has serveThenEnd send nothing after it.
+func endOwnStream[R any](s *server, rpc string, out streamSink[R], ending *R) error {
+	sendStandingEnding(rpc, s.log, out, ending)
+	return errStreamEnded
 }
 
 // refuseStream answers a refused stream open. A Watch* rpc has NO `<Rpc>Error`
@@ -861,8 +870,7 @@ func (s *server) watchDaemon(
 		release, stands := s.attachEditor(w, isFocused(emacs.GetFocus()))
 		if !stands {
 			s.acceptStream(ctx, "WatchDaemon")
-			sendStandingEnding("WatchDaemon", s.log, out, daemonEnding())
-			return errStreamEnded
+			return endOwnStream(s, "WatchDaemon", out, daemonEnding())
 		}
 		defer release()
 		s.standEditors()

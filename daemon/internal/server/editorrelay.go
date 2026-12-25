@@ -67,7 +67,7 @@ type editorRelay struct {
 func (r *editorRelay) settle() { r.once.Do(func() { close(r.settled) }) }
 
 // errStreamEnded is what a stream's body returns once it has sent its own
-// planned ending: nothing follows it (serveThenEnd).
+// planned ending (endOwnStream): nothing follows it (serveThenEnd).
 var errStreamEnded = errors.New("server: the stream sent its planned ending")
 
 // ---- standing the editor on this daemon ----
@@ -228,8 +228,7 @@ func endMoved[R any](s *server, w *daemonWatcher, rpc string, out streamSink[R],
 			return nil
 		}
 	}
-	sendStandingEnding(rpc, s.log, out, ending)
-	return errStreamEnded
+	return endOwnStream(s, rpc, out, ending)
 }
 
 // ---- the peer: another daemon stands Emacs here ----
@@ -268,8 +267,7 @@ func (s *server) relayEditor(ctx context.Context, msg *zettelv1.RelayEditorReque
 	release, stands := s.attachEditor(w, isFocused(msg.GetFocus()))
 	s.acceptStream(ctx, "RelayEditor")
 	if !stands {
-		sendStandingEnding("RelayEditor", s.log, out, relayEnding())
-		return errStreamEnded
+		return endOwnStream(s, "RelayEditor", out, relayEnding())
 	}
 	defer release()
 	fields := dlog.Context{"stream": w.id, "holder": holder.instance}
