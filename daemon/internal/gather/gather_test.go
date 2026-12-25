@@ -21,6 +21,7 @@ import (
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 var instant = time.Date(2026, 11, 10, 9, 0, 0, 0, time.UTC)
@@ -123,11 +124,7 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	db, err := wsm.OpenInMemory(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
+	db := wsmtest.OpenMemory(t)
 	run, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	h := &harness{t: t, db: &store{DB: db, fail: map[string]error{}}, clock: clocktest.New(instant), log: dlog.NewTestSurfaces(),

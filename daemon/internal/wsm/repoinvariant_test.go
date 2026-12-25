@@ -204,7 +204,7 @@ func findRecord(log *dlog.TestLogger, level, message string) (dlog.Record, bool)
 // rather than in the field.
 func TestAMigratedFileStillRefusesAWorkspaceNamingAnUnregisteredRepository(t *testing.T) {
 	// Arrange — a layout-3 file carried forward to this build's layout.
-	handle, err := Open(context.Background(), layout3Fixture(t), WithUnsyncedWrites())
+	handle, err := openForward(t, layout3Fixture(t))
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}

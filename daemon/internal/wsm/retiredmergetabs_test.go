@@ -1,7 +1,6 @@
 package wsm
 
 import (
-	"context"
 	"testing"
 
 	frontendv1 "zettel/proto/frontend/v1"
@@ -57,27 +56,23 @@ func TestIsRetiredMergeTabRowRefusesARowThatDoesNotDecode(t *testing.T) {
 	}
 }
 
-func TestTheMigrationDropsStoredRetiredMergeTabsAndKeepsTheRest(t *testing.T) {
-	// Arrange -- a layout-78 file holding a retired conflicts tab beside a prompt.
-	path := fixtureAt(t, 78)
-	execRaw(t, path, `INSERT INTO durable_feed_rows (workspace_id, row_id, plane, order_key, row) VALUES ('ws-1', 'tab-1', 0, 'k1', ?)`,
+// retiredMergeTabRows is a retired conflicts tab beside a prompt.
+var retiredMergeTabRows = commonCarry.rows("a retired conflicts tab", 78, func(t *testing.T, write rowWriter) {
+	write(`INSERT INTO durable_feed_rows (workspace_id, row_id, plane, order_key, row) VALUES ('ws-merge-tab', 'conflicts-tab', 0, 'k1', ?)`,
 		retiredKindTab(t, 5))
-	execRaw(t, path, `INSERT INTO durable_feed_rows (workspace_id, row_id, plane, order_key, row) VALUES ('ws-1', 'prompt-1', 0, 'k2', ?)`,
+	write(`INSERT INTO durable_feed_rows (workspace_id, row_id, plane, order_key, row) VALUES ('ws-merge-tab', 'beside-conflicts-tab', 0, 'k2', ?)`,
 		marshalled(t, &frontendv1.FeedRow{Row: &frontendv1.FeedRow_AgentPrompt{AgentPrompt: &frontendv1.FeedAgentPrompt{}}}))
+})
 
+func TestTheMigrationDropsStoredRetiredMergeTabsAndKeepsTheRest(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-78 database: %v", err)
-	}
-	defer handle.Close()
+	s := retiredMergeTabRows.open(t)
 
 	// Assert
-	s := handle.(*store)
-	if n := scalar[int](t, s, `SELECT COUNT(*) FROM durable_feed_rows WHERE row_id = 'tab-1'`); n != 0 {
+	if n := scalar[int](t, s, `SELECT COUNT(*) FROM durable_feed_rows WHERE row_id = 'conflicts-tab'`); n != 0 {
 		t.Fatalf("the retired tab survived the migration (%d rows)", n)
 	}
-	if n := scalar[int](t, s, `SELECT COUNT(*) FROM durable_feed_rows WHERE row_id = 'prompt-1'`); n != 1 {
+	if n := scalar[int](t, s, `SELECT COUNT(*) FROM durable_feed_rows WHERE row_id = 'beside-conflicts-tab'`); n != 1 {
 		t.Fatalf("the prompt row = %d rows, want it kept", n)
 	}
 }

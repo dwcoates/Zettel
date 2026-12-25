@@ -2445,6 +2445,28 @@ file never held stops at the first.
   in `creationValues` (`schema_test.go`), so the snapshot holds the expression
   and not the instant it was generated at.
 
+### Testing a layout step
+
+Carrying a file from layout 3 to this build's costs 430 ms of CPU, so cases
+share one chain wherever their files allow (`internal/wsm/carryforward_test.go`).
+Every case still reads its own copy of the finished file.
+
+- **What the step made in a file with no rows of the case's own**:
+  `openForward(t, layout3Fixture(t))`. Cases whose files are the same bytes share
+  one opening.
+- **What the step did to stored rows**: a package variable,
+  `commonCarry.rows(name, layout, write)`, whose rows are written at the layout
+  before the step on the one chain all such cases share, and `rows.open(t)` in
+  the test. The rows name workspaces, queues and turns no other case names, and
+  the assertions name them, or read a table no other case of the carry writes.
+  `orderCarry` is for the few cases that would meet
+  another's rows there: one that reads a whole list, or one whose table holds a
+  single row, or whose names or keys a `commonCarry` case also uses. A case
+  about one step names it with `rowsBefore` instead of its layout.
+- **What the step alone does, before later steps**: `fixtureAt(t, layout)` and
+  the step's DDL, or `withStepsThrough`.
+- **A refusal, or an opening no other case shares**: `Open` itself.
+
 ## Every state layout change is handed over: additive steps at the join, contract and constraint steps once the successor serves alone
 
 Every step in `internal/wsm/migrate.go` declares its `Kind`

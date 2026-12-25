@@ -432,40 +432,37 @@ func TestARequestBesideARequestOffItsQueueIsRefused(t *testing.T) {
 	}
 }
 
+// offQueueRows is two workspaces, each with a record off its queue, and one of
+// them with a queue row beside it.
+var offQueueRows = commonCarry.rows("records off their queue", 133, func(_ *testing.T, write rowWriter) {
+	for i, id := range []string{"ws-off-and-on", "ws-off-alone"} {
+		write(`INSERT INTO workspaces (id, repo_id, dir, name, branch, parent_branch, closed, attention, is_current, created_at, place)
+			VALUES (?, 'repo-1', '/tmp/' || ?, ?, ?, 'master', 0, 0, 0, 1, ?)`, id, id, id, id, 80+i)
+		write(`INSERT INTO off_queue_merges (workspace_id, cause, left_at, adopted, enqueued_at, `+adoptedRequestColumns+`)
+			VALUES (?, 'failed', 1, 0, 1, 0, 0, NULL, 'feature', NULL, NULL, NULL, 0, NULL, 0, NULL, NULL, NULL, '[]', '[]', NULL, 0)`, id)
+	}
+	write(`INSERT INTO merge_queue (repo_key, workspace_id, seq, state, enqueued_at, source_kind, source_pre_deploy_hooks, source_post_deploy_hooks) VALUES ('/tmp/off-queue', 'ws-off-and-on', 1, 1, 1, 0, '[]', '[]')`)
+})
+
 // Layout 134 ends a record that stood off its queue beside a queue row of
 // the same workspace, and keeps every other record.
 func TestTheMigrationEndsARecordBesideAQueueRow(t *testing.T) {
 	tests := []struct {
 		name     string
-		arrange  string
-		wantKept bool
+		ws       string
+		wantKept int
 	}{
-		{name: "a record beside a queue row of its workspace", wantKept: false,
-			arrange: `INSERT INTO merge_queue (repo_key, workspace_id, seq, state, enqueued_at, source_kind, source_pre_deploy_hooks, source_post_deploy_hooks) VALUES ('/tmp/repo-1', 'ws-layout3', 1, 1, 1, 0, '[]', '[]')`},
-		{name: "a record with no queue row", wantKept: true},
+		{name: "a record beside a queue row of its workspace", ws: "ws-off-and-on", wantKept: 0},
+		{name: "a record with no queue row", ws: "ws-off-alone", wantKept: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange: a layout-133 file whose one workspace holds a record
-			// off its queue.
-			path := fixtureAt(t, 133)
-			execRaw(t, path, `INSERT INTO off_queue_merges (workspace_id, cause, left_at, adopted, enqueued_at, `+adoptedRequestColumns+`)
-				VALUES (?, 'failed', 1, 0, 1, 0, 0, NULL, 'feature', NULL, NULL, NULL, 0, NULL, 0, NULL, NULL, NULL, '[]', '[]', NULL, 0)`, string(fixtureWorkspaceID))
-			if tt.arrange != "" {
-				execRaw(t, path, tt.arrange)
-			}
-
 			// Act
-			handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-			if err != nil {
-				t.Fatalf("Open: %v", err)
-			}
-			defer handle.Close()
-			kept := rawScalar[int](t, path, `SELECT count(*) FROM off_queue_merges WHERE workspace_id = ?`, string(fixtureWorkspaceID))
+			s := offQueueRows.open(t)
 
 			// Assert
-			if (kept == 1) != tt.wantKept {
-				t.Fatalf("kept %d records, want kept %v", kept, tt.wantKept)
+			if kept := scalar[int](t, s, `SELECT count(*) FROM off_queue_merges WHERE workspace_id = ?`, tt.ws); kept != tt.wantKept {
+				t.Fatalf("kept %d records, want %d", kept, tt.wantKept)
 			}
 		})
 	}

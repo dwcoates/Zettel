@@ -360,7 +360,7 @@ func TestAFileCarriedForwardHoldsWhatAFreshOneDoes(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(t.Context(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("carry the layout-3 file forward: %v", err)
 	}

@@ -239,7 +239,7 @@ func TestTheCloseRequestMigrationCarriesEverySelfCloseMark(t *testing.T) {
 			path := closeRequestFixture(t)
 
 			// Act
-			handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+			handle, err := openForward(t, path)
 			if err != nil {
 				t.Fatalf("Open: %v", err)
 			}

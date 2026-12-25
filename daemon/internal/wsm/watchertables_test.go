@@ -17,39 +17,35 @@ import (
 // statePR is the pull request the layout-176 case links.
 var statePR = PullRequestKey{Owner: "ChessCom", Repo: "doom", Number: 7}
 
-func TestTheLayout208StepFollowsAnEarlierSubscriptionOnItsEchoPipe(t *testing.T) {
-	// Arrange
-	path := fixtureAt(t, 207)
-	execRaw(t, path, `INSERT INTO slack_thread_subscriptions (subscriber, channel, thread_ts, thread_url, mode, origin, subscribed_at, cursor_seq)
+// echoPipeSubscriptionRows is a thread subscription from before its source was
+// recorded.
+var echoPipeSubscriptionRows = commonCarry.rows("a thread subscription", 207, func(_ *testing.T, write rowWriter) {
+	write(`INSERT INTO slack_thread_subscriptions (subscriber, channel, thread_ts, thread_url, mode, origin, subscribed_at, cursor_seq)
 		VALUES ('ws', 'C1', '1.1', 'https://acme.slack.com/archives/C1/p1100000', 'listen', 'requested', 1, 7)`)
+})
 
+func TestTheLayout208StepFollowsAnEarlierSubscriptionOnItsEchoPipe(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-207 database: %v", err)
-	}
-	handle.Close()
+	s := echoPipeSubscriptionRows.open(t)
 
 	// Assert
-	if got := rawScalar[string](t, path, `SELECT source || ':' || cursor_seq || ':' || cursor_ts FROM slack_thread_subscriptions`); got != "echo_pipe:7:" {
+	if got := scalar[string](t, s, `SELECT source || ':' || cursor_seq || ':' || cursor_ts FROM slack_thread_subscriptions`); got != "echo_pipe:7:" {
 		t.Fatalf("the subscription = %q, want the echo pipe at cursor 7", got)
 	}
 }
 
-func TestTheLayout213StepLeavesTheFirstSearchOwed(t *testing.T) {
-	// Arrange
-	path := fixtureAt(t, 212)
-	execRaw(t, path, `INSERT INTO slack_reaction_settings (id, watch_user, baselined_at) VALUES (1, 'U7HH4U1J4', 5)`)
+// unsearchedReactionRows is a reaction watch from before its searches were
+// recorded.
+var unsearchedReactionRows = commonCarry.rows("a reaction watch", 212, func(_ *testing.T, write rowWriter) {
+	write(`INSERT INTO slack_reaction_settings (id, watch_user, baselined_at) VALUES (1, 'U7HH4U1J4', 5)`)
+})
 
+func TestTheLayout213StepLeavesTheFirstSearchOwed(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-212 database: %v", err)
-	}
-	handle.Close()
+	s := unsearchedReactionRows.open(t)
 
 	// Assert
-	if got := rawScalar[string](t, path, `SELECT watch_user || ':' || baselined_at || ':' || ifnull(searched_through, 'owed') FROM slack_reaction_settings`); got != "U7HH4U1J4:5:owed" {
+	if got := scalar[string](t, s, `SELECT watch_user || ':' || baselined_at || ':' || ifnull(searched_through, 'owed') FROM slack_reaction_settings`); got != "U7HH4U1J4:5:owed" {
 		t.Fatalf("settings = %q, want the baseline kept and the first search owed", got)
 	}
 }

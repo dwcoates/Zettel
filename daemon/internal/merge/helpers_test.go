@@ -42,6 +42,7 @@ import (
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/testcases"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 // This file holds the merge orchestrator's fakes.
@@ -146,11 +147,12 @@ type fakeDB struct {
 	// summaries are the workspaces' summaries, and summaryErr fails their read.
 	summaries  map[ids.WorkspaceID]wsm.WorkspaceSummary
 	summaryErr error
-	// checks is a real in-memory store every deploy check and remediation
-	// finish call goes to, so the harness keeps the store's own rules;
+	// checks answers a real in-memory store every deploy check and remediation
+	// finish call goes to, so the harness keeps the store's own rules, opened
+	// at the first such call (wsmtest.MemoryOnDemand);
 	// deployCheckErr fails a check's read, dispatchErr a dispatch's record,
 	// and finishErr a remediation finish's record.
-	checks wsm.DB
+	checks func() wsm.DB
 	// landingOpened, when set, is when the landing of every owed check
 	// began, standing in for a running merge the real store would find
 	// (wsm.DeployCheck.LandingStartedAt): the harness's queue is this fake's,
@@ -454,7 +456,7 @@ func (d *fakeDB) ClearFinishProgress(_ context.Context, ws ids.WorkspaceID) erro
 	return nil
 }
 
-func newFakeDB() *fakeDB {
+func newFakeDB(t *testing.T) *fakeDB {
 	return &fakeDB{
 		links:         map[ids.WorkspaceID][]wsm.WorkspaceLink{},
 		originators:   map[ids.WorkspaceID]string{},
@@ -483,62 +485,52 @@ func newFakeDB() *fakeDB {
 		// reached its fixer.
 		delivered:    map[wsm.TurnID]bool{aFixerTurn.ID: true},
 		drainOwed:    map[wsm.RepoKey]bool{},
-		checks:       inMemoryChecks(),
+		checks:       wsmtest.MemoryOnDemand(t, wsm.WithLogger(dlog.NewTestLogger())),
 		contextUsage: map[ids.WorkspaceID]wsm.ContextUsageRecord{},
 	}
 }
 
-// inMemoryChecks opens the real in-memory store the deploy checks' calls go
-// to. A store that cannot open is a broken test build.
-func inMemoryChecks() wsm.DB {
-	db, err := wsm.OpenInMemory(context.Background(), wsm.WithLogger(dlog.NewTestLogger()))
-	if err != nil {
-		panic(fmt.Sprintf("merge test: open the in-memory store: %v", err))
-	}
-	return db
-}
-
 func (f *fakeDB) RecordGateFailures(ctx context.Context, repo wsm.RepoKey, failures []wsm.GateTestFailure) error {
-	return f.checks.RecordGateFailures(ctx, repo, failures)
+	return f.checks().RecordGateFailures(ctx, repo, failures)
 }
 
 func (f *fakeDB) PromoteRaces(ctx context.Context, repo wsm.RepoKey, passes []wsm.TestPass) (wsm.RacePromotions, error) {
 	if f.promoteRacesErr != nil {
 		return wsm.RacePromotions{}, f.promoteRacesErr
 	}
-	return f.checks.PromoteRaces(ctx, repo, passes)
+	return f.checks().PromoteRaces(ctx, repo, passes)
 }
 
 func (f *fakeDB) RaceFindings(ctx context.Context, repo wsm.RepoKey) ([]wsm.RaceFinding, error) {
-	return f.checks.RaceFindings(ctx, repo)
+	return f.checks().RaceFindings(ctx, repo)
 }
 
 func (f *fakeDB) CheckRaceFindings(ctx context.Context, repo wsm.RepoKey, refs []wsm.RaceFindingRef) error {
-	return f.checks.CheckRaceFindings(ctx, repo, refs)
+	return f.checks().CheckRaceFindings(ctx, repo, refs)
 }
 
 func (f *fakeDB) TakeOnRaceFindings(ctx context.Context, repo wsm.RepoKey, refs []wsm.RaceFindingRef, at time.Time) error {
-	return f.checks.TakeOnRaceFindings(ctx, repo, refs, at)
+	return f.checks().TakeOnRaceFindings(ctx, repo, refs, at)
 }
 
 func (f *fakeDB) CloseRaceFindings(ctx context.Context, repo wsm.RepoKey, refs []wsm.RaceFindingRef, at time.Time) error {
 	if f.closeRacesErr != nil {
 		return f.closeRacesErr
 	}
-	return f.checks.CloseRaceFindings(ctx, repo, refs, at)
+	return f.checks().CloseRaceFindings(ctx, repo, refs, at)
 }
 
 func (f *fakeDB) FixRaceFindings(ctx context.Context, repo wsm.RepoKey, at time.Time) (int, error) {
-	return f.checks.FixRaceFindings(ctx, repo, at)
+	return f.checks().FixRaceFindings(ctx, repo, at)
 }
 
 func (f *fakeDB) UnpromotedGateFailures(ctx context.Context, repo wsm.RepoKey, merge string, failed []wsm.TestPass) ([]wsm.RaceFindingRef, error) {
-	return f.checks.UnpromotedGateFailures(ctx, repo, merge, failed)
+	return f.checks().UnpromotedGateFailures(ctx, repo, merge, failed)
 }
 
 func (f *fakeDB) OweDeployCheck(ctx context.Context, repo wsm.RepoKey, at time.Time, version string) (*wsm.ReplacedDeployCheck, error) {
 	defer f.holdWritten()
-	return f.checks.OweDeployCheck(ctx, repo, at, version)
+	return f.checks().OweDeployCheck(ctx, repo, at, version)
 }
 
 // holdWritten runs afterHoldWrite, when set, once a write that may move a
@@ -559,7 +551,7 @@ func (f *fakeDB) MarkDeployCheckPrompted(ctx context.Context, repo wsm.RepoKey, 
 	if err != nil {
 		return false, err
 	}
-	return f.checks.MarkDeployCheckPrompted(ctx, repo, owed, at, turn)
+	return f.checks().MarkDeployCheckPrompted(ctx, repo, owed, at, turn)
 }
 
 func (f *fakeDB) MarkDeployCheckResumed(ctx context.Context, repo wsm.RepoKey, owed time.Time, turn ids.TurnID) (bool, error) {
@@ -569,7 +561,7 @@ func (f *fakeDB) MarkDeployCheckResumed(ctx context.Context, repo wsm.RepoKey, o
 	if err != nil {
 		return false, err
 	}
-	return f.checks.MarkDeployCheckResumed(ctx, repo, owed, turn)
+	return f.checks().MarkDeployCheckResumed(ctx, repo, owed, turn)
 }
 
 func (f *fakeDB) EscalateDeployCheck(ctx context.Context, repo wsm.RepoKey, owed time.Time, brief string) (bool, error) {
@@ -579,7 +571,7 @@ func (f *fakeDB) EscalateDeployCheck(ctx context.Context, repo wsm.RepoKey, owed
 	if err != nil {
 		return false, err
 	}
-	return f.checks.EscalateDeployCheck(ctx, repo, owed, brief)
+	return f.checks().EscalateDeployCheck(ctx, repo, owed, brief)
 }
 
 func (f *fakeDB) ReleaseDeployCheck(ctx context.Context, repo wsm.RepoKey, owed time.Time) (wsm.DeployCheckRelease, error) {
@@ -593,7 +585,7 @@ func (f *fakeDB) ReleaseDeployCheck(ctx context.Context, repo wsm.RepoKey, owed 
 		return wsm.DeployCheckRelease{}, err
 	}
 	defer f.holdWritten()
-	return f.checks.ReleaseDeployCheck(ctx, repo, owed)
+	return f.checks().ReleaseDeployCheck(ctx, repo, owed)
 }
 
 func (f *fakeDB) RecordDeployingMerge(ctx context.Context, m wsm.DeployingMerge) (*wsm.DeployingMerge, error) {
@@ -603,7 +595,7 @@ func (f *fakeDB) RecordDeployingMerge(ctx context.Context, m wsm.DeployingMerge)
 	if err != nil {
 		return nil, err
 	}
-	return f.checks.RecordDeployingMerge(ctx, m)
+	return f.checks().RecordDeployingMerge(ctx, m)
 }
 
 // LeaveQueueDeploying stands for the store's one write: the entry's removal
@@ -623,7 +615,7 @@ func (f *fakeDB) LeaveQueueDeploying(ctx context.Context, m wsm.DeployingMerge, 
 	f.mu.Lock()
 	f.leftDeploying = append(f.leftDeploying, m.Workspace)
 	f.mu.Unlock()
-	return f.checks.RecordDeployingMerge(ctx, m)
+	return f.checks().RecordDeployingMerge(ctx, m)
 }
 
 // MergeQueueDeployingOf stands for the store's one snapshot: the queue's
@@ -641,7 +633,7 @@ func (f *fakeDB) MergeQueueDeployingOf(ctx context.Context, repo wsm.RepoKey) (w
 	if err != nil {
 		return wsm.MergeQueueDeploying{}, err
 	}
-	deploying, err := f.checks.DeployingMergeOf(ctx, repo)
+	deploying, err := f.checks().DeployingMergeOf(ctx, repo)
 	if err != nil {
 		return wsm.MergeQueueDeploying{}, err
 	}
@@ -655,7 +647,7 @@ func (f *fakeDB) DeployingMergeOf(ctx context.Context, repo wsm.RepoKey) (*wsm.D
 	if err != nil {
 		return nil, err
 	}
-	return f.checks.DeployingMergeOf(ctx, repo)
+	return f.checks().DeployingMergeOf(ctx, repo)
 }
 
 func (f *fakeDB) EndDeployingMerge(ctx context.Context, repo wsm.RepoKey, from wsm.DeployingStage) (*wsm.DeployingMerge, error) {
@@ -666,11 +658,11 @@ func (f *fakeDB) EndDeployingMerge(ctx context.Context, repo wsm.RepoKey, from w
 		return nil, err
 	}
 	defer f.holdWritten()
-	return f.checks.EndDeployingMerge(ctx, repo, from)
+	return f.checks().EndDeployingMerge(ctx, repo, from)
 }
 
 func (f *fakeDB) CoverDeployingLandings(ctx context.Context) (wsm.CoveredLandings, error) {
-	return f.checks.CoverDeployingLandings(ctx)
+	return f.checks().CoverDeployingLandings(ctx)
 }
 
 func (f *fakeDB) UncheckedDeployingMerges(ctx context.Context) ([]wsm.DeployingMerge, error) {
@@ -680,7 +672,7 @@ func (f *fakeDB) UncheckedDeployingMerges(ctx context.Context) ([]wsm.DeployingM
 	if err != nil {
 		return nil, err
 	}
-	return f.checks.UncheckedDeployingMerges(ctx)
+	return f.checks().UncheckedDeployingMerges(ctx)
 }
 
 func (f *fakeDB) DeployCheckOf(ctx context.Context, repo wsm.RepoKey) (*wsm.DeployCheck, error) {
@@ -690,7 +682,7 @@ func (f *fakeDB) DeployCheckOf(ctx context.Context, repo wsm.RepoKey) (*wsm.Depl
 	if err != nil {
 		return nil, err
 	}
-	m, err := f.checks.DeployCheckOf(ctx, repo)
+	m, err := f.checks().DeployCheckOf(ctx, repo)
 	if m == nil || err != nil {
 		return m, err
 	}
@@ -718,19 +710,19 @@ func (f *fakeDB) RecordMergeLanding(ctx context.Context, landing wsm.MergeLandin
 	if err != nil {
 		return false, err
 	}
-	return f.checks.RecordMergeLanding(ctx, landing)
+	return f.checks().RecordMergeLanding(ctx, landing)
 }
 
 func (f *fakeDB) MergeLandingsIn(ctx context.Context, repo wsm.RepoKey, since, until time.Time) ([]wsm.MergeLanding, time.Time, error) {
-	return f.checks.MergeLandingsIn(ctx, repo, since, until)
+	return f.checks().MergeLandingsIn(ctx, repo, since, until)
 }
 
 func (f *fakeDB) TakeUnjudgedMergeLandings(ctx context.Context, repo wsm.RepoKey, until, at time.Time) ([]wsm.MergeLanding, error) {
-	return f.checks.TakeUnjudgedMergeLandings(ctx, repo, until, at)
+	return f.checks().TakeUnjudgedMergeLandings(ctx, repo, until, at)
 }
 
 func (f *fakeDB) UnjudgedLandingOf(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) (bool, error) {
-	return f.checks.UnjudgedLandingOf(ctx, repo, ws)
+	return f.checks().UnjudgedLandingOf(ctx, repo, ws)
 }
 
 func (f *fakeDB) QueueBypass(_ context.Context, id ids.WorkspaceID) (wsm.QueueBypass, error) {
@@ -819,7 +811,7 @@ func (f *fakeDB) MarkLeadBriefed(_ context.Context, kind wsm.SpaceKind, repo ids
 }
 
 func (f *fakeDB) OweProductionCheck(ctx context.Context, repo wsm.RepoKey, at time.Time, version string) (wsm.ProductionCheck, wsm.ProductionOwing, error) {
-	return f.checks.OweProductionCheck(ctx, repo, at, version)
+	return f.checks().OweProductionCheck(ctx, repo, at, version)
 }
 
 // pauseErr answers productionPauseErr.
@@ -840,33 +832,33 @@ func (f *fakeDB) PauseProduction(ctx context.Context, repo wsm.RepoKey, at time.
 	if err != nil {
 		return nil, err
 	}
-	return f.checks.PauseProduction(ctx, repo, at)
+	return f.checks().PauseProduction(ctx, repo, at)
 }
 
 func (f *fakeDB) ResumeProduction(ctx context.Context, repo wsm.RepoKey, at time.Time) error {
 	if err := f.pauseErr(); err != nil {
 		return err
 	}
-	return f.checks.ResumeProduction(ctx, repo, at)
+	return f.checks().ResumeProduction(ctx, repo, at)
 }
 
 func (f *fakeDB) ProductionPauseOf(ctx context.Context, repo wsm.RepoKey) (wsm.ProductionPause, error) {
 	if err := f.pauseErr(); err != nil {
 		return wsm.ProductionPause{}, err
 	}
-	return f.checks.ProductionPauseOf(ctx, repo)
+	return f.checks().ProductionPauseOf(ctx, repo)
 }
 
 func (f *fakeDB) DropProductionCheck(ctx context.Context, repo wsm.RepoKey, at time.Time) (bool, error) {
-	return f.checks.DropProductionCheck(ctx, repo, at)
+	return f.checks().DropProductionCheck(ctx, repo, at)
 }
 
 func (f *fakeDB) MarkProductionChecksDue(ctx context.Context, repo wsm.RepoKey, at time.Time) (int, error) {
-	return f.checks.MarkProductionChecksDue(ctx, repo, at)
+	return f.checks().MarkProductionChecksDue(ctx, repo, at)
 }
 
 func (f *fakeDB) ProductionCheckOf(ctx context.Context, repo wsm.RepoKey) (*wsm.ProductionCheck, error) {
-	c, err := f.checks.ProductionCheckOf(ctx, repo)
+	c, err := f.checks().ProductionCheckOf(ctx, repo)
 	if c != nil {
 		f.mu.Lock()
 		c.TurnWorkspace = f.turnWorkspaces[c.Turn]
@@ -882,39 +874,39 @@ func (f *fakeDB) RetellProductionCheck(ctx context.Context, repo wsm.RepoKey, un
 	if err != nil {
 		return false, err
 	}
-	return f.checks.RetellProductionCheck(ctx, repo, until)
+	return f.checks().RetellProductionCheck(ctx, repo, until)
 }
 
 func (f *fakeDB) PreviousProductionSpan(ctx context.Context, repo wsm.RepoKey, until time.Time) (wsm.ProductionCheck, bool, error) {
-	return f.checks.PreviousProductionSpan(ctx, repo, until)
+	return f.checks().PreviousProductionSpan(ctx, repo, until)
 }
 
 func (f *fakeDB) MarkProductionCheckPrompted(ctx context.Context, repo wsm.RepoKey, until, at time.Time, turn wsm.TurnID) (bool, error) {
-	return f.checks.MarkProductionCheckPrompted(ctx, repo, until, at, turn)
+	return f.checks().MarkProductionCheckPrompted(ctx, repo, until, at, turn)
 }
 
 func (f *fakeDB) MarkProductionCheckResumed(ctx context.Context, repo wsm.RepoKey, until time.Time, turn wsm.TurnID) (bool, error) {
-	return f.checks.MarkProductionCheckResumed(ctx, repo, until, turn)
+	return f.checks().MarkProductionCheckResumed(ctx, repo, until, turn)
 }
 
 func (f *fakeDB) DecideProductionCheck(ctx context.Context, repo wsm.RepoKey, until, at time.Time, decision wsm.ProductionDecision, summary string, children []wsm.ProductionChild) error {
-	return f.checks.DecideProductionCheck(ctx, repo, until, at, decision, summary, children)
+	return f.checks().DecideProductionCheck(ctx, repo, until, at, decision, summary, children)
 }
 
 func (f *fakeDB) RecordApprovedProductionChildren(ctx context.Context, repo wsm.RepoKey, at time.Time, children []wsm.ProductionChild) error {
-	return f.checks.RecordApprovedProductionChildren(ctx, repo, at, children)
+	return f.checks().RecordApprovedProductionChildren(ctx, repo, at, children)
 }
 
 func (f *fakeDB) OwnedSites(ctx context.Context, repo wsm.RepoKey) (map[string]wsm.WorkspaceID, error) {
-	return f.checks.OwnedSites(ctx, repo)
+	return f.checks().OwnedSites(ctx, repo)
 }
 
 func (f *fakeDB) FixedSites(ctx context.Context, repo wsm.RepoKey) ([]wsm.FixedSite, error) {
-	return f.checks.FixedSites(ctx, repo)
+	return f.checks().FixedSites(ctx, repo)
 }
 
 func (f *fakeDB) ProductionChildOf(ctx context.Context, ws ids.WorkspaceID) (wsm.ProductionChild, bool, error) {
-	return f.checks.ProductionChildOf(ctx, ws)
+	return f.checks().ProductionChildOf(ctx, ws)
 }
 
 func (f *fakeDB) ProductionChildrenOpenSince(ctx context.Context, repo wsm.RepoKey, since time.Time) ([]wsm.ProductionChild, error) {
@@ -924,23 +916,23 @@ func (f *fakeDB) ProductionChildrenOpenSince(ctx context.Context, repo wsm.RepoK
 	if err != nil {
 		return nil, err
 	}
-	return f.checks.ProductionChildrenOpenSince(ctx, repo, since)
+	return f.checks().ProductionChildrenOpenSince(ctx, repo, since)
 }
 
 func (f *fakeDB) ProductionChildrenOf(ctx context.Context, repo wsm.RepoKey) ([]wsm.ProductionChild, error) {
-	return f.checks.ProductionChildrenOf(ctx, repo)
+	return f.checks().ProductionChildrenOf(ctx, repo)
 }
 
 func (f *fakeDB) FoldProductionChild(ctx context.Context, folded, surviving ids.WorkspaceID, at time.Time) error {
-	return f.checks.FoldProductionChild(ctx, folded, surviving, at)
+	return f.checks().FoldProductionChild(ctx, folded, surviving, at)
 }
 
 func (f *fakeDB) EndProductionChild(ctx context.Context, ws ids.WorkspaceID, how wsm.ProductionChildEnding, at time.Time) (bool, error) {
-	return f.checks.EndProductionChild(ctx, ws, how, at)
+	return f.checks().EndProductionChild(ctx, ws, how, at)
 }
 
 func (f *fakeDB) MarkEscalationTold(ctx context.Context, repo wsm.RepoKey, owed time.Time) (bool, error) {
-	return f.checks.MarkEscalationTold(ctx, repo, owed)
+	return f.checks().MarkEscalationTold(ctx, repo, owed)
 }
 
 func (f *fakeDB) RecordDeployCheckEnding(ctx context.Context, repo wsm.RepoKey, owed time.Time, ending wsm.DeployEnding) (bool, error) {
@@ -950,7 +942,7 @@ func (f *fakeDB) RecordDeployCheckEnding(ctx context.Context, repo wsm.RepoKey, 
 	if err != nil {
 		return false, err
 	}
-	return f.checks.RecordDeployCheckEnding(ctx, repo, owed, ending)
+	return f.checks().RecordDeployCheckEnding(ctx, repo, owed, ending)
 }
 
 func (f *fakeDB) OwedDeployCheckStart(ctx context.Context, repo wsm.RepoKey) (time.Time, bool, error) {
@@ -960,14 +952,14 @@ func (f *fakeDB) OwedDeployCheckStart(ctx context.Context, repo wsm.RepoKey) (ti
 	if err != nil {
 		return time.Time{}, false, err
 	}
-	return f.checks.OwedDeployCheckStart(ctx, repo)
+	return f.checks().OwedDeployCheckStart(ctx, repo)
 }
 
 // aFixerTurn is a fixer's brief for a dispatch a test records by hand.
 var aFixerTurn = wsm.FixerTurn{ID: "turn-fixer", Brief: "fix the deploy's problems", Origin: 1}
 
 func (f *fakeDB) RecordFixerTurn(ctx context.Context, repo wsm.RepoKey, owed time.Time, turn wsm.FixerTurn) (bool, error) {
-	return f.checks.RecordFixerTurn(ctx, repo, owed, turn)
+	return f.checks().RecordFixerTurn(ctx, repo, owed, turn)
 }
 
 func (f *fakeDB) DispatchDeployCheck(ctx context.Context, repo wsm.RepoKey, owed, at time.Time, turn wsm.FixerTurn) (bool, error) {
@@ -977,7 +969,7 @@ func (f *fakeDB) DispatchDeployCheck(ctx context.Context, repo wsm.RepoKey, owed
 	if err != nil {
 		return false, err
 	}
-	return f.checks.DispatchDeployCheck(ctx, repo, owed, at, turn)
+	return f.checks().DispatchDeployCheck(ctx, repo, owed, at, turn)
 }
 
 func (f *fakeDB) BeginRemediationFinish(ctx context.Context, rf wsm.RemediationFinish) (wsm.RemediationFinish, error) {
@@ -987,35 +979,35 @@ func (f *fakeDB) BeginRemediationFinish(ctx context.Context, rf wsm.RemediationF
 	if err != nil {
 		return wsm.RemediationFinish{}, err
 	}
-	return f.checks.BeginRemediationFinish(ctx, rf)
+	return f.checks().BeginRemediationFinish(ctx, rf)
 }
 
 func (f *fakeDB) IgnoredRecordKinds(ctx context.Context) ([]wsm.IgnoredRecordKind, error) {
-	return f.checks.IgnoredRecordKinds(ctx)
+	return f.checks().IgnoredRecordKinds(ctx)
 }
 
 func (f *fakeDB) IgnoreRecordKind(ctx context.Context, k wsm.IgnoredRecordKind) error {
-	return f.checks.IgnoreRecordKind(ctx, k)
+	return f.checks().IgnoreRecordKind(ctx, k)
 }
 
 func (f *fakeDB) UnignoreRecordKind(ctx context.Context, operation, messageContains string) (bool, error) {
-	return f.checks.UnignoreRecordKind(ctx, operation, messageContains)
+	return f.checks().UnignoreRecordKind(ctx, operation, messageContains)
 }
 
 func (f *fakeDB) DeployProblems(ctx context.Context, repo wsm.RepoKey) ([]wsm.DeployProblem, error) {
-	return f.checks.DeployProblems(ctx, repo)
+	return f.checks().DeployProblems(ctx, repo)
 }
 
 func (f *fakeDB) TakeOnDeployProblems(ctx context.Context, repo wsm.RepoKey, keys []wsm.ProblemKey, findings string, at time.Time) error {
-	return f.checks.TakeOnDeployProblems(ctx, repo, keys, findings, at)
+	return f.checks().TakeOnDeployProblems(ctx, repo, keys, findings, at)
 }
 
 func (f *fakeDB) FixDeployProblems(ctx context.Context, repo wsm.RepoKey, at time.Time) (int, error) {
-	return f.checks.FixDeployProblems(ctx, repo, at)
+	return f.checks().FixDeployProblems(ctx, repo, at)
 }
 
 func (f *fakeDB) CheckedThrough(ctx context.Context, repo wsm.RepoKey) (time.Time, bool, error) {
-	return f.checks.CheckedThrough(ctx, repo)
+	return f.checks().CheckedThrough(ctx, repo)
 }
 
 func (f *fakeDB) RecordDeployCheckWindow(ctx context.Context, repo wsm.RepoKey, owed time.Time, w wsm.CheckWindow) (bool, error) {
@@ -1025,7 +1017,7 @@ func (f *fakeDB) RecordDeployCheckWindow(ctx context.Context, repo wsm.RepoKey, 
 	if err != nil {
 		return false, err
 	}
-	return f.checks.RecordDeployCheckWindow(ctx, repo, owed, w)
+	return f.checks().RecordDeployCheckWindow(ctx, repo, owed, w)
 }
 
 func (f *fakeDB) RecordLogSiteMark(ctx context.Context, now func() time.Time) (time.Time, error) {
@@ -1035,7 +1027,7 @@ func (f *fakeDB) RecordLogSiteMark(ctx context.Context, now func() time.Time) (t
 	if err != nil {
 		return time.Time{}, err
 	}
-	return f.checks.RecordLogSiteMark(ctx, now)
+	return f.checks().RecordLogSiteMark(ctx, now)
 }
 
 func (f *fakeDB) DeployCheckWindowOf(ctx context.Context, repo wsm.RepoKey) (wsm.CheckWindow, bool, error) {
@@ -1045,16 +1037,16 @@ func (f *fakeDB) DeployCheckWindowOf(ctx context.Context, repo wsm.RepoKey) (wsm
 	if err != nil {
 		return wsm.CheckWindow{}, false, err
 	}
-	return f.checks.DeployCheckWindowOf(ctx, repo)
+	return f.checks().DeployCheckWindowOf(ctx, repo)
 }
 
 func (f *fakeDB) PassRemediationGate(ctx context.Context, ws ids.WorkspaceID, head string, at time.Time) (bool, error) {
-	return f.checks.PassRemediationGate(ctx, ws, head, at)
+	return f.checks().PassRemediationGate(ctx, ws, head, at)
 }
 
 func (f *fakeDB) AdvanceRemediationFinish(ctx context.Context, ws ids.WorkspaceID, from, to wsm.RemediationStep, at time.Time) (bool, error) {
 	defer f.holdWritten()
-	return f.checks.AdvanceRemediationFinish(ctx, ws, from, to, at)
+	return f.checks().AdvanceRemediationFinish(ctx, ws, from, to, at)
 }
 
 func (f *fakeDB) RemediationFinishOf(ctx context.Context, ws ids.WorkspaceID) (*wsm.RemediationFinish, error) {
@@ -1067,7 +1059,7 @@ func (f *fakeDB) RemediationFinishOf(ctx context.Context, ws ids.WorkspaceID) (*
 	if err != nil {
 		return nil, err
 	}
-	return f.checks.RemediationFinishOf(ctx, ws)
+	return f.checks().RemediationFinishOf(ctx, ws)
 }
 
 func (f *fakeDB) RemediationFinishes(ctx context.Context) ([]wsm.RemediationFinish, error) {
@@ -1077,7 +1069,7 @@ func (f *fakeDB) RemediationFinishes(ctx context.Context) ([]wsm.RemediationFini
 	if err != nil {
 		return nil, err
 	}
-	return f.checks.RemediationFinishes(ctx)
+	return f.checks().RemediationFinishes(ctx)
 }
 
 // DeployCheckHoldOf reads the hold from the checks' real store, failing as
@@ -1089,20 +1081,20 @@ func (f *fakeDB) DeployCheckHoldOf(ctx context.Context, repo wsm.RepoKey) (wsm.D
 	if err != nil {
 		return wsm.DeployCheckHold{}, err
 	}
-	return f.checks.DeployCheckHoldOf(ctx, repo)
+	return f.checks().DeployCheckHoldOf(ctx, repo)
 }
 
 func (f *fakeDB) EndRemediationFinish(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
 	defer f.holdWritten()
-	return f.checks.EndRemediationFinish(ctx, ws)
+	return f.checks().EndRemediationFinish(ctx, ws)
 }
 
 func (f *fakeDB) RecordRemediationLanded(ctx context.Context, ws ids.WorkspaceID, head string, paths []string, at time.Time) (bool, error) {
-	return f.checks.RecordRemediationLanded(ctx, ws, head, paths, at)
+	return f.checks().RecordRemediationLanded(ctx, ws, head, paths, at)
 }
 
 func (f *fakeDB) EndRemediationFinishesOf(ctx context.Context, repo wsm.RepoKey) (int, error) {
-	return f.checks.EndRemediationFinishesOf(ctx, repo)
+	return f.checks().EndRemediationFinishesOf(ctx, repo)
 }
 
 func (f *fakeDB) WorkspaceContextUsage(_ context.Context, ws ids.WorkspaceID) (wsm.ContextUsageRecord, bool, error) {
@@ -2725,7 +2717,7 @@ func (f *fakeDB) QueueBatchingOf(ctx context.Context, repo wsm.RepoKey) (wsm.Que
 	if err != nil {
 		return wsm.QueueBatching{}, err
 	}
-	return f.checks.QueueBatchingOf(ctx, repo)
+	return f.checks().QueueBatchingOf(ctx, repo)
 }
 
 func (f *fakeDB) UpdateQueueBatching(ctx context.Context, repo wsm.RepoKey, at time.Time, change func(*wsm.QueueBatching) error) (wsm.QueueBatching, error) {
@@ -2735,7 +2727,7 @@ func (f *fakeDB) UpdateQueueBatching(ctx context.Context, repo wsm.RepoKey, at t
 	if err != nil {
 		return wsm.QueueBatching{}, err
 	}
-	return f.checks.UpdateQueueBatching(ctx, repo, at, change)
+	return f.checks().UpdateQueueBatching(ctx, repo, at, change)
 }
 
 func (f *fakeDB) MergeSwitchedModel(_ context.Context, id ids.WorkspaceID) (bool, error) {
@@ -5032,7 +5024,7 @@ func newHarness(t *testing.T) *harness {
 	h := &harness{
 		t:        t,
 		asks:     NewAsks(),
-		db:       newFakeDB(),
+		db:       newFakeDB(t),
 		footer:   &fakeFooter{},
 		sidebar:  &fakeSidebar{},
 		runner:   &fakeRunner{},

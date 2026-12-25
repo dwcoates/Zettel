@@ -23,7 +23,7 @@ func TestOpenMigratesALayoutThreeDatabaseForward(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -41,7 +41,7 @@ func TestTheMigrationCreatesTheTableTheNewLayoutAdded(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -60,7 +60,7 @@ func TestTheMigrationDropsTheColumnTheNewLayoutRetired(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -80,7 +80,7 @@ func TestTheMigrationLeavesThePreExistingRowsInPlace(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -99,19 +99,17 @@ func TestTheMigrationLeavesThePreExistingRowsInPlace(t *testing.T) {
 func TestTheOpenPathRecordsWhichMigrationsRan(t *testing.T) {
 	// Arrange
 	path := layout3Fixture(t)
-	log := dlog.NewTestLogger()
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites(), WithLogger(log))
+	opened, err := carry(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
-	defer handle.Close()
 
 	// Assert
-	record, ok := recordFor(log, "daemon.wsm.open", "info", "migrated the state database forward")
+	record, ok := recordFor(opened.log, "daemon.wsm.open", "info", "migrated the state database forward")
 	if !ok {
-		t.Fatalf("the migration was not recorded: %v", log.Records())
+		t.Fatalf("the migration was not recorded: %v", opened.log.Records())
 	}
 	if got, _ := record.Context["migrations"].(string); !strings.Contains(got, "4:ported_prompts") {
 		t.Fatalf("the migration record names %q, want it to name the 4:ported_prompts step", got)
@@ -121,19 +119,17 @@ func TestTheOpenPathRecordsWhichMigrationsRan(t *testing.T) {
 func TestTheMigrationCopiesTheFileAsideFirst(t *testing.T) {
 	// Arrange
 	path := layout3Fixture(t)
-	log := dlog.NewTestLogger()
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites(), WithLogger(log))
+	opened, err := carry(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
-	defer handle.Close()
 
 	// Assert — the copy the record names is on disk.
-	record, ok := recordFor(log, "daemon.wsm.open", "info", "migrated the state database forward")
+	record, ok := recordFor(opened.log, "daemon.wsm.open", "info", "migrated the state database forward")
 	if !ok {
-		t.Fatalf("the migration was not recorded: %v", log.Records())
+		t.Fatalf("the migration was not recorded: %v", opened.log.Records())
 	}
 	backup, _ := record.Context["backup"].(string)
 	if backup == "" {
@@ -350,14 +346,30 @@ func layout3Fixture(t *testing.T) string {
 }
 
 // builtFixtures holds every fixture file this test binary has built, by the
-// exact chain of steps it was carried through (fixtureKey), so each chain is
+// exact chain of steps it was carried through (fixtureKeys), so each chain is
 // built ONCE per binary however many cases ask for it. Building one cost a
 // raw connection per step, each re-reading the whole schema: 30 of the
 // package's 77 CPU-seconds were spent rebuilding identical files (2026-11-25).
 var builtFixtures struct {
 	sync.Mutex
-	dir   string
 	paths map[string]string
+}
+
+// fixtureStop is how many steps apart a build leaves a finished file behind it,
+// so the next build of any chain starts at most that many steps short.
+const fixtureStop = 20
+
+// fixturesDirOnce makes the directory this binary's shared, finished files are
+// kept in, inside the run's own temporary root.
+var fixturesDirOnce = sync.OnceValues(func() (string, error) { return os.MkdirTemp("", "wsm-fixtures") })
+
+func fixturesDir(t *testing.T) string {
+	t.Helper()
+	dir, err := fixturesDirOnce()
+	if err != nil {
+		t.Fatalf("make the fixtures' directory: %v", err)
+	}
+	return dir
 }
 
 // fixtureFor answers a fresh copy of the layout-3 fixture carried through
@@ -365,67 +377,70 @@ var builtFixtures struct {
 // an isolated file, and only the building is shared.
 func fixtureFor(t *testing.T, steps []migration) string {
 	t.Helper()
-	data, err := os.ReadFile(builtFixture(t, steps))
-	if err != nil {
-		t.Fatalf("read the built fixture: %v", err)
-	}
 	path := filepath.Join(t.TempDir(), "wsm.db")
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		t.Fatalf("copy the built fixture to %s: %v", path, err)
-	}
+	writeWholeFile(t, path, wholeFile(t, builtFixture(t, steps)))
 	return path
 }
 
-// fixtureKey names a chain of steps by every step's target and DDL, so a test
-// that swaps the migration list (withSteps) never reads a file another list
-// built. A step's kind changes nothing in the file, so it is not part of it.
-func fixtureKey(steps []migration) string {
+// fixtureKeys names every chain that begins steps, the empty one first, by
+// every step's target and DDL, so a test that swaps the migration list
+// (withSteps) never reads a file another list built. A step's kind changes
+// nothing in the file, so it is not part of it.
+func fixtureKeys(steps []migration) []string {
 	h := sha256.New()
+	keys := []string{hex.EncodeToString(h.Sum(nil))}
 	for _, m := range steps {
 		fmt.Fprintf(h, "%d\x00%s\x00", m.To, m.DDL)
+		keys = append(keys, hex.EncodeToString(h.Sum(nil)))
 	}
-	return hex.EncodeToString(h.Sum(nil))
+	return keys
 }
 
 // builtFixture answers the path of the one file built for steps, building it
 // on the first ask: a copy of the longest prefix of steps already built (else
 // the frozen layout-3 schema and its seed rows), then each remaining step's
-// DDL and its layout stamp, in order, on one raw connection.
+// DDL and its layout stamp, in order, on one raw connection. The files at the
+// stops it passes (fixtureStop) are kept for later builds.
 func builtFixture(t *testing.T, steps []migration) string {
 	t.Helper()
 	builtFixtures.Lock()
 	defer builtFixtures.Unlock()
-	key := fixtureKey(steps)
-	if path, ok := builtFixtures.paths[key]; ok {
-		return path
-	}
 	if builtFixtures.paths == nil {
-		dir, err := os.MkdirTemp("", "wsm-fixtures")
-		if err != nil {
-			t.Fatalf("make the fixtures' directory: %v", err)
-		}
-		builtFixtures.dir, builtFixtures.paths = dir, map[string]string{}
+		builtFixtures.paths = map[string]string{}
 	}
-	path := filepath.Join(builtFixtures.dir, key+".db")
+	keys := fixtureKeys(steps)
 	from := len(steps)
 	for ; from >= 0; from-- {
-		if base, ok := builtFixtures.paths[fixtureKey(steps[:from])]; ok {
-			data, err := os.ReadFile(base)
-			if err != nil {
-				t.Fatalf("read the built fixture %s: %v", base, err)
-			}
-			if err := os.WriteFile(path, data, 0o600); err != nil {
-				t.Fatalf("copy the built fixture to %s: %v", path, err)
-			}
+		if _, ok := builtFixtures.paths[keys[from]]; ok {
 			break
 		}
+	}
+	if from == len(steps) {
+		return builtFixtures.paths[keys[from]]
+	}
+	path := filepath.Join(fixturesDir(t), "building.db")
+	// A build a failed step cut short leaves its files behind.
+	for _, left := range []string{path, path + "-journal"} {
+		if err := os.RemoveAll(left); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if from >= 0 {
+		writeWholeFile(t, path, wholeFile(t, builtFixtures.paths[keys[from]]))
+	}
+	// Every statement commits on its own, so the file is whole between them.
+	keep := func(built int) {
+		finished := filepath.Join(fixturesDir(t), keys[built]+".db")
+		writeWholeFile(t, finished, wholeFile(t, path))
+		builtFixtures.paths[keys[built]] = finished
 	}
 	withRawDB(t, path, func(db *sql.DB) {
 		if from < 0 {
 			seedLayout3(t, db)
 			from = 0
+			keep(0)
 		}
-		for _, m := range steps[from:] {
+		for i, m := range steps[from:] {
 			if m.DDL != "" {
 				if _, err := db.Exec(m.DDL); err != nil {
 					t.Fatalf("exec %q: %v", m.DDL, err)
@@ -434,10 +449,12 @@ func builtFixture(t *testing.T, steps []migration) string {
 			if _, err := db.Exec(`UPDATE layout SET version = ? WHERE id = 1`, m.To); err != nil {
 				t.Fatalf("stamp layout %d: %v", m.To, err)
 			}
+			if built := from + i + 1; built%fixtureStop == 0 || built == len(steps) {
+				keep(built)
+			}
 		}
 	})
-	builtFixtures.paths[key] = path
-	return path
+	return builtFixtures.paths[keys[len(steps)]]
 }
 
 // seedLayout3 writes the frozen layout-3 schema and its seed rows, a
@@ -525,79 +542,58 @@ func recordFor(log *dlog.TestLogger, operation, level, message string) (dlog.Rec
 // backlog.
 
 func TestTheMigrationMintsAnIdentityForASessionRowThatCarriesNone(t *testing.T) {
-	// Arrange — the residue: a session row filed with no host identity.
-	path := layout3Fixture(t)
-	seedIdentitylessSession(t, path)
-
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-3 database: %v", err)
-	}
-	defer handle.Close()
+	s := identitylessRows.open(t)
 
 	// Assert
-	s := handle.(*store)
-	got := scalar[string](t, s, `SELECT host_session_id FROM sessions WHERE workspace_id = 'ws-layout3'`)
+	got := scalar[string](t, s, `SELECT host_session_id FROM sessions WHERE workspace_id = 'ws-identityless'`)
 	if got == "" {
 		t.Fatalf("the healed session still carries no host session id")
 	}
 }
 
 func TestTheMintedIdentityHasTheShapeTheDaemonMints(t *testing.T) {
-	// Arrange
-	path := layout3Fixture(t)
-	seedIdentitylessSession(t, path)
-
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-3 database: %v", err)
-	}
-	defer handle.Close()
+	s := identitylessRows.open(t)
 
 	// Assert — sixteen lowercase hex characters, exactly NewHostSessionID's shape.
-	s := handle.(*store)
-	got := scalar[string](t, s, `SELECT host_session_id FROM sessions WHERE workspace_id = 'ws-layout3'`)
+	got := scalar[string](t, s, `SELECT host_session_id FROM sessions WHERE workspace_id = 'ws-identityless'`)
 	if !regexp.MustCompile(`^[0-9a-f]{16}$`).MatchString(got) {
 		t.Fatalf("the minted identity = %q, want sixteen lowercase hex characters", got)
 	}
 }
 
-func TestTheMigrationLeavesAnIdentityItAlreadyCarriesAlone(t *testing.T) {
-	// Arrange — a session row that already names its identity.
-	path := layout3Fixture(t)
-	execRaw(t, path, `INSERT INTO sessions (workspace_id, host_session_id, vendor_session_id, config_dir, model, permission_mode, started_at, last_engagement_at)
-		VALUES ('ws-layout3', 'kept-identity', 'vendor-1', '/root/.claude', 'opus', 'default', 1, 1)`)
+// keptIdentityRows is a session row that already names its identity.
+var keptIdentityRows = commonCarry.rows("a session with an identity", 3, func(_ *testing.T, write rowWriter) {
+	ordinaryWorkspace(write, "ws-identified")
+	write(`INSERT INTO sessions (workspace_id, host_session_id, vendor_session_id, config_dir, model, permission_mode, started_at, last_engagement_at)
+		VALUES ('ws-identified', 'kept-identity', 'vendor-1', '/root/.claude', 'opus', 'default', 1, 1)`)
+})
 
+func TestTheMigrationLeavesAnIdentityItAlreadyCarriesAlone(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-3 database: %v", err)
-	}
-	defer handle.Close()
+	s := keptIdentityRows.open(t)
 
 	// Assert
-	s := handle.(*store)
-	if got := scalar[string](t, s, `SELECT host_session_id FROM sessions WHERE workspace_id = 'ws-layout3'`); got != "kept-identity" {
+	if got := scalar[string](t, s, `SELECT host_session_id FROM sessions WHERE workspace_id = 'ws-identified'`); got != "kept-identity" {
 		t.Fatalf("host_session_id after the migration = %q, want it left alone", got)
 	}
 }
 
-// seedIdentitylessSession files the residue row directly, because PutSession
-// refuses to produce one.
-func seedIdentitylessSession(t *testing.T, path string) {
-	t.Helper()
-	execRaw(t, path, `INSERT INTO sessions (workspace_id, host_session_id, vendor_session_id, config_dir, model, permission_mode, started_at, last_engagement_at)
-		VALUES ('ws-layout3', '', '', '/root/.claude', 'opus', 'default', 1, 1)`)
-}
+// identitylessRows is the residue: a session row filed with no host identity.
+// It is written directly, because PutSession refuses to produce one.
+var identitylessRows = commonCarry.rows("a session with no identity", 3, func(_ *testing.T, write rowWriter) {
+	ordinaryWorkspace(write, "ws-identityless")
+	write(`INSERT INTO sessions (workspace_id, host_session_id, vendor_session_id, config_dir, model, permission_mode, started_at, last_engagement_at)
+		VALUES ('ws-identityless', '', '', '/root/.claude', 'opus', 'default', 1, 1)`)
+})
 
 func TestTheMigrationAddsTheSelectedAccountRootColumn(t *testing.T) {
 	// Arrange — a file written before anybody could choose an account root.
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -620,7 +616,7 @@ func TestTheMigrationAddsTheSpawnedShimPidColumn(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -643,7 +639,7 @@ func TestTheMigratedRowsCarryNoOutstandingSpawn(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -666,7 +662,7 @@ func TestTheMigrationAddsTheLastActivityAtColumn(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -689,7 +685,7 @@ func TestTheMigratedRowsCarryNoActivity(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -712,7 +708,7 @@ func TestTheMigrationAddsTheIdempotencyAcceptedAtColumn(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -727,47 +723,43 @@ func TestTheMigrationAddsTheIdempotencyAcceptedAtColumn(t *testing.T) {
 	}
 }
 
+// claimRows is three claims, each of a turn of its own: one whose turn was
+// recorded, one whose prompt was held, and one the queue never took.
+var claimRows = commonCarry.rows("claims with and without evidence", 3, func(_ *testing.T, write rowWriter) {
+	ordinaryWorkspace(write, "ws-claims")
+	for _, claim := range []string{"recorded", "held", "untaken"} {
+		write(`INSERT INTO idempotency_keys (workspace_id, idempotency_key, turn_id, claimed_at) VALUES ('ws-claims', 'key-' || ?, 'claim-' || ?, 1)`, claim, claim)
+	}
+	write(`INSERT INTO turns (id, workspace_id, text, origin, displaced, started_at) VALUES ('claim-recorded', 'ws-claims', 'hi', 'emacs', 0, 1)`)
+	write(`INSERT INTO held_prompts (turn_id, workspace_id, said, origin, accepted, queued_at) VALUES ('claim-held', 'ws-claims', x'', 'emacs', 0, 1)`)
+})
+
 // TestTheMigrationStampsOnlyAClaimTheQueueTook pins the layout-11 backfill: a
 // claim is stamped accepted only on durable evidence the queue took it, and a
 // claim with none is left unaccepted so its retry is re-driven.
 func TestTheMigrationStampsOnlyAClaimTheQueueTook(t *testing.T) {
 	tests := []struct {
 		name         string
-		evidence     string
+		key          string
 		wantAccepted int
 	}{
-		{name: "a claim whose turn was recorded", evidence: `INSERT INTO turns (id, workspace_id, text, origin, displaced, started_at) VALUES ('turn-1', 'ws-layout3', 'hi', 'emacs', 0, 1)`, wantAccepted: 1},
-		{name: "a claim whose prompt was held", evidence: `INSERT INTO held_prompts (turn_id, workspace_id, said, origin, accepted, queued_at) VALUES ('turn-1', 'ws-layout3', x'', 'emacs', 0, 1)`, wantAccepted: 1},
-		{name: "a claim the queue never took", evidence: ``, wantAccepted: 0},
+		{name: "a claim whose turn was recorded", key: "key-recorded", wantAccepted: 1},
+		{name: "a claim whose prompt was held", key: "key-held", wantAccepted: 1},
+		{name: "a claim the queue never took", key: "key-untaken", wantAccepted: 0},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			// Arrange
-			path := layout3Fixture(t)
-			withRawDB(t, path, func(db *sql.DB) {
-				if _, err := db.Exec(`INSERT INTO idempotency_keys (workspace_id, idempotency_key, turn_id, claimed_at) VALUES ('ws-layout3', 'key-1', 'turn-1', 1)`); err != nil {
-					t.Fatalf("seed the claim: %v", err)
-				}
-				if tc.evidence == "" {
-					return
-				}
-				if _, err := db.Exec(tc.evidence); err != nil {
-					t.Fatalf("seed the evidence: %v", err)
-				}
-			})
-
 			// Act
-			handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-			if err != nil {
-				t.Fatalf("Open on a layout-3 database: %v", err)
-			}
-			defer handle.Close()
+			s := claimRows.open(t)
 
 			// Assert
-			got := scalar[int](t, handle.(*store),
-				`SELECT count(*) FROM idempotency_keys WHERE accepted_at IS NOT NULL`)
+			if got := scalar[int](t, s, `SELECT count(*) FROM idempotency_keys WHERE idempotency_key = ?`, tc.key); got != 1 {
+				t.Fatalf("the carried file holds %d claims %q, want its one", got, tc.key)
+			}
+			got := scalar[int](t, s,
+				`SELECT count(*) FROM idempotency_keys WHERE accepted_at IS NOT NULL AND idempotency_key = ?`, tc.key)
 			if got != tc.wantAccepted {
-				t.Fatalf("%d claims stamped accepted, want %d", got, tc.wantAccepted)
+				t.Fatalf("%d claims %q stamped accepted, want %d", got, tc.key, tc.wantAccepted)
 			}
 		})
 	}
@@ -781,7 +773,7 @@ func TestTheMigrationAddsTheHeldPromptDeliveryColumn(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -800,7 +792,7 @@ func TestTheMigrationAddsTheMergeRolloutHoldTable(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -819,7 +811,7 @@ func TestTheMigrationAddsTheArrivalWaitsTable(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -838,7 +830,7 @@ func TestTheMigrationAddsTheMergeQueueFrontColumn(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -857,7 +849,7 @@ func TestTheMigrationAddsTheMergeQueueReturnRankColumn(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -876,7 +868,7 @@ func TestTheMigrationAddsTheMergeQueuePauserWorkspaceColumn(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -895,7 +887,7 @@ func TestTheMigrationAddsTheMergeQueueDeployCheckColumns(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -915,7 +907,7 @@ func TestTheMigrationAddsTheLinkOwnershipColumnAndTheSlackOriginsTable(t *testin
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -931,27 +923,22 @@ func TestTheMigrationAddsTheLinkOwnershipColumnAndTheSlackOriginsTable(t *testin
 	}
 }
 
+// oldHoldRows is a hold written at layout 3, before delivery, coalescing and
+// held acts existed.
+var oldHoldRows = commonCarry.rows("a held prompt", 3, func(_ *testing.T, write rowWriter) {
+	ordinaryWorkspace(write, "ws-old-hold")
+	write(`INSERT INTO held_prompts (turn_id, workspace_id, said, origin, accepted, queued_at) VALUES ('old-hold', 'ws-old-hold', x'', 'emacs', 0, 1)`)
+})
+
 // TestTheMigratedHeldPromptsAreOrdinary pins the layout-12 default: no build
 // before it could hold a prompt any other way, so every migrated row reads as
 // the ordinary delivery.
 func TestTheMigratedHeldPromptsAreOrdinary(t *testing.T) {
-	// Arrange — a hold written before delivery existed.
-	path := layout3Fixture(t)
-	withRawDB(t, path, func(db *sql.DB) {
-		if _, err := db.Exec(`INSERT INTO held_prompts (turn_id, workspace_id, said, origin, accepted, queued_at) VALUES ('turn-1', 'ws-layout3', x'', 'emacs', 0, 1)`); err != nil {
-			t.Fatalf("seed the hold: %v", err)
-		}
-	})
-
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-3 database: %v", err)
-	}
-	defer handle.Close()
+	s := oldHoldRows.open(t)
 
 	// Assert
-	got := scalar[int](t, handle.(*store), `SELECT delivery FROM held_prompts WHERE turn_id = 'turn-1'`)
+	got := scalar[int](t, s, `SELECT delivery FROM held_prompts WHERE turn_id = 'old-hold'`)
 	if got != int(DeliveryOrdinary) {
 		t.Fatalf("migrated delivery = %d, want the ordinary %d", got, DeliveryOrdinary)
 	}
@@ -963,7 +950,7 @@ func TestTheMigrationAddsTheHeldActAndCoalescedColumns(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -979,24 +966,12 @@ func TestTheMigrationAddsTheHeldActAndCoalescedColumns(t *testing.T) {
 
 // TestTheMigratedHeldPromptsAreUncoalescedPrompts pins the layout-14 defaults.
 func TestTheMigratedHeldPromptsAreUncoalescedPrompts(t *testing.T) {
-	// Arrange — a hold written before the columns existed.
-	path := layout3Fixture(t)
-	withRawDB(t, path, func(db *sql.DB) {
-		if _, err := db.Exec(`INSERT INTO held_prompts (turn_id, workspace_id, said, origin, accepted, queued_at) VALUES ('turn-1', 'ws-layout3', x'', 'emacs', 0, 1)`); err != nil {
-			t.Fatalf("seed the hold: %v", err)
-		}
-	})
-
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-3 database: %v", err)
-	}
-	defer handle.Close()
+	s := oldHoldRows.open(t)
 
 	// Assert
-	coalesced := scalar[int](t, handle.(*store), `SELECT coalesced FROM held_prompts WHERE turn_id = 'turn-1'`)
-	acts := scalar[int](t, handle.(*store), `SELECT count(*) FROM held_prompts WHERE turn_id = 'turn-1' AND act_kind IS NULL`)
+	coalesced := scalar[int](t, s, `SELECT coalesced FROM held_prompts WHERE turn_id = 'old-hold'`)
+	acts := scalar[int](t, s, `SELECT count(*) FROM held_prompts WHERE turn_id = 'old-hold' AND act_kind IS NULL`)
 	if coalesced != 0 || acts != 1 {
 		t.Fatalf("migrated row coalesced=%d with-no-act=%d, want 0 and 1", coalesced, acts)
 	}
@@ -1312,7 +1287,7 @@ func TestTheMigrationAddsTheLifecycleHooksFacts(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -1333,7 +1308,7 @@ func TestTheMigrationDropsTheDaemonsSlackPosts(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -1419,7 +1394,7 @@ func TestTheMigrationAddsTheMergeQueueWaitColumns(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -1664,18 +1639,16 @@ func masterOf(t *testing.T, path string) []string {
 // shared build runs every step on one connection, and must write exactly what
 // a raw connection per statement wrote, seed rows included.
 func TestAFixtureBuiltOnceMatchesOneBuiltStatementByStatement(t *testing.T) {
+	want, built := layout3Fixture(t), 0
 	for _, version := range []int{3, stepNamed(t, "workspaces_backlogged") - 1, migrations[len(migrations)-1].To} {
 		t.Run(fmt.Sprintf("layout %d", version), func(t *testing.T) {
-			// Arrange
-			want := layout3Fixture(t)
-			for _, m := range migrations {
-				if m.To > version {
-					break
-				}
-				if m.DDL != "" {
+			// Arrange: want goes on from the layout before, one raw
+			// connection per statement.
+			for ; built < len(migrations) && migrations[built].To <= version; built++ {
+				if m := migrations[built]; m.DDL != "" {
 					execRaw(t, want, m.DDL)
 				}
-				stampRaw(t, want, m.To)
+				stampRaw(t, want, migrations[built].To)
 			}
 
 			// Act

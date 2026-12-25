@@ -120,21 +120,19 @@ func sameSubsection(a, b *SubsectionID) bool {
 	return *a == *b
 }
 
-func TestTheArrangementMigrationPlacesRepositoriesInTheirOldDrawnOrder(t *testing.T) {
-	// Arrange -- the roster drew repositories by name before they had a place.
-	path := layout3Fixture(t)
-	execRaw(t, path, `INSERT INTO repositories (id, dir, name, default_branch) VALUES ('repo-z', '/tmp/z', 'zeta', 'master')`)
-	execRaw(t, path, `INSERT INTO repositories (id, dir, name, default_branch) VALUES ('repo-a', '/tmp/a', 'alpha', 'master')`)
+// unplacedRepositoryRows is repositories from before they had a place, when the
+// roster drew them by name.
+var unplacedRepositoryRows = orderCarry.rows("repositories before places", 3, func(_ *testing.T, write rowWriter) {
+	write(`INSERT INTO repositories (id, dir, name, default_branch) VALUES ('repo-z', '/tmp/z', 'zeta', 'master')`)
+	write(`INSERT INTO repositories (id, dir, name, default_branch) VALUES ('repo-a', '/tmp/a', 'alpha', 'master')`)
+})
 
+func TestTheArrangementMigrationPlacesRepositoriesInTheirOldDrawnOrder(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-3 database: %v", err)
-	}
-	defer handle.Close()
+	s := unplacedRepositoryRows.open(t)
 
 	// Assert
-	if got, want := repositoryNames(t, handle.(*store)), []string{"alpha", "repo", "zeta"}; !slices.Equal(got, want) {
+	if got, want := repositoryNames(t, s), []string{"alpha", "repo", "zeta"}; !slices.Equal(got, want) {
 		t.Fatalf("repository order after the migration = %v, want %v", got, want)
 	}
 }
@@ -144,7 +142,7 @@ func TestTheArrangementMigrationsLeaveNoSubsectionsTable(t *testing.T) {
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
@@ -162,7 +160,7 @@ func TestTheArrangementMigrationLeavesEveryWorkspaceInNoSubsection(t *testing.T)
 	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open on a layout-3 database: %v", err)
 	}

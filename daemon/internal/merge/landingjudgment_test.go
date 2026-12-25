@@ -18,7 +18,7 @@ func recordLandings(t *testing.T, h *harness, landed map[ids.WorkspaceID]time.Ti
 	for ws, at := range landed {
 		landing := wsm.MergeLanding{Repo: scopedKey(h), Head: "head-" + string(ws), Path: wsm.LandingThroughQueue,
 			Branch: "branch-" + string(ws), Workspace: ws, WorkspaceName: string(ws), LandedAt: at}
-		if _, err := h.db.checks.RecordMergeLanding(context.Background(), landing); err != nil {
+		if _, err := h.db.checks().RecordMergeLanding(context.Background(), landing); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -51,8 +51,8 @@ samples). The rows overlap.
    item 3 cannot be measured.
 3. **What a test daemon does while it serves.** The largest part left. Measured
    once item 2 lands; production causes go to `production-performance`.
-4. **`internal/wsm` after item 1.** What remains is migrations run by the tests
-   about migrations.
+4. **`internal/wsm` after item 1, then the unit packages that open a state
+   database.** Done by `cheap-state-tests`; "The state database's tests" below.
 5. **Fewer fresh daemons.** Waits for the list of integration tests that stay,
    from `test-tier-moves`.
 6. **e2e worlds:** ten `NewWorld` and eight lifecycle worlds, each with a store,
@@ -60,3 +60,38 @@ samples). The rows overlap.
 7. **The store's, sidecar's and shim's harnesses, and compiled fixtures.**
 
 Items 1 and 2 are independent, so they are built side by side.
+
+## The state database's tests, 2026-12-24
+
+One day of merge gates, CPU-seconds a run, before item 1 reached them, and where
+each package's setup went:
+
+| Package | CPU-s a run | What was setup |
+| --- | --- | --- |
+| `internal/wsm` | 107 on a loaded host, 83 of it inside tests | Migration cases 42 (183 tests), other cases 25 (1,915), cases on a file 15, mostly fresh schemas |
+| `internal/merge` | 21 | A state database opened by each of about 1,000 harnesses, and none closed |
+| `internal/server` | 9.5 | None found: no state database, 1,708 tests at 5 to 6 ms, each serving real handlers |
+| `cmd/zettel` | 8.8 | About 15 boot tests at 0.3 each, a fresh schema (item 1) |
+| `internal/deploy` | 5.3 | None found: whole deploys over fakes and small files, 13 ms a case |
+| `internal/rollout` | 5.2 | Three tests at 0.3, a fresh schema (item 1) |
+| `cmd/zettel-wsm-probe` | 3.6 | One test at 3, a fresh schema (item 1) |
+| `internal/boot` | 2.5 | Five tests at 0.3, a fresh schema (item 1) |
+| `internal/drain` | 2.2 | One test at 0.4, a fresh schema (item 1) |
+
+- The whole chain from layout 3 costs 430 ms over 263 steps. Step 222 is 139 of
+  them, and dropped columns are 55% of the whole.
+- `internal/merge` starts no child process. The short children its gate metrics
+  showed were the sampler losing the test binary's own CPU as it exited, fixed in
+  `testrun/internal/cores/testcpu.go`.
+
+Measured, or read, and not done:
+
+- **A cheaper production chain.** An upgrade pays about 1 ms a step, once. Step
+  222's drops as a rebuilt table would cascade into its child rows, since foreign
+  keys cannot be turned off inside the step's transaction, and editing
+  `sqlite_master` in place is unsafe.
+- **One state database for many cases.** Opening one in memory costs 2.4 ms and
+  closing it nothing measurable, against the isolation every case would lose.
+- **The ten or so cases that still carry a file alone** (a daemon-wide hold, a
+  deploying merge, a recorded violation): 0.2 to 0.4 s each, about 2 s in all.
+  Each needs a file no other case can share.

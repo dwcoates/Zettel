@@ -96,6 +96,41 @@ func TestMarkedScanAnswersThisUsersMarkedProcessesAndTheirCPU(t *testing.T) {
 	}
 }
 
+func TestMarkedScanReadsAParentsCPUBeforeItsChilds(t *testing.T) {
+	// Arrange: the kernel lists the child first, and the parent reaps it the
+	// moment the scan has read either one's CPU.
+	start := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	f := &fakeMarked{
+		pids: []int{20, 10},
+		records: map[int]procRecord{
+			10: {Ppid: 1, UID: 501, Start: start},
+			20: {Ppid: 10, UID: 501, Start: start.Add(time.Second)},
+		},
+		args: map[int][]byte{
+			10: procArgsBuf(1, "/bin/sh", "sh", "MARK=7"),
+			20: procArgsBuf(1, "/bin/sh", "sh", "MARK=7"),
+		},
+		cpu:    map[int][2]float64{10: {1, 0}, 20: {2, 0}},
+		cpuErr: map[int]error{},
+	}
+	m := f.scanner()
+	read := m.k.rusage
+	m.k.rusage = func(pid int) (float64, float64, error) {
+		own, children, err := read(pid)
+		f.cpu[10], f.cpuErr[20] = [2]float64{1, 2}, syscall.ESRCH
+		return own, children, err
+	}
+
+	// Act
+	got, err := m.Scan()
+
+	// Assert: the child's 2 seconds are not answered under both.
+	want := []Usage{{Pid: 10, Ppid: 1, Start: start, Mark: "7", Program: "sh", Own: 1}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("Scan() = %+v, %v; want %+v", got, err, want)
+	}
+}
+
 func TestMarkedScanAnswersEachProcessesMarkValueFromItsOneRead(t *testing.T) {
 	// Arrange: two trees carry the mark with different values.
 	start := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)

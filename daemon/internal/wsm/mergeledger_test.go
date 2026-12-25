@@ -683,26 +683,25 @@ func TestTheLedgerReadStillRefusesARoundSettledAndHeld(t *testing.T) {
 	}
 }
 
-func TestTheMigrationRepairsAStoredSettledAndHeldRoundThenRefusesAnother(t *testing.T) {
-	// Arrange: a layout-169 file holding the row the orphan sweep left.
-	path := fixtureAt(t, 169)
-	lease := NewLeaseID()
-	execRaw(t, path, `INSERT INTO merge_ledger (lease_id, workspace_id, opened_at) VALUES (?, ?, 0)`, lease, fixtureWorkspaceID)
-	execRaw(t, path, `INSERT INTO merge_tab_intervals (lease_id, round, kind, started_at, ended_at, outcome, held_since) VALUES (?, 3, 'fixes', 1, 3, 'abandoned', 2)`, lease)
+// settledAndHeldRows is the row the orphan sweep left: a round both settled and
+// held.
+var settledAndHeldRows = commonCarry.rows("a settled and held round", 169, func(_ *testing.T, write rowWriter) {
+	write(`INSERT INTO workspaces (id, repo_id, dir, name, branch, parent_branch, closed, attention, is_current, created_at, place)
+		VALUES ('ws-settled-held', 'repo-1', '/tmp/ws-settled-held', 'ws-settled-held', 'ws-settled-held', 'master', 0, 0, 0, 1, 70)`)
+	write(`INSERT INTO merge_ledger (lease_id, workspace_id, opened_at) VALUES ('settled-held', 'ws-settled-held', 0)`)
+	write(`INSERT INTO merge_tab_intervals (lease_id, round, kind, started_at, ended_at, outcome, held_since) VALUES ('settled-held', 3, 'fixes', 1, 3, 'abandoned', 2)`)
+})
 
+func TestTheMigrationRepairsAStoredSettledAndHeldRoundThenRefusesAnother(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-169 database: %v", err)
-	}
-	defer handle.Close()
+	s := settledAndHeldRows.open(t)
 
 	// Assert
-	ledgers, err := handle.MergeLedger(context.Background(), fixtureWorkspaceID)
+	ledgers, err := s.MergeLedger(context.Background(), "ws-settled-held")
 	if err != nil || len(ledgers) != 1 || ledgers[0].Intervals[0].HeldSince != nil || ledgers[0].Intervals[0].EndedAt == nil {
 		t.Fatalf("MergeLedger = %+v, %v; want the round settled with no hold", ledgers, err)
 	}
-	if _, err := handle.(*store).db().Exec(`UPDATE merge_tab_intervals SET held_since = 4 WHERE lease_id = ?`, lease); err == nil {
+	if _, err := s.db().Exec(`UPDATE merge_tab_intervals SET held_since = 4 WHERE lease_id = 'settled-held'`); err == nil {
 		t.Fatal("the migrated file took a hold on a settled round, want layout 174's trigger to refuse it")
 	}
 }

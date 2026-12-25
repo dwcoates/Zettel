@@ -48,6 +48,112 @@ func TestTestsCPUCountsEveryCPUSecondOnce(t *testing.T) {
 			want: 2.5,
 		},
 		{
+			name: "a child gone from the scan before its parent reaped it stays counted",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2, 0)},
+				{proc(10, 1, 1, 0)},
+			},
+			want: 2,
+		},
+		{
+			name: "a child reaped reads after it left the scan is counted once",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2, 0)},
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 2.5)},
+			},
+			want: 2.5,
+		},
+		{
+			name: "a child whose parent ended without a read seeing it reaped is counted once",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2, 0)},
+				{proc(10, 1, 1, 0)},
+				{},
+			},
+			want: 2,
+		},
+		{
+			name: "one reaped child does not stand for its sibling still exiting",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2, 0), proc(12, 10, 3, 0)},
+				{proc(10, 1, 1, 2)},
+			},
+			want: 5,
+		},
+		{
+			name: "a younger larger child reaped before its sibling still exiting leaves both counted",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2, 0), proc(12, 10, 3, 0)},
+				{proc(10, 1, 1, 3)},
+			},
+			want: 5,
+		},
+		{
+			name: "children reaped in any order over several reads are counted once",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2, 0), proc(12, 10, 3, 0)},
+				{proc(10, 1, 1, 3)},
+				{proc(10, 1, 1, 5)},
+			},
+			want: 5,
+		},
+		{
+			name: "a child and its parent both reaped between two reads are counted once",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 1, 0), proc(12, 11, 2, 0)},
+				{proc(10, 1, 1, 3)},
+			},
+			want: 3,
+		},
+		{
+			name: "a child whose parent exited still owing for it is counted once when the grandparent reaps",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 1, 0), proc(12, 11, 2, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 1, 0)},
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 3)},
+			},
+			want: 3,
+		},
+		{
+			name: "a child no read saw, reaped while another exits, is counted once that one is reaped",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2, 0)},
+				{proc(10, 1, 1, 1)},
+				{proc(10, 1, 1, 3)},
+			},
+			want: 3,
+		},
+		{
+			name: "a parent's own use still counts while it owes for a child",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2, 0)},
+				{proc(10, 1, 1.5, 0)},
+			},
+			want: 2.5,
+		},
+		{
+			name: "a reaped child whose use the kernel rounded down is counted once",
+			scans: [][]proctable.Usage{
+				{proc(10, 1, 1, 0)},
+				{proc(10, 1, 1, 0), proc(11, 10, 2, 0)},
+				{proc(10, 1, 1, 1.9999999999)},
+			},
+			want: 2,
+		},
+		{
 			name: "a child that lived and was reaped between two reads is counted in its parent",
 			scans: [][]proctable.Usage{
 				{proc(10, 1, 1, 0)},
@@ -86,9 +192,13 @@ func TestTestsCPUCountsEveryCPUSecondOnce(t *testing.T) {
 			// Act
 			var got float64
 			for range tc.scans {
+				last := got
 				var err error
 				if got, err = a.Read(); err != nil {
 					t.Fatal(err)
+				}
+				if got < last {
+					t.Fatalf("Read() fell from %v to %v; want no read below the last", last, got)
 				}
 			}
 
@@ -147,6 +257,15 @@ func TestTestsCPUReadByMarkSplitsEachIntervalByMark(t *testing.T) {
 				{marked("a", 10, 1, 1, 2.5)},
 			},
 			want: []map[string]float64{{}, {"a": 2}, {"a": 0.5}},
+		},
+		{
+			name: "a child of another mark keeps its use under its own when its parent reaps it",
+			scans: [][]proctable.Usage{
+				{marked("a", 10, 1, 1, 0)},
+				{marked("a", 10, 1, 1, 0), marked("b", 11, 10, 2, 0)},
+				{marked("a", 10, 1, 1, 2.5)},
+			},
+			want: []map[string]float64{{}, {"a": 0, "b": 2}, {"a": 0.5}},
 		},
 		{
 			name: "a new process adds all it used to its mark",
@@ -306,6 +425,15 @@ func TestTestsCPUReadGrowthByMarkSplitsEachMarksCPUByProgram(t *testing.T) {
 			// The second read: git 1. The third: the daemon reaped git's 3.5,
 			// of which 3 was already counted.
 			want: map[string]float64{"zettel": 0.5},
+		},
+		{
+			name: "a child still exiting takes nothing off its parent's program",
+			scans: [][]proctable.Usage{
+				{program(marked("a", 11, 1, 1, 0), "testrun")},
+				{program(marked("a", 11, 1, 1, 0), "testrun"), program(marked("a", 12, 11, 20, 0), "_.test")},
+				{program(marked("a", 11, 1, 1, 0), "testrun")},
+			},
+			want: map[string]float64{"testrun": 0},
 		},
 	}
 	for _, tc := range cases {

@@ -8,6 +8,7 @@ import (
 
 	"zettel/daemon/internal/tempdirs/tempdirstest"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
 	"zettel/daemon/internal/wsrecord"
 )
 
@@ -18,11 +19,7 @@ func TestTheReaderReadsWhatWsmWrites(t *testing.T) {
 	// Arrange
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "wsm.db")
-	db, err := wsm.Open(ctx, path, wsm.WithUnsyncedWrites(), wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := wsmtest.OpenFile(t, path, wsm.WithTemporaryGuard(tempdirstest.Guard(t)))
 	if _, _, err := db.RegisterWorkspace(ctx, "/repo", wsm.RegisterFacts{Name: "repo", Branch: "master", RepoDir: "/repo", DefaultBranch: "master"}); err != nil {
 		t.Fatal(err)
 	}

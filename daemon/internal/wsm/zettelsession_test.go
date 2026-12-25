@@ -130,12 +130,12 @@ func TestAStoredSessionWithAnUnknownCauseIsADecodeError(t *testing.T) {
 
 func TestTheMigrationAddsTheZettelSessionTable(t *testing.T) {
 	// Arrange
-	path := fixtureAt(t, 20)
+	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
-		t.Fatalf("Open on a layout-20 database: %v", err)
+		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
 	defer handle.Close()
 
@@ -160,13 +160,13 @@ func TestZettelSessionLogContextNamesEveryFact(t *testing.T) {
 }
 
 func TestTheMigrationDropsTheSessionsTrafficColumns(t *testing.T) {
-	// Arrange: a layout-25 file, whose session table still counts traffic.
-	path := fixtureAt(t, 25)
+	// Arrange: the chain adds the traffic columns at layout 21 and drops them at 26.
+	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
-		t.Fatalf("Open on a layout-25 database: %v", err)
+		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
 	if err := handle.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
@@ -178,18 +178,14 @@ func TestTheMigrationDropsTheSessionsTrafficColumns(t *testing.T) {
 	}
 }
 
-func TestTheMigrationKeepsTheStandingSession(t *testing.T) {
-	// Arrange: a layout-25 file holding a session with traffic counted.
-	path := fixtureAt(t, 25)
-	execRaw(t, path, `INSERT INTO zettel_session (id, started_at, began, bytes_received, bytes_sent) VALUES (1, ?, 'login', 900, 90)`, sqlrows.Nanos(sessionAt))
+// standingSessionRows is a session with traffic counted.
+var standingSessionRows = commonCarry.rows("a Zettel session with traffic", 25, func(_ *testing.T, write rowWriter) {
+	write(`INSERT INTO zettel_session (id, started_at, began, bytes_received, bytes_sent) VALUES (1, ?, 'login', 900, 90)`, sqlrows.Nanos(sessionAt))
+})
 
+func TestTheMigrationKeepsTheStandingSession(t *testing.T) {
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
-	if err != nil {
-		t.Fatalf("Open on a layout-25 database: %v", err)
-	}
-	defer handle.Close()
-	got, found, err := handle.(*store).ZettelSession(context.Background())
+	got, found, err := standingSessionRows.open(t).ZettelSession(context.Background())
 
 	// Assert
 	want := ZettelSession{StartedAt: sessionAt, Began: SessionBeganLogin}
@@ -201,10 +197,10 @@ func TestTheMigrationKeepsTheStandingSession(t *testing.T) {
 func TestAMigratedSessionTableMatchesAFreshOne(t *testing.T) {
 	// Arrange: one file migrated from before the table existed, one created
 	// at this build's layout.
-	migrated := fixtureAt(t, 20)
-	handle, err := Open(context.Background(), migrated, WithUnsyncedWrites())
+	migrated := layout3Fixture(t)
+	handle, err := openForward(t, migrated)
 	if err != nil {
-		t.Fatalf("Open on a layout-20 database: %v", err)
+		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
 	if err := handle.Close(); err != nil {
 		t.Fatalf("Close: %v", err)

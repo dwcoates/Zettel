@@ -49,10 +49,10 @@ func TestTheRetiredColumnsStepDropsEveryRetiredColumn(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.table+"."+tt.column, func(t *testing.T) {
 			// Arrange
-			path := fixtureAt(t, stepNamed(t, "retired_columns_dropped")-1)
+			path := layout3Fixture(t)
 
 			// Act
-			openMigrated(t, path)
+			migrateInPlace(t, path)
 
 			// Assert
 			columns := strings.Split(tableColumns(t, path, tt.table), ",")
@@ -95,8 +95,8 @@ func TestAMigratedFileMatchesAFreshOneOnceTheRetiredColumnsAreDropped(t *testing
 	for _, table := range []string{"workspaces", "sidebar_view"} {
 		t.Run(table, func(t *testing.T) {
 			// Arrange
-			migrated := fixtureAt(t, stepNamed(t, "retired_columns_dropped")-1)
-			openMigrated(t, migrated)
+			migrated := layout3Fixture(t)
+			migrateInPlace(t, migrated)
 			fresh := filepath.Join(t.TempDir(), "fresh.db")
 			openMigrated(t, fresh)
 

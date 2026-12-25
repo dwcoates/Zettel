@@ -1891,13 +1891,13 @@ func TestSetRepositoryFoldedRefusesAnUnknownRepository(t *testing.T) {
 // TestTheMigrationsLeaveNoRepositoriesFoldedColumn pins the layout-244
 // contract: the repository's fold is its lead's children_folded.
 func TestTheMigrationsLeaveNoRepositoriesFoldedColumn(t *testing.T) {
-	// Arrange — a file the build at layout 16 left.
-	path := fixtureAt(t, 16)
+	// Arrange — a file from before it.
+	path := layout3Fixture(t)
 
 	// Act
-	handle, err := Open(context.Background(), path, WithUnsyncedWrites())
+	handle, err := openForward(t, path)
 	if err != nil {
-		t.Fatalf("Open on a layout-16 database: %v", err)
+		t.Fatalf("Open on a layout-3 database: %v", err)
 	}
 	defer handle.Close()
 

@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"testing"
-
-	"zettel/daemon/internal/dlog"
 )
 
 // nameOf reads WS's display name, failing the test on an error.
@@ -139,7 +137,7 @@ func migratedNamesFile(t *testing.T, step string, rows ...string) (DB, string) {
 	for _, row := range rows {
 		execRaw(t, path, row)
 	}
-	db, err := Open(context.Background(), path, WithUnsyncedWrites(), WithLogger(dlog.NewTestLogger()))
+	db, err := openForward(t, path)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}

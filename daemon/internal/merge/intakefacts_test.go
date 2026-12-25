@@ -221,7 +221,7 @@ func TestTheIntakesWindowEndsAtALogSiteMark(t *testing.T) {
 	if err != nil {
 		t.Fatalf("intakeBrief = %v", err)
 	}
-	edge, err := h.db.checks.LogSiteEdgeAt(context.Background(), window.Through)
+	edge, err := h.db.checks().LogSiteEdgeAt(context.Background(), window.Through)
 	if err != nil || edge != wsm.LogSiteEdgeMark {
 		t.Fatalf("LogSiteEdgeAt(%v) = (%v, %v), want the window's end a mark", window.Through, edge, err)
 	}

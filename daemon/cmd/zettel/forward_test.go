@@ -27,6 +27,7 @@ import (
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
+	"zettel/daemon/internal/wsm/wsmtest"
 )
 
 // recordingRelay is a workspace.HostRelay that records feed tail returns and
@@ -791,11 +792,7 @@ func TestVerbsForwarderStatus(t *testing.T) {
 // a fresh in-memory state client.
 func boundReports(t *testing.T) (*reportsForwarder, wsm.DB, *dlog.TestSurfaces) {
 	t.Helper()
-	db, err := wsm.OpenInMemory(context.Background())
-	if err != nil {
-		t.Fatalf("OpenInMemory: %v", err)
-	}
-	t.Cleanup(func() { db.Close() })
+	db := wsmtest.OpenMemory(t)
 	logs := dlog.NewTestSurfaces()
 	f := &reportsForwarder{}
 	f.bind(landingreports.New(landingreports.Deps{DB: db, Log: logs}))

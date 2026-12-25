@@ -524,6 +524,45 @@ func contractSteps() []migration {
 	return out
 }
 
+// handover is what one join of an old file, and the takeover after it on the
+// same handle, left in the file.
+type handover struct {
+	// joined is the file's shape while the join's contracts are still owed.
+	joined map[string][]string
+	// failed is what stopped the takeover after the join, and nil when it ended.
+	failed error
+	// takenOver and stamp are the file once the contracts ran.
+	takenOver map[string][]string
+	stamp     layoutStamp
+}
+
+// handovers holds the handover from each layout, so the tests that read its two
+// halves carry each file ONCE between them. What it holds is only read.
+var handovers = map[int]handover{}
+
+// handoverFrom joins the file a build at layout left, then takes it over.
+func handoverFrom(t *testing.T, layout int) handover {
+	t.Helper()
+	if done, ok := handovers[layout]; ok {
+		return done
+	}
+	path := fixtureAt(t, layout)
+	joining, err := OpenJoining(context.Background(), path, WithUnsyncedWrites())
+	if err != nil {
+		t.Fatalf("OpenJoining: %v", err)
+	}
+	defer joining.Close()
+	done := handover{joined: schemaOf(t, path)}
+	if done.failed = joining.Promote(context.Background()); done.failed == nil {
+		done.failed = joining.ApplyContracts(context.Background())
+	}
+	if done.failed == nil {
+		done.takenOver, done.stamp = schemaOf(t, path), rawStamp(t, path)
+	}
+	handovers[layout] = done
+	return done
+}
+
 // THE INVARIANT A HANDOVER RESTS ON: a joined file holds every table and
 // column of a fresh one, whatever contracts it still owes, so nothing the
 // build reads is missing while its incumbent serves.
@@ -531,18 +570,10 @@ func TestAJoinedFileHoldsEveryShapeOfAFreshOne(t *testing.T) {
 	fresh := schemaOf(t, writableStore(t))
 	for _, c := range contractSteps() {
 		t.Run("joined from just before "+c.Name, func(t *testing.T) {
-			// Arrange
-			path := fixtureAt(t, c.To-1)
-
 			// Act
-			joined, err := OpenJoining(context.Background(), path, WithUnsyncedWrites())
-			if err != nil {
-				t.Fatalf("OpenJoining: %v", err)
-			}
-			t.Cleanup(func() { joined.Close() })
+			got := handoverFrom(t, c.To-1).joined
 
 			// Assert
-			got := schemaOf(t, path)
 			for table, columns := range fresh {
 				for _, column := range columns {
 					// THE STAMP'S OWN COLUMN is the one shape the build
@@ -562,33 +593,22 @@ func TestAJoinedFileHoldsEveryShapeOfAFreshOne(t *testing.T) {
 
 // A JOIN AND A TAKEOVER END WHERE A COLD OPEN DOES: the steps a join runs
 // past its owed contracts, and the contracts the takeover then runs, leave
-// the schema the list's own order leaves.
+// the schema the list's own order leaves. The cold open is of the layout-3
+// file, whose steps up to each join's layout are the joined file's own.
 func TestAJoinThenATakeoverLeavesTheSchemaOfAColdOpen(t *testing.T) {
+	cold := layout3Fixture(t)
+	migrateInPlace(t, cold)
+	want, coldStamp := schemaOf(t, cold), rawStamp(t, cold)
 	for _, c := range contractSteps() {
 		t.Run("from just before "+c.Name, func(t *testing.T) {
-			// Arrange
-			cold, joinedPath := fixtureAt(t, c.To-1), fixtureAt(t, c.To-1)
-
 			// Act
-			handle, err := Open(context.Background(), cold, WithUnsyncedWrites())
-			if err != nil {
-				t.Fatalf("Open: %v", err)
-			}
-			t.Cleanup(func() { handle.Close() })
-			joined, err := OpenJoining(context.Background(), joinedPath, WithUnsyncedWrites())
-			if err != nil {
-				t.Fatalf("OpenJoining: %v", err)
-			}
-			t.Cleanup(func() { joined.Close() })
-			if err := joined.Promote(context.Background()); err != nil {
-				t.Fatalf("Promote: %v", err)
-			}
-			if err := joined.ApplyContracts(context.Background()); err != nil {
-				t.Fatalf("ApplyContracts: %v", err)
-			}
+			done := handoverFrom(t, c.To-1)
 
 			// Assert
-			want, got := schemaOf(t, cold), schemaOf(t, joinedPath)
+			if done.failed != nil {
+				t.Fatalf("the takeover failed: %v", done.failed)
+			}
+			got := done.takenOver
 			if len(want) != len(got) {
 				t.Fatalf("the joined file has %d tables, the cold one %d", len(got), len(want))
 			}
@@ -597,8 +617,8 @@ func TestAJoinThenATakeoverLeavesTheSchemaOfAColdOpen(t *testing.T) {
 					t.Errorf("table %s: joined %v, cold %v", table, got[table], columns)
 				}
 			}
-			if coldStamp, joinedStamp := rawStamp(t, cold), rawStamp(t, joinedPath); coldStamp != joinedStamp || coldStamp.Version != LayoutVersion {
-				t.Fatalf("stamps: cold %+v, joined %+v; want both at layout %d with nothing owed", coldStamp, joinedStamp, LayoutVersion)
+			if coldStamp != done.stamp || coldStamp.Version != LayoutVersion {
+				t.Fatalf("stamps: cold %+v, joined %+v; want both at layout %d with nothing owed", coldStamp, done.stamp, LayoutVersion)
 			}
 		})
 	}
