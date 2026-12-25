@@ -197,6 +197,25 @@ export const DEFAULT_BACKOFF_MAX_MS = 5000;
 const FRAME_HEAD_LIMIT = 200;
 
 /**
+ * What a push IS, as it arrived: its own message type, the arm its envelope
+ * sets, and the page subscription that arm addresses, where it names one. It is
+ * read off the message and never off the stream's schema, so the record of a
+ * push that is not this stream's says whose it was.
+ */
+export function pushIdentity(response: Message): { received: string; arm: string; subscription: string } {
+  let arm = "";
+  let subscription = "";
+  for (const member of Object.values(response) as unknown[]) {
+    if (typeof member !== "object" || member === null || !("case" in member)) continue;
+    arm = String(member.case);
+    const value: unknown = "value" in member ? member.value : undefined;
+    if (typeof value === "object" && value !== null && "subscription" in value) subscription = String(value.subscription);
+    break;
+  }
+  return { received: response.$typeName, arm, subscription };
+}
+
+/**
  * Open a standing stream and keep it open.
  *
  * Returns immediately; the run loop lives on its own promise chain. The handle
@@ -220,6 +239,10 @@ export function watchStream<Res extends Message>(
   let daemonMoved = false;
   /** Whether this run's owner asked for it to be reopened (`reopen()`). Reset per run. */
   let reopenAsked = false;
+  /** The last push this run read, which the record of how it ended names. Reset per run. */
+  let lastPush: Message | null = null;
+  /** How many pushes this run read. Reset per run. */
+  let pushes = 0;
   /** Resolves the current backoff wait early when the stream is cancelled. */
   let wakeFromBackoff: (() => void) | null = null;
   /** What this stream's frames are noted as in the page's work ledger. */
@@ -338,18 +361,24 @@ export function watchStream<Res extends Message>(
     );
   };
 
+  /** What this run read, for the record of an end nobody planned. */
+  const runEvidence = (): Record<string, string | number> => {
+    const last = lastPush === null ? { received: "", arm: "", subscription: "" } : pushIdentity(lastPush);
+    return { pushes, last_received: last.received, last_arm: last.arm, last_subscription: last.subscription };
+  };
+
   const reportUndrawable = (err: unknown): void => {
     const cause = errorCause(err);
     log.error("a {name} push was read and this page could not draw it; drawing the stream afresh", {
       operation: "rpc.stream-frame-undrawable",
-      context: { rpc: opts.name, cause, stack: err instanceof Error ? (err.stack ?? "") : "", backoff_ms: backoffMs },
+      context: { rpc: opts.name, cause, stack: err instanceof Error ? (err.stack ?? "") : "", backoff_ms: backoffMs, ...runEvidence() },
     }, { name: opts.name });
     ctx.failures.report(frameUndrawable(opts.name, cause));
   };
 
   const reportUnreachable = (end: StreamEnd): void => {
     const { closeCode, closeReason } = closeEvidence(end);
-    const context = { rpc: opts.name, end: end.kind, close_code: closeCode, close_reason: closeReason, backoff_ms: backoffMs };
+    const context = { rpc: opts.name, end: end.kind, close_code: closeCode, close_reason: closeReason, backoff_ms: backoffMs, ...runEvidence() };
     // AN END INSIDE AN ANNOUNCED OUTAGE IS THE ANNOUNCEMENT COMING TRUE, not
     // a failure (owner ruling, 2026-10-22): recorded at INFO, still reopened,
     // and its card still held back by the window. Past the window it is an
@@ -405,6 +434,8 @@ export function watchStream<Res extends Message>(
       endingSeen = false;
       daemonMoved = false;
       reopenAsked = false;
+      lastPush = null;
+      pushes = 0;
       // A REOPEN WAITS BEHIND THE PAGE'S IN-PLACE ADOPTION: the daemon now
       // answering would refuse it `not_yet_adopted` until that adoption
       // completes. A cancel, a move or an owner's reopen aborts the wait; a
@@ -424,6 +455,8 @@ export function watchStream<Res extends Message>(
         for await (const response of opts.open(ctx.client, controller.signal)) {
           if (cancelled) break;
           const began = performance.now();
+          lastPush = response;
+          pushes += 1;
           try {
             pageWork.run(work, () => consume(response));
           } catch (err) {

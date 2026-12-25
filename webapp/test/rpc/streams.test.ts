@@ -6,6 +6,7 @@ import {
   WatchFooterResponseSchema,
   type WatchFooterResponse,
 } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_footer_pb";
+import { WatchPageResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_watch_page_pb";
 import { FooterViewSchema } from "../../../proto/gen/ts/frontend/v1/footer_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { FailureKind } from "../../../proto/gen/ts/frontend/v1/failure_pb";
@@ -25,7 +26,7 @@ import {
 import { SUCCESSOR_HEADER, successorOf } from "../../src/rpc/moved.js";
 import { WITHHELD_HEADER } from "../../src/rpc/withheld.js";
 import { PlannedReopen } from "../../src/rpc/planned-reopen.js";
-import { watchStream, type StreamEnd } from "../../src/rpc/streams.js";
+import { pushIdentity, watchStream, type StreamEnd } from "../../src/rpc/streams.js";
 import { registerWorkspaceMoved } from "../../src/rpc/moved.js";
 import { createDaemonOrigin, type DaemonOrigin } from "../../src/rpc/daemon-origin.js";
 import { beginPage, endPage } from "../../src/page-teardown.js";
@@ -508,6 +509,78 @@ function openWithEnding(
     backoff: BACKOFF,
   });
 }
+
+describe("pushIdentity", () => {
+  it.each([
+    {
+      name: "a page's frame for one subscription",
+      push: create(WatchPageResponseSchema, { frame: { case: "push", value: { subscription: "footer-1" } } }),
+      want: { received: "zettel.v1.WatchPageResponse", arm: "push", subscription: "footer-1" },
+    },
+    {
+      name: "a page's planned ending",
+      push: create(WatchPageResponseSchema, { frame: { case: "ending", value: {} } }),
+      want: { received: "zettel.v1.WatchPageResponse", arm: "ending", subscription: "" },
+    },
+    {
+      name: "an envelope with no arm set",
+      push: create(WatchPageResponseSchema),
+      want: { received: "zettel.v1.WatchPageResponse", arm: "undefined", subscription: "" },
+    },
+    {
+      name: "a message with no envelope",
+      push: create(WorkspaceRefSchema, { id: "w" }),
+      want: { received: "workspace.v1.WorkspaceRef", arm: "", subscription: "" },
+    },
+  ])("names $name", ({ push: response, want }) => {
+    expect(pushIdentity(response)).toEqual(want);
+  });
+});
+
+describe("watchStream: what an unplanned end's record says the run read", () => {
+  /**
+   * Open one run over RUN and answer the error lines it logged. The run is
+   * handed to the stream as it is: a transport would encode every push as the
+   * rpc's own type, and a push of another type is what one case is about.
+   */
+  async function errorLinesOf(run: WatchFooterResponse[]): Promise<string[]> {
+    const lines: string[] = [];
+    setLogger(new ForwardingLogger(async () => "accepted", (level, line) => {
+      if (level === "error") lines.push(line);
+    }));
+    const { client } = scriptedClient([]);
+    const handle = watchStream(contextFor(client, new RecordingSink()), {
+      name: "WatchFooter",
+      schema: WatchFooterResponseSchema,
+      open: async function* () {
+        yield* run;
+      },
+      onPush: () => {},
+      backoff: BACKOFF,
+    });
+    await settle();
+    handle.cancel();
+    return lines;
+  }
+
+  it("names a push that is another stream's by its own type and arm", async () => {
+    // ARRANGE: the page's own envelope handed to the footer's stream.
+    const foreign = create(WatchPageResponseSchema, { frame: { case: "push", value: { subscription: "footer-1" } } });
+    // ACT
+    const lines = await errorLinesOf([foreign as unknown as WatchFooterResponse]);
+    // ASSERT
+    const record = lines.find((line) => line.includes("rpc.stream-frame-undrawable")) ?? "";
+    expect(["zettel.v1.WatchPageResponse", "footer-1"].filter((part) => !record.includes(part))).toEqual([]);
+  });
+
+  it("says a run that ended on its own read its last push", async () => {
+    // ACT
+    const lines = await errorLinesOf([push()]);
+    // ASSERT
+    const record = lines.find((line) => line.includes("rpc.stream-transport-failure")) ?? "";
+    expect(["pushes", "last_received", push().$typeName].filter((part) => !record.includes(part))).toEqual([]);
+  });
+});
 
 describe("watchStream: a frame this page could not draw", () => {
   /** A draw that throws on its first push and draws every one after. */

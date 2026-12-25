@@ -365,9 +365,9 @@ func (s *server) WatchPage(
 			// THE SUCCESSOR ACCEPTS ON THE SHARED ADDRESS NOW, and this daemon
 			// on it no more: the page ends here as a planned exit ends it, so
 			// its one reattach can only reach the successor.
-			s.drainPageForExit(rpc, page, ctx, out)
+			sent := s.drainPageForExit(rpc, page, ctx, out)
 			s.log.Info(rpc, "the page's stream ended for the successor, which now accepts on the shared address",
-				dlog.Context{"page": page.id})
+				dlog.Context{"page": page.id, "ending_sent": sent})
 			return nil
 		case msg := <-page.out:
 			if err := out.Send(msg); err != nil {
@@ -456,6 +456,10 @@ func (s *server) SubscribePage(
 			s.log.Debug(rpc, "a page subscription is relayed from the daemon that serves it", dlog.Context{
 				"page": page.id, "subscription": req.Msg.GetSubscription(), "watch": watch.Name, "target": target,
 			})
+		} else if watch.Workspace != "" {
+			// SERVED HERE, SO AN ADOPTION UNDER WAY HERE IS WAITED OUT, as the
+			// page's feed opens wait (OpenFeed).
+			s.awaitAdoptionUnderWay(ctx, watch.Name, watch.Workspace)
 		}
 	}
 	if !known {
@@ -946,8 +950,9 @@ func (s *server) pageWatchFor(
 // drainPageForExit ends a page in a planned exit: it keeps carrying frames
 // until every subscription on the page has sent its last one (its kind's
 // planned ending, where its rpc has one), then sends the page's own ending.
-// A page whose client goes away meanwhile is owed nothing more.
-func (s *server) drainPageForExit(rpc string, page *pageStream, ctx context.Context, out streamSink[zettelv1.WatchPageResponse]) {
+// A page whose client goes away meanwhile is owed nothing more. It answers
+// whether the page's ending was sent.
+func (s *server) drainPageForExit(rpc string, page *pageStream, ctx context.Context, out streamSink[zettelv1.WatchPageResponse]) bool {
 	clientGone := logsite.Msg("the page's client went away while its exit drained")
 	// CLOSING IS SET BEFORE ANY SUBSCRIPTION ENDS, so each one's end reads it
 	// and leaves its ending to the page's own (endPageSubscription). A
@@ -975,17 +980,17 @@ func (s *server) drainPageForExit(rpc string, page *pageStream, ctx context.Cont
 			if err := out.Send(msg); err != nil {
 				s.log.Log(dlog.LevelDebug, rpc, clientGone,
 					dlog.Context{"page": page.id, "cause": err.Error()})
-				return
+				return false
 			}
 		case <-drained:
-			sendStandingEnding(rpc, s.log, out, pageEnding())
-			s.log.Debug(rpc, "the page's subscriptions sent their last frames; the page was told the daemon is standing down",
-				dlog.Context{"page": page.id})
-			return
+			sent := sendStandingEnding(rpc, s.log, out, pageEnding())
+			s.log.Debug(rpc, "the page's subscriptions sent their last frames; the page was sent the daemon's planned ending",
+				dlog.Context{"page": page.id, "ending_sent": sent})
+			return sent
 		case <-ctx.Done():
 			s.log.Log(dlog.LevelDebug, rpc, clientGone,
 				dlog.Context{"page": page.id})
-			return
+			return false
 		}
 	}
 }

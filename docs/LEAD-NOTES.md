@@ -208,6 +208,18 @@ Its brief names this file, and it is the lead's to write.
   adoption answered; since 2026-11-26 every reopen waits behind the context's
   adoption latch (`DaemonContext.awaitAdopted`), so one seen again is a defect
   in that latch, never a reason to re-level the record.
+  That latch holds only once the page was told `transferred`. A page whose
+  stream ended first (`EndPageStreams`, 2026-12-25) held nothing, so the daemon
+  now waits the adoption out itself (`server.awaitAdoptionUnderWay`), and one
+  seen again names an adoption that did not land within its bound.
+- A webapp `rpc.stream-frame-undrawable` with a `ForeignFieldError` means a
+  stream was handed a message of another type. On 2026-12-25 16:55:25 one
+  page's mentions stream was handed a `WatchPageResponse`, and 29 seconds later
+  the same page ended without reading the daemon's `ending`, which two other
+  pages read. The webapp had not changed since 2026-12-24, and no record named
+  the cause. The record now names what was read last (`last_received`,
+  `last_arm`, `last_subscription`, `pushes`), and the daemon's `WatchPage` end
+  says `ending_sent`: read both before anything else when it is seen again.
 - A `daemon.merge.remediate` error `has no live session to await turn` on a
   successor within seconds of its takeover, preceded by `daemon.merge.review`
   "takes up a merge no handover gave this daemon" for the same workspace and

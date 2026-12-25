@@ -793,7 +793,9 @@ func TestEveryEndingStreamServesThroughServeThenEnd(t *testing.T) {
 	sourcescan.InPackage(t, internalServerDir)
 	// Act.
 	sites := sourcescan.Sites(t, internalServerDir, "\tendStandingStream(s, ")
-	sends := sourcescan.Sites(t, internalServerDir, "\tsendStandingEnding(")
+	// A call matches whether or not its answer is used; the declaration, whose
+	// name its type parameter follows, does not.
+	sends := sourcescan.Sites(t, internalServerDir, "sendStandingEnding(")
 
 	// Assert: the lifetime's ending is serveThenEnd's and the host stream's;
 	// the page's drain sends its ending through the one sender at the exit
