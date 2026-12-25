@@ -487,7 +487,7 @@ func TestAReusedSuiteIsNoFailure(t *testing.T) {
 	output := reusedLine + "\n"
 
 	// Act
-	found := readFailingTests(output, "/wt")
+	found := readFailing(t, output, "/wt")
 
 	// Assert
 	if len(found.suites) != 0 {

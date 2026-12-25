@@ -397,6 +397,303 @@ func TestAMergeTakenBackButNotResumedGoesBackToItsPlaceAtItsColdGate(t *testing.
 	}
 }
 
+// The queue answers the gate of a merge that keeps its place, never of one an
+// abandonment takes off its queue as the gate ends its run.
+func TestAColdGateThatEndsARunIsTheQueuesToAnswerOnlyWhileTheMergeStaysInLine(t *testing.T) {
+	left := logLike{level: "debug", op: opColdGate, text: "the merge is not kept in line at its workspace's cold gate: it left its queue, or leaves it at its take-back; the queue does not answer the gate",
+		context: map[string]string{"workspace": string(theWorkspace)}}
+	tests := []struct {
+		name string
+		// meanwhile happens as the raise ends the run.
+		meanwhile  func(t *testing.T, h *harness)
+		want       bool
+		wantRecord *logLike
+	}{
+		{name: "a merge still on its queue", meanwhile: func(*testing.T, *harness) {}, want: true},
+		{name: "a merge to be put back in line at its take-back", want: true, meanwhile: func(_ *testing.T, h *harness) {
+			h.o.mu.Lock()
+			defer h.o.mu.Unlock()
+			h.o.abandonsAtTakeBack[theWorkspace] = CauseColdGate
+		}},
+		{name: "a merge evicted at its take-back", wantRecord: &left, meanwhile: func(_ *testing.T, h *harness) {
+			h.o.mu.Lock()
+			defer h.o.mu.Unlock()
+			h.o.abandonsAtTakeBack[theWorkspace] = CauseUserDrop
+		}},
+		{name: "a merge evicted as its run put it back in line", wantRecord: &left, meanwhile: func(_ *testing.T, h *harness) {
+			h.o.mu.Lock()
+			defer h.o.mu.Unlock()
+			r := h.o.runsByWorkspace[theWorkspace]
+			r.endExit, r.abandonedBy = string(CauseColdGate), CauseUserDrop
+			delete(h.o.runsByWorkspace, theWorkspace)
+		}},
+		{name: "a merge evicted already", wantRecord: &left, meanwhile: func(t *testing.T, h *harness) {
+			if err := h.db.RemoveMergeQueueEntry(context.Background(), h.repoKey(), theWorkspace, string(CauseUserDrop)); err != nil {
+				t.Errorf("RemoveMergeQueueEntry: %v", err)
+			}
+		}},
+		{name: "a queue that cannot be read", meanwhile: func(_ *testing.T, h *harness) {
+			h.db.mu.Lock()
+			defer h.db.mu.Unlock()
+			h.db.queueReadErr = errors.New("disk gone")
+		}, wantRecord: &logLike{level: "error", op: opColdGate, text: "could not read whether the merge of a workspace at its cold gate is still on its queue; its gate is left standing",
+			context: map[string]string{"workspace": string(theWorkspace), "error": "disk gone"}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			enqueue(t, h)
+			r := liveRun(t, h, theWorkspace)
+			r.cancel = func(error) {
+				tc.meanwhile(t, h)
+				close(r.finished)
+			}
+
+			// Act
+			got := h.o.coldGateRaised(context.Background(), theWorkspace)
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("coldGateRaised = %v, want %v", got, tc.want)
+			}
+			if tc.wantRecord != nil && !loggedLike(h, *tc.wantRecord) {
+				t.Fatalf("no record %q: %v", tc.wantRecord.text, h.logs.Records())
+			}
+		})
+	}
+}
+
+// pausedWithMerge is a harness whose merge a pause holds until its take-back
+// (AdoptWorkspace). ADMITTED is whether the merge was being worked on, as
+// against waiting in line.
+func pausedWithMerge(t *testing.T, admitted bool) *harness {
+	t.Helper()
+	h := newHarness(t)
+	if admitted {
+		interruptedAt(t, h, atStep(TabTests, 1))
+	} else {
+		enqueue(t, h)
+	}
+	forgetTakeBackAtCleanup(t, h, theWorkspace)
+	h.o.mu.Lock()
+	h.o.takenAway[theWorkspace] = suspendPause
+	h.o.mu.Unlock()
+	return h
+}
+
+func TestAGateRaisedWhileAPauseHoldsTheMergeMarksItAtItsTakeBackOnlyWhileItStands(t *testing.T) {
+	tests := []struct {
+		name       string
+		admitted   bool
+		passed     bool
+		wantState  wsm.MergeQueueState
+		wantGated  bool
+		wantResume bool
+	}{
+		{name: "a merge worked on whose gate still stands goes back in line, marked", admitted: true, wantState: wsm.MergeQueued, wantGated: true},
+		{name: "a merge worked on whose gate the queue's own answer passed resumes where it stood", admitted: true, passed: true, wantState: wsm.MergeAdmitted, wantResume: true},
+		{name: "a waiting merge whose gate still stands is marked", wantState: wsm.MergeQueued, wantGated: true},
+		{name: "a waiting merge whose gate the queue's own answer passed is not", passed: true, wantState: wsm.MergeQueued},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the answer brings the session up, or its re-open is
+			// abandoned and the gate stands.
+			h := pausedWithMerge(t, tc.admitted)
+			h.mu.Lock()
+			h.compactGateAbandoned = !tc.passed
+			h.duringCompactGate = func(ws ids.WorkspaceID) {
+				if tc.passed {
+					h.o.ColdGateRetired(ws)
+				}
+			}
+			h.mu.Unlock()
+			h.o.ColdGateRaised(theWorkspace)
+
+			// Act
+			err := h.o.AdoptWorkspace(context.Background(), theWorkspace)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("AdoptWorkspace: %v", err)
+			}
+			if entry := entryIn(t, h, theWorkspace); entry.State != tc.wantState || entry.ColdGated != tc.wantGated {
+				t.Fatalf("entry = %s, cold gated %v; want %s, marked %v", entry.State, entry.ColdGated, tc.wantState, tc.wantGated)
+			}
+			if got := h.o.pendingResume(theWorkspace); got != tc.wantResume {
+				t.Fatalf("pending its resume = %v, want %v", got, tc.wantResume)
+			}
+			if got := loggedLike(h, logLike{level: "info", op: "daemon.merge.adopt", text: "was passed before its take-back; the merge goes on where it stood",
+				context: map[string]string{"workspace": string(theWorkspace), "cause": string(CauseColdGate)}}); got != tc.passed {
+				t.Fatalf("recorded as passed before the take-back = %v, want %v: %v", got, tc.passed, h.logs.Records())
+			}
+		})
+	}
+}
+
+// TestAGatePassedAsItsMergeGoesBackInLineIsNotMarked pins the order of a
+// retirement and a mark: the take-back found the gate standing, and the edge
+// worker applies its retirement before the requeue's write took the line.
+func TestAGatePassedAsItsMergeGoesBackInLineIsNotMarked(t *testing.T) {
+	// Arrange: the retirement is applied at the first line write after the
+	// take-back took the abandonment up.
+	h := pausedWithMerge(t, true)
+	h.mu.Lock()
+	h.compactGateAbandoned = true
+	h.mu.Unlock()
+	h.o.ColdGateRaised(theWorkspace)
+	retired := false
+	h.o.onLineWait = func(wsm.RepoKey) {
+		h.o.mu.Lock()
+		_, waits := h.o.abandonsAtTakeBack[theWorkspace]
+		h.o.mu.Unlock()
+		if !waits && !retired {
+			retired = true
+			h.o.ColdGateRetired(theWorkspace)
+		}
+	}
+
+	// Act
+	err := h.o.AdoptWorkspace(context.Background(), theWorkspace)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("AdoptWorkspace: %v", err)
+	}
+	if entry := entryIn(t, h, theWorkspace); entry.State != wsm.MergeQueued || entry.ColdGated {
+		t.Fatalf("entry = %s, cold gated %v; want waiting and unmarked", entry.State, entry.ColdGated)
+	}
+	if rec, ok := h.recordFor("info", "daemon.merge.drop_pending_resume"); !ok || rec.Context["gated"] != false {
+		t.Fatalf("the requeue was recorded as %+v (found %v), want it to say the gate stands no more", rec, ok)
+	}
+}
+
+func TestHidingAWorkspaceWhoseGatesRaiseWaitsForTheTakeBack(t *testing.T) {
+	tests := []struct {
+		name string
+		// passed is whether the gate was passed before the workspace was hidden.
+		passed bool
+		want   []ids.WorkspaceID
+	}{
+		{name: "takes the merge off its queue while the gate stands", want: []ids.WorkspaceID{}},
+		{name: "leaves the merge once the gate was passed", passed: true, want: []ids.WorkspaceID{theWorkspace}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the queue's answer to the gate is abandoned, while a
+			// pause holds the merge.
+			h := pausedWithMerge(t, true)
+			h.mu.Lock()
+			h.compactGateAbandoned = true
+			h.mu.Unlock()
+			h.o.ColdGateRaised(theWorkspace)
+			if tc.passed {
+				h.o.ColdGateRetired(theWorkspace)
+			}
+
+			// Act
+			h.o.OnBacklogged(theWorkspace)
+			err := h.o.AdoptWorkspace(context.Background(), theWorkspace)
+
+			// Assert
+			if err != nil {
+				t.Fatalf("AdoptWorkspace: %v", err)
+			}
+			if got := queueOrderOf(t, h); !slices.Equal(got, tc.want) {
+				t.Fatalf("queue = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAGateRaisedOnAMergeOutOfLineOnItsRepairLeavesItThere(t *testing.T) {
+	tests := []struct {
+		name string
+		// aside brings the merge out of line on its repair.
+		aside func(t *testing.T) *chain
+		// raise raises the gate.
+		raise func(t *testing.T, c *chain)
+	}{
+		{name: "fixing its tests", aside: stepAsideScenario, raise: func(_ *testing.T, c *chain) { c.h.o.ColdGateRaised(theWorkspace) }},
+		{name: "resolving its conflicts", aside: conflictAsideScenario, raise: func(_ *testing.T, c *chain) { c.h.o.ColdGateRaised(theWorkspace) }},
+		{name: "while its resolving run works", aside: conflictAsideScenario, raise: func(t *testing.T, c *chain) {
+			ctx, cancel := context.WithCancelCause(context.Background())
+			defer cancel(nil)
+			r := c.h.o.newBackgroundRun(ctx, cancel, c.h.repoKey(), theWorkspace, 1)
+			close(r.finished)
+			if !c.h.o.registerBackground(r) {
+				t.Fatal("the resolving run was not registered")
+			}
+			defer c.h.o.unregisterBackground(r)
+			if err := c.h.o.dequeue(context.Background(), theWorkspace, CauseColdGate); err != nil {
+				t.Fatalf("dequeue: %v", err)
+			}
+			if cause := r.abandonedFor(); cause != "" {
+				t.Fatalf("the resolving run was abandoned by %q, want it left to resolve", cause)
+			}
+		}},
+		{name: "taken back from a suspension the raise met", aside: stepAsideScenario, raise: func(t *testing.T, c *chain) {
+			forgetTakeBackAtCleanup(t, c.h, theWorkspace)
+			c.h.o.ColdGateRaised(theWorkspace)
+			c.h.o.mu.Lock()
+			c.h.o.forgetRemediationLocked(theWorkspace)
+			c.h.o.takenAway[theWorkspace] = suspendPause
+			c.h.o.abandonsAtTakeBack[theWorkspace] = CauseColdGate
+			c.h.o.mu.Unlock()
+			if err := c.h.o.AdoptWorkspace(context.Background(), theWorkspace); err != nil {
+				t.Fatalf("AdoptWorkspace: %v", err)
+			}
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			c := tc.aside(t)
+			before, _ := c.entryOf(t, theWorkspace)
+
+			// Act
+			tc.raise(t, c)
+
+			// Assert
+			entry, found := c.entryOf(t, theWorkspace)
+			if !found || entry.State != wsm.MergeRemediating || entry.Slot != before.Slot || entry.ColdGated {
+				t.Fatalf("entry = %+v (found %v), want it left out of line on its repair in the %s slot", entry, found, before.Slot)
+			}
+			c.h.o.mu.Lock()
+			standing, registered := c.h.o.remediating[theWorkspace]
+			armed := registered && standing.armed
+			c.h.o.mu.Unlock()
+			if !armed || !c.h.o.pendingResume(theWorkspace) {
+				t.Fatalf("repair registered %v and armed %v, pending its resume %v; want its repair still at work", registered, armed, c.h.o.pendingResume(theWorkspace))
+			}
+			if _, failed := c.h.recordFor("error", opColdGate); failed {
+				t.Fatalf("the gate's raise was recorded as an error: %v", c.h.logs.Records())
+			}
+		})
+	}
+}
+
+func TestAFailedAnswerToAGateRaisedWhileAPauseHoldsTheMergeEndsItAtItsTakeBack(t *testing.T) {
+	// Arrange: the queue's one answer to the gate fails.
+	h := pausedWithMerge(t, true)
+	h.mu.Lock()
+	h.compactGateErr = errors.New("the compaction failed")
+	h.mu.Unlock()
+	h.o.ColdGateRaised(theWorkspace)
+
+	// Act
+	err := h.o.AdoptWorkspace(context.Background(), theWorkspace)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("AdoptWorkspace: %v", err)
+	}
+	if got := queueOrderOf(t, h); len(got) != 0 {
+		t.Fatalf("queue = %v, want the merge whose gate's answer failed off it", got)
+	}
+}
+
 func TestARequeueOfAMergeTakenBackThatCannotBeWrittenLeavesItToResume(t *testing.T) {
 	// Arrange
 	h := pendingResume(t)
@@ -954,19 +1251,34 @@ func TestEveryMergeTurnKindPassesAStandingColdGateBeforeItIsHandedOff(t *testing
 	tests := []struct {
 		name   string
 		origin conversationv1.PromptOrigin
+		// again is whether the gate rises again as the turn's session is
+		// compacted for its repair.
+		again bool
 	}{
-		{"a configured prompt before an action", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_BEFORE_ACTION},
-		{"a configured prompt after an action", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_AFTER_ACTION},
-		{"a deploy hook's prompt", conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_HOOK},
-		{"a conflict repair", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR},
-		{"a test repair", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR},
-		{"a finish hook's prompt", conversationv1.PromptOrigin_PROMPT_ORIGIN_FINISH_HOOK},
+		{"a configured prompt before an action", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_BEFORE_ACTION, false},
+		{"a configured prompt after an action", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_AFTER_ACTION, false},
+		{"a deploy hook's prompt", conversationv1.PromptOrigin_PROMPT_ORIGIN_DEPLOY_HOOK, false},
+		{"a conflict repair", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_CONFLICT_REPAIR, false},
+		{"a test repair", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR, false},
+		{"a test repair whose gate rises again before it is submitted", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR, true},
+		{"a finish hook's prompt", conversationv1.PromptOrigin_PROMPT_ORIGIN_FINISH_HOOK, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			h := newHarness(t)
 			standAtColdGate(h, theWorkspace)
+			answers := []ids.WorkspaceID{theWorkspace}
+			if tt.again {
+				answers = append(answers, theWorkspace)
+				h.mu.Lock()
+				h.duringQueueCompaction = func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.coldGated[theWorkspace] = true
+				}
+				h.mu.Unlock()
+			}
 
 			// Act
 			err := h.o.handOff(context.Background(), theWorkspace, "turn-1", "the brief", tt.origin)
@@ -975,8 +1287,8 @@ func TestEveryMergeTurnKindPassesAStandingColdGateBeforeItIsHandedOff(t *testing
 			if err != nil {
 				t.Fatalf("handOff = %v, want the turn handed off past the gate", err)
 			}
-			if got := compacted(h); !slices.Equal(got, []ids.WorkspaceID{theWorkspace}) {
-				t.Fatalf("gates compacted = %v, want the workspace's gate answered once", got)
+			if got := compacted(h); !slices.Equal(got, answers) {
+				t.Fatalf("gates compacted = %v, want %v, one answer for each gate", got, answers)
 			}
 			if subs := submitted(h); len(subs) != 1 || subs[0].Turn != "turn-1" || subs[0].Origin != tt.origin {
 				t.Fatalf("submissions = %+v, want the turn submitted once past the gate", subs)

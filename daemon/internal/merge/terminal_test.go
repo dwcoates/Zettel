@@ -3005,6 +3005,7 @@ func TestEndedAbandoned(t *testing.T) {
 		{"an abandonment not yet torn down", CauseColdGate, "", false},
 		{"an abandonment that reached a concluded run", CauseUserDrop, HeadExitLanded, false},
 		{"a run torn down on its abandonment", CauseColdGate, string(CauseColdGate), true},
+		{"a run its cold gate ended, then an eviction", CauseUserDrop, string(CauseColdGate), true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -3017,6 +3018,51 @@ func TestEndedAbandoned(t *testing.T) {
 			// Assert.
 			if got != tt.want {
 				t.Fatalf("endedAbandoned() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestADropOfARequeuedMergeAnswersHowItEnded(t *testing.T) {
+	tests := []struct {
+		name string
+		// arrange stands the merge before the drop.
+		arrange func(t *testing.T, h *harness)
+		wantErr string
+		wantLog *logLike
+	}{
+		{name: "a merge in line is taken off", arrange: enqueue},
+		{name: "a merge another drop took off already is done", arrange: func(*testing.T, *harness) {},
+			wantLog: &logLike{level: "info", op: "daemon.merge.abandon", text: "the merge its cold gate put back in line had left its queue before its abandonment took it off",
+				context: map[string]string{"workspace": string(theWorkspace), "cause": string(CauseUserDrop)}}},
+		{name: "a drop the store failed is answered", wantErr: "disk gone", arrange: func(t *testing.T, h *harness) {
+			enqueue(t, h)
+			h.db.mu.Lock()
+			defer h.db.mu.Unlock()
+			h.db.removeEntryErr = errors.New("disk gone")
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			tc.arrange(t, h)
+			r := &run{o: h.o, ws: theWorkspace}
+
+			// Act: the raise and the abandonment both end on the one drop.
+			first, second := r.dropRequeued(context.Background(), CauseUserDrop), r.dropRequeued(context.Background(), CauseUserDrop)
+
+			// Assert.
+			for _, err := range []error{first, second} {
+				if (err == nil) != (tc.wantErr == "") || (err != nil && !strings.Contains(err.Error(), tc.wantErr)) {
+					t.Fatalf("dropRequeued = %v, then %v; want both %q", first, second, tc.wantErr)
+				}
+			}
+			if _, inLine := h.entryOf(theWorkspace); inLine != (tc.wantErr != "") {
+				t.Fatalf("the merge is on its queue: %v, want it there only when its drop failed", inLine)
+			}
+			if tc.wantLog != nil && !loggedLike(h, *tc.wantLog) {
+				t.Fatalf("no record %q: %v", tc.wantLog.text, h.logs.Records())
 			}
 		})
 	}

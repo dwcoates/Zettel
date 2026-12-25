@@ -11,6 +11,7 @@
 #   bin/test-all.sh --selection REQUEST.pb [--events-fd N]
 #   ZETTEL_TEST_EVENTS_FILE=PATH bin/test-all.sh [--suites a,b]
 #   bin/test-all.sh --redundancy REQUEST.pb
+#   bin/test-all.sh --select REQUEST.pb ANSWER.pb
 #
 # The daemon is the one caller (zettel.v1.RunTests, RunRedundancy, and the
 # merge queue's gate): bin/background.sh refuses a test run it did not start.
@@ -71,6 +72,103 @@
 # Tests run only at background priority: re-exec once through bin/background.sh.
 [[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
+err() {
+    printf '[zettel-tests] ERROR: %s\n' "$*" >&2
+}
+
+# RUNNER_UNAVAILABLE is the exit status of a run whose runner could not be
+# built or started for a reason that is not the tree's own: no suite ran, so
+# nothing of the tree was judged. The merge gate reads it as a fault of the
+# HOST, never as a test failure. The runner itself exits it for a failed run
+# during which the host's file table was full (testrun/internal/hostfiles).
+# The gate (daemon/internal/merge/gate.go
+# gateRunnerUnavailable): it holds the queue naming the cause, and spends no
+# fixing attempt (2026-11-14 20:47:31: the build hit "too many open files in
+# system", and the queue sent the merge to fix tests that never ran). 75 is
+# sysexits' EX_TEMPFAIL.
+RUNNER_UNAVAILABLE=75
+
+# RUNNER_DOES_NOT_COMPILE is the exit status of a run whose runner the
+# compiler rejected at the tree's own source: the tree's failure, which the
+# merge gate reads as any failed run and sends to a fixing attempt
+# (2026-12-22 22:09:11: reusable-e2e-and-scans, rebased onto a master whose
+# addProgramGraphs had gained an argument, no longer compiled; the run exited
+# RUNNER_UNAVAILABLE and the whole queue was held for a branch's own error).
+# It is a status of its own, which no runner exits, so the daemon tells it
+# from a runner that compiled and died before reporting its end
+# (daemon/internal/merge/gate.go TestRunnerDoesNotCompile). 65 is sysexits'
+# EX_DATAERR.
+RUNNER_DOES_NOT_COMPILE=65
+
+# build_rejected_the_source answers whether the failed build whose standard
+# error is the file $1 failed ONLY because the compiler rejected the tree's
+# own source. That is so when the output is nothing but the compiler's own
+# report: package headers ("# <package>"), diagnostics positioned in a file
+# that exists in this tree, read relative to the runner's directory $2, their
+# indented continuation lines, and the "too many errors" cap. Any other line
+# (a package that could not be loaded, a tool that could not start), a
+# position outside the tree, or an import the compiler could not read is not
+# the source's doing, and neither is a report with no diagnostic at all.
+build_rejected_the_source() {
+    local log=$1 dir=$2 line path diagnostics=0 headed=0
+    while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+            '') continue ;;
+            '# '*) headed=1; continue ;;
+            'too many errors') continue ;;
+            [[:space:]]*) [ "$diagnostics" -gt 0 ] || return 1; continue ;;
+        esac
+        [ "$headed" -eq 1 ] || return 1
+        [[ "$line" =~ ^([^[:space:]:]+\.go):[0-9]+(:[0-9]+)?:\ (.*)$ ]] || return 1
+        path=${BASH_REMATCH[1]}
+        case "$path" in /*) return 1 ;; esac
+        [ -f "$dir/$path" ] || return 1
+        case "${BASH_REMATCH[3]}" in 'could not import '*) return 1 ;; esac
+        diagnostics=$((diagnostics + 1))
+    done <"$log"
+    [ "$diagnostics" -gt 0 ]
+}
+
+# build_runner DIR builds the tree's test runner into DIR, naming it in
+# TESTRUN, or exits with the status that says why it could not.
+build_runner() {
+    TESTRUN="$1/testrun"
+    BUILD_ERRORS="$1/testrun-build.stderr"
+    command -v go >/dev/null 2>&1 || {
+        err "go is not on PATH; the test runner (testrun) is a Go program"
+        exit "$RUNNER_UNAVAILABLE"
+    }
+    if ! (cd "$MODULE_ROOT/testrun" && go build -o "$TESTRUN" .) 2>"$BUILD_ERRORS"; then
+        cat "$BUILD_ERRORS" >&2
+        if build_rejected_the_source "$BUILD_ERRORS" "$MODULE_ROOT/testrun"; then
+            err "the test runner in $MODULE_ROOT/testrun does not compile: the tree's own failure, to fix in its source"
+            exit "$RUNNER_DOES_NOT_COMPILE"
+        fi
+        err "building the test runner in $MODULE_ROOT/testrun failed"
+        exit "$RUNNER_UNAVAILABLE"
+    fi
+    cat "$BUILD_ERRORS" >&2
+}
+
+# --select REQUEST ANSWER answers which suites this tree's merge gate runs
+# (testrun/gatesuites; testrun.v1.SuiteSelectionRequest in, SuiteSelection
+# out). The merge gate asks the tree it is about to test, so every suite name
+# it hands back to --suites is one this tree's roster holds. It is no test run:
+# it runs no suite and takes no log directory.
+if [ "${1:-}" = "--select" ]; then
+    set -euo pipefail
+    if [ "$#" -ne 3 ]; then
+        err "--select takes a request file and an answer file"
+        exit 2
+    fi
+    MODULE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    SELECT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-test-select.XXXXXX")"
+    trap 'rm -rf "$SELECT_TMP"' EXIT
+    build_runner "$SELECT_TMP"
+    "$TESTRUN" select --request "$2" --answer "$3"
+    exit 0
+fi
+
 set -euo pipefail
 
 # EVERY RUN WRITES ITS OWN FULL LOG, named by this run alone, and says where at
@@ -97,10 +195,6 @@ set -euo pipefail
 # The script runs itself once more as the logged run; the marker says which of
 # the two this is, and the logged run drops it at once so nothing it starts (a
 # harness running a copy of this script) inherits it.
-err() {
-    printf '[zettel-tests] ERROR: %s\n' "$*" >&2
-}
-
 # try_lock FD takes an exclusive kernel lock (flock(2)) on the open descriptor
 # FD without waiting: 0 taken, 75 held by another, anything else a failure.
 try_lock() {
@@ -180,74 +274,7 @@ REPO_ROOT="$MODULE_ROOT"
 RUN_TMP="$(mktemp -d "${TMPDIR:-/tmp}/zettel-test-all.XXXXXX")"
 trap 'rm -rf "$RUN_TMP"' EXIT
 
-# RUNNER_UNAVAILABLE is the exit status of a run whose runner could not be
-# built or started for a reason that is not the tree's own: no suite ran, so
-# nothing of the tree was judged. The merge gate reads it as a fault of the
-# HOST, never as a test failure (daemon/internal/merge/gate.go
-# gateRunnerUnavailable): it holds the queue naming the cause, and spends no
-# fixing attempt (2026-11-14 20:47:31: the build hit "too many open files in
-# system", and the queue sent the merge to fix tests that never ran). 75 is
-# sysexits' EX_TEMPFAIL.
-RUNNER_UNAVAILABLE=75
-
-# RUNNER_DOES_NOT_COMPILE is the exit status of a run whose runner the
-# compiler rejected at the tree's own source: the tree's failure, which the
-# merge gate reads as any failed run and sends to a fixing attempt
-# (2026-12-22 22:09:11: reusable-e2e-and-scans, rebased onto a master whose
-# addProgramGraphs had gained an argument, no longer compiled; the run exited
-# RUNNER_UNAVAILABLE and the whole queue was held for a branch's own error).
-# It is a status of its own, which no runner exits, so the daemon tells it
-# from a runner that compiled and died before reporting its end
-# (daemon/internal/merge/gate.go TestRunnerDoesNotCompile). 65 is sysexits'
-# EX_DATAERR.
-RUNNER_DOES_NOT_COMPILE=65
-
-command -v go >/dev/null 2>&1 || {
-    err "go is not on PATH; the test runner (testrun) is a Go program"
-    exit "$RUNNER_UNAVAILABLE"
-}
-
-# build_rejected_the_source answers whether the failed build whose standard
-# error is the file $1 failed ONLY because the compiler rejected the tree's
-# own source. That is so when the output is nothing but the compiler's own
-# report: package headers ("# <package>"), diagnostics positioned in a file
-# that exists in this tree, read relative to the runner's directory $2, their
-# indented continuation lines, and the "too many errors" cap. Any other line
-# (a package that could not be loaded, a tool that could not start), a
-# position outside the tree, or an import the compiler could not read is not
-# the source's doing, and neither is a report with no diagnostic at all.
-build_rejected_the_source() {
-    local log=$1 dir=$2 line path diagnostics=0 headed=0
-    while IFS= read -r line || [ -n "$line" ]; do
-        case "$line" in
-            '') continue ;;
-            '# '*) headed=1; continue ;;
-            'too many errors') continue ;;
-            [[:space:]]*) [ "$diagnostics" -gt 0 ] || return 1; continue ;;
-        esac
-        [ "$headed" -eq 1 ] || return 1
-        [[ "$line" =~ ^([^[:space:]:]+\.go):[0-9]+(:[0-9]+)?:\ (.*)$ ]] || return 1
-        path=${BASH_REMATCH[1]}
-        case "$path" in /*) return 1 ;; esac
-        [ -f "$dir/$path" ] || return 1
-        case "${BASH_REMATCH[3]}" in 'could not import '*) return 1 ;; esac
-        diagnostics=$((diagnostics + 1))
-    done <"$log"
-    [ "$diagnostics" -gt 0 ]
-}
-
-TESTRUN="$RUN_TMP/testrun"
-BUILD_ERRORS="$RUN_TMP/testrun-build.stderr"
-if ! (cd "$MODULE_ROOT/testrun" && go build -o "$TESTRUN" .) 2>"$BUILD_ERRORS"; then
-    cat "$BUILD_ERRORS" >&2
-    if build_rejected_the_source "$BUILD_ERRORS" "$MODULE_ROOT/testrun"; then
-        err "the test runner in $MODULE_ROOT/testrun does not compile: the tree's own failure, to fix in its source"
-        exit "$RUNNER_DOES_NOT_COMPILE"
-    fi
-    err "building the test runner in $MODULE_ROOT/testrun failed"
-    exit "$RUNNER_UNAVAILABLE"
-fi
-cat "$BUILD_ERRORS" >&2
+build_runner "$RUN_TMP"
 
 if [ "${1:-}" = "--redundancy" ]; then
     if [ "$#" -ne 2 ]; then

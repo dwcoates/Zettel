@@ -5,6 +5,7 @@ package procmetrics
 /*
 #include <errno.h>
 #include <libproc.h>
+#include <stdlib.h>
 #include <mach/mach.h>
 #include <mach/mach_host.h>
 #include <mach/mach_time.h>
@@ -30,8 +31,22 @@ static int pm_taskinfo(pid_t pid, struct proc_taskinfo *out) {
 	return proc_pidinfo(pid, PROC_PIDTASKINFO, 0, out, sizeof(*out));
 }
 
+// pm_fdbytes answers the bytes of the records of a process's open
+// descriptors. The list is read into a buffer: asked only for the size, the
+// kernel answers the descriptor table's capacity with headroom, which summed
+// over an agent's tools read thirty times what was open (2026-12-23).
 static int pm_fdbytes(pid_t pid) {
-	return proc_pidinfo(pid, PROC_PIDLISTFDS, 0, NULL, 0);
+	int size = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, NULL, 0);
+	if (size <= 0) {
+		return size;
+	}
+	void *records = malloc(size);
+	if (records == NULL) {
+		return -1;
+	}
+	int n = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, records, size);
+	free(records);
+	return n;
 }
 
 static int pm_vm(vm_statistics64_data_t *out, vm_size_t *page) {

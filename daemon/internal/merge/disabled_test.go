@@ -107,6 +107,27 @@ func TestARunningMergeWhoseWorkspaceIsDisabledGoesBackToItsPlace(t *testing.T) {
 	}
 }
 
+func TestDisablingAWorkspaceWhoseMergeJustSteppedAsideLeavesItOutOfLine(t *testing.T) {
+	// Arrange: the merge stepped aside to fix its tests, and the run that did
+	// still lets go.
+	c := stepAsideScenario(t)
+	r := liveRun(t, c.h, theWorkspace)
+	close(r.finished)
+	setDisabled(t, c.h, theWorkspace, true)
+
+	// Act
+	c.h.o.DisabledChanged(theWorkspace, true)
+
+	// Assert
+	if cause := r.abandonedFor(); cause != "" {
+		t.Fatalf("the run was abandoned by %q, want it left to let go", cause)
+	}
+	if entry := entryIn(t, c.h, theWorkspace); entry.State != wsm.MergeRemediating {
+		t.Fatalf("entry = %s, want it left out of line on its repair", entry.State)
+	}
+	wantNoError(t, c.h)
+}
+
 func TestAResolvingMergeRefusedItsDisabledSessionReturnsToTheLine(t *testing.T) {
 	// Arrange: C stepped aside to resolve, then its workspace was disabled, so
 	// its conflict prompt is refused.

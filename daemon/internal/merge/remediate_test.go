@@ -410,6 +410,63 @@ func TestAStepAsideLeavesARunAnotherEndTookFirstToThatEnd(t *testing.T) {
 	}
 }
 
+// TestAColdGateRaisedAsItsMergeStepsAsidePutsItBackInLine is the race of a
+// gate's raise with a step aside: the raise read the entry admitted, the step
+// aside then took it out of line, and the raise's abandonment left an entry
+// that is not admitted with its lease and record gone.
+func TestAColdGateRaisedAsItsMergeStepsAsidePutsItBackInLine(t *testing.T) {
+	// Arrange: the run steps aside the moment the raise has read the line, so
+	// its write waits for the line the raise holds. The run has let go, so the
+	// raise does not wait for its end.
+	h := newHarness(t)
+	r, _ := stepAsideRun(t, h, wsm.MergeAdmitted)
+	h.o.mu.Lock()
+	h.o.runsByWorkspace[theWorkspace] = r
+	h.o.mu.Unlock()
+	close(r.finished)
+	waiting := make(chan struct{})
+	var readOnce, waitOnce sync.Once
+	type stepped struct {
+		aside bool
+		cause error
+	}
+	done := make(chan stepped, 1)
+	h.db.mu.Lock()
+	h.db.onQueueRead = func() {
+		readOnce.Do(func() {
+			h.o.onLineWait = func(wsm.RepoKey) { waitOnce.Do(func() { close(waiting) }) }
+			go func() {
+				aside, cause := h.o.stepAside(context.Background(), r, AsideForTests)
+				done <- stepped{aside, cause}
+			}()
+			<-waiting
+		})
+	}
+	h.db.mu.Unlock()
+
+	// Act
+	h.o.coldGateRaised(context.Background(), theWorkspace)
+	got := receiveWithin(t, done, "the step aside ending")
+
+	// Assert
+	if !got.aside || !errors.Is(got.cause, errMergeStopping) {
+		t.Fatalf("stepAside = %v, %v; want the run stopped for the gate's end", got.aside, got.cause)
+	}
+	if state := entryState(t, h); state != wsm.MergeAdmitted {
+		t.Fatalf("entry state = %v, want it still admitted for the gate's requeue", state)
+	}
+	h.o.mu.Lock()
+	abandoned, suspending, left := r.abandonedBy, r.suspending, r.leftLine
+	h.o.mu.Unlock()
+	if abandoned != CauseColdGate || suspending || left {
+		t.Fatalf("abandoned by %q, suspending %v, marked out of line %v; want the gate's end alone", abandoned, suspending, left)
+	}
+	if !loggedLike(h, logLike{level: "info", op: opRemediate, text: "the merge does not step aside: its workspace parked at its cold gate",
+		context: map[string]string{"workspace": string(theWorkspace)}}) {
+		t.Fatalf("the refused step aside was not recorded: %v", h.logs.Records())
+	}
+}
+
 func TestAStepAsideThatCannotLeaveTheLineFixesAtTheHead(t *testing.T) {
 	// Arrange: the entry is not admitted, so the store refuses the step aside.
 	h := newHarness(t)

@@ -34,11 +34,13 @@ import (
 
 	testrunv1 "zettel/proto/testrun/v1"
 
+	"zettel/logging/fdcap"
 	"zettel/logging/hostcpu"
 	"zettel/logging/hostpower"
 	"zettel/logging/testgovernor"
 	"zettel/logging/zettelhome"
 
+	"zettel/testrun/gatesuites"
 	"zettel/testrun/internal/cli"
 	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/cores"
@@ -50,6 +52,7 @@ import (
 	"zettel/testrun/internal/gocache"
 	"zettel/testrun/internal/govet"
 	"zettel/testrun/internal/history"
+	"zettel/testrun/internal/hostfiles"
 	"zettel/testrun/internal/life"
 	"zettel/testrun/internal/proctable"
 	"zettel/testrun/internal/protofile"
@@ -74,7 +77,7 @@ import (
 func main() {
 	log := &run.Log{Out: os.Stdout, Err: os.Stderr}
 	if len(os.Args) < 2 {
-		log.Errorf("usage: testrun run|finish-record|cover-report|roster ...")
+		log.Errorf("usage: testrun run|select|finish-record|cover-report|roster ...")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -93,6 +96,8 @@ func main() {
 		os.Exit(coverCmd(log, os.Args[2:]))
 	case "roster":
 		fmt.Println(strings.Join(roster.Names(), "\n"))
+	case "select":
+		os.Exit(selectCmd(log, os.Args[2:]))
 	case "plan":
 		os.Exit(planCmd(log, os.Args[2:]))
 	case "confine":
@@ -119,6 +124,16 @@ func main() {
 		log.Errorf("unknown subcommand %q", os.Args[1])
 		os.Exit(2)
 	}
+}
+
+// selectCmd answers which suites this tree's merge gate runs
+// (testrun/gatesuites). It plans and runs nothing.
+func selectCmd(log *run.Log, argv []string) int {
+	if err := gatesuites.Command(argv); err != nil {
+		log.Errorf("%v", err)
+		return 2
+	}
+	return 0
 }
 
 // sentinelCmd starts the runner and stands in for it to the invoker.
@@ -185,6 +200,19 @@ func eventsStream(fd int) (*os.File, error) {
 // runnerCmd runs the suites, leading the run's session.
 func runnerCmd(argv []string) int {
 	log := life.CutLog(os.Getenv(ramdisk.EnvRunLog))
+	// THE HOST'S FILE TABLE IS WATCHED FOR THE WHOLE RUN, from before its RAM
+	// disk to past its release: a run that failed while it was full exits as
+	// a host fault, never as failed tests (hostfiles).
+	ticks := time.NewTicker(hostfiles.Every)
+	defer ticks.Stop()
+	files := hostfiles.New(log)
+	stop := files.Start(ticks.C)
+	defer stop()
+	return files.Verdict(runWatched(log, files, argv))
+}
+
+// runWatched is the runner under the file table's watch.
+func runWatched(log *run.Log, files *hostfiles.Watch, argv []string) int {
 	// The role is this process's alone: a unit that runs testrun itself
 	// starts a sentinel of its own.
 	if err := os.Unsetenv(life.EnvRole); err != nil {
@@ -211,6 +239,11 @@ func runnerCmd(argv []string) int {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	aborted := func(format string, a ...any) int { return cli.Abort(ctx, log, emitter, args, format, a...) }
+	// Every unit inherits it: no test can fill the host's file table from one
+	// process (fdcap).
+	if err := fdcap.Apply(); err != nil {
+		return aborted("%v", err)
+	}
 	// Before anything is started: the run's PATH is the runner's own.
 	if err := reuse.UseCanonicalPath(args.Module); err != nil {
 		return aborted("%v", err)
@@ -257,7 +290,7 @@ func runnerCmd(argv []string) int {
 	if err != nil {
 		return runner.Finish(aborted("%v", err), gone, release)
 	}
-	code := runRooted(ctx, log, args, self, histPath, parent, prefix, runner, emitter, rank)
+	code := runRooted(ctx, log, args, self, histPath, parent, prefix, runner, emitter, files, rank)
 	return runner.Finish(code, gone, release)
 }
 
@@ -283,7 +316,7 @@ func wardenCmd(argv []string) int {
 
 // runRooted runs in a fresh temp root under parent and removes it after,
 // once every process of the run is reaped.
-func runRooted(ctx context.Context, log *run.Log, args cli.Args, self, histPath, parent string, prefix []string, runner *life.Runner, emitter *events.Emitter, rank int) int {
+func runRooted(ctx context.Context, log *run.Log, args cli.Args, self, histPath, parent string, prefix []string, runner *life.Runner, emitter *events.Emitter, files *hostfiles.Watch, rank int) int {
 	aborted := func(format string, a ...any) int { return cli.Abort(ctx, log, emitter, args, format, a...) }
 	// THE RUN LIVES IN ITS OWN TEMP ROOT, and so does each unit under it
 	// (run.OSExec). TMPDIR moves to the root, so even planning's
@@ -295,7 +328,7 @@ func runRooted(ctx context.Context, log *run.Log, args cli.Args, self, histPath,
 	if err := runner.Root(root); err != nil {
 		return aborted("%v", err)
 	}
-	code := runIn(ctx, log, args, self, histPath, root, prefix, emitter, rank)
+	code := runIn(ctx, log, args, self, histPath, root, prefix, emitter, files, rank)
 	// NOTHING OF THE RUN OUTLIVES IT: a unit's leftover (a test daemon, its
 	// shim) dies here, and a root is never removed from under one.
 	if err := runner.ReapSession(); err != nil {
@@ -420,7 +453,7 @@ func investigate(log *run.Log, m ramdisk.Manager, module string, trouble *ramdis
 	}
 }
 
-func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, root string, prefix []string, emitter *events.Emitter, rank int) (code int) {
+func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, root string, prefix []string, emitter *events.Emitter, files *hostfiles.Watch, rank int) (code int) {
 	// aborted ends the run before it plans, saying why on its events.
 	aborted := func(format string, a ...any) int { return cli.Abort(ctx, log, emitter, args, format, a...) }
 	// THE PUSH'S TARGET LEAVES THE ENVIRONMENT before any unit starts, so a
@@ -577,6 +610,7 @@ func runIn(ctx context.Context, log *run.Log, args cli.Args, self, histPath, roo
 		Metrics:     metricsTarget,
 		Roster:      roster.Lookup,
 		Admission:   host.Admission,
+		HostFault:   files.Fault,
 		PushTimes: func(ctx context.Context, target testtimes.Target, report testtimes.Report, at time.Time) error {
 			return testtimes.Push(ctx, http.DefaultClient, target, report, at)
 		},

@@ -69,7 +69,27 @@ func (o *orchestrator) workspaceDisabled(ctx context.Context, ws ids.WorkspaceID
 		return
 	}
 	log, fields := o.log(ctx, ws), dlog.Context{"workspace": string(ws), "repo": string(repo)}
-	entry, err := o.entryOf(ctx, repo, ws)
+	worked := false
+	err := o.lineWrite(repo, func() error {
+		entry, err := o.entryOf(ctx, repo, ws)
+		if err != nil {
+			return err
+		}
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		r, running := o.runsByWorkspace[ws]
+		_, pending := o.resumes[ws]
+		// A MERGE THAT STEPPED ASIDE IS OUT OF LINE though its run still lets
+		// go: it is left to its repair, which is not started while the
+		// workspace is disabled (armRepairs).
+		worked = (running && !r.background && entry.State != wsm.MergeRemediating) || (pending && entry.State == wsm.MergeAdmitted)
+		// THE RUN IS CLAIMED UNDER THE LINE LOCK, as a cold gate's raise claims
+		// it (coldGateRaised), so it does not step aside once this read it.
+		if running && !r.background && !r.suspending && r.abandonedBy == "" && entry.State == wsm.MergeAdmitted {
+			r.abandonedBy = CauseDisabled
+		}
+		return nil
+	})
 	if errors.Is(err, errNoQueueEntry) {
 		log.Debug(opDisabled, "the disabled workspace's merge left its queue first", fields)
 		return
@@ -78,11 +98,6 @@ func (o *orchestrator) workspaceDisabled(ctx context.Context, ws ids.WorkspaceID
 		log.Error(opDisabled, "could not read the merge of a disabled workspace", withField(fields, "error", err.Error()))
 		return
 	}
-	o.mu.Lock()
-	r, running := o.runsByWorkspace[ws]
-	_, pending := o.resumes[ws]
-	worked := (running && !r.background) || (pending && entry.State == wsm.MergeAdmitted)
-	o.mu.Unlock()
 	if worked {
 		err := o.dequeue(ctx, ws, CauseDisabled)
 		if errors.Is(err, errMergeHandedOn) {

@@ -1771,21 +1771,37 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 		// abandoned is an abandonment already on the run, recorded is one
 		// already left for the take-back.
 		abandoned, recorded AbandonCause
-		wantErr             bool
-		wantAbandoned       AbandonCause
-		wantRecorded        AbandonCause
-		wantRecord          string
+		// backInLine ends the run on its cold gate, its merge waiting in line
+		// again, as the abandonment reaches it.
+		backInLine bool
+		// cause is the abandonment, CauseUserDrop when unset.
+		cause AbandonCause
+		// returning is a merge whose repair is over and whose return is still
+		// settling (returnRemediated).
+		returning     bool
+		wantErr       bool
+		wantAbandoned AbandonCause
+		wantRecorded  AbandonCause
+		wantRecord    string
 	}{
 		{name: "a run no suspension took is abandoned", run: true,
 			wantAbandoned: CauseUserDrop, wantRecord: "abandoning a running merge"},
 		{name: "the first abandonment of a run stands", run: true, abandoned: CauseWorkspaceClosed,
 			wantAbandoned: CauseWorkspaceClosed, wantRecord: "abandoning a running merge"},
+		{name: "an abandonment that ends the merge takes the place of its cold gate's on a run", run: true, abandoned: CauseColdGate,
+			wantAbandoned: CauseUserDrop, wantRecord: "abandoning a running merge"},
+		{name: "a merge its cold gate put back in line first is dropped there", run: true, abandoned: CauseColdGate, backInLine: true,
+			wantAbandoned: CauseUserDrop, wantRecord: "abandoning a running merge"},
+		{name: "a run whose return from its repair still settles is ended by its cold gate", run: true, returning: true, cause: CauseColdGate,
+			wantAbandoned: CauseColdGate, wantRecord: "abandoning a running merge"},
 		{name: "a run a pause took is ended at its take-back", run: true, suspended: &suspendPause, away: &suspendPause,
 			wantRecorded: CauseUserDrop, wantRecord: "a suspension took the merge first; the abandonment ends it at its take-back"},
 		{name: "a merge whose run let go to a pause is ended at its take-back", away: &suspendPause,
 			wantRecorded: CauseUserDrop, wantRecord: "a suspension took the merge first; the abandonment ends it at its take-back"},
 		{name: "the first abandonment left for a take-back stands", away: &suspendPause, recorded: CauseWorkspaceClosed,
 			wantRecorded: CauseWorkspaceClosed, wantRecord: "a suspension took the merge first; the abandonment ends it at its take-back"},
+		{name: "an abandonment that ends the merge takes the place of one that puts it back in line", away: &suspendPause, recorded: CauseColdGate,
+			wantRecorded: CauseUserDrop, wantRecord: "a suspension took the merge first; the abandonment ends it at its take-back"},
 		{name: "a run the daemon's exit took is refused", run: true, suspended: &suspendExit,
 			wantErr: true, wantRecord: "refused to abandon a merge a suspension handed on"},
 		{name: "a run a transfer took is refused", run: true, suspended: &suspendTransfer, away: &suspendTransfer,
@@ -1798,10 +1814,24 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
 			var r *run
+			if tc.backInLine {
+				enqueue(t, h)
+			}
 			if tc.run {
 				r = liveRun(t, h, theWorkspace)
+			}
+			switch {
+			case tc.backInLine:
+				r.cancel = func(error) {
+					h.o.mu.Lock()
+					r.endExit = string(CauseColdGate)
+					delete(h.o.runsByWorkspace, theWorkspace)
+					h.o.mu.Unlock()
+					close(r.finished)
+				}
+			case tc.run:
 				close(r.finished)
-			} else {
+			default:
 				forgetTakeBackAtCleanup(t, h, theWorkspace)
 			}
 			h.o.mu.Lock()
@@ -1817,10 +1847,17 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 			if tc.recorded != "" {
 				h.o.abandonsAtTakeBack[theWorkspace] = tc.recorded
 			}
+			if tc.returning {
+				h.o.remediating[theWorkspace] = &remediation{repo: h.repoKey()}
+			}
 			h.o.mu.Unlock()
+			cause := CauseUserDrop
+			if tc.cause != "" {
+				cause = tc.cause
+			}
 
 			// Act.
-			err := h.o.dequeue(context.Background(), theWorkspace, CauseUserDrop)
+			err := h.o.dequeue(context.Background(), theWorkspace, cause)
 
 			// Assert.
 			if (err != nil) != tc.wantErr {
@@ -1835,7 +1872,28 @@ func TestADequeueDecidesAgainstASuspensionUnderOneLock(t *testing.T) {
 			if r != nil {
 				abandoned = r.abandonedBy
 			}
+			delete(h.o.remediating, theWorkspace)
 			h.o.mu.Unlock()
+			if tc.backInLine && !r.endedAbandoned() {
+				t.Fatal("a run its cold gate ended reads as failed once an eviction took the gate's place, which stops the queue's pump")
+			}
+			if _, inLine := h.entryOf(theWorkspace); inLine {
+				t.Fatal("the merge its cold gate put back in line is still on its queue")
+			}
+			if tc.backInLine {
+				// The raise ends on the same drop: a merge requeued since is
+				// not its to take off.
+				leftToRequeue(t, h)
+				if _, err := h.o.Requeue(context.Background(), Requeue{Workspace: theWorkspace, By: RequestedByUser}); err != nil {
+					t.Fatalf("Requeue: %v", err)
+				}
+				if err := r.dropRequeued(context.Background(), CauseUserDrop); err != nil {
+					t.Fatalf("dropRequeued: %v", err)
+				}
+				if _, inLine := h.entryOf(theWorkspace); !inLine {
+					t.Fatal("the raise dropped the merge again, after it was requeued")
+				}
+			}
 			if abandoned != tc.wantAbandoned || recorded != tc.wantRecorded {
 				t.Fatalf("abandoned %q and left for the take-back %q, want %q and %q", abandoned, recorded, tc.wantAbandoned, tc.wantRecorded)
 			}

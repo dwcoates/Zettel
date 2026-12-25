@@ -12,6 +12,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -291,5 +292,25 @@ func TestAFixerWatchThatFailsEscalatesTheCheck(t *testing.T) {
 				t.Fatalf("check %+v, want the dispatch over with the escalation", owedCheck(t, h))
 			}
 		})
+	}
+}
+
+func TestABriefsPassOutlivesTheWorkThatGaveIt(t *testing.T) {
+	// Arrange: the caller's work ends as its brief is submitted, as a finish's
+	// run does.
+	h := finishing(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h.queue.onSubmit = func(promptqueue.Submission) { cancel() }
+
+	// Act
+	err := h.o.briefFixer(ctx, deployCheckKey(h), "ws-fixer", "the gate failed; fix it", conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR, dlog.Context{})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("briefFixer: %v", err)
+	}
+	if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opDeployCheck, Message: "the lead's fix turn is under way; its end runs the check's next round"}); !ok {
+		t.Fatalf("records = %v, want the pass to have found the brief's turn under way", h.logs.Records())
 	}
 }

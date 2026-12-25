@@ -50,7 +50,8 @@ var errHandedOver = errors.New("merge: the workspace is handed over to the succe
 // go within letGoBound, a landing's own end within ownEndBound. A run that does
 // not let go is an error -- the
 // transfer must not hand a session over to a successor while this daemon still
-// drives it -- and the caller takes the workspace back.
+// drives it -- and the caller takes the workspace back. A merge queue lead's
+// direct finish is cut and waited out the same way (finishrun.go).
 func (o *orchestrator) SuspendForTransfer(ctx context.Context, ws ids.WorkspaceID) error {
 	unlock := o.lockMove(ws)
 	defer unlock()
@@ -59,7 +60,10 @@ func (o *orchestrator) SuspendForTransfer(ctx context.Context, ws ids.WorkspaceI
 	}
 	// ANOTHER MERGE'S LANDING MAY BE CLOSING THE WORKSPACE: it leaves only
 	// once that landing's teardown is over (claimClosing).
-	return o.awaitClosingLandings(ctx, ws, suspendTransfer.op)
+	if err := o.awaitClosingLandings(ctx, ws, suspendTransfer.op); err != nil {
+		return err
+	}
+	return o.awaitFinishLetGo(ctx, ws, suspendTransfer)
 }
 
 // errAlreadyHandedOn is what suspendFor answers a suspension this daemon
@@ -92,11 +96,18 @@ func (o *orchestrator) SuspendForRestart(ctx context.Context, ws ids.WorkspaceID
 }
 
 // ResumeAfterRestart takes the workspace's merges back after a restart's
-// bounce, exactly as a successor adopts them (AdoptWorkspace).
+// bounce, exactly as a successor adopts them (AdoptWorkspace), unless a
+// transfer handed the workspace on meanwhile.
 func (o *orchestrator) ResumeAfterRestart(ctx context.Context, ws ids.WorkspaceID) error {
 	o.deps.Log.Global().Info("daemon.merge.restart", "the restart's bounce finished; the workspace's merges are taken back from their durable rows",
 		dlog.Context{"workspace": string(ws)})
-	return o.AdoptWorkspace(ctx, ws)
+	// A TRANSFER THAT TOOK THE WORKSPACE SINCE KEEPS IT: only the transfer's
+	// own end says whose it is.
+	took, err := o.takeBackOwn(ctx, ws, suspendRestart)
+	if took {
+		o.checkAdopted(ctx, ws)
+	}
+	return err
 }
 
 // suspension names why a merge is brought to a stopping point, and every
@@ -173,6 +184,12 @@ var (
 		by:        "the daemon's exit",
 		resumes:   "the next boot resumes it at the step it recorded",
 		gateRerun: "its run goes on on the test service, and the next boot's merge watches it again", keepsGateRun: true}
+	// suspendReturned is a workspace that came back to this daemon while its
+	// merges could not be taken back (adoptMerges). It took no run, so it
+	// says nothing of one: it stands so that a restart, which takes nothing
+	// of a workspace another daemon has, takes these back.
+	suspendReturned = suspension{op: "daemon.merge.adopt", by: "its return from a transfer",
+		resumes: "it resumes at the step it recorded once a restart or another adoption takes the workspace's merges back"}
 )
 
 // suspendLocked marks R suspending for WHY. It is the ONE way a run starts
@@ -329,6 +346,7 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 		return errAlreadyHandedOn
 	}
 	o.takenAway[ws] = why
+	o.handFinishOnLocked(ws, why)
 	wait := o.requested[ws]
 	delete(o.requested, ws)
 	// A MERGE REMEDIATING OUT OF LINE MOVES WITH THE WORKSPACE: the wait on
@@ -374,7 +392,7 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 	}
 	fields["lease"] = string(r.lease.ID)
 	if abandoned {
-		return o.awaitOwnEnd(ctx, log, op, ws, withField(fields, "cause", string(r.abandonedFor())), r.finished, ownEnd{
+		return o.awaitOwnEnd(ctx, log, op, ws, withField(fields, "cause", string(r.abandonedFor())), r.finished, o.ownEndBound(), ownEnd{
 			refusal: "merge: the abandoned merge of %s did not end within %s",
 			late:    logsite.Msg("an abandoned merge did not end before the suspension's bound; the suspension is refused"),
 			ended:   logsite.Msg("the merge was abandoned before the suspension took it; nothing is left to suspend"),
@@ -383,7 +401,7 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 	if terminal {
 		// A RUN IN ITS TERMINAL FINISHES HERE: its teardown is short and
 		// local, and what it releases is the merge's end, not a step to move.
-		return o.awaitOwnEnd(ctx, log, op, ws, fields, mark.done, ownEnd{
+		return o.awaitOwnEnd(ctx, log, op, ws, fields, mark.done, o.ownEndBound(), ownEnd{
 			refusal: "merge: the merge of %s did not finish its terminal within %s",
 			late:    logsite.Msg("a merge in its terminal did not finish before the transfer's bound; the transfer is refused"),
 			ended:   logsite.Msg("a merge finished its terminal before its workspace moved"),
@@ -487,10 +505,11 @@ type ownEnd struct {
 }
 
 // awaitOwnEnd waits for a run a suspension leaves to end by itself -- one in
-// its terminal, or abandoned -- as awaitEnd does, and forgets what this daemon
+// its terminal, or abandoned, or a merge queue lead's finish
+// (awaitFinishLetGo) -- as awaitEnd does, and forgets what this daemon
 // remembers of its merges once it has.
-func (o *orchestrator) awaitOwnEnd(ctx context.Context, log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, says ownEnd) error {
-	if err := o.awaitEnd(ctx, log, op, ws, fields, done, says); err != nil {
+func (o *orchestrator) awaitOwnEnd(ctx context.Context, log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, bound time.Duration, says ownEnd) error {
+	if err := o.awaitEnd(ctx, log, op, ws, fields, done, bound, says); err != nil {
 		return err
 	}
 	o.forgetMoved(ws)
@@ -512,13 +531,12 @@ func (o *orchestrator) ownEndBound() time.Duration {
 	return landingbound.Worktrees*o.gitStopBound() + o.terminalDrainBound()
 }
 
-// awaitEnd waits, within ownEndBound, for DONE, the end of a run WS's
+// awaitEnd waits, within BOUND, for DONE, the end of a run WS's
 // suspension waits for. A run still going at the bound refuses the
 // suspension, recorded at ERROR. A suspension whose caller is gone, as a
 // transfer's is once the daemon exits, waits no longer: the exit gives its
 // background work far less than this bound.
-func (o *orchestrator) awaitEnd(ctx context.Context, log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, says ownEnd) error {
-	bound := o.ownEndBound()
+func (o *orchestrator) awaitEnd(ctx context.Context, log dlog.Logger, op string, ws ids.WorkspaceID, fields dlog.Context, done <-chan struct{}, bound time.Duration, says ownEnd) error {
 	select {
 	case <-done:
 	case <-time.After(bound):
@@ -567,7 +585,31 @@ func (o *orchestrator) AdoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 func (o *orchestrator) adoptMerges(ctx context.Context, ws ids.WorkspaceID) error {
 	unlock := o.lockMove(ws)
 	defer unlock()
-	return o.adoptWorkspace(ctx, ws)
+	// THE LEAD'S FINISH COMES BACK WITH THE WORKSPACE, whether or not its
+	// merges can be read: this daemon alone serves it from here.
+	o.finishCameBack(ws)
+	err := o.adoptWorkspace(ctx, ws)
+	if err != nil {
+		o.keepReturned(ws)
+	}
+	return err
+}
+
+// keepReturned makes a transfer's mark on WS, whose merges came back and could
+// not be read, one this daemon takes back itself (suspendReturned). Left as
+// the transfer's, it would refuse every later restart of WS here.
+func (o *orchestrator) keepReturned(ws ids.WorkspaceID) {
+	o.mu.Lock()
+	prior, away := o.takenAway[ws]
+	returned := away && !prior.takenBack()
+	if returned {
+		o.takenAway[ws] = suspendReturned
+	}
+	o.mu.Unlock()
+	if returned {
+		o.deps.Log.Global().Info(suspendReturned.op, "the workspace came back but its merges could not be taken; its next restart or adoption here takes them",
+			dlog.Context{"workspace": string(ws)})
+	}
 }
 
 // adoptWorkspace is AdoptWorkspace under WS's move lock, which the caller
@@ -620,6 +662,14 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 	cause, abandoned := o.abandonsAtTakeBack[ws]
 	delete(o.abandonsAtTakeBack, ws)
 	o.mu.Unlock()
+	// A GATE PASSED BEFORE THE TAKE-BACK TAKES NOTHING FROM THE MERGE: it
+	// resumes where the suspension stopped it. A gate raised after this has an
+	// edge of its own.
+	if abandoned && cause.requeues() && !o.standsAtColdGate(ws) {
+		o.deps.Log.Global().Info(op, "the cold gate raised while a suspension held the merge was passed before its take-back; the merge goes on where it stood", dlog.Context{
+			"workspace": string(ws), "cause": string(cause)})
+		abandoned = false
+	}
 	if abandoned {
 		o.deps.Log.Global().Info(op, "an abandonment that reached the merge while a suspension held it ends the merge at its take-back", dlog.Context{
 			"workspace": string(ws), "cause": string(cause)})

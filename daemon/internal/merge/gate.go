@@ -42,7 +42,7 @@ type gateVerdict struct {
 }
 
 // THE RULE SUITES RUN FIRST (owner ruling, 2026-12-01). The repository's rule
-// suites (Deps.RuleSuites, roster.RuleSuites in production: the checks that
+// suites (the ones the tested tree's roster marks: the checks that
 // read the module's sources, such as gofmt, the source scans, the
 // byte-compiler and shellcheck) failed about half of all failed gates (44 of
 // 93 between 2026-11-22 and 2026-11-25). A gate whose selection holds rule
@@ -82,13 +82,52 @@ func (r *run) gatePhases(ctx context.Context, round tabRound, tip, head string, 
 	if err != nil && cutUnder(ctx, err) {
 		return gateVerdict{}, r.newGateRun(round, begun, nil).unrun(ctx, err)
 	}
-	var selection SuiteSelection
+	request := changedPathsRequest(paths)
 	if err != nil {
 		r.o.log(ctx, r.ws).Warn(op, "could not read the rebased branch's paths; every suite runs",
 			dlog.Context{"workspace": string(r.ws), "range": rangeSpec, "error": err.Error()})
-		selection = FullSelection(fmt.Sprintf("the changed paths of %s could not be read, so every suite runs", rangeSpec))
-	} else {
-		selection = SelectSuites(paths)
+		request = everySuiteRequest(fmt.Sprintf("the changed paths of %s could not be read, so every suite runs", rangeSpec))
+	}
+	// THE REBASED TREE SAYS WHICH SUITES (suiteselect.go).
+	unselected := r.newGateRun(round, begun, nil)
+	name, err := r.o.workspaceName(ctx, op, r.ws)
+	if err != nil {
+		return gateVerdict{}, err
+	}
+	if _, broken := r.gateCommand(name); broken != "" {
+		return r.unselectedGate(ctx, unselected, func() (gateVerdict, error) {
+			return unselected.brokenGate(ctx, GateResult{}, broken), nil
+		})
+	}
+	selection, unanswered, err := r.o.selectSuites(ctx, r.o.log(ctx, r.ws), r.subject.dir, r.target.testScript(), name, request)
+	switch {
+	case err != nil:
+		return r.unselectedGate(ctx, unselected, func() (gateVerdict, error) {
+			var unstarted *gateUnstartedError
+			switch {
+			case ctx.Err() != nil || r.o.isDraining():
+				return gateVerdict{}, unselected.unrun(ctx, err)
+			case errors.As(err, &unstarted):
+				return gateVerdict{}, unselected.hostFault(ctx, GateResult{}, fmt.Sprintf("the test runner could not be started: %v", unstarted.err))
+			}
+			return unselected.brokenGate(ctx, GateResult{}, err.Error()), nil
+		})
+	case unanswered != nil:
+		// A SCRIPT THAT COULD NOT ANSWER ENDS THE GATE AS ITS RUN WOULD: a
+		// runner the tree's source does not compile takes a fixing attempt,
+		// and its output is the gate's log.
+		return r.unselectedGate(ctx, unselected, func() (gateVerdict, error) {
+			log := unselected.log
+			if err := writeLogAt(log.path, r.gateLog().Phase, unanswered.Output); err != nil {
+				return gateVerdict{}, unselected.unrun(ctx, err)
+			}
+			unselected.written = true
+			result := GateResult{Tail: clampTail(unanswered.Output, tailBytes), ArchivePath: log.path, ExitCode: unanswered.ExitCode}
+			if verdict, ran, err := unselected.ranNothing(ctx, result); ran {
+				return verdict, err
+			}
+			return unselected.failed(ctx, result), nil
+		})
 	}
 	r.o.log(ctx, r.ws).Debug(op, "selected the merge's suites", dlog.Context{
 		"workspace": string(r.ws), "suites": strings.Join(selection.Suites, ","),
@@ -96,7 +135,7 @@ func (r *run) gatePhases(ctx context.Context, round tabRound, tip, head string, 
 	if selection.Empty() {
 		return r.gateNothing(ctx, round, paths, selection, begun)
 	}
-	phases := rulesFirst(selection, r.o.deps.RuleSuites())
+	phases := rulesFirst(selection, selection.Roster.rules())
 	r.mu.Lock()
 	first, attempt := r.prog.GatePhase, r.prog.FixAttempt
 	r.mu.Unlock()
@@ -142,6 +181,36 @@ func (r *run) gatePhases(ctx context.Context, round tabRound, tip, head string, 
 		}
 	}
 	return verdict, nil
+}
+
+// unselectedGate settles a gate that ends before it has a selection to run,
+// by SETTLE, on the tests tab: the run a resumed merge was watching is retired,
+// since nothing will watch it again.
+func (r *run) unselectedGate(ctx context.Context, g *gateRun, settle func() (gateVerdict, error)) (gateVerdict, error) {
+	if ctx.Err() != nil {
+		return gateVerdict{}, g.unrun(ctx, context.Cause(ctx))
+	}
+	if err := g.replay(ctx); err != nil {
+		return gateVerdict{}, g.unrun(ctx, err)
+	}
+	r.setStep(ctx, footer.StepTesting, nil)
+	r.openTesting(g.round)
+	r.retireTestRun(ctx, "the gate ended without a suite selection")
+	return settle()
+}
+
+// gateCommand is the merge's test command for the tree it tests, or why the
+// gate cannot run one.
+func (r *run) gateCommand(name string) (argv []string, broken string) {
+	argv = r.o.deps.TestCommand(r.subject.dir, r.target.testScript(), name)
+	if len(argv) == 0 {
+		return nil, "no test command is configured for it"
+	}
+	script := argv[len(argv)-1]
+	if _, err := os.Stat(script); err != nil {
+		return nil, fmt.Sprintf("its script %s is not there", script)
+	}
+	return argv, ""
 }
 
 // resumedPhase answers the phase a gate resumed at phase FIRST goes on from:
@@ -266,16 +335,9 @@ func (r *run) gate(ctx context.Context, g *gateRun, selection SuiteSelection) (v
 	if err != nil {
 		return gateVerdict{}, err
 	}
-	argv := r.o.deps.TestCommand(dir, r.target.testScript(), name)
-	if len(argv) == 0 {
-		return g.brokenGate(ctx, GateResult{}, "no test command is configured for it"), nil
-	}
-	script := argv[len(argv)-1]
-	if _, err := os.Stat(script); err != nil {
-		return g.brokenGate(ctx, GateResult{}, fmt.Sprintf("its script %s is not there", script)), nil
-	}
-	if err := validateSuites(selection.Suites); err != nil {
-		return gateVerdict{}, err
+	argv, broken := r.gateCommand(name)
+	if broken != "" {
+		return g.brokenGate(ctx, GateResult{}, broken), nil
 	}
 	// THE GATE'S TYPED RESULTS ARE WRITTEN BESIDE ITS LOG, and read once it
 	// ends for the queue's race findings (observeGateRaces).
@@ -306,11 +368,8 @@ func (r *run) gate(ctx context.Context, g *gateRun, selection SuiteSelection) (v
 		}
 		return gateVerdict{}, g.unrun(ctx, err)
 	}
-	if result.ExitCode == gateRunnerUnavailable {
-		return gateVerdict{}, g.hostFault(ctx, result, runnerUnavailableCause(result.Tail))
-	}
-	if why, broken := gateDidNotRun(result.ExitCode); broken {
-		return g.brokenGate(ctx, result, fmt.Sprintf("%s; the whole run is archived at %s", why, result.ArchivePath)), nil
+	if verdict, ran, err := g.ranNothing(ctx, result); ran {
+		return verdict, err
 	}
 	// EVERY GATE THAT RAN IS READ FOR RACES, passed or failed: its failures
 	// are candidates, and its passes promote earlier gates' candidates.
@@ -329,6 +388,25 @@ func (r *run) gate(ctx context.Context, g *gateRun, selection SuiteSelection) (v
 			"total_seconds": g.since()})
 		return gateVerdict{result: result, round: round.n}, nil
 	}
+	return g.failed(ctx, result), nil
+}
+
+// ranNothing settles a gate whose exit status says no suite ran for a reason
+// that is no verdict on the branch, reporting whether it did.
+func (g *gateRun) ranNothing(ctx context.Context, result GateResult) (gateVerdict, bool, error) {
+	if result.ExitCode == gateRunnerUnavailable {
+		return gateVerdict{}, true, g.hostFault(ctx, result, runnerUnavailableCause(result.Tail))
+	}
+	if why, broken := gateDidNotRun(result.ExitCode); broken {
+		return g.brokenGate(ctx, result, fmt.Sprintf("%s; the whole run is archived at %s", why, result.ArchivePath)), true, nil
+	}
+	return gateVerdict{}, false, nil
+}
+
+// failed settles a phase of the gate that failed.
+func (g *gateRun) failed(ctx context.Context, result GateResult) gateVerdict {
+	const op = "daemon.merge.tests"
+	r, round := g.r, g.round
 	// A FAILED RUN LEAVES THE TESTS TAB LIVE: a fixing attempt follows it, or
 	// the caller settles the tab as given up.
 	summary := fmt.Sprintf("the test suite failed (exit %d); the whole run is archived at %s", result.ExitCode, result.ArchivePath)
@@ -340,7 +418,7 @@ func (r *run) gate(ctx context.Context, g *gateRun, selection SuiteSelection) (v
 	r.o.log(ctx, r.ws).Info(op, "the merge's suites failed", dlog.Context{
 		"workspace": string(r.ws), "round": round.n, "exit_code": result.ExitCode, "archive": result.ArchivePath,
 		"verdict": "failed", "total_seconds": g.since()})
-	return gateVerdict{result: result, round: round.n}, nil
+	return gateVerdict{result: result, round: round.n}
 }
 
 // unrun settles a gate that ended with ERR before its verdict -- cut before
@@ -366,10 +444,12 @@ func (g *gateRun) unrun(ctx context.Context, err error) error {
 	return err
 }
 
-// gateRunnerUnavailable is the exit status of a test run whose runner could
-// not be built or started (bin/test-all.sh RUNNER_UNAVAILABLE): no suite ran,
-// so nothing of the branch was judged. A runner the compiler rejected at the
-// branch's own source is not one (TestRunnerDoesNotCompile).
+// gateRunnerUnavailable is the exit status of a test run the host failed
+// (bin/test-all.sh RUNNER_UNAVAILABLE): its runner could not be built or
+// started, or it failed while the host's file table was full
+// (testrun/internal/hostfiles). Nothing of the branch was judged. A runner the
+// compiler rejected at the branch's own source is not one
+// (TestRunnerDoesNotCompile).
 const gateRunnerUnavailable = 75
 
 // TestRunnerDoesNotCompile is the exit status of a test run whose runner the
@@ -393,7 +473,7 @@ func runnerUnavailableCause(tail string) string {
 		}
 	}
 	if len(lines) == 0 {
-		return fmt.Sprintf("the test runner could not be built or started (exit %d)", gateRunnerUnavailable)
+		return fmt.Sprintf("the host could not run the tests (exit %d)", gateRunnerUnavailable)
 	}
 	const keep = 3
 	if len(lines) > keep {
@@ -402,7 +482,7 @@ func runnerUnavailableCause(tail string) string {
 	return strings.Join(lines, "; ")
 }
 
-// hostFault settles a gate whose runner could not be built or started: a
+// hostFault settles a gate the host failed (gateRunnerUnavailable): a
 // fault of the HOST, never a verdict on the branch. It is recorded at ERROR
 // naming CAUSE, spends no fixing attempt, and holds the merge's queue in the
 // host's name (holdForHostFault); the pause suspends this run, whose gate
@@ -414,7 +494,7 @@ func runnerUnavailableCause(tail string) string {
 // merge to a fixing round with nothing to fix.
 func (g *gateRun) hostFault(ctx context.Context, result GateResult, cause string) error {
 	r := g.r
-	r.o.log(ctx, r.ws).Error("daemon.merge.tests", "the test gate's runner could not be built or started on this host; nothing of the branch was judged, no fixing attempt is spent, and the queue is held until it is resumed", dlog.Context{
+	r.o.log(ctx, r.ws).Error("daemon.merge.tests", "this host could not run the test gate; nothing of the branch was judged, no fixing attempt is spent, and the queue is held until it is resumed", dlog.Context{
 		"workspace": string(r.ws), "round": g.round.n, "cause": cause, "exit_code": result.ExitCode,
 		"archive": result.ArchivePath, "verdict": "host_fault", "total_seconds": g.since()})
 	// THE FAULTED RUN IS NEVER WATCHED AGAIN: the queue's resume runs the

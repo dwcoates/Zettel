@@ -219,10 +219,10 @@ func TestARunThatCannotBeSetUpStatesItsAbort(t *testing.T) {
 		wantDetail string
 	}{
 		{name: "no temp root can be made", start: func(log *run.Log, ev *events.Emitter) int {
-			return runRooted(context.Background(), log, cli.Args{}, "", "", missing, nil, nil, ev, 0)
+			return runRooted(context.Background(), log, cli.Args{}, "", "", missing, nil, nil, ev, nil, 0)
 		}, wantDetail: "create the run's temp root: "},
 		{name: "no scratch directory can be made", start: func(log *run.Log, ev *events.Emitter) int {
-			return runIn(context.Background(), log, cli.Args{}, "", "", missing, nil, ev, 0)
+			return runIn(context.Background(), log, cli.Args{}, "", "", missing, nil, ev, nil, 0)
 		}, wantDetail: "create the run's scratch directory: "},
 	}
 	for _, tc := range cases {
@@ -302,6 +302,43 @@ func TestRunningAndPlanningSetTheRunnersPathFirst(t *testing.T) {
 			}
 			if tt.name == "plan" && !strings.Contains(errs.String(), "read the requirements manifest") {
 				t.Fatalf("logged %q", errs.String())
+			}
+		})
+	}
+}
+
+func TestSelectCmdExitsOnItsAnswer(t *testing.T) {
+	request, err := proto.Marshal(&testrunv1.SuiteSelectionRequest{Scope: &testrunv1.SuiteSelectionRequest_EverySuite{
+		EverySuite: &testrunv1.SuiteSelectionEverySuite{Reason: "a test asks"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	requestPath := filepath.Join(dir, "request.pb")
+	if err := os.WriteFile(requestPath, request, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name     string
+		request  string
+		want     int
+		wantsLog bool
+	}{
+		{name: "a request is answered", request: requestPath, want: 0},
+		{name: "a missing request is refused", request: filepath.Join(dir, "absent.pb"), want: 2, wantsLog: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			log, _, errs := logBuffers()
+			answer := filepath.Join(t.TempDir(), "answer.pb")
+
+			// Act
+			got := selectCmd(log, []string{"--request", tt.request, "--answer", answer})
+
+			// Assert
+			_, statErr := os.Stat(answer)
+			if got != tt.want || (statErr == nil) != (tt.want == 0) || (errs.Len() > 0) != tt.wantsLog {
+				t.Fatalf("selectCmd = %d, answer stat %v, errors %q; want exit %d", got, statErr, errs.String(), tt.want)
 			}
 		})
 	}

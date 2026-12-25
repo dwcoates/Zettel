@@ -1,538 +1,349 @@
 package merge
 
 import (
+	"context"
+	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
-	"zettel/testrun/roster"
+
+	testrunv1 "zettel/proto/testrun/v1"
+
+	"zettel/daemon/internal/scriptrunner"
+	"zettel/daemon/internal/wsm"
 )
 
-// TestSelectSuitesNarrowsByBlastRadius covers the ordinary case: paths whose
-// blast radius is known select only the suites that can testify about them.
-//
-// A change to any system also selects repo-scans, which checks this selection
-// against every system's go.mod, Vitest imports and integration sources.
-func TestSelectSuitesNarrowsByBlastRadius(t *testing.T) {
+// dropSuite, renameSuite and the edit beside them in the table below change
+// the tested tree's answer as a branch that changed its roster would.
+func dropSuite(a *testrunv1.SuiteSelection) {
+	a.Suites = slices.DeleteFunc(a.Suites, func(s string) bool { return s == "shim" })
+	a.Roster = slices.DeleteFunc(a.Roster, func(s *testrunv1.SuiteSelectionSuite) bool { return s.GetName() == "shim" })
+}
+
+func renameSuite(a *testrunv1.SuiteSelection) {
+	a.Suites[slices.Index(a.Suites, "shim")] = "shim-next"
+	for _, s := range a.Roster {
+		if s.GetName() == "shim" {
+			s.Name = "shim-next"
+		}
+	}
+}
+
+func addSuite(a *testrunv1.SuiteSelection) {
+	a.Suites = append(a.Suites, "brand-new")
+	a.Roster = append(a.Roster, &testrunv1.SuiteSelectionSuite{Name: "brand-new", Kind: testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SCRIPT})
+}
+
+// selectedGate runs the gate of a branch changing the shim.
+func selectedGate(t *testing.T, h *harness) (*run, gateVerdict, error) {
+	t.Helper()
+	r := phasedGateRun(t, h, shimChange)
+	round := r.openTestsRound(context.Background())
+	verdict, err := r.gatePhases(context.Background(), round, "tip", "head", func(int) error { return nil })
+	return r, verdict, err
+}
+
+func TestAGateRunsTheSuitesTheTestedTreesRosterNames(t *testing.T) {
 	tests := []struct {
-		name  string
-		paths []string
-		want  []string
+		name   string
+		roster func(*testrunv1.SuiteSelection)
+		holds  string
+		lacks  string
 	}{
-		{
-			name:  "a webapp change selects the webapp suite, the build harness and the end-to-end suites",
-			paths: []string{"webapp/src/App.tsx"},
-			want:  []string{"build-frontend-harness", "webapp", "webapp-rules", "webapp-webkit", "e2e-kit", "e2e", "repo-scans"},
-		},
-		{
-			name:  "a brief change selects the daemon suite that composes and pins it, and the end-to-end suites",
-			paths: []string{"prompts/merge-test-failure-resolve.md"},
-			want:  []string{"daemon", "e2e"},
-		},
-		{
-			name:  "a daemon change selects the daemon suite and the end-to-end suites",
-			paths: []string{"daemon/internal/merge/run.go"},
-			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans"},
-		},
-		{
-			name:  "the shared logging module selects its consumers and the cross-system suite",
-			paths: []string{"agent-shim/logging/go/log.go"},
-			want:  []string{"daemon", "sidecar", "store", "lock", "vendor-holder", "sockethold", "learn", "testservice", "shim", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "testrun", "logging", "logging-density", "e2e-kit", "e2e", "repo-scans"},
-		},
-		{
-			name:  "an ordinary bin script selects the script harnesses",
-			paths: []string{"bin/build-frontend.sh"},
-			want:  append(append([]string(nil), scriptHarnessSuites...), "testrun", "shellcheck", "repo-scans"),
-		},
-		{
-			name:  "module-root elisp selects ert",
-			paths: []string{"config.el"},
-			want:  []string{"ert", "ert-rules"},
-		},
-		{
-			name:  "lisp/ selects ert, the byte-compile gate and the repo scans, which read its wire decoders",
-			paths: []string{"lisp/core.el"},
-			want:  []string{"ert", "ert-rules", "byte-compile", "repo-scans"},
-		},
-		{
-			name:  "the byte-compile gate selects itself, the script harnesses and the scans",
-			paths: []string{"bin/byte-compile.sh"},
-			want:  append(append([]string(nil), scriptHarnessSuites...), "byte-compile", "repo-scans"),
-		},
-		{
-			name:  "the byte-compile prelude selects the gate, the script harnesses and the scans",
-			paths: []string{"bin/compile-prelude.el"},
-			want:  append(append([]string(nil), scriptHarnessSuites...), "byte-compile", "repo-scans"),
-		},
-		{
-			name:  "the vite server every vite config imports selects the webapp's and the shim's suites besides bin/'s",
-			paths: []string{"bin/vite-server.mjs"},
-			want:  append(append([]string(nil), scriptHarnessSuites...), "repo-scans", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "shim", "sidecar", "e2e-kit", "e2e"),
-		},
-		{
-			name:  "the vite server's declarations select what the server does",
-			paths: []string{"bin/vite-server.d.mts"},
-			want:  append(append([]string(nil), scriptHarnessSuites...), "repo-scans", "webapp", "webapp-rules", "webapp-webkit", "build-frontend-harness", "shim", "sidecar", "e2e-kit", "e2e"),
-		},
-		{
-			name:  "several regions union their selections",
-			paths: []string{"webapp/src/App.tsx", "daemon/main.go"},
-			want:  []string{"build-frontend-harness", "daemon", "webapp", "webapp-rules", "webapp-webkit", "e2e-kit", "e2e", "repo-scans"},
-		},
-		{
-			name:  "the e2e harness selects the cross-system suite, and the scans of its sources",
-			paths: []string{"e2e/world_test.go"},
-			want:  []string{"e2e-kit", "e2e", "repo-scans"},
-		},
-		{
-			name:  "the e2e harness's world-free kit selects its own suite and the cross-system suite that imports it",
-			paths: []string{"e2e/kit/scenario/scenario.go"},
-			want:  []string{"e2e-kit", "e2e", "repo-scans"},
-		},
-		{
-			name:  "a shim change selects the shim suite, the sidecar's mocked vendor and the end-to-end suites",
-			paths: []string{"agent-shim/claude/shim/src/main.ts"},
-			want:  []string{"shim", "sidecar", "e2e-kit", "e2e", "repo-scans", "shellcheck"},
-		},
-		{
-			name:  "a sidecar change selects the sidecar suite and the end-to-end suites",
-			paths: []string{"agent-shim/claude/shim-sidecar/main.go"},
-			want:  []string{"sidecar", "e2e", "repo-scans"},
-		},
-		{
-			name:  "learn selects its own suite and the scans",
-			paths: []string{"learn/main.go"},
-			want:  []string{"learn", "repo-scans"},
-		},
-		{
-			name:  "the test service selects its own suite and the scans",
-			paths: []string{"testservice/internal/runs/runs.go"},
-			want:  []string{"testservice", "repo-scans"},
-		},
-		{
-			name:  "a store change selects the store suite and the end-to-end suites",
-			paths: []string{"agent-shim/shim-store/main.go"},
-			want:  []string{"store", "e2e", "repo-scans"},
-		},
-		{
-			name:  "the committed metaprompt selects the shim suite that reads it back, and the end-to-end suites",
-			paths: []string{"metaprompt.md"},
-			want:  []string{"shim", "sidecar", "e2e"},
-		},
-		{
-			name:  "a role's metaprompt selects what the committed one does",
-			paths: []string{"metaprompt-lead.md"},
-			want:  []string{"shim", "sidecar", "e2e"},
-		},
-		{
-			name:  "other Markdown at the module root selects nothing",
-			paths: []string{"README.md"},
-			want:  []string{},
-		},
-		{
-			name:  "documentation beside a daemon change adds nothing to the daemon's selection",
-			paths: []string{"docs/USER-GUIDE.md", "daemon/main.go"},
-			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans"},
-		},
-		{
-			name:  "the license beside a daemon change adds nothing to the daemon's selection",
-			paths: []string{"LICENSE", "daemon/main.go"},
-			want:  []string{"daemon", "e2e-kit", "e2e", "repo-scans"},
-		},
-		{
-			name:  "the pre-commit hook selects its harness, the installer's and the background scan",
-			paths: []string{".githooks/pre-commit"},
-			want:  []string{"precommit-harness", "install-harness", "background-harness", "shellcheck"},
-		},
-		{
-			name:  "the pre-commit hook's own test selects its harness, the background scan and testrun",
-			paths: []string{".githooks/test-pre-commit.sh"},
-			want:  []string{"precommit-harness", "background-harness", "testrun", "shellcheck"},
-		},
-		{
-			name:  "the reference-transaction hook selects its harness and the background scan",
-			paths: []string{".githooks/reference-transaction"},
-			want:  []string{"merge-queue-hook-harness", "background-harness", "shellcheck"},
-		},
-		{
-			name:  "the pre-push hook selects its harness, push-release's and the background scan",
-			paths: []string{".githooks/pre-push"},
-			want:  []string{"release-tag-hook-harness", "push-release-harness", "background-harness", "shellcheck"},
-		},
-		{
-			name:  "the pre-push hook's own test selects its harness, the background scan and testrun",
-			paths: []string{".githooks/test-pre-push.sh"},
-			want:  []string{"release-tag-hook-harness", "background-harness", "testrun", "shellcheck"},
-		},
-		{
-			name:  "another hook selects the background scan and testrun",
-			paths: []string{".githooks/post-checkout"},
-			want:  []string{"background-harness", "testrun", "shellcheck"},
-		},
-		{
-			name:  "the safe test runner selects its harness, the background scan and the worktrees library's",
-			paths: []string{".claude/safe-test-run.sh"},
-			want:  []string{"safe-test-run-harness", "background-harness", "worktrees-lib-harness", "shellcheck"},
-		},
-		{
-			name:  "the installer selects its harness, the background scan and the worktrees library's",
-			paths: []string{"bin/zettel-install"},
-			want:  []string{"install-harness", "background-harness", "worktrees-lib-harness", "shellcheck"},
-		},
-		{
-			name:  "another top-level .claude script selects the scans that read it",
-			paths: []string{".claude/check-external-boundaries.sh"},
-			want:  []string{"background-harness", "worktrees-lib-harness", "testrun", "shellcheck"},
-		},
-		{
-			name:  "a deeper .claude script selects the worktrees library's harness and testrun",
-			paths: []string{".claude/skills/other/run.sh"},
-			want:  []string{"worktrees-lib-harness", "testrun", "shellcheck"},
-		},
-		{
-			name:  "the workspace command selects its harness",
-			paths: []string{"bin/zettel_workspace"},
-			want:  []string{"workspace-cli-harness", "shellcheck"},
-		},
-		{
-			name:  "the workspace-open command selects its harness",
-			paths: []string{"bin/zettel_workspace_open"},
-			want:  []string{"workspace-open-cli-harness", "shellcheck"},
-		},
-		{
-			name:  "the workspace command's test selects its harness, the background scan and testrun",
-			paths: []string{"bin/test-zettel_workspace.sh"},
-			want:  []string{"workspace-cli-harness", "background-harness", "testrun", "shellcheck"},
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Arrange: the changed paths are the whole input; selection is pure.
-			want := inRosterOrder(setOf(tc.want))
-
-			// Act.
-			got := SelectSuites(tc.paths)
-
-			// Assert.
-			if got.Full {
-				t.Fatalf("selection went full for %v, reason %q", tc.paths, got.Reason)
-			}
-			if strings.Join(got.Suites, ",") != strings.Join(want, ",") {
-				t.Fatalf("selected %v, want %v", got.Suites, want)
-			}
-		})
-	}
-}
-
-// TestSelectSuitesUnknownPathSelectsEverything covers the unknown-beats-wrong
-// rule: one unmapped path widens the whole selection.
-func TestSelectSuitesUnknownPathSelectsEverything(t *testing.T) {
-	// Arrange: a mapped path alongside one that matches no rule.
-	paths := []string{"webapp/src/App.tsx", "newthing/main.go"}
-
-	// Act.
-	got := SelectSuites(paths)
-
-	// Assert.
-	if !got.Full {
-		t.Fatalf("an unmapped path did not select the full set: %v", got.Suites)
-	}
-	if strings.Join(got.Suites, ",") != strings.Join(FullRunSuites, ",") {
-		t.Fatalf("full selection = %v, want every suite a full run runs %v", got.Suites, FullRunSuites)
-	}
-	if !strings.Contains(got.Reason, "newthing/main.go") {
-		t.Fatalf("the reason does not name the unmapped path: %q", got.Reason)
-	}
-}
-
-// TestSelectSuitesRunnerScriptSelectsEverything covers the three scripts that
-// ARE the runner: a change to one can invalidate any suite.
-func TestSelectSuitesRunnerScriptSelectsEverything(t *testing.T) {
-	tests := []string{
-		"bin/test-all.sh",
-		"testrun/internal/sched/plan.go",
-		"testrun/roster/roster.go",
-		"bin/report-logging-density.sh",
-		"proto/src/frontend/v1/feed.proto",
-		"proto/helpers/go/rosterwalk/rosterwalk.go",
-	}
-	for _, path := range tests {
-		t.Run(path, func(t *testing.T) {
-			// Arrange: the runner script alone.
-			paths := []string{path}
-
-			// Act.
-			got := SelectSuites(paths)
-
-			// Assert.
-			if !got.Full {
-				t.Fatalf("%s did not select the full set: %v", path, got.Suites)
-			}
-		})
-	}
-}
-
-// TestSelectSuitesMapsShimLockToItsSuiteAndTheShims covers the shim-lock
-// module: its own suite, plus the shim's, whose integration files spawn the
-// real lock helper, and the end-to-end suites.
-func TestSelectSuitesMapsShimLockToItsSuiteAndTheShims(t *testing.T) {
-	// Act.
-	got := SelectSuites([]string{"agent-shim/shim-lock/main.go"})
-
-	// Assert.
-	want := strings.Join(inRosterOrder(setOf([]string{"lock", "shim", "sidecar", "e2e", "repo-scans"})), ",")
-	if got.Full || strings.Join(got.Suites, ",") != want {
-		t.Fatalf("shim-lock selected %v (full=%v), want %s", got.Suites, got.Full, want)
-	}
-}
-
-// TestSelectSuitesMapsTheVendorHolderToItsSuiteAndTheShims covers the vendor
-// holder: its own suite, the shim's, whose integration files hold a scripted
-// child with the real one, and the scans.
-func TestSelectSuitesMapsTheVendorHolderToItsSuiteAndTheShims(t *testing.T) {
-	// Act.
-	got := SelectSuites([]string{"agent-shim/vendor-holder/main.go"})
-
-	// Assert.
-	want := strings.Join(inRosterOrder(setOf([]string{"vendor-holder", "shim", "repo-scans"})), ",")
-	if got.Full || strings.Join(got.Suites, ",") != want {
-		t.Fatalf("vendor-holder selected %v (full=%v), want %s", got.Suites, got.Full, want)
-	}
-}
-
-// TestSelectSuitesMapsTheSocketHolderToItsSuite covers the socket holder: its
-// own suite, the end-to-end suites and the scans.
-func TestSelectSuitesMapsTheSocketHolderToItsSuite(t *testing.T) {
-	// Act.
-	got := SelectSuites([]string{"agent-shim/sockethold/main.go"})
-
-	// Assert.
-	want := strings.Join(inRosterOrder(setOf([]string{"sockethold", "e2e", "repo-scans"})), ",")
-	if got.Full || strings.Join(got.Suites, ",") != want {
-		t.Fatalf("sockethold selected %v (full=%v), want %s", got.Suites, got.Full, want)
-	}
-}
-
-// TestSelectSuitesMapsTheGrammarToItsConsumers covers tree-sitter-tldr/: a
-// shared component selects its own suite, its consumer the daemon, the
-// end-to-end suites whose real daemon serves the parse, and the scans, in
-// roster order.
-func TestSelectSuitesMapsTheGrammarToItsConsumers(t *testing.T) {
-	// Act.
-	got := SelectSuites([]string{"tree-sitter-tldr/tldr/grammar.js"})
-
-	// Assert.
-	if got.Full || strings.Join(got.Suites, ",") != "daemon,repo-scans,tree-sitter-tldr,shellcheck,e2e-kit,e2e" {
-		t.Fatalf("the grammar selected %v (full=%v), want the daemon, tree-sitter-tldr, shellcheck, e2e-kit, e2e and repo-scans", got.Suites, got.Full)
-	}
-}
-
-// TestSelectSuitesMapsTheProseFixtureToItsWriterAndReader covers the webapp's
-// parsed-prose fixture: the daemon suite that writes it, the webapp suite
-// that draws from it, and the scans.
-func TestSelectSuitesMapsTheProseFixtureToItsWriterAndReader(t *testing.T) {
-	// Act.
-	got := SelectSuites([]string{"webapp/test/fixtures/parsed-prose.json"})
-
-	// Assert.
-	if got.Full || strings.Join(got.Suites, ",") != "daemon,repo-scans,webapp,webapp-rules,webapp-webkit" {
-		t.Fatalf("the prose fixture selected %v (full=%v), want daemon, webapp and repo-scans", got.Suites, got.Full)
-	}
-}
-
-// TestSelectSuitesABinScriptSelectsEveryHarness covers bin/: a change there
-// can break any of the harnesses that test the module's scripts, and the
-// repo-scans suite reads the Go sources there.
-func TestSelectSuitesABinScriptSelectsEveryHarness(t *testing.T) {
-	// Act.
-	got := SelectSuites([]string{"bin/background.sh"})
-
-	// Assert.
-	want := strings.Join(inRosterOrder(setOf(append(roster.Harnesses(), "testrun", "shellcheck", "repo-scans"))), ",")
-	if got.Full || strings.Join(got.Suites, ",") != want {
-		t.Fatalf("a bin/ change selected %v, want every bin/ harness, testrun, shellcheck and repo-scans: %s", got.Suites, want)
-	}
-}
-
-// TestAllSuitesIsTheRunnersRoster covers the drift this list once had: it is
-// the runner's own roster, in its order.
-func TestAllSuitesIsTheRunnersRoster(t *testing.T) {
-	if strings.Join(AllSuites, ",") != strings.Join(roster.Names(), ",") {
-		t.Fatalf("AllSuites = %v, want the roster %v", AllSuites, roster.Names())
-	}
-}
-
-// TestSelectSuitesSelectsNothing covers every change that runs no suite.
-func TestSelectSuitesSelectsNothing(t *testing.T) {
-	tests := []struct {
-		name  string
-		paths []string
-	}{
-		{name: "an empty diff", paths: nil},
-		{name: "the module's docs", paths: []string{"docs/USER-GUIDE.md"}},
-		{name: "the module's plans", paths: []string{"plans/lazy-tail-first-replay-plan.md"}},
-		{name: "the module's todo table", paths: []string{"org/todo.md"}},
-		{name: "Markdown at the module root", paths: []string{"AGENTS.md"}},
-		{name: "the license", paths: []string{"LICENSE"}},
-		{name: "git's attributes", paths: []string{".gitattributes"}},
-		{name: "the workflows GitHub runs", paths: []string{".github/workflows/install.yml"}},
-		{name: ".claude prose", paths: []string{".claude/agents/opus-medium.md"}},
-		{name: "the repository's settings", paths: []string{".claude/settings.json"}},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			// Act.
-			got := SelectSuites(tc.paths)
-
-			// Assert.
-			if !got.Empty() {
-				t.Fatalf("%v selected %v (full=%v), want no suite", tc.paths, got.Suites, got.Full)
-			}
-		})
-	}
-}
-
-// TestSelectSuitesNamesWhyNothingRuns covers the empty selection's reason: it
-// names the paths that select nothing.
-func TestSelectSuitesNamesWhyNothingRuns(t *testing.T) {
-	// Act.
-	got := SelectSuites([]string{"docs/USER-GUIDE.md"})
-
-	// Assert.
-	if !strings.Contains(got.Reason, "docs/USER-GUIDE.md") || !strings.Contains(got.Reason, "select no suite") {
-		t.Fatalf("reason = %q, want the path and why it selects nothing", got.Reason)
-	}
-}
-
-// TestFullSelectionIsEverySuiteAFullRunRuns covers the unread change's
-// answer: every suite a full run runs, and not the roster's coverage-only or
-// named-only suites.
-func TestFullSelectionIsEverySuiteAFullRunRuns(t *testing.T) {
-	// Act.
-	got := FullSelection("the paths could not be read")
-
-	// Assert.
-	if !got.Full || strings.Join(got.Suites, ",") != strings.Join(FullRunSuites, ",") || got.Empty() {
-		t.Fatalf("FullSelection = %+v, want every suite a full run runs", got)
-	}
-}
-
-// TestFullRunSuitesAreTheRosterLessTheConditionalSuites covers what a full
-// selection may name: the gate passes a non-full phase with --suites, and the
-// runner refuses a named coverage-only suite outside a coverage run, so a
-// phase naming one ran nothing (eight merges gave up on it on 2026-12-02).
-func TestFullRunSuitesAreTheRosterLessTheConditionalSuites(t *testing.T) {
-	tests := []struct {
-		name  string
-		suite string
-		runs  roster.RunCondition
-		want  bool
-	}{
-		{name: "an always-run suite is named", suite: "daemon", runs: roster.RunsAlways, want: true},
-		{name: "a coverage-only suite is left out", suite: "webapp-coverage-honesty", runs: roster.RunsInCoverage, want: false},
-		{name: "a named-only suite is left out", suite: "e2e-perf", runs: roster.RunsWhenNamed, want: false},
+		{name: "a branch that removes a suite", roster: dropSuite, holds: "sidecar", lacks: "shim"},
+		{name: "a branch that renames a suite", roster: renameSuite, holds: "shim-next", lacks: "shim"},
+		{name: "a branch that adds a suite", roster: addSuite, holds: "brand-new"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange: the case's suite is in the roster under the condition it says.
-			s, ok := roster.Lookup(tt.suite)
-			if !ok || s.Runs != tt.runs {
-				t.Fatalf("roster.Lookup(%q) = %+v, %v; want a suite with Runs %v", tt.suite, s, ok, tt.runs)
+			// Arrange
+			h := newHarness(t)
+			h.selector.roster = tt.roster
+			h.gatePasses("repo-scans", "shellcheck")
+			h.gatePasses("sidecar")
+
+			// Act
+			_, verdict, err := selectedGate(t, h)
+
+			// Assert
+			if err != nil || !verdict.result.Passed {
+				t.Fatalf("gate = %+v, %v; want a pass", verdict, err)
 			}
-
-			// Act.
-			got := slices.Contains(FullRunSuites, tt.suite)
-
-			// Assert.
-			if got != tt.want {
-				t.Fatalf("FullRunSuites holds %q: %v, want %v", tt.suite, got, tt.want)
+			var named []string
+			for _, phase := range h.suitesOf() {
+				named = append(named, strings.Split(phase, ",")...)
+			}
+			if !slices.Contains(named, tt.holds) || tt.lacks != "" && slices.Contains(named, tt.lacks) {
+				t.Fatalf("the runner was handed %v, want %q and not %q", named, tt.holds, tt.lacks)
 			}
 		})
 	}
-	t.Run("every full-run suite is in the roster, in its order", func(t *testing.T) {
-		var want []string
-		for _, name := range roster.Names() {
-			if s, _ := roster.Lookup(name); s.Runs == roster.RunsAlways {
-				want = append(want, name)
+}
+
+func TestTheGateAsksTheTestedTreeWhatItsChangeSelects(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.gatePasses("repo-scans", "shellcheck")
+	h.gatePasses("shim")
+
+	// Act
+	r, _, err := selectedGate(t, h)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("gate: %v", err)
+	}
+	if len(h.selector.requests) != 1 || !slices.Equal(h.selector.requests[0].GetChangedPaths().GetPaths(), shimChange) {
+		t.Fatalf("queries = %v, want one naming %v", h.selector.requests, shimChange)
+	}
+	argv, opts := h.selector.argv[0], h.selector.opts[0]
+	if argv[0] != "bash" || argv[1] != h.script || opts.Timeout != selectionTimeout || !slices.Equal(opts.Env, h.o.deps.GateEnv) || h.gateTrees[0] != r.subject.dir {
+		t.Fatalf("query %v with %+v in %v, want the tree's script under the gate's environment and the query's bound", argv, opts, h.gateTrees)
+	}
+}
+
+func TestAGateWhoseChangedPathsCannotBeReadAsksForEverySuite(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.git.changedErr = errors.New("no such revision")
+	h.gatePasses("repo-scans", "shellcheck")
+	h.gatePasses("shim")
+
+	// Act
+	_, _, err := selectedGate(t, h)
+
+	// Assert
+	if err != nil || len(h.selector.requests) != 1 || !strings.Contains(h.selector.requests[0].GetEverySuite().GetReason(), "could not be read") {
+		t.Fatalf("queries = %v, %v; want one for every suite, saying why", h.selector.requests, err)
+	}
+}
+
+func TestASelectionThatCannotBeReadFailsTheGate(t *testing.T) {
+	tests := []struct {
+		name   string
+		script func(f *fakeSelector)
+		// want is a part of the gate's broken line.
+		want string
+	}{
+		{name: "past its bound", script: func(f *fakeSelector) { f.run = &scriptrunner.Run{ExitCode: -1, TimedOut: true} }, want: "ran past its"},
+		{name: "no answer file", script: func(f *fakeSelector) { f.run = &scriptrunner.Run{} }, want: "no answer"},
+		{name: "an answer that does not decode", script: func(f *fakeSelector) { f.answer = []byte{0xff} }, want: "decode the answer"},
+		{name: "an answer with no roster", script: func(f *fakeSelector) { f.answer = []byte{} }, want: "no reason or no roster"},
+		{name: "a suite the roster lacks", script: func(f *fakeSelector) {
+			f.roster = func(a *testrunv1.SuiteSelection) { a.Suites = append(a.Suites, "ghost") }
+		}, want: `selects "ghost"`},
+		{name: "a script that cannot be found", script: func(f *fakeSelector) { f.run = &scriptrunner.Run{ExitCode: 127} }, want: "exit 127"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			tt.script(h.selector)
+
+			// Act
+			_, verdict, err := selectedGate(t, h)
+
+			// Assert
+			if err != nil || !strings.Contains(verdict.broken, tt.want) || verdict.result.Passed {
+				t.Fatalf("gate = %+v, %v; want a broken gate naming %q", verdict, err, tt.want)
 			}
-		}
-		if strings.Join(FullRunSuites, ",") != strings.Join(want, ",") {
-			t.Fatalf("FullRunSuites = %v, want %v", FullRunSuites, want)
-		}
-	})
-}
-
-// TestSelectSuitesReportsInRosterOrder covers the ordering contract: a
-// selection reads the way bin/test-all.sh runs.
-func TestSelectSuitesReportsInRosterOrder(t *testing.T) {
-	// Arrange: paths given in the reverse of the roster's order.
-	paths := []string{
-		"webapp/src/App.tsx",
-		"lisp/core.el",
-	}
-
-	// Act.
-	got := SelectSuites(paths)
-
-	// Assert.
-	if strings.Join(got.Suites, ",") != "build-frontend-harness,ert,ert-rules,repo-scans,webapp,webapp-rules,webapp-webkit,byte-compile,e2e-kit,e2e" {
-		t.Fatalf("selection order is %v, want the roster's own order", got.Suites)
+			if len(h.runner.argv) != 0 {
+				t.Fatalf("suites ran with no selection: %v", h.runner.argv)
+			}
+			if _, ok := h.recordFor("error", opSuiteSelection); !ok && tt.want != "exit 127" {
+				t.Fatalf("no ERROR record of the unread selection: %+v", h.logs.Records())
+			}
+		})
 	}
 }
 
-// TestSelectSuitesBoundsTheReason covers the reason's bound: it explains rather
-// than dumping every path.
-func TestSelectSuitesBoundsTheReason(t *testing.T) {
-	// Arrange: more unmapped paths than the reason names.
-	paths := []string{"a/1", "a/2", "a/3", "a/4", "a/5", "a/6", "a/7", "a/8"}
+// A script that exits non-zero answering is classified as its run would be: a
+// runner the branch's source does not compile is a failed gate, whose output
+// is the log the fixing attempt reads.
+func TestASelectionWhoseRunnerDoesNotCompileFailsTheGateForAFix(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.selector.run = &scriptrunner.Run{ExitCode: 1, Output: "[zettel-tests] ERROR: the test runner does not compile\n"}
 
-	// Act.
-	got := SelectSuites(paths)
+	// Act
+	r, verdict, err := selectedGate(t, h)
 
-	// Assert.
-	if !strings.Contains(got.Reason, "and 2 more") {
-		t.Fatalf("the reason did not summarize the overflow: %q", got.Reason)
+	// Assert
+	if err != nil || verdict.broken != "" || verdict.result.Passed || verdict.result.ExitCode != 1 {
+		t.Fatalf("gate = %+v, %v; want a failed gate", verdict, err)
+	}
+	body, err := os.ReadFile(verdict.result.ArchivePath)
+	if err != nil || !strings.Contains(string(body), "does not compile") {
+		t.Fatalf("the gate's log holds %q, %v; want the query's output", body, err)
+	}
+	if !r.testsFailed || len(h.runner.argv) != 0 {
+		t.Fatalf("testsFailed=%v runs=%v, want a failed gate that ran no suite", r.testsFailed, h.runner.argv)
+	}
+	if _, ok := h.recordFor("error", opSuiteSelection); !ok {
+		t.Fatalf("no ERROR record of the unanswered selection")
 	}
 }
 
-// TestValidateSuitesRefusesAnUnknownName covers the roster-drift guard: a name
-// bin/test-all.sh does not declare is refused at selection time.
-func TestValidateSuitesRefusesAnUnknownName(t *testing.T) {
-	// Arrange: one real suite and one that never existed.
-	suites := []string{"daemon", "not-a-suite"}
-
-	// Act.
-	err := validateSuites(suites)
-
-	// Assert.
-	if err == nil || !strings.Contains(err.Error(), "not-a-suite") {
-		t.Fatalf("validateSuites accepted an unknown name, err = %v", err)
+func TestASelectionTheHostCannotRunHoldsTheQueue(t *testing.T) {
+	tests := []struct {
+		name   string
+		script func(f *fakeSelector)
+	}{
+		{name: "the runner cannot be built", script: func(f *fakeSelector) { f.run = &scriptrunner.Run{ExitCode: gateRunnerUnavailable} }},
+		{name: "the script cannot be started", script: func(f *fakeSelector) { f.err = errors.New("fork: resource unavailable") }},
 	}
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			c := newChain(t)
+			tt.script(c.h.selector)
+			enqueue(t, c.h)
 
-// TestSelectedSuitesAreAllDeclared covers the table's own integrity: every
-// suite a rule can select is one the roster declares.
-func TestSelectedSuitesAreAllDeclared(t *testing.T) {
-	for _, rule := range suiteRules {
-		t.Run(rule.Path, func(t *testing.T) {
-			// Arrange: the rule's own suite list.
-			suites := rule.Suites
+			// Act
+			err := <-admitAsync(c.h, context.Background())
 
-			// Act.
-			err := validateSuites(suites)
-
-			// Assert.
+			// Assert
 			if err != nil {
-				t.Fatalf("rule %s names a suite the roster does not declare: %v", rule.Path, err)
+				t.Fatalf("pumpOnce: %v", err)
+			}
+			c.h.db.mu.Lock()
+			pause := c.h.db.pauses[c.h.repoKey()]
+			c.h.db.mu.Unlock()
+			if pause == nil || pause.By.Kind != wsm.MergeQueuePauserHost {
+				t.Fatalf("pause = %+v, want the host's", pause)
+			}
+			if _, ok := c.h.recordFor("error", opSuiteSelection); !ok {
+				t.Fatalf("no ERROR record of the unread selection")
 			}
 		})
 	}
 }
 
-// setOf turns a suite list into the set inRosterOrder consumes.
-func setOf(suites []string) map[string]bool {
-	out := map[string]bool{}
-	for _, s := range suites {
-		out[s] = true
+// A landing whose tree cannot say whether the change tests the daemon is never
+// landed unchecked.
+func TestAHandoverWhoseSelectionCannotBeReadCannotRun(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.git.changed = []string{daemonChange}
+	h.selector.run = &scriptrunner.Run{ExitCode: 1, Output: "does not compile"}
+
+	// Act
+	_, err := h.o.checkHandover(context.Background(), h.o.deps.Log.Global(), "lease", h.sourceD, "tip", "head", h.script, "ws-one")
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "the handover check could not run") || len(h.handover.asked()) != 0 {
+		t.Fatalf("checkHandover = %v with %d checks, want it unable to run", err, len(h.handover.asked()))
 	}
-	return out
+}
+
+func TestARemediationWhoseSelectionCannotBeReadRunsNoGate(t *testing.T) {
+	// Arrange
+	h := finishing(t)
+	h.selector.run = &scriptrunner.Run{ExitCode: -1, TimedOut: true}
+
+	// Act
+	err := h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch)
+
+	// Assert
+	if err != nil {
+		t.Fatalf("FinishRemediation: %v", err)
+	}
+	if _, ok := h.recordFor("error", opSuiteSelection); !ok {
+		t.Fatalf("no ERROR record of the unread selection: %+v", h.logs.Records())
+	}
+	if len(h.runner.argv) != 0 || h.rollout.fired != 0 {
+		t.Fatalf("runs %v, rollouts %d; want no gate and nothing landed", h.runner.argv, h.rollout.fired)
+	}
+}
+
+// The remediation's card lists what a full run of the tested tree runs.
+func TestTheRemediationGateAsksTheTestedTreeForEverySuite(t *testing.T) {
+	// Arrange
+	h := finishing(t)
+
+	// Act
+	_ = h.o.FinishRemediation(context.Background(), "ws-fixer", aRemediationPatch)
+
+	// Assert
+	if len(h.selector.requests) == 0 || h.selector.requests[0].GetEverySuite().GetReason() == "" {
+		t.Fatalf("queries = %v, want one for every suite", h.selector.requests)
+	}
+}
+
+// Failing tests are read, and ordered, by the tested tree's roster: a suite
+// only that tree has reads as its kind says.
+func TestFailingTestsAreReadByTheTestedTreesRoster(t *testing.T) {
+	// Arrange
+	roster := treeRoster{
+		{Name: "brand-new", Path: "bin/test-new.sh", Kind: testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SCRIPT},
+		{Name: "daemon", Path: "daemon", Kind: testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_GO},
+	}
+	out := failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)") + failedUnit("brand-new:all", "brand-new", "FAIL: case one")
+
+	// Act
+	found, err := readFailingTests(out, testWorktree, func() (treeRoster, error) { return roster, nil })
+
+	// Assert
+	if err != nil || len(found.suites) != 2 || found.suites[0].name != "brand-new" || len(found.suites[0].groups) != 1 {
+		t.Fatalf("found = %+v, %v; want brand-new first, its harness cases named", found.suites, err)
+	}
+}
+
+func TestFailingTestsAskForTheRosterOnlyWhenTheOutputNamesASuite(t *testing.T) {
+	broken := errors.New("the tree cannot answer")
+	tests := []struct {
+		name   string
+		output string
+		want   error
+	}{
+		{name: "a failed unit", output: failedUnit("daemon:internal/merge#00", "daemon"), want: broken},
+		{name: "a runner that did not compile", output: "[zettel-tests] ERROR: the test runner does not compile\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			_, err := readFailingTests(tt.output, testWorktree, func() (treeRoster, error) { return nil, broken })
+
+			// Assert
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("readFailingTests = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+// A caller with no gate of its own reads an unanswered query as an error.
+func TestAnsweredSelectionTurnsAnUnansweredQueryIntoAnError(t *testing.T) {
+	tests := []struct {
+		name string
+		run  *scriptrunner.Run
+		// want is a part of the error, empty for an answered query.
+		want string
+	}{
+		{name: "an answered query"},
+		{name: "a script that exited non-zero", run: &scriptrunner.Run{ExitCode: 1, Output: "does not compile"}, want: "exited 1: does not compile"},
+		{name: "a query past its bound", run: &scriptrunner.Run{ExitCode: -1, TimedOut: true}, want: "ran past its"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.selector.run = tt.run
+
+			// Act
+			selection, err := h.o.answeredSelection(context.Background(), h.o.deps.Log.Global(), h.sourceD, h.script, "ws-one", everySuiteRequest("a test asks"))
+
+			// Assert
+			if tt.want == "" {
+				if err != nil || !selection.Full || len(selection.Suites) == 0 {
+					t.Fatalf("selection = %+v, %v; want the full set", selection, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tt.want) || len(selection.Suites) != 0 {
+				t.Fatalf("selection = %+v, %v; want an error naming %q", selection, err, tt.want)
+			}
+		})
+	}
 }

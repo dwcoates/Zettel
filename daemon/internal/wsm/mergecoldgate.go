@@ -21,7 +21,8 @@ import (
 //   - SetMergeColdGated marks a WAITING entry when its workspace's gate
 //     rises.
 //   - RequeueAdmittedMerge puts an ADMITTED entry whose workspace parked at
-//     its gate back in line at its own place, waiting and marked.
+//     its gate back in line at its own place, waiting, and marked while the
+//     gate still stands.
 //   - ClearMergeColdGated retires the mark once the gate is passed. An entry
 //     the merges worked on meanwhile overtook stands ahead of them; it goes
 //     right behind the last of them, ahead of every merge still waiting
@@ -110,13 +111,15 @@ func (s *store) ClearMergeColdGated(ctx context.Context, repo RepoKey, id Worksp
 }
 
 // RequeueAdmittedMerge puts ID's ADMITTED entry in REPO's queue back in line
-// at its own place, waiting and marked at its cold gate, under LEDGER, the new
-// bubble's identity. LEASE, when not empty, is the merge lease the entry still
-// holds: it goes in the same transaction with its progress record, keeping
-// the invariant DropAdmittedMerge keeps (a merge lease stands with exactly
-// one admitted entry). An entry that is not admitted is a refusal.
-// COLDGATED marks it at its cold gate; a merge put back because its workspace
-// was disabled stands at none and is skipped by the workspace's own record.
+// at its own place, waiting, under LEDGER, the new bubble's identity.
+// COLDGATED is whether its workspace's cold gate still stands, which marks the
+// entry: a gate passed before the entry goes back leaves it unmarked, since
+// nothing would retire the mark. A merge put back because its workspace was
+// disabled is skipped by the workspace's own record, marked or not. LEASE, when
+// not empty, is the merge lease the entry still holds: it goes in the same
+// transaction with its progress record, keeping the invariant DropAdmittedMerge
+// keeps (a merge lease stands with exactly one admitted entry). An entry that is
+// not admitted is a refusal.
 func (s *store) RequeueAdmittedMerge(ctx context.Context, repo RepoKey, id WorkspaceID, lease, ledger LeaseID, coldGated bool) error {
 	const op = "daemon.wsm.requeue_cold_gated_merge"
 	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})

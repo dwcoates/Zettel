@@ -72,7 +72,7 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
   `go test -tags integration ./...` otherwise runs up to `nproc x nproc`
   daemons and every wait bound above was measured at eight.
 - **No host-wide lock.** Suites from different runs may overlap. Every test
-  run is at `nice 19` (`bin/background.sh`), which keeps the owner's live
+  run is at `nice 10` to `19` (`bin/background.sh`), which keeps the owner's live
   runtime ahead of test load; contention between test runs is accepted (owner
   ruling, 2026-10-14). The 2026-10-12 host flock was removed because inside
   one `testrun` run it serialized the run's own integration and e2e processes
@@ -121,7 +121,7 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
 | state-root watch (cmd/zettel/rootwatch.go `rootWatch`) | none: the kernel's report | none | a SERVING daemon verifies what it owns on disk (`daemonaddr.Claim.Verify`) once its watch is taken and at every change the kernel reports to the state root (`daemon.lock` removed or replaced among them), its parent and `daemon.addr` (`kernelevent.Follow`; never a lock file itself, since a watch's descriptor closing drops this process's record lock on the file: the watch's source is built by `followRootPaths` alone, which PANICS on any path that is one of the daemon's lock files, `daemonaddr.LockFiles` by cleaned path (the boot claim `daemon.lock`, the serving lock `daemon.serving`, its life lock `daemons/<instance>.lock` and that lock's pending name `<instance>.lock.pending`), or carries a lock file's name (`daemonaddr.LockKindOf`); `TestOnlyFollowRootPathsBuildsTheRootWatchsSource` keeps every other follow out of the package): the state root is the directory it bound in, `daemon.lock` is the inode its record lock holds, and `daemon.addr` (while published) names its address. A loss is ERROR `daemon.cmd.state_root` naming what vanished, the serving lifetime ends, and the process exits non-zero with `stood down: <loss>`. A check that cannot tell is ERROR and the next change checks again; a watch the host's shortage of open files refused is ERROR, retried until it stands and then checked again (`kernelevent.Follow`); any other watch failure is ERROR and the root goes unwatched. A daemon whose root is deleted otherwise serves on forever, and a second daemon booting on a recreated root takes a `daemon.lock` inode the first one's record lock does not conflict with |
 | `rootLossShimStopBound` (cmd/zettel/shimstop.go) | `drain.DefaultStandBound`, per forced stop | none | on a STATE-ROOT-LOSS stand-down ONLY (`standDownReason` `standDownStateRootLost`), the daemon force-stops every shim it supervises before exiting: each held session through `Fleet.KillSession(force)` (walked from `Fleet.Workspaces`, the in-memory map, never the store), then `Supervisor.StandDownEverySpawn` for spawns still in flight, the latch raised first; each stop gets this bound. Nothing can adopt a shim whose root is gone, because adoption goes through the store and state under that root. The outcome is INFO `daemon.cmd.state_root` with `stopped`, or ERROR naming every shim that would not stop. An orderly exit (`standDownOrderly`: drain deadline, signal) and a handover (`standDownHandover`) leave the shims for adoption, unchanged. The integration suite holds the fakeshim's kernel exit event inside 200ms of the daemon's exit |
 | `handovercheck.Bound` (internal/handovercheck) | 60s | `handovercheck.New`'s bound (tests only) | the WHOLE handover check a merge gate runs once a landing's suites pass: the tip's source read out of git, the tip's and the branch's state probes built (`-p 2`, `GOMAXPROCS=2`), and the four probe runs over the whole corpus. MEASURED 2026-12-05, High Power Mode, load average 11-12, the branch changing wsm: 6.9-7.1s with the build cache warm, 21.8s (32.8 CPU-s) with it empty; about 2.75 times the worst case. A check past it fails the merge as the check's own failure, naming the bound |
-| `promptroute.DefaultForwardBound` | 52s | `promptroute.Deps.ForwardBound` (tests only) | ONE of the daemon's own prompts submitted to the daemon that serves its workspace: `rollout.DefaultAdoptionWaitBound` (42s: `landingbound.End`, 22s, for a landing the transfer waits out, and 20s for the adoption), which that daemon may first spend waiting for the workspace, plus the 10s every client gives `SubmitPrompt`. Its expiry is the submission's error. |
+| `promptroute.DefaultForwardBound` | 64s | `promptroute.Deps.ForwardBound` (tests only) | ONE of the daemon's own prompts submitted to the daemon that serves its workspace: `rollout.DefaultAdoptionWaitBound` (54s: `landingbound.Transfer`, 34s, for the landing or the merge queue lead's finish the transfer waits out, and 20s for the adoption), which that daemon may first spend waiting for the workspace, plus the 10s every client gives `SubmitPrompt`. Its expiry is the submission's error. |
 | `rollout.advertiseRefusedBound` | ERROR once after 30s | none | a SUCCESSOR waits for the boot claim in the KERNEL (`daemonaddr.Claim.AwaitBootClaim`, a blocking record lock), never on a poll, and writes `daemon.addr` the moment the incumbent's exit releases it; a claim still held after the bound is said once at ERROR and the wait goes on. A failed wait or a failed write under the held claim is ERROR and is not retried; the wait ends with the serving lifetime |
 | takeover-settled latch (`rollout.awaitTakeoverSettled`) | none: a latch, never a delay | the caller's | a HANDOVER waits before it plans anything until this daemon's own takeover has settled: `becomeIncumbent` ran and every adoption and session bring-up it started finished. A daemon that never joined is born settled. Planned beside a takeover bring-up, a handover moved a workspace the bring-up then claimed, and two daemons served it |
 
@@ -1634,7 +1634,9 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   intended design, changed only after a conversation with the owner; in full
   in the module's AGENTS.md, "The merge queue's test gate and remediation
   contract"). In short:
-  - only the changed systems' own suites run (`suiteselect.go`); a shared
+  - the tested tree says which suites run and what its suites are
+    (`testrun/gatesuites`, asked by `suiteselect.go`);
+  - only the changed systems' own suites run; a shared
     region fans out to its consumers plus `e2e`; documentation and the owner's
     configuration outside the module run nothing; an unmapped module path runs
     everything;
@@ -1762,6 +1764,20 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   and nothing of a workspace it handed away. Holding the handover until the
   merge ended was rejected: a handover never waits on work, and a merge's
   tests and repairs are unbounded.
+- **A LEAD'S DIRECT FINISH RUNS IN ONE DAEMON** (`finishrun.go`). The transfer
+  of the merge queue lead's workspace cuts the finish's run and waits for it to
+  be over before the workspace's serving is released, and the daemon that serves
+  the workspace next carries the finish on from its recorded step. A landing
+  (its script through its record), a send-back (its step through the lead's
+  brief, or through the user's escalation when that brief fails) and the store
+  writes between steps are carried whole first; the daemon's exit alone cuts
+  them. A run that outlives its bound refuses the
+  transfer at ERROR. A finish cut so is INFO `daemon.merge.deploy_remediation`
+  "moves with its workspace", never a failure sent back to the lead. A failed
+  transfer's take-back runs the finish again here, once. A restart of the lead's
+  session cuts no finish, since the finish runs nothing in it, and never takes
+  back a workspace a transfer took. A finish asked for while its workspace is
+  handed on is refused as `transferring_away`.
 - **A RESTART SUSPENDS THE MERGE AND TAKES IT BACK** (owner ruling,
   2026-10-08). `RestartWorkspace` brings the workspace's merge to the
   handover's stopping point (`SuspendForRestart`), the relaunch proceeds

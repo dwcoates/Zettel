@@ -73,9 +73,10 @@ func TestOnlyTheHandOffAndTheHeldDeliveryPassTheColdGate(t *testing.T) {
 	// Act
 	sites := sourcescan.Sites(t, internalMergeDir, "o.passColdGate(")
 
-	// Assert: every merge turn reaches its queue through one of the two.
-	if !slices.Equal(sites, []string{"resume.go", "run.go"}) {
-		t.Fatalf("the gate is passed at %v, want bringTurnOn's held delivery and handOff alone", sites)
+	// Assert: every merge turn reaches its queue through one of the two;
+	// handOff passes it twice for a test repair, around its model switch.
+	if !slices.Equal(sites, []string{"resume.go", "run.go", "run.go"}) {
+		t.Fatalf("the gate is passed at %v, want bringTurnOn's held delivery and handOff (twice) alone", sites)
 	}
 }
 
@@ -137,7 +138,8 @@ func TestEveryScriptOutsideADeployRunRunsThroughRunKeptScript(t *testing.T) {
 	sourcescan.InPackage(t, internalMergeDir)
 	// Arrange: a deploy's own hooks run in deploy.go, drawn as they write;
 	// every other script run (a release, a drain, a finish hook) is
-	// RunKeptScript's.
+	// RunKeptScript's, but the suite selection's (suiteselect.go), a query of
+	// the tested tree whose output is its answer's cause and no log.
 	entries, err := repofiles.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
@@ -160,8 +162,8 @@ func TestEveryScriptOutsideADeployRunRunsThroughRunKeptScript(t *testing.T) {
 	}
 
 	// Assert
-	if len(calls) != 3 || calls["deploy.go"] != 1 || calls["keptscript.go"] != 1 || calls["api.go"] != 1 {
-		t.Fatalf("RunLinesWith is called in %v, want once in deploy.go (a deploy's own hooks), once in keptscript.go (RunKeptScript) and its declaration in api.go", calls)
+	if len(calls) != 4 || calls["suiteselect.go"] != 1 || calls["deploy.go"] != 1 || calls["keptscript.go"] != 1 || calls["api.go"] != 1 {
+		t.Fatalf("RunLinesWith is called in %v, want once in deploy.go (a deploy's own hooks), once in keptscript.go (RunKeptScript), once in suiteselect.go (the suite selection) and its declaration in api.go", calls)
 	}
 }
 
@@ -1022,7 +1024,7 @@ func TestEveryLogIsCreatedThroughCreateLog(t *testing.T) {
 		{needle: "logging.CreateLocked(", want: 1, sites: "createLog"},
 		{needle: "logging.AppendLocked(", want: 1, sites: "openLogAt"},
 		{needle: "os.Create(", want: 0, sites: "none"},
-		{needle: "os.WriteFile(", want: 1, sites: "the failing tests file in the worktree (writeFailingTests), which is no log"},
+		{needle: "os.WriteFile(", want: 2, sites: "the failing tests file in the worktree (writeFailingTests) and the suite selection's request (selectSuites), which are no logs"},
 	}
 	for _, tt := range tests {
 		// Act
@@ -1289,5 +1291,28 @@ func TestEveryBranchWorktreeLookupGoesThroughWorktreeHolding(t *testing.T) {
 	// calls rather than listing worktrees itself.
 	if len(sites) != 0 {
 		t.Fatalf("worktree listings = %v, want none: gitclient.WorktreeHolding is the one lookup", sites)
+	}
+}
+
+// The daemon compiles in no suite list: a gate's suites are the tested tree's
+// (internal/merge asks it, suiteselect.go). A compiled copy could not gate a
+// branch that removes, renames or adds a suite.
+func TestNoDaemonSourceCompilesInTheSuiteRoster(t *testing.T) {
+	// Arrange
+	root := sourcescan.DaemonRoot(t)
+	var imports []string
+
+	// Act
+	sourcescan.EachDaemonSource(t, root, nil, func(fset *token.FileSet, file *ast.File) {
+		for _, spec := range file.Imports {
+			if path := strings.Trim(spec.Path.Value, `"`); path == "zettel/testrun/roster" || path == "zettel/testrun/gatesuites" {
+				imports = append(imports, fset.Position(spec.Pos()).String())
+			}
+		}
+	})
+
+	// Assert
+	if len(imports) != 0 {
+		t.Fatalf("the daemon compiles in a suite list at %v; ask the tested tree instead", imports)
 	}
 }

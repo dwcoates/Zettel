@@ -99,8 +99,12 @@ type orchestrator struct {
 	// round per check at a time. Guarded by mu.
 	checking map[checkClaim]bool
 	// remediationRuns are the remediation finishes running here, by
-	// workspace: one run per finish at a time. Guarded by mu.
-	remediationRuns map[ids.WorkspaceID]bool
+	// workspace: one run per finish at a time (finishrun.go). Guarded by mu.
+	remediationRuns map[ids.WorkspaceID]*finishRun
+	// finishMoves says of each workspace a transfer took whether its finish is
+	// another daemon's or came back to this one, until it starts here again
+	// (finishrun.go). Guarded by mu.
+	finishMoves map[ids.WorkspaceID]finishMove
 	// deployCheckLife is the lifetime of the deploy check's pass and
 	// rounds, which the daemon's exit stops (deployChecklife.go).
 	deployCheckLife deployCheckLife
@@ -182,6 +186,9 @@ type orchestrator struct {
 	// turn answers it again (ColdGateStoodAfterFailedAnswer). Only a requeue,
 	// which owns one answer of its own, or the gate's retirement clears it.
 	coldFailed map[ids.WorkspaceID]bool
+	// coldStanding holds the workspaces whose cold gate stands as the edges
+	// applied so far say, guarded by coldMu (standsAtColdGate).
+	coldStanding map[ids.WorkspaceID]bool
 	// events serializes the queue's reported changes (subscriptions.go). It
 	// is its own lock, never taken with mu.
 	events *queueEvents
@@ -403,11 +410,14 @@ func newOrchestrator(deps Deps) (*orchestrator, error) {
 		chainSignals:       map[wsm.RepoKey]chan struct{}{},
 		repoLocks:          map[wsm.RepoKey]*repoLock{},
 		checking:           map[checkClaim]bool{},
+		remediationRuns:    map[ids.WorkspaceID]*finishRun{},
+		finishMoves:        map[ids.WorkspaceID]finishMove{},
 		kicked:             map[wsm.RepoKey]bool{},
 		syncing:            map[wsm.RepoKey]bool{},
 		displaces:          map[ids.WorkspaceID]bool{},
 		coldAnswering:      map[ids.WorkspaceID]*coldAnswer{},
 		coldFailed:         map[ids.WorkspaceID]bool{},
+		coldStanding:       map[ids.WorkspaceID]bool{},
 		runsByWorkspace:    map[ids.WorkspaceID]*run{},
 		requested:          map[ids.WorkspaceID]*requestWait{},
 		requestingTurns:    map[ids.WorkspaceID]ids.TurnID{},
@@ -510,7 +520,7 @@ func (d Deps) validate() error {
 	check(d.HookRunner != nil, "HookRunner")
 	check(d.Builtins.CheckoutRoot != "", "Builtins.CheckoutRoot")
 	check(d.TestCommand != nil, "TestCommand")
-	check(d.RuleSuites != nil, "RuleSuites")
+	check(d.SelectRunner != nil, "SelectRunner")
 	check(d.HandoverCheck != nil, "HandoverCheck")
 	if len(missing) > 0 {
 		return fmt.Errorf("merge: the orchestrator is missing %v", missing)

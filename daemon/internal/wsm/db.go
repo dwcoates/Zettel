@@ -808,8 +808,9 @@ type DB interface {
 	// on when it stands ahead of one, answering whether the mark changed.
 	ClearMergeColdGated(ctx context.Context, repo RepoKey, id WorkspaceID, workedOn []WorkspaceID) (bool, error)
 	// RequeueAdmittedMerge puts an admitted merge whose workspace parked at
-	// its cold gate back in line at its own place, waiting and marked, under
-	// a new ledger identity; a merge lease it still holds goes in the same
+	// its cold gate, or was disabled, back in line at its own place, waiting,
+	// and marked when the caller says its gate still stands, under a new
+	// ledger identity; a merge lease it still holds goes in the same
 	// transaction, with that lease's progress record.
 	RequeueAdmittedMerge(ctx context.Context, repo RepoKey, id WorkspaceID, lease, ledger LeaseID, coldGated bool) error
 	// RemoveMergeQueueEntry takes one entry off its queue with the cause it

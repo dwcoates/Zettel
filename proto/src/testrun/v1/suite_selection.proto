@@ -1,0 +1,83 @@
+// suite_selection.proto — WHICH SUITES A TREE'S MERGE GATE RUNS, answered by
+// that tree's own runner (`bin/test-all.sh --select REQUEST ANSWER`, which is
+// `testrun select`).
+//
+// THE TREE ANSWERS, NEVER ITS CALLER. The merge gate runs a tree's own runner,
+// which refuses a suite name its roster lacks, so every suite name the daemon
+// hands that runner comes from the same tree's answer. A daemon's compiled
+// copy of the list could not: a branch that removed or renamed a suite never
+// passed its gate, and one that added a suite did not run it.
+//
+// The caller writes a SuiteSelectionRequest (binary) to REQUEST; the runner
+// writes a SuiteSelection (binary) to ANSWER and exits 0.
+syntax = "proto3";
+
+package testrun.v1;
+
+option go_package = "zettel/proto/testrun/v1;testrunv1";
+
+// What a selection is asked for.
+message SuiteSelectionRequest {
+  // Exactly one arm is set.
+  oneof scope {
+    // The suites a change to these paths runs.
+    SuiteSelectionChangedPaths changed_paths = 1;
+    // Every suite a full run runs.
+    SuiteSelectionEverySuite every_suite = 2;
+  }
+}
+
+// A change, by the paths it touches.
+message SuiteSelectionChangedPaths {
+  // Repository-relative paths. EMPTY is a change that touches nothing, which
+  // selects nothing.
+  repeated string paths = 1;
+}
+
+// The full set.
+message SuiteSelectionEverySuite {
+  // REQUIRED. Why the full set was asked for, which the answer repeats as its
+  // reason.
+  string reason = 1;
+}
+
+// One tree's selection.
+message SuiteSelection {
+  // The selected suite names, in roster order. Every suite a full run runs when
+  // `full`; EMPTY when nothing the change touches is something a suite tests.
+  repeated string suites = 1;
+  // The complete set was chosen.
+  bool full = 2;
+  // REQUIRED. The paths that drove the decision, for a person.
+  string reason = 3;
+  // The selection tests the daemon, so a landing of this change runs the
+  // handover check.
+  bool tests_daemon = 4;
+  // REQUIRED. The tree's whole roster, in roster order.
+  repeated SuiteSelectionSuite roster = 5;
+}
+
+// One suite of a tree's roster.
+message SuiteSelectionSuite {
+  // REQUIRED. The name `--suites` takes and the run's lines report.
+  string name = 1;
+  // The suite's directory or script, relative to the repository root.
+  string path = 2;
+  // REQUIRED. How its failing tests read.
+  SuiteSelectionKind kind = 3;
+  // A rule suite, which the merge gate runs before the rest.
+  bool rules = 4;
+}
+
+// How a suite's failing tests are read off its output.
+enum SuiteSelectionKind {
+  SUITE_SELECTION_KIND_UNSPECIFIED = 0;
+  // A Go module's tests, or the cross-system Go suite's.
+  SUITE_SELECTION_KIND_GO = 1;
+  // The Emacs suite.
+  SUITE_SELECTION_KIND_ERT = 2;
+  // A TypeScript package's.
+  SUITE_SELECTION_KIND_VITEST = 3;
+  // A shell harness.
+  SUITE_SELECTION_KIND_SCRIPT = 4;
+}

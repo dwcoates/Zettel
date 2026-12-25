@@ -500,6 +500,75 @@ test_no_go_toolchain_fails_loudly() {
     rm -rf "$tree"
 }
 
+# ---- --select: the tree answers which suites its own gate runs ------------
+
+test_a_select_request_asks_the_trees_runner_outside_the_test_net() {
+    local tree
+    tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    make_tree "$tree"
+    run_test_all "$tree" "$(stub_path "$tree")" --select /in/request.pb /out/answer.pb
+    if [ "$RUN_RC" -eq 0 ] &&
+        grep -qx 'testrun select --request /in/request.pb --answer /out/answer.pb' "$STUB_LOG" &&
+        grep -q "^go build -o .*/testrun \. (in $(cd "$tree/testrun" && pwd))$" "$STUB_LOG" &&
+        ! grep -q '^safe' "$STUB_LOG" && [ ! -e "$tree/test-runs" ]; then
+        pass "--select builds the tree's runner and asks it, with no test net and no run log"
+    else
+        fail "--select (rc=$RUN_RC): $(cat "$tree/stdout") $(cat "$tree/stderr") / $(cat "$STUB_LOG")"
+    fi
+    rm -rf "$tree"
+}
+
+test_a_select_request_names_exactly_a_request_and_an_answer() {
+    local tree args
+    tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    make_tree "$tree"
+    for args in "/in/request.pb" "/in/request.pb /out/answer.pb extra"; do
+        # shellcheck disable=SC2086
+        run_test_all "$tree" "$(stub_path "$tree")" --select $args
+        if [ "$RUN_RC" -eq 2 ] && [ ! -s "$STUB_LOG" ] &&
+            grep -q 'ERROR: --select takes a request file and an answer file' "$tree/stderr"; then
+            pass "--select $args is refused before anything is built"
+        else
+            fail "--select $args (rc=$RUN_RC): $(cat "$tree/stderr") / $(cat "$STUB_LOG")"
+        fi
+    done
+    rm -rf "$tree"
+}
+
+test_a_refused_selection_fails_with_the_runners_status() {
+    local tree
+    tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+    make_tree "$tree"
+    STUB_TESTRUN_EXIT=2 run_test_all "$tree" "$(stub_path "$tree")" --select /in/request.pb /out/answer.pb
+    if [ "$RUN_RC" -eq 2 ]; then
+        pass "a selection the runner refuses fails with the runner's status"
+    else
+        fail "runner exit 2 became $RUN_RC"
+    fi
+    rm -rf "$tree"
+}
+
+test_a_select_whose_runner_does_not_build_says_whose_fault_it_is() {
+    local name errors want tree
+    while IFS='|' read -r name want errors; do
+        tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
+        make_tree "$tree"
+        mkdir -p "$tree/testrun/internal/reuse"
+        : >"$tree/testrun/internal/reuse/reuse.go"
+        STUB_GO_FAIL=1 STUB_GO_ERRORS="$(printf '%b' "$errors")" \
+            run_test_all "$tree" "$(stub_path "$tree")" --select /in/request.pb /out/answer.pb
+        if [ "$RUN_RC" -eq "$want" ] && ! grep -q '^testrun' "$STUB_LOG"; then
+            pass "--select with $name exits $want and asks nothing"
+        else
+            fail "--select with $name (rc=$RUN_RC): $(cat "$tree/stderr") / $(cat "$STUB_LOG")"
+        fi
+        rm -rf "$tree"
+    done <<'CASES'
+a runner the compiler rejected|65|# zettel/testrun/internal/reuse\ninternal/reuse/reuse.go:252:37: undefined: placeGo
+a build the host failed|75|compile: writing output: no space left on device
+CASES
+}
+
 # ---- Every run writes its own full log and names it ----------------------
 
 # run_log_of answers the log path the run printed on its first stdout line.
@@ -807,6 +876,10 @@ test_a_failed_build_fails_before_anything_runs
 test_a_build_the_compiler_rejected_at_the_trees_source_is_the_trees_failure
 test_a_build_that_failed_for_anything_else_is_the_runner_unavailable
 test_no_go_toolchain_fails_loudly
+test_a_select_request_asks_the_trees_runner_outside_the_test_net
+test_a_select_request_names_exactly_a_request_and_an_answer
+test_a_refused_selection_fails_with_the_runners_status
+test_a_select_whose_runner_does_not_build_says_whose_fault_it_is
 test_integration_clean_record_run_exits_0_with_no_tag
 test_integration_real_drift_during_record_run_is_still_caught
 test_integration_failed_suite_records_nothing

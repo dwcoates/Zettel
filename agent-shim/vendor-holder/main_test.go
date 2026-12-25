@@ -16,6 +16,7 @@ import (
 	"time"
 
 	sharedlogging "zettel/logging"
+	"zettel/logging/fdcap"
 	"zettel/logging/recordlog"
 )
 
@@ -614,6 +615,39 @@ func TestTheChildsStderrIsAppendedToTheStderrFile(t *testing.T) {
 	raw, err := os.ReadFile(cfg.stderr)
 	if err != nil || string(raw) != "oops\n" {
 		t.Fatalf("stderr file = %q (%v)", raw, err)
+	}
+}
+
+func TestTheChildsOpenFilesAreCapped(t *testing.T) {
+	// Arrange
+	dir := shortDir(t)
+	cfg := configIn(t, dir, "echo", guard)
+	cfg.argv = []string{"/bin/sh", "-c", "ulimit -Hn >&2; cat"}
+	log := newSink()
+	logger := recordlog.New(runtimeName, log, log, sharedlogging.FixedWindow(sharedlogging.LevelDebug), time.Now)
+	exit := make(chan int, 1)
+	readyR, readyW := io.Pipe()
+	go func() { exit <- run(cfg, nil, readyW, logger) }()
+	_, _ = bufio.NewReader(readyR).ReadString('\n')
+	c, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: cfg.socket, Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	_ = c.CloseWrite()
+	_, _ = io.ReadAll(c)
+	select {
+	case <-exit:
+	case <-time.After(guard):
+		t.Fatal("the holder never exited")
+	}
+
+	// Assert
+	raw, err := os.ReadFile(cfg.stderr)
+	limit, atoiErr := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil || atoiErr != nil || limit > fdcap.PerProcess {
+		t.Fatalf("the child's hard open-file limit = %q (%v), want at most %d", raw, err, fdcap.PerProcess)
 	}
 }
 

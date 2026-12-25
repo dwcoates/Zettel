@@ -843,7 +843,7 @@ func TestRunnerUnavailableCauseNamesWhatTheRunnerHit(t *testing.T) {
 			want: "go/src/crypto/tls/handshake_client.go:14:2: open go/src/crypto/internal/fips140/tls13/cast.go: too many open files in system; [zettel-tests] ERROR: building the test runner in /w/testrun failed"},
 		{name: "no go on PATH", tail: "[zettel-tests] ERROR: go is not on PATH; the test runner (testrun) is a Go program\n",
 			want: "[zettel-tests] ERROR: go is not on PATH; the test runner (testrun) is a Go program"},
-		{name: "a tail naming nothing", tail: "\n", want: "the test runner could not be built or started (exit 75)"},
+		{name: "a tail naming nothing", tail: "\n", want: "the host could not run the tests (exit 75)"},
 		{name: "only the last three lines", tail: "ERROR a\nERROR b\nERROR c\nERROR d\n", want: "ERROR b; ERROR c; ERROR d"},
 	}
 	for _, tt := range tests {
@@ -1101,7 +1101,7 @@ func TestRulesFirstSplitsTheRuleSuitesIntoTheirOwnPhase(t *testing.T) {
 
 func TestRulesFirstNamesTheSuitesOfAFullSelectionInEachPhase(t *testing.T) {
 	// Arrange
-	selection := FullSelection("every suite runs")
+	selection := SuiteSelection{Suites: fullRunSuites(t), Full: true, Reason: "every suite runs"}
 
 	// Act
 	phases := rulesFirst(selection, []string{"repo-scans"})
@@ -1568,8 +1568,8 @@ func TestAnAgentsMergeRequestStartsNoTestRun(t *testing.T) {
 // coverage run and the rest round then ran nothing.
 func TestRulesFirstSplitsAFullSelectionIntoPhasesAFullRunRuns(t *testing.T) {
 	// Arrange.
-	rules := roster.RuleSuites()
-	selection := FullSelection("the paths could not be read")
+	rules := realRoster(t).rules()
+	selection := SuiteSelection{Suites: fullRunSuites(t), Full: true, Reason: "the paths could not be read"}
 
 	// Act.
 	phases := rulesFirst(selection, rules)
@@ -1592,7 +1592,7 @@ func TestRulesFirstSplitsAFullSelectionIntoPhasesAFullRunRuns(t *testing.T) {
 		}
 	}
 	var rest []string
-	for _, suite := range FullRunSuites {
+	for _, suite := range fullRunSuites(t) {
 		if !slices.Contains(rules, suite) {
 			rest = append(rest, suite)
 		}

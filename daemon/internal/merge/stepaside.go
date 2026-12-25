@@ -7,6 +7,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // This file is A WAITING MERGE STEPPING ASIDE FOR AN IMPERATIVE PROMPT (owner
@@ -25,25 +26,39 @@ import (
 
 // StandsWaiting implements Orchestrator.
 func (o *orchestrator) StandsWaiting(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
-	const op = "daemon.merge.stands_waiting"
+	entry, queued, err := o.queueEntryOf(ctx, ws, "daemon.merge.stands_waiting")
+	return queued && entry.State == wsm.MergeQueued && entry.Source.ParksWhileQueued(), err
+}
+
+// MergeWorksIn implements Orchestrator.
+func (o *orchestrator) MergeWorksIn(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
+	entry, queued, err := o.queueEntryOf(ctx, ws, "daemon.merge.works_in")
+	return queued && entry.State != wsm.MergeQueued && entry.Slot.Active(), err
+}
+
+// queueEntryOf is the queue entry of WS's merge, and whether it has one. A
+// failed read is recorded as OP's.
+func (o *orchestrator) queueEntryOf(ctx context.Context, ws ids.WorkspaceID, op string) (wsm.MergeQueueEntry, bool, error) {
 	repo, err := o.queueOf(ctx, ws)
 	if err != nil {
 		// A REFUSAL IS THE ORDINARY ANSWER: the workspace has no merge in line.
 		if _, refused := Refused(err); refused {
-			return false, nil
+			return wsm.MergeQueueEntry{}, false, nil
 		}
-		o.log(ctx, ws).Error(op, "could not tell whether the workspace's merge waits in line", dlog.Context{"workspace": string(ws), "error": err.Error()})
-		return false, err
+		recordFailed(o.log(ctx, ws), op, logsite.Msg("could not tell where the workspace's merge stands in line"),
+			logsite.Msg("the read of where the workspace's merge stands in line ended when its caller went away"), dlog.Context{"workspace": string(ws)}, err)
+		return wsm.MergeQueueEntry{}, false, err
 	}
 	entry, err := o.entryOf(ctx, repo, ws)
 	if errors.Is(err, errNoQueueEntry) {
-		return false, nil
+		return wsm.MergeQueueEntry{}, false, nil
 	}
 	if err != nil {
-		o.log(ctx, ws).Error(op, "could not read the queue entry of the workspace's merge", dlog.Context{"workspace": string(ws), "repo": string(repo), "error": err.Error()})
-		return false, err
+		recordFailed(o.log(ctx, ws), op, logsite.Msg("could not read the queue entry of the workspace's merge"),
+			logsite.Msg("the read of the queue entry of the workspace's merge ended when its caller went away"), dlog.Context{"workspace": string(ws), "repo": string(repo)}, err)
+		return wsm.MergeQueueEntry{}, false, err
 	}
-	return entry.State == wsm.MergeQueued && entry.Source.ParksWhileQueued(), nil
+	return entry, true, nil
 }
 
 // StepAsideForPrompt implements Orchestrator. The merge leaves through the

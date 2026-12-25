@@ -86,6 +86,9 @@ type Deps struct {
 	Admission func(completed []cores.Completion, from, to time.Time) (cores.AdmissionReport, error)
 	// PushTimes sends the run's report, stamped AT, to TARGET (testtimes.Push).
 	PushTimes func(ctx context.Context, target testtimes.Target, report testtimes.Report, at time.Time) error
+	// HostFault answers the host shortage the run saw, if it saw one
+	// (hostfiles.Watch.Fault): a failed run says it in its end.
+	HostFault func() (cause string, ok bool)
 	// CPU measures each unit's CPU over time, for each test's share
 	// (cputime.Sampler); nil, as in a run that pushes nothing, measures none.
 	CPU run.UnitCPU
@@ -323,9 +326,17 @@ func Run(ctx context.Context, d Deps, a Args) int {
 		runningErrs = append(runningErrs, buildErrs[i])
 	}
 	selected, built, buildErrs = running, runningBuilt, runningErrs
-	unplaced, err := d.Reuse.Unplaced(verdicts)
-	if err != nil {
-		return abort("the placement check could not run: %v", err)
+	// THE WHOLE CHECKOUT'S PLACEMENT IS THE WHOLE-SUITE RUNS' TO ENFORCE. A
+	// targeted run would derive every suite's envelope for an answer that never
+	// fails it:
+	// on 2026-12-24 a run of one named Go package made 33 listings, most of
+	// them for this check, and waited ten minutes for their core seats while
+	// it held a RAM disk.
+	var unplaced []string
+	if !a.Targeted {
+		if unplaced, err = d.Reuse.Unplaced(verdicts); err != nil {
+			return abort("the placement check could not run: %v", err)
+		}
 	}
 	placed := reuse.ReportPlacement(log, unplaced)
 	var planned []suites.Units
@@ -429,6 +440,13 @@ func Run(ctx context.Context, d Deps, a Args) int {
 	if runFailure != "" {
 		runFailures = []string{runFailure}
 	}
+	// A FAILED RUN ON A HOST THAT COULD NOT OPEN FILES SAYS SO IN ITS END, so
+	// no reader takes its failed units for the tree's.
+	if d.HostFault != nil && code != 0 {
+		if cause, ok := d.HostFault(); ok {
+			runFailures = append(runFailures, cause)
+		}
+	}
 	ev.Ended(results, unplanned, runFailures, profileDir)
 	return code
 }
@@ -476,9 +494,7 @@ func settleRun(ctx context.Context, d Deps, a Args, in settleInputs) (int, strin
 	if len(failed) > 0 {
 		return 1, ""
 	}
-	if !in.placed && !a.Targeted {
-		// A targeted run ran only what it named: the whole checkout's
-		// placement is the full runs' to enforce.
+	if !in.placed {
 		return fail("placement: %d file(s) are read by no suite and listed nowhere (%s); place each in testrun/roster",
 			len(in.unplaced), strings.Join(in.unplaced, ", "))
 	}

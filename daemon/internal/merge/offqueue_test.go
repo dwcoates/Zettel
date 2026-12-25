@@ -24,6 +24,13 @@ func evicted(t *testing.T, h *harness) wsm.OffQueueMerge {
 	if err := h.o.Evict(context.Background(), theWorkspace); err != nil {
 		t.Fatalf("Evict: %v", err)
 	}
+	return leftToRequeue(t, h)
+}
+
+// leftToRequeue answers the request of the harness's merge that left its
+// queue, its branch standing, so a requeue of it is accepted.
+func leftToRequeue(t *testing.T, h *harness) wsm.OffQueueMerge {
+	t.Helper()
 	rec, kept, err := h.db.OffQueueMergeOf(context.Background(), theWorkspace)
 	if err != nil || !kept {
 		t.Fatalf("OffQueueMergeOf = %+v, %v, %v; want the evicted request", rec, kept, err)
@@ -219,8 +226,12 @@ func TestRequeueRefusals(t *testing.T) {
 // its queue as failed.
 func TestRequeueOfAWorkspaceParkedAtItsColdGate(t *testing.T) {
 	tests := []struct {
-		name       string
-		gated      bool
+		name  string
+		gated bool
+		// retired is whether the gate's retirement was applied while the
+		// fleet still answers the gate standing: its answer's re-open is not
+		// over.
+		retired    bool
 		compactErr error
 		wantInLine bool
 		wantMarked bool
@@ -235,6 +246,7 @@ func TestRequeueOfAWorkspaceParkedAtItsColdGate(t *testing.T) {
 		{name: "a gate that cannot be compacted takes the merge off its queue as failed", gated: true, compactErr: errors.New("no session"), wantAsked: 1,
 			wantLevel: dlog.LevelError, wantOp: opColdGate,
 			wantRecord: "the cold gate of a queued merge's workspace could not be answered by a compaction; the merge leaves its queue as failed, and the gate stands for the user"},
+		{name: "a gate its answer already passed marks nothing, though the re-open is not over", gated: true, retired: true, wantInLine: true},
 		{name: "a workspace at no gate is requeued unmarked and nothing is compacted", gated: false, wantInLine: true},
 	}
 	for _, tt := range tests {
@@ -246,6 +258,12 @@ func TestRequeueOfAWorkspaceParkedAtItsColdGate(t *testing.T) {
 			h.coldGated = map[ids.WorkspaceID]bool{theWorkspace: tt.gated}
 			h.compactGateErr = tt.compactErr
 			h.mu.Unlock()
+			if tt.gated {
+				h.o.ColdGateRaised(theWorkspace)
+			}
+			if tt.retired {
+				h.o.ColdGateRetired(theWorkspace)
+			}
 
 			// Act
 			_, err := h.o.Requeue(context.Background(), Requeue{Workspace: theWorkspace, By: RequestedByUser})

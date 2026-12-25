@@ -459,7 +459,9 @@ unit".
 - **Every file is placed.** Each file of the checkout is in a keyed suite's
   envelope, in `roster.AlwaysRunRegions`, or in `roster.ReadByNoSuite`; an
   unplaced file fails the run (`placement: <file> is read by no suite and
-  listed nowhere`) without stopping reuse.
+  listed nowhere`) without stopping reuse. A run of less than whole suites
+  (`-go`, `-vitest`, `-ert`, `-harness`) skips the check, which derives every
+  suite's inputs.
 - **`testrun plan [--json] [--suites a,b] [--no-reuse]`** prints what a run
   would run and reuse, unit by unit, without running anything. The records
   live in `$ZETTEL_HOME/test-passes/<suite>@<unit>/` (`/` spelled
@@ -484,11 +486,12 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   own ancestor holds.
 - PRIORITY ORDERS THEM. `bin/background.sh` demotes every test run to the
   niceness `ZETTEL_TEST_NICENESS` names, 19 by default; the merge queue's
-  gate names 10 and a run its lead asks for 11 (`merge.HeadNice`,
-  `merge.LeadNice`). That niceness is also the run's rank for core
+  gate names 10, a run its lead asks for 11, and a run of a workspace whose
+  merge the queue is working on, such as a repair out of line, 12
+  (`merge.HeadNice`, `merge.LeadNice`, `merge.RepairNice`). That niceness is also the run's rank for core
   seats (`cores.Rank`): a run never gathers seats while a run that outranks it
   is waiting for some (`seats.Pool.TakeN`'s lanes). So the gate's units get
-  cores first, then the lead's, then every ad-hoc run's, and all of them yield the CPU to the owner's processes at 0.
+  cores first, then the lead's, then a repair's, then every ad-hoc run's, and all of them yield the CPU to the owner's processes at 0.
 - THE TESTS HAVE A TARGET AND THE HOST A CEILING (owner ruling,
   2026-11-13, replacing the 2026-10-26 cap on the host's TOTAL CPU, which let
   the owner's other work eat the tests' share). Every test on the host
@@ -1575,8 +1578,28 @@ with the system they run; the failing test cases ride inline in the fixing
 brief, rerun until they pass). THIS IS THE INTENDED DESIGN. Do not change any rule
 below without a conversation with the owner first; a change that only looks
 like an improvement still needs that conversation. Code:
-`daemon/internal/merge/suiteselect.go`, `gate.go`, `failingtests.go`,
-`process.go`, `chain.go`, `queue.go`.
+`testrun/gatesuites/gatesuites.go` (which suites a change selects),
+`daemon/internal/merge/suiteselect.go` (how the gate asks), `gate.go`,
+`failingtests.go`, `process.go`, `chain.go`, `queue.go`.
+
+- **THE TESTED TREE SAYS WHAT ITS OWN SUITES ARE** (owner approval,
+  2026-12-25). Every suite name the daemon hands a tree's runner came from
+  that same tree, so a branch that adds, renames or removes a suite is gated
+  on its own roster.
+  - The daemon compiles in no suite name, path rule or roster
+    (`TestNoDaemonSourceCompilesInTheSuiteRoster`). The selection lives in
+    `testrun/gatesuites`, beside the runner that accepts the names.
+  - The gate asks the tree it is about to test, through that tree's own entry
+    point: `bin/test-all.sh --select REQUEST ANSWER`
+    (`testrun.v1.SuiteSelectionRequest` in, `testrun.v1.SuiteSelection` out).
+    The answer holds the suites, whether the run is full, the reason, whether
+    the daemon's suite is among them (what the handover check reads) and the
+    tree's roster (what names the rule suites, orders the failing tests and
+    reads them off the log).
+  - A selection that cannot be read fails the gate through the canonical log,
+    within 14s. There is no fallback to any other list. A runner that does not
+    compile is the tree's failure and one the host cannot run holds the queue,
+    as in a test run.
 
 - **The gate runs the rule suites first** (owner ruling, 2026-12-01). The roster's rule suites (`Rules: true`,
   `roster.RuleSuites`: `repo-scans`, `byte-compile`, `shellcheck`,
@@ -1615,6 +1638,16 @@ like an improvement still needs that conversation. Code:
   fails, every selected suite reports, and the whole run is archived under
   `<state>/merge-logs/<lease>-tests-<round>.log`, kept three days after its
   last write (`logging-contract.md` "Retention"). There is no flake re-run.
+- **A host that fails a run spends no fixing attempt.** A run whose runner
+  cannot be built or started, and a failed run during which the host's file
+  table was full (`testrun/internal/hostfiles`, probed for the run's length),
+  exit 75. The gate records a host fault and holds the queue until it is
+  resumed. The run's end names the fault and the processes holding the most
+  files.
+- **No one process can fill the host's file table.** The test runner and the
+  vendor holder cap the hard open-file limit of everything below them
+  (`fdcap.PerProcess`, 10240), so a test that wants to see `EMFILE` meets it
+  there, and one that wants `ENFILE` injects the error.
 - **Only relevant systems run.** The suites are chosen from the paths the
   rebased branch changes against the tip it stands on:
   - a change to one system runs that system's own suites, its unit and
@@ -4392,7 +4425,7 @@ and its commit (or the open item). Test-performance lessons also go into the
 `/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
 `/zettel-profile`.
 
-- Test runs share the machine with no host gate (owner ruling, 2026-10-14); every run is at nice 19. A workspace runs only the tests its work added or changed; the full suite runs only as the merge queue's gate (owner ruling, 2026-11-15).
+- Test runs share the machine with no host gate (owner ruling, 2026-10-14); every run is at nice 19 but the ranked ones ("OVERLAPPING RUNS SHARE ONE CORE BUDGET, IN PRIORITY ORDER"). A workspace runs only the tests its work added or changed; the full suite runs only as the merge queue's gate (owner ruling, 2026-11-15).
 - Direct pushes to master outside the merge queue move the target under gates that already passed, and that work is thrown away; master that is red makes every gate inherit the failure (same report). Land only what was rebased onto master and tested there.
 - Startup: a boot used to hold every workspace's bring-up behind a stale sidecar's restart (29s). Since b438e783b bring-ups run beside it: at the 15:34 hard bounce the daemon served +0.9s, every workspace had its go-ahead +1.8s, all 26 sessions were up 14.6s after the Emacs relaunch (54s at 13:39).
 
@@ -4552,8 +4585,8 @@ suite. Every suite must pass.
 
 `--suites a,b,c` narrows the run to a subset, and an unknown name is a hard
 error rather than a silently empty run. It exists for the MERGE GATE, which
-derives the subset from the paths a merge touches
-(`daemon/internal/workspace/merge/suiteselect.go`) so a webapp-only merge is not
+asks the tree it is testing for the subset its merge touches
+(`--select`, `testrun/gatesuites/gatesuites.go`) so a webapp-only merge is not
 denied by a suite that shares no code with it. Local verification should still
 be argument-less: a human does not always know what their change can reach, and
 an unmapped path is exactly the case the gate answers by running everything.

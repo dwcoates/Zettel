@@ -1,6 +1,7 @@
 package merge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -523,6 +524,8 @@ func TestAFailedFinishStepThatCannotBeSentBackIsAbandonedToTheUser(t *testing.T)
 	tests := []struct {
 		name    string
 		arrange func(t *testing.T, h *harness) wsm.RemediationFinish
+		// failure is the ERROR of what failed, stepFailedRecord when empty.
+		failure string
 	}{
 		{name: "its brief cannot be composed",
 			arrange: func(t *testing.T, h *harness) wsm.RemediationFinish {
@@ -536,7 +539,7 @@ func TestAFailedFinishStepThatCannotBeSentBackIsAbandonedToTheUser(t *testing.T)
 				h.git.mu.Unlock()
 				return landingFinish(t, h)
 			}},
-		{name: "its step's own send-back failed, so it already stands at fixing",
+		{name: "its step's own send-back failed, so it already stands at fixing", failure: finishUnbriefedRecord,
 			arrange: func(t *testing.T, h *harness) wsm.RemediationFinish {
 				delete(h.briefs, BriefRemediationBehind)
 				h.hooks.exits["feature"] = 1
@@ -573,8 +576,8 @@ func TestAFailedFinishStepThatCannotBeSentBackIsAbandonedToTheUser(t *testing.T)
 			if !ok || !strings.Contains(fmt.Sprint(rec.Context["summary"]), "failed at its landing step and could not be sent back to it") {
 				t.Fatalf("records = %v, want the escalation naming the failed step", h.logs.Records())
 			}
-			if _, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: opRemediationFinish, Message: stepFailedRecord}); !ok {
-				t.Fatalf("records = %v, want the failed step at ERROR", h.logs.Records())
+			if failure := cmp.Or(tt.failure, stepFailedRecord); !logged(h, "error", failure) {
+				t.Fatalf("records = %v, want %q at ERROR", h.logs.Records(), failure)
 			}
 			for _, sub := range h.queue.submissions {
 				if sub.Origin == conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR {
@@ -1248,7 +1251,7 @@ func TestAnAlreadyLeakedGivenUpFinishHealsAtTheNextFinish(t *testing.T) {
 		{name: "one whose run goes in this daemon is refused", wantArm: ArmAlreadyMerging, arrange: func(t *testing.T, h *harness) {
 			exhaustedGatingFinish(t, h)
 			h.o.mu.Lock()
-			h.o.remediationRuns = map[ids.WorkspaceID]bool{"ws-fixer": true}
+			h.o.newFinishRunLocked(context.Background(), "ws-fixer")
 			h.o.mu.Unlock()
 		}},
 		{name: "a gating finish with rounds left is refused", wantArm: ArmAlreadyMerging, arrange: func(t *testing.T, h *harness) {

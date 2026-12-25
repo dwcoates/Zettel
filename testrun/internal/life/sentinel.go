@@ -8,6 +8,8 @@ import (
 	"os/signal"
 	"sync"
 	"syscall"
+
+	"zettel/testrun/internal/hostfiles"
 )
 
 // Sentinel starts the runner (name with args, EnvRole set to RoleRunner) in a
@@ -27,7 +29,7 @@ func Sentinel(name string, args []string, extra []*os.File, stdout, stderr io.Wr
 	lifeR, lifeW, err := os.Pipe()
 	if err != nil {
 		log.Errorf("make the runner's lifeline: %v", err)
-		return 1
+		return startStatus(err)
 	}
 	// lifeW is never written: it is held, and the kernel closes it when this
 	// process dies.
@@ -35,12 +37,12 @@ func Sentinel(name string, args []string, extra []*os.File, stdout, stderr io.Wr
 	outR, outW, err := os.Pipe()
 	if err != nil {
 		log.Errorf("make the runner's output relay: %v", err)
-		return 1
+		return startStatus(err)
 	}
 	errR, errW, err := os.Pipe()
 	if err != nil {
 		log.Errorf("make the runner's error relay: %v", err)
-		return 1
+		return startStatus(err)
 	}
 	cmd := exec.Command(name, args...)
 	cmd.Env = append(os.Environ(), EnvRole+"="+RoleRunner)
@@ -63,7 +65,7 @@ func Sentinel(name string, args []string, extra []*os.File, stdout, stderr io.Wr
 		outR.Close()
 		errR.Close()
 		log.Errorf("start the runner %s: %v", name, startErr)
-		return 1
+		return startStatus(startErr)
 	}
 	var relays sync.WaitGroup
 	relay := func(dst io.Writer, src *os.File, what string) {
@@ -93,6 +95,15 @@ func Sentinel(name string, args []string, extra []*os.File, stdout, stderr io.Wr
 	close(exited)
 	relays.Wait()
 	return exitCode(waitErr, cmd.Process.Pid, log)
+}
+
+// startStatus is the status the sentinel answers for a runner it could not
+// start: a full host file table is the host's fault (hostfiles).
+func startStatus(err error) int {
+	if errors.Is(err, syscall.ENFILE) {
+		return hostfiles.ExitHostFault
+	}
+	return 1
 }
 
 // exitCode is the status the sentinel answers for its runner's end.

@@ -1693,7 +1693,10 @@ type fakeMerge struct {
 	// observedRuns is every ObserveTestRun asked; observing, when set,
 	// receives each as it is asked.
 	observedRuns []fakeObservedRun
-	observing    chan fakeObservedRun
+	// works answers MergeWorksIn, which worksErr fails.
+	works     bool
+	worksErr  error
+	observing chan fakeObservedRun
 	// landings answers Landings, which landingsErr fails; landingsAsked is
 	// every window asked for.
 	landings merge.LandingsWindow
@@ -2098,6 +2101,10 @@ type fakeObservedRun struct {
 	units []*testrunv1.TestRunUnitEnded
 	// ended is the observation's context's error when it was asked.
 	ended error
+}
+
+func (f *fakeMerge) MergeWorksIn(context.Context, ids.WorkspaceID) (bool, error) {
+	return f.works, f.worksErr
 }
 
 func (f *fakeMerge) ObserveTestRun(ctx context.Context, dir string, ws ids.WorkspaceID, units []*testrunv1.TestRunUnitEnded) {

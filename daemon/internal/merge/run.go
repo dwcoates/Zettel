@@ -162,6 +162,10 @@ type run struct {
 	// endExit is how a run that reached its teardown leaves its queue's head
 	// (headExitOf), set once by teardown. Guarded by the orchestrator's mutex.
 	endExit string
+	// requeuedDrop is the one drop of the run's merge after its cold gate put
+	// it back in line, and requeuedDropErr how it ended (dropRequeued).
+	requeuedDrop    sync.Once
+	requeuedDropErr error
 	// displaced is the user turn this merge displaced, captured at admission
 	// with the text it carried.
 	displaced *Displaced
@@ -1194,8 +1198,14 @@ func (o *orchestrator) submitThen(ctx context.Context, ws ids.WorkspaceID, turn 
 // this is the one place it reaches the prompt queue, so no test repair runs
 // on the queue's Sonnet. Whoever awaits the turn's end switches the session
 // back (backToEnqueueModel).
+//
+// THE GATE IS PASSED BEFORE THAT SWITCH, which a workspace parked at its gate
+// refuses, and read again after it, before the submission.
 func (o *orchestrator) handOff(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, text string, origin conversationv1.PromptOrigin) error {
 	if origin == fixOrigin {
+		if err := o.passColdGate(ctx, ws, turn, origin); err != nil {
+			return err
+		}
 		if err := o.intoRemediationModel(ctx, ws); err != nil {
 			return err
 		}

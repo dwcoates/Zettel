@@ -1021,7 +1021,7 @@ func TestATestRepairMayChangeTheMergeAndItsGate(t *testing.T) {
 			landing(h, 1)
 			h.runner.runs = nil
 			h.gateFails("daemon")
-			h.gatePasses(AllSuites...)
+			h.gatePasses(fullRunSuites(t)...)
 			h.queue.onSubmit = func(sub promptqueue.Submission) {
 				if sub.Origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_MERGE_TEST_REPAIR {
 					return

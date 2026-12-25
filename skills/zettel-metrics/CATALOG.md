@@ -45,7 +45,7 @@ took the production mediator's checks.
 | `zettel_process_disk_read_bytes_total`, `..._written_bytes_total` | counter | `process`, `workspace` | the Resource Manager (`procmetrics`, program `resources`; the daemon until 2026-11-27) |
 | `zettel_process_energy_joules_total` | counter | `process`, `workspace` | the Resource Manager (`procmetrics`, program `resources`; the daemon until 2026-11-27) |
 | `zettel_process_resident_bytes`, `..._footprint_bytes` | gauge | `process`, `workspace` | the Resource Manager (`procmetrics`, program `resources`; the daemon until 2026-11-27) |
-| `zettel_process_threads`, `..._open_fds`, `..._count` | gauge | `process`, `workspace` | the Resource Manager (`procmetrics`, program `resources`; the daemon until 2026-11-27) |
+| `zettel_process_threads`, `..._open_fds`, `..._count` | gauge | `process`, `workspace` | the Resource Manager (`procmetrics`, program `resources`; the daemon until 2026-11-27). `_open_fds` counts open descriptors from 2026-12-23; on macOS it read the descriptor tables' capacity before, about thirty times more |
 | `zettel_host_cpu_seconds_total` | counter | `mode` | the Resource Manager (`procmetrics`, program `resources`; the daemon until 2026-11-27), since the daemon started like every counter here, so `increase_pure` reads it right |
 | `zettel_host_memory_bytes`, `..._memory_total_bytes`, `..._memory_pressure` | gauge | `state` | the Resource Manager (`procmetrics`, program `resources`; the daemon until 2026-11-27) |
 | `zettel_host_disk_free_bytes`, `..._disk_total_bytes` | gauge | | the Resource Manager (`procmetrics`, program `resources`; the daemon until 2026-11-27) |

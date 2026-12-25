@@ -848,6 +848,13 @@ func (s *store) writeTx(ctx context.Context, op string, fields dlog.Context, fn 
 			s.log.Debug(op, "the workspace is finished; the write was refused", withError(fields, err))
 			return err
 		}
+		// A PAUSE OR A RESUME OF PRODUCTION CHECKS THAT ALREADY STAND THAT WAY
+		// is the store answering what was asked (productionpause.go); the
+		// verb turns it into the rpc's arm and records it at its own level.
+		if errors.Is(err, ErrProductionPaused) || errors.Is(err, ErrProductionNotPaused) {
+			s.log.Debug(op, "the production checks already stand that way; nothing was written", withError(fields, err))
+			return err
+		}
 		s.writeEnded(err, op, logsite.Msg("refused the write"), withError(fields, err))
 		return err
 	}

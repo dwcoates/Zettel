@@ -603,6 +603,14 @@ func (c AbandonCause) requeues() bool {
 	return c == CauseColdGate || c == CauseDisabled
 }
 
+// gives reports whether FIRST, the abandonment standing on a merge (empty
+// when none does), gives way to NEXT. THE FIRST ABANDONMENT STANDS, except
+// that one which only puts the merge back in line gives way to one that ends
+// it: an eviction, or a gate's failed answer, after the gate's raise.
+func gives(first, next AbandonCause) bool {
+	return first == "" || (first.requeues() && !next.requeues())
+}
+
 // summaryRunning resolves the sentence of a merge abandoned while it ran.
 func (c AbandonCause) summaryRunning() (string, bool) {
 	sentence, declared := runningSummaries[c]
@@ -885,13 +893,35 @@ func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause Ab
 	o.mu.Lock()
 	r, running := o.runsByWorkspace[ws]
 	away, takenAway := o.takenAway[ws]
+	// A MERGE OUT OF LINE ON ITS REPAIR IS NOT PUT BACK IN LINE BY ITS COLD
+	// GATE OR ITS WORKSPACE'S DISABLE: it holds no place to go back to, and its
+	// repairing turn, which passes the gate (passColdGate), returns it. It
+	// is reached here at the take-back of a raise a suspension met. Its wait
+	// was once withdrawn and its entry, which is not admitted, refused the
+	// requeue, so it stood out of line holding its repair slot with no turn
+	// running. A merge whose own run is live is not on its repair any more,
+	// though its return may still be settling (returnRemediated).
+	if cause.requeues() && o.isRemediatingLocked(ws) && (!running || r.background) {
+		o.mu.Unlock()
+		o.log(ctx, ws).Debug(op, "the merge is out of line on its repair, whose turn returns it to the line; it is left there", dlog.Context{
+			"workspace": string(ws), "cause": string(cause)})
+		return nil
+	}
 	switch {
 	case running && !r.suspending:
-		if r.abandonedBy == "" {
+		if gives(r.abandonedBy, cause) {
 			r.abandonedBy = cause
 		}
 		o.mu.Unlock()
-		return o.abandonRunning(ctx, r, cause)
+		if err := o.abandonRunning(ctx, r, cause); err != nil {
+			return err
+		}
+		// A RUN ITS COLD GATE ENDED FIRST put the merge back in line, where
+		// the abandonment that took the gate's place on the run ends it now.
+		if standing := r.abandonedFor(); !standing.requeues() && r.endedRequeued() {
+			return r.dropRequeued(ctx, standing)
+		}
+		return nil
 	case running || takenAway:
 		why := away
 		if running {
@@ -908,7 +938,7 @@ func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause Ab
 			o.mu.Unlock()
 			panic(fmt.Sprintf("merge: the run of %s is suspended by %s with no take-back recorded", ws, why.by))
 		}
-		if _, recorded := o.abandonsAtTakeBack[ws]; !recorded {
+		if gives(o.abandonsAtTakeBack[ws], cause) {
 			o.abandonsAtTakeBack[ws] = cause
 		}
 		o.mu.Unlock()
@@ -920,16 +950,6 @@ func (o *orchestrator) dequeue(ctx context.Context, ws ids.WorkspaceID, cause Ab
 	// merge lease and has no run: it ends as an admitted merge, never as a
 	// waiting one, or its lease would outlive its entry (dropPendingResume).
 	doc, pending := o.resumes[ws]
-	// A MERGE REMEDIATING OUT OF LINE IS NOT PUT BACK BY A CAUSE THAT REQUEUES:
-	// it holds no place to go back to, and its repairing turn returns it to the
-	// line. Its wait stands (2026-12-24: a cold gate raised on one withdrew the
-	// wait, then failed to requeue a merge that was not admitted).
-	if _, remediates := o.remediating[ws]; remediates && cause.requeues() {
-		o.mu.Unlock()
-		o.log(ctx, ws).Info(op, "the merge remediates out of line; it is left on its repairing turn, which returns it to the line", dlog.Context{
-			"workspace": string(ws), "cause": string(cause)})
-		return nil
-	}
 	delete(o.resumes, ws)
 	o.forgetRemediationLocked(ws)
 	o.mu.Unlock()
@@ -971,7 +991,8 @@ func (o *orchestrator) dropPendingResume(ctx context.Context, ws ids.WorkspaceID
 	// A MERGE BACK IN LINE FROM ITS REPAIR WAITS, holding no lease (wsm.
 	// ReturnRemediatedMerge): it ends as a waiting merge does, its record
 	// leaving with its entry (wsm.RemoveMergeQueueEntry), and a cause that
-	// requeues leaves it where it stands, marked (coldGateRaised).
+	// requeues leaves it where it stands, marked while its gate stands
+	// (coldGateRaised).
 	if entry.State == wsm.MergeQueued {
 		if cause.requeues() {
 			putBack()
@@ -1007,7 +1028,8 @@ func (o *orchestrator) dropPendingResume(ctx context.Context, ws ids.WorkspaceID
 
 // requeuePendingResume puts a merge a restart took back, and that has not
 // resumed, back at its place in line under CAUSE (AbandonCause.requeues):
-// its merge lease and progress record go and its entry waits in ONE
+// its merge lease and progress record go and its entry waits, marked while the
+// gate still stands (standsAtColdGate), in ONE
 // store transaction (wsm.RequeueAdmittedMerge), its scratch trees are swept,
 // and its bubble ends, closed, for the new bubble it stands under from here.
 // A write that fails changed nothing: the merge is put back to resume.
@@ -1016,8 +1038,10 @@ func (o *orchestrator) requeuePendingResume(ctx context.Context, ws ids.Workspac
 	const op = "daemon.merge.drop_pending_resume"
 	log := o.log(ctx, ws)
 	ledger := ids.LeaseID(wsm.NewLeaseID())
+	gated := false
 	if err := o.lineWrite(repo, func() error {
-		return o.deps.DB.RequeueAdmittedMerge(ctx, repo, ws, lease, ledger, cause == CauseColdGate)
+		gated = o.standsAtColdGate(ws)
+		return o.deps.DB.RequeueAdmittedMerge(ctx, repo, ws, lease, ledger, gated)
 	}); err != nil {
 		putBack()
 		log.Error(op, "could not put a merge taken back for its resume back at its place in line; it is left to resume", withField(fields, "error", err.Error()))
@@ -1028,6 +1052,7 @@ func (o *orchestrator) requeuePendingResume(ctx context.Context, ws ids.Workspac
 	o.mu.Lock()
 	o.ledgerOf[ws] = ledger
 	o.mu.Unlock()
+	fields = withField(fields, "gated", gated)
 	log.Info(op, "put a merge a restart took back before it resumed back at its place in line: its lease and progress record go, its entry waits", withField(fields, "ledger", string(ledger)))
 	o.endAbandonedBubble(ctx, ws, lease, entry, cause, o.abandonedSentence(ws, cause, true))
 	if err := o.republishQueue(ctx, repo); err != nil {
@@ -1049,8 +1074,8 @@ func (o *orchestrator) dropQueued(ctx context.Context, ws ids.WorkspaceID, cause
 		return err
 	}
 	// A MERGE WAITING IN LINE IS NOT ENDED BY A CAUSE THAT REQUEUES it: the
-	// take-back that found it waiting leaves it where it stands, and the
-	// gate's raise marks it (coldGateRaised).
+	// take-back that found it waiting leaves it where it stands, marked while
+	// its gate stands (coldGateRaised).
 	if cause.requeues() {
 		o.coldGateRaised(ctx, ws)
 		return nil

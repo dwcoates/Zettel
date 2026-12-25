@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"zettel/daemon/internal/dlog"
@@ -37,10 +36,6 @@ import (
 
 const opHandoverCheck = "daemon.merge.handover_check"
 
-// handoverCheckSuite is the suite whose selection means the branch changes
-// what the state probe builds from: the daemon's.
-const handoverCheckSuite = "daemon"
-
 // handoverCheckResult is a check's end: Failed names the branch's
 // incompatibility, empty when it is compatible, skipped or exempt; Log is the
 // check's whole output.
@@ -57,16 +52,24 @@ func HandoverLogPath(stateDir, key, head string) string {
 }
 
 // checkHandover runs the handover check of the branch in DIR at HEAD,
-// rebased onto TIP, recording its end through LOG. KEY names its log. An
-// error is a check that could not run.
-func (o *orchestrator) checkHandover(ctx context.Context, log dlog.Logger, key, dir, tip, head string) (handoverCheckResult, error) {
+// rebased onto TIP, recording its end through LOG. KEY names its log; SCRIPT
+// and WORKSPACE ask the tree whether the change tests the daemon, which is what
+// the state probe builds from. An error is a check that could not run.
+func (o *orchestrator) checkHandover(ctx context.Context, log dlog.Logger, key, dir, tip, head, script, workspace string) (handoverCheckResult, error) {
 	fields := dlog.Context{"key": key, "dir": dir, "tip": tip, "head": head}
 	paths, err := o.deps.Git.ChangedPaths(ctx, dir, tip+".."+head)
 	if err != nil {
 		log.Warn(opHandoverCheck, "the branch's changed paths could not be read; the handover check runs", withField(fields, "error", err.Error()))
-	} else if selection := SelectSuites(paths); !selection.Full && !slices.Contains(selection.Suites, handoverCheckSuite) {
-		log.Debug(opHandoverCheck, "the branch changes nothing the state probe builds from; no handover check runs", dlog.Merge(fields, dlog.Context{"suites": strings.Join(selection.Suites, ",")}))
-		return handoverCheckResult{}, nil
+	} else {
+		selection, err := o.answeredSelection(ctx, log, dir, script, workspace, changedPathsRequest(paths))
+		if err != nil {
+			log.Error(opHandoverCheck, "whether the handover check applies could not be read from the tested tree; the landing fails", withField(fields, "error", err.Error()))
+			return handoverCheckResult{}, fmt.Errorf("the handover check could not run: %w", err)
+		}
+		if !selection.TestsDaemon {
+			log.Debug(opHandoverCheck, "the branch changes nothing the state probe builds from; no handover check runs", dlog.Merge(fields, dlog.Context{"suites": strings.Join(selection.Suites, ",")}))
+			return handoverCheckResult{}, nil
+		}
 	}
 	path := HandoverLogPath(o.deps.StateDir, key, head)
 	work := strings.TrimSuffix(path, ".log") + ".d"
@@ -110,7 +113,11 @@ func (o *orchestrator) runHandoverCheck(ctx context.Context, dir, tip, path, wor
 // rebased branch at HEAD, rebased onto TIP, and answers the failed outcome
 // when its builds cannot hand over or the check could not run.
 func (r *run) handoverIncompatible(ctx context.Context, tip, head string) *outcome {
-	result, err := r.o.checkHandover(ctx, r.o.log(ctx, r.ws), string(r.lease.ID), r.subject.dir, tip, head)
+	var result handoverCheckResult
+	name, err := r.o.workspaceName(ctx, opHandoverCheck, r.ws)
+	if err == nil {
+		result, err = r.o.checkHandover(ctx, r.o.log(ctx, r.ws), string(r.lease.ID), r.subject.dir, tip, head, r.target.testScript(), name)
+	}
 	switch {
 	case err != nil:
 		summary := err.Error()
