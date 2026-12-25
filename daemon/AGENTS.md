@@ -350,6 +350,26 @@ in-memory logger's (owner ruling, 2026-11-20).
   started a fake shim process for each of their 125 scenarios, about 46% of
   the daemon integration suite's per-test time in merge gates (2026-11-20).
 
+## The daemon's components and their boundaries
+
+`components.json` assigns the daemon's packages to components. The design they
+are being moved toward is `docs/optimization/decomposition/PLAN.md`.
+`reposcans/daemonrules/components_rules_test.go` holds the boundaries that
+already stand:
+
+- **The foundation imports no component.** A leaf that comes to need one moves
+  out of the foundation, or takes what it needs through its caller.
+- **A closed package is imported only by the packages listed beside it.** Take
+  what you need from the component's contract package, or through an interface
+  you declare yourself. Never add an importer to the list to get past the rule.
+- **A package that is renamed or removed leaves the map in the same change.** A
+  new package joins it when it belongs to the foundation or to a component's
+  boundary; until then the rules do not concern it.
+
+A consumer of a large component declares the narrow interface it needs, in its
+own package, rather than taking the component's whole one: an interface shared
+by the daemon reruns every importer's tests each time one of them needs a method.
+
 ## Command line (binding spellings; Go's flag package accepts one or two dashes)
 
 Emacs launches `daemon/bin/zettel` with NO argv — state comes from the
