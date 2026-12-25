@@ -6,9 +6,10 @@
  * render probe charges holds the engine's own style and layout, and that a
  * blocked main thread ends in a `page.stall` record naming the work.
  */
-import { webkit, type Browser } from "playwright-core";
+import type { Browser } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Rendered, StallRecord } from "./stall-cause-page";
+import { openBrowser } from "./browser";
 import { bootPage, pageAssets } from "./boot-page";
 
 /** Enough rows that WebKit takes over a hundred milliseconds to lay them out. */
@@ -29,8 +30,8 @@ describe("what a stall's record names in WebKit", () => {
   let stall: StallRecord;
 
   beforeAll(async () => {
-    const assets = await pageAssets("stall-cause-page.ts", "stallCausePage");
-    browser = await webkit.launch();
+    const assets = await pageAssets(new URL("./stall-cause-page.ts", import.meta.url));
+    browser = await openBrowser();
     const booted = await bootPage(browser, { ...assets, global: "stallCause", viewport: { width: 800, height: 800 } });
     errors = booted.errors;
     frame = await booted.page.evaluate((rows) => window.stallCause.layOut(rows), ROWS);

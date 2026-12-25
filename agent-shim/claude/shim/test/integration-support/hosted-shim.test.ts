@@ -5,7 +5,6 @@
 import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, realpathSync, writeFileSync, type FSWatcher } from "node:fs";
-import type { FileHandle } from "node:fs/promises";
 import { connect, type Server } from "node:net";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -147,22 +146,27 @@ describe("what a hosted program has open when it exits", () => {
     await expect(once(watcher, "close")).resolves.toEqual([]);
   });
 
-  const HANDLE = `require("node:fs/promises").open(DIR + "/read", "r").then(tell);`;
+  // The program opens a file and tells the handle's descriptor, which reads -1
+  // as soon as its close has begun: the exit begins it before it returns, and a
+  // handle opened after the exit is handed over with it begun.
+  const HANDLE = (then: string): string =>
+    `require("node:fs/promises").open(DIR + "/read", "r").then((h) => { ${then} tell(h.fd); });`;
 
   it.each([
-    ["had opened before", `${HANDLE.replace("then(tell)", "then((h) => { tell(h); process.exit(0); })")}`],
-    ["opens after", `process.exit(0); ${HANDLE}`],
+    ["had opened before", HANDLE("process.exit(0);")],
+    ["opens after", `process.exit(0); ${HANDLE("")}`],
   ])("a file it %s is closed", async (_when, program) => {
+    // Arrange
     writeFileSync(path.join(dir, "read"), "x");
-    host(program);
-    await vi.waitFor(() => {
-      expect(told).toHaveLength(1);
+    const opened = new Promise<unknown>((resolve) => {
+      vi.stubGlobal("tell", resolve);
     });
-    const [handle] = told as [FileHandle];
 
-    await vi.waitFor(() => {
-      expect(handle.fd).toBe(-1);
-    });
+    // Act
+    host(program);
+
+    // Assert
+    await expect(opened).resolves.toBe(-1);
   });
 
   it("a server and its connections are closed before its exit is told", async () => {
