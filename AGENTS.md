@@ -1954,8 +1954,8 @@ Owner rulings, 2026-12-25. Off unless turned on, per repository
 - **THE NEXT BATCH RUNS WHILE THE LAST ONE'S TESTS ARE FIXED.** The failed batch
   steps aside, the lead chooses the next at the start of the turn that fixes it,
   and the fixed batch goes next, ahead of any new one, tested whole again.
-- **THE LEAD PREFERS WHAT BELONGS TOGETHER**: the same subsystem or feature, and
-  the same parent.
+- **THE LEAD AIMS FOR 4 TO 8 MERGES A BATCH, AND PREFERS WHAT BELONGS TOGETHER**:
+  the same subsystem or feature, and the same parent (owner ruling, 2026-12-25).
 - **THE QUEUE'S ORDER STILL BINDS.** Front-placed merges go before the others, a
   merge placed behind another never goes before it, and the merge at the front
   may be passed over three times at most.

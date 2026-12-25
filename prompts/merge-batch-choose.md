@@ -9,7 +9,7 @@ What a good batch is:
 
 - Prefer merges that touch the same subsystem or feature: you repair them from one understanding of the code.
 - Prefer merges with the same parent: they are parts of one piece of work.
-- A size you would be comfortable repairing. Every conflict and failing test in the batch comes to you, not to the merges' own workspaces. When unsure, take fewer.
+- Aim for 4 to 8 merges: one test run and one deploy then serve them all. Take fewer only when fewer wait, or when the rest would not go well together. Every conflict and failing test in the batch comes to you, not to the merges' own workspaces.
 - Landing order puts a merge others build on first.
 
 What the batch must hold:
