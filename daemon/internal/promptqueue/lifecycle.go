@@ -263,29 +263,85 @@ func causedByDaemonNotice(origin string) bool {
 func (q *queue) OnTurnAdopted(ws ids.WorkspaceID, adopted sessionwatcher.AdoptedTurn) {
 	turn := adopted.Turn
 	ctx := context.Background()
-	log, err := q.logger(ctx, ws)
-	if err != nil {
-		log = q.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
-	}
-	log = log.With(dlog.Context{"turn": string(turn)})
-	at := q.deps.Now()
-	record := wsm.Turn{
-		ID:        turn,
-		Workspace: ws,
-		Text:      saidText(adopted.Said),
-		Origin:    adoptedOrigin(adopted.Origin).String(),
-		StartedAt: at,
-	}
-	if err := q.recordTurn(ctx, record, log); err != nil {
-		log.Error(opTurnAdopted, "could not record the adopted turn; its close will find no row", dlog.Context{
-			"cause": err.Error(),
-		})
-	}
+	log := q.adoptionLog(ctx, ws, turn)
+	record := q.adoptedRecord(ws, adopted)
+	at := record.StartedAt
+	_ = q.recordAdopted(ctx, record, log)
 	// THE TURN FACT IS THE DAEMON'S OWN. Taken and acknowledged in one step:
 	// the vendor is already answering, so there is no submitting window.
 	q.setTurn(ws, &footer.TurnStarted{ID: turn, At: at, Act: footer.ActPrompt})
 	q.ackTurn(ws)
 	log.Info(opTurnAdopted, "recorded a turn the shim adopted; what is held waits behind it", dlog.Context{"origin": record.Origin})
+}
+
+// OnTurnHeldAtAttach is the LifecycleSink's turn found held at attach with no
+// open row: one the shim adopted while no daemon watched, which is recorded
+// here exactly as OnTurnAdopted records one it was told of live. The views
+// already stand it (OnTurnRunningAtAttach), so only the row is owed.
+//
+// ONLY A MISSING ROW IS WRITTEN. The predecessor of a handover may have
+// recorded the turn after the attach read the open rows, and that row stands
+// as written. A row that cannot be read is recorded at ERROR and nothing is
+// written over it.
+func (q *queue) OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionwatcher.AdoptedTurn) {
+	ctx := context.Background()
+	log := q.adoptionLog(ctx, ws, held.Turn)
+	_, err := q.deps.DB.Turn(ctx, ws, held.Turn)
+	switch {
+	case err == nil:
+		log.Debug(opTurnAdopted, "a turn the shim held at attach already has its row; nothing is written", nil)
+		return
+	case !errors.Is(err, wsm.ErrNotFound):
+		log.Error(opTurnAdopted, "could not read whether a turn the shim held at attach has a row; none is written", dlog.Context{
+			"cause": err.Error(),
+		})
+		return
+	}
+	record := q.adoptedRecord(ws, held)
+	if q.recordAdopted(ctx, record, log) {
+		log.Info(opTurnAdopted, "recorded a turn the shim adopted while no daemon watched", dlog.Context{
+			"origin": record.Origin, "started_at": record.StartedAt,
+		})
+	}
+}
+
+// adoptionLog is the logger an adopted turn's records are written to; a
+// workspace whose own cannot be resolved (recorded by q.logger) falls to the
+// global one.
+func (q *queue) adoptionLog(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID) dlog.Logger {
+	log, err := q.logger(ctx, ws)
+	if err != nil {
+		log = q.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+	}
+	return log.With(dlog.Context{"turn": string(turn)})
+}
+
+// adoptedRecord is the durable row of an adopted turn: started when the shim
+// states it was, or now.
+func (q *queue) adoptedRecord(ws ids.WorkspaceID, adopted sessionwatcher.AdoptedTurn) wsm.Turn {
+	at := q.deps.Now()
+	if adopted.StartedAt != nil {
+		at = *adopted.StartedAt
+	}
+	return wsm.Turn{
+		ID:        adopted.Turn,
+		Workspace: ws,
+		Text:      saidText(adopted.Said),
+		Origin:    adoptedOrigin(adopted.Origin).String(),
+		StartedAt: at,
+	}
+}
+
+// recordAdopted writes an adopted turn's row and reports whether it was
+// written; a failed write is recorded at ERROR.
+func (q *queue) recordAdopted(ctx context.Context, record wsm.Turn, log dlog.Logger) bool {
+	if err := q.recordTurn(ctx, record, log); err != nil {
+		log.Error(opTurnAdopted, "could not record the adopted turn; its close will find no row", dlog.Context{
+			"cause": err.Error(),
+		})
+		return false
+	}
+	return true
 }
 
 // adoptedOrigin is the origin an adopted turn's row records: the one its

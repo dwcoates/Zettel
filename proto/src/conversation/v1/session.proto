@@ -15,9 +15,11 @@ import "conversation/v1/api.proto";
 import "conversation/v1/detached_work.proto";
 import "conversation/v1/agent_activity.proto";
 import "conversation/v1/permission.proto";
+import "conversation/v1/prompt_origin.proto";
 import "conversation/v1/question.proto";
 import "conversation/v1/slash_command.proto";
 import "conversation/v1/turn.proto";
+import "conversation/v1/user.proto";
 
 option go_package = "zettel/proto/conversation/v1;conversationv1";
 
@@ -70,6 +72,16 @@ message SessionStarted {
   // EMPTY whenever turn_in_flight is unset, and never lists turn_in_flight or
   // a turn of turns_waiting.
   repeated TurnId turns_joining = 15;
+  // What the shim announced of each turn named in turn_in_flight or
+  // turns_waiting that NO StartTurn stands behind: one the vendor started on
+  // its own, or one a prompt typed on claude.ai started. A daemon learns of
+  // such a turn only from its prompt row, live, and records it then; one whose
+  // prompt row was written between two daemons (a handover's gap) reached
+  // neither, so the daemon that attaches records it from here. EMPTY when
+  // every turn the shim holds came from a StartTurn, and from a shim that
+  // predates the field, whose daemon records a turn it holds no record of as
+  // one the vendor started.
+  repeated SessionAdoptedTurn adopted_turns = 16;
   // Every detached item live now, each exactly as its spawning stream would
   // have announced it, so a consumer opens the matching stream for each.
   repeated AgentDetachedWork live_work = 6;
@@ -113,6 +125,21 @@ message SessionStarted {
   // The session contract this shim speaks. UNSPECIFIED means it predates the
   // stamp. See SessionContract.
   SessionContract contract = 10;
+}
+
+// One turn the shim holds that no StartTurn asked for, as its prompt row
+// announced it.
+message SessionAdoptedTurn {
+  // The turn, exactly as turn_in_flight or turns_waiting names it.
+  TurnId turn = 1;
+  // The origin its prompt row states: PROMPT_ORIGIN_VENDOR_STARTED or
+  // PROMPT_ORIGIN_REMOTE_CONTROL.
+  PromptOrigin origin = 2;
+  // What its prompt row says: the claude.ai prompt's words, and no content for
+  // a turn the vendor started.
+  UserSaid said = 3;
+  // When the shim adopted the turn, in milliseconds since the Unix epoch.
+  int64 started_at_ms = 4;
 }
 
 // One item of the main agent's turn in flight that has surfaced and not

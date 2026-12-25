@@ -4122,6 +4122,156 @@ func openRows(turns ...ids.TurnID) []OpenTurn {
 	return rows
 }
 
+// statedAdopted is what a shim states of TURN as one a claude.ai prompt
+// started, at attachStart.
+func statedAdopted(turn string) *conversationv1.SessionAdoptedTurn {
+	return &conversationv1.SessionAdoptedTurn{
+		Turn:        &conversationv1.TurnId{Value: turn},
+		Origin:      conversationv1.PromptOrigin_PROMPT_ORIGIN_REMOTE_CONTROL,
+		Said:        &conversationv1.UserSaid{Content: &conversationv1.UserContent{}},
+		StartedAtMs: attachStart.UnixMilli(),
+	}
+}
+
+// heldAtAttach answers, in order, "turn|origin|start" of every turn the
+// lifecycle sink was handed as held at attach.
+func heldAtAttach(seen []event) []string {
+	var out []string
+	for _, e := range seen {
+		if e.name() != "lifecycle.OnTurnHeldAtAttach" {
+			continue
+		}
+		start := "start-unknown"
+		if e.adopted.StartedAt != nil {
+			start = e.adopted.StartedAt.UTC().Format(time.RFC3339)
+		}
+		out = append(out, string(e.adopted.Turn)+"|"+e.adopted.Origin.String()+"|"+start)
+	}
+	return out
+}
+
+// TestATurnHeldAtAttachWithNoRowIsHandedToTheLifecycleSink pins that a turn the
+// facts name that had no open row is handed over to be recorded, as the shim
+// states it. Without it a turn adopted between two daemons had no row for its
+// close to stamp (2026-12-23).
+func TestATurnHeldAtAttachWithNoRowIsHandedToTheLifecycleSink(t *testing.T) {
+	const stated = "|PROMPT_ORIGIN_REMOTE_CONTROL|2026-09-29T12:00:00Z"
+	const unstated = "|PROMPT_ORIGIN_UNSPECIFIED|start-unknown"
+	tests := []struct {
+		name         string
+		openAtAttach []ids.TurnID
+		started      *conversationv1.SessionStarted
+		adopted      []string
+		want         []string
+	}{
+		{name: "an adopted turn running", started: sessionStartedWaiting("turn-a"), adopted: []string{"turn-a"}, want: []string{"turn-a" + stated}},
+		{name: "a running turn the shim says nothing of", started: sessionStartedWaiting("turn-a"), want: []string{"turn-a" + unstated}},
+		{name: "a running turn whose row was open", openAtAttach: []ids.TurnID{"turn-a"}, started: sessionStartedWaiting("turn-a"), adopted: []string{"turn-a"}},
+		{name: "an adopted turn waiting behind another", started: sessionStartedWaiting("turn-a", "turn-b"), adopted: []string{"turn-a", "turn-b"}, want: []string{"turn-a" + stated, "turn-b" + stated}},
+		{name: "a waiting turn whose row was open", openAtAttach: []ids.TurnID{"turn-1"}, started: sessionStartedWaiting("turn-a", "turn-1"), adopted: []string{"turn-a"}, want: []string{"turn-a" + stated}},
+		{name: "a joining turn", openAtAttach: []ids.TurnID{"turn-1"}, started: sessionStartedJoining("turn-1", "turn-2")},
+		{name: "an idle shim", started: sessionStartedWaiting("")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			for _, turn := range tt.adopted {
+				tt.started.AdoptedTurns = append(tt.started.AdoptedTurns, statedAdopted(turn))
+			}
+
+			// Act.
+			h := newHarness(t, Session{Started: tt.started, OpenAtAttach: openRows(tt.openAtAttach...)})
+
+			// Assert.
+			if got := heldAtAttach(h.rec.drain()); !slices.Equal(got, tt.want) {
+				t.Fatalf("turns handed over = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestATurnThisWatcherOpenedIsNotHandedOverAsHeldAtAttach pins that the facts
+// naming a turn the queue itself is sending owe it no row: the queue recorded
+// it first.
+func TestATurnThisWatcherOpenedIsNotHandedOverAsHeldAtAttach(t *testing.T) {
+	// Arrange.
+	h := startHarness(t, Session{}, nil)
+	h.session = h.client.NextSessionOpen(t)
+	h.w.OnTurnOpening("ws-1", "turn-7")
+
+	// Act.
+	h.sendSessionStarted(t, sessionStartedWaiting("turn-7"))
+	h.sendSessionUpdate(t, compactingUpdate())
+	seen := h.rec.until(t, "footer.OnSessionUpdate")
+
+	// Assert.
+	if got := heldAtAttach(seen); len(got) != 0 {
+		t.Fatalf("turns handed over = %v, want none", got)
+	}
+}
+
+// TestATurnOpenedBehindAnAdoptedTurnHeldAtAttachWaits pins that an adopted turn
+// the facts state stands as one: a turn the daemon sends while it runs waits.
+func TestATurnOpenedBehindAnAdoptedTurnHeldAtAttachWaits(t *testing.T) {
+	// Arrange.
+	started := sessionStartedWaiting("turn-a")
+	started.AdoptedTurns = []*conversationv1.SessionAdoptedTurn{statedAdopted("turn-a")}
+	h := newHarness(t, Session{Started: started})
+
+	// Act.
+	h.w.OnTurnOpening("ws-1", "turn-1")
+
+	// Assert.
+	if got := h.w.TurnInFlight(); got == nil || *got != "turn-a" {
+		t.Fatalf("turn in flight = %v, want turn-a still running", ids.Optional(got))
+	}
+}
+
+// TestATurnEndWaitsForAFlushHandingOverATurnHeldAtAttach pins the order: an end
+// flushed while another flush is still handing the turn over is told after it,
+// so the close finds the row.
+func TestATurnEndWaitsForAFlushHandingOverATurnHeldAtAttach(t *testing.T) {
+	// Arrange.
+	h := newHarnessAttachingPurely(t)
+	entered, release := make(chan struct{}), make(chan struct{})
+	h.lifecycle.onTurnHeldAtAttach = func() {
+		close(entered)
+		<-release
+	}
+	h.w.mu.Lock()
+	h.w.pendingHeldAtAttach = []AdoptedTurn{{Turn: "turn-a"}}
+	h.w.mu.Unlock()
+	restoring, ending := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(restoring)
+		h.w.flushTurnEnds()
+	}()
+	<-entered
+	h.w.mu.Lock()
+	h.w.pendingTurnEnds = append(h.w.pendingTurnEnds, endedTurn{turn: "turn-a"})
+	h.w.mu.Unlock()
+
+	// Act.
+	go func() {
+		defer close(ending)
+		h.w.flushTurnEnds()
+	}()
+	close(release)
+	<-restoring
+	<-ending
+
+	// Assert.
+	var order []string
+	for _, e := range h.rec.drain() {
+		if e.name() == "lifecycle.OnTurnHeldAtAttach" || e.name() == "lifecycle.OnTurnEnded" {
+			order = append(order, e.name())
+		}
+	}
+	if want := []string{"lifecycle.OnTurnHeldAtAttach", "lifecycle.OnTurnEnded"}; !slices.Equal(order, want) {
+		t.Fatalf("order = %v, want %v", order, want)
+	}
+}
+
 // attachStart is when every snapshot row in these tests was opened.
 var attachStart = time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
 

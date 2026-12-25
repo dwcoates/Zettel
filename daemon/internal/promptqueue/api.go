@@ -434,6 +434,10 @@ type Queue interface {
 	// its turn fact, exactly as for a turn the queue delivered, so its end
 	// closes through the one door.
 	OnTurnAdopted(ws ids.WorkspaceID, adopted sessionwatcher.AdoptedTurn)
+	// OnTurnHeldAtAttach is the LifecycleSink's turn the shim adopted while no
+	// daemon watched: its durable row is recorded when none exists, so its end
+	// closes through the one door.
+	OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionwatcher.AdoptedTurn)
 	// OnTurnsEndedUnobserved is the LifecycleSink's adoption reconciliation:
 	// each turn ended while no daemon was watching, so its durable row is
 	// closed as orphaned. Nothing is popped or delivered: none of them was the
