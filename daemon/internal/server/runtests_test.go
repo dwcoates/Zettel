@@ -551,6 +551,9 @@ func TestRunTestsAnswersARunThatNeverSaidHowItEnded(t *testing.T) {
 		exit    int32
 	}{
 		{name: "the runner died before its end", arrange: func(f *fakeTests) { f.exit, f.lines = 2, []string{"panic: boom"} }, want: "panic: boom", exit: 2},
+		{name: "a runner that compiled died saying another does not compile", arrange: func(f *fakeTests) {
+			f.exit, f.lines = 1, []string{"[zettel-tests] ERROR: the test runner in /w/testrun does not compile"}
+		}, want: "without reporting how its run ended", exit: 1},
 		{name: "the script could not run", arrange: func(f *fakeTests) { f.err = errors.New("exec: no such file") }, want: "exec: no such file", exit: -1},
 		{name: "the events were not readable", arrange: func(f *fakeTests) { f.garbage = true }, want: "without reporting how its run ended", exit: 0},
 	}
@@ -575,6 +578,35 @@ func TestRunTestsAnswersARunThatNeverSaidHowItEnded(t *testing.T) {
 				t.Fatalf("records = %+v, want the failure recorded at error", log.Records())
 			}
 		})
+	}
+}
+
+func TestRunTestsAnswersARunnerThatDoesNotCompileWithoutAnError(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	log := dlog.NewTestLogger()
+	h.Surfaces.workspace, h.Surfaces.global = log, log
+	ref := testsWorkspace(t, h, testsDeploy)
+	const diagnostic = "internal/reuse/toolchain.go:119:17: undefined: findTool"
+	h.Tests.exit, h.Tests.lines = merge.TestRunnerDoesNotCompile, []string{"# zettel/testrun/internal/reuse", diagnostic}
+
+	// Act
+	frames := runTests(t, h, &zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Runs: 2, Requester: agent()})
+
+	// Assert: the caller is told what to fix, and no later run follows.
+	if h.Tests.calls != 1 || len(frames) != 1 {
+		t.Fatalf("ran %d times, frames %v; want one run and its one answer", h.Tests.calls, frames)
+	}
+	failed := frames[0].GetError().GetRunnerFailed()
+	if failed.GetExitCode() != merge.TestRunnerDoesNotCompile || !strings.Contains(failed.GetDetail(), "does not compile in "+ref.GetDir()) || !strings.Contains(failed.GetDetail(), diagnostic) {
+		t.Fatalf("frames = %v, want runner_failed naming the worktree and the compiler's report", frames)
+	}
+	rec, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opRunTests, Message: "a test run's runner does not compile in its worktree, so no test ran"})
+	if !found || rec.Context["dir"] != ref.GetDir() || !strings.Contains(fmt.Sprint(rec.Context["tail"]), diagnostic) {
+		t.Fatalf("records = %+v, want the uncompiled runner recorded at info with the compiler's report", log.Records())
+	}
+	if rec, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelError}); found {
+		t.Fatalf("record = %+v, want no error for the tree's own failure", rec)
 	}
 }
 
