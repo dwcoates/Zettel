@@ -1705,6 +1705,34 @@ type MergeQueueEntry struct {
 	// standing in its worktree for the merge to continue
 	// (mergeresolvedrebase.go); nil when the merge has none.
 	Resolved *ResolvedRebase
+	// CloseAfter is the other workspace the merge's one-shot was created to
+	// close once it lands (LandingEffects.CloseAfter), "" for none.
+	// CloseAfterName is its name, "" for one with no record, and
+	// CloseAfterFinished reports that it has finished already, so the landing
+	// closes nothing of it. All are read from the workspaces' own records with
+	// the entry, never stored on it.
+	CloseAfter         WorkspaceID
+	CloseAfterName     string
+	CloseAfterFinished bool
+}
+
+// Closes answers every workspace the merge's landing closes (MergeSource.Closes),
+// one already finished among them.
+func (e MergeQueueEntry) Closes() []WorkspaceID {
+	return e.Source.Closes(e.Workspace, &LandingEffects{CloseAfter: e.CloseAfter})
+}
+
+// Touches answers every workspace whose files or session the merge changes:
+// its own first, whatever becomes of it at the landing, then each other one
+// the landing closes, less a CloseAfter that has finished already.
+func (e MergeQueueEntry) Touches() []WorkspaceID {
+	out := []WorkspaceID{e.Workspace}
+	for _, ws := range e.Closes() {
+		if ws != e.Workspace && !(ws == e.CloseAfter && e.CloseAfterFinished) {
+			out = append(out, ws)
+		}
+	}
+	return out
 }
 
 // MergeLeftLanded is the removal cause of a merge that landed, the one cause

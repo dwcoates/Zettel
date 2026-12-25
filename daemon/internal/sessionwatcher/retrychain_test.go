@@ -246,6 +246,94 @@ func TestAFoldedPromptDoesNotMoveTheRetryChain(t *testing.T) {
 	}
 }
 
+// TestTurnMayRunFollowsTheTurnAndItsRetry covers when a turn runs in the
+// session or may, by what the session stated so far.
+func TestTurnMayRunFollowsTheTurnAndItsRetry(t *testing.T) {
+	failed := retryStep{main: entryFrameAt(frameFailed("main-1", true), "ptr-20")}
+	attempting := retryStep{session: retryStated(&conversationv1.SessionVendorErrorRetryAttempting{Attempt: 1})}
+	tests := []struct {
+		name string
+		// turn is the turn in flight at the start, "" for none.
+		turn  string
+		steps []retryStep
+		want  bool
+	}{
+		{name: "an idle session", want: false},
+		{name: "a turn in flight", turn: "turn-1", want: true},
+		{name: "a turn that completed", turn: "turn-1", steps: []retryStep{{main: entryFrameAt(frameSuccess("main-1", completed()), "ptr-21")}}, want: false},
+		{name: "a failure with no retry promised", turn: "turn-1", steps: []retryStep{{main: entryFrameAt(frameFailed("main-1", false), "ptr-22")}}, want: false},
+		{name: "a failure whose retry is still to come", turn: "turn-1", steps: []retryStep{failed}, want: true},
+		{name: "a retry being made whose turn has not opened", turn: "turn-1", steps: []retryStep{failed, attempting}, want: true},
+		{name: "a retry that completed", turn: "turn-1", steps: []retryStep{failed, attempting,
+			{main: entryVendorPrompt("turn-2", "main-1")}, {main: entryFrameAt(frameSuccess("main-1", completed()), "ptr-23")}}, want: false},
+		{name: "a retry given up", turn: "turn-1", steps: []retryStep{failed, {session: retryAbandoned("turn-1")}}, want: false},
+		{name: "a retry scheduled before this watch began", steps: []retryStep{
+			{session: retryStated(&conversationv1.SessionVendorErrorRetryScheduled{Attempt: 1})}}, want: true},
+		{name: "a retry being made since before this watch began", steps: []retryStep{attempting}, want: true},
+		{name: "a retry being made since before this watch began whose turn completed", steps: []retryStep{attempting,
+			{main: entryVendorPrompt("turn-2", "main-1")}, {main: entryFrameAt(frameSuccess("main-1", completed()), "ptr-24")}}, want: false},
+		{name: "a retry made since before this watch began and over", steps: []retryStep{attempting,
+			{session: retryStated(nil)}}, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t, Session{Started: sessionStarted(tt.turn)})
+			h.w.SetMainAgent(agentID("main-1"))
+			h.quiet()
+
+			// Act.
+			for _, step := range tt.steps {
+				if step.main != nil {
+					h.route(h.main, step.main)
+					continue
+				}
+				h.routeNow(func(w *watcher) { w.routeSessionUpdateLocked(step.session) })
+			}
+
+			// Assert.
+			if got := h.w.TurnMayRun(); got != tt.want {
+				t.Fatalf("TurnMayRun = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestTurnMayRunBeforeTheSessionFactsAreIn(t *testing.T) {
+	// Arrange.
+	h := newHarnessAttachingPurely(t)
+
+	// Act / Assert.
+	if !h.w.TurnMayRun() {
+		t.Fatal("TurnMayRun on a pure attach with no facts = false, want true")
+	}
+}
+
+func TestTurnMayRunCountsOnlyTheTurnOfTheShimsStatement(t *testing.T) {
+	tests := []struct {
+		name string
+		live *conversationv1.SessionLive
+		want bool
+	}{
+		{name: "a turn this watcher does not hold", live: liveOverTurn("turn-9"), want: true},
+		{name: "live detached work alone", live: liveOverWork("w-1"), want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := freeHarness(t)
+
+			// Act.
+			h.w.OnStandDownRefusedLive(tt.live)
+
+			// Assert.
+			if got := h.w.TurnMayRun(); got != tt.want {
+				t.Fatalf("TurnMayRun = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestARetryChainIsForgottenWithItsTurn covers the chain memory's bound: a
 // promised failure's link leaves with its turn's remembered close.
 func TestARetryChainIsForgottenWithItsTurn(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"zettel/daemon/internal/changesignal"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/landingbound"
 )
 
 // THE SERVING STANDING.
@@ -75,11 +76,21 @@ func (c *controller) Standing(ws ids.WorkspaceID) Standing {
 }
 
 // DefaultAdoptionWaitBound is how long AwaitAdopted waits for a workspace a joining
-// daemon has not adopted yet. Measured 2026-11-16 (the 13:32 rollout, 121
-// workspaces): a workspace's adoption landed 3.3s after its transfer was
-// announced at the median and 8.05s at the worst, so the bound is about 2.5
-// times that worst.
-const DefaultAdoptionWaitBound = 20 * time.Second
+// daemon has not adopted yet: the longest its transfer may first wait for one
+// landing to end, then its adoption. A repository lands one merge at a time, so
+// a second landing to wait out right behind the first is not provided for.
+//
+// THE TRANSFER'S WAIT IS INSIDE THIS ONE, so its bound is taken from the same
+// number (landingbound.End): the outgoing daemon lets a workspace go only once
+// a landing that is ending it has removed its worktrees, and a caller who gave
+// up before that was told of a failure while the handover went as it should.
+const DefaultAdoptionWaitBound = landingbound.End + adoptionBound
+
+// adoptionBound is the adoption's own share of DefaultAdoptionWaitBound.
+// Measured 2026-11-16 (the 13:32 rollout, 121 workspaces): a workspace's
+// adoption landed 3.3s after its transfer was announced at the median and
+// 8.05s at the worst, so the bound is about 2.5 times that worst.
+const adoptionBound = 20 * time.Second
 
 // AwaitAdopted implements Controller.
 func (c *controller) AwaitAdopted(ctx context.Context, ws ids.WorkspaceID) (Standing, error) {
@@ -102,7 +113,7 @@ func (c *controller) AwaitAdopted(ctx context.Context, ws ids.WorkspaceID) (Stan
 		case <-ctx.Done():
 			return standing, ctx.Err()
 		case <-bound.C:
-			err := fmt.Errorf("rollout: workspace %q was not adopted within %s (its adoption is expected within about 8s)", ws, limit)
+			err := fmt.Errorf("rollout: workspace %q was not adopted within %s (its adoption is expected within about 8s of its transfer)", ws, limit)
 			c.log.Error(opAdopt, "a workspace a caller waited on was not adopted before the bound", dlog.Context{
 				"workspace": string(ws), "bound": limit.String(), "expected": "8.05s", "error": err.Error()})
 			return standing, err
@@ -295,23 +306,53 @@ func (c *controller) QueueChanged() <-chan struct{} {
 }
 
 // ServesWorkspace implements Controller: false for a workspace this daemon
-// handed to a successor, and, while joining, for one it was handed and has
-// not finished adopting.
+// handed to a successor, and, while joining, for every one it neither finished
+// adopting nor created.
 func (c *controller) ServesWorkspace(ws ids.WorkspaceID) bool {
+	_, here := c.WhoServes(ws)
+	return here
+}
+
+// UnknownDaemon is WhoServes' name for a daemon it was not told: a workspace
+// handed here by a manifest that named no outgoing daemon, or one no manifest
+// named while this daemon is still joining.
+const UnknownDaemon = "unknown"
+
+// WhoServes implements Controller.
+func (c *controller) WhoServes(ws ids.WorkspaceID) (daemon string, here bool) {
 	c.mu.Lock()
 	defer c.unlock()
-	if _, gone := c.transferred[ws]; gone {
-		return false
+	if successor, gone := c.transferred[ws]; gone {
+		return namedDaemon(successor), false
+	}
+	// UNTIL THE TAKEOVER THIS DAEMON KNOWS OF NO ELDER, so every workspace it
+	// neither adopted nor created may be another's (servedByOlderLocked): the
+	// queue runs from the first adoption on, and read as this daemon's, a
+	// workspace an elder ran a turn in could lose its worktree to a landing.
+	if !c.servedByOlderLocked(ws) {
+		return string(c.deps.Instance), true
 	}
 	// A WORKSPACE HANDED HERE AND NOT ADOPTED YET is still its outgoing
 	// daemon's, after this daemon's takeover too: an older daemon keeps its
 	// holdouts until each is free to move (adoptStragglers marks owned only
 	// what no daemon serves).
 	// So is one an older daemon still serves that no manifest named.
-	if _, elder := c.elderServed[ws]; (elder || c.joining[ws]) && !c.owned[ws] {
-		return false
+	if elder, ok := c.elderServed[ws]; ok {
+		return namedDaemon(string(elder)), false
 	}
-	return true
+	var outgoing string
+	if e, armed := c.rendezvous[ws]; armed {
+		outgoing = string(e.outgoing)
+	}
+	return namedDaemon(outgoing), false
+}
+
+// namedDaemon is NAME, or UnknownDaemon for an empty one.
+func namedDaemon(name string) string {
+	if name == "" {
+		return UnknownDaemon
+	}
+	return name
 }
 
 // answerLatch is one standing answer as of the last unlock, and the

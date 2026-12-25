@@ -238,6 +238,8 @@ func (w *watcher) routeSessionUpdateArmLocked(update *conversationv1.SessionUpda
 		// made, which a departure that cuts the shim owes the workspace
 		// (promptqueue's owed retry).
 		w.retryOwed = u.VendorErrorRetry.GetScheduled() != nil || u.VendorErrorRetry.GetAwaitingNetwork() != nil
+		// Whether it is being made, its turn not open yet, is TurnMayRun's.
+		w.retryAttempting = u.VendorErrorRetry.GetAttempting() != nil
 		// And one fact more: an abandoned retry ends its failed turn's chain
 		// with the failure (AwaitTurnSettled).
 		if abandoned := u.VendorErrorRetry.GetAbandoned(); abandoned != nil {
@@ -933,6 +935,10 @@ func (w *watcher) adoptVendorTurnLocked(prompt *conversationv1.AgentPrompt) {
 	if !w.standTurnLocked(turn, "daemon.sessionwatcher.state_transition", logsite.Msg("the vendor-started turn became the turn in flight")) {
 		return
 	}
+	// THE RETRY BEING MADE ENDS WHERE ITS TURN OPENS, and this row is that open.
+	// The shim's own statement that none is pending rides the session stream,
+	// in no order with this one, so the turn may be over before it comes.
+	w.retryAttempting = false
 	adopted := turn
 	w.adopted = &adopted
 	behind := ""

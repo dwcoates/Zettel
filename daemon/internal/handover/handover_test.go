@@ -275,6 +275,49 @@ func TestQuiesceFailsOnAnAcquireErrorOtherThanHeld(t *testing.T) {
 	}
 }
 
+// TestQuiesceOfAFinishedWorkspaceIsRefusedWithoutAnError pins the refusal the
+// transfer acts on: the store holds nothing of a finished workspace, and that is
+// recorded at INFO, never as a failed hold.
+func TestQuiesceOfAFinishedWorkspaceIsRefusedWithoutAnError(t *testing.T) {
+	// Arrange: a linked worktree's workspace, since a repository's lead never finishes.
+	intake, queue, db, lead, log := newIntakeLogged(t)
+	ctx := context.Background()
+	repository, err := db.Workspace(ctx, lead)
+	if err != nil {
+		t.Fatalf("Workspace: %v", err)
+	}
+	ws, _, err := db.RegisterWorkspace(ctx, t.TempDir(), wsm.RegisterFacts{
+		Name: "finished", Branch: "finished", ParentBranch: "master", RepoDir: repository.Dir,
+	})
+	if err != nil {
+		t.Fatalf("RegisterWorkspace: %v", err)
+	}
+	if err := db.MarkFinished(ctx, ws.ID, wsm.Finish{At: time.Now(), By: wsm.FinishByAgent, Outcome: wsm.OutcomeLanded}); err != nil {
+		t.Fatalf("MarkFinished: %v", err)
+	}
+
+	// Act
+	taken, err := intake.Quiesce(ctx, ws.ID)
+
+	// Assert
+	if !errors.Is(err, wsm.ErrFinished) || taken != "" {
+		t.Fatalf("Quiesce = (%q, %v), want wsm.ErrFinished and no lease", taken, err)
+	}
+	if _, held, err := db.Lease(ctx, ws.ID); err != nil || held {
+		t.Fatalf("Lease = (held %v, %v), want nothing held", held, err)
+	}
+	if got := queue.calls(); len(got) != 0 {
+		t.Fatalf("the queue was told %v, want no re-evaluation", got)
+	}
+	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: opQuiesce,
+		Message: "the workspace is finished, so its intake takes no handover hold"}); !ok {
+		t.Fatalf("records = %v, want the refusal at INFO", log.Records())
+	}
+	if failed := dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: "error"}); len(failed) != 0 {
+		t.Fatalf("ERROR records = %v, want none", failed)
+	}
+}
+
 // TestDrainIntakeReleasesTheCarriedHold covers the incoming half: releasing
 // the hold the incumbent's quiesce took, named by the carry, is what drains
 // the held intake.

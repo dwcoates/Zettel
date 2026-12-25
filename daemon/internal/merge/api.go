@@ -1220,6 +1220,10 @@ type Standing interface {
 	ServesQueue() bool
 	QueueChanged() <-chan struct{}
 	ServesWorkspace(ws ids.WorkspaceID) bool
+	// WhoServes reports whether this daemon serves WS now, and names the
+	// daemon that does: its address or instance id, or a word saying it is not
+	// known (rollout.Controller.WhoServes).
+	WhoServes(ws ids.WorkspaceID) (daemon string, here bool)
 	// ServingStanding answers WS's serving standing on this daemon: the one
 	// every workspace verb refuses on (workspace.Ownership, read from
 	// rollout.Controller.Standing). It is not ServesWorkspace, which answers

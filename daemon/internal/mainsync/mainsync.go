@@ -9,7 +9,7 @@
 // is the sweep's to log, and is told to no workspace.
 //
 // NOTHING ELSE WRITES THE CHECKOUT WHILE IT IS FAST-FORWARDED, BY
-// CONSTRUCTION:
+// CONSTRUCTION, but for the two gaps named below:
 //
 //   - the repository's merge queue, the one writer of its main branch, holds
 //     its target for the sync (merge.Orchestrator.HoldTargetForSync), which
@@ -17,8 +17,31 @@
 //     until the sync releases it;
 //   - the main workspace's turn sequence is held for the sync
 //     (promptqueue.Queue.Exclusively), so no turn starts during it, and a turn
-//     already running defers the sync to the next sweep: HEAD never moves
-//     under an agent's turn.
+//     already running, or that may be (Deps.TurnMayRun), defers the sync to the
+//     next sweep: HEAD never moves under an agent's turn. Live detached work
+//     defers nothing, since a workspace may have some for hours.
+//
+// OUTSIDE A LANDING, A DAEMON NEVER CHANGES THE FILES OF A WORKSPACE IT DOES
+// NOT SERVE (daemon/AGENTS.md, "A workspace's files are its serving
+// daemon's"). While several daemons run, an older one may still serve the main
+// workspace, and a turn running there is one this daemon cannot see. Its sync
+// is put off until this daemon serves it: the next sweep asks again, so a
+// put-off sync loses nothing. Who serves it is asked INSIDE THE HELD TURN
+// SEQUENCE, and a move to another daemon waits for that hold as every bounce
+// waits for a standing call (promptqueue.Queue.RequestBounce), so the
+// workspace cannot leave between the answer and the fast-forward. A closed
+// main workspace has no turn sequence and no daemon moves it, so it is asked
+// right before the fast-forward, with nothing held.
+//
+// WHAT THE HOLD DOES NOT COVER, each open only for the length of one
+// fast-forward or at the very start of a handover:
+//
+//   - a turn the vendor opens by itself, which passes no turn sequence, may
+//     begin after TurnMayRun was asked;
+//   - an open main workspace no daemon has claimed has no session to hand over,
+//     so a successor may open it, once a handover began, without waiting for
+//     this hold. Deps.Serves, asked under the hold, refuses every sync begun
+//     after the handover did.
 //
 // ONE FAILURE IS TOLD ONCE: the failure last told is recorded per repository
 // (wsm MainSyncTold), and the same upstream commit and cause found again, by
@@ -36,6 +59,7 @@ import (
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
+	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/briefprompt"
 	"zettel/daemon/internal/clock"
 	"zettel/daemon/internal/dlog"
@@ -45,7 +69,9 @@ import (
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/repodivergence"
+	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
@@ -93,9 +119,9 @@ type Deps struct {
 	Git    Git
 	Target Target
 	Turns  Turns
-	// Running reports whether a turn is running in a workspace
-	// (workspace.Verbs.Status's activity).
-	Running func(ctx context.Context, ws ids.WorkspaceID) (bool, error)
+	// TurnMayRun reports whether a turn runs in the workspace at DIR, or may
+	// (workspace.Fleet.TurnMayRun).
+	TurnMayRun func(ws ids.WorkspaceID, dir string) (bool, error)
 	// Open reopens a closed workspace, so the repair prompt reaches an agent.
 	Open   func(ctx context.Context, ws ids.WorkspaceID) error
 	Briefs merge.BriefLoader
@@ -106,8 +132,13 @@ type Deps struct {
 	// Serves reports whether this daemon serves: only the serving daemon
 	// writes a checkout or tells a workspace.
 	Serves func() bool
-	Clock  clock.Clock
-	Log    dlog.Logger
+	// WhoServes reports whether this daemon serves one workspace now, and
+	// names the daemon that does (rollout.Controller.WhoServes). Serves
+	// answers for the whole daemon from its takeover on, while an older one
+	// may still serve the main workspace.
+	WhoServes func(ws ids.WorkspaceID) (daemon string, here bool)
+	Clock     clock.Clock
+	Log       dlog.Logger
 }
 
 // Syncer is the main sync.
@@ -119,17 +150,21 @@ type Syncer struct {
 	// one replaces it, since only the latest state of a branch matters.
 	latest map[ids.RepoID]repodivergence.Counted
 	order  []ids.RepoID
-	wake   chan struct{}
+	// putOffTo is, for each repository whose sync is put off because another
+	// daemon serves its main workspace, the put-off last recorded, so the
+	// sweeps of one leave one record.
+	putOffTo map[ids.RepoID]putOffRecord
+	wake     chan struct{}
 }
 
 // New builds the sync, refusing a missing collaborator.
 func New(deps Deps) (*Syncer, error) {
-	if deps.Store == nil || deps.Git == nil || deps.Target == nil || deps.Turns == nil || deps.Running == nil || deps.Open == nil ||
-		deps.Briefs == nil || deps.MintKey == nil || deps.Serves == nil || deps.Clock == nil || deps.Log == nil {
+	if deps.Store == nil || deps.Git == nil || deps.Target == nil || deps.Turns == nil || deps.TurnMayRun == nil || deps.Open == nil ||
+		deps.Briefs == nil || deps.MintKey == nil || deps.Serves == nil || deps.WhoServes == nil || deps.Clock == nil || deps.Log == nil {
 		return nil, errors.New("mainsync: every collaborator is required")
 	}
 	return &Syncer{deps: deps, gate: intakegate.NewFor(deps.Serves, deps.Log, opGate, "the main checkouts' syncs"),
-		latest: map[ids.RepoID]repodivergence.Counted{}, wake: make(chan struct{}, 1)}, nil
+		latest: map[ids.RepoID]repodivergence.Counted{}, putOffTo: map[ids.RepoID]putOffRecord{}, wake: make(chan struct{}, 1)}, nil
 }
 
 // Observe is the divergence sweep's sink: it takes a repository's measure
@@ -219,10 +254,17 @@ func (s *Syncer) Sync(ctx context.Context, prompts prompthandler.Submitter, repo
 		return
 	}
 	fields["workspace"] = string(main.ID)
+	// A DIVERGED BRANCH IS TOLD WHOEVER SERVES THE MAIN WORKSPACE: the prompt
+	// changes no file, and its route delivers it through the serving daemon.
 	if m.Ahead > 0 {
 		failure.Cause = &zettelv1.MainSyncFailureCause{Cause: &zettelv1.MainSyncFailureCause_Diverged{Diverged: &zettelv1.MainSyncFailureDiverged{
 			Ahead: uint32(m.Ahead), Behind: uint32(m.Behind)}}}
 		s.tell(ctx, prompts, main, failure, fields)
+		return
+	}
+	// ASKED BEFORE ANYTHING IS HELD, so a put-off sync takes no hold;
+	// fastForward asks again under it.
+	if s.putOff(repo.ID, main.ID, fields) {
 		return
 	}
 	release, held, err := s.deps.Target.HoldTargetForSync(ctx, repo.Dir)
@@ -235,47 +277,183 @@ func (s *Syncer) Sync(ctx context.Context, prompts prompthandler.Submitter, repo
 		return
 	}
 	defer release()
-	ffErr, deferred := s.fastForward(ctx, main, repo.Dir, m.Fetched)
+	// READ AGAIN UNDER THE TARGET'S HOLD: the wait for it may have outlived the
+	// first read, and a workspace reopened meanwhile has a turn sequence to
+	// hold.
+	main, err = s.deps.Store.WorkspaceByDir(ctx, repo.Dir)
+	if err != nil {
+		s.deps.Log.Error(opSync, "could not read the main workspace again under the merge target's hold; its checkout is not synced this sweep", dlog.WithCause(fields, err))
+		return
+	}
+	ffErr := s.fastForward(ctx, main, repo.Dir, m.Fetched)
+	elsewhere, putOff := servedElsewhere(ffErr)
+	var refused *fastForwardError
 	switch {
-	case deferred:
-		s.deps.Log.Debug(opSync, "the main workspace is running a turn; the sync waits for the next sweep", fields)
+	case putOff:
+		s.recordPutOff(repo.ID, putOffRecord{daemon: elsewhere}, fields)
+	case errors.Is(ffErr, errHandingOver):
+		s.deps.Log.Debug(opSync, "this daemon began handing its workspaces over; the sync is its successor's", fields)
+	case errors.Is(ffErr, errTurnMayRun):
+		s.deps.Log.Debug(opSync, "a turn runs in the main workspace, or may; the sync waits for the next sweep", fields)
 	case ffErr == nil:
 		s.deps.Log.Info(opSync, "fast-forwarded the main checkout to its upstream", fields)
-	default:
-		failure.Cause = causeOf(ffErr, m.Fetched)
+	case ctx.Err() != nil:
+		// ASKED BEFORE GIT'S FAILURE IS READ: git runs under this context, so
+		// the stop ends it as a failure of its own.
+		s.deps.Log.Debug(opSync, "the daemon stopped before the main checkout was fast-forwarded; its next start sweeps again", dlog.WithCause(fields, ffErr))
+	case errors.As(ffErr, &refused):
+		failure.Cause = causeOf(refused.err, m.Fetched)
 		s.tell(ctx, prompts, main, failure, fields)
+	default:
+		// THE CHECKOUT WAS NEVER TOUCHED, so there is nothing in it for an
+		// agent to repair.
+		s.deps.Log.Error(opSync, "could not hold the main workspace's turns, or read whether one runs; its checkout is not synced this sweep", dlog.WithCause(fields, ffErr))
 	}
 }
 
-// errTurnRunning defers a sync whose main workspace is in a turn.
-var errTurnRunning = errors.New("mainsync: the main workspace is running a turn")
+// fastForwardError is a fast-forward git failed: the one failure of a sync that
+// is the checkout's, and so the main workspace's to repair.
+type fastForwardError struct{ err error }
+
+func (e *fastForwardError) Error() string {
+	return fmt.Sprintf("mainsync: fast-forward the main checkout: %v", e.err)
+}
+
+func (e *fastForwardError) Unwrap() error { return e.err }
+
+// errTurnMayRun defers a sync whose main workspace is in a turn, or may be.
+var errTurnMayRun = errors.New("mainsync: a turn runs in the main workspace, or may")
+
+// errHandingOver leaves a sync to the successor this daemon began handing its
+// workspaces to.
+var errHandingOver = errors.New("mainsync: this daemon is handing its workspaces over")
+
+// servedElsewhereError puts off a sync whose main workspace another daemon
+// serves.
+type servedElsewhereError struct {
+	// daemon names the daemon serving it (Deps.WhoServes).
+	daemon string
+}
+
+func (e *servedElsewhereError) Error() string {
+	return fmt.Sprintf("mainsync: the daemon %s serves the main workspace", e.daemon)
+}
+
+// movingAway stands for the daemon a workspace is moving to, for a refusal
+// that does not name it.
+const movingAway = "the daemon it is moving to"
+
+// servedElsewhere reports whether ERR puts a sync off because this daemon does
+// not serve its main workspace, and names the daemon that does: this sync's own
+// check, or the refusal of a workspace on its way to another daemon by its turn
+// sequence, by the prompt's route, or by its reopening.
+func servedElsewhere(err error) (daemon string, putOff bool) {
+	var own *servedElsewhereError
+	if errors.As(err, &own) {
+		return own.daemon, true
+	}
+	_, refused := workspace.StandingRefusal(err)
+	return movingAway, refused || errors.Is(err, bounce.ErrMovedAway) || errors.Is(err, promptroute.ErrServedElsewhere)
+}
 
 // fastForward moves DIR to UPSTREAM while nothing else may: under the main
-// workspace's held turn sequence when it is open. DEFERRED is a turn already
-// running, which the sync waits out to the next sweep.
-func (s *Syncer) fastForward(ctx context.Context, main wsm.Workspace, dir, upstream string) (err error, deferred bool) {
+// workspace's held turn sequence when it is open. A sync that must wait is
+// answered as errTurnMayRun, errHandingOver or an error servedElsewhere
+// reads, and a fast-forward that failed as a fastForwardError; any other error
+// is a hold or a read that failed before the checkout was touched.
+func (s *Syncer) fastForward(ctx context.Context, main wsm.Workspace, dir, upstream string) error {
 	if main.Finished {
-		return s.deps.Git.FastForward(ctx, dir, upstream), false
+		if err := s.servedHere(main.ID); err != nil {
+			return err
+		}
+		return s.moveTo(ctx, dir, upstream)
 	}
-	var ffErr error
-	err = s.deps.Turns.Exclusively(ctx, main.ID, "main sync", func(ctx context.Context) error {
-		running, err := s.deps.Running(ctx, main.ID)
+	return s.deps.Turns.Exclusively(ctx, main.ID, "main sync", func(ctx context.Context) error {
+		if err := s.servedHere(main.ID); err != nil {
+			return err
+		}
+		mayRun, err := s.deps.TurnMayRun(main.ID, main.Dir)
 		if err != nil {
 			return err
 		}
-		if running {
-			return errTurnRunning
+		if mayRun {
+			return errTurnMayRun
 		}
-		ffErr = s.deps.Git.FastForward(ctx, dir, upstream)
-		return nil
+		return s.moveTo(ctx, dir, upstream)
 	})
-	switch {
-	case errors.Is(err, errTurnRunning):
-		return nil, true
-	case err != nil:
-		return err, false
+}
+
+// moveTo fast-forwards DIR to UPSTREAM, answering git's failure as a
+// fastForwardError.
+func (s *Syncer) moveTo(ctx context.Context, dir, upstream string) error {
+	if err := s.deps.Git.FastForward(ctx, dir, upstream); err != nil {
+		return &fastForwardError{err: err}
 	}
-	return ffErr, false
+	return nil
+}
+
+// servedHere refuses a sync of MAIN unless this daemon still serves, and
+// serves MAIN. A handover moves only the workspaces with a session, so one no
+// daemon claimed yet is guarded by the daemon's own standing.
+func (s *Syncer) servedHere(main ids.WorkspaceID) error {
+	if !s.deps.Serves() {
+		return errHandingOver
+	}
+	if daemon, here := s.deps.WhoServes(main); !here {
+		return &servedElsewhereError{daemon: daemon}
+	}
+	return nil
+}
+
+// putOff reports whether REPO's sync waits because another daemon serves its
+// main workspace MAIN, recording it. One served here is forgotten, so putting
+// it off again is recorded again.
+func (s *Syncer) putOff(repo ids.RepoID, main ids.WorkspaceID, fields dlog.Context) bool {
+	daemon, here := s.deps.WhoServes(main)
+	if here {
+		s.forgetPutOff(repo)
+		return false
+	}
+	s.recordPutOff(repo, putOffRecord{daemon: daemon}, fields)
+	return true
+}
+
+// forgetPutOff forgets REPO's put-off, so the next one is recorded.
+func (s *Syncer) forgetPutOff(repo ids.RepoID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.putOffTo, repo)
+}
+
+// putOffRecord is what a put-off's record says.
+type putOffRecord struct {
+	// daemon names the daemon serving the main workspace.
+	daemon string
+	// repair reports that what waits is the repair prompt, not the
+	// fast-forward.
+	repair bool
+}
+
+// recordPutOff records that REPO's sync waits because another daemon serves its
+// main workspace, once per change of PUT: the sweep comes every minute, and an
+// older daemon may serve a workspace for hours. A fast-forward waits until this
+// daemon serves the workspace. A repair prompt is routed to the daemon that
+// does, so only the instant it moves refuses it; the reopening of a finished
+// workspace is this daemon's own act, and waits until this daemon serves it.
+func (s *Syncer) recordPutOff(repo ids.RepoID, put putOffRecord, fields dlog.Context) {
+	s.mu.Lock()
+	before, recorded := s.putOffTo[repo]
+	s.putOffTo[repo] = put
+	s.mu.Unlock()
+	if recorded && before == put {
+		return
+	}
+	fields = dlog.Merge(fields, dlog.Context{"serving_daemon": put.daemon})
+	if put.repair {
+		s.deps.Log.Info(opSync, "the main workspace is served by another daemon, or moving to one, and could not be told; a later sweep tells it", fields)
+		return
+	}
+	s.deps.Log.Info(opSync, "the main workspace is served by another daemon, or moving to one; its checkout waits for the first sweep after this daemon serves it", fields)
 }
 
 // causeOf is a failed fast-forward's cause: local changes git refused to
@@ -337,11 +515,16 @@ func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main
 		return
 	}
 	if found && told.UpstreamSHA == f.GetUpstreamSha() && told.Cause == kind {
+		s.forgetPutOff(repo)
 		s.deps.Log.Info(opSync, "the main checkout still cannot be fast-forwarded, as its workspace was already told", fields)
 		return
 	}
 	if main.Finished {
 		if err := s.deps.Open(ctx, main.ID); err != nil {
+			if daemon, putOff := servedElsewhere(err); putOff {
+				s.recordPutOff(repo, putOffRecord{daemon: daemon, repair: true}, fields)
+				return
+			}
 			s.deps.Log.Error(opSync, "could not reopen the main workspace to tell it the failed sync; it is told on a later sweep", dlog.WithCause(fields, err))
 			return
 		}
@@ -360,13 +543,19 @@ func (s *Syncer) tell(ctx context.Context, prompts prompthandler.Submitter, main
 			// The cold gate is the user's to answer and the daemon never
 			// passes it, so a refusal at it is no fault: nothing is recorded
 			// as told, and the first sweep after the user answers tells it.
+			s.forgetPutOff(repo)
 			fields["gate"] = coldGateDetail(err)
 			s.deps.Log.Info(opSync, "the main workspace is parked at its cold gate; the repair waits for the user to answer the gate", fields)
+			return
+		}
+		if daemon, putOff := servedElsewhere(err); putOff {
+			s.recordPutOff(repo, putOffRecord{daemon: daemon, repair: true}, fields)
 			return
 		}
 		s.deps.Log.Log(prompthandler.FailureLevel(err), opSync, logsite.Msg("could not submit the repair prompt to the main workspace; it is told on a later sweep"), dlog.WithCause(fields, err))
 		return
 	}
+	s.forgetPutOff(repo)
 	fields["turn"] = string(turn)
 	if err := s.deps.Store.RecordMainSyncTold(ctx, repo, wsm.MainSyncTold{UpstreamSHA: f.GetUpstreamSha(), Cause: kind, At: s.deps.Clock.Now()}); err != nil {
 		s.deps.Log.Error(opSync, "told the main workspace but could not record it; the next sweep may tell it again", dlog.WithCause(fields, err))

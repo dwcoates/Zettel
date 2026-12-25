@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
 
@@ -323,5 +324,136 @@ func TestACompletedRestartTellsTheCarriedReplacementItWasHandedAcross(t *testing
 		}
 	default:
 		t.Fatalf("the carried restart's requester was never told its outcome")
+	}
+}
+
+// TestARestartStandsDownAWorkspaceThatFinishesDuringItsTransfer: a restart
+// names no successor, so the workspace is not said to have moved to one, and the
+// restart goes on to its exit.
+func TestARestartStandsDownAWorkspaceThatFinishesDuringItsTransfer(t *testing.T) {
+	for _, moment := range finishMoments {
+		t.Run(moment.name, func(t *testing.T) {
+			// Arrange
+			h := moment.make(t)
+			ws, _ := h.linkedWorkspace(t)
+			shim := h.fleet.live[ws]
+
+			// Act
+			runRestart(t, h)
+
+			// Assert
+			if n := h.spawner.Replacements(); n != 1 {
+				t.Fatalf("replacements = %d, want one: the restart is not abandoned; records = %+v", n, h.log.Records())
+			}
+			awaitExit(t, h)
+			if shim.Detached() || len(shim.ForceKills()) != 1 {
+				t.Fatalf("detached = %v, force kills = %d, want the finished workspace's shim stood down here", shim.Detached(), len(shim.ForceKills()))
+			}
+			if standing := h.c.Standing(ws); standing != StandingOwned {
+				t.Fatalf("Standing = %v, want owned: a restart has no successor", standing)
+			}
+		})
+	}
+}
+
+// TestARestartIsNotAbandonedForAWorkspaceReopenedDuringItsTransfer: a user's
+// reopen stands the workspace down like any open one.
+func TestARestartIsNotAbandonedForAWorkspaceReopenedDuringItsTransfer(t *testing.T) {
+	// Arrange
+	h, ws := reopenedInItsTransfer(t, nil)
+	shim := h.fleet.live[ws]
+
+	// Act
+	runRestart(t, h)
+
+	// Assert
+	if n := h.spawner.Replacements(); n != 1 {
+		t.Fatalf("replacements = %d, want one: the restart is not abandoned; records = %+v", n, h.log.Records())
+	}
+	if !shim.Detached() || len(shim.ForceKills()) != 0 {
+		t.Fatalf("detached = %v, force kills = %d, want its shim left running for the replacement", shim.Detached(), len(shim.ForceKills()))
+	}
+}
+
+// TestAnAbandonedRestartLetsGoOfAWorkspaceThatFinishedDuringIt: this daemon
+// keeps serving, so a drain or a merges' mark left standing would refuse every
+// prompt and every merge of the workspace once it is reopened here.
+func TestAnAbandonedRestartLetsGoOfAWorkspaceThatFinishedDuringIt(t *testing.T) {
+	tests := []struct {
+		name      string
+		adoptErr  error
+		wantError bool
+	}{
+		{name: "its merges taken back"},
+		{name: "its merges refused, which is recorded", adoptErr: errFake, wantError: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ws, _ := h.linkedWorkspace(t)
+			finishWhileSuspended(t, h)
+			h.merges.adoptErr = tt.adoptErr
+			h.spawner.replacementErr = errFake
+
+			// Act
+			runRestart(t, h)
+
+			// Assert
+			if ended := h.registry.EndedDrains(); !slices.Equal(ended, []ids.WorkspaceID{ws}) {
+				t.Fatalf("ended drains = %v, want the finished workspace's", ended)
+			}
+			if calls, want := h.merges.called(), []string{"suspend " + string(ws), "adopt " + string(ws)}; !slices.Equal(calls, want) {
+				t.Fatalf("merge calls = %v, want %v", calls, want)
+			}
+			if owner, err := h.db.Serving(context.Background(), ws); err != nil || owner != nil {
+				t.Fatalf("serving owner = %v (%v), want none: a finished workspace is served by no daemon", owner, err)
+			}
+			if got := loggedError(h.log, opTransfer, "finished during the abandoned restart could not be taken back"); got != tt.wantError {
+				t.Fatalf("ERROR recorded = %v, want %v; records = %+v", got, tt.wantError, h.log.Records())
+			}
+		})
+	}
+}
+
+// TestAnAbandonedRestartReleasesAHoldAFinishedWorkspacesTransferCouldNot: the
+// process lives on, so nothing else would end the hold.
+func TestAnAbandonedRestartReleasesAHoldAFinishedWorkspacesTransferCouldNot(t *testing.T) {
+	tests := []struct {
+		name string
+		// releases is whether the hold can be released by the abandonment.
+		releases bool
+		// wantFailures is how many failed releases are recorded.
+		wantFailures int
+	}{
+		{name: "released by the abandonment", releases: true, wantFailures: 1},
+		{name: "refused again, which is recorded", releases: false, wantFailures: 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h, failRelease, _ := newFailingHarness(t)
+			ws, _ := h.linkedWorkspace(t)
+			finishWhileSuspended(t, h)
+			failRelease.Store(true)
+			h.spawner.onReplacement = func() { failRelease.Store(!tt.releases) }
+			h.spawner.replacementErr = errFake
+
+			// Act
+			runRestart(t, h)
+
+			// Assert
+			if _, held, err := h.db.Lease(context.Background(), ws); err != nil || held == tt.releases {
+				t.Fatalf("Lease = (held %v, %v), want held %v", held, err, !tt.releases)
+			}
+			failed := dlog.FilterRecords(h.log.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opTransfer,
+				Message: "could not release the transfer's hold; it stays until this daemon's state handle closes"})
+			if len(failed) != tt.wantFailures {
+				t.Fatalf("failed releases recorded = %d, want %d; records = %+v", len(failed), tt.wantFailures, h.log.Records())
+			}
+			if ended := h.registry.EndedDrains(); !slices.Equal(ended, []ids.WorkspaceID{ws}) {
+				t.Fatalf("ended drains = %v, want the finished workspace's", ended)
+			}
+		})
 	}
 }

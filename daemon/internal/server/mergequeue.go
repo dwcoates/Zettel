@@ -175,7 +175,7 @@ func mergeQueueStatusOf(status merge.QueueStatus) *zettelv1.MergeQueueStatus {
 	members = append(append(members, status.Queue.Members...), outOfLine...)
 	awaiting := map[merge.QueueRepair]uint32{}
 	for _, member := range members {
-		stage := &zettelv1.MergeQueueStatusEntryStage{Stage: &zettelv1.MergeQueueStatusEntryStage_Waiting{Waiting: &zettelv1.MergeQueueStatusEntryStageWaiting{}}}
+		stage := &zettelv1.MergeQueueStatusEntryStage{Stage: &zettelv1.MergeQueueStatusEntryStage_Waiting{Waiting: waitingStageOf(member)}}
 		switch member.Repair {
 		case merge.RepairNone:
 			if member.Started {
@@ -201,6 +201,19 @@ func mergeQueueStatusOf(status merge.QueueStatus) *zettelv1.MergeQueueStatus {
 	}
 	out.Size = queueSizeOf(out)
 	return out
+}
+
+// waitingStageOf renders a waiting merge's stage, with why it is passed over
+// when it waits for a workspace another daemon serves.
+func waitingStageOf(member merge.QueueMember) *zettelv1.MergeQueueStatusEntryStageWaiting {
+	w := member.Elsewhere
+	if w == nil {
+		return &zettelv1.MergeQueueStatusEntryStageWaiting{}
+	}
+	return &zettelv1.MergeQueueStatusEntryStageWaiting{PassedOver: &zettelv1.MergeQueueStatusEntryStageWaitingPassedOver{
+		Cause: &zettelv1.MergeQueueStatusEntryStageWaitingPassedOver_ServedElsewhere{
+			ServedElsewhere: &zettelv1.MergeQueueStatusEntryStageWaitingPassedOverServedElsewhere{
+				Workspace: &workspacev1.WorkspaceRef{Id: string(w.Workspace)}, Name: w.Name, DaemonDescription: w.Daemon}}}}
 }
 
 // queueSizeOf counts a rendered queue's entries by stage and its merges off

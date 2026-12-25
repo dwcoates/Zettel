@@ -167,6 +167,9 @@ func waitingLines(f merge.SummaryFacts) []string {
 		if e.Disabled {
 			marks = append(marks, "its workspace is disabled")
 		}
+		if w := e.Member.Elsewhere; w != nil {
+			marks = append(marks, elsewhereWords(e.Member, *w))
+		}
 		if len(marks) > 0 {
 			line += " (" + strings.Join(marks, ", ") + ")"
 		}
@@ -176,6 +179,21 @@ func waitingLines(f merge.SummaryFacts) []string {
 		lines = append(lines, fmt.Sprintf("Out of line, repairing: %s", e.Member.Name))
 	}
 	return lines
+}
+
+// elsewhereWords says which workspace served by another daemon MEMBER's merge
+// waits for: its own, or one its landing closes.
+func elsewhereWords(member merge.QueueMember, w merge.WaitElsewhere) string {
+	if w.Workspace == member.Workspace {
+		return "waiting until this daemon serves its workspace, which another daemon still does"
+	}
+	name := w.Name
+	if name == "" {
+		// ONLY A WORKSPACE WITH NO RECORD LEFT HAS NO NAME: its id is all there
+		// is to say.
+		name = string(w.Workspace)
+	}
+	return "waiting until this daemon serves workspace " + name + ", which it closes and another daemon still serves"
 }
 
 // stepWords says a merge's step as the summary names it.

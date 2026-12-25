@@ -14,6 +14,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/landingbound"
 	"zettel/daemon/internal/wsm"
 	"zettel/logging/logsite"
 )
@@ -497,6 +498,75 @@ func TestLetGoBound(t *testing.T) {
 	}
 }
 
+func TestOwnEndBoundCoversTheRemovalOfTwoWorktrees(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.o.drainBound, h.o.gitBound = 2*time.Second, 10*time.Second
+
+	// Act
+	got := h.o.ownEndBound()
+
+	// Assert
+	if want := 22 * time.Second; got != want {
+		t.Fatalf("ownEndBound = %v, want %v: git's bound for each worktree and the drain's for the store", got, want)
+	}
+}
+
+// TestTheOwnEndBoundInProductionIsTheSharedOne holds the wait to the number
+// rollout.DefaultAdoptionWaitBound is derived from: a wait that grew here alone
+// would again outlast the caller waiting for the transfer around it.
+func TestTheOwnEndBoundInProductionIsTheSharedOne(t *testing.T) {
+	// Arrange: no test override of either bound.
+	h := newHarness(t)
+	h.o.drainBound, h.o.gitBound = 0, 0
+
+	// Act
+	got := h.o.ownEndBound()
+
+	// Assert
+	if got != landingbound.End {
+		t.Fatalf("ownEndBound = %v, want landingbound.End, %v", got, landingbound.End)
+	}
+}
+
+func TestAwaitEndWaitsPastTheDrainBoundForALandingToEnd(t *testing.T) {
+	// Arrange: the drain's bound is gone at once, and the landing ends while
+	// the suspension waits.
+	h := newHarness(t)
+	h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Minute
+	done := make(chan struct{})
+	go close(done)
+
+	// Act
+	err := h.o.awaitEnd(context.Background(), h.logs.Global(), suspendTransfer.op, theWorkspace, dlog.Context{}, done, ownEnd{
+		refusal: "merge: %s outlived %s", late: logsite.Msg("the landing outlived the bound"), ended: logsite.Msg("the landing ended")})
+
+	// Assert
+	if err != nil {
+		t.Fatalf("awaitEnd = %v, want the landing's end waited for", err)
+	}
+}
+
+func TestASuspensionWaitsNoLongerForAnEndOnceItsCallerIsGone(t *testing.T) {
+	// Arrange: the abandoned run never ends, and the bound is far off.
+	h := newHarness(t)
+	h.o.drainBound, h.o.gitBound = time.Hour, time.Hour
+	r := liveRun(t, h, theWorkspace)
+	h.o.mu.Lock()
+	r.abandonedBy = CauseUserDrop
+	h.o.mu.Unlock()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act
+	err := h.o.suspendFor(ctx, theWorkspace, suspendTransfer)
+
+	// Assert
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("suspendFor = %v, want the wait ended with its caller", err)
+	}
+}
+
 func TestATransferWaitsPastTheDrainBoundForAWaitingMembersRebaseToLetGo(t *testing.T) {
 	// Arrange: the drain's bound is gone at once; the run lets go only once
 	// the test has seen it cut, as a rebase abort does after the cut.
@@ -521,7 +591,7 @@ func TestATransferWaitsPastTheDrainBoundForAWaitingMembersRebaseToLetGo(t *testi
 func TestASuspensionRefusesAnAbandonedRunThatDoesNotEndWithinItsBound(t *testing.T) {
 	// Arrange: the abandoned run never ends.
 	h := newHarness(t)
-	h.o.drainBound = time.Millisecond
+	h.o.drainBound, h.o.gitBound = time.Millisecond, time.Nanosecond
 	r := liveRun(t, h, theWorkspace)
 	h.o.mu.Lock()
 	r.abandonedBy = CauseUserDrop
@@ -588,7 +658,7 @@ func TestAwaitOwnEnd(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange.
 			h := newHarness(t)
-			h.o.drainBound = time.Millisecond
+			h.o.drainBound, h.o.gitBound = time.Millisecond, time.Nanosecond
 			h.o.mu.Lock()
 			h.o.ledgerOf[theWorkspace] = "lease-own-end"
 			h.o.mu.Unlock()
@@ -598,13 +668,13 @@ func TestAwaitOwnEnd(t *testing.T) {
 			}
 
 			// Act.
-			err := h.o.awaitOwnEnd(h.logs.Global(), "daemon.merge.pause", theWorkspace, dlog.Context{"workspace": string(theWorkspace)}, done, says)
+			err := h.o.awaitOwnEnd(context.Background(), h.logs.Global(), "daemon.merge.pause", theWorkspace, dlog.Context{"workspace": string(theWorkspace)}, done, says)
 
 			// Assert.
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("awaitOwnEnd = %v, want an error %v", err, tc.wantErr)
 			}
-			if err != nil && !strings.Contains(err.Error(), string(theWorkspace)+" outlived "+time.Millisecond.String()) {
+			if err != nil && !strings.Contains(err.Error(), string(theWorkspace)+" outlived "+h.o.ownEndBound().String()) {
 				t.Fatalf("the refusal %q does not name the workspace and the bound", err)
 			}
 			h.o.mu.Lock()

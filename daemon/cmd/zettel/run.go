@@ -14,6 +14,7 @@ import (
 
 	"zettel/daemon/internal/boot"
 	"zettel/daemon/internal/checkout"
+	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/daemonaddr"
 	"zettel/daemon/internal/deploy"
 	"zettel/daemon/internal/dlog"
@@ -813,9 +814,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 	loops.Go("bring_up", func() {
 		// A SESSION ADOPTED FOR A DISABLED WORKSPACE IS ENDED FIRST. Its
 		// failure is recorded there; the other workspaces are still brought up.
-		if err := built.StandDownDisabled(serving); err != nil {
-			log.Error("daemon.boot.disabled", "a disabled workspace's adopted session was not stood down", dlog.Context{"cause": err.Error()})
-		}
+		standDownDisabled(serving, log, built.StandDownDisabled)
 		sequence.BringUp(serving, report.PendingBringUp)
 		bootTimer.Reached(restarttiming.BootSessionsUp)
 		closeBootWindow()
@@ -1677,6 +1676,21 @@ func joinDetachedStarts(drain func(time.Duration) bool, bound time.Duration, log
 	recordGoroutineDump(log, "daemon.cmd.serve", logsite.Msg("a detached session start outlived its serving context; tearing down under it"), dlog.Context{
 		"bound_ms": bound.Milliseconds(),
 	})
+}
+
+// standDownDisabled runs STANDDOWN, the boot's ending of the sessions it adopted
+// for disabled workspaces, under the serving lifetime CTX and records how it
+// failed. One the daemon's exit cut short is no failure: the next boot's own
+// completes it.
+func standDownDisabled(ctx context.Context, log dlog.Logger, standDown func(context.Context) error) {
+	err := standDown(ctx)
+	switch {
+	case err == nil:
+	case ctxend.Is(err) && ctx.Err() != nil:
+		log.Info("daemon.boot.disabled", "the daemon's exit cut the disabled workspaces' stand-down short; the next boot's completes it", dlog.Context{"cause": err.Error()})
+	default:
+		log.Error("daemon.boot.disabled", "a disabled workspace's adopted session was not stood down", dlog.Context{"cause": err.Error()})
+	}
 }
 
 // runningLoops is the set of background loops the serving lifetime started,

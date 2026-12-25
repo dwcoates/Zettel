@@ -73,6 +73,60 @@ func (f *Fleet) Free(ws ids.WorkspaceID) bool {
 	return session.watcher.Free()
 }
 
+// TurnMayRun reports whether a turn runs in workspace WS, whose worktree is
+// DIR, or may: what an act on its files from outside its session waits out.
+// It parts from Free, which live detached work holds busy for hours, and from
+// Running, which answers no turn both for a session whose facts are not in and
+// for a turn whose vendor-error retry is still to come
+// (sessionwatcher.Watcher.TurnMayRun).
+//
+// THE WATCH ANSWERS ONLY FOR A SESSION KNOWN TO BE THERE: noted as started, or
+// having stated its facts. A shim is watched from its install on, and one whose
+// session never starts (a resume refused cold, a vendor start that failed, an
+// inert survivor of a restart) states none for as long as it lives, so its
+// watch would read as a turn for days.
+//
+// ANY OTHER SESSION IS READ OFF THE KERNEL. A shim holds its workspace's lock
+// for as long as it has a session, so a held lock is a session whose turns are
+// unknown here: one an older daemon let go and this one has not adopted, or one
+// being adopted. A free one is no session, so no turn. A lock that cannot be
+// read is the error, never an answer.
+//
+// THE LOCK IS PROBED UNDER THE WORKSPACE'S START GATE, since a probe takes the
+// lock for an instant and a shim starting in it would be refused. A gate
+// already taken is a session coming up or being replaced, and is never waited
+// on: the caller may hold what that start waits for.
+func (f *Fleet) TurnMayRun(ws ids.WorkspaceID, dir string) (bool, error) {
+	f.mu.RLock()
+	var watcher sessionwatcher.Watcher
+	var started bool
+	if session, ok := f.sessions[ws]; ok && session.held() {
+		watcher, started = session.watcher, session.sessionStarted
+	}
+	gate, gated := f.coldGates[ws]
+	f.mu.RUnlock()
+	switch {
+	case watcher != nil && (started || watcher.SessionFactsIn()):
+		return watcher.TurnMayRun(), nil
+	case gated && gate.answering:
+		// The answer is bringing its session up, or compacting it.
+		return true, nil
+	case gated:
+		// Nothing runs behind a standing gate until it is answered.
+		return false, nil
+	}
+	starts := f.startGate(ws)
+	if !starts.TryLock() {
+		return true, nil
+	}
+	defer starts.Unlock()
+	state, err := f.ProbeLock(dir)
+	if err != nil {
+		return false, fmt.Errorf("workspace: whether a turn may run in %q: probe its session lock: %w", ws, err)
+	}
+	return state != sessionlock.StateFree, nil
+}
+
 // AwaitFree blocks until the workspace is free, or until ctx ends. It waits on
 // the watcher's stream edges; there is no poll and no timer anywhere beneath
 // it.
@@ -1024,32 +1078,39 @@ func (f *Fleet) KillSession(ctx context.Context, ws ids.WorkspaceID, force bool)
 		return f.killSessionUnforced(ctx, ws)
 	}
 	f.oweCutTurn(ctx, ws)
+	f.askForcedEnd(ctx, ws)
+	return f.Stop(ctx, ws, true)
+}
+
+// askForcedEnd is a forced kill's first half: WS's shim is asked to end its
+// session. A shim that does not answer is recorded and stops nothing, since the
+// caller's Stop follows whatever it said.
+func (f *Fleet) askForcedEnd(ctx context.Context, ws ids.WorkspaceID) {
 	if shim, live := f.Shim(ws); live && f.sessionStarted(ws) {
 		// THE WATCHER IS TOLD BEFORE THE VERB GOES. The shim ends its standing
 		// streams as the session ends, and a watcher that has not been told
 		// reads this daemon's own act as a transport fault: it records a
 		// severing at ERROR, marks the link degraded, and reopens watches at a
 		// shim the next line is about to stop. It stays OPEN, though — the
-		// shim writes its terminals as the session ends, and Stop below is
-		// what closes it.
+		// shim writes its terminals as the session ends, and the caller's Stop
+		// is what closes it.
 		if watcher, ok := f.sessionWatcher(ws); ok {
 			watcher.SessionEnding("the daemon is ending the session")
 		}
 		// THE LATCH IS ARMED BEFORE THE ASK, so it is armed before the
-		// ESCALATION the ask's failure leads to. `Fleet.Stop` below is
+		// ESCALATION the ask's failure leads to. The caller's `Fleet.Stop` is
 		// unconditional, and a shim that never answered the rpc never latched
 		// anything through it -- the realtest's preflight stood the daemon
 		// down while both shims were hung, and the forced stop that followed
 		// was recorded as `daemon.shimclient.exit` ERROR "shim died" plus four
 		// `daemon.shimclient.redial` WARNs for a teardown this daemon ordered.
 		ordered := shim.StandDown()
-		if err := shim.KillSession(ctx, force); err != nil {
-			f.logKillDidNotAnswer(ctx, ws, force, ordered, err)
+		if err := shim.KillSession(ctx, true); err != nil {
+			f.logKillDidNotAnswer(ctx, ws, true, ordered, err)
 		}
 	} else if live {
-		f.logNoSessionToKill(ctx, ws, force)
+		f.logNoSessionToKill(ctx, ws, true)
 	}
-	return f.Stop(ctx, ws, force)
 }
 
 // killSessionUnforced is KillSession's unforced arm: the ask goes first, and
@@ -1091,16 +1152,12 @@ func (f *Fleet) killSessionUnforced(ctx context.Context, ws ids.WorkspaceID) err
 // own act, recorded on its own. It stays WARN for a kill outside a stand-down
 // this daemon ordered -- a DETACHED client arms nothing, because that process
 // belongs to the successor daemon and this one is ending nothing of its.
+//
+// THE WORKSPACE IS READ WITHOUT THE ASK'S END: an ask that hung has used up the
+// context it ran on, and that is the very ask this records.
 func (f *Fleet) logKillDidNotAnswer(ctx context.Context, ws ids.WorkspaceID, force, ordered bool, cause error) {
 	killUnanswered := logsite.Msg("the session kill did not answer; stopping the process anyway")
-	record, err := f.deps.DB.Workspace(ctx, ws)
-	if err != nil {
-		return
-	}
-	log, err := f.deps.Log.Workspace(record.Dir)
-	if err != nil {
-		return
-	}
+	log := f.logFor(context.WithoutCancel(ctx), ws)
 	evidence := dlog.Context{"workspace": string(ws), "force": force, "cause": cause.Error()}
 	if ordered {
 		log.Log(dlog.LevelInfo, opBringUp, killUnanswered, evidence)
@@ -1425,8 +1482,21 @@ func (f *Fleet) standCarriedColdGate(ws ids.WorkspaceID, vendorSessionID string,
 // gives it, so a handover that must stop a workspace it cannot transfer takes
 // the same path -- watcher told first, terminals written, then the process --
 // as every other stand-down in the daemon.
+//
+// THE ASK LEAVES THE KILL ITS ROOM (shimclient.GracefulKillBound) inside the
+// caller's bound. An ask that hung to the bound's end left the kill no time to
+// see the process go: a shim that was stopped was reported as one still
+// running, and the faults that end with a shim stayed open.
 func (f *Fleet) StandDown(ctx context.Context, ws ids.WorkspaceID) error {
-	return f.KillSession(shimlife.WithStandDown(ctx, shimlife.StandDownHandover), ws, true)
+	ctx = shimlife.WithStandDown(ctx, shimlife.StandDownHandover)
+	f.oweCutTurn(ctx, ws)
+	ask, end := ctx, context.CancelFunc(func() {})
+	if bound, bounded := ctx.Deadline(); bounded {
+		ask, end = context.WithDeadline(ctx, bound.Add(-shimclient.GracefulKillBound))
+	}
+	f.askForcedEnd(ask, ws)
+	end()
+	return f.Stop(ctx, ws, true)
 }
 
 // The fleet IS the rollout's shim fleet, the drain's stand and the verbs'

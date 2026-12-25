@@ -81,6 +81,42 @@ func TestAWorkspaceAnElderServesIsTheEldersThoughNoManifestNamedIt(t *testing.T)
 	}
 }
 
+func TestAWorkspaceAnElderServesIsNeverThisDaemonsFromTheFirstAdoptionToTheTakeover(t *testing.T) {
+	// Arrange: a joining successor owns the one workspace it was handed, so its
+	// queue runs, and knows of no elder yet.
+	release := make(chan struct{})
+	h := newHarness(t, withElder(release))
+	t.Cleanup(func() { close(release) })
+	handed, _ := h.workspace(t)
+	elders, _ := h.workspace(t)
+	if err := h.db.ClaimServing(context.Background(), elders, elderInstance); err != nil {
+		t.Fatalf("ClaimServing: %v", err)
+	}
+	h.c.mu.Lock()
+	h.c.enterJoiningLocked()
+	h.c.manifestSeen = true
+	h.c.joining, h.c.owned = map[ids.WorkspaceID]bool{handed: true}, map[ids.WorkspaceID]bool{handed: true}
+	h.c.unlock()
+
+	// Act
+	queue := h.c.ServesQueue()
+	before, hereBefore := h.c.WhoServes(elders)
+	h.c.becomeIncumbent(nil)
+	h.c.stragglerAdoptions.Wait()
+	after, hereAfter := h.c.WhoServes(elders)
+
+	// Assert
+	if !queue {
+		t.Fatal("the queue does not run, want it running from the first adoption")
+	}
+	if hereBefore || before != UnknownDaemon {
+		t.Fatalf("before the takeover WhoServes = %q, %v; want an unknown other daemon", before, hereBefore)
+	}
+	if hereAfter || after != string(elderInstance) {
+		t.Fatalf("after the takeover WhoServes = %q, %v; want the elder", after, hereAfter)
+	}
+}
+
 func TestAnElderServedWorkspaceIsThisDaemonsOnceTheElderIsDoneWithIt(t *testing.T) {
 	tests := []struct {
 		name string

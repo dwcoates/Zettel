@@ -30,8 +30,11 @@ const FaultAdoptionExpired = health.KindAdoptionWindowExpired
 // successor's address, the two lists `served` split, and the participants each
 // workspace had AT THE ANNOUNCEMENT.
 type handoverPlan struct {
-	successor      string
-	workspaces     []wsm.Workspace
+	successor  string
+	workspaces []wsm.Workspace
+	// untransferable is what is stood down here before the exit instead of
+	// moving (served), and whatever finished before its transfer could hand it
+	// over (endFinished), which mu guards.
 	untransferable []wsm.Workspace
 	snapshot       map[ids.WorkspaceID]Participants
 	// folded marks each workspace that was not visible when the handover was
@@ -46,11 +49,15 @@ type handoverPlan struct {
 	restart bool
 	// slot is the rollout slot a restart claimed, released if it abandons.
 	slot *handoverSlot
-	// mu guards moved.
+	// mu guards moved, finished, reoffers and untransferable.
 	mu sync.Mutex
 	// moved is what each of a restart's stand-downs took, so an abandoned
 	// restart takes every one of them back.
 	moved map[ids.WorkspaceID]movedWorkspace
+	// finished is what finished before its transfer could hand it over
+	// (endFinished), so an abandoned restart lets go of what the transfer took
+	// of each.
+	finished []finishedWorkspace
 	// reclaimed counts the workspaces this daemon took BACK after handing
 	// them toward the successor and will not offer again: a take-back that
 	// did not finish cleanly (one that did is offered again, errServedWhole). A
@@ -710,6 +717,12 @@ func (c *controller) followHandover(ctx context.Context, plan *handoverPlan, out
 		c.finishRestart(ctx, plan, failed)
 		return
 	}
+	if plan.reclaimed.Load() > 0 || failed > 0 {
+		// THIS PROCESS LIVES ON, so a finished workspace's hold that was left to
+		// end with it is released now. A failure is recorded where it happens
+		// (releaseHold), and nothing here waits on it.
+		_ = c.releaseLeftHolds(ctx, plan)
+	}
 	if reclaimed := plan.reclaimed.Load(); reclaimed > 0 {
 		// THE RECLAIMED ARE SERVED HERE AGAIN, so exiting would abandon them
 		// exactly as a failed transfer would.
@@ -777,16 +790,31 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 	// QUIESCE FIRST. From here on this daemon does NO work for the workspace:
 	// every arrival is held rather than served, so nothing the successor is
 	// about to own is still moving under it.
+	//
+	// A FINISHED WORKSPACE IS REFUSED THE HOLD, and its transfer goes on without
+	// one to its end (endFinished). It finished after the handover listed it, or
+	// an earlier offer that found it finished was taken back. Failed here, every
+	// later offer failed the same way, the last one surrendered the workspace
+	// with a fault it did not have, and a restart was abandoned for it.
 	lease, err := c.deps.Quiesce(ctx, ws.ID)
-	if err != nil {
+	unheld := errors.Is(err, wsm.ErrFinished)
+	if err != nil && !unheld {
 		c.log.Error(opTransfer, "could not quiesce the workspace's intake", dlog.WithCause(fields, err))
 		// NOTHING WAS TOUCHED: the workspace is served here as it was.
 		return errors.Join(fmt.Errorf("rollout: transfer %q: quiesce: %w", ws.ID, err), errServedWhole)
 	}
 	fields["lease"] = string(lease)
-	c.log.Debug(opTransfer, "quiesced the workspace's intake", fields)
-	_, hadShim := c.deps.Shims.Client(ws.ID)
+	if unheld {
+		c.log.Info(opTransfer, "the workspace is finished, so its intake is not held; its transfer goes on without a hold", fields)
+	} else {
+		c.log.Debug(opTransfer, "quiesced the workspace's intake", fields)
+	}
 
+	// A TAKE-BACK BEFORE THE DETACH RE-ATTACHES NOTHING. The shim is still held
+	// here while it lives, and one gone by then was stopped by the landing that
+	// was waited out: dialing it failed, which made the take-back unclean, and
+	// an unclean one is never offered again and keeps this daemon from exiting.
+	//
 	// THE MERGE STOPS BEFORE ITS SESSION MOVES. A merge drives this
 	// workspace's own session, so it is suspended at a stopping point here,
 	// while the shim is still this daemon's, and the adopting daemon resumes
@@ -794,7 +822,53 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 	if err := c.deps.Merges.SuspendForTransfer(ctx, ws.ID); err != nil {
 		c.log.Error(opTransfer, "could not suspend the workspace's merge for its transfer; taking the workspace back", dlog.WithCause(fields, err))
 		return failedTransfer(fmt.Errorf("rollout: transfer %q: suspend the merge: %w", ws.ID, err),
-			c.takeBack(ctx, ws.ID, lease, hadShim, nil, fields))
+			c.takeBack(ctx, ws.ID, lease, false, nil, fields))
+	}
+
+	// THE WORKSPACE IS READ AGAIN AFTER THE WAIT. Its merge may have been past
+	// its landing, and the suspension waited that landing out: it finished the
+	// workspace and removed its worktree. A finished workspace is never handed
+	// over (served), whenever it finished.
+	record, err := c.deps.DB.Workspace(ctx, ws.ID)
+	if err != nil {
+		c.log.Error(opTransfer, "could not read the workspace again once its merge had let go; taking the workspace back", dlog.WithCause(fields, err))
+		return failedTransfer(fmt.Errorf("rollout: transfer %q: read the workspace again: %w", ws.ID, err),
+			c.takeBack(ctx, ws.ID, lease, false, nil, fields))
+	}
+	if record.Finished {
+		return c.endFinished(ctx, record, plan, successor, lease, fields)
+	}
+	if unheld {
+		// REOPENED DURING THE WAIT, with nothing holding its intake. It is never
+		// handed over like that, so its hold is taken now, as any open
+		// workspace's is. Its merges stay suspended, and its dispatch drained by
+		// the transfer's own bounce, so nothing began in between.
+		//
+		// REOPENED ON THE SUCCESSOR, it is the successor's already (its finish had
+		// freed the serving row), and nothing would ever drain a hold taken here.
+		owner, err := c.deps.DB.Serving(ctx, ws.ID)
+		if err != nil {
+			c.log.Error(opTransfer, "could not read which daemon serves the reopened workspace; taking the workspace back", dlog.WithCause(fields, err))
+			return failedTransfer(fmt.Errorf("rollout: transfer %q: read the reopened workspace's serving: %w", ws.ID, err),
+				c.takeBack(ctx, ws.ID, "", false, nil, fields))
+		}
+		if owner != nil && *owner != c.deps.Instance {
+			c.log.Info(opTransfer, "the workspace was reopened on the successor while its transfer went on without a hold; no hold is taken",
+				dlog.Merge(fields, dlog.Context{"owner": string(*owner)}))
+		} else {
+			lease, err = c.deps.Quiesce(ctx, ws.ID)
+			if errors.Is(err, wsm.ErrFinished) {
+				// FINISHED ONCE MORE since it was read.
+				return c.endFinished(ctx, record, plan, successor, "", fields)
+			}
+			if err != nil {
+				c.log.Error(opTransfer, "could not quiesce the reopened workspace's intake; taking the workspace back", dlog.WithCause(fields, err))
+				return failedTransfer(fmt.Errorf("rollout: transfer %q: quiesce the reopened workspace: %w", ws.ID, err),
+					c.takeBack(ctx, ws.ID, "", false, nil, fields))
+			}
+			fields["lease"] = string(lease)
+			c.log.Info(opTransfer, "the workspace was reopened while its transfer went on without a hold; its intake is held now", fields)
+		}
 	}
 
 	// SEAL, THEN CARRY, BEFORE THE RELEASE. The queue's memory of the work
@@ -806,7 +880,7 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 	// once this process has exited.
 	move, err := c.seal(ctx, ws.ID, lease, fields)
 	if err != nil {
-		return failedTransfer(err, c.takeBack(ctx, ws.ID, lease, hadShim, nil, fields))
+		return failedTransfer(err, c.takeBack(ctx, ws.ID, lease, false, nil, fields))
 	}
 
 	// THE HOLD GOES WITH THE CARRY that names it. The successor's drain
@@ -817,6 +891,9 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 	if !plan.restart && lease != "" {
 		c.deps.DB.HandOffLease(lease)
 	}
+
+	// From the detach on, a take-back re-attaches the shim held here now.
+	_, hadShim := c.deps.Shims.Client(ws.ID)
 
 	// DETACH, NEVER KILL. The shim keeps running and KEEPS its kernel lock
 	// through the whole handover; the lock is the shim's, and the successor
@@ -879,6 +956,106 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 		}
 	})
 	return nil
+}
+
+// endFinished ends the transfer of WS, which finished before the transfer could
+// hand it over: before its intake was held, or while the transfer waited for its
+// merge. Nothing is handed over: no carry, no notice, no adoption window. The
+// successor, whose manifest names the workspace, takes the finished
+// record up on its facts once the serving row is free. An error is a failed
+// transfer's (failedTransfer): the workspace is taken back and offered again.
+//
+// THE QUEUE IS SEALED ALL THE SAME, because the registry holds a move that
+// finished without sealing as a broken carry, and the replacements the move
+// took with it are its to answer: nothing is left to replace.
+//
+// A SHIM STILL LIVE HERE IS STOOD DOWN BEFORE THE ROW IS RELEASED. Some finishes
+// are recorded before the session is stopped (a landing's, a remediation's
+// close), and a forced stop can fail. The successor claims a free row and dials
+// whatever shim holds the workspace's lock, so a shim still held here would be
+// held by both daemons for as long as another workspace keeps this one up, and
+// stood down before this one's exit under the successor. While a take-back has
+// the row, the successor cannot dial the shim before the stand-down is done. On a
+// first offer the finish itself freed the row, so the successor may have dialed
+// it already: it then sees the shim end now, where it saw that at this exit.
+//
+// A STAND-DOWN THAT FAILS DOES NOT FAIL THE TRANSFER. The fleet lets go of a
+// session before it stops the shim, so this daemon holds nothing of it any more:
+// another offer, or the exit, finds no shim to stand down. The process may live
+// on with the workspace's lock, and the successor, finding the lock held, dials
+// it as its only holder.
+//
+// IT IS STOOD DOWN ONCE MORE BEFORE THE EXIT (untransferable), for a session
+// whose start was under way when the workspace finished: its shim comes up here
+// after this, and would outlive this daemon with the workspace's lock.
+//
+// THE SERVING ROW IS RELEASED HERE TOO. The finish released it, but a transfer
+// offered again comes after a take-back, which claimed the row for this daemon.
+//
+// THE HOLD ENDS HERE, since no carry names it to the successor. There is none
+// when the workspace was already finished at the quiesce. A release that
+// fails is recorded by releaseHold and does not fail the transfer: the hold
+// then ends with this process, and a handover kept from its exit would only
+// make it last longer. The plan keeps such a hold, because a rollout that cannot
+// finish keeps the process alive and must release it (releaseLeftHolds).
+func (c *controller) endFinished(ctx context.Context, ws wsm.Workspace, plan *handoverPlan, successor string, lease ids.LeaseID, fields dlog.Context) error {
+	handoff, carried, err := c.deps.Bounces.SealMove(ctx, ws.ID)
+	if err != nil {
+		c.log.Error(opTransfer, "could not seal the queue of a finished workspace; taking the workspace back", dlog.WithCause(fields, err))
+		return failedTransfer(fmt.Errorf("rollout: transfer %q: seal the finished workspace: %w", ws.ID, err),
+			c.takeBack(ctx, ws.ID, lease, false, nil, fields))
+	}
+	move := &sealedMove{handoff: handoff, carried: carried}
+	switch live, err := c.standDownLive(ctx, ws.ID); {
+	case err != nil:
+		c.log.Error(opTransfer, "the finished workspace's shim would not stand down; this daemon holds it no more, and it may live on with the workspace lock",
+			dlog.WithCause(fields, err))
+	case live:
+		c.log.Info(opTransfer, "stood down the shim the finished workspace still had here", fields)
+	}
+	if _, err := c.releaseServing(ctx, ws.ID, fields); err != nil {
+		return failedTransfer(fmt.Errorf("rollout: transfer %q: release the finished workspace's serving: %w", ws.ID, err),
+			c.takeBack(ctx, ws.ID, lease, false, move, fields))
+	}
+	tellCarried(move, bounce.ErrUnregistered)
+	ended := finishedWorkspace{ws: ws.ID}
+	if c.releaseHold(context.WithoutCancel(ctx), ws.ID, lease, fields) != nil {
+		c.log.Debug(opTransfer, "the finished workspace's hold is left to end with this daemon", fields)
+		ended.lease = lease
+	}
+	plan.mu.Lock()
+	plan.untransferable = append(plan.untransferable, ws)
+	plan.finished = append(plan.finished, ended)
+	plan.mu.Unlock()
+	// WHAT IS ASKED OF THE WORKSPACE FROM HERE GOES TO THE SUCCESSOR, as for
+	// any workspace finished before the handover began (successorsLocked). A
+	// restart has none: the workspace stays this daemon's until it exits.
+	if !plan.restart {
+		c.recordTransfer(ws.ID, successor)
+	}
+	c.log.Info(opTransfer, "the workspace finished before its transfer could hand it over; nothing is handed over", fields)
+	return nil
+}
+
+// releaseLeftHolds releases every hold a finished workspace's transfer took and
+// could not release, for a rollout that cannot finish: the process those holds
+// were left to end with lives on. Its answer joins the releases that failed
+// again.
+func (c *controller) releaseLeftHolds(ctx context.Context, plan *handoverPlan) error {
+	plan.mu.Lock()
+	finished := slices.Clone(plan.finished)
+	plan.mu.Unlock()
+	var failures []error
+	for _, f := range finished {
+		if f.lease == "" {
+			continue
+		}
+		fields := dlog.Merge(plan.fields, dlog.Context{"workspace": string(f.ws), "lease": string(f.lease)})
+		if err := c.releaseHold(context.WithoutCancel(ctx), f.ws, f.lease, fields); err != nil {
+			failures = append(failures, err)
+		}
+	}
+	return errors.Join(failures...)
 }
 
 // takeBack is a failed transfer's reclaim: the workspace never reached the
@@ -1214,11 +1391,9 @@ func (c *controller) surrender(ctx context.Context, ws wsm.Workspace, plan *hand
 		}, dlog.Merge(fields, evidence))
 	c.log.Error(opHandover, "the successor did not adopt the workspace in every offer; standing its session down and handing it over without one",
 		dlog.Merge(fields, evidence))
-	if _, live := c.deps.Shims.Client(ws.ID); live {
-		if err := c.deps.Shims.StandDown(ctx, ws.ID); err != nil {
-			c.log.Error(opHandover, "the surrendered workspace's shim would not stand down; it keeps the workspace lock",
-				dlog.WithCause(dlog.Merge(fields, evidence), err))
-		}
+	if _, err := c.standDownLive(ctx, ws.ID); err != nil {
+		c.log.Error(opHandover, "the surrendered workspace's shim would not stand down; it keeps the workspace lock",
+			dlog.WithCause(dlog.Merge(fields, evidence), err))
 	}
 	if _, err := c.releaseServing(ctx, ws.ID, fields); err != nil {
 		c.log.Error(opHandover, "the surrendered workspace's serving row could not be released; it stays served here",
@@ -1674,17 +1849,35 @@ func (c *controller) reclaimLiveSession(ctx context.Context, ws ids.WorkspaceID,
 func (c *controller) standDownTheUntransferred(ctx context.Context, workspaces []wsm.Workspace) {
 	for _, ws := range workspaces {
 		fields := dlog.Context{"workspace": string(ws.ID), "dir": ws.Dir}
-		if _, live := c.deps.Shims.Client(ws.ID); !live {
-			c.log.Debug(opHandover, "the untransferred workspace has no live shim to stand down", fields)
-			continue
-		}
-		if err := c.deps.Shims.StandDown(ctx, ws.ID); err != nil {
+		live, err := c.standDownLive(ctx, ws.ID)
+		switch {
+		case err != nil:
 			c.log.Error(opHandover, "an untransferred workspace's shim would not stand down; it will outlive this daemon and hold the workspace lock",
 				dlog.WithCause(fields, err))
-			continue
+		case !live:
+			c.log.Debug(opHandover, "the untransferred workspace has no live shim to stand down", fields)
+		default:
+			c.log.Info(opHandover, "stood down the shim of a workspace this handover does not transfer", fields)
 		}
-		c.log.Info(opHandover, "stood down the shim of a workspace this handover does not transfer", fields)
 	}
+}
+
+// standDownLive stands WS's shim down when this daemon holds a live one, and
+// answers whether it did hold one. The caller records a failure, whose meaning
+// is its own.
+//
+// IT IS BOUNDED (Deps.StandDownCallBound). A shim whose vendor is unreachable can
+// hold its session's end forever, and no transfer after it, takeover or exit
+// would run. The bound contains the shim's teardown and the kill behind it
+// (drain.DefaultStandBound), and a bound that runs out still sends the SIGKILL
+// (shimclient.Client.Kill).
+func (c *controller) standDownLive(ctx context.Context, ws ids.WorkspaceID) (bool, error) {
+	if _, live := c.deps.Shims.Client(ws); !live {
+		return false, nil
+	}
+	bounded, end := context.WithTimeout(ctx, c.deps.StandDownCallBound)
+	defer end()
+	return true, c.deps.Shims.StandDown(bounded, ws)
 }
 
 // manifest builds the stand-down record for every workspace being handed over.

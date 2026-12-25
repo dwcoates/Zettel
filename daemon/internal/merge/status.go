@@ -58,7 +58,7 @@ func (o *orchestrator) Status(ctx context.Context, scope *RepositoryScope) ([]Qu
 	out := make([]QueueStatus, 0, len(queues))
 	for _, registered := range queues {
 		repository, key := registered.repository, registered.key
-		queue, err := o.readQueue(ctx, o.deps.DB, key)
+		queue, err := o.readQueueToAnswer(ctx, key)
 		if err != nil {
 			o.deps.Log.Global().Error(op, "could not read a repository's merge queue", dlog.WithCause(dlog.Context{"repository": string(repository.ID), "repo": string(key)}, err))
 			return nil, fmt.Errorf("merge: reading the queue of %s: %w", repository.ID, err)
@@ -98,4 +98,23 @@ func (o *orchestrator) Status(ctx context.Context, scope *RepositoryScope) ([]Qu
 		out = append(out, status)
 	}
 	return out, nil
+}
+
+// readQueueToAnswer reads REPO's queue as readQueue does, and says of each
+// merge waiting for a workspace another daemon serves which one, and which
+// daemon (WaitElsewhere).
+func (o *orchestrator) readQueueToAnswer(ctx context.Context, repo wsm.RepoKey) (QueueSnapshot, error) {
+	stored, err := o.deps.DB.MergeQueue(ctx, repo)
+	if err != nil {
+		return QueueSnapshot{}, err
+	}
+	queue, err := o.snapshotOf(ctx, o.deps.DB, repo, stored)
+	if err != nil {
+		return QueueSnapshot{}, err
+	}
+	// THE LINE'S MEMBERS ARE ITS ENTRIES, IN ORDER (snapshotOf).
+	for i, entry := range inLine(stored) {
+		queue.Members[i].Elsewhere = o.waitElsewhereOf(entry, queue.Members[i].Name)
+	}
+	return queue, nil
 }

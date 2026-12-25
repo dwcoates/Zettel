@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/gitclient"
+	"zettel/daemon/internal/landingbound"
 )
 
 // This file is a run's GIT GATE: every git command a merge run makes goes
@@ -51,7 +52,7 @@ var errMergeStopping = errors.New("merge: the daemon is exiting; no further git 
 // machine, and a merge runs no network git. Ten seconds is an order of magnitude over the local commands. A command still
 // running at the bound is recorded at ERROR, naming it: the next boot's
 // resume then reads the tree that command left.
-const MergeGitStopBound = 10 * time.Second
+const MergeGitStopBound = landingbound.GitStop
 
 // gatedGit is one run's gate in front of the daemon's git.
 type gatedGit struct {

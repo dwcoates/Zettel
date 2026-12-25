@@ -3,6 +3,7 @@ package merge
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"zettel/daemon/internal/dlog"
@@ -116,6 +117,14 @@ func chainable(entry wsm.MergeQueueEntry) bool {
 	return entry.State == wsm.MergeQueued && !entry.HeldBehind() && !entry.AheadFailed()
 }
 
+// servedElsewhere reports whether PASSED holds WS's merge as passed over for a
+// workspace this daemon does not serve.
+func servedElsewhere(passed []passedOver, ws ids.WorkspaceID) bool {
+	return slices.ContainsFunc(passed, func(p passedOver) bool {
+		return p.entry.Workspace == ws && p.reason == passServedElsewhere
+	})
+}
+
 // extendOnce makes at most one chain start, and reports whether it started a
 // resumed run (after which the chain may grow again at once). It never waits
 // on the progress of the run ahead: a member runs its concurrent stages on
@@ -143,6 +152,14 @@ func (o *orchestrator) extendOnce(ctx context.Context, repo wsm.RepoKey) bool {
 		o.deps.Log.Global().Error(op, "could not read whether the queue is paused to extend its chain", dlog.Context{"repo": string(repo), "error": err.Error()})
 		return false
 	}
+	waiting := admissible(inLine(stored))
+	// THE CHAIN STOPS AT A MERGE THE ADMISSION PASSES OVER (nextInLine), one
+	// that touches a workspace this daemon does not serve, and never goes on
+	// past it: the pump promotes only the first in line (promote), so a merge
+	// started behind a waiting one would hold its admission unpromoted, and the
+	// queue with it, until the other daemon let go. The merges behind it are
+	// admitted one at a time instead. Asked before o.mu, which awayOf takes.
+	_, _, passed := nextInLine(waiting, o.awayOf)
 	o.mu.Lock()
 	head := o.running[repo]
 	o.mu.Unlock()
@@ -166,17 +183,30 @@ func (o *orchestrator) extendOnce(ctx context.Context, repo wsm.RepoKey) bool {
 		o.mu.Unlock()
 		return false
 	}
-	front, entries := standingFront(chain, admissible(inLine(stored)))
-	// THE CHAIN IS THE QUEUE'S FRONT, IN ORDER. Every member still in line
-	// stands where its entry stands; anything else is a defect, said once
-	// here and never extended past.
+	front, entries := standingFront(chain, waiting)
+	// THE CHAIN IS THE QUEUE'S FRONT, IN ORDER, but for a merge passed over
+	// that waits ahead of it: one a handover paused at the head and put back in
+	// line with the merges behind it still admitted (ReturnPausedMerges). It
+	// goes on waiting there while the head runs, also once it may be admitted
+	// again. Every member still in line stands where its entry stands; anything
+	// else is a defect, said once here and never extended past.
 	for i, member := range front {
 		if i >= len(entries) || entries[i].Workspace != member.ws {
+			if i < len(entries) {
+				ahead := entries[i].Workspace
+				_, before := o.passedOverOf[repo][ahead]
+				now := servedElsewhere(passed, ahead)
+				if before || now {
+					o.mu.Unlock()
+					o.noteChainStop(repo, passed)
+					return false
+				}
+			}
 			seen := chainView(chain)
 			o.mu.Unlock()
 			o.deps.Log.Global().Error(op, "the chain does not stand at the front of its queue in queue order; it is not extended", dlog.Context{
 				"repo": string(repo), "member": string(member.ws), "place": i, "entries": len(entries),
-				"chain": seen, "line": lineView(admissible(inLine(stored)))})
+				"chain": seen, "line": lineView(waiting)})
 			return false
 		}
 	}
@@ -199,6 +229,10 @@ func (o *orchestrator) extendOnce(ctx context.Context, repo wsm.RepoKey) bool {
 		return false
 	case paused || !chainable(next):
 		o.mu.Unlock()
+		return false
+	case servedElsewhere(passed, next.Workspace):
+		o.mu.Unlock()
+		o.noteChainStop(repo, passed)
 		return false
 	}
 	runCtx, cancel := context.WithCancelCause(context.Background())

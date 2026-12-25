@@ -120,7 +120,7 @@ Read `ARCHITECTURE.md` first: the package map, the seams, the conventions.
 | state-root watch (cmd/zettel/rootwatch.go `rootWatch`) | none: the kernel's report | none | a SERVING daemon verifies what it owns on disk (`daemonaddr.Claim.Verify`) once its watch is taken and at every change the kernel reports to the state root (`daemon.lock` removed or replaced among them), its parent and `daemon.addr` (`kernelevent.Follow`; never a lock file itself, since a watch's descriptor closing drops this process's record lock on the file: the watch's source is built by `followRootPaths` alone, which PANICS on any path that is one of the daemon's lock files, `daemonaddr.LockFiles` by cleaned path (the boot claim `daemon.lock`, the serving lock `daemon.serving`, its life lock `daemons/<instance>.lock` and that lock's pending name `<instance>.lock.pending`), or carries a lock file's name (`daemonaddr.LockKindOf`); `TestOnlyFollowRootPathsBuildsTheRootWatchsSource` keeps every other follow out of the package): the state root is the directory it bound in, `daemon.lock` is the inode its record lock holds, and `daemon.addr` (while published) names its address. A loss is ERROR `daemon.cmd.state_root` naming what vanished, the serving lifetime ends, and the process exits non-zero with `stood down: <loss>`. A check that cannot tell is ERROR and the next change checks again; a watch the host's shortage of open files refused is ERROR, retried until it stands and then checked again (`kernelevent.Follow`); any other watch failure is ERROR and the root goes unwatched. A daemon whose root is deleted otherwise serves on forever, and a second daemon booting on a recreated root takes a `daemon.lock` inode the first one's record lock does not conflict with |
 | `rootLossShimStopBound` (cmd/zettel/shimstop.go) | `drain.DefaultStandBound`, per forced stop | none | on a STATE-ROOT-LOSS stand-down ONLY (`standDownReason` `standDownStateRootLost`), the daemon force-stops every shim it supervises before exiting: each held session through `Fleet.KillSession(force)` (walked from `Fleet.Workspaces`, the in-memory map, never the store), then `Supervisor.StandDownEverySpawn` for spawns still in flight, the latch raised first; each stop gets this bound. Nothing can adopt a shim whose root is gone, because adoption goes through the store and state under that root. The outcome is INFO `daemon.cmd.state_root` with `stopped`, or ERROR naming every shim that would not stop. An orderly exit (`standDownOrderly`: drain deadline, signal) and a handover (`standDownHandover`) leave the shims for adoption, unchanged. The integration suite holds the fakeshim's kernel exit event inside 200ms of the daemon's exit |
 | `handovercheck.Bound` (internal/handovercheck) | 60s | `handovercheck.New`'s bound (tests only) | the WHOLE handover check a merge gate runs once a landing's suites pass: the tip's source read out of git, the tip's and the branch's state probes built (`-p 2`, `GOMAXPROCS=2`), and the four probe runs over the whole corpus. MEASURED 2026-12-05, High Power Mode, load average 11-12, the branch changing wsm: 6.9-7.1s with the build cache warm, 21.8s (32.8 CPU-s) with it empty; about 2.75 times the worst case. A check past it fails the merge as the check's own failure, naming the bound |
-| `promptroute.DefaultForwardBound` | 30s | `promptroute.Deps.ForwardBound` (tests only) | ONE of the daemon's own prompts submitted to the daemon that serves its workspace: `rollout.DefaultAdoptionWaitBound` (20s), which that daemon may first spend adopting the workspace, plus the 10s every client gives `SubmitPrompt`. Its expiry is the submission's error. |
+| `promptroute.DefaultForwardBound` | 52s | `promptroute.Deps.ForwardBound` (tests only) | ONE of the daemon's own prompts submitted to the daemon that serves its workspace: `rollout.DefaultAdoptionWaitBound` (42s: `landingbound.End`, 22s, for a landing the transfer waits out, and 20s for the adoption), which that daemon may first spend waiting for the workspace, plus the 10s every client gives `SubmitPrompt`. Its expiry is the submission's error. |
 | `rollout.advertiseRefusedBound` | ERROR once after 30s | none | a SUCCESSOR waits for the boot claim in the KERNEL (`daemonaddr.Claim.AwaitBootClaim`, a blocking record lock), never on a poll, and writes `daemon.addr` the moment the incumbent's exit releases it; a claim still held after the bound is said once at ERROR and the wait goes on. A failed wait or a failed write under the held claim is ERROR and is not retried; the wait ends with the serving lifetime |
 | takeover-settled latch (`rollout.awaitTakeoverSettled`) | none: a latch, never a delay | the caller's | a HANDOVER waits before it plans anything until this daemon's own takeover has settled: `becomeIncumbent` ran and every adoption and session bring-up it started finished. A daemon that never joined is born settled. Planned beside a takeover bring-up, a handover moved a workspace the bring-up then claimed, and two daemons served it |
 
@@ -1744,7 +1744,13 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   workspace -- the successor, or the incumbent taking a failed transfer back
   -- takes every merge of it from the durable rows (`AdoptWorkspace`, the
   boot's own per-entry recovery): the suspended merge resumes at its step, in
-  the same bubble. The successor's takeover review (`ReviewQueues`) leaves
+  the same bubble. A merge past its landing is waited out instead, and a
+  workspace that landing finished is not handed over: the transfer reads it
+  again and ends there (`rollout.controller.endFinished`). A workspace already
+  finished when its transfer asks for the hold ends there too, without a hold,
+  which the store refuses it. A shim still live here is stood down before the
+  serving row is released, so a row a take-back claimed is never freed with its
+  shim still held here. The successor's takeover review (`ReviewQueues`) leaves
   alone every merge whose workspace an adoption of the join still hands here
   (`rollout.controller.adoptionHandsMerges`): those adoptions finish after
   the takeover, and a merge resumed before its session arrived found no
@@ -2060,6 +2066,50 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   workspace's `adoption_window_expired` fault, all at ERROR. A transfer that
   fails after its quiesce is taken back the same way. A handover with any
   reclaimed or failed workspace does not exit.
+
+## A workspace's files are its serving daemon's
+
+Outside a landing, a daemon never changes the files of a workspace it does not
+serve. While several daemons run, an older one keeps serving what is busy on
+it, and a turn running there is one this daemon's fleet cannot see: "no session
+here" is not "no turn". The act is put off until this daemon serves the
+workspace.
+
+- `rollout.Controller.WhoServes` is the one answer: whether this daemon serves
+  the workspace, and the name of the daemon that does. `ServesWorkspace` is its
+  yes or no.
+  - A successor still joining knows of no older daemon but the outgoing one, so
+    it answers no for every workspace it neither adopted nor created.
+- It is asked under what keeps the workspace here for the length of the act,
+  never before it: a move away is a bounce, and a bounce waits for the turn
+  sequence `promptqueue.Queue.Exclusively` holds.
+  - A closed workspace has no turn sequence and no daemon moves it, so it is
+    asked right before the act.
+- Served here is not yet "no turn": the session may not be adopted, or its facts
+  not in. `workspace.Fleet.TurnMayRun` is the one answer to whether a turn runs
+  or may, a promised vendor-error retry included. Live detached work alone is
+  no turn, and neither is a shim that never got a session.
+- An act put off is recorded once per serving daemon, never once per try, and
+  is no failure: nobody is told to repair it.
+- The main sync (`internal/mainsync`) puts off the fast-forward until the first
+  sweep after the main workspace is served here. The repair prompt of a
+  diverged branch changes no file, so it goes out at once, to whichever daemon
+  serves the workspace.
+- A merge touches its own workspace and every one its landing closes
+  (`wsm.MergeQueueEntry.Touches`), and `awayOf`
+  (`internal/merge/servedelsewhere.go`) asks about all of them wherever the
+  queue starts a merge: the admission, the resume after a boot and the chain.
+  - A merge with one served elsewhere keeps its place and is passed over. The
+    adoption of that workspace offers the queue again; nothing polls.
+  - A chain of concurrent merges stops at such a merge, since only the first in
+    line is ever promoted.
+  - The landing asks once more before it closes ANOTHER workspace
+    (`claimClosing`), since that one may have moved during the merge. Its claim
+    and the workspace's transfer exclude each other: a transfer waits for the
+    landing's teardown, and a workspace already leaving is kept open with its
+    worktree, recorded. The landing stands either way.
+  - `merge-queue status` names the workspace waited for and the daemon serving
+    it; its plain-text summary names the workspace alone.
 
 ## A dead vendor query is restarted by the daemon
 

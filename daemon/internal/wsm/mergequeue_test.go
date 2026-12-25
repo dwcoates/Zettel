@@ -1282,6 +1282,81 @@ func TestAllMergeQueuesListsEveryRepoForTheBootReenqueue(t *testing.T) {
 	}
 }
 
+func TestAQueueEntryNamesTheWorkspaceItsOneShotCloses(t *testing.T) {
+	reads := []struct {
+		name string
+		read func(s *store, repo RepoKey) ([]MergeQueueEntry, error)
+	}{
+		{name: "one queue", read: func(s *store, repo RepoKey) ([]MergeQueueEntry, error) {
+			return s.MergeQueue(context.Background(), repo)
+		}},
+		{name: "every queue", read: func(s *store, repo RepoKey) ([]MergeQueueEntry, error) {
+			// The store files a queue under its canonical path, so the map's key is
+			// the entry's own and never the directory the test made.
+			one, err := s.MergeQueue(context.Background(), repo)
+			if err != nil {
+				return nil, err
+			}
+			all, err := s.AllMergeQueues(context.Background())
+			if err != nil {
+				return nil, err
+			}
+			if len(one) != 1 || len(all) != 1 {
+				return nil, fmt.Errorf("the queue holds %d entries and the store %d queues, want one of each", len(one), len(all))
+			}
+			return all[one[0].Repo], nil
+		}},
+	}
+	states := []struct {
+		name     string
+		closes   bool
+		finished bool
+	}{
+		{name: "none named"},
+		{name: "still open", closes: true},
+		{name: "finished", closes: true, finished: true},
+	}
+	for _, read := range reads {
+		for _, state := range states {
+			t.Run(read.name+", "+state.name, func(t *testing.T) {
+				// Arrange
+				s, _ := testStore(t)
+				repoDir := arrangeRepo(t, "repo")
+				closed := registerIn(t, s, repoDir, "closed", nil)
+				facts := RegisterFacts{Name: "m", Branch: "m", ParentBranch: "master", RepoDir: repoDir, OneShot: true}
+				var want WorkspaceID
+				var wantName string
+				if state.closes {
+					want, wantName, facts.Effects = closed.ID, closed.Name, &LandingEffects{CloseAfter: closed.ID}
+				}
+				ws, _, err := s.RegisterWorkspace(context.Background(), t.TempDir(), facts)
+				if err != nil {
+					t.Fatalf("RegisterWorkspace: %v", err)
+				}
+				repo := RepoKey(t.TempDir())
+				queued(t, s, repo, ws.ID, instant)
+				if state.finished {
+					if err := s.MarkFinished(context.Background(), closed.ID, Finish{At: instant, By: FinishByUser, Outcome: OutcomeAbandoned}); err != nil {
+						t.Fatalf("MarkFinished: %v", err)
+					}
+				}
+
+				// Act
+				got, err := read.read(s, repo)
+
+				// Assert
+				if err != nil || len(got) != 1 {
+					t.Fatalf("read = %+v, %v; want the one entry", got, err)
+				}
+				if got[0].CloseAfter != want || got[0].CloseAfterName != wantName || got[0].CloseAfterFinished != state.finished {
+					t.Fatalf("closes %q named %q (finished %v), want %q named %q (finished %v)",
+						got[0].CloseAfter, got[0].CloseAfterName, got[0].CloseAfterFinished, want, wantName, state.finished)
+				}
+			})
+		}
+	}
+}
+
 func TestAllMergeQueuesFailsWholeOnAnUndecodableRow(t *testing.T) {
 	tests := []struct {
 		name  string

@@ -42,10 +42,7 @@ import (
 
 // run is one merge in flight.
 type run struct {
-	// closed is the workspaces this run's landing closes, read once
-	// (run.closings) so the stamp and the teardown close the same ones.
-	closed *[]ids.WorkspaceID
-	o      *orchestrator
+	o *orchestrator
 	// ws is the REQUESTING workspace, which the merge runs in.
 	ws ids.WorkspaceID
 	// source is what the request asked to merge; subject is what it resolved
@@ -997,8 +994,9 @@ func (r *run) coldGated(ctx context.Context, gated *promptqueue.ColdGateRefusal)
 	summary := "the workspace is parked at its cold gate (" + gated.Detail + "); answer the gate, then requeue the merge"
 	r.o.log(ctx, r.ws).Info("daemon.merge.cold_gated", "a merge needed the workspace's session, which is parked at its cold gate; it fails for the user to answer the gate", dlog.Context{
 		"workspace": string(r.ws), "lease": string(r.lease.ID), "detail": gated.Detail})
-	r.teardown(ctx, outcome{failed: summary, area: footer.FailedOther}, func() {
+	r.teardown(ctx, outcome{failed: summary, area: footer.FailedOther}, func() []ids.WorkspaceID {
 		r.failedTerminal(ctx, summary, footer.FailedOther)
+		return nil
 	})
 }
 

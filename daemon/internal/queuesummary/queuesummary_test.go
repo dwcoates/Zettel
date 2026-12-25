@@ -191,6 +191,36 @@ func TestRenderWaitingMergesInOrderWithTheirMarks(t *testing.T) {
 	}
 }
 
+func TestRenderAMergeWaitingForAWorkspaceAnotherDaemonServes(t *testing.T) {
+	tests := []struct {
+		name string
+		wait merge.WaitElsewhere
+		want string
+	}{
+		{"its own", merge.WaitElsewhere{Workspace: "ws-one", Name: "mover", Daemon: "elder"},
+			"1. mover (waiting until this daemon serves its workspace, which another daemon still does)"},
+		{"the one it closes", merge.WaitElsewhere{Workspace: "ws-two", Name: "old-fix", Daemon: "elder"},
+			"1. mover (waiting until this daemon serves workspace old-fix, which it closes and another daemon still serves)"},
+		{"the one it closes, with no record left", merge.WaitElsewhere{Workspace: "ws-two", Daemon: "elder"},
+			"1. mover (waiting until this daemon serves workspace ws-two, which it closes and another daemon still serves)"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			f := facts()
+			f.Entries = []merge.SummaryEntry{entry("mover", func(e *merge.SummaryEntry) {
+				e.Member.Workspace, e.Member.Elsewhere = "ws-one", &tc.wait
+			})}
+
+			// Act
+			got := lines(t, Render(input(f)))
+
+			// Assert
+			has(t, got, tc.want)
+		})
+	}
+}
+
 func TestRenderASingleWaitingMergeIsSingular(t *testing.T) {
 	// Arrange
 	f := facts()

@@ -206,6 +206,9 @@ type fakeSpawner struct {
 	readyErr error
 	// replacementErr is what SpawnReplacement answers.
 	replacementErr error
+	// onReplacement, when set, runs as each SpawnReplacement is called, once
+	// every workspace has stood down.
+	onReplacement func()
 	// preflightErr is what Preflight answers.
 	preflightErr error
 	// preflighted is every address a Preflight was told.
@@ -301,6 +304,9 @@ func (s *fakeSpawner) Preflight(selfAddress string) error {
 func (s *fakeSpawner) SpawnReplacement(context.Context) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.onReplacement != nil {
+		s.onReplacement()
+	}
 	if s.replacementErr != nil {
 		return 0, s.replacementErr
 	}
@@ -1057,21 +1063,21 @@ func (f *fakeFleet) HandOver(ws ids.WorkspaceID) (bool, error) {
 	return true, nil
 }
 
-// StandDown mirrors the real fleet's: the session is ended, then the process.
+// StandDown mirrors the real fleet's: the session is ended, the fleet lets go of
+// it, then the process is stopped, whether or not the shim answered.
 func (f *fakeFleet) StandDown(ctx context.Context, ws ids.WorkspaceID) error {
 	f.mu.Lock()
 	shim := f.live[ws]
 	if shim != nil {
 		f.stoodDown = append(f.stoodDown, ws)
+		delete(f.live, ws)
 	}
 	f.mu.Unlock()
 	if shim == nil {
 		return nil
 	}
-	if _, err := shim.KillSession(ctx, &shimv1.KillSessionRequest{Force: true}); err != nil {
-		return err
-	}
-	return shim.Kill(context.Background(), shimclient.KillAttribution{Actor: "test.standdown", Reason: "stand down", Force: true})
+	_, _ = shim.KillSession(ctx, &shimv1.KillSessionRequest{Force: true})
+	return shim.Kill(ctx, shimclient.KillAttribution{Actor: "test.standdown", Reason: "stand down", Force: true})
 }
 
 func (f *fakeFleet) Resume(_ context.Context, ws ids.WorkspaceID, _ shimclient.Client) (Resumed, error) {
@@ -2061,6 +2067,9 @@ type fakeMerges struct {
 	adoptErr   error
 	reviewErr  error
 	returnErr  error
+	// suspended, when set, runs as each SuspendForTransfer returns: a test
+	// changes there what the suspension waited out.
+	suspended func(ids.WorkspaceID)
 	// adopting, when set, is told each AdoptWorkspace as it starts, and the
 	// call then waits for release: a test holds an adoption's tail here.
 	adopting chan ids.WorkspaceID
@@ -2083,6 +2092,9 @@ func (f *fakeMerges) handedLater() (func(ids.WorkspaceID) bool, bool) {
 
 func (f *fakeMerges) SuspendForTransfer(_ context.Context, ws ids.WorkspaceID) error {
 	f.order.record("suspend_merge")
+	if f.suspended != nil {
+		defer f.suspended(ws)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, "suspend "+string(ws))

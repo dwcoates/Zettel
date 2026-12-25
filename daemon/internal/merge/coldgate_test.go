@@ -91,7 +91,7 @@ func TestNextInLineSkipsAWaitingMergeAtItsColdGate(t *testing.T) {
 	}
 
 	// Act
-	front, found, _ := nextInLine(entries, func(ids.WorkspaceID) bool { return true })
+	front, found, _ := nextInLine(entries, noneAway)
 
 	// Assert
 	if !found || front.Workspace != "b" {

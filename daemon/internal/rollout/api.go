@@ -231,8 +231,15 @@ type Controller interface {
 	// ServesQueue's answer.
 	QueueChanged() <-chan struct{}
 	// ServesWorkspace reports whether THIS daemon serves WS now: it did not
-	// hand it to a successor, and, as a successor, it finished adopting it.
+	// hand it to a successor, and, as a successor, it finished adopting it,
+	// created it, or took over with no older daemon serving it.
 	ServesWorkspace(ws ids.WorkspaceID) bool
+	// WhoServes answers whether THIS daemon serves WS now (ServesWorkspace,
+	// the same answer) and names the daemon that does, for a record that says
+	// why an act on WS is put off: the daemon's instance, or the address of a
+	// successor WS was handed to. It is UnknownDaemon where this daemon was
+	// told of neither.
+	WhoServes(ws ids.WorkspaceID) (daemon string, here bool)
 	// Join is the JOINING daemon's half: read the intent manifest, reconcile it
 	// against the kernel locks, arm the rendezvous, and adopt every headless
 	// workspace at once. A daemon that is not joining finds no manifest and
@@ -580,10 +587,11 @@ type Deps struct {
 	// StandDownWindow is how long a gracefully killed shim has before the
 	// force-kill. Its expiry is a LOUD log, not an invariant.
 	StandDownWindow time.Duration
-	// StandDownCallBound bounds the stand-down's KillSession call itself.
-	// Zero means drain.DefaultStandBound, which contains the shim's own
-	// teardown worst case; it is a field so a hung shim is exercised without
-	// waiting the real bound out.
+	// StandDownCallBound bounds the stand-down's KillSession call itself, and
+	// one whole stand-down through the fleet (standDownLive). Zero means
+	// drain.DefaultStandBound, which contains the shim's own teardown worst
+	// case; it is a field so a hung shim is exercised without waiting the real
+	// bound out.
 	StandDownCallBound time.Duration
 	// AdoptionWaitBound bounds AwaitAdopted (DefaultAdoptionWaitBound when
 	// zero).
@@ -810,7 +818,8 @@ func (p Participants) Count() int {
 //
 // It answers the lease it TOOK, empty when another holder's lease already held
 // the intake: a transfer that fails, or whose adoption window expires, releases
-// exactly that lease and never another holder's.
+// exactly that lease and never another holder's. A finished workspace is
+// answered by an error wrapping wsm.ErrFinished, with nothing held.
 type QuiesceFunc func(ctx context.Context, ws ids.WorkspaceID) (ids.LeaseID, error)
 
 // LeaseChangedFunc re-evaluates one workspace's standing holds against its new

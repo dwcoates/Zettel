@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landedbranch"
+	"zettel/daemon/internal/landingbound"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/wsm"
@@ -60,7 +61,7 @@ func (r *run) finish(ctx context.Context, out outcome) error {
 		return nil
 	}
 	r.timeEnd(out, endedMS)
-	r.teardown(ctx, out, func() { r.concludedTerminal(ctx, log, op, out, endedMS) })
+	r.teardown(ctx, out, func() []ids.WorkspaceID { return r.concludedTerminal(ctx, log, op, out, endedMS) })
 	return nil
 }
 
@@ -96,25 +97,28 @@ func (r *run) timeEnd(out outcome, endedMS int64) {
 }
 
 // concludedTerminal publishes a concluded run's terminal: failed with its area,
-// merged with nothing to land, or landed.
-func (r *run) concludedTerminal(ctx context.Context, log dlog.Logger, op string, out outcome, endedMS int64) {
+// merged with nothing to land, or landed. It answers the workspaces the
+// conclusion FINISHED (stampClosed), the only ones the teardown may end.
+func (r *run) concludedTerminal(ctx context.Context, log dlog.Logger, op string, out outcome, endedMS int64) []ids.WorkspaceID {
 	switch {
 	case out.failed != "":
 		r.failedTerminal(ctx, out.failed, out.area)
+		return nil
 	case out.alreadyOn != "":
 		// NOTHING WAS MERGED, AND NOTHING FAILED: the branch was on the target
 		// already. It concludes as merged, and says why there is no commit.
 		r.head(r.success(endedMS, out))
 		r.concluded(MergeFacts{State: StateMerged, Detail: fmt.Sprintf("already on %s; nothing to merge", out.alreadyOn)})
 		// Nothing landed, so the count its turns last recorded stands.
-		r.stampClosed(ctx, log, op, nil)
+		finished := r.stampClosed(ctx, log, op, nil)
 		r.o.ended(ctx, r.ws, Ending{Kind: EndingLanded, Summary: fmt.Sprintf("the branch was already on %s; nothing needed merging", out.alreadyOn)})
 		log.Info(op, "a merge concluded with its branch already on the target", dlog.Context{
 			"workspace": string(r.ws), "lease": string(r.lease.ID), "target": out.alreadyOn, "tip": out.landed})
+		return finished
 	default:
 		r.head(landedHead{success: r.success(endedMS, out), version: headVersion(out.version)})
 		r.concluded(MergeFacts{State: StateMerged})
-		r.stampClosed(ctx, log, op, landedCount(out))
+		finished := r.stampClosed(ctx, log, op, landedCount(out))
 		r.recordQueueLanding(ctx, out)
 		deploy := r.landingDeploy(ctx, out)
 		if deploy == LandingDeployOwed {
@@ -128,6 +132,7 @@ func (r *run) concludedTerminal(ctx context.Context, log dlog.Logger, op string,
 			fields["version"] = out.version.tag
 		}
 		log.Info(op, "a merge landed", fields)
+		return finished
 	}
 }
 
@@ -317,11 +322,16 @@ func landedCount(out outcome) *uint32 {
 // `recently_merged`, and the republish nothing else would make. A merge that
 // closes nothing -- a requester kept open, a branch that is no workspace --
 // stamps nothing.
-func (r *run) stampClosed(ctx context.Context, log dlog.Logger, op string, landed *uint32) {
+//
+// IT ANSWERS THE WORKSPACES IT FINISHED, and the teardown ends the session and
+// removes the worktree of those alone: one left open here, whatever left it
+// open, keeps both with every change in them.
+func (r *run) stampClosed(ctx context.Context, log dlog.Logger, op string, landed *uint32) []ids.WorkspaceID {
 	closings := r.closings(ctx, log)
 	if len(closings) == 0 {
-		return
+		return nil
 	}
+	var finished []ids.WorkspaceID
 	for _, closes := range closings {
 		// A LANDED FINISH IS RECORDED ONLY OVER A STAMPED LANDING: a finished
 		// workspace whose work landed always carries when (merged_at), so a
@@ -345,12 +355,15 @@ func (r *run) stampClosed(ctx context.Context, log dlog.Logger, op string, lande
 		}
 		if err := r.o.deps.DB.MarkFinished(ctx, closes, wsm.Finish{At: r.o.deps.Now(), By: wsm.FinishByMerge, Outcome: wsm.OutcomeLanded}); err != nil {
 			log.Error(op, "could not finish the merged workspace", dlog.Context{"workspace": string(closes), "error": err.Error()})
+			continue
 		}
+		finished = append(finished, closes)
 	}
 	closes := closings[0]
 	// THE ROSTER'S DURABLE HALF MOVED: merged_at and closed are what put the
 	// row under `recently_merged`, and nothing else republishes them.
 	r.o.republishRoster(ctx, log, op, logsite.Msg("could not republish the roster after the landing"), dlog.Context{"workspace": string(closes)})
+	return finished
 }
 
 // awaitsOwnedPullRequests reports whether WS owns pull requests that have not
@@ -364,21 +377,12 @@ func (r *run) awaitsOwnedPullRequests(ctx context.Context, ws ids.WorkspaceID) (
 	return owns && !merged, nil
 }
 
-// closings answers the workspaces a landing closes: the subject's own, then
+// closings reads the workspaces a landing closes: the subject's own, then
 // ANOTHER workspace an async merge's one-shot named, while that one is still
 // open. A one-shot workspace that closed meanwhile is passed over (it is
-// already closed), and one whose record cannot be read is kept open, loudly.
+// already closed), one whose record cannot be read is kept open, loudly, and
+// one another daemon serves is kept open, recorded (claimClosing).
 func (r *run) closings(ctx context.Context, log dlog.Logger) []ids.WorkspaceID {
-	if r.closed != nil {
-		return *r.closed
-	}
-	out := r.readClosings(ctx, log)
-	r.closed = &out
-	return out
-}
-
-// readClosings is closings' one read of the workspaces a landing closes.
-func (r *run) readClosings(ctx context.Context, log dlog.Logger) []ids.WorkspaceID {
 	var out []ids.WorkspaceID
 	if r.subject.closes != "" {
 		out = append(out, r.subject.closes)
@@ -396,6 +400,8 @@ func (r *run) readClosings(ctx context.Context, log dlog.Logger) []ids.Workspace
 	case record.Finished:
 		log.Info("daemon.merge.teardown", "the workspace a one-shot closes once it lands is already closed", dlog.Context{
 			"workspace": string(r.ws), "close_after": string(also)})
+		return out
+	case !r.claimClosing(log, also):
 		return out
 	}
 	return append(out, also)
@@ -421,8 +427,9 @@ func (r *run) abort(ctx context.Context, summary string) {
 	// outcome, at INFO, as for every failed merge.
 	r.o.log(ctx, r.ws).Error("daemon.merge.fault", "a merge could not continue past an error; it fails", dlog.Context{
 		"workspace": string(r.ws), "lease": string(r.lease.ID), "summary": summary})
-	r.teardown(ctx, outcome{failed: summary, area: footer.FailedOther}, func() {
+	r.teardown(ctx, outcome{failed: summary, area: footer.FailedOther}, func() []ids.WorkspaceID {
 		r.failedTerminal(ctx, summary, footer.FailedOther)
+		return nil
 	})
 }
 
@@ -462,11 +469,12 @@ func (r *run) stopped(ctx context.Context, err error) bool {
 // displaced turn, the queue entry, the landed worktree, the queue's tree, and
 // the repository's slot and lock. It fires the self-reload last.
 //
-// terminal, when set, publishes the run's terminal. It runs right after the
+// terminal, when set, publishes the run's terminal and answers the workspaces
+// it finished, none for every end but a landing's. It runs right after the
 // lease is released, so no client is told the workspace was handed back while
 // the lease still refuses its prompts; nil publishes nothing (a stop, or an
 // exit that leaves the run to the recovery).
-func (r *run) teardown(ctx context.Context, out outcome, terminal func()) {
+func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.WorkspaceID) {
 	const op = "daemon.merge.teardown"
 	if r.exiting() {
 		r.abandonToRecovery(ctx, terminalOwed(out))
@@ -507,8 +515,9 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func()) {
 	// worktree -- so a removal ahead of it makes the "exactly once" guarantee
 	// unreachable.
 	r.resubmitDisplaced(ctx)
+	var finished []ids.WorkspaceID
 	if terminal != nil {
-		terminal()
+		finished = terminal()
 	}
 
 	if err := r.o.settleLeavingQueueTab(ctx, r.repo, r.ws, r.lease.ID, terminalCause(out)); err != nil {
@@ -564,15 +573,16 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func()) {
 	r.o.clearOffer(r.ws)
 
 	// THE WORKSPACE A LANDING CLOSES goes only after the terminal was
-	// published, and only for a merge that landed: a failed merge's branch
-	// still holds work. Its session is ended and REAPED first, because a live
+	// published, only for a merge that landed -- a failed merge's branch still
+	// holds work -- and only once the terminal finished it (stampClosed): a
+	// workspace left open keeps its session and its worktree. Its session is ended and REAPED first, because a live
 	// shim still has the directory as its working directory. A failed
 	// stand-down leaves the tree intact, loudly.
 	//
 	// THE LOG SURFACES LET GO OF THE DIRECTORY INSIDE RemoveWorktree
 	// (Surfaces.DetachDir), so a late record cannot recreate it.
 	if out.failed == "" && out.abandoned == "" && out.landed != "" {
-		for _, closes := range r.closings(ctx, log) {
+		for _, closes := range finished {
 			r.closeLanded(ctx, log, closes)
 		}
 		r.cleanupLanded(ctx, log)
@@ -631,9 +641,10 @@ func (r *run) keepOpenForHeldPrompts(ctx context.Context, log dlog.Logger) {
 	r.subject.closes = ""
 }
 
-// closeLanded ends the landed-and-closed workspace's session and removes its
-// worktree: the requester for its own branch (unless kept open) or a branch
-// already merged upstream, the other workspace for another workspace's branch.
+// closeLanded ends the session of a workspace the landing finished
+// (stampClosed) and removes its worktree: the requester for its own branch
+// (unless kept open) or a branch already merged upstream, the other workspace
+// for another workspace's branch.
 func (r *run) closeLanded(ctx context.Context, log dlog.Logger, closes ids.WorkspaceID) {
 	const op = "daemon.merge.teardown"
 	job, err := r.o.layoutFor(ctx, closes)
@@ -725,7 +736,7 @@ func (r *run) cleanupLanded(ctx context.Context, log dlog.Logger) {
 // order of magnitude of headroom, and it is deliberately the same order as
 // shutdownGrace so the whole orderly exit stays a predictable few seconds
 // rather than an unbounded wait on work a boot recovery can redo anyway.
-const TerminalDrainBound = 2 * time.Second
+const TerminalDrainBound = landingbound.TerminalDrain
 
 // terminal is one run's registered terminal work: the stamps and the teardown
 // that follow the published terminal row. It exists so the shutdown drain can
@@ -743,6 +754,9 @@ type terminal struct {
 	// lease is the merge's ledger identity, which is what the recovery's own
 	// records are keyed by.
 	lease ids.LeaseID
+	// closing is the other workspace the landing claimed to close, "" for
+	// none (claimClosing). Guarded by the orchestrator's mu.
+	closing ids.WorkspaceID
 }
 
 // The durable work each kind of terminal owes, spelled where the drain's WARN
@@ -1528,7 +1542,7 @@ func (r *run) abandonTerminal(ctx context.Context, cause AbandonCause) {
 	}
 	r.closeOpenRounds(ctx, "abandoned")
 	r.o.log(ctx, r.ws).Info(op, "abandoned a running merge", withField(fields, "summary", summary))
-	r.teardown(ctx, outcome{abandoned: cause}, func() {
+	r.teardown(ctx, outcome{abandoned: cause}, func() []ids.WorkspaceID {
 		r.head(&frontendv1.FeedMergeError{
 			EndedAtMs: r.o.nowMS(),
 			Reason:    &frontendv1.FeedMergeError_Abandoned{Abandoned: &frontendv1.FeedMergeAbandoned{Summary: summary}},
@@ -1539,6 +1553,7 @@ func (r *run) abandonTerminal(ctx context.Context, cause AbandonCause) {
 		if !cause.requeues() {
 			r.o.ended(ctx, r.ws, Ending{Kind: EndingAbandoned, Summary: summary, Cause: cause})
 		}
+		return nil
 	})
 	if cause.requeues() {
 		// Its facts are the waiting merge's, which the teardown's republish
