@@ -69,6 +69,9 @@
 # records nothing.
 # See testrun/internal/cli/run.go's "testrun run only STAGES --record".
 
+# Tests run only at background priority: re-exec once through bin/background.sh.
+[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
+
 err() {
     printf '[zettel-tests] ERROR: %s\n' "$*" >&2
 }
@@ -151,8 +154,7 @@ build_runner() {
 # (testrun/gatesuites; testrun.v1.SuiteSelectionRequest in, SuiteSelection
 # out). The merge gate asks the tree it is about to test, so every suite name
 # it hands back to --suites is one this tree's roster holds. It is no test run:
-# it runs no suite, takes no log directory and keeps normal priority, which
-# keeps the gate's wait short on a loaded host.
+# it runs no suite and takes no log directory.
 if [ "${1:-}" = "--select" ]; then
     set -euo pipefail
     if [ "$#" -ne 3 ]; then
@@ -166,9 +168,6 @@ if [ "${1:-}" = "--select" ]; then
     "$TESTRUN" select --request "$2" --answer "$3"
     exit 0
 fi
-
-# Tests run only at background priority: re-exec once through bin/background.sh.
-[[ -n ${ZETTEL_BACKGROUND_PRIORITY:-} ]] || exec "$(dirname "${BASH_SOURCE[0]}")/background.sh" bash "${BASH_SOURCE[0]}" "$@"
 
 set -euo pipefail
 
