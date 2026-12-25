@@ -1615,6 +1615,16 @@ like an improvement still needs that conversation. Code:
   fails, every selected suite reports, and the whole run is archived under
   `<state>/merge-logs/<lease>-tests-<round>.log`, kept three days after its
   last write (`logging-contract.md` "Retention"). There is no flake re-run.
+- **A host that fails a run spends no fixing attempt.** A run whose runner
+  cannot be built or started, and a failed run during which the host's file
+  table was full (`testrun/internal/hostfiles`, probed for the run's length),
+  exit 75. The gate records a host fault and holds the queue until it is
+  resumed. The run's end names the fault and the processes holding the most
+  files.
+- **No one process can fill the host's file table.** The test runner and the
+  vendor holder cap the hard open-file limit of everything below them
+  (`fdcap.PerProcess`, 10240), so a test that wants to see `EMFILE` meets it
+  there, and one that wants `ENFILE` injects the error.
 - **Only relevant systems run.** The suites are chosen from the paths the
   rebased branch changes against the tip it stands on:
   - a change to one system runs that system's own suites, its unit and

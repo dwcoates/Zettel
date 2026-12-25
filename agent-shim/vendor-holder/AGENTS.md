@@ -35,6 +35,7 @@ on the old holder keeps the old holder until its vendor child ends.
 | --- | --- |
 | argv | the socket to listen on, the files below, the detach bound, then the child's command |
 | cwd, env | inherited, and passed to the child as they are |
+| open files | the holder caps its own hard limit (`fdcap.PerProcess`) before it starts the child, so nothing an agent runs can fill the host's file table from one process |
 | stdout | the one line `ready <child pid>` once the socket listens and the child runs; nothing else, ever |
 | the socket | ONE client at a time; the child's stdin and stdout, byte for byte |
 | `--stderr` | the child's stderr, appended (the child writes the file itself; the holder copies nothing) |

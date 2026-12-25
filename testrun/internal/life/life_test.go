@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/testrun/internal/hostfiles"
 	"zettel/testrun/reap"
 )
 
@@ -654,5 +655,26 @@ func TestEveryCutProcessLogsThroughCutLog(t *testing.T) {
 		if !strings.Contains(string(src), "CutLog(") || strings.Contains(string(src), "&FallbackWriter{") {
 			t.Errorf("%s builds its own cut log; want life.CutLog", site)
 		}
+	}
+}
+
+func TestStartStatusNamesAFullFileTableAsTheHostsFault(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		err  error
+		want int
+	}{
+		{"the host's table is full", &os.PathError{Op: "pipe", Err: syscall.ENFILE}, hostfiles.ExitHostFault},
+		{"any other failure", errors.New("no such file"), 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got := startStatus(tt.err)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("startStatus(%v) = %d, want %d", tt.err, got, tt.want)
+			}
+		})
 	}
 }

@@ -1486,6 +1486,35 @@ func TestTheRunsEndedEventAgreesWithItsExitStatus(t *testing.T) {
 	}
 }
 
+func TestAFailedRunOnAHostThatCouldNotOpenFilesSaysSoInItsEnd(t *testing.T) {
+	const fault = "HOST FAULT: the host's file table was full"
+	for _, tt := range []struct {
+		name  string
+		exits map[string]int
+		want  []string
+	}{
+		{name: "a failed run names the fault", exits: map[string]int{"store": 1}, want: []string{fault}},
+		{name: "a run that passed stands"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, tt.exits, nil)
+			h.deps.HostFault = func() (string, bool) { return fault, true }
+			var stream bytes.Buffer
+			h.deps.Events = events.New(&stream, h.deps.Log)
+
+			// Act
+			h.run(t)
+
+			// Assert
+			evs := eventsOf(t, &stream)
+			if got := evs[len(evs)-1].GetEnded().GetFailed().GetRunFailures(); !slices.Equal(got, tt.want) {
+				t.Fatalf("run failures = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestRunRefusesASelectionItCannotRun(t *testing.T) {
 	cases := []struct {
 		name string

@@ -64,6 +64,7 @@ import (
 	"syscall"
 	"time"
 
+	"zettel/logging/fdcap"
 	"zettel/logging/recordlog"
 	"zettel/logging/zettelhome"
 )
@@ -157,6 +158,11 @@ func run(cfg config, signals <-chan os.Signal, ready io.Writer, log *recordlog.L
 	errFile, err := os.OpenFile(cfg.stderr, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return fail("opening the stderr file", err)
+	}
+	// THE CHILD AND EVERYTHING IT RUNS ARE CAPPED (fdcap): an agent's tools
+	// are arbitrary programs, and one must not fill the host's file table.
+	if err := fdcap.Apply(); err != nil {
+		return fail("capping the child's open files", err)
 	}
 	cmd := exec.Command(cfg.argv[0], cfg.argv[1:]...)
 	cmd.Stderr = errFile

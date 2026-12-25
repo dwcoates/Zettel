@@ -129,3 +129,33 @@ func TestKernelHostAnswersEveryCPUMode(t *testing.T) {
 		}
 	}
 }
+
+// The count is of what is open, not of the descriptor table's capacity.
+func TestKernelCountsTheDescriptorsActuallyOpen(t *testing.T) {
+	// Arrange
+	open := func() int {
+		t.Helper()
+		u, err := Kernel{}.Usage(os.Getpid())
+		if err != nil {
+			t.Fatalf("Usage(self): %v", err)
+		}
+		return u.OpenFDs
+	}
+	before := open()
+	const opened = 100
+	for range opened {
+		f, err := os.Open(os.DevNull)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = f.Close() })
+	}
+
+	// Act
+	got := open() - before
+
+	// Assert: a few descriptors of the runtime's own may come and go.
+	if got < opened-5 || got > opened+5 {
+		t.Fatalf("opening %d files raised the count by %d", opened, got)
+	}
+}
