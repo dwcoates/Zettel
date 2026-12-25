@@ -44,10 +44,27 @@ type QueueBatching struct {
 	// Alone are the merges of a batch that was taken apart, each to be landed
 	// in a batch of its own.
 	Alone []WorkspaceID `json:"alone,omitempty"`
+	// Direct are the merges that take the queue's ordinary path while the mode
+	// is on: ones the main branch carries already, which only conclude, and ones
+	// no lead could be had to batch.
+	Direct []WorkspaceID `json:"direct,omitempty"`
 	// Request is the choice the lead was asked for, nil when none stands.
 	Request *BatchRequest `json:"request,omitempty"`
 	// Batch is the batch being landed, nil when none is.
 	Batch *QueueBatch `json:"batch,omitempty"`
+}
+
+// Prune forgets what the mode remembers of merges STANDING says stand in line no
+// more. What the lead was told stays, so its next request says what left.
+func (m *QueueBatching) Prune(standing func(WorkspaceID) bool) {
+	gone := func(ws WorkspaceID) bool { return !standing(ws) }
+	m.Alone = slices.DeleteFunc(m.Alone, gone)
+	m.Direct = slices.DeleteFunc(m.Direct, gone)
+	for ws := range m.PassedOver {
+		if gone(ws) {
+			delete(m.PassedOver, ws)
+		}
+	}
 }
 
 // BatchTold is a merge the lead was told of.
@@ -76,17 +93,31 @@ type QueueBatch struct {
 	ByLead bool `json:"by_lead,omitempty"`
 	// ChosenAt is when it was chosen.
 	ChosenAt time.Time `json:"chosen_at"`
-	// Base is the main branch's tip the members were brought together on,
-	// empty before the first.
+	// Started is whether the batch was put in the lead's worktree, its finish
+	// (RemediationFinish) carrying it from there.
+	Started bool `json:"started,omitempty"`
+	// Base is the main branch's tip the members were brought together on. Empty
+	// has them brought together from the main branch's tip, whatever the lead's
+	// worktree holds.
 	Base string `json:"base,omitempty"`
-	// Resolving is the member whose conflict the lead was handed, empty when
-	// none stands.
-	Resolving WorkspaceID `json:"resolving,omitempty"`
-	// ConflictRounds counts the conflicts handed to the lead.
+	// Kept is the ref holding what an earlier bringing together came to, the
+	// lead's repairs included, empty when nothing was given up.
+	Kept string `json:"kept,omitempty"`
+	// Resolving names what the conflict the lead was handed came in with: a
+	// member, or the main branch. Empty when no conflict stands.
+	Resolving string `json:"resolving,omitempty"`
+	// ConflictRounds counts the conflicts handed to the lead, and FixRounds
+	// every other repair.
 	ConflictRounds int `json:"conflict_rounds,omitempty"`
+	FixRounds      int `json:"fix_rounds,omitempty"`
 	// Reminded is whether the lead, stopped at a repair without an answer, was
 	// asked again since the repair was handed to it.
 	Reminded bool `json:"reminded,omitempty"`
+	// Dissolving is why the batch is being taken apart, empty while it is not:
+	// recorded before its finish ends, so a cut one is finished being taken
+	// apart. GivenUp is whether that is for a failure nobody repaired.
+	Dissolving string `json:"dissolving,omitempty"`
+	GivenUp    bool   `json:"given_up,omitempty"`
 	// LandedHead is the commit the batch landed as, empty before it lands.
 	LandedHead string `json:"landed_head,omitempty"`
 }
@@ -98,12 +129,22 @@ type BatchMember struct {
 	Branch    string      `json:"branch"`
 	// Head is the commit brought into the batch, empty before it is.
 	Head string `json:"head,omitempty"`
+	// Part and ChangelogLine are how the merge moves the version, empty for one
+	// whose request named neither.
+	Part          string `json:"part,omitempty"`
+	ChangelogLine string `json:"changelog_line,omitempty"`
+	// EnqueuedAt is when the merge joined its queue.
+	EnqueuedAt time.Time `json:"enqueued_at"`
 }
 
 // Has reports whether WS is a member of the batch; false for no batch.
 func (b *QueueBatch) Has(ws WorkspaceID) bool {
 	return b != nil && slices.ContainsFunc(b.Members, func(m BatchMember) bool { return m.Workspace == ws })
 }
+
+// UnderWay reports whether the batch is in the lead's worktree and has not
+// landed: the lead's finish is this batch's, never a fix of its own.
+func (b *QueueBatch) UnderWay() bool { return b != nil && b.Started && b.LandedHead == "" }
 
 // Landed reports whether the batch landed and its members only conclude.
 func (b *QueueBatch) Landed() bool { return b != nil && b.LandedHead != "" }

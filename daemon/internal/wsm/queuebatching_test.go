@@ -100,3 +100,42 @@ func TestABatchKnowsItsMembersAndWhetherItLanded(t *testing.T) {
 		t.Fatal("a batch landed exactly when it names its landing")
 	}
 }
+
+func TestPruneForgetsTheMergesThatLeft(t *testing.T) {
+	// Arrange
+	mode := QueueBatching{Alone: []WorkspaceID{"in", "gone"}, Direct: []WorkspaceID{"gone", "in"}, PassedOver: map[WorkspaceID]int{"in": 1, "gone": 2}}
+
+	// Act
+	mode.Prune(func(ws WorkspaceID) bool { return ws == "in" })
+
+	// Assert
+	want := QueueBatching{Alone: []WorkspaceID{"in"}, Direct: []WorkspaceID{"in"}, PassedOver: map[WorkspaceID]int{"in": 1}}
+	if !reflect.DeepEqual(mode, want) {
+		t.Fatalf("pruned = %+v, want %+v", mode, want)
+	}
+}
+
+func TestABatchIsUnderWayFromItsStartToItsLanding(t *testing.T) {
+	members := []BatchMember{{Workspace: "a"}}
+	tests := []struct {
+		name             string
+		batch            *QueueBatch
+		underWay, landed bool
+	}{
+		{name: "none"},
+		{name: "chosen", batch: &QueueBatch{Members: members}},
+		{name: "started", batch: &QueueBatch{Members: members, Started: true}, underWay: true},
+		{name: "landed", batch: &QueueBatch{Members: members, Started: true, LandedHead: "h"}, landed: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			underWay, landed := tt.batch.UnderWay(), tt.batch.Landed()
+
+			// Assert
+			if underWay != tt.underWay || landed != tt.landed || tt.batch.Has("a") != (tt.batch != nil) || tt.batch.Has("b") {
+				t.Fatalf("under way %v, landed %v; want %v, %v and its member alone held", underWay, landed, tt.underWay, tt.landed)
+			}
+		})
+	}
+}
