@@ -664,6 +664,15 @@ func TestWebviews(t *testing.T) {
 		{"returned on the fresh build", func(f *fixture) { f.t.WebviewReported("ws-a", "web-fresh-build") }, "done:reloaded"},
 		{"returned on an older build", func(f *fixture) { f.t.WebviewReported("ws-a", "web-old-build") }, "running:reloading"},
 		{"closed while reloading is not skipped", func(f *fixture) { f.t.WebviewGone("ws-a") }, "running:reloading"},
+		{"held by no editor", func(f *fixture) { f.t.WebviewNotHeld("ws-a") }, "skipped:loads the fresh build when next shown"},
+		{"held by no editor after it returned stays reloaded", func(f *fixture) {
+			f.t.WebviewReported("ws-a", "web-fresh-build")
+			f.t.WebviewNotHeld("ws-a")
+		}, "done:reloaded"},
+		{"held by no editor and then shown", func(f *fixture) {
+			f.t.WebviewNotHeld("ws-a")
+			f.t.WebviewReported("ws-a", "web-fresh-build")
+		}, "done:reloaded"},
 		{"its reload reached no Emacs", func(f *fixture) { f.t.WebviewUnreached("ws-a") }, "failed:no Emacs serves its workspace, so its reload reached nothing"},
 		{"unreached after it returned stays reloaded", func(f *fixture) {
 			f.t.WebviewReported("ws-a", "web-fresh-build")
@@ -942,6 +951,83 @@ func TestASuccessorDrawsTheCardOnlyOnceItTakesOver(t *testing.T) {
 	ref, _ := feedid.Decode(s.feed.rows[0].GetId())
 	if ref.Row.ID != "1000000" || s.feed.ws[0] != "lead" {
 		t.Fatalf("drawn under %+v in %s, want the incumbent's row", ref, s.feed.ws[0])
+	}
+}
+
+// THE CARD OF A DEPLOY THAT MOVED THE DAEMON SETTLES ON ITS OWN: every one of
+// 2026-12-25's was settled only by the next deploy, its Emacs and its hidden
+// pages never reported.
+func TestASuccessorsCardSettlesOnceItsEmacsAndPagesAreAccountedFor(t *testing.T) {
+	tests := []struct {
+		name string
+		act  func(s *fixture)
+		want string
+	}{
+		{"nothing connected yet", func(*fixture) {}, "live"},
+		{"the Emacs connects fresh and the page is not held", func(s *fixture) {
+			s.t.ElispConnected(false)
+			s.t.WebviewNotHeld("ws-a")
+		}, "succeeded"},
+		{"the Emacs is still reloading", func(s *fixture) {
+			s.t.ElispConnected(true)
+			s.t.WebviewNotHeld("ws-a")
+		}, "live"},
+		{"the page has not been accounted for", func(s *fixture) { s.t.ElispConnected(false) }, "live"},
+	}
+	for _, order := range []string{"before the takeover", "after the takeover"} {
+		for _, tt := range tests {
+			t.Run(tt.name+" "+order, func(t *testing.T) {
+				// Arrange
+				incumbent := begun(t)
+				finishEverythingButShims(incumbent)
+				incumbent.t.DaemonMoving(context.Background(), "handing over every workspace", []ids.WorkspaceID{"ws-a"})
+				s := successor(t, incumbent)
+
+				// Act
+				if order == "before the takeover" {
+					tt.act(s)
+				}
+				s.t.TookOver()
+				s.t.ShimsJudged()
+				if order == "after the takeover" {
+					tt.act(s)
+				}
+
+				// Assert
+				if got := badge(s.feed.last(t)); got != tt.want {
+					t.Fatalf("badge = %s, want %s", got, tt.want)
+				}
+			})
+		}
+	}
+}
+
+func TestElispConnected(t *testing.T) {
+	moving := func(f *fixture) { f.t.DaemonMoving(context.Background(), "handing over every workspace", nil) }
+	tests := []struct {
+		name string
+		act  func(f *fixture)
+		want string
+	}{
+		{"a fresh Emacs ends the wait", func(f *fixture) { moving(f); f.t.ElispConnected(false) }, "done:Emacs runs the fresh elisp"},
+		{"a stale Emacs is reloading", func(f *fixture) { moving(f); f.t.ElispConnected(true) }, "running:reloading"},
+		{"a stale Emacs that reloaded and came back ends it", func(f *fixture) { moving(f); f.t.ElispConnected(true); f.t.ElispConnected(false) }, "done:Emacs runs the fresh elisp"},
+		{"an Emacs connecting before the deploy reaches the elisp ends nothing", func(f *fixture) { f.t.ElispConnected(false) }, "scheduled:scheduled"},
+		{"an Emacs connecting after the elisp ended changes nothing", func(f *fixture) { f.t.ElispCurrent(); f.t.ElispConnected(true) }, "unchanged:every Emacs runs the fresh elisp"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			f := begun(t)
+
+			// Act
+			tt.act(f)
+
+			// Assert
+			if got := arm(service(t, Resolve(f.t.card), ServiceElisp).GetState()); got != tt.want {
+				t.Fatalf("elisp = %s, want %s", got, tt.want)
+			}
+		})
 	}
 }
 

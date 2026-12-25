@@ -4685,7 +4685,10 @@ func (f *fakeHotReload) WebviewReported(ws ids.WorkspaceID, build string) {
 	f.record("webview:" + string(ws) + ":" + build)
 }
 func (f *fakeHotReload) WebviewGone(ws ids.WorkspaceID) { f.record("webview_gone:" + string(ws)) }
-func (f *fakeHotReload) WebhostReported(build string)   { f.record("webhost:" + build) }
+func (f *fakeHotReload) WebviewNotHeld(ws ids.WorkspaceID) {
+	f.record("webview_not_held:" + string(ws))
+}
+func (f *fakeHotReload) WebhostReported(build string) { f.record("webhost:" + build) }
 
 // fakePageCounts records every page load and unload the held-page table
 // counted.

@@ -3,6 +3,7 @@ package deploy
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -357,6 +358,9 @@ func TestElispVerdictDecidesAConnectingEmacsAgainstTheCheckout(t *testing.T) {
 			want := ElispVerdict{Fresh: h.elisp, ModuleRoot: h.live.ModuleRoot, Stale: tt.wantStale}
 			if verdict != want {
 				t.Fatalf("verdict = %+v, want %+v", verdict, want)
+			}
+			if told := h.hotReload.told(); !toldAll(told, []string{fmt.Sprintf("elisp_connected:%t", tt.wantStale)}) {
+				t.Fatalf("told %v, want the hot reload told the verdict", told)
 			}
 			assertElispDecisionLogged(t, h, tt.wantLog, dlog.Context{
 				"stream": "s1", "running": running, "fresh": h.elisp, "trigger": ElispOnConnect,
