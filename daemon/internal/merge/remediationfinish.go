@@ -17,6 +17,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/lifecycleconfig"
+	"zettel/daemon/internal/scriptrunner"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -495,7 +496,14 @@ func (o *orchestrator) remediationGate(ctx context.Context, f wsm.RemediationFin
 		return fmt.Errorf("merge: no test command is configured for the remediation's gate")
 	}
 	// THE ATTEMPT IS DRAWN IN THE MEDIATOR'S FEED AS IT RUNS (fixgate.go).
-	card := o.newFixGateRun(f, fields)
+	// THE TESTED TREE SAYS WHAT A FULL RUN OF IT RUNS (suiteselect.go).
+	selection, unanswered, err := o.selectSuites(ctx, o.deps.Log.Global(), record.Dir, target.testScript(), record.Name,
+		everySuiteRequest("the remediation's gate runs the full suite"))
+	if err != nil {
+		o.newFixGateRun(f, nil, fields).failed("the gate could not run: " + err.Error())
+		return err
+	}
+	card := o.newFixGateRun(f, selection.Suites, fields)
 	archive := card.log.path
 	argv = gateArgv(append([]string(nil), argv...), o.deps.TestMetricsRoot, card.log.events, nil)
 	// THE RESULTS FILE'S DIRECTORY EXISTS BEFORE THE RUNNER OPENS IT: the
@@ -506,7 +514,14 @@ func (o *orchestrator) remediationGate(ctx context.Context, f wsm.RemediationFin
 	}
 	o.deps.Log.Global().Info(opRemediationFinish, "the remediation's full gate started", withField(fields, "archive", archive))
 	testing := o.deps.Now()
-	result, err := o.runRemediationGate(ctx, record.Dir, argv, archive, card.line)
+	var result GateResult
+	if unanswered != nil {
+		// A SCRIPT THAT COULD NOT ANSWER ENDS THE GATE AS ITS RUN WOULD: its
+		// output is the attempt's log, judged by its exit status.
+		result, err = archivedGate(archive, *unanswered)
+	} else {
+		result, err = o.runRemediationGate(ctx, record.Dir, argv, archive, card.line)
+	}
 	if err != nil {
 		o.observeActivity(LeadActivityTesting, ActivityDidNotRun, testing)
 		card.failed("the gate could not run: " + err.Error())
@@ -521,7 +536,11 @@ func (o *orchestrator) remediationGate(ctx context.Context, f wsm.RemediationFin
 	o.observeGateRaces(ctx, f.Repo, record.Name, card.log.events, archive, o.deps.Now())
 	if !result.Passed {
 		o.observeActivity(LeadActivityTesting, ActivityFailed, testing)
-		found := readFailingTests(result.Tail, record.Dir)
+		found, err := readFailingTests(result.Tail, record.Dir, func() (treeRoster, error) { return selection.Roster, nil })
+		if err != nil {
+			card.failed("the suite failed, and its failing cases could not be read: " + err.Error())
+			return err
+		}
 		if err := o.recordFailingCases(ctx, f.Workspace, found, dlog.Merge(fields, dlog.Context{"archive": archive})); err != nil {
 			card.failed("the suite failed, and its failing cases could not be recorded: " + err.Error())
 			return err
@@ -543,7 +562,7 @@ func (o *orchestrator) remediationGate(ctx context.Context, f wsm.RemediationFin
 	}
 	// THE SUITES PASSED, SO THE HANDOVER IS CHECKED (handovergate.go): a
 	// remediation lands and deploys as a queued merge does.
-	handover, err := o.checkHandover(ctx, o.deps.Log.Global(), string(f.Workspace), record.Dir, tip, gated)
+	handover, err := o.checkHandover(ctx, o.deps.Log.Global(), string(f.Workspace), record.Dir, tip, gated, target.testScript(), record.Name)
 	if err != nil {
 		return err
 	}
@@ -568,6 +587,11 @@ func (o *orchestrator) runRemediationGate(ctx context.Context, dir string, argv 
 	if err != nil {
 		return GateResult{}, fmt.Errorf("merge: run the remediation's gate: %w", err)
 	}
+	return archivedGate(archive, measured)
+}
+
+// archivedGate writes a remediation gate's run to ARCHIVE and answers it.
+func archivedGate(archive string, measured scriptrunner.Run) (GateResult, error) {
 	// THE ARCHIVE IS THE ONLY ACCOUNT OF A FAILURE THAT SURVIVES THE RUN, so
 	// a gate whose log failed is an unrunnable gate rather than a lost log.
 	if err := writeLog(archive, measured.Output); err != nil {

@@ -306,3 +306,40 @@ func TestRunningAndPlanningSetTheRunnersPathFirst(t *testing.T) {
 		})
 	}
 }
+
+func TestSelectCmdExitsOnItsAnswer(t *testing.T) {
+	request, err := proto.Marshal(&testrunv1.SuiteSelectionRequest{Scope: &testrunv1.SuiteSelectionRequest_EverySuite{
+		EverySuite: &testrunv1.SuiteSelectionEverySuite{Reason: "a test asks"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	requestPath := filepath.Join(dir, "request.pb")
+	if err := os.WriteFile(requestPath, request, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name     string
+		request  string
+		want     int
+		wantsLog bool
+	}{
+		{name: "a request is answered", request: requestPath, want: 0},
+		{name: "a missing request is refused", request: filepath.Join(dir, "absent.pb"), want: 2, wantsLog: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			log, _, errs := logBuffers()
+			answer := filepath.Join(t.TempDir(), "answer.pb")
+
+			// Act
+			got := selectCmd(log, []string{"--request", tt.request, "--answer", answer})
+
+			// Assert
+			_, statErr := os.Stat(answer)
+			if got != tt.want || (statErr == nil) != (tt.want == 0) || (errs.Len() > 0) != tt.wantsLog {
+				t.Fatalf("selectCmd = %d, answer stat %v, errors %q; want exit %d", got, statErr, errs.String(), tt.want)
+			}
+		})
+	}
+}

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"zettel/daemon/reposcans/internal/repofiles"
 
-	"zettel/daemon/internal/merge"
+	"zettel/testrun/gatesuites"
 	"zettel/testrun/roster"
 )
 
@@ -52,7 +52,7 @@ func TestEveryGoSuiteIsSelectedByEveryLocalModuleItReplaces(t *testing.T) {
 			checked++
 
 			// Act.
-			got := merge.SelectSuites([]string{path})
+			got := gatesuites.Select([]string{path})
 
 			// Assert.
 			if !got.Full && !slices.Contains(got.Suites, suite.Name) {
@@ -124,7 +124,7 @@ func TestEveryVitestSuiteIsSelectedByEveryTreeItImports(t *testing.T) {
 					checked[suite.Name+" "+changed] = true
 
 					// Act.
-					got := merge.SelectSuites([]string{changed})
+					got := gatesuites.Select([]string{changed})
 
 					// Assert.
 					if !got.Full && !slices.Contains(got.Suites, suite.Name) {

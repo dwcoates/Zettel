@@ -11,8 +11,6 @@ import (
 
 	testrunv1 "zettel/proto/testrun/v1"
 
-	"zettel/testrun/roster"
-
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/shellword"
@@ -73,7 +71,9 @@ var unitCouldNotStart = regexp.MustCompile(`unit (\S+) \(([A-Za-z0-9_-]+)\) coul
 // the run tested.
 type failingTests struct {
 	worktree string
-	suites   []*failingSuite
+	// roster is the tested tree's, empty when the run names no suite.
+	roster treeRoster
+	suites []*failingSuite
 }
 
 // failingSuite is one suite's failing tests: each group shares one targeted
@@ -154,7 +154,7 @@ func (f failingTests) cases() []*testrunv1.TestSelection {
 			sels = append(sels, g.selections(g.names)...)
 		}
 		for _, unit := range s.unnamed {
-			sels = append(sels, unnamedCase(f.worktree, s.name, unit))
+			sels = append(sels, unnamedCase(f.worktree, f.roster, s.name, unit))
 		}
 	}
 	return testcases.Of(sels)
@@ -164,15 +164,15 @@ func (f failingTests) cases() []*testrunv1.TestSelection {
 // failed unit whose tests could not be named: the Go package the unit is of
 // (a package's build, vet or test chunk), where it names one that is in
 // WORKTREE, otherwise the whole suite.
-func unnamedCase(worktree, suite, unit string) *testrunv1.TestSelection {
-	s, known := roster.Lookup(suite)
-	if known && (s.Kind == roster.GoModule || s.Kind == roster.E2E) {
+func unnamedCase(worktree string, roster treeRoster, suite, unit string) *testrunv1.TestSelection {
+	s, known := roster.lookup(suite)
+	if known && s.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_GO {
 		if rest, ok := strings.CutPrefix(unit, suite+":"); ok {
 			pkg := rest
 			if i := strings.IndexAny(pkg, "#:["); i >= 0 {
 				pkg = pkg[:i]
 			}
-			dir := filepath.ToSlash(filepath.Join(s.Path, pkg))
+			dir := filepath.ToSlash(filepath.Join(s.GetPath(), pkg))
 			if info, err := os.Stat(filepath.Join(worktree, dir)); pkg != "" && err == nil && info.IsDir() {
 				return testcases.GoPackage(dir, nil)
 			}
@@ -183,20 +183,19 @@ func unnamedCase(worktree, suite, unit string) *testrunv1.TestSelection {
 
 // readFailingTests reads every failing test out of a run's archived output.
 // worktree is the worktree the run tested, which every invocation is spelled
-// against.
-func readFailingTests(output, worktree string) failingTests {
+// against. rosterOf answers the tested tree's roster, which says how each
+// suite's failures read; it is asked only when the output names a suite.
+func readFailingTests(output, worktree string, rosterOf func() (treeRoster, error)) (failingTests, error) {
 	found := failingTests{worktree: worktree}
-	type block struct {
-		unit, suite string
-		lines       []string
-	}
-	var open *block
+	var units []unitFailure
+	var unstarted [][2]string
+	var open *unitFailure
 	for _, raw := range strings.Split(output, "\n") {
 		line := ansiEscape.ReplaceAllString(raw, "")
 		if open != nil {
 			if m := unitVerdict.FindStringSubmatch(line); m != nil && m[1] == open.unit {
 				if m[3] == "FAILED" {
-					readUnit(&found, open.unit, open.suite, open.lines)
+					units = append(units, *open)
 				}
 				open = nil
 				continue
@@ -205,22 +204,41 @@ func readFailingTests(output, worktree string) failingTests {
 			continue
 		}
 		if m := unitBegin.FindStringSubmatch(line); m != nil {
-			open = &block{unit: m[1], suite: m[2]}
+			open = &unitFailure{unit: m[1], suite: m[2]}
 			continue
 		}
 		if m := unitVerdict.FindStringSubmatch(line); m != nil && m[3] == "FAILED" {
 			// A verdict with no output block: the unit printed nothing.
-			readUnit(&found, m[1], m[2], nil)
+			units = append(units, unitFailure{unit: m[1], suite: m[2]})
 			continue
 		}
 		if m := unitCouldNotStart.FindStringSubmatch(line); m != nil {
-			s := found.suite(m[2])
-			s.unnamed = append(s.unnamed, m[1])
+			unstarted = append(unstarted, [2]string{m[1], m[2]})
 		}
+	}
+	states := parseSuiteStates(output)
+	failed := len(units) > 0 || len(unstarted) > 0
+	for _, state := range states {
+		failed = failed || state == suiteStateFailed
+	}
+	if !failed {
+		return found, nil
+	}
+	roster, err := rosterOf()
+	if err != nil {
+		return failingTests{}, err
+	}
+	found.roster = roster
+	for _, u := range units {
+		readUnit(&found, u.unit, u.suite, u.lines)
+	}
+	for _, u := range unstarted {
+		s := found.suite(u[1])
+		s.unnamed = append(s.unnamed, u[0])
 	}
 	// A SUITE THE RUN FAILED WITH NO FAILED UNIT OF ITS OWN failed before any
 	// unit ran (its units could not be planned): nothing in it can be named.
-	for name, state := range parseSuiteStates(output) {
+	for name, state := range states {
 		if state != suiteStateFailed {
 			continue
 		}
@@ -229,31 +247,37 @@ func readFailingTests(output, worktree string) failingTests {
 		}
 	}
 	slices.SortStableFunc(found.suites, func(a, b *failingSuite) int {
-		return slices.Index(AllSuites, a.name) - slices.Index(AllSuites, b.name)
+		return roster.index(a.name) - roster.index(b.name)
 	})
-	return found
+	return found, nil
+}
+
+// unitFailure is one failed unit of a run's output, with its block's lines.
+type unitFailure struct {
+	unit, suite string
+	lines       []string
 }
 
 // readUnit reads one failed unit's block for the tests that failed in it.
 func readUnit(found *failingTests, unit, suiteName string, lines []string) {
 	s := found.suite(suiteName)
-	suite, known := roster.Lookup(suiteName)
+	suite, known := found.roster.lookup(suiteName)
 	named := false
 	switch {
 	case !known:
-	case suite.Kind == roster.GoModule || suite.Kind == roster.E2E:
+	case suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_GO:
 		rel, _, ok := goUnitPackage(unit, suiteName)
 		if ok {
-			dir := filepath.ToSlash(filepath.Join(suite.Path, rel))
+			dir := filepath.ToSlash(filepath.Join(suite.GetPath(), rel))
 			named = readGoUnit(s, lines, unit[:strings.LastIndex(unit, "#")], func(names []string) []*testrunv1.TestSelection {
 				return []*testrunv1.TestSelection{testcases.GoPackage(dir, deepest(names))}
 			})
 		}
-	case suite.Kind == roster.ERT:
+	case suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_ERT:
 		named = readERTUnit(s, suite, lines)
-	case suite.Kind == roster.Vitest:
+	case suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_VITEST:
 		named = readVitestUnit(s, unit, suite, lines)
-	case suite.Kind == roster.Script || suite.Kind == roster.SplitScript:
+	case suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SCRIPT:
 		named = readScriptUnit(s, suite, lines)
 	}
 	if !named {
@@ -306,7 +330,7 @@ func deepest(names []string) []string {
 
 // readERTUnit reads ERT's unexpected-result lines, grouping the tests by the
 // file that defines them.
-func readERTUnit(s *failingSuite, suite roster.Suite, lines []string) bool {
+func readERTUnit(s *failingSuite, suite *testrunv1.SuiteSelectionSuite, lines []string) bool {
 	byFile := map[string][]string{}
 	var files []string
 	for _, line := range lines {
@@ -323,7 +347,7 @@ func readERTUnit(s *failingSuite, suite roster.Suite, lines []string) bool {
 		}
 	}
 	for _, file := range files {
-		path := filepath.ToSlash(filepath.Join(suite.Path, file))
+		path := filepath.ToSlash(filepath.Join(suite.GetPath(), file))
 		selections := func(names []string) []*testrunv1.TestSelection {
 			return []*testrunv1.TestSelection{testcases.ErtFile(path, names)}
 		}
@@ -337,13 +361,13 @@ func readERTUnit(s *failingSuite, suite roster.Suite, lines []string) bool {
 // readVitestUnit reads vitest's failure lines, grouping the tests by file.
 // The unit id says whether the chunk ran under the suite's integration
 // config.
-func readVitestUnit(s *failingSuite, unit string, suite roster.Suite, lines []string) bool {
+func readVitestUnit(s *failingSuite, unit string, suite *testrunv1.SuiteSelectionSuite, lines []string) bool {
 	if strings.Contains(unit, ":") {
 		// A suite-wide check (typecheck, knip) or the coverage unit: no test
 		// to name.
 		return false
 	}
-	dir := suite.Path
+	dir := suite.GetPath()
 	byFile := map[string][]string{}
 	whole := map[string]bool{}
 	var files []string
@@ -395,15 +419,15 @@ func readVitestUnit(s *failingSuite, unit string, suite roster.Suite, lines []st
 
 // readScriptUnit reads a shell harness's failure lines. A harness runs whole:
 // its cases have no names of their own to select by.
-func readScriptUnit(s *failingSuite, suite roster.Suite, lines []string) bool {
-	script := suite.Path
+func readScriptUnit(s *failingSuite, suite *testrunv1.SuiteSelectionSuite, lines []string) bool {
+	script := suite.GetPath()
 	selections := func([]string) []*testrunv1.TestSelection {
 		return []*testrunv1.TestSelection{testcases.Harness(script, nil)}
 	}
 	named := false
 	for _, line := range lines {
 		if m := scriptFailLine.FindStringSubmatch(line); m != nil {
-			s.add("script:"+suite.Name, selections, m[1], m[1])
+			s.add("script:"+suite.GetName(), selections, m[1], m[1])
 			named = true
 		}
 	}
@@ -476,7 +500,10 @@ func (r *run) writeFailingTests(ctx context.Context, archive string) (string, er
 	if err := r.excludeFromCommits(ctx, FailingTestsFile); err != nil {
 		return "", err
 	}
-	found := readFailingTests(output, r.subject.dir)
+	found, err := readFailingTests(output, r.subject.dir, func() (treeRoster, error) { return r.treeRoster(ctx) })
+	if err != nil {
+		return "", err
+	}
 	// THE CASES ARE RECORDED FIRST, so an attempt that cannot record them
 	// fails before it hands the agent anything.
 	if err := r.o.recordFailingCases(ctx, r.ws, found, dlog.Context{"archive": archive}); err != nil {
@@ -497,6 +524,20 @@ func (r *run) writeFailingTests(ctx context.Context, archive string) (string, er
 	r.o.log(ctx, r.ws).Info(op, "wrote the failing tests the fixing attempt runs", dlog.Context{
 		"workspace": string(r.ws), "path": path, "archive": archive, "tests": named, "unnamed_units": unnamed})
 	return body, nil
+}
+
+// treeRoster asks the merging worktree's runner for its roster.
+func (r *run) treeRoster(ctx context.Context) (treeRoster, error) {
+	name, err := r.o.workspaceName(ctx, "daemon.merge.fixes", r.ws)
+	if err != nil {
+		return nil, err
+	}
+	selection, err := r.o.answeredSelection(ctx, r.o.log(ctx, r.ws), r.subject.dir, r.target.testScript(), name,
+		everySuiteRequest("the failing run's suites are read"))
+	if err != nil {
+		return nil, err
+	}
+	return selection.Roster, nil
 }
 
 // excludeFromCommits adds name to the repository's info/exclude, once. The

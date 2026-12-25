@@ -1633,7 +1633,9 @@ Owner rulings, 2026-09-30 (`internal/merge`; the contract is
   intended design, changed only after a conversation with the owner; in full
   in the module's AGENTS.md, "The merge queue's test gate and remediation
   contract"). In short:
-  - only the changed systems' own suites run (`suiteselect.go`); a shared
+  - the tested tree says which suites run and what its suites are
+    (`testrun/gatesuites`, asked by `suiteselect.go`);
+  - only the changed systems' own suites run; a shared
     region fans out to its consumers plus `e2e`; documentation and the owner's
     configuration outside the module run nothing; an unmapped module path runs
     everything;

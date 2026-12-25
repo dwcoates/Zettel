@@ -1575,8 +1575,28 @@ with the system they run; the failing test cases ride inline in the fixing
 brief, rerun until they pass). THIS IS THE INTENDED DESIGN. Do not change any rule
 below without a conversation with the owner first; a change that only looks
 like an improvement still needs that conversation. Code:
-`daemon/internal/merge/suiteselect.go`, `gate.go`, `failingtests.go`,
-`process.go`, `chain.go`, `queue.go`.
+`testrun/gatesuites/gatesuites.go` (which suites a change selects),
+`daemon/internal/merge/suiteselect.go` (how the gate asks), `gate.go`,
+`failingtests.go`, `process.go`, `chain.go`, `queue.go`.
+
+- **THE TESTED TREE SAYS WHAT ITS OWN SUITES ARE** (owner approval,
+  2026-12-25). Every suite name the daemon hands a tree's runner came from
+  that same tree, so a branch that adds, renames or removes a suite is gated
+  on its own roster.
+  - The daemon compiles in no suite name, path rule or roster
+    (`TestNoDaemonSourceCompilesInTheSuiteRoster`). The selection lives in
+    `testrun/gatesuites`, beside the runner that accepts the names.
+  - The gate asks the tree it is about to test, through that tree's own entry
+    point: `bin/test-all.sh --select REQUEST ANSWER`
+    (`testrun.v1.SuiteSelectionRequest` in, `testrun.v1.SuiteSelection` out).
+    The answer holds the suites, whether the run is full, the reason, whether
+    the daemon's suite is among them (what the handover check reads) and the
+    tree's roster (what names the rule suites, orders the failing tests and
+    reads them off the log).
+  - A selection that cannot be read fails the gate through the canonical log,
+    within 14s. There is no fallback to any other list. A runner that does not
+    compile is the tree's failure and one the host cannot run holds the queue,
+    as in a test run.
 
 - **The gate runs the rule suites first** (owner ruling, 2026-12-01). The roster's rule suites (`Rules: true`,
   `roster.RuleSuites`: `repo-scans`, `byte-compile`, `shellcheck`,
@@ -4552,8 +4572,8 @@ suite. Every suite must pass.
 
 `--suites a,b,c` narrows the run to a subset, and an unknown name is a hard
 error rather than a silently empty run. It exists for the MERGE GATE, which
-derives the subset from the paths a merge touches
-(`daemon/internal/workspace/merge/suiteselect.go`) so a webapp-only merge is not
+asks the tree it is testing for the subset its merge touches
+(`--select`, `testrun/gatesuites/gatesuites.go`) so a webapp-only merge is not
 denied by a suite that shares no code with it. Local verification should still
 be argument-less: a human does not always know what their change can reach, and
 an unmapped path is exactly the case the gate answers by running everything.

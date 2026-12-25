@@ -1,4 +1,4 @@
-package merge
+package gatesuites
 
 import (
 	"slices"
@@ -7,12 +7,12 @@ import (
 	"zettel/testrun/roster"
 )
 
-// TestSelectSuitesNarrowsByBlastRadius covers the ordinary case: paths whose
+// TestSelectNarrowsByBlastRadius covers the ordinary case: paths whose
 // blast radius is known select only the suites that can testify about them.
 //
 // A change to any system also selects repo-scans, which checks this selection
 // against every system's go.mod, Vitest imports and integration sources.
-func TestSelectSuitesNarrowsByBlastRadius(t *testing.T) {
+func TestSelectNarrowsByBlastRadius(t *testing.T) {
 	tests := []struct {
 		name  string
 		paths []string
@@ -210,7 +210,7 @@ func TestSelectSuitesNarrowsByBlastRadius(t *testing.T) {
 			want := inRosterOrder(setOf(tc.want))
 
 			// Act.
-			got := SelectSuites(tc.paths)
+			got := Select(tc.paths)
 
 			// Assert.
 			if got.Full {
@@ -223,30 +223,30 @@ func TestSelectSuitesNarrowsByBlastRadius(t *testing.T) {
 	}
 }
 
-// TestSelectSuitesUnknownPathSelectsEverything covers the unknown-beats-wrong
+// TestSelectUnknownPathSelectsEverything covers the unknown-beats-wrong
 // rule: one unmapped path widens the whole selection.
-func TestSelectSuitesUnknownPathSelectsEverything(t *testing.T) {
+func TestSelectUnknownPathSelectsEverything(t *testing.T) {
 	// Arrange: a mapped path alongside one that matches no rule.
 	paths := []string{"webapp/src/App.tsx", "newthing/main.go"}
 
 	// Act.
-	got := SelectSuites(paths)
+	got := Select(paths)
 
 	// Assert.
 	if !got.Full {
 		t.Fatalf("an unmapped path did not select the full set: %v", got.Suites)
 	}
-	if strings.Join(got.Suites, ",") != strings.Join(FullRunSuites, ",") {
-		t.Fatalf("full selection = %v, want every suite a full run runs %v", got.Suites, FullRunSuites)
+	if strings.Join(got.Suites, ",") != strings.Join(fullRunSuites, ",") {
+		t.Fatalf("full selection = %v, want every suite a full run runs %v", got.Suites, fullRunSuites)
 	}
 	if !strings.Contains(got.Reason, "newthing/main.go") {
 		t.Fatalf("the reason does not name the unmapped path: %q", got.Reason)
 	}
 }
 
-// TestSelectSuitesRunnerScriptSelectsEverything covers the three scripts that
+// TestSelectRunnerScriptSelectsEverything covers the three scripts that
 // ARE the runner: a change to one can invalidate any suite.
-func TestSelectSuitesRunnerScriptSelectsEverything(t *testing.T) {
+func TestSelectRunnerScriptSelectsEverything(t *testing.T) {
 	tests := []string{
 		"bin/test-all.sh",
 		"testrun/internal/sched/plan.go",
@@ -261,7 +261,7 @@ func TestSelectSuitesRunnerScriptSelectsEverything(t *testing.T) {
 			paths := []string{path}
 
 			// Act.
-			got := SelectSuites(paths)
+			got := Select(paths)
 
 			// Assert.
 			if !got.Full {
@@ -271,12 +271,12 @@ func TestSelectSuitesRunnerScriptSelectsEverything(t *testing.T) {
 	}
 }
 
-// TestSelectSuitesMapsShimLockToItsSuiteAndTheShims covers the shim-lock
+// TestSelectMapsShimLockToItsSuiteAndTheShims covers the shim-lock
 // module: its own suite, plus the shim's, whose integration files spawn the
 // real lock helper, and the end-to-end suites.
-func TestSelectSuitesMapsShimLockToItsSuiteAndTheShims(t *testing.T) {
+func TestSelectMapsShimLockToItsSuiteAndTheShims(t *testing.T) {
 	// Act.
-	got := SelectSuites([]string{"agent-shim/shim-lock/main.go"})
+	got := Select([]string{"agent-shim/shim-lock/main.go"})
 
 	// Assert.
 	want := strings.Join(inRosterOrder(setOf([]string{"lock", "shim", "sidecar", "e2e", "repo-scans"})), ",")
@@ -285,12 +285,12 @@ func TestSelectSuitesMapsShimLockToItsSuiteAndTheShims(t *testing.T) {
 	}
 }
 
-// TestSelectSuitesMapsTheVendorHolderToItsSuiteAndTheShims covers the vendor
+// TestSelectMapsTheVendorHolderToItsSuiteAndTheShims covers the vendor
 // holder: its own suite, the shim's, whose integration files hold a scripted
 // child with the real one, and the scans.
-func TestSelectSuitesMapsTheVendorHolderToItsSuiteAndTheShims(t *testing.T) {
+func TestSelectMapsTheVendorHolderToItsSuiteAndTheShims(t *testing.T) {
 	// Act.
-	got := SelectSuites([]string{"agent-shim/vendor-holder/main.go"})
+	got := Select([]string{"agent-shim/vendor-holder/main.go"})
 
 	// Assert.
 	want := strings.Join(inRosterOrder(setOf([]string{"vendor-holder", "shim", "repo-scans"})), ",")
@@ -299,11 +299,11 @@ func TestSelectSuitesMapsTheVendorHolderToItsSuiteAndTheShims(t *testing.T) {
 	}
 }
 
-// TestSelectSuitesMapsTheSocketHolderToItsSuite covers the socket holder: its
+// TestSelectMapsTheSocketHolderToItsSuite covers the socket holder: its
 // own suite, the end-to-end suites and the scans.
-func TestSelectSuitesMapsTheSocketHolderToItsSuite(t *testing.T) {
+func TestSelectMapsTheSocketHolderToItsSuite(t *testing.T) {
 	// Act.
-	got := SelectSuites([]string{"agent-shim/sockethold/main.go"})
+	got := Select([]string{"agent-shim/sockethold/main.go"})
 
 	// Assert.
 	want := strings.Join(inRosterOrder(setOf([]string{"sockethold", "e2e", "repo-scans"})), ",")
@@ -312,13 +312,13 @@ func TestSelectSuitesMapsTheSocketHolderToItsSuite(t *testing.T) {
 	}
 }
 
-// TestSelectSuitesMapsTheGrammarToItsConsumers covers tree-sitter-tldr/: a
+// TestSelectMapsTheGrammarToItsConsumers covers tree-sitter-tldr/: a
 // shared component selects its own suite, its consumer the daemon, the
 // end-to-end suites whose real daemon serves the parse, and the scans, in
 // roster order.
-func TestSelectSuitesMapsTheGrammarToItsConsumers(t *testing.T) {
+func TestSelectMapsTheGrammarToItsConsumers(t *testing.T) {
 	// Act.
-	got := SelectSuites([]string{"tree-sitter-tldr/tldr/grammar.js"})
+	got := Select([]string{"tree-sitter-tldr/tldr/grammar.js"})
 
 	// Assert.
 	if got.Full || strings.Join(got.Suites, ",") != "daemon,repo-scans,tree-sitter-tldr,shellcheck,e2e-kit,e2e" {
@@ -326,12 +326,12 @@ func TestSelectSuitesMapsTheGrammarToItsConsumers(t *testing.T) {
 	}
 }
 
-// TestSelectSuitesMapsTheProseFixtureToItsWriterAndReader covers the webapp's
+// TestSelectMapsTheProseFixtureToItsWriterAndReader covers the webapp's
 // parsed-prose fixture: the daemon suite that writes it, the webapp suite
 // that draws from it, and the scans.
-func TestSelectSuitesMapsTheProseFixtureToItsWriterAndReader(t *testing.T) {
+func TestSelectMapsTheProseFixtureToItsWriterAndReader(t *testing.T) {
 	// Act.
-	got := SelectSuites([]string{"webapp/test/fixtures/parsed-prose.json"})
+	got := Select([]string{"webapp/test/fixtures/parsed-prose.json"})
 
 	// Assert.
 	if got.Full || strings.Join(got.Suites, ",") != "daemon,repo-scans,webapp,webapp-rules,webapp-webkit" {
@@ -339,12 +339,12 @@ func TestSelectSuitesMapsTheProseFixtureToItsWriterAndReader(t *testing.T) {
 	}
 }
 
-// TestSelectSuitesABinScriptSelectsEveryHarness covers bin/: a change there
+// TestSelectABinScriptSelectsEveryHarness covers bin/: a change there
 // can break any of the harnesses that test the module's scripts, and the
 // repo-scans suite reads the Go sources there.
-func TestSelectSuitesABinScriptSelectsEveryHarness(t *testing.T) {
+func TestSelectABinScriptSelectsEveryHarness(t *testing.T) {
 	// Act.
-	got := SelectSuites([]string{"bin/background.sh"})
+	got := Select([]string{"bin/background.sh"})
 
 	// Assert.
 	want := strings.Join(inRosterOrder(setOf(append(roster.Harnesses(), "testrun", "shellcheck", "repo-scans"))), ",")
@@ -353,16 +353,8 @@ func TestSelectSuitesABinScriptSelectsEveryHarness(t *testing.T) {
 	}
 }
 
-// TestAllSuitesIsTheRunnersRoster covers the drift this list once had: it is
-// the runner's own roster, in its order.
-func TestAllSuitesIsTheRunnersRoster(t *testing.T) {
-	if strings.Join(AllSuites, ",") != strings.Join(roster.Names(), ",") {
-		t.Fatalf("AllSuites = %v, want the roster %v", AllSuites, roster.Names())
-	}
-}
-
-// TestSelectSuitesSelectsNothing covers every change that runs no suite.
-func TestSelectSuitesSelectsNothing(t *testing.T) {
+// TestSelectSelectsNothing covers every change that runs no suite.
+func TestSelectSelectsNothing(t *testing.T) {
 	tests := []struct {
 		name  string
 		paths []string
@@ -381,7 +373,7 @@ func TestSelectSuitesSelectsNothing(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			// Act.
-			got := SelectSuites(tc.paths)
+			got := Select(tc.paths)
 
 			// Assert.
 			if !got.Empty() {
@@ -391,11 +383,11 @@ func TestSelectSuitesSelectsNothing(t *testing.T) {
 	}
 }
 
-// TestSelectSuitesNamesWhyNothingRuns covers the empty selection's reason: it
+// TestSelectNamesWhyNothingRuns covers the empty selection's reason: it
 // names the paths that select nothing.
-func TestSelectSuitesNamesWhyNothingRuns(t *testing.T) {
+func TestSelectNamesWhyNothingRuns(t *testing.T) {
 	// Act.
-	got := SelectSuites([]string{"docs/USER-GUIDE.md"})
+	got := Select([]string{"docs/USER-GUIDE.md"})
 
 	// Assert.
 	if !strings.Contains(got.Reason, "docs/USER-GUIDE.md") || !strings.Contains(got.Reason, "select no suite") {
@@ -403,16 +395,16 @@ func TestSelectSuitesNamesWhyNothingRuns(t *testing.T) {
 	}
 }
 
-// TestFullSelectionIsEverySuiteAFullRunRuns covers the unread change's
+// TestFullIsEverySuiteAFullRunRuns covers the unread change's
 // answer: every suite a full run runs, and not the roster's coverage-only or
 // named-only suites.
-func TestFullSelectionIsEverySuiteAFullRunRuns(t *testing.T) {
+func TestFullIsEverySuiteAFullRunRuns(t *testing.T) {
 	// Act.
-	got := FullSelection("the paths could not be read")
+	got := Full("the paths could not be read")
 
 	// Assert.
-	if !got.Full || strings.Join(got.Suites, ",") != strings.Join(FullRunSuites, ",") || got.Empty() {
-		t.Fatalf("FullSelection = %+v, want every suite a full run runs", got)
+	if !got.Full || strings.Join(got.Suites, ",") != strings.Join(fullRunSuites, ",") || got.Empty() {
+		t.Fatalf("Full = %+v, want every suite a full run runs", got)
 	}
 }
 
@@ -440,11 +432,11 @@ func TestFullRunSuitesAreTheRosterLessTheConditionalSuites(t *testing.T) {
 			}
 
 			// Act.
-			got := slices.Contains(FullRunSuites, tt.suite)
+			got := slices.Contains(fullRunSuites, tt.suite)
 
 			// Assert.
 			if got != tt.want {
-				t.Fatalf("FullRunSuites holds %q: %v, want %v", tt.suite, got, tt.want)
+				t.Fatalf("fullRunSuites holds %q: %v, want %v", tt.suite, got, tt.want)
 			}
 		})
 	}
@@ -455,15 +447,15 @@ func TestFullRunSuitesAreTheRosterLessTheConditionalSuites(t *testing.T) {
 				want = append(want, name)
 			}
 		}
-		if strings.Join(FullRunSuites, ",") != strings.Join(want, ",") {
-			t.Fatalf("FullRunSuites = %v, want %v", FullRunSuites, want)
+		if strings.Join(fullRunSuites, ",") != strings.Join(want, ",") {
+			t.Fatalf("fullRunSuites = %v, want %v", fullRunSuites, want)
 		}
 	})
 }
 
-// TestSelectSuitesReportsInRosterOrder covers the ordering contract: a
+// TestSelectReportsInRosterOrder covers the ordering contract: a
 // selection reads the way bin/test-all.sh runs.
-func TestSelectSuitesReportsInRosterOrder(t *testing.T) {
+func TestSelectReportsInRosterOrder(t *testing.T) {
 	// Arrange: paths given in the reverse of the roster's order.
 	paths := []string{
 		"webapp/src/App.tsx",
@@ -471,7 +463,7 @@ func TestSelectSuitesReportsInRosterOrder(t *testing.T) {
 	}
 
 	// Act.
-	got := SelectSuites(paths)
+	got := Select(paths)
 
 	// Assert.
 	if strings.Join(got.Suites, ",") != "build-frontend-harness,ert,ert-rules,repo-scans,webapp,webapp-rules,webapp-webkit,byte-compile,e2e-kit,e2e" {
@@ -479,14 +471,14 @@ func TestSelectSuitesReportsInRosterOrder(t *testing.T) {
 	}
 }
 
-// TestSelectSuitesBoundsTheReason covers the reason's bound: it explains rather
+// TestSelectBoundsTheReason covers the reason's bound: it explains rather
 // than dumping every path.
-func TestSelectSuitesBoundsTheReason(t *testing.T) {
+func TestSelectBoundsTheReason(t *testing.T) {
 	// Arrange: more unmapped paths than the reason names.
 	paths := []string{"a/1", "a/2", "a/3", "a/4", "a/5", "a/6", "a/7", "a/8"}
 
 	// Act.
-	got := SelectSuites(paths)
+	got := Select(paths)
 
 	// Assert.
 	if !strings.Contains(got.Reason, "and 2 more") {

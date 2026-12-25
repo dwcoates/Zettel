@@ -780,11 +780,9 @@ type Deps struct {
 	// is appended. WORKSPACE is the requesting workspace's name, which the
 	// run names itself by in the RAM disk seat it holds.
 	TestCommand func(tree, script, workspace string) []string
-	// RuleSuites answers the repository's rule suites, by roster name
-	// (roster.RuleSuites): what the gate runs first, before the rest of its
-	// selection and in the same tests round (gatePhases). None means the gate
-	// runs its selection in one stage.
-	RuleSuites func() []string
+	// SelectRunner runs the tested tree's own test script to ask which suites
+	// its gate runs (suiteselect.go).
+	SelectRunner HookScriptRunner
 	// HandoverCheck runs the gate's handover check (handovercheck.Checker.Check,
 	// handovergate.go): once a landing's suites pass, the target tip's build
 	// and the branch's are run through one handover against one state file.

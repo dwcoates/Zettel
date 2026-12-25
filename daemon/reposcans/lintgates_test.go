@@ -9,7 +9,7 @@ import (
 	"testing"
 	"zettel/daemon/reposcans/internal/repofiles"
 
-	"zettel/daemon/internal/merge"
+	"zettel/testrun/gatesuites"
 	"zettel/testrun/roster"
 )
 
@@ -57,7 +57,7 @@ func TestEveryShellScriptSelectsTheShellcheckSuite(t *testing.T) {
 
 	for _, file := range files {
 		// Act.
-		got := merge.SelectSuites([]string{file})
+		got := gatesuites.Select([]string{file})
 
 		// Assert.
 		if !got.Full && !slices.Contains(got.Suites, "shellcheck") {
@@ -91,7 +91,7 @@ func TestEveryByteCompiledSourceSelectsTheByteCompileSuite(t *testing.T) {
 
 	for _, path := range paths {
 		// Act.
-		got := merge.SelectSuites([]string{path})
+		got := gatesuites.Select([]string{path})
 
 		// Assert.
 		if !got.Full && !slices.Contains(got.Suites, "byte-compile") {

@@ -1,8 +1,8 @@
 // Package roster is THE list of Zettel test suites: the names
 // bin/test-all.sh's --suites accepts and the merge gate selects from. It is
-// the one place the list lives; the runner (zettel/testrun) and the merge
-// gate (zettel's internal/merge) both import it, so the two can no
-// longer drift apart the way a hand-copied list did.
+// the one place the list lives, and only the runner's module imports it: the
+// merge gate (zettel's internal/merge) asks the tree it tests what to run
+// (zettel/testrun/gatesuites), so it never names a suite that tree lacks.
 package roster
 
 import (

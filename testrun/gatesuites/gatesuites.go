@@ -1,4 +1,9 @@
-package merge
+// Package gatesuites decides which of this tree's suites the merge queue's
+// test gate runs for one merge, from the paths the merge changes. It is part of
+// the runner, so the gate asks the TESTED tree (`testrun select`, through the
+// tree's bin/test-all.sh) and every suite name it hands the runner comes from
+// the runner's own roster.
+package gatesuites
 
 import (
 	"fmt"
@@ -38,29 +43,19 @@ import (
 // directory to the module makes the gate more conservative, never less, and
 // forgetting to map one costs time rather than correctness.
 
-// AllSuites is the test runner's roster (zettel/testrun/roster), in roster
-// order. A selection is reported in this order, so it reads the way the run
-// reports. It IS the runner's list, imported rather than copied: a copy
-// drifted seven suites behind it.
-var AllSuites = roster.Names()
+// fullRunSuites are the suites a full run runs, in roster order: the roster
+// less the suites that run only in a coverage run or only when named. A full
+// selection names THESE and never the whole roster: the gate's rest round names
+// its suites with --suites, and the runner refuses a named coverage-only suite
+// outside a coverage run (naming it and running nothing would read as a pass),
+// so a round naming the whole roster ran nothing.
+var fullRunSuites = fullRunOf(roster.Suites)
 
-// FullRunSuites are the suites a full run runs, in roster order: the roster
-// less the suites that run only in a coverage run or only when named. A
-// full selection names THESE and never AllSuites: the gate's rest round
-// names its suites with --suites, and the runner refuses a named
-// coverage-only suite outside a coverage run (naming it and running nothing
-// would read as a pass), so a round naming the whole roster ran nothing.
-var FullRunSuites = fullRunSuites()
-
-func fullRunSuites() []string {
+func fullRunOf(suites []roster.Suite) []string {
 	var names []string
-	for _, name := range roster.Names() {
-		s, ok := roster.Lookup(name)
-		if !ok {
-			panic(fmt.Sprintf("merge: roster.Names holds %q, which roster.Lookup does not know", name))
-		}
+	for _, s := range suites {
 		if s.Runs == roster.RunsAlways {
-			names = append(names, name)
+			names = append(names, s.Name)
 		}
 	}
 	return names
@@ -275,13 +270,13 @@ var suiteRules = []suiteRule{
 // complete; the daemon log carries the full list.
 const maxReasonPaths = 6
 
-// SuiteSelection is the gate's decision for one merge.
-type SuiteSelection struct {
-	// Suites are the selected suite names, in AllSuites order. It holds every
-	// suite a full run runs (FullRunSuites) when Full is true, so a caller
-	// never has to special-case the conservative answer into an empty
-	// argument list. It is EMPTY when nothing
-	// the merge changed is something a suite tests: the gate then runs nothing.
+// Selection is the gate's decision for one merge.
+type Selection struct {
+	// Suites are the selected suite names, in roster order. It holds every
+	// suite a full run runs when Full is true, so a caller never has to
+	// special-case the conservative answer into an empty argument list. It is
+	// EMPTY when nothing the merge changed is something a suite tests: the
+	// gate then runs nothing.
 	Suites []string
 	// Full reports that the complete set was chosen, because a touched module
 	// path matched no rule, a path can invalidate any suite, or no paths could
@@ -293,7 +288,7 @@ type SuiteSelection struct {
 }
 
 // Empty reports that the selection runs no suite at all.
-func (s SuiteSelection) Empty() bool { return !s.Full && len(s.Suites) == 0 }
+func (s Selection) Empty() bool { return !s.Full && len(s.Suites) == 0 }
 
 // matches reports whether one repository-relative path falls under this rule.
 func (r suiteRule) matches(path string) bool {
@@ -311,14 +306,15 @@ func (r suiteRule) matches(path string) bool {
 	return false
 }
 
-// FullSelection is the conservative answer for a change whose paths could not
-// be read: a gate that narrowed itself on an unread change would be narrowing
-// on nothing. It names the suites a full run runs (FullRunSuites).
-func FullSelection(reason string) SuiteSelection {
-	return SuiteSelection{Suites: append([]string(nil), FullRunSuites...), Full: true, Reason: reason}
+// Full is the conservative answer, for a caller that needs every suite a full
+// run runs: a change whose paths could not be read (a gate that narrowed itself
+// on an unread change would be narrowing on nothing), or a run of the whole
+// gate.
+func Full(reason string) Selection {
+	return Selection{Suites: append([]string(nil), fullRunSuites...), Full: true, Reason: reason}
 }
 
-// SelectSuites decides which suites the gate runs for a change touching paths.
+// Select decides which suites the gate runs for a change touching paths.
 //
 // It is a pure function of the path set, so the decision is reproducible from
 // the merge's own record: the same paths always select the same suites, in the
@@ -326,11 +322,11 @@ func FullSelection(reason string) SuiteSelection {
 //
 // AN EMPTY PATH SET SELECTS NOTHING: the branch changes nothing against the
 // tip it stands on, so there is nothing for a suite to testify about. A path
-// set that could not be READ is not empty; the caller answers FullSelection
-// for it.
-func SelectSuites(paths []string) SuiteSelection {
+// set that could not be READ is not empty; the caller asks for every suite
+// instead.
+func Select(paths []string) Selection {
 	if len(paths) == 0 {
-		return SuiteSelection{Reason: "the branch changes no path against the tip it stands on, so no suite runs"}
+		return Selection{Reason: "the branch changes no path against the tip it stands on, so no suite runs"}
 	}
 	selected := map[string]bool{}
 	var unmapped []string
@@ -342,20 +338,20 @@ func SelectSuites(paths []string) SuiteSelection {
 			continue
 		}
 		if rule.Full {
-			return FullSelection(fmt.Sprintf("%s can invalidate any suite, so every suite runs", path))
+			return Full(fmt.Sprintf("%s can invalidate any suite, so every suite runs", path))
 		}
 		for _, suite := range rule.Suites {
 			selected[suite] = true
 		}
 	}
 	if len(unmapped) > 0 {
-		return FullSelection(fmt.Sprintf("%s map to no known blast radius, so every suite runs", namePaths(unmapped)))
+		return Full(fmt.Sprintf("%s map to no known blast radius, so every suite runs", namePaths(unmapped)))
 	}
 	suites := inRosterOrder(selected)
 	if len(suites) == 0 {
-		return SuiteSelection{Reason: fmt.Sprintf("%s select no suite: documentation, or paths outside Zettel that no suite reads", namePaths(paths))}
+		return Selection{Reason: fmt.Sprintf("%s select no suite: documentation, or paths outside Zettel that no suite reads", namePaths(paths))}
 	}
-	return SuiteSelection{Suites: suites,
+	return Selection{Suites: suites,
 		Reason: fmt.Sprintf("%s select %s", namePaths(paths), strings.Join(suites, ", "))}
 }
 
@@ -372,7 +368,7 @@ func ruleFor(path string) (suiteRule, bool) {
 // inRosterOrder renders a selected set in roster order.
 func inRosterOrder(selected map[string]bool) []string {
 	var out []string
-	for _, suite := range AllSuites {
+	for _, suite := range roster.Names() {
 		if selected[suite] {
 			out = append(out, suite)
 		}
@@ -398,16 +394,12 @@ func namePaths(paths []string) string {
 }
 
 // validateSuites refuses a name the roster does not declare, at selection
-// time. The script would refuse it at run time, and a gate that discovers its
-// own roster drift by failing a merge has told the user nothing useful.
+// time. The runner would refuse it at run time, and a gate that discovers its
+// own roster drift by failing a run has told the user nothing useful.
 func validateSuites(suites []string) error {
-	known := map[string]bool{}
-	for _, suite := range AllSuites {
-		known[suite] = true
-	}
 	for _, suite := range suites {
-		if !known[suite] {
-			return fmt.Errorf("merge: %q is not a suite the test runner's roster declares", suite)
+		if _, ok := roster.Lookup(suite); !ok {
+			return fmt.Errorf("gatesuites: %q is not a suite the roster declares", suite)
 		}
 	}
 	return nil

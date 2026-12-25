@@ -1306,3 +1306,26 @@ func TestEveryInLineReadGoesThroughInLine(t *testing.T) {
 		t.Fatalf("the in-line rule is spelled at %v, want only inLine itself (steps.go)", sites)
 	}
 }
+
+// The daemon compiles in no suite list: a gate's suites are the tested tree's
+// (internal/merge asks it, suiteselect.go). A compiled copy could not gate a
+// branch that removes, renames or adds a suite.
+func TestNoDaemonSourceCompilesInTheSuiteRoster(t *testing.T) {
+	// Arrange
+	root := sourcescan.DaemonRoot(t)
+	var imports []string
+
+	// Act
+	sourcescan.EachDaemonSource(t, root, nil, func(fset *token.FileSet, file *ast.File) {
+		for _, spec := range file.Imports {
+			if path := strings.Trim(spec.Path.Value, `"`); path == "zettel/testrun/roster" || path == "zettel/testrun/gatesuites" {
+				imports = append(imports, fset.Position(spec.Pos()).String())
+			}
+		}
+	})
+
+	// Assert
+	if len(imports) != 0 {
+		t.Fatalf("the daemon compiles in a suite list at %v; ask the tested tree instead", imports)
+	}
+}
