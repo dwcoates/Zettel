@@ -380,7 +380,7 @@ func (r *run) landedAt(ctx context.Context, log dlog.Logger, op string) time.Tim
 	now := r.o.deps.Now()
 	mode, err := r.o.deps.DB.QueueBatchingOf(ctx, r.repo)
 	if err != nil {
-		log.Error(op, "could not read whether the merge landed in a batch; its landing is stamped with its conclusion", dlog.Context{"workspace": string(r.ws), "error": err.Error()})
+		log.Error(op, "could not read whether the merge landed in a batch; its landing is stamped with its conclusion", dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "error": err.Error()})
 		return now
 	}
 	if mode.Batch.Landed() && mode.Batch.Has(r.ws) && !mode.Batch.LandedAt.IsZero() {

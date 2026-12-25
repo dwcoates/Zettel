@@ -59,9 +59,9 @@ func (s *store) SetQueueLabel(ctx context.Context, id WorkspaceID, label *QueueL
 // queueLabelFields names a label's write in its records.
 func queueLabelFields(id WorkspaceID, label *QueueLabel) dlog.Context {
 	if label == nil {
-		return dlog.Context{"workspace": string(id), "queue_label": ""}
+		return dlog.Context{dlog.KeyWorkspaceID: string(id), "queue_label": ""}
 	}
-	return dlog.Context{"workspace": string(id), "queue_label": label.Word, "queue_label_since": label.Since}
+	return dlog.Context{dlog.KeyWorkspaceID: string(id), "queue_label": label.Word, "queue_label_since": label.Since}
 }
 
 // writeQueueLabel is the label's one write.
