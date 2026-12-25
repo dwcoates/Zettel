@@ -439,6 +439,21 @@ func (k *Keeper) sendBeat(ctx context.Context, ws ids.WorkspaceID, now time.Time
 		k.keepLiveFailed(ws, "owes_no_keepalive", owesNoKeepalive("the conversation the session runs has no warm cache to keep; only its parked conversation's keep-alive was sent"), true)
 		return
 	}
+	// NEVER UNDER A PARK, NOR A PARK UNDER IT (flight.go): the workspace is
+	// claimed before the shim is asked.
+	if !k.flights.begin(ws, now) {
+		observe(BeatOutcomeNotServed)
+		log.Info(opDrive, "the session is being parked; its keep-alive is asked again shortly", dlog.Merge(fields, dlog.Context{"retry_in": BeatRetry.String()}))
+		k.beats[ws] = now.Add(BeatRetry)
+		return
+	}
+	// ONE THAT WAS NOT SENT IS OVER AT ONCE. One that was is over once its
+	// answer settles, and so is an earlier one still awaited here.
+	defer func() {
+		if _, awaiting := k.answering[ws]; !awaiting {
+			k.flightOver(ws)
+		}
+	}()
 	var answer *shimv1.SendKeepaliveSuccess
 	if remoteLife, ok := life.(*remote.Lifecycle); ok {
 		answer, err = remoteLife.KeepAlive(ctx)
@@ -510,6 +525,9 @@ func (k *Keeper) sendBeat(ctx context.Context, ws ids.WorkspaceID, now time.Time
 			k.awaitAnswer(log, ws, now, fields, !standDown)
 		case withinGrace:
 			log.Log(dlog.LevelInfo, opDrive, logsite.Msg(withinGraceRule), dlog.Merge(fields, dlog.Context{"idle_since": idleSince}))
+			// ITS ANSWER IS AWAITED ALL THE SAME, so a park asked for within
+			// the grace waits for it too (flight.go).
+			k.awaitAnswer(log, ws, now, fields, true)
 		default:
 			// NEVER UNDER ITS OWN KEEP-ALIVE (answer.go): the stand-down waits
 			// for the vendor's answer.

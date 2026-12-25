@@ -12,6 +12,7 @@ import (
 	shimv1 "zettel/proto/shim/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/wsm"
 )
@@ -158,5 +159,75 @@ func TestTheBeatThatReachesTheBreakEvenIsTheRunsLast(t *testing.T) {
 	// Assert
 	if h.shim.beats != 1 || h.db.coldMarks != 1 {
 		t.Fatalf("beats = %d, cold marks = %d; want the run's last beat sent and no more, its cache marked cold", h.shim.beats, h.db.coldMarks)
+	}
+}
+
+func TestScheduleHoldsARunToTheCapItIsGiven(t *testing.T) {
+	tests := []struct {
+		name  string
+		cap   int
+		beats int
+		armed bool
+	}{
+		{name: "a run past the production cap beats under a larger one", cap: 1000, beats: KeepaliveRunCap + 5, armed: true},
+		{name: "a run at a smaller cap owes no keep-alive", cap: 3, beats: 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t, running(tt.beats))
+			h.keeper.deps.RunCap = tt.cap
+
+			// Act
+			h.keeper.schedule(context.Background(), theWorkspace, "test")
+
+			// Assert
+			if _, armed := h.keeper.beats[theWorkspace]; armed != tt.armed {
+				t.Fatalf("beat armed = %v, want %v", armed, tt.armed)
+			}
+		})
+	}
+}
+
+func TestRunCapFromEnv(t *testing.T) {
+	tests := []struct {
+		name    string
+		forbid  string
+		value   string
+		want    int
+		wantErr string
+	}{
+		{name: "no seam leaves the production cap", want: KeepaliveRunCap},
+		{name: "a live daemon handed the seam refuses to boot", value: "1000", wantErr: "test-run seam"},
+		{name: "a test-run daemon honors the seam", forbid: "1", value: "1000", want: 1000},
+		{name: "a value that is not a count is refused", forbid: "1", value: "lots", wantErr: "is not a count of keep-alives"},
+		{name: "a count of none is refused", forbid: "1", value: "0", wantErr: "is not a positive count"},
+		{name: "a negative count is refused", forbid: "1", value: "-5", wantErr: "is not a positive count"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			t.Setenv(envc.EnvForbidVendorCalls, tt.forbid)
+			getenv := func(key string) string {
+				if key == EnvTestKeepaliveRunCap {
+					return tt.value
+				}
+				return ""
+			}
+
+			// Act
+			got, err := RunCapFromEnv(envc.Load(), getenv)
+
+			// Assert
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("RunCapFromEnv = %v, %v; want an error containing %q", got, err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tt.want {
+				t.Fatalf("RunCapFromEnv = %v, %v; want %v", got, err, tt.want)
+			}
+		})
 	}
 }

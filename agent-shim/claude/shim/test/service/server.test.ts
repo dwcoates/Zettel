@@ -14,13 +14,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotImplementedEngine } from "../../src/engine/engine.js";
-import { shimv1 } from "../../src/proto.js";
+import { conversationv1, shimv1 } from "../../src/proto.js";
+import { killSessionRefused } from "../../src/service/failures.js";
 import { shimRoutes } from "../../src/service/routes.js";
 import {
   HTTP2_PREFACE,
   bindingPathOf,
   flushStreamHead,
-  endingRpc,
   isStreamingContentType,
   probeSocket,
   recordStreamReset,
@@ -467,18 +467,6 @@ describe("standing streams", () => {
   });
 });
 
-describe("endingRpc", () => {
-  it.each(["KillSession", "DetachSession", "StartSession"])("names the %s rpc", (rpc) => {
-    // Arrange, Act, Assert.
-    expect(endingRpc(`/shim.v1.Shim/${rpc}`)).toBe(rpc);
-  });
-
-  it("does not name another rpc", () => {
-    // Arrange, Act, Assert.
-    expect(endingRpc("/shim.v1.Shim/KillTurn")).toBeUndefined();
-  });
-});
-
 /** An engine whose KillSession answers an ended session. */
 function killingEngine(): NotImplementedEngine {
   const engine = new NotImplementedEngine();
@@ -554,6 +542,119 @@ describe("waiting for the daemon to hang up", () => {
 
     // Act, Assert.
     await expect(server.hungUp("DetachSession")).rejects.toThrow(/no DetachSession was served/);
+  });
+});
+
+/** An engine that refuses its first KillSession as live and ends on the next. */
+function refusingThenKillingEngine(): NotImplementedEngine {
+  const engine = killingEngine();
+  const kill = engine.killSession.bind(engine);
+  let refusals = 0;
+  engine.killSession = async (): Promise<shimv1.KillSessionResponse> =>
+    refusals++ === 0
+      ? killSessionRefused({ kind: "live", live: create(conversationv1.SessionLiveSchema, {}) }, "busy")
+      : kill();
+  return engine;
+}
+
+describe("a call the shim refused", () => {
+  it("never holds the exit, though its caller stays connected", async () => {
+    // Arrange: one daemon is refused and keeps its connection for good, as one
+    // that handed the shim over did (2026-12-24); its successor ends the shim.
+    const sock = socketPath();
+    const server = await serve(sock, shimRoutes(refusingThenKillingEngine()));
+    started.push(server);
+    await client(sock, "2").killSession(create(shimv1.KillSessionRequestSchema, {}));
+    await client(sock, "2").killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
+    const [predecessor, successor] = dialed;
+    const hungUp = server.hungUp("KillSession");
+
+    // Act.
+    successor?.destroy();
+    await hungUp;
+
+    // Assert.
+    expect(predecessor?.destroyed).toBe(false);
+  });
+
+  it("leaves nothing to wait for when no later call ended the shim", async () => {
+    // Arrange.
+    const sock = socketPath();
+    const server = await serve(sock, shimRoutes(refusingThenKillingEngine()));
+    started.push(server);
+    await client(sock, "2").killSession(create(shimv1.KillSessionRequestSchema, {}));
+
+    // Act, Assert.
+    await expect(server.hungUp("KillSession")).rejects.toThrow(/no KillSession was served that could end this shim/);
+  });
+
+  it("still holds the exit for the accepted call on that same connection", async () => {
+    // Arrange.
+    const sock = socketPath();
+    const server = await serve(sock, shimRoutes(refusingThenKillingEngine()));
+    started.push(server);
+    const daemon = client(sock, "2");
+    await daemon.killSession(create(shimv1.KillSessionRequestSchema, {}));
+    await daemon.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
+    let resolved = false;
+    const hungUp = server.hungUp("KillSession").then(() => {
+      resolved = true;
+    });
+
+    // Act: a further answer proves the event loop turned past any settling.
+    await daemon.killSession(create(shimv1.KillSessionRequestSchema, { force: true }));
+
+    // Assert.
+    expect(resolved).toBe(false);
+    for (const socket of dialed) socket.destroy();
+    await hungUp;
+  });
+});
+
+describe("a request that never reached its handler", () => {
+  it("is not a call the exit waits on", async () => {
+    // Arrange.
+    const sock = socketPath();
+    const server = await serve(sock, shimRoutes(killingEngine()));
+    started.push(server);
+
+    // Act: a KillSession whose body is no message at all.
+    const status = await new Promise<number | undefined>((resolve, reject) => {
+      const request = httpRequest(
+        { socketPath: sock, path: "/shim.v1.Shim/KillSession", method: "POST", headers: { "content-type": "application/json" } },
+        (response) => {
+          response.resume();
+          resolve(response.statusCode);
+        },
+      );
+      request.once("error", reject);
+      request.end("{not json");
+    });
+
+    // Assert.
+    expect(status).toBe(400);
+    await expect(server.hungUp("KillSession")).rejects.toThrow(/no KillSession was served/);
+  });
+});
+
+describe("what the shim says about the wait", () => {
+  it("records that it waits before the daemon hangs up", async () => {
+    // Arrange.
+    const sock = socketPath();
+    const server = await serve(sock, shimRoutes(killingEngine()));
+    started.push(server);
+    await client(sock, "2").killSession(create(shimv1.KillSessionRequestSchema, {}));
+    const from = logSinkMark();
+
+    // Act.
+    const hungUp = server.hungUp("KillSession");
+
+    // Assert.
+    await untilLogged(from, (records) =>
+      records.some((record) => record.message === "waiting for the daemon to hang up on the session's last call"),
+    );
+    for (const socket of dialed) socket.destroy();
+    await hungUp;
   });
 });
 

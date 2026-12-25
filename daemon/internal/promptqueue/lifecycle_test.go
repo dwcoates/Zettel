@@ -565,6 +565,87 @@ func TestOnTurnAdoptedStillGivesTheRosterTheTurnWhenTheRowWriteFails(t *testing.
 	}
 }
 
+// TestOnTurnHeldAtAttachRecordsAMissingRow covers a turn the shim adopted while
+// no daemon watched: its row is written open, as the shim states it, so its
+// close finds a row to stamp.
+func TestOnTurnHeldAtAttachRecordsAMissingRow(t *testing.T) {
+	startedAt := time.Date(2026, 12, 23, 22, 47, 24, 0, time.UTC)
+	tests := []struct {
+		name       string
+		held       sessionwatcher.AdoptedTurn
+		wantOrigin conversationv1.PromptOrigin
+		wantStart  *time.Time
+	}{
+		{"stated by the shim", sessionwatcher.AdoptedTurn{Turn: "held-turn", Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_REMOTE_CONTROL, StartedAt: &startedAt},
+			conversationv1.PromptOrigin_PROMPT_ORIGIN_REMOTE_CONTROL, &startedAt},
+		{"held by a shim that states no adopted turns", sessionwatcher.AdoptedTurn{Turn: "held-turn"},
+			conversationv1.PromptOrigin_PROMPT_ORIGIN_VENDOR_STARTED, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			// Act
+			h.q.OnTurnHeldAtAttach(theWorkspace, tt.held)
+			// Assert
+			got, ok := h.db.turns["held-turn"]
+			if !ok || got.Origin != tt.wantOrigin.String() || got.Close != nil || got.StartedAt.IsZero() {
+				t.Fatalf("row = %+v (written %v), want an open %s row with a start", got, ok, tt.wantOrigin)
+			}
+			if tt.wantStart != nil && !got.StartedAt.Equal(*tt.wantStart) {
+				t.Fatalf("started = %s, want the shim's own %s", got.StartedAt, tt.wantStart)
+			}
+		})
+	}
+}
+
+// TestOnTurnHeldAtAttachLeavesAnExistingRow covers the row a handover's
+// predecessor wrote after the attach read the open rows.
+func TestOnTurnHeldAtAttachLeavesAnExistingRow(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.db.turns["held-turn"] = &wsm.Turn{ID: "held-turn", Workspace: theWorkspace, Text: "as written"}
+	// Act
+	h.q.OnTurnHeldAtAttach(theWorkspace, sessionwatcher.AdoptedTurn{Turn: "held-turn"})
+	// Assert
+	if got := h.db.turns["held-turn"]; got.Text != "as written" || got.Origin != "" {
+		t.Fatalf("row = %+v, want it as the predecessor wrote it", got)
+	}
+}
+
+// TestOnTurnHeldAtAttachRecordsAStoreFailureAtError covers both error paths:
+// each is loud and writes no row.
+func TestOnTurnHeldAtAttachRecordsAStoreFailureAtError(t *testing.T) {
+	tests := []struct {
+		name string
+		fail func(*fakeDB)
+	}{
+		{"the row cannot be read", func(d *fakeDB) { d.turnErr = errors.New("the store is down") }},
+		{"the row cannot be written", func(d *fakeDB) { d.putTurnErr = errors.New("the store is down") }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			tt.fail(h.db)
+			before := len(h.log.Records())
+			// Act
+			h.q.OnTurnHeldAtAttach(theWorkspace, sessionwatcher.AdoptedTurn{Turn: "held-turn"})
+			// Assert
+			if _, written := h.db.turns["held-turn"]; written {
+				t.Fatal("a row was written through a failing store")
+			}
+			for _, record := range h.log.Records()[before:] {
+				if record.Level == "error" && record.Operation == opTurnAdopted &&
+					record.Context["cause"] == "the store is down" && record.Context["turn"] == "held-turn" {
+					return
+				}
+			}
+			t.Fatalf("records = %+v, want an error %s naming the turn and the cause", h.log.Records()[before:], opTurnAdopted)
+		})
+	}
+}
+
 // ANOTHER TURN ALREADY RUNS. A turn end arriving after a vendor-started turn was
 // adopted (or another turn delivered) must not treat the session as free.
 

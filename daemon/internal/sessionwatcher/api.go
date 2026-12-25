@@ -455,6 +455,14 @@ type LifecycleSink interface {
 	// the lock, like OnTurnEnded, and always BEFORE that turn's own
 	// OnTurnEnded.
 	OnTurnAdopted(ws ids.WorkspaceID, adopted AdoptedTurn)
+	// OnTurnHeldAtAttach hands over one turn the session's facts name as
+	// running or waiting that had no open row when this watcher attached. A
+	// turn a queue delivers is recorded before the shim is sent it, so one
+	// with no row was adopted by the shim while no daemon watched, and its row
+	// is the queue's to write now. The views already stand it
+	// (OnTurnRunningAtAttach), so nothing else is owed. Told off the lock, and
+	// always BEFORE that turn's own OnTurnEnded.
+	OnTurnHeldAtAttach(ws ids.WorkspaceID, held AdoptedTurn)
 	// OnTurnsEndedUnobserved hands over the turns an adoption found open that
 	// the adopted shim's own facts say are no longer in flight: each ended
 	// while no daemon was watching. They were never this watcher's turn in
@@ -963,13 +971,19 @@ func Start(ctx context.Context, ws ids.WorkspaceID, client shimclient.Client, se
 	return w, err
 }
 
-// AdoptedTurn is a turn the shim adopted, as its prompt row announced it.
+// AdoptedTurn is a turn the shim adopted, as its prompt row announced it or,
+// for one found held at attach, as the session's facts state it.
 type AdoptedTurn struct {
 	// Turn is the turn the shim minted.
 	Turn ids.TurnID
 	// Origin is the prompt row's origin, one promptorigin.Adopted names.
+	// UNSPECIFIED only for a turn held at attach by a shim that predates
+	// SessionStarted.adopted_turns.
 	Origin conversationv1.PromptOrigin
 	// Said is what the prompt row says: the claude.ai prompt's text for a
 	// REMOTE_CONTROL turn, nothing for a VENDOR_STARTED one.
 	Said *conversationv1.UserSaid
+	// StartedAt is when the shim adopted the turn, stated only for one held at
+	// attach; nil means it is starting now, or the shim did not say.
+	StartedAt *time.Time
 }

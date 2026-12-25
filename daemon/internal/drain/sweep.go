@@ -413,6 +413,22 @@ func (c *controller) parkOrdinary(ctx context.Context, log dlog.Logger, life *or
 		return parkDeferred
 	}
 
+	// A KEEP-ALIVE IN FLIGHT IS NEVER CUT, whichever owner asks for the park:
+	// the shim acks the directive under one, and the cache would then lapse at
+	// its old anchor (cachelapse flight.go). None goes out until the hold's
+	// release, once the shim is gone.
+	releaseKeepalives, sent, err := c.deps.HoldKeepalives(ctx, ws)
+	if err != nil {
+		readFailed(log, why.op, logsite.Msg("could not read whether a keep-alive is in flight; the park is not taken"),
+			logsite.Msg("the read of whether a keep-alive is in flight was cut; the park is not taken"), fields, err)
+		return parkFailed
+	}
+	if releaseKeepalives == nil {
+		log.Info(why.op, "a keep-alive is in flight; deferring the park until it settles", dlog.Merge(fields, dlog.Context{"keepalive_sent": sent}))
+		return parkDeferred
+	}
+	defer releaseKeepalives()
+
 	directive, cancelDirective := context.WithTimeout(ctx, c.deps.StandBound)
 	answer, err := c.deps.Stand.Hibernate(directive, ws)
 	cancelDirective()

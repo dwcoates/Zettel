@@ -123,7 +123,12 @@ func (k *Keeper) answersDue(ctx context.Context) {
 		words := k.answerWords(ws,
 			logsite.Msg("the keep-alive went unanswered past its bound; its session is stood down, and the cache lapses at its old anchor"),
 			logsite.Msg("the keep-alive went unanswered past its bound; its session stays up, and the cache lapses at its old anchor"))
-		if outage, down := k.outageOver(sent); down {
+		if _, served := k.deps.Shim(ws); !served {
+			// ANOTHER DAEMON SERVES IT NOW, and hears the answer in this
+			// one's place (HoldForPark).
+			level = dlog.LevelInfo
+			words = logsite.Msg("the keep-alive's session is no longer served here; its answer is not awaited further")
+		} else if outage, down := k.outageOver(sent); down {
 			level = dlog.LevelInfo
 			words = k.answerWords(ws,
 				logsite.Msg("the keep-alive went unanswered past its bound while the network was down; its session is stood down, and the cache lapses at its old anchor"),
@@ -165,7 +170,11 @@ func (k *Keeper) settleAnswer(ctx context.Context, ws ids.WorkspaceID, sent time
 	delete(k.answerBy, ws)
 	delete(k.answerKeepsUp, ws)
 	k.keepLiveAnswered(ws, ack, standDown)
+	k.flightOver(ws)
 	if !standDown {
+		// WHO STANDS IT DOWN IS DECIDED AFRESH: the idle park arms nothing
+		// while an answer is awaited (ownIdle).
+		k.schedule(ctx, ws, "its keep-alive settled")
 		return
 	}
 	k.deps.CycleDown(ws, sent, k.stoodDownThen(ws))

@@ -287,6 +287,7 @@ import {
   buildPrompt,
   textSaid,
   type BashWatch,
+  type AdoptedOpenTurn,
   type OpenTurn,
   type SessionContext,
 } from "./turn.js";
@@ -3339,11 +3340,17 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * `promptVendorUuid` answers verbatim, so a rollback finds the prompt by
    * its turn as it finds one the shim sent; any other is shim-minted.
    */
-  function mintAdoptedTurn(spendCause: conversationv1.VendorCallCause, remote?: RemotePrompt): OpenTurn {
+  function mintAdoptedTurn(spendCause: conversationv1.VendorCallCause, remote?: RemotePrompt): AdoptedOpenTurn {
     // NOT `newUuid`: that minter names SENDS, whose uuids the vendor echoes
     // back, and a turn id must never shift which uuid a send carries.
     const turn = create(conversationv1.TurnIdSchema, { value: remote?.uuid ?? `adopted-${randomUUID()}` });
-    return { id: turn, keepalive: false, adopted: true, startedAtMs: deps.nowMs(), spendCause };
+    // A REMOTE PROMPT'S ROW SAYS WHAT WAS SAID (PROMPT_ORIGIN_REMOTE_CONTROL);
+    // a turn the vendor started on its own has nobody's words (VENDOR_STARTED).
+    const announced = {
+      origin: remote === undefined ? conversationv1.PromptOrigin.VENDOR_STARTED : conversationv1.PromptOrigin.REMOTE_CONTROL,
+      said: remote?.said ?? create(conversationv1.UserSaidSchema, { content: create(conversationv1.UserContentSchema, {}) }),
+    };
+    return { id: turn, keepalive: false, adopted: true, announced, startedAtMs: deps.nowMs(), spendCause };
   }
 
   /**
@@ -3353,16 +3360,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * agent to resume a network-killed subagent ({@link deliverNetworkResume}),
    * so the two cannot announce a turn differently.
    */
-  function writeAdoptedPrompt(turn: OpenTurn, cause: string, firstMessage: string, remote?: RemotePrompt): void {
+  function writeAdoptedPrompt(turn: AdoptedOpenTurn, cause: string, firstMessage: string, remote?: RemotePrompt): void {
     const agentId = requireIdentity().agentId;
-    // A REMOTE PROMPT'S ROW SAYS WHAT WAS SAID (PROMPT_ORIGIN_REMOTE_CONTROL);
-    // a turn the vendor started on its own has nobody's words (VENDOR_STARTED).
-    const prompt = buildPrompt(
-      turn.id,
-      agentId,
-      remote?.said ?? create(conversationv1.UserSaidSchema, { content: create(conversationv1.UserContentSchema, {}) }),
-      remote === undefined ? conversationv1.PromptOrigin.VENDOR_STARTED : conversationv1.PromptOrigin.REMOTE_CONTROL,
-    );
+    const prompt = buildPrompt(turn.id, agentId, turn.announced.said, turn.announced.origin);
     const place = adoptedPromptPlace();
     const entry = promptEntry(prompt, agentId, false);
     deps.persistence.write([place === undefined ? entry : { ...entry, recordPlace: place }]);
@@ -9111,6 +9111,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       ...servedTurnInFlight(),
       turnsWaiting: servedTurnsWaiting(),
       turnsJoining: servedTurnsJoining(),
+      adoptedTurns: servedAdoptedTurns(),
       liveWork: await announceLiveWorkNow(),
       // EVERY ASK BLOCKING THE VENDOR, so a daemon attaching while the user is
       // being asked stands the gate it never saw open, rather than drawing the
@@ -9405,6 +9406,30 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   function servedTurnsWaiting(): conversationv1.TurnId[] {
     if (adopted === undefined || open === undefined || open.keepalive || open === adopted) return [];
     return [open.id];
+  }
+
+  /**
+   * What the prompt row of each served turn NO StartTurn stands behind stated,
+   * the turn in flight and one waiting behind it alike.
+   *
+   * A daemon that attaches after that row was written was never served it, so
+   * it held no record of the turn, and the turn's close found none to stamp
+   * (2026-12-23: a turn adopted 22ms before a handover's successor took over).
+   */
+  function servedAdoptedTurns(): conversationv1.SessionAdoptedTurn[] {
+    const held = open === undefined || open === adopted ? [adopted] : [adopted, open];
+    return held.flatMap((turn) =>
+      turn?.announced === undefined
+        ? []
+        : [
+            create(conversationv1.SessionAdoptedTurnSchema, {
+              turn: turn.id,
+              origin: turn.announced.origin,
+              said: turn.announced.said,
+              startedAtMs: BigInt(turn.startedAtMs),
+            }),
+          ],
+    );
   }
 
   /**

@@ -2,6 +2,7 @@ package drain
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -1379,5 +1380,76 @@ func TestACycleStandDownsReadIsLevelledByItsCause(t *testing.T) {
 				t.Fatalf("kills = %+v, pending = %v; want the stand-down dropped", h.stand.Killed(), h.cyclePending(ws))
 			}
 		})
+	}
+}
+
+// NO OWNER'S PARK CUTS A KEEP-ALIVE IN FLIGHT (2026-12-24 03:33:46: a queued
+// merge's park cut one 1.1s after it was sent), and each is taken once the
+// keep-alive settles.
+func TestAParkWaitsOutAKeepaliveInFlight(t *testing.T) {
+	tests := []struct {
+		name string
+		ask  func(t *testing.T, h *harness, ws ids.WorkspaceID)
+	}{
+		{name: "a queued merge's", ask: func(t *testing.T, h *harness, ws ids.WorkspaceID) {
+			h.mergeQueuedDown(ws, queuedAt(t, h, ws, instant))
+		}},
+		{name: "an idle session's", ask: func(_ *testing.T, h *harness, ws ids.WorkspaceID) { h.c.IdleDown(ws, beatAfter) }},
+		{name: "a cold cache's", ask: func(_ *testing.T, h *harness, ws ids.WorkspaceID) { h.c.ColdDown(ws, beatAfter, false) }},
+		{name: "a settings visit's", ask: func(_ *testing.T, h *harness, ws ids.WorkspaceID) { h.c.VisitDown(ws, beatAfter) }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ws := h.workspace(t, instant)
+			sent := instant
+			h.keepaliveOut = &sent
+
+			// Act
+			tt.ask(t, h, ws)
+			during := len(h.stand.hibernated) + len(h.stand.Killed())
+			h.keepaliveOut = nil
+			h.c.RetryWithheld(ws)
+
+			// Assert
+			if after := len(h.stand.Killed()); during != 0 || after != 1 {
+				t.Fatalf("(shim calls under the keep-alive, kills after it) = (%d, %d), want (0, 1)", during, after)
+			}
+		})
+	}
+}
+
+func TestAParkHoldsKeepalivesOffUntilTheShimIsGone(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws := h.workspace(t, instant)
+	held := 0
+	h.stand.onHibernate = func() { held = h.keepaliveHolds }
+
+	// Act
+	h.c.IdleDown(ws, beatAfter)
+
+	// Assert
+	if held != 1 || h.keepaliveHolds != 0 {
+		t.Fatalf("(holds at the directive, holds after the park) = (%d, %d), want (1, 0)", held, h.keepaliveHolds)
+	}
+}
+
+func TestAParkIsNotTakenWhenTheKeepaliveReadFails(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws := h.workspace(t, instant)
+	h.keepaliveErr = errors.New("disk gone")
+
+	// Act
+	h.c.IdleDown(ws, beatAfter)
+
+	// Assert
+	if calls := len(h.stand.hibernated) + len(h.stand.Killed()); calls != 0 {
+		t.Fatalf("shim calls = %d, want none", calls)
+	}
+	if _, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opIdlePark, Message: "could not read whether a keep-alive is in flight; the park is not taken"}); !ok {
+		t.Fatalf("records = %+v, want the failed read at error", records(h.log, opIdlePark))
 	}
 }

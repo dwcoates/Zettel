@@ -143,7 +143,9 @@ func TestTheVerbAndTheScheduledBeatShareOneSubroutine(t *testing.T) {
 	if got, want := callers["Beat"], []string{"sendBeat", "beat"}; !sameSet(got, want) {
 		t.Fatalf("the shim's keep-alive is asked from %v, want only %v", got, want)
 	}
-	if got, want := callers["settleAnswer"], []string{"answered", "answeredFailed", "answersDue"}; !sameSet(got, want) {
+	// A wait ends by an answer, a failed answer, its bound, or the shim's
+	// departure under it (answerLost).
+	if got, want := callers["settleAnswer"], []string{"answered", "answeredFailed", "answersDue", "answerLost"}; !sameSet(got, want) {
 		t.Fatalf("the answer is settled from %v, want only %v", got, want)
 	}
 }

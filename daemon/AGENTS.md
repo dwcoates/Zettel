@@ -3346,7 +3346,9 @@ Owner rulings, 2026-09-30 (`internal/promptqueue/acts.go`, `ahead.go`,
   bounce, a running session act or an interjection keeps the whole queue. When
   the turn several joins wait on ends with them unfolded, the OLDEST stands in
   flight (`standJoinsLocked`, the watcher's `standNextWaitingLocked`) and the
-  rest join it, as the vendor runs them all as one prompt batch. The user's
+  rest join it, as the vendor runs them all as one prompt batch. A row folding
+  the join stood here into another of them states that the other runs, so that
+  one stands in flight instead (`foldJoinLocked`, `restandLocked`). The user's
   own ask never flushes.
 - **A PROMPT THAT INTERRUPTED THE RUNNING TURN CARRIES A NOTE FOR THE AGENT**
   (`interruptionNote`, `shim.v1.StartTurnRequest.vendor_note`): the vendor

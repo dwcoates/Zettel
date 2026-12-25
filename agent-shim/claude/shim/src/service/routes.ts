@@ -18,10 +18,11 @@
  * the stream's error — the only way a stream can express a refusal, since its
  * response type is the frame it streams.
  */
-import type { ConnectRouter } from "@connectrpc/connect";
+import type { ConnectRouter, HandlerContext } from "@connectrpc/connect";
 import { bindLog } from "../log.js";
 import type { Engine } from "../engine/engine.js";
 import { shimv1 } from "../proto.js";
+import { TRACK_ENDING_CALL } from "./ending-calls.js";
 import { internalFromUnknown, unimplemented } from "./failures.js";
 import {
   validateDetachForegroundRequest,
@@ -84,6 +85,38 @@ async function answering<T>(rpc: string, act: () => Promise<T>): Promise<T> {
   } catch (error) {
     throw reportUnhandled(rpc, error);
   }
+}
+
+/**
+ * Answer one rpc that may end this shim, and say when it did not.
+ *
+ * SERVESON judges the answer itself. A call that threw, its validation
+ * included, ended nothing either.
+ */
+async function answeringMaybeLast<T>(
+  context: HandlerContext,
+  servesOn: (response: T) => boolean,
+  answer: () => Promise<T>,
+): Promise<T> {
+  const call = context.values.get(TRACK_ENDING_CALL)?.();
+  let ended = false;
+  try {
+    const response = await answer();
+    ended = !servesOn(response);
+    return response;
+  } finally {
+    if (!ended) call?.servesOn();
+  }
+}
+
+/** Whether a stand-down's answer refused it. */
+function refused(response: { readonly result: { readonly case?: string | undefined } }): boolean {
+  return response.result.case === "failure";
+}
+
+/** Whether a start leaves this shim serving: only a failed attach ends it. */
+function startServesOn(response: shimv1.StartSessionResponse): boolean {
+  return !(response.result.case === "failure" && response.result.value.cause.case === "attachFailed");
 }
 
 /**
@@ -189,10 +222,12 @@ export function shimRoutes(engine: Engine): (router: ConnectRouter) => void {
     router.service(shimv1.Shim, {
       // ---- Session ----
 
-      async startSession(request) {
+      async startSession(request, context) {
         entered("StartSession");
-        validateStartSessionRequest(request);
-        return answering("StartSession", () => engine.startSession(request));
+        return answeringMaybeLast(context, startServesOn, async () => {
+          validateStartSessionRequest(request);
+          return answering("StartSession", () => engine.startSession(request));
+        });
       },
 
       async summarizeConversation(request) {
@@ -259,16 +294,20 @@ export function shimRoutes(engine: Engine): (router: ConnectRouter) => void {
         return answering("NetworkChanged", () => engine.networkChanged(request));
       },
 
-      async killSession(request) {
+      async killSession(request, context) {
         entered("KillSession");
-        validateKillSessionRequest(request);
-        return answering("KillSession", () => engine.killSession(request));
+        return answeringMaybeLast(context, refused, async () => {
+          validateKillSessionRequest(request);
+          return answering("KillSession", () => engine.killSession(request));
+        });
       },
 
-      async detachSession(request) {
+      async detachSession(request, context) {
         entered("DetachSession");
-        validateDetachSessionRequest(request);
-        return answering("DetachSession", () => engine.detachSession(request));
+        return answeringMaybeLast(context, refused, async () => {
+          validateDetachSessionRequest(request);
+          return answering("DetachSession", () => engine.detachSession(request));
+        });
       },
 
       async describeCarry(request) {

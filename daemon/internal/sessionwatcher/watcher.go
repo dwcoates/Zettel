@@ -3,6 +3,7 @@ package sessionwatcher
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -18,6 +19,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
+	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
 )
@@ -282,6 +284,11 @@ type watcher struct {
 	// has not yet handed to the lifecycle sink; flushTurnEnds hands them over
 	// ahead of the turn ends.
 	pendingAdoptions []AdoptedTurn
+	// pendingHeldAtAttach are the turns the facts name that had no open row at
+	// attach (takeHeldAtAttachLocked), not yet handed to the lifecycle sink;
+	// flushTurnEnds hands them over under restoreOrder, as it does the
+	// restored joins.
+	pendingHeldAtAttach []AdoptedTurn
 	// adopted is the turn in flight when an adopted turn's prompt row
 	// (promptorigin.Adopted) stood it there (adoptVendorTurnLocked), nil
 	// otherwise.
@@ -304,7 +311,8 @@ type watcher struct {
 	// dispatching tracks the OFF-LOCK sink dispatch (flushTurnEnds), so Close
 	// can join it. It is a WaitGroup rather than a sleep.
 	dispatching sync.WaitGroup
-	// restoreOrder is held by the flush handing over restored joins from the
+	// restoreOrder is held by the flush handing over what the facts restored
+	// (the joins, and the turns held at attach with no row) from the
 	// moment it takes them under mu until the sink has every one; a flush
 	// handing over a turn end or an adoption waits on it first, so a fold
 	// recorded after a restore is never told ahead of it by a concurrent
@@ -948,11 +956,16 @@ func (w *watcher) foldJoinLocked(turn, into ids.TurnID) {
 		})
 		return
 	}
+	// THE ROW NAMES THE TURN THAT RUNS. A joining turn is stood in flight the
+	// moment the turn it joined ends, before any row says which of the joins
+	// the shim runs. A row folding the one stood here into another that waits
+	// states that the other runs, so it stands in flight as this one ends.
+	stood := w.turn != nil && *w.turn == turn && w.nextToStandLocked(into)
 	waiting := false
 	for _, entry := range w.waiting {
 		waiting = waiting || entry.turn == turn
 	}
-	if !waiting {
+	if !waiting && !stood {
 		w.log.Info("daemon.sessionwatcher.turn_folded_unheld", "a folded prompt's row named a turn this watcher was not holding; nothing ends", dlog.Context{
 			"turn_id": string(turn), "folded_into": string(into), "turn_in_flight": ids.Optional(w.turn),
 		})
@@ -962,6 +975,19 @@ func (w *watcher) foldJoinLocked(turn, into ids.TurnID) {
 		"turn_id": string(turn), "folded_into": string(into),
 	})
 	w.turnEndedLocked(turn, wsm.CloseFolded, false)
+}
+
+// nextToStandLocked moves the joining turn `turn` ahead of every other turn
+// waiting, so standNextWaitingLocked stands it next, and reports whether it
+// was waiting to join.
+func (w *watcher) nextToStandLocked(turn ids.TurnID) bool {
+	at := slices.IndexFunc(w.waiting, func(entry waitingTurn) bool { return entry.joined && entry.turn == turn })
+	if at < 0 {
+		return false
+	}
+	next := w.waiting[at]
+	w.waiting = slices.Insert(slices.Delete(w.waiting, at, at+1), 0, next)
+	return true
 }
 
 // withdrawJoinLocked ends a joining turn the vendor gave back before taking
@@ -2500,12 +2526,19 @@ func (w *watcher) applySessionStartedLocked(started *conversationv1.SessionStart
 	w.sinks.Footer.OnSessionStarted(w.ws, started)
 	w.mu.later(func() { w.sinks.Sidebar.OnSessionStarted(w.ws, started) })
 	w.sinks.Feed.OnSessionStarted(w.ws, started)
+	w.takeHeldAtAttachLocked(started)
 	if t := started.GetTurnInFlight(); t != nil {
 		ahead := ids.TurnID(t.GetValue())
 		ownTurn := w.turn != nil && *w.turn == ahead
 		if w.standTurnLocked(ahead, "daemon.sessionwatcher.state_transition", logsite.Msg("the session's facts name the turn already in flight")) {
 			if !ownTurn {
-				w.standRunningAtAttachLocked(ahead, started.GetOpenActivity())
+				w.standRunningAtAttachLocked(ahead, started)
+			}
+			// AN ADOPTED TURN STANDS AS ONE, exactly as its live prompt row
+			// stands it (adoptVendorTurnLocked): a turn the daemon sends while
+			// it runs waits behind it rather than taking its place.
+			if promptorigin.Adopted(heldTurn(started, ahead).Origin) {
+				w.adopted = &ahead
 			}
 			w.restoreWaitingLocked(ahead, started.GetTurnsWaiting())
 			w.restoreJoiningLocked(ahead, started.GetTurnsJoining())
@@ -2602,21 +2635,80 @@ func isOpenQuestion(q *conversationv1.AgentQuestion) bool {
 // opens it after the facts): the running turn's frames then land on a turn
 // that already stands, and nothing standing it afterwards can wipe what they
 // said.
-func (w *watcher) standRunningAtAttachLocked(turn ids.TurnID, open []*conversationv1.SessionOpenActivity) {
-	var startedAt *time.Time
-	for _, open := range w.openAtAttach {
-		if open.ID == turn {
-			at := open.StartedAt
-			startedAt = &at
-			break
-		}
+//
+// ITS START is its row's, or, for a turn with no row, the instant the shim
+// states it adopted it.
+func (w *watcher) standRunningAtAttachLocked(turn ids.TurnID, started *conversationv1.SessionStarted) {
+	open := started.GetOpenActivity()
+	startedAt, rowKnown := w.openRowStartLocked(turn)
+	if !rowKnown {
+		startedAt = heldTurn(started, turn).StartedAt
 	}
 	w.log.Info("daemon.sessionwatcher.turn_running_at_attach",
 		"the adopted shim is running a turn; the views stand it", dlog.Context{
-			"turn_id": string(turn), "row_known": startedAt != nil, "open_activity": len(open),
+			"turn_id": string(turn), "row_known": rowKnown, "open_activity": len(open),
 		})
 	w.sinks.Footer.OnTurnRunningAtAttach(w.ws, turn, startedAt, open)
 	w.mu.later(func() { w.sinks.Sidebar.OnTurnRunningAtAttach(w.ws, turn, startedAt) })
+}
+
+// openRowStartLocked is when TURN's row was opened, for a turn whose row was
+// open when this watcher attached.
+func (w *watcher) openRowStartLocked(turn ids.TurnID) (*time.Time, bool) {
+	for _, open := range w.openAtAttach {
+		if open.ID == turn {
+			at := open.StartedAt
+			return &at, true
+		}
+	}
+	return nil, false
+}
+
+// takeHeldAtAttachLocked queues, for the lifecycle sink, every turn the facts
+// name as running or waiting that had no open row when this watcher attached
+// and that this watcher never had in hand. It reads the attach snapshot and
+// the known turns, so it runs before the facts' turns are stood and before the
+// snapshot is reconciled away.
+//
+// A TURN ADOPTED BETWEEN TWO DAEMONS HAD NO RECORD. The shim writes an adopted
+// turn's prompt row once; written after the predecessor let the workspace go
+// and before this watcher's main watch stood, it was served to neither, and
+// the turn's close found no row to stamp (2026-12-23). A joining turn is never
+// one: only the queue sends a join, and it records it first.
+func (w *watcher) takeHeldAtAttachLocked(started *conversationv1.SessionStarted) {
+	held := started.GetTurnsWaiting()
+	if t := started.GetTurnInFlight(); t != nil {
+		held = append([]*conversationv1.TurnId{t}, held...)
+	}
+	for _, t := range held {
+		turn := ids.TurnID(t.GetValue())
+		// A turn with no id is recorded where it is refused its standing
+		// (restoreWaitingLocked).
+		if turn == "" || w.turnKnownLocked(turn) {
+			continue
+		}
+		if _, ok := w.openRowStartLocked(turn); ok {
+			continue
+		}
+		adopted := heldTurn(started, turn)
+		w.pendingHeldAtAttach = append(w.pendingHeldAtAttach, adopted)
+		w.log.Info("daemon.sessionwatcher.turn_held_at_attach", "the session's facts name a turn with no open row; the queue records it", dlog.Context{
+			"turn_id": string(turn), "origin": adopted.Origin.String(),
+		})
+	}
+}
+
+// heldTurn is what the facts state of TURN as an adopted turn; only its id
+// when they state nothing (a turn a StartTurn opened, or a shim that predates
+// SessionStarted.adopted_turns).
+func heldTurn(started *conversationv1.SessionStarted, turn ids.TurnID) AdoptedTurn {
+	for _, adopted := range started.GetAdoptedTurns() {
+		if ids.TurnID(adopted.GetTurn().GetValue()) == turn {
+			at := time.UnixMilli(adopted.GetStartedAtMs())
+			return AdoptedTurn{Turn: turn, Origin: adopted.GetOrigin(), Said: adopted.GetSaid(), StartedAt: &at}
+		}
+	}
+	return AdoptedTurn{Turn: turn}
 }
 
 // restoreWaitingLocked stands the turns the session's facts name as WAITING
@@ -2788,7 +2880,10 @@ func (w *watcher) flushTurnEnds() {
 	w.mu.Lock()
 	restored := w.pendingJoinsRestored
 	w.pendingJoinsRestored = nil
-	if len(restored) > 0 {
+	held := w.pendingHeldAtAttach
+	w.pendingHeldAtAttach = nil
+	restores := len(restored) > 0 || len(held) > 0
+	if restores {
 		w.restoreOrder.Lock()
 	}
 	adopted := w.pendingAdoptions
@@ -2805,7 +2900,7 @@ func (w *watcher) flushTurnEnds() {
 	w.pendingVendorSessionID = ""
 	freshVendorSessionID := w.pendingFreshVendorSessionID
 	w.pendingFreshVendorSessionID = ""
-	if len(restored) > 0 || len(adopted) > 0 || len(pending) > 0 || len(unobserved) > 0 || died || skills != nil || vendorSessionID != "" {
+	if restores || len(adopted) > 0 || len(pending) > 0 || len(unobserved) > 0 || died || skills != nil || vendorSessionID != "" {
 		// THE DISPATCH IS JOINABLE. It is the one sink call this watcher makes
 		// off its own mutex, and the sinks it drives read the state client --
 		// so Close, which the daemon runs BEFORE closing that client, waits on
@@ -2815,10 +2910,14 @@ func (w *watcher) flushTurnEnds() {
 		defer w.dispatching.Done()
 	}
 	w.mu.Unlock()
-	// THE RESTORED JOINS GO FIRST, so the queue holds each before the fold or
-	// end that closes it; a flush that took none waits out one handing them
-	// over before it tells a turn end or an adoption.
-	if len(restored) > 0 {
+	// WHAT THE FACTS RESTORED GOES FIRST, so the queue holds each turn's row
+	// and each join before the fold or end that closes it; a flush that took
+	// none waits out one handing them over before it tells a turn end or an
+	// adoption.
+	if restores {
+		for _, turn := range held {
+			w.sinks.Lifecycle.OnTurnHeldAtAttach(w.ws, turn)
+		}
 		for _, join := range restored {
 			w.sinks.Lifecycle.OnJoiningRestored(w.ws, join.turn, join.into)
 		}

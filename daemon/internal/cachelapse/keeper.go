@@ -222,6 +222,9 @@ type Deps struct {
 	// Interval is how long after the cache clock a beat is due:
 	// KeepaliveInterval, or a test run's compressed cadence (IntervalFromEnv).
 	Interval time.Duration
+	// RunCap is how many keep-alives a run spends with no turn between them:
+	// KeepaliveRunCap, or a test run's seam (RunCapFromEnv).
+	RunCap int
 	// CycleDown asks for WS's session to be stood down after the keep-alive
 	// asked at BEAT (drain.Controller.CycleDownThen), calling DONE, when
 	// given, once the stand-down settles: a keep-live run waits on it.
@@ -238,6 +241,10 @@ type Deps struct {
 	// paid for); a workspace of the remote lifecycle is left as it is and
 	// is never gated or compacted: its next remote prompt pays the cold read.
 	Lifecycles Lifecycles
+	// RetryPark asks again for a park of WS refused while its keep-alive was
+	// in flight (HoldForPark, drain.Controller.RetryWithheld). It returns at
+	// once.
+	RetryPark func(ws ids.WorkspaceID)
 	// VisitDown asks for WS's session to be stood down, the settings pick
 	// that started it at SINCE having ended (drain.Controller.VisitDown).
 	VisitDown func(ws ids.WorkspaceID, since time.Time)
@@ -316,6 +323,11 @@ const (
 	// edgeGateRaised is a cold gate raised on the workspace, by a shim's
 	// judgment or from a projection: the projection is retired.
 	edgeGateRaised
+	// edgeKeepaliveInherited is another daemon's keep-alive found still in
+	// flight (flight.go).
+	edgeKeepaliveInherited
+	// edgeShimDeparted is the workspace's shim gone (flight.go).
+	edgeShimDeparted
 )
 
 // edge is one queued event.
@@ -340,6 +352,8 @@ type edge struct {
 	// (edgeKeepLiveStoodDown).
 	run       *keepLiveRun
 	stoodDown drain.CycleOutcome
+	// sent is when an inherited keep-alive was sent (edgeKeepaliveInherited).
+	sent time.Time
 	// why names the edge for the records.
 	why string
 }
@@ -353,6 +367,8 @@ type Keeper struct {
 	// wake is signalled when an edge is queued. Its one slot coalesces
 	// signals: the loop drains the whole queue on each wake.
 	wake chan struct{}
+	// flights keeps the keep-alives and the drain's parks apart (flight.go).
+	flights *flights
 
 	// deadlines is every armed lapse, owned by Run alone.
 	deadlines map[ids.WorkspaceID]time.Time
@@ -441,12 +457,16 @@ func New(deps Deps) (*Keeper, error) {
 		return nil, errors.New("cachelapse: the keeper needs the roster republish")
 	case deps.Interval <= 0:
 		return nil, errors.New("cachelapse: the keeper needs a positive keep-alive interval")
+	case deps.RunCap <= 0:
+		return nil, errors.New("cachelapse: the keeper needs a positive keep-alive run cap")
 	case deps.CycleDown == nil:
 		return nil, errors.New("cachelapse: the keeper needs the keep-alive cycle's stand-down")
 	case deps.ColdDown == nil:
 		return nil, errors.New("cachelapse: the keeper needs the cold cache's stand-down")
 	case deps.Lifecycles == nil:
 		return nil, errors.New("cachelapse: the keeper needs the lifecycle registry")
+	case deps.RetryPark == nil:
+		return nil, errors.New("cachelapse: the keeper needs the refused parks' retry")
 	case deps.VisitDown == nil:
 		return nil, errors.New("cachelapse: the keeper needs the settings visit's stand-down")
 	case deps.IdleDown == nil:
@@ -475,7 +495,7 @@ func New(deps Deps) (*Keeper, error) {
 		return nil, errors.New("cachelapse: the keeper needs the network's standing outage")
 	}
 	return &Keeper{
-		deps: deps, wake: make(chan struct{}, 1),
+		deps: deps, wake: make(chan struct{}, 1), flights: newFlights(),
 		deadlines: map[ids.WorkspaceID]time.Time{},
 		gateDue:   map[ids.WorkspaceID]time.Time{},
 		beats:     map[ids.WorkspaceID]time.Time{},
@@ -505,6 +525,7 @@ func New(deps Deps) (*Keeper, error) {
 // OnCacheLapse takes a projection a held shim stated
 // (sessionwatcher.CacheLapseSink). It never blocks.
 func (k *Keeper) OnCacheLapse(ws ids.WorkspaceID, lapse *conversationv1.SessionCacheLapse) {
+	k.flights.stated(ws, lapse)
 	k.enqueue(edge{ws: ws, kind: edgeLapse, lapse: lapse, why: "the shim stated its projected lapse"})
 }
 
@@ -796,6 +817,10 @@ func (k *Keeper) apply(ctx context.Context, e edge) {
 		k.parkedAnswered(ctx, e.ws, e.parked, e.err)
 	case edgeKeepaliveFailed:
 		k.answeredFailed(ctx, e.ws, e.failed)
+	case edgeKeepaliveInherited:
+		k.inherit(e.ws, e.sent)
+	case edgeShimDeparted:
+		k.answerLost(ctx, e.ws)
 	case edgeNetworkRestored:
 		k.networkRestored(e.outage)
 	case edgeKeepLive:

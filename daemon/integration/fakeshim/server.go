@@ -239,6 +239,9 @@ type server struct {
 	// turn_in_flight and turnInFlight as the turn waiting behind it, as the
 	// real shim's reannounceStart does.
 	adoptedTurn *conversationv1.TurnId
+	// adoptedStated is what the re-announcement states of adoptedTurn: its
+	// prompt row's origin and words, and when it was pushed.
+	adoptedStated *conversationv1.SessionAdoptedTurn
 	// joiningTurns are the turns StartTurns with join_running_turn sent while
 	// turnInFlight ran, oldest first, each until a folded prompt row names it
 	// or turnInFlight ends, when the OLDEST takes turnInFlight's place and the
@@ -641,7 +644,9 @@ func (s *server) startedSession() *conversationv1.SessionStarted {
 	started.OpenAsks = s.book.openAsks()
 	started.TurnInFlight = s.turnInFlight
 	started.TurnsWaiting = nil
+	started.AdoptedTurns = nil
 	if s.adoptedTurn != nil {
+		started.AdoptedTurns = []*conversationv1.SessionAdoptedTurn{s.adoptedStated}
 		started.TurnInFlight = s.adoptedTurn
 		if s.turnInFlight != nil {
 			started.TurnsWaiting = []*conversationv1.TurnId{s.turnInFlight}
@@ -707,6 +712,9 @@ func (s *server) adoptTurn(agent string, prompt *conversationv1.AgentPrompt) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.adoptedTurn = prompt.GetId()
+	s.adoptedStated = &conversationv1.SessionAdoptedTurn{
+		Turn: prompt.GetId(), Origin: prompt.GetOrigin(), Said: prompt.GetSaid(), StartedAtMs: time.Now().UnixMilli(),
+	}
 }
 
 // settleTurn ends a turn when a pushed frame is the MAIN agent's terminal: the

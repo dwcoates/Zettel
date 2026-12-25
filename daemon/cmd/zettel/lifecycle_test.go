@@ -105,6 +105,7 @@ type fakeFreeQueue struct {
 	departures []departedAt
 	unobserved map[ids.WorkspaceID][]ids.TurnID
 	adopted    []string
+	held       []string
 	restored   []string
 }
 
@@ -114,6 +115,10 @@ func (f *fakeFreeQueue) OnJoiningRestored(ws ids.WorkspaceID, turn, into ids.Tur
 
 func (f *fakeFreeQueue) OnTurnAdopted(ws ids.WorkspaceID, adopted sessionwatcher.AdoptedTurn) {
 	f.adopted = append(f.adopted, string(ws)+"/"+string(adopted.Turn))
+}
+
+func (f *fakeFreeQueue) OnTurnHeldAtAttach(ws ids.WorkspaceID, held sessionwatcher.AdoptedTurn) {
+	f.held = append(f.held, string(ws)+"/"+string(held.Turn))
 }
 
 func (f *fakeFreeQueue) OnTurnsEndedUnobserved(ws ids.WorkspaceID, turns []ids.TurnID) {
@@ -712,6 +717,20 @@ func TestAVendorStartedTurnTheWatcherAdoptedReachesTheQueue(t *testing.T) {
 	}
 }
 
+func TestATurnTheWatcherFoundHeldAtAttachReachesTheQueue(t *testing.T) {
+	// Arrange
+	queue := &fakeFreeQueue{}
+	sink := &lifecycleSink{standingFinishes: &fakeFellFree{}, queue: queue, log: dlog.NewTestLogger()}
+
+	// Act
+	sink.OnTurnHeldAtAttach("ws-1", sessionwatcher.AdoptedTurn{Turn: "turn-v"})
+
+	// Assert
+	if len(queue.held) != 1 || queue.held[0] != "ws-1/turn-v" {
+		t.Fatalf("held turns handed to the queue = %v, want [ws-1/turn-v]", queue.held)
+	}
+}
+
 func TestAJoinTheWatcherRestoredReachesTheQueue(t *testing.T) {
 	// Arrange
 	queue := &fakeFreeQueue{}
@@ -1132,15 +1151,44 @@ func TestAColdGateChangeBeforeTheQueueIsWiredIsRecordedAtError(t *testing.T) {
 
 // fakeCaches records every session-up the sink told the cache keeper.
 type fakeCaches struct {
-	up, free []ids.WorkspaceID
+	up, free, departed []ids.WorkspaceID
 	// workEnded is each free edge's flag, in order.
 	workEnded []bool
 }
 
-func (c *fakeCaches) SessionUp(ws ids.WorkspaceID) { c.up = append(c.up, ws) }
+func (c *fakeCaches) SessionUp(ws ids.WorkspaceID)    { c.up = append(c.up, ws) }
+func (c *fakeCaches) ShimDeparted(ws ids.WorkspaceID) { c.departed = append(c.departed, ws) }
 func (c *fakeCaches) SessionFree(ws ids.WorkspaceID, workEnded bool) {
 	c.free = append(c.free, ws)
 	c.workEnded = append(c.workEnded, workEnded)
+}
+
+func TestTheDepartureEdgeReachesTheCacheKeeper(t *testing.T) {
+	// Arrange
+	caches := &fakeCaches{}
+	sink := &lifecycleSink{queue: &fakeFreeQueue{}, caches: caches, log: dlog.NewTestLogger()}
+
+	// Act
+	sink.OnDeparted("ws-1", &departingWatcher{}, sessionwatcher.Departure{Ordered: true, Cause: sessionwatcher.DepartureClosed})
+
+	// Assert
+	if len(caches.departed) != 1 || caches.departed[0] != "ws-1" {
+		t.Fatalf("cache keeper departures = %v, want ws-1", caches.departed)
+	}
+}
+
+func TestADepartureBeforeTheCacheKeeperIsWiredIsAnError(t *testing.T) {
+	// Arrange
+	log := dlog.NewTestLogger()
+	sink := &lifecycleSink{queue: &fakeFreeQueue{}, log: log}
+
+	// Act
+	sink.OnDeparted("ws-1", &departingWatcher{}, sessionwatcher.Departure{Ordered: true, Cause: sessionwatcher.DepartureClosed})
+
+	// Assert
+	if _, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.cmd.lifecycle", Message: "a shim departed before the cache keeper was wired; a keep-alive in flight on it is awaited to its bound"}); !ok {
+		t.Fatalf("records = %+v, want the wiring defect at error", log.Records())
+	}
 }
 
 func TestOnFreeTellsTheCacheKeeper(t *testing.T) {

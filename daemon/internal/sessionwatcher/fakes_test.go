@@ -543,6 +543,9 @@ type lifecycleSink struct {
 	// onJoiningRestored, when set, runs inside OnJoiningRestored, before the
 	// call is recorded.
 	onJoiningRestored func()
+	// onTurnHeldAtAttach, when set, runs inside OnTurnHeldAtAttach, before the
+	// call is recorded.
+	onTurnHeldAtAttach func()
 }
 
 func (s *lifecycleSink) OnTurnEnded(_ ids.WorkspaceID, turn ids.TurnID, how TurnClose) {
@@ -556,6 +559,14 @@ func (s *lifecycleSink) OnTurnEnded(_ ids.WorkspaceID, turn ids.TurnID, how Turn
 func (s *lifecycleSink) OnTurnAdopted(_ ids.WorkspaceID, adopted AdoptedTurn) {
 	held := adopted.Turn
 	s.rec.emit(event{sink: "lifecycle", method: "OnTurnAdopted", turn: &held, adopted: &adopted})
+}
+
+func (s *lifecycleSink) OnTurnHeldAtAttach(_ ids.WorkspaceID, adopted AdoptedTurn) {
+	if s.onTurnHeldAtAttach != nil {
+		s.onTurnHeldAtAttach()
+	}
+	held := adopted.Turn
+	s.rec.emit(event{sink: "lifecycle", method: "OnTurnHeldAtAttach", turn: &held, adopted: &adopted})
 }
 
 func (s *lifecycleSink) OnTurnsEndedUnobserved(_ ids.WorkspaceID, turns []ids.TurnID) {
