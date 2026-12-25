@@ -6,7 +6,8 @@
 // say: a branch the repository's merge queue lead stands on is the lead's
 // landing whoever ran the script, a caller holding the repository's queue
 // bypass mode made a queue-bypass landing, and any other caller a direct one
-// (zettel.v1.MergeLandingOtherwisePath). A second report of the same head
+// (zettel.v1.MergeLandingOtherwisePath). The lead's branch carrying a batch
+// under way is the queue's own landing (RecordDirectLandingBatch). A second report of the same head
 // keeps the first record, so the lead's landing, which the daemon's own
 // finish also records, is counted once.
 
@@ -26,7 +27,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_record_direct_landing.proto.
  */
 export const file_zettel_v1_endpoint_record_direct_landing: GenFile = /*@__PURE__*/
-  fileDesc("Ci56ZXR0ZWwvdjEvZW5kcG9pbnRfcmVjb3JkX2RpcmVjdF9sYW5kaW5nLnByb3RvEgl6ZXR0ZWwudjEirgEKGlJlY29yZERpcmVjdExhbmRpbmdSZXF1ZXN0Ei8KCnJlcG9zaXRvcnkYASABKAsyGy53b3Jrc3BhY2UudjEuUmVwb3NpdG9yeVJlZhIOCgZicmFuY2gYAiABKAkSEwoLbGFuZGVkX2hlYWQYAyABKAkSLwoGY2FsbGVyGAQgASgLMhoud29ya3NwYWNlLnYxLldvcmtzcGFjZVJlZkgAiAEBQgkKB19jYWxsZXIilwEKG1JlY29yZERpcmVjdExhbmRpbmdSZXNwb25zZRI4CgdzdWNjZXNzGAEgASgLMiUuemV0dGVsLnYxLlJlY29yZERpcmVjdExhbmRpbmdTdWNjZXNzSAASNAoFZXJyb3IYAiABKAsyIy56ZXR0ZWwudjEuUmVjb3JkRGlyZWN0TGFuZGluZ0Vycm9ySABCCAoGcmVzdWx0IlAKGlJlY29yZERpcmVjdExhbmRpbmdTdWNjZXNzEjIKBHBhdGgYASABKAsyJC56ZXR0ZWwudjEuTWVyZ2VMYW5kaW5nT3RoZXJ3aXNlUGF0aCK5AQoYUmVjb3JkRGlyZWN0TGFuZGluZ0Vycm9yEk0KEnVua25vd25fcmVwb3NpdG9yeRgBIAEoCzIvLnpldHRlbC52MS5SZWNvcmREaXJlY3RMYW5kaW5nVW5rbm93blJlcG9zaXRvcnlIABJFCg51bmtub3duX2NhbGxlchgCIAEoCzIrLnpldHRlbC52MS5SZWNvcmREaXJlY3RMYW5kaW5nVW5rbm93bkNhbGxlckgAQgcKBWNhdXNlIiYKJFJlY29yZERpcmVjdExhbmRpbmdVbmtub3duUmVwb3NpdG9yeSIiCiBSZWNvcmREaXJlY3RMYW5kaW5nVW5rbm93bkNhbGxlckIhWh96ZXR0ZWwvcHJvdG8vemV0dGVsL3YxO3pldHRlbHYxYgZwcm90bzM", [file_zettel_v1_merge_landing, file_workspace_v1_workspace]);
+  fileDesc("Ci56ZXR0ZWwvdjEvZW5kcG9pbnRfcmVjb3JkX2RpcmVjdF9sYW5kaW5nLnByb3RvEgl6ZXR0ZWwudjEirgEKGlJlY29yZERpcmVjdExhbmRpbmdSZXF1ZXN0Ei8KCnJlcG9zaXRvcnkYASABKAsyGy53b3Jrc3BhY2UudjEuUmVwb3NpdG9yeVJlZhIOCgZicmFuY2gYAiABKAkSEwoLbGFuZGVkX2hlYWQYAyABKAkSLwoGY2FsbGVyGAQgASgLMhoud29ya3NwYWNlLnYxLldvcmtzcGFjZVJlZkgAiAEBQgkKB19jYWxsZXIilwEKG1JlY29yZERpcmVjdExhbmRpbmdSZXNwb25zZRI4CgdzdWNjZXNzGAEgASgLMiUuemV0dGVsLnYxLlJlY29yZERpcmVjdExhbmRpbmdTdWNjZXNzSAASNAoFZXJyb3IYAiABKAsyIy56ZXR0ZWwudjEuUmVjb3JkRGlyZWN0TGFuZGluZ0Vycm9ySABCCAoGcmVzdWx0IpQBChpSZWNvcmREaXJlY3RMYW5kaW5nU3VjY2VzcxI0CgRwYXRoGAEgASgLMiQuemV0dGVsLnYxLk1lcmdlTGFuZGluZ090aGVyd2lzZVBhdGhIABI0CgViYXRjaBgCIAEoCzIjLnpldHRlbC52MS5SZWNvcmREaXJlY3RMYW5kaW5nQmF0Y2hIAEIKCghyZWNvcmRlZCIaChhSZWNvcmREaXJlY3RMYW5kaW5nQmF0Y2giuQEKGFJlY29yZERpcmVjdExhbmRpbmdFcnJvchJNChJ1bmtub3duX3JlcG9zaXRvcnkYASABKAsyLy56ZXR0ZWwudjEuUmVjb3JkRGlyZWN0TGFuZGluZ1Vua25vd25SZXBvc2l0b3J5SAASRQoOdW5rbm93bl9jYWxsZXIYAiABKAsyKy56ZXR0ZWwudjEuUmVjb3JkRGlyZWN0TGFuZGluZ1Vua25vd25DYWxsZXJIAEIHCgVjYXVzZSImCiRSZWNvcmREaXJlY3RMYW5kaW5nVW5rbm93blJlcG9zaXRvcnkiIgogUmVjb3JkRGlyZWN0TGFuZGluZ1Vua25vd25DYWxsZXJCIVofemV0dGVsL3Byb3RvL3pldHRlbC92MTt6ZXR0ZWx2MWIGcHJvdG8z", [file_zettel_v1_merge_landing, file_workspace_v1_workspace]);
 
 /**
  * @generated from message zettel.v1.RecordDirectLandingRequest
@@ -102,17 +103,33 @@ export const RecordDirectLandingResponseSchema: GenMessage<RecordDirectLandingRe
   messageDesc(file_zettel_v1_endpoint_record_direct_landing, 1);
 
 /**
- * The landing is recorded (or was already).
+ * The daemon took the report.
  *
  * @generated from message zettel.v1.RecordDirectLandingSuccess
  */
 export type RecordDirectLandingSuccess = Message<"zettel.v1.RecordDirectLandingSuccess"> & {
   /**
-   * The path the daemon recorded it under.
+   * THE ARM SAYS WHOSE THE LANDING'S RECORD IS.
    *
-   * @generated from field: zettel.v1.MergeLandingOtherwisePath path = 1;
+   * @generated from oneof zettel.v1.RecordDirectLandingSuccess.recorded
    */
-  path?: MergeLandingOtherwisePath | undefined;
+  recorded: {
+    /**
+     * The landing is recorded (or was already) under this path.
+     *
+     * @generated from field: zettel.v1.MergeLandingOtherwisePath path = 1;
+     */
+    value: MergeLandingOtherwisePath;
+    case: "path";
+  } | {
+    /**
+     * The landing is a batch's, so this report recorded nothing.
+     *
+     * @generated from field: zettel.v1.RecordDirectLandingBatch batch = 2;
+     */
+    value: RecordDirectLandingBatch;
+    case: "batch";
+  } | { case: undefined; value?: undefined };
 };
 
 /**
@@ -121,6 +138,23 @@ export type RecordDirectLandingSuccess = Message<"zettel.v1.RecordDirectLandingS
  */
 export const RecordDirectLandingSuccessSchema: GenMessage<RecordDirectLandingSuccess> = /*@__PURE__*/
   messageDesc(file_zettel_v1_endpoint_record_direct_landing, 2);
+
+/**
+ * The lead's branch carried a batch of the merge queue's merges. The finish
+ * landing it records each of them as a landing through the queue, one per
+ * merge. No fields: the arm is the fact.
+ *
+ * @generated from message zettel.v1.RecordDirectLandingBatch
+ */
+export type RecordDirectLandingBatch = Message<"zettel.v1.RecordDirectLandingBatch"> & {
+};
+
+/**
+ * Describes the message zettel.v1.RecordDirectLandingBatch.
+ * Use `create(RecordDirectLandingBatchSchema)` to create a new message.
+ */
+export const RecordDirectLandingBatchSchema: GenMessage<RecordDirectLandingBatch> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_record_direct_landing, 3);
 
 /**
  * @generated from message zettel.v1.RecordDirectLandingError
@@ -153,7 +187,7 @@ export type RecordDirectLandingError = Message<"zettel.v1.RecordDirectLandingErr
  * Use `create(RecordDirectLandingErrorSchema)` to create a new message.
  */
 export const RecordDirectLandingErrorSchema: GenMessage<RecordDirectLandingError> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_record_direct_landing, 3);
+  messageDesc(file_zettel_v1_endpoint_record_direct_landing, 4);
 
 /**
  * Empty: the echoed ref is the only identity involved.
@@ -168,7 +202,7 @@ export type RecordDirectLandingUnknownRepository = Message<"zettel.v1.RecordDire
  * Use `create(RecordDirectLandingUnknownRepositorySchema)` to create a new message.
  */
 export const RecordDirectLandingUnknownRepositorySchema: GenMessage<RecordDirectLandingUnknownRepository> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_record_direct_landing, 4);
+  messageDesc(file_zettel_v1_endpoint_record_direct_landing, 5);
 
 /**
  * Empty: the echoed ref is the only identity involved.
@@ -183,5 +217,5 @@ export type RecordDirectLandingUnknownCaller = Message<"zettel.v1.RecordDirectLa
  * Use `create(RecordDirectLandingUnknownCallerSchema)` to create a new message.
  */
 export const RecordDirectLandingUnknownCallerSchema: GenMessage<RecordDirectLandingUnknownCaller> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_record_direct_landing, 5);
+  messageDesc(file_zettel_v1_endpoint_record_direct_landing, 6);
 

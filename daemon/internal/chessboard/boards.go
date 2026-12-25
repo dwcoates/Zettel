@@ -216,10 +216,13 @@ func (w *Watcher) Close() {
 	delete(w.boards.watchers, w)
 }
 
-// Wait blocks until every resolution under way has ended. Each one is bounded
-// by Deps.Life, so ending Life makes Wait return promptly.
+// Wait blocks until every resolution under way has ended, and the readying run
+// they share, which goes on after a resolution the end of Life cut leaves it.
+// Each is bounded by Deps.Life, so ending Life makes Wait return promptly. The
+// resolutions are the only callers that start a run, so they are joined first.
 func (b *Boards) Wait() {
 	b.resolutions.Wait()
+	b.backend.wait()
 }
 
 // resolve readies the backend and fetches the session's widget data, then

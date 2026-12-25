@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, vi } from "vitest";
+import { tearDownPage } from "../src/page-teardown.js";
 import { restoreWorkerTimers } from "./worker-timers.js";
 
 /**
@@ -29,7 +30,11 @@ import { restoreWorkerTimers } from "./worker-timers.js";
  * - a range one test left in the document's selection would still stand for
  *   the next, which jsdom then refuses to add its own range beside:
  *   `selection.test.ts` read an empty selection behind any file that
- *   selected text (2026-11-20).
+ *   selected text (2026-11-20), and
+ * - what a test registered with the page (an overlay held by the document's
+ *   one dismissal, anything `perDocument` made) would still stand for the
+ *   next: `dismiss.test.ts` listed six link popups behind `link-hover.test.ts`
+ *   (2026-12-25, a merge gate). The page is torn down after every test.
  *
  * So every unit test starts on an empty page with no selection, a bare root
  * element and the document as the environment made it, and ENDS on the real
@@ -102,6 +107,9 @@ beforeEach(() => {
   resetDocument(document);
 });
 
+// The page's stops run before the clock is handed back, so a timer a test
+// started on its fake clock is cleared on that clock.
 afterEach(() => {
+  tearDownPage();
   vi.useRealTimers();
 });

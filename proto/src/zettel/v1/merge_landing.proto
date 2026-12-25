@@ -40,7 +40,9 @@ message MergeLandingThroughQueue {
   MergeLandingWorkspace workspace = 1;
   // The branch that landed.
   string branch = 2;
-  // The main branch's commit once the merge landed: the merge commit.
+  // The main branch's commit once the merge landed: the merge commit. A merge
+  // landed in a batch names its own branch's commit as the batch took it, since
+  // the main branch moved once for the whole batch.
   string landed_head = 3;
   // When it landed, epoch ms.
   int64 landed_at_ms = 4;

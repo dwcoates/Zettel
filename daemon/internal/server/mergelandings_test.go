@@ -171,6 +171,33 @@ func TestRecordDirectLandingReportsTheCallerAndAnswersThePath(t *testing.T) {
 	}
 }
 
+// Every path the orchestrator can answer a report with is one the wire names.
+func TestRecordDirectLandingAnswersEveryLandingPath(t *testing.T) {
+	for _, path := range wsm.LandingPaths {
+		t.Run(string(path), func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.Merge.directPath = path
+
+			// Act
+			resp, err := h.Client.RecordDirectLanding(context.Background(), connect.NewRequest(&zettelv1.RecordDirectLandingRequest{
+				Repository: &workspacev1.RepositoryRef{Dir: "/repo"}, Branch: "feature", LandedHead: "abc", Caller: ref()}))
+
+			// Assert
+			if err != nil {
+				t.Fatalf("RecordDirectLanding = %v; want the landing answered", err)
+			}
+			success := resp.Msg.GetSuccess()
+			if batch := success.GetBatch() != nil; batch != (path == wsm.LandingThroughQueue) {
+				t.Fatalf("answered %v; want the batch arm for the queue's landing alone", success)
+			}
+			if named := success.GetPath().GetPath() != nil; named != (path != wsm.LandingThroughQueue) {
+				t.Fatalf("answered %v; want the path named for every landing outside the queue", success)
+			}
+		})
+	}
+}
+
 func TestRecordDirectLandingWithNoCallerNamesNone(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
