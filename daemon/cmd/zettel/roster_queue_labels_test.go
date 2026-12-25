@@ -50,7 +50,7 @@ func TestRosterQueueLabelsWritesEachReportedLabel(t *testing.T) {
 			if failed != (tt.err != nil) {
 				t.Fatalf("records = %+v, want an error only for a failed write", log.Records())
 			}
-			if failed && (record.Context["workspace"] != "ws-1" || record.Context["queue_label"] != tt.wantLabel) {
+			if failed && (record.Context[dlog.KeyWorkspaceID] != "ws-1" || record.Context["queue_label"] != tt.wantLabel) {
 				t.Fatalf("record context = %v, want the workspace and the label", record.Context)
 			}
 		})
