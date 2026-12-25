@@ -90,7 +90,7 @@ func (s *store) reconcileDirSpellings(ctx context.Context) error {
 			holding, err := s.stateHeldBy(ctx, row.id)
 			if err != nil {
 				s.log.Error(op, "could not read what a case-duplicate workspace holds", dlog.Context{
-					"path": s.path, "workspace": string(row.id), "error": err.Error(),
+					"path": s.path, dlog.KeyWorkspaceID: string(row.id), "error": err.Error(),
 				})
 				return fmt.Errorf("wsm: read what workspace %s holds: %w", row.id, err)
 			}
@@ -101,13 +101,13 @@ func (s *store) reconcileDirSpellings(ctx context.Context) error {
 			}
 			if _, err := s.Forget(ctx, row.id); err != nil {
 				s.log.Error(op, "could not retire a case-duplicate workspace", dlog.Context{
-					"path": s.path, "workspace": string(row.id), "error": err.Error(),
+					"path": s.path, dlog.KeyWorkspaceID: string(row.id), "error": err.Error(),
 				})
 				return fmt.Errorf("wsm: retire case-duplicate workspace %s: %w", row.id, err)
 			}
 			delete(holders, row.dir)
 			s.log.Info(op, "retired a closed workspace registered under another spelling of a registered directory; it held nothing", dlog.Context{
-				"path": s.path, "workspace": string(row.id), "dir": row.dir,
+				"path": s.path, dlog.KeyWorkspaceID: string(row.id), "dir": row.dir,
 				"canonical_dir": canonical, "kept_workspace": string(holder),
 			})
 		}
@@ -156,7 +156,7 @@ func (s *store) spelledRows(ctx context.Context) ([]spelledRow, error) {
 // respell rewrites one closed row's directory to its on-disk spelling.
 func (s *store) respell(ctx context.Context, row spelledRow, canonical string) error {
 	const op = "daemon.wsm.open"
-	fields := dlog.Context{"path": s.path, "workspace": string(row.id), "dir": row.dir, "canonical_dir": canonical}
+	fields := dlog.Context{"path": s.path, dlog.KeyWorkspaceID: string(row.id), "dir": row.dir, "canonical_dir": canonical}
 	err := s.write(ctx, "daemon.wsm.dir_spelling", fields, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE workspaces SET dir = ? WHERE id = ? AND dir = ?`, canonical, row.id, row.dir)
 		if err != nil {
@@ -193,7 +193,7 @@ var heldStateQueries = []struct {
 // stateHeldBy names every kind of state one workspace still holds.
 func (s *store) stateHeldBy(ctx context.Context, id WorkspaceID) ([]string, error) {
 	var out []string
-	err := s.read(ctx, "daemon.wsm.dir_spelling", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.dir_spelling", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var held []string
 		for _, q := range heldStateQueries {
 			var n int

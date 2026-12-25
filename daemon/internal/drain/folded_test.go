@@ -244,7 +244,7 @@ func TestADaemonLeavingDuringTheDelayStandsNothingDown(t *testing.T) {
 		t.Fatalf("kills = %+v, want none once the daemon leaves", killed)
 	}
 	rec, ok := dlog.FindRecord(f.log.Records(), dlog.RecordQuery{Level: "info", Operation: opFolded, Message: "the daemon is leaving; a folded workspace's stand-down is not taken"})
-	if !ok || rec.Context["workspace"] != string(ws) {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(ws) {
 		t.Fatalf("record = %+v, want the leave recorded with the workspace", rec)
 	}
 }

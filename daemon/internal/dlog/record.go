@@ -46,6 +46,12 @@ const (
 	KeyRequestID       = "request_id"
 )
 
+// KeyNamedWorkspaceID is an ORDINARY context key holding the id of a second
+// workspace a record names: one its call stamped under KeyWorkspaceID on a
+// logger already bound to another (stamp). The record stays its bound
+// workspace's.
+const KeyNamedWorkspaceID = "named_workspace_id"
+
 // KeyUnroutableWorkspace is an ORDINARY context key naming the workspace a
 // record is ABOUT when that workspace could not host a durable sink of its own
 // and the record therefore landed on the central sink. It is never the

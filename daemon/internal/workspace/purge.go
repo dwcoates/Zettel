@@ -393,7 +393,7 @@ func (p *Purger) once(ctx context.Context) time.Time {
 	}
 	p.mu.Unlock()
 	for _, f := range failures {
-		p.log.Error(opPurge, "a finished workspace could not be purged; it is not tried again until the next daemon", dlog.WithCause(dlog.Context{"workspace": string(f.Workspace)}, f.Err))
+		p.log.Error(opPurge, "a finished workspace could not be purged; it is not tried again until the next daemon", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(f.Workspace)}, f.Err))
 	}
 	if len(pass.Purged) > 0 {
 		p.log.Info(opPurge, "purged the finished workspaces that were due", dlog.Context{"purged": len(pass.Purged)})

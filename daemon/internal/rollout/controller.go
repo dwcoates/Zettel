@@ -404,7 +404,7 @@ func (c *controller) logTransition(operation string, ws ids.WorkspaceID, state s
 		"before": before,
 		"after":  after,
 	}, extra)
-	c.log.With(dlog.Context{"workspace": string(ws)}).Debug(operation,
+	c.log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}).Debug(operation,
 		"rollout state changed", fields)
 }
 

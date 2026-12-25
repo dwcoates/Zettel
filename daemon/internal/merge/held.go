@@ -27,7 +27,7 @@ const opHold = "daemon.merge.hold"
 // THE HOLD IS REDRAWN AT ONCE: the roster's republish of REPO's queue draws
 // its stages and its bubble from it (publishRosterQueue).
 func (o *orchestrator) holdRound(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID, lease ids.LeaseID, held bool) {
-	fields := dlog.Context{"workspace": string(ws), "lease": string(lease), "held": held}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "lease": string(lease), "held": held}
 	var at *time.Time
 	if held {
 		now := o.deps.Now()

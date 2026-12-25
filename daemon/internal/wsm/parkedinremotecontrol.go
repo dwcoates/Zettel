@@ -92,7 +92,7 @@ func (s *store) RetireParksInRemoteControl(ctx context.Context) ([]WorkspaceID, 
 		return nil, err
 	}
 	for _, id := range retired {
-		s.log.Info(opRetireParkInRemoteControl, "retired the park an earlier build recorded for a workspace in remote control; a workspace in remote control never parks", dlog.Context{"workspace": string(id)})
+		s.log.Info(opRetireParkInRemoteControl, "retired the park an earlier build recorded for a workspace in remote control; a workspace in remote control never parks", dlog.Context{dlog.KeyWorkspaceID: string(id)})
 	}
 	if retired == nil {
 		retired = []WorkspaceID{}
@@ -108,7 +108,7 @@ func (s *store) RetireParksInRemoteControl(ctx context.Context) ([]WorkspaceID, 
 // layout-227 repair is retired where this build takes the record over, here
 // at the start of the workspace's session.
 func (s *store) RetireParkInRemoteControl(ctx context.Context, id WorkspaceID) (bool, error) {
-	fields := dlog.Context{"workspace": string(id)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	var retired bool
 	err := s.write(ctx, opRetireParkInRemoteControl, fields, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, retireParkInRemoteControlSQL, id)

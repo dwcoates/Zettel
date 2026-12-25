@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/semver"
 	"zettel/daemon/internal/wsm"
 )
@@ -133,7 +134,7 @@ func TestAOneShotRequestWhoseRosterRepublishFailsStandsAndSaysSo(t *testing.T) {
 		t.Fatal("the requester was not marked a one-shot")
 	}
 	record, logged := h.recordFor("error", "daemon.merge.enqueue")
-	if !logged || record.Context["error"] != "registry read failed" || record.Context["workspace"] != string(theWorkspace) {
+	if !logged || record.Context["error"] != "registry read failed" || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 		t.Fatalf("the failed republish was not recorded at ERROR with its cause: %+v", h.logs.Records())
 	}
 }

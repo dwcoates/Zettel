@@ -339,7 +339,7 @@ type ServiceRequest struct {
 // copy of the request already claimed it, so the caller acts once.
 func (s *store) ClaimServiceRequest(ctx context.Context, service, request string, ws WorkspaceID) (bool, error) {
 	var fresh bool
-	err := s.write(ctx, "daemon.wsm.claim_service_request", dlog.Context{"service": service, "request": request, "workspace": string(ws)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, "daemon.wsm.claim_service_request", dlog.Context{"service": service, "request": request, dlog.KeyWorkspaceID: string(ws)}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := requireWorkspaceRow(ctx, tx, ws); err != nil {
 			return err
 		}

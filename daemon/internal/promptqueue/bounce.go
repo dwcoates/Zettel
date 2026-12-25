@@ -348,7 +348,7 @@ func (q *queue) RequestBounce(ctx context.Context, ws ids.WorkspaceID, req bounc
 	quietReplacement := req.WaitFor != bounce.GateFreeness && !isMove(req)
 	if req.Reason == "" || req.Run == nil || quietReplacement {
 		q.deps.Log.Global().Error(opBounce, "refused a malformed bounce request", dlog.Context{
-			"workspace": string(ws), "reason": req.Reason, "has_action": req.Run != nil,
+			dlog.KeyWorkspaceID: string(ws), "reason": req.Reason, "has_action": req.Run != nil,
 			"gate": req.WaitFor.String(), "move": isMove(req),
 		})
 		return bounce.Decision{}, fmt.Errorf("bounce %q: %w", ws, ErrBounceMalformed)
@@ -510,7 +510,7 @@ func (q *queue) OnDeparted(ws ids.WorkspaceID, departed Watcher, departure sessi
 	if q.exiting {
 		q.mu.Unlock()
 		q.deps.Log.Global().Debug(opBounce, "the daemon is exiting; a shim departure at the exit decides nothing", dlog.Context{
-			"workspace": string(ws), "ordered": departure.Ordered, "cause": string(departure.Cause),
+			dlog.KeyWorkspaceID: string(ws), "ordered": departure.Ordered, "cause": string(departure.Cause),
 		})
 		return
 	}
@@ -530,9 +530,9 @@ func (q *queue) decideDeparture(ws ids.WorkspaceID, departed Watcher, departure 
 	ctx := context.Background()
 	fields := dlog.Context{"ordered": departure.Ordered, "cause": string(departure.Cause)}
 	record, recordErr := q.deps.DB.Workspace(ctx, ws)
-	log := q.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+	log := q.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	if recordErr == nil {
-		log = q.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{"workspace": string(ws)})
+		log = q.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	}
 
 	d := q.lockDelivery(ws)
@@ -1350,7 +1350,7 @@ func (p *pendingBounce) registerStage(s *bounceStage) {
 // transfer, which had joined that move, never ran (2026-12-24T02:48, four
 // workspaces refused every prompt until their daemon ended).
 func (q *queue) EndKeptDrain(ws ids.WorkspaceID) {
-	log := q.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+	log := q.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	d := q.lockDeliveryPastMove(ws, log)
 	if d == nil {
 		return

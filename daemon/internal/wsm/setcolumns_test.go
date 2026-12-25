@@ -45,7 +45,7 @@ func TestSetWorkspaceColumnsRefusesAnUnknownWorkspace(t *testing.T) {
 	}
 	found := false
 	for _, r := range log.Records() {
-		if r.Operation == "daemon.wsm.test" && r.Context["workspace"] == "absent" {
+		if r.Operation == "daemon.wsm.test" && r.Context[dlog.KeyWorkspaceID] == "absent" {
 			found = true
 		}
 	}

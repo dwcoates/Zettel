@@ -43,7 +43,7 @@ CREATE TABLE merge_finish_progress (
 func (s *store) WorkspaceOriginator(ctx context.Context, id WorkspaceID) (string, bool, error) {
 	var originator string
 	found := false
-	err := s.read(ctx, "daemon.wsm.workspace_originator", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.workspace_originator", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		err := s.q(ctx).QueryRowContext(ctx, `SELECT originator FROM workspace_originators WHERE workspace_id = ?`, id).Scan(&originator)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -79,7 +79,7 @@ type FinishProgress struct {
 // PROGRESS, replacing what was recorded.
 func (s *store) PutFinishProgress(ctx context.Context, id WorkspaceID, progress FinishProgress) error {
 	const op = "daemon.wsm.put_finish_progress"
-	fields := dlog.Context{"workspace": string(id), "hook_index": progress.HookIndex, "turn": string(progress.Turn)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "hook_index": progress.HookIndex, "turn": string(progress.Turn)}
 	if progress.HookIndex < 0 {
 		err := fmt.Errorf("wsm: finish progress of %s at hook %d", id, progress.HookIndex)
 		s.log.Error(op, "refused finish progress its caller should never have made", withError(fields, err))
@@ -103,7 +103,7 @@ func (s *store) WorkspaceFinishProgress(ctx context.Context, id WorkspaceID) (Fi
 	var progress FinishProgress
 	var turn string
 	found := false
-	err := s.read(ctx, "daemon.wsm.workspace_finish_progress", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.workspace_finish_progress", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		err := s.q(ctx).QueryRowContext(ctx, `SELECT hook_index, turn FROM merge_finish_progress WHERE workspace_id = ?`, id).Scan(&progress.HookIndex, &turn)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -118,7 +118,7 @@ func (s *store) WorkspaceFinishProgress(ctx context.Context, id WorkspaceID) (Fi
 // ClearFinishProgress forgets workspace ID's finish stage: it finished, or
 // its deploy was withdrawn. Clearing one with none is no change.
 func (s *store) ClearFinishProgress(ctx context.Context, id WorkspaceID) error {
-	return s.write(ctx, "daemon.wsm.clear_finish_progress", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, "daemon.wsm.clear_finish_progress", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `DELETE FROM merge_finish_progress WHERE workspace_id = ?`, id)
 		return err
 	})

@@ -117,7 +117,7 @@ func (v *verbs) RegisterRepository(ctx context.Context, path string) (Registered
 	record, found := wsm.RepositoryWithID(repositories, workspace.Repo)
 	if !found {
 		global.Error(opRegisterRepository, "the main worktree's registration names a repository the registry does not hold", dlog.Context{
-			"dir": normalized, "workspace": string(workspace.ID), "repository": string(workspace.Repo),
+			"dir": normalized, dlog.KeyWorkspaceID: string(workspace.ID), "repository": string(workspace.Repo),
 		})
 		return RegisteredRepository{}, fmt.Errorf("register repository %q: repository %q of workspace %q is not registered", path, workspace.Repo, workspace.ID)
 	}
@@ -126,7 +126,7 @@ func (v *verbs) RegisterRepository(ctx context.Context, path string) (Registered
 		"already_known": known, "default_branch": record.DefaultBranch,
 	})
 	global.Info(opRegisterRepository, "registered the repository's main worktree as a workspace", dlog.Context{
-		"dir": workspace.Dir, "repository": string(record.ID), "workspace": string(workspace.ID),
+		"dir": workspace.Dir, "repository": string(record.ID), dlog.KeyWorkspaceID: string(workspace.ID),
 		"workspace_already_known": !workspaceCreated,
 	})
 	// THE ROSTER IS ALREADY REPUBLISHED. `register' publishes it as the last

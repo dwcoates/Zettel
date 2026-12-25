@@ -163,7 +163,7 @@ func TestSummaryTellsAVersionThatCouldNotBeReadAndLogsIt(t *testing.T) {
 			if !ok {
 				t.Fatalf("records = %v; want the canonical ERROR record", h.logs.Records())
 			}
-			for _, field := range []string{"repository", "workspace", "dir", "branch"} {
+			for _, field := range []string{"repository", dlog.KeyWorkspaceID, "dir", "branch"} {
 				if _, has := record.Context[field]; !has {
 					t.Fatalf("record context = %+v; want %q", record.Context, field)
 				}

@@ -196,7 +196,7 @@ func (f *Fleet) CancelVendorStart(ctx context.Context, ws ids.WorkspaceID) bool 
 	case <-done:
 	case <-ctx.Done():
 		f.deps.Log.Global().Error(opBringUp, "the cancelled vendor-start run did not return before the restart's context ended", dlog.Context{
-			"workspace": string(ws), "cause": ctx.Err().Error(),
+			dlog.KeyWorkspaceID: string(ws), "cause": ctx.Err().Error(),
 		})
 	}
 	return true

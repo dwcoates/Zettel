@@ -37,7 +37,7 @@ func ValidateActivity(activity string) error {
 // recorded and returned, with the stored and the drawn activity left as they
 // were.
 func (k *Keeper) SetActivity(ctx context.Context, ws ids.WorkspaceID, activity string) error {
-	fields := dlog.Context{"workspace": string(ws), "activity": activity}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "activity": activity}
 	if err := k.deps.Store.PutWorkspaceActivity(ctx, ws, activity); err != nil {
 		k.deps.Log.Error(opActivity, "the workspace activity could not be recorded", dlog.WithCause(fields, err))
 		return fmt.Errorf("record the activity of %q: %w", ws, err)
@@ -50,7 +50,7 @@ func (k *Keeper) SetActivity(ctx context.Context, ws ids.WorkspaceID, activity s
 // restoreActivity installs the workspace's stored activity into the footer,
 // Restore's activity branch. A failed read is recorded and returned.
 func (k *Keeper) restoreActivity(ctx context.Context, ws ids.WorkspaceID) error {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	activity, found, err := k.deps.Store.WorkspaceActivityOf(ctx, ws)
 	if err != nil {
 		k.deps.Log.Error(opRestoreActivity, "the stored workspace activity could not be read", dlog.WithCause(fields, err))
@@ -69,7 +69,7 @@ func (k *Keeper) restoreActivity(ctx context.Context, ws ids.WorkspaceID) error 
 // conversation whose turn it described, OnContextReset's activity branch. A drop that fails is
 // recorded and leaves the activity standing.
 func (k *Keeper) resetActivity(ws ids.WorkspaceID) {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	dropped, err := k.deps.Store.DropWorkspaceActivity(context.Background(), ws)
 	if err != nil {
 		k.deps.Log.Error(opResetActivity, "the activity a /clear ended could not be dropped; it stands until the workspace sets another", dlog.WithCause(fields, err))

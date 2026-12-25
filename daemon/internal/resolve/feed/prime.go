@@ -193,12 +193,12 @@ func (r *resolver) resolveLogger(ws ids.WorkspaceID) (dlog.Logger, bool) {
 			// global one forever.
 			global.Info("daemon.feed.workspace_lookup_cancelled",
 				"a workspace's log sink was not resolved; the daemon's context was cancelled",
-				dlog.Context{"workspace": string(ws), "cause": err.Error()})
+				dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 			return global, false
 		}
 		global.Error("daemon.feed.workspace_unresolved",
 			"the feed resolver could not resolve a workspace's log sink; its records are unroutable",
-			dlog.Context{"workspace": string(ws), "cause": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 		return global, true
 	}
 	// A WORKSPACE WHOSE DIRECTORY IS GONE IS ORDINARY, not a broken sink: its
@@ -209,8 +209,8 @@ func (r *resolver) resolveLogger(ws ids.WorkspaceID) (dlog.Logger, bool) {
 	if err != nil {
 		global.Error("daemon.feed.workspace_sink_unavailable",
 			"the feed resolver could not open a workspace's log sink; its records are unroutable",
-			dlog.Context{"workspace": string(ws), "dir": dir, "cause": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "dir": dir, "cause": err.Error()})
 		return global, true
 	}
-	return l.With(dlog.Context{"workspace": string(ws)}), true
+	return l.With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}), true
 }

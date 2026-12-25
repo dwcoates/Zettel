@@ -72,7 +72,7 @@ type queuedRestore struct {
 func (k *Keeper) schedule(ctx context.Context, ws ids.WorkspaceID, why string) {
 	delete(k.beats, ws)
 	delete(k.restores, ws)
-	log := k.deps.Log.Global().With(dlog.Context{"workspace": string(ws), "edge": why})
+	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws), "edge": why})
 	due, parked, ok := k.beatDue(ctx, log, ws)
 	if !ok {
 		return
@@ -380,7 +380,7 @@ func (k *Keeper) beatsDue(ctx context.Context) {
 // keep-live verb (beginKeepLive) both call it, and every record it makes
 // names which one did (`trigger`).
 func (k *Keeper) sendBeat(ctx context.Context, ws ids.WorkspaceID, now time.Time) {
-	log := k.deps.Log.Global().With(dlog.Context{"workspace": string(ws), "trigger": k.triggerOf(ws)})
+	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws), "trigger": k.triggerOf(ws)})
 	plan, ok := k.beatPlanFor(ctx, log, ws)
 	if !ok {
 		delete(k.restores, ws)
@@ -633,7 +633,7 @@ func (k *Keeper) pump(ctx context.Context) {
 	for len(k.restoring) < MaxRestores && len(k.queued) > 0 {
 		next := k.queued[0]
 		k.queued = k.queued[1:]
-		log := k.deps.Log.Global().With(dlog.Context{"workspace": string(next.ws)})
+		log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(next.ws)})
 		if _, served := k.deps.Shim(next.ws); served {
 			log.Debug(opRestore, "the parked session is already served again; it is not restored", nil)
 			k.keepLiveRetimed(next.ws)
@@ -668,7 +668,7 @@ func (k *Keeper) pump(ctx context.Context) {
 // one that came up is scheduled by its own SessionUp.
 func (k *Keeper) restored(ctx context.Context, ws ids.WorkspaceID, err error) {
 	delete(k.restoring, ws)
-	log := k.deps.Log.Global().With(dlog.Context{"workspace": string(ws), "trigger": k.triggerOf(ws)})
+	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws), "trigger": k.triggerOf(ws)})
 	if err != nil {
 		k.keepLiveFailed(ws, "start_failed", startFailed(err.Error()), false)
 	}

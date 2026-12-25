@@ -287,7 +287,7 @@ func TestRecountOfAForgottenWorkspaceWritesNothing(t *testing.T) {
 	if len(h.git.asked) != 0 || len(h.db.written()) != 0 {
 		t.Fatalf("a forgotten workspace was counted: git %v, writes %v", h.git.asked, h.db.written())
 	}
-	if rec, ok := h.record("debug", "a workspace owed a recount is no longer registered"); !ok || rec.Context["workspace"] != "gone" {
+	if rec, ok := h.record("debug", "a workspace owed a recount is no longer registered"); !ok || rec.Context[dlog.KeyWorkspaceID] != "gone" {
 		t.Fatalf("no debug record naming the forgotten workspace: %v", h.log.Records())
 	}
 }
@@ -336,7 +336,7 @@ func TestRecountErrors(t *testing.T) {
 			if !ok {
 				t.Fatalf("no error %q record: %v", tc.message, h.log.Records())
 			}
-			if rec.Context["workspace"] != string(theWorkspace) || rec.Context["error"] == nil {
+			if rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["error"] == nil {
 				t.Fatalf("error record context = %v, want the workspace and the cause", rec.Context)
 			}
 			if got := len(h.db.written()); got != tc.writes {

@@ -90,7 +90,7 @@ func TestAHandoverWithANewerShimBuildBouncesTheAdoptedShimCleanly(t *testing.T) 
 	// the install below, and the incumbent bounced its own shim).
 	cold.AwaitLogRecord(cold.RunLogPath(), "the incumbent's judgement of its shim's build report", func(r harness.LogRecord) bool {
 		return r.PID == cold.PID() && r.Operation == "daemon.rollout.staleness" && r.Message == "the shim runs the installed build" &&
-			r.Context["workspace"] == f.ws.GetId() && r.Context["judged_for"] == "shim_report"
+			r.WorkspaceID == f.ws.GetId() && r.Context["judged_for"] == "shim_report"
 	})
 
 	// AND ITS BOOT SWEEP HAS JUDGED IT TOO. The fresh boot judges every shim

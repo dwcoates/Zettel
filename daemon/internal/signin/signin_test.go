@@ -190,7 +190,7 @@ func TestSignedInRecordsARetryThatCouldNotBeAskedFor(t *testing.T) {
 
 	// Assert
 	for _, r := range log.Records() {
-		if r.Level == "error" && r.Operation == opSignedIn && r.Context["cause"] == "not wired" && r.Context["workspace"] == "w1" {
+		if r.Level == "error" && r.Operation == opSignedIn && r.Context["cause"] == "not wired" && r.Context[dlog.KeyWorkspaceID] == "w1" {
 			return
 		}
 	}

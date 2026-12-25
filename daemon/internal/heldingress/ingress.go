@@ -402,7 +402,7 @@ func (i *ingress) ingest(ctx context.Context, path string, sw *sweep) error {
 		return nil
 	}
 	wlog := i.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{
-		"workspace": string(record.ID), "path": path, "idempotency_key": entry.IdempotencyKey,
+		dlog.KeyWorkspaceID: string(record.ID), "path": path, "idempotency_key": entry.IdempotencyKey,
 	})
 	// ONLY THE DAEMON THAT SERVES THE WORKSPACE SUBMITS ITS ENTRY: the
 	// submission goes past the server's not_yet_adopted refusal, and a

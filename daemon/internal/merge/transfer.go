@@ -100,7 +100,7 @@ func (o *orchestrator) SuspendForRestart(ctx context.Context, ws ids.WorkspaceID
 // transfer handed the workspace on meanwhile.
 func (o *orchestrator) ResumeAfterRestart(ctx context.Context, ws ids.WorkspaceID) error {
 	o.deps.Log.Global().Info("daemon.merge.restart", "the restart's bounce finished; the workspace's merges are taken back from their durable rows",
-		dlog.Context{"workspace": string(ws)})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	// A TRANSFER THAT TOOK THE WORKSPACE SINCE KEEPS IT: only the transfer's
 	// own end says whose it is.
 	took, err := o.takeBackOwn(ctx, ws, suspendRestart)
@@ -266,7 +266,7 @@ func (o *orchestrator) suspendHeldOne(ctx context.Context, ws ids.WorkspaceID, w
 		recordFailedUnder(ctx, o.deps.Log.Global(), why.op,
 			logsite.Msg("could not suspend a running merge for {by}"),
 			logsite.Msg("the suspension of a running merge for {by} ended with its caller"),
-			dlog.Context{"by": why.by, "workspace": string(ws)}, err)
+			dlog.Context{"by": why.by, dlog.KeyWorkspaceID: string(ws)}, err)
 		var late *lateLetGoError
 		if errors.As(err, &late) {
 			o.takeBackOnceLetGo(late.run, why)
@@ -293,7 +293,7 @@ func (o *orchestrator) takeBackOnceLetGo(r *run, why suspension) {
 		<-r.finished
 		o.forgetMoved(r.ws)
 		log := o.deps.Log.Global()
-		fields := dlog.Context{"workspace": string(r.ws), "by": why.by}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "by": why.by}
 		took, err := o.takeBackOwn(context.Background(), r.ws, why)
 		if err != nil {
 			log.Error(why.op, "a merge that let go after its suspension's bound could not be taken back", withField(fields, "error", err.Error()))
@@ -323,7 +323,7 @@ func (o *orchestrator) takeBackOwnLocked(ctx context.Context, ws ids.WorkspaceID
 	o.mu.Unlock()
 	if away && !prior.takenBack() {
 		o.deps.Log.Global().Info(why.op, "the workspace's merges were handed on by {handed_on_by} after {by} took them; they are not taken back here",
-			dlog.Context{"workspace": string(ws), "handed_on_by": prior.by, "by": why.by})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "handed_on_by": prior.by, "by": why.by})
 		return false, nil
 	}
 	return true, o.adoptWorkspace(ctx, ws)
@@ -342,7 +342,7 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 	if prior, away := o.takenAway[ws]; away && !prior.takenBack() && why.takenBack() {
 		o.mu.Unlock()
 		o.deps.Log.Global().Info(op, "the workspace's merges were already handed on by {handed_on_by}; {by} neither suspends nor takes back anything of them",
-			dlog.Context{"workspace": string(ws), "handed_on_by": prior.by, "by": why.by})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "handed_on_by": prior.by, "by": why.by})
 		return errAlreadyHandedOn
 	}
 	o.takenAway[ws] = why
@@ -379,7 +379,7 @@ func (o *orchestrator) suspendFor(ctx context.Context, ws ids.WorkspaceID, why s
 	}
 	o.mu.Unlock()
 	log := o.deps.Log.Global()
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	if wait != nil {
 		// THE REQUEST STAYS RECORDED: the successor re-arms it at adoption.
 		wait.cancel()
@@ -608,7 +608,7 @@ func (o *orchestrator) keepReturned(ws ids.WorkspaceID) {
 	o.mu.Unlock()
 	if returned {
 		o.deps.Log.Global().Info(suspendReturned.op, "the workspace came back but its merges could not be taken; its next restart or adoption here takes them",
-			dlog.Context{"workspace": string(ws)})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	}
 }
 
@@ -622,7 +622,7 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 	queues, err := o.deps.DB.AllMergeQueues(ctx)
 	if err != nil {
 		o.deps.Log.Global().Error(op, "could not read the merge queues to take the workspace's merges", dlog.Context{
-			"workspace": string(ws), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(ws), "error": err.Error()})
 		return fmt.Errorf("merge: adopt the merges of %q: %w", ws, err)
 	}
 	// A MERGE THAT CLOSES THE WORKSPACE WAITED FOR IT TOO (awayOf), so its
@@ -667,12 +667,12 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 	// edge of its own.
 	if abandoned && cause.requeues() && !o.standsAtColdGate(ws) {
 		o.deps.Log.Global().Info(op, "the cold gate raised while a suspension held the merge was passed before its take-back; the merge goes on where it stood", dlog.Context{
-			"workspace": string(ws), "cause": string(cause)})
+			dlog.KeyWorkspaceID: string(ws), "cause": string(cause)})
 		abandoned = false
 	}
 	if abandoned {
 		o.deps.Log.Global().Info(op, "an abandonment that reached the merge while a suspension held it ends the merge at its take-back", dlog.Context{
-			"workspace": string(ws), "cause": string(cause)})
+			dlog.KeyWorkspaceID: string(ws), "cause": string(cause)})
 		if err := o.dequeue(ctx, ws, cause); err != nil {
 			return err
 		}
@@ -687,7 +687,7 @@ func (o *orchestrator) adoptWorkspace(ctx context.Context, ws ids.WorkspaceID) e
 		return err
 	}
 	o.deps.Log.Global().Info(op, "took the workspace's merges", dlog.Context{
-		"workspace": string(ws), "entries": len(repos)})
+		dlog.KeyWorkspaceID: string(ws), "entries": len(repos)})
 	return nil
 }
 
@@ -745,11 +745,11 @@ func (o *orchestrator) ReviewQueues(ctx context.Context, handedLater func(ids.Wo
 			}
 			if handedLater(entry.Workspace) {
 				o.deps.Log.Global().Info(op, "leaves a merge whose workspace is still to come to this daemon", dlog.Context{
-					"workspace": string(entry.Workspace), "repo": repo, "state": entry.State.String()})
+					dlog.KeyWorkspaceID: string(entry.Workspace), "repo": repo, "state": entry.State.String()})
 				continue
 			}
 			o.deps.Log.Global().Info(op, "takes up a merge no handover gave this daemon", dlog.Context{
-				"workspace": string(entry.Workspace), "repo": repo, "state": entry.State.String()})
+				dlog.KeyWorkspaceID: string(entry.Workspace), "repo": repo, "state": entry.State.String()})
 			if err := o.recoverEntry(ctx, wsm.RepoKey(repo), entry); err != nil {
 				return err
 			}
@@ -782,7 +782,7 @@ func (o *orchestrator) ReturnPausedMerges(ctx context.Context, ws ids.WorkspaceI
 	const op = "daemon.merge.return_paused"
 	unlock := o.lockMove(ws)
 	defer unlock()
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	queues, err := o.deps.DB.AllMergeQueues(ctx)
 	if err != nil {
 		o.deps.Log.Global().Error(op, "could not read the merge queues to put the workspace's paused merge back in line; it holds its queue until the workspace moves", withField(fields, "error", err.Error()))
@@ -822,7 +822,7 @@ type requeueWhy struct {
 // merge admitted with no merge lease standing is a broken store: refused at
 // ERROR, nothing moved.
 func (o *orchestrator) requeueAdmitted(ctx context.Context, op string, repo wsm.RepoKey, ws ids.WorkspaceID, why requeueWhy) error {
-	fields := dlog.Context{"workspace": string(ws), "repo": string(repo)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}
 	lease, held, err := o.deps.DB.Lease(ctx, ws)
 	if err == nil && (!held || lease.Holder != wsm.HolderMerge) {
 		err = fmt.Errorf("merge: the admitted merge of %q holds no merge lease (held %v, holder %v)", ws, held, lease.Holder)

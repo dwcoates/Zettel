@@ -79,11 +79,11 @@ func TestLogRefusalRecordsAtInfoWithTheRefusal(t *testing.T) {
 	refusal := refuse(ArmStillQueued, theWorkspace, "the merge stands in line")
 
 	// Act
-	logRefusal(log, "daemon.merge.enqueue", logsite.Msg("refused a merge that stands in line"), dlog.Context{"workspace": "w1"}, refusal)
+	logRefusal(log, "daemon.merge.enqueue", logsite.Msg("refused a merge that stands in line"), dlog.Context{dlog.KeyWorkspaceID: "w1"}, refusal)
 
 	// Assert
 	record, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.merge.enqueue"})
-	if !found || record.Context["error"] != refusal.Error() || record.Context["workspace"] != "w1" {
+	if !found || record.Context["error"] != refusal.Error() || record.Context[dlog.KeyWorkspaceID] != "w1" {
 		t.Fatalf("record = (%+v, %v), want the refusal at INFO with the caller's fields", record, found)
 	}
 }

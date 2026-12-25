@@ -18,6 +18,22 @@ func Merge(base, extra Context) Context {
 	return out
 }
 
+// stamp is the context one CALL's record carries on a logger bound with BASE:
+// the call's values over the bound ones, except the workspace. A RECORD BELONGS
+// TO THE WORKSPACE ITS LOGGER IS BOUND TO, whose sink and view it is in, so a
+// call naming a different one is kept under KeyNamedWorkspaceID and never
+// takes the record from its owner. With rebinds the workspace deliberately, so
+// it merges plainly.
+func stamp(base, call Context) Context {
+	out := Merge(base, call)
+	bound, named := stringify(base[KeyWorkspaceID]), stringify(call[KeyWorkspaceID])
+	if bound != "" && named != "" && bound != named {
+		out[KeyWorkspaceID] = bound
+		out[KeyNamedWorkspaceID] = named
+	}
+	return out
+}
+
 // WithCause answers a copy of FIELDS with ERR's text under "cause", the key
 // every failure record names its error by. ERR is never nil: a record of a
 // failure always has one.

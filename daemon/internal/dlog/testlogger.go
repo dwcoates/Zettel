@@ -133,7 +133,7 @@ func (l *TestLogger) Records() []Record {
 // rendered and keyed as the real logger renders and keys it: a template
 // naming a value the record does not hold panics here as it does there.
 func (l *TestLogger) append(level, operation, template, function string, ctx Context) string {
-	merged := merge(l.base, ctx)
+	merged := stamp(l.base, ctx)
 	text := logsite.MustRender(operation, template, merged)
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -200,6 +200,11 @@ func (l *TestLogger) AwaitCount(ctx context.Context, q RecordQuery, n int) ([]Re
 type derivedTestLogger struct {
 	parent *TestLogger
 	base   Context
+	// standIn marks a base whose workspace_id TestSurfaces made up for want
+	// of a lookup. The real surfaces would have bound the id the caller
+	// names, so a call's id replaces the made-up one instead of being kept
+	// beside it (stamp).
+	standIn bool
 }
 
 func (l *derivedTestLogger) Debug(operation string, message template, ctx Context) {
@@ -228,11 +233,16 @@ func (l *derivedTestLogger) logAt(level, operation, template, function string, c
 
 // emit captures the record in the parent.
 func (l *derivedTestLogger) emit(level, operation, template, function string, ctx Context) {
-	l.parent.append(level, operation, template, function, merge(l.base, ctx))
+	base := l.base
+	if l.standIn && stringify(ctx[KeyWorkspaceID]) != "" {
+		base = without(base, KeyWorkspaceID)
+	}
+	l.parent.append(level, operation, template, function, stamp(base, ctx))
 }
 
 func (l *derivedTestLogger) With(ctx Context) Logger {
-	return &derivedTestLogger{parent: l.parent, base: merge(l.base, ctx)}
+	// An id a With names is the caller's own, so it ends the stand-in.
+	return &derivedTestLogger{parent: l.parent, base: merge(l.base, ctx), standIn: l.standIn && stringify(ctx[KeyWorkspaceID]) == ""}
 }
 
 // merge builds a new Context from base overlaid with extra.
@@ -312,7 +322,22 @@ func (s *TestSurfaces) Workspace(dir string) (Logger, error) {
 			KeyWorkspaceID:      id,
 			KeyWorkspaceDirHash: hash,
 		}),
+		standIn: s.unbound(),
 	}, nil
+}
+
+// unbound reports whether no lookup is bound, so workspace ids are made up.
+func (s *TestSurfaces) unbound() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lookup == nil
+}
+
+// without is ctx less key, copied.
+func without(ctx Context, key string) Context {
+	out := merge(ctx, nil)
+	delete(out, key)
+	return out
 }
 
 // BindRecordCounter implements Surfaces: the double counts nothing.

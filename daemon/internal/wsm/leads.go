@@ -155,7 +155,7 @@ func (s *store) LeadOf(ctx context.Context, kind SpaceKind, repo RepoID) (Lead, 
 // whether it is one.
 func (s *store) LeadRepoOf(ctx context.Context, kind SpaceKind, ws WorkspaceID) (RepoID, bool, error) {
 	const op = "daemon.wsm.lead_repo_of"
-	fields := dlog.Context{"workspace": string(ws), "kind": string(kind)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "kind": string(kind)}
 	if err := checkingKind(kind); err != nil {
 		s.log.Error(op, "refused a lead of a kind of space that runs no checks", withError(fields, err))
 		return "", false, err
@@ -189,7 +189,7 @@ var ErrLeadsAnotherSpace = errors.New("wsm: the workspace already leads another 
 // nothing.
 func (s *store) RecordMergeQueueLead(ctx context.Context, key RepoKey, ws WorkspaceID) error {
 	const op = "daemon.wsm.record_merge_queue_lead"
-	fields := dlog.Context{"repo": string(key), "workspace": string(ws)}
+	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(ws)}
 	key, err := s.normalizedRepoKey(op, key, fields)
 	if err != nil {
 		return err

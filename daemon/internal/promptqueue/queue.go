@@ -427,7 +427,7 @@ func (q *queue) logger(ctx context.Context, ws ids.WorkspaceID) (dlog.Logger, er
 	record, err := q.deps.DB.Workspace(ctx, ws)
 	if errors.Is(err, wsm.ErrNotFound) {
 		q.deps.Log.Global().Info(opSubmit, "the workspace is no longer registered; its submission is refused", dlog.Context{
-			"workspace": string(ws), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(ws), "cause": err.Error(),
 		})
 		return nil, fmt.Errorf("resolve workspace %q: %w", ws, err)
 	}
@@ -437,14 +437,14 @@ func (q *queue) logger(ctx context.Context, ws ids.WorkspaceID) (dlog.Logger, er
 		ctxend.Log(err, q.deps.Log.Global(), dlog.LevelInfo, opSubmit,
 			logsite.Msg("the submission's context ended before its workspace was resolved; nothing is submitted"),
 			logsite.Msg("could not resolve the workspace"),
-			dlog.Context{"workspace": string(ws), "cause": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 		return nil, fmt.Errorf("resolve workspace %q: %w", ws, err)
 	}
 	// RESOLVING A NAMED WORKSPACE'S SINK IS A TOTAL FUNCTION, and a prompt is
 	// never lost over WHERE its narration is written. A directory that cannot
 	// host a durable sink routes to the central sink carrying
 	// `unroutable_workspace'; only the WORKSPACE READ above can refuse.
-	log := q.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{"workspace": string(ws)})
+	log := q.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	q.watchLocks(ws, log)
 	return log, nil
 }

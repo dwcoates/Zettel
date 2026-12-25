@@ -130,7 +130,7 @@ func (s *server) PublishHostWorkspace(ctx context.Context, ws ids.WorkspaceID) {
 		// can land after the forget removed the record; there is no view left
 		// to compose and no stream left to carry one, so nothing is published.
 		s.log.Info(op, "the workspace was forgotten; it has no host view to publish",
-			dlog.Context{"workspace": string(ws), "workspace_record": "forgotten", "cause": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "workspace_record": "forgotten", "cause": err.Error()})
 		return
 	}
 	if err != nil {
@@ -142,7 +142,7 @@ func (s *server) PublishHostWorkspace(ctx context.Context, ws ids.WorkspaceID) {
 		logHostWorkspaceRecordRead(s.log, op,
 			logsite.Msg("the host view was not published; the workspace was forgotten before this read"),
 			logsite.Msg("the host view was not published; the stream's context was cancelled"),
-			logsite.Msg("could not resolve the workspace"), err, dlog.Context{"workspace": string(ws)})
+			logsite.Msg("could not resolve the workspace"), err, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		return
 	}
 	// THE WEB LINK'S IDENTITY MOVES ON EXACTLY THESE EDGES. It is composed

@@ -66,7 +66,7 @@ type QueueBypass struct {
 // bypass mode. A workspace the registry does not hold is ErrNotFound.
 func (s *store) QueueBypass(ctx context.Context, id WorkspaceID) (QueueBypass, error) {
 	var out QueueBypass
-	err := s.read(ctx, "daemon.wsm.queue_bypass", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.queue_bypass", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var err error
 		out, err = readQueueBypass(ctx, s.q(ctx), id)
 		return err
@@ -84,7 +84,7 @@ func (s *store) QueueBypass(ctx context.Context, id WorkspaceID) (QueueBypass, e
 // one the take found, and nothing between them can see the two apart.
 func (s *store) TakeQueueBypass(ctx context.Context, id WorkspaceID, at time.Time) error {
 	const op = "daemon.wsm.take_queue_bypass"
-	fields := dlog.Context{"workspace": string(id)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		standing, err := readQueueBypass(ctx, tx, id)
 		if err != nil {
@@ -112,7 +112,7 @@ func (s *store) TakeQueueBypass(ctx context.Context, id WorkspaceID, at time.Tim
 // of remote control goes with its row.
 func (s *store) ReleaseQueueBypass(ctx context.Context, id WorkspaceID) error {
 	const op = "daemon.wsm.release_queue_bypass"
-	return s.write(ctx, op, dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := releaseQueueBypassInTx(ctx, tx, id)
 		return err
 	})
@@ -165,7 +165,7 @@ ALTER TABLE workspaces ADD COLUMN conversation_bound_at INTEGER;
 // out of.
 func (s *store) SwapParkedConversation(ctx context.Context, id WorkspaceID, steppedOut string, at time.Time, resumesParked bool) error {
 	const op = "daemon.wsm.swap_parked_conversation"
-	fields := dlog.Context{"workspace": string(id), "vendor_session_id": steppedOut, "at": at, "resumes_parked": resumesParked}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "vendor_session_id": steppedOut, "at": at, "resumes_parked": resumesParked}
 	if strings.TrimSpace(steppedOut) == "" {
 		err := fmt.Errorf("wsm: a parked conversation names its conversation (workspace %s)", id)
 		s.log.Error(op, "refused a blank parked conversation", withError(fields, err))
@@ -225,7 +225,7 @@ func (s *store) SwapParkedConversation(ctx context.Context, id WorkspaceID, step
 // (keepaliverun.go): a parked keep-alive is rent spent on the workspace like
 // the running conversation's.
 func (s *store) SetParkedKeepalive(ctx context.Context, id WorkspaceID, at time.Time) error {
-	return s.write(ctx, "daemon.wsm.set_parked_keepalive", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, "daemon.wsm.set_parked_keepalive", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := updateParkedClock(ctx, tx, id, `clock_at = ?, cold = 0`, sqlrows.Nanos(at)); err != nil {
 			return err
 		}
@@ -242,7 +242,7 @@ func (s *store) MarkParkedCold(ctx context.Context, id WorkspaceID) error {
 // setParkedClock writes SET on workspace ID's parked row, which must stand:
 // a parked conversation's clock moves only for a conversation that is parked.
 func (s *store) setParkedClock(ctx context.Context, op string, id WorkspaceID, set string, args ...any) error {
-	fields := dlog.Context{"workspace": string(id)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		return updateParkedClock(ctx, tx, id, set, args...)
 	})

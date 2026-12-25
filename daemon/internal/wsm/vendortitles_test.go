@@ -125,7 +125,7 @@ func TestAnEmptyVendorTitleIsRefused(t *testing.T) {
 		t.Fatalf("a refused title was stored: %v", got)
 	}
 	rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.wsm.put_vendor_title"})
-	if !ok || rec.Context["workspace"] != string(ws.ID) {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(ws.ID) {
 		t.Fatalf("no error record naming the workspace: %+v", log.Records())
 	}
 }

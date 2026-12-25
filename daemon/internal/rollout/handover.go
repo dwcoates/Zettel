@@ -597,19 +597,19 @@ func (c *controller) requestTransfer(ctx context.Context, ws wsm.Workspace, plan
 	if err != nil {
 		settled()
 		c.log.Error(opTransfer, "the bounce registry refused the workspace's transfer; the handover cannot finish while this daemon still serves it",
-			dlog.WithCause(dlog.Merge(fields, dlog.Context{"workspace": string(ws.ID)}), err))
+			dlog.WithCause(dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)}), err))
 		return false
 	}
 	if !decision.Now {
 		settled()
 	}
 	c.log.Info(opTransfer, "asked the bounce registry to transfer the workspace", dlog.Merge(fields, dlog.Context{
-		"workspace":      string(ws.ID),
-		"now":            decision.Now,
-		"forced":         decision.Forced,
-		"turn_in_flight": decision.TurnInFlight,
-		"detached_work":  decision.DetachedWork,
-		"folded":         plan.folded[ws.ID],
+		dlog.KeyWorkspaceID: string(ws.ID),
+		"now":               decision.Now,
+		"forced":            decision.Forced,
+		"turn_in_flight":    decision.TurnInFlight,
+		"detached_work":     decision.DetachedWork,
+		"folded":            plan.folded[ws.ID],
 	}))
 	return true
 }
@@ -671,11 +671,11 @@ func (c *controller) followHandover(ctx context.Context, plan *handoverPlan, out
 			delete(c.handover.holdouts, out.ws)
 			c.unlock()
 			c.log.Debug(opTransfer, transferFinishedMessage,
-				dlog.Merge(fields, dlog.Context{"workspace": string(out.ws), "pending": requested}))
+				dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(out.ws), "pending": requested}))
 			switch {
 			case out.err == nil:
 			case !plan.restart && errors.Is(out.err, errServedWhole):
-				wsFields := dlog.Merge(fields, dlog.Context{"workspace": string(out.ws)})
+				wsFields := dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(out.ws)})
 				c.log.Error(opTransfer, "a workspace's transfer failed; it is served here whole and is offered to the successor again",
 					dlog.WithCause(wsFields, out.err))
 				windows.Add(1)
@@ -689,7 +689,7 @@ func (c *controller) followHandover(ctx context.Context, plan *handoverPlan, out
 			default:
 				failed++
 				c.log.Error(opTransfer, "a workspace's transfer failed; it stays served by this daemon",
-					dlog.WithCause(dlog.Merge(fields, dlog.Context{"workspace": string(out.ws)}), out.err))
+					dlog.WithCause(dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(out.ws)}), out.err))
 			}
 		case <-c.deps.Clock.After(c.deps.HoldoutWarnEvery):
 			warnings++
@@ -776,7 +776,7 @@ func (c *controller) transfer(ctx context.Context, ws wsm.Workspace, plan *hando
 		// offered again.
 		return errors.Join(fmt.Errorf("rollout: transfer %q: %w", ws.ID, err), errServedWhole)
 	}
-	fields := dlog.Context{"workspace": string(ws.ID), "successor": successor}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "successor": successor}
 	// THE WORKSPACE'S OWN LOG SAYS WHY TWO DAEMONS WRITE FOR IT. For the
 	// length of a transfer this daemon and its successor both record about
 	// the workspace, and a reader of that one log saw two pids publishing
@@ -1050,7 +1050,7 @@ func (c *controller) releaseLeftHolds(ctx context.Context, plan *handoverPlan) e
 		if f.lease == "" {
 			continue
 		}
-		fields := dlog.Merge(plan.fields, dlog.Context{"workspace": string(f.ws), "lease": string(f.lease)})
+		fields := dlog.Merge(plan.fields, dlog.Context{dlog.KeyWorkspaceID: string(f.ws), "lease": string(f.lease)})
 		if err := c.releaseHold(context.WithoutCancel(ctx), f.ws, f.lease, fields); err != nil {
 			failures = append(failures, err)
 		}
@@ -1751,18 +1751,18 @@ func (c *controller) served(ctx context.Context) (transfer, untransferable []wsm
 		if ws.Finished {
 			if _, live := c.deps.Shims.Client(ws.ID); live {
 				c.log.Info(opHandover, "a closed workspace still has a live session; it is stood down, not handed over",
-					dlog.Context{"workspace": string(ws.ID)})
+					dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)})
 				left = append(left, ws)
 				continue
 			}
 			c.log.Debug(opHandover, "a closed workspace is served by no daemon; it is not handed over",
-				dlog.Context{"workspace": string(ws.ID)})
+				dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)})
 			continue
 		}
 		owner, err := c.deps.DB.Serving(ctx, ws.ID)
 		if err != nil {
 			c.log.Error(opHandover, "could not read a workspace's serving ownership",
-				dlog.WithCause(dlog.Context{"workspace": string(ws.ID)}, err))
+				dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)}, err))
 			return nil, nil, fmt.Errorf("rollout: handover: %w", err)
 		}
 		if owner == nil || *owner != c.deps.Instance {
@@ -1778,7 +1778,7 @@ func (c *controller) served(ctx context.Context) (transfer, untransferable []wsm
 			// daemon as the owner, and the workspace is handed over.
 			if _, live := c.deps.Shims.Client(ws.ID); !live {
 				c.log.Debug(opHandover, "a workspace this daemon holds no session for is served by another instance or none; it is not handed over",
-					dlog.Context{"workspace": string(ws.ID), "owner": ids.Optional(owner)})
+					dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "owner": ids.Optional(owner)})
 				continue
 			}
 			if err := c.reclaimLiveSession(ctx, ws.ID, owner); err != nil {
@@ -1803,7 +1803,7 @@ func (c *controller) served(ctx context.Context) (transfer, untransferable []wsm
 		// worktree that no longer exists.
 		if _, statErr := os.Stat(ws.Dir); statErr != nil {
 			c.log.Info(opHandover, "the workspace's worktree is gone; it is not handed over",
-				dlog.Context{"workspace": string(ws.ID), "dir": ws.Dir, "cause": statErr.Error()})
+				dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "dir": ws.Dir, "cause": statErr.Error()})
 			left = append(left, ws)
 			continue
 		}
@@ -1818,7 +1818,7 @@ func (c *controller) served(ctx context.Context) (transfer, untransferable []wsm
 // transfer would then release nothing and the successor would refuse the
 // adoption of a workspace "served by an unexpected daemon".
 func (c *controller) reclaimLiveSession(ctx context.Context, ws ids.WorkspaceID, owner *ids.InstanceID) error {
-	fields := dlog.Context{"workspace": string(ws), "owner": ids.Optional(owner), "instance": string(c.deps.Instance)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "owner": ids.Optional(owner), "instance": string(c.deps.Instance)}
 	c.log.Error(opHandover, "this daemon holds a live session for a workspace whose serving row names another instance; the live session is the truth, so it is reclaimed and handed over", fields)
 	if err := c.deps.DB.ClaimServing(ctx, ws, c.deps.Instance); err != nil {
 		c.log.Error(opHandover, "could not reclaim serving ownership of a workspace this daemon holds a live session for", dlog.WithCause(fields, err))
@@ -1849,7 +1849,7 @@ func (c *controller) reclaimLiveSession(ctx context.Context, ws ids.WorkspaceID,
 // say so, while an exit skipped over one leaks the daemon as well.
 func (c *controller) standDownTheUntransferred(ctx context.Context, workspaces []wsm.Workspace) {
 	for _, ws := range workspaces {
-		fields := dlog.Context{"workspace": string(ws.ID), "dir": ws.Dir}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "dir": ws.Dir}
 		live, err := c.standDownLive(ctx, ws.ID)
 		switch {
 		case err != nil:
@@ -1958,7 +1958,7 @@ func (c *controller) transferTarget(ctx context.Context, ws wsm.Workspace, plan 
 	if plan.restart || c.deps.NewestDaemon == nil {
 		return plan.successor, nil
 	}
-	fields := dlog.Merge(plan.fields, dlog.Context{"workspace": string(ws.ID), "successor": plan.successor})
+	fields := dlog.Merge(plan.fields, dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "successor": plan.successor})
 	newest, err := c.deps.NewestDaemon()
 	if err != nil {
 		c.log.Error(opTransfer, "could not read which daemon is the newest; the workspace stays served here and is offered again", dlog.WithCause(fields, err))
@@ -1987,7 +1987,7 @@ func (c *controller) transferTarget(ctx context.Context, ws wsm.Workspace, plan 
 // now on: the carry that daemon seals next is the one the adoption reads. While this daemon hands over itself it is no
 // longer the newest, and the workspace goes to the daemon that is.
 func (c *controller) AcceptHanded(ctx context.Context, ws ids.WorkspaceID, outgoing ids.InstanceID, expected Participants) error {
-	fields := dlog.Context{"workspace": string(ws), "outgoing_daemon": string(outgoing),
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "outgoing_daemon": string(outgoing),
 		"expected_host": expected.Host, "expected_web": expected.Web}
 	c.mu.Lock()
 	handingOver := c.handover != nil

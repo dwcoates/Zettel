@@ -60,13 +60,13 @@ func (r *Router) route(ws ids.WorkspaceID, verb string) (string, error) {
 	if err != nil {
 		wrapped := fmt.Errorf("loginroute: resolving the account root for workspace %q: %w", ws, err)
 		r.log.Error("daemon.loginroute."+verb, "could not resolve the workspace's account root", dlog.Context{
-			"workspace": string(ws), "branch": "route-error", "error": wrapped.Error()})
+			dlog.KeyWorkspaceID: string(ws), "branch": "route-error", "error": wrapped.Error()})
 		return "", wrapped
 	}
 	if configDir == "" {
 		err := fmt.Errorf("loginroute: workspace %q resolved to an empty account root", ws)
 		r.log.Error("daemon.loginroute."+verb, "workspace resolved to an empty account root", dlog.Context{
-			"workspace": string(ws), "branch": "empty-config-dir", "error": err.Error()})
+			dlog.KeyWorkspaceID: string(ws), "branch": "empty-config-dir", "error": err.Error()})
 		return "", err
 	}
 	return configDir, nil

@@ -110,7 +110,7 @@ func (r *run) claimClosing(log dlog.Logger, ws ids.WorkspaceID) bool {
 	mark.closing = ""
 	o.mu.Unlock()
 	log.Info("daemon.merge.teardown", "the workspace a one-shot closes once it lands is served by another daemon, or moving to one; it is kept open with its worktree", dlog.Context{
-		"workspace": string(r.ws), "close_after": string(ws), "serving_daemon": daemon})
+		dlog.KeyWorkspaceID: string(r.ws), "close_after": string(ws), "serving_daemon": daemon})
 	return false
 }
 
@@ -129,7 +129,7 @@ func (o *orchestrator) awaitClosingLandings(ctx context.Context, ws ids.Workspac
 	}
 	o.mu.Unlock()
 	for _, mark := range closing {
-		fields := dlog.Context{"workspace": string(ws), "closed_by": string(mark.ws), "lease": string(mark.lease)}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "closed_by": string(mark.ws), "lease": string(mark.lease)}
 		if err := o.awaitEnd(ctx, o.deps.Log.Global(), op, ws, fields, mark.done, o.ownEndBound(), ownEnd{
 			refusal: "merge: the landing that closes %s did not finish its terminal within %s",
 			late:    logsite.Msg("a landing that closes the workspace did not finish before the transfer's bound; the transfer is refused"),

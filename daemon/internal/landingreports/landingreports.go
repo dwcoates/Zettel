@@ -70,7 +70,7 @@ func New(deps Deps) *Service {
 // the abandoned terminal.
 func (s *Service) HandBack(ctx context.Context, ws ids.WorkspaceID, record wsm.Workspace, out merge.Ending) error {
 	log := s.deps.Log.Global()
-	fields := dlog.Context{"workspace": string(ws), "outcome": out.Kind.String(), "branch": out.Branch}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "outcome": out.Kind.String(), "branch": out.Branch}
 	if out.Released() {
 		fields["cause"] = string(out.Cause)
 		log.Info(op, "a released merge hands no report back: whoever released it already knows", fields)

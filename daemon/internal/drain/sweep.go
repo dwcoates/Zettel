@@ -53,7 +53,7 @@ func (c *controller) Sweep(ctx context.Context, now time.Time) ([]ids.WorkspaceI
 	}
 	var parked []ids.WorkspaceID
 	for _, ws := range workspaces {
-		fields := dlog.Context{"workspace": string(ws.ID), "cutoff": c.deps.IdleCutoff.String()}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws.ID), "cutoff": c.deps.IdleCutoff.String()}
 		// A QUEUED MERGE KEEPS ITS SESSION WARM FOR LONGER (owner rulings,
 		// 2026-10-13, 2026-10-26 and 2026-11-11): the merge's prompts run on
 		// that session, and a long queue holds an entry for hours, so it is
@@ -576,7 +576,7 @@ func (c *controller) parkOrdinary(ctx context.Context, log dlog.Logger, life *or
 // workspace's unavailable directory can cost the record's placement, never the
 // sweep of that workspace.
 func (c *controller) workspaceLog(ws wsm.Workspace) dlog.Logger {
-	return c.deps.Log.WorkspaceOrCentral(ws.Dir).With(dlog.Context{"workspace": string(ws.ID)})
+	return c.deps.Log.WorkspaceOrCentral(ws.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)})
 }
 
 // hibernateRefusal names the shim's refusal arm for a record. The ARM is the

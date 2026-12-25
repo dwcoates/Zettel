@@ -126,7 +126,7 @@ func TestASummaryMissingAPartIsRefused(t *testing.T) {
 				t.Fatalf("a refused summary was stored")
 			}
 			rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.wsm.put_workspace_summary"})
-			if !ok || rec.Context["workspace"] != string(ws.ID) {
+			if !ok || rec.Context[dlog.KeyWorkspaceID] != string(ws.ID) {
 				t.Fatalf("no error record naming the workspace: %+v", log.Records())
 			}
 		})

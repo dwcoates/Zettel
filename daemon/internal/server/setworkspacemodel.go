@@ -58,7 +58,7 @@ func (s *server) SetWorkspaceModel(
 	}
 	model := req.Msg.GetModel().GetName()
 	asker, by := askerOf(req.Msg.GetRequester())
-	log := subject.Log.With(dlog.Context{"workspace": string(subject.Record.ID), "model": model,
+	log := subject.Log.With(dlog.Context{dlog.KeyWorkspaceID: string(subject.Record.ID), "model": model,
 		"requested_by": asker.String(), "requester": string(by)})
 
 	if subject.Record.Closed {

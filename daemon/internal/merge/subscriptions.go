@@ -474,7 +474,7 @@ func (d queueEventsDB) reported(ctx context.Context, repo wsm.RepoKey, leaves bo
 	// THE WRITE IS COUNTED ONCE IT COMMITTED, before any read that could
 	// keep its subscribers from hearing of it.
 	d.o.deps.Meter.CountQueueChange(d.o.repositoryName(ctx, repo), w.kind.String(), w.cause)
-	fields := dlog.Context{"repo": string(repo), "change": w.kind.String(), "workspace": string(w.subject), "cause": w.cause}
+	fields := dlog.Context{"repo": string(repo), "change": w.kind.String(), dlog.KeyWorkspaceID: string(w.subject), "cause": w.cause}
 	if beforeErr != nil {
 		d.o.events.mu.Unlock()
 		recordFailed(d.o.deps.Log.Global(), opQueueEvents, logsite.Msg("could not read the merge queue before a merge left it; its subscribers are not told of the change"),
@@ -665,7 +665,7 @@ func (e *queueEvents) fillSteps(change *QueueChange) {
 // tell hands one described change to the observer, outside the events lock.
 func (o *orchestrator) tell(change QueueChange) {
 	o.deps.Log.Global().Debug(opQueueEvents, "reported a merge queue change to its subscribers", dlog.Context{
-		"repo": string(change.Queue.Repo), "change": change.Kind.String(), "workspace": string(change.Subject.Workspace),
+		"repo": string(change.Queue.Repo), "change": change.Kind.String(), dlog.KeyWorkspaceID: string(change.Subject.Workspace),
 		"members": len(change.Queue.Members), "depleted": change.Depleted})
 	o.deps.QueueEvents.QueueChanged(change)
 }
@@ -699,7 +699,7 @@ func (o *orchestrator) noteFacts(ws ids.WorkspaceID, repo wsm.RepoKey, hadFacts 
 		o.events.mu.Unlock()
 		panic(fmt.Sprintf("merge: %s's merge in %s published a merging state with no step, after step %q", ws, repo, prev))
 	}
-	fields := dlog.Context{"repo": string(repo), "change": QueueChangeStepped.String(), "workspace": string(ws), "step": string(facts.Step)}
+	fields := dlog.Context{"repo": string(repo), "change": QueueChangeStepped.String(), dlog.KeyWorkspaceID: string(ws), "step": string(facts.Step)}
 	queue, err := o.readQueue(ctx, o.deps.DB, repo)
 	if err != nil {
 		o.events.mu.Unlock()

@@ -28,7 +28,7 @@ func TestAHoldRecordsItsSetAndItsClearAtInfo(t *testing.T) {
 
 			// Assert
 			rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "info", Operation: opHold, Message: "recorded whether the merge's live round is held"})
-			if !ok || rec.Context["held"] != tt.held || rec.Context["lease"] != "lease-1" || rec.Context["workspace"] != string(theWorkspace) {
+			if !ok || rec.Context["held"] != tt.held || rec.Context["lease"] != "lease-1" || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 				t.Fatalf("records = %+v, want the hold's write at INFO naming its workspace, lease and hold", h.logs.Records())
 			}
 		})

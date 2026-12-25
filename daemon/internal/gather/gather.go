@@ -461,7 +461,7 @@ type foldEvent struct {
 
 func (e foldEvent) handle(ctx context.Context, s *Service, _ prompthandler.Submitter) {
 	ws := e.ws
-	fields := dlog.Context{"workspace": string(ws), "turn": string(e.turn), "folded_into": string(e.into)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(e.turn), "folded_into": string(e.into)}
 	// ONLY A WORKSPACE A GATHER WAITS ON RECORDS ITS FOLDS: a fold of a
 	// gather's prompt can only come after the gather was made on this loop.
 	gathers, err := s.deps.DB.GathersOutstandingOn(ctx, ws)
@@ -484,7 +484,7 @@ type answerEvent struct {
 }
 
 func (e answerEvent) handle(ctx context.Context, s *Service, prompts prompthandler.Submitter) {
-	fields := dlog.Context{"workspace": string(e.ws), "turn": string(e.turn)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(e.ws), "turn": string(e.turn)}
 	s.resolveOn(ctx, prompts, e.ws, fields, func(t wsm.GatherTarget) (*wsm.GatherResolution, error) {
 		carrying, err := s.deps.DB.SucceedingTurn(ctx, t.Turn)
 		if err != nil || carrying != e.turn {
@@ -497,7 +497,7 @@ func (e answerEvent) handle(ctx context.Context, s *Service, prompts prompthandl
 type closeEvent struct{ ws ids.WorkspaceID }
 
 func (e closeEvent) handle(ctx context.Context, s *Service, prompts prompthandler.Submitter) {
-	s.resolveOn(ctx, prompts, e.ws, dlog.Context{"workspace": string(e.ws)}, func(wsm.GatherTarget) (*wsm.GatherResolution, error) {
+	s.resolveOn(ctx, prompts, e.ws, dlog.Context{dlog.KeyWorkspaceID: string(e.ws)}, func(wsm.GatherTarget) (*wsm.GatherResolution, error) {
 		return &wsm.GatherResolution{Kind: wsm.GatherClosed, At: s.deps.Clock.Now()}, nil
 	})
 }

@@ -87,7 +87,7 @@ func (v *verbs) CreateThread(ctx context.Context, question string) (wsm.Workspac
 		global.Error(opCreateThread, "could not resolve the thread's log sink", dlog.Context{"dir": record.Dir, "cause": err.Error()})
 		return wsm.Workspace{}, fmt.Errorf("create thread %q: resolve log sink: %w", name, err)
 	}
-	log = log.With(dlog.Context{"workspace": string(record.ID)})
+	log = log.With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)})
 	// A THREAD IS ADMITTED AS EVERY WORKSPACE IS (admit): its directory bound
 	// on the resolvers, its naming published, its serving claimed.
 	if err := v.admit(ctx, log, record, true); err != nil {

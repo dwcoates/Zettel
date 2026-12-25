@@ -40,7 +40,7 @@ func TestTheUsersCloseOfTheLastOpenWorkspaceRemovesItsSubsection(t *testing.T) {
 		}
 	}
 	record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opRemoveUserClosedSubsection})
-	if !ok || record.Context["subsection"] != string(sub.ID) || record.Context["workspace"] != string(b.ID) ||
+	if !ok || record.Context["subsection"] != string(sub.ID) || record.Context[dlog.KeyWorkspaceID] != string(b.ID) ||
 		record.Context["name"] != "pair" || record.Context["write"] != "daemon.wsm.mark_finished" {
 		t.Fatalf("removal record = %+v (found %v), want one naming %s emptied by %s's close", record, ok, sub.ID, b.ID)
 	}

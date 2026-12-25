@@ -361,7 +361,7 @@ func TestAWaitingMergeLeavingItsLineHandsBackTheSessionItsWaitParked(t *testing.
 			if found != tt.wantStart {
 				t.Fatalf("return_session INFO record found = %v, want %v", found, tt.wantStart)
 			}
-			if found && (rec.Context["workspace"] != string(theWorkspace) || rec.Context["cause"] != string(tt.cause) || rec.Context["repo"] != string(h.repoKey())) {
+			if found && (rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["cause"] != string(tt.cause) || rec.Context["repo"] != string(h.repoKey())) {
 				t.Fatalf("record context = %v, want the workspace, repo and cause", rec.Context)
 			}
 		})
@@ -417,7 +417,7 @@ func TestAFailedHandBackOfAParkedSessionIsRecordedAndTheDropStands(t *testing.T)
 	if !found {
 		t.Fatalf("no ERROR record of the failed hand-back: %+v", h.logs.Records())
 	}
-	if rec.Context["error"] != "the shim would not start" || rec.Context["workspace"] != string(theWorkspace) || rec.Context["cause"] != string(CauseUserDrop) {
+	if rec.Context["error"] != "the shim would not start" || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["cause"] != string(CauseUserDrop) {
 		t.Fatalf("record context = %v, want the cause, the workspace and the error", rec.Context)
 	}
 }

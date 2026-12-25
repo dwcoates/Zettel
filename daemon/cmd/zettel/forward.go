@@ -292,7 +292,7 @@ func (g gatePasser) TellColdGatePassFailed(ctx context.Context, sender, ws ids.W
 	verbs, err := g.f.bound("a sender was told its prompt's cold gate pass failed")
 	if err != nil {
 		g.log.Error("daemon.promptqueue.gate_pass", "the sender of a prompt whose cold gate pass failed could not be told", dlog.Context{
-			"sender": string(sender), "workspace": string(ws), "pass_cause": cause.Error(), "cause": err.Error(),
+			"sender": string(sender), dlog.KeyWorkspaceID: string(ws), "pass_cause": cause.Error(), "cause": err.Error(),
 		})
 		return
 	}
@@ -769,7 +769,7 @@ func (f *vendorServesForwarder) VendorServes(ws ids.WorkspaceID, was string) {
 	queue, ok := f.load()
 	if !ok {
 		f.log.Error("daemon.cmd.vendor_serves", "the vendor served again before the prompt queue was wired; its after-reconnect holds were not released", dlog.Context{
-			"workspace": string(ws), "vendor_block": was, "invariant_violation": "the queue is bound before any footer edge",
+			dlog.KeyWorkspaceID: string(ws), "vendor_block": was, "invariant_violation": "the queue is bound before any footer edge",
 		})
 		return
 	}
@@ -789,7 +789,7 @@ func (f *statusChangedForwarder) StatusChanged(ws ids.WorkspaceID) {
 	roster, ok := f.load()
 	if !ok {
 		f.log.Error("daemon.cmd.status_changed", "the footer's status moved before the roster was wired; the row did not re-project it", dlog.Context{
-			"workspace": string(ws), "invariant_violation": "the roster is bound before any footer edge",
+			dlog.KeyWorkspaceID: string(ws), "invariant_violation": "the roster is bound before any footer edge",
 		})
 		return
 	}
@@ -808,7 +808,7 @@ func (f *shimHoldForwarder) ShimHoldChanged(ws ids.WorkspaceID) {
 	keeper, ok := f.load()
 	if !ok {
 		f.log.Error("daemon.cmd.shim_hold_changed", "a shim hold moved before the cache keeper was wired; its stand-down was not reconciled", dlog.Context{
-			"workspace": string(ws), "invariant_violation": "the cache keeper is bound before any roster render",
+			dlog.KeyWorkspaceID: string(ws), "invariant_violation": "the cache keeper is bound before any roster render",
 		})
 		return
 	}

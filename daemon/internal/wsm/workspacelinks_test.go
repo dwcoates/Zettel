@@ -253,7 +253,7 @@ func assertRefusalRecordedAtDebug(t *testing.T, records []dlog.Record, op, works
 // hasErrorRecord reports whether an error record of OP names WORKSPACE.
 func hasErrorRecord(records []dlog.Record, op, workspace string) bool {
 	for _, r := range dlog.FilterRecords(records, dlog.RecordQuery{Level: "error", Operation: op}) {
-		if r.Context["workspace"] == workspace {
+		if r.Context[dlog.KeyWorkspaceID] == workspace {
 			return true
 		}
 	}

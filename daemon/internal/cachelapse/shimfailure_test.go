@@ -37,7 +37,7 @@ func TestShimCallFailedTriagesTheFailure(t *testing.T) {
 			surfaces := dlog.NewTestSurfaces()
 
 			// Act
-			shimCallFailed(tt.ctx, surfaces.Global(), "op.test", words, dlog.Context{"workspace": "w1"}, tt.err)
+			shimCallFailed(tt.ctx, surfaces.Global(), "op.test", words, dlog.Context{dlog.KeyWorkspaceID: "w1"}, tt.err)
 
 			// Assert
 			rec, ok := dlog.FindRecord(surfaces.Records(), dlog.RecordQuery{Level: tt.level, Operation: "op.test", Message: tt.message})

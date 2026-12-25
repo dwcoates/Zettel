@@ -39,7 +39,7 @@ var errEmptyFreshConversation = errors.New("a fresh conversation announcement al
 // ErrNotFound; an empty id is a defect in the caller and is refused.
 func (s *store) AnnounceFreshConversation(ctx context.Context, id WorkspaceID, vendorSessionID string) error {
 	const op = "daemon.wsm.announce_fresh_conversation"
-	fields := dlog.Context{"workspace": string(id), "vendor_session": vendorSessionID}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "vendor_session": vendorSessionID}
 	if vendorSessionID == "" {
 		s.log.Error(op, "refused a fresh conversation announcement naming no conversation", withError(fields, errEmptyFreshConversation))
 		return errEmptyFreshConversation
@@ -61,7 +61,7 @@ func (s *store) AnnounceFreshConversation(ctx context.Context, id WorkspaceID, v
 // has been recorded since.
 func (s *store) FreshConversationAnnounced(ctx context.Context, id WorkspaceID, vendorSessionID string) (bool, error) {
 	var announced bool
-	err := s.read(ctx, "daemon.wsm.fresh_conversation_announced", dlog.Context{"workspace": string(id), "vendor_session": vendorSessionID}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.fresh_conversation_announced", dlog.Context{dlog.KeyWorkspaceID: string(id), "vendor_session": vendorSessionID}, func(ctx context.Context) error {
 		var one int
 		err := s.q(ctx).QueryRowContext(ctx,
 			`SELECT 1 FROM fresh_conversations WHERE workspace_id = ? AND vendor_session_id = ?`, id, vendorSessionID).Scan(&one)

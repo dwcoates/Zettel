@@ -129,7 +129,7 @@ ALTER TABLE merge_queue_repos DROP COLUMN deploy_compaction_armed;
 func (s *store) OweCompaction(ctx context.Context, ws WorkspaceID) (bool, error) {
 	const op = "daemon.wsm.owe_compaction"
 	var owed bool
-	err := s.write(ctx, op, dlog.Context{"workspace": string(ws)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(ws)}, func(ctx context.Context, tx *sql.Tx) error {
 		var vendor string
 		err := tx.QueryRowContext(ctx, `SELECT vendor_session_id FROM sessions WHERE workspace_id = ?`, string(ws)).Scan(&vendor)
 		if errors.Is(err, sql.ErrNoRows) || (err == nil && vendor == "") {

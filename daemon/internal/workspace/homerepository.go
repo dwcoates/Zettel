@@ -63,7 +63,7 @@ func (v *verbs) EnsureHomeRepository(ctx context.Context, dir string) error {
 	}
 	global.Info(opHomeRepository, "registered Zettel's own repository, and opened its main worktree", dlog.Context{
 		"dir": registered.Repository.Dir, "repository": string(registered.Repository.ID),
-		"workspace": string(registered.Workspace.ID),
+		dlog.KeyWorkspaceID: string(registered.Workspace.ID),
 	})
 	return nil
 }

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/wsm"
 )
@@ -87,7 +88,7 @@ func TestBindPullTarget(t *testing.T) {
 // MESSAGE naming the workspace.
 func loggedPullTarget(f *fixture, message string) bool {
 	for _, r := range f.log.logger.Records() {
-		if r.Operation == opPullTarget && r.Message == message && r.Context["workspace"] == "w1" {
+		if r.Operation == opPullTarget && r.Message == message && r.Context[dlog.KeyWorkspaceID] == "w1" {
 			return true
 		}
 	}
@@ -137,7 +138,7 @@ func assertPullTargetError(t *testing.T, f *fixture, message, key, value string)
 	t.Helper()
 	for _, r := range f.log.logger.Records() {
 		if r.Level == "error" && r.Operation == opPullTarget && r.Message == message &&
-			r.Context["workspace"] == "w1" && r.Context[key] == value {
+			r.Context[dlog.KeyWorkspaceID] == "w1" && r.Context[key] == value {
 			return
 		}
 	}

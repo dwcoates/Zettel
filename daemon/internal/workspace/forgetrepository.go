@@ -172,7 +172,7 @@ func (v *verbs) forgetRepository(ctx context.Context, log dlog.Logger, repositor
 		release, err := v.deps.Sessions.FenceStarts(ctx, ws.ID)
 		if err != nil {
 			log.Error(opForgetRepository, "a workspace's start under way did not end; the repository was not forgotten", dlog.Context{
-				"workspace": string(ws.ID), "cause": err.Error(),
+				dlog.KeyWorkspaceID: string(ws.ID), "cause": err.Error(),
 			})
 			return ForgottenRepository{}, fmt.Errorf("forget repository %q: fence %q: %w", repository.Dir, ws.ID, err)
 		}
@@ -207,7 +207,7 @@ func (v *verbs) forgetRepository(ctx context.Context, log dlog.Logger, repositor
 		merging, readErr := v.deps.DB.Workspace(ctx, inUse.Workspace)
 		if readErr != nil {
 			log.Error(opForgetRepository, "could not read the workspace whose merge kept the repository; it is still registered", dlog.Context{
-				"workspace": string(inUse.Workspace), "kept_by": err.Error(), "cause": readErr.Error(),
+				dlog.KeyWorkspaceID: string(inUse.Workspace), "kept_by": err.Error(), "cause": readErr.Error(),
 			})
 			return ForgottenRepository{}, fmt.Errorf("forget repository %q: read the merging workspace %q: %w", repository.Dir, inUse.Workspace, readErr)
 		}
@@ -255,7 +255,7 @@ func (v *verbs) forgetRepository(ctx context.Context, log dlog.Logger, repositor
 		// in a workspace's forget: the records are already gone.
 		if err := v.deps.Log.Evict(ws.Dir); err != nil {
 			log.Warn(opForgetRepository, "could not evict a forgotten workspace's log sinks", dlog.Context{
-				"workspace": string(ws.ID), "workspace_dir": ws.Dir, "cause": err.Error(),
+				dlog.KeyWorkspaceID: string(ws.ID), "workspace_dir": ws.Dir, "cause": err.Error(),
 			})
 		}
 	}

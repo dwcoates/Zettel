@@ -66,7 +66,7 @@ func TestALapseIsLeftAsItIsAndRecordedAtInfo(t *testing.T) {
 
 	// Assert
 	record, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "info", Operation: op, Message: "the remote-control session's cache lapsed; the session is left as it is and the next remote prompt pays the cold read"})
-	if !ok || record.Context["workspace"] != "ws-1" || record.Context["context_tokens"] != uint64(120_000) {
+	if !ok || record.Context[dlog.KeyWorkspaceID] != "ws-1" || record.Context["context_tokens"] != uint64(120_000) {
 		t.Fatalf("records = %+v, want the lapse at info naming the workspace and the context", log.Records())
 	}
 	if session.beats != 0 {

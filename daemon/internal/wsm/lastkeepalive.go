@@ -27,7 +27,7 @@ ALTER TABLE workspaces ADD COLUMN last_keepalive_at INTEGER;
 // sent, and counts it into the workspace's keep-alive run (keepaliverun.go)
 // in the same transaction.
 func (s *store) SetLastKeepalive(ctx context.Context, id WorkspaceID, at time.Time) error {
-	return s.write(ctx, "daemon.wsm.set_last_keepalive", dlog.Context{"workspace": string(id), "at": at}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, "daemon.wsm.set_last_keepalive", dlog.Context{dlog.KeyWorkspaceID: string(id), "at": at}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := updateWorkspaceColumns(ctx, tx, id, workspaceColumn{name: "last_keepalive_at", value: sqlrows.Nanos(at)}); err != nil {
 			return err
 		}

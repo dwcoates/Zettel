@@ -248,7 +248,7 @@ func TestTakeBackOneShotClearsTheMarkAndRecordsWhatClearedIt(t *testing.T) {
 			}
 			record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: "info", Operation: opTakeBackOneShot,
 				Message: "the user took the one-shot back; its mark is cleared"})
-			if !ok || record.Context["cleared_by"] != string(by) || record.Context["workspace"] != "w1" {
+			if !ok || record.Context["cleared_by"] != string(by) || record.Context[dlog.KeyWorkspaceID] != "w1" {
 				t.Errorf("info record = %+v, want one naming w1 and %s", record, by)
 			}
 		})

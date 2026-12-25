@@ -169,7 +169,7 @@ func (k *Keeper) inherit(ws ids.WorkspaceID, sent time.Time) {
 	}
 	k.answering[ws], k.answerBy[ws], k.answerKeepsUp[ws] = sent, sent.Add(AnswerBound), true
 	k.deps.Log.Global().Info(opDrive, "a keep-alive another daemon sent is still in flight; its answer is awaited before the session is parked",
-		dlog.Context{"workspace": string(ws), "sent": sent, "answer_by": k.answerBy[ws]})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "sent": sent, "answer_by": k.answerBy[ws]})
 }
 
 // flightOver settles WS's keep-alive in flight, however it ended, and asks
@@ -195,7 +195,7 @@ func (k *Keeper) answerLost(ctx context.Context, ws ids.WorkspaceID) {
 		return
 	}
 	k.deps.Log.Global().Info(opDrive, "the shim departed under its keep-alive, which is never answered; the cache lapses at its old anchor",
-		dlog.Context{"workspace": string(ws), "trigger": k.triggerOf(ws), "sent": sent})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "trigger": k.triggerOf(ws), "sent": sent})
 	k.keepLiveFailed(ws, "beat_failed", beatFailed("the shim departed before the vendor answered the keep-alive"), false)
 	k.answerKeepsUp[ws] = true
 	k.settleAnswer(ctx, ws, sent, nil)

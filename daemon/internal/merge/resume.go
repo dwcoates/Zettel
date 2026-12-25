@@ -121,7 +121,7 @@ func (r *run) resumeRun(ctx context.Context) error {
 		return err
 	}
 	o.log(ctx, ws).Info(op, "resumed a merge a restart interrupted, at the step it recorded", dlog.Context{
-		"workspace": string(ws), "repo": string(r.repo), "lease": string(r.lease.ID), "step": r.resume.Step,
+		dlog.KeyWorkspaceID: string(ws), "repo": string(r.repo), "lease": string(r.lease.ID), "step": r.resume.Step,
 		"round": r.resume.Active.N, "turn": r.resume.Turn, "branch": r.subject.branch, "target": r.subject.targetDir})
 	if r.resume.Step == TabQueue {
 		// THE MERGE HAD NOT LEFT THE QUEUE: it waits for its workspaces to
@@ -267,7 +267,7 @@ func (r *run) suspend(ctx context.Context, stepErr error) {
 	if !suspended {
 		panic(fmt.Sprintf("merge: suspend(%s) on a run no suspension took", r.ws))
 	}
-	fields := dlog.Context{"workspace": string(r.ws), "lease": string(r.lease.ID), "step": r.progressStep(),
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "step": r.progressStep(),
 		"by": why.by, "cause": why.cause.Error()}
 	if stepErr != nil {
 		fields["step_error"] = stepErr.Error()
@@ -289,7 +289,7 @@ func (r *run) progressStep() string {
 func (r *run) contradiction(ctx context.Context, what string) *outcome {
 	summary := "the merge could not resume after the restart: " + what
 	r.o.log(ctx, r.ws).Error("daemon.merge.resume", "the tree contradicts the merge's progress record; the merge fails", dlog.Context{
-		"workspace": string(r.ws), "lease": string(r.lease.ID), "step": r.progressStep(), "contradiction": what})
+		dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "step": r.progressStep(), "contradiction": what})
 	out := failedIn(footer.FailedOther, summary)
 	return &out
 }

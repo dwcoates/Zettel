@@ -91,7 +91,7 @@ func (r *run) deployingExitOf(ctx context.Context, out outcome) deployingExit {
 	m, err := r.deployingMerge(ctx, span)
 	if err != nil {
 		r.o.log(ctx, r.ws).Error(op, "could not read the landed merge to draw it deploying until its check ends; its deploying step is measured to its run's end", dlog.Context{
-			"workspace": string(r.ws), "repo": string(r.repo), "lease": string(r.lease.ID), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "lease": string(r.lease.ID), "error": err.Error()})
 		return exit
 	}
 	exit.merge = &m
@@ -112,7 +112,7 @@ func (e deployingExit) leave(ctx context.Context, r *run, cause string) error {
 	// A LANDED MERGE STILL DEPLOYING HOLDS THE HEAD (deployHold), so no
 	// later landing tears down beside it: one replaced is a broken
 	// invariant, recorded at ERROR, and its stage is measured as superseded.
-	fields := dlog.Context{"workspace": string(r.ws), "repo": string(r.repo), "lease": string(r.lease.ID)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "lease": string(r.lease.ID)}
 	if replaced != nil {
 		r.o.log(ctx, r.ws).Error("daemon.merge.deploying", "a landing tore down while an earlier landed merge still deploying held its queue's head; the hold was broken", withField(withField(fields, "replaced", string(replaced.Workspace)), "replaced_stage", replaced.Stage.String()))
 		r.o.closeDeploying(ctx, *replaced, DeployCheckSuperseded)
@@ -255,7 +255,7 @@ func (o *orchestrator) closeDeploying(ctx context.Context, m wsm.DeployingMerge,
 		o.deps.Meter.ObserveMergeStep(o.repositoryName(ctx, m.Repo), string(footer.StepDeploying), took)
 	}
 	o.deps.Log.Global().Info("daemon.merge.deploying", "the landed merge's deploying stage ended with its deploy's check", dlog.Context{
-		"repo": string(m.Repo), "workspace": string(m.Workspace), "name": m.Name, "outcome": outcome, "timed": m.Timed, "seconds": took.Seconds()})
+		"repo": string(m.Repo), dlog.KeyWorkspaceID: string(m.Workspace), "name": m.Name, "outcome": outcome, "timed": m.Timed, "seconds": took.Seconds()})
 }
 
 // deployingMember is M as the queue's status lists it: running, on its

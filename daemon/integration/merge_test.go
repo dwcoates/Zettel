@@ -883,7 +883,7 @@ func TestAQueuedMergeWhoseSessionParksAtItsColdGateKeepsItsPlaceInTheQueue(t *te
 	// Assert: the merge kept its place in the queue, and the keeping is
 	// recorded at INFO.
 	d2.AwaitWorkspaceLogRecordInState("the cold gate keeping the merge's place", func(r harness.LogRecord) bool {
-		return r.Level == "info" && r.Operation == "daemon.merge.cold_gate" && r.Context["workspace"] == behind.ws.GetId()
+		return r.Level == "info" && r.Operation == "daemon.merge.cold_gate" && r.WorkspaceID == behind.ws.GetId()
 	})
 	awaitRoster(t, d2, roster, "the cold workspace still in the queue", func(r *frontendv1.RosterPush) bool {
 		row := rosterRow(r, behind.ws.GetId())

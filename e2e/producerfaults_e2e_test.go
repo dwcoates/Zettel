@@ -208,7 +208,7 @@ func testQueryEofEndsTheTurnAsQueryDied(t *testing.T) {
 func pfAwaitVerdictFolded(t *testing.T, w *stack.World, ws *workspacev1.WorkspaceRef, what string, unhealthy bool) {
 	t.Helper()
 	w.Daemon.AwaitOwnRunLogRecord(what, func(r harness.LogRecord) bool {
-		return r.Operation == "daemon.cmd.lifecycle" && r.Context["workspace"] == ws.GetId() &&
+		return r.Operation == "daemon.cmd.lifecycle" && r.WorkspaceID == ws.GetId() &&
 			r.Message == "the shim's health verdict was folded into the session faults" && r.Context["unhealthy"] == unhealthy
 	})
 }

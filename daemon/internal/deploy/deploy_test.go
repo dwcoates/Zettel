@@ -1885,11 +1885,11 @@ func TestAWebappReloadThatReachesNoEmacsIsAnError(t *testing.T) {
 	})
 	t.Run("the unreached webview is recorded at ERROR", func(t *testing.T) {
 		r, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opDecide})
-		if !ok || r.Context["workspace"] != "ws-b" || r.Context["fresh"] != "Web2" {
+		if !ok || r.Context[dlog.KeyWorkspaceID] != "ws-b" || r.Context["fresh"] != "Web2" {
 			t.Fatalf("records = %+v, want ws-b's unreached reload at ERROR with its builds", h.log.Records())
 		}
 		for _, r := range records(h.log, opDecide) {
-			if strings.Contains(r.Message, "pushed the reload") && r.Context["workspace"] == "ws-b" {
+			if strings.Contains(r.Message, "pushed the reload") && r.Context[dlog.KeyWorkspaceID] == "ws-b" {
 				t.Fatalf("record %+v, want ws-b never recorded as pushed", r)
 			}
 		}

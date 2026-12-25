@@ -585,7 +585,7 @@ func TestAQuestionWhoseBypassStandingCannotBeReadFailsAndIsLogged(t *testing.T) 
 		t.Fatalf("submits = %d, intake questions = %+v, want nothing delivered", h.Prompts.submits, h.Verbs.intakeQuestions)
 	}
 	for _, rec := range log.records() {
-		if strings.Contains(rec.Message, "queue bypass standing to route its question") && rec.Context["workspace"] == string(testWorkspaceID) {
+		if strings.Contains(rec.Message, "queue bypass standing to route its question") && rec.Context[dlog.KeyWorkspaceID] == string(testWorkspaceID) {
 			return
 		}
 	}

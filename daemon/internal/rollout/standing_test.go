@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landingbound"
 )
@@ -329,7 +330,7 @@ func TestCreatedRecordsTheOwnedTransitionOnce(t *testing.T) {
 	// Assert
 	var transitions int
 	for _, rec := range records(h.log, opJoin) {
-		if rec.Context["workspace"] == string(ws) && rec.Context["created_here"] == true {
+		if rec.Context[dlog.KeyWorkspaceID] == string(ws) && rec.Context["created_here"] == true {
 			transitions++
 		}
 	}

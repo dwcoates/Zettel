@@ -198,7 +198,7 @@ func (r *Reviser) Revise(ws ids.WorkspaceID, ask Ask) error {
 	l.queued = append(l.queued, ask)
 	r.mu.Unlock()
 	r.deps.Log.Info(opRevise, "a revision of a final response was asked for", dlog.Context{
-		"workspace": string(ws), "row": ask.Row.GetValue(), "words": len(ask.Words), "queued_ahead": ahead,
+		dlog.KeyWorkspaceID: string(ws), "row": ask.Row.GetValue(), "words": len(ask.Words), "queued_ahead": ahead,
 	})
 	if !draining {
 		inflight.ForWorkspace(string(ws)).Go(func() { r.drain(ws) })
@@ -228,7 +228,7 @@ func (r *Reviser) Stop(ws ids.WorkspaceID) int {
 	}
 	if len(stopped) > 0 {
 		r.deps.Log.Info(opStop, "a turn stop stopped the workspace's response revisions; each response stands as it was", dlog.Context{
-			"workspace": string(ws), "stopped": len(stopped), "running": l.running != nil,
+			dlog.KeyWorkspaceID: string(ws), "stopped": len(stopped), "running": l.running != nil,
 		})
 	}
 	return len(stopped)
@@ -292,7 +292,7 @@ func (r *Reviser) end(ws ids.WorkspaceID) {
 // run runs one revision to its outcome, marking the response failed on any
 // failure. A revision CTX was stopped on marks nothing: Stop cleared it.
 func (r *Reviser) run(ctx context.Context, ws ids.WorkspaceID, ask Ask) {
-	log := r.deps.Log.With(dlog.Context{"workspace": string(ws), "row": ask.Row.GetValue()})
+	log := r.deps.Log.With(dlog.Context{dlog.KeyWorkspaceID: string(ws), "row": ask.Row.GetValue()})
 	fail := func(cause, arm string) {
 		r.mu.Lock()
 		defer r.mu.Unlock()

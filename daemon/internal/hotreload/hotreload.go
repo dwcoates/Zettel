@@ -368,7 +368,7 @@ func (t *Tracker) Begin(ctx context.Context, started time.Time) {
 		return
 	}
 	t.card, t.publishing, t.settled = newCard(ws, started, t.deps.Launcher), true, false
-	t.deps.Log.Info(opHotReload, "drawing the deploy's hot reload in the merge queue lead's feed", dlog.Merge(fields, dlog.Context{"workspace": string(ws)}))
+	t.deps.Log.Info(opHotReload, "drawing the deploy's hot reload in the merge queue lead's feed", dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}))
 	t.publishLocked()
 }
 
@@ -579,7 +579,7 @@ func (t *Tracker) Handoff() []byte {
 		panic(fmt.Sprintf("hotreload: the card could not be encoded: %v", err))
 	}
 	t.publishing = false
-	t.deps.Log.Info(opHotReload, "handed the hot reload's card to the successor daemon", dlog.Context{"workspace": string(t.card.Workspace)})
+	t.deps.Log.Info(opHotReload, "handed the hot reload's card to the successor daemon", dlog.Context{dlog.KeyWorkspaceID: string(t.card.Workspace)})
 	return encoded
 }
 
@@ -825,11 +825,11 @@ func (t *Tracker) Resume(handoff []byte) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.card != nil && t.card.Workspace == c.Workspace && t.card.StartedMS == c.StartedMS {
-		t.deps.Log.Debug(opHotReload, "the handed-over hot reload card is the one already held", dlog.Context{"workspace": string(c.Workspace)})
+		t.deps.Log.Debug(opHotReload, "the handed-over hot reload card is the one already held", dlog.Context{dlog.KeyWorkspaceID: string(c.Workspace)})
 		return
 	}
 	t.card, t.publishing, t.settled = &c, false, false
-	t.deps.Log.Info(opHotReload, "took the hot reload's card from the daemon handing over; drawn once this daemon takes over", dlog.Context{"workspace": string(c.Workspace)})
+	t.deps.Log.Info(opHotReload, "took the hot reload's card from the daemon handing over; drawn once this daemon takes over", dlog.Context{dlog.KeyWorkspaceID: string(c.Workspace)})
 }
 
 // TookOver marks the daemon moved onto its fresh build and draws the card
@@ -892,7 +892,7 @@ func (t *Tracker) names(ctx context.Context, wss []ids.WorkspaceID) []string {
 	for i, ws := range wss {
 		name, err := t.deps.WorkspaceName(ctx, ws)
 		if err != nil {
-			t.deps.Log.Error(opHotReload, "could not read a workspace's name for the hot reload card", dlog.WithCause(dlog.Context{"workspace": string(ws)}, err))
+			t.deps.Log.Error(opHotReload, "could not read a workspace's name for the hot reload card", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err))
 			name = string(ws)
 		}
 		out[i] = name
@@ -907,7 +907,7 @@ func (t *Tracker) publishLocked() {
 	card := Resolve(t.card)
 	if _, settled := card.State.(*frontendv1.FeedHotReload_Settled); settled {
 		t.settled = true
-		t.deps.Log.Info(opHotReload, "the deploy's hot reload settled", dlog.Context{"workspace": string(t.card.Workspace), "failure": t.card.Failure})
+		t.deps.Log.Info(opHotReload, "the deploy's hot reload settled", dlog.Context{dlog.KeyWorkspaceID: string(t.card.Workspace), "failure": t.card.Failure})
 	}
 	t.deps.Feed.UpsertDurable(t.card.Workspace, feedid.Feed{Root: true}, Row(t.card.Workspace, t.card.StartedMS, card))
 }

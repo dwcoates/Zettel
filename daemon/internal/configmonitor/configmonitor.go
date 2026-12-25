@@ -83,7 +83,7 @@ type meeting struct {
 
 // fields is the context every record about M carries.
 func (m meeting) fields() dlog.Context {
-	return dlog.Context{"workspace": string(m.ws), dlog.KeyWorkspaceID: string(m.ws), "feature": m.description.Key, "missing": m.description.Missing}
+	return dlog.Context{dlog.KeyWorkspaceID: string(m.ws), "feature": m.description.Key, "missing": m.description.Missing}
 }
 
 // Monitor is the Configuration Monitor.

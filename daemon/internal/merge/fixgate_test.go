@@ -140,14 +140,14 @@ func TestBothGatesReadARunsLinesThroughOneTracker(t *testing.T) {
 func TestALineTheFixGateCannotReadIsRecordedUnderTheFinish(t *testing.T) {
 	// Arrange
 	h := newHarness(t)
-	card := &fixGateRun{o: h.o, tracker: newSuiteTracker(h.o.nowMS, nil), fields: dlog.Context{"workspace": "ws-fixer"}}
+	card := &fixGateRun{o: h.o, tracker: newSuiteTracker(h.o.nowMS, nil), fields: dlog.Context{dlog.KeyWorkspaceID: "ws-fixer"}}
 
 	// Act
 	card.line(strings.TrimSuffix(unreadableTotal, "\n"))
 
 	// Assert
 	rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "warn", Operation: opRemediationFinish, Message: errCountLine.Error()})
-	if !ok || rec.Context["workspace"] != "ws-fixer" || rec.Context["line"] == "" {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != "ws-fixer" || rec.Context["line"] == "" {
 		t.Fatalf("records = %v; want the line recorded at WARN under the finish", h.logs.Records())
 	}
 }

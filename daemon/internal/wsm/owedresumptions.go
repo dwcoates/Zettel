@@ -40,7 +40,7 @@ CREATE INDEX owed_resumptions_by_workspace ON owed_resumptions (workspace_id);
 // Recording the same turn twice keeps the first instant.
 func (s *store) OweResumption(ctx context.Context, ws WorkspaceID, turn TurnID, at time.Time) error {
 	const op = "daemon.wsm.owe_resumption"
-	fields := dlog.Context{"workspace": string(ws), "turn": string(turn), "interrupted_at": at}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(turn), "interrupted_at": at}
 	return s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx,
 			`INSERT INTO owed_resumptions (turn_id, workspace_id, interrupted_at) VALUES (?, ?, ?)
@@ -58,7 +58,7 @@ func (s *store) OweResumption(ctx context.Context, ws WorkspaceID, turn TurnID, 
 func (s *store) ClaimResumptions(ctx context.Context, ws WorkspaceID, resumedAs TurnID, at time.Time) (int, error) {
 	const op = "daemon.wsm.claim_resumptions"
 	var claimed int
-	err := s.write(ctx, op, dlog.Context{"workspace": string(ws), "resumed_as": string(resumedAs)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(ws), "resumed_as": string(resumedAs)}, func(ctx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO turn_successions (turn_id, kind, successor_id, workspace_id, at)
 			 SELECT turn_id, ?, ?, workspace_id, ? FROM owed_resumptions WHERE workspace_id = ?
@@ -87,7 +87,7 @@ func (s *store) ClaimResumptions(ctx context.Context, ws WorkspaceID, resumedAs 
 func (s *store) OwedTurns(ctx context.Context, ws WorkspaceID) ([]TurnID, error) {
 	const op = "daemon.wsm.owed_turns"
 	var out []TurnID
-	err := s.read(ctx, op, dlog.Context{"workspace": string(ws)}, func(ctx context.Context) error {
+	err := s.read(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(ws)}, func(ctx context.Context) error {
 		rows, err := s.q(ctx).QueryContext(ctx, `SELECT turn_id FROM owed_resumptions WHERE workspace_id = ? ORDER BY interrupted_at, turn_id`, ws)
 		if err != nil {
 			return err

@@ -261,7 +261,7 @@ func (o *orchestrator) stepsAside(ctx context.Context, r *run, why AsideReason) 
 	entries, err := o.deps.DB.MergeQueue(ctx, r.repo)
 	if err != nil {
 		o.log(ctx, r.ws).Error(opRemediate, "could not read the queue to decide whether the merge steps aside; it repairs where it stands",
-			dlog.Context{"workspace": string(r.ws), "repo": string(r.repo), "reason": why.String(), "error": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "reason": why.String(), "error": err.Error()})
 		return false
 	}
 	line := admissible(inLine(entries))
@@ -285,7 +285,7 @@ func (o *orchestrator) stepsAside(ctx context.Context, r *run, why AsideReason) 
 func (o *orchestrator) stepAside(ctx context.Context, r *run, why AsideReason) (bool, error) {
 	settle := context.WithoutCancel(ctx)
 	log := o.log(settle, r.ws)
-	fields := dlog.Context{"workspace": string(r.ws), "repo": string(r.repo), "reason": why.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "reason": why.String()}
 	var slot wsm.MergeSlot
 	// THE ENTRY LEAVES THE LINE BEFORE THE RUN LEAVES ITS CHAIN (leaveLine),
 	// under the line lock: a decision that read the line with the merge still
@@ -445,7 +445,7 @@ func (o *orchestrator) armRepairs(ctx context.Context, repo wsm.RepoKey) {
 	o.mu.Unlock()
 	for _, st := range starts {
 		o.deps.Log.Global().Info(op, "the merge holds its repair slot; its repair starts", dlog.Context{
-			"repo": string(repo), "workspace": string(st.ws), "waiting_conflict": st.rem.waiting})
+			"repo": string(repo), dlog.KeyWorkspaceID: string(st.ws), "waiting_conflict": st.rem.waiting})
 		if !o.async {
 			continue
 		}
@@ -481,7 +481,7 @@ func slotOf(entries []wsm.MergeQueueEntry, ws ids.WorkspaceID) (wsm.MergeSlot, b
 // (resumeFix, resumeConflict).
 func (o *orchestrator) waitThenReturn(ctx context.Context, ws ids.WorkspaceID, repo wsm.RepoKey, doc progressDoc) {
 	log := o.log(ctx, ws)
-	fields := dlog.Context{"workspace": string(ws), "repo": string(repo), "turn": doc.Turn, "step": doc.Step}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "turn": doc.Turn, "step": doc.Step}
 	why, err := asideReasonOf(doc)
 	if err != nil {
 		log.Error(opRemediate, "a merge holding a repair slot has a record that waits on no repairing turn; it returns to the line", withField(fields, "error", err.Error()))
@@ -552,7 +552,7 @@ func (o *orchestrator) returnRemediated(ctx context.Context, ws ids.WorkspaceID,
 	o.mu.Lock()
 	delete(o.remediating, ws)
 	o.mu.Unlock()
-	fields := dlog.Context{"workspace": string(ws), "repo": string(repo), "position": placed.Position, "behind": string(placed.Behind),
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "position": placed.Position, "behind": string(placed.Behind),
 		"lease_released": string(placed.Lease)}
 	o.log(ctx, ws).Info(opRemediate, "the merge's repair ended; it is back in line at the first waiting place, next after the merges being worked on, with no hold on that place, and its repair slot passes on", fields)
 	if rem != nil && !rem.waiting {
@@ -608,7 +608,7 @@ func (o *orchestrator) drawBackInLine(ctx context.Context, ws ids.WorkspaceID, r
 	o.mu.Lock()
 	ledger, known := o.ledgerOf[ws]
 	o.mu.Unlock()
-	fields := dlog.Context{"workspace": string(ws), "repo": string(repo), "step": doc.Step}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo), "step": doc.Step}
 	why, err := asideReasonOf(doc)
 	if err != nil || !known {
 		if err == nil {

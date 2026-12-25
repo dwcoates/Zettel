@@ -105,7 +105,7 @@ func TestMergedWorkspaceSessionStopsBeforeWorktreeRemoval(t *testing.T) {
 		t.Fatalf("stop sequence=%d remove sequence=%d, want the session reaped before removal", stopAt, removeAt)
 	}
 	record, found := recordWith(h, "info", "daemon.merge.teardown")
-	if !found || record.Context["workspace"] != string(theWorkspace) || record.Context["worktree"] != h.sourceD || record.Context["force"] != true {
+	if !found || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || record.Context["worktree"] != h.sourceD || record.Context["force"] != true {
 		t.Fatalf("teardown record = %+v found=%v, want the workspace, worktree, and force=true", record, found)
 	}
 }
@@ -696,7 +696,7 @@ func TestAnswerQueueOfferPrioritizeFailureIsRecordedAndKeepsTheQuestion(t *testi
 		t.Fatal("AnswerQueueOffer succeeded over a failing store")
 	}
 	record, logged := h.recordFor("error", "daemon.merge.prioritize")
-	if !logged || record.Context["error"] != "database is locked" || record.Context["workspace"] != string(theWorkspace) {
+	if !logged || record.Context["error"] != "database is locked" || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 		t.Fatalf("the failure was not recorded at ERROR with its context: %+v", h.logs.Records())
 	}
 	if _, twice := h.recordFor("error", "daemon.merge.answer_queue_offer"); twice {
@@ -1062,8 +1062,8 @@ func TestTheDrainLeavesAMergesTestGateRunningAndSaysItIsWatchedAgain(t *testing.
 	if !found || !strings.Contains(record.Message, "the resumed merge watches it again") {
 		t.Fatalf("the drain's record is %+v (found %v), want the test gate's run left going", record, found)
 	}
-	if record.Context["tab"] != TabTests || record.Context["workspace"] != string(theWorkspace) {
-		t.Fatalf("the drain's record names %v / %v, want %q / %q", record.Context["tab"], record.Context["workspace"], TabTests, theWorkspace)
+	if record.Context["tab"] != TabTests || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
+		t.Fatalf("the drain's record names %v / %v, want %q / %q", record.Context["tab"], record.Context[dlog.KeyWorkspaceID], TabTests, theWorkspace)
 	}
 	if failures := recordsAtLevel(h, "error"); len(failures) > 0 {
 		t.Fatalf("the suspended merge produced %d error records, want none: %v", len(failures), failures)
@@ -1211,8 +1211,8 @@ func TestTheDrainWarnsWhatOneExpiredBoundLeftUnstamped(t *testing.T) {
 			if !found {
 				t.Fatal("the expired bound wrote no WARN record")
 			}
-			if record.Context["workspace"] != string(theWorkspace) {
-				t.Fatalf("the WARN names workspace %v, want %q", record.Context["workspace"], theWorkspace)
+			if record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
+				t.Fatalf("the WARN names workspace %v, want %q", record.Context[dlog.KeyWorkspaceID], theWorkspace)
 			}
 			if record.Context["unstamped"] != tc.wantUnstamped {
 				t.Fatalf("the WARN names %v as unstamped, want %q", record.Context["unstamped"], tc.wantUnstamped)
@@ -2178,7 +2178,7 @@ func TestAbandonedSentenceOfAnUndeclaredCauseNamesItAndRecordsTheGap(t *testing.
 				t.Fatalf("abandonedSentence = %q, want %q", got, tt.want)
 			}
 			rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.merge.abandoned"})
-			if !ok || rec.Context["cause"] != "no-such-cause" || rec.Context["workspace"] != string(theWorkspace) {
+			if !ok || rec.Context["cause"] != "no-such-cause" || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 				t.Fatalf("the undeclared cause was recorded as %+v, want an ERROR naming it and the workspace", rec)
 			}
 		})
@@ -2433,7 +2433,7 @@ func TestAnAbandonmentTheDaemonsExitOvertookIsRefused(t *testing.T) {
 		t.Fatalf("abandonRunning = %v, want the exit named as what took the merge", err)
 	}
 	if !loggedLike(h, logLike{level: "info", op: "daemon.merge.abandon", text: "the abandoned merge was suspended before it ended",
-		context: map[string]string{"workspace": string(theWorkspace), "by": suspendExit.by, "error": err.Error()}}) {
+		context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "by": suspendExit.by, "error": err.Error()}}) {
 		t.Fatalf("no record of the refused abandonment: %v", h.logs.Records())
 	}
 }
@@ -2827,7 +2827,7 @@ func TestRepublishRoster(t *testing.T) {
 
 			// Act
 			h.o.republishRoster(context.Background(), h.o.deps.Log.Global(), "daemon.merge.test",
-				logsite.Msg("could not republish the roster in a test"), dlog.Context{"workspace": string(theWorkspace)})
+				logsite.Msg("could not republish the roster in a test"), dlog.Context{dlog.KeyWorkspaceID: string(theWorkspace)})
 
 			// Assert
 			if calls != tt.wantPublishes {
@@ -2838,7 +2838,7 @@ func TestRepublishRoster(t *testing.T) {
 				t.Fatalf("error recorded = %v, want %v", failed, tt.wantError)
 			}
 			if failed && (record.Message != "could not republish the roster in a test" ||
-				record.Context["workspace"] != string(theWorkspace) || record.Context["error"] != "roster down") {
+				record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || record.Context["error"] != "roster down") {
 				t.Fatalf("error record = %+v, want the message, the fields and the cause", record)
 			}
 		})
@@ -3034,7 +3034,7 @@ func TestADropOfARequeuedMergeAnswersHowItEnded(t *testing.T) {
 		{name: "a merge in line is taken off", arrange: enqueue},
 		{name: "a merge another drop took off already is done", arrange: func(*testing.T, *harness) {},
 			wantLog: &logLike{level: "info", op: "daemon.merge.abandon", text: "the merge its cold gate put back in line had left its queue before its abandonment took it off",
-				context: map[string]string{"workspace": string(theWorkspace), "cause": string(CauseUserDrop)}}},
+				context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "cause": string(CauseUserDrop)}}},
 		{name: "a drop the store failed is answered", wantErr: "disk gone", arrange: func(t *testing.T, h *harness) {
 			enqueue(t, h)
 			h.db.mu.Lock()

@@ -236,7 +236,7 @@ func TestTheDaemonsExitKeepsAResolvingRebaseItsConflictTurnWorksOn(t *testing.T)
 	// Assert
 	if !loggedLike(w.h, logLike{level: "info", op: "daemon.merge.rebase_waiting",
 		text:    "is the one its own conflict repair worked on; it is left standing for the next run to continue",
-		context: map[string]string{"workspace": "ws-c", "resolved_turn": string(turn)}}) {
+		context: map[string]string{dlog.KeyWorkspaceID: "ws-c", "resolved_turn": string(turn)}}) {
 		t.Fatal("keeping the resolving rebase standing was not recorded with its context")
 	}
 	if w.recorded("info", "daemon.merge.rebase_waiting", "the daemon's exit cut a waiting merge's rebase; it was aborted") {
@@ -483,7 +483,7 @@ func TestAbortStandingRebase(t *testing.T) {
 			h.db.mu.Unlock()
 
 			// Act.
-			got := r.abortStandingRebase(context.Background(), "daemon.merge.abandoned", dlog.Context{"workspace": string(theWorkspace)}, tt.keep)
+			got := r.abortStandingRebase(context.Background(), "daemon.merge.abandoned", dlog.Context{dlog.KeyWorkspaceID: string(theWorkspace)}, tt.keep)
 
 			// Assert.
 			if got != tt.want {
@@ -601,7 +601,7 @@ func TestSettleStandingRebase(t *testing.T) {
 				t.Fatalf("the entry still carries its resolved rebase = %v, want %v", kept, tc.wantKept)
 			}
 			if tc.wantVerdict != "" && !loggedLike(h, logLike{level: "info", op: "daemon.merge.rebase", text: tc.wantText,
-				context: map[string]string{"verdict": tc.wantVerdict, "worktree": "/wt", "tip": "tip-1", "workspace": string(theWorkspace)}}) {
+				context: map[string]string{"verdict": tc.wantVerdict, "worktree": "/wt", "tip": "tip-1", dlog.KeyWorkspaceID: string(theWorkspace)}}) {
 				t.Fatalf("no INFO record of the %s decision with its context", tc.wantVerdict)
 			}
 		})

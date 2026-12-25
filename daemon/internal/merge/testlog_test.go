@@ -91,7 +91,7 @@ func TestATokenIsRefusedWhenItNamesNoLogTheFeedDraws(t *testing.T) {
 				t.Fatalf("reason = %v, want %s", got, tt.wantReason)
 			}
 			record, logged := h.recordFor("warn", "daemon.merge.test_log")
-			if !logged || record.Context["token"] != token || record.Context["workspace"] != string(theWorkspace) {
+			if !logged || record.Context["token"] != token || record.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 				t.Fatalf("the refusal was not recorded at WARN with its token: %+v", h.logs.Records())
 			}
 			for name, want := range tt.wantFields {

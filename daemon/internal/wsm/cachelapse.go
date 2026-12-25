@@ -87,7 +87,7 @@ func decodeCacheLapse(ws Workspace, lapsesAt, gated sql.NullInt64) (*CacheLapse,
 // refused (ErrNotFound).
 func (s *store) SetCacheLapse(ctx context.Context, id WorkspaceID, lapse CacheLapse) (bool, error) {
 	var gated any
-	fields := dlog.Context{"workspace": string(id), "lapses_at": lapse.LapsesAt}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "lapses_at": lapse.LapsesAt}
 	if lapse.GatedTokens != nil {
 		gated = int64(*lapse.GatedTokens)
 		fields["gated_tokens"] = *lapse.GatedTokens

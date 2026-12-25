@@ -276,7 +276,7 @@ func (c *controller) takeOverEnded(ended ids.InstanceID, fields dlog.Context) {
 		recovering.Add(1)
 		inflight.Go(func() {
 			defer recovering.Done()
-			c.recoverLeft(lifetime, ws, dlog.Merge(fields, dlog.Context{"workspace": string(ws)}))
+			c.recoverLeft(lifetime, ws, dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}))
 		})
 	}
 	recovering.Wait()
@@ -334,7 +334,7 @@ func (c *controller) takeOverEarlierEnded(elders []string, fields dlog.Context) 
 // rendezvous; one the elder closed, let go otherwise, or ended still serving
 // (GONE closes) is this daemon's.
 func (c *controller) awaitElderRelease(ws ids.WorkspaceID, elder ids.InstanceID, gone <-chan struct{}) {
-	fields := dlog.Context{"workspace": string(ws), "elder": string(elder)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "elder": string(elder)}
 	lifetime := c.lifetime(context.Background())
 	waiter, stop := c.serving.watch(ws)
 	defer stop()

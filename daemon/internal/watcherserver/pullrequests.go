@@ -161,7 +161,7 @@ func (s *Server) CommentOnPullRequest(ctx context.Context, req *connect.Request[
 		id := reply.GetInReplyToCommentId()
 		inReplyTo, markdown = &id, reply.GetMarkdown()
 	}
-	fields := dlog.Context{"workspace": string(ws), "pull_request": pr.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "pull_request": pr.String()}
 	resp := &watcherv1.CommentOnPullRequestResponse{}
 	posted, err := s.deps.PullRequests.Comment(ctx, ws, pr, inReplyTo, markdown)
 	switch {

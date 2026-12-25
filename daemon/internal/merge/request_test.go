@@ -828,7 +828,7 @@ func TestASyncMergePutInLineAsksForTheParkOfItsSessionOnce(t *testing.T) {
 	if !found {
 		t.Fatalf("no INFO record of the park's ask: %+v", h.logs.Records())
 	}
-	if rec.Context["workspace"] != string(theWorkspace) || rec.Context["repo"] != string(h.repoKey()) || rec.Context["merge_entry"] != string(entry.Ledger) {
+	if rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["repo"] != string(h.repoKey()) || rec.Context["merge_entry"] != string(entry.Ledger) {
 		t.Fatalf("record context = %v, want the workspace and the queue entry", rec.Context)
 	}
 }

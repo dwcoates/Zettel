@@ -273,7 +273,7 @@ func (s *store) UnsettledGathers(ctx context.Context) ([]Gather, error) {
 func (s *store) GathersOutstandingOn(ctx context.Context, ws WorkspaceID) ([]Gather, error) {
 	const op = "daemon.wsm.gathers_outstanding_on"
 	var out []Gather
-	err := s.read(ctx, op, dlog.Context{"workspace": string(ws)}, func(ctx context.Context) error {
+	err := s.read(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(ws)}, func(ctx context.Context) error {
 		var err error
 		out, err = s.readGathers(ctx, `WHERE id IN (
 			SELECT gather_id FROM gather_targets WHERE workspace_id = ? AND resolved_at IS NULL)`, ws)
@@ -354,7 +354,7 @@ func (s *store) readGatherTargets(ctx context.Context, id GatherID) ([]GatherTar
 // first resolution and answers false.
 func (s *store) ResolveGatherTarget(ctx context.Context, id GatherID, ws WorkspaceID, r GatherResolution) (bool, error) {
 	const op = "daemon.wsm.resolve_gather_target"
-	fields := dlog.Context{"gather": string(id), "workspace": string(ws), "resolution": string(r.Kind)}
+	fields := dlog.Context{"gather": string(id), dlog.KeyWorkspaceID: string(ws), "resolution": string(r.Kind)}
 	if (r.Kind == GatherAnswered) != (r.Text != "") || (r.Kind != GatherAnswered && r.Kind != GatherClosed) {
 		err := fmt.Errorf("wsm: a %q resolution carries text exactly when it is answered", r.Kind)
 		s.log.Error(op, "refused an inconsistent gather resolution", withError(fields, err))
@@ -411,7 +411,7 @@ func (s *store) MarkGatherFirstTold(ctx context.Context, id GatherID, told Gathe
 // WS of gather ID in its own later notice.
 func (s *store) MarkGatherTargetTold(ctx context.Context, id GatherID, ws WorkspaceID, at time.Time) error {
 	const op = "daemon.wsm.mark_gather_target_told"
-	return s.write(ctx, op, dlog.Context{"gather": string(id), "workspace": string(ws)}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, op, dlog.Context{"gather": string(id), dlog.KeyWorkspaceID: string(ws)}, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx,
 			`UPDATE gather_targets SET told_at = ? WHERE gather_id = ? AND workspace_id = ? AND resolved_at IS NOT NULL AND told_at IS NULL`,
 			sqlrows.Nanos(at), id, ws)

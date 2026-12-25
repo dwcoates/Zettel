@@ -562,7 +562,7 @@ func (s *repoSweep) judge(ctx context.Context, wt gitclient.Worktree) {
 	}
 	ws, registered := s.known.byDir[dir]
 	if registered {
-		fields["workspace"] = string(ws.ID)
+		fields[dlog.KeyWorkspaceID] = string(ws.ID)
 		fields["workspace_name"] = ws.Name
 	}
 	// A FORCED SWEEP WAITS OUT NO WINDOW for a closed workspace's tree; an

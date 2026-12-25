@@ -77,7 +77,7 @@ func validateColdReadPayment(p ColdReadPayment) error {
 func (s *store) PutColdReadPayment(ctx context.Context, id WorkspaceID, p ColdReadPayment) error {
 	const op = "daemon.wsm.put_cold_read_payment"
 	fields := dlog.Context{
-		"workspace": string(id), "vendor_session_id": p.VendorSessionID,
+		dlog.KeyWorkspaceID: string(id), "vendor_session_id": p.VendorSessionID,
 		"last_request_at_ms": p.LastRequestAtMs, "model": p.Model,
 	}
 	if err := validateColdReadPayment(p); err != nil {
@@ -104,7 +104,7 @@ func (s *store) PutColdReadPayment(ctx context.Context, id WorkspaceID, p ColdRe
 // named is no longer the one a resume would make. A workspace with none is not
 // an error.
 func (s *store) DropColdReadPayment(ctx context.Context, id WorkspaceID) error {
-	return s.write(ctx, "daemon.wsm.drop_cold_read_payment", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, "daemon.wsm.drop_cold_read_payment", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `DELETE FROM cold_read_payments WHERE workspace_id = ?`, id)
 		return err
 	})
@@ -117,7 +117,7 @@ func (s *store) ColdReadPaymentOf(ctx context.Context, id WorkspaceID) (ColdRead
 		out   ColdReadPayment
 		found bool
 	)
-	err := s.read(ctx, "daemon.wsm.cold_read_payment", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.cold_read_payment", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var (
 			p      ColdReadPayment
 			paidAt int64

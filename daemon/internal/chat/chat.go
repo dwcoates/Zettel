@@ -400,7 +400,7 @@ func (s *Service) record(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnI
 	// replay of its history tells its answer again, so it is not a fault here.
 	if errors.Is(err, wsm.ErrNotFound) {
 		log.Info("daemon.chat.turn_unrecorded", "an answered turn has no record, so it asked no thread question; nothing is recorded", dlog.Context{
-			"workspace": string(ws), "turn": string(turn),
+			dlog.KeyWorkspaceID: string(ws), "turn": string(turn),
 		})
 		s.forgetAnswer(ws, turn)
 		return
@@ -414,7 +414,7 @@ func (s *Service) record(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnI
 	}
 	if row.Question == nil {
 		log.Debug("daemon.chat.not_a_question", "an answered turn asked no thread question; nothing is recorded", dlog.Context{
-			"workspace": string(ws), "turn": string(turn),
+			dlog.KeyWorkspaceID: string(ws), "turn": string(turn),
 		})
 		s.forgetAnswer(ws, turn)
 		return

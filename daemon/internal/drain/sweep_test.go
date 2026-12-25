@@ -259,7 +259,7 @@ func TestSweepDefersASessionAPromptIsBeingDeliveredTo(t *testing.T) {
 	}
 	var logged bool
 	for _, r := range h.log.Records() {
-		if r.Level == "info" && r.Operation == opSweep && r.Context["workspace"] == string(ws) &&
+		if r.Level == "info" && r.Operation == opSweep && r.Context[dlog.KeyWorkspaceID] == string(ws) &&
 			r.Message == "a prompt is being delivered to the shim; deferring the park" {
 			logged = true
 		}
@@ -306,7 +306,7 @@ func TestSweepDefersASessionABounceIsReplacing(t *testing.T) {
 	}
 	var logged bool
 	for _, r := range h.log.Records() {
-		if r.Level == "info" && r.Operation == opSweep && r.Context["workspace"] == string(ws) &&
+		if r.Level == "info" && r.Operation == opSweep && r.Context[dlog.KeyWorkspaceID] == string(ws) &&
 			r.Message == "a bounce is replacing the workspace's shim; deferring the park" {
 			logged = true
 		}
@@ -1335,7 +1335,7 @@ func TestSweepRecordsAnOrderedStandDownUnderTheDirectiveAtInfo(t *testing.T) {
 		if r.Level == "error" {
 			t.Fatalf("a stand-down this daemon ordered was recorded at error: %+v", r)
 		}
-		if r.Level == "info" && r.Message == "this daemon stood the session down under the hibernate directive; deferring the park" && r.Context["workspace"] == string(ws) {
+		if r.Level == "info" && r.Message == "this daemon stood the session down under the hibernate directive; deferring the park" && r.Context[dlog.KeyWorkspaceID] == string(ws) {
 			found = true
 		}
 	}
@@ -2207,7 +2207,7 @@ func TestAParkWithNoIdleStartObservesNothingAndSaysSo(t *testing.T) {
 	log := h.log.Global()
 
 	// Act
-	h.c.observeIdleBeforePark(log, dlog.Context{"workspace": "ws-x"}, h.c.idleReason(), time.Time{})
+	h.c.observeIdleBeforePark(log, dlog.Context{dlog.KeyWorkspaceID: "ws-x"}, h.c.idleReason(), time.Time{})
 
 	// Assert
 	if got := parks.all(); len(got) != 0 {
@@ -2470,7 +2470,7 @@ func assertReadRecord(t *testing.T, h *harness, ws ids.WorkspaceID, op, level, m
 	if !ok {
 		t.Fatalf("records = %+v, want %q at %s", records(h.log, op), message, level)
 	}
-	if rec.Context["workspace"] != string(ws) || !strings.Contains(fmt.Sprint(rec.Context["cause"]), err.Error()) {
+	if rec.Context[dlog.KeyWorkspaceID] != string(ws) || !strings.Contains(fmt.Sprint(rec.Context["cause"]), err.Error()) {
 		t.Fatalf("record context = %v, want the workspace and the cause", rec.Context)
 	}
 	if level == dlog.LevelError {

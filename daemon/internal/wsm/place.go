@@ -149,7 +149,7 @@ func reland(ctx context.Context, tx *sql.Tx, id WorkspaceID, p *Priority) (int64
 // siblings'.
 func (s *store) SwapPlaces(ctx context.Context, ws, target WorkspaceID) error {
 	const op = "daemon.wsm.swap_places"
-	fields := dlog.Context{"workspace": string(ws), "target": string(target)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "target": string(target)}
 	if ws == target {
 		err := fmt.Errorf("wsm: swap places: workspace %s with itself", ws)
 		s.log.Error(op, "refused to swap a workspace with itself", withError(fields, err))

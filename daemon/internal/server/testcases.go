@@ -34,10 +34,10 @@ func (s *server) recordTestCases(ctx context.Context, w testWorktree, run *testr
 	}
 	if err := s.deps.DB.RecordTestCases(ctx, w.id, cases, s.now().UnixMilli()); err != nil {
 		w.log.Error(opTestCases, "a test run's cases could not be recorded, so the run does not start", dlog.WithCause(dlog.Context{
-			"workspace": string(w.id), "dir": w.dir, "cases": len(cases)}, err))
+			dlog.KeyWorkspaceID: string(w.id), "dir": w.dir, "cases": len(cases)}, err))
 		return connect.NewError(connect.CodeInternal, fmt.Errorf("record the run's test cases: %w", err))
 	}
-	w.log.Info(opTestCases, "recorded a test run's cases", dlog.Context{"workspace": string(w.id), "dir": w.dir, "cases": len(cases)})
+	w.log.Info(opTestCases, "recorded a test run's cases", dlog.Context{dlog.KeyWorkspaceID: string(w.id), "dir": w.dir, "cases": len(cases)})
 	return nil
 }
 
@@ -47,14 +47,14 @@ func (s *server) rerunOf(ctx context.Context, w testWorktree, options *testrunv1
 	cases, err := s.deps.DB.TestCasesOf(ctx, w.id)
 	if err != nil {
 		w.log.Error(opTestCases, "a rerun's recorded cases could not be read, so it does not start", dlog.WithCause(dlog.Context{
-			"workspace": string(w.id), "dir": w.dir}, err))
+			dlog.KeyWorkspaceID: string(w.id), "dir": w.dir}, err))
 		return nil, connect.NewError(connect.CodeInternal, fmt.Errorf("read the workspace's recorded test cases: %w", err))
 	}
 	if len(cases) == 0 {
-		w.log.Info(opTestCases, "refused a rerun: the workspace's record names no case", dlog.Context{"workspace": string(w.id), "dir": w.dir})
+		w.log.Info(opTestCases, "refused a rerun: the workspace's record names no case", dlog.Context{dlog.KeyWorkspaceID: string(w.id), "dir": w.dir})
 		return nil, nil
 	}
-	w.log.Info(opTestCases, "rerunning the workspace's recorded cases", dlog.Context{"workspace": string(w.id), "dir": w.dir, "cases": len(cases)})
+	w.log.Info(opTestCases, "rerunning the workspace's recorded cases", dlog.Context{dlog.KeyWorkspaceID: string(w.id), "dir": w.dir, "cases": len(cases)})
 	// Every option the caller set is carried, an option added later
 	// included.
 	rerun := proto.Clone(options).(*testrunv1.TestRunRequest)
@@ -72,10 +72,10 @@ func (s *server) forgetTestCases(w testWorktree, dropped []*testrunv1.TestSelect
 	forgot, err := s.deps.DB.ForgetTestCases(context.WithoutCancel(s.life), w.id, dropped)
 	if err != nil {
 		w.log.Error(opTestCases, "the cases a rerun dropped could not be forgotten, so the next rerun drops them again", dlog.WithCause(dlog.Context{
-			"workspace": string(w.id), "dir": w.dir, "dropped": len(dropped)}, err))
+			dlog.KeyWorkspaceID: string(w.id), "dir": w.dir, "dropped": len(dropped)}, err))
 		return connect.NewError(connect.CodeInternal, fmt.Errorf("forget the cases the rerun dropped: %w", err))
 	}
 	w.log.Info(opTestCases, "forgot the cases a rerun dropped because the tree no longer holds them", dlog.Context{
-		"workspace": string(w.id), "dir": w.dir, "dropped": len(dropped), "forgotten": forgot})
+		dlog.KeyWorkspaceID: string(w.id), "dir": w.dir, "dropped": len(dropped), "forgotten": forgot})
 	return nil
 }

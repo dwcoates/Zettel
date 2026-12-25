@@ -63,7 +63,7 @@ func (g *gateRun) runOnService(ctx context.Context, dir string, argv []string) (
 	if err := file.Close(); err != nil && writeErr == nil {
 		writeErr = err
 	}
-	fields := dlog.Context{"workspace": string(r.ws), "round": g.round.n, "run": run}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "round": g.round.n, "run": run}
 	switch {
 	case standdown.CutShort(ctx, watchErr):
 		g.leaveOrStop(ctx, run, fields)
@@ -99,7 +99,7 @@ func (g *gateRun) serviceRun(ctx context.Context, dir string, argv []string) (st
 	r.mu.Lock()
 	run := r.prog.TestRun
 	r.mu.Unlock()
-	fields := dlog.Context{"workspace": string(r.ws), "round": g.round.n}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "round": g.round.n}
 	if run != "" {
 		r.o.log(ctx, r.ws).Info("daemon.merge.tests", "the gate's run is already going on the test service; the gate watches it from its start", withField(fields, "run", run))
 		return run, nil
@@ -153,7 +153,7 @@ func (r *run) retireTestRun(ctx context.Context, why string) {
 	if run == "" {
 		return
 	}
-	fields := dlog.Context{"workspace": string(r.ws), "run": run, "why": why}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "run": run, "why": why}
 	if err := r.o.deps.Tests.Stop(context.WithoutCancel(ctx), run); err != nil && !errors.Is(err, testsclient.ErrUnknownRun) {
 		r.o.log(ctx, r.ws).Error("daemon.merge.tests", "could not stop a gate's run on the test service; the run goes on unwatched", withField(fields, "error", err.Error()))
 		return

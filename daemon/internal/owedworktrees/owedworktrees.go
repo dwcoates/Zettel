@@ -165,7 +165,7 @@ func (s *Service) makeAll(ctx context.Context) {
 func (s *Service) make(ctx context.Context, lead wsm.Workspace, repos []wsm.Repository) {
 	log := s.deps.Log.Global()
 	fields := dlog.Context{
-		"workspace": string(lead.ID), "space": lead.Name, "kind": string(lead.Leads), "repo_id": string(lead.Repo),
+		dlog.KeyWorkspaceID: string(lead.ID), "space": lead.Name, "kind": string(lead.Leads), "repo_id": string(lead.Repo),
 		"dir": lead.Dir, "branch": lead.Branch, "base_ref": lead.ParentBranch,
 	}
 	repo, ok := wsm.RepositoryWithID(repos, lead.Repo)
@@ -289,7 +289,7 @@ func (s *Service) Await(ctx context.Context, ws ids.WorkspaceID) error {
 			return ctx.Err()
 		case <-timer.C:
 			s.deps.Log.Global().Error(op, "a session start's wait for its lead's worktree ran past its bound", dlog.Context{
-				"workspace": string(ws), "bound_ms": s.deps.Bound.Milliseconds(),
+				dlog.KeyWorkspaceID: string(ws), "bound_ms": s.deps.Bound.Milliseconds(),
 			})
 			return fmt.Errorf("owedworktrees: %s after %s: %w", ws, s.deps.Bound, ErrWaitOverran)
 		case <-latch:

@@ -123,7 +123,7 @@ func (k *Keeper) KeepLive(ctx context.Context, ws ids.WorkspaceID) (*zettelv1.Ke
 // beginKeepLive starts a keep-live run on WS, answering DONE at once when the
 // workspace cannot be kept live, and joining a run already under way.
 func (k *Keeper) beginKeepLive(ctx context.Context, ws ids.WorkspaceID, done chan<- *zettelv1.KeepLiveWorkspaceResponse) {
-	log := k.deps.Log.Global().With(dlog.Context{"workspace": string(ws), "trigger": triggerKeepLive})
+	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws), "trigger": triggerKeepLive})
 	if run := k.keepLives[ws]; run != nil {
 		run.dones = append(run.dones, done)
 		log.Info(opDrive, "a keep-live is already running on the workspace; the call waits on it", dlog.Context{"step": run.step.String()})
@@ -332,7 +332,7 @@ func (k *Keeper) keepLivesDue() {
 // run started and whose stand-down was not yet asked is asked to stand down.
 func (k *Keeper) timedOut(run *keepLiveRun, step keepLiveStep, bound, expected time.Duration) {
 	k.deps.Log.Global().Error(opDrive, "the keep-live outran its step's bound", dlog.Context{
-		"workspace": string(run.ws), "trigger": triggerKeepLive, "step": step.String(),
+		dlog.KeyWorkspaceID: string(run.ws), "trigger": triggerKeepLive, "step": step.String(),
 		"bound": bound.String(), "expected": expected.String(), "steps": run.steps,
 	})
 	timed := &zettelv1.KeepLiveWorkspaceTimedOut{BoundMs: bound.Milliseconds(), ExpectedMs: expected.Milliseconds()}
@@ -376,7 +376,7 @@ func (k *Keeper) finishBeaten(run *keepLiveRun, beaten *zettelv1.KeepLiveWorkspa
 func (k *Keeper) finishKeepLive(run *keepLiveRun, outcome string, resp *zettelv1.KeepLiveWorkspaceResponse) {
 	delete(k.keepLives, run.ws)
 	k.deps.Log.Global().Info(opDrive, "the keep-live ended", dlog.Context{
-		"workspace": string(run.ws), "trigger": triggerKeepLive, "outcome": outcome,
+		dlog.KeyWorkspaceID: string(run.ws), "trigger": triggerKeepLive, "outcome": outcome,
 		"started": run.started, "steps": run.steps,
 	})
 	for _, done := range run.dones {

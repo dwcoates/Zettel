@@ -81,7 +81,7 @@ func (k *Keeper) SendBackloggedKeepalives(ctx context.Context) *zettelv1.SendBac
 // beat asks one backlogged workspace's shim for its keep-alive, and records how
 // it went.
 func (k *Keeper) beat(ctx context.Context, ws wsm.Workspace) *zettelv1.SendBackloggedKeepalivesWorkspace {
-	log := k.deps.Log.Global().With(dlog.Context{"workspace": string(ws.ID)})
+	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)})
 	out := &zettelv1.SendBackloggedKeepalivesWorkspace{Workspace: ws.Ref()}
 	shim, ok := k.deps.Shim(ws.ID)
 	if !ok {

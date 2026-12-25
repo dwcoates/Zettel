@@ -212,7 +212,7 @@ func TestAStaleRecordWhoseEndCannotBeRecordedIsNotStartedAtError(t *testing.T) {
 		t.Fatalf("started = %v, want none", got)
 	}
 	errs := levelRecords(records(h.log, opBringUp), dlog.LevelError)
-	if len(errs) != 1 || errs[0].Context["workspace"] != string(ws) || errs[0].Context["cause"] != errFake.Error() {
+	if len(errs) != 1 || errs[0].Context[dlog.KeyWorkspaceID] != string(ws) || errs[0].Context["cause"] != errFake.Error() {
 		t.Fatalf("bring-up error records = %+v, want one naming the workspace and the cause", errs)
 	}
 }
@@ -247,7 +247,7 @@ func TestBringUpSessionlessStatesEachWithheldWorkspaceAtInfo(t *testing.T) {
 
 	// Assert
 	infos := levelRecords(records(h.log, opBringUp), dlog.LevelInfo)
-	if len(infos) != 1 || infos[0].Context["workspace"] != string(ws) || infos[0].Context["rule"] != string(takeoverNotUp) {
+	if len(infos) != 1 || infos[0].Context[dlog.KeyWorkspaceID] != string(ws) || infos[0].Context["rule"] != string(takeoverNotUp) {
 		t.Fatalf("bring-up info records = %+v, want one naming the workspace left as it is and its rule", infos)
 	}
 }
@@ -311,7 +311,7 @@ func TestTheTakeoverRecordsEachDecisionWithItsFacts(t *testing.T) {
 				t.Fatalf("bring-up records = %v, want %q", records(h.log, opBringUp), tc.message)
 			}
 			want := dlog.Merge(tc.want, dlog.Context{
-				"workspace": string(ws), "rule": string(tc.rule), "visibility": record.Visibility.String(), "lock": "free",
+				dlog.KeyWorkspaceID: string(ws), "rule": string(tc.rule), "visibility": record.Visibility.String(), "lock": "free",
 			})
 			for key, value := range want {
 				if rec.Context[key] != value {

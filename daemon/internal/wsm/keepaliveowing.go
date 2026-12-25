@@ -46,7 +46,7 @@ UPDATE workspaces SET keepalive_owed_from = CAST(strftime('%s', 'now') AS INTEGE
 // when none was owed, so a workspace that owed them all along keeps no stamp.
 // Each is one statement, so no other write falls between its read and write.
 func (s *store) SetKeepaliveOwing(ctx context.Context, id WorkspaceID, owing bool, at time.Time) error {
-	return s.write(ctx, "daemon.wsm.set_keepalive_owing", dlog.Context{"workspace": string(id), "owing": owing, "at": at}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, "daemon.wsm.set_keepalive_owing", dlog.Context{dlog.KeyWorkspaceID: string(id), "owing": owing, "at": at}, func(ctx context.Context, tx *sql.Tx) error {
 		statement := `UPDATE workspaces SET keepalive_owed_none_at = COALESCE(keepalive_owed_none_at, ?) WHERE id = ?`
 		if owing {
 			statement = `UPDATE workspaces SET

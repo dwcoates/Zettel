@@ -120,7 +120,7 @@ func TestColdGateRaiseSinksRecordsAFailedDeployCheckAnswer(t *testing.T) {
 	// Assert.
 	r, ok := dlog.FindRecord(rec.log.Records(), dlog.RecordQuery{
 		Level: "error", Operation: "daemon.workspace.deploy_checks", Message: "the cold gate on a standing deploy check could not be answered"})
-	if !ok || r.Context["workspace"] != "ws-1" || r.Context["cause"] != "not owned" {
+	if !ok || r.Context[dlog.KeyWorkspaceID] != "ws-1" || r.Context["cause"] != "not owned" {
 		t.Fatalf("no error record naming the workspace and cause: %v", rec.log.Records())
 	}
 }

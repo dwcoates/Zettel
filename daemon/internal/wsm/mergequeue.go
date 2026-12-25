@@ -64,7 +64,7 @@ func (s *store) RequestOneShotMerge(ctx context.Context, repo RepoKey, id Worksp
 		err := fmt.Errorf("a one-shot merge is an own-branch merge that runs in place and closes the requester, not a %s source with keep_open %v",
 			source.Kind, source.KeepOpen)
 		s.log.Error(op, "refused a one-shot merge request whose source is no one-shot", withError(dlog.Context{
-			"repo": string(repo), "workspace": string(id), "source": source.Kind.String()}, err))
+			"repo": string(repo), dlog.KeyWorkspaceID: string(id), "source": source.Kind.String()}, err))
 		return fmt.Errorf("wsm: one-shot merge request for %s: %w", id, err)
 	}
 	return s.requestMerge(ctx, op, repo, id, source, at, func(ctx context.Context, tx *sql.Tx) error {
@@ -93,11 +93,11 @@ func (s *store) RequestOneShotMerge(ctx context.Context, repo RepoKey, id Worksp
 // then the request row written and MARK (when non-nil) run in the same
 // transaction.
 func (s *store) requestMerge(ctx context.Context, op string, repo RepoKey, id WorkspaceID, source MergeSource, at time.Time, mark func(context.Context, *sql.Tx) error) error {
-	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})
+	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id)})
 	if err != nil {
 		return err
 	}
-	fields := dlog.Context{"repo": string(key), "workspace": string(id), "source": source.Kind.String(), "requested_at": at}
+	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id), "source": source.Kind.String(), "requested_at": at}
 	if err := source.validate(); err != nil {
 		s.log.Error(op, "refused a merge request whose source contradicts itself", withError(fields, err))
 		return fmt.Errorf("wsm: merge request for %s: %w", id, err)
@@ -176,11 +176,11 @@ func insertRequest(ctx context.Context, tx *sql.Tx, key RepoKey, id WorkspaceID,
 // itself, and a queued merge is never in line without one.
 func (s *store) QueueMerge(ctx context.Context, repo RepoKey, id WorkspaceID, ledger LeaseID) (int, error) {
 	const op = "daemon.wsm.queue_merge"
-	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})
+	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id)})
 	if err != nil {
 		return 0, err
 	}
-	fields := dlog.Context{"repo": string(key), "workspace": string(id), "ledger": string(ledger)}
+	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id), "ledger": string(ledger)}
 	if ledger == "" {
 		err := errors.New("wsm: a merge is put in line with its bubble's ledger identity")
 		s.log.Error(op, "refused to queue a merge with no ledger identity", withError(fields, err))
@@ -381,7 +381,7 @@ func admittedAhead(ctx context.Context, tx *sql.Tx, key RepoKey, id WorkspaceID)
 // A workspace with no queue entry is refused.
 func (s *store) MoveMerge(ctx context.Context, repo RepoKey, id WorkspaceID, move MergeMove) (MergeMoveOutcome, error) {
 	const op = "daemon.wsm.move_merge"
-	fields := dlog.Context{"repo": string(repo), "workspace": string(id), "move": move.String()}
+	fields := dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id), "move": move.String()}
 	if !move.valid() {
 		err := fmt.Errorf("wsm: undeclared merge move %d", int(move))
 		s.log.Error(op, "refused an undeclared merge move", withError(fields, err))
@@ -463,7 +463,7 @@ func unmovedOutcome(ctx context.Context, tx *sql.Tx, key RepoKey, seq int64, sid
 // A workspace or an anchor with no entry on this queue is refused.
 func (s *store) MoveMergeTo(ctx context.Context, repo RepoKey, id WorkspaceID, anchor WorkspaceID, side MergeSide) (bool, error) {
 	const op = "daemon.wsm.move_merge_to"
-	fields := dlog.Context{"repo": string(repo), "workspace": string(id), "anchor": string(anchor), "side": side.String()}
+	fields := dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id), "anchor": string(anchor), "side": side.String()}
 	if !side.valid() {
 		err := fmt.Errorf("wsm: undeclared merge side %d", int(side))
 		s.log.Error(op, "refused an undeclared merge side", withError(fields, err))
@@ -571,7 +571,7 @@ func waitingInLine(ctx context.Context, tx *sql.Tx, key RepoKey) ([]waitingRow, 
 // that would reorder, so it moves nothing.
 func (s *store) PlaceMerge(ctx context.Context, repo RepoKey, id WorkspaceID, place MergePlace) (bool, error) {
 	const op = "daemon.wsm.place_merge"
-	fields := dlog.Context{"repo": string(repo), "workspace": string(id), "place": place.Kind.String()}
+	fields := dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id), "place": place.Kind.String()}
 	if !place.Kind.valid() {
 		err := fmt.Errorf("wsm: undeclared merge place %d", int(place.Kind))
 		s.log.Error(op, "refused an undeclared merge place", withError(fields, err))
@@ -708,7 +708,7 @@ func reorderWaiting(ctx context.Context, tx *sql.Tx, key RepoKey, waiting []wait
 // A workspace with no queue entry is refused.
 func (s *store) PrioritizeMerge(ctx context.Context, repo RepoKey, id WorkspaceID) (bool, error) {
 	const op = "daemon.wsm.prioritize_merge"
-	fields := dlog.Context{"repo": string(repo), "workspace": string(id)}
+	fields := dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id)}
 	key, err := s.normalizedRepoKey(op, repo, fields)
 	if err != nil {
 		return false, err
@@ -800,7 +800,7 @@ func (s *store) setMergeQueueState(ctx context.Context, op string, repo RepoKey,
 		return err
 	}
 	fields["repo"] = string(key)
-	fields["workspace"] = string(id)
+	fields[dlog.KeyWorkspaceID] = string(id)
 	fields["state"] = state.String()
 	fields["from"] = from.String()
 	if !state.valid() {
@@ -840,7 +840,7 @@ func (s *store) setMergeQueueState(ctx context.Context, op string, repo RepoKey,
 // a refusal.
 func (s *store) StepAsideMerge(ctx context.Context, repo RepoKey, id WorkspaceID, aside MergeAside) (MergeSlot, error) {
 	const op = "daemon.wsm.step_aside_merge"
-	fields := dlog.Context{"repo": string(repo), "workspace": string(id), "aside": aside.String()}
+	fields := dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id), "aside": aside.String()}
 	key, err := s.normalizedRepoKey(op, repo, fields)
 	if err != nil {
 		return MergeSlotNone, err
@@ -927,11 +927,11 @@ func (s *store) StepAsideMerge(ctx context.Context, repo RepoKey, id WorkspaceID
 // that read it as waiting stood ahead of a merge already being worked on.
 func (s *store) ReturnRemediatedMerge(ctx context.Context, repo RepoKey, id WorkspaceID, lease LeaseID, workedOn []WorkspaceID) (MergeReturn, error) {
 	const op = "daemon.wsm.return_remediated_merge"
-	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})
+	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id)})
 	if err != nil {
 		return MergeReturn{}, err
 	}
-	fields := dlog.Context{"repo": string(key), "workspace": string(id), "lease": string(lease)}
+	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id), "lease": string(lease)}
 	var placed MergeReturn
 	err = s.writeQueue(ctx, op, fields, key, func(ctx context.Context, tx *sql.Tx) error {
 		_, state, err := entryPlace(ctx, tx, key, id)
@@ -1098,11 +1098,11 @@ func (s *store) AdmitMerge(ctx context.Context, repo RepoKey, id WorkspaceID) er
 // that is not admitted is refused: the caller lost track of the queue.
 func (s *store) ReturnAdmittedMerge(ctx context.Context, repo RepoKey, id WorkspaceID, ledger LeaseID) error {
 	const op = "daemon.wsm.return_admitted_merge"
-	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})
+	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id)})
 	if err != nil {
 		return err
 	}
-	fields := dlog.Context{"repo": string(key), "workspace": string(id), "ledger": string(ledger)}
+	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id), "ledger": string(ledger)}
 	if ledger == "" {
 		err := errors.New("wsm: a merge is put back in line with its bubble's ledger identity")
 		s.log.Error(op, "refused to return a merge to its line with no ledger identity", withError(fields, err))
@@ -1132,11 +1132,11 @@ func (s *store) ReturnAdmittedMerge(ctx context.Context, repo RepoKey, id Worksp
 // closed workspace keeps no request.
 func (s *store) RemoveMergeQueueEntry(ctx context.Context, repo RepoKey, id WorkspaceID, cause string) error {
 	const op = "daemon.wsm.remove_merge_queue_entry"
-	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})
+	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id)})
 	if err != nil {
 		return err
 	}
-	fields := dlog.Context{"repo": string(key), "workspace": string(id), "cause": cause}
+	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id), "cause": cause}
 	var (
 		settled int64
 		kept    bool
@@ -1268,11 +1268,11 @@ func (s *store) logSettledWaits(op string, fields dlog.Context, settled int64) {
 // RemoveMergeQueueEntry.
 func (s *store) DropAdmittedMerge(ctx context.Context, repo RepoKey, id WorkspaceID, lease LeaseID, cause string) error {
 	const op = "daemon.wsm.drop_admitted_merge"
-	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})
+	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id)})
 	if err != nil {
 		return err
 	}
-	fields := dlog.Context{"repo": string(key), "workspace": string(id), "lease": string(lease), "cause": cause}
+	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id), "lease": string(lease), "cause": cause}
 	var (
 		settled int64
 		kept    bool
@@ -1305,11 +1305,11 @@ func (s *store) DropAdmittedMerge(ctx context.Context, repo RepoKey, id Workspac
 // changes nothing.
 func (s *store) RequeuePausedMerge(ctx context.Context, repo RepoKey, id WorkspaceID, lease LeaseID, ledger LeaseID) error {
 	const op = "daemon.wsm.requeue_paused_merge"
-	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})
+	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id)})
 	if err != nil {
 		return err
 	}
-	fields := dlog.Context{"repo": string(key), "workspace": string(id), "lease": string(lease), "ledger": string(ledger)}
+	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id), "lease": string(lease), "ledger": string(ledger)}
 	if ledger == "" {
 		err := errors.New("wsm: a paused merge is put back in line with its bubble's ledger identity")
 		s.log.Error(op, "refused to put a paused merge back in line with no ledger identity", withError(fields, err))

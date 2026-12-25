@@ -221,7 +221,7 @@ func TestAMarkThatCannotBeWrittenIsAnErrorAndMarksNothing(t *testing.T) {
 		t.Fatal("the refused mark was written")
 	}
 	rec, ok := coldGateRecord(h, "error", "could not keep the merge of a workspace at its cold gate at its place in line; the queue may admit it")
-	if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["repo"] == nil || rec.Context["error"] == nil {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["repo"] == nil || rec.Context["error"] == nil {
 		t.Fatalf("the refused mark was recorded as %+v, want an ERROR naming the workspace, the queue and the cause", rec)
 	}
 }
@@ -242,7 +242,7 @@ func TestAnUnmarkThatCannotBeWrittenIsAnErrorAndKeepsTheMark(t *testing.T) {
 		t.Fatal("the refused unmark changed the mark")
 	}
 	rec, ok := coldGateRecord(h, "error", "could not resume the merge of a workspace whose cold gate was passed; it stays skipped")
-	if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["error"] == nil {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["error"] == nil {
 		t.Fatalf("the refused unmark was recorded as %+v, want an ERROR naming the workspace and the cause", rec)
 	}
 }
@@ -339,7 +339,7 @@ func TestAColdGateRaisedOnAMergeHandedOnIsLeftToItsOwner(t *testing.T) {
 				t.Fatalf("gates compacted = %v, want the gate left to the merge's owner", h.gatesCompacted)
 			}
 			rec, ok := coldGateRecord(h, "info", "the session parked at its cold gate after its merge was handed on; the daemon that owns the merge keeps it at its place")
-			if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["cause"] == nil {
+			if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["cause"] == nil {
 				t.Fatalf("record = %+v (found %v), want the raise left to the owner at INFO with its cause", rec, ok)
 			}
 			if rec, found := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError}); found {
@@ -401,7 +401,7 @@ func TestAMergeTakenBackButNotResumedGoesBackToItsPlaceAtItsColdGate(t *testing.
 // abandonment takes off its queue as the gate ends its run.
 func TestAColdGateThatEndsARunIsTheQueuesToAnswerOnlyWhileTheMergeStaysInLine(t *testing.T) {
 	left := logLike{level: "debug", op: opColdGate, text: "the merge is not kept in line at its workspace's cold gate: it left its queue, or leaves it at its take-back; the queue does not answer the gate",
-		context: map[string]string{"workspace": string(theWorkspace)}}
+		context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace)}}
 	tests := []struct {
 		name string
 		// meanwhile happens as the raise ends the run.
@@ -437,7 +437,7 @@ func TestAColdGateThatEndsARunIsTheQueuesToAnswerOnlyWhileTheMergeStaysInLine(t 
 			defer h.db.mu.Unlock()
 			h.db.queueReadErr = errors.New("disk gone")
 		}, wantRecord: &logLike{level: "error", op: opColdGate, text: "could not read whether the merge of a workspace at its cold gate is still on its queue; its gate is left standing",
-			context: map[string]string{"workspace": string(theWorkspace), "error": "disk gone"}}},
+			context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "error": "disk gone"}}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -525,7 +525,7 @@ func TestAGateRaisedWhileAPauseHoldsTheMergeMarksItAtItsTakeBackOnlyWhileItStand
 				t.Fatalf("pending its resume = %v, want %v", got, tc.wantResume)
 			}
 			if got := loggedLike(h, logLike{level: "info", op: "daemon.merge.adopt", text: "was passed before its take-back; the merge goes on where it stood",
-				context: map[string]string{"workspace": string(theWorkspace), "cause": string(CauseColdGate)}}); got != tc.passed {
+				context: map[string]string{dlog.KeyWorkspaceID: string(theWorkspace), "cause": string(CauseColdGate)}}); got != tc.passed {
 				t.Fatalf("recorded as passed before the take-back = %v, want %v: %v", got, tc.passed, h.logs.Records())
 			}
 		})
@@ -712,7 +712,7 @@ func TestARequeueOfAMergeTakenBackThatCannotBeWrittenLeavesItToResume(t *testing
 		t.Fatalf("pending %v, state %s; want the merge left to resume", pending, entryIn(t, h, theWorkspace).State)
 	}
 	rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.merge.drop_pending_resume"})
-	if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["error"] == nil {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["error"] == nil {
 		t.Fatalf("the refused requeue was recorded as %+v, want an ERROR naming the workspace and the cause", rec)
 	}
 }
@@ -817,7 +817,7 @@ func TestATakenBackMarkedMergeWhoseGateCannotBeReadStaysMarkedAndIsAnError(t *te
 		t.Fatal("an unreadable gate cleared the mark")
 	}
 	rec, ok := coldGateRecord(h, "error", "could not read whether the cold gate of a merge kept at it still stands; it stays skipped")
-	if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["error"] == nil {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["error"] == nil {
 		t.Fatalf("the unreadable gate was recorded as %+v, want an ERROR naming the workspace and the cause", rec)
 	}
 }
@@ -935,7 +935,7 @@ func TestEndAbandonedBubbleOfAnEntryWithNoQueuedTimeIsAnError(t *testing.T) {
 	}
 	rec, ok := dlog.FindRecord(h.logs.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.merge.abandoned",
 		Message: "an abandoned merge's queue entry carries no queued time; its bubble is not ended"})
-	if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["error"] == nil {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["error"] == nil {
 		t.Fatalf("the defect was recorded as %+v, want an ERROR naming the workspace and the cause", rec)
 	}
 }
@@ -955,7 +955,7 @@ func TestAColdGateRaisedOnAQueuedMergesWorkspaceIsAnsweredByACompaction(t *testi
 		t.Fatal("the merge was not marked skipped while the compaction runs")
 	}
 	rec, ok := coldGateRecord(h, "info", "the cold gate of a queued merge's workspace was answered by a compaction; the session is up, and the merge resumes at its place")
-	if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["repo"] == nil || rec.Context["ledger"] == "" {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["repo"] == nil || rec.Context["ledger"] == "" {
 		t.Fatalf("the compaction was recorded as %+v, want an INFO naming the workspace, the queue and the merge's ledger", rec)
 	}
 }
@@ -1074,7 +1074,7 @@ func TestAFailedAnswerToAQueuedMergesColdGateIsFinal(t *testing.T) {
 			t.Fatalf("records %v, want the failure recorded once", found)
 		}
 		ctx := found[0].Context
-		if ctx["workspace"] != string(theWorkspace) || ctx["repo"] != string(h.repoKey()) || ctx["ledger"] == "" || ctx["error"] != "the summarizer is down" {
+		if ctx[dlog.KeyWorkspaceID] != string(theWorkspace) || ctx["repo"] != string(h.repoKey()) || ctx["ledger"] == "" || ctx["error"] != "the summarizer is down" {
 			t.Fatalf("the failure was recorded as %+v, want the workspace, the queue, the merge's ledger and the cause", ctx)
 		}
 	})
@@ -1086,7 +1086,7 @@ func TestTheRaiseWhileAnAnswerRunsIsRecordedAtDebug(t *testing.T) {
 
 	// Assert
 	rec, ok := coldGateRecord(h, "debug", "the cold gate of a queued merge's workspace is being answered already; the gate raised again is not answered twice")
-	if !ok || rec.Context["workspace"] != string(theWorkspace) {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 		t.Fatalf("the skipped raise was recorded as %+v, want a DEBUG naming the workspace", rec)
 	}
 }
@@ -1156,7 +1156,7 @@ func TestAGateStoodAgainAfterAFailedAnswerIsNeverAnsweredAgainByTheQueue(t *test
 		t.Fatal("the merge was unmarked though its gate stands")
 	}
 	rec, ok := coldGateRecord(h, "error", "an answer to the cold gate of a queued merge's workspace failed and the gate stands again; the queue does not answer it again, and the merge stays skipped until the user answers it")
-	if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["repo"] == nil {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["repo"] == nil {
 		t.Fatalf("the standing gate was recorded as %+v, want an ERROR naming the workspace and the queue", rec)
 	}
 }
@@ -1294,7 +1294,7 @@ func TestEveryMergeTurnKindPassesAStandingColdGateBeforeItIsHandedOff(t *testing
 				t.Fatalf("submissions = %+v, want the turn submitted once past the gate", subs)
 			}
 			rec, ok := coldGateRecord(h, "info", "a merge turn met its workspace's cold gate; the gate is answered by a compaction before the turn is submitted")
-			if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["origin"] != tt.origin.String() || rec.Context["turn"] != "turn-1" {
+			if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["origin"] != tt.origin.String() || rec.Context["turn"] != "turn-1" {
 				t.Fatalf("the pass was recorded as %+v, want an INFO naming the workspace, the turn and its origin", rec)
 			}
 		})
@@ -1349,7 +1349,7 @@ func TestAMergeTurnsFailedColdGateAnswerFailsTheTurnWithOneError(t *testing.T) {
 	}
 	found := dlog.FilterRecords(h.logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: opColdGate,
 		Message: "the cold gate of a merge's workspace could not be answered by a compaction; the merge turn waiting on the answer fails the merge, and the gate stands for the user"})
-	if len(found) != 1 || found[0].Context["workspace"] != string(theWorkspace) || found[0].Context["error"] != "the summarizer is down" {
+	if len(found) != 1 || found[0].Context[dlog.KeyWorkspaceID] != string(theWorkspace) || found[0].Context["error"] != "the summarizer is down" {
 		t.Fatalf("records %v, want the failure recorded once naming the workspace and the cause", found)
 	}
 }
@@ -1374,7 +1374,7 @@ func TestAMergeTurnAtAGateWhoseOneAnswerFailedIsNotAnsweredAgain(t *testing.T) {
 		t.Fatalf("submissions = %+v, want none", subs)
 	}
 	rec, ok := coldGateRecord(h, "error", "a merge turn met its workspace's cold gate standing after its one answer failed; the gate is not answered again, and the merge fails with the gate standing for the user")
-	if !ok || rec.Context["workspace"] != string(theWorkspace) {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 		t.Fatalf("the refusal was recorded as %+v, want an ERROR naming the workspace", rec)
 	}
 }
@@ -1514,7 +1514,7 @@ func TestAMergeTurnThatMeetsTheQueuesAnswerRunningJoinsIt(t *testing.T) {
 			t.Fatalf("submissions = %+v, want the turn once", subs)
 		}
 		rec, ok := coldGateRecord(h, "info", joinedMessage)
-		if !ok || rec.Context["workspace"] != string(theWorkspace) || rec.Context["turn"] != "turn-1" {
+		if !ok || rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) || rec.Context["turn"] != "turn-1" {
 			t.Fatalf("the join was recorded as %+v, want an INFO naming the workspace and the turn", rec)
 		}
 	})

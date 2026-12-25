@@ -147,7 +147,7 @@ func (r *run) settleBackground(ctx context.Context, end backgroundEnd) {
 		r.giveBack(settle)
 		if err := r.o.returnRemediated(settle, r.ws, r.repo); err != nil {
 			r.o.log(settle, r.ws).Error(opRemediate, "could not return the merge whose resolving rebase settled to the line; it stays out of line, holding its slot, until the next boot",
-				dlog.Context{"workspace": string(r.ws), "repo": string(r.repo), "error": err.Error()})
+				dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "repo": string(r.repo), "error": err.Error()})
 		}
 	}
 }
@@ -161,7 +161,7 @@ func (r *run) settleBackground(ctx context.Context, end backgroundEnd) {
 func (o *orchestrator) resolveWaiting(ctx context.Context, repo wsm.RepoKey, ws ids.WorkspaceID) {
 	const op = "daemon.merge.rebase_waiting"
 	log := o.log(ctx, ws)
-	fields := dlog.Context{"workspace": string(ws), "repo": string(repo)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "repo": string(repo)}
 	settle := context.WithoutCancel(ctx)
 	giveUp := func(message logsite.Message) {
 		log.Log(dlog.LevelInfo, op, message, fields)
@@ -225,7 +225,7 @@ func (o *orchestrator) resolveWaiting(ctx context.Context, repo wsm.RepoKey, ws 
 func (r *run) standDownBackground(ctx context.Context) {
 	const op = "daemon.merge.rebase_waiting"
 	log := r.o.log(ctx, r.ws)
-	fields := dlog.Context{"workspace": string(r.ws), "lease": string(r.lease.ID)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID)}
 	if r.abortStandingRebase(ctx, op, fields, true) {
 		log.Info(op, "the daemon's exit cut a waiting merge's rebase; it was aborted, and the branch keeps its base", fields)
 	}
@@ -368,7 +368,7 @@ func (r *run) settleStandingRebase(ctx context.Context, tip string) (*wsm.Resolv
 	}
 	resolved := entry.Resolved
 	verdict := decideStandingRebase(standing, resolved, tip)
-	fields := dlog.Context{"workspace": string(r.ws), "lease": string(r.lease.ID), "worktree": dir, "tip": tip,
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "worktree": dir, "tip": tip,
 		"standing": standing, "verdict": verdict.String()}
 	if resolved != nil {
 		fields["resolved_tip"], fields["resolved_branch_head"], fields["resolved_turn"] = resolved.Tip, resolved.BranchHead, string(resolved.Turn)
@@ -452,7 +452,7 @@ func (r *run) giveBack(ctx context.Context) {
 	}
 	if err := r.o.deps.DB.ReleaseLease(ctx, r.lease.ID); err != nil {
 		r.o.log(ctx, r.ws).Error(op, "could not release the lease of a waiting merge's rebase", dlog.Context{
-			"workspace": string(r.ws), "lease": string(r.lease.ID), "error": err.Error()})
+			dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "error": err.Error()})
 	}
 	r.o.deps.Queue.OnLeaseChanged(r.ws)
 	r.o.unregisterBackground(r)

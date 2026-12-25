@@ -298,10 +298,10 @@ func (c *controller) adoptOne(ctx context.Context, ws ids.WorkspaceID) {
 	// participant's adopt reaches the refusal first is only timing.
 	if errors.Is(err, ErrMidWorkRefused) {
 		c.log.Info(opJoin, "the mid-work adoption was refused; the incumbent transfers the workspace again at freeness, and the adoption is retried",
-			dlog.WithCause(dlog.Context{"workspace": string(ws)}, err))
+			dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err))
 	} else {
 		c.log.Error(opJoin, "a workspace could not be adopted; retrying",
-			dlog.WithCause(dlog.Context{"workspace": string(ws)}, err))
+			dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err))
 	}
 	// THE CLAIM IS RELEASED ON FAILURE so this workspace can be tried again;
 	// an adoption that never happened must not look like one that did.
@@ -339,7 +339,7 @@ func (c *controller) awaitParticipantsForTest(ctx context.Context, ws ids.Worksp
 		return true
 	}
 	c.log.Info(opJoin, "the test-run seam holds the daemon's adoption until the workspace's participants call",
-		dlog.Context{"workspace": string(ws), "seam": EnvTestAdoptAwaitsParticipants})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "seam": EnvTestAdoptAwaitsParticipants})
 	select {
 	case <-called:
 		return true
@@ -403,7 +403,7 @@ func (c *controller) endedWithDaemon(ws ids.WorkspaceID, fields dlog.Context, er
 		return false
 	}
 	c.log.Info(opJoin, "this daemon's lifetime ended before it adopted the workspace; the adoption is not retried here",
-		dlog.WithCause(dlog.Merge(fields, dlog.Context{"workspace": string(ws)}), err))
+		dlog.WithCause(dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}), err))
 	c.releaseAdoption(ws)
 	return true
 }
@@ -441,7 +441,7 @@ func (c *controller) retryAdoption(ctx context.Context, ws ids.WorkspaceID) {
 			// this daemon now.
 			return
 		}
-		fields := dlog.Context{"workspace": string(ws), "attempt": attempt}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "attempt": attempt}
 		if err := c.driveAdoption(ctx, ws, "daemon-retry"); err != nil {
 			if c.endedWithDaemon(ws, fields, err) {
 				return
@@ -644,7 +644,7 @@ func (c *controller) AdoptWeb(ctx context.Context, ws ids.WorkspaceID) error {
 // refusals, the same completion. The VERB identifies the participant, which is
 // why the two differ only in which slot they fill.
 func (c *controller) rendezvousCall(ctx context.Context, ws ids.WorkspaceID, operation string, fill func(*entry), expects func(*entry) bool) error {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 
 	// THE NEWEST TRANSFER'S PARTICIPANTS, not the announcement's: the carry
 	// is written before the release the notice follows, so it is already
@@ -862,7 +862,7 @@ func (c *controller) awaitRendezvous(ctx context.Context, e *entry, run *adoptio
 // no surviving shim to adopt.
 func (c *controller) adopt(ctx context.Context, ws ids.WorkspaceID, source string) error {
 	probeUntold := logsite.Msg("the workspace lock probe could not tell; adopting on the WSM facts alone")
-	fields := dlog.Context{"workspace": string(ws), "source": source}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "source": source}
 	// THE ADOPTION OWES THE ROW'S FACTS from here (sidebar carry.go): a start
 	// it drains may end before it has taken the row's merges back, and that
 	// end must not settle the row. An adoption that ends before ownership
@@ -2062,7 +2062,7 @@ func (c *controller) adoptStragglers(wg *sync.WaitGroup, fields dlog.Context) {
 		inflight.Go(func() {
 			defer wg.Done()
 			if err := c.adopt(lifetime, ws, "straggler"); err != nil {
-				wsFields := dlog.Merge(fields, dlog.Context{"workspace": string(ws)})
+				wsFields := dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 				c.log.Error(opAdopt, "a workspace whose handover never finished could not have its session adopted; it is served without one",
 					dlog.WithCause(wsFields, err))
 				c.handStragglerMerges(lifetime, ws, wsFields)
@@ -2076,7 +2076,7 @@ func (c *controller) adoptStragglers(wg *sync.WaitGroup, fields dlog.Context) {
 // not. A lifetime that ends first ends the watch: the daemon is stopping, and
 // the next boot takes the merges up.
 func (c *controller) watchMidAdoption(lifetime context.Context, ws ids.WorkspaceID, run *adoptionRun, fields dlog.Context) {
-	wsFields := dlog.Merge(fields, dlog.Context{"workspace": string(ws)})
+	wsFields := dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	select {
 	case <-run.ended:
 	case <-lifetime.Done():
@@ -2165,7 +2165,7 @@ func (c *controller) judgeLiveShims(fields dlog.Context) (map[ids.WorkspaceID][]
 		check, err := c.checkStale(lifetime, ws.ID, c.takeoverForce(ws.ID), judgedForSweep)
 		if err != nil {
 			c.log.Error(opStaleness, "an adopted shim could not be judged against the installed build",
-				dlog.WithCause(dlog.Merge(fields, dlog.Context{"workspace": string(ws.ID)}), err))
+				dlog.WithCause(dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws.ID)}), err))
 			continue
 		}
 		if shimDeferred(check) {

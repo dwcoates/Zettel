@@ -60,7 +60,7 @@ func (k *Keeper) answered(ctx context.Context, ws ids.WorkspaceID, stated *conve
 		return
 	}
 	lapsesAt := time.UnixMilli(stated.GetLapsesAtMs())
-	fields := dlog.Context{"workspace": string(ws), "trigger": k.triggerOf(ws), "sent": sent, "lapses_at": lapsesAt}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "trigger": k.triggerOf(ws), "sent": sent, "lapses_at": lapsesAt}
 	log := k.deps.Log.Global()
 	if lapsesAt.Before(sent.Add(k.deps.Interval)) {
 		log.Debug(opDrive, "a lapse restated from the anchor before the keep-alive; its answer is still awaited", fields)
@@ -87,14 +87,14 @@ func (k *Keeper) answeredFailed(ctx context.Context, ws ids.WorkspaceID, failed 
 	sent, waiting := k.answering[ws]
 	if !waiting {
 		k.deps.Log.Global().Debug(opDrive, "a failed keep-alive with no stand-down awaiting it; its lapse already answered", dlog.Context{
-			"workspace": string(ws), "detail": failed.GetDetail(),
+			dlog.KeyWorkspaceID: string(ws), "detail": failed.GetDetail(),
 		})
 		return
 	}
 	k.deps.Log.Global().Log(dlog.LevelInfo, opDrive, k.answerWords(ws,
 		logsite.Msg("the keep-alive's request failed; its session is stood down, and the cache lapses at its old anchor"),
 		logsite.Msg("the keep-alive's request failed; its session stays up, and the cache lapses at its old anchor")), dlog.Context{
-		"workspace": string(ws), "trigger": k.triggerOf(ws), "sent": sent, "detail": failed.GetDetail(),
+		dlog.KeyWorkspaceID: string(ws), "trigger": k.triggerOf(ws), "sent": sent, "detail": failed.GetDetail(),
 	})
 	k.settleAnswer(ctx, ws, sent, failedAck(failed.GetDetail()))
 }
@@ -115,7 +115,7 @@ func (k *Keeper) answersDue(ctx context.Context) {
 			continue
 		}
 		sent := k.answering[ws]
-		fields := dlog.Context{"workspace": string(ws), "trigger": k.triggerOf(ws), "sent": sent, "bound": AnswerBound.String()}
+		fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "trigger": k.triggerOf(ws), "sent": sent, "bound": AnswerBound.String()}
 		level := dlog.LevelWarn
 		// warn: a keep-alive the vendor never answered with the network up
 		// leaves the cache to lapse at its old anchor, and the next restore
@@ -164,7 +164,7 @@ func (k *Keeper) outageOver(sent time.Time) (dlog.Context, bool) {
 func (k *Keeper) settleAnswer(ctx context.Context, ws ids.WorkspaceID, sent time.Time, ack *zettelv1.KeepLiveWorkspaceAck) {
 	// THE ANSWER FOLLOWS THE KEEP-ALIVE'S SPEND on the session stream, so the
 	// spend is read here (runspend.go).
-	k.addRunSpend(ctx, k.deps.Log.Global().With(dlog.Context{"workspace": string(ws)}), ws)
+	k.addRunSpend(ctx, k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)}), ws)
 	standDown := !k.answerKeepsUp[ws]
 	delete(k.answering, ws)
 	delete(k.answerBy, ws)

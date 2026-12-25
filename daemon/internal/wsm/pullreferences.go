@@ -31,7 +31,7 @@ CREATE TABLE pull_references (
 // A pull request recorded before keeps its first instant, so the order
 // PullReferences answers is when each was first named.
 func (s *store) RecordPullReference(ctx context.Context, id WorkspaceID, ref pullrefs.Ref, at time.Time) error {
-	fields := dlog.Context{"workspace": string(id), "owner": ref.Owner, "repo": ref.Repo, "number": ref.Number}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "owner": ref.Owner, "repo": ref.Repo, "number": ref.Number}
 	return s.write(ctx, "daemon.wsm.record_pull_reference", fields, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx,
 			`INSERT INTO pull_references (workspace_id, owner, repo, number, learned_at) VALUES (?, ?, ?, ?, ?)
@@ -45,7 +45,7 @@ func (s *store) RecordPullReference(ctx context.Context, id WorkspaceID, ref pul
 // order it was first named.
 func (s *store) PullReferences(ctx context.Context, id WorkspaceID) ([]pullrefs.Ref, error) {
 	var out []pullrefs.Ref
-	err := s.read(ctx, "daemon.wsm.pull_references", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.pull_references", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		rows, err := s.q(ctx).QueryContext(ctx,
 			`SELECT owner, repo, number FROM pull_references WHERE workspace_id = ? ORDER BY learned_at, rowid`, id)
 		if err != nil {

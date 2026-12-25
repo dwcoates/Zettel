@@ -259,7 +259,7 @@ func (w *Watcher) Reconcile(ctx context.Context) (watcherstore.FollowsReconciled
 	}
 	for ws := range redraw {
 		if err := w.deps.LinksRedrawn(ctx, ws); err != nil && ctx.Err() == nil {
-			w.deps.Log.Error(opFollow, "could not redraw a workspace's links after its derived follows changed", dlog.WithCause(dlog.Context{"workspace": string(ws)}, err))
+			w.deps.Log.Error(opFollow, "could not redraw a workspace's links after its derived follows changed", dlog.WithCause(dlog.Context{dlog.KeyWorkspaceID: string(ws)}, err))
 		}
 	}
 	return changed, nil
@@ -487,7 +487,7 @@ func (w *Watcher) recordState(ctx context.Context, pr watcherstore.PullRequestKe
 	for _, ws := range changed {
 		if err := w.deps.LinksRedrawn(ctx, ws); err != nil {
 			w.deps.Log.Error(opLinked, "could not draw a workspace's links again after its pull request's state changed",
-				dlog.WithCause(dlog.Merge(fields, dlog.Context{"workspace": string(ws)}), err))
+				dlog.WithCause(dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}), err))
 		}
 	}
 }

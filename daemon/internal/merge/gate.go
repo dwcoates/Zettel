@@ -85,7 +85,7 @@ func (r *run) gatePhases(ctx context.Context, round tabRound, tip, head string, 
 	request := changedPathsRequest(paths)
 	if err != nil {
 		r.o.log(ctx, r.ws).Warn(op, "could not read the rebased branch's paths; every suite runs",
-			dlog.Context{"workspace": string(r.ws), "range": rangeSpec, "error": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "range": rangeSpec, "error": err.Error()})
 		request = everySuiteRequest(fmt.Sprintf("the changed paths of %s could not be read, so every suite runs", rangeSpec))
 	}
 	// THE REBASED TREE SAYS WHICH SUITES (suiteselect.go).
@@ -130,7 +130,7 @@ func (r *run) gatePhases(ctx context.Context, round tabRound, tip, head string, 
 		})
 	}
 	r.o.log(ctx, r.ws).Debug(op, "selected the merge's suites", dlog.Context{
-		"workspace": string(r.ws), "suites": strings.Join(selection.Suites, ","),
+		dlog.KeyWorkspaceID: string(r.ws), "suites": strings.Join(selection.Suites, ","),
 		"full": selection.Full, "reason": selection.Reason})
 	if selection.Empty() {
 		return r.gateNothing(ctx, round, paths, selection, begun)
@@ -174,7 +174,7 @@ func (r *run) gatePhases(ctx context.Context, round tabRound, tip, head string, 
 		if verdict.broken != "" || !verdict.result.Passed {
 			if i+1 < len(phases) {
 				r.o.log(ctx, r.ws).Info(op, "the merge's rule suites did not pass, so the rest of its suites do not run", dlog.Context{
-					"workspace": string(r.ws), "round": round.n, "rule_suites": strings.Join(phase.Suites, ","),
+					dlog.KeyWorkspaceID: string(r.ws), "round": round.n, "rule_suites": strings.Join(phase.Suites, ","),
 					"not_run": strings.Join(phases[i+1].Suites, ","), "archive": verdict.result.ArchivePath})
 			}
 			return verdict, nil
@@ -229,7 +229,7 @@ func (r *run) resumedPhase(ctx context.Context, round tabRound, log testLog, fir
 		return first, nil
 	}
 	r.o.log(ctx, r.ws).Info("daemon.merge.tests", "the run's log no longer holds the gate's earlier phase; the gate runs again from its start in the same run", dlog.Context{
-		"workspace": string(r.ws), "round": round.n, "phase": first, "archive": log.path, "log_bytes": size})
+		dlog.KeyWorkspaceID: string(r.ws), "round": round.n, "phase": first, "archive": log.path, "log_bytes": size})
 	r.retireTestRun(ctx, "the gate runs again from its start")
 	r.setGateLog(size, size)
 	r.setGatePhase(0)
@@ -326,7 +326,7 @@ func (r *run) gate(ctx context.Context, g *gateRun, selection SuiteSelection) (v
 	// that ran long is explained from these, its interval included when it
 	// spans a restart and the archive holds only the last run.
 	r.o.log(ctx, r.ws).Info(op, "the merge's test gate started", dlog.Context{
-		"workspace": string(r.ws), "round": round.n, "suites": strings.Join(selection.Suites, ","),
+		dlog.KeyWorkspaceID: string(r.ws), "round": round.n, "suites": strings.Join(selection.Suites, ","),
 		"full": selection.Full, "reason": selection.Reason,
 		"since_gate_start_seconds": g.since()})
 	g.publishLive()
@@ -355,7 +355,7 @@ func (r *run) gate(ctx context.Context, g *gateRun, selection SuiteSelection) (v
 	if r.source.ProfileGate {
 		argv = append(argv, "--profile")
 		r.o.log(ctx, r.ws).Info(op, "the merge's test gate profiles its units, as its merge asked", dlog.Context{
-			"workspace": string(r.ws), "round": round.n})
+			dlog.KeyWorkspaceID: string(r.ws), "round": round.n})
 	}
 	result, err := g.run(ctx, dir, argv)
 	if err != nil {
@@ -379,12 +379,12 @@ func (r *run) gate(ctx context.Context, g *gateRun, selection SuiteSelection) (v
 		// live, and the run goes on to the rest.
 		if !g.last {
 			r.o.log(ctx, r.ws).Info(op, "the merge's rule suites passed; the rest of its suites run in the same run", dlog.Context{
-				"workspace": string(r.ws), "round": round.n, "archive": result.ArchivePath, "total_seconds": g.since()})
+				dlog.KeyWorkspaceID: string(r.ws), "round": round.n, "archive": result.ArchivePath, "total_seconds": g.since()})
 			return gateVerdict{result: result, round: round.n}, nil
 		}
 		r.endRun(ctx, round, "", result.Suites, g.link(), "succeeded")
 		r.o.log(ctx, r.ws).Info(op, "the merge's suites passed", dlog.Context{
-			"workspace": string(r.ws), "round": round.n, "archive": result.ArchivePath, "verdict": "passed",
+			dlog.KeyWorkspaceID: string(r.ws), "round": round.n, "archive": result.ArchivePath, "verdict": "passed",
 			"total_seconds": g.since()})
 		return gateVerdict{result: result, round: round.n}, nil
 	}
@@ -416,7 +416,7 @@ func (g *gateRun) failed(ctx context.Context, result GateResult) gateVerdict {
 	r.mu.Unlock()
 	r.closeTab(ctx, round, "failed")
 	r.o.log(ctx, r.ws).Info(op, "the merge's suites failed", dlog.Context{
-		"workspace": string(r.ws), "round": round.n, "exit_code": result.ExitCode, "archive": result.ArchivePath,
+		dlog.KeyWorkspaceID: string(r.ws), "round": round.n, "exit_code": result.ExitCode, "archive": result.ArchivePath,
 		"verdict": "failed", "total_seconds": g.since()})
 	return gateVerdict{result: result, round: round.n}
 }
@@ -495,7 +495,7 @@ func runnerUnavailableCause(tail string) string {
 func (g *gateRun) hostFault(ctx context.Context, result GateResult, cause string) error {
 	r := g.r
 	r.o.log(ctx, r.ws).Error("daemon.merge.tests", "this host could not run the test gate; nothing of the branch was judged, no fixing attempt is spent, and the queue is held until it is resumed", dlog.Context{
-		"workspace": string(r.ws), "round": g.round.n, "cause": cause, "exit_code": result.ExitCode,
+		dlog.KeyWorkspaceID: string(r.ws), "round": g.round.n, "cause": cause, "exit_code": result.ExitCode,
 		"archive": result.ArchivePath, "verdict": "host_fault", "total_seconds": g.since()})
 	// THE FAULTED RUN IS NEVER WATCHED AGAIN: the queue's resume runs the
 	// gate again from its start, on a host whose fault was fixed, so the
@@ -528,7 +528,7 @@ func (g *gateRun) hostFault(ctx context.Context, result GateResult, cause string
 			panic(fmt.Sprintf("merge: the host's hold of %s's queue returned before suspending its gate's run", r.ws))
 		}
 		r.o.log(ctx, r.ws).Error("daemon.merge.tests", "could not hold the queue for the host's fault; the merge fails on it", dlog.Context{
-			"workspace": string(r.ws), "round": g.round.n, "cause": cause, "error": err.Error()})
+			dlog.KeyWorkspaceID: string(r.ws), "round": g.round.n, "cause": cause, "error": err.Error()})
 		return g.unrun(ctx, fmt.Errorf("merge: hold the queue for the host's fault (%s): %w", cause, err))
 	}
 }
@@ -565,7 +565,7 @@ func (r *run) gateNothing(ctx context.Context, round tabRound, paths []string, s
 	}
 	r.endRun(ctx, round, "", nil, r.o.testLogLink(log), "succeeded")
 	r.o.log(ctx, r.ws).Info("daemon.merge.tests", "no suite is selected for the merge's change; the gate passes without starting the runner", dlog.Context{
-		"workspace": string(r.ws), "round": round.n, "paths": strings.Join(paths, ","), "reason": selection.Reason, "archive": log.path,
+		dlog.KeyWorkspaceID: string(r.ws), "round": round.n, "paths": strings.Join(paths, ","), "reason": selection.Reason, "archive": log.path,
 		"verdict": "no suite selected", "total_seconds": r.o.deps.Now().Sub(begun).Seconds()})
 	return gateVerdict{result: GateResult{Passed: true, ArchivePath: log.path}, round: round.n}, nil
 }
@@ -633,7 +633,7 @@ func (g *gateRun) follow(ctx context.Context) {
 	for _, line := range strings.Split(g.before, "\n") {
 		_, err := g.tracker.take(line)
 		recordUnreadLine(g.r.o.log(ctx, g.r.ws), "daemon.merge.tests", line, err,
-			dlog.Context{"workspace": string(g.r.ws), "round": g.round.n})
+			dlog.Context{dlog.KeyWorkspaceID: string(g.r.ws), "round": g.round.n})
 	}
 }
 
@@ -670,12 +670,12 @@ func (g *gateRun) run(ctx context.Context, dir string, argv []string) (GateResul
 			// would have written is known, so the gate runs again from its
 			// start, its tab and its log drawn afresh.
 			g.r.o.log(ctx, g.r.ws).Info("daemon.merge.tests", "the test service lost the gate's run; the gate runs again from its start", dlog.Context{
-				"workspace": string(g.r.ws), "round": g.round.n, "lost": lost})
+				dlog.KeyWorkspaceID: string(g.r.ws), "round": g.round.n, "lost": lost})
 			g.reset(ctx)
 			continue
 		}
 		g.r.o.log(ctx, g.r.ws).Info("daemon.merge.tests", "the merge's test runner finished", dlog.Context{
-			"workspace": string(g.r.ws), "round": g.round.n, "exit_code": measured.ExitCode,
+			dlog.KeyWorkspaceID: string(g.r.ws), "round": g.round.n, "exit_code": measured.ExitCode,
 			"run_seconds": measured.Wall.Seconds(), "since_gate_start_seconds": g.since()})
 		suites, err := g.r.o.paintSuites(g.suites, g.before+measured.Output)
 		if err != nil {
@@ -709,7 +709,7 @@ func (g *gateRun) edge(line string) {
 	g.runnerEdge(line)
 	took, err := g.tracker.take(line)
 	recordUnreadLine(g.r.o.log(context.Background(), g.r.ws), "daemon.merge.tests", line, err,
-		dlog.Context{"workspace": string(g.r.ws), "round": g.round.n})
+		dlog.Context{dlog.KeyWorkspaceID: string(g.r.ws), "round": g.round.n})
 	// A REUSED SUITE TAKES NO FOOTER EDGE (owner ruling, 2026-10-14): it
 	// neither started nor ended in this gate.
 	if took.suite != "" && took.state != suiteStateReused {
@@ -762,7 +762,7 @@ func (g *gateRun) runnerEdge(line string) {
 		return
 	}
 	g.r.o.log(context.Background(), g.r.ws).Info("daemon.merge.tests", "the merge's test runner began",
-		dlog.Context{"workspace": string(g.r.ws), "round": g.round.n, "since_gate_start_seconds": g.since()})
+		dlog.Context{dlog.KeyWorkspaceID: string(g.r.ws), "round": g.round.n, "since_gate_start_seconds": g.since()})
 }
 
 // testrunPrefix opens every line the test runner itself prints.
@@ -775,7 +775,7 @@ func (g *gateRun) since() float64 { return g.r.o.deps.Now().Sub(g.begun).Seconds
 // becomes of the gate.
 func (g *gateRun) cut(ctx context.Context, by, then string) {
 	g.r.o.log(ctx, g.r.ws).Info("daemon.merge.tests", "the merge's test gate was cut before its verdict by {by}; {then}", dlog.Context{
-		"workspace": string(g.r.ws), "round": g.round.n, "by": by, "then": then, "since_gate_start_seconds": g.since()})
+		dlog.KeyWorkspaceID: string(g.r.ws), "round": g.round.n, "by": by, "then": then, "since_gate_start_seconds": g.since()})
 }
 
 // suiteEdge reads one line of the script as a suite's edge: starting, passed
@@ -800,7 +800,7 @@ func (g *gateRun) brokenGate(ctx context.Context, result GateResult, why string)
 	}
 	g.r.endRun(ctx, g.round, line, suites, g.link(), "gate_broken")
 	g.r.o.log(ctx, g.r.ws).Warn("daemon.merge.tests", "the test gate itself failed to run; the merge fails with no fixing attempt", dlog.Context{
-		"workspace": string(g.r.ws), "round": g.round.n, "why": why, "exit_code": result.ExitCode, "archive": result.ArchivePath,
+		dlog.KeyWorkspaceID: string(g.r.ws), "round": g.round.n, "why": why, "exit_code": result.ExitCode, "archive": result.ArchivePath,
 		"verdict": "broken", "total_seconds": g.since()})
 	return gateVerdict{result: result, round: g.round.n, broken: line}
 }

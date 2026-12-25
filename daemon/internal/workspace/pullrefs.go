@@ -28,14 +28,14 @@ func (v *verbs) bindPullTarget(ctx context.Context, log dlog.Logger, record wsm.
 	repos, err := v.deps.DB.ListRepositories(ctx)
 	if err != nil {
 		log.Error(opPullTarget, "could not list the repositories to bind the workspace's pull request target", dlog.Context{
-			"workspace": string(record.ID), "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(record.ID), "cause": err.Error(),
 		})
 		return fmt.Errorf("bind the pull request target of %q: list the repositories: %w", record.ID, err)
 	}
 	repo, found := wsm.RepositoryWithID(repos, record.Repo)
 	if !found {
 		log.Error(opPullTarget, "the workspace's repository is not in the registry", dlog.Context{
-			"workspace": string(record.ID), "repository": string(record.Repo),
+			dlog.KeyWorkspaceID: string(record.ID), "repository": string(record.Repo),
 		})
 		return fmt.Errorf("bind the pull request target of %q: repository %q is not in the registry", record.ID, record.Repo)
 	}
@@ -48,21 +48,21 @@ func (v *verbs) bindPullTarget(ctx context.Context, log dlog.Logger, record wsm.
 		// references link nowhere, and the registration goes on, since a
 		// link target is no part of a workspace's being registered.
 		log.Info(opPullTarget, "could not read the repository's origin remote; its references link nowhere", dlog.Context{
-			"workspace": string(record.ID), "repository_dir": repo.Dir, "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(record.ID), "repository_dir": repo.Dir, "cause": err.Error(),
 		})
 		v.deps.Feed.SetPullTarget(record.ID, nil)
 		return nil
 	}
 	if !onGithub && remote == "" {
 		log.Debug(opPullTarget, "the repository has no origin remote; its references link nowhere", dlog.Context{
-			"workspace": string(record.ID), "repository_dir": repo.Dir,
+			dlog.KeyWorkspaceID: string(record.ID), "repository_dir": repo.Dir,
 		})
 		v.deps.Feed.SetPullTarget(record.ID, nil)
 		return nil
 	}
 	if !onGithub {
 		log.Debug(opPullTarget, "the repository's origin is not on github.com; its references link nowhere", dlog.Context{
-			"workspace": string(record.ID), "repository_dir": repo.Dir, "origin": remote,
+			dlog.KeyWorkspaceID: string(record.ID), "repository_dir": repo.Dir, "origin": remote,
 		})
 		v.deps.Feed.SetPullTarget(record.ID, nil)
 		return nil
@@ -74,7 +74,7 @@ func (v *verbs) bindPullTarget(ctx context.Context, log dlog.Logger, record wsm.
 	target, owned := v.deps.PullOwners.TargetFor(configDir, name)
 	if !owned {
 		log.Debug(opPullTarget, "the workspace's account has no GitHub owner; its references link nowhere", dlog.Context{
-			"workspace": string(record.ID), "config_dir": configDir, "repository_dir": repo.Dir,
+			dlog.KeyWorkspaceID: string(record.ID), "config_dir": configDir, "repository_dir": repo.Dir,
 		})
 		v.deps.Feed.SetPullTargetUnowned(record.ID, configDir)
 		return nil

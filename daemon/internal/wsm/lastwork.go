@@ -58,7 +58,7 @@ const (
 // so a late write cannot pull it back. A workspace no longer registered is
 // refused.
 func (s *store) RecordWork(ctx context.Context, id WorkspaceID, at time.Time, cause WorkCause) error {
-	return s.write(ctx, "daemon.wsm.record_work", dlog.Context{"workspace": string(id), "at": at, "cause": string(cause)}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, "daemon.wsm.record_work", dlog.Context{dlog.KeyWorkspaceID: string(id), "at": at, "cause": string(cause)}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := advanceInstant(ctx, tx, "last_work_at", id, at)
 		if err != nil {
 			return fmt.Errorf("wsm: record the work of workspace %s: %w", id, err)

@@ -42,12 +42,11 @@ type Workspaces interface {
 }
 
 // bannerContext is the context every record about WS's banner carries,
-// merged over EXTRA: the workspace both as the "workspace" context field
-// these records always carried and as the record's own workspace_id, so a
+// merged over EXTRA: the workspace as the record's own workspace_id, so a
 // per-workspace read finds a banner's records though they go to the central
 // sink.
 func bannerContext(ws ids.WorkspaceID, extra dlog.Context) dlog.Context {
-	return dlog.Merge(extra, dlog.Context{"workspace": string(ws), dlog.KeyWorkspaceID: string(ws)})
+	return dlog.Merge(extra, dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 }
 
 // Compose builds one banner from the workspace's name. It runs on the banner's
@@ -415,7 +414,7 @@ func (n *Notifier) show(ws ids.WorkspaceID, log dlog.Logger, compose Compose, he
 // whichever daemon posted the banner.
 func (n *Notifier) Clicked(ws ids.WorkspaceID) {
 	n.deps.Log.Info(opPost, "a held banner was clicked; asking Emacs to select the workspace", dlog.Context{
-		"workspace": string(ws),
+		dlog.KeyWorkspaceID: string(ws),
 	})
 	n.Forget("a banner was clicked")
 	n.deps.Clicks.NotificationClicked(ws)

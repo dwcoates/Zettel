@@ -187,7 +187,7 @@ func TestRecordResolvedRebaseRefusals(t *testing.T) {
 				t.Fatalf("RecordResolvedRebase = %v, want a refusal (%v)", err, tc.wantErr)
 			}
 			rec, ok := dlog.FindRecord(logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.wsm.record_resolved_rebase"})
-			if !ok || rec.Context["workspace"] != string(ws) || rec.Context["resolved_tip"] != tc.resolved.Tip || rec.Context["error"] == nil {
+			if !ok || rec.Context[dlog.KeyWorkspaceID] != string(ws) || rec.Context["resolved_tip"] != tc.resolved.Tip || rec.Context["error"] == nil {
 				t.Fatalf("ERROR record = %+v (found %v), want the workspace, the resolved rebase and the cause", rec, ok)
 			}
 			after := entryOf(t, s, repo, ws)
@@ -440,7 +440,7 @@ func TestDeclareAlreadyLandedRefusals(t *testing.T) {
 				t.Fatalf("DeclareAlreadyLanded = %v, want a refusal (%v)", err, tc.wantErr)
 			}
 			rec, ok := dlog.FindRecord(logs.Records(), dlog.RecordQuery{Level: dlog.LevelError, Operation: "daemon.wsm.declare_already_landed"})
-			if !ok || rec.Context["workspace"] != string(ws) || rec.Context["error"] == nil {
+			if !ok || rec.Context[dlog.KeyWorkspaceID] != string(ws) || rec.Context["error"] == nil {
 				t.Fatalf("ERROR record = %+v (found %v), want the workspace and the cause", rec, ok)
 			}
 			after := entryOf(t, s, repo, ws)

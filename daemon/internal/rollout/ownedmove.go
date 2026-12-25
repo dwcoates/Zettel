@@ -36,7 +36,7 @@ func (c *controller) takeUpOwedMoves(ctx context.Context) {
 // the move runs once. A failure is recorded, and the move stays owed for the
 // next daemon that serves the workspace.
 func (c *controller) TakeUpOwedMove(ctx context.Context, ws ids.WorkspaceID) {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	owed, err := c.deps.Moves.MoveOwed(ctx, ws)
 	if standdown.CutShort(ctx, err) {
 		c.log.Info(opOwedMove, "the daemon stood down before the workspace's owed move was taken up; the next daemon that serves it takes it up", dlog.WithCause(fields, err))

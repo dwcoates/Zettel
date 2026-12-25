@@ -146,7 +146,7 @@ type KeepaliveRun struct {
 func (s *store) EndKeepaliveRun(ctx context.Context, id WorkspaceID, ending KeepaliveRunEnding) (KeepaliveRun, bool, error) {
 	var run KeepaliveRun
 	var recorded bool
-	err := s.write(ctx, "daemon.wsm.end_keepalive_run", dlog.Context{"workspace": string(id), "ending": int(ending)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, "daemon.wsm.end_keepalive_run", dlog.Context{dlog.KeyWorkspaceID: string(id), "ending": int(ending)}, func(ctx context.Context, tx *sql.Tx) error {
 		var stands, ended, closed bool
 		if err := scanWorkspaceRow(ctx, tx, id, `keepalive_run_beats, keepalive_run_turn_at IS `+lastTurnEndedColumn+`, keepalive_run_ended, closed, `+strings.Join(runSpendColumns, ", "),
 			&run.Beats, &stands, &ended, &closed, &run.Spent.Uncached, &run.Spent.CacheRead, &run.Spent.Write5m, &run.Spent.Write1h, &run.Spent.Output); err != nil {
@@ -184,7 +184,7 @@ func (s *store) EndKeepaliveRun(ctx context.Context, id WorkspaceID, ending Keep
 // took it.
 func (s *store) AddKeepaliveRunSpend(ctx context.Context, id WorkspaceID, spent KeepaliveRunTokens) (bool, error) {
 	var took bool
-	err := s.write(ctx, "daemon.wsm.add_keepalive_run_spend", dlog.Context{"workspace": string(id), "spent": spent}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, "daemon.wsm.add_keepalive_run_spend", dlog.Context{dlog.KeyWorkspaceID: string(id), "spent": spent}, func(ctx context.Context, tx *sql.Tx) error {
 		set := make([]string, len(runSpendColumns))
 		for i, c := range runSpendColumns {
 			set[i] = c + " = " + c + " + ?"

@@ -189,7 +189,7 @@ func TestCommittingAWalkLandingIsRecordedWithTheLanding(t *testing.T) {
 	if !ok {
 		t.Fatalf("the commit was not recorded: %v", log.Records())
 	}
-	if r.Context["landing"] != string(w.mid.ID) || r.Context["workspace"] != string(w.from.ID) {
+	if r.Context["landing"] != string(w.mid.ID) || r.Context[dlog.KeyWorkspaceID] != string(w.from.ID) {
 		t.Fatalf("record context = %v, want landing %s and workspace %s", r.Context, w.mid.ID, w.from.ID)
 	}
 }

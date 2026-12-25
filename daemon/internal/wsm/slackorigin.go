@@ -27,7 +27,7 @@ CREATE TABLE workspace_slack_origins (
 // caller's defect and is refused.
 func (s *store) SetWorkspaceSlackOrigin(ctx context.Context, id WorkspaceID, url string) error {
 	const op = "daemon.wsm.set_workspace_slack_origin"
-	fields := dlog.Context{"workspace": string(id), "thread_url": url}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "thread_url": url}
 	if url == "" {
 		err := fmt.Errorf("wsm: slack origin of %s: an origin names its thread", id)
 		s.log.Error(op, "refused a slack origin its caller should never have made", withError(fields, err))
@@ -47,7 +47,7 @@ func (s *store) SetWorkspaceSlackOrigin(ctx context.Context, id WorkspaceID, url
 func (s *store) WorkspaceSlackOrigin(ctx context.Context, id WorkspaceID) (string, bool, error) {
 	var url string
 	found := false
-	err := s.read(ctx, "daemon.wsm.workspace_slack_origin", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.workspace_slack_origin", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		err := s.q(ctx).QueryRowContext(ctx, `SELECT thread_url FROM workspace_slack_origins WHERE workspace_id = ?`, id).Scan(&url)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil

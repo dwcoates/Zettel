@@ -151,7 +151,7 @@ var ErrRemediationFinishing = errors.New("wsm: the remediation workspace's finis
 // It answers the row as recorded.
 func (s *store) BeginRemediationFinish(ctx context.Context, f RemediationFinish) (RemediationFinish, error) {
 	const op = "daemon.wsm.begin_remediation_finish"
-	fields := dlog.Context{"workspace": string(f.Workspace), "repo": string(f.Repo)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(f.Workspace), "repo": string(f.Repo)}
 	key, err := normalizeRepoKey(f.Repo)
 	if err != nil || f.Workspace == "" || f.StartedAt.IsZero() {
 		if err == nil {
@@ -206,7 +206,7 @@ func versionColumns(v *VersionIncrement) (string, string) {
 // ended). A move to fixing counts a failed gate round.
 func (s *store) AdvanceRemediationFinish(ctx context.Context, ws WorkspaceID, from, to RemediationStep, at time.Time) (bool, error) {
 	const op = "daemon.wsm.advance_remediation_finish"
-	fields := dlog.Context{"workspace": string(ws), "from": string(from), "to": string(to)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "from": string(from), "to": string(to)}
 	if !from.valid() || !to.valid() {
 		err := fmt.Errorf("wsm: a remediation finish moves between its steps, not %q to %q", from, to)
 		s.log.Error(op, "refused a remediation finish step that is no step", withError(fields, err))
@@ -236,7 +236,7 @@ func (s *store) AdvanceRemediationFinish(ctx context.Context, ws WorkspaceID, fr
 // landing.
 func (s *store) RecordRemediationLanded(ctx context.Context, ws WorkspaceID, head string, paths []string, at time.Time) (bool, error) {
 	const op = "daemon.wsm.record_remediation_landed"
-	fields := dlog.Context{"workspace": string(ws), "head": head, "paths": len(paths)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "head": head, "paths": len(paths)}
 	if head == "" {
 		err := errors.New("wsm: a landing names the head it made")
 		s.log.Error(op, "refused a remediation landing that names no head", withError(fields, err))
@@ -324,7 +324,7 @@ UPDATE deploy_remediation_finishes SET step = 'gating' WHERE step = 'landing' AN
 // at its gate.
 func (s *store) PassRemediationGate(ctx context.Context, ws WorkspaceID, head string, at time.Time) (bool, error) {
 	const op = "daemon.wsm.pass_remediation_gate"
-	fields := dlog.Context{"workspace": string(ws), "head": head}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "head": head}
 	if head == "" {
 		err := errors.New("wsm: a passed gate names the commit it passed on")
 		s.log.Error(op, "refused a passed remediation gate that names no commit", withError(fields, err))
@@ -348,7 +348,7 @@ func (s *store) PassRemediationGate(ctx context.Context, ws WorkspaceID, head st
 func (s *store) RemediationFinishOf(ctx context.Context, ws WorkspaceID) (*RemediationFinish, error) {
 	const op = "daemon.wsm.remediation_finish_of"
 	var out *RemediationFinish
-	err := s.read(ctx, op, dlog.Context{"workspace": string(ws)}, func(ctx context.Context) error {
+	err := s.read(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(ws)}, func(ctx context.Context) error {
 		f, err := scanRemediationFinish(s.q(ctx).QueryRowContext(ctx, remediationFinishQuery+` WHERE workspace_id = ?`, string(ws)))
 		out = f
 		return err
@@ -418,7 +418,7 @@ func (s *store) DeployCheckHoldOf(ctx context.Context, repo RepoKey) (DeployChec
 func (s *store) EndRemediationFinish(ctx context.Context, ws WorkspaceID) (bool, error) {
 	const op = "daemon.wsm.end_remediation_finish"
 	changed := false
-	err := s.write(ctx, op, dlog.Context{"workspace": string(ws)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(ws)}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM deploy_remediation_finishes WHERE workspace_id = ?`, string(ws))
 		if err != nil {
 			return err

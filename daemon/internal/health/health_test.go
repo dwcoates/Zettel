@@ -794,7 +794,7 @@ func TestOpenFaultWhoseWorkspaceCannotBeResolvedStillOpensAndSaysSo(t *testing.T
 	}
 	var resolveErr, opened bool
 	for _, record := range log.logger.Records() {
-		if record.Operation != opOpenFault || record.Context["workspace"] != "w1" {
+		if record.Operation != opOpenFault || record.Context[dlog.KeyWorkspaceID] != "w1" {
 			continue
 		}
 		switch record.Level {

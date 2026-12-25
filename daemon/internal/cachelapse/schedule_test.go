@@ -1080,7 +1080,7 @@ func TestTheOwesNoKeepaliveDecisionIsRecordedAtInfoWhenItChanges(t *testing.T) {
 			// Assert
 			var got []string
 			for _, rec := range h.owesNoneRecords("info", owesNoneMessage) {
-				if rec.Context["workspace"] != string(theWorkspace) {
+				if rec.Context[dlog.KeyWorkspaceID] != string(theWorkspace) {
 					t.Fatalf("record context = %v, want the workspace", rec.Context)
 				}
 				got = append(got, fmt.Sprint(rec.Context["why"]))

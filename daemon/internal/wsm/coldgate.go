@@ -49,7 +49,7 @@ type ColdGateRecord struct {
 func (s *store) ColdGate(ctx context.Context, id WorkspaceID) (ColdGateRecord, bool, error) {
 	var rec ColdGateRecord
 	found := false
-	err := s.read(ctx, "daemon.wsm.cold_gate", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.cold_gate", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		var cold []byte
 		err := s.q(ctx).QueryRowContext(ctx, `SELECT vendor_session_id, cold, config_dir FROM cold_gate WHERE workspace_id = ?`, id).
 			Scan(&rec.VendorSessionID, &cold, &rec.ConfigDir)
@@ -72,7 +72,7 @@ func (s *store) ColdGate(ctx context.Context, id WorkspaceID) (ColdGateRecord, b
 // SetColdGate records REC as workspace ID's cold gate, replacing any earlier
 // one.
 func (s *store) SetColdGate(ctx context.Context, id WorkspaceID, rec ColdGateRecord) error {
-	fields := dlog.Context{"workspace": string(id), "vendor_session_id": rec.VendorSessionID}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "vendor_session_id": rec.VendorSessionID}
 	if rec.VendorSessionID == "" || rec.Cold == nil {
 		return fmt.Errorf("wsm: cold gate of %s: a gate names its conversation and its cold facts", id)
 	}
@@ -92,7 +92,7 @@ func (s *store) SetColdGate(ctx context.Context, id WorkspaceID, rec ColdGateRec
 // one stood.
 func (s *store) ClearColdGate(ctx context.Context, id WorkspaceID) (bool, error) {
 	cleared := false
-	err := s.write(ctx, "daemon.wsm.clear_cold_gate", dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, "daemon.wsm.clear_cold_gate", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM cold_gate WHERE workspace_id = ?`, id)
 		if err != nil {
 			return err

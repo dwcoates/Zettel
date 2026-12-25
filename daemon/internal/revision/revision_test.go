@@ -431,7 +431,7 @@ func TestAFailedRevisionMarksTheResponseFailedAndRecordsTheCause(t *testing.T) {
 				t.Fatalf("last state = %v, want failed %q", h.feed.lastState(), tt.text)
 			}
 			record, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "error", Operation: opRun})
-			if !ok || record.Context["arm"] != tt.arm || record.Context["row"] != "row-1" || record.Context["workspace"] != string(ws) {
+			if !ok || record.Context["arm"] != tt.arm || record.Context["row"] != "row-1" || record.Context[dlog.KeyWorkspaceID] != string(ws) {
 				t.Fatalf("error record = %+v (%v), want arm %q naming the row and workspace", record.Context, ok, tt.arm)
 			}
 		})
@@ -725,7 +725,7 @@ func TestStopRecordsHowManyItStopped(t *testing.T) {
 
 	// Assert.
 	record, ok := dlog.FindRecord(h.log.Records(), dlog.RecordQuery{Level: "info", Operation: opStop})
-	if !ok || record.Context["stopped"] != 1 || record.Context["workspace"] != string(ws) {
+	if !ok || record.Context["stopped"] != 1 || record.Context[dlog.KeyWorkspaceID] != string(ws) {
 		t.Fatalf("stop record = %+v (%v), want stopped 1 for the workspace", record.Context, ok)
 	}
 }

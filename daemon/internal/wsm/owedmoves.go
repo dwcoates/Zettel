@@ -70,7 +70,7 @@ func (s *store) Rename(ctx context.Context, id WorkspaceID, name string, to *Mov
 
 // rename is Rename, recorded under OP.
 func (s *store) rename(ctx context.Context, op string, id WorkspaceID, name string, to *MoveTarget) error {
-	fields := dlog.Context{"workspace": string(id), "name": name}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "name": name}
 	if name == "" {
 		err := fmt.Errorf("wsm: name of %s: %w", id, errEmptyName)
 		s.log.Error(op, "refused an empty workspace name", withError(fields, err))
@@ -139,7 +139,7 @@ func (s *store) OwedMoveOf(ctx context.Context, id WorkspaceID) (OwedMove, bool,
 		out   OwedMove
 		found bool
 	)
-	err := s.read(ctx, op, dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		m, err := scanOwedMove(s.q(ctx).QueryRowContext(ctx, `SELECT `+owedMoveColumns+` FROM owed_moves WHERE workspace_id = ?`, id))
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -170,7 +170,7 @@ func (s *store) OwedMoves(ctx context.Context) ([]OwedMove, error) {
 func (s *store) MarkMoving(ctx context.Context, id WorkspaceID) (bool, error) {
 	const op = "daemon.wsm.mark_moving"
 	var marked bool
-	err := s.write(ctx, op, dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE owed_moves SET moving = 1 WHERE workspace_id = ?`, id)
 		if err != nil {
 			return err
@@ -192,7 +192,7 @@ func (s *store) CompleteMove(ctx context.Context, id WorkspaceID) (OwedMove, boo
 		done  OwedMove
 		found bool
 	)
-	err := s.write(ctx, op, dlog.Context{"workspace": string(id)}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, op, dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context, tx *sql.Tx) error {
 		found = false
 		m, err := scanOwedMove(tx.QueryRowContext(ctx, `SELECT `+owedMoveColumns+` FROM owed_moves WHERE workspace_id = ?`, id))
 		if errors.Is(err, sql.ErrNoRows) {

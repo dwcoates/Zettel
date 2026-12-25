@@ -146,7 +146,7 @@ func (h *Host) SubmitNotice(ctx context.Context, req *connect.Request[watcherv1.
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("text: a notice says something, composed from a brief"))
 	}
 	ws := ids.WorkspaceID(req.Msg.GetWorkspace().GetId())
-	fields := dlog.Context{"workspace": string(ws), "request": key, "brief": req.Msg.GetBrief(), "origin": origin.String()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "request": key, "brief": req.Msg.GetBrief(), "origin": origin.String()}
 	resp := &watcherv1.SubmitNoticeResponse{}
 	record, err := h.deps.DB.Workspace(ctx, ws)
 	switch {
@@ -182,7 +182,7 @@ func (h *Host) SupersedeNotice(ctx context.Context, req *connect.Request[watcher
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("turn: a supersede names the notice's turn"))
 	}
 	ws, turn := ids.WorkspaceID(req.Msg.GetWorkspace().GetId()), ids.TurnID(req.Msg.GetTurn())
-	fields := dlog.Context{"workspace": string(ws), "turn": string(turn), "request": key}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "turn": string(turn), "request": key}
 	// A RETIREMENT IS ITS OWN ID: retiring a turn already retired answers
 	// that it is no longer held, so a repeated request changes nothing.
 	retired, err := h.deps.Holds.Supersede(ctx, ws, turn)
@@ -215,7 +215,7 @@ func (h *Host) ReportPullRequestEnded(ctx context.Context, req *connect.Request[
 	}
 	ws := ids.WorkspaceID(req.Msg.GetWorkspace().GetId())
 	pr := req.Msg.GetPullRequest()
-	fields := dlog.Context{"workspace": string(ws), "request": key, "merged": merged, "pull_request": fmt.Sprintf("%s/%s#%d", pr.GetOwner(), pr.GetRepo(), pr.GetNumber())}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws), "request": key, "merged": merged, "pull_request": fmt.Sprintf("%s/%s#%d", pr.GetOwner(), pr.GetRepo(), pr.GetNumber())}
 	ok := connect.NewResponse(&watcherv1.ReportPullRequestEndedResponse{Result: &watcherv1.ReportPullRequestEndedResponse_Success{Success: &watcherv1.ReportPullRequestEndedSuccess{}}})
 	fresh, err := h.deps.DB.ClaimServiceRequest(ctx, wsm.ServiceWatcher, key, ws)
 	switch {
@@ -253,7 +253,7 @@ func (h *Host) CreateIntake(ctx context.Context, req *connect.Request[watcherv1.
 	if ws, found, err := h.deps.DB.ServiceRequestWorkspace(ctx, wsm.ServiceWatcher, key); err != nil {
 		return nil, h.fail(rpc, fields, err)
 	} else if found {
-		h.deps.Log.Info(opHost, "the intake was already made for this request; it is answered again", dlog.Merge(fields, dlog.Context{"workspace": string(ws)}))
+		h.deps.Log.Info(opHost, "the intake was already made for this request; it is answered again", dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(ws)}))
 		return made(ws), nil
 	}
 	repositories, err := h.deps.DB.ListRepositories(ctx)
@@ -271,7 +271,7 @@ func (h *Host) CreateIntake(ctx context.Context, req *connect.Request[watcherv1.
 	if err != nil {
 		return nil, h.fail(rpc, fields, err)
 	}
-	h.deps.Log.Info(opHost, "made a fired reaction's intake", dlog.Merge(fields, dlog.Context{"workspace": string(record.ID)}))
+	h.deps.Log.Info(opHost, "made a fired reaction's intake", dlog.Merge(fields, dlog.Context{dlog.KeyWorkspaceID: string(record.ID)}))
 	return made(record.ID), nil
 }
 
@@ -285,9 +285,9 @@ func (h *Host) ReportLinksChanged(ctx context.Context, req *connect.Request[watc
 		case errors.Is(err, wsm.ErrNotFound):
 			// A workspace forgotten since the Watcher read its links draws
 			// nothing.
-			h.deps.Log.Debug(opHost, "a workspace whose links changed is no longer in the registry", dlog.Context{"workspace": string(id)})
+			h.deps.Log.Debug(opHost, "a workspace whose links changed is no longer in the registry", dlog.Context{dlog.KeyWorkspaceID: string(id)})
 		case err != nil:
-			return nil, h.fail(rpc, dlog.Context{"workspace": string(id)}, err)
+			return nil, h.fail(rpc, dlog.Context{dlog.KeyWorkspaceID: string(id)}, err)
 		}
 	}
 	return connect.NewResponse(&watcherv1.ReportLinksChangedResponse{Result: &watcherv1.ReportLinksChangedResponse_Success{Success: &watcherv1.ReportLinksChangedSuccess{}}}), nil

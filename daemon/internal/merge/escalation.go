@@ -75,7 +75,7 @@ func (o *orchestrator) escalate(ctx context.Context, q checkedQueue, m wsm.Deplo
 	if err != nil {
 		return failed(logsite.Msg("the merge queue lead could not be readied for the escalation; it is not told, and the next pass tells it"), err)
 	}
-	fields["workspace"] = string(escalation.ws)
+	fields[dlog.KeyWorkspaceID] = string(escalation.ws)
 	// THE MEDIATOR THAT ESCALATED IN ITS OWN TURN TELLS THE USER ITSELF, as
 	// its rules say: it is shown, with no brief.
 	if said {

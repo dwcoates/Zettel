@@ -114,7 +114,7 @@ func (l *Launcher) Post(ctx context.Context, target Target, banner Banner, made 
 		},
 		Daemon: &launcherv1.PostingDaemon{Pid: l.pid},
 	})
-	fields := dlog.Context{"socket": l.socket, "workspace": string(target.ID), "duration_ms": time.Since(began).Milliseconds()}
+	fields := dlog.Context{"socket": l.socket, dlog.KeyWorkspaceID: string(target.ID), "duration_ms": time.Since(began).Milliseconds()}
 	if err != nil {
 		return Unclicked, err
 	}

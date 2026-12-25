@@ -29,7 +29,7 @@ type turnSet struct {
 // twice is not an error: it is in the set as asked. A recording that names no
 // turn, or an empty one, is refused and logged at ERROR.
 func (s *store) recordTurnSet(ctx context.Context, set turnSet, id WorkspaceID, turns []TurnID) error {
-	fields := dlog.Context{"workspace": string(id), "turns": len(turns)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "turns": len(turns)}
 	if len(turns) == 0 {
 		err := fmt.Errorf("wsm: %s names at least one turn", set.what)
 		s.log.With(withError(fields, err)).Error(set.recordOp, "refused {what} that named no turn", dlog.Context{"what": set.what})
@@ -61,7 +61,7 @@ func (s *store) recordTurnSet(ctx context.Context, set turnSet, id WorkspaceID, 
 func (s *store) loadTurnSet(ctx context.Context, set turnSet, id WorkspaceID) ([]TurnID, error) {
 	var out []TurnID
 	query := fmt.Sprintf(`SELECT turn_id FROM %s WHERE workspace_id = ? ORDER BY %s, turn_id`, set.table, set.atColumn)
-	err := s.read(ctx, set.loadOp, dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, set.loadOp, dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		rows, err := s.q(ctx).QueryContext(ctx, query, id)
 		if err != nil {
 			return err

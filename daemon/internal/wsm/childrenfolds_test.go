@@ -372,8 +372,8 @@ func TestExpandChildrenWithAncestryLogsTheParentChainItWalked(t *testing.T) {
 			if r.Message != tt.message {
 				t.Fatalf("message = %q, want %q", r.Message, tt.message)
 			}
-			if r.Context["workspace"] != string(w.grandchild.ID) {
-				t.Fatalf("workspace = %v, want %s", r.Context["workspace"], w.grandchild.ID)
+			if r.Context[dlog.KeyWorkspaceID] != string(w.grandchild.ID) {
+				t.Fatalf("workspace = %v, want %s", r.Context[dlog.KeyWorkspaceID], w.grandchild.ID)
 			}
 			chain, _ := r.Context["parent_chain"].([]string)
 			if len(chain) < 2 || chain[0] != string(w.child.ID) || chain[1] != string(w.root.ID) {

@@ -283,7 +283,7 @@ func TestCreateThatFailsBeforeRegisteringRemovesItsCreationJob(t *testing.T) {
 				t.Fatalf("the failed create's job %q is still recorded", job)
 			}
 			record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelDebug, Message: "removed the failed create's creation job"})
-			if !ok || record.Context["workspace"] != string(job) || record.Context["cause"] != err.Error() {
+			if !ok || record.Context[dlog.KeyWorkspaceID] != string(job) || record.Context["cause"] != err.Error() {
 				t.Fatalf("records = %+v, want the removal recorded with the job and the cause", f.log.logger.Records())
 			}
 		})
@@ -328,7 +328,7 @@ func TestCreateWhoseCreationJobRemovalFailsSurfacesBothFailures(t *testing.T) {
 	if !ok {
 		t.Fatalf("records = %+v, want the failed removal recorded at error", f.log.logger.Records())
 	}
-	if record.Context["undo_cause"] != "database is locked" || record.Context["workspace"] != string(f.db.putJobs[0].Workspace) {
+	if record.Context["undo_cause"] != "database is locked" || record.Context[dlog.KeyWorkspaceID] != string(f.db.putJobs[0].Workspace) {
 		t.Errorf("context = %v, want the removal's cause and the job", record.Context)
 	}
 }
@@ -1926,7 +1926,7 @@ func TestRegisteredAnswersAWorkspaceOfAnyRepository(t *testing.T) {
 			if logged != tc.wantErr {
 				t.Fatalf("ERROR logged = %v, want %v (records %+v)", logged, tc.wantErr, f.log.logger.Records())
 			}
-			if tc.wantErr && (record.Context["workspace"] != string(id) || record.Context["role"] != "fork source" || record.Context["repo_dir"] != repoDir) {
+			if tc.wantErr && (record.Context[dlog.KeyWorkspaceID] != string(id) || record.Context["role"] != "fork source" || record.Context["repo_dir"] != repoDir) {
 				t.Errorf("context = %v, want the workspace, role and repo_dir", record.Context)
 			}
 		})

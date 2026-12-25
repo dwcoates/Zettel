@@ -33,14 +33,14 @@ func (o *orchestrator) headPullRequest(ws ids.WorkspaceID, line branchLine) stri
 		links, err := o.deps.DB.WorkspaceLinks(context.Background(), owner)
 		if err != nil {
 			o.log(context.Background(), ws).Error(opHeadPullRequest, "could not read a workspace's links; the merge head's target opens no pull request",
-				dlog.Context{"workspace": string(ws), "owner": string(owner), "error": err.Error()})
+				dlog.Context{dlog.KeyWorkspaceID: string(ws), "owner": string(owner), "error": err.Error()})
 			return ""
 		}
 		urls = append(urls, wsm.DeployablePullRequests(links)...)
 	}
 	if len(urls) > 1 {
 		o.log(context.Background(), ws).Info(opHeadPullRequest, "the merge's workspaces own several pull requests; the merge head's target opens none of them",
-			dlog.Context{"workspace": string(ws), "pull_requests": urls})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "pull_requests": urls})
 		return ""
 	}
 	if len(urls) == 0 {

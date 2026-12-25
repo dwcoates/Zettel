@@ -350,7 +350,7 @@ func (v *verbs) LinkFollowsOf(ctx context.Context, ws ids.WorkspaceID, links []w
 	subs, err := v.deps.Watcher.PullRequestSubscriptions(ctx, ws)
 	if err != nil {
 		v.deps.Log.Global().Info(opChangeLinks, "the Watcher did not answer for the workspace's subscriptions; its owned links draw it unreachable",
-			dlog.Context{"workspace": string(ws), "cause": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 		return LinkFollows{Unreachable: err.Error()}
 	}
 	return LinkFollows{Subscriptions: subs}

@@ -1416,7 +1416,7 @@ func TestMoveWorkspaceRefusesAMoveOntoItsOwnTab(t *testing.T) {
 		t.Fatal("MoveWorkspace onto its own tab succeeded, want it refused")
 	}
 	rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.wsm.move_workspace"})
-	if !ok || rec.Context["workspace"] != ws.ID {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != ws.ID {
 		t.Fatalf("move record = %+v (found %v), want an ERROR naming the workspace", rec, ok)
 	}
 }

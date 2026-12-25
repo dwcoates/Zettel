@@ -37,7 +37,7 @@ const opGate = "daemon.cachelapse.projected_gate"
 // kept when it states none to raise: an ungated verdict, or a gated one from a
 // shim build that does not state the gate's last request.
 func (k *Keeper) projectGate(ctx context.Context, ws ids.WorkspaceID, stated *conversationv1.SessionCacheLapse) {
-	log := k.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	gated := stated.GetGated()
 	if gated == nil || gated.GetLastRequestAtMs() == 0 {
 		k.retireGateProjection(ctx, log, ws, "the shim projects no gate to raise")
@@ -92,7 +92,7 @@ func (k *Keeper) gatesDue(ctx context.Context) {
 // raiseGate raises WS's projected gate at NOW, read afresh from its row so a
 // projection restated meanwhile is honored.
 func (k *Keeper) raiseGate(ctx context.Context, ws ids.WorkspaceID, now time.Time) {
-	log := k.deps.Log.Global().With(dlog.Context{"workspace": string(ws)})
+	log := k.deps.Log.Global().With(dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 	projected, found, err := k.deps.DB.ProjectedColdGate(ctx, ws)
 	if err != nil {
 		if !leaving(ctx, log, opGate, "reading the projected cold gate", err) {

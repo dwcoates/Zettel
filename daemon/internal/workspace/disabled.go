@@ -33,7 +33,7 @@ const DisabledNotice = "This workspace is disabled. It accepts no prompts and ru
 func (f *Fleet) refuseDisabled(ws ids.WorkspaceID, dir string) error {
 	err := fmt.Errorf("start session for %q: %w", ws, bringup.ErrWorkspaceDisabled)
 	f.deps.Log.Global().Info(opBringUp, "refused to start a session in a disabled workspace", dlog.Context{
-		"workspace": string(ws), "dir": dir, "cause": err.Error(),
+		dlog.KeyWorkspaceID: string(ws), "dir": dir, "cause": err.Error(),
 	})
 	return err
 }
@@ -127,7 +127,7 @@ func (v *verbs) StandDownDisabled(ctx context.Context) error {
 		if !record.Disabled() || !v.deps.Sessions.Held(record.ID) {
 			continue
 		}
-		log := v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{"workspace": string(record.ID)})
+		log := v.deps.Log.WorkspaceOrCentral(record.Dir).With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID)})
 		if cut := ctx.Err(); cut != nil {
 			log.Info(opSetDisabled, "the daemon's exit left the disabled workspace's session running; the next boot's stand-down ends it", dlog.Context{"cause": cut.Error()})
 			if err == nil {

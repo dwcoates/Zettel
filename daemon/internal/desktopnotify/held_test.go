@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
 
@@ -33,7 +34,7 @@ func claimTarget(ws ids.WorkspaceID) Target {
 func claimRecorded(t *testing.T, f notifierFixture, held int, want Claim) {
 	t.Helper()
 	r, ok := hasRecord(f.log, "info", "a focus gain claimed the newest held banner")
-	if !ok || r.Context["held"] != held || r.Context["claimed"] != want.Held || r.Context["workspace"] != string(want.Target.ID) {
+	if !ok || r.Context["held"] != held || r.Context["claimed"] != want.Held || r.Context[dlog.KeyWorkspaceID] != string(want.Target.ID) {
 		t.Fatalf("record = %+v (found=%v), want held=%d and the claim's outcome recorded", r, ok, held)
 	}
 }
@@ -258,7 +259,7 @@ func TestDropLetsGoOfOnlyThatWorkspacesBanner(t *testing.T) {
 				t.Fatalf("Claim = %+v, want %+v", got, tc.want)
 			}
 			r, ok := hasRecord(f.log, "debug", "let go of a workspace's held banner")
-			if !ok || r.Context["workspace"] != string(tc.drop) || r.Context["reason"] != "the workspace was forgotten" {
+			if !ok || r.Context[dlog.KeyWorkspaceID] != string(tc.drop) || r.Context["reason"] != "the workspace was forgotten" {
 				t.Fatalf("record = %+v (found=%v), want the drop recorded with its workspace and reason", r, ok)
 			}
 		})

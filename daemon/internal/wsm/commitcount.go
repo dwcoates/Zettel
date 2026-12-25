@@ -34,7 +34,7 @@ ALTER TABLE workspaces ADD COLUMN commit_count INTEGER;
 // writing nothing, when the workspace has merged: a merged workspace keeps the
 // count its merge landed. An unknown workspace is ErrNotFound.
 func (s *store) SetLiveCommitCount(ctx context.Context, id WorkspaceID, count uint32) (bool, error) {
-	fields := dlog.Context{"workspace": string(id), "commit_count": count}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "commit_count": count}
 	applied := false
 	err := s.write(ctx, "daemon.wsm.set_live_commit_count", fields, func(ctx context.Context, tx *sql.Tx) error {
 		var merged sql.NullInt64

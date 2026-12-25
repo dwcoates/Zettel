@@ -29,7 +29,7 @@ ALTER TABLE workspaces ADD COLUMN settings_visit_at INTEGER;
 // SetSettingsVisit records that a settings pick started workspace ID's shim
 // at AT. A later pick replaces the earlier instant.
 func (s *store) SetSettingsVisit(ctx context.Context, id WorkspaceID, at time.Time) error {
-	return s.write(ctx, "daemon.wsm.set_settings_visit", dlog.Context{"workspace": string(id), "at": at}, func(ctx context.Context, tx *sql.Tx) error {
+	return s.write(ctx, "daemon.wsm.set_settings_visit", dlog.Context{dlog.KeyWorkspaceID: string(id), "at": at}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE workspaces SET settings_visit_at = ? WHERE id = ?`, sqlrows.Nanos(at), id)
 		if err != nil {
 			return fmt.Errorf("wsm: record the settings visit of workspace %s: %w", id, err)
@@ -43,7 +43,7 @@ func (s *store) SetSettingsVisit(ctx context.Context, id WorkspaceID, at time.Ti
 // same statement, so ending an earlier one never ends it.
 func (s *store) EndSettingsVisit(ctx context.Context, id WorkspaceID, at time.Time) (bool, error) {
 	ended := false
-	err := s.write(ctx, "daemon.wsm.end_settings_visit", dlog.Context{"workspace": string(id), "at": at}, func(ctx context.Context, tx *sql.Tx) error {
+	err := s.write(ctx, "daemon.wsm.end_settings_visit", dlog.Context{dlog.KeyWorkspaceID: string(id), "at": at}, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `UPDATE workspaces SET settings_visit_at = NULL WHERE id = ? AND settings_visit_at = ?`, id, sqlrows.Nanos(at))
 		if err != nil {
 			return fmt.Errorf("wsm: end the settings visit of workspace %s: %w", id, err)

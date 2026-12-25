@@ -326,7 +326,7 @@ func TestAQueueWriteOverAnUndeclaredSlotFailsWithoutMovingAnyClock(t *testing.T)
 		t.Fatalf("clock columns = %v after the refused write, want unchanged %v", after, before)
 	}
 	rec, ok := dlog.FindRecord(logs.Records(), dlog.RecordQuery{Level: "error", Operation: "daemon.wsm.admit_merge", Message: "refused the write"})
-	if !ok || rec.Context["workspace"] != string(q.a) || !strings.Contains(fmt.Sprint(rec.Context["error"]), "names no repair slot") {
+	if !ok || rec.Context[dlog.KeyWorkspaceID] != string(q.a) || !strings.Contains(fmt.Sprint(rec.Context["error"]), "names no repair slot") {
 		t.Fatalf("ERROR record = %+v (found %v), want the refused admission naming a and the slot refusal", rec, ok)
 	}
 }

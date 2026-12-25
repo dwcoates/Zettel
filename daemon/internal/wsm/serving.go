@@ -31,7 +31,7 @@ func (s *store) requireInstance(op string, fields dlog.Context, daemon InstanceI
 // the kernel lock is the arbitration, this row is who serves it now.
 func (s *store) ClaimServing(ctx context.Context, id WorkspaceID, daemon InstanceID) error {
 	const op = "daemon.wsm.claim_serving"
-	fields := dlog.Context{"workspace": string(id), "instance": string(daemon)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "instance": string(daemon)}
 	if err := s.requireInstance(op, fields, daemon, logsite.Msg("refused a serving claim with no instance")); err != nil {
 		return err
 	}
@@ -73,7 +73,7 @@ func (s *store) ClaimServing(ctx context.Context, id WorkspaceID, daemon Instanc
 // returned as false with the holder, never as an error.
 func (s *store) ClaimUnownedServing(ctx context.Context, id WorkspaceID, daemon InstanceID) (bool, InstanceID, error) {
 	const op = "daemon.wsm.claim_unowned_serving"
-	fields := dlog.Context{"workspace": string(id), "instance": string(daemon)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "instance": string(daemon)}
 	if err := s.requireInstance(op, fields, daemon, logsite.Msg("refused a serving claim with no instance")); err != nil {
 		return false, "", err
 	}
@@ -102,14 +102,14 @@ func (s *store) ClaimUnownedServing(ctx context.Context, id WorkspaceID, daemon 
 	}
 	if !claimed {
 		s.log.Debug(op, "another instance already serves the workspace; the claim did not stand",
-			dlog.Context{"workspace": string(id), "instance": string(daemon), "holder": string(holder)})
+			dlog.Context{dlog.KeyWorkspaceID: string(id), "instance": string(daemon), "holder": string(holder)})
 	}
 	return claimed, holder, nil
 }
 
 // Serving reports which daemon instance serves a workspace, nil when none does.
 func (s *store) Serving(ctx context.Context, id WorkspaceID) (*InstanceID, error) {
-	fields := dlog.Context{"workspace": string(id)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	owners, err := s.servingOf(ctx, "daemon.wsm.serving", fields, []WorkspaceID{id})
 	if err != nil {
 		return nil, err
@@ -174,7 +174,7 @@ func (s *store) servingOf(ctx context.Context, op string, fields dlog.Context, i
 // ReleaseServing gives up serving ownership, REFUSING when this instance does
 // not hold it: a bystander can never give away another daemon's workspace.
 func (s *store) ReleaseServing(ctx context.Context, id WorkspaceID, daemon InstanceID) error {
-	fields := dlog.Context{"workspace": string(id), "instance": string(daemon)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "instance": string(daemon)}
 	return s.write(ctx, "daemon.wsm.release_serving", fields, func(ctx context.Context, tx *sql.Tx) error {
 		var instance sql.NullString
 		err := scanWorkspaceRow(ctx, tx, id, "serving_instance", &instance)

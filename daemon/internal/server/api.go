@@ -1024,7 +1024,7 @@ func (r hostRelay) OpenCommitLog(ws ids.WorkspaceID, target *zettelv1.OpenInEdit
 // pushOpenCommitLog publishes the open_commit_log arm, the target verbatim.
 func (s *server) pushOpenCommitLog(ws ids.WorkspaceID, target *zettelv1.OpenInEditorCommitLog) {
 	s.log.Debug("daemon.server.open_commit_log", "relayed a landed commit's click to the host stream",
-		dlog.Context{"workspace": string(ws), "repository_dir": target.GetRepositoryDir(),
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "repository_dir": target.GetRepositoryDir(),
 			"branch": target.GetBranch(), "commit": target.GetCommit()})
 	s.hostEventStream(ws).Emit(&zettelv1.WatchHostWorkspaceResponse{
 		Push: &zettelv1.WatchHostWorkspaceResponse_OpenCommitLog{OpenCommitLog: target},
@@ -1040,7 +1040,7 @@ func (r hostRelay) RunInTerminal(ws ids.WorkspaceID, target *zettelv1.OpenInEdit
 // pushRunInTerminal publishes the run_in_terminal arm, the command verbatim.
 func (s *server) pushRunInTerminal(ws ids.WorkspaceID, target *zettelv1.OpenInEditorTerminalCommand) {
 	s.log.Debug("daemon.server.run_in_terminal", "relayed a shell code block's run click to the host stream",
-		dlog.Context{"workspace": string(ws), "characters": len(target.GetCommand())})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "characters": len(target.GetCommand())})
 	s.hostEventStream(ws).Emit(&zettelv1.WatchHostWorkspaceResponse{
 		Push: &zettelv1.WatchHostWorkspaceResponse_RunInTerminal{RunInTerminal: target},
 	})
@@ -1049,7 +1049,7 @@ func (s *server) pushRunInTerminal(ws ids.WorkspaceID, target *zettelv1.OpenInEd
 // pushOpenInEditor publishes the open_in_editor arm.
 func (s *server) pushOpenInEditor(ws ids.WorkspaceID, path string, line *uint32) {
 	s.log.Debug("daemon.server.open_in_editor", "relayed a link click to the host stream",
-		dlog.Context{"workspace": string(ws), "path": path})
+		dlog.Context{dlog.KeyWorkspaceID: string(ws), "path": path})
 	s.hostEventStream(ws).Emit(&zettelv1.WatchHostWorkspaceResponse{
 		Push: &zettelv1.WatchHostWorkspaceResponse_OpenInEditor{
 			OpenInEditor: &zettelv1.HostOpenInEditor{Path: path, Line: line},
@@ -1075,7 +1075,7 @@ func (s *server) PushReloadWebappBuild(ws ids.WorkspaceID, build string) int {
 // pushReloadWebapp emits the reload_webapp arm, naming BUILD when it is set,
 // and answers how many host streams of WS it reached.
 func (s *server) pushReloadWebapp(ws ids.WorkspaceID, build *string) int {
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	if build != nil {
 		fields["webapp_build"] = *build
 	}
@@ -1096,7 +1096,7 @@ func (s *server) pushReloadWebapp(ws ids.WorkspaceID, build *string) int {
 // could switch to.
 func (s *server) NotificationClicked(ws ids.WorkspaceID) {
 	const op = "daemon.server.notification_clicked"
-	fields := dlog.Context{"workspace": string(ws)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(ws)}
 	record, err := s.deps.DB.Workspace(context.Background(), ws)
 	if err != nil {
 		s.log.Error(op, "could not read the clicked banner's workspace; the click switches nothing", dlog.WithCause(fields, err))
@@ -1171,10 +1171,10 @@ func (s *server) PushTransferred(ws ids.WorkspaceID, successorAddress string) {
 	live := s.Participants(ws)
 	s.log.Info("daemon.server.transferred", "announced the workspace's transfer",
 		dlog.Context{
-			"workspace":   string(ws),
-			"successor":   successorAddress,
-			"host_stream": live.Host,
-			"web_stream":  live.Web,
+			dlog.KeyWorkspaceID: string(ws),
+			"successor":         successorAddress,
+			"host_stream":       live.Host,
+			"web_stream":        live.Web,
 		})
 	s.hostNoticeTopic(ws).Publish(&zettelv1.WatchHostWorkspaceResponse{
 		Push: &zettelv1.WatchHostWorkspaceResponse_Transferred{
@@ -1227,7 +1227,7 @@ func (s *server) RetractTransferred(ws ids.WorkspaceID) {
 	hops := s.participantHopsLocked(ws)
 	s.mu.Unlock()
 	fields := hops.fields()
-	fields["workspace"], fields["host_retracted"], fields["web_retracted"] = string(ws), host, web
+	fields[dlog.KeyWorkspaceID], fields["host_retracted"], fields["web_retracted"] = string(ws), host, web
 	s.log.Info("daemon.server.transfer_retracted", "withdrew the workspace's transfer notice; it is served here again", fields)
 	s.publishParticipants(ws, hops)
 }

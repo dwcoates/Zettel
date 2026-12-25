@@ -209,7 +209,7 @@ func (s *store) OffQueueMergeOf(ctx context.Context, id WorkspaceID) (OffQueueMe
 		out   OffQueueMerge
 		found bool
 	)
-	err := s.read(ctx, "daemon.wsm.off_queue_merge_of", dlog.Context{"workspace": string(id)}, func(ctx context.Context) error {
+	err := s.read(ctx, "daemon.wsm.off_queue_merge_of", dlog.Context{dlog.KeyWorkspaceID: string(id)}, func(ctx context.Context) error {
 		loaded, err := scanOffQueue(ctx, s.q(ctx), `WHERE workspace_id = ?`, id)
 		if err != nil {
 			return err
@@ -362,11 +362,11 @@ type RequeuePlacement struct {
 // It answers the request as it was put back.
 func (s *store) RequeueOffQueueMerge(ctx context.Context, repo RepoKey, id WorkspaceID, place RequeuePlacement, model string, at time.Time) (MergeSource, error) {
 	const op = "daemon.wsm.requeue_off_queue_merge"
-	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), "workspace": string(id)})
+	key, err := s.normalizedRepoKey(op, repo, dlog.Context{"repo": string(repo), dlog.KeyWorkspaceID: string(id)})
 	if err != nil {
 		return MergeSource{}, err
 	}
-	fields := dlog.Context{"repo": string(key), "workspace": string(id), "front": place.Front, "behind": string(place.Behind), "model": model}
+	fields := dlog.Context{"repo": string(key), dlog.KeyWorkspaceID: string(id), "front": place.Front, "behind": string(place.Behind), "model": model}
 	var (
 		source  MergeSource
 		resumed int64
@@ -479,7 +479,7 @@ func supersedeOffQueueOfBranch(ctx context.Context, tx *sql.Tx, id WorkspaceID, 
 // own merge's discard.
 func (s *store) DiscardOffQueueMerge(ctx context.Context, id WorkspaceID) error {
 	const op = "daemon.wsm.discard_off_queue_merge"
-	fields := dlog.Context{"workspace": string(id)}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id)}
 	err := s.write(ctx, op, fields, func(ctx context.Context, tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `DELETE FROM off_queue_merges WHERE workspace_id = ?`, id)
 		if err != nil {

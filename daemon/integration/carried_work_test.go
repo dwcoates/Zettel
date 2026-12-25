@@ -111,7 +111,7 @@ func TestAStaleShimWhoseStateTheNewBuildCannotReadServesItsWorkOut(t *testing.T)
 	// Act
 	mountAgain(t, f)
 	f.d.AwaitOwnRunLogRecord("the refused carry", func(r harness.LogRecord) bool {
-		return r.Operation == "daemon.rollout.relaunch" && r.Level == "info" && r.Context["workspace"] == f.ws.GetId() &&
+		return r.Operation == "daemon.rollout.relaunch" && r.Level == "info" && r.WorkspaceID == f.ws.GetId() &&
 			r.Context["refusal"] == "shape_differs" && r.Context["successor_shape"] == "the-newer-shape"
 	})
 

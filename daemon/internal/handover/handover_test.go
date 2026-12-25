@@ -395,7 +395,7 @@ func TestDrainIntakeOfAHoldAlreadyGoneFails(t *testing.T) {
 		t.Fatalf("DrainIntake = %v, want the release's not-found refusal", err)
 	}
 	got, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: opDrain})
-	if !ok || got.Context["lease"] != string(gone) || got.Context["workspace"] != string(ws) {
+	if !ok || got.Context["lease"] != string(gone) || got.Context[dlog.KeyWorkspaceID] != string(ws) {
 		t.Fatalf("drain record = %+v (found %v), want one ERROR naming the hold and workspace", got, ok)
 	}
 	if got := queue.calls(); len(got) != 0 {

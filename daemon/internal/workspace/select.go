@@ -223,7 +223,7 @@ func (v *verbs) FollowStoredSelection(ctx context.Context) error {
 	}
 	shown, ok := v.deps.Sidebar.Selected()
 	if ok && shown == *stored {
-		log.Debug(opFollowSelected, "the roster already names the stored selection", dlog.Context{"workspace": string(shown)})
+		log.Debug(opFollowSelected, "the roster already names the stored selection", dlog.Context{dlog.KeyWorkspaceID: string(shown)})
 		return nil
 	}
 	reg, err := v.readRegistry(ctx, log, opFollowSelected)
@@ -239,7 +239,7 @@ func (v *verbs) FollowStoredSelection(ctx context.Context) error {
 		previous = string(shown)
 	}
 	log.Info(opFollowSelected, "the roster took the selection another daemon stored", dlog.Context{
-		"workspace": string(*stored), "previous": previous,
+		dlog.KeyWorkspaceID: string(*stored), "previous": previous,
 	})
 	return nil
 }

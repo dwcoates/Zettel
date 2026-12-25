@@ -411,7 +411,7 @@ func (v *verbs) restateQueueBypass(ctx context.Context, log dlog.Logger, repo id
 		}
 		chip, err := v.queueBypassChip(ctx, record)
 		if err != nil {
-			log.Error(opQueueBypass, "could not resolve a sibling's queue-bypass chip", dlog.Context{"workspace": string(record.ID), "cause": err.Error()})
+			log.Error(opQueueBypass, "could not resolve a sibling's queue-bypass chip", dlog.Context{dlog.KeyWorkspaceID: string(record.ID), "cause": err.Error()})
 			continue
 		}
 		v.deps.Topbar.SetQueueBypass(record.ID, chip)
@@ -478,7 +478,7 @@ func NewBypassTurnEnds(carry func(ctx context.Context, ws ids.WorkspaceID) error
 func (v *verbs) LetQueueThroughAfterBypassTurn(ctx context.Context, ws ids.WorkspaceID) error {
 	standing, err := v.deps.DB.QueueBypass(ctx, ws)
 	if errors.Is(err, wsm.ErrNotFound) {
-		v.deps.Log.Global().Info(opBypassTurnEnd, "the workspace whose turn ended is no longer registered, so it holds no queue bypass mode", dlog.Context{"workspace": string(ws)})
+		v.deps.Log.Global().Info(opBypassTurnEnd, "the workspace whose turn ended is no longer registered, so it holds no queue bypass mode", dlog.Context{dlog.KeyWorkspaceID: string(ws)})
 		return nil
 	}
 	if err != nil {

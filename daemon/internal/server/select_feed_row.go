@@ -594,7 +594,7 @@ func (s *server) returnFeedToTail(ctx context.Context, ws ids.WorkspaceID) {
 	log, err := s.workspaceLog(ctx, "SelectWorkspace", ws)
 	if err != nil {
 		s.log.Error(op, "could not resolve the selected workspace; its feed selection was not ended",
-			dlog.Context{"workspace": string(ws), "cause": err.Error()})
+			dlog.Context{dlog.KeyWorkspaceID: string(ws), "cause": err.Error()})
 		return
 	}
 	s.endSelection(log, ws, nil, returnToTail(), "workspace_selected")

@@ -524,7 +524,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 		global.Error(opCreate, "could not resolve the workspace log sink", dlog.Context{"cause": err.Error()})
 		return wsm.Workspace{}, fmt.Errorf("create %q: resolve log sink: %w", branch, err)
 	}
-	log = log.With(dlog.Context{"workspace": string(record.ID), "originator": spec.originator.String()})
+	log = log.With(dlog.Context{dlog.KeyWorkspaceID: string(record.ID), "originator": spec.originator.String()})
 
 	// WHO CREATED IT, AND FOR WHICH SLACK MESSAGE, are recorded before any
 	// hook runs: every later stage's hooks read them (lifecycle.go).
@@ -629,7 +629,7 @@ func (v *verbs) unmaterialize(ctx context.Context, log dlog.Logger, cause error,
 	}
 	var undo error
 	if registered != nil {
-		fields["workspace"] = string(registered.ID)
+		fields[dlog.KeyWorkspaceID] = string(registered.ID)
 		undo = v.undoCreation(ctx, log, *registered)
 	} else {
 		undo = v.deps.Git.Nuke(ctx, repoDir, worktreeDir, branch)
@@ -655,12 +655,12 @@ func (v *verbs) registeredByPanickedCreate(ctx context.Context, log dlog.Logger,
 	}
 	if err != nil {
 		log.Error(opCreate, "could not read whether the panicked create registered its workspace; nothing it built is undone", dlog.Context{
-			"workspace": string(id), "branch": branch, "cause": err.Error(),
+			dlog.KeyWorkspaceID: string(id), "branch": branch, "cause": err.Error(),
 		})
 		return nil, fmt.Errorf("create %q: read the panicked create's registration: %w", branch, err)
 	}
 	log.Info(opCreate, "the panicked create had registered its workspace; the undo nukes it", dlog.Context{
-		"workspace": string(id), "branch": branch,
+		dlog.KeyWorkspaceID: string(id), "branch": branch,
 	})
 	return &record, nil
 }
@@ -669,7 +669,7 @@ func (v *verbs) registeredByPanickedCreate(ctx context.Context, log dlog.Logger,
 // before registering a workspace under ID. It answers CAUSE when the job is
 // gone, and CAUSE joined with the delete's failure when it is not.
 func (v *verbs) dropCreationJob(ctx context.Context, log dlog.Logger, cause error, id wsm.WorkspaceID, branch string) error {
-	fields := dlog.Context{"workspace": string(id), "branch": branch, "cause": cause.Error()}
+	fields := dlog.Context{dlog.KeyWorkspaceID: string(id), "branch": branch, "cause": cause.Error()}
 	if err := v.deps.DB.DeleteCreationJob(ctx, id); err != nil {
 		fields["undo_cause"] = err.Error()
 		log.Error(opCreate, "the failed create's creation job could not be removed; it names a workspace that never registered", fields)
@@ -959,7 +959,7 @@ const opReleaseName = "daemon.workspace.release_merged_name"
 // left as it is, answering false, and keeps the name. The caller holds
 // v.names.mu.
 func (v *verbs) releaseMergedHolder(ctx context.Context, log dlog.Logger, branch string, record wsm.Workspace) (bool, error) {
-	fields := dlog.Context{"branch": branch, "workspace": string(record.ID), "dir": record.Dir, "parent_branch": record.ParentBranch}
+	fields := dlog.Context{"branch": branch, dlog.KeyWorkspaceID: string(record.ID), "dir": record.Dir, "parent_branch": record.ParentBranch}
 	if _, err := os.Stat(record.Dir); errors.Is(err, fs.ErrNotExist) {
 		log.Debug(opReleaseName, "the closed holder of the supplied name has no worktree to judge; it keeps the name", fields)
 		return false, nil
@@ -1665,7 +1665,7 @@ type ContextSelection struct {
 // after the splice, never spliced: it is the feed's text, not the daemon's,
 // and may carry anything a brief's placeholders would be read from.
 func (v *verbs) contextSelectionNote(log dlog.Logger, about ids.WorkspaceID, selected ContextSelection) (string, error) {
-	fields := dlog.Context{"brief": BriefOneShotContextSelection, "workspace": string(about),
+	fields := dlog.Context{"brief": BriefOneShotContextSelection, dlog.KeyWorkspaceID: string(about),
 		"kind": string(selected.Kind), "row": selected.Row, "text_len": len(selected.Markdown)}
 	note, err := v.corpusNote(log, opCreate, fields, BriefOneShotContextSelection, map[string]string{
 		"selection_kind": selected.Kind.phrase(), "selection_row": selected.Row,
@@ -1690,7 +1690,7 @@ func (v *verbs) decorateWithWorkspaceNote(
 	subject ids.WorkspaceID,
 	values func(wsm.Workspace) map[string]string,
 ) (string, error) {
-	fields := dlog.Context{"brief": brief, "workspace": string(subject)}
+	fields := dlog.Context{"brief": brief, dlog.KeyWorkspaceID: string(subject)}
 	record, err := v.deps.DB.Workspace(ctx, subject)
 	if err != nil {
 		log.Error(opCreate, "could not read the workspace a create's note names", dlog.WithCause(fields, err))
@@ -1795,7 +1795,7 @@ func (v *verbs) registered(ctx context.Context, log dlog.Logger, id ids.Workspac
 		return nil, nil
 	}
 	if err != nil {
-		log.Error(opCreate, "could not read a workspace the create names", dlog.WithCause(dlog.Context{"role": role, "workspace": string(id), "repo_dir": repoDir}, err))
+		log.Error(opCreate, "could not read a workspace the create names", dlog.WithCause(dlog.Context{"role": role, dlog.KeyWorkspaceID: string(id), "repo_dir": repoDir}, err))
 		return nil, fmt.Errorf("create: %s %q: %w", role, id, err)
 	}
 	return &record, nil

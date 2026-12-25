@@ -180,7 +180,7 @@ func TestRecordingOrForgettingNoCaseIsRefused(t *testing.T) {
 				t.Fatalf("err = %v, want errNoCases", err)
 			}
 			rec, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: "error", Operation: tt.op})
-			if !ok || rec.Context["workspace"] != string(ws.ID) {
+			if !ok || rec.Context[dlog.KeyWorkspaceID] != string(ws.ID) {
 				t.Fatalf("no error record naming the workspace: %+v", log.Records())
 			}
 		})

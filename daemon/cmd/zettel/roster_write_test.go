@@ -36,7 +36,7 @@ func TestRosterWriteRecordsAWriteForAForgottenWorkspaceAtInfo(t *testing.T) {
 		t.Fatalf("records = %+v, want no ERROR for a forgotten workspace", log.Records())
 	}
 	record, found := dlog.FindRecord(log.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: "daemon.cmd.test_write"})
-	if !found || record.Context["workspace"] != "ws-1" || record.Context["value"] != 7 || record.Context["cause"] == nil {
+	if !found || record.Context[dlog.KeyWorkspaceID] != "ws-1" || record.Context["value"] != 7 || record.Context["cause"] == nil {
 		t.Fatalf("records = %+v, want an INFO record naming the workspace, the cause and the change", log.Records())
 	}
 }
@@ -74,7 +74,7 @@ func TestRosterWrite(t *testing.T) {
 				t.Fatalf("ERROR record found = %v, want %v (records %+v)", found, tt.wantError, log.Records())
 			}
 			if tt.wantError && (record.Message != "could not keep the test value durable" ||
-				record.Context["workspace"] != "ws-1" || record.Context["cause"] != "disk full" || record.Context["value"] != 7) {
+				record.Context[dlog.KeyWorkspaceID] != "ws-1" || record.Context["cause"] != "disk full" || record.Context["value"] != 7) {
 				t.Fatalf("record = %+v, want the message, the workspace, the cause and the change's fields", record)
 			}
 		})
