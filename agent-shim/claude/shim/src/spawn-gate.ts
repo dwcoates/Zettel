@@ -23,7 +23,9 @@ export type SpawnGate = "opened" | "abandoned";
  */
 export function awaitSpawnGate(fd: number): Promise<SpawnGate> {
   return new Promise((resolve, reject) => {
-    const stream = createReadStream("", { fd, autoClose: true });
+    // The path is ignored beside a descriptor, so it names the descriptor: an
+    // empty one reads as the working directory to what watches the reads.
+    const stream = createReadStream(`/dev/fd/${fd}`, { fd, autoClose: true });
     let settled = false;
     const settle = (outcome: SpawnGate): void => {
       if (settled) return;
