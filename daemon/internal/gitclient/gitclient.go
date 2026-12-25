@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/gitlayout"
 	"zettel/logging/logsite"
 )
 
@@ -790,9 +791,27 @@ func (c *client) Nuke(ctx context.Context, repoDir, worktreeDir, branch string) 
 // queried directory; and the answer is passed through EvalSymlinks, because on
 // macOS the same repository reached through /tmp and through /private/tmp would
 // otherwise compare unequal.
+//
+// A WORKTREE'S TOP IS ANSWERED FROM ITS LAYOUT, with no process
+// (gitlayout.CommonDir): a registered repository's directory is one, and a
+// prompt to a repository's lead once started a git for every registered
+// repository before it was drawn. Every directory whose own `.git` does not
+// settle the question is git's to answer, and so is every refusal. A context
+// that has ended goes to git too, which is refused as cancelled without a
+// process, so a caller being stopped is told so as it always was.
 func (c *client) CommonDir(ctx context.Context, dir string) (string, error) {
 	const operation = "daemon.gitclient.common_dir"
 
+	if ctx.Err() == nil {
+		common, unsettled := gitlayout.CommonDir(dir)
+		if unsettled == nil {
+			return common, nil
+		}
+		c.log.Global().Debug(operation, "the directory's own .git does not settle its common dir; git is asked", dlog.Context{
+			"dir":   dir,
+			"cause": unsettled.Error(),
+		})
+	}
 	out, err := c.run(ctx, operation, dir, "rev-parse", "--git-common-dir")
 	if err != nil {
 		return "", err

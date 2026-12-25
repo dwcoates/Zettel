@@ -31,7 +31,7 @@ type ConversationPrompt struct {
 // workspace's conversation, oldest first, with ordinals from zero: its own
 // turns, and, when those fall short, the turns it inherited — each ancestor's
 // turns that started at or before the instant its fork's inherited rows are
-// bounded by, and that were not open at that fork (Lineage).
+// bounded by, and that the fork did not leave out (ForkLineage.Uninherited).
 //
 // It reads only the tail of each level, with a SQL LIMIT, so a long
 // conversation costs one bounded query per generation. Its one reader is the
@@ -81,7 +81,7 @@ type recentLevel struct {
 	// throughMs bounds an inherited level's turns by their start; 0 for the
 	// reader's own level, which is unbounded.
 	throughMs int64
-	// excluded are an inherited level's turns that were open at the fork.
+	// excluded are an inherited level's turns the fork did not inherit.
 	excluded []TurnID
 }
 

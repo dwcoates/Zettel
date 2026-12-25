@@ -20,7 +20,7 @@ import (
 )
 
 // GIT IS NEVER CALLED DURING TESTING. A `Repo` here is a FAKE repository: a
-// directory tree with a `.git` marker and a row in the fixture file that the
+// directory tree with a `.git` laid out as git's (fakegit.WriteGitDir) and a row in the fixture file that the
 // scripted `git` on the daemon's PATH answers from. Nothing runs `git init`,
 // nothing spawns the real binary, and every git fact the daemon reads —
 // default branch, commits, worktree list, conflicts, landed ranges, changed
@@ -94,8 +94,8 @@ func NewRepo(t testing.TB) *Repo {
 func NewRepoAt(t testing.TB, dir string) *Repo {
 	t.Helper()
 	w := World(t)
-	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
-		t.Fatalf("harness: mkdir %s: %v", dir, err)
+	if err := fakegit.WriteGitDir(dir, DefaultBranch); err != nil {
+		t.Fatalf("harness: lay out the git directory of %s: %v", dir, err)
 	}
 	r := &Repo{Dir: dir, w: w, t: t}
 	r.edit(func(s *fakegit.State) {

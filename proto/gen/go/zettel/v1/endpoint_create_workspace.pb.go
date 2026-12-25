@@ -2278,12 +2278,13 @@ type CreateWorkspaceError_ForkSourceHasNoConversation struct {
 }
 
 type CreateWorkspaceError_ForkSourceHasNoFinishedTurn struct {
-	// The forked workspace is in the first turn of its conversation, so it
-	// has no finished turn: a fork carries only a source's finished turns,
-	// never the one in flight, and this fork would carry nothing. Decided
+	// The forked workspace's conversation holds no finished turn: it is in its
+	// first turn, or was cleared or rolled back to before it. A fork carries
+	// only a source's finished turns, never the one in flight, so this fork
+	// would carry nothing. Decided
 	// before anything is named, recorded or materialized. The caller creates
 	// the workspace with a fresh context, carrying what it meant to hand over
-	// in the initial prompt, or forks once that first turn has ended. A
+	// in the initial prompt, or forks once a turn has ended. A
 	// requesting workspace forking ITSELF is never refused on this arm: its
 	// create waits for its turn (`waiting_for_requester_turn`).
 	ForkSourceHasNoFinishedTurn *CreateWorkspaceForkSourceHasNoFinishedTurn `protobuf:"bytes,48,opt,name=fork_source_has_no_finished_turn,json=forkSourceHasNoFinishedTurn,proto3,oneof"`
@@ -3695,7 +3696,8 @@ func (x *CreateWorkspaceForkSourceHasNoConversation) GetWorkspace() *v1.Workspac
 	return nil
 }
 
-// Names the forked workspace that is still in its conversation's first turn.
+// Names the forked workspace whose conversation holds no finished turn: it is
+// still in its first, or was cleared or rolled back to before it.
 type CreateWorkspaceForkSourceHasNoFinishedTurn struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Workspace     *v1.WorkspaceRef       `protobuf:"bytes,1,opt,name=workspace,proto3" json:"workspace,omitempty"`

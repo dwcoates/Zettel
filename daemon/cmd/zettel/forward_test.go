@@ -1287,3 +1287,67 @@ func TestChildrenForwarderPanicsOnAFactBeforeTheTracker(t *testing.T) {
 		})
 	}
 }
+
+// recordingForkPeers records which of the peers' calls reached it.
+type recordingForkPeers struct{ calls []string }
+
+func (p *recordingForkPeers) ServedBy(context.Context, ids.WorkspaceID) (string, error) {
+	p.calls = append(p.calls, "served_by")
+	return "elder:1", nil
+}
+
+func (p *recordingForkPeers) Probe(context.Context, string, ids.WorkspaceID) error {
+	p.calls = append(p.calls, "probe")
+	return nil
+}
+
+func (p *recordingForkPeers) Hold(context.Context, string, ids.WorkspaceID, workspace.ForkUse) error {
+	p.calls = append(p.calls, "hold")
+	return nil
+}
+
+func (p *recordingForkPeers) Await(context.Context, string, ids.WorkspaceID) error {
+	p.calls = append(p.calls, "await")
+	return nil
+}
+
+// forkPeerCalls makes each of the forwarder's calls once, answering each's
+// error.
+func forkPeerCalls(f *forkPeersForwarder) []error {
+	ctx := context.Background()
+	_, served := f.ServedBy(ctx, "ws-1")
+	return []error{served, f.Probe(ctx, "elder:1", "ws-1"), f.Hold(ctx, "elder:1", "ws-1", nil), f.Await(ctx, "elder:1", "ws-1")}
+}
+
+func TestAnUnboundForkPeersForwarderRefusesEveryCall(t *testing.T) {
+	// Arrange
+	f := &forkPeersForwarder{}
+
+	// Act
+	errs := forkPeerCalls(f)
+
+	// Assert
+	for i, err := range errs {
+		if !errors.Is(err, errForkPeersUnbound) {
+			t.Errorf("call %d = %v, want errForkPeersUnbound", i, err)
+		}
+	}
+}
+
+func TestABoundForkPeersForwarderPassesEveryCallOn(t *testing.T) {
+	// Arrange
+	peers := &recordingForkPeers{}
+	f := &forkPeersForwarder{}
+	f.bind(peers)
+
+	// Act
+	errs := forkPeerCalls(f)
+
+	// Assert
+	if err := errors.Join(errs...); err != nil {
+		t.Fatalf("calls = %v", err)
+	}
+	if want := []string{"served_by", "probe", "hold", "await"}; !slices.Equal(peers.calls, want) {
+		t.Fatalf("calls = %v, want %v", peers.calls, want)
+	}
+}

@@ -218,6 +218,7 @@ import { ForkPointTracker, type ForkPointAnswer, type OpenForkTurn } from "./for
 import {
   forkableRecords,
   forkSession as forkVendorConversation,
+  lastForkableRecord,
   openerIsFirstDetail,
   openerPlace,
   recordOfToken,
@@ -2262,11 +2263,11 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    *
    * A shim with no session has nothing in flight, so the whole transcript is
    * the fork; otherwise the tracker names the final record of the newest turn
-   * this process concluded, or the opener of the turn in flight when it has
-   * concluded none. A keep-alive is never a turn of the conversation, so it is
-   * neither open nor uninherited here.
+   * this process concluded, or, when it has concluded none, the record its
+   * resume started from or the opener of the turn in flight. A keep-alive is
+   * never a turn of the conversation, so it is neither open nor uninherited here.
    */
-  function getForkPoint(): shimv1.GetForkPointResponse {
+  function getForkPoint(taker: "fork" | "revision"): shimv1.GetForkPointResponse {
     const now = deps.nowMs();
     const current = identity;
     if (current === undefined) {
@@ -2283,12 +2284,12 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         openerUuid: forkPoints.firstRecord(turnId) ?? (turn.adopted === true ? undefined : promptUuid(turnId)),
       });
     }
-    const answer = nothingFinishedBefore(forkPoints.point(openTurns, now), current.vendorSessionId);
+    const answer = nothingFinishedBefore(forkPoints.point(openTurns, now), current.vendorSessionId, taker);
     if (answer.kind === "unresolved") {
       LOGGER.error({ open_turns: openTurns.map((turn) => turn.turnId), cause: answer.detail }, "no fork point could be named");
     } else if (answer.kind === "nothing_finished") {
       // A caller's request, not a fault: the daemon refuses the create up front.
-      LOGGER.info({ open_turns: openTurns.map((turn) => turn.turnId), cause: answer.detail }, "named no fork point: the turn in flight is the conversation's first");
+      LOGGER.info({ open_turns: openTurns.map((turn) => turn.turnId), cause: answer.detail }, "named no fork point: the conversation holds no finished turn");
     } else {
       LOGGER.info(
         {
@@ -2296,24 +2297,35 @@ export function createEngine(deps: EngineDeps): SessionEngine {
           record: answer.kind === "whole" ? "" : answer.recordUuid,
           through_ms: answer.throughMs,
           uninherited_turns: answer.uninherited,
+          rolled_back_turns: [...rolledBackTurns],
         },
         "named the fork point",
       );
     }
-    return forkPointAnswered(answer);
+    return forkPointAnswered(answer, rolledBackTurns);
   }
 
   /**
    * A point before the opener of the turn in flight carries nothing when that
    * opener is the transcript's first record: the turn is the conversation's
-   * first. Answered as `nothing_finished` here, so the create that asked is
-   * refused before anything is made for it, rather than by the child's
-   * ForkSession after its worktree exists.
+   * first. Nor does the whole of a conversation the vendor has recorded nothing
+   * of: one just started, cleared, or rolled back to empty. Answered as
+   * `nothing_finished` here, so the create that asked is refused before anything
+   * is made for it, rather than by the child's ForkSession after its worktree
+   * exists.
+   *
+   * A REVISION TAKES A CONVERSATION WITH NOTHING RECORDED AS IT STANDS: it asks
+   * the vendor by its session and copies no file.
    */
-  function nothingFinishedBefore(answer: ForkPointAnswer, vendorSessionId: string): ForkPointAnswer {
-    if (answer.kind !== "before_record") return answer;
+  function nothingFinishedBefore(answer: ForkPointAnswer, vendorSessionId: string, taker: "fork" | "revision"): ForkPointAnswer {
+    if (answer.kind !== "before_record" && answer.kind !== "whole") return answer;
     const file = transcriptPath(deps.env.configDir, deps.env.cwd, vendorSessionId);
-    if (!existsSync(file)) return answer;
+    const recorded = existsSync(file);
+    if (answer.kind === "whole") {
+      if (recorded || taker === "revision") return answer;
+      return { kind: "nothing_finished", detail: `the vendor has recorded nothing of the conversation yet (no transcript at ${file})` };
+    }
+    if (!recorded) return answer;
     if (openerPlace(forkableRecords(file), answer.recordUuid).kind !== "first") return answer;
     return { kind: "nothing_finished", detail: openerIsFirstDetail(answer.recordUuid) };
   }
@@ -2359,13 +2371,19 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * with no concluded turn to name (rolled-back turns excluded).
    */
   function revisionCut(vendorSessionId: string): RevisionCut {
-    const answered = getForkPoint();
+    const answered = getForkPoint("revision");
     if (answered.result.case !== "success") {
       return { kind: "unresolved", detail: answered.result.value?.detail ?? "GetForkPoint answered no arm" };
     }
     const point = answered.result.value.point;
     if (point === undefined) throw new Error("shim session: GetForkPoint answered success without a point");
-    if (point.extent.case === "whole") return { kind: "cut", upTo: resumeAtLiveEnd(vendorSessionId).resumeSessionAt };
+    // AN IDLE CONVERSATION WITH NO TURN CONCLUDED HERE IS RESUMED AS IT STANDS.
+    // The record its resume found may be one the vendor cannot resume AT (an
+    // attachment), and everything up to it is what a plain resume takes.
+    const idleAsResumed = forkPoints.restsWhereResumed() && answered.result.value.uninheritedTurns.length === 0;
+    if (point.extent.case === "whole" || idleAsResumed) {
+      return { kind: "cut", upTo: resumeAtLiveEnd(vendorSessionId).resumeSessionAt };
+    }
     const resolved = resolveUpTo(forkableRecords(transcriptPath(deps.env.configDir, deps.env.cwd, vendorSessionId)), point);
     return resolved.kind === "ok" ? { kind: "cut", upTo: resolved.upTo } : { kind: "unresolved", detail: resolved.detail };
   }
@@ -2399,6 +2417,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
           parentWorkspaceDir: request.parentWorkspaceDir,
           parentAccountRoot: request.parentAccountRoot,
           point: request.point,
+          rolledBackPromptUuids: new Set(request.rolledBackTurns.map((turn) => promptUuid(turn.value))),
         },
       ),
     );
@@ -5822,7 +5841,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
           rewind.settled();
           rewindWatch = undefined;
           for (const turn of droppedTurns) rolledBackTurns.add(turn);
-          if (fresh !== undefined) await rotate(fresh);
+          if (fresh === undefined) forkPoints.noteRolledBack();
+          else await rotate(fresh);
           LOGGER.info(
             { ...cut, resume_drops_turn: dropsTurn ?? "", outcome: "success", restored_paths: restored ?? [], vendor_session_id: fresh ?? current.vendorSessionId },
             fresh === undefined
@@ -6205,6 +6225,18 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     if (options.keepsAnchor !== true && attach === undefined) {
       rewind.clearAnchor("the query was replaced without a rewind");
       rewindWatch = undefined;
+    }
+    // READ BEFORE THE VENDOR'S PROCESS STARTS: whatever it writes, a turn it
+    // starts on its own included, comes after this record.
+    if (attach === undefined) {
+      // A RESUME AT A CUT ENDS THERE, not at the file's end, which is still the
+      // branch the cut leaves behind.
+      forkPoints.noteResumed(
+        binding.kind === "resume"
+          ? (resumeSessionAt ?? lastForkableRecord(transcriptPath(deps.env.configDir, deps.env.cwd, binding.resumeSessionId)))
+          : undefined,
+        deps.nowMs(),
+      );
     }
     const queue = new PromptQueue();
     const controller = new AbortController();
@@ -10287,7 +10319,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       );
     },
     // EVERY CALL THAT NEEDS THE VENDOR WAITS FOR A ROLLBACK'S RESTART TO SETTLE
-    // (`restartSettling`); reads and watches do not.
+    // (`restartSettling`); reads and watches do not, but for a fork point: until
+    // the restart settles, the newest concluded turn may be one it is dropping.
     setSessionModel: afterRestart(setSessionModel),
     setSessionEffort: afterRestart(setSessionEffort),
     setSessionPermissionMode: afterRestart(setSessionPermissionMode),
@@ -10312,7 +10345,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     readTranscripts: () => Promise.resolve(readTranscriptsHere()),
     resolvePeerDelivery: (request) => resolvePeerDeliveryHere(request),
     resolveVendorTask: (request) => resolveVendorTaskHere(request),
-    getForkPoint: () => Promise.resolve(getForkPoint()),
+    getForkPoint: async () => {
+      if (restartSettling !== undefined) await restartSettling;
+      return getForkPoint("fork");
+    },
     reviseResponse: afterRestart(reviseSettledResponse),
     forkSession: afterRestart(forkSession),
     resetKeepalives: afterRestart(resetKeepalives),

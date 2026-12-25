@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"zettel/daemon/internal/gitlayout"
 )
 
 func TestLoadOfAMissingFileIsAnEmptyWorld(t *testing.T) {
@@ -294,5 +296,53 @@ func TestALoadNeverSeesASaveHalfWritten(t *testing.T) {
 		if len(s.Repos) != 1 {
 			t.Fatalf("Load during a save read %d repositories, want the 1 saved: a reader saw the file emptied", len(s.Repos))
 		}
+	}
+}
+
+func TestWriteGitDirSettlesTheCommonDirWithNoGit(t *testing.T) {
+	// Arrange
+	dir := t.TempDir()
+
+	// Act
+	err := WriteGitDir(dir, "main")
+
+	// Assert
+	common, unsettled := gitlayout.CommonDir(dir)
+	if err != nil || unsettled != nil || common != filepath.Join(Canon(dir), ".git") {
+		t.Fatalf("WriteGitDir = %v; CommonDir = %q, %v; want the repository's own .git", err, common, unsettled)
+	}
+}
+
+func TestWriteGitDirAnswersWhatItCannotWrite(t *testing.T) {
+	tests := []struct {
+		name string
+		// block is the path a file or directory of the wrong kind stands at.
+		block func(t *testing.T, dir string)
+	}{
+		{name: "a file stands where the git directory goes", block: func(t *testing.T, dir string) {
+			if err := os.WriteFile(filepath.Join(dir, ".git"), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "a directory stands where HEAD goes", block: func(t *testing.T, dir string) {
+			if err := os.MkdirAll(filepath.Join(dir, ".git", "HEAD"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			dir := t.TempDir()
+			tt.block(t, dir)
+
+			// Act
+			err := WriteGitDir(dir, "main")
+
+			// Assert
+			if err == nil {
+				t.Fatal("WriteGitDir = nil, want the failed write")
+			}
+		})
 	}
 }

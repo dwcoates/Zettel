@@ -238,6 +238,12 @@ type FleetDeps struct {
 	// Deliveries holds a fork's PARENT's turn sequence while the fork is made
 	// (forking.go): the prompt queue's Exclusively.
 	Deliveries DeliveryExclusion
+	// ForkPeers says which daemon serves a fork's parent and reaches it when it
+	// is not this one.
+	ForkPeers ForkPeers
+	// ForkConnectBound bounds a fork's wait for this daemon to connect to its
+	// parent's running shim; zero means DefaultForkConnectBound.
+	ForkConnectBound time.Duration
 	// Standing reads a workspace's serving standing (Ownership.Standing) at
 	// bring-up: a daemon never brings up or adopts the shim of a workspace it
 	// handed over or never had in its served set. Required.
@@ -427,6 +433,8 @@ type Fleet struct {
 	adoptBound time.Duration
 	// startBound bounds ONE StartSession; see DefaultStartSessionBound.
 	startBound time.Duration
+	// forkConnectBound is FleetDeps.ForkConnectBound with its default applied.
+	forkConnectBound time.Duration
 	// summarizeBound bounds ONE SummarizeConversation; see
 	// DefaultSummarizeBound.
 	summarizeBound time.Duration
@@ -702,6 +710,10 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 	if adoptBound <= 0 {
 		adoptBound = shimclient.DefaultAdoptBound
 	}
+	forkConnectBound := deps.ForkConnectBound
+	if forkConnectBound <= 0 {
+		forkConnectBound = DefaultForkConnectBound
+	}
 	startBound := deps.StartBound
 	if startBound <= 0 {
 		startBound = DefaultStartSessionBound
@@ -720,21 +732,23 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 	}
 	detachedCtx, endDetached := context.WithCancel(context.Background())
 	return &Fleet{
-		networkBound:   networkChangedBound,
-		after:          after,
-		vendorWindow:   vendorWindow,
-		vendorRuns:     map[ids.WorkspaceID]*vendorRun{},
-		detachedCtx:    detachedCtx,
-		endDetached:    endDetached,
-		deps:           deps,
-		probe:          probe,
-		awaitLock:      awaitLock,
-		socketProbe:    socketProbe,
-		watch:          watch,
-		now:            now,
-		adoptBound:     adoptBound,
-		startBound:     startBound,
-		summarizeBound: summarizeBound,
+		networkBound: networkChangedBound,
+		after:        after,
+		vendorWindow: vendorWindow,
+		vendorRuns:   map[ids.WorkspaceID]*vendorRun{},
+		detachedCtx:  detachedCtx,
+		endDetached:  endDetached,
+		deps:         deps,
+		probe:        probe,
+		awaitLock:    awaitLock,
+		socketProbe:  socketProbe,
+		watch:        watch,
+		now:          now,
+		adoptBound:   adoptBound,
+		startBound:   startBound,
+
+		forkConnectBound: forkConnectBound,
+		summarizeBound:   summarizeBound,
 
 		starting: startingshim.Waiter{
 			Alive:   deps.ShimAlive,
@@ -3126,9 +3140,7 @@ func (f *Fleet) startSessionRequest(ctx context.Context, log dlog.Logger, ws ids
 				dlog.Context{"cause": err.Error()})
 			return nil, fmt.Errorf("read the rolled-back turns of %q: %w", ws, err)
 		}
-		for _, turn := range rolledBack {
-			resume.RolledBackTurns = append(resume.RolledBackTurns, &conversationv1.TurnId{Value: string(turn)})
-		}
+		resume.RolledBackTurns = turnIDs(rolledBack)
 		// A FORK IS TOLD THE BOOKS ITS PAST CAME FROM: the vendor reports the
 		// background tasks its parent's records left running as concluded, and
 		// only the books the shim is told of let it recognize such a task as an
@@ -3933,6 +3945,12 @@ func (f *Fleet) teardown(ctx context.Context, ws ids.WorkspaceID, session *live,
 		Reason: reason,
 		Force:  force,
 	})
+	// THE SHIM IS GONE ONLY NOW. The entry left the map before the kill, so a
+	// wait that then met the workspace's lock still held (a fork's,
+	// onceConnected) is told again once it is free.
+	f.mu.Lock()
+	f.movedLocked()
+	f.mu.Unlock()
 	// THE VIEWS ARE TOLD HERE, not left to the connectivity feed, AND ON EVERY
 	// PATH OUT. The watcher was closed above, so the client's own LinkDead
 	// publish has nobody left to route it: whether the views ever saw the death

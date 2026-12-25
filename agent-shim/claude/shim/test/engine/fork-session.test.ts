@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   forkableRecords,
+  lastForkableRecord,
   forkSession,
   importParent,
   recordOfToken,
@@ -18,7 +19,7 @@ import {
 import { createAgentIdentityStore } from "../../src/engine/identity.js";
 import { forkFakeSession } from "../../src/fake/fork.js";
 import { workspaceLockKey } from "../../src/locks.js";
-import { shimv1 } from "../../src/proto.js";
+import { conversationv1 } from "../../src/proto.js";
 import { logRecordsSince, logSinkMark } from "../log-records.js";
 import { testTempDir } from "../temp-dir.js";
 import { sequentialIds, writeTranscript } from "../vendor-transcript.js";
@@ -27,25 +28,26 @@ import { projectDir, transcriptPath } from "../../src/engine/vendor-paths.js";
 const PARENT_ID = "11111111-1111-4111-8111-111111111111";
 const PARENT_DIR = "/repo/parent";
 const CHILD_DIR = "/repo/child";
+const NONE_ROLLED_BACK: ReadonlySet<string> = new Set();
 
-function whole(): shimv1.ForkPoint {
-  return create(shimv1.ForkPointSchema, { extent: { case: "whole", value: create(shimv1.ForkPointWholeSchema, {}) } });
+function whole(): conversationv1.ForkPoint {
+  return create(conversationv1.ForkPointSchema, { extent: { case: "whole", value: create(conversationv1.ForkPointWholeSchema, {}) } });
 }
 
-function throughRecord(uuid: string): shimv1.ForkPoint {
-  return create(shimv1.ForkPointSchema, {
+function throughRecord(uuid: string): conversationv1.ForkPoint {
+  return create(conversationv1.ForkPointSchema, {
     extent: {
       case: "throughRecord",
-      value: create(shimv1.ForkPointThroughRecordSchema, { record: create(shimv1.ForkRecordTokenSchema, { value: uuid }) }),
+      value: create(conversationv1.ForkPointThroughRecordSchema, { record: create(conversationv1.ForkRecordTokenSchema, { value: uuid }) }),
     },
   });
 }
 
-function beforeRecord(uuid: string): shimv1.ForkPoint {
-  return create(shimv1.ForkPointSchema, {
+function beforeRecord(uuid: string): conversationv1.ForkPoint {
+  return create(conversationv1.ForkPointSchema, {
     extent: {
       case: "beforeRecord",
-      value: create(shimv1.ForkPointBeforeRecordSchema, { record: create(shimv1.ForkRecordTokenSchema, { value: uuid }) }),
+      value: create(conversationv1.ForkPointBeforeRecordSchema, { record: create(conversationv1.ForkRecordTokenSchema, { value: uuid }) }),
     },
   });
 }
@@ -73,6 +75,31 @@ async function fixture(options: { book?: boolean } = {}): Promise<{ configDir: s
 function queuedCommand(uuid: string, source: string | undefined): Record<string, unknown> {
   return { type: "attachment", uuid, attachment: { type: "queued_command", commandMode: "prompt", ...(source === undefined ? {} : { source_uuid: source }) } };
 }
+
+describe("lastForkableRecord", () => {
+  it.each([
+    { name: "the last of several", content: '{"type":"user","uuid":"u1"}\n{"type":"assistant","uuid":"a1"}\n', expected: "a1" },
+    { name: "the last before trailing metadata", content: '{"type":"user","uuid":"u1"}\n{"type":"last-prompt","uuid":"m"}\n', expected: "u1" },
+    { name: "the last before a sidechain record, which no fork carries", content: '{"type":"user","uuid":"u1"}\n{"type":"assistant","uuid":"s1","isSidechain":true}\n', expected: "u1" },
+    { name: "the last before a torn line", content: '{"type":"user","uuid":"u1"}\n{"type":"assist', expected: "u1" },
+    { name: "one behind a tail longer than a single read", content: `{"type":"user","uuid":"u1"}\n${'{"type":"last-prompt"}\n'.repeat(20_000)}`, expected: "u1" },
+    { name: "one whose own line is longer than a single read", content: `{"type":"user","uuid":"u1","text":"${"x".repeat(200_000)}"}\n`, expected: "u1" },
+    { name: "none in a transcript with no message record", content: '{"type":"last-prompt","uuid":"m"}\n', expected: undefined },
+    { name: "none in an empty transcript", content: "", expected: undefined },
+  ])("answers $name", ({ content, expected }) => {
+    // Arrange
+    const file = path.join(testTempDir("fork-last-record-"), "t.jsonl");
+    writeFileSync(file, content);
+
+    // Act / Assert
+    expect(lastForkableRecord(file)).toBe(expected);
+  });
+
+  it("answers none for a transcript that does not exist", () => {
+    // Act / Assert
+    expect(lastForkableRecord(path.join(testTempDir("fork-last-record-"), "absent.jsonl"))).toBeUndefined();
+  });
+});
 
 describe("forkableRecords", () => {
   /** Write `lines` as a transcript and read its forkable records. */
@@ -182,7 +209,7 @@ describe("resolveUpTo", () => {
 
   it("throws on a point with no extent, which the validator never lets through", () => {
     // Act / Assert
-    expect(() => resolveUpTo(chain, create(shimv1.ForkPointSchema, {}))).toThrow(/no extent/);
+    expect(() => resolveUpTo(chain, create(conversationv1.ForkPointSchema, {}))).toThrow(/no extent/);
   });
 });
 
@@ -197,7 +224,7 @@ describe("forkSession", () => {
     // Act
     const outcome = await forkSession(
       { configDir, stateDir, cwd: CHILD_DIR, forkVendorSession: fork },
-      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: configDir, point: throughRecord("a1") },
+      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: configDir, point: throughRecord("a1"), rolledBackPromptUuids: NONE_ROLLED_BACK },
     );
 
     // Assert
@@ -225,12 +252,123 @@ describe("forkSession", () => {
     // Act
     const outcome = await forkSession(
       { configDir, stateDir, cwd: CHILD_DIR, forkVendorSession: fork },
-      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: configDir, point: throughRecord("send-1") },
+      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: configDir, point: throughRecord("send-1"), rolledBackPromptUuids: NONE_ROLLED_BACK },
     );
 
     // Assert
     expect(outcome.kind).toBe("forked");
     expect(fork).toHaveBeenCalledWith({ parentSessionId: PARENT_ID, parentDir: PARENT_DIR, upToMessageId: "q1" });
+  });
+
+  describe("of a whole parent that was rolled back", () => {
+    /** The parent's two finished turns, `u1` to `a1` and `u2` to `a2`, then `rest`. */
+    function writeTwoTurns(configDir: string, ...rest: Record<string, unknown>[]): void {
+      writeTranscript(configDir, PARENT_DIR, PARENT_ID, [
+        { type: "user", uuid: "u1", parentUuid: null, message: { role: "user", content: "hello" } },
+        { type: "assistant", uuid: "a1", parentUuid: "u1", message: { role: "assistant", content: [{ type: "text", text: "hi" }] } },
+        { type: "user", uuid: "u2", parentUuid: "a1", message: { role: "user", content: "again" } },
+        { type: "assistant", uuid: "a2", parentUuid: "u2", message: { role: "assistant", content: [{ type: "text", text: "dropped" }] } },
+        ...rest,
+      ]);
+    }
+
+    /** A fork of it at `point` with the prompts `rolledBack` dropped: its outcome, what the vendor was asked, and the records. */
+    async function forkOf(point: conversationv1.ForkPoint, rolledBack: readonly string[], ...rest: Record<string, unknown>[]) {
+      const { configDir, stateDir } = await fixture();
+      writeTwoTurns(configDir, ...rest);
+      const fork = vi.fn<ForkVendorSession>((spec) => Promise.resolve(forkFakeSession(configDir, spec, sequentialIds())));
+      const mark = logSinkMark();
+      const outcome = await forkSession(
+        { configDir, stateDir, cwd: CHILD_DIR, forkVendorSession: fork },
+        {
+          parentVendorSessionId: PARENT_ID,
+          parentWorkspaceDir: PARENT_DIR,
+          parentAccountRoot: configDir,
+          point,
+          rolledBackPromptUuids: new Set(rolledBack),
+        },
+      );
+      return { outcome, asked: fork.mock.calls.map(([spec]) => spec.upToMessageId ?? "whole"), records: forkRecordsSince(mark) };
+    }
+
+    it("ends before the branch the rollback dropped", async () => {
+      // Act
+      const { outcome, asked, records } = await forkOf(whole(), ["u2"]);
+
+      // Assert
+      expect({ kind: outcome.kind, asked }).toEqual({ kind: "forked", asked: ["a1"] });
+      expect(records).toMatchObject([{ level: "info", context: { prompt_uuid: "u2", up_to: "a1" } }, { level: "info", context: { up_to: "a1" } }]);
+    });
+
+    it("carries the whole transcript once a prompt was sent after the rollback", async () => {
+      // Act
+      const { outcome, asked } = await forkOf(whole(), ["u2"], {
+        type: "user",
+        uuid: "u3",
+        parentUuid: "a1",
+        message: { role: "user", content: "instead" },
+      });
+
+      // Assert
+      expect({ kind: outcome.kind, asked }).toEqual({ kind: "forked", asked: ["whole"] });
+    });
+
+    it("cuts at a named record that no rollback dropped", async () => {
+      // Act
+      const { outcome, asked } = await forkOf(throughRecord("a1"), ["u2"]);
+
+      // Assert
+      expect({ kind: outcome.kind, asked }).toEqual({ kind: "forked", asked: ["a1"] });
+    });
+
+    it.each([
+      { name: "names a record of it", point: throughRecord("a2") },
+      { name: "cuts before an opener filed just after it", point: beforeRecord("u3") },
+    ])("refuses a point on the branch the rollback dropped, which $name", async ({ point }) => {
+      // Act
+      const { outcome, asked, records } = await forkOf(point, ["u2"], {
+        type: "user",
+        uuid: "u3",
+        parentUuid: "a1",
+        message: { role: "user", content: "instead" },
+      });
+
+      // Assert
+      const detail = "the fork point's record a2 is on a branch a rollback dropped (prompt u2)";
+      expect({ outcome, asked }).toEqual({ outcome: { kind: "record_absent", detail }, asked: [] });
+      expect(records).toMatchObject([
+        { level: "error", message: "the fork was refused: the fork point is on a branch a rollback dropped", context: { cause: detail } },
+      ]);
+    });
+
+    it("is refused when its first turn was rolled back, asking the vendor for nothing", async () => {
+      // Act
+      const { outcome, asked, records } = await forkOf(whole(), ["u1", "u2"]);
+
+      // Assert
+      const detail = "the parent was rolled back to before its first turn (prompt u1 opens its transcript)";
+      expect({ outcome, asked }).toEqual({ outcome: { kind: "conversation_emptied", detail }, asked: [] });
+      expect(records).toMatchObject([{ level: "error", message: "the fork was refused: the parent was rolled back to empty", context: { cause: detail } }]);
+    });
+
+    it.each([
+      { name: "its live end", point: whole() },
+      { name: "a named record's own past", point: throughRecord("u3") },
+    ])("is refused when $name cannot be read, asking the vendor for nothing", async ({ point }) => {
+      // Act
+      const { outcome, asked, records } = await forkOf(point, ["u2"], {
+        type: "user",
+        uuid: "u3",
+        parentUuid: "gone",
+        message: { role: "user", content: "instead" },
+      });
+
+      // Assert
+      const detail = "the chain names gone, which the transcript does not hold";
+      expect({ outcome, asked }).toEqual({ outcome: { kind: "transcript_unreadable", detail }, asked: [] });
+      // The reader of the chain recorded it (engine/rollback.ts).
+      expect(records).toEqual([]);
+    });
   });
 
   it("asks the vendor for the whole transcript when the point is whole", async () => {
@@ -245,7 +383,7 @@ describe("forkSession", () => {
     // Act
     await forkSession(
       { configDir, stateDir, cwd: CHILD_DIR, forkVendorSession: fork },
-      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: configDir, point: whole() },
+      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: configDir, point: whole(), rolledBackPromptUuids: NONE_ROLLED_BACK },
     );
 
     // Assert
@@ -290,7 +428,7 @@ describe("forkSession", () => {
     // Act
     const outcome = await forkSession(
       { configDir, stateDir, cwd: CHILD_DIR, forkVendorSession: fork },
-      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: configDir, point },
+      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: configDir, point, rolledBackPromptUuids: NONE_ROLLED_BACK },
     );
 
     // Assert
@@ -314,7 +452,7 @@ describe("forkSession", () => {
     // Act
     const outcome = await forkSession(
       { configDir, stateDir, cwd: CHILD_DIR, forkVendorSession: fork },
-      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: configDir, point: whole() },
+      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: configDir, point: whole(), rolledBackPromptUuids: NONE_ROLLED_BACK },
     );
 
     // Assert
@@ -334,7 +472,7 @@ describe("forkSession", () => {
     await expect(
       forkSession(
         { configDir, stateDir, cwd: CHILD_DIR, forkVendorSession: fork },
-        { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: configDir, point: whole() },
+        { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: configDir, point: whole(), rolledBackPromptUuids: NONE_ROLLED_BACK },
       ),
     ).rejects.toThrow(/wrote no/);
   });
@@ -467,7 +605,7 @@ describe("forkSession over a compacted parent", () => {
     // Act
     const outcome = await forkSession(
       { configDir, stateDir, cwd: CHILD_DIR, forkVendorSession: fork },
-      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: configDir, point: whole() },
+      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: configDir, point: whole(), rolledBackPromptUuids: NONE_ROLLED_BACK },
     );
 
     // Assert: every reference names a record of the fork, none the parent's.
@@ -502,7 +640,7 @@ describe("forkSession across account roots", () => {
     // Act: the same root, spelled with a trailing separator.
     const outcome = await forkSession(
       { configDir, stateDir, cwd: CHILD_DIR, forkVendorSession: fork },
-      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: `${configDir}/`, point: whole() },
+      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: `${configDir}/`, point: whole(), rolledBackPromptUuids: NONE_ROLLED_BACK },
     );
 
     // Assert
@@ -531,7 +669,7 @@ describe("forkSession across account roots", () => {
     // Act
     const outcome = await forkSession(
       { configDir, stateDir, cwd: CHILD_DIR, forkVendorSession: fork },
-      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: sourceRoot, point: throughRecord("a1") },
+      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: sourceRoot, point: throughRecord("a1"), rolledBackPromptUuids: NONE_ROLLED_BACK },
     );
 
     // Assert
@@ -561,7 +699,7 @@ describe("forkSession across account roots", () => {
     // Act
     const outcome = await forkSession(
       { configDir, stateDir, cwd: CHILD_DIR, forkVendorSession: fork },
-      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: sourceRoot, point: whole() },
+      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: sourceRoot, point: whole(), rolledBackPromptUuids: NONE_ROLLED_BACK },
     );
 
     // Assert
@@ -579,7 +717,7 @@ describe("forkSession across account roots", () => {
     // Act
     const outcome = await forkSession(
       { configDir, stateDir, cwd: CHILD_DIR, forkVendorSession: fork },
-      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: sourceRoot, point: whole() },
+      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: sourceRoot, point: whole(), rolledBackPromptUuids: NONE_ROLLED_BACK },
     );
 
     // Assert
@@ -600,7 +738,7 @@ describe("forkSession across account roots", () => {
     // Act
     const outcome = await forkSession(
       { configDir, stateDir, cwd: CHILD_DIR, forkVendorSession: fork },
-      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: sourceRoot, point: whole() },
+      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: sourceRoot, point: whole(), rolledBackPromptUuids: NONE_ROLLED_BACK },
     );
 
     // Assert
@@ -630,7 +768,7 @@ describe("forkSession across account roots", () => {
     // Act
     const outcome = await forkSession(
       { configDir, stateDir, cwd: CHILD_DIR, forkVendorSession: fork },
-      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: sourceRoot, point: whole() },
+      { parentVendorSessionId: PARENT_ID, parentWorkspaceDir: PARENT_DIR, parentAccountRoot: sourceRoot, point: whole(), rolledBackPromptUuids: NONE_ROLLED_BACK },
     );
     chmodSync(unreadable, 0o644);
 

@@ -1108,6 +1108,8 @@ describe("forkSessionAnswered", () => {
   it.each([
     { kind: "unknown_session" as const, arm: "unknownSession" },
     { kind: "record_absent" as const, arm: "recordAbsent" },
+    { kind: "conversation_emptied" as const, arm: "conversationEmptied" },
+    { kind: "transcript_unreadable" as const, arm: "transcriptUnreadable" },
     { kind: "parent_book_unknown" as const, arm: "parentBookUnknown" },
     { kind: "vendor_failed" as const, arm: "vendorFailed" },
     { kind: "import_failed" as const, arm: "importFailed" },

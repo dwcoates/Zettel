@@ -31,7 +31,7 @@ import (
 //     feed's rows in the fork too (agentFeed, rootFeedAgent).
 
 // LineageSegment is one generation of a fork's inherited past: a book, read up
-// to a bound, without the turns that were open when the fork was taken.
+// to a bound, without the turns the fork did not inherit.
 type LineageSegment struct {
 	// Workspace is the workspace whose turns the book's entries are: the
 	// parent, whose durable turn records (closes) describe them.
@@ -41,8 +41,9 @@ type LineageSegment struct {
 	// ThroughMs is the inclusive upper bound, epoch ms, on the places of the
 	// book's inherited entries.
 	ThroughMs int64
-	// Uninherited are the parent's turns open at the fork: an entry of one of
-	// them is not the fork's, wherever it is placed.
+	// Uninherited are the parent's turns open at the fork, and those rolled
+	// back before it: an entry of one of them is not the fork's, wherever it is
+	// placed.
 	Uninherited map[ids.TurnID]bool
 }
 

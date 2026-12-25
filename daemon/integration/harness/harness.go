@@ -74,6 +74,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/integration/fakegit"
 	"zettel/daemon/internal/buildid"
 	"zettel/testrun/testenv"
 )
@@ -340,11 +341,11 @@ func runPinned(m *testing.M, module, parent string) int {
 // environment is refreshed under (cmd/zettel requireManifest).
 func newPinnedCheckout(dir, repo string) (string, error) {
 	// THE CHECKOUT STANDS AS A REPOSITORY'S MAIN WORKTREE ON DISK, as every
-	// fake repository does (NewRepoAt): the fake git answers its common dir as
-	// its `.git` (tagPinnedCheckout), and the daemon canonicalizes that answer
-	// on disk when it resolves the repository the runtime is deployed from.
-	if err := os.MkdirAll(filepath.Join(dir, ".git"), 0o755); err != nil {
-		return "", fmt.Errorf("mkdir the pinned checkout %s: %w", dir, err)
+	// fake repository does (NewRepoAt): the daemon reads its common dir from
+	// that layout when it resolves the repository the runtime is deployed from,
+	// and the fake git answers the same one (tagPinnedCheckout).
+	if err := fakegit.WriteGitDir(dir, DefaultBranch); err != nil {
+		return "", fmt.Errorf("lay out the pinned checkout %s: %w", dir, err)
 	}
 	if err := writePinnedConfig(dir); err != nil {
 		return "", fmt.Errorf("lay the elisp loader into the pinned checkout %s: %w", dir, err)

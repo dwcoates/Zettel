@@ -706,7 +706,6 @@ func TestAHeldRequestFromBeforeEffortsNamesNone(t *testing.T) {
 // The records a create held for its requester's turn is stated by.
 const (
 	saidTurnHeld   = "the create waits for its requester's turn to end; it resumes from the start once that turn has ended"
-	saidTurnEarly  = "the requester's first turn ended before the create was held; it resumes at once"
 	saidNotTold    = "the held create's requester has closed; it is not told how the create ended"
 	saidNotRead    = "the held create's requester could not be read; it is not told how the create ended"
 	saidResumedNow = "what the create was held for is over; the held create resumes from the start"
@@ -844,7 +843,7 @@ func TestASelfForkHeldForItsTurnIsNotMadeBeforeTheTurnEnds(t *testing.T) {
 func TestASelfForkWhoseTurnEndedBeforeTheHoldResumesAtOnce(t *testing.T) {
 	// Arrange: the attempt meets the first turn; by the hold's second look the
 	// turn has ended, so no edge will come.
-	f, parent, spec := selfForkFixture(t)
+	f, _, spec := selfForkFixture(t)
 	f.fleet.forkProbeErr = nil
 	f.fleet.forkProbeAnswers = []error{errFirstTurn}
 
@@ -855,10 +854,6 @@ func TestASelfForkWhoseTurnEndedBeforeTheHoldResumesAtOnce(t *testing.T) {
 	// Assert
 	if _, created, _ := rec.snapshot(); len(created) != 1 {
 		t.Fatalf("created %+v, want one workspace with no turn end told", created)
-	}
-	record, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Level: dlog.LevelInfo, Operation: opPendingCreate, Message: saidTurnEarly})
-	if !ok || record.Context["requester"] != string(parent) {
-		t.Fatalf("early-resume record = %+v, want the requester named", record)
 	}
 }
 

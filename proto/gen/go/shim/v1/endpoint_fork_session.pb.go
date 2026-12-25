@@ -62,14 +62,24 @@ type ForkSessionRequest struct {
 	ParentWorkspaceDir string `protobuf:"bytes,2,opt,name=parent_workspace_dir,json=parentWorkspaceDir,proto3" json:"parent_workspace_dir,omitempty"`
 	// How much of the parent's transcript the fork carries: GetForkPoint's answer
 	// from the parent's shim, or `whole` when the parent has no running session.
-	Point *ForkPoint `protobuf:"bytes,3,opt,name=point,proto3" json:"point,omitempty"`
+	Point *v1.ForkPoint `protobuf:"bytes,3,opt,name=point,proto3" json:"point,omitempty"`
 	// The account root (a `CLAUDE_CONFIG_DIR`) the parent's transcript is filed
 	// under: the root the parent's session was spawned under, as the daemon
 	// recorded it. Never empty. Equal to this shim's own root, the fork reads
 	// the parent where it is; different, the parent is imported first.
 	ParentAccountRoot string `protobuf:"bytes,4,opt,name=parent_account_root,json=parentAccountRoot,proto3" json:"parent_account_root,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// EVERY TURN OF THE PARENT THAT WAS ROLLED BACK (RollBackSession): as the
+	// point states them (conversation.v1.ForkCut.rolled_back), else as the daemon
+	// recorded them. The vendor never rewrites its transcript: a parent rolled
+	// back with nothing sent since still ends on the dropped branch, so a `whole`
+	// fork of it would carry the dropped turns. The shim forks such a parent up to
+	// its live end instead, the entry a resume would start from
+	// (StartSessionResume.rolled_back_turns). A point that names a record is cut
+	// there, and refused as `record_absent` when that record follows the prompt of
+	// a turn named here. Empty for a parent never rolled back.
+	RolledBackTurns []*v1.TurnId `protobuf:"bytes,5,rep,name=rolled_back_turns,json=rolledBackTurns,proto3" json:"rolled_back_turns,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *ForkSessionRequest) Reset() {
@@ -116,7 +126,7 @@ func (x *ForkSessionRequest) GetParentWorkspaceDir() string {
 	return ""
 }
 
-func (x *ForkSessionRequest) GetPoint() *ForkPoint {
+func (x *ForkSessionRequest) GetPoint() *v1.ForkPoint {
 	if x != nil {
 		return x.Point
 	}
@@ -128,6 +138,13 @@ func (x *ForkSessionRequest) GetParentAccountRoot() string {
 		return x.ParentAccountRoot
 	}
 	return ""
+}
+
+func (x *ForkSessionRequest) GetRolledBackTurns() []*v1.TurnId {
+	if x != nil {
+		return x.RolledBackTurns
+	}
+	return nil
 }
 
 // THE ARM IS THE OUTCOME.
@@ -288,6 +305,8 @@ type ForkSessionFailure struct {
 	//	*ForkSessionFailure_AlreadyStarted
 	//	*ForkSessionFailure_VendorFailed
 	//	*ForkSessionFailure_ImportFailed
+	//	*ForkSessionFailure_ConversationEmptied
+	//	*ForkSessionFailure_TranscriptUnreadable
 	Cause isForkSessionFailure_Cause `protobuf_oneof:"cause"`
 	// The shim's account, for a human and for logs; never switched on.
 	Detail        string `protobuf:"bytes,6,opt,name=detail,proto3" json:"detail,omitempty"`
@@ -386,6 +405,24 @@ func (x *ForkSessionFailure) GetImportFailed() *ForkSessionImportFailed {
 	return nil
 }
 
+func (x *ForkSessionFailure) GetConversationEmptied() *ForkSessionConversationEmptied {
+	if x != nil {
+		if x, ok := x.Cause.(*ForkSessionFailure_ConversationEmptied); ok {
+			return x.ConversationEmptied
+		}
+	}
+	return nil
+}
+
+func (x *ForkSessionFailure) GetTranscriptUnreadable() *ForkSessionTranscriptUnreadable {
+	if x != nil {
+		if x, ok := x.Cause.(*ForkSessionFailure_TranscriptUnreadable); ok {
+			return x.TranscriptUnreadable
+		}
+	}
+	return nil
+}
+
 func (x *ForkSessionFailure) GetDetail() string {
 	if x != nil {
 		return x.Detail
@@ -404,8 +441,10 @@ type ForkSessionFailure_UnknownSession struct {
 }
 
 type ForkSessionFailure_RecordAbsent struct {
-	// The fork point's record is not in the parent's transcript. NOT
-	// RETRYABLE: the point was named for a different transcript.
+	// The fork point's record is not in the parent's conversation: its
+	// transcript does not hold it, the point having been named for a different
+	// one, or holds it on a branch a rollback dropped. NOT RETRYABLE at that
+	// point.
 	RecordAbsent *ForkSessionRecordAbsent `protobuf:"bytes,2,opt,name=record_absent,json=recordAbsent,proto3,oneof"`
 }
 
@@ -435,6 +474,19 @@ type ForkSessionFailure_ImportFailed struct {
 	ImportFailed *ForkSessionImportFailed `protobuf:"bytes,7,opt,name=import_failed,json=importFailed,proto3,oneof"`
 }
 
+type ForkSessionFailure_ConversationEmptied struct {
+	// The parent was rolled back to before its first turn and nothing was sent
+	// since, so its transcript holds nothing a fork may carry. NOT RETRYABLE
+	// until the parent finishes a turn.
+	ConversationEmptied *ForkSessionConversationEmptied `protobuf:"bytes,8,opt,name=conversation_emptied,json=conversationEmptied,proto3,oneof"`
+}
+
+type ForkSessionFailure_TranscriptUnreadable struct {
+	// The parent was rolled back, and where its conversation ends now could
+	// not be read from its transcript. `detail` carries what was wrong with it.
+	TranscriptUnreadable *ForkSessionTranscriptUnreadable `protobuf:"bytes,9,opt,name=transcript_unreadable,json=transcriptUnreadable,proto3,oneof"`
+}
+
 func (*ForkSessionFailure_UnknownSession) isForkSessionFailure_Cause() {}
 
 func (*ForkSessionFailure_RecordAbsent) isForkSessionFailure_Cause() {}
@@ -446,6 +498,10 @@ func (*ForkSessionFailure_AlreadyStarted) isForkSessionFailure_Cause() {}
 func (*ForkSessionFailure_VendorFailed) isForkSessionFailure_Cause() {}
 
 func (*ForkSessionFailure_ImportFailed) isForkSessionFailure_Cause() {}
+
+func (*ForkSessionFailure_ConversationEmptied) isForkSessionFailure_Cause() {}
+
+func (*ForkSessionFailure_TranscriptUnreadable) isForkSessionFailure_Cause() {}
 
 // The parent's transcript is not under the parent's account root.
 type ForkSessionUnknownSession struct {
@@ -484,7 +540,7 @@ func (*ForkSessionUnknownSession) Descriptor() ([]byte, []int) {
 	return file_shim_v1_endpoint_fork_session_proto_rawDescGZIP(), []int{4}
 }
 
-// The fork point names a record the parent's transcript does not hold.
+// The fork point names a record the parent's conversation does not hold.
 type ForkSessionRecordAbsent struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -670,16 +726,91 @@ func (*ForkSessionImportFailed) Descriptor() ([]byte, []int) {
 	return file_shim_v1_endpoint_fork_session_proto_rawDescGZIP(), []int{9}
 }
 
+// Every turn of the parent's transcript was rolled back.
+type ForkSessionConversationEmptied struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ForkSessionConversationEmptied) Reset() {
+	*x = ForkSessionConversationEmptied{}
+	mi := &file_shim_v1_endpoint_fork_session_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForkSessionConversationEmptied) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForkSessionConversationEmptied) ProtoMessage() {}
+
+func (x *ForkSessionConversationEmptied) ProtoReflect() protoreflect.Message {
+	mi := &file_shim_v1_endpoint_fork_session_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForkSessionConversationEmptied.ProtoReflect.Descriptor instead.
+func (*ForkSessionConversationEmptied) Descriptor() ([]byte, []int) {
+	return file_shim_v1_endpoint_fork_session_proto_rawDescGZIP(), []int{10}
+}
+
+// The parent's transcript could not be read for its live end.
+type ForkSessionTranscriptUnreadable struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ForkSessionTranscriptUnreadable) Reset() {
+	*x = ForkSessionTranscriptUnreadable{}
+	mi := &file_shim_v1_endpoint_fork_session_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ForkSessionTranscriptUnreadable) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ForkSessionTranscriptUnreadable) ProtoMessage() {}
+
+func (x *ForkSessionTranscriptUnreadable) ProtoReflect() protoreflect.Message {
+	mi := &file_shim_v1_endpoint_fork_session_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ForkSessionTranscriptUnreadable.ProtoReflect.Descriptor instead.
+func (*ForkSessionTranscriptUnreadable) Descriptor() ([]byte, []int) {
+	return file_shim_v1_endpoint_fork_session_proto_rawDescGZIP(), []int{11}
+}
+
 var File_shim_v1_endpoint_fork_session_proto protoreflect.FileDescriptor
 
 const file_shim_v1_endpoint_fork_session_proto_rawDesc = "" +
 	"\n" +
-	"#shim/v1/endpoint_fork_session.proto\x12\ashim.v1\x1a$conversation/v1/agent_activity.proto\x1a\x18shim/v1/fork_point.proto\"\xd9\x01\n" +
+	"#shim/v1/endpoint_fork_session.proto\x12\ashim.v1\x1a$conversation/v1/agent_activity.proto\x1a conversation/v1/fork_point.proto\x1a\x1aconversation/v1/turn.proto\"\xa6\x02\n" +
 	"\x12ForkSessionRequest\x127\n" +
 	"\x18parent_vendor_session_id\x18\x01 \x01(\tR\x15parentVendorSessionId\x120\n" +
-	"\x14parent_workspace_dir\x18\x02 \x01(\tR\x12parentWorkspaceDir\x12(\n" +
-	"\x05point\x18\x03 \x01(\v2\x12.shim.v1.ForkPointR\x05point\x12.\n" +
-	"\x13parent_account_root\x18\x04 \x01(\tR\x11parentAccountRoot\"\x91\x01\n" +
+	"\x14parent_workspace_dir\x18\x02 \x01(\tR\x12parentWorkspaceDir\x120\n" +
+	"\x05point\x18\x03 \x01(\v2\x1a.conversation.v1.ForkPointR\x05point\x12.\n" +
+	"\x13parent_account_root\x18\x04 \x01(\tR\x11parentAccountRoot\x12C\n" +
+	"\x11rolled_back_turns\x18\x05 \x03(\v2\x17.conversation.v1.TurnIdR\x0frolledBackTurns\"\x91\x01\n" +
 	"\x13ForkSessionResponse\x127\n" +
 	"\asuccess\x18\x01 \x01(\v2\x1b.shim.v1.ForkSessionSuccessH\x00R\asuccess\x127\n" +
 	"\afailure\x18\x02 \x01(\v2\x1b.shim.v1.ForkSessionFailureH\x00R\afailureB\b\n" +
@@ -687,14 +818,16 @@ const file_shim_v1_endpoint_fork_session_proto_rawDesc = "" +
 	"\x12ForkSessionSuccess\x12*\n" +
 	"\x11vendor_session_id\x18\x01 \x01(\tR\x0fvendorSessionId\x129\n" +
 	"\vparent_book\x18\x02 \x01(\v2\x18.conversation.v1.AgentIdR\n" +
-	"parentBook\"\x87\x04\n" +
+	"parentBook\"\xc6\x05\n" +
 	"\x12ForkSessionFailure\x12M\n" +
 	"\x0funknown_session\x18\x01 \x01(\v2\".shim.v1.ForkSessionUnknownSessionH\x00R\x0eunknownSession\x12G\n" +
 	"\rrecord_absent\x18\x02 \x01(\v2 .shim.v1.ForkSessionRecordAbsentH\x00R\frecordAbsent\x12W\n" +
 	"\x13parent_book_unknown\x18\x03 \x01(\v2%.shim.v1.ForkSessionParentBookUnknownH\x00R\x11parentBookUnknown\x12M\n" +
 	"\x0falready_started\x18\x04 \x01(\v2\".shim.v1.ForkSessionAlreadyStartedH\x00R\x0ealreadyStarted\x12G\n" +
 	"\rvendor_failed\x18\x05 \x01(\v2 .shim.v1.ForkSessionVendorFailedH\x00R\fvendorFailed\x12G\n" +
-	"\rimport_failed\x18\a \x01(\v2 .shim.v1.ForkSessionImportFailedH\x00R\fimportFailed\x12\x16\n" +
+	"\rimport_failed\x18\a \x01(\v2 .shim.v1.ForkSessionImportFailedH\x00R\fimportFailed\x12\\\n" +
+	"\x14conversation_emptied\x18\b \x01(\v2'.shim.v1.ForkSessionConversationEmptiedH\x00R\x13conversationEmptied\x12_\n" +
+	"\x15transcript_unreadable\x18\t \x01(\v2(.shim.v1.ForkSessionTranscriptUnreadableH\x00R\x14transcriptUnreadable\x12\x16\n" +
 	"\x06detail\x18\x06 \x01(\tR\x06detailB\a\n" +
 	"\x05cause\"\x1b\n" +
 	"\x19ForkSessionUnknownSession\"\x19\n" +
@@ -702,7 +835,9 @@ const file_shim_v1_endpoint_fork_session_proto_rawDesc = "" +
 	"\x1cForkSessionParentBookUnknown\"\x1b\n" +
 	"\x19ForkSessionAlreadyStarted\"\x19\n" +
 	"\x17ForkSessionVendorFailed\"\x19\n" +
-	"\x17ForkSessionImportFailedB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
+	"\x17ForkSessionImportFailed\" \n" +
+	"\x1eForkSessionConversationEmptied\"!\n" +
+	"\x1fForkSessionTranscriptUnreadableB\x1dZ\x1bzettel/proto/shim/v1;shimv1b\x06proto3"
 
 var (
 	file_shim_v1_endpoint_fork_session_proto_rawDescOnce sync.Once
@@ -716,37 +851,43 @@ func file_shim_v1_endpoint_fork_session_proto_rawDescGZIP() []byte {
 	return file_shim_v1_endpoint_fork_session_proto_rawDescData
 }
 
-var file_shim_v1_endpoint_fork_session_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_shim_v1_endpoint_fork_session_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
 var file_shim_v1_endpoint_fork_session_proto_goTypes = []any{
-	(*ForkSessionRequest)(nil),           // 0: shim.v1.ForkSessionRequest
-	(*ForkSessionResponse)(nil),          // 1: shim.v1.ForkSessionResponse
-	(*ForkSessionSuccess)(nil),           // 2: shim.v1.ForkSessionSuccess
-	(*ForkSessionFailure)(nil),           // 3: shim.v1.ForkSessionFailure
-	(*ForkSessionUnknownSession)(nil),    // 4: shim.v1.ForkSessionUnknownSession
-	(*ForkSessionRecordAbsent)(nil),      // 5: shim.v1.ForkSessionRecordAbsent
-	(*ForkSessionParentBookUnknown)(nil), // 6: shim.v1.ForkSessionParentBookUnknown
-	(*ForkSessionAlreadyStarted)(nil),    // 7: shim.v1.ForkSessionAlreadyStarted
-	(*ForkSessionVendorFailed)(nil),      // 8: shim.v1.ForkSessionVendorFailed
-	(*ForkSessionImportFailed)(nil),      // 9: shim.v1.ForkSessionImportFailed
-	(*ForkPoint)(nil),                    // 10: shim.v1.ForkPoint
-	(*v1.AgentId)(nil),                   // 11: conversation.v1.AgentId
+	(*ForkSessionRequest)(nil),              // 0: shim.v1.ForkSessionRequest
+	(*ForkSessionResponse)(nil),             // 1: shim.v1.ForkSessionResponse
+	(*ForkSessionSuccess)(nil),              // 2: shim.v1.ForkSessionSuccess
+	(*ForkSessionFailure)(nil),              // 3: shim.v1.ForkSessionFailure
+	(*ForkSessionUnknownSession)(nil),       // 4: shim.v1.ForkSessionUnknownSession
+	(*ForkSessionRecordAbsent)(nil),         // 5: shim.v1.ForkSessionRecordAbsent
+	(*ForkSessionParentBookUnknown)(nil),    // 6: shim.v1.ForkSessionParentBookUnknown
+	(*ForkSessionAlreadyStarted)(nil),       // 7: shim.v1.ForkSessionAlreadyStarted
+	(*ForkSessionVendorFailed)(nil),         // 8: shim.v1.ForkSessionVendorFailed
+	(*ForkSessionImportFailed)(nil),         // 9: shim.v1.ForkSessionImportFailed
+	(*ForkSessionConversationEmptied)(nil),  // 10: shim.v1.ForkSessionConversationEmptied
+	(*ForkSessionTranscriptUnreadable)(nil), // 11: shim.v1.ForkSessionTranscriptUnreadable
+	(*v1.ForkPoint)(nil),                    // 12: conversation.v1.ForkPoint
+	(*v1.TurnId)(nil),                       // 13: conversation.v1.TurnId
+	(*v1.AgentId)(nil),                      // 14: conversation.v1.AgentId
 }
 var file_shim_v1_endpoint_fork_session_proto_depIdxs = []int32{
-	10, // 0: shim.v1.ForkSessionRequest.point:type_name -> shim.v1.ForkPoint
-	2,  // 1: shim.v1.ForkSessionResponse.success:type_name -> shim.v1.ForkSessionSuccess
-	3,  // 2: shim.v1.ForkSessionResponse.failure:type_name -> shim.v1.ForkSessionFailure
-	11, // 3: shim.v1.ForkSessionSuccess.parent_book:type_name -> conversation.v1.AgentId
-	4,  // 4: shim.v1.ForkSessionFailure.unknown_session:type_name -> shim.v1.ForkSessionUnknownSession
-	5,  // 5: shim.v1.ForkSessionFailure.record_absent:type_name -> shim.v1.ForkSessionRecordAbsent
-	6,  // 6: shim.v1.ForkSessionFailure.parent_book_unknown:type_name -> shim.v1.ForkSessionParentBookUnknown
-	7,  // 7: shim.v1.ForkSessionFailure.already_started:type_name -> shim.v1.ForkSessionAlreadyStarted
-	8,  // 8: shim.v1.ForkSessionFailure.vendor_failed:type_name -> shim.v1.ForkSessionVendorFailed
-	9,  // 9: shim.v1.ForkSessionFailure.import_failed:type_name -> shim.v1.ForkSessionImportFailed
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	12, // 0: shim.v1.ForkSessionRequest.point:type_name -> conversation.v1.ForkPoint
+	13, // 1: shim.v1.ForkSessionRequest.rolled_back_turns:type_name -> conversation.v1.TurnId
+	2,  // 2: shim.v1.ForkSessionResponse.success:type_name -> shim.v1.ForkSessionSuccess
+	3,  // 3: shim.v1.ForkSessionResponse.failure:type_name -> shim.v1.ForkSessionFailure
+	14, // 4: shim.v1.ForkSessionSuccess.parent_book:type_name -> conversation.v1.AgentId
+	4,  // 5: shim.v1.ForkSessionFailure.unknown_session:type_name -> shim.v1.ForkSessionUnknownSession
+	5,  // 6: shim.v1.ForkSessionFailure.record_absent:type_name -> shim.v1.ForkSessionRecordAbsent
+	6,  // 7: shim.v1.ForkSessionFailure.parent_book_unknown:type_name -> shim.v1.ForkSessionParentBookUnknown
+	7,  // 8: shim.v1.ForkSessionFailure.already_started:type_name -> shim.v1.ForkSessionAlreadyStarted
+	8,  // 9: shim.v1.ForkSessionFailure.vendor_failed:type_name -> shim.v1.ForkSessionVendorFailed
+	9,  // 10: shim.v1.ForkSessionFailure.import_failed:type_name -> shim.v1.ForkSessionImportFailed
+	10, // 11: shim.v1.ForkSessionFailure.conversation_emptied:type_name -> shim.v1.ForkSessionConversationEmptied
+	11, // 12: shim.v1.ForkSessionFailure.transcript_unreadable:type_name -> shim.v1.ForkSessionTranscriptUnreadable
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_shim_v1_endpoint_fork_session_proto_init() }
@@ -754,7 +895,6 @@ func file_shim_v1_endpoint_fork_session_proto_init() {
 	if File_shim_v1_endpoint_fork_session_proto != nil {
 		return
 	}
-	file_shim_v1_fork_point_proto_init()
 	file_shim_v1_endpoint_fork_session_proto_msgTypes[1].OneofWrappers = []any{
 		(*ForkSessionResponse_Success)(nil),
 		(*ForkSessionResponse_Failure)(nil),
@@ -766,6 +906,8 @@ func file_shim_v1_endpoint_fork_session_proto_init() {
 		(*ForkSessionFailure_AlreadyStarted)(nil),
 		(*ForkSessionFailure_VendorFailed)(nil),
 		(*ForkSessionFailure_ImportFailed)(nil),
+		(*ForkSessionFailure_ConversationEmptied)(nil),
+		(*ForkSessionFailure_TranscriptUnreadable)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -773,7 +915,7 @@ func file_shim_v1_endpoint_fork_session_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shim_v1_endpoint_fork_session_proto_rawDesc), len(file_shim_v1_endpoint_fork_session_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   10,
+			NumMessages:   12,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -37,6 +37,8 @@ import "zettel/v1/endpoint_adjust_feed_text_scale.proto";
 import "zettel/v1/endpoint_set_feed_text_scale.proto";
 import "zettel/v1/endpoint_set_sidebar_text_scale.proto";
 import "zettel/v1/endpoint_accept_handed_workspace.proto";
+import "zettel/v1/endpoint_hold_fork_point.proto";
+import "zettel/v1/endpoint_release_fork_point.proto";
 import "zettel/v1/endpoint_adopt_host_workspace.proto";
 import "zettel/v1/endpoint_adopt_web_workspace.proto";
 import "zettel/v1/endpoint_answer_cold_gate.proto";
@@ -762,6 +764,13 @@ service Zettel {
   // An older daemon's announcement to the newest that it is about to move a
   // workspace there. See endpoint_accept_handed_workspace.proto.
   rpc AcceptHandedWorkspace(AcceptHandedWorkspaceRequest) returns (AcceptHandedWorkspaceResponse);
+
+  // The daemon making a fork asks the daemon serving the fork's parent where it
+  // ends, holding the parent meanwhile. See endpoint_hold_fork_point.proto.
+  rpc HoldForkPoint(HoldForkPointRequest) returns (stream HoldForkPointResponse);
+
+  // Ends a hold HoldForkPoint took. See endpoint_release_fork_point.proto.
+  rpc ReleaseForkPoint(ReleaseForkPointRequest) returns (ReleaseForkPointResponse);
 
   // Every slash command the workspace's agent runtime answers, for the
   // composer's completion. See endpoint_list_slash_commands.proto.

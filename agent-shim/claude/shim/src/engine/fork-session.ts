@@ -23,13 +23,30 @@
  * growing under its own root, and the daemon's port of that conversation
  * between accounts refuses a destination that already exists.
  */
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, constants as fsConstants } from "node:fs";
+import {
+  closeSync,
+  copyFileSync,
+  cpSync,
+  existsSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  statSync,
+  constants as fsConstants,
+} from "node:fs";
 import path from "node:path";
-import type { shimv1 } from "../proto.js";
+import type { conversationv1 } from "../proto.js";
 import { bindLog } from "../log.js";
 import { workspaceLockKey } from "../locks.js";
 
 import { createAgentIdentityStore } from "./identity.js";
+import { createTranscriptIndex, liveEnd, readLiveChain } from "./rollback.js";
 import { rewriteTranscript, sessionDirOf } from "./transcript-rewrite.js";
 import { transcriptPath } from "./vendor-paths.js";
 
@@ -69,14 +86,23 @@ export interface ForkSessionAsk {
   readonly parentWorkspaceDir: string;
   /** The account root the parent's transcript is filed under. */
   readonly parentAccountRoot: string;
-  readonly point: shimv1.ForkPoint;
+  readonly point: conversationv1.ForkPoint;
+  /** The derived prompt uuids of the parent's rolled-back turns. */
+  readonly rolledBackPromptUuids: ReadonlySet<string>;
 }
 
 /** What became of one fork. THE KIND IS THE OUTCOME. */
 export type ForkSessionOutcome =
   | { readonly kind: "forked"; readonly vendorSessionId: string; readonly parentBook: string }
   | {
-      readonly kind: "unknown_session" | "record_absent" | "parent_book_unknown" | "vendor_failed" | "import_failed";
+      readonly kind:
+        | "unknown_session"
+        | "record_absent"
+        | "conversation_emptied"
+        | "transcript_unreadable"
+        | "parent_book_unknown"
+        | "vendor_failed"
+        | "import_failed";
       readonly detail: string;
     };
 
@@ -101,8 +127,48 @@ export interface ForkableRecord {
 
 /** Every forkable record in `file`, in file order. */
 export function forkableRecords(file: string): ForkableRecord[] {
+  return forkableIn(readFileSync(file, "utf8"));
+}
+
+/** How much of a transcript's end {@link lastForkableRecord} reads at first. */
+const TAIL_BYTES = 64 * 1024;
+
+/**
+ * The uuid of the last forkable record in `file`, or absence when it holds none
+ * or does not exist. It reads back from the end, so a long transcript costs its
+ * tail alone.
+ */
+export function lastForkableRecord(file: string): string | undefined {
+  if (!existsSync(file)) return undefined;
+  const fd = openSync(file, "r");
+  try {
+    let start = fstatSync(fd).size;
+    let held: Buffer = Buffer.alloc(0);
+    while (start > 0) {
+      // As much again as is held, so one very long line is not copied over and over.
+      const length = Math.min(Math.max(TAIL_BYTES, held.length), start);
+      start -= length;
+      const chunk = Buffer.alloc(length);
+      const got = readSync(fd, chunk, 0, length, start);
+      if (got !== length) throw new Error(`fork session: read ${got} of ${length} bytes at ${start} of ${file}`);
+      held = Buffer.concat([chunk, held]);
+      // The first line held may have begun before START: it waits for the rest.
+      const from = start === 0 ? 0 : held.indexOf(0x0a) + 1;
+      if (start > 0 && from === 0) continue;
+      const last = forkableIn(held.toString("utf8", from)).at(-1);
+      if (last !== undefined) return last.uuid;
+      held = held.subarray(0, from);
+    }
+    return undefined;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Every forkable record in a transcript's `text`, in order. */
+function forkableIn(text: string): ForkableRecord[] {
   const records: ForkableRecord[] = [];
-  for (const line of readFileSync(file, "utf8").split("\n")) {
+  for (const line of text.split("\n")) {
     const trimmed = line.trim();
     if (trimmed === "") continue;
     let record: unknown;
@@ -113,7 +179,9 @@ export function forkableRecords(file: string): ForkableRecord[] {
       // own reader skips it, so skipping is faithful, not lenient.
       continue;
     }
-    const { type, uuid, attachment } = record as { type?: unknown; uuid?: unknown; attachment?: unknown };
+    const { type, uuid, attachment, isSidechain } = record as { type?: unknown; uuid?: unknown; attachment?: unknown; isSidechain?: unknown };
+    // THE VENDOR'S FORK DROPS A SIDECHAIN RECORD, so it can never be cut at one.
+    if (isSidechain === true) continue;
     if (typeof type === "string" && FORKABLE_TYPES.has(type) && typeof uuid === "string" && uuid !== "") {
       const queuedSend = queuedCommandSource(type, attachment);
       records.push(queuedSend === undefined ? { uuid } : { uuid, queuedSend });
@@ -209,7 +277,7 @@ function upToBefore(
  */
 export function resolveUpTo(
   records: readonly ForkableRecord[],
-  point: shimv1.ForkPoint,
+  point: conversationv1.ForkPoint,
 ): ResolvedUpTo {
   switch (point.extent.case) {
     case "whole":
@@ -231,6 +299,66 @@ export function resolveUpTo(
   throw new Error("fork session: a fork point with no extent reached the engine");
 }
 
+/** Where a fork's copy of a parent's transcript ends, or why it is not made. */
+type ForkEnd =
+  | { readonly kind: "ok"; readonly upTo: string | undefined }
+  | { readonly kind: "record_absent" | "conversation_emptied" | "transcript_unreadable"; readonly detail: string };
+
+/**
+ * The last record the fork carries of the transcript at `parentFile`: where the
+ * ask's point says, and for a `whole` point of a parent that was rolled back,
+ * the parent's live end (engine/rollback.ts, {@link readLiveChain}), because its
+ * transcript may still end on the branch a rollback dropped.
+ *
+ * A NAMED RECORD IS HELD TO THE SAME RULE: one whose own chain holds a
+ * rolled-back prompt lies on a dropped branch, and is refused. A parent's shim
+ * of a build before the fork point followed a rollback can name one.
+ *
+ * A refusal is recorded here, but for a chain engine/rollback.ts could not walk,
+ * which records that itself.
+ */
+function forkEnd(parentFile: string, ask: ForkSessionAsk, asked: Record<string, string>): ForkEnd {
+  const context = { ...asked, parent_transcript: parentFile };
+  const unread = (read: { readonly kind: "no_transcript" } | { readonly kind: "unreadable"; readonly detail: string }): ForkEnd => {
+    if (read.kind === "unreadable") return { kind: "transcript_unreadable", detail: read.detail };
+    const detail = `the transcript at ${parentFile} went away while it was read`;
+    LOGGER.error({ ...context, cause: detail }, "the fork was refused: the parent transcript went away while its rollbacks were read");
+    return { kind: "transcript_unreadable", detail };
+  };
+  if (ask.point.extent.case !== "whole" || ask.rolledBackPromptUuids.size === 0) {
+    const upTo = resolveUpTo(forkableRecords(parentFile), ask.point);
+    if (upTo.kind === "absent") {
+      LOGGER.error({ ...context, cause: upTo.detail }, "the fork was refused: the fork point is not in the parent transcript");
+      return { kind: "record_absent", detail: upTo.detail };
+    }
+    if (upTo.upTo === undefined || ask.rolledBackPromptUuids.size === 0) return upTo;
+    const named = createTranscriptIndex(parentFile).read(upTo.upTo);
+    if (named.kind !== "ok") return unread(named);
+    const passed = liveEnd(named.transcript, ask.rolledBackPromptUuids);
+    if (passed.kind === "whole") return upTo;
+    const detail = `the fork point's record ${upTo.upTo} is on a branch a rollback dropped (prompt ${passed.promptUuid})`;
+    LOGGER.error({ ...context, cause: detail }, "the fork was refused: the fork point is on a branch a rollback dropped");
+    return { kind: "record_absent", detail };
+  }
+  const read = readLiveChain(createTranscriptIndex(parentFile), ask.rolledBackPromptUuids);
+  if (read.kind !== "ok") return unread(read);
+  switch (read.end.kind) {
+    case "whole":
+      return { kind: "ok", upTo: undefined };
+    case "cut":
+      LOGGER.info(
+        { ...context, prompt_uuid: read.end.promptUuid, up_to: read.end.forkPoint },
+        "the fork ends at the parent's rollback: its transcript still ends on the branch the rollback dropped",
+      );
+      return { kind: "ok", upTo: read.end.forkPoint };
+    case "empty": {
+      const detail = `the parent was rolled back to before its first turn (prompt ${read.end.promptUuid} opens its transcript)`;
+      LOGGER.error({ ...context, cause: detail }, "the fork was refused: the parent was rolled back to empty");
+      return { kind: "conversation_emptied", detail };
+    }
+  }
+}
+
 /** Make the fork, or answer why not. */
 export async function forkSession(deps: ForkSessionDeps, ask: ForkSessionAsk): Promise<ForkSessionOutcome> {
   const context = {
@@ -245,11 +373,8 @@ export async function forkSession(deps: ForkSessionDeps, ask: ForkSessionAsk): P
     LOGGER.error({ ...context, parent_transcript: parentFile, detail }, "the fork was refused: no parent transcript under the parent's account root");
     return { kind: "unknown_session", detail };
   }
-  const upTo = resolveUpTo(forkableRecords(parentFile), ask.point);
-  if (upTo.kind === "absent") {
-    LOGGER.error({ ...context, parent_transcript: parentFile, cause: upTo.detail }, "the fork was refused: the fork point is not in the parent transcript");
-    return { kind: "record_absent", detail: upTo.detail };
-  }
+  const end = forkEnd(parentFile, ask, context);
+  if (end.kind !== "ok") return end;
   const parentBook = await createAgentIdentityStore(deps.stateDir, workspaceLockKey(ask.parentWorkspaceDir)).read();
   if (parentBook === undefined) {
     const detail = `no persisted identity for ${ask.parentWorkspaceDir}`;
@@ -273,7 +398,7 @@ export async function forkSession(deps: ForkSessionDeps, ask: ForkSessionAsk): P
     );
   }
   try {
-    return await forkImported(deps, ask, context, upTo.upTo, parentBook);
+    return await forkImported(deps, ask, context, end.upTo, parentBook);
   } finally {
     if (imported !== undefined) removeImport(imported, context);
   }

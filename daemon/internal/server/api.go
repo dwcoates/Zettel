@@ -119,6 +119,14 @@ type Deps struct {
 	// session a subagent fork reads it from
 	// (zettel.v1.WorkspaceContextOriginSubagent).
 	SubagentMakers SubagentMakers
+	// ForkPoints backs HoldForkPoint: what this daemon answers another one
+	// making a fork of a workspace served here.
+	ForkPoints ForkPoints
+	// TurnEnds answers the turn-end latches HoldForkPoint's wait stands on.
+	TurnEnds workspace.TurnEnds
+	// ForkHoldBound bounds one held parent; zero means
+	// workspace.DefaultForkHoldBound.
+	ForkHoldBound time.Duration
 	// Drain backs UpdateShutdownSchedule.
 	Drain drain.Controller
 	// Rollout backs AdoptHostWorkspace and AdoptWebWorkspace.
@@ -419,6 +427,9 @@ type server struct {
 
 	mux http.Handler
 
+	// forkHolds are the parents held for other daemons' forks.
+	forkHolds forkHolds
+
 	// life is cancelled by Close, which is what ends every open stream.
 	life   context.Context
 	cancel context.CancelFunc
@@ -681,6 +692,10 @@ func New(deps Deps) (Server, error) {
 		return nil, missing("a prompt queue")
 	case deps.Verbs == nil:
 		return nil, missing("the workspace verbs")
+	case deps.ForkPoints == nil:
+		return nil, missing("the fork points")
+	case deps.TurnEnds == nil:
+		return nil, missing("the turn ends")
 	case deps.Retarget == nil:
 		return nil, missing("the retarget operation")
 	case deps.Watcher == nil:

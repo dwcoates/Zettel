@@ -709,6 +709,52 @@ func (d *deliveryForwarder) Exclusively(ctx context.Context, ws ids.WorkspaceID,
 	return queue.Exclusively(ctx, ws, what, perform)
 }
 
+// forkPeersForwarder carries the fleet's forks to the peers that reach the
+// daemon serving a fork's parent: they stand on the rollout controller, which
+// is built after the fleet, and a fork is made only at a create or a bring-up,
+// after both exist. One asked for earlier is a boot-order defect and fails.
+type forkPeersForwarder struct {
+	lateBound[workspace.ForkPeers]
+}
+
+var errForkPeersUnbound = errors.New("zettel: a fork was made before the fork peers were built")
+
+// ServedBy answers the other daemon that serves WS, empty for this one.
+func (f *forkPeersForwarder) ServedBy(ctx context.Context, ws ids.WorkspaceID) (string, error) {
+	peers, ok := f.load()
+	if !ok {
+		return "", errForkPeersUnbound
+	}
+	return peers.ServedBy(ctx, ws)
+}
+
+// Probe asks the daemon at ADDRESS whether a fork of PARENT could be made.
+func (f *forkPeersForwarder) Probe(ctx context.Context, address string, parent ids.WorkspaceID) error {
+	peers, ok := f.load()
+	if !ok {
+		return errForkPeersUnbound
+	}
+	return peers.Probe(ctx, address, parent)
+}
+
+// Hold runs USE while the daemon at ADDRESS holds PARENT.
+func (f *forkPeersForwarder) Hold(ctx context.Context, address string, parent ids.WorkspaceID, use workspace.ForkUse) error {
+	peers, ok := f.load()
+	if !ok {
+		return errForkPeersUnbound
+	}
+	return peers.Hold(ctx, address, parent, use)
+}
+
+// Await returns once the daemon at ADDRESS has seen PARENT finish a turn.
+func (f *forkPeersForwarder) Await(ctx context.Context, address string, parent ids.WorkspaceID) error {
+	peers, ok := f.load()
+	if !ok {
+		return errForkPeersUnbound
+	}
+	return peers.Await(ctx, address, parent)
+}
+
 // vendorServesForwarder carries the footer's vendor-serves edge
 // (footer.WithVendorServes) to the prompt queue, which is built after the
 // footer. An edge before the queue is bound is a wiring defect, said at ERROR:

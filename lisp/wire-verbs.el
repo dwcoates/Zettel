@@ -669,8 +669,8 @@ The one-shot\='s context workspace is not in the daemon\='s registry."
 
 (defun zettel-workspace-wire-decode-create-workspace-fork-source-has-no-finished-turn (json)
   "Decode CreateWorkspaceForkSourceHasNoFinishedTurn from JSON into
-\(:workspace REF).  The fork source workspace is still in its
-conversation\='s first turn, so a fork of it would carry nothing."
+\(:workspace REF).  The fork source workspace has no finished
+turn, so a fork of it would carry nothing."
   (zettel-workspace-wire-verbs--decode-ref-arm "CreateWorkspaceForkSourceHasNoFinishedTurn" 'workspace json))
 
 (defun zettel-workspace-wire-decode-create-workspace-name-reserved (json)

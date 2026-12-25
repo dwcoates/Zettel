@@ -409,20 +409,10 @@ func (v *verbs) requesterTurnHold(turn *requesterTurnInFlight) holdReason {
 	return holdReason{
 		cause:  "requester_turn",
 		fields: dlog.Context{"requester": string(turn.requester)},
-		latch: func(ctx context.Context, log dlog.Logger) <-chan struct{} {
-			// THE LATCH IS TAKEN, THEN THE TURN IS LOOKED AT AGAIN: a turn
-			// that ended after the attempt looked, and before the latch was
-			// taken, would otherwise never release it.
-			latch := v.deps.TurnEnds.Next(turn.requester)
-			if err := v.deps.Sessions.ProbeForkPoint(ctx, log, turn.requester); !errors.Is(err, ErrForkNothingFinished) {
-				log.Info(opPendingCreate, "the requester's first turn ended before the create was held; it resumes at once", dlog.Context{
-					"requester": string(turn.requester), "probe": errText(err),
-				})
-				done := make(chan struct{})
-				close(done)
-				return done
-			}
-			return latch
+		latch: func(_ context.Context, log dlog.Logger) <-chan struct{} {
+			// The daemon serving the requester sees its turn end, which may
+			// not be this one.
+			return v.deps.Sessions.ForkableLatch(v.deps.Lifetime, log, turn.requester, v.deps.TurnEnds)
 		},
 		answer: func(id PendingCreateID) error {
 			return &RequesterTurnWaitError{ID: id, Requester: turn.requester}

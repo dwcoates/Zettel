@@ -812,3 +812,43 @@ func TestTheGatherVerbsAreServedAsUnaries(t *testing.T) {
 		})
 	}
 }
+
+// TestAnRpcEmacsNeverCallsIsRecordedAndRefused pins the refusal the launcher's
+// rpcs and the daemon-to-daemon ones share: recorded, then unimplemented,
+// saying whose the rpc is.
+func TestAnRpcEmacsNeverCallsIsRecordedAndRefused(t *testing.T) {
+	cases := []struct {
+		method string
+		call   func(context.Context, *fakeServer) error
+		whose  string
+	}{
+		{method: "ReportDesktopBannerClicked", whose: "is the launcher's", call: func(ctx context.Context, s *fakeServer) error {
+			_, err := s.ReportDesktopBannerClicked(ctx, connect.NewRequest(&zettelv1.ReportDesktopBannerClickedRequest{}))
+			return err
+		}},
+		{method: "HoldForkPoint", whose: "is one daemon's to ask of another", call: func(ctx context.Context, s *fakeServer) error {
+			return s.HoldForkPoint(ctx, connect.NewRequest(&zettelv1.HoldForkPointRequest{}), nil)
+		}},
+		{method: "ReleaseForkPoint", whose: "is one daemon's to ask of another", call: func(ctx context.Context, s *fakeServer) error {
+			_, err := s.ReleaseForkPoint(ctx, connect.NewRequest(&zettelv1.ReleaseForkPointRequest{}))
+			return err
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.method, func(t *testing.T) {
+			// Arrange.
+			server := newFakeServer()
+
+			// Act.
+			err := tc.call(context.Background(), server)
+
+			// Assert.
+			if connect.CodeOf(err) != connect.CodeUnimplemented || !strings.Contains(err.Error(), tc.method+" "+tc.whose) {
+				t.Fatalf("%s = %v, want unimplemented saying it %s", tc.method, err, tc.whose)
+			}
+			if calls := server.recordedCalls(); len(calls) != 1 || calls[0].Method != tc.method {
+				t.Fatalf("recorded calls = %+v, want the one call", calls)
+			}
+		})
+	}
+}

@@ -45,6 +45,7 @@ import (
 	"zettel/daemon/internal/externalbrowser"
 	"zettel/daemon/internal/features"
 	"zettel/daemon/internal/foldsweep"
+	"zettel/daemon/internal/forkpeer"
 	"zettel/daemon/internal/gather"
 	"zettel/daemon/internal/gitclient"
 	"zettel/daemon/internal/gnsauth"
@@ -902,6 +903,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 
 	history := &historyForwarder{}
 	deliveries := &deliveryForwarder{}
+	forkPeers := &forkPeersForwarder{}
 	feedResolver, err := feed.New(feed.Deps{
 		Log:      p.Surfaces,
 		Instance: p.Instance,
@@ -1313,6 +1315,9 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		// A FORK IS MADE while its parent's deliveries are held, through the
 		// queue built below (forward.go).
 		Deliveries: deliveries,
+		// A FORK'S PARENT MAY BE SERVED BY ANOTHER DAEMON, which is then asked
+		// for the fork point (internal/forkpeer).
+		ForkPeers: forkPeers,
 		// A CHAT THREAD'S SESSION runs under the corpus's chat brief, read at
 		// every start.
 		ChatSystemPrompt: workspace.ChatSystemPrompt(paths.PromptsDir),
@@ -1569,6 +1574,11 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A DEATH A WAIT FOR ANOTHER DAEMON'S EXIT REAPS is recorded and checked as a
+	// boot's is.
+	recordDeath := func(death daemonaddr.Death) {
+		deathsReaped(p.Layout.LogsDir(), deployCheck, log, p.HostBoot, death)
+	}
 	rolloutController, err := rollout.New(rollout.Deps{
 		HotReload:               hotReload,
 		Creates:                 creates,
@@ -1649,9 +1659,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			return live, err
 		},
 		AwaitElders: func(ctx context.Context, elders []string) error {
-			return daemonaddr.AwaitGone(ctx, p.Layout.DaemonAddr(), elders, func(death daemonaddr.Death) {
-				deathsReaped(p.Layout.LogsDir(), deployCheck, log, p.HostBoot, death)
-			})
+			return daemonaddr.AwaitGone(ctx, p.Layout.DaemonAddr(), elders, recordDeath)
 		},
 		ShimBuild: shimBundle.Build,
 		ColdGate:  fleet.RaiseColdGate,
@@ -1676,6 +1684,22 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		return nil, fmt.Errorf("zettel: build the rollout controller: %w", err)
 	}
 	rolloutRef.bind(rolloutController)
+	// A FORK OF A WORKSPACE ANOTHER DAEMON SERVES is pointed and held there.
+	peers, err := forkpeer.New(forkpeer.Deps{
+		Serving: rolloutController,
+		ServingElsewhere: func(ctx context.Context, ws ids.WorkspaceID) (string, bool, error) {
+			return servingElsewhere(ctx, p.DB, p.Layout.DaemonAddr(), p.Instance, ws)
+		},
+		AwaitLeft: func(ctx context.Context, ws ids.WorkspaceID, address string) error {
+			return awaitServingLeft(ctx, p.DB, p.Layout.DaemonAddr(), ws, address, recordDeath)
+		},
+		Client: h2cclient.Client(),
+		Log:    log,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("zettel: build the fork peers: %w", err)
+	}
+	forkPeers.bind(peers)
 	// ONLY THE DAEMON THAT SERVES A SUBSCRIBER RETIRES ITS WAITING NOTICE.
 	servedHolds := promptroute.NewHolds(queue, rolloutController, log)
 	holdsRef.bind(servedHolds)
@@ -2337,6 +2361,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			InstanceAddress: func(instance ids.InstanceID) (string, bool, error) {
 				return instanceAddress(p.Layout.DaemonAddr(), instance)
 			},
+			ForkPoints:   fleet,
+			TurnEnds:     turnEnds,
 			ColdGateOf:   fleet.StandingColdGate,
 			AwaitTurnEnd: fleet.AwaitTurnEnd,
 			Creates:      creates,

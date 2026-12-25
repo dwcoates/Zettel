@@ -188,8 +188,8 @@ func (c *fakeClient) GetForkPoint(context.Context, *shimv1.GetForkPointRequest) 
 	if c.forkPoint != nil {
 		return c.forkPoint, nil
 	}
-	return &shimv1.GetForkPointResponse{Result: &shimv1.GetForkPointResponse_Success{Success: &shimv1.GetForkPointSuccess{
-		Point:   &shimv1.ForkPoint{Extent: &shimv1.ForkPoint_Whole{Whole: &shimv1.ForkPointWhole{}}},
+	return &shimv1.GetForkPointResponse{Result: &shimv1.GetForkPointResponse_Success{Success: &conversationv1.ForkCut{
+		Point:   &conversationv1.ForkPoint{Extent: &conversationv1.ForkPoint_Whole{Whole: &conversationv1.ForkPointWhole{}}},
 		Through: &conversationv1.ConversationThrough{AtMs: 1},
 	}}}, nil
 }
@@ -843,6 +843,9 @@ type fleetFixture struct {
 	chatPromptErr error
 	// deliveries is the fleet's delivery exclusion, recording each hold.
 	deliveries fakeDeliveries
+	// forkPeers reaches the daemons serving a fork's parent elsewhere; by
+	// default every workspace is served here.
+	forkPeers fakeForkPeers
 	// probeSequence, when set, is answered by the lock probe in order before
 	// probeState; probes counts every probe.
 	probeSequence []sessionlock.State
@@ -1190,6 +1193,7 @@ func newFleetFixtureBoundedAt(t *testing.T, adoptBound time.Duration) *fleetFixt
 			return ctx.Err()
 		},
 		Deliveries: &f.deliveries,
+		ForkPeers:  &f.forkPeers,
 		PublishHost: func(ws ids.WorkspaceID) {
 			f.hostPublished = append(f.hostPublished, ws)
 		},

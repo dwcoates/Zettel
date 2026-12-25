@@ -69,6 +69,7 @@ import (
 	"zettel/daemon/internal/streamslot"
 	"zettel/daemon/internal/subagentmaker"
 	"zettel/daemon/internal/testcases"
+	"zettel/daemon/internal/turnlatch"
 	"zettel/daemon/internal/unconfigured/unconfiguredtest"
 	"zettel/daemon/internal/vendorspend"
 	"zettel/daemon/internal/workspace"
@@ -3081,11 +3082,15 @@ type harness struct {
 	Verbs     *fakeVerbs
 	// Watcher is the Watcher behind its passthrough; Remotes reads a
 	// workspace's origin.
-	Watcher  *fakeWatcher
-	Remotes  *fakeRemotes
-	Creates  *creategate.Gate
-	Retarget *fakeRetarget
-	Prompts  *fakePrompts
+	Watcher *fakeWatcher
+	Remotes *fakeRemotes
+	// ForkPoints answers about the fork parents this daemon serves, and
+	// ForkTurnEnds is the latches a wait on one is taken from.
+	ForkPoints   *fakeForkPoints
+	ForkTurnEnds *turnlatch.Latches
+	Creates      *creategate.Gate
+	Retarget     *fakeRetarget
+	Prompts      *fakePrompts
 	// Stages is what every SubmitPrompt recorded of its stages.
 	Stages   *fakeStages
 	Chat     *fakeChat
@@ -3276,38 +3281,40 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		DB: &fakeDB{workspaces: map[ids.WorkspaceID]wsm.Workspace{
 			testWorkspaceID: {ID: testWorkspaceID, Dir: testWorkspaceDir, Name: "test"},
 		}},
-		Ownership:  &fakeOwnership{standing: workspace.StandingOwned},
-		Verbs:      &fakeVerbs{},
-		Watcher:    &fakeWatcher{},
-		Remotes:    &fakeRemotes{},
-		Creates:    creategate.New(),
-		Retarget:   &fakeRetarget{},
-		Prompts:    &fakePrompts{},
-		Stages:     &fakeStages{},
-		Turns:      &fakeTurns{},
-		Queue:      &fakeQueue{},
-		Merge:      &fakeMerge{},
-		Metrics:    &fakeMetrics{},
-		Makers:     &fakeMakers{},
-		Drain:      &fakeDrain{},
-		Rollout:    &fakeRollout{},
-		Deployer:   &fakeDeployer{},
-		Health:     &fakeHealth{},
-		Facts:      &fakeSessionFacts{facts: map[ids.WorkspaceID]HostFacts{}},
-		Login:      &fakeLogin{},
-		Feed:       &fakeFeed{},
-		Images:     &fakeImageSources{},
-		Footer:     &fakeFooter{},
-		Topbar:     &fakeTopbar{},
-		Sidebar:    &fakeSidebar{},
-		Memory:     &fakeMemory{},
-		Chat:       &fakeChat{},
-		Gathers:    &fakeGathers{},
-		Surfaces:   &fakeSurfaces{},
-		Focus:      desktopnotify.NewFocus(dlog.NewTestLogger()),
-		Emacs:      &fakeEmacsMeasure{},
-		Banners:    &fakeBanners{},
-		WebappDist: dist,
+		Ownership:    &fakeOwnership{standing: workspace.StandingOwned},
+		Verbs:        &fakeVerbs{},
+		Watcher:      &fakeWatcher{},
+		Remotes:      &fakeRemotes{},
+		Creates:      creategate.New(),
+		Retarget:     &fakeRetarget{},
+		ForkPoints:   &fakeForkPoints{},
+		ForkTurnEnds: turnlatch.New(),
+		Prompts:      &fakePrompts{},
+		Stages:       &fakeStages{},
+		Turns:        &fakeTurns{},
+		Queue:        &fakeQueue{},
+		Merge:        &fakeMerge{},
+		Metrics:      &fakeMetrics{},
+		Makers:       &fakeMakers{},
+		Drain:        &fakeDrain{},
+		Rollout:      &fakeRollout{},
+		Deployer:     &fakeDeployer{},
+		Health:       &fakeHealth{},
+		Facts:        &fakeSessionFacts{facts: map[ids.WorkspaceID]HostFacts{}},
+		Login:        &fakeLogin{},
+		Feed:         &fakeFeed{},
+		Images:       &fakeImageSources{},
+		Footer:       &fakeFooter{},
+		Topbar:       &fakeTopbar{},
+		Sidebar:      &fakeSidebar{},
+		Memory:       &fakeMemory{},
+		Chat:         &fakeChat{},
+		Gathers:      &fakeGathers{},
+		Surfaces:     &fakeSurfaces{},
+		Focus:        desktopnotify.NewFocus(dlog.NewTestLogger()),
+		Emacs:        &fakeEmacsMeasure{},
+		Banners:      &fakeBanners{},
+		WebappDist:   dist,
 
 		PersistentWifi:       &fakePersistentWifi{},
 		Configuration:        &unconfiguredtest.Recorder{},
@@ -3364,6 +3371,8 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		WatcherHost:       watcherv1connect.UnimplementedWatcherHostHandler{},
 		Remotes:           h.Remotes,
 		Retarget:          h.Retarget,
+		ForkPoints:        h.ForkPoints,
+		TurnEnds:          h.ForkTurnEnds,
 		Merge:             h.Merge,
 		Metrics:           h.Metrics,
 		Drain:             h.Drain,
@@ -4695,4 +4704,65 @@ func (w *fakeWatcher) UpdateSlackReactionSettings(_ context.Context, req *watche
 // LinkFollowsOf answers follows.
 func (v *fakeVerbs) LinkFollowsOf(context.Context, ids.WorkspaceID, []wsm.WorkspaceLink) workspace.LinkFollows {
 	return v.follows
+}
+
+// fakeForkPoints answers about the fork parents this daemon serves. Each hold
+// hands cut to its use and reports the use's return on returned; each await is
+// announced on waiting and stands until latch closes.
+type fakeForkPoints struct {
+	cut      *conversationv1.ForkCut
+	probeErr error
+	latch    chan struct{}
+	awaitErr error
+	holdErr  error
+	// standsErr answers ForkPointStands, onStands runs as it is asked, and
+	// checked is the point it was asked about.
+	standsErr error
+	onStands  func()
+	checked   *conversationv1.ForkCut
+	// afterUse is what a hold answers once its use returned.
+	afterUse error
+	returned chan error
+	waiting  chan struct{}
+}
+
+func (f *fakeForkPoints) HoldForkPoint(ctx context.Context, _ dlog.Logger, _ ids.WorkspaceID, use workspace.ForkUse) error {
+	if f.holdErr != nil {
+		return f.holdErr
+	}
+	err := use(ctx, f.cut)
+	if f.returned != nil {
+		f.returned <- err
+	}
+	if err != nil {
+		return err
+	}
+	return f.afterUse
+}
+
+func (f *fakeForkPoints) LocalProbeForkPoint(context.Context, dlog.Logger, ids.WorkspaceID) error {
+	return f.probeErr
+}
+
+func (f *fakeForkPoints) LocalAwaitForkable(ctx context.Context, _ dlog.Logger, _ ids.WorkspaceID, _ workspace.TurnEnds) error {
+	if f.waiting != nil {
+		close(f.waiting)
+	}
+	if f.awaitErr != nil {
+		return f.awaitErr
+	}
+	select {
+	case <-f.latch:
+		return nil
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+}
+
+func (f *fakeForkPoints) ForkPointStands(_ context.Context, _ dlog.Logger, _ ids.WorkspaceID, cut *conversationv1.ForkCut) error {
+	f.checked = cut
+	if f.onStands != nil {
+		f.onStands()
+	}
+	return f.standsErr
 }

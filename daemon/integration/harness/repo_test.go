@@ -14,6 +14,7 @@ import (
 	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/daemon/integration/fakegit"
+	"zettel/daemon/internal/gitlayout"
 )
 
 func TestReflogEntriesWritesOneGitShapedEntryPerInstant(t *testing.T) {
@@ -116,6 +117,20 @@ func TestNewRepoAtAndThePinnedCheckoutShareOneRepositoryShape(t *testing.T) {
 			repo.CommonDir != filepath.Join(fakegit.Canon(dir), ".git") {
 			t.Fatalf("repository at %s = %+v, want addFakeRepo's shape", dir, repo)
 		}
+	}
+}
+
+func TestNewRepoAtLaysOutAGitDirectoryTheDaemonResolvesWithNoGit(t *testing.T) {
+	// Arrange
+	w := World(t)
+
+	// Act
+	made := NewRepoAt(t, filepath.Join(w.root, "made"))
+
+	// Assert: the layout answers what the fake git would.
+	common, unsettled := gitlayout.CommonDir(made.Dir)
+	if want := w.read().Repo(made.Dir).CommonDir; unsettled != nil || common != want {
+		t.Fatalf("CommonDir = %q, %v; want %q", common, unsettled, want)
 	}
 }
 
