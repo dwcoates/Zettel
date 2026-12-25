@@ -306,6 +306,13 @@ func (r *resolver) stampOrder(s *wsState, f *feedState, id string, snapshot *fro
 //     already has.
 func (r *resolver) settleRank(s *wsState, f *feedState, id string, rank rowRank, at placement) (rowRank, string) {
 	switch {
+	case at.pin == pinAsRecorded && at.inherit.key != rank.key:
+		f.drop(id)
+		f.insert(id, *at.inherit)
+		r.logger(s.id).Info("daemon.feed.row_settled",
+			"a row another daemon settled was moved to the key the store records it at",
+			dlog.Context{"feed": f.key, "row": id, "pin_key": rank.key, "key": at.inherit.key, "index": f.indexOf(id)})
+		return *at.inherit, "recorded"
 	case at.pin == pinDraw && !feedorder.IsPin(rank.key):
 		r.logger(s.id).Error("daemon.feed.pin_refused",
 			"a placed row was published pinned; a row never pins again once placed, and it keeps its place",

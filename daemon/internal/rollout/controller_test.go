@@ -140,6 +140,7 @@ func TestNewRefusesAMissingBringUpCollaborator(t *testing.T) {
 	}{
 		{"no session starter", func(d *Deps) { d.StartSession = nil }},
 		{"no bring-up marker", func(d *Deps) { d.BringingUp = nil }},
+		{"no taking of the feed rows", func(d *Deps) { d.TakeFeedRows = nil }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -152,7 +153,7 @@ func TestNewRefusesAMissingBringUpCollaborator(t *testing.T) {
 
 			// Assert
 			if err == nil {
-				t.Fatalf("New accepted a controller that could not start a session-less workspace's session")
+				t.Fatalf("New accepted a controller with %s", tc.name)
 			}
 		})
 	}

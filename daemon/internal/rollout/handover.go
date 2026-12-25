@@ -1109,6 +1109,7 @@ func (c *controller) reclaim(ctx context.Context, ws ids.WorkspaceID, lease ids.
 		return false, nil
 	}
 	defer c.beginTakeBack(ws)()
+	c.deps.TakeFeedRows(ws)
 	// THE HOLD IS THIS DAEMON'S AGAIN with the workspace, so it ends with this
 	// process whatever becomes of its release below.
 	if lease != "" {
