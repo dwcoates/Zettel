@@ -201,8 +201,10 @@ func (v *verbs) publishSelection(ctx context.Context, log dlog.Logger, sel wsm.S
 // the roster names anything else, pushes the registry WSM holds, which carries
 // that selection.
 //
-// It does NOT return the feed to its tail or revive anything: the daemon that
-// took the select did both for the workspace it serves.
+// IT RETURNS THE WORKSPACE'S FEED TO ITS TAIL, as a select does. A feed's
+// selection lives in the daemon serving the workspace, and the daemon that took
+// the select may be another: a hide or a fold lands the user on a tab whichever
+// daemon serves it.
 func (v *verbs) FollowStoredSelection(ctx context.Context) error {
 	v.selection.Lock()
 	defer v.selection.Unlock()
@@ -234,6 +236,7 @@ func (v *verbs) FollowStoredSelection(ctx context.Context) error {
 	}
 	v.deps.Sidebar.SetRegistrySelected(reg, *stored, sidebar.SelectStamp{})
 	v.selected()
+	v.deps.Host.ReturnFeedToTail(*stored)
 	previous := ""
 	if ok {
 		previous = string(shown)
@@ -270,8 +273,12 @@ const (
 // It does not revive a parked session, because interacting with a page is not
 // prompting it, and it is idempotent: interacting again with a viewed
 // workspace only moves its instant.
+//
+// THE WORKSPACE NEED ONLY BE REGISTERED: a link followed in the page of a
+// workspace another daemon serves is recorded by the daemon that takes the
+// click, in the registry both share.
 func (v *verbs) RecordInteraction(ctx context.Context, ws ids.WorkspaceID, kind Interaction) error {
-	_, log, err := v.owned(ctx, "ReportUserInteraction", ws)
+	_, log, err := v.record(ctx, "ReportUserInteraction", ws)
 	if err != nil {
 		return err
 	}
@@ -433,10 +440,10 @@ func (v *verbs) landAfterHiding(ctx context.Context, log dlog.Logger, backlogged
 		log.Info(opSetBacklogged, "the tab bar draws no other workspace beside the backlogged one; the selection stays", nil)
 		return nil
 	}
-	// THE LANDING IS A SELECT LIKE ANY OTHER, so it is taken only by the
-	// daemon that serves the workspace it lands on (owned refuses it, and
-	// records why, during a handover).
-	_, targetLog, err := v.owned(ctx, "SelectWorkspace", target.ID)
+	// THE LANDING MAY BE ANOTHER DAEMON'S: the selection is the registry's, and
+	// that daemon follows the stored one (FollowStoredSelection). The caller
+	// never named this workspace, and the hide is already written.
+	_, targetLog, err := v.record(ctx, "SelectWorkspace", target.ID)
 	if err != nil {
 		return err
 	}
@@ -487,14 +494,15 @@ func (v *verbs) SetPriority(ctx context.Context, ws ids.WorkspaceID, p *wsm.Prio
 	return nil
 }
 
-// ownedPair refuses RPC unless this daemon serves both ws and target, as
-// `owned' does for one workspace, and answers ws's logger naming target.
-func (v *verbs) ownedPair(ctx context.Context, rpc string, ws, target ids.WorkspaceID) (dlog.Logger, error) {
-	_, log, err := v.owned(ctx, rpc, ws)
+// registeredPair refuses RPC unless both ws and target are registered, which is
+// all their places in the registry order need (arrange.go), and answers ws's
+// logger naming target.
+func (v *verbs) registeredPair(ctx context.Context, rpc string, ws, target ids.WorkspaceID) (dlog.Logger, error) {
+	_, log, err := v.record(ctx, rpc, ws)
 	if err != nil {
 		return nil, err
 	}
-	if _, _, err := v.owned(ctx, rpc, target); err != nil {
+	if _, _, err := v.record(ctx, rpc, target); err != nil {
 		return nil, err
 	}
 	return log.With(dlog.Context{"target": string(target)}), nil
@@ -506,7 +514,7 @@ func (v *verbs) ownedPair(ctx context.Context, rpc string, ws, target ids.Worksp
 // workspaces of different repositories are refused other_repository, and two
 // that are not siblings not_siblings.
 func (v *verbs) Swap(ctx context.Context, ws, target ids.WorkspaceID) error {
-	log, err := v.ownedPair(ctx, "SwapWorkspaces", ws, target)
+	log, err := v.registeredPair(ctx, "SwapWorkspaces", ws, target)
 	if err != nil {
 		return err
 	}
@@ -543,7 +551,7 @@ func placeRefusal(log dlog.Logger, rpc string, err error) *Refusal {
 // pairing not_siblings.
 func (v *verbs) Move(ctx context.Context, ws, target ids.WorkspaceID) error {
 	const rpc = "MoveWorkspace"
-	log, err := v.ownedPair(ctx, rpc, ws, target)
+	log, err := v.registeredPair(ctx, rpc, ws, target)
 	if err != nil {
 		return err
 	}

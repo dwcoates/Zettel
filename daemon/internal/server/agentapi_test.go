@@ -911,7 +911,7 @@ func evaluating(t *testing.T, h *harness, text string) (*zettelv1.DaemonEvaluate
 		}
 		answers <- resp
 	}()
-	push := <-w.elisp
+	push := nextAddressed(w)
 	push.sent()
 	return push.push.GetEvaluate(), w, answers
 }
@@ -976,22 +976,25 @@ func TestAnEvaluationNeedsNoHostStream(t *testing.T) {
 	h := newHarness(t)
 
 	// Act
-	push, _, _ := evaluating(t, h, "(+ 1 2)")
+	push, w, answers := evaluating(t, h, "(+ 1 2)")
 
 	// Assert
 	if push.GetToken().GetValue() == "" {
 		t.Fatalf("push = %v, want an evaluation pushed to the editor", push)
 	}
+	// The editor leaves unanswered, so the call ends now, not at its deadline.
+	h.Server.(*server).removeDaemonWatcher(w)
+	<-answers
 }
 
 func TestAnEvaluationOutlivesAllButTheLastEditorItReached(t *testing.T) {
 	// Arrange: two Emacs daemon streams take the evaluation.
 	h := newHarness(t)
 	s := h.Server.(*server)
-	other := &daemonWatcher{sent: make(chan struct{}), elisp: make(chan addressedPush, editorPushQueue), emacs: true, id: "stream-2"}
+	other := &daemonWatcher{sent: make(chan struct{}), elisp: newEditorQueue(), emacs: true, id: "stream-2"}
 	s.addDaemonWatcher(other)
 	push, w, answers := evaluating(t, h, "(sleep-for 60)")
-	(<-other.elisp).sent()
+	nextAddressed(other).sent()
 
 	// Act: the first leaves, then the evaluation is answered.
 	s.removeDaemonWatcher(w)

@@ -23,6 +23,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 	"zettel/proto/zettel/v1/zettelv1connect"
 
+	"zettel/daemon/internal/daemonpeers"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptroute"
@@ -182,7 +183,7 @@ func (p *Peers) release(ctx context.Context, address string, parent ids.Workspac
 	client := connect.NewClient[zettelv1.ReleaseForkPointRequest, zettelv1.ReleaseForkPointResponse](
 		p.deps.Client, "http://"+address+zettelv1connect.ZettelReleaseForkPointProcedure)
 	req := connect.NewRequest(&zettelv1.ReleaseForkPointRequest{HoldId: holdID})
-	req.Header().Set(promptroute.ForwardedHeader, "1")
+	req.Header().Set(daemonpeers.ForwardedHeader, "1")
 	resp, err := client.CallUnary(ctx, req)
 	if err != nil {
 		return refused(parent, fmt.Sprintf("it could not be asked whether the parent stayed held at %s: %v", address, endOf(ctx, err)))
@@ -241,7 +242,7 @@ func (p *Peers) open(ctx context.Context, address string, parent ids.WorkspaceID
 	client := connect.NewClient[zettelv1.HoldForkPointRequest, zettelv1.HoldForkPointResponse](
 		p.deps.Client, "http://"+address+zettelv1connect.ZettelHoldForkPointProcedure)
 	req := connect.NewRequest(msg)
-	req.Header().Set(promptroute.ForwardedHeader, "1")
+	req.Header().Set(daemonpeers.ForwardedHeader, "1")
 	callCtx, cancel, arrived := bounded(ctx, bound)
 	defer arrived()
 	stream, err := client.CallServerStream(callCtx, req)

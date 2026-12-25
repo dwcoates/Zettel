@@ -42,7 +42,8 @@ export type HostProcessesResponse = Message<"resourcemanager.v1.HostProcessesRes
   daemonPid: bigint;
 
   /**
-   * Whether an Emacs's WatchDaemon stream stands on that daemon now.
+   * Whether an Emacs stands on that daemon now: by its own WatchDaemon stream,
+   * or through the daemon holding that stream (zettel.v1.RelayEditor).
    *
    * @generated from field: bool emacs_standing = 2;
    */
@@ -57,7 +58,8 @@ export type HostProcessesResponse = Message<"resourcemanager.v1.HostProcessesRes
 
   /**
    * The web content process of every workspace page view Emacs reports
-   * holding (zettel.v1.PageWebProcess), one per page: each page is a web
+   * holding (zettel.v1.PageWebProcess), to any live daemon of the state root,
+   * one per page: each page is a web
    * view of its own, so each process holds exactly one page. The web-content
    * sampler names each process's page from it. Empty while no page view has
    * reported a process.

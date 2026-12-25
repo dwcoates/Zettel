@@ -889,6 +889,21 @@ func (s *requestLoggingServer) WatchDaemon(
 	return serveStream(s, ctx, "WatchDaemon", req, stream, s.server.WatchDaemon)
 }
 
+func (s *requestLoggingServer) RelayEditor(
+	ctx context.Context,
+	req *connect.Request[zettelv1.RelayEditorRequest],
+	stream *connect.ServerStream[zettelv1.RelayEditorResponse],
+) error {
+	return serveStream(s, ctx, "RelayEditor", req, stream, s.server.RelayEditor)
+}
+
+func (s *requestLoggingServer) RelayEditorFocus(
+	ctx context.Context,
+	req *connect.Request[zettelv1.RelayEditorFocusRequest],
+) (*connect.Response[zettelv1.RelayEditorFocusResponse], error) {
+	return serveUnary(s, ctx, "RelayEditorFocus", req, s.server.RelayEditorFocus)
+}
+
 func (s *requestLoggingServer) AcceptHandedWorkspace(
 	ctx context.Context,
 	req *connect.Request[zettelv1.AcceptHandedWorkspaceRequest],

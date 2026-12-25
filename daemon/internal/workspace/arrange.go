@@ -18,6 +18,12 @@ import (
 // tab bar walks too (wsm's arrange.go, resolve/sidebar's arrangement.go).
 // Each writes, then republishes the roster, so every page and the tab bar
 // redraw from the one new order.
+//
+// A WORKSPACE THEY NAME NEED ONLY BE REGISTERED, whichever daemon serves it.
+// The order is the registry's, which every daemon of a handover shares, and no
+// session, page or conversation is touched. Held to the workspaces this daemon
+// serves, the sidebar could not be arranged around one an older daemon was
+// still busy with.
 
 // The operations the arrangement's records carry, one per change.
 const (
@@ -60,11 +66,11 @@ func (v *verbs) CreateSubsection(ctx context.Context, repo ids.RepoID, name stri
 // CreateAgentSubsection adds a subsection named NAME, created by workspace
 // CREATOR's agent, at the bottom of its MEMBERS' repository, with their
 // families placed in it in that order. It is deleted by the write that leaves
-// it with no open workspace (wsm.CreateAgentSubsection). The creator and every member must be this
-// daemon's to serve, as every per-workspace verb's are.
+// it with no open workspace (wsm.CreateAgentSubsection). The creator and every member must be
+// registered.
 func (v *verbs) CreateAgentSubsection(ctx context.Context, creator ids.WorkspaceID, name string, members []ids.WorkspaceID) (wsm.Subsection, error) {
 	for _, id := range append([]ids.WorkspaceID{creator}, members...) {
-		if _, _, err := v.owned(ctx, arrangeRPC, id); err != nil {
+		if _, _, err := v.record(ctx, arrangeRPC, id); err != nil {
 			return wsm.Subsection{}, err
 		}
 	}
@@ -98,11 +104,10 @@ func (v *verbs) DeleteSubsection(ctx context.Context, id ids.SubsectionID) error
 }
 
 // MoveSubsection moves subsection ID among its repository's entries, to TO.
-// A workspace anchor must be this daemon's to serve, as every per-workspace
-// verb's is.
+// A workspace anchor must be registered.
 func (v *verbs) MoveSubsection(ctx context.Context, id ids.SubsectionID, to wsm.Anchor) error {
 	if before, ok := to.(wsm.BeforeWorkspace); ok {
-		if _, _, err := v.owned(ctx, arrangeRPC, before.ID); err != nil {
+		if _, _, err := v.record(ctx, arrangeRPC, before.ID); err != nil {
 			return err
 		}
 	}
@@ -121,10 +126,10 @@ func (v *verbs) MoveRepository(ctx context.Context, id ids.RepoID, before *ids.R
 }
 
 // MoveRepositoryBlock moves PARENT's block of repository REPO before its
-// block of BEFORE (nil: after every other block). The parent must be this
-// daemon's to serve, as every per-workspace verb's is.
+// block of BEFORE (nil: after every other block). The parent must be
+// registered.
 func (v *verbs) MoveRepositoryBlock(ctx context.Context, parent ids.WorkspaceID, repo ids.RepoID, before *ids.RepoID) error {
-	if _, _, err := v.owned(ctx, arrangeRPC, parent); err != nil {
+	if _, _, err := v.record(ctx, arrangeRPC, parent); err != nil {
 		return err
 	}
 	log := v.deps.Log.Global().With(dlog.Context{"parent": string(parent), "repo_id": string(repo), "before": ids.Optional(before)})
@@ -134,15 +139,14 @@ func (v *verbs) MoveRepositoryBlock(ctx context.Context, parent ids.WorkspaceID,
 }
 
 // MoveChild reorders child WS among its parent's children, just before
-// sibling BEFORE (nil: last). Every workspace named must be this daemon's to
-// serve, as every per-workspace verb's is.
+// sibling BEFORE (nil: last). Every workspace named must be registered.
 func (v *verbs) MoveChild(ctx context.Context, ws ids.WorkspaceID, before *ids.WorkspaceID) error {
 	named := []ids.WorkspaceID{ws}
 	if before != nil {
 		named = append(named, *before)
 	}
 	for _, id := range named {
-		if _, _, err := v.owned(ctx, arrangeRPC, id); err != nil {
+		if _, _, err := v.record(ctx, arrangeRPC, id); err != nil {
 			return err
 		}
 	}
@@ -154,8 +158,7 @@ func (v *verbs) MoveChild(ctx context.Context, ws ids.WorkspaceID, before *ids.W
 
 // PlaceWorkspaces puts root workspaces WS, in that order and with their
 // families, into subsection INTO (nil: none) as one block at AT. Every
-// workspace named must be this daemon's to serve, as every per-workspace
-// verb's are.
+// workspace named must be registered.
 func (v *verbs) PlaceWorkspaces(ctx context.Context, ws []ids.WorkspaceID, into *ids.SubsectionID, at wsm.Anchor) error {
 	return v.place(ctx, opPlaceWorkspace, ws, into, at, v.deps.DB.PlaceWorkspaces)
 }
@@ -175,7 +178,7 @@ func (v *verbs) place(ctx context.Context, op string, ws []ids.WorkspaceID, into
 		named = append(named, before.ID)
 	}
 	for _, id := range named {
-		if _, _, err := v.owned(ctx, arrangeRPC, id); err != nil {
+		if _, _, err := v.record(ctx, arrangeRPC, id); err != nil {
 			return err
 		}
 	}

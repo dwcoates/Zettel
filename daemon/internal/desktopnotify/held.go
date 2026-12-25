@@ -2,6 +2,7 @@ package desktopnotify
 
 import (
 	"maps"
+	"time"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
@@ -17,6 +18,13 @@ type Claim struct {
 	Held bool
 	// Target is the newest held banner's workspace. Zero unless Held.
 	Target Target
+	// MadeAt is when that banner was made. Zero unless Held.
+	MadeAt time.Time
+	// LastChoice is when the user last chose a workspace here (Forget), zero
+	// when they have not. Several daemons hold banners during a handover, and
+	// a banner made before the user's latest choice on ANY of them steers
+	// nothing, so the claim that spans them needs it (server.focusClaim).
+	LastChoice time.Time
 }
 
 // heldBanner is one banner the notifier made and still holds.
@@ -24,6 +32,8 @@ type heldBanner struct {
 	// seq orders the banners by when each was made.
 	seq    uint64
 	target Target
+	// madeAt is when the banner was made.
+	madeAt time.Time
 }
 
 // held is the banners the notifier made since the last claim or selection,
@@ -32,6 +42,8 @@ type heldBanner struct {
 type held struct {
 	seq     uint64
 	banners map[ids.WorkspaceID]heldBanner
+	// lastChoice is when the user last chose a workspace (Forget).
+	lastChoice time.Time
 }
 
 // hold holds a banner just made for target, answering the seq it is held by.
@@ -39,7 +51,7 @@ func (n *Notifier) hold(target Target, log dlog.Logger) uint64 {
 	n.heldMu.Lock()
 	n.held.seq++
 	seq := n.held.seq
-	n.held.banners[target.ID] = heldBanner{seq: seq, target: target}
+	n.held.banners[target.ID] = heldBanner{seq: seq, target: target, madeAt: time.Now()}
 	n.heldMu.Unlock()
 	log.Debug(opClaim, "holding the made banner for a focus claim", dlog.Context{"seq": seq})
 	return seq
@@ -69,11 +81,11 @@ func (n *Notifier) settle(ws ids.WorkspaceID, seq uint64, handed bool, log dlog.
 func (n *Notifier) Claim() Claim {
 	n.heldMu.Lock()
 	held := len(n.held.banners)
-	claim := Claim{}
+	claim := Claim{LastChoice: n.held.lastChoice}
 	var newest uint64
 	for banner := range maps.Values(n.held.banners) {
 		if !claim.Held || banner.seq > newest {
-			claim = Claim{Held: true, Target: banner.target}
+			claim.Held, claim.Target, claim.MadeAt = true, banner.target, banner.madeAt
 			newest = banner.seq
 		}
 	}
@@ -92,6 +104,7 @@ func (n *Notifier) Forget(reason string) {
 	n.heldMu.Lock()
 	count := len(n.held.banners)
 	clear(n.held.banners)
+	n.held.lastChoice = time.Now()
 	n.heldMu.Unlock()
 	n.deps.Log.Debug(opClaim, "let go of every held banner", dlog.Context{"reason": reason, "held": count})
 }

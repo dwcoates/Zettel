@@ -91,6 +91,31 @@ so the page URL), INFO `elisp.host.reattached ... trigger=`, and
 - With no link a workspace is marked `:detached` and INFO
   `elisp.host.reattach-awaiting-link` is written; the link-up edge (or a
   promotion) walks it. Nothing polls.
+- A refused ask is sent again only on an event that may have ended the refusal,
+  or after a delay that grows with each refusal in a row
+  (`zettel-workspace--ask-again-next`, the one rule). A refusal of what the user
+  asked for walks at once (`zettel-workspace-host-handle-refusal`); one of what
+  the editor sent by itself goes through `zettel-workspace-host--ask-after-refusal`,
+  and never ends its own delay.
+- The link moves to a successor when the outgoing daemon says it accepts
+  (`successor_accepting`), not when that daemon exits: the new link is dialed
+  with the old one standing, and the old daemon ends its stream once Emacs
+  stands on the new one. Until one is accepted
+  `zettel-workspace-link--successor-tick` watches over the dial.
+- That promotion keeps the stream of every workspace the outgoing daemon still
+  serves on the old connection (`zettel-workspace-host--keep-streams`,
+  `zettel-workspace-link-keep-streams`): the stream moves at the workspace's
+  own adopt, and the connection closes with the last of them. A stream opened
+  there past the yield stands on the successor already, so it only changes
+  connection (`zettel-workspace-host--rehome-streams`). A link that goes down
+  because its successor is gone keeps them the same way
+  (`zettel-workspace-link-down-still-served`). Any other promotion or loss keeps
+  none: nothing says the old daemon still serves.
+- An adopt during that window leaves the stream for the promotion to move
+  (`:stream-due`); after it, with the outgoing daemon still handing over what
+  was busy, the stream moves at once, unless the new primary is itself handing
+  over (`zettel-workspace-link-handing-over-p`). An adopt told of with no link
+  up is owed to the next one (`:adopt-pending`).
 - A loss on a daemon that is itself handing over waits for the successor's
   promotion (`zettel-workspace-host-on-link-promote`), which walks every workspace
   still on the old connection and every detached one.
@@ -328,5 +353,6 @@ and its commit (or the open item). Test-performance lessons also go into the
 `/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
 `/zettel-profile`.
 
+- What a garbage collection costs hardly depends on how much garbage there is, up to 64MB of it (23ms with 5MB, 28ms with 64MB, over a 104MB heap, 2026-12-24), so what is felt is how many there are: 3,434 and 222s of standing still on 2026-12-21 from 10:00 to 20:00, one for each 6MB. `collect.el` holds one limit of 64MB and collects early in a pause; no other file sets `gc-cons-threshold` for longer than a `let`.
 - Every workspace switch spends 80-180ms of elisp before the webview swap starts; ~118ms of it in the slowest case is covered by no record (first-switch investigation). Add records, then cut it.
 - Tests: an ERT integration file that takes 3.4s alone took 28s inside a loaded full run; bound waits by what is observed under realistic concurrency. The itest fixture's process-global host selection slot is scoped per scenario (efff6f77c).

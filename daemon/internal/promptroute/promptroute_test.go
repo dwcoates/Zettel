@@ -18,6 +18,7 @@ import (
 	"zettel/proto/zettel/v1/zettelv1connect"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/daemonpeers"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
@@ -203,7 +204,7 @@ func TestAForwardedPromptCarriesWhatWasSubmitted(t *testing.T) {
 		req.GetDelivery() != zettelv1.SubmitPromptDelivery_SUBMIT_PROMPT_DELIVERY_DEFERRED {
 		t.Fatalf("request = %v, want the workspace, key, origin and delivery submitted", req)
 	}
-	if header.Get(ForwardedHeader) == "" || header.Get(DaemonPromptHeader) == "" {
+	if header.Get(daemonpeers.ForwardedHeader) == "" || header.Get(DaemonPromptHeader) == "" {
 		t.Fatalf("headers = %v, want the forwarded and daemon-prompt marks", header)
 	}
 	if _, ok := dlog.FindRecord(f.log.Records(), dlog.RecordQuery{Level: "info", Operation: op,

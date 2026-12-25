@@ -369,7 +369,8 @@ type pushCall struct {
 }
 
 // fakePusher captures the transferred and reload_webapp pushes, and records
-// the end of the page streams on the harness's shared order.
+// the end of the page streams and the editor's own steps on the harness's
+// shared order.
 type fakePusher struct {
 	mu    sync.Mutex
 	calls []pushCall
@@ -400,6 +401,10 @@ func (p *fakePusher) EndPageStreams() {
 	p.calls = append(p.calls, pushCall{Kind: "end_page_streams"})
 	p.order.record("end_page_streams")
 }
+
+func (p *fakePusher) RelayEditors() { p.order.record("relay_editors") }
+
+func (p *fakePusher) MoveEditorsToSuccessor() { p.order.record("move_editors") }
 
 func (p *fakePusher) Calls() []pushCall {
 	p.mu.Lock()

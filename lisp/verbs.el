@@ -2132,6 +2132,7 @@ whole stack's build, so it is far longer than an ordinary verb's deadline."
       (:reload-pushed
        (format "reload pushed to %d" (plist-get value :recipients)))
       (:deferred-to-successor "deferred to the successor")
+      (:no-editor "no editor connected to the daemon")
       (arm (format "%S" arm)))))
 
 (defun zettel-workspace-verbs--deploy-on-success (force value)

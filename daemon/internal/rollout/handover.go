@@ -331,6 +331,10 @@ func (c *controller) beginHandover(ctx context.Context, ask Ask) (*handoverPlan,
 	folded := foldedRows(workspaces)
 	workspaces = unfoldedFirst(c.adoptionOrdered(workspaces), folded)
 	c.fixServed(slot, address, workspaces, untransferable, fields)
+	// THE SUCCESSOR KNOWS EMACS BEFORE THE FIRST WORKSPACE IS ITS OWN: what it
+	// has for Emacs about a workspace it adopted reaches Emacs through this
+	// daemon, until Emacs links to it.
+	c.deps.Pusher.RelayEditors()
 
 	announced := daemonaddr.ClientAddress(c.deps.SharedAddress(), address)
 	c.deps.Announcer.ShutdownAnnounced(&zettelv1.DaemonShutdownAnnounced{
@@ -554,6 +558,8 @@ func (c *controller) yieldToSuccessor(ctx context.Context, fields dlog.Context) 
 	// successor, the only daemon accepting, however long this one goes on
 	// serving the workspaces still busy here.
 	c.deps.Pusher.EndPageStreams()
+	// EMACS MOVES AT THE PROMOTION TOO, and is on both daemons as it does.
+	c.deps.Pusher.MoveEditorsToSuccessor()
 }
 
 // transferRequest is the one bounce request a transfer of WS is asked with.

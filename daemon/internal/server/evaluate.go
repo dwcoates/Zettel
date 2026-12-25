@@ -142,6 +142,19 @@ func (e *editorEvals) editorGone(w *daemonWatcher) {
 	}
 }
 
+// editorMoved records that the Emacs whose stream was FROM is now on TO, which
+// answers for what FROM was pushed: FROM's end wakes no evaluation it took.
+func (e *editorEvals) editorMoved(from, to *daemonWatcher) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, p := range e.pending {
+		if _, reached := p.editors[from]; reached {
+			delete(p.editors, from)
+			p.editors[to] = struct{}{}
+		}
+	}
+}
+
 // seq reads a token's count, false for a token not of this daemon's form.
 func (e *editorEvals) seq(token string) (uint64, bool) {
 	rest, ok := strings.CutPrefix(token, e.prefix+"-")
@@ -172,7 +185,7 @@ func (s *server) EvaluateInEditor(
 	defer s.evals.end(token)
 	fields := dlog.Context{"token": token}
 	sent := time.Now()
-	editors := s.pushToEditors(opEvaluate, &zettelv1.WatchDaemonResponse{
+	editors := s.pushToEditors(&zettelv1.WatchDaemonResponse{
 		Push: &zettelv1.WatchDaemonResponse_Evaluate{Evaluate: &zettelv1.DaemonEvaluate{
 			Workspace: subject.Record.Ref(),
 			Token:     &zettelv1.EditorEvaluationToken{Value: token}, Text: req.Msg.GetText()}},

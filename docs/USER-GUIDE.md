@@ -854,6 +854,19 @@ When Emacs quits, each workspace's input window is saved to that workspace's pro
   - It stops coming back once you send it, or once you send any other prompt after it.
   - Only the most recent such text comes back.
 
+## When Emacs collects its garbage
+
+Zettel decides when Emacs collects its garbage, because each collection holds
+the editor for a moment: after 64 MB of allocation, or in a pause in your
+typing once there are 32 MB. It turns `gcmh-mode` off, which many
+configurations turn on for the same purpose, since only one of the two can set
+the limit. To keep your own configuration's settings, set this in it, so that it holds
+while Emacs starts:
+
+```elisp
+(setq zettel-workspace-collect-manage nil)
+```
+
 ## Spellchecking the input window
 
 The input window underlines misspelled words as you type.

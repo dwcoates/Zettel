@@ -569,6 +569,10 @@ func TestFollowStoredSelectionPushesTheStoredSelection(t *testing.T) {
 	if got, _ := f.sidebar.Selected(); got != "w2" {
 		t.Fatalf("roster selection = %q, want w2", got)
 	}
+	// Assert: the feed's selection is this daemon's, whichever took the select.
+	if want := []ids.WorkspaceID{"w2"}; !slices.Equal(f.host.tailReturns, want) {
+		t.Fatalf("feeds returned to their tail = %v, want %v", f.host.tailReturns, want)
+	}
 }
 
 func TestFollowStoredSelectionPushesNothingWhenTheRosterAgrees(t *testing.T) {
@@ -751,6 +755,23 @@ func TestRecordInteractionSelectsNothing(t *testing.T) {
 	// Assert: interacting with a workspace's page is not switching to it.
 	if f.db.current != nil {
 		t.Fatalf("current = %v, want RecordInteraction to have recorded no selection", f.db.current)
+	}
+}
+
+// TestRecordInteractionTakesAWorkspaceAnotherDaemonServes pins a link followed
+// in the page of a workspace an older daemon still serves.
+func TestRecordInteractionTakesAWorkspaceAnotherDaemonServes(t *testing.T) {
+	// Arrange.
+	f := newFixture(t)
+	f.workspace("w1", t.TempDir())
+	f.owner.standing = StandingNotYetAdopted
+
+	// Act.
+	err := f.verbs.RecordInteraction(context.Background(), "w1", InteractionLinkFollowed)
+
+	// Assert.
+	if err != nil || len(f.db.interactedAt) != 1 {
+		t.Fatalf("RecordInteraction = %v having recorded %v, want the one interaction", err, f.db.interactedAt)
 	}
 }
 
@@ -1003,7 +1024,10 @@ func TestSwapSwapsTheWorkspacesAndRepublishes(t *testing.T) {
 	}
 }
 
-func TestSwapRefusesAWorkspaceThisDaemonDoesNotServe(t *testing.T) {
+// TestSwapTakesWorkspacesAnotherDaemonServes pins that a swap needs only
+// registered workspaces: their order is the registry's, which both daemons of
+// a handover share.
+func TestSwapTakesWorkspacesAnotherDaemonServes(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
@@ -1014,9 +1038,8 @@ func TestSwapRefusesAWorkspaceThisDaemonDoesNotServe(t *testing.T) {
 	err := f.verbs.Swap(context.Background(), "w1", "w2")
 
 	// Assert.
-	asRefusal(t, err, ArmTransferringAway)
-	if len(f.db.swaps) != 0 {
-		t.Fatalf("a refused swap wrote %v", f.db.swaps)
+	if err != nil || len(f.db.swaps) != 1 {
+		t.Fatalf("Swap = %v having written %v, want the one swap", err, f.db.swaps)
 	}
 }
 
@@ -1082,19 +1105,19 @@ func TestSwapSurfacesAStoreFailure(t *testing.T) {
 	}
 }
 
-func TestOwnedPairNamesTheTargetOnTheWorkspacesLogger(t *testing.T) {
+func TestRegisteredPairNamesTheTargetOnTheWorkspacesLogger(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 	f.workspace("w2", t.TempDir())
 
 	// Act.
-	log, err := f.verbs.(*verbs).ownedPair(context.Background(), "MoveWorkspace", "w1", "w2")
+	log, err := f.verbs.(*verbs).registeredPair(context.Background(), "MoveWorkspace", "w1", "w2")
 	log.Info(opMove, "probe", nil)
 
 	// Assert.
 	if err != nil {
-		t.Fatalf("ownedPair: %v", err)
+		t.Fatalf("registeredPair: %v", err)
 	}
 	rec, ok := dlog.FindRecord(f.log.logger.Records(), dlog.RecordQuery{Operation: opMove})
 	if !ok || rec.Context["target"] != "w2" {
@@ -1102,13 +1125,13 @@ func TestOwnedPairNamesTheTargetOnTheWorkspacesLogger(t *testing.T) {
 	}
 }
 
-func TestOwnedPairRefusesATargetThisDaemonDoesNotKnow(t *testing.T) {
+func TestRegisteredPairRefusesAnUnregisteredTarget(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
 
 	// Act.
-	_, err := f.verbs.(*verbs).ownedPair(context.Background(), "MoveWorkspace", "w1", "absent")
+	_, err := f.verbs.(*verbs).registeredPair(context.Background(), "MoveWorkspace", "w1", "absent")
 
 	// Assert.
 	asRefusal(t, err, ArmUnknownWorkspace)
@@ -1137,7 +1160,10 @@ func TestMoveMovesTheWorkspaceAndRepublishes(t *testing.T) {
 	}
 }
 
-func TestMoveRefusesAWorkspaceThisDaemonDoesNotServe(t *testing.T) {
+// TestMoveTakesWorkspacesAnotherDaemonServes pins that a move needs only
+// registered workspaces: their order is the registry's, which both daemons of
+// a handover share.
+func TestMoveTakesWorkspacesAnotherDaemonServes(t *testing.T) {
 	// Arrange.
 	f := newFixture(t)
 	f.workspace("w1", t.TempDir())
@@ -1148,9 +1174,8 @@ func TestMoveRefusesAWorkspaceThisDaemonDoesNotServe(t *testing.T) {
 	err := f.verbs.Move(context.Background(), "w1", "w2")
 
 	// Assert.
-	asRefusal(t, err, ArmTransferringAway)
-	if len(f.db.moves) != 0 {
-		t.Fatalf("a refused move wrote %v", f.db.moves)
+	if err != nil || len(f.db.moves) != 1 {
+		t.Fatalf("Move = %v having written %v, want the one move", err, f.db.moves)
 	}
 }
 
@@ -1352,6 +1377,20 @@ func TestHidingTheCurrentWorkspaceLandsOnItsLeftNeighbour(t *testing.T) {
 	}
 	if !landed {
 		t.Fatalf("no info record names the landing; records = %+v", f.log.logger.Records())
+	}
+}
+
+func TestHidingTheCurrentWorkspaceLandsOnOneAnotherDaemonServes(t *testing.T) {
+	// Arrange
+	f := hideFixture(t, "w3")
+	f.owner.others = map[ids.WorkspaceID]Standing{"w2": StandingNotYetAdopted}
+
+	// Act
+	err := f.verbs.SetBacklogged(context.Background(), "w3", true)
+
+	// Assert
+	if err != nil || f.db.current == nil || *f.db.current != "w2" {
+		t.Fatalf("(SetBacklogged = %v) current = %v, want w2, whichever daemon serves it", err, f.db.current)
 	}
 }
 

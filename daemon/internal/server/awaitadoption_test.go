@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -10,6 +11,7 @@ import (
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/workspace"
 )
 
@@ -57,6 +59,55 @@ func TestAFeedOpenWaitsOutAnAdoptionUnderWay(t *testing.T) {
 				t.Fatalf("answer = %v, want not_yet_adopted", resp.Msg)
 			}
 		})
+	}
+}
+
+// childAdoption is the ownership of a child being adopted here, drawn in the
+// page of a workspace another daemon still serves.
+type childAdoption struct {
+	fakeOwnership
+	child   ids.WorkspaceID
+	adopted bool
+	awaited []ids.WorkspaceID
+}
+
+func (o *childAdoption) Standing(_ context.Context, ws ids.WorkspaceID) (workspace.Standing, error) {
+	if ws == o.child && o.adopted {
+		return workspace.StandingOwned, nil
+	}
+	return workspace.StandingNotYetAdopted, nil
+}
+
+func (o *childAdoption) AwaitAdopted(_ context.Context, ws ids.WorkspaceID) (workspace.Standing, error) {
+	o.awaited = append(o.awaited, ws)
+	o.adopted = o.adopted || ws == o.child
+	return o.Standing(context.Background(), ws)
+}
+
+// TestAChildsFeedOpenWaitsOutTheChildsAdoption pins whose adoption an open
+// waits for: the workspace the feed belongs to, never the page's own, which
+// the open only names and another daemon may serve.
+func TestAChildsFeedOpenWaitsOutTheChildsAdoption(t *testing.T) {
+	// Arrange
+	owner := &childAdoption{child: "ws-child"}
+	h := newHarness(t, func(d *Deps) { d.Ownership = owner })
+	registerChild(h, "ws-child", testWorkspaceID)
+	h.Feed.page = page()
+	h.Feed.token = &zettelv1.FeedWatchToken{Value: "ft-1", Instance: string(testInstance)}
+
+	// Act
+	resp, err := h.Client.OpenFeed(context.Background(),
+		connect.NewRequest(&zettelv1.OpenFeedRequest{Workspace: ref(), Feed: childRowID("ws-child")}))
+
+	// Assert
+	if err != nil {
+		t.Fatalf("OpenFeed: %v", err)
+	}
+	if want := []ids.WorkspaceID{"ws-child"}; !slices.Equal(owner.awaited, want) {
+		t.Fatalf("awaited the adoption of %v, want %v", owner.awaited, want)
+	}
+	if resp.Msg.GetSuccess() == nil {
+		t.Fatalf("answer = %v, want the child's feed opened", resp.Msg)
 	}
 }
 

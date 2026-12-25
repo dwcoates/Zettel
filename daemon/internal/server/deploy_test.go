@@ -107,6 +107,11 @@ func TestDeployAnswersEveryDecision(t *testing.T) {
 			outcome: deploy.Outcome{Component: deploy.ComponentWebapp, Build: "b", Kind: deploy.DeferredToSuccessor},
 			check:   func(o *zettelv1.DeployComponentOutcome) bool { return o.GetDeferredToSuccessor() != nil },
 		},
+		{
+			name:    "no editor connected",
+			outcome: deploy.Outcome{Component: deploy.ComponentElisp, Build: "b", Kind: deploy.NoEditor},
+			check:   func(o *zettelv1.DeployComponentOutcome) bool { return o.GetNoEditor() != nil && o.GetBuild() == "b" },
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -636,9 +641,16 @@ func TestEveryEditorKeepsEveryEmacsStream(t *testing.T) {
 // emacsWatcher registers one Emacs WatchDaemon stream on the surface, as an
 // accepted stream does, without a client.
 func emacsWatcher(s *server) *daemonWatcher {
-	w := &daemonWatcher{sent: make(chan struct{}), elisp: make(chan addressedPush, editorPushQueue), emacs: true, id: "stream-1"}
+	w := &daemonWatcher{sent: make(chan struct{}), elisp: newEditorQueue(), emacs: true, id: "stream-1"}
 	s.addDaemonWatcher(w)
 	return w
+}
+
+// nextAddressed waits for the next push addressed to W and takes it.
+func nextAddressed(w *daemonWatcher) addressedPush {
+	<-w.elisp.ready
+	push, _ := w.elisp.take()
+	return push
 }
 
 // reloadPush is an addressed push for the tests.
@@ -654,9 +666,9 @@ func TestAnAddressedPushIsCountedUntilItsStreamSendsIt(t *testing.T) {
 	w := emacsWatcher(s)
 
 	// Act.
-	reached := s.pushToEditors("daemon.test.push", reloadPush(), everyEditor, nil)
+	reached := s.pushToEditors(reloadPush(), everyEditor, nil)
 	queued := s.addressedPushes.InFlight()
-	(<-w.elisp).sent()
+	nextAddressed(w).sent()
 
 	// Assert.
 	if reached != 1 || queued != 1 || s.addressedPushes.InFlight() != 0 {
@@ -670,7 +682,7 @@ func TestARemovedStreamsQueuedPushesAreUncounted(t *testing.T) {
 	s := h.Server.(*server)
 	s.addressedPushes = &inflight.Tracker{}
 	w := emacsWatcher(s)
-	s.pushToEditors("daemon.test.push", reloadPush(), everyEditor, nil)
+	s.pushToEditors(reloadPush(), everyEditor, nil)
 
 	// Act.
 	s.removeDaemonWatcher(w)
@@ -678,23 +690,6 @@ func TestARemovedStreamsQueuedPushesAreUncounted(t *testing.T) {
 	// Assert.
 	if n := s.addressedPushes.InFlight(); n != 0 {
 		t.Fatalf("%d push(es) still counted after their stream was removed, want 0", n)
-	}
-}
-
-func TestAPushAFullQueueRefusedIsUncounted(t *testing.T) {
-	// Arrange: a stream whose queue is full.
-	h := newHarness(t)
-	s := h.Server.(*server)
-	s.addressedPushes = &inflight.Tracker{}
-	w := &daemonWatcher{sent: make(chan struct{}), elisp: make(chan addressedPush), emacs: true, id: "stream-full"}
-	s.addDaemonWatcher(w)
-
-	// Act.
-	reached := s.pushToEditors("daemon.test.push", reloadPush(), everyEditor, nil)
-
-	// Assert.
-	if reached != 0 || s.addressedPushes.InFlight() != 0 {
-		t.Fatalf("(reached %d, counted %d), want (0, 0)", reached, s.addressedPushes.InFlight())
 	}
 }
 

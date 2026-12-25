@@ -14,6 +14,7 @@ import (
 	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
+	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
@@ -3416,6 +3417,68 @@ func TestAYieldThatFailsEndsNoPageStream(t *testing.T) {
 	// Assert: the pages stay where the daemon still accepts, and end with its exit.
 	if taken := h.order.Taken(); indexOf(taken, "end_page_streams") >= 0 {
 		t.Fatalf("steps = %v, want no page stream ended after a failed yield", taken)
+	}
+}
+
+func TestTheEditorIsToldToDialTheSuccessorOnceItAccepts(t *testing.T) {
+	// Arrange
+	var h *harness
+	h = newHarness(t, func(d *Deps) {
+		d.YieldBootClaim = func() error {
+			h.order.record("yield")
+			return nil
+		}
+	})
+
+	// Act
+	yieldOnce(h)
+
+	// Assert
+	taken := h.order.Taken()
+	yield, moved := indexOf(taken, "yield"), indexOf(taken, "move_editors")
+	if yield < 0 || moved < yield {
+		t.Fatalf("steps = %v, want the editor told after the boot claim is yielded", taken)
+	}
+}
+
+func TestAYieldThatFailsMovesNoEditor(t *testing.T) {
+	// Arrange
+	h := newHarness(t, func(d *Deps) {
+		d.YieldBootClaim = func() error { return errors.New("the boot lock could not be released") }
+	})
+
+	// Act
+	yieldOnce(h)
+
+	// Assert: this daemon still accepts, so Emacs's stream belongs here.
+	if taken := h.order.Taken(); indexOf(taken, "move_editors") >= 0 {
+		t.Fatalf("steps = %v, want no editor moved after a failed yield", taken)
+	}
+}
+
+// orderedAnnouncer records the announcement on the harness's shared order.
+type orderedAnnouncer struct{ h **harness }
+
+func (a orderedAnnouncer) ShutdownAnnounced(*zettelv1.DaemonShutdownAnnounced) {
+	(*a.h).order.record("announce")
+}
+
+func TestTheSuccessorKnowsTheEditorBeforeTheHandoverIsAnnounced(t *testing.T) {
+	// Arrange
+	var h *harness
+	h = newHarness(t, func(d *Deps) { d.Announcer = orderedAnnouncer{&h} })
+	h.workspace(t)
+
+	// Act
+	if err := runHandover(t, h, 1); err != nil {
+		t.Fatalf("Handover: %v", err)
+	}
+
+	// Assert
+	taken := h.order.Taken()
+	relayed, announced := indexOf(taken, "relay_editors"), indexOf(taken, "announce")
+	if relayed < 0 || announced < relayed {
+		t.Fatalf("steps = %v, want the editor relayed to the successor before the announcement", taken)
 	}
 }
 

@@ -27543,7 +27543,8 @@ type FeedHotReloadState_Failed struct {
 }
 
 type FeedHotReloadState_Skipped struct {
-	// Will not be done because the deploy stopped before it. A grey dash.
+	// Not done, and the deploy does no more about it: it stopped first, or
+	// there was nothing connected to do it to. A grey dash.
 	Skipped *FeedHotReloadSkipped `protobuf:"bytes,7,opt,name=skipped,proto3,oneof"`
 }
 
@@ -27930,10 +27931,11 @@ func (x *FeedHotReloadFailed) GetEndedAtMs() int64 {
 	return 0
 }
 
-// Not done because the deploy stopped first.
+// Not done, and the deploy does no more about it.
 type FeedHotReloadSkipped struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Why ("the build failed"), resolved by the daemon.
+	// Why ("the deploy stopped first", "its web view closed"), resolved by the
+	// daemon.
 	Words         *FeedHotReloadWords `protobuf:"bytes,1,opt,name=words,proto3" json:"words,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

@@ -728,7 +728,8 @@ so it steers no later return to Emacs.
   (`desktopnotify.Focus`): attached from the request, released when the stream
   ends (Emacs then reads as unfocused), and a later stream supersedes an
   earlier one by generation. A report with no stream standing is refused
-  (`no_emacs_stream`), never dropped.
+  (`no_emacs_stream`), never dropped. A stream another daemon relays here
+  counts as Emacs's (see "Every live daemon knows the editor").
 - **A turn end's banner rides the live turn end** (`promptqueue.OnTurnEnded` →
   `desktopnotify.TurnBanners`), after the door has drawn the ending the banner
   is composed from (`feed.Resolver.TakeTurnEnding`, filed on the LIVE plane
@@ -2030,6 +2031,32 @@ refused every prompt (`elisp.input.gate-refused gate=:restarting`) for hours.
   A prompt an rpc sends on an agent's behalf to a workspace of its own (a
   gather's, a card question's) goes through `server.submitAgentSent`, which
   forwards it as a client's call is.
+- **Every live daemon knows the editor** (since 2026-12-23,
+  `docs/investigations/2026-12-23-editor-across-a-handover.md`). The daemon
+  holding Emacs's own `WatchDaemon` stream stands the editor on every other
+  live daemon by `RelayEditor` (`internal/server/editorrelay.go`,
+  `internal/daemonpeers`): its focus, recency reach and process stand there,
+  and that daemon's events for Emacs cross back. A handover relays it before
+  the announcement and, at the yield, tells Emacs to dial the successor
+  (`Pusher.RelayEditors`, `Pusher.MoveEditorsToSuccessor`). A new event for
+  Emacs joins both `WatchDaemonResponse` and `RelayEditorResponse`; a statement
+  a daemon makes of itself goes only on Emacs's own stream (`directEditor`).
+  Why: the successor refused 581 recency reaches in 40 minutes, and the Emacs
+  gauges read 0, while Emacs's stream waited on the outgoing daemon's exit.
+- **A call that names a workspace is routed on it or reads its record alone.**
+  - A call that acts on a workspace runs on the daemon serving it: the request
+    boundary forwards it by `servedWorkspaceID` (`internal/server/forward.go`).
+  - A workspace a call names besides that one is read from the registry
+    (`resolveRegistered*`, `resolveField`; `v.record` in `internal/workspace`),
+    never by its standing (`resolveRef`, `v.owned`), which refuses it for as
+    long as another daemon serves it.
+  - A call that acts on two workspaces is refused before it writes anything
+    while another daemon serves either (`UpdateProductionCheck`'s fold).
+  - A new field naming a workspace fails
+    `TestEveryWorkspaceACallNamesHasARule` until it is one or the other.
+  - A `not_yet_adopted` refusal never names the answering daemon's own address:
+    a client would ask the same daemon again at once. On 2026-12-23 Emacs did,
+    over 100 times a second.
 - **A finished workspace is served by no daemon.** `wsm.MarkFinished` is the
   one finish write and clears `serving_instance` and `spawned_shim_pid` in the
   same update, so every finish path releases serving. `served` never transfers

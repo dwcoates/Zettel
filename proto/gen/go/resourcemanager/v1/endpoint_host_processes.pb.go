@@ -65,12 +65,14 @@ type HostProcessesResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The answering daemon's own process id.
 	DaemonPid int64 `protobuf:"varint,1,opt,name=daemon_pid,json=daemonPid,proto3" json:"daemon_pid,omitempty"`
-	// Whether an Emacs's WatchDaemon stream stands on that daemon now.
+	// Whether an Emacs stands on that daemon now: by its own WatchDaemon stream,
+	// or through the daemon holding that stream (zettel.v1.RelayEditor).
 	EmacsStanding bool `protobuf:"varint,2,opt,name=emacs_standing,json=emacsStanding,proto3" json:"emacs_standing,omitempty"`
 	// That Emacs's process id. Meaningful only while emacs_standing.
 	EmacsPid int64 `protobuf:"varint,3,opt,name=emacs_pid,json=emacsPid,proto3" json:"emacs_pid,omitempty"`
 	// The web content process of every workspace page view Emacs reports
-	// holding (zettel.v1.PageWebProcess), one per page: each page is a web
+	// holding (zettel.v1.PageWebProcess), to any live daemon of the state root,
+	// one per page: each page is a web
 	// view of its own, so each process holds exactly one page. The web-content
 	// sampler names each process's page from it. Empty while no page view has
 	// reported a process.

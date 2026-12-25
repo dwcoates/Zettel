@@ -3687,6 +3687,10 @@ REQUIRED, and THE ARM IS WHEN, so an unset one is a breach."
   "Decode DeployDeferredToSuccessor from JSON.  Empty: presence is the fact."
   (zettel-workspace-wire-verbs--decode-empty "DeployDeferredToSuccessor" json))
 
+(defun zettel-workspace-wire-decode-deploy-no-editor (json)
+  "Decode DeployNoEditor from JSON.  Empty: presence is the fact."
+  (zettel-workspace-wire-verbs--decode-empty "DeployNoEditor" json))
+
 (defun zettel-workspace-wire-decode-deploy-component-outcome-up-to-date (json)
   "Decode DeployComponentOutcome's `up_to_date' arm from JSON."
   (zettel-workspace-wire-decode-deploy-up-to-date json))
@@ -3715,6 +3719,10 @@ REQUIRED, and THE ARM IS WHEN, so an unset one is a breach."
   "Decode DeployComponentOutcome's `deferred_to_successor' arm from JSON."
   (zettel-workspace-wire-decode-deploy-deferred-to-successor json))
 
+(defun zettel-workspace-wire-decode-deploy-component-outcome-no-editor (json)
+  "Decode DeployComponentOutcome's `no_editor' arm from JSON."
+  (zettel-workspace-wire-decode-deploy-no-editor json))
+
 (defun zettel-workspace-wire-decode-deploy-component-outcome (json)
   "Decode DeployComponentOutcome from JSON.
 Returns (:component KEYWORD :build HASH :outcome (:arm ARM :value V)).  The
@@ -3724,7 +3732,7 @@ unset one is a contract breach."
     (zettel-workspace-wire-verbs--check-keys
      message json
      '(component build upToDate restarted handingOver shims reloadPushed deferredToSuccessor
-       restarting))
+       restarting noEditor))
     (list :component (zettel-workspace-wire-decode-deploy-component message 'component json)
           :build (zettel-workspace-wire-verbs--decode-required-string message 'build json)
           :outcome
@@ -3743,7 +3751,9 @@ unset one is a contract breach."
                  (list 'deferredToSuccessor :deferred-to-successor
                        #'zettel-workspace-wire-decode-deploy-component-outcome-deferred-to-successor)
                  (list 'restarting :restarting
-                       #'zettel-workspace-wire-decode-deploy-component-outcome-restarting))))))
+                       #'zettel-workspace-wire-decode-deploy-component-outcome-restarting)
+                 (list 'noEditor :no-editor
+                       #'zettel-workspace-wire-decode-deploy-component-outcome-no-editor))))))
 
 (defun zettel-workspace-wire-decode-deploy-success-components (json)
   "Decode DeploySuccess' `components' element from JSON."

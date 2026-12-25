@@ -102,7 +102,7 @@
 
 (declare-function zettel-workspace--frontend-link-refused-p "frontend" (operation))
 (declare-function zettel-workspace-popup-show "popup" (buffer))
-(defvar zettel-workspace-link-daemon-gone-function)
+(defvar zettel-workspace-link-ask-daemon-gone-function)
 (declare-function zettel-workspace--with-deferred-quit "core")
 (declare-function zettel-workspace--deferred-quit-arm-audit "core" (context))
 (declare-function zettel-workspace--deferred-quit-hand-off "core" (context))
@@ -456,6 +456,11 @@ against the advertisement it left (`zettel-workspace-daemon--forget-own-addr')."
 (defvar zettel-workspace-daemon--departure-deadline nil
   "`float-time' after which the departure wait gives up.")
 
+(defvar zettel-workspace-daemon--departure-ask nil
+  "The boot-claim ask the departure wait stands on, or nil.
+An object of its own per ask, so the answer to one the wait has dropped is
+told from the one it waits for.")
+
 (defvar zettel-workspace-daemon--departure-continuation nil
   "The function the departure wait calls once the daemon is gone.")
 
@@ -525,15 +530,26 @@ ENVIRONMENT is a complete `process-environment' value, which is how
   "External-boundary wrapper: return non-nil when artifact PATH exists."
   (file-exists-p path)) ; ALLOW-EXTERNAL-BOUNDARY
 
-(defun zettel-workspace--frontend-probe-boot-claim (binary state-dir)
+(defun zettel-workspace--frontend-probe-boot-claim (binary state-dir on-exit)
   "External-boundary wrapper: ask BINARY whether STATE-DIR\='s boot claim is held.
-Returns whatever `call-process\=' returns: the daemon\='s integer exit status,
-or the signal that ended it.  The daemon answers
+ON-EXIT is called from the process sentinel with the integer exit status, or
+the number of the signal that ended it.  The daemon answers
 `zettel-workspace-daemon--claim-free-status\=' for a free claim,
 `zettel-workspace-daemon--claim-held-status\=' for a held one, and anything else
-for a claim it could not decide."
-  (call-process binary nil nil nil ;; ALLOW-EXTERNAL-BOUNDARY
-                "-probe-boot-claim" "-state-dir" state-dir))
+for a claim it could not decide.  Returns the process.
+
+ASYNCHRONOUS BY CONTRACT.  Its predecessor was a `call-process', which held
+the editor for 18 ms and up to 63 ms (2026-12-23), once every few seconds
+for as long as a handover lasted."
+  (make-process ;; ALLOW-EXTERNAL-BOUNDARY
+   :name "zettel-boot-claim-probe"
+   :command (list binary "-probe-boot-claim" "-state-dir" state-dir)
+   :connection-type 'pipe
+   :noquery t
+   :sentinel
+   (lambda (process _event)
+     (unless (process-live-p process)
+       (funcall on-exit (process-exit-status process))))))
 
 (defun zettel-workspace--frontend-run-log-tail ()
   "External-boundary wrapper: the last non-blank line of `daemon.run.log\='.
@@ -1219,6 +1235,7 @@ dependence on the scheduler and no sleep anywhere."
   (when (timerp zettel-workspace-daemon--departure-timer)
     (cancel-timer zettel-workspace-daemon--departure-timer))
   (setq zettel-workspace-daemon--departure-timer nil
+        zettel-workspace-daemon--departure-ask nil
         zettel-workspace-daemon--departure-deadline nil
         zettel-workspace-daemon--departure-continuation nil))
 
@@ -1230,27 +1247,22 @@ Mirrors the daemon\='s own `exitSuccess\='.")
   "The probe\='s exit status for a boot claim a live process holds.
 Mirrors the daemon\='s own `exitClaimLost\='.")
 
-(defun zettel-workspace-daemon--boot-claim-state ()
-  "Return `free\=', `held\=' or `undecided\=' for this state root\='s boot claim.
+(defconst zettel-workspace-daemon--claim-probe-timeout-seconds 0.2
+  "Seconds the boot-claim probe may take before its answer is `undecided\='.
+Three times the slowest healthy probe: 63 ms on 2026-12-23, and 54 ms of 150
+runs under a load of 42 on 2026-12-24, 21 ms the median.")
 
-THE BOOT CLAIM IS WHAT \"THE PREVIOUS DAEMON IS GONE\" MEANS.  The daemon
-withdraws `daemon.addr\=' at the START of its shutdown so a client
-forwarding during shutdown finds no address; the claim -- an exclusive
-kernel lock on `daemon.lock\=' -- is released only when the process
-actually ends.  So the address file going away says nothing about
-whether a daemon is still there, and only the claim does.
+(defun zettel-workspace-daemon--boot-claim-state (outcome binary state-dir)
+  "Return `free\=', `held\=' or `undecided\=' for the boot-claim probe\='s OUTCOME.
+OUTCOME is `(:status . EXIT-STATUS)\=', `(:error . ERR)\=' for a probe that
+could not run, or `(:timeout . SECONDS)\=' for one that did not answer.
+BINARY and STATE-DIR are what was asked, for the record.
 
 AN UNDECIDABLE CLAIM IS NOT A FREE ONE.  A probe that could not run, or
 that answered anything the daemon does not define, is reported as
 `undecided\=' and WARNED about; a caller that treated it as departure
 would be doing exactly what this function exists to prevent."
-  (let* ((binary (car zettel-workspace-daemon-command))
-         (state-dir (directory-file-name (zettel-workspace--global-state-dir)))
-         (outcome (condition-case err
-                      (cons :status
-                            (zettel-workspace--frontend-probe-boot-claim binary state-dir))
-                    (error (cons :error err))))
-         (status (and (eq (car outcome) :status) (cdr outcome))))
+  (let ((status (and (eq (car outcome) :status) (cdr outcome))))
     (cond
      ((eql status zettel-workspace-daemon--claim-free-status) 'free)
      ((eql status zettel-workspace-daemon--claim-held-status) 'held)
@@ -1258,6 +1270,52 @@ would be doing exactly what this function exists to prevent."
       (zettel-workspace--warn '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.claim-probe-undecided outcome={outcome} binary={binary} state-dir={state_dir}"
                         :outcome (prin1-to-string outcome) :binary (prin1-to-string binary) :state_dir (prin1-to-string state-dir))
       'undecided))))
+
+(defun zettel-workspace-daemon--ask-boot-claim (answer)
+  "Ask whether this state root\='s boot claim is held, and call ANSWER once.
+ANSWER receives `free\=', `held\=' or `undecided\='
+\(`zettel-workspace-daemon--boot-claim-state').  The editor goes on while the
+probe runs, so ANSWER must look again at whatever may have changed.
+
+THE BOOT CLAIM IS WHAT \"THE PREVIOUS DAEMON IS GONE\" MEANS.  The daemon
+withdraws `daemon.addr\=' at the START of its shutdown so a client
+forwarding during shutdown finds no address; the claim -- an exclusive
+kernel lock on `daemon.lock\=' -- is released only when the process
+actually ends.  So the address file going away says nothing about
+whether a daemon is still there, and only the claim does."
+  (let* ((binary (car zettel-workspace-daemon-command))
+         (state-dir (directory-file-name (zettel-workspace--global-state-dir)))
+         (seconds zettel-workspace-daemon--claim-probe-timeout-seconds)
+         (settled nil)
+         (timer nil)
+         (process nil)
+         (settle
+          (lambda (outcome)
+            (unless settled
+              (setq settled t)
+              (when timer (cancel-timer timer))
+              ;; ENDED BEFORE ANSWER RUNS, which may signal; `settled' stands,
+              ;; so the sentinel this runs answers nothing.
+              (when (eq (car outcome) :timeout) (delete-process process))
+              (funcall answer (zettel-workspace-daemon--boot-claim-state outcome binary state-dir))))))
+    (condition-case err
+        (setq process (zettel-workspace--frontend-probe-boot-claim
+                       binary state-dir
+                       (lambda (status) (funcall settle (cons :status status)))))
+      ;; A probe that already answered did run: the error is ANSWER's own.
+      (error (if settled
+                 (signal (car err) (cdr err))
+               (funcall settle (cons :error err)))))
+    (unless settled
+      (setq timer (run-with-timer
+                   seconds nil
+                   (lambda ()
+                     ;; AN EDITOR BUSY PAST THE BOUND runs this before the
+                     ;; sentinel of a probe that ended in time.
+                     (funcall settle
+                              (if (process-live-p process)
+                                  (cons :timeout seconds)
+                                (cons :status (process-exit-status process))))))))))
 
 (defun zettel-workspace-daemon--await-departure (on-gone)
   "Poll until the stopped daemon releases the BOOT CLAIM, then call ON-GONE.
@@ -1286,8 +1344,20 @@ The DECISION is the boot claim; the address is carried alongside it as
 diagnosis only, so a timeout still names the address the departing
 daemon left standing."
   (setq zettel-workspace-daemon--departure-timer nil)
-  (let ((claim (zettel-workspace-daemon--boot-claim-state))
-        (address (condition-case err
+  (let ((ask (list 'departure)))
+    (setq zettel-workspace-daemon--departure-ask ask)
+    (zettel-workspace-daemon--ask-boot-claim
+     (lambda (claim)
+       (if (eq zettel-workspace-daemon--departure-ask ask)
+           (progn
+             (setq zettel-workspace-daemon--departure-ask nil)
+             (zettel-workspace-daemon--departure-claimed claim))
+         (zettel-workspace--log '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.departure-ask-superseded claim={claim}"
+                          :claim (prin1-to-string claim)))))))
+
+(defun zettel-workspace-daemon--departure-claimed (claim)
+  "Settle one poll of the departure wait on CLAIM, the boot claim\='s state."
+  (let ((address (condition-case err
                      (zettel-workspace-connect-read-daemon-addr)
                    (error
                     (zettel-workspace--warn '(:zettel-workspace-central "the resident daemon lifecycle spans workspaces") "elisp.daemon.departure-addr-unreadable error={error}" :error (prin1-to-string err))
@@ -1521,8 +1591,8 @@ sentinel reports later is heard as the plan it was."
 (defun zettel-workspace-daemon-on-link-promote (old _new)
   "Note that the daemon on OLD handed over, when it is the one THIS Emacs spawned.
 Registered on `zettel-workspace-link-promote-functions'.  A promotion is the
-handover completing: the outgoing daemon transferred everything and ended
-its stream, so its exit is the plan.  An exit already PARKED on OLD's
+handover completing: the outgoing daemon hands over what it still serves and
+then exits, so its exit is the plan.  An exit already PARKED on OLD's
 address is decided now, at INFO; otherwise the process is remembered
 \(`zettel-workspace-daemon--handed-over') for the sentinel that reports it."
   (let ((address (and old (zettel-workspace-connect-connection-address old)))
@@ -2205,8 +2275,9 @@ the ensure."
 (add-hook 'zettel-workspace-link-no-daemon-functions #'zettel-workspace-daemon-ensure)
 ;; THE RECONNECT LOOP ASKS THE BOOT CLAIM whether any daemon lives, so a
 ;; crashed daemon's leftover `daemon.addr' is not retried forever.
-(setq zettel-workspace-link-daemon-gone-function
-      (lambda () (eq (zettel-workspace-daemon--boot-claim-state) 'free)))
+(setq zettel-workspace-link-ask-daemon-gone-function
+      (lambda (answer)
+        (zettel-workspace-daemon--ask-boot-claim (lambda (claim) (funcall answer (eq claim 'free))))))
 (add-hook 'zettel-workspace-link-up-functions #'zettel-workspace-daemon-on-link-up)
 (add-hook 'zettel-workspace-link-up-functions #'zettel-workspace-daemon-record-env-file)
 (add-hook 'zettel-workspace-link-promote-functions #'zettel-workspace-daemon-record-env-file)

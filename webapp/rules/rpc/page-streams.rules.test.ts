@@ -113,6 +113,9 @@ describe("the page's connection budget", () => {
       // One daemon's hold on a fork's parent in another: no page has any
       // business opening it.
       "holdForkPoint",
+      // One daemon standing Emacs on another across a handover: no page has
+      // any business opening it.
+      "relayEditor",
     ];
 
     // Act.

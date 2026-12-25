@@ -2869,6 +2869,9 @@ export const WATCH_DAEMON_PUSHES = [
   // A made project, naming its main worktree's workspace: an EMACS stream's
   // alone (Emacs lands on it), skipped by a page as the same skew.
   "projectCreated",
+  // The successor accepting on the shared address, so Emacs dials it: an EMACS
+  // stream's alone, skipped by a page as the same skew.
+  "successorAccepting",
 ] as const;
 
 export function shutdownAnnounced(init?: {

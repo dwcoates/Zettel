@@ -92,7 +92,8 @@ func (s *server) UpdateMergeQueue(
 
 	if to := req.Msg.GetMoveTo(); to != nil {
 		anchorRef, side := moveToPlaceOf(to)
-		anchor, cerr, done := s.subjectFor(ctx, rpc, anchorRef, resp)
+		// THE ANCHOR IS A PLACE IN THE QUEUE, whichever daemon serves it.
+		anchor, cerr, done := s.registeredForField(ctx, rpc, "workspace", anchorRef, resp)
 		if done {
 			return answer(resp, cerr)
 		}

@@ -356,6 +356,10 @@ const (
 	ZettelHoldForkPointProcedure = "/zettel.v1.Zettel/HoldForkPoint"
 	// ZettelReleaseForkPointProcedure is the fully-qualified name of the Zettel's ReleaseForkPoint RPC.
 	ZettelReleaseForkPointProcedure = "/zettel.v1.Zettel/ReleaseForkPoint"
+	// ZettelRelayEditorProcedure is the fully-qualified name of the Zettel's RelayEditor RPC.
+	ZettelRelayEditorProcedure = "/zettel.v1.Zettel/RelayEditor"
+	// ZettelRelayEditorFocusProcedure is the fully-qualified name of the Zettel's RelayEditorFocus RPC.
+	ZettelRelayEditorFocusProcedure = "/zettel.v1.Zettel/RelayEditorFocus"
 	// ZettelListSlashCommandsProcedure is the fully-qualified name of the Zettel's ListSlashCommands
 	// RPC.
 	ZettelListSlashCommandsProcedure = "/zettel.v1.Zettel/ListSlashCommands"
@@ -670,6 +674,8 @@ var (
 	zettelAcceptHandedWorkspaceMethodDescriptor              = zettelServiceDescriptor.Methods().ByName("AcceptHandedWorkspace")
 	zettelHoldForkPointMethodDescriptor                      = zettelServiceDescriptor.Methods().ByName("HoldForkPoint")
 	zettelReleaseForkPointMethodDescriptor                   = zettelServiceDescriptor.Methods().ByName("ReleaseForkPoint")
+	zettelRelayEditorMethodDescriptor                        = zettelServiceDescriptor.Methods().ByName("RelayEditor")
+	zettelRelayEditorFocusMethodDescriptor                   = zettelServiceDescriptor.Methods().ByName("RelayEditorFocus")
 	zettelListSlashCommandsMethodDescriptor                  = zettelServiceDescriptor.Methods().ByName("ListSlashCommands")
 	zettelListSlackChannelsMethodDescriptor                  = zettelServiceDescriptor.Methods().ByName("ListSlackChannels")
 	zettelReportComposerSelectionMethodDescriptor            = zettelServiceDescriptor.Methods().ByName("ReportComposerSelection")
@@ -1168,6 +1174,14 @@ type ZettelClient interface {
 	HoldForkPoint(context.Context, *connect.Request[v1.HoldForkPointRequest]) (*connect.ServerStreamForClient[v1.HoldForkPointResponse], error)
 	// Ends a hold HoldForkPoint took. See endpoint_release_fork_point.proto.
 	ReleaseForkPoint(context.Context, *connect.Request[v1.ReleaseForkPointRequest]) (*connect.Response[v1.ReleaseForkPointResponse], error)
+	// The daemon holding Emacs's WatchDaemon stands that Emacs on another live
+	// daemon, and carries back what that daemon tells it. See
+	// endpoint_relay_editor.proto.
+	RelayEditor(context.Context, *connect.Request[v1.RelayEditorRequest]) (*connect.ServerStreamForClient[v1.RelayEditorResponse], error)
+	// Emacs's desktop focus moved, told to every other live daemon by the one it
+	// was reported to; a gain answers its newest held banner. See
+	// endpoint_relay_editor_focus.proto.
+	RelayEditorFocus(context.Context, *connect.Request[v1.RelayEditorFocusRequest]) (*connect.Response[v1.RelayEditorFocusResponse], error)
 	// Every slash command the workspace's agent runtime answers, for the
 	// composer's completion. See endpoint_list_slash_commands.proto.
 	ListSlashCommands(context.Context, *connect.Request[v1.ListSlashCommandsRequest]) (*connect.Response[v1.ListSlashCommandsResponse], error)
@@ -2185,6 +2199,18 @@ func NewZettelClient(httpClient connect.HTTPClient, baseURL string, opts ...conn
 			connect.WithSchema(zettelReleaseForkPointMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
+		relayEditor: connect.NewClient[v1.RelayEditorRequest, v1.RelayEditorResponse](
+			httpClient,
+			baseURL+ZettelRelayEditorProcedure,
+			connect.WithSchema(zettelRelayEditorMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
+		relayEditorFocus: carry.NewClient[v1.RelayEditorFocusRequest, v1.RelayEditorFocusResponse](
+			httpClient,
+			baseURL+ZettelRelayEditorFocusProcedure,
+			connect.WithSchema(zettelRelayEditorFocusMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
 		listSlashCommands: carry.NewClient[v1.ListSlashCommandsRequest, v1.ListSlashCommandsResponse](
 			httpClient,
 			baseURL+ZettelListSlashCommandsProcedure,
@@ -2753,6 +2779,8 @@ type zettelClient struct {
 	acceptHandedWorkspace              *carry.Client[v1.AcceptHandedWorkspaceRequest, v1.AcceptHandedWorkspaceResponse]
 	holdForkPoint                      *connect.Client[v1.HoldForkPointRequest, v1.HoldForkPointResponse]
 	releaseForkPoint                   *carry.Client[v1.ReleaseForkPointRequest, v1.ReleaseForkPointResponse]
+	relayEditor                        *connect.Client[v1.RelayEditorRequest, v1.RelayEditorResponse]
+	relayEditorFocus                   *carry.Client[v1.RelayEditorFocusRequest, v1.RelayEditorFocusResponse]
 	listSlashCommands                  *carry.Client[v1.ListSlashCommandsRequest, v1.ListSlashCommandsResponse]
 	listSlackChannels                  *carry.Client[v1.ListSlackChannelsRequest, v1.ListSlackChannelsResponse]
 	reportComposerSelection            *carry.Client[v1.ReportComposerSelectionRequest, v1.ReportComposerSelectionResponse]
@@ -3453,6 +3481,16 @@ func (c *zettelClient) HoldForkPoint(ctx context.Context, req *connect.Request[v
 // ReleaseForkPoint calls zettel.v1.Zettel.ReleaseForkPoint.
 func (c *zettelClient) ReleaseForkPoint(ctx context.Context, req *connect.Request[v1.ReleaseForkPointRequest]) (*connect.Response[v1.ReleaseForkPointResponse], error) {
 	return c.releaseForkPoint.CallUnary(ctx, req)
+}
+
+// RelayEditor calls zettel.v1.Zettel.RelayEditor.
+func (c *zettelClient) RelayEditor(ctx context.Context, req *connect.Request[v1.RelayEditorRequest]) (*connect.ServerStreamForClient[v1.RelayEditorResponse], error) {
+	return c.relayEditor.CallServerStream(ctx, req)
+}
+
+// RelayEditorFocus calls zettel.v1.Zettel.RelayEditorFocus.
+func (c *zettelClient) RelayEditorFocus(ctx context.Context, req *connect.Request[v1.RelayEditorFocusRequest]) (*connect.Response[v1.RelayEditorFocusResponse], error) {
+	return c.relayEditorFocus.CallUnary(ctx, req)
 }
 
 // ListSlashCommands calls zettel.v1.Zettel.ListSlashCommands.
@@ -4231,6 +4269,14 @@ type ZettelHandler interface {
 	HoldForkPoint(context.Context, *connect.Request[v1.HoldForkPointRequest], *connect.ServerStream[v1.HoldForkPointResponse]) error
 	// Ends a hold HoldForkPoint took. See endpoint_release_fork_point.proto.
 	ReleaseForkPoint(context.Context, *connect.Request[v1.ReleaseForkPointRequest]) (*connect.Response[v1.ReleaseForkPointResponse], error)
+	// The daemon holding Emacs's WatchDaemon stands that Emacs on another live
+	// daemon, and carries back what that daemon tells it. See
+	// endpoint_relay_editor.proto.
+	RelayEditor(context.Context, *connect.Request[v1.RelayEditorRequest], *connect.ServerStream[v1.RelayEditorResponse]) error
+	// Emacs's desktop focus moved, told to every other live daemon by the one it
+	// was reported to; a gain answers its newest held banner. See
+	// endpoint_relay_editor_focus.proto.
+	RelayEditorFocus(context.Context, *connect.Request[v1.RelayEditorFocusRequest]) (*connect.Response[v1.RelayEditorFocusResponse], error)
 	// Every slash command the workspace's agent runtime answers, for the
 	// composer's completion. See endpoint_list_slash_commands.proto.
 	ListSlashCommands(context.Context, *connect.Request[v1.ListSlashCommandsRequest]) (*connect.Response[v1.ListSlashCommandsResponse], error)
@@ -5244,6 +5290,18 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 		connect.WithSchema(zettelReleaseForkPointMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
+	zettelRelayEditorHandler := connect.NewServerStreamHandler(
+		ZettelRelayEditorProcedure,
+		svc.RelayEditor,
+		connect.WithSchema(zettelRelayEditorMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
+	zettelRelayEditorFocusHandler := connect.NewUnaryHandler(
+		ZettelRelayEditorFocusProcedure,
+		svc.RelayEditorFocus,
+		connect.WithSchema(zettelRelayEditorFocusMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
 	zettelListSlashCommandsHandler := connect.NewUnaryHandler(
 		ZettelListSlashCommandsProcedure,
 		svc.ListSlashCommands,
@@ -5935,6 +5993,10 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 			zettelHoldForkPointHandler.ServeHTTP(w, r)
 		case ZettelReleaseForkPointProcedure:
 			zettelReleaseForkPointHandler.ServeHTTP(w, r)
+		case ZettelRelayEditorProcedure:
+			zettelRelayEditorHandler.ServeHTTP(w, r)
+		case ZettelRelayEditorFocusProcedure:
+			zettelRelayEditorFocusHandler.ServeHTTP(w, r)
 		case ZettelListSlashCommandsProcedure:
 			zettelListSlashCommandsHandler.ServeHTTP(w, r)
 		case ZettelListSlackChannelsProcedure:
@@ -6586,6 +6648,14 @@ func (UnimplementedZettelHandler) HoldForkPoint(context.Context, *connect.Reques
 
 func (UnimplementedZettelHandler) ReleaseForkPoint(context.Context, *connect.Request[v1.ReleaseForkPointRequest]) (*connect.Response[v1.ReleaseForkPointResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.ReleaseForkPoint is not implemented"))
+}
+
+func (UnimplementedZettelHandler) RelayEditor(context.Context, *connect.Request[v1.RelayEditorRequest], *connect.ServerStream[v1.RelayEditorResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.RelayEditor is not implemented"))
+}
+
+func (UnimplementedZettelHandler) RelayEditorFocus(context.Context, *connect.Request[v1.RelayEditorFocusRequest]) (*connect.Response[v1.RelayEditorFocusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.RelayEditorFocus is not implemented"))
 }
 
 func (UnimplementedZettelHandler) ListSlashCommands(context.Context, *connect.Request[v1.ListSlashCommandsRequest]) (*connect.Response[v1.ListSlashCommandsResponse], error) {

@@ -40,6 +40,18 @@ var webkitRoles = map[string]string{
 	"GPU":        ProcessWebKitGPU,
 }
 
+// absentWhenGone are the groups whose gauges have no series while no process of
+// theirs is measured: Emacs and the WebKit processes it is responsible for. A
+// zero there read as an Emacs with no memory and no files, when what was true
+// is that none was measured. Every group of Zettel's own processes reads zero
+// instead, since one of those gone is a fact about Zettel.
+var absentWhenGone = map[string]bool{
+	ProcessEmacs:            true,
+	ProcessWebKitWebContent: true,
+	ProcessWebKitNetworking: true,
+	ProcessWebKitGPU:        true,
+}
+
 // The binaries' process names (buildreport.ServiceStore and ServiceSidecar
 // name the same binaries).
 const (

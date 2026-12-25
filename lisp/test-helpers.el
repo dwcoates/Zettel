@@ -794,6 +794,8 @@ re-routes their frontend resolution instead."
          ;; (`zettel-workspace-test--open-tabs-answer-ready'), unless it stages
          ;; its own.
          (zettel-workspace-open-tabs--state (make-hash-table :test 'equal))
+         (zettel-workspace-open-tabs--waits (make-hash-table :test 'equal))
+         (zettel-workspace-open-tabs--waiting-due-ms nil)
          (zettel-workspace-open-tabs--reattached-while-asked (make-hash-table :test 'equal))
          (zettel-workspace-open-tabs--page-waits (make-hash-table :test 'equal))
          (zettel-workspace-open-tabs--rows nil)

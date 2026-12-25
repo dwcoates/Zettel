@@ -1003,6 +1003,36 @@ arguments run once PENDING is empty (`zettel-workspace-connect--socket-ended')."
   (delivering-p nil)
   (exit nil))
 
+;; A CONNECTION IS AN ADDRESS AND ITS STREAMS, and each stream rides a
+;; socket of its own, so streams change connection without a byte moving.
+(defun zettel-workspace-connect-move-streams (from to streams)
+  "Move STREAMS off FROM onto TO, a connection at the same address.
+Each stream goes on uninterrupted, and closing FROM no longer touches it.
+A stream that does not stand on FROM, and a TO at another address, are
+invariant breaches, failed hard."
+  (unless (zettel-workspace-connect-connection-at-p
+           to (zettel-workspace-connect-connection-address from))
+    (zettel-workspace--fatal '(:zettel-workspace-central "a connection carries streams of every workspace")
+                       "elisp.connect.moved-streams-to-another-address from={from} to={to}"
+                       :from (prin1-to-string (zettel-workspace-connect-connection-address from))
+                       :to (prin1-to-string (zettel-workspace-connect-connection-address to))))
+  (dolist (stream streams)
+    (unless (memq stream (zettel-workspace-connect-connection-streams from))
+      (zettel-workspace--fatal (zettel-workspace-connect-stream-log-scope stream)
+                         "elisp.connect.moved-stream-off-connection method={method} address={address}"
+                         :method (prin1-to-string (zettel-workspace-connect-stream-method stream))
+                         :address (prin1-to-string (zettel-workspace-connect-connection-address from))))
+    (setf (zettel-workspace-connect-connection-streams from)
+          (delq stream (zettel-workspace-connect-connection-streams from))
+          (zettel-workspace-connect-stream-conn stream) to)
+    (push stream (zettel-workspace-connect-connection-streams to))))
+
+(defun zettel-workspace-connect-split (conn streams)
+  "Move STREAMS off CONN onto a new connection to the same daemon; answer it."
+  (let ((split (zettel-workspace-connect-open (zettel-workspace-connect-connection-address conn))))
+    (zettel-workspace-connect-move-streams conn split streams)
+    split))
+
 (defun zettel-workspace-connect--end-frame-reason (method payload)
   "Return the ON-CLOSE outcome carried by terminal PAYLOAD of METHOD.
 `{}' is `(:ended)'; an `error' object is `(:error DETAIL)'.  A payload

@@ -138,6 +138,12 @@ message DeployComponentOutcome {
     // handover, because the fresh build expects a different state-database
     // layout than the running one and only a sole writer may migrate it.
     DeployRestarting restarting = 9;
+    // No client that runs this component was connected to this daemon (one
+    // still linked to an older daemon during a handover is not), so
+    // nothing was compared with the fresh build and nothing was told to
+    // reload. Only elisp is decided this way: each Emacs is decided as it
+    // connects (WatchDaemon's `elisp_current` or `reload_elisp`).
+    DeployNoEditor no_editor = 10;
   }
 }
 
@@ -222,6 +228,10 @@ message DeployReloadPushed {
 
 // Presence is the fact.
 message DeployDeferredToSuccessor {}
+
+// Presence is the fact: no Emacs was connected at the decision. It is never a
+// statement that an editor is current.
+message DeployNoEditor {}
 
 message DeployError {
   oneof cause {

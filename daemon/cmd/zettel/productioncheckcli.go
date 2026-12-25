@@ -200,6 +200,10 @@ func readProductionChildren(in io.Reader) ([]*zettelv1.ProductionChild, error) {
 	return out, nil
 }
 
+// foldAgain is what a lead whose fold met a handover does: only a fold names a
+// workspace a daemon must serve, and it is refused before anything is written.
+const foldAgain = "nothing was folded; fold again"
+
 // describeProductionRefusal is E's refusal as one sentence.
 func describeProductionRefusal(e *zettelv1.UpdateProductionCheckError) (string, error) {
 	switch r := e.GetCause().(type) {
@@ -208,7 +212,9 @@ func describeProductionRefusal(e *zettelv1.UpdateProductionCheckError) (string, 
 	case *zettelv1.UpdateProductionCheckError_WorkspaceRefMismatch:
 		return fmt.Sprintf("the workspace lives at %s, not where the request said", r.WorkspaceRefMismatch.GetRegistryDir()), nil
 	case *zettelv1.UpdateProductionCheckError_TransferringAway:
-		return fmt.Sprintf("this daemon handed the workspace to %s; ask there", r.TransferringAway.GetAddress()), nil
+		return sayHandedOver("a workspace the fold names", r.TransferringAway.GetAddress(), foldAgain), nil
+	case *zettelv1.UpdateProductionCheckError_NotYetAdopted:
+		return sayNotYetAdopted("a workspace the fold names", foldAgain), nil
 	case *zettelv1.UpdateProductionCheckError_NotRepositoryLead:
 		return "this workspace is no repository's lead", nil
 	case *zettelv1.UpdateProductionCheckError_NoCheckOwed:
