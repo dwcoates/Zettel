@@ -3155,7 +3155,7 @@ func TestRecordRebaseRecordsTheRebaseAndClearsEveryEarlierStepsFacts(t *testing.
 	r := ledgeredRun(t, h)
 	r.prog = progressDoc{
 		Turn: "turn-earlier", ConflictFiles: []string{"x.go"}, FixAttempt: 2, FailingSuites: []string{"suite"},
-		Head: "head-earlier", MergeCommit: "merge-earlier", FailingArchive: "archive", FailingTail: "tail",
+		Head: "head-earlier", MergeCommit: "merge-earlier", FailingArchive: "archive", FailingTail: "tail", FailingTests: "tests",
 	}
 	commits := []gitclient.Commit{{SHA: "a1", Subject: "one"}, {SHA: "a2", Subject: "two"}}
 
@@ -3174,7 +3174,7 @@ func TestRecordRebaseRecordsTheRebaseAndClearsEveryEarlierStepsFacts(t *testing.
 		t.Fatalf("commits = %+v, want %+v", fromCommitDocs(got.Commits), commits)
 	}
 	if got.Turn != "" || got.ConflictFiles != nil || got.FixAttempt != 0 || got.FailingSuites != nil ||
-		got.Head != "" || got.MergeCommit != "" || got.FailingArchive != "" || got.FailingTail != "" {
+		got.Head != "" || got.MergeCommit != "" || got.FailingArchive != "" || got.FailingTail != "" || got.FailingTests != "" {
 		t.Fatalf("record = %+v, want every earlier step's facts cleared", got)
 	}
 }
@@ -3280,7 +3280,7 @@ func TestEveryFixingAttemptsBriefRunsTheWorkspacesRecordedCases(t *testing.T) {
 			r := failingTestsRun(t, h)
 
 			// Act
-			text, err := r.fixBrief(attempt, []string{"daemon"}, "/logs/x.log", "tail", "the failing tests", "master")
+			text, err := r.fixBrief(attempt, failingRun{suites: []string{"daemon"}, archive: "/logs/x.log", tail: "tail", tests: "the failing tests"}, "master")
 
 			// Assert
 			if err != nil || !strings.Contains(text, "Run `zettel test run -rerun`.") || !strings.Contains(text, fmt.Sprintf("This is fixing attempt %d of %d.", attempt, MaxFixAttempts)) {
@@ -3316,7 +3316,7 @@ func TestEveryRepairBriefSaysWhatAGiveUpLeavesItsAgent(t *testing.T) {
 			if tt.brief == BriefConflictResolve {
 				text, err = r.conflictBrief(gitclient.Commit{SHA: "abc1234", Subject: "x"}, []string{"a.go"}, "master")
 			} else {
-				text, err = r.fixBrief(1, []string{"daemon"}, "/logs/x.log", "tail", "the failing tests", "master")
+				text, err = r.fixBrief(1, failingRun{suites: []string{"daemon"}, archive: "/logs/x.log", tail: "tail", tests: "the failing tests"}, "master")
 			}
 
 			// Assert

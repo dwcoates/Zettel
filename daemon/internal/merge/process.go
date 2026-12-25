@@ -522,8 +522,8 @@ func (r *run) recordRebase(ctx context.Context, targetBranch, tip, head string, 
 	return r.checkpoint(ctx, TabRebasing, func(d *progressDoc) {
 		d.TargetBranch, d.Tip, d.BranchHead = targetBranch, tip, head
 		d.Commits, d.Replayed = toCommitDocs(commits), 0
-		d.Turn, d.ConflictFiles, d.FixAttempt, d.FailingSuites, d.Head, d.MergeCommit = "", nil, 0, nil, "", ""
-		d.FailingArchive, d.FailingTail = "", ""
+		d.Turn, d.ConflictFiles, d.FixAttempt, d.Head, d.MergeCommit = "", nil, 0, "", ""
+		d.setFailingRun(failingRun{})
 	})
 }
 
@@ -1201,7 +1201,8 @@ func (r *run) testAndFix(ctx context.Context, tip, targetBranch string, fromAtte
 		checkpoint := func(phase int) error {
 			return r.checkpoint(ctx, TabTests, func(d *progressDoc) {
 				d.TargetBranch, d.Tip, d.GatePhase = targetBranch, tip, phase
-				d.FixAttempt, d.Turn, d.FailingSuites, d.FailingArchive, d.FailingTail = attempt, "", nil, "", ""
+				d.FixAttempt, d.Turn = attempt, ""
+				d.setFailingRun(failingRun{})
 			})
 		}
 		// A RESUMED GATE KEEPS THE PHASE ITS RECORD NAMES, and every other
@@ -1333,36 +1334,63 @@ func (r *run) fix(ctx context.Context, attempt int, failing GateResult, targetBr
 // fixThen is fix, stepping the merge aside for the fixing-tests slot when
 // MAYSTEPASIDE and it has a merge in line behind it (handOff).
 func (r *run) fixThen(ctx context.Context, attempt int, failing GateResult, targetBranch string, mayStepAside bool) (*outcome, error) {
-	return r.promptFixThen(ctx, attempt, failedSuites(failing.Suites), failing.ArchivePath, failing.Tail, targetBranch, mayStepAside)
+	// THE AGENT RUNS EXACTLY THE FAILING TESTS (owner ruling, 2026-10-12): they
+	// are read off the failing run's archive into the worktree and the brief.
+	//
+	// THEY ARE READ HERE ONLY, on the tree the gate just tested, and recorded
+	// with the attempt: reading them asks that tree for its roster, and a
+	// resume or a repeated prompt finds the tree as the fixing turn left it,
+	// which may not compile, under a daemon newer than it, which may ask what
+	// it cannot answer (2026-12-25: a merge whose fix was finished failed that
+	// way at its resume).
+	tests, err := r.writeFailingTests(ctx, failing.ArchivePath)
+	if err != nil {
+		return nil, err
+	}
+	return r.promptFixThen(ctx, attempt, failingRun{
+		suites: failedSuites(failing.Suites), archive: failing.ArchivePath, tail: failing.Tail, tests: tests,
+	}, targetBranch, mayStepAside)
+}
+
+// failingRun is the failing gate run a fixing attempt repairs, as its brief
+// states it: the suites it failed, its archive and that archive's tail, and
+// its failing tests as FailingTestsFile lists them.
+type failingRun struct {
+	suites               []string
+	archive, tail, tests string
+}
+
+// failingRun is the failing run the record's fixing attempt repairs.
+func (d *progressDoc) failingRun() failingRun {
+	return failingRun{suites: d.FailingSuites, archive: d.FailingArchive, tail: d.FailingTail, tests: d.FailingTests}
+}
+
+// setFailingRun records the failing run a fixing attempt repairs; the zero
+// value clears it.
+func (d *progressDoc) setFailingRun(f failingRun) {
+	d.FailingSuites, d.FailingArchive, d.FailingTail, d.FailingTests = f.suites, f.archive, f.tail, f.tests
 }
 
 // promptFix submits fixing attempt x's brief in a new fixes round, drawn as
 // the sub-subtab of the run it follows, and reads its end, in place.
-func (r *run) promptFix(ctx context.Context, attempt int, suites []string, archive, tail, targetBranch string) (*outcome, error) {
-	return r.promptFixThen(ctx, attempt, suites, archive, tail, targetBranch, false)
+func (r *run) promptFix(ctx context.Context, attempt int, failing failingRun, targetBranch string) (*outcome, error) {
+	return r.promptFixThen(ctx, attempt, failing, targetBranch, false)
 }
 
 // promptFixThen is promptFix, stepping the merge aside for the fixing-tests
 // slot when MAYSTEPASIDE and it has a merge in line behind it (handOff).
-func (r *run) promptFixThen(ctx context.Context, attempt int, suites []string, archive, tail, targetBranch string, mayStepAside bool) (*outcome, error) {
+func (r *run) promptFixThen(ctx context.Context, attempt int, failing failingRun, targetBranch string, mayStepAside bool) (*outcome, error) {
 	n := r.testsRound()
 	round := r.openTab(ctx, TabFixes)
-	r.drawFixing(ctx, round, n, attempt, suites)
-	// THE AGENT RUNS EXACTLY THE FAILING TESTS (owner ruling, 2026-10-12):
-	// they are read off the failing run's archive into the worktree, and into
-	// the brief itself, before the brief is sent.
-	failingTests, err := r.writeFailingTests(ctx, archive)
-	if err != nil {
-		return nil, err
-	}
-	text, err := r.fixBrief(attempt, suites, archive, tail, failingTests, targetBranch)
+	r.drawFixing(ctx, round, n, attempt, failing.suites)
+	text, err := r.fixBrief(attempt, failing, targetBranch)
 	if err != nil {
 		return nil, err
 	}
 	turn := wsm.NewTurnID()
 	record := func(d *progressDoc) {
-		d.FixAttempt, d.Turn, d.FailingSuites = attempt, string(turn), suites
-		d.FailingArchive, d.FailingTail, d.FixFromHead = archive, tail, r.failedHead
+		d.FixAttempt, d.Turn, d.FixFromHead = attempt, string(turn), r.failedHead
+		d.setFailingRun(failing)
 	}
 	var close wsm.TurnClose
 	if mayStepAside {
@@ -1373,23 +1401,23 @@ func (r *run) promptFixThen(ctx context.Context, attempt int, suites []string, a
 	if err != nil {
 		return nil, err
 	}
-	out, err := r.fixSettled(ctx, round, n, attempt, suites, archive, tail, targetBranch, close, false)
+	out, err := r.fixSettled(ctx, round, n, attempt, failing, targetBranch, close, false)
 	return r.settledOnTheQueuesModel(ctx, out, err)
 }
 
 // fixBrief composes one fixing attempt's brief.
-func (r *run) fixBrief(attempt int, suites []string, archive, tail, failingTests, targetBranch string) (string, error) {
+func (r *run) fixBrief(attempt int, failing failingRun, targetBranch string) (string, error) {
 	text, err := r.o.deps.Briefs(BriefTestFailureResolve, map[string]string{
 		"source_branch":      r.subject.branch,
 		"worktree_dir":       r.subject.dir,
 		"target_branch":      r.briefTarget(targetBranch),
-		"failing_suites":     strings.Join(suites, ", "),
-		"archive_path":       archive,
-		"failure_tail":       tail,
+		"failing_suites":     strings.Join(failing.suites, ", "),
+		"archive_path":       failing.archive,
+		"failure_tail":       failing.tail,
 		"attempt":            fmt.Sprintf("%d", attempt),
 		"max_attempts":       fmt.Sprintf("%d", MaxFixAttempts),
 		"failing_tests_file": filepath.Join(r.subject.dir, FailingTestsFile),
-		"failing_tests":      failingTests,
+		"failing_tests":      failing.tests,
 		"after_give_up":      r.afterGiveUp(),
 	})
 	if err != nil {
@@ -1401,7 +1429,7 @@ func (r *run) fixBrief(attempt int, suites []string, archive, tail, failingTests
 // fixSettled reads a fixing attempt's end: the failed outcome when the agent
 // escalated, nil when the gate runs again. An attempt a restart cut short is prompted again as the same attempt, in the
 // same run's fixing sub-subtab: it never counts (owner ruling, 2026-10-12).
-func (r *run) fixSettled(ctx context.Context, round tabRound, n, attempt int, suites []string, archive, tail, targetBranch string, close wsm.TurnClose, resumed bool) (*outcome, error) {
+func (r *run) fixSettled(ctx context.Context, round tabRound, n, attempt int, failing failingRun, targetBranch string, close wsm.TurnClose, resumed bool) (*outcome, error) {
 	const op = "daemon.merge.fixes"
 	if err := stillWanted(ctx); err != nil {
 		return nil, err
@@ -1412,7 +1440,7 @@ func (r *run) fixSettled(ctx context.Context, round tabRound, n, attempt int, su
 		r.closeTab(ctx, round, "restarted")
 		r.o.log(ctx, r.ws).Info(op, "{cut} cut the fixing attempt short; it is prompted again and spends no attempt", dlog.Context{
 			"cut": cut, "workspace": string(r.ws), "attempt": attempt, "of": MaxFixAttempts, "close": close.String()})
-		return r.promptFix(ctx, attempt, suites, archive, tail, targetBranch)
+		return r.promptFix(ctx, attempt, failing, targetBranch)
 	}
 	// A FIXING TURN NEVER HANDS THE MERGE BACK WITH UNCOMMITTED WORK: the
 	// rebase that follows refuses a dirty worktree, which once failed a whole
@@ -1550,14 +1578,11 @@ func (r *run) fixGaveUp(ctx context.Context, round tabRound, n, attempt int, why
 func (r *run) resumeFix(ctx context.Context, res *progressDoc, targetBranch string) (*outcome, error) {
 	round := r.activeRound()
 	n := r.testsRound()
-	r.drawFixing(ctx, round, n, res.FixAttempt, res.FailingSuites)
-	// THE REATTACHED BRIEF CARRIES THE SAME FAILING TESTS: they are read off
-	// the same archive again, so the file and the brief agree after a restart.
-	failingTests, err := r.writeFailingTests(ctx, res.FailingArchive)
-	if err != nil {
-		return nil, err
-	}
-	text, err := r.fixBrief(res.FixAttempt, res.FailingSuites, res.FailingArchive, res.FailingTail, failingTests, targetBranch)
+	// THE RECORD HOLDS THE WHOLE BRIEF, its failing tests included, so a
+	// resume asks the worktree nothing (fixThen).
+	failing := res.failingRun()
+	r.drawFixing(ctx, round, n, res.FixAttempt, failing.suites)
+	text, err := r.fixBrief(res.FixAttempt, failing, targetBranch)
 	if err != nil {
 		return nil, err
 	}
@@ -1565,8 +1590,8 @@ func (r *run) resumeFix(ctx context.Context, res *progressDoc, targetBranch stri
 	if err != nil {
 		return nil, err
 	}
-	r.failedHead, r.failedArchive = res.FixFromHead, res.FailingArchive
-	out, err := r.fixSettled(ctx, round, n, res.FixAttempt, res.FailingSuites, res.FailingArchive, res.FailingTail, targetBranch, close, true)
+	r.failedHead, r.failedArchive = res.FixFromHead, failing.archive
+	out, err := r.fixSettled(ctx, round, n, res.FixAttempt, failing, targetBranch, close, true)
 	return r.settledOnTheQueuesModel(ctx, out, err)
 }
 
