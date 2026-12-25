@@ -1229,6 +1229,14 @@ asks for the workspaces it wants open with the `OpenTabs` server stream.
   answer re-anchors the cache, the held shim restates its lapse, and the
   keeper records it like any projection, so the countdown moves on the
   roster with no second path.
+- **No park cuts a keep-alive in flight** (`cachelapse` `flight.go`,
+  2026-12-24): every park, whoever asks for it, holds the workspace's
+  keep-alives off before its directive (`drain.Deps.HoldKeepalives`,
+  `cachelapse.Keeper.HoldForPark`), and every keep-alive claims the workspace
+  under the same lock before it is sent. A park refused under one stays
+  pending and is asked again when the keep-alive settles (`RetryPark`). A
+  successor reads a predecessor's keep-alive off the row, and the lapse the
+  shim restates to its new watch says whether it was answered.
 - **Collapse stands the session down** (`drain.StandDownWithheld`, called by
   `FoldSpace(collapse)`, which `UpdateSidebarView`'s space fold reaches, and by the cache keeper at a backlogged workspace's lapse): the
   idle sweep's own gate and park, on the fleet's detached lifetime. A

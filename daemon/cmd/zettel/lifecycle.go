@@ -67,10 +67,12 @@ type lifecycleSink struct {
 
 // sessionUpNotifiee is the slice of the cache keeper the sink tells a session
 // coming up, and a session falling free (its next keep-alive is timed from the
-// clock the turn moved).
+// clock the turn moved), and a shim gone (a keep-alive in flight on it is
+// never answered).
 type sessionUpNotifiee interface {
 	SessionUp(ws ids.WorkspaceID)
 	SessionFree(ws ids.WorkspaceID, workEnded bool)
+	ShimDeparted(ws ids.WorkspaceID)
 }
 
 // standDownsFunc adapts a function to the cache keeper's withheld
@@ -521,9 +523,17 @@ func (s *lifecycleSink) OnFree(ws ids.WorkspaceID, workEnded bool) {
 }
 
 // OnDeparted is the departure edge: a dead shim's registered bounce is decided
-// by the queue at once rather than waiting for a revival.
+// by the queue at once rather than waiting for a revival, and the cache keeper
+// stops awaiting a keep-alive the shim never answers.
 func (s *lifecycleSink) OnDeparted(ws ids.WorkspaceID, departed sessionwatcher.Watcher, departure sessionwatcher.Departure) {
 	s.queue.OnDeparted(ws, departed, departure)
+	if s.caches == nil {
+		s.log.Error("daemon.cmd.lifecycle", "a shim departed before the cache keeper was wired; a keep-alive in flight on it is awaited to its bound", dlog.Context{
+			"workspace": string(ws), "invariant_violation": "the cache keeper is bound before any session starts",
+		})
+		return
+	}
+	s.caches.ShimDeparted(ws)
 }
 
 // OnTurnEnded pops the queue and releases a hold-for-turn-end, then tells

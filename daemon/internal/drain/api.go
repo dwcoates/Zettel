@@ -208,6 +208,12 @@ type Deps struct {
 	// under, so a park never takes a workspace a bounce is replacing the
 	// shim of (see park).
 	Bouncing func(ws ids.WorkspaceID) bool
+	// HoldKeepalives holds workspace WS's keep-alives off for a park
+	// (cachelapse.Keeper.HoldForPark), answering the hold's release. A nil
+	// release is a keep-alive in flight, sent at SENT, which the park would
+	// cut: the park is deferred, and RetryWithheld asks for it again once the
+	// keep-alive settles. REQUIRED.
+	HoldKeepalives func(ctx context.Context, ws ids.WorkspaceID) (release func(), sent time.Time, err error)
 	// HoldRemoteControl takes workspace WS's remote-control gate, the lock
 	// every change of its mode is recorded and put in force under
 	// (workspace.Fleet.HoldRemoteControl), and answers its release. REQUIRED:
@@ -483,6 +489,9 @@ func New(deps Deps) (Controller, error) {
 	}
 	if deps.Bouncing == nil {
 		return nil, errors.New("drain: a bounce answer is required")
+	}
+	if deps.HoldKeepalives == nil {
+		return nil, errors.New("drain: a keep-alive hold is required")
 	}
 	if deps.HoldRemoteControl == nil {
 		return nil, errors.New("drain: a remote-control gate is required")

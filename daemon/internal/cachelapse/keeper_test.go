@@ -487,6 +487,8 @@ type harness struct {
 	cycleDones []func(drain.CycleOutcome)
 	// visitDowns are the settings visits' stand-downs asked for.
 	visitDowns []cycleCall
+	// parkRetries are the refused parks asked again.
+	parkRetries []ids.WorkspaceID
 	// idleDowns are the idle parks asked for.
 	idleDowns []cycleCall
 	// restoring are the restores asked for, each with the done that ends it.
@@ -622,6 +624,7 @@ func newHarness(t *testing.T, rec wsm.Workspace) *harness {
 		ColdDown: func(ws ids.WorkspaceID, since time.Time, atGate bool) {
 			h.coldDowns = append(h.coldDowns, cycleCall{ws: ws, beat: since, atGate: atGate})
 		},
+		RetryPark: func(ws ids.WorkspaceID) { h.parkRetries = append(h.parkRetries, ws) },
 		VisitDown: func(ws ids.WorkspaceID, since time.Time) {
 			h.visitDowns = append(h.visitDowns, cycleCall{ws: ws, beat: since})
 		},
@@ -709,6 +712,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 			CycleDown:       func(ids.WorkspaceID, time.Time, func(drain.CycleOutcome)) {},
 			Lifecycles:      testRegistry(&fakeDB{}),
 			ColdDown:        func(ids.WorkspaceID, time.Time, bool) {},
+			RetryPark:       func(ids.WorkspaceID) {},
 			VisitDown:       func(ids.WorkspaceID, time.Time) {},
 			IdleDown:        func(ids.WorkspaceID, time.Time) {},
 			ContextTokens:   func(ids.WorkspaceID) int64 { return 0 },
@@ -745,6 +749,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 		{name: "keep-alive cycle's stand-down", strip: func(d *Deps) { d.CycleDown = nil }},
 		{name: "cold cache's stand-down", strip: func(d *Deps) { d.ColdDown = nil }},
 		{name: "lifecycle registry", strip: func(d *Deps) { d.Lifecycles = nil }},
+		{name: "refused parks' retry", strip: func(d *Deps) { d.RetryPark = nil }},
 		{name: "settings visit's stand-down", strip: func(d *Deps) { d.VisitDown = nil }},
 		{name: "idle park", strip: func(d *Deps) { d.IdleDown = nil }},
 		{name: "parked sessions' restore", strip: func(d *Deps) { d.Restore = nil }},
