@@ -18,7 +18,7 @@ import (
 // turn end alone, the beat after a keep-alive was already overdue, and the
 // keeper restored and beat a parked session again within seconds, over and
 // over (2026-10-26). IT IS ADDITIVE: the previous build's writes name no such
-// column. The fresh-file schema appends this same text (schema.go).
+// column. The fresh-file schema appends this same text (schemareplay_test.go).
 const lastKeepaliveDDL = `
 ALTER TABLE workspaces ADD COLUMN last_keepalive_at INTEGER;
 `

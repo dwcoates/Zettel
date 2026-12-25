@@ -4,7 +4,7 @@ import "context"
 
 // signedInTurnsDDL is the layout-42 addition, kept apart from the rest of the
 // schema for the reason rolledBackTurnsDDL is: a fresh file gets it as part of
-// schemaDDL, a layout-41 file from the 41 -> 42 migration. A row says a turn
+// schemaDDL's replay, a layout-41 file from the 41 -> 42 migration. A row says a turn
 // ended on an account cause a sign-in cures, and a sign-in made through
 // Zettel has since answered it: the feed never draws that turn's failure
 // (its broken bubble and its errored ending) again.

@@ -19,7 +19,7 @@ import (
 // column added to the row can never be decoded by only some of them. The
 // retired `accepted` column is not read: every write stores 0 so the build
 // before this one, which still decodes it, never sees an acceptance it would
-// refuse (see schema.go).
+// refuse (see schemareplay_test.go).
 // The stored values of the two retired cold-gate holds: one for a prompt held
 // while its session was parked at its cold gate, one for a prompt kept for the
 // user after the gate's answer. Neither is written any more, and no later hold

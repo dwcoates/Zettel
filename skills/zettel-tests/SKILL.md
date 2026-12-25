@@ -611,7 +611,7 @@ coverage impact (always none).
     - Fix: modernc.org/memory v1.12.1 in every Go module, which keeps emptied regions for reuse (up to 4 MiB plus the live high-water mark) and rounds large requests to power-of-two classes. Every modernc.org/sqlite release since v1.58.0 pairs with it, but those need Go 1.25+, which the workspace's `go 1.24.0` keeps out; v1.13.0 changes the size classes later libc builds rely on. No SQLite connection setting was needed: the state database already holds one long-lived connection.
     - Measured after, same host, before and after runs interleaved: mmap/munmap samples fell to 0.14% of `wsm` and under 2% of `merge`, 1.2% of the integration daemon (0.81 CPU-s). The runner's per-unit CPU, the number to trust: `wsm` 82.0 CPU-s mean (3 runs, 80.1-83.2) to 76.8 (4 runs, 74.9-81.5), `merge` 16.5 (15.5-17.5) to 13.1 (12.1-14.5).
     - Pitfall inside the measurement: `wsm` gained back much of what its profile said mmap cost, as Go scheduler wakeups (`runtime.pthread_cond_signal` under `closechan`, +9.3 CPU-s) and slower parser samples. Judge a change by the runner's unit CPU across interleaved runs, never by one profile's share, and never by a single before and after pair: the same unchanged build took 51.1 and 82.6 CPU-s an hour apart on one host.
-    - Open lead: schema parsing (`sqlite3RunParser`) is now about a third of `wsm`'s CPU, from every test opening a fresh database and running the migrations.
+    - Schema parsing (`sqlite3RunParser`) was then about a third of `wsm`'s CPU, from creating fresh databases (fixed in pitfall 27) and running the migrations.
     - Coverage impact: none; no test or assertion changed.
 
 26. **The inherited PATH as part of every reuse key.**
@@ -619,12 +619,19 @@ coverage impact (always none).
     - Fix: the runner sets its own fixed `PATH` and keys each tool it holds by resolved path and version (`AGENTS.md`, "A run reuses an earlier pass of each unit's exact inputs"). A new tool a suite runs is added to `hostTools` (`testrun/internal/reuse/toolchain.go`).
     - Coverage impact: none; every input a test observes is still keyed.
 
-27. **Each Go module compiling its own copy of the packages it shares.**
+27. **A fresh database created by replaying its schema's whole history.**
+    - Evidence (2026-12-23, 20 creations each, unsynced writes, CPU per creation): replaying the state database's 216 layout steps cost 298 ms, because SQLite re-parses the whole schema at each of their 279 `ALTER TABLE` statements; it was 64% of the samples in two profiled daemon boots, and every fresh boot, file-backed unit test and test process's in-memory template paid it.
+    - Fix: the file is created from its final statements, generated from the replay and committed (`daemon/internal/wsm/freshschema.sql`; `daemon/AGENTS.md`, "Adding a layout step"). Measured after: 8.4 ms for the statements, 8.7 ms for the whole `Open`, against 1.5 ms to open an existing file.
+    - Not taken: copying a ready-made 1.1 MB file image costs 1.9 ms with its `Open`, about 7 ms less, but two branches cannot merge a binary image, and it would freeze the instant each file stamps at its creation.
+    - Pitfall inside the fix: a schema dump is not the whole file. Three steps seed rows, and one row holds the instant it was written; compare the rows, the numbering and the header as well as `sqlite_master`.
+    - Coverage impact: none; the replay still runs in the tests, which fail when the committed statements would create any other file.
+
+28. **Each Go module compiling its own copy of the packages it shares.**
     - Evidence (2026-12-23): a module's own packages carry no version and a replaced dependency's do, so the same source had another build id under each module that imported it; about 42 packages were compiled more than once per merge gate, and the shared Go build cache grew by about 1 GB a minute.
     - Fix: every module is a module of one workspace, `go.work`, held to building what each module alone would (`AGENTS.md`, "The Go modules build as one workspace, which decides nothing a module compiles").
     - Coverage impact: none; every module still builds and tests the same source at the same versions.
 
-28. **Compiling debug information no link keeps.**
+29. **Compiling debug information no link keeps.**
     - Evidence (2026-12-23, compiling and linking every daemon test binary into an empty build cache, one run each): 311 CPU-s and 1,957 MB with DWARF, 276 CPU-s and 1,446 MB without; every link of a run and of a deploy already dropped it (pitfall 20).
     - Fix: every build of a run, a deploy and the handover check compiles with `-gcflags=all=-dwarf=false` (`gobuild.NoDWARF`). They MUST agree, or each compiles its own copy of every package.
     - Coverage impact: none; stack traces and file:line come from the line table, which stays.

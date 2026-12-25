@@ -27,9 +27,9 @@ import (
 // user's data and is never thrown away over an additive schema change. Only a
 // layout this build genuinely cannot interpret is refused — see LayoutError.
 //
-// A NEW VERSION IS A NEW ENTRY IN `migrations`, and nothing else: the
-// version is the last step's To, so a build cannot write a layout no step
-// reaches, nor carry a step past the layout it writes (2026-11-10:
+// A NEW VERSION IS A NEW ENTRY IN `migrations`, and never a number edited
+// here (daemon/AGENTS.md, "Adding a layout step"): the version is the last
+// step's To, so a build cannot write a layout no step reaches, nor carry a step past the layout it writes (2026-11-10:
 // intake_workspaces landed as step 115 with a hand-kept constant left at 114,
 // and the step never ran).
 var LayoutVersion = migrations[len(migrations)-1].To
@@ -481,8 +481,8 @@ func (s *store) refuseLayout(version int, reason string) error {
 	return refusal
 }
 
-// createSchema writes the whole schema and the layout stamp in ONE
-// transaction, so a crash mid-create can never leave a half-schema file that
+// createSchema writes the whole schema (freshSchema) and the layout stamp in
+// ONE transaction, so a crash mid-create can never leave a half-schema file that
 // the next open would read as a valid store.
 func (s *store) createSchema(ctx context.Context) error {
 	tx, err := s.db().BeginTx(ctx, nil)
@@ -490,7 +490,7 @@ func (s *store) createSchema(ctx context.Context) error {
 		return fmt.Errorf("wsm: begin schema creation on %q: %w", s.path, err)
 	}
 	defer s.endTx(tx, "daemon.wsm.open", dlog.Context{"path": s.path})
-	if _, err := tx.ExecContext(ctx, schemaDDL); err != nil {
+	if _, err := tx.ExecContext(ctx, freshSchema); err != nil {
 		return fmt.Errorf("wsm: create schema in %q: %w", s.path, err)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO layout (id, version) VALUES (1, ?)`, LayoutVersion); err != nil {

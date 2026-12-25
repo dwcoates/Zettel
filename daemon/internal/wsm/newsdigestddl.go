@@ -10,7 +10,7 @@ package wsm
 //
 // newsDigestDDL is the layout-19 addition: the daily news digest's durable
 // state, kept apart from the rest of the schema for the
-// reason forkLineageDDL is: a fresh file gets it as part of schemaDDL, a
+// reason forkLineageDDL is: a fresh file gets it as part of schemaDDL's replay, a
 // layout-18 file from the 18 -> 19 migration, so one text keeps the two shapes
 // from drifting.
 //

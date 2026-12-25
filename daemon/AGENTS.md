@@ -2412,6 +2412,39 @@ replaced by the restart verb that joined it, the restart ran on the outgoing
 daemon, the transfer's requester was told it had finished, and the daemon
 exited without ever pushing that workspace's transfer notice.
 
+## Adding a layout step
+
+A step that changes what a FRESH file holds, its tables, columns, indexes,
+triggers or seeded rows, is written in three places, in this order
+(`internal/wsm`). A step that only repairs, re-encodes or drops what a fresh
+file never held stops at the first.
+
+1. Its DDL constant, and its entry at the end of `migrations` (`migrate.go`)
+   with its `Kind`: what carries an EXISTING file forward.
+2. The same constant at the end of `schemaDDL` (`schemareplay_test.go`): what a
+   FRESH file holds. A step that also repairs or removes what a fresh file
+   never held names a constant of its fresh shape there instead.
+   `TestAFileCarriedForwardHoldsWhatAFreshOneDoes` fails when this list and
+   `migrations` disagree.
+3. `freshschema.sql`, which is GENERATED from `schemaDDL` and never edited:
+
+   ```bash
+   go -C "$(git rev-parse --show-toplevel)/daemon" test ./internal/wsm -run '^TestTheFreshSchemaIsWhatTheReplayProduces$' -update
+   ```
+
+- **`Open` creates a fresh file from `freshschema.sql` alone.** The replay of
+  `schemaDDL` runs only in the tests, because SQLite re-parses the whole schema
+  at each of its hundreds of `ALTER TABLE` statements. So a step left out of the
+  snapshot is missing from every new database, and
+  `TestTheFreshSchemaIsWhatTheReplayProduces` fails until it is regenerated.
+- **A merge conflict in `freshschema.sql` is never resolved by hand**: resolve
+  `schemaDDL` and `migrations`, then regenerate. A merge with no conflict there
+  is held to the same test.
+- **A step may seed rows**, and the snapshot carries them. A seeded value a file
+  takes at its own creation, such as an instant read from `'now'`, is declared
+  in `creationValues` (`schema_test.go`), so the snapshot holds the expression
+  and not the instant it was generated at.
+
 ## Every state layout change is handed over: additive steps at the join, contract and constraint steps once the successor serves alone
 
 Every step in `internal/wsm/migrate.go` declares its `Kind`
@@ -4215,6 +4248,7 @@ and its commit (or the open item). Test-performance lessons also go into the
 - The idle sweep could hibernate the shim an open was bringing up (it read the previous engagement before the start recorded the new one): only the sweep skips a start in flight (Fleet.StartUnderWay, dcec14621). Fixing it by changing Serving instead blocked held prompts on session-up; keep predicates narrow.
 - The merge pump read a run's lease and chain base from its own goroutine while the run wrote them (a data race the race detector caught 2 in 6 runs); they are read under the run's lock (db277cff6).
 - SQLite allocations paid an mmap and munmap pair per turnover under modernc.org/memory v1.11.0 (43-64% of `internal/wsm`'s test CPU in profiles, 21% of `internal/merge`'s, 31% of an integration daemon's under concurrent turns, 3% of the live daemon's in use, 2026-11-25); v1.12.1 keeps emptied regions, and the runner's unit CPU fell 6% for `wsm` and 21% for `merge` (/zettel-tests pitfall 25).
+- A fresh state database replayed 216 layout steps, 279 `ALTER TABLE` statements among them, each re-parsing the whole schema: 298 ms of CPU per file, 64% of the samples of a profiled fresh boot. It is created from its generated final statements now (`internal/wsm/freshschema.sql`): 8.7 ms, `Open` included (2026-12-23, /zettel-tests pitfall 27, "Adding a layout step").
 - Tests: fake git hard-linked, not copied (~3GB per daemon suite, da3219969); test logs stay in files: the log pipe (49cfaafc6) was reverted (4e5d4c563) because one collector in the test process became the bottleneck under load, even with non-blocking daemon writes (see /zettel-tests pitfall 2); test state in memory unless a test restarts on the same root (DurableState); isZombie reads the kernel in process instead of spawning ps (409602c36).
 
 ## A workspace subscription tells the agent a workspace's outcomes, under the hood

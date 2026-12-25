@@ -6,7 +6,7 @@ import (
 
 // rolledBackTurnsDDL is the layout-17 addition, kept apart from the rest of the
 // schema for the reason recordedRowsDDL is: a fresh file gets it as part of
-// schemaDDL, a layout-16 file from the 16 -> 17 migration. A row says a turn
+// schemaDDL's replay, a layout-16 file from the 16 -> 17 migration. A row says a turn
 // was rolled back (zettel.v1.RollBack): the feed never draws it again.
 const rolledBackTurnsDDL = `
 CREATE TABLE rolled_back_turns (

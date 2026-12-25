@@ -19,7 +19,7 @@ import (
 // described is gone.
 
 // workspaceActivitiesDDL is the layout-232 step and the table a fresh file
-// creates (schema.go). IT IS ADDITIVE: one new table the previous build
+// creates (schemareplay_test.go). IT IS ADDITIVE: one new table the previous build
 // never names.
 const workspaceActivitiesDDL = `
 CREATE TABLE workspace_activities (
