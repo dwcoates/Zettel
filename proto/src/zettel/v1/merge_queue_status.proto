@@ -53,6 +53,73 @@ message MergeQueueStatus {
   // (UpdateMergeQueueRequest.context_optimization). Always set. (Added
   // 2026-12-23.)
   MergeQueueStatusContextOptimization context_optimization = 6;
+  // Whether the queue lands its merges in batches, and where the batch at hand
+  // stands (UpdateMergeQueueRequest.batching). Always set. (Added 2026-12-25.)
+  MergeQueueStatusBatching batching = 7;
+}
+
+// WHETHER A QUEUE LANDS ITS MERGES IN BATCHES. (Added 2026-12-25.)
+message MergeQueueStatusBatching {
+  // THE ARM IS THE MODE.
+  oneof mode {
+    // Merges land one at a time.
+    MergeQueueStatusBatchingOff off = 1;
+    // Merges land in batches the merge queue lead chooses.
+    MergeQueueStatusBatchingOn on = 2;
+  }
+}
+// Batching off. No fields.
+message MergeQueueStatusBatchingOff {}
+// Batching on.
+message MergeQueueStatusBatchingOn {
+  // THE ARM IS WHERE THE NEXT BATCH STANDS.
+  oneof stage {
+    // No batch is at hand: nothing waits, or the queue is held.
+    MergeQueueStatusBatchingIdle idle = 1;
+    // The lead was asked for the next batch and has not answered.
+    MergeQueueStatusBatchingChoosing choosing = 2;
+    // A batch is on its way to the main branch, or just landed.
+    MergeQueueStatusBatch batch = 3;
+  }
+}
+// No batch at hand. No fields.
+message MergeQueueStatusBatchingIdle {}
+// The lead is choosing.
+message MergeQueueStatusBatchingChoosing {
+  // When it was last asked, epoch ms. Never zero.
+  int64 asked_at_ms = 1;
+}
+// One batch. Its merges stay among the queue's entries until they conclude.
+message MergeQueueStatusBatch {
+  // The merges' names, in landing order. Never empty.
+  repeated string merges = 1;
+  // Why the lead chose them; empty for a batch the daemon made itself.
+  string why = 2;
+  // THE ARM IS THE BATCH'S STAGE.
+  oneof stage {
+    // Its merges are brought together and its full suite runs.
+    MergeQueueStatusBatchTesting testing = 3;
+    // The lead resolves a merge's conflict with the ones before it.
+    MergeQueueStatusBatchResolvingConflicts resolving_conflicts = 4;
+    // The lead fixes the batch's failing tests.
+    MergeQueueStatusBatchFixingTests fixing_tests = 5;
+    // It landed: its deploy rolls out and is checked, and its merges conclude.
+    MergeQueueStatusBatchLanded landed = 6;
+  }
+}
+// Testing. No fields.
+message MergeQueueStatusBatchTesting {}
+// Resolving a conflict.
+message MergeQueueStatusBatchResolvingConflicts {
+  // The merge whose changes conflict, by name.
+  string merge = 1;
+}
+// Fixing tests. No fields.
+message MergeQueueStatusBatchFixingTests {}
+// Landed.
+message MergeQueueStatusBatchLanded {
+  // The commit it landed as.
+  string head = 1;
 }
 
 // WHAT A QUEUE DOES TO THE CONTEXT OF A WORKSPACE ENTERING IT, each half on
@@ -134,6 +201,9 @@ message MergeQueueStatusOffQueueCause {
     // ITS OWN AGENT GAVE IT UP from a repair turn the queue gave it
     // (zettel.v1.UpdateMergeQueueRequest.give_up). (Added 2026-11-17.)
     MergeQueueStatusOffQueueCauseGaveUp gave_up = 11;
+    // The merge queue lead took it out of a batch, or it failed in a batch of
+    // its own. (Added 2026-12-25.)
+    MergeQueueStatusOffQueueCauseDroppedFromBatch dropped_from_batch = 12;
   }
   // Tags 6 (`pick_failed`, an async merge whose preparing instruction failed)
   // and 10 (`adopted`, an async merge's merge workspace found open with no
@@ -160,6 +230,9 @@ message MergeQueueStatusOffQueueCauseBackloggedAtColdGate {}
 // Given up by its own agent. No fields: the arm is the fact, and the agent's
 // reason is in its own reply and the daemon's record.
 message MergeQueueStatusOffQueueCauseGaveUp {}
+// Taken out of a batch. No fields: the arm is the fact, and the workspace was
+// told why.
+message MergeQueueStatusOffQueueCauseDroppedFromBatch {}
 
 // Whether a queue advances.
 message MergeQueueStatusAdvance {
