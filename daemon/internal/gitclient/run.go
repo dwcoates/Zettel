@@ -253,10 +253,21 @@ func (c *client) invoke(ctx context.Context, dir string, extra []string, args ..
 // `-C dir args...` itself: gitBinary, or the fetch lock's helper
 // (fetchlock.go), which execs gitBinary once it holds the lock.
 func (c *client) invokeVia(ctx context.Context, exe, dir string, extra []string, args ...string) (invocation, error) {
-	full := append([]string{"-C", dir}, args...)
-	cmd := childproc.CommandContext(ctx, childproc.Stable, exe, full...)
-	cmd.Env = append(scrubEnv(os.Environ()), extra...)
+	return c.runCommand(ctx, gitCommand(ctx, exe, dir, extra, args), dir, args, nil)
+}
 
+// gitCommand is the one way a git invocation is built: `-C dir args...` through
+// exe, in the scrubbed environment with extra appended.
+func gitCommand(ctx context.Context, exe, dir string, extra, args []string) *exec.Cmd {
+	cmd := childproc.CommandContext(ctx, childproc.Stable, exe, append([]string{"-C", dir}, args...)...)
+	cmd.Env = append(scrubEnv(os.Environ()), extra...)
+	return cmd
+}
+
+// runCommand runs a prepared git command, built under ctx, and reports what
+// happened as invoke does. watch, when set, is called once git is running and
+// answers what ends the watching, called once git has exited.
+func (c *client) runCommand(ctx context.Context, cmd *exec.Cmd, dir string, args []string, watch func(*childproc.Capture) func()) (invocation, error) {
 	in := invocation{args: args, dir: dir}
 	// Git's output goes to files, never pipes: a hook git ran can leave a
 	// process holding git's stderr long after git exits, and a pipe would
@@ -274,7 +285,12 @@ func (c *client) invokeVia(ctx context.Context, exe, dir string, extra []string,
 	err = cmd.Start()
 	if err == nil {
 		in.pid = cmd.Process.Pid
+		finished := func() {}
+		if watch != nil {
+			finished = watch(capture)
+		}
 		err = cmd.Wait()
+		finished()
 		in.duration = time.Since(started)
 	}
 	stdout, stderr, finishErr := capture.Finish()
@@ -345,6 +361,12 @@ func (c *client) runVia(ctx context.Context, operation, exe, dir string, extra [
 	if err != nil {
 		return "", err
 	}
+	return c.answer(operation, in)
+}
+
+// answer is a logged invocation's result on the ordinary path: its trimmed
+// stdout, or the failure judge records.
+func (c *client) answer(operation string, in invocation) (string, error) {
 	if err := c.judge(operation, in); err != nil {
 		return "", err
 	}
@@ -450,6 +472,11 @@ func (c *client) runRawWithEnv(ctx context.Context, operation, dir string, extra
 // runRawVia is runRawWithEnv through the executable EXE (invokeVia).
 func (c *client) runRawVia(ctx context.Context, operation, exe, dir string, extra []string, args ...string) (invocation, error) {
 	in, err := c.invokeVia(ctx, exe, dir, extra, args...)
+	return in, c.logRun(operation, in, err)
+}
+
+// logRun records how one invocation ran, and answers err unchanged.
+func (c *client) logRun(operation string, in invocation, err error) error {
 	if err != nil {
 		var cancelled *Cancelled
 		if errors.As(err, &cancelled) {
@@ -470,15 +497,15 @@ func (c *client) runRawVia(ctx context.Context, operation, exe, dir string, extr
 			}
 			fields["stop_ms"] = in.stop.Milliseconds()
 			c.log.Global().Info(operation, "git was cancelled before it finished", fields)
-			return in, err
+			return err
 		}
 		if in.signal != "" {
 			c.log.Global().Error(operation, "git was killed by a signal", in.logContext())
-			return in, err
+			return err
 		}
 		c.log.Global().Error(operation, "git could not be run", in.logContext())
-		return in, err
+		return err
 	}
 	c.log.Global().Debug(operation, "git ran", in.logContext())
-	return in, nil
+	return nil
 }

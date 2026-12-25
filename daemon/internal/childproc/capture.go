@@ -57,6 +57,20 @@ func (c *Capture) Finish() (stdout, stderr string, err error) {
 	return stdout, stderr, nil
 }
 
+// Size is how many bytes the child has written to both streams so far. It may
+// be called while the child runs.
+func (c *Capture) Size() (int64, error) {
+	var size int64
+	for _, f := range []*os.File{c.stdout, c.stderr} {
+		info, err := f.Stat()
+		if err != nil {
+			return 0, fmt.Errorf("childproc: size the child's output: %w", err)
+		}
+		size += info.Size()
+	}
+	return size, nil
+}
+
 // Close releases both files, for a child that never started.
 func (c *Capture) Close() error {
 	return errors.Join(c.stdout.Close(), c.stderr.Close())

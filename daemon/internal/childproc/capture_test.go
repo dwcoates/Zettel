@@ -161,3 +161,43 @@ func TestCaptureStderrRefusesWhenNoFileCanBeMade(t *testing.T) {
 		t.Fatalf("cmd.Stderr = %v; want it untouched", cmd.Stderr)
 	}
 }
+
+func TestCaptureSizeCountsBothStreams(t *testing.T) {
+	// Arrange
+	cmd := Command(Stable, "/bin/sh", "-c", `printf out; printf err >&2`)
+	capture, err := CaptureOutput(cmd)
+	if err != nil {
+		t.Fatalf("CaptureOutput: %v", err)
+	}
+	t.Cleanup(func() { _ = capture.Close() })
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+
+	// Act
+	size, err := capture.Size()
+
+	// Assert
+	if err != nil || size != 6 {
+		t.Fatalf("Size = %d, %v; want 6", size, err)
+	}
+}
+
+func TestCaptureSizeOfAClosedCaptureFails(t *testing.T) {
+	// Arrange
+	capture, err := CaptureOutput(Command(Stable, "true"))
+	if err != nil {
+		t.Fatalf("CaptureOutput: %v", err)
+	}
+	if err := capture.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Act
+	_, err = capture.Size()
+
+	// Assert
+	if err == nil || !strings.Contains(err.Error(), "size the child's output") {
+		t.Fatalf("Size = %v, want the refusal", err)
+	}
+}

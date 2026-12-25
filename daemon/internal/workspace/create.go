@@ -426,6 +426,12 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 			"branch": branch, "worktree_dir": worktreeDir, "cause": err.Error(),
 			"duration_ms": v.now().Sub(materializing).Milliseconds(),
 		}
+		var stalled *gitclient.Stalled
+		if errors.As(err, &stalled) {
+			fields["quiet_ms"] = stalled.Quiet.Milliseconds()
+			global.Error(opCreate, "the worktree step stopped making progress; git was killed and the create fails", fields)
+			return wsm.Workspace{}, fmt.Errorf("create %q: materialize %q: %w", branch, worktreeDir, err)
+		}
 		if overran {
 			fields["bound_ms"] = v.worktreeBound.Milliseconds()
 			global.Error(opCreate, "the worktree step overran its bound; git was stopped and the create fails", fields)
@@ -439,6 +445,9 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 		"duration_ms": v.now().Sub(materializing).Milliseconds(),
 	})
 
+	// A CREATE WHOSE WORKTREE STEP FAILED left nothing: the add removes what it
+	// made itself (gitclient.CreateWorktree).
+	//
 	// A CREATE THAT FAILS FROM HERE ON LEAVES NOTHING BEHIND: no worktree, no
 	// branch and, once registered, no registration (unmaterialize). A failed
 	// create is reported as failed, so a worktree it left would be a
@@ -1863,14 +1872,20 @@ func (v *verbs) sourceWorktreeToCleanUp(ctx context.Context, log dlog.Logger, re
 	return dir, nil
 }
 
-// DefaultWorktreeBound bounds a create's worktree step: the one `git worktree
-// add` that cuts the branch and checks it out.
+// DefaultWorktreeBound is the OUTER bound on a create's worktree step: the one
+// `git worktree add` that cuts the branch and checks it out.
 //
-// THE STEP RUNS THE REPOSITORY'S HOOKS, which are arbitrary commands, and a
-// hook that never returned once held four creates for good with nothing to end
-// them (2026-10-23). MEASURED from the editor's stage records over 102 creates,
-// 2026-10-20 to 2026-10-23: median 1.4s, p90 6.8s, p95 10.7s, and the two
-// slowest, 48.5s and 51.4s, were healthy checkouts of the explanation-engine
-// repository. Two minutes is just over twice the slowest healthy step. An
-// overrun stops git, is ERROR naming the bound, and fails the create.
-const DefaultWorktreeBound = 2 * time.Minute
+// IT IS NOT WHAT ENDS A STUCK STEP. gitclient kills a git that shows no sign of
+// life for a minute (gitclient's checkout.go), so a hook that never returns, as
+// one that held four creates for good did (2026-10-23), ends there. This bound
+// is what ends a step that stays busy for ever, such as a hook that loops.
+//
+// MEASURED: over 102 creates on an ordinary host (2026-10-20 to 2026-10-23),
+// median 1.4s, p95 10.7s, slowest 51.4s. On a busy host (2026-12-23) healthy
+// steps ran 78s and 81s at load 52 to 58 on 16 cores, and steps still working
+// were killed at 120s there and at load 157, their files written within 30s and
+// a repository hook still running; how long those would have taken was not
+// observed, so the healthy worst case is taken as three to five minutes. Ten
+// minutes is two to three times that. Every step records its duration_ms.
+// An overrun stops git, is ERROR naming the bound, and fails the create.
+const DefaultWorktreeBound = 10 * time.Minute
