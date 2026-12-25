@@ -12,12 +12,14 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/holdfold"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/logsite"
 )
 
 // The queue's operation names. Every logical branch records under one of them,
@@ -410,9 +412,12 @@ func (q *queue) logger(ctx context.Context, ws ids.WorkspaceID) (dlog.Logger, er
 		return nil, fmt.Errorf("resolve workspace %q: %w", ws, err)
 	}
 	if err != nil {
-		q.deps.Log.Global().Error(opSubmit, "could not resolve the workspace", dlog.Context{
-			"workspace": string(ws), "cause": err.Error(),
-		})
+		// A CALL CUT BY ITS OWN CONTEXT (a withdrawn merge request, a caller
+		// that left) says nothing about the workspace.
+		ctxend.Log(err, q.deps.Log.Global(), dlog.LevelInfo, opSubmit,
+			logsite.Msg("the submission's context ended before its workspace was resolved; nothing is submitted"),
+			logsite.Msg("could not resolve the workspace"),
+			dlog.Context{"workspace": string(ws), "cause": err.Error()})
 		return nil, fmt.Errorf("resolve workspace %q: %w", ws, err)
 	}
 	// RESOLVING A NAMED WORKSPACE'S SINK IS A TOTAL FUNCTION, and a prompt is

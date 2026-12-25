@@ -89,13 +89,11 @@ func (o *orchestrator) runFinishStage(ctx context.Context, ws ids.WorkspaceID, r
 	fields := dlog.Context{"workspace": string(ws), "repo": string(repo)}
 	entry, found, err := o.requestOf(ctx, repo, ws)
 	if err != nil {
-		log.Error(opFinishStage, "could not read the finishing workspace's request", withField(fields, "error", err.Error()))
-		return "", err
+		return "", finishStageFailed(ctx, log, logsite.Msg("could not read the finishing workspace's request"), fields, err)
 	}
 	if !found {
 		err := fmt.Errorf("merge: %s has no recorded request to run the finish stage of", ws)
-		log.Error(opFinishStage, "a finish stage has no recorded request", withField(fields, "error", err.Error()))
-		return "", err
+		return "", finishStageFailed(ctx, log, logsite.Msg("a finish stage has no recorded request"), fields, err)
 	}
 	ft, err := o.finishTargetOf(ctx, ws, entry.Source)
 	if err != nil {
@@ -105,8 +103,7 @@ func (o *orchestrator) runFinishStage(ctx context.Context, ws ids.WorkspaceID, r
 			log.Info(opFinishStage, "the repository's lifecycle config cannot be read for the finish stage; the deploy is withdrawn", withField(fields, "cause", refusal.Error()))
 			return refusal.Error(), nil
 		}
-		log.Error(opFinishStage, "could not read what the finish stage runs", withField(fields, "error", err.Error()))
-		return "", err
+		return "", finishStageFailed(ctx, log, logsite.Msg("could not read what the finish stage runs"), fields, err)
 	}
 	if len(ft.hooks) == 0 {
 		log.Debug(opFinishStage, "the workspace's kind runs no finish-stage hook", fields)
@@ -116,8 +113,7 @@ func (o *orchestrator) runFinishStage(ctx context.Context, ws ids.WorkspaceID, r
 	fields["originator"], fields["hooks"] = ft.target.owner.kind.String(), len(ft.hooks)
 	progress, resuming, err := o.deps.DB.WorkspaceFinishProgress(ctx, ws)
 	if err != nil {
-		log.Error(opFinishStage, "could not read where the finish stage stands", withField(fields, "error", err.Error()))
-		return "", err
+		return "", finishStageFailed(ctx, log, logsite.Msg("could not read where the finish stage stands"), fields, err)
 	}
 	// THE STAGE IS DRAWN WHILE IT RUNS (finishing, with the running hook's
 	// line: drawFinishing), and a stage that does not end in line takes its
@@ -148,6 +144,18 @@ func (o *orchestrator) runFinishStage(ctx context.Context, ws ids.WorkspaceID, r
 	return "", o.clearFinish(ctx, log, fields, ws)
 }
 
+// finishStageFailed records ERR, a step of the finish stage that could not be
+// run, at ERROR with MESSAGE and FIELDS, and answers it. When CTX has ended the
+// request's wait was ended mid-stage, by its withdrawal or by a handover to the
+// daemon that re-runs it: nothing is recorded here, since the wait's own record
+// (waitThenQueue) is the one record of that designed outcome.
+func finishStageFailed(ctx context.Context, log dlog.Logger, message logsite.Message, fields dlog.Context, err error) error {
+	if ctx.Err() == nil {
+		log.Log(dlog.LevelError, opFinishStage, message, withField(fields, "error", err.Error()))
+	}
+	return err
+}
+
 // runFinishHook runs finish hook I, recording its progress first; RESUMED is
 // the progress a restart left at this hook, nil for a fresh run.
 func (o *orchestrator) runFinishHook(ctx context.Context, log dlog.Logger, fields dlog.Context, ws ids.WorkspaceID, ft finishTarget, i int, resumed *wsm.FinishProgress) (string, error) {
@@ -166,20 +174,15 @@ func (o *orchestrator) runFinishHook(ctx context.Context, log dlog.Logger, field
 		} else {
 			turn := wsm.NewTurnID()
 			if err := o.deps.DB.PutFinishProgress(ctx, ws, wsm.FinishProgress{HookIndex: i, Turn: turn}); err != nil {
-				log.Error(opFinishStage, "could not record the finish stage's progress; its prompt is not sent", withField(fields, "error", err.Error()))
-				return "", err
+				return "", finishStageFailed(ctx, log, logsite.Msg("could not record the finish stage's progress; its prompt is not sent"), fields, err)
 			}
 			if err := o.ensureSession(ctx, ws); err != nil {
-				log.Error(opFinishStage, "could not bring up the session a finish prompt runs in", withField(fields, "error", err.Error()))
-				return "", err
+				return "", finishStageFailed(ctx, log, logsite.Msg("could not bring up the session a finish prompt runs in"), fields, err)
 			}
 			close, err = o.submit(ctx, ws, turn, text, origin)
 		}
 		if err != nil {
-			if ctx.Err() == nil {
-				log.Error(opFinishStage, "a finish prompt hook could not be run", withField(fields, "error", err.Error()))
-			}
-			return "", err
+			return "", finishStageFailed(ctx, log, logsite.Msg("a finish prompt hook could not be run"), fields, err)
 		}
 		if close.Failed() {
 			log.Info(opFinishStage, "a finish prompt hook did not complete; the deploy is withdrawn", withField(fields, "close", close.String()))
@@ -189,8 +192,7 @@ func (o *orchestrator) runFinishHook(ctx context.Context, log dlog.Logger, field
 		return "", nil
 	case *repoconfigv1.Hook_Script:
 		if err := o.deps.DB.PutFinishProgress(ctx, ws, wsm.FinishProgress{HookIndex: i}); err != nil {
-			log.Error(opFinishStage, "could not record the finish stage's progress; its script is not run", withField(fields, "error", err.Error()))
-			return "", err
+			return "", finishStageFailed(ctx, log, logsite.Msg("could not record the finish stage's progress; its script is not run"), fields, err)
 		}
 		o.drawFinishing(ws, ft, &frontendv1.FooterMergeStepHook{Hook: &frontendv1.FooterMergeStepHook_Script{Script: &frontendv1.FooterMergeStepScript{Path: h.Script.GetPath()}}})
 		logPath := LifecycleLogPath(o.deps.StateDir, lifecycleconfig.StageFinish, o.deps.Now(), i)
@@ -228,7 +230,8 @@ func (o *orchestrator) drawFinishing(ws ids.WorkspaceID, ft finishTarget, hook *
 // run.
 func (o *orchestrator) clearFinish(ctx context.Context, log dlog.Logger, fields dlog.Context, ws ids.WorkspaceID) error {
 	if err := o.deps.DB.ClearFinishProgress(ctx, ws); err != nil {
-		log.Error(opFinishStage, "could not clear the finish stage's progress", withField(fields, "error", err.Error()))
+		recordFailedUnder(ctx, log, opFinishStage, logsite.Msg("could not clear the finish stage's progress"),
+			logsite.Msg("the request's wait ended before the finish stage's progress was cleared"), fields, err)
 		return err
 	}
 	return nil

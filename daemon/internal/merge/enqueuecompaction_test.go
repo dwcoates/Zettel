@@ -386,7 +386,7 @@ func TestAMergeThatDidNotLandRestoresTheModelBeforeTheHandback(t *testing.T) {
 	if len(handBacks.switches) != 1 || !slices.Equal(handBacks.switches[0], want) {
 		t.Fatalf("switches at the handback = %v, want %v already made", handBacks.switches, want)
 	}
-	if _, held, _ := h.db.TakeMergeRestoreModel(context.Background(), theWorkspace); held {
+	if _, held, _ := h.db.MergeRestoreModel(context.Background(), theWorkspace); held {
 		t.Fatal("the restore model stands after it was restored")
 	}
 	if len(h.queueCompactions) != 0 {

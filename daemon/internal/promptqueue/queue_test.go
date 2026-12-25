@@ -533,6 +533,28 @@ func TestASubmissionToAForgottenWorkspaceIsRefusedAtInfo(t *testing.T) {
 	}
 }
 
+func TestASubmissionWhoseContextEndedIsRefusedAtInfo(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.db.mu.Lock()
+	h.db.workspaceErr = context.Canceled
+	h.db.mu.Unlock()
+
+	// Act
+	_, err := h.q.Submit(context.Background(), submission("t1", "cut"))
+
+	// Assert
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Submit = %v, want the cancellation answered", err)
+	}
+	if !logged(h.log.Records(), "info", opSubmit, "the submission's context ended before its workspace was resolved; nothing is submitted") {
+		t.Fatalf("records = %+v, want the cut at info", h.log.Records())
+	}
+	if logged(h.log.Records(), "error", opSubmit, "could not resolve the workspace") {
+		t.Fatalf("records = %+v, want no ERROR for a cut submission", h.log.Records())
+	}
+}
+
 type underLifeKey struct{}
 
 func TestUnderLifeBoundsWorkByTheQueuesLifetime(t *testing.T) {
