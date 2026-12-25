@@ -4,7 +4,7 @@
  *
  * THE VERSION'S POPUP, opened by a click, says what Zettel holds in memory taken as a whole,
  * naming no workspace. AN OPEN ROW'S HOVER adds what that one workspace holds
- * to the row's detail panel. Every figure is the daemon's, measured; this end
+ * inline to the row's detail panel. Every figure is the daemon's, measured; this end
  * formats it and derives nothing but the time left before an unload, which it
  * reads off its own clock.
  *
@@ -30,16 +30,8 @@ import type {
   SidebarWorkspaceMemoryPage,
 } from "../../../proto/gen/ts/frontend/v1/sidebar_memory_pb";
 import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
-import type { SidebarContext } from "./context.js";
-import {
-  childPopup,
-  detailsPanel,
-  labelChildPopup,
-  placeDetailsPanel,
-  requireFactHome,
-  syncDetailsEntry,
-  wireDetailsEntry,
-} from "./detail-more.js";
+import type { RowHover, SidebarContext } from "./context.js";
+import { childPopup, labelChildPopup, placeChildPopup, syncChildEntry, wireChildEntry } from "./child-popup.js";
 import { contextAt, handoverAddress, isHandoverArm } from "./handover.js";
 import type { Dropdowns } from "./dropdowns.js";
 import type { PopupMirror } from "../host/sidebar-popups.js";
@@ -150,18 +142,8 @@ export function pageLine(u: SidebarWorkspaceMemoryPage, path: string): string {
   }
 }
 
-/**
- * A workspace hover's memory lines, as (label, value) pairs in drawn order.
- * Every one is a detail (detail-more.ts `FACT_HOMES`), drawn in the panel's
- * details popup; a line classified otherwise is refused.
- */
+/** A workspace hover's memory lines, as (label, value) pairs in drawn order. */
 export function workspaceLines(u: SidebarWorkspaceMemory, path: string): Array<[string, string]> {
-  const lines = workspaceMemoryLines(u, path);
-  for (const [label] of lines) requireFactHome(label, "details");
-  return lines;
-}
-
-function workspaceMemoryLines(u: SidebarWorkspaceMemory, path: string): Array<[string, string]> {
   const agent = requireCase(requireMessage(u.agent, `${path}.agent`).state, `${path}.agent.state`);
   const lines: Array<[string, string]> = [];
   switch (agent.case) {
@@ -222,8 +204,8 @@ function overviewBlock(panel: HTMLElement): HTMLElement {
 }
 
 /**
- * Draw a measured overview U into PANEL: its workspaces entry first (the row
- * panel's details mechanism, detail-more.ts), whose child popup holds the
+ * Draw a measured overview U into PANEL: its workspaces entry first
+ * (child-popup.ts), whose child popup holds the
  * three counts, then the other lines.
  */
 export function fillOverview(panel: HTMLElement, u: SidebarMemoryOverview, path: string): void {
@@ -233,7 +215,7 @@ export function fillOverview(panel: HTMLElement, u: SidebarMemoryOverview, path:
   if (entry !== null && panel.firstElementChild !== entry) panel.prepend(entry);
   labelChildPopup(panel, workspacesSummary(workspaces, `${path}.workspaces`));
   fillLines(sub, workspacesLines(workspaces, `${path}.workspaces`));
-  syncDetailsEntry(panel);
+  syncChildEntry(panel);
   fillLines(overviewBlock(panel), overviewLines(u, path));
 }
 
@@ -241,7 +223,7 @@ export function fillOverview(panel: HTMLElement, u: SidebarMemoryOverview, path:
 function fillOverviewNote(panel: HTMLElement, note: string): void {
   const entry = panel.querySelector<HTMLElement>(":scope > .detail-more > .detail-sub");
   entry?.replaceChildren();
-  syncDetailsEntry(panel);
+  syncChildEntry(panel);
   fillNote(overviewBlock(panel), note);
 }
 
@@ -404,10 +386,10 @@ export function installVersionPopup(
   releaseDate.className = RELEASE_DATE_CLASS;
   panel.appendChild(releaseDate);
   rail.appendChild(panel);
-  // THE WORKSPACES ENTRY OPENS ITS CHILD POPUP as a row panel's details entry
-  // does (detail-more.ts); over the feed the mirror wires its copy itself.
-  wireDetailsEntry(panel, () => {
-    placeDetailsPanel(panel, (el) => el.getBoundingClientRect(), viewportOf());
+  // THE WORKSPACES ENTRY OPENS ITS CHILD POPUP (child-popup.ts); over the
+  // feed the mirror wires its copy itself.
+  wireChildEntry(panel, () => {
+    placeChildPopup(panel, (el) => el.getBoundingClientRect(), viewportOf());
   });
   let stop: (() => void) | null = null;
   /** Close the panel; RELEASE when its own gesture closed it, not the dropdowns. */
@@ -472,6 +454,26 @@ interface RowMemory {
 const rowMemories = new WeakMap<HTMLElement, RowMemory>();
 
 /**
+ * The block each workspace's last answer drew, per page (keyed by its one
+ * hover owner). A redraw of an open row starts from it, so the panel does not
+ * lose its memory lines and jump until the next answer.
+ */
+const lastDrawn = new WeakMap<RowHover, Map<string, HTMLElement>>();
+
+/** Fill BLOCK with what WORKSPACE's last answer drew on PAGE, if it has one. */
+function seedBlock(page: RowHover, workspace: string, block: HTMLElement): void {
+  const last = lastDrawn.get(page)?.get(workspace);
+  if (last !== undefined) block.replaceChildren(...Array.from(last.children, (child) => child.cloneNode(true)));
+}
+
+/** Remember BLOCK as what WORKSPACE's last answer drew on PAGE. */
+function keepBlock(page: RowHover, workspace: string, block: HTMLElement): void {
+  const blocks = lastDrawn.get(page) ?? new Map<string, HTMLElement>();
+  blocks.set(workspace, block);
+  lastDrawn.set(page, blocks);
+}
+
+/**
  * Give open row WS a memory block in its DETAIL panel, fetched while the
  * panel is open (`showRowMemory`). NOTHING IS DRAWN OR REGISTERED UNTIL THE
  * PANEL FIRST OPENS: most rows are never hovered, and a row's drawing stays
@@ -481,8 +483,12 @@ export function addRowMemory(sc: SidebarContext, ws: HTMLElement, detail: HTMLEl
   rowMemories.set(ws, { sc, workspace, detail, block: null, stop: null });
 }
 
-/** Start or stop row WS's memory fetches as its panel opens or closes. */
-export function showRowMemory(ws: HTMLElement, open: boolean): void {
+/**
+ * Start or stop row WS's memory fetches as its panel opens or closes. FILLED
+ * is told each time an answer is drawn, which may have changed the panel's
+ * size.
+ */
+export function showRowMemory(ws: HTMLElement, open: boolean, filled: () => void = () => undefined): void {
   const row = rowMemories.get(ws);
   if (row === undefined) return;
   if (!open) {
@@ -494,9 +500,9 @@ export function showRowMemory(ws: HTMLElement, open: boolean): void {
   if (row.block === null) {
     const block = document.createElement("div");
     block.className = ROW_MEMORY_CLASS;
-    // A WORKSPACE'S MEMORY IS A DETAIL (detail-more.ts): its block is drawn
-    // in the panel's details popup, whose entry shows once it is filled.
-    detailsPanel(row.detail).appendChild(block);
+    // INLINE IN THE PANEL, under its other lines.
+    seedBlock(row.sc.rowHover, row.workspace.id, block);
+    row.detail.appendChild(block);
     row.block = block;
     // A REDRAW THROWS THE ROW AWAY without closing its panel, so the
     // drawing's own teardown stops its fetches; the new copy starts its own
@@ -506,7 +512,10 @@ export function showRowMemory(ws: HTMLElement, open: boolean): void {
   const block = row.block;
   row.stop = refreshWhileOpen(row.sc.ctx, () => {
     fetchWorkspace(row.sc.ctx, row.workspace, block).then(
-      () => syncDetailsEntry(row.detail),
+      () => {
+        keepBlock(row.sc.rowHover, row.workspace.id, block);
+        filled();
+      },
       (err: unknown) => noteFailed("sidebar.memory.workspace-fetch", err),
     );
   });

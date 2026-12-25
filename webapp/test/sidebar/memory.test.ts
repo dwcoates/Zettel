@@ -4,7 +4,6 @@ import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { GetMemoryOverviewResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_get_memory_overview_pb";
-import { factHome } from "../../src/sidebar/detail-more.js";
 import {
   GetWorkspaceMemoryResponseSchema,
   type GetWorkspaceMemoryRequest,
@@ -174,14 +173,6 @@ describe("a workspace hover's lines", () => {
       ["agent", "98 MB"],
       ["page", "loaded"],
     ]);
-  });
-
-  it("states only lines classified as details", () => {
-    const memory = create(SidebarWorkspaceMemorySchema, {
-      agent: { state: { case: "running", value: { footprintBytes: BigInt(98 * MIB) } } },
-      page: { state: { case: "notLoaded", value: {} } },
-    });
-    expect(workspaceLines(memory, "w").map(([label]) => factHome(label))).toEqual(["details", "details"]);
   });
 
   it("states a running shim not measured yet", () => {
@@ -535,12 +526,12 @@ describe("an open row's memory", () => {
             },
           };
     const disposers: Array<() => void> = [];
-    const sc = { ctx, onDispose: (fn: () => void) => disposers.push(fn) } as unknown as SidebarContext;
+    const sc = { ctx, rowHover: {}, onDispose: (fn: () => void) => disposers.push(fn) } as unknown as SidebarContext;
     const ws = document.createElement("div");
     const detail = document.createElement("div");
     ws.appendChild(detail);
     addRowMemory(sc, ws, detail, create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" }));
-    return { ws, detail, ticker, sent, dialed, dispose: () => disposers.forEach((fn) => fn()) };
+    return { sc, ws, detail, ticker, sent, dialed, dispose: () => disposers.forEach((fn) => fn()) };
   }
 
   const notRunning = () =>
@@ -560,33 +551,51 @@ describe("an open row's memory", () => {
     expect([sent.map((r) => r.workspace?.id), detail.querySelector(".memory dd")?.textContent]).toEqual([["ws-1"], "not running"]);
   });
 
-  it("draws the row's memory in the panel's details popup, not the panel itself", async () => {
+  it("draws the row's memory inline in the panel, with no entry to open", async () => {
     const { ws, detail } = rowWith(notRunning);
 
     showRowMemory(ws, true);
     await settle();
 
-    expect([detail.querySelector(":scope > .memory"), detail.querySelector(":scope > .detail-more > .detail-sub > .memory dd")?.textContent]).toEqual([
-      null,
-      "not running",
-    ]);
+    expect([detail.querySelector(":scope > .memory dd")?.textContent, detail.querySelector(".detail-more")]).toEqual(["not running", null]);
   });
 
-  it("keeps the details entry hidden until the memory is answered", () => {
+  it("says each answer was drawn, so the panel can be placed again", async () => {
     const { ws, detail } = rowWith(notRunning);
+    const filled: Array<string | null | undefined> = [];
 
-    showRowMemory(ws, true);
-
-    expect(detail.querySelector<HTMLElement>(".detail-more")?.hidden).toBe(true);
-  });
-
-  it("draws the details entry once the memory is answered", async () => {
-    const { ws, detail } = rowWith(notRunning);
-
-    showRowMemory(ws, true);
+    showRowMemory(ws, true, () => filled.push(detail.querySelector(".memory dd")?.textContent));
     await settle();
 
-    expect(detail.querySelector<HTMLElement>(".detail-more")?.hidden).toBe(false);
+    expect(filled).toEqual(["not running"]);
+  });
+
+  it("starts a redrawn row's block from the workspace's last answer", async () => {
+    const first = rowWith(notRunning);
+    showRowMemory(first.ws, true);
+    await settle();
+    const ws = document.createElement("div");
+    const detail = document.createElement("div");
+    ws.appendChild(detail);
+    addRowMemory(first.sc, ws, detail, create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" }));
+
+    showRowMemory(ws, true);
+
+    expect(detail.querySelector(".memory dd")?.textContent).toBe("not running");
+  });
+
+  it("starts another workspace's block empty", async () => {
+    const first = rowWith(notRunning);
+    showRowMemory(first.ws, true);
+    await settle();
+    const ws = document.createElement("div");
+    const detail = document.createElement("div");
+    ws.appendChild(detail);
+    addRowMemory(first.sc, ws, detail, create(WorkspaceRefSchema, { id: "ws-2", dir: "/w2" }));
+
+    showRowMemory(ws, true);
+
+    expect(detail.querySelector(".memory")?.textContent).toBe("");
   });
 
   it("asks nothing and draws nothing while the panel is closed", async () => {

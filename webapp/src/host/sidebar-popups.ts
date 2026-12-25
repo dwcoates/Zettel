@@ -80,7 +80,7 @@ import { closeWhileOpen, overlayDismissal } from "../overlay/dismiss.js";
 import { scrollKept } from "../scroll.js";
 import type { Rect } from "../topbar/clamp.js";
 import { placeBeside, viewportOf } from "../placement.js";
-import { detailsEntry, placeDetailsPanel, wireDetailsEntry } from "../sidebar/detail-more.js";
+import { childEntry, placeChildPopup, wireChildEntry } from "../sidebar/child-popup.js";
 import { asWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.host.sidebar-popups");
@@ -369,12 +369,12 @@ export function installPopupLayer(env: PopupLayerEnv): PopupLayer {
     // a scrolled children list would snatch it back to the top.
     const scrolls = wasKey === message.key ? scrollTops() : null;
     const kept = wasKey === message.key ? keepFields() : null;
-    // ITS DETAILS POPUP STAYS OPEN ACROSS AN UPDATE TOO (sidebar/detail-more.ts):
+    // ITS CHILD POPUP STAYS OPEN ACROSS AN UPDATE TOO (sidebar/child-popup.ts):
     // the copy opens it here, the sidebar's own panel never does, so every
     // redraw would otherwise shut it under the pointer.
     const drawnBefore = panel();
-    const detailsOpen =
-      wasKey === message.key && drawnBefore !== null && detailsEntry(drawnBefore)?.classList.contains("open") === true;
+    const childOpen =
+      wasKey === message.key && drawnBefore !== null && childEntry(drawnBefore)?.classList.contains("open") === true;
     clear();
     // THE ROW'S OWN CLASSES around the copy, so the stylesheet's rules for an
     // open row's panel (`#ws-sidebar .ws.open > .detail`) draw it here too.
@@ -399,16 +399,16 @@ export function installPopupLayer(env: PopupLayerEnv): PopupLayer {
     const placement = placeBeside(drawn, pageAnchor(message.top + offset, message.bottom + offset), viewportOf(win), measure);
     drawn.addEventListener("mouseenter", entered);
     drawn.addEventListener("mouseleave", left);
-    // THE DETAILS POPUP STANDS BESIDE THIS COPY as the copy stands beside the
+    // THE CHILD POPUP STANDS BESIDE THIS COPY as the copy stands beside the
     // row: placed by the same `clampBeside`, against this copy's right edge.
-    const placeDetails = (): void => {
-      placeDetailsPanel(drawn, measure, viewportOf(win));
+    const placeChild = (): void => {
+      placeChildPopup(drawn, measure, viewportOf(win));
     };
-    wireDetailsEntry(drawn, placeDetails);
-    const entry = detailsEntry(drawn);
-    if (detailsOpen && entry !== null && !entry.hidden) {
+    wireChildEntry(drawn, placeChild);
+    const entry = childEntry(drawn);
+    if (childOpen && entry !== null && !entry.hidden) {
       entry.classList.add("open");
-      placeDetails();
+      placeChild();
     }
     if (scrolls !== null) restoreScrollTops(scrolls);
     if (kept !== null) restoreFields(kept);

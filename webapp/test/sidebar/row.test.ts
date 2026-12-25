@@ -30,6 +30,7 @@ import {
   SHOW_RETURN,
   drawReturnChoices,
   drawRosterRow,
+  drawRosterRowDetail,
   returnToOpen,
   rowReturns,
   type RowReturn,
@@ -67,6 +68,7 @@ import { REVEAL_MARGIN_PX } from "../../src/topbar/clamp.js";
 import { drawStatusMark } from "../../src/status-mark.js";
 import { contextFigureColor } from "../../src/topbar/context-chip.js";
 import { GLYPH_IMAGES, NO_MARKERS, type RosterStatusCase } from "../../src/sidebar/tones.js";
+import { RosterRowDetailSchema } from "../../../proto/gen/ts/frontend/v1/sidebar_pb";
 import { WorkspaceRefSchema } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import { GetWorkspaceMemoryResponseSchema } from "../../../proto/gen/ts/zettel/v1/endpoint_get_workspace_memory_pb";
 import {
@@ -550,13 +552,13 @@ describe("the detail panel", () => {
     expect(color).toBe("var(--tool-title)");
   });
 
-  it("draws no details entry when no line it states is a detail", () => {
-    const drawn = drawRosterRow(
-      row({ id: "ws-1", detail: { branch: { name: "feat/rail" }, parentBranch: { name: "master" }, commits: { count: 2 } } }),
-      sidebarContext(),
-      "R",
-    );
-    expect(drawn.querySelector(".detail .detail-more")).toBeNull();
+  it("states the summary at the panel's top, above its other lines", () => {
+    // ARRANGE
+    const detail = create(RosterRowDetailSchema, { branch: { name: "feature" }, summary: { text: "Fix the footer." } });
+    // ACT
+    const panel = drawRosterRowDetail(detail, "R");
+    // ASSERT
+    expect([...panel.children].map((c) => c.tagName + "." + c.className)).toEqual(["P.summary", "DL."]);
   });
 
   it("states the branch, from and commits lines in the panel itself", () => {
