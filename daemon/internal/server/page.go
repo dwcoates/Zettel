@@ -456,6 +456,10 @@ func (s *server) SubscribePage(
 			s.log.Debug(rpc, "a page subscription is relayed from the daemon that serves it", dlog.Context{
 				"page": page.id, "subscription": req.Msg.GetSubscription(), "watch": watch.Name, "target": target,
 			})
+		} else if watch.Workspace != "" {
+			// SERVED HERE, SO AN ADOPTION UNDER WAY HERE IS WAITED OUT, as the
+			// page's feed opens wait (OpenFeed).
+			s.awaitAdoptionUnderWay(ctx, watch.Name, watch.Workspace)
 		}
 	}
 	if !known {

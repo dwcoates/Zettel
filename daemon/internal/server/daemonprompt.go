@@ -7,10 +7,8 @@ import (
 
 	zettelv1 "zettel/proto/zettel/v1"
 
-	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
-	"zettel/daemon/internal/workspace"
 )
 
 // submitDaemonPrompt is SubmitPrompt's body for a prompt ANOTHER DAEMON
@@ -28,12 +26,7 @@ import (
 func (s *server) submitDaemonPrompt(ctx context.Context, msg *zettelv1.SubmitPromptRequest, resp *zettelv1.SubmitPromptResponse) (*connect.Response[zettelv1.SubmitPromptResponse], error) {
 	const rpc = "SubmitPrompt"
 	ws := ids.WorkspaceID(msg.GetWorkspace().GetId())
-	if standing, err := s.deps.Ownership.Standing(ctx, ws); err == nil && standing == workspace.StandingNotYetAdopted {
-		if _, err := s.deps.Ownership.AwaitAdopted(ctx, ws); err != nil {
-			s.log.Info(opSubmit, "another daemon's prompt waited on its workspace's adoption, which did not land; the prompt is refused",
-				dlog.Context{dlog.KeyWorkspaceID: string(ws), "origin": msg.GetOrigin().String(), "cause": err.Error()})
-		}
-	}
+	s.awaitAdoptionUnderWay(ctx, rpc, ws)
 	subject, r, err := s.resolveRef(ctx, rpc, msg.GetWorkspace())
 	if err != nil {
 		return nil, failResolution(s.log, rpc, err)
