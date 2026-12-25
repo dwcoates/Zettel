@@ -50,7 +50,7 @@ func TestBootWritesAndRemovesTheAddressFile(t *testing.T) {
 // on it, and moves a merge's run stored with its test output inline.
 func TestAnOrdinaryBootMovesARunStoredWithItsOutputInline(t *testing.T) {
 	t.Parallel()
-	// Arrange: a run as a build from before layout 268 stored it, on a file no
+	// Arrange: a run as a build from before layout 269 stored it, on a file no
 	// daemon has been alone on.
 	f := newRegistered(t, harness.Opts{DurableState: true})
 	f.d.Stop()

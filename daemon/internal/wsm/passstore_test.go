@@ -148,7 +148,7 @@ func TestAWaitForATurnEndsWithItsCaller(t *testing.T) {
 	}
 }
 
-func TestAPassCutWhileItIsQueuedLetsTheWritesBehindItGo(t *testing.T) {
+func TestAPassCutWhileItIsQueuedHoldsNoLaterWriteBack(t *testing.T) {
 	// Arrange: a write holds its share of the turn, so a pass that asks is
 	// queued, and no later write is let past it.
 	s, _ := fileStore(t)
@@ -185,7 +185,7 @@ func TestAPassCutWhileItIsQueuedLetsTheWritesBehindItGo(t *testing.T) {
 		t.Fatalf("write = %v, the queued pass = %v, ran %v; want it ended by its caller", err, cut, ran)
 	}
 	if !freed {
-		t.Fatal("a write still waits behind the pass that gave up, want it let go")
+		t.Fatal("a write asked for now would wait behind the pass that gave up, want it let go")
 	}
 }
 
