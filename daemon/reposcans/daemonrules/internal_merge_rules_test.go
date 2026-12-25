@@ -940,7 +940,7 @@ func TestEveryDrainStepGoesThroughDrainStep(t *testing.T) {
 	steps := sourcescan.Sites(t, internalMergeDir, drainStepCall)
 	var armed, byHand []string
 	for _, file := range sourcescan.Production(t, internalMergeDir) {
-		armed = append(armed, placesOf(t, file, armsAWait)...)
+		armed = append(armed, armedWaits(t, file)...)
 		byHand = append(byHand, boundsWaitedByHand(t, file)...)
 	}
 
@@ -951,7 +951,7 @@ func TestEveryDrainStepGoesThroughDrainStep(t *testing.T) {
 	waits := []string{
 		// The drain's terminal waits: a bound that runs out records every
 		// merge left undrained, not the one step.
-		"terminal.go:Drain",
+		"terminal.go:drainRuns",
 		// The git stop, of a drain and of a suspension alike: it has a bound
 		// of its own, and measures the git command it waits for.
 		"terminal.go:awaitStoppingPoints",
@@ -963,15 +963,17 @@ func TestEveryDrainStepGoesThroughDrainStep(t *testing.T) {
 		"transfer.go:awaitLetGo",
 		// No drain: a suspension waits for a run to end by itself, and is
 		// refused when the run does not.
-		"transfer.go:awaitOwnEnd",
+		"transfer.go:awaitEnd",
 	}
 	if !slices.Equal(byHand, waits) {
 		t.Fatalf("a bound is waited out by hand at %v, want %v (the drain's terminal waits, the git stop, the test service's gates, a stopped run letting go and a run ending by itself): a step of the drain goes through drainStep, and any other wait is judged and listed here", byHand, waits)
 	}
-	// The two more hold nobody up: a queue's drain asked again after a delay,
-	// and the seam that delay is armed through.
-	if want := append([]string{"drained.go:retryDrain", "orchestrator.go:newOrchestrator"}, waits...); !slices.Equal(armed, want) {
-		t.Fatalf("a wait is armed at %v, want %v (a drain asked again, its seam, and the five waited by hand): a step of the drain goes through drainStep under the bound Drain already holds, and any other wait is judged and listed here", armed, want)
+	// The four more hold up no drain: the merge queue lead's time to choose a
+	// batch, armed again once the lead is asked, a queue's drain asked again
+	// after a delay, and the seam that delay is armed through.
+	others := []string{"batchround.go:awaitBatchChoice", "batchround.go:awaitBatchChoice", "drained.go:retryDrain", "orchestrator.go:newOrchestrator"}
+	if want := append(others, waits...); !slices.Equal(armed, want) {
+		t.Fatalf("a wait is armed at %v, want %v (the batch choice, a drain asked again, its seam, and the five waited by hand): a step of the drain goes through drainStep under the bound Drain already holds, and any other wait is judged and listed here", armed, want)
 	}
 }
 
@@ -986,6 +988,14 @@ var (
 	// timerChannel is a timer's or a ticker's channel.
 	timerChannel = regexp.MustCompile(`\.C\b`)
 )
+
+// armedWaits answers where FILE arms a wait (placesOf). The type of a timer
+// one function hands to another is named apart from any arming of it.
+func armedWaits(t *testing.T, file sourcescan.File) []string {
+	t.Helper()
+	file.Source = bytes.ReplaceAll(file.Source, []byte("clock.Timer"), []byte("handedTimer"))
+	return placesOf(t, file, armsAWait)
+}
 
 // boundsWaitedByHand answers where FILE uses a timer's channel (placesOf)
 // other than as the bound it hands drainStep.
@@ -1045,6 +1055,8 @@ func TestTheDrainRuleSeesEveryWait(t *testing.T) {
 		{name: "waits outside every declared function come after those inside one",
 			body:   "var early = func() {\n\t<-expired.C\n}\n\nfunc pause() {\n\t<-expired.C\n}",
 			byHand: []string{pause, outside}},
+		{name: "a timer handed back by its type arms nothing",
+			body: "func arm() (expired clock.Timer) {\n\treturn expired\n}"},
 		{name: "a comparison of two times",
 			body: "func late() bool {\n\treturn at.After(until)\n}"},
 	}
@@ -1054,7 +1066,7 @@ func TestTheDrainRuleSeesEveryWait(t *testing.T) {
 			file := sourcescan.File{Name: "merge/terminal.go", Source: []byte("package merge\n\n" + tt.body + "\n")}
 
 			// Act
-			armed, byHand := placesOf(t, file, armsAWait), boundsWaitedByHand(t, file)
+			armed, byHand := armedWaits(t, file), boundsWaitedByHand(t, file)
 
 			// Assert
 			if !slices.Equal(armed, tt.armed) || !slices.Equal(byHand, tt.byHand) {
