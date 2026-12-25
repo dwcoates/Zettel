@@ -112,11 +112,13 @@ type progressDoc struct {
 	TestsRun      *roundDoc `json:"tests_run,omitempty"`
 	TestsFailed   bool      `json:"tests_failed,omitempty"`
 	FailingSuites []string  `json:"failing_suites,omitempty"`
-	// FailingArchive and FailingTail are the failing gate run a fixing
-	// attempt's brief names, kept so a brief the restart cut off before it
-	// reached the session is composed again whole.
+	// FailingArchive, FailingTail and FailingTests are the failing gate run a
+	// fixing attempt's brief states (failingRun), kept so a brief the restart
+	// cut off before it reached the session is composed again whole, from the
+	// record alone. FailingTests is empty on a record an older daemon wrote.
 	FailingArchive string `json:"failing_archive,omitempty"`
 	FailingTail    string `json:"failing_tail,omitempty"`
+	FailingTests   string `json:"failing_tests,omitempty"`
 	// FixFromHead is the head the failing suite ran on, which the fixing
 	// turn was given to fix: a turn that ends with the branch still there
 	// committed nothing, and no suite runs again on it (testAndFix).

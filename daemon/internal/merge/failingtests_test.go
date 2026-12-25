@@ -2,10 +2,11 @@ package merge
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/testcases"
+	"zettel/daemon/internal/wsm"
 )
 
 // testWorktree is the worktree a test gate run tested, which every
@@ -698,31 +700,73 @@ func TestAResumedFixingAttemptsBriefCarriesTheFailingTestCasesInline(t *testing.
 	}
 }
 
-func TestAResumedFixingAttemptWithNoArchiveFailsLoudly(t *testing.T) {
-	// Arrange: a fixing record whose archive is gone.
-	h := newHarness(t)
-	gone := filepath.Join(t.TempDir(), "gone.log")
-	interruptedAt(t, h, func(d *progressDoc) {
-		atFix(t)(d)
-		d.FailingArchive = gone
-	})
+// TestAResumedFixingAttemptAsksItsTreeNothing pins the resume on the record:
+// the tree of a merge a newer daemon took over may not know the suite
+// selection (2026-12-25), and one a cut turn left half edited may not compile.
+func TestAResumedFixingAttemptAsksItsTreeNothing(t *testing.T) {
+	completed, orphaned := wsm.CloseCompleted, wsm.CloseOrphaned
+	cases := []struct {
+		name string
+		// turn stands the fixing turn in the store; nil leaves it unknown.
+		turn *wsm.TurnClose
+		// briefed is that the attempt's brief is sent (again).
+		briefed bool
+	}{
+		{name: "its turn ended", turn: &completed},
+		{name: "its turn was cut and is prompted again", turn: &orphaned, briefed: true},
+		{name: "its turn never reached the session", briefed: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the archive is gone too, so nothing can be read again.
+			h := newHarness(t)
+			interruptedAt(t, h, func(d *progressDoc) {
+				atFix(t)(d)
+				d.FailingArchive = filepath.Join(t.TempDir(), "gone.log")
+			})
+			if tc.turn != nil {
+				recordTurn(h, tc.turn)
+			}
+			landsAfterResume(h)
+
+			// Act.
+			resume(t, h)
+
+			// Assert.
+			if facts := h.footer.last(); facts.State != StateMerged {
+				t.Fatalf("facts = %+v, want the resumed merge landed", facts)
+			}
+			for _, request := range h.selector.requests {
+				if request.GetEverySuite() != nil {
+					t.Fatalf("requests = %v, want no roster asked of the tree", h.selector.requests)
+				}
+			}
+			if got := h.queue.countOrigin(fixOrigin) > 0; got != tc.briefed {
+				t.Fatalf("a fixing brief was sent = %v, want %v", got, tc.briefed)
+			}
+		})
+	}
+}
+
+func TestAProgressRecordKeepsTheFailingRunItsAttemptRepairs(t *testing.T) {
+	// Arrange.
+	want := failingRun{suites: []string{"daemon"}, archive: "/logs/x.log", tail: "tail", tests: "- TestA\n"}
+	var doc progressDoc
 
 	// Act.
-	resume(t, h)
+	doc.setFailingRun(want)
+	encoded, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back progressDoc
+	if err := json.Unmarshal(encoded, &back); err != nil {
+		t.Fatal(err)
+	}
 
 	// Assert.
-	if facts := h.footer.last(); facts.State != StateFailed || !strings.Contains(facts.Detail, gone) {
-		t.Fatalf("facts = %+v, want a failure naming the missing archive", facts)
-	}
-	if rec, ok := h.recordFor("error", "daemon.merge.fault"); !ok || !strings.Contains(fmt.Sprint(rec.Context["summary"]), gone) {
-		t.Fatalf("record %+v (found %v), want the fault at ERROR naming the missing archive", rec, ok)
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	for _, values := range h.briefValues {
-		if _, ok := values["failing_tests"]; ok {
-			t.Fatalf("a fixing brief was composed with no archive: %v", values)
-		}
+	if got := back.failingRun(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("failing run = %+v, want %+v", got, want)
 	}
 }
 
