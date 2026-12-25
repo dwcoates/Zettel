@@ -40,6 +40,7 @@ import (
 	"zettel/logging/testgovernor"
 	"zettel/logging/zettelhome"
 
+	"zettel/testrun/gatesuites"
 	"zettel/testrun/internal/cli"
 	"zettel/testrun/internal/command"
 	"zettel/testrun/internal/cores"
@@ -76,7 +77,7 @@ import (
 func main() {
 	log := &run.Log{Out: os.Stdout, Err: os.Stderr}
 	if len(os.Args) < 2 {
-		log.Errorf("usage: testrun run|finish-record|cover-report|roster ...")
+		log.Errorf("usage: testrun run|select|finish-record|cover-report|roster ...")
 		os.Exit(2)
 	}
 	switch os.Args[1] {
@@ -95,6 +96,8 @@ func main() {
 		os.Exit(coverCmd(log, os.Args[2:]))
 	case "roster":
 		fmt.Println(strings.Join(roster.Names(), "\n"))
+	case "select":
+		os.Exit(selectCmd(log, os.Args[2:]))
 	case "plan":
 		os.Exit(planCmd(log, os.Args[2:]))
 	case "confine":
@@ -121,6 +124,16 @@ func main() {
 		log.Errorf("unknown subcommand %q", os.Args[1])
 		os.Exit(2)
 	}
+}
+
+// selectCmd answers which suites this tree's merge gate runs
+// (testrun/gatesuites). It plans and runs nothing.
+func selectCmd(log *run.Log, argv []string) int {
+	if err := gatesuites.Command(argv); err != nil {
+		log.Errorf("%v", err)
+		return 2
+	}
+	return 0
 }
 
 // sentinelCmd starts the runner and stands in for it to the invoker.

@@ -2,11 +2,16 @@ package harness
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"google.golang.org/protobuf/proto"
+
+	testrunv1 "zettel/proto/testrun/v1"
 
 	"zettel/daemon/integration/fakegit"
 )
@@ -239,5 +244,33 @@ func TestTestAllScriptIsCarriedByEveryCheckout(t *testing.T) {
 				t.Fatalf("checked in = %v, want [%s]", c, TestAllScriptPath)
 			}
 		})
+	}
+}
+
+func TestAnsweringSelectionAnswersTheQueryAndRunsTheBodyOtherwise(t *testing.T) {
+	// Arrange.
+	dir := t.TempDir()
+	script := filepath.Join(dir, "test-all.sh")
+	writeExecutable(t, script, answeringSelection(t, "#!/bin/sh\necho ran\n"))
+	answerPath := filepath.Join(dir, "answer.pb")
+
+	// Act.
+	queried, queryErr := exec.Command(script, "--select", "request.pb", answerPath).Output()
+	ran, runErr := exec.Command(script, "--suites", "daemon").Output()
+
+	// Assert.
+	data, err := os.ReadFile(answerPath)
+	if err != nil {
+		t.Fatalf("the query wrote no answer: %v", err)
+	}
+	answer := &testrunv1.SuiteSelection{}
+	if err := proto.Unmarshal(data, answer); err != nil {
+		t.Fatalf("decode the answer: %v", err)
+	}
+	if queryErr != nil || len(queried) != 0 || !answer.GetFull() || len(answer.GetSuites()) == 0 {
+		t.Fatalf("query = %q, %v, answer %v; want a full selection and the body not run", queried, queryErr, answer)
+	}
+	if runErr != nil || string(ran) != "ran\n" {
+		t.Fatalf("run = %q, %v; want the body run", ran, runErr)
 	}
 }

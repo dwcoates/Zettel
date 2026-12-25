@@ -15,7 +15,6 @@ import (
 	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
-	testroster "zettel/testrun/roster"
 
 	"zettel/daemon/internal/account"
 	"zettel/daemon/internal/boot"
@@ -1842,7 +1841,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Briefs:          merge.BriefsFrom(paths.PromptsDir),
 		StateDir:        p.Layout.Dir(),
 		TestCommand:     merge.TestCommandFor,
-		RuleSuites:      testroster.RuleSuites,
+		SelectRunner:    scripts,
 		HandoverCheck:   handovercheck.Production().Check,
 		TestMetricsRoot: p.Metrics.Root(),
 		TestRunner:      scripts,

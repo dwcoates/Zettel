@@ -97,7 +97,7 @@ func TestTheLeadsGateCardDrawsTheRunsSuitesAndLinksItsLog(t *testing.T) {
 	// The attempt runs the full suite, so its card lists every suite a full
 	// run runs: the one the scripted run passed, and every other still
 	// waiting, and never a coverage-only or named-only suite.
-	if len(last.GetSuites()) != len(FullRunSuites) {
+	if len(last.GetSuites()) != len(fullRunSuites(t)) {
 		t.Fatalf("suites %v; want every suite of the full run listed", last.GetSuites())
 	}
 	for _, suite := range last.GetSuites() {

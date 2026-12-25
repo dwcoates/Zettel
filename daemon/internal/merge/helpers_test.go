@@ -14,6 +14,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"zettel/testrun/gatesuites"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -4216,6 +4217,78 @@ func (fakePainter) Highlight(_, code string) (paint.Spans, error) {
 // errStateClientClosed is what a write against a closed state client answers.
 var errStateClientClosed = errors.New("wsm: begin transaction: sql: database is closed")
 
+// fakeSelector is the tested tree's test script answering --select. It
+// answers with this tree's own selection (testrun/gatesuites), its rule
+// suites the harness's, unless a test says otherwise.
+type fakeSelector struct {
+	h  *harness
+	mu sync.Mutex
+	// roster, when set, edits each answer as the tested tree's roster differs
+	// from this one.
+	roster func(*testrunv1.SuiteSelection)
+	// run, when set, is how the query ends instead of answering.
+	run *scriptrunner.Run
+	err error
+	// answer, when set, is written as the answer file's whole body.
+	answer []byte
+	// requests, argv and opts record every query.
+	requests []*testrunv1.SuiteSelectionRequest
+	argv     [][]string
+	opts     []scriptrunner.Options
+}
+
+func (f *fakeSelector) RunLinesWith(_ context.Context, _ string, argv []string, opts scriptrunner.Options, _ func(string)) (scriptrunner.Run, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.argv = append(f.argv, argv)
+	f.opts = append(f.opts, opts)
+	at := len(argv) - 3
+	if at < 0 || argv[at] != "--select" {
+		return scriptrunner.Run{}, fmt.Errorf("fake selector: %v is no selection query", argv)
+	}
+	data, err := os.ReadFile(argv[at+1])
+	if err != nil {
+		return scriptrunner.Run{}, err
+	}
+	request := &testrunv1.SuiteSelectionRequest{}
+	if err := proto.Unmarshal(data, request); err != nil {
+		return scriptrunner.Run{}, err
+	}
+	f.requests = append(f.requests, request)
+	switch {
+	case f.err != nil:
+		return scriptrunner.Run{}, f.err
+	case f.run != nil:
+		return *f.run, nil
+	case f.answer != nil:
+		return scriptrunner.Run{}, os.WriteFile(argv[at+2], f.answer, 0o600)
+	}
+	answer, err := gatesuites.Answer(request)
+	if err != nil {
+		return scriptrunner.Run{}, err
+	}
+	f.h.mu.Lock()
+	rules := f.h.ruleSuites
+	f.h.mu.Unlock()
+	for _, s := range answer.Roster {
+		s.Rules = slices.Contains(rules, s.GetName())
+	}
+	if f.roster != nil {
+		f.roster(answer)
+	}
+	written, err := proto.Marshal(answer)
+	if err != nil {
+		return scriptrunner.Run{}, err
+	}
+	return scriptrunner.Run{}, os.WriteFile(argv[at+2], written, 0o600)
+}
+
+// fullRunSuites are the suites a full run of this tree runs.
+func fullRunSuites(t *testing.T) []string {
+	t.Helper()
+	return gatesuites.Full("the test reads the full set").Suites
+}
+
 // fakeRunner is the scripted test-all script. It answers from a queue of runs,
 // so a fixes loop's second round can differ from its first.
 type fakeRunner struct {
@@ -4318,8 +4391,8 @@ func writeRunEvents(argv []string, units []*testrunv1.TestRunUnitEnded) error {
 
 // harness is one orchestrator with every fake it was built from.
 type harness struct {
-	// ruleSuites is what Deps.RuleSuites answers: none, so every gate runs
-	// its selection in one round, unless a test names some.
+	// ruleSuites are the suites the tested tree's roster marks as rule suites
+	// (fakeSelector): none, so every gate runs its selection in one stage.
 	ruleSuites []string
 	// metricsRoot is what Deps.TestMetricsRoot answers: none, so no gate
 	// names a push, unless a test names one.
@@ -4340,14 +4413,15 @@ type harness struct {
 	// admitted owns the goroutines admitAsync admits merges on.
 	admitted *admissions
 	// events records every queue change the orchestrator reports.
-	events  *fakeQueueEvents
-	judged  *fakeJudgments
-	git     *fakeGit
-	queue   *fakeQueue
-	feed    *fakeFeed
-	footer  *fakeFooter
-	sidebar *fakeSidebar
-	runner  *fakeRunner
+	events   *fakeQueueEvents
+	judged   *fakeJudgments
+	git      *fakeGit
+	queue    *fakeQueue
+	feed     *fakeFeed
+	footer   *fakeFooter
+	sidebar  *fakeSidebar
+	runner   *fakeRunner
+	selector *fakeSelector
 	// tests is the test service every gate runs on, its runs played by
 	// runner (fakeTestService).
 	tests *fakeTestService
@@ -4825,6 +4899,7 @@ func newHarness(t *testing.T) *harness {
 		meter:    &fakeMeter{},
 	}
 	h.tests = newFakeTestService(t, h.runner)
+	h.selector = &fakeSelector{h: h}
 	h.admitted = newAdmissions()
 	h.handBacks = &fakeHandBacks{}
 	h.hooks = &fakeHookRunner{h: h, exits: map[string]int{}, timeouts: map[string]bool{}, lines: map[string][]string{}, outputs: map[string]string{}}
@@ -4915,11 +4990,7 @@ func (h *harness) deps() Deps {
 			h.gateWorkspaces = append(h.gateWorkspaces, workspace)
 			return []string{"bash", h.script}
 		},
-		RuleSuites: func() []string {
-			h.mu.Lock()
-			defer h.mu.Unlock()
-			return h.ruleSuites
-		},
+		SelectRunner:    h.selector,
 		HandoverCheck:   h.handover.check,
 		TestRunner:      h.runner,
 		Tests:           h.tests,

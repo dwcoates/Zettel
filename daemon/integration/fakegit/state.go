@@ -251,6 +251,19 @@ type State struct {
 	// Global is `git config --global user.name` / `user.email`; nil is
 	// neither set. A new world's is the harness identity.
 	Global *Identity `json:"global_identity"`
+	// checkpoint saves the world as it stands in the middle of a command,
+	// set by WithLock; nil for a world with no file. A command that real git
+	// runs as more than one durable step saves between them, so a fake killed
+	// there leaves what a killed git would.
+	checkpoint func() error
+}
+
+// save is checkpoint, a no-op for a world with no file.
+func (s *State) save() error {
+	if s.checkpoint == nil {
+		return nil
+	}
+	return s.checkpoint()
 }
 
 // NewState is an empty world.
@@ -367,6 +380,7 @@ func WithLock(path string, fn func(*State) error) error {
 	if err != nil {
 		return err
 	}
+	state.checkpoint = func() error { return Save(path, state) }
 	if err := fn(state); err != nil {
 		return err
 	}

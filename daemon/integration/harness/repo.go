@@ -10,6 +10,13 @@ import (
 	"time"
 
 	"zettel/daemon/integration/fakegit"
+	"zettel/daemon/internal/shellword"
+
+	"google.golang.org/protobuf/proto"
+
+	testrunv1 "zettel/proto/testrun/v1"
+
+	"zettel/testrun/gatesuites"
 )
 
 // GIT IS NEVER CALLED DURING TESTING. A `Repo` here is a FAKE repository: a
@@ -535,8 +542,38 @@ const TestAllScriptPath = "bin/test-all.sh"
 func (r *Repo) TestAllScript() *Recorder {
 	r.t.Helper()
 	script := NewRecorderExecutable(r.t, filepath.Join(r.Dir, filepath.Dir(TestAllScriptPath)), filepath.Base(TestAllScriptPath))
+	body, err := os.ReadFile(script.Path)
+	if err != nil {
+		r.t.Fatalf("harness: read %s: %v", script.Path, err)
+	}
+	writeExecutable(r.t, script.Path, answeringSelection(r.t, string(body)))
 	r.CheckIn(TestAllScriptPath)
 	return script
+}
+
+// answeringSelection is BODY, a fake test script opening with its shebang,
+// made to answer the gate's `--select` query (testrun.v1.SuiteSelectionRequest)
+// before it does anything else: every suite a full run runs, as this tree's
+// runner states it. A query is answered and never recorded, so a script's
+// recorded runs are its test runs alone.
+func answeringSelection(t testing.TB, body string) string {
+	t.Helper()
+	answer, err := gatesuites.Answer(&testrunv1.SuiteSelectionRequest{Scope: &testrunv1.SuiteSelectionRequest_EverySuite{
+		EverySuite: &testrunv1.SuiteSelectionEverySuite{Reason: "the fake test script runs every suite"}}})
+	if err != nil {
+		t.Fatalf("harness: answer the suite selection: %v", err)
+	}
+	data, err := proto.Marshal(answer)
+	if err != nil {
+		t.Fatalf("harness: encode the suite selection: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "selection.pb")
+	writeFile(t, path, string(data))
+	shebang, rest, found := strings.Cut(body, "\n")
+	if !found || !strings.HasPrefix(shebang, "#!") {
+		t.Fatalf("harness: a fake test script opens with its shebang, not %q", shebang)
+	}
+	return shebang + "\n" + `if [ "$1" = "--select" ]; then cp ` + shellword.Quote(path) + ` "$3"; exit; fi` + "\n" + rest
 }
 
 // WriteTestAllScript checks BODY in as the repository's TestAllScriptPath, a
@@ -544,7 +581,7 @@ func (r *Repo) TestAllScript() *Recorder {
 func (r *Repo) WriteTestAllScript(body string) string {
 	r.t.Helper()
 	path := filepath.Join(r.Dir, TestAllScriptPath)
-	writeExecutable(r.t, path, body)
+	writeExecutable(r.t, path, answeringSelection(r.t, body))
 	r.CheckIn(TestAllScriptPath)
 	return path
 }

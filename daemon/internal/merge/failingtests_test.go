@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zettel/testrun/gatesuites"
 
 	testrunv1 "zettel/proto/testrun/v1"
 
@@ -30,6 +31,27 @@ func failedUnit(unit, suite string, lines ...string) string {
 	return out + "[zettel-tests] ERROR: unit " + unit + " [" + suite + "] FAILED with exit code 1 after 2.000s\n"
 }
 
+// realRoster is this tree's own roster, as its runner states it.
+func realRoster(t *testing.T) treeRoster {
+	t.Helper()
+	answer, err := gatesuites.Answer(everySuiteRequest("the test reads the roster"))
+	if err != nil {
+		t.Fatalf("read the roster: %v", err)
+	}
+	return answer.GetRoster()
+}
+
+// readFailing reads a run's failing tests against this tree's own roster.
+func readFailing(t *testing.T, output, worktree string) failingTests {
+	t.Helper()
+	roster := realRoster(t)
+	found, err := readFailingTests(output, worktree, func() (treeRoster, error) { return roster, nil })
+	if err != nil {
+		t.Fatalf("read the failing tests: %v", err)
+	}
+	return found
+}
+
 // suiteOf answers the named suite's failing tests, failing the test when the
 // run named none for it.
 func suiteOf(t *testing.T, found failingTests, name string) *failingSuite {
@@ -48,7 +70,7 @@ func TestReadFailingTestsNamesAGoUnitsFailingTests(t *testing.T) {
 	out := failedUnit("daemon:internal/merge#00", "daemon", "=== RUN   TestA", "--- FAIL: TestA (0.01s)", "--- PASS: TestB (0.00s)", "FAIL")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "daemon")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "daemon")
 
 	// Assert.
 	if len(s.groups) != 1 || !slices.Equal(s.groups[0].shown, []string{"TestA"}) {
@@ -61,7 +83,7 @@ func TestReadFailingTestsRunsAGoPackageFromItsModule(t *testing.T) {
 	out := failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "daemon")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "daemon")
 
 	// Assert.
 	want := TestRunCommand + " -go '/wt/daemon/internal/merge=TestA'"
@@ -75,7 +97,7 @@ func TestReadFailingTestsRunsAnIntegrationPackageUnderItsTags(t *testing.T) {
 	out := failedUnit("daemon:integration[integration]#03", "daemon", "--- FAIL: TestMergeLands (3.10s)")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "daemon")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "daemon")
 
 	// Assert.
 	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -go '/wt/daemon/integration=TestMergeLands'" {
@@ -88,7 +110,7 @@ func TestReadFailingTestsRunsJustTheFailingSubtest(t *testing.T) {
 	out := failedUnit("daemon:internal/merge#00", "daemon", "    --- FAIL: TestA/one_case (0.00s)", "--- FAIL: TestA (0.00s)")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "daemon")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "daemon")
 
 	// Assert.
 	if !slices.Equal(s.groups[0].shown, []string{"TestA/one_case", "TestA"}) || !strings.HasSuffix(s.groups[0].command(testWorktree), "=TestA/one_case'") {
@@ -102,7 +124,7 @@ func TestReadFailingTestsEscapesACommaInAFailingSubtestsName(t *testing.T) {
 	out := failedUnit("daemon:internal/merge#00", "daemon", "    --- FAIL: "+subtest+" (0.00s)", "--- FAIL: TestERTDriver (0.00s)")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "daemon")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "daemon")
 
 	// Assert.
 	command := s.groups[0].command(testWorktree)
@@ -120,7 +142,7 @@ func TestReadFailingTestsRunsTheCrossSystemSuiteFromItsDirectory(t *testing.T) {
 	out := failedUnit("e2e:.#02", "e2e", "--- FAIL: TestWebappLayerSurfaces (31.32s)")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "e2e")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "e2e")
 
 	// Assert.
 	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -go '/wt/e2e=TestWebappLayerSurfaces'" {
@@ -133,7 +155,7 @@ func TestReadFailingTestsLeavesABuildUnitUnnamed(t *testing.T) {
 	out := failedUnit("daemon:internal/merge:build", "daemon", "internal/merge/x.go:3:1: syntax error")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "daemon")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "daemon")
 
 	// Assert.
 	if len(s.groups) != 0 || !slices.Equal(s.unnamed, []string{"daemon:internal/merge:build"}) {
@@ -146,7 +168,7 @@ func TestReadFailingTestsLeavesAGoChunkWithNoFailLineUnnamed(t *testing.T) {
 	out := failedUnit("daemon:integration[integration]#01", "daemon", "panic: test timed out after 10m0s")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "daemon")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "daemon")
 
 	// Assert.
 	if !slices.Equal(s.unnamed, []string{"daemon:integration[integration]#01"}) {
@@ -163,7 +185,7 @@ func TestReadFailingTestsNamesAnERTTestWithItsFile(t *testing.T) {
 		"   FAILED  zettel-workspace-test-wire-verbs-merge-queue-action-arms-pinned")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "ert")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "ert")
 
 	// Assert.
 	if !slices.Equal(s.groups[0].shown, []string{"test-wire-verbs.el: zettel-workspace-test-wire-verbs-merge-queue-action-arms-pinned"}) {
@@ -176,7 +198,7 @@ func TestReadFailingTestsRunsERTTestsByNameInTheirFile(t *testing.T) {
 	out := failedUnit("ert#00", "ert", "   FAILED  1/2  zettel-workspace-a (0.1 sec) at test-core.el:12")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "ert")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "ert")
 
 	// Assert.
 	want := TestRunCommand + " -ert '/wt/lisp/test-core.el=zettel-workspace-a'"
@@ -190,7 +212,7 @@ func TestReadFailingTestsLeavesAnERTUnitWithNoLocatedFailureUnnamed(t *testing.T
 	out := failedUnit("ert#01", "ert", "Error running tests")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "ert")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "ert")
 
 	// Assert.
 	if !slices.Equal(s.unnamed, []string{"ert#01"}) {
@@ -203,7 +225,7 @@ func TestReadFailingTestsNamesAVitestTestByItsFullName(t *testing.T) {
 	out := failedUnit("webapp#00", "webapp", " FAIL  test/link.test.ts > links > opens a file")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "webapp")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "webapp")
 
 	// Assert.
 	if !slices.Equal(s.groups[0].shown, []string{"test/link.test.ts: links opens a file"}) {
@@ -216,7 +238,7 @@ func TestReadFailingTestsRunsAVitestTestByItsFullName(t *testing.T) {
 	out := failedUnit("webapp#00", "webapp", " FAIL  test/link.test.ts > links > opens a (file)")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "webapp")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "webapp")
 
 	// Assert.
 	want := TestRunCommand + ` -vitest '/wt/webapp/test/link.test.ts=links opens a (file)'`
@@ -230,7 +252,7 @@ func TestReadFailingTestsRunsAnIntegrationVitestFileByItsPath(t *testing.T) {
 	out := failedUnit("webapp[integration]#00", "webapp", " FAIL  test/integration/sidebar.integration.test.ts > arm coverage > covers every roster status arm")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "webapp")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "webapp")
 
 	// Assert.
 	if got := s.groups[0].command(testWorktree); got != TestRunCommand+` -vitest '/wt/webapp/test/integration/sidebar.integration.test.ts=arm coverage covers every roster status arm'` {
@@ -243,7 +265,7 @@ func TestReadFailingTestsRunsAVitestFileThatFailedWholeWithNoPattern(t *testing.
 	out := failedUnit("shim#00", "shim", " FAIL  test/engine/session.test.ts [ test/engine/session.test.ts ]")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "shim")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "shim")
 
 	// Assert.
 	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -vitest '/wt/agent-shim/claude/shim/test/engine/session.test.ts'" {
@@ -256,7 +278,7 @@ func TestReadFailingTestsReadsAColoredVitestLine(t *testing.T) {
 	out := failedUnit("webapp#00", "webapp", "\x1b[31m FAIL \x1b[39m test/a.test.ts > b")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "webapp")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "webapp")
 
 	// Assert.
 	if !slices.Equal(s.groups[0].shown, []string{"test/a.test.ts: b"}) {
@@ -269,7 +291,7 @@ func TestReadFailingTestsLeavesTheTypecheckUnitUnnamed(t *testing.T) {
 	out := failedUnit("webapp:typecheck", "webapp", "src/a.ts(3,1): error TS2304: Cannot find name 'x'.")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "webapp")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "webapp")
 
 	// Assert.
 	if !slices.Equal(s.unnamed, []string{"webapp:typecheck"}) {
@@ -292,7 +314,7 @@ func TestReadFailingTestsNamesAHarnessesFailedCases(t *testing.T) {
 			out := failedUnit("background-harness", "background-harness", "ok   - a pass", tt.line)
 
 			// Act.
-			s := suiteOf(t, readFailingTests(out, testWorktree), "background-harness")
+			s := suiteOf(t, readFailing(t, out, testWorktree), "background-harness")
 
 			// Assert.
 			if !slices.Equal(s.groups[0].shown, []string{tt.want}) || s.groups[0].command(testWorktree) != TestRunCommand+" -harness '/wt/bin/test-background.sh'" {
@@ -307,7 +329,7 @@ func TestReadFailingTestsRunsARepositoryHarnessFromTheRepositoryRoot(t *testing.
 	out := failedUnit("precommit-harness", "precommit-harness", "  FAIL: the hook refuses")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "precommit-harness")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "precommit-harness")
 
 	// Assert.
 	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -harness '/wt/.githooks/test-pre-commit.sh'" {
@@ -320,7 +342,7 @@ func TestReadFailingTestsLeavesAUnitThatNeverStartedUnnamed(t *testing.T) {
 	out := "[zettel-tests] ERROR: unit store:vet (store) could not start: exec: go: not found\n"
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "store")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "store")
 
 	// Assert.
 	if !slices.Equal(s.unnamed, []string{"store:vet"}) {
@@ -333,7 +355,7 @@ func TestReadFailingTestsLeavesASuiteThatFailedWithNoUnitUnnamed(t *testing.T) {
 	out := "[zettel-tests] ERROR: sidecar failed after 1s with exit code 2\n"
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "sidecar")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "sidecar")
 
 	// Assert.
 	if !slices.Equal(s.unnamed, []string{"sidecar"}) {
@@ -346,7 +368,7 @@ func TestReadFailingTestsIgnoresAUnitNotRunForItsDependency(t *testing.T) {
 	out := "[zettel-tests] ERROR: unit daemon:internal/merge#00 [daemon] NOT RUN: its dependency daemon:internal/merge:build did not pass\n"
 
 	// Act.
-	found := readFailingTests(out, testWorktree)
+	found := readFailing(t, out, testWorktree)
 
 	// Assert.
 	if len(found.suites) != 0 {
@@ -359,7 +381,7 @@ func TestReadFailingTestsIgnoresAPassingUnit(t *testing.T) {
 	out := "[zettel-tests] unit daemon:x#00 [daemon] output:\n--- FAIL: TestFlakyButRetried (0.0s)\n[zettel-tests] unit daemon:x#00 [daemon] ok, 1.000s wall, 1.000s cpu\n"
 
 	// Act.
-	found := readFailingTests(out, testWorktree)
+	found := readFailing(t, out, testWorktree)
 
 	// Assert.
 	if len(found.suites) != 0 {
@@ -372,7 +394,7 @@ func TestReadFailingTestsOrdersSuitesAsTheRoster(t *testing.T) {
 	out := failedUnit("e2e:.#00", "e2e", "--- FAIL: TestE (1s)") + failedUnit("ert#00", "ert", "   FAILED  1/1  a (0.1 sec) at test-a.el:1")
 
 	// Act.
-	found := readFailingTests(out, testWorktree)
+	found := readFailing(t, out, testWorktree)
 
 	// Assert.
 	if len(found.suites) != 2 || found.suites[0].name != "ert" || found.suites[1].name != "e2e" {
@@ -465,11 +487,13 @@ func TestRenderWritesNoMarkdownHeading(t *testing.T) {
 	}
 }
 
-// failingTestsRun is a run whose worktree is the harness's source directory.
+// failingTestsRun is a run whose worktree is the harness's source directory,
+// landing under a config whose tests are Zettel's suites.
 func failingTestsRun(t *testing.T, h *harness) *run {
 	t.Helper()
 	r := ledgeredRun(t, h)
 	r.subject = subject{dir: h.sourceD, branch: "feature", targetDir: h.targetD}
+	r.target = deployTarget{cfg: localMergeConfig()}
 	return r
 }
 
@@ -725,7 +749,7 @@ func TestRenderRunsEveryFailingTestInOneCommand(t *testing.T) {
 		failedUnit("ert#00", "ert", "   FAILED  1/2  zettel-workspace-a (0.1 sec) at test-core.el:12")
 
 	// Act.
-	text := readFailingTests(out, testWorktree).render(gateFailingIntro, "/logs/x.log")
+	text := readFailing(t, out, testWorktree).render(gateFailingIntro, "/logs/x.log")
 
 	// Assert.
 	// In roster order: the ERT suite before the daemon's.
@@ -741,7 +765,7 @@ func TestReadFailingTestsGathersAPackagesFailuresAcrossItsChunks(t *testing.T) {
 		failedUnit("daemon:internal/merge#01", "daemon", "--- FAIL: TestZ (0.01s)")
 
 	// Act.
-	s := suiteOf(t, readFailingTests(out, testWorktree), "daemon")
+	s := suiteOf(t, readFailing(t, out, testWorktree), "daemon")
 
 	// Assert.
 	if len(s.groups) != 1 || !strings.HasSuffix(s.groups[0].command(testWorktree), "=TestA,TestZ'") {
@@ -784,7 +808,7 @@ func TestNoFailingTestCommandRunsATestByHand(t *testing.T) {
 		failedUnit("background-harness", "background-harness", "  FAIL: x")
 
 	// Act.
-	text := readFailingTests(out, testWorktree).render(gateFailingIntro, "/logs/x.log")
+	text := readFailing(t, out, testWorktree).render(gateFailingIntro, "/logs/x.log")
 
 	// Assert.
 	for _, line := range strings.Split(text, "\n") {
@@ -833,7 +857,7 @@ func TestAFailingRunsCasesAreEachTestItNamesAndEachUnitItCouldNot(t *testing.T) 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
-			found := readFailingTests(tt.out, caseWorktree(t))
+			found := readFailing(t, tt.out, caseWorktree(t))
 
 			// Act
 			got := found.cases()
@@ -851,7 +875,7 @@ func TestAFailingRunsCasesAreEachTestItNamesAndEachUnitItCouldNot(t *testing.T) 
 // the record takes, so the two never name different tests.
 func TestTheBriefsCommandsSpellTheSelectionsTheRecordTakes(t *testing.T) {
 	// Arrange
-	found := readFailingTests(failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)"), testWorktree)
+	found := readFailing(t, failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestA (0.01s)"), testWorktree)
 	g := suiteOf(t, found, "daemon").groups[0]
 
 	// Act
