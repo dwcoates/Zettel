@@ -13,8 +13,8 @@ import (
 
 // This file is each queue's LANDED MERGE STILL DEPLOYING (owner request,
 // 2026-11-24): the merge whose landing's deploy a deploy check is owed of.
-// Its run leaves the queue as its deploy starts, but the queue shows it as
-// deploying, at its front, until the merge queue lead's verdict ends the check
+// Its run leaves the queue as its deploy starts, but the queue's status
+// tells it as deploying, ahead of the line, until the merge queue lead's verdict ends the check
 // (merge.endDeployingMerge): an approval, an escalation, a dispatch, or a
 // release without the lead's word.
 //

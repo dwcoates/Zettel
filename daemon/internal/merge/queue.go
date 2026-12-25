@@ -1896,13 +1896,24 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	if err != nil {
 		return "", nil, false, err
 	}
+	// THE ONE THING A DEPLOY'S HOLD LETS THROUGH is a landed batch's merges: they
+	// land nothing more, so they conclude as they landed, whatever becomes of
+	// the deploy (owner ruling, 2026-12-25; concludesUnderHold).
+	var landed []wsm.MergeQueueEntry
+	resumeNext := o.resumeIn
 	if stopped {
-		return "", nil, false, nil
+		if landed, err = o.concludesUnderHold(ctx, repo); err != nil || len(landed) == 0 {
+			return "", nil, false, err
+		}
+		resumeNext = func(context.Context, wsm.RepoKey) (ids.WorkspaceID, bool, error) {
+			ws, resuming := o.resumeAmong(landed)
+			return ws, resuming, nil
+		}
 	}
 	// A MERGE A RESTART INTERRUPTED GOES FIRST: it was already running, and
 	// its entry is admitted already. Of several, the first in line is the
 	// head; the others resume behind it in its chain (extendChain).
-	if ws, resuming, err := o.resumeIn(ctx, repo); err != nil {
+	if ws, resuming, err := resumeNext(ctx, repo); err != nil {
 		return "", nil, false, err
 	} else if resuming {
 		taken, err := o.holdRepoLock(repo)
@@ -1915,14 +1926,16 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 		}
 		return ws, nil, true, nil
 	}
-	entries, err := o.deps.DB.MergeQueue(ctx, repo)
-	if err != nil {
-		return "", nil, false, err
-	}
-	// THE MERGE RIGHT BEHIND A HEAD THAT ENDED IS PROMOTED: it was admitted
-	// when it began rebasing behind the head.
-	if r, promoted := o.promote(repo, entries); promoted {
-		return r.ws, r, true, nil
+	entries := landed
+	if !stopped {
+		if entries, err = o.deps.DB.MergeQueue(ctx, repo); err != nil {
+			return "", nil, false, err
+		}
+		// THE MERGE RIGHT BEHIND A HEAD THAT ENDED IS PROMOTED: it was admitted
+		// when it began rebasing behind the head.
+		if r, promoted := o.promote(repo, entries); promoted {
+			return r.ws, r, true, nil
+		}
 	}
 	// ONE MERGE PER REPOSITORY AT A TIME, ACROSS DAEMONS. An entry admitted
 	// with no run here is a merge another daemon is driving, or one a
@@ -1948,7 +1961,7 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	if err != nil {
 		return "", nil, false, err
 	}
-	if mode.Enabled {
+	if mode.Enabled && !stopped {
 		waiting := len(entries) > 0
 		entries = batchAdmissible(mode, entries)
 		if _, found, _ := nextInLine(entries, o.awayOf); !found {
@@ -1963,7 +1976,12 @@ func (o *orchestrator) admitFront(ctx context.Context, repo wsm.RepoKey) (ids.Wo
 	// behind it never wait on that. It keeps its place, and the workspace's
 	// adoption here kicks this pump, so it is the next admitted.
 	front, found, passed := nextInLine(entries, o.awayOf)
-	o.notePassedOver(repo, passed)
+	// ONLY A LOOK AT THE WHOLE LINE FORGETS a merge it no longer passes over.
+	if stopped {
+		o.noteChainStop(repo, passed)
+	} else {
+		o.notePassedOver(repo, passed)
+	}
 	if !found {
 		return "", nil, false, nil
 	}

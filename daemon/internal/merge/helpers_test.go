@@ -2874,6 +2874,8 @@ type fakeGit struct {
 	// refSeqs are ResolveRef answers scripted per ref, consumed in order with
 	// the last one standing.
 	refSeqs map[string][]string
+	// refErrs fails ResolveRef of a ref.
+	refErrs map[string]error
 	// tree, when set, answers every commit question of a batch's worktree and
 	// the main branch from one modelled history (batchrun_test.go).
 	tree *batchTree
@@ -3084,6 +3086,9 @@ func (g *fakeGit) ResolveRef(_ context.Context, dir, ref string) (string, error)
 	// A SCRIPTED SEQUENCE answers in order and then keeps answering its last
 	// value, so a ref that moves once (a repair commit, a target that moved
 	// under the gate) is scripted as its two values.
+	if err := g.refErrs[ref]; err != nil {
+		return "", err
+	}
 	if g.tree != nil {
 		if sha, ok := g.tree.head(dir, ref); ok {
 			return sha, nil
