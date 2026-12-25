@@ -337,6 +337,10 @@ func (o *orchestrator) takeBackSteppedAside(r *run, aside suspension, fields dlo
 	log := o.log(ctx, r.ws)
 	if err := o.awaitLetGo(ctx, o.deps.Log.Global(), opRemediate, r, fields); err != nil {
 		log.Error(opRemediate, "the merge that stepped aside did not let go", withField(fields, "error", err.Error()))
+		var late *lateLetGoError
+		if errors.As(err, &late) {
+			o.takeBackOnceLetGo(late.run, aside)
+		}
 		return
 	}
 	took, err := o.takeBackOwn(ctx, r.ws, aside)

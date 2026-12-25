@@ -230,13 +230,14 @@ func TestAHandoverThatCannotSuspendAMergeIsAnErrorUnlessTheExitEndedIt(t *testin
 			// Arrange: a merge running in the queue, which lets go of nothing.
 			h := newHarness(t)
 			seedQueue(h, h.repoKey(), false)
-			liveRun(t, h, theWorkspace)
+			r := liveRun(t, h, theWorkspace)
+			t.Cleanup(func() { close(r.finished) })
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if tt.exited {
 				cancel()
 			} else {
-				h.o.drainBound = time.Nanosecond
+				h.o.drainBound, h.o.gitBound = time.Nanosecond, time.Nanosecond
 			}
 
 			// Act
