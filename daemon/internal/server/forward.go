@@ -13,8 +13,10 @@ import (
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/promptroute"
 	"zettel/daemon/internal/workspace"
+	"zettel/logging/logsite"
 	zettelv1 "zettel/proto/zettel/v1"
 )
 
@@ -71,6 +73,11 @@ func (s *server) forwardTarget(ctx context.Context, rpc string, header http.Head
 	if instance, named := requestInstance(msg); named {
 		return s.instanceTarget(rpc, instance)
 	}
+	// A MERGE NAMED BY ITS NAME IS ROUTED BY THE WORKSPACE IT RESOLVES TO,
+	// exactly as the same call naming that workspace by ref is.
+	if name, named := requestMergeName(msg); named {
+		return s.namedMergeTarget(ctx, rpc, name)
+	}
 	id := requestWorkspaceID(msg)
 	if id == "" {
 		if target, ok := adoptTarget(rpc, s.deps.SuccessorAddress()); ok {
@@ -122,6 +129,39 @@ func requestInstance(msg proto.Message) (string, bool) {
 		return m.GetWatch().GetInstance(), true
 	}
 	return "", false
+}
+
+// requestMergeName answers the name a call names its merge by, and whether it
+// names one so: a requeue or a discard, which may name its workspace instead.
+func requestMergeName(msg proto.Message) (string, bool) {
+	switch m := msg.(type) {
+	case *zettelv1.RequeueMergeRequest:
+		_, named := m.GetMerge().(*zettelv1.RequeueMergeRequest_Name)
+		return m.GetName(), named
+	case *zettelv1.DiscardMergeRequest:
+		_, named := m.GetMerge().(*zettelv1.DiscardMergeRequest_Name)
+		return m.GetName(), named
+	}
+	return "", false
+}
+
+// namedMergeTarget answers the private address of the daemon that serves the
+// workspace of the merge off its queue NAME names, when that is not this one.
+// A name refused has no workspace to be served anywhere, so the call is
+// answered here, by its handler's own refusal.
+func (s *server) namedMergeTarget(ctx context.Context, rpc, name string) (string, bool, error) {
+	ws, err := s.deps.Merge.OffQueueMergeNamed(ctx, name)
+	if _, refused := merge.Refused(err); refused {
+		return "", false, nil
+	}
+	if err != nil {
+		ctxend.Log(err, s.log, dlog.LevelInfo, "daemon.server.forward",
+			logsite.Msg("the caller left while the merge its call names was resolved"),
+			logsite.Msg("could not resolve the merge a call names to forward it"),
+			dlog.Context{"rpc": rpc, "name": name, "cause": err.Error()})
+		return "", false, err
+	}
+	return s.servingTarget(ctx, rpc, ws)
 }
 
 // instanceTarget answers the private address of daemon INSTANCE when it is

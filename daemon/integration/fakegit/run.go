@@ -1211,6 +1211,9 @@ func revList(s *State, repo *Repo, subject []string) Result {
 	format := formatOf(subject)
 	rangeSpec := subject[len(subject)-1]
 	commits := s.rangeCommits(repo, rangeSpec)
+	if contains(subject, "--first-parent") {
+		commits = s.firstParentLine(commits)
+	}
 	if contains(subject, "--count") {
 		return Result{Stdout: fmt.Sprintf("%d\n", len(commits))}
 	}
@@ -1222,6 +1225,29 @@ func revList(s *State, repo *Repo, subject []string) Result {
 		out += s.render(format, c) + "\n"
 	}
 	return Result{Stdout: out}
+}
+
+// firstParentLine keeps of COMMITS, a range oldest first, what the range's
+// head reaches by first parents alone.
+func (s *State) firstParentLine(commits []*Commit) []*Commit {
+	if len(commits) == 0 {
+		return nil
+	}
+	onLine := map[string]bool{}
+	for c := commits[len(commits)-1]; c != nil && !onLine[c.SHA]; {
+		onLine[c.SHA] = true
+		if len(c.Parents) == 0 {
+			break
+		}
+		c = s.Commits[c.Parents[0]]
+	}
+	var out []*Commit
+	for _, c := range commits {
+		if onLine[c.SHA] {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // cherry answers `git cherry [--end-of-options] UPSTREAM HEAD`: one line per

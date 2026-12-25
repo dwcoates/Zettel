@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -9,6 +10,7 @@ import (
 	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/merge"
 	"zettel/daemon/internal/workspace"
 )
@@ -16,7 +18,7 @@ import (
 // requeueRequest is the user's requeue of the harness workspace's merge at
 // the back.
 func requeueRequest() *zettelv1.RequeueMergeRequest {
-	return &zettelv1.RequeueMergeRequest{Workspace: ref(), Requester: userRequester(),
+	return &zettelv1.RequeueMergeRequest{Merge: &zettelv1.RequeueMergeRequest_Workspace{Workspace: ref()}, Requester: userRequester(),
 		Placement: &zettelv1.MergeQueuePlacement{Place: &zettelv1.MergeQueuePlacement_Back{Back: &zettelv1.MergeQueuePlacementBack{}}}}
 }
 
@@ -154,11 +156,196 @@ func TestDiscardMergeAnswersEachRefusalAsItsArm(t *testing.T) {
 			h.Merge.discardErr = &merge.RefusalError{Arm: tc.arm, Workspace: testWorkspaceID, Reason: "refused"}
 
 			// Act.
-			resp, err := h.Client.DiscardMerge(context.Background(), connect.NewRequest(&zettelv1.DiscardMergeRequest{Workspace: ref(), Requester: userRequester()}))
+			resp, err := h.Client.DiscardMerge(context.Background(), connect.NewRequest(&zettelv1.DiscardMergeRequest{Merge: &zettelv1.DiscardMergeRequest_Workspace{Workspace: ref()}, Requester: userRequester()}))
 
 			// Assert.
 			if err != nil || !tc.want(resp.Msg.GetError()) {
 				t.Fatalf("DiscardMerge = %v, %v; want the %s arm", resp.Msg.GetResult(), err, tc.arm)
+			}
+		})
+	}
+}
+
+// offQueueAnswer is what a requeue or a discard answered, in the terms the
+// two share.
+type offQueueAnswer struct {
+	success            bool
+	unknown, stillInIt bool
+	shared             uint32
+}
+
+// offQueueRPCs are the two calls that act on a merge off its queue, asked by
+// its NAME. acted answers the workspaces the orchestrator was asked to act on.
+var offQueueRPCs = []struct {
+	name  string
+	call  func(h *harness, name string) (offQueueAnswer, error)
+	acted func(h *harness) []ids.WorkspaceID
+}{
+	{name: "RequeueMerge", call: func(h *harness, name string) (offQueueAnswer, error) {
+		req := requeueRequest()
+		req.Merge = &zettelv1.RequeueMergeRequest_Name{Name: name}
+		resp, err := h.Client.RequeueMerge(context.Background(), connect.NewRequest(req))
+		if err != nil {
+			return offQueueAnswer{}, err
+		}
+		e := resp.Msg.GetError()
+		return offQueueAnswer{success: resp.Msg.GetSuccess() != nil, unknown: e.GetUnknownMerge() != nil, stillInIt: e.GetStillQueued() != nil, shared: e.GetAmbiguousName().GetMerges()}, nil
+	}, acted: func(h *harness) []ids.WorkspaceID {
+		var out []ids.WorkspaceID
+		for _, requeue := range h.Merge.requeues {
+			out = append(out, requeue.Workspace)
+		}
+		return out
+	}},
+	{name: "DiscardMerge", call: func(h *harness, name string) (offQueueAnswer, error) {
+		resp, err := h.Client.DiscardMerge(context.Background(), connect.NewRequest(&zettelv1.DiscardMergeRequest{
+			Merge: &zettelv1.DiscardMergeRequest_Name{Name: name}, Requester: userRequester()}))
+		if err != nil {
+			return offQueueAnswer{}, err
+		}
+		e := resp.Msg.GetError()
+		return offQueueAnswer{success: resp.Msg.GetSuccess() != nil, unknown: e.GetUnknownMerge() != nil, stillInIt: e.GetStillQueued() != nil, shared: e.GetAmbiguousName().GetMerges()}, nil
+	}, acted: func(h *harness) []ids.WorkspaceID { return h.Merge.discards }},
+}
+
+func TestAMergeOffItsQueueIsActedOnByItsName(t *testing.T) {
+	for _, rpc := range offQueueRPCs {
+		t.Run(rpc.name, func(t *testing.T) {
+			// Arrange
+			log := &recordingLogger{}
+			h := newHarness(t, func(d *Deps) { d.Log = &fakeSurfaces{global: log} })
+			h.Merge.named = map[string]ids.WorkspaceID{"fix": testWorkspaceID}
+
+			// Act
+			got, err := rpc.call(h, "fix")
+
+			// Assert: acted on, and who asked recorded with the name.
+			if err != nil || !got.success {
+				t.Fatalf("%s = %+v, %v; want success", rpc.name, got, err)
+			}
+			if acted := rpc.acted(h); len(acted) != 1 || acted[0] != testWorkspaceID {
+				t.Fatalf("acted on %v, want %s", acted, testWorkspaceID)
+			}
+			if asks := offQueueAsks(log, "asked to act on a merge off its queue"); len(asks) != 1 || asks[0].Context["name"] != "fix" ||
+				asks[0].Context["target"] != string(testWorkspaceID) || asks[0].Context["requested_by"] != merge.RequestedByUser.String() {
+				t.Fatalf("asks recorded = %+v, want the user's one ask for fix", asks)
+			}
+		})
+	}
+}
+
+// offQueueAsks answers LOG's INFO records of an ask to act on a merge off its
+// queue that say MESSAGE.
+func offQueueAsks(log *recordingLogger, message string) []logRecord {
+	var out []logRecord
+	for _, rec := range log.at("INFO") {
+		if rec.Operation == "daemon.server.off_queue_merge" && rec.Message == message {
+			out = append(out, rec)
+		}
+	}
+	return out
+}
+
+func TestANameThatResolvesToNoMergeIsRefusedAndActsOnNone(t *testing.T) {
+	refusals := []struct {
+		err  *merge.RefusalError
+		want offQueueAnswer
+	}{
+		{err: &merge.RefusalError{Arm: merge.ArmUnknownMerge, Reason: "none"}, want: offQueueAnswer{unknown: true}},
+		{err: &merge.RefusalError{Arm: merge.ArmStillQueued, Reason: "in line"}, want: offQueueAnswer{stillInIt: true}},
+		{err: &merge.RefusalError{Arm: merge.ArmAmbiguousName, Reason: "two", Fields: map[string]any{"merges": uint32(2)}}, want: offQueueAnswer{shared: 2}},
+	}
+	for _, rpc := range offQueueRPCs {
+		for _, tc := range refusals {
+			t.Run(rpc.name+" "+tc.err.Arm, func(t *testing.T) {
+				// Arrange
+				log := &recordingLogger{}
+				h := newHarness(t, func(d *Deps) { d.Log = &fakeSurfaces{global: log} })
+				h.Merge.namedErr = tc.err
+
+				// Act
+				got, err := rpc.call(h, "fix")
+
+				// Assert
+				if err != nil || got != tc.want {
+					t.Fatalf("%s = %+v, %v; want %+v", rpc.name, got, err, tc.want)
+				}
+				if acted := rpc.acted(h); len(acted) != 0 {
+					t.Fatalf("a refused name acted on %v", acted)
+				}
+				if asks := offQueueAsks(log, "refused to act on a merge off its queue: its name resolves to none"); len(asks) != 1 ||
+					asks[0].Context["name"] != "fix" || asks[0].Context["arm"] != tc.err.Arm || asks[0].Context["rpc"] != rpc.name {
+					t.Fatalf("refusals recorded = %+v, want the one for fix", asks)
+				}
+			})
+		}
+	}
+}
+
+func TestANameThatCannotBeResolvedFailsTheCall(t *testing.T) {
+	for _, rpc := range offQueueRPCs {
+		t.Run(rpc.name, func(t *testing.T) {
+			// Arrange
+			log := &recordingLogger{}
+			h := newHarness(t, func(d *Deps) { d.Log = &fakeSurfaces{global: log} })
+			h.Merge.namedErr = errors.New("the store is gone")
+
+			// Act
+			_, err := rpc.call(h, "fix")
+
+			// Assert: an internal failure, recorded, and nothing acted on.
+			if got := connectCode(t, err); got != connect.CodeInternal {
+				t.Fatalf("code = %v, want Internal", got)
+			}
+			if acted := rpc.acted(h); len(acted) != 0 {
+				t.Fatalf("an unresolved name acted on %v", acted)
+			}
+			recorded := 0
+			for _, rec := range log.at("ERROR") {
+				if rec.Context["cause"] == "the store is gone" {
+					recorded++
+				}
+			}
+			if recorded != 1 {
+				t.Fatalf("records = %v, want the failure once at ERROR", log.records())
+			}
+		})
+	}
+}
+
+func TestABlankMergeNameIsRefusedAsMalformed(t *testing.T) {
+	for _, rpc := range offQueueRPCs {
+		t.Run(rpc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+
+			// Act
+			_, err := rpc.call(h, " ")
+
+			// Assert
+			if got := connectCode(t, err); got != connect.CodeInvalidArgument {
+				t.Fatalf("code = %v, want InvalidArgument", got)
+			}
+		})
+	}
+}
+
+func TestAnActionThatNamesNoMergeIsRefusedAsMalformed(t *testing.T) {
+	// Arrange
+	requeue := requeueRequest()
+	requeue.Merge = nil
+	tests := []struct {
+		name string
+		err  *connect.Error
+	}{
+		{name: "requeue", err: validateRequeueMergeRequest(requeue)},
+		{name: "discard", err: validateDiscardMergeRequest(&zettelv1.DiscardMergeRequest{Requester: userRequester()})},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Assert
+			if tt.err == nil || tt.err.Code() != connect.CodeInvalidArgument {
+				t.Fatalf("validation = %v, want InvalidArgument", tt.err)
 			}
 		})
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -470,6 +471,63 @@ func TestTheMigrationEndsARecordBesideAQueueRow(t *testing.T) {
 	}
 }
 
+func TestMergesNamedFindsAMergeWhereverItStands(t *testing.T) {
+	// Arrange: two repositories' worktrees named "shared", each with its
+	// request off its queue, one named "waiting" in line, one named "idle"
+	// with no merge. The two land branches of one name, which are different
+	// branches in different repositories.
+	s, _ := testStore(t)
+	first, second := testWorkspaceNamed(t, s, "shared"), testWorkspaceNamed(t, s, "shared")
+	waiting := testWorkspaceNamed(t, s, "waiting")
+	testWorkspaceNamed(t, s, "idle")
+	offQueued(t, s, RepoKey(t.TempDir()), first.ID)
+	offQueued(t, s, RepoKey(t.TempDir()), second.ID)
+	queued(t, s, RepoKey(t.TempDir()), waiting.ID, instant)
+	shared := []WorkspaceID{first.ID, second.ID}
+	slices.Sort(shared)
+
+	tests := []struct {
+		name string
+		ask  string
+		want NamedMerges
+	}{
+		{name: "two off their queues share the name", ask: "shared", want: NamedMerges{OffQueue: shared}},
+		{name: "one in line", ask: "waiting", want: NamedMerges{Queued: []WorkspaceID{waiting.ID}}},
+		{name: "a workspace with no merge", ask: "idle"},
+		{name: "a name no workspace has", ask: "nobody"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got, err := s.MergesNamed(context.Background(), tt.ask)
+
+			// Assert
+			if err != nil || !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("MergesNamed(%q) = %+v, %v; want %+v", tt.ask, got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestMergesNamedRecordsAFailedRead(t *testing.T) {
+	// Arrange
+	s, log := testStore(t)
+	if err := s.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+
+	// Act
+	got, err := s.MergesNamed(context.Background(), "sample")
+
+	// Assert
+	if err == nil || !reflect.DeepEqual(got, NamedMerges{}) {
+		t.Fatalf("MergesNamed on a closed store = %+v, %v; want an error alone", got, err)
+	}
+	if !loggedOperation(log, "daemon.wsm.merges_named", "error") {
+		t.Fatalf("the failed read was not recorded: %v", log.Records())
+	}
+}
+
 func TestDiscardOffQueueMergeEndsTheRequest(t *testing.T) {
 	// Arrange
 	s, log := testStore(t)
@@ -600,8 +658,11 @@ func TestARequestForABranchEndsTheOtherRequestsOffTheQueueForIt(t *testing.T) {
 		name       string
 		offRequest MergeSource
 		request    MergeSource
-		wantKept   bool
+		// elsewhere puts the request in line in another repository.
+		elsewhere bool
+		wantKept  bool
 	}{
+		{name: "a request naming a branch of that name in another repository", offRequest: fullRequest, request: MergeSource{Kind: MergeSourceBranch, Branch: "feature"}, elsewhere: true, wantKept: true},
 		{name: "a request naming the branch of a recorded request", offRequest: fullRequest, request: MergeSource{Kind: MergeSourceBranch, Branch: "feature"}},
 		{name: "a request naming the branch of an own-branch request recorded with none", offRequest: MergeSource{Kind: MergeSourceOwnBranch}, request: MergeSource{Kind: MergeSourceBranch, Branch: "feature"}},
 		{name: "a request naming another branch", offRequest: fullRequest, request: MergeSource{Kind: MergeSourceBranch, Branch: "other"}, wantKept: true},
@@ -611,16 +672,21 @@ func TestARequestForABranchEndsTheOtherRequestsOffTheQueueForIt(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Arrange
 			s, _ := testStore(t)
-			evicted := testWorkspace(t, s)
-			requester := testWorkspaceNamed(t, s, "landing-child")
-			repo := RepoKey(t.TempDir())
+			repoDir := canonicalTemp(t)
+			requesterDir := repoDir
+			if tt.elsewhere {
+				requesterDir = canonicalTemp(t)
+			}
+			evicted := registerIn(t, s, repoDir, "feature", nil)
+			requester := registerIn(t, s, requesterDir, "landing-child", nil)
+			repo := RepoKey(repoDir)
 			queuedWith(t, s, repo, evicted.ID, tt.offRequest)
 			if err := s.RemoveMergeQueueEntry(context.Background(), repo, evicted.ID, "evicted"); err != nil {
 				t.Fatalf("RemoveMergeQueueEntry: %v", err)
 			}
 
 			// Act
-			err := s.RequestMerge(context.Background(), repo, requester.ID, tt.request, instant.Add(time.Hour))
+			err := s.RequestMerge(context.Background(), RepoKey(requesterDir), requester.ID, tt.request, instant.Add(time.Hour))
 
 			// Assert
 			if err != nil {

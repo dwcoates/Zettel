@@ -217,7 +217,7 @@ function drawRequeueControl(merge: WorkspaceRef, coldGated: boolean, sc: Sidebar
         sc,
         rpc: "RequeueMerge",
         // The webapp acts on the queue for the user alone, and says so.
-        call: (client) => client.requeueMerge({ workspace: merge, placement: { place: { case: "back", value: {} } }, requester: userRequester() }),
+        call: (client) => client.requeueMerge({ merge: { case: "workspace", value: merge }, placement: { place: { case: "back", value: {} } }, requester: userRequester() }),
         schema: RequeueMergeResponseSchema,
         refusalText: requeueMergeRefusal,
       });

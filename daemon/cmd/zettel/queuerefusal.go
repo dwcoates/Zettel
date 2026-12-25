@@ -60,8 +60,9 @@ func describeRecordLandingRefusal(e *zettelv1.RecordDirectLandingError) (string,
 	return "", undescribed("recording the landing", e)
 }
 
-// describeRequeueRefusal says in one plain sentence why the merge of WS was
-// not put back in line. Every RequeueMergeError arm has its own sentence.
+// describeRequeueRefusal says in one plain sentence why the merge of WS, as
+// the caller named it (`here` or its name), was not put back in line. Every
+// RequeueMergeError arm has its own sentence.
 func describeRequeueRefusal(ws string, e *zettelv1.RequeueMergeError) (string, error) {
 	switch r := e.GetCause().(type) {
 	case *zettelv1.RequeueMergeError_UnknownWorkspace:
@@ -69,6 +70,9 @@ func describeRequeueRefusal(ws string, e *zettelv1.RequeueMergeError) (string, e
 	case *zettelv1.RequeueMergeError_WorkspaceRefMismatch:
 		return sayLivesElsewhere(ws, r.WorkspaceRefMismatch.GetRegistryDir(), "the request"), nil
 	case *zettelv1.RequeueMergeError_UnknownMerge:
+		if ws != here {
+			return sayNoMergeOffQueue(ws), nil
+		}
 		return fmt.Sprintf("%s holds no merge request: none off its queue, none in line, and it never landed one", ws), nil
 	case *zettelv1.RequeueMergeError_StillQueued:
 		return fmt.Sprintf("%s's merge stands in line already, so there is nothing to put back", ws), nil
@@ -84,12 +88,27 @@ func describeRequeueRefusal(ws string, e *zettelv1.RequeueMergeError) (string, e
 		return fmt.Sprintf("-model names a model not in the catalog %s's login last served, or the login has served none", ws), nil
 	case *zettelv1.RequeueMergeError_ColdGated:
 		return fmt.Sprintf("%s is parked at its cold gate, which takes its merge off the queue; the user answers the gate before it can be requeued", ws), nil
+	case *zettelv1.RequeueMergeError_AmbiguousName:
+		return saySharedMergeName(ws, r.AmbiguousName.GetMerges(), "requeue"), nil
 	}
 	return "", undescribed("requeueing "+ws, e)
 }
 
-// describeDiscardRefusal says in one plain sentence why the merge of WS was
-// not discarded. Every DiscardMergeError arm has its own sentence.
+// sayNoMergeOffQueue is the unknown_merge sentence of a merge asked for by
+// NAME.
+func sayNoMergeOffQueue(name string) string {
+	return fmt.Sprintf("no merge off any queue is named %q", name)
+}
+
+// saySharedMergeName is the ambiguous_name sentence of VERB, asked for NAME,
+// which MERGES merges off their queues share.
+func saySharedMergeName(name string, merges uint32, verb string) string {
+	return fmt.Sprintf("%d merges off the queues are named %q, so the name says none of them; run `zettel merge-queue %s here` in the workspace of the one meant", merges, name, verb)
+}
+
+// describeDiscardRefusal says in one plain sentence why the merge of WS, as
+// the caller named it (`here` or its name), was not discarded. Every
+// DiscardMergeError arm has its own sentence.
 func describeDiscardRefusal(ws string, e *zettelv1.DiscardMergeError) (string, error) {
 	switch r := e.GetCause().(type) {
 	case *zettelv1.DiscardMergeError_UnknownWorkspace:
@@ -97,9 +116,14 @@ func describeDiscardRefusal(ws string, e *zettelv1.DiscardMergeError) (string, e
 	case *zettelv1.DiscardMergeError_WorkspaceRefMismatch:
 		return sayLivesElsewhere(ws, r.WorkspaceRefMismatch.GetRegistryDir(), "the request"), nil
 	case *zettelv1.DiscardMergeError_UnknownMerge:
+		if ws != here {
+			return sayNoMergeOffQueue(ws), nil
+		}
 		return fmt.Sprintf("no request of %s's merge stands off its queue", ws), nil
 	case *zettelv1.DiscardMergeError_StillQueued:
 		return fmt.Sprintf("%s's merge stands in line; take it off with `zettel merge-queue dequeue %s` first", ws, ws), nil
+	case *zettelv1.DiscardMergeError_AmbiguousName:
+		return saySharedMergeName(ws, r.AmbiguousName.GetMerges(), "discard"), nil
 	}
 	return "", undescribed("discarding "+ws, e)
 }

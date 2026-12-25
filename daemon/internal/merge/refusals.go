@@ -107,7 +107,8 @@ const (
 type RefusalError struct {
 	// Arm is the intended <Rpc>Error arm name.
 	Arm string
-	// Workspace is the refused workspace.
+	// Workspace is the refused workspace, empty when the refusal is of a name
+	// that resolves to none.
 	Workspace ids.WorkspaceID
 	// Reason is the sentence explaining the refusal, kept as evidence.
 	Reason string
@@ -120,6 +121,9 @@ type RefusalError struct {
 // Error spells the refusal the way the transport answers it, so the arm travels
 // with the message rather than being reattached by the handler.
 func (e *RefusalError) Error() string {
+	if e.Workspace == "" {
+		return fmt.Sprintf("merge: refused %s: %s", e.Arm, e.Reason)
+	}
 	return fmt.Sprintf("merge: refused %s: %s (workspace %s)", e.Arm, e.Reason, e.Workspace)
 }
 

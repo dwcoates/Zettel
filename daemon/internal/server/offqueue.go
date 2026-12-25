@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	workspacev1 "zettel/proto/workspace/v1"
 	zettelv1 "zettel/proto/zettel/v1"
@@ -27,12 +28,12 @@ func (s *server) RequeueMerge(
 		return nil, err
 	}
 	resp := &zettelv1.RequeueMergeResponse{}
-	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
+	subject, cerr, done := s.offQueueSubject(ctx, rpc, req.Msg.GetWorkspace(), req.Msg.GetName(), req.Msg.GetRequester(), resp)
 	if done {
 		return answer(resp, cerr)
 	}
 	requeue := requeueOf(subject.Record.ID, req.Msg)
-	s.recordOffQueueAsk(rpc, subject.Record.ID, req.Msg.GetRequester())
+	s.recordOffQueueAsk(rpc, subject.Record.ID, req.Msg.GetName(), req.Msg.GetRequester())
 	// THE MODEL IS CHECKED AGAINST THE LOGIN'S CATALOG before anything
 	// changes: the session will start under it.
 	if requeue.Model != "" {
@@ -73,12 +74,12 @@ func (s *server) DiscardMerge(
 		return nil, err
 	}
 	resp := &zettelv1.DiscardMergeResponse{}
-	subject, cerr, done := s.subjectFor(ctx, rpc, req.Msg.GetWorkspace(), resp)
+	subject, cerr, done := s.offQueueSubject(ctx, rpc, req.Msg.GetWorkspace(), req.Msg.GetName(), req.Msg.GetRequester(), resp)
 	if done {
 		return answer(resp, cerr)
 	}
 	ws := subject.Record.ID
-	s.recordOffQueueAsk(rpc, ws, req.Msg.GetRequester())
+	s.recordOffQueueAsk(rpc, ws, req.Msg.GetName(), req.Msg.GetRequester())
 	if err := s.deps.Merge.Discard(ctx, ws); err != nil {
 		return answer(resp, s.answerRefusal(subject.Log, rpc, resp, err, nil))
 	}
@@ -86,15 +87,57 @@ func (s *server) DiscardMerge(
 	return connect.NewResponse(resp), nil
 }
 
+// offQueueSubject answers the workspace a requeue or discard acts on: REF's,
+// or the one whose request off its queue NAME names (validateOffQueueMerge
+// has left exactly one of the two set). It answers as subjectFor does.
+func (s *server) offQueueSubject(
+	ctx context.Context,
+	rpc string,
+	ref *workspacev1.WorkspaceRef,
+	name string,
+	requester *zettelv1.WorkspaceRequester,
+	resp proto.Message,
+) (resolved, *connect.Error, bool) {
+	if ref == nil {
+		ws, err := s.deps.Merge.OffQueueMergeNamed(ctx, name)
+		if refusal, refused := merge.Refused(err); refused {
+			fields := offQueueAskFields(rpc, name, requester)
+			fields["arm"], fields["reason"] = refusal.Arm, refusal.Reason
+			s.log.Info(opOffQueueMerge, "refused to act on a merge off its queue: its name resolves to none", fields)
+		}
+		if err != nil {
+			return resolved{}, s.answerRefusal(s.log, rpc, resp, err, nil), true
+		}
+		ref = &workspacev1.WorkspaceRef{Id: string(ws)}
+	}
+	return s.subjectFor(ctx, rpc, ref, resp)
+}
+
+// opOffQueueMerge is the operation the asks to act on a merge off its queue
+// are recorded under.
+const opOffQueueMerge = "daemon.server.off_queue_merge"
+
 // recordOffQueueAsk records WHO asked to requeue or discard a merge, before
-// it is acted on, as recordMergeQueueAsk records every other queue action.
-func (s *server) recordOffQueueAsk(rpc string, ws ids.WorkspaceID, requester *zettelv1.WorkspaceRequester) {
+// it is acted on, as recordMergeQueueAsk records every other queue action,
+// with the NAME it was asked for by, if by one.
+func (s *server) recordOffQueueAsk(rpc string, ws ids.WorkspaceID, name string, requester *zettelv1.WorkspaceRequester) {
+	fields := offQueueAskFields(rpc, name, requester)
+	fields["target"] = string(ws)
+	s.log.Info(opOffQueueMerge, "asked to act on a merge off its queue", fields)
+}
+
+// offQueueAskFields is what every record of an ask to requeue or discard a
+// merge carries: the rpc, who asked, and the merge's name when one was given.
+func offQueueAskFields(rpc, name string, requester *zettelv1.WorkspaceRequester) dlog.Context {
 	by, asker := askerOf(requester)
-	fields := dlog.Context{"rpc": rpc, "target": string(ws), "requested_by": by.String()}
+	fields := dlog.Context{"rpc": rpc, "requested_by": by.String()}
 	if asker != "" {
 		fields["asker"] = string(asker)
 	}
-	s.log.Info("daemon.server.off_queue_merge", "asked to act on a merge off its queue", fields)
+	if name != "" {
+		fields["name"] = name
+	}
+	return fields
 }
 
 // offQueueStatusOf renders one repository's merges off its queue

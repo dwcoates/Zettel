@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"zettel/daemon/internal/dlog"
+	"zettel/logging/logsite"
 )
 
 // Upstream is the remote branch a local branch tracks.
@@ -125,30 +126,66 @@ func (c *client) RemoteURL(ctx context.Context, repoDir, remote string) (string,
 // repository does not have.
 const noSuchRemoteExit = 2
 
-// AnyPatchEquivalent implements Git: `git cherry UPSTREAM HEAD` lists each
-// commit of HEAD that UPSTREAM does not reach, "-" when UPSTREAM holds a
-// patch-equivalent commit and "+" when it does not. Any other line is an
-// answer this client cannot read, refused at ERROR.
-func (c *client) AnyPatchEquivalent(ctx context.Context, dir, upstream, head string) (bool, error) {
-	const operation = "daemon.gitclient.any_patch_equivalent"
+// OwnCommitLanded implements Git with two questions. `git cherry UPSTREAM
+// HEAD` marks "-" each commit of HEAD that UPSTREAM holds under another
+// commit, the merged-in ones included. When it marks any, `git rev-list
+// --first-parent` answers which commits are on HEAD's own line, and one of
+// those marked is the answer. Nothing marked asks nothing more.
+func (c *client) OwnCommitLanded(ctx context.Context, dir, upstream, head string) (bool, error) {
+	const operation = "daemon.gitclient.own_commit_landed"
+	refuse := func(msg logsite.Message, out string, cause error) error {
+		c.log.Global().Log(dlog.LevelError, operation, msg, dlog.Context{
+			"dir": dir, "upstream": upstream, "head": head, "stdout": out, "cause": cause.Error(),
+		})
+		return cause
+	}
 	out, err := c.run(ctx, operation, dir, "cherry", "--end-of-options", upstream, head)
 	if err != nil {
 		return false, err
 	}
-	equivalent := false
-	for _, line := range strings.Split(out, "\n") {
-		switch {
-		case line == "":
-		case strings.HasPrefix(line, "- "):
-			equivalent = true
-		case strings.HasPrefix(line, "+ "):
-		default:
-			cause := fmt.Errorf("gitclient: cherry %s %s in %s answered the line %q, want \"+ SHA\" or \"- SHA\"", upstream, head, dir, line)
-			c.log.Global().Error(operation, "git cherry's answer could not be read", dlog.Context{
-				"dir": dir, "upstream": upstream, "head": head, "stdout": out, "cause": cause.Error(),
-			})
-			return false, cause
+	landed := map[string]bool{}
+	for _, line := range answeredLines(out) {
+		mark, commit, _ := strings.Cut(line, " ")
+		if (mark != "-" && mark != "+") || !isCommitID(commit) {
+			return false, refuse(logsite.Msg("git cherry's answer could not be read"), out,
+				fmt.Errorf("gitclient: cherry %s %s in %s answered the line %q, want \"+ SHA\" or \"- SHA\"", upstream, head, dir, line))
+		}
+		if mark == "-" {
+			landed[commit] = true
 		}
 	}
-	return equivalent, nil
+	if len(landed) == 0 {
+		return false, nil
+	}
+	out, err = c.run(ctx, operation, dir, "rev-list", "--first-parent", "--no-merges", "--end-of-options", upstream+".."+head)
+	if err != nil {
+		return false, err
+	}
+	own := false
+	for _, commit := range answeredLines(out) {
+		if !isCommitID(commit) {
+			return false, refuse(logsite.Msg("git rev-list's answer could not be read"), out,
+				fmt.Errorf("gitclient: rev-list %s..%s in %s answered the line %q, want a SHA", upstream, head, dir, commit))
+		}
+		own = own || landed[commit]
+	}
+	return own, nil
+}
+
+// answeredLines is git's answer OUT by line, none for an empty answer.
+func answeredLines(out string) []string {
+	out = strings.TrimRight(out, "\n")
+	if out == "" {
+		return nil
+	}
+	return strings.Split(out, "\n")
+}
+
+// isCommitID reports whether TEXT is a commit's full object id: 40 hex digits,
+// or 64 in a SHA-256 repository.
+func isCommitID(text string) bool {
+	if len(text) != 40 && len(text) != 64 {
+		return false
+	}
+	return strings.Trim(text, "0123456789abcdef") == ""
 }

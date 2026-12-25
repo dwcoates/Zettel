@@ -2258,6 +2258,31 @@ func (f *fakeDB) OffQueueMergeOf(_ context.Context, id ids.WorkspaceID) (wsm.Off
 	return rec, ok, nil
 }
 
+// MergesNamed reads both of the store's tables, as its one statement does.
+func (f *fakeDB) MergesNamed(_ context.Context, name string) (wsm.NamedMerges, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.offQueueErr != nil {
+		return wsm.NamedMerges{}, f.offQueueErr
+	}
+	var out wsm.NamedMerges
+	for id := range f.offQueue {
+		if f.workspaces[id].Name == name {
+			out.OffQueue = append(out.OffQueue, id)
+		}
+	}
+	for _, entries := range f.queues {
+		for _, entry := range entries {
+			if f.workspaces[entry.Workspace].Name == name {
+				out.Queued = append(out.Queued, entry.Workspace)
+			}
+		}
+	}
+	slices.Sort(out.OffQueue)
+	slices.Sort(out.Queued)
+	return out, nil
+}
+
 // RequeueOffQueueMerge stands for the store's one transaction: the record
 // goes and the request is written back, requested, at the back.
 func (f *fakeDB) RequeueOffQueueMerge(_ context.Context, repo wsm.RepoKey, id ids.WorkspaceID, place wsm.RequeuePlacement, model string, _ time.Time) (wsm.MergeSource, error) {
@@ -2830,8 +2855,10 @@ type fakeGit struct {
 	ancestry  map[string]bool
 	// ancestryErrs fails IsAncestor for the pairs it keys as ancestry does.
 	ancestryErrs map[string]error
-	// patchEquivalent answers AnyPatchEquivalent by "UPSTREAM>HEAD".
-	patchEquivalent map[string]bool
+	// ownLanded answers OwnCommitLanded by "UPSTREAM>HEAD", unless
+	// ownLandedErr, when set, fails it.
+	ownLanded    map[string]bool
+	ownLandedErr error
 	// branches answers CurrentBranch by directory, "master" when unscripted.
 	branches map[string]string
 	// between answers CommitsBetween; nil answers one commit of work.
@@ -3103,11 +3130,11 @@ func (g *fakeGit) IsAncestor(_ context.Context, _, ancestor, descendant string) 
 	return g.ancestry[ancestor+">"+descendant], nil
 }
 
-func (g *fakeGit) AnyPatchEquivalent(_ context.Context, _, upstream, head string) (bool, error) {
-	g.record("any_patch_equivalent")
+func (g *fakeGit) OwnCommitLanded(_ context.Context, _, upstream, head string) (bool, error) {
+	g.record("own_commit_landed")
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	return g.patchEquivalent[upstream+">"+head], nil
+	return g.ownLanded[upstream+">"+head], g.ownLandedErr
 }
 
 func (g *fakeGit) Nuke(context.Context, string, string, string) error {

@@ -69,8 +69,9 @@ everywhere: `off_queue` fields, `MergeQueueStatusOffQueue`, the refusal
   `version_increment_unexpected`, `version_already_recorded`,
   `placement_behind_not_in_line`, `workspace_closed`.
 - WHY: the owner's ask, step 2. The request is named by WorkspaceRef, as
-  `UpdateMergeQueueEvict` names its merge, so the sidebar echoes a ref and the
-  command line resolves the name `merge-queue status` lists to it.
+  `UpdateMergeQueueEvict` names its merge, so the sidebar echoes a ref. The
+  command line sends a name, which the daemon resolves (see "The daemon
+  resolves a merge's name" below).
 - `version` is accepted only for a request that recorded none (an adopted
   one). Alternative rejected: letting `version` override a recorded one,
   because a requeue would then silently change what a merge lands as.
@@ -212,12 +213,19 @@ arm and words, or no queue exit.
 
 - No wire change. A merge off its queue is left out of the roster's rows and
   `MergeQueueStatus.off_queue` once its branch is gone, its head is master's
-  ancestor, or `git cherry MASTER HEAD` marks any of its commits `-`
-  (`gitclient.Git.AnyPatchEquivalent`). The record stands, and a requeue by
-  name still works. The judgement lives in `merge/offqueuelanded.go`: made off
-  every lock, cached per (branch head, master head), read by the roster
-  publish without asking git, made again at boot, after every landing, for a
-  record not yet judged, and on every status read.
+  ancestor, or a commit of its own line has its patch on master
+  (`gitclient.Git.OwnCommitLanded`). The record stands, and a requeue by
+  name still works.
+  - A commit of its own line is one reachable by first parents from the head,
+    no merge, that `git cherry MASTER HEAD` marks `-`. A commit a merge
+    brought in does not count (2026-12-24): it hid a merge none of whose own
+    work had landed.
+  - A branch cut from another branch still counts the commits it was cut with,
+    because git cannot tell them apart.
+  - The judgement lives in `merge/offqueuelanded.go`: made off every lock,
+    cached per (branch head, master head), read by the roster publish without
+    asking git, made again at boot, after every landing, for a record not yet
+    judged, and on every status read.
 - Known gap: a branch rewritten so its landed commits leave it is noticed at
   the next landing, boot or status read, not at once.
 - `RosterMergeQueueOffQueueCause.text` is always "evicted"; the typed cause
@@ -242,3 +250,32 @@ arm and words, or no queue exit.
   so a refused request changes nothing.
 - Layout 134 (additive) ends every record standing beside a queue row of the
   same workspace. The request in line is the later ask, so it is kept.
+
+### The daemon resolves a merge's name (2026-12-24)
+
+- Defect: the command line looked a name up in `merge-queue status`, which
+  leaves out a merge with landed work. `requeue NAME` and `discard NAME` then
+  answered that no such merge exists, though its request stood.
+- WHAT: `zettel.v1.RequeueMergeRequest` and `zettel.v1.DiscardMergeRequest`
+  name their merge by a oneof `merge`: the workspace ref, under the tag it had,
+  or the merge's name. Both responses gain an `ambiguous_name` refusal carrying
+  how many merges share the name.
+- WHY a oneof: exactly one of the two names the merge, so a request with both
+  cannot be written. An unset one is malformed, as a missing ref was.
+- WHY `ambiguous_name`: two requests can share a name. `workspaces.name` is not
+  unique, and a registered worktree is named for its directory
+  (`workspace.registerRow`), which worktrees of two repositories can share.
+  Within one repository, a request for a branch ends an earlier one off its
+  queue for it (`wsm.supersedeOffQueueOfBranch`).
+- WHERE: `wsm.MergesNamed` reads both request tables in one statement, so a
+  request moving between them is never missed in both.
+  `merge.OffQueueMergeNamed` turns that into one workspace or a refusal, and
+  one server helper resolves the name for both calls.
+- A name matches exactly. A merge off a queue is preferred to one in line under
+  the same name, and only a name found in line alone answers `still_queued`.
+- A name with no request answers `unknown_merge`, a landed merge's name
+  included. Only the ref form can answer `already_landed`.
+- During a handover the call is routed by the workspace the name resolves to,
+  as one carrying a ref is.
+- Alternative rejected: listing hidden merges in the status, which the owner
+  asked not to see.

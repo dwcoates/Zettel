@@ -31,9 +31,13 @@ const (
 
 type DiscardMergeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The workspace whose merge off its queue is discarded, landing its own
-	// branch. The command line resolves the name `merge-queue status` lists the merge under to this ref.
-	Workspace *v1.WorkspaceRef `protobuf:"bytes,1,opt,name=workspace,proto3" json:"workspace,omitempty"`
+	// WHICH merge off its queue is discarded. REQUIRED.
+	//
+	// Types that are valid to be assigned to Merge:
+	//
+	//	*DiscardMergeRequest_Workspace
+	//	*DiscardMergeRequest_Name
+	Merge isDiscardMergeRequest_Merge `protobuf_oneof:"merge"`
 	// WHO ASKED. REQUIRED: the user (the sidebar) or a workspace's agent
 	// (`zettel merge-queue discard`).
 	Requester     *WorkspaceRequester `protobuf:"bytes,2,opt,name=requester,proto3" json:"requester,omitempty"`
@@ -71,11 +75,29 @@ func (*DiscardMergeRequest) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_endpoint_discard_merge_proto_rawDescGZIP(), []int{0}
 }
 
-func (x *DiscardMergeRequest) GetWorkspace() *v1.WorkspaceRef {
+func (x *DiscardMergeRequest) GetMerge() isDiscardMergeRequest_Merge {
 	if x != nil {
-		return x.Workspace
+		return x.Merge
 	}
 	return nil
+}
+
+func (x *DiscardMergeRequest) GetWorkspace() *v1.WorkspaceRef {
+	if x != nil {
+		if x, ok := x.Merge.(*DiscardMergeRequest_Workspace); ok {
+			return x.Workspace
+		}
+	}
+	return nil
+}
+
+func (x *DiscardMergeRequest) GetName() string {
+	if x != nil {
+		if x, ok := x.Merge.(*DiscardMergeRequest_Name); ok {
+			return x.Name
+		}
+	}
+	return ""
 }
 
 func (x *DiscardMergeRequest) GetRequester() *WorkspaceRequester {
@@ -84,6 +106,27 @@ func (x *DiscardMergeRequest) GetRequester() *WorkspaceRequester {
 	}
 	return nil
 }
+
+type isDiscardMergeRequest_Merge interface {
+	isDiscardMergeRequest_Merge()
+}
+
+type DiscardMergeRequest_Workspace struct {
+	// The merge's workspace.
+	Workspace *v1.WorkspaceRef `protobuf:"bytes,1,opt,name=workspace,proto3,oneof"`
+}
+
+type DiscardMergeRequest_Name struct {
+	// The merge's name, which is its workspace's. THE DAEMON RESOLVES IT
+	// among the requests that stand off their queues, across every
+	// repository. A merge `merge-queue status` leaves out, because work of its
+	// own is on the main branch, is named like any other.
+	Name string `protobuf:"bytes,3,opt,name=name,proto3,oneof"`
+}
+
+func (*DiscardMergeRequest_Workspace) isDiscardMergeRequest_Merge() {}
+
+func (*DiscardMergeRequest_Name) isDiscardMergeRequest_Merge() {}
 
 // THE ARM IS THE OUTCOME.
 type DiscardMergeResponse struct {
@@ -215,6 +258,7 @@ type DiscardMergeError struct {
 	//	*DiscardMergeError_WorkspaceRefMismatch
 	//	*DiscardMergeError_UnknownMerge
 	//	*DiscardMergeError_StillQueued
+	//	*DiscardMergeError_AmbiguousName
 	Cause         isDiscardMergeError_Cause `protobuf_oneof:"cause"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -293,6 +337,15 @@ func (x *DiscardMergeError) GetStillQueued() *DiscardMergeStillQueued {
 	return nil
 }
 
+func (x *DiscardMergeError) GetAmbiguousName() *DiscardMergeAmbiguousName {
+	if x != nil {
+		if x, ok := x.Cause.(*DiscardMergeError_AmbiguousName); ok {
+			return x.AmbiguousName
+		}
+	}
+	return nil
+}
+
 type isDiscardMergeError_Cause interface {
 	isDiscardMergeError_Cause()
 }
@@ -308,7 +361,7 @@ type DiscardMergeError_WorkspaceRefMismatch struct {
 }
 
 type DiscardMergeError_UnknownMerge struct {
-	// No request of this workspace's merge stands off its queue.
+	// No request of the merge named stands off its queue.
 	UnknownMerge *DiscardMergeUnknownMerge `protobuf:"bytes,3,opt,name=unknown_merge,json=unknownMerge,proto3,oneof"`
 }
 
@@ -318,6 +371,12 @@ type DiscardMergeError_StillQueued struct {
 	StillQueued *DiscardMergeStillQueued `protobuf:"bytes,4,opt,name=still_queued,json=stillQueued,proto3,oneof"`
 }
 
+type DiscardMergeError_AmbiguousName struct {
+	// `name` is shared by several merges off their queues, so it names none
+	// of them. Each is still discarded by its `workspace`.
+	AmbiguousName *DiscardMergeAmbiguousName `protobuf:"bytes,5,opt,name=ambiguous_name,json=ambiguousName,proto3,oneof"`
+}
+
 func (*DiscardMergeError_UnknownWorkspace) isDiscardMergeError_Cause() {}
 
 func (*DiscardMergeError_WorkspaceRefMismatch) isDiscardMergeError_Cause() {}
@@ -325,6 +384,8 @@ func (*DiscardMergeError_WorkspaceRefMismatch) isDiscardMergeError_Cause() {}
 func (*DiscardMergeError_UnknownMerge) isDiscardMergeError_Cause() {}
 
 func (*DiscardMergeError_StillQueued) isDiscardMergeError_Cause() {}
+
+func (*DiscardMergeError_AmbiguousName) isDiscardMergeError_Cause() {}
 
 type DiscardMergeUnknownWorkspace struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -481,31 +542,82 @@ func (*DiscardMergeStillQueued) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_endpoint_discard_merge_proto_rawDescGZIP(), []int{7}
 }
 
+// The name is shared by several merges off their queues.
+type DiscardMergeAmbiguousName struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// How many share it: at least two.
+	Merges        uint32 `protobuf:"varint,1,opt,name=merges,proto3" json:"merges,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DiscardMergeAmbiguousName) Reset() {
+	*x = DiscardMergeAmbiguousName{}
+	mi := &file_zettel_v1_endpoint_discard_merge_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DiscardMergeAmbiguousName) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DiscardMergeAmbiguousName) ProtoMessage() {}
+
+func (x *DiscardMergeAmbiguousName) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_discard_merge_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DiscardMergeAmbiguousName.ProtoReflect.Descriptor instead.
+func (*DiscardMergeAmbiguousName) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_discard_merge_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *DiscardMergeAmbiguousName) GetMerges() uint32 {
+	if x != nil {
+		return x.Merges
+	}
+	return 0
+}
+
 var File_zettel_v1_endpoint_discard_merge_proto protoreflect.FileDescriptor
 
 const file_zettel_v1_endpoint_discard_merge_proto_rawDesc = "" +
 	"\n" +
-	"&zettel/v1/endpoint_discard_merge.proto\x12\tzettel.v1\x1a\"zettel/v1/workspace_topology.proto\x1a\x1cworkspace/v1/workspace.proto\"\x8c\x01\n" +
-	"\x13DiscardMergeRequest\x128\n" +
-	"\tworkspace\x18\x01 \x01(\v2\x1a.workspace.v1.WorkspaceRefR\tworkspace\x12;\n" +
-	"\trequester\x18\x02 \x01(\v2\x1d.zettel.v1.WorkspaceRequesterR\trequester\"\x92\x01\n" +
+	"&zettel/v1/endpoint_discard_merge.proto\x12\tzettel.v1\x1a\"zettel/v1/workspace_topology.proto\x1a\x1cworkspace/v1/workspace.proto\"\xad\x01\n" +
+	"\x13DiscardMergeRequest\x12:\n" +
+	"\tworkspace\x18\x01 \x01(\v2\x1a.workspace.v1.WorkspaceRefH\x00R\tworkspace\x12\x14\n" +
+	"\x04name\x18\x03 \x01(\tH\x00R\x04name\x12;\n" +
+	"\trequester\x18\x02 \x01(\v2\x1d.zettel.v1.WorkspaceRequesterR\trequesterB\a\n" +
+	"\x05merge\"\x92\x01\n" +
 	"\x14DiscardMergeResponse\x12:\n" +
 	"\asuccess\x18\x01 \x01(\v2\x1e.zettel.v1.DiscardMergeSuccessH\x00R\asuccess\x124\n" +
 	"\x05error\x18\x02 \x01(\v2\x1c.zettel.v1.DiscardMergeErrorH\x00R\x05errorB\b\n" +
 	"\x06result\":\n" +
 	"\x13DiscardMergeSuccessJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03R\n" +
-	"own_branchR\vasync_merge\"\xee\x02\n" +
+	"own_branchR\vasync_merge\"\xbd\x03\n" +
 	"\x11DiscardMergeError\x12V\n" +
 	"\x11unknown_workspace\x18\x01 \x01(\v2'.zettel.v1.DiscardMergeUnknownWorkspaceH\x00R\x10unknownWorkspace\x12c\n" +
 	"\x16workspace_ref_mismatch\x18\x02 \x01(\v2+.zettel.v1.DiscardMergeWorkspaceRefMismatchH\x00R\x14workspaceRefMismatch\x12J\n" +
 	"\runknown_merge\x18\x03 \x01(\v2#.zettel.v1.DiscardMergeUnknownMergeH\x00R\funknownMerge\x12G\n" +
-	"\fstill_queued\x18\x04 \x01(\v2\".zettel.v1.DiscardMergeStillQueuedH\x00R\vstillQueuedB\a\n" +
+	"\fstill_queued\x18\x04 \x01(\v2\".zettel.v1.DiscardMergeStillQueuedH\x00R\vstillQueued\x12M\n" +
+	"\x0eambiguous_name\x18\x05 \x01(\v2$.zettel.v1.DiscardMergeAmbiguousNameH\x00R\rambiguousNameB\a\n" +
 	"\x05cause\"\x1e\n" +
 	"\x1cDiscardMergeUnknownWorkspace\"E\n" +
 	" DiscardMergeWorkspaceRefMismatch\x12!\n" +
 	"\fregistry_dir\x18\x01 \x01(\tR\vregistryDir\"\x1a\n" +
 	"\x18DiscardMergeUnknownMerge\"\x19\n" +
-	"\x17DiscardMergeStillQueuedB!Z\x1fzettel/proto/zettel/v1;zettelv1b\x06proto3"
+	"\x17DiscardMergeStillQueued\"3\n" +
+	"\x19DiscardMergeAmbiguousName\x12\x16\n" +
+	"\x06merges\x18\x01 \x01(\rR\x06mergesB!Z\x1fzettel/proto/zettel/v1;zettelv1b\x06proto3"
 
 var (
 	file_zettel_v1_endpoint_discard_merge_proto_rawDescOnce sync.Once
@@ -519,7 +631,7 @@ func file_zettel_v1_endpoint_discard_merge_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_discard_merge_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_discard_merge_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_zettel_v1_endpoint_discard_merge_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_zettel_v1_endpoint_discard_merge_proto_goTypes = []any{
 	(*DiscardMergeRequest)(nil),              // 0: zettel.v1.DiscardMergeRequest
 	(*DiscardMergeResponse)(nil),             // 1: zettel.v1.DiscardMergeResponse
@@ -529,23 +641,25 @@ var file_zettel_v1_endpoint_discard_merge_proto_goTypes = []any{
 	(*DiscardMergeWorkspaceRefMismatch)(nil), // 5: zettel.v1.DiscardMergeWorkspaceRefMismatch
 	(*DiscardMergeUnknownMerge)(nil),         // 6: zettel.v1.DiscardMergeUnknownMerge
 	(*DiscardMergeStillQueued)(nil),          // 7: zettel.v1.DiscardMergeStillQueued
-	(*v1.WorkspaceRef)(nil),                  // 8: workspace.v1.WorkspaceRef
-	(*WorkspaceRequester)(nil),               // 9: zettel.v1.WorkspaceRequester
+	(*DiscardMergeAmbiguousName)(nil),        // 8: zettel.v1.DiscardMergeAmbiguousName
+	(*v1.WorkspaceRef)(nil),                  // 9: workspace.v1.WorkspaceRef
+	(*WorkspaceRequester)(nil),               // 10: zettel.v1.WorkspaceRequester
 }
 var file_zettel_v1_endpoint_discard_merge_proto_depIdxs = []int32{
-	8, // 0: zettel.v1.DiscardMergeRequest.workspace:type_name -> workspace.v1.WorkspaceRef
-	9, // 1: zettel.v1.DiscardMergeRequest.requester:type_name -> zettel.v1.WorkspaceRequester
-	2, // 2: zettel.v1.DiscardMergeResponse.success:type_name -> zettel.v1.DiscardMergeSuccess
-	3, // 3: zettel.v1.DiscardMergeResponse.error:type_name -> zettel.v1.DiscardMergeError
-	4, // 4: zettel.v1.DiscardMergeError.unknown_workspace:type_name -> zettel.v1.DiscardMergeUnknownWorkspace
-	5, // 5: zettel.v1.DiscardMergeError.workspace_ref_mismatch:type_name -> zettel.v1.DiscardMergeWorkspaceRefMismatch
-	6, // 6: zettel.v1.DiscardMergeError.unknown_merge:type_name -> zettel.v1.DiscardMergeUnknownMerge
-	7, // 7: zettel.v1.DiscardMergeError.still_queued:type_name -> zettel.v1.DiscardMergeStillQueued
-	8, // [8:8] is the sub-list for method output_type
-	8, // [8:8] is the sub-list for method input_type
-	8, // [8:8] is the sub-list for extension type_name
-	8, // [8:8] is the sub-list for extension extendee
-	0, // [0:8] is the sub-list for field type_name
+	9,  // 0: zettel.v1.DiscardMergeRequest.workspace:type_name -> workspace.v1.WorkspaceRef
+	10, // 1: zettel.v1.DiscardMergeRequest.requester:type_name -> zettel.v1.WorkspaceRequester
+	2,  // 2: zettel.v1.DiscardMergeResponse.success:type_name -> zettel.v1.DiscardMergeSuccess
+	3,  // 3: zettel.v1.DiscardMergeResponse.error:type_name -> zettel.v1.DiscardMergeError
+	4,  // 4: zettel.v1.DiscardMergeError.unknown_workspace:type_name -> zettel.v1.DiscardMergeUnknownWorkspace
+	5,  // 5: zettel.v1.DiscardMergeError.workspace_ref_mismatch:type_name -> zettel.v1.DiscardMergeWorkspaceRefMismatch
+	6,  // 6: zettel.v1.DiscardMergeError.unknown_merge:type_name -> zettel.v1.DiscardMergeUnknownMerge
+	7,  // 7: zettel.v1.DiscardMergeError.still_queued:type_name -> zettel.v1.DiscardMergeStillQueued
+	8,  // 8: zettel.v1.DiscardMergeError.ambiguous_name:type_name -> zettel.v1.DiscardMergeAmbiguousName
+	9,  // [9:9] is the sub-list for method output_type
+	9,  // [9:9] is the sub-list for method input_type
+	9,  // [9:9] is the sub-list for extension type_name
+	9,  // [9:9] is the sub-list for extension extendee
+	0,  // [0:9] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_discard_merge_proto_init() }
@@ -554,6 +668,10 @@ func file_zettel_v1_endpoint_discard_merge_proto_init() {
 		return
 	}
 	file_zettel_v1_workspace_topology_proto_init()
+	file_zettel_v1_endpoint_discard_merge_proto_msgTypes[0].OneofWrappers = []any{
+		(*DiscardMergeRequest_Workspace)(nil),
+		(*DiscardMergeRequest_Name)(nil),
+	}
 	file_zettel_v1_endpoint_discard_merge_proto_msgTypes[1].OneofWrappers = []any{
 		(*DiscardMergeResponse_Success)(nil),
 		(*DiscardMergeResponse_Error)(nil),
@@ -563,6 +681,7 @@ func file_zettel_v1_endpoint_discard_merge_proto_init() {
 		(*DiscardMergeError_WorkspaceRefMismatch)(nil),
 		(*DiscardMergeError_UnknownMerge)(nil),
 		(*DiscardMergeError_StillQueued)(nil),
+		(*DiscardMergeError_AmbiguousName)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -570,7 +689,7 @@ func file_zettel_v1_endpoint_discard_merge_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_discard_merge_proto_rawDesc), len(file_zettel_v1_endpoint_discard_merge_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

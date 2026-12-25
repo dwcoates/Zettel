@@ -240,47 +240,86 @@ func TestRemoteURLThatGitCannotTellIsAFailure(t *testing.T) {
 	}
 }
 
-func TestAnyPatchEquivalentReadsGitCherry(t *testing.T) {
+// The commits the OwnCommitLanded cases name.
+var (
+	commitA = strings.Repeat("a", 40)
+	commitB = strings.Repeat("b", 40)
+	commitC = strings.Repeat("c", 64) // a SHA-256 repository's
+)
+
+func TestOwnCommitLandedCountsOnlyTheBranchsOwnLine(t *testing.T) {
 	tests := []struct {
-		name string
-		out  string
-		want bool
+		name   string
+		cherry string
+		// line is rev-list's answer, asked only when cherry marks a commit "-".
+		line    string
+		askLine bool
+		want    bool
 	}{
-		{name: "one equivalent commit among unlanded ones", out: "+ aaa\n- bbb\n+ ccc\n", want: true},
-		{name: "no commit equivalent", out: "+ aaa\n+ bbb\n"},
-		{name: "no commit listed", out: ""},
+		{name: "no commit listed", cherry: ""},
+		{name: "no commit landed", cherry: "+ " + commitA + "\n+ " + commitB + "\n"},
+		{name: "a commit of its own landed", cherry: "+ " + commitA + "\n- " + commitB + "\n", line: commitB + "\n" + commitA + "\n", askLine: true, want: true},
+		{name: "only a merged-in commit landed", cherry: "+ " + commitA + "\n- " + commitB + "\n", line: commitA + "\n", askLine: true},
+		{name: "its own landed beside a merged-in one", cherry: "- " + commitB + "\n- " + commitC + "\n", line: commitC + "\n", askLine: true, want: true},
+		{name: "a merged-in commit landed and it has none of its own", cherry: "- " + commitB + "\n", line: "", askLine: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			// Arrange.
+			// Arrange
 			git, _ := newTestClient(t)
-			fake := newFakeGit(t, ok(tt.out))
+			fake := newFakeGit(t, ok(tt.cherry, "cherry"), ok(tt.line, "rev-list"))
 
-			// Act.
-			got, err := git.AnyPatchEquivalent(context.Background(), "/repo", "master", "feature")
+			// Act
+			got, err := git.OwnCommitLanded(context.Background(), "/repo", "master", "feature")
 
-			// Assert.
+			// Assert
 			if err != nil || got != tt.want {
-				t.Fatalf("AnyPatchEquivalent = %v, %v; want %v", got, err, tt.want)
+				t.Fatalf("OwnCommitLanded = %v, %v; want %v", got, err, tt.want)
 			}
 			fake.assertSubject(0, "cherry", "--end-of-options", "master", "feature")
+			if !tt.askLine {
+				fake.assertNever("rev-list")
+				return
+			}
+			fake.assertSubject(1, "rev-list", "--first-parent", "--no-merges", "--end-of-options", "master..feature")
 		})
 	}
 }
 
-func TestAnyPatchEquivalentRefusesAnUnreadableLine(t *testing.T) {
-	// Arrange.
-	git, surfaces := newTestClient(t)
-	newFakeGit(t, ok("? aaa\n"))
-
-	// Act.
-	_, err := git.AnyPatchEquivalent(context.Background(), "/repo", "master", "feature")
-
-	// Assert.
-	if err == nil {
-		t.Fatal("AnyPatchEquivalent read an unreadable line")
+func TestOwnCommitLandedRecordsEachAnswerItCannotUseOnce(t *testing.T) {
+	landed := ok("- "+commitA+"\n", "cherry")
+	tests := []struct {
+		name string
+		git  []gitFixture
+	}{
+		{name: "cherry fails", git: []gitFixture{fails(128, "fatal: unknown commit feature\n", "cherry")}},
+		{name: "cherry answers an unknown mark", git: []gitFixture{ok("? "+commitA+"\n", "cherry")}},
+		{name: "cherry answers a mark with no commit", git: []gitFixture{ok("- \n", "cherry")}},
+		{name: "rev-list fails", git: []gitFixture{landed, fails(128, "fatal: bad revision\n", "rev-list")}},
+		{name: "rev-list answers a line that names no commit", git: []gitFixture{landed, ok(commitA+"\nwhat\n", "rev-list")}},
 	}
-	if record, logged := recordFor(surfaces.records(), "error", "daemon.gitclient.any_patch_equivalent"); !logged || record.Context["head"] != "feature" {
-		t.Fatalf("refusal record = %+v (logged %v), want an ERROR naming the head", record, logged)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			git, surfaces := newTestClient(t)
+			newFakeGit(t, tt.git...)
+
+			// Act
+			got, err := git.OwnCommitLanded(context.Background(), "/repo", "master", "feature")
+
+			// Assert
+			if err == nil || got {
+				t.Fatalf("OwnCommitLanded = %v, %v; want an error", got, err)
+			}
+			recorded := 0
+			for _, record := range surfaces.records() {
+				if record.Level == "error" {
+					recorded++
+				}
+			}
+			if _, named := recordFor(surfaces.records(), "error", "daemon.gitclient.own_commit_landed"); recorded != 1 || !named {
+				t.Fatalf("records = %+v, want the failure once at ERROR", surfaces.records())
+			}
+		})
 	}
 }
