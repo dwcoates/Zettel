@@ -2383,6 +2383,10 @@ func TestTheLastMetricsPushPrecedesTheStateClose(t *testing.T) {
 		if !strings.Contains(body, "zettel_log_files{") {
 			t.Fatalf("the last push carries no state series:\n%s", body)
 		}
+		// The daemon's state client is metered on this same surface.
+		if !strings.Contains(body, "zettel_state_operations_total{") {
+			t.Fatalf("the last push carries no state operation's run:\n%s", body)
+		}
 	default:
 		t.Fatal("the exit pushed nothing to the store")
 	}

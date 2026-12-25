@@ -613,7 +613,7 @@ func run(ctx context.Context, opts options, h hooks) error {
 		})
 	}
 
-	db, err := openState(ctx, layout, log, joining, temporary, unsynced, memory)
+	db, err := openState(ctx, layout, log, joining, temporary, unsynced, memory, metricsSurface)
 	if err != nil {
 		return err
 	}
@@ -977,14 +977,16 @@ func reconcile(ctx context.Context, log dlog.Logger, sequence boot.Sequence, bou
 //
 // memory is the test run's in-memory seam (wsm.InMemoryFromEnv), already
 // proved by the boot and refused for a joining daemon.
-func openState(ctx context.Context, layout stateroot.Layout, log dlog.Logger, joining bool, temporary tempdirs.Guard, unsynced bool, memory wsm.InMemoryTestRun) (wsm.DB, error) {
+//
+// meter times every operation of the client (runtimemetrics.Surface).
+func openState(ctx context.Context, layout stateroot.Layout, log dlog.Logger, joining bool, temporary tempdirs.Guard, unsynced bool, memory wsm.InMemoryTestRun, meter wsm.OperationMeter) (wsm.DB, error) {
 	open := wsm.Open
 	if joining {
 		open = wsm.OpenJoining
 	}
 	// THE WATCHER'S FILE beside the daemon's is attached read-only by every
 	// connection, for what the links draw (wsm, watcherservice.go).
-	opts := []wsm.Option{wsm.WithLogger(log), wsm.WithTemporaryGuard(temporary), wsm.WithWatcherFile(layout.WatcherDB())}
+	opts := []wsm.Option{wsm.WithLogger(log), wsm.WithTemporaryGuard(temporary), wsm.WithWatcherFile(layout.WatcherDB()), wsm.WithOperationMeter(meter)}
 	if unsynced {
 		opts = append(opts, wsm.WithUnsyncedWrites())
 	}

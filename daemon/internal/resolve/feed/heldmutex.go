@@ -14,9 +14,7 @@ import (
 
 // lockHoldBudget is how long one hold of the resolver's mutex may last before
 // its release is recorded. Every workspace's feed waits while one holds it,
-// and a healthy hold composes a page or draws a row in milliseconds; it is
-// the state database's hold budget (wsm connHoldBudget), the other one lock
-// every workspace queues for.
+// and a healthy hold composes a page or draws a row in milliseconds.
 const lockHoldBudget = 250 * time.Millisecond
 
 // lockHoldEvery bounds the hold records to one per interval: a mutex held

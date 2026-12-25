@@ -166,21 +166,28 @@ func (s *store) WithdrawFinishRequest(ctx context.Context, id WorkspaceID) (bool
 // FinishRequests answers every open workspace whose finish request stands, in
 // no particular order.
 func (s *store) FinishRequests(ctx context.Context) ([]WorkspaceID, error) {
-	rows, err := s.q(ctx).QueryContext(ctx, `SELECT id FROM workspaces WHERE close_requested_at IS NOT NULL AND closed = 0`)
-	if err != nil {
-		return nil, fmt.Errorf("wsm: read the standing finish requests: %w", err)
-	}
-	defer rows.Close()
+	const op = "daemon.wsm.finish_requests"
 	var out []WorkspaceID
-	for rows.Next() {
-		var id WorkspaceID
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("wsm: read a standing finish request: %w", err)
+	err := s.read(ctx, op, dlog.Context{}, func(ctx context.Context) error {
+		rows, err := s.q(ctx).QueryContext(ctx, `SELECT id FROM workspaces WHERE close_requested_at IS NOT NULL AND closed = 0`)
+		if err != nil {
+			return fmt.Errorf("wsm: read the standing finish requests: %w", err)
 		}
-		out = append(out, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("wsm: read the standing finish requests: %w", err)
+		defer rows.Close()
+		for rows.Next() {
+			var id WorkspaceID
+			if err := rows.Scan(&id); err != nil {
+				return fmt.Errorf("wsm: read a standing finish request: %w", err)
+			}
+			out = append(out, id)
+		}
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("wsm: read the standing finish requests: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return out, nil
 }

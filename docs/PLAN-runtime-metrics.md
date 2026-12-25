@@ -151,7 +151,7 @@ same data.
 
 ### Cardinality
 
-- Allowed labels: `program`, `workspace`, `method`, `outcome`, `model`, and a series's own closed vocabulary (`cause`, `reason`, `choice`, `phase`, `restart`).
+- Allowed labels: `program`, `workspace`, `method`, `outcome`, `model`, and a series's own closed vocabulary (`cause`, `reason`, `choice`, `phase`, `restart`, `operation`).
 - Never labels: prompt text, paths, session ids, versions (see above).
 - Expected size: a few thousand active series, mostly latency histograms.
 
