@@ -1,7 +1,7 @@
 /**
  * open-count — THE OPEN HEADING'S COUNT (owner request, 2026-11-19):
  * "(unfolded/total)", where the total is every workspace the Open section
- * lists, folded or not, and unfolded is how many of them no fold hides.
+ * lists, folded or not, and unfolded is how many of them have a tab that is not folded.
  *
  * A space's header and a row draw no count of this kind: a row draws its fold
  * indicator instead (`fold-hides.ts`, owner ruling 2026-12-01), and a space
@@ -11,7 +11,7 @@ import type { RosterOpenCount, RosterOpenRowTab } from "../../../proto/gen/ts/fr
 import { MalformedView } from "../rpc/malformed.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
 
-/** An Open-section count: every workspace a part lists, and the ones no fold hides. */
+/** An Open-section count: every workspace a part lists, and the ones whose tab is not folded. */
 export interface OpenCount {
   workspaces: number;
   unfolded: number;

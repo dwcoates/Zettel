@@ -63,8 +63,8 @@ func (r *resolver) repositoryView(spaces []openNode, orphans map[ids.RepoID][]ws
 
 // openCount counts ROWS, open rows of the Open section, as the Open heading
 // does (frontendv1.RosterOpenCount): every row of their walk, nested family
-// rows included, and the ones among them no fold hides, which are exactly the
-// rows whose tab this walk numbered. A header whose lead takes no tab is no
+// rows included, and the ones among them whose tab is not folded (numbered, or
+// unnumbered under narrowed keys). A header whose lead takes no tab is no
 // workspace row of the count. A row without a tab arm is a resolver that
 // skipped its numbering, and panics.
 func openCount(rows []*frontendv1.RosterOpenRow) *frontendv1.RosterOpenCount {
@@ -86,7 +86,7 @@ func openCount(rows []*frontendv1.RosterOpenRow) *frontendv1.RosterOpenCount {
 
 // foldHides states the fold indicator (frontendv1.RosterFoldHides, owner
 // ruling 2026-12-01) of a box over the rows COUNT counts (openCount), at every
-// depth: how many of them are hidden, their tab folded. It is THE ONE count of
+// depth: how many of them have a folded tab. It is THE ONE count of
 // a fold indicator, for every kind of space alike, and it is nil while nothing
 // under the box is hidden (empty, or every row surfaced), so a box that hides
 // nothing draws neither the strike nor the count. COUNTED says whether the
@@ -245,10 +245,11 @@ func onQueue(out map[ids.RepoID]repoQueue, repo ids.RepoID, q mergeQueue, add fu
 func (r *resolver) openRow(node openNode, fold *Fold, numbers *tabNumberer, rc rowContext, log dlog.Logger) *frontendv1.RosterOpenRow {
 	own := headerFold(node, fold)
 	out := &frontendv1.RosterOpenRow{Row: r.row(node.ws, rc, log), RecencyGutter: r.recencyGutter(node.ws.ID)}
-	// A VISIBLE ROW'S TAB IS NUMBERED, whatever folds cover it, and one a fold
-	// covers is drawn inside the fold (wsm.Visibilities): the bar and the
-	// sidebar draw exactly the workspaces the editor holds. A lead that takes
-	// no tab is drawn as its header, which no fold covers.
+	// A VISIBLE ROW'S TAB IS NUMBERED (or unnumbered under narrowed keys),
+	// whatever folds cover it, and one a fold covers is drawn inside the fold
+	// (wsm.Visibilities). A row that is not visible takes a folded tab, and the
+	// sidebar still draws it unless a fold covers it (fold_cover). A lead that
+	// takes no tab is drawn as its header, which no fold covers.
 	if leadTakesTab(node) {
 		drawn := r.state.visibility[node.ws.ID].Visible()
 		out.Tab, out.FoldCover = numbers.tab(!drawn), foldCoverOf(own != nil, drawn, r.state.drawnIfCovered[node.ws.ID])
@@ -305,8 +306,8 @@ func (r *resolver) spaceHeader(node openNode, queue queueSpace, hidden uint32) *
 	return withSpaceKind(out, node, r.state.divergence[node.space.repo.ID], hidden)
 }
 
-// hiddenOf is how many of the rows COUNT counts (openCount) are hidden, their
-// tab folded: the rows no fold surfaces, at every depth. It is THE ONE
+// hiddenOf is how many of the rows COUNT counts (openCount) have a folded
+// tab, at every depth, whether or not a fold covers them. It is THE ONE
 // subtraction of a hidden count, read by the fold indicator (foldHides) and
 // by every space header's count
 // (frontend.v1.RosterOpenRowSpaceSubsectionCount.hidden,
@@ -712,7 +713,7 @@ func sectionHeader(label string, count int) *frontendv1.RosterSectionHeader {
 
 // foldCoverOf states an open row's standing under the folds: uncovered when
 // no fold covers it (FOLDED false), else surfaced when it is drawn anyway
-// (DRAWN, its visibility) and backlogged when it is not. It is THE ONE spelling of
+// (DRAWN, its visibility) and hidden when it is not. It is THE ONE spelling of
 // the arm, so the sidebar never re-derives coverage from the folds it draws.
 // DRAWN_IF_COVERED states whether a fold covering the row would draw it
 // anyway (drawnIfCovered), whichever arm it stands in now.

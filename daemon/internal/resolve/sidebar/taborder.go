@@ -28,8 +28,10 @@ import (
 //   - EVERY WORKSPACE IS IN ONE LIST. A workspace is OPEN (here), BACKLOGGED
 //     (backlogSection) or MERGED (mergedSection), never two (listOf).
 //   - IN OPEN IF AND ONLY IF IT HAS A TAB, save the leads drawn as headers
-//     whose lead takes no tab (leadTakesTab). A folded space's rows keep a
-//     FOLDED tab: open, but drawn by neither surface and given no number.
+//     whose lead takes no tab (leadTakesTab). A row that is not visible
+//     (covered by a fold, or waiting in its merge queue) keeps a FOLDED tab:
+//     open, off the bar and given no number. Whether the sidebar draws it is
+//     its fold_cover, never the tab arm.
 //   - NUMBERS MATCH POSITION. Tabs are numbered 1..N with no gap in the
 //     tree's depth-first walk, numbered tabs only, so tab N is always the row
 //     drawn immediately before tab N+1, in the sidebar and on the bar.
@@ -607,12 +609,13 @@ func CollapsedFolds(tabs []Tab) map[ids.WorkspaceID]Fold {
 }
 
 // tabNumberer hands out tab numbers in the Open section's walk: 1, 2, ... to
-// every tab of an unfolded region, none to a folded one's.
+// every visible row's tab, none to a folded one's.
 type tabNumberer struct {
 	next uint32
 }
 
-// tab answers the next open row's tab, given whether its region is folded.
+// tab answers the next open row's tab, given whether it is folded: the row is
+// not visible, under a fold or not (a merge waiting in its queue).
 func (n *tabNumberer) tab(folded bool) *frontendv1.RosterOpenRowTab {
 	if folded {
 		return &frontendv1.RosterOpenRowTab{Tab: &frontendv1.RosterOpenRowTab_Folded{Folded: &frontendv1.RosterOpenRowTabFolded{}}}

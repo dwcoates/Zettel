@@ -1554,7 +1554,9 @@ export type RosterOpenRow = Message<"frontend.v1.RosterOpenRow"> & {
    * WHETHER THE ROW'S CHILDREN ARE FOLDED: the fold of the space the row's
    * workspace is the lead of. DAEMON-HELD (UpdateSidebarView): the sidebar
    * hides the children's rows, and each child's tab is folded
-   * (RosterOpenRowTabFolded), save the rows RosterOpenRowFoldCover exempts. The
+   * (RosterOpenRowTabFolded), save the rows RosterOpenRowFoldCover exempts. A
+   * folded tab does not by itself mean a fold: whether the sidebar draws a row
+   * is `fold_cover`, never the tab arm. The
    * children are ALL of them, the own-repository ones (`children`) and every
    * repository block's rows (`repository_blocks`) alike. SET exactly when the
    * row has a child of either kind, collapsed or not; UNSET on a row with none.
@@ -1779,8 +1781,8 @@ export type RosterOpenRowSpaceSubsection = Message<"frontend.v1.RosterOpenRowSpa
 
   /**
    * THE SPACE'S COUNT, drawn as "(N)" after the header's name ("Release
-   * notes (2)"), folded or not: how many workspaces under the space the
-   * sidebar does not draw (RosterOpenRowSpaceSubsectionCount.hidden). Always
+   * notes (2)"), folded or not: how many workspaces under the space have a
+   * folded tab (RosterOpenRowSpaceSubsectionCount.hidden). Always
    * set by this build; UNSET from a daemon of the previous build, whose
    * header the page draws with no count through a handover. It is no fold
    * indicator (RosterOpenRow.fold_hides), and a header draws nothing from
@@ -1799,18 +1801,19 @@ export const RosterOpenRowSpaceSubsectionSchema: GenMessage<RosterOpenRowSpaceSu
   messageDesc(file_frontend_v1_sidebar, 49);
 
 /**
- * How many workspaces under a subsection's space are hidden.
+ * How many workspaces under a subsection's space have a folded tab.
  *
  * @generated from message frontend.v1.RosterOpenRowSpaceSubsectionCount
  */
 export type RosterOpenRowSpaceSubsectionCount = Message<"frontend.v1.RosterOpenRowSpaceSubsectionCount"> & {
   /**
    * The workspaces under the space, at every depth (its members and every
-   * descendant of theirs), whose tab is folded (RosterOpenRowTabFolded): the
-   * ones no row of the sidebar draws, whether the space's own fold or a
-   * folded member's fold hides them. A workspace a covering fold still draws
-   * (RosterOpenRowFoldCoverSurfaced) is not counted. 0 while every workspace
-   * under the space is drawn, and the header then draws no "(N)".
+   * descendant of theirs), whose tab is folded (RosterOpenRowTabFolded):
+   * those the space's own fold or a folded member's fold hides, and any other
+   * not-visible one, which the sidebar still draws when no fold covers it
+   * (RosterOpenRowFoldCoverUncovered). A workspace a covering fold still draws
+   * (RosterOpenRowFoldCoverSurfaced) is not counted. 0 while no workspace
+   * under the space has a folded tab, and the header then draws no "(N)".
    *
    * @generated from field: uint32 hidden = 1;
    */
@@ -1840,8 +1843,8 @@ export type RosterOpenRowSpaceOneShots = Message<"frontend.v1.RosterOpenRowSpace
 
   /**
    * THE SPACE'S COUNT, drawn as "(N)" after the header's name ("One-shots
-   * (2)"), folded or not: how many workspaces under the space the sidebar
-   * does not draw (RosterOpenRowSpaceOneShotsCount.hidden). Always set by
+   * (2)"), folded or not: how many workspaces under the space have a folded
+   * tab (RosterOpenRowSpaceOneShotsCount.hidden). Always set by
    * this build; UNSET from a daemon of the previous build, whose header the
    * page draws with no count through a handover.
    *
@@ -1858,17 +1861,18 @@ export const RosterOpenRowSpaceOneShotsSchema: GenMessage<RosterOpenRowSpaceOneS
   messageDesc(file_frontend_v1_sidebar, 51);
 
 /**
- * How many workspaces under the one-shots space are hidden.
+ * How many workspaces under the one-shots space have a folded tab.
  *
  * @generated from message frontend.v1.RosterOpenRowSpaceOneShotsCount
  */
 export type RosterOpenRowSpaceOneShotsCount = Message<"frontend.v1.RosterOpenRowSpaceOneShotsCount"> & {
   /**
    * The workspaces under the space, at every depth (its members and every
-   * descendant of theirs), whose tab is folded (RosterOpenRowTabFolded): the
-   * ones no row of the sidebar draws. A workspace a covering fold still draws
-   * (RosterOpenRowFoldCoverSurfaced) is not counted. 0 while every workspace
-   * under the space is drawn, and the header then draws no "(N)".
+   * descendant of theirs), whose tab is folded (RosterOpenRowTabFolded),
+   * whether or not the sidebar draws its row (`fold_cover`). A workspace a
+   * covering fold still draws (RosterOpenRowFoldCoverSurfaced) is not counted.
+   * 0 while no workspace under the space has a folded tab, and the header then
+   * draws no "(N)".
    *
    * @generated from field: uint32 hidden = 1;
    */
@@ -1944,8 +1948,8 @@ export type RosterOpenRowSpaceMergeQueue = Message<"frontend.v1.RosterOpenRowSpa
 
   /**
    * THE SPACE'S COUNT, drawn as "(N)" after the header's name ("Merge queue
-   * (6)"), folded or not: how many workspaces under the space the sidebar
-   * does not draw (RosterOpenRowSpaceMergeQueueCount.hidden). Always set.
+   * (6)"), folded or not: how many workspaces under the space have a folded
+   * tab (RosterOpenRowSpaceMergeQueueCount.hidden). Always set.
    *
    * @generated from field: frontend.v1.RosterOpenRowSpaceMergeQueueCount count = 6;
    */
@@ -2042,7 +2046,7 @@ export const RosterOpenRowSpaceMergeQueueLastMergeSchema: GenMessage<RosterOpenR
   messageDesc(file_frontend_v1_sidebar, 55);
 
 /**
- * How many workspaces under a merge queue's space are hidden.
+ * How many workspaces under a merge queue's space have a folded tab.
  *
  * @generated from message frontend.v1.RosterOpenRowSpaceMergeQueueCount
  */
@@ -2050,11 +2054,11 @@ export type RosterOpenRowSpaceMergeQueueCount = Message<"frontend.v1.RosterOpenR
   /**
    * The workspaces under the space, at every depth (the lead's own
    * workspaces, every merge standing on the queue, and every descendant of
-   * theirs), whose tab is folded (RosterOpenRowTabFolded): the ones no row of
-   * the sidebar draws. A workspace a covering fold still draws
-   * (RosterOpenRowFoldCoverSurfaced) is not counted. 0 while every workspace
-   * under the space is drawn, an empty queue's included, and the header then
-   * draws no "(N)".
+   * theirs), whose tab is folded (RosterOpenRowTabFolded), a waiting merge's
+   * included even while no fold covers it and the sidebar draws its row. A
+   * workspace a covering fold still draws (RosterOpenRowFoldCoverSurfaced) is
+   * not counted. 0 while no workspace under the space has a folded tab, an
+   * empty queue's included, and the header then draws no "(N)".
    *
    * @generated from field: uint32 hidden = 1;
    */
@@ -2321,7 +2325,8 @@ export type RosterOpenRowFoldCover = Message<"frontend.v1.RosterOpenRowFoldCover
    */
   cover: {
     /**
-     * No fold covers the row: it is drawn as an open row is.
+     * No fold covers the row: it is drawn as an open row is, even when its
+     * tab is folded (RosterOpenRowTabFolded).
      *
      * @generated from field: frontend.v1.RosterOpenRowFoldCoverUncovered uncovered = 1;
      */
@@ -2681,9 +2686,12 @@ export type RosterOpenRowTab = Message<"frontend.v1.RosterOpenRowTab"> & {
     case: "numbered";
   } | {
     /**
-     * A fold covers the workspace: it stays open, but neither the sidebar nor
-     * the tab bar draws it, and it takes no number. It returns when the fold
-     * opens.
+     * The workspace is not visible: it stays open, but the tab bar does not
+     * draw it and it takes no number. A fold covering it with nothing keeping
+     * it drawn makes it so, and so does its own merge waiting in its merge
+     * queue, fold or no fold. THE ARM SAYS NOTHING ABOUT THE SIDEBAR: whether
+     * the sidebar draws the row is RosterOpenRow.fold_cover (`hidden` or not),
+     * and a row no fold covers is drawn with no number.
      *
      * @generated from field: frontend.v1.RosterOpenRowTabFolded folded = 2;
      */
@@ -2745,7 +2753,8 @@ export const RosterOpenRowTabNumberedSchema: GenMessage<RosterOpenRowTabNumbered
   messageDesc(file_frontend_v1_sidebar, 79);
 
 /**
- * The tab is folded away. DELIBERATELY EMPTY: the arm is the fact.
+ * The tab is off the tab bar (RosterOpenRowTab.folded). DELIBERATELY EMPTY:
+ * the arm is the fact.
  *
  * @generated from message frontend.v1.RosterOpenRowTabFolded
  */
@@ -4017,10 +4026,10 @@ export type RosterOpenCount = Message<"frontend.v1.RosterOpenCount"> & {
   workspaces: number;
 
   /**
-   * The rows among `workspaces` whose tab is numbered
-   * (RosterOpenRowTabNumbered): no fold hides them (an ancestor's
-   * `children_fold`), or one does and they are surfaced
-   * (RosterOpenRowFoldCoverSurfaced). The Open section's own fold
+   * The rows among `workspaces` whose tab is not folded
+   * (RosterOpenRowTabNumbered or RosterOpenRowTabUnnumbered): the visible
+   * ones. A row no fold covers is still left out while its tab is folded
+   * (RosterOpenRowTabFolded), as a waiting merge's is. The Open section's own fold
    * folds sidebar rows only, never a tab, so it moves no count. Never more
    * than `workspaces`.
    *
@@ -4043,7 +4052,8 @@ export const RosterOpenCountSchema: GenMessage<RosterOpenCount> = /*@__PURE__*/
  * repository, a subsection, the one-shots or the merge queue) draws NEITHER
  * from this indicator: its name is struck whenever its box is folded, hiding a
  * workspace or not (owner request, 2026-12-19). N counts the workspaces under
- * the box, at every depth, whose tab is folded (RosterOpenRowTabFolded): a
+ * the box, at every depth, whose tab is folded (RosterOpenRowTabFolded),
+ * whether or not the sidebar draws its row (RosterOpenRow.fold_cover): a
  * workspace a covering fold still draws (RosterOpenRowFoldCoverSurfaced:
  * working, unread, selected, or above one of those) is not hidden and is not
  * counted. A collapsed box that hides nothing,

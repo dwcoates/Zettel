@@ -593,10 +593,13 @@ The keys are narrowed to a space TAB's row is outside of
 
 (defun zettel-workspace-roster--open-row-folded-p (open)
   "Return non-nil when open row OPEN is folded off the bar.
-THE DAEMON DECIDES IT (`frontend.v1.RosterOpenRow.tab'): a collapsed
-space's rows carry a folded tab, off the bar's drawing, numbering and
-navigation; it never leaves the walk, so the recency walk and the selection
-still reach it.  A space's header whose lead takes no tab is NOT folded
+THE DAEMON DECIDES IT (`frontend.v1.RosterOpenRow.tab'): a row that is not
+visible carries a folded tab, off the bar's drawing, numbering and
+navigation, whether a collapsed space covers it or its merge waits in its
+queue.  The arm says nothing about the sidebar, which draws the row unless its
+`fold_cover' is hidden.  A folded row never leaves the walk, so the recency
+walk and the selection still reach it.  A space's header whose lead takes no
+tab is NOT folded
 \(`zettel-workspace-roster--open-row-untabbed-p'): it is no tab to fold, and the
 editor holds its page while the daemon draws it as the selection.  A
 numbered tab and an unnumbered one (a row outside the space the number keys
