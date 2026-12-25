@@ -99,7 +99,7 @@ var program = sync.OnceValues(func() (built, error) {
 		return built{}, err
 	}
 	b := built{schema: s, work: work, bin: filepath.Join(work, "fixture")}
-	cmd := exec.Command("go", "build", "-overlay", ov, "-o", b.bin, ".")
+	cmd := exec.Command("go", "build", "-buildvcs=false", "-overlay", ov, "-o", b.bin, ".")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOWORK=off", "GOFLAGS=")
 	if out, err := cmd.CombinedOutput(); err != nil {
