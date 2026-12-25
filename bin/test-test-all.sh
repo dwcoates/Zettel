@@ -621,12 +621,12 @@ test_a_run_still_going_keeps_its_log_past_the_keep() {
 }
 
 test_a_removed_run_log_is_named_in_the_removing_runs_log() {
-    local tree oldest log
+    local tree run_dirs oldest log
     tree="$(mktemp -d "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX")"
     make_tree "$tree"
     fill_run_logs "$tree"
-    oldest=("$tree/test-runs"/*/)
-    oldest="${oldest[0]%/}"
+    run_dirs=("$tree/test-runs"/*/)
+    oldest="${run_dirs[0]%/}"
     run_test_all "$tree" "$(stub_path "$tree")"
     log="$(run_log_of "$tree")"
     if [ ! -d "$oldest" ] && grep -qxF "[zettel-tests] removed the log directory of an ended run past the newest 100: $oldest" "$log"; then
