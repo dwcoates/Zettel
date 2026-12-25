@@ -264,7 +264,9 @@ func TestAnExitingDaemonTurnsAWatchAwayBeforeTakingIt(t *testing.T) {
 		check     func(*zettelv1.RedundancyRunFailure) bool
 	}{
 		{name: "handed over to a successor", successor: "127.0.0.1:9999",
-			check: func(f *zettelv1.RedundancyRunFailure) bool { return f.GetTransferringAway() != nil }},
+			check: func(f *zettelv1.RedundancyRunFailure) bool {
+				return f.GetTransferringAway().GetAddress() == "127.0.0.1:9999"
+			}},
 		{name: "stopping with no successor",
 			check: func(f *zettelv1.RedundancyRunFailure) bool { return f.GetDaemonStopping() != nil }},
 	}
@@ -331,7 +333,9 @@ func TestADaemonsExitEndsTheRelayNotTheRun(t *testing.T) {
 		check     func(*zettelv1.RedundancyRunFailure) bool
 	}{
 		{name: "handed over to a successor", successor: "127.0.0.1:9999",
-			check: func(f *zettelv1.RedundancyRunFailure) bool { return f.GetTransferringAway() != nil }},
+			check: func(f *zettelv1.RedundancyRunFailure) bool {
+				return f.GetTransferringAway().GetAddress() == "127.0.0.1:9999"
+			}},
 		{name: "stopping with no successor",
 			check: func(f *zettelv1.RedundancyRunFailure) bool { return f.GetDaemonStopping() != nil }},
 	}

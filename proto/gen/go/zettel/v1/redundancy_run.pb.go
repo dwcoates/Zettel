@@ -562,10 +562,11 @@ func (*RedundancyRunUnreadable) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_redundancy_run_proto_rawDescGZIP(), []int{8}
 }
 
-// This daemon is handing over to a successor. A client names no address: it
-// asks the shared one, which the daemon now serving accepts on.
+// This daemon is handing over to a successor.
 type RedundancyRunTransferringAway struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The successor's `127.0.0.1:<port>`, where the run is watched on.
+	Address       string `protobuf:"bytes,1,opt,name=address,proto3" json:"address,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -598,6 +599,13 @@ func (x *RedundancyRunTransferringAway) ProtoReflect() protoreflect.Message {
 // Deprecated: Use RedundancyRunTransferringAway.ProtoReflect.Descriptor instead.
 func (*RedundancyRunTransferringAway) Descriptor() ([]byte, []int) {
 	return file_zettel_v1_redundancy_run_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *RedundancyRunTransferringAway) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
 }
 
 // This daemon is stopping with no successor yet.
@@ -704,8 +712,9 @@ const file_zettel_v1_redundancy_run_proto_rawDesc = "" +
 	"\x11RedundancyRunLost\"\x18\n" +
 	"\x16RedundancyRunUnwatched\"!\n" +
 	"\x1fRedundancyRunServiceUnavailable\"\x19\n" +
-	"\x17RedundancyRunUnreadable\"\x1f\n" +
-	"\x1dRedundancyRunTransferringAway\"\x1d\n" +
+	"\x17RedundancyRunUnreadable\"9\n" +
+	"\x1dRedundancyRunTransferringAway\x12\x18\n" +
+	"\aaddress\x18\x01 \x01(\tR\aaddress\"\x1d\n" +
 	"\x1bRedundancyRunDaemonStopping\"\x14\n" +
 	"\x12RedundancyRunNoRunB!Z\x1fzettel/proto/zettel/v1;zettelv1b\x06proto3"
 

@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/merge"
+	"zettel/daemon/internal/standdown"
 	"zettel/daemon/internal/testsclient"
 )
 
@@ -93,7 +94,7 @@ func (s *server) RunRedundancy(
 	run, err := s.deps.TestService.Start(ctx, testsclient.Spec{Dir: dir, Argv: argv, Env: s.deps.TestServiceEnv,
 		Label: w.name + " redundancy", Input: input, UnwatchedBound: testsclient.UnwatchedBound})
 	switch {
-	case err != nil && ctx.Err() != nil:
+	case standdown.CutShort(ctx, err):
 		log.Info(opRunRedundancy, "a measurement's caller went away as it was started; a run the service started anyway is stopped by its no-watcher bound",
 			dlog.Context{"dir": dir, "cause": err.Error()})
 		return ctx.Err()
@@ -199,10 +200,10 @@ func (s *server) relayRedundancy(ctx context.Context, op string, log dlog.Logger
 	case sendErr != nil:
 		gone(sendErr)
 		return sendErr
-	case err != nil && ctx.Err() != nil:
+	case standdown.CutShort(ctx, err):
 		gone(ctx.Err())
 		return ctx.Err()
-	case err != nil && s.life.Err() != nil:
+	case standdown.CutShort(s.life, err):
 		// THE DAEMON'S EXIT ENDS THE RELAY, not the run: the caller watches it
 		// on whatever daemon serves next.
 		f := s.redundancyExitFailure()
@@ -243,7 +244,7 @@ func (s *server) relayRedundancy(ctx context.Context, op string, log dlog.Logger
 func (s *server) redundancyExitFailure() *zettelv1.RedundancyRunFailure {
 	if s.deps.SuccessorAddress() != "" {
 		return &zettelv1.RedundancyRunFailure{Detail: "this daemon handed over to its successor",
-			Cause: &zettelv1.RedundancyRunFailure_TransferringAway{TransferringAway: &zettelv1.RedundancyRunTransferringAway{}}}
+			Cause: &zettelv1.RedundancyRunFailure_TransferringAway{TransferringAway: &zettelv1.RedundancyRunTransferringAway{Address: s.successorForClients()}}}
 	}
 	return &zettelv1.RedundancyRunFailure{Detail: "this daemon is stopping",
 		Cause: &zettelv1.RedundancyRunFailure_DaemonStopping{DaemonStopping: &zettelv1.RedundancyRunDaemonStopping{}}}

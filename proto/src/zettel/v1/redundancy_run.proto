@@ -75,9 +75,11 @@ message RedundancyRunServiceUnavailable {}
 // The tests service cannot show the run.
 message RedundancyRunUnreadable {}
 
-// This daemon is handing over to a successor. A client names no address: it
-// asks the shared one, which the daemon now serving accepts on.
-message RedundancyRunTransferringAway {}
+// This daemon is handing over to a successor.
+message RedundancyRunTransferringAway {
+  // The successor's `127.0.0.1:<port>`, where the run is watched on.
+  string address = 1;
+}
 
 // This daemon is stopping with no successor yet.
 message RedundancyRunDaemonStopping {}
