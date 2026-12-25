@@ -22,6 +22,20 @@ message StartRunRequest {
   // Who the run is for, in one line, for the service's records (a
   // workspace's name and its round). REQUIRED.
   string label = 4;
+  // A file the command reads. The service writes these bytes to a file of the
+  // run's own, appends that file's path to ARGV as its last argument, and
+  // removes the file once the run ends, so it lives exactly as long as the run
+  // needs it, whatever becomes of the caller. UNSET: no file, and ARGV is run
+  // as given.
+  optional bytes input = 5;
+  // How long the run may stand with no watcher before the service stops it:
+  // its process group is sent SIGTERM, to end what it started, and killed a
+  // few seconds later. It counts from the start, and again each time the last
+  // watcher leaves; a watcher arriving inside it keeps the run. The run then
+  // ends `unwatched`. Above zero when set. UNSET: the run is
+  // never stopped for having no watcher, and goes on until it exits, is
+  // stopped or the service is.
+  optional int64 unwatched_bound_ms = 6;
 }
 
 // The outcome of StartRun.

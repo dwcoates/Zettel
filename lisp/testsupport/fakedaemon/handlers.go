@@ -4,8 +4,8 @@ package main
 // per rpc.  Unary methods all delegate to handleUnary (record, then answer
 // from the scripted table or the default synthesis).  The three streams
 // Emacs holds are implemented against the subscriber registry; every other
-// stream belongs to the webapp or to the agent CLI (RunTests, RunRedundancy), which this fake
-// deliberately does not mock, and answers CodeUnimplemented so a wrong caller
+// stream belongs to the webapp or to the agent CLI (RunTests, RunRedundancy,
+// WatchRedundancy), which this fake deliberately does not mock, and answers CodeUnimplemented so a wrong caller
 // fails loudly.
 
 import (
@@ -764,6 +764,14 @@ func (s *fakeServer) RunRedundancy(ctx context.Context, req *connect.Request[v1.
 		map[string]any{"method": "RunRedundancy"})
 	return connect.NewError(connect.CodeUnimplemented,
 		fmt.Errorf("fakedaemon mocks only Emacs's streams; RunRedundancy is the agent CLI's stream"))
+}
+
+func (s *fakeServer) WatchRedundancy(ctx context.Context, req *connect.Request[v1.WatchRedundancyRequest], stream *connect.ServerStream[v1.WatchRedundancyResponse]) error {
+	s.record(ctx, "WatchRedundancy", req.Msg)
+	logWarn("fakedaemon.stream.not-mocked", "a stream this fake does not mock was called",
+		map[string]any{"method": "WatchRedundancy"})
+	return connect.NewError(connect.CodeUnimplemented,
+		fmt.Errorf("fakedaemon mocks only Emacs's streams; WatchRedundancy is the agent CLI's stream"))
 }
 
 func (s *fakeServer) RunTests(ctx context.Context, req *connect.Request[v1.RunTestsRequest], stream *connect.ServerStream[v1.RunTestsResponse]) error {

@@ -1,9 +1,9 @@
 // Command zettel-tests is the test service: a singleton process the
 // platform's service manager keeps running, like the store and the sidecar,
-// that owns every merge gate's run and serves testservice.v1.Tests to the
-// Zettel daemon over a unix domain socket with Connect. A daemon deploy
-// never cuts a gate: the gate's run lives here, and the new daemon watches it
-// by its id.
+// that owns every merge gate's run and every redundancy measurement, and
+// serves testservice.v1.Tests to the Zettel daemon over a unix domain socket
+// with Connect. A daemon deploy never cuts either: the run lives here, and the
+// new daemon watches it by its id.
 //
 // Flags (every path is injectable, so a test can point it at a temp dir):
 //

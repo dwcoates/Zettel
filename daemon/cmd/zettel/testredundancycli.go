@@ -6,12 +6,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
 	testrunv1 "zettel/proto/testrun/v1"
@@ -20,8 +18,9 @@ import (
 )
 
 // testredundancycli.go — `zettel test redundancy go|vitest|report`: a
-// `testrun redundancy` measurement, run by the daemon (zettel.v1
-// RunRedundancy) from the workspace's worktree.
+// `testrun redundancy` measurement, started by the daemon (zettel.v1
+// RunRedundancy) from the workspace's worktree on the tests service, and
+// followed to its end across daemons (testredundancyfollow.go).
 //
 // The flags are the tool's own (AGENTS.md, "Which
 // tests are redundant"). A flag left off is left unset in the request, so the
@@ -73,50 +72,7 @@ func testRedundancy(c *cliCall, args []string) int {
 		return c.usageFailed("%v", err)
 	}
 	req := &zettelv1.RunRedundancyRequest{Workspace: ref, Redundancy: rf.req}
-	return streamRedundancy(c, req)
-}
-
-// streamRedundancy is one RunRedundancy call on the command's client.
-func streamRedundancy(c *cliCall, req *zettelv1.RunRedundancyRequest) int {
-	stream, err := openDaemonStream(c.ctx, c.client.RunRedundancy, req)
-	if errors.Is(err, errDryRun) {
-		return exitSuccess
-	}
-	if err != nil {
-		c.failed("the daemon failed the call: %v", err)
-		return exitFailure
-	}
-	defer stream.Close() //nolint:errcheck // the stream has ended either way
-	code, ended := exitFailure, false
-	for stream.Receive() {
-		frame := stream.Msg()
-		switch {
-		case frame.GetError() != nil:
-			ended = true
-			text, _ := protojson.Marshal(frame) //nolint:errcheck // a generated message always renders
-			fmt.Fprintln(c.out, string(text))
-			code = exitRefused
-			if frame.GetError().GetRunnerFailed() != nil {
-				code = exitFailure
-			}
-		case frame.GetEnded() != nil:
-			code, ended = exitSuccess, true
-			if frame.GetEnded().GetExitCode() != 0 {
-				c.failed("the measurement exited %d", frame.GetEnded().GetExitCode())
-				code = exitTestsFailed
-			}
-		default:
-			fmt.Fprintln(c.out, frame.GetOutputLine())
-		}
-	}
-	if err := stream.Err(); err != nil && !errors.Is(err, io.EOF) {
-		c.failed("the measurement's stream broke: %v", err)
-		return exitFailure
-	}
-	if !ended {
-		c.failed("the measurement did not report how it ended")
-	}
-	return code
+	return streamRedundancy(c, *stateDir, req)
 }
 
 // redundancyFlagsFor binds the named adapter's flags to fs.

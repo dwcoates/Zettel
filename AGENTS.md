@@ -610,6 +610,15 @@ alone, and never on the measurement alone: a reader decides each removal (see
 "What the measure cannot see"). The daemon runs the tool
 (`zettel test redundancy go|vitest|report`); the `zettel-tests` skill says how.
 
+- A measurement outlives the daemon that started it. The daemon starts it on
+  the test service (`testservice/`) with the request as the run's input file,
+  and relays its watch (`zettel.v1.RunRedundancy`,
+  `zettel.v1.WatchRedundancy`); the command follows a handover, or a test
+  service that is briefly unreachable, by watching the same run from the line
+  after its last. The service stops a run nobody has
+  watched for `testsclient.UnwatchedBound`, so no measurement runs on with
+  nobody to read it.
+
 - `go -module daemon -pkg ./internal/deploy,./internal/sessionwatcher -out DIR`
   measures each package's top-level tests and writes `matrix.json` and
   `report.md` per package under `DIR`: the kept set, each removable test with

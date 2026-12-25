@@ -130,6 +130,7 @@ type RunEnd struct {
 	//
 	//	*RunEnd_Exited
 	//	*RunEnd_Lost
+	//	*RunEnd_Unwatched
 	How isRunEnd_How `protobuf_oneof:"how"`
 	// The processor time the command and every descendant it waited for
 	// spent, user and system together; zero for a lost run.
@@ -195,6 +196,15 @@ func (x *RunEnd) GetLost() *RunLost {
 	return nil
 }
 
+func (x *RunEnd) GetUnwatched() *RunUnwatched {
+	if x != nil {
+		if x, ok := x.How.(*RunEnd_Unwatched); ok {
+			return x.Unwatched
+		}
+	}
+	return nil
+}
+
 func (x *RunEnd) GetCpuMs() int64 {
 	if x != nil {
 		return x.CpuMs
@@ -224,9 +234,17 @@ type RunEnd_Lost struct {
 	Lost *RunLost `protobuf:"bytes,2,opt,name=lost,proto3,oneof"`
 }
 
+type RunEnd_Unwatched struct {
+	// The service stopped the run because nobody watched it within the bound
+	// it was started with.
+	Unwatched *RunUnwatched `protobuf:"bytes,5,opt,name=unwatched,proto3,oneof"`
+}
+
 func (*RunEnd_Exited) isRunEnd_How() {}
 
 func (*RunEnd_Lost) isRunEnd_How() {}
+
+func (*RunEnd_Unwatched) isRunEnd_How() {}
 
 // The command's exit.
 type RunExited struct {
@@ -283,6 +301,53 @@ func (x *RunExited) GetStopped() bool {
 	return false
 }
 
+// The run stood with no watcher for as long as its start allowed, so the
+// service stopped its process group.
+type RunUnwatched struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The bound it was started with, which passed.
+	BoundMs       int64 `protobuf:"varint,1,opt,name=bound_ms,json=boundMs,proto3" json:"bound_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RunUnwatched) Reset() {
+	*x = RunUnwatched{}
+	mi := &file_testservice_v1_run_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RunUnwatched) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RunUnwatched) ProtoMessage() {}
+
+func (x *RunUnwatched) ProtoReflect() protoreflect.Message {
+	mi := &file_testservice_v1_run_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RunUnwatched.ProtoReflect.Descriptor instead.
+func (*RunUnwatched) Descriptor() ([]byte, []int) {
+	return file_testservice_v1_run_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *RunUnwatched) GetBoundMs() int64 {
+	if x != nil {
+		return x.BoundMs
+	}
+	return 0
+}
+
 // The run outlived the service that ran it.
 type RunLost struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -294,7 +359,7 @@ type RunLost struct {
 
 func (x *RunLost) Reset() {
 	*x = RunLost{}
-	mi := &file_testservice_v1_run_proto_msgTypes[4]
+	mi := &file_testservice_v1_run_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -306,7 +371,7 @@ func (x *RunLost) String() string {
 func (*RunLost) ProtoMessage() {}
 
 func (x *RunLost) ProtoReflect() protoreflect.Message {
-	mi := &file_testservice_v1_run_proto_msgTypes[4]
+	mi := &file_testservice_v1_run_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -319,7 +384,7 @@ func (x *RunLost) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunLost.ProtoReflect.Descriptor instead.
 func (*RunLost) Descriptor() ([]byte, []int) {
-	return file_testservice_v1_run_proto_rawDescGZIP(), []int{4}
+	return file_testservice_v1_run_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RunLost) GetDetail() string {
@@ -338,16 +403,19 @@ const file_testservice_v1_run_proto_rawDesc = "" +
 	"\x05value\x18\x01 \x01(\tR\x05value\"5\n" +
 	"\aRunLine\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\x04R\x06number\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04text\"\xa3\x01\n" +
+	"\x04text\x18\x02 \x01(\tR\x04text\"\xe1\x01\n" +
 	"\x06RunEnd\x123\n" +
 	"\x06exited\x18\x01 \x01(\v2\x19.testservice.v1.RunExitedH\x00R\x06exited\x12-\n" +
-	"\x04lost\x18\x02 \x01(\v2\x17.testservice.v1.RunLostH\x00R\x04lost\x12\x15\n" +
+	"\x04lost\x18\x02 \x01(\v2\x17.testservice.v1.RunLostH\x00R\x04lost\x12<\n" +
+	"\tunwatched\x18\x05 \x01(\v2\x1c.testservice.v1.RunUnwatchedH\x00R\tunwatched\x12\x15\n" +
 	"\x06cpu_ms\x18\x03 \x01(\x03R\x05cpuMs\x12\x17\n" +
 	"\awall_ms\x18\x04 \x01(\x03R\x06wallMsB\x05\n" +
 	"\x03how\"B\n" +
 	"\tRunExited\x12\x1b\n" +
 	"\texit_code\x18\x01 \x01(\x05R\bexitCode\x12\x18\n" +
-	"\astopped\x18\x02 \x01(\bR\astopped\"!\n" +
+	"\astopped\x18\x02 \x01(\bR\astopped\")\n" +
+	"\fRunUnwatched\x12\x19\n" +
+	"\bbound_ms\x18\x01 \x01(\x03R\aboundMs\"!\n" +
 	"\aRunLost\x12\x16\n" +
 	"\x06detail\x18\x01 \x01(\tR\x06detailB+Z)zettel/proto/testservice/v1;testservicev1b\x06proto3"
 
@@ -363,22 +431,24 @@ func file_testservice_v1_run_proto_rawDescGZIP() []byte {
 	return file_testservice_v1_run_proto_rawDescData
 }
 
-var file_testservice_v1_run_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_testservice_v1_run_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_testservice_v1_run_proto_goTypes = []any{
-	(*RunId)(nil),     // 0: testservice.v1.RunId
-	(*RunLine)(nil),   // 1: testservice.v1.RunLine
-	(*RunEnd)(nil),    // 2: testservice.v1.RunEnd
-	(*RunExited)(nil), // 3: testservice.v1.RunExited
-	(*RunLost)(nil),   // 4: testservice.v1.RunLost
+	(*RunId)(nil),        // 0: testservice.v1.RunId
+	(*RunLine)(nil),      // 1: testservice.v1.RunLine
+	(*RunEnd)(nil),       // 2: testservice.v1.RunEnd
+	(*RunExited)(nil),    // 3: testservice.v1.RunExited
+	(*RunUnwatched)(nil), // 4: testservice.v1.RunUnwatched
+	(*RunLost)(nil),      // 5: testservice.v1.RunLost
 }
 var file_testservice_v1_run_proto_depIdxs = []int32{
 	3, // 0: testservice.v1.RunEnd.exited:type_name -> testservice.v1.RunExited
-	4, // 1: testservice.v1.RunEnd.lost:type_name -> testservice.v1.RunLost
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	5, // 1: testservice.v1.RunEnd.lost:type_name -> testservice.v1.RunLost
+	4, // 2: testservice.v1.RunEnd.unwatched:type_name -> testservice.v1.RunUnwatched
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_testservice_v1_run_proto_init() }
@@ -389,6 +459,7 @@ func file_testservice_v1_run_proto_init() {
 	file_testservice_v1_run_proto_msgTypes[2].OneofWrappers = []any{
 		(*RunEnd_Exited)(nil),
 		(*RunEnd_Lost)(nil),
+		(*RunEnd_Unwatched)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -396,7 +467,7 @@ func file_testservice_v1_run_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_testservice_v1_run_proto_rawDesc), len(file_testservice_v1_run_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

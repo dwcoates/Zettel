@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file testservice/v1/run.proto.
  */
 export const file_testservice_v1_run: GenFile = /*@__PURE__*/
-  fileDesc("Chh0ZXN0c2VydmljZS92MS9ydW4ucHJvdG8SDnRlc3RzZXJ2aWNlLnYxIhYKBVJ1bklkEg0KBXZhbHVlGAEgASgJIicKB1J1bkxpbmUSDgoGbnVtYmVyGAEgASgEEgwKBHRleHQYAiABKAkihgEKBlJ1bkVuZBIrCgZleGl0ZWQYASABKAsyGS50ZXN0c2VydmljZS52MS5SdW5FeGl0ZWRIABInCgRsb3N0GAIgASgLMhcudGVzdHNlcnZpY2UudjEuUnVuTG9zdEgAEg4KBmNwdV9tcxgDIAEoAxIPCgd3YWxsX21zGAQgASgDQgUKA2hvdyIvCglSdW5FeGl0ZWQSEQoJZXhpdF9jb2RlGAEgASgFEg8KB3N0b3BwZWQYAiABKAgiGQoHUnVuTG9zdBIOCgZkZXRhaWwYASABKAlCK1opemV0dGVsL3Byb3RvL3Rlc3RzZXJ2aWNlL3YxO3Rlc3RzZXJ2aWNldjFiBnByb3RvMw");
+  fileDesc("Chh0ZXN0c2VydmljZS92MS9ydW4ucHJvdG8SDnRlc3RzZXJ2aWNlLnYxIhYKBVJ1bklkEg0KBXZhbHVlGAEgASgJIicKB1J1bkxpbmUSDgoGbnVtYmVyGAEgASgEEgwKBHRleHQYAiABKAkiuQEKBlJ1bkVuZBIrCgZleGl0ZWQYASABKAsyGS50ZXN0c2VydmljZS52MS5SdW5FeGl0ZWRIABInCgRsb3N0GAIgASgLMhcudGVzdHNlcnZpY2UudjEuUnVuTG9zdEgAEjEKCXVud2F0Y2hlZBgFIAEoCzIcLnRlc3RzZXJ2aWNlLnYxLlJ1blVud2F0Y2hlZEgAEg4KBmNwdV9tcxgDIAEoAxIPCgd3YWxsX21zGAQgASgDQgUKA2hvdyIvCglSdW5FeGl0ZWQSEQoJZXhpdF9jb2RlGAEgASgFEg8KB3N0b3BwZWQYAiABKAgiIAoMUnVuVW53YXRjaGVkEhAKCGJvdW5kX21zGAEgASgDIhkKB1J1bkxvc3QSDgoGZGV0YWlsGAEgASgJQitaKXpldHRlbC9wcm90by90ZXN0c2VydmljZS92MTt0ZXN0c2VydmljZXYxYgZwcm90bzM");
 
 /**
  * One run, as the service names it. Minted by StartRun; opaque to callers.
@@ -87,6 +87,15 @@ export type RunEnd = Message<"testservice.v1.RunEnd"> & {
      */
     value: RunLost;
     case: "lost";
+  } | {
+    /**
+     * The service stopped the run because nobody watched it within the bound
+     * it was started with.
+     *
+     * @generated from field: testservice.v1.RunUnwatched unwatched = 5;
+     */
+    value: RunUnwatched;
+    case: "unwatched";
   } | { case: undefined; value?: undefined };
 
   /**
@@ -141,6 +150,28 @@ export const RunExitedSchema: GenMessage<RunExited> = /*@__PURE__*/
   messageDesc(file_testservice_v1_run, 3);
 
 /**
+ * The run stood with no watcher for as long as its start allowed, so the
+ * service stopped its process group.
+ *
+ * @generated from message testservice.v1.RunUnwatched
+ */
+export type RunUnwatched = Message<"testservice.v1.RunUnwatched"> & {
+  /**
+   * The bound it was started with, which passed.
+   *
+   * @generated from field: int64 bound_ms = 1;
+   */
+  boundMs: bigint;
+};
+
+/**
+ * Describes the message testservice.v1.RunUnwatched.
+ * Use `create(RunUnwatchedSchema)` to create a new message.
+ */
+export const RunUnwatchedSchema: GenMessage<RunUnwatched> = /*@__PURE__*/
+  messageDesc(file_testservice_v1_run, 4);
+
+/**
  * The run outlived the service that ran it.
  *
  * @generated from message testservice.v1.RunLost
@@ -159,5 +190,5 @@ export type RunLost = Message<"testservice.v1.RunLost"> & {
  * Use `create(RunLostSchema)` to create a new message.
  */
 export const RunLostSchema: GenMessage<RunLost> = /*@__PURE__*/
-  messageDesc(file_testservice_v1_run, 4);
+  messageDesc(file_testservice_v1_run, 5);
 

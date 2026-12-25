@@ -1,0 +1,42 @@
+// endpoint_watch_redundancy.proto — WatchRedundancy: watch a measurement
+// RunRedundancy started, by its run's id, from any line.
+//
+// IT NAMES NO WORKSPACE. The run is the tests service's, so the daemon the
+// shared address reaches serves the watch, whichever daemon started the run.
+syntax = "proto3";
+
+package zettel.v1;
+
+import "zettel/v1/redundancy_run.proto";
+
+option go_package = "zettel/proto/zettel/v1;zettelv1";
+
+// Watch one measurement's run from a line on.
+message WatchRedundancyRequest {
+  // REQUIRED. The run, as RunRedundancy's `started` named it.
+  RedundancyRunId run = 1;
+  // The first line wanted, from one; zero is one. A caller that watched before
+  // names the line after its last.
+  uint64 from_line = 2;
+}
+
+// One frame of the watch.
+message WatchRedundancyResponse {
+  // Exactly one arm is set. Every recorded line from `from_line` on comes in
+  // order, then each new one as the run writes it, then `ended`, or `failure`
+  // when the stream stops before the end.
+  oneof frame {
+    // One line of the measurement's output, with its place from one.
+    RedundancyRunLine line = 1;
+    // The measurement ended.
+    RedundancyRunEnded ended = 2;
+    // The stream stops before the measurement's end.
+    RedundancyRunFailure failure = 3;
+    // The daemon has the watch: the first frame. A measurement may then stay
+    // quiet for minutes, so this is how a caller knows it reached a daemon.
+    WatchRedundancyWatching watching = 4;
+  }
+}
+
+// The daemon has the watch.
+message WatchRedundancyWatching {}

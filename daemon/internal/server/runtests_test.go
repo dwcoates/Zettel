@@ -40,16 +40,14 @@ type fakeTests struct {
 	dir      string
 	calls    int
 	selected *testrunv1.TestRunRequest
-	// request is the last --redundancy request handed over.
-	request *testrunv1.RedundancyRequest
-	events  []*testrunv1.TestRunEvent
+	events   []*testrunv1.TestRunEvent
 	// runEvents, when set, are each call's events in turn, in place of events.
 	runEvents [][]*testrunv1.TestRunEvent
 	garbage   bool
 	lines     []string
 	exit      int
 	err       error
-	// running, when set, is closed once the run wrote its events or lines; the run
+	// running, when set, is closed once the run wrote its events; the run
 	// then lasts until its context ends, as a script the daemon stops does.
 	running chan struct{}
 	// escaped, when set, receives a duplicate of the events pipe's write end
@@ -78,30 +76,9 @@ func (f *fakeTests) RunLinesWith(ctx context.Context, dir string, argv []string,
 				return scriptrunner.Run{}, err
 			}
 		}
-		if a == "--redundancy" {
-			data, err := os.ReadFile(argv[i+1])
-			if err != nil {
-				return scriptrunner.Run{}, err
-			}
-			f.request = &testrunv1.RedundancyRequest{}
-			if err := proto.Unmarshal(data, f.request); err != nil {
-				return scriptrunner.Run{}, err
-			}
-		}
 	}
 	if f.err != nil {
 		return scriptrunner.Run{}, f.err
-	}
-	if len(opts.ExtraFiles) == 0 {
-		for _, l := range f.lines {
-			onLine(l)
-		}
-		if f.running != nil {
-			close(f.running)
-			<-ctx.Done()
-			return scriptrunner.Run{}, fmt.Errorf("scriptrunner: run %s: %w", argv[0], ctx.Err())
-		}
-		return scriptrunner.Run{ExitCode: f.exit}, nil
 	}
 	pipe := opts.ExtraFiles[0]
 	if f.escaped != nil {
