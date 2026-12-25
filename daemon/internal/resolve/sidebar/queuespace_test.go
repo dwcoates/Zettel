@@ -146,6 +146,7 @@ func TestAMergeInABatchDrawsTheBatchsStep(t *testing.T) {
 		{name: "being tested in a paused queue", step: sidebar.BatchTesting, pause: &wsm.MergeQueuePause{}, want: "active:paused"},
 		{name: "with the lead for a conflict", step: sidebar.BatchResolvingConflicts, want: "active:resolving conflicts"},
 		{name: "with the lead for its tests", step: sidebar.BatchFixingTests, want: "active:fixing tests"},
+		{name: "landed and deploying", step: sidebar.BatchDeploying, want: "active:deploying"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

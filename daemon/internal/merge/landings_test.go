@@ -284,3 +284,20 @@ func TestAQueueLandingThatMovesNoVersionRecordsNone(t *testing.T) {
 		t.Fatalf("landings %+v; want one with no version", landings)
 	}
 }
+
+func TestTheScriptsReportOfABatchIsTheQueuesLandingAndRecordsNothing(t *testing.T) {
+	// Arrange: a batch is under way in the lead's worktree, whose finish records
+	// each of its merges.
+	h := batching(t, "alpha", "beta")
+	setMode(t, h, func(m *wsm.QueueBatching) {
+		m.Batch = &wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}, Started: true}
+	})
+
+	// Act
+	path := reportDirect(t, h, "ws-fixer", h.db.workspaces["ws-fixer"].Branch)
+
+	// Assert
+	if landings := landingsOf(t, h, scopedKey(h)); path != wsm.LandingThroughQueue || len(landings) != 0 {
+		t.Fatalf("answered %q, recorded %+v; want the queue's path and no record of its own", path, landings)
+	}
+}
