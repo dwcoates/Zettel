@@ -196,6 +196,7 @@ func (c *client) checkOut(ctx context.Context, operation, dir string, args ...st
 	in, err := c.runCommand(ctx, cmd, dir, args, func(capture *childproc.Capture) (finished func()) {
 		stop, done := make(chan struct{}), make(chan struct{})
 		pgid := cmd.Process.Pid
+		// inflight: joined: the function returned below waits for it.
 		go func() {
 			defer close(done)
 			longestQuiet = c.watch(operation, args, pgid, capture.Size, stop, func(quiet time.Duration) {
