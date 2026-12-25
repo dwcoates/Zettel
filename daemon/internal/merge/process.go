@@ -1658,23 +1658,12 @@ func (r *run) commitIn(ctx context.Context, round tabRound, tip, head, targetBra
 		}
 		r.closeTab(ctx, round, outcome)
 	}
-	tree, err := r.makeTree(ctx, tip)
+	commit, failure, err := r.mergeOnto(ctx, tip, head, message)
+	defer r.dropTree(ctx)
 	if err != nil {
-		settle("the merge commit's scratch tree could not be made")
+		settle(failure)
 		return outcome{}, false, err
 	}
-	defer r.dropTree(ctx)
-	result, err := r.git.MergeNoFF(ctx, tree, head, message)
-	if err != nil {
-		settle("the merge commit could not be made")
-		return outcome{}, false, fmt.Errorf("merge: making the merge commit of %s onto %s: %w", short(head), short(tip), err)
-	}
-	if result.Landed == nil {
-		settle("the merge commit conflicted")
-		return outcome{}, false, fmt.Errorf("merge: the merge commit of the rebased %s onto the tip it was rebased on conflicted in %s",
-			r.subject.branch, strings.Join(result.Conflicted, ", "))
-	}
-	commit := result.Landed.SHA
 	// NOTHING LANDS UNDER ANOTHER IDENTITY (identity.go): every commit the
 	// fast-forward would bring in, the merge commit included, is the global
 	// identity's.
@@ -1708,6 +1697,25 @@ func (r *run) commitIn(ctx context.Context, round tabRound, tip, head, targetBra
 		dlog.KeyWorkspaceID: string(r.ws), "target": targetBranch, "commit": commit, "gated": head})
 	out, err := r.landed(ctx, commit, tip, targetBranch)
 	return out, false, err
+}
+
+// mergeOnto makes the merge commit of the rebased HEAD onto TIP in the run's
+// scratch tree, which the caller drops, and moves no branch. A FAILURE is said in
+// the words its round settles on, beside the error.
+func (r *run) mergeOnto(ctx context.Context, tip, head, message string) (commit, failure string, err error) {
+	tree, err := r.makeTree(ctx, tip)
+	if err != nil {
+		return "", "the merge commit's scratch tree could not be made", err
+	}
+	result, err := r.git.MergeNoFF(ctx, tree, head, message)
+	if err != nil {
+		return "", "the merge commit could not be made", fmt.Errorf("merge: making the merge commit of %s onto %s: %w", short(head), short(tip), err)
+	}
+	if result.Landed == nil {
+		return "", "the merge commit conflicted", fmt.Errorf("merge: the merge commit of the rebased %s onto the tip it was rebased on conflicted in %s",
+			r.subject.branch, strings.Join(result.Conflicted, ", "))
+	}
+	return result.Landed.SHA, "", nil
 }
 
 // landed reads what a merge commit targetBranch now carries brought in, and
