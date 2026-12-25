@@ -459,7 +459,9 @@ unit".
 - **Every file is placed.** Each file of the checkout is in a keyed suite's
   envelope, in `roster.AlwaysRunRegions`, or in `roster.ReadByNoSuite`; an
   unplaced file fails the run (`placement: <file> is read by no suite and
-  listed nowhere`) without stopping reuse.
+  listed nowhere`) without stopping reuse. A run of less than whole suites
+  (`-go`, `-vitest`, `-ert`, `-harness`) skips the check, which derives every
+  suite's inputs.
 - **`testrun plan [--json] [--suites a,b] [--no-reuse]`** prints what a run
   would run and reuse, unit by unit, without running anything. The records
   live in `$ZETTEL_HOME/test-passes/<suite>@<unit>/` (`/` spelled
@@ -484,11 +486,12 @@ memory; under it the merge queue's overlapping runs, 13 slots each on a
   own ancestor holds.
 - PRIORITY ORDERS THEM. `bin/background.sh` demotes every test run to the
   niceness `ZETTEL_TEST_NICENESS` names, 19 by default; the merge queue's
-  gate names 10 and a run its lead asks for 11 (`merge.HeadNice`,
-  `merge.LeadNice`). That niceness is also the run's rank for core
+  gate names 10, a run its lead asks for 11, and a run of a workspace whose
+  merge the queue is working on, such as a repair out of line, 12
+  (`merge.HeadNice`, `merge.LeadNice`, `merge.RepairNice`). That niceness is also the run's rank for core
   seats (`cores.Rank`): a run never gathers seats while a run that outranks it
   is waiting for some (`seats.Pool.TakeN`'s lanes). So the gate's units get
-  cores first, then the lead's, then every ad-hoc run's, and all of them yield the CPU to the owner's processes at 0.
+  cores first, then the lead's, then a repair's, then every ad-hoc run's, and all of them yield the CPU to the owner's processes at 0.
 - THE TESTS HAVE A TARGET AND THE HOST A CEILING (owner ruling,
   2026-11-13, replacing the 2026-10-26 cap on the host's TOTAL CPU, which let
   the owner's other work eat the tests' share). Every test on the host
@@ -4402,7 +4405,7 @@ and its commit (or the open item). Test-performance lessons also go into the
 `/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
 `/zettel-profile`.
 
-- Test runs share the machine with no host gate (owner ruling, 2026-10-14); every run is at nice 19. A workspace runs only the tests its work added or changed; the full suite runs only as the merge queue's gate (owner ruling, 2026-11-15).
+- Test runs share the machine with no host gate (owner ruling, 2026-10-14); every run is at nice 19 but the ranked ones ("OVERLAPPING RUNS SHARE ONE CORE BUDGET, IN PRIORITY ORDER"). A workspace runs only the tests its work added or changed; the full suite runs only as the merge queue's gate (owner ruling, 2026-11-15).
 - Direct pushes to master outside the merge queue move the target under gates that already passed, and that work is thrown away; master that is red makes every gate inherit the failure (same report). Land only what was rebased onto master and tested there.
 - Startup: a boot used to hold every workspace's bring-up behind a stale sidecar's restart (29s). Since b438e783b bring-ups run beside it: at the 15:34 hard bounce the daemon served +0.9s, every workspace had its go-ahead +1.8s, all 26 sessions were up 14.6s after the Emacs relaunch (54s at 13:39).
 

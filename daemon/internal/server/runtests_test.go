@@ -1140,14 +1140,87 @@ func TestATestRunWhoseCallerLeftBeforeItStartedIsNoError(t *testing.T) {
 	}
 }
 
+func TestARunIsRefusedWhenItsMergesStandingCannotBeRead(t *testing.T) {
+	left, leave := context.WithCancel(context.Background())
+	leave()
+	tests := []struct {
+		name string
+		ctx  context.Context
+		err  error
+		want connect.Code
+	}{
+		{name: "the read failed", ctx: context.Background(), err: errors.New("disk I/O error"), want: connect.CodeInternal},
+		{name: "the caller went away", ctx: left, err: context.Canceled, want: connect.CodeCanceled},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s := &server{deps: Deps{Merge: &fakeMerge{worksErr: tt.err}}}
+
+			// Act
+			_, err := s.mergeWorksIn(tt.ctx, testWorktree{log: dlog.NewTestLogger(), id: "ws-a"}, "/w")
+
+			// Assert
+			if connect.CodeOf(err) != tt.want || !errors.Is(err, tt.err) {
+				t.Fatalf("err = %v, want %v of %v", err, tt.want, tt.err)
+			}
+		})
+	}
+}
+
+// A merge queue that cannot be read refuses only a run its answer would rank.
+func TestRunTestsWhenItsMergesStandingCannotBeRead(t *testing.T) {
+	tests := []struct {
+		name       string
+		leads      wsm.SpaceKind
+		ungoverned bool
+		refused    bool
+	}{
+		{name: "an ordinary run is refused", refused: true},
+		{name: "the merge queue's lead's run goes ahead", leads: wsm.SpaceMergeQueue},
+		{name: "a run the user asked to be ungoverned goes ahead", ungoverned: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			ref := testsWorkspace(t, h, testsDeploy)
+			record := h.DB.workspaces[ids.WorkspaceID(ref.GetId())]
+			record.Leads = tt.leads
+			h.DB.workspaces[record.ID] = record
+			h.Merge.worksErr = errors.New("disk I/O error")
+			h.Tests.events = []*testrunv1.TestRunEvent{endedPassed()}
+
+			// Act
+			stream, err := h.Client.RunTests(context.Background(), connect.NewRequest(&zettelv1.RunTestsRequest{Workspace: ref, Run: oneHarness(), Requester: userRequester(), Ungoverned: tt.ungoverned}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer stream.Close()
+			for stream.Receive() {
+			}
+
+			// Assert
+			if got := connect.CodeOf(stream.Err()) == connect.CodeInternal; got != tt.refused {
+				t.Fatalf("stream ended %v, want it refused: %v", stream.Err(), tt.refused)
+			}
+			if ran := h.Tests.argv != nil; ran == tt.refused {
+				t.Fatalf("ran %q, want it refused: %v", h.Tests.argv, tt.refused)
+			}
+		})
+	}
+}
+
 // EVERY RUN IS GOVERNED unless the user asks for an ungoverned one (owner
-// ruling, 2026-11-13), a queue bypass holder's included, and the merge queue's
-// lead's runs go ahead of every other.
+// ruling, 2026-11-13), a queue bypass holder's included. The merge queue's
+// lead's runs go ahead of every other but a gate's, and the runs of a workspace
+// whose merge the queue is working on come right behind them.
 func TestRunTestsRanksAndGovernsARunByWhoAsksForIt(t *testing.T) {
 	tests := []struct {
 		name       string
 		holds      bool
 		leads      wsm.SpaceKind
+		merging    bool
 		ungoverned bool
 		want       string
 		record     string
@@ -1162,6 +1235,13 @@ func TestRunTestsRanksAndGovernsARunByWhoAsksForIt(t *testing.T) {
 			record: "the merge queue's lead asked for this run; it goes ahead of every other but a merge's gate"},
 		{name: "the merge queue's lead's run, asked to be ungoverned", leads: wsm.SpaceMergeQueue, ungoverned: true,
 			want: "env ZETTEL_TEST_NICENESS=1 ZETTEL_TEST_UNGOVERNED=1 env ZETTEL_TEST_RUN_BY_DAEMON=1 "},
+		{name: "a run of a workspace whose merge the queue works on", merging: true,
+			want:   "env ZETTEL_TEST_NICENESS=12 env ZETTEL_TEST_RUN_BY_DAEMON=1 ",
+			record: "the merge queue is working on this workspace's merge; the run goes ahead of every ordinary one"},
+		{name: "the merge queue's lead's run while the queue works on its own merge", leads: wsm.SpaceMergeQueue, merging: true,
+			want: "env ZETTEL_TEST_NICENESS=11 env ZETTEL_TEST_RUN_BY_DAEMON=1 "},
+		{name: "such a run, asked to be ungoverned", merging: true, ungoverned: true,
+			want: "env ZETTEL_TEST_NICENESS=1 ZETTEL_TEST_UNGOVERNED=1 env ZETTEL_TEST_RUN_BY_DAEMON=1 "},
 		{name: "another lead's run", leads: wsm.SpaceSubsection, want: "env ZETTEL_TEST_RUN_BY_DAEMON=1 "},
 	}
 	for _, tt := range tests {
@@ -1175,6 +1255,7 @@ func TestRunTestsRanksAndGovernsARunByWhoAsksForIt(t *testing.T) {
 			record := h.DB.workspaces[ids.WorkspaceID(ref.GetId())]
 			record.Leads = tt.leads
 			h.DB.workspaces[record.ID] = record
+			h.Merge.works = tt.merging
 			h.Tests.events = []*testrunv1.TestRunEvent{endedPassed()}
 
 			// Act
