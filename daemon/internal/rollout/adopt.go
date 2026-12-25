@@ -585,10 +585,15 @@ func (c *controller) armFromManifest() error {
 }
 
 // AdoptHost is Emacs's half of the rendezvous, called on the NEW daemon.
+//
+// AN EMACS THE ANNOUNCEMENT DID NOT COUNT WAITS FOR THE ADOPTION TOO. It opens
+// a workspace's stream whenever the workspace is first shown, which may be just
+// after the announcement, and is told of the transfer on that stream like any
+// other. It fills no slot, since none was kept for it, and is answered with the
+// adoption's outcome. Refusing it (2026-12-25, four workspaces shown 0.3s after
+// the announcement) left it on the outgoing daemon until the promotion.
 func (c *controller) AdoptHost(ctx context.Context, ws ids.WorkspaceID) error {
-	return c.rendezvousCall(ctx, ws, opAdoptHost, func(e *entry) { e.hostCalled = true }, func(e *entry) bool {
-		return e.expected.Host
-	})
+	return c.rendezvousCall(ctx, ws, opAdoptHost, func(e *entry) { e.hostCalled = e.expected.Host }, func(*entry) bool { return true })
 }
 
 // AdoptWeb is the webview's half of the rendezvous.

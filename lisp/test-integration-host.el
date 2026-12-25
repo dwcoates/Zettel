@@ -1523,8 +1523,7 @@ nothing here leaks into another scenario."
 ;; audit-3 #20
 (defconst zettel-workspace-itest-host--adopt-non-handover-refusal-arms
   '((workspaceRefMismatch ((registryDir . "/x")) ":workspace-ref-mismatch")
-    (noTransferAnnounced () ":no-transfer-announced")
-    (participantNotExpected () ":participant-not-expected"))
+    (noTransferAnnounced () ":no-transfer-announced"))
   "Every `AdoptHostWorkspaceError' cause arm that is NOT handover news.
 `unknown_workspace' is pinned by the register-refused sibling tests
 already; `transferring_away' and `not_yet_adopted' are handover arms and

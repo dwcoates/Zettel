@@ -1748,11 +1748,6 @@ A joining daemon has not finished adopting this workspace yet."
 No transfer was announced for this workspace."
   (zettel-workspace-wire--decode-empty "AdoptHostWorkspaceNoTransferAnnounced" value))
 
-(defun zettel-workspace-wire-decode-adopt-host-workspace-participant-not-expected (value)
-  "Decode VALUE as the empty message `AdoptHostWorkspaceParticipantNotExpected'.
-The caller's stream was not open at announcement."
-  (zettel-workspace-wire--decode-empty "AdoptHostWorkspaceParticipantNotExpected" value))
-
 (defun zettel-workspace-wire-decode-adopt-host-workspace-transfer-deferred (value)
   "Decode VALUE as the empty message `AdoptHostWorkspaceTransferDeferred'.
 The successor refused a mid-work adoption; the incumbent serves the
@@ -1781,11 +1776,6 @@ VALUE."
 VALUE."
   (zettel-workspace-wire-decode-adopt-host-workspace-no-transfer-announced value))
 
-(defun zettel-workspace-wire-decode-adopt-host-workspace-error-participant-not-expected (value)
-  "Decode AdoptHostWorkspaceError's `participant_not_expected' cause arm from
-VALUE."
-  (zettel-workspace-wire-decode-adopt-host-workspace-participant-not-expected value))
-
 (defun zettel-workspace-wire-decode-adopt-host-workspace-error-transfer-deferred (value)
   "Decode AdoptHostWorkspaceError's `transfer_deferred' cause arm from VALUE."
   (zettel-workspace-wire-decode-adopt-host-workspace-transfer-deferred value))
@@ -1795,7 +1785,7 @@ VALUE."
 THE ARM IS THE REFUSAL, so an unset cause is a contract breach and an
 arm this codec does not know is refused as an unknown field."
   (let ((object (zettel-workspace-wire--object "AdoptHostWorkspaceError" value)))
-    (zettel-workspace-wire--check-keys "AdoptHostWorkspaceError" object '(unknownWorkspace workspaceRefMismatch transferringAway notYetAdopted noTransferAnnounced participantNotExpected transferDeferred))
+    (zettel-workspace-wire--check-keys "AdoptHostWorkspaceError" object '(unknownWorkspace workspaceRefMismatch transferringAway notYetAdopted noTransferAnnounced transferDeferred))
     (zettel-workspace-wire--decode-oneof
      "AdoptHostWorkspaceError" 'cause object
      '((unknownWorkspace :unknown-workspace zettel-workspace-wire-decode-adopt-host-workspace-error-unknown-workspace)
@@ -1803,7 +1793,6 @@ arm this codec does not know is refused as an unknown field."
        (transferringAway :transferring-away zettel-workspace-wire-decode-adopt-host-workspace-error-transferring-away)
        (notYetAdopted :not-yet-adopted zettel-workspace-wire-decode-adopt-host-workspace-error-not-yet-adopted)
        (noTransferAnnounced :no-transfer-announced zettel-workspace-wire-decode-adopt-host-workspace-error-no-transfer-announced)
-       (participantNotExpected :participant-not-expected zettel-workspace-wire-decode-adopt-host-workspace-error-participant-not-expected)
        (transferDeferred :transfer-deferred zettel-workspace-wire-decode-adopt-host-workspace-error-transfer-deferred)))))
 
 (defun zettel-workspace-wire-decode-adopt-host-workspace-error (value)

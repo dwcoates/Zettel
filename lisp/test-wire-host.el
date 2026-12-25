@@ -2492,14 +2492,6 @@ everything it carries."
                   "{\"noTransferAnnounced\":{}}")
                  '(:cause (:arm :no-transfer-announced :value nil)))))
 
-(ert-deftest zettel-workspace-test-wire-host-adopt-error-participant-not-expected-arm ()
-  "AdoptHostWorkspaceError's `participant_not_expected' arm decodes with
-everything it carries."
-  (should (equal (zettel-workspace-test-wire-host--decode
-                  #'zettel-workspace-wire-decode-adopt-host-workspace-error
-                  "{\"participantNotExpected\":{}}")
-                 '(:cause (:arm :participant-not-expected :value nil)))))
-
 (ert-deftest zettel-workspace-test-wire-host-adopt-error-transfer-deferred-arm ()
   "AdoptHostWorkspaceError's `transfer_deferred' arm decodes with
 everything it carries."
@@ -2527,7 +2519,7 @@ declares."
   (should (equal (sort (zettel-workspace-test--generated-oneof-arms
                         "zettel/v1/endpoint_adopt_host_workspace.pb.go" "AdoptHostWorkspaceError")
                        #'string<)
-                 (sort (list "unknownWorkspace" "workspaceRefMismatch" "transferringAway" "notYetAdopted" "noTransferAnnounced" "participantNotExpected" "transferDeferred")
+                 (sort (list "unknownWorkspace" "workspaceRefMismatch" "transferringAway" "notYetAdopted" "noTransferAnnounced" "transferDeferred")
                        #'string<))))
 
 ;;;; ---- HostFault kinds (landing 4) --------------------------------------

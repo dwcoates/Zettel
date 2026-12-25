@@ -115,20 +115,20 @@ func TestAdoptWebAnswersNotYetAdoptedWhileAdoptionRuns(t *testing.T) {
 	}
 }
 
-// TestAdoptHostAnswersParticipantNotExpected pins the third rollout refusal: a
-// caller whose stream was not open at announcement.
-func TestAdoptHostAnswersParticipantNotExpected(t *testing.T) {
+// TestAdoptWebAnswersParticipantNotExpected pins the third rollout refusal: a
+// page whose stream was not open at announcement.
+func TestAdoptWebAnswersParticipantNotExpected(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	h.Rollout.adoptHostErr = rollout.ErrParticipantNotExpected
+	h.Rollout.adoptWebErr = rollout.ErrParticipantNotExpected
 
 	// Act.
-	resp, err := h.Client.AdoptHostWorkspace(context.Background(),
-		connect.NewRequest(&zettelv1.AdoptHostWorkspaceRequest{Workspace: ref()}))
+	resp, err := h.Client.AdoptWebWorkspace(context.Background(),
+		connect.NewRequest(&zettelv1.AdoptWebWorkspaceRequest{Workspace: ref()}))
 
 	// Assert.
 	if err != nil {
-		t.Fatalf("AdoptHostWorkspace: %v", err)
+		t.Fatalf("AdoptWebWorkspace: %v", err)
 	}
 	if resp.Msg.GetError().GetParticipantNotExpected() == nil {
 		t.Fatalf("result = %v, want participant_not_expected", resp.Msg.GetResult())

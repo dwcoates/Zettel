@@ -41,6 +41,10 @@ message AdoptHostWorkspaceSuccess {}
 // Arms derived from the daemon's refusal sites (landing 4, 2026-08-29).
 // Validation failures (unset field, UNSPECIFIED enum, blank string) are Connect InvalidArgument, never an arm.
 message AdoptHostWorkspaceError {
+  // participant_not_expected: Emacs may open a workspace's stream after the
+  // announcement and hear of its transfer there, so its adopt always waits for
+  // the adoption and is never refused as unexpected.
+  reserved 6;
   oneof cause {
     // The workspace id is not in the daemon's registry.
     AdoptHostWorkspaceUnknownWorkspace unknown_workspace = 1;
@@ -52,8 +56,6 @@ message AdoptHostWorkspaceError {
     AdoptHostWorkspaceNotYetAdopted not_yet_adopted = 4;
     // No transfer was announced for this workspace.
     AdoptHostWorkspaceNoTransferAnnounced no_transfer_announced = 5;
-    // The caller's stream was not open at announcement.
-    AdoptHostWorkspaceParticipantNotExpected participant_not_expected = 6;
     // This daemon refused to adopt the workspace mid-work, so the incumbent
     // took it back and keeps serving it until it is free. Nothing will change
     // here until then: the caller stays on the incumbent and adopts again
@@ -80,7 +82,6 @@ message AdoptHostWorkspaceNotYetAdopted {
   optional string address = 1;
 }
 message AdoptHostWorkspaceNoTransferAnnounced {}
-message AdoptHostWorkspaceParticipantNotExpected {}
 // The successor refused a mid-work adoption and the incumbent serves the
 // workspace until it is free; it carries nothing because the incumbent's next
 // `transferred` push, not this answer, says when and where to adopt. Distinct

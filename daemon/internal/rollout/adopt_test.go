@@ -4054,3 +4054,38 @@ func TestJoinOutlivesAShortageAtTheManifestsFirstRead(t *testing.T) {
 		t.Fatal("the headless workspace was never adopted")
 	}
 }
+
+// TestAnEmacsTheAnnouncementDidNotCountWaitsForTheAdoption pins an Emacs that
+// opened a workspace's stream just after the announcement: it joins the
+// adoption like any other, rather than being refused (four workspaces,
+// 2026-12-25), and fills no slot of its own.
+func TestAnEmacsTheAnnouncementDidNotCountWaitsForTheAdoption(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	ws, _ := h.workspace(t)
+	adopting := make(chan struct{})
+	release := make(chan struct{})
+	h.fleet.onAdopt = func(ids.WorkspaceID) { close(adopting); <-release }
+	arm(t, h, ws, Participants{Web: true})
+	<-adopting
+
+	// Act
+	answered := make(chan error, 1)
+	go func() { answered <- h.c.AdoptHost(context.Background(), ws) }()
+	select {
+	case err := <-answered:
+		t.Fatalf("AdoptHost answered %v while the adoption was still running", err)
+	default:
+	}
+	close(release)
+
+	// Assert
+	if err := <-answered; err != nil {
+		t.Fatalf("AdoptHost = %v, want the adoption's success", err)
+	}
+	h.c.mu.Lock()
+	defer h.c.mu.Unlock()
+	if e := h.c.rendezvous[ws]; e != nil && e.hostCalled {
+		t.Fatal("an uncounted Emacs filled the host's slot")
+	}
+}
