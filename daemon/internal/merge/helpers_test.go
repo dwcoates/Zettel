@@ -3208,6 +3208,10 @@ func (g *fakeGit) IsAncestor(_ context.Context, dir, ancestor, descendant string
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.tree != nil {
+		// A BRANCH IS ASKED OF BY NAME, as git resolves one.
+		if sha, ok := g.refs["refs/heads/"+ancestor]; ok {
+			ancestor = sha
+		}
 		return g.tree.holds(dir, ancestor, descendant), nil
 	}
 	if ancestor == "feature" {
