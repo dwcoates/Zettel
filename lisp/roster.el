@@ -2188,6 +2188,12 @@ caller asks `zettel-workspace-roster-drawn-tab-order' whether it is drawn."
   "Return ROSTER's selected workspace id, or nil when there is none."
   (plist-get (plist-get (plist-get roster :current) :workspace) :id))
 
+(defun zettel-workspace-roster--served-current-id ()
+  "Return the `current' id of the view the standing stream served, or nil.
+Nil too when that view selects nothing."
+  (and (zettel-workspace-roster--held-revision)
+       (zettel-workspace-roster--current-id zettel-workspace-roster-view)))
+
 (defun zettel-workspace-roster-selection ()
   "Return the one selection, as the workspace verbs act on it.
 THE DAEMON'S SELECTION IS THE ONE SELECTION, and a verb acting on \"the
@@ -2202,8 +2208,7 @@ own.  The answer is a plist:
     is the selected tab\='s name, nil while its tab is not open yet.
   - `(:arm :none :shown SHOWN)': no view the standing stream served names a
     selection (no daemon yet, or it selects nothing)."
-  (let* ((id (and (zettel-workspace-roster--held-revision)
-                  (zettel-workspace-roster--current-id zettel-workspace-roster-view)))
+  (let* ((id (zettel-workspace-roster--served-current-id))
          (name (and id (zettel-workspace--ws-by-ref-id id)))
          (shown (zettel-workspace--ws-current-name)))
     (cond
@@ -2218,8 +2223,7 @@ The pending request\='s while one is unanswered, else the standing roster\='s
 frame nor a tab name can: the selection of a tabless row is answered before
 its tab opens and the frame follows."
   (or (plist-get (zettel-workspace-host-pending-selection-ref) :id)
-      (and (zettel-workspace-roster--held-revision)
-           (zettel-workspace-roster--current-id zettel-workspace-roster-view))))
+      (zettel-workspace-roster--served-current-id)))
 
 (defun zettel-workspace-roster-selected-workspace ()
   "Return the settled selection's workspace name, or nil.

@@ -6960,6 +6960,22 @@ space's lead and a row with no tab are stops."
                        :fold-cover (list :cover (list :arm cover :value nil))))
                 hidden))))
 
+(ert-deftest zettel-workspace-test-roster-served-current-id-needs-a-served-view ()
+  "A view the standing stream has not served names no selection."
+  (pcase-dolist (`(,revision ,expected) '((1 "c") (nil nil)))
+    (cl-letf (((symbol-function 'zettel-workspace-roster--held-revision) (lambda () revision))
+              ((symbol-function 'zettel-workspace-roster--current-id) (lambda (_) "c")))
+      (should (equal (zettel-workspace-roster--served-current-id) expected)))))
+
+(ert-deftest zettel-workspace-test-roster-selection-readers-share-the-served-current-id ()
+  "Both selection readers take the served `current' from the one helper."
+  (cl-letf (((symbol-function 'zettel-workspace-roster--served-current-id) (lambda () "served"))
+            ((symbol-function 'zettel-workspace-host-pending-selection-ref) (lambda () nil))
+            ((symbol-function 'zettel-workspace--ws-by-ref-id) (lambda (id) (concat "ws-" id)))
+            ((symbol-function 'zettel-workspace--ws-current-name) (lambda () "ws-served")))
+    (should (equal (zettel-workspace-roster-selected-id) "served"))
+    (should (equal (plist-get (zettel-workspace-roster-selection) :ws) "ws-served"))))
+
 (ert-deftest zettel-workspace-test-roster-selected-id-prefers-the-pending-request ()
   "The selection is the unanswered request's, else the standing roster's."
   (pcase-dolist (`(,pending ,revision ,expected)
