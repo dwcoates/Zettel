@@ -123,6 +123,7 @@ import {
 import { tick, stopTicking } from "./ticking.js";
 import { REVEAL_ATTRIBUTE, syncSelectedEntry } from "./selected-entry.js";
 import { queryAll } from "../dom.js";
+import { firstTextDrawn } from "../first-text.js";
 import { FEED_ROW_SELECTOR, ROOT_ROWS_SELECTOR } from "./row-id.js";
 
 const log = createLogger("webapp.feed.feed");
@@ -552,6 +553,9 @@ export function mountFeed(
           return;
         }
         root.upsert(requireMessage(response.row, "WatchFeedResponse.row"));
+        // THE ONE PUSH CARRYING A TURN'S FIRST TEXT says when the shim got it,
+        // and its draw, just made, ends that latency (first-text.ts).
+        if (response.firstText !== undefined) firstTextDrawn(Number(response.firstText.receivedAtUnixMs));
       },
     });
   }

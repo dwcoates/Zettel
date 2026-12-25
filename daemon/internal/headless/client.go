@@ -5,19 +5,35 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"zettel/daemon/internal/childproc"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/envc"
+	"zettel/daemon/internal/inflight"
 )
 
+// execCall is one vendor process to run to its end.
+type execCall struct {
+	bin   string
+	args  []string
+	env   []string
+	stdin io.Reader
+	// started is called once the process runs.
+	started func()
+	// line is called with each line of its stdout as it is written.
+	line func(string)
+}
+
 // execFunc is the one exec site, as a seam so the client's own tests never
-// spawn anything. A failed run answers its error AND whatever it wrote to
-// stdout before failing, because a JSON run states its own failure there.
-type execFunc func(ctx context.Context, bin string, args []string, env []string, stdin string) (string, error)
+// spawn anything. It returns once the process has exited, answering why it
+// failed, its stderr included; ending ctx kills it.
+type execFunc func(ctx context.Context, call execCall) error
 
 // Client is the daemon's headless vendor runner: one guard, one binary, one
 // exec site.
@@ -28,22 +44,58 @@ type Client struct {
 	now   func() time.Time
 	// spend is told every vendor call a run made (SpendSink).
 	spend SpendSink
+	log   dlog.Logger
+
+	// exitBound and closeBound are the constants exitBound and collectBound,
+	// but in a test.
+	exitBound  time.Duration
+	closeBound time.Duration
+
+	// life is the lifetime every process runs under, ended by Close.
+	life    context.Context
+	endLife context.CancelCauseFunc
+	mu      sync.Mutex
+	closed  bool
+	// live counts the processes not collected yet. It is added to only under
+	// mu while closed is false, so Close's wait meets no later Add.
+	live sync.WaitGroup
 }
 
 // Bin reports the vendor binary this client execs.
 func (c *Client) Bin() string { return c.bin }
 
-// Run asks one headless question.
+// Run asks one headless question, and answers as soon as the run's result
+// line states the answer: the process is still exiting then, and is collected
+// behind the answer (process).
 //
 // The order is deliberate: the guard first, so a forbidden site never composes
 // argv at all; then the binary; then the bounded spawn. Every failure answers
 // an *Error carrying a closed-set cause, because the causes ride a refusal arm
 // to a client that renders them.
 func (c *Client) Run(ctx context.Context, req Request) (Response, error) {
+	if err := c.permit(req); err != nil {
+		return Response{}, err
+	}
+	p := newProcess(c, req)
+	p.asked = true
+	p.within(req.Timeout, errOverdue)
+	started := c.now()
+	if err := c.start(p, composeArgs(req, inputText), strings.NewReader(req.Prompt)); err != nil {
+		return Response{}, err
+	}
+	inflight.Go(func() { <-p.ended })
+	return p.await(ctx, started)
+}
+
+// permit answers why req may not reach the vendor. A request no caller may
+// write panics.
+func (c *Client) permit(req Request) error {
 	if req.Site == "" {
-		return Response{}, fmt.Errorf("headless: a run must name its vendor-guard site")
+		return fmt.Errorf("headless: a run must name its vendor-guard site")
 	}
 	switch {
+	case req.Timeout <= 0:
+		panic(fmt.Sprintf("headless: the run for site %q states no timeout", req.Site))
 	case req.Kind == KindInference && len(req.Tools) > 0:
 		panic(fmt.Sprintf("headless: an inference run for site %q named tools %v", req.Site, req.Tools))
 	case req.Kind == KindToolCalls && len(req.Tools) == 0:
@@ -59,14 +111,34 @@ func (c *Client) Run(ctx context.Context, req Request) (Response, error) {
 	// whole call path, and what makes a run with no binary named refuse.
 	if c.bin == DefaultBin {
 		if err := c.guard.Check(req.Site); err != nil {
-			return Response{}, &Error{Cause: CauseGuardRefused, Detail: err.Error()}
+			return &Error{Cause: CauseGuardRefused, Detail: err.Error()}
 		}
 	}
 	if c.bin == "" {
-		return Response{}, &Error{Cause: CauseNoBinary, Detail: "no vendor binary is configured"}
+		return &Error{Cause: CauseNoBinary, Detail: "no vendor binary is configured"}
 	}
+	return nil
+}
 
-	args := []string{"-p", "--output-format", streamFormat, "--verbose"}
+// inputFormat is how a process reads its question on stdin.
+type inputFormat int
+
+const (
+	// inputText is the question itself, to stdin's end.
+	inputText inputFormat = iota
+	// inputStreamJSON is one JSON message on a line (questionLine), which a
+	// process already started can wait for.
+	inputStreamJSON
+)
+
+// composeArgs is the argv of a process asked as req says: the same flags
+// whichever way its question is read, so the two forms ask the model alike.
+func composeArgs(req Request, input inputFormat) []string {
+	args := []string{"-p"}
+	if input == inputStreamJSON {
+		args = append(args, "--input-format", streamFormat)
+	}
+	args = append(args, "--output-format", streamFormat, "--verbose", "--include-partial-messages")
 	if req.Model != "" {
 		args = append(args, "--model", req.Model)
 	}
@@ -77,44 +149,30 @@ func (c *Client) Run(ctx context.Context, req Request) (Response, error) {
 	case KindInference:
 		args = append(args, "--tools", "", "--system-prompt", "")
 	}
-	args = append(args, pinnedArgs...)
+	return append(args, pinnedArgs...)
+}
 
-	env := os.Environ()
-	if req.ConfigDir != "" {
-		env = append(env, "CLAUDE_CONFIG_DIR="+req.ConfigDir)
+// Close ends every vendor process still running and waits for each to be
+// collected, so none outlives its owner's orderly exit. A run asked for after
+// it is refused. One not collected within the bound is recorded and left: the
+// owner is exiting, and the kill has been sent.
+func (c *Client) Close() {
+	c.mu.Lock()
+	c.closed = true
+	c.mu.Unlock()
+	c.endLife(errClosing)
+	collected := make(chan struct{})
+	inflight.Standing(func() {
+		c.live.Wait()
+		close(collected)
+	})
+	timer := time.NewTimer(c.closeBound)
+	defer timer.Stop()
+	select {
+	case <-collected:
+	case <-timer.C:
+		c.log.Error(opProcess, "a vendor process ended at the close was not collected in time", dlog.Context{"bound_ms": c.closeBound.Milliseconds()})
 	}
-
-	runCtx := ctx
-	if req.Timeout > 0 {
-		var cancel context.CancelFunc
-		runCtx, cancel = context.WithTimeout(ctx, req.Timeout)
-		defer cancel()
-	}
-
-	started := c.now()
-	stdout, err := c.exec(runCtx, c.bin, args, env, req.Prompt)
-	elapsed := c.now().Sub(started)
-	// EVERY CALL THE RUN MADE IS COUNTED, whether or not it answered: a run
-	// that failed after its calls still spent them.
-	result, calls, streamErr := readStream(stdout)
-	if len(calls) > 0 {
-		c.spend(effectiveConfigDir(req.ConfigDir), calls)
-	}
-	if err != nil {
-		// A DEADLINE IS ITS OWN CAUSE. exec reports a killed child as a plain
-		// exit failure, so the context is what distinguishes "the model took
-		// too long" from "the CLI fell over", and the two need different
-		// remedies.
-		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
-			return Response{}, &Error{Cause: CauseTimeout, Detail: err.Error()}
-		}
-		return Response{}, &Error{Cause: CauseExitStatus, Detail: err.Error() + exitAccount(result, stdout)}
-	}
-	text, err := resultOf(result, streamErr)
-	if err != nil {
-		return Response{}, &Error{Cause: CauseUnreadableEnvelope, Detail: err.Error()}
-	}
-	return Response{Text: text, Model: req.Model, Duration: elapsed}, nil
 }
 
 // effectiveConfigDir is the account root a run bills: the one it named, else
@@ -221,16 +279,16 @@ func exitAccount(result *envelope, stdout string) string {
 // execCLI is the production exec: a headless print run with the composed
 // question on stdin, so the question never rides an argv a process listing
 // would show.
-func execCLI(ctx context.Context, bin string, args, env []string, stdin string) (string, error) {
-	cmd := childproc.CommandContext(ctx, childproc.Stable, bin, args...) //nolint:gosec // daemon-resolved binary, never client input
-	cmd.Stdin = strings.NewReader(stdin)
-	cmd.Env = env
-	stdout, stderr, runErr, err := childproc.Run(cmd, nil)
+func execCLI(ctx context.Context, call execCall) error {
+	cmd := childproc.CommandContext(ctx, childproc.Stable, call.bin, call.args...) //nolint:gosec // daemon-resolved binary, never client input
+	cmd.Stdin = call.stdin
+	cmd.Env = call.env
+	stderr, runErr, err := childproc.RunLines(cmd, call.started, call.line)
 	if err != nil {
-		return "", fmt.Errorf("%s %s: %w", bin, strings.Join(args, " "), errors.Join(runErr, err))
+		return fmt.Errorf("%s %s: %w", call.bin, strings.Join(call.args, " "), errors.Join(runErr, err))
 	}
 	if runErr != nil {
-		return stdout, fmt.Errorf("%s %s: %w (stderr: %s)", bin, strings.Join(args, " "), runErr, strings.TrimSpace(stderr))
+		return fmt.Errorf("%s %s: %w (stderr: %s)", call.bin, strings.Join(call.args, " "), runErr, strings.TrimSpace(stderr))
 	}
-	return stdout, nil
+	return nil
 }

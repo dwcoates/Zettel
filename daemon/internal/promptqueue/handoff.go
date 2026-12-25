@@ -98,6 +98,7 @@ func (q *queue) SealMove(ctx context.Context, ws ids.WorkspaceID) (bounce.Handof
 	pending.sealed = true
 	q.mu.Unlock()
 	state.verdicts.Unlock()
+	q.unprepareMoved(ws)
 
 	requests := make([]bounce.Request, 0, len(carried))
 	for _, stage := range carried {

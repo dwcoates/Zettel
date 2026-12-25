@@ -192,21 +192,23 @@ describe("the side query's call sites", () => {
     expect(asked).toBe(1);
   });
 
-  it("counts every call the query makes as a side query's, under the cause its caller names", async () => {
+  it("counts every call the query makes as a side query's, under the cause its caller names, with the output it ended with", async () => {
     // Arrange
     const query = new ScriptedQuery();
     query.emit(initMessage({ model: "claude-sonnet-5" }));
+    query.emit({ type: "stream_event", parent_tool_use_id: null, event: { type: "message_start", message: { id: "msg_side" } } } as never);
     query.emit({
       type: "assistant",
-      message: { id: "msg_side", model: "claude-sonnet-5", content: [], usage: { input_tokens: 4, output_tokens: 7, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      message: { id: "msg_side", model: "claude-sonnet-5", content: [], usage: { input_tokens: 4, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
     } as never);
+    query.emit({ type: "stream_event", parent_tool_use_id: null, event: { type: "message_delta", usage: { output_tokens: 7 } } } as never);
     query.emit(resultMessage("r-1", { output_tokens: 7 }));
     const ledger = new VendorSpendLedger();
     // Act
     await askSideQuery(scripted(query).build, "question", spendOf(ledger));
     // Assert
-    expect(ledger.snapshot().map((e) => [e.agent, e.cause, e.calls])).toEqual([
-      [conversationv1.VendorCallAgent.SIDE_QUERY, conversationv1.VendorCallCause.COMPACTION, 1n],
+    expect(ledger.snapshot().map((e) => [e.agent, e.cause, e.calls, e.tokens?.output])).toEqual([
+      [conversationv1.VendorCallAgent.SIDE_QUERY, conversationv1.VendorCallCause.COMPACTION, 1n, 7n],
     ]);
   });
 });

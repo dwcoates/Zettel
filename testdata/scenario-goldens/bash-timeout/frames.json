@@ -509,7 +509,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "The command timed out and"
+                "newMarkdown": "The command timed out and",
+                "firstTextReceivedAtUnixMs": "1800000000008"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"zettel/logging/logsite"
 	conversationv1 "zettel/proto/conversation/v1"
@@ -12,6 +13,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/sessioncommand"
 	"zettel/daemon/internal/wsm"
 )
@@ -475,6 +477,10 @@ func (q *queue) deliverHeld(ctx context.Context, d *delivery, held wsm.HeldPromp
 	if parked, err := q.holdAtStandingGate(ctx, ws, held.Turn, log); parked || err != nil {
 		return false, err
 	}
+	// asked is when the delivery asked for the session, the start of the
+	// prompt's wait for one that is not up (noteSessionWait).
+	asked := q.deps.Now()
+	broughtUp := false
 	sender, ok := q.deps.Client(ws)
 	if !ok {
 		// A HIBERNATED SESSION IS IDLE, NOT DEAD. The hold that a hibernation
@@ -493,7 +499,7 @@ func (q *queue) deliverHeld(ctx context.Context, d *delivery, held wsm.HeldPromp
 		}
 		if !revived {
 			log.Warn(opDeliver, "the workspace has no session to deliver the hold to", dlog.Context{"cause": causeNotRevived})
-			return false, q.undelivered(ctx, ws, held.Turn, wsm.HoldReconnect, noSession(causeNotRevived), log)
+			return false, q.undelivered(ctx, ws, held, asked, wsm.HoldReconnect, noSession(causeNotRevived), log)
 		}
 		// THE REVIVAL MAY HAVE PARKED AT THE GATE, which leaves no shim.
 		if parked, err := q.holdAtStandingGate(ctx, ws, held.Turn, log); parked || err != nil {
@@ -501,13 +507,17 @@ func (q *queue) deliverHeld(ctx context.Context, d *delivery, held wsm.HeldPromp
 		}
 		if sender, ok = q.deps.Client(ws); !ok {
 			log.Error(opDeliver, "the revived workspace still has no session to deliver the hold to", dlog.Context{"cause": causeNoShimAfterRevival})
-			return false, q.undelivered(ctx, ws, held.Turn, wsm.HoldReconnect, noSession(causeNoShimAfterRevival), log)
+			return false, q.undelivered(ctx, ws, held, asked, wsm.HoldReconnect, noSession(causeNoShimAfterRevival), log)
 		}
+		broughtUp = true
 	}
 	watcher, ok := q.deps.Watcher(ws)
 	if !ok {
 		log.Warn(opDeliver, "the workspace has no session watcher", dlog.Context{"cause": causeNoWatcher})
-		return false, q.undelivered(ctx, ws, held.Turn, wsm.HoldReconnect, noSession(causeNoWatcher), log)
+		return false, q.undelivered(ctx, ws, held, asked, wsm.HoldReconnect, noSession(causeNoWatcher), log)
+	}
+	if broughtUp && held.Act == nil {
+		q.deps.Stages.ObservePromptStage(promptstage.SessionWait, q.deps.Now().Sub(asked))
 	}
 
 	sub := submissionOf(held)
@@ -551,10 +561,14 @@ func (q *queue) deliverHeld(ctx context.Context, d *delivery, held wsm.HeldPromp
 
 // undelivered answers CAUSE for an entry no session could take, after putting
 // it back on the hold that waits for the session (KIND), so the session coming
-// up delivers it. The failure is still the caller's to record: this keeps the
-// entry from being stranded, never the error from being said.
-func (q *queue) undelivered(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, kind wsm.HoldKind, cause error, log dlog.Logger) error {
-	if err := q.reholdForSession(ctx, ws, turn, kind, log); err != nil {
+// up delivers it, and times a prompt's wait for that from ASKED. The failure is
+// still the caller's to record: this keeps the entry from being stranded, never
+// the error from being said.
+func (q *queue) undelivered(ctx context.Context, ws ids.WorkspaceID, held wsm.HeldPrompt, asked time.Time, kind wsm.HoldKind, cause error, log dlog.Logger) error {
+	if held.Act == nil {
+		q.noteSessionWait(ws, held.Turn, asked)
+	}
+	if err := q.reholdForSession(ctx, ws, held.Turn, kind, log); err != nil {
 		return errors.Join(cause, err)
 	}
 	log.Info(opDeliver, "the undelivered entry is back on its hold; the session coming up delivers it", dlog.Context{"hold": kind.String()})

@@ -446,7 +446,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Stopped the "
+                "newMarkdown": "Stopped the ",
+                "firstTextReceivedAtUnixMs": "1800000000008"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

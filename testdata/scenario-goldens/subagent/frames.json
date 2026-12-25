@@ -1041,7 +1041,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "The subagent r"
+                "newMarkdown": "The subagent r",
+                "firstTextReceivedAtUnixMs": "1800000000015"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

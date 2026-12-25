@@ -18,6 +18,7 @@ import (
 	"os"
 	"time"
 
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/vendorcall"
 )
@@ -82,7 +83,9 @@ type Request struct {
 	ConfigDir string
 	// Prompt is the composed question. It rides stdin.
 	Prompt string
-	// Timeout bounds the run. Zero leaves the bound to ctx alone.
+	// Timeout bounds the run, from the question to the process's exit.
+	// Required: the process outlives the answer it gives (Client.Run), so no
+	// caller's context bounds it, and a run that states none panics.
 	Timeout time.Duration
 	// Kind is what the run may do: KindInference or KindToolCalls. Required:
 	// every headless call states which kind it is, and one that states none
@@ -123,7 +126,7 @@ type Response struct {
 	// Model is the model the request asked for, echoed so a caller logging the
 	// answer does not have to hold the constant twice.
 	Model string
-	// Duration is how long the run took, wall clock.
+	// Duration is how long the answer took from the question, wall clock.
 	Duration time.Duration
 }
 
@@ -185,12 +188,48 @@ type Runner interface {
 	Bin() string
 }
 
+// Preparer is a Runner that can also start a process ahead of its question.
+type Preparer interface {
+	Runner
+	// Prepare starts one vendor process to be asked one question later, as
+	// REQ says but for its Prompt, which is empty: the question is not known
+	// yet, and one that is belongs to Run. It answers at once; a process that
+	// cannot start is one that Ended.
+	Prepare(req Request) (Prepared, error)
+}
+
+// Prepared is one vendor process started ahead of its question. It takes ONE
+// question or is discarded, never both and never twice, so nothing one
+// question said can reach another's answer; a caller that breaks that is a
+// bug, and panics.
+type Prepared interface {
+	// Ask hands the process its question and answers as Run does. A process
+	// that ended before it took the question answers ErrEndedUnasked: the
+	// model was never asked, so the caller may ask another process.
+	Ask(ctx context.Context, prompt string) (Response, error)
+	// Discard ends the process unasked. It returns at once.
+	Discard()
+	// Ended is closed once the process has exited, for whatever reason.
+	Ended() <-chan struct{}
+}
+
+// ErrEndedUnasked is Ask's answer for a process that ended before it took the
+// question. The client has recorded why it ended.
+var ErrEndedUnasked = errors.New("headless: the prepared vendor process ended before it took its question")
+
 // New builds the production client. bin empty resolves through ResolveBin.
-func New(guard envc.VendorGuard, bin string, spend SpendSink) *Client {
+// log records what no caller is told: a process that failed after its answer
+// was used, or ended while it waited for a question.
+func New(guard envc.VendorGuard, bin string, spend SpendSink, log dlog.Logger) *Client {
 	if spend == nil {
 		panic("headless: a client needs the spend sink every run's vendor calls are counted into")
 	}
-	return &Client{guard: guard, bin: ResolveBin(bin), exec: execCLI, now: time.Now, spend: spend}
+	if log == nil {
+		panic("headless: a client needs a logger")
+	}
+	c := &Client{guard: guard, bin: ResolveBin(bin), exec: execCLI, now: time.Now, spend: spend, log: log, exitBound: exitBound, closeBound: collectBound}
+	c.life, c.endLife = context.WithCancelCause(context.Background())
+	return c
 }
 
 // SpendSink is told the vendor calls one run made, billed to configDir. The

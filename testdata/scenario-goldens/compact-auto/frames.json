@@ -351,7 +351,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "The conversation was co"
+                "newMarkdown": "The conversation was co",
+                "firstTextReceivedAtUnixMs": "1800000000008"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

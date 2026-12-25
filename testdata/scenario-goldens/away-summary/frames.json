@@ -317,7 +317,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Recapped what happened"
+                "newMarkdown": "Recapped what happened",
+                "firstTextReceivedAtUnixMs": "1800000000006"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

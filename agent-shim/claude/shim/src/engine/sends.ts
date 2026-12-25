@@ -274,6 +274,13 @@ export function isTopLevelReply(message: SdkMessage): boolean {
   return message.type === "system" && message.subtype === "thinking_tokens";
 }
 
+/** A fragment of the main agent's own response text that says something. */
+function isTopLevelText(message: SdkMessage): boolean {
+  if (message.type !== "stream_event" || spawningCallOfMessage(message) !== undefined) return false;
+  const { event } = message;
+  return event.type === "content_block_delta" && event.delta.type === "text_delta" && event.delta.text !== "";
+}
+
 /**
  * THE LEDGER: the shim's open sends, and the vendor turn now running.
  *
@@ -295,6 +302,13 @@ export class SendLedger {
    * vendor, monotonic ms: its registration, then its `started`.
    */
   private awaitingFirstReply = new Map<string, number>();
+  /**
+   * The prompts whose turn has streamed no response text yet
+   * ({@link takeFirstText}). NOT CARRIED to the shim that replaces this one: a
+   * prompt in flight across a replacement is not timed, rather than timed from
+   * text that may be its second.
+   */
+  private readonly awaitingFirstText = new Set<string>();
   /** Answered or forgotten sends, oldest first, bounded by {@link RETIRED_SENDS_REMEMBERED}. */
   private retired = new Map<string, Send>();
   /** A batch member's uuid -> the uuid of the batch's first send ({@link batched}). */
@@ -335,7 +349,10 @@ export class SendLedger {
     }
     this.retired.delete(send.uuid);
     this.open.set(send.uuid, send);
-    if (!send.keepalive) this.awaitingFirstReply.set(send.uuid, this.monoMs());
+    if (!send.keepalive) {
+      this.awaitingFirstReply.set(send.uuid, this.monoMs());
+      this.awaitingFirstText.add(send.uuid);
+    }
     LOGGER.debug(
       { turn_id: send.turnId, client_uuid: send.uuid, keepalive: send.keepalive, open_sends: this.open.size },
       "a send was registered under the client uuid the vendor will echo",
@@ -504,6 +521,19 @@ export class SendLedger {
     this.running = UNSTATED;
     if (turn.kind === "send" && this.open.delete(turn.send.uuid)) this.retire(turn.send);
     return { turn, openedVendorTurn, absorbed, dropped: [], ended: true };
+  }
+
+  /**
+   * Whether `message` carries the first response text of the running prompt's
+   * turn, true once per prompt. Asked after {@link attribute} of the same
+   * message. The shim's own keep-alive and a turn the vendor started answer no
+   * prompt, so neither has one.
+   */
+  takeFirstText(message: SdkMessage): boolean {
+    if (this.running.kind !== "send" || !this.awaitingFirstText.has(this.running.send.uuid)) return false;
+    if (!isTopLevelText(message)) return false;
+    this.awaitingFirstText.delete(this.running.send.uuid);
+    return true;
   }
 
   /** Whether a frame's stamps name a remote prompt and none of the shim's sends. */
@@ -759,6 +789,7 @@ export class SendLedger {
   private retire(send: Send): void {
     // A send that ended without a reply is never timed.
     this.awaitingFirstReply.delete(send.uuid);
+    this.awaitingFirstText.delete(send.uuid);
     this.startedByVendor.delete(send.uuid);
     this.retired.delete(send.uuid);
     this.retired.set(send.uuid, send);

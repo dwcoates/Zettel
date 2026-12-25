@@ -20,6 +20,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/netstate"
 	"zettel/daemon/internal/promptorigin"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
@@ -1796,7 +1797,34 @@ type scriptedJudge struct {
 	// end and answer that context's cause, after closing entered: a verdict
 	// in flight across the exit's Drain.
 	untilEnded bool
+	// readied is every Prepare, Unprepare and Close, in order.
+	readied []string
+	// onPrepare, when set, runs inside each Prepare.
+	onPrepare func()
 }
+
+func (j *scriptedJudge) note(what string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	j.readied = append(j.readied, what)
+}
+
+func (j *scriptedJudge) notes() []string {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return append([]string(nil), j.readied...)
+}
+
+func (j *scriptedJudge) Prepare(ws ids.WorkspaceID, turn ids.TurnID) {
+	j.note("prepare " + string(ws) + " " + string(turn))
+	if j.onPrepare != nil {
+		j.onPrepare()
+	}
+}
+
+func (j *scriptedJudge) Unprepare(turn ids.TurnID) { j.note("unprepare " + string(turn)) }
+
+func (j *scriptedJudge) Close() { j.note("close") }
 
 func (j *scriptedJudge) Judge(ctx context.Context, running, incoming string) (classifier.Verdict, error) {
 	j.mu.Lock()
@@ -1852,6 +1880,31 @@ func (j *scriptedJudge) questions() [][2]string {
 	return out
 }
 
+// observedVerdict is one ObserveVerdict call.
+type observedVerdict struct {
+	process classifier.Process
+	failed  bool
+	took    time.Duration
+}
+
+// fakeVerdicts records every verdict timed (Deps.Verdicts).
+type fakeVerdicts struct {
+	mu   sync.Mutex
+	seen []observedVerdict
+}
+
+func (f *fakeVerdicts) ObserveVerdict(process classifier.Process, failed bool, took time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.seen = append(f.seen, observedVerdict{process, failed, took})
+}
+
+func (f *fakeVerdicts) observed() []observedVerdict {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]observedVerdict(nil), f.seen...)
+}
+
 // fakeSubmissions records every origin Submit counted (Deps.Submissions).
 type fakeSubmissions struct {
 	mu      sync.Mutex
@@ -1868,6 +1921,31 @@ func (f *fakeSubmissions) counted() []conversationv1.PromptOrigin {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]conversationv1.PromptOrigin(nil), f.origins...)
+}
+
+// observedStage is one prompt stage measured.
+type observedStage struct {
+	stage promptstage.Stage
+	took  time.Duration
+}
+
+// fakeStages records every prompt stage observed (Deps.Stages).
+type fakeStages struct {
+	mu  sync.Mutex
+	got []observedStage
+}
+
+func (f *fakeStages) ObservePromptStage(stage promptstage.Stage, took time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.got = append(f.got, observedStage{stage, took})
+}
+
+// observed answers every stage observed so far, in order.
+func (f *fakeStages) observed() []observedStage {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]observedStage(nil), f.got...)
 }
 
 // noteRecorder records the drain refusals reported to the controller.
@@ -1919,9 +1997,13 @@ type harness struct {
 	drain   *noteRecorder
 	// submissions is what Submit counted.
 	submissions *fakeSubmissions
-	banners     *fakeTurnBanners
-	commits     *fakeRecounter
-	clocks      *fakeCacheClocks
+	// verdicts is what the classifier answers timed.
+	verdicts *fakeVerdicts
+	// stages is what the queue, and a submission timed onto it, measured.
+	stages  *fakeStages
+	banners *fakeTurnBanners
+	commits *fakeRecounter
+	clocks  *fakeCacheClocks
 	// reviveCauses are the start causes the revivals stated.
 	reviveCauses []shimlife.StartCause
 	// settingsStarts are the instants SettingsStarted was told of.
@@ -1991,6 +2073,8 @@ func newHarness(t *testing.T) *harness {
 		network:     &fakeNetwork{},
 		drain:       &noteRecorder{},
 		submissions: &fakeSubmissions{},
+		verdicts:    &fakeVerdicts{},
+		stages:      &fakeStages{},
 		banners:     &fakeTurnBanners{},
 		commits:     &fakeRecounter{},
 		clocks:      &fakeCacheClocks{},
@@ -2018,6 +2102,8 @@ func newHarness(t *testing.T) *harness {
 		Leases:      h.leases,
 		Merges:      h.leases,
 		Submissions: h.submissions,
+		Verdicts:    h.verdicts,
+		Stages:      h.stages,
 		Holds:       h.holds,
 		Client:      func(ids.WorkspaceID) (Sender, bool) { return h.sender, !h.noSession && !h.clientReaped },
 		Revive: func(ctx context.Context, _ ids.WorkspaceID) error {
@@ -2124,6 +2210,14 @@ func submission(turn ids.TurnID, text string) Submission {
 		Said:   userSaid(text),
 		Origin: conversationv1.PromptOrigin_PROMPT_ORIGIN_USER_SENT,
 	}
+}
+
+// timedSubmission is submission's prompt with a stage timer recording to the
+// harness, started now, as a SubmitPrompt hands it over.
+func (h *harness) timedSubmission(turn ids.TurnID, text string) Submission {
+	sub := submission(turn, text)
+	sub.Stages = promptstage.Start(h.stages, h.q.deps.Now)
+	return sub
 }
 
 // theSender is the workspace agentSubmission's prompts are sent by.

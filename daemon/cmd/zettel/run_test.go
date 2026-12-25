@@ -2778,7 +2778,8 @@ func TestEveryHTTP1AnswerClosesItsConnection(t *testing.T) {
 
 // TestCloseRosterChangersRunsItsStepsInOrder pins the 2026-11-25 exit that
 // wrote a roster status edge against the closed state client: the roster
-// settles after the banners close and before its durable writers do, and a
+// settles after the banners close and before its durable writers do. The
+// headless processes end after the banners, whose summaries ask them. A
 // step the graph left nil is skipped as its neighbors are.
 func TestCloseRosterChangersRunsItsStepsInOrder(t *testing.T) {
 	tests := []struct {
@@ -2786,9 +2787,10 @@ func TestCloseRosterChangersRunsItsStepsInOrder(t *testing.T) {
 		nilStep string
 		want    string
 	}{
-		{name: "the roster settles after the banners and before its writes close", want: "close_watchers close_banners settle_roster close_roster_writes"},
-		{name: "a nil settle is skipped", nilStep: "settle_roster", want: "close_watchers close_banners close_roster_writes"},
-		{name: "a nil banner close is skipped", nilStep: "close_banners", want: "close_watchers settle_roster close_roster_writes"},
+		{name: "the roster settles after the banners and before its writes close", want: "close_watchers close_banners close_headless settle_roster close_roster_writes"},
+		{name: "a nil settle is skipped", nilStep: "settle_roster", want: "close_watchers close_banners close_headless close_roster_writes"},
+		{name: "a nil banner close is skipped", nilStep: "close_banners", want: "close_watchers close_headless settle_roster close_roster_writes"},
+		{name: "a nil headless close is skipped", nilStep: "close_headless", want: "close_watchers close_banners settle_roster close_roster_writes"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2803,6 +2805,7 @@ func TestCloseRosterChangersRunsItsStepsInOrder(t *testing.T) {
 			built := &graph{
 				CloseWatchers:     record("close_watchers"),
 				CloseBanners:      record("close_banners"),
+				CloseHeadless:     record("close_headless"),
 				SettleRoster:      record("settle_roster"),
 				CloseRosterWrites: record("close_roster_writes"),
 			}

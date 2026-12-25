@@ -53,6 +53,7 @@ import (
 	"zettel/daemon/internal/popuprelay"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
@@ -1468,6 +1469,9 @@ type fakePrompts struct {
 	lastWorkspace ids.WorkspaceID
 	// submits counts the submissions.
 	submits int
+	// laps are the stages every submission's timer is lapped through, as the
+	// handler and its queue do.
+	laps []promptstage.Stage
 	// threadSubmissions records every SubmitThreadQuestion.
 	threadSubmissions []threadSubmission
 }
@@ -1481,12 +1485,40 @@ type threadSubmission struct {
 	ask    *wsm.ThreadAsk
 }
 
-func (f *fakePrompts) SubmitThreadQuestion(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, ask *wsm.ThreadAsk) (prompthandler.Outcome, error) {
+// lap laps ctx's stage timer through every scripted stage.
+func (f *fakePrompts) lap(ctx context.Context) {
+	stages, _ := prompthandler.TakeStages(ctx)
+	for _, stage := range f.laps {
+		stages.Lap(stage)
+	}
+}
+
+// fakeStages records every prompt stage observed, by name.
+type fakeStages struct {
+	mu  sync.Mutex
+	got []promptstage.Stage
+}
+
+func (f *fakeStages) ObservePromptStage(stage promptstage.Stage, _ time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.got = append(f.got, stage)
+}
+
+// observed answers every stage observed so far, in order.
+func (f *fakeStages) observed() []promptstage.Stage {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]promptstage.Stage(nil), f.got...)
+}
+
+func (f *fakePrompts) SubmitThreadQuestion(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, ask *wsm.ThreadAsk) (prompthandler.Outcome, error) {
 	f.threadSubmissions = append(f.threadSubmissions, threadSubmission{ws, said, key, origin, ask})
+	f.lap(ctx)
 	return f.outcome, f.err
 }
 
-func (f *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (f *fakePrompts) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
 	f.lastWorkspace = ws
 	f.lastSaid = said
 	f.lastKey = key
@@ -1494,6 +1526,7 @@ func (f *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conver
 	f.lastDelivery = delivery
 	f.lastOrigin = origin
 	f.submits++
+	f.lap(ctx)
 	return f.outcome, f.err
 }
 
@@ -1532,6 +1565,10 @@ type fakeQueue struct {
 	dropErr    error
 	released   []ids.TurnID
 	dropped    []ids.TurnID
+	// typedIn is every workspace a composer edit was told of, in order;
+	// typedMu guards it, since the calls come off the handlers' goroutines.
+	typedMu sync.Mutex
+	typedIn []ids.WorkspaceID
 
 	// beginErr, commitErr and cancelErr answer the edit's three steps.
 	beginErr  error
@@ -1574,6 +1611,12 @@ type fakeQueue struct {
 	heldRollBackOK    bool
 	heldRollBackErr   error
 	heldRollBackCalls int
+}
+
+func (q *fakeQueue) ComposerEdited(ws ids.WorkspaceID) {
+	q.typedMu.Lock()
+	defer q.typedMu.Unlock()
+	q.typedIn = append(q.typedIn, ws)
 }
 
 // rollBackCall is one fakeQueue.RollBack call's since and drop.
@@ -3043,6 +3086,8 @@ type harness struct {
 	Creates  *creategate.Gate
 	Retarget *fakeRetarget
 	Prompts  *fakePrompts
+	// Stages is what every SubmitPrompt recorded of its stages.
+	Stages   *fakeStages
 	Chat     *fakeChat
 	Gathers  *fakeGathers
 	Queue    *fakeQueue
@@ -3238,6 +3283,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		Creates:    creategate.New(),
 		Retarget:   &fakeRetarget{},
 		Prompts:    &fakePrompts{},
+		Stages:     &fakeStages{},
 		Turns:      &fakeTurns{},
 		Queue:      &fakeQueue{},
 		Merge:      &fakeMerge{},
@@ -3305,6 +3351,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	deps := Deps{
 		AccountRootFor:    h.accountRootFor,
 		Notices:           h.Notices,
+		PromptStages:      h.Stages,
 		DeployConfig:      lifecycleconfig.OnDisk{},
 		Tests:             h.Tests,
 		SubagentMakers:    h.Makers,

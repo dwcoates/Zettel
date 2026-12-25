@@ -469,7 +469,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Searched the web and "
+                "newMarkdown": "Searched the web and ",
+                "firstTextReceivedAtUnixMs": "1800000000008"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

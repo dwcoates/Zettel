@@ -48,6 +48,7 @@ func (r *resolver) OnActivity(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 	s := r.state(ws)
 	defer s.placingEntry(place)()
 	defer s.drawingEntry(turn)()
+	defer s.dropFirstText()
 	r.drawActivity(s, agent, act, nil)
 }
 

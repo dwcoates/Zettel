@@ -91,14 +91,17 @@ func behindActNeverClassified(log dlog.Logger, held ids.TurnID, ahead wsm.HeldPr
 // judgeQueued asks the classifier about SUB against the queued prompt AHEAD,
 // then settles the verdict. Asynchronous, like every judgement.
 func (q *queue) judgeQueued(ctx context.Context, sub Submission, ahead wsm.HeldPrompt, epoch uint64, log dlog.Logger) {
-	verdict, err := q.deps.Judge.Judge(ctx, saidText(ahead.Said), saidText(sub.Said))
+	verdict, fields, err := q.askJudge(ctx, saidText(ahead.Said), saidText(sub.Said))
 	if q.exitCutVerdict(ctx, sub, log) {
 		return
 	}
+	fields["turn"], fields["ahead_turn"] = string(sub.Turn), string(ahead.Turn)
 	if err != nil {
-		log.Error(opClassify, "the classifier failed on a prompt behind a queued prompt; it waits its turn", dlog.Context{
-			"turn": string(sub.Turn), "ahead_turn": string(ahead.Turn), "cause": err.Error(),
-		})
+		if q.networkFailedJudge(ctx, err, fields) {
+			log.Info(opClassify, "the classifier failed on a prompt behind a queued prompt because this machine cannot reach the network; it waits its turn", fields)
+		} else {
+			log.Error(opClassify, "the classifier failed on a prompt behind a queued prompt; it waits its turn", fields)
+		}
 		q.settleQueued(ctx, sub, ahead, epoch, wsm.Classification{
 			Arm:    wsm.ArmHoldForTurnEnd,
 			Reason: "the classifier could not decide, so the prompt waits its turn",
@@ -106,6 +109,7 @@ func (q *queue) judgeQueued(ctx context.Context, sub Submission, ahead wsm.HeldP
 		}, classifier.RouteQueue, log)
 		return
 	}
+	log.Info(opClassify, "the classifier routed the prompt behind a queued prompt", fields)
 	q.settleQueued(ctx, sub, ahead, epoch, wsm.Classification{
 		Arm: routeArm(verdict.Route), Reason: verdict.Reason, At: q.deps.Now(),
 	}, verdict.Route, log)

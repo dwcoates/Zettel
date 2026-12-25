@@ -389,7 +389,7 @@ else
 fi
 if grep -q '| page boot to first feed paint | 300ms | 1 | 450ms |' <<<"$report" &&
     grep -q '| workspace open (tab opened to session up) | 300ms | 1 | 200ms |' <<<"$report" &&
-    grep -q '| prompt echo (submit to the prompt drawn) | 100ms | 1 | 250ms |' <<<"$report"; then
+    grep -q '| prompt echo (send command to the prompt drawn) | 100ms | 1 | 250ms |' <<<"$report"; then
     pass "page boot, workspace open and prompt echo are each paired off their own edges"
 else
     fail "page boot, workspace open and prompt echo are each paired off their own edges" "$report"

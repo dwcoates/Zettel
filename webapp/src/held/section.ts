@@ -64,6 +64,7 @@ import { installClickExpand } from "../expand.js";
 import { refreshHasMore } from "../feed/bubble-more.js";
 import { stopTicking } from "../feed/ticking.js";
 import { flashFoldedInto, showFolding } from "./fold-motion.js";
+import { heldPromptDrawn } from "../prompt-echo.js";
 
 const log = createLogger("webapp.held.section");
 
@@ -238,8 +239,13 @@ export function mountHeldSection(host: HTMLElement, ctx: AppContext, deps: HeldS
     // every card the push landed, since each parks at the same tail. An
     // editor ingress card is the prompt the person just sent while the daemon
     // was out of reach, so it parks as a held prompt does.
+    const landedTurns = heldTurns(host).filter((turn) => !before.includes(turn));
+    // A HELD PROMPT'S ECHO ENDS AT ITS CARD'S FIRST DRAW (prompt-echo.ts); an
+    // editor ingress card stands for a prompt the daemon has not taken, so it
+    // has no turn to time.
+    for (const turn of landedTurns) heldPromptDrawn(turn);
     const landed = [
-      ...heldTurns(host).filter((turn) => !before.includes(turn)),
+      ...landedTurns,
       ...editorKeys(host).filter((key) => !editorBefore.includes(key)),
     ];
     if (landed.length === 0) return;

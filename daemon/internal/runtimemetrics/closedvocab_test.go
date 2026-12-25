@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/pageheld"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
@@ -47,6 +48,7 @@ func TestEveryClosedVocabularySeriesSharesTheHelper(t *testing.T) {
 	// Act
 	sizes := map[string][2]int{
 		PromptsSubmittedName:  {len(s.prompts.byOrigin.children), len(s.prompts.byOrigin.children)},
+		ClassifierVerdictName: {len(s.verdicts.byAnswer.children), 2 * len(classifier.Processes)},
 		WorkspacesVisibleName: {len(s.visibility.byReason.children), len(wsm.VisibilityReasonsAll)},
 		ResultsReadName:       {len(s.visibility.byReader.children), len(sidebar.ResultReadersAll)},
 		PageLoadsName:         {len(s.pages.byLoad.children), len(pageheld.LoadReasons)},
@@ -56,6 +58,7 @@ func TestEveryClosedVocabularySeriesSharesTheHelper(t *testing.T) {
 	}
 	metrics := map[string]string{
 		PromptsSubmittedName:  s.prompts.byOrigin.metric,
+		ClassifierVerdictName: s.verdicts.byAnswer.metric,
 		WorkspacesVisibleName: s.visibility.byReason.metric,
 		ResultsReadName:       s.visibility.byReader.metric,
 		PageLoadsName:         s.pages.byLoad.metric,

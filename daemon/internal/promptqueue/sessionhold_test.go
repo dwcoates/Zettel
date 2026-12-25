@@ -3,13 +3,16 @@ package promptqueue
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -566,4 +569,236 @@ func TestANoticeSentToAGateWithNoShimWaitsThereWithNoRevival(t *testing.T) {
 	}
 	waitsUnder(t, h, "t1", wsm.WaitColdGate)
 	noHolds(t, h)
+}
+
+// sessionWaits answers every session wait measured.
+func sessionWaits(h *harness) []time.Duration {
+	var waits []time.Duration
+	for _, o := range h.stages.observed() {
+		if o.stage == promptstage.SessionWait {
+			waits = append(waits, o.took)
+		}
+	}
+	return waits
+}
+
+func TestAPromptsWaitForItsSessionIsMeasuredWhenTheSessionComesUp(t *testing.T) {
+	const waited = 3 * time.Second
+	// held is t1 held on a session that does not serve, which then comes up.
+	submitted := func(t *testing.T, h *harness) {
+		t.Helper()
+		if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
+			t.Fatalf("Submit: %v", err)
+		}
+	}
+	comesUp := func(h *harness) {
+		h.elapsed.Add(int64(waited))
+		h.notStarted = false
+		h.q.ReleaseReconnectHolds(theWorkspace)
+	}
+	tests := []struct {
+		name string
+		act  func(*testing.T, *harness)
+		want []time.Duration
+	}{
+		{
+			name: "a session starting",
+			act: func(t *testing.T, h *harness) {
+				h.notStarted = true
+				submitted(t, h)
+				comesUp(h)
+			},
+			want: []time.Duration{waited},
+		},
+		{
+			name: "a session the prompt itself revived",
+			act: func(t *testing.T, h *harness) {
+				h.noSession = true
+				h.reviveHook = func() {
+					h.elapsed.Add(int64(waited))
+					h.noSession = false
+				}
+				submitted(t, h)
+				h.waitRevivals()
+			},
+			want: []time.Duration{waited},
+		},
+		{
+			name: "a standing prompt whose delivery found no session",
+			act: func(t *testing.T, h *harness) {
+				strandedRow(t, h, "t1")
+				sub := submission("t1", "hello")
+				sub.fromHold = true
+				if _, err := h.q.holdUntilReconnect(context.Background(), sub, h.log.Global()); err != nil {
+					t.Fatalf("holdUntilReconnect: %v", err)
+				}
+				comesUp(h)
+			},
+			want: []time.Duration{waited},
+		},
+		{
+			name: "a prompt whose delivery brought the session up",
+			act: func(t *testing.T, h *harness) {
+				h.noSession = true
+				strandedRow(t, h, "t1")
+				h.reviveHook = func() {
+					h.elapsed.Add(int64(waited))
+					h.noSession = false
+				}
+				d := h.q.lockDelivery(theWorkspace)
+				defer d.unlock()
+				if sent, err := h.q.deliverHeld(context.Background(), d, h.db.hold("t1"), h.log.Global()); !sent || err != nil {
+					t.Fatalf("deliverHeld = (%v, %v), want t1 sent", sent, err)
+				}
+			},
+			want: []time.Duration{waited},
+		},
+		{
+			name: "a prompt whose delivery found no session watcher",
+			act: func(t *testing.T, h *harness) {
+				h.noWatcher = true
+				strandedRow(t, h, "t1")
+				d := h.q.lockDelivery(theWorkspace)
+				_, err := h.q.deliverHeld(context.Background(), d, h.db.hold("t1"), h.log.Global())
+				d.unlock()
+				if !errors.Is(err, ErrNoSession) {
+					t.Fatalf("deliverHeld = %v, want ErrNoSession", err)
+				}
+				h.elapsed.Add(int64(waited))
+				h.noWatcher = false
+				h.q.ReleaseReconnectHolds(theWorkspace)
+			},
+			want: []time.Duration{waited},
+		},
+		{
+			name: "a queued prompt whose session went down",
+			act: func(t *testing.T, h *harness) {
+				h.notStarted = true
+				strandedRow(t, h, "t1")
+				h.q.ReleaseReconnectHolds(theWorkspace)
+				comesUp(h)
+			},
+			want: []time.Duration{waited},
+		},
+		{
+			name: "a prompt a hibernation's lease held, from the lease's end",
+			act: func(t *testing.T, h *harness) {
+				h.lease(wsm.HolderHibernate, wsm.PolicyHold)
+				submitted(t, h)
+				h.elapsed.Add(int64(time.Hour))
+				h.noSession = true
+				h.reviveHook = func() {
+					h.elapsed.Add(int64(waited))
+					h.noSession = false
+				}
+				h.clearLease()
+				h.q.OnLeaseChanged(theWorkspace)
+				h.waitRevivals()
+			},
+			want: []time.Duration{waited},
+		},
+		{
+			name: "a prompt already waiting when a lease ended, from its own hold",
+			act: func(t *testing.T, h *harness) {
+				h.notStarted = true
+				submitted(t, h)
+				h.elapsed.Add(int64(waited))
+				h.noSession = true
+				h.reviveHook = func() { h.noSession, h.notStarted = false, false }
+				h.q.OnLeaseChanged(theWorkspace)
+				h.waitRevivals()
+			},
+			want: []time.Duration{waited},
+		},
+		{
+			name: "a second session-up measures nothing again",
+			act: func(t *testing.T, h *harness) {
+				h.notStarted = true
+				submitted(t, h)
+				comesUp(h)
+				comesUp(h)
+			},
+			want: []time.Duration{waited},
+		},
+		{
+			name: "a prompt dropped while it waited",
+			act: func(t *testing.T, h *harness) {
+				h.notStarted = true
+				submitted(t, h)
+				if err := h.q.Drop(context.Background(), theWorkspace, "t1"); err != nil {
+					t.Fatalf("Drop: %v", err)
+				}
+				comesUp(h)
+			},
+		},
+		{
+			name: "a prompt held by an earlier daemon",
+			act: func(t *testing.T, h *harness) {
+				h.notStarted = true
+				strandedRow(t, h, "t1")
+				kind := wsm.HoldReconnect
+				if err := h.db.UpdateHeldPromptHold(context.Background(), "t1", &kind, ""); err != nil {
+					t.Fatalf("UpdateHeldPromptHold: %v", err)
+				}
+				comesUp(h)
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+
+			// Act
+			tt.act(t, h)
+
+			// Assert
+			if got := sessionWaits(h); !slices.Equal(got, tt.want) {
+				t.Fatalf("session waits = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestAWaitAtTheColdGateIsNotMeasuredAsASessions(t *testing.T) {
+	// Arrange: t1's revival parked at the gate, which the user then answered.
+	h := revivedIntoTheGate(t)
+	h.elapsed.Add(int64(time.Hour))
+	answerGate(h)
+
+	// Act
+	h.q.ReleaseReconnectHolds(theWorkspace)
+
+	// Assert
+	if got := h.sender.started(); len(got) != 1 || got[0] != "t1" {
+		t.Fatalf("started = %v, want t1 delivered once the gate is answered", got)
+	}
+	if got := sessionWaits(h); len(got) != 0 {
+		t.Fatalf("session waits = %v, want none: the wait was the user's", got)
+	}
+}
+
+func TestAWaitTheVendorEndedIsNotMeasuredAsASessions(t *testing.T) {
+	// Arrange: t1 waits for the session, which comes up while the vendor
+	// serves nobody.
+	h := newHarness(t)
+	h.notStarted = true
+	if _, err := h.q.Submit(context.Background(), submission("t1", "hello")); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	h.notStarted = false
+	h.footer.standVendorBlock("a usage limit")
+	h.q.ReleaseReconnectHolds(theWorkspace)
+	h.elapsed.Add(int64(time.Hour))
+
+	// Act
+	vendorServes(h)
+
+	// Assert
+	if got := h.sender.started(); len(got) != 1 || got[0] != "t1" {
+		t.Fatalf("started = %v, want t1 delivered once the vendor serves", got)
+	}
+	if got := sessionWaits(h); len(got) != 0 {
+		t.Fatalf("session waits = %v, want none: the wait was the vendor's", got)
+	}
 }

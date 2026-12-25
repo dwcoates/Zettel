@@ -1748,6 +1748,11 @@ func (r *runningLoops) outstanding() []string {
 // THE BANNERS CLOSE AFTER THE WATCHERS: no turn end can raise another banner
 // then.
 //
+// THE HEADLESS VENDOR PROCESSES END AFTER THE BANNERS, the last of what asks
+// them: the loops, the queue and the session starts were joined before this.
+// Ended first, a banner's summary in flight would be a failed call rather than
+// the stand-down it is.
+//
 // THE ROSTER SETTLES AFTER THE BANNERS, the last of what changes it, and
 // BEFORE ITS WRITERS CLOSE. A change the roster took POSTED (its footer status
 // edge, sidebar resolver.FooterStatusChanged) is reported off its caller's
@@ -1767,6 +1772,7 @@ func closeRosterChangers(teardown *teardownClock, built *graph) {
 	}{
 		{"close_watchers", built.CloseWatchers},
 		{"close_banners", built.CloseBanners},
+		{"close_headless", built.CloseHeadless},
 		{"settle_roster", built.SettleRoster},
 		{"close_roster_writes", built.CloseRosterWrites},
 	}

@@ -251,6 +251,10 @@ type graph struct {
 	// promptqueue.Queue.Drain states: both read and write that client off their
 	// own goroutine.
 	DrainQueue func(bound time.Duration) bool
+	// CloseHeadless ends every headless vendor process still running and
+	// collects it (headless.Client.Close). `run` calls it once everything that
+	// asks one has left, and before the log surfaces close.
+	CloseHeadless func()
 	// DrainStarts is the BOUNDED wait for the session starts that run off a
 	// caller's goroutine -- the register's revival of an announced
 	// workspace's conversation. It ENDS them first and then joins them, and
@@ -447,7 +451,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 				"config_dir": configDir, "entries": len(entries), "cause": err.Error(),
 			})
 		}
-	})
+	}, log)
 	log.Info(opHeadlessBinary, "resolved the vendor binary for the daemon's headless calls", dlog.Context{
 		"bin":    headlessClient.Bin(),
 		"source": headless.BinSource(""),
@@ -519,7 +523,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	edges := wsedges.New(derivedNotices, followNotices, intakeRetirements, standingFinishes, purger, bypassTurnEnds, turnEnds, gathers.Edges())
 	p.DB = wsedges.ReportingEdges(p.DB, edges, log)
 
-	judge, err := buildJudge(p.Contracts, guard, headlessClient, paths.PromptsDir)
+	judge, err := buildJudge(p.Contracts, guard, headlessClient, paths.PromptsDir, log)
 	if err != nil {
 		return nil, fmt.Errorf("zettel: build the classifier: %w", err)
 	}
@@ -1399,6 +1403,8 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		Merges:          mergeMover,
 		// Every submission the queue takes lands in the metrics surface.
 		Submissions:    p.Metrics,
+		Verdicts:       p.Metrics,
+		Stages:         p.Metrics,
 		RestartSlots:   startSlots,
 		TurnBanners:    turnBanners,
 		Commits:        commitRecounter,
@@ -2285,6 +2291,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 			DeployConfig:   deployConfig,
 			LogSites:       logSites,
 			Notices:        p.Metrics,
+			PromptStages:   p.Metrics,
 			// THE TEST BARRIER IS SERVED ONLY TO A HARNESS'S DAEMON: the harness
 			// sets the environment, and no real client can come to rely on it.
 			TestBarrier: os.Getenv(testBarrierEnv) == "1",
@@ -2470,6 +2477,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		CloseRosterWrites: rosterDurable.Close,
 		EndSpentSchedule:  drainController.EndSpentSchedule,
 		DrainQueue:        queue.Drain,
+		CloseHeadless:     headlessClient.Close,
 		DrainStarts:       fleet.DrainStarts,
 		DrainLandings:     deployer.DrainLandings,
 		DrainMerges:       mergeOrchestrator.Drain,
@@ -2731,11 +2739,11 @@ func fakeShims() bool {
 // whole stack's fake mode, the vendor-backed one otherwise. The vendor guard
 // refuses the real one when vendor calls are forbidden, which is why it is
 // handed in rather than checked here.
-func buildJudge(contracts envc.Contracts, guard envc.VendorGuard, runner headless.Runner, promptsDir string) (classifier.Judge, error) {
+func buildJudge(contracts envc.Contracts, guard envc.VendorGuard, runner headless.Preparer, promptsDir string, log dlog.Logger) (classifier.Judge, error) {
 	if contracts.Fake() {
 		return classifier.NewFake(), nil
 	}
-	return classifier.New(guard, runner, promptsDir)
+	return classifier.New(guard, runner, promptsDir, log, clock.System{})
 }
 
 // buildImperativeJudge builds the judge of whether a prompt to a workspace

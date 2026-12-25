@@ -208,7 +208,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "An answer the next re"
+                "newMarkdown": "An answer the next re",
+                "firstTextReceivedAtUnixMs": "1800000000004"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

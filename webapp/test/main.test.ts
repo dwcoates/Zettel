@@ -38,6 +38,7 @@ import { create } from "@bufbuild/protobuf";
 import { ClientLogResponseSchema } from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
 import type { SubmitPromptCommandPanel } from "../../proto/gen/ts/zettel/v1/endpoint_submit_prompt_pb";
 import type { PageClient } from "../src/rpc/transport.js";
+import { captureLogRecords, forwardedRecords } from "./log-capture.js";
 import { dispatchPageTransition } from "./page-transition.js";
 import type { PageStart } from "../src/page-start.js";
 
@@ -533,6 +534,25 @@ describe("the boot", { timeout: BOOT_TIMEOUT_MS }, () => {
       armed.mockRestore();
       cleared.mockRestore();
     }
+  });
+
+  test("times a turn's first text, and stops when the page is torn down", async () => {
+    // Arrange: a text received in the future is a clock that stepped, which the
+    // timing records at warn, the one trace of it a page at info forwards.
+    await bootMain();
+    const capture = captureLogRecords("info", await import("../src/log.js"));
+    const { firstTextDrawn } = await import("../src/first-text.js");
+    const stepped = async (): Promise<number> =>
+      (await forwardedRecords(capture)).filter((record) => record.operation === "latency.clock-stepped").length;
+    firstTextDrawn(Date.now() + 60_000);
+    const whileUp = await stepped();
+
+    // Act
+    (await import("../src/page-teardown.js")).tearDownPage();
+    firstTextDrawn(Date.now() + 60_000);
+
+    // Assert
+    expect([whileUp, await stepped()]).toEqual([1, 1]);
   });
 
   test("probes its own process's stalls, and stops when the page is torn down", async () => {

@@ -31,6 +31,8 @@ func TestNewRefusesEachMissingCollaborator(t *testing.T) {
 			Leases:      &fakeLeases{},
 			Merges:      &fakeLeases{},
 			Submissions: &fakeSubmissions{},
+			Verdicts:    &fakeVerdicts{},
+			Stages:      &fakeStages{},
 			TurnBanners: &fakeTurnBanners{},
 			Commits:     &fakeRecounter{},
 			CacheClocks: &fakeCacheClocks{},
@@ -49,6 +51,7 @@ func TestNewRefusesEachMissingCollaborator(t *testing.T) {
 		{"log surfaces", func(d *Deps) { d.Log = nil }},
 		{"state client", func(d *Deps) { d.DB = nil }},
 		{"classifier", func(d *Deps) { d.Judge = nil }},
+		{"verdicts' telemetry", func(d *Deps) { d.Verdicts = nil }},
 		{"feed resolver", func(d *Deps) { d.Feed = nil }},
 		{"turn banners", func(d *Deps) { d.TurnBanners = nil }},
 		{"commit recounter", func(d *Deps) { d.Commits = nil }},
@@ -60,6 +63,7 @@ func TestNewRefusesEachMissingCollaborator(t *testing.T) {
 		{"lease watcher", func(d *Deps) { d.Leases = nil }},
 		{"merge requests' record", func(d *Deps) { d.Merges = nil }},
 		{"submissions' telemetry", func(d *Deps) { d.Submissions = nil }},
+		{"prompt stages' recorder", func(d *Deps) { d.Stages = nil }},
 		{"holds resolver", func(d *Deps) { d.Holds = nil }},
 		{"client resolver", func(d *Deps) { d.Client = nil }},
 		{"watcher resolver", func(d *Deps) { d.Watcher = nil }},
@@ -622,5 +626,20 @@ func TestDrainEndsTheQueuesLifetimeWithTheExitsCause(t *testing.T) {
 	// Assert
 	if !bounce.Exiting(h.q.life) {
 		t.Fatalf("life's cause = %v, want bounce.ErrExiting", context.Cause(h.q.life))
+	}
+}
+
+func TestAnUntimedSubmissionKeepsEverythingButItsStages(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	sub := h.timedSubmission("t1", "hello")
+
+	// Act
+	got := sub.untimed()
+
+	// Assert
+	want := submission("t1", "hello")
+	if got.Stages != nil || got.Turn != want.Turn || saidText(got.Said) != saidText(want.Said) || sub.Stages == nil {
+		t.Fatalf("untimed = %+v, want t1 with no stages and the original still timed", got)
 	}
 }

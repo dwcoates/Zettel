@@ -372,7 +372,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Drafting the plan with"
+                "newMarkdown": "Drafting the plan with",
+                "firstTextReceivedAtUnixMs": "1800000000013"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

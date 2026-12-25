@@ -2579,6 +2579,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       ledger.noteCompaction();
       return;
     }
+    ledger.noteStreamEvent(message, MAIN_AGENT);
+    measurements.subagentOutput.note(message, () => transcriptPath(deps.env.configDir, deps.env.cwd, requireIdentity().vendorSessionId));
     if (message.type !== "assistant") return;
     const spawning = spawningCallOfMessage(message);
     const turnCause = attribution.keepalive ? conversationv1.VendorCallCause.KEEPALIVE : spendCauseOf(running);
@@ -2929,6 +2931,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       // THE SEND IT ANSWERS, BY ITS ECHO, TAKEN ONCE (engine/sends.ts). Every
       // turn attribution below reads this one verdict, never what is "open".
       const verdict = sends.attribute(message);
+      // THE FIRST TEXT OF A PROMPT'S ANSWER IS TIMED FROM HERE to the page that
+      // draws it: everything below is on the way.
+      const firstTextReceivedAtMs = sends.takeFirstText(message) ? deps.nowMs() : undefined;
       // THE TAG, TAKEN ONCE. Everything below reads this one answer: the fold
       // writes it into every row (the writer stores nothing tagged), and the push
       // plane drops every tagged session fact.
@@ -3006,7 +3011,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       // WHAT IT SAYS OF AN ASK THE VENDOR WITHDREW (Remote Control), before the
       // fold, so the ask's settlement lands ahead of the rows that proved it.
       gate.noteVendorMessage(message);
-      const output = deps.fold.onSdkMessage(message, foldContext(attribution, verdict.turn));
+      const output = deps.fold.onSdkMessage(message, {
+        ...foldContext(attribution, verdict.turn),
+        ...(firstTextReceivedAtMs === undefined ? {} : { firstTextReceivedAtMs }),
+      });
       const stopped = message.type === "result" && !attribution.keepalive ? stopCommand?.turn : undefined;
       if (message.type === "result" && !attribution.keepalive) {
         retireStopCommand("the stopped turn's result was folded");

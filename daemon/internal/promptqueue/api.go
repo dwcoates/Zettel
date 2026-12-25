@@ -22,6 +22,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/netstate"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/holds"
@@ -242,6 +243,11 @@ type Submission struct {
 	// never folded: one turn is one question.
 	Ask *wsm.ThreadAsk
 
+	// Stages times the submission's way to its answer, nil for every one no
+	// SubmitPrompt waits on. It belongs to the goroutine Submit runs on, so
+	// whatever keeps the submission past Submit keeps it untimed (untimed).
+	Stages *promptstage.Timer
+
 	// interjected reports a held prompt delivered because its verdict
 	// interrupted the running turn: its StartTurn carries the interruption
 	// note. Set by the delivery of a hold, never by a caller.
@@ -254,6 +260,14 @@ type Submission struct {
 	// wait (arrival.go), whose wait its delivery ends. Set by the drive of a
 	// wait, never by a caller.
 	fromWait bool
+}
+
+// untimed answers SUB as whoever keeps it past Submit takes it: the judge, or
+// the ledgers a shim call's settle reads. Its stages belong to the caller of
+// Submit, whose answer they measure.
+func (sub Submission) untimed() Submission {
+	sub.Stages = nil
+	return sub
 }
 
 // claims answers the standing holds a call delivering SUB claims: its own
@@ -445,6 +459,10 @@ type Queue interface {
 	// takes the record records the move to it (wsm.SuccessionResubmitted) in
 	// the same transaction.
 	ClaimDisplacedTurn(ctx context.Context, ws ids.WorkspaceID, turn, resubmittedAs ids.TurnID) (bool, error)
+	// ComposerEdited says the person typed in ws's composer. While a turn runs
+	// there, a prompt to classify is likely, so the classifier makes a process
+	// ready for it (ready.go). It returns at once.
+	ComposerEdited(ws ids.WorkspaceID)
 	// OnLeaseChanged re-evaluates every hold against the new lease policy.
 	OnLeaseChanged(ws ids.WorkspaceID)
 	// RequestBounce asks the per-workspace BOUNCE REGISTRY to replace what
@@ -558,6 +576,14 @@ type SubmissionTelemetry interface {
 	CountPromptSubmitted(origin conversationv1.PromptOrigin)
 }
 
+// VerdictTelemetry times every answer of the classifier's vendor process
+// (Deps.Verdicts; runtimemetrics.Surface, zettel_classifier_verdict_seconds).
+type VerdictTelemetry interface {
+	// ObserveVerdict is told how long process took to answer, and whether it
+	// failed to.
+	ObserveVerdict(process classifier.Process, failed bool, took time.Duration)
+}
+
 // LeaseWatcher is told each lease change of a workspace (Deps.Leases).
 type LeaseWatcher interface {
 	LeaseChanged(ws ids.WorkspaceID)
@@ -591,6 +617,10 @@ type Deps struct {
 	// Submissions counts every submission Submit took, delivered or held, by
 	// its origin; a refused one is not counted. REQUIRED.
 	Submissions SubmissionTelemetry
+	// Stages takes the prompt stages no submission's answer waits on: each
+	// classifier verdict's time, and each held prompt's wait for its session to
+	// come up. REQUIRED.
+	Stages promptstage.Recorder
 	// Merges says which turn asked for a merge, so that turn's end raises no
 	// banner: the merge queue's own banners announce it. REQUIRED.
 	Merges MergeRequests
@@ -599,6 +629,8 @@ type Deps struct {
 	Finishes StandingFinishes
 	// Judge classifies interjection.
 	Judge classifier.Judge
+	// Verdicts times what Judge's vendor process answered. REQUIRED.
+	Verdicts VerdictTelemetry
 	// Network says whether a failed classification was the network's, so an
 	// outage this machine is in is recorded as the expected condition it is
 	// rather than as a defect (netstate.Monitor). REQUIRED.

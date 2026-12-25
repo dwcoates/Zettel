@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
 	"zettel/daemon/internal/wsm"
 )
@@ -148,11 +147,4 @@ func (v *verbs) repositoryRegisteredAt(ctx context.Context, repoDir string) (boo
 	}
 	_, found := wsm.RepositoryAt(repositories, repoDir)
 	return found, nil
-}
-
-// repositoryRootOf answers a registered workspace's repository main checkout
-// root, which is what its policy source is derived from. The workspace record
-// names its repository by id; the registry holds the directory.
-func (v *verbs) repositoryRootOf(ctx context.Context, repo ids.RepoID) (string, error) {
-	return repositoryRoot(ctx, v.deps.DB, repo)
 }

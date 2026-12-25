@@ -20,6 +20,7 @@ import (
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/prompts"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/runecap"
 	"zettel/daemon/internal/sessioncommand"
 	"zettel/daemon/internal/wsm"
@@ -154,6 +155,7 @@ func (h *handler) SubmitThreadQuestion(ctx context.Context, ws ids.WorkspaceID, 
 // submit is Submit's body; ask is nil for every submission but a thread
 // question's.
 func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, target *feedid.Ref, ask *wsm.ThreadAsk) (Outcome, error) {
+	stages, ctx := TakeStages(ctx)
 	log, err := h.logger(ctx, ws)
 	if err != nil {
 		return Outcome{}, err
@@ -274,8 +276,10 @@ func (h *handler) submit(ctx context.Context, ws ids.WorkspaceID, said *conversa
 		}
 		said, restores = opened, append(restores, restore)
 	}
+	stages.Lap(promptstage.Prepare)
 	disposition, err := h.deps.Queue.Submit(ctx, promptqueue.Submission{
 		WS: ws, Turn: turn, Said: said, Origin: origin, SentBy: sentBy, Target: target, Delivery: delivery, Ask: ask,
+		Stages: stages,
 	})
 	if err != nil {
 		restoreAll()

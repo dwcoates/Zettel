@@ -30,13 +30,24 @@
   "latencies": [
     {
       "name": "prompt_echo",
-      "description": "prompt echo (submit to the prompt drawn)",
-      "start": "Emacs submits a prompt (elisp.input.submit)",
+      "description": "prompt echo (send command to the prompt drawn)",
+      "start": "the send command begins in Emacs; the profile report, reading logs, starts at the submission it builds (elisp.input.submit)",
       "end": "the webapp draws the user prompt (feed.draw-user-prompt)",
       "measured_by": "webapp",
       "threshold_ms": 100,
       "reason": "a keystroke's echo; anything past ~100ms reads as lag",
       "reported_as": "REPORTED_LATENCY_KIND_PROMPT_ECHO",
+      "buckets_seconds": [0.016, 0.033, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5]
+    },
+    {
+      "name": "held_prompt_echo",
+      "description": "held prompt's echo (send command to its card drawn in the held section)",
+      "start": "the send command begins in Emacs",
+      "end": "the webapp first draws the held prompt's card (held.held-prompt-landed)",
+      "measured_by": "webapp",
+      "threshold_ms": 100,
+      "reason": "the same keystroke's echo as prompt_echo, answered by the held section",
+      "reported_as": "REPORTED_LATENCY_KIND_HELD_PROMPT_ECHO",
       "buckets_seconds": [0.016, 0.033, 0.05, 0.1, 0.2, 0.3, 0.5, 1, 2, 5]
     },
     {
@@ -95,10 +106,21 @@
       "buckets_seconds": null
     },
     {
+      "name": "first_text_drawn",
+      "description": "first response text's way through Zettel (shim to page)",
+      "start": "the shim receives the first response text of a prompt's turn from the vendor",
+      "end": "the webapp draws the row push carrying that text, on a page seen since the text was received",
+      "measured_by": "webapp",
+      "threshold_ms": 50,
+      "reason": "Zettel's own share of prompt_first_output; the vendor's wait is over and every millisecond here is ours",
+      "reported_as": "REPORTED_LATENCY_KIND_FIRST_TEXT_DRAWN",
+      "buckets_seconds": [0.005, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.2, 0.5, 1, 2, 5]
+    },
+    {
       "name": "vendor_first_output",
-      "description": "prompt taken by the vendor into a turn to first response text",
+      "description": "prompt taken by the vendor into a turn to its first reply frame",
       "start": "the vendor states it took the prompt into a turn (command_lifecycle started), or the shim hands the prompt to the vendor SDK when it states none",
-      "end": "the shim receives the first response text",
+      "end": "the shim receives the vendor's first reply frame of the turn, which may open a thinking block or a message before any text",
       "measured_by": "shim",
       "threshold_ms": 1000,
       "reason": "the vendor's first token; the part of prompt_first_output the vendor owns",

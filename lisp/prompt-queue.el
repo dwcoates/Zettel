@@ -40,6 +40,7 @@
 (declare-function zettel-workspace--history-reset "zettel-workspace-history" ())
 (declare-function zettel-workspace--history-save "zettel-workspace-history" (ws))
 (declare-function zettel-workspace--input-buffer "zettel-workspace-input" (ws))
+(declare-function zettel-workspace--now-unix-ms "zettel-workspace-core" ())
 (declare-function zettel-workspace--read-input-parts "zettel-workspace-input" (ws))
 (declare-function zettel-workspace--input-parts-text "zettel-workspace-input" (parts))
 (declare-function zettel-workspace--input-parts-images "zettel-workspace-input" (parts))
@@ -47,7 +48,7 @@
 (declare-function zettel-workspace--input-said "zettel-workspace-input" (parts))
 (declare-function zettel-workspace--input-refuse-missing-images "zettel-workspace-input" (ws parts))
 (declare-function zettel-workspace--input-submit "zettel-workspace-input"
-                  (ws said origin raw &optional key from-buffer snapshot delivery))
+                  (ws said origin raw &optional key from-buffer snapshot delivery submitted-at))
 
 (defconst zettel-workspace--prompt-queue-drain-origin :deferred-prompt
   "The `PromptOrigin' every deferred prompt carries.
@@ -76,7 +77,8 @@ The daemon holds it durably, so it survives a restart of Emacs, the
 daemon and the shim; one the daemon could not take is held on disk
 \(`held-ingress.el').  Returns the submission's idempotency key."
   (interactive)
-  (let* ((ws (zettel-workspace--ws-current-name))
+  (let* ((submitted-at (zettel-workspace--now-unix-ms))
+         (ws (zettel-workspace--ws-current-name))
          (parts (zettel-workspace--read-input-parts ws))
          (raw (zettel-workspace--input-parts-text parts))
          (empty-p (and (string-empty-p (string-trim raw))
@@ -102,7 +104,8 @@ daemon and the shim; one the daemon could not take is held on disk
         ;; FROM-BUFFER: the words WERE the composer's, cleared and recorded
         ;; above, so the accept must not record them a second time.
         (prog1 (zettel-workspace--input-submit ws said zettel-workspace--prompt-queue-drain-origin raw
-                                         nil t nil zettel-workspace--prompt-queue-delivery)
+                                         nil t nil zettel-workspace--prompt-queue-delivery
+                                         submitted-at)
           (message "zettel: deferred the prompt for %s (it runs as its own turn once the current one ends)"
                    ws))))))
 

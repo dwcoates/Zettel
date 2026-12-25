@@ -570,7 +570,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "A hook block"
+                "newMarkdown": "A hook block",
+                "firstTextReceivedAtUnixMs": "1800000000009"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

@@ -3,8 +3,9 @@ package classifier
 import (
 	"context"
 	"testing"
-	"zettel/daemon/internal/vendorcall"
 
+	"zettel/daemon/internal/clock"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/headless"
 )
 
@@ -16,7 +17,7 @@ func TestNewBuildsTheVendorJudge(t *testing.T) {
 	guard := forbiddingGuard(t)
 
 	// Act.
-	got, err := New(guard, headless.New(guard, "fake-claude", func(string, []vendorcall.Call) {}), "/prompts")
+	got, err := New(guard, headless.New(guard, "fake-claude", discardSpend, dlog.NewTestLogger()), "/prompts", dlog.NewTestLogger(), clock.System{})
 
 	// Assert.
 	if err != nil {
@@ -36,7 +37,7 @@ func TestNewBuildsTheVendorJudge(t *testing.T) {
 // first classification rather than refuse.
 func TestNewWiresTheProductionRunSeam(t *testing.T) {
 	// Arrange.
-	got, err := New(forbiddingGuard(t), headless.New(forbiddingGuard(t), "fake-claude", func(string, []vendorcall.Call) {}), "/prompts")
+	got, err := New(forbiddingGuard(t), headless.New(forbiddingGuard(t), "fake-claude", discardSpend, dlog.NewTestLogger()), "/prompts", dlog.NewTestLogger(), clock.System{})
 	if err != nil {
 		t.Fatalf("New() error = %v, want nil", err)
 	}

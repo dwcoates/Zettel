@@ -5,12 +5,20 @@
  * `vendor_spend`, skills/zettel-metrics/CATALOG.md `zettel_vendor_*`).
  *
  * ONE CALL IS ONE MESSAGE ID. The SDK streams one API response as several
- * assistant messages, each restating the response's usage, the output count
- * growing as it streams. A call is tagged once, when its id is first seen (its
- * input counters are whole from the first message), and every later message
- * of it adds only what its counters grew by, so no response is counted twice
- * and none is missed. A message the CLI wrote itself (`<synthetic>`) is no
- * vendor call and is not counted.
+ * assistant messages, each restating the response's usage. A call is tagged
+ * once, when its id is first seen (its input counters are whole from the first
+ * message), and whatever restates it later adds only what its counters grew
+ * by, so no response is counted twice and none is missed. A message the CLI
+ * wrote itself (`<synthetic>`) is no vendor call and is not counted.
+ *
+ * AN ASSISTANT MESSAGE NEVER STATES THE OUTPUT. Its usage is the one the
+ * response opened with, a handful of tokens however long the response became
+ * (testdata/captures: 592 stated by the messages of calls that wrote 58,486).
+ * The final count is stated once, where the response ends:
+ *   - on the stream, by its `message_delta` ({@link VendorSpendLedger.noteStreamEvent}),
+ *     for the main loop and for every side query;
+ *   - for a subagent, whose stream events the SDK does not forward, only by the
+ *     vendor's transcript of it (engine/subagent-output.ts).
  *
  * THE TAGS ARE STATED, NEVER GUESSED. A call's cause is the cause of the turn
  * it belongs to, as the turn was opened (its PromptOrigin's spend cause, the
@@ -22,6 +30,7 @@ import { create, getOption } from "@bufbuild/protobuf";
 import type { NormalizedApiUsage } from "../api-usage.js";
 import { normalizeApiUsage } from "../api-usage.js";
 import { bindLog } from "../log.js";
+import { spawningCallOfMessage } from "../convert/fold-context.js";
 import { conversationv1 } from "../proto.js";
 import { transcriptCacheAnchor } from "./keepalive.js";
 import { CACHE_READ_PRICE, CACHE_TTL_1H_MS, CACHE_TTL_5M_MS, CACHE_WRITE_PRICE, isCliSynthesized, type TranscriptFacts } from "./cold.js";
@@ -133,6 +142,11 @@ function countersOf(usage: NormalizedApiUsage): Counters {
   };
 }
 
+/** Whether VALUE is a count of tokens as the vendor states one. */
+export function isTokenCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
 const COUNTER_KEYS = ["uncached", "cacheRead", "write5m", "write1h", "output"] as const;
 
 /** What tags one kind of call. */
@@ -167,6 +181,18 @@ export interface Counted {
  * agents the vendor runs side by side many times over.
  */
 const REMEMBERED_CALLS = 4096;
+
+/** Drop the oldest of MAP's calls once it remembers more than REMEMBERED_CALLS. */
+function forgetOldest(map: Map<string, unknown>): void {
+  if (map.size <= REMEMBERED_CALLS) return;
+  const oldest = map.keys().next().value;
+  if (oldest !== undefined) map.delete(oldest);
+}
+
+/** Names one stream of responses: the query of AGENT, and the loop in it that PARENT's call started. */
+function streamKey(agent: Agent, message: object): string {
+  return JSON.stringify([agent.chain, spawningCallOfMessage(message) ?? ""]);
+}
 
 /** One agent of the session, as the ledger knows it. */
 export interface Agent {
@@ -208,6 +234,15 @@ export class VendorSpendLedger {
   private turnCauses = new Map<string, conversationv1.VendorCallCause>();
   private retryTurns = new Set<string>();
   private spawns = new Map<string, { readonly subagentType: string; readonly cause: conversationv1.VendorCallCause }>();
+  /** The message id each stream is answering now, by {@link streamKey}. */
+  private streaming = new Map<string, string>();
+  /**
+   * Final outputs stated before their call was counted: a subagent's transcript
+   * runs ahead of its messages whenever this shim's message loop is behind the
+   * vendor. Each waits here for its call. Those of a resumed subagent's earlier
+   * run wait for none, and the oldest are forgotten past REMEMBERED_CALLS.
+   */
+  private early = new Map<string, number>();
   private coldGatePaid = false;
   private sideQueries = 0;
   private changes = 0;
@@ -384,13 +419,11 @@ export class VendorSpendLedger {
     const entry = this.entryFor(tags, outcome, reason, contextBucketOf(context));
     entry.calls += 1;
     const filed: Counted = { entry, counters: { uncached: 0, cacheRead: 0, write5m: 0, write1h: 0, output: 0 } };
-    this.grow(filed, counters);
+    this.grow(filed, { ...counters, output: Math.max(counters.output, this.early.get(messageId) ?? 0) });
+    this.early.delete(messageId);
     this.changes += 1;
     this.counted.set(messageId, filed);
-    if (this.counted.size > REMEMBERED_CALLS) {
-      const oldest = this.counted.keys().next().value;
-      if (oldest !== undefined) this.counted.delete(oldest);
-    }
+    forgetOldest(this.counted);
     if (outcome !== conversationv1.VendorCacheOutcome.WARM) {
       LOGGER.debug(
         {
@@ -408,6 +441,53 @@ export class VendorSpendLedger {
         "a vendor call the cache did not serve",
       );
     }
+  }
+
+  /**
+   * Take the final output of a call off one of the vendor's stream events: a
+   * `message_start` names the response its stream answers, and the
+   * `message_delta` that ends it states what it wrote, the last one if the
+   * vendor sends several. Any other message states no output. AGENT is whose query the event came from: a side query
+   * streams beside the main loop, and neither may end the other's response.
+   */
+  noteStreamEvent(message: { readonly type?: unknown; readonly event?: unknown }, agent: Agent): void {
+    if (message.type !== "stream_event") return;
+    const event = message.event as { type?: unknown; message?: { id?: unknown }; usage?: { output_tokens?: unknown } } | undefined;
+    const stream = streamKey(agent, message);
+    if (event?.type === "message_start") {
+      if (typeof event.message?.id === "string") this.streaming.set(stream, event.message.id);
+      return;
+    }
+    if (event?.type === "message_stop") {
+      this.streaming.delete(stream);
+      return;
+    }
+    if (event?.type !== "message_delta" || event.usage === undefined) return;
+    const messageId = this.streaming.get(stream);
+    const output = event.usage.output_tokens;
+    if (messageId === undefined || !isTokenCount(output)) {
+      LOGGER.error(
+        { message_id: messageId ?? "", stream, output_tokens: String(output), cause: messageId === undefined ? "no message_start named its response" : "its output is no token count" },
+        "a response's final output could not be read; its call keeps the output it opened with",
+      );
+      return;
+    }
+    this.settleOutput(messageId, output);
+  }
+
+  /**
+   * MESSAGEID's response ended having written OUTPUT tokens. A call not counted
+   * yet takes them when it is.
+   */
+  settleOutput(messageId: string, output: number): void {
+    const seen = this.counted.get(messageId);
+    if (seen === undefined) {
+      this.early.delete(messageId);
+      this.early.set(messageId, output);
+      forgetOldest(this.early);
+      return;
+    }
+    if (this.grow(seen, { ...seen.counters, output })) this.changes += 1;
   }
 
   /** Add what a call's counters grew by since they were last counted; whether any grew. */
@@ -463,11 +543,11 @@ export class VendorSpendLedger {
 
   /** The state a detaching shim hands over (engine/carry.ts). */
   carry() {
-    return { entries: this.entries, counted: this.counted, chains: this.chains, compacted: this.compacted, turnCauses: this.turnCauses, retryTurns: this.retryTurns, spawns: this.spawns, coldGatePaid: this.coldGatePaid, sideQueries: this.sideQueries, changes: this.changes };
+    return { entries: this.entries, counted: this.counted, chains: this.chains, compacted: this.compacted, turnCauses: this.turnCauses, retryTurns: this.retryTurns, spawns: this.spawns, streaming: this.streaming, early: this.early, coldGatePaid: this.coldGatePaid, sideQueries: this.sideQueries, changes: this.changes };
   }
 
   /** Take over the state {@link carry} answered in the shim before this one. */
   adopt(carried: ReturnType<VendorSpendLedger["carry"]>): void {
-    ({ entries: this.entries, counted: this.counted, chains: this.chains, compacted: this.compacted, turnCauses: this.turnCauses, retryTurns: this.retryTurns, spawns: this.spawns, coldGatePaid: this.coldGatePaid, sideQueries: this.sideQueries, changes: this.changes } = carried);
+    ({ entries: this.entries, counted: this.counted, chains: this.chains, compacted: this.compacted, turnCauses: this.turnCauses, retryTurns: this.retryTurns, spawns: this.spawns, streaming: this.streaming, early: this.early, coldGatePaid: this.coldGatePaid, sideQueries: this.sideQueries, changes: this.changes } = carried);
   }
 }

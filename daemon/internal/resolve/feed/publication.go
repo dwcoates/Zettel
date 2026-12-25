@@ -6,7 +6,7 @@ import (
 )
 
 // Publication is one entry of a feed's publication log: what a tail delivers,
-// in the order the feed published it. EXACTLY ONE field is set.
+// in the order the feed published it. EXACTLY ONE of Row and Held is set.
 //
 // A ROW AND A HELD-SECTION CHANGE SHARE ONE LOG because a held item settling
 // into a row is ONE change of the root feed (feed_held.proto): carried on one
@@ -19,6 +19,17 @@ type Publication struct {
 	// moved between the section and the feed in the same change. Only the
 	// root feed publishes one.
 	Held *zettelv1.WatchFeedHeldChange
+	// FirstTextReceivedAtMs is set beside a Row that first draws a prompt's
+	// first response text, as it is handed to the tails open at that moment:
+	// when the shim received the text, in Unix milliseconds. Zero on every
+	// other publication, and on every one a tail is handed late (firsttext.go).
+	FirstTextReceivedAtMs int64
+}
+
+// untimed answers PUB as whatever keeps it for a later tail takes it.
+func (pub Publication) untimed() Publication {
+	pub.FirstTextReceivedAtMs = 0
+	return pub
 }
 
 // loggedPublication is one publication and the sequence it took.
@@ -43,6 +54,6 @@ func appendLog(f *feedState, pub Publication) {
 // tails (publish). Every publication of every feed leaves by here or by
 // emptyFeed's bulk removal.
 func (r *resolver) emit(s *wsState, f *feedState, pub Publication) {
-	appendLog(f, pub)
+	appendLog(f, pub.untimed())
 	r.publish(s, f, pub)
 }

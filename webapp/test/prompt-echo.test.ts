@@ -2,8 +2,15 @@
 import { describe, expect, it } from "vitest";
 
 import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
-import { createPromptEcho, installPromptEcho, PROMPT_ECHO_MEMORY, userPromptDrawn } from "../src/prompt-echo.js";
+import {
+  createPromptEcho,
+  heldPromptDrawn,
+  installPromptEcho,
+  PROMPT_ECHO_MEMORY,
+  userPromptDrawn,
+} from "../src/prompt-echo.js";
 import { captureLogRecords, forwardedRecord } from "./log-capture.js";
+import { promptEchoStub } from "./prompt-echo-stub.js";
 
 type Recorded = [ReportedLatencyKind, number];
 
@@ -127,6 +134,97 @@ describe("createPromptEcho", () => {
   });
 });
 
+describe("createPromptEcho's held prompts", () => {
+  it("measures from the send command to the card drawn after the instant", () => {
+    // Arrange
+    const { clock, recorded, echo } = timing();
+    echo.heldEchoed("turn-7", 1_000);
+
+    // Act
+    clock.now = 1_030;
+    echo.heldDrawn("turn-7");
+
+    // Assert
+    expect(recorded).toEqual([[ReportedLatencyKind.HELD_PROMPT_ECHO, 0.03]]);
+  });
+
+  it("measures to the card's draw when the card arrived before the instant", () => {
+    // Arrange
+    const { clock, recorded, echo } = timing();
+    clock.now = 1_020;
+    echo.heldDrawn("turn-7");
+
+    // Act
+    clock.now = 1_400;
+    echo.heldEchoed("turn-7", 1_000);
+
+    // Assert
+    expect(recorded).toEqual([[ReportedLatencyKind.HELD_PROMPT_ECHO, 0.02]]);
+  });
+
+  it("measures nothing at the row a held prompt's turn draws later", () => {
+    // Arrange
+    const { clock, recorded, echo } = timing();
+    echo.heldEchoed("turn-7", 1_000);
+    clock.now = 1_030;
+    echo.heldDrawn("turn-7");
+
+    // Act
+    clock.now = 90_000;
+    echo.drawn("turn-7");
+
+    // Assert
+    expect(recorded).toHaveLength(1);
+  });
+
+  it("measures nothing for a card whose turn was handed only a row's instant", () => {
+    // Arrange
+    const { recorded, echo } = timing();
+    echo.echoed("turn-7", 1_000);
+
+    // Act
+    echo.heldDrawn("turn-7");
+
+    // Assert
+    expect(recorded).toEqual([]);
+  });
+
+  it("records each timed card under an operation of its own", async () => {
+    // Arrange
+    const capture = captureLogRecords("debug");
+    const { clock, echo } = timing();
+    echo.heldEchoed("turn-7", 1_000);
+
+    // Act
+    clock.now = 1_030;
+    echo.heldDrawn("turn-7");
+
+    // Assert
+    const record = await forwardedRecord(capture, "latency.held-prompt-echo");
+    expect(record.level.case).toBe("debug");
+    expect(JSON.stringify(record)).toContain("turn-7");
+  });
+});
+
+describe("heldPromptDrawn", () => {
+  it("reaches the installed timing", () => {
+    // Arrange
+    const drawn: string[] = [];
+    const uninstall = installPromptEcho(promptEchoStub({ heldDrawn: (t) => drawn.push(t) }));
+
+    // Act
+    heldPromptDrawn("turn-7");
+    uninstall();
+
+    // Assert
+    expect(drawn).toEqual(["turn-7"]);
+  });
+
+  it("reaches nothing with no timing installed", () => {
+    expect(() => heldPromptDrawn("turn-7")).not.toThrow();
+  });
+});
+
 describe("userPromptDrawn", () => {
   it.each([
     ["a turn reaches the installed timing", "turn-7", ["turn-7"]],
@@ -135,7 +233,7 @@ describe("userPromptDrawn", () => {
   ])("%s", (_name, turn, want) => {
     // Arrange
     const drawn: string[] = [];
-    const uninstall = installPromptEcho({ echoed: () => undefined, drawn: (t) => drawn.push(t) });
+    const uninstall = installPromptEcho(promptEchoStub({ drawn: (t) => drawn.push(t) }));
 
     // Act
     userPromptDrawn(turn);
@@ -148,7 +246,7 @@ describe("userPromptDrawn", () => {
   it("reaches nothing once the timing is uninstalled", () => {
     // Arrange
     const drawn: string[] = [];
-    installPromptEcho({ echoed: () => undefined, drawn: (t) => drawn.push(t) })();
+    installPromptEcho(promptEchoStub({ drawn: (t) => drawn.push(t) }))();
 
     // Act
     userPromptDrawn("turn-7");

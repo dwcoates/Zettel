@@ -1185,7 +1185,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Three detached "
+                "newMarkdown": "Three detached ",
+                "firstTextReceivedAtUnixMs": "1800000000018"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

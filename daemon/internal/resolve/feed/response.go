@@ -271,6 +271,7 @@ func (r *resolver) drawResponse(s *wsState, at placement, agent *conversationv1.
 		r.armAnswerStall(s, unit, fold.turn)
 	}
 	r.tellAnswerProse(s, at, fold)
+	s.noteFirstText(id, response)
 	return &frontendv1.FeedRow{
 		Id: id,
 		Row: &frontendv1.FeedRow_Activity{Activity: &frontendv1.FeedTurnActivity{

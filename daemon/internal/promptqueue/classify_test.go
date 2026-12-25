@@ -15,6 +15,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/netstate"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/holds"
 	"zettel/daemon/internal/wsm"
@@ -2056,5 +2057,83 @@ func TestTheExitsDrainEndsAVerdictInFlight(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestAVerdictIsMeasuredAsTheClassifyStage(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(*testing.T, *harness)
+	}{
+		{"a verdict against the running turn", func(t *testing.T, h *harness) {
+			running(t, h, "running-turn", "the running work")
+		}},
+		{"a verdict against a queued prompt", olderQueued},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			h.judge.verdict = classifier.Verdict{Route: classifier.RouteQueue, Reason: "independent"}
+			tt.arrange(t, h)
+			before := len(h.stages.observed())
+			h.judge.onJudge = func() { h.elapsed.Add(int64(1200 * time.Millisecond)) }
+
+			// Act
+			if _, err := h.q.Submit(context.Background(), submission("t1", "a follow-up")); err != nil {
+				t.Fatalf("Submit: %v", err)
+			}
+			h.q.waitForClassifications()
+
+			// Assert
+			want := []observedStage{{promptstage.Classify, 1200 * time.Millisecond}}
+			if got := h.stages.observed()[before:]; !reflect.DeepEqual(got, want) {
+				t.Fatalf("stages = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestAFailedClassifierMeasuresNoVerdict(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	running(t, h, "running-turn", "the running work")
+	h.judge.err = errors.New("the vendor run failed")
+
+	// Act
+	if _, err := h.q.Submit(context.Background(), submission("t1", "a follow-up")); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	h.q.waitForClassifications()
+
+	// Assert
+	if got := h.stages.observed(); len(got) != 0 {
+		t.Fatalf("stages = %v, want none: a failure's time is the classifier's timeout", got)
+	}
+}
+
+func TestAHeldPromptsLaterDeliveryIsNoStageOfItsSubmission(t *testing.T) {
+	// Arrange: t1 is timed, held behind the running turn and answered.
+	h := newHarness(t)
+	running(t, h, "running-turn", "the running work")
+	h.judge.verdict = classifier.Verdict{Route: classifier.RouteQueue, Reason: "independent"}
+	sub := h.timedSubmission("t1", "a follow-up")
+	if _, err := h.q.Submit(context.Background(), sub); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	sub.Stages.Answered()
+	h.q.waitForClassifications()
+	before := h.stages.observed()
+
+	// Act
+	h.watcher.idle()
+	h.q.OnTurnEnded(theWorkspace, "running-turn", wsm.CloseCompleted)
+
+	// Assert
+	if got := h.sender.started(); len(got) != 1 || got[0] != "t1" {
+		t.Fatalf("started = %v, want t1 delivered at the turn's end", got)
+	}
+	if got := h.stages.observed(); !reflect.DeepEqual(got, before) {
+		t.Fatalf("stages = %v, want no more than the answered submission's %v", got, before)
 	}
 }

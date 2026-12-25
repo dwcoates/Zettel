@@ -111,8 +111,8 @@ export interface LifecycleDeps {
   newsDigest: Pick<NewsDigestHandle, "apply">;
   /** Where the web stream's `reveal_row` asks go until the feed reveals them. */
   reveals: Pick<RevealRelay, "request">;
-  /** Where the web stream's `prompt_echo` submit instants go (prompt-echo.ts). */
-  promptEcho: Pick<PromptEcho, "echoed">;
+  /** Where the web stream's `prompt_echo` and `held_prompt_echo` instants go (prompt-echo.ts). */
+  promptEcho: Pick<PromptEcho, "echoed" | "heldEchoed">;
   /**
    * The sidebar rail, whose title pulses for as long as a deploy is in
    * flight (`data-deploying`, styles.css). A deploy draws no restart line.
@@ -281,6 +281,12 @@ export function startLifecycle(ctx: AppContext, deps: LifecycleDeps): Handle {
         case "promptEcho":
           deps.promptEcho.echoed(
             requireMessage(push.value.turn, "WebWorkspacePromptEcho.turn").value,
+            Number(push.value.submittedAtUnixMs),
+          );
+          return;
+        case "heldPromptEcho":
+          deps.promptEcho.heldEchoed(
+            requireMessage(push.value.turn, "WebWorkspaceHeldPromptEcho.turn").value,
             Number(push.value.submittedAtUnixMs),
           );
           return;
