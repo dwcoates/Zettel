@@ -25,6 +25,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -262,15 +263,8 @@ func (c *client) beforeAdd(ctx context.Context, operation, repoDir, worktreeDir,
 		})
 		return added{}, fmt.Errorf("gitclient: read %s before the add: %w", worktreeDir, err)
 	}
-	worktrees, err := c.ListWorktrees(ctx, repoDir)
-	if err != nil {
+	if before.registered, err = c.worktreeRegistered(ctx, repoDir, worktreeDir); err != nil {
 		return added{}, err
-	}
-	want := resolvedPath(worktreeDir)
-	for _, wt := range worktrees {
-		if resolvedPath(wt.Dir) == want {
-			before.registered = true
-		}
 	}
 	if branch == "" {
 		return before, nil
@@ -286,6 +280,17 @@ func (c *client) beforeAdd(ctx context.Context, operation, repoDir, worktreeDir,
 	}
 	before.branch, before.head = branch, head
 	return before, nil
+}
+
+// worktreeRegistered reports whether git holds a registration in repoDir for a
+// worktree at worktreeDir, whether or not the directory stands.
+func (c *client) worktreeRegistered(ctx context.Context, repoDir, worktreeDir string) (bool, error) {
+	worktrees, err := c.ListWorktrees(ctx, repoDir)
+	if err != nil {
+		return false, err
+	}
+	want := resolvedPath(worktreeDir)
+	return slices.ContainsFunc(worktrees, func(wt Worktree) bool { return resolvedPath(wt.Dir) == want }), nil
 }
 
 // resolvedPath is path with its parent's links resolved, as git prints a
@@ -340,16 +345,19 @@ func (c *client) discardTree(ctx context.Context, operation string, before added
 		}
 	}
 	removed := present
-	if !before.registered {
+	// AN ADD CUT BEFORE IT REGISTERED ANYTHING LEFT NOTHING TO REMOVE, and git
+	// refuses to remove what it does not hold, which is recorded as a failed
+	// git: so the registration is looked for first.
+	registered, err := c.worktreeRegistered(ctx, before.repoDir, before.worktreeDir)
+	if err != nil {
+		return removed, fmt.Errorf("look for the registration: %w", err)
+	}
+	if registered && !before.registered {
 		// FORCED TWICE: a killed add leaves its tree locked "initializing".
 		if _, err := c.checkOut(ctx, operation+".cleanup", before.repoDir, "worktree", "remove", "--force", "--force", before.worktreeDir); err != nil {
-			var exit *Error
-			if !errors.As(err, &exit) || !strings.Contains(exit.Stderr, "is not a working tree") {
-				return removed, fmt.Errorf("remove the registration: %w", err)
-			}
-		} else {
-			removed = true
+			return removed, fmt.Errorf("remove the registration: %w", err)
 		}
+		removed = true
 	}
 	if before.dir == dirEmpty {
 		if err := os.Mkdir(before.worktreeDir, 0o755); err != nil {

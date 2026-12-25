@@ -29,6 +29,13 @@ func newAddGit(t *testing.T, add gitFixture, more ...gitFixture) *fakeGit {
 	)...)
 }
 
+// registers is the `worktree list` that holds dir once made stands.
+func registers(dir, made string) gitFixture {
+	listed := ok("worktree "+resolvedPath(dir)+"\x00HEAD "+addHead+"\x00detached\x00\x00", "worktree", "list")
+	listed.IfPresent = made
+	return listed
+}
+
 // assertAdded fails unless the one `worktree add` issued is exactly want.
 func assertAdded(t *testing.T, fake *fakeGit, want ...string) {
 	t.Helper()
@@ -244,16 +251,16 @@ func TestAFailedAddRemovesOnlyWhatItMade(t *testing.T) {
 			tt.before(t, dir)
 			add := fails(128, "fatal: the hook failed\n", "worktree", "add")
 			add.MakeDir, add.MakeAlso = filepath.Join(dir, "half"), made
-			listed := ""
+			listed := registers(dir, made)
 			if tt.registered {
-				listed = "worktree " + resolvedPath(dir) + "\x00HEAD " + addHead + "\x00detached\x00\x00"
+				listed.IfPresent = ""
 			}
 			stands := ok("", "show-ref")
 			if !tt.branchStood {
 				stands.IfPresent = made
 			}
 			fake := newAddGit(t, add,
-				ok(listed, "worktree", "list"),
+				listed,
 				stands,
 				ok("", "worktree", "remove"),
 				ok("", "update-ref"),
@@ -305,10 +312,10 @@ func TestAFailedAddRemovesOnlyWhatItMade(t *testing.T) {
 
 func TestACancelledAddStillRemovesWhatItMade(t *testing.T) {
 	// Arrange
-	git, _ := newTestClient(t)
+	git, surfaces := newTestClient(t)
 	fifo := newFifo(t)
 	dir := filepath.Join(t.TempDir(), "wt")
-	newAddGit(t, blocks(fifo, "worktree", "add"))
+	fake := newAddGit(t, blocks(fifo, "worktree", "add"))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- git.CreateWorktree(ctx, "/repo", "feature", "master", dir) }()
@@ -327,6 +334,14 @@ func TestACancelledAddStillRemovesWhatItMade(t *testing.T) {
 	}
 	if _, statErr := os.Stat(dir); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatalf("directory: %v, want it gone", statErr)
+	}
+	// The add was cut before git registered its tree, so git is asked to
+	// remove nothing, and nothing failed.
+	fake.assertNever("worktree", "remove")
+	for _, r := range surfaces.records() {
+		if r.Level == "error" {
+			t.Fatalf("record = %+v, want no error for an add cut before it registered anything", r)
+		}
 	}
 }
 
@@ -355,6 +370,7 @@ func TestACleanupThatFailsIsRecordedAndReturnedBesideTheCause(t *testing.T) {
 		failing []string
 		want    string
 	}{
+		{name: "the look for the registration", failing: []string{"worktree", "list"}, want: "look for the registration"},
 		{name: "the registration", failing: []string{"worktree", "remove"}, want: "remove the registration"},
 		{name: "the branch", failing: []string{"update-ref"}, want: "delete the branch"},
 	}
@@ -368,8 +384,11 @@ func TestACleanupThatFailsIsRecordedAndReturnedBesideTheCause(t *testing.T) {
 			add.MakeDir = made
 			stands := ok("", "show-ref")
 			stands.IfPresent = made
+			refused := fails(1, "fatal: refused\n", tt.failing...)
+			refused.IfPresent = made
 			newAddGit(t, add,
-				fails(1, "fatal: refused\n", tt.failing...),
+				refused,
+				registers(dir, made),
 				stands,
 				ok("", "worktree", "remove"),
 				ok("", "update-ref"),
