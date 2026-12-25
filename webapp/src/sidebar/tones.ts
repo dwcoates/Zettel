@@ -208,10 +208,13 @@ export const QUEUE_WAITING_MARK: RosterArmMark = Object.freeze({
 /**
  * The arm a row's name is inked from (`name-tint.ts`): an active queue
  * member's session arm when the daemon names one, so its name follows the
- * dot, and the row's own ARM otherwise.
+ * dot, a WAITING member's the waiting merge's arm, so its name is grey
+ * whatever its merge or session does (owner request, 2026-12-25), and the
+ * row's own ARM otherwise.
  */
 export function nameArmOf(arm: RosterStatusCase, markers: RowMarkers): RosterStatusCase {
   const q = markers.queueMember;
+  if (q?.case === "waiting") return "mergeQueued";
   return q?.case === "active" && q.session !== undefined ? q.session : arm;
 }
 

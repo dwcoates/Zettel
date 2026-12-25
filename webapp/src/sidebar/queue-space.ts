@@ -102,9 +102,9 @@ export interface QueueStandingParts {
  */
 export const QUEUE_WORD_ATTRIBUTE = "data-queue-word";
 
-/** One queue word, in the queue's label style. */
+/** One queue word (a repair's is two), in the queue's label style. */
 function drawQueueWord(text: string, path: string): HTMLElement {
-  if (text === "" || /\s/.test(text)) throw new Error(`invariant: ${path} is one word, not ${JSON.stringify(text)}`);
+  if (text.trim() === "") throw new Error(`invariant: ${path} names a word, not ${JSON.stringify(text)}`);
   const word = document.createElement("span");
   word.className = QUEUE_WORD_CLASS;
   word.setAttribute(QUEUE_WORD_ATTRIBUTE, text);
@@ -137,6 +137,10 @@ export function drawRosterRowQueue(u: RosterRowQueue, status: string, sc: Sideba
     }
     case "active":
       return { word: drawQueueWord(requireMessage(arm.value.word, `${path}.standing.active.word`).text, `${path}.standing.active.word`), waiting: false };
+    case "awaitingRepair": {
+      const wordPath = `${path}.standing.awaiting_repair.word`;
+      return { word: drawQueueWord(requireMessage(arm.value.word, wordPath).text, wordPath), waiting: false };
+    }
     case "evicted": {
       const evictedPath = `${path}.standing.evicted`;
       const merge = requireMessage(requireMessage(arm.value.requeue, `${evictedPath}.requeue`).merge, `${evictedPath}.requeue.merge`);
@@ -170,7 +174,9 @@ export function drawRosterRowQueue(u: RosterRowQueue, status: string, sc: Sideba
 export function queueMemberMarkOf(u: RosterRowQueue, path: string): QueueMemberMark | undefined {
   const arm = requireCase(u.standing, `${path}.standing`);
   switch (arm.case) {
+    // A merge waiting its turn to repair runs nothing, and draws as one waiting in line.
     case "waiting":
+    case "awaitingRepair":
       return { case: "waiting" };
     case "active": {
       const session = arm.value.session;

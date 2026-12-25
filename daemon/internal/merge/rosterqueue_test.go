@@ -823,3 +823,26 @@ func TestALandingLeavingItsLineDuringAPublishIsNeverToldAsBothDeployingAndAdmitt
 		t.Fatalf("records = %v, want no ERROR", h.logs.Records())
 	}
 }
+
+func TestRosterRepairOf(t *testing.T) {
+	tests := []struct {
+		repair QueueRepair
+		want   sidebar.QueueRepair
+	}{
+		{repair: RepairNone, want: sidebar.QueueRepairNone},
+		{repair: RepairFixingTests, want: sidebar.QueueRepairFixingTests},
+		{repair: RepairResolvingConflicts, want: sidebar.QueueRepairResolvingConflicts},
+		{repair: RepairAwaitingFixingTests, want: sidebar.QueueRepairWaiting},
+	}
+	for _, tt := range tests {
+		t.Run(tt.repair.String(), func(t *testing.T) {
+			// Act
+			got := rosterRepairOf(tt.repair)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("rosterRepairOf(%s) = %d, want %d", tt.repair, got, tt.want)
+			}
+		})
+	}
+}

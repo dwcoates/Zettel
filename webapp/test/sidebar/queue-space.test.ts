@@ -66,6 +66,7 @@ function standing(arm: MessageInitShape<typeof RosterRowQueueSchema>["standing"]
 const waiting = (number: number) => standing({ case: "waiting", value: { place: { number } } });
 const active = (text: string) => standing({ case: "active", value: { word: { text } } });
 const activeWithSession = (text: string, arm: string) => standing({ case: "active", value: { word: { text }, session: { arm } } });
+const awaitingRepair = () => standing({ case: "awaitingRepair", value: { word: { text: "waiting" } } });
 const evicted = () =>
   standing({ case: "evicted", value: { word: { text: "evicted" }, requeue: { merge: MERGE }, discard: { merge: MERGE } } });
 const github = () => standing({ case: "github", value: { place: { place: 3, total: 5 } } });
@@ -136,6 +137,8 @@ describe("drawRosterRowQueue", () => {
   it.each([
     ["a waiting merge draws its place before its name", waiting(2), { place: "2", word: undefined, waiting: true }],
     ["an active merge draws its word", active("testing"), { place: undefined, word: "testing", waiting: false }],
+    ["a repairing merge draws its two words", active("resolving conflicts"), { place: undefined, word: "resolving conflicts", waiting: false }],
+    ["a merge awaiting its repair draws its word, no place and no drag", awaitingRepair(), { place: undefined, word: "waiting", waiting: false }],
     ["an evicted merge draws its word", evicted(), { place: undefined, word: "evicted", waiting: false }],
     ["a GitHub merge queue's place is drawn before the name", github(), { place: "#3 of 5", word: undefined, waiting: false }],
   ])("%s", (_name, u, want) => {
@@ -154,8 +157,8 @@ describe("drawRosterRowQueue", () => {
     expect([parts.requeue?.getAttribute("data-verb"), parts.discard?.id]).toEqual(["requeue", MERGE.id]);
   });
 
-  it("refuses a word that is not one word", () => {
-    expect(() => drawRosterRowQueue(active("fixing tests"), "ready", sidebarContext(), () => undefined, "q")).toThrow(/one word/);
+  it.each([[""], [" "]])("refuses a blank word %j", (text) => {
+    expect(() => drawRosterRowQueue(active(text), "ready", sidebarContext(), () => undefined, "q")).toThrow(/names a word/);
   });
 
   it("refuses a standing with no arm", () => {
@@ -554,6 +557,19 @@ describe("a queue member's status mark", () => {
     expect([drawn.querySelector(".st")?.classList.contains("tone-none"), drawn.querySelector(".name")?.classList.contains("viewed")]).toEqual([true, true]);
   });
 
+  // A merge waiting to fix its tests was drawn working (owner report, 2026-12-25).
+  it.each([
+    ["awaiting its repair, its merge in flight", awaitingRepair(), "merging"],
+    ["awaiting its repair, a turn on its row", awaitingRepair(), "thinking"],
+    ["in line, a turn on its row", waiting(1), "thinking"],
+  ] as const)("draws the dot and name of a member %s grey", (_what, queue, status) => {
+    const r = row({ id: "w-1", status: { case: status, value: {} } });
+    r.queue = queue;
+    const drawn = drawRosterRow(r, sidebarContext(), "R");
+    const name = drawn.querySelector(".name");
+    expect([drawn.querySelector(".st")?.classList.contains("tone-none"), name?.classList.contains("viewed"), name?.classList.contains("tone-red")]).toEqual([true, true, false]);
+  });
+
   it.each([
     ["a merge's own arm", "merging"],
     ["a waiting merge's arm", "merge_queued"],
@@ -564,6 +580,7 @@ describe("a queue member's status mark", () => {
 
   it.each([
     ["a waiting standing", waiting(1), { case: "waiting" }],
+    ["a standing awaiting its repair", awaitingRepair(), { case: "waiting" }],
     ["an evicted standing", evicted(), { case: "evicted" }],
     ["a GitHub standing, no member of a space", github(), undefined],
     ["an active standing naming its session", activeWithSession("testing", "turn_failed"), { case: "active", session: "turnFailed" }],
@@ -761,7 +778,7 @@ describe("a paused queue's ink", () => {
   it.each([
     ["the head's word", "paused", "pause", ORANGE],
     ["an active member's word", "testing", "pause", "var(--blocked)"],
-    ["a repairing member's word", "fixing", "pause", "var(--blocked)"],
+    ["a repairing member's word", "fixing tests", "pause", "var(--blocked)"],
     ["an evicted member's word", "evicted", "pause", "var(--blocked)"],
     ["a deploy check's held word", "checking", "check", "var(--blocked)"],
   ])("inks %s in a paused queue %s", (_what, word, paused, want) => {

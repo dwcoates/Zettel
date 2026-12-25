@@ -2,6 +2,7 @@ package sidebar
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"time"
 
@@ -268,7 +269,7 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 			out.standings[entry.Workspace] = activeStanding(repo, i, heldWord(q, activeMember{head: entry.Workspace == head}, r.activeWord(entry.Workspace)), entry.Stages)
 		}
 		for i, entry := range q.remediating {
-			out.standings[entry.Workspace] = activeStanding(repo, len(q.line)+i, heldWord(q, activeMember{head: entry.Workspace == head}, mergestepword.QueueWordOf(footer.StepFixing)), nil)
+			out.standings[entry.Workspace] = repairStanding(repo, len(q.line)+i, entry)
 		}
 		for i, entry := range q.offQueue {
 			ref := wsRef(r, entry.Workspace)
@@ -304,6 +305,30 @@ func (r *resolver) activeWord(ws ids.WorkspaceID) mergestepword.QueueWord {
 	return mergestepword.QueueWordOf(step)
 }
 
+// awaitingRepairWord is the word of a merge waiting its turn to fix its tests.
+const awaitingRepairWord = "waiting"
+
+// repairStanding is ENTRY's merge out of line, by the repair it stands at
+// (owner ruling, 2026-12-25): "fixing tests" for the one merge fixing its
+// tests and "resolving conflicts" are active work, and a merge waiting its
+// turn to fix its tests runs nothing, so it is drawn grey, below every active
+// member and above the line. Neither a pause nor a deploy check's hold stops a
+// repair, so neither changes the word. An entry out of line at no repair is a
+// bug, and panics.
+func repairStanding(repo ids.RepoID, seq int, entry QueueEntry) queueStanding {
+	switch entry.Repair {
+	case QueueRepairFixingTests:
+		return activeStanding(repo, seq, mergestepword.QueueWordOf(footer.StepFixing), nil)
+	case QueueRepairResolvingConflicts:
+		return activeStanding(repo, seq, mergestepword.QueueWordOf(footer.StepConflictResolution), nil)
+	case QueueRepairWaiting:
+		return queueStanding{repo: repo, tier: tierActive, seq: seq, row: &frontendv1.RosterRowQueue{
+			Standing: &frontendv1.RosterRowQueue_AwaitingRepair{AwaitingRepair: &frontendv1.RosterRowQueueAwaitingRepair{
+				Word: &frontendv1.RosterRowQueueWord{Text: awaitingRepairWord}}}}}
+	}
+	panic(fmt.Sprintf("sidebar: the merge of %s is out of line at no repair (%d)", entry.Workspace, int(entry.Repair)))
+}
+
 // activeStanding is a merge at active work drawing WORD (heldWord), ordered
 // by the step it stands on.
 func activeStanding(repo ids.RepoID, seq int, word mergestepword.QueueWord, stages []*frontendv1.RosterRowDetailMergeStage) queueStanding {
@@ -336,14 +361,15 @@ func queueHead(q repoQueue) ids.WorkspaceID {
 // own step's WORD, in queue Q, standing as MEMBER:
 //   - A PAUSE STOPS THE HEAD ALONE: the head draws "paused", and every other
 //     member keeps its word (mock B). A repair is a running turn the pause
-//     does not stop, so a repairing head keeps "fixing" too, and the header
+//     does not stop, so a repairing head keeps its word too, and the header
 //     alone says the queue is paused.
 //   - A DEPLOY CHECK'S HOLD draws every merge at work in line "checking"
 //     (A9); the deploying merge's own word already says its check.
 func heldWord(q repoQueue, member activeMember, word mergestepword.QueueWord) mergestepword.QueueWord {
 	switch {
 	case q.pause != nil:
-		if member.head && word.Text != mergestepword.QueueWordOf(footer.StepFixing).Text {
+		repairing := word == mergestepword.QueueWordOf(footer.StepFixing) || word == mergestepword.QueueWordOf(footer.StepConflictResolution)
+		if member.head && !repairing {
 			word.Text = "paused"
 		}
 	case q.deployCheck != nil && !member.deploying:

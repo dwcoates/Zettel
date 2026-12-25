@@ -260,6 +260,9 @@ func TestTheRosterIsToldTheMergeRemediatingOutOfLine(t *testing.T) {
 	if len(queue.Remediating) != 1 || queue.Remediating[0].Workspace != theWorkspace {
 		t.Fatalf("remediating = %+v, want the failed head", queue.Remediating)
 	}
+	if got := queue.Remediating[0].Repair; got != sidebar.QueueRepairFixingTests {
+		t.Fatalf("repair = %d, want the merge told as fixing its tests", got)
+	}
 	if slices.ContainsFunc(queue.Line, func(e sidebar.QueueEntry) bool { return e.Workspace == theWorkspace }) {
 		t.Fatalf("line = %+v, want the remediating merge out of it", queue.Line)
 	}

@@ -357,6 +357,7 @@ func (o *orchestrator) rosterLine(ctx context.Context, line []wsm.MergeQueueEntr
 		drawn := sidebar.QueueEntry{
 			Workspace: entry.Workspace,
 			Admitted:  entry.State != wsm.MergeQueued,
+			Repair:    rosterRepairOf(repairOf(entry.Slot)),
 		}
 		if lease, ok := o.leaseOf(entry.Workspace); ok {
 			// A HEAD NOT ADMITTED RUNS NOTHING: its ledger holds an earlier
@@ -387,6 +388,19 @@ func repairOf(slot wsm.MergeSlot) QueueRepair {
 		return RepairAwaitingFixingTests
 	}
 	return RepairNone
+}
+
+// rosterRepairOf is REPAIR as the roster draws it.
+func rosterRepairOf(repair QueueRepair) sidebar.QueueRepair {
+	switch repair {
+	case RepairFixingTests:
+		return sidebar.QueueRepairFixingTests
+	case RepairResolvingConflicts:
+		return sidebar.QueueRepairResolvingConflicts
+	case RepairAwaitingFixingTests:
+		return sidebar.QueueRepairWaiting
+	}
+	return sidebar.QueueRepairNone
 }
 
 // ledgerStages answers the stages of the merge running in WS under LEASE, read
