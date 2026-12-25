@@ -17,6 +17,8 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -55,16 +57,63 @@ const (
 // because the daemon never acts as the owner.
 var hookMarkerVars = []string{MergeQueueMarker, OwnerOverride}
 
+// gitSetting is one git config setting a git is run under, given through its
+// environment and never written into any repository's config.
+type gitSetting struct{ key, value string }
+
+// everyGitSettings are the settings every git the daemon runs has.
+//
+// NO GIT THE DAEMON RUNS STARTS MAINTENANCE. A commit, a merge and each commit
+// a rebase replays end in `git maintenance run --auto`, and git paces that by a
+// gc.log per WORKTREE: a landing that rebased the merges waiting in line
+// started one `git gc` of the shared repository per merge, each packing and
+// pruning the refs the other rebases were writing (2026-12-25). The gits people
+// and agents run in the repository still maintain it.
+//
+// A GIT WAITS FOR packed-refs.lock (packedRefsWait) as long as contention for
+// it lasts. Every worktree shares that one lock, and every ref deletion takes
+// it, the CHERRY_PICK_HEAD each replayed commit removes included; git gives up
+// after one second, which failed a waiting merge's rebase whose branch had
+// nothing wrong with it (2026-12-25, land-cheaper-search).
+var everyGitSettings = []gitSetting{
+	{"gc.auto", "0"},
+	{"maintenance.auto", "false"},
+	{"core.packedRefsTimeout", packedRefsWait},
+}
+
+// packedRefsWait is how long a git waits for packed-refs.lock, in milliseconds:
+// three times the slowest of 96 ref deletions measured with eight gits deleting
+// refs at once beside a `git pack-refs`, on a host at a load of 19 (3,407ms, of
+// a 55ms median, 2026-12-25). A holder keeps the lock some 20ms; the long waits
+// are git's own backing off between its tries.
+const packedRefsWait = "10221"
+
+// settingsEnv is the environment that gives a git everyGitSettings and then
+// OWN, the running method's. A method passes its settings only through here:
+// git reads one numbered list, so a list built by hand would drop the ones
+// every git has.
+func settingsEnv(own ...gitSetting) []string {
+	settings := append(slices.Clone(everyGitSettings), own...)
+	env := []string{"GIT_CONFIG_COUNT=" + strconv.Itoa(len(settings))}
+	for i, setting := range settings {
+		n := strconv.Itoa(i)
+		env = append(env, "GIT_CONFIG_KEY_"+n+"="+setting.key, "GIT_CONFIG_VALUE_"+n+"="+setting.value)
+	}
+	return env
+}
+
 // pinnedVars are the bindings the daemon SETS rather than inherits.
 // GIT_TERMINAL_PROMPT=0 makes a git that wants a credential fail instead of
 // blocking a daemon that has no terminal; LC_ALL=C pins the message and status
 // locale so parsing never depends on the invoking user's language. Both are
 // stripped from the inherited environment first, so the pinned value is the
-// only one present rather than merely the last one.
-var pinnedVars = []string{
+// only one present rather than merely the last one. The settings every git has
+// are pinned with them; a method with settings of its own passes the whole list
+// again (settingsEnv), whose bindings replace these.
+var pinnedVars = append([]string{
 	"GIT_TERMINAL_PROMPT=0",
 	"LC_ALL=C",
-}
+}, settingsEnv()...)
 
 // scrubEnv returns env with every repository-selecting binding and every hook
 // marker removed, and the pinned bindings appended. It is the whole

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"zettel/daemon/internal/dlog"
@@ -441,15 +442,8 @@ func TestEveryRebaseCommandReusesRecordedResolutions(t *testing.T) {
 			}
 
 			// Assert.
-			env := fake.call(0).Env
-			want := []string{"GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=rerere.enabled", "GIT_CONFIG_VALUE_0=true",
-				"GIT_CONFIG_KEY_1=rerere.autoUpdate", "GIT_CONFIG_VALUE_1=false"}
-			for _, binding := range want {
-				name, _, _ := strings.Cut(binding, "=")
-				if got := envValues(env, name); !reflect.DeepEqual(got, []string{binding}) {
-					t.Fatalf("%s bindings = %v, want exactly [%s]", name, got, binding)
-				}
-			}
+			assertRunUnder(t, fake.call(0).Env, append(slices.Clone(everyGitSettings),
+				gitSetting{"rerere.enabled", "true"}, gitSetting{"rerere.autoUpdate", "false"}))
 		})
 	}
 }

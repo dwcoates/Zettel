@@ -65,12 +65,10 @@ type RebaseStep struct {
 // conflicts an earlier attempt had resolved failed "without leaving
 // conflicts". Unstaged, the conflicted paths are the unmerged set and
 // `rerere remaining` names the ones rerere did not resolve, both exactly.
-var rebaseEnv = []string{
-	"GIT_EDITOR=true",
-	"GIT_CONFIG_COUNT=2",
-	"GIT_CONFIG_KEY_0=rerere.enabled", "GIT_CONFIG_VALUE_0=true",
-	"GIT_CONFIG_KEY_1=rerere.autoUpdate", "GIT_CONFIG_VALUE_1=false",
-}
+var rebaseEnv = append([]string{"GIT_EDITOR=true"}, settingsEnv(
+	gitSetting{"rerere.enabled", "true"},
+	gitSetting{"rerere.autoUpdate", "false"},
+)...)
 
 // CommitsBetween lists the commits reachable from tip and not from base,
 // OLDEST FIRST, merges excluded: exactly the commits a rebase of tip onto base

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -220,6 +222,63 @@ func TestPinnedLocaleReachesTheChild(t *testing.T) {
 	// Assert.
 	if got := envValues(fake.only().Env, "LC_ALL"); len(got) != 1 || got[0] != "LC_ALL=C" {
 		t.Fatalf("the child sees LC_ALL %v, want exactly [LC_ALL=C]", got)
+	}
+}
+
+// assertRunUnder checks that a git's environment gives it exactly WANT, in
+// order, each binding once.
+func assertRunUnder(t *testing.T, env []string, want []gitSetting) {
+	t.Helper()
+	bindings := []string{"GIT_CONFIG_COUNT=" + strconv.Itoa(len(want))}
+	for i, setting := range want {
+		bindings = append(bindings, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, setting.key), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, setting.value))
+	}
+	for _, binding := range bindings {
+		name, _, _ := strings.Cut(binding, "=")
+		if got := envValues(env, name); !slices.Equal(got, []string{binding}) {
+			t.Fatalf("%s bindings = %v, want exactly [%s]", name, got, binding)
+		}
+	}
+}
+
+func TestEveryGitStartsNoMaintenanceAndWaitsForThePackedRefsLock(t *testing.T) {
+	want := []gitSetting{{"gc.auto", "0"}, {"maintenance.auto", "false"}, {"core.packedRefsTimeout", packedRefsWait}}
+	tests := []struct {
+		name      string
+		inherited map[string]string
+	}{
+		{name: "nothing inherited"},
+		{name: "an inherited settings list is replaced", inherited: map[string]string{
+			"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "gc.auto", "GIT_CONFIG_VALUE_0": "1"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			// Arrange.
+			git, _ := newTestClient(t)
+			fake := newFakeGit(t, ok("main\n"))
+			for name, value := range test.inherited {
+				t.Setenv(name, value)
+			}
+
+			// Act.
+			if _, err := git.CurrentBranch(context.Background(), "/repo"); err != nil {
+				t.Fatalf("CurrentBranch: %v", err)
+			}
+
+			// Assert.
+			assertRunUnder(t, fake.only().Env, want)
+		})
+	}
+}
+
+func TestAMethodsOwnSettingsFollowTheOnesEveryGitHas(t *testing.T) {
+	// Act.
+	env := settingsEnv(gitSetting{"some.key", "own"})
+
+	// Assert.
+	assertRunUnder(t, env, append(slices.Clone(everyGitSettings), gitSetting{"some.key", "own"}))
+	if len(everyGitSettings) != 3 {
+		t.Fatalf("everyGitSettings = %v; a method's own settings must not join it", everyGitSettings)
 	}
 }
 
