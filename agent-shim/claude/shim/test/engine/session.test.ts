@@ -3287,6 +3287,49 @@ describe("a prompt joining the running turn", () => {
     expect(answer.result.value.point?.extent).toMatchObject({ case: "throughRecord", value: { record: { value: "reply-1" } } });
   });
 
+  /**
+   * THE FOLD ONLY THE RESULT NAMES, AND NAMES ALONE (zettel-extraction,
+   * 2026-12-23): the vendor files the join ahead of the reply that anchors, no
+   * frame states the fold, and the running turn's result carries the join's
+   * uuid and not the running send's.
+   */
+  async function foldNamedByTheResultAlone(h: Harness): Promise<void> {
+    await started(h);
+    await realPrompt(h, "turn-1");
+    const running = h.minted.at(-1) ?? "";
+    const joined = await join(h, "turn-2");
+    writeFoldTranscript(h, [foldLine(joined), replyLine("reply-1")]);
+    await h.engine.onSdkMessage(consumed(assistantMessage("reply-1"), running, [running]));
+    await h.engine.onSdkMessage(consumed(resultMessage("turn-1-result"), joined, [joined]));
+  }
+
+  it("refuses no keep-alive rewind over a fold the running turn's result names alone", async () => {
+    // Arrange
+    const h = harness();
+    await foldNamedByTheResultAlone(h);
+    await keepaliveTurn(h, []);
+    const mark = logSinkMark();
+
+    // Act
+    await keepaliveTurn(h, []);
+
+    // Assert: the rewind to the reply went ahead, so nothing was refused.
+    expect([refusedTurns(mark), h.queries.at(-1)?.spec.resumeSessionAt]).toEqual([[], "reply-1"]);
+  });
+
+  it("keeps the fork point on the reply when the running turn's result names a fold alone", async () => {
+    // Arrange
+    const h = harness();
+    await foldNamedByTheResultAlone(h);
+
+    // Act
+    const answer = await h.engine.getForkPoint(create(shimv1.GetForkPointRequestSchema, {}));
+
+    // Assert
+    if (answer.result.case !== "success") throw new Error(`expected a fork point, got ${answer.result.case ?? "nothing"}`);
+    expect(answer.result.value.point?.extent).toMatchObject({ case: "throughRecord", value: { record: { value: "reply-1" } } });
+  });
+
   it("keeps in the span a folded join that is the interrupted turn's last record", async () => {
     // Arrange: the fold is filed AFTER the last reply, with nothing answering it.
     const h = harness();
@@ -3787,6 +3830,31 @@ describe("a prompt joining the running turn", () => {
       ["turn-1", undefined],
       ["turn-2", "turn-1"],
       ["turn-3", "turn-1"],
+    ]);
+  });
+
+  it("folds every join into the running turn when its echo moves onto the last of them", async () => {
+    // Arrange: a turn whose own send the vendor does not list hands its echo
+    // to the prompts folded into it (Zettel Optimization, 2026-12-23).
+    const h = harness();
+    await started(h);
+    await realPrompt(h, "turn-1");
+    const running = h.minted.at(-1) ?? "";
+    const second = await join(h, "turn-2");
+    const third = await join(h, "turn-3");
+    await h.engine.onSdkMessage(consumed(assistantMessage("first-reply"), running, [running]));
+
+    // Act
+    await h.engine.onSdkMessage(consumed(assistantMessage("after-the-tool"), third, [second, third]));
+
+    // Assert: no terminal, and no join opened as its own turn.
+    expect([promptRows(h), rowsAfterStart(h).filter((row) => row.startsWith("terminal:"))]).toEqual([
+      [
+        ["turn-1", undefined],
+        ["turn-2", "turn-1"],
+        ["turn-3", "turn-1"],
+      ],
+      [],
     ]);
   });
 

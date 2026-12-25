@@ -3507,6 +3507,38 @@ func TestAJoinFoldedIntoTheOldestJoinAsItsBatchEndsUnrun(t *testing.T) {
 	}
 }
 
+// foldedStoodJoin ends turn-1 with turn-2 and turn-3 joining it, which stands
+// turn-2 in flight, and then routes the row folding turn-2 into turn-3.
+func foldedStoodJoin(t *testing.T) (*harness, []event) {
+	t.Helper()
+	h, _ := joiningHarness(t)
+	h.w.OnTurnJoining("ws-1", "turn-3")
+	h.w.OnTurnJoining("ws-1", "turn-4")
+	endTurn1(h)
+	return h, h.route(h.main, entryFoldedPrompt("turn-2", "turn-4", "main-1"))
+}
+
+func TestAStoodJoinFoldedIntoAnotherJoinStandsThatOneInFlight(t *testing.T) {
+	// Arrange, Act: turn-4 is not the oldest left waiting.
+	h, _ := foldedStoodJoin(t)
+
+	// Assert
+	if turn := h.w.TurnInFlight(); turn == nil || *turn != "turn-4" {
+		t.Fatalf("turn in flight = %v, want turn-4, which the row says runs", turn)
+	}
+}
+
+func TestAStoodJoinFoldedIntoAnotherJoinEndsAsFolded(t *testing.T) {
+	// Arrange, Act
+	_, got := foldedStoodJoin(t)
+
+	// Assert
+	ended := requireEvent(t, got, "lifecycle.OnTurnEnded")
+	if ended.turn == nil || *ended.turn != "turn-2" || ended.close != wsm.CloseFolded {
+		t.Fatalf("turn ended = (%v, %v), want turn-2 folded", ended.turn, ended.close)
+	}
+}
+
 func TestAFoldedPromptRowServedAgainEndsNothingMore(t *testing.T) {
 	// Arrange.
 	h, _ := joiningHarness(t)

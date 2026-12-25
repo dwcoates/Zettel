@@ -1072,6 +1072,10 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 	if err != nil {
 		return nil, fmt.Errorf("zettel: resolve the keep-alive interval: %w", err)
 	}
+	keepaliveRunCap, err := cachelapse.RunCapFromEnv(p.Contracts, os.Getenv)
+	if err != nil {
+		return nil, fmt.Errorf("zettel: resolve the keep-alive run's cap: %w", err)
+	}
 	smallContext, err := cachelapse.SmallContextFromEnv(p.Contracts, os.Getenv)
 	if err != nil {
 		return nil, fmt.Errorf("zettel: resolve the small context line for the cache keeper: %w", err)
@@ -1098,6 +1102,7 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		PublishRegistry: verbsRef.republishRoster("a backlogged workspace's cache lapse moved"),
 		IdleCutoff:      idleCutoff,
 		Interval:        keepaliveInterval,
+		RunCap:          keepaliveRunCap,
 		CycleDown: func(ws ids.WorkspaceID, beat time.Time, done func(drain.CycleOutcome)) {
 			drainController.CycleDownThen(ws, beat, done)
 		},

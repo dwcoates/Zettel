@@ -137,7 +137,13 @@ describe("the send ledger", () => {
     ["an unstamped later frame stays with the vendor turn", [FIRST], [reply(), reply()], "vendor"],
     ["a preamble frame says nothing", [FIRST], [hook()], "unstated"],
     ["a keep-alive's reply is the keep-alive's", [KEEPALIVE], [reply(stamp(KEEPALIVE.uuid))], "send:keepalive-1"],
-    ["a reply naming a batch is the batch's last member", [FIRST, SECOND], [reply(stamp(FIRST.uuid, SECOND.uuid))], "send:turn-2"],
+    ["a reply naming a batch is the batch's first member", [FIRST, SECOND], [reply(stamp(FIRST.uuid, SECOND.uuid))], "send:turn-1"],
+    ["a batch listed out of push order is still the first pushed's", [FIRST, SECOND], [reply(stamp(SECOND.uuid, FIRST.uuid))], "send:turn-1"],
+    ["a batch a vendor-started turn folded in is the batch's first member", [FIRST, SECOND], [reply(), reply(stamp(FIRST.uuid, SECOND.uuid))], "send:turn-1"],
+    ["an echo that moves onto another send leaves the turn the running send's", [FIRST, SECOND], [reply(stamp(FIRST.uuid)), reply(stamp(SECOND.uuid))], "send:turn-1"],
+    ["a result naming another send ends the running send's turn", [FIRST, SECOND], [reply(stamp(FIRST.uuid)), result(stamp(SECOND.uuid))], "send:turn-1"],
+    ["a turn whose echo leaves the keep-alive is the prompt's", [KEEPALIVE, FIRST], [reply(stamp(KEEPALIVE.uuid)), reply(stamp(FIRST.uuid))], "send:turn-1"],
+    ["a send answered after the last turn's result is its own turn", [FIRST, SECOND], [reply(stamp(FIRST.uuid)), result(stamp(FIRST.uuid)), reply(stamp(SECOND.uuid))], "send:turn-2"],
   ])("attributes: %s", (_name, sends, messages, expected) => {
     // Arrange
     const ledger = ledgerWith(...sends);
@@ -238,10 +244,10 @@ describe("the send ledger", () => {
     const verdict = ledger.attribute(reply(stamp(FIRST.uuid, SECOND.uuid)));
 
     // Assert
-    expect(verdict.absorbed).toEqual([{ kind: "send", send: FIRST }]);
+    expect(verdict.absorbed).toEqual([{ kind: "send", send: SECOND }]);
   });
 
-  it("reports the send a turn's echo moved away from as ABSORBED", () => {
+  it("reports the send a running turn's echo moved onto as ABSORBED into it", () => {
     // Arrange
     const ledger = ledgerWith(FIRST, SECOND);
     ledger.attribute(reply(stamp(FIRST.uuid)));
@@ -250,7 +256,7 @@ describe("the send ledger", () => {
     const verdict = ledger.attribute(reply(stamp(SECOND.uuid)));
 
     // Assert
-    expect(verdict.absorbed).toEqual([{ kind: "send", send: FIRST }]);
+    expect(verdict.absorbed).toEqual([{ kind: "send", send: SECOND }]);
   });
 
   it("absorbs nothing on an ordinary send's turn", () => {
@@ -452,16 +458,16 @@ describe("the send ledger", () => {
     expect([turnOf(verdict), verdict.ended, ledger.openSendOf(FIRST.turnId)]).toEqual(["send:turn-1", true, undefined]);
   });
 
-  it("keeps the turn on the answering send when a frame names only a send it consumed unbatched", () => {
-    // Arrange: the vendor merged FIRST into SECOND's turn.
+  it("keeps the turn on the first send when a frame names only a send it consumed unbatched", () => {
+    // Arrange: the vendor merged SECOND into FIRST's turn.
     const ledger = ledgerWith(FIRST, SECOND);
     ledger.attribute(reply(stamp(FIRST.uuid, SECOND.uuid)));
 
     // Act
-    const verdict = ledger.attribute(reply(stamp(FIRST.uuid)));
+    const verdict = ledger.attribute(reply(stamp(SECOND.uuid)));
 
     // Assert
-    expect({ turn: turnOf(verdict), absorbed: verdict.absorbed }).toEqual({ turn: "send:turn-2", absorbed: [] });
+    expect({ turn: turnOf(verdict), absorbed: verdict.absorbed }).toEqual({ turn: "send:turn-1", absorbed: [] });
   });
 
   it("forgets a consumption once the consuming send leaves the retired ring", () => {
@@ -688,6 +694,46 @@ describe("the send ledger's lifecycle path, for peer sends", () => {
 
     // Assert
     expect({ turn: turnOf(verdict), absorbed: verdict.absorbed }).toEqual({ turn: "send:turn-1", absorbed: [] });
+  });
+
+  it("keeps a peer send's turn running when its echo moves onto the prompts folded into it", () => {
+    // Arrange: the vendor never lists a peer send, so the frame names only the
+    // folded prompts (Zettel Optimization, 2026-12-23).
+    const ledger = ledgerWith(PEER, FIRST, SECOND);
+    ledger.attribute(lifecycle("started", PEER.uuid));
+    ledger.attribute(reply());
+
+    // Act
+    const verdict = ledger.attribute(reply(stamp(FIRST.uuid, SECOND.uuid)));
+
+    // Assert
+    expect([turnOf(verdict), absorbedOf(verdict)]).toEqual(["send:peer-turn", ["send:turn-1", "send:turn-2"]]);
+  });
+
+  it("ends the peer send's turn on a result naming only the prompts folded into it", () => {
+    // Arrange
+    const ledger = ledgerWith(PEER, FIRST, SECOND);
+    ledger.attribute(lifecycle("started", PEER.uuid));
+    ledger.attribute(reply(stamp(FIRST.uuid, SECOND.uuid)));
+
+    // Act
+    const verdict = ledger.attribute(result(stamp(FIRST.uuid, SECOND.uuid)));
+
+    // Assert
+    expect([turnOf(verdict), verdict.ended, ledger.openSendOf(PEER.turnId)]).toEqual(["send:peer-turn", true, undefined]);
+  });
+
+  it("gives a batch a peer send started in to the prompt pushed before it", () => {
+    // Arrange: the vendor drained FIRST and the peer send into one turn.
+    const ledger = ledgerWith(FIRST, PEER);
+    ledger.attribute(lifecycle("started", FIRST.uuid));
+    ledger.attribute(lifecycle("started", PEER.uuid));
+
+    // Act
+    const verdict = ledger.attribute(reply(stamp(FIRST.uuid)));
+
+    // Assert
+    expect([turnOf(verdict), absorbedOf(verdict)]).toEqual(["send:turn-1", ["send:peer-turn"]]);
   });
 
   it("takes a vendor-started turn over for a peer send folded into it, absorbing the vendor turn", () => {

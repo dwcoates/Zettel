@@ -1001,6 +1001,12 @@ to turns. Arrival order attributes nothing.
   `result` name the send it answers; the SDK's binding rule lets a sender find
   its uuid anywhere in the list. Unstamped frames after the first reply belong
   to the vendor turn already running.
+- **ONE VENDOR TURN IS ONE SEND'S TURN, THE FIRST PUSHED OF THOSE IT TOOK IN**
+  (`SendLedger.hostOf`): the send it already runs for, and every open send a
+  frame names. Only a `result` ends a vendor turn, so an echo that moves onto
+  another send while a turn runs is a FOLD into that turn: it goes on, and the
+  others are absorbed into it. A turn a peer send started hands its echo to
+  each prompt folded in and never lists its own uuid.
 - **AN UNSTAMPED FIRST REPLY IS A VENDOR-STARTED TURN** and takes the
   adoption path (`VENDOR_STARTED` prompt row, shim-minted id). It is adopted
   BESIDE the send slot, never into it, so a StartTurn is never refused because

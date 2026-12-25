@@ -24,9 +24,18 @@
  *     send's. `user_message_uuid` is the send the frame answers; the list is
  *     the complete set the turn consumed, and the SDK's own binding rule is
  *     that a sender finds its uuid ANYWHERE in it — so when the single field
- *     is not ours, the last of ours in the list is the send answered. Any
- *     OTHER open send of ours the list names was consumed by this turn too,
- *     and is reported ABSORBED.
+ *     is not ours, the last of ours in the list is the send answered.
+ *   - ONE VENDOR TURN IS ONE SEND'S TURN: THE FIRST PUSHED of every open send
+ *     it is known to have taken in, which are the send it already runs for and
+ *     each one a frame names ({@link SendLedger.hostOf}). Every other is
+ *     reported ABSORBED into it. Only a `result` ends a vendor turn, so an echo
+ *     that moves onto another send while a turn runs is a FOLD into that turn,
+ *     never a new one: a turn started by a peer send or a notification hands
+ *     its echo to each prompt folded in (sdk.d.ts: "the fold takes the echo
+ *     over") and lists no peer send. Read as a new turn, the running one was
+ *     concluded while it went on, under the LAST prompt folded in, while the
+ *     daemon stood the first in flight with nothing running it (Zettel
+ *     Optimization, 2026-12-23).
  *   - A send CONSUMED into a send's turn is that turn's from then on: a later
  *     frame naming it alone (the fold took the echo over) is the consuming
  *     send's turn going on, never its echo moving onto another send. Without
@@ -450,8 +459,24 @@ export class SendLedger {
     if (stamps !== undefined && this.namesOnlyForeign(stamps.all)) {
       openedVendorTurn = this.foreignStamped(stamps.answers);
     } else if (stamps !== undefined) {
-      const next = this.stated(stamps.answers, stamps.all);
+      const stated = this.stated(stamps.answers, stamps.all);
+      const next: VendorTurn =
+        stated.kind === "send" && !stated.retired
+          ? { kind: "send", send: this.hostOf(stated.send, stamps.all), retired: false }
+          : stated;
       const answered = next.kind === "send" ? next.send.uuid : undefined;
+      if (next.kind === "send" && isTopLevelReply(message)) {
+        // A TURN'S FIRST REPLY IS ITS OWN SEND'S; one that comes after it is
+        // the first reply to the prompt the turn folded in.
+        const unanswered = this.awaitingFirstReply.has(next.send.uuid);
+        this.repliedTo(unanswered || stated.kind !== "send" ? next.send : stated.send);
+      }
+      if (stated.kind === "send" && next.kind === "send" && stated.send.uuid !== next.send.uuid && sameTurn(next, this.running)) {
+        LOGGER.info(
+          { turn_id: next.send.turnId, folded_turn_id: stated.send.turnId, client_uuid: stated.send.uuid },
+          "the vendor turn's echo moved onto a send it folded in; the running send's turn goes on",
+        );
+      }
       if (next.kind === "send" && this.running.kind === "vendor") {
         // THE FOLD. A turn the vendor started on its own took one of our sends
         // in, and its echo moved onto that send: from here the turn answers it.
@@ -469,6 +494,7 @@ export class SendLedger {
         this.open.has(this.running.send.uuid)
       ) {
         absorbed.push({ kind: "send", send: this.running.send });
+        if (!next.retired) this.consumed(this.running.send, next.send);
         LOGGER.info(
           { turn_id: next.send.turnId, absorbed_turn_id: this.running.send.turnId },
           "the vendor turn's echo moved from one of the shim's sends onto another; the first is concluded",
@@ -500,7 +526,6 @@ export class SendLedger {
         );
       }
       this.running = next;
-      if (next.kind === "send" && isTopLevelReply(message)) this.repliedTo(next.send);
     } else if (this.running.kind === "send" && this.running.send.peer === true && isTopLevelReply(message)) {
       // A PEER SEND'S REPLIES ARE NEVER STAMPED; its first is timed here.
       this.repliedTo(this.running.send);
@@ -686,6 +711,24 @@ export class SendLedger {
     }
     this.running = { kind: "vendor" };
     return { turn: this.running, openedVendorTurn: true, absorbed: [], dropped: [], ended: false };
+  }
+
+  /**
+   * The send whose turn the running vendor turn is, now that a frame named
+   * `answered` and `all`: the FIRST PUSHED of the open sends the turn took in,
+   * the one it already runs for among them (see the file comment). The daemon
+   * holds the same send in flight, since it stands the oldest prompt sent to
+   * join a turn that ends. The shim's keep-alive hosts no prompt: a turn that
+   * moves off it is the prompt's.
+   */
+  private hostOf(answered: Send, all: readonly string[]): Send {
+    if (answered.keepalive) return answered;
+    const running = this.running.kind === "send" ? this.running.send.uuid : undefined;
+    for (const send of this.open.values()) {
+      if (send.keepalive) continue;
+      if (send.uuid === answered.uuid || send.uuid === running || all.includes(send.uuid)) return send;
+    }
+    throw new Error(`send ledger: the answered send ${answered.uuid} (turn ${answered.turnId}) is not open`);
   }
 
   /**

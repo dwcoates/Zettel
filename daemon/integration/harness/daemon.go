@@ -398,6 +398,12 @@ type Opts struct {
 	// subject is a keep-alive drive scenarios with contexts the production
 	// line (cachelapse.SmallContextTokens) leaves unkept.
 	KeepSmallContexts bool
+	// KeepaliveRunCap replaces how many keep-alives a run spends with no turn
+	// between them, through its test-run seam
+	// (cachelapse.EnvTestKeepaliveRunCap): under a compressed
+	// KeepaliveInterval the production cap is reached in seconds, and no beat
+	// comes after it. Zero leaves the production cap.
+	KeepaliveRunCap int
 	// FooterMomentaryDwell compresses the footer's momentary-status dwell via
 	// --footer-momentary-dwell. It exists for the two tests whose subject IS
 	// the retirement: the product window is 1.5s because a person has to read
@@ -1054,6 +1060,9 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	}
 	if opts.KeepSmallContexts {
 		env = append(env, cachelapse.EnvTestSmallContext+"=0")
+	}
+	if opts.KeepaliveRunCap > 0 {
+		env = append(env, cachelapse.EnvTestKeepaliveRunCap+"="+strconv.Itoa(opts.KeepaliveRunCap))
 	}
 	env = append(env, BuildIdentityEnv(d.Checkout)...)
 	env = append(env, HostNeutralNamingEnv()...)

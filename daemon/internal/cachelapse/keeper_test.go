@@ -610,6 +610,7 @@ func newHarness(t *testing.T, rec wsm.Workspace) *harness {
 		PublishRegistry: func(context.Context) error { h.publishes++; return nil },
 		IdleCutoff:      6 * time.Hour,
 		Interval:        KeepaliveInterval,
+		RunCap:          KeepaliveRunCap,
 		CycleDown: func(ws ids.WorkspaceID, beat time.Time, done func(drain.CycleOutcome)) {
 			h.cycled = append(h.cycled, cycleCall{ws: ws, beat: beat})
 			h.cycleDones = append(h.cycleDones, done)
@@ -704,10 +705,13 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 			StandDowns:      &fakeStandDowns{},
 			PublishRegistry: func(context.Context) error { return nil },
 			Interval:        KeepaliveInterval,
+			RunCap:          KeepaliveRunCap,
 			CycleDown:       func(ids.WorkspaceID, time.Time, func(drain.CycleOutcome)) {},
 			Lifecycles:      testRegistry(&fakeDB{}),
 			ColdDown:        func(ids.WorkspaceID, time.Time, bool) {},
 			VisitDown:       func(ids.WorkspaceID, time.Time) {},
+			IdleDown:        func(ids.WorkspaceID, time.Time) {},
+			ContextTokens:   func(ids.WorkspaceID) int64 { return 0 },
 			Restore:         func(ids.WorkspaceID, func(error)) {},
 			HandedOver:      func(error) bool { return false },
 			Clock:           clocktest.New(now),
@@ -721,6 +725,11 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 			NetworkStanding: func() (netstate.Verdict, bool) { return netstate.Verdict{}, false },
 		}
 	}
+	// Every refusal below is of the one collaborator its case strips, which
+	// holds only while the full set is accepted.
+	if _, err := New(full()); err != nil {
+		t.Fatalf("New with every collaborator: %v", err)
+	}
 	tests := []struct {
 		name  string
 		strip func(*Deps)
@@ -732,6 +741,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 		{name: "stand-downs", strip: func(d *Deps) { d.StandDowns = nil }},
 		{name: "republish", strip: func(d *Deps) { d.PublishRegistry = nil }},
 		{name: "keep-alive interval", strip: func(d *Deps) { d.Interval = 0 }},
+		{name: "keep-alive run cap", strip: func(d *Deps) { d.RunCap = 0 }},
 		{name: "keep-alive cycle's stand-down", strip: func(d *Deps) { d.CycleDown = nil }},
 		{name: "cold cache's stand-down", strip: func(d *Deps) { d.ColdDown = nil }},
 		{name: "lifecycle registry", strip: func(d *Deps) { d.Lifecycles = nil }},
