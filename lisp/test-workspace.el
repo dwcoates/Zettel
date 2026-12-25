@@ -1217,6 +1217,15 @@ dead shadow never counts as the owner."
 
 ;;;; ---- Tests: --ws-by-ref-id records only a miss ----
 
+(ert-deftest zettel-workspace-test-ws-by-ref-id-finds-nothing-for-no-id ()
+  "Neither a tombstone nor a workspace not registered yet answers for no id."
+  (let ((zettel-workspace--workspaces (make-hash-table :test 'equal)))
+    ;; Arrange
+    (puthash "gone" (list :killed-at 1 :ref (list :id "id-1")) zettel-workspace--workspaces)
+    (puthash "new" (list :project-dir "/tmp/new") zettel-workspace--workspaces)
+    ;; Act / Assert
+    (should-not (zettel-workspace--ws-by-ref-id nil))))
+
 (ert-deftest zettel-workspace-test-ws-by-ref-id-records-no-miss ()
   "A ref id no workspace answers to is an ordinary answer, not an event:
 every caller treats a miss as one, and recording each wrote 812 records per

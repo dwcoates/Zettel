@@ -119,7 +119,9 @@ refuses another checkout's.")
          (zettel-workspace-link--surfaced-faults (make-hash-table :test #'equal))
          (zettel-workspace-link-drain-segment nil)
          (zettel-workspace-link-no-daemon-functions nil)
-         (zettel-workspace-link-daemon-gone-function nil)
+         (zettel-workspace-link-ask-daemon-gone-function nil)
+         (zettel-workspace-link--reconnect-ask nil)
+         (zettel-workspace-link--successor-ask nil)
          (zettel-workspace-link-up-functions nil)
          (zettel-workspace-link-down-functions nil)
          (zettel-workspace-link-handover-functions nil)
@@ -162,6 +164,10 @@ refuses another checkout's.")
                 (lambda (_ws fmt &rest args)
                   (push (cons :error (zettel-workspace-log-site-render fmt args)) zettel-workspace-test-link--logs))))
        ,@body)))
+
+(defun zettel-workspace-test-link--daemon-gone (gone)
+  "Return a probe that answers GONE at once to whether no daemon lives."
+  (lambda (answer) (funcall answer gone)))
 
 (defun zettel-workspace-test-link--stand (address)
   "Open a link against ADDRESS WITHOUT the daemon accepting it.
@@ -743,7 +749,7 @@ one up."
   (zettel-workspace-test-link--with-harness
     ;; Arrange
     (setq zettel-workspace-test-link--address "127.0.0.1:9002"
-          zettel-workspace-link-daemon-gone-function #'ignore)
+          zettel-workspace-link-ask-daemon-gone-function (zettel-workspace-test-link--daemon-gone nil))
     (let ((zettel-workspace--frontend-missing :xwidget))
       ;; Act
       (zettel-workspace-link--reconnect-tick)
@@ -820,6 +826,113 @@ one up."
 
 ;;;; ---- A daemon that died is not waited for ----
 
+(defmacro zettel-workspace-test-link--asking (tick &rest body)
+  "Call TICK with a probe that has not answered, then run BODY.
+`answer\=' is bound to the function that answers it."
+  (declare (indent 1) (debug t))
+  `(let* ((answer nil)
+          (zettel-workspace-link-ask-daemon-gone-function (lambda (settle) (setq answer settle))))
+     (funcall ,tick)
+     (should answer)
+     ,@body))
+
+(ert-deftest zettel-workspace-test-link-held-p-sees-a-reconnect-waiting-on-its-probe ()
+  "The loop is held while it waits to hear whether a daemon lives."
+  (zettel-workspace-test-link--with-harness
+    ;; Arrange
+    (setq zettel-workspace-test-link--address "127.0.0.1:9002")
+    ;; Act
+    (zettel-workspace-test-link--asking #'zettel-workspace-link--reconnect-tick
+      ;; Assert: nothing dialed yet, and the answer dials.
+      (should-not zettel-workspace-link--pending)
+      (should (zettel-workspace-link-held-p))
+      (funcall answer nil)
+      (should zettel-workspace-link--pending)
+      (should-not zettel-workspace-link--reconnect-ask))))
+
+(ert-deftest zettel-workspace-test-link-an-answer-to-a-dropped-reconnect-changes-nothing ()
+  "A loop cancelled or armed again while its probe ran ignores the answer."
+  (dolist (drop '(zettel-workspace-link--cancel-reconnect zettel-workspace-link--schedule-reconnect
+                  zettel-workspace-link-teardown))
+    (dolist (gone '(t nil))
+      (ert-info ((format "%s gone=%s" drop gone))
+        (zettel-workspace-test-link--with-harness
+          ;; Arrange
+          (add-hook 'zettel-workspace-link-no-daemon-functions
+                    (zettel-workspace-test-link--record-hook :no-daemon))
+          (setq zettel-workspace-test-link--address "127.0.0.1:9002")
+          (zettel-workspace-test-link--asking #'zettel-workspace-link--reconnect-tick
+            (funcall drop)
+            (let ((armed (length zettel-workspace-test-link--timers)))
+              ;; Act
+              (funcall answer gone)
+              ;; Assert
+              (should-not zettel-workspace-link--pending)
+              (should-not zettel-workspace-test-link--hooks)
+              (should (= armed (length zettel-workspace-test-link--timers)))
+              (should (zettel-workspace-test-link--logged-p :log "elisp.link.daemon-gone-ask-superseded")))))))))
+
+(ert-deftest zettel-workspace-test-link-a-dial-made-while-the-probe-ran-is-kept ()
+  "An answer older than the standing dial does not close it."
+  (zettel-workspace-test-link--with-harness
+    ;; Arrange
+    (add-hook 'zettel-workspace-link-no-daemon-functions
+              (zettel-workspace-test-link--record-hook :no-daemon))
+    (setq zettel-workspace-test-link--address "127.0.0.1:9002")
+    (zettel-workspace-test-link--asking #'zettel-workspace-link--reconnect-tick
+      (zettel-workspace-link--open-primary "127.0.0.1:9002" t)
+      (let ((dial zettel-workspace-link--pending))
+        ;; Act
+        (funcall answer t)
+        ;; Assert: the dial stands and the loop goes on.
+        (should dial)
+        (should (eq zettel-workspace-link--pending dial))
+        (should-not zettel-workspace-test-link--hooks)
+        (should zettel-workspace-link--reconnect-timer)))))
+
+(ert-deftest zettel-workspace-test-link-a-successor-accepted-while-the-probe-ran-stands ()
+  "The watch looks again at the link once it is answered."
+  (zettel-workspace-test-link--with-harness
+    ;; Arrange
+    (let ((conn (zettel-workspace-test-link--yielded)))
+      (zettel-workspace-test-link--asking #'zettel-workspace-link--successor-tick
+        (zettel-workspace-test-link--accept zettel-workspace-link--pending-successor)
+        ;; Act
+        (funcall answer t)
+        ;; Assert
+        (should (eq (zettel-workspace-link-primary) conn))
+        (should (zettel-workspace-link-successor))))))
+
+(ert-deftest zettel-workspace-test-link-an-answer-to-a-dropped-successor-watch-changes-nothing ()
+  "A watch cancelled while its probe ran ignores the answer."
+  (zettel-workspace-test-link--with-harness
+    ;; Arrange
+    (let ((conn (zettel-workspace-test-link--yielded)))
+      (zettel-workspace-test-link--asking #'zettel-workspace-link--successor-tick
+        (zettel-workspace-link--cancel-successor-tick)
+        ;; Act
+        (funcall answer t)
+        ;; Assert
+        (should (eq (zettel-workspace-link-primary) conn))
+        (should zettel-workspace-link--pending-successor)))))
+
+(ert-deftest zettel-workspace-test-link-a-successor-dialed-while-the-probe-ran-is-kept ()
+  "An answer older than the successor's dial does not take the link down."
+  (zettel-workspace-test-link--with-harness
+    ;; Arrange: the owed dial was lost.
+    (let ((conn (zettel-workspace-test-link--yielded)))
+      (zettel-workspace-test-link--close zettel-workspace-link--pending-successor '(:error (:kind :transport)))
+      (zettel-workspace-test-link--asking #'zettel-workspace-link--successor-tick
+        (zettel-workspace-link--dial-successor conn zettel-workspace-test-link--shared-address nil)
+        (let ((dial zettel-workspace-link--pending-successor))
+          ;; Act
+          (funcall answer t)
+          ;; Assert
+          (should dial)
+          (should (eq (zettel-workspace-link-primary) conn))
+          (should (eq zettel-workspace-link--pending-successor dial))
+          (should zettel-workspace-link--successor-timer))))))
+
 (ert-deftest zettel-workspace-test-link-reconnect-tick-starts-a-daemon-when-the-addressed-one-is-gone ()
   "A `daemon.addr' naming a daemon whose boot claim is free runs the cold start."
   (zettel-workspace-test-link--with-harness
@@ -827,7 +940,7 @@ one up."
     (add-hook 'zettel-workspace-link-no-daemon-functions
               (zettel-workspace-test-link--record-hook :no-daemon))
     (setq zettel-workspace-test-link--address "127.0.0.1:9002"
-          zettel-workspace-link-daemon-gone-function #'always)
+          zettel-workspace-link-ask-daemon-gone-function (zettel-workspace-test-link--daemon-gone t))
     ;; Act
     (zettel-workspace-link--reconnect-tick)
     ;; Assert: no dial of the dead address, the cold start run, the poll kept.
@@ -845,7 +958,7 @@ start runs."
     (setq zettel-workspace-test-link--address "127.0.0.1:9002")
     (zettel-workspace-link--reconnect-tick)
     (should zettel-workspace-link--pending)
-    (setq zettel-workspace-link-daemon-gone-function #'always)
+    (setq zettel-workspace-link-ask-daemon-gone-function (zettel-workspace-test-link--daemon-gone t))
     ;; Act
     (zettel-workspace-link--reconnect-tick)
     ;; Assert
@@ -859,7 +972,7 @@ start runs."
     (add-hook 'zettel-workspace-link-no-daemon-functions
               (zettel-workspace-test-link--record-hook :no-daemon))
     (setq zettel-workspace-test-link--address "127.0.0.1:9002"
-          zettel-workspace-link-daemon-gone-function #'ignore)
+          zettel-workspace-link-ask-daemon-gone-function (zettel-workspace-test-link--daemon-gone nil))
     ;; Act
     (zettel-workspace-link--reconnect-tick)
     ;; Assert
@@ -871,7 +984,7 @@ start runs."
   (zettel-workspace-test-link--with-harness
     ;; Arrange
     (setq zettel-workspace-test-link--address "127.0.0.1:9002"
-          zettel-workspace-link-daemon-gone-function #'always)
+          zettel-workspace-link-ask-daemon-gone-function (zettel-workspace-test-link--daemon-gone t))
     ;; Act
     (zettel-workspace-link--reconnect-tick)
     ;; Assert
@@ -1306,7 +1419,7 @@ accepts is dialed."
     ;; Arrange
     (zettel-workspace-test-link--yielded)
     (let ((dial zettel-workspace-link--pending-successor)
-          (zettel-workspace-link-daemon-gone-function #'ignore))
+          (zettel-workspace-link-ask-daemon-gone-function (zettel-workspace-test-link--daemon-gone nil)))
       ;; Act
       (zettel-workspace-link--successor-tick)
       ;; Assert
@@ -1320,7 +1433,7 @@ accepts nothing, so the reconnect loop has to start one."
     ;; Arrange
     (add-hook 'zettel-workspace-link-down-functions (zettel-workspace-test-link--record-hook :down))
     (zettel-workspace-test-link--yielded)
-    (let ((zettel-workspace-link-daemon-gone-function (lambda () t)))
+    (let ((zettel-workspace-link-ask-daemon-gone-function (zettel-workspace-test-link--daemon-gone t)))
       ;; Act
       (zettel-workspace-link--successor-tick)
       ;; Assert
@@ -1341,7 +1454,7 @@ one that broke is a daemon lost."
       (zettel-workspace-test-link--with-harness
         ;; Arrange
         (let ((conn (zettel-workspace-test-link--yielded))
-              (zettel-workspace-link-daemon-gone-function (lambda () t))
+              (zettel-workspace-link-ask-daemon-gone-function (zettel-workspace-test-link--daemon-gone t))
               (seen 'unread))
           (add-hook 'zettel-workspace-link-down-functions
                     (lambda (_conn) (setq seen (and zettel-workspace-link-down-still-served t))))
@@ -1383,7 +1496,7 @@ one that broke is a daemon lost."
     ;; Arrange
     (add-hook 'zettel-workspace-link-down-functions (zettel-workspace-test-link--record-hook :down))
     (let ((conn (zettel-workspace-test-link--yielded))
-          (zettel-workspace-link-daemon-gone-function (lambda () t)))
+          (zettel-workspace-link-ask-daemon-gone-function (zettel-workspace-test-link--daemon-gone t)))
       (zettel-workspace-test-link--close conn '(:error (:kind :transport)))
       (should-not (assq :down zettel-workspace-test-link--hooks))
       ;; Act
@@ -1398,7 +1511,7 @@ one that broke is a daemon lost."
   (zettel-workspace-test-link--with-harness
     ;; Arrange
     (let ((conn (zettel-workspace-test-link--yielded))
-          (zettel-workspace-link-daemon-gone-function (lambda () t)))
+          (zettel-workspace-link-ask-daemon-gone-function (zettel-workspace-test-link--daemon-gone t)))
       (zettel-workspace-test-link--accept zettel-workspace-link--pending-successor)
       ;; Act
       (zettel-workspace-link--successor-tick)

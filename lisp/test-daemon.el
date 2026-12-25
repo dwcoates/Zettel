@@ -62,7 +62,12 @@
 `free\=', `held\=' or `undecided\=' name the daemon\='s three exit statuses; an
 integer is that exit status verbatim, and `error\=' makes the probe itself
 signal, which is a binary that could not be run at all.  The default is
-`held\=', because the harness\='s default world has a daemon serving.")
+`held\=', because the harness\='s default world has a daemon serving.
+`running\=' leaves the probe unanswered until the test calls
+`zettel-workspace-test-daemon--boot-claim-exit\='.")
+
+(defvar zettel-workspace-test-daemon--boot-claim-exit nil
+  "What ends the boot-claim probe left `running\=', called with its status.")
 
 (defvar zettel-workspace-test-daemon--boot-claim-probes nil
   "Boot-claim probes, newest first: `(BINARY . STATE-DIR)\='.")
@@ -162,6 +167,8 @@ a scenario names which pids are alive rather than depending on the host.")
          (zettel-workspace-test-daemon--existing-paths t)
          (zettel-workspace-test-daemon--boot-claim 'held)
          (zettel-workspace-test-daemon--boot-claim-probes nil)
+         (zettel-workspace-test-daemon--boot-claim-exit nil)
+         (zettel-workspace-daemon--departure-ask nil)
          (zettel-workspace-test-daemon--health-answer
           (list :response (list :arm :success
                                 :value (list :arm :healthy :value nil))))
@@ -258,12 +265,15 @@ a scenario names which pids are alive rather than depending on the host.")
                   (push (cons argv environment) zettel-workspace-test-daemon--spawns)
                   'the-daemon-process))
                ((symbol-function 'zettel-workspace--frontend-probe-boot-claim)
-                (lambda (binary state-dir)
+                (lambda (binary state-dir on-exit)
                   (push (cons binary state-dir)
                         zettel-workspace-test-daemon--boot-claim-probes)
-                  (if (eq zettel-workspace-test-daemon--boot-claim 'error)
-                      (error "the boot-claim probe could not run")
-                    (zettel-workspace-test-daemon--claim-status))))
+                  (pcase zettel-workspace-test-daemon--boot-claim
+                    ('error (error "the boot-claim probe could not run"))
+                    ;; A probe still running answers when the test says so.
+                    ('running (setq zettel-workspace-test-daemon--boot-claim-exit on-exit))
+                    (_ (funcall on-exit (zettel-workspace-test-daemon--claim-status))))
+                  'the-claim-probe))
                ((symbol-function 'zettel-workspace--frontend-artifact-exists-p)
                 (lambda (path)
                   (if (eq zettel-workspace-test-daemon--existing-paths t)
@@ -2218,6 +2228,116 @@ restart destroys the daemon instead of replacing it."
     ;; Assert
     (should (zettel-workspace-test-daemon--logged-p
              :warn "elisp.daemon.claim-probe-undecided"))))
+
+(ert-deftest zettel-workspace-test-daemon-a-claim-probe-answers-once-when-it-exits ()
+  "Nothing is answered while the probe runs, and its exit is answered once."
+  (zettel-workspace-test-daemon--with-harness
+    ;; Arrange
+    (setq zettel-workspace-test-daemon--boot-claim 'running)
+    (let (answers)
+      (zettel-workspace-daemon--ask-boot-claim (lambda (claim) (push claim answers)))
+      (should-not answers)
+      ;; Act
+      (funcall zettel-workspace-test-daemon--boot-claim-exit zettel-workspace-daemon--claim-free-status)
+      (funcall zettel-workspace-test-daemon--boot-claim-exit zettel-workspace-daemon--claim-held-status)
+      ;; Assert
+      (should (equal answers '(free))))))
+
+(defmacro zettel-workspace-test-daemon--with-claim-timer (process-live &rest body)
+  "Ask the claim of a probe left running, then run BODY as its bound passes.
+The probe is still alive then when PROCESS-LIVE, and has exited saying that
+the claim is held otherwise.  `answers\=', `killed\=' and `timer\=' are what
+was answered, the processes ended, and the bound\='s (SECONDS . FUNCTION)."
+  (declare (indent 1) (debug t))
+  `(zettel-workspace-test-daemon--with-harness
+     (setq zettel-workspace-test-daemon--boot-claim 'running)
+     (let (answers killed timer)
+       (cl-letf (((symbol-function 'delete-process)
+                  (lambda (process)
+                    (push process killed)
+                    ;; As a real one does, it runs the sentinel.
+                    (funcall zettel-workspace-test-daemon--boot-claim-exit 9)))
+                 ((symbol-function 'process-live-p) (lambda (_process) ,process-live))
+                 ((symbol-function 'process-exit-status)
+                  (lambda (_process) zettel-workspace-daemon--claim-held-status))
+                 ((symbol-function 'run-with-timer)
+                  (lambda (seconds _repeat function &rest _args)
+                    (setq timer (cons seconds function))
+                    (timer-create))))
+         (zettel-workspace-daemon--ask-boot-claim (lambda (claim) (push claim answers)))
+         ,@body))))
+
+(ert-deftest zettel-workspace-test-daemon-a-claim-probe-that-never-answers-is-ended ()
+  "Past its bound the claim is undecided, warned about, and the probe killed."
+  (zettel-workspace-test-daemon--with-claim-timer t
+    ;; Act
+    (funcall (cdr timer))
+    ;; Assert
+    (should (= (car timer) zettel-workspace-daemon--claim-probe-timeout-seconds))
+    (should (equal answers '(undecided)))
+    (should (equal killed '(the-claim-probe)))
+    (should (zettel-workspace-test-daemon--logged-p :warn "elisp.daemon.claim-probe-undecided outcome=(:timeout"))))
+
+(ert-deftest zettel-workspace-test-daemon-a-claim-probe-that-ended-in-time-is-no-timeout ()
+  "A bound that passes before a busy editor heard the exit reads the exit."
+  (zettel-workspace-test-daemon--with-claim-timer nil
+    ;; Act
+    (funcall (cdr timer))
+    (funcall zettel-workspace-test-daemon--boot-claim-exit zettel-workspace-daemon--claim-held-status)
+    ;; Assert
+    (should (equal answers '(held)))
+    (should-not killed)
+    (should-not (zettel-workspace-test-daemon--logged-p :warn "elisp.daemon.claim-probe-undecided"))))
+
+(ert-deftest zettel-workspace-test-daemon-an-error-of-the-one-who-asked-is-not-the-probes ()
+  "An answer that signals reaches its caller and is not answered twice."
+  (zettel-workspace-test-daemon--with-harness
+    ;; Arrange
+    (let ((heard 0))
+      ;; Act / Assert
+      (should-error (zettel-workspace-daemon--ask-boot-claim
+                     (lambda (_claim) (cl-incf heard) (error "the asker failed"))))
+      (should (= heard 1))
+      (should-not (zettel-workspace-test-daemon--logged-p :warn "elisp.daemon.claim-probe-undecided")))))
+
+(ert-deftest zettel-workspace-test-daemon-a-probe-that-cannot-start-keeps-the-restart-waiting ()
+  "Whatever the launch signals, the departure wait polls on."
+  (zettel-workspace-test-daemon--with-harness
+    ;; Arrange
+    (setq zettel-workspace-test-daemon--boot-claim 'error)
+    (let ((heard 'nothing))
+      ;; Act
+      (zettel-workspace-daemon--await-departure (lambda (gone) (setq heard gone)))
+      ;; Assert
+      (should (eq heard 'nothing))
+      (should-not zettel-workspace-daemon--departure-ask)
+      (should zettel-workspace-daemon--departure-timer))))
+
+(ert-deftest zettel-workspace-test-daemon-the-link-hears-a-free-claim-as-no-daemon ()
+  "Only a free claim says that no daemon lives."
+  (dolist (case '((free t) (held nil) (undecided nil) (error nil)))
+    (zettel-workspace-test-daemon--with-harness
+      ;; Arrange
+      (setq zettel-workspace-test-daemon--boot-claim (car case))
+      (let ((heard 'nothing))
+        ;; Act
+        (funcall zettel-workspace-link-ask-daemon-gone-function (lambda (gone) (setq heard gone)))
+        ;; Assert
+        (should (eq heard (cadr case)))))))
+
+(ert-deftest zettel-workspace-test-daemon-a-cancelled-departure-ignores-its-probe ()
+  "A wait given up while its probe ran does not go on with the answer."
+  (zettel-workspace-test-daemon--with-harness
+    ;; Arrange
+    (setq zettel-workspace-test-daemon--boot-claim 'running)
+    (let ((heard 'nothing))
+      (zettel-workspace-daemon--await-departure (lambda (gone) (setq heard gone)))
+      (zettel-workspace-daemon--cancel-departure-wait)
+      ;; Act
+      (funcall zettel-workspace-test-daemon--boot-claim-exit zettel-workspace-daemon--claim-free-status)
+      ;; Assert
+      (should (eq heard 'nothing))
+      (should-not zettel-workspace-daemon--departure-timer))))
 
 (ert-deftest zettel-workspace-test-daemon-departure-fires-on-a-free-claim-with-a-stale-address ()
   "A daemon that died without withdrawing has still departed: the claim is
