@@ -1,6 +1,7 @@
 package sidebar_test
 
 import (
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -141,7 +142,7 @@ func TestAMergeOutOfLineDrawsTheRepairItStandsAt(t *testing.T) {
 	}{
 		{name: "the merge fixing its tests", repair: sidebar.QueueRepairFixingTests, want: "active:fixing tests"},
 		{name: "a merge resolving conflicts", repair: sidebar.QueueRepairResolvingConflicts, want: "active:resolving conflicts"},
-		{name: "a merge waiting to fix its tests", repair: sidebar.QueueRepairWaiting, want: "active:waiting"},
+		{name: "a merge waiting to fix its tests", repair: sidebar.QueueRepairWaiting, want: "awaiting repair:waiting"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -157,6 +158,22 @@ func TestAMergeOutOfLineDrawsTheRepairItStandsAt(t *testing.T) {
 				t.Fatalf("standing = %s, want %s", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestAMergeAwaitingItsRepairIsDrawnBelowTheActiveAndAboveTheLine(t *testing.T) {
+	// Arrange
+	r, _ := newResolver(t)
+	r.SetRegistry(newQueueFixture().reg)
+
+	// Act: the waiting repair stepped aside first.
+	r.SetMergeQueue(theRepo, sidebar.MergeQueue{Line: []sidebar.QueueEntry{{Workspace: "w-wait-1"}},
+		Remediating: []sidebar.QueueEntry{{Workspace: "w-wait-2", Repair: sidebar.QueueRepairWaiting}, {Workspace: "w-rebasing", Repair: sidebar.QueueRepairResolvingConflicts}}})
+
+	// Assert
+	const want = "[Merge queue: fix w-rebasing w-wait-2 w-wait-1]"
+	if got := entryShape(latest(t, r).GetRepository().GetSpaces()[0]); !slices.Contains(got, want) {
+		t.Fatalf("the repository's members = %v, want %s", got, want)
 	}
 }
 
@@ -312,6 +329,8 @@ func standingName(q *frontendv1.RosterRowQueue) string {
 		return "none"
 	case *frontendv1.RosterRowQueue_Active:
 		return "active:" + s.Active.GetWord().GetText()
+	case *frontendv1.RosterRowQueue_AwaitingRepair:
+		return "awaiting repair:" + s.AwaitingRepair.GetWord().GetText()
 	case *frontendv1.RosterRowQueue_Waiting:
 		return "waiting:" + itoa(s.Waiting.GetPlace().GetNumber())
 	case *frontendv1.RosterRowQueue_Evicted:

@@ -269,7 +269,7 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 			out.standings[entry.Workspace] = activeStanding(repo, i, heldWord(q, activeMember{head: entry.Workspace == head}, r.activeWord(entry.Workspace)), entry.Stages)
 		}
 		for i, entry := range q.remediating {
-			out.standings[entry.Workspace] = activeStanding(repo, len(q.line)+i, repairWord(entry), nil)
+			out.standings[entry.Workspace] = repairStanding(repo, len(q.line)+i, entry)
 		}
 		for i, entry := range q.offQueue {
 			ref := wsRef(r, entry.Workspace)
@@ -305,20 +305,26 @@ func (r *resolver) activeWord(ws ids.WorkspaceID) mergestepword.QueueWord {
 	return mergestepword.QueueWordOf(step)
 }
 
-// repairWord is the word of ENTRY's merge out of line, from the repair it
-// stands at (owner ruling, 2026-12-25): "fixing tests" for the one merge
-// fixing its tests, "resolving conflicts", or "waiting" for its turn to fix
-// its tests. Neither a pause nor a deploy check's hold stops a repair, so
-// neither changes the word. An entry out of line at no repair is a bug, and
-// panics.
-func repairWord(entry QueueEntry) mergestepword.QueueWord {
+// awaitingRepairWord is the word of a merge waiting its turn to fix its tests.
+const awaitingRepairWord = "waiting"
+
+// repairStanding is ENTRY's merge out of line, by the repair it stands at
+// (owner ruling, 2026-12-25): "fixing tests" for the one merge fixing its
+// tests and "resolving conflicts" are active work, and a merge waiting its
+// turn to fix its tests runs nothing, so it is drawn grey, below every active
+// member and above the line. Neither a pause nor a deploy check's hold stops a
+// repair, so neither changes the word. An entry out of line at no repair is a
+// bug, and panics.
+func repairStanding(repo ids.RepoID, seq int, entry QueueEntry) queueStanding {
 	switch entry.Repair {
 	case QueueRepairFixingTests:
-		return mergestepword.QueueWordOf(footer.StepFixing)
+		return activeStanding(repo, seq, mergestepword.QueueWordOf(footer.StepFixing), nil)
 	case QueueRepairResolvingConflicts:
-		return mergestepword.QueueWordOf(footer.StepConflictResolution)
+		return activeStanding(repo, seq, mergestepword.QueueWordOf(footer.StepConflictResolution), nil)
 	case QueueRepairWaiting:
-		return mergestepword.QueueWord{Text: "waiting"}
+		return queueStanding{repo: repo, tier: tierActive, seq: seq, row: &frontendv1.RosterRowQueue{
+			Standing: &frontendv1.RosterRowQueue_AwaitingRepair{AwaitingRepair: &frontendv1.RosterRowQueueAwaitingRepair{
+				Word: &frontendv1.RosterRowQueueWord{Text: awaitingRepairWord}}}}}
 	}
 	panic(fmt.Sprintf("sidebar: the merge of %s is out of line at no repair (%d)", entry.Workspace, int(entry.Repair)))
 }

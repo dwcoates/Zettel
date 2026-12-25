@@ -3009,7 +3009,18 @@ message RosterRowQueue {
     // a workspace never joins Zettel's queue, so it stays drawn where it
     // is filed, with its GitHub place beside its name.
     RosterRowQueueGithub github = 4;
+    // The merge is out of line, waiting its turn to fix its tests while
+    // another merge fixes its own: nothing of it runs, so its row is drawn
+    // grey, dot and name, as a waiting merge's is, with its word. It draws no
+    // place and is never dragged.
+    RosterRowQueueAwaitingRepair awaiting_repair = 5;
   }
+}
+
+// A merge out of line, waiting its turn to fix its tests.
+message RosterRowQueueAwaitingRepair {
+  // The word, always "waiting".
+  RosterRowQueueWord word = 1;
 }
 
 // A merge waiting in line.

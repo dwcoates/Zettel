@@ -137,6 +137,10 @@ export function drawRosterRowQueue(u: RosterRowQueue, status: string, sc: Sideba
     }
     case "active":
       return { word: drawQueueWord(requireMessage(arm.value.word, `${path}.standing.active.word`).text, `${path}.standing.active.word`), waiting: false };
+    case "awaitingRepair": {
+      const wordPath = `${path}.standing.awaiting_repair.word`;
+      return { word: drawQueueWord(requireMessage(arm.value.word, wordPath).text, wordPath), waiting: false };
+    }
     case "evicted": {
       const evictedPath = `${path}.standing.evicted`;
       const merge = requireMessage(requireMessage(arm.value.requeue, `${evictedPath}.requeue`).merge, `${evictedPath}.requeue.merge`);
@@ -170,7 +174,9 @@ export function drawRosterRowQueue(u: RosterRowQueue, status: string, sc: Sideba
 export function queueMemberMarkOf(u: RosterRowQueue, path: string): QueueMemberMark | undefined {
   const arm = requireCase(u.standing, `${path}.standing`);
   switch (arm.case) {
+    // A merge waiting its turn to repair runs nothing, and draws as one waiting in line.
     case "waiting":
+    case "awaitingRepair":
       return { case: "waiting" };
     case "active": {
       const session = arm.value.session;
