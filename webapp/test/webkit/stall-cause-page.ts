@@ -6,13 +6,13 @@
  * as main.ts wires them. Only the work is made up: rows laid out in one frame,
  * and a stream frame that holds the main thread.
  */
-import { bindLogContext, ForwardingLogger, setLogger } from "../../src/log.js";
 import { pageFrame } from "../../src/frame.js";
 import { installPageStallProbe } from "../../src/page-stall-probe.js";
 import { createPageStart } from "../../src/page-start.js";
 import { installRenderProbe } from "../../src/render-probe.js";
 import { asWork, causeLabel, pageWork } from "../../src/work-ledger.js";
 import { nextTask } from "../next-task.js";
+import { installPageLogger } from "./page-log";
 
 /** What the ledger says of the engine's laying out one change. */
 export interface Rendered {
@@ -53,18 +53,9 @@ declare global {
 /** Resolves once the page's next stall is recorded. */
 let stallRecorded: ((record: StallRecord) => void) | null = null;
 
-setLogger(
-  new ForwardingLogger(
-    () => Promise.resolve("accepted"),
-    (_level, line) => {
-      const { operation, context } = JSON.parse(line) as { operation: string; context: StallRecord };
-      if (operation === "page.stall") stallRecorded?.(context);
-    },
-    {},
-    "info",
-  ),
-);
-bindLogContext({ connection_id: "webkit-stall-cause-page" });
+installPageLogger("stall-cause", "info", ({ operation, context }) => {
+  if (operation === "page.stall") stallRecorded?.(context as StallRecord);
+});
 
 const start = createPageStart();
 installRenderProbe();
