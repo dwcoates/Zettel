@@ -63,7 +63,7 @@ func (o *orchestrator) checkHandover(ctx context.Context, log dlog.Logger, key, 
 	} else {
 		selection, err := o.answeredSelection(ctx, log, dir, script, workspace, changedPathsRequest(paths))
 		if err != nil {
-			log.Error(opHandoverCheck, "the handover check could not run; the landing fails", withField(fields, "error", err.Error()))
+			log.Error(opHandoverCheck, "whether the handover check applies could not be read from the tested tree; the landing fails", withField(fields, "error", err.Error()))
 			return handoverCheckResult{}, fmt.Errorf("the handover check could not run: %w", err)
 		}
 		if !selection.TestsDaemon {

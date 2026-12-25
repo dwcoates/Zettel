@@ -564,7 +564,7 @@ test_a_select_whose_runner_does_not_build_says_whose_fault_it_is() {
         fi
         rm -rf "$tree"
     done <<'CASES'
-a runner the compiler rejected|1|# zettel/testrun/internal/reuse\ninternal/reuse/reuse.go:252:37: undefined: placeGo
+a runner the compiler rejected|65|# zettel/testrun/internal/reuse\ninternal/reuse/reuse.go:252:37: undefined: placeGo
 a build the host failed|75|compile: writing output: no space left on device
 CASES
 }

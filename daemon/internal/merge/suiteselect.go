@@ -16,6 +16,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/scriptrunner"
+	"zettel/daemon/internal/standdown"
 )
 
 // This file asks THE TREE UNDER TEST which suites its gate runs (its test
@@ -132,7 +133,7 @@ func (o *orchestrator) selectSuites(ctx context.Context, log dlog.Logger, dir, s
 	argv = append(append([]string(nil), argv...), "--select", requestPath, answerPath)
 	run, err := o.deps.SelectRunner.RunLinesWith(ctx, dir, argv, scriptrunner.Options{Env: o.deps.GateEnv, Timeout: selectionTimeout}, nil)
 	switch {
-	case err != nil && ctx.Err() != nil:
+	case standdown.CutShort(ctx, err):
 		// Cut by the gate's own end: nothing failed.
 		return SuiteSelection{}, nil, err
 	case err != nil:
