@@ -1175,9 +1175,17 @@ body {
   color: var(--blocked);
 }
 /* THE LAST MERGE'S AGE wears the header name's own ink, folded, empty, open or
-   paused, in a regular weight and a smaller size than the name. */
+   paused, in a regular weight and a smaller size than the name.
+   IT STANDS ON ITS OWN LINE UNDER THE NAME, CENTERED (owner request,
+   2026-12-25): it takes a whole line of the wrapping header, after everything
+   on the name's line, and reaches back over the header's uneven side padding
+   so it is centered between the header's two edges, not its content's. */
+#ws-sidebar .sb-subsection-head:has(> .sb-mq-last-merge) { flex-wrap: wrap; row-gap: 0; }
 #ws-sidebar .sb-subsection-head > .sb-mq-last-merge {
-  margin-left: 0.5em; letter-spacing: normal; font-weight: 400; text-transform: none; font-size: 0.85em; white-space: nowrap;
+  order: 1;
+  flex: 0 0 calc(100% + var(--subsection-head-pad-left) - var(--subsection-head-pad-right));
+  margin-left: calc(var(--subsection-head-pad-right) - var(--subsection-head-pad-left));
+  text-align: center; letter-spacing: normal; font-weight: 400; text-transform: none; font-size: 0.85em; white-space: nowrap;
   color: var(--repo-head-expanded);
 }
 /* ONLY THE DURATION SWITCHES WORKSPACE and only "N today" shows Recently
@@ -1245,7 +1253,9 @@ body {
   gap: 0.35rem;
   --subsection-head-pad-top: 0.3rem;
   --subsection-head-pad-bottom: 0.15rem;
-  padding: var(--subsection-head-pad-top) 0.7rem var(--subsection-head-pad-bottom) 1.55rem;
+  --subsection-head-pad-left: 1.55rem;
+  --subsection-head-pad-right: 0.7rem;
+  padding: var(--subsection-head-pad-top) var(--subsection-head-pad-right) var(--subsection-head-pad-bottom) var(--subsection-head-pad-left);
   font-size: calc(0.7rem * var(--sidebar-text-scale));
   letter-spacing: 0.04em;
   color: var(--muted);

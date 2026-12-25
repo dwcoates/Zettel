@@ -304,7 +304,8 @@ export function queuePausedValue(u: RosterOpenRowSpaceMergeQueue, path: string):
  * with what the queue U (at PATH) carries: the glyph before the label,
  * whose click pauses or resumes the queue and never reaches the header's own
  * click; the paused look on the box; what the last deploy is at; and when the
- * last merge landed after the label, with today's count of merges, whose click shows Recently Merged.
+ * last merge landed, with today's count of merges, whose click shows Recently
+ * Merged (styles.css stands those words on their own line under the label).
  */
 export function decorateQueueHeader(box: HTMLElement, label: HTMLElement, u: RosterOpenRowSpaceMergeQueue, sc: SidebarContext, path: string): void {
   const repository = requireMessage(requireMessage(u.key, `${path}.key`).repository, `${path}.key.repository`);
