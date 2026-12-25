@@ -304,6 +304,3 @@ func TestJudgeDecidesByTheRostersStanding(t *testing.T) {
 		})
 	}
 }
-
-// errFolds is the failure the fake registry answers a read with.
-var errFolds = errors.New("the fake registry refused")

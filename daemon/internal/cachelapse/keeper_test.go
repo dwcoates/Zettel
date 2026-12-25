@@ -1848,7 +1848,3 @@ type noSession struct{}
 func (noSession) KeepAlive(context.Context, ids.WorkspaceID) (*shimv1.SendKeepaliveSuccess, error) {
 	return nil, ErrNoSession
 }
-
-func (noSession) CompactInSession(context.Context, ids.WorkspaceID, *conversationv1.SessionCold) error {
-	return nil
-}

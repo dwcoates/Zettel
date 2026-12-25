@@ -8,11 +8,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/stateroot"
-	"zettel/daemon/internal/tempdirs/tempdirstest"
 )
-
-// shortDir is a directory whose path fits a unix socket's length limit.
-func shortDir(t *testing.T) string { return tempdirstest.ShortDir(t, "wf") }
 
 func records(log *dlog.TestLogger, level, op string) []dlog.Record {
 	return dlog.FilterRecords(log.Records(), dlog.RecordQuery{Level: level, Operation: op})

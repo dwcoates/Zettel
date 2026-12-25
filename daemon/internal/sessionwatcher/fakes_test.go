@@ -18,7 +18,6 @@ import (
 
 	"zettel/daemon/internal/commandcatalog/catalogtest"
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lockwatch"
 	"zettel/daemon/internal/shimclient"
@@ -1703,11 +1702,6 @@ func (h *harness) awaitMessages(t *testing.T, level, message string, n int) {
 	if _, err := h.log.AwaitCount(ctx, dlog.RecordQuery{Level: level, Message: message}, n); err != nil {
 		t.Fatalf("records of %s/%q: %v", level, message, err)
 	}
-}
-
-// feedFor addresses one subagent bubble's sub-feed.
-func feedFor(agent string) feedid.Feed {
-	return feedid.Feed{Agent: agentID(agent)}
 }
 
 // assertLiveWork asserts the live set is exactly this one.

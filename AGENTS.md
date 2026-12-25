@@ -640,6 +640,13 @@ alone, and never on the measurement alone: a reader decides each removal (see
     stays; one whose catches did not all repeat must repeat each it proves
     three times more. A hang counts as a catch only past four times the test's
     bound, and only where nothing fails.
+  - ROWS: a kept test with several direct subtests is then narrowed to the rows
+    it needs: one that failed under each fault the test is the proof of, and
+    one that reaches each fault site no other kept test does. The others are
+    deleted from a copy of the sources, as `redundancy prune` deletes them, and
+    the test built from that must pass, reach and catch the same, or it keeps
+    every row. `report.md` names the rows that may go, and why a table stayed
+    whole.
   - `report.md` names each fault caught once and never again (one test that
     caught it stays), and counts those caught only where the fence refused the
     test something, and those cleared only beside other faults. A refusal is
@@ -660,8 +667,15 @@ alone, and never on the measurement alone: a reader decides each removal (see
     test catches. It is evidence for moving a test down a tier, never a
     removal.
   - A package whose inputs did not change since the `matrix.json` in `DIR` is
-    not measured again, so an interrupted measurement resumes with the same
-    `-out`. One whose reads the roster cannot list (`Reuse.Never`) always is.
+    not measured again. One whose reads the roster cannot list (`Reuse.Never`)
+    always is.
+  - AN INTERRUPTED MEASUREMENT GOES ON WHERE IT STOPPED when it is run again
+    with the same `-out` and `-procs`: the package under way keeps its traces,
+    once all are made, and how every faulted process ended in
+    `DIR/<package>/journal` (`measure/journal.go`), which its matrix
+    replaces. A recorded process answers once, so what must be caught twice
+    still is. One measurement writes a package's journal at a time. A package
+    that is always measured again keeps none.
   - Each build tag's pass of a package is a measurement of its own. A test may
     go only where every pass holding it says so.
 - EVERY PROCESS A FAULT RUNS IN IS FENCED (`internal/redundancy/fence`), by
@@ -672,6 +686,14 @@ alone, and never on the measurement alone: a reader decides each removal (see
   environment.
   A fault that blanks a path once made a test write into the source tree
   (2026-12-23). A new adapter runs its faulted processes through `fence.Exec`.
+- EVERY PROCESS A MEASUREMENT RUNS HOLDS CORE SEATS (`redundancy/proc.Seats`)
+  from before it starts until it ends, at the measurement's own rank and with a
+  unit's marks, as "THE HOST'S CORES ARE SEATED" says of a unit; its time
+  limit starts once it holds them. So a merge gate waits for one such process
+  at most, though a Stryker run is one process for its whole length. A process
+  may use at most `proc.WideProcs` (4) cores, a build's own. A measurement
+  offers to govern the host's tests as a test run does, and says at its end how
+  long its processes waited. Only the reading of the host's load holds no seat.
 - What the measure cannot see, so the reader of a removal must:
   - races and ordering: no fault reorders two events;
   - a scenario of several steps: each fault breaks one site, which a smaller
@@ -696,10 +718,12 @@ alone, and never on the measurement alone: a reader decides each removal (see
     (`-universe kills-only`, the default, or `strict`, which also keeps every
     reached block) without measuring again.
 - `testrun redundancy prune -dir DIR -delete FILE`, run with `go run .` in
-  `testrun/`, takes the tests FILE lists out of one Go package, with the
-  helpers, types, imports and files only they used, and prints each helper. It
-  runs no test. It refuses a test that a string of the remaining code names,
-  which another test may start by that name. Read its diff: a comment standing between two tests stays, and
+  `testrun/`, takes the tests FILE lists out of one Go package, and the
+  rows it lists as `TestX/row`, with the locals, helpers, types, imports and
+  files only they used, and prints each helper. It runs no test. It refuses a
+  test that a string of the remaining code names, which another test may start
+  by that name, and a row that does not stand in its test's body by name in
+  exactly one place. Read its diff: a comment standing between two tests stays, and
   a package's `testdata` is not looked at.
 - A test named with `-pin` stays regardless, in either language.
 - COVERAGE BUDGET (owner ruling, 2026-10-14), which the vitest adapter's

@@ -1,5 +1,5 @@
-// Package goprune takes tests out of a Go package, with everything in its
-// test files that only they used.
+// Package goprune takes tests, and rows of tests, out of a Go package, with
+// everything in its test files that only they used.
 //
 // It reads syntax alone and keeps what it cannot tell apart: a method stays
 // when any remaining code uses its name, whatever has it there. What nothing
@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"go/ast"
 	"go/format"
-	"go/parser"
 	"go/token"
 	"maps"
 	"os"
@@ -28,7 +27,7 @@ import (
 
 // Result is what one Prune takes out.
 type Result struct {
-	Tests int
+	Tests, Rows int
 	// Helpers are the other declarations gone, each as FILE: NAME.
 	Helpers []string
 	// Lines is how many fewer the test files hold.
@@ -62,6 +61,10 @@ type source struct {
 	// other is foo for a file of package foo_test, else empty. What such a file selects may be a helper of foo's own
 	// test files.
 	other string
+	// used are the names it selects from, and spans what goes from inside the
+	// tests that stay.
+	used  map[string]bool
+	spans []span
 }
 
 // node is what goes or stays as one: a function, a method, a type, a var
@@ -101,31 +104,37 @@ func isTest(name string) bool {
 	return false
 }
 
-// Prune answers what dir's test files are without the named tests. It
-// changes nothing on disk.
+// Prune answers what dir's test files are without the named tests, and
+// without the rows named TEST/ROW. It changes nothing on disk.
 func Prune(dir string, tests []string) (*Result, error) {
 	fset := token.NewFileSet()
 	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {
 		return nil, fmt.Errorf("goprune: %w", err)
 	}
-	gone := map[string]bool{}
+	gone, rows := map[string]bool{}, map[string][]string{}
 	for _, t := range tests {
-		gone[t] = true
+		if test, _, row := strings.Cut(t, "/"); !row {
+			gone[t] = true
+		} else if !slices.Contains(rows[test], t) {
+			rows[test] = append(rows[test], t)
+		}
+	}
+	for t := range rows {
+		if gone[t] {
+			return nil, fmt.Errorf("goprune: %s is to go whole, and a row of it too", t)
+		}
 	}
 	var nodes []*node
 	var testFiles []*source
 	// shipped are the names the package's own code uses: an unexported
 	// method of a test type may be there to satisfy an interface of it.
 	shipped := map[string]bool{}
-	found := map[string]bool{}
+	found := map[string]*node{}
 	for _, p := range paths {
-		s := &source{path: p}
-		if s.src, err = os.ReadFile(p); err != nil {
-			return nil, fmt.Errorf("goprune: %w", err)
-		}
-		if s.ast, err = parser.ParseFile(fset, p, s.src, parser.ParseComments); err != nil {
-			return nil, fmt.Errorf("goprune: %w", err)
+		s, err := read(fset, p)
+		if err != nil {
+			return nil, err
 		}
 		if !strings.HasSuffix(p, "_test.go") {
 			ast.Inspect(s.ast, func(n ast.Node) bool {
@@ -139,17 +148,19 @@ func Prune(dir string, tests []string) (*Result, error) {
 		if half, ok := strings.CutSuffix(s.ast.Name.Name, "_test"); ok {
 			s.other = half
 		}
+		s.used = map[string]bool{}
+		selected(s.ast, s.used)
 		testFiles = append(testFiles, s)
 		for _, n := range declared(s) {
-			if len(n.names) == 1 && isTest(n.names[0]) && gone[n.names[0]] {
-				found[n.names[0]] = true
+			if len(n.names) == 1 && isTest(n.names[0]) {
+				found[n.names[0]] = n
 			}
 			nodes = append(nodes, n)
 		}
 	}
 	var missing []string
-	for t := range gone {
-		if !found[t] {
+	for _, t := range append(slices.Collect(maps.Keys(gone)), slices.Collect(maps.Keys(rows))...) {
+		if found[t] == nil {
 			missing = append(missing, t)
 		}
 	}
@@ -169,11 +180,17 @@ func Prune(dir string, tests []string) (*Result, error) {
 	// The methods first: what only they use lives and goes with their type.
 	spare(true)
 	spare(false)
+	r := &Result{Files: map[string][]byte{}}
+	for _, t := range slices.Sorted(maps.Keys(rows)) {
+		if err := takeRows(fset, found[t], t, rows[t]); err != nil {
+			return nil, err
+		}
+		r.Rows += len(rows[t])
+	}
 	after := live(nodes, shipped, gone, idle)
 	if err := named(nodes, after, gone); err != nil {
 		return nil, fmt.Errorf("goprune: %w", err)
 	}
-	r := &Result{Files: map[string][]byte{}}
 	cut := map[*source][]*node{}
 	for _, n := range nodes {
 		if after[n] {
@@ -187,7 +204,7 @@ func Prune(dir string, tests []string) (*Result, error) {
 		}
 	}
 	for _, s := range testFiles {
-		if len(cut[s]) == 0 {
+		if len(cut[s]) == 0 && len(s.spans) == 0 {
 			continue
 		}
 		out, err := without(fset, s, cut[s])
@@ -401,11 +418,10 @@ func uses(n *node, report func(name string, selected bool)) {
 	ast.Inspect(n.code, walk)
 }
 
-// without is s's text less the cut nodes and the imports only they used, nil
+// without is s's text less its spans, the cut nodes and the imports only they used, nil
 // when nothing it holds does anything any more.
 func without(fset *token.FileSet, s *source, cut []*node) ([]byte, error) {
-	type span struct{ from, to int }
-	var spans []span
+	spans := s.spans
 	drop := func(from, to token.Pos) {
 		a, b := fset.Position(from).Offset, fset.Position(to).Offset
 		a = bytes.LastIndexByte(s.src[:a], '\n') + 1
@@ -421,13 +437,12 @@ func without(fset *token.FileSet, s *source, cut []*node) ([]byte, error) {
 		dropped[n.code] = true
 	}
 	left := false
-	kept, used := map[string]bool{}, map[string]bool{}
+	kept := map[string]bool{}
 	for _, d := range s.ast.Decls {
 		g, _ := d.(*ast.GenDecl)
 		if g != nil && g.Tok == token.IMPORT {
 			continue
 		}
-		selected(d, used)
 		if dropped[d] {
 			continue
 		}
@@ -470,7 +485,7 @@ func without(fset *token.FileSet, s *source, cut []*node) ([]byte, error) {
 		specs := 0
 		for _, spec := range g.Specs {
 			spec := spec.(*ast.ImportSpec)
-			name, err := importName(spec, used)
+			name, err := importName(spec, s.used)
 			if err != nil {
 				return nil, fmt.Errorf("goprune: %s: %w", s.path, err)
 			}

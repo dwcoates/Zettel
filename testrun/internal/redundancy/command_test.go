@@ -35,6 +35,7 @@ func TestCommonRegisterDefaultsAndRefusals(t *testing.T) {
 		{name: "an unknown universe", argv: []string{"-out", "/o", "-universe", "lines"}, wantErr: "unknown universe"},
 		{name: "a negative budget", argv: []string{"-out", "/o", "-max-coverage-drop", "-1"}, wantErr: "must not be negative"},
 		{name: "no process cap", argv: []string{"-out", "/o", "-procs", "0"}, wantErr: "-procs must be at least 1, got 0"},
+		{name: "a process wider than its seats", argv: []string{"-out", "/o", "-procs", "5"}, wantErr: "-procs must be at most 4, the cores one process may hold seats for, got 5"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

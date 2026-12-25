@@ -2,10 +2,12 @@ package gomeasure
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"zettel/testrun/internal/gotest"
+	"zettel/testrun/internal/redundancy/measure"
 	"zettel/testrun/internal/redundancy/proc"
 )
 
@@ -71,13 +73,42 @@ func readOutput(lines []proc.Line) reading {
 	return r
 }
 
-// failedLeaves are the failed tests under one top-level test that no failed
+// endingOf is how a process asked for those tests ended.
+func endingOf(asked []string, res proc.Result, rd reading) measure.Ending {
+	e := measure.Ending{TimedOut: rd.timedOut, Current: rd.current, Exit: res.Exit,
+		Stalled: res.TimedOut || len(rd.timedOut) > 0, Refused: refused(res), CPU: res.CPU}
+	for _, name := range asked {
+		switch rd.outcomes[name] {
+		case 0:
+			e.Left = append(e.Left, name)
+		case skipped:
+			e.Skipped = append(e.Skipped, name)
+		case failed:
+			if e.Failed == nil {
+				e.Failed = map[string][]string{}
+			}
+			e.Failed[name] = rd.failedLeaves(name)
+		}
+	}
+	return e
+}
+
+// refused says the fence refused the run something. A fault that blanks a
+// path fails so whatever its test checks, where outside the fence the write
+// would land beside the test and pass.
+func refused(res proc.Result) bool {
+	return slices.ContainsFunc(res.Lines, func(l proc.Line) bool {
+		return strings.Contains(strings.ToLower(l.Text), "operation not permitted")
+	})
+}
+
+// failedLeaves are the failed tests under one test or row that no failed
 // subtest explains: a failing subtest fails its parents, which are not
 // credited beside it.
 func (r reading) failedLeaves(name string) []string {
 	var out []string
 	for n, o := range r.outcomes {
-		if o != failed || top(n) != name {
+		if o != failed || n != name && !strings.HasPrefix(n, name+"/") {
 			continue
 		}
 		leaf := true
@@ -91,6 +122,7 @@ func (r reading) failedLeaves(name string) []string {
 			out = append(out, n)
 		}
 	}
+	slices.Sort(out)
 	return out
 }
 

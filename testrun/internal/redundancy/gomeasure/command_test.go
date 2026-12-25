@@ -77,6 +77,7 @@ func TestParseArgsRefuses(t *testing.T) {
 		{"-tests beside -suites", []string{"-module", module, "-out", "/o", "-suites", "/s", "-tests", "a_test.go"}, "each package says its own"},
 		{"no worker", []string{"-module", module, "-out", "/o", "-pkg", "./a", "-jobs", "0"}, "-jobs must be at least 1"},
 		{"no core", []string{"-module", module, "-out", "/o", "-pkg", "./a", "-procs", "0"}, "-procs must be at least 1"},
+		{"a process wider than its seats", []string{"-module", module, "-out", "/o", "-pkg", "./a", "-procs", "5"}, "-procs must be at most 4"},
 		{"a stray argument", []string{"-module", module, "-out", "/o", "-pkg", "./a", "extra"}, "unexpected arguments: extra"},
 		{"a module outside a repository", []string{"-module", t.TempDir(), "-out", "/o", "-pkg", "./a"}, "roster"},
 		{"an unreadable -suites", []string{"-module", module, "-out", "/o", "-suites", "/gone.json"}, "read -suites /gone.json"},
@@ -121,11 +122,37 @@ func TestCommandLogsAFailureOnce(t *testing.T) {
 			log := &run.Log{Out: &out, Err: &errs}
 
 			// Act
-			code := Command(context.Background(), log, append([]string{"-module", module}, tc.argv...), never)
+			code := Command(context.Background(), log, append([]string{"-module", module}, tc.argv...), never, nil)
 
 			// Assert
 			if code != tc.code || strings.Count(errs.String(), "ERROR:") != 1 || !strings.Contains(errs.String(), tc.want) {
 				t.Fatalf("code %d, log %q", code, errs.String())
+			}
+		})
+	}
+}
+
+func TestABuildUsesTheMeasurementsCoresWithinWhatOneProcessMay(t *testing.T) {
+	cases := []struct {
+		name              string
+		procs, jobs, want int
+	}{
+		{"one narrow worker", 2, 1, 2},
+		{"as many as one may", 2, 2, proc.WideProcs},
+		{"more workers than one process may stand for", 2, 8, proc.WideProcs},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			log, _ := quietLog()
+			m := newMeasurer(Config{Procs: tc.procs, Jobs: tc.jobs}, nil, nil, log)
+
+			// Act
+			got := m.width()
+
+			// Assert
+			if got != tc.want {
+				t.Fatalf("width %d, want %d", got, tc.want)
 			}
 		})
 	}
@@ -149,12 +176,28 @@ func TestFencedMeasureFencesEveryTestRun(t *testing.T) {
 		return proc.Result{}, nil
 	}
 	log, said := quietLog()
+	held, asked := 0, 0
+	seats := &proc.Seats{Log: log, Now: time.Now, Hold: func(string, int, float64) (func() error, error) {
+		held++
+		return func() error { return nil }, nil
+	}}
+	inner := exec
+	exec = func(ctx context.Context, c proc.Cmd) (proc.Result, error) {
+		if c.Path != "sysctl" {
+			asked++
+		}
+		return inner(ctx, c)
+	}
 
 	// Act
 	_, err := fencedMeasure(context.Background(), Config{Module: module, Suites: []Suite{{Package: "./cart"}}, Mutate: []string{"./..."}, Runs: 1,
-		Out: t.TempDir(), Scratch: scratch, Go: "go", MaxLoad: 1e9, QuietWait: time.Minute, Procs: proc.DefaultProcs, Jobs: 1}, exec, log)
+		Out: t.TempDir(), Scratch: scratch, Go: "go", MaxLoad: 1e9, QuietWait: time.Minute, Procs: proc.DefaultProcs, Jobs: 1, Seats: seats}, exec, log)
 
-	// Assert: the process with no test in it, and one a test.
+	// Assert: the process with no test in it, and one a test. Every process
+	// but the load's reading held its seats.
+	if held != asked {
+		t.Errorf("%d of %d processes held seats", held, asked)
+	}
 	if err != nil || fenced != 4 || len(bare) != 0 {
 		t.Fatalf("%d fenced runs, others %q (%v)\n%s", fenced, bare, err, said)
 	}

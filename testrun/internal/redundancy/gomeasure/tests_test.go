@@ -27,7 +27,7 @@ func ExampleX() {}
 	got, err := candidates(dir, []string{"TestA", "ExampleX"})
 
 	// Assert
-	if err != nil || len(got) != 1 || got[0].name != "TestA" || got[0].file != "a_test.go" || got[0].line != 5 || got[0].lines != 4 {
+	if err != nil || len(got) != 1 || got[0].Name != "TestA" || got[0].File != "a_test.go" || got[0].Line != 5 || got[0].Lines != 4 {
 		t.Fatalf("candidates %+v (%v)", got, err)
 	}
 }

@@ -64,7 +64,9 @@ type Config struct {
 	Trace string
 	Skip  string
 	// Procs caps every process the measurement runs (proc.Counter).
-	Procs   int
+	Procs int
+	// Seats hands each process its core seats; nil holds none.
+	Seats   *proc.Seats
 	Scratch string
 	Gate    proc.Gate
 }
@@ -114,9 +116,9 @@ func Measure(ctx context.Context, cfg Config, exec, fenced proc.Exec, log *run.L
 	if len(cfg.Mutate) == 0 {
 		return nil, fmt.Errorf("vitestmeasure: nothing to mutate")
 	}
-	m := &measurer{cfg: cfg, counter: &proc.Counter{Exec: exec, Name: "vitestmeasure", Procs: cfg.Procs}, log: log,
-		tests: &proc.Counter{Exec: fenced, Name: "vitestmeasure", Procs: cfg.Procs}}
-	cfg.Gate.Run = m.run
+	m := &measurer{cfg: cfg, counter: &proc.Counter{Exec: exec, Name: "vitestmeasure", Procs: cfg.Procs, Seats: cfg.Seats}, log: log,
+		tests: &proc.Counter{Exec: fenced, Name: "vitestmeasure", Procs: cfg.Procs, Seats: cfg.Seats}}
+	cfg.Gate.Run = m.counter.Ask
 	m.cfg.Gate = cfg.Gate
 	if err := cfg.Gate.Check(); err != nil {
 		return nil, fmt.Errorf("vitestmeasure: %w", err)

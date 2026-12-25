@@ -1,4 +1,4 @@
-package gomeasure
+package measure
 
 import (
 	"cmp"
@@ -9,9 +9,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"zettel/testrun/internal/redundancy/gofault"
-	"zettel/testrun/internal/redundancy/proc"
 )
 
 // How much of the tests' own time a fault gets before it waits for the group
@@ -55,7 +52,8 @@ func (v *verdict) merge(o verdict) {
 
 func (v verdict) clean() bool { return len(v.killers) == 0 && len(v.hung) == 0 && len(v.unrun) == 0 }
 
-func joinIDs(ids []int) string {
+// JoinIDs spells fault ids as one argument.
+func JoinIDs(ids []int) string {
 	s := make([]string, len(ids))
 	for i, id := range ids {
 		s[i] = strconv.Itoa(id)
@@ -65,7 +63,7 @@ func joinIDs(ids []int) string {
 
 // try runs tests with the faults active, again without each test that ended
 // the process. patience stretches the bound past which a test counts as hung.
-func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience time.Duration) (verdict, error) {
+func (m *Measurer) try(ctx context.Context, p *Pack, ids, tests []int, patience time.Duration) (verdict, error) {
 	v := verdict{killers: map[int][]string{}}
 	left := slices.Clone(tests)
 	// apart tries groups, whose tests all passed in a process that failed,
@@ -92,38 +90,38 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 		names := make([]string, len(left))
 		var cost time.Duration
 		for i, t := range left {
-			names[i] = p.tests[t].name
-			cost += p.tests[t].cost
+			names[i] = p.Tests[t].Name
+			cost += p.Tests[t].Cost
 		}
-		res, rd, err := m.runTests(ctx, p, names, patience*(3*cost+startSlack), gofault.EnvMutant+"="+joinIDs(ids))
+		e, err := m.runFaulted(ctx, p, ids, names, patience*(3*cost+StartSlack))
 		if err != nil {
 			return v, err
 		}
-		v.refused = v.refused || refused(res)
+		v.refused = v.refused || e.Refused
 		asked := left
 		left = nil
 		var passes []int // those of this process that passed
 		fell := false    // one of this process failed
 		for _, t := range asked {
-			switch rd.outcomes[p.tests[t].name] {
-			case 0:
-				left = append(left, t)
-			case passed:
-				passes = append(passes, t)
-			case failed:
+			name := p.Tests[t].Name
+			switch {
+			case e.Failed[name] != nil:
 				fell = true
-				v.killers[t] = rd.failedLeaves(p.tests[t].name)
+				v.killers[t] = e.Failed[name]
+			case slices.Contains(e.Left, name):
+				left = append(left, t)
+			case !slices.Contains(e.Skipped, name):
+				passes = append(passes, t)
 			}
 		}
-		stalled := res.TimedOut || len(rd.timedOut) > 0
 		if len(left) == 0 {
-			if res.Exit == 0 && !stalled || fell {
+			if e.Exit == 0 && !e.Stalled || fell {
 				break
 			}
 			// Every test passed and the process failed or never ended: a
 			// check after the last test, or a panic or a wait outside them.
 			if len(asked) == 1 {
-				if stalled {
+				if e.Stalled {
 					v.hung = append(v.hung, asked[0])
 				} else {
 					v.killers[asked[0]] = []string{names[0]}
@@ -133,11 +131,11 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 			err := apart(asked[:len(asked)/2], asked[len(asked)/2:])
 			return v, err
 		}
-		if res.Exit == 0 && !stalled {
+		if e.Exit == 0 && !e.Stalled {
 			// Tests that never ran, and go test calls it a pass. Where none
 			// began, one fault alone survives them all; anywhere else it hid
 			// what they do.
-			if i := slices.IndexFunc(left, func(t int) bool { return p.tests[t].name == top(rd.current) }); i >= 0 {
+			if i := slices.IndexFunc(left, func(t int) bool { return p.Tests[t].Name == p.Runner.Test(e.Current) }); i >= 0 {
 				v.unrun = append(v.unrun, left[i])
 				left = slices.Delete(left, i, i+1)
 				continue
@@ -149,11 +147,11 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 		}
 		blamed := false
 		blame := func(name string) {
-			i := slices.IndexFunc(left, func(t int) bool { return p.tests[t].name == top(name) })
+			i := slices.IndexFunc(left, func(t int) bool { return p.Tests[t].Name == p.Runner.Test(name) })
 			switch {
 			case i < 0:
 				return
-			case stalled:
+			case e.Stalled:
 				v.hung = append(v.hung, left[i])
 			default:
 				v.killers[left[i]] = []string{name}
@@ -162,19 +160,19 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 			blamed = true
 		}
 		switch {
-		case len(rd.timedOut) > 0:
-			for _, n := range rd.timedOut {
+		case len(e.TimedOut) > 0:
+			for _, n := range e.TimedOut {
 				blame(n)
 			}
-		case rd.current != "":
-			blame(rd.current)
+		case e.Current != "":
+			blame(e.Current)
 		default:
 			// The process ended before any test: each of them ends so.
 			for _, t := range left {
-				if stalled {
+				if e.Stalled {
 					v.hung = append(v.hung, t)
 				} else {
-					v.killers[t] = []string{p.tests[t].name}
+					v.killers[t] = []string{p.Tests[t].Name}
 				}
 			}
 			left, blamed = nil, true
@@ -190,42 +188,33 @@ func (m *measurer) try(ctx context.Context, p *pack, ids, tests []int, patience 
 	return v, nil
 }
 
-// refused says the fence refused the run something. A fault that blanks a
-// path fails so whatever its test checks, where outside the fence the write
-// would land beside the test and pass.
-func refused(res proc.Result) bool {
-	return slices.ContainsFunc(res.Lines, func(l proc.Line) bool {
-		return strings.Contains(strings.ToLower(l.Text), "operation not permitted")
-	})
-}
-
 // take splits off the tests whose measured time fits budget, and least of
 // them whatever they cost.
-func take(p *pack, tests []int, budget time.Duration, least int) (now, later []int) {
+func take(p *Pack, tests []int, budget time.Duration, least int) (now, later []int) {
 	var sum time.Duration
 	for i, t := range tests {
-		if sum += p.tests[t].cost; sum > budget && i >= least {
+		if sum += p.Tests[t].Cost; sum > budget && i >= least {
 			return tests[:i], tests[i:]
 		}
 	}
 	return tests, nil
 }
 
-// kills finds, for every fault of the package some test's run was changed
+// Kills finds, for every fault of the package some test's run was changed
 // by, tests that catch it: the cheapest first, and past secondBudget in
 // groups of faults, whose one clean run clears them all.
-func (m *measurer) kills(ctx context.Context, p *pack, x *Matrix) error {
+func (m *Measurer) Kills(ctx context.Context, p *Pack, x *Matrix) error {
 	var trial []int
 	changed := make([][]int, len(x.Faults))
 	for i := range x.Faults {
 		f := &x.Faults[i]
 		reached := 0
-		for t, c := range p.tests {
-			if c.reached == nil || !c.reached.Has(f.ID-1) {
+		for t, c := range p.Tests {
+			if c.Reached == nil || !c.Reached.Has(f.ID-1) {
 				continue
 			}
 			reached++
-			if c.changed.Has(f.ID - 1) {
+			if c.Changed.Has(f.ID - 1) {
 				changed[i] = append(changed[i], t)
 			}
 		}
@@ -239,7 +228,7 @@ func (m *measurer) kills(ctx context.Context, p *pack, x *Matrix) error {
 			trial = append(trial, i)
 		}
 	}
-	m.log.Infof("redundancy: %s: %d faults, %d reached with a change", p.Package, len(x.Faults), len(trial))
+	m.Log.Infof("redundancy: %s: %d faults, %d reached with a change", p.Name, len(x.Faults), len(trial))
 	var mu sync.Mutex
 	var deferred []int
 	rest := make([][]int, len(x.Faults))
@@ -263,7 +252,7 @@ func (m *measurer) kills(ctx context.Context, p *pack, x *Matrix) error {
 			f.Status = Survived
 		}
 	}
-	err := m.each(ctx, len(trial), p.Package+": faults", func(ctx context.Context, k int) error {
+	err := m.Each(ctx, len(trial), p.Name+": faults", func(ctx context.Context, k int) error {
 		i := trial[k]
 		f := &x.Faults[i]
 		left := changed[i]
@@ -291,7 +280,7 @@ func (m *measurer) kills(ctx context.Context, p *pack, x *Matrix) error {
 	if err != nil {
 		return err
 	}
-	return m.grouped(ctx, p, x, deal(x, deferred, 0), p.Package+": groups of the faults left",
+	return m.grouped(ctx, p, x, deal(x, deferred, 0), p.Name+": groups of the faults left",
 		func(i int) []int { return rest[i] },
 		func(i int, v verdict, alone bool) {
 			f := &x.Faults[i]
@@ -301,33 +290,49 @@ func (m *measurer) kills(ctx context.Context, p *pack, x *Matrix) error {
 		})
 }
 
-// deal splits faults into groups no two of which share a site: a site
-// applies one fault at a time, so a second would go untried. more adds
-// groups, so that another dealing parts what this one put together.
+// deal splits faults into groups that hold no two known to overlap: of two
+// that do, one would go untried, and the clean run clear it all the same. more
+// adds groups, so that another dealing parts what this one put together.
 func deal(x *Matrix, faults []int, more int) [][]int {
 	if len(faults) == 0 {
 		return nil
 	}
-	type site struct {
-		file      string
-		line, col int
-	}
 	faults = slices.SortedFunc(slices.Values(faults), func(a, b int) int {
 		f, g := x.Faults[a], x.Faults[b]
-		return cmp.Or(cmp.Compare(f.File, g.File), cmp.Compare(f.Line, g.Line), cmp.Compare(f.Col, g.Col), cmp.Compare(a, b))
+		return cmp.Or(cmp.Compare(f.File, g.File), cmp.Compare(f.Start, g.Start), cmp.Compare(f.Line, g.Line), cmp.Compare(f.Col, g.Col), cmp.Compare(a, b))
 	})
-	at := map[site]int{}
-	n := (len(faults) + groupSize - 1) / groupSize
-	for _, i := range faults {
-		f := x.Faults[i]
-		s := site{f.File, f.Line, f.Col}
-		at[s]++
-		n = max(n, at[s])
+	// With a group for each fault every one finds a place, so this ends.
+	atLeast := func(n int) [][]int {
+		for {
+			if groups := dealt(x, faults, n); groups != nil {
+				return groups
+			}
+			n++
+		}
 	}
-	out := make([][]int, min(n+more, len(faults)))
-	// A site's faults follow each other, so they land in different groups.
+	first := atLeast((len(faults) + groupSize - 1) / groupSize)
+	if more == 0 {
+		return first
+	}
+	return atLeast(min(len(first)+more, len(faults)))
+}
+
+// dealt deals faults, in the order they stand in the source, to n groups in
+// turn, each to the next one that holds nothing it overlaps. It is nil where n
+// is too few.
+func dealt(x *Matrix, faults []int, n int) [][]int {
+	out := make([][]int, n)
 	for k, i := range faults {
-		out[k%len(out)] = append(out[k%len(out)], i)
+		g := 0
+		for ; g < n; g++ {
+			if !slices.ContainsFunc(out[(k+g)%n], func(j int) bool { return x.Faults[i].Overlaps(x.Faults[j].Fault) }) {
+				break
+			}
+		}
+		if g == n {
+			return nil
+		}
+		out[(k+g)%n] = append(out[(k+g)%n], i)
 	}
 	return out
 }
@@ -335,8 +340,8 @@ func deal(x *Matrix, faults []int, more int) [][]int {
 // grouped runs each group of faults at once against every test any of them
 // asks for. A clean run clears them all; one that is not is halved until the
 // faults to blame stand alone.
-func (m *measurer) grouped(ctx context.Context, p *pack, x *Matrix, groups [][]int, what string, tests func(i int) []int, done func(i int, v verdict, alone bool)) error {
-	return m.each(ctx, len(groups), what, func(ctx context.Context, n int) error {
+func (m *Measurer) grouped(ctx context.Context, p *Pack, x *Matrix, groups [][]int, what string, tests func(i int) []int, done func(i int, v verdict, alone bool)) error {
+	return m.Each(ctx, len(groups), what, func(ctx context.Context, n int) error {
 		var split func(g []int) error
 		split = func(g []int) error {
 			ids := make([]int, len(g))

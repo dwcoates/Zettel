@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"zettel/testrun/internal/redundancy/measure"
 	"zettel/testrun/internal/suites"
 )
 
@@ -31,12 +32,12 @@ func checkNames(cfg Config) error {
 			return fmt.Errorf("%s: %w", s.Package, err)
 		}
 		for _, f := range s.Tests {
-			if !slices.ContainsFunc(tests, func(c *candidate) bool { return c.file == f }) {
+			if !slices.ContainsFunc(tests, func(c *measure.Candidate) bool { return c.File == f }) {
 				return fmt.Errorf("%s: %s, named with -tests, holds no test of it", s.Package, f)
 			}
 		}
 		for _, c := range tests {
-			delete(missing, c.name)
+			delete(missing, c.Name)
 		}
 	}
 	if len(missing) > 0 {
@@ -47,8 +48,8 @@ func checkNames(cfg Config) error {
 
 // candidates are the named top-level tests of the package in dir, with where
 // each stands and how many lines it takes, its doc comment included.
-func candidates(dir string, names []string) ([]*candidate, error) {
-	at := map[string]*candidate{}
+func candidates(dir string, names []string) ([]*measure.Candidate, error) {
+	at := map[string]*measure.Candidate{}
 	files, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
 	if err != nil {
 		return nil, err
@@ -69,10 +70,10 @@ func candidates(dir string, names []string) ([]*candidate, error) {
 				from = fd.Doc.Pos()
 			}
 			first, last := fset.Position(from).Line, fset.Position(fd.End()).Line
-			at[fd.Name.Name] = &candidate{name: fd.Name.Name, file: filepath.Base(path), line: first, lines: last - first + 1}
+			at[fd.Name.Name] = &measure.Candidate{Name: fd.Name.Name, File: filepath.Base(path), Line: first, Lines: last - first + 1}
 		}
 	}
-	var out []*candidate
+	var out []*measure.Candidate
 	for _, n := range names {
 		c := at[n]
 		if c == nil || !strings.HasPrefix(n, "Test") {

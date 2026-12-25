@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"zettel/testrun/internal/redundancy/measure"
 	"zettel/testrun/internal/redundancy/proc"
 	"zettel/testrun/internal/run"
 )
@@ -36,12 +37,12 @@ func writeModule(t *testing.T, files map[string]string) string {
 	return dir
 }
 
-func measure(t *testing.T, module, out string, exec, fenced proc.Exec, suites ...Suite) (map[string]*Matrix, string, error) {
+func measured(t *testing.T, module, out string, exec, fenced proc.Exec, suites ...Suite) (map[string]*measure.Matrix, string, error) {
 	t.Helper()
 	return measureWith(t, module, out, exec, fenced, func(*Config) {}, suites...)
 }
 
-func measureWith(t *testing.T, module, out string, exec, fenced proc.Exec, edit func(*Config), suites ...Suite) (map[string]*Matrix, string, error) {
+func measureWith(t *testing.T, module, out string, exec, fenced proc.Exec, edit func(*Config), suites ...Suite) (map[string]*measure.Matrix, string, error) {
 	t.Helper()
 	t.Setenv("GOWORK", "off")
 	cfg := Config{Module: module, Suites: suites, Mutate: []string{"./..."}, Runs: 1, Out: out, Scratch: t.TempDir(),
@@ -49,14 +50,14 @@ func measureWith(t *testing.T, module, out string, exec, fenced proc.Exec, edit 
 	edit(&cfg)
 	log, said := quietLog()
 	xs, err := Measure(context.Background(), cfg, exec, fenced, log)
-	by := map[string]*Matrix{}
+	by := map[string]*measure.Matrix{}
 	for _, x := range xs {
 		by[strings.TrimPrefix(x.Package, "shop/")] = x
 	}
 	return by, said.String(), err
 }
 
-func (x *Matrix) kept() string {
+func kept(x *measure.Matrix) string {
 	var names []string
 	for _, t := range x.Tests {
 		if t.Keep {

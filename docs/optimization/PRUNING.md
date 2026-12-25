@@ -70,3 +70,74 @@ their numbers are in.
 `wsm`'s tests of anything but the file share a schema built once. About 130 open a
 new file and create its whole schema each time, which a copied file would save.
 That fix does not wait for the measurement.
+
+## What the measure cannot do yet
+
+`resolve/sidebar` is the first package measured. Its numbers are from the
+journal of 2026-12-24, whose last stage had not ended: 666 tests, 15,846 lines
+of them, 14,259 faults run, 5,642 of them caught.
+
+### Which rows of a table are needed
+
+The measure keeps or removes whole top-level tests. A quarter of the daemon's
+tests, 40% of their lines, are tables. In `sidebar` a cover of the faults caught
+so far keeps 129 tables with 593 rows, and 287 of those rows would catch every
+fault their table stands for. Cutting the rest saves about 1,900 lines, 12% of
+the package's tests, beyond the tests that go whole.
+
+The step follows the proof (`testrun/internal/redundancy/measure/rows.go`), for
+each kept test with more than one subtest:
+
+1. Its faults are those the proof gave to it. Each fault has one prover, so
+   what one table must catch never depends on another table's rows.
+2. Each row runs alone in the trace, the others left out of the run. A row that
+   does not pass without the others keeps the table whole.
+3. The proving run already said which rows failed under each fault. A greedy
+   cover picks the rows, by lines, so that each fault keeps one, and so does
+   each line no other kept test reaches. This is only a guess: `go test` leaves
+   a row's body out of a run, but the test still builds the row, and may go by
+   how many it holds.
+4. So the other rows are really deleted. `redundancy prune` takes the rows of
+   every table out of a copy of the sources, with the locals, helpers and
+   imports only they used, and one more binary is built from that. A table that
+   does not compile so stays whole.
+5. On that binary the table must pass, hold exactly the rows that were to stay,
+   reach every line no other kept test does, and catch each of its faults
+   alone. If not, it stays whole.
+6. The report names the rows that may go. The reader judges them as they judge
+   a test: a row stands for an input, and an input no fault models stays. Then
+   the same command deletes them, so what is committed is what was measured.
+
+A row is found by its name: one element of a list in the test's body, or one
+call, that holds the name as a string. Two places of one name are not told
+apart, and a name made on the way stands nowhere, so those rows always stay.
+Rows that are not subtests keep their table whole. So does a fault that nobody
+saw the table catch alone.
+
+An earlier version read the source to show that a row left out of a run did
+nothing. Its reviewer kept finding ways to fool it (a local only one row uses,
+data that leaves the loop without a call), and each would have deleted a row
+that was needed. A real deletion cannot be fooled that way: a wrong guess about
+the source costs a saving, never coverage.
+
+### A cheaper search
+
+The search for what catches a fault took most of `sidebar`'s 3h07m of CPU. A
+fault first runs alone against its cheapest tests, 400ms of them, then alone
+against 2s more, then in groups of 32. The second lone run took 1h30m and caught
+770 of 6,186 faults (12%), so most of it only showed that nothing fails.
+Groups of 8 in its place would make the search about 1.5 times cheaper. It may find
+other killers first and so propose another set, as sound as this one: the proof
+still runs every caught fault alone.
+
+## Costly unit tests found by the tier audit
+
+`test-tier-moves` found four groups on 2026-12-24. The gates' tests used 62,086
+CPU-seconds in the seven days before, and that is what each is judged against.
+
+| Tests | Gate CPU a week | Verdict |
+| --- | --- | --- |
+| `daemon/internal/gitclient`: about 250 tests start `/bin/sh` and the test binary for every fake git call | 50 | Do it, once new workspaces may start. The gates save under 0.1%, but a fault measurement repeats each start thousands of times. The client gets a field that runs the child. The fixture table answers it in process. The tests in `run_test.go` and `fetchlock_test.go` about a real child (signals, cancellation, pid, held output, failed start, environment, directory) keep theirs. |
+| `daemon/cmd/zettel-wsm-probe` `TestAHandoverBetweenTwoRunsOfOneBuild` | 68 for the package | Not worth a redesign: 0.1%, for seams in a program whose command line is a contract between builds. The measurement says whether it goes. |
+| `testrun/internal/suites/ertdriver_test.go`: 17 starts of a batch Emacs | about 33 | Not worth doing: 0.05%, and the cases would share one Emacs. |
+| `suites` and `gomeasure`: three tests that list whole modules | about 27 | Not worth doing: 0.04%. They are the tests that the real roster parses and plans. |

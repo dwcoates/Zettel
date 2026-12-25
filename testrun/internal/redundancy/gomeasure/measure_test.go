@@ -4,16 +4,16 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
 	"zettel/testrun/internal/redundancy/gofault"
+	"zettel/testrun/internal/redundancy/measure"
 	"zettel/testrun/internal/redundancy/proc"
 	"zettel/testrun/roster"
 )
@@ -45,8 +45,19 @@ func Round(n int) int { return n / 5 * 5 }
 import "testing"
 
 func TestOf(t *testing.T) {
-	if Of(10) != 100 || Of(11) != 99 || Of(20) != 180 {
-		t.Fatal("wrong")
+	for _, tc := range []struct {
+		name    string
+		n, want int
+	}{
+		{"dear", 11, 99},
+		{"cheap", 10, 100},
+		{"dearer", 20, 180},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Of(tc.n); got != tc.want {
+				t.Fatal(got)
+			}
+		})
 	}
 }
 
@@ -100,22 +111,34 @@ func TestMeasure(t *testing.T) {
 	suites := []Suite{{Package: "./cart"}, {Package: "./price"}}
 
 	// Act
-	xs, said, err := measure(t, module, out, proc.OSExec, proc.OSExec, suites...)
+	xs, said, err := measured(t, module, out, proc.OSExec, proc.OSExec, suites...)
 
 	// Assert
 	if err != nil {
 		t.Fatalf("%v\n%s", err, said)
 	}
-	if got := xs["price"].kept(); got != "TestOf TestSkips" {
+	if got := kept(xs["price"]); got != "TestOf TestSkips" {
 		t.Errorf("price keeps %q", got)
 	}
-	if got := xs["cart"].kept(); got != "TestTotal TestTotalRounds" {
+	if got := kept(xs["cart"]); got != "TestTotal TestTotalRounds" {
 		t.Errorf("cart keeps %q, want what alone catches price.Round's faults kept too", got)
 	}
-	var skipped TestResult
+	checks := map[string]int{}
+	for _, h := range xs["price"].Checks {
+		checks[h.Kind] = h.Caught
+	}
+	// Every fault price catches is of an operator, which the retired tool had.
+	if n, there := checks["everything the retired tool could not break"]; checks["operators"] != 4 || !there || n != 0 {
+		t.Errorf("price's choice was checked by %v", checks)
+	}
+	var skipped measure.TestResult
 	for _, r := range xs["price"].Tests {
 		if r.Name == "TestSkips" {
 			skipped = r
+		}
+		// The two dear rows break alike: one of them speaks for both.
+		if want := (measure.RowResult{Total: 3, Gone: []string{"TestOf/dearer"}, Lines: 1}); r.Name == "TestOf" && (r.Rows == nil || !reflect.DeepEqual(*r.Rows, want)) {
+			t.Errorf("TestOf's rows: %+v, want %+v", r.Rows, want)
 		}
 	}
 	if !strings.Contains(skipped.Pinned, "skips here") {
@@ -134,10 +157,10 @@ func TestMeasure(t *testing.T) {
 		}
 
 		// Act
-		again, said, err := measure(t, module, out, proc.OSExec, ran, suites...)
+		again, said, err := measured(t, module, out, proc.OSExec, ran, suites...)
 
 		// Assert
-		if err != nil || again["cart"].kept() != xs["cart"].kept() || !strings.Contains(said, "measured already") {
+		if err != nil || kept(again["cart"]) != kept(xs["cart"]) || !strings.Contains(said, "measured already") {
 			t.Fatalf("again: %v\n%s", err, said)
 		}
 	})
@@ -150,11 +173,11 @@ func TestMeasure(t *testing.T) {
 		}
 
 		// Act
-		again, said, err := measure(t, module, out, proc.OSExec, proc.OSExec, suites...)
+		again, said, err := measured(t, module, out, proc.OSExec, proc.OSExec, suites...)
 
 		// Assert
-		if err != nil || again["cart"].kept() != "TestNothing TestTotal TestTotalRounds" || len(again["cart"].Tests) != 4 || strings.Count(said, "measured already") != 1 {
-			t.Fatalf("again: %v, keeping %q\n%s", err, again["cart"].kept(), said)
+		if err != nil || kept(again["cart"]) != "TestNothing TestTotal TestTotalRounds" || len(again["cart"].Tests) != 4 || strings.Count(said, "measured already") != 1 {
+			t.Fatalf("again: %v, keeping %q\n%s", err, kept(again["cart"]), said)
 		}
 	})
 }
@@ -231,9 +254,9 @@ func TestDeclaredIsWhatTheRosterSaysAPackageReads(t *testing.T) {
 func TestWhatThePackageIsDeclaredToReadIsAnInput(t *testing.T) {
 	// Arrange
 	root := writeModule(t, map[string]string{"daemon/internal/paint/a.go": "package paint\n", "proto/vocab/v.json": "1", "other.json": "1"})
-	m, _, _ := bench(t, &binary{}, 1, 0, "TestA")
+	m, _ := traceable(t, 0)
 	m.cfg.Root, m.cfg.Module = root, filepath.Join(root, "daemon")
-	p := &pack{Suite: Suite{Package: "./internal/paint"}, dir: filepath.Join(root, "daemon", "internal", "paint")}
+	p := &pack{Pack: &measure.Pack{}, suite: Suite{Package: "./internal/paint"}, dir: filepath.Join(root, "daemon", "internal", "paint")}
 	after := func(name, src string) string {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(src), 0o644); err != nil {
 			t.Fatal(err)
@@ -296,7 +319,7 @@ func TestTheDataOfThePackagesItUsesIsAnInput(t *testing.T) {
 		if err := m.buildSchema(context.Background()); err != nil {
 			t.Fatalf("%v\n%s", err, said)
 		}
-		got, err := m.inputs(&pack{Suite: Suite{Package: "./a"}, importPath: "shop/a", dir: filepath.Join(module, "a")})
+		got, err := m.inputs(&pack{Pack: &measure.Pack{Name: "shop/a"}, suite: Suite{Package: "./a"}, dir: filepath.Join(module, "a")})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -331,13 +354,13 @@ func TestMeasureKeepsATestThatFailsWithNoFault(t *testing.T) {
 	})
 
 	// Act
-	xs, said, err := measure(t, module, t.TempDir(), proc.OSExec, proc.OSExec, Suite{Package: "./a"}, Suite{Package: "./b"})
+	xs, said, err := measured(t, module, t.TempDir(), proc.OSExec, proc.OSExec, Suite{Package: "./a"}, Suite{Package: "./b"})
 
 	// Assert
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := xs["a"].kept(); got != "TestBroken TestOne" || !strings.Contains(xs["a"].Tests[0].Pinned, "does not pass") || !strings.Contains(said, "TestBroken is kept unmeasured") {
+	if got := kept(xs["a"]); got != "TestBroken TestOne" || !strings.Contains(xs["a"].Tests[0].Pinned, "does not pass") || !strings.Contains(said, "TestBroken is kept unmeasured") {
 		t.Fatalf("keeps %q\n%s", got, said)
 	}
 	if got := xs["b"].Tests[0]; !got.Keep || !strings.Contains(got.Pinned, "none of the rewritten code") {
@@ -345,98 +368,129 @@ func TestMeasureKeepsATestThatFailsWithNoFault(t *testing.T) {
 	}
 }
 
-// tracer answers each traced run of the bench's one test: what it changed,
-// and whether it passed.
-// The first is of the process with no test in it.
-func tracer(t *testing.T, faults int, runs ...func(trace []byte) string) proc.Exec {
-	next := 0
-	return func(_ context.Context, c proc.Cmd) (proc.Result, error) {
-		if (next == 0) != slices.Contains(c.Args, noTest) {
-			t.Errorf("run %d is %q", next, c.Args)
-		}
-		b := make([]byte, 2*(faults+1))
-		line := runs[next](b)
-		next++
-		for _, kv := range c.Env {
-			if dir, ok := strings.CutPrefix(kv, gofault.EnvTrace+"="); ok {
-				if err := os.WriteFile(filepath.Join(dir, "1.trace"), b, 0o644); err != nil {
-					t.Error(err)
-				}
-			}
-		}
-		res := proc.Result{Lines: []proc.Line{{Text: line}}}
-		if strings.Contains(line, "FAIL") {
-			res.Exit = 1
-		}
-		return res, nil
-	}
+// traceable is a measurer about to run a package's one test, TestA.
+func traceable(t *testing.T, faults int) (*measurer, *pack) {
+	t.Helper()
+	log, _ := quietLog()
+	m := newMeasurer(Config{Jobs: 1, Procs: 1, Runs: 1, Scratch: t.TempDir()}, nil, nil, log)
+	m.Faults = make([]gofault.Fault, faults)
+	return m, &pack{Pack: &measure.Pack{Name: "p"}}
 }
 
 func TestTrace(t *testing.T) {
-	changes := func(b []byte) string { b[1], b[3+1] = 1, 1; return "--- PASS: TestA (0.00s)" }
-	reaches := func(b []byte) string { b[1] = 1; return "--- PASS: TestA (0.00s)" }
-	starts := func(b []byte) string { return "PASS" }
-	breaks := func(b []byte) string { return "--- FAIL: TestA (0.00s)" }
 	cases := []struct {
-		name     string
-		runs     []func([]byte) string
-		pinned   string
-		measured bool
+		name, test, says string
+		exit             int
+		// writes is the trace the process leaves, nil for none.
+		writes     []byte
+		unmeasured string
+		fails      string
 	}{
-		{"what any run changed counts", []func([]byte) string{starts, reaches, changes}, "", true},
-		{"no fault to speak for it keeps it", []func([]byte) string{starts, reaches, reaches}, "no fault changes anything", true},
-		{"what every process changes speaks for no test", []func([]byte) string{changes, changes, changes}, "no fault changes anything", true},
-		{"failing once with no fault, it is asked about none", []func([]byte) string{starts, changes, breaks}, "does not pass", false},
+		{"a test that passes", "TestA", "--- PASS: TestA (0.00s)", 0, []byte{0, 1, 0, 0, 1, 0}, "", ""},
+		{"no test at all", "", "PASS", 0, []byte{0, 1, 0, 0, 1, 0}, "", ""},
+		{"a test that skips", "TestA", "--- SKIP: TestA (0.00s)", 0, make([]byte, 6), "it skips here", ""},
+		{"a test that fails", "TestA", "--- FAIL: TestA (0.00s)", 1, make([]byte, 6), "it does not pass", ""},
+		{"a process that fails once its test passed", "TestA", "--- PASS: TestA (0.00s)", 2, make([]byte, 6), "it does not pass", ""},
+		{"a binary holding no fault", "TestA", "--- PASS: TestA (0.00s)", 0, nil, "none of the rewritten code", ""},
+		{"a process that fails with no test in it", "", "FAIL", 1, make([]byte, 6), "", "the test binary with no test to run failed (exit 1"},
+		{"a trace of other faults", "TestA", "--- PASS: TestA (0.00s)", 0, make([]byte, 5), "", "holds 5 bytes, not 6"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			// Arrange
-			m, p, _ := bench(t, &binary{}, 2, 0, "TestA")
-			m.cfg.Runs, m.tests.Exec = 2, tracer(t, 2, tc.runs...)
+			m, p := traceable(t, 2)
+			m.tests.Exec = func(_ context.Context, c proc.Cmd) (proc.Result, error) {
+				if (tc.test == "") != slices.Contains(c.Args, noTest) {
+					t.Errorf("ran %q", c.Args)
+				}
+				for _, kv := range c.Env {
+					if dir, ok := strings.CutPrefix(kv, gofault.EnvTrace+"="); ok && tc.writes != nil {
+						if err := os.WriteFile(filepath.Join(dir, "1.trace"), tc.writes, 0o644); err != nil {
+							t.Error(err)
+						}
+					}
+				}
+				// The test's cost is when its lines came, not the time Go prints.
+				var lines []proc.Line
+				if tc.test != "" {
+					lines = append(lines, proc.Line{At: 50 * time.Millisecond, Text: "=== RUN   " + tc.test})
+				}
+				return proc.Result{Exit: tc.exit, Lines: append(lines, proc.Line{At: 300 * time.Millisecond, Text: tc.says})}, nil
+			}
 
 			// Act
-			err := m.trace(context.Background(), p)
+			got, err := adapter{m, p}.Trace(context.Background(), tc.test)
 
 			// Assert
-			c := p.tests[0]
-			if err != nil || !strings.Contains(c.pinned, tc.pinned) || (c.pinned == "") != (tc.pinned == "") || (c.changed != nil) != tc.measured || (c.reached != nil) != tc.measured {
-				t.Fatalf("trace (%v): %+v", err, c)
+			if tc.fails != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.fails) {
+					t.Fatalf("trace: %v, want %q", err, tc.fails)
+				}
+				return
+			}
+			if err != nil || !strings.Contains(got.Unmeasured, tc.unmeasured) || (got.Unmeasured == "") != (tc.unmeasured == "") {
+				t.Fatalf("trace (%v): %+v", err, got)
+			}
+			if tc.unmeasured == "" && (!got.Reached.Has(0) || got.Reached.Has(1) || !got.Changed.Has(0) || got.Changed.Has(1)) {
+				t.Errorf("it reached %v and changed %v", got.Reached, got.Changed)
+			}
+			if tc.test == "TestA" && tc.name == "a test that passes" && got.Cost != 250*time.Millisecond {
+				t.Errorf("it cost %s", got.Cost)
+			}
+			if left, err := os.ReadDir(TraceDir(m.cfg.Scratch)); err != nil || len(left) != 0 {
+				t.Errorf("it left %v (%v)", left, err)
 			}
 		})
 	}
 }
 
-func TestAProcessThatFailsWithNoTestInItEndsTheMeasurement(t *testing.T) {
+// THE ADAPTER ANSWERS FOR THE PROCESS IT NAMES: the same tests and faults, and
+// a bound of its own.
+func TestRunner(t *testing.T) {
 	// Arrange
-	m, p, _ := bench(t, &binary{}, 1, 0, "TestA")
-	m.tests.Exec = tracer(t, 1, func([]byte) string { return "FAIL" })
+	m, p := traceable(t, 0)
+	var ran proc.Cmd
+	m.tests.Exec = func(_ context.Context, c proc.Cmd) (proc.Result, error) {
+		ran = c
+		return proc.Result{Exit: 1, Lines: []proc.Line{{Text: "--- FAIL: TestA (0.00s)"}, {Text: "    --- FAIL: TestA/one (0.00s)"}}}, nil
+	}
+	r := adapter{m, p}
 
 	// Act
-	err := m.trace(context.Background(), p)
+	e, err := r.Run(context.Background(), []int{3, 5}, []string{"TestA", "TestB"}, time.Second)
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "the test binary with no test to run failed (exit 1") {
-		t.Fatalf("trace: %v", err)
+	if err != nil || !slices.Equal(e.Failed["TestA"], []string{"TestA/one"}) || !slices.Equal(e.Left, []string{"TestB"}) || r.Test("TestA/one") != "TestA" {
+		t.Errorf("ended %+v (%v)", e, err)
+	}
+	if !slices.Contains(ran.Env, gofault.EnvMutant+"=3,5") || !slices.Contains(ran.Args, "^(TestA|TestB)$") || !slices.Contains(ran.Args, "1s") {
+		t.Errorf("ran %q under %q", ran.Args, ran.Env)
+	}
+	same := r.Process([]int{3, 5}, []string{"TestA", "TestB"}, time.Second)
+	for _, other := range []string{
+		r.Process([]int{3}, []string{"TestA", "TestB"}, time.Second),
+		r.Process([]int{3, 5}, []string{"TestA"}, time.Second),
+		r.Process([]int{3, 5}, []string{"TestA", "TestB"}, time.Minute),
+	} {
+		if other == same {
+			t.Errorf("two processes go by %s", same)
+		}
 	}
 }
 
-func TestEachNamesEveryFailure(t *testing.T) {
-	// Arrange: two workers fail each on its own, neither before both run.
-	m, _, _ := bench(t, &binary{}, 1, 0, "TestA")
-	m.cfg.Jobs = 2
-	var both sync.WaitGroup
-	both.Add(2)
+func TestARunThatCannotStartIsNoEnding(t *testing.T) {
+	// Arrange
+	m, p := traceable(t, 0)
+	m.tests.Exec = func(context.Context, proc.Cmd) (proc.Result, error) {
+		return proc.Result{}, errors.New("no such program")
+	}
 
 	// Act
-	err := m.each(context.Background(), 2, "work", func(_ context.Context, i int) error {
-		both.Done()
-		both.Wait()
-		return fmt.Errorf("worker %d broke", i)
-	})
+	_, err := adapter{m, p}.Run(context.Background(), []int{1}, []string{"TestA"}, time.Second)
 
 	// Assert
-	if err == nil || !strings.Contains(err.Error(), "worker 0 broke") || !strings.Contains(err.Error(), "worker 1 broke") {
-		t.Fatalf("each: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "no such program") {
+		t.Fatalf("run: %v", err)
 	}
 }
 
@@ -470,7 +524,7 @@ func TestMeasureNamesWhatFailed(t *testing.T) {
 	boom := func(context.Context, proc.Cmd) (proc.Result, error) { return proc.Result{}, errors.New("no process") }
 
 	t.Run("the go command", func(t *testing.T) {
-		_, _, err := measure(t, module, t.TempDir(), boom, boom, Suite{Package: "./cart"})
+		_, _, err := measured(t, module, t.TempDir(), boom, boom, Suite{Package: "./cart"})
 		if err == nil || !strings.Contains(err.Error(), "go env GOROOT") && !strings.Contains(err.Error(), "no process") {
 			t.Fatalf("Measure: %v", err)
 		}
@@ -480,13 +534,13 @@ func TestMeasureNamesWhatFailed(t *testing.T) {
 		said := func(context.Context, proc.Cmd) (proc.Result, error) {
 			return proc.Result{Lines: []proc.Line{{Text: "/goroot"}, {Text: "go1.24"}}}, nil
 		}
-		_, _, err := measure(t, unnamed, t.TempDir(), said, boom, Suite{Package: "./a"})
+		_, _, err := measured(t, unnamed, t.TempDir(), said, boom, Suite{Package: "./a"})
 		if err == nil || !strings.Contains(err.Error(), "has no module directive") {
 			t.Fatalf("Measure: %v", err)
 		}
 	})
 	t.Run("a package with no test", func(t *testing.T) {
-		_, _, err := measure(t, module, t.TempDir(), proc.OSExec, proc.OSExec, Suite{Package: "."})
+		_, _, err := measured(t, module, t.TempDir(), proc.OSExec, proc.OSExec, Suite{Package: "."})
 		if err == nil || !strings.Contains(err.Error(), "gomeasure: .:") {
 			t.Fatalf("Measure: %v", err)
 		}
@@ -506,7 +560,7 @@ func TestMeasureNamesWhatFailed(t *testing.T) {
 		}
 	})
 	t.Run("a file the package does not hold", func(t *testing.T) {
-		_, _, err := measure(t, module, t.TempDir(), boom, boom, Suite{Package: "./price", Tests: []string{"gone_test.go"}})
+		_, _, err := measured(t, module, t.TempDir(), boom, boom, Suite{Package: "./price", Tests: []string{"gone_test.go"}})
 		if err == nil || !strings.Contains(err.Error(), "gone_test.go, named with -tests") {
 			t.Fatalf("Measure: %v", err)
 		}
@@ -523,10 +577,10 @@ func TestMeasureKeepsATestThatWritesNoTrace(t *testing.T) {
 		}
 
 		// Act
-		xs, _, err := measure(t, module, t.TempDir(), proc.OSExec, silent, Suite{Package: "./cart"})
+		xs, _, err := measured(t, module, t.TempDir(), proc.OSExec, silent, Suite{Package: "./cart"})
 
 		// Assert
-		if err != nil || xs["cart"].kept() != "TestTotal TestTotalAgain TestTotalRounds" || !strings.Contains(xs["cart"].Tests[0].Pinned, "none of the rewritten code") {
+		if err != nil || kept(xs["cart"]) != "TestTotal TestTotalAgain TestTotalRounds" || !strings.Contains(xs["cart"].Tests[0].Pinned, "none of the rewritten code") {
 			t.Fatalf("Measure: %+v, %v", xs["cart"], err)
 		}
 	}
