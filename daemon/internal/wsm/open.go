@@ -688,8 +688,8 @@ func (s *store) write(ctx context.Context, op string, fields dlog.Context, fn fu
 	// THE CONNECTION IS TAKEN NEXT, and the wait for both and its hold
 	// accounted (conn.go); a wait cut short is a transaction that never began.
 	asked, acquired := s.now(), false
-	err := s.inTurn(ctx, op, fields, func() (err error) {
-		acquired, err = s.withConn(ctx, current.db, asked, op, fields, func(ctx context.Context) error {
+	err := s.inTurn(ctx, op, fields, func(taken time.Time) (err error) {
+		acquired, err = s.withConn(ctx, current.db, asked, op, waitedForAPass(fields, taken.Sub(asked)), func(ctx context.Context) error {
 			return s.writeTx(ctx, op, fields, fn)
 		})
 		return err

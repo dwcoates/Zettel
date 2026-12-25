@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -137,13 +138,95 @@ func TestAWaitForATurnEndsWithItsCaller(t *testing.T) {
 	// Act
 	var during error
 	err := pass.write(context.Background(), opTestPass, nil, func(context.Context, *sql.Tx) error {
-		during = s.inTurn(ctx, opTestPass, nil, func() error { ran = true; return nil })
+		during = s.inTurn(ctx, opTestPass, nil, func(time.Time) error { ran = true; return nil })
 		return nil
 	})
 
 	// Assert
 	if err != nil || !errors.Is(during, context.Canceled) || ran {
 		t.Fatalf("write = %v, the wait = %v, ran %v; want the wait ended by its caller", err, during, ran)
+	}
+}
+
+func TestAPassCutWhileItIsQueuedLetsTheWritesBehindItGo(t *testing.T) {
+	// Arrange: a write holds its share of the turn, so a pass that asks is
+	// queued, and no later write is let past it.
+	s, _ := fileStore(t)
+	pass := passOver(t, s)
+	free := func() bool {
+		taken := s.writeTurn.TryAcquire(sharedTurn)
+		if taken {
+			s.writeTurn.Release(sharedTurn)
+		}
+		return taken
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ran, freed := false, false
+	var cut error
+
+	// Act
+	err := s.write(context.Background(), opTestPass, nil, func(context.Context, *sql.Tx) error {
+		ended := make(chan error, 1)
+		go func() {
+			ended <- pass.inTurn(ctx, opTestPass, nil, func(time.Time) error { ran = true; return nil })
+		}()
+		for free() {
+			runtime.Gosched()
+		}
+		cancel()
+		cut = <-ended
+		freed = free()
+		return nil
+	})
+
+	// Assert
+	if err != nil || !errors.Is(cut, context.Canceled) || ran {
+		t.Fatalf("write = %v, the queued pass = %v, ran %v; want it ended by its caller", err, cut, ran)
+	}
+	if !freed {
+		t.Fatal("a write still waits behind the pass that gave up, want it let go")
+	}
+}
+
+func TestAWriteSaysHowLongItWaitedForAPass(t *testing.T) {
+	tests := []struct {
+		name   string
+		waited time.Duration
+		want   any
+	}{
+		{name: "no time", want: nil},
+		{name: "under a millisecond", waited: time.Millisecond - 1, want: nil},
+		{name: "past the wait budget", waited: connWaitBudget, want: connWaitBudget.Milliseconds()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: the clock goes on between the write's asking for its turn
+			// and its taking it, and a hold past its budget is what is recorded.
+			s, log := fileStore(t)
+			at, looks := time.Unix(1, 0), 0
+			s.now = func() time.Time {
+				if looks++; looks == 2 {
+					at = at.Add(tt.waited)
+				}
+				return at
+			}
+
+			// Act
+			err := s.write(context.Background(), opTestPass, dlog.Context{"row": "run-1"}, func(context.Context, *sql.Tx) error {
+				at = at.Add(connHoldBudget)
+				return nil
+			})
+
+			// Assert
+			got, ok := dlog.FindRecord(log.Records(), dlog.RecordQuery{Operation: opConnHold})
+			if err != nil || !ok {
+				t.Fatalf("write = %v, recorded %v; want the hold recorded", err, ok)
+			}
+			if waited := got.Context["waited_for_a_pass_ms"]; waited != tt.want || got.Context["row"] != "run-1" {
+				t.Fatalf("record context = %v, want a wait for a pass of %v", got.Context, tt.want)
+			}
+		})
 	}
 }
 
@@ -252,7 +335,7 @@ func TestATurnEndsWithItsTransactionHoweverThatEnds(t *testing.T) {
 		}},
 		{name: "panicked", wantErr: true, take: func(_ *testing.T, s *store) (err error) {
 			defer func() { err = fmt.Errorf("%v", recover()) }()
-			return s.inTurn(context.Background(), opTestPass, nil, func() error { panic(refused) })
+			return s.inTurn(context.Background(), opTestPass, nil, func(time.Time) error { panic(refused) })
 		}},
 	}
 	for _, tt := range tests {
@@ -293,7 +376,7 @@ func TestAPassThatHoldsItsTurnPastTheBudgetIsRecorded(t *testing.T) {
 			pass.now = func() time.Time { return at }
 
 			// Act
-			err := pass.inTurn(context.Background(), opTestPass, dlog.Context{"row": "run-1"}, func() error {
+			err := pass.inTurn(context.Background(), opTestPass, dlog.Context{"row": "run-1"}, func(time.Time) error {
 				at = at.Add(tt.held)
 				return nil
 			})

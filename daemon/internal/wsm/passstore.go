@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"time"
 
 	"zettel/daemon/internal/ctxend"
 	"zettel/daemon/internal/dlog"
@@ -66,9 +67,9 @@ const (
 // inTurn runs RUN once it is this store's turn to write the file. Turns are
 // taken in the order they were asked for, so a write that comes while a pass
 // waits goes after it, and every write that waited out a pass goes before its
-// next. A turn ends with RUN however that ends. A wait its caller gave up
-// answers ctx's error, RUN never having run.
-func (s *store) inTurn(ctx context.Context, op string, fields dlog.Context, run func() error) error {
+// next. A turn ends with RUN however that ends, and RUN is told when it began. A
+// wait its caller gave up answers ctx's error, RUN never having run.
+func (s *store) inTurn(ctx context.Context, op string, fields dlog.Context, run func(taken time.Time) error) error {
 	share := int64(sharedTurn)
 	if s.apart {
 		share = wholeTurn
@@ -84,7 +85,17 @@ func (s *store) inTurn(ctx context.Context, op string, fields dlog.Context, run 
 				dlog.Merge(fields, dlog.Context{"held_ms": held.Milliseconds(), "budget_ms": connHoldBudget.Milliseconds()}))
 		}
 	}()
-	return run()
+	return run(taken)
+}
+
+// waitedForAPass answers FIELDS with how long a write waited for its turn, when
+// that is a millisecond or more. The records of a long wait name what held the
+// connection meanwhile (connUse), and a pass holds another.
+func waitedForAPass(fields dlog.Context, waited time.Duration) dlog.Context {
+	if waited < time.Millisecond {
+		return fields
+	}
+	return dlog.Merge(fields, dlog.Context{"waited_for_a_pass_ms": waited.Milliseconds()})
 }
 
 // passStore opens a second writing store on the file, for one background pass
