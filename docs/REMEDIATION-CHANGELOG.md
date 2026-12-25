@@ -1884,3 +1884,4 @@ commit and docs/REALTEST-JUDGEMENT-CALLS.md hold that.
 - 2026-12-25 adopt-uncounted-emacs(daemon/internal/rollout/adopt.go, proto AdoptHostWorkspace): an Emacs that opened a workspace's stream just after a handover's announcement waits for the adoption like any other; was refused `participant_not_expected` at ERROR and left on the departing daemon.
 - 2026-12-25 requeue-cut(daemon/internal/merge/offqueue.go): a requeue whose caller left is recorded at INFO; was an ERROR when the daemon exited under it.
 - 2026-12-25 deploy-mediator (landed in queue bypass mode): Setting a workspace's model carries on through a deploy without compacting twice, a workspace page that lost a file while loading loads again instead of staying blank, and a workspace opened just as a deploy hands over moves with the others.
+- 2026-12-25 lost-page-fresh-file (landed in queue bypass mode): A page left blank by a lost file downloads it again past the cache and reloads itself
