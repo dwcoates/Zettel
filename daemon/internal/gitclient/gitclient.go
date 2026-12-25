@@ -47,6 +47,9 @@ type client struct {
 	// runChild runs one child to its end. New always sets it to runRealChild;
 	// only this package's tests answer a call without a process.
 	runChild func(ctx context.Context, spec childSpec) childEnd
+	// flights are the gits running now, read only into a refused lock's
+	// record (lockholder.go).
+	flights flights
 }
 
 // DefaultBranch reports the repository's PRIMARY branch, from what states it

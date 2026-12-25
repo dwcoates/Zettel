@@ -82,11 +82,14 @@ var everyGitSettings = []gitSetting{
 }
 
 // packedRefsWait is how long a git waits for packed-refs.lock, in milliseconds:
-// three times the slowest of 96 ref deletions measured with eight gits deleting
-// refs at once beside a `git pack-refs`, on a host at a load of 19 (3,407ms, of
-// a 55ms median, 2026-12-25). A holder keeps the lock some 20ms; the long waits
-// are git's own backing off between its tries.
-const packedRefsWait = "10221"
+// three times the slowest ref deletion measured while 13 worktrees of one
+// repository rebased 69 commits each at once, as the queue's waiting merges
+// did, under the reference-transaction hook and a host load of 6 to 16
+// (7,442ms, of a 59ms median and some 30ms alone, 2026-12-25). The same run at
+// git's one second default failed 3 of the 13 rebases. A holder keeps the lock
+// some 5ms (p99 20ms); the long waits are git backing off between its tries
+// while other gits take the lock first.
+const packedRefsWait = "22326"
 
 // settingsEnv is the environment that gives a git everyGitSettings and then
 // OWN, the running method's. A method passes its settings only through here:
@@ -179,6 +182,9 @@ type invocation struct {
 	// stop is how long a cancelled git took to end once its context did: what
 	// a service's stop bound has to cover (servicemain.LoopsGrace).
 	stop time.Duration
+	// lock is what helps name the holder of a lock git gave up waiting for
+	// (lockEvidence), nil for every other end.
+	lock dlog.Context
 }
 
 // fail shapes the invocation as the leaf's evidence-carrying error.
@@ -223,6 +229,9 @@ func (in invocation) logContext() dlog.Context {
 	if in.pid != 0 {
 		fields["pid"] = in.pid
 		fields["duration_ms"] = in.duration.Milliseconds()
+	}
+	for key, value := range in.lock {
+		fields[key] = value
 	}
 	return fields
 }
@@ -284,8 +293,8 @@ type childEnd struct {
 }
 
 // runRealChild starts SPEC as a process, waits for it, and answers how it
-// ended. It is the runChild of every client New builds, and the package's one
-// spawn; it judges nothing and logs nothing, which is invokeSpec's work.
+// ended. It is the runChild of every client New builds, and the one
+// spawn of a git; it judges nothing and logs nothing, which is invokeSpec's work.
 func runRealChild(ctx context.Context, spec childSpec) childEnd {
 	cmd := childproc.CommandContext(ctx, spec.dir, spec.exe, spec.args...)
 	cmd.Env = spec.env
@@ -436,6 +445,7 @@ func gitSpec(exe, dir string, extra, args []string) childSpec {
 // records of one that went well are DEBUG alone, so without the count nobody
 // sees how many a landing costs.
 func (c *client) invokeSpec(ctx context.Context, operation string, spec childSpec, dir string, args []string) (invocation, error) {
+	spec.watch = c.flights.during(dir, args, spec.watch)
 	end := c.runChild(ctx, spec)
 	ctxErr := ctx.Err()
 	outcome := end.outcome(ctxErr)
@@ -486,6 +496,7 @@ func (c *client) invokeSpec(ctx context.Context, operation string, spec childSpe
 		return in, in.fail()
 	default:
 		in.exitCode = end.exitCode
+		in.lock = c.lockEvidence(ctx, in.stderr)
 		return in, nil
 	}
 }
