@@ -468,9 +468,8 @@ func wsRef(r *resolver, ws ids.WorkspaceID) *workspacev1.WorkspaceRef {
 
 // spacePaused is a held queue as its space's header carries it: its standing
 // pause, else its deploy check's hold (DEPLOYCHECK), nil while the queue runs.
-// A REAL PAUSE IS DRAWN OVER THE HOLD: the hold's reason stays on
-// the header, which says what the deploy is at (deployWord). A pause recorded before its record
-// was kept carries neither its instant nor its pauser, and a deploy check's
+// A REAL PAUSE IS DRAWN OVER THE HOLD: the header still says what the deploy is
+// at (deployWord). A pause recorded before its record was kept carries neither its instant nor its pauser, and a deploy check's
 // hold is never a hard stop: it suspends merges at their step.
 func spacePaused(pause *wsm.MergeQueuePause, deployCheck *DeployCheckHold) *frontendv1.RosterOpenRowSpaceMergeQueuePaused {
 	if pause == nil {

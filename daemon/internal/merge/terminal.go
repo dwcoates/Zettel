@@ -373,8 +373,8 @@ func (r *run) stampClosed(ctx context.Context, log dlog.Logger, op string, lande
 }
 
 // landedAt is when the run's merge landed: now, but for a merge of a batch,
-// which landed with its batch and concludes only once the batch's deploy is
-// approved. A batch that could not be read is recorded at ERROR, and the merge
+// which landed with its batch and concludes after it, one merge at a time. A
+// batch that could not be read is recorded at ERROR, and the merge
 // is stamped now: its workspace still finishes.
 func (r *run) landedAt(ctx context.Context, log dlog.Logger, op string) time.Time {
 	now := r.o.deps.Now()
