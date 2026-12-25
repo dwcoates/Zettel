@@ -33,17 +33,8 @@
   words and forty characters, lowercase and hyphenated, naming the SUBJECT,
   with no prefix or suffix of your own.
 - Give `-priority`, `-model` or `-effort` only when the user named one (or a
-  brief you work under does).
-- `-effort low|medium|high|xhigh|max` starts the created workspace's session at
-  that reasoning effort, so its first turn already runs at it, and no
-  `workspace set -effort` follows. Unset runs at the login's own level.
-  - It is checked, before anything is built, against the model the session
-    starts under (`-model`, else the forked workspace's, else the login's
-    default).
-  - The refusals are `effort_not_supported` (the model does not take the level;
-    it names the levels it takes) and `effort_capabilities_unknown` (no session
-    on the login has stated what the model takes, or `-context transcript`
-    without `-model`, whose model is not known).
+  brief you work under does). `-effort LEVEL` puts the first turn at that
+  level; its levels and refusals: `topbar-settings`.
 - `-backlogged` creates the workspace BORN BACKLOGGED: its row is inserted in the backlog, so
   no sidebar draws it even for an instant. Use it for a workspace nobody is
   meant to open, such as an intake that works out a request and hands it on.

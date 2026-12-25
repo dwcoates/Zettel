@@ -918,8 +918,8 @@ source-branch, subagent and close-after arms, `origin_fetch_failed',
 `origin_remote_missing', `unknown_landing_target' and the two effort
 arms are not decoded: a create cut from a source branch, forking a
 subagent, closing another workspace, cut from origin, naming a landing
-target or naming a reasoning effort is an agent\='s request, never the editor\='s, so one answering an editor create is a
-breach."
+target or naming a reasoning effort is an agent\='s request, never the
+editor\='s, so one answering an editor create is a breach."
   (let ((message "CreateWorkspaceError"))
     (zettel-workspace-wire-verbs--check-keys message json '(ungatedWithoutConsent noSlug briefMissing unknownRepository worktreeCreationFailed spawnFailed oneShotPolicyMissing namingFailed insideTemporaryDirectory unknownForkSource forkSourceHasNoConversation forkSourceHasNoFinishedTurn nameReserved nameHeld nameBranchExists invalidName unknownContextWorkspace unknownOwner unknownRequester parentNotOpen transferringAway standingDown modelNotInCatalog modelCatalogUnknown lifecycleConfigInvalid creationHookFailed))
     (list :cause

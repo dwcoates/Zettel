@@ -18,8 +18,18 @@
 - **EFFORT.** `workspace set WS -effort low|medium|high|xhigh|max` sets WS's
   reasoning effort. It works on a workspace whose session has not started,
   whose session then starts at the level.
-  - A new workspace's effort is given at its create instead (`create-flags`).
-  - The refusals are `not_supported` (the model is known not to take that
+  - A new workspace's effort is given at its create instead: `workspace create
+    -effort`, with the same levels. Its first turn runs at it, so no `set`
+    follows. Unset runs at the login's own level.
+    - It is checked, before anything is built, against the model the session
+      starts under (`-model`, else the forked workspace's, else the login's
+      default).
+    - The create's refusals are `effort_not_supported` (the model does not
+      take the level; it names the levels it takes) and
+      `effort_capabilities_unknown` (no session on the login has stated what
+      the model takes, or `-context transcript` without `-model`, whose model
+      is not known).
+  - The refusals of `set` are `not_supported` (the model is known not to take that
     level), `capabilities_unknown` (no session on the login has stated what the
     model takes, so ask again once one has run), `cold_gate` (the workspace is
     parked at its cold gate), `no_session` and `vendor_refused`.
