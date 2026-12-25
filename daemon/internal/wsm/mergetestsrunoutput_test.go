@@ -372,7 +372,7 @@ func TestTheRunOutputStepOnlyAddsShapes(t *testing.T) {
 
 	// Assert
 	if step.Name != "merge_tests_run_outputs" || step.Kind != MigrationAdditive || step.Rewrite != nil {
-		t.Fatalf("migration 269 = %s (%v, rewrites rows %v), want merge_tests_run_outputs, additive, rewriting no row", step.Name, step.Kind, step.Rewrite != nil)
+		t.Fatalf("migration %d = %s (%v, rewrites rows %v), want merge_tests_run_outputs, additive, rewriting no row", runOutputsLayout, step.Name, step.Kind, step.Rewrite != nil)
 	}
 }
 

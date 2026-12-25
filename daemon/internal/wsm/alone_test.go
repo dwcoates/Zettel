@@ -26,6 +26,21 @@ func latched(latch <-chan struct{}) bool {
 	}
 }
 
+func TestTheStatementsLayoutIsTheStepThatAddsIt(t *testing.T) {
+	// Act
+	var adding []int
+	for _, step := range migrations {
+		if strings.Contains(step.DDL, aloneThroughDDL) {
+			adding = append(adding, step.To)
+		}
+	}
+
+	// Assert
+	if len(adding) != 1 || adding[0] != aloneThroughLayout {
+		t.Fatalf("the steps that add the statement = %v, want layout %d alone", adding, aloneThroughLayout)
+	}
+}
+
 func TestOnlyAFileCreatedByThisBuildOpensStatingItsDaemonIsAlone(t *testing.T) {
 	tests := []struct {
 		name string

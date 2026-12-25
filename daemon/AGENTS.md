@@ -2478,7 +2478,8 @@ found, and one that comes after is refused by the stamp. So:
 - The layout step only adds the shapes the new form needs.
 - Every writer asks `readsOnlyFrom(LAYOUT)` INSIDE its own transaction and writes
   the old form until it answers true; a row held on a read-only handle is decided
-  when the promotion writes it.
+  when the promotion writes it. The background pass below asks once, before it
+  starts: it writes nothing until the answer is true, which never turns back.
 - Every reader reads both forms.
 - The rows in the old form are moved by `moveDurableRows` (`rowmove.go`), a
   background pass started on the `Alone` latch, on a connection of its own
@@ -4183,7 +4184,7 @@ and its commit (or the open item). Test-performance lessons also go into the
 `/zettel-profile`.
 
 - Debug-log volume: test daemons run at debug, ~680 records per test. The roster re-logged every workspace's unchanged row decisions on every render, in each of its three views (26% of a test daemon's records); 40482a061 logs a row's decisions only when they change and counts what it skipped.
-- Merge "tests" feed rows carried every suite's output inline, held by every feed that loaded and sent to its page: 313 of the 321 MB of `durable_feed_rows` on 2026-12-23, the largest row 6.6 MB; on 2026-10-12 they were most of the live daemon's 547 MB Go heap (docs/investigations/2026-10-12-first-switch-and-daemon-rss.md). Fixed (layout 268, `internal/wsm/mergetestsrunoutput.go`): the row marks the suites that have output, which is stored compressed in a table of its own and read when a page draws the tab; the rows stored before are moved in the background once no older daemon can read the file. Never put bytes a reader may not open into a durable row.
+- Merge "tests" feed rows carried every suite's output inline, held by every feed that loaded and sent to its page: 313 of the 321 MB of `durable_feed_rows` on 2026-12-23, the largest row 6.6 MB; on 2026-10-12 they were most of the live daemon's 547 MB Go heap (docs/investigations/2026-10-12-first-switch-and-daemon-rss.md). Fixed (layout 269, `internal/wsm/mergetestsrunoutput.go`): the row marks the suites that have output, which is stored compressed in a table of its own and read when a page draws the tab; the rows stored before are moved in the background once no older daemon can read the file. Never put bytes a reader may not open into a durable row.
 - The idle sweep could hibernate the shim an open was bringing up (it read the previous engagement before the start recorded the new one): only the sweep skips a start in flight (Fleet.StartUnderWay, dcec14621). Fixing it by changing Serving instead blocked held prompts on session-up; keep predicates narrow.
 - The merge pump read a run's lease and chain base from its own goroutine while the run wrote them (a data race the race detector caught 2 in 6 runs); they are read under the run's lock (db277cff6).
 - SQLite allocations paid an mmap and munmap pair per turnover under modernc.org/memory v1.11.0 (43-64% of `internal/wsm`'s test CPU in profiles, 21% of `internal/merge`'s, 31% of an integration daemon's under concurrent turns, 3% of the live daemon's in use, 2026-11-25); v1.12.1 keeps emptied regions, and the runner's unit CPU fell 6% for `wsm` and 21% for `merge` (/zettel-tests pitfall 25).
