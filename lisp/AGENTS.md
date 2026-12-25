@@ -353,5 +353,6 @@ and its commit (or the open item). Test-performance lessons also go into the
 `/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
 `/zettel-profile`.
 
+- What a garbage collection costs hardly depends on how much garbage there is, up to 64MB of it (23ms with 5MB, 28ms with 64MB, over a 104MB heap, 2026-12-24), so what is felt is how many there are: 3,434 and 222s of standing still on 2026-12-21 from 10:00 to 20:00, one for each 6MB. `collect.el` holds one limit of 64MB and collects early in a pause; no other file sets `gc-cons-threshold` for longer than a `let`.
 - Every workspace switch spends 80-180ms of elisp before the webview swap starts; ~118ms of it in the slowest case is covered by no record (first-switch investigation). Add records, then cut it.
 - Tests: an ERT integration file that takes 3.4s alone took 28s inside a loaded full run; bound waits by what is observed under realistic concurrency. The itest fixture's process-global host selection slot is scoped per scenario (efff6f77c).

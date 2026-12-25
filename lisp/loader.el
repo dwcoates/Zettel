@@ -293,6 +293,10 @@ returning the SHA string (or the sentinel \"unknown\" when undetermined)."
 ;; It needs only core.el's clock, and loads before connect.el, whose
 ;; connection handlers it wraps.
 (zettel-workspace--load-module "stall-culprit")
+;; collect.el decides when the editor collects its garbage.  It counts what was
+;; allocated with stall-culprit.el's counters, and loads this early so that the
+;; rest of the load is not cut up by collections.
+(zettel-workspace--load-module "collect")
 ;; WHY: the wire-*.el codec is the protojson layer every zettel.v1 caller
 ;; sits on, so it loads directly after core.el — its only dependency is
 ;; core.el's logging ladder — and before anything that speaks to the daemon.
