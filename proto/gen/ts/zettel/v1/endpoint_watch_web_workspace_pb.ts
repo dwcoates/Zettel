@@ -36,7 +36,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file zettel/v1/endpoint_watch_web_workspace.proto.
  */
 export const file_zettel_v1_endpoint_watch_web_workspace: GenFile = /*@__PURE__*/
-  fileDesc("Cix6ZXR0ZWwvdjEvZW5kcG9pbnRfd2F0Y2hfd2ViX3dvcmtzcGFjZS5wcm90bxIJemV0dGVsLnYxIl8KGFdhdGNoV2ViV29ya3NwYWNlUmVxdWVzdBItCgl3b3Jrc3BhY2UYASABKAsyGi53b3Jrc3BhY2UudjEuV29ya3NwYWNlUmVmEhQKDHdlYmFwcF9idWlsZBgCIAEoCSKUAgoZV2F0Y2hXZWJXb3Jrc3BhY2VSZXNwb25zZRI5Cgt0cmFuc2ZlcnJlZBgBIAEoCzIiLnpldHRlbC52MS5XZWJXb3Jrc3BhY2VUcmFuc2ZlcnJlZEgAEkIKEHNlc3Npb25faWRlbnRpdHkYAiABKAsyJi56ZXR0ZWwudjEuV2ViV29ya3NwYWNlU2Vzc2lvbklkZW50aXR5SAASNgoKcmV2ZWFsX3JvdxgDIAEoCzIgLnpldHRlbC52MS5XZWJXb3Jrc3BhY2VSZXZlYWxSb3dIABI4Cgtwcm9tcHRfZWNobxgEIAEoCzIhLnpldHRlbC52MS5XZWJXb3Jrc3BhY2VQcm9tcHRFY2hvSABCBgoEcHVzaCI5ChVXZWJXb3Jrc3BhY2VSZXZlYWxSb3cSIAoDcm93GAEgASgLMhMuZnJvbnRlbmQudjEuRmVlZElkIl0KFldlYldvcmtzcGFjZVByb21wdEVjaG8SJQoEdHVybhgBIAEoCzIXLmNvbnZlcnNhdGlvbi52MS5UdXJuSWQSHAoUc3VibWl0dGVkX2F0X3VuaXhfbXMYAiABKAMiKgoXV2ViV29ya3NwYWNlVHJhbnNmZXJyZWQSDwoHYWRkcmVzcxgBIAEoCSJTChtXZWJXb3Jrc3BhY2VTZXNzaW9uSWRlbnRpdHkSGQoRemV0dGVsX3Nlc3Npb25faWQYASABKAkSGQoRY2xhdWRlX3Nlc3Npb25faWQYAiABKAlCIVofemV0dGVsL3Byb3RvL3pldHRlbC92MTt6ZXR0ZWx2MWIGcHJvdG8z", [file_conversation_v1_turn, file_frontend_v1_feed, file_workspace_v1_workspace]);
+  fileDesc("Cix6ZXR0ZWwvdjEvZW5kcG9pbnRfd2F0Y2hfd2ViX3dvcmtzcGFjZS5wcm90bxIJemV0dGVsLnYxIl8KGFdhdGNoV2ViV29ya3NwYWNlUmVxdWVzdBItCgl3b3Jrc3BhY2UYASABKAsyGi53b3Jrc3BhY2UudjEuV29ya3NwYWNlUmVmEhQKDHdlYmFwcF9idWlsZBgCIAEoCSLXAgoZV2F0Y2hXZWJXb3Jrc3BhY2VSZXNwb25zZRI5Cgt0cmFuc2ZlcnJlZBgBIAEoCzIiLnpldHRlbC52MS5XZWJXb3Jrc3BhY2VUcmFuc2ZlcnJlZEgAEkIKEHNlc3Npb25faWRlbnRpdHkYAiABKAsyJi56ZXR0ZWwudjEuV2ViV29ya3NwYWNlU2Vzc2lvbklkZW50aXR5SAASNgoKcmV2ZWFsX3JvdxgDIAEoCzIgLnpldHRlbC52MS5XZWJXb3Jrc3BhY2VSZXZlYWxSb3dIABI4Cgtwcm9tcHRfZWNobxgEIAEoCzIhLnpldHRlbC52MS5XZWJXb3Jrc3BhY2VQcm9tcHRFY2hvSAASQQoQaGVsZF9wcm9tcHRfZWNobxgFIAEoCzIlLnpldHRlbC52MS5XZWJXb3Jrc3BhY2VIZWxkUHJvbXB0RWNob0gAQgYKBHB1c2giOQoVV2ViV29ya3NwYWNlUmV2ZWFsUm93EiAKA3JvdxgBIAEoCzITLmZyb250ZW5kLnYxLkZlZWRJZCJdChZXZWJXb3Jrc3BhY2VQcm9tcHRFY2hvEiUKBHR1cm4YASABKAsyFy5jb252ZXJzYXRpb24udjEuVHVybklkEhwKFHN1Ym1pdHRlZF9hdF91bml4X21zGAIgASgDImEKGldlYldvcmtzcGFjZUhlbGRQcm9tcHRFY2hvEiUKBHR1cm4YASABKAsyFy5jb252ZXJzYXRpb24udjEuVHVybklkEhwKFHN1Ym1pdHRlZF9hdF91bml4X21zGAIgASgDIioKF1dlYldvcmtzcGFjZVRyYW5zZmVycmVkEg8KB2FkZHJlc3MYASABKAkiUwobV2ViV29ya3NwYWNlU2Vzc2lvbklkZW50aXR5EhkKEXpldHRlbF9zZXNzaW9uX2lkGAEgASgJEhkKEWNsYXVkZV9zZXNzaW9uX2lkGAIgASgJQiFaH3pldHRlbC9wcm90by96ZXR0ZWwvdjE7emV0dGVsdjFiBnByb3RvMw", [file_conversation_v1_turn, file_frontend_v1_feed, file_workspace_v1_workspace]);
 
 /**
  * @generated from message zettel.v1.WatchWebWorkspaceRequest
@@ -128,10 +128,11 @@ export type WatchWebWorkspaceResponse = Message<"zettel.v1.WatchWebWorkspaceResp
     /**
      * A PROMPT'S ECHO TO TIME: a SubmitPrompt that carried its submit instant
      * (`submitted_at_unix_ms`) was accepted and its prompt row drawn at once
-     * (delivered, or folded into the running turn; a held prompt draws later
-     * and is not timed). The page times the echo from that instant to its
-     * first draw of the user-prompt row stamped with the turn, whichever of
-     * the push and the row arrives first, and reports it as PROMPT_ECHO.
+     * (delivered, or folded into the running turn; a held prompt draws in the
+     * held section instead, `held_prompt_echo`). The page times the echo from
+     * that instant to its first draw of the user-prompt row stamped with the
+     * turn, whichever of the push and the row arrives first, and reports it as
+     * PROMPT_ECHO.
      *
      * AN EVENT, NEVER REPLAYED: a page that attaches later did not see the
      * echo happen, so it times nothing.
@@ -140,6 +141,21 @@ export type WatchWebWorkspaceResponse = Message<"zettel.v1.WatchWebWorkspaceResp
      */
     value: WebWorkspacePromptEcho;
     case: "promptEcho";
+  } | {
+    /**
+     * A HELD PROMPT'S ECHO TO TIME: a SubmitPrompt that carried its submit
+     * instant was accepted and HELD, so its first draw is its card in the held
+     * section and not its row. The page times it from that instant to its
+     * first draw of the card, whichever of the push and the card arrives
+     * first, and reports it as HELD_PROMPT_ECHO. The row it settles as later
+     * is not timed: the wait before it is the hold.
+     *
+     * AN EVENT, NEVER REPLAYED, for the reason `prompt_echo` is not.
+     *
+     * @generated from field: zettel.v1.WebWorkspaceHeldPromptEcho held_prompt_echo = 5;
+     */
+    value: WebWorkspaceHeldPromptEcho;
+    case: "heldPromptEcho";
   } | { case: undefined; value?: undefined };
 };
 
@@ -199,6 +215,34 @@ export const WebWorkspacePromptEchoSchema: GenMessage<WebWorkspacePromptEcho> = 
   messageDesc(file_zettel_v1_endpoint_watch_web_workspace, 3);
 
 /**
+ * A submitted prompt the queue held at submit, and when it was submitted.
+ *
+ * @generated from message zettel.v1.WebWorkspaceHeldPromptEcho
+ */
+export type WebWorkspaceHeldPromptEcho = Message<"zettel.v1.WebWorkspaceHeldPromptEcho"> & {
+  /**
+   * The turn the prompt minted: the turn its card in the held section names.
+   *
+   * @generated from field: conversation.v1.TurnId turn = 1;
+   */
+  turn?: TurnId | undefined;
+
+  /**
+   * The submit instant, verbatim from SubmitPromptRequest.submitted_at_unix_ms.
+   *
+   * @generated from field: int64 submitted_at_unix_ms = 2;
+   */
+  submittedAtUnixMs: bigint;
+};
+
+/**
+ * Describes the message zettel.v1.WebWorkspaceHeldPromptEcho.
+ * Use `create(WebWorkspaceHeldPromptEchoSchema)` to create a new message.
+ */
+export const WebWorkspaceHeldPromptEchoSchema: GenMessage<WebWorkspaceHeldPromptEcho> = /*@__PURE__*/
+  messageDesc(file_zettel_v1_endpoint_watch_web_workspace, 4);
+
+/**
  * THE PAGE MOVES ITSELF (owner ruling, 2026-11-22): a handover never reloads,
  * loads or drops a page. Every daemon serves one shared address, and the
  * daemon a page's calls reach forwards each workspace call and relays each
@@ -224,7 +268,7 @@ export type WebWorkspaceTransferred = Message<"zettel.v1.WebWorkspaceTransferred
  * Use `create(WebWorkspaceTransferredSchema)` to create a new message.
  */
 export const WebWorkspaceTransferredSchema: GenMessage<WebWorkspaceTransferred> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_web_workspace, 4);
+  messageDesc(file_zettel_v1_endpoint_watch_web_workspace, 5);
 
 /**
  * The identities the page stamps on the diagnostic records it forwards
@@ -258,5 +302,5 @@ export type WebWorkspaceSessionIdentity = Message<"zettel.v1.WebWorkspaceSession
  * Use `create(WebWorkspaceSessionIdentitySchema)` to create a new message.
  */
 export const WebWorkspaceSessionIdentitySchema: GenMessage<WebWorkspaceSessionIdentity> = /*@__PURE__*/
-  messageDesc(file_zettel_v1_endpoint_watch_web_workspace, 5);
+  messageDesc(file_zettel_v1_endpoint_watch_web_workspace, 6);
 

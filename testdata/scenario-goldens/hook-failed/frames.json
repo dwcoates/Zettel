@@ -397,7 +397,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "A startup hook failed wi"
+                "newMarkdown": "A startup hook failed wi",
+                "firstTextReceivedAtUnixMs": "1800000000006"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

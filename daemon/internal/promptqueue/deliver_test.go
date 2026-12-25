@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -17,6 +20,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/pullrefs"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/resolve/footer"
@@ -1424,5 +1428,160 @@ func TestHoldUntilReconnectHoldsTheEntryUnderTheReconnectHold(t *testing.T) {
 				t.Fatalf("stored hold = %+v, want t1 standing under the reconnect hold", held)
 			}
 		})
+	}
+}
+
+// stageNames is each observed stage's name, in order.
+func stageNames(observed []observedStage) []promptstage.Stage {
+	var names []promptstage.Stage
+	for _, o := range observed {
+		names = append(names, o.stage)
+	}
+	return names
+}
+
+func TestASubmissionsStagesFollowTheWayItWent(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(*harness)
+		want    []promptstage.Stage
+	}{
+		{
+			name:    "a prompt delivered at once",
+			arrange: func(*harness) {},
+			want: []promptstage.Stage{promptstage.Decide, promptstage.Others, promptstage.DrawRow, promptstage.OpenTurn,
+				promptstage.StartTurn, promptstage.Answer},
+		},
+		{
+			name:    "a prompt held for a session that does not serve",
+			arrange: func(h *harness) { h.notStarted = true },
+			want:    []promptstage.Stage{promptstage.Decide, promptstage.DrawTray, promptstage.AnswerHeld, promptstage.Others},
+		},
+		{
+			name:    "a prompt the shim held no session for, held after its delivery",
+			arrange: func(h *harness) { h.sender.startErr = errShimNoSession },
+		},
+		{
+			name:    "a prompt the vendor's transcript already records",
+			arrange: func(h *harness) { h.sender.recorded = map[ids.TurnID]bool{"t1": true} },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			tt.arrange(h)
+			sub := h.timedSubmission("t1", "hello")
+
+			// Act
+			_, err := h.q.Submit(context.Background(), sub)
+			sub.Stages.Answered()
+
+			// Assert
+			if got := stageNames(h.stages.observed()); err != nil || !slices.Equal(got, tt.want) {
+				t.Fatalf("stages = %v (err %v), want %v", got, err, tt.want)
+			}
+		})
+	}
+}
+
+func TestTheStartTurnStageIsTheShimsCallAlone(t *testing.T) {
+	// Arrange: the shim takes 7ms, and nothing else takes any time.
+	h := newHarness(t)
+	h.sender.startHook = func() { h.elapsed.Add(int64(7 * time.Millisecond)) }
+	sub := h.timedSubmission("t1", "hello")
+
+	// Act
+	if _, err := h.q.Submit(context.Background(), sub); err != nil {
+		t.Fatalf("Submit: %v", err)
+	}
+	sub.Stages.Answered()
+
+	// Assert
+	for _, o := range h.stages.observed() {
+		want := time.Duration(0)
+		if o.stage == promptstage.StartTurn {
+			want = 7 * time.Millisecond
+		}
+		if o.took != want {
+			t.Fatalf("stages = %v, want the shim's 7ms in start_turn alone", h.stages.observed())
+		}
+	}
+}
+
+// took is how long each observed stage took, by its name.
+func took(observed []observedStage) map[promptstage.Stage]time.Duration {
+	out := map[promptstage.Stage]time.Duration{}
+	for _, o := range observed {
+		out[o.stage] += o.took
+	}
+	return out
+}
+
+func TestTheQueuesWorkForOtherPromptsIsNoStageOfTheSubmissions(t *testing.T) {
+	// EVERY CALL TO THE SHIM TAKES 7ms, and nothing else takes any time.
+	const call = 7 * time.Millisecond
+	tests := []struct {
+		name    string
+		arrange func(*testing.T, *harness)
+		timed   func(*harness) Submission
+	}{
+		{
+			name: "the oldest held prompt tried because of it",
+			arrange: func(t *testing.T, h *harness) {
+				heldUnderBlock(t, h, "usage_limit", "t1")
+				h.sender.startHook = func() { h.elapsed.Add(int64(call)) }
+			},
+			timed: func(h *harness) Submission { return h.timedSubmission("t2", "try now") },
+		},
+		{
+			name: "the running turn stopped as the lock is let go",
+			arrange: func(t *testing.T, h *harness) {
+				running(t, h, "running-turn", "the running work")
+				h.sender.callHook = func(string) { h.elapsed.Add(int64(call)) }
+			},
+			timed: func(h *harness) Submission {
+				sub := h.timedSubmission("t2", "now")
+				sub.Delivery = wsm.DeliveryNow
+				return sub
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+			tt.arrange(t, h)
+			before := len(h.stages.observed())
+			sub := tt.timed(h)
+
+			// Act
+			_, err := h.q.Submit(context.Background(), sub)
+			sub.Stages.Answered()
+
+			// Assert
+			want := map[promptstage.Stage]time.Duration{
+				promptstage.Decide: 0, promptstage.DrawTray: 0, promptstage.AnswerHeld: 0, promptstage.Others: call,
+			}
+			if got := took(h.stages.observed()[before:]); err != nil || !maps.Equal(got, want) {
+				t.Fatalf("stages = %v (err %v), want the shim's 7ms in others alone", got, err)
+			}
+		})
+	}
+}
+
+func TestAPromptToASubagentRecordsNoStages(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	sub := bubbleSubmission("t1")
+	sub.Stages = promptstage.Start(h.stages, h.q.deps.Now)
+
+	// Act
+	_, err := h.q.Submit(context.Background(), sub)
+	sub.Stages.Answered()
+
+	// Assert
+	if got := h.stages.observed(); err != nil || len(got) != 0 {
+		t.Fatalf("stages = %v (err %v), want none: it draws no row and starts no turn", got, err)
 	}
 }

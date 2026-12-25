@@ -43,10 +43,10 @@
                      ((symbol-function 'zettel-workspace--history-reset) (lambda () nil))
                      ((symbol-function 'zettel-workspace--history-save) (lambda (_ws) nil))
                      ((symbol-function 'zettel-workspace--input-submit)
-                      (lambda (ws said origin raw &optional key from-buffer snapshot delivery)
+                      (lambda (ws said origin raw &optional key from-buffer snapshot delivery submitted-at)
                         (push (list :ws ws :said said :origin origin :raw raw :key key
                                     :from-buffer from-buffer :snapshot snapshot
-                                    :delivery delivery)
+                                    :delivery delivery :submitted-at submitted-at)
                               zettel-workspace-test-pq--submitted)
                         "key-1"))
                      ((symbol-function 'message) (lambda (&rest _) nil)))
@@ -69,6 +69,20 @@
     (zettel-workspace-queue-deferred-prompt)
     ;; Assert
     (should (equal (length zettel-workspace-test-pq--submitted) 1))))
+
+(ert-deftest zettel-workspace-pq-defer-is-timed-from-its-start ()
+  "A deferral carries the instant its command began, before the composer is read."
+  (zettel-workspace-test-pq--with-composer "later please"
+    ;; Arrange
+    (let* ((clock 1000)
+           (read-parts (symbol-function 'zettel-workspace--read-input-parts)))
+      (cl-letf (((symbol-function 'zettel-workspace--now-unix-ms) (lambda () clock))
+                ((symbol-function 'zettel-workspace--read-input-parts)
+                 (lambda (ws) (setq clock (+ clock 14)) (funcall read-parts ws))))
+        ;; Act
+        (zettel-workspace-queue-deferred-prompt)))
+    ;; Assert
+    (should (equal (plist-get (car zettel-workspace-test-pq--submitted) :submitted-at) 1000))))
 
 (ert-deftest zettel-workspace-pq-defer-asks-for-the-deferred-delivery ()
   "The submission asks to run as its own turn after the current one."

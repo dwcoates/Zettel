@@ -465,7 +465,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "The board rejec"
+                "newMarkdown": "The board rejec",
+                "firstTextReceivedAtUnixMs": "1800000000008"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

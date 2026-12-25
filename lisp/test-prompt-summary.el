@@ -365,6 +365,35 @@ shell."
                    '((:model "claude-haiku-5-5"
                       :tokens (:uncached-input 3 :cache-read 0 :cache-write-5m 1500 :cache-write-1h 500 :output 9)))))))
 
+(defun zettel-workspace-test-ps--call-output (&rest events)
+  "The output counted for call m1 when its message follows EVENTS' first.
+EVENTS are the vendor's stream events as JSON; the rest follow the message."
+  (let* ((event-line (lambda (event) (format "{\"type\":\"stream_event\",\"event\":%s}\n" event)))
+         (stream (zettel-workspace--prompt-summary-read-stream
+                  (concat (funcall event-line (car events))
+                          (format zettel-workspace-test-ps--call-line 4) "\n"
+                          (mapconcat event-line (cdr events) "")))))
+    (should (= (length (plist-get stream :calls)) 1))
+    (plist-get (plist-get (car (plist-get stream :calls)) :tokens) :output)))
+
+(ert-deftest zettel-workspace-ps-read-stream-takes-a-calls-output-off-its-end ()
+  "A call wrote what the delta that ends its response states."
+  (should (= 230 (zettel-workspace-test-ps--call-output
+                  "{\"type\":\"message_start\",\"message\":{\"id\":\"m1\"}}"
+                  "{\"type\":\"message_delta\",\"usage\":{\"output_tokens\":230}}"))))
+
+(ert-deftest zettel-workspace-ps-read-stream-gives-no-call-another-responses-output ()
+  "The end of a response with another id leaves the call as it was."
+  (should (= 4 (zettel-workspace-test-ps--call-output
+                "{\"type\":\"message_start\",\"message\":{\"id\":\"m9\"}}"
+                "{\"type\":\"message_delta\",\"usage\":{\"output_tokens\":230}}"))))
+
+(ert-deftest zettel-workspace-ps-read-stream-keeps-the-output-of-an-end-with-no-usage ()
+  "An end that states no output leaves the call as it was."
+  (should (= 4 (zettel-workspace-test-ps--call-output
+                "{\"type\":\"message_start\",\"message\":{\"id\":\"m1\"}}"
+                "{\"type\":\"message_delta\"}"))))
+
 (ert-deftest zettel-workspace-ps-read-stream-skips-plain-text-and-the-clis-own-messages ()
   "A plain-text complaint is no stream line, and a <synthetic> message no call."
   (let ((stream (zettel-workspace--prompt-summary-read-stream
@@ -470,7 +499,8 @@ shell."
   "The summary run asks the CLI for its event stream."
   (let ((cmd (zettel-workspace--prompt-summary-command)))
     (should (member "stream-json" cmd))
-    (should (member "--verbose" cmd))))
+    (should (member "--verbose" cmd))
+    (should (member "--include-partial-messages" cmd))))
 
 (ert-deftest zettel-workspace-ps-callback-rejects-a-failed-run-and-clears-pending ()
   "A failed run applies nothing, warns with what it said, and clears pending."

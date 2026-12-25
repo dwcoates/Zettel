@@ -53,6 +53,7 @@ import (
 	"zettel/daemon/internal/popuprelay"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
@@ -68,6 +69,7 @@ import (
 	"zettel/daemon/internal/streamslot"
 	"zettel/daemon/internal/subagentmaker"
 	"zettel/daemon/internal/testcases"
+	"zettel/daemon/internal/turnlatch"
 	"zettel/daemon/internal/unconfigured/unconfiguredtest"
 	"zettel/daemon/internal/vendorspend"
 	"zettel/daemon/internal/workspace"
@@ -1468,6 +1470,9 @@ type fakePrompts struct {
 	lastWorkspace ids.WorkspaceID
 	// submits counts the submissions.
 	submits int
+	// laps are the stages every submission's timer is lapped through, as the
+	// handler and its queue do.
+	laps []promptstage.Stage
 	// threadSubmissions records every SubmitThreadQuestion.
 	threadSubmissions []threadSubmission
 }
@@ -1481,12 +1486,40 @@ type threadSubmission struct {
 	ask    *wsm.ThreadAsk
 }
 
-func (f *fakePrompts) SubmitThreadQuestion(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, ask *wsm.ThreadAsk) (prompthandler.Outcome, error) {
+// lap laps ctx's stage timer through every scripted stage.
+func (f *fakePrompts) lap(ctx context.Context) {
+	stages, _ := prompthandler.TakeStages(ctx)
+	for _, stage := range f.laps {
+		stages.Lap(stage)
+	}
+}
+
+// fakeStages records every prompt stage observed, by name.
+type fakeStages struct {
+	mu  sync.Mutex
+	got []promptstage.Stage
+}
+
+func (f *fakeStages) ObservePromptStage(stage promptstage.Stage, _ time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.got = append(f.got, stage)
+}
+
+// observed answers every stage observed so far, in order.
+func (f *fakeStages) observed() []promptstage.Stage {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]promptstage.Stage(nil), f.got...)
+}
+
+func (f *fakePrompts) SubmitThreadQuestion(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, ask *wsm.ThreadAsk) (prompthandler.Outcome, error) {
 	f.threadSubmissions = append(f.threadSubmissions, threadSubmission{ws, said, key, origin, ask})
+	f.lap(ctx)
 	return f.outcome, f.err
 }
 
-func (f *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
+func (f *fakePrompts) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, key string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery wsm.Delivery, _ *feedid.Ref) (prompthandler.Outcome, error) {
 	f.lastWorkspace = ws
 	f.lastSaid = said
 	f.lastKey = key
@@ -1494,6 +1527,7 @@ func (f *fakePrompts) Submit(_ context.Context, ws ids.WorkspaceID, said *conver
 	f.lastDelivery = delivery
 	f.lastOrigin = origin
 	f.submits++
+	f.lap(ctx)
 	return f.outcome, f.err
 }
 
@@ -1532,6 +1566,10 @@ type fakeQueue struct {
 	dropErr    error
 	released   []ids.TurnID
 	dropped    []ids.TurnID
+	// typedIn is every workspace a composer edit was told of, in order;
+	// typedMu guards it, since the calls come off the handlers' goroutines.
+	typedMu sync.Mutex
+	typedIn []ids.WorkspaceID
 
 	// beginErr, commitErr and cancelErr answer the edit's three steps.
 	beginErr  error
@@ -1574,6 +1612,12 @@ type fakeQueue struct {
 	heldRollBackOK    bool
 	heldRollBackErr   error
 	heldRollBackCalls int
+}
+
+func (q *fakeQueue) ComposerEdited(ws ids.WorkspaceID) {
+	q.typedMu.Lock()
+	defer q.typedMu.Unlock()
+	q.typedIn = append(q.typedIn, ws)
 }
 
 // rollBackCall is one fakeQueue.RollBack call's since and drop.
@@ -3062,11 +3106,17 @@ type harness struct {
 	Verbs     *fakeVerbs
 	// Watcher is the Watcher behind its passthrough; Remotes reads a
 	// workspace's origin.
-	Watcher  *fakeWatcher
-	Remotes  *fakeRemotes
-	Creates  *creategate.Gate
-	Retarget *fakeRetarget
-	Prompts  *fakePrompts
+	Watcher *fakeWatcher
+	Remotes *fakeRemotes
+	// ForkPoints answers about the fork parents this daemon serves, and
+	// ForkTurnEnds is the latches a wait on one is taken from.
+	ForkPoints   *fakeForkPoints
+	ForkTurnEnds *turnlatch.Latches
+	Creates      *creategate.Gate
+	Retarget     *fakeRetarget
+	Prompts      *fakePrompts
+	// Stages is what every SubmitPrompt recorded of its stages.
+	Stages   *fakeStages
 	Chat     *fakeChat
 	Gathers  *fakeGathers
 	Queue    *fakeQueue
@@ -3255,37 +3305,40 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		DB: &fakeDB{workspaces: map[ids.WorkspaceID]wsm.Workspace{
 			testWorkspaceID: {ID: testWorkspaceID, Dir: testWorkspaceDir, Name: "test"},
 		}},
-		Ownership:  &fakeOwnership{standing: workspace.StandingOwned},
-		Verbs:      &fakeVerbs{},
-		Watcher:    &fakeWatcher{},
-		Remotes:    &fakeRemotes{},
-		Creates:    creategate.New(),
-		Retarget:   &fakeRetarget{},
-		Prompts:    &fakePrompts{},
-		Turns:      &fakeTurns{},
-		Queue:      &fakeQueue{},
-		Merge:      &fakeMerge{},
-		Metrics:    &fakeMetrics{},
-		Makers:     &fakeMakers{},
-		Drain:      &fakeDrain{},
-		Rollout:    &fakeRollout{},
-		Deployer:   &fakeDeployer{},
-		Health:     &fakeHealth{},
-		Facts:      &fakeSessionFacts{facts: map[ids.WorkspaceID]HostFacts{}},
-		Login:      &fakeLogin{},
-		Feed:       &fakeFeed{},
-		Images:     &fakeImageSources{},
-		Footer:     &fakeFooter{},
-		Topbar:     &fakeTopbar{},
-		Sidebar:    &fakeSidebar{},
-		Memory:     &fakeMemory{},
-		Chat:       &fakeChat{},
-		Gathers:    &fakeGathers{},
-		Surfaces:   &fakeSurfaces{},
-		Focus:      desktopnotify.NewFocus(dlog.NewTestLogger()),
-		Emacs:      &fakeEmacsMeasure{},
-		Banners:    &fakeBanners{},
-		WebappDist: dist,
+		Ownership:    &fakeOwnership{standing: workspace.StandingOwned},
+		Verbs:        &fakeVerbs{},
+		Watcher:      &fakeWatcher{},
+		Remotes:      &fakeRemotes{},
+		Creates:      creategate.New(),
+		Retarget:     &fakeRetarget{},
+		ForkPoints:   &fakeForkPoints{},
+		ForkTurnEnds: turnlatch.New(),
+		Prompts:      &fakePrompts{},
+		Stages:       &fakeStages{},
+		Turns:        &fakeTurns{},
+		Queue:        &fakeQueue{},
+		Merge:        &fakeMerge{},
+		Metrics:      &fakeMetrics{},
+		Makers:       &fakeMakers{},
+		Drain:        &fakeDrain{},
+		Rollout:      &fakeRollout{},
+		Deployer:     &fakeDeployer{},
+		Health:       &fakeHealth{},
+		Facts:        &fakeSessionFacts{facts: map[ids.WorkspaceID]HostFacts{}},
+		Login:        &fakeLogin{},
+		Feed:         &fakeFeed{},
+		Images:       &fakeImageSources{},
+		Footer:       &fakeFooter{},
+		Topbar:       &fakeTopbar{},
+		Sidebar:      &fakeSidebar{},
+		Memory:       &fakeMemory{},
+		Chat:         &fakeChat{},
+		Gathers:      &fakeGathers{},
+		Surfaces:     &fakeSurfaces{},
+		Focus:        desktopnotify.NewFocus(dlog.NewTestLogger()),
+		Emacs:        &fakeEmacsMeasure{},
+		Banners:      &fakeBanners{},
+		WebappDist:   dist,
 
 		PersistentWifi:       &fakePersistentWifi{},
 		Configuration:        &unconfiguredtest.Recorder{},
@@ -3329,6 +3382,7 @@ func newHarness(t *testing.T, opts ...option) *harness {
 	deps := Deps{
 		AccountRootFor:    h.accountRootFor,
 		Notices:           h.Notices,
+		PromptStages:      h.Stages,
 		DeployConfig:      lifecycleconfig.OnDisk{},
 		Tests:             h.Tests,
 		SubagentMakers:    h.Makers,
@@ -3341,6 +3395,8 @@ func newHarness(t *testing.T, opts ...option) *harness {
 		WatcherHost:       watcherv1connect.UnimplementedWatcherHostHandler{},
 		Remotes:           h.Remotes,
 		Retarget:          h.Retarget,
+		ForkPoints:        h.ForkPoints,
+		TurnEnds:          h.ForkTurnEnds,
 		Merge:             h.Merge,
 		Metrics:           h.Metrics,
 		Drain:             h.Drain,
@@ -4672,4 +4728,65 @@ func (w *fakeWatcher) UpdateSlackReactionSettings(_ context.Context, req *watche
 // LinkFollowsOf answers follows.
 func (v *fakeVerbs) LinkFollowsOf(context.Context, ids.WorkspaceID, []wsm.WorkspaceLink) workspace.LinkFollows {
 	return v.follows
+}
+
+// fakeForkPoints answers about the fork parents this daemon serves. Each hold
+// hands cut to its use and reports the use's return on returned; each await is
+// announced on waiting and stands until latch closes.
+type fakeForkPoints struct {
+	cut      *conversationv1.ForkCut
+	probeErr error
+	latch    chan struct{}
+	awaitErr error
+	holdErr  error
+	// standsErr answers ForkPointStands, onStands runs as it is asked, and
+	// checked is the point it was asked about.
+	standsErr error
+	onStands  func()
+	checked   *conversationv1.ForkCut
+	// afterUse is what a hold answers once its use returned.
+	afterUse error
+	returned chan error
+	waiting  chan struct{}
+}
+
+func (f *fakeForkPoints) HoldForkPoint(ctx context.Context, _ dlog.Logger, _ ids.WorkspaceID, use workspace.ForkUse) error {
+	if f.holdErr != nil {
+		return f.holdErr
+	}
+	err := use(ctx, f.cut)
+	if f.returned != nil {
+		f.returned <- err
+	}
+	if err != nil {
+		return err
+	}
+	return f.afterUse
+}
+
+func (f *fakeForkPoints) LocalProbeForkPoint(context.Context, dlog.Logger, ids.WorkspaceID) error {
+	return f.probeErr
+}
+
+func (f *fakeForkPoints) LocalAwaitForkable(ctx context.Context, _ dlog.Logger, _ ids.WorkspaceID, _ workspace.TurnEnds) error {
+	if f.waiting != nil {
+		close(f.waiting)
+	}
+	if f.awaitErr != nil {
+		return f.awaitErr
+	}
+	select {
+	case <-f.latch:
+		return nil
+	case <-ctx.Done():
+		return context.Cause(ctx)
+	}
+}
+
+func (f *fakeForkPoints) ForkPointStands(_ context.Context, _ dlog.Logger, _ ids.WorkspaceID, cut *conversationv1.ForkCut) error {
+	f.checked = cut
+	if f.onStands != nil {
+		f.onStands()
+	}
+	return f.standsErr
 }

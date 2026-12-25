@@ -427,3 +427,44 @@ func TestTargetGoneReadsARefusedConnection(t *testing.T) {
 		})
 	}
 }
+
+func TestRouteNamesTheDaemonThatServesAWorkspace(t *testing.T) {
+	boom := errors.New("boom")
+	cases := []struct {
+		name     string
+		serving  fakeServing
+		elder    string
+		readErr  error
+		want     string
+		wantErr  bool
+		wantRead int
+	}{
+		{name: "owned is served here without a row read", serving: fakeServing{standing: rollout.StandingOwned}},
+		{name: "not adopted and a row naming an elder", serving: fakeServing{standing: rollout.StandingNotYetAdopted}, elder: "elder:1", want: "elder:1", wantRead: 1},
+		{name: "not adopted and released is waited for", serving: fakeServing{standing: rollout.StandingNotYetAdopted, adopted: rollout.StandingOwned}, wantRead: 1},
+		{name: "a failed adoption wait", serving: fakeServing{standing: rollout.StandingNotYetAdopted, awaitErr: boom}, wantErr: true, wantRead: 1},
+		{name: "handed on and a row naming a newer daemon", serving: fakeServing{standing: rollout.StandingTransferringAway, successor: "successor:1"}, elder: "newer:1", want: "newer:1", wantRead: 1},
+		{name: "handed on and released is the successor's", serving: fakeServing{standing: rollout.StandingTransferringAway, successor: "successor:1"}, want: "successor:1", wantRead: 1},
+		{name: "handed on with no successor", serving: fakeServing{standing: rollout.StandingTransferringAway}, wantErr: true, wantRead: 1},
+		{name: "an unreadable row", serving: fakeServing{standing: rollout.StandingTransferringAway}, readErr: boom, wantErr: true, wantRead: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			reads := 0
+			read := func(context.Context, ids.WorkspaceID) (string, bool, error) {
+				reads++
+				return tc.elder, tc.elder != "", tc.readErr
+			}
+			serving := tc.serving
+
+			// Act
+			got, err := Route(context.Background(), &serving, read, "ws-1")
+
+			// Assert
+			if got != tc.want || (err != nil) != tc.wantErr || reads != tc.wantRead {
+				t.Fatalf("Route = %q, %v after %d reads, want %q, error = %t, %d reads", got, err, reads, tc.want, tc.wantErr, tc.wantRead)
+			}
+		})
+	}
+}

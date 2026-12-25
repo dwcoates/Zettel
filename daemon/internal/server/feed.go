@@ -454,7 +454,11 @@ func (s *server) GetFeedPage(
 func feedFrame(pub feed.Publication) (*zettelv1.WatchFeedResponse, bool) {
 	switch {
 	case pub.Row != nil:
-		return &zettelv1.WatchFeedResponse{Row: pub.Row}, true
+		frame := &zettelv1.WatchFeedResponse{Row: pub.Row}
+		if at := pub.FirstTextReceivedAtMs; at != 0 {
+			frame.FirstText = &zettelv1.WatchFeedFirstText{ReceivedAtUnixMs: at}
+		}
+		return frame, true
 	case pub.Held != nil:
 		return &zettelv1.WatchFeedResponse{Held: pub.Held}, true
 	}

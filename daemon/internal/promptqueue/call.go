@@ -293,7 +293,7 @@ func (q *queue) holdBehindCall(ctx context.Context, d *delivery, sub Submission,
 	}
 	if running == "" {
 		q.mu.Lock()
-		d.state.parked = append(d.state.parked, sub)
+		d.state.parked = append(d.state.parked, sub.untimed())
 		q.mu.Unlock()
 	}
 	return disposition, nil

@@ -397,7 +397,7 @@ func TestServingElsewhereFollowsTheServingRow(t *testing.T) {
 		{name: "a released row is served here", rows: fakeServingRows{}},
 		{name: "a row naming this daemon is served here", rows: fakeServingRows{owner: instance("self")}},
 		{name: "a row naming a live elder is forwarded to its address", rows: fakeServingRows{owner: instance("elder")}, want: "127.0.0.1:5000", wantOK: true},
-		{name: "a row naming a daemon not running is a violation", rows: fakeServingRows{owner: instance("gone")}, wantErr: "not running"},
+		{name: "a row a dead daemon left is served here", rows: fakeServingRows{owner: instance("gone")}},
 		{name: "a row that cannot be read is a failure", rows: fakeServingRows{err: errors.New("database is locked")}, wantErr: "database is locked"},
 	}
 	for _, tc := range cases {
@@ -414,6 +414,70 @@ func TestServingElsewhereFollowsTheServingRow(t *testing.T) {
 			}
 			if err != nil || ok != tc.wantOK || got != tc.want {
 				t.Fatalf("servingElsewhere = (%q, %v, %v), want (%q, %v)", got, ok, err, tc.want, tc.wantOK)
+			}
+		})
+	}
+}
+
+func TestAwaitServingLeftWaitsOnlyForTheDaemonThatStoppedServing(t *testing.T) {
+	instance := func(s string) *ids.InstanceID { id := ids.InstanceID(s); return &id }
+	cases := []struct {
+		name string
+		rows fakeServingRows
+		// address is what "elder" records, none when empty.
+		address string
+		// waits is whether the wait stands until "elder" exits.
+		waits   bool
+		wantErr string
+	}{
+		{name: "a released row waits for nobody", rows: fakeServingRows{}, address: "127.0.0.1:5000"},
+		{name: "a row a dead daemon left waits for nobody", rows: fakeServingRows{owner: instance("gone")}, address: "127.0.0.1:5000"},
+		{name: "a row another daemon has waits for nobody", rows: fakeServingRows{owner: instance("elder")}, address: "127.0.0.1:6000"},
+		{name: "a row the daemon still has waits for its exit", rows: fakeServingRows{owner: instance("elder")}, address: "127.0.0.1:5000", waits: true},
+		{name: "a daemon that already dropped its address is waited for", rows: fakeServingRows{owner: instance("elder")}, waits: true},
+		{name: "a row that cannot be read is a failure", rows: fakeServingRows{err: errors.New("database is locked")}, address: "127.0.0.1:5000", wantErr: "database is locked"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			addrPath := filepath.Join(t.TempDir(), "daemon.addr")
+			life, err := daemonaddr.HoldLife(addrPath, "elder", time.Time{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			release := sync.OnceValue(life.Release)
+			defer release()
+			if tc.address != "" {
+				if err := life.RecordAddress(tc.address); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// A wait that stands is seen by a caller that already left: one that waits
+			// for nobody answers without looking at its caller.
+			left, leave := context.WithCancel(context.Background())
+			leave()
+			wait := func(ctx context.Context) error {
+				return awaitServingLeft(ctx, tc.rows, addrPath, "ws-1", "127.0.0.1:5000", func(daemonaddr.Death) { t.Error("an orderly exit was told as a death") })
+			}
+
+			// Act
+			standing := wait(left)
+
+			// Assert
+			if tc.wantErr != "" {
+				if standing == nil || !strings.Contains(standing.Error(), tc.wantErr) {
+					t.Fatalf("awaitServingLeft = %v, want an error naming %q", standing, tc.wantErr)
+				}
+				return
+			}
+			if errors.Is(standing, context.Canceled) != tc.waits || !tc.waits && standing != nil {
+				t.Fatalf("awaitServingLeft = %v, want it to wait = %t", standing, tc.waits)
+			}
+			if err := release(); err != nil {
+				t.Fatal(err)
+			}
+			if err := wait(context.Background()); err != nil {
+				t.Fatalf("awaitServingLeft after the exit = %v, want none waited for", err)
 			}
 		})
 	}

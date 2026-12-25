@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -19,6 +20,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/refusalarm"
 	"zettel/daemon/internal/replyquote"
 	"zettel/daemon/internal/workspace"
@@ -1070,6 +1072,60 @@ func TestSubmitPromptWhoseVerbFailsCodedKeepsTheCode(t *testing.T) {
 			}
 			if !seen {
 				t.Fatalf("SubmitPrompt recorded %+v, want an ERROR naming code %s", log.records(), tc.code)
+			}
+		})
+	}
+}
+
+// TestSubmitPromptRecordsItsStagesOnceItIsAnswered pins that an answered
+// submission, a thread question included, records the stages the queue took it
+// through and the answer's own, and that one that answered a failure, and one
+// an agent sent, records none.
+func TestSubmitPromptRecordsItsStagesOnceItIsAnswered(t *testing.T) {
+	delivered := []promptstage.Stage{promptstage.Prepare, promptstage.Decide, promptstage.DrawRow, promptstage.OpenTurn, promptstage.StartTurn}
+	tests := []struct {
+		name   string
+		thread bool
+		sentBy *workspacev1.WorkspaceRef
+		laps   []promptstage.Stage
+		err    error
+		want   []promptstage.Stage
+	}{
+		{name: "a prompt", laps: delivered, want: append(slices.Clone(delivered), promptstage.Answer)},
+		{name: "a thread's question", thread: true, laps: delivered, want: append(slices.Clone(delivered), promptstage.Answer)},
+		{name: "a prompt whose turn the shim refused", laps: delivered, err: errors.New("the shim refused it")},
+		{name: "a thread's question the shim refused", thread: true, laps: delivered, err: errors.New("the shim refused it")},
+		{name: "a prompt answered with no turn"},
+		{name: "a prompt another workspace's agent sent", laps: delivered,
+			sentBy: &workspacev1.WorkspaceRef{Id: string(senderWorkspaceID), Dir: "/tmp/sender"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			registerSender(h)
+			h.Prompts.laps, h.Prompts.err = tt.laps, tt.err
+			h.Prompts.outcome = prompthandler.Outcome{
+				Recognition: prompthandler.RecognizedNone, Turn: "turn-7",
+				Disposition: promptqueue.Disposition{Delivered: true},
+			}
+			req := submitRequest()
+			if tt.thread {
+				req.Workspace = withThread(h)
+			}
+			if tt.sentBy != nil {
+				req.SentBy, req.Origin = tt.sentBy, conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT
+			}
+
+			// Act.
+			_, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(req))
+
+			// Assert.
+			if (err != nil) != (tt.err != nil) {
+				t.Fatalf("SubmitPrompt error = %v, want a failure: %v", err, tt.err != nil)
+			}
+			if got := h.Stages.observed(); !slices.Equal(got, tt.want) {
+				t.Fatalf("stages = %v, want %v", got, tt.want)
 			}
 		})
 	}

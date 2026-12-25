@@ -47,6 +47,7 @@ import (
 	"zettel/daemon/internal/pageheld"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/publish"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
@@ -70,6 +71,9 @@ type Deps struct {
 	// (briefprompt.Meter, notice type agent_sent), beside the daemon's own
 	// notices. REQUIRED.
 	Notices briefprompt.Meter
+	// PromptStages takes the time of each stage of a SubmitPrompt
+	// (promptstage). REQUIRED.
+	PromptStages promptstage.Recorder
 	// TestBarrier serves the test barrier (AwaitIdle): set only for a daemon
 	// a test harness started (ZETTEL_TEST_BARRIER=1), which every other
 	// daemon refuses.
@@ -115,6 +119,14 @@ type Deps struct {
 	// session a subagent fork reads it from
 	// (zettel.v1.WorkspaceContextOriginSubagent).
 	SubagentMakers SubagentMakers
+	// ForkPoints backs HoldForkPoint: what this daemon answers another one
+	// making a fork of a workspace served here.
+	ForkPoints ForkPoints
+	// TurnEnds answers the turn-end latches HoldForkPoint's wait stands on.
+	TurnEnds workspace.TurnEnds
+	// ForkHoldBound bounds one held parent; zero means
+	// workspace.DefaultForkHoldBound.
+	ForkHoldBound time.Duration
 	// Drain backs UpdateShutdownSchedule.
 	Drain drain.Controller
 	// Rollout backs AdoptHostWorkspace and AdoptWebWorkspace.
@@ -415,6 +427,9 @@ type server struct {
 
 	mux http.Handler
 
+	// forkHolds are the parents held for other daemons' forks.
+	forkHolds forkHolds
+
 	// life is cancelled by Close, which is what ends every open stream.
 	life   context.Context
 	cancel context.CancelFunc
@@ -669,12 +684,18 @@ func New(deps Deps) (Server, error) {
 	switch {
 	case deps.DB == nil:
 		return nil, missing("a state client")
+	case deps.PromptStages == nil:
+		return nil, missing("the prompt stages' recorder")
 	case deps.Prompts == nil:
 		return nil, missing("a prompt handler")
 	case deps.Queue == nil:
 		return nil, missing("a prompt queue")
 	case deps.Verbs == nil:
 		return nil, missing("the workspace verbs")
+	case deps.ForkPoints == nil:
+		return nil, missing("the fork points")
+	case deps.TurnEnds == nil:
+		return nil, missing("the turn ends")
 	case deps.Retarget == nil:
 		return nil, missing("the retarget operation")
 	case deps.Watcher == nil:

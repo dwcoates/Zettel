@@ -626,7 +626,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Kept the "
+                "newMarkdown": "Kept the ",
+                "firstTextReceivedAtUnixMs": "1800000000011"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

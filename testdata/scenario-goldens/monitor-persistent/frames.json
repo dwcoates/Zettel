@@ -449,7 +449,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Monitoring until s"
+                "newMarkdown": "Monitoring until s",
+                "firstTextReceivedAtUnixMs": "1800000000008"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

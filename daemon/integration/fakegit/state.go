@@ -6,8 +6,8 @@
 // repositories, so this package supplies a `git` binary that is placed first on
 // the daemon's PATH and answers every command the daemon's git leaf issues out
 // of a FIXTURE TABLE held in one JSON file. Repositories are fake directories:
-// a tree with a `.git` marker in it and a row in the fixture file. No `git
-// init` runs anywhere, and no real git binary is ever reached.
+// a tree with a `.git` laid out by WriteGitDir and a row in the fixture file. No
+// `git init` runs anywhere, and no real git binary is ever reached.
 //
 // The fixture file is the whole conversation surface between a test and the
 // fake: the test writes repositories, branches, commits, scripted conflicts and
@@ -522,4 +522,18 @@ func (r *Repo) RemoveWorktree(dir string) {
 		}
 	}
 	r.Worktrees = out
+}
+
+// WriteGitDir lays out DIR's `.git` as `git init` does as far as git's own
+// discovery reads it, a HEAD on BRANCH beside objects and refs, so the daemon
+// resolves a fake main worktree from its layout as it does a real one
+// (internal/gitlayout).
+func WriteGitDir(dir, branch string) error {
+	gitDir := filepath.Join(dir, ".git")
+	for _, sub := range []string{"objects", "refs"} {
+		if err := os.MkdirAll(filepath.Join(gitDir, sub), 0o755); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(filepath.Join(gitDir, "HEAD"), []byte("ref: refs/heads/"+branch+"\n"), 0o644)
 }

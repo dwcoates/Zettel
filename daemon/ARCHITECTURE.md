@@ -75,7 +75,8 @@ daemon/
                    option) and the context-cut predicate; prompthandler and promptqueue both use it
     prompthandler/ SubmitPrompt body (command recognition, mirror, forward to queue)
     promptqueue/   the one delivery path; holds; classifier call; interject; parked ledger; drain on turn end
-    classifier/    the routing question, asked through headless/ + -fake keyword heuristic
+    classifier/    the routing question, asked through headless/ + -fake keyword heuristic; keeps one
+                   vendor process ready while the person types behind a running turn (ready.go)
     headless/      the ONE exec site for the daemon's own `claude -p` calls:
                    the classifier's routing question and the workspace naming
                    call. Guard, binary resolution, stdin discipline, deadline
@@ -458,16 +459,28 @@ type Queue interface {
 ```
 Headless: `headless.Client.Run(ctx, Request) (Response, error)` — the daemon's
 own one-shot vendor run, `claude -p` with the question on STDIN so it never
-rides an argv. Two callers: the classifier (site `classifier`, plain text) and
+rides an argv. Among its callers: the classifier (site `classifier`, plain text) and
 the workspace naming call (site `workspace_naming`, `--model haiku`, the JSON
 envelope). `headless.ResolveBin` never answers empty, which is what the
-classifier's old empty-binary hole was.
+classifier's old empty-binary hole was. The answer is used at the stream's
+result line; the process's exit, status and stderr are collected behind it,
+and a failure there is recorded (`daemon.headless.process`), never answered.
+`headless.Client.Prepare(Request) (Prepared, error)` starts a process ahead of
+its one question (`--input-format stream-json`), waiting on a pipe whose only
+write end the daemon holds, so it exits however the daemon ends.
+`Client.Close` ends and collects every process at the exit.
 
 Classifier: `classifier.Judge(ctx, running, incoming) (Verdict, error)`;
 guarded by `envc.VendorGuard.Check("classifier")`; `-fake` uses the keyword
 heuristic; the explicit-interrupt fast path ("stop", "abort", "cancel",
-"halt", "wait") bypasses the model. Interject re-spec: the interrupting
-prompt moves to the semantic head before teardown; the footer's
+"halt", "wait") bypasses the model. An edit of the composer behind a running
+turn (`promptqueue.Queue.ComposerEdited`) readies one vendor process
+(`Judge.Prepare`), at most one across the daemon, stopped 10s after the last
+edit, when the turn closes, at a handover and at the exit; `Verdict.Process`
+says whether a prompt found it (`ready`) or started its own (`cold`), on the
+verdict's record and in `zettel_classifier_verdict_seconds`.
+
+Interject re-spec: the interrupting prompt moves to the semantic head before teardown; the footer's
 waiting·interrupting fires the moment the interrupt registers; delivery
 waits for the real turn end; a refused interrupt strips the jump and returns
 the prompt to hold_for_turn_end. No failure on the classifier path is ever
@@ -642,9 +655,11 @@ and `CommitEmpty`, then `RegisterRepository`; any refusal or failure after
 the directory exists removes it), `Create` (standard + one-shot; a one-shot with `SourceBranch` is a LANDING CHILD, its branch cut with `git worktree add -b` at that branch's tip, carrying its `wsm.LandingEffects`; slug from the
 initial prompt via the naming rule; branch; worktree; layout facts recorded;
 registration only after materialization; consent check for ungated modes;
-fork = the create records a pending fork; the bring-up asks the parent's shim
-for the fork point (GetForkPoint) and the child's shim for the vendor's fork
-(ForkSession) while the parent's deliveries are held, records the fork's
+fork = the create records a pending fork; the bring-up asks the daemon serving
+the parent to hold the parent's deliveries and name the fork point (its shim's
+GetForkPoint; another daemon is asked over HoldForkPoint, `internal/forkpeer`),
+asks the child's shim for the vendor's fork (ForkSession) while they are held,
+records the fork's
 vendor id and lineage, then StartSession(resume); the fork's feed reads its
 inherited past from the parent's book; a create that FAILS, by any caller,
 opens its repository's main-worktree workspace and queues the

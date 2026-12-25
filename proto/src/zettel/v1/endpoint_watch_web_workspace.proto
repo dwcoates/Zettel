@@ -74,14 +74,24 @@ message WatchWebWorkspaceResponse {
     WebWorkspaceRevealRow reveal_row = 3;
     // A PROMPT'S ECHO TO TIME: a SubmitPrompt that carried its submit instant
     // (`submitted_at_unix_ms`) was accepted and its prompt row drawn at once
-    // (delivered, or folded into the running turn; a held prompt draws later
-    // and is not timed). The page times the echo from that instant to its
-    // first draw of the user-prompt row stamped with the turn, whichever of
-    // the push and the row arrives first, and reports it as PROMPT_ECHO.
+    // (delivered, or folded into the running turn; a held prompt draws in the
+    // held section instead, `held_prompt_echo`). The page times the echo from
+    // that instant to its first draw of the user-prompt row stamped with the
+    // turn, whichever of the push and the row arrives first, and reports it as
+    // PROMPT_ECHO.
     //
     // AN EVENT, NEVER REPLAYED: a page that attaches later did not see the
     // echo happen, so it times nothing.
     WebWorkspacePromptEcho prompt_echo = 4;
+    // A HELD PROMPT'S ECHO TO TIME: a SubmitPrompt that carried its submit
+    // instant was accepted and HELD, so its first draw is its card in the held
+    // section and not its row. The page times it from that instant to its
+    // first draw of the card, whichever of the push and the card arrives
+    // first, and reports it as HELD_PROMPT_ECHO. The row it settles as later
+    // is not timed: the wait before it is the hold.
+    //
+    // AN EVENT, NEVER REPLAYED, for the reason `prompt_echo` is not.
+    WebWorkspaceHeldPromptEcho held_prompt_echo = 5;
   }
 }
 
@@ -94,6 +104,14 @@ message WebWorkspaceRevealRow {
 message WebWorkspacePromptEcho {
   // The turn the prompt minted: the `FeedRow.turn` its user-prompt row is
   // stamped with.
+  conversation.v1.TurnId turn = 1;
+  // The submit instant, verbatim from SubmitPromptRequest.submitted_at_unix_ms.
+  int64 submitted_at_unix_ms = 2;
+}
+
+// A submitted prompt the queue held at submit, and when it was submitted.
+message WebWorkspaceHeldPromptEcho {
+  // The turn the prompt minted: the turn its card in the held section names.
   conversation.v1.TurnId turn = 1;
   // The submit instant, verbatim from SubmitPromptRequest.submitted_at_unix_ms.
   int64 submitted_at_unix_ms = 2;

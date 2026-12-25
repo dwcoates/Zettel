@@ -449,8 +449,8 @@ func TestAMergeResumedAtItsTestsFailsWhenARebaseStands(t *testing.T) {
 }
 
 // atFix stands a record at fixing attempt 1, whose turn is deadTurn, with the
-// failing run's archive on disk: a resumed fixing attempt reads its failing
-// tests from it, for the file and for the brief alike.
+// failing run's archive on disk and its failing tests on the record, which a
+// resumed fixing attempt's brief states them from.
 func atFix(t *testing.T) func(*progressDoc) {
 	archive := filepath.Join(t.TempDir(), "tests-1.log")
 	if err := os.WriteFile(archive, []byte(failedUnit("daemon:internal/merge#00", "daemon", "--- FAIL: TestResumed (0.01s)")), 0o644); err != nil {
@@ -459,7 +459,7 @@ func atFix(t *testing.T) func(*progressDoc) {
 	return func(d *progressDoc) {
 		atStep(TabFixes, 1)(d)
 		d.FixAttempt, d.Turn, d.FailingSuites = 1, string(deadTurn), []string{"daemon"}
-		d.FailingArchive = archive
+		d.FailingArchive, d.FailingTests = archive, "- TestResumed\n"
 	}
 }
 

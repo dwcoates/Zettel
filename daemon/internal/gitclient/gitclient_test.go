@@ -1582,6 +1582,104 @@ func TestCommonDirAbsolutizesARelativeAnswer(t *testing.T) {
 	}
 }
 
+// repositoryDir makes a real directory whose `.git` is laid out as git's
+// discovery requires, so its common dir follows from the layout alone.
+func repositoryDir(t *testing.T) string {
+	t.Helper()
+	dir := existingDir(t, "repo")
+	for _, sub := range []string{"objects", "refs"} {
+		if err := os.MkdirAll(filepath.Join(dir, ".git", sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".git", "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestCommonDirOfAWorktreesTopStartsNoGit(t *testing.T) {
+	// Arrange.
+	git, _ := newTestClient(t)
+	dir := repositoryDir(t)
+	fake := newFakeGit(t)
+
+	// Act.
+	common, err := git.CommonDir(context.Background(), dir)
+
+	// Assert.
+	want, wantErr := filepath.EvalSymlinks(filepath.Join(dir, ".git"))
+	if err != nil || wantErr != nil || common != want {
+		t.Fatalf("CommonDir = %q, %v; want %q (%v)", common, err, want, wantErr)
+	}
+	if calls := fake.calls(); len(calls) != 0 {
+		t.Fatalf("git was started: %v", subjects(calls))
+	}
+}
+
+func TestCommonDirAsksGitWhatTheLayoutDoesNotSettle(t *testing.T) {
+	// Arrange: a directory below a worktree's top, whose repository only
+	// git's walk upward finds.
+	git, surfaces := newTestClient(t)
+	dir := repositoryDir(t)
+	below := filepath.Join(dir, "sub")
+	if err := os.Mkdir(below, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fake := newFakeGit(t, ok("../.git\n", "rev-parse"))
+
+	// Act.
+	common, err := git.CommonDir(context.Background(), below)
+
+	// Assert.
+	want, wantErr := filepath.EvalSymlinks(filepath.Join(dir, ".git"))
+	if err != nil || wantErr != nil || common != want {
+		t.Fatalf("CommonDir = %q, %v; want %q (%v)", common, err, want, wantErr)
+	}
+	fake.assertSubject(0, "rev-parse", "--git-common-dir")
+	record, logged := dlog.FindRecord(surfaces.records(), dlog.RecordQuery{Level: dlog.LevelDebug, Operation: "daemon.gitclient.common_dir",
+		Message: "the directory's own .git does not settle its common dir; git is asked"})
+	if cause, _ := record.Context["cause"].(string); !logged || record.Context["dir"] != below || cause == "" {
+		t.Fatalf("record = %+v (logged %v), want why git was asked", record, logged)
+	}
+}
+
+func TestCommonDirOfNoRepositoryIsGitsOwnFailure(t *testing.T) {
+	// Arrange.
+	git, surfaces := newTestClient(t)
+	newFakeGit(t, fails(128, "fatal: not a git repository\n", "rev-parse"))
+
+	// Act.
+	common, err := git.CommonDir(context.Background(), existingDir(t, "plain"))
+
+	// Assert.
+	var failure *Error
+	if common != "" || !errors.As(err, &failure) || failure.ExitCode != 128 {
+		t.Fatalf("CommonDir = %q, %v; want git's failure", common, err)
+	}
+	if _, logged := recordFor(surfaces.records(), "error", "daemon.gitclient.common_dir"); !logged {
+		t.Fatal("git's failure must be logged at ERROR")
+	}
+}
+
+func TestCommonDirUnderAnEndedContextIsCancelled(t *testing.T) {
+	// Arrange: a repository the layout would settle.
+	git, _ := newTestClient(t)
+	dir := repositoryDir(t)
+	newFakeGit(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// Act.
+	common, err := git.CommonDir(ctx, dir)
+
+	// Assert.
+	var cancelled *Cancelled
+	if common != "" || !errors.As(err, &cancelled) {
+		t.Fatalf("CommonDir = %q, %v; want the cancellation", common, err)
+	}
+}
+
 func TestCommonDirCanonicalizesSymlinks(t *testing.T) {
 	// Arrange: the same repository reached through a symlink. On macOS the
 	// /tmp -> /private/tmp link makes this the ordinary case, not an exotic

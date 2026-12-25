@@ -39,6 +39,8 @@ import {
   mountHeldSection,
 } from "../../src/held/section.js";
 import { resetLoggingForTests } from "../../src/log.js";
+import { installPromptEcho } from "../../src/prompt-echo.js";
+import { promptEchoStub } from "../prompt-echo-stub.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { type DeferredAnimation, deferredAnimation } from "../deferred-animation.js";
 
@@ -282,6 +284,18 @@ describe("mountHeldSection's park on a held prompt's first draw", () => {
   it("parks only after the card is placed in the section", () => {
     const m = applied([section([promptItem("t1")])]);
     expect(m.placed).toEqual([true]);
+    m.dispose();
+  });
+
+  it("tells the prompt echo timing each card's first draw, once", () => {
+    const drawn: string[] = [];
+    const uninstall = installPromptEcho(promptEchoStub({ heldDrawn: (turn) => drawn.push(turn) }));
+    const m = applied([
+      section([promptItem("t1")]),
+      section([multiLineItem("t1"), promptItem("t2")]),
+    ]);
+    uninstall();
+    expect(drawn).toEqual(["t1", "t2"]);
     m.dispose();
   });
 

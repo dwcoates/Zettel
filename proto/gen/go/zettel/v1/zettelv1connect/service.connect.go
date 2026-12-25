@@ -347,6 +347,10 @@ const (
 	// ZettelAcceptHandedWorkspaceProcedure is the fully-qualified name of the Zettel's
 	// AcceptHandedWorkspace RPC.
 	ZettelAcceptHandedWorkspaceProcedure = "/zettel.v1.Zettel/AcceptHandedWorkspace"
+	// ZettelHoldForkPointProcedure is the fully-qualified name of the Zettel's HoldForkPoint RPC.
+	ZettelHoldForkPointProcedure = "/zettel.v1.Zettel/HoldForkPoint"
+	// ZettelReleaseForkPointProcedure is the fully-qualified name of the Zettel's ReleaseForkPoint RPC.
+	ZettelReleaseForkPointProcedure = "/zettel.v1.Zettel/ReleaseForkPoint"
 	// ZettelListSlashCommandsProcedure is the fully-qualified name of the Zettel's ListSlashCommands
 	// RPC.
 	ZettelListSlashCommandsProcedure = "/zettel.v1.Zettel/ListSlashCommands"
@@ -656,6 +660,8 @@ var (
 	zettelOpenTabsMethodDescriptor                           = zettelServiceDescriptor.Methods().ByName("OpenTabs")
 	zettelAdoptHostWorkspaceMethodDescriptor                 = zettelServiceDescriptor.Methods().ByName("AdoptHostWorkspace")
 	zettelAcceptHandedWorkspaceMethodDescriptor              = zettelServiceDescriptor.Methods().ByName("AcceptHandedWorkspace")
+	zettelHoldForkPointMethodDescriptor                      = zettelServiceDescriptor.Methods().ByName("HoldForkPoint")
+	zettelReleaseForkPointMethodDescriptor                   = zettelServiceDescriptor.Methods().ByName("ReleaseForkPoint")
 	zettelListSlashCommandsMethodDescriptor                  = zettelServiceDescriptor.Methods().ByName("ListSlashCommands")
 	zettelListSlackChannelsMethodDescriptor                  = zettelServiceDescriptor.Methods().ByName("ListSlackChannels")
 	zettelReportComposerSelectionMethodDescriptor            = zettelServiceDescriptor.Methods().ByName("ReportComposerSelection")
@@ -1144,6 +1150,11 @@ type ZettelClient interface {
 	// An older daemon's announcement to the newest that it is about to move a
 	// workspace there. See endpoint_accept_handed_workspace.proto.
 	AcceptHandedWorkspace(context.Context, *connect.Request[v1.AcceptHandedWorkspaceRequest]) (*connect.Response[v1.AcceptHandedWorkspaceResponse], error)
+	// The daemon making a fork asks the daemon serving the fork's parent where it
+	// ends, holding the parent meanwhile. See endpoint_hold_fork_point.proto.
+	HoldForkPoint(context.Context, *connect.Request[v1.HoldForkPointRequest]) (*connect.ServerStreamForClient[v1.HoldForkPointResponse], error)
+	// Ends a hold HoldForkPoint took. See endpoint_release_fork_point.proto.
+	ReleaseForkPoint(context.Context, *connect.Request[v1.ReleaseForkPointRequest]) (*connect.Response[v1.ReleaseForkPointResponse], error)
 	// Every slash command the workspace's agent runtime answers, for the
 	// composer's completion. See endpoint_list_slash_commands.proto.
 	ListSlashCommands(context.Context, *connect.Request[v1.ListSlashCommandsRequest]) (*connect.Response[v1.ListSlashCommandsResponse], error)
@@ -2139,6 +2150,18 @@ func NewZettelClient(httpClient connect.HTTPClient, baseURL string, opts ...conn
 			connect.WithSchema(zettelAcceptHandedWorkspaceMethodDescriptor),
 			connect.WithClientOptions(opts...),
 		),
+		holdForkPoint: connect.NewClient[v1.HoldForkPointRequest, v1.HoldForkPointResponse](
+			httpClient,
+			baseURL+ZettelHoldForkPointProcedure,
+			connect.WithSchema(zettelHoldForkPointMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
+		releaseForkPoint: connect.NewClient[v1.ReleaseForkPointRequest, v1.ReleaseForkPointResponse](
+			httpClient,
+			baseURL+ZettelReleaseForkPointProcedure,
+			connect.WithSchema(zettelReleaseForkPointMethodDescriptor),
+			connect.WithClientOptions(opts...),
+		),
 		listSlashCommands: connect.NewClient[v1.ListSlashCommandsRequest, v1.ListSlashCommandsResponse](
 			httpClient,
 			baseURL+ZettelListSlashCommandsProcedure,
@@ -2698,6 +2721,8 @@ type zettelClient struct {
 	openTabs                           *connect.Client[v1.OpenTabsRequest, v1.OpenTabsResponse]
 	adoptHostWorkspace                 *connect.Client[v1.AdoptHostWorkspaceRequest, v1.AdoptHostWorkspaceResponse]
 	acceptHandedWorkspace              *connect.Client[v1.AcceptHandedWorkspaceRequest, v1.AcceptHandedWorkspaceResponse]
+	holdForkPoint                      *connect.Client[v1.HoldForkPointRequest, v1.HoldForkPointResponse]
+	releaseForkPoint                   *connect.Client[v1.ReleaseForkPointRequest, v1.ReleaseForkPointResponse]
 	listSlashCommands                  *connect.Client[v1.ListSlashCommandsRequest, v1.ListSlashCommandsResponse]
 	listSlackChannels                  *connect.Client[v1.ListSlackChannelsRequest, v1.ListSlackChannelsResponse]
 	reportComposerSelection            *connect.Client[v1.ReportComposerSelectionRequest, v1.ReportComposerSelectionResponse]
@@ -3382,6 +3407,16 @@ func (c *zettelClient) AdoptHostWorkspace(ctx context.Context, req *connect.Requ
 // AcceptHandedWorkspace calls zettel.v1.Zettel.AcceptHandedWorkspace.
 func (c *zettelClient) AcceptHandedWorkspace(ctx context.Context, req *connect.Request[v1.AcceptHandedWorkspaceRequest]) (*connect.Response[v1.AcceptHandedWorkspaceResponse], error) {
 	return c.acceptHandedWorkspace.CallUnary(ctx, req)
+}
+
+// HoldForkPoint calls zettel.v1.Zettel.HoldForkPoint.
+func (c *zettelClient) HoldForkPoint(ctx context.Context, req *connect.Request[v1.HoldForkPointRequest]) (*connect.ServerStreamForClient[v1.HoldForkPointResponse], error) {
+	return c.holdForkPoint.CallServerStream(ctx, req)
+}
+
+// ReleaseForkPoint calls zettel.v1.Zettel.ReleaseForkPoint.
+func (c *zettelClient) ReleaseForkPoint(ctx context.Context, req *connect.Request[v1.ReleaseForkPointRequest]) (*connect.Response[v1.ReleaseForkPointResponse], error) {
+	return c.releaseForkPoint.CallUnary(ctx, req)
 }
 
 // ListSlashCommands calls zettel.v1.Zettel.ListSlashCommands.
@@ -4146,6 +4181,11 @@ type ZettelHandler interface {
 	// An older daemon's announcement to the newest that it is about to move a
 	// workspace there. See endpoint_accept_handed_workspace.proto.
 	AcceptHandedWorkspace(context.Context, *connect.Request[v1.AcceptHandedWorkspaceRequest]) (*connect.Response[v1.AcceptHandedWorkspaceResponse], error)
+	// The daemon making a fork asks the daemon serving the fork's parent where it
+	// ends, holding the parent meanwhile. See endpoint_hold_fork_point.proto.
+	HoldForkPoint(context.Context, *connect.Request[v1.HoldForkPointRequest], *connect.ServerStream[v1.HoldForkPointResponse]) error
+	// Ends a hold HoldForkPoint took. See endpoint_release_fork_point.proto.
+	ReleaseForkPoint(context.Context, *connect.Request[v1.ReleaseForkPointRequest]) (*connect.Response[v1.ReleaseForkPointResponse], error)
 	// Every slash command the workspace's agent runtime answers, for the
 	// composer's completion. See endpoint_list_slash_commands.proto.
 	ListSlashCommands(context.Context, *connect.Request[v1.ListSlashCommandsRequest]) (*connect.Response[v1.ListSlashCommandsResponse], error)
@@ -5137,6 +5177,18 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 		connect.WithSchema(zettelAcceptHandedWorkspaceMethodDescriptor),
 		connect.WithHandlerOptions(opts...),
 	)
+	zettelHoldForkPointHandler := connect.NewServerStreamHandler(
+		ZettelHoldForkPointProcedure,
+		svc.HoldForkPoint,
+		connect.WithSchema(zettelHoldForkPointMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
+	zettelReleaseForkPointHandler := connect.NewUnaryHandler(
+		ZettelReleaseForkPointProcedure,
+		svc.ReleaseForkPoint,
+		connect.WithSchema(zettelReleaseForkPointMethodDescriptor),
+		connect.WithHandlerOptions(opts...),
+	)
 	zettelListSlashCommandsHandler := connect.NewUnaryHandler(
 		ZettelListSlashCommandsProcedure,
 		svc.ListSlashCommands,
@@ -5816,6 +5868,10 @@ func NewZettelHandler(svc ZettelHandler, opts ...connect.HandlerOption) (string,
 			zettelAdoptHostWorkspaceHandler.ServeHTTP(w, r)
 		case ZettelAcceptHandedWorkspaceProcedure:
 			zettelAcceptHandedWorkspaceHandler.ServeHTTP(w, r)
+		case ZettelHoldForkPointProcedure:
+			zettelHoldForkPointHandler.ServeHTTP(w, r)
+		case ZettelReleaseForkPointProcedure:
+			zettelReleaseForkPointHandler.ServeHTTP(w, r)
 		case ZettelListSlashCommandsProcedure:
 			zettelListSlashCommandsHandler.ServeHTTP(w, r)
 		case ZettelListSlackChannelsProcedure:
@@ -6453,6 +6509,14 @@ func (UnimplementedZettelHandler) AdoptHostWorkspace(context.Context, *connect.R
 
 func (UnimplementedZettelHandler) AcceptHandedWorkspace(context.Context, *connect.Request[v1.AcceptHandedWorkspaceRequest]) (*connect.Response[v1.AcceptHandedWorkspaceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.AcceptHandedWorkspace is not implemented"))
+}
+
+func (UnimplementedZettelHandler) HoldForkPoint(context.Context, *connect.Request[v1.HoldForkPointRequest], *connect.ServerStream[v1.HoldForkPointResponse]) error {
+	return connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.HoldForkPoint is not implemented"))
+}
+
+func (UnimplementedZettelHandler) ReleaseForkPoint(context.Context, *connect.Request[v1.ReleaseForkPointRequest]) (*connect.Response[v1.ReleaseForkPointResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("zettel.v1.Zettel.ReleaseForkPoint is not implemented"))
 }
 
 func (UnimplementedZettelHandler) ListSlashCommands(context.Context, *connect.Request[v1.ListSlashCommandsRequest]) (*connect.Response[v1.ListSlashCommandsResponse], error) {

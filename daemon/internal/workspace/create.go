@@ -1156,8 +1156,8 @@ func (v *verbs) forkableParentSession(ctx context.Context, log dlog.Logger, pare
 		return wsm.Session{}, refuseNamingWorkspace(log, "CreateWorkspace", arm,
 			fmt.Sprintf("workspace %q has no conversation to fork", parent), false, parent)
 	}
-	// A FORK CARRIES ONLY FINISHED TURNS, so a parent still in its
-	// conversation's first turn has nothing to give: refused here, by the
+	// A FORK CARRIES ONLY FINISHED TURNS, so a parent whose conversation holds
+	// none has nothing to give: refused here, by the
 	// parent's shim's own account, before a worktree exists for a fork the
 	// child's shim would refuse at its bring-up.
 	if err := v.deps.Sessions.ProbeForkPoint(ctx, log, parent); err != nil {
@@ -1171,10 +1171,10 @@ func (v *verbs) forkableParentSession(ctx context.Context, log dlog.Logger, pare
 		}
 		if errors.Is(err, ErrForkNothingFinished) {
 			return wsm.Session{}, refuseNamingWorkspace(log, "CreateWorkspace", ArmForkSourceHasNoFinishedTurn,
-				fmt.Sprintf("workspace %q is still in its conversation's first turn, and a fork carries only finished turns, so this fork would carry nothing: "+
-					"create the workspace with a fresh context and put what it must know in the initial prompt, or fork once that turn has ended", parent), false, parent)
+				fmt.Sprintf("workspace %q has no finished turn in its conversation, and a fork carries only finished turns, so this fork would carry nothing: "+
+					"create the workspace with a fresh context and put what it must know in the initial prompt, or fork once a turn has ended", parent), false, parent)
 		}
-		// forkPoint recorded why at ERROR, where the parent's shim answered.
+		// Why was recorded at ERROR where it was found (ProbeForkPoint).
 		return wsm.Session{}, fmt.Errorf("fork from %q: %w", parent, err)
 	}
 	return parentConv.session, nil

@@ -693,7 +693,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "Created two tasks"
+                "newMarkdown": "Created two tasks",
+                "firstTextReceivedAtUnixMs": "1800000000014"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

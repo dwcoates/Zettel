@@ -6,14 +6,17 @@
  * only process that has seen every main-thread record of every turn in order —
  * a turn the vendor started on its own included — so it names the point, and
  * the daemon relays it to the child's ForkSession unchanged
- * (proto/src/shim/v1/fork_point.proto).
+ * (proto/src/conversation/v1/fork_point.proto).
  *
  * THE POINT IS THE FINAL RECORD OF THE NEWEST CONCLUDED TURN whenever this
  * process concluded one: everything the parent does after that record — a turn
  * in flight, a turn the vendor starts during the fork — lies outside the fork by
- * construction. Only a shim that has concluded nothing since it started falls
- * back to the opener of the turn in flight, and only an idle one with nothing
- * concluded forks the whole transcript.
+ * construction. A shim that has concluded nothing since its resume names the
+ * record that resume started from: whatever was written after it, a branch a
+ * rollback dropped included, is not part of the fork. With no such record, or
+ * with a turn that was already open when the query was resumed, the point is
+ * before the opener of the turn in flight. Only an idle conversation that held
+ * no record when this shim took it up is forked whole.
  *
  * A ROTATION FORGETS EVERYTHING: a /clear moves the conversation to a new
  * transcript file, and a record of the old one names nothing in the new.
@@ -59,7 +62,7 @@ export type ForkPointAnswer =
       readonly detail: string;
     }
   | {
-      /** The turn in flight is the conversation's first: a fork before it would carry nothing. */
+      /** The conversation holds no finished turn: a fork of it would carry nothing. */
       readonly kind: "nothing_finished";
       readonly detail: string;
     };
@@ -67,6 +70,13 @@ export type ForkPointAnswer =
 /** The newest concluded turn whose final record this process saw. */
 export interface Concluded {
   readonly turnId: string;
+  readonly recordUuid: string;
+  readonly atMs: number;
+}
+
+/** Where the vendor's query took the conversation up. */
+export interface Resumed {
+  /** The last record of the conversation it resumed. */
   readonly recordUuid: string;
   readonly atMs: number;
 }
@@ -81,6 +91,40 @@ export interface Concluded {
 export class ForkPointTracker {
   private records = new Map<string, { first: string; last: string }>();
   private concluded: Concluded | undefined;
+  private resumed: Resumed | undefined;
+
+  /**
+   * The conversation is resumed at `atMs`, and `recordUuid` is the last record of
+   * what is resumed: the resume's own cut, or its transcript's last record read
+   * BEFORE the vendor's process could write one. Absent when there is none.
+   *
+   * EVERY TURN UP TO IT HAS ENDED, unless one was open across the resume, which
+   * {@link point} tells by its start. A turn may have ended only by being cut
+   * short with the process that ran it: it is closed as interrupted, and what
+   * continues it is a turn of its own, which lies after this record.
+   */
+  noteResumed(recordUuid: string | undefined, atMs: number): void {
+    this.resumed = recordUuid === undefined ? undefined : { recordUuid, atMs };
+  }
+
+  /**
+   * The conversation was rolled back, and the vendor resumed it at the cut
+   * ({@link noteResumed}). What was concluded or written before that may lie in
+   * the branch just dropped, so it names no point any more.
+   */
+  noteRolledBack(): void {
+    LOGGER.info(
+      { forgotten_point: this.concluded?.recordUuid ?? "", resumed_at: this.resumed?.recordUuid ?? "", open_turns: this.records.size },
+      "the fork point moves to the rollback's cut: a turn concluded before it may be one the rollback dropped",
+    );
+    this.concluded = undefined;
+    this.records.clear();
+  }
+
+  /** Whether the point of an idle conversation is where its query was resumed. */
+  restsWhereResumed(): boolean {
+    return this.concluded === undefined && this.resumed !== undefined;
+  }
 
   /**
    * A main-thread conversation record of a REAL turn: a send's prompt, or a
@@ -138,6 +182,7 @@ export class ForkPointTracker {
 
   /** A /clear moved the conversation to a new transcript: nothing named before it is in the new one. */
   reset(reason: string): void {
+    this.resumed = undefined;
     if (this.concluded === undefined && this.records.size === 0) return;
     LOGGER.info(
       { reason, forgotten_point: this.concluded?.recordUuid ?? "", open_turns: this.records.size },
@@ -151,7 +196,7 @@ export class ForkPointTracker {
    * The point a fork taken now ends at.
    *
    * `open` is every real turn open now, in no meaningful order; `nowMs` bounds
-   * the inherited rows of a whole-transcript fork.
+   * the inherited rows of a fork of an idle conversation.
    */
   point(open: readonly OpenForkTurn[], nowMs: number): ForkPointAnswer {
     const uninherited = open.map((turn) => turn.turnId);
@@ -163,8 +208,18 @@ export class ForkPointTracker {
         uninherited,
       };
     }
-    if (open.length === 0) return { kind: "whole", throughMs: nowMs, uninherited };
+    if (open.length === 0) {
+      return this.resumed === undefined
+        ? { kind: "whole", throughMs: nowMs, uninherited }
+        : { kind: "through_record", recordUuid: this.resumed.recordUuid, throughMs: nowMs, uninherited };
+    }
     const earliest = open.reduce((a, b) => (b.startedAtMs < a.startedAtMs ? b : a));
+    // BEFORE THE OPENER WOULD BE THE RECORD FILED JUST AHEAD OF IT, which after a
+    // rollback is the dropped branch's last. A turn open across the resume may
+    // have written the resumed record itself, so that one is cut at its opener.
+    if (this.resumed !== undefined && earliest.startedAtMs > this.resumed.atMs) {
+      return { kind: "through_record", recordUuid: this.resumed.recordUuid, throughMs: earliest.startedAtMs, uninherited };
+    }
     if (earliest.openerUuid === undefined || earliest.openerUuid === "") {
       return {
         kind: "unresolved",
@@ -176,11 +231,11 @@ export class ForkPointTracker {
 
   /** The state a detaching shim hands over (engine/carry.ts). */
   carry() {
-    return { records: this.records, concluded: this.concluded };
+    return { records: this.records, concluded: this.concluded, resumed: this.resumed };
   }
 
   /** Take over the state {@link carry} answered in the shim before this one. */
   adopt(carried: ReturnType<ForkPointTracker["carry"]>): void {
-    ({ records: this.records, concluded: this.concluded } = carried);
+    ({ records: this.records, concluded: this.concluded, resumed: this.resumed } = carried);
   }
 }

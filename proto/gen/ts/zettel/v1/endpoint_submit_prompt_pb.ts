@@ -107,14 +107,16 @@ export type SubmitPromptRequest = Message<"zettel.v1.SubmitPromptRequest"> & {
   delivery?: SubmitPromptDelivery | undefined;
 
   /**
-   * OPTIONAL: when the person submitted this prompt, in the host's wall-clock
-   * Unix milliseconds. Set by the editor on a send the person made, ABSENT on
-   * a retry or a re-drive (the wait before it is not the prompt's echo). Set,
-   * the daemon hands it back to the workspace's page as a prompt echo
-   * (WatchWebWorkspaceResponse.prompt_echo) once the prompt's row is drawn at
-   * submit, so the page that draws the row measures the echo
-   * (ReportedLatencyKind PROMPT_ECHO). It is metrics only: it never changes how
-   * the prompt is handled. Not positive is InvalidArgument.
+   * OPTIONAL: when the person's send command began, in the host's wall-clock
+   * Unix milliseconds: before the editor read the composer or checked anything.
+   * Set by the editor on a send the person made, ABSENT on a retry or a
+   * re-drive (the wait before it is not the prompt's echo). Set, the daemon
+   * hands it back to the workspace's page, which measures from it: as a prompt
+   * echo (WatchWebWorkspaceResponse.prompt_echo, ReportedLatencyKind
+   * PROMPT_ECHO) when the prompt's row was drawn at submit, or as a held
+   * prompt's echo (WatchWebWorkspaceResponse.held_prompt_echo,
+   * HELD_PROMPT_ECHO) when the queue held it. It is metrics only: it never
+   * changes how the prompt is handled. Not positive is InvalidArgument.
    *
    * @generated from field: optional int64 submitted_at_unix_ms = 8;
    */

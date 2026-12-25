@@ -50,6 +50,21 @@ function usage(read: number, write1h: number, uncached: number, output = 10): Re
   };
 }
 
+/** One of the vendor's stream events, on the query's own loop or on the subagent PARENT's call spawned. */
+function streamEvent(event: Record<string, unknown>, parent: string | null = null): { type: string; event: unknown; parent_tool_use_id: string | null } {
+  return { type: "stream_event", event, parent_tool_use_id: parent };
+}
+
+/** The vendor's messages of the recorded session NAME. */
+function captured(name: string): { readonly type?: unknown }[] {
+  return readFileSync(new URL(`../../testdata/captures/${name}/stream.jsonl`, import.meta.url), "utf8")
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line) as { dir: string; msg: { type?: unknown } })
+    .filter((record) => record.dir === "sdk")
+    .map((record) => record.msg);
+}
+
 /** The ledger's one entry, which a test that counted one kind of call reads. */
 function only(ledger: VendorSpendLedger): conversationv1.VendorSpend {
   const entries = ledger.snapshot();
@@ -181,6 +196,128 @@ describe("VendorSpendLedger", () => {
     const entry = only(ledger);
     expect(entry.calls).toBe(1n);
     expect(entry.tokens).toMatchObject({ cacheRead: 1000n, cacheWrite1h: 50n, cacheWrite5m: 0n, uncachedInput: 3n, output: 40n });
+  });
+
+  it("takes a call's final output off the delta that ends its response", () => {
+    // Arrange
+    const ledger = new VendorSpendLedger();
+    ledger.noteStreamEvent(streamEvent({ type: "message_start", message: { id: "m1" } }), MAIN_AGENT);
+    ledger.countMessage(assistant("m1", usage(1000, 50, 3, 4)), MAIN_AGENT, C.USER_PROMPT, AT);
+    const before = ledger.version;
+    // Act
+    ledger.noteStreamEvent(streamEvent({ type: "message_delta", usage: { output_tokens: 4368 } }), MAIN_AGENT);
+    // Assert
+    expect(only(ledger)).toMatchObject({ calls: 1n, tokens: { cacheRead: 1000n, cacheWrite1h: 50n, cacheWrite5m: 0n, uncachedInput: 3n, output: 4368n } });
+    expect(ledger.version).toBe(before + 1);
+  });
+
+  it("keeps a call's final output when a later message restates the output it opened with", () => {
+    // Arrange
+    const ledger = new VendorSpendLedger();
+    ledger.countMessage(assistant("m1", usage(1000, 50, 3, 4)), MAIN_AGENT, C.USER_PROMPT, AT);
+    ledger.settleOutput("m1", 900);
+    // Act
+    ledger.countMessage(assistant("m1", usage(1000, 50, 3, 4)), MAIN_AGENT, C.USER_PROMPT, AT);
+    // Assert
+    expect(only(ledger).tokens?.output).toBe(900n);
+  });
+
+  it("gives each stream's delta to the response that stream answers", () => {
+    // Arrange: a second stream opens before the first one ends.
+    const ledger = new VendorSpendLedger();
+    ledger.countMessage(assistant("m1", usage(1000, 0, 3, 1)), MAIN_AGENT, C.USER_PROMPT, AT);
+    ledger.countMessage(assistant("m2", usage(1000, 0, 3, 1), "other-model"), MAIN_AGENT, C.USER_PROMPT, AT);
+    ledger.noteStreamEvent(streamEvent({ type: "message_start", message: { id: "m1" } }), MAIN_AGENT);
+    ledger.noteStreamEvent(streamEvent({ type: "message_start", message: { id: "m2" } }, "call-1"), MAIN_AGENT);
+    // Act
+    ledger.noteStreamEvent(streamEvent({ type: "message_delta", usage: { output_tokens: 70 } }), MAIN_AGENT);
+    // Assert
+    expect(ledger.snapshot().map((entry) => [entry.model, entry.tokens?.output])).toEqual([[MODEL, 70n], ["other-model", 1n]]);
+  });
+
+  it("takes the last of several deltas of one response, and forgets it at its stop", () => {
+    // Arrange
+    const ledger = new VendorSpendLedger();
+    ledger.countMessage(assistant("m1", usage(1000, 0, 3, 1)), MAIN_AGENT, C.USER_PROMPT, AT);
+    ledger.noteStreamEvent(streamEvent({ type: "message_start", message: { id: "m1" } }), MAIN_AGENT);
+    // Act
+    ledger.noteStreamEvent(streamEvent({ type: "message_delta", usage: { output_tokens: 70 } }), MAIN_AGENT);
+    ledger.noteStreamEvent(streamEvent({ type: "message_delta", usage: { output_tokens: 90 } }), MAIN_AGENT);
+    ledger.noteStreamEvent(streamEvent({ type: "message_stop" }), MAIN_AGENT);
+    // Assert
+    expect(only(ledger).tokens?.output).toBe(90n);
+    expect(ledger.carry().streaming.size).toBe(0);
+  });
+
+  it("ends no response of the main loop with a side query's, nor the other way round", () => {
+    // Arrange: both answer at once, on one ledger.
+    const ledger = new VendorSpendLedger();
+    const side = SIDE_QUERY_AGENT(ledger);
+    ledger.noteStreamEvent(streamEvent({ type: "message_start", message: { id: "m1" } }), MAIN_AGENT);
+    ledger.countMessage(assistant("m1", usage(1000, 0, 3, 1)), MAIN_AGENT, C.USER_PROMPT, AT);
+    ledger.noteStreamEvent(streamEvent({ type: "message_start", message: { id: "s1" } }), side);
+    ledger.countMessage(assistant("s1", usage(1000, 0, 3, 1)), side, C.KEEPALIVE, AT);
+    // Act
+    ledger.noteStreamEvent(streamEvent({ type: "message_delta", usage: { output_tokens: 900 } }), MAIN_AGENT);
+    ledger.noteStreamEvent(streamEvent({ type: "message_delta", usage: { output_tokens: 6 } }), side);
+    // Assert
+    expect(ledger.snapshot().map((entry) => [entry.cause, entry.tokens?.output])).toEqual([
+      [C.USER_PROMPT, 900n],
+      [C.KEEPALIVE, 6n],
+    ]);
+  });
+
+  it("gives a call the final output stated before it was counted, once", () => {
+    // Arrange
+    const ledger = new VendorSpendLedger();
+    ledger.settleOutput("m1", 500);
+    expect([ledger.version, ledger.snapshot()]).toEqual([0, []]);
+    // Act
+    ledger.countMessage(assistant("m1", usage(1000, 0, 3, 1)), MAIN_AGENT, C.USER_PROMPT, AT);
+    // Assert
+    expect(only(ledger)).toMatchObject({ calls: 1n, tokens: { output: 500n } });
+    expect(ledger.carry().early.size).toBe(0);
+  });
+
+  it("forgets the oldest output that waits for a call once it remembers 4,096", () => {
+    // Arrange
+    const ledger = new VendorSpendLedger();
+    // Act
+    for (let index = 0; index <= 4096; index++) ledger.settleOutput(`m${index}`, 500);
+    // Assert
+    expect(ledger.carry().early.size).toBe(4096);
+    expect([ledger.carry().early.has("m0"), ledger.carry().early.has("m4096")]).toEqual([false, true]);
+  });
+
+  it.each([
+    ["a delta whose response no start named", [], 9],
+    ["a delta whose output is no token count", [{ type: "message_start", message: { id: "m1" } }], "many"],
+  ])("records %s at ERROR and leaves the call as it was", (_name, before, output) => {
+    // Arrange
+    const ledger = new VendorSpendLedger();
+    ledger.countMessage(assistant("m1", usage(1000, 0, 3, 4)), MAIN_AGENT, C.USER_PROMPT, AT);
+    for (const event of before) ledger.noteStreamEvent(streamEvent(event), MAIN_AGENT);
+    const mark = logSinkMark();
+    // Act
+    ledger.noteStreamEvent(streamEvent({ type: "message_delta", usage: { output_tokens: output } }), MAIN_AGENT);
+    // Assert
+    expect(only(ledger).tokens?.output).toBe(4n);
+    expect(logRecordsSince(mark).filter((record) => record["message"] === "a response's final output could not be read; its call keeps the output it opened with")).toMatchObject([{ level: "error" }]);
+  });
+
+  it("counts the recorded main-loop calls at exactly the output the vendor's result totals", () => {
+    // Arrange
+    const ledger = new VendorSpendLedger();
+    let stated = 0;
+    // Act
+    for (const message of captured("write-created-and-updated")) {
+      ledger.noteStreamEvent(message, MAIN_AGENT);
+      if (message.type === "assistant") ledger.countMessage(message as never, MAIN_AGENT, C.USER_PROMPT, AT);
+      if (message.type === "result") stated += (message as unknown as { usage: { output_tokens: number } }).usage.output_tokens;
+    }
+    // Assert
+    expect(stated).toBeGreaterThan(0);
+    expect(ledger.snapshot().reduce((sum, entry) => sum + Number(entry.tokens?.output), 0)).toBe(stated);
   });
 
   it("tags a call by its model, agent, cause, outcome and context bucket", () => {

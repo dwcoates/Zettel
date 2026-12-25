@@ -865,3 +865,33 @@ func TestTwoAsksForALeadAtOnceMakeOne(t *testing.T) {
 		t.Fatalf("made %v, want one merge queue lead", h.checks.made)
 	}
 }
+
+func TestQueueOfLeadAnswersWhatItCannotResolve(t *testing.T) {
+	cause := errors.New("cannot read")
+	cases := []struct {
+		name    string
+		arrange func(h *harness)
+		// is is the cause the failure carries, nil when it has none.
+		is   error
+		want string
+	}{
+		{name: "a registry that cannot be read", arrange: func(h *harness) { h.db.reposErr = cause }, is: cause, want: "cannot read"},
+		{name: "a repository no longer registered", arrange: func(h *harness) { h.db.repos = nil }, want: "is not registered"},
+		{name: "a repository whose queue cannot be resolved", arrange: func(h *harness) { h.git.commonDirErr = cause }, is: cause, want: "resolving the repository of"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := production(t)
+			tc.arrange(h)
+
+			// Act
+			key, isLead, err := h.o.queueOfLead(context.Background(), wsm.SpaceRepository, "ws-fixer")
+
+			// Assert
+			if key != "" || isLead || err == nil || !strings.Contains(err.Error(), tc.want) || (tc.is != nil && !errors.Is(err, tc.is)) {
+				t.Fatalf("queueOfLead = (%q, %v, %v), want a failure saying %q", key, isLead, err, tc.want)
+			}
+		})
+	}
+}

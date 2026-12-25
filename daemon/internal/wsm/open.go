@@ -665,7 +665,7 @@ func (s *store) write(ctx context.Context, op string, fields dlog.Context, fn fu
 	}
 	// THE CONNECTION IS TAKEN FIRST, and its wait and hold accounted
 	// (conn.go); a wait cut short is a transaction that never began.
-	acquired, err := s.withConn(ctx, current.db, op, fields, func(ctx context.Context) error {
+	acquired, err := s.withConn(ctx, current.db, OperationWrite, op, fields, func(ctx context.Context) error {
 		return s.writeTx(ctx, op, fields, fn)
 	})
 	if !acquired {
@@ -910,7 +910,7 @@ func committed(ctx context.Context, err error) error {
 // that at ERROR would put an error line on every shutdown. It is recorded at
 // INFO instead; the error is still returned unchanged.
 func (s *store) read(ctx context.Context, op string, fields dlog.Context, fn func(context.Context) error) error {
-	if _, err := s.withConn(ctx, s.db(), op, fields, fn); err != nil {
+	if _, err := s.withConn(ctx, s.db(), OperationRead, op, fields, fn); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			s.log.Debug(op, "the read found no such record", withError(fields, err))
 			return err

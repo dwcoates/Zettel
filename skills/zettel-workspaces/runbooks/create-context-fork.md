@@ -5,8 +5,9 @@
   - A fork carries only FINISHED turns, never the one in flight. Forking
     `here` mid-turn leaves out everything this turn has found so far, so a
     diagnosis made in this turn goes into the `-prompt`.
-  - A fork of ANOTHER workspace still in its FIRST turn would carry nothing,
-    so the daemon refuses it (`fork_source_has_no_finished_turn`) before
+  - A fork of ANOTHER workspace with no finished turn (still in its FIRST turn,
+    or cleared or rolled back to before it) would carry nothing, so the daemon
+    refuses it (`fork_source_has_no_finished_turn`) before
     anything is made. Use `-context fresh` with everything the new workspace
     needs in the `-prompt`.
   - Forking `here` from inside this workspace's FIRST turn is not refused: the

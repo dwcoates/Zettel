@@ -33,6 +33,7 @@
 import { create } from "@bufbuild/protobuf";
 import { bindLog } from "../log.js";
 import { shimv1 } from "../proto.js";
+import { SubagentOutput } from "./subagent-output.js";
 import { VendorSpendLedger } from "./vendor-spend.js";
 
 const LOGGER = bindLog("shim.engine.measurements", {
@@ -146,6 +147,8 @@ export class Measurements {
   private changes = 0;
   /** Every vendor call this session made, by what it was. */
   readonly vendorSpend = new VendorSpendLedger();
+  /** What its subagents' calls wrote, read into {@link vendorSpend} off their transcripts. */
+  readonly subagentOutput = new SubagentOutput(this.vendorSpend);
 
   constructor(
     nowMs: () => number,
@@ -191,6 +194,7 @@ export class Measurements {
       updateGap: this.updateGap.carry(),
       changes: this.changes,
       vendorSpend: this.vendorSpend.carry(),
+      subagentOutput: this.subagentOutput.carry(),
     };
   }
 
@@ -204,6 +208,7 @@ export class Measurements {
     this.updateGap.adopt(carried.updateGap);
     this.changes = carried.changes;
     this.vendorSpend.adopt(carried.vendorSpend);
+    this.subagentOutput.adopt(carried.subagentOutput);
   }
 
   /** Every figure as the session stream's measurements arm states it, the heap read now. */

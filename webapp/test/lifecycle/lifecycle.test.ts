@@ -449,6 +449,7 @@ type WatchWebWorkspaceResponseInit =
   | { push: { case: "transferred"; value: { address: string } } }
   | { push: { case: "revealRow"; value: { row: { value: string } } } }
   | { push: { case: "promptEcho"; value: { turn: { value: string }; submittedAtUnixMs: bigint } } }
+  | { push: { case: "heldPromptEcho"; value: { turn: { value: string }; submittedAtUnixMs: bigint } } }
   | {
       push: {
         case: "sessionIdentity";
@@ -468,7 +469,7 @@ function lifecycleContext(
 const NO_DIGEST: Pick<NewsDigestHandle, "apply"> = { apply: () => undefined };
 
 /** A prompt echo timing that times nothing: these tests are not about it. */
-const NO_ECHO: Pick<PromptEcho, "echoed"> = { echoed: () => undefined };
+const NO_ECHO: Pick<PromptEcho, "echoed" | "heldEchoed"> = { echoed: () => undefined, heldEchoed: () => undefined };
 
 /** The deps a lifecycle needs, raising restarts on RESTART, recording a move on MOVE. */
 function lifecycleDeps(restart: RestartStanding, move: WorkspaceMove = createWorkspaceMove()): LifecycleDeps {
@@ -529,12 +530,32 @@ describe("startLifecycle: a prompt echo the daemon hands back", () => {
     // ACT
     const handle = startLifecycle(ctx, {
       ...lifecycleDeps(restart),
-      promptEcho: { echoed: (turn, at) => echoed.push([turn, at]) },
+      promptEcho: { ...NO_ECHO, echoed: (turn, at) => echoed.push([turn, at]) },
     });
     await settle();
     handle.dispose();
     // ASSERT
     expect(echoed).toEqual([["turn-7", 1_700_000_000_123]]);
+  });
+
+  it("hands the web stream's held_prompt_echo to the held half of the timing", async () => {
+    // ARRANGE
+    const restart = createRestartStanding();
+    const echoed: [string, number][] = [];
+    const echo = async function* (): AsyncIterable<WatchWebWorkspaceResponseInit> {
+      yield { push: { case: "heldPromptEcho", value: { turn: { value: "turn-8" }, submittedAtUnixMs: 1_700_000_000_456n } } };
+    };
+    const { client } = lifecycleClient({ web: echo });
+    const ctx = lifecycleContext(client, new RecordingSink(), fakeTicker());
+    // ACT
+    const handle = startLifecycle(ctx, {
+      ...lifecycleDeps(restart),
+      promptEcho: { ...NO_ECHO, heldEchoed: (turn, at) => echoed.push([turn, at]) },
+    });
+    await settle();
+    handle.dispose();
+    // ASSERT
+    expect(echoed).toEqual([["turn-8", 1_700_000_000_456]]);
   });
 });
 

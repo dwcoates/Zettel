@@ -60,7 +60,9 @@ type ReportComposerEntriesRequest struct {
 	// How many text edits this composer has had since it was created, counted
 	// by Emacs and only ever rising. The daemon relays it unchanged
 	// (frontend.v1.FeedComposerEntry.edits), so the webapp can tell that the
-	// person typed. REQUIRED to be sent: 0 means the composer was never edited.
+	// person typed. A rise while a turn runs also has the daemon start a
+	// classifier process ahead of the prompt being written. REQUIRED to be
+	// sent: 0 means the composer was never edited.
 	Edits         uint64 `protobuf:"varint,4,opt,name=edits,proto3" json:"edits,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

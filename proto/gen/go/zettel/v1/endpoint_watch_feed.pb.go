@@ -93,7 +93,8 @@ func (x *WatchFeedRequest) GetWatch() *FeedWatchToken {
 // held-section change (`held`), an image-overlay push (`image_overlay`), a
 // composer-entry push (`composer_entry`), a response-question push
 // (`response_question`), or a response-highlight push (`response_highlight`),
-// never more than one. The selection push is the daemon's per-workspace
+// never more than one; a row upsert may carry `first_text` beside it, which is
+// said of that row. The selection push is the daemon's per-workspace
 // reply-to-a-past-response state (reply-to-a-past-response mode), pushed on
 // the ROOT feed's watch so the webapp recolors the selected final-response
 // bubble, center-scrolls it, and suppresses tail-follow while a selection is
@@ -138,8 +139,19 @@ type WatchFeedResponse struct {
 	// watch only, and the current state is sent the moment a root watch is
 	// accepted, so a page whose daemon restarted learns it holds nothing.
 	ResponseHighlight *v1.FeedResponseHighlight `protobuf:"bytes,8,opt,name=response_highlight,json=responseHighlight,proto3,oneof" json:"response_highlight,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// THE ROW IS THE FIRST TEXT OF A PROMPT'S ANSWER, and when that text reached
+	// Zettel. The one field that never travels alone: set only on a `row` frame,
+	// the frame that first draws the text, so the page that draws the row
+	// measures the text's way through Zettel (ReportedLatencyKind
+	// FIRST_TEXT_DRAWN) without pairing two pushes. Unset on every other frame.
+	//
+	// PART OF THE FRAME, NEVER OF THE ROW: a row is state, drawn again from a
+	// page, a re-open or a resumed watch, and none of those is the text
+	// arriving. It is sent live once and kept nowhere. Metrics only: nothing
+	// drawn reads it.
+	FirstText     *WatchFeedFirstText `protobuf:"bytes,9,opt,name=first_text,json=firstText,proto3,oneof" json:"first_text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WatchFeedResponse) Reset() {
@@ -228,6 +240,61 @@ func (x *WatchFeedResponse) GetResponseHighlight() *v1.FeedResponseHighlight {
 	return nil
 }
 
+func (x *WatchFeedResponse) GetFirstText() *WatchFeedFirstText {
+	if x != nil {
+		return x.FirstText
+	}
+	return nil
+}
+
+// The first text of a prompt's answer, as the frame that first draws it says.
+type WatchFeedFirstText struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// When the shim received the text from the vendor, in the host's wall-clock
+	// Unix milliseconds, verbatim from
+	// conversation.v1.AgentResponseUpdate.first_text_received_at_unix_ms.
+	ReceivedAtUnixMs int64 `protobuf:"varint,1,opt,name=received_at_unix_ms,json=receivedAtUnixMs,proto3" json:"received_at_unix_ms,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *WatchFeedFirstText) Reset() {
+	*x = WatchFeedFirstText{}
+	mi := &file_zettel_v1_endpoint_watch_feed_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *WatchFeedFirstText) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*WatchFeedFirstText) ProtoMessage() {}
+
+func (x *WatchFeedFirstText) ProtoReflect() protoreflect.Message {
+	mi := &file_zettel_v1_endpoint_watch_feed_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use WatchFeedFirstText.ProtoReflect.Descriptor instead.
+func (*WatchFeedFirstText) Descriptor() ([]byte, []int) {
+	return file_zettel_v1_endpoint_watch_feed_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *WatchFeedFirstText) GetReceivedAtUnixMs() int64 {
+	if x != nil {
+		return x.ReceivedAtUnixMs
+	}
+	return 0
+}
+
 // One change of the root feed's held section: the section as it now stands,
 // and every row that moved between the section and the rows in the same change.
 //
@@ -264,7 +331,7 @@ type WatchFeedHeldChange struct {
 
 func (x *WatchFeedHeldChange) Reset() {
 	*x = WatchFeedHeldChange{}
-	mi := &file_zettel_v1_endpoint_watch_feed_proto_msgTypes[2]
+	mi := &file_zettel_v1_endpoint_watch_feed_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -276,7 +343,7 @@ func (x *WatchFeedHeldChange) String() string {
 func (*WatchFeedHeldChange) ProtoMessage() {}
 
 func (x *WatchFeedHeldChange) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_feed_proto_msgTypes[2]
+	mi := &file_zettel_v1_endpoint_watch_feed_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -289,7 +356,7 @@ func (x *WatchFeedHeldChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchFeedHeldChange.ProtoReflect.Descriptor instead.
 func (*WatchFeedHeldChange) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_feed_proto_rawDescGZIP(), []int{2}
+	return file_zettel_v1_endpoint_watch_feed_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *WatchFeedHeldChange) GetHeld() *v1.FeedHeld {
@@ -329,7 +396,7 @@ type WatchFeedHeldFold struct {
 
 func (x *WatchFeedHeldFold) Reset() {
 	*x = WatchFeedHeldFold{}
-	mi := &file_zettel_v1_endpoint_watch_feed_proto_msgTypes[3]
+	mi := &file_zettel_v1_endpoint_watch_feed_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -341,7 +408,7 @@ func (x *WatchFeedHeldFold) String() string {
 func (*WatchFeedHeldFold) ProtoMessage() {}
 
 func (x *WatchFeedHeldFold) ProtoReflect() protoreflect.Message {
-	mi := &file_zettel_v1_endpoint_watch_feed_proto_msgTypes[3]
+	mi := &file_zettel_v1_endpoint_watch_feed_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -354,7 +421,7 @@ func (x *WatchFeedHeldFold) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchFeedHeldFold.ProtoReflect.Descriptor instead.
 func (*WatchFeedHeldFold) Descriptor() ([]byte, []int) {
-	return file_zettel_v1_endpoint_watch_feed_proto_rawDescGZIP(), []int{3}
+	return file_zettel_v1_endpoint_watch_feed_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *WatchFeedHeldFold) GetFolded() *v1.FeedId {
@@ -377,7 +444,7 @@ const file_zettel_v1_endpoint_watch_feed_proto_rawDesc = "" +
 	"\n" +
 	"#zettel/v1/endpoint_watch_feed.proto\x12\tzettel.v1\x1a\x16frontend/v1/feed.proto\x1a\x1bfrontend/v1/feed_held.proto\x1a$frontend/v1/feed_image_overlay.proto\x1a\x1azettel/v1/feed_token.proto\"C\n" +
 	"\x10WatchFeedRequest\x12/\n" +
-	"\x05watch\x18\x01 \x01(\v2\x19.zettel.v1.FeedWatchTokenR\x05watch\"\xbb\x05\n" +
+	"\x05watch\x18\x01 \x01(\v2\x19.zettel.v1.FeedWatchTokenR\x05watch\"\x8d\x06\n" +
 	"\x11WatchFeedResponse\x12&\n" +
 	"\x03row\x18\x01 \x01(\v2\x14.frontend.v1.FeedRowR\x03row\x12=\n" +
 	"\tselection\x18\x02 \x01(\v2\x1a.frontend.v1.FeedSelectionH\x00R\tselection\x88\x01\x01\x12G\n" +
@@ -386,7 +453,9 @@ const file_zettel_v1_endpoint_watch_feed_proto_rawDesc = "" +
 	"\rimage_overlay\x18\x05 \x01(\v2\x1d.frontend.v1.FeedImageOverlayH\x03R\fimageOverlay\x88\x01\x01\x12J\n" +
 	"\x0ecomposer_entry\x18\x06 \x01(\v2\x1e.frontend.v1.FeedComposerEntryH\x04R\rcomposerEntry\x88\x01\x01\x12S\n" +
 	"\x11response_question\x18\a \x01(\v2!.frontend.v1.FeedResponseQuestionH\x05R\x10responseQuestion\x88\x01\x01\x12V\n" +
-	"\x12response_highlight\x18\b \x01(\v2\".frontend.v1.FeedResponseHighlightH\x06R\x11responseHighlight\x88\x01\x01B\f\n" +
+	"\x12response_highlight\x18\b \x01(\v2\".frontend.v1.FeedResponseHighlightH\x06R\x11responseHighlight\x88\x01\x01\x12A\n" +
+	"\n" +
+	"first_text\x18\t \x01(\v2\x1d.zettel.v1.WatchFeedFirstTextH\aR\tfirstText\x88\x01\x01B\f\n" +
 	"\n" +
 	"_selectionB\x12\n" +
 	"\x10_feed_text_scaleB\a\n" +
@@ -394,7 +463,10 @@ const file_zettel_v1_endpoint_watch_feed_proto_rawDesc = "" +
 	"\x0e_image_overlayB\x11\n" +
 	"\x0f_composer_entryB\x14\n" +
 	"\x12_response_questionB\x15\n" +
-	"\x13_response_highlight\"\x9e\x01\n" +
+	"\x13_response_highlightB\r\n" +
+	"\v_first_text\"C\n" +
+	"\x12WatchFeedFirstText\x12-\n" +
+	"\x13received_at_unix_ms\x18\x01 \x01(\x03R\x10receivedAtUnixMs\"\x9e\x01\n" +
 	"\x13WatchFeedHeldChange\x12)\n" +
 	"\x04held\x18\x01 \x01(\v2\x15.frontend.v1.FeedHeldR\x04held\x12(\n" +
 	"\x04rows\x18\x02 \x03(\v2\x14.frontend.v1.FeedRowR\x04rows\x122\n" +
@@ -415,43 +487,45 @@ func file_zettel_v1_endpoint_watch_feed_proto_rawDescGZIP() []byte {
 	return file_zettel_v1_endpoint_watch_feed_proto_rawDescData
 }
 
-var file_zettel_v1_endpoint_watch_feed_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_zettel_v1_endpoint_watch_feed_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_zettel_v1_endpoint_watch_feed_proto_goTypes = []any{
 	(*WatchFeedRequest)(nil),         // 0: zettel.v1.WatchFeedRequest
 	(*WatchFeedResponse)(nil),        // 1: zettel.v1.WatchFeedResponse
-	(*WatchFeedHeldChange)(nil),      // 2: zettel.v1.WatchFeedHeldChange
-	(*WatchFeedHeldFold)(nil),        // 3: zettel.v1.WatchFeedHeldFold
-	(*FeedWatchToken)(nil),           // 4: zettel.v1.FeedWatchToken
-	(*v1.FeedRow)(nil),               // 5: frontend.v1.FeedRow
-	(*v1.FeedSelection)(nil),         // 6: frontend.v1.FeedSelection
-	(*v1.FeedTextScale)(nil),         // 7: frontend.v1.FeedTextScale
-	(*v1.FeedImageOverlay)(nil),      // 8: frontend.v1.FeedImageOverlay
-	(*v1.FeedComposerEntry)(nil),     // 9: frontend.v1.FeedComposerEntry
-	(*v1.FeedResponseQuestion)(nil),  // 10: frontend.v1.FeedResponseQuestion
-	(*v1.FeedResponseHighlight)(nil), // 11: frontend.v1.FeedResponseHighlight
-	(*v1.FeedHeld)(nil),              // 12: frontend.v1.FeedHeld
-	(*v1.FeedId)(nil),                // 13: frontend.v1.FeedId
+	(*WatchFeedFirstText)(nil),       // 2: zettel.v1.WatchFeedFirstText
+	(*WatchFeedHeldChange)(nil),      // 3: zettel.v1.WatchFeedHeldChange
+	(*WatchFeedHeldFold)(nil),        // 4: zettel.v1.WatchFeedHeldFold
+	(*FeedWatchToken)(nil),           // 5: zettel.v1.FeedWatchToken
+	(*v1.FeedRow)(nil),               // 6: frontend.v1.FeedRow
+	(*v1.FeedSelection)(nil),         // 7: frontend.v1.FeedSelection
+	(*v1.FeedTextScale)(nil),         // 8: frontend.v1.FeedTextScale
+	(*v1.FeedImageOverlay)(nil),      // 9: frontend.v1.FeedImageOverlay
+	(*v1.FeedComposerEntry)(nil),     // 10: frontend.v1.FeedComposerEntry
+	(*v1.FeedResponseQuestion)(nil),  // 11: frontend.v1.FeedResponseQuestion
+	(*v1.FeedResponseHighlight)(nil), // 12: frontend.v1.FeedResponseHighlight
+	(*v1.FeedHeld)(nil),              // 13: frontend.v1.FeedHeld
+	(*v1.FeedId)(nil),                // 14: frontend.v1.FeedId
 }
 var file_zettel_v1_endpoint_watch_feed_proto_depIdxs = []int32{
-	4,  // 0: zettel.v1.WatchFeedRequest.watch:type_name -> zettel.v1.FeedWatchToken
-	5,  // 1: zettel.v1.WatchFeedResponse.row:type_name -> frontend.v1.FeedRow
-	6,  // 2: zettel.v1.WatchFeedResponse.selection:type_name -> frontend.v1.FeedSelection
-	7,  // 3: zettel.v1.WatchFeedResponse.feed_text_scale:type_name -> frontend.v1.FeedTextScale
-	2,  // 4: zettel.v1.WatchFeedResponse.held:type_name -> zettel.v1.WatchFeedHeldChange
-	8,  // 5: zettel.v1.WatchFeedResponse.image_overlay:type_name -> frontend.v1.FeedImageOverlay
-	9,  // 6: zettel.v1.WatchFeedResponse.composer_entry:type_name -> frontend.v1.FeedComposerEntry
-	10, // 7: zettel.v1.WatchFeedResponse.response_question:type_name -> frontend.v1.FeedResponseQuestion
-	11, // 8: zettel.v1.WatchFeedResponse.response_highlight:type_name -> frontend.v1.FeedResponseHighlight
-	12, // 9: zettel.v1.WatchFeedHeldChange.held:type_name -> frontend.v1.FeedHeld
-	5,  // 10: zettel.v1.WatchFeedHeldChange.rows:type_name -> frontend.v1.FeedRow
-	3,  // 11: zettel.v1.WatchFeedHeldChange.folds:type_name -> zettel.v1.WatchFeedHeldFold
-	13, // 12: zettel.v1.WatchFeedHeldFold.folded:type_name -> frontend.v1.FeedId
-	13, // 13: zettel.v1.WatchFeedHeldFold.into:type_name -> frontend.v1.FeedId
-	14, // [14:14] is the sub-list for method output_type
-	14, // [14:14] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	5,  // 0: zettel.v1.WatchFeedRequest.watch:type_name -> zettel.v1.FeedWatchToken
+	6,  // 1: zettel.v1.WatchFeedResponse.row:type_name -> frontend.v1.FeedRow
+	7,  // 2: zettel.v1.WatchFeedResponse.selection:type_name -> frontend.v1.FeedSelection
+	8,  // 3: zettel.v1.WatchFeedResponse.feed_text_scale:type_name -> frontend.v1.FeedTextScale
+	3,  // 4: zettel.v1.WatchFeedResponse.held:type_name -> zettel.v1.WatchFeedHeldChange
+	9,  // 5: zettel.v1.WatchFeedResponse.image_overlay:type_name -> frontend.v1.FeedImageOverlay
+	10, // 6: zettel.v1.WatchFeedResponse.composer_entry:type_name -> frontend.v1.FeedComposerEntry
+	11, // 7: zettel.v1.WatchFeedResponse.response_question:type_name -> frontend.v1.FeedResponseQuestion
+	12, // 8: zettel.v1.WatchFeedResponse.response_highlight:type_name -> frontend.v1.FeedResponseHighlight
+	2,  // 9: zettel.v1.WatchFeedResponse.first_text:type_name -> zettel.v1.WatchFeedFirstText
+	13, // 10: zettel.v1.WatchFeedHeldChange.held:type_name -> frontend.v1.FeedHeld
+	6,  // 11: zettel.v1.WatchFeedHeldChange.rows:type_name -> frontend.v1.FeedRow
+	4,  // 12: zettel.v1.WatchFeedHeldChange.folds:type_name -> zettel.v1.WatchFeedHeldFold
+	14, // 13: zettel.v1.WatchFeedHeldFold.folded:type_name -> frontend.v1.FeedId
+	14, // 14: zettel.v1.WatchFeedHeldFold.into:type_name -> frontend.v1.FeedId
+	15, // [15:15] is the sub-list for method output_type
+	15, // [15:15] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_zettel_v1_endpoint_watch_feed_proto_init() }
@@ -467,7 +541,7 @@ func file_zettel_v1_endpoint_watch_feed_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_zettel_v1_endpoint_watch_feed_proto_rawDesc), len(file_zettel_v1_endpoint_watch_feed_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

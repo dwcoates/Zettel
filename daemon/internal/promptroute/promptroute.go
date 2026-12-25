@@ -33,6 +33,7 @@ import (
 	"zettel/daemon/internal/bounce"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
+	"zettel/daemon/internal/followserving"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/protoarm"
@@ -125,19 +126,17 @@ func (r *Router) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversat
 		r.deps.Log.Error(op, "refused a prompt that is not the daemon's own", dlog.WithCause(fields, err))
 		return prompthandler.Outcome{}, err
 	}
-	asked := map[string]bool{}
-	var last error
+	var trail followserving.Trail
 	for {
-		address, err := r.route(ctx, ws)
+		address, err := Route(ctx, r.deps.Serving, r.deps.ServingElsewhere, ws)
 		if err != nil {
 			r.deps.Log.Error(op, "could not resolve the daemon that serves the prompt's workspace; the prompt is not submitted", dlog.WithCause(fields, err))
 			return prompthandler.Outcome{}, fmt.Errorf("route the prompt to %q: %w", ws, err)
 		}
-		if asked[address] {
+		if first, last := trail.Ask(address); !first {
 			// The caller records the failure with what the prompt was.
 			return prompthandler.Outcome{}, fmt.Errorf("submit to %q: %w: %w", ws, ErrServedElsewhere, last)
 		}
-		asked[address] = true
 		var outcome prompthandler.Outcome
 		if address == "" {
 			outcome, err = r.deps.Local.Submit(ctx, ws, said, key, origin, nil, delivery, nil)
@@ -155,36 +154,37 @@ func (r *Router) Submit(ctx context.Context, ws ids.WorkspaceID, said *conversat
 			return prompthandler.Outcome{}, err
 		}
 		r.deps.Log.Info(op, "the daemon asked no longer serves the prompt's workspace; where it went is read again", dlog.WithCause(fields, err))
-		last = err
+		trail.Moved(err)
 	}
 }
 
-// route answers the private address of the daemon that serves WS, empty for
-// this one.
+// Route answers the private address of the daemon that serves WS, empty for
+// this one, from this daemon's standing toward it and ELSEWHERE, its serving
+// row's read (Deps.ServingElsewhere).
 //
 // THE SERVING ROW IS READ BEFORE THE SUCCESSOR IS NAMED: a workspace this
 // daemon handed on may have moved again since, to a daemon newer than its
 // successor. A row standing released is a move under way: to the successor, for
 // a workspace handed on, and to this daemon, whose adoption is waited out, for
 // one it has not adopted.
-func (r *Router) route(ctx context.Context, ws ids.WorkspaceID) (string, error) {
-	standing := r.deps.Serving.Standing(ws)
+func Route(ctx context.Context, serving Serving, elsewhere func(ctx context.Context, ws ids.WorkspaceID) (string, bool, error), ws ids.WorkspaceID) (string, error) {
+	standing := serving.Standing(ws)
 	if standing == rollout.StandingNotYetAdopted {
-		if address, ok, err := r.deps.ServingElsewhere(ctx, ws); err != nil || ok {
+		if address, ok, err := elsewhere(ctx, ws); err != nil || ok {
 			return address, err
 		}
 		var err error
-		if standing, err = r.deps.Serving.AwaitAdopted(ctx, ws); err != nil {
+		if standing, err = serving.AwaitAdopted(ctx, ws); err != nil {
 			return "", err
 		}
 	}
 	if standing == rollout.StandingOwned {
 		return "", nil
 	}
-	if address, ok, err := r.deps.ServingElsewhere(ctx, ws); err != nil || ok {
+	if address, ok, err := elsewhere(ctx, ws); err != nil || ok {
 		return address, err
 	}
-	if address := r.deps.Serving.SuccessorAddress(); address != "" {
+	if address := serving.SuccessorAddress(); address != "" {
 		return address, nil
 	}
 	return "", fmt.Errorf("promptroute: workspace %q was handed on and no successor is named", ws)

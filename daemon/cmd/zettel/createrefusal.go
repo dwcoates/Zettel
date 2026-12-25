@@ -39,7 +39,7 @@ func describeCreateRefusal(e *zettelv1.CreateWorkspaceError) (string, error) {
 	case *zettelv1.CreateWorkspaceError_ForkSourceHasNoConversation:
 		return fmt.Sprintf("%s has no conversation to fork", r.ForkSourceHasNoConversation.GetWorkspace().GetDir()), nil
 	case *zettelv1.CreateWorkspaceError_ForkSourceHasNoFinishedTurn:
-		return fmt.Sprintf("%s is still in its first turn, so a fork would carry nothing; create the workspace with a fresh context, carrying what it should know in the prompt, or fork once that turn ends",
+		return fmt.Sprintf("%s has no finished turn, so a fork would carry nothing; create the workspace with a fresh context, carrying what it should know in the prompt, or fork once a turn has ended",
 			r.ForkSourceHasNoFinishedTurn.GetWorkspace().GetDir()), nil
 	case *zettelv1.CreateWorkspaceError_NameHeld:
 		h := r.NameHeld

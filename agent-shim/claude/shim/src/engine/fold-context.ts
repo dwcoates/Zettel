@@ -53,6 +53,14 @@ export interface FoldContext {
   /** The clock, injected so conversions are testable without one. */
   readonly nowMs: () => number;
   /**
+   * When the shim received this message, in Unix milliseconds, set only on the
+   * one message carrying the first response text of a prompt's turn
+   * (engine/sends.ts `takeFirstText`). The fold states it on that fragment
+   * (`AgentResponseUpdate.first_text_received_at_unix_ms`), from which the page
+   * times its draw.
+   */
+  readonly firstTextReceivedAtMs?: number;
+  /**
    * The ACCOUNT this session runs as: `CLAUDE_CONFIG_DIR`, a directory PATH.
    *
    * DIAGNOSTIC ONLY, and never on the wire. A vendor credential rejection or a

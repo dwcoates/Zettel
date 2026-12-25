@@ -2,12 +2,16 @@ package classifier
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"zettel/daemon/internal/clock"
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/envc"
 	"zettel/daemon/internal/headless"
+	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/prompts"
 )
 
@@ -57,10 +61,11 @@ type splicerFunc func(brief prompts.Prompt, values map[string]string) (string, e
 // answers with its stdout. It is a seam so the judge's tests never exec.
 type runnerFunc func(ctx context.Context, question string) (string, error)
 
-// vendorJudge is the daemon's own headless vendor run. The exec itself is
-// internal/headless's, shared with the workspace naming call, so the guard,
-// the binary resolution and the stdin discipline are stated once.
-type vendorJudge struct {
+// vendorRun is what every question to the vendor takes: the guard, the shared
+// headless runner, and the brief it is spliced from. The exec itself is
+// internal/headless's, so the guard, the binary resolution and the stdin
+// discipline are stated once.
+type vendorRun struct {
 	guard      envc.VendorGuard
 	headless   headless.Runner
 	promptsDir string
@@ -69,12 +74,41 @@ type vendorJudge struct {
 	run        runnerFunc
 }
 
-// newVendorJudge builds the production judge.
-func newVendorJudge(guard envc.VendorGuard, runner headless.Runner, promptsDir string) *vendorJudge {
-	j := &vendorJudge{guard: guard, headless: runner, promptsDir: promptsDir, load: prompts.Load, splice: spliceBrief}
-	j.run = j.runHeadless
-	return j
+func newVendorRun(guard envc.VendorGuard, runner headless.Runner, promptsDir string) vendorRun {
+	r := vendorRun{guard: guard, headless: runner, promptsDir: promptsDir, load: prompts.Load, splice: spliceBrief}
+	r.run = func(ctx context.Context, question string) (string, error) { return runHeadless(ctx, runner, question) }
+	return r
 }
+
+// vendorJudge is the routing judge: a vendor run, asked of a process started
+// ahead of the prompt when one waits (standby).
+type vendorJudge struct {
+	vendorRun
+	ready *standby
+}
+
+// newVendorJudge builds the production judge.
+func newVendorJudge(guard envc.VendorGuard, runner headless.Preparer, promptsDir string, log dlog.Logger, sched clock.Scheduler) *vendorJudge {
+	prepare := func() (headless.Prepared, error) {
+		if err := guard.Check(VendorSite); err != nil {
+			return nil, &headless.Error{Cause: headless.CauseGuardRefused, Detail: err.Error()}
+		}
+		return runner.Prepare(routingRequest(""))
+	}
+	return &vendorJudge{
+		vendorRun: newVendorRun(guard, runner, promptsDir),
+		ready:     &standby{prepare: prepare, log: log, clock: sched},
+	}
+}
+
+// Prepare implements Judge.
+func (j *vendorJudge) Prepare(ws ids.WorkspaceID, turn ids.TurnID) { j.ready.start(ws, turn) }
+
+// Unprepare implements Judge.
+func (j *vendorJudge) Unprepare(turn ids.TurnID) { j.ready.turnClosed(turn) }
+
+// Close implements Judge.
+func (j *vendorJudge) Close() { j.ready.close() }
 
 func (j *vendorJudge) Judge(ctx context.Context, running, incoming string) (Verdict, error) {
 	if ExplicitInterrupt(incoming) {
@@ -102,21 +136,38 @@ func (j *vendorJudge) Judge(ctx context.Context, running, incoming string) (Verd
 		return Verdict{}, fmt.Errorf("splice the %s brief: %w", BriefRouting, err)
 	}
 
-	out, err := j.run(ctx, question)
+	out, process, err := j.ask(ctx, question)
 	if err != nil {
-		return Verdict{}, fmt.Errorf("run the routing classifier: %w", err)
+		return Verdict{Process: process}, fmt.Errorf("run the routing classifier: %w", err)
 	}
 	switch answerToken(out) {
 	case TokenInterrupt:
-		return Verdict{Route: RouteInterrupt, Reason: vendorInterruptReason}, nil
+		return Verdict{Route: RouteInterrupt, Reason: vendorInterruptReason, Process: process}, nil
 	case TokenAfterToolCall:
-		return Verdict{Route: RouteAfterToolCall, Reason: vendorAfterToolCallReason}, nil
+		return Verdict{Route: RouteAfterToolCall, Reason: vendorAfterToolCallReason, Process: process}, nil
 	case TokenHold:
-		return Verdict{Route: RouteQueue, Reason: vendorHoldReason}, nil
+		return Verdict{Route: RouteQueue, Reason: vendorHoldReason, Process: process}, nil
 	default:
-		return Verdict{}, fmt.Errorf("the routing classifier answered %q, which is none of %s, %s or %s",
+		return Verdict{Process: process}, fmt.Errorf("the routing classifier answered %q, which is none of %s, %s or %s",
 			strings.TrimSpace(out), TokenInterrupt, TokenAfterToolCall, TokenHold)
 	}
+}
+
+// ask puts the question to the process that waits, or to one started for it
+// when none does, or when the one that waited ended before it took the
+// question. It answers the reply and which of the two was asked. RunTimeout
+// bounds the two together: one prompt waits for one classification.
+func (j *vendorJudge) ask(ctx context.Context, question string) (string, Process, error) {
+	ctx, done := context.WithTimeout(ctx, RunTimeout)
+	defer done()
+	if ready := j.ready.take(); ready != nil {
+		resp, err := ready.Ask(ctx, question)
+		if !errors.Is(err, headless.ErrEndedUnasked) {
+			return resp.Text, ProcessReady, err
+		}
+	}
+	out, err := j.run(ctx, question)
+	return out, ProcessCold, err
 }
 
 // spliceBrief is the production splicer: the brief's own substitution.
@@ -124,15 +175,22 @@ func spliceBrief(brief prompts.Prompt, values map[string]string) (string, error)
 	return brief.Splice(values)
 }
 
-// runHeadless is the production runner: the shared headless facility, asked
-// for plain text under the classifier's own guard site.
-func (j *vendorJudge) runHeadless(ctx context.Context, question string) (string, error) {
-	resp, err := j.headless.Run(ctx, headless.Request{
+// routingRequest is the one shape every classification is asked in: plain text
+// under the classifier's own guard site. A process started ahead of its prompt
+// carries no question yet.
+func routingRequest(question string) headless.Request {
+	return headless.Request{
 		Kind:    headless.KindInference,
 		Site:    VendorSite,
 		Prompt:  question,
 		Timeout: RunTimeout,
-	})
+	}
+}
+
+// runHeadless is the production runner: the shared headless client, asked
+// with a process of its own.
+func runHeadless(ctx context.Context, runner headless.Runner, question string) (string, error) {
+	resp, err := runner.Run(ctx, routingRequest(question))
 	if err != nil {
 		return "", err
 	}

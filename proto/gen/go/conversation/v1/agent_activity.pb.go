@@ -7515,9 +7515,21 @@ type AgentResponseUpdate struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The markdown added since the previous frame. May begin or end mid-word,
 	// mid-line or mid-construct: a fragment has no structure of its own.
-	NewMarkdown   string `protobuf:"bytes,1,opt,name=new_markdown,json=newMarkdown,proto3" json:"new_markdown,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	NewMarkdown string `protobuf:"bytes,1,opt,name=new_markdown,json=newMarkdown,proto3" json:"new_markdown,omitempty"`
+	// SET ON ONE FRAGMENT OF A PROMPT'S TURN: the first response text the vendor
+	// sent for it. The value is when the producer received that text, in the
+	// host's wall-clock Unix milliseconds, read once it knows which prompt the
+	// text answers and before it converts or records it.
+	// ABSENT on every other fragment, on a subagent's, on a turn no prompt of the
+	// producer's started, and on a keep-alive's.
+	//
+	// It is not the entry's place: a place is stated once per block, when the
+	// block opened, which is before its text arrived. Metrics only: it changes
+	// nothing about the prose, and a consumer that ignores it draws the same
+	// bubble.
+	FirstTextReceivedAtUnixMs *int64 `protobuf:"varint,2,opt,name=first_text_received_at_unix_ms,json=firstTextReceivedAtUnixMs,proto3,oneof" json:"first_text_received_at_unix_ms,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
 }
 
 func (x *AgentResponseUpdate) Reset() {
@@ -7555,6 +7567,13 @@ func (x *AgentResponseUpdate) GetNewMarkdown() string {
 		return x.NewMarkdown
 	}
 	return ""
+}
+
+func (x *AgentResponseUpdate) GetFirstTextReceivedAtUnixMs() int64 {
+	if x != nil && x.FirstTextReceivedAtUnixMs != nil {
+		return *x.FirstTextReceivedAtUnixMs
+	}
+	return 0
 }
 
 // The block finished; the bubble stops building.
@@ -22269,9 +22288,11 @@ const file_conversation_v1_agent_activity_proto_rawDesc = "" +
 	"\asuccess\x18\x02 \x01(\v2%.conversation.v1.AgentResponseSuccessH\x00R\asuccess\x12A\n" +
 	"\afailure\x18\x03 \x01(\v2%.conversation.v1.AgentResponseFailureH\x00R\afailureB\b\n" +
 	"\x06result\"\x14\n" +
-	"\x12AgentResponseStart\"8\n" +
+	"\x12AgentResponseStart\"\xa3\x01\n" +
 	"\x13AgentResponseUpdate\x12!\n" +
-	"\fnew_markdown\x18\x01 \x01(\tR\vnewMarkdown\"\xe7\x02\n" +
+	"\fnew_markdown\x18\x01 \x01(\tR\vnewMarkdown\x12F\n" +
+	"\x1efirst_text_received_at_unix_ms\x18\x02 \x01(\x03H\x00R\x19firstTextReceivedAtUnixMs\x88\x01\x01B!\n" +
+	"\x1f_first_text_received_at_unix_ms\"\xe7\x02\n" +
 	"\x14AgentResponseSuccess\x129\n" +
 	"\x05prose\x18\x01 \x01(\v2#.conversation.v1.AgentResponseProseR\x05prose\x12H\n" +
 	"\n" +
@@ -24167,6 +24188,7 @@ func file_conversation_v1_agent_activity_proto_init() {
 		(*AgentResponse_Success)(nil),
 		(*AgentResponse_Failure)(nil),
 	}
+	file_conversation_v1_agent_activity_proto_msgTypes[97].OneofWrappers = []any{}
 	file_conversation_v1_agent_activity_proto_msgTypes[98].OneofWrappers = []any{
 		(*AgentResponseSuccess_FromModel)(nil),
 		(*AgentResponseSuccess_SynthesizedNotice)(nil),

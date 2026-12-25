@@ -1,0 +1,114 @@
+// fork_point.proto — where a fork of a conversation ends: the point a fork
+// is cut at, and which of the parent's stored rows it carries.
+//
+// WHY THE PARENT'S SHIM NAMES IT. A fork carries only FINISHED turns of the
+// parent's conversation, so a fork taken while the parent is mid-turn ends just
+// before that turn began. Only the shim that drives the parent has seen every
+// message of every turn in order — including a turn the vendor started on its
+// own — so only it can name the transcript record a finished turn ended on
+// without racing the vendor. The daemon relays the point to the CHILD's shim
+// unchanged; it never reads, builds or compares a record token.
+//
+// IT CROSSES TWO SURFACES: the parent's shim answers it (shim.v1
+// GetForkPoint), and the daemon serving the parent hands it to the daemon
+// making the fork when they are different daemons (zettel.v1 HoldForkPoint).
+
+syntax = "proto3";
+
+package conversation.v1;
+
+import "conversation/v1/history.proto";
+import "conversation/v1/turn.proto";
+
+option go_package = "zettel/proto/conversation/v1;conversationv1";
+
+// Where the fork ends, and which of the parent's stored rows it carries.
+//
+// THE ROWS A FORK INHERITS are the parent book's rows placed at or before
+// `through` that are stamped with none of `uninherited_turns` and with no turn
+// rolled back in the parent. All of it is needed: `through` keeps out everything
+// the parent does after the fork, and the stamps keep out the rows a turn still
+// in flight wrote BEFORE the fork and those of a turn a rollback dropped, which
+// `through` alone would admit.
+message ForkCut {
+  // The extent of the parent's transcript the fork carries, relayed unchanged
+  // to ForkSession. `whole` from a shim with no session started, or from an idle
+  // one whose conversation held no record when it took it up.
+  ForkPoint point = 1;
+  // An inclusive upper bound on the places of the parent book's inherited
+  // rows: the instant the fork point's turn concluded when the point names a
+  // concluded turn's final record, the instant the turn in flight opened when
+  // it names that turn's opener, and for `whole` and for the record a resume
+  // started from the instant of this answer, or the instant the turn in flight
+  // opened.
+  ConversationThrough through = 2;
+  // The parent's turns open at this answer, in no meaningful order. Their rows
+  // are not the fork's even when placed at or before `through`. Empty when the
+  // parent is idle.
+  repeated TurnId uninherited_turns = 3;
+  // The turns rolled back in the conversation the point is of, as the shim that
+  // names the point knows them. THE SHIM KNOWS A ROLLBACK FIRST: the daemon
+  // records one only once the shim's own account of its settling reaches it,
+  // which this answer may overtake. UNSET is a point no session's shim named, or
+  // one of a build before this field: the daemon's record alone then says which
+  // turns were rolled back. Set and empty: none was.
+  optional ForkCutRolledBack rolled_back = 4;
+}
+
+// The turns rolled back in the forked conversation.
+message ForkCutRolledBack {
+  // In no meaningful order.
+  repeated TurnId turns = 1;
+}
+
+// How much of the parent's transcript a fork carries. THE ARM IS THE EXTENT.
+message ForkPoint {
+  // Exactly one arm is set; a point with none is malformed and refused.
+  oneof extent {
+    // Every record of the parent's transcript.
+    ForkPointWhole whole = 1;
+    // Every record up to and including one record.
+    ForkPointThroughRecord through_record = 2;
+    // Every record before one record, which is left out with everything after
+    // it.
+    ForkPointBeforeRecord before_record = 3;
+  }
+}
+
+// The whole transcript. The daemon serving a parent states it for one no shim
+// runs — nothing drives such a conversation, so no turn of it can be in
+// flight — and the parent's shim states it when it is idle and its conversation
+// held no record when it took it up. A daemon that merely holds no connection to a
+// parent's shim never states it.
+message ForkPointWhole {}
+
+// Through the final record of the parent's newest concluded turn, inclusive.
+// The parent's shim states it whenever it has concluded a turn whose last
+// record it saw, and, when it has concluded none since it resumed the
+// conversation, of the record that resume started from, which ends the turns so
+// far: whatever happened in the parent after that record — a turn in flight, a
+// turn the vendor started on its own, a branch a rollback dropped — lies outside
+// the fork by construction.
+message ForkPointThroughRecord {
+  // The record the fork ends on.
+  ForkRecordToken record = 1;
+}
+
+// Before the record that opened the parent's turn in flight, exclusive. The
+// parent's shim states it when a turn is in flight and it knows no earlier
+// record to end on: it has concluded nothing, and resumed no conversation since
+// before that turn.
+// The child's shim resolves it to the record just before that opener in the
+// parent's transcript.
+message ForkPointBeforeRecord {
+  // The record that opened the turn in flight.
+  ForkRecordToken record = 1;
+}
+
+// One record of the parent's vendor transcript, minted by the parent's shim and
+// echoed verbatim to the child's. Opaque to the daemon: it is relayed, never
+// parsed, constructed or compared.
+message ForkRecordToken {
+  // The opaque value.
+  string value = 1;
+}

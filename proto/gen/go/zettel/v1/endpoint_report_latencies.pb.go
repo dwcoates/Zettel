@@ -60,8 +60,9 @@ const (
 	// A page's boot, from the page starting to its feed first painted.
 	// Measured by the webapp alone.
 	ReportedLatencyKind_REPORTED_LATENCY_KIND_PAGE_BOOT ReportedLatencyKind = 3
-	// A prompt's echo, from the person submitting it to its row drawn on the
-	// page. Measured by the webapp from the submit instant the daemon hands it
+	// A prompt's echo, from the person's send command beginning to its row drawn
+	// on the page. A prompt the queue held is HELD_PROMPT_ECHO instead. Measured
+	// by the webapp from the submit instant the daemon hands it
 	// (WatchWebWorkspaceResponse.prompt_echo), on the host's wall clock.
 	ReportedLatencyKind_REPORTED_LATENCY_KIND_PROMPT_ECHO ReportedLatencyKind = 4
 	// A stall of the page's main thread while the page was shown: how late the
@@ -97,31 +98,46 @@ const (
 	// nobody was waiting on it. It spans at least as much as RELOAD_BLANK for
 	// the same deploy, since it starts no later than the page's reload.
 	ReportedLatencyKind_REPORTED_LATENCY_KIND_VIEWED_DOWNTIME ReportedLatencyKind = 8
+	// A held prompt's echo, from the person's send command beginning to its card
+	// first drawn in the page's held section. Measured by the webapp from the
+	// submit instant the daemon hands it
+	// (WatchWebWorkspaceResponse.held_prompt_echo), on the host's wall clock.
+	ReportedLatencyKind_REPORTED_LATENCY_KIND_HELD_PROMPT_ECHO ReportedLatencyKind = 9
+	// The first output's way through Zettel, from the shim receiving the first
+	// text of a prompt's answer to the page drawing the bubble that carries it.
+	// Measured by the webapp from the instant that rides the bubble's own frame
+	// (WatchFeedResponse.first_text), on the host's wall clock. A page not shown
+	// when it draws, and a page drawing history, report nothing.
+	ReportedLatencyKind_REPORTED_LATENCY_KIND_FIRST_TEXT_DRAWN ReportedLatencyKind = 10
 )
 
 // Enum value maps for ReportedLatencyKind.
 var (
 	ReportedLatencyKind_name = map[int32]string{
-		0: "REPORTED_LATENCY_KIND_UNSPECIFIED",
-		1: "REPORTED_LATENCY_KIND_SWITCH_REPEAT",
-		2: "REPORTED_LATENCY_KIND_SWITCH_FIRST",
-		3: "REPORTED_LATENCY_KIND_PAGE_BOOT",
-		4: "REPORTED_LATENCY_KIND_PROMPT_ECHO",
-		5: "REPORTED_LATENCY_KIND_PAGE_STALL",
-		6: "REPORTED_LATENCY_KIND_RELOAD_BLANK",
-		7: "REPORTED_LATENCY_KIND_SWITCH_SIDEBAR",
-		8: "REPORTED_LATENCY_KIND_VIEWED_DOWNTIME",
+		0:  "REPORTED_LATENCY_KIND_UNSPECIFIED",
+		1:  "REPORTED_LATENCY_KIND_SWITCH_REPEAT",
+		2:  "REPORTED_LATENCY_KIND_SWITCH_FIRST",
+		3:  "REPORTED_LATENCY_KIND_PAGE_BOOT",
+		4:  "REPORTED_LATENCY_KIND_PROMPT_ECHO",
+		5:  "REPORTED_LATENCY_KIND_PAGE_STALL",
+		6:  "REPORTED_LATENCY_KIND_RELOAD_BLANK",
+		7:  "REPORTED_LATENCY_KIND_SWITCH_SIDEBAR",
+		8:  "REPORTED_LATENCY_KIND_VIEWED_DOWNTIME",
+		9:  "REPORTED_LATENCY_KIND_HELD_PROMPT_ECHO",
+		10: "REPORTED_LATENCY_KIND_FIRST_TEXT_DRAWN",
 	}
 	ReportedLatencyKind_value = map[string]int32{
-		"REPORTED_LATENCY_KIND_UNSPECIFIED":     0,
-		"REPORTED_LATENCY_KIND_SWITCH_REPEAT":   1,
-		"REPORTED_LATENCY_KIND_SWITCH_FIRST":    2,
-		"REPORTED_LATENCY_KIND_PAGE_BOOT":       3,
-		"REPORTED_LATENCY_KIND_PROMPT_ECHO":     4,
-		"REPORTED_LATENCY_KIND_PAGE_STALL":      5,
-		"REPORTED_LATENCY_KIND_RELOAD_BLANK":    6,
-		"REPORTED_LATENCY_KIND_SWITCH_SIDEBAR":  7,
-		"REPORTED_LATENCY_KIND_VIEWED_DOWNTIME": 8,
+		"REPORTED_LATENCY_KIND_UNSPECIFIED":      0,
+		"REPORTED_LATENCY_KIND_SWITCH_REPEAT":    1,
+		"REPORTED_LATENCY_KIND_SWITCH_FIRST":     2,
+		"REPORTED_LATENCY_KIND_PAGE_BOOT":        3,
+		"REPORTED_LATENCY_KIND_PROMPT_ECHO":      4,
+		"REPORTED_LATENCY_KIND_PAGE_STALL":       5,
+		"REPORTED_LATENCY_KIND_RELOAD_BLANK":     6,
+		"REPORTED_LATENCY_KIND_SWITCH_SIDEBAR":   7,
+		"REPORTED_LATENCY_KIND_VIEWED_DOWNTIME":  8,
+		"REPORTED_LATENCY_KIND_HELD_PROMPT_ECHO": 9,
+		"REPORTED_LATENCY_KIND_FIRST_TEXT_DRAWN": 10,
 	}
 )
 
@@ -2699,7 +2715,7 @@ const file_zettel_v1_endpoint_report_latencies_proto_rawDesc = "" +
 	"#ReportLatenciesWorkspaceRefMismatch\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12!\n" +
 	"\freported_dir\x18\x02 \x01(\tR\vreportedDir\x12!\n" +
-	"\fregistry_dir\x18\x03 \x01(\tR\vregistryDir*\xfc\x02\n" +
+	"\fregistry_dir\x18\x03 \x01(\tR\vregistryDir*\xd4\x03\n" +
 	"\x13ReportedLatencyKind\x12%\n" +
 	"!REPORTED_LATENCY_KIND_UNSPECIFIED\x10\x00\x12'\n" +
 	"#REPORTED_LATENCY_KIND_SWITCH_REPEAT\x10\x01\x12&\n" +
@@ -2709,7 +2725,10 @@ const file_zettel_v1_endpoint_report_latencies_proto_rawDesc = "" +
 	" REPORTED_LATENCY_KIND_PAGE_STALL\x10\x05\x12&\n" +
 	"\"REPORTED_LATENCY_KIND_RELOAD_BLANK\x10\x06\x12(\n" +
 	"$REPORTED_LATENCY_KIND_SWITCH_SIDEBAR\x10\a\x12)\n" +
-	"%REPORTED_LATENCY_KIND_VIEWED_DOWNTIME\x10\b*\xca\x01\n" +
+	"%REPORTED_LATENCY_KIND_VIEWED_DOWNTIME\x10\b\x12*\n" +
+	"&REPORTED_LATENCY_KIND_HELD_PROMPT_ECHO\x10\t\x12*\n" +
+	"&REPORTED_LATENCY_KIND_FIRST_TEXT_DRAWN\x10\n" +
+	"*\xca\x01\n" +
 	"\x11EditorLatencyKind\x12#\n" +
 	"\x1fEDITOR_LATENCY_KIND_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19EDITOR_LATENCY_KIND_STALL\x10\x01\x12$\n" +

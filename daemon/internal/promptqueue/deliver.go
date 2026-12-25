@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/feedid"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/wsm"
@@ -59,6 +60,7 @@ func (q *queue) deliver(ctx context.Context, d *delivery, sub Submission, sender
 		}
 		return Disposition{Delivered: true}, nil
 	}
+	sub.Stages.Lap(promptstage.Decide)
 	record := wsm.Turn{
 		ID:        sub.Turn,
 		Workspace: sub.WS,
@@ -80,6 +82,7 @@ func (q *queue) deliver(ctx context.Context, d *delivery, sub Submission, sender
 	// watch's own history entry will carry, so the two upsert onto one row
 	// rather than drawing the prompt twice.
 	q.mirrorAccepted(sub)
+	sub.Stages.Lap(promptstage.DrawRow)
 
 	// THE TURN FACT IS THE DAEMON'S OWN, AND IT IS PUBLISHED ON RECEIPT — before
 	// the shim is asked. Nothing on the shim's streams says a turn was accepted —
@@ -100,9 +103,12 @@ func (q *queue) deliver(ctx context.Context, d *delivery, sub Submission, sender
 	var success *shimv1.StartTurnSuccess
 	var err error
 	d.outside(shimCall{what: "start_turn", turn: sub.Turn, opensTurn: true, holds: sub.claims()}, log, func() {
+		sub.Stages.Lap(promptstage.OpenTurn)
 		success, err = q.startTurn(ctx, sender, sub, log)
+		sub.Stages.Lap(promptstage.StartTurn)
 	})
 	if err != nil {
+		sub.Stages.Drop()
 		// A refusal is surfaced to the caller (which answers the rpc with it)
 		// rather than swallowed, and the footer and roster drop the submitting
 		// turn so no workspace is left showing a `submitting` phase for a turn
@@ -429,12 +435,15 @@ func (q *queue) holdForReconnect(ctx context.Context, sub Submission, cause erro
 // them (holdForReconnect, holdActForReconnect).
 func (q *queue) holdUntilReconnect(ctx context.Context, sub Submission, log dlog.Logger) (Disposition, error) {
 	if !sub.fromHold {
-		return q.hold(ctx, sub, "", &leaseHold{kind: wsm.HoldReconnect}, log)
+		return q.hold(ctx, sub, "", &leaseHold{kind: wsm.HoldReconnect, forSession: sub.Act == nil}, log)
 	}
 	kind := wsm.HoldReconnect
 	if err := q.deps.DB.UpdateHeldPromptHold(ctx, sub.Turn, &kind, ""); err != nil {
 		log.Error(opDeliver, "could not stamp the refused hold to wait for the session to reconnect", dlog.Context{"cause": err.Error()})
 		return Disposition{}, fmt.Errorf("hold %q on %q for the reconnect: %w", sub.Turn, sub.WS, err)
+	}
+	if sub.Act == nil {
+		q.noteSessionWait(sub.WS, sub.Turn, q.deps.Now())
 	}
 	if err := q.pushTray(ctx, sub.WS, log); err != nil {
 		return Disposition{}, err

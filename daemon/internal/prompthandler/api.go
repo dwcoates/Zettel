@@ -21,6 +21,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/promptqueue"
+	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/wsm"
 )
@@ -85,6 +86,26 @@ func WithRedrive(ctx context.Context) context.Context {
 // isRedrive reports whether ctx carries WithRedrive's mark.
 func isRedrive(ctx context.Context) bool {
 	return promptqueue.IsRedrive(ctx)
+}
+
+// stagesKey is the context key of the submission's stage timer.
+type stagesKey struct{}
+
+// WithStages hands the submission made with the answered context STAGES, the
+// timer of the SubmitPrompt call that waits on it. ONE SUBMISSION TAKES IT
+// (TakeStages): it is off the context everything the submission calls is
+// handed, so no other submission can be timed by it.
+func WithStages(ctx context.Context, stages *promptstage.Timer) context.Context {
+	return context.WithValue(ctx, stagesKey{}, stages)
+}
+
+// TakeStages answers ctx's timer, nil when it carries none, and ctx without it.
+func TakeStages(ctx context.Context) (*promptstage.Timer, context.Context) {
+	stages, ok := ctx.Value(stagesKey{}).(*promptstage.Timer)
+	if !ok || stages == nil {
+		return nil, ctx
+	}
+	return stages, WithStages(ctx, nil)
 }
 
 // Recognition is what the daemon made of a submission.

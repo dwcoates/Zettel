@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	frontendv1 "zettel/proto/frontend/v1"
@@ -656,6 +657,36 @@ func TestTokenTargetPageRoot(t *testing.T) {
 			// Assert.
 			if got != tt.want {
 				t.Fatalf("pageRoot() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestFeedFrameCarriesAFirstTextBesideItsRow pins that a row first drawing a
+// prompt's first text reaches the page with the shim's receipt instant, and
+// that no other frame names one.
+func TestFeedFrameCarriesAFirstTextBesideItsRow(t *testing.T) {
+	row := &frontendv1.FeedRow{Id: &frontendv1.FeedId{Value: "row-1"}}
+	held := &zettelv1.WatchFeedHeldChange{}
+	tests := []struct {
+		name string
+		pub  feed.Publication
+		want *zettelv1.WatchFeedResponse
+	}{
+		{"a row drawing a first text", feed.Publication{Row: row, FirstTextReceivedAtMs: 1_700_000_000_123},
+			&zettelv1.WatchFeedResponse{Row: row, FirstText: &zettelv1.WatchFeedFirstText{ReceivedAtUnixMs: 1_700_000_000_123}}},
+		{"any other row", feed.Publication{Row: row}, &zettelv1.WatchFeedResponse{Row: row}},
+		{"a held change", feed.Publication{Held: held}, &zettelv1.WatchFeedResponse{Held: held}},
+		{"an empty publication", feed.Publication{}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act.
+			frame, ok := feedFrame(tt.pub)
+
+			// Assert.
+			if ok != (tt.want != nil) || !proto.Equal(frame, tt.want) {
+				t.Fatalf("frame = (%v, %v), want %v", frame, ok, tt.want)
 			}
 		})
 	}

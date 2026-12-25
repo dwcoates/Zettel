@@ -507,21 +507,20 @@ func (o *orchestrator) leadOfQueue(ctx context.Context, kind wsm.SpaceKind, key 
 }
 
 // queueOfLead answers the queue key of the repository WS leads as KIND, and
-// whether WS leads one. A lead whose repository's queue is not registered is
-// a failure, answered.
+// whether WS leads one. It resolves that repository alone, never the others
+// registered. A lead whose repository is not registered, or whose repository's
+// queue cannot be resolved, is a failure, answered with its cause.
 func (o *orchestrator) queueOfLead(ctx context.Context, kind wsm.SpaceKind, ws ids.WorkspaceID) (wsm.RepoKey, bool, error) {
-	repo, isLead, err := o.deps.DB.LeadRepoOf(ctx, kind, ws)
+	id, isLead, err := o.deps.DB.LeadRepoOf(ctx, kind, ws)
 	if err != nil || !isLead {
 		return "", false, err
 	}
-	queues, err := o.registeredQueues(ctx, opDeployCheck)
+	q, found, err := o.queueNamed(ctx, id, "")
 	if err != nil {
 		return "", false, err
 	}
-	for _, q := range queues {
-		if q.repository.ID == repo {
-			return q.key, true, nil
-		}
+	if !found {
+		return "", false, fmt.Errorf("merge: the repository %s workspace %s leads as its %s is not registered", id, ws, kind)
 	}
-	return "", false, fmt.Errorf("merge: the repository %s workspace %s leads as its %s has no registered queue", repo, ws, kind)
+	return q.key, true, nil
 }

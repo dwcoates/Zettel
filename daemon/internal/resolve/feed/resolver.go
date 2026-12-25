@@ -201,6 +201,9 @@ type wsState struct {
 	// taking, non-nil while TakeDurableRows reads the store, is every durable
 	// row this daemon published meanwhile.
 	taking map[string]bool
+	// firstText is the receipt instant of a prompt's first response text while
+	// the fragment carrying it is drawn, nil otherwise (firsttext.go).
+	firstText *firstText
 	// lineage is where a fork's inherited past is read from, nearest
 	// generation first, and inheritedAgents its books: a row of one of them is
 	// a root-feed row (lineage.go). Both empty for a workspace that is no fork.
@@ -1385,7 +1388,7 @@ func holdQuiet(f *feedState, pub Publication) {
 	if f.quietSlot == nil {
 		f.quietSlot = map[string]int{}
 	}
-	held := pub
+	held := pub.untimed()
 	if row := pub.Row; row != nil {
 		id := row.GetId().GetValue()
 		if slot, ok := f.quietSlot[id]; ok {

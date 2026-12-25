@@ -6,8 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"zettel/daemon/internal/vendorcall"
-
+	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/headless"
 	"zettel/daemon/internal/prompts"
 )
@@ -52,10 +51,10 @@ var imperativeBrief = prompts.Prompt{
 
 // imperativeJudge builds a vendor judge whose run answers OUT and RUNERR, and
 // records the question the model was handed.
-func imperativeJudge(t *testing.T, out string, runErr error, asked *string) *vendorJudge {
+func imperativeJudge(t *testing.T, out string, runErr error, asked *string) *vendorImperativeJudge {
 	t.Helper()
 	guard := permissiveGuard(t)
-	j := newVendorJudge(guard, headless.New(guard, "fake-claude", func(string, []vendorcall.Call) {}), "unused")
+	j := &vendorImperativeJudge{newVendorRun(guard, headless.New(guard, "fake-claude", discardSpend, dlog.NewTestLogger()), "unused")}
 	j.load = func(string, string) (prompts.Prompt, error) { return imperativeBrief, nil }
 	j.splice = func(_ prompts.Prompt, values map[string]string) (string, error) {
 		return values["token_imperative"] + "|" + values["token_other"] + "|" + values["message"], nil

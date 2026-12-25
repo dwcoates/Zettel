@@ -63,8 +63,12 @@ var interrogativeOpeners = []string{
 // NewImperative builds the real judge: a headless vendor run, refused by guard
 // when vendor calls are forbidden.
 func NewImperative(guard envc.VendorGuard, runner headless.Runner, promptsDir string) ImperativeJudge {
-	return newVendorJudge(guard, runner, promptsDir)
+	return &vendorImperativeJudge{newVendorRun(guard, runner, promptsDir)}
 }
+
+// vendorImperativeJudge is the imperative judge: a vendor run of its own, with
+// no process kept ready for it.
+type vendorImperativeJudge struct{ vendorRun }
 
 // NewFakeImperative builds the `-fake` judge: a message with no question mark
 // that does not open with an interrogative word is imperative. It invokes
@@ -89,7 +93,7 @@ func (fakeJudge) Imperative(_ context.Context, text string) (ImperativeVerdict, 
 	return ImperativeVerdict{Imperative: true, Reason: fakeImperativeReason}, nil
 }
 
-func (j *vendorJudge) Imperative(ctx context.Context, text string) (ImperativeVerdict, error) {
+func (j *vendorImperativeJudge) Imperative(ctx context.Context, text string) (ImperativeVerdict, error) {
 	if err := j.guard.Check(ImperativeSite); err != nil {
 		return ImperativeVerdict{}, fmt.Errorf("classify the prompt as imperative: %w", err)
 	}

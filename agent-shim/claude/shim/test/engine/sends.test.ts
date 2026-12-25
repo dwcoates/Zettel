@@ -1220,3 +1220,90 @@ describe("a prompt's first reply is timed", () => {
     expect(timed).toEqual([[FIRST.turnId, 2]]);
   });
 });
+
+describe("the first response text of a prompt", () => {
+  const textDelta = (text: string, echo: Record<string, unknown> = {}): SdkMessage =>
+    ({
+      ...streamEvent(echo),
+      event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } },
+    }) as unknown as SdkMessage;
+  const thinkingDelta = (): SdkMessage =>
+    ({
+      ...streamEvent(),
+      event: { type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: "hm" } },
+    }) as unknown as SdkMessage;
+  const subagentText = (): SdkMessage => ({ ...textDelta("theirs"), parent_tool_use_id: "toolu_spawn" }) as unknown as SdkMessage;
+
+  /** What the ledger answers of each message, attributed first as the session does. */
+  const takes = (ledger: SendLedger, ...messages: SdkMessage[]): boolean[] =>
+    messages.map((message) => {
+      ledger.attribute(message);
+      return ledger.takeFirstText(message);
+    });
+
+  it("is the first fragment that says something, once", () => {
+    // Arrange
+    const ledger = ledgerWith(FIRST);
+
+    // Act
+    const taken = takes(ledger, streamEvent(stamp(FIRST.uuid)), thinkingDelta(), textDelta(""), textDelta("Hello"), textDelta(", world"));
+
+    // Assert
+    expect(taken).toEqual([false, false, false, true, false]);
+  });
+
+  it("is found after a tool call, when the turn opened with one", () => {
+    // Arrange
+    const ledger = ledgerWith(FIRST);
+
+    // Act
+    const taken = takes(ledger, reply(stamp(FIRST.uuid)), textDelta("Done"));
+
+    // Assert
+    expect(taken).toEqual([false, true]);
+  });
+
+  it("is each prompt's own", () => {
+    // Arrange
+    const ledger = ledgerWith(FIRST, SECOND);
+
+    // Act
+    const taken = takes(
+      ledger,
+      textDelta("one", stamp(FIRST.uuid)),
+      result(stamp(FIRST.uuid)),
+      textDelta("two", stamp(SECOND.uuid)),
+    );
+
+    // Assert
+    expect(taken).toEqual([true, false, true]);
+  });
+
+  it.each([
+    ["a subagent's text", () => takes(ledgerWith(FIRST), streamEvent(stamp(FIRST.uuid)), subagentText())],
+    ["the shim's own keep-alive", () => takes(ledgerWith(KEEPALIVE), textDelta(".", stamp(KEEPALIVE.uuid)))],
+    ["a turn the vendor started", () => takes(ledgerWith(), textDelta("a hand-back"))],
+    [
+      "a prompt already retired",
+      () => {
+        const ledger = ledgerWith(FIRST);
+        ledger.forget(FIRST.turnId, "a kill");
+        return takes(ledger, textDelta("late", stamp(FIRST.uuid)));
+      },
+    ],
+    [
+      "a prompt carried over from the shim before this one",
+      () => {
+        const ledger = new SendLedger();
+        ledger.adopt(overTheWire(ledgerWith(FIRST).carry()));
+        return takes(ledger, textDelta("Hello", stamp(FIRST.uuid)));
+      },
+    ],
+  ])("is not found in %s", (_name, act) => {
+    // Act
+    const taken = act();
+
+    // Assert
+    expect(taken).not.toContain(true);
+  });
+});

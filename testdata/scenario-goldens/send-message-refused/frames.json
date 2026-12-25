@@ -470,7 +470,8 @@
             },
             "response": {
               "update": {
-                "newMarkdown": "The agent was stopped "
+                "newMarkdown": "The agent was stopped ",
+                "firstTextReceivedAtUnixMs": "1800000000008"
               }
             },
             "contract": "AGENT_ACTIVITY_CONTRACT_SUBAGENT_UPDATE_NAMES_ITS_AGENT"

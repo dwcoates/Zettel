@@ -7,6 +7,7 @@ import (
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
 
+	conversationv1 "zettel/proto/conversation/v1"
 	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/prompthandler"
@@ -21,7 +22,8 @@ func stampedSubmit(at int64) *zettelv1.SubmitPromptRequest {
 	return req
 }
 
-func TestPromptEchoOfHandsBackOnlyAStampedPromptDrawnAtSubmit(t *testing.T) {
+func TestEchoPushOfNamesTheDrawThatEndsAStampedPromptsEcho(t *testing.T) {
+	const at = int64(1_700_000_000_123)
 	delivered := prompthandler.Outcome{
 		Recognition: prompthandler.RecognizedNone,
 		Turn:        "turn-7",
@@ -32,32 +34,40 @@ func TestPromptEchoOfHandsBackOnlyAStampedPromptDrawnAtSubmit(t *testing.T) {
 	held.Disposition = promptqueue.Disposition{Held: &kind}
 	refused := delivered
 	refused.Disposition = promptqueue.Disposition{RefusedArm: promptqueue.ArmMerging}
+	turnless := delivered
+	turnless.Turn = ""
 	panel := prompthandler.Outcome{Recognition: prompthandler.RecognizedPanel}
 	turnlessAct := prompthandler.Outcome{Recognition: prompthandler.RecognizedAct}
+	turn := &conversationv1.TurnId{Value: "turn-7"}
+	row := &zettelv1.WatchWebWorkspaceResponse{Push: &zettelv1.WatchWebWorkspaceResponse_PromptEcho{
+		PromptEcho: &zettelv1.WebWorkspacePromptEcho{Turn: turn, SubmittedAtUnixMs: at},
+	}}
+	card := &zettelv1.WatchWebWorkspaceResponse{Push: &zettelv1.WatchWebWorkspaceResponse_HeldPromptEcho{
+		HeldPromptEcho: &zettelv1.WebWorkspaceHeldPromptEcho{Turn: turn, SubmittedAtUnixMs: at},
+	}}
 	tests := []struct {
 		name    string
 		req     *zettelv1.SubmitPromptRequest
 		outcome prompthandler.Outcome
-		want    bool
+		want    *zettelv1.WatchWebWorkspaceResponse
 	}{
-		{"a stamped delivered prompt", stampedSubmit(1_700_000_000_123), delivered, true},
-		{"an unstamped delivered prompt", submitRequest(), delivered, false},
-		{"a stamped held prompt", stampedSubmit(1_700_000_000_123), held, false},
-		{"a stamped refused prompt", stampedSubmit(1_700_000_000_123), refused, false},
-		{"a stamped command panel", stampedSubmit(1_700_000_000_123), panel, false},
-		{"a stamped turnless act", stampedSubmit(1_700_000_000_123), turnlessAct, false},
+		{"a stamped delivered prompt ends at its row", stampedSubmit(at), delivered, row},
+		{"a stamped held prompt ends at its card", stampedSubmit(at), held, card},
+		{"an unstamped delivered prompt", submitRequest(), delivered, nil},
+		{"an unstamped held prompt", submitRequest(), held, nil},
+		{"a stamped refused prompt", stampedSubmit(at), refused, nil},
+		{"a stamped prompt with no turn", stampedSubmit(at), turnless, nil},
+		{"a stamped command panel", stampedSubmit(at), panel, nil},
+		{"a stamped turnless act", stampedSubmit(at), turnlessAct, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act.
-			echo, ok := promptEchoOf(tt.req, tt.outcome)
+			push, ok := echoPushOf(tt.req, tt.outcome)
 
 			// Assert.
-			if ok != tt.want {
-				t.Fatalf("handed back = %v, want %v", ok, tt.want)
-			}
-			if ok && (echo.GetTurn().GetValue() != "turn-7" || echo.GetSubmittedAtUnixMs() != 1_700_000_000_123) {
-				t.Fatalf("echo = %v, want turn-7 submitted at the stamp", echo)
+			if ok != (tt.want != nil) || !proto.Equal(push, tt.want) {
+				t.Fatalf("push = (%v, %v), want %v", push, ok, tt.want)
 			}
 		})
 	}
@@ -99,25 +109,105 @@ func TestASubmittedPromptsEchoIsHandedToItsPage(t *testing.T) {
 	}
 }
 
-func TestAPromptEchoIsRecorded(t *testing.T) {
+func TestAThreadQuestionsEchoIsHandedToItsPage(t *testing.T) {
 	// Arrange.
 	h := newHarness(t)
-	log := &recordingLogger{}
-	echo, _ := promptEchoOf(stampedSubmit(1_700_000_000_123), prompthandler.Outcome{
+	h.Chat.parent = nodeParent("n1", "")
+	h.Prompts.outcome = prompthandler.Outcome{
 		Recognition: prompthandler.RecognizedNone,
 		Turn:        "turn-7",
 		Disposition: promptqueue.Disposition{Delivered: true},
-	})
+	}
+	req := stampedSubmit(1_700_000_000_123)
+	req.Workspace = withThread(h)
+	events := h.Server.(*server).webEventStream(testThreadID)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	heard := events.Subscribe(ctx)
 
 	// Act.
-	h.Server.(*server).pushPromptEcho(log, testWorkspaceID, echo)
+	if _, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(req)); err != nil {
+		t.Fatalf("SubmitPrompt: %v", err)
+	}
+
+	// Assert: an event sent after the answer comes first when no echo was.
+	events.Emit(&zettelv1.WatchWebWorkspaceResponse{})
+	echo := (<-heard).GetPromptEcho()
+	if echo.GetTurn().GetValue() != "turn-7" || echo.GetSubmittedAtUnixMs() != 1_700_000_000_123 {
+		t.Fatalf("echo = %v, want turn-7 submitted at the stamp", echo)
+	}
+}
+
+func TestAHeldPromptsEchoIsHandedToItsPage(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	kind := wsm.HoldReconnect
+	h.Prompts.outcome = prompthandler.Outcome{
+		Recognition: prompthandler.RecognizedNone,
+		Turn:        "turn-7",
+		Disposition: promptqueue.Disposition{Held: &kind},
+	}
+	stream := openWebAttached(t, h)
+
+	// Act.
+	if _, err := h.Client.SubmitPrompt(context.Background(), connect.NewRequest(stampedSubmit(1_700_000_000_123))); err != nil {
+		t.Fatalf("SubmitPrompt: %v", err)
+	}
 
 	// Assert.
-	records := log.at("DEBUG")
-	if len(records) != 1 || records[0].Operation != "daemon.server.prompt_echo" ||
-		records[0].Context["turn"] != "turn-7" || records[0].Context["submitted_at_unix_ms"] != int64(1_700_000_000_123) ||
-		records[0].Context["pages"] != 0 {
-		t.Fatalf("records = %+v, want one prompt_echo record naming the turn, the instant and no listening page", records)
+	echo := receiveWebEvent(t, stream).GetHeldPromptEcho()
+	if echo.GetTurn().GetValue() != "turn-7" || echo.GetSubmittedAtUnixMs() != 1_700_000_000_123 {
+		t.Fatalf("echo = %v, want turn-7's held echo submitted at the stamp", echo)
+	}
+}
+
+func TestAPromptEchoIsRecorded(t *testing.T) {
+	kind := wsm.HoldReconnect
+	tests := []struct {
+		name        string
+		disposition promptqueue.Disposition
+		held        bool
+	}{
+		{"a delivered prompt", promptqueue.Disposition{Delivered: true}, false},
+		{"a held prompt", promptqueue.Disposition{Held: &kind}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			log := &recordingLogger{}
+
+			// Act.
+			h.Server.(*server).pushPromptEcho(log, testWorkspaceID, stampedSubmit(1_700_000_000_123), prompthandler.Outcome{
+				Recognition: prompthandler.RecognizedNone,
+				Turn:        "turn-7",
+				Disposition: tt.disposition,
+			})
+
+			// Assert.
+			records := log.at("DEBUG")
+			if len(records) != 1 || records[0].Operation != "daemon.server.prompt_echo" ||
+				records[0].Context["turn"] != "turn-7" || records[0].Context["submitted_at_unix_ms"] != int64(1_700_000_000_123) ||
+				records[0].Context["held"] != tt.held || records[0].Context["pages"] != 0 {
+				t.Fatalf("records = %+v, want one prompt_echo record naming the turn, the instant, held %v and no listening page", records, tt.held)
+			}
+		})
+	}
+}
+
+func TestAnUnstampedPromptsEchoIsNotPushed(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	log := &recordingLogger{}
+
+	// Act.
+	h.Server.(*server).pushPromptEcho(log, testWorkspaceID, submitRequest(), prompthandler.Outcome{
+		Recognition: prompthandler.RecognizedNone, Turn: "turn-7", Disposition: promptqueue.Disposition{Delivered: true},
+	})
+
+	// Assert.
+	if records := log.at("DEBUG"); len(records) != 0 {
+		t.Fatalf("records = %+v, want none: nothing was handed to a page", records)
 	}
 }
 
