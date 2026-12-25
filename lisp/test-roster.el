@@ -6939,29 +6939,47 @@ row."
 
 ;;;; ---- The drawn rows ----
 
-(ert-deftest zettel-workspace-test-roster-drawn-rows-open-drops-folded-entries-and-keeps-untabbed-leads ()
-  "The Open section's drawn rows are its entries but the folded; a space's lead is
-a stop."
+(ert-deftest zettel-workspace-test-roster-drawn-rows-open-drops-only-what-a-fold-hides ()
+  "The Open section's drawn rows are its entries but the fold-hidden ones; a
+space's lead and a row with no tab are stops."
   (cl-letf (((symbol-function 'zettel-workspace-roster-shown-section) (lambda (&rest _) :open))
             ((symbol-function 'zettel-workspace-roster-open-entries)
              (lambda (&rest _)
-               (list (list :name "a") (list :name "folded" :folded t)
+               (list (list :name "a") (list :name "hidden" :folded t :hidden t)
+                     (list :name "queued" :folded t)
                      (list :name "lead" :untabbed t) (list :name "b")))))
     (should (equal (mapcar (lambda (row) (plist-get row :name))
                            (zettel-workspace-roster-drawn-rows '(:fake t)))
-                   '("a" "lead" "b")))))
+                   '("a" "queued" "lead" "b")))))
+
+(ert-deftest zettel-workspace-test-roster-open-row-hidden-follows-the-fold-cover ()
+  "Only the hidden cover hides an open row from the sidebar, whatever its tab."
+  (pcase-dolist (`(,cover ,hidden) '((:hidden t) (:surfaced nil) (:uncovered nil)))
+    (should (eq (zettel-workspace-roster--open-row-hidden-p
+                 (list :tab '(:tab (:arm :folded :value nil))
+                       :fold-cover (list :cover (list :arm cover :value nil))))
+                hidden))))
+
+(ert-deftest zettel-workspace-test-roster-selected-id-prefers-the-pending-request ()
+  "The selection is the unanswered request's, else the standing roster's."
+  (pcase-dolist (`(,pending ,revision ,expected)
+                 '(((:id "p") 1 "p") (nil 1 "c") (nil nil nil)))
+    (cl-letf (((symbol-function 'zettel-workspace-host-pending-selection-ref) (lambda () pending))
+              ((symbol-function 'zettel-workspace-roster--held-revision) (lambda () revision))
+              ((symbol-function 'zettel-workspace-roster--current-id) (lambda (_) "c")))
+      (should (equal (zettel-workspace-roster-selected-id) expected)))))
 
 (ert-deftest zettel-workspace-test-roster-drawn-rows-merged-section-draws-none-by-name ()
   "A merged row is a bare ref with no name, so the merged section has none."
   (cl-letf (((symbol-function 'zettel-workspace-roster-shown-section) (lambda (&rest _) :recently-merged)))
     (should-not (zettel-workspace-roster-drawn-rows '(:fake t)))))
 
-(ert-deftest zettel-workspace-test-roster-drawn-rows-with-folded-keeps-every-open-entry ()
-  "WITH-FOLDED answers the whole walk, the places a walk standing on a fold steps
+(ert-deftest zettel-workspace-test-roster-drawn-rows-with-hidden-keeps-every-open-entry ()
+  "WITH-HIDDEN answers the whole walk, the places a walk standing on a fold steps
 from."
   (cl-letf (((symbol-function 'zettel-workspace-roster-shown-section) (lambda (&rest _) :open))
             ((symbol-function 'zettel-workspace-roster-open-entries)
-             (lambda (&rest _) (list (list :name "a") (list :name "folded" :folded t)))))
+             (lambda (&rest _) (list (list :name "a") (list :name "hidden" :hidden t)))))
     (should (equal (mapcar (lambda (row) (plist-get row :name))
                            (zettel-workspace-roster-drawn-rows '(:fake t) t))
-                   '("a" "folded")))))
+                   '("a" "hidden")))))

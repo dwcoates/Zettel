@@ -98,7 +98,8 @@
 (declare-function zettel-workspace-roster-space-name "zettel-workspace-roster" (open))
 (declare-function zettel-workspace-roster-space-repository "zettel-workspace-roster" (lead))
 (declare-function zettel-workspace-roster-tab-order "zettel-workspace-roster" ())
-(declare-function zettel-workspace-roster-drawn-rows "zettel-workspace-roster" (&optional roster with-folded))
+(declare-function zettel-workspace-roster-drawn-rows "zettel-workspace-roster" (&optional roster with-hidden))
+(declare-function zettel-workspace-roster-selected-id "zettel-workspace-roster" ())
 (declare-function zettel-workspace-roster-drawn-tab-order "zettel-workspace-roster" ())
 (declare-function zettel-workspace-roster-family-of "zettel-workspace-roster" (name &optional roster))
 (declare-function zettel-workspace-roster-numbered-tab "zettel-workspace-roster" (number))
@@ -1869,7 +1870,7 @@ TRIGGER."
        (zettel-workspace--cycle-target (funcall ring-fn current) names current n))
    op trigger))
 
-(defun zettel-workspace--step-workspace-to (n target-fn op trigger &optional ref-fn)
+(defun zettel-workspace--step-workspace-to (n target-fn op trigger &optional ref-fn origin)
   "Request the DRAWN tab TARGET-FN picks for a step of N from here.
 TARGET-FN is called with the workspace the step starts from and the drawn
 tab names, and answers the tab to land on or nil.  N is only recorded.
@@ -1888,6 +1889,9 @@ name it does not know), and the request goes by that ref
 \(`zettel-workspace-host-request-switch'), which holds a held workspace by
 name and selects an unheld one through the daemon.
 
+ORIGIN, when given, is the name the step starts from, for a ring that knows
+its place better than the tabs do.
+
 A bar with no tabs, and a start TARGET-FN finds no tab from (a pseudo
 perspective, or a workspace whose tab the roster has torn down), are
 LOGGED NO-OPS: there is no slot to count from, and inventing one would
@@ -1905,7 +1909,7 @@ record: one that said what another said within a minute would be counted
 instead of written (log-repeats.el)."
   (let* ((names (zettel-workspace--drawn-tab-names))
          (shown (zettel-workspace--ws-current-name))
-         (current (or (zettel-workspace-host-pending-selection) shown))
+         (current (or origin (zettel-workspace-host-pending-selection) shown))
          (log-ws (zettel-workspace--gesture-log-ws shown op))
          (target (funcall target-fn current names)))
     (if (null target)
@@ -1923,24 +1927,37 @@ instead of written (log-repeats.el)."
   (lambda (name)
     (plist-get (seq-find (lambda (row) (equal (plist-get row :name) name)) rows) :ref)))
 
+(defun zettel-workspace--selected-row-name (rows)
+  "Return the name of the row of ROWS the sidebar\='s selection stands on, or nil.
+By id (`zettel-workspace-roster-selected-id'), so a selected row whose tab is
+not open yet still places the walk."
+  (when-let* ((id (and (fboundp 'zettel-workspace-roster-selected-id)
+                       (zettel-workspace-roster-selected-id))))
+    (plist-get (seq-find (lambda (row) (equal (plist-get (plist-get row :ref) :id) id)) rows)
+               :name)))
+
 (defun zettel-workspace--workspace-cycle (n)
   "Switch N places from the current workspace along the sidebar's DRAWN rows.
 Wraps at both ends.  THE RING IS `zettel-workspace-roster-drawn-rows': the rows
 the sidebar draws in the shown section, in drawn order, derived from the
 roster the daemon pushes and not from the tabs this editor holds, so a row
-with no tab (a child the daemon does not show) is a stop like any other.
-Rows a collapsed space folds away are passed over but still place a walk
-standing on one.  A step to such a row selects it through the daemon
-\(`zettel-workspace-host-request-switch').  The number keys stay the
-daemon's tab numbers: the sidebar draws a tabless row with no number, so
-no key names it."
+with no tab (a child the daemon does not show, a merge waiting in its queue)
+is a stop like any other.  Rows a fold hides are passed over but still place
+a walk standing on one.  THE STEP STARTS FROM THE SELECTION
+\(`zettel-workspace--selected-row-name'), so a second press moves on before
+the first one\='s tab has opened; a selection the ring does not hold leaves
+the start to `zettel-workspace--step-workspace-to'.  A step to a tabless row
+selects it through the daemon (`zettel-workspace-host-request-switch').  The
+number keys stay the daemon's tab numbers: the sidebar draws a tabless row
+with no number, so no key names it."
   (let* ((rows (and (fboundp 'zettel-workspace-roster-drawn-rows) (zettel-workspace-roster-drawn-rows)))
          (all (and (fboundp 'zettel-workspace-roster-drawn-rows) (zettel-workspace-roster-drawn-rows nil t)))
          (names (mapcar (lambda (row) (plist-get row :name)) rows))
          (all-names (mapcar (lambda (row) (plist-get row :name)) all)))
     (zettel-workspace--step-workspace-to
      n (lambda (current _drawn) (zettel-workspace--cycle-target all-names names current n))
-     "cycle" 'cycle (zettel-workspace--drawn-row-ref all))))
+     "cycle" 'cycle (zettel-workspace--drawn-row-ref all)
+     (zettel-workspace--selected-row-name all))))
 
 (defun zettel-workspace-switch-left ()
   "Switch to the tab LEFT of the current one on the tab bar, wrapping."
