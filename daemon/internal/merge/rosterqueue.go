@@ -297,6 +297,14 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 			}
 		}
 	}
+	// A BATCH'S MERGES LANDED WITH IT, and conclude only once its deploy is
+	// approved, so the queue itself says they landed until each says so.
+	if mode.Batch.Landed() && !mode.Batch.LandedAt.IsZero() {
+		for _, m := range mode.Batch.Members {
+			queue.Landed = append(queue.Landed, m.Workspace)
+		}
+		queue.LandedAt = mode.Batch.LandedAt
+	}
 	queue.Line = line
 	remediating, err := o.rosterLine(ctx, outOfLine(entries), false, queueHeld)
 	if err != nil {

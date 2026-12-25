@@ -552,6 +552,45 @@ func TestTheMergeQueueHeaderCountsTheMergesThatLandedToday(t *testing.T) {
 	}
 }
 
+func TestTheMergeQueueHeaderCountsALandedBatchBeforeItsMergesConclude(t *testing.T) {
+	landed, earlier := epoch.Add(-time.Minute), epoch.Add(-time.Hour)
+	tests := []struct {
+		name string
+		// concluded is when each concluded merge says it landed.
+		concluded map[ids.WorkspaceID]*time.Time
+		landed    []ids.WorkspaceID
+		wantAt    time.Time
+		wantToday uint32
+	}{
+		{name: "every merge of the batch counts from its landing", concluded: map[ids.WorkspaceID]*time.Time{"w-evicted": &earlier},
+			landed: []ids.WorkspaceID{"w-wait-1", "w-wait-2"}, wantAt: landed, wantToday: 3},
+		{name: "a concluded merge of the batch counts once", concluded: map[ids.WorkspaceID]*time.Time{"w-wait-1": &landed},
+			landed: []ids.WorkspaceID{"w-wait-1", "w-wait-2"}, wantAt: landed, wantToday: 2},
+		{name: "a queue with no landed batch counts the concluded alone", concluded: map[ids.WorkspaceID]*time.Time{"w-evicted": &earlier}, wantAt: earlier, wantToday: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, _ := newResolver(t)
+			f := newQueueFixture()
+			for i, ws := range f.reg.Workspaces {
+				f.reg.Workspaces[i].MergedAt = tt.concluded[ws.ID]
+			}
+			r.SetRegistry(f.reg)
+
+			// Act
+			r.SetMergeQueue(theRepo, sidebar.MergeQueue{Repository: repo.ID, Landed: tt.landed, LandedAt: landed, Line: []sidebar.QueueEntry{
+				{Workspace: "w-wait-1", Batch: sidebar.BatchDeploying}, {Workspace: "w-wait-2", Batch: sidebar.BatchDeploying}}})
+
+			// Assert
+			last := queueSpaceOf(t, latest(t, r)).GetSpace().GetMergeQueue().GetLastMerge()
+			if last.GetMergedAtMs() != tt.wantAt.UnixMilli() || last.GetMergesToday() != tt.wantToday {
+				t.Fatalf("last merge = %v, want %d merges today, the last at %d", last, tt.wantToday, tt.wantAt.UnixMilli())
+			}
+		})
+	}
+}
+
 func TestAFoldedQueueStillShowsItsEvictedMember(t *testing.T) {
 	tests := []struct {
 		name   string

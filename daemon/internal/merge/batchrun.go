@@ -538,9 +538,10 @@ func (o *orchestrator) batchDropSentence(ws ids.WorkspaceID) string {
 // under its own commit: they went through the queue, and conclude once the lead
 // approved their deploy. Recorded a second time it changes nothing.
 func (o *orchestrator) batchLanded(ctx context.Context, f wsm.RemediationFinish, head string) error {
+	now := o.deps.Now()
 	mode, err := o.updateBatching(ctx, f.Repo, func(m *wsm.QueueBatching) error {
 		if m.Batch.UnderWay() {
-			m.Batch.LandedHead = head
+			m.Batch.LandedHead, m.Batch.LandedAt = head, now
 		}
 		return nil
 	})
@@ -550,7 +551,6 @@ func (o *orchestrator) batchLanded(ctx context.Context, f wsm.RemediationFinish,
 	if !mode.Batch.Landed() || mode.Batch.LandedHead != head {
 		return nil
 	}
-	now := o.deps.Now()
 	version := ""
 	tags, err := o.deps.Git.TagsAt(ctx, string(f.Repo), head)
 	if err != nil {

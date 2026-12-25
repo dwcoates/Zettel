@@ -404,6 +404,11 @@ type MergeQueue struct {
 	// holds the queue's head from its landing's teardown (merge.deployHold),
 	// so no merge in line is admitted beside it.
 	Deploying *QueueEntry
+	// Landed are the merges of the queue's landed batch, in landing order, and
+	// LandedAt when it landed: the queue's header counts each from its landing,
+	// though its workspace records it only once the batch's deploy is approved.
+	Landed   []ids.WorkspaceID
+	LandedAt time.Time
 }
 
 // LineWorkspaces answers the workspace each merge in line runs in, front

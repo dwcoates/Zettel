@@ -120,6 +120,10 @@ type QueueBatch struct {
 	GivenUp    bool   `json:"given_up,omitempty"`
 	// LandedHead is the commit the batch landed as, empty before it lands.
 	LandedHead string `json:"landed_head,omitempty"`
+	// LandedAt is when it landed: the landing instant of every member, which
+	// concludes only once the batch's deploy is approved. Zero before the batch
+	// lands, and for one a build before this field landed.
+	LandedAt time.Time `json:"landed_at,omitzero"`
 }
 
 // BatchMember is one merge of a batch as it stood when it was chosen.

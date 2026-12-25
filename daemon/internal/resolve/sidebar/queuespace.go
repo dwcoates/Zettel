@@ -236,15 +236,20 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 	mergesToday := map[ids.RepoID]uint32{}
 	now := r.now()
 	dayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	landedInBatch := r.landedInBatch()
 	for _, ws := range r.state.reg.Workspaces {
 		if ws.LeadsMergeQueue() {
 			out.leads[ws.Repo] = ws.ID
 		}
-		if ws.MergedAt != nil && ws.MergedAt.After(lastMerge[ws.Repo]) {
-			lastMerge[ws.Repo] = *ws.MergedAt
+		mergedAt := ws.MergedAt
+		if at, ok := landedInBatch[ws.ID]; ok && mergedAt == nil {
+			mergedAt = &at
+		}
+		if mergedAt != nil && mergedAt.After(lastMerge[ws.Repo]) {
+			lastMerge[ws.Repo] = *mergedAt
 			lastMergeWorkspace[ws.Repo] = ws.ID
 		}
-		if ws.MergedAt != nil && !ws.MergedAt.Before(dayStart) {
+		if mergedAt != nil && !mergedAt.Before(dayStart) {
 			mergesToday[ws.Repo]++
 		}
 	}
@@ -298,6 +303,18 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 			out.standings[entry.Workspace] = queueStanding{repo: repo, tier: tierGithub, seq: i, row: &frontendv1.RosterRowQueue{
 				Standing: &frontendv1.RosterRowQueue_Github{Github: &frontendv1.RosterRowQueueGithub{
 					Place: &frontendv1.RosterRowQueueGithubPlace{Place: uint32(entry.Place), Total: uint32(entry.Total)}}}}}
+		}
+	}
+	return out
+}
+
+// landedInBatch is when each merge of a queue's landed batch landed, whether or
+// not its workspace records it yet.
+func (r *resolver) landedInBatch() map[ids.WorkspaceID]time.Time {
+	out := map[ids.WorkspaceID]time.Time{}
+	for _, q := range r.state.queues {
+		for _, ws := range q.landed {
+			out[ws] = q.landedAt
 		}
 	}
 	return out

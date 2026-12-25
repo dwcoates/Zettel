@@ -336,13 +336,14 @@ func (r *run) stampClosed(ctx context.Context, log dlog.Logger, op string, lande
 	if len(closings) == 0 {
 		return nil
 	}
+	landedAt := r.landedAt(ctx, log, op)
 	var finished []ids.WorkspaceID
 	for _, closes := range closings {
 		// A LANDED FINISH IS RECORDED ONLY OVER A STAMPED LANDING: a finished
 		// workspace whose work landed always carries when (merged_at), so a
 		// stamp that failed leaves the workspace open rather than finished as
 		// landed with no landing on record.
-		if err := r.o.deps.DB.SetMergedAt(ctx, closes, r.o.deps.Now(), landed); err != nil {
+		if err := r.o.deps.DB.SetMergedAt(ctx, closes, landedAt, landed); err != nil {
 			log.Error(op, "could not stamp the merge's landing; the workspace is left open", dlog.Context{"workspace": string(closes), "error": err.Error()})
 			continue
 		}
@@ -369,6 +370,23 @@ func (r *run) stampClosed(ctx context.Context, log dlog.Logger, op string, lande
 	// row under `recently_merged`, and nothing else republishes them.
 	r.o.republishRoster(ctx, log, op, logsite.Msg("could not republish the roster after the landing"), dlog.Context{"workspace": string(closes)})
 	return finished
+}
+
+// landedAt is when the run's merge landed: now, but for a merge of a batch,
+// which landed with its batch and concludes only once the batch's deploy is
+// approved. A batch that could not be read is recorded at ERROR, and the merge
+// is stamped now: its workspace still finishes.
+func (r *run) landedAt(ctx context.Context, log dlog.Logger, op string) time.Time {
+	now := r.o.deps.Now()
+	mode, err := r.o.deps.DB.QueueBatchingOf(ctx, r.repo)
+	if err != nil {
+		log.Error(op, "could not read whether the merge landed in a batch; its landing is stamped with its conclusion", dlog.Context{"workspace": string(r.ws), "error": err.Error()})
+		return now
+	}
+	if mode.Batch.Landed() && mode.Batch.Has(r.ws) && !mode.Batch.LandedAt.IsZero() {
+		return mode.Batch.LandedAt
+	}
+	return now
 }
 
 // awaitsOwnedPullRequests reports whether WS owns pull requests that have not

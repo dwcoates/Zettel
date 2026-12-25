@@ -647,11 +647,15 @@ type mergeQueue struct {
 	// deploying is the landed merge still deploying (MergeQueue.Deploying),
 	// nil for none.
 	deploying *QueueEntry
+	// landed are the merges of the queue's landed batch, and landedAt when it
+	// landed (MergeQueue.Landed).
+	landed   []ids.WorkspaceID
+	landedAt time.Time
 }
 
 // newMergeQueue indexes one stated queue.
 func newMergeQueue(q MergeQueue) mergeQueue {
-	return mergeQueue{repository: q.Repository, pause: q.Pause, deployCheck: q.DeployCheck, members: setOf(q.Workspaces), line: q.Line, remediating: q.Remediating, mediation: q.Mediation, deploying: q.Deploying}
+	return mergeQueue{repository: q.Repository, pause: q.Pause, deployCheck: q.DeployCheck, members: setOf(q.Workspaces), line: q.Line, remediating: q.Remediating, mediation: q.Mediation, deploying: q.Deploying, landed: q.Landed, landedAt: q.LandedAt}
 }
 
 // brokenHold names a broken hold: the landed merge still deploying, which
