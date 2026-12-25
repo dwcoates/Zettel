@@ -12,7 +12,7 @@
  * runs frames. Counted in frames, not milliseconds, so a loaded main thread
  * that delays the frames delays the count with them.
  */
-import { nextFrame } from "./frame.js";
+import { pageFrame } from "./frame.js";
 
 /**
  * How many frames in a row must pass with no wheel event before the stream
@@ -49,7 +49,7 @@ export interface WheelQuiet {
 /** A count that calls ON_QUIET once the stream is over. FRAME is the frame seam a test runs by hand. */
 export function createWheelQuiet(
   onQuiet: (stats: WheelQuietStats) => void,
-  frame: (fn: () => void) => void = nextFrame,
+  frame: (fn: () => void) => void = pageFrame("wheel-quiet"),
 ): WheelQuiet {
   // Bumped whenever a count must stop, so a frame scheduled by an earlier
   // count runs nothing.

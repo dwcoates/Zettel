@@ -159,12 +159,16 @@ type latencies struct {
 	heaps map[ids.WorkspaceID]*shimv1.ShimHeap
 	// culprits is the editor's stalls by the work that held its loop.
 	culprits map[StallCulprit]*histogram
+	// pageCulprits is every page's stalls by the kind of work that held its
+	// main thread.
+	pageCulprits map[StallCulprit]*histogram
 	// memory is the editor's collections, their seconds and its allocation,
 	// summed over every window it reported.
 	memory EditorMemory
 
-	latencyDesc, sentDesc, receivedDesc, heapDesc, culpritDesc *prometheus.Desc
-	gcCollectionsDesc, gcSecondsDesc, allocatedDesc            *prometheus.Desc
+	latencyDesc, sentDesc, receivedDesc, heapDesc   *prometheus.Desc
+	culpritDesc, pageCulpritDesc                    *prometheus.Desc
+	gcCollectionsDesc, gcSecondsDesc, allocatedDesc *prometheus.Desc
 }
 
 func newLatencies(log dlog.Logger) *latencies {
@@ -175,7 +179,9 @@ func newLatencies(log dlog.Logger) *latencies {
 		runs:              map[ids.WorkspaceID]*shimRun{},
 		heaps:             map[ids.WorkspaceID]*shimv1.ShimHeap{},
 		culprits:          map[StallCulprit]*histogram{},
+		pageCulprits:      map[StallCulprit]*histogram{},
 		culpritDesc:       prometheus.NewDesc(EditorStallCulpritName, "The editor's command-loop stalls by the work that held the loop longest across each: source (timer, process_filter, process_sentinel, command, garbage_collection, unattributed, unknown) and function (Zettel's own function, other, anonymous, a Zettel rpc method, or empty).", []string{"source", "function"}, nil),
+		pageCulpritDesc:   prometheus.NewDesc(PageStallCulpritName, "The pages' main-thread stalls by the kind of work that held the thread longest across each: source (stream, unary, frame, timer, observer, editor, boot, rendering, unattributed, unknown) and function (a Zettel rpc method or other for a stream or a unary, else empty).", []string{"source", "function"}, nil),
 		gcCollectionsDesc: prometheus.NewDesc(EditorGCCollectionsName, "The garbage collections the editor ran, summed over the windows it reported.", nil, nil),
 		gcSecondsDesc:     prometheus.NewDesc(EditorGCSecondsName, "The seconds the editor's garbage collections took together, summed over the windows it reported.", nil, nil),
 		allocatedDesc:     prometheus.NewDesc(EditorAllocatedBytesName, "The bytes the editor allocated, weighed from its allocation counters, summed over the windows it reported.", nil, nil),
@@ -223,25 +229,32 @@ func validateEditor(l *zettelv1.ReportedEditorLatency) (LatencyKind, error) {
 func (l *latencies) observe(ws ids.WorkspaceID, kind LatencyKind, seconds float64) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	key := seriesKey{latency: kind.Name, workspace: ws}
-	h := l.series[key]
-	if h == nil {
-		h = newHistogram(kind.Buckets)
-		l.series[key] = h
-	}
-	h.observe(seconds)
+	histogramAt(l.series, seriesKey{latency: kind.Name, workspace: ws}, kind.Buckets).observe(seconds)
 }
 
 // observeCulprit adds one editor stall under its culprit.
 func (l *latencies) observeCulprit(c StallCulprit, buckets []float64, seconds float64) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	h := l.culprits[c]
+	histogramAt(l.culprits, c, buckets).observe(seconds)
+}
+
+// observePageCulprit adds one page stall under its culprit.
+func (l *latencies) observePageCulprit(c StallCulprit, buckets []float64, seconds float64) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	histogramAt(l.pageCulprits, c, buckets).observe(seconds)
+}
+
+// histogramAt answers M's histogram under KEY, made with BUCKETS the first
+// time the key is observed.
+func histogramAt[K comparable](m map[K]*histogram, key K, buckets []float64) *histogram {
+	h := m[key]
 	if h == nil {
 		h = newHistogram(buckets)
-		l.culprits[c] = h
+		m[key] = h
 	}
-	h.observe(seconds)
+	return h
 }
 
 // admit judges one shim measurements frame's latencies and traffic for ws,
@@ -320,12 +333,7 @@ func (l *latencies) add(ws ids.WorkspaceID, growth *shimv1.ShimMeasurements) {
 	}
 	for _, sh := range growth.GetLatencies() {
 		kind := ShimKinds[sh.GetKind()]
-		key := seriesKey{latency: kind.Name, workspace: ws}
-		h := l.series[key]
-		if h == nil {
-			h = newHistogram(kind.Buckets)
-			l.series[key] = h
-		}
+		h := histogramAt(l.series, seriesKey{latency: kind.Name, workspace: ws}, kind.Buckets)
 		for i, b := range sh.GetBuckets() {
 			h.counts[i] += b.GetCumulativeCount()
 		}
@@ -414,6 +422,7 @@ func (l *latencies) Describe(ch chan<- *prometheus.Desc) {
 	ch <- l.receivedDesc
 	ch <- l.heapDesc
 	ch <- l.culpritDesc
+	ch <- l.pageCulpritDesc
 	ch <- l.gcCollectionsDesc
 	ch <- l.gcSecondsDesc
 	ch <- l.allocatedDesc
@@ -448,6 +457,9 @@ func (l *latencies) Collect(ch chan<- prometheus.Metric) {
 	}
 	for c, h := range l.culprits {
 		ch <- h.metric(l.culpritDesc, c.Source, c.Function)
+	}
+	for c, h := range l.pageCulprits {
+		ch <- h.metric(l.pageCulpritDesc, c.Source, c.Function)
 	}
 	ch <- prometheus.MustNewConstMetric(l.gcCollectionsDesc, prometheus.CounterValue, float64(l.memory.Collections))
 	ch <- prometheus.MustNewConstMetric(l.gcSecondsDesc, prometheus.CounterValue, l.memory.CollectionSeconds)

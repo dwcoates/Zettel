@@ -31,6 +31,7 @@ import type { AppContext } from "../../src/rpc/context.js";
 import { testAppContext } from "./app-context.js";
 import { settledByNextTask } from "../settled.js";
 import type { FailureSink } from "../../src/failure/sink.js";
+import { pageWork } from "../../src/work-ledger.js";
 
 /** A sink that holds nothing back: no outage has been announced. */
 const NO_ANNOUNCED_OUTAGE: FailureSink = { report: () => {}, retract: () => {}, suppressing: () => false };
@@ -85,6 +86,47 @@ function captureLog(): Array<[string, string]> {
   );
   return lines;
 }
+
+describe("the page's work ledger", () => {
+  /** Hold the main thread until its clock has moved. */
+  function work(): void {
+    const from = performance.now();
+    while (performance.now() - from < 2);
+  }
+
+  /** Whether the ledger charged OpenExternal with work since FROM. */
+  function chargedSince(from: number): boolean {
+    return pageWork
+      .attribute(from, performance.now())
+      .causes.some((cause) => cause.source === "unary" && cause.name === "OpenExternal" && cause.longestMs >= 2);
+  }
+
+  it("charges the call with its caller's handling of the answer", async () => {
+    // Arrange
+    const ctx = ctxAnswering(() => create(OpenExternalResponseSchema, { result: { case: "success", value: {} } }));
+
+    // Act
+    await call(ctx);
+    const answered = performance.now();
+    work();
+
+    // Assert
+    expect(chargedSince(answered)).toBe(true);
+  });
+
+  it("charges the call with its caller's handling of a failure", async () => {
+    // Arrange
+    const ctx = ctxThrowing(new ConnectError("the daemon is down", Code.Unavailable));
+
+    // Act
+    await call(ctx).catch(() => undefined);
+    const failed = performance.now();
+    work();
+
+    // Assert
+    expect(chargedSince(failed)).toBe(true);
+  });
+});
 
 describe("callUnary", () => {
   it("returns the response on a success arm", async () => {

@@ -21,6 +21,8 @@ src/rpc/                  the contract layer, imported by every component
   page-address | workspace-ref   ?workspace=<id>&dir=<dir>&log_level=<level>[&composer=1]
 src/format.ts             the ONE client-side token formatter
 src/clock.ts src/duration.ts   the shared ticker and its formatters
+src/work-ledger.ts        what the main thread ran, by cause (see "The seams")
+src/frame.ts src/timers.ts src/every.ts   the named frame and timer seams
 src/vocab.ts              typed accessors over proto/vocab/*.json
 src/log.ts                the canonical logging API
 src/link.ts               renderExternalLink / renderEditorLink / renderMergeTestLogLink
@@ -93,16 +95,16 @@ A page that moves to another daemon moves both with it (lisp/webhost.el
 copy cannot be stale on a switch, and it was 91% of every page's elements and
 drawn in every page (docs/investigations/2026-10-13-page-cost-by-component.md).
 
-## A hidden page restyles in its turn
+## A hidden page takes a page-wide change late
 
-Every workspace page shares the webhost's one main thread, so a change every
-page takes at once (the feed text zoom) restyled every page in the same frame,
-and the page on screen waited behind the hidden ones: one zoom nudge blocked
-the thread 135ms then 416ms with about 25 pages open (2026-10-27). A page-wide
-change a page lands goes through `pageRestyleTurns` (src/host/restyle-turn.ts):
-the shown page lands it at once, a hidden page asks the webhost for a turn,
-and the webhost grants one page a turn at a time, a frame apart. The feed text
-scale (src/text-scale.ts, the feed's and the sidebar's zooms) is the first user.
+Every open page hears a change all of them take (the feed text zoom, the
+workspace mention targets), and nearly none of them is on screen. The page the
+host shows takes it at once. A page the host does not show keeps only the
+newest value and takes it when it is shown, in the same task, so its first
+frame already draws it. The text scales (src/text-scale.ts) wait for the show
+alone; a value that costs the show anything also lands a moment after it
+arrives, through `newestWhileUnshown` (src/newest-while-unshown.ts), whose first
+user is the mention targets (src/feed/workspace-mentions.ts).
 
 ## The seams
 
@@ -124,6 +126,23 @@ scale (src/text-scale.ts, the feed's and the sidebar's zooms) is the first user.
   reports through. It records each failure at ERROR with its arm's evidence,
   and relays the ones about the page's link to the footer as cards; no surface
   lists them (the topbar draws no warnings).
+- **The work ledger (src/work-ledger.ts).** Every piece of main-thread work the
+  page starts is noted with its cause, so a stall says what held the page. The
+  seams note it, and take the NAME the stall's record shows:
+  - an animation frame through `pageFrame(name)` or `viewFrame(view, name)`;
+  - a timer through `pageTimers(name)`, `pageInterval(name)` or `pageAfter(name)`;
+  - an observer's callback wrapped in `asWork("observer", name, fn)`;
+  - a stream's frames, a unary answer and the editor's calls by their own
+    layers (`rpc/streams.ts`, `rpc/unary.ts`, `host/answers.ts`), and the page's
+    boot by its phases (`page-start.ts`).
+
+  A raw `requestAnimationFrame`, `setTimeout`, `setInterval` or observer callback
+  fails `rules/frame.rules.test.ts` or `rules/work-ledger.rules.test.ts`.
+  `render-probe.ts` adds the engine's own rendering after work that may have
+  drawn, once the work's own microtasks are over.
+  The readers are `page.stall` (page-stall-probe.ts), `webhost.stall`
+  (host/load-census.ts) and the `page_stall` metric's culprit
+  (page-stall-culprit.ts).
 - **The ticker.** One `Ticker` on the context; every clock subscribes to it.
 
 ## DOM hooks
@@ -1100,6 +1119,8 @@ and its commit (or the open item). Test-performance lessons also go into the
 `/zettel-tests` skill; runtime profiling and the perf-sensitive list live in
 `/zettel-profile`.
 
+- A page stall named no work: 335 stalls of three days, 151s of a shown page answering nothing, and every record said only how long. Each `page.stall` record now carries the work ledger's account of the blocked window (src/work-ledger.ts, "The seams"), and the `page_stall` metric its culprit. Noting one piece costs about 55ns and allocates nothing (headless WebKit, 300,000 pieces, 2026-12-23; WebKit's clock read is 27ns of it, twice); following a stream frame's microtasks makes it about 130ns, and one burst of frames about 4us more. In the WebKit scenario (test/webkit/stall-cause.webkit.test.ts) a 342ms stream stall and an 852ms layout stall are accounted for whole. Unattributed still means: decoding the first message of a network read, the browser's own input handlers, the rendering after one (or after a timer's tick of a millisecond or less) that no observer of the page saw, and what the engine does outside style, layout and paint.
+- WebKit lays out what a stream or a timer changed in a task of its own BEFORE the animation frame, not in the frame's rendering: 134ms of a 15,000-row layout passed between the change and the frame's callbacks, and a measure that began at the frame's callback saw almost none of it (2026-12-23). The style is one task and the layout the next, and a posted message can arrive between the two (18ms of style charged, 121ms of layout missed), so `src/render-probe.ts` ends a rendering at the second of two messages, one posted on the other's arrival.
 - A hidden page rebuilt the rail on every roster push; it now holds only the newest roster and draws it once on show (55a22a48e). jsdom, 139-row roster: 23 queued pushes 2,513ms -> ~600ms, 153 pushes 13,365ms -> ~880ms; per push ~83ms -> ~2ms.
 - Each live page costs about 89MB in its WebKit process: 32 processes held 2.85GB RSS and used 28.5% CPU in one snapshot (2026-10-12). Footer, topbar and feed streams are not coalesced for hidden pages yet.
 - First show of a hidden page: switch -> painted p50 679ms, p90 1,477ms, max 2,619ms, mostly the push backlog replayed before the page shows (first-switch investigation).
@@ -1108,3 +1129,10 @@ and its commit (or the open item). Test-performance lessons also go into the
 - The system WebKit never frees a CSS animation that script has asked for: a `getAnimations()` call gives each animation a JS wrapper, and on the installed WebKit (21623.1.14.11.9, macOS 26.2) a cancelled CSS animation's wrapper is never collected, so the `CSSAnimation`, its keyframes and the detached element it animated stay alive for the document's life. Measured 2026-11-18: the sidebar's web process held 14,237 retained `CSSAnimation`s and gained about 45 a minute; the pages' process about 2,850, while the pages' censuses counted 0 to 20 running. WebKit fixed it upstream on 2026-07-15 (commit 02706b24eb, 317227@main, https://bugs.webkit.org/show_bug.cgi?id=318856), but Emacs's web view runs the system WebKit, which only a macOS update replaces. So production code calls `getAnimations()` nowhere: it reads and moves a CSS animation through `src/animation-delays.ts`, by its computed style and its `animation-delay` (a pseudo-element's through a custom property on its element), and `test/animation-delays.test.ts` fails any source that calls it. When a macOS release ships 317227@main, check `heap <WebContent pid> | grep CSSAnimation` stays flat, and only then may a `getAnimations()` call come back.
 - The test suite paid every module's transform once per vitest process: vitest 2 kept no transform across processes, so each of a run's batches re-transformed the graph every other batch had. On vitest 5 with its module cache in `.vite-cache/vitest-modules` (`vite-cache.ts`), the suite's units summed 176.3 CPU-s against 269.3 on vitest 2 (2026-11-20, `/zettel-tests` pitfall 21).
 - A file's first paint assertion paid jsdom's cold parse of `src/styles.css` (about 490KB) and its first cascade over it: 168ms and 35ms, against 23-26ms and 3-6ms warm (jsdom 29.1.1, quiet host, 2026-12-07). Every install re-parses (jsdom parses a `<style>` again on each attach and ignores a sheet's `disabled`), so only the first parse is cold. Under a loaded host `test/sidebar/folded-strike.test.ts`'s first case took 1628ms, past the unit suite's 850ms bound. `test/stylesheet.ts` now parses and cascades once at its top level (`coldParseRules`), which vitest runs while it collects the file, outside every case's and hook's bound. Profiled run: that first case went from 233ms to 36ms (d6d8b5198b).
+- A push of a growing metaprompt tree cost the response's whole length: every push laid out every branch again (about 5.5 of its 7.4ms split each word into characters whose widths almost no line needs, about 1.6 looked for links in text that holds none), then parsed, marked, compared and revealed every line. 300 pushes growing one tree to 78 branches took a mean of 12.1ms each, 22.3 over the last ten; they now take 2.2, 1.9 over the last ten, and no longer grow with the length (headless WebKit, 2026-12-23, one run each, load average about 30). What holds it there:
+  - A branch's layout is kept by EVERYTHING it is computed from (`TreeLayouts`, src/metaprompt-tree.ts), and nothing clears it by hand: a new input to a line's layout goes into its key, or into `TreeMeasure.basis` when it changes what a piece measures.
+  - Only pieces the slot has not measured are probed, and a word's characters only when the word is wider than a whole line.
+  - Only lines whose HTML changed are parsed, marked and reconciled (`SlotDraw`, src/bubble/slot-draw.ts). A mark that reads the whole tree (`addSlotMark`) makes a paint a whole one, so give it the narrowest `active` it can have; a slot that grows by many pushes, its own mark reading one line at a time, says so with `markSlotByLine`, and what that mark reads beyond the line goes in `measureSlotPiecesMarked`'s `reads`. The slot is watched for changes anyone else makes in a line, so such a line is drawn again.
+  - A frame of the type-out walks only the lines its cut moved over.
+- A push of workspace mention targets re-linked every drawn text and repainted every slot holding a tree, each with a forced layout, whatever had changed: 41ms a push and 1.6s at most over 728 pushes in three days, on every open page at once (2026-12-23). A push now compares names, reads the scopes' text without layout, and redraws only a scope a changed name occurs in (`applyMentionTargets`, src/feed/workspace-mentions.ts). WebKit, a feed of 220 responses (55 trees, 300K characters) against 170 names: a workspace created or renamed 739-905ms -> 2-4ms, a standing alone 767ms -> 1ms, a name lost from 9 responses 736ms -> 7ms. The first targets to reach a feed already drawn still redraw every response that names a workspace (771ms -> 671ms).
+- One alternation of every workspace name, with a lookbehind, ran over every text of every paint: 8ms of a 16ms paint of 50K characters. Reading each word once and looking it up (`nameScanner`, src/feed/mention-names.ts) answers the same matches for about 1ms (same measurement, 2026-12-23). A lookup by word beats an alternation of names whenever the list grows with use.

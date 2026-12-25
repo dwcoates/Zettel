@@ -18,6 +18,7 @@
  */
 import type { Ticker } from "../clock.js";
 import { createLogger } from "../log.js";
+import { pageAfter } from "../every.js";
 
 const log = createLogger("webapp.footer.expiry");
 
@@ -37,17 +38,18 @@ export interface NoticeExpiry {
  * draw made share a source.
  */
 export function createNoticeExpiry(ticker: Ticker, onExpire: () => void): NoticeExpiry {
-  let handle: ReturnType<typeof setTimeout> | null = null;
+  const after = pageAfter("notice-expiry");
+  let cancelTimer: (() => void) | null = null;
   let scheduledAtMs: number | null = null;
 
   const cancel = (): void => {
-    if (handle === null) return;
-    clearTimeout(handle);
+    if (cancelTimer === null) return;
+    cancelTimer();
     log.debug("cancelled the pending editor notice expiry", {
       operation: "footer.notice-expiry-cancelled",
       context: { expires_at_ms: scheduledAtMs },
     });
-    handle = null;
+    cancelTimer = null;
     scheduledAtMs = null;
   };
 
@@ -60,19 +62,19 @@ export function createNoticeExpiry(ticker: Ticker, onExpire: () => void): Notice
         context: { expires_at_ms: expiresAtMs, delay_ms: delayMs },
       });
       scheduledAtMs = expiresAtMs;
-      handle = setTimeout(() => {
+      cancelTimer = after(() => {
         log.debug("the drawn editor notice ended; redrawing the activity cell", {
           operation: "footer.notice-expired",
           context: { expires_at_ms: expiresAtMs },
         });
-        handle = null;
+        cancelTimer = null;
         scheduledAtMs = null;
         onExpire();
       }, delayMs);
     },
     cancel,
     pending(): boolean {
-      return handle !== null;
+      return cancelTimer !== null;
     },
   };
 }

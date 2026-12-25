@@ -7,6 +7,7 @@
  * copied from the box it covers. The copy is refreshed whenever that box
  * resizes and whenever the window does, and only while the host is shown.
  */
+import { asWork } from "../work-ledger.js";
 
 /** A host kept on a target's rectangle. */
 export interface BoxFollower {
@@ -26,7 +27,7 @@ export function followBox(host: HTMLElement, target: HTMLElement): BoxFollower {
     host.style.width = `${rect.width}px`;
     host.style.height = `${rect.height}px`;
   };
-  const observer = new ResizeObserver(follow);
+  const observer = new ResizeObserver(asWork("observer", "follow-box", follow));
   observer.observe(target);
   window.addEventListener("resize", follow);
   return {

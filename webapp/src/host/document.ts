@@ -26,6 +26,7 @@ import { createDaemonOrigin, webhostOriginAt, type DaemonOrigin } from "../rpc/d
 import { createListeners } from "../listeners.js";
 import { readWebappBuild } from "../webapp-build.js";
 import { installLoadCensus, type LoadCensus } from "./load-census.js";
+import { installRenderProbe } from "../render-probe.js";
 
 /** Which of Emacs's two web views a document is. */
 export type WebhostDocument = "host" | "sidebar";
@@ -138,6 +139,8 @@ export function startWebhostDocument(
   // THE LOAD THE DOCUMENT PUTS ON ITS OWN WEB PROCESS (load-census.ts), once
   // its records have somewhere to go.
   const census = (deps.installCensus ?? installLoadCensus)(doc);
+  // ITS RENDERING IS TIMED for a stall's record to name (render-probe.ts).
+  const stopRenderProbe = installRenderProbe();
   // Text in either document copies and selects exactly as it does in a page.
   installTextAffordances(doc);
   // THE DOCUMENT STATES ITS BUILD AND ITS HOST'S RELOAD GENERATION on its
@@ -164,11 +167,13 @@ export function startWebhostDocument(
   });
   const unwatch = endPageAtPagehide(win);
   stopAtPageTeardown(() => census.stop());
+  stopAtPageTeardown(stopRenderProbe);
   return {
     ctx,
     failures,
     dispose() {
       census.stop();
+      stopRenderProbe();
       unwatch();
       ctx.quiesce();
     },

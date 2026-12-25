@@ -88,7 +88,7 @@ function requireView(doc: Document): Window & typeof globalThis {
  */
 export function installPageCensus(
   doc: Document,
-  after: After = pageAfter,
+  after: After = pageAfter("page-census"),
   presence: Pick<Presence, "shown"> = pagePresence(),
 ): () => void {
   return every(after, CENSUS_EVERY_MS, () => {

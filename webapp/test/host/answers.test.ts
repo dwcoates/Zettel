@@ -1,8 +1,9 @@
 // How each of Emacs's web views answers a call. See src/host/answers.ts.
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { createCallAnswers, runQueuedCalls } from "../../src/host/answers.js";
+import { asEditorCalls, createCallAnswers, runQueuedCalls } from "../../src/host/answers.js";
 import { captureLogRecords, forwardedRecord, type LogCapture } from "../log-capture.js";
+import { notedWork } from "../noted-work.js";
 
 /** An answer, parsed. */
 function parsed(answer: string): Record<string, unknown> {
@@ -146,5 +147,34 @@ describe("runQueuedCalls", () => {
 
     // Assert
     expect(act).toThrow("queued call 1 of 1 threw: SyntaxError");
+  });
+});
+
+describe("asEditorCalls", () => {
+  it("answers what the page's method answers, noted as the editor's call of that name", () => {
+    // Arrange
+    const page = asEditorCalls({ show: (id: string) => `showed ${id}` });
+    let answered = "";
+
+    // Act
+    const noted = notedWork(() => {
+      answered = page.show("ws-a");
+    });
+
+    // Assert
+    expect(answered).toBe("showed ws-a");
+    expect(noted).toEqual(["editor:show"]);
+  });
+
+  it("keeps a member that is no method as it is", () => {
+    expect(asEditorCalls({ kind: "page" }).kind).toBe("page");
+  });
+
+  it("calls a method that reads its own page on that page", () => {
+    // Arrange
+    const page = { count: 2, twice(): number { return this.count * 2; } };
+
+    // Act / Assert
+    expect(asEditorCalls(page).twice()).toBe(4);
   });
 });

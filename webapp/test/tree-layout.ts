@@ -211,6 +211,8 @@ export function stagedMeasure(layout: TreeLayout, box: "capped" | "uncapped" = "
     unit: "px",
     budget,
     firstLineBudget: budget,
+    basis: `${layout.charPx}px a column`,
+    reach: 1,
     widths: (items) => items.map((item) => visibleWidth(item.html) * layout.charPx),
   };
 }

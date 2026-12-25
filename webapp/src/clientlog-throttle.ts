@@ -25,6 +25,7 @@
  * as its own record at the next flush.
  */
 import type { ClientLogRecord } from "../../proto/gen/ts/zettel/v1/endpoint_client_log_pb";
+import { pageTimers } from "./timers.js";
 
 /** Pushes one record toward the daemon; false means the socket refused it. */
 export type ClientLogSend = (record: ClientLogRecord) => boolean;
@@ -63,8 +64,9 @@ export class ClientLogThrottle {
     this.intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MS;
     this.maxBatch = options.maxBatch ?? DEFAULT_MAX_BATCH;
     this.maxBuffer = options.maxBuffer ?? DEFAULT_MAX_BUFFER;
-    this.setTimer = options.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
-    this.clearTimer = options.clearTimer ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
+    const timers = pageTimers("client-log");
+    this.setTimer = options.setTimer ?? ((fn, ms) => timers.setTimeout(fn, ms));
+    this.clearTimer = options.clearTimer ?? ((handle) => timers.clearTimeout(handle as number));
   }
 
   /**

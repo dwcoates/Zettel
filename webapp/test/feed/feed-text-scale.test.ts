@@ -8,6 +8,7 @@ import {
   applyFeedTextScalePush,
   clampScale,
   createFeedTextScale,
+  feedTextMaxScale,
   feedTextScaleToMeasure,
   pageFeedTextScale,
   type FeedTextScale,
@@ -664,5 +665,18 @@ describe("clampScale", () => {
     { name: "is rounded to the thousandth", scale: 1.0004, want: 1 },
   ])("$name", ({ scale, want }) => {
     expect(clampScale(scale, { min: 0.5, max: 3 })).toBe(want);
+  });
+});
+
+describe("feedTextMaxScale", () => {
+  afterEach(() => {
+    document.documentElement.style.removeProperty(FEED_TEXT_SCALE_PROPERTY);
+  });
+
+  it("answers the widest scale the page's range allows", () => {
+    // Arrange
+    applyFeedTextScalePush({ scale: 1, minScale: 0.5, maxScale: 2.5 });
+    // Act + Assert
+    expect(feedTextMaxScale(document)).toBe(2.5);
   });
 });

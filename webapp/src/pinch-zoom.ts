@@ -40,7 +40,7 @@
  * (`reportedUnary`).
  */
 import { createLogger } from "./log.js";
-import { nextFrame } from "./frame.js";
+import { pageFrame } from "./frame.js";
 import { wheelDeltaPx } from "./scroll.js";
 import { createWheelQuiet, type WheelQuietStats } from "./wheel-quiet.js";
 import type { LiveScale, TextScale, TextScaleSurfaceName } from "./text-scale.js";
@@ -121,7 +121,7 @@ export function installPinchZoom(env: PinchZoomEnv): () => void {
     });
   };
 
-  const quiet = createWheelQuiet((stats) => finish("wheel", stats), env.frame ?? nextFrame);
+  const quiet = createWheelQuiet((stats) => finish("wheel", stats), env.frame ?? pageFrame("pinch-zoom"));
 
   /** Begin a pinch by INPUT, unless one is under way; answers whether one is held. */
   const begin = (by: PinchInput): boolean => {

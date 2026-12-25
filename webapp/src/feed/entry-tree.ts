@@ -12,9 +12,11 @@
 import { create } from "@bufbuild/protobuf";
 import { ProseTreeNodeSchema, ProseTreeSchema, type ProseEntryTree } from "../../../proto/gen/ts/frontend/v1/prose_pb";
 import {
-  renderTreeHtml,
+  drawTreeRows,
+  type DrawnRow,
   type InlineMarkup,
   type TreeIssue,
+  type TreeLayouts,
   type TreeLineDecor,
   type TreeMeasure,
 } from "../metaprompt-tree.js";
@@ -33,13 +35,20 @@ export const ENTRY_LABEL_CLASS = "mp-entry-label";
 export const ENTRY_PATH_CLASS = "mp-entry-path";
 
 /**
- * TREE, a run of a prompt's entries, as HTML: the tree their labels make,
+ * TREE, a run of a prompt's entries, row by row: the tree their labels make,
  * drawn by the one tree renderer within MEASURE (no blank line between its
- * roots), each entry's lines wearing `ENTRY_CLASS` with its label in
- * `ENTRY_ATTRIBUTE` and its label the click target, each implied ancestor's
- * line `ENTRY_PATH_CLASS`. A node with no place, label or kind is refused.
+ * roots), the rows LAYOUTS holds not laid out again. Each entry's lines wear
+ * `ENTRY_CLASS` with its label in `ENTRY_ATTRIBUTE` and its label the click
+ * target, each implied ancestor's line `ENTRY_PATH_CLASS`. A node with no
+ * place, label or kind is refused.
  */
-export function entryTreeHtml(tree: ProseEntryTree, inline: InlineMarkup, measure: TreeMeasure, onIssue?: TreeIssue): string {
+export function drawEntryTreeRows(
+  tree: ProseEntryTree,
+  inline: InlineMarkup,
+  measure: TreeMeasure,
+  onIssue?: TreeIssue,
+  layouts?: TreeLayouts,
+): DrawnRow[] {
   const decor: (TreeLineDecor | undefined)[] = [];
   const nodes = tree.nodes.map((node, i) => {
     const path = `ProseEntryTree.nodes[${i}]`;
@@ -71,5 +80,5 @@ export function entryTreeHtml(tree: ProseEntryTree, inline: InlineMarkup, measur
     });
   });
   const drawn = create(ProseTreeSchema, { nodes });
-  return renderTreeHtml(drawn, inline, measure, onIssue, { decorate: (i) => decor[i], rootGap: false });
+  return drawTreeRows(drawn, inline, measure, onIssue, { decorate: (i) => decor[i], rootGap: false }, layouts);
 }

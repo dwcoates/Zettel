@@ -14,6 +14,7 @@ import {
   type WebhostRuntimeDeps,
 } from "../../src/host/document.js";
 import { ForwardingLogger, createLogger, setLogger } from "../../src/log.js";
+import { asWork, pageWork } from "../../src/work-ledger.js";
 import { captureLogRecords } from "../log-capture.js";
 import { clientLogRecorder } from "../rpc/client-log-recorder.js";
 import { quietWebhostRuntime } from "./webhost-runtime.js";
@@ -193,6 +194,22 @@ describe("startWebhostDocument", () => {
 
     // Assert
     expect(pageEnded()).toBe(false);
+  });
+
+  it("times the rendering after work that drew, until disposed", () => {
+    // Arrange: only a measured piece is followed past its end.
+    const drawing = asWork("stream", "WatchTest", () => undefined);
+    start();
+
+    // Act
+    drawing();
+    const during = pageWork.standing();
+    started?.dispose();
+    started = null;
+    drawing();
+
+    // Assert
+    expect([during, pageWork.standing()]).toEqual(["stream", null]);
   });
 
   it("stops the load census when disposed", () => {

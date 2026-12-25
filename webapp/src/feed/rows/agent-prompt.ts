@@ -84,7 +84,7 @@ export function drawFeedAgentPrompt(msg: FeedAgentPrompt, row: string, previous?
  * A NAME THAT IS A WORKSPACE'S IS A MENTION (owner request, 2026-11-10): it
  * wears the mention purple and switches to that workspace on a click, exactly
  * as a workspace's name in a prompt's text does (workspace-mentions.ts), and
- * it is re-linked with every push of the page's mention targets.
+ * it is linked again when a push of the page's mention targets changes it.
  */
 export function drawFeedAgentPromptAddress(address: FeedAgentPromptAddress): HTMLElement {
   const text = requireMessage(address.name, `${PATH}.address.name`).text;

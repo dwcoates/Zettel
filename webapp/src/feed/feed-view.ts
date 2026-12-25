@@ -44,7 +44,7 @@ import {
 } from "./walk-control.js";
 import type { Control } from "../control.js";
 import { createLogger } from "../log.js";
-import { nextFrame } from "../frame.js";
+import { pageFrame } from "../frame.js";
 import { createListeners } from "../listeners.js";
 import { SELECTED_ROW_ATTRIBUTE, syncSelectedEntry } from "./selected-entry.js";
 import type { SelectionVisibility } from "./selection-visibility.js";
@@ -942,8 +942,9 @@ export function createFeedController(
    */
   function logPagePainted(rows: number): void {
     const placedAt = performance.now();
-    nextFrame(() => {
-      nextFrame(() => {
+    const paintedFrame = pageFrame("page-painted");
+    paintedFrame(() => {
+      paintedFrame(() => {
         log.info("the replaced page's rows painted", {
           operation: "feed.page-painted",
           context: { feed: feedName(), rows, ms: Math.round((performance.now() - placedAt) * 10) / 10 },

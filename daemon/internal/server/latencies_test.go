@@ -468,3 +468,97 @@ func TestReportLatenciesRecordsNoMemoryOfABatchWithAMalformedWindow(t *testing.T
 		t.Fatalf("a malformed batch recorded %+v", got)
 	}
 }
+
+// streamStall is a stall frames of METHOD's stream held the page of ws for.
+func streamStall(ws *workspacev1.WorkspaceRef, method string, seconds float64) *zettelv1.ReportedPageStall {
+	return &zettelv1.ReportedPageStall{Workspace: ws, Seconds: seconds, Culprit: &zettelv1.PageStallCulprit{
+		Work: &zettelv1.PageStallCulprit_Stream{Stream: &zettelv1.PageStallStream{RpcMethod: method}},
+	}}
+}
+
+func TestReportLatenciesRecordsAPagesStallsByCulprit(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+
+	// Act
+	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+		Latencies:  []*zettelv1.ReportedLatency{latency(pageBoot, ref(), 0.4)},
+		PageStalls: []*zettelv1.ReportedPageStall{streamStall(ref(), "WatchPage", 0.2)},
+	})
+
+	// Assert
+	if err != nil || resp.GetSuccess().GetRecorded().GetRecorded() != 2 {
+		t.Fatalf("ReportLatencies = %v, %v; want the latency and the stall counted", resp, err)
+	}
+	want := observedPageStall{workspace: testWorkspaceID, kind: "page_stall", culprit: runtimemetrics.StallCulprit{Source: "stream", Function: "WatchPage"}, seconds: 0.2}
+	if got := h.Latencies.pageStalls(); len(got) != 1 || got[0] != want {
+		t.Fatalf("page stalls = %+v, want [%+v]", got, want)
+	}
+}
+
+func TestReportLatenciesDropsAPageStallOfAnUnknownWorkspace(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	gone := &workspacev1.WorkspaceRef{Id: "closed-and-forgotten"}
+
+	// Act
+	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+		PageStalls: []*zettelv1.ReportedPageStall{streamStall(gone, "WatchPage", 0.2), streamStall(ref(), "WatchPage", 0.3)},
+	})
+
+	// Assert
+	partly := resp.GetSuccess().GetPartlyRecorded()
+	if err != nil || partly.GetRecorded() != 1 || partly.GetDroppedUnknownWorkspace() != 1 {
+		t.Fatalf("ReportLatencies = %v, %v; want one recorded and one dropped", resp, err)
+	}
+	if got := h.Latencies.pageStalls(); len(got) != 1 || got[0].seconds != 0.3 {
+		t.Fatalf("page stalls = %+v, want only the known workspace's", got)
+	}
+}
+
+func TestReportLatenciesRefusesABatchWhosePageStallNamesTheWrongDir(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	wrong := &workspacev1.WorkspaceRef{Id: string(testWorkspaceID), Dir: "/elsewhere"}
+
+	// Act
+	resp, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+		PageStalls: []*zettelv1.ReportedPageStall{streamStall(wrong, "WatchPage", 0.2)},
+	})
+
+	// Assert
+	if err != nil || resp.GetError().GetWorkspaceRefMismatch() == nil || len(h.Latencies.pageStalls()) != 0 {
+		t.Fatalf("ReportLatencies = %v, %v, page stalls = %+v; want the refusal and nothing recorded", resp, err, h.Latencies.pageStalls())
+	}
+}
+
+func TestReportLatenciesRecordsNothingOfABatchWithAMalformedPageStall(t *testing.T) {
+	cases := []struct {
+		name  string
+		stall *zettelv1.ReportedPageStall
+	}{
+		{name: "no workspace", stall: streamStall(nil, "WatchPage", 0.2)},
+		{name: "no culprit", stall: &zettelv1.ReportedPageStall{Workspace: ref(), Seconds: 0.2}},
+		{name: "a negative duration", stall: streamStall(ref(), "WatchPage", -1)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange
+			h := newHarness(t)
+
+			// Act
+			_, err := reportBatch(t, h, &zettelv1.ReportLatenciesRequest{
+				Latencies:  []*zettelv1.ReportedLatency{latency(pageBoot, ref(), 0.4)},
+				PageStalls: []*zettelv1.ReportedPageStall{tc.stall},
+			})
+
+			// Assert
+			if code := connectCode(t, err); code != connect.CodeInvalidArgument {
+				t.Fatalf("code = %v, want InvalidArgument", code)
+			}
+			if len(h.Latencies.all()) != 0 || len(h.Latencies.pageStalls()) != 0 {
+				t.Fatalf("a malformed batch recorded %+v and %+v", h.Latencies.all(), h.Latencies.pageStalls())
+			}
+		})
+	}
+}

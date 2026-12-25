@@ -25,7 +25,7 @@
  * together, off the one phase.
  */
 import { createLogger } from "../log.js";
-import { WINDOW_TIMERS, type Timers } from "../timers.js";
+import { pageTimers, type Timers } from "../timers.js";
 
 const log = createLogger("webapp.sidebar.attention");
 
@@ -71,7 +71,7 @@ interface Entry {
 export class AttentionRegistry {
   private readonly entries = new Map<string, Entry>();
 
-  constructor(private readonly timers: Timers = WINDOW_TIMERS) {}
+  constructor(private readonly timers: Timers = pageTimers("attention")) {}
 
   /** Open a pass: every entry is unseen and holds no elements until marked. */
   beginPass(): void {

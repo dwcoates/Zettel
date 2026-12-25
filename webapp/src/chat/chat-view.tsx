@@ -23,9 +23,13 @@ import type {
 import { createLogger } from "../log.js";
 import { renderMarkdown } from "../markdown.js";
 import { requireCase, requireMessage, unreachableArm } from "../rpc/strict.js";
+import { pageTimers } from "../timers.js";
 import { contextOf, markWords } from "./marks.js";
 
 const log = createLogger("webapp.chat.chat-view");
+
+/** What ends a swipe once the wheel rests. */
+const swipeTimers = pageTimers("chat-swipe");
 
 /** What the person can do to the view; each is the daemon's to act on. */
 export interface ChatActions {
@@ -93,9 +97,9 @@ function Exchange({ exchange, actions }: { exchange: ChatExchange; actions: Chat
   const onWheel = (event: WheelEvent<HTMLDivElement>): void => {
     if (siblings === undefined || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
     const s = swipe.current;
-    window.clearTimeout(s.idle);
+    swipeTimers.clearTimeout(s.idle);
     // ONE SWIPE IS ONE SWITCH: the gesture is spent until the wheel rests.
-    s.idle = window.setTimeout(() => {
+    s.idle = swipeTimers.setTimeout(() => {
       s.travelled = 0;
       s.spent = false;
     }, 250);

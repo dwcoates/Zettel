@@ -11,8 +11,14 @@
 /** Beat every MS, each beat stating when it was SENT on the page's `performance.now()` clock; answers the stop. */
 export type Heartbeat = (ms: number, onBeat: (sentAt: number) => void) => () => void;
 
-/** The worker's source: it states each beat on the wall clock (`Date.now()`), the one clock both threads share. */
-const WORKER_SOURCE = "let id=setInterval(()=>postMessage(Date.now()),Number(self.name));onmessage=()=>{clearInterval(id);close()}";
+/**
+ * The worker's source: it states each beat on its monotonic clock counted from
+ * the epoch (`timeOrigin + now()`), which the page can bring to its own. The
+ * wall clock would not do: a host sleep moves it past the page's monotonic
+ * clock for good, and every later beat would read as sent in the future.
+ */
+const WORKER_SOURCE =
+  "let id=setInterval(()=>postMessage(performance.timeOrigin+performance.now()),Number(self.name));onmessage=()=>{clearInterval(id);close()}";
 
 /** The page's heartbeat: an inline worker. */
 export const workerHeartbeat: Heartbeat = (ms, onBeat) => {
@@ -20,7 +26,7 @@ export const workerHeartbeat: Heartbeat = (ms, onBeat) => {
   const worker = new Worker(url, { name: String(ms) });
   URL.revokeObjectURL(url);
   worker.onmessage = (event: MessageEvent<number>): void => {
-    // Wall clock to this page's monotonic clock.
+    // The worker's clock to this page's: both count from their own origin.
     onBeat(event.data - performance.timeOrigin);
   };
   return () => {

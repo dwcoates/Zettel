@@ -35,9 +35,10 @@
  */
 import { ancestorMatching, nodeLabel, pageMutationObserver, pageResizeObserver } from "./dom.js";
 import { createLogger } from "./log.js";
-import { nextFrame } from "./frame.js";
+import { pageFrame } from "./frame.js";
 import { WHEEL_QUIET_FRAMES, createWheelQuiet, type WheelQuietStats } from "./wheel-quiet.js";
 import { feedRowId, feedRowOf } from "./feed/row-id.js";
+import { asWork } from "./work-ledger.js";
 
 const log = createLogger("webapp.scroll");
 
@@ -1671,7 +1672,7 @@ function recordMove(cause: ScrollCause, from: number, to: number, follow: boolea
  * element the next workspace will mount over.
  */
 export function observeScrollBox(box: HTMLElement, tail: TailFollow): () => void {
-  const observer = new ResizeObserver(() => tail.onResize());
+  const observer = new ResizeObserver(asWork("observer", "scroll-tail-resize", () => tail.onResize()));
   const onScroll = (): void => tail.onScroll();
   const onInput = (event: Event): void => tail.onInput(event.type as ReaderInput);
   const watched = new Set<Element>();
@@ -1687,9 +1688,12 @@ export function observeScrollBox(box: HTMLElement, tail: TailFollow): () => void
       observer.unobserve(child);
     }
   };
-  const children = pageMutationObserver(box.ownerDocument, watchChildren);
-  const witness = new MoveWitness(() => performance.now(), nextFrame);
-  const content = pageMutationObserver(box.ownerDocument, (records) => witness.mutated(records.map((r) => r.target)));
+  const children = pageMutationObserver(box.ownerDocument, asWork("observer", "scroll-children", watchChildren));
+  const witness = new MoveWitness(() => performance.now(), pageFrame("scroll-move-witness"));
+  const content = pageMutationObserver(
+    box.ownerDocument,
+    asWork("observer", "scroll-move-witness", (records: MutationRecord[]) => witness.mutated(records.map((r) => r.target))),
+  );
   content.observe(box, { subtree: true, childList: true, characterData: true, attributes: true });
   // A move found inside a task that is still changing the content (a render's
   // own follow) is reported with that change, not the one before it: the
@@ -1825,7 +1829,7 @@ export function walkHeld(box: Element): boolean {
 }
 
 /** The walk's hold on BOX (`WalkHold`). FRAME is the frame seam a test runs by hand. */
-export function createWalkHold(box: HTMLElement, frame: (fn: () => void) => void = nextFrame): WalkHold {
+export function createWalkHold(box: HTMLElement, frame: (fn: () => void) => void = pageFrame("walk-hold")): WalkHold {
   let pending = 0;
   let absorbed = 0;
   const onWheel = (): void => {
@@ -2424,10 +2428,10 @@ export function openAtNewest(content: HTMLElement): void {
   if (pinToNewest(content)) return;
   const Observer = pageResizeObserver(content);
   if (Observer === null) throw new Error("scroll: the page has no ResizeObserver to wait for a merge tab's layout");
-  const observer = new Observer(() => {
+  const observer = new Observer(asWork("observer", "open-at-newest", () => {
     if (!pinToNewest(content)) return;
     observer.disconnect();
-  });
+  }));
   observer.observe(content);
 }
 

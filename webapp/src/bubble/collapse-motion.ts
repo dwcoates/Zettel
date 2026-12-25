@@ -16,7 +16,7 @@
  */
 import { createLogger } from "../log.js";
 import { prefersReducedMotion } from "../reduced-motion.js";
-import { nextFrame } from "../frame.js";
+import { pageFrame } from "../frame.js";
 
 const log = createLogger("webapp.bubble.collapse-motion");
 
@@ -44,7 +44,7 @@ export interface CollapseMotionDeps {
 /** The page's own frame clock and reduced-motion setting. */
 function pageDeps(bubble: HTMLElement): CollapseMotionDeps {
   return {
-    nextFrame,
+    nextFrame: pageFrame("collapse-motion"),
     reducedMotion: () => prefersReducedMotion(bubble.ownerDocument),
   };
 }

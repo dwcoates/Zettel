@@ -7,6 +7,7 @@ import {
   computedPx,
   decorativeElement,
   nodeLabel,
+  pageFontsArrived,
   pageIntersectionObserver,
   pageMutationObserver,
   pageResizeObserver,
@@ -17,6 +18,7 @@ import {
   scrollbarWidthPx,
   windowOf,
 } from "../src/dom.js";
+import { tearDownPage } from "../src/page-teardown.js";
 import { captureLogRecords, forwardedRecord } from "./log-capture.js";
 import { dispatchPageTransition } from "./page-transition.js";
 
@@ -724,5 +726,38 @@ describe("pageMutationObserver", () => {
     // Assert
     const record = await forwardedRecord(capture, "dom.page-observer-windowless");
     expect([record.level.case, record.context]).toEqual(["error", expect.objectContaining({ document: windowless.URL })]);
+  });
+});
+
+describe("pageFontsArrived", () => {
+  it("counts each time the page's fonts finish loading", () => {
+    // Arrange
+    const doc = document.implementation.createHTMLDocument("fonts");
+    const fonts = new EventTarget();
+    Object.defineProperty(doc, "fonts", { value: fonts });
+    const before = pageFontsArrived(doc);
+    // Act
+    fonts.dispatchEvent(new Event("loadingdone"));
+    fonts.dispatchEvent(new Event("loadingdone"));
+    // Assert
+    expect([before, pageFontsArrived(doc)]).toEqual([0, 2]);
+  });
+
+  it("stops listening when the page is torn down", () => {
+    // Arrange
+    const doc = document.implementation.createHTMLDocument("fonts");
+    const fonts = new EventTarget();
+    const removed = vi.spyOn(fonts, "removeEventListener");
+    Object.defineProperty(doc, "fonts", { value: fonts });
+    pageFontsArrived(doc);
+    // Act
+    tearDownPage();
+    // Assert
+    expect(removed.mock.calls.map(([event]) => event)).toEqual(["loadingdone"]);
+  });
+
+  it("answers none on a page that loads no fonts", () => {
+    // Act + Assert
+    expect(pageFontsArrived(document.implementation.createHTMLDocument("fontless"))).toBe(0);
   });
 });

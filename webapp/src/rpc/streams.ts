@@ -71,6 +71,7 @@ import type { ZettelClient } from "./client.js";
 import { pageEnded } from "../page-teardown.js";
 import { PlannedReopen } from "./planned-reopen.js";
 import { errorCause } from "../error-cause.js";
+import { pageWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.rpc.streams");
 
@@ -221,6 +222,8 @@ export function watchStream<Res extends Message>(
   let reopenAsked = false;
   /** Resolves the current backoff wait early when the stream is cancelled. */
   let wakeFromBackoff: (() => void) | null = null;
+  /** What this stream's frames are noted as in the page's work ledger. */
+  const work = pageWork.causeOf("stream", opts.name);
 
   log.debug("opening the {name} stream", {
     operation: "rpc.stream-open",
@@ -422,7 +425,7 @@ export function watchStream<Res extends Message>(
           if (cancelled) break;
           const began = performance.now();
           try {
-            consume(response);
+            pageWork.run(work, () => consume(response));
           } catch (err) {
             undrawn = { error: err };
             break;

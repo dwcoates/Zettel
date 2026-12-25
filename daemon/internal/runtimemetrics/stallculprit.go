@@ -39,9 +39,11 @@ const (
 // label is a set this codebase's own definitions bound.
 const stallOwnPrefix = "zettel"
 
-// StallCulprit is one stall's culprit as the metric labels it.
+// StallCulprit is one stall's culprit as its metric labels it, the editor's
+// and a page's alike.
 type StallCulprit struct {
-	// Source is the kind of work, from the closed vocabulary above.
+	// Source is the kind of work, from the reporting runtime's closed
+	// vocabulary: the editor's above, a page's in pagestallculprit.go.
 	Source string
 	// Function is the function or rpc method, or "" for a source that has
 	// none (garbage collection, unattributed, unknown).

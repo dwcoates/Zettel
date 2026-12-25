@@ -29,10 +29,15 @@ import type { AppContext } from "../rpc/context.js";
 import { sendGesture } from "../rpc/gesture.js";
 import { requireMessage } from "../rpc/strict.js";
 import { watchStream, type StreamHandle } from "../rpc/streams.js";
+import { pageTimers } from "../timers.js";
+import { asWork } from "../work-ledger.js";
 import { ChatStream, type ChatActions } from "./chat-view.js";
 import { markConversationDrawn } from "../feed/conversation-drawn.js";
 
 const log = createLogger("webapp.chat.chat");
+
+/** What batches the answers seen. */
+const sightingTimers = pageTimers("chat-sightings");
 
 /** How long sightings gather before they are reported together. */
 export const SIGHTING_BATCH_MS = 1000;
@@ -63,9 +68,9 @@ export interface ChatHandle {
 /** The production observer: an answer counts once it is wholly in view. */
 function intersectionObserver(onSeen: (element: Element) => void): AnswerObserver {
   return new IntersectionObserver(
-    (entries) => {
+    asWork("observer", "chat-answers", (entries: IntersectionObserverEntry[]) => {
       for (const entry of entries) if (entry.isIntersecting && entry.intersectionRatio >= 1) onSeen(entry.target);
-    },
+    }),
     { threshold: 1 },
   );
 }
@@ -145,7 +150,7 @@ export function mountChat(host: HTMLElement, ctx: AppContext, deps: ChatDeps): C
     const node = nodeOf.get(element);
     if (node === undefined || !deps.shown()) return;
     seen.push(node);
-    if (flushTimer === 0) flushTimer = window.setTimeout(flush, SIGHTING_BATCH_MS);
+    if (flushTimer === 0) flushTimer = sightingTimers.setTimeout(flush, SIGHTING_BATCH_MS);
   });
 
   const actions: ChatActions = {
@@ -264,7 +269,7 @@ export function mountChat(host: HTMLElement, ctx: AppContext, deps: ChatDeps): C
       log.debug("disposing the chat", { operation: "chat.dispose" });
       stream.cancel();
       observer.disconnect();
-      window.clearTimeout(flushTimer);
+      sightingTimers.clearTimeout(flushTimer);
       releaseOverscroll();
       host.style.paddingBottom = "";
       root.unmount();

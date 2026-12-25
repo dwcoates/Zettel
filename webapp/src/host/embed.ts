@@ -35,6 +35,7 @@ import type { HeldIngressWireEntry } from "./protocol.js";
 import type { WebhostPressSource } from "../webhost-pressed.js";
 import type { SidebarOffsetSource } from "./sidebar-offset.js";
 import { onResponseHighlightWords } from "../feed/response-highlight.js";
+import { asWork, pageWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.host.embed");
 
@@ -245,7 +246,7 @@ export function connectToHost(env: EmbedEnv): HostLink | null {
         note("info", `the page cannot read the message ${JSON.stringify(data)}`);
         return answer("post", null, "unreadable");
       }
-      apply(message);
+      pageWork.run(pageWork.causeOf("editor", message.kind), () => apply(message));
       return answer("post", null, "applied", { kind: message.kind });
     },
   };
@@ -280,7 +281,7 @@ export function connectToHost(env: EmbedEnv): HostLink | null {
     const what = doc.documentElement.getAttribute(CONVERSATION_DRAWN_ATTRIBUTE);
     if (what === "page" || what === "refused") send({ channel: HOST_CHANNEL, kind: "drawn", what });
   };
-  const drawnWatch = pageMutationObserver(doc, reportDrawn);
+  const drawnWatch = pageMutationObserver(doc, asWork("observer", "host-drawn-report", reportDrawn));
   drawnWatch.observe(doc.documentElement, { attributes: true, attributeFilter: [CONVERSATION_DRAWN_ATTRIBUTE] });
   const stopHighlightWords = onResponseHighlightWords(doc, (words) => {
     send({ channel: HOST_CHANNEL, kind: "responseHighlight", words });

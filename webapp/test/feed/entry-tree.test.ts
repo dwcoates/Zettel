@@ -7,14 +7,14 @@ import {
   ENTRY_CLASS,
   ENTRY_LABEL_CLASS,
   ENTRY_PATH_CLASS,
-  entryTreeHtml,
+  drawEntryTreeRows,
 } from "../../src/feed/entry-tree.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { inline } from "../../src/markdown.js";
 import { TREE_NODE_ATTRIBUTE, columnMeasure } from "../../src/metaprompt-tree.js";
 import { drawnEntries, linesOf } from "./tree-fixture.js";
 
-describe("entryTreeHtml", () => {
+describe("drawEntryTreeRows", () => {
   it("draws each entry's line with its label as the click target", () => {
     // Act
     const el = drawnEntries("3.1 - a\n4.2 - **b**\n5.5.1 - c");
@@ -81,6 +81,6 @@ describe("entryTreeHtml", () => {
     ["no place", { nodes: [{ id: { index: 0 }, label: { text: "3" }, kind: { case: "path", value: {} } }] }],
   ])("refuses a node served with %s", (_name, init) => {
     // Act + Assert
-    expect(() => entryTreeHtml(create(ProseEntryTreeSchema, init as never), inline, columnMeasure(80))).toThrow(MalformedView);
+    expect(() => drawEntryTreeRows(create(ProseEntryTreeSchema, init as never), inline, columnMeasure(80))).toThrow(MalformedView);
   });
 });

@@ -9,6 +9,7 @@ import {
   applyRevealedNode,
   markRevealedNode,
   revealedNodeOf,
+  revealedNodeStandsIn,
 } from "../../src/feed/revealed-node.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
@@ -89,5 +90,18 @@ describe("the revealed node's box", () => {
     // Assert
     const record = await forwardedRecord(capture, "feed.revealed-node.applied");
     expect([record.level.case, record.context]).toEqual(["debug", expect.objectContaining({ row: "r1", label: "1.1" })]);
+  });
+});
+
+describe("revealedNodeStandsIn", () => {
+  it.each([
+    { name: "the row whose node is revealed", selection: selectionOf({ response: "r1", viewport: { revealNode: "1.1" } }), want: true },
+    { name: "another row", selection: selectionOf({ response: "r2", viewport: { revealNode: "1.1" } }), want: false },
+    { name: "any row while no node is revealed", selection: selectionOf({ none: "stay" }), want: false },
+  ])("answers $want for $name", ({ selection, want }) => {
+    // Arrange
+    applyRevealedNode(document, selection);
+    // Act + Assert
+    expect(revealedNodeStandsIn("r1")).toBe(want);
   });
 });

@@ -14,7 +14,7 @@
  * - THE CENSUS: every CENSUS_EVERY_MS, the size of its own document
  *   (`webhost.census`).
  * - THE STALL PROBE (stall-probe.ts): each stall of its own process, with its
- *   size at that instant (`webhost.stall`). The daemon keeps a beat window per
+ *   size at that instant and what held it (`webhost.stall`, stall-cause.ts). The daemon keeps a beat window per
  *   document (daemon/internal/stallbeat).
  *
  * Which pages Emacs's web views hold is no longer the host's to say: the
@@ -27,6 +27,8 @@ import { CENSUS_EVERY_MS } from "../page-census.js";
 import { every, pageAfter, type After } from "../every.js";
 import { workerHeartbeat, type Heartbeat } from "../stall-heartbeat.js";
 import { installStallProbe } from "../stall-probe.js";
+import { stallCause } from "../stall-cause.js";
+import { pageWork, type WorkLedger } from "../work-ledger.js";
 
 const log = createLogger("webapp.host.load-census");
 
@@ -50,6 +52,8 @@ export interface LoadCensusEnv {
   readonly after: After;
   /** The beats of the clock the main thread cannot delay. */
   readonly heartbeat: Heartbeat;
+  /** What the document's main thread did, on `now`'s clock. */
+  readonly ledger: Pick<WorkLedger, "attribute">;
 }
 
 /** The installed census; `stop` cancels both loops. */
@@ -63,14 +67,15 @@ export function installLoadCensus(
   env: LoadCensusEnv = {
     doc,
     now: () => performance.now(),
-    after: pageAfter,
+    after: pageAfter("load-census"),
     heartbeat: workerHeartbeat,
+    ledger: pageWork,
   },
 ): LoadCensus {
-  const stopProbe = installStallProbe(env, (late) => {
+  const stopProbe = installStallProbe(env, (late, { from, until }) => {
     log.info("the web process's main thread was blocked {late}ms", {
       operation: "webhost.stall",
-      context: { blocked_ms: late, ...summarize(env.doc) },
+      context: { blocked_ms: late, ...summarize(env.doc), ...stallCause(env.ledger.attribute(from, until)) },
     }, { late });
   });
   const stopCensus = every(env.after, CENSUS_EVERY_MS, () => {

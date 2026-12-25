@@ -23,6 +23,7 @@ import { createLogger } from "../log.js";
 import { placeOneShot } from "../animation-delays.js";
 import { SURFACED_ROW_CLASS } from "./row.js";
 import type { FoldFade } from "./context.js";
+import { pageAfter } from "../every.js";
 
 const log = createLogger("webapp.sidebar.fold-fade");
 
@@ -46,9 +47,7 @@ export const FOLD_FADE_DELAY_PROPERTY = "--fold-fade-delay";
 export function createFoldFade(
   root: ParentNode,
   now: () => number = () => Date.now(),
-  after: (fn: () => void, ms: number) => void = (fn, ms) => {
-    setTimeout(fn, ms);
-  },
+  after: (fn: () => void, ms: number) => void = pageAfter("fold-fade"),
 ): FoldFade {
   /** Whether each workspace's row was last drawn surfaced. */
   const surfacedBefore = new Map<string, boolean>();

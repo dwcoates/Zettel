@@ -2,8 +2,9 @@
 // src/frame.ts.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { nextFrame, oncePerFrame } from "../src/frame.js";
+import { oncePerFrame, pageFrame, viewFrame } from "../src/frame.js";
 import { frameQueue } from "./frame-queue.js";
+import { notedWork } from "./noted-work.js";
 
 /** Stub the page's frame scheduler; answers the callbacks it was handed. */
 function stubFrames(): FrameRequestCallback[] {
@@ -19,14 +20,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("nextFrame", () => {
+describe("pageFrame", () => {
   it("runs nothing before the frame", () => {
     // Arrange
     stubFrames();
     let ran = false;
 
     // Act
-    nextFrame(() => {
+    pageFrame("a test's")(() => {
       ran = true;
     });
 
@@ -38,7 +39,7 @@ describe("nextFrame", () => {
     // Arrange
     const queued = stubFrames();
     let ran = 0;
-    nextFrame(() => {
+    pageFrame("a test's")(() => {
       ran += 1;
     });
 
@@ -53,7 +54,7 @@ describe("nextFrame", () => {
     // Arrange
     const queued = stubFrames();
     let handed: unknown[] = [];
-    nextFrame((...args: unknown[]) => {
+    pageFrame("a test's")((...args: unknown[]) => {
       handed = args;
     });
 
@@ -62,6 +63,38 @@ describe("nextFrame", () => {
 
     // Assert
     expect(handed).toEqual([]);
+  });
+
+  it("notes the callback under the frame's name", () => {
+    // Arrange
+    const queued = stubFrames();
+    pageFrame("a test's")(() => undefined);
+
+    // Act
+    const noted = notedWork(() => queued[0](16));
+
+    // Assert
+    expect(noted).toEqual(["frame:a test's"]);
+  });
+});
+
+describe("viewFrame", () => {
+  it("answers nothing for a view that has no frames", () => {
+    expect(viewFrame({}, "a test's")).toBeUndefined();
+  });
+
+  it("runs the callback at the view's own frame, handed nothing and noted under its name", () => {
+    // Arrange
+    const queued: FrameRequestCallback[] = [];
+    const fn = vi.fn();
+    viewFrame({ requestAnimationFrame: (callback) => queued.push(callback) }, "a test's")?.(fn);
+
+    // Act
+    const noted = notedWork(() => queued[0](16));
+
+    // Assert
+    expect(fn.mock.calls).toEqual([[]]);
+    expect(noted).toEqual(["frame:a test's"]);
   });
 });
 

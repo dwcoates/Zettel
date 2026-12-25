@@ -30,6 +30,7 @@ import { createControl, type Control } from "../control.js";
 import { pageIntersectionObserver } from "../dom.js";
 import { createLogger } from "../log.js";
 import { clickOnSight } from "../scroll.js";
+import { asWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.feed.walk-control");
 
@@ -110,7 +111,7 @@ export function createWalkTrigger(
     throw new Error("walk trigger: the page has no IntersectionObserver");
   }
   const observer = new Observer(
-    (entries) => {
+    asWork("observer", "walk-control", (entries: IntersectionObserverEntry[]) => {
       for (const entry of entries) {
         if (!entry.isIntersecting || !entry.target.isConnected) continue;
         log.debug("the load-previous-page control came into view", {
@@ -119,7 +120,7 @@ export function createWalkTrigger(
         });
         clickOnSight(control);
       }
-    },
+    }),
     { threshold: 0 },
   );
   observer.observe(control);

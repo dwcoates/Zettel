@@ -221,8 +221,17 @@ function charWidth(char: string, followedByVS16: boolean): number {
   return isWideCodePoint(char.codePointAt(0) ?? 0) ? 2 : 1;
 }
 
+/**
+ * The characters that may not be one column wide: everything from U+0300, the
+ * first combining mark (wide characters start at U+1100, and an emoji beyond
+ * the plane is two surrogates, both in the range), and the soft hyphen. Nearly
+ * every piece of a tree holds none, and its width is then its length.
+ */
+const UNEVEN_WIDTH_RE = /[\u0300-\uffff\u00ad]/;
+
 /** text_width: the rendered column width of already-decoded text, as a tree draws it. */
 export function textWidth(text: string): number {
+  if (!UNEVEN_WIDTH_RE.test(text)) return text.length;
   const chars = [...text];
   let total = 0;
   for (let i = 0; i < chars.length; i++) {
@@ -252,9 +261,12 @@ export interface TreeMeasureItem {
 
 /**
  * The width model a tree is wrapped by: the room a line has, and the drawn
- * width of any piece of a line, both in UNIT. `widths` is called once per
- * drawn tree, with every piece the wrap can place, so a measure that reads a
- * layout reads it once.
+ * width of any piece of a line, both in UNIT.
+ *
+ * `widths` IS ASKED FOR AS FEW PIECES, IN AS FEW CALLS, AS THE WRAP NEEDS,
+ * since a measure that reads a layout pays one a call: every word and element
+ * of a drawn tree in one call, and in a second or third only the words of an
+ * element, and the characters of a word, too wide for a line of their own.
  */
 export interface TreeMeasure {
   /** The CSS unit every width is in: columns (`ch`) or a drawn layout's `px`. */
@@ -268,6 +280,19 @@ export interface TreeMeasure {
    * `budget` everywhere else.
    */
   readonly firstLineBudget: number;
+  /**
+   * EVERYTHING A WIDTH DEPENDS ON BEYOND ITS PIECE, spelled out: two measures
+   * with one basis answer every piece the same width. A kept layout is found by
+   * it (`TreeLayouts`), so a width that could move without its basis moving is
+   * a stale line on the page.
+   */
+  readonly basis: string;
+  /**
+   * How many times wider than now a piece may come to draw without being asked
+   * for again (a pinch scales the widths it holds), at least 1: a piece that
+   * would then be too wide for its line has its parts measured now.
+   */
+  readonly reach: number;
   /** Each of ITEMS' drawn width, in UNIT, in order. */
   widths(items: readonly TreeMeasureItem[]): number[];
 }
@@ -281,6 +306,8 @@ export function columnMeasure(cols: number, firstCols: number = cols): TreeMeasu
     unit: "ch",
     budget: cols,
     firstLineBudget: firstCols,
+    basis: "columns",
+    reach: 1,
     widths: (items) => items.map((item) => visibleWidth(item.html)),
   };
 }
@@ -288,23 +315,37 @@ export function columnMeasure(cols: number, firstCols: number = cols): TreeMeasu
 /** A piece's measured width, by its kind and its HTML. */
 type WidthOf = (kind: TreeMeasureKind, html: string) => number;
 
-/** Measure every one of ITEMS through MEASURE in one call, and answer the lookup. */
-function measuredWidths(measure: TreeMeasure, items: readonly TreeMeasureItem[]): WidthOf {
-  const key = (kind: TreeMeasureKind, html: string): string => `${kind}\u0000${html}`;
-  const unique = new Map<string, TreeMeasureItem>();
-  for (const item of items) unique.set(key(item.kind, item.html), item);
-  const listed = [...unique.values()];
-  const widths = measure.widths(listed);
-  if (widths.length !== listed.length) {
-    measureBroke("the measure answered a different number of widths than it was asked for", {
-      asked: listed.length,
-      answered: widths.length,
-    });
+/** ITEM's key among measured pieces. */
+export function pieceKey(item: TreeMeasureItem): string {
+  return `${item.kind}\u0000${item.html}`;
+}
+
+/** The pieces one draw has measured through its MEASURE, each asked for once. */
+class MeasuredPieces {
+  private readonly table = new Map<string, number>();
+  constructor(private readonly measure: TreeMeasure) {}
+
+  /** Measure, in one call, every one of ITEMS this draw has not measured yet; none asks nothing. */
+  ensure(items: readonly TreeMeasureItem[]): void {
+    const unique = new Map<string, TreeMeasureItem>();
+    for (const item of items) {
+      const key = pieceKey(item);
+      if (!this.table.has(key)) unique.set(key, item);
+    }
+    if (unique.size === 0) return;
+    const widths = this.measure.widths([...unique.values()]);
+    if (widths.length !== unique.size) {
+      measureBroke("the measure answered a different number of widths than it was asked for", {
+        asked: unique.size,
+        answered: widths.length,
+      });
+    }
+    [...unique.keys()].forEach((key, i) => this.table.set(key, widths[i]));
   }
-  const table = new Map<string, number>();
-  listed.forEach((item, i) => table.set(key(item.kind, item.html), widths[i]));
-  return (kind, html) => {
-    const width = table.get(key(kind, html));
+
+  /** A measured piece's width. */
+  readonly widthOf: WidthOf = (kind, html) => {
+    const width = this.table.get(pieceKey({ kind, html }));
     if (width === undefined) measureBroke("a piece was placed that was never measured", { kind, html });
     return width;
   };
@@ -711,26 +752,42 @@ function wordCharacters(word: string, stack: readonly string[]): WordCharacter[]
   return chars;
 }
 
-const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+/** Splits text into the characters a reader sees, the units a tree breaks a word between. */
+export const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** A piece of body text as it is drawn, and so as it is measured: its wide characters boxed. */
 function pieceHtml(raw: string): string {
   return boxWideChars(raw);
 }
 
-/** Every piece the wrap of ATOMS can place, as the measure is asked for it. */
-function pieceItems(atoms: Atom[]): TreeMeasureItem[] {
+/** RAW, a piece of body text, as the measure is asked for it. */
+function textItem(raw: string): TreeMeasureItem {
+  return { kind: "text", html: pieceHtml(raw) };
+}
+
+/** The words of each of ATOMS wider than LIMIT, as the measure is asked for them: what `toPieces` breaks such an atom into. */
+function wordItems(atoms: readonly Atom[], limit: number, widthOf: WidthOf): TreeMeasureItem[] {
+  return wideAtoms(atoms, limit, widthOf).flatMap((atom) => atomSubwords(atom, true).map((word) => textItem(word.raw)));
+}
+
+/** The characters of each word of ATOMS wider than LIMIT, its words measured (`wordItems`): what `toPieces` breaks such a word into. */
+function characterItems(atoms: readonly Atom[], limit: number, widthOf: WidthOf): TreeMeasureItem[] {
   const items: TreeMeasureItem[] = [];
-  for (const atom of atoms) {
-    items.push({ kind: "text", html: pieceHtml(atomRaw(atom)) });
+  for (const atom of wideAtoms(atoms, limit, widthOf)) {
     let stack: string[] = [];
-    for (const sw of atomSubwords(atom, true)) {
-      items.push({ kind: "text", html: pieceHtml(sw.raw) });
-      for (const c of wordCharacters(sw.raw, stack)) items.push({ kind: "text", html: c.html });
-      stack = sw.openAfter;
+    for (const word of atomSubwords(atom, true)) {
+      if (widthOf("text", pieceHtml(word.raw)) > limit) {
+        for (const c of wordCharacters(word.raw, stack)) items.push({ kind: "text", html: c.html });
+      }
+      stack = word.openAfter;
     }
   }
   return items;
+}
+
+/** The ATOMS wider than LIMIT. */
+function wideAtoms(atoms: readonly Atom[], limit: number, widthOf: WidthOf): Atom[] {
+  return atoms.filter((atom) => widthOf("text", pieceHtml(atomRaw(atom))) > limit);
 }
 
 /**
@@ -905,65 +962,51 @@ export function lineText(l: RenderLine): string {
   return l.raw ? l.body : (l.prefix + (l.pad === undefined ? "" : padText(l.pad)) + (l.label ?? "") + l.body).replace(/\s+$/u, "");
 }
 
-/** A branch's body, as the wrapper packs it: raw markdown, or INLINE's HTML. */
-function branchBody(branch: Branch, inline: InlineMarkup | undefined): string {
-  return inline === undefined ? branch.body : inline(escapeHtml(branch.body));
+/** A branch's rails, as the measure is asked for them. */
+function railsItem(branch: Branch): TreeMeasureItem {
+  return { kind: "rails", html: escapeHtml(branch.prefix) };
 }
 
-/** The width a head line's rails take, measured by WIDTHOF. */
-function railsWidth(branch: Branch, widthOf: WidthOf): number {
-  return widthOf("rails", escapeHtml(branch.prefix));
+/** A branch's label (and the space after it), as the measure is asked for it. */
+function labelItem(branch: Branch): TreeMeasureItem {
+  return { kind: "text", html: escapeHtml(branch.label) };
 }
 
-/** The width a head line's label (and the space after it) takes, measured by WIDTHOF. */
-function labelWidth(branch: Branch, widthOf: WidthOf): number {
-  return widthOf("text", escapeHtml(branch.label));
+/** BRANCH's prefix alone leaves a line of LIMIT no room, being PREFIXWIDTH wide. */
+function prefixOverflow(branch: Branch, prefixWidth: number, limit: number): TreeOverflowError {
+  return new TreeOverflowError(
+    `branch prefix occupies ${prefixWidth} of ${limit}, leaving no room: ${branch.prefix}${branch.label}`,
+  );
 }
 
-/** Every piece BRANCH's wrap can measure: its rails, its label, its whole body and every piece of it. */
-function branchItems(branch: Branch, inline: InlineMarkup): TreeMeasureItem[] {
-  const body = branchBody(branch, inline);
-  return [
-    { kind: "rails", html: escapeHtml(branch.prefix) },
-    { kind: "text", html: escapeHtml(branch.label) },
-    { kind: "text", html: pieceHtml(body) },
-    ...pieceItems(tokenize(body, false)),
-  ];
+/** What `wrapBranch` packs a branch's text by. */
+interface BranchField {
+  /** The width of the branch's rails and label. */
+  readonly prefixWidth: number;
+  /** The room a line has, and the room the branch's head line has. */
+  readonly width: number;
+  readonly firstWidth: number;
+  /** A space between two pieces. */
+  readonly space: number;
+  /** The measure of an HTML body's pieces; none for raw markdown, counted in the daemon's columns. */
+  readonly widthOf?: WidthOf;
 }
 
 /**
- * wrap_branch: render BRANCH as one or more lines, none wider than WIDTH, its
- * head line no wider than FIRSTWIDTH (WIDTH unless told).
- * Without WIDTHOF the branch is measured in the daemon's columns; with it
- * (an HTML body), by the measure, a space between two pieces as SPACE.
- * Answers each line's width past the prefix (`bodyWidths`) and the prefix's.
+ * wrap_branch: render BRANCH, its text cut into ATOMS, as one or more lines,
+ * none wider than FIELD's width, its head line no wider than FIELD's first
+ * width. Answers each line's width past the prefix (`bodyWidths`).
  */
 function wrapBranch(
   branch: Branch,
-  width: number,
+  atoms: Atom[],
   hasChildren: boolean,
-  inline: InlineMarkup | undefined,
-  measured?: { widthOf: WidthOf; space: number },
-  firstWidth: number = width,
-): { lines: RenderLine[]; overflows: string[]; prefixWidth: number; bodyWidths: number[] } {
-  const prefixWidth =
-    measured === undefined ? textColumn(branch) : railsWidth(branch, measured.widthOf) + labelWidth(branch, measured.widthOf);
+  { prefixWidth, width, firstWidth, space, widthOf }: BranchField,
+): { lines: RenderLine[]; overflows: string[]; bodyWidths: number[] } {
   const field = width - prefixWidth;
   const firstField = firstWidth - prefixWidth;
-  if (field <= 0 || firstField <= 0) {
-    throw new TreeOverflowError(
-      `branch prefix occupies ${prefixWidth} of ${Math.min(width, firstWidth)}, leaving no room: ${branch.prefix}${branch.label}`,
-    );
-  }
-  const markdown = inline === undefined;
-  const body = branchBody(branch, inline);
-  const packed = pack(
-    toPieces(tokenize(body, markdown), field, measured?.widthOf),
-    field,
-    firstField,
-    markdown,
-    measured?.space ?? 1,
-  );
+  if (field <= 0 || firstField <= 0) throw prefixOverflow(branch, prefixWidth, Math.min(width, firstWidth));
+  const packed = pack(toPieces(atoms, field, widthOf), field, firstField, widthOf === undefined, space);
   const rails = continuationPrefix(branch);
   const pad = labelPad(branch, hasChildren);
   const lines: RenderLine[] = [
@@ -972,7 +1015,7 @@ function wrapBranch(
   for (let i = 1; i < packed.lines.length; i++) {
     lines.push({ prefix: rails, pad, body: packed.lines[i], raw: false });
   }
-  return { lines, overflows: packed.overflows, prefixWidth, bodyWidths: packed.widths };
+  return { lines, overflows: packed.overflows, bodyWidths: packed.widths };
 }
 
 // ---------------------------------------------------------------------------
@@ -1084,7 +1127,13 @@ export function formatTree(
       out.push({ prefix: "", body: inline === undefined ? row.text : inline(escapeHtml(row.text)), raw: true });
       continue;
     }
-    const wrapped = wrapBranch(row.branch, width, row.hasChildren, inline);
+    const body = inline === undefined ? row.branch.body : inline(escapeHtml(row.branch.body));
+    const wrapped = wrapBranch(row.branch, tokenize(body, inline === undefined), row.hasChildren, {
+      prefixWidth: textColumn(row.branch),
+      width,
+      firstWidth: width,
+      space: 1,
+    });
     out.push(...wrapped.lines);
     overflows.push(...wrapped.overflows);
   }
@@ -1112,27 +1161,81 @@ export type TreeMeasureOf = (opensFirstLine: boolean) => TreeMeasure;
 /** The one space a wrap places between two pieces, as it is measured. */
 const SPACE_ITEM: TreeMeasureItem = { kind: "text", html: " " };
 
+/** One row of a drawn tree (`TreeRow`) as HTML: a node's lines, a passed-through line or a code block. */
+export interface DrawnRow {
+  readonly html: string;
+  /** How many elements its HTML is, side by side: a node's lines, and one of anything else. */
+  readonly nodes: number;
+}
+
+/** A row laid out: what it draws, and what laying it out found. */
+interface RowLayout {
+  readonly drawn: DrawnRow;
+  /** How many of its words no line could hold. */
+  readonly overflows: number;
+  /** Every piece measured for it, by `pieceKey`. */
+  readonly pieces: readonly string[];
+}
+
+/** A row's markdown drawn inline, no citation marked, with every label it cites. */
+interface InlineText {
+  readonly html: string;
+  readonly cited: readonly string[];
+}
+
 /**
- * Render TREE (served as a graph, frontend.v1.ProseTree) as wrapped tree lines
- * within MEASURE's budget. Each output line is an `.mp-line` div carrying its
- * structural prefix verbatim and its branch body with INLINE markdown applied
- * (markdown.ts's inline pass, injected rather than imported so this module
- * never depends back on markdown.ts). INLINE runs BEFORE the wrap, so the
- * width a line is wrapped to is the width it draws. Every piece is measured in
- * ONE call to the measure. A node's code blocks are drawn beneath its head,
- * opaque.
+ * THE LAYOUTS OF ONE TREE KEPT FROM DRAW TO DRAW, so a tree that grows by a
+ * push lays out only the rows the push changed.
  *
- * When a branch's prefix alone exceeds the budget the wrapper refuses (the tree
- * is too deep for the width); the issue is surfaced through ONISSUE and the
- * tree is rendered unwrapped rather than not at all, so the reader still sees it.
+ * A KEPT LAYOUT IS FOUND BY EVERYTHING IT DEPENDS ON, NEVER CLEARED WHEN
+ * SOMETHING CHANGES, so a stale one cannot be drawn. Every row is looked up
+ * under what the whole tree shares (the inline pass, the measure's unit, its
+ * two budgets and its basis: `kept`), and by what is its own:
+ *
+ *   - its rails, which a sibling added after it changes;
+ *   - its label, its text, and whether it has children;
+ *   - whether it opens the tree, whose first line has a budget of its own;
+ *   - which of the labels it cites the tree has now, since a later node turns
+ *     an earlier citation into a mark;
+ *   - whether an earlier branch left the tree unwrapped, and its decoration;
+ *   - a code block's body, language and options.
+ *
+ * IT HOLDS WHAT THE LAST DRAW DREW and nothing else: each draw keeps only the
+ * rows it asked for, so it is bounded by the tree and dies with its slot.
  */
-export function renderTreeHtml(
-  tree: ProseTree,
-  inline: InlineMarkup,
-  measure: TreeMeasure,
-  onIssue?: TreeIssue,
-  options: TreeRenderOptions = {},
-): string {
+export class TreeLayouts {
+  private under = "";
+  private inline: InlineMarkup | null = null;
+  private rows: ReadonlyMap<string, RowLayout> = new Map();
+  private texts: ReadonlyMap<string, InlineText> = new Map();
+
+  /** What the last draw kept for a draw by INLINE under UNDER: nothing when either differs. */
+  kept(inline: InlineMarkup, under: string): { rows: ReadonlyMap<string, RowLayout>; texts: ReadonlyMap<string, InlineText> } {
+    const same = this.inline === inline;
+    return { rows: same && this.under === under ? this.rows : new Map(), texts: same ? this.texts : new Map() };
+  }
+
+  /** Keep what this draw, by INLINE under UNDER, laid out, in place of all the last one did. */
+  keep(inline: InlineMarkup, under: string, rows: ReadonlyMap<string, RowLayout>, texts: ReadonlyMap<string, InlineText>): void {
+    this.inline = inline;
+    this.under = under;
+    this.rows = rows;
+    this.texts = texts;
+  }
+
+  /** Every piece the last draw's rows were laid out from, by `pieceKey`. */
+  pieces(): string[] {
+    return [pieceKey(SPACE_ITEM), ...[...this.rows.values()].flatMap((row) => row.pieces)];
+  }
+}
+
+/** PARTS as one lookup key: two lists of parts spell one key only when they are the same list. */
+function layoutKey(...parts: readonly unknown[]): string {
+  return JSON.stringify(parts);
+}
+
+/** MEASURE's budget must be a positive whole number, and its first line's one from 1 to it. */
+function requireBudgets(measure: TreeMeasure): void {
   const width = measure.budget;
   const firstWidth = measure.firstLineBudget;
   if (!Number.isInteger(width) || width < 1) {
@@ -1151,65 +1254,216 @@ export function renderTreeHtml(
       `metaprompt tree: first-line budget must be an integer from 1 to ${String(width)}, got ${String(firstWidth)}`,
     );
   }
+}
+
+/** One branch row of a draw. */
+interface BranchDraw {
+  readonly branch: Branch;
+  readonly hasChildren: boolean;
+  readonly decor: TreeLineDecor | undefined;
+  /** The room its head line has: the first-line budget when it opens the tree. */
+  readonly firstWidth: number;
+  /** Its text as HTML, its citations of the tree's nodes marked. */
+  readonly body: () => string;
+  /** Its layout's key once wrapped, and once the tree is unwrappable. */
+  readonly wrappedKey: string;
+  readonly unwrappedKey: string;
+}
+
+/**
+ * Render TREE (served as a graph, frontend.v1.ProseTree) as wrapped tree lines
+ * within MEASURE's budget, row by row. Each output line is an `.mp-line` div
+ * carrying its structural prefix verbatim and its branch body with INLINE
+ * markdown applied (markdown.ts's inline pass, injected rather than imported so
+ * this module never depends back on markdown.ts). INLINE runs BEFORE the wrap,
+ * so the width a line is wrapped to is the width it draws. A node's code
+ * blocks are drawn beneath its head, opaque.
+ *
+ * Only the rows LAYOUTS does not hold are laid out, their pieces measured
+ * together; a row it holds costs a lookup and is answered as the very object
+ * the earlier draw answered.
+ *
+ * When a branch's prefix alone exceeds the budget the wrapper refuses (the tree
+ * is too deep for the width); the issue is surfaced through ONISSUE and the
+ * tree is rendered unwrapped from there on rather than not at all, so the
+ * reader still sees it.
+ */
+export function drawTreeRows(
+  tree: ProseTree,
+  inline: InlineMarkup,
+  measure: TreeMeasure,
+  onIssue?: TreeIssue,
+  options: TreeRenderOptions = {},
+  layouts: TreeLayouts = new TreeLayouts(),
+): DrawnRow[] {
+  requireBudgets(measure);
+  const { budget: width, unit } = measure;
+  const under = layoutKey(unit, width, measure.firstLineBudget, measure.basis);
+  const kept = layouts.kept(inline, under);
+  const rowsNow = new Map<string, RowLayout>();
+  const textsNow = new Map<string, InlineText>();
+
   const rows = layoutTree(tree, { rootGap: options.rootGap });
   const labels = new Set(rows.flatMap((row) => (row.kind === "branch" ? [row.branch.label.trimEnd()] : [])));
-  const marked: InlineMarkup = (escaped) => markReferences(inline(escaped), labels);
-  const items: TreeMeasureItem[] = [SPACE_ITEM];
-  for (const row of rows) if (row.kind === "branch") items.push(...branchItems(row.branch, marked));
-  const widthOf = measuredWidths(measure, items);
-  const measured = { widthOf, space: widthOf(SPACE_ITEM.kind, SPACE_ITEM.html) };
-  const parts: string[] = [];
-  let overflowCount = 0;
-  let unwrapped = false;
-  // Whether the next row drawn is the tree's first line, which has the
-  // first-line budget. A passed-through line (a header) or a code block is
-  // drawn as it arrived, and takes the first line all the same.
-  let first = true;
-  for (const row of rows) {
-    const opens = first;
-    first = false;
+  const textOf = (markdown: string): { cited: string; html: () => string } => {
+    let text = textsNow.get(markdown) ?? kept.texts.get(markdown);
+    if (text === undefined) {
+      const html = inline(escapeHtml(markdown));
+      text = { html, cited: citedLabels(html) };
+    }
+    textsNow.set(markdown, text);
+    const { html, cited } = text;
+    const here = cited.filter((label) => labels.has(label));
+    return { cited: here.join(" "), html: () => (here.length === 0 ? html : markReferences(html, labels)) };
+  };
+  // The layout KEY names: kept, laid out already by this draw, or made now.
+  const layoutOf = (key: string, make: () => RowLayout): RowLayout => {
+    const layout = rowsNow.get(key) ?? kept.rows.get(key) ?? make();
+    rowsNow.set(key, layout);
+    return layout;
+  };
+  const opaque = (html: string): RowLayout => ({ drawn: { html, nodes: 1 }, overflows: 0, pieces: [] });
+
+  // A passed-through line (a header) or a code block is drawn as it arrived,
+  // and takes the tree's first line all the same.
+  const planned: (RowLayout | BranchDraw)[] = rows.map((row, i) => {
     if (row.kind === "code") {
-      parts.push(renderFenceBlock(row.code, options.code));
-      continue;
+      const { body, language = "" } = row.code;
+      return layoutOf(layoutKey("code", options.code?.runControl === true, language, body), () => opaque(renderFenceBlock(row.code, options.code)));
     }
     if (row.kind === "raw") {
-      parts.push(renderRawLine({ prefix: "", body: marked(escapeHtml(row.text)), raw: true }));
-      continue;
+      const text = textOf(row.text);
+      return layoutOf(layoutKey("raw", text.cited, row.text), () => opaque(renderRawLine({ prefix: "", body: text.html(), raw: true })));
     }
-    let lines: RenderLine[];
-    let bodyWidths: number[];
-    try {
-      if (unwrapped) throw new TreeOverflowError("an earlier branch could not be wrapped");
-      const wrapped = wrapBranch(row.branch, width, row.hasChildren, marked, measured, opens ? firstWidth : width);
-      lines = wrapped.lines;
-      bodyWidths = wrapped.bodyWidths;
-      overflowCount += wrapped.overflows.length;
-    } catch (err) {
-      if (!(err instanceof TreeOverflowError)) throw err;
-      if (!unwrapped && onIssue) {
-        onIssue(log.message("a metaprompt tree could not be wrapped to the column limit and is rendered as it arrived"), {
-          operation: "feed.cards.response.tree-unwrappable",
-          width,
-          error: err.message,
-        });
-      }
-      unwrapped = true;
-      const body = branchBody(row.branch, marked);
-      lines = [{ prefix: row.branch.prefix, label: row.branch.label, body, raw: false }];
-      bodyWidths = [widthOf("text", pieceHtml(body))];
-    }
-    const node: NodeLines = { label: row.branch.label.trimEnd(), decor: options.decorate?.(row.node) };
-    const geometry = branchGeometry(row.branch, widthOf, measure.unit);
-    parts.push(lines.map((l, i) => renderLine(l, node, geometry, bodyWidths[i])).join(""));
+    const { branch, hasChildren } = row;
+    const text = textOf(branch.body);
+    const decor = options.decorate?.(row.node);
+    const own = [branch.prefix, branch.label, hasChildren, decor ?? null, text.cited, branch.body];
+    return {
+      branch,
+      hasChildren,
+      decor,
+      firstWidth: i === 0 ? measure.firstLineBudget : width,
+      body: text.html,
+      wrappedKey: layoutKey("branch", i === 0, ...own),
+      unwrappedKey: layoutKey("unwrapped", ...own),
+    };
+  });
+
+  const branches = planned.filter((row): row is BranchDraw => "branch" in row);
+  const pieces = new MeasuredPieces(measure);
+  const { widthOf } = pieces;
+  const fresh = branches
+    .filter((row) => !kept.rows.has(row.wrappedKey) && !kept.rows.has(row.unwrappedKey))
+    .map((row) => ({ row, atoms: tokenize(row.body(), false) }));
+  const atomsOf = new Map(fresh.map(({ row, atoms }) => [row, atoms]));
+  pieces.ensure([
+    SPACE_ITEM,
+    ...branches.flatMap(({ branch }) => [railsItem(branch), labelItem(branch)]),
+    ...fresh.flatMap(({ atoms }) => atoms.map((atom) => textItem(atomRaw(atom)))),
+  ]);
+  const space = widthOf(SPACE_ITEM.kind, SPACE_ITEM.html);
+  const geometryOf = (branch: Branch): BranchGeometry => {
+    const [rails, label] = [railsItem(branch), labelItem(branch)];
+    return { labelAt: widthOf(rails.kind, rails.html), labelWidth: widthOf(label.kind, label.html), unit };
+  };
+  const prefixWidthOf = (branch: Branch): number => {
+    const { labelAt, labelWidth } = geometryOf(branch);
+    return labelAt + labelWidth;
+  };
+
+  // THE FIRST BRANCH WHOSE PREFIX LEAVES A LINE NO ROOM ends the wrapping:
+  // that branch and every one after it is drawn unwrapped.
+  const refused = branches.findIndex(({ branch, firstWidth }) => Math.min(width, firstWidth) - prefixWidthOf(branch) <= 0);
+  const wrapped = refused < 0 ? branches : branches.slice(0, refused);
+  const unwrapped = refused < 0 ? [] : branches.slice(refused);
+  if (refused >= 0 && onIssue) {
+    const { branch, firstWidth } = branches[refused];
+    onIssue(log.message("a metaprompt tree could not be wrapped to the column limit and is rendered as it arrived"), {
+      operation: "feed.cards.response.tree-unwrappable",
+      width,
+      error: prefixOverflow(branch, prefixWidthOf(branch), Math.min(width, firstWidth)).message,
+    });
   }
-  if (onIssue && overflowCount > 0) {
+
+  // THE ROWS LAID OUT NOW, each with the pieces the wrap may break it into:
+  // its atoms, then the words of an atom, then the characters of a word, that
+  // is too wide for a whole line or would be at the measure's reach.
+  const wrapping = wrapped
+    .filter((row) => !kept.rows.has(row.wrappedKey))
+    .map((row) => {
+      const atoms = atomsOf.get(row) ?? tokenize(row.body(), false);
+      const items = [railsItem(row.branch), labelItem(row.branch), ...atoms.map((atom) => textItem(atomRaw(atom)))];
+      const prefixWidth = prefixWidthOf(row.branch);
+      return { row, atoms, items, prefixWidth, limit: Math.min(width - prefixWidth, width / measure.reach - prefixWidth) };
+    });
+  pieces.ensure(wrapping.flatMap(({ items }) => items));
+  for (const partsOf of [wordItems, characterItems]) {
+    for (const each of wrapping) each.items.push(...partsOf(each.atoms, each.limit, widthOf));
+    pieces.ensure(wrapping.flatMap(({ items }) => items));
+  }
+  for (const { row, atoms, items, prefixWidth } of wrapping) {
+    layoutOf(row.wrappedKey, () => {
+      const { lines, overflows, bodyWidths } = wrapBranch(row.branch, atoms, row.hasChildren, {
+        prefixWidth,
+        width,
+        firstWidth: row.firstWidth,
+        space,
+        widthOf,
+      });
+      return { drawn: drawLines(row, lines, bodyWidths, geometryOf(row.branch)), overflows: overflows.length, pieces: items.map(pieceKey) };
+    });
+  }
+  const whole = unwrapped.filter((row) => !kept.rows.has(row.unwrappedKey)).map((row) => ({ row, item: textItem(row.body()) }));
+  pieces.ensure(whole.map(({ item }) => item));
+  for (const { row, item } of whole) {
+    const { branch } = row;
+    const line: RenderLine = { prefix: branch.prefix, label: branch.label, body: row.body(), raw: false };
+    layoutOf(row.unwrappedKey, () => ({
+      drawn: drawLines(row, [line], [widthOf(item.kind, item.html)], geometryOf(branch)),
+      overflows: 0,
+      pieces: [railsItem(branch), labelItem(branch), item].map(pieceKey),
+    }));
+  }
+
+  const isWrapped = new Set(wrapped);
+  const drawn = planned.map((row) => {
+    if (!("branch" in row)) return row;
+    const key = isWrapped.has(row) ? row.wrappedKey : row.unwrappedKey;
+    return layoutOf(key, () => measureBroke("a branch was drawn that was never laid out", { key }));
+  });
+  layouts.keep(inline, under, rowsNow, textsNow);
+  const overflows = drawn.reduce((total, row) => total + row.overflows, 0);
+  if (onIssue && overflows > 0) {
     onIssue(log.message("a metaprompt tree holds words wider than the column limit; served wider, never truncated"), {
       operation: "feed.cards.response.tree-overflow",
       width,
-      overflows: overflowCount,
+      overflows,
     });
   }
-  return parts.join("");
+  return drawn.map((row) => row.drawn);
+}
+
+/** `drawTreeRows`' rows as one string of HTML. */
+export function rowsHtml(rows: readonly DrawnRow[]): string {
+  return rows.map((row) => row.html).join("");
+}
+
+/** TREE as one string of HTML, laid out afresh (`drawTreeRows`). */
+export function renderTreeHtml(
+  tree: ProseTree,
+  inline: InlineMarkup,
+  measure: TreeMeasure,
+  onIssue?: TreeIssue,
+  options: TreeRenderOptions = {},
+): string {
+  return rowsHtml(drawTreeRows(tree, inline, measure, onIssue, options));
+}
+
+/** ROW's LINES drawn, each BODYWIDTHS wide past its prefix. */
+function drawLines(row: BranchDraw, lines: readonly RenderLine[], bodyWidths: readonly number[], geometry: BranchGeometry): DrawnRow {
+  const node: NodeLines = { label: row.branch.label.trimEnd(), decor: row.decor };
+  return { html: lines.map((line, i) => renderLine(line, node, geometry, bodyWidths[i])).join(""), nodes: lines.length };
 }
 
 /**
@@ -1249,22 +1503,18 @@ interface NodeLines {
   decor: TreeLineDecor | undefined;
 }
 
-/** Where a branch's lines draw their label and text, in the measure's UNIT. */
+/**
+ * Where a branch's lines draw their label and text, in the measure's UNIT.
+ * Every line of a branch shares it: a wrap line's rails are as many monospace
+ * segments as its head line's, so they draw as wide, and its pad is as wide as
+ * the head line's label.
+ */
 interface BranchGeometry {
   /** Where the label starts: past the rails. */
   readonly labelAt: number;
   /** The label's width, with the space after it: the width a wrap line's pad takes. */
   readonly labelWidth: number;
   readonly unit: TreeMeasure["unit"];
-}
-
-/**
- * BRANCH's geometry, measured by WIDTHOF. Every line of a branch shares it: a
- * wrap line's rails are as many monospace segments as its head line's, so they
- * draw as wide, and its pad is as wide as the head line's label.
- */
-function branchGeometry(branch: Branch, widthOf: WidthOf, unit: TreeMeasure["unit"]): BranchGeometry {
-  return { labelAt: railsWidth(branch, widthOf), labelWidth: labelWidth(branch, widthOf), unit };
 }
 
 /** The attribute a branch's head line carries: where its label starts, as a CSS length. */
@@ -1381,7 +1631,7 @@ const UNCITED_TAG_RE = /^<(\/?)(code|a)\b/iu;
  * added parentheses do, which is why this runs inside the width
  * measurement.
  */
-export function markReferences(html: string, labels: ReadonlySet<string>): string {
+export function markReferences(html: string, labels: Pick<ReadonlySet<string>, "has">): string {
   let uncited = 0;
   return html
     .split(/(<[^>]*>)/u)
@@ -1407,6 +1657,18 @@ export function markReferences(html: string, labels: ReadonlySet<string>): strin
     .join("");
 }
 
+/** Every label HTML cites or writes bare, whether or not a node bears it: each label `markReferences` looks up. */
+export function citedLabels(html: string): string[] {
+  const cited = new Set<string>();
+  markReferences(html, {
+    has: (label) => {
+      cited.add(label);
+      return false;
+    },
+  });
+  return [...cited];
+}
+
 /**
  * Draw every character the width model counts as two columns inside a
  * `WIDE_CHAR_CLASS` box, so the drawn width equals the counted width.
@@ -1426,6 +1688,7 @@ export function boxWideChars(html: string): string {
 
 /** boxWideChars over one run of text that carries no tag. */
 function boxWideText(text: string): string {
+  if (!UNEVEN_WIDTH_RE.test(text)) return text;
   const chars = [...text];
   let out = "";
   let i = 0;

@@ -12,8 +12,8 @@ import {
   type ProseTree,
 } from "../../../proto/gen/ts/frontend/v1/prose_pb";
 import type { LengthResolver, SubtreeBox } from "../../src/feed/subtree-box.js";
-import { TREE_CLASS, TREE_NODE_ATTRIBUTE, renderTreeHtml, columnMeasure } from "../../src/metaprompt-tree.js";
-import { entryTreeHtml } from "../../src/feed/entry-tree.js";
+import { TREE_CLASS, TREE_NODE_ATTRIBUTE, renderTreeHtml, rowsHtml, columnMeasure } from "../../src/metaprompt-tree.js";
+import { drawEntryTreeRows } from "../../src/feed/entry-tree.js";
 import { inline } from "../../src/markdown.js";
 import { promptProse } from "../prose.js";
 
@@ -100,10 +100,15 @@ export function entryTreeOf(prompt: string): ProseEntryTree {
   return block.value;
 }
 
+/** PROMPT's entry tree drawn within 80 columns, as HTML. */
+export function entryTreeHtml(prompt: string): string {
+  return rowsHtml(drawEntryTreeRows(entryTreeOf(prompt), inline, columnMeasure(80)));
+}
+
 /** PROMPT's entry tree drawn within 80 columns, in a detached element. */
 export function drawnEntries(prompt: string): HTMLElement {
   const el = document.createElement("div");
-  el.innerHTML = entryTreeHtml(entryTreeOf(prompt), inline, columnMeasure(80));
+  el.innerHTML = entryTreeHtml(prompt);
   return el;
 }
 

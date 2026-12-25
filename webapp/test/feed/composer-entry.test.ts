@@ -11,6 +11,7 @@ import {
   COMPOSER_LEFT_PROPERTY,
   COMPOSER_RIGHT_PROPERTY,
   composerBoxGeometry,
+  composerEntryStandsIn,
   createComposerEntryHighlight,
   markComposerEntry,
 } from "../../src/feed/composer-entry.js";
@@ -18,7 +19,7 @@ import { TailFollow } from "../../src/scroll.js";
 import { BUBBLE_SCROLL_CLASS } from "../../src/feed/bubble-scroll.js";
 import { boxRect, settableScrollTop } from "../dom-rect.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
-import { captureLogRecords, forwardedRecord } from "../log-capture.js";
+import { captureLogRecords, forwardedRecord, forwardedRecords } from "../log-capture.js";
 import {
   boxedBy,
   drawnRow,
@@ -39,9 +40,12 @@ const noEntry = (): FeedComposerEntry => create(FeedComposerEntrySchema, { at: {
 const boxed = (el: HTMLElement): [string | null, string, string][] =>
   boxedBy(el, { className: COMPOSER_ENTRY_CLASS, leftProperty: COMPOSER_LEFT_PROPERTY, rightProperty: COMPOSER_RIGHT_PROPERTY });
 
-const highlight = createComposerEntryHighlight(document);
+let highlight = createComposerEntryHighlight(document);
 
+// A highlight of its own for each test: a first push always draws, so it takes
+// down whatever box the last test left standing.
 beforeEach(() => {
+  highlight = createComposerEntryHighlight(document);
   highlight.apply(noEntry());
 });
 
@@ -198,7 +202,61 @@ describe("the composer's box", () => {
     expect(() => highlight.apply(entry)).toThrow(MalformedView);
   });
 
-  it("records each push at info", async () => {
+  it("touches no row on a push restating the node", () => {
+    // Arrange: a line's box is taken off by hand, so a re-mark would show.
+    const row = drawnRow("r1", example);
+    highlight.apply(nodeEntry("r1", "1.1"));
+    lineOf(row, "1.1.1").classList.remove(COMPOSER_ENTRY_CLASS);
+    // Act
+    highlight.apply(nodeEntry("r1", "1.1"));
+    // Assert
+    expect(boxed(row).map(([node]) => node)).toEqual(["1.1"]);
+  });
+
+  it("touches no cited node's box on a push restating the node", () => {
+    // Arrange: a cited line's box is taken off by hand, so a re-mark would show.
+    const row = drawnRow("r1", citingTree);
+    highlight.apply(nodeEntry("r1", "1.1"));
+    lineOf(row, "1.2").classList.remove(COMPOSER_CITED_CLASS);
+    // Act
+    highlight.apply(nodeEntry("r1", "1.1"));
+    // Assert
+    expect(cited(row)).toEqual(["1.1.1"]);
+  });
+
+  it("is drawn by a new highlight's first push, whatever box stood before it", () => {
+    // Arrange
+    const row = drawnRow("r1", example);
+    highlight.apply(nodeEntry("r1", "1.1"));
+    // Act
+    createComposerEntryHighlight(document).apply(noEntry());
+    // Assert
+    expect(boxed(row)).toEqual([]);
+  });
+
+  it("boxes a row drawn after a push that only restated the node", () => {
+    // Arrange
+    highlight.apply(nodeEntry("r1", "1.1"));
+    highlight.apply(nodeEntry("r1", "1.1"));
+    // Act
+    const row = drawnRow("r1", example);
+    markComposerEntry(row, "r1");
+    // Assert
+    expect(boxed(row).map(([node]) => node)).toEqual(["1.1", "1.1.1"]);
+  });
+
+  it("records a push restating the node at debug alone", async () => {
+    // Arrange
+    highlight.apply(nodeEntry("r1", "1.1"));
+    const capture = captureLogRecords("debug");
+    // Act
+    highlight.apply(nodeEntry("r1", "1.1"));
+    // Assert
+    const records = await forwardedRecords(capture);
+    expect(records.map((record) => [record.operation, record.level.case])).toEqual([["feed.composer-entry.restated", "debug"]]);
+  });
+
+  it("records a push moving the box at info", async () => {
     // Arrange
     const capture = captureLogRecords();
     // Act
@@ -422,6 +480,17 @@ describe("the edit count of a push", () => {
     expect(announced).toBe(1);
   });
 
+  it("announces typing on a push restating the node", () => {
+    // Arrange
+    const fresh = createComposerEntryHighlight(document);
+    const at = nodeEntry("r1", "1.1").at;
+    fresh.apply(create(FeedComposerEntrySchema, { at, edits: 5n }));
+    // Act
+    fresh.apply(create(FeedComposerEntrySchema, { at, edits: 6n }));
+    // Assert
+    expect(announced).toBe(1);
+  });
+
   it("announces nothing when the count stands", () => {
     // Arrange
     const fresh = createComposerEntryHighlight(document);
@@ -430,5 +499,18 @@ describe("the edit count of a push", () => {
     fresh.apply(withEdits(5n));
     // Assert
     expect(announced).toBe(0);
+  });
+});
+
+describe("composerEntryStandsIn", () => {
+  it.each([
+    { name: "the row whose node the composer answers", entry: nodeEntry("r1", "1.1"), want: true },
+    { name: "another row", entry: nodeEntry("r2", "1.1"), want: false },
+    { name: "any row while the composer answers none", entry: noEntry(), want: false },
+  ])("answers $want for $name", ({ entry, want }) => {
+    // Arrange
+    highlight.apply(entry);
+    // Act + Assert
+    expect(composerEntryStandsIn("r1")).toBe(want);
   });
 });

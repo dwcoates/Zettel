@@ -3988,6 +3988,7 @@ type fakeLatencies struct {
 	restarts []restarttiming.Observation
 	editor   []observedLatency
 	stalls   []observedEditorStall
+	pages    []observedPageStall
 	memory   []runtimemetrics.EditorMemory
 }
 
@@ -4004,6 +4005,27 @@ func (f *fakeLatencies) ObserveEditorStall(kind runtimemetrics.LatencyKind, culp
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.stalls = append(f.stalls, observedEditorStall{kind: kind.Name, culprit: culprit, seconds: seconds})
+}
+
+// observedPageStall is one page stall recorded with its workspace and culprit.
+type observedPageStall struct {
+	workspace ids.WorkspaceID
+	kind      string
+	culprit   runtimemetrics.StallCulprit
+	seconds   float64
+}
+
+func (f *fakeLatencies) ObservePageStall(ws ids.WorkspaceID, kind runtimemetrics.LatencyKind, culprit runtimemetrics.StallCulprit, seconds float64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pages = append(f.pages, observedPageStall{workspace: ws, kind: kind.Name, culprit: culprit, seconds: seconds})
+}
+
+// pageStalls answers every page stall recorded.
+func (f *fakeLatencies) pageStalls() []observedPageStall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]observedPageStall(nil), f.pages...)
 }
 
 func (f *fakeLatencies) ObserveEditorMemory(m runtimemetrics.EditorMemory) {

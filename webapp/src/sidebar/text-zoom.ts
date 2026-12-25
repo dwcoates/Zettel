@@ -24,7 +24,7 @@ import { reportedUnary } from "../rpc/control-call.js";
 import type { DaemonContext } from "../rpc/context.js";
 import { requireMessage, unreachablePushArm } from "../rpc/strict.js";
 import { watchStream } from "../rpc/streams.js";
-import { nextFrame } from "../frame.js";
+import { pageFrame } from "../frame.js";
 import type { Presence } from "../presence.js";
 import { installPinchZoom } from "../pinch-zoom.js";
 import { applyTextScalePush, type TextScale } from "../text-scale.js";
@@ -63,7 +63,7 @@ export function installSidebarTextZoom(
   rail: HTMLElement,
   presence: Pick<Presence, "shown" | "embedded" | "onChange">,
 ): () => void {
-  const scale = createSidebarTextScale({ doc: rail.ownerDocument, presence, now: () => performance.now(), frame: nextFrame });
+  const scale = createSidebarTextScale({ doc: rail.ownerDocument, presence, now: () => performance.now(), frame: pageFrame("sidebar-text-scale") });
   const stream = watchStream<WatchSidebarTextScaleResponse>(ctx, {
     name: "WatchSidebarTextScale",
     schema: WatchSidebarTextScaleResponseSchema,

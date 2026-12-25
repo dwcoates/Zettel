@@ -5,11 +5,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { captureLogRecords, type LogCapture } from "../log-capture.js";
 import { STALL_THRESHOLD_MS } from "../../src/stall-probe.js";
+import { WorkLedger } from "../../src/work-ledger.js";
 import { CENSUS_EVERY_MS, installLoadCensus, summarize, type LoadCensus } from "../../src/host/load-census.js";
 
 let capture: LogCapture;
 let census: LoadCensus | null;
 let clock: number;
+let ledger: WorkLedger;
 let timers: { fn: () => void; at: number }[];
 let beat: ((sentAt: number) => void) | null;
 
@@ -52,12 +54,14 @@ function install(): void {
         beat = null;
       };
     },
+    ledger,
   });
 }
 
 beforeEach(() => {
   capture = captureLogRecords();
   clock = 0;
+  ledger = new WorkLedger(() => clock);
   timers = [];
   beat = null;
   census = null;
@@ -97,6 +101,23 @@ describe("the stall record", () => {
     expect(stalls[0]?.level).toBe("info");
     expect(stalls[0]?.blocked_ms).toBe(STALL_THRESHOLD_MS);
     expect(stalls[0]?.host).toBeDefined();
+  });
+
+  it("says what held the document", async () => {
+    // Arrange
+    install();
+
+    // Act
+    ledger.run(ledger.causeOf("editor", "show"), () => {
+      clock += STALL_THRESHOLD_MS;
+    });
+    beat?.(0);
+
+    // Assert
+    expect((await records("webhost.stall"))[0]).toMatchObject({
+      causes: [{ cause: "editor:show", ms: STALL_THRESHOLD_MS, count: 1, longest_ms: STALL_THRESHOLD_MS }],
+      unattributed_ms: 0,
+    });
   });
 });
 

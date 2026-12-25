@@ -59,3 +59,8 @@ export function applyRevealedNode(doc: Document, selection: FeedSelection): void
 export function markRevealedNode(rendered: HTMLElement, row: string): void {
   revealedBox.mark(rendered, row);
 }
+
+/** Whether `markRevealedNode` draws anything in the row ROW: the revealed node is in it. */
+export function revealedNodeStandsIn(row: string): boolean {
+  return revealedBox.standing()?.row === row;
+}

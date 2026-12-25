@@ -1,7 +1,8 @@
 // Run a callback every interval on a rescheduled one-shot timer. See src/every.ts.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { every, type After } from "../src/every.js";
+import { every, pageAfter, type After } from "../src/every.js";
+import { notedWork } from "./noted-work.js";
 
 /** A timer the test fires by hand. */
 function manualTimers(): { after: After; pending: () => number; fire: () => void } {
@@ -62,5 +63,37 @@ describe("every", () => {
 
     // Assert
     expect(timers.pending()).toBe(0);
+  });
+});
+
+describe("pageAfter", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("runs the callback once its time comes, noted under the timer's name", () => {
+    // Arrange
+    vi.useFakeTimers();
+    let runs = 0;
+    pageAfter("a test's")(() => void runs++, 50);
+
+    // Act
+    const noted = notedWork(() => vi.advanceTimersByTime(50));
+
+    // Assert
+    expect(runs).toBe(1);
+    expect(noted).toEqual(["timer:a test's"]);
+  });
+
+  it("runs nothing once cancelled", () => {
+    // Arrange
+    vi.useFakeTimers();
+    const fn = vi.fn();
+    const cancel = pageAfter("a test's")(fn, 50);
+
+    // Act
+    cancel();
+    vi.advanceTimersByTime(50);
+
+    // Assert
+    expect(fn).not.toHaveBeenCalled();
   });
 });

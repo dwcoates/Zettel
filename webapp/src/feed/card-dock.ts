@@ -25,6 +25,7 @@
  */
 import { createLogger } from "../log.js";
 import { pageMutationObserver, queryAll } from "../dom.js";
+import { asWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.feed.card-dock");
 
@@ -175,7 +176,7 @@ export function installCardDock(feed: HTMLElement, dock: HTMLElement, spec: Card
     for (const entry of fresh) spec.docked(entry.card, dock);
   };
 
-  const mutations = pageMutationObserver(feed.ownerDocument, sync);
+  const mutations = pageMutationObserver(feed.ownerDocument, asWork("observer", "card-dock", sync));
   const watch = {
     subtree: true,
     childList: true,

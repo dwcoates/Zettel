@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 // The stall probe's worker heartbeat. See src/stall-heartbeat.ts.
+import { runInNewContext } from "node:vm";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { workerHeartbeat } from "../src/stall-heartbeat.js";
@@ -35,6 +37,32 @@ afterEach(() => {
 });
 
 describe("workerHeartbeat", () => {
+  it("has the worker state its beats on its monotonic clock, which a host sleep never moves", () => {
+    // Arrange
+    const sources: string[] = [];
+    vi.stubGlobal(
+      "Blob",
+      class {
+        constructor(parts: string[]) {
+          sources.push(parts.join(""));
+        }
+      },
+    );
+    workerHeartbeat(250, () => undefined);
+    const posted: unknown[] = [];
+
+    // Act: the worker's own globals, its interval run once.
+    runInNewContext(sources[0], {
+      self: { name: "250" },
+      postMessage: (message: unknown) => posted.push(message),
+      setInterval: (beat: () => void) => beat(),
+      performance: { timeOrigin: 1_000_000, now: () => 42 },
+    });
+
+    // Assert
+    expect(posted).toEqual([1_000_042]);
+  });
+
   it("hands the worker its interval as its name", () => {
     // Arrange / Act
     workerHeartbeat(250, () => undefined);

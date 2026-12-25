@@ -36,6 +36,7 @@ import type { Ticker } from "./clock.js";
 import { createLogger } from "./log.js";
 import type { PageSeen } from "./page-seen.js";
 import { advanceReveal, type RevealPace } from "./reveal-pace.js";
+import { viewFrame } from "./frame.js";
 
 const log = createLogger("webapp.type-out");
 
@@ -73,7 +74,7 @@ export interface TypeOutSurface {
 /** Type SURFACE's text out from its resumed length to the whole. */
 export function typeOut(surface: TypeOutSurface): void {
   const { ctx, pace, operation, logContext, element } = surface;
-  const frame = globalThis.requestAnimationFrame?.bind(globalThis);
+  const frame = viewFrame(globalThis, "type-out");
   if (frame === undefined) {
     log.debug("no animation frame host; drawing the arriving text whole", {
       operation: `${operation}.no-frames`,

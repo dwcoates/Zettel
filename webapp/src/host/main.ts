@@ -21,7 +21,7 @@ import { WEBHOST_GATE_ID } from "./gate.js";
 import { WEBHOST_LOAD_ID } from "./load-button.js";
 import { WEBHOST_LOGIN_ID, WEBHOST_TOPBAR_ID } from "./topbar.js";
 import { installColorValues } from "../vocab.js";
-import { runQueuedCalls } from "./answers.js";
+import { asEditorCalls, runQueuedCalls } from "./answers.js";
 import type { WebhostRuntime } from "./document.js";
 import "./host.css";
 
@@ -88,9 +88,10 @@ export function startHost(doc: Document, win: Window, deps: StartHostDeps): Host
   // services installed: 2026-10-31. The logger is now the runtime's, made
   // before the host's code loaded.)
   (deps.startServices ?? startWebhostServices)(doc, win, host, runtime, { gate, load, topbar, login });
-  win.zettelHost = host;
+  const calls = asEditorCalls(host);
+  win.zettelHost = calls;
   const pending = win.__zettelHostPending;
   delete win.__zettelHostPending;
-  runQueuedCalls(pending, host);
-  return host;
+  runQueuedCalls(pending, calls);
+  return calls;
 }

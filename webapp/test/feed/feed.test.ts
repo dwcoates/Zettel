@@ -189,6 +189,11 @@ describe("mountFeed: opening the root feed", () => {
     const { h, channel } = liveRootHarness();
     mount(h);
     await settle();
+    // Arrange — a drawn row holding a line of the node.
+    const row = document.createElement("article");
+    row.setAttribute("data-feed-row", "r1");
+    row.innerHTML = `<div class="mp-tree"><div class="mp-line" data-node="3.1" data-label-at="4ch" data-text-end="9ch"><span class="mp-prefix"><span class="mp-connectors">└── </span><span class="mp-label">3.1</span> </span><span class="mp-content">x</span></div></div>`;
+    document.body.append(row);
     // Act — a composer-entry frame (no row of its own).
     channel.push(
       create(WatchFeedResponseSchema, {
@@ -196,13 +201,7 @@ describe("mountFeed: opening the root feed", () => {
       }),
     );
     await settle();
-    // Assert — a line of that node drawn in that row is boxed.
-    const row = document.createElement("article");
-    row.setAttribute("data-feed-row", "r1");
-    row.innerHTML = `<div class="mp-tree"><div class="mp-line" data-node="3.1" data-label-at="4ch" data-text-end="9ch"><span class="mp-prefix"><span class="mp-connectors">└── </span><span class="mp-label">3.1</span> </span><span class="mp-content">x</span></div></div>`;
-    document.body.append(row);
-    channel.push(create(WatchFeedResponseSchema, { composerEntry: { at: { case: "node", value: { row: { value: "r1" }, label: "3.1" } } } }));
-    await settle();
+    // Assert — the line is boxed.
     expect(row.querySelector(`.${COMPOSER_ENTRY_CLASS}`)).not.toBeNull();
   });
 

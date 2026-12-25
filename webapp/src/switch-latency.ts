@@ -21,9 +21,10 @@
 import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import { CONVERSATION_DRAWN_ATTRIBUTE } from "./feed/conversation-drawn.js";
 import { pageMutationObserver } from "./dom.js";
-import { nextFrame } from "./frame.js";
+import { pageFrame } from "./frame.js";
 import type { Presence } from "./presence.js";
 import { recordWallLatency, type RecordLatency } from "./wall-latency.js";
+import { asWork } from "./work-ledger.js";
 
 export type { RecordLatency } from "./wall-latency.js";
 
@@ -47,18 +48,18 @@ export function pageSwitchLatencyEnv(doc: Document): SwitchLatencyEnv {
   return {
     wallNow: () => Date.now(),
     monoNow: () => performance.now(),
-    frame: nextFrame,
+    frame: pageFrame("switch-latency"),
     drawn,
     onDrawn(fn) {
       if (drawn()) {
         fn();
         return () => undefined;
       }
-      const watch = pageMutationObserver(doc, () => {
+      const watch = pageMutationObserver(doc, asWork("observer", "conversation-drawn", () => {
         if (!drawn()) return;
         watch.disconnect();
         fn();
-      });
+      }));
       watch.observe(doc.documentElement, { attributes: true, attributeFilter: [CONVERSATION_DRAWN_ATTRIBUTE] });
       return () => watch.disconnect();
     },

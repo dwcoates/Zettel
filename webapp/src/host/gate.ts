@@ -35,6 +35,7 @@ import { stopTicking } from "../feed/ticking.js";
 import { createLogger } from "../log.js";
 import type { PageSeen } from "../page-seen.js";
 import type { AppContext, DaemonContext } from "../rpc/context.js";
+import { asWork } from "../work-ledger.js";
 
 const log = createLogger("webapp.host.gate");
 
@@ -130,7 +131,7 @@ export function createWebhostGate(env: WebhostGateEnv): WebhostGate {
   const stopWatch = (
     env.watchSize ??
     ((target: Element, fn: () => void) => {
-      const watch = new ResizeObserver(fn);
+      const watch = new ResizeObserver(asWork("observer", "gate-size", fn));
       watch.observe(target);
       return () => watch.disconnect();
     })

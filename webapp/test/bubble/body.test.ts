@@ -4,7 +4,7 @@
  * document, the cap measurement a metaprompt tree wraps to, and its refusals.
  */
 import { columnMeasure, visibleWidth } from "../../src/metaprompt-tree.js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   BODY_INVARIANT,
   BUBBLE_BODY_TAG,
@@ -36,7 +36,11 @@ import {
   proseNeedsWidth,
   revealSlot,
   slotText,
+  slotTextLength,
   whenSlotPainted,
+  KeptProse,
+  proseBlocks,
+  markSlotByLine,
   type BubbleBody,
 } from "../../src/bubble/body.js";
 import { drawBubble } from "../../src/bubble/draw.js";
@@ -569,6 +573,47 @@ describe("proseHtml", () => {
   });
 });
 
+describe("proseBlocks over what a slot kept", () => {
+  /** The HTML each block of BLOCKS is. */
+  const html = (blocks: ReturnType<typeof proseBlocks>): string[] =>
+    blocks.map((block) => (block.container === null ? block.html : block.rows.map((row) => row.html).join("")));
+  const columns = () => columnMeasure(80);
+
+  it("answers a tree's very rows when nothing changed", () => {
+    // Arrange
+    const kept = new KeptProse();
+    const [first] = proseBlocks(treeProse(TREE), columns, {}, kept);
+    // Act
+    const [again] = proseBlocks(treeProse(TREE), columns, {}, kept);
+    // Assert
+    expect([first, again].map((block) => (block.container === null ? null : block.rows[0]))).toEqual([expect.anything(), expect.anything()]);
+    expect(again.container !== null && first.container !== null && again.rows[0] === first.rows[0]).toBe(true);
+  });
+
+  it.each([
+    { name: "its markdown changed", next: plainProse("```bash\npwd\n```"), code: {} },
+    { name: "its run control is offered", next: plainProse("```bash\nls\n```"), code: { runControl: true } },
+  ])("draws a plain block again when $name", ({ next, code }) => {
+    // Arrange
+    const kept = new KeptProse();
+    proseBlocks(plainProse("```bash\nls\n```"), columns, {}, kept);
+    // Act
+    const drawn = proseBlocks(next, columns, code, kept);
+    // Assert
+    expect(html(drawn)).toEqual(html(proseBlocks(next, columns, code)));
+  });
+
+  it("holds no piece of a tree the last draw did not draw", () => {
+    // Arrange
+    const kept = new KeptProse();
+    proseBlocks(treeProse(TREE), columns, {}, kept);
+    // Act
+    proseBlocks(plainProse("text"), columns, {}, kept);
+    // Assert
+    expect(kept.pieces().size).toBe(0);
+  });
+});
+
 describe("proseCharacters", () => {
   it("counts the characters of the served source", () => {
     // Act + Assert
@@ -881,6 +926,224 @@ describe("the measure a tree wraps by, kept in a slot's piece widths", () => {
   });
 });
 
+describe("the measure a tree wraps by, asked for a piece its slot kept", () => {
+  useTreeLayout();
+  afterEach(() => {
+    document.documentElement.style.removeProperty(FEED_TEXT_SCALE_PROPERTY);
+  });
+  const PIECE = [{ kind: "text" as const, html: "abcd" }];
+
+  it("answers a piece kept at the scale measured now without a probe", () => {
+    // Arrange
+    applyFeedTextScale(1.25);
+    const body = stageBody();
+    const known: PieceWidths = new Map([["text\u0000abcd", { px: 31, scale: 1.25 }]]);
+    let widths: number[] = [];
+    // Act
+    const probed = probedDuring(() => {
+      widths = treeMeasure(body, 742, 742, undefined, known).widths(PIECE);
+    });
+    // Assert
+    expect([widths, probed]).toEqual([[31], 0]);
+  });
+
+  it("probes a piece kept at another scale again, and keeps its new width", () => {
+    // Arrange
+    applyFeedTextScale(1.25);
+    const body = stageBody();
+    const known: PieceWidths = new Map([["text\u0000abcd", { px: 31, scale: 1 }]]);
+    // Act
+    const widths = treeMeasure(body, 742, 742, undefined, known).widths(PIECE);
+    // Assert
+    expect([widths, [...known.values()]]).toEqual([[32], [{ px: 32, scale: 1.25 }]]);
+  });
+
+  it("says another basis for another face", () => {
+    // Arrange
+    const body = stageBody();
+    const basis = (face: string): string => treeMeasure(body, 742, 742, undefined, new Map(), face).basis;
+    // Act + Assert
+    expect([basis("a") === basis("a"), basis("a") === basis("b")]).toEqual([true, false]);
+  });
+
+  it("says another basis for another scale", () => {
+    // Arrange
+    const body = stageBody();
+    const before = treeMeasure(body, 742).basis;
+    // Act
+    applyFeedTextScale(1.5);
+    // Assert
+    expect(treeMeasure(body, 742).basis).not.toBe(before);
+  });
+
+  it("says another basis for widths a pinch scales, at the very scale they were measured at", () => {
+    // Arrange
+    applyFeedTextScale(1);
+    const body = stageBody();
+    const landed = treeMeasure(body, 742).basis;
+    const pinch = pinchPage();
+    // Act
+    const live = treeMeasure(body, 742).basis;
+    pinch.hold.end();
+    // Assert
+    expect(live).not.toBe(landed);
+  });
+
+  it("reaches as far as the widest pinch would draw", () => {
+    // Arrange — pinchPage gives the page a range up to 3.
+    pinchPage().hold.end();
+    applyFeedTextScale(1.5);
+    // Act + Assert
+    expect(treeMeasure(stageBody(), 742).reach).toBe(2);
+  });
+});
+
+describe("a repaint of a slot that keeps its tree's pieces", () => {
+  const staged = useTreeLayout();
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.documentElement.style.removeProperty("font-size");
+  });
+
+  /** PROSE painted in a mounted bubble, and what paints another over it. */
+  function painted(first: ParsedProse, setUp: (slot: HTMLElement) => void = () => undefined): { bubble: HTMLElement; paint: (next: ParsedProse) => number } {
+    const slotFor = (served: ParsedProse): HTMLElement => {
+      const slot = markdownSlot("prose", served);
+      setUp(slot);
+      return slot;
+    };
+    const { bubble, body } = drawBubble({ role: "response", variant: "response", content: [slotFor(first)], capLines: "feed" });
+    mount(bubble);
+    return { bubble, paint: (next) => probedDuring(() => paintBody(body, [slotFor(next)])) };
+  }
+
+  /** A tree of one root holding TEXT. */
+  const rooted = (text: string): ParsedProse =>
+    create(ParsedProseSchema, {
+      source: { markdown: text },
+      blocks: [
+        {
+          block: {
+            case: "tree",
+            value: { nodes: [{ id: { index: 0 }, label: { text: "1" }, text: { markdown: text }, place: { case: "root", value: {} } }] },
+          },
+        },
+      ],
+    });
+
+  it("measures nothing when nothing changed", () => {
+    // Arrange
+    const { paint } = painted(rooted("alpha beta"));
+    // Act + Assert
+    expect(paint(rooted("alpha beta"))).toBe(0);
+  });
+
+  it("measures only the words a push brought", () => {
+    // Arrange
+    const { paint } = painted(rooted("alpha beta"));
+    // Act + Assert
+    expect(paint(rooted("alpha beta gamma"))).toBe(1);
+  });
+
+  it.each<{ name: string; move: (bubble: HTMLElement) => void }>([
+    { name: "the bubble's classes", move: (bubble) => bubble.classList.add("another-face") },
+    { name: "the root's font size", move: () => document.documentElement.style.setProperty("font-size", "20px") },
+    { name: "the device's pixels", move: () => vi.stubGlobal("devicePixelRatio", 3) },
+    ...[
+      ["font-family", "serif"],
+      ["font-weight", "700"],
+      ["font-style", "italic"],
+      ["letter-spacing", "2px"],
+      ["word-spacing", "2px"],
+      ["--bubble-base-font-rem", "2"],
+    ].map(([property, value]) => ({
+      name: `the ${property} the body hands down`,
+      move: (bubble: HTMLElement) => bubble.querySelector<HTMLElement>(BUBBLE_BODY_TAG)?.style.setProperty(property, value),
+    })),
+  ])("measures every piece again once $name changed", ({ move }) => {
+    // Arrange — the space, the rails, the label and the word.
+    const { bubble, paint } = painted(rooted("alpha"));
+    // Act
+    move(bubble);
+    // Assert
+    expect(paint(rooted("alpha"))).toBe(4);
+  });
+
+  it("measures every piece again once the page's fonts arrived", () => {
+    // Arrange — a fresh page that loads fonts, which jsdom's does not.
+    tearDownPage();
+    const fonts = new EventTarget();
+    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+    onTestFinished(() => {
+      Reflect.deleteProperty(document, "fonts");
+      tearDownPage();
+    });
+    const { paint } = painted(rooted("alpha"));
+    // Act
+    fonts.dispatchEvent(new Event("loadingdone"));
+    // Assert
+    expect(paint(rooted("alpha"))).toBe(4);
+  });
+
+  it("wraps to the widths its text draws once its face changed", () => {
+    // Arrange
+    const { bubble, paint } = painted(treeProse(WIDE_TREE));
+    // Act
+    staged.layout.charPx = 12;
+    bubble.classList.add("another-face");
+    paint(treeProse(WIDE_TREE));
+    // Assert
+    expect(Math.max(...treeLineWidths(bubble)) <= stagedCols(staged.layout)).toBe(true);
+  });
+
+  it("measures every piece again under another piece mark", () => {
+    // Arrange
+    let mark = (): void => undefined;
+    const { paint } = painted(rooted("alpha"), (slot) => measureSlotPiecesMarked(slot, mark));
+    // Act
+    mark = (): void => undefined;
+    // Assert
+    expect(paint(rooted("alpha"))).toBe(4);
+  });
+
+  it("measures every piece again once what its piece mark reads is another", () => {
+    // Arrange
+    let targets = {};
+    const mark = (): void => undefined;
+    const { paint } = painted(rooted("alpha"), (slot) => measureSlotPiecesMarked(slot, mark, () => targets));
+    // Act
+    targets = {};
+    // Assert
+    expect(paint(rooted("alpha"))).toBe(4);
+  });
+
+  it("measures nothing again while what its piece mark reads stands", () => {
+    // Arrange
+    const targets = {};
+    const mark = (): void => undefined;
+    const { paint } = painted(rooted("alpha"), (slot) => measureSlotPiecesMarked(slot, mark, () => targets));
+    // Act + Assert
+    expect(paint(rooted("alpha"))).toBe(0);
+  });
+
+  it("measures every piece again when a repaint says the marks draw something else", () => {
+    // Arrange
+    const { bubble } = painted(rooted("alpha"), (slot) => measureSlotPiecesMarked(slot, () => undefined));
+    const slot = bubble.querySelector<HTMLElement>(".prose")!;
+    // Act + Assert
+    expect(probedDuring(() => repaintSlot(slot))).toBe(4);
+  });
+
+  it("drops the pieces its trees no longer draw once it holds twice what it drew", () => {
+    // Arrange — 300 words, then a push that draws 400 others in their place.
+    const words = (stem: string, count: number): string => Array.from({ length: count }, (_, i) => `${stem}${i}`).join(" ");
+    const { paint } = painted(rooted(words("first", 300)));
+    paint(rooted(words("second", 400)));
+    // Act + Assert — the 300 dropped are measured again.
+    expect(paint(rooted(words("first", 300)))).toBe(300);
+  });
+});
+
 describe("scaledPx", () => {
   it.each([
     { name: "grows a width with a larger scale", measured: { px: 32, scale: 1 }, scale: 1.5, want: 48 },
@@ -962,6 +1225,19 @@ describe("a painted tree while a pinch draws the scale live", () => {
     pinch!.frame();
     // Assert
     expect(slot.innerHTML).toBe(painted);
+  });
+
+  it("reads no style of the page on a pinch's frame", () => {
+    // Arrange
+    const { body } = paintedWide();
+    fireIntersection(body, true);
+    const read = vi.spyOn(window, "getComputedStyle");
+    onTestFinished(() => read.mockRestore());
+    // Act
+    pinch!.hold.draw(1.5);
+    pinch!.frame();
+    // Assert
+    expect(read).not.toHaveBeenCalled();
   });
 
   it("re-wraps a tree that comes into view mid-pinch", () => {
@@ -1109,6 +1385,31 @@ describe("a slot holding a tree paints once the bubble is laid out", () => {
     expect(slot.querySelector(".mp-tree")).not.toBeNull();
   });
 
+  it("tries a waiting paint again when it threw once the bubble was laid out", () => {
+    // Arrange: the tree is painted, then waits for a marked repaint while hidden.
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame"] });
+    const { bubble, slot } = slotted(TREE);
+    const column = mount(bubble);
+    let broken = true;
+    const mark = vi.fn(() => {
+      if (broken) throw new Error("the mark cannot draw");
+    });
+    addSlotMark(slot, mark);
+    bubble.hidden = true;
+    repaintSlot(slot);
+    bubble.hidden = false;
+    fireResize(column);
+    expect(() => vi.runOnlyPendingTimers()).toThrow("the mark cannot draw");
+    broken = false;
+    mark.mockClear();
+    // Act: the column resizes by nothing, so only an owed paint draws.
+    fireResize(column);
+    vi.runOnlyPendingTimers();
+    vi.useRealTimers();
+    // Assert
+    expect(mark).toHaveBeenCalledOnce();
+  });
+
   it("records the deferral at debug", async () => {
     // Arrange
     const capture = captureLogRecords("debug");
@@ -1224,6 +1525,23 @@ describe("slotText", () => {
     const text = slotText(slot as HTMLElement);
     // Assert
     expect(text?.trim()).toBe("hello world");
+  });
+});
+
+describe("slotTextLength", () => {
+  it("answers nothing before the slot paints", () => {
+    // Act + Assert
+    expect(slotTextLength(markdownSlot("prose", plainProse("abc")))).toBeUndefined();
+  });
+
+  it("answers the whole text's length while the slot is cut", () => {
+    // Arrange
+    const body = createBubbleBody();
+    const [slot] = paintBody(body, [markdownSlot("prose", plainProse("**one** two"))]) as HTMLElement[];
+    // Act
+    revealSlot(body, slot, 2);
+    // Assert
+    expect(slotTextLength(slot)).toBe(slotText(slot)?.length);
   });
 });
 
@@ -1436,6 +1754,33 @@ describe("addSlotMark", () => {
     expect(order).toEqual(["own", "added"]);
   });
 
+  it("runs only on a paint it says it draws on", () => {
+    // Arrange
+    let draws = false;
+    let runs = 0;
+    const slot = markdownSlot("prose", plainProse("hi"));
+    addSlotMark(slot, () => runs++, () => draws);
+    const live = paintAlone(slot);
+    const idle = runs;
+    // Act
+    draws = true;
+    repaintSlot(live);
+    // Assert
+    expect([idle, runs]).toEqual([0, 1]);
+  });
+
+  it("is dropped when the repainting slot carries none", () => {
+    // Arrange
+    const body = createBubbleBody();
+    const marked = markdownSlot("prose", plainProse("hi"));
+    addSlotMark(marked, (rendered) => rendered.querySelector("p")?.setAttribute("data-added", ""));
+    paintBody(body, [marked]);
+    // Act
+    const [live] = paintBody(body, [markdownSlot("prose", plainProse("hi"))]) as HTMLElement[];
+    // Assert
+    expect(live.querySelector("[data-added]")).toBeNull();
+  });
+
   it("is carried to the live slot by a repaint in place", () => {
     // Arrange
     const body = createBubbleBody();
@@ -1467,6 +1812,48 @@ describe("addSlotMark", () => {
  * drawn in place of a smaller code span does, so the wrap must fit each line
  * at the widths the mark draws.
  */
+describe("markSlotByLine", () => {
+  useTreeLayout();
+
+  /** What each run of a slot's own mark was handed over two paints of a tree, its last branch cut short in the first. */
+  function markedOver(byLine: boolean): string[] {
+    const runs: string[] = [];
+    const slotFor = (text: string): HTMLElement => {
+      const slot = markdownSlot("prose", treeProse(text), (rendered) => {
+        runs.push([...rendered.querySelectorAll(".mp-label")].map((label) => label.textContent).join(" "));
+      });
+      if (byLine) markSlotByLine(slot);
+      return slot;
+    };
+    const { bubble, body } = drawBubble({ role: "response", variant: "response", content: [slotFor(FITTING_TREE)], capLines: "feed" });
+    mount(bubble);
+    paintBody(body, [slotFor(FITTING_TREE)]);
+    return runs;
+  }
+
+  it("runs a mark over the whole slot on every paint until it is said", () => {
+    // Act + Assert
+    expect(markedOver(false)).toEqual(["1 1.1 1.2", "1 1.1 1.2"]);
+  });
+
+  it("runs it over nothing on a paint that changed no line once it is", () => {
+    // Act + Assert
+    expect(markedOver(true)).toEqual(["1 1.1 1.2"]);
+  });
+
+  it("refuses an element that is not a markdown slot, recording it through the canonical logger", async () => {
+    // Arrange
+    const capture = captureLogRecords();
+    const el = document.createElement("div");
+    el.className = "not-a-slot";
+    // Act
+    expect(() => markSlotByLine(el)).toThrow(/bubble body invariant/);
+    // Assert
+    const record = await forwardedRecord(capture, BODY_INVARIANT);
+    expect([record.level.case, record.context?.slot]).toEqual(["error", "not-a-slot"]);
+  });
+});
+
 describe("measureSlotPiecesMarked", () => {
   const staged = useTreeLayout();
   /** A branch whose code span opens a run of short words far past the budget. */
@@ -1550,6 +1937,23 @@ describe("repaintSlot", () => {
     repaintSlot(live as HTMLElement);
     // Assert
     expect(marks).toBe(2);
+  });
+
+  it("marks every line again, though the slot is marked by line and its source stands", () => {
+    // Arrange
+    let word = "before";
+    const slot = markdownSlot("prose", plainProse("a\n\nb"), (rendered) => {
+      for (const p of rendered.querySelectorAll("p")) p.setAttribute("data-word", word);
+    });
+    markSlotByLine(slot);
+    const body = createBubbleBody();
+    document.body.append(body);
+    const [live] = paintBody(body, [slot]) as HTMLElement[];
+    // Act
+    word = "after";
+    repaintSlot(live);
+    // Assert
+    expect([...live.querySelectorAll("p")].map((p) => p.getAttribute("data-word"))).toEqual(["after", "after"]);
   });
 
   it("refuses a slot outside any bubble body, recording it through the canonical logger", async () => {

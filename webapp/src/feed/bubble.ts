@@ -81,6 +81,7 @@ import { refreshTitleFolds } from "./title-fold.js";
 import type { TailFollow } from "../scroll.js";
 import { queryAll } from "../dom.js";
 import { FEED_ROW_SELECTOR, feedRowOf } from "./row-id.js";
+import { pageAfter } from "../every.js";
 
 const log = createLogger("webapp.feed.bubble");
 
@@ -260,7 +261,8 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
   // the bubble is wanted open. A pinned merge bubble takes no click, so
   // without this a transport blip during a daemon handover left its head
   // saying "the daemon could not be reached" for good (2026-10-17).
-  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  const retryAfter = pageAfter("bubble-open-retry");
+  let cancelRetry: (() => void) | null = null;
   let retryMs = DEFAULT_BACKOFF_INITIAL_MS;
   const stopRetryOnRestore = opts.ctx.onLinkRestored(() => retryOpenNow());
   // The overlay drawn now, the key it was drawn for, and whether an answer
@@ -795,18 +797,18 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
 
   /** Try the failed open again after the backoff, unless one is already due. */
   function scheduleOpenRetry(): void {
-    if (disposed || !wantOpen || retryTimer !== null) return;
+    if (disposed || !wantOpen || cancelRetry !== null) return;
     const delay = retryMs;
     retryMs = Math.min(retryMs * 2, DEFAULT_BACKOFF_MAX_MS);
-    retryTimer = setTimeout(() => {
-      retryTimer = null;
+    cancelRetry = retryAfter(() => {
+      cancelRetry = null;
       retryOpen("backoff", delay);
     }, delay);
   }
 
   /** The link came back: a retry that is due runs now. */
   function retryOpenNow(): void {
-    if (retryTimer === null) return;
+    if (cancelRetry === null) return;
     cancelOpenRetry();
     retryOpen("link_restored", 0);
   }
@@ -821,9 +823,8 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
   }
 
   function cancelOpenRetry(): void {
-    if (retryTimer === null) return;
-    clearTimeout(retryTimer);
-    retryTimer = null;
+    cancelRetry?.();
+    cancelRetry = null;
   }
 
   function dispose(): void {

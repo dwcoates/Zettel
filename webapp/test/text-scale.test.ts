@@ -126,3 +126,19 @@ describe("applyTextScalePush", () => {
     expect([hold === null, value(SURFACE.property)]).toEqual([false, "2"]);
   });
 });
+
+describe("maxScale", () => {
+  it("answers null until the daemon pushes a range", () => {
+    // Act + Assert
+    expect(scaleFor(SURFACE).maxScale()).toBeNull();
+  });
+
+  it("answers the pushed range's widest scale", () => {
+    // Arrange
+    const scale = scaleFor(SURFACE);
+    // Act
+    scale.setRange({ min: 0.5, max: 2.5 });
+    // Assert
+    expect(scale.maxScale()).toBe(2.5);
+  });
+});

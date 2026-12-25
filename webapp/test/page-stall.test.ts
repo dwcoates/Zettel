@@ -3,7 +3,6 @@
 // src/page-stall.ts.
 import { afterEach, describe, expect, it } from "vitest";
 
-import { ReportedLatencyKind } from "../../proto/gen/ts/zettel/v1/endpoint_report_latencies_pb";
 import {
   PAGE_STALL_FLOOR_MS,
   PAGE_STALL_INTERVAL_MS,
@@ -11,6 +10,7 @@ import {
   type PageStallEnv,
 } from "../src/page-stall.js";
 import { createPresence, type PresenceSource } from "../src/presence.js";
+import type { Attribution } from "../src/work-ledger.js";
 import { captureLogRecords, forwardedRecord } from "./log-capture.js";
 
 /** A clock and one interval timer a test drives. */
@@ -18,6 +18,8 @@ class FakeStallEnv implements PageStallEnv {
   clock = 0;
   tick: (() => void) | null = null;
   intervals: number[] = [];
+  /** The windows the sampler asked the ledger about. */
+  windows: [number, number][] = [];
 
   readonly now = (): number => this.clock;
   readonly every = (fn: () => void, ms: number): (() => void) => {
@@ -28,6 +30,18 @@ class FakeStallEnv implements PageStallEnv {
     };
   };
 
+  /** Every window was one stream's work, whole. */
+  readonly attribute = (from: number, until: number): Attribution => {
+    this.windows.push([from, until]);
+    const ms = until - from;
+    return {
+      windowMs: ms,
+      causes: [{ source: "stream", name: "WatchPage", ms, count: 1, longestMs: ms }],
+      unattributedMs: 0,
+      truncated: false,
+    };
+  };
+
   /** Advance the clock by MS and run the timer, if one runs. */
   runAfter(ms: number): void {
     this.clock += ms;
@@ -35,7 +49,8 @@ class FakeStallEnv implements PageStallEnv {
   }
 }
 
-type Recorded = [ReportedLatencyKind, number];
+/** A stall's seconds, and the kind of work it was reported under. */
+type Recorded = [number, string | undefined];
 
 let presence: PresenceSource | null = null;
 
@@ -47,7 +62,7 @@ afterEach(() => {
 function watched(env: FakeStallEnv, embedded = true): { presence: PresenceSource; recorded: Recorded[] } {
   presence = createPresence(document, embedded);
   const recorded: Recorded[] = [];
-  watchPageStall(presence, env, (kind, seconds) => recorded.push([kind, seconds]));
+  watchPageStall(presence, env, (seconds, culprit) => recorded.push([seconds, culprit.work.case]));
   return { presence, recorded };
 }
 
@@ -113,9 +128,35 @@ describe("watchPageStall", () => {
 
     // Assert
     expect(recorded).toEqual([
-      [ReportedLatencyKind.PAGE_STALL, PAGE_STALL_FLOOR_MS / 1000],
-      [ReportedLatencyKind.PAGE_STALL, 0.75],
+      [PAGE_STALL_FLOOR_MS / 1000, "stream"],
+      [0.75, "stream"],
     ]);
+  });
+
+  it("attributes the stall over its lateness: from when the run was due to when it ran", () => {
+    // Arrange
+    const env = new FakeStallEnv();
+    const { presence } = watched(env);
+    presence.setShown(true);
+
+    // Act
+    env.runAfter(PAGE_STALL_INTERVAL_MS + 750);
+
+    // Assert
+    expect(env.windows).toEqual([[PAGE_STALL_INTERVAL_MS, PAGE_STALL_INTERVAL_MS + 750]]);
+  });
+
+  it("asks the ledger nothing for a run on time", () => {
+    // Arrange
+    const env = new FakeStallEnv();
+    const { presence } = watched(env);
+    presence.setShown(true);
+
+    // Act
+    env.runAfter(PAGE_STALL_INTERVAL_MS);
+
+    // Assert
+    expect(env.windows).toEqual([]);
   });
 
   it("stops sampling when the page is hidden and starts afresh when shown again", () => {

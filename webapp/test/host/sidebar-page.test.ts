@@ -51,6 +51,9 @@ function recordingLatencies() {
   const recorded: Array<[ReportedLatencyKind, number, string | undefined]> = [];
   const reporter: LatencyReporter = {
     record: (kind, seconds, workspace) => void recorded.push([kind, seconds, workspace?.id]),
+    recordPageStall: () => {
+      throw new Error("the sidebar page samples no stall of its own");
+    },
     dispose: () => undefined,
   };
   return { reporter, recorded };

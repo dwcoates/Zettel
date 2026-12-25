@@ -62,10 +62,13 @@
  * job (`swallowTheNextClick`).
  */
 import { queryAll, windowOf } from "./dom.js";
-import { nextFrame } from "./frame.js";
+import { pageFrame } from "./frame.js";
 import type { DrawingHold } from "./hold.js";
 import { createLogger } from "./log.js";
 import { dragEdgeScroll } from "./scroll.js";
+
+/** The frames a drag held at its scroller's edge scrolls in. */
+const dragFrame = pageFrame("drag-scroll");
 
 const log = createLogger("webapp.drag");
 
@@ -276,7 +279,7 @@ function lift(arrange: DragHost, spec: DragSpec, down: PointerEvent): Lifted {
     dragEdgeScroll(scroller, step);
     place(pointerY);
     scrolling = true;
-    nextFrame(scroll);
+    dragFrame(scroll);
   };
 
   const zoneOf = spec.zoneOf ?? ((list: HTMLElement) => list.getBoundingClientRect());
@@ -324,7 +327,7 @@ function lift(arrange: DragHost, spec: DragSpec, down: PointerEvent): Lifted {
     place(y);
     if (!scrolling && scroller !== undefined) {
       scrolling = true;
-      nextFrame(scroll);
+      dragFrame(scroll);
     }
   };
   follow(down.clientX, down.clientY);

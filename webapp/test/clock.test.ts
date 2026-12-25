@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_TICK_MS, createTicker, sameLocalDate } from "../src/clock.js";
 import { createQuiet } from "../src/quiet.js";
 import { mergedToday } from "../src/sidebar/row.js";
+import { notedWork } from "./noted-work.js";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -131,6 +132,17 @@ describe("createTicker", () => {
     ticker.subscribe(() => {});
     ticker.subscribe(() => {});
     expect(spy).toHaveBeenCalledOnce();
+  });
+
+  it("notes each step as the ticker's work", () => {
+    // Arrange
+    createTicker(1000).subscribe(() => {});
+
+    // Act
+    const noted = notedWork(() => vi.advanceTimersByTime(1000));
+
+    // Assert
+    expect(noted).toEqual(["timer:ticker"]);
   });
 
   it("starts no interval before the first subscriber", () => {

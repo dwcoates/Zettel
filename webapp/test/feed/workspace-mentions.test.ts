@@ -20,20 +20,23 @@ import {
 } from "../../../proto/gen/ts/frontend/v1/workspace_mention_pb";
 import {
   MENTION_TEXT_CLASS,
+  UNSHOWN_TARGETS_HOLD_MS,
   WORKSPACE_MENTION_ATTRIBUTE,
   WORKSPACE_MENTION_CLASS,
   applyMentionTargets,
   installWorkspaceMentionClicks,
   linkWorkspaceMentionsInText,
+  mentionScopesIn,
   mentionSlot,
   readMentionTargets,
   resetMentionTargets,
   watchWorkspaceMentions,
 } from "../../src/feed/workspace-mentions.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
-import { createBubbleBody, markdownSlot, measureSlotPiecesMarked, paintBody } from "../../src/bubble/body.js";
+import { createBubbleBody, markdownSlot, measureSlotPiecesMarked, paintBody, revealSlot } from "../../src/bubble/body.js";
 import { drawBubble } from "../../src/bubble/draw.js";
-import { installTreeLayout } from "../tree-layout.js";
+import { createPresence } from "../../src/presence.js";
+import { installTreeLayout, useTreeLayout } from "../tree-layout.js";
 import { plainProse, servedProse } from "../prose.js";
 import { scriptedAppContext } from "../rpc/app-context.js";
 import { captureLogRecords, forwardedRecord, forwardedRecords } from "../log-capture.js";
@@ -332,15 +335,240 @@ describe("applyMentionTargets", () => {
     expect([measuredLinked.includes(true), live === null ? [] : mentions(live)]).toEqual([true, ["beta=ws-beta"]]);
   });
 
-  it("records the change with how many mentions it linked", async () => {
+  it("records the change with the names it changed, the scopes it drew again and their mentions", async () => {
     // ARRANGE
     const capture = captureLogRecords("debug");
     const root = tree("alpha and alpha");
+    const other = tree("nothing named");
     // ACT
-    applyMentionTargets(targets("alpha"), () => [root]);
+    applyMentionTargets(targets("alpha", "beta"), () => [root, other]);
     // ASSERT
     const record = await forwardedRecord(capture, "feed.workspace-mentions.applied");
-    expect(record.context).toMatchObject({ targets: 1, linked: 2 });
+    expect(record.context).toMatchObject({ targets: 2, changed: 2, scopes: 2, redrawn: 1, linked: 2 });
+  });
+});
+
+/** Draw SERVED's prose as a response bubble's mention slot in the page, answering the slot and its body. */
+function drawnSlot(text: string): { slot: HTMLElement; body: ReturnType<typeof createBubbleBody> } {
+  const { bubble, body, content } = drawBubble({ role: "response", variant: "response", content: [mentionSlot("response-prose", servedProse(text))], capLines: "feed" });
+  const column = document.createElement("div");
+  column.append(bubble);
+  document.body.append(column);
+  return { slot: content[0] as HTMLElement, body };
+}
+
+describe("a push of targets", () => {
+  const staged = useTreeLayout();
+
+  /** The scopes the pushes ACT makes drew again, summed. */
+  async function redrawnBy(act: () => void): Promise<number> {
+    const capture = captureLogRecords("debug");
+    act();
+    const applied = (await forwardedRecords(capture)).filter((r) => r.operation === "feed.workspace-mentions.applied");
+    return applied.reduce((sum, r) => sum + Number((r.context as { redrawn: number }).redrawn), 0);
+  }
+
+  /** Every text the equality below draws: prose, and trees of code and plain names. */
+  const TEXTS = [
+    "see alpha, `alpha` and alpha-beta",
+    "`alpha`-beta and `alpha`s",
+    "see alpha/beta and `alpha/beta` now",
+    "run `zettel prompt alpha` at [alpha](https://x.test)",
+    "**alpha**beta and Zettel Optimization",
+    "```\nalpha\n```\n\n| a | b |\n|---|---|\n| alpha | `beta` |",
+    "1 🌳 Root\n└── 1.1 See `beta` here",
+    "1 🎯 Root\n└── 1.1 `alpha beta gamma`",
+    "1 🎯 Root\n└── 1.1 run `alpha beta gamma delta` now",
+    "1 🎯 Root\n└── 1.1 see `~/a/very/long/directory/path/to/b.ts:12` now",
+  ];
+  const LONG = "~/a/very/long/directory/path/to/b.ts:12";
+  const pushes: Array<{ name: string; before: string[]; after: string[] }> = [
+    { name: "the first targets", before: [], after: ["alpha", "alpha-beta", "beta", "Zettel Optimization", LONG] },
+    { name: "no targets any more", before: ["alpha", "alpha-beta", "beta", LONG], after: [] },
+    { name: "an added name", before: ["beta"], after: ["beta", "alpha"] },
+    { name: "a removed name", before: ["beta", "alpha"], after: ["beta"] },
+    { name: "a renamed workspace", before: ["alpha"], after: ["beta"] },
+    { name: "an added longer name that takes a shorter one's link", before: ["alpha"], after: ["alpha", "alpha/beta", "alpha beta gamma"] },
+    { name: "a removed longer name that gives a shorter one its link", before: ["alpha", "alpha/beta", "alpha beta gamma"], after: ["alpha"] },
+    { name: "an added shorter name under a longer one", before: ["alpha/beta", "alpha-beta"], after: ["alpha/beta", "alpha-beta", "alpha"] },
+    { name: "a removed shorter name under a longer one", before: ["alpha/beta", "alpha-beta", "alpha"], after: ["alpha/beta", "alpha-beta"] },
+    { name: "a name of several words", before: ["alpha"], after: ["alpha", "Zettel Optimization", "alpha beta", "gamma delta"] },
+    { name: "a name too wide for a line", before: [], after: [LONG] },
+    { name: "a word of a code span the wrap may break", before: [], after: ["gamma"] },
+    { name: "a name nothing holds", before: ["alpha"], after: ["alpha", "omega"] },
+  ];
+  // Wide, so nothing wraps, and so narrow that words break between characters.
+  for (const containingPx of [1000, 220]) {
+    for (const push of pushes) {
+      it(`draws what a fresh draw of every text does, at ${containingPx}px: ${push.name}`, () => {
+        // ARRANGE: a linked piece measures wider than the code it stands for, as it does on a page.
+        staged.layout.containingPx = containingPx;
+        // eslint-disable-next-line @typescript-eslint/unbound-method -- called bound below
+        const measured = Element.prototype.getBoundingClientRect;
+        const wider = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+          const rect = measured.call(this);
+          const linked = this.getElementsByClassName(WORKSPACE_MENTION_CLASS).length;
+          return new DOMRect(rect.x, rect.y, rect.width + 24 * linked, rect.height);
+        });
+        applyMentionTargets(targets(...push.before), () => []);
+        const drawn = TEXTS.map((text) => drawnSlot(text).slot);
+        // ACT
+        applyMentionTargets(targets(...push.after), () => mentionScopesIn(document.body));
+        // ASSERT
+        const fresh = TEXTS.map((text) => drawnSlot(text).slot.innerHTML);
+        wider.mockRestore();
+        expect(drawn.map((slot) => slot.innerHTML)).toEqual(fresh);
+      });
+    }
+  }
+
+  it("draws again a scope whose name now names another workspace", () => {
+    // ARRANGE
+    applyMentionTargets(targets("beta"), () => []);
+    const { slot } = drawnSlot("See `beta` here");
+    // ACT
+    applyMentionTargets(mentionTargets(openTarget("beta", "ws-other")), () => [slot]);
+    // ASSERT
+    expect(mentions(slot)).toEqual(["beta=ws-other"]);
+  });
+
+  it("asks for no scope when only a standing changed", () => {
+    // ARRANGE
+    applyMentionTargets(targets("alpha"), () => []);
+    const live = vi.fn(() => []);
+    // ACT
+    applyMentionTargets(mentionTargets(finishedTarget("alpha")), live);
+    // ASSERT
+    expect(live).not.toHaveBeenCalled();
+  });
+
+  it("draws again only the scopes that hold a changed name", async () => {
+    // ARRANGE
+    applyMentionTargets(targets("alpha"), () => []);
+    for (const text of ["see alpha", "see alpha and beta", "see beta-two", "```\nbeta\n```", "1 🌳 Root\n└── 1.1 See `beta` here"]) drawnSlot(text);
+    // ACT
+    const redrawn = await redrawnBy(() => applyMentionTargets(targets("alpha", "beta"), () => mentionScopesIn(document.body)));
+    // ASSERT
+    expect(redrawn).toBe(2);
+  });
+
+  it("reads no layout for a tree it leaves alone", () => {
+    // ARRANGE
+    drawnSlot("1 🌳 Root\n└── 1.1 See `beta` here");
+    const reads = [vi.spyOn(Element.prototype, "getBoundingClientRect"), vi.spyOn(Element.prototype, "getClientRects")];
+    // ACT
+    applyMentionTargets(targets("alpha", "1.1", "Root-two"), () => mentionScopesIn(document.body));
+    const counts = reads.map((read) => read.mock.calls.length);
+    for (const read of reads) read.mockRestore();
+    // ASSERT
+    expect(counts).toEqual([0, 0]);
+  });
+
+  /** Every piece holding `beta` measures no width while this stands, so a tree holding it cannot be drawn. */
+  function betaUnmeasurable(): { mockRestore: () => void } {
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called bound below
+    const measured = Element.prototype.getBoundingClientRect;
+    return vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      return (this.textContent ?? "").includes("beta") ? new DOMRect() : measured.call(this);
+    });
+  }
+
+  it("draws every other scope when one cannot be drawn, and that one with the next targets, the same ones", () => {
+    // ARRANGE
+    applyMentionTargets(targets("beta"), () => []);
+    const live = ["1 🌳 Root\n└── 1.1 See `beta` here", "see beta"].map((text) => drawnSlot(text).slot);
+    const broken = betaUnmeasurable();
+    // ACT
+    expect(() => applyMentionTargets(targets(), () => live)).toThrow("measured no width");
+    broken.mockRestore();
+    const after = live.map(mentions);
+    applyMentionTargets(targets(), () => live);
+    // ASSERT
+    expect([after, live.map(mentions)]).toEqual([[["beta=ws-beta"], []], [[], []]]);
+  });
+
+  it("owes nothing once every scope is drawn", () => {
+    // ARRANGE
+    applyMentionTargets(targets("beta"), () => [drawnSlot("see beta").slot]);
+    const live = vi.fn(() => []);
+    // ACT
+    applyMentionTargets(targets("beta"), live);
+    // ASSERT
+    expect(live).not.toHaveBeenCalled();
+  });
+
+  it("names every scope that could not be drawn in the one error it throws", () => {
+    // ARRANGE
+    const live = [1, 2].map(() => drawnSlot("1 🌳 Root\n└── 1.1 See `beta` here").slot);
+    const broken = betaUnmeasurable();
+    // ACT + ASSERT
+    expect(() => applyMentionTargets(targets("beta"), () => live)).toThrow(/^2 mention scopes could not be drawn: .*measured no width.*; .*measured no width/);
+    broken.mockRestore();
+  });
+
+  it("links a tree drawn after a push that found its bubble hidden", () => {
+    // ARRANGE
+    const { slot, body } = drawnSlot("1 🌳 Root\n└── 1.1 See `beta` here");
+    const column = body.closest(".bubble")?.parentElement as HTMLElement;
+    column.hidden = true;
+    applyMentionTargets(targets("beta"), () => [slot]);
+    // ACT
+    column.hidden = false;
+    document.body.append(column);
+    // ASSERT
+    expect(mentions(slot)).toEqual(["beta=ws-beta"]);
+  });
+
+  /** Draw a refused click's answer inside the first mention of SCOPE. */
+  function refuseClick(scope: Element): void {
+    const refusal = document.createElement("div");
+    refusal.className = "refusal workspace-mention-refusal";
+    refusal.textContent = "that workspace could not be selected";
+    scope.querySelector(`.${WORKSPACE_MENTION_CLASS}`)?.append(refusal);
+  }
+
+  it("finds a changed name a refusal drawn at a mention stands in the middle of", () => {
+    // ARRANGE
+    applyMentionTargets(targets("alpha"), () => []);
+    const { slot } = drawnSlot("see alpha/beta");
+    refuseClick(slot);
+    // ACT
+    applyMentionTargets(targets("alpha", "alpha/beta"), () => [slot]);
+    // ASSERT
+    expect([mentions(slot), slot.textContent?.trim()]).toEqual([["alpha/beta=ws-alpha/beta"], "see alpha/beta"]);
+  });
+
+  it("leaves no refusal behind in a scope no slot draws", () => {
+    // ARRANGE
+    applyMentionTargets(targets("alpha"), () => []);
+    const scope = promptText("see alpha");
+    linkWorkspaceMentionsInText(scope);
+    refuseClick(scope);
+    // ACT
+    applyMentionTargets(targets(), () => [scope]);
+    // ASSERT
+    expect(scope.textContent).toBe("see alpha");
+  });
+
+  it("links a name the type-out has not reached yet, and keeps it hidden", () => {
+    // ARRANGE
+    const { slot, body } = drawnSlot("one two alpha");
+    revealSlot(body, slot, 3);
+    // ACT
+    applyMentionTargets(targets("alpha"), () => [slot]);
+    const shown = slot.textContent;
+    revealSlot(body, slot, undefined);
+    // ASSERT
+    expect([shown, mentions(slot)]).toEqual(["one", ["alpha=ws-alpha"]]);
+  });
+});
+
+describe("mentionScopesIn", () => {
+  it("answers every mention scope under an element, in order", () => {
+    // ARRANGE
+    const scopes = [responseProse("a"), promptText("b")];
+    // ACT + ASSERT
+    expect(mentionScopesIn(document.body)).toEqual(scopes);
   });
 });
 
@@ -588,5 +816,171 @@ describe("watchWorkspaceMentions", () => {
     expect(mentions(root)).toEqual(["alpha=ws-alpha"]);
     expect(requests[0].viewer?.id).toBe(WORKSPACE.id);
     stream.cancel();
+  });
+
+  /** An embedded page the host does not show, its targets pushed by hand and its timers run by hand. */
+  function unshownPage(root: Element, live: () => Element[] = () => [root]) {
+    const presence = createPresence(document, true);
+    const due: Array<{ fn: () => void; ms: number }> = [];
+    const pushes: WorkspaceMentionTargets[] = [];
+    let wake = (): void => undefined;
+    const opens = recorded<WatchWorkspaceMentionsRequest>();
+    const failures = new RecordingSink();
+    const ctx = scriptedAppContext(
+      {
+        watchWorkspaceMentions: async function* (req) {
+          opens.record(req);
+          for (;;) {
+            const next = pushes.shift();
+            if (next === undefined) await new Promise<void>((resolve) => (wake = resolve));
+            else yield create(WatchWorkspaceMentionsResponseSchema, { push: { case: "targets", value: next } });
+          }
+        },
+      },
+      { workspace: WORKSPACE, failures },
+    );
+    const held = recorded<number>();
+    const stream = watchWorkspaceMentions(ctx, live, {
+      presence,
+      timers: {
+        setTimeout: (fn, ms) => {
+          due.push({ fn, ms });
+          held.record(ms);
+          return due.length;
+        },
+        clearTimeout: () => void due.splice(0),
+      },
+    });
+    return {
+      ctx,
+      presence,
+      stream,
+      due,
+      opens,
+      failures,
+      held,
+      push: (next: WorkspaceMentionTargets) => {
+        pushes.push(next);
+        wake();
+      },
+    };
+  }
+
+  it("holds a later push while the host does not show the page, and draws it when shown", async () => {
+    // ARRANGE
+    const root = tree("alpha and beta");
+    const page = unshownPage(root);
+    page.push(targets("alpha"));
+    await awaitDom(root, "the first targets drawn at once", () => (mentions(root).length > 0 ? true : null));
+    // ACT
+    page.push(targets("beta"));
+    await page.held.reached(1);
+    const unshown = mentions(root);
+    page.presence.setShown(true);
+    // ASSERT
+    expect([unshown, page.held.calls, mentions(root), page.due]).toEqual([["alpha=ws-alpha"], [UNSHOWN_TARGETS_HOLD_MS], ["beta=ws-beta"], []]);
+    page.stream.cancel();
+    page.presence.dispose();
+  });
+
+  it("drops the targets it holds when its stream is cancelled", async () => {
+    // ARRANGE
+    const root = tree("alpha and beta");
+    const page = await holdingPage(root);
+    // ACT
+    page.stream.cancel();
+    page.presence.setShown(true);
+    // ASSERT
+    expect(mentions(root)).toEqual(["alpha=ws-alpha"]);
+    page.presence.dispose();
+  });
+
+  /** An unshown page whose ROOT draws `alpha`, holding a push that serves `beta` alone. */
+  async function holdingPage(root: Element, live?: () => Element[]) {
+    const page = unshownPage(root, live);
+    page.push(targets("alpha"));
+    await awaitDom(root, "the first targets drawn at once", () => (mentions(root).length > 0 ? true : null));
+    page.push(targets("beta"));
+    await page.held.reached(1);
+    return page;
+  }
+
+  it("draws what it holds once the wait is over, the page still unshown", async () => {
+    // ARRANGE
+    const root = tree("alpha and beta");
+    const page = await holdingPage(root);
+    // ACT
+    page.due.splice(0)[0].fn();
+    // ASSERT
+    expect(mentions(root)).toEqual(["beta=ws-beta"]);
+    page.stream.cancel();
+    page.presence.dispose();
+  });
+
+  it("links a text drawn meanwhile with the targets the page has, and again when shown", async () => {
+    // ARRANGE
+    const root = tree("alpha and beta");
+    const page = await holdingPage(root);
+    // ACT
+    linkWorkspaceMentionsInText(root);
+    const meanwhile = mentions(root);
+    page.presence.setShown(true);
+    // ASSERT
+    expect([meanwhile, mentions(root)]).toEqual([["alpha=ws-alpha"], ["beta=ws-beta"]]);
+    page.stream.cancel();
+    page.presence.dispose();
+  });
+
+  it("refuses a malformed push when it arrives, and holds only the next", async () => {
+    // ARRANGE
+    const root = tree("alpha and beta");
+    const page = unshownPage(root);
+    page.push(targets("alpha"));
+    await awaitDom(root, "the first targets drawn at once", () => (mentions(root).length > 0 ? true : null));
+    // ACT
+    page.push(targets("a", "a"));
+    page.push(targets("beta"));
+    await page.held.reached(1);
+    // ASSERT
+    expect([page.failures.reported, page.held.calls.length]).toEqual([["frameUndecodable"], 1]);
+    page.stream.cancel();
+    page.presence.dispose();
+  });
+
+  it("files held targets it could not draw, and draws the ones the reopened stream pushes", async () => {
+    // ARRANGE
+    const capture = captureLogRecords();
+    const root = tree("alpha and beta");
+    let broken = false;
+    const page = await holdingPage(root, () => {
+      if (broken) throw new Error("no scope can be read");
+      return [root];
+    });
+    broken = true;
+    // ACT
+    page.presence.setShown(true);
+    await page.opens.reached(2);
+    broken = false;
+    page.push(targets("beta"));
+    await awaitDom(root, "the reopened stream's targets drawn", () => (mentions(root)[0] === "beta=ws-beta" ? true : null));
+    // ASSERT
+    const record = await forwardedRecord(capture, "feed.workspace-mentions.held-undrawable");
+    expect(record.level.case).toBe("error");
+    expect(record.context).toMatchObject({ rpc: "WatchWorkspaceMentions", cause: "Error: no scope can be read" });
+    expect(page.failures.reported).toEqual(["frameUndrawable"]);
+    page.stream.cancel();
+    page.presence.dispose();
+  });
+
+  it("drops the targets it holds when the page goes quiet", async () => {
+    // ARRANGE
+    const root = tree("alpha and beta");
+    const page = await holdingPage(root);
+    // ACT
+    page.ctx.quiesce();
+    page.presence.setShown(true);
+    // ASSERT
+    expect(mentions(root)).toEqual(["alpha=ws-alpha"]);
+    page.presence.dispose();
   });
 });
