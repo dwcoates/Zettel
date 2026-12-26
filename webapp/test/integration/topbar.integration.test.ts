@@ -1238,7 +1238,7 @@ describe("the strip's spacing", () => {
     const kinds = [...(row.querySelector(".topbar-left")?.querySelectorAll(":scope > *, .topbar-status > *") ?? [])].map(
       (el) => el.className.split(" ")[0],
     );
-    expect(kinds).toEqual(["topbar-status", "topbar-remote-control", "topbar-wifi", "topbar-account-cell"]);
+    expect(kinds).toEqual(["topbar-status", "topbar-enablement", "topbar-remote-control", "topbar-wifi", "topbar-account-cell"]);
   });
 
   it("leaves the model, effort, permission mode and context in the right group", async () => {

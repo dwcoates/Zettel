@@ -5313,6 +5313,8 @@ type fixture struct {
 	// topbarProductionChecks is every production-checks chip the topbar seam
 	// was handed, by workspace, in order.
 	topbarProductionChecks []restatedProductionChecks
+	// topbarDisabledMarks records every disabled mark stated to the topbar.
+	topbarDisabledMarks []bool
 	// topbarNamePrefixes is every name prefix the topbar seam was handed, in order.
 	topbarNamePrefixes []*frontendv1.WorkspaceNamePrefix
 	// effortReads is every config root whose settings were read; the read
@@ -5438,7 +5440,7 @@ func newFixture(t *testing.T) *fixture {
 			return rec
 		},
 		DB: f.db, Derived: f.derived, Git: f.git, Creates: f.creates, Accounts: f.account, PullOwners: f.pullOwners, Queue: f.queue, TurnStops: f.queue, Merge: f.merge,
-		Rollout: f.rollout, Feed: f.feed, Footer: f.footer, Topbar: stubTopbar{picked: &f.topbarPicked, staged: &f.topbarStaged, inForce: &f.topbarInForce, pickErr: &f.topbarPickErr, parked: &f.topbarParked, coldGates: &f.topbarColdGates, accounts: &f.topbarAccounts, loginDefaults: &f.topbarLoginDefaults, effortSettings: &f.topbarEffortSettings, links: &f.topbarLinks, names: &f.topbarNames, namings: &f.topbarNamings, namePrefixes: &f.topbarNamePrefixes, productionChecks: &f.topbarProductionChecks}, Browser: f.browser, Configuration: f.configuration, HookRunner: f.hooks, Lifecycle: f.lifecycle, StateDir: f.stateDir, Watcher: f.follows,
+		Rollout: f.rollout, Feed: f.feed, Footer: f.footer, Topbar: stubTopbar{picked: &f.topbarPicked, staged: &f.topbarStaged, inForce: &f.topbarInForce, pickErr: &f.topbarPickErr, parked: &f.topbarParked, coldGates: &f.topbarColdGates, accounts: &f.topbarAccounts, loginDefaults: &f.topbarLoginDefaults, effortSettings: &f.topbarEffortSettings, links: &f.topbarLinks, names: &f.topbarNames, namings: &f.topbarNamings, namePrefixes: &f.topbarNamePrefixes, productionChecks: &f.topbarProductionChecks, disabledMarks: &f.topbarDisabledMarks}, Browser: f.browser, Configuration: f.configuration, HookRunner: f.hooks, Lifecycle: f.lifecycle, StateDir: f.stateDir, Watcher: f.follows,
 		Sidebar: f.sidebar, Host: f.host, Banners: f.banners, Sessions: f.fleet, Threads: f.threads, ColdGateAnswers: &f.gateAnswers, Steps: &f.steps,
 		Headless:   f.headless,
 		Timers:     f.timers,
@@ -5643,6 +5645,9 @@ type restatedProductionChecks struct {
 
 type stubTopbar struct {
 	topbar.Resolver
+	// disabledMarks records every disabled mark the verbs stated, in order;
+	// nil watches none.
+	disabledMarks *[]bool
 	// pickErr fails SetPickedEffort; nil or unset records the pick.
 	pickErr *error
 	// productionChecks records every production-checks chip the verbs stated.
@@ -5745,6 +5750,11 @@ func (s stubTopbar) SetNaming(_ ids.WorkspaceID, naming topbar.Naming) {
 func (s stubTopbar) SetNamePrefix(_ ids.WorkspaceID, prefix *frontendv1.WorkspaceNamePrefix) {
 	if s.namePrefixes != nil {
 		*s.namePrefixes = append(*s.namePrefixes, prefix)
+	}
+}
+func (s stubTopbar) SetDisabled(_ ids.WorkspaceID, disabled bool) {
+	if s.disabledMarks != nil {
+		*s.disabledMarks = append(*s.disabledMarks, disabled)
 	}
 }
 func (s stubTopbar) SetName(_ ids.WorkspaceID, name string) {

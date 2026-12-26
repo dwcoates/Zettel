@@ -27,7 +27,7 @@ import (
 const opSetDisabled = "daemon.workspace.set_disabled"
 
 // DisabledNotice is the sentence a disabled workspace's feed row carries.
-const DisabledNotice = "This workspace is disabled. It accepts no prompts and runs no session until it is enabled with `zettel workspace enable`."
+const DisabledNotice = "This workspace is disabled. It accepts no prompts and runs no session until it is enabled with the topbar's power button or `zettel workspace enable`."
 
 // refuseDisabled is every start's refusal of disabled workspace WS at DIR.
 func (f *Fleet) refuseDisabled(ws ids.WorkspaceID, dir string) error {
@@ -63,6 +63,7 @@ func (v *verbs) SetDisabled(ctx context.Context, ws ids.WorkspaceID, disabled bo
 	}
 	log.Info(opSetDisabled, "recorded whether the workspace is disabled", dlog.Context{"disabled": disabled})
 	v.drawDisabled(ws, disabled)
+	v.deps.Topbar.SetDisabled(ws, disabled)
 	// The queue is told before the session ends, so the turn that ends with it
 	// is never read as the merge's failure.
 	v.deps.Merge.DisabledChanged(ws, disabled)

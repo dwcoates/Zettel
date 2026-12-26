@@ -138,7 +138,7 @@ describe.each([1, 2])("the topbar in WebKit at %ix", (dpr) => {
 
   it("draws one cell of every status kind in the left group", async () => {
     const m = await rig.page.evaluate(() => window.topbarPage.drawStrip(true));
-    expect(m.status.map((c) => c.cell)).toEqual(["topbar-queue-bypass", "topbar-remote-control", "topbar-wifi"]);
+    expect(m.status.map((c) => c.cell)).toEqual(["topbar-enablement", "topbar-queue-bypass", "topbar-remote-control", "topbar-wifi"]);
   });
 
   it("stands the right-hand chips at least 30% closer than before", async () => {

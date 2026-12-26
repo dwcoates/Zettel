@@ -127,6 +127,7 @@ function stripView(session: boolean, summary: boolean) {
       : {}),
     context: { text: "142.3k", breakdown: { sections: [] } },
     queueBypass: { mode: { case: "off", value: {} }, tooltip: { text: "queue bypass off" } },
+    enablement: { state: { case: "enabled", value: {} }, tooltip: { text: "workspace enabled" } },
     remoteControl: { mode: { case: "on", value: {} }, tooltip: { text: "remote control on" } },
     persistentWifi: {
       wifi: { case: "joined", value: {} },

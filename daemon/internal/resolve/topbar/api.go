@@ -100,6 +100,9 @@ type Naming struct {
 	// fact too, and riding the naming makes the chip as ready as the strip
 	// (remotecontrol.go).
 	RemoteControl bool
+	// Disabled is whether the workspace is disabled, which the enablement
+	// chip draws (enablement.go).
+	Disabled bool
 	// QueueBypass is the workspace's queue-bypass chip standing, which the
 	// chip draws (queuebypass.go). The zero value is a chip not offered.
 	QueueBypass QueueBypass
@@ -198,6 +201,11 @@ type Resolver interface {
 	// draws (TopbarRemoteControl), leaving the rest of the naming as it is.
 	// Its sole producer is the fleet, on every UpdateRemoteControlMode.
 	SetRemoteControl(ws ids.WorkspaceID, on bool)
+	// SetDisabled replaces whether the workspace is disabled, which the
+	// enablement chip draws (TopbarEnablement), leaving the rest of the naming
+	// as it is. Its sole producer is the workspace verbs, on every
+	// SetWorkspaceDisabled.
+	SetDisabled(ws ids.WorkspaceID, disabled bool)
 	// SetQueueBypass replaces the workspace's queue-bypass chip standing,
 	// leaving the rest of the naming as it is. Its sole producer is the
 	// workspace verbs, on every UpdateQueueBypassMode, for every workspace of
