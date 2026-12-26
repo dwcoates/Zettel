@@ -52,6 +52,7 @@
 
 (declare-function zettel-workspace--ws-get "workspace" (ws key))
 (declare-function zettel-workspace--set-log-level-window "core" (level))
+(declare-function zettel-workspace--now-unix-ms "core" ())
 (declare-function zettel-workspace-webhost-set-log-level "webhost" (level until-ms))
 (declare-function zettel-workspace--frontend-webview-read-script "frontend" (buf script callback))
 (declare-function zettel-workspace-webhost-buffer "webhost" ())
@@ -332,7 +333,8 @@ profile.  Answers what it did as a string for the collector:
 (defvar zettel-workspace-profiling--tour nil
   "The running switch tour, or nil: a plist of the keys still to queue
 \(:keys), how many it was asked for each way (:count), the seconds between
-keys (:interval), its label (:label), and its pending step (:timer).")
+keys (:interval), its label (:label), when it started (:started-ms), and its
+pending step (:timer).")
 
 (defun zettel-workspace-profiling--tour-refuse (fmt &rest args)
   "Record a refused switch tour at error, and signal it.  FMT and ARGS word it."
@@ -345,8 +347,9 @@ keys (:interval), its label (:label), and its pending step (:timer).")
 Each key is queued as a keystroke INTERVAL seconds after the one before
 (`zettel-workspace-profiling-switch-tour-interval' when nil), and the tour ends
 on
-the workspace it began on.  LABEL (default \"tour\") names the tour in every
-record it writes, so a report can tell two tours of one session apart.
+the workspace it began on.  LABEL (default \"tour\") and the instant it started
+name the tour in every record it writes, so a report can tell two tours of one
+session apart, though they were given one label.
 Answers at once, while the tour runs on its own timer."
   (interactive "nSwitches each way: ")
   (setq interval (or interval zettel-workspace-profiling-switch-tour-interval)
@@ -365,10 +368,12 @@ Answers at once, while the tour runs on its own timer."
               :count count
               :interval interval
               :label label
+              :started-ms (zettel-workspace--now-unix-ms)
               :timer nil))
   (zettel-workspace--info zettel-workspace--global-log-scope
-                    "profiling.switch-tour-started label={label} count={count} interval={interval}"
-                    :label label :count count :interval interval)
+                    "profiling.switch-tour-started label={label} started-ms={started_ms} count={count} interval={interval}"
+                    :label label :started_ms (plist-get zettel-workspace-profiling--tour :started-ms)
+                    :count count :interval interval)
   (zettel-workspace-profiling--tour-step)
   (format "touring %d switches" (* 2 count)))
 
@@ -378,15 +383,19 @@ With no key left, the tour ends."
   (let ((keys (plist-get zettel-workspace-profiling--tour :keys)))
     (if (null keys)
         (let ((count (plist-get zettel-workspace-profiling--tour :count))
-              (label (plist-get zettel-workspace-profiling--tour :label)))
+              (label (plist-get zettel-workspace-profiling--tour :label))
+              (started (plist-get zettel-workspace-profiling--tour :started-ms)))
           (setq zettel-workspace-profiling--tour nil)
           (zettel-workspace--info zettel-workspace--global-log-scope
-                            "profiling.switch-tour-done label={label} switches={switches}" :label label :switches (* 2 count)))
+                            "profiling.switch-tour-done label={label} started-ms={started_ms} switches={switches}"
+                            :label label :started_ms started :switches (* 2 count)))
       (setq unread-command-events
             (append unread-command-events (listify-key-sequence (kbd (car keys)))))
       (zettel-workspace--info zettel-workspace--global-log-scope
-                        "profiling.switch-tour-key label={label} key={key} remaining={remaining}"
-                        :label (plist-get zettel-workspace-profiling--tour :label) :key (car keys) :remaining (length (cdr keys)))
+                        "profiling.switch-tour-key label={label} started-ms={started_ms} key={key} remaining={remaining}"
+                        :label (plist-get zettel-workspace-profiling--tour :label)
+                        :started_ms (plist-get zettel-workspace-profiling--tour :started-ms)
+                        :key (car keys) :remaining (length (cdr keys)))
       (setq zettel-workspace-profiling--tour
             (plist-put (plist-put zettel-workspace-profiling--tour :keys (cdr keys))
                        :timer (run-at-time (plist-get zettel-workspace-profiling--tour :interval) nil

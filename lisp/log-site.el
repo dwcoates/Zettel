@@ -58,6 +58,11 @@
 ;; value written `(prin1-to-string EXPR)' renders as `%S' printed it, and
 ;; the printing is DEFERRED to the moment the record is built, so a dropped
 ;; record never prints it.  Every other value form is evaluated as written.
+;;
+;; A FIELD THAT ONLY MEASURES is written `:elapsed_ms
+;; (zettel-workspace-log-measuring EXPR)' (logging-contract.md "A field that
+;; only measures is declared by its call"): its values need not match for one
+;; record to repeat another (log-repeats.el).
 
 ;;; Code:
 
@@ -155,7 +160,9 @@ identifier, and a lone closing brace -- the Go reference's grammar."
 ;; [KEY FUNCTION TEMPLATE NAMES PRINTED OPERATION PARTS]
 ;; NAMES is a vector of the value names in the order the call wrote them
 ;; (the order the values are passed), PRINTED a parallel vector of flags
-;; (non-nil: render with `prin1'), PARTS the parsed template.
+;; (non-nil: render with `prin1'), PARTS the parsed template.  The site of a
+;; call that declares a field as measuring only has one element more,
+;; MEASURING, a vector of flags parallel to NAMES.
 
 (defsubst zettel-workspace-log-site-key-of (site) "SITE's key." (aref site 0))
 (defsubst zettel-workspace-log-site-function-of (site) "SITE's function." (aref site 1))
@@ -164,10 +171,13 @@ identifier, and a lone closing brace -- the Go reference's grammar."
 (defsubst zettel-workspace-log-site-printed (site) "SITE's prin1 flags." (aref site 4))
 (defsubst zettel-workspace-log-site-operation (site) "SITE's operation." (aref site 5))
 (defsubst zettel-workspace-log-site-parts (site) "SITE's parsed template." (aref site 6))
+(defsubst zettel-workspace-log-site-measuring (site)
+  "SITE's flags of the fields that only measure, or nil when it declares none."
+  (and (> (length site) 7) (aref site 7)))
 
 (defun zettel-workspace-log-site-p (object)
   "Non-nil when OBJECT has a site's shape."
-  (and (vectorp object) (= (length object) 7) (stringp (aref object 0))
+  (and (vectorp object) (memq (length object) '(7 8)) (stringp (aref object 0))
        (stringp (aref object 2))))
 
 (defun zettel-workspace-log-site-operation-name (template)
@@ -214,11 +224,23 @@ records its one static operation (`zettel-workspace-log-site-operation')."
         (zettel-workspace-log-site--operation-of (apply #'concat (nreverse pieces)))
       (zettel-workspace-log-site-operation site))))
 
-(defun zettel-workspace-log-site-make (function template names printed)
+(defun zettel-workspace-log-site--slug-names (parts)
+  "Return the placeholder names in the leading slug of PARTS, a parsed template.
+The slug is the text before the first space, which a record's operation is
+spelled from (`zettel-workspace-log-site-record-operation')."
+  (let ((names nil))
+    (while (and parts (or (consp (car parts))
+                          (not (string-match-p "[[:space:]]" (car parts)))))
+      (when (consp (car parts)) (push (caar parts) names))
+      (setq parts (cdr parts)))
+    names))
+
+(defun zettel-workspace-log-site-make (function template names printed &optional measuring)
   "Return the site of a call in FUNCTION writing TEMPLATE with NAMES.
 NAMES lists the value names in the order the call passes them, PRINTED the
-names rendered with `prin1'.  Signals when TEMPLATE does not parse or its
-placeholders and NAMES differ."
+names rendered with `prin1', MEASURING the names declared as measuring only.
+Signals when TEMPLATE does not parse, its placeholders and NAMES differ, or a
+measuring name is part of the record's operation."
   (let* ((parts (zettel-workspace-log-site-parse template))
          (placeholders (zettel-workspace-log-site-placeholders template))
          (missing (cl-set-difference placeholders names :test #'equal))
@@ -229,17 +251,72 @@ placeholders and NAMES differ."
     (when extra
       (error "Zettel log site: the call names the value(s) :%s, which the template %S never places"
              (string-join extra ", :") template))
-    (vector (zettel-workspace-log-site-key zettel-workspace-log-site-runtime function template)
-            function template (vconcat names)
-            (vconcat (mapcar (lambda (name) (and (member name printed) t)) names))
-            (zettel-workspace-log-site-operation-name template)
-            parts)))
+    (when-let* ((named (cl-intersection measuring (zettel-workspace-log-site--slug-names parts)
+                                        :test #'equal)))
+      (error "Zettel log site: {%s} is declared as measuring only, but it is part of the operation of the template %S, which says what happened"
+             (string-join named "}, {") template))
+    (cl-flet ((flags (of) (vconcat (mapcar (lambda (name) (and (member name of) t)) names))))
+      (vconcat
+       (vector (zettel-workspace-log-site-key zettel-workspace-log-site-runtime function template)
+               function template (vconcat names) (flags printed)
+               (zettel-workspace-log-site-operation-name template)
+               parts)
+       (and measuring (vector (flags measuring)))))))
 
 ;;;; ---- Rendering ----
 
+;; Two values are not a call's own but stand for one: a TEXT already rendered,
+;; (`zettel-workspace-log-site--rendered' . TEXT), and a RANGE a measuring field
+;; took, (`zettel-workspace-log-site--range' LEAST . GREATEST).
+
+(defconst zettel-workspace-log-site--rendered (make-symbol "rendered")
+  "The head of a value that is its own rendered text.")
+
+(defconst zettel-workspace-log-site--range (make-symbol "range")
+  "The head of a value that is the range of a field that only measures.")
+
+(defsubst zettel-workspace-log-site-rendered-text (value)
+  "Return the text VALUE already is, or nil when it is a call's own value."
+  (and (eq (car-safe value) zettel-workspace-log-site--rendered) (cdr value)))
+
+(defsubst zettel-workspace-log-site-rendered (text)
+  "Return the value that is TEXT, whatever its site's `prin1' flag."
+  (cons zettel-workspace-log-site--rendered text))
+
+(defsubst zettel-workspace-log-site-range (least greatest)
+  "Return the value that is the range from LEAST to GREATEST."
+  (cons zettel-workspace-log-site--range (cons least greatest)))
+
+(defun zettel-workspace-log-site-render-values (site values)
+  "Return SITE's VALUES with each that is made of others rendered to its text.
+A record shows a value in its message, in its context and maybe in its
+operation, and every one of them asks for its text again; a list printed
+here is printed once.  VALUES itself is answered when nothing in it is such
+a value.  Only numbers, symbols and strings are left as they are; a string
+`prin1' would print with its text properties is rendered."
+  (let ((flags (zettel-workspace-log-site-printed site))
+        (i 0) (rest values) (rendered nil))
+    (while rest
+      (let ((value (car rest))
+            (printed (and (< i (length flags)) (aref flags i))))
+        (unless (or (numberp value) (symbolp value)
+                    (and (stringp value) (not (and printed (object-intervals value)))))
+          (unless rendered
+            (setq rendered (copy-sequence values)))
+          (setcar (nthcdr i rendered)
+                  (zettel-workspace-log-site-rendered
+                   (zettel-workspace-log-site-text value printed)))))
+      (setq i (1+ i) rest (cdr rest)))
+    (or rendered values)))
+
 (defun zettel-workspace-log-site-text (value printed)
   "Return VALUE as a message spells it; with PRINTED, as `prin1' prints it."
-  (cond (printed (prin1-to-string value))
+  (cond ((zettel-workspace-log-site-rendered-text value))
+        ((eq (car-safe value) zettel-workspace-log-site--range)
+         (let ((least (zettel-workspace-log-site-text (cadr value) nil))
+               (greatest (zettel-workspace-log-site-text (cddr value) nil)))
+           (if (equal least greatest) least (concat least ".." greatest))))
+        (printed (prin1-to-string value))
         ((stringp value) value)
         (t (format "%s" value))))
 
@@ -257,25 +334,42 @@ placeholders and NAMES differ."
 
 (defun zettel-workspace-log-site-context-value (value printed)
   "Return VALUE as its record's `context' field holds it.
-A number stays a JSON number (a non-finite float is spelled as text);
-everything else is its rendered text."
-  (if (and (not printed)
-           (or (integerp value)
-               (and (floatp value) (not (isnan value))
-                    (< (abs value) 1.0e+INF))))
-      value
-    (zettel-workspace-log-site-text value printed)))
+A number stays a JSON number (a non-finite float is spelled as text), and a
+range is an object of its two ends; everything else is its rendered text."
+  (cond ((and (not printed)
+              (or (integerp value)
+                  (and (floatp value) (not (isnan value))
+                       (< (abs value) 1.0e+INF))))
+         value)
+        ((eq (car-safe value) zettel-workspace-log-site--range)
+         (let ((range (make-hash-table :test #'equal :size 2)))
+           (puthash "least" (zettel-workspace-log-site-context-value (cadr value) nil) range)
+           (puthash "greatest" (zettel-workspace-log-site-context-value (cddr value) nil) range)
+           range))
+        (t (zettel-workspace-log-site-text value printed))))
 
-(defun zettel-workspace-log-site-context-pairs (site values)
-  "Return SITE's named VALUES as ((NAME . CONTEXT-VALUE) ...)."
-  (let ((names (zettel-workspace-log-site-names site))
-        (printed (zettel-workspace-log-site-printed site))
-        (pairs nil))
+(defun zettel-workspace-log-site-context (site values)
+  "Return SITE's named VALUES as a record's `context', name -> value."
+  (let* ((names (zettel-workspace-log-site-names site))
+         (printed (zettel-workspace-log-site-printed site))
+         (context (make-hash-table :test #'equal)))
     (dotimes (i (length names))
-      (push (cons (aref names i)
-                  (zettel-workspace-log-site-context-value (nth i values) (aref printed i)))
-            pairs))
-    (nreverse pairs)))
+      (puthash (aref names i)
+               (zettel-workspace-log-site-context-value (car values) (aref printed i))
+               context)
+      (setq values (cdr values)))
+    context))
+
+(defun zettel-workspace-log-site-check-measures (site values)
+  "Signal when a field SITE declares as measuring only holds no number.
+Such a field has no least and no greatest, so it is a defect of the call."
+  (when-let* ((measuring (zettel-workspace-log-site-measuring site)))
+    (cl-loop for value in values for only across measuring
+             for name across (zettel-workspace-log-site-names site)
+             when (and only (not (numberp value)))
+             do (error "Zettel log site %s (%S): the field %s is declared as measuring only, and %S is no number"
+                       (zettel-workspace-log-site-key-of site)
+                       (zettel-workspace-log-site-template site) name value))))
 
 ;;;; ---- The enclosing function, at expansion ----
 
@@ -426,6 +520,31 @@ macro embeds its arguments where it does not copy them."
 
 ;;;; ---- The macros ----
 
+(defmacro zettel-workspace-log-measuring (form)
+  "Declare FORM, a named value of a log call, as measuring only.
+Written as the value itself, `:elapsed_ms (zettel-workspace-log-measuring
+MS)', so it can name no field its call does not have.  FORM is a number at
+run time: a duration, a size.  Declare a field so only when no reader ever
+needs one record's own value of it, for a repeated record's count keeps the
+least and the greatest alone (logging-contract.md \"A field that only
+measures is declared by its call\").
+
+The log macros read it at expansion; anywhere else it is a defect."
+  (error "Zettel log site: %S is not the named value of a log call"
+         (list 'zettel-workspace-log-measuring form)))
+
+(defun zettel-workspace-log-site--measured-form (value whole key)
+  "Return the form VALUE, a call's (zettel-workspace-log-measuring FORM), holds.
+Signals, naming the call WHOLE and its KEY, when it holds no one form or one
+that can be seen to be no number."
+  (let ((form (cadr value)))
+    (unless (and (consp (cdr value)) (null (cddr value)))
+      (error "Zettel log site: %S declares %S as measuring with other than one form" whole key))
+    (when (or (stringp form) (null form) (vectorp form) (keywordp form)
+              (memq (zettel-workspace-log-site--bare (car-safe form)) '(prin1-to-string format quote)))
+      (error "Zettel log site: %S declares %S as measuring only, and %S is no number" whole key form))
+    form))
+
 (defun zettel-workspace-log-site--expand-site (rung template named)
   "Return (SITE . VALUE-FORMS) for the RUNG call writing TEMPLATE with NAMED.
 NAMED is the call's `:name VALUE' list.  Signals at expansion for a
@@ -435,7 +554,7 @@ malformed NAMED list, or names that do not match the placeholders."
   (unless (stringp template)
     (error "Zettel log site: the template of %S is not a string literal; a template is the site's summary and part of its key, so every dynamic value goes in a named argument"
            whole))
-  (let ((names nil) (printed nil) (forms nil) (rest named))
+  (let ((names nil) (printed nil) (measuring nil) (forms nil) (rest named))
     (while rest
       (let ((key (car rest)))
         (unless (keywordp key)
@@ -452,18 +571,23 @@ malformed NAMED list, or names that do not match the placeholders."
           (when (member name names)
             (error "Zettel log site: %S names the value %S twice" whole key))
           (push name names)
-          (if (and (consp value)
-                   (eq (zettel-workspace-log-site--bare (car value)) 'prin1-to-string)
-                   (consp (cdr value)) (null (cddr value)))
-              (progn (push name printed) (push (cadr value) forms))
-            (push value forms)))
+          (cond ((and (consp value)
+                      (eq (zettel-workspace-log-site--bare (car value)) 'prin1-to-string)
+                      (consp (cdr value)) (null (cddr value)))
+                 (push name printed)
+                 (push (cadr value) forms))
+                ((and (consp value)
+                      (eq (zettel-workspace-log-site--bare (car value)) 'zettel-workspace-log-measuring))
+                 (push name measuring)
+                 (push (zettel-workspace-log-site--measured-form value whole key) forms))
+                (t (push value forms))))
         (setq rest (cddr rest))))
     (setq names (nreverse names) forms (nreverse forms))
     ;; The template is checked before the function is looked for, so a bad
     ;; call names its own fault wherever it is expanded.
-    (zettel-workspace-log-site-make "-" template names printed)
+    (zettel-workspace-log-site-make "-" template names printed measuring)
     (let* ((function (zettel-workspace-log-site-enclosing-function template whole))
-           (site (zettel-workspace-log-site-make function template names printed)))
+           (site (zettel-workspace-log-site-make function template names printed measuring)))
       (puthash (zettel-workspace-log-site-key-of site)
                (list function template (zettel-workspace-log-site--file-name))
                zettel-workspace-log-site--expanded)
@@ -479,7 +603,8 @@ heads the macro's docstring."
 of its key, so rewording it gives the site a new key.  Its placeholders
 are {name} (a lowercase identifier; {{ and }} are literal braces), and
 every dynamic value goes in a NAMED argument, :name VALUE, one per
-placeholder; a value written (prin1-to-string EXPR) renders as `%S' would.
+placeholder; a value written (prin1-to-string EXPR) renders as `%S' would,
+and one written (zettel-workspace-log-measuring EXPR) only measures.
 A non-literal template, a malformed one, or names that do not match its
 placeholders fail at macroexpansion.  See logging-contract.md \"Log
 sites\" and log-site.el.")

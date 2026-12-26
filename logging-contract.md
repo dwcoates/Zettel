@@ -559,7 +559,10 @@ writing it.
   warning or an error is each news, and a debug record is written only where
   someone asked to see every step, or a test counts them.
 - A writer lets go of a record when its window ends, whether or not anything is
-  logged after it, so a log that has gone quiet costs its process nothing.
+  logged after it, so a log that has gone quiet costs its process nothing. Emacs
+  alone arms no timer for a record that never repeated: with no count owed, it
+  is let go of when its log is next written or when the next count comes due,
+  and the table's bounds hold it until then.
 - NO COUNT IS LOST BUT TO A KILL. A sink's open counts are written into its file
   before that file rolls or closes, so an orderly exit and a handover write them
   all. A writer whose sink fails, and ends its process over it, says every open
@@ -568,7 +571,8 @@ writing it.
 - A COUNT IS WRITTEN UP TO A MINUTE AFTER THE REPEATS IT STANDS FOR, and later
   still across a sleep of the Mac: a window's timer stands still while the host
   sleeps, so a count due then is written once the rest of its minute has passed
-  awake, or when the same record is next said.
+  awake, or when the same record is next said. Emacs's timers go by the time of
+  day, so it writes such a count as the Mac wakes.
 - A writer keeps a bounded table of open records for each sink. When it is full
   the oldest is let go of, its count written first, so what no longer fits is
   written in full again rather than lost.
@@ -622,7 +626,9 @@ that one parking, and two parkings are two records.
 `agent-shim/logging/go/repeats` folds for every Go writer: the store, the
 sidecar, the daemon (the records it writes for the webapp and the sidecar
 included, each under its own page's or process's identity) and every runtime on
-`recordlog`. The shim, the webapp and Emacs do not fold yet.
+`recordlog`. `lisp/log-repeats.el` folds for Emacs, whose calls declare a field
+as measuring only by its value: `:ms (zettel-workspace-log-measuring MS)`. The
+shim and the webapp do not fold yet.
 `proto/vocab/log-repeats.json` is the contract each writer asserts itself
 against, with the cases a new one must pass.
 

@@ -447,7 +447,22 @@ func readJSON(path string, v any) error {
 	return nil
 }
 
-// readRecords reads the session's JSONL log records, in time order.
+// isCount answers whether R stands for records its writer did not write, each
+// of which said what one already written said (logging-contract.md "Repeated
+// records"; proto/vocab/log-repeats.json names the fields).
+func (r record) isCount() bool {
+	for _, field := range [...]string{"repeats", "first_repeat", "last_repeat"} {
+		if _, ok := r.Context[field]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// readRecords reads the session's JSONL log records, in time order. A count of
+// repeated records is left out: every table here measures between records or
+// counts them inside a tour, and a count is stamped when it was written, not
+// when anything happened.
 func readRecords(path string) ([]record, error) {
 	var r io.Reader = os.Stdin
 	if path != "-" {
@@ -473,6 +488,9 @@ func readRecords(path string) ([]record, error) {
 			return nil, fmt.Errorf("logs line %d: timestamp %q: %w", line, rec.Timestamp, err)
 		}
 		rec.at = at
+		if rec.isCount() {
+			continue
+		}
 		out = append(out, rec)
 	}
 	if err := scanner.Err(); err != nil {
@@ -482,21 +500,38 @@ func readRecords(path string) ([]record, error) {
 	return out, nil
 }
 
-// The edges the latency table pairs, by operation (or message prefix for
-// Emacs, whose operation is derived from its format string).
-func isEditorSwitch(r record) bool {
-	return r.Runtime == "emacs" && strings.HasPrefix(r.Message, "elisp.host.editor-switch ")
-}
-func isWebviewOnSwitch(r record) bool {
-	return r.Runtime == "emacs" && strings.HasPrefix(r.Message, "elisp.panels.webview-on-switch: ")
+// emacsEdges is the first word of every Emacs message the report reads, one
+// for each emacsEdge. Emacs counts a record that repeats another within a
+// minute instead of writing it, so each of them must name the one event it is
+// about: proto/vocab/log-repeats.json says by which field, and Emacs's own test
+// holds its calls to it.
+var emacsEdges []string
+
+// emacsEdge answers what tells the Emacs records whose message starts with the
+// word FIRST. Emacs's edges are told by their message, whose operation is
+// derived from its format string.
+func emacsEdge(first string) func(record) bool {
+	emacsEdges = append(emacsEdges, first)
+	return func(r record) bool { return r.Runtime == "emacs" && strings.HasPrefix(r.Message, first+" ") }
 }
 
-// isWebhostShow is Emacs telling the webhost to show a page, recorded at the
-// call. (elisp.panels.webview-on-switch is recorded on the idle turn after the
-// redisplay, after the page may already have been told, so it ends no phase.)
-func isWebhostShow(r record) bool {
-	return r.Runtime == "emacs" && strings.HasPrefix(r.Message, "elisp.webhost.show ")
-}
+// The edges the report pairs or counts.
+var (
+	isEditorSwitch    = emacsEdge("elisp.host.editor-switch")
+	isWebviewOnSwitch = emacsEdge("elisp.panels.webview-on-switch:")
+	// isWebhostShow is Emacs telling the webhost to show a page, recorded at the
+	// call. (elisp.panels.webview-on-switch is recorded on the idle turn after the
+	// redisplay, after the page may already have been told, so it ends no phase.)
+	isWebhostShow          = emacsEdge("elisp.webhost.show")
+	isActivationWon        = emacsEdge("elisp.panels.switch-activation-won")
+	isActivationSuperseded = emacsEdge("elisp.panels.switch-activation-superseded")
+	isTabOpen              = emacsEdge("elisp.roster.tab-open:")
+	isSubmit               = emacsEdge("elisp.input.submit")
+	isTourStarted          = emacsEdge("profiling.switch-tour-started")
+	isTourKey              = emacsEdge("profiling.switch-tour-key")
+	isTourDone             = emacsEdge("profiling.switch-tour-done")
+)
+
 func isFeedPainted(r record) bool { return r.Runtime == "webapp" && r.Operation == "feed.page-placed" }
 func isFeedPagePainted(r record) bool {
 	return r.Runtime == "webapp" && r.Operation == "feed.page-painted"
@@ -506,9 +541,6 @@ func isFeedOpenAsked(r record) bool {
 }
 func isHostJoined(r record) bool { return r.Runtime == "webapp" && r.Operation == "page.host-joined" }
 func isBootTiming(r record) bool { return r.Runtime == "webapp" && r.Operation == "page.boot-timing" }
-func isActivationWon(r record) bool {
-	return r.Runtime == "emacs" && strings.HasPrefix(r.Message, "elisp.panels.switch-activation-won ")
-}
 func isPageSwitchedTo(r record) bool {
 	return r.Runtime == "webapp" && r.Operation == "page.switched-to"
 }
@@ -516,14 +548,8 @@ func isPageShownFrame(r record) bool {
 	return r.Runtime == "webapp" && r.Operation == "page.shown-frame"
 }
 func isPageBoot(r record) bool { return r.Runtime == "webapp" && r.Operation == "main.boot" }
-func isTabOpen(r record) bool {
-	return r.Runtime == "emacs" && strings.HasPrefix(r.Message, "elisp.roster.tab-open: ")
-}
 func isSessionUp(r record) bool {
 	return r.Runtime == "daemon" && r.Operation == "daemon.workspace.bring_up" && r.Message == "the session is up"
-}
-func isSubmit(r record) bool {
-	return r.Runtime == "emacs" && strings.HasPrefix(r.Message, "elisp.input.submit ")
 }
 func isPromptDrawn(r record) bool {
 	return r.Runtime == "webapp" && r.Operation == "feed.draw-user-prompt"
@@ -560,6 +586,73 @@ func nextFor(records []record, i int, ws string, start time.Time, match func(rec
 	return record{}, false
 }
 
+// switchStart is the instant the switch R is about began, in Unix milliseconds
+// as Emacs spells it, or "" when R names none.
+func switchStart(r record) string {
+	for _, field := range [...]string{"started-ms", "switch-started-ms"} {
+		if started := messageField(r.Message, field); started != "" && started != "nil" {
+			return started
+		}
+	}
+	return ""
+}
+
+// ofSwitch narrows MATCH to the records that are not about another switch than
+// SW. A record that names no switch (every one of an Emacs older than the
+// field) is still paired by its place in time.
+func ofSwitch(sw record, match func(record) bool) func(record) bool {
+	started := switchStart(sw)
+	return func(r record) bool {
+		if !match(r) {
+			return false
+		}
+		of := switchStart(r)
+		return started == "" || of == "" || of == started
+	}
+}
+
+// shownBy answers the webview-on-switch record of the switch at index i.
+func shownBy(records []record, i int) (record, bool) {
+	sw := records[i]
+	return nextFor(records, i+1, sw.WorkspaceID, sw.at, ofSwitch(sw, isWebviewOnSwitch))
+}
+
+// isTablessSwitch is an editor switch to a workspace this Emacs held no tab
+// for: the daemon makes the tab later, so the record names neither the
+// workspace nor when the switch began, and nothing can be paired with it.
+func isTablessSwitch(r record) bool {
+	return isEditorSwitch(r) && messageField(r.Message, "ws") == "nil"
+}
+
+// countOf answers how many of RECORDS match.
+func countOf(records []record, match func(record) bool) int {
+	n := 0
+	for _, r := range records {
+		if match(r) {
+			n++
+		}
+	}
+	return n
+}
+
+// switchesUnseen answers how many editor switches in RECORDS, tabless ones
+// aside, have no record of what they put on screen, so that nothing says which
+// kind of switch each was, and how many switch passes were superseded, whose
+// switches never have one.
+func switchesUnseen(records []record) (unseen, superseded int) {
+	for i, r := range records {
+		switch {
+		case isActivationSuperseded(r):
+			superseded++
+		case isEditorSwitch(r) && !isTablessSwitch(r):
+			if _, ok := shownBy(records, i); !ok {
+				unseen++
+			}
+		}
+	}
+	return unseen, superseded
+}
+
 type latency struct {
 	kind      string
 	workspace string
@@ -573,8 +666,8 @@ func pairLatencies(records []record) []latency {
 	for i, r := range records {
 		switch {
 		case isEditorSwitch(r):
-			shown, ok := nextFor(records, i+1, r.WorkspaceID, r.at, isWebviewOnSwitch)
-			if !ok {
+			shown, ok := shownBy(records, i)
+			if !ok { // counted by latencyTable
 				continue
 			}
 			if strings.Contains(shown.Message, " view=first ") {
@@ -655,6 +748,8 @@ func latencyTable(w io.Writer, records []record, budgets map[string]budget) {
 	for _, l := range pairLatencies(records) {
 		byKind[l.kind] = append(byKind[l.kind], l.took)
 	}
+	tabless := countOf(records, isTablessSwitch)
+	switches := countOf(records, isEditorSwitch) - tabless
 	type row struct {
 		kind string
 		spread
@@ -683,6 +778,12 @@ func latencyTable(w io.Writer, records []record, budgets map[string]budget) {
 	sort.Strings(missing)
 	if len(missing) > 0 {
 		fmt.Fprintf(w, "\nNot exercised in this session: %s.\n", strings.Join(missing, "; "))
+	}
+	if unmeasured := switches - len(byKind["switch_first"]) - len(byKind["switch_repeat"]); unmeasured > 0 {
+		fmt.Fprintf(w, "\n%d of %d switches are in no row above: the record that would end them is missing from the logs.\n", unmeasured, switches)
+	}
+	if tabless > 0 {
+		fmt.Fprintf(w, "\n%d more switches went to a workspace this Emacs held no tab for. Their records do not name the workspace, so they cannot be measured.\n", tabless)
 	}
 	fmt.Fprintln(w)
 }
@@ -750,6 +851,17 @@ func switchPhaseTable(w io.Writer, records []record) {
 	fmt.Fprintln(w, "## Switch to a page that is not loaded, by phase")
 	fmt.Fprintln(w)
 	printPhaseRows(w, unloadedPhases, tookUnloaded, incompleteUnloaded)
+	printSwitchesUnseen(w, records)
+}
+
+// printSwitchesUnseen says how many switches neither phase table counts,
+// because nothing says which of the two each belongs in.
+func printSwitchesUnseen(w io.Writer, records []record) {
+	unseen, superseded := switchesUnseen(records)
+	if unseen == 0 {
+		return
+	}
+	fmt.Fprintf(w, "%d switches are in neither table: no elisp.panels.webview-on-switch record of theirs is in the logs. %d switch passes were superseded by a later switch, and write none.\n\n", unseen, superseded)
 }
 
 // switchPhaseDurations answers each phase's durations over every switch to a
@@ -766,7 +878,8 @@ func unloadedPhaseDurations(records []record) ([][]time.Duration, int) {
 
 // phaseDurations answers each of PHASES' durations over every editor switch in
 // RECORDS whose webview-on-switch record KEEP accepts and that crossed every
-// edge, and how many such switches did not. A phase that would run backwards
+// edge, and how many such switches did not. A switch with no such record is
+// switchesUnseen's to count. A phase that would run backwards
 // (an instant a record carries as data landing after the next edge) leaves its
 // switch out too.
 func phaseDurations(records []record, phases []phase, keep func(shown record) bool) ([][]time.Duration, int) {
@@ -776,13 +889,13 @@ func phaseDurations(records []record, phases []phase, keep func(shown record) bo
 		if !isEditorSwitch(r) {
 			continue
 		}
-		if shown, ok := nextFor(records, i+1, r.WorkspaceID, r.at, isWebviewOnSwitch); !ok || !keep(shown) {
+		if shown, ok := shownBy(records, i); !ok || !keep(shown) {
 			continue
 		}
 		from, at := r.at, i+1
 		var durations []time.Duration
 		for _, p := range phases {
-			end, ok := nextFor(records, at, r.WorkspaceID, from, p.end)
+			end, ok := nextFor(records, at, r.WorkspaceID, from, ofSwitch(r, p.end))
 			if !ok {
 				break
 			}
@@ -829,20 +942,13 @@ func printPhaseRows(w io.Writer, phases []phase, took [][]time.Duration, incompl
 	fmt.Fprintln(w)
 }
 
-// A switch tour (lisp/profiling.el) names itself in the records it writes.
-func tourStarted(r record) (label string, ok bool) {
-	if r.Runtime != "emacs" || !strings.HasPrefix(r.Message, "profiling.switch-tour-started ") {
-		return "", false
-	}
-	return messageField(r.Message, "label"), true
-}
+// tour is what a switch tour (lisp/profiling.el) names itself by in the records
+// it writes: its label, which two tours may share, and the instant it started,
+// "" from an Emacs that did not write one.
+type tour struct{ label, started string }
 
-func tourDone(r record, label string) bool {
-	return r.Runtime == "emacs" && strings.HasPrefix(r.Message, "profiling.switch-tour-done ") && messageField(r.Message, "label") == label
-}
-
-func tourKey(r record, label string) bool {
-	return r.Runtime == "emacs" && strings.HasPrefix(r.Message, "profiling.switch-tour-key ") && messageField(r.Message, "label") == label
+func tourOf(r record) tour {
+	return tour{messageField(r.Message, "label"), messageField(r.Message, "started-ms")}
 }
 
 // messageField answers KEY's value in a "op key=value key=value" message.
@@ -864,13 +970,13 @@ const tourSettle = 3 * time.Second
 // phases, and the main-thread stalls and rail draws inside it.
 func switchTourTables(w io.Writer, records []record) {
 	for i, r := range records {
-		label, ok := tourStarted(r)
-		if !ok {
+		if !isTourStarted(r) {
 			continue
 		}
+		toured := tourOf(r)
 		end := time.Time{}
 		for j, later := range records[i+1:] {
-			if tourDone(later, label) {
+			if isTourDone(later) && tourOf(later) == toured {
 				end = later.at.Add(tourSettle)
 				// A tour's window ends where the next tour starts, if
 				// that is sooner: the next tour's switches are its own.
@@ -878,7 +984,7 @@ func switchTourTables(w io.Writer, records []record) {
 					if !next.at.Before(end) {
 						break
 					}
-					if _, starts := tourStarted(next); starts {
+					if isTourStarted(next) {
 						end = next.at.Add(-time.Nanosecond)
 						break
 					}
@@ -886,7 +992,7 @@ func switchTourTables(w io.Writer, records []record) {
 				break
 			}
 		}
-		fmt.Fprintf(w, "## Switch tour %s (%s each way, %ss apart)\n\n", label, messageField(r.Message, "count"), messageField(r.Message, "interval"))
+		fmt.Fprintf(w, "## Switch tour %s (%s each way, %ss apart)\n\n", toured.label, messageField(r.Message, "count"), messageField(r.Message, "interval"))
 		if end.IsZero() {
 			fmt.Fprintln(w, "The tour never recorded its end: it was cancelled or its Emacs went away. Nothing of it is summarized.")
 			fmt.Fprintln(w)
@@ -905,13 +1011,13 @@ func switchTourTables(w io.Writer, records []record) {
 		for _, x := range inside {
 			perRuntime[x.Runtime]++
 			switch {
-			case tourKey(x, label):
+			case isTourKey(x) && tourOf(x) == toured:
 				keys++
 			case isEditorSwitch(x):
 				switches++
 			case isActivationWon(x):
 				won++
-			case x.Runtime == "emacs" && strings.HasPrefix(x.Message, "elisp.panels.switch-activation-superseded "):
+			case isActivationSuperseded(x):
 				superseded++
 			case isPageSwitchedTo(x):
 				told++
@@ -949,6 +1055,7 @@ func switchTourTables(w io.Writer, records []record) {
 		printPhaseRows(w, switchPhases, took, incomplete)
 		tookUnloaded, incompleteUnloaded := unloadedPhaseDurations(inside)
 		printPhaseRows(w, unloadedPhases, tookUnloaded, incompleteUnloaded)
+		printSwitchesUnseen(w, inside)
 	}
 }
 

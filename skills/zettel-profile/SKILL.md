@@ -88,7 +88,7 @@ which every runtime stops by itself.
     | the page's view, to the page taking its presence | webapp `page.switched-to` |
     | the page, to its first shown frame | webapp `page.shown-frame` |
 
-    The pass tells the page's view before it records `elisp.panels.switch-activation-won` (whose `waited-ms` is the wait before the pass), and `elisp.panels.webview-on-switch` is recorded on the idle turn after the redisplay, so neither ends a phase.
+    The pass tells the page's view before it records `elisp.panels.switch-activation-won` (whose `waited-ms` is the wait before the pass), and `elisp.panels.webview-on-switch` is recorded on the idle turn after the redisplay, so neither ends a phase. A switch with no `elisp.panels.webview-on-switch` of its own (matched by `started-ms`) is in neither phase table, and the report says how many there are.
   - d2. **Switch to a page that is not loaded, by phase** splits each switch whose page was loaded for it (`elisp.panels.webview-on-switch` view `first`, preceded by `elisp.page-unload.loaded` reason `shown`). Its phases between the page's view and the page's first JS come from the browser's own timings, which the page records once at boot (`page.boot-timing`, webapp `src/boot-timing.ts`; its offsets are milliseconds since the page's time origin, which is epoch milliseconds, so the report converts each to the same clock as every other record):
 
     | Phase | Ends at |

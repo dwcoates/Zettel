@@ -110,7 +110,8 @@ the sizes `du` prints overstate what a deletion frees.
   closes the log for good. Every later record is refused. The daemon's workspace
   sinks are put out of service by the same failure. A roll that cannot finish
   should go on writing to the file it holds and try again. Built in
-  `roll-survives-failure`, and in rework after its review.
+  `roll-survives-failure`, reviewed three times and queued. It lands third, after
+  `log-retention-gaps` and `fold-repeated-records`.
 - **Closed workspaces' logs are discarded by a process that cannot do it well.** The
   storage sweep runs in `zettel-resources`, which has no tally of log sites and
   none of the daemon's open files. So the records it removes may never be counted,
@@ -120,11 +121,30 @@ the sizes `du` prints overstate what a deletion frees.
   Emacs can still write to three of them, so the daemon may not. `perf-emacs` is
   adding their name to Emacs's own sweep.
 
+- **Eleven programs drop the error of closing their log.** `roll-survives-failure`
+  makes a close answer a failed roll nobody recorded, so dropping it now loses a
+  failure. They are `daemon/cmd/zettel/run.go`, `zettel-login`, `zettel-watcher`,
+  `zettel-wifi` (`main.go` and `freeze.go`), `zettel-resources`,
+  `zettel-chessboard`, `zettel-newsdigest`, `learn/main.go`,
+  `testservice/main.go` and `agent-shim/vendor-holder/main.go`. Each takes one
+  line, `logging.CloseReporting`, from the file's owner once that branch has
+  landed.
+
+- **A writer that ages its own generations can remove a younger one.**
+  `RotatingFile.expireGenerationsLocked` (`agent-shim/logging/go/retention.go`)
+  looks at a slot and then removes the file at that path, holding no lock. While
+  two daemons hold one log during a handover, the other's roll between the two
+  steps shifts a younger generation into the slot, and that one goes. Found by
+  reading. The fix is to hold the lock of the roll's replacement while a writer
+  ages its generations, because every roll holds it, so the two can never overlap.
+  `roll-survives-failure` makes it as its next change, once its first has landed.
+
 ## Next: folding in Emacs's log writer
 
-`perf-emacs` agreed on 2026-12-24 that this team builds it in `lisp/core.el`, once
-`fold-repeated-records` has landed. The branch is cut from `land-collect-while-idle`
-or later. Its conditions, and it reviews the diff:
+`perf-emacs` agreed on 2026-12-24 that this team builds it in Emacs's log writer.
+`fold-emacs-records` is building it on the queued branches `land-collect-while-idle`
+and `fold-repeated-records`, and lands after both. The conditions of `perf-emacs`,
+which reviews the diff:
 
 - A written record costs under 5 microseconds and 200 bytes of garbage more, and a
   folded one less.
@@ -159,5 +179,7 @@ or later. Its conditions, and it reviews the diff:
   read, adds `repeats` to its count. The reader ships before any writer folds.
 - **Memory is bounded**: a fixed number of open repeats per file. Past it, the
   oldest is written out and dropped, so a full table costs bytes and not records.
+  Measured on 2026-12-24 (`BenchmarkQuietSinks`): 202 bytes for a quiet file, and
+  206 KB for one with 256 different records of 300 bytes inside one minute.
 - One vocabulary file holds the Go, TypeScript and Emacs writers to the same shape,
   as `proto/vocab/log-timestamp.json` does for times.

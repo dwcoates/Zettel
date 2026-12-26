@@ -1881,6 +1881,27 @@ schedules the switch: it is not foreign, merely not committed yet."
         (zettel-workspace--after-persp-activated)
         (should (eq (car scheduled) #'zettel-workspace--run-switch-activation))))))
 
+(ert-deftest zettel-workspace-test-panels-webview-on-switch-names-the-switch-its-pass-was-for ()
+  "The record names its switch's start as the pass ran, not as the idle turn did."
+  (zettel-workspace-test--with-clean-state
+    (zettel-workspace--ws-put "my-ws" :project-dir "/tmp/test-panels-my-ws/")
+    ;; Arrange
+    (let ((infos nil) (idle nil) (zettel-workspace--webhost-last-switch '("my-ws" . 1700000000001)))
+      (cl-letf (((symbol-function 'zettel-workspace--stale-panel-windows) #'ignore)
+                ((symbol-function 'zettel-workspace--panels-visible-p) #'always)
+                ((symbol-function 'zettel-workspace--panels-note-restore-outcome) #'ignore)
+                ((symbol-function 'zettel-workspace-window--panel-buffer) (lambda (&rest _) (current-buffer)))
+                ((symbol-function 'zettel-workspace-frontend--view-presence) #'ignore)
+                ((symbol-function 'run-with-idle-timer) (lambda (_secs _repeat fn &rest _) (setq idle fn)))
+                ((symbol-function 'zettel-workspace--emit-info) (zettel-workspace-test--record-into infos)))
+        (zettel-workspace--ensure-own-panels-on-persp-switch "my-ws")
+        ;; Act: the user switched away before the idle turn.
+        (setq zettel-workspace--webhost-last-switch '("other" . 1700000000002))
+        (funcall idle))
+      ;; Assert
+      (should (cl-member "elisp.panels.webview-on-switch: ws=my-ws started-ms=1700000000001 command="
+                         infos :test #'string-prefix-p)))))
+
 ;;;; ---- Tests: switch activation generations ----
 
 (defmacro zettel-workspace-test--with-switch-activations (&rest body)

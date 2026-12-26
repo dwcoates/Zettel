@@ -1038,6 +1038,49 @@ neither."
           ;; Assert
           (should (equal started 1700000000123)))))))
 
+(ert-deftest zettel-workspace-test-wh-a-show-names-the-switch-it-ends ()
+  "Two switches to one page write two records that differ.
+The profile report pairs each show with its switch, and a record that repeats
+another is counted, not written (log-repeats.el)."
+  ;; Arrange
+  (zettel-workspace-test-wh--with-host
+    (let ((zettel-workspace--webhost-switch-started nil) (now 1700000000.0) (shows nil))
+      (cl-letf (((symbol-function 'float-time) (lambda (&rest _) now))
+                ((symbol-function 'zettel-workspace--emit-info)
+                 (lambda (_ws site &rest values)
+                   (when (string-prefix-p "elisp.webhost.show " (zettel-workspace-log-site-template site))
+                     (push (zettel-workspace-log-site-render site values) shows)))))
+        ;; Act
+        (dolist (at '(1700000000.0 1700000001.0))
+          (setq now at zettel-workspace--webhost-shown nil)
+          (zettel-workspace-webhost-note-switch "alpha")
+          (zettel-workspace-webhost-show "alpha")))
+      ;; Assert
+      (should (equal (nreverse shows)
+                     '("elisp.webhost.show ws=alpha id=id-alpha switch-started-ms=1700000000000"
+                       "elisp.webhost.show ws=alpha id=id-alpha switch-started-ms=1700000001000"))))))
+
+(ert-deftest zettel-workspace-test-wh-the-last-switch-outlives-its-show ()
+  "The latest switch's instant is answered for its own workspace until the next."
+  ;; Arrange
+  (zettel-workspace-test-wh--with-host
+    (let ((zettel-workspace--webhost-switch-started nil)
+          (zettel-workspace--webhost-last-switch nil)
+          (now 1700000000.0))
+      (cl-letf (((symbol-function 'float-time) (lambda (&rest _) now)))
+        (should-not (zettel-workspace-webhost-last-switch-start "alpha"))
+        ;; Act
+        (zettel-workspace-webhost-note-switch "alpha")
+        (zettel-workspace-webhost-show "alpha")
+        ;; Assert
+        (should-not zettel-workspace--webhost-switch-started)
+        (should (equal (zettel-workspace-webhost-last-switch-start "alpha") 1700000000000))
+        (should-not (zettel-workspace-webhost-last-switch-start "beta"))
+        (setq now 1700000001.0)
+        (zettel-workspace-webhost-note-switch "beta")
+        (should-not (zettel-workspace-webhost-last-switch-start "alpha"))
+        (should (equal (zettel-workspace-webhost-last-switch-start "beta") 1700000001000))))))
+
 (ert-deftest zettel-workspace-test-wh-a-switch-to-the-shown-page-is-forgotten ()
   "A switch to the page already shown sends nothing and leaves nothing noted."
   ;; Arrange

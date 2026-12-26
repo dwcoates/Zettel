@@ -248,7 +248,7 @@ func rt4Acts() []rt4Act {
 		{
 			Chord:    SwitchRight,
 			Command:  "zettel-workspace-switch-right",
-			RecordRe: regexp.MustCompile(`^elisp\.commands\.cycle n=1 target=(\S+)`),
+			RecordRe: regexp.MustCompile(`^elisp\.commands\.cycle n=1 from=\S+ target=(\S+)`),
 			Target:   func(before rt4State) (string, error) { return rt4Neighbor(before, 1) },
 			// `s-}` is unbound in a stock Doom, but evil's own
 			// buffer-motion bindings and Doom's workspace chords are the
@@ -258,7 +258,7 @@ func rt4Acts() []rt4Act {
 		{
 			Chord:         rt4SwitchLeft,
 			Command:       "zettel-workspace-switch-left",
-			RecordRe:      regexp.MustCompile(`^elisp\.commands\.cycle n=-1 target=(\S+)`),
+			RecordRe:      regexp.MustCompile(`^elisp\.commands\.cycle n=-1 from=\S+ target=(\S+)`),
 			Target:        func(before rt4State) (string, error) { return rt4Neighbor(before, -1) },
 			WrongCommands: []string{"+workspace/switch-left", "evil-prev-buffer", "previous-buffer"},
 		},
