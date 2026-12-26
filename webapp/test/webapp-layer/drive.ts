@@ -46,9 +46,6 @@ export const TURN_BUDGET_MS = 5_000;
  */
 export const BOOT_BUDGET_MS = 5_000;
 
-/** A test's own timeout when it drives one real turn end to end. */
-export const TURN_TEST_MS = TURN_BUDGET_MS + BOOT_BUDGET_MS;
-
 /**
  * The timeout of a test the Go side drives and bounds: none.
  *

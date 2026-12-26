@@ -226,7 +226,7 @@ Each bound's measurement is on its own doc comment.
 | `WebappLayerColdMountTimeout` | `kit/stack/webapplayer_driver.go` | the child's cold start: npm, node, vite's transform and collect, then the page's mount |
 | `WebappLayerAsksTimeout` | same | the page's two answered asks, from its mount to its ready marker |
 | `WebappLayerHandoverTimeout` | same | what is left of the child once it is ready: the handover and vitest's exit |
-| `BOOT_BUDGET_MS`, `TURN_BUDGET_MS`, `TURN_TEST_MS` | `webapp/test/webapp-layer/drive.ts` | the page's boot, a press of its composer, and, in the pages run outside the gate, one real turn and a test that does both |
+| `BOOT_BUDGET_MS`, `TURN_BUDGET_MS` | `webapp/test/webapp-layer/drive.ts` | the page's boot, a press of its composer, and, in the page run outside the gate, one real turn |
 | `DRIVEN_TEST_MS` | same | nothing: a test that waits on what the Go side drives has no bound of its own, and the Go bounds above end it |
 | vitest `testTimeout`/`hookTimeout` | the layer's config | unchanged from the integration project |
 

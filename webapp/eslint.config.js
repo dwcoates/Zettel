@@ -231,14 +231,6 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 
-  // ---- the webapp layer's node-side server ----------------------------
-  {
-    // test/webapp-layer/layer-server.mjs is started by the Go e2e world as a
-    // node process; it never runs in the page.
-    files: ["test/webapp-layer/**/*.mjs"],
-    languageOptions: { globals: globals.node },
-  },
-
   // ---- the launchers of the page-retention program and the switch bench
   {
     // test/retention/run.mjs and test/switch-bench/run.mjs build, serve and
