@@ -14,6 +14,7 @@ import (
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/wsm"
+	"zettel/logging/clock/clocktest"
 )
 
 // pageName reads a row's page verdict arm by name.
@@ -566,5 +567,64 @@ func TestTheRecentFloorHoldsAPageTheUserInteractedWithBeforeAHandover(t *testing
 		},
 	}); !ok {
 		t.Fatal("no first_derived page_verdict_changed record naming the floor: the floor's held page named no rule")
+	}
+}
+
+func TestThePageClockStatesAMovedInteractionInstant(t *testing.T) {
+	// Arrange: b's page is held for its leave grace, and the user's last
+	// interaction with a moved a's instant alone.
+	rig := newPageRig(t)
+	rig.SetSelected("b")
+	rig.SetSelected("a")
+	moved := epoch.Add(2 * time.Second)
+	rig.SetInteracted("a", epoch.Add(time.Second))
+	rig.SetInteracted("a", moved)
+
+	// Act
+	rig.advance(t, sidebar.PageLeaveGrace)
+
+	// Assert
+	if got := rowOf(t, latestPush(t, rig.Resolver), "a").GetLastInteracted().GetAtMs(); got != moved.UnixMilli() {
+		t.Fatalf("the row states the interaction at %d, want %d", got, moved.UnixMilli())
+	}
+}
+
+func TestLeavingAWorkspaceCountsItsShimHoldFromTheLastInteractionWithIt(t *testing.T) {
+	// Arrange: a is selected, so its second interaction moves its instant and
+	// owes no render.
+	reg := registry(workspace("a", "a"), workspace("b", "b"))
+	r, _ := scriptedRoster(t, clocktest.NewManual(epoch), reg)
+	liveRegistry(r, reg)
+	r.SetSelected("a")
+	moved := epoch.Add(2 * time.Minute)
+	r.SetInteracted("a", epoch.Add(time.Minute))
+	r.SetInteracted("a", moved)
+
+	// Act
+	r.SetSelected("b")
+
+	// Assert
+	if got, want := r.ShimHold("a").Until, moved.Add(wsm.ShimIdleHold); !got.Equal(want) {
+		t.Fatalf("the shim is held until %v, want %v", got, want)
+	}
+}
+
+func TestTheNextFactMovesTheShimHoldOfAnInteractionThatRenderedNothing(t *testing.T) {
+	// Arrange: a is viewed and the newest interacted with, so its second
+	// interaction moves the instant its shim's hold counts from and no more.
+	reg := registry(workspace("a", "a"), workspace("b", "b"))
+	r, _ := scriptedRoster(t, clocktest.NewManual(epoch), reg)
+	liveRegistry(r, reg)
+	r.SetInteracted("a", epoch)
+	moved := epoch.Add(time.Minute)
+	r.SetInteracted("a", moved)
+
+	// Act
+	r.FooterStatusChanged("b")
+	r.Settle()
+
+	// Assert
+	if got, want := r.ShimHold("a").Until, moved.Add(wsm.ShimIdleHold); !got.Equal(want) {
+		t.Fatalf("the shim is held until %v, want %v", got, want)
 	}
 }

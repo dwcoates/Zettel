@@ -12,9 +12,9 @@ import (
 
 // A RENDER COSTS WHAT CHANGED, NOT WHAT THE REGISTRY HOLDS.
 //
-// Every change republishes the whole roster, and a render used to derive
-// every registered workspace's arm and build every workspace's row, closed
-// ones included, resolving a log sink for each by a scan of the registry. On
+// A change of what the roster draws republishes all of it, and a render used
+// to derive every registered workspace's arm and build every workspace's row,
+// closed ones included, resolving a log sink for each by a scan of the registry. On
 // 2026-11-23 a handover's successor held 1,529 workspaces, about 1,500 of
 // them closed: every edge of every adopted session waited on renders of all
 // of them, and `daemon.lockwatch.stall` fired twice on the watchers waiting.
@@ -27,8 +27,11 @@ import (
 //   - a registry install moves the version of each workspace whose record or
 //     session record changed, and of its parent, whose detail lists it
 //     (diffRegistry); any other part of the registry moving moves the epoch;
-//   - every other change (merge queues, the version, incumbent arms, a quiet
-//     resync) moves the epoch, which every workspace's key carries.
+//   - a merge queue's statement moves the version of what each row draws of
+//     the queues, for the rows it moved it for (keepRowQueues);
+//   - every other change (the version, incumbent arms, a repository's
+//     divergence, a quiet resync) moves the epoch, which every workspace's key
+//     carries.
 // A row's key also carries what the render decides before any row is drawn
 // (its arm, its visibility) and the selection, so a row is rebuilt whenever
 // any of them moves. The one arm read off the clock (a backlogged workspace's
@@ -49,6 +52,8 @@ type rowKey struct {
 	current    bool
 	// page is the page verdict, which a clock flips with no other input.
 	page bool
+	// queue is what the row draws of the merge queues (kept.queueVersion).
+	queue uint64
 	// oneShotsMember is whether the render draws the row inside a one-shots
 	// space (frontend.v1.RosterRow.one_shots_member).
 	oneShotsMember bool
@@ -58,12 +63,21 @@ type rowKey struct {
 type kept struct {
 	// version moves with every change about the workspace (touch).
 	version uint64
+	// queueVersion moves with what the workspace's row draws of the merge
+	// queues (keepRowQueues). It is the row's alone: no arm reads a queue.
+	queueVersion uint64
 
 	// arm and judged are the arms resolveArms last derived, from armKey.
 	armKey  keptKey
 	armKept bool
 	arm     string
 	judged  string
+
+	// footer is the workspace's footer as the roster last read it, from
+	// footerKey (keepFooter).
+	footerKey  keptKey
+	footerKept bool
+	footer     footerRead
 
 	// row is the row last built, from rowKey; factsKey are the inputs its
 	// facts were last derived from, by a full render or a facts-only one.
@@ -94,6 +108,12 @@ type registryIndex struct {
 	// the closed list in roster order (sortWorkspaces).
 	lists  partition
 	closed []wsm.Workspace
+	// mergedNewest is the merged list most recent first
+	// (sortMergedNewestFirst), mergedByRepo that order repository by
+	// repository, and mergedSet the merged workspaces' ids (mergedSetOf).
+	mergedNewest []wsm.Workspace
+	mergedByRepo map[ids.RepoID][]wsm.Workspace
+	mergedSet    []ids.WorkspaceID
 }
 
 // indexRegistry derives REG's index.
@@ -111,6 +131,12 @@ func indexRegistry(reg Registry) registryIndex {
 		out.sessions[reg.Sessions[i].Workspace] = &reg.Sessions[i]
 	}
 	out.closed = sortWorkspaces(out.lists.closed)
+	out.mergedSet = mergedSetOf(out.lists.merged)
+	out.mergedNewest = sortMergedNewestFirst(out.lists.merged)
+	out.mergedByRepo = map[ids.RepoID][]wsm.Workspace{}
+	for _, ws := range out.mergedNewest {
+		out.mergedByRepo[ws.Repo] = append(out.mergedByRepo[ws.Repo], ws)
+	}
 	return out
 }
 
@@ -139,12 +165,14 @@ func (r *rosterState) keptOf(ws ids.WorkspaceID) *kept {
 // Caller holds mu.
 func (r *rosterState) touch(ws ids.WorkspaceID) {
 	r.keptOf(ws).version++
+	delete(r.restamped, ws)
 }
 
 // touchAll moves the epoch: every fact kept for every workspace is derived
 // again. Caller holds mu.
 func (r *rosterState) touchAll() {
 	r.epoch++
+	clear(r.restamped)
 }
 
 // keyOf answers WS's keptKey now. Caller holds mu.
@@ -161,6 +189,7 @@ func (r *resolver) rowKeyOf(ws ids.WorkspaceID, arm string, rc rowContext) rowKe
 		visibility: r.state.visibility[ws],
 		current:    rc.selected != nil && *rc.selected == ws,
 		page:       r.state.page[ws],
+		queue:      r.state.keptOf(ws).queueVersion,
 		// A MOVE INTO OR OUT OF THE ONE-SHOTS SPACE redraws the row, whose
 		// marker says where it is drawn.
 		oneShotsMember: r.state.oneShotsMembers[ws],
@@ -174,6 +203,7 @@ func (r *resolver) setRegistry(reg Registry) {
 	before, beforeIndex, seen := r.state.reg, r.state.index, r.state.regSeen
 	r.state.reg = reg
 	r.state.index = indexRegistry(reg)
+	r.state.installs++
 	if !seen {
 		r.state.touchAll()
 		return

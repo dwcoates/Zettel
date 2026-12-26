@@ -220,6 +220,31 @@ func TestTheTabBarKeepsAFamilyContiguous(t *testing.T) {
 	}
 }
 
+func TestARunOfManyFamiliesIsDrawnInStoredOrder(t *testing.T) {
+	// Arrange: a child stored before its parent, and families whose places
+	// interleave, in two runs a subsection's header parts from its members.
+	sub := wsm.Subsection{ID: "sub", Repo: repo.ID, Name: "sub", Place: 9}
+	one, two, three := placed(workspace("w-1", "one"), 2), placed(workspace("w-2", "two"), 4), placed(workspace("w-3", "three"), 6)
+	oneKid, twoKid := placed(workspace("w-1k", "one's"), 5), placed(workspace("w-2k", "two's"), 1)
+	oneKid.Parent, twoKid.Parent = &one.ID, &two.ID
+	filedLate, filedEarly := placed(workspace("w-s2", "late"), 8), placed(workspace("w-s1", "early"), 3)
+	filedLate.Subsection, filedEarly.Subsection = &sub.ID, &sub.ID
+	reg := registry(filedLate, three, twoKid, two, oneKid, one, filedEarly)
+	reg.Subsections = []wsm.Subsection{sub}
+
+	// Act
+	got := sidebar.Tabs(withSpaceLeads(reg), dlog.NewTestLogger())
+
+	// Assert
+	var tabs []string
+	for _, tab := range got {
+		tabs = append(tabs, string(tab.Workspace.ID))
+	}
+	if want := []string{"w-1", "w-1k", "w-2", "w-2k", "w-3", "w-s1", "w-s2"}; !equal(tabs, want) {
+		t.Fatalf("tabs = %v, want %v", tabs, want)
+	}
+}
+
 // arrangedShape spells an arranged repository's entries: a family as
 // root(child child), a subsection as [id: family family].
 func arrangedShape(repo sidebar.ArrangedRepository) []string {

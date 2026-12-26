@@ -20,6 +20,7 @@ import (
 	"zettel/daemon/internal/shimclient"
 	"zettel/daemon/internal/wsm"
 	"zettel/daemon/internal/wsm/wsmtest"
+	"zettel/logging/clock/clocktest"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -1011,6 +1012,155 @@ func TestAFoldedRepositoryDrawsItsMergeQueueSpaceOnlyWhileTheQueueHoldsRows(t *t
 			roster := latest(t, r)
 			if got := entryShape(roster.GetRepository().GetSpaces()[0]); !equal(got, tt.wantRows) {
 				t.Fatalf("the repository's members = %v, want %v", got, tt.wantRows)
+			}
+		})
+	}
+}
+
+// stagesNamed is a merge's one live stage, labeled TEXT.
+func stagesNamed(text string) []*frontendv1.RosterRowDetailMergeStage {
+	return []*frontendv1.RosterRowDetailMergeStage{{Label: &frontendv1.RosterRowDetailMergeStageLabel{Text: text, Round: 1}}}
+}
+
+// TestSameQueue moves one thing a merge queue states at a time: any move is
+// another queue, and a restatement in values of its own is the same one.
+func TestSameQueue(t *testing.T) {
+	state := func() sidebar.MergeQueue {
+		return sidebar.MergeQueue{
+			Repository:  repo.ID,
+			Pause:       pausedBy(),
+			DeployCheck: &sidebar.DeployCheckHold{Since: epoch},
+			Workspaces:  []ids.WorkspaceID{"a", "b"},
+			Line:        []sidebar.QueueEntry{{Workspace: "a", Admitted: true, Stages: stagesNamed("tests")}, {Workspace: "b"}},
+			Remediating: []sidebar.QueueEntry{{Workspace: "c"}},
+			Mediation:   &sidebar.QueueDeployCheck{Repo: repo.ID, Stage: sidebar.MediationChecking},
+			Deploying:   &sidebar.QueueEntry{Workspace: "d", Stages: stagesNamed("deploy")},
+		}
+	}
+	tests := []struct {
+		name string
+		edit func(q *sidebar.MergeQueue)
+		want bool
+	}{
+		{name: "a restatement", edit: func(*sidebar.MergeQueue) {}, want: true},
+		{name: "another repository", edit: func(q *sidebar.MergeQueue) { q.Repository = "repo-2" }},
+		{name: "the pause lifted", edit: func(q *sidebar.MergeQueue) { q.Pause = nil }},
+		{name: "a pause of another kind", edit: func(q *sidebar.MergeQueue) { q.Pause.Hard = true }},
+		{name: "the deploy check's hold lifted", edit: func(q *sidebar.MergeQueue) { q.DeployCheck = nil }},
+		{name: "a deploy check held since another instant", edit: func(q *sidebar.MergeQueue) { q.DeployCheck.Since = afterTurnEnd }},
+		{name: "a row leaving the queue", edit: func(q *sidebar.MergeQueue) { q.Workspaces = q.Workspaces[:1] }},
+		{name: "a merge leaving the line", edit: func(q *sidebar.MergeQueue) { q.Line = q.Line[:1] }},
+		{name: "the line in another order", edit: func(q *sidebar.MergeQueue) { q.Line[0], q.Line[1] = q.Line[1], q.Line[0] }},
+		{name: "a merge admitted", edit: func(q *sidebar.MergeQueue) { q.Line[1].Admitted = true }},
+		{name: "a merge's stage moving", edit: func(q *sidebar.MergeQueue) { q.Line[0].Stages = stagesNamed("deploy") }},
+		{name: "a merge's stages gone", edit: func(q *sidebar.MergeQueue) { q.Line[0].Stages = nil }},
+		{name: "a remediation ended", edit: func(q *sidebar.MergeQueue) { q.Remediating = nil }},
+		{name: "a remediation's stage appearing", edit: func(q *sidebar.MergeQueue) { q.Remediating[0].Stages = stagesNamed("fix") }},
+		{name: "the check at another stage", edit: func(q *sidebar.MergeQueue) { q.Mediation.Stage = sidebar.MediationEscalated }},
+		{name: "the landed merge's deploy ended", edit: func(q *sidebar.MergeQueue) { q.Deploying = nil }},
+		{name: "another landed merge deploying", edit: func(q *sidebar.MergeQueue) { q.Deploying.Workspace = "e" }},
+		{name: "the landed merge's stage moving", edit: func(q *sidebar.MergeQueue) { q.Deploying.Stages = stagesNamed("health") }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			before, after := state(), state()
+			tt.edit(&after)
+
+			// Act
+			got := sidebar.SameQueue(before, after)
+
+			// Assert
+			if got != tt.want {
+				t.Fatalf("SameQueue = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSameQueueTakesAnEmptyListAsNone(t *testing.T) {
+	// Arrange
+	none := sidebar.MergeQueue{Repository: repo.ID}
+	empty := sidebar.MergeQueue{Repository: repo.ID, Workspaces: []ids.WorkspaceID{}, Line: []sidebar.QueueEntry{}, Remediating: []sidebar.QueueEntry{}}
+
+	// Act
+	got := sidebar.SameQueue(none, empty)
+
+	// Assert
+	if !got {
+		t.Fatal("a queue stating empty lists is taken as another than one stating none")
+	}
+}
+
+// TestAQueuesChangeBuildsOnlyTheRowsItMoved pins which rows a queue's change
+// draws again: those it moved, and no other row of the roster.
+func TestAQueuesChangeBuildsOnlyTheRowsItMoved(t *testing.T) {
+	standing := func(edit func(q *sidebar.MergeQueue)) func(sidebarResolver) {
+		return func(r sidebarResolver) {
+			q := sidebar.MergeQueue{
+				Workspaces: []ids.WorkspaceID{"w-testing", "w-wait-1", "w-wait-2"},
+				Line:       []sidebar.QueueEntry{{Workspace: "w-testing", Admitted: true}, {Workspace: "w-wait-1"}, {Workspace: "w-wait-2"}},
+			}
+			edit(&q)
+			r.SetMergeQueue(theRepo, q)
+		}
+	}
+	tests := []struct {
+		name string
+		act  func(r sidebarResolver)
+		// rows is how many rows the change builds.
+		rows int
+	}{
+		{name: "two waiting merges change places", rows: 2, act: standing(func(q *sidebar.MergeQueue) { q.Line[1], q.Line[2] = q.Line[2], q.Line[1] })},
+		{name: "a merge's stage moves", rows: 1, act: standing(func(q *sidebar.MergeQueue) { q.Line[0].Stages = stagesNamed("tests") })},
+		{name: "the queue is paused", rows: 3, act: standing(func(q *sidebar.MergeQueue) { q.Pause = pausedBy() })},
+		{name: "the last merge in line leaves", rows: 1, act: standing(func(q *sidebar.MergeQueue) { q.Line, q.Workspaces = q.Line[:2], q.Workspaces[:2] })},
+		{name: "a paused queue holds a workspace the registry does not carry", rows: 0, act: func(r sidebarResolver) {
+			r.SetMergeQueue(otherQueue, sidebar.MergeQueue{Pause: pausedBy(), Workspaces: []ids.WorkspaceID{"w-unknown"}})
+		}},
+		{name: "a workspace joins a GitHub merge queue", rows: 1, act: func(r sidebarResolver) {
+			r.SetGithubQueue([]sidebar.GithubQueueEntry{{Workspace: "w-parent", Place: 1, Total: 2}})
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, _ := scriptedRoster(t, clocktest.NewManual(epoch), newQueueFixture().reg)
+			standing(func(*sidebar.MergeQueue) {})(r)
+			r.Settle()
+			mark := len(r.surfaces.Records())
+
+			// Act
+			tt.act(r)
+			r.Settle()
+
+			// Assert
+			if got := rendersSince(t, r.surfaces.Records(), mark); got.renders != 1 || got.rowsBuilt != tt.rows {
+				t.Fatalf("the change rendered %d rosters and built %d rows, want 1 and %d", got.renders, got.rowsBuilt, tt.rows)
+			}
+		})
+	}
+}
+
+// TestARowPausedByTwoQueuesNamesTheFirst holds the one queue a row's paused
+// marker is drawn from when two paused queues hold it, whichever was told last.
+func TestARowPausedByTwoQueuesNamesTheFirst(t *testing.T) {
+	for _, order := range [][]wsm.RepoKey{{theRepo, otherQueue}, {otherQueue, theRepo}} {
+		t.Run(string(order[0])+" told first", func(t *testing.T) {
+			// Arrange
+			r := live(t, arrange(t))
+			r.SetMerge(theWS, mergingFacts())
+
+			// Act
+			for _, key := range order {
+				r.SetMergeQueue(key, sidebar.MergeQueue{Pause: pausedBy(), Workspaces: []ids.WorkspaceID{theWS}})
+			}
+			onlyRow(t, r)
+
+			// Assert
+			got := dlog.FilterRecords(r.surfaces.Records(), dlog.RecordQuery{Operation: "daemon.sidebar.merge_paused_marker"})
+			if first := string(min(theRepo, otherQueue)); len(got) == 0 || got[len(got)-1].Context["repo"] != first {
+				t.Fatalf("the paused marker records %v, want the last naming %s", got, first)
 			}
 		})
 	}

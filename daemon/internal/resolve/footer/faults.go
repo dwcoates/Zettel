@@ -36,6 +36,7 @@ func (r *resolver) OpenFault(ws ids.WorkspaceID, fault Fault) {
 		r.mutateAll("daemon.footer.open_fault",
 			logsite.Msg("the footer took a daemon-scoped fault onto every strip"), ctx,
 			func(*wsState) {}, func() { r.daemonFaults = appendFault(r.daemonFaults, fault) })
+		r.tellDaemonFaultsMoved()
 		return
 	}
 	r.mutate(ws, "daemon.footer.open_fault", logsite.Msg("the footer took a standing fault"), ctx,
@@ -63,10 +64,21 @@ func (r *resolver) CloseFault(ws ids.WorkspaceID, id string) {
 		r.mutateAll("daemon.footer.close_fault",
 			logsite.Msg("the footer retracted a daemon-scoped fault from every strip"), ctx,
 			func(*wsState) {}, func() { r.daemonFaults = removeFault(r.daemonFaults, id) })
+		r.tellDaemonFaultsMoved()
 		return
 	}
 	r.mutate(ws, "daemon.footer.close_fault", logsite.Msg("the footer retracted a standing fault"), ctx,
 		func(s *wsState) { s.faults = removeFault(s.faults, id) })
+}
+
+// tellDaemonFaultsMoved tells the status sink, under the empty workspace a
+// daemon-scoped fault carries, that the faults standing on every workspace
+// moved. A workspace the footer has published nothing for has no publication
+// to tell (mutateAll), yet its status answers those faults (Status).
+func (r *resolver) tellDaemonFaultsMoved() {
+	if r.opts.statusChanged != nil {
+		r.opts.statusChanged("")
+	}
 }
 
 // appendFault adds a fault, replacing an entry with the same id so a re-opened

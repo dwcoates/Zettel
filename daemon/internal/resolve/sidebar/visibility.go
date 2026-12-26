@@ -115,8 +115,12 @@ func (r *resolver) countResultRead(by ResultReadBy) {
 func (r *resolver) resolveArms(rc rowContext) (arms, judged map[ids.WorkspaceID]string) {
 	arms = make(map[ids.WorkspaceID]string, len(r.state.reg.Workspaces))
 	judged = make(map[ids.WorkspaceID]string, len(r.state.reg.Workspaces))
+	now := r.now()
 	for i := range r.state.reg.Workspaces {
 		rec := r.state.reg.Workspaces[i]
+		if armReadsClock(rec) && !rec.CacheLapse.Lapsed(now) {
+			r.noteDue(rec.CacheLapse.LapsesAt)
+		}
 		// AN ARM WHOSE INPUTS DID NOT MOVE IS KEPT (kept.go), so a change
 		// derives only the arms it moved.
 		k, key := r.state.keptOf(rec.ID), r.state.keyOf(rec.ID)
@@ -135,13 +139,16 @@ func (r *resolver) resolveArms(rc rowContext) (arms, judged map[ids.WorkspaceID]
 		}
 		s.restoreViewed(rec)
 		if incumbent, source, held := r.heldArms(rec.ID, s); held {
+			// Kept for the page's rules and footerMoved alone, so what its
+			// projection records goes nowhere.
+			r.keepFooter(rec.ID, k, key, dlog.Nowhere())
 			arm := incumbent.Status
 			// A ROW THIS JOINING DAEMON HAS NOT ADOPTED YET, OR WHOSE FACTS ARE
 			// NOT SETTLED, DRAWS THE INCUMBENT'S ARM (carry.go), for its
 			// visibility as for its status. The incumbent's arm is its own
 			// footer's resolved claim, checked there (statusArm), so the
-			// projection is skipped here rather than run against facts this
-			// daemon does not hold yet.
+			// projection of this daemon's footer, which does not hold the
+			// facts yet, is not drawn.
 			rowLog.Debug("daemon.sidebar.status_decision", "the roster drew the incumbent's status arm for a workspace whose facts this daemon does not hold",
 				dlog.Context{"arm": arm, "source": source})
 			arms[rec.ID], judged[rec.ID] = arm, arm
@@ -149,7 +156,8 @@ func (r *resolver) resolveArms(rc rowContext) (arms, judged map[ids.WorkspaceID]
 			continue
 		}
 		r.stats.armsDerived++
-		judged[rec.ID] = sessionArm(s, rec, rc.sessions[rec.ID], r.footer.Status(rec.ID), r.now(), rowLog)
+		read := r.keepFooter(rec.ID, k, key, rowLog)
+		judged[rec.ID] = sessionArm(s, rec, rc.sessions[rec.ID], read.drawn.status, read.statusNames, now, rowLog)
 		arms[rec.ID] = openingOver(s, judged[rec.ID])
 		k.arm, k.judged, k.armKey, k.armKept = arms[rec.ID], judged[rec.ID], key, true
 	}
@@ -235,8 +243,8 @@ func (r *resolver) visibilityInputs(spaces []openNode, rc rowContext, arms map[i
 // value last handed to the sink (seeded from the registry's persisted one),
 // so only a real change is written. Each change is recorded once the commit
 // knows the roster it reaches (recordVisibilityMoves). The caller holds r.mu.
-func (r *resolver) resolveVisibility(spaces []openNode, rc rowContext, arms map[ids.WorkspaceID]string) {
-	inputs := r.visibilityInputs(spaces, rc, arms)
+func (r *resolver) resolveVisibility(tree *drawnTree, rc rowContext, arms map[ids.WorkspaceID]string) {
+	inputs := r.visibilityInputs(tree.spaces, rc, arms)
 	reasons := wsm.VisibilityReasons(inputs)
 	derived := make(map[ids.WorkspaceID]wsm.Visibility, len(reasons))
 	for id, reason := range reasons {
@@ -248,7 +256,7 @@ func (r *resolver) resolveVisibility(spaces []openNode, rc rowContext, arms map[
 	}
 	r.state.visibility = derived
 	r.state.drawnIfCovered = drawnIfCovered(inputs)
-	r.state.folds = CollapsedFolds(tabsOf(spaces))
+	r.state.folds = tree.folds
 	r.countReasons(reasons)
 	if r.state.visibilityKept == nil {
 		r.state.visibilityKept = map[ids.WorkspaceID]wsm.Visibility{}

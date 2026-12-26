@@ -14,16 +14,24 @@ import (
 // unfolded repository draws every subsection, empty ones included, so a
 // workspace can be dragged into one (repositoryView). The one-shots space and
 // the merge queue's have their own rules for standing at all.
-func dropIdleSubsections(spaces []openNode, visible map[ids.WorkspaceID]wsm.Visibility) []openNode {
+//
+// SPACES IS THE KEPT TREE'S (keptTree), so it is never written: the answer is
+// SPACES itself, or a copy that draws fewer headers, and whether it is one.
+func dropIdleSubsections(spaces []openNode, visible map[ids.WorkspaceID]wsm.Visibility) ([]openNode, bool) {
+	idle := func(child openNode) bool {
+		return child.space != nil && child.space.kind == wsm.SpaceSubsection && !anyVisible(child, visible)
+	}
+	out, dropped := spaces, false
 	for i := range spaces {
-		if !spaces[i].ws.ChildrenFolded {
+		if !spaces[i].ws.ChildrenFolded || !slices.ContainsFunc(spaces[i].children, idle) {
 			continue
 		}
-		spaces[i].children = slices.DeleteFunc(slices.Clone(spaces[i].children), func(child openNode) bool {
-			return child.space != nil && child.space.kind == wsm.SpaceSubsection && !anyVisible(child, visible)
-		})
+		if !dropped {
+			out, dropped = slices.Clone(spaces), true
+		}
+		out[i].children = slices.DeleteFunc(slices.Clone(spaces[i].children), idle)
 	}
-	return spaces
+	return out, dropped
 }
 
 // anyVisible reports whether NODE's workspace or any workspace of its family

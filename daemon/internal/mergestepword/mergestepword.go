@@ -72,10 +72,19 @@ type QueueWord struct {
 	Progress int
 }
 
+// QueueWordFor is STEP's word in the merge queue's space, and whether it has
+// one: false for a step a merge in Zettel's queue never stands on, for a
+// reader that holds the step of a merge which may stand in a GitHub merge
+// queue instead.
+func QueueWordFor(step footer.MergeStep) (QueueWord, bool) {
+	word, ok := queueWords[step]
+	return word, ok
+}
+
 // QueueWordOf is STEP's word in the merge queue's space. A step a merge in
 // Zettel's queue never stands on is a bug, and panics.
 func QueueWordOf(step footer.MergeStep) QueueWord {
-	word, ok := queueWords[step]
+	word, ok := QueueWordFor(step)
 	if !ok {
 		panic("mergestepword: no queue word for merge step " + string(step))
 	}

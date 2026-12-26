@@ -270,11 +270,25 @@ func recentFloor(held int, candidates []floorCandidate, floor int) map[ids.Works
 // a held page through FLIPS, or NOW when no clock flips it; a page let go
 // before a deadline a past render recorded, through NOW.
 func noteRuleHeld(s *wsState, loaded bool, flips, now time.Time) {
+	s.pageRuleOpen = loaded && flips.IsZero()
 	switch {
 	case loaded && !flips.IsZero():
-		s.pageRuleHeldThrough = &flips
+		through := flips
+		s.pageRuleHeldThrough = &through
 	case loaded, s.pageRuleHeldThrough != nil && s.pageRuleHeldThrough.After(now):
-		s.pageRuleHeldThrough = &now
+		through := now
+		s.pageRuleHeldThrough = &through
+	}
+}
+
+// noteHeldStill records on S that its page was held still at FACT_AT, the last
+// fact since the last render that rendered nothing (clockOwes), zero for none:
+// a page that render's rule held with no deadline of its own is held until a
+// fact lets it go, and none did by then.
+func noteHeldStill(s *wsState, factAt time.Time) {
+	if s.pageRuleOpen && !factAt.IsZero() {
+		through := factAt
+		s.pageRuleHeldThrough = &through
 	}
 }
 
@@ -308,6 +322,7 @@ func (r *resolver) resolvePages(rc rowContext, arms map[ids.WorkspaceID]string) 
 		loaded, flips := pageVerdict(in, now)
 		ruled[rec.ID] = ruledPage{in: in, loaded: loaded, flips: flips}
 		s := r.state.workspace(rec.ID)
+		noteHeldStill(s, r.state.heldThrough)
 		noteRuleHeld(s, loaded, flips, now)
 		switch at, known := lastLoadedOf(s, in); {
 		case loaded:
@@ -318,6 +333,10 @@ func (r *resolver) resolvePages(rc rowContext, arms map[ids.WorkspaceID]string) 
 		if !flips.IsZero() && (next.IsZero() || flips.Before(next)) {
 			next = flips
 		}
+	}
+	r.state.heldThrough = time.Time{}
+	if !next.IsZero() {
+		r.noteDue(next)
 	}
 	floored := recentFloor(held, candidates, r.pageFloor)
 	pages := make(map[ids.WorkspaceID]bool, n)
@@ -379,6 +398,9 @@ func (r *resolver) resolveShimHolds(rc rowContext, arms map[ids.WorkspaceID]stri
 	for _, rec := range r.state.reg.Workspaces {
 		hold := shimHoldOf(r.pageInputsOf(rec, rc, arms[rec.ID]), now)
 		holds[rec.ID] = hold
+		if !hold.Until.IsZero() {
+			r.noteDue(hold.Until)
+		}
 		if was, seen := r.state.shimHold[rec.ID]; !seen || was != hold {
 			r.pendingShimHolds = append(r.pendingShimHolds, rec.ID)
 		}
@@ -432,7 +454,7 @@ func (r *resolver) pageInputsOf(rec wsm.Workspace, rc rowContext, arm string) pa
 		coldGated:       arm == coldGateArm,
 		awayUnloaded:    away,
 		awayFrom:        laterOf(s.awaySince, s.leftAt),
-		mergeActive:     syncMergeArms[arm] && !mergeWaitsInLine(r.footer.Status(rec.ID)),
+		mergeActive:     syncMergeArms[arm] && !r.state.keptOf(rec.ID).footer.drawn.mergeWaits,
 		interactedAt:    laterOf(s.interactedAt, rec.InteractedAt),
 		oneShot:         rec.OneShot,
 		alwaysShown:     rec.AlwaysShown(),
@@ -499,10 +521,12 @@ func (r *resolver) armPageClock(next, now time.Time) {
 // pageClockFired re-renders once a page verdict's clock ran out, so the
 // verdict it flipped is published.
 func (r *resolver) pageClockFired() {
-	r.mutate("daemon.sidebar.page_clock", logsite.Msg("a page verdict's clock ran out, so the roster derived every page verdict again"),
-		nil, r.log.Global(), func() {
+	r.mutateTouchingOwn("daemon.sidebar.page_clock", logsite.Msg("a page verdict's clock ran out, so the roster derived every page verdict again"),
+		nil, func() bool {
 			r.pageWakeAt = time.Time{}
 			r.pageWakeStop = nil
+			r.restateInteractions()
+			return true
 		})
 }
 

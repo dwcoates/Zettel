@@ -90,15 +90,15 @@ func (r *resolver) mergedKeysShown() bool {
 // mergedKeyNumbers answers each merged workspace's number key while Recently
 // Merged is shown, nil otherwise: its place in the section's CANONICAL ORDER,
 // newest merge first over every repository the registry carries, whatever
-// order or filter a page draws it under. MERGED is the merged set. It is the
-// one numbering of merged rows, for the pages and the section's targets.
-func (r *resolver) mergedKeyNumbers(merged []wsm.Workspace) map[ids.WorkspaceID]*frontendv1.RosterMergedRowKeyNumber {
+// order or filter a page draws it under. It is the one numbering of merged
+// rows, for the pages and the section's targets.
+func (r *resolver) mergedKeyNumbers() map[ids.WorkspaceID]*frontendv1.RosterMergedRowKeyNumber {
 	if !r.mergedKeysShown() {
 		return nil
 	}
 	out := map[ids.WorkspaceID]*frontendv1.RosterMergedRowKeyNumber{}
 	number := uint32(0)
-	for _, ws := range sortMergedNewestFirst(merged) {
+	for _, ws := range r.state.index.mergedNewest {
 		if _, ok := r.repositoryOf(ws); !ok {
 			continue
 		}
@@ -111,10 +111,13 @@ func (r *resolver) mergedKeyNumbers(merged []wsm.Workspace) map[ids.WorkspaceID]
 // mergedKeyTargets answers the merged workspaces numbered 1 to
 // MergedKeyTargets, in number order, for the editor's number keys: empty
 // while another section is shown.
-func (r *resolver) mergedKeyTargets(merged []wsm.Workspace) []*frontendv1.RosterMergedKeyTarget {
-	numbers := r.mergedKeyNumbers(merged)
+func (r *resolver) mergedKeyTargets() []*frontendv1.RosterMergedKeyTarget {
+	numbers := r.mergedKeyNumbers()
+	if len(numbers) == 0 {
+		return nil
+	}
 	var out []*frontendv1.RosterMergedKeyTarget
-	for _, ws := range sortMergedNewestFirst(merged) {
+	for _, ws := range r.state.index.mergedNewest {
 		n, ok := numbers[ws.ID]
 		if !ok || n.GetNumber() > MergedKeyTargets {
 			continue

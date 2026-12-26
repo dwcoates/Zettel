@@ -1,6 +1,8 @@
 package sidebar
 
 import (
+	"reflect"
+
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/wsm"
 )
@@ -89,3 +91,18 @@ var NarrowTabs = narrowTabs
 
 // HiddenOf exports hiddenOf, the one subtraction of a hidden count.
 var HiddenOf = hiddenOf
+
+// KeptTreeIsFresh reports whether the Open tree R's last render drew equals
+// one built now from what R holds, field for field, so a move the tree's key
+// (openTreeKey) misses, or a render that wrote into the shared tree, is seen.
+func KeptTreeIsFresh(r Resolver) bool {
+	held := r.(*resolver)
+	held.mu.Lock()
+	defer held.mu.Unlock()
+	log := dlog.Nowhere()
+	return reflect.DeepEqual(held.state.tree, held.drawTree(held.queueSpace(log).filing(held.state.record), log))
+}
+
+// SameQueue exports sameQueue, whether two statements of a merge queue are
+// the same.
+var SameQueue = sameQueue

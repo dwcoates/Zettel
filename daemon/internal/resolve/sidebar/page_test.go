@@ -336,3 +336,61 @@ func TestLastLoadedOf(t *testing.T) {
 		})
 	}
 }
+
+func TestNoteRuleHeldSaysWhetherAClockEndsTheHold(t *testing.T) {
+	now := time.UnixMilli(1_700_000_000_000)
+	tests := []struct {
+		name   string
+		loaded bool
+		flips  time.Time
+		want   bool
+	}{
+		{name: "a page held with no clock is held open", loaded: true, want: true},
+		{name: "a page a clock lets go is not", loaded: true, flips: now.Add(time.Minute), want: false},
+		{name: "a page let go is not", loaded: false, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			s := &wsState{pageRuleOpen: !tt.want}
+
+			// Act
+			noteRuleHeld(s, tt.loaded, tt.flips, now)
+
+			// Assert
+			if s.pageRuleOpen != tt.want {
+				t.Fatalf("pageRuleOpen = %v, want %v", s.pageRuleOpen, tt.want)
+			}
+		})
+	}
+}
+
+func TestNoteHeldStill(t *testing.T) {
+	now := time.UnixMilli(1_700_000_000_000)
+	held, fact := now.Add(-time.Hour), now.Add(-time.Minute)
+	tests := []struct {
+		name   string
+		open   bool
+		factAt time.Time
+		want   time.Time
+	}{
+		{name: "a page held with no clock was held through the last fact that rendered nothing", open: true, factAt: fact, want: fact},
+		{name: "no such fact leaves the hold as last recorded", open: true, want: held},
+		{name: "a page not held open keeps its recorded instant", open: false, factAt: fact, want: held},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			was := held
+			s := &wsState{pageRuleHeldThrough: &was, pageRuleOpen: tt.open}
+
+			// Act
+			noteHeldStill(s, tt.factAt)
+
+			// Assert
+			if got := s.pageRuleHeldThrough; !got.Equal(tt.want) {
+				t.Fatalf("pageRuleHeldThrough = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

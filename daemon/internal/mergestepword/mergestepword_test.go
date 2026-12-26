@@ -140,3 +140,26 @@ func TestQueueWordOfPanicsOnTheGithubQueuesStep(t *testing.T) {
 	// Act
 	QueueWordOf(footer.StepGithubMergeQueue)
 }
+
+func TestQueueWordForSaysWhetherAStepHasAWord(t *testing.T) {
+	tests := []struct {
+		name string
+		step footer.MergeStep
+		want bool
+	}{
+		{name: "a step a merge in Zettel's queue stands on", step: footer.StepTesting, want: true},
+		{name: "the GitHub merge queue's step", step: footer.StepGithubMergeQueue, want: false},
+		{name: "no step at all", step: "", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Act
+			got, ok := QueueWordFor(tt.step)
+
+			// Assert
+			if ok != tt.want || got != queueWords[tt.step] {
+				t.Fatalf("QueueWordFor(%q) = (%v, %v), want (%v, %v)", tt.step, got, ok, queueWords[tt.step], tt.want)
+			}
+		})
+	}
+}

@@ -1,6 +1,8 @@
 package sidebar
 
 import (
+	"maps"
+	"slices"
 	"time"
 
 	frontendv1 "zettel/proto/frontend/v1"
@@ -144,10 +146,14 @@ type wsState struct {
 	visitBeganViewed bool
 	// pageRuleHeldThrough is the latest instant a page rule (pageVerdict)
 	// held the workspace's page, as of the last render that derived it: the
-	// rule's own clock deadline while one runs, else that render's instant.
+	// rule's own clock deadline while one runs, else that render's instant, or
+	// the last fact's since that rendered nothing (noteHeldStill).
 	// Nil until a rule has held it. It ranks the page among the most recently
 	// loaded for the recent floor (page.go).
 	pageRuleHeldThrough *time.Time
+	// pageRuleOpen reports that the last render's rule held the page with no
+	// deadline of its own, so every fact since finds it held still.
+	pageRuleOpen bool
 	// turnEndedAt is when this roster saw the workspace's last turn end
 	// (SetTurnEnded), nil until it has; the allocation's clocks measure from
 	// the later of it and the durable record's LastTurnEndedAt (lastTurnEnd).
@@ -211,8 +217,9 @@ type wsState struct {
 	// change sink is told, so a restart still ranks the row by it.
 	statusChangedAt *time.Time
 
-	// merge is what the merge orchestrator last told the roster.
-	merge footer.MergeFacts
+	// merge is what the roster draws of the merge facts the orchestrator last
+	// told it (mergefacts.go).
+	merge mergeDrawn
 	// summary is a thread row's summary line, empty when none is set.
 	summary string
 	// title is the workspace's topbar title, the row detail's summary line,
@@ -261,6 +268,7 @@ func newWSState() *wsState {
 	return &wsState{
 		permissions: map[string]struct{}{},
 		detached:    map[string]struct{}{},
+		merge:       mergeDrawnOf(footer.MergeFacts{}),
 	}
 }
 
@@ -617,6 +625,26 @@ type rosterState struct {
 	// version every workspace's kept facts share (kept.go).
 	kept  map[ids.WorkspaceID]*kept
 	epoch uint64
+	// installs counts the registries installed (setRegistry); tree is the Open
+	// tree the last render drew, from treeKey (keptTree), nil before the
+	// first.
+	installs uint64
+	tree     *drawnTree
+	treeKey  openTreeKey
+	// rowQueues are what each row draws of the merge queues, as the last
+	// render drew it (keepRowQueues); a workspace on none has no entry.
+	rowQueues map[ids.WorkspaceID]rowQueue
+	// restamped are the workspaces whose interaction instant moved since
+	// their row last stated it (SetInteracted), and restate whether the next
+	// roster built states them (restateInteractions).
+	restamped map[ids.WorkspaceID]struct{}
+	restate   bool
+	// dueAt is the earliest instant something the last render drew moves with
+	// the clock alone, or the instant an interaction since moved something no
+	// render has drawn, zero for none (noteDue), and heldThrough the instant of
+	// the last fact since that render that rendered nothing, zero for none
+	// (clockOwes).
+	dueAt, heldThrough time.Time
 }
 
 // stampedSelection is a select's stamp with the workspace it selected: the
@@ -634,6 +662,9 @@ type coldGate struct {
 
 // mergeQueue is one repository's merge queue, indexed for the row lookups.
 type mergeQueue struct {
+	// stated is the queue as the orchestrator stated it, which its next
+	// statement is compared with (sameQueue).
+	stated MergeQueue
 	// repository is the registered repository whose queue this is
 	// (MergeQueue.Repository).
 	repository ids.RepoID
@@ -659,7 +690,7 @@ type mergeQueue struct {
 
 // newMergeQueue indexes one stated queue.
 func newMergeQueue(q MergeQueue) mergeQueue {
-	return mergeQueue{repository: q.Repository, pause: q.Pause, deployCheck: q.DeployCheck, members: setOf(q.Workspaces), line: q.Line, remediating: q.Remediating, mediation: q.Mediation, deploying: q.Deploying, landed: q.Landed}
+	return mergeQueue{stated: q, repository: q.Repository, pause: q.Pause, deployCheck: q.DeployCheck, members: setOf(q.Workspaces), line: q.Line, remediating: q.Remediating, mediation: q.Mediation, deploying: q.Deploying, landed: q.Landed}
 }
 
 // brokenHold names a broken hold: the landed merge still deploying, which
@@ -706,7 +737,14 @@ func newRosterState() *rosterState {
 		gates:      map[ids.WorkspaceID]coldGate{},
 		queues:     map[wsm.RepoKey]mergeQueue{},
 		kept:       map[ids.WorkspaceID]*kept{},
+		restamped:  map[ids.WorkspaceID]struct{}{},
 	}
+}
+
+// queueKeys are the keys of the repositories' merge queues, in the one order
+// every reader walks them in.
+func (r *rosterState) queueKeys() []wsm.RepoKey {
+	return slices.Sorted(maps.Keys(r.queues))
 }
 
 // paused reports whether the queue draws as paused: a standing pause, or its
@@ -718,15 +756,11 @@ func (q mergeQueue) paused() bool { return q.pause != nil || q.deployCheck != ni
 // (OWNMERGE, ownMergeDrawn), which is on the queue WS has a row on. A row
 // drawing none draws no merge for a pause to change.
 func (r *rosterState) pausedMergeQueue(ws ids.WorkspaceID, ownMerge bool) (wsm.RepoKey, bool) {
-	for repo, q := range r.queues {
-		if !q.paused() {
-			continue
-		}
-		if _, on := q.members[ws]; ownMerge && on {
-			return repo, true
-		}
+	q := r.rowQueues[ws]
+	if !ownMerge || !q.paused {
+		return "", false
 	}
-	return "", false
+	return q.pausedOn, true
 }
 
 // workspace resolves a workspace's live half, minting it on first sight.
