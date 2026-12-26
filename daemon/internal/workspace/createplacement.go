@@ -6,7 +6,6 @@ import (
 	"fmt"
 
 	"zettel/daemon/internal/dlog"
-	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/lifecycleconfig"
 	"zettel/daemon/internal/state/workspacestate"
 )
@@ -16,16 +15,6 @@ import (
 const (
 	// ArmPlacementOnChild is a placement on a workspace with a parent.
 	ArmPlacementOnChild = "placement_on_child"
-	// ArmRequestedByMergeQueueLead is a create the repository's merge
-	// queue lead asked for, which it never does (owner ruling, 2026-11-18).
-	ArmRequestedByMergeQueueLead = "requested_by_merge_queue_lead"
-	// ArmRequestedWhileBypassingQueue is a create asked by a workspace that
-	// holds its repository's queue bypass mode, which does its own work
-	// (owner ruling, 2026-12-21).
-	ArmRequestedWhileBypassingQueue = "requested_while_bypassing_queue"
-	// ArmStaysOpenUnstated is a create a workspace asked for that is no
-	// one-shot and does not say why its workspace stays open.
-	ArmStaysOpenUnstated = "stays_open_unstated"
 	// ArmPlacementRequiresWorkspace is a placement asked by the user.
 	ArmPlacementRequiresWorkspace = "placement_requires_workspace"
 	// ArmUnknownPlacementSubsection names a subsection the repository lacks.
@@ -37,23 +26,6 @@ const (
 	// ArmGatherNotGatherable names a gathered workspace that cannot be gathered.
 	ArmGatherNotGatherable = "gather_not_gatherable"
 )
-
-// CreatePlacement is where a create files the workspace it makes
-// (zettel.v1.CreateWorkspaceRequest.placement): an existing subsection by
-// name, or a new one gathering other workspaces by name. Exactly one is set.
-// The requester is the new subsection's creator.
-type CreatePlacement struct {
-	// Subsection is the name of an existing subsection of the repository.
-	Subsection string
-	// NewSubsection is a subsection created with the workspace in it.
-	NewSubsection *workspacestate.NewSubsectionPlacement
-}
-
-// facts is the placement as the register transaction writes it, CREATOR being
-// the workspace whose agent files the new one.
-func (p CreatePlacement) facts(creator ids.WorkspaceID) workspacestate.RegisterPlacement {
-	return workspacestate.RegisterPlacement{Into: p.Subsection, New: p.NewSubsection, CreatedBy: creator}
-}
 
 // registerPlacement is the placement of the spec as RegisterFacts carries it, nil when
 // the create places nothing. validatePlacement has already required the
@@ -73,7 +45,7 @@ func (s createRun) registerPlacement() *workspacestate.RegisterPlacement {
 	if s.Placement == nil {
 		return nil
 	}
-	facts := s.Placement.facts(*s.Requester)
+	facts := s.Placement.Facts(*s.Requester)
 	return &facts
 }
 

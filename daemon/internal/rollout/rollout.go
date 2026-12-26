@@ -2,17 +2,12 @@ package rollout
 
 import (
 	"context"
-	"errors"
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
 )
 
 const opRollOut = "daemon.rollout.roll_out"
-
-// ErrJoining refuses a handover asked of a successor that is still joining: it
-// serves nothing yet, so it has nothing to hand over.
-var ErrJoining = errors.New("rollout: this daemon is a successor still joining; it serves nothing to roll out")
 
 // HandOver implements Controller.
 //

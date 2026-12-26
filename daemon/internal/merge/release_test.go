@@ -374,7 +374,7 @@ func TestAbandonCauseReturnsSession(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(string(tt.cause), func(t *testing.T) {
 			// Act / Assert.
-			if got := tt.cause.returnsSession(); got != tt.want {
+			if got := tt.cause.ReturnsSession(); got != tt.want {
 				t.Fatalf("%s.returnsSession() = %v, want %v", tt.cause, got, tt.want)
 			}
 		})

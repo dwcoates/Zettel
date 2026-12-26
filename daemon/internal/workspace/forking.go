@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"time"
 
 	"zettel/daemon/internal/state/sessionstate"
 	"zettel/logging/clock"
@@ -66,32 +65,8 @@ type ForkPeers interface {
 	Await(ctx context.Context, address string, parent ids.WorkspaceID) error
 }
 
-// ForkUse makes use of a fork's point while its parent is held.
-type ForkUse func(ctx context.Context, cut *conversationv1.ForkCut) error
-
 // forkCall names the held work in the prompt queue's record.
 const forkCall = "fork"
-
-// ErrForkRefused wraps every reason a pending fork could not be made: the
-// parent has no conversation, its shim cannot name a point, or the child's
-// shim refused the fork. The pending fork stands, and the next bring-up tries
-// again.
-var ErrForkRefused = errors.New("workspace: the fork could not be made")
-
-// ErrForkNothingFinished is the parent's shim answering that its conversation
-// holds no finished turn (shim.v1.GetForkPointNothingFinished):
-// a fork carries only finished turns, so this one would carry nothing. The
-// create asks first (ProbeForkPoint) and refuses on it, before anything is
-// made; at a bring-up it wraps ErrForkRefused as every other reason does.
-var ErrForkNothingFinished = errors.New("workspace: the fork's parent has no finished turn")
-
-// ErrForkParentMoved is a daemon answering that it does not serve the fork's
-// parent: nothing was held or read, and the daemon that does is asked.
-var ErrForkParentMoved = errors.New("workspace: the fork's parent is served by another daemon")
-
-// ErrForkPointPassed is a held fork point that no longer bounds the parent's
-// finished turns: a fork made through it is not used.
-var ErrForkPointPassed = errors.New("workspace: the fork's point no longer stands")
 
 // errForkParentUnconnected is a parent this daemon serves whose shim runs and
 // is not connected here: it is being adopted, handed on, or stopped.
@@ -104,12 +79,6 @@ var errForkParentUnconnected = errors.New("workspace: a shim runs the fork's par
 // waited out within the same bound. A shim being spawned is not one of them: it
 // takes the lock in StartSession, which this daemon calls connected.
 const DefaultForkConnectBound = shimclient.DefaultAdoptBound + shimclient.GracefulKillBound
-
-// DefaultForkHoldBound bounds how long a parent stays held for another daemon's
-// fork. The hold covers that daemon's ForkSession and two local calls: over the
-// 19 forks of the 14 days to 2026-12-24, a hold took 0.38s at the median and
-// 1.31s at the worst, so the bound is about 3 times the worst.
-const DefaultForkHoldBound = 4 * time.Second
 
 // madeFork is what one fork answered: the vendor id to resume, and its lineage.
 type madeFork struct {

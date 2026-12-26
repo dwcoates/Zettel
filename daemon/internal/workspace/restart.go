@@ -110,19 +110,6 @@ func awaitRestart(ctx context.Context, log dlog.Logger, ws ids.WorkspaceID, outc
 	}
 }
 
-// IdleRestart is what RestartWhenIdle did: ran the restart at once, or
-// SCHEDULED it behind the work in flight it names.
-type IdleRestart struct {
-	// Scheduled reports that the restart was registered behind work in
-	// flight; false means it ran at once and finished.
-	Scheduled bool
-	// TurnInFlight, DetachedWork and AlreadyPending are what a scheduled
-	// restart waits on, as the bounce registry read it when it decided.
-	TurnInFlight   bool
-	DetachedWork   int
-	AlreadyPending bool
-}
-
 // RestartWhenIdle restarts a workspace ONCE IT IS IDLE
 // (endpoint_restart_workspace.proto `when_idle`): it brings a workspace that
 // is not stuck up to date with a changed harness, which the shim assembles at

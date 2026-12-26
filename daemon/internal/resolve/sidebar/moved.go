@@ -39,3 +39,25 @@ const (
 	QueueRepairResolvingConflicts = mergeapi.QueueRepairResolvingConflicts
 	QueueRepairWaiting            = mergeapi.QueueRepairWaiting
 )
+
+type (
+	ArrangedEntry          = sidebarapi.ArrangedEntry
+	ArrangedRepository     = sidebarapi.ArrangedRepository
+	ArrangedSubsection     = sidebarapi.ArrangedSubsection
+	ArrangedWorkspace      = sidebarapi.ArrangedWorkspace
+	MergedOrder            = sidebarapi.MergedOrder
+	MergedPage             = sidebarapi.MergedPage
+	MergedPageQuery        = sidebarapi.MergedPageQuery
+	RecencyReach           = sidebarapi.RecencyReach
+	UnknownRepositoryError = sidebarapi.UnknownRepositoryError
+)
+
+const (
+	MergedByCreation = sidebarapi.MergedByCreation
+	MergedByMerge    = sidebarapi.MergedByMerge
+)
+
+var (
+	ErrMergedNotReady = sidebarapi.ErrMergedNotReady
+	ErrNoEmacsStream  = sidebarapi.ErrNoEmacsStream
+)

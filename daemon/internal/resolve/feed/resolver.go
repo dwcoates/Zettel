@@ -1431,7 +1431,7 @@ func holdQuiet(f *feedState, pub Publication) {
 	if f.quietSlot == nil {
 		f.quietSlot = map[string]int{}
 	}
-	held := pub.untimed()
+	held := pub.Untimed()
 	if row := pub.Row; row != nil {
 		id := row.GetId().GetValue()
 		if slot, ok := f.quietSlot[id]; ok {

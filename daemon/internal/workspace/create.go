@@ -1498,15 +1498,6 @@ func (v *verbs) submitInitialPrompt(ctx context.Context, log dlog.Logger, record
 	return nil
 }
 
-// SaidText composes the one canonical prompt form from plain text, for the
-// verbs that prompt a workspace with a text of their own, so two spellings of
-// "the user said this" cannot drift.
-//
-// THE COMPOSITION ITSELF LIVES IN THE FEED PACKAGE, which draws a fork's
-// ported prompt rows from the same shape and cannot import this one. This is
-// the name the daemon's ingress paths already code against.
-func SaidText(text string) *conversationv1.UserSaid { return feed.SaidText(text) }
-
 // BriefForkIntoPrimary is the note a fork into the primary branch opens with:
 // the conversation came from another workspace, the worktree did not.
 const BriefForkIntoPrimary = "workspace-fork-into-primary-preamble"
@@ -1701,45 +1692,6 @@ func (v *verbs) decorateOneShotContext(ctx context.Context, log dlog.Logger, raw
 // likely cites.
 const BriefOneShotContextSelection = "workspace-oneshot-context-selection"
 
-// ContextSelectionKind is which kind of bubble the context workspace's feed
-// had selected (zettel.v1.HostWorkspaceSelection's arms). Its value is
-// what a held create's row stores.
-type ContextSelectionKind string
-
-const (
-	// ContextSelectionResponse is a final response of the agent's.
-	ContextSelectionResponse ContextSelectionKind = "response"
-	// ContextSelectionPrompt is a prompt a rollback can reach.
-	ContextSelectionPrompt ContextSelectionKind = "prompt"
-	// ContextSelectionBubble is any other bubble: an interim or thinking
-	// response, an agent prompt, or a user prompt a rollback cannot reach.
-	ContextSelectionBubble ContextSelectionKind = "bubble"
-)
-
-// phrase is how the selection note names the kind to the agent.
-func (k ContextSelectionKind) phrase() string {
-	switch k {
-	case ContextSelectionResponse:
-		return "a final response of its agent's"
-	case ContextSelectionPrompt:
-		return "a prompt sent to its agent"
-	case ContextSelectionBubble:
-		return "an interim or thinking response, an agent prompt, or an older prompt"
-	}
-	panic(fmt.Sprintf("workspace: unknown context selection kind %q", string(k)))
-}
-
-// ContextSelection is the bubble a context workspace's feed had selected when
-// a one-shot about it was asked for, as the daemon held it then.
-type ContextSelection struct {
-	// Kind is which kind of bubble it is.
-	Kind ContextSelectionKind
-	// Row is its feed row id (frontend.v1.FeedId.value).
-	Row string
-	// Markdown is its text as the feed draws it.
-	Markdown string
-}
-
 // contextSelectionNote is the BriefOneShotContextSelection note naming the
 // bubble the context workspace ABOUT had selected, followed by the bubble's
 // text inside its own code fence (replyquote.Fenced). The text is appended
@@ -1749,7 +1701,7 @@ func (v *verbs) contextSelectionNote(log dlog.Logger, about ids.WorkspaceID, sel
 	fields := dlog.Context{"brief": BriefOneShotContextSelection, dlog.KeyWorkspaceID: string(about),
 		"kind": string(selected.Kind), "row": selected.Row, "text_len": len(selected.Markdown)}
 	note, err := v.corpusNote(log, opCreate, fields, BriefOneShotContextSelection, map[string]string{
-		"selection_kind": selected.Kind.phrase(), "selection_row": selected.Row,
+		"selection_kind": selected.Kind.Phrase(), "selection_row": selected.Row,
 	})
 	if err != nil {
 		return "", err

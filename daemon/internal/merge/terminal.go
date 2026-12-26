@@ -631,7 +631,7 @@ func (r *run) teardown(ctx context.Context, out outcome, terminal func() []ids.W
 	// other at every instant. A landing that leaves still deploying is never
 	// requeued: it stands as the deploying head, not at a place in line.
 	deploying := r.deployingExitOf(ctx, out)
-	requeued := out.abandoned.requeues() && deploying.merge == nil
+	requeued := out.abandoned.Requeues() && deploying.merge == nil
 	var ledger ids.LeaseID
 	if requeued {
 		ledger = ids.LeaseID(ids.NewLeaseID())
@@ -1393,10 +1393,10 @@ func (o *orchestrator) publishAbandoned(ctx context.Context, ws ids.WorkspaceID,
 // ends, and the raw cause rides the sentence so the reader is not left with
 // nothing while the ERROR names the gap.
 func (o *orchestrator) abandonedSentence(ws ids.WorkspaceID, cause AbandonCause, ran bool) string {
-	summary, declared := cause.summary()
+	summary, declared := cause.Summary()
 	fallback := "this merge left the queue before it ran (%s)"
 	if ran {
-		summary, declared = cause.summaryRunning()
+		summary, declared = cause.SummaryRunning()
 		fallback = "this merge was abandoned while it was running (%s)"
 	}
 	if declared {
@@ -1626,7 +1626,7 @@ func (r *run) abandonedFor() AbandonCause {
 func (r *run) endedAbandoned() bool {
 	r.o.mu.Lock()
 	defer r.o.mu.Unlock()
-	return r.abandonedBy != "" && (r.endExit == string(r.abandonedBy) || AbandonCause(r.endExit).requeues())
+	return r.abandonedBy != "" && (r.endExit == string(r.abandonedBy) || AbandonCause(r.endExit).Requeues())
 }
 
 // endedRequeued reports whether the run's teardown ended it on an abandonment
@@ -1634,7 +1634,7 @@ func (r *run) endedAbandoned() bool {
 func (r *run) endedRequeued() bool {
 	r.o.mu.Lock()
 	defer r.o.mu.Unlock()
-	return AbandonCause(r.endExit).requeues()
+	return AbandonCause(r.endExit).Requeues()
 }
 
 // dropRequeued takes the run's merge off its queue for CAUSE, an abandonment
@@ -1705,7 +1705,7 @@ func (r *run) abandonTerminal(ctx context.Context, cause AbandonCause) {
 	}
 	summary := r.o.abandonedSentence(r.ws, cause, true)
 	fields := dlog.Context{dlog.KeyWorkspaceID: string(r.ws), "lease": string(r.lease.ID), "cause": string(cause)}
-	if r.abortStandingRebase(ctx, op, fields, cause.requeues()) {
+	if r.abortStandingRebase(ctx, op, fields, cause.Requeues()) {
 		summary += "; the rebase it left standing was aborted, and the branch keeps its base"
 		fields["rebase_aborted"] = true
 	}
@@ -1719,12 +1719,12 @@ func (r *run) abandonTerminal(ctx context.Context, cause AbandonCause) {
 		r.o.closeReleasedBubble(ctx, r.ws, r.lease.ID, cause)
 		// A MERGE PUT BACK IN LINE HAS NOT ENDED: its requester is told
 		// nothing until it does.
-		if !cause.requeues() {
+		if !cause.Requeues() {
 			r.o.ended(ctx, r.ws, Ending{Kind: EndingAbandoned, Summary: summary, Cause: cause})
 		}
 		return nil
 	})
-	if cause.requeues() {
+	if cause.Requeues() {
 		// Its facts are the waiting merge's, which the teardown's republish
 		// drew under its new bubble.
 		return
@@ -1764,7 +1764,7 @@ func (o *orchestrator) closeReleasedBubble(ctx context.Context, ws ids.Workspace
 	o.forgetBubble(lease)
 	// A BUBBLE A MERGE PUT BACK IN LINE LEFT BEHIND is closed as a released
 	// one: its merge goes on under a new bubble.
-	if !cause.releases() && !cause.requeues() {
+	if !cause.Releases() && !cause.Requeues() {
 		return
 	}
 	switch outcome := o.deps.Feed.SetMergeFold(ws, headFeedID(ws, lease), true); outcome {

@@ -52,9 +52,6 @@ const op = "daemon.netstate"
 // no backoff.
 const ProbeInterval = 5 * time.Second
 
-// Evidence names what decided a failure was the network's.
-type Evidence string
-
 const (
 	// EvidenceFaultOpen is a network_unreachable fault standing when the
 	// failure was classified.

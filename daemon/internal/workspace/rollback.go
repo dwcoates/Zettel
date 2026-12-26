@@ -3,7 +3,6 @@ package workspace
 import (
 	"context"
 	"errors"
-	"time"
 
 	conversationv1 "zettel/proto/conversation/v1"
 	shimv1 "zettel/proto/shim/v1"
@@ -14,28 +13,6 @@ import (
 )
 
 const opRollBack = "daemon.workspace.roll_back"
-
-// RollbackRequest is a rollback the user confirmed.
-type RollbackRequest struct {
-	// Turns is the prompt's turn and every later turn the rollback drops,
-	// oldest first.
-	Turns []ids.TurnID
-	// Since is when the prompt's turn was opened: held prompts queued at or
-	// after it are dropped.
-	Since time.Time
-	// DropHeld is the held prompts the confirmed plan said would be dropped.
-	DropHeld []ids.TurnID
-	// RestoreFiles restores the files and stops the dropped turns' detached
-	// work.
-	RestoreFiles bool
-}
-
-// RollbackResult is a rollback that happened.
-type RollbackResult struct {
-	// FilesRestored is how many files the restore changed back; zero when
-	// files were kept.
-	FilesRestored int
-}
 
 // RollBack performs a confirmed rollback as ONE operation owned by the prompt
 // queue (promptqueue.RollBack): no prompt is delivered while it runs. The
@@ -97,17 +74,6 @@ func (v *verbs) RollBack(ctx context.Context, ws ids.WorkspaceID, req RollbackRe
 	v.deps.Feed.WithholdDrawnTurns(ws, req.Turns)
 	log.Info(opRollBack, "the conversation was cut; the vendor restarts at the fork point behind the answer", dlog.Context{"files_restored": len(restored)})
 	return RollbackResult{FilesRestored: len(restored)}, nil
-}
-
-// IsRollbackRefusal reports whether ERR from RollBack is a refusal, which
-// leaves the conversation whole and is answered to the caller as why, rather
-// than a failure: the shim's refusal, or the queue's held prompts having
-// changed since the plan.
-func IsRollbackRefusal(err error) bool {
-	if _, ok := AsShimRefusal(err); ok {
-		return true
-	}
-	return errors.Is(err, promptqueue.ErrHoldsChanged)
 }
 
 func firstTurnOf(turns []ids.TurnID) string {

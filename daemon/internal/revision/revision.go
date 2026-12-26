@@ -122,20 +122,6 @@ type Deps struct {
 	Log dlog.Logger
 }
 
-// Ask is one revision asked for.
-type Ask struct {
-	// Row is the final response's row on the workspace's root feed.
-	Row *frontendv1.FeedId
-	// Words are the words highlighted in it.
-	Words string
-	// Said is what the user sent while they were highlighted.
-	Said *conversationv1.UserSaid
-}
-
-// ErrNotRevisable refuses a revision of a row that is no settled final
-// response.
-var ErrNotRevisable = fmt.Errorf("the highlighted row is not a settled final response")
-
 // errStopped is the cause a stopped revision's context is cancelled with.
 var errStopped = errors.New("the revision was stopped by a turn stop")
 

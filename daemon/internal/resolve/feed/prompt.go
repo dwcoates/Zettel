@@ -447,31 +447,6 @@ func (r *resolver) republishRows(s *wsState, match func(*frontendv1.FeedRow) boo
 	return matched
 }
 
-// SaidText composes the one canonical prompt form from plain text.
-func SaidText(text string) *conversationv1.UserSaid {
-	return SaidTextWithImages(text, nil)
-}
-
-// SaidTextWithImages composes the canonical prompt form from plain text
-// followed by IMAGES, in order: one text block, then one image block per
-// image. A prompt the daemon decorates (a creation prompt) is one text block
-// whose words it has wrapped, so the images the person attached follow them.
-func SaidTextWithImages(text string, images []*conversationv1.ImageBlock) *conversationv1.UserSaid {
-	blocks := []*conversationv1.UserContentBlock{{
-		Block: &conversationv1.UserContentBlock_Text{
-			Text: &conversationv1.TextBlock{Text: text},
-		},
-	}}
-	for _, image := range images {
-		blocks = append(blocks, &conversationv1.UserContentBlock{
-			Block: &conversationv1.UserContentBlock_Image{Image: image},
-		})
-	}
-	return &conversationv1.UserSaid{
-		Content: &conversationv1.UserContent{Blocks: blocks},
-	}
-}
-
 // AuthorLabel names WHO a prompt row is drawn as being from. The origin is the
 // closed attribution vocabulary the record carries precisely so a replayed
 // merge-born row routes and a restart re-drive labels, rather than both being

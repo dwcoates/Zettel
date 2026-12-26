@@ -1,4 +1,4 @@
-package prompthandler
+package promptapi
 
 import (
 	"fmt"

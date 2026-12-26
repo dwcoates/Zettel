@@ -33,38 +33,6 @@ import (
 	"zettel/daemon/internal/vocab"
 )
 
-// FinishBlocked is why a close was refused: a close requires quiet, and the
-// refusal MANIFESTS IN THE FOOTER rather than only in the rpc's answer.
-type FinishBlocked struct {
-	// Reason names what is not quiet: "turn_in_flight", "live_work",
-	// "merge_queued", "lease_held", or, for a standing close
-	// request alone, "open_children".
-	Reason string
-	// Detail is the human-readable sentence the footer draws. It is also the
-	// `summary` WorkspaceFinishBlocked carries: ONE composed sentence, so a
-	// caller with no footer reads exactly what the footer's activity line
-	// shows (landing 7).
-	Detail string
-	// The evidence the quiet check computed, whole, so the refusal states it
-	// rather than only naming the first blocker it hit. Every field is filled
-	// on every blocker.
-	TurnInFlight bool
-	// LiveWork counts the detached agents and shells still live.
-	LiveWork uint32
-	// MergeQueued reports a merge that still owes this workspace work.
-	MergeQueued bool
-	// LeaseHolder names the occupant whose lease holds the workspace ("" when
-	// none): a shim relaunch, a stand-down, a merge, or the daemon's drain. A
-	// finish never acts beside one; it waits for the lease's release.
-	LeaseHolder string
-	// Standing marks the workspace's standing close request waiting on what
-	// blocks it (zettel.v1.CloseWorkspaceRequest.stand), drawn as the
-	// closing status's `waiting` step, rather than a one-time close refused.
-	// A standing close yields to a turn in flight and to a wait on the user,
-	// which the footer draws instead while they last.
-	Standing bool
-}
-
 // StartFailed is a session bring-up that FAILED, which the footer alone
 // carries: the owner's ruling of 2026-09-12 is that a bring-up failure writes
 // no feed row, so the disconnected arm's `start_failed` step and this line are
@@ -74,32 +42,6 @@ type StartFailed struct {
 	// `shim_start_failed` fault out of that fault's own evidence, so the strip
 	// and the fault cannot say different things about one failure.
 	Detail string
-}
-
-// Fault is one standing daemon fault, as the footer draws it. The daemon's
-// health package decides which cell a kind claims (THE FAULT PARTITION, stated
-// in internal/health/footer.go and normatively in footer.proto); the resolver
-// takes the verdict and draws it, deriving nothing.
-type Fault struct {
-	// ID is the fault record's id; CloseFault retracts it by this.
-	ID string
-	// Kind is the fault kind, spelled as the daemon's fault vocabulary spells
-	// it.
-	Kind string
-	// Status is the footer status the fault CLAIMS: "disconnected", "blocked",
-	// or EMPTY for a non-escalating fault, which leaves the strip exactly as
-	// it stands and is recorded.
-	Status string
-	// SubStatus is the bucket within that status, empty when Status is.
-	SubStatus string
-	// Cause is why the status stands, the one fixed plain English sentence the
-	// activity cell draws (health.FaultCell.Cause). Never empty for a fault
-	// that claims a status.
-	Cause string
-	// Detail is the fault's own account, for the record. Empty is legal.
-	Detail string
-	// At is when the fault began standing.
-	At time.Time
 }
 
 // ColdGate is the standing cold-context gate, which owns the composer while it

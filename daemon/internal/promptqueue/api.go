@@ -60,48 +60,6 @@ import (
 //	ErrAboveOtherAuthor  → FoldHeldPromptError.above_other_author
 //	ErrBeingEdited       → FoldHeldPromptError.being_edited (BeingEditedError)
 var (
-	// ErrMerging is a submission that arrived AFTER a merge began. It is
-	// refused outright rather than held: a merged workspace closes, so work a
-	// post-merge-start prompt produced would be orphaned.
-	ErrMerging = errors.New("promptqueue: a merge is in flight for this workspace")
-	// ErrWorkspaceDisabled is a submission to a disabled workspace, which
-	// accepts no prompt from anyone until it is enabled.
-	ErrWorkspaceDisabled = errors.New("promptqueue: the workspace is disabled and accepts no prompts")
-	// ErrHoldsChanged is a rollback whose planned held prompts are no longer
-	// the ones standing: the plan no longer describes what would be dropped,
-	// so nothing was performed.
-	ErrHoldsChanged = errors.New("promptqueue: the held prompts changed since the rollback was planned")
-	// ErrNoSession is a submission to a workspace with no live shim. It is
-	// only ever MATCHED (errors.Is): every refusal is a *NoSessionError, which
-	// carries the daemon's account of why.
-	ErrNoSession = errors.New("promptqueue: the workspace has no session to submit to")
-	// ErrShimHasNoSession is the SHIM's own refusal of a delivery because it
-	// holds no session (StartTurnFailure.no_session). The sender's typed
-	// refusal answers errors.Is against it. A delivery refused so is HELD
-	// under the reconnect hold rather than lost (feed_held.proto,
-	// HeldPromptReconnectHold).
-	ErrShimHasNoSession = errors.New("promptqueue: the shim holds no session")
-	// ErrAskOpen is the SHIM's own refusal of a prompt sent to join the
-	// running turn because an ask blocks the vendor (StartTurnFailure.ask_open):
-	// the vendor would take the prompt in only once the user answered. The
-	// sender's typed refusal answers errors.Is against it, and the prompt stays
-	// held for the running turn's end.
-	ErrAskOpen = errors.New("promptqueue: an ask blocks the vendor")
-	// ErrPromptRecorded is the SHIM's own refusal of a delivery whose prompt
-	// the vendor's transcript already records (StartTurnFailure.prompt_recorded):
-	// pushed again, the vendor would drop it and its turn would never end. The
-	// prompt was delivered and answered when it was first sent, so the entry is
-	// retired as delivered and its turn closed; nothing is started.
-	ErrPromptRecorded = errors.New("promptqueue: the vendor already recorded the turn's prompt")
-	// ErrShimQueryDead is the SHIM's own refusal of a delivery because its
-	// vendor query is gone for good (StartTurnFailure.query_dead): a query only
-	// being replaced is waited for inside the shim. Nothing in the shim brings
-	// a lost query back, so the daemon restarts the session for the death
-	// (daemon/AGENTS.md, "A dead vendor query is restarted by the daemon"). The
-	// sender's typed refusal answers errors.Is against it, and like a
-	// no_session refusal it is HELD under the reconnect hold, which the
-	// restarted session's coming up releases.
-	ErrShimQueryDead = errors.New("promptqueue: the shim's vendor query is dead")
 	// ErrShimDied is a delivery that failed because the shim DIED under it:
 	// the session read live when the prompt arrived, and the shim was gone
 	// by the time StartTurn reached it. The sender's error answers errors.Is
@@ -122,49 +80,11 @@ var (
 	// nothing receives, so, like a no_session refusal, it is HELD under the
 	// reconnect hold, and the session's next coming up delivers it.
 	ErrSessionNotWatched = errors.New("promptqueue: no watch stands to see the turn")
-	// ErrNoSuchHold names a turn the queue holds nothing under.
-	ErrNoSuchHold = errors.New("promptqueue: no hold stands under that turn")
-	// ErrAlreadyDelivered is an action on a hold that already went to the shim.
-	ErrAlreadyDelivered = errors.New("promptqueue: that hold was already delivered")
-	// ErrBeingDelivered is an action on a hold whose delivery call to the
-	// shim is in flight (call.go): it is neither held nor delivered yet, and
-	// once the call settles it is either delivered or back in the tray.
-	ErrBeingDelivered = errors.New("promptqueue: that hold is being delivered to the shim")
-	// ErrReleaseRefused is a release refused because sending would lose the
-	// user's work or answer what only the user can. It is answered only as a
-	// ReleaseRefusedError, which carries the cause (sentnow.go).
-	ErrReleaseRefused = errors.New("promptqueue: this hold cannot be released through")
-	// ErrNotHeld is an edit of a prompt that WAS held and no longer is: it
-	// was dropped.
-	ErrNotHeld = errors.New("promptqueue: that prompt is no longer held")
-	// ErrBeingEdited is a begin while an edit already stands on the
-	// workspace, or a fold naming the prompt an edit stands on.
-	// BeingEditedError carries it with the turn being edited.
-	ErrBeingEdited = errors.New("promptqueue: a held prompt is already being edited on this workspace")
-	// ErrNotEditing is a commit or cancel naming a prompt no edit stands on.
-	ErrNotEditing = errors.New("promptqueue: no edit stands on that prompt")
-	// ErrNoEditor is a begin with no editor's host stream to edit in.
-	ErrNoEditor = errors.New("promptqueue: no editor is attached to this workspace")
 	// ErrPromptNotRecorded is a rewind of a turn whose prompt the vendor
 	// never recorded (shim.v1 RollBackSessionPromptNotRecorded): there is
 	// nothing in the vendor conversation to cut.
 	ErrPromptNotRecorded = errors.New("promptqueue: the vendor never recorded the prompt")
 )
-
-// NoSessionError is ErrNoSession with the daemon's account of why the
-// workspace has no session it could act on (SubmitPromptError.no_session's
-// detail): no revival is wired, the revival did not bring it back, or the
-// session came up without its watcher. errors.Is(err, ErrNoSession) holds.
-type NoSessionError struct {
-	// Cause is the account, one plain clause.
-	Cause string
-}
-
-// Error is the sentinel's sentence with the cause after it.
-func (e *NoSessionError) Error() string { return ErrNoSession.Error() + ": " + e.Cause }
-
-// Is makes a *NoSessionError match ErrNoSession.
-func (e *NoSessionError) Is(target error) bool { return target == ErrNoSession }
 
 // noSession is the refusal of a workspace with no session, for CAUSE.
 func noSession(cause string) error { return &NoSessionError{Cause: cause} }
@@ -192,12 +112,6 @@ const (
 // because internal/workspace spells the same two at its call sites and the two
 // spellings must not drift.
 const (
-	// ActClear is /clear: the context cut with nothing left in its place.
-	ActClear = "clear"
-	// ActCompact is /compact: the context cut that summarizes.
-	ActCompact = "compact"
-	// ActSetModel is a model change, from /model <arg> or from the picker.
-	ActSetModel = "set_model"
 	// ActSetPermissionMode is a permission-mode change.
 	ActSetPermissionMode = "set_permission_mode"
 )
@@ -206,36 +120,6 @@ const (
 // list: SubmitSessionAct refuses a kind outside it, and the tests walk it, so
 // a kind added here meets every rule every other kind does (revival included).
 var actKinds = []string{ActClear, ActCompact, ActSetModel, ActSetPermissionMode}
-
-// Act is a session-level action that travels the same one delivery path as a
-// prompt, so it cannot overtake a queued prompt.
-type Act struct {
-	// Kind names it: ActClear, ActCompact, ActSetModel, ActSetPermissionMode.
-	Kind string
-	// Value is the act's argument — the model id, the permission mode — empty
-	// for the argument-less acts.
-	Value string
-	// Turn is the turn a context-cutting act runs as, minted by the caller so
-	// SubmitPrompt can acknowledge it. Empty means the queue mints one, which
-	// is what the picker-driven setter acts do.
-	//
-	// SEAM ADDITION (recorded): /clear and /compact reach the vendor as turns,
-	// and SubmitPromptSuccess.turn is what the composer matches its own row
-	// against.
-	Turn ids.TurnID
-	// Origin is the send site of a context-cutting act, which is delivered as
-	// a turn and so needs the same durable origin a prompt does. It is unused
-	// by the two setter acts.
-	//
-	// SEAM ADDITION (recorded): /clear and /compact reach the vendor as
-	// StartTurn calls, and StartTurn.origin is required.
-	Origin conversationv1.PromptOrigin
-	// AwaitApplied makes SubmitSessionAct answer only once the session has
-	// applied the act, not once it is held: a caller that acts on the switch
-	// having been made waits out the work ahead of it (actwait.go). The
-	// picker's acts leave it false and answer at once.
-	AwaitApplied bool
-}
 
 // Queue is the delivery path's whole surface.
 type Queue interface {

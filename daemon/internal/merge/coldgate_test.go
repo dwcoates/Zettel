@@ -873,7 +873,7 @@ func TestColdGateCausesRequeueOrRelease(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Act
-			requeues, releases := tt.cause.requeues(), tt.cause.releases()
+			requeues, releases := tt.cause.Requeues(), tt.cause.Releases()
 
 			// Assert
 			if requeues != tt.requeues || releases != tt.releases {

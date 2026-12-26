@@ -124,7 +124,7 @@ func (v *verbs) selectLocked(ctx context.Context, log dlog.Logger, ws ids.Worksp
 		fields["switch_started_at"] = sw.StartedAt.UTC()
 	}
 	at := v.now()
-	sel, err := v.deps.DB.Select(ctx, ws, sw.History.write(), narrowed, at)
+	sel, err := v.deps.DB.Select(ctx, ws, sw.History.Write(), narrowed, at)
 	if err != nil {
 		log.Error(opSelect, "could not record the selection", dlog.WithCause(fields, err))
 		return false, fmt.Errorf("select %q: %w", ws, err)
@@ -258,22 +258,12 @@ func (v *verbs) rosterRevision() int64 {
 	return v.installedRevision
 }
 
-// Interaction is how the user interacted with a workspace, for the record:
-// every kind has the same effect (RecordInteraction).
-type Interaction string
-
 // The interactions a workspace's interaction is recorded for
 // (zettel.v1.UserInteraction): those an editor or a page reports, and the link a
 // reader followed in its page, which the daemon that takes the click tells the
 // one that serves the workspace.
 const (
-	InteractionFeedScrolled  Interaction = "feed_scrolled"
-	InteractionComposerTyped Interaction = "composer_typed"
-	InteractionFeedNavigated Interaction = "feed_navigated"
-	InteractionLinkFollowed  Interaction = "link_followed"
-	// InteractionLeftWithDraft is the one kind that lowers the viewed marker:
-	// the user switched away with text still in the workspace's composer.
-	InteractionLeftWithDraft Interaction = "left_with_draft"
+	InteractionLinkFollowed Interaction = "link_followed"
 )
 
 // RecordInteraction records the user's interaction with the workspace, made now

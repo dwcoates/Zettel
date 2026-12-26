@@ -21,9 +21,7 @@ import (
 
 // The edges a web view host is reconciled on.
 const (
-	WebhostEdgeHostAttached  = "host_attached"
-	WebhostEdgeEmacsAttached = "emacs_attached"
-	WebhostEdgeDeploy        = "deploy"
+	WebhostEdgeDeploy = "deploy"
 )
 
 const opWebhost = "daemon.deploy.webhost"

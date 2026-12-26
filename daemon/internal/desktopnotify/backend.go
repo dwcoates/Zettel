@@ -38,13 +38,6 @@ type Banner struct {
 	Body string
 }
 
-// Target is the workspace a banner is posted for: the id its group and its
-// click name, and the directory the click's WorkspaceRef echoes.
-type Target struct {
-	ID  ids.WorkspaceID
-	Dir string
-}
-
 // Outcome is what posting one banner came to.
 type Outcome int
 

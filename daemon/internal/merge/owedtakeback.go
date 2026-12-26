@@ -188,7 +188,7 @@ func (o *orchestrator) dropLeftAbandonments() {
 // only puts the merge back in line loses nothing, since the gate it stands for
 // is raised again from its own record there.
 func (o *orchestrator) recordLostAbandonment(ws ids.WorkspaceID, cause AbandonCause) {
-	if cause == "" || cause.requeues() {
+	if cause == "" || cause.Requeues() {
 		return
 	}
 	o.deps.Log.Global().Error("daemon.merge.abandon", "an accepted abandonment was not carried out before this daemon stopped working merges; the merge goes on where its workspace is served next and is to be evicted there", dlog.Context{

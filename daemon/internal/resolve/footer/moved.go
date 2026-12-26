@@ -2,6 +2,7 @@ package footer
 
 import (
 	"zettel/daemon/internal/mergeapi"
+	"zettel/daemon/internal/viewapi"
 )
 
 type (
@@ -31,4 +32,9 @@ const (
 	StepRebasing           = mergeapi.StepRebasing
 	StepTesting            = mergeapi.StepTesting
 	StepTestingFix         = mergeapi.StepTestingFix
+)
+
+type (
+	Fault         = viewapi.Fault
+	FinishBlocked = viewapi.FinishBlocked
 )

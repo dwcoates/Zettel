@@ -2187,7 +2187,7 @@ func TestCreateQuotesTheContextWorkspacesSelectionAfterItsNote(t *testing.T) {
 			sent := f.queue.submissions[0].Said.GetContent().GetBlocks()[0].GetText().GetText()
 			want := prompts.Wrap("PREAMBLE\n") +
 				prompts.Wrap("ABOUT "+about.Name+" AT "+about.Dir+" ON "+about.Branch+"\n") +
-				prompts.Wrap("\n\nSELECTED "+tt.selected.Kind.phrase()+" ROW "+tt.selected.Row+"\n\n"+
+				prompts.Wrap("\n\nSELECTED "+tt.selected.Kind.Phrase()+" ROW "+tt.selected.Row+"\n\n"+
 					tt.fence+"\n"+tt.selected.Markdown+"\n"+tt.fence+"\n\n") +
 				"fix the login bug" + prompts.Wrap("\n"+completionDirectiveLead+"DIRECTIVE")
 			if sent != want {
@@ -2258,7 +2258,7 @@ func TestContextSelectionKindPhrase(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(string(tt.kind), func(t *testing.T) {
 			// Act.
-			got := tt.kind.phrase()
+			got := tt.kind.Phrase()
 
 			// Assert.
 			if got != tt.want {
@@ -2277,7 +2277,7 @@ func TestContextSelectionKindPhrasePanicsOnAnUnknownKind(t *testing.T) {
 	}()
 
 	// Act.
-	_ = ContextSelectionKind("nope").phrase()
+	_ = ContextSelectionKind("nope").Phrase()
 }
 
 func TestCreateRefusesAChildOfAParentThatIsNotOpenBeforeMaterializingIt(t *testing.T) {

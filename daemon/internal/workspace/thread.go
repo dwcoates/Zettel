@@ -26,9 +26,6 @@ const BriefChatSystem = "chat-thread-system"
 // opCreateThread is CreateThread's log operation.
 const opCreateThread = "daemon.workspace.create_thread"
 
-// ArmCreationFailed is CreateThread's one refusal arm.
-const ArmCreationFailed = "creation_failed"
-
 // ThreadsDir is where every chat thread's directory lives, in LIBRARY,
 // the user's own documents (zettelhome.Home.Library).
 func ThreadsDir(library string) string { return filepath.Join(library, "threads") }

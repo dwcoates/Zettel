@@ -24,9 +24,6 @@ import (
 	"zettel/daemon/internal/shimlife"
 )
 
-// ArmMerging is the refusal arm a submission under a merge lease answers with.
-const ArmMerging = "merging"
-
 // Submit takes one submission from outside the queue and counts it, by its
 // origin, once the delivery path has taken it: delivered or held. A refused
 // submission (an error) is not counted. The queue's own resubmissions

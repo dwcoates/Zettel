@@ -12,12 +12,10 @@ import (
 	"errors"
 	"time"
 
-	"zettel/daemon/internal/promptapi"
 	"zettel/daemon/internal/state/deploystate"
 	"zettel/daemon/internal/state/mergestate"
 	"zettel/daemon/internal/state/promptstate"
 	conversationv1 "zettel/proto/conversation/v1"
-	zettelv1 "zettel/proto/zettel/v1"
 
 	"zettel/daemon/internal/classifier"
 	"zettel/daemon/internal/dlog"
@@ -25,7 +23,6 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/promptorigin"
 	"zettel/daemon/internal/promptqueue"
-	"zettel/daemon/internal/promptstage"
 	"zettel/daemon/internal/resolve/feed"
 )
 
@@ -53,83 +50,6 @@ var (
 	// naming none. The rpc's validation refuses both before this, so reaching
 	// it is a defect.
 	ErrSenderMismatch = promptorigin.ErrSenderMismatch
-	// ErrFeedNotInWorkspace is an echoed FeedId belonging to another workspace.
-	ErrFeedNotInWorkspace = errors.New("prompthandler: the addressed feed belongs to another workspace")
-	// ErrDuplicateSubmission is a retried request whose idempotency key is
-	// already claimed. The claim answers with the turn already minted
-	// (DuplicateSubmission), so the retry is not a second turn.
-	ErrDuplicateSubmission = errors.New("prompthandler: that idempotency key already claimed a turn")
-)
-
-// DuplicateSubmission is the ErrDuplicateSubmission Submit answers, naming the
-// turn the key was claimed for, so a caller repeating a request can await that
-// turn. A key accepted by a command, a typed answer or a hand-off
-// (Handler.HandOff) has no such turn to await.
-type DuplicateSubmission struct {
-	Turn ids.TurnID
-}
-
-func (d *DuplicateSubmission) Error() string { return ErrDuplicateSubmission.Error() }
-
-func (d *DuplicateSubmission) Unwrap() error { return ErrDuplicateSubmission }
-
-// InFlightError answers a held prompt's re-drive (WithHeldRedrive) of a key
-// whose earlier submission is still running in this process. Every other
-// submission, another caller's re-drive included, waits for the running one
-// instead.
-type InFlightError struct {
-	// Done closes when the running submission has ended.
-	Done <-chan struct{}
-}
-
-func (e *InFlightError) Error() string {
-	return "prompthandler: the idempotency key's earlier submission is still running"
-}
-
-// stagesKey is the context key of the submission's stage timer.
-type stagesKey struct{}
-
-// WithStages hands the submission made with the answered context STAGES, the
-// timer of the SubmitPrompt call that waits on it. ONE SUBMISSION TAKES IT
-// (TakeStages): it is off the context everything the submission calls is
-// handed, so no other submission can be timed by it.
-func WithStages(ctx context.Context, stages *promptstage.Timer) context.Context {
-	return context.WithValue(ctx, stagesKey{}, stages)
-}
-
-// TakeStages answers ctx's timer, nil when it carries none, and ctx without it.
-func TakeStages(ctx context.Context) (*promptstage.Timer, context.Context) {
-	stages, ok := ctx.Value(stagesKey{}).(*promptstage.Timer)
-	if !ok || stages == nil {
-		return nil, ctx
-	}
-	return stages, WithStages(ctx, nil)
-}
-
-// Recognition is what the daemon made of a submission.
-type Recognition int
-
-// The recognitions.
-const (
-	// RecognizedNone is an ordinary prompt: forward it to the queue.
-	RecognizedNone Recognition = iota
-	// RecognizedPanel is a command the daemon answers itself with a panel.
-	RecognizedPanel
-	// RecognizedRefused is a command the daemon recognizes and neither answers
-	// nor forwards (`/agents`, `/help`, and any unsupported command).
-	RecognizedRefused
-	// RecognizedAct is a command the daemon carries down the queue's ONE
-	// delivery path as a session act (`/clear`, `/compact`, `/model <arg>`).
-	//
-	// SEAM ADDITION (recorded): the skeleton had three recognitions, but the
-	// session-acting commands are neither a panel nor a refusal nor an
-	// ordinary prompt, and the two context cuts DO mint a turn while a model
-	// change does not. See the report's escalation on the response arm.
-	RecognizedAct
-	// RecognizedAskAnswer is a plain user send made while an ask stands on the
-	// addressed feed: it was delivered as that ask's typed answer and minted
-	// no turn (zettel.v1.SubmitPromptAskAnswered).
-	RecognizedAskAnswer
 )
 
 // TypedAnswerOrigins are the send sites whose text can be a TYPED ANSWER to a
@@ -147,50 +67,6 @@ var TypedAnswerOrigins = map[conversationv1.PromptOrigin]bool{
 // when no ask stands there.
 type AskAnswerer interface {
 	AnswerStandingAsk(ctx context.Context, ws ids.WorkspaceID, target *feedid.Ref, text string) (bool, error)
-}
-
-// Outcome is SubmitPrompt's answer, before it is encoded into the response
-// oneof. Exactly one of the shapes is populated.
-type Outcome struct {
-	// Recognition says which shape this is.
-	Recognition Recognition
-	// Turn is the minted turn, set when Recognition is RecognizedNone and when
-	// a RecognizedAct is a context cut (which the vendor runs as a turn).
-	Turn ids.TurnID
-	// Panel is the answered panel, set when Recognition is RecognizedPanel. It
-	// is ALSO mirrored into the root feed as a non-durable row.
-	Panel *zettelv1.SubmitPromptCommandPanel
-	// RefusedCommand is the literal command as typed, set when Recognition is
-	// RecognizedRefused. Its refusal card is mirrored into the root feed too.
-	RefusedCommand string
-	// Act is the session act a RecognizedAct submitted, for the record.
-	Act promptqueue.Act
-	// Disposition is the queue's answer for a forwarded prompt.
-	Disposition promptapi.Disposition
-}
-
-// Submitter is the ONE submission path into a workspace's session, as every
-// package that submits on the daemon's own behalf holds it: a detached
-// merge's handback, a retarget's notice, a merge queue subscription's notice.
-// Each holds this interface rather than declaring its own copy of the
-// signature, so no producer can drift from the handler it is handed
-// (daemon/submitter_shape_test.go fails on a hand-rolled copy).
-type Submitter interface {
-	// Submit runs one submission: recognize it, mirror what it produced into
-	// the root feed, and forward an ordinary prompt to the queue. origin is
-	// REQUIRED — an UNSPECIFIED origin is refused here, before anything is
-	// minted or mirrored. sentBy is the workspace whose agent sent the prompt,
-	// set exactly when origin is PROMPT_ORIGIN_AGENT_SENT; a submission
-	// breaking either half is refused (ErrSenderMismatch). delivery is how the prompt asked to be delivered
-	// (zettel.v1 SubmitPromptDelivery; promptstate.DeliveryOrdinary for an absent
-	// field) and is carried to the queue, which stores it on any hold. feed,
-	// when set, addresses a subagent bubble's composer; recognition is
-	// unchanged either way.
-	//
-	// Every submission holds its idempotency key while it runs and records it
-	// accepted once it is done, a recognized command included, so another try
-	// of one send waits for the first and is then ErrDuplicateSubmission.
-	Submit(ctx context.Context, ws ids.WorkspaceID, said *conversationv1.UserSaid, idempotencyKey string, origin conversationv1.PromptOrigin, sentBy *ids.WorkspaceID, delivery promptstate.Delivery, target *feedid.Ref) (Outcome, error)
 }
 
 // Handler is SubmitPrompt's body.
@@ -319,9 +195,6 @@ type OwedSummaries interface {
 	// a summary, and false while one stands.
 	OwedNote(ctx context.Context, ws ids.WorkspaceID) (string, bool, error)
 }
-
-// PanelFunc resolves one recognized panel command for a workspace.
-type PanelFunc func(ctx context.Context, ws ids.WorkspaceID, command conversationv1.SessionCommand) (*zettelv1.SubmitPromptCommandPanel, error)
 
 // New builds the handler.
 func New(deps Deps) (Handler, error) {

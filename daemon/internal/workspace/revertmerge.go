@@ -20,10 +20,6 @@ const BriefMergeRevert = "workspace-merge-revert"
 // opRevertMerge is the operation every record of a revert-merge open carries.
 const opRevertMerge = "daemon.workspace.revert_merge"
 
-// ArmNotMerged is a revert asked of a workspace whose merge has not landed
-// (OpenWorkspaceError.not_merged).
-const ArmNotMerged = "not_merged"
-
 // unrecordedParent is how the brief names a parent branch the registry did
 // not record: the merge still landed somewhere, and the agent finds where.
 const unrecordedParent = "the branch it was merged into (Zettel did not record which; find it from the merge)"

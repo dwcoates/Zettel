@@ -252,12 +252,6 @@ func (f *Fleet) AwaitTurnSettled(ctx context.Context, ws ids.WorkspaceID, turn i
 	return f.awaitTurn(ctx, ws, turn, sessionwatcher.Watcher.AwaitTurnSettled)
 }
 
-// ErrTurnMovedAway is what a turn wait answers when a handover took the
-// workspace from this daemon under it: the turn goes on, and its end is the
-// next daemon's to tell. It wraps sessionapi.ErrWatcherClosed, so a caller
-// that only asks whether the watcher closed still reads that.
-var ErrTurnMovedAway = fmt.Errorf("workspace: the workspace was handed to another daemon, where the turn goes on: %w", sessionapi.ErrWatcherClosed)
-
 // awaitTurn is the wait AwaitTurnEnd states, made on each watcher by WAIT.
 func (f *Fleet) awaitTurn(ctx context.Context, ws ids.WorkspaceID, turn ids.TurnID, wait func(sessionwatcher.Watcher, context.Context, ids.TurnID) (promptstate.TurnClose, error)) (promptstate.TurnClose, error) {
 	waiting := false
