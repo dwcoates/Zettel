@@ -172,6 +172,7 @@ import {
   type AutoCompaction,
   type SessionProfile,
 } from "./profile.js";
+import { firstOf, raceEntry } from "./first-of.js";
 import type { EngineFold, FoldContext, LastChange } from "./fold-context.js";
 import { normalizeModel, SYNTHETIC_MODEL } from "../model.js";
 import { TRUST_KEY, VENDOR_CONFIG_FILE, trustRoot } from "../trust.js";
@@ -4993,29 +4994,35 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       // before the vendor exited) answers within it, and only a read that
       // would wait on the vendor ends the loop.
       let released = stop.aborted;
-      const stopped = new Promise<typeof LOOP_STOPPED>((resolve) => {
-        if (stop.aborted) resolve(LOOP_STOPPED);
-        stop.addEventListener(
-          "abort",
-          () => {
-            released = true;
-            resolve(LOOP_STOPPED);
-          },
-          { once: true },
-        );
-      });
+      // THE RELEASE OUTLIVES EVERY READ, so it is entered once and each read
+      // waits on the entry: a `Promise.race` against it would keep every
+      // vendor message until the query ended (first-of.ts).
+      const stopped = raceEntry(
+        new Promise<typeof LOOP_STOPPED>((resolve) => {
+          if (stop.aborted) resolve(LOOP_STOPPED);
+          stop.addEventListener(
+            "abort",
+            () => {
+              released = true;
+              resolve(LOOP_STOPPED);
+            },
+            { once: true },
+          );
+        }),
+      );
       const oneTurn = (): Promise<typeof LOOP_STOPPED> =>
         new Promise((resolve) => setImmediate(() => resolve(LOOP_STOPPED)));
       const messages = active[Symbol.asyncIterator]();
       try {
         for (;;) {
-          // THE RACES SUBSCRIBE TO THE PENDING READ, so a vendor read that
-          // rejects after the release won is a settled race's input, never an
-          // unhandled rejection. A live read is one race and nothing more, so
-          // the loop handles a message as soon after its arrival as it can.
-          const pending = messages.next();
-          let next = released ? LOOP_STOPPED : await Promise.race([pending, stopped]);
-          if (next === LOOP_STOPPED) next = await Promise.race([pending, oneTurn()]);
+          // THE PENDING READ IS ENTERED BEFORE IT IS WAITED ON, so a vendor
+          // read that rejects after the release won is its entry's outcome,
+          // never an unhandled rejection. A live read is one race and nothing
+          // more, so the loop handles a message as soon after its arrival as
+          // it can.
+          const pending = raceEntry(messages.next());
+          let next = released ? LOOP_STOPPED : await firstOf(pending, stopped);
+          if (next === LOOP_STOPPED) next = await firstOf(pending, raceEntry(oneTurn()));
           if (next === LOOP_STOPPED) {
             LOGGER.debug(
               { parked_ms: deps.nowMs() - park.sinceMs },

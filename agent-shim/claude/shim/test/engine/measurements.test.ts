@@ -2,9 +2,10 @@
  * The shim's performance counters and the frames that carry them on a
  * session watch (src/engine/measurements.ts).
  */
+import { getEventListeners } from "node:events";
 import { readFileSync } from "node:fs";
 import { create } from "@bufbuild/protobuf";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   MEASUREMENTS_INTERVAL_MS,
   Measurements,
@@ -13,7 +14,9 @@ import {
   EVENT_LOOP_SAMPLE_INTERVAL_MS,
   UPDATE_GAP_BUCKETS,
   VENDOR_FIRST_OUTPUT_BUCKETS,
+  backgroundTimerWait,
   sampleEventLoop,
+  timerWait,
   withMeasurements,
   type Wait,
 } from "../../src/engine/measurements.js";
@@ -319,6 +322,94 @@ describe("withMeasurements", () => {
     // Assert
     expect(ticks.signal?.aborted).toBe(true);
     expect(feed.returned).toBe(true);
+  });
+});
+
+describe("withMeasurements' waits", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("leaves nothing on an idle watch's pull, however many ticks pass", async () => {
+    // Arrange: the watch's next pull stays pending under every tick.
+    const feed = new Feed();
+    const ticks = new Ticks();
+    const stream = withMeasurements(feed, new Measurements(() => 1, fixedHeap), ticks.wait);
+    feed.push(frame("opening"));
+    await stream.next();
+    const race = vi.spyOn(Promise, "race");
+    const parked = stream.next();
+
+    // Act
+    for (let i = 0; i < 20; i++) {
+      await settled();
+      ticks.tick();
+    }
+    await settled();
+    feed.push(frame("late"));
+    const late = await parked;
+
+    // Assert: every wait went through first-of.ts, whose own tests hold it to one registration.
+    expect(late.done === true ? undefined : nameOf(late.value)).toBe("late");
+    expect(ticks.intervals).toHaveLength(21);
+    expect(race).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([
+  ["timerWait", timerWait],
+  ["backgroundTimerWait", backgroundTimerWait],
+])("%s", (_name, wait) => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("leaves no listener on a signal that outlives many waits", async () => {
+    // Arrange
+    const life = new AbortController();
+    const during: number[] = [];
+
+    // Act
+    for (let i = 0; i < 100; i++) {
+      const waited = wait(500, life.signal);
+      during.push(getEventListeners(life.signal, "abort").length);
+      vi.advanceTimersByTime(500);
+      await waited;
+    }
+
+    // Assert
+    expect(new Set(during)).toEqual(new Set([1]));
+    expect(getEventListeners(life.signal, "abort")).toHaveLength(0);
+  });
+
+  it("ends at the abort, with its timer cleared and no listener left", async () => {
+    // Arrange
+    const life = new AbortController();
+    const waited = wait(500, life.signal);
+
+    // Act
+    life.abort();
+    await waited;
+
+    // Assert
+    expect(vi.getTimerCount()).toBe(0);
+    expect(getEventListeners(life.signal, "abort")).toHaveLength(0);
+  });
+
+  it("settles at once on a signal already aborted, arming nothing", async () => {
+    // Arrange
+    const life = new AbortController();
+    life.abort();
+
+    // Act
+    await wait(500, life.signal);
+
+    // Assert
+    expect(vi.getTimerCount()).toBe(0);
+    expect(getEventListeners(life.signal, "abort")).toHaveLength(0);
   });
 });
 

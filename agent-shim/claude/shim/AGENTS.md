@@ -73,6 +73,8 @@ src/
     shim-prompt.ts     the delivery shape every prompt the shim authors shares (deliverShimPrompt)
     peer-send.ts       an agent's prompt as another session's message: the envelope, the
                        sender's class, and the admission a vendor hold refuses
+    first-of.ts        waiting for the first of several promises again and again, when some outlive
+                       the wait: a loop never calls `Promise.race` on a promise that outlives a round
     network-reach.ts   what each SDK message says about the network: raises and resolves
                        the `network_unreachable` session fault (component "network")
     remote-control.ts  the Remote Control bridge (claude.ai), held and put back on every vendor process

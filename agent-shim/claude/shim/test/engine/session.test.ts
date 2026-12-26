@@ -7456,6 +7456,45 @@ describe("the teardown's waits are bounded", () => {
     expect(h.fold.seen.length).toBe(before + 1);
   });
 
+  it("handles a vendor read that fails after the release ended the loop", async () => {
+    // Arrange: the close leaves the loop's last read pending in the vendor.
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    const h = harness({ closeLeavesStreamOpen: true, watcherConclusionBudgetMs: 5 });
+    await started(h);
+    const query = (await untilQuery(h, 0)).query;
+    await h.engine.killSession(create(shimv1.KillSessionRequestSchema, {}));
+
+    // Act
+    query.fail(new Error("the vendor's stream broke after the close"));
+    await new Promise((resolve) => setImmediate(resolve));
+    process.off("unhandledRejection", unhandled);
+
+    // Assert
+    expect(unhandled).not.toHaveBeenCalled();
+  });
+
+  it("races no vendor message against the release with Promise.race, which would keep it", async () => {
+    // Arrange
+    const h = harness({});
+    await started(h);
+    const query = (await untilQuery(h, 0)).query;
+    const before = h.fold.seen.length;
+    const race = vi.spyOn(Promise, "race");
+
+    // Act
+    for (let i = 0; i < 5; i++) {
+      query.emit(hookResponse({ uuid: `00000000-0000-4000-8000-00000000001${i}` }));
+      await settledUntil(() => h.fold.seen.length === before + i + 1);
+    }
+    const raced = race.mock.calls.length;
+    race.mockRestore();
+
+    // Assert
+    expect(h.fold.seen.length).toBe(before + 5);
+    expect(raced).toBe(0);
+  });
+
   it("names where the message loop was parked when it outlives its budget after the close", async () => {
     // Arrange: the loop is held by the store writer's backpressure, which the
     // close does not end.

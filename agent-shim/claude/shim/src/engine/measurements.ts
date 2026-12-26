@@ -33,6 +33,7 @@
 import { create } from "@bufbuild/protobuf";
 import { bindLog } from "../log.js";
 import { shimv1 } from "../proto.js";
+import { firstOf, raceEntry, type RaceEntry } from "./first-of.js";
 import { SubagentOutput } from "./subagent-output.js";
 import { VendorSpendLedger } from "./vendor-spend.js";
 
@@ -255,7 +256,12 @@ export async function sampleEventLoop(
 /** Waits `ms`, settling early when `signal` aborts. */
 export type Wait = (ms: number, signal: AbortSignal) => Promise<void>;
 
-/** A wait on the process's own timer, which holds the process open unless `background`. */
+/**
+ * A wait on the process's own timer, which holds the process open unless
+ * `background`. WHICHEVER OF THE TIMER AND THE ABORT COMES FIRST RELEASES THE
+ * OTHER: a signal can outlive any number of waits (the event-loop sampler's
+ * lives as long as the process), so an ended wait leaves no listener on it.
+ */
 function waitOn(background: boolean): Wait {
   return (ms, signal) =>
     new Promise((resolve) => {
@@ -263,16 +269,14 @@ function waitOn(background: boolean): Wait {
         resolve();
         return;
       }
-      const timer = setTimeout(resolve, ms);
+      const end = (): void => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", end);
+        resolve();
+      };
+      const timer = setTimeout(end, ms);
       if (background) timer.unref();
-      signal.addEventListener(
-        "abort",
-        () => {
-          clearTimeout(timer);
-          resolve();
-        },
-        { once: true },
-      );
+      signal.addEventListener("abort", end);
     });
 }
 
@@ -352,20 +356,24 @@ export async function* withMeasurements(
   // A PULL NEVER REJECTS: its failure is a value, rethrown where it is
   // awaited, so a pull still in flight when the consumer leaves can never
   // become an unobserved rejection.
-  const pull = (): Promise<Next> =>
-    iterator.next().then(
-      (result): Next => ({ kind: "frame", result }),
-      (error: unknown): Next => ({ kind: "failed", error }),
+  const pull = (): RaceEntry<Next> =>
+    raceEntry(
+      iterator.next().then(
+        (result): Next => ({ kind: "frame", result }),
+        (error: unknown): Next => ({ kind: "failed", error }),
+      ),
     );
-  let pendingFrame: Promise<Next> = pull();
-  let pendingTick: Promise<Next> | undefined;
+  const tick = (): RaceEntry<Next> =>
+    raceEntry(wait(MEASUREMENTS_INTERVAL_MS, stop.signal).then((): Next => ({ kind: "tick" })));
+  // EACH OUTLIVES WAITS ON THE OTHER: an idle watch's pull spans many ticks,
+  // and one tick spans many frames, so both are entered once (first-of.ts).
+  let pendingFrame = pull();
+  let pendingTick: RaceEntry<Next> | undefined;
   try {
     for (;;) {
-      const next = pendingTick === undefined ? await pendingFrame : await Promise.race([pendingFrame, pendingTick]);
+      const next = await (pendingTick === undefined ? firstOf(pendingFrame) : firstOf(pendingFrame, pendingTick));
       if (next.kind === "tick") {
-        pendingTick = wait(MEASUREMENTS_INTERVAL_MS, stop.signal).then(() => ({
-          kind: "tick",
-        }));
+        pendingTick = tick();
         const changed = cursor.changed();
         if (changed !== undefined) yield changed;
         continue;
@@ -376,7 +384,7 @@ export async function* withMeasurements(
       // the clock runs from the watch's first frame whatever the consumer's
       // pace.
       pendingFrame = pull();
-      pendingTick ??= wait(MEASUREMENTS_INTERVAL_MS, stop.signal).then(() => ({ kind: "tick" }));
+      pendingTick ??= tick();
       yield next.result.value;
     }
   } finally {
