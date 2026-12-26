@@ -6727,7 +6727,8 @@ export const FeedSubagentTokensSchema: GenMessage<FeedSubagentTokens> = /*@__PUR
 export type FeedSubagentRuntime = Message<"frontend.v1.FeedSubagentRuntime"> & {
   /**
    * When the run began, epoch ms — the ORIGINAL instant; detaching does not
-   * reset it. The client ticks.
+   * reset it. The client ticks. UNSET (zero) on a run that stopped with no
+   * start known to precede its end: the client then draws no span.
    *
    * @generated from field: int64 started_at_ms = 1;
    */
@@ -7132,7 +7133,9 @@ export const FeedShellCommandSchema: GenMessage<FeedShellCommand> = /*@__PURE__*
 export type FeedShellRuntime = Message<"frontend.v1.FeedShellRuntime"> & {
   /**
    * When the command began, epoch ms — the ORIGINAL instant; detaching from
-   * the turn does not reset it. The client ticks.
+   * the turn does not reset it. The client ticks. UNSET (zero) on a command
+   * that stopped with no start known to precede its end: the client then draws
+   * no span.
    *
    * @generated from field: int64 started_at_ms = 1;
    */

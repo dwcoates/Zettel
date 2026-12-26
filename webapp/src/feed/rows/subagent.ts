@@ -18,7 +18,8 @@
  *
  * THE CLOCKS ARE THE CLIENT'S. `started_at_ms` is the ORIGINAL start — detaching
  * does not reset it — so a live head counts up from it and a settled one shows
- * the span to `ended_at_ms` and stops. `last_progress` ticks "quiet for N s"
+ * the span to `ended_at_ms` and stops, or no clock when the daemon knew no start.
+ * `last_progress` ticks "quiet for N s"
  * locally: a heartbeat feedback, never a liveness verdict, and absent before the
  * first beat rather than shown as zero.
  *
@@ -26,12 +27,12 @@
  * to see it" is not "it failed", and drawing the two the same way would state
  * something the daemon deliberately refused to state.
  */
-import { reservedLiveElapsedClock, reservedQuietClock, reservedSettledElapsedClock } from "../../elapsed-clock.js";
+import { reservedLiveElapsedClock, reservedQuietClock } from "../../elapsed-clock.js";
 import { createLogger } from "../../log.js";
 import { msOf, requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";
 import { feedSubagentDotColor } from "../../vocab.js";
 import { drawWorkDot } from "../work-dot.js";
-import { asHeadClock } from "../cards/tool-head.js";
+import { asHeadClock, drawStoppedRunClock, type StatedInstant } from "../cards/tool-head.js";
 import type {
   FeedDetachedSubagent,
   FeedSubagent,
@@ -39,7 +40,6 @@ import type {
   FeedSubagentLost,
   FeedSubagentModel,
   FeedSubagentRuntime,
-  FeedSubagentSettled,
 } from "../../../../proto/gen/ts/frontend/v1/feed_pb";
 import { drawStopControl, type StopSite } from "../stop-control.js";
 import { buildInterruptDetachedRequest } from "../requests.js";
@@ -194,7 +194,8 @@ export function drawFeedSubagent(msg: FeedSubagent, rc: RowContext): HTMLElement
           : SETTLED_WORDS[outcome.case];
       // THE BADGE COMES BEFORE THE CLOCK (owner ruling, 2026-10-11): the head
       // reads title, outcome, then how long it ran.
-      el.append(word, drawSettledClock(runtime, state.value));
+      const clock = drawStoppedClock(runtime, { ms: state.value.endedAtMs, path: `${PATH}.settled.ended_at_ms` });
+      el.append(word, ...(clock === null ? [] : [clock]));
       // A CARD'S TIMER STOPS THE MOMENT ITS UNIT SETTLES. The settled clock is
       // frozen at the span the MESSAGE reports, and this element carries no
       // live subscription onward from a terminal draw.
@@ -206,12 +207,11 @@ export function drawFeedSubagent(msg: FeedSubagent, rc: RowContext): HTMLElement
       // clock stops where the run left the vendor's live set, and the head
       // turns settled when the outcome lands.
       el.setAttribute("data-state", "settling");
-      const startedMs = msOf(runtime.startedAtMs, `${PATH}.runtime.started_at_ms`);
-      const stoppedMs = msOf(state.value.stoppedAtMs, `${PATH}.settling.stopped_at_ms`);
       const word = document.createElement("span");
       word.className = "subagent-outcome badge muted";
       word.textContent = "settling";
-      el.append(word, asHeadClock(reservedSettledElapsedClock("subagent-clock", stoppedMs - startedMs)));
+      const clock = drawStoppedClock(runtime, { ms: state.value.stoppedAtMs, path: `${PATH}.settling.stopped_at_ms` });
+      el.append(word, ...(clock === null ? [] : [clock]));
       stopTicking(el);
       break;
     }
@@ -240,14 +240,9 @@ function drawLiveClock(runtime: FeedSubagentRuntime, rc: RowContext): HTMLElemen
   return asHeadClock(reservedLiveElapsedClock(rc.ctx.ticker, "subagent-clock", startedMs));
 }
 
-/** The settled clock: the span that ran, stopped where the run stopped. */
-function drawSettledClock(
-  runtime: FeedSubagentRuntime,
-  settled: FeedSubagentSettled,
-): HTMLElement {
-  const startedMs = msOf(runtime.startedAtMs, `${PATH}.runtime.started_at_ms`);
-  const endedMs = msOf(settled.endedAtMs, `${PATH}.settled.ended_at_ms`);
-  return asHeadClock(reservedSettledElapsedClock("subagent-clock", endedMs - startedMs));
+/** The stopped clock: the span that ran up to ENDED, or null when its start is not known. */
+function drawStoppedClock(runtime: FeedSubagentRuntime, ended: StatedInstant): HTMLElement | null {
+  return drawStoppedRunClock("subagent-clock", { ms: runtime.startedAtMs, path: `${PATH}.runtime.started_at_ms` }, ended);
 }
 
 /**

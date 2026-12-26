@@ -28,7 +28,7 @@
  * turn target, so there is NO confirm step here — every error arm is an
  * ordinary call-site refusal beside the button.
  */
-import { reservedLiveElapsedClock, reservedQuietClock, reservedSettledElapsedClock } from "../../elapsed-clock.js";
+import { reservedLiveElapsedClock, reservedQuietClock } from "../../elapsed-clock.js";
 import { createLogger } from "../../log.js";
 import type {
   FeedShell,
@@ -43,7 +43,7 @@ import type {
 import { msOf, requireCase, requireMessage, unreachableArm } from "../../rpc/strict.js";
 import { feedShellDotColor } from "../../vocab.js";
 import { drawWorkDot } from "../work-dot.js";
-import { asHeadClock } from "./tool-head.js";
+import { asHeadClock, drawStoppedRunClock } from "./tool-head.js";
 import { armName } from "../renderers.js";
 import type { RowContext } from "../renderers.js";
 import { buildInterruptDetachedRequest } from "../requests.js";
@@ -158,7 +158,8 @@ export function drawFeedShellHead(u: FeedShell, rc: RowContext): HTMLElement {
           : SETTLED_WORDS[outcome.case];
       // THE BADGES COME BEFORE THE CLOCK (owner ruling, 2026-10-11): the head
       // reads title, exit and outcome, then how long it ran.
-      head.append(word, drawSettledClock(runtime, settled));
+      const clock = drawSettledClock(runtime, settled);
+      head.append(word, ...(clock === null ? [] : [clock]));
       // A CARD'S TIMER STOPS THE MOMENT ITS UNIT SETTLES. The settled clock is
       // frozen at the span the MESSAGE reports (ended - started), never at the
       // wall clock, and this element holds no live subscription from here on —
@@ -282,14 +283,16 @@ function drawLiveClock(runtime: FeedShellRuntime, rc: RowContext): HTMLElement {
   return asHeadClock(reservedLiveElapsedClock(rc.ctx.ticker, "shell-clock", startedMs));
 }
 
-/** The settled clock: the span that ran, stopped where the command stopped. */
+/** The settled clock: the span that ran, stopped where the command stopped, or null when its start is not known. */
 function drawSettledClock(
   runtime: FeedShellRuntime,
   settled: FeedShellSettled,
-): HTMLElement {
-  const startedMs = msOf(runtime.startedAtMs, `${PATH}.runtime.started_at_ms`);
-  const endedMs = msOf(settled.endedAtMs, `${PATH}.settled.ended_at_ms`);
-  return asHeadClock(reservedSettledElapsedClock("shell-clock", endedMs - startedMs));
+): HTMLElement | null {
+  return drawStoppedRunClock(
+    "shell-clock",
+    { ms: runtime.startedAtMs, path: `${PATH}.runtime.started_at_ms` },
+    { ms: settled.endedAtMs, path: `${PATH}.settled.ended_at_ms` },
+  );
 }
 
 /** The stop a live shell offers: its own row, stopped as detached work. */

@@ -291,22 +291,10 @@ type planState struct {
 type shellState struct {
 	// command is the command line, drawn verbatim.
 	command string
-	// startedAtMs is the ORIGINAL instant; detaching does not reset it. It is
-	// AUTHORITATIVE: only a source that actually saw the command issued sets it
-	// — the foreground unit's own start, or a `start` frame on the run's stream.
-	startedAtMs int64
-	// firstObservedMs is the daemon-clock instant this run was FIRST seen, kept
-	// only as the clock's fallback when no authoritative start has arrived yet.
-	//
-	// A DETACHED RUN'S FIRST FRAME NEED NOT BE ITS `start`. Two producers write
-	// one run under one key — the shim's stream and the sidecar's spool tail —
-	// so a reconnect or replay legitimately delivers a `tail`/`progress`
-	// BEFORE the re-announced `start`. Drawn from startedAtMs alone that window
-	// stamped the runtime at zero, and the live clock counted up from the epoch
-	// — an absurd age (observed as ~56 years). The daemon stamps this once on
-	// first sight so the clock counts from a sane instant until the real start
-	// lands, at which point startedAtMs takes over and the clock corrects.
-	firstObservedMs int64
+	// start is when the run began, as far as it is known (runStart): the
+	// foreground unit's own start, a `start` frame on the run's stream, or the
+	// start its settle restates. Detaching does not reset it.
+	start runStart
 	// spool is the run's rendered tail as its newest frame stated it, drawn
 	// verbatim.
 	spool string
@@ -459,22 +447,10 @@ type subagentState struct {
 	requestedName string
 	// bubble is the head as last drawn.
 	bubble *frontendv1.FeedSubagent
-	// firstObservedMs is the daemon-clock instant this bubble was FIRST
-	// composed, kept only as the LIVE clock's fallback when no authoritative
-	// start has arrived. It mirrors shellState.firstObservedMs and exists for
-	// the same reason: two producers write one spawn under one key (the shim's
-	// stream and the sidecar's file tail), so a reconnect or replay can deliver
-	// an update BEFORE the re-announced start. Drawn from a zero start that
-	// window stamped the runtime at the epoch and the live clock counted up from
-	// it (the reported ~492762h). Stamped ONCE, off the daemon clock, so the
-	// clock counts from a sane instant until the real start lands and takes over.
-	firstObservedMs int64
-	// durationMs is the settled run's own wall-clock span, from
-	// AgentSubagentTotals.duration_ms. It reconstructs a SETTLED-ONLY bubble's
-	// start (end − duration) when no start frame was ever delivered — a replayed
-	// history is exactly that — so the settled clock shows the run's real
-	// elapsed rather than the whole age of the epoch.
-	durationMs uint64
+	// start is when the run began, as far as it is known (runStart): its start
+	// frame's instant, the one its settle restates, or the one its settle's
+	// duration gives.
+	start runStart
 	// detached records that the bubble is drawn through the detached wrapper.
 	detached bool
 	// fromHistory records that a history page drew the bubble, so under the

@@ -185,22 +185,11 @@ func (r *resolver) gradeSubagentSettle(s *wsState, act *conversationv1.AgentActi
 	}
 	if instant := settleInstantOf(spawn); instant != nil && instant.GetStartedAt() == nil {
 		drawn := "a clock with no restated start"
-		if state.bubble.GetRuntime().GetStartedAtMs() != 0 {
+		if state.start.statedMs != 0 {
 			drawn = "the start this process held"
 		}
 		r.unrestated(s, act, "subagent", "started_at", drawn)
 	}
-}
-
-// applyRestatedStart takes a settle's restated start as the bubble's clock
-// when no start has drawn one: a replay serves the settle alone, and the start
-// it restates is the run's own instant.
-func applyRestatedStart(bubble *frontendv1.FeedSubagent, spawn *conversationv1.AgentSubagent) {
-	start := settleInstantOf(spawn).GetStartedAt()
-	if start == nil || bubble.GetRuntime().GetStartedAtMs() != 0 {
-		return
-	}
-	bubble.Runtime = &frontendv1.FeedSubagentRuntime{StartedAtMs: start.GetAtMs()}
 }
 
 // foldHeldSubagentFrames folds frames released from the hold, reporting any
@@ -248,7 +237,7 @@ func (r *resolver) foldSubagentFrame(s *wsState, unitID string, state *subagentS
 		// The ORIGINAL instant: a start is re-announced on the work's own
 		// stream when the spawn detaches, and it repeats the same instant, so
 		// the clock never resets when work moves.
-		bubble.Runtime = &frontendv1.FeedSubagentRuntime{StartedAtMs: frame.Start.GetStartedAt().GetAtMs()}
+		state.start.state(frame.Start.GetStartedAt().GetAtMs())
 		// THE SPAWN IS THE SUBAGENT'S FIRST PROMPT: its account's span opens
 		// at the instant it was spawned (usage.go).
 		s.promptArrived(s.accountOf(state.created, nil), frame.Start.GetStartedAt().GetAtMs())
@@ -292,10 +281,10 @@ func (r *resolver) foldSubagentFrame(s *wsState, unitID string, state *subagentS
 			state.created = created
 		}
 		applyPrompt(bubble, frame.Success.GetPrompt())
-		applyRestatedStart(bubble, spawn)
-		// THE SETTLED SPAN, kept so a settled-only replay (no start frame) can
-		// reconstruct the clock's start as end − duration. See subagentStart.
-		state.durationMs = frame.Success.GetTotals().GetDurationMs()
+		state.start.restate(frame.Success.GetSettledAt())
+		// A SETTLE RESTATING NO START MAY STILL STATE HOW LONG THE RUN TOOK: a
+		// settled-only replay (no start frame) takes its start as end − duration.
+		state.start.derive(frame.Success.GetSettledAt().GetAtMs(), frame.Success.GetTotals().GetDurationMs())
 		bubble.State = &frontendv1.FeedSubagent_Settled{Settled: &frontendv1.FeedSubagentSettled{
 			EndedAtMs: frame.Success.GetSettledAt().GetAtMs(),
 			Outcome:   &frontendv1.FeedSubagentSettled_Succeeded{Succeeded: &frontendv1.FeedSubagentSucceeded{}},
@@ -310,7 +299,7 @@ func (r *resolver) foldSubagentFrame(s *wsState, unitID string, state *subagentS
 			state.created = created
 		}
 		applyPrompt(bubble, frame.Failure.GetPrompt())
-		applyRestatedStart(bubble, spawn)
+		state.start.restate(settleInstantOf(spawn))
 		settled := &frontendv1.FeedSubagentSettled{EndedAtMs: failureSettledMs(frame.Failure.GetError())}
 		subagentFailureOutcome(r.logger(s.id), unitID, frame.Failure)(settled)
 		bubble.State = &frontendv1.FeedSubagent_Settled{Settled: settled}
@@ -328,16 +317,7 @@ const unnamedAgentLabel = "Agent"
 // the sub-feed the row addresses, and draws the commission on it.
 func (r *resolver) composeSubagent(s *wsState, at placement, unitID string, state *subagentState, commission *conversationv1.AgentSubagentPrompt) *frontendv1.FeedRow {
 	bubble := state.bubble
-	// THE CLOCK NEVER COUNTS FROM THE EPOCH. An authoritative start wins; a
-	// settled-only replay reconstructs its start from the run's duration; a
-	// live bubble with no start yet counts from a first-observed instant. Only
-	// a zero here (the old fallback) drew the ~492762h clock.
-	start := r.subagentStart(state)
-	if bubble.Runtime == nil {
-		r.logger(s.id).Debug("daemon.feed.row_decision", "selected a feed row condition: bubble.Runtime == nil", dlog.Context{"function": "feed", "condition": "bubble.Runtime == nil"})
-		bubble.Runtime = &frontendv1.FeedSubagentRuntime{}
-	}
-	bubble.Runtime.StartedAtMs = start
+	r.stampSubagentRuntime(state)
 	// THE FIGURE AND THE MODEL ARE READ OFF THE SUBAGENT'S OWN RESPONSES on
 	// every compose (usage.go applyResponseFacts), so no frame of the spawn
 	// can draw another quantity over them.
@@ -943,7 +923,7 @@ func (r *resolver) detachForegroundShell(s *wsState, unitID, workID string) bool
 	u.movedTo = workID
 	sh := s.shell(workID)
 	sh.command = u.input
-	sh.startedAtMs = u.startedAtMs
+	sh.start.state(u.startedAtMs)
 	sh.feed = at
 	sh.turn = turn
 	// THE CALL MAY HAVE ENDED ALREADY. Its result and its move are separate
@@ -1036,9 +1016,13 @@ func (r *resolver) retireDetachment(s *wsState, unitID string) {
 		dlog.Context{"unit": unitID, "work": work})
 }
 
-// republishSubagent re-pushes a bubble whose placement wrapper changed.
+// republishSubagent re-pushes a bubble whose placement wrapper or state
+// changed with no frame of its spawn.
 func (r *resolver) republishSubagent(s *wsState, unitID string, state *subagentState) {
 	stampDetachedWork(state)
+	// THE STATE MAY HAVE CHANGED WITH THE PLACEMENT (a head stopped, or live
+	// again), and a live clock and a stopped one read their start differently.
+	r.stampSubagentRuntime(state)
 	row := &frontendv1.FeedRow{Id: state.row}
 	if state.detached {
 		r.logger(s.id).Debug("daemon.feed.row_decision", "selected a feed row condition: state.detached", dlog.Context{"function": "feed", "condition": "state.detached"})
@@ -1066,9 +1050,9 @@ func (r *resolver) drawDetachedShell(s *wsState, work *conversationv1.DetachedWo
 	case *conversationv1.AgentBash_Start:
 		r.logger(s.id).Debug("daemon.feed.row_decision", "selected a feed row decision: case *conversationv1.AgentBash_Start", dlog.Context{"function": "drawDetachedShell", "branch": "case *conversationv1.AgentBash_Start"})
 		sh.stateCommand(frame.Start.GetCommand().GetLine())
-		if sh.startedAtMs == 0 {
-			r.logger(s.id).Debug("daemon.feed.row_decision", "selected a feed row condition: sh.startedAtMs == 0", dlog.Context{"function": "feed", "condition": "sh.startedAtMs == 0"})
-			sh.startedAtMs = frame.Start.GetStartedAt().GetAtMs()
+		if sh.start.statedMs == 0 {
+			r.logger(s.id).Debug("daemon.feed.row_decision", "selected a feed row condition: sh.start.statedMs == 0", dlog.Context{"function": "feed", "condition": "sh.start.statedMs == 0"})
+			sh.start.state(frame.Start.GetStartedAt().GetAtMs())
 		}
 	case *conversationv1.AgentBash_Tail:
 		r.logger(s.id).Debug("daemon.feed.row_decision", "selected a feed row decision: case *conversationv1.AgentBash_Tail", dlog.Context{"function": "drawDetachedShell", "branch": "case *conversationv1.AgentBash_Tail"})
@@ -1142,11 +1126,13 @@ func (r *resolver) drawDetachedShell(s *wsState, work *conversationv1.DetachedWo
 	case *conversationv1.AgentBash_Success:
 		r.logger(s.id).Debug("daemon.feed.row_decision", "selected a feed row decision: case *conversationv1.AgentBash_Success", dlog.Context{"function": "drawDetachedShell", "branch": "case *conversationv1.AgentBash_Success"})
 		sh.stateCommand(frame.Success.GetCommand().GetLine())
+		sh.start.restate(frame.Success.GetSettledAt())
 		settled = shellEnding(log, workID, bash)
 	case *conversationv1.AgentBash_Failure:
 		// The failure restates the command, as the success does, so a head
 		// drawn from its ending alone still names what ran.
 		sh.stateCommand(frame.Failure.GetCommand().GetLine())
+		sh.start.restate(frame.Failure.GetError().GetSettledAt())
 		settled = shellEnding(log, workID, bash)
 	}
 
@@ -1355,6 +1341,7 @@ func (r *resolver) judgeHistoryBubbles(s *wsState) {
 		if s.namedLive(unitID, state) {
 			continue
 		}
+		state.start.neverSeenLive()
 		r.loseSubagentHead(s, unitID, state, "daemon.feed.detached_subagent_lost",
 			logsite.Msg("the record drew a subagent running that no live-work level names; it ran in an earlier vendor process and its head is settled lost"),
 			dlog.Context{"why": "history_not_in_level"})
@@ -1415,50 +1402,32 @@ func (s *wsState) subagentListedAs(id string) (string, *subagentState, bool) {
 	return "", nil, false
 }
 
-// shellStart answers the instant a run's clock counts from. The authoritative
-// start wins whenever one has landed; until then the run's first-observed
-// instant stands in, stamped ONCE here off the daemon clock, so the clock never
-// counts from the epoch while a producer's re-announced `start` is still in
-// flight (see shellState.firstObservedMs).
+// shellStart answers the start a shell's head states: a run under way counts
+// from it, and one that ended states it beside its end, or states none (zero)
+// when it is not known (runStart).
 func (r *resolver) shellStart(sh *shellState) int64 {
-	if sh.startedAtMs != 0 {
-		return sh.startedAtMs
+	if sh.settled != nil {
+		return sh.start.ended(sh.settled.GetEndedAtMs())
 	}
-	if sh.firstObservedMs == 0 {
-		sh.firstObservedMs = r.deps.Now().UnixMilli()
-	}
-	return sh.firstObservedMs
+	return sh.start.live(r.deps.Now)
 }
 
-// subagentStart answers the instant a subagent bubble's clock counts from,
-// never the epoch. It mirrors shellStart's intent, with one difference the
-// subagent needs: a subagent bubble is often delivered SETTLED-ONLY (a replayed
-// history carries no start), and a settled clock draws end − start, so a
-// first-observed instant stamped at replay time would read end − now and, since
-// end is in the past, clamp to "0s" rather than the run's real span.
-//
-// The order is therefore: an authoritative start (from a start frame) wins;
-// else a settled run reconstructs its start from the totals' duration
-// (end − duration), so the settled clock shows the true elapsed; else a LIVE
-// run with no start yet counts from the first-observed instant, stamped ONCE
-// off the daemon clock (see subagentState.firstObservedMs). formatElapsed
-// clamps a negative span to "0s", so a settled run with neither a start nor a
-// duration draws "0s" rather than an absurd age.
-func (r *resolver) subagentStart(state *subagentState) int64 {
-	bubble := state.bubble
-	if ms := bubble.GetRuntime().GetStartedAtMs(); ms != 0 {
-		return ms
+// stampSubagentRuntime states a subagent head's start from the state the head
+// is in, the one place it is written: a head that stopped, settled or still
+// settling, takes the start of a run that ended (zero when it is not known,
+// and the head then draws its end and no span), and every other head counts
+// from its live start.
+func (r *resolver) stampSubagentRuntime(state *subagentState) {
+	var start int64
+	switch head := state.bubble.GetState().(type) {
+	case *frontendv1.FeedSubagent_Settled:
+		start = state.start.ended(head.Settled.GetEndedAtMs())
+	case *frontendv1.FeedSubagent_Settling:
+		start = state.start.ended(head.Settling.GetStoppedAtMs())
+	default:
+		start = state.start.live(r.deps.Now)
 	}
-	if settled, ok := bubble.GetState().(*frontendv1.FeedSubagent_Settled); ok {
-		end := settled.Settled.GetEndedAtMs()
-		if end != 0 && state.durationMs != 0 && end >= int64(state.durationMs) {
-			return end - int64(state.durationMs)
-		}
-	}
-	if state.firstObservedMs == 0 {
-		state.firstObservedMs = r.deps.Now().UnixMilli()
-	}
-	return state.firstObservedMs
+	state.bubble.Runtime = &frontendv1.FeedSubagentRuntime{StartedAtMs: start}
 }
 
 // spoolCap is how much of a spool's tail the daemon draws: the contract's

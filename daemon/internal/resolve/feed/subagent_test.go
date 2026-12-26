@@ -4051,6 +4051,13 @@ func processEnded() sessionwatcher.LiveWorkSet {
 // running -- the 2026-10-07 regression's shape -- and answers its bubble.
 func (h *harness) replayedRunningSubagent() *frontendv1.FeedSubagent {
 	h.t.Helper()
+	return h.replayedRunningSubagentFrom(&conversationv1.AgentActivityStartedAt{AtMs: 1_000})
+}
+
+// replayedRunningSubagentFrom is replayedRunningSubagent for a run whose record
+// states STARTEDAT, nil when it states no start.
+func (h *harness) replayedRunningSubagentFrom(startedAt *conversationv1.AgentActivityStartedAt) *frontendv1.FeedSubagent {
+	h.t.Helper()
 	h.replay(historyPage(&conversationv1.HistoryFloor{},
 		frameEntry(mainAgent(), &conversationv1.AgentDetachedWork{
 			Kind:  kinds.Subagent(&conversationv1.AgentId{Value: "agent-remote"}),
@@ -4062,7 +4069,7 @@ func (h *harness) replayedRunningSubagent() *frontendv1.FeedSubagent {
 						Result: &conversationv1.AgentSubagent_Start{Start: &conversationv1.AgentSubagentStart{
 							CreatedAgentId: &conversationv1.AgentId{Value: "agent-remote"},
 							Prompt:         &conversationv1.AgentSubagentPrompt{Text: "go"},
-							StartedAt:      &conversationv1.AgentActivityStartedAt{AtMs: 1_000},
+							StartedAt:      startedAt,
 						}},
 					}},
 				},
@@ -4417,4 +4424,333 @@ func TestARevivedHeadIsRecordedWithWhatItWas(t *testing.T) {
 		}
 	}
 	t.Fatalf("records = %+v, want the revival at INFO naming it was settling", h.log.Records())
+}
+
+// ---- A STOPPED RUN'S START IS NEVER THE MOMENT IT WAS DRAWN ----
+//
+// A replay serves a settle alone, and a daemon that first draws the run then
+// is days past its end. Stamping that moment as the start stated a span that
+// began after it settled, which the page refuses (2026-12-26).
+
+// settleOf is a spawn's success alone, ended at ENDEDATMS, restating the start
+// STARTEDATMS and stating DURATIONMS, each only when it is not zero.
+func settleOf(created *conversationv1.AgentId, endedAtMs, startedAtMs int64, durationMs uint64) *conversationv1.AgentActivity {
+	settled := &conversationv1.AgentActivitySettledAt{AtMs: endedAtMs}
+	if startedAtMs != 0 {
+		settled.StartedAt = &conversationv1.AgentActivityStartedAt{AtMs: startedAtMs}
+	}
+	success := &conversationv1.AgentSubagentSuccess{
+		CreatedAgentId: created,
+		Prompt:         &conversationv1.AgentSubagentPrompt{Text: "go and look"},
+		Report:         &conversationv1.AgentSubagentReport{},
+		SettledAt:      settled,
+	}
+	if durationMs != 0 {
+		success.Totals = &conversationv1.AgentSubagentTotals{DurationMs: durationMs}
+	}
+	return &conversationv1.AgentActivity{
+		ActivityId: &conversationv1.AgentActivityId{Value: "spawn-1"},
+		Item: &conversationv1.AgentActivity_Subagent{Subagent: &conversationv1.AgentSubagent{
+			Result: &conversationv1.AgentSubagent_Success{Success: success},
+		}},
+	}
+}
+
+// updateOf is a spawn's progress frame, naming its agent and no start.
+func updateOf(created *conversationv1.AgentId) *conversationv1.AgentActivity {
+	return &conversationv1.AgentActivity{
+		ActivityId: &conversationv1.AgentActivityId{Value: "spawn-1"},
+		Item: &conversationv1.AgentActivity_Subagent{Subagent: &conversationv1.AgentSubagent{
+			Result: &conversationv1.AgentSubagent_Update{Update: &conversationv1.AgentSubagentUpdate{
+				CreatedAgentId: created,
+				Prompt:         &conversationv1.AgentSubagentPrompt{Text: "go and look"},
+			}},
+		}},
+	}
+}
+
+func TestAStoppedSubagentStatesOnlyAStartThatIsKnown(t *testing.T) {
+	const (
+		now  = int64(1_700_000_000_000)
+		day  = int64(24 * 60 * 60 * 1000)
+		past = now - 3*day
+	)
+	created := &conversationv1.AgentId{Value: "agent-explore"}
+	failed := func(startedAtMs int64) *conversationv1.AgentActivity {
+		act := failedSpawn(created)
+		settled := act.GetSubagent().GetFailure().GetError().GetSettledAt()
+		settled.AtMs, settled.StartedAt = past, nil
+		if startedAtMs != 0 {
+			settled.StartedAt = &conversationv1.AgentActivityStartedAt{AtMs: startedAtMs}
+		}
+		return act
+	}
+	tests := []struct {
+		name      string
+		drive     func(h *harness)
+		wantStart int64
+		wantEnd   int64
+	}{
+		{
+			name:    "a success alone with neither start nor duration",
+			drive:   func(h *harness) { h.send(settleOf(created, past, 0, 0)) },
+			wantEnd: past,
+		},
+		{
+			name:    "a failure alone with no start",
+			drive:   func(h *harness) { h.send(failed(0)) },
+			wantEnd: past,
+		},
+		{
+			name:      "a success alone stating its duration",
+			drive:     func(h *harness) { h.send(settleOf(created, past, 0, 540_000)) },
+			wantStart: past - 540_000, wantEnd: past,
+		},
+		{
+			name:      "a success alone restating its start",
+			drive:     func(h *harness) { h.send(settleOf(created, past, past-70_000, 0)) },
+			wantStart: past - 70_000, wantEnd: past,
+		},
+		{
+			name:      "a restated start outranks the duration",
+			drive:     func(h *harness) { h.send(settleOf(created, past, past-70_000, 540_000)) },
+			wantStart: past - 70_000, wantEnd: past,
+		},
+		{
+			name: "a redelivered settle restating its start corrects the derived one",
+			drive: func(h *harness) {
+				h.send(settleOf(created, past, 0, 540_000))
+				h.send(settleOf(created, past, past-70_000, 0))
+			},
+			wantStart: past - 70_000, wantEnd: past,
+		},
+		{
+			name:      "a failure alone restating its start",
+			drive:     func(h *harness) { h.send(failed(past - 70_000)) },
+			wantStart: past - 70_000, wantEnd: past,
+		},
+		{
+			name: "a run watched live with no start keeps the instant it counted from",
+			drive: func(h *harness) {
+				h.send(updateOf(created))
+				h.nowMs += 60_000
+				h.send(settleOf(created, now+50_000, 0, 0))
+			},
+			wantStart: now, wantEnd: now + 50_000,
+		},
+		{
+			name: "a run watched live takes the start its settle restates",
+			drive: func(h *harness) {
+				h.send(updateOf(created))
+				h.nowMs += 60_000
+				h.send(settleOf(created, now+50_000, now-30_000, 0))
+			},
+			wantStart: now - 30_000, wantEnd: now + 50_000,
+		},
+		{
+			name: "a replayed update then its settle: the update was first seen after the end",
+			drive: func(h *harness) {
+				h.send(updateOf(created))
+				h.send(settleOf(created, past, 0, 0))
+			},
+			wantEnd: past,
+		},
+		{
+			name: "a settle redelivered to a later clock still states no start",
+			drive: func(h *harness) {
+				h.send(settleOf(created, past, 0, 0))
+				h.nowMs += day
+				h.send(settleOf(created, past, 0, 0))
+			},
+			wantEnd: past,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a resolver that has never seen the run.
+			h := newHarness(t)
+			h.nowMs = now
+
+			// Act.
+			tc.drive(h)
+
+			// Assert: the head and its hover stamp state one span, never a
+			// start after its end.
+			row := h.bubbleRow("spawn-1", created)
+			head := bubbleOf(row)
+			if start, end := head.GetRuntime().GetStartedAtMs(), head.GetSettled().GetEndedAtMs(); start != tc.wantStart || end != tc.wantEnd {
+				t.Fatalf("head spans %d..%d, want %d..%d", start, end, tc.wantStart, tc.wantEnd)
+			}
+			hover := row.GetHover()
+			if hover.GetStartedAtMs() != tc.wantStart || hover.GetAtMs() != tc.wantEnd || hover.GetStartedAtMs() > hover.GetAtMs() {
+				t.Fatalf("hover spans %d..%d, want %d..%d", hover.GetStartedAtMs(), hover.GetAtMs(), tc.wantStart, tc.wantEnd)
+			}
+		})
+	}
+}
+
+// TestASubagentThatRunsAgainWithNoKnownStartCountsFromThen covers the head a
+// live set revives: it stated no start while it was settled, and a live clock
+// left at zero would count from the epoch.
+func TestASubagentThatRunsAgainWithNoKnownStartCountsFromThen(t *testing.T) {
+	// Arrange: a detached run settled with no start known.
+	h := newHarness(t)
+	h.levelMode()
+	created := &conversationv1.AgentId{Value: "agent-explore"}
+	h.detachWork("spawn-1", "spawn-1", kinds.Subagent(created))
+	h.send(settleOf(created, h.nowMs-60_000, 0, 0))
+	h.nowMs += 60_000
+
+	// Act: the level names it, so it runs a second time.
+	h.resolver.OnLiveWorkChanged(testWorkspace, liveAgents("agent-explore"))
+
+	// Assert.
+	head := bubbleOf(h.bubbleRow("spawn-1", created))
+	if head.GetLive() == nil || head.GetRuntime().GetStartedAtMs() != h.nowMs {
+		t.Fatalf("state = %+v, start = %d, want live from %d", head.GetState(), head.GetRuntime().GetStartedAtMs(), h.nowMs)
+	}
+}
+
+// TestARunLostFromHistoryStatesNoFirstSeenStart covers the head a history page
+// draws running and no live set names: it had stopped before this process drew
+// it, so the moment it was drawn is no start.
+func TestARunLostFromHistoryStatesNoFirstSeenStart(t *testing.T) {
+	tests := []struct {
+		name    string
+		started *conversationv1.AgentActivityStartedAt
+		want    int64
+	}{
+		{name: "a record with no start states none", want: 0},
+		{name: "a record's own start stands", started: &conversationv1.AgentActivityStartedAt{AtMs: 1_000}, want: 1_000},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: the level is known and names nothing.
+			h := newHarness(t)
+			h.levelMode()
+			h.resolver.OnLiveWorkChanged(testWorkspace, liveAgents())
+
+			// Act.
+			head := h.replayedRunningSubagentFrom(tc.started)
+
+			// Assert.
+			if head.GetSettled().GetLost() == nil || head.GetRuntime().GetStartedAtMs() != tc.want {
+				t.Fatalf("state = %+v, start = %d, want lost from %d", head.GetState(), head.GetRuntime().GetStartedAtMs(), tc.want)
+			}
+		})
+	}
+}
+
+// TestASubagentStoppedAtNoObservedInstantKeepsItsKnownStart covers a terminal
+// that states no instant (a person's stop): the start is still the run's own.
+func TestASubagentStoppedAtNoObservedInstantKeepsItsKnownStart(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	created := runningDetachedSubagent(h)
+	started := bubbleOf(h.bubbleRow("spawn-1", created)).GetRuntime().GetStartedAtMs()
+
+	// Act.
+	h.settleSubagent("spawn-1", created, &conversationv1.AgentSubagentFailure{})
+
+	// Assert.
+	head := bubbleOf(h.bubbleRow("spawn-1", created))
+	if got := head.GetRuntime().GetStartedAtMs(); head.GetSettled() == nil || started == 0 || got != started {
+		t.Fatalf("state = %+v, start = %d, want settled from %d", head.GetState(), got, started)
+	}
+}
+
+func TestAStoppedShellStatesOnlyAStartThatIsKnown(t *testing.T) {
+	const (
+		now  = int64(1_700_000_000_000)
+		past = now - 3*24*60*60*1000
+	)
+	settledAt := func(endedAtMs, startedAtMs int64) *conversationv1.AgentActivitySettledAt {
+		settled := &conversationv1.AgentActivitySettledAt{AtMs: endedAtMs}
+		if startedAtMs != 0 {
+			settled.StartedAt = &conversationv1.AgentActivityStartedAt{AtMs: startedAtMs}
+		}
+		return settled
+	}
+	success := func(settled *conversationv1.AgentActivitySettledAt) *conversationv1.AgentBashSuccess {
+		return &conversationv1.AgentBashSuccess{
+			Command:   &conversationv1.AgentBashCommand{Line: "npm run dev"},
+			Outcome:   &conversationv1.AgentBashSuccess_Completed{Completed: &conversationv1.AgentBashCompleted{}},
+			SettledAt: settled,
+		}
+	}
+	failure := func(settled *conversationv1.AgentActivitySettledAt) *conversationv1.AgentBashFailure {
+		return &conversationv1.AgentBashFailure{
+			Command: &conversationv1.AgentBashCommand{Line: "npm run dev"},
+			Error:   &conversationv1.AgentToolFailure{SettledAt: settled},
+		}
+	}
+	tests := []struct {
+		name      string
+		drive     func(h *harness)
+		wantStart int64
+		wantEnd   int64
+	}{
+		{
+			name:    "a success alone with no start",
+			drive:   func(h *harness) { h.bash("work-1", success(settledAt(past, 0))) },
+			wantEnd: past,
+		},
+		{
+			name:    "a failure alone with no start",
+			drive:   func(h *harness) { h.bash("work-1", failure(settledAt(past, 0))) },
+			wantEnd: past,
+		},
+		{
+			name:      "a success alone restating its start",
+			drive:     func(h *harness) { h.bash("work-1", success(settledAt(past, past-70_000))) },
+			wantStart: past - 70_000, wantEnd: past,
+		},
+		{
+			name:      "a failure alone restating its start",
+			drive:     func(h *harness) { h.bash("work-1", failure(settledAt(past, past-70_000))) },
+			wantStart: past - 70_000, wantEnd: past,
+		},
+		{
+			name: "a replayed tail then its settle: the tail was first seen after the end",
+			drive: func(h *harness) {
+				h.bash("work-1", tailOf("compiling\n"))
+				h.bash("work-1", success(settledAt(past, 0)))
+			},
+			wantEnd: past,
+		},
+		{
+			name: "a run watched live with no start keeps the instant it counted from",
+			drive: func(h *harness) {
+				h.bash("work-1", tailOf("compiling\n"))
+				h.nowMs += 60_000
+				h.bash("work-1", success(settledAt(now+50_000, 0)))
+			},
+			wantStart: now, wantEnd: now + 50_000,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange: a resolver that has never seen the run.
+			h := newHarness(t)
+			h.nowMs = now
+
+			// Act.
+			tc.drive(h)
+
+			// Assert: the head and its hover stamp state one span, never a
+			// start after its end.
+			head := h.shellHead()
+			if start, end := head.GetRuntime().GetStartedAtMs(), head.GetSettled().GetEndedAtMs(); start != tc.wantStart || end != tc.wantEnd {
+				t.Fatalf("head spans %d..%d, want %d..%d", start, end, tc.wantStart, tc.wantEnd)
+			}
+			for _, row := range h.everyRow() {
+				if row.GetShellHead() == nil {
+					continue
+				}
+				if hover := row.GetHover(); hover.GetStartedAtMs() != tc.wantStart || hover.GetAtMs() != tc.wantEnd {
+					t.Fatalf("hover spans %d..%d, want %d..%d", hover.GetStartedAtMs(), hover.GetAtMs(), tc.wantStart, tc.wantEnd)
+				}
+			}
+		})
+	}
 }

@@ -18,6 +18,7 @@ import {
   drawToolHead,
   asHeadClock,
   drawStatedToolCardClock,
+  drawStoppedRunClock,
 } from "../../../src/feed/cards/tool-head.js";
 import { cascadedValue, installStylesheet } from "../../stylesheet.js";
 import { runningClock, stoppedClock } from "./tool-card-head-shape.js";
@@ -206,5 +207,31 @@ describe("drawToolHead", () => {
   it("draws a bare head row wearing the shared class first", () => {
     const head = drawToolHead("bubble-head");
     expect([head.localName, head.className, head.children.length]).toEqual(["div", `${TOOL_HEAD_CLASS} bubble-head`, 0]);
+  });
+});
+
+describe("drawStoppedRunClock", () => {
+  /** The clock of a run from STARTED to ENDED. */
+  const drawn = (started: bigint, ended: bigint): HTMLElement | null =>
+    drawStoppedRunClock("run-clock", { ms: started, path: "X.started_at_ms" }, { ms: ended, path: "X.ended_at_ms" });
+
+  it("draws the span the run took, as its head's clock", () => {
+    // Arrange / Act
+    const clock = drawn(1_000n, 8_000n);
+    // Assert
+    expect([clock?.textContent, clock?.className.split(" ").sort()]).toEqual([
+      "7s",
+      ["run-clock", RESERVED_CLOCK_CLASS, HEAD_CLOCK_CLASS].sort(),
+    ]);
+  });
+
+  it("draws no clock when no start was stated", () => {
+    // Arrange / Act / Assert
+    expect(drawn(0n, 8_000n)).toBeNull();
+  });
+
+  it("refuses an instant past a safe integer, naming its field", () => {
+    // Arrange / Act / Assert
+    expect(() => drawn(1_000n, 2n ** 60n)).toThrow(/X\.ended_at_ms/);
   });
 });
