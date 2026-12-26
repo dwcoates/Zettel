@@ -21,8 +21,8 @@ import (
 // was whole once, so a daemon's file missing after that is a fault Open names.
 //
 // THE STATE FILE ITSELF IS THE PROOF: the daemon makes it whole
-// (wsm.Open), so it never stands without its tables. The daemon's address at
-// ADDRPATH says only that a daemon has started here: a daemon advertises it
+// (wsm.Open), so none it makes ever stands without its tables. The daemon's
+// address at ADDRPATH says only that a daemon has started here: a daemon advertises it
 // before it opens its state.
 func AwaitDaemonState(ctx context.Context, path, daemonPath, addrPath string, log dlog.Logger) error {
 	stands := func() (bool, error) {

@@ -288,8 +288,12 @@ func createFile(ctx context.Context, path string, opts []Option) error {
 	if s.unsynced {
 		pragmas = unsyncedPragma
 	}
-	if err := sqlfile.CreateWhole(ctx, path, pragmas, s.createSchema); err != nil {
+	made, err := sqlfile.CreateWhole(ctx, path, pragmas, s.createSchema)
+	if err != nil {
 		return fmt.Errorf("wsm: create %q: %w", path, err)
+	}
+	if !made {
+		return nil
 	}
 	s.log.Info("daemon.wsm.open", "created a fresh state database", dlog.Context{"path": path, "layout": LayoutVersion})
 	return nil

@@ -13,18 +13,21 @@ import (
 // create builds a fresh file at PATH, whole (sqlfile.CreateWhole): its schema,
 // its layout stamp and the rows imported from the daemon's former watcher
 // tables. The daemon's attach of PATH therefore never finds a file without its
-// tables.
-func create(ctx context.Context, path, daemonPath string, log dlog.Logger) error {
+// tables. A file another Watcher made first stands as it is.
+func create(ctx context.Context, path, daemonPath string, log dlog.Logger) (made bool, err error) {
 	var imported dlog.Context
-	err := sqlfile.CreateWhole(ctx, path, "_pragma=busy_timeout(5000)", func(ctx context.Context, db *sql.DB) (err error) {
+	made, err = sqlfile.CreateWhole(ctx, path, "_pragma=busy_timeout(5000)", func(ctx context.Context, db *sql.DB) (err error) {
 		imported, err = build(ctx, db, daemonPath)
 		return err
 	})
 	if err != nil {
-		return fmt.Errorf("watcherstore: create %s: %w", path, err)
+		return false, fmt.Errorf("watcherstore: create %s: %w", path, err)
+	}
+	if !made {
+		return false, nil
 	}
 	log.Info("watcher.store.create", "built the Watcher's state file and imported the daemon's former watcher rows", dlog.Merge(dlog.Context{"path": path, "layout": LayoutVersion}, imported))
-	return nil
+	return true, nil
 }
 
 // build gives DB its schema and layout stamp, and imports the daemon's rows,

@@ -56,21 +56,36 @@ func TestAwaitDaemonStateReturnsAtOnce(t *testing.T) {
 	}
 }
 
-func TestAwaitDaemonStateWaitsForTheFirstDaemonsAddress(t *testing.T) {
-	// Arrange: the daemon's state file is being made, and no address stands.
-	r, log := newAwaitRig(t), dlog.NewTestLogger()
-	write(t, r.daemon)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	done := make(chan error, 1)
-	go func() { done <- AwaitDaemonState(ctx, r.own, r.daemon, r.addr, log) }()
+func TestAwaitDaemonStateWaitsForTheFirstDaemonsAddressAndStateFile(t *testing.T) {
+	// A daemon advertises its address before it makes its state file.
+	tests := []struct {
+		name        string
+		stood, last func(awaitRig) string
+	}{
+		{"the address first, as a daemon writes them", func(r awaitRig) string { return r.addr }, func(r awaitRig) string { return r.daemon }},
+		{"the state file of a daemon that is gone first", func(r awaitRig) string { return r.daemon }, func(r awaitRig) string { return r.addr }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange: with one of the two there, the wait stands.
+			r, log := newAwaitRig(t), dlog.NewTestLogger()
+			write(t, tt.stood(r))
+			ended, end := context.WithCancel(context.Background())
+			end()
+			if err := AwaitDaemonState(ended, r.own, r.daemon, r.addr, log); !errors.Is(err, context.Canceled) {
+				t.Fatalf("AwaitDaemonState with one of the two = %v, want the wait to stand until its context ended", err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- AwaitDaemonState(context.Background(), r.own, r.daemon, r.addr, log) }()
 
-	// Act
-	write(t, r.addr)
+			// Act
+			write(t, tt.last(r))
 
-	// Assert
-	if err := <-done; err != nil {
-		t.Fatalf("AwaitDaemonState = %v, want nil once the address stands", err)
+			// Assert
+			if err := <-done; err != nil {
+				t.Fatalf("AwaitDaemonState = %v, want nil once both stand", err)
+			}
+		})
 	}
 }
 

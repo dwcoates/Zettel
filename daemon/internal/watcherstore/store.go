@@ -87,10 +87,9 @@ func Open(ctx context.Context, path, daemonPath string, log dlog.Logger) (*Store
 	}
 	fresh := false
 	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-		if err := create(ctx, path, daemonPath, log); err != nil {
+		if fresh, err = create(ctx, path, daemonPath, log); err != nil {
 			return nil, err
 		}
-		fresh = true
 	} else if err != nil {
 		return nil, fmt.Errorf("watcherstore: stat %s: %w", path, err)
 	}

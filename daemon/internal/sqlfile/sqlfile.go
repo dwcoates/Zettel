@@ -13,13 +13,15 @@ import (
 	"path/filepath"
 
 	_ "modernc.org/sqlite"
+
+	"zettel/daemon/internal/recordlock"
 )
 
 // sidecars are the files SQLite keeps beside a database.
 var sidecars = []string{"-wal", "-shm", "-journal"}
 
-// CreateWhole makes the database PATH, which must not exist, holding what FILL
-// writes. PRAGMAS are the DSN's own `_pragma=` parameters, joined by `&`, or
+// CreateWhole makes the database PATH, holding what FILL writes, unless one
+// stands there, and answers whether it made it. PRAGMAS are the DSN's own `_pragma=` parameters, joined by `&`, or
 // empty.
 //
 // A FILE AT PATH IS A WHOLE ONE. SQLite makes its file before the file holds a
@@ -28,9 +30,33 @@ var sidecars = []string{"-wal", "-shm", "-journal"}
 // beside PATH and then moved there, so a fill that fails or dies leaves
 // nothing at PATH, and the next call starts over.
 //
-// ONE CALLER AT A TIME makes PATH: the name beside it is fixed, so that a
-// build a crash left is cleared by the next.
-func CreateWhole(ctx context.Context, path, pragmas string, fill func(context.Context, *sql.DB) error) (err error) {
+// ONE CALLER AT A TIME, of any process, makes a file in PATH's directory: the
+// kernel's lock on that directory is held throughout, and dies with its holder.
+// So the name beside PATH can be a fixed one, whose leftovers the next call
+// clears, and a caller that waited finds the file the other made.
+func CreateWhole(ctx context.Context, path, pragmas string, fill func(context.Context, *sql.DB) error) (made bool, err error) {
+	release, err := recordlock.HoldDirectory(ctx, filepath.Dir(path), func() {})
+	if err != nil {
+		return false, fmt.Errorf("sqlfile: hold the directory of %s: %w", path, err)
+	}
+	if release == nil {
+		return false, fmt.Errorf("sqlfile: wait for another's making of a file beside %s: %w", path, context.Cause(ctx))
+	}
+	defer release()
+	if _, err := os.Lstat(path); err == nil {
+		return false, nil
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("sqlfile: look for %s: %w", path, err)
+	}
+	if err := createHeld(ctx, path, pragmas, fill); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// createHeld is CreateWhole's making of PATH, which does not stand, under the
+// lock.
+func createHeld(ctx context.Context, path, pragmas string, fill func(context.Context, *sql.DB) error) (err error) {
 	building := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".building")
 	if err := remove(append([]string{building}, beside(building)...)); err != nil {
 		return fmt.Errorf("sqlfile: clear a half-made %s: %w", building, err)
