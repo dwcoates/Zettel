@@ -19,7 +19,8 @@ user in the same response what it reorganized and why.
      `workspace status here`.
    - b. Create the governor: `workspace create -repository <principal>
      -relationship peer -lands-into main -origin-master -context fork -fork here -prompt TEXT`,
-     adding `-priority P` and `-one-shot` when this workspace has them.
+     adding `-priority P` when this workspace has one, and `-one-shot` when
+     it is one, otherwise `-stays-open REASON` with what keeps it open.
    - c. TEXT tells the governor that it is this workspace moved, what is done
      and what remains, and to do these first:
      - re-establish every subscription this session held to anything outside

@@ -94,12 +94,14 @@ For Emacs:
 5. Treat a queued eval as incomplete until the verification read returns.
 
 For daemon, shim, webapp, sidecar, or store instrumentation, land it in the
-running runtime through the round's one-shot child (`/zettel-merge-queue`):
+running runtime through the round's one-shot child:
 
-1. Create the child BEFORE any of the round's records are written. Its prompt
-   names the ambiguous stage, the records that would settle it, and their
-   focused tests; the child writes them and lands them.
-2. Work the next open question while the child runs; never idle on it.
+1. Write its prescription: the question the records must answer, the path and
+   the stages that lack them, what each record carries, and the focused tests.
+2. Dispatch it as work to a one-shot child landing on master
+   (`/zettel-workspaces`) BEFORE any of the round's records are written. The
+   child writes and lands them; work the next open question while it runs, and
+   never idle on it.
 3. Take the child's one-line landing report as the cue that the new records
    are live: it arrives only once the running build carries the landing.
 4. A report that the rollouts are held or the deploy failed is NOT the cue:

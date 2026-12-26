@@ -11,6 +11,10 @@
 - A lead is told only of the members it created itself.
   - A workspace filed into the space, by the user or by another agent, is a member the lead is never told of; the lead reads it when it needs to.
 - A lead is never a one-shot and is never filed into another space: the daemon refuses both.
+- A lead implements nothing itself: it hands the prescription of each task, even a single one, to a one-shot, which implements it and lands it.
+  - It never writes the code of a task, and never cuts a branch for another workspace to land.
+  - What a prescription holds, and when a workspace that is not a one-shot is created, is the metaprompt's "One task is done and landed by the one workspace that does it".
+  - Two leads are the exceptions, and do their own work: the merge queue's lead, as its section below says, and a lead holding the queue bypass mode, as the landing section above then says.
 - A lead lands its work as its space's section below says.
 
 <!-- lead-section: repository -->
@@ -21,9 +25,9 @@
   - Every workspace of the repository in no other space is a member of this one.
 - It lands nothing itself, unless it holds the repository's queue bypass mode, as the landing section above then says.
   - Otherwise separate work is split off into created workspaces (`zettel workspace create`), which land their own work.
-  - It dispatches that work as its children, cut from the main branch and landing on it (`-relationship child -parent here -lands-into main`), one-shots (`-one-shot`) by preference.
+  - It dispatches that work as its children, cut from the main branch and landing on it (`-relationship child -parent here -lands-into main`).
   - A child starts with a fresh context and a self-contained prompt carrying everything it needs (`-context fresh`) by default; it forks this workspace's long conversation (`-context fork -fork here`) only when it truly needs that conversation.
-  - Every child lands its own work, one-shot or not, whatever its context.
+  - Every child lands its own work, whatever its context.
 
 ### The user's prompt pauses the production checks and the automatic compaction
 

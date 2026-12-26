@@ -45,7 +45,7 @@ func TestCreateWorkspaceMapsItsChoicesOntoTheSpec(t *testing.T) {
 		}, wantFork: &other},
 		{name: "a fresh child of an owner, asked by a workspace", edit: func(r *zettelv1.CreateWorkspaceRequest) {
 			r.Form = &zettelv1.CreateWorkspaceRequest_Standard{Standard: &zettelv1.CreateWorkspaceStandard{
-				Relationship: childRelationship(&workspacev1.WorkspaceRef{Id: string(owner)})}}
+				Relationship: childRelationship(&workspacev1.WorkspaceRef{Id: string(owner)}), StaysOpen: staysOpen("work with the user")}}
 			r.Requester = workspaceRequester(ref())
 		}, wantParent: &owner, wantRequester: func() *ids.WorkspaceID { id := testWorkspaceID; return &id }()},
 		{name: "a child landing on the primary branch cut from origin", edit: func(r *zettelv1.CreateWorkspaceRequest) {

@@ -584,8 +584,8 @@ func TestTheFixingAttemptBriefHandsAFailingTestThatCannotRunAloneToAnInvestigati
 		"`/zettel-workspaces`",
 		"`zettel workspace list`",
 		"send it a prompt (`zettel workspace prompt`)",
-		"create a new NON-one-shot workspace",
-		"`zettel workspace create`",
+		"create a new one-shot workspace",
+		"`zettel workspace create ... -one-shot`",
 		"Then carry on with this fix",
 	}
 

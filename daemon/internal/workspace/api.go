@@ -65,6 +65,12 @@ type CreateSpec struct {
 	InitialImages []*conversationv1.ImageBlock
 	// OneShot marks the one-shot form: created, prompted, merged, closed.
 	OneShot bool
+	// StaysOpen, set only on a create that is no one-shot, is the creator's
+	// reason the workspace stays open rather than landing itself
+	// (zettel.v1.CreateWorkspaceStaysOpen). Empty for a create that owed none:
+	// the server refuses a workspace's create that owes one and lacks it. It
+	// is recorded in the create's log record and shapes nothing that is built.
+	StaysOpen string
 	// FinishPlacement, set only on a one-shot, fixes where its finish joins
 	// the merge queue (zettel.v1.CreateWorkspaceOneShot.finish_placement);
 	// the zero value lets its finish name its own.

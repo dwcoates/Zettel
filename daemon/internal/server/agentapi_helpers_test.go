@@ -27,6 +27,11 @@ func workspaceRequester(ws *workspacev1.WorkspaceRef) *zettelv1.WorkspaceRequest
 	return &zettelv1.WorkspaceRequester{Asker: &zettelv1.WorkspaceRequester_Workspace{Workspace: &zettelv1.WorkspaceRequesterWorkspace{Workspace: ws}}}
 }
 
+// staysOpen is a standard create's REASON to be no one-shot.
+func staysOpen(reason string) *zettelv1.CreateWorkspaceStaysOpen {
+	return &zettelv1.CreateWorkspaceStaysOpen{Reason: reason}
+}
+
 func freshContext() *zettelv1.WorkspaceContextOrigin {
 	return &zettelv1.WorkspaceContextOrigin{Origin: &zettelv1.WorkspaceContextOrigin_Fresh{Fresh: &zettelv1.WorkspaceContextOriginFresh{}}}
 }

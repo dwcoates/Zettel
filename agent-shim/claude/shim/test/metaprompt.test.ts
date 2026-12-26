@@ -192,19 +192,23 @@ describe("Zettel's committed metaprompt", () => {
     expect(text).not.toContain("The rare exception is a change with systemic knock-on effects");
   });
 
-  it("has a workspace land the work it wrote, and split several pieces into one-shot children first", () => {
+  it("has a workspace land the work it wrote, and split several pieces into one-shots before writing them", () => {
     // Arrange
     const source = committed();
     // Act
-    const text = readLandingSection("through_queue", source);
+    const text = readMetaprompt(source);
+    const landing = readLandingSection("through_queue", source);
     // Assert: a workspace is no longer created only to land a branch another
     // one wrote, save in the two named cases.
-    expect(text).toContain("Land every complete change into master WITHOUT asking, from the workspace that wrote it.");
-    expect(text).toContain("A workspace with a single purpose, whose work lands as one branch, marks itself one-shot and lands its own branch.");
-    expect(text).toContain("creates a one-shot child for each piece BEFORE any code of that piece is written.");
+    expect(landing).toContain("Land every complete change into master WITHOUT asking, by finishing this workspace");
+    expect(landing).toContain("An offer to merge, made only where the merge is not already prescribed above, says which workspace lands the branch");
+    expect(landing).not.toContain("WITHOUT asking, through a landing child");
+    expect(text).toContain("It implements the task itself and lands it by finishing, as a one-shot.");
+    expect(text).toContain("It marks itself with `zettel workspace set here -one-shot`, and lands with `zettel workspace finished here -placement back`");
+    expect(text).toContain("It creates the one-shot for each piece BEFORE any code of that piece is written");
+    expect(text).toContain("A second piece that turns up while the first is being written gets its one-shot before its own first line of code.");
     expect(text).toContain("A workspace never implements a change and then creates another workspace to land it.");
-    expect(text).toContain("The cases are that the workspace that made the branch is gone and cannot be reopened, or that I ask for it.");
-    expect(text).not.toContain("WITHOUT asking, through a landing child");
+    expect(text).toContain("such as when the one that made it is gone and cannot be reopened, or that I ask for it.");
   });
 
   it("keeps a queue-bypass session off the merge queue, doing its own work, and alone managing the queue", () => {
@@ -327,6 +331,46 @@ describe("Zettel's committed metaprompt", () => {
     expect(text).toContain("When a workspace finds all its work done and nothing outstanding with me, it finishes itself in that same turn, without asking.");
     expect(text).toContain("Work with nothing left to land finishes as delivered: `zettel workspace finished here -outcome delivered`.");
     expect(text).toContain("A workspace that owns a pull request not yet merged waits for Zettel's notice, below.");
+  });
+
+  it("has one workspace do a task and land it, and dispatches work, never a branch", () => {
+    // Arrange
+    const source = committed();
+    // Act
+    const text = readMetaprompt(source);
+    // Assert
+    expect(text).toContain("### One task is done and landed by the one workspace that does it");
+    expect(text).toContain("it does the work, then finishes itself, and that finish lands its branch (owner ruling, 2026-12-25)");
+    expect(text).toContain("Only when the work really needs splitting, it breaks the work into at least two pieces and dispatches each piece to a one-shot of its own");
+    expect(text).toContain("No workspace hands its own finished branch to another workspace to land.");
+    expect(text).toContain("No workspace collects other workspaces' branches into a merge of its own.");
+    expect(text).toContain("What is dispatched is a prescription: the problem, the evidence, the intended design, the constraints and the tests.");
+    expect(text).toContain("Every create an agent asks for says which it is, `-one-shot` or `-stays-open REASON`");
+    expect(text).toContain("queues behind it (`-placement behind=<its merge>`), and is never folded into a combined merge");
+    expect(text).not.toContain("landing child");
+    expect(text).not.toContain("has its work folded into this workspace");
+  });
+
+  it("lands a complete change by finishing the workspace, never through a landing child", () => {
+    // Arrange
+    const source = committed();
+    // Act
+    const text = readLandingSection("through_queue", source);
+    // Assert
+    expect(text).toContain("Land every complete change into master WITHOUT asking, by finishing this workspace, per `/zettel-merge-queue`.");
+    expect(text).not.toContain("landing child");
+    expect(text).not.toContain("which mode the merge would run in");
+  });
+
+  it.each<LeadSpace>(["repository", "subsection", "merge_queue", "one_shots"])("tells the %s lead to hand each task's prescription to a one-shot", (space) => {
+    // Arrange
+    const source = committed();
+    // Act
+    const text = readLeadPrescription(space, source);
+    // Assert
+    expect(text).toContain("A lead implements nothing itself: it hands the prescription of each task, even a single one, to a one-shot, which implements it and lands it.");
+    expect(text).toContain("Two leads are the exceptions, and do their own work: the merge queue's lead");
+    expect(text).not.toContain("by preference");
   });
 
   it("spells every landing finish with its placement, which the daemon refuses a landing without", () => {
@@ -540,7 +584,7 @@ describe("Zettel's committed metaprompt", () => {
     // Act
     const text = readLeadPrescription("repository", source);
     // Assert
-    expect(text).toContain("(`-relationship child -parent here -lands-into main`), one-shots (`-one-shot`) by preference");
+    expect(text).toContain("(`-relationship child -parent here -lands-into main`)");
     expect(text).toContain("it forks this workspace's long conversation (`-context fork -fork here`) only when it truly needs that conversation");
     expect(text).toContain("A prompt the user sends this workspace pauses its repository's automatic production checks");
     expect(text).toContain("this workspace proposes resuming them in each response once it judges the user's questions resolved, or being resolved");

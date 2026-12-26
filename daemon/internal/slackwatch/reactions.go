@@ -305,8 +305,13 @@ func ForkCommand(b watcherstore.SlackReactionBinding, link string) string {
 	default:
 		panic(fmt.Sprintf("slackwatch: a binding of %q relates to its thread as %q", b.Emoji, b.Thread))
 	}
-	if b.OneShot {
+	switch {
+	case b.OneShot:
 		cmd += " -one-shot"
+	case b.Thread == watcherstore.SlackReactionSubscribed:
+		// THE INTAKE'S OWN CREATE NAMES ITS CHOICE, as every agent's does: only
+		// the emoji-ack originator owes none.
+		cmd += " -stays-open 'works with the user in its Slack thread'"
 	}
 	return cmd
 }

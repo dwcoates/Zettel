@@ -476,8 +476,12 @@ A priority marks a workspace P0.5, P1, P2 or P3, highest first.
   - Clearing it leaves the workspace where it is.
 - **A workspace the Slack emoji-ack intake created also wears a thumbs up.** It is drawn right after the priority icon, in the same places.
 
-## Landing a branch, and landing children
+## Landing a branch, one-shots, and landing children
 
+- **A task that lands as one branch is done and landed by one workspace, a one-shot.**
+  - An agent that creates a workspace says which kind it is: `-one-shot`, or `-stays-open REASON` for open-ended work with you or work that coordinates several pieces. Zettel refuses a create that says neither, and records the reason. Your own creates owe none.
+  - Work that really needs splitting becomes two or more one-shots, each of which lands its own piece.
+    - Each is created before any of its piece's code is written, and the workspace that created it stays open.
 - **A workspace lands its own work by finishing, in place.**
   - A one-shot runs the merge in your workspace: your agent resolves its conflicts and fixes its tests in the bubble's tabs, your prompts are held until it ends, and your workspace finishes once it lands.
     - The prompts you queued before the agent asked for it are sent to the agent at once, in order, without interrupting it, so it answers them before the merge starts.
@@ -490,10 +494,8 @@ A priority marks a workspace P0.5, P1, P2 or P3, highest first.
   - Work left uncommitted when the turn ends fails the merge, and the workspace stays open.
   - `SPC TAB M` and the sidebar's Finish are the same.
   - The main workspace (the repository's own checkout) never one-shots.
-- **A workspace with several pieces of work creates a one-shot child for each piece, which writes that piece and lands it.**
-  - The child is created before any of the piece's code is written, and the workspace that created it stays open.
-- **A landing child lands a branch that already exists (`zettel workspace create -source-branch <branch> -one-shot`).**
-  - It is for exceptional cases: the workspace that made the branch is gone and cannot be reopened, or you ask for it.
+- **A leftover branch that no workspace can land by finishing is rescued by a landing child (`zettel workspace create -source-branch <branch> -one-shot`).**
+  - It is for a branch whose workspace was purged, one cut by hand and left over, an old branch of a lead's, or one you ask to be landed so.
   - The child is a one-shot workspace cut from the branch's tip when it is created, so what lands is fixed then; commits added to the branch afterwards are not taken.
   - It is an ordinary workspace: it is never hidden, has its own tab and sidebar row, and lands itself by finishing like any one-shot.
   - The create can carry what the landing does besides landing:

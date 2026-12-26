@@ -1603,12 +1603,11 @@ A logging gap in the daemon, shim, webapp or sidecar is closed in the RUNNING
 runtime by landing the new records on master, not by a hand deploy from a
 feature branch.
 
-- Each round of instrumentation is a one-shot child of the investigating
-  workspace, created before any of the round's records are written
-  (`metaprompt-merge-queue.md`, "Master moves only through the merge queue").
-  Its prompt names what the logs cannot show yet; the child writes the records
-  with their tests and lands them. The investigating workspace stays open and
-  keeps working meanwhile.
+- Dispatch each round of instrumentation as work to a one-shot child landing on
+  master (`/zettel-workspaces`), created before any of the round's records are
+  written. Its prompt says which links the logs cannot show, which records
+  would show them, and the tests. The child implements and lands them, and the
+  investigating workspace stays open and keeps working meanwhile.
 - The queue's landing deploys the build, and the child's one-line landing
   report arrives in the investigating session only once the running runtime
   carries it. THAT REPORT IS THE CUE: from then on the new records are live,
@@ -2207,9 +2206,10 @@ bubble a batch's merges share),
 
 ## A finished branch lands on master at once, with no question asked
 
-Owner policy, standing (2026-09-27). A branch whose work is done — its
-agent has reported and its tests are green — is merged into master
-IMMEDIATELY by whoever receives the report, as a `--no-ff` merge commit.
+Owner policy, standing (2026-09-27). A branch whose work is done, with its
+tests green, lands on master IMMEDIATELY. The workspace that did the work lands
+it by finishing (the metaprompt's "One task is done and landed by the one
+workspace that does it").
 
 - Nobody asks the owner for permission to merge, and nobody holds a finished
   branch "pending a go-ahead." The owner's earlier approval of the work IS the
@@ -2269,11 +2269,12 @@ What carries the cleanup out today:
 ## A child is a workspace, drawn once, by the daemon, in the parent's feed, footer or menu
 
 Owner request, 2026-11-26 (`docs/protobuf-design/2026-11-26-children-replace-async-merges.md`).
-A LANDING CHILD lands an existing branch while its parent stays open: a
+A branch no workspace can land by finishing, or one the user asks to be landed
+so, is landed through a LANDING CHILD while its parent stays open: a
 one-shot child cut from the branch's tip (`workspace create ... -source-branch
-BRANCH -one-shot`). It is for exceptional cases, which
-`metaprompt-merge-queue.md` names ("Master moves only through the merge
-queue"); a workspace otherwise lands the work it wrote. There is no hidden merge workspace, no turn mirror into
+BRANCH -one-shot`). `/zettel-merge-queue` names the cases; a workspace otherwise
+lands the work it wrote (the metaprompt's "One task is done and landed by the one
+workspace that does it"). There is no hidden merge workspace, no turn mirror into
 the parent's feed and no second kind of queue member; the one-shot effects
 (`-close-after`, `-cleanup-source-worktree`, `-compact-requester-after`,
 `-profile-gate`) ride the create.

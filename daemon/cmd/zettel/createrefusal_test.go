@@ -101,6 +101,9 @@ var createRefusals = func() []describedRefusal {
 		set("requested_while_bypassing_queue", "requested_while_bypassing_queue",
 			&zettelv1.CreateWorkspaceRequestedWhileBypassingQueue{Workspace: ref("/w/b"), Detail: "land it directly"},
 			"the requester at /w/b holds its repository's queue bypass mode, which creates no workspace: land it directly"),
+		set("stays_open_unstated", "stays_open_unstated",
+			&zettelv1.CreateWorkspaceStaysOpenUnstated{Workspace: ref("/w/s"), Detail: "name one of the two"},
+			"the create does not say whether the workspace lands one task or stays open: name one of the two"),
 	}
 	cases = append(cases, parentNotOpenCases(e, "create it again")...)
 	return []describedRefusal{{name: "create", empty: e, oneof: "cause", cases: cases,

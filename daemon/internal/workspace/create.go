@@ -104,7 +104,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 		return wsm.Workspace{}, err
 	}
 	global = global.With(dlog.Context{"owner": ids.Optional(spec.Parent), "fork_from": ids.Optional(spec.ForkFrom),
-		"requester": ids.Optional(spec.Requester)})
+		"requester": ids.Optional(spec.Requester), "stays_open": spec.StaysOpen})
 
 	repoDir, err := normalizeDir(spec.RepoDir)
 	if err != nil {
@@ -623,7 +623,7 @@ func (v *verbs) create(ctx context.Context, spec CreateSpec) (_ wsm.Workspace, e
 	}
 
 	log.Info(opCreate, "created the workspace", dlog.Context{
-		"branch": branch, "dir": record.Dir, "one_shot": spec.OneShot,
+		"branch": branch, "dir": record.Dir, "one_shot": spec.OneShot, "stays_open": spec.StaysOpen,
 	})
 	spec.steps.Enter(workspacesteps.Republish)
 	v.republishRegistry(ctx, log, opCreate)

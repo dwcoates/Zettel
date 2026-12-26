@@ -33,19 +33,9 @@ This workspace lands its work through its repository's merge queue.
   - This covers my own workspace's branch and every subagent's branch alike.
   - Never merge, commit, cherry-pick, rebase, reset, or push onto master by hand.
   - On a parked, failed, or refused merge, report the reason and stop rather than landing the work some other way.
-- Land every complete change into master WITHOUT asking, from the workspace that wrote it.
+- Land every complete change into master WITHOUT asking, by finishing this workspace, per `/zettel-merge-queue`.
+  - Why the workspace that made a change is the one that lands it is the "One-shot workspaces" section's.
   - A complete change is a full feature addition or change, a full fix, or a full addendum to an already-merged change, that is sensible and regresses nothing.
   - Never ask whether to merge or whether to add work to the merge queue; merge it, then report the merge.
   - Only incomplete work waits: a partial feature, or an addendum not yet finished.
-- A workspace with a single purpose, whose work lands as one branch, marks itself one-shot and lands its own branch.
-  - It marks itself with `zettel workspace set here -one-shot`, and lands with `zettel workspace finished here -placement back`, per `/zettel-merge-queue`.
-  - A later addendum to the landed change is rework, so the same workspace makes it, reopened, and lands it the same way.
-- A workspace with several pieces of work, a lead included, creates a one-shot child for each piece BEFORE any code of that piece is written.
-  - The child implements its piece and lands it, while this workspace keeps working.
-  - A workspace never implements a change and then creates another workspace to land it.
-  - A second piece that turns up while the first is being written gets its child before its own first line of code.
-  - The merge queue lead creates no workspace, as its lead prescription says.
-- Creating a workspace only to land an existing branch (a landing child, `-source-branch`) is for exceptional cases.
-  - The cases are that the workspace that made the branch is gone and cannot be reopened, or that I ask for it.
-  - It forks the context of whoever knows the change, when there is one, because each merge resolves its own conflicts.
 - An offer to merge, made only where the merge is not already prescribed above, says which workspace lands the branch and whether this workspace finishes with the landing.
