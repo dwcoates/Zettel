@@ -10,6 +10,8 @@ with its own.
 
 | Owner | Carries as well |
 | --- | --- |
+| `perf-prompt-path`, prompted 2026-12-26: the faults its document leaves open, on the user's request | nothing |
+| The nine other team leads, 2026-12-26: what their changes gained and whether their goals are met, on the user's request. They change nothing; the answers go into `SCOREBOARD.md` | nothing |
 | `perf-webapp-memory`, enabled and prompted 2026-12-26: hidden pages out of their window | nothing |
 
 ## Free to start
