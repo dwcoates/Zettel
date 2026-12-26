@@ -28,14 +28,15 @@
  * at `info`, as the nothing-to-copy it is; only a copy that could have been
  * made and was not is a warning.
  */
-import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readdirSync, readSync, rmSync } from "node:fs";
+import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { bindLog } from "../log.js";
 import { identityDir } from "./identity.js";
+import { firstDifference, readExactly } from "./transcript-lines.js";
 
 const LOGGER = bindLog("shim.engine.backup", { component: "shim-engine-backup", operation: "shim.engine.backup" });
 
-/** How many bytes one compare or append step reads at a time. */
+/** How many bytes one append step reads at a time. */
 const CHUNK_BYTES = 1 << 20;
 
 /** The directory this workspace's transcript backups live in. */
@@ -149,20 +150,12 @@ export function mirrorTranscript(source: string, target: string): MirrorOutcome 
       if (transcriptBytes < backupBytes) {
         return { kind: "diverged", at: transcriptBytes, transcriptBytes, backupBytes };
       }
+      const at = firstDifference(from, to, backupBytes);
+      if (at >= 0) return { kind: "diverged", at, transcriptBytes, backupBytes };
       const theirs = Buffer.allocUnsafe(CHUNK_BYTES);
-      const ours = Buffer.allocUnsafe(CHUNK_BYTES);
-      for (let at = 0; at < backupBytes; at += CHUNK_BYTES) {
-        const length = Math.min(CHUNK_BYTES, backupBytes - at);
-        readFully(from, theirs, length, at);
-        readFully(to, ours, length, at);
-        const differs = firstDifference(theirs, ours, length);
-        if (differs >= 0) {
-          return { kind: "diverged", at: at + differs, transcriptBytes, backupBytes };
-        }
-      }
       for (let at = backupBytes; at < transcriptBytes; at += CHUNK_BYTES) {
         const length = Math.min(CHUNK_BYTES, transcriptBytes - at);
-        readFully(from, theirs, length, at);
+        readExactly(from, theirs, length, at);
         appendFileSync(to, theirs.subarray(0, length));
       }
       return { kind: "mirrored", appended: transcriptBytes - backupBytes, bytes: transcriptBytes };
@@ -172,23 +165,6 @@ export function mirrorTranscript(source: string, target: string): MirrorOutcome 
   } finally {
     closeSync(from);
   }
-}
-
-/** Read exactly `length` bytes at `position`; a short file is an error. */
-function readFully(fd: number, into: Buffer, length: number, position: number): void {
-  let done = 0;
-  while (done < length) {
-    const read = readSync(fd, into, done, length - done, position + done);
-    if (read === 0) throw new Error(`transcript backup: the file ended at ${String(position + done)}, expected ${String(position + length)} bytes`);
-    done += read;
-  }
-}
-
-/** The first offset below `length` where the two buffers differ, or -1. */
-function firstDifference(a: Buffer, b: Buffer, length: number): number {
-  if (a.subarray(0, length).equals(b.subarray(0, length))) return -1;
-  for (let i = 0; i < length; i++) if (a[i] !== b[i]) return i;
-  return -1;
 }
 
 /** Whether a copy failed only because the transcript it names does not exist. */

@@ -41,10 +41,11 @@
  * (`src/fake/`) reads its own files through the same reader, so both sides of
  * an offline test agree on what the chain is.
  */
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { bindLog } from "../log.js";
 import { promptText, userRecordText, type PromptRecord } from "../convert/transcript-prompt.js";
 import { isKeepalivePrompt } from "./keepalive.js";
+import { readLinesFromEnd } from "./transcript-lines.js";
 
 const LOGGER = bindLog("shim.engine.rollback", { component: "shim-engine-rollback", operation: "shim.engine.rollback" });
 
@@ -251,20 +252,27 @@ export function joinsChain(record: Partial<ChainRecord>): boolean {
   return Object.hasOwn(record, "parentUuid");
 }
 
+/** The record one transcript line states under a uuid of its own, or undefined when it states none. */
+function identifiedRecord(raw: string): (Partial<ChainRecord> & { readonly uuid: string }) | undefined {
+  const line = raw.trim();
+  if (line === "") return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null) return undefined;
+  const record = parsed as Partial<ChainRecord>;
+  const uuid = record.uuid;
+  return typeof uuid === "string" && uuid !== "" ? (record as Partial<ChainRecord> & { readonly uuid: string }) : undefined;
+}
+
 /** Parse the complete lines of TEXT into INTO, each record as PROJECT keeps it. */
 function ingest(text: string, into: Ingested, project: (record: Partial<ChainRecord>) => ChainRecord): void {
   for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (line === "") continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (typeof parsed !== "object" || parsed === null) continue;
-    const record = parsed as Partial<ChainRecord>;
-    if (typeof record.uuid !== "string" || record.uuid === "") continue;
+    const record = identifiedRecord(raw);
+    if (record === undefined) continue;
     into.byUuid.set(record.uuid, project(record));
     // ONLY A RECORD THAT JOINS THE CHAIN CAN END IT: one that names its
     // parent, null for the conversation's first. The vendor's fork closes the
@@ -272,8 +280,13 @@ function ingest(text: string, into: Ingested, project: (record: Partial<ChainRec
     // taken as the newest record it made the whole conversation that one
     // line: the cold gate's compaction of a fresh merge workspace's fork found
     // "nothing to summarize" (2026-11-22 18:19:38, merge-progress-exit-race-fix).
-    if (record.isSidechain !== true && joinsChain(record)) into.last = record.uuid;
+    if (canHeadChain(record)) into.last = record.uuid;
   }
+}
+
+/** Whether RECORD can be the conversation's newest: a main-thread record that joins the chain. */
+function canHeadChain(record: Partial<ChainRecord>): boolean {
+  return record.isSidechain !== true && joinsChain(record);
 }
 
 /** The index of the transcript at FILE, read on its first use. */
@@ -653,7 +666,7 @@ export type LiveEnd =
  * EARLIEST such prompt on it, a dropped prompt at its marker ({@link promptPlace}). A branch the next prompt started holds none of
  * them, so the rule never needs clearing.
  */
-export function liveEnd(transcript: TranscriptChain, rolledBackPromptUuids: ReadonlySet<string>): LiveEnd {
+export function liveEnd(transcript: Pick<TranscriptChain, "chain">, rolledBackPromptUuids: ReadonlySet<string>): LiveEnd {
   const earliest = transcript.chain.find((entry) => promptPlace(entry, rolledBackPromptUuids) !== undefined);
   if (earliest === undefined) return { kind: "whole" };
   const forkPoint = parentOf(earliest);
@@ -708,4 +721,72 @@ export function readLiveChain(index: TranscriptIndex, rolledBackPromptUuids: Rea
       return { kind: "ok", transcript: { ...read.transcript, chain: chain.slice(0, at + 1) }, end };
     }
   }
+}
+
+/** Where the live conversation ends, or why that cannot be said. */
+export type LiveEndRead =
+  | { readonly kind: "ok"; readonly end: LiveEnd }
+  | { readonly kind: "no_transcript" }
+  | { readonly kind: "unreadable"; readonly detail: string };
+
+/**
+ * Where the live conversation at `file` ends, as {@link readLiveChain} says
+ * it, read from the file's END: a start needs the end alone, and its chain
+ * reaches back only to the newest compaction, so the records before that are
+ * never parsed. Nothing is kept: the index a rollback plans on
+ * ({@link createTranscriptIndex}) is a session's, read once one runs.
+ *
+ * THE SAME CHAIN AS A WHOLE READ. Read newest first, the first record met
+ * under a uuid is the one that replaces every earlier one, so a parent already
+ * met is final, and one not met yet is read for. A chain that names a record
+ * the file does not hold reads to the file's start and is broken there.
+ */
+export function readLiveEnd(file: string, rolledBackPromptUuids: ReadonlySet<string>): LiveEndRead {
+  const byUuid = new Map<string, ChainRecord>();
+  const walked = new Set<string>();
+  let head: string | undefined;
+  let wanted: string | undefined;
+  try {
+    readLinesFromEnd(file, (raw) => {
+      const record = identifiedRecord(raw);
+      if (record === undefined) return false;
+      if (!byUuid.has(record.uuid)) byUuid.set(record.uuid, chainRecordOf(record));
+      if (head === undefined && canHeadChain(record)) head = wanted = record.uuid;
+      while (wanted !== undefined) {
+        const next = byUuid.get(wanted);
+        if (next === undefined) return false;
+        // A loop is a broken chain, which the walk below reports.
+        if (walked.has(wanted)) return true;
+        walked.add(wanted);
+        wanted = parentOf(next);
+      }
+      return head !== undefined;
+    });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { kind: "no_transcript" };
+    const detail = err instanceof Error ? err.message : String(err);
+    LOGGER.error({ file, cause: detail }, "the vendor transcript could not be read back to where its conversation ends");
+    return { kind: "unreadable", detail };
+  }
+  const read = walkChain(file, byUuid, head);
+  return read.kind === "ok" ? { kind: "ok", end: liveEnd(read.transcript, rolledBackPromptUuids) } : read;
+}
+
+/**
+ * {@link readLiveEnd}, answering again without reading while the file is
+ * UNTOUCHED and the same prompts are asked about: a start asks before its
+ * claims (is the conversation empty?) and after them (where does it resume?).
+ * The stamp is taken before the read, so a write during it is seen next time.
+ * Holds one answer, never the records.
+ */
+export function createLiveEndReader(): (file: string, rolledBackPromptUuids: ReadonlySet<string>) => LiveEndRead {
+  let last: { readonly asked: string; readonly read: LiveEndRead } | undefined;
+  return (file, prompts) => {
+    const stat = statSync(file, { bigint: true, throwIfNoEntry: false });
+    if (stat === undefined) return readLiveEnd(file, prompts);
+    const stamp = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(",");
+    const asked = [file, stamp, ...[...prompts].sort()].join("\n");
+    if (last?.asked !== asked) last = { asked, read: readLiveEnd(file, prompts) };
+    return last.read;
+  };
 }

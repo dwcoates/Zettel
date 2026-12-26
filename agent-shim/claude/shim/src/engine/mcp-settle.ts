@@ -28,8 +28,33 @@ const LOGGER = bindLog("shim.engine.mcp-settle", { component: "shim-engine-mcp-s
  */
 export const MCP_SETTLE_BOUND_MS = 40_000;
 
-/** How often the status is re-read while a server is pending. */
-export const MCP_SETTLE_POLL_MS = 500;
+/**
+ * THE STATUS IS POLLED BECAUSE THE VENDOR SENDS NO SIGNAL (Agent SDK 0.3.x,
+ * read 2026-12-23): no `SDKMessage` states a server's connection, and
+ * `system:init` lists the servers once, with the first turn, which is what the
+ * wait holds back.
+ *
+ * The least time between two reads. A read costs the vendor about 2 ms (the
+ * median start's two reads took 5 ms together, 227 starts of 2026-12-22 and
+ * 23), so reading this often is under a tenth of its time. The 500 ms it
+ * replaces was the whole wait of 19 of the 20 starts that found a server pending.
+ */
+export const MCP_SETTLE_POLL_MS = 25;
+
+/**
+ * The most time between two reads, so one slow answer (a loaded host, right
+ * after the vendor went live) never costs the start more than this.
+ */
+export const MCP_SETTLE_POLL_MAX_MS = 250;
+
+/**
+ * How long to wait after a read that took READ_MS, WAITED_MS into the wait:
+ * ten times the read, so a slow vendor is not kept busy answering, or a
+ * twentieth of the wait, so a long one reads less often, within the two limits.
+ */
+export function settlePollMs(readMs: number, waitedMs: number): number {
+  return Math.min(MCP_SETTLE_POLL_MAX_MS, Math.max(MCP_SETTLE_POLL_MS, Math.ceil(Math.max(10 * readMs, waitedMs / 20))));
+}
 
 /** What the wait needs that it does not own. */
 export interface McpSettleDeps {
@@ -39,7 +64,6 @@ export interface McpSettleDeps {
   readonly sleep: (ms: number) => Promise<void>;
   readonly nowMs: () => number;
   readonly boundMs?: number;
-  readonly pollMs?: number;
 }
 
 /** What became of one wait. THE KIND IS THE OUTCOME. */
@@ -54,18 +78,18 @@ export function pendingServers(statuses: readonly McpServerStatusLike[]): string
 }
 
 /**
- * Wait until no server is `pending`, re-reading the status every poll. A read
+ * Wait until no server is `pending`, re-reading the status ({@link settlePollMs}). A read
  * that fails ends the wait as `read_failed`; the probe that states MCP health
  * reports that same failure as its own fault, so this records the outcome and
  * does not duplicate the fault.
  */
 export async function awaitMcpSettled(deps: McpSettleDeps): Promise<McpSettleOutcome> {
   const boundMs = deps.boundMs ?? MCP_SETTLE_BOUND_MS;
-  const pollMs = deps.pollMs ?? MCP_SETTLE_POLL_MS;
   const beganMs = deps.nowMs();
   let polls = 0;
   for (;;) {
     let pending: string[];
+    const readFrom = deps.nowMs();
     try {
       pending = pendingServers(await deps.read());
     } catch (err) {
@@ -86,6 +110,7 @@ export async function awaitMcpSettled(deps: McpSettleDeps): Promise<McpSettleOut
       );
       return { kind: "bound_exceeded", waitedMs, polls, pending };
     }
-    await deps.sleep(pollMs);
+    // NEVER PAST THE BOUND: the last read is made as it falls due.
+    await deps.sleep(Math.min(settlePollMs(deps.nowMs() - readFrom, waitedMs), boundMs - waitedMs));
   }
 }

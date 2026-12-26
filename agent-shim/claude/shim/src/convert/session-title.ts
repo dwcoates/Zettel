@@ -44,6 +44,11 @@ export function aiTitleOf(raw: string): string | undefined {
   } catch {
     return undefined;
   }
+  return titleStatedBy(record);
+}
+
+/** The title one parsed transcript record states, or absence. */
+export function titleStatedBy(record: { readonly type?: unknown; readonly aiTitle?: unknown }): string | undefined {
   if (record.type !== AI_TITLE_LINE_TYPE) return undefined;
   if (typeof record.aiTitle !== "string") return undefined;
   const title = record.aiTitle.trim();

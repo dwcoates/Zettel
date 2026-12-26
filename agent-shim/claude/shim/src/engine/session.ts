@@ -49,7 +49,8 @@ import { appliedEffortOf, effortLevelOf, vendorEffortLevel } from "../convert/ef
 import { boundaryChange } from "./boundary-change.js";
 import { PromptQueue } from "./prompt-queue.js";
 import { denyResult } from "./deny-result.js";
-import { repairEmptyErrorResults } from "./transcript-repair.js";
+import { repairEmptyErrorResults, type RepairedConversation } from "./transcript-repair.js";
+import { StartTimeline } from "./start-timeline.js";
 import { beatParkedConversation } from "./parked-keepalive.js";
 import { askSideQuery } from "./side-query.js";
 import { chainPermissionMode, chunkConversation, renderConversation, summarizerPrompt } from "./conversation-text.js";
@@ -150,9 +151,11 @@ import {
 import type { Engine } from "./engine.js";
 import { readTranscripts } from "./transcripts.js";
 import {
+  createLiveEndReader,
   createTranscriptIndex,
   planCut,
   readLiveChain,
+  type LiveEndRead,
   readLiveConversation,
   vendorCutRefusal,
   type CutPlan,
@@ -194,11 +197,12 @@ import {
 import {
   cacheRequestOf,
   judgeCold,
+  readColdFacts,
   readTranscriptFacts,
   sessionCacheLapse,
   sessionCold,
   underColdGateFloor,
-  type TranscriptFacts,
+  type ColdFacts,
   type TranscriptLine,
 } from "./cold.js";
 import { TranscriptTitleTail } from "./title.js";
@@ -1881,7 +1885,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
 
   // -- session-level pushes the shim itself produces ------------------------
 
-  /** The transcript scan behind `pushSessionTitle`, minted on first use. */
+  /** The transcript scan behind `pushSessionTitle`: a resume mints it from its repair's scan, any other file's is minted on first use. */
   let titleTail: TranscriptTitleTail | undefined;
 
   /** Arms this engine states itself; a fold-produced duplicate is dropped. */
@@ -3979,8 +3983,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   }
 
   /** Repair a conversation's transcript, and its backup with it, before the vendor reads it. */
-  function repairConversation(vendorSessionId: string): void {
-    repairEmptyErrorResults(
+  function repairConversation(vendorSessionId: string): RepairedConversation | undefined {
+    return repairEmptyErrorResults(
       transcriptPath(deps.env.configDir, deps.env.cwd, vendorSessionId),
       backupPath(deps.env.stateDir, workspaceKey, vendorSessionId),
     );
@@ -5950,6 +5954,18 @@ export function createEngine(deps: EngineDeps): SessionEngine {
   }
 
   /**
+   * Where `vendorSessionId`'s live conversation ends. A session that already
+   * holds the transcript's index asks it; a start holds none, and reads the
+   * end alone rather than parse a whole transcript to build one.
+   */
+  function liveEndOf(vendorSessionId: string): LiveEndRead {
+    const file = transcriptPath(deps.env.configDir, deps.env.cwd, vendorSessionId);
+    if (transcriptIndex?.file === file) return readLiveChain(transcriptIndex, rolledBackPromptUuids());
+    return readLiveEnd(file, rolledBackPromptUuids());
+  }
+  const readLiveEnd = createLiveEndReader();
+
+  /**
    * The rolled-back prompt that opens `vendorSessionId`'s transcript, when a
    * rollback emptied that conversation, or absence when it holds anything
    * live (engine/rollback.ts, `liveEnd`). A transcript whose chain cannot be
@@ -5958,8 +5974,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   function rolledBackToEmpty(vendorSessionId: string): string | undefined {
     if (rolledBackTurns.size === 0) return undefined;
-    const index = transcriptIndexOf(vendorSessionId);
-    const read = readLiveChain(index, rolledBackPromptUuids());
+    const read = liveEndOf(vendorSessionId);
     switch (read.kind) {
       case "unreadable":
       case "no_transcript":
@@ -5982,14 +5997,14 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   function resumeAtLiveEnd(vendorSessionId: string): { resumeSessionAt?: string } {
     if (rolledBackTurns.size === 0) return {};
-    const index = transcriptIndexOf(vendorSessionId);
-    const file = index.file;
-    const read = readLiveChain(index, rolledBackPromptUuids());
+    const read = liveEndOf(vendorSessionId);
     const context = { vendor_session_id: vendorSessionId, rolled_back_turns: [...rolledBackTurns] };
     switch (read.kind) {
       case "unreadable":
         // Recorded at ERROR where it was found (engine/rollback.ts); raised here.
-        throw new Error(`shim session: the vendor transcript ${file} could not be read to resume it: ${read.detail}`);
+        throw new Error(
+          `shim session: the vendor transcript ${transcriptPath(deps.env.configDir, deps.env.cwd, vendorSessionId)} could not be read to resume it: ${read.detail}`,
+        );
       case "no_transcript":
         LOGGER.debug(context, "resuming whole: the vendor has written no transcript to end before a rolled-back turn");
         return {};
@@ -6756,10 +6771,12 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     }
     // WHEN THIS ATTEMPT BEGAN, for the failed start's record: how long the
     // vendor was given before the start was refused is half its diagnosis.
-    const startBeganMs = deps.nowMs();
+    const timeline = new StartTimeline(deps.nowMs);
+    /** What the scan of the resumed transcript learned; absent when nothing is resumed. */
+    let repaired: RepairedConversation | undefined;
     let vendorSessionId: string;
     let clearedTo: string | undefined;
-    let facts: TranscriptFacts | undefined;
+    let facts: ColdFacts | undefined;
     /**
      * Did this start compact the conversation on its way in?
      *
@@ -6787,9 +6804,10 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       rolledBackTurns.clear();
       for (const turn of source.value.rolledBackTurns) rolledBackTurns.add(turn.value);
       inheritedBooks = [...source.value.inheritedBooks];
-      facts = readTranscriptFacts(
+      facts = readColdFacts(
         transcriptPath(deps.env.configDir, deps.env.cwd, vendorSessionId),
       );
+      timeline.ended("facts");
       if (facts === undefined) {
         return startSessionRefused(
           { kind: "unknownSession" },
@@ -6863,6 +6881,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         }
       }
     }
+    timeline.ended("judge");
     const inForce = clearedTo ?? vendorSessionId;
     const unclaimed = await claimSession(inForce);
     if (unclaimed !== undefined) return unclaimed;
@@ -6905,6 +6924,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // precedes the watch (see `skillWatch`). A retried start arms nothing new.
     skillWatch.start();
     effectiveModel = requestedModel;
+    timeline.ended("claim");
     try {
       const initialized = awaitInit();
       // The start can be settled by a blocking hook BEFORE `startQuery` has
@@ -6915,14 +6935,24 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       // BEFORE THE VENDOR READS IT, and under this shim's claims on the
       // conversation, so no vendor process holds the file.
       if (!brandNew && clearedTo === undefined) {
-        repairConversation(vendorSessionId);
+        repaired = repairConversation(vendorSessionId);
+        // THE TITLE'S TAIL GOES ON FROM THAT SCAN, so the start never reads the
+        // transcript a second time to find it (`pushSessionTitle`).
+        if (repaired !== undefined) {
+          titleTail = new TranscriptTitleTail(transcriptPath(deps.env.configDir, deps.env.cwd, vendorSessionId), repaired.title);
+        }
+        timeline.ended("repair");
       }
       let child: QueryLike;
       try {
-        child =
-          brandNew || clearedTo !== undefined
-            ? await startQuery({ kind: "fresh", sessionId: inForce })
-            : await startQuery({ kind: "resume", resumeSessionId: vendorSessionId }, resumeAtLiveEnd(vendorSessionId));
+        if (brandNew || clearedTo !== undefined) {
+          child = await startQuery({ kind: "fresh", sessionId: inForce });
+        } else {
+          const at = resumeAtLiveEnd(vendorSessionId);
+          timeline.ended("live_end");
+          child = await startQuery({ kind: "resume", resumeSessionId: vendorSessionId }, at);
+        }
+        timeline.ended("vendor_open");
       } catch (createErr) {
         // REJECTED: the query could not even be constructed — the SDK would
         // not load, the vendor gate forbade it, or the SDK refused the options
@@ -6949,6 +6979,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       // round-trip is what settled the start this has already resolved; when
       // `init` beat it, this is the wait that keeps `SessionStarted` whole.
       await live;
+      timeline.ended("vendor_live");
     } catch (err) {
       // A FAILED START LEAVES THE ENGINE AS IT FOUND IT. The next StartSession
       // is a fresh attempt that settles its OWN identity, so every trace of
@@ -6976,7 +7007,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
           // carries, how long the vendor was given, and the bound that tripped
           // when one did ("" and -1 when the start failed on an answer).
           retry: label.retry,
-          elapsed_ms: deps.nowMs() - startBeganMs,
+          elapsed_ms: timeline.elapsedMs(),
           bound: label.bound?.name ?? "",
           bound_ms: label.bound?.ms ?? -1,
           // THE CHILD AS IT STOOD WHEN THE START FAILED, before the teardown
@@ -7054,6 +7085,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       LOGGER.debug({ held: held.length }, "writing the context cuts held until the session had an identity");
       for (const { cut, boundary } of held) writeContextCut(cut, boundary);
     }
+    timeline.ended("context_cuts");
     started = true;
     // THE CATALOG IS ALREADY IN HAND: `proveLive` pulled it, because that pull
     // IS the round-trip the start settled on. Pulling it a second time here
@@ -7062,8 +7094,8 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // EACH AWAITED STEP FROM HERE TO `session started` IS TIMED. On the boot of
     // 2026-09-27 20:52:08 the gap between the proven-live signal and `session
     // started` was 8.5s to 21.4s per shim, and nothing said which step spent
-    // it. The durations ride the `session started` record.
-    const mcpStatusFrom = deps.nowMs();
+    // it. The durations ride the `session started` record
+    // (engine/start-timeline.ts), with those of the steps before.
     // A RESUMED CONVERSATION'S FIRST REQUEST MUST NOT LEAVE WHILE A SERVER IS
     // STILL CONNECTING (engine/mcp-settle.ts): it would re-render the history's
     // tool announcements and miss the prompt cache. A fresh conversation has
@@ -7078,10 +7110,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
       });
     }
     if (query !== undefined) await pushMcpServerStatus();
-    const liveWorkFrom = deps.nowMs();
+    timeline.ended("mcp_status");
     const liveWork = await reconcile();
-    const mcpStatusMs = liveWorkFrom - mcpStatusFrom;
-    const liveWorkMs = deps.nowMs() - liveWorkFrom;
+    timeline.ended("live_work");
     // THE CADENCE BEGINS BEFORE SUCCESS RETURNS: a session that is never
     // prompted still has a cache worth keeping warm. IT IS ANCHORED TO THE
     // CONVERSATION'S LAST REQUEST, read off the transcript by the same reading
@@ -7114,7 +7145,9 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     // THE PLAN USAGE IS NOT AWAITED, for the context reading's reason: it is a
     // vendor round-trip, and the opening owes nobody the figures.
     void pushPlanUsage();
+    timeline.ended("posture");
     pushSessionTitle();
+    timeline.ended("title");
     // THE COMMAND CATALOG IS NOT AWAITED: the opening owes nobody the list,
     // and the push table replays it to every watch that opens after it lands.
     void pushCommandCatalog();
@@ -7156,8 +7189,12 @@ export function createEngine(deps: EngineDeps): SessionEngine {
         original_vendor_session_id: identity.originalVendorSessionId,
         model: effectiveModel,
         live_work: liveWork.length,
-        mcp_status_ms: mcpStatusMs,
-        live_work_ms: liveWorkMs,
+        // EVERY STEP'S MILLISECONDS, AND THE BYTES THE SCAN READ, so a slow
+        // start names its step and says whether the transcript's size explains it.
+        ...timeline.fields(),
+        ...(repaired === undefined
+          ? {}
+          : { transcript_bytes: repaired.bytes, subagent_transcripts: repaired.subagents, subagent_transcript_bytes: repaired.subagentBytes }),
         // THE LANDING AND STANDING THE SYSTEM PROMPT WAS COMPOSED FOR, so a
         // session missing its landing rules leaves a record of what it was
         // given (2026-12-21: a lead holding queue bypass mode ran without the
@@ -7329,7 +7366,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
     const vendorSessionId = use.value.vendorSessionId;
     // THE SUMMARIZER READS THE TRANSCRIPT, before any session of this shim.
     repairConversation(vendorSessionId);
-    const facts = readTranscriptFacts(transcriptPath(deps.env.configDir, deps.env.cwd, vendorSessionId));
+    const facts = readColdFacts(transcriptPath(deps.env.configDir, deps.env.cwd, vendorSessionId));
     if (facts === undefined) {
       LOGGER.info(context, "refused SummarizeConversation: the conversation to compact has no transcript in this workspace");
       return summarizeConversationRefused(
@@ -7357,7 +7394,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    */
   async function compact(
     vendorSessionId: string,
-    facts: TranscriptFacts,
+    facts: ColdFacts,
     model: string,
     scope: conversationv1.SessionCompactScope,
   ): Promise<
@@ -8365,7 +8402,7 @@ export function createEngine(deps: EngineDeps): SessionEngine {
    * transcript request has cached yet).
    */
   function startingCacheAnchor(
-    facts: TranscriptFacts | undefined,
+    facts: ColdFacts | undefined,
     clearedTo: string | undefined,
     compacted: boolean,
   ): { readonly anchor: CacheAnchor | undefined; readonly reason: string } {

@@ -26,18 +26,41 @@ import { lastAiTitle } from "../convert/session-title.js";
 
 const LOGGER = bindLog("shim.engine.title", { component: "shim-engine-title", operation: "shim.engine.title" });
 
-/** One transcript's incremental scan for the vendor's title. */
+/** What a reading of the whole transcript already found, for the tail to go on from. */
+export interface TitleSeed {
+  /** The offset just past the last complete line that reading covered. */
+  readonly cursor: number;
+  /** The last title it met, when it met one. */
+  readonly title?: string;
+}
+
+/**
+ * One transcript's incremental scan for the vendor's title.
+ *
+ * SEEDED BY THE START'S OWN SCAN (engine/transcript-repair.ts), its first look
+ * reads only what the vendor appended since: the start never reads a whole
+ * transcript again to find one line. The seed's title is stated by that first
+ * look, unless a newer one was appended.
+ */
 export class TranscriptTitleTail {
   private cursor = 0;
   private stated: string | undefined;
 
-  constructor(readonly file: string) {}
+  /** The seed's title, until a look has stated it or a newer one. */
+  private unstated: string | undefined;
+
+  constructor(
+    readonly file: string,
+    seed?: TitleSeed,
+  ) {
+    this.cursor = seed?.cursor ?? 0;
+    this.unstated = seed?.title;
+  }
 
   /** The title the transcript now states, when it CHANGED since the last read. */
   read(): string | undefined {
-    const chunk = this.appended();
-    if (chunk === "") return undefined;
-    const title = lastAiTitle(chunk);
+    const title = lastAiTitle(this.appended()) ?? this.unstated;
+    this.unstated = undefined;
     if (title === undefined || title === this.stated) return undefined;
     this.stated = title;
     LOGGER.info({ file: this.file, title }, "the vendor stated a title for this conversation");
@@ -64,6 +87,7 @@ export class TranscriptTitleTail {
         "the transcript is shorter than it was; rereading it from the beginning",
       );
       this.cursor = 0;
+      this.unstated = undefined;
     }
     if (size === this.cursor) return "";
 

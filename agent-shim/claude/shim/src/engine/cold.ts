@@ -40,6 +40,7 @@ import {
   promptText,
   type PromptRecord,
 } from "../convert/transcript-prompt.js";
+import { readLinesFromEnd, warnUnparsableLines } from "./transcript-lines.js";
 
 const LOGGER = bindLog("shim.engine.cold", { component: "shim-engine-cold", operation: "shim.engine.cold" });
 
@@ -59,8 +60,12 @@ export const CACHE_TTL_1H_MS = 60 * 60 * 1000;
  */
 export const TRANSCRIPT_OPENING_MAX_CHARS = 120;
 
-/** What the transcript states about the conversation's last request. */
-export interface TranscriptFacts {
+/**
+ * What the transcript states about the conversation's last request: all a
+ * resume and the cold gate judge by, and all the newest records alone answer
+ * ({@link readColdFacts}).
+ */
+export interface ColdFacts {
   /** Tokens the last request carried: cache reads + cache writes + fresh input. */
   readonly contextTokens: number;
   /**
@@ -86,6 +91,10 @@ export interface TranscriptFacts {
   readonly lastModel?: string;
   /** Which ephemeral tier that request bought. */
   readonly cacheTtlMs: number;
+}
+
+/** What the WHOLE transcript states: the cold facts, and the chooser's ({@link readTranscriptFacts}). */
+export interface TranscriptFacts extends ColdFacts {
   /**
    * The conversation's opening words: the beginning of its FIRST user prompt,
    * truncated to {@link TRANSCRIPT_OPENING_MAX_CHARS}. Absent when the
@@ -252,8 +261,113 @@ function writtenCacheTtlMs(usage: TranscriptUsage): number | undefined {
  */
 type TranscriptRecord = TranscriptLine & PromptRecord;
 
+/** What one record states of the conversation's latest request: absent figures leave the earlier ones standing. */
+interface RequestStatement {
+  readonly contextTokens: number;
+  readonly cachedTokens: number;
+  readonly atMs: number | undefined;
+  readonly ttlMs: number | undefined;
+  readonly model: string | undefined;
+}
+
 /**
- * Read the transcript's facts, or answer absence when there is no transcript.
+ * THE ONE RULE for what a record says about the latest request, which the
+ * whole reading folds forward and {@link readColdFacts} folds backward.
+ *
+ * A COMPACTION IS THE CONVERSATION'S LATEST REQUEST (2026-11-10): its boundary
+ * states the context the compaction left, and every request after it carries
+ * that context, not the one before. Read from the last answer before it, a
+ * conversation compacted moments ago was judged cold at its pre-compaction
+ * size by a shim restart.
+ */
+function requestStatedBy(record: TranscriptRecord): RequestStatement | undefined {
+  if (isCompactBoundary(record)) {
+    const compacted = compactionOf(record);
+    if (compacted === undefined) return undefined;
+    const { postTokens, atMs } = compacted;
+    return { contextTokens: postTokens, cachedTokens: postTokens, atMs, ttlMs: undefined, model: undefined };
+  }
+  if (record.type !== "assistant") return undefined;
+  const request = cacheRequestOf(record);
+  if (request === undefined) return undefined;
+  const model = record.message?.model;
+  return {
+    contextTokens: request.contextTokens,
+    cachedTokens: request.cachedTokens,
+    atMs: request.atMs,
+    // A request that wrote nothing keeps the tier the last write bought.
+    ttlMs: request.writtenTtlMs,
+    model: typeof model === "string" ? model : undefined,
+  };
+}
+
+/** One transcript line parsed, or undefined for a line that states no record (a torn write). */
+function parsedRecord(line: string): TranscriptRecord | undefined {
+  try {
+    const parsed = JSON.parse(line) as TranscriptRecord | null;
+    return typeof parsed === "object" && parsed !== null ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Read the facts a resume needs from the transcript's NEWEST records, or
+ * answer absence when there is no transcript: the same figures
+ * {@link readTranscriptFacts} answers, for the cost of the last few records
+ * instead of the whole file. It reads back until every figure is stated, and
+ * to the file's start only when one never is.
+ *
+ * A line that does not parse is skipped, as there, and counted when it lies in
+ * what was read: a line before that decides none of these figures.
+ */
+export function readColdFacts(file: string): ColdFacts | undefined {
+  let latest: RequestStatement | undefined;
+  let atMs: number | undefined;
+  let ttlMs: number | undefined;
+  let lastModel: string | undefined;
+  let skipped = 0;
+  try {
+    readLinesFromEnd(file, (raw) => {
+      const line = raw.trim();
+      if (line === "") return false;
+      const record = parsedRecord(line);
+      if (record === undefined) {
+        skipped++;
+        return false;
+      }
+      const stated = requestStatedBy(record);
+      if (stated === undefined) return false;
+      latest ??= stated;
+      atMs ??= stated.atMs;
+      ttlMs ??= stated.ttlMs;
+      lastModel ??= stated.model;
+      return atMs !== undefined && ttlMs !== undefined && lastModel !== undefined;
+    });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      LOGGER.debug({ file }, "no transcript to read a resume's facts from");
+      return undefined;
+    }
+    throw err;
+  }
+  warnUnparsableLines(LOGGER, file, skipped, "reading a resume's facts from the newest records");
+  const facts: ColdFacts = {
+    contextTokens: latest?.contextTokens ?? 0,
+    cachedTokens: latest?.cachedTokens ?? 0,
+    sawUsage: latest !== undefined,
+    lastRequestAtMs: atMs ?? 0,
+    cacheTtlMs: ttlMs ?? CACHE_TTL_5M_MS,
+    ...(lastModel === undefined ? {} : { lastModel }),
+  };
+  LOGGER.debug({ file, ...facts }, "read a resume's facts from the transcript's newest records");
+  return facts;
+}
+
+/**
+ * Read the WHOLE transcript's facts, or answer absence when there is no
+ * transcript. The conversation chooser's reading: a start asks
+ * {@link readColdFacts}, which does not read the whole file.
  *
  * Absence is a legitimate answer, not an error: `StartSession{resume}` of an id
  * with no transcript is `StartSessionUnknownSession`, and the caller decides
@@ -288,10 +402,8 @@ export function readTranscriptFacts(file: string): TranscriptFacts | undefined {
   for (const raw of contents.split("\n")) {
     const line = raw.trim();
     if (line === "") continue;
-    let record: TranscriptRecord;
-    try {
-      record = JSON.parse(line) as TranscriptRecord;
-    } catch {
+    const record = parsedRecord(line);
+    if (record === undefined) {
       skipped++;
       continue;
     }
@@ -299,18 +411,6 @@ export function readTranscriptFacts(file: string): TranscriptFacts | undefined {
     // clear means the conversation is no longer resuming empty.
     if (isCompactBoundary(record)) {
       clearedAtMs = undefined;
-      // A COMPACTION IS THE CONVERSATION'S LATEST REQUEST (2026-11-10): its
-      // boundary states the context the compaction left, and every request
-      // after it carries that context, not the one before. Read from the
-      // last answer before it, a conversation compacted moments ago was
-      // judged cold at its pre-compaction size by a shim restart.
-      const compacted = compactionOf(record);
-      if (compacted !== undefined) {
-        sawUsage = true;
-        contextTokens = compacted.postTokens;
-        cachedTokens = compacted.postTokens;
-        lastRequestAtMs = compacted.atMs ?? lastRequestAtMs;
-      }
     } else if (isClearEnvelope(record)) {
       clearedAtMs = recordAtMs(record) ?? 0;
     }
@@ -319,27 +419,16 @@ export function readTranscriptFacts(file: string): TranscriptFacts | undefined {
       prompts++;
       opening ??= prompt.slice(0, TRANSCRIPT_OPENING_MAX_CHARS);
     }
-    if (record.type !== "assistant") continue;
-    const request = cacheRequestOf(record);
-    if (request === undefined) continue;
+    const stated = requestStatedBy(record);
+    if (stated === undefined) continue;
     sawUsage = true;
-    contextTokens = request.contextTokens;
-    cachedTokens = request.cachedTokens;
-    // A request that wrote nothing keeps the tier the last write bought.
-    cacheTtlMs = request.writtenTtlMs ?? cacheTtlMs;
-    if (typeof record.message?.model === "string") lastModel = record.message.model;
-    if (typeof record.timestamp === "string") {
-      const at = Date.parse(record.timestamp);
-      if (!Number.isNaN(at)) lastRequestAtMs = at;
-    }
+    contextTokens = stated.contextTokens;
+    cachedTokens = stated.cachedTokens;
+    lastRequestAtMs = stated.atMs ?? lastRequestAtMs;
+    cacheTtlMs = stated.ttlMs ?? cacheTtlMs;
+    lastModel = stated.model ?? lastModel;
   }
-  if (skipped > 0) {
-    // warn: a defect because malformed transcript rows were omitted from cold-cache judgment.
-    LOGGER.warn(
-      { file, skipped_lines: skipped },
-      "skipped unparsable transcript lines while reading the cold-gate facts",
-    );
-  }
+  warnUnparsableLines(LOGGER, file, skipped, "reading the cold-gate facts");
   const facts: TranscriptFacts = {
     contextTokens,
     cachedTokens,
@@ -408,7 +497,7 @@ export function coldGateAsks(contextTokens: number): boolean {
  * "why was I not asked" with the size, the lapse and the rule that decided it.
  */
 export function underColdGateFloor(
-  facts: TranscriptFacts,
+  facts: ColdFacts,
   nowMs: number,
   reason: ColdReason,
 ): boolean {
@@ -436,7 +525,7 @@ export function underColdGateFloor(
  * warm anyway is never recorded as having been let through by the floor.
  */
 export function judgeCold(
-  facts: TranscriptFacts,
+  facts: ColdFacts,
   nowMs: number,
   requestedModel: string | undefined,
 ): ColdReason | undefined {
@@ -446,7 +535,7 @@ export function judgeCold(
 }
 
 function coldReason(
-  facts: TranscriptFacts,
+  facts: ColdFacts,
   nowMs: number,
   requestedModel: string | undefined,
 ): ColdReason | undefined {
@@ -475,7 +564,7 @@ function coldReason(
 
 /** The refusal message, fully populated — every field the proto declares. */
 export function sessionCold(
-  facts: TranscriptFacts,
+  facts: ColdFacts,
   reason: ColdReason,
   requestedModel: string,
 ): conversationv1.SessionCold {

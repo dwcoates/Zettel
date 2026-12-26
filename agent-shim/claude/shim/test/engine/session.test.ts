@@ -8,7 +8,7 @@
  * because an unresolved `canUseTool` wedges the vendor process outright.
  */
 import { NESTED_SPAWN_RECORD_BOUND_MS, NESTED_SPAWN_RECORD_MEASURED_MS } from "../../src/store/locator.js";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { nextPush } from "../next-push.js";
 import { testTempDir } from "../temp-dir.js";
 import path from "node:path";
@@ -9220,6 +9220,60 @@ describe("the session-started record", () => {
     }
   });
 
+  it("states every step of a RESUME and the bytes its scan read", async () => {
+    // Arrange.
+    const h = harness();
+    writeTranscript(h.configDir, h.cwd, "resume-1", [assistantLine()]);
+    const mark = logSinkMark();
+
+    // Act.
+    const pending = h.engine.startSession(resumeRequest("resume-1"));
+    (await untilQuery(h, 0)).query.emit(initMessage({ sessionId: "resume-1" }));
+    await pending;
+
+    // Assert.
+    const context = logRecordsSince(mark).find((entry) => entry.message === "session started")?.context ?? {};
+    const steps = ["start", "facts", "judge", "claim", "repair", "live_end", "vendor_open", "vendor_live", "context_cuts", "mcp_status", "live_work", "posture", "title"];
+    expect(steps.filter((step) => typeof context[`${step}_ms`] !== "number")).toEqual([]);
+    expect([context["transcript_bytes"], context["subagent_transcripts"], context["subagent_transcript_bytes"]]).toEqual([
+      statSync(path.join(projectDir(h.configDir, h.cwd), "resume-1.jsonl")).size,
+      0,
+      0,
+    ]);
+  });
+
+  it("charges the vendor's time and the settling to their own steps", async () => {
+    // Arrange: a clock only the vendor's opening, its first answer and its
+    // status reads move.
+    let now = 1_000_100;
+    const h = harness({
+      clock: () => now,
+      onQueryCreated: (query) => {
+        now += 100;
+        const models = query.supportedModels.bind(query);
+        query.supportedModels = async () => {
+          now += 1_000;
+          return models();
+        };
+        query.mcpServerStatus = async () => {
+          now += 7;
+          return [];
+        };
+      },
+    });
+    writeTranscript(h.configDir, h.cwd, "resume-1", [assistantLine()]);
+    const mark = logSinkMark();
+
+    // Act.
+    const pending = h.engine.startSession(resumeRequest("resume-1"));
+    (await untilQuery(h, 0)).query.emit(initMessage({ sessionId: "resume-1" }));
+    await pending;
+
+    // Assert: the status is read once to settle and once to push.
+    const context = logRecordsSince(mark).find((entry) => entry.message === "session started")?.context ?? {};
+    expect(["repair", "vendor_open", "vendor_live", "mcp_status", "title"].map((step) => context[`${step}_ms`])).toEqual([0, 100, 1_000, 14, 0]);
+  });
+
   it("states the landing and standing the system prompt was composed for", async () => {
     // Arrange.
     const h = harness();
@@ -10196,6 +10250,29 @@ describe("the vendor's own title for the conversation", () => {
     ]);
 
     expect(titles).toEqual(["Add SPC j keybinding support"]);
+  });
+
+  it("states the title its one scan found, never reading the transcript again for it", async () => {
+    // Arrange: once the vendor is up, the scanned bytes read otherwise.
+    const h = harness({ nowMs: 1_000_100 });
+    const line = (title: string): Record<string, unknown> => ({ type: "ai-title", aiTitle: title });
+    writeTranscript(h.configDir, h.cwd, "resume-1", [assistantLine(), line("scanned")]);
+
+    // Act.
+    const titles = await pushedUpdates(
+      h,
+      (update) => (update.case === "title" ? update.value.text : undefined),
+      async () => {
+        const pending = h.engine.startSession(resumeRequest("resume-1"));
+        const opened = await untilQuery(h, 0);
+        writeTranscript(h.configDir, h.cwd, "resume-1", [assistantLine(), line("altered")]);
+        opened.query.emit(initMessage({ sessionId: "resume-1" }));
+        await pending;
+      },
+    );
+
+    // Assert.
+    expect(titles).toEqual(["scanned"]);
   });
 
   it("states nothing when the vendor has written no title", async () => {

@@ -15,9 +15,11 @@ import {
   planCut,
   promptPlace,
   chainRecordOf,
+  createLiveEndReader,
   createTranscriptIndex,
   readLiveChain,
   readLiveConversation,
+  readLiveEnd,
   readTranscriptChain,
   RESUME_DROPS_TURN_REFUSAL_PREFIX,
   vendorCutRefusal,
@@ -1099,5 +1101,94 @@ describe("createTranscriptIndex holds", () => {
 
     // Assert.
     expect(held.kind).toBe("unreadable");
+  });
+});
+
+describe("readLiveEnd, against the chain of the whole transcript", () => {
+  const boundary = { type: "system", subtype: "compact_boundary", uuid: "b", parentUuid: null };
+  it.each<[string, (Record<string, unknown> | string)[], string[]]>([
+    ["nothing rolled back is on the chain", [user("p1", null), assistant("a1", "p1")], ["other"]],
+    ["the tail holds a rolled-back prompt", [user("p1", null), assistant("a1", "p1"), user("p2", "a1"), assistant("a2", "p2")], ["p2"]],
+    ["two rolled-back prompts are on the chain", [user("p1", null), user("p2", "p1"), user("p3", "p2")], ["p3", "p2"]],
+    ["the next prompt started a branch", [user("p1", null), user("p2", "p1"), user("p3", "p1")], ["p2"]],
+    ["a rolled-back prompt opens the chain", [user("p1", null), assistant("a1", "p1")], ["p1"]],
+    ["the vendor dropped the prompt", [user("p1", null), droppingMarker("m1", "p1", "p2")], ["p2"]],
+    ["the prompt is before the newest compaction", [user("p1", null), boundary, user("p2", "b")], ["p1"]],
+    ["a parent was written after its child", [user("p2", "p1"), user("p1", null), user("p3", "p2")], ["p2"]],
+    ["a uuid was written again under another parent", [user("p0", null), user("p1", null), user("p1", "p0"), user("p2", "p1")], ["p1"]],
+    ["a sidechain record ends the file", [user("p1", null), user("p2", "p1"), { ...user("s", null), isSidechain: true }], ["p2"]],
+    ["a line naming no parent ends the file", [user("p1", null), user("p2", "p1"), { type: "custom-title", uuid: "t" }], ["p2"]],
+    ["the last line is torn", [user("p1", null), user("p2", "p1"), '{"type":"user","uuid":"p3'], ["p2"]],
+    ["the file holds no chain", [{ type: "mode" }], ["p1"]],
+    ["the chain names a record the file lacks", [user("p2", "gone")], ["p2"]],
+    ["the chain loops", [user("p1", "p2"), user("p2", "p1")], ["p1"]],
+  ])("answers the same when %s", (_name, lines, rolledBack) => {
+    // Arrange.
+    const file = transcript(lines);
+    const prompts = new Set(rolledBack);
+
+    // Act.
+    const read = readLiveEnd(file, prompts);
+
+    // Assert.
+    const whole = readLiveChain(createTranscriptIndex(file), prompts);
+    expect(read).toEqual(whole.kind === "ok" ? { kind: "ok", end: whole.end } : whole);
+  });
+
+  it("answers no_transcript when the vendor wrote none", () => {
+    expect(readLiveEnd(path.join(os.tmpdir(), "shim-rollback-none", "session.jsonl"), new Set(["p1"]))).toEqual({ kind: "no_transcript" });
+  });
+
+  it("answers unreadable, at ERROR, when the file cannot be read", () => {
+    // Arrange: a directory where the transcript should be.
+    const file = path.join(mkdtempSync(path.join(os.tmpdir(), "shim-rollback-")), "session.jsonl");
+    mkdirSync(file);
+    let kind = "";
+
+    // Act.
+    const records = logRecordsDuring(() => {
+      kind = readLiveEnd(file, new Set(["p1"])).kind;
+    });
+
+    // Assert.
+    expect([kind, records.filter((record) => record.level === "error").map((record) => record.context["file"])]).toEqual(["unreadable", [file]]);
+  });
+});
+
+describe("createLiveEndReader", () => {
+  const prompts = new Set(["p2"]);
+  const lines = [user("p1", null), user("p2", "p1")];
+
+  it("answers an untouched file again without reading it", () => {
+    // Arrange.
+    const file = transcript(lines);
+    const read = createLiveEndReader();
+
+    // Act.
+    const first = read(file, prompts);
+
+    // Assert: the very answer, not an equal one.
+    expect([first.kind, read(file, prompts) === first]).toEqual(["ok", true]);
+  });
+
+  it("reads again once the file grew", () => {
+    const file = transcript(lines);
+    const read = createLiveEndReader();
+    read(file, prompts);
+    appendFileSync(file, `${JSON.stringify(user("p3", "p1"))}\n`);
+
+    expect(read(file, prompts)).toEqual({ kind: "ok", end: { kind: "whole" } });
+  });
+
+  it("reads again for other prompts", () => {
+    const file = transcript(lines);
+    const read = createLiveEndReader();
+    read(file, prompts);
+
+    expect(read(file, new Set(["p1"]))).toEqual({ kind: "ok", end: { kind: "empty", promptUuid: "p1" } });
+  });
+
+  it("answers no_transcript for a file the vendor never wrote", () => {
+    expect(createLiveEndReader()(path.join(os.tmpdir(), "shim-rollback-none", "s.jsonl"), prompts)).toEqual({ kind: "no_transcript" });
   });
 });

@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, 
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { mirrorTranscript } from "../../src/engine/backup.js";
-import { rewriteTranscript, sessionDirOf, type TranscriptEdit } from "../../src/engine/transcript-rewrite.js";
+import { backupDiverged, rewriteTranscript, sessionDirOf, type TranscriptEdit } from "../../src/engine/transcript-rewrite.js";
 import { testTempDir } from "../temp-dir.js";
 
 function file(text: string): string {
@@ -125,5 +125,27 @@ describe("rewriteTranscript, its backup", () => {
 describe("sessionDirOf", () => {
   it("is the transcript's path without its extension", () => {
     expect(sessionDirOf("/root/projects/p/abc.jsonl")).toBe("/root/projects/p/abc");
+  });
+});
+
+describe("backupDiverged", () => {
+  const long = "x".repeat(3 << 20);
+  it.each([
+    ["holds a line unedited", 'a\n"filled"\nb\n', 'a\n""\nb\n', true],
+    ["is longer than the file", "a\n", "a\nb\n", true],
+    ["differs past the first window", `${long}a`, `${long}b`, true],
+    ["is in step", "a\nb\n", "a\nb\n", false],
+    ["is a prefix", `${long}ab`, `${long}a`, false],
+    ["is empty", "a\n", "", false],
+  ])("judges a backup that %s", (_name, transcript, held, expected) => {
+    const { made, backup } = backedUp(transcript, held);
+
+    expect(backupDiverged(made, backup)).toBe(expected);
+  });
+
+  it("is false when there is no backup", () => {
+    const made = file("a");
+
+    expect(backupDiverged(made, `${made}.backup`)).toBe(false);
   });
 });

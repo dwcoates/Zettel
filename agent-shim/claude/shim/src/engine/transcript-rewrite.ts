@@ -20,10 +20,17 @@
  * THE BACKUP IS WRITTEN FIRST: a shim that dies between the two writes, or
  * cannot write the backup, leaves the transcript unedited, and the next rewrite
  * edits both.
+ *
+ * A TRANSCRIPT THAT NEEDS NO EDIT can still have a backup to carry: the second
+ * case above. Its caller rules that out without decoding either file: such a
+ * backup becomes a prefix of the transcript by the edit, so the transcript
+ * holds a line the edit wrote, and the backup has diverged from it
+ * ({@link backupDiverged}). Where either is untrue there is nothing to do.
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, openSync, readFileSync, statSync } from "node:fs";
 import { bindLog } from "../log.js";
 import { replaceFile } from "../replace-file.js";
+import { firstDifference } from "./transcript-lines.js";
 
 const LOGGER = bindLog("shim.engine.transcript-rewrite", { component: "shim-engine-transcript-rewrite", operation: "shim.engine.rewrite_transcript" });
 
@@ -56,6 +63,27 @@ function carryBackup<Change>(backup: string, original: Buffer, next: Buffer, edi
   }
   replace(backup, carried);
   LOGGER.info({ backup, was_bytes: held.length, bytes: carried.length }, "rewrote the transcript's backup along with the transcript");
+}
+
+/**
+ * Whether `backup` is no longer a prefix of `file`: the only backup
+ * {@link rewriteTranscript} can carry when its edit changes nothing in the file.
+ * Compared a window at a time, up to the first difference.
+ */
+export function backupDiverged(file: string, backup: string): boolean {
+  if (!existsSync(backup)) return false;
+  const ours = openSync(file, "r");
+  try {
+    const theirs = openSync(backup, "r");
+    try {
+      const held = fstatSync(theirs).size;
+      return held > fstatSync(ours).size || firstDifference(ours, theirs, held) >= 0;
+    } finally {
+      closeSync(theirs);
+    }
+  } finally {
+    closeSync(ours);
+  }
 }
 
 function isPrefix(head: Buffer, whole: Buffer): boolean {
