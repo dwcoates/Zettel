@@ -87,6 +87,9 @@ type Split struct {
 	// MinChunks is the least number of chunks the planner cuts the split into
 	// (roster.Suite.MinUnits); zero leaves the count to the planner.
 	MinChunks int
+	// OneThread is a group whose every chunk is one single-threaded process
+	// (run.Spec.OneThread).
+	OneThread bool
 	// Chunk builds the spec of one chunk from its items. The chunk's unit,
 	// width included, is the scheduler's (sched.Chunkable), so Chunk never
 	// sets it.

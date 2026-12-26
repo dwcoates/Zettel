@@ -362,6 +362,9 @@ func TestEverySourceTheScriptListsIsCheckedInAUnitOfItsOwn(t *testing.T) {
 	if want := []string{script, "--only", "lisp/b.el"}; !slices.Equal(one.Argv, want) {
 		t.Errorf("argv = %v, want %v", one.Argv, want)
 	}
+	if !u.Splits[2].OneThread {
+		t.Error("the check is not costed as the one thread it is")
+	}
 	tests, err := one.Tests([]byte("FAIL: lisp/b.el\nTESTRUN-ITEM lisp/b.el 1\n"), false)
 	if err != nil || len(tests) != 1 || tests[0].File != "lisp/b.el" || tests[0].Outcome != unitout.Fail {
 		t.Errorf("tests = %+v, %v; want b.el failed", tests, err)

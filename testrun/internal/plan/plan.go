@@ -215,9 +215,10 @@ const MinCoresWall = 1.0
 // expectedCores is what the history says unit s uses while it runs, and
 // whether that is the unit's own measurement: its own size's (SizedCoresKey),
 // else, for a size never measured, its cores over whatever sizes it last ran
-// at. With neither it is a default: CoresPerPackageAbreast for one that runs
-// wider than its own environment pins it, else cores.DefaultCoresPerSlot. With
-// REMEASURE the one there is does not stand.
+// at. With neither it is a default: one for a single-threaded one, most of which
+// are over before MinCoresWall and so are never measured, CoresPerPackageAbreast
+// a package for one that runs wider than its own environment pins it, else
+// cores.DefaultCoresPerSlot. With REMEASURE the one there is does not stand.
 //
 // OTHER SIZES' CORES NEVER COST A WIDER WAY BELOW ITS DEFAULT while its own size
 // was timed at the pinned width alone, as widthEst does not take their time: by
@@ -231,6 +232,9 @@ func expectedCores(est Estimates, s run.Spec, remeasure bool) (float64, bool) {
 	sized := ok
 	if !sized {
 		v, ok = est.Get(coresKey(s))
+	}
+	if s.OneThread && (!ok || v <= 0) {
+		return 1, false
 	}
 	if s.Abreast > 0 {
 		byWidth := CoresPerPackageAbreast * float64(s.Abreast)
@@ -345,7 +349,7 @@ func Build(est Estimates, all []suites.Units, capacity sched.Capacity, remeasure
 		overheads[sp.Group] = overhead
 		// Every chunk of a group has its group's history (SizedCoresKey), so
 		// any one of them stands for all.
-		anyChunk := run.Spec{Unit: sched.Unit{ID: sched.ChunkID(sp.Group, 0), Slots: sp.Slots}, GroupItems: len(sp.Items)}
+		anyChunk := run.Spec{Unit: sched.Unit{ID: sched.ChunkID(sp.Group, 0), Slots: sp.Slots}, OneThread: sp.OneThread, GroupItems: len(sp.Items)}
 		perChunk, _ := expectedCores(est, anyChunk, remeasure)
 		chunkables = append(chunkables, sched.Chunkable{
 			Group: sp.Group, Suite: sp.Suite, Items: items, Overhead: overhead, Deps: sp.Deps, Slots: sp.Slots, Cores: perChunk, Overlap: sp.Overlap, MinChunks: sp.MinChunks,
@@ -379,7 +383,7 @@ func Build(est Estimates, all []suites.Units, capacity sched.Capacity, remeasure
 			serial += it.Est
 		}
 		s := sp.Chunk(u.ID, names)
-		s.Unit, s.GroupItems = u, len(sp.Items)
+		s.Unit, s.OneThread, s.GroupItems = u, sp.OneThread, len(sp.Items)
 		peak, measured := chunkPeak(est, group, names)
 		bound(est, &s, peak, measured && !remeasure, serial)
 		_, s.CoresMeasured = expectedCores(est, s, remeasure)

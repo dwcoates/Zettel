@@ -63,6 +63,9 @@ type Spec struct {
 	// default, or a measurement the run was asked to take again: a unit never
 	// measured may wait by design, and is given longer (idleWindow).
 	CoresMeasured bool
+	// OneThread is a unit whose work is one single-threaded process, which uses
+	// one core until its history says otherwise (plan.expectedCores).
+	OneThread bool
 	// Items parses the unit's output into seconds per item, for the history.
 	// Nil for a unit that is not a chunk.
 	Items func(output []byte) (map[string]float64, error)

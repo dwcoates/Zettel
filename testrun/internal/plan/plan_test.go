@@ -657,6 +657,9 @@ func TestBuildCostsAUnitInCoresAtTheSizeItRunsAt(t *testing.T) {
 	build := func(n int) suites.Units {
 		return suites.Units{Atomic: []run.Spec{moduleUnit("m:build", n)}}
 	}
+	thread := split("sc", items(1)...)
+	thread.OneThread = true
+	oneThread := suites.Units{Splits: []suites.Split{thread}}
 	est := estimates{
 		SizedCoresKey(chunkOfGroup("g#00", 200)): 4.1, SizedCoresKey(chunkOfGroup("g#00", 2)): 1.3, CoresKey("g#00"): 1.4,
 		SizedCoresKey(moduleUnit("m:build", 270)): 1.9, SizedCoresKey(moduleUnit("m:build", 2)): 1.1, CoresKey("m:build"): 1.2,
@@ -676,6 +679,8 @@ func TestBuildCostsAUnitInCoresAtTheSizeItRunsAt(t *testing.T) {
 		{"a build of many packages", est, build(270), 1.9, true},
 		{"a build of few", est, build(2), 1.1, true},
 		{"a build of a size never measured", est, build(20), 1.2, true},
+		{"one thread never measured", estimates{}, oneThread, 1, false},
+		{"one thread measured", estimates{CoresKey("sc#00"): 1.2}, oneThread, 1.2, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

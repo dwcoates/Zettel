@@ -83,7 +83,12 @@ func sourceCheckUnits(l Layout, s roster.Suite) (Units, error) {
 		}
 		return sp
 	}
-	return Units{Splits: batchSplits(s.Name, s.Name, BatchFiles(sources, path.Dir, nil, PooledArea, s.Batching()), chunk, nil)}, nil
+	splits := batchSplits(s.Name, s.Name, BatchFiles(sources, path.Dir, nil, PooledArea, s.Batching()), chunk, nil)
+	for i := range splits {
+		// shellcheck, and an Emacs that compiles, run one thread.
+		splits[i].OneThread = true
+	}
+	return Units{Splits: splits}, nil
 }
 
 func parseScriptList(out []byte) ([]string, error) {
