@@ -31,7 +31,9 @@ const (
 
 // SetPullTarget installs the GitHub repository a workspace's `#<number>`
 // references link into, nil for none. It lives beside the workspaces' states
-// rather than on one, so a reset that empties the feed keeps it.
+// rather than on one, so a reset that empties the feed keeps it, and a release
+// does too: a prompt the workspace's agent sends through this daemon is still
+// drawn with it (latewrites.go).
 func (r *resolver) SetPullTarget(ws ids.WorkspaceID, target *pullrefs.Target) {
 	r.prime(ws)
 	r.mu.Lock()
@@ -87,8 +89,8 @@ func (r *resolver) knownPulls(ws ids.WorkspaceID) *pullrefs.Known {
 	if r.deps.PullReferences != nil {
 		// THE READ WAS MADE BY PRIME, off the lock (prime.go); it is timed
 		// there.
-		primed := r.primedFor(ws)
-		loaded, err, readMs := primed.pulls, primed.pullsErr, primed.pullsRead.Milliseconds()
+		primed := r.pullsRead(ws)
+		loaded, err, readMs := primed.refs, primed.err, primed.read.Milliseconds()
 		switch {
 		case err != nil:
 			r.logger(ws).Error(opPullReferencesRestore,
@@ -106,6 +108,28 @@ func (r *resolver) knownPulls(ws ids.WorkspaceID) *pullrefs.Known {
 	known := pullrefs.NewKnown(refs)
 	r.pullKnown[ws] = known
 	return known
+}
+
+// pullsRead takes the pull requests read for WS off the lock: its primed
+// entry's, or, for a released workspace, those the late write in hand lent
+// (lendPulls). Called with r.mu held.
+func (r *resolver) pullsRead(ws ids.WorkspaceID) *primedPulls {
+	if mark, ok := r.releasedMark(ws); ok && mark.pulls != nil {
+		return mark.pulls
+	}
+	return r.primedFor(ws).takePulls(ws)
+}
+
+// lendPulls lends released WS the pull requests PULLS for the current hold, so
+// a text drawn for it links as before its release, and answers what takes them
+// and all the workspace learned from them back. Called with r.mu held, the
+// answer in the same hold.
+func (r *resolver) lendPulls(ws ids.WorkspaceID, mark *releasedWorkspace, pulls *primedPulls) func() {
+	mark.pulls = pulls
+	return func() {
+		mark.pulls = nil
+		delete(r.pullKnown, ws)
+	}
 }
 
 // learnPulls adds REFS to KNOWN, workspace WS's known pull requests, and

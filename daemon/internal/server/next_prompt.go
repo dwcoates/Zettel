@@ -26,6 +26,8 @@ import (
 type nextPrompts struct {
 	mu   sync.Mutex
 	held map[ids.WorkspaceID]*nextPrompt
+	// released are the workspaces whose entry went for good (release).
+	released map[ids.WorkspaceID]bool
 }
 
 // nextPrompt is one workspace's: what it holds, and the topic told what its
@@ -44,7 +46,7 @@ type nextPromptParts struct {
 }
 
 func newNextPrompts() *nextPrompts {
-	return &nextPrompts{held: map[ids.WorkspaceID]*nextPrompt{}}
+	return &nextPrompts{held: map[ids.WorkspaceID]*nextPrompt{}, released: map[ids.WorkspaceID]bool{}}
 }
 
 // reference is the one PARTS the daemon acts on, in the order SubmitPrompt
@@ -87,13 +89,36 @@ func (n *nextPrompts) change(ws ids.WorkspaceID, change func(*nextPromptParts)) 
 
 // ofLocked answers WS's next prompt, minting it on first use with its
 // topic already told what it refers to, so a subscriber is always handed a
-// value first. The caller holds n.mu.
+// value first. A released workspace whose entry went is answered a retired
+// one, kept nowhere, as perWorkspace answers. The caller holds n.mu.
 func (n *nextPrompts) ofLocked(ws ids.WorkspaceID) *nextPrompt {
+	if n.released[ws] && n.held[ws] == nil {
+		next := &nextPrompt{}
+		next.topic.RetireWhenIdle(func() {})
+		return next
+	}
 	next, minted := entryOf(n.held, ws)
 	if minted {
 		next.topic.Publish(next.parts.reference())
 	}
 	return next
+}
+
+// release drops WS's next prompt with its topic's last subscriber, at once
+// when it has none, and mints it no other.
+func (n *nextPrompts) release(ws ids.WorkspaceID) {
+	n.mu.Lock()
+	n.released[ws] = true
+	next := n.held[ws]
+	n.mu.Unlock()
+	if next == nil {
+		return
+	}
+	next.topic.RetireWhenIdle(func() {
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		delete(n.held, ws)
+	})
 }
 
 // subscribe follows what WS's next prompt refers to, from what it is now.

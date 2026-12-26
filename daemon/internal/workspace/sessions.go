@@ -40,6 +40,7 @@ import (
 	"zettel/daemon/internal/resolve/ladder"
 	"zettel/daemon/internal/resolve/sidebar"
 	"zettel/daemon/internal/resolve/topbar"
+	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/restarttiming"
 	"zettel/daemon/internal/sessionlock"
 	"zettel/daemon/internal/sessionwatcher"
@@ -469,6 +470,9 @@ type Fleet struct {
 	// (HandOver), until a reclaim gives one back (Reclaimed). A start that
 	// spawns after its workspace was handed over must not serve it: see hold.
 	handedOver map[ids.WorkspaceID]bool
+	// released names the handed-over workspaces that can never come back
+	// (ReleaseWorkspace): nothing is kept for one again.
+	released viewbind.Released
 	// sdkVersion is the Agent SDK version the shim last reported on a session
 	// start (SessionRuntime.sdk_version); empty until one has. Under mu.
 	sdkVersion string
@@ -768,6 +772,7 @@ func NewFleet(deps FleetDeps) (*Fleet, error) {
 		sessions:       map[ids.WorkspaceID]*live{},
 		coldGates:      map[ids.WorkspaceID]coldGate{},
 		handedOver:     map[ids.WorkspaceID]bool{},
+		released:       viewbind.Released{},
 		lastCold:       map[ids.WorkspaceID]*conversationv1.SessionCold{},
 		reapedAt:       map[ids.WorkspaceID]time.Time{},
 		generation:     map[ids.WorkspaceID]int{},

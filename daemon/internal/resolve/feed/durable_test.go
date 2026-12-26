@@ -1153,7 +1153,9 @@ func TestARowAnotherDaemonMayHaveWrittenIsWrittenAgain(t *testing.T) {
 			if tt.during {
 				store.reading = func() {
 					storeHold{r: r}.settle(func() {
-						written = r.drawDurable(r.state(testWorkspace), placement{feed: rootFeed()}, mergeHeadRow("running"))
+						write, needed := r.drawDurable(r.state(testWorkspace), placement{feed: rootFeed()}, mergeHeadRow("running"))
+						r.queueDurable(write)
+						written = needed
 					})
 				}
 			}

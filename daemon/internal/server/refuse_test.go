@@ -18,6 +18,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 
 	"zettel/daemon/internal/bounce"
+	"zettel/daemon/internal/chat"
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/drain"
 	"zettel/daemon/internal/ids"
@@ -25,6 +26,7 @@ import (
 	"zettel/daemon/internal/prompthandler"
 	"zettel/daemon/internal/promptqueue"
 	"zettel/daemon/internal/refusalarm"
+	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/rollout"
 	"zettel/daemon/internal/workspace"
 	"zettel/daemon/internal/wsm"
@@ -147,6 +149,8 @@ func TestAsRefusalNormalizesEveryComponentSentinel(t *testing.T) {
 		{"participant not expected", rollout.ErrParticipantNotExpected, "participant_not_expected"},
 		{"an adopt call on the daemon that handed the workspace away", rollout.ErrTransferredAway, "transferring_away"},
 		{"moved away by a sealed handover move", fmt.Errorf("restart %q: %w", "w1", bounce.ErrMovedAway), "transferring_away"},
+		{"a feed released to its successor", fmt.Errorf("open the page: %w", feed.ErrReleased), "transferring_away"},
+		{"a chat thread released to its successor", fmt.Errorf("open the thread: %w", chat.ErrReleased), "transferring_away"},
 	}
 
 	for _, test := range tests {

@@ -244,7 +244,14 @@ func answersPrompt(row *frontendv1.FeedRow) bool {
 func (r *resolver) RollBackTurns(ws ids.WorkspaceID, turns []ids.TurnID) error {
 	r.prime(ws)
 	r.mu.Lock()
-	outcome := r.rollBackTurnsLocked(r.state(ws), ws, turns)
+	var outcome *storeOutcome
+	if s, ok := r.stateOf(ws); ok {
+		outcome = r.rollBackTurnsLocked(s, ws, turns)
+	} else {
+		// THE SERVING DAEMON IS NOT TOLD of a turn this one's prompt queue cut,
+		// so the record is still this daemon's to make.
+		outcome = r.recordLateRollback(ws, turns)
+	}
 	// THE RECORD RUNS AS THE LOCK IS RELEASED (storework.go), so its outcome
 	// is read after it.
 	r.mu.Unlock()
@@ -303,7 +310,10 @@ func (r *resolver) HoldTurns(ws ids.WorkspaceID, turns []ids.TurnID) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	for _, turn := range turns {
 		s.rollingBack[turn] = true
 	}
@@ -317,7 +327,11 @@ func (r *resolver) ReleaseTurns(ws ids.WorkspaceID, turns []ids.TurnID) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.releaseTurnsLocked(r.state(ws), ws, turns)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
+	r.releaseTurnsLocked(s, ws, turns)
 }
 
 // releaseTurnsLocked is ReleaseTurns under the resolver's lock.
@@ -353,7 +367,10 @@ func (r *resolver) WithholdDrawnTurns(ws ids.WorkspaceID, turns []ids.TurnID) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	cut := map[ids.TurnID]bool{}
 	for _, turn := range turns {
 		cut[turn] = s.rollingBack[turn]
@@ -501,7 +518,7 @@ func (r *resolver) rolledBackRow(s *wsState, f *feedState, row *frontendv1.FeedR
 
 // restoreRolledBack loads the workspace's rolled-back turns when a process
 // first builds its feed state, before any row is drawn.
-func (r *resolver) restoreRolledBack(s *wsState, primed *primedWorkspace) {
+func (r *resolver) restoreRolledBack(s *wsState, primed *primedBirth) {
 	if r.deps.RolledBack == nil {
 		return
 	}

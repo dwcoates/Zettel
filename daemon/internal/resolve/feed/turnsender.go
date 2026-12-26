@@ -33,7 +33,11 @@ func (r *resolver) SenderTurn(ws ids.WorkspaceID, turn ids.TurnID, sender *ids.W
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.state(ws).senderTurn(turn, sender)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
+	s.senderTurn(turn, sender)
 	if sender != nil {
 		r.logger(ws).Debug("daemon.feed.turn_sender", "the feed took the workspace that sent a turn's prompt", dlog.Context{
 			"turn": string(turn), "sent_by": string(*sender)})
@@ -59,7 +63,15 @@ func (r *resolver) PromptHeader(ws ids.WorkspaceID, turn ids.TurnID, origin conv
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.promptHeader(r.state(ws), turn, origin)
+	s, ok := r.factState(ws)
+	if !ok {
+		// AS A WORKSPACE WITH NO RECORDED SENDER ANSWERS (promptHeader).
+		if origin != conversationv1.PromptOrigin_PROMPT_ORIGIN_AGENT_SENT {
+			return nil
+		}
+		return receivedFromWorkspace(unnamedWorkspaceSender, false)
+	}
+	return r.promptHeader(s, turn, origin)
 }
 
 // promptHeader is PromptHeader with r.mu held.
@@ -143,8 +155,24 @@ func (r *resolver) SentPrompt(sender ids.WorkspaceID, recipient, key string, sai
 	r.prime(sender)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(sender)
-	root := feedid.Feed{Root: true}
+	at := placement{feed: feedid.Feed{Root: true}, pin: pinSettle}
+	s, ok := r.stateOf(sender)
+	if !ok {
+		r.recordLateSent(sender, at, func(s *wsState) *frontendv1.FeedRow {
+			return r.sentRow(s, recipient, key, said, fate)
+		})
+		return
+	}
+	row := r.sentRow(s, recipient, key, said, fate)
+	r.logger(sender).Debug("daemon.feed.sent_prompt",
+		"a prompt this workspace's agent sent another workspace was drawn as its sent row",
+		dlog.Context{"recipient": recipient, "idempotency_key": key, "queued": fate.Queued, "refused": fate.Refused != nil})
+	var written bool
+	r.upsertDurable(s, at, row, &written)
+}
+
+// sentRow composes SentPrompt's row for sender S. Called with r.mu held.
+func (r *resolver) sentRow(s *wsState, recipient, key string, said *conversationv1.UserSaid, fate SentFate) *frontendv1.FeedRow {
 	prompt := &frontendv1.FeedAgentPrompt{
 		Address: sentToPeerSession(recipient, &frontendv1.FeedAgentPromptAddressPeerSession{
 			Recipient: &frontendv1.FeedAgentPromptAddressPeerSession_Workspace{Workspace: &frontendv1.FeedAgentPromptAddressPeerSessionWorkspace{}},
@@ -159,13 +187,8 @@ func (r *resolver) SentPrompt(sender ids.WorkspaceID, recipient, key string, sai
 	case fate.Queued:
 		prompt.Delivery = &frontendv1.FeedAgentPrompt_QueuedToLive{QueuedToLive: &frontendv1.FeedAgentPromptQueuedToLive{}}
 	}
-	row := &frontendv1.FeedRow{
-		Id:  r.rowID(sender, root, feedid.RowKey{Kind: feedid.KindPrompt, ID: key, Sub: "sent"}),
+	return &frontendv1.FeedRow{
+		Id:  r.rowID(s.id, feedid.Feed{Root: true}, feedid.RowKey{Kind: feedid.KindPrompt, ID: key, Sub: "sent"}),
 		Row: &frontendv1.FeedRow_AgentPrompt{AgentPrompt: prompt},
 	}
-	r.logger(sender).Debug("daemon.feed.sent_prompt",
-		"a prompt this workspace's agent sent another workspace was drawn as its sent row",
-		dlog.Context{"recipient": recipient, "idempotency_key": key, "queued": fate.Queued, "refused": fate.Refused != nil})
-	var written bool
-	r.upsertDurable(s, placement{feed: root, pin: pinSettle}, row, &written)
 }

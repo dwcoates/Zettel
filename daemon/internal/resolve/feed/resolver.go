@@ -18,7 +18,6 @@ import (
 	"zettel/daemon/internal/feedorder"
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/inflight"
-	"zettel/daemon/internal/keyedmutex"
 	"zettel/daemon/internal/latestmodel"
 	"zettel/daemon/internal/paint"
 	"zettel/daemon/internal/publish"
@@ -45,6 +44,10 @@ type resolver struct {
 	// primes is each workspace's facts read off the mutex (prime.go), keyed
 	// by workspace: a sync.Map, because it is read and filled without mu.
 	primes sync.Map
+	// released is the mark of each workspace another daemon serves for good
+	// (release.go), keyed by workspace: a sync.Map, because prime reads it
+	// without mu. It is written under mu.
+	released sync.Map
 	// names is every workspace's display name read off the mutex
 	// (names.go), keyed by workspace.
 	names sync.Map
@@ -55,9 +58,6 @@ type resolver struct {
 	tokenSeq uint64
 	// loggers caches each workspace's resolved durable logger.
 	loggers map[ids.WorkspaceID]dlog.Logger
-	// loads serializes each workspace's page loads across the read they make
-	// off mu (book.go loadMu).
-	loads keyedmutex.Set[ids.WorkspaceID]
 	// held is each workspace's held section accumulation (held.go). It lives
 	// here rather than on wsState so a bind's reset, which empties the feed,
 	// keeps what the prompt queue and the merge orchestrator still hold.
@@ -803,6 +803,10 @@ func (r *resolver) logger(ws ids.WorkspaceID) dlog.Logger {
 	if l, ok := r.loggers[ws]; ok {
 		return l
 	}
+	// A RELEASED WORKSPACE HAS NO PRIMED ENTRY, and its logger is not cached.
+	if r.isReleased(ws) {
+		return r.releasedLogger(ws)
+	}
 	entry := r.primedFor(ws)
 	entry.mu.Lock()
 	l, keep := entry.log, entry.logCached
@@ -813,24 +817,30 @@ func (r *resolver) logger(ws ids.WorkspaceID) dlog.Logger {
 	return l
 }
 
-// state resolves a workspace's state, creating it on first sight.
-func (r *resolver) state(ws ids.WorkspaceID) *wsState {
+// stateOf resolves a workspace's state, creating it on first sight. IT IS THE
+// ONE PLACE STATE IS BORN, so it is where a released workspace is refused:
+// false, and nothing is created. A caller takes the state through frameState
+// or factState, which record the refusal (release.go).
+func (r *resolver) stateOf(ws ids.WorkspaceID) (*wsState, bool) {
 	s, ok := r.workspaces[ws]
 	if ok {
 		r.logger(ws).Debug("daemon.feed.row_decision", "selected a feed row condition: ok", dlog.Context{"function": "feed", "condition": "ok"})
-		return s
+		return s, true
+	}
+	if r.isReleased(ws) {
+		return nil, false
 	}
 	// THE RESTORES INSTALL WHAT PRIME READ (prime.go): nothing is read here,
-	// under the mutex.
-	entry := r.primedFor(ws)
+	// under the mutex, and the entry keeps none of it.
+	birth := r.primedFor(ws).takeBirth(ws)
 	s = newWSState(ws, r.deps.Now())
 	r.workspaces[ws] = s
-	r.restoreDurable(s, entry)
-	r.restoreRolledBack(s, entry)
-	r.restoreSignedIn(s, entry)
-	r.restoreReconnected(s, entry)
-	r.restoreOpenTurns(s, entry)
-	return s
+	r.restoreDurable(s, birth)
+	r.restoreRolledBack(s, birth)
+	r.restoreSignedIn(s, birth)
+	r.restoreReconnected(s, birth)
+	r.restoreOpenTurns(s, birth)
+	return s, true
 }
 
 // newWSState is the ONE place a workspace's feed state is born, so a workspace
@@ -1464,30 +1474,43 @@ func (r *resolver) followQuiet(quiet bool) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for ws, s := range r.workspaces {
-		released := 0
-		for _, f := range s.feeds {
-			held := parentsFirst(f.quietHeld, f.quietSlot)
-			f.quietHeld, f.quietSlot = nil, nil
-			for _, pub := range held {
-				if row := pub.Row; row != nil {
-					if _, stands := f.rows[row.GetId().GetValue()]; row.GetRemoved() == nil && !stands {
-						continue
-					}
-				}
-				if r.withheldPublication(s, f, *pub) {
+	for _, s := range r.workspaces {
+		r.resyncQuiet(s)
+	}
+	// A RELEASED WORKSPACE'S OPEN TAILS are owed what was held for them too.
+	r.released.Range(func(_, mark any) bool {
+		if s := mark.(*releasedWorkspace).draining; s != nil {
+			r.resyncQuiet(s)
+		}
+		return true
+	})
+}
+
+// resyncQuiet hands S's tails each of its feeds' held publications, a parent's
+// before its children's. Called with r.mu held.
+func (r *resolver) resyncQuiet(s *wsState) {
+	released := 0
+	for _, f := range s.feeds {
+		held := parentsFirst(f.quietHeld, f.quietSlot)
+		f.quietHeld, f.quietSlot = nil, nil
+		for _, pub := range held {
+			if row := pub.Row; row != nil {
+				if _, stands := f.rows[row.GetId().GetValue()]; row.GetRemoved() == nil && !stands {
 					continue
 				}
-				for sub := range f.subs {
-					sub.Enqueue(*pub)
-				}
-				released++
 			}
+			if r.withheldPublication(s, f, *pub) {
+				continue
+			}
+			for sub := range f.subs {
+				sub.Enqueue(*pub)
+			}
+			released++
 		}
-		if released > 0 {
-			r.logger(ws).Debug("daemon.feed.quiet_resync", "the lid opened; the feed's tails were handed each held row at its current state",
-				dlog.Context{"released": released})
-		}
+	}
+	if released > 0 {
+		r.logger(s.id).Debug("daemon.feed.quiet_resync", "the lid opened; the feed's tails were handed each held row at its current state",
+			dlog.Context{"released": released})
 	}
 }
 
@@ -1685,7 +1708,10 @@ func (r *resolver) SetOutputAddress(ws ids.WorkspaceID, addr *sessionwatcher.Out
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	s.address = addr
 	target := "root"
 	if addr != nil {
@@ -1719,7 +1745,10 @@ func (r *resolver) UpsertAtTurnAddress(ws ids.WorkspaceID, turn ids.TurnID, key 
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	at := r.outputPlacement(s, &turn)
 	row.Id = r.rowID(ws, at.feed, key)
 	r.logger(ws).Debug("daemon.feed.synthesized_at_turn_address",
@@ -1733,7 +1762,10 @@ func (r *resolver) UpsertSynthesized(ws ids.WorkspaceID, feed feedid.Feed, row *
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	r.logger(ws).Debug("daemon.feed.synthesized",
 		"a daemon-synthesized row was upserted",
 		dlog.Context{"feed": r.feedKey(ws, feed), "row": row.GetId().GetValue()})
@@ -1748,11 +1780,17 @@ func (r *resolver) UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *fron
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	at := placement{feed: feed, pin: pinSettle}
+	s, ok := r.stateOf(ws)
+	if !ok {
+		r.recordLate(ws, "UpsertDurable", at, row)
+		written = r.deps.DurableRows != nil
+		return
+	}
 	r.logger(ws).Debug("daemon.feed.durable",
 		"a durable daemon-synthesized row was upserted",
 		dlog.Context{"feed": r.feedKey(ws, feed), "row": row.GetId().GetValue()})
-	r.upsertDurable(s, placement{feed: feed, pin: pinSettle}, row, &written)
+	r.upsertDurable(s, at, row, &written)
 	return
 }
 
@@ -1765,11 +1803,17 @@ func (r *resolver) UpsertDurableAt(ws ids.WorkspaceID, feed feedid.Feed, row *fr
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	placed := placement{feed: feed, moment: at}
+	s, ok := r.stateOf(ws)
+	if !ok {
+		r.recordLate(ws, "UpsertDurableAt", placed, row)
+		written = r.deps.DurableRows != nil
+		return
+	}
 	r.logger(ws).Debug("daemon.feed.durable",
 		"a durable daemon-synthesized row was upserted at a moment of its own",
 		dlog.Context{"feed": r.feedKey(ws, feed), "row": row.GetId().GetValue(), "at_ms": at.UnixMilli()})
-	r.upsertDurable(s, placement{feed: feed, moment: at}, row, &written)
+	r.upsertDurable(s, placed, row, &written)
 	return
 }
 
@@ -1781,11 +1825,17 @@ func (r *resolver) UpsertDurablePinned(ws ids.WorkspaceID, feed feedid.Feed, row
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	at := placement{feed: feed, pin: pinDraw}
+	s, ok := r.stateOf(ws)
+	if !ok {
+		r.recordLate(ws, "UpsertDurablePinned", at, row)
+		written = r.deps.DurableRows != nil
+		return
+	}
 	r.logger(ws).Debug("daemon.feed.durable",
 		"a durable daemon-synthesized row was upserted pinned",
 		dlog.Context{"feed": r.feedKey(ws, feed), "row": row.GetId().GetValue()})
-	r.upsertDurable(s, placement{feed: feed, pin: pinDraw}, row, &written)
+	r.upsertDurable(s, at, row, &written)
 	return
 }
 
@@ -1794,7 +1844,11 @@ func (r *resolver) PublishedRow(ws ids.WorkspaceID, feed feedid.Feed, id *fronte
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	row, found := r.feed(r.state(ws), feed).rows[id.GetValue()]
+	s, ok := r.factState(ws)
+	if !ok {
+		return nil, false
+	}
+	row, found := r.feed(s, feed).rows[id.GetValue()]
 	return row, found
 }
 
@@ -1808,33 +1862,54 @@ func (r *resolver) PublishedRow(ws ids.WorkspaceID, feed feedid.Feed, id *fronte
 // the lock is released, after the read, by the same caller before it
 // returns. Every caller draws it last in its hold.
 //
-// WRITTEN is told whether the row had to be written (recordDurable). It is
+// WRITTEN is told whether the row had to be written (encodeDurable). It is
 // set by the time the caller's hold is released and its queued work has run,
 // so a caller hands its own named result and returns it bare.
+//
+// THE READ, THE DRAW AND THE WRITE ARE THEN ONE STEP of the store queue, so
+// no later publication of the row, and no release of its workspace, runs
+// between them: a write queued behind either could put this row over a newer
+// one. A workspace released since the caller's hold has its row recorded
+// alone (latewrites.go).
 func (r *resolver) upsertDurable(s *wsState, at placement, row *frontendv1.FeedRow, written *bool) {
 	f, id := r.feed(s, at.feed), row.GetId().GetValue()
 	if _, seen := f.rank[id]; seen || r.deps.DurableRows == nil || at.inherit != nil {
-		*written = r.drawDurable(s, at, row)
+		write, needed := r.drawDurable(s, at, row)
+		*written = needed
+		r.queueDurable(write)
 		return
 	}
 	ws := s.id
 	r.afterUnlock(func(hold storeHold) {
 		var read rankRead
 		read.plane, read.key, read.found, read.err = r.deps.DurableRows.DurableFeedRowRank(context.Background(), ws, id)
+		var write *durableWrite
+		released := false
 		hold.settle(func() {
-			s := r.state(ws)
+			s, ok := r.stateOf(ws)
+			if !ok {
+				released = true
+				return
+			}
 			placed := at
 			if _, seen := r.feed(s, at.feed).rank[id]; !seen {
 				placed = r.recordedRank(s, r.feed(s, at.feed), id, at, read)
 			}
-			*written = r.drawDurable(s, placed, row)
+			write, *written = r.drawDurable(s, placed, row)
 		})
+		if released {
+			r.recordReleased(hold, ws, "upsertDurable", r.lateRow(at, row))
+			*written = true
+			return
+		}
+		write.run(nil)
 	})
 }
 
-// drawDurable publishes durable ROW at AT and records it, answering whether it
-// had to be written (recordDurable). Called with r.mu held.
-func (r *resolver) drawDurable(s *wsState, at placement, row *frontendv1.FeedRow) bool {
+// drawDurable publishes durable ROW at AT and answers its record's write,
+// which the caller runs or queues, and whether the row had to be written
+// (encodeDurable). Called with r.mu held.
+func (r *resolver) drawDurable(s *wsState, at placement, row *frontendv1.FeedRow) (*durableWrite, bool) {
 	// A MERGE HEAD'S FOLD IS SETTLED HERE, AND ONLY IN mergefold.go.
 	r.settleMergeFold(s, at.feed, row)
 	f, id := r.feed(s, at.feed), row.GetId().GetValue()
@@ -1845,7 +1920,7 @@ func (r *resolver) drawDurable(s *wsState, at placement, row *frontendv1.FeedRow
 	if seen && feedorder.IsPin(prior.key) && f.rank[id].key != prior.key {
 		settledFrom = prior.key
 	}
-	return r.recordDurable(s, at.feed, id, settledFrom)
+	return r.encodeDurable(s, at.feed, id, settledFrom)
 }
 
 // UpsertCommandPanel mints a NON-DURABLE root-feed row carrying a recognized
@@ -1854,7 +1929,10 @@ func (r *resolver) UpsertCommandPanel(ws ids.WorkspaceID, panel *frontendv1.Feed
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return nil
+	}
 	root := feedid.Feed{Root: true}
 	id := r.synthID(s, root)
 	row := &frontendv1.FeedRow{Id: id, Row: &frontendv1.FeedRow_CommandPanel{CommandPanel: panel}}
@@ -1870,7 +1948,10 @@ func (r *resolver) UpsertCommandRefused(ws ids.WorkspaceID, command, reason stri
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return nil
+	}
 	root := feedid.Feed{Root: true}
 	id := r.synthID(s, root)
 	refused := &frontendv1.FeedCommandRefused{
@@ -1903,7 +1984,10 @@ func (r *resolver) RetireRow(ws ids.WorkspaceID, feed feedid.Feed, id *frontendv
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	removed := r.retire(s, feed, id.GetValue())
 	r.logger(ws).Debug("daemon.feed.retire_row",
 		"a row was retired from its feed",
@@ -1915,7 +1999,10 @@ func (r *resolver) StandingFor(ws ids.WorkspaceID, id *frontendv1.FeedId) (*conv
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return nil, false
+	}
 	standing, ok := s.standing[id.GetValue()]
 	return standing, ok
 }
@@ -1930,7 +2017,10 @@ func (r *resolver) ServedPermission(ws ids.WorkspaceID, ask string) (*conversati
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return nil, nil, false
+	}
 	state, ok := s.permissionRows[ask]
 	if !ok {
 		r.logger(ws).Debug("daemon.feed.row_decision", "selected a feed row condition: !ok", dlog.Context{"function": "feed", "condition": "!ok"})
@@ -1946,7 +2036,10 @@ func (r *resolver) ServedQuestion(ws ids.WorkspaceID, ask string) (*conversation
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return nil, nil, false
+	}
 	state, ok := s.questionAsks[ask]
 	if !ok {
 		r.logger(ws).Debug("daemon.feed.row_decision", "selected a feed row condition: !ok", dlog.Context{"function": "feed", "condition": "!ok"})
@@ -1960,7 +2053,10 @@ func (r *resolver) MintSubFeedHead(ws ids.WorkspaceID, head *frontendv1.FeedId, 
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	r.mintSubFeed(s, head, headFeed, sub, label)
 }
 

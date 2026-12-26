@@ -1529,6 +1529,9 @@ func (s *server) LoadPageInEditor(
 	}
 	heard := s.pushLoadPageRequested(subject.Record.ID)
 	if heard == 0 {
+		if cerr, late := s.overtaken(subject, rpc, resp); late {
+			return answer(resp, cerr)
+		}
 		subject.Log.Warn(rpc, "no host stream holds the workspace, so no editor loads its page", nil)
 		resp.Result = &zettelv1.LoadPageInEditorResponse_Error{Error: &zettelv1.LoadPageInEditorError{
 			Cause: &zettelv1.LoadPageInEditorError_NoEditor{NoEditor: &zettelv1.LoadPageInEditorNoEditor{}},

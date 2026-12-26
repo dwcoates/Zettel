@@ -127,13 +127,19 @@ func (s *server) AskAboutResponse(
 	}
 	ws := subject.Record.ID
 	row := req.Msg.GetRow()
-	if _, ok := s.deps.Feed.CardText(ws, row); !ok {
+	if _, ok := s.deps.Feed.CardText(ws, row); !ok && !s.isReleased(ws) {
 		return answer(resp, s.refuse(subject.Log, rpc, resp, refusal{
 			Arm:    "not_a_card",
 			Reason: fmt.Sprintf("the row %q is no card on any of this workspace's feeds", row.GetValue()),
 		}))
 	}
 	change := s.questions.toggle(ws, row)
+	if s.lateChange(opResponseQuestion, ws) {
+		// The release already took what stood; what this toggle left goes too,
+		// and the question is the successor's to ask.
+		s.questions.take(ws)
+		return answer(resp, s.refuse(subject.Log, rpc, resp, s.transferringAway(ws)))
+	}
 	success := &zettelv1.AskAboutResponseSuccess{}
 	switch change {
 	case questionAsked, questionMoved:
@@ -252,6 +258,9 @@ func (s *server) submitQuestion(
 	s.questionTaken(subject.Log, ws)
 	card, ok := s.deps.Feed.CardText(ws, row)
 	if !ok {
+		if cerr, late := s.submitOvertaken(subject, resp); late {
+			return answer(resp, cerr)
+		}
 		// THE ASKED CARD IS GONE (a rollback took it): the prompt is
 		// refused rather than asked unquoted, which would answer a question
 		// about nothing the person can see.

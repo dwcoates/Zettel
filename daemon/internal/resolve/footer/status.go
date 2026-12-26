@@ -621,17 +621,40 @@ func (r *resolver) awaitingFree(s *wsState) *frontendv1.FooterSubStatusMergingAw
 		out.OtherWorkspace = s.merge.AwaitOtherName
 		awaited = r.states[s.merge.AwaitOther]
 		if awaited == nil {
+			awaited = r.remnants[s.merge.AwaitOther]
+		}
+		if awaited == nil {
 			return out
 		}
 	}
-	out.TurnInFlight = awaited.turn != nil
-	if awaited.liveWorkSeen {
-		out.Subagents = uint32(len(awaited.liveWork.Agents))
-		out.Shells = uint32(len(awaited.liveWork.Shells))
-		out.Monitors = uint32(len(awaited.liveWork.Monitors))
-		out.Pending = uint32(len(awaited.liveWork.Pending))
-	}
+	work := awaited.workInForce()
+	out.TurnInFlight = work.turnInFlight
+	out.Subagents, out.Shells = work.subagents, work.shells
+	out.Monitors, out.Pending = work.monitors, work.pending
 	return out
+}
+
+// workCounts is what a merge waiting for a workspace to fall free draws of it:
+// whether a turn is in flight, and how much of each kind of live work it has.
+type workCounts struct {
+	turnInFlight                         bool
+	subagents, shells, monitors, pending uint32
+}
+
+// workInForce counts S's work, or answers the counts S was released with
+// (remnantLocked).
+func (s *wsState) workInForce() workCounts {
+	if s.releasedWork != nil {
+		return *s.releasedWork
+	}
+	work := workCounts{turnInFlight: s.turn != nil}
+	if s.liveWorkSeen {
+		work.subagents = uint32(len(s.liveWork.Agents))
+		work.shells = uint32(len(s.liveWork.Shells))
+		work.monitors = uint32(len(s.liveWork.Monitors))
+		work.pending = uint32(len(s.liveWork.Pending))
+	}
+	return work
 }
 
 // mergeWaitingOnUser draws a merge held on the user, or nil when it is not.

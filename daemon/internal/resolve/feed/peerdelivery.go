@@ -160,14 +160,23 @@ func (r *resolver) deliveryWorkspaceName(id string, end deliveryEnd, from ids.Wo
 }
 
 // workspaceOfSession is the workspace whose main agent is SESSION, "" when the
-// session watcher has named it for none. Called with r.mu held.
+// session watcher has named it for none. A released workspace still answers
+// for its session (release.go), so another workspace's row naming it is not
+// drawn unresolved for the release. Called with r.mu held.
 func (r *resolver) workspaceOfSession(session string) ids.WorkspaceID {
 	for ws, s := range r.workspaces {
 		if s.mainAgent == session {
 			return ws
 		}
 	}
-	return ""
+	var found ids.WorkspaceID
+	r.released.Range(func(ws, mark any) bool {
+		if mark.(*releasedWorkspace).mainAgent == session {
+			found = ws.(ids.WorkspaceID)
+		}
+		return found == ""
+	})
+	return found
 }
 
 // workspaceName is WS's display name, the one the sidebar draws: the other end
@@ -241,7 +250,15 @@ func (r *resolver) askDelivery(id string, d *peerDelivery, from ids.WorkspaceID)
 func (r *resolver) answerDelivery(id string, from ids.WorkspaceID, ends PeerDeliveryEnds, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	d := r.delivery(id)
+	d, ok := r.deliveries[id]
+	if !ok {
+		// EVERY WORKSPACE A ROW OF IT WAS DRAWN IN WAS RELEASED while the store
+		// was asked (release.go): no row is left to name an end.
+		r.logger(from).Debug("daemon.feed.peer_delivery_answer_unwanted",
+			"the store answered for a cross-session message no row here is drawn for any more; the answer is dropped",
+			dlog.Context{"delivery_id": id})
+		return
+	}
 	if errors.Is(err, ErrNoHistorySource) {
 		// NO SHIM TO ASK IS NO FAILURE: the workspace's shim is not up (a
 		// hibernated workspace). The rows stay unresolved, and the next row of

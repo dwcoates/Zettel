@@ -526,6 +526,12 @@ type Deps struct {
 	// the daemon that released the workspace writes no more of its rows, and
 	// no watch of this daemon has delivered a row under one yet. Required.
 	TakeFeedRows func(ws ids.WorkspaceID)
+	// ReleaseWorkspace drops what this daemon holds for a workspace whose
+	// transfer is FINAL: the successor's adoption landed, or the workspace was
+	// surrendered to it. Nothing takes the workspace back after either
+	// (handedForGood), and nothing before it calls this, so what a take-back
+	// draws from is always whole. It is called once per workspace. Required.
+	ReleaseWorkspace func(ws ids.WorkspaceID)
 	// FactsSettled declares a workspace's own facts established
 	// (sidebar.Resolver.SettleFacts), each by the event that establishes them:
 	// an adoption once the rest of it, past ownership, has run; a session the
@@ -1148,6 +1154,9 @@ func New(deps Deps) (Controller, error) {
 	}
 	if deps.TakeFeedRows == nil {
 		return nil, errors.New("rollout: the feed rows' taking is required; a workspace claimed without it lacks the rows its other daemon drew")
+	}
+	if deps.ReleaseWorkspace == nil {
+		return nil, errors.New("rollout: the release of a handed-over workspace is required; an outgoing daemon that keeps every workspace's views holds them for as long as its last one is busy")
 	}
 	if deps.FactsSettled == nil {
 		return nil, errors.New("rollout: the facts-settled declaration is required; a successor must not draw an adopted row from facts it has not taken")

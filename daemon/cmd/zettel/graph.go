@@ -1498,8 +1498,10 @@ func buildGraph(ctx context.Context, p process) (*graph, error) {
 		BringingUp:              path.BringingUp,
 		Replacing:               path.Replacing,
 		TakeFeedRows:            feedResolver.TakeDurableRows,
-		FactsSettled:            sidebarResolver.SettleFacts,
-		OweFacts:                sidebarResolver.OweFacts,
+		ReleaseWorkspace: releaseInOrder(fleet.ReleaseWorkspace, pushes.ReleaseWorkspace,
+			footerResolver.ReleaseWorkspace, topbarResolver.ReleaseWorkspace, chatService.ReleaseWorkspace, feedResolver.ReleaseWorkspace),
+		FactsSettled: sidebarResolver.SettleFacts,
+		OweFacts:     sidebarResolver.OweFacts,
 		// THE FOLDS' STAND-DOWNS ARE DERIVED AGAIN once this daemon owns what
 		// it serves: their waits lived in the previous daemon's memory alone.
 		// The drain controller is built after this one, so it is read at the

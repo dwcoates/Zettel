@@ -29,15 +29,40 @@ type webReveal struct {
 	pending *frontendv1.FeedId
 }
 
-// webRevealOf answers ws's reveal state, minting it on first use. The caller
-// holds webRevealsMu.
+// webRevealOf answers ws's reveal state, minting it on first use. A released
+// workspace whose state went is answered a retired one, kept nowhere, as
+// perWorkspace answers its topics. The caller holds webRevealsMu.
 func (s *server) webRevealOf(ws ids.WorkspaceID) *webReveal {
 	r, ok := s.webReveals[ws]
-	if !ok {
-		r = &webReveal{}
-		s.webReveals[ws] = r
+	if ok {
+		return r
 	}
+	r = &webReveal{}
+	if s.isReleased(ws) {
+		r.events.RetireWhenIdle(func() {})
+		return r
+	}
+	s.webReveals[ws] = r
 	return r
+}
+
+// releaseReveals drops ws's pending reveal, which its successor's page is
+// asked for itself, and its events with their last subscriber.
+func (s *server) releaseReveals(ws ids.WorkspaceID) {
+	s.webRevealsMu.Lock()
+	r, ok := s.webReveals[ws]
+	if ok {
+		r.pending = nil
+	}
+	s.webRevealsMu.Unlock()
+	if !ok {
+		return
+	}
+	r.events.RetireWhenIdle(func() {
+		s.webRevealsMu.Lock()
+		defer s.webRevealsMu.Unlock()
+		delete(s.webReveals, ws)
+	})
 }
 
 // revealRow asks ws's page to reveal ROW: emitted to every stream listening,
@@ -47,13 +72,19 @@ func (s *server) revealRow(log dlog.Logger, ws ids.WorkspaceID, row *frontendv1.
 	s.webRevealsMu.Lock()
 	r := s.webRevealOf(ws)
 	listening := r.events.Subscribers() > 0
-	if listening {
+	late := !listening && s.isReleased(ws)
+	switch {
+	case listening:
 		r.pending = nil
 		r.events.Emit(row)
-	} else {
+	case !late:
 		r.pending = row
 	}
 	s.webRevealsMu.Unlock()
+	if late {
+		log.Info(op, "the workspace is another daemon's for good and no page of it is left here; the row is not revealed", dlog.Context{"row": row.GetValue()})
+		return
+	}
 	if listening {
 		log.Info(op, "asked the workspace's page to reveal a row", dlog.Context{"row": row.GetValue()})
 		return

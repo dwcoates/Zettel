@@ -85,11 +85,15 @@ func (s *server) watchResponseHighlight(ctx context.Context, ws ids.WorkspaceID)
 }
 
 // setResponseHighlight holds HIGHLIGHT for WS, or clears it when HIGHLIGHT is
-// nil, and publishes the state it leaves.
+// nil, and publishes the state it leaves. Nothing changes for a released
+// workspace, whose highlight is its successor's.
 func (s *server) setResponseHighlight(ws ids.WorkspaceID, highlight *responseHighlight) {
 	topic := s.responseHighlightTopic(ws)
 	s.highlights.mu.Lock()
 	defer s.highlights.mu.Unlock()
+	if s.lateChange("daemon.server.response_highlight", ws) {
+		return
+	}
 	s.highlights.set(ws, highlight)
 	if highlight == nil {
 		topic.Publish(feedHighlightNone())
@@ -154,18 +158,29 @@ func (s *server) SelectResponseText(
 	highlighted := req.Msg.GetSelection().GetHighlighted()
 	if highlighted == nil {
 		s.setResponseHighlight(ws, nil)
+		if cerr, late := s.overtaken(subject, rpc, resp); late {
+			return answer(resp, cerr)
+		}
 		subject.Log.Debug(rpc, "the response highlight was cleared", nil)
 		resp.Result = &zettelv1.SelectResponseTextResponse_Success{Success: &zettelv1.SelectResponseTextSuccess{}}
 		return connect.NewResponse(resp), nil
 	}
 	row := highlighted.GetRow()
-	if _, ok := s.deps.Feed.RevisableFinalResponse(ws, row); !ok {
+	_, revisable := s.deps.Feed.RevisableFinalResponse(ws, row)
+	if revisable {
+		s.setResponseHighlight(ws, &responseHighlight{row: row, words: highlighted.GetWords()})
+	}
+	// A HIGHLIGHT THAT MET THE RELEASE IS THE SUCCESSOR'S, whether the feed had
+	// let the row go already or the highlight was not kept.
+	if cerr, late := s.overtaken(subject, rpc, resp); late {
+		return answer(resp, cerr)
+	}
+	if !revisable {
 		return answer(resp, s.refuse(subject.Log, rpc, resp, refusal{
 			Arm:    "not_a_final_response",
 			Reason: fmt.Sprintf("the row %q is not a settled final response of this workspace's root feed", row.GetValue()),
 		}))
 	}
-	s.setResponseHighlight(ws, &responseHighlight{row: row, words: highlighted.GetWords()})
 	subject.Log.Debug(rpc, "words of a final response were highlighted; the next prompt revises it", dlog.Context{
 		"row": row.GetValue(), "words": len(highlighted.GetWords()),
 	})
@@ -225,6 +240,9 @@ func (s *server) submitRevision(
 	err := s.handRevision(ctx, subject, held, req.GetIdempotencyKey(), req.GetSaid())
 	switch {
 	case errors.Is(err, revision.ErrNotRevisable):
+		if cerr, late := s.submitOvertaken(subject, resp); late {
+			return answer(resp, cerr)
+		}
 		// THE HIGHLIGHTED RESPONSE IS GONE (a rollback took it, a reload
 		// dropped it): the prompt is refused rather than delivered as a turn
 		// the user did not mean to send.

@@ -104,6 +104,40 @@ func TestAnswerPermissionRefusesAnAskThatIsNotStanding(t *testing.T) {
 	asRefusal(t, err, ArmUnservedAnswer)
 }
 
+// TestAnAnswerWhoseCardWentWithTheTransferIsTheSuccessors pins an answer whose
+// workspace is handed over as its card is looked up: the card is gone because
+// the workspace is, so the answer is refused transferring_away.
+func TestAnAnswerWhoseCardWentWithTheTransferIsTheSuccessors(t *testing.T) {
+	cases := []struct {
+		name   string
+		answer func(f *fixture) error
+	}{
+		{"a permission", func(f *fixture) error {
+			return f.verbs.AnswerPermission(context.Background(), "w1", permissionAnswer("ask-1", allowedOnce()))
+		}},
+		{"a question", func(f *fixture) error {
+			return f.verbs.AnswerQuestion(context.Background(), "w1", questionAnswer("q-1", selection("pick one", "a")))
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			// Arrange.
+			f := newFixture(t)
+			f.workspace("w1", t.TempDir())
+			f.cards.onAskRead = func() { f.owner.standing = StandingTransferringAway }
+
+			// Act.
+			err := tc.answer(f)
+
+			// Assert.
+			asRefusal(t, err, ArmTransferringAway)
+			if len(f.shim.answers) != 0 {
+				t.Fatalf("delivered answers = %+v, want none", f.shim.answers)
+			}
+		})
+	}
+}
+
 func TestAnswerPermissionRefusesAllowStandingWithNoOffer(t *testing.T) {
 	// Arrange: granting a standing permission the vendor never offered would
 	// write a rule the user was never shown.

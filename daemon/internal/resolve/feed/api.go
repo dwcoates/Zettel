@@ -48,6 +48,8 @@ import (
 //	ErrHistoryUnavailable → LoadFeedThroughError.history_unavailable; OpenFeed
 //	                        and GetFeedPage have no arm for it and answer a
 //	                        transport error (book.go)
+//	ErrReleased → a transport error, on every read (release.go): the workspace
+//	              is another daemon's
 //
 // `feed_undecodable` is deliberately NOT produced here: the server decodes a
 // FeedId before it reaches this package, so a value that does not decode never
@@ -216,6 +218,17 @@ type Resolver interface {
 	// carries. reset.go states exactly what is dropped and what is kept.
 	ResetWorkspace(ws ids.WorkspaceID, because string)
 
+	// ReleaseWorkspace drops everything the feed holds for a workspace another
+	// daemon now serves for good. IT IS ONE WAY: no call brings the workspace
+	// back in this process. The caller guarantees that the workspace can no
+	// longer be taken back and that its session watcher is closed. A tail still
+	// open keeps its stream and is sent no removals; no new tail or page starts
+	// (ErrReleased). Durable rows stay recorded, and a durable row upserted
+	// later is recorded for the serving daemon and drawn nowhere here
+	// (latewrites.go). release.go states what goes, what is kept, and how each
+	// other later call is refused.
+	ReleaseWorkspace(ws ids.WorkspaceID)
+
 	// OnClearReceived draws a /clear's cleared divider the moment the daemon
 	// accepts it, BEFORE the shim round-trip: the red bar and the cleared feed
 	// appear instantly, and the shim's later ContextCut confirms the same row in
@@ -253,7 +266,7 @@ type Resolver interface {
 	//
 	// It answers whether the row had to be written. FALSE is a row that
 	// stands recorded exactly as it was drawn: nothing was published and
-	// nothing was written (recordDurable).
+	// nothing was written (encodeDurable).
 	UpsertDurable(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedRow) bool
 	// UpsertDurableAt is UpsertDurable for a row whose place is A MOMENT OF
 	// ITS OWN, never when it was first drawn: a row first drawn here, and
@@ -337,7 +350,8 @@ type Resolver interface {
 	// target) — the ask a user's typed send answers.
 	StandingAsk(ws ids.WorkspaceID, target *feedid.Ref) (StandingAsk, bool)
 	// HostAsk answers the root feed's oldest standing ask as the host view
-	// carries it (zettel.v1.HostWorkspace.ask), nil when none stands. It
+	// carries it (zettel.v1.HostWorkspace.ask), nil when none stands; a
+	// released workspace keeps answering the ask that stood at its release. It
 	// never takes the feed's lock, so the host view's composition can read it
 	// from anywhere (hostask.go).
 	HostAsk(ws ids.WorkspaceID) *zettelv1.HostAsk
@@ -381,7 +395,8 @@ type Resolver interface {
 	AnsweredSince(ws ids.WorkspaceID, at time.Time) bool
 	// RollBackTurns removes turns from the feed for good (rollback.go). The
 	// removal always happens; an error says only that recording it durably
-	// failed, already logged and raised.
+	// failed, already logged and raised. A released workspace's turns are
+	// recorded all the same (latewrites.go).
 	RollBackTurns(ws ids.WorkspaceID, turns []ids.TurnID) error
 	// HoldTurns withholds every row of turns a rollback is cutting away while
 	// it runs (rollback.go), so a running turn's interrupted ending is never
@@ -464,9 +479,9 @@ type Resolver interface {
 	// that is no drawn response.
 	SetResponseRevision(ws ids.WorkspaceID, row *frontendv1.FeedId, state *frontendv1.FeedResponseRevision) bool
 	// SetMergeFold records the reader's fold on a merge bubble's head row and
-	// restates the row with it (mergefold.go). False is a row that is not a
-	// merge head this daemon holds.
-	SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) bool
+	// restates the row with it (mergefold.go), and answers what became of the
+	// fold.
+	SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) MergeFoldOutcome
 	// TakeTurnEnding answers what a turn's LIVE end said — the final answer's
 	// prose, the errored ending's line, the terminal's failure class — and
 	// forgets it. False is a turn whose ending was not drawn live here. The

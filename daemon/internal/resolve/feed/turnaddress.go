@@ -30,7 +30,10 @@ func (r *resolver) AddressTurn(ws ids.WorkspaceID, turn ids.TurnID, addr *sessio
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	s.addressTurn(turn, addr)
 	target := "root"
 	if addr != nil {

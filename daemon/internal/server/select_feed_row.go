@@ -40,13 +40,32 @@ func (s *server) SelectFeedRow(
 	if done {
 		return answer(resp, cerr)
 	}
-	ws := subject.Record.ID
+	success, refused, err := s.moveSelection(ctx, subject, req.Msg)
+	// WHATEVER THE MOVE ANSWERED, one that met the release is the successor's:
+	// it read a feed that was let go, or moved a selection nothing kept.
+	if cerr, late := s.overtaken(subject, rpc, resp); late {
+		return answer(resp, cerr)
+	}
+	if refused != nil {
+		return answer(resp, s.refuse(subject.Log, rpc, resp, *refused))
+	}
+	if err != nil {
+		return nil, fail(subject.Log, rpc, err)
+	}
+	resp.Result = &zettelv1.SelectFeedRowResponse_Success{Success: success}
+	return connect.NewResponse(resp), nil
+}
 
+// moveSelection makes the one move MSG asks for, answering the selection it
+// leaves, or why the row it names cannot be selected.
+func (s *server) moveSelection(ctx context.Context, subject resolved, msg *zettelv1.SelectFeedRowRequest) (*zettelv1.SelectFeedRowSuccess, *refusal, error) {
+	ws := subject.Record.ID
+	refused := func(r refusal) (*zettelv1.SelectFeedRowSuccess, *refusal, error) { return nil, &r, nil }
 	var (
 		success *zettelv1.SelectFeedRowSuccess
 		err     error
 	)
-	switch move := req.Msg.GetMove().(type) {
+	switch move := msg.GetMove().(type) {
 	case *zettelv1.SelectFeedRowRequest_TurnBoundary:
 		direction := move.TurnBoundary.GetDirection()
 		var rows []feed.TurnBoundary
@@ -65,37 +84,33 @@ func (s *server) SelectFeedRow(
 		var selectable bool
 		success, selectable, err = s.selectBubble(subject.Log, ws, row)
 		if err == nil && !selectable {
-			return answer(resp, s.refuse(subject.Log, rpc, resp, notSelectable(row, "is not a selectable bubble of this workspace's root feed")))
+			return refused(notSelectable(row, "is not a selectable bubble of this workspace's root feed"))
 		}
 	case *zettelv1.SelectFeedRowRequest_Answer:
 		row := move.Answer.GetRow()
 		var selectable bool
 		success, selectable, err = s.selectAnswer(subject.Log, ws, row, move.Answer.GetLabel())
 		if err == nil && !selectable {
-			return answer(resp, s.refuse(subject.Log, rpc, resp, notSelectable(row, "is not a selectable prompt of this workspace's root feed")))
+			return refused(notSelectable(row, "is not a selectable prompt of this workspace's root feed"))
 		}
 	case *zettelv1.SelectFeedRowRequest_Entry:
 		row, label := move.Entry.GetRow(), move.Entry.GetLabel()
 		var selectable bool
 		success, selectable, err = s.selectEntry(subject.Log, ws, row, label)
 		if err == nil && !selectable {
-			return answer(resp, s.refuse(subject.Log, rpc, resp,
-				notSelectable(row, fmt.Sprintf("is not a prompt of this workspace's root feed whose entry answering %q answers a selectable response", label))))
+			return refused(
+				notSelectable(row, fmt.Sprintf("is not a prompt of this workspace's root feed whose entry answering %q answers a selectable response", label)))
 		}
 	case *zettelv1.SelectFeedRowRequest_Branch:
 		row, label := move.Branch.GetRow(), move.Branch.GetLabel()
 		var selectable bool
 		success, selectable, err = s.selectBranch(subject.Log, ws, row, label)
 		if err == nil && !selectable {
-			return answer(resp, s.refuse(subject.Log, rpc, resp,
-				notSelectable(row, fmt.Sprintf("is not a selectable response of this workspace's root feed whose tree holds %q", label))))
+			return refused(
+				notSelectable(row, fmt.Sprintf("is not a selectable response of this workspace's root feed whose tree holds %q", label)))
 		}
 	}
-	if err != nil {
-		return nil, fail(subject.Log, rpc, err)
-	}
-	resp.Result = &zettelv1.SelectFeedRowResponse_Success{Success: success}
-	return connect.NewResponse(resp), nil
+	return success, nil, err
 }
 
 // selectionKind is which kind of row is selected.
@@ -680,8 +695,12 @@ func (s *server) setNoSelection(ws ids.WorkspaceID, none *frontendv1.FeedSelecti
 // root feed's watches and Emacs's host watch both read. The caller holds
 // selectionMu, so the store and the publication are one step and the topic's
 // order is the order the changes were made: no client can be handed an older
-// selection after a newer one.
+// selection after a newer one. A released workspace's selection is its
+// successor's, so a call still under way at the release changes nothing here.
 func (s *server) setSelection(ws ids.WorkspaceID, state *selectionState) {
+	if s.lateChange(opSelectFeedRow, ws) {
+		return
+	}
 	row, _, held := selectedRow(state.selection)
 	if held {
 		s.selections[ws] = state

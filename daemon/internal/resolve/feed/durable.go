@@ -22,12 +22,47 @@ import (
 // The operation this file's records carry.
 const opDurable = "daemon.feed.durable"
 
-// recordDurable writes one durable row, as just published and at its order key,
-// through to Deps.DurableRows. SETTLEDFROM is the pin key the row stood at
-// before this publication settled it, empty for every other publication. The
-// row is encoded under the lock, as published, and written once the lock is
+// durableWrite is one durable row encoded as published, not yet written.
+type durableWrite struct {
+	write func(context.Context) error
+	// failed records a write that failed.
+	failed func(error)
+}
+
+// run writes the row, off the resolver's mutex, and tells RECORDED (nil for
+// none) of a write that succeeded. A nil write is one there was nothing to
+// make of (encodeDurable), and does nothing.
+func (w *durableWrite) run(recorded func()) {
+	if w == nil {
+		return
+	}
+	if err := w.write(context.Background()); err != nil {
+		w.failed(err)
+		return
+	}
+	if recorded != nil {
+		recorded()
+	}
+}
+
+// queueDurable queues WRITE on the current hold, so it runs once the lock is
 // released, in the order the holds released (storework.go). The caller holds
 // the lock.
+func (r *resolver) queueDurable(write *durableWrite) {
+	if write == nil {
+		return
+	}
+	r.afterUnlock(func(storeHold) { write.run(nil) })
+}
+
+// encodeDurable answers the write of one durable row, as just published and at
+// its order key, through to Deps.DurableRows. SETTLEDFROM is the pin key the
+// row stood at before this publication settled it, empty for every other
+// publication. The row is encoded here, under the lock, as published; nil is a
+// daemon with no such store, a row the record holds already, or a row that
+// cannot be encoded, which is recorded here. The answer beside it is whether
+// the row had to be written. The caller holds the lock and runs or queues the
+// write.
 //
 // A FAILED RECORD IS AN ERROR, AND THE ROW STANDS: it is drawn for every reader
 // of this daemon, and only a new daemon would miss it.
@@ -41,9 +76,9 @@ const opDurable = "daemon.feed.durable"
 // read (TakeDurableRows), and one written under an earlier claim on the
 // workspace: a daemon that held it in between may have written the row since. A
 // publication that SETTLES a pinned row always writes: it moves the row's key.
-func (r *resolver) recordDurable(s *wsState, feed feedid.Feed, id, settledFrom string) bool {
+func (r *resolver) encodeDurable(s *wsState, feed feedid.Feed, id, settledFrom string) (*durableWrite, bool) {
 	if r.deps.DurableRows == nil {
-		return false
+		return nil, false
 	}
 	f := r.feed(s, feed)
 	published, rank := f.rows[id], f.rank[id]
@@ -53,29 +88,30 @@ func (r *resolver) recordDurable(s *wsState, feed feedid.Feed, id, settledFrom s
 	if err != nil {
 		fields["cause"] = err.Error()
 		log.Error(opDurable, "a durable row could not be encoded; a new daemon will not draw it", fields)
-		return true
+		return nil, true
 	}
 	next := &recordedRow{digest: sha256.Sum256(encoded), rank: rank, claim: r.deps.DurableRows.ServingClaim(s.id)}
 	if settledFrom == "" && s.taking == nil && s.recorded[id].holds(next) {
-		return false
+		return nil, false
 	}
 	s.noteRecorded(id, next)
 	row := wsm.DurableFeedRow{
 		Workspace: s.id, RowID: id, Plane: int(rank.plane), OrderKey: rank.key, SettledFrom: settledFrom, Row: encoded,
 	}
-	r.writeAfterUnlock(func(ctx context.Context) error {
-		landed, err := r.deps.DurableRows.PutDurableFeedRow(ctx, row)
-		if err != nil {
-			return err
-		}
-		next.landed.Store(landed)
-		return nil
-	},
-		func(err error) {
+	return &durableWrite{
+		write: func(ctx context.Context) error {
+			landed, err := r.deps.DurableRows.PutDurableFeedRow(ctx, row)
+			if err != nil {
+				return err
+			}
+			next.landed.Store(landed)
+			return nil
+		},
+		failed: func(err error) {
 			fields["cause"] = err.Error()
 			log.Error(opDurable, "a durable row could not be recorded; a new daemon will not draw it", fields)
-		}, nil)
-	return true
+		},
+	}, true
 }
 
 // recordedRow is one durable row's record as this daemon last knew it, written
@@ -110,10 +146,7 @@ func (r *recordedRow) holds(next *recordedRow) bool {
 // they stood before this daemon. It runs once, as the workspace's feed state is
 // born, from the rows PRIMED read off the lock (prime.go). The caller holds
 // the lock.
-//
-// A ROW THAT CANNOT BE READ BACK IS AN ERROR and is drawn nowhere; the others
-// are still drawn.
-func (r *resolver) restoreDurable(s *wsState, primed *primedWorkspace) {
+func (r *resolver) restoreDurable(s *wsState, primed *primedBirth) {
 	if r.deps.DurableRows == nil {
 		return
 	}
@@ -123,22 +156,36 @@ func (r *resolver) restoreDurable(s *wsState, primed *primedWorkspace) {
 		log.Error(opDurable, "the durable rows could not be read; none is drawn again", dlog.Context{"cause": err.Error()})
 		return
 	}
-	drawn := 0
-	for _, stored := range rows {
-		if r.drawStored(s, stored) {
-			drawn++
-		}
-	}
-	if drawn > 0 {
+	if drawn, _ := r.drawRecorded(s, rows); drawn > 0 {
 		log.Info(opDurable, "drew this workspace's durable rows again, each where it stood", dlog.Context{"rows": drawn})
 	}
 }
 
+// drawRecorded draws ROWS on S as they are recorded, each on its own feed, at
+// its own order key and first drawn when it was, and answers how many it drew
+// and how many it could not read. The caller holds the lock.
+//
+// A ROW THAT CANNOT BE READ BACK IS AN ERROR and is drawn nowhere; the others
+// are still drawn.
+func (r *resolver) drawRecorded(s *wsState, rows []wsm.DurableFeedRow) (drawn, unread int) {
+	for _, stored := range rows {
+		ok, unreadable := r.drawStored(s, stored)
+		if ok {
+			drawn++
+		}
+		if unreadable {
+			unread++
+		}
+	}
+	return drawn, unread
+}
+
 // drawStored draws one durable row as the store records it, at the order key
-// recorded there, and reports whether it drew it. A row standing here already
+// recorded there, and reports whether it drew it, and whether it could not be
+// read back, which is recorded at ERROR here. A row standing here already
 // takes the recorded content, and the recorded key when another daemon settled
 // it from its pin (pinAsRecorded). The caller holds the lock.
-func (r *resolver) drawStored(s *wsState, stored wsm.DurableFeedRow) bool {
+func (r *resolver) drawStored(s *wsState, stored wsm.DurableFeedRow) (drawn, unread bool) {
 	log := r.logger(s.id)
 	undecodable := logsite.Msg("a durable row could not be decoded and is drawn nowhere")
 	fields := dlog.Context{"row": stored.RowID, "key": stored.OrderKey}
@@ -151,11 +198,11 @@ func (r *resolver) drawStored(s *wsState, stored wsm.DurableFeedRow) bool {
 	if err != nil {
 		fields["cause"] = err.Error()
 		log.Log(dlog.LevelError, opDurable, undecodable, fields)
-		return false
+		return false, true
 	}
 	if retiredMergeTab(row) {
 		log.Info(opDurable, "a durable merge tab of a kind this daemon no longer draws is not drawn again", fields)
-		return false
+		return false, false
 	}
 	// A ROW CARRYING FIELDS THIS BUILD HAS NO DESCRIPTOR FOR is refused
 	// alone: served, the webapp refuses the whole page it is on. A retired
@@ -163,13 +210,13 @@ func (r *resolver) drawStored(s *wsState, stored wsm.DurableFeedRow) bool {
 	// retirement no step carried over.
 	if carriesUnknownFields(raw, row) {
 		log.Error(opDurable, "a durable row carries fields this build has no descriptor for and is drawn nowhere", fields)
-		return false
+		return false, true
 	}
 	ref, err := r.deps.Decode(row.GetId())
 	if err != nil {
 		fields["cause"] = err.Error()
 		log.Error(opDurable, "a durable row's id names no feed and is drawn nowhere", fields)
-		return false
+		return false, true
 	}
 	// A restored merge head is repainted with the daemon's default unless
 	// the reader folded it (mergefold.go).
@@ -177,13 +224,13 @@ func (r *resolver) drawStored(s *wsState, stored wsm.DurableFeedRow) bool {
 	if err := reserveOrder(r.feed(s, ref.Feed), stored.OrderKey); err != nil {
 		fields["cause"] = err.Error()
 		log.Error(opDurable, "a durable row's order key cannot be read and the row is drawn nowhere", fields)
-		return false
+		return false, true
 	}
 	// The row keeps the instant it was first drawn, which its hover
 	// stamp recorded, rather than this daemon's (hover.go).
 	recordRestoredDrawn(r.feed(s, ref.Feed), row.GetId().GetValue(), row)
 	r.upsert(s, placement{feed: ref.Feed, inherit: &rank, pin: pinAsRecorded}, row, true)
-	return true
+	return true, false
 }
 
 // noteRecorded keeps ROW as what the record of durable row ID holds. The caller
@@ -223,7 +270,10 @@ func (r *resolver) TakeDurableRows(ws ids.WorkspaceID) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	if s.taking != nil {
 		panic(fmt.Sprintf("feed: workspace %s's durable rows were taken twice at once; one daemon's claim of a workspace takes them once", ws))
 	}
@@ -260,7 +310,7 @@ func (r *resolver) installTaken(s *wsState, rows []wsm.DurableFeedRow, published
 		if published[stored.RowID] || ok && known.rank.key == stored.OrderKey && known.digest == sha256.Sum256(stored.Row) {
 			continue
 		}
-		if r.drawStored(s, stored) {
+		if ok, _ := r.drawStored(s, stored); ok {
 			drawn++
 		}
 	}

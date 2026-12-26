@@ -246,6 +246,8 @@ func (s *server) watchFeed(
 			return TransportClosed(log, rpc, "unknown_token", err.Error(), true)
 		case errors.Is(err, feed.ErrTokenExpired):
 			return TransportClosed(log, rpc, "token_expired", err.Error(), false)
+		case errors.Is(err, feed.ErrReleased):
+			return refuseStream(log, rpc, s.transferringAway(target.WS))
 		}
 		return endStream(log, rpc, err)
 	}
@@ -302,6 +304,9 @@ func (s *server) watchFeed(
 	var highlights <-chan *frontendv1.FeedResponseHighlight
 	if target.pageRoot() {
 		highlights, ackHighlight = s.watchResponseHighlight(streamCtx, target.WS)
+	}
+	if err := s.releasedRefusal(rpc, target.WS); err != nil {
+		return err
 	}
 
 	s.acceptStream(ctx, rpc)

@@ -84,7 +84,11 @@ func (r *resolver) OnResponseRevision(ws ids.WorkspaceID, agent *conversationv1.
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.applyRevision(r.state(ws), agent, revision, true)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
+	r.applyRevision(s, agent, revision, true)
 }
 
 // applyRevision files REVISION under its response unit, ends the unit's

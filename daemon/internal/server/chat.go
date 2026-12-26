@@ -163,14 +163,20 @@ func (s *server) watchChat(ctx context.Context, msg *zettelv1.WatchChatRequest, 
 	// LOADED AND PUBLISHED BEFORE SUBSCRIBING, so the topic's latest value is
 	// the opening push. The chat service logged a failure where it happened.
 	if err := s.deps.Chat.Open(ctx, subject.Record.ID); err != nil {
+		if refused, ok := s.asRefusal(err); ok {
+			return refuseStream(subject.Log, rpc, refused)
+		}
 		return connect.NewError(connect.CodeUnavailable, fmt.Errorf("open the thread's chat view: %w", err))
+	}
+	if err := s.releasedRefusal(rpc, subject.Record.ID); err != nil {
+		return err
 	}
 	// AN ANSWER THE DAEMON NEVER RECORDED -- one that came while it was down,
 	// or before it could reach learn -- is learned again from the newest
 	// page's replay, which tells the chat service every concluded answer it
 	// draws (feed.ChatSink.TurnAnswered, recorded idempotently by turn).
 	inflight.Go(func() { s.replayThreadAnswers(ctx, subject) })
-	return serveTopic(s, ctx, rpc, subject.Log, s.deps.Chat.Topic(subject.Record.ID), out,
+	return serveWorkspaceTopic(s, ctx, rpc, subject, s.deps.Chat.Topic(subject.Record.ID), out,
 		func(view *frontendv1.ChatView) *zettelv1.WatchChatResponse {
 			return &zettelv1.WatchChatResponse{View: view}
 		})
@@ -448,7 +454,7 @@ func (s *server) replayThreadAnswers(ctx context.Context, subject resolved) {
 	switch {
 	case err == nil:
 		subject.Log.Debug(op, "the thread's newest page was read for its answers", nil)
-	case errors.Is(err, feed.ErrNoHistorySource), ctxend.Is(err):
+	case errors.Is(err, feed.ErrNoHistorySource), errors.Is(err, feed.ErrReleased), ctxend.Is(err):
 		subject.Log.Debug(op, "the thread's newest page was not read for its answers", dlog.Context{"cause": err.Error()})
 	default:
 		subject.Log.Error(op, "the thread's newest page could not be read for its answers", dlog.Context{"cause": err.Error()})

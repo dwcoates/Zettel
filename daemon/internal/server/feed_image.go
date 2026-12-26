@@ -66,6 +66,9 @@ func (s *server) OpenFeedImage(
 	s.imageOverlayTopic(subject.Record.ID).Publish(&frontendv1.FeedImageOverlay{
 		State: &frontendv1.FeedImageOverlay_Open{Open: &frontendv1.FeedImageOverlayOpen{Image: image}},
 	})
+	if cerr, late := s.overtaken(subject, rpc, resp); late {
+		return answer(resp, cerr)
+	}
 	subject.Log.Info(opFeedImage, "an image was opened over the feed", dlog.Context{
 		"from": from, "src": image.GetSrc(), "alt": image.GetAlt(),
 	})
@@ -90,6 +93,9 @@ func (s *server) CloseFeedImage(
 		return answer(resp, cerr)
 	}
 	s.imageOverlayTopic(subject.Record.ID).Publish(closedImageOverlay())
+	if cerr, late := s.overtaken(subject, rpc, resp); late {
+		return answer(resp, cerr)
+	}
 	subject.Log.Info(opFeedImage, "the image over the feed was closed", nil)
 	resp.Result = &zettelv1.CloseFeedImageResponse_Success{Success: &zettelv1.CloseFeedImageSuccess{}}
 	return connect.NewResponse(resp), nil

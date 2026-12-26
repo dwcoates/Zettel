@@ -7,6 +7,8 @@ import (
 	"connectrpc.com/connect"
 
 	zettelv1 "zettel/proto/zettel/v1"
+
+	"zettel/daemon/internal/resolve/feed"
 )
 
 // FoldMergeBubble records the reader's fold on a merge bubble. See
@@ -30,13 +32,28 @@ func (s *server) FoldMergeBubble(
 	}
 	row := req.Msg.GetRow()
 	folded := req.Msg.GetClose() != nil
-	if !s.deps.Feed.SetMergeFold(subject.Record.ID, row, folded) {
+	outcome := s.deps.Feed.SetMergeFold(subject.Record.ID, row, folded)
+	// A FOLD THAT MET THE RELEASE IS MADE AGAIN AT THE SUCCESSOR: the feed
+	// records a late one, but the successor has read its rows already.
+	if cerr, late := s.overtaken(subject, rpc, resp); late {
+		return answer(resp, cerr)
+	}
+	switch outcome {
+	case feed.MergeFoldKept:
+		resp.Result = &zettelv1.FoldMergeBubbleResponse_Success{Success: &zettelv1.FoldMergeBubbleSuccess{}}
+		return connect.NewResponse(resp), nil
+	case feed.MergeFoldNoHead:
 		return answer(resp, s.refuse(subject.Log, rpc, resp, refusal{
 			Arm:    "not_a_merge_bubble",
 			Reason: fmt.Sprintf("row %q is not a merge bubble's head in this workspace's root feed", row.GetValue()),
 			Fields: map[string]any{"row": row},
 		}))
+	case feed.MergeFoldStoreFailed:
+		// The feed recorded the failure with its cause, so it is answered and
+		// not recorded again.
+		return nil, connect.NewError(connect.CodeInternal,
+			fmt.Errorf("%s: the fold of merge bubble %q was not kept: the store failed", rpc, row.GetValue()))
+	default:
+		panic(fmt.Sprintf("server: the feed answered an unknown merge fold outcome %d", outcome))
 	}
-	resp.Result = &zettelv1.FoldMergeBubbleResponse_Success{Success: &zettelv1.FoldMergeBubbleSuccess{}}
-	return connect.NewResponse(resp), nil
 }

@@ -23,7 +23,10 @@ func (r *resolver) OnPrompt(ws ids.WorkspaceID, agent *conversationv1.AgentId, p
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	defer s.placingEntry(place)()
 	r.drawAgentPrompt(s, agent, prompt)
 }
@@ -34,7 +37,10 @@ func (r *resolver) OnPeerMessage(ws ids.WorkspaceID, peer *conversationv1.PeerMe
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	defer s.placingEntry(place)()
 	defer s.drawingEntry(turn)()
 	r.drawPeerMessage(s, peer)
@@ -45,7 +51,10 @@ func (r *resolver) OnActivity(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	defer s.placingEntry(place)()
 	defer s.drawingEntry(turn)()
 	defer s.dropFirstText()
@@ -292,7 +301,10 @@ func (r *resolver) OnQuestion(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	defer s.placingEntry(place)()
 	defer s.drawingEntry(turn)()
 	r.drawQuestion(s, agent, q)
@@ -303,7 +315,10 @@ func (r *resolver) OnPermission(ws ids.WorkspaceID, agent *conversationv1.AgentI
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	defer s.placingEntry(place)()
 	defer s.drawingEntry(turn)()
 	r.drawPermission(s, agent, p)
@@ -314,7 +329,10 @@ func (r *resolver) OnContextCut(ws ids.WorkspaceID, agent *conversationv1.AgentI
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	defer s.placingEntry(place)()
 	defer s.drawingEntry(turn)()
 	r.drawContextCut(s, agent, cut, at, false)
@@ -327,7 +345,10 @@ func (r *resolver) OnApiError(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	defer s.placingEntry(place)()
 	defer s.drawingEntry(turn)()
 	r.addEvidence(s, apiErrorEvidence(failed))
@@ -395,7 +416,10 @@ func (r *resolver) OnAgentTerminal(ws ids.WorkspaceID, agent *conversationv1.Age
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	defer s.placingEntry(place)()
 	r.drawTerminal(s, agent, turn, success, failure)
 }
@@ -411,7 +435,12 @@ func (r *resolver) OnMainAgent(ws ids.WorkspaceID, agent *conversationv1.AgentId
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	// NOT ONLY A SESSION FRAME: the fleet names the agent too, for a history
+	// page read with no watcher up, which a release may overtake.
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	switch {
 	case s.mainAgent == "" || s.mainAgent == agent.GetValue():
 		r.logger(ws).Debug("daemon.feed.main_agent",
@@ -439,7 +468,10 @@ func (r *resolver) OnDetachedWork(ws ids.WorkspaceID, agent *conversationv1.Agen
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	defer s.placingEntry(place)()
 	defer s.drawingEntry(turn)()
 	r.drawDetachedWork(s, agent, work, detachmentSourceOf(s.plane))
@@ -454,7 +486,10 @@ func (r *resolver) OnStandingWork(ws ids.WorkspaceID, work *conversationv1.Agent
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	r.drawDetachedWork(s, nil, work, detachmentStanding)
 }
 
@@ -465,7 +500,10 @@ func (r *resolver) OnLiveWorkChanged(ws ids.WorkspaceID, live sessionwatcher.Liv
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	r.settleShellsLeftLive(s, live)
 	r.settleSubagentsLeftLive(s, live)
 	r.settleMonitorsLeftLive(s, live)
@@ -476,7 +514,10 @@ func (r *resolver) OnBash(ws ids.WorkspaceID, work *conversationv1.DetachedWorkI
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	r.drawDetachedShell(s, work, bash)
 }
 
@@ -487,7 +528,10 @@ func (r *resolver) OnTurnOpened(ws ids.WorkspaceID, turn ids.TurnID) {
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	running := turn
 	s.turnInFlight = &running
 	s.turnStamp = &running
@@ -505,7 +549,10 @@ func (r *resolver) OnSessionUpdate(ws ids.WorkspaceID, update *conversationv1.Se
 	r.prime(ws)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.frameState(ws)
+	if !ok {
+		return
+	}
 	log := r.logger(ws)
 	switch update.GetUpdate().(type) {
 	case *conversationv1.SessionUpdate_ModelChanged:

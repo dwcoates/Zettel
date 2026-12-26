@@ -60,6 +60,7 @@ type serverForwarder struct {
 // push through.
 type serverPushTarget interface {
 	rollout.WorkspacePusher
+	ReleaseWorkspace(ws ids.WorkspaceID)
 	rollout.ParticipantSource
 	ShutdownAnnounced(push *zettelv1.DaemonShutdownAnnounced)
 	DrainScheduled(push *zettelv1.DaemonDrainScheduled)
@@ -96,6 +97,12 @@ func (f *serverForwarder) PushTransferred(ws ids.WorkspaceID, successorAddress s
 func (f *serverForwarder) RetractTransferred(ws ids.WorkspaceID) {
 	if target, ok := f.bound(); ok {
 		target.RetractTransferred(ws)
+	}
+}
+
+func (f *serverForwarder) ReleaseWorkspace(ws ids.WorkspaceID) {
+	if target, ok := f.bound(); ok {
+		target.ReleaseWorkspace(ws)
 	}
 }
 

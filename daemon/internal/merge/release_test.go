@@ -10,6 +10,7 @@ import (
 
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/ids"
+	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/wsm"
 )
@@ -67,6 +68,63 @@ func TestEvictingAQueuedMergeClosesItsBubble(t *testing.T) {
 	if len(folds) != 1 || folds[0].row != head || !folds[0].folded {
 		t.Fatalf("folds = %+v, want the released bubble's head closed once", folds)
 	}
+}
+
+func TestClosingAReleasedMergesBubbleRecordsWhatBecameOfIt(t *testing.T) {
+	const (
+		closed = "closed the released merge's bubble"
+		noHead = "a released merge's bubble could not be closed: its head is not in the feed"
+	)
+	tests := []struct {
+		name    string
+		outcome feed.MergeFoldOutcome
+		infos   []string
+		errors  []string
+	}{
+		{"the fold was kept", feed.MergeFoldKept, []string{closed}, nil},
+		{"the feed holds no such head", feed.MergeFoldNoHead, nil, []string{noHead}},
+		{"the store failed, which the feed recorded", feed.MergeFoldStoreFailed, nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange.
+			h := newHarness(t)
+			h.feed.foldOutcome = tt.outcome
+			before := len(h.logs.Records())
+
+			// Act.
+			h.o.closeReleasedBubble(context.Background(), theWorkspace, "lease-1", CauseUserDrop)
+
+			// Assert.
+			var infos, errs []string
+			for _, rec := range h.logs.Records()[before:] {
+				switch string(rec.Level) {
+				case "info":
+					infos = append(infos, rec.Message)
+				case "error":
+					errs = append(errs, rec.Message)
+				}
+			}
+			if !slices.Equal(infos, tt.infos) || !slices.Equal(errs, tt.errors) {
+				t.Fatalf("infos = %q, errors = %q; want %q and %q", infos, errs, tt.infos, tt.errors)
+			}
+		})
+	}
+}
+
+func TestClosingAReleasedMergesBubblePanicsOnAnUnknownOutcome(t *testing.T) {
+	// Arrange.
+	h := newHarness(t)
+	h.feed.foldOutcome = feed.MergeFoldOutcome(99)
+	defer func() {
+		// Assert.
+		if recover() == nil {
+			t.Fatal("an unknown merge fold outcome was accepted")
+		}
+	}()
+
+	// Act.
+	h.o.closeReleasedBubble(context.Background(), theWorkspace, "lease-1", CauseUserDrop)
 }
 
 func TestDequeuingAMergeClosesItsBubble(t *testing.T) {

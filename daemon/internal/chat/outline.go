@@ -167,7 +167,10 @@ func (s *Service) Show(ctx context.Context, id ids.WorkspaceID, node NodeID) err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := s.state(id)
+	t, err := s.held(id)
+	if err != nil {
+		return err
+	}
 	if _, ok := t.nodes[node]; !ok {
 		return ErrUnknownNode
 	}

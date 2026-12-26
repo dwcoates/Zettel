@@ -4295,6 +4295,8 @@ type fakeFeed struct {
 	onUpsert func(row *frontendv1.FeedRow)
 	// folds is every merge fold the merge set on a bubble, in order.
 	folds []foldCall
+	// foldOutcome, when set, is what every SetMergeFold answers.
+	foldOutcome feed.MergeFoldOutcome
 	// db, when set, records every publication as the resolver's durable
 	// record does, so the store holds what the feed drew.
 	db *fakeDB
@@ -4344,18 +4346,21 @@ type foldCall struct {
 	folded bool
 }
 
-// SetMergeFold records the fold and answers whether the row was ever published
-// as a merge head, as the resolver does.
-func (f *fakeFeed) SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) bool {
+// SetMergeFold records the fold and answers it kept when the row was ever
+// published as a merge head, as the resolver does.
+func (f *fakeFeed) SetMergeFold(ws ids.WorkspaceID, id *frontendv1.FeedId, folded bool) feed.MergeFoldOutcome {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.folds = append(f.folds, foldCall{ws: ws, row: id.GetValue(), folded: folded})
+	if f.foldOutcome != 0 {
+		return f.foldOutcome
+	}
 	for _, r := range f.rows {
 		if r.WS == ws && r.Row.GetId().GetValue() == id.GetValue() && r.Row.GetActivity().GetMerge().GetHead() != nil {
-			return true
+			return feed.MergeFoldKept
 		}
 	}
-	return false
+	return feed.MergeFoldNoHead
 }
 
 // foldsOf answers the folds set on WS's bubbles.

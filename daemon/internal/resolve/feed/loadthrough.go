@@ -101,6 +101,11 @@ func (r *resolver) FindRow(ctx context.Context, ws ids.WorkspaceID, row *fronten
 	if unread != nil {
 		return unread
 	}
+	// A RELEASE MID-SEARCH ENDS IT WITH BOOKS UNWALKED, so the row is the
+	// serving daemon's to find rather than gone.
+	if r.isReleased(ws) {
+		return ErrReleased
+	}
 	return ErrTargetNotFound
 }
 
@@ -109,7 +114,10 @@ func (r *resolver) FindRow(ctx context.Context, ws ids.WorkspaceID, row *fronten
 func (r *resolver) nextAgentBook(ws ids.WorkspaceID, walked map[string]bool) (feedid.Feed, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return feedid.Feed{}, false
+	}
 	for _, agent := range slices.Sorted(maps.Keys(s.agentFeeds)) {
 		if !walked[agent] {
 			walked[agent] = true
@@ -123,7 +131,10 @@ func (r *resolver) nextAgentBook(ws ids.WorkspaceID, walked map[string]bool) (fe
 // says it reached TARGET. SERVED is called with r.mu held.
 // Its callers have primed WS.
 func (r *resolver) walkThrough(ctx context.Context, ws ids.WorkspaceID, addr feedid.Feed, oldestHeld *string, target *frontendv1.FeedId, served func(*walk) bool, emit func(*frontendv1.FeedPage) error) (*frontendv1.FeedId, error) {
-	mu := r.loadMu(ws)
+	mu, ok := r.loadMu(ws)
+	if !ok {
+		return nil, ErrReleased
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	w := &walk{oldest: oldestHeld, top: oldestHeld == nil}
@@ -185,14 +196,21 @@ func (r *resolver) targetServed(ws ids.WorkspaceID, feed feedid.Feed, w *walk, t
 	if w.top || w.oldest == nil {
 		return false
 	}
-	rank, held := r.feed(r.state(ws), feed).rank[target.GetValue()]
+	s, ok := r.stateOf(ws)
+	if !ok {
+		return false
+	}
+	rank, held := r.feed(s, feed).rank[target.GetValue()]
 	return held && rank.key >= *w.oldest && r.rowDelivered(ws, feed, target)
 }
 
 // rowDelivered reports whether the feed holds ROW and delivery serves it.
 // Called with r.mu held.
 func (r *resolver) rowDelivered(ws ids.WorkspaceID, feed feedid.Feed, row *frontendv1.FeedId) bool {
-	s := r.state(ws)
+	s, ok := r.stateOf(ws)
+	if !ok {
+		return false
+	}
 	f := r.feed(s, feed)
 	id := row.GetValue()
 	if _, held := f.rank[id]; !held || f.nonDurable[id] {

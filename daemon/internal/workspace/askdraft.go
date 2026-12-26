@@ -81,6 +81,10 @@ func (v *verbs) editQuestionDraft(ctx context.Context, rpc string, ws ids.Worksp
 		case errors.As(err, &unserved):
 			return refuseWith(log, rpc, ArmUnservedAnswer, unserved.Error(), false,
 				map[string]any{"text": unserved.Text})
+		case errors.Is(err, feed.ErrReleased):
+			// The transfer became final while the edit was on its way: the
+			// batch is the successor's to answer.
+			return refuse(log, rpc, ArmTransferringAway, err.Error(), false)
 		}
 		log.Error(opQuestionDraft, "the draft edit failed", dlog.Context{"edit": edit.Kind.String(), "cause": err.Error()})
 		return fmt.Errorf("edit question draft %q: %w", ask, err)

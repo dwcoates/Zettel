@@ -168,14 +168,22 @@ func (s *Service) abbreviate(ctx context.Context, a abbreviation) {
 			"thread": string(a.thread), "turn": string(a.turn), "question_chars": utf8.RuneCountInString(a.question), "cause": err.Error(),
 		})
 		s.mu.Lock()
-		t := s.threads[a.thread]
-		t.unabbreviated[a.turn] = true
-		s.publish(t)
+		if t, ok := s.threads[a.thread]; ok {
+			t.unabbreviated[a.turn] = true
+			s.publish(t)
+		}
 		s.mu.Unlock()
 		return
 	}
 	s.mu.Lock()
-	t := s.threads[a.thread]
+	t, ok := s.threads[a.thread]
+	if !ok {
+		s.mu.Unlock()
+		log.Debug(opAbbreviate, "the thread went while its question was being abbreviated; nothing took the abbreviation", dlog.Context{
+			"thread": string(a.thread), "turn": string(a.turn), "abbreviation": value,
+		})
+		return
+	}
 	node := t.nodeOfTurn(a.turn)
 	if node == nil {
 		t.minted[a.turn] = value
@@ -216,14 +224,17 @@ func (s *Service) takeMinted(ws ids.WorkspaceID, turn ids.TurnID) *string {
 }
 
 // holdMinted puts back an abbreviation takeMinted took for a recording that
-// failed, so the turn's next recording takes it.
+// failed, so the turn's next recording takes it. A thread no longer held has
+// no next recording here.
 func (s *Service) holdMinted(ws ids.WorkspaceID, turn ids.TurnID, value *string) {
 	if value == nil {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.state(ws).minted[turn] = *value
+	if t, ok := s.threads[ws]; ok {
+		t.minted[turn] = *value
+	}
 }
 
 // setAbbreviation sets a recorded node's abbreviation in learn and keeps

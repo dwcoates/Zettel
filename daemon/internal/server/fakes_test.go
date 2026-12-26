@@ -2665,6 +2665,9 @@ type fakeFeed struct {
 	// no row. findRows records the rows it was asked for.
 	findRow  func(row string) error
 	findRows []string
+	// onTextRead, when set, runs as CardText or BubbleText is read, before it
+	// answers.
+	onTextRead func()
 	// revisable is each final response a highlight may name, keyed by row id.
 	revisable     map[string]feed.RevisableResponse
 	targetReplies []string
@@ -2733,16 +2736,21 @@ type fakeFeed struct {
 	// for them.
 	beforeCompaction map[string]bool
 	// mergeHeads names the merge bubble heads SetMergeFold accepts, and
-	// mergeFolds records each fold it was told, keyed by row.
-	mergeHeads map[string]bool
-	mergeFolds map[string]bool
+	// mergeFolds records each fold it was told, keyed by row. foldOutcome,
+	// when set, is what every fold is answered instead, and keeps none.
+	mergeHeads  map[string]bool
+	mergeFolds  map[string]bool
+	foldOutcome feed.MergeFoldOutcome
 
 	// rollbackTarget and rollbackTargetOK are what RollbackTarget answers —
 	// one scripted answer suffices, since no rollback test asks it about more
 	// than one row at a time. rollbackTargetRows records every row it was
 	// asked about, in order, so a test can assert WHICH row a plan targeted.
-	rollbackTarget     feed.RollbackTarget
-	rollbackTargetOK   bool
+	rollbackTarget   feed.RollbackTarget
+	rollbackTargetOK bool
+	// onRollbackTarget, when set, runs as RollbackTarget is read, before it
+	// answers.
+	onRollbackTarget   func()
 	rollbackTargetRows []*frontendv1.FeedId
 	// rollbackChoices is what RollbackChoices answers.
 	rollbackChoices []feed.RollbackChoice
@@ -2857,15 +2865,18 @@ func (f *fakeFeed) TurnBoundaries(ids.WorkspaceID) []feed.TurnBoundary {
 	return out
 }
 
-func (f *fakeFeed) SetMergeFold(_ ids.WorkspaceID, id *frontendv1.FeedId, folded bool) bool {
+func (f *fakeFeed) SetMergeFold(_ ids.WorkspaceID, id *frontendv1.FeedId, folded bool) feed.MergeFoldOutcome {
+	if f.foldOutcome != 0 {
+		return f.foldOutcome
+	}
 	if !f.mergeHeads[id.GetValue()] {
-		return false
+		return feed.MergeFoldNoHead
 	}
 	if f.mergeFolds == nil {
 		f.mergeFolds = map[string]bool{}
 	}
 	f.mergeFolds[id.GetValue()] = folded
-	return true
+	return feed.MergeFoldKept
 }
 
 // SelectableText answers a row's scripted text. Like the resolver, it
@@ -2944,6 +2955,9 @@ func (f *fakeFeed) FindRow(_ context.Context, _ ids.WorkspaceID, row *frontendv1
 
 // CardText answers the seeded card.
 func (f *fakeFeed) CardText(_ ids.WorkspaceID, row *frontendv1.FeedId) (feed.CardText, bool) {
+	if f.onTextRead != nil {
+		f.onTextRead()
+	}
 	card, ok := f.cards[row.GetValue()]
 	return card, ok
 }
@@ -2951,6 +2965,9 @@ func (f *fakeFeed) CardText(_ ids.WorkspaceID, row *frontendv1.FeedId) (feed.Car
 // BubbleText answers an unselectable row's text, and otherwise what
 // SelectableText does: every selectable row is a bubble with text.
 func (f *fakeFeed) BubbleText(ws ids.WorkspaceID, id *frontendv1.FeedId) (feed.RowText, bool) {
+	if f.onTextRead != nil {
+		f.onTextRead()
+	}
 	if md, ok := f.unselectable[id.GetValue()]; ok {
 		return feed.RowText{Markdown: md, BeforeCompaction: f.beforeCompaction[id.GetValue()]}, true
 	}
@@ -2961,6 +2978,9 @@ func (f *fakeFeed) BubbleText(ws ids.WorkspaceID, id *frontendv1.FeedId) (feed.R
 // target and ok.
 func (f *fakeFeed) RollbackTarget(_ ids.WorkspaceID, row *frontendv1.FeedId) (feed.RollbackTarget, bool) {
 	f.rollbackTargetRows = append(f.rollbackTargetRows, row)
+	if f.onRollbackTarget != nil {
+		f.onRollbackTarget()
+	}
 	return f.rollbackTarget, f.rollbackTargetOK
 }
 

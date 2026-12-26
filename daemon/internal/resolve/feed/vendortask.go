@@ -154,7 +154,10 @@ func (r *resolver) askVendorTask(s *wsState, id string, t *vendorTask) {
 func (r *resolver) answerVendorTask(ws ids.WorkspaceID, id string, agent VendorTaskAgent, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	s := r.state(ws)
+	s, ok := r.factState(ws)
+	if !ok {
+		return
+	}
 	t := s.vendorTaskOf(id)
 	switch {
 	case errors.Is(err, ErrNoHistorySource):

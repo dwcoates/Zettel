@@ -1115,6 +1115,8 @@ func (c *controller) endMoved(ctx context.Context, ws wsm.Workspace, plan *hando
 	if !plan.restart {
 		c.recordTransfer(ws.ID, successor)
 		c.deps.Pusher.PushTransferred(ws.ID, daemonaddr.ClientAddress(c.deps.SharedAddress(), successor))
+		// AFTER THE NOTICE, so a page still attached has its ending first.
+		c.handedForGood(ws.ID)
 	}
 	c.log.Info(opTransfer, "the successor served the workspace before this transfer could hand it over; nothing is handed over and no adoption is waited for", fields)
 	return nil
@@ -1495,6 +1497,7 @@ func (c *controller) timeAdoption(ctx context.Context, ws wsm.Workspace, plan *h
 	switch c.awaitAdoption(ctx, ws.ID, lease, detached, move, fields) {
 	case adoptionLanded:
 		handedAcross(move)
+		c.handedForGood(ws.ID)
 		return false
 	case adoptionRefused:
 		// THE WORKSPACE WAITS HERE FOR ITS WORK TO END, however long that
@@ -1636,6 +1639,7 @@ func (c *controller) surrender(ctx context.Context, ws wsm.Workspace, plan *hand
 		c.recordTransfer(ws.ID, plan.successor)
 		c.log.Info(opHandover, "the successor already serves the workspace that was to be surrendered; nothing is stood down",
 			dlog.Merge(fields, evidence))
+		c.handedForGood(ws.ID)
 		return false
 	}
 	if record.Finished {
@@ -1666,7 +1670,18 @@ func (c *controller) surrender(ctx context.Context, ws wsm.Workspace, plan *hand
 	c.recordTransfer(ws.ID, plan.successor)
 	c.log.Info(opHandover, "handed the workspace over without a session; the successor adopts it on its facts",
 		dlog.Merge(fields, evidence))
+	c.handedForGood(ws.ID)
 	return false
+}
+
+// handedForGood is THE ONE MOMENT AFTER WHICH A TAKE-BACK CANNOT HAPPEN, and
+// releases what this daemon holds for WS. A transfer's window decides once
+// between the take-back and the landing (awaitAdoption), and a workspace is
+// surrendered only after its last take-back, so the goroutine that reaches
+// here is the only one that could have reclaimed the workspace, and it has
+// not.
+func (c *controller) handedForGood(ws ids.WorkspaceID) {
+	c.deps.ReleaseWorkspace(ws)
 }
 
 // adoptionOutcome is how one transfer's adoption window ended.

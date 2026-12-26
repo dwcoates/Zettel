@@ -121,7 +121,9 @@ func (f *Fleet) startWatcher(ctx context.Context, log dlog.Logger, ws ids.Worksp
 		watched := &watchedShim{}
 		watched.Store(&client)
 		f.mu.Lock()
-		f.watching[ws] = watched
+		if !f.released.Marked(ws) {
+			f.watching[ws] = watched
+		}
 		f.mu.Unlock()
 		sinks.Lifecycle = sessionNotingLifecycle{LifecycleSink: sinks.Lifecycle, fleet: f, shim: watched}
 	}
@@ -134,7 +136,11 @@ func (f *Fleet) startWatcher(ctx context.Context, log dlog.Logger, ws ids.Worksp
 	f.mu.Lock()
 	delete(f.selected, ws)
 	delete(f.carried, ws)
-	f.watched[ws] = watcher
+	// A WORKSPACE RELEASED WHILE THIS START RAN keeps no watcher: the start
+	// finds its shim taken next (restate) and closes this one.
+	if !f.released.Marked(ws) {
+		f.watched[ws] = watcher
+	}
 	f.mu.Unlock()
 	log.Info(opBringUp, "opened the session's watches", dlog.Context{
 		"opening": opening.String(), "replays_history": opening.Replays(),

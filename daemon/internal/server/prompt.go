@@ -173,6 +173,9 @@ func (s *server) submitPrompt(
 			}
 			questionSaid, refused := s.directQuestionSaid(subject, req.Msg, row)
 			if refused != nil {
+				if cerr, late := s.submitOvertaken(subject, resp); late {
+					return answer(resp, cerr)
+				}
 				return refuse(*refused)
 			}
 			directQuestion = questionSaid
@@ -220,6 +223,9 @@ func (s *server) submitPrompt(
 	if ref := sentWith; sentWithSelection {
 		quoted, ok := s.deps.Feed.BubbleText(subject.Record.ID, ref)
 		if !ok {
+			if cerr, late := s.submitOvertaken(subject, resp); late {
+				return answer(resp, cerr)
+			}
 			return refuse(submitRefusal(s.fill(refusal{
 				Arm: "reference_response_unresolvable",
 				Reason: fmt.Sprintf("the referenced row %q is not a landed bubble of this workspace's root feed",
@@ -493,6 +499,16 @@ func submitRefusal(r refusal) refusal {
 	r.Info = true
 	r.Op = opSubmit
 	return r
+}
+
+// submitOvertaken is overtaken for SubmitPrompt, whose every refusal is the
+// recorded answer submitRefusal makes it.
+func (s *server) submitOvertaken(subject resolved, resp *zettelv1.SubmitPromptResponse) (*connect.Error, bool) {
+	ws := subject.Record.ID
+	if !s.isReleased(ws) {
+		return nil, false
+	}
+	return s.refuse(subject.Log, "SubmitPrompt", resp, submitRefusal(s.transferringAway(ws))), true
 }
 
 // The bubble-addressed submit refusals the SHIM makes, and the kind each one

@@ -656,6 +656,7 @@ func TestWatchChatReplaysTheThreadsNewestPageForItsAnswers(t *testing.T) {
 	}{
 		{name: "read", level: "debug"},
 		{name: "no history source yet", err: feed.ErrNoHistorySource, level: "debug"},
+		{name: "a thread released as it was read", err: feed.ErrReleased, level: "debug"},
 		{name: "a failed read", err: errors.New("shim gone"), level: "error"},
 	}
 	for _, tc := range cases {

@@ -47,6 +47,10 @@ type resolver struct {
 	// accounts is every account root's usage evidence, keyed by the root's
 	// path and shared by the workspaces bound to it (account.go).
 	accounts map[string]*accountUsage
+	// released is the workspaces another daemon serves for good, and remnants
+	// what the roster still reads of each (release.go). Both under mu.
+	released viewbind.Released
+	remnants map[ids.WorkspaceID]*wsState
 
 	// persistMu orders the usage writes, which run outside mu; persisted is
 	// the generation each root last wrote.
@@ -94,6 +98,8 @@ func newResolver(colors vocab.RenderColors, log dlog.Surfaces, opts ...Option) (
 		topics:     map[ids.WorkspaceID]*publish.Topic[*frontendv1.FooterView]{},
 		accounts:   accounts,
 		persisted:  map[string]uint64{},
+		released:   viewbind.Released{},
+		remnants:   map[ids.WorkspaceID]*wsState{},
 	}
 	o.quiet.Follow(QuietViewName, r.followQuiet)
 	return r, nil
@@ -157,10 +163,14 @@ func (r *resolver) Topic(ws ids.WorkspaceID) *publish.Topic[*frontendv1.FooterVi
 	return r.topicLocked(ws)
 }
 
-// topicLocked resolves the workspace's topic under the resolver's lock.
+// topicLocked resolves the workspace's topic under the resolver's lock. A
+// workspace whose state was released is answered a retired one, kept nowhere.
 func (r *resolver) topicLocked(ws ids.WorkspaceID) *publish.Topic[*frontendv1.FooterView] {
 	t, ok := r.topics[ws]
 	if !ok {
+		if r.released.Dropped(ws) {
+			return publish.NewRetired[*frontendv1.FooterView]()
+		}
 		// LATEST-ONLY: every view supersedes the last, and the activity cell
 		// republishes per line of streamed reasoning and prose, so a slow
 		// subscriber is handed the newest view rather than a backlog.
@@ -187,12 +197,17 @@ func (r *resolver) SetWorkspaceDir(ws ids.WorkspaceID, dir string) error {
 	return nil
 }
 
-// stateLocked resolves the workspace's accumulation under the lock.
+// stateLocked resolves the workspace's accumulation under the lock. A
+// workspace whose state was released is answered an empty one, kept nowhere.
 func (r *resolver) stateLocked(ws ids.WorkspaceID) *wsState {
 	s, ok := r.states[ws]
 	if !ok {
 		s = newWSState()
 		s.id = ws
+		if r.released.Dropped(ws) {
+			s.log = r.log.Global().With(dlog.Context{"workspace_id": string(ws)})
+			return s
+		}
 		r.states[ws] = s
 	}
 	return s
@@ -259,8 +274,28 @@ func (r *resolver) resolveUnboundLocked(ws ids.WorkspaceID, s *wsState) (dlog.Lo
 // mutate runs one accumulation change under the lock and republishes the whole
 // view. Every sink method and every setter goes through it, so there is
 // exactly one publication site.
+//
+// IT IS FOR THE DAEMON'S OWN FACTS; a session watcher's frame goes through
+// mutateFrame. The two differ only for a workspace that was released.
 func (r *resolver) mutate(ws ids.WorkspaceID, operation string, message logsite.Message, ctx dlog.Context, apply func(*wsState)) {
+	r.change(ws, viewbind.FromDaemon, operation, message, ctx, apply)
+}
+
+// mutateFrame is mutate for a frame only the workspace's session watcher
+// sends.
+func (r *resolver) mutateFrame(ws ids.WorkspaceID, operation string, message logsite.Message, ctx dlog.Context, apply func(*wsState)) {
+	r.change(ws, viewbind.FromWatcher, operation, message, ctx, apply)
+}
+
+// change is mutate and mutateFrame's one body. A change ORIGIN may no longer
+// make to a released workspace is recorded and changes nothing.
+func (r *resolver) change(ws ids.WorkspaceID, origin viewbind.Origin, operation string, message logsite.Message, ctx dlog.Context, apply func(*wsState)) {
 	r.mu.Lock()
+	if r.released.Refuses(ws, origin) {
+		r.mu.Unlock()
+		r.recordLate(ws, operation, origin)
+		return
+	}
 	s := r.stateLocked(ws)
 	s.seen = true
 	blockBefore := s.vendorBlock()
@@ -507,6 +542,9 @@ func publishedOrResolved[T any](r *resolver, ws ids.WorkspaceID, published func(
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	s, ok := r.states[ws]
+	if !ok {
+		s, ok = r.remnants[ws]
+	}
 	if ok {
 		if piece := published(s); piece != nil {
 			return piece
@@ -692,7 +730,7 @@ func (r *resolver) clockCell(s *wsState) *frontendv1.FooterClock {
 // shim is asked, so it precedes every frame of the turn by construction. The
 // edge re-takes only the context baseline, which is what it always owned.
 func (r *resolver) OnTurnOpened(ws ids.WorkspaceID, turn ids.TurnID) {
-	r.mutate(ws, "daemon.footer.on_turn_opened", logsite.Msg("the footer took the turn-open edge"),
+	r.mutateFrame(ws, "daemon.footer.on_turn_opened", logsite.Msg("the footer took the turn-open edge"),
 		dlog.Context{"turn_id": string(turn)}, func(s *wsState) {
 			if s.turn != nil {
 				s.tok.ctx = s.tok.ctx.rebased()
@@ -749,7 +787,7 @@ func (r *resolver) AckTurn(ws ids.WorkspaceID) {
 // from now when the daemon holds no row for it. OPEN is the main agent's items
 // of the turn the shim states still open (restoreOpenActivity).
 func (r *resolver) OnTurnRunningAtAttach(ws ids.WorkspaceID, turn ids.TurnID, startedAt *time.Time, open []*conversationv1.SessionOpenActivity) {
-	r.mutate(ws, "daemon.footer.on_turn_running_at_attach", logsite.Msg("the footer took a turn the adopted shim is running"),
+	r.mutateFrame(ws, "daemon.footer.on_turn_running_at_attach", logsite.Msg("the footer took a turn the adopted shim is running"),
 		dlog.Context{"turn_id": string(turn), "row_known": startedAt != nil, "open_activity": len(open)}, func(s *wsState) {
 			if s.turn != nil {
 				r.logOf(ws, s).Debug("daemon.footer.on_turn_running_at_attach",
@@ -959,6 +997,9 @@ func (r *resolver) SetParked(ws ids.WorkspaceID, parked bool) {
 func (r *resolver) SetNextKeepalive(ws ids.WorkspaceID, next time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.released.Dropped(ws) {
+		return
+	}
 	r.keepalives.Set(ws, next)
 }
 
@@ -1186,7 +1227,7 @@ func (r *resolver) OnLink(ws ids.WorkspaceID, link sessionwatcher.LinkState) {
 // roster's rule for its vendor_blocked on the same event, so the strip and
 // the dot lift together.
 func (r *resolver) OnSessionStarted(ws ids.WorkspaceID, started *conversationv1.SessionStarted) {
-	r.mutate(ws, "daemon.footer.on_session_started", logsite.Msg("the footer took a session start"),
+	r.mutateFrame(ws, "daemon.footer.on_session_started", logsite.Msg("the footer took a session start"),
 		dlog.Context{"vendor_session_id": started.GetVendorSessionId()}, func(s *wsState) {
 			s.sessionStarted = true
 			// A SHIM THAT STATES THE VENDOR'S ANSWER draws a request it has
@@ -1206,7 +1247,7 @@ func (r *resolver) OnSessionUpdate(ws ids.WorkspaceID, update *conversationv1.Se
 		return
 	}
 	arm, apply := r.sessionArm(ws, update)
-	r.mutate(ws, "daemon.footer.on_session_update", logsite.Msg("the footer took a session update"),
+	r.mutateFrame(ws, "daemon.footer.on_session_update", logsite.Msg("the footer took a session update"),
 		dlog.Context{"arm": arm}, apply)
 }
 
@@ -1503,7 +1544,7 @@ func (r *resolver) OnQuestion(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 	id := q.GetId().GetValue()
 	switch res := q.GetResult().(type) {
 	case *conversationv1.AgentQuestion_Start:
-		r.mutate(ws, "daemon.footer.on_question", logsite.Msg("the footer opened a question batch"),
+		r.mutateFrame(ws, "daemon.footer.on_question", logsite.Msg("the footer opened a question batch"),
 			dlog.Context{"question_id": id}, func(s *wsState) {
 				batch, seen := s.questions[id]
 				if !seen {
@@ -1515,7 +1556,7 @@ func (r *resolver) OnQuestion(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 				r.askOpened(ws, s)
 			})
 	default:
-		r.mutate(ws, "daemon.footer.on_question", logsite.Msg("the footer closed a question batch"),
+		r.mutateFrame(ws, "daemon.footer.on_question", logsite.Msg("the footer closed a question batch"),
 			dlog.Context{"question_id": id}, func(s *wsState) {
 				r.logOf(ws, s).Debug("daemon.footer.transition_decision", "selected the question-close transition",
 					dlog.Context{"question_id": id})
@@ -1552,7 +1593,7 @@ func (r *resolver) OnPermission(ws ids.WorkspaceID, agent *conversationv1.AgentI
 	id := p.GetId().GetValue()
 	switch res := p.GetResult().(type) {
 	case *conversationv1.AgentPermission_Start:
-		r.mutate(ws, "daemon.footer.on_permission", logsite.Msg("the footer opened a consent ask"),
+		r.mutateFrame(ws, "daemon.footer.on_permission", logsite.Msg("the footer opened a consent ask"),
 			dlog.Context{"permission_id": id}, func(s *wsState) {
 				ask, seen := s.permissions[id]
 				if !seen {
@@ -1564,7 +1605,7 @@ func (r *resolver) OnPermission(ws ids.WorkspaceID, agent *conversationv1.AgentI
 				r.askOpened(ws, s)
 			})
 	default:
-		r.mutate(ws, "daemon.footer.on_permission", logsite.Msg("the footer closed a consent ask"),
+		r.mutateFrame(ws, "daemon.footer.on_permission", logsite.Msg("the footer closed a consent ask"),
 			dlog.Context{"permission_id": id}, func(s *wsState) {
 				r.logOf(ws, s).Debug("daemon.footer.transition_decision", "selected the permission-close transition",
 					dlog.Context{"permission_id": id})
@@ -1599,7 +1640,7 @@ func (r *resolver) OnApiError(ws ids.WorkspaceID, agent *conversationv1.AgentId,
 	if failed == nil {
 		return
 	}
-	r.mutate(ws, "daemon.footer.on_api_error", logsite.Msg("the footer took mid-turn api failure evidence"),
+	r.mutateFrame(ws, "daemon.footer.on_api_error", logsite.Msg("the footer took mid-turn api failure evidence"),
 		dlog.Context{"kind": turnfault.OfApiFailure(failed).Cause, "agent_id": agent.GetValue(), "status": failed.GetMessage()}, func(s *wsState) {
 			next := &retryState{
 				agent: agent.GetValue(),
@@ -1728,7 +1769,7 @@ func (r *resolver) OnContextCut(ws ids.WorkspaceID, agent *conversationv1.AgentI
 	// the status (the compaction's sub-status goes) and the activity line (the
 	// compaction's line goes), and a change published past mutate is a change
 	// no record states.
-	r.mutate(ws, "daemon.footer.on_context_cut", logsite.Msg("the footer took a context cut"),
+	r.mutateFrame(ws, "daemon.footer.on_context_cut", logsite.Msg("the footer took a context cut"),
 		dlog.Context{"arm": arm, "compaction_id": cutCompactionID(cut)}, func(s *wsState) {
 			s.turnEverRan = true
 			s.compacting = false
@@ -1770,7 +1811,7 @@ func (r *resolver) OnContextCutRestated(ws ids.WorkspaceID, cut *conversationv1.
 	if id == "" {
 		return
 	}
-	r.mutate(ws, "daemon.footer.on_context_cut_restated", logsite.Msg("the footer took a served-again cut's compaction identity"),
+	r.mutateFrame(ws, "daemon.footer.on_context_cut_restated", logsite.Msg("the footer took a served-again cut's compaction identity"),
 		dlog.Context{"compaction_id": id}, func(s *wsState) {
 			if !compactionConcluded(s, id) {
 				concludeCompactionID(s, id)

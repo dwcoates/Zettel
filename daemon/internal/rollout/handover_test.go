@@ -573,6 +573,24 @@ func expireAdoption(t *testing.T, h *harness) {
 	h.clock.awaitArmed(t, adoptionWindow)
 }
 
+// expireEveryReoffer lets every re-offer that follows expireAdoption's expiry
+// run its adoption window out, in turn.
+func expireEveryReoffer(t *testing.T, h *harness) {
+	t.Helper()
+	pacing := adoptionWindow
+	for offer := 1; offer <= maxReoffers; offer++ {
+		h.clock.Fire(pacing)
+		h.clock.awaitArmed(t, adoptionWindow)
+		h.registry.wait()
+		h.clock.Fire(adoptionWindow)
+		h.registry.wait()
+		if offer < maxReoffers {
+			pacing *= 2
+			h.clock.awaitArmed(t, pacing)
+		}
+	}
+}
+
 // The reclaim tests are invariant D, the 2026-09-27 incident's second half:
 // five transferred workspaces nobody adopted kept their quiesce holds and no
 // daemon served them. An expired window now TAKES THE WORKSPACE BACK.
@@ -3172,18 +3190,7 @@ func TestATakeBackCycleEndsInASurrenderAfterItsLastOffer(t *testing.T) {
 	expireAdoption(t, h)
 
 	// Act: every offer's window expires in turn.
-	pacing := adoptionWindow
-	for offer := 1; offer <= maxReoffers; offer++ {
-		h.clock.Fire(pacing)
-		h.clock.awaitArmed(t, adoptionWindow)
-		h.registry.wait()
-		h.clock.Fire(adoptionWindow)
-		h.registry.wait()
-		if offer < maxReoffers {
-			pacing *= 2
-			h.clock.awaitArmed(t, pacing)
-		}
-	}
+	expireEveryReoffer(t, h)
 
 	// Assert
 	awaitExit(t, h)
@@ -4239,6 +4246,9 @@ func TestATransferOfAWorkspaceTheSuccessorAlreadyOwnedLeavesNothingBehind(t *tes
 			if standing := h.c.Standing(ws); standing != StandingTransferringAway {
 				t.Fatalf("Standing = %v, want transferring_away: the successor answers for it", standing)
 			}
+			if got := h.releases(); !slices.Equal(got, []ids.WorkspaceID{ws}) {
+				t.Fatalf("released = %q, want the workspace the successor serves released once", got)
+			}
 			// THE EXIT CAME AFTER THE TRANSFER, so every answer is in.
 			if len(told) != 1 {
 				t.Fatalf("the carried restart was told %d times, want once", len(told))
@@ -4535,6 +4545,13 @@ func TestASurrenderEndsNoSessionTheSuccessorServes(t *testing.T) {
 			// Assert
 			if kept != tt.kept || shim.Detached() != tt.detached || len(shim.ForceKills()) != 0 {
 				t.Fatalf("kept = %v, detached = %v, force kills = %d, want %v, %v and none", kept, shim.Detached(), len(shim.ForceKills()), tt.kept, tt.detached)
+			}
+			var released []ids.WorkspaceID
+			if !tt.kept {
+				released = []ids.WorkspaceID{ws}
+			}
+			if got := h.releases(); !slices.Equal(got, released) {
+				t.Fatalf("released = %q, want %q", got, released)
 			}
 			faults, err := h.db.OpenFaults(context.Background(), wsm.FaultScope{Workspace: &ws, Kind: FaultAdoptionExpired})
 			if err != nil || len(faults) != 0 {

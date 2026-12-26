@@ -42,6 +42,7 @@ import (
 	"zettel/daemon/internal/inflight"
 	"zettel/daemon/internal/learnclient"
 	"zettel/daemon/internal/publish"
+	"zettel/daemon/internal/resolve/viewbind"
 	"zettel/daemon/internal/wsm"
 )
 
@@ -116,6 +117,8 @@ type Service struct {
 	deps    Deps
 	mu      sync.Mutex
 	threads map[ids.WorkspaceID]*thread
+	// released is the threads another daemon serves for good (release.go).
+	released viewbind.Released
 	// slots bounds the abbreviation calls running at once.
 	slots chan struct{}
 	// drains counts the name drains running (naming.go).
@@ -130,7 +133,7 @@ func New(deps Deps) *Service {
 	if deps.Go == nil {
 		deps.Go = inflight.Go
 	}
-	return &Service{deps: deps, threads: map[ids.WorkspaceID]*thread{}, slots: make(chan struct{}, AbbreviationSlots)}
+	return &Service{deps: deps, threads: map[ids.WorkspaceID]*thread{}, released: viewbind.Released{}, slots: make(chan struct{}, AbbreviationSlots)}
 }
 
 // thread is one thread's state. Every field is read and written under
@@ -211,11 +214,11 @@ func (s *Service) state(id ids.WorkspaceID) *thread {
 }
 
 // Topic is a thread's chat view topic. It holds no value until Open loads the
-// thread.
+// thread, and a thread this daemon released answers one that has retired.
 func (s *Service) Topic(id ids.WorkspaceID) *publish.Topic[*frontendv1.ChatView] {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.state(id).topic
+	return s.topicOf(id)
 }
 
 // NextAsk is the topic of where a thread's next question is asked from: what
@@ -243,7 +246,11 @@ func (s *Service) Asked(ctx context.Context, id ids.WorkspaceID, asked *learnv1.
 		return err
 	}
 	s.mu.Lock()
-	t := s.state(id)
+	t, err := s.held(id)
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
 	if h := t.highlight; h != nil && asked.GetNode().GetQuote() != nil &&
 		string(h.Node) == asked.GetNode().GetNode().GetId() && proto.Equal(h.Quote, asked.GetNode().GetQuote()) {
 		t.highlight = nil
@@ -255,8 +262,12 @@ func (s *Service) Asked(ctx context.Context, id ids.WorkspaceID, asked *learnv1.
 // ensureLoaded reads the thread's graph from learn the first time.
 func (s *Service) ensureLoaded(ctx context.Context, id ids.WorkspaceID) error {
 	s.mu.Lock()
-	loaded := s.state(id).loaded
+	t, err := s.held(id)
+	loaded := err == nil && t.loaded
 	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
 	if loaded {
 		return nil
 	}
@@ -268,7 +279,11 @@ func (s *Service) ensureLoaded(ctx context.Context, id ids.WorkspaceID) error {
 		return err
 	}
 	s.mu.Lock()
-	t := s.state(id)
+	t, err = s.held(id)
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
 	if t.loaded {
 		s.mu.Unlock()
 		return nil
@@ -304,7 +319,11 @@ func (s *Service) refresh(ctx context.Context, id ids.WorkspaceID) error {
 		return err
 	}
 	s.mu.Lock()
-	t := s.state(id)
+	t, err := s.held(id)
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
 	t.open = t.open[:0]
 	stillOpen := map[ids.TurnID]bool{}
 	for _, turn := range open {
@@ -497,7 +516,10 @@ func (s *Service) Ask(ctx context.Context, id ids.WorkspaceID) (*learnv1.NodePar
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := s.state(id)
+	t, err := s.held(id)
+	if err != nil {
+		return nil, err
+	}
 	if h := t.highlight; h != nil {
 		return askedOf(t.nodes[h.Node], h.Quote), nil
 	}
@@ -560,7 +582,10 @@ func (s *Service) SwitchSibling(ctx context.Context, id ids.WorkspaceID, shown N
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := s.state(id)
+	t, err := s.held(id)
+	if err != nil {
+		return err
+	}
 	node, ok := t.nodes[shown]
 	if !ok {
 		return ErrUnknownNode
@@ -587,7 +612,10 @@ func (s *Service) Select(ctx context.Context, id ids.WorkspaceID, h *Highlight) 
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t := s.state(id)
+	t, err := s.held(id)
+	if err != nil {
+		return err
+	}
 	if h != nil && t.nodes[h.Node] == nil {
 		return ErrUnknownNode
 	}
@@ -631,7 +659,11 @@ func (s *Service) Sightings(ctx context.Context, id ids.WorkspaceID, nodes []Nod
 		return err
 	}
 	s.mu.Lock()
-	t := s.state(id)
+	t, err := s.held(id)
+	if err != nil {
+		s.mu.Unlock()
+		return err
+	}
 	named := make([]*learnv1.NodeId, 0, len(nodes))
 	for _, n := range nodes {
 		if t.nodes[n] == nil {

@@ -8,6 +8,8 @@ import (
 
 	frontendv1 "zettel/proto/frontend/v1"
 	zettelv1 "zettel/proto/zettel/v1"
+
+	"zettel/daemon/internal/resolve/feed"
 )
 
 // foldMerge sends the reader's fold of ROW.
@@ -61,6 +63,39 @@ func TestFoldMergeBubbleRefusesARowThatIsNotAMergeBubble(t *testing.T) {
 	if err != nil || resp.Msg.GetError().GetNotAMergeBubble().GetRow().GetValue() != "final-1" {
 		t.Fatalf("FoldMergeBubble = (%v, %v), want not_a_merge_bubble echoing final-1", resp, err)
 	}
+}
+
+func TestFoldMergeBubbleFailsWhenTheStoreFailed(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.Feed.foldOutcome = feed.MergeFoldStoreFailed
+
+	// Act
+	resp, err := foldMerge(t, h, "merge-head", true)
+
+	// Assert
+	if resp != nil || connect.CodeOf(err) != connect.CodeInternal {
+		t.Fatalf("FoldMergeBubble = (%v, %v), want an internal failure", resp, err)
+	}
+}
+
+func TestFoldMergeBubblePanicsOnAnUnknownOutcome(t *testing.T) {
+	// Arrange
+	h := newHarness(t)
+	h.Feed.foldOutcome = feed.MergeFoldOutcome(99)
+	defer func() {
+		// Assert
+		if recover() == nil {
+			t.Fatal("an unknown merge fold outcome was accepted")
+		}
+	}()
+
+	// Act
+	_, _ = h.Server.(*server).FoldMergeBubble(context.Background(), connect.NewRequest(&zettelv1.FoldMergeBubbleRequest{
+		Workspace: ref(),
+		Row:       &frontendv1.FeedId{Value: "merge-head"},
+		Fold:      &zettelv1.FoldMergeBubbleRequest_Close{Close: &zettelv1.FoldMergeBubbleClose{}},
+	}))
 }
 
 func TestFoldMergeBubbleRefusesARequestWithNoFold(t *testing.T) {

@@ -17,6 +17,7 @@ import (
 	"zettel/daemon/internal/ids"
 	"zettel/daemon/internal/landedbranch"
 	"zettel/daemon/internal/landingbound"
+	"zettel/daemon/internal/resolve/feed"
 	"zettel/daemon/internal/resolve/footer"
 	"zettel/daemon/internal/shimlife"
 	"zettel/daemon/internal/wsm"
@@ -1784,11 +1785,16 @@ func (o *orchestrator) closeReleasedBubble(ctx context.Context, ws ids.Workspace
 	if !cause.releases() && !cause.requeues() {
 		return
 	}
-	if !o.deps.Feed.SetMergeFold(ws, headFeedID(ws, lease), true) {
+	switch outcome := o.deps.Feed.SetMergeFold(ws, headFeedID(ws, lease), true); outcome {
+	case feed.MergeFoldKept:
+		o.log(ctx, ws).Info(op, "closed the released merge's bubble", dlog.Context{
+			dlog.KeyWorkspaceID: string(ws), "lease": string(lease), "cause": string(cause)})
+	case feed.MergeFoldNoHead:
 		o.log(ctx, ws).Error(op, "a released merge's bubble could not be closed: its head is not in the feed", dlog.Context{
 			dlog.KeyWorkspaceID: string(ws), "lease": string(lease), "cause": string(cause)})
-		return
+	case feed.MergeFoldStoreFailed:
+		// The feed recorded the failure with its cause.
+	default:
+		panic(fmt.Sprintf("merge: the feed answered an unknown merge fold outcome %d", outcome))
 	}
-	o.log(ctx, ws).Info(op, "closed the released merge's bubble", dlog.Context{
-		dlog.KeyWorkspaceID: string(ws), "lease": string(lease), "cause": string(cause)})
 }
