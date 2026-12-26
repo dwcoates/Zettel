@@ -21,9 +21,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                           (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 ;;;; ---- Harness ----
 
@@ -862,6 +860,37 @@ path asks."
       (zettel-workspace-daemon--boot-tick)
       ;; Assert
       (should (null outcome)))))
+
+(ert-deftest zettel-workspace-test-daemon-boot-wait-ends-at-its-timeout ()
+  "The boot wait's deadline is its option from now, and no poll moves it."
+  (zettel-workspace-test-daemon--with-harness
+    ;; Arrange
+    (setq zettel-workspace-test-daemon--address nil)
+    (let ((zettel-workspace-daemon-boot-timeout-seconds 1234)
+          (before (float-time)))
+      ;; Act
+      (zettel-workspace-daemon-ensure)
+      ;; Assert
+      (let ((deadline zettel-workspace-daemon--boot-deadline))
+        (should (<= (+ before 1234) deadline (+ (float-time) 1234)))
+        (zettel-workspace-daemon--boot-tick)
+        (should (equal zettel-workspace-daemon--boot-deadline deadline))))))
+
+(ert-deftest zettel-workspace-test-daemon-boot-timeout-tells-the-user-who-asked ()
+  "The interactive ensure says the daemon is not ready, and blames no build."
+  (zettel-workspace-test-daemon--with-harness
+    ;; Arrange
+    (let ((messages nil))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (fmt &rest args) (push (apply #'format fmt args) messages))))
+        (setq zettel-workspace-test-daemon--address nil)
+        (zettel-workspace-frontend-daemon-ensure)
+        (setq zettel-workspace-daemon--boot-deadline 0)
+        ;; Act
+        (zettel-workspace-daemon--boot-tick))
+      ;; Assert
+      (should (member "zettel: daemon NOT ready - see the log" messages))
+      (should (null zettel-workspace-daemon-build-failure)))))
 
 (ert-deftest zettel-workspace-test-daemon-missing-binary-starts-nothing ()
   "A build that produced no binary is not a daemon to start."
@@ -2376,6 +2405,34 @@ free, and the stale address it left behind is what the boot overwrites."
     ;; Assert
     (should (null zettel-workspace-test-daemon--build-runs))))
 
+(ert-deftest zettel-workspace-test-daemon-restart-abandoned-when-the-stop-never-lands ()
+  "A stop that failed in transport leaves the daemon serving: nothing is built,
+and a later departure is heard as one this editor did not ask for."
+  (zettel-workspace-test-daemon--with-harness
+    ;; Arrange
+    (setq zettel-workspace-test-daemon--shutdown-answer
+          (list :failure (list :kind :transport :message "refused")))
+    ;; Act
+    (zettel-workspace-frontend-daemon-restart)
+    ;; Assert
+    (should (zettel-workspace-test-daemon--logged-p :error "elisp.daemon.stop-failed"))
+    (should (zettel-workspace-test-daemon--logged-p :error "elisp.daemon.restart-abandoned"))
+    (should (null zettel-workspace-daemon--exit-requested))
+    (should (null zettel-workspace-test-daemon--build-runs))))
+
+(ert-deftest zettel-workspace-test-daemon-stop-waits-no-longer-than-any-call ()
+  "The stop names no bound of its own, so the default one ends a silent stop."
+  (zettel-workspace-test-daemon--with-harness
+    ;; Arrange
+    (let ((calls nil))
+      (cl-letf (((symbol-function 'zettel-workspace-rpc-update-shutdown-schedule)
+                 (lambda (_conn _request &rest keys) (push keys calls))))
+        ;; Act
+        (zettel-workspace-frontend-daemon-restart))
+      ;; Assert
+      (should (= (length calls) 1))
+      (should-not (plist-member (car calls) :timeout)))))
+
 (ert-deftest zettel-workspace-test-daemon-restart-without-a-link-just-ensures ()
   "With no link standing there is nothing to stop; the restart is the ensure."
   (zettel-workspace-test-daemon--with-harness
@@ -2386,6 +2443,21 @@ free, and the stale address it left behind is what the boot overwrites."
     ;; Assert
     (should (and (null zettel-workspace-test-daemon--shutdown-requests)
                  zettel-workspace-test-daemon--build-runs))))
+
+(ert-deftest zettel-workspace-test-daemon-departure-wait-ends-at-its-timeout ()
+  "The departure wait's deadline is its option from now, and no poll moves it."
+  (zettel-workspace-test-daemon--with-harness
+    ;; Arrange
+    (setq zettel-workspace-test-daemon--address "127.0.0.1:9999")
+    (let ((zettel-workspace-daemon-boot-timeout-seconds 1234)
+          (before (float-time)))
+      ;; Act
+      (zettel-workspace-frontend-daemon-restart)
+      ;; Assert
+      (let ((deadline zettel-workspace-daemon--departure-deadline))
+        (should (<= (+ before 1234) deadline (+ (float-time) 1234)))
+        (zettel-workspace-daemon--departure-tick)
+        (should (equal zettel-workspace-daemon--departure-deadline deadline))))))
 
 (ert-deftest zettel-workspace-test-daemon-departure-timeout-is-surfaced ()
   "An address that outlives the wait is a WARNING, never a silent pass."

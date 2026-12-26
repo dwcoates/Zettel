@@ -14,9 +14,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                           (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defun zettel-workspace-test-mp--reset ()
   "Empty the pending-ops table so a test starts with no registrations."

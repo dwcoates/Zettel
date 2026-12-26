@@ -52,6 +52,7 @@ src/
   service/
     server.ts          the UDS listener (h2c + HTTP/1.1 on one socket)
     ending-calls.ts    the calls that may end this shim, and which the exit still waits on
+    hang-up.ts         a write to a hung-up HTTP/1.1 client fails instead of never answering
     routes.ts          the shim.v1 implementation: one handler per rpc
     failures.ts        one constructor per failure message + arm
     validate/          fields.ts (per non-primitive field), requests.ts (per request message)
@@ -90,6 +91,7 @@ src/
 test/
   one test file per src module, mirroring its path
   fakes/store-server.ts   an in-process store.v1 server, shared by the store and integration suites
+  integration-support/hosted-shim.ts   a whole shim inside the test process
 scripts/
   dist-smoke.ts        the built bundle, spawned and dialed for real
   capture/             the capture harness
@@ -2013,6 +2015,32 @@ another in one process, over modules evaluated once.
 - A test that fails beside other files and passes alone has found a leak. Fix it
   in the file or the module that leaks, never by isolating.
 
+### An integration case's shim runs inside the test process
+
+`spawnShim` hosts the shim (`test/integration-support/hosted-shim.ts`): it is
+`src/main.ts` run as the program, from an argv and an environment, with every
+module of the shim's evaluated for it alone. The sockets, files, store
+connection and lock holder are real. Only the node process is not.
+
+- `test/integration-support/build-hosted-shim.mjs`, part of the suite's build,
+  bundles it. The generated protobuf modules and the packages under them hold
+  no state, so one evaluation of them serves every shim of a test process. A
+  package that keeps state of a shim's never joins `SHARED_PACKAGES`.
+- The host stands in for what a process owns: `process` itself, its timers,
+  and the listeners, connections, watchers and child pipes that close when it
+  exits. When `src` starts to use another member of `process`, the shim throws
+  by its name: add the stand-in. When `src` starts to open something else that
+  would outlive the shim, or to write by another `node:fs` call, add that too.
+- A case asks for a real process (`realProcess: true`, or `runShimProcess`)
+  only when the process is its subject: the bundle as the daemon spawns it, an
+  inherited descriptor, a signal from the kernel, or what a SIGKILL leaves for
+  the next shim. `process.test.ts` also holds one whole conversation through
+  the real bundle.
+- `test/integration-support/hosted-shim.test.ts` proves the host with small
+  programs: what it stands in for, and that nothing of one outlives its exit.
+  `test/integration/hosted-shim.test.ts` proves it with the shim: two at once
+  stay apart.
+
 ### Integration cases share the canonical shim
 
 The rule is `AGENTS.md` "Integration tests share one
@@ -2072,10 +2100,10 @@ suite (`test/integration-support/canonical.ts`).
 - **A case body written for a shim of its own** takes `sliceOf(shim)`: the same
   shim, its `log` and `store` answering only what came after the mark, so its
   whole-log counts and first-match waits read its own slice unchanged.
-- **One canonical shim per FILE, never per vitest process.** Each file's fake
-  store runs inside that file's test process, and nearly every case reads it,
-  so a shim shared across files would need module isolation turned off for
-  about six fewer spawns per run.
+- **One canonical shim per FILE, never per vitest process.** A file ends the
+  shims it started, so what a case leaves in one never reaches another file. A
+  hosted shim costs little to start, so sharing one across files would save
+  about six cheap starts a run.
 - **A fresh shim** (`spawnShim`) is only for a case whose subject is the
   shim's or its session's own lifecycle (startup and its refusals, SIGTERM or
   SIGKILL stand-down, a forced KillSession, a query that dies, a resume of a
@@ -2117,8 +2145,8 @@ a hang — never fixed by raising the number back up.
 | `testTimeout` | `vitest.config.ts` (unit) | 2,500ms | ~640ms (`test/log.test.ts`, bootstrap-stderr logging) |
 | `hookTimeout` | `vitest.config.ts` (unit) | 2,500ms | same — hooks here are `setupFiles` only |
 | `teardownTimeout` | `vitest.config.ts` (unit) | 2,500ms | same |
-| `testTimeout` | `vitest.integration.config.ts` | 5,000ms | ~1.55s, the CONTENDED max across 310 tests (~645ms on a quiet machine: `test/integration/session.test.ts`, a forced `KillSession` spending the whole scaled watcher-conclusion budget). Sized from the contended figure because this suite always runs its seven files in parallel, each spawning a real node process — contention is its normal condition, not an anomaly to size below and flake on |
-| `hookTimeout` | `vitest.integration.config.ts` | 5,000ms | shares the test budget — the only hook is `afterEach(cleanupShims)` (SIGKILL + temp-dir removal), far cheaper than any test body |
+| `testTimeout` | `vitest.integration.config.ts` | 10,000ms | 5.14s, the longest passing test across 726 gate runs (2026-10-19), when every shim was a node process of its own. The gate runs the repository's other suites beside this one, so its maximum is the figure to size from |
+| `hookTimeout` | `vitest.integration.config.ts` | 5,000ms | half the test budget: a hook only ends the file's shims and removes their directories, far cheaper than any test body |
 | `teardownTimeout` | `vitest.integration.config.ts` | 10,000ms | same reasoning, vitest's own default |
 | the fs.watch re-drain interval | `test/integration-support/redrain.ts` | 20ms | deliberate level-then-edge guard against a dropped FSEvents notification, not a success path — keep as-is, do not tighten further |
 | the "stops promptly" hang guards | `test/store/reader.test.ts` (2 sites) | 300ms | the real settle is sub-millisecond; this only bounds how long a genuine hang costs before failing with a clear "hung" value |
@@ -2174,7 +2202,9 @@ and its commit (or the open item). Test-performance lessons also go into the
 
 - A shim starts in ~70ms to its argv refusal; ~17ms of it is compiling the 2.3MB bundle, most of the rest Node's own builtins. The protobuf registry guard took ~43ms off a 108ms start. NODE_COMPILE_CACHE trims ~13%; not adopted alone.
 - AN IDLE SHIM'S MEMORY WAS MOSTLY WASTE (2026-12-23). A shim that had only loaded its bundle and the agent SDK held 86MB, and after 160 turns on the mocked vendor 160MB, which it kept while idle; now 38MB and 51MB, for about 4% more CPU over those turns. Three causes: V8's young space grows to 48MB and never shrinks in an idle process (`--max-semi-space-size=1`, on the daemon's spawn line); macOS's allocator kept 16MB of freed pages dirty (`MallocSpaceEfficient=1`, in the spawn's environment); and a few dozen characters beyond Latin-1 had V8 store the bundle's whole source at two bytes a character (`asciiSource`, `build-options.mjs`). The heap in use is about 25MB of it. Measure with `footprint -p PID`, never by resident size, which counts shared pages and misses compressed ones.
-- shim integration (412 tests) is CPU-bound, each test spawning a real node shim; a test that re-imports the engine's whole module graph needs ~1.2s even idle, so its bound is its own (bf7a42269).
+- MOST OF AN INTEGRATION CASE'S CPU WAS STARTING NODE (2026-12-23). Each case that needed a shim of its own spawned one, and the shim compiled its bundle again each time: the integration unit cost 49 to 59 CPU-s in the gates. Hosting the shim in the test process ("An integration case's shim runs inside the test process") compiles it once and evaluates it per case: the same files, with every case kept, cost 25.8 CPU-s over five processes. Only the cases whose subject is the process still spawn one.
+- WORK A TEST FILE REPEATS PER CASE BELONGS IN ONE PLACE (2026-12-23). `test/carry-shape.test.ts` built a TypeScript program for every case (2,073ms, now 542ms with one), `test/profiling.test.ts` started a real inspector for every case (1,592ms, now 218ms with two real and the rest scripted), and the golden invariants converted every golden again for each invariant (769ms, now 91ms through `goldenRun`).
+- A test that re-imports the engine's whole module graph needs ~1.2s even idle, so its bound is its own (bf7a42269).
 - A fork of a COMPACTED conversation missed the prompt cache entirely (2026-10-14: a 600k-token fork read 28,550, the system prompt alone). The vendor's `forkSession` re-uuids every record but copies each `compact_boundary`'s `compactMetadata` whole, so the preserved tail a resumed session re-attaches after the summary named the parent's uuids and was left out of the fork's request. `repairForkedTranscript` (`engine/fork-session.ts`) remaps those references through `forkedFrom`; the same fork then read 769,496 and wrote 10,020. To find such a miss: a `thinking_drop` attachment with `prefix_mismatch` means the request's history changed; capture both requests (a capture-only proxy on `ANTHROPIC_BASE_URL` that refuses every call costs nothing) and diff their `messages`.
 - AN ERRORED `tool_result` WITH EMPTY CONTENT BREAKS A SESSION FOR GOOD (2026-12-22: a permission card denied with no reason, then `400 content cannot be empty if is_error is true` on every later turn). The denial message IS that content, so every `canUseTool` denial is built by `denyResult` (`engine/deny-result.ts`), which `DenialMessage` (`sdk/types.ts`) makes the only way. A start and a compaction repair a transcript already holding one (`engine/transcript-repair.ts`). A resume sends the record's block and never its `api-request-blob` copy. A rewrite of existing transcript bytes goes through `rewriteTranscript` (`engine/transcript-rewrite.ts`), which carries the backup: a rewrite that skipped it left the backup diverged, taking nothing newer (2026-12-23).
 - A fork's first request that left while an MCP server was still `pending` missed the cache too (2026-12-01: `ceetriage-go-to-flow` read 41,707 and wrote 373,148). The vendor renders each historic `deferred_tools_delta` from the tool definitions connected at the request, so two announcements of the claude.ai connectors lost their `tool_addition` blocks and the prefix changed at message 162 of 541. A resumed start therefore waits, in `engine/mcp-settle.ts` (`awaitMcpSettled`, bound 40 s, 2.4 times the 17 s connect measured), until `mcpServerStatus()` shows nothing pending, reading it every 25 to 250 ms by what a read costs and how long the wait has run (the SDK sends no signal; a 500 ms poll was the whole wait of 19 of 20 such starts, 2026-12-23); the bound firing is an ERROR record naming the pending servers.

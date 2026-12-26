@@ -8,9 +8,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defvar zettel-workspace-test-threads--sent nil "CreateThread requests, newest first.")
 (defvar zettel-workspace-test-threads--switched nil "Workspaces switched to, newest first.")

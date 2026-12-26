@@ -277,7 +277,8 @@ func readUnit(found *failingTests, unit, suiteName string, lines []string) {
 		named = readERTUnit(s, suite, lines)
 	case suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_VITEST:
 		named = readVitestUnit(s, unit, suite, lines)
-	case suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SCRIPT:
+	case suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_SCRIPT,
+		suite.GetKind() == testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_ELISP_COMPILE:
 		named = readScriptUnit(s, suite, lines)
 	}
 	if !named {
@@ -418,11 +419,15 @@ func readVitestUnit(s *failingSuite, unit string, suite *testrunv1.SuiteSelectio
 }
 
 // readScriptUnit reads a shell harness's failure lines. A harness runs whole:
-// its cases have no names of their own to select by.
+// its cases have no names of their own to select by. The byte-compiler's name the
+// source that failed, which it can compile alone.
 func readScriptUnit(s *failingSuite, suite *testrunv1.SuiteSelectionSuite, lines []string) bool {
 	script := suite.GetPath()
-	selections := func([]string) []*testrunv1.TestSelection {
-		return []*testrunv1.TestSelection{testcases.Harness(script, nil)}
+	selections := func(names []string) []*testrunv1.TestSelection {
+		if suite.GetKind() != testrunv1.SuiteSelectionKind_SUITE_SELECTION_KIND_ELISP_COMPILE {
+			names = nil
+		}
+		return []*testrunv1.TestSelection{testcases.Harness(script, names)}
 	}
 	named := false
 	for _, line := range lines {

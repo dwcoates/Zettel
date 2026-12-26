@@ -18,9 +18,7 @@
 (require 'cl-lib)
 (require 'log-site)
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 ;; Zettel's own Doom loads this one, not the module, so its sites expand here.
 (load (expand-file-name "user-config.el" (file-name-directory
                                           (or load-file-name buffer-file-name)))
@@ -92,7 +90,7 @@ Each result is `(RELATIVE-FILE OWNER FORM)'."
       ;; The first pair is the once-per-workspace central-fallback record: a
       ;; workspace that cannot host a durable sink is announced from inside
       ;; the emitter precisely so the one builder and the one writer stay one.
-      '(("core.el" zettel-workspace--do-log-to-file write-region)
+      '(("core.el" zettel-workspace--log-append write-region)
         ("core.el" zettel-workspace--emit-log-record zettel-workspace--do-log-to-file)
         ("core.el" zettel-workspace--emit-log-record zettel-workspace--log-record)
         ("core.el" zettel-workspace--emit-log-record zettel-workspace--log-record)
@@ -576,7 +574,17 @@ CALL).  Quoted data holds no calls and is not walked."
         (zettel-workspace-test-log-site--scan-form (car form) file enclosing quasi visit)
         (setq form (cdr form))))))
 
+(defvar zettel-workspace-test-log-site--scanned nil
+  "What the one scan of every source answered, or nil before it ran.")
+
 (defun zettel-workspace-test-log-site--scan ()
+  "What `zettel-workspace-test-log-site--scan-sources' answers, scanned once.
+Every rule here reads the same sources, 0.8s a scan (2026-12-23); none
+changes the answer."
+  (or zettel-workspace-test-log-site--scanned
+      (setq zettel-workspace-test-log-site--scanned (zettel-workspace-test-log-site--scan-sources))))
+
+(defun zettel-workspace-test-log-site--scan-sources ()
   "Scan every source; answer (:sites ((KEY FUNCTION TEMPLATE FILE) ...) :faults
 (TEXT ...))."
   (let ((sites nil) (faults nil))

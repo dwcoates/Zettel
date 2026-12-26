@@ -4,7 +4,7 @@
  * throws). Every option asserted here is load-bearing per
  * docs/overhaul/shim.md.
  */
-import { mkdtempSync, mkdirSync, writeFileSync, writeSync } from "node:fs";
+import { mkdtempSync, writeFileSync, writeSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -85,7 +85,7 @@ describe("realQueryOptions", () => {
     expect(options.systemPrompt).toEqual({
       type: "preset",
       preset: "claude_code",
-      append: expect.stringContaining(workspaceSection("parser-fix")),
+      append: expect.stringContaining(workspaceSection("parser-fix")) as string,
     });
   });
 

@@ -13,7 +13,6 @@ import {
 } from "../../src/engine/conversation-text.js";
 import { compactionPrompt } from "../../src/engine/compaction.js";
 import { KEEPALIVE_PROMPT_MARKER } from "../../src/engine/keepalive.js";
-import type { ChainRecord } from "../../src/engine/rollback.js";
 import { conversationv1 } from "../../src/proto.js";
 
 const user = (content: unknown, extra: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -189,7 +188,7 @@ describe("chainPermissionMode", () => {
           type: "user",
           permissionMode: "plan",
           message: { role: "user", content: `${KEEPALIVE_PROMPT_MARKER}\nsay .` },
-        } as ChainRecord,
+        },
       ]),
     ).toBe("auto");
   });

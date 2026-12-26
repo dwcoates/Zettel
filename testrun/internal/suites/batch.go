@@ -92,10 +92,18 @@ func BatchFiles(files []string, areaOf func(string) string, solo func(string) bo
 }
 
 // cut is members as batches of at most max files: area itself when one batch
-// holds them, otherwise "area.1", "area.2", ... of near-equal size.
+// holds them, otherwise "area.1", "area.2", ... of near-equal size. Where a batch
+// is one file by the suite's own sizes, each is named by its file.
 func cut(area string, members []string, max int) []FileBatch {
 	if len(members) == 0 {
 		return nil
+	}
+	if max == 1 {
+		out := make([]FileBatch, len(members))
+		for i, m := range members {
+			out[i] = FileBatch{Name: m, Files: []string{m}}
+		}
+		return out
 	}
 	n := (len(members) + max - 1) / max
 	if n == 1 {

@@ -72,7 +72,6 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import os from "node:os";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createHash } from "node:crypto";
 import { bindLog } from "./log.js";

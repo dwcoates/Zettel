@@ -10,9 +10,7 @@
 (require 'ert)
 (require 'cl-lib)
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defvar doom-leader-map (make-sparse-keymap))
 (defvar doom-leader-key "SPC")

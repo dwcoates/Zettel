@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -234,11 +235,24 @@ func ParseConfine(args []string) (ConfineArgs, error) {
 	return c, nil
 }
 
-// Exec replaces the current process with c's command under its profile, in
-// the scrubbed environment. It returns only on failure.
-func Exec(c ConfineArgs, environ []string) error {
+// startEnv is the environment c's command starts with in DIR: ConfinedEnv's,
+// and PWD, which is DIR whatever anyone set it to.
+//
+// A UNIT IS TOLD ITS DIRECTORY, because it may not be able to find it. Without
+// PWD a process asks getcwd, which reads the directory, and a profile refuses
+// that of a directory the unit's key does not list. Emacs then has no
+// default-directory and ends as it starts: so ended every ERT batch, whose
+// directory is lisp/ (2026-12-24). No key holds PWD: it names the checkout.
+func startEnv(c ConfineArgs, environ []string, dir string) []string {
+	env := slices.DeleteFunc(ConfinedEnv(environ, c.Keep), func(kv string) bool { return strings.HasPrefix(kv, "PWD=") })
+	return append(env, "PWD="+dir)
+}
+
+// Exec replaces the current process, whose directory is DIR, with c's command
+// under its profile, in startEnv's environment. It returns only on failure.
+func Exec(c ConfineArgs, environ []string, dir string) error {
 	argv := append([]string{SandboxExec, "-f", c.Profile}, c.Argv...)
-	err := syscall.Exec(SandboxExec, argv, ConfinedEnv(environ, c.Keep))
+	err := syscall.Exec(SandboxExec, argv, startEnv(c, environ, dir))
 	return fmt.Errorf("confine: exec %s: %w", strings.Join(argv, " "), err)
 }
 
@@ -271,6 +285,14 @@ func Command(log Logger, argv []string) int {
 		log.Errorf("%v", err)
 		return 2
 	}
-	log.Errorf("%v", Exec(c, os.Environ()))
+	// The kernel's own path, never os.Getwd's: that is the PWD of whoever
+	// started the run where it names this directory by a link, so a unit would
+	// see one spelling or the other by where its run was started.
+	dir, err := syscall.Getwd()
+	if err != nil {
+		log.Errorf("confine: find the directory of the unit %s: %v", strings.Join(c.Argv, " "), err)
+		return 1
+	}
+	log.Errorf("%v", Exec(c, os.Environ(), dir))
 	return 1
 }

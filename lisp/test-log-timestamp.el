@@ -22,7 +22,7 @@
 (require 'parse-time)
 
 (let ((dir (file-name-directory (or load-file-name buffer-file-name))))
-  (load (expand-file-name "test-helpers.el" dir) nil t))
+  (require 'test-helpers (expand-file-name "test-helpers.el" dir)))
 
 (defconst zettel-workspace-test--timestamp-fixture
   (let* ((dir (file-name-directory (or load-file-name buffer-file-name)))

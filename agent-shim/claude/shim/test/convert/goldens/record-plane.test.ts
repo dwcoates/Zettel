@@ -11,33 +11,33 @@
 import { describe, expect, it } from "vitest";
 import { producerId } from "../../../src/store/keys.js";
 import { entryWriteId } from "../../../src/store/writer.js";
-import { activityOf, foldScenario } from "./harness.js";
+import { activityOf, foldScenario, goldenRun, type GoldenRun } from "./harness.js";
 
 /** One scenario, folded twice, is the whole subject here. */
 const SCENARIO = "read-whole-head-range";
 const PRODUCER = producerId("f89f093c-8390-4e9e-8d76-2a92519c7cb9");
 
 /** Every write id a run would mint, in order. */
-function writeIds(): string[] {
-  return foldScenario(SCENARIO).entries.map((entry) => entryWriteId(PRODUCER, entry));
+function writeIds(run: GoldenRun = goldenRun(SCENARIO)): string[] {
+  return run.entries.map((entry) => entryWriteId(PRODUCER, entry));
 }
 
 describe("upsert keys over a real capture", () => {
   it("names every row it writes", () => {
-    for (const entry of foldScenario(SCENARIO).entries) {
+    for (const entry of goldenRun(SCENARIO).entries) {
       expect(entry.upsertKey).not.toBe("");
     }
   });
 
   it("keys an activity row by its unit and nothing else", () => {
-    for (const entry of foldScenario(SCENARIO).entries) {
+    for (const entry of goldenRun(SCENARIO).entries) {
       if (activityOf(entry) === undefined) continue;
       expect(entry.upsertKey).toMatch(/^activity:/);
     }
   });
 
   it("gives one unit's start and terminal the SAME key", () => {
-    const run = foldScenario(SCENARIO);
+    const run = goldenRun(SCENARIO);
     const started = run.entries
       .filter((entry) => entry.source.discriminator === "activity.read.start")
       .map((entry) => entry.upsertKey)
@@ -50,14 +50,14 @@ describe("upsert keys over a real capture", () => {
   });
 
   it("gives two different units different keys", () => {
-    const keys = foldScenario(SCENARIO)
+    const keys = goldenRun(SCENARIO)
       .entries.filter((entry) => entry.source.discriminator === "activity.read.start")
       .map((entry) => entry.upsertKey);
     expect(new Set(keys).size).toBe(keys.length);
   });
 
   it("files a session fact under a session key, never an activity one", () => {
-    for (const entry of foldScenario(SCENARIO).entries) {
+    for (const entry of goldenRun(SCENARIO).entries) {
       if (entry.item.kind !== "session_update") continue;
       expect(entry.upsertKey).toMatch(/^session:/);
     }
@@ -66,7 +66,7 @@ describe("upsert keys over a real capture", () => {
 
 describe("write ids over a real capture", () => {
   it("mints the same id for the same fold, twice", () => {
-    expect(writeIds()).toEqual(writeIds());
+    expect(writeIds(foldScenario(SCENARIO))).toEqual(writeIds(foldScenario(SCENARIO)));
   });
 
   it("mints a distinct id for every row of the capture", () => {
@@ -75,7 +75,7 @@ describe("write ids over a real capture", () => {
   });
 
   it("separates two arms derived from ONE vendor record", () => {
-    const [entry] = foldScenario(SCENARIO).entries;
+    const [entry] = goldenRun(SCENARIO).entries;
     expect(entry).toBeDefined();
     const one = { ...(entry) };
     const other = {
@@ -86,7 +86,7 @@ describe("write ids over a real capture", () => {
   });
 
   it("separates two producers writing the same record", () => {
-    const [entry] = foldScenario(SCENARIO).entries;
+    const [entry] = goldenRun(SCENARIO).entries;
     expect(entryWriteId(PRODUCER, entry)).not.toBe(
       entryWriteId(producerId("another-vendor-session"), entry),
     );

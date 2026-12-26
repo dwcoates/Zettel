@@ -59,7 +59,7 @@ func TestALandingRerunsOnlyTheRepoScansItCanAffect(t *testing.T) {
 				out := map[string]Key{}
 				for name, inputs := range suite.Reuse.Units {
 					set := confine.NewInputSet()
-					if err := addInputs(Deps{Repo: repo}, set, inputs); err != nil {
+					if err := addInputs(Deps{Repo: repo}, set, suite.Kind, inputs); err != nil {
 						t.Fatal(err)
 					}
 					out[name] = mustKey(t, repo, set, Facts{})

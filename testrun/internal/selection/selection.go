@@ -419,7 +419,7 @@ func owningScript(l suites.Layout, path string) (roster.Suite, error) {
 	abs := filepath.Join(l.Repo, filepath.FromSlash(path))
 	var owners []roster.Suite
 	for _, s := range roster.Suites {
-		if (s.Kind == roster.Script || s.Kind == roster.SplitScript) && roster.Resolve(l.Repo, s.Path) == abs {
+		if s.RunsScript() && roster.Resolve(l.Repo, s.Path) == abs {
 			owners = append(owners, s)
 		}
 	}
@@ -568,18 +568,35 @@ func narrowGo(s roster.Suite, u suites.Units, t target) ([]suites.Split, error) 
 // or a group set) and, where named, the tests within it.
 func narrowItems(u suites.Units, t target) ([]suites.Split, error) {
 	if t.kind == kindHarness {
+		if len(u.Splits) == 0 {
+			return nil, fmt.Errorf("%s: splits into no groups", t.what)
+		}
+		if t.all {
+			return u.Splits, nil
+		}
+		// A harness is one split; an elisp compile suite's sources are cut into
+		// batches, so its named ones may lie in several.
+		var out []suites.Split
+		var listed []string
+		found := map[string]bool{}
 		for _, sp := range u.Splits {
-			if t.all {
-				return []suites.Split{sp}, nil
-			}
+			listed = append(listed, sp.Items...)
+			var its []string
 			for _, g := range t.names {
-				if !slices.Contains(sp.Items, g) {
-					return nil, fmt.Errorf("%s: has no group %s (its --list names %s)", t.what, g, strings.Join(sp.Items, ", "))
+				if slices.Contains(sp.Items, g) {
+					its, found[g] = append(its, g), true
 				}
 			}
-			return []suites.Split{withItems(sp, sp.Group, t.names, nil)}, nil
+			if len(its) > 0 {
+				out = append(out, withItems(sp, sp.Group, its, nil))
+			}
 		}
-		return nil, fmt.Errorf("%s: splits into no groups", t.what)
+		for _, g := range t.names {
+			if !found[g] {
+				return nil, fmt.Errorf("%s: has no group %s (its --list names %s)", t.what, g, strings.Join(listed, ", "))
+			}
+		}
+		return out, nil
 	}
 	for _, sp := range u.Splits {
 		if !slices.Contains(sp.Items, t.where) {

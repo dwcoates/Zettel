@@ -31,9 +31,7 @@
 (require 'json)
 (require 'subr-x)
 
-(load (expand-file-name "test-helpers.el"
-                        (file-name-directory (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 ;;;; ---- Locations ----
 
@@ -535,6 +533,29 @@ Releasing a gate nobody armed is a control-plane 400, so a scenario that
 lost track of what it held fails loudly."
   (zettel-workspace-itest--control-ok
    daemon "/_fake/gate" (json-serialize `((method . ,method) (release . t)))))
+
+(defun zettel-workspace-itest--sever-call (daemon method act &optional count)
+  "Call ACT, and cut the connection of the next call of METHOD on DAEMON.
+The caller holds METHOD's gate, so the call reached DAEMON and has no answer:
+it fails as a dropped connection, with no timeout for the scenario to wait
+through, and its failure has been handled by the time this returns.  COUNT is
+how many calls of METHOD DAEMON has recorded by then, this one included
+\(default 1), so a second call, a retry, is cut the same way with 2."
+  (let ((unary (symbol-function 'zettel-workspace-connect-unary))
+        (exchange nil))
+    (cl-letf (((symbol-function 'zettel-workspace-connect-unary)
+               (lambda (conn called &rest args)
+                 (let ((process (apply unary conn called args)))
+                   (when (and (equal called method) (null exchange))
+                     (setq exchange process))
+                   process))))
+      (funcall act)
+      (zettel-workspace-itest--wait-until
+       (lambda () exchange) nil (format "Emacs to call %s" method))
+      (zettel-workspace-itest--await-call daemon method count))
+    (unless (process-live-p exchange)
+      (error "zettel-workspace-itest: the %s call ended before it was severed" method))
+    (delete-process exchange)))
 
 (defun zettel-workspace-itest--calls (daemon &optional method)
   "Return DAEMON's recorded requests in order, optionally only METHOD's.

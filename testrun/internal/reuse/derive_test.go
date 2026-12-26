@@ -908,10 +908,39 @@ func TestAFileIsKeyedAlikeWhicheverBatchRunsIt(t *testing.T) {
 	}
 }
 
-func TestDeriveERTKeysEachFileOnWhatItLoads(t *testing.T) {
-	// Arrange
+func TestAnERTFileIsKeyedAlikeWhicheverBatchRunsIt(t *testing.T) {
+	// Arrange: test-a.el alone waits for the fake daemon's build, in a batch
+	// of its own and beside test-b.el.
 	f := newFixture(t)
 	s := lispFixture(t, f)
+	build, takes := []string{"ert:fakedaemon"}, map[string][]string{"test-a.el": {"ert:fakedaemon"}}
+	apart := lispUnits()
+	apart.Splits[0].ItemDeps, apart.Splits[1].Deps = takes, nil
+	together := lispUnits()
+	together.Splits = []suites.Split{{Group: "ert/pooled", Items: []string{"test-a.el", "test-b.el"}, Deps: build, ItemDeps: takes, Chunk: specChunk}}
+	anew := lispUnits()
+	anew.Atomic[0].Argv = append(slices.Clone(anew.Atomic[0].Argv), "-anew")
+	anew.Splits = together.Splits
+
+	// Act
+	a, b, c := digests(f.decide(t, Reusing, s, apart)), digests(f.decide(t, Reusing, s, together)), digests(f.decide(t, Reusing, s, anew))
+
+	// Assert
+	if len(a) != 2 || !maps.Equal(a, b) {
+		t.Errorf("apart = %v\ntogether = %v\nwant each file's key the same", a, b)
+	}
+	if c["test-a.el"] == b["test-a.el"] || c["test-b.el"] != b["test-b.el"] {
+		t.Errorf("the daemon built another way: keys %v, from %v; want test-a.el's moved, which starts it, and test-b.el's as it was", c, b)
+	}
+}
+
+func TestDeriveERTKeysEachFileOnWhatItLoads(t *testing.T) {
+	// Arrange: test-a.el and every file each declare one file they read.
+	f := newFixture(t)
+	s := lispFixture(t, f)
+	write(t, f.d.Repo, "lisp/pins.json", "{}")
+	write(t, f.d.Repo, "notes.md", "")
+	s.Reuse = &roster.Reuse{Inputs: []string{"notes.md"}, Units: map[string][]string{"test-a.el": {"lisp/pins.json"}}}
 
 	// Act
 	su, err := derive(f.d, s, lispUnits(), true)
@@ -922,13 +951,15 @@ func TestDeriveERTKeysEachFileOnWhatItLoads(t *testing.T) {
 	}
 	byName := unitsByName(su)
 	a, b := byName["test-a.el"].Set, byName["test-b.el"].Set
-	for _, p := range []string{"/lisp/loader.el", "/lisp/core.el", "/lisp/test-helpers.el", "/lisp/test-a.el", "/lisp/a-fixtures.el", "/testrun/ert/driver.el", "/lisp/testsupport/fakedaemon/go.mod"} {
+	for _, p := range []string{"/lisp/loader.el", "/lisp/core.el", "/lisp/test-helpers.el", "/lisp/test-a.el", "/lisp/a-fixtures.el", "/lisp/pins.json", "/notes.md", "/testrun/ert/driver.el", "/lisp/testsupport/fakedaemon/go.mod"} {
 		if !a.Contains(strings.TrimPrefix(p, "/")) {
 			t.Errorf("test-a.el's set does not place %s", p)
 		}
 	}
-	if !slices.Contains(a.Dirs(), "lisp") {
-		t.Error("test-a.el's set does not list the suite's directory, Emacs's default directory")
+	for _, dir := range []string{"lisp", "."} {
+		if slices.Contains(a.Dirs(), dir) || slices.Contains(a.FlatDirs(), dir) || slices.Contains(a.Trees(), dir) {
+			t.Errorf("test-a.el's set lists %s, where it only reads files it names, so any file added there would run it again", dir)
+		}
 	}
 	if b.Contains("lisp/test-a.el") || b.Contains("lisp/a-fixtures.el") {
 		t.Error("test-b.el's set places what only test-a.el loads")
@@ -966,6 +997,61 @@ func TestDeriveERTKeysEveryFileOnWhatTheSharedHelpersRead(t *testing.T) {
 	}
 }
 
+func TestDeriveERTsSharedStartReadsOnlyWhatEveryFileReads(t *testing.T) {
+	// Arrange: one file whose own entry declares an input, and an ignored one.
+	f := newFixture(t)
+	s := lispFixture(t, f)
+	write(t, f.d.Repo, "lisp/pins.json", "{}")
+	s.Reuse.Units = map[string][]string{"test-a.el": {"lisp/pins.json"}}
+	s.Reuse.SourcesOnly = true
+	f.d.Ignored = Ignored{"lisp/scratch/"}
+
+	// Act
+	su, err := derive(f.d, s, lispUnits(), true)
+
+	// Assert
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"lisp/loader.el", "lisp/core.el", "lisp/test-helpers.el", "testrun/ert/driver.el"} {
+		if !su.Start.Contains(p) {
+			t.Errorf("the start's set does not place %s", p)
+		}
+	}
+	for _, p := range []string{"lisp/pins.json", "lisp/test-a.el", "lisp/a-fixtures.el", "lisp/test-b.el"} {
+		if su.Start.Contains(p) {
+			t.Errorf("the start's set places %s, which not every file reads", p)
+		}
+	}
+	if !unitsByName(su)["test-a.el"].Set.Contains("lisp/pins.json") {
+		t.Fatal("test-a.el does not read its declared input, so this test proves nothing")
+	}
+	if got := su.Start.Refused(); !slices.Equal(got, []string{"lisp/scratch"}) {
+		t.Errorf("the start refuses %v, want what git ignores", got)
+	}
+}
+
+func TestDecideWritesTheSharedStartsProfile(t *testing.T) {
+	// Arrange
+	f := newFixture(t)
+	s := lispFixture(t, f)
+
+	// Act
+	v := f.decide(t, Reusing, s, lispUnits())
+
+	// Assert
+	if filepath.Base(v.StartProfile) != "ert.start.sb" {
+		t.Fatalf("the start's profile is %q, want ert.start.sb", v.StartProfile)
+	}
+	text, err := os.ReadFile(v.StartProfile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(text), "lisp/core.el") || strings.Contains(string(text), "a-fixtures.el") {
+		t.Fatalf("the start's profile does not read exactly what every file does:\n%s", text)
+	}
+}
+
 func TestDeriveERTFailures(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -974,6 +1060,7 @@ func TestDeriveERTFailures(t *testing.T) {
 	}{
 		{"a spec of no known kind", func(_ fixture, u *suites.Units) { u.Atomic = append(u.Atomic, spec("ert:mystery")) }, "is no file's or the fake daemon's build"},
 		{"a group of no batch", func(_ fixture, u *suites.Units) { u.Splits[0].Group = "ert" }, "is no batch group of ert"},
+		{"one file in two batches", func(_ fixture, u *suites.Units) { u.Splits[1].Items = u.Splits[0].Items }, "runs test-a.el in two batches"},
 		{"a module loader.el loads that is not there", func(f fixture, _ *suites.Units) {
 			write(t, f.d.Repo, "lisp/loader.el", `(zettel-workspace--load-module "gone")`)
 		}, "loads the module gone"},

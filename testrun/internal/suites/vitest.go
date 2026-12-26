@@ -316,8 +316,10 @@ func vitestChecks(l Layout, s roster.Suite, dir string) []run.Spec {
 		return nil
 	}
 	// The typecheck is incremental, seeded from the host's newest passing
-	// typecheck of the package (internal/typecheck).
-	typecheck := spec(s.Name+":typecheck", s.Name, dir, []string{l.Self, "typecheck", "-name", s.Name, "--", "npm", "run", "typecheck"})
+	// typecheck of the package (internal/typecheck). Its npm hook would ensure
+	// the deps again, which listing the package's files did (vitestFilesUnder):
+	// npm runs no hook with --ignore-scripts.
+	typecheck := spec(s.Name+":typecheck", s.Name, dir, []string{l.Self, "typecheck", "-name", s.Name, "--", "npm", "run", "--ignore-scripts", "typecheck"})
 	// The native compiler checks in parallel on as many cores as GOMAXPROCS
 	// says, which PinnedEnv holds to these two slots.
 	typecheck.Slots = TypecheckSlots

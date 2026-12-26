@@ -51,9 +51,8 @@ function packageOf(symbol) {
   return name;
 }
 
-/** Expand the exported type NAME of FILE, one line per distinct object type. */
-export function expandType(file, name, options) {
-  const program = ts.createProgram([file], options);
+/** Expand the exported type NAME of PROGRAM's source FILE, one line per distinct object type. */
+export function expandType(program, file, name) {
   const checker = program.getTypeChecker();
   const source = program.getSourceFile(file);
   if (source === undefined) throw new Error(`carry shape: ${file} is not a source of the program`);
@@ -123,15 +122,19 @@ function packageOptions() {
   return ts.parseJsonConfigFileContent(config.config, ts.sys, root).options;
 }
 
+/** The state's expanded type, as this package's sources declare it. */
+function expandedCarry() {
+  return expandType(ts.createProgram([CARRY], packageOptions()), CARRY, "SessionCarry");
+}
+
 /** This build's shape: the hash of the expanded carry, its hand-kept meaning and the agent SDK it drives the child with. */
 export function carryShape() {
   const meaning = /export const CARRY_MEANING = (\d+);/.exec(readFileSync(CARRY, "utf8"))?.[1];
   if (meaning === undefined) throw new Error("carry shape: src/engine/carry.ts declares no CARRY_MEANING");
   const sdk = JSON.parse(readFileSync(path.join(root, "node_modules/@anthropic-ai/claude-agent-sdk/package.json"), "utf8")).version;
-  const expanded = expandType(CARRY, "SessionCarry", packageOptions());
-  return createHash("sha256").update(`${meaning}\n${sdk}\n${expanded}`).digest("hex");
+  return createHash("sha256").update(`${meaning}\n${sdk}\n${expandedCarry()}`).digest("hex");
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.stdout.write(process.argv.includes("--expanded") ? `${expandType(CARRY, "SessionCarry", packageOptions())}\n` : `${carryShape()}\n`);
+  process.stdout.write(process.argv.includes("--expanded") ? `${expandedCarry()}\n` : `${carryShape()}\n`);
 }

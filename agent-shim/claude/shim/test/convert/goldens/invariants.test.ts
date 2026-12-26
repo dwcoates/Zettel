@@ -9,7 +9,6 @@
  */
 import { toJson } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
-import { logRecordsDuring } from "../../log-records.js";
 import { conversationv1 } from "../../../src/proto.js";
 import {
   EXEMPT_TOOLS,
@@ -20,7 +19,7 @@ import {
   activityOf,
   arms,
   captureMeta,
-  foldScenario,
+  goldenRun,
   residueKeys,
   scenarioNames,
   sdkMessages,
@@ -33,24 +32,24 @@ const SCENARIOS = scenarioNames();
 
 describe("the fold never degrades on a real capture", () => {
   it.each(SCENARIOS)("%s reports no converter defect", (scenario) => {
-    expect(foldScenario(scenario).faults).toEqual([]);
+    expect(goldenRun(scenario).faults).toEqual([]);
   });
 
   it.each(SCENARIOS)("%s writes no unparsed residue", (scenario) => {
-    const unparsed = residueKeys(foldScenario(scenario)).filter((key) =>
+    const unparsed = residueKeys(goldenRun(scenario)).filter((key) =>
       key.startsWith("unparsed/"),
     );
     expect(unparsed).toEqual([]);
   });
 
   it.each(SCENARIOS)("%s writes no unknown-discriminator residue", (scenario) => {
-    const unknown = residueKeys(foldScenario(scenario)).filter((key) => key.startsWith("unknown/"));
+    const unknown = residueKeys(goldenRun(scenario)).filter((key) => key.startsWith("unknown/"));
     expect(unknown).toEqual([]);
   });
 
   it.each(SCENARIOS)("%s leaves no streamed unit started and unsettled", (scenario) => {
-    const unsettled = logRecordsDuring(() => foldScenario(scenario))
-      .filter((record) => record.message.startsWith("invariant violated: a streamed unit"));
+    const unsettled = goldenRun(scenario)
+      .records.filter((record) => record.message.startsWith("invariant violated: a streamed unit"));
     expect(unsettled).toEqual([]);
   });
 
@@ -91,14 +90,14 @@ describe("the exempt set is dropped silently", () => {
     );
     // The row has something to say: it names at least one exempt call.
     expect(exempt.size).toBeGreaterThan(0);
-    const leaked = foldScenario(scenario)
+    const leaked = goldenRun(scenario)
       .entries.filter((entry) => exempt.has(entry.upsertKey.replace(/^activity:/, "")))
       .map((entry) => entry.source.discriminator);
     expect(leaked).toEqual([]);
   });
 
   it.each(WITH_EXEMPT_CALLS)("%s produces no residue for an exempt call", (scenario) => {
-    expect(residueKeys(foldScenario(scenario))).not.toContain("unknown/tool_use");
+    expect(residueKeys(goldenRun(scenario))).not.toContain("unknown/tool_use");
   });
 });
 
@@ -121,7 +120,7 @@ describe("the engine's gate keeps its own units", () => {
         .map((call) => call.id),
     );
     expect(owned.size).toBeGreaterThan(0);
-    const leaked = foldScenario(scenario)
+    const leaked = goldenRun(scenario)
       .entries.filter((entry) => owned.has(entry.upsertKey.replace(/^activity:/, "")))
       .map((entry) => entry.source.discriminator);
     expect(leaked).toEqual([]);
@@ -133,7 +132,7 @@ describe("AgentUnmodeled means a genuinely unknown tool", () => {
   function unmodeledNames(scenario: string): string[] {
     const byId = new Map(toolUses(scenario).map((call) => [call.id, call.name]));
     const names: string[] = [];
-    for (const entry of foldScenario(scenario).entries) {
+    for (const entry of goldenRun(scenario).entries) {
       if (activityOf(entry)?.item.case !== "unmodeled") continue;
       const name = byId.get(entry.upsertKey.replace(/^activity:/, ""));
       if (name !== undefined && !names.includes(name)) names.push(name);
@@ -168,7 +167,7 @@ describe("AgentUnmodeled means a genuinely unknown tool", () => {
   it("the MCP tools the captures exercised are ordinary MCP tool calls", () => {
     const byId = new Map(toolUses("mcp-unmodeled-tool").map((call) => [call.id, call.name]));
     const names: string[] = [];
-    for (const entry of foldScenario("mcp-unmodeled-tool").entries) {
+    for (const entry of goldenRun("mcp-unmodeled-tool").entries) {
       if (activityOf(entry)?.item.case !== "mcpToolCall") continue;
       const name = byId.get(entry.upsertKey.replace(/^activity:/, ""));
       if (name !== undefined && !names.includes(name)) names.push(name);
@@ -185,7 +184,7 @@ describe("usage rides the first block's unit and no other", () => {
   /** Every unit id that carried usage, per API response id. */
   function usageCarriers(scenario: string): string[] {
     const carriers: string[] = [];
-    for (const entry of foldScenario(scenario).entries) {
+    for (const entry of goldenRun(scenario).entries) {
       const activity = activityOf(entry);
       if (activity?.usage === undefined) continue;
       const id = entry.upsertKey.replace(/^activity:/, "");
@@ -227,7 +226,7 @@ describe("usage rides the first block's unit and no other", () => {
   });
 
   it("a streamed unit settles under the identity it started with", () => {
-    const run = foldScenario("prose-streamed");
+    const run = goldenRun("prose-streamed");
     const started = run.entries
       .filter((entry) => entry.source.discriminator === "activity.response.start")
       .map((entry) => entry.upsertKey);
@@ -242,7 +241,7 @@ describe("the identity joins the vendor's own files state", () => {
   it("a tool result settles the unit its call announced", () => {
     const scenario = "read-whole-head-range";
     const announced = new Set(toolUses(scenario).map((call) => call.id));
-    const settled = foldScenario(scenario)
+    const settled = goldenRun(scenario)
       .entries.filter((entry) => entry.source.discriminator === "activity.read.success")
       .map((entry) => entry.upsertKey.replace(/^activity:/, ""));
     expect(settled.length).toBe(3);
@@ -268,7 +267,7 @@ describe("the identity joins the vendor's own files state", () => {
   it("the subagent unit is filed under the spawning call, not the agent id", () => {
     const spawn = toolUses("subagent-sync-nested-activity").find((call) => call.name === "Agent");
     expect(spawn).toBeDefined();
-    const settled = foldScenario("subagent-sync-nested-activity")
+    const settled = goldenRun("subagent-sync-nested-activity")
       .entries.filter((entry) => activityOf(entry)?.item.case === "subagent")
       .map((entry) => entry.upsertKey);
     expect(settled).toContain(`activity:${(spawn as { id: string }).id}`);
@@ -290,14 +289,14 @@ describe("the identity joins the vendor's own files state", () => {
 
 describe("a detached shell task settles as a shell, never as a subagent", () => {
   it("the ctrl-b shell detach writes no subagent frame", () => {
-    const kinds = foldScenario("ctrl-b-detach-of-foreground-work").entries.map(
+    const kinds = goldenRun("ctrl-b-detach-of-foreground-work").entries.map(
       (entry) => activityOf(entry)?.item.case,
     );
     expect(kinds).not.toContain("subagent");
   });
 
   it("the ctrl-b subagent detach still writes one", () => {
-    const kinds = foldScenario("ctrl-b-detach-of-foreground-subagent").entries.map(
+    const kinds = goldenRun("ctrl-b-detach-of-foreground-subagent").entries.map(
       (entry) => activityOf(entry)?.item.case,
     );
     expect(kinds).toContain("subagent");
@@ -306,13 +305,13 @@ describe("a detached shell task settles as a shell, never as a subagent", () => 
 
 describe("the residue the captures actually produce", () => {
   it("an unmodelled system subtype is recorded as vendor-specific", () => {
-    expect(residueKeys(foldScenario("turn-stop-hook-stop"))).toEqual([
+    expect(residueKeys(goldenRun("turn-stop-hook-stop"))).toEqual([
       "vendor_specific/system/notification",
     ]);
   });
 
   it("the worktree run's vcs beat is recorded as vendor-specific", () => {
-    expect(residueKeys(foldScenario("worktree-enter-exit-kept-and-removed"))).toEqual([
+    expect(residueKeys(goldenRun("worktree-enter-exit-kept-and-removed"))).toEqual([
       "vendor_specific/system/vcs_state_changed",
     ]);
   });
@@ -329,7 +328,7 @@ describe("the shim never invents a context cut", () => {
   // real `context_cut.compacted`, because the vendor genuinely cut here. A
   // shim that omitted it would hide a cut the vendor actually made.
   it("compaction-directed says `compacting` and cuts via a real compact_boundary", () => {
-    const run = foldScenario("compaction-directed");
+    const run = goldenRun("compaction-directed");
     expect(sessionUpdateArms(run)).toContain("compacting");
     expect(arms(run).filter((arm) => arm.includes("context_cut"))).toEqual([
       "agent_update.context_cut.compacted",
@@ -341,7 +340,7 @@ describe("the shim never invents a context cut", () => {
   // the only discriminator on the boundary, so the fold's arm is the same
   // `compacted` one the directed capture grounds.
   it("auto-compaction says `compacting` and cuts via a vendor-initiated compact_boundary", () => {
-    const run = foldScenario("auto-compaction");
+    const run = goldenRun("auto-compaction");
     expect(sessionUpdateArms(run)).toContain("compacting");
     expect(arms(run).filter((arm) => arm.includes("context_cut"))).toEqual([
       "agent_update.context_cut.compacted",
@@ -356,18 +355,18 @@ describe("the shim never invents a context cut", () => {
     // the MANIFEST records that gap — so naming the whole set here keeps a
     // manufactured cut from appearing anywhere without a human noticing.
     const withCuts = SCENARIOS.filter((scenario) =>
-      arms(foldScenario(scenario)).some((arm) => arm.includes("context_cut")),
+      arms(goldenRun(scenario)).some((arm) => arm.includes("context_cut")),
     );
     expect(withCuts).toEqual([
       "auto-compaction",
       "compaction-directed",
       "identity-rotation-clear",
     ]);
-    const cleared = arms(foldScenario("identity-rotation-clear")).filter((arm) =>
+    const cleared = arms(goldenRun("identity-rotation-clear")).filter((arm) =>
       arm.includes("context_cut"),
     );
     expect(cleared.some((arm) => arm.includes("compact"))).toBe(false);
-    const compacted = arms(foldScenario("compaction-directed")).filter((arm) =>
+    const compacted = arms(goldenRun("compaction-directed")).filter((arm) =>
       arm.includes("context_cut"),
     );
     expect(compacted).toEqual(["agent_update.context_cut.compacted"]);
@@ -399,7 +398,7 @@ describe("every activity stands alone on a real capture", () => {
   it("the captures actually carry settle instants on started units", () => {
     let checked = 0;
     for (const scenario of SCENARIOS) {
-      for (const activity of foldScenario(scenario).entries.map(activityOf)) {
+      for (const activity of goldenRun(scenario).entries.map(activityOf)) {
         if (activity === undefined || STARTLESS_KINDS.has(activity.item.case ?? "")) continue;
         const instants: [string, Record<string, unknown>][] = [];
         settleInstants(toJson(conversationv1.AgentActivitySchema, activity), "", instants);
@@ -410,7 +409,7 @@ describe("every activity stands alone on a real capture", () => {
   });
 
   it.each(SCENARIOS)("%s stamps every activity with the stands-alone contract", (scenario) => {
-    const unstamped = foldScenario(scenario)
+    const unstamped = goldenRun(scenario)
       .entries.map(activityOf)
       .filter((activity) => activity !== undefined)
       .filter((activity) => activity.contract !== conversationv1.AgentActivityContract.SUBAGENT_UPDATE_NAMES_ITS_AGENT)
@@ -420,7 +419,7 @@ describe("every activity stands alone on a real capture", () => {
 
   it.each(SCENARIOS)("%s restates the start on every settle instant a started unit carries", (scenario) => {
     const bare: string[] = [];
-    for (const activity of foldScenario(scenario).entries.map(activityOf)) {
+    for (const activity of goldenRun(scenario).entries.map(activityOf)) {
       if (activity === undefined || STARTLESS_KINDS.has(activity.item.case ?? "")) continue;
       const instants: [string, Record<string, unknown>][] = [];
       settleInstants(toJson(conversationv1.AgentActivitySchema, activity), activity.item.case ?? "", instants);

@@ -2263,6 +2263,24 @@ describe("a one-shot read of a book whose first row is still queued", () => {
     expect(store.asks()).toBe(1);
   });
 
+  it("asks at once for a book that already holds a row, whatever is queued for it", async () => {
+    // Arrange.
+    const store = readableGatedStore();
+    const plane = boundedPlane(store.client);
+    plane.write([promptEntry(MAIN, "turn-1", "hello")]);
+    await plane.flush();
+    store.hold();
+    plane.write([promptEntry(MAIN, "turn-2", "again")]);
+
+    // Act.
+    void plane.readFirstPage(MAIN, REPAINT, () => true);
+    await settle();
+
+    // Assert: before the bound is out, when a waiting read would ask as well.
+    expect(store.asks()).toBe(1);
+    store.open();
+  });
+
   it("holds a HEAD read until the row lands, as it holds a page read", async () => {
     // Arrange.
     const store = readableGatedStore();

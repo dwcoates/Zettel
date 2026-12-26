@@ -5,7 +5,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { LeadSpace, WorkspaceStanding } from "../src/engine/profile.js";
 import {
-  METAPROMPT_REL_PATH,
   LANDING_REL_PATHS,
   LEAD_PRESCRIPTION_REL_PATH,
   metapromptPath,

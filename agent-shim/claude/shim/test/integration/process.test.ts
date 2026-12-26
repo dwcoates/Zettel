@@ -30,6 +30,7 @@ import {
   SHIM_LOCK_BINARY,
   makeDirectories,
   runShim,
+  runShimProcess,
   spawnShim,
 } from "../integration-support/harness.js";
 import { parseRecords } from "../integration-support/log.js";
@@ -38,8 +39,12 @@ import {
   connectCode,
   freshSession,
   openSessionUpdates,
+  openStream,
+  startTurnRequest,
+  watchAgentRequest,
 } from "../integration-support/client.js";
 import {
+  entryFrame,
   sessionStarted,
   sessionUpdate,
   startSessionCause,
@@ -87,7 +92,7 @@ describe("--version", () => {
     };
 
     // Act.
-    const run = await runShim(["--version"], bare);
+    const run = await runShimProcess(["--version"], bare);
 
     // Assert: a version line, a clean exit, and nothing bound anywhere.
     expect(run.exit.code).toBe(0);
@@ -141,7 +146,7 @@ describe("required environment", () => {
     const dirs = makeDirectories();
     const env = { ...servingEnv(dirs), ZETTEL_OWNED: undefined };
 
-    const run = await runShim(
+    const run = await runShimProcess(
       ["--listen", dirs.listen, "--store-socket", dirs.storeSocket, "--log-fd", "3", "--warnings-fd", "6", "--fake"],
       env,
     );
@@ -194,7 +199,7 @@ describe("the spawn contract's argv", () => {
     // stderr pipe whose death this design exists to survive.
     const dirs = makeDirectories();
 
-    const run = await runShim(
+    const run = await runShimProcess(
       ["--listen", dirs.listen, "--store-socket", dirs.storeSocket, "--log-fd", "4", "--warnings-fd", "6", "--fake"],
       servingEnv(dirs),
     );
@@ -409,7 +414,7 @@ describe("--listen over an existing socket file", () => {
     // forever after, so a shim that refused every existing file could never be
     // restarted after a hard kill. "Stale" is a VERDICT, not an assumption: the
     // probe dials it and only unlinks what refuses the connection.
-    const first = await spawnShim();
+    const first = await spawnShim({ realProcess: true });
     first.signal("SIGKILL");
     await first.exited;
     expect(existsSync(first.dirs.listen)).toBe(true);
@@ -434,6 +439,7 @@ describe("--listen over an existing socket file", () => {
     const started = sessionStarted(await first.clients.h1.startSession(freshSession()));
 
     const second = await spawnShim({
+      realProcess: true,
       reuse: first.dirs,
       awaitServing: false,
       argv: [
@@ -460,11 +466,36 @@ describe("--listen over an existing socket file", () => {
   });
 });
 
+describe("the bundle the daemon spawns", () => {
+  test("holds one whole conversation: a session, a turn that ends, and a stand-down", async () => {
+    // Every other file's shims are hosted in the test process
+    // (integration-support/hosted-shim.ts). This one is the program itself.
+    const shim = await spawnShim({ realProcess: true });
+    const started = sessionStarted(await shim.clients.h1.startSession(freshSession()));
+    const watch = openStream((options) => shim.clients.h1.watchAgent(watchAgentRequest(), options));
+    await watch.next();
+
+    await shim.clients.h1.startTurn(startTurnRequest({ turn: "t1", text: "hello" }));
+    const ended = await watch.until((frame) => {
+      if (frame.frame.case !== "entry") return false;
+      const result = entryFrame(frame.frame.value)?.result.case;
+      return result === "success" || result === "failure";
+    });
+    watch.close();
+
+    expect(started.vendorSessionId).not.toBe("");
+    expect(ended.frame.case === "entry" ? entryFrame(ended.frame.value)?.result.case : undefined).toBe("success");
+    expect(await shim.standDown()).toEqual({ code: 0, signal: null });
+    const stoodDown = await shim.log.record((record) => record.context.outcome === "graceful_stand_down_complete");
+    expect(stoodDown.context.exit_code).toBe(0);
+  });
+});
+
 describe("signals", () => {
   test("SIGINT is refused, logged as a named decision, and the shim keeps serving", async () => {
     // A shim may be spawned under an attached terminal, and a Ctrl-C there must
     // not end a turn the user is watching.
-    const shim = await spawnShim();
+    const shim = await spawnShim({ realProcess: true });
 
     shim.signal("SIGINT");
     const refusal = await shim.log.record(
@@ -479,7 +510,7 @@ describe("signals", () => {
   });
 
   test("SIGTERM with no session exits 0 with the stand-down record", async () => {
-    const shim = await spawnShim();
+    const shim = await spawnShim({ realProcess: true });
 
     const exit = await shim.standDown();
 
@@ -500,7 +531,7 @@ describe("signals", () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "shim-profiles-"));
     vi.stubEnv(PROFILE_DIR_ENV, root);
     try {
-      const shim = await spawnShim();
+      const shim = await spawnShim({ realProcess: true });
 
       const exit = await shim.standDown();
 
@@ -521,7 +552,7 @@ describe("the durable log sink", () => {
   test("ZETTEL_SESSION_ID names the records when the daemon set it", async () => {
     // Log correlation ONLY: the daemon's host session id is never a session
     // fact (StartSession stays the only carrier of those).
-    const shim = await spawnShim({ env: { ZETTEL_SESSION_ID: "host-correlation-probe" } });
+    const shim = await spawnShim({ realProcess: true, env: { ZETTEL_SESSION_ID: "host-correlation-probe" } });
 
     const serving = await shim.log.record((record) => record.context.outcome === "serving");
 

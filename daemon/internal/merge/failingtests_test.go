@@ -326,6 +326,22 @@ func TestReadFailingTestsNamesAHarnessesFailedCases(t *testing.T) {
 	}
 }
 
+func TestReadFailingTestsCompilesTheSourcesThatFailedAlone(t *testing.T) {
+	// Arrange.
+	out := failedUnit("byte-compile/lisp.1#00", "byte-compile", "=== lisp/core.el", "core.el:3:1: Warning: unused", "FAIL: lisp/core.el", "FAIL: emacs/init.el")
+
+	// Act.
+	s := suiteOf(t, readFailing(t, out, testWorktree), "byte-compile")
+
+	// Assert.
+	if len(s.groups) != 1 || !slices.Equal(s.groups[0].shown, []string{"lisp/core.el", "emacs/init.el"}) {
+		t.Fatalf("groups = %+v, want the two sources", s.groups)
+	}
+	if got := s.groups[0].command(testWorktree); got != TestRunCommand+" -harness '/wt/bin/byte-compile.sh=lisp/core.el,emacs/init.el'" {
+		t.Fatalf("command = %q, want those two sources compiled", got)
+	}
+}
+
 func TestReadFailingTestsRunsARepositoryHarnessFromTheRepositoryRoot(t *testing.T) {
 	// Arrange.
 	out := failedUnit("precommit-harness", "precommit-harness", "  FAIL: the hook refuses")

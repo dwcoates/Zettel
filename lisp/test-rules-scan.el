@@ -38,9 +38,7 @@
 (require 'ert)
 (require 'cl-lib)
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 ;;;; ---- The detector ----
 
@@ -194,9 +192,7 @@ what reads a file, whatever file the test is in."
     ("test-test-helpers.el" zettel-workspace-test-helpers-file-forms-reads-every-top-level-form
      "tests the shared reader itself on a file the test writes")
     ("test-test-helpers.el" zettel-workspace-test-helpers-file-forms-answers-nil-for-an-empty-file
-     "tests the shared reader itself on a file the test writes")
-    ("test-test-helpers.el" zettel-workspace-test-helpers-module-sources-leaves-out-every-suite
-     "tests the shared source lister itself; it holds no source to a rule"))
+     "tests the shared reader itself on a file the test writes"))
   "Every test outside the rule suite allowed to read elisp source: (FILE TEST
 REASON).
 A nil TEST allows every test of FILE.")
@@ -213,24 +209,32 @@ A nil TEST allows every test of FILE.")
   (cl-remove-if (lambda (file) (string-prefix-p "test-rules-" (file-name-nondirectory file)))
                 (directory-files zettel-workspace-test--module-dir t "\\`test-.*\\.el\\'")))
 
+(defvar zettel-workspace-test-rules-scan--suite-offenders 'unscanned
+  "The offenders among the suites, or `unscanned' before the one scan ran.")
+
+(defun zettel-workspace-test-rules-scan--suite-offenders ()
+  "The offenders among the module's suites, scanned once for both rules."
+  (when (eq zettel-workspace-test-rules-scan--suite-offenders 'unscanned)
+    (setq zettel-workspace-test-rules-scan--suite-offenders
+          (zettel-workspace-test-rules-scan--offenders (zettel-workspace-test-rules-scan--suites))))
+  zettel-workspace-test-rules-scan--suite-offenders)
+
 ;;;; ---- The rule ----
 
 (ert-deftest zettel-workspace-test-rules-scan-no-suite-but-the-rules-reads-elisp-source ()
   "No `ert-deftest' outside `test-rules-*.el' reads elisp source, the allowed
 aside."
-  ;; Arrange
-  (let ((files (zettel-workspace-test-rules-scan--suites)))
-    ;; Act
-    (let ((offenders (cl-remove-if #'zettel-workspace-test-rules-scan--allowed-p
-                                   (zettel-workspace-test-rules-scan--offenders files))))
-      ;; Assert: each is a rule test in a module's suite; move it to the
-      ;; `test-rules-*.el' file of its rule area.
-      (should-not offenders))))
+  ;; Act
+  (let ((offenders (cl-remove-if #'zettel-workspace-test-rules-scan--allowed-p
+                                 (zettel-workspace-test-rules-scan--suite-offenders))))
+    ;; Assert: each is a rule test in a module's suite; move it to the
+    ;; `test-rules-*.el' file of its rule area.
+    (should-not offenders)))
 
 (ert-deftest zettel-workspace-test-rules-scan-every-allowed-test-still-reads-source ()
   "Every allowed entry names a file, and a test, the detector still flags."
   ;; Arrange
-  (let ((offenders (zettel-workspace-test-rules-scan--offenders (zettel-workspace-test-rules-scan--suites))))
+  (let ((offenders (zettel-workspace-test-rules-scan--suite-offenders)))
     ;; Act
     (let ((stale (cl-remove-if
                   (lambda (entry)

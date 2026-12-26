@@ -7,9 +7,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defmacro zettel-workspace-test-minibuffer-ground--with-buffer (&rest body)
   "Run BODY in a fresh buffer, `logs' collecting every canonical log line."

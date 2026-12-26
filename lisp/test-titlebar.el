@@ -10,9 +10,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defmacro zettel-workspace-test-titlebar--with-frame (focused &rest body)
   "Run BODY against the batch frame, bound as `frame', with Emacs FOCUSED.

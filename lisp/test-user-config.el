@@ -3,7 +3,7 @@
 ;;; Code:
 
 (require 'ert)
-(load (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 (load (expand-file-name "user-config.el" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 
 (defvar zettel-test-user-config-loaded nil "What the user's files of a test evaluated.")

@@ -141,9 +141,13 @@ const ertNameLine = "TESTRUN-NAME "
 func (Lister) ERTNames(module, lispDir string, files []string) (map[string][]string, error) {
 	driver := filepath.Join(module, "testrun", "ert", "driver.el")
 	form := fmt.Sprintf("(zettel-workspace-testrun-ert-list %q %s)", lispDir+"/", lispList(files))
+	eln, err := ELNCache()
+	if err != nil {
+		return nil, err
+	}
 	out, err := command.Output(command.Call{
 		What: "list the ERT tests of " + strings.Join(files, ", "), Limit: ertNamesLimit,
-		Dir: lispDir, Env: os.Environ(), Name: "emacs", Args: []string{"-batch", "-Q", "-l", "ert", "-l", driver, "--eval", form},
+		Dir: lispDir, Env: append(os.Environ(), ELNCacheEnv+"="+eln), Name: "emacs", Args: []string{"-batch", "-Q", "-l", driver, "--eval", form},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("suites: %w", err)

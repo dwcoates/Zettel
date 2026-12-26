@@ -403,6 +403,50 @@ func TestNarrowRunsNamedHarnessGroups(t *testing.T) {
 	}
 }
 
+func TestNarrowRunsNamedSourcesOfTheByteCompiler(t *testing.T) {
+	split := func(group string, items ...string) suites.Split {
+		return suites.Split{Group: group, Items: items, Chunk: func(string, []string) run.Spec { return run.Spec{} }}
+	}
+	u := suites.Units{Splits: []suites.Split{split("byte-compile/lisp", "lisp/a.el", "lisp/b.el"), split("byte-compile/pooled", "emacs/init.el")}}
+	tests := []struct {
+		name    string
+		names   []string
+		want    map[string][]string
+		wantErr string
+	}{
+		{name: "sources of two batches", names: []string{"emacs/init.el", "lisp/b.el"}, want: map[string][]string{"byte-compile/lisp": {"lisp/b.el"}, "byte-compile/pooled": {"emacs/init.el"}}},
+		{name: "every source", want: map[string][]string{"byte-compile/lisp": {"lisp/a.el", "lisp/b.el"}, "byte-compile/pooled": {"emacs/init.el"}}},
+		{name: "a name that is no source beside one that is", names: []string{"lisp/a.el", "lisp/gone.el"}, wantErr: "has no group lisp/gone.el (its --list names lisp/a.el, lisp/b.el, emacs/init.el)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			r, err := Resolve(request(harness("bin/byte-compile.sh", tt.names...)), layout)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			// Act
+			got, err := r.Narrow(suiteNamed(t, "byte-compile"), u)
+
+			// Assert
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want %q in it", err, tt.wantErr)
+				}
+				return
+			}
+			runs := map[string][]string{}
+			for _, sp := range got.Splits {
+				runs[sp.Group] = sp.Items
+			}
+			if err != nil || !reflect.DeepEqual(runs, tt.want) {
+				t.Fatalf("Narrow runs %v, %v; want %v", runs, err, tt.want)
+			}
+		})
+	}
+}
+
 func TestWhole(t *testing.T) {
 	cases := []struct {
 		name      string

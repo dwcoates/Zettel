@@ -12,9 +12,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (defun zettel-workspace-test-evaluate--outcome (text)
   "Evaluate TEXT and answer its outcome oneof alone."

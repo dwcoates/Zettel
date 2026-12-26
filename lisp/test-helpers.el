@@ -3,11 +3,16 @@
 ;;; Commentary:
 
 ;; Shared stub layer and test utilities for all Zettel test files.
-;; Each per-module test file should load this before defining tests:
+;; Each per-module test file requires this before defining tests:
 ;;
-;;   (load (expand-file-name "test-helpers.el" (file-name-directory
-;;                                               (or load-file-name buffer-file-name)))
-;;         nil t)
+;;   (require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
+;;
+;; REQUIRED, NEVER LOADED: this file loads every production module, about 0.7s
+;; of CPU, and one batch process holds many test files.  Loading it from each
+;; of the 109 files cost 83s of a full run's 162s (2026-12-23).  A process loads
+;; all its files before it runs any test, so what one file's top level
+;; redefines stays redefined for every other file's tests.
+;; `test-rules-suites.el' holds every file to this.
 
 ;;; Code:
 
@@ -272,15 +277,47 @@ file the run made unremovable, which the person reading the run must see."
                       zettel-workspace-test--temp-root err)
               #'external-debugging-output)))))
 
+(defun zettel-workspace-test--private-dir (name)
+  "Return the path of NAME, a directory in this process's private temp root."
+  (expand-file-name name zettel-workspace-test--temp-root))
+
+(defun zettel-workspace-test--begin-process ()
+  "Give this batch process a private temp root, and point its environment there.
+EVERY PATH OF THIS PROCESS'S OWN IS UNDER THE ROOT, and nothing else tells
+one process's paths from another's: a preloaded image is carried into a new
+process by moving what names the image's root
+\(`zettel-workspace-test--adopt-image')."
+  (setq zettel-workspace-test--temp-root (make-temp-file "zettel-workspace-ert-" t))
+  (setq temporary-file-directory (file-name-as-directory zettel-workspace-test--temp-root))
+  (setenv "TMPDIR" temporary-file-directory)
+  (setenv "ZETTEL_STATE_DIR" (zettel-workspace-test--private-dir "zettel-workspace-test-state"))
+  (add-hook 'kill-emacs-hook #'zettel-workspace-test--delete-temp-root))
+
+(defvar zettel-workspace--log-level-clock)
+
+(defun zettel-workspace-test--arm-debug-logging ()
+  "Open this process's debug window, for core.el to read when it loads.
+Keeps debug-file assertions stable across module reloads: core.el re-reads
+the environment on every load.  Debug is a window, never a standing level
+\(proto/vocab/log-level-window.json); this process gets the longest.
+
+THE WINDOW IS READ AGAINST THE INSTANT IT WAS ARMED, NOT THE WALL CLOCK: a
+batch process runs many tests, and how long it has run says nothing about
+any one of them, so its debug files must not stop part way through
+\(2026-10-21: a suite starved to 498s read `info' in a debug-file test).
+The window still obeys the vocabulary's bound; a test that moves time binds
+`zettel-workspace--log-level-clock' itself."
+  (let ((armed (truncate (float-time))))
+    (setenv "ZETTEL_LOG_LEVEL" "debug")
+    (setenv "ZETTEL_LOG_LEVEL_UNTIL" (number-to-string (+ armed 300)))
+    (setq zettel-workspace--log-level-clock (lambda () armed))))
+
 ;; ONCE PER PROCESS: every test file loads this one, and a second root made
 ;; under the first would move `temporary-file-directory' between files, so a
 ;; path one file computed at load would no longer match the same path asked
 ;; for later.
 (when (and noninteractive (null zettel-workspace-test--temp-root))
-  (setq zettel-workspace-test--temp-root (make-temp-file "zettel-workspace-ert-" t))
-  (setq temporary-file-directory (file-name-as-directory zettel-workspace-test--temp-root))
-  (setenv "TMPDIR" temporary-file-directory)
-  (add-hook 'kill-emacs-hook #'zettel-workspace-test--delete-temp-root))
+  (zettel-workspace-test--begin-process))
 
 ;; Isolate Zettel's canonical state dir to a throwaway temp location
 ;; for the ENTIRE test session, BEFORE the module loads.  `core.el'
@@ -296,25 +333,9 @@ file the run made unremovable, which the person reading the run must see."
 ;; the module reload below would re-bake load-time path constants from
 ;; it — both halves of the observed live-session poisoning.
 (when noninteractive
-  (let ((test-state-dir
-         (expand-file-name (format "zettel-workspace-test-state-%d" (emacs-pid))
-                           temporary-file-directory)))
+  (let ((test-state-dir (zettel-workspace-test--private-dir "zettel-workspace-test-state")))
     (setenv "ZETTEL_STATE_DIR" test-state-dir)
-    ;; Keep debug-file assertions stable across aggregate-suite module reloads:
-    ;; `core.el' intentionally re-reads this environment variable on every load.
-    (setenv "ZETTEL_LOG_LEVEL" "debug")
-    ;; Debug is a window, never a standing level
-    ;; (proto/vocab/log-level-window.json); this process gets the longest.
-    ;; THE WINDOW IS READ AGAINST THE INSTANT IT WAS ARMED, NOT THE WALL
-    ;; CLOCK: a batch process runs many tests, and how long it has run says
-    ;; nothing about any one of them, so its debug files must not stop part
-    ;; way through (2026-10-21: a suite starved to 498s read `info' in a
-    ;; debug-file test). The window still obeys the vocabulary's bound; a
-    ;; test that moves time binds `zettel-workspace--log-level-clock' itself.
-    (let ((armed (truncate (float-time))))
-      (setenv "ZETTEL_LOG_LEVEL_UNTIL" (number-to-string (+ armed 300)))
-      (defvar zettel-workspace--log-level-clock)
-      (setq zettel-workspace--log-level-clock (lambda () armed)))
+    (zettel-workspace-test--arm-debug-logging)
     ;; The global Emacs sink's default is baked from the state root when
     ;; `core.el' loads.  Pre-bind its defcustom to this process's state dir
     ;; so concurrent ERT processes cannot contend for one append-file lock.
@@ -400,9 +421,7 @@ file the run made unremovable, which the person reading the run must see."
 ;; would address the webview at a temp directory the daemon serves nothing
 ;; from.
 (when (and noninteractive (boundp 'zettel-workspace--frontend-webapp-dir))
-  (let ((test-webapp-dir
-         (expand-file-name (format "zettel-test-webapp-%d" (emacs-pid))
-                           temporary-file-directory)))
+  (let ((test-webapp-dir (zettel-workspace-test--private-dir "zettel-test-webapp")))
     (make-directory test-webapp-dir t)
     (with-temp-file (expand-file-name ".build-id" test-webapp-dir)
       (insert "test-build-id\n"))
@@ -592,10 +611,9 @@ talks HTTP (the \"daemon never became ready\" incident)."
 session, so ANY later re-load of a production file silently DISARMS the
 guards for every wrapper that file `defun's: the re-`defun' overwrites
 the guard with the real implementation, and the install will not fire
-again.  A test file that re-loads a production file (e.g. `loader.el',
-to exercise a load-time code path) MUST call this afterwards — otherwise
-every test loaded after it in the aggregate run executes UNGUARDED and
-can silently reach the real `git' / `gh' / daemon.
+again.  A test that re-loads a production file to exercise its load MUST
+call this afterwards — otherwise every later test of its process executes
+UNGUARDED and can silently reach the real `git' / `gh' / daemon.
 
 Re-`fset's the guard recorded in
 `zettel-workspace-test--external-guard-functions'
@@ -648,14 +666,13 @@ shell out to the real binary."
 ;; Batch-gated: installing the guards is the single most destructive
 ;; side effect this file has when leaked into a live session.
 ;;
-;; RE-ARM on every load, not just the first.  Every test file `load's this
-;; file, and this file's body re-`load's `loader.el' (and with it every
-;; production module) — which re-`defun's the external-boundary wrappers and
-;; overwrites the guards.  Since the install is once-per-session, the first
-;; test file used to be the ONLY guarded one: from the second file onward the
-;; whole aggregate ran UNGUARDED, free to shell out to the real `git' / `gh'
-;; or HTTP the developer's live daemon (which is exactly what
-;; `zettel-workspace-test-daemon-stop-deletes-and-clears' started doing).
+;; RE-ARM on every load, not just the first.  A process loads this file
+;; once, but test-test-helpers.el loads it again as its subject, and its body
+;; then re-`load's `loader.el' (and with it every production module) — which
+;; re-`defun's the external-boundary wrappers and overwrites the guards.
+;; The install is once-per-session, so without the re-arm every later test of
+;; that process would be free to shell out to the real `git' / `gh' or HTTP
+;; the developer's live daemon.
 (when noninteractive
   (if zettel-workspace-test--external-guards-installed
       (zettel-workspace-test--reinstall-external-guards)
@@ -665,6 +682,153 @@ shell out to the real binary."
   ;; bug in the install loop, the registry, or someone clobbered the
   ;; guards between install and now.
   (zettel-workspace-test--verify-external-guards-installed))
+
+;;;; ---- The preloaded image ----
+
+;; Loading the modules costs a process 0.7s to 1.2s, and a full run has some
+;; twenty processes (2026-12-23).  So testrun loads this file once, dumps that
+;; Emacs (testrun/ert/image.el), and starts the run's processes from the
+;; image, which takes about 0.14s.
+;;
+;; AN IMAGE CARRIES NO PATH OF THE PROCESS IT WAS MADE IN.  All of them are
+;; under that process's temp root, so adopting the image moves them to the new
+;; process's own, and an image that names the root anywhere the move does not
+;; reach is refused when it is made, never discovered by a test writing into
+;; another process's directory.
+
+(defvar zettel-workspace-test--image-files nil
+  "What this image's temp root held, as (RELATIVE . BYTES), or nil in no image.
+BYTES is nil for a directory, which the root itself is, as \"\".")
+
+(defvar zettel-workspace-test--image-variables nil
+  "The variables whose value is a string naming this image's temp root.")
+
+(defvar zettel-workspace-test--image-primitives nil
+  "The primitives this image's load redefined, as (NAME . PRIMITIVE).")
+
+(defvar zettel-workspace-test--image-made-at nil
+  "The `float-time' this image was made at.")
+
+(defun zettel-workspace-test--root-files ()
+  "Return what the temp root holds, as `zettel-workspace-test--image-files'."
+  (let ((root (file-name-as-directory zettel-workspace-test--temp-root)))
+    (cons (list "")
+          (mapcar (lambda (path)
+                    (cons (file-relative-name path root)
+                          (unless (file-directory-p path)
+                            (with-temp-buffer
+                              (set-buffer-multibyte nil)
+                              (insert-file-contents-literally path)
+                              (buffer-string)))))
+                  (directory-files-recursively root "" t)))))
+
+(defun zettel-workspace-test--names-root-p (object root &optional seen)
+  "Whether a string naming ROOT is reachable from OBJECT.
+Symbols are not walked into: each is walked as itself.  SEEN holds what
+earlier walks for ROOT visited, which this one passes by and adds to."
+  (let ((seen (or seen (make-hash-table :test 'eq)))
+        (stack (list object)))
+    (catch 'found
+      (while stack
+        (let ((it (pop stack)))
+          (cond
+           ((stringp it) (when (string-search root it) (throw 'found t)))
+           ((or (symbolp it) (numberp it) (gethash it seen)))
+           (t
+            (puthash it t seen)
+            (cond
+             ((consp it) (push (car it) stack) (push (cdr it) stack))
+             ((hash-table-p it)
+              (maphash (lambda (key value) (push key stack) (push value stack)) it))
+             ((or (vectorp it) (recordp it) (closurep it))
+              (dotimes (i (length it)) (push (aref it i) stack))))))))
+      nil)))
+
+(defun zettel-workspace-test--root-references (root &optional symbols)
+  "Return where the loaded state names ROOT, as (MOVABLE . STUCK).
+SYMBOLS are the ones looked at, every symbol when nil.
+MOVABLE are the variables whose value is a string naming it.  STUCK are
+descriptions of every other place: inside a variable's structure, a function,
+or a symbol's properties.  The environment is read anew when Emacs starts, so
+its variables are neither."
+  (let ((movable nil) (stuck nil) (seen (make-hash-table :test 'eq)))
+    (mapc
+     (lambda (sym)
+       (unless (memq sym '(process-environment initial-environment))
+         (let ((value (and (default-boundp sym) (default-value sym))))
+           (cond
+            ((stringp value) (when (string-search root value) (push sym movable)))
+            ((zettel-workspace-test--names-root-p value root seen)
+             (push (format "the value of %s" sym) stuck)))
+           (when (zettel-workspace-test--names-root-p (symbol-function sym) root seen)
+             (push (format "the function %s" sym) stuck))
+           (when (zettel-workspace-test--names-root-p (symbol-plist sym) root seen)
+             (push (format "the properties of %s" sym) stuck)))))
+     (or symbols
+         (let ((all nil))
+           (mapatoms (lambda (sym) (push sym all)))
+           all)))
+    (cons movable stuck)))
+
+(defun zettel-workspace-test--prepare-image (primitives)
+  "Make this process ready to be dumped as the image other processes adopt.
+PRIMITIVES are those the load redefined, as (NAME . PRIMITIVE).
+Signals when the loaded state names this process's temp root somewhere
+`zettel-workspace-test--adopt-image' would not move.
+
+The log files this process proved are forgotten first.  Each was proven by its
+inode, and the process adopting the image writes files of its own."
+  (clrhash zettel-workspace--log-files-taken-up)
+  (pcase-let ((`(,movable . ,stuck)
+               (zettel-workspace-test--root-references zettel-workspace-test--temp-root)))
+    (when stuck
+      (error "zettel-tests: an image cannot carry this process's own paths, which are in %s"
+             (string-join (sort stuck #'string<) ", ")))
+    (setq zettel-workspace-test--image-variables movable
+          zettel-workspace-test--image-files (zettel-workspace-test--root-files)
+          zettel-workspace-test--image-primitives primitives
+          zettel-workspace-test--image-made-at (float-time))))
+
+(defun zettel-workspace-test--redefine-primitives (primitives)
+  "Give each of PRIMITIVES, (NAME . PRIMITIVE), its own redefinition again.
+Emacs makes native code call a redefinition only while a primitive is
+replaced, so one that came with the image reaches interpreted callers alone."
+  (pcase-dolist (`(,name . ,primitive) primitives)
+    (let ((definition (symbol-function name)))
+      (unless (eq definition primitive)
+        (fset name primitive)
+        (fset name definition)))))
+
+(defun zettel-workspace-test--adopt-image ()
+  "Make the image this process started from its own.
+Gives the process its own temp root and environment, moves every path of the
+image's to it, writes there the files the image's root held, makes native
+code see the primitives the load redefined, and starts the load's timers now."
+  (unless zettel-workspace-test--image-files
+    (error "zettel-tests: this process did not start from a prepared image"))
+  (let ((root zettel-workspace-test--temp-root)
+        (files zettel-workspace-test--image-files))
+    ;; The image's is its maker's, long gone: Emacs reads this process's own.
+    (setq temporary-file-directory (custom--standard-value 'temporary-file-directory))
+    (zettel-workspace-test--begin-process)
+    (zettel-workspace-test--arm-debug-logging)
+    (dolist (sym zettel-workspace-test--image-variables)
+      (set-default sym (string-replace root zettel-workspace-test--temp-root (default-value sym))))
+    (pcase-dolist (`(,relative . ,bytes) files)
+      (let ((path (expand-file-name relative zettel-workspace-test--temp-root)))
+        (make-directory (if bytes (file-name-directory path) path) t)
+        (when bytes
+          (let ((coding-system-for-write 'no-conversion))
+            (write-region bytes nil path nil 'silent)))))
+    (zettel-workspace-test--redefine-primitives zettel-workspace-test--image-primitives)
+    ;; Each falls due as long after this start as it did after the load.
+    (let ((age (- (float-time) zettel-workspace-test--image-made-at)))
+      (dolist (timer timer-list)
+        (timer-inc-time timer age)))
+    (setq zettel-workspace-test--image-files nil
+          zettel-workspace-test--image-variables nil
+          zettel-workspace-test--image-primitives nil
+          zettel-workspace-test--image-made-at nil)))
 
 ;;;; ---- Test utilities ----
 
@@ -1492,14 +1656,20 @@ test-input-help.el and its rules in test-rules-views.el both read it."
   (let ((command (car binding)))
     (if (listp command) (copy-sequence command) (list command))))
 
+(defconst zettel-workspace-test-input-help--absent-packages '(magit magit-diff)
+  "The features help topics require that a test's Emacs does not have.
+Named, not probed for: a probe would also pass over a module file that is
+missing.")
+
 (defun zettel-workspace-test-input-help--topic-commands (&optional loadable-only)
   "Return every command the help topics name.
-LOADABLE-ONLY keeps only the topics whose `:requires' batch Emacs has."
+LOADABLE-ONLY leaves out the topics that require a package of
+`zettel-workspace-test-input-help--absent-packages'."
   (delete-dups
    (mapcan (lambda (topic)
              (when (or (not loadable-only)
-                       (cl-every (lambda (feature) (locate-library (symbol-name feature)))
-                                 (plist-get topic :requires)))
+                       (not (cl-intersection (plist-get topic :requires)
+                                             zettel-workspace-test-input-help--absent-packages)))
                (mapcan #'zettel-workspace-test-input-help--binding-commands (plist-get topic :bindings))))
            (copy-sequence zettel-workspace-input-help-topics))))
 

@@ -57,6 +57,7 @@ import { linkSync, unlinkSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import http from "node:http";
 import http2 from "node:http2";
+import { failWritesAfterHangUp } from "./hang-up.js";
 import { bindLog } from "../log.js";
 import { TRACK_ENDING_CALL, EndingCalls, endingRpc, type EndingRpc } from "./ending-calls.js";
 
@@ -378,7 +379,7 @@ export async function serve(
   );
   // Neither of these ever LISTENS. They exist to own a connection's protocol
   // state machine; the net server below feeds them sockets directly.
-  const h1 = http.createServer(handler);
+  const h1 = http.createServer(failWritesAfterHangUp(handler as http.RequestListener));
   // THE SHIM NEVER CLOSES AN IDLE CONNECTION ON ITS OWN. Node closes an idle
   // HTTP/1.1 keep-alive connection five seconds after its last response by
   // default, and a client's keep-alive agent may pick that very socket for its

@@ -14,9 +14,7 @@
 
 ;;; Code:
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 ;;;; ---- Local harness ----
 
@@ -109,36 +107,60 @@ token and status."
   (should (string-prefix-p "( trap : INT; { ( make all\n); " (zettel-workspace-terminal-wrap "make all\n\n" "1" "/o" "/s"))))
 
 ;; A real shell, a real SIGINT to the foreground group: the wrapped command's
-;; finish still prints, with an empty status.
+;; finish still prints, with an empty status.  Each step waits for what the one
+;; before it prints: the shell's prompt, the running command's own word (which
+;; the typed command spells apart, so its echo never matches), then the finish
+;; escape.  The shell reads no startup file of the user's.
+(defconst zettel-workspace-test-terminal--interrupt-script
+  "import os, pty, select, sys, time
+shell, typed, bound = sys.argv[1], sys.argv[2], float(sys.argv[3])
+flags = {'bash': ['--norc', '--noprofile'], 'zsh': ['-f']}[os.path.basename(shell)]
+pid, fd = pty.fork()
+if pid == 0:
+    os.environ['PS1'] = 'ar-prompt>'
+    os.execvp(shell, [shell] + flags + ['-i'])
+seen = b''
+def until(want):
+    global seen
+    end = time.time() + bound
+    while want not in seen:
+        if not select.select([fd], [], [], max(0, end - time.time()))[0]:
+            sys.exit('no %r within %ss after %r' % (want, bound, seen))
+        try:
+            data = os.read(fd, 4096)
+        except OSError:
+            data = b''
+        if not data:
+            sys.exit('the shell ended before %r, after %r' % (want, seen))
+        seen += data
+    at = seen.index(want)
+    before, seen = seen[:at], seen[at:]
+    return before
+until(b'ar-prompt>')
+os.write(fd, typed.encode() + b'\\n')
+until(b'ar-running')
+os.write(fd, b'\\x03')
+until(b'\\x1b]51;E')
+print((until(b'\\x1b\\\\') + b'\\x1b').decode())
+os.write(fd, b'exit\\n')
+"
+  "Types a command into an interactive shell on a pty and interrupts it.
+Its arguments are the shell, the command and each wait's bound in seconds.")
+
 (defun zettel-workspace-test-terminal--interrupt-wrapped (shell)
-  "Run a sleeping wrapped command under interactive SHELL, interrupt it, answer the
-finish line."
+  "Run a sleeping wrapped command under interactive SHELL, interrupt it, answer
+what it printed from the finish escape on, or why it never came."
   (let* ((out (make-temp-file "ar-term-" nil ".out"))
          (st (make-temp-file "ar-term-" nil ".status"))
-         (wrapped (zettel-workspace-terminal-wrap "sleep 30" "9" out st))
-         (script (make-temp-file "ar-term-" nil ".py"))
-         (result nil))
+         (wrapped (zettel-workspace-terminal-wrap
+                    ;; One process, as `sleep' alone is, which says it runs.
+                    "/bin/sh -c 'echo ar-\"running\"; exec sleep 30'" "9" out st))
+         (script (make-temp-file "ar-term-" nil ".py" zettel-workspace-test-terminal--interrupt-script)))
     (unwind-protect
-        (progn
-          (with-temp-file script
-            (insert "import pty, os, sys, time, select\n"
-                    "pid, fd = pty.fork()\n"
-                    "if pid == 0: os.execvp(sys.argv[1], [sys.argv[1], '-i'])\n"
-                    "def rd(t):\n out=b''\n end=time.time()+t\n"
-                    " while time.time()<end:\n"
-                    "  r,_,_=select.select([fd],[],[],0.1)\n"
-                    "  if r:\n"
-                    "   try: out+=os.read(fd,4096)\n"
-                    "   except OSError: break\n"
-                    " return out\n"
-                    "rd(1.5)\nos.write(fd, sys.argv[2].encode()+b'\\n')\nrd(1.0)\n"
-                    "os.write(fd, b'\\x03')\nprint(rd(2.0).decode(errors='replace'))\n"
-                    "os.write(fd, b'exit\\n')\n"))
-          (setq result (with-temp-buffer
-                         (call-process "python3" nil t nil "-I" script shell wrapped)
-                         (buffer-string))))
-      (mapc #'delete-file (list out st script)))
-    result))
+        (with-temp-buffer
+          (call-process "python3" nil t nil "-I" script shell wrapped "3")
+          (buffer-string))
+      (mapc #'delete-file (list out st script)))))
 
 (ert-deftest zettel-workspace-test-terminal-wrap-interrupted-under-bash-still-reports-an-empty-status ()
   "C-c on the running command still prints the finish escape, with no status."

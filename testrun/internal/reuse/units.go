@@ -21,8 +21,8 @@ import (
 )
 
 // REUSE IS PER UNIT. A suite is cut into the units the runner records one
-// pass for (roster.Reuse): a Go package, a vitest or ERT test file, a
-// suite-wide check, or a whole script suite. Each unit has its own input set
+// pass for (roster.Reuse): a Go package, a vitest or ERT test file, an
+// elisp source to compile, a suite-wide check, or a whole script suite. Each unit has its own input set
 // (Derive), its own key, its own profile and its own records, so a run skips
 // every unit whose inputs an earlier run passed it on, a suite whose every
 // unit is reused never starts, and a unit that passed is recorded even when
@@ -97,6 +97,11 @@ type SuiteUnits struct {
 	// and the placement check's set.
 	// Nil for a narrowed run's Go module and Emacs suite (Derive).
 	Envelope *confine.InputSet
+	// Start is what every unit reads, nil where the suite has no shared start:
+	// the profile of a start its units share (suites.Prepared). Whatever it
+	// reads, every unit started from it has read, so it may read only what
+	// each of their keys covers.
+	Start *confine.InputSet
 }
 
 // WhyKind is why a unit runs rather than being reused.
@@ -217,6 +222,9 @@ type SuiteVerdict struct {
 	// empty when the run derived no envelope (Derive), whose infra units then
 	// run unconfined.
 	EnvelopeProfile string
+	// StartProfile is the shared start's profile file (a confined suite with
+	// a Start only).
+	StartProfile string
 }
 
 // AllReused reports whether every unit of the suite is reused: the suite
@@ -290,6 +298,13 @@ func Decide(d Deps, su SuiteUnits, mode Mode, sandboxErr error) (SuiteVerdict, e
 		v.EnvelopeProfile = profile
 	case mode != Targeted:
 		return SuiteVerdict{}, fmt.Errorf("reuse: %s has no envelope to confine its builds to, which only a targeted run may lack", s.Name)
+	}
+	if su.Start != nil {
+		profile, err := writeProfile(d, s.Name+".start", su.Start)
+		if err != nil {
+			return SuiteVerdict{}, err
+		}
+		v.StartProfile = profile
 	}
 	tools, err := d.Toolchain(s.Kind)
 	if err != nil {
@@ -713,6 +728,23 @@ func mapConfinements(v SuiteVerdict, u suites.Units, wrap func(confinement, []st
 		if named := sp.Named; named != nil {
 			sp.Named = func(id string, items []string, names map[string][]string) run.Spec {
 				return wrap(c, items, named(id, items, names))
+			}
+		}
+		if p := sp.Prepared; p != nil {
+			if v.Confined && v.StartProfile == "" {
+				panic(fmt.Sprintf("reuse: %s's shared start %s has no profile", v.Suite.Name, p.Unit.ID))
+			}
+			// THE SHARED START RUNS UNDER A PROFILE OF ITS OWN (Start), never
+			// one split's or the envelope. It runs no test, so it carries no
+			// digest.
+			sp.Prepared = &suites.Prepared{
+				Unit:  wrap(confinement{profile: v.StartProfile}, nil, p.Unit),
+				Chunk: func(id string, items []string) run.Spec { return wrap(c, items, p.Chunk(id, items)) },
+			}
+			// A never-reused split runs unconfined, in an environment the
+			// start did not load in, so it makes its own.
+			if v.Confined && c.profile == "" {
+				sp.Prepared = nil
 			}
 		}
 		out.Splits = append(out.Splits, sp)

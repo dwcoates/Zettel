@@ -17,9 +17,7 @@
 (require 'ert)
 (require 'cl-lib)
 
-(load (expand-file-name "test-integration-helpers.el"
-                        (file-name-directory (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-integration-helpers (expand-file-name "test-integration-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 (declare-function zettel-workspace-connect-read-daemon-addr "connect")
 (declare-function zettel-workspace-connect-daemon-addr-file "connect")
@@ -236,31 +234,6 @@ discovery step must leave one."
     ;; Assert.
     (zettel-workspace-itest--await-log daemon "elisp.connect.daemon-addr-read" "debug")
     (should (zettel-workspace-itest--logged-p daemon "elisp.connect.daemon-addr-read" "debug"))))
-
-(ert-deftest zettel-workspace-itest-connect-unary-sync-times-out ()
-  "A unary call whose answer never arrives fails as `:timeout'.
-fanout §3: \"Default timeout `zettel-workspace-connect-unary-timeout-seconds'
-(10)\" — this fails if a withheld answer hangs the sync call forever, or
-if the failure it eventually reports is misclassified as some other
-kind (`:transport', `:http', ...)."
-  ;; Arrange.
-  (zettel-workspace-itest--with-fake-daemon daemon
-    (zettel-workspace-itest--gate daemon "RegisterWorkspace")
-    (let ((conn (zettel-workspace-connect-open (zettel-workspace-itest-daemon-address daemon))))
-      (unwind-protect
-          ;; Act / Assert.
-          (let ((detail
-                 (condition-case err
-                     (progn (zettel-workspace-connect-unary-sync
-                             conn "RegisterWorkspace"
-                             (json-serialize '((dir . "/tmp/itest-ws"))) 0.2)
-                            nil)
-                   (zettel-workspace-connect-error (cadr err)))))
-            (should detail)
-            ;; fanout §3: the `:timeout' failure kind.
-            (should (eq (plist-get detail :kind) :timeout)))
-        (zettel-workspace-connect-close conn)
-        (zettel-workspace-itest--release-gate daemon "RegisterWorkspace")))))
 
 (ert-deftest zettel-workspace-itest-connect-on-push-exception-is-caught-and-logged ()
   "An ON-PUSH handler that signals is caught at the filter boundary.
@@ -592,7 +565,7 @@ it.  The Connect error CODE and the absent subscriber are."
 
 ;; audit-2 #45
 (ert-deftest zettel-workspace-itest-connect-timed-out-unary-is-never-retried ()
-  "A unary call that timed out is NOT retried when the daemon answers late.
+  "A withheld answer fails its call as `:timeout', and is NOT retried when late.
 fanout §3: \"Never retried here.\"  A retry at the transport would turn
 one submission into two turns on a daemon whose answer was merely slow —
 which is exactly why every retry decision lives above this layer, with
@@ -604,10 +577,13 @@ the idempotency key that makes it safe."
       (unwind-protect
           (progn
             ;; Act: the answer is withheld past the call's own timeout.
-            (should-error
-             (zettel-workspace-connect-unary-sync
-              conn "RegisterWorkspace" (json-serialize '((dir . "/tmp/itest-ws"))) 0.2)
-             :type 'zettel-workspace-connect-error)
+            (let ((failure (should-error
+                            (zettel-workspace-connect-unary-sync
+                             conn "RegisterWorkspace"
+                             (json-serialize '((dir . "/tmp/itest-ws"))) 0.2)
+                            :type 'zettel-workspace-connect-error)))
+              ;; fanout §3: the `:timeout' failure kind, no other.
+              (should (eq (plist-get (cadr failure) :kind) :timeout)))
             ;; The daemon finally answers every held call.
             (zettel-workspace-itest--release-gate daemon "RegisterWorkspace")
             ;; Assert: exactly ONE request ever reached the daemon.

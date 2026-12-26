@@ -19,9 +19,7 @@
 
 (require 'cl-lib)
 
-(load (expand-file-name "test-helpers.el" (file-name-directory
-                                            (or load-file-name buffer-file-name)))
-      nil t)
+(require 'test-helpers (expand-file-name "test-helpers.el" (file-name-directory (or load-file-name buffer-file-name))))
 
 ;; wire-common.el owns this definition; define it when the sibling module is
 ;; not present so this suite runs standalone.

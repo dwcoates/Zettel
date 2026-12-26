@@ -1,6 +1,7 @@
 package confine_test
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -85,6 +86,75 @@ func TestTheProfileRefusesEveryReadOutsideTheInputSet(t *testing.T) {
 			}
 			if !tt.allowed && !strings.Contains(string(out), "Operation not permitted") {
 				t.Fatalf("the refusal was not the sandbox's:\n%s", out)
+			}
+		})
+	}
+}
+
+// TestMain is `testrun confine` when a test starts this binary with a
+// ConfineCommand line, since that command replaces its own process.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "confine" {
+		os.Exit(confine.Command(stderrLog{}, os.Args[2:]))
+	}
+	os.Exit(m.Run())
+}
+
+type stderrLog struct{}
+
+func (stderrLog) Infof(format string, args ...any)  { fmt.Fprintf(os.Stderr, format+"\n", args...) }
+func (stderrLog) Errorf(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }
+
+// A unit whose key lists files of its directory and not the directory itself
+// still knows where it is, by the directory's real path however the run came
+// there.
+func TestAConfinedUnitKnowsADirectoryItMayNotList(t *testing.T) {
+	root := confinetest.WriteTree(t, confinetest.BaseFiles)
+	write(t, root, "texts/read.txt", "read")
+	dir := filepath.Join(root, "texts")
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	set := confinetest.BaseSet(t)
+	if err := set.AddText("texts/read.txt"); err != nil {
+		t.Fatal(err)
+	}
+	profile, err := confine.Profile(root, []string{root}, set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "p.sb")
+	if err := os.WriteFile(path, []byte(profile), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name    string
+		pwd     string
+		unitEnv []string
+	}{
+		{"the run came from elsewhere", root, nil},
+		{"the run came by a link to it", link, nil},
+		{"the unit names another itself", root, []string{"PWD=" + root}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Arrange
+			argv := confine.ConfineCommand(self, path, tt.unitEnv, []string{"/bin/bash", "-c", "pwd && cat read.txt && ! ls . 2>/dev/null"})
+			cmd := exec.Command(argv[0], argv[1:]...)
+			cmd.Dir = dir
+			cmd.Env = append(append(os.Environ(), "PWD="+tt.pwd), tt.unitEnv...)
+
+			// Act
+			out, err := cmd.CombinedOutput()
+
+			// Assert
+			if want := dir + "\nread"; err != nil || string(out) != want {
+				t.Fatalf("the unit found %q (%v), want %q and no listing", out, err, want)
 			}
 		})
 	}

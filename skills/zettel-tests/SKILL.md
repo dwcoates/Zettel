@@ -678,6 +678,22 @@ coverage impact (always none).
     - Not done: cutting `daemonrules` by the area each rule reads. A rule over one package costs milliseconds, the rules over the whole daemon rerun on any daemon change however they are grouped, and each package more is one more binary to link.
     - Coverage impact: none; every scan keeps its name and assertions, and a scan that reads nothing now fails.
 
+35. **A shared harness loaded again by every test file of one process.**
+    - Evidence (2026-12-23, full ERT runs): every ERT file `load`ed `test-helpers.el`, and with it all of `lisp/`, 0.70s at the median; 83s of the 162s the files cost was loading. Each process also compiled a native trampoline for every built-in its tests stub (0.24-0.34s each) and deleted them as it exited.
+    - Fix: every file `require`s the helpers, held by a rule test (`lisp/test-rules-suites.el`), and the driver keeps native code in `$ZETTEL_HOME/test-eln-cache`. The files cost 79s in the first run after, which itself compiled 94 trampolines.
+    - Coverage impact: none; every test runs, and the 115 files passed with no test depending on the reload.
+
+36. **A test that sleeps through another program's startup.**
+    - Evidence (2026-12-23): the two terminal tests that interrupt a real shell read its pty for fixed windows of 1.5s, 1s and 2s, 4.7s each, with the user's own startup files loaded.
+    - Fix: read until the prompt, the running command's own word and the finish escape appear (`lisp/test-terminal.el`): 0.07s and 0.14s.
+    - Coverage impact: none; the same command is interrupted and the same escape asserted.
+
+37. **Every process of one run loading the same program from source.**
+    - Evidence (2026-12-23): after pitfall 35 each of a run's 11 to 21 ERT processes still loaded every module once, 0.7 to 1.2s of CPU each, about 20s a run.
+    - Fix: the run loads them once and dumps that Emacs (`testrun/ert/image.el`), and each chunk starts from the image in 0.01s. Making it costs 2.3s, so a run of fewer than three chunks loads as before (`UsePrepared` in `testrun/internal/suites/suites.go`).
+    - What the image may carry of the process that made it is `lisp/test-helpers.el`'s, "The preloaded image": every value naming the maker's own directory is put back per process, and one it cannot put back fails the dump.
+    - Coverage impact: none; the image is never kept for another run, and its unit reads only what its chunks' keys cover.
+
 ## Changes that LOOK faster and are refused
 
 - Skipping a test, or moving it behind a flag nobody sets: coverage loss.

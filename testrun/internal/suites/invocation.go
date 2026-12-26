@@ -36,10 +36,15 @@ type Invocation struct {
 	Commands []string
 }
 
-// Invocations are a suite's, by atomic unit ID and split group. They are
+// Invocations are a suite's, by atomic unit ID and split group, or, for a
+// batched suite, by file (FileInvocation): a file is spelled as it runs by
+// itself, so neither its batch nor its batch-mates show in how it runs. They are
 // computed over the WHOLE suite's plan (Planned), so a run narrowed to some
 // tests of a unit spells the unit as the merge gate does.
 type Invocations map[string]Invocation
+
+// FileInvocation is the ID a batched suite's Invocations hold file by.
+func FileInvocation(file string) string { return "file:" + file }
 
 // Merge is the invocations of several units as one, a unit named twice
 // counting once.
@@ -96,14 +101,17 @@ const (
 	itemName = "<item>"
 )
 
+// preparedSuffix names the chunk from the shared start, beside the plain
+// chunk's ID.
+const preparedSuffix = ":prepared"
+
 // subcommandPattern finds the testrun subcommand after the runner's own path,
 // which a shell line quotes.
 var subcommandPattern = regexp.MustCompile(regexp.QuoteMeta(selfName) + `"? ([a-z][a-z-]*)`)
 
-// Planned is u, all the units of s, with each unit's Invocation, and each
-// split told the group the plan gave it.
+// Planned is u, all the units of s, with each unit's Invocation.
 func Planned(l Layout, s roster.Suite, u Units) (Units, error) {
-	specs, deps, err := invocable(l, u)
+	specs, deps, err := invocable(l, s, u)
 	if err != nil {
 		return Units{}, err
 	}
@@ -121,6 +129,15 @@ func Planned(l Layout, s roster.Suite, u Units) (Units, error) {
 			spelled[sp.Group] = one
 		}
 	}
+	// A unit that waits for a batch (a coverage report) waits for its files.
+	filesOf := map[string][]string{}
+	if s.Batched() {
+		for _, sp := range u.Splits {
+			for _, one := range splitInvocables(s, sp) {
+				filesOf[sp.Group] = append(filesOf[sp.Group], one.id)
+			}
+		}
+	}
 	u.Invocations = Invocations{}
 	owned := func(id string) error {
 		reached := map[string]bool{}
@@ -128,6 +145,10 @@ func Planned(l Layout, s roster.Suite, u Units) (Units, error) {
 		for len(queue) > 0 {
 			next := queue[0]
 			queue = queue[1:]
+			if files, ok := filesOf[next]; ok {
+				queue = append(queue, files...)
+				continue
+			}
 			if reached[next] {
 				continue
 			}
@@ -149,11 +170,11 @@ func Planned(l Layout, s roster.Suite, u Units) (Units, error) {
 			return Units{}, err
 		}
 	}
-	u.Splits = slices.Clone(u.Splits)
-	for i := range u.Splits {
-		u.Splits[i].Planned = u.Splits[i].Group
-		if err := owned(u.Splits[i].Group); err != nil {
-			return Units{}, err
+	for _, sp := range u.Splits {
+		for _, one := range splitInvocables(s, sp) {
+			if err := owned(one.id); err != nil {
+				return Units{}, err
+			}
 		}
 	}
 	return u, nil
@@ -168,9 +189,31 @@ func sortedNames(m map[string]bool) []string {
 	return out
 }
 
+// splitInvocable is one thing a split's invocations spell: the split whole,
+// or one file of a batch.
+type splitInvocable struct {
+	id    string
+	items []string
+	deps  []string
+}
+
+// splitInvocables is what sp's invocations spell. A BATCH'S FILE IS SPELLED BY
+// ITS OWN NAME, never a stand-in's: how a file starts may turn on the file
+// (ERT's fake daemon), and its name is in its key anyway.
+func splitInvocables(s roster.Suite, sp Split) []splitInvocable {
+	if !s.Batched() {
+		return []splitInvocable{{id: sp.Group, items: []string{itemName}, deps: sp.Deps}}
+	}
+	out := make([]splitInvocable, 0, len(sp.Items))
+	for _, f := range sp.Items {
+		out = append(out, splitInvocable{id: FileInvocation(f), items: []string{f}, deps: sp.depsOf(f)})
+	}
+	return out
+}
+
 // invocable is every unit of u and every program it starts, by ID, as the
 // spec an invocation spells, and what each waits for.
-func invocable(l Layout, u Units) (map[string]run.Spec, map[string][]string, error) {
+func invocable(l Layout, s roster.Suite, u Units) (map[string]run.Spec, map[string][]string, error) {
 	specs, deps := map[string]run.Spec{}, map[string][]string{}
 	place := func(id string, sp run.Spec, after []string) {
 		specs[id], deps[id] = sp, after
@@ -190,7 +233,19 @@ func invocable(l Layout, u Units) (map[string]run.Spec, map[string][]string, err
 		}
 	}
 	for _, sp := range u.Splits {
-		place(sp.Group, sp.Chunk(unitName, []string{itemName}), sp.Deps)
+		for _, one := range splitInvocables(s, sp) {
+			after := one.deps
+			if sp.Prepared != nil {
+				// THE SHARED START IS SPELLED BESIDE THE PLAIN ONE: a run takes
+				// one or the other by how many splits it has left (UsePrepared),
+				// and a pass from either stands for both.
+				start, chunk := sp.Prepared.Unit, one.id+preparedSuffix
+				place(start.ID, start, start.Deps)
+				place(chunk, sp.Prepared.Chunk(unitName, one.items), []string{start.ID})
+				after = append(slices.Clone(after), chunk)
+			}
+			place(one.id, sp.Chunk(unitName, one.items), after)
+		}
 	}
 	programs, err := ProgramUnits(l, u.Programs, func(roster.Program) string { return "" })
 	if err != nil {

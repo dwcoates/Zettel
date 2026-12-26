@@ -31,6 +31,10 @@ const (
 	// E2E is the cross-system Go suite: one build, its top-level tests split
 	// into chunks.
 	E2E
+	// ElispCompile is the byte-compiler over the elisp sources: a script
+	// implementing --list and --only whose items are the sources it compiles,
+	// repository-relative, each with a verdict of its own.
+	ElispCompile
 )
 
 // RunCondition is when a suite runs.
@@ -49,7 +53,7 @@ const (
 	RunsWhenNamed
 )
 
-// Batching is how a vitest or ERT suite's test files are cut into batches,
+// Batching is how a batched suite's files (Suite.Batched) are cut into batches,
 // each one reuse unit run in one process (suites.BatchFiles): an area of more
 // than Max files is cut into batches of at most Max, and an area of fewer than
 // Min files is pooled with the suite's other small areas. A larger batch pays
@@ -70,8 +74,9 @@ func (b Batching) Label() string { return fmt.Sprintf("max%d-min%d", b.Max, b.Mi
 type Suite struct {
 	Name string
 	Kind Kind
-	// Batch is a vitest or ERT suite's own batching, measured for that suite;
-	// nil is DefaultBatching. Any other kind declares none (Check).
+	// Batch is a batched suite's own batching, measured for that suite;
+	// nil is DefaultBatching. No other kind declares one (Check): byte-compile
+	// always runs one source a batch (Batching).
 	Batch *Batching
 	// ERTFiles is an ERT suite's own test files: a glob (filepath.Match) of
 	// file names in Path. The suite runs exactly the files it matches, each
@@ -220,8 +225,9 @@ type Suite struct {
 // THE UNIT is what the runner records one pass for: a Go package (unit or
 // integration, named by its path relative to Suite.Path, "." the root, and
 // "[tags]" after a tagged pass's: "integration[integration]"), a vitest test
-// file or an ERT test file (named by its path relative to Suite.Path), a
-// suite-wide check ("vet", "vet[perf]", "typecheck", "knip"), or, for a script or e2e
+// file or an ERT test file (named by its path relative to Suite.Path), an
+// elisp source an ElispCompile suite compiles (named by its path relative to
+// the module root), a suite-wide check ("vet", "vet[perf]", "typecheck", "knip"), or, for a script or e2e
 // suite, the whole suite (named "").
 //
 // Paths are spelled as Suite.Path is: relative to the module root, or to the
@@ -447,9 +453,11 @@ var Suites = []Suite{
 	{Name: "workspace-open-cli-harness", Kind: Script, Path: "bin/test-zettel_workspace_open.sh", Reuse: scripts(fakeGitScripts)},
 	{Name: "ert", Kind: ERT, Path: "lisp", Reuse: &Reuse{Units: map[string][]string{
 		// What a test file reads from the suite's directory as data.
-		"test-threads.el":      {"lisp/open-chats.zettel-workspace-chats"},
-		"test-spell.el":        {"lisp/requirements.json"},
-		"test-test-helpers.el": {"lisp/"},
+		// A file that lists lisp/ itself belongs in ert-rules: a batch's
+		// sandbox holds what every file of it may read, so one that reads
+		// all of lisp/ would hide what the others read undeclared.
+		"test-threads.el": {"lisp/open-chats.zettel-workspace-chats"},
+		"test-spell.el":   {"lisp/requirements.json"},
 		// What a test file reads or loads from beside it.
 		"test-emoji.el":                     {"hooks/"},
 		"test-doom-adapter.el":              {"doom/"},
@@ -671,7 +679,7 @@ var Suites = []Suite{
 		}, Generated: []string{"webapp/node_modules/", "webapp/.vite-cache/", "webapp/dist/"}}},
 	// The shim's integration files spawn its bundle, its lock helper and its
 	// vendor holder (dist/main.js, dist/shim-lock, dist/vendor-holder):
-	// `pretest:integration` builds all three, as
+	// `build:integration` builds all three, as
 	// `npm run test:integration` always has. The bundle is compiled from
 	// build.mjs's entry src/main.ts, so each integration file reads both
 	// graphs (IntegrationEntries), and build.mjs reads the carry's shape
@@ -679,8 +687,14 @@ var Suites = []Suite{
 	// agent-shim/shim-lock/, agent-shim/vendor-holder/ and
 	// agent-shim/logging/go/, among the suite's Inputs.
 	{Name: "shim", Kind: Vitest, Path: "agent-shim/claude/shim", IntegrationConfig: "vitest.integration.config.ts",
-		IntegrationBuild:   []string{"npm", "run", "pretest:integration"},
-		IntegrationEntries: []string{"build.mjs", "src/main.ts"},
+		// Without the deps' check of `pretest:integration`: the runner made
+		// them satisfy the lockfile when it listed the suite's files.
+		IntegrationBuild:   []string{"npm", "run", "build:integration"},
+		IntegrationEntries: []string{"test/integration-support/build-hosted-shim.mjs", "src/main.ts"},
+		// Its unit files share one module graph per process, so what a batch
+		// adds is a process start and one loading of that graph: about 2.4 of
+		// the 3.4 CPU-seconds a batch of 19 files cost (2026-12-23).
+		Batch: &Batching{Max: 256, Min: 64},
 		Reuse: &Reuse{Inputs: append([]string{
 			// The vocabulary, the helpers its integration build compiles
 			// with the logging module they import,
@@ -724,8 +738,9 @@ var Suites = []Suite{
 	{Name: "tree-sitter-tldr", Kind: Script, Path: "tree-sitter-tldr/test-tree-sitter-tldr.sh",
 		Reuse: &Reuse{Inputs: []string{"tree-sitter-tldr/", "bin/"}, Generated: []string{"tree-sitter-tldr/node_modules/"}}},
 	// THE LINT GATES, each failing on any warning so none lands to
-	// accumulate. The byte-compiler over lisp/'s and emacs/'s sources:
-	{Name: "byte-compile", Kind: Script, Path: "bin/byte-compile.sh", Rules: true, Reuse: harness("lisp/", "emacs/", "bin/compile-prelude.el")},
+	// accumulate. The byte-compiler over lisp/'s and emacs/'s sources, each
+	// reused on what its own compile reads (reuse.elispCompileReads):
+	{Name: "byte-compile", Kind: ElispCompile, Path: "bin/byte-compile.sh", Rules: true, Reuse: &Reuse{}},
 	// shellcheck over every shell script of the module and of the
 	// repository's hooks, .claude scripts and bin/. It reads exactly the
 	// roots `bin/shellcheck.sh --roots` prints (ShellcheckRoots, which
@@ -912,13 +927,15 @@ var shimUnitInputs = func() map[string][]string {
 	out["test/engine/vendor-paths.test.ts"] = []string{src, tests}
 	// The recorded vendor streams, read as data.
 	for _, f := range []string{"test/convert/fold.test.ts", "test/convert/goldens/fixtures.test.ts", "test/convert/goldens/invariants.test.ts",
-		"test/convert/goldens/record-plane.test.ts", "test/convert/goldens/scenarios.test.ts", "test/fake/golden-conformance.test.ts"} {
+		"test/convert/goldens/record-plane.test.ts", "test/convert/goldens/scenarios.test.ts", "test/convert/goldens/harness.test.ts",
+		"test/fake/golden-conformance.test.ts"} {
 		out[f] = []string{captures}
 	}
 	// The integration files that start the lock helper's stand-in.
 	for _, f := range []string{"test/integration/detached.test.ts", "test/integration/process.test.ts", "test/integration/record.test.ts",
 		"test/integration/session.test.ts", "test/integration/transport.test.ts", "test/integration/turn.test.ts",
-		"test/integration/gate.test.ts", "test/integration/task-board.test.ts"} {
+		"test/integration/gate.test.ts", "test/integration/task-board.test.ts", "test/integration/hosted-shim.test.ts",
+		"test/integration/scenario-frames.test.ts"} {
 		out[f] = []string{standIn}
 	}
 	return out
@@ -1106,8 +1123,8 @@ func Check(suites []Suite) error {
 		}
 		if b := s.Batch; b != nil {
 			switch {
-			case !s.Batched():
-				errs = append(errs, fmt.Errorf("roster: %s declares a Batch, but only a vitest or ERT suite's files are batched", s.Name))
+			case !s.Batched() || s.Kind == ElispCompile:
+				errs = append(errs, fmt.Errorf("roster: %s declares a Batch, but only a vitest or ERT suite's files are batched together", s.Name))
 			case b.Max < 1 || b.Min < 1 || b.Min > b.Max:
 				errs = append(errs, fmt.Errorf("roster: %s declares Batch max %d min %d: both must be at least 1, and min no more than max", s.Name, b.Max, b.Min))
 			}
@@ -1299,8 +1316,12 @@ func checkBuilds(suites []Suite) []error {
 	return errs
 }
 
-// Batching is the suite's batching: its own, or DefaultBatching.
+// Batching is the suite's batching: its own, or DefaultBatching. An elisp
+// source is never compiled beside another (suites.elispCompileUnits).
 func (s Suite) Batching() Batching {
+	if s.Kind == ElispCompile {
+		return Batching{Max: 1, Min: 1}
+	}
 	if s.Batch != nil {
 		return *s.Batch
 	}
@@ -1308,7 +1329,17 @@ func (s Suite) Batching() Batching {
 }
 
 // Batched reports whether the suite's files are cut into batches.
-func (s Suite) Batched() bool { return s.Kind == Vitest || s.Kind == ERT }
+func (s Suite) Batched() bool {
+	return s.Kind == Vitest || s.Kind == ERT || s.Kind == ElispCompile
+}
+
+// ListsItems reports whether the suite's script implements --list and --only.
+func (s Suite) ListsItems() bool { return s.Kind == SplitScript || s.Kind == ElispCompile }
+
+// RunsScript reports whether Path is one script the suite runs.
+func (s Suite) RunsScript() bool {
+	return s.Kind == Script || s.Kind == SplitScript || s.Kind == ElispCompile
+}
 
 // Resolve turns a roster path, relative to the repository root ROOT, into an
 // absolute one. It is the one reading of the convention Suite.Path, Reuse's

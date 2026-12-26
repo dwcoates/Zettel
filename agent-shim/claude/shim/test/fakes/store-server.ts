@@ -70,6 +70,7 @@ import { connectNodeAdapter } from "@connectrpc/connect-node";
 import { unlinkSync } from "node:fs";
 import http from "node:http";
 import { conversationv1, storev1 } from "../../src/proto.js";
+import { failWritesAfterHangUp } from "../../src/service/hang-up.js";
 
 /** One stored line, with the identity and position the store gave it. */
 interface StoredRow {
@@ -1336,7 +1337,7 @@ export async function startFakeStore(socketPath: string, options: FakeStoreOptio
     });
   };
 
-  const server = http.createServer(connectNodeAdapter({ routes }));
+  const server = http.createServer(failWritesAfterHangUp(connectNodeAdapter({ routes })));
   const open = new Set<import("node:net").Socket>();
   server.on("connection", (socket) => {
     open.add(socket);

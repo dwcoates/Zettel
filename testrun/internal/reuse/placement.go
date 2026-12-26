@@ -33,7 +33,7 @@ func BuildRegions(d Deps, all []roster.Suite, alwaysRun, readByNone []string, se
 			continue
 		}
 		p := s.Path
-		if s.Kind != roster.Script && s.Kind != roster.SplitScript {
+		if !s.RunsScript() {
 			p += "/"
 		}
 		if err := placeRosterPath(d, r.always, p, false); err != nil {
