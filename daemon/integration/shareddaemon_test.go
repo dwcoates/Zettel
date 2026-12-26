@@ -19,6 +19,8 @@ import (
 
 // sharedDaemon is one daemon the suite starts once and how its start ended.
 type sharedDaemon struct {
+	// opts builds what the daemon starts with on the suite, nil for none.
+	opts   func(testing.TB) harness.Opts
 	once   sync.Once
 	daemon *harness.Daemon
 	fatal  *harness.SuiteFatal
@@ -34,7 +36,13 @@ type sharedDaemon struct {
 func (s *sharedDaemon) owner(t *testing.T, what string) *harness.Daemon {
 	t.Helper()
 	s.once.Do(func() {
-		s.fatal, s.skip = harness.RecoverSuiteBuild(func() { s.daemon = harness.StartDaemon(harness.Suite(), harness.Opts{}) })
+		s.fatal, s.skip = harness.RecoverSuiteBuild(func() {
+			var opts harness.Opts
+			if s.opts != nil {
+				opts = s.opts(harness.Suite())
+			}
+			s.daemon = harness.StartDaemon(harness.Suite(), opts)
+		})
 	})
 	switch {
 	case s.fatal != nil:
@@ -108,16 +116,21 @@ type daemonGroup string
 
 const (
 	// groupHostState is the daemon whose one-per-host standings a case
-	// changes: the editor's focus, which every desktop banner turns on; and
-	// the machine's persistent wifi mode, lid and power source. No case of it
-	// reads a standing another one moves, so one daemon serves them all, one
-	// at a time, and a case that moves the machine puts it back.
+	// changes: the editor's focus, which every desktop banner turns on; the
+	// machine's persistent wifi mode, lid and power source; and the news
+	// digest. No case of it reads a standing another one moves, so one daemon
+	// serves them all, one at a time, and a case that moves the machine puts
+	// it back.
 	groupHostState daemonGroup = "what the host holds once"
 )
 
 var (
 	groupsMu sync.Mutex
 	groups   = map[daemonGroup]*sharedDaemon{}
+	// groupOpts are what a group's daemon starts with beyond the default.
+	groupOpts = map[daemonGroup]func(testing.TB) harness.Opts{
+		groupHostState: func(t testing.TB) harness.Opts { return harness.Opts{NewsDigestEnv: newsDigestEnv(t)} },
+	}
 )
 
 // newInGroup is newCanonical on GROUP's daemon, holding the group's toggle
@@ -142,7 +155,7 @@ func groupOwner(t *testing.T, group daemonGroup) *harness.Daemon {
 	groupsMu.Lock()
 	g, ok := groups[group]
 	if !ok {
-		g = &sharedDaemon{}
+		g = &sharedDaemon{opts: groupOpts[group]}
 		groups[group] = g
 	}
 	groupsMu.Unlock()

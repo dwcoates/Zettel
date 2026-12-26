@@ -13,13 +13,14 @@ import (
 // never the owner's ($ZETTEL_HOME/sock/news-digest.sock): a test
 // daemon pointed at the owner's service would stand the owner's digest and
 // dismiss it. The service reads a test's own sources (a sources file named
-// through ExtraEnv) and calls the test's fake claude.
+// through Opts.ExtraEnv or Opts.NewsDigestEnv) and calls the test's fake claude.
 //
 // The service is keyed to the STATE ROOT, as the persistent-wifi and test
 // services are: sharing a state root is how this suite spells "the same daemon,
 // restarted", and the service outlives each of those daemons, standing the
 // digest across them as the production service does. Its environment is the
-// first daemon's ExtraEnv, which names its sources and its fake claude.
+// first daemon's ExtraEnv and NewsDigestEnv, which name its sources and its
+// fake claude.
 
 // newsDigestServiceStopBound bounds the service's exit on SIGTERM: its orderly
 // drain and its loops' end (servicemain's bounds) and the process's own exit, at the persistent-wifi service's bound for the same stop

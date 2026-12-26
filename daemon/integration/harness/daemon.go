@@ -293,8 +293,9 @@ const NeutralNewsDigestStartDelay = 24 * time.Hour
 // minutes, any test daemon that lives longer -- the e2e suite's shared one --
 // fetches the real sources, which the vendor guard refuses, and logs that no
 // source could be read. A test of the digest drives it through
-// RefreshNewsDigest and sets its own knobs through ExtraEnv, which the service's
-// start appends after this (newsdigestservice.go).
+// RefreshNewsDigest and sets its own knobs through Opts.ExtraEnv or
+// Opts.NewsDigestEnv, which the service's start appends after this
+// (newsdigestservice.go).
 func HostNeutralNewsDigestEnv() []string {
 	return []string{newsdigest.EnvStartDelay + "=" + NeutralNewsDigestStartDelay.String()}
 }
@@ -400,6 +401,11 @@ type Opts struct {
 	// ExtraArgs and ExtraEnv are appended verbatim.
 	ExtraArgs []string
 	ExtraEnv  []string
+	// NewsDigestEnv is appended to the environment of this state root's news
+	// digest service alone, after ExtraEnv: a shared daemon's digest gets its
+	// sources and its scripted vendor from it, and the daemon's own headless
+	// calls keep the suite's fake claude.
+	NewsDigestEnv []string
 	// Timeout overrides DefaultTimeout for this one Daemon's context. Zero
 	// means DefaultTimeout. Set it ONLY to a named, documented constant (for
 	// example HandoverChainTimeout) with a one-line reason at the call site —
@@ -810,7 +816,7 @@ func StartDaemon(t testing.TB, opts Opts) *Daemon {
 	}
 	d.TestsSocket = ensureTestService(t, d.StateDir, d.LockDir)
 	d.WifiSocket = ensureWifiService(t, d)
-	d.NewsDigestSocket = ensureNewsDigestService(t, d, opts.ExtraEnv)
+	d.NewsDigestSocket = ensureNewsDigestService(t, d, slices.Concat(opts.ExtraEnv, opts.NewsDigestEnv))
 	// ON MACOS THE LAUNCHER POSTS EVERY BANNER, on its own socket: the fake
 	// one accepts before the daemon boots, so every banner reaches it.
 	if runtime.GOOS == "darwin" {
@@ -1188,8 +1194,6 @@ func AddrAdvertisement(raw string) daemonaddr.Advertisement {
 	return daemonaddr.ParseAdvertisement(raw)
 }
 
-// AddrLine is the bare address a daemon.addr payload advertises, for tests
-// that only need the address the file names.
 // AwaitAddrMatching waits for daemon.addr to name an address match accepts and
 // answers it (AwaitAdvertisement).
 func (d *Daemon) AwaitAddrMatching(what string, match func(addr string) bool) string {
@@ -1220,10 +1224,6 @@ func (d *Daemon) AwaitAdvertisement(what string, match func(daemonaddr.Advertise
 		d.t.Fatalf("waiting for daemon.addr to name %s (it names %+v): %v", what, ad, grantedclock.Explain(wait))
 	}
 	return ad
-}
-
-func AddrLine(raw string) string {
-	return daemonaddr.ParseAdvertisement(raw).Address
 }
 
 // awaitFile waits for a file the daemon writes, bounded by ONE wait's bound

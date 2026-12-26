@@ -283,11 +283,12 @@ mechanics (`integration/shareddaemon_test.go`).
 - **Every other case that changes such state joins the group daemon**:
   `newInGroup(t, group)` or `viewInGroup(t, group)`, one daemon per
   `daemonGroup`, its cases running one at a time. The one group is
-  `groupHostState`, for what the host holds once: the editor's focus, and the
-  machine's wifi mode, lid and power source. A case that moves the machine puts
-  it back before it ends. A new case joins it, and only a precondition its
-  cases would read off one another is a new `daemonGroup` constant, never a
-  daemon for one case.
+  `groupHostState`, for what the host holds once: the editor's focus, the
+  machine's wifi mode, lid and power source, and the news digest. A case that
+  moves the machine puts it back before it ends, also when it fails. What the
+  group's daemon boots with is in `groupOpts`. A new case joins it, and only a
+  precondition its cases would read off one another is a new `daemonGroup`
+  constant, never a daemon for one case.
 - **A fresh daemon (`newOpened`, `newRegistered`, `harness.StartDaemon`) is
   only for a case whose subject is the daemon's own lifecycle**: startup,
   restart, handover, crash, shutdown, or a boot-time option or environment
