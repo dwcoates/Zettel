@@ -29,3 +29,24 @@ A queue tested and landed one merge at a time, so a hundred waiting merges cost 
 
 - **What changed**: an arm for a merge the lead took out of a batch, or that failed in a batch of its own.
 - **Consequences**: it carries no reason, which its workspace was told. The merge keeps its request and can be requeued.
+
+### `UpdateMergeQueueBatchAdd.name` and an optional `UpdateMergeQueueBatchChoose.name`
+
+- **What changed** (2026-12-26): a choice of one merge carries no mediator's name, and an addition carries one exactly when the batch has no mediator yet.
+- **Why**: a batch of one is repaired by its merge's own workspace, so its mediator is made only as a second merge joins.
+- **Consequences**: the request alone cannot say whether an addition needs a name, since that depends on the batch. The daemon refuses a missing or needless one through the `name` cause, whose reason says which. For a choice the count of merges decides, so a wrong name is an invalid request.
+  - `MergeQueueStatusBatch.mediator` stays what a batch goes by: its mediator's name, or its one merge's.
+- **Rejected**: a oneof of one merge or several named ones. The merges would be spelled two ways for one word.
+
+### `UpdateMergeQueueBatchRefused.batch_waits` and `.too_many`
+
+- **What changed** (2026-12-26): two causes that refuse a new batch. One names the waiting batch to add to, the merges it can take and its room. The other names the batches that exist.
+- **Why**: no batch is made while a waiting one can take the merge, and at most three exist.
+- **Consequences**: the lead's next command can be composed from the refusal alone.
+- **Rejected**: one cause with a sentence. Each frontend would lose the batch's name as a value.
+
+### `MergeQueueStatusBatch.rebasing`
+
+- **What changed** (2026-12-26): a stage for a batch behind the head whose merges are being rebased. It read as waiting before.
+- **Why**: only a batch that waits takes more merges, so the status has to tell the two apart, from the same definition the rule reads.
+- **Consequences**: the sidebar's word and the status's stage agree at every instant.

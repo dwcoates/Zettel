@@ -4265,19 +4265,37 @@ and the names closest to one no merge has."
     (zettel-workspace-wire-verbs--check-keys message json '(why))
     (list :why (zettel-workspace-wire-verbs--decode-string message 'why json))))
 
+(defun zettel-workspace-wire-decode-update-merge-queue-batch-refused-batch-waits (json)
+  "Decode UpdateMergeQueueBatchRefusedBatchWaits from JSON.
+Answers (:batch NAME :merges NAMES :room N): the waiting batch that can take
+the merges, and how many more it takes."
+  (let ((message "UpdateMergeQueueBatchRefusedBatchWaits"))
+    (zettel-workspace-wire-verbs--check-keys message json '(batch merges room))
+    (list :batch (zettel-workspace-wire-verbs--decode-string message 'batch json)
+          :merges (zettel-workspace-wire--decode-repeated-string message 'merges json)
+          :room (zettel-workspace-wire--decode-uint32 message 'room json))))
+
+(defun zettel-workspace-wire-decode-update-merge-queue-batch-refused-too-many (json)
+  "Decode UpdateMergeQueueBatchRefusedTooMany from JSON into (:batches NAMES)."
+  (let ((message "UpdateMergeQueueBatchRefusedTooMany"))
+    (zettel-workspace-wire-verbs--check-keys message json '(batches))
+    (list :batches (zettel-workspace-wire--decode-repeated-string message 'batches json))))
+
 (defun zettel-workspace-wire-decode-update-merge-queue-error-batch-refused (json)
   "Decode UpdateMergeQueueError's `batch_refused' cause arm from JSON.
 Answers (:cause (:arm ARM :value V)): why the merge queue lead's word on a
 batch was refused."
   (let ((message "UpdateMergeQueueBatchRefused"))
-    (zettel-workspace-wire-verbs--check-keys message json '(notAsked merges name closed))
+    (zettel-workspace-wire-verbs--check-keys message json '(notAsked merges name closed batchWaits tooMany))
     (list :cause
           (zettel-workspace-wire-verbs--decode-oneof
            message "cause" json
            (list (list 'notAsked :not-asked #'zettel-workspace-wire-decode-update-merge-queue-batch-refused-not-asked)
                  (list 'merges :merges #'zettel-workspace-wire-decode-update-merge-queue-batch-refused-merges)
                  (list 'name :name #'zettel-workspace-wire-decode-update-merge-queue-batch-refused-name)
-                 (list 'closed :closed #'zettel-workspace-wire-decode-update-merge-queue-batch-refused-closed))))))
+                 (list 'closed :closed #'zettel-workspace-wire-decode-update-merge-queue-batch-refused-closed)
+                 (list 'batchWaits :batch-waits #'zettel-workspace-wire-decode-update-merge-queue-batch-refused-batch-waits)
+                 (list 'tooMany :too-many #'zettel-workspace-wire-decode-update-merge-queue-batch-refused-too-many))))))
 
 (defun zettel-workspace-wire-decode-update-merge-queue-error (json)
   "Decode UpdateMergeQueueError from JSON into (:cause (:arm ARM :value V)).

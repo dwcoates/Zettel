@@ -81,10 +81,9 @@ message MergeQueueStatusBatchingOn {
     // A batch is at the head, on its way to the main branch, or just landed.
     MergeQueueStatusBatch batch = 3;
   }
-  // The batches that wait behind the one at the head, whatever the stage: each
-  // failed its tests, which its mediator fixes or has fixed, or gave way to a fixed
-  // one before its own tests began. Each goes to the head ahead of any new one.
-  // (Added 2026-12-25.)
+  // The batches behind the one at the head, whatever the stage. One whose failing
+  // tests were fixed goes to the head first, then the rest in this order. They and
+  // the one at the head are at most three. (Added 2026-12-25.)
   repeated MergeQueueStatusBatch repairing = 4;
 }
 // No batch at hand. No fields.
@@ -106,21 +105,27 @@ message MergeQueueStatusBatch {
   string why = 2;
   // THE ARM IS THE BATCH'S STAGE.
   oneof stage {
-    // Its merges are rebased one onto another, and its full suite runs.
+    // It is at the head: its merges are rebased one onto another, its full suite
+    // runs, and it lands.
     MergeQueueStatusBatchTesting testing = 3;
-    // Its mediator resolves a merge's conflict with the ones before it.
+    // A merge's own workspace resolves its conflict with the ones before it.
     MergeQueueStatusBatchResolvingConflicts resolving_conflicts = 4;
-    // Its mediator fixes the batch's failing tests.
+    // Its mediator, or a batch of one's own merge's workspace, fixes its failing
+    // tests.
     MergeQueueStatusBatchFixingTests fixing_tests = 5;
     // It landed: its deploy rolls out and is checked, and its merges conclude.
     MergeQueueStatusBatchLanded landed = 6;
-    // Nothing of it is at work: it waits for the head of the queue. Only a batch
-    // of MergeQueueStatusBatchingOn.repairing stands here. (Added 2026-12-25.)
+    // Nothing of it is at work: it waits for the head of the queue, or, at the
+    // head, for the last deploy's check or fix to end. ONLY A BATCH THAT STANDS
+    // HERE TAKES MORE MERGES (UpdateMergeQueueBatchAdd). (Added 2026-12-25.)
     MergeQueueStatusBatchWaiting waiting = 7;
+    // Its merges are rebased one onto another while another batch holds the head,
+    // none of them in conflict. (Added 2026-12-26.)
+    MergeQueueStatusBatchRebasing rebasing = 9;
   }
-  // The name of the batch's mediator, the workspace that resolves its conflicts
-  // and fixes its tests; empty for a batch that has none (one made of what ran
-  // when batching was turned on), which the merge queue lead repairs.
+  // What the batch goes by: the name of the workspace that fixes its tests. That is
+  // its mediator, or, for a batch of one without a mediator, its merge. Empty for a
+  // batch an older build made with none, which the merge queue lead repairs.
   // (Added 2026-12-25.)
   string mediator = 8;
 }
@@ -138,8 +143,10 @@ message MergeQueueStatusBatchLanded {
   // The commit it landed as.
   string head = 1;
 }
-// Waiting for the head of the queue. No fields.
+// Waiting. No fields.
 message MergeQueueStatusBatchWaiting {}
+// Rebased behind the head. No fields.
+message MergeQueueStatusBatchRebasing {}
 
 // WHAT A QUEUE DOES TO THE CONTEXT OF A WORKSPACE ENTERING IT, each half on
 // unless the repository turned it off. (Added 2026-12-23.)
