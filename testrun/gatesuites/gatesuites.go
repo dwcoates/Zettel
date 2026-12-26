@@ -141,6 +141,7 @@ var suiteRules = []suiteRule{
 	// than the harness subset their directory otherwise maps to.
 	{Kind: matchSubtree, Path: "testrun/", Full: true},
 	{Kind: matchExact, Path: "bin/test-all.sh", Full: true},
+	{Kind: matchExact, Path: "bin/test-all.sh.accepts", Full: true},
 	{Kind: matchExact, Path: "bin/report-logging-density.sh", Full: true},
 	// The byte-compile gate: its two suites, and the harnesses.
 	{Kind: matchExact, Path: "bin/byte-compile.sh", Suites: append(append([]string(nil), scriptHarnessSuites...), byteCompile, compiledModules, repoScans)},
