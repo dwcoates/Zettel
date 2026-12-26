@@ -99,7 +99,7 @@ describe("quiesce", () => {
       ticker: createTicker(1000),
       failures: SINK,
       composerEnabled: false,
-      costs: { record: () => {}, flush: () => {}, dispose },
+      costs: { record: () => {}, superseded: () => {}, flush: () => {}, dispose },
     });
 
     // Act
@@ -236,7 +236,7 @@ describe("noteStreamCost", () => {
       ticker: createTicker(1000),
       failures: SINK,
       composerEnabled: false,
-      costs: { record: (stream, ms) => recorded.push([stream, ms]), flush: () => {}, dispose: () => {} },
+      costs: { record: (stream, ms) => recorded.push([stream, ms]), superseded: () => {}, flush: () => {}, dispose: () => {} },
     });
 
     // Act
@@ -249,6 +249,32 @@ describe("noteStreamCost", () => {
   it("records nothing for a page given no meter", () => {
     // Arrange / Act / Assert
     expect(() => ctx().noteStreamCost("WatchFooter", 3)).not.toThrow();
+  });
+});
+
+describe("noteStreamSuperseded", () => {
+  it("records a frame replaced undrawn in the page's meter", () => {
+    // Arrange
+    const superseded: string[] = [];
+    const c = testAppContext({
+      client: client(),
+      workspace: create(WorkspaceRefSchema, { id: "ws-1", dir: "/w" }),
+      ticker: createTicker(1000),
+      failures: SINK,
+      composerEnabled: false,
+      costs: { record: () => {}, superseded: (stream) => superseded.push(stream), flush: () => {}, dispose: () => {} },
+    });
+
+    // Act
+    c.noteStreamSuperseded("WatchFeed");
+
+    // Assert
+    expect(superseded).toEqual(["WatchFeed"]);
+  });
+
+  it("records nothing for a page given no meter", () => {
+    // Arrange / Act / Assert
+    expect(() => ctx().noteStreamSuperseded("WatchFeed")).not.toThrow();
   });
 });
 

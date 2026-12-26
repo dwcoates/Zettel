@@ -1,18 +1,28 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { create } from "@bufbuild/protobuf";
-import { ProseEntryTreeSchema } from "../../../proto/gen/ts/frontend/v1/prose_pb";
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
+import { ProseEntryTreeSchema, type ProseEntryTree } from "../../../proto/gen/ts/frontend/v1/prose_pb";
 import {
   ENTRY_ATTRIBUTE,
   ENTRY_CLASS,
   ENTRY_LABEL_CLASS,
   ENTRY_PATH_CLASS,
   drawEntryTreeRows,
+  readEntryTree,
 } from "../../src/feed/entry-tree.js";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { inline } from "../../src/markdown.js";
 import { TREE_NODE_ATTRIBUTE, columnMeasure } from "../../src/metaprompt-tree.js";
+import { promptProse } from "../prose.js";
 import { drawnEntries, linesOf } from "./tree-fixture.js";
+
+/** Entry trees the daemon never serves, by what their one node lacks. */
+const MALFORMED: [string, MessageInitShape<typeof ProseEntryTreeSchema>][] = [
+  ["no label", { nodes: [{ id: { index: 0 }, place: { case: "root", value: {} }, kind: { case: "path", value: {} } }] }],
+  ["no kind", { nodes: [{ id: { index: 0 }, place: { case: "root", value: {} }, label: { text: "3" } }] }],
+  ["no place", { nodes: [{ id: { index: 0 }, label: { text: "3" }, kind: { case: "path", value: {} } }] }],
+  ["a branch that names no parent", { nodes: [{ id: { index: 0 }, place: { case: "branch", value: {} }, label: { text: "3" }, kind: { case: "path", value: {} } }] }],
+];
 
 describe("drawEntryTreeRows", () => {
   it("draws each entry's line with its label as the click target", () => {
@@ -75,12 +85,38 @@ describe("drawEntryTreeRows", () => {
     expect([linesOf(el, "3.1")[0]?.querySelector("b"), linesOf(el, "3.1")[0]?.textContent]).toEqual([null, "└── 3.1 <b>x</b>"]);
   });
 
-  it.each([
-    ["no label", { nodes: [{ id: { index: 0 }, place: { case: "root", value: {} }, kind: { case: "path", value: {} } }] }],
-    ["no kind", { nodes: [{ id: { index: 0 }, place: { case: "root", value: {} }, label: { text: "3" } }] }],
-    ["no place", { nodes: [{ id: { index: 0 }, label: { text: "3" }, kind: { case: "path", value: {} } }] }],
-  ])("refuses a node served with %s", (_name, init) => {
+  it.each(MALFORMED)("refuses a node served with %s", (_name, init) => {
     // Act + Assert
-    expect(() => drawEntryTreeRows(create(ProseEntryTreeSchema, init as never), inline, columnMeasure(80))).toThrow(MalformedView);
+    expect(() => drawEntryTreeRows(create(ProseEntryTreeSchema, init), inline, columnMeasure(80))).toThrow(MalformedView);
+  });
+});
+
+describe("readEntryTree", () => {
+  /** The entries TEXT holds, as the daemon serves them. */
+  const entries = (text: string): ProseEntryTree => {
+    const { block } = promptProse(text).blocks[0];
+    if (block.case !== "entries") throw new Error(`${text} holds no entries`);
+    return block.value;
+  };
+
+  it("answers the tree the entries' labels make", () => {
+    // Act
+    const { tree } = readEntryTree(entries("3.1 - yes"));
+    // Assert
+    expect(tree.nodes.map((node) => [node.label?.text, node.place.case, node.text?.markdown])).toEqual([
+      ["3", "root", ""],
+      ["3.1", "branch", "yes"],
+    ]);
+  });
+
+  it("answers each node's decoration by its index", () => {
+    // Act
+    const { decor } = readEntryTree(entries("3.1 - yes"));
+    // Assert
+    expect(decor.map((node) => node?.lineClass)).toEqual([ENTRY_PATH_CLASS, ENTRY_CLASS]);
+  });
+
+  it.each(MALFORMED)("refuses a node served with %s", (_name, init) => {
+    expect(() => readEntryTree(create(ProseEntryTreeSchema, init))).toThrow(MalformedView);
   });
 });

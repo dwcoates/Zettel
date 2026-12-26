@@ -61,6 +61,7 @@ import type { FeedId, FeedRow } from "../../../proto/gen/ts/frontend/v1/feed_pb"
 import type { WorkspaceRef } from "../../../proto/gen/ts/workspace/v1/workspace_pb";
 import type { FeedWatchToken } from "../../../proto/gen/ts/zettel/v1/feed_token_pb";
 import type { AppContext } from "../rpc/context.js";
+import { FEED_STREAM, feedDelivery } from "./feed-delivery.js";
 import { buildOpenFeedRequest, buildWatchFeedRequest } from "./requests.js";
 import {
   createFeedController,
@@ -701,7 +702,7 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
     watch?.cancel();
     let pending: FeedWatchToken | null = first;
     watch = watchStream<WatchFeedResponse>(opts.ctx, {
-      name: "WatchFeed",
+      name: FEED_STREAM,
       schema: WatchFeedResponseSchema,
       open: (client, signal) => tail(client, signal),
       onPush: (response) => {
@@ -728,7 +729,7 @@ export function mountBubble(opts: BubbleOptions): BubbleLike {
       const token = pending ?? (await reopen(signal));
       pending = null;
       if (token === null || disposed || signal.aborted) return;
-      yield* opts.ctx.streams.watch("feed", buildWatchFeedRequest(token), signal);
+      yield* opts.ctx.streams.watch("feed", buildWatchFeedRequest(token), signal, feedDelivery(opts.ctx));
     }
   }
 

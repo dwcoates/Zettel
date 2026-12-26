@@ -7,6 +7,7 @@ describe("every one-per-page thing", () => {
   it.each([
     ["../src/presence.ts", "(presence) => presence.dispose()"],
     ["../src/focus-left.ts", "(source) => source.dispose()"],
+    ["../src/draw-pace.ts", "(pace) => pace.dispose()"],
   ])("%s, which listens, is disposed with its page", (path, dispose) => {
     // Arrange
     const source = readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
@@ -14,7 +15,7 @@ describe("every one-per-page thing", () => {
     expect(source).toContain(dispose);
   });
 
-  it.each(["../src/presence.ts", "../src/focus-left.ts", "../src/expand.ts"])(
+  it.each(["../src/presence.ts", "../src/focus-left.ts", "../src/draw-pace.ts", "../src/expand.ts"])(
     "%s is memoized through perDocument, not a map of its own",
     (path) => {
       // Arrange

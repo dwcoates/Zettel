@@ -140,6 +140,12 @@ export interface StreamContext {
    */
   noteStreamCost?: (stream: string, ms: number) => void;
   /**
+   * Record that one frame of STREAM arrived and was never drawn, a newer state
+   * of the same thing having replaced it while it waited (stream-cost.ts).
+   * Optional for the same reason.
+   */
+  noteStreamSuperseded?: (stream: string) => void;
+  /**
    * Resolve once no in-place adoption is held (context.ts), or when SIGNAL
    * aborts; with no SIGNAL, only once none is held. Every reopen waits on it
    * before it opens anything, as every unary call but the adoption itself

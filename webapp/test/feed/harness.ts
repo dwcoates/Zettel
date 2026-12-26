@@ -83,6 +83,7 @@ import {
   FeedIdSchema,
   FeedMergeSchema,
   FeedPageSchema,
+  FeedResponseSchema,
   FeedRowSchema,
   FeedSelectionRowViewportSchema,
   FeedSelectionSchema,
@@ -695,6 +696,27 @@ export function responseRow(
         unit: {
           case: "response",
           value: { result: { case: "success", value: { prose: { prose: servedProse(markdown) } } } },
+        },
+      },
+    },
+  });
+}
+
+/** A response still ARRIVING, its text so far MARKDOWN, with FIELDS of the response beside its state. */
+export function arrivingRow(
+  id: string,
+  markdown = "hi",
+  fields: Omit<MessageInitShape<typeof FeedResponseSchema>, "result" | "$typeName"> = {},
+): FeedRow {
+  return create(FeedRowSchema, {
+    id: feedId(id),
+    order: orderFor(id),
+    row: {
+      case: "activity",
+      value: {
+        unit: {
+          case: "response",
+          value: { ...fields, result: { case: "update", value: { prose: { prose: servedProse(markdown, { arriving: true }) } } } },
         },
       },
     },

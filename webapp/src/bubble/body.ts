@@ -16,7 +16,14 @@ import { createConnectHookElement, type ConnectHookElement } from "../connect-ho
 import { createLogger } from "../log.js";
 import { requireMessage } from "../rpc/strict.js";
 import { create } from "@bufbuild/protobuf";
-import { ParsedProseSchema, type ParsedProse } from "../../../proto/gen/ts/frontend/v1/prose_pb";
+import {
+  ParsedProseSchema,
+  type ParsedProse,
+  type ProseBlock,
+  type ProseEntryTree,
+  type ProsePlain,
+  type ProseTree,
+} from "../../../proto/gen/ts/frontend/v1/prose_pb";
 import { inline, renderMarkdown } from "../markdown.js";
 import type { CodeBlockOptions } from "../code-block.js";
 import {
@@ -25,7 +32,9 @@ import {
   TREE_LINE_CLASS,
   TreeLayouts,
   drawTreeRows,
+  drawsWidth,
   pieceKey,
+  readTree,
   stripTags,
   type TreeIssue,
   type TreeMeasure,
@@ -34,7 +43,7 @@ import {
 } from "../metaprompt-tree.js";
 import { computedPx, pageFontsArrived, pageIntersectionObserver, pageResizeObserver, placeChildren, queryAll, scrollbarWidthPx } from "../dom.js";
 import { onDiscard, stopTicking } from "../feed/ticking.js";
-import { drawEntryTreeRows } from "../feed/entry-tree.js";
+import { drawEntryTreeRows, readEntryTree } from "../feed/entry-tree.js";
 import { RESPONSE_RUN_CLASS } from "../feed/response-run.js";
 import { SlotDraw, blocksHtml, type DrawnBlock } from "./slot-draw.js";
 import type { RevealWindow } from "./text-reveal.js";
@@ -105,6 +114,52 @@ export class KeptProse {
   }
 }
 
+/** What is done with a block of each kind, and with one that names none. */
+interface ByKind<T> {
+  plain(block: ProsePlain): T;
+  tree(block: ProseTree): T;
+  entries(block: ProseEntryTree): T;
+  none(arm: string): never;
+}
+
+/** BLOCK handed to its kind in BY: the one reading of a block's kind, the draw's and the proof's alike. */
+function byKind<T>({ block }: ProseBlock, by: ByKind<T>): T {
+  switch (block.case) {
+    case "plain":
+      return by.plain(block.value);
+    case "tree":
+      return by.tree(block.value);
+    case "entries":
+      return by.entries(block.value);
+    default:
+      return by.none(String(block.case));
+  }
+}
+
+/**
+ * Throw unless painting PROSE's blocks is sure to refuse none of them: the
+ * proof a waiting push may be replaced undrawn by (feed/feed-delivery.ts). It
+ * reads each block through the readers its drawing calls, draws nothing, and
+ * records nothing, since what it throws on is drawn and refused, and recorded,
+ * there. What the page itself refuses (a bubble with no width) it cannot say.
+ */
+export function proveProse(prose: ParsedProse): void {
+  const proveTree = (tree: ProseTree): void => {
+    readTree(tree);
+    if (!drawsWidth(tree)) throw new Error("a tree's text may measure no width");
+  };
+  for (const block of prose.blocks) {
+    byKind<void>(block, {
+      plain: () => undefined,
+      tree: proveTree,
+      entries: (tree) => proveTree(readEntryTree(tree).tree),
+      none: (arm) => {
+        throw new Error(`a prose block has no arm: ${arm}`);
+      },
+    });
+  }
+}
+
 /**
  * Served prose, drawn block by block: each plain block as markdown, each tree
  * and each run of a prompt's entries WRAPPED by the MEASURE, row by row.
@@ -126,24 +181,20 @@ export function proseBlocks(
   kept: KeptProse = new KeptProse(),
 ): DrawnBlock[] {
   return kept.draw(({ markdown, layouts }) =>
-    prose.blocks.map(({ block }, index): DrawnBlock => {
+    prose.blocks.map((block, index) => {
       const opens = index === 0;
-      switch (block.case) {
-        case "plain":
-          return { container: null, html: markdown(index, block.value.markdown, code) };
-        case "tree":
-          return {
-            container: TREE_CLASS,
-            rows: drawTreeRows(block.value, inline, measure(opens), logTreeIssue, { code }, layouts(index)),
-          };
-        case "entries":
-          return {
-            container: `${TREE_CLASS} mp-entry-tree`,
-            rows: drawEntryTreeRows(block.value, inline, measure(opens), logTreeIssue, layouts(index)),
-          };
-        default:
-          return invariant("a prose block has no arm", { case: String(block.case) });
-      }
+      return byKind<DrawnBlock>(block, {
+        plain: (plain) => ({ container: null, html: markdown(index, plain.markdown, code) }),
+        tree: (tree) => ({
+          container: TREE_CLASS,
+          rows: drawTreeRows(tree, inline, measure(opens), logTreeIssue, { code }, layouts(index)),
+        }),
+        entries: (tree) => ({
+          container: `${TREE_CLASS} mp-entry-tree`,
+          rows: drawEntryTreeRows(tree, inline, measure(opens), logTreeIssue, layouts(index)),
+        }),
+        none: (arm) => invariant("a prose block has no arm", { case: arm }),
+      });
     }),
   );
 }

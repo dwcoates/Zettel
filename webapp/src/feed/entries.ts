@@ -48,18 +48,27 @@ export const ANSWER_PROMPT_ATTRIBUTE = "data-answer-prompt";
 export const ANSWERED_BY_ATTRIBUTE = "data-answered-by";
 
 /**
- * Mark every tree label in RENDERED that one of ANSWERS answers as a link to
- * the prompt answering it. A label several prompts answer links to the latest.
- * Run on every paint of a response's prose (a slot mark), so a repaint keeps
- * the links.
+ * The prompts answering each label, in the order ANSWERS names them. An answer
+ * with no prompt, or whose prompt's row id is not one token, is refused.
  */
-export function linkAnswers(rendered: HTMLElement, answers: readonly FeedResponseAnswer[]): void {
+export function readAnswers(answers: readonly FeedResponseAnswer[]): Map<string, string[]> {
   const answering = new Map<string, string[]>();
   for (const answer of answers) {
     const prompt = requireMessage(answer.prompt, "FeedResponseAnswer.prompt").value;
     if (prompt === "" || /\s/.test(prompt)) throw new Error(`an answering prompt's row id ${JSON.stringify(prompt)} is not one token`);
     answering.set(answer.label, [...(answering.get(answer.label) ?? []), prompt]);
   }
+  return answering;
+}
+
+/**
+ * Mark every tree label in RENDERED that one of ANSWERS answers as a link to
+ * the prompt answering it. A label several prompts answer links to the latest.
+ * Run on every paint of a response's prose (a slot mark), so a repaint keeps
+ * the links.
+ */
+export function linkAnswers(rendered: HTMLElement, answers: readonly FeedResponseAnswer[]): void {
+  const answering = readAnswers(answers);
   let linked = 0;
   for (const label of queryAll<HTMLElement>(rendered, `.${TREE_LABEL_CLASS}`)) {
     const prompts = answering.get(label.getAttribute(TREE_LABEL_ATTRIBUTE) ?? "");

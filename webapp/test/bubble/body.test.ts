@@ -42,6 +42,7 @@ import {
   proseBlocks,
   markSlotByLine,
   type BubbleBody,
+  proveProse,
 } from "../../src/bubble/body.js";
 import { drawBubble } from "../../src/bubble/draw.js";
 import { RESPONSE_RUN_CLASS } from "../../src/feed/response-run.js";
@@ -55,10 +56,10 @@ import {
 } from "../../src/feed/feed-text-scale.js";
 import { fireIntersection } from "../intersection-observer.js";
 import { tearDownPage } from "../../src/page-teardown.js";
-import { captureLogRecords, forwardedRecord } from "../log-capture.js";
+import { captureLogRecords, forwardedRecord, forwardedRecords } from "../log-capture.js";
 import { fireResize } from "../resize-observer.js";
 import { plainProse, promptProse, servedProse, treeProse } from "../prose.js";
-import { create } from "@bufbuild/protobuf";
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { ParsedProseSchema, ProseTreeSchema, type ParsedProse } from "../../../proto/gen/ts/frontend/v1/prose_pb";
 import { MalformedView } from "../../src/rpc/malformed.js";
 import { CODE_RUN_CLASS } from "../../src/run-control.js";
@@ -570,6 +571,53 @@ describe("proseHtml", () => {
     // Assert
     const record = await forwardedRecord(capture, BODY_INVARIANT);
     expect(record.level.case).toBe("error");
+  });
+});
+
+describe("proveProse", () => {
+  const treeOf = (nodes: MessageInitShape<typeof ProseTreeSchema>["nodes"]): ParsedProse =>
+    create(ParsedProseSchema, { blocks: [{ block: { case: "tree", value: { nodes } } }] });
+  const ROOT = { id: { index: 0 }, place: { case: "root" as const, value: {} }, label: { text: "1" } };
+
+  it.each([
+    ["no block", create(ParsedProseSchema, {})],
+    ["plain markdown", plainProse("hello")],
+    ["a tree", treeProse(TREE)],
+    ["a prompt's entries", promptProse("3.1 - yes")],
+  ])("proves prose of %s", (_what, prose) => {
+    expect(() => proveProse(prose)).not.toThrow();
+  });
+
+  it.each<[string, ParsedProse, RegExp]>([
+    ["a block with no arm", create(ParsedProseSchema, { blocks: [{}] }), /has no arm/],
+    ["a malformed tree", treeOf([ROOT]), /lacks its label or text/],
+    [
+      "a malformed run of entries",
+      create(ParsedProseSchema, { blocks: [{ block: { case: "entries", value: { nodes: [ROOT] } } }] }),
+      /ProseEntryTree\.nodes\[0\]\.kind/,
+    ],
+    [
+      "a malformed tree behind a good block",
+      create(ParsedProseSchema, { blocks: [...plainProse("fine").blocks, ...treeOf([ROOT]).blocks] }),
+      /lacks its label or text/,
+    ],
+  ])("refuses %s, as its drawing does", (_what, prose, why) => {
+    expect(() => proveProse(prose)).toThrow(why);
+    expect(() => proseHtml(prose, () => columnMeasure(80))).toThrow();
+  });
+
+  it("refuses a tree whose text may measure no width, which only the page can say", () => {
+    expect(() => proveProse(treeOf([{ ...ROOT, text: { markdown: "\u200b" } }]))).toThrow(/may measure no width/);
+  });
+
+  it("records nothing of what it refuses", async () => {
+    // Arrange
+    const capture = captureLogRecords("debug");
+    // Act
+    expect(() => proveProse(treeOf([ROOT]))).toThrow();
+    expect(() => proveProse(create(ParsedProseSchema, { blocks: [{}] }))).toThrow();
+    // Assert
+    expect(await forwardedRecords(capture)).toEqual([]);
   });
 });
 

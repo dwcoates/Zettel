@@ -72,6 +72,11 @@ export function readHoverStamp(stamp: FeedHoverStamp, path: string): HoverStamp 
   return { label: requireMessage(stamp.label, `${path}.label`).text, tokens, atMs, startedAtMs };
 }
 
+/** ROW's hover stamp, read, or undefined when it has none. */
+export function readRowHover(row: FeedRow): HoverStamp | undefined {
+  return row.hover === undefined ? undefined : readHoverStamp(row.hover, "FeedRow.hover");
+}
+
 /** What the footer and the margin are told: the hovered row's stamp and the row, or null for none. */
 export type ShowHoverStamp = (stamp: HoverStamp | null, row: Element | null) => void;
 
@@ -90,7 +95,7 @@ const restaters = createListeners<[Element]>();
 export function recordRowHover(el: Element, row: FeedRow): void {
   let stamp: HoverStamp | undefined;
   try {
-    stamp = row.hover === undefined ? undefined : readHoverStamp(row.hover, "FeedRow.hover");
+    stamp = readRowHover(row);
   } catch (err) {
     setRowHover(el, undefined);
     throw err;

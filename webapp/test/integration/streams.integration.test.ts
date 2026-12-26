@@ -16,6 +16,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { actOnce, sharedMount, startHarness, type Harness, type HarnessOptions } from "./harness";
+import { pageDrawPace } from "../../src/draw-pace";
 import type { FakeDaemon, RpcName } from "./fake-daemon";
 import { ROOT_FEED } from "./fake-daemon";
 import {
@@ -516,5 +517,21 @@ describe("watch cancellation", () => {
     await page.tick(10_000);
     // Assert: the client ended it, so it is not a transport failure.
     expect(page.failureArms()).not.toContain("daemonUnreachable");
+  });
+});
+
+describe("a burst of pushes of one feed row", () => {
+  it("ends in the newest state, with no push left waiting", async () => {
+    // Arrange
+    harness = await shared();
+    const id = feedId("burst");
+    // Act
+    for (let i = 0; i < 50; i += 1) {
+      harness.fake.pushRow(WORKSPACE_ID, ROOT_FEED, responseRow("update", `state ${i}.`, { id, order: { key: "burst" } }));
+    }
+    await harness.settle();
+    // Assert
+    expect(harness.row("burst")?.textContent).toContain("state 49.");
+    expect(pageDrawPace().behind()).toBe(false);
   });
 });

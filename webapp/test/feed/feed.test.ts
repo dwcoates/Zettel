@@ -79,6 +79,8 @@ import { installFirstTextTiming } from "../../src/first-text.js";
 import { resetLoggingForTests } from "../../src/log.js";
 import { captureLogRecords, forwardedRecord } from "../log-capture.js";
 import { createPresence } from "../../src/presence.js";
+import { pageDrawPace } from "../../src/draw-pace.js";
+import { relateFeedPushes } from "../../src/feed/feed-delivery.js";
 import { boxRect } from "../dom-rect.js";
 import { settle } from "../settled.js";
 
@@ -1183,6 +1185,20 @@ describe("mountFeed: workspaceSelected", () => {
   });
 });
 
+describe("mountFeed: the root tail's delivery", () => {
+  it("tails on the feed's delivery, so its pushes wait their turn and replace each other", async () => {
+    // Arrange
+    const { h } = liveRootHarness();
+    const watch = vi.spyOn(h.ctx.streams, "watch");
+    // Act
+    mount(h);
+    await settle();
+    // Assert
+    const delivery = watch.mock.calls.find(([kind]) => kind === "feed")?.[3];
+    expect(delivery).toMatchObject({ relate: relateFeedPushes, pace: pageDrawPace() });
+  });
+});
+
 describe("mountFeed: selectDetachedWork", () => {
   /** A page whose rows are ROWS, for the root feed only. */
   function rootPage(rows: FeedRow[], crumbs: ReturnType<typeof crumb>[] = []) {
@@ -1202,6 +1218,40 @@ describe("mountFeed: selectDetachedWork", () => {
     const { feed } = mount(rootPage([responseRow("r1")]));
     await settle();
     expect(await feed.selectDetachedWork(feedId("r1"))).toBe(true);
+  });
+
+  it("draws what still waits for its turn before it looks for the row", async () => {
+    // Arrange: a queue of the page holds a push, which draws the row.
+    const { h, channel } = liveRootHarness();
+    const { feed } = mount(h);
+    await settle();
+    const pass = pageDrawPace().pass();
+    pass.filled(1);
+    const jump = feed.selectDetachedWork(feedId("late"));
+    await settle();
+    const askedWhileBehind = h.calls.openFeed.length;
+    // Act
+    channel.push(push(responseRow("late")));
+    await settle();
+    pass.release();
+    // Assert: it landed on the drawn row, and asked the daemon for nothing.
+    expect(await jump).toBe(true);
+    expect([askedWhileBehind, h.calls.openFeed.length]).toEqual([1, 1]);
+  });
+
+  it("answers false when the feed is disposed while it waits for a push to be drawn", async () => {
+    // Arrange
+    const { feed } = mount(liveRootHarness().h);
+    await settle();
+    const pass = pageDrawPace().pass();
+    pass.filled(1);
+    const jump = feed.selectDetachedWork(feedId("late"));
+    await settle();
+    // Act
+    feed.dispose();
+    pass.release();
+    // Assert
+    expect(await jump).toBe(false);
   });
 
   /** The card drawn in a row: the row's first element child. */

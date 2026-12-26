@@ -11,6 +11,7 @@ import {
   hoveredRowAt,
   installHoverStamp,
   readHoverStamp,
+  readRowHover,
   recordRowHover,
   setRowHover,
   type HoverStamp,
@@ -167,6 +168,25 @@ describe("readHoverStamp", () => {
     const stamp = create(FeedHoverStampSchema, { atMs: 5_000n });
     // Act / Assert
     expect(() => readHoverStamp(stamp, "FeedRow.hover")).toThrow("FeedRow.hover.label");
+  });
+});
+
+describe("readRowHover", () => {
+  it("reads the row's stamp", () => {
+    expect(readRowHover(create(FeedRowSchema, { hover: wire({ atMs: 5_000n }) }))).toEqual({
+      label: "Tool call Bash",
+      tokens: null,
+      atMs: 5_000,
+      startedAtMs: null,
+    });
+  });
+
+  it("reads a row with no stamp as having none", () => {
+    expect(readRowHover(create(FeedRowSchema, {}))).toBeUndefined();
+  });
+
+  it("refuses a malformed stamp, naming its field", () => {
+    expect(() => readRowHover(create(FeedRowSchema, { hover: {} }))).toThrow("FeedRow.hover.label");
   });
 });
 
