@@ -1,0 +1,5 @@
+internal/bringup	ErrWorkspaceClosed	internal/sessionapi
+internal/bringup	ErrWorkspaceDisabled	internal/sessionapi
+internal/bringup	ErrNotServed	internal/sessionapi
+internal/bringup	ErrServedElsewhere	internal/sessionapi
+internal/bringup	IsStandDown	internal/sessionapi
