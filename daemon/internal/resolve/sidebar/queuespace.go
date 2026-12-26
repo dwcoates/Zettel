@@ -26,6 +26,11 @@ import (
 // (wsm's queuemembers.go); the roster draws the members from the queue it
 // was told (SetMergeQueue, SetOffQueue), so a member's position, its word and
 // its place always arrive in one push.
+//
+// A BATCH IS ONE ROW (owner ruling, 2026-12-25): its mediator's, which carries the
+// batch's word, with the batch's merges folded beneath it (QueueEntry.Mediator).
+// AN EVICTED MERGE IS DRAWN WITH ITS FAMILY AGAIN, wherever its workspace is filed,
+// with the word "evicted" and the controls that put it back in line.
 
 // queueMembership is which open workspaces the Open tree draws in their
 // merge queue's space, and in what order (ruling A15). The roster's answer is
@@ -34,6 +39,9 @@ import (
 type queueMembership interface {
 	// member reports whether WS is drawn in its merge queue's space.
 	member(ws wsm.Workspace) bool
+	// under is the batch's mediator whose row member ID is drawn beneath, empty for
+	// one drawn beneath the queue's lead.
+	under(id ids.WorkspaceID) ids.WorkspaceID
 	// compare orders two members of one queue's space as A15 draws them.
 	compare(a, b ids.WorkspaceID) int
 	// held reports whether REPO's queue is paused or escalated, a state its
@@ -47,7 +55,12 @@ type queueMembership interface {
 // the drawn one, which is read off the merges' steps.
 type storedQueueMembership struct{}
 
-func (storedQueueMembership) member(ws wsm.Workspace) bool { return ws.QueueJoined }
+// member is false for a merge OFF ITS QUEUE, which the store alone keeps in the
+// space (wsm's queuemembers.go) and which has no queue entry.
+func (storedQueueMembership) member(ws wsm.Workspace) bool {
+	return ws.QueueJoined && ws.MergePending
+}
+func (storedQueueMembership) under(ids.WorkspaceID) ids.WorkspaceID { return "" }
 func (storedQueueMembership) compare(ids.WorkspaceID, ids.WorkspaceID) int {
 	return 0
 }
@@ -62,7 +75,8 @@ const (
 	tierActive queueTier = iota + 1
 	// tierWaiting is a merge waiting in line, by its place.
 	tierWaiting
-	// tierEvicted is a merge off its queue, oldest departure first.
+	// tierEvicted is a merge off its queue: never a member, its standing drawn
+	// where it is filed.
 	tierEvicted
 	// tierGithub is a workspace whose pull request stands in a GitHub merge
 	// queue: never a member, its standing drawn where it is filed.
@@ -84,6 +98,8 @@ type queueStanding struct {
 	// batched is whether the merge is worked on in its batch alone: its own
 	// workspace waits, with no session status beneath a merge of its own.
 	batched bool
+	// under is the mediator of the merge's batch (queueMembership.under).
+	under ids.WorkspaceID
 	// stepUntold is whether the row draws the first step because the roster
 	// was not told the merge's step yet (activeWord).
 	stepUntold bool
@@ -119,11 +135,18 @@ type queueSpace struct {
 	leads map[ids.RepoID]ids.WorkspaceID
 }
 
-// member reports whether WS is drawn in its merge queue's space: its merge
-// stands on the queue, in line or off it, and it is not a lead, nor a
-// workspace the queue's lead created (B27: those are its own, drawn at the
-// top with no standing).
+// member reports whether WS is drawn in its merge queue's space: it stands there
+// (stands) and is not evicted.
 func (q queueSpace) member(ws wsm.Workspace) bool {
+	return q.stands(ws) && !q.evicted(ws.ID)
+}
+
+func (q queueSpace) under(id ids.WorkspaceID) ids.WorkspaceID { return q.standings[id].under }
+
+// stands reports whether WS draws a standing on its merge queue: its merge is in
+// line or off it, or it mediates a batch, and it is not a lead, nor a workspace the
+// queue's lead created (B27: those are its own, drawn at the top with no standing).
+func (q queueSpace) stands(ws wsm.Workspace) bool {
 	s, ok := q.standings[ws.ID]
 	if !ok || s.tier == tierGithub || ws.Leads != wsm.LeadsNothing {
 		return false
@@ -140,8 +163,7 @@ func (q queueSpace) evicted(id ids.WorkspaceID) bool {
 }
 
 // compare orders two members as A15 draws them: the active band, the one
-// furthest along first; then the waiting band by place; then the evicted
-// band, oldest departure first.
+// furthest along first; then the waiting band by place.
 func (q queueSpace) compare(a, b ids.WorkspaceID) int {
 	sa, sb := q.standings[a], q.standings[b]
 	return cmp.Or(cmp.Compare(sa.tier, sb.tier), cmp.Compare(sb.progress, sa.progress), cmp.Compare(sa.seq, sb.seq))
@@ -153,11 +175,11 @@ func (q queueSpace) held(repo ids.RepoID) bool {
 	return h.paused != nil || h.escalated
 }
 
-// rowOf is WS's row standing: set for a member and for a workspace in a
-// GitHub merge queue, nil for every other row.
+// rowOf is WS's row standing: set for a member, for an evicted merge and for a
+// workspace in a GitHub merge queue, nil for every other row.
 func (q queueSpace) rowOf(ws wsm.Workspace) *frontendv1.RosterRowQueue {
 	s, ok := q.standings[ws.ID]
-	if !ok || (s.tier != tierGithub && !q.member(ws)) {
+	if !ok || (s.tier != tierGithub && !q.stands(ws)) {
 		return nil
 	}
 	return s.row
@@ -282,7 +304,7 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 		batch := r.batchWord(q)
 		for i, entry := range q.line {
 			if entry.Batch != BatchNone && entry.Batch != BatchLanded {
-				out.standings[entry.Workspace] = batchStanding(repo, i, entry, batch)
+				out.standBatched(repo, i, entry, batch)
 				continue
 			}
 			if !entry.Admitted {
@@ -307,7 +329,7 @@ func (r *resolver) queueSpace(log dlog.Logger) queueSpace {
 		}
 		for i, entry := range q.remediating {
 			if entry.Batch != BatchNone && entry.Batch != BatchLanded {
-				out.standings[entry.Workspace] = batchStanding(repo, len(q.line)+i, entry, batch)
+				out.standBatched(repo, len(q.line)+i, entry, batch)
 				continue
 			}
 			out.standings[entry.Workspace] = repairStanding(repo, len(q.line)+i, entry)
@@ -455,27 +477,56 @@ func (r *resolver) batchWord(q repoQueue) batchAt {
 	return batchAt{word: word, active: true, untold: untold}
 }
 
-// batchStanding is the standing of ENTRY, a merge of a batch: every merge of a
-// batch draws its batch's word. ONLY THE BATCH THE QUEUE WORKS ON IS PURPLE (owner
+// standBatched gives ENTRY, a merge of a batch of REPO's queue, its standing, and
+// the batch's to its mediator: THE MEDIATOR'S ROW ALONE IS PURPLE (owner ruling,
+// 2026-12-25), so its merges draw the batch's word grey beneath it. A batch with no
+// mediator has no row of its own, and each of its merges draws the batch's standing.
+func (q queueSpace) standBatched(repo ids.RepoID, seq int, entry QueueEntry, at batchAt) {
+	standing, word := batchStanding(repo, seq, entry, at)
+	if entry.Mediator == "" {
+		q.standings[entry.Workspace] = standing
+		return
+	}
+	batch, told := q.standings[entry.Mediator]
+	if !told {
+		// THE MEDIATOR HAS NO MERGE: what its session is at is its own.
+		batch = standing
+		batch.batched = false
+	}
+	if len(entry.Stages) > 0 {
+		batch.stages = entry.Stages
+	}
+	q.standings[entry.Mediator] = batch
+	own := greyStanding(repo, standing.progress, seq, word)
+	own.batched, own.stages, own.under = true, standing.stages, entry.Mediator
+	q.standings[entry.Workspace] = own
+}
+
+// batchStanding is the standing of ENTRY's batch and its word, drawn by the batch's
+// mediator, or by each of its merges when it has none. ONLY THE BATCH THE QUEUE WORKS ON IS PURPLE (owner
 // ruling, 2026-12-25): one whose tests are fixed, whose conflict is resolved or
 // that waits is grey. AT is the word of the batch at the head (batchWord).
-func batchStanding(repo ids.RepoID, seq int, entry QueueEntry, at batchAt) queueStanding {
+func batchStanding(repo ids.RepoID, seq int, entry QueueEntry, at batchAt) (queueStanding, string) {
 	var standing queueStanding
+	var word string
 	switch entry.Batch {
 	case BatchRunning:
-		if standing = greyStanding(repo, at.word.Progress, seq, at.word.Text); at.active {
+		word = at.word.Text
+		if standing = greyStanding(repo, at.word.Progress, seq, word); at.active {
 			standing = activeStanding(repo, seq, at.word, nil)
 			standing.stepUntold = at.untold
 		}
 	case BatchFixingTests:
-		standing = greyStanding(repo, 0, seq, mergestepword.QueueWordOf(footer.StepFixing).Text)
+		word = mergestepword.QueueWordOf(footer.StepFixing).Text
+		standing = greyStanding(repo, 0, seq, word)
 	case BatchWaiting:
-		standing = greyStanding(repo, 0, seq, waitingWord)
+		word = waitingWord
+		standing = greyStanding(repo, 0, seq, word)
 	default:
 		panic(fmt.Sprintf("sidebar: the merge of %s is in a batch that stands nowhere (%d)", entry.Workspace, int(entry.Batch)))
 	}
 	standing.batched, standing.stages = true, entry.Stages
-	return standing
+	return standing, word
 }
 
 // deployWord is what Q's last deploy is at, as the queue's header says it, empty

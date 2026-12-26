@@ -12754,8 +12754,9 @@ type RosterRowQueue_Active struct {
 
 type RosterRowQueue_Evicted struct {
 	// The merge left its queue without landing and its request still stands
-	// (zettel.v1.MergeQueueStatus.off_queue): drawn at the bottom of the
-	// space with its word and the control that puts it back in line.
+	// (zettel.v1.MergeQueueStatus.off_queue): drawn where its workspace is
+	// filed, out of the queue's space, with its word and the control that puts it
+	// back in line.
 	Evicted *RosterRowQueueEvicted `protobuf:"bytes,3,opt,name=evicted,proto3,oneof"`
 }
 
@@ -12770,8 +12771,9 @@ type RosterRowQueue_AwaitingRepair struct {
 	// The merge is past its place in line, and the queue does nothing for it now:
 	// out of line for its turn to fix its tests while another merge fixes its own,
 	// suspended at its step while the queue's last deploy is checked, or in a batch
-	// whose tests or conflict the merge queue lead repairs. Its row is drawn
-	// grey, dot and name, as a waiting merge's is, with its word. It draws no
+	// whose tests or conflict are being repaired. A merge drawn beneath its batch's
+	// mediator stands here always: the mediator's row alone says the batch is at work.
+	// Its row is drawn grey, dot, name and word, as a waiting merge's is. It draws no
 	// place and is never dragged.
 	AwaitingRepair *RosterRowQueueAwaitingRepair `protobuf:"bytes,5,opt,name=awaiting_repair,json=awaitingRepair,proto3,oneof"`
 }

@@ -848,18 +848,19 @@ func TestRosterRepairOf(t *testing.T) {
 }
 
 func TestTheRosterDrawsEachMergeOfABatchWhereItsBatchStands(t *testing.T) {
-	alpha := wsm.QueueBatch{Members: []wsm.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}}
+	alpha := wsm.QueueBatch{Mediator: "ws-mediator", Members: []wsm.BatchMember{{Workspace: "ws-alpha", Name: "alpha"}}}
 	tests := []struct {
-		name   string
-		change func(m *wsm.QueueBatching)
-		slot   wsm.MergeSlot
-		want   sidebar.BatchStep
+		name         string
+		change       func(m *wsm.QueueBatching)
+		slot         wsm.MergeSlot
+		want         sidebar.BatchStep
+		wantMediator ids.WorkspaceID
 	}{
-		{name: "at the head", change: func(m *wsm.QueueBatching) { m.Batch = &alpha }, want: sidebar.BatchRunning},
-		{name: "fixed out of line", change: func(m *wsm.QueueBatching) { m.Repairing = []wsm.QueueBatch{alpha} }, slot: wsm.MergeSlotFixingTests, want: sidebar.BatchFixingTests},
-		{name: "fixed and waiting for the head", change: func(m *wsm.QueueBatching) { m.Repairing = []wsm.QueueBatch{alpha} }, want: sidebar.BatchWaiting},
-		{name: "landed", change: func(m *wsm.QueueBatching) {
-			m.Landed = []wsm.QueueBatch{{LandedHead: "abc", Members: alpha.Members}}
+		{name: "at the head", change: func(m *wsm.QueueBatching) { m.Batch = &alpha }, want: sidebar.BatchRunning, wantMediator: "ws-mediator"},
+		{name: "fixed out of line", change: func(m *wsm.QueueBatching) { m.Repairing = []wsm.QueueBatch{alpha} }, slot: wsm.MergeSlotFixingTests, want: sidebar.BatchFixingTests, wantMediator: "ws-mediator"},
+		{name: "fixed and waiting for the head", change: func(m *wsm.QueueBatching) { m.Repairing = []wsm.QueueBatch{alpha} }, want: sidebar.BatchWaiting, wantMediator: "ws-mediator"},
+		{name: "landed, drawn in line", change: func(m *wsm.QueueBatching) {
+			m.Landed = []wsm.QueueBatch{{LandedHead: "abc", Mediator: alpha.Mediator, Members: alpha.Members}}
 		}, want: sidebar.BatchLanded},
 	}
 	for _, tt := range tests {
@@ -880,9 +881,12 @@ func TestTheRosterDrawsEachMergeOfABatchWhereItsBatchStands(t *testing.T) {
 				t.Fatal(err)
 			}
 			queue := b.h.sidebar.queueOf(scopedKey(b.h))
-			drawn := map[ids.WorkspaceID]sidebar.BatchStep{}
+			drawn, mediators := map[ids.WorkspaceID]sidebar.BatchStep{}, map[ids.WorkspaceID]ids.WorkspaceID{}
 			for _, e := range append(slices.Clone(queue.Line), queue.Remediating...) {
-				drawn[e.Workspace] = e.Batch
+				drawn[e.Workspace], mediators[e.Workspace] = e.Batch, e.Mediator
+			}
+			if mediators["ws-alpha"] != tt.wantMediator || mediators["ws-beta"] != "" {
+				t.Errorf("mediators %v, want %q for alpha and none for beta", mediators, tt.wantMediator)
 			}
 			if len(drawn) != 2 || drawn["ws-alpha"] != tt.want || drawn["ws-beta"] != sidebar.BatchNone {
 				t.Fatalf("drawn %v, want alpha at step %d and beta in no batch", drawn, tt.want)

@@ -382,13 +382,24 @@ func (o *orchestrator) batchStageOf(batch wsm.QueueBatch) (stage BatchStage, res
 	return BatchTesting, ""
 }
 
-// rosterBatches answers where the batch of each merge in one stands as the sidebar
-// draws it, given MODE and the queue's stored ENTRIES.
-func rosterBatches(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) map[ids.WorkspaceID]sidebar.BatchStep {
-	out := map[ids.WorkspaceID]sidebar.BatchStep{}
+// rosterBatch is the batch of a merge in one as the sidebar draws it.
+type rosterBatch struct {
+	step     sidebar.BatchStep
+	mediator ids.WorkspaceID
+}
+
+// rosterBatches answers the batch of each merge in one as the sidebar draws it,
+// given MODE and the queue's stored ENTRIES. A LANDED BATCH'S MERGES ARE DRAWN IN
+// LINE, under no mediator: they wait only to conclude.
+func rosterBatches(mode wsm.QueueBatching, entries []wsm.MergeQueueEntry) map[ids.WorkspaceID]rosterBatch {
+	out := map[ids.WorkspaceID]rosterBatch{}
 	mark := func(b wsm.QueueBatch, step sidebar.BatchStep) {
 		for _, m := range b.Members {
-			out[m.Workspace] = step
+			drawn := rosterBatch{step: step, mediator: b.Mediator}
+			if step == sidebar.BatchLanded {
+				drawn.mediator = ""
+			}
+			out[m.Workspace] = drawn
 		}
 	}
 	for _, b := range mode.Landed {

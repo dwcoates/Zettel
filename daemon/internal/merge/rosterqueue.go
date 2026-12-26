@@ -283,7 +283,8 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 	}
 	batches := rosterBatches(mode, entries)
 	for i := range line {
-		line[i].Batch = batches[line[i].Workspace]
+		b := batches[line[i].Workspace]
+		line[i].Batch, line[i].Mediator = b.step, b.mediator
 	}
 	// A BATCH'S MERGES LANDED WITH IT, and conclude one after another, so the
 	// queue itself says they landed until each says so.
@@ -301,7 +302,8 @@ func (o *orchestrator) publishRosterQueue(ctx context.Context, repo wsm.RepoKey)
 		return
 	}
 	for i := range remediating {
-		remediating[i].Batch = batches[remediating[i].Workspace]
+		b := batches[remediating[i].Workspace]
+		remediating[i].Batch, remediating[i].Mediator = b.step, b.mediator
 	}
 	queue.Remediating = remediating
 	deployCheck, err := o.rosterDeployCheck(ctx, repo)

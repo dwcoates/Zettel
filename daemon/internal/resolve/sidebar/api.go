@@ -477,6 +477,10 @@ type QueueEntry struct {
 	// none. A batch's merges run one after another and land together, so each is
 	// drawn at its batch's work, whichever of them runs.
 	Batch BatchStep
+	// Mediator is the workspace that repairs the batch the merge is in, whose row
+	// stands for the batch and holds its merges' rows. Empty for a merge in no
+	// batch, in a landed one, or in one with no mediator.
+	Mediator ids.WorkspaceID
 	// Stages are the merge's stages so far, read from its ledger, as the
 	// row's detail panel draws them (frontend.v1.RosterRowDetail.merge_stages).
 	// Only a merge at active work carries them.
@@ -492,10 +496,9 @@ const (
 	// BatchRunning: it is at the head, and stands at the step of the merge of it
 	// that runs.
 	BatchRunning
-	// BatchFixingTests: the merge queue lead fixes its tests while others run.
+	// BatchFixingTests: its tests are being fixed while others run.
 	BatchFixingTests
-	// BatchWaiting: it waits for the lead to fix its tests, or, fixed, for the
-	// head.
+	// BatchWaiting: it waits for its tests to be fixed, or, fixed, for the head.
 	BatchWaiting
 	// BatchLanded: it landed, and its merges wait to conclude one by one.
 	BatchLanded
