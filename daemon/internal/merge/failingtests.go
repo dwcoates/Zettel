@@ -233,8 +233,11 @@ func readFailingTests(output, worktree string, rosterOf func() (treeRoster, erro
 		readUnit(&found, u.unit, u.suite, u.lines)
 	}
 	for _, u := range unstarted {
-		s := found.suite(u[1])
-		s.unnamed = append(s.unnamed, u[0])
+		// The runner also gives such a unit an empty block and a FAILED verdict,
+		// which named it above.
+		if s := found.suite(u[1]); !slices.Contains(s.unnamed, u[0]) {
+			s.unnamed = append(s.unnamed, u[0])
+		}
 	}
 	// A SUITE THE RUN FAILED WITH NO FAILED UNIT OF ITS OWN failed before any
 	// unit ran (its units could not be planned): nothing in it can be named.

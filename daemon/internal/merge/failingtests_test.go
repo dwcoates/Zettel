@@ -368,6 +368,22 @@ func TestReadFailingTestsLeavesAUnitThatNeverStartedUnnamed(t *testing.T) {
 	}
 }
 
+func TestReadFailingTestsNamesAUnitThatNeverStartedOnce(t *testing.T) {
+	// Arrange: what the runner prints of such a unit, in order.
+	out := "[zettel-tests] ERROR: unit store:vet (store) could not start: exec: go: not found\n" +
+		"[zettel-tests] ERROR: unit store:vet (store) could not be waited on: exec: go: not found\n" +
+		"[zettel-tests] unit store:vet [store] output:\n" +
+		"[zettel-tests] ERROR: unit store:vet [store] FAILED with exit code -1 after 0.000s\n"
+
+	// Act.
+	s := suiteOf(t, readFailing(t, out, testWorktree), "store")
+
+	// Assert.
+	if !slices.Equal(s.unnamed, []string{"store:vet"}) {
+		t.Fatalf("unnamed = %v, want the unit once", s.unnamed)
+	}
+}
+
 func TestReadFailingTestsClosesTheBlockOfAUnitStoppedWithItsRun(t *testing.T) {
 	// Arrange: a unit stopped with the run, then another suite's failed unit.
 	out := "[zettel-tests] unit daemon:x#00 [daemon] output:\n=== RUN   TestCut\n" +
