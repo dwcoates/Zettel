@@ -17,6 +17,7 @@ with its own.
 | `store-live-fragments`, the same | nothing |
 | `gate-pass-awaits-adoption`, queued 2026-12-26: why those two prompts stand at their gates | nothing |
 | `state-database-compaction`, begun 2026-12-26 | nothing |
+| `view-locks-watched`, begun 2026-12-26 | `feed-restored-when-read`, `perf-daemon-views` |
 | `logs-age-and-close`, queued 2026-12-26: the ageing race, and programs that drop a log's close error | the documents of `perf-logs-and-disk` |
 | `settled-subagent-start`, queued 2026-12-26: finished subagents the page refuses to draw | nothing |
 
@@ -28,8 +29,7 @@ Nothing. An agent may prompt three workspaces an hour that are not its own child
 
 | Work | Waits for |
 | --- | --- |
-| `view-locks-watched`, with `feed-restored-when-read` and `perf-daemon-views` | `roster-renders-on-change` |
-| `registry-follow-revision`, with `followed-link-serving-daemon` | `roster-renders-on-change`. Layout step 269 is taken on master |
+| `registry-follow-revision`, with `followed-link-serving-daemon` | a free place, and best after `view-locks-watched`. Layout step 269 is taken on master |
 
 `perf-switching` is ready at 12f273c976, reviewed and tested on 2026-12-25. Its bench, p50
 and p95: a first switch from 461 and 535 ms to 321 and 419, a repeated one from 52 and 72 to
