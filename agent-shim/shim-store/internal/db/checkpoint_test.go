@@ -1753,6 +1753,7 @@ func TestTheWriterIsNotTakenWhenTheDatabaseFileCannotBeSynced(t *testing.T) {
 	if len(failures) != 1 || !strings.Contains(failures[0], "syncing the database file before the checkpoint at the log's bound") || !strings.Contains(failures[0], "the disk refused") {
 		t.Fatalf("error records = %q, want one naming the sync and its cause", failures)
 	}
+	s.expectError("syncing the database file before the checkpoint at the log's bound")
 }
 
 func TestTheDatabaseFileIsSyncedThroughOneDescriptorThatCloseReleases(t *testing.T) {

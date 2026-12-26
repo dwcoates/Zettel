@@ -186,7 +186,7 @@ func TestProgressOfAnEarlierBatchIsNotRemembered(t *testing.T) {
 
 func TestOvertakenProgressThatCannotBeKeptFailsTheBatch(t *testing.T) {
 	// Arrange
-	d, _ := newStore(t)
+	d, s := newStore(t)
 	if _, err := d.sql.Exec(`CREATE TRIGGER refuse_ledger BEFORE INSERT ON write_ledger BEGIN SELECT RAISE(ABORT, 'refused'); END`); err != nil {
 		t.Fatalf("creating the trigger: %v", err)
 	}
@@ -201,6 +201,7 @@ func TestOvertakenProgressThatCannotBeKeptFailsTheBatch(t *testing.T) {
 	if rows := scalar[int](t, d, `SELECT COUNT(*) FROM entry`); rows != 0 || highestBatch(t, d, "writer-1") != 0 {
 		t.Fatalf("entry rows = %d and the writer is at %d, want nothing kept", rows, highestBatch(t, d, "writer-1"))
 	}
+	s.assertLogged(t, "error", "displaced from row")
 }
 
 // TestARestartedShimsRemintedWriteIsAbsorbed: a new writer counts from 1, so

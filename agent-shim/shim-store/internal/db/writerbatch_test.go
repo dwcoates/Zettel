@@ -106,7 +106,7 @@ func TestAResentNumberedBatchIsJudgedByItsNumberAlone(t *testing.T) {
 func TestAResentNumberedBatchIsGivenTheAnswerItWasGiven(t *testing.T) {
 	// Arrange: one entry would move a stored row to another book, and one names
 	// no book the store can find.
-	d, _ := newStore(t)
+	d, s := newStore(t)
 	writeOK(t, d, pageEntry("w-1", "u-1", "agent-1", frameItem(activityFrame("agent-1", "act-1", prose()))))
 	moved := pageEntry("w-2", "u-1", "agent-2", frameItem(activityFrame("agent-2", "act-1", prose())))
 	unowned := unownedEntry("w-3", "activity:act-nowhere", beat("act-nowhere", 5))
@@ -122,6 +122,7 @@ func TestAResentNumberedBatchIsGivenTheAnswerItWasGiven(t *testing.T) {
 	if len(again.Skipped) != 1 || again.Skipped[0] != first.Skipped[0] || len(again.Unplaced) != 1 || again.Unplaced[0] != first.Unplaced[0] {
 		t.Fatalf("resend = %+v / %+v, want %+v / %+v", again.Skipped, again.Unplaced, first.Skipped, first.Unplaced)
 	}
+	s.assertLogged(t, "error", "entry not stored: it is owner_unknown")
 }
 
 func TestALowerNumberArrivingLateAppliesNothing(t *testing.T) {
