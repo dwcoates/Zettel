@@ -10,7 +10,6 @@ import (
 	"zettel/daemon/internal/dlog"
 	"zettel/daemon/internal/recordlock"
 	"zettel/daemon/internal/state/mergestate"
-	"zettel/daemon/internal/stateroot"
 )
 
 // This file is the MAIN CHECKOUT'S LOCK: every write this daemon makes to a
@@ -52,9 +51,8 @@ func (o *orchestrator) mainCheckoutLock(repo mergestate.RepoKey) string {
 func (o *orchestrator) holdMainCheckout(ctx context.Context, repo mergestate.RepoKey, wait time.Duration) (*recordlock.Inheritable, error) {
 	const op = "daemon.merge.main_checkout"
 	path := o.mainCheckoutLock(repo)
-	// The locks' directory lies in the state root, which is never put back.
-	if err := stateroot.MkdirBelow(filepath.Dir(o.lockDir), o.lockDir, 0o755); err != nil {
-		return nil, fmt.Errorf("merge: make the repository locks' directory: %w", err)
+	if err := makeLockDir(o.lockDir); err != nil {
+		return nil, err
 	}
 	lock, err := recordlock.TryHoldInheritable(path)
 	if err != nil {

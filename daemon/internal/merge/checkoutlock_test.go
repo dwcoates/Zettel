@@ -3,7 +3,9 @@ package merge
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -27,6 +29,9 @@ const (
 // writeCheckout holds the lock of REPO's main checkout as another writer does.
 func writeCheckout(t *testing.T, h *harness, repo mergestate.RepoKey) *recordlock.Inheritable {
 	t.Helper()
+	if err := makeLockDir(h.o.lockDir); err != nil {
+		t.Fatal(err)
+	}
 	lock, err := recordlock.TryHoldInheritable(h.o.mainCheckoutLock(repo))
 	if err != nil || lock == nil {
 		t.Fatalf("TryHoldInheritable = %v, %v; want the lock free", lock, err)
@@ -97,6 +102,21 @@ func TestHoldMainCheckout(t *testing.T) {
 				t.Fatalf("record %+v (found %v), want a wait of %s recorded %v", record, waited, tt.wait, tt.wantWaited)
 			}
 		})
+	}
+}
+
+func TestTheMainCheckoutsLockNeverPutsAVanishedStateRootBack(t *testing.T) {
+	// Arrange: a state root that is gone.
+	h := newHarness(t)
+	root := filepath.Join(t.TempDir(), "root")
+	h.o.lockDir = filepath.Join(root, "merge-locks")
+
+	// Act
+	lock, err := h.o.holdMainCheckout(context.Background(), h.repoKey(), 0)
+
+	// Assert
+	if _, statErr := os.Stat(root); lock != nil || !errors.Is(err, fs.ErrNotExist) || !errors.Is(statErr, fs.ErrNotExist) {
+		t.Fatalf("holdMainCheckout = %v, %v and the root %v; want a not-exist error and no root", lock, err, statErr)
 	}
 }
 

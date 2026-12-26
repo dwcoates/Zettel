@@ -60,7 +60,7 @@ func handoverWorkLock(dir string) string {
 func newHandoverWork(stateDir, key string) (*handoverWork, error) {
 	dir := handoverWorkPath(stateDir, key, rand.Text())
 	if err := stateroot.MkdirBelow(stateDir, LogsDir(stateDir), 0o755); err != nil {
-		return nil, fmt.Errorf("make the checks' directory: %w", err)
+		return nil, fmt.Errorf("lock its work directory: make the checks' directory: %w", err)
 	}
 	lock, held, err := recordlock.HoldIn(handoverWorkLock(dir))
 	if err != nil {

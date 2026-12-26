@@ -32,14 +32,22 @@ func repoLockFile(kind, repo string) string {
 // repoLock is one held repository lock.
 type repoLock = recordlock.Record
 
+// makeLockDir makes DIR, the directory of the repository locks, before a lock in
+// it is taken. It lies in the state root, which is never put back.
+func makeLockDir(dir string) error {
+	if err := stateroot.MkdirBelow(filepath.Dir(dir), dir, 0o755); err != nil {
+		return fmt.Errorf("merge: make the repository locks' directory: %w", err)
+	}
+	return nil
+}
+
 // acquireRepoLock takes the repository's queue lock under dir, without
 // blocking. The bool is false when another daemon holds it — a legal answer
 // this daemon waits out — while an error means the lock could not be TOLD
 // about, which is never read as free.
 func acquireRepoLock(dir, repo string) (*repoLock, bool, error) {
-	// The locks' directory lies in the state root, which is never put back.
-	if err := stateroot.MkdirBelow(filepath.Dir(dir), dir, 0o755); err != nil {
-		return nil, false, fmt.Errorf("merge: make the repository locks' directory: %w", err)
+	if err := makeLockDir(dir); err != nil {
+		return nil, false, err
 	}
 	lock, ok, err := recordlock.HoldIn(filepath.Join(dir, repoLockName(repo)))
 	if err != nil {
