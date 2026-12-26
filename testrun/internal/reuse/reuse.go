@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"zettel/testrun/internal/confine"
+	"zettel/testrun/internal/naming"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/suites"
 	"zettel/testrun/roster"
@@ -113,15 +114,7 @@ type Deps struct {
 // maxWhyEntries bounds how many changed inputs a reason names.
 const maxWhyEntries = 4
 
-func nameEntries(names []string) string { return nameFirst(maxWhyEntries, names) }
-
-// nameFirst names the first n of names, and says how many more there are.
-func nameFirst(n int, names []string) string {
-	if len(names) <= n {
-		return strings.Join(names, ", ")
-	}
-	return fmt.Sprintf("%s and %d more", strings.Join(names[:n], ", "), len(names)-n)
-}
+func nameEntries(names []string) string { return naming.First(maxWhyEntries, names) }
 
 // SuiteInputs is a keyed suite's ENVELOPE: everything any of its units, and
 // the infra units serving them, read -- its build graph, the programs its

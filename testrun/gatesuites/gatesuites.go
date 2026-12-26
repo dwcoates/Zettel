@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"zettel/testrun/internal/naming"
 	"zettel/testrun/roster"
 )
 
@@ -393,10 +394,7 @@ func namePaths(paths []string) string {
 		named = append(named, p)
 	}
 	sort.Strings(named)
-	if len(named) <= maxReasonPaths {
-		return strings.Join(named, ", ")
-	}
-	return fmt.Sprintf("%s and %d more", strings.Join(named[:maxReasonPaths], ", "), len(named)-maxReasonPaths)
+	return naming.First(maxReasonPaths, named)
 }
 
 // validateSuites refuses a name the roster does not declare, at selection

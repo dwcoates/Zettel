@@ -340,6 +340,17 @@ func (a Args) Selects(name string) bool {
 	return len(a.Selected) == 0 || named
 }
 
+// Suites are the suites that are part of the run, in the roster's order.
+func (a Args) Suites() []roster.Suite {
+	var selected []roster.Suite
+	for _, s := range roster.Suites {
+		if a.Selects(s.Name) {
+			selected = append(selected, s)
+		}
+	}
+	return selected
+}
+
 // skipReason says why a run that selects suites by name or in full skips s:
 // its run condition, or its absence from --suites.
 func (a Args) skipReason(s roster.Suite) string {

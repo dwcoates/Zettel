@@ -2126,6 +2126,28 @@ func TestRunRefusesARequestItCannotLower(t *testing.T) {
 	}
 }
 
+func TestSuitesAreTheSelectedOnesInRosterOrder(t *testing.T) {
+	// Arrange
+	a, err := ParseArgs([]string{"--module", "/m", "--suites", "store,ert"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Act
+	got := a.Suites()
+
+	// Assert
+	var want []string
+	for _, s := range roster.Suites {
+		if s.Name == "store" || s.Name == "ert" {
+			want = append(want, s.Name)
+		}
+	}
+	if len(want) != 2 || !slices.Equal(suiteNames(got), want) {
+		t.Fatalf("Suites() = %v, want %v", suiteNames(got), want)
+	}
+}
+
 func TestSelectsBySuiteRunCondition(t *testing.T) {
 	cases := []struct {
 		name  string

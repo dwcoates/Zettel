@@ -919,12 +919,7 @@ func planCmd(log *run.Log, argv []string) int {
 		log.Errorf("%v", err)
 		return 1
 	}
-	var selected []roster.Suite
-	for _, s := range roster.Suites {
-		if args.Selects(s.Name) {
-			selected = append(selected, s)
-		}
-	}
+	selected := args.Suites()
 	r := reuseRunner(d, work)
 	layout := suites.Layout{Repo: d.Repo, Work: work, Self: self, IgnoredList: r.IgnoredList}
 	sandboxErr := r.Probe()

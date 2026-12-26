@@ -11,6 +11,7 @@ import (
 
 	"zettel/testrun/gatephases"
 	"zettel/testrun/internal/history"
+	"zettel/testrun/internal/naming"
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/sched"
 	"zettel/testrun/internal/seats"
@@ -79,10 +80,7 @@ var RunnerModules = []string{"testrun/", "agent-shim/logging/go/", "proto/gen/go
 const maxNamedPaths = 10
 
 func namePaths(paths []string) string {
-	if len(paths) <= maxNamedPaths {
-		return strings.Join(paths, ", ")
-	}
-	return fmt.Sprintf("%s and %d more", strings.Join(paths[:maxNamedPaths], ", "), len(paths)-maxNamedPaths)
+	return naming.First(maxNamedPaths, paths)
 }
 
 // runnerSources is those of CHANGED that are files of the runner's own modules.

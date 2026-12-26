@@ -148,11 +148,7 @@ func asked(a Args, req *testrunv1.TestRunRequest, selected []roster.Suite) strin
 	case a.Selection != "":
 		return "the selection in " + a.Selection
 	case len(selected) > 0:
-		names := make([]string, len(selected))
-		for i, s := range selected {
-			names[i] = s.Name
-		}
-		return "suites " + strings.Join(names, ", ")
+		return "suites " + strings.Join(suiteNames(selected), ", ")
 	}
 	return "the suites its arguments select"
 }
@@ -278,10 +274,9 @@ func Run(ctx context.Context, d Deps, a Args) int {
 			log.Infof("%s: selected by --selection", s.Name)
 		}
 	} else {
+		selected = a.Suites()
 		for _, s := range roster.Suites {
-			if a.Selects(s.Name) {
-				selected = append(selected, s)
-			} else {
+			if !a.Selects(s.Name) {
 				log.Infof("%s: %s, skipping", s.Name, a.skipReason(s))
 			}
 		}

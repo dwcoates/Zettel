@@ -9,7 +9,6 @@ import (
 	"zettel/testrun/internal/run"
 	"zettel/testrun/internal/suites"
 	"zettel/testrun/internal/treestate"
-	"zettel/testrun/roster"
 )
 
 // readyPhases readies the checkout for a run of ARGS's two phases, takes its
@@ -17,12 +16,7 @@ import (
 // called before anything of the planning reads the checkout. Once CTX is done it
 // stops, and answers what cut it.
 func readyPhases(ctx context.Context, args cli.Args, log *run.Log) (*cli.Phases, error) {
-	var selected []roster.Suite
-	for _, s := range roster.Suites {
-		if args.Selects(s.Name) {
-			selected = append(selected, s)
-		}
-	}
+	selected := args.Suites()
 	if err := suites.Ready(ctx, args.Module, selected); err != nil && ctx.Err() == nil {
 		log.Infof("the checkout could not be made ready for planning beside running units; planning meets the cause again, where it fails its own suite: %v", err)
 	}
